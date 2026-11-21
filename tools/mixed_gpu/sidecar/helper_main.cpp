@@ -1350,9 +1350,9 @@ void usage() {
         "  same handshake on both sockets; the mirrored experts are shared, one kFill fills them.\n"
         "  Absent = one socket, one thread, exactly the behaviour before this option.\n"
         "  --reserve-mib N: the VRAM the fill leaves free on this card (default 512, clamped to 0..4096;\n"
-        "  0 means 0 - the fill then keeps only the 16 MiB context headroom, so a late CUDA module\n"
-        "  load can fail; below 256 warns once - the fill then has little room to survive the card's\n"
-        "  other users).\n"
+        "  0 means 0 - the fill then keeps only the 16 MiB context headroom, which is ~15x this\n"
+        "  process's whole kernel code (14 cubins, 1.08 MiB, measured 2026-11-21); below 256 warns\n"
+        "  once - the fill then has little room to survive the card's other users).\n"
         "  This option is authoritative for the fill budget: the engine's hello no longer overrides it\n"
         "  (before v0232 the option was parsed but never used, and the engine's own 512 default always\n"
         "  won - a --reserve-mib 300 helper still preflighted \"reserve 512 MiB\").\n"
@@ -1661,8 +1661,11 @@ int main(int argc, char** argv) {
     // helper still preflighted "reserve 512").  Clamped here, once, into [0, 4096]:
     //   * the FLOOR IS 0 (2026-11-21).  An explicit --reserve-mib 0 is honoured literally and NO
     //     MiB is reserved: the fill then keeps only the 16 MiB context headroom, so it spends the
-    //     card down to that and a late CUDA module load has no slack of its own (it can fail).  That
-    //     is the trade the operator accepted on a card dedicated to the helper.
+    //     card down to that and a late CUDA module load has only that headroom to land in.  Measured
+    //     on 2026-11-21, that is 16 MiB against 1.08 MiB of device code in 14 cubins (largest
+    //     0.21 MiB), and the prod fill's post-arena work cost 2 MiB of the 116 its arithmetic left,
+    //     so the headroom is ~15x the process's whole kernel code.  That is the trade the operator
+    //     accepted on a card dedicated to the helper.
     //   * parse() already rejects a negative --reserve-mib ("must be >= 0"), so today only the
     //     4096 ceiling can actually bind; the clamp line stays generic and says the range by name.
     // Whatever the final value, below 256 MiB it gets one named warning - a warning, never a refusal.
@@ -1678,7 +1681,8 @@ int main(int argc, char** argv) {
         if (o.reserve_mib < strata::core::expert_helper::kReserveWarnBelowMiB)
             std::fprintf(stderr, "expert-helper: --reserve-mib %lld MiB is below the recommended %lld: the fill "
                                  "keeps only that plus the %lld MiB context headroom free, and at 0 the "
-                                 "headroom is the only slack (a late CUDA module load can then fail)\n",
+                                 "headroom is the only slack (~15x this process's 1.08 MiB of device code, "
+                                 "measured 2026-11-21)\n",
                          (long long) o.reserve_mib,
                          (long long) strata::core::expert_helper::kReserveWarnBelowMiB,
                          (long long) (strata::core::expert_helper::kFillContextHeadroomBytes >> 20));

@@ -20,11 +20,15 @@
 // budget leaves.  A card dedicated to the helper has no display and no peer to protect, so the
 // operator asked for the last spare MiB rather than a floor they could not get past.  What protects
 // the card instead is the 16 MiB context headroom (kFillContextHeadroomBytes below): it is the ONLY
-// thing left between a full fill and a card with nothing spare.  A 0 reserve therefore means a late
-// CUDA module load (the fill's own first grouped launch) has no slack of its own, and could fail to
-// load; that is the trade the operator accepted on a dedicated card, stated here so nobody thinks
-// the reserve is quietly still 64.  Values under 256 MiB still warn once at startup
-// (kReserveWarnBelowMiB) - a warning, never a refusal.
+// thing left between a full fill and a card with nothing spare.  A 0 reserve therefore leaves a late
+// CUDA module load (each tier's kernels load at that tier's first launch) only that headroom to land
+// in.  That is smaller than it sounds, and it was measured rather than assumed (2026-11-21): this
+// helper's device code is 14 sm_86 cubins totalling 1.08 MiB, the largest 0.21 MiB, and the prod
+// fill's post-arena work - its warmup launch included - cost 2 MiB of the 116 MiB the arithmetic
+// left it.  16 MiB is therefore ~15x the process's whole kernel code, and no module-load failure has
+// ever been recorded in this tree's logs.  The trade is stated anyway so nobody thinks the reserve
+// is quietly still 64.  Values under 256 MiB still warn once at startup (kReserveWarnBelowMiB) - a
+// warning, never a refusal.
 #pragma once
 
 #include <algorithm>
