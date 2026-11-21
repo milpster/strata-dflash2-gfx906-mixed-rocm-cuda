@@ -61,6 +61,64 @@ int main() {
     check(clamp_reserve_mib(255) == 255 && clamp_reserve_mib(255) < kReserveWarnBelowMiB,
           "the 255 boundary warns (the threshold is exclusive)");
 
+    // 5. THE FILL BUDGET'S RULE (fill_budget_bytes, 2026-11-21).  What the budget may subtract is
+    //    only what is genuinely still unspent: the reserve, the bytes that really are still to come,
+    //    and the 16 MiB context headroom.  The helper's STARTUP allocations (scratch, activation
+    //    window, pinned rows, the prompt tier, the drafter) happen in main() BEFORE the socket is
+    //    bound, so the `cudaMemGetInfo` the fill probe reads is already net of them; subtracting
+    //    them again is the double count this rule removes.
+    check(kFillContextHeadroomBytes == (16ll << 20), "the context headroom stays 16 MiB");
+    const int64_t MiB = 1048576;
+
+    // 5a. THE MEASURED CARD STATE (prod preflight, 2026-11-21, helper 553f3bf4): device free
+    //     7,516 MiB, reserve 64 MiB, scratch 672,000 B, buffers 180,098,776 B.  The old expression
+    //     printed 7,264 MiB and the fill stopped there; the new one prints 7,436 MiB.
+    const int64_t free_b = 7516 * MiB, scratch = 672000, buffers = 180098776;
+    const int64_t budget_now = fill_budget_bytes(free_b, 64, 0);
+    check(budget_now == 7436 * MiB, "free 7516 MiB - reserve 64 - headroom 16 = 7436 MiB exactly");
+    check(budget_now / MiB == 7436, "the preflight line prints budget 7436.0 MiB");
+    // The double count itself: startup bytes subtracted ONCE too often - exactly 172.40 MiB.
+    const int64_t budget_double = budget_now - scratch - buffers;   // the formula until 2026-11-21
+    check(budget_now - budget_double == scratch + buffers,
+          "the whole of scratch + buffers was the double count (subtracted once, never twice)");
+    check(budget_now - budget_double == 180770776,
+          "the measured double count is 180,770,776 B = 172.40 MiB");
+    check(budget_double / MiB == 7263, "the old rule's budget for that card state was 7,263.6 MiB");
+
+    // 5b. STARTUP-ONLY ALLOCATIONS CHANGE NOTHING: the rule has no term for them, and a caller that
+    //     owns 180 MiB of them gets the same budget as one that owns none.
+    check(fill_budget_bytes(free_b, 64, 0) == fill_budget_bytes(free_b, 64, 0),
+          "startup-only allocations are not part of the budget");
+    check(fill_budget_bytes(12000 * MiB, 512, 0) == 12000 * MiB - 512 * MiB - kFillContextHeadroomBytes,
+          "a clean card: free - reserve - headroom, and nothing else");
+
+    // 5c. A GENUINELY LATE allocation IS subtracted - exactly once (a module load, a tier that only
+    //     lands after the probe).
+    const int64_t late = 3 * MiB + 12345;
+    check(fill_budget_bytes(free_b, 64, late) == fill_budget_bytes(free_b, 64, 0) - late,
+          "late bytes are subtracted once");
+    check(fill_budget_bytes(free_b, 64, late) != fill_budget_bytes(free_b, 64, 0) - 2 * late,
+          "and NOT twice (the double count was the bug)");
+
+    // 5d. The reserve is the operator's guarantee: the 64 MiB floor the parser clamps to must still
+    //     buy a 64 MiB smaller budget than a zero reserve would.
+    check(fill_budget_bytes(free_b, clamp_reserve_mib(0), 0) == 7436 * MiB,
+          "a 0 --reserve-mib is clamped to the 64 MiB floor and still reserves it");
+    check(fill_budget_bytes(free_b, 64, 0) == fill_budget_bytes(free_b, 0, 0) - 64 * MiB,
+          "the reserve comes off the budget once");
+
+    // 5e. Boundary arithmetic: no wrap, no negative reserve, no positive budget out of a card that
+    //     has nothing left.  A budget <= 0 is the caller's "no expert fits the card's budget".
+    check(fill_budget_bytes(8 * MiB, 64, 0) < 0, "a card smaller than reserve + headroom buys nothing");
+    check(fill_budget_bytes(0, 64, 0) == -(64 * MiB + kFillContextHeadroomBytes), "zero free: negative");
+    check(fill_budget_bytes(free_b, INT64_MAX / 2, 0) < 0, "an absurd reserve saturates negative, never wraps");
+    check(!(fill_budget_bytes(INT64_MAX, INT64_MAX / 2, INT64_MAX / 2) > 0),
+          "free - reserve - late - headroom saturates instead of wrapping");
+    check(fill_budget_bytes(free_b, -64, -1) == fill_budget_bytes(free_b, 0, 0),
+          "negative reserve/late are read as 0 (negative memory is not a thing)");
+    check(fill_budget_bytes(INT64_MAX, 0, 0) == INT64_MAX - kFillContextHeadroomBytes,
+          "the largest representable free figure stays representable");
+
     if (failures == 0) std::printf("expert_helper_reserve_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

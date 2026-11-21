@@ -78,8 +78,10 @@ int build_candidates(const std::vector<std::pair<int32_t, int32_t>>& ranked,
                      std::string& why);
 
 /// What a byte budget buys, in the helper's fill order.  `budget_bytes <= 0` means AUTO: no byte cap,
-/// every candidate is asked for and the HELPER's own free-VRAM budget (its `cudaMemGetInfo` less the
-/// reserve, the scratch, the window buffers and the context's headroom) decides - that is the
+/// every candidate is asked for and the HELPER's own free-VRAM budget (its `cudaMemGetInfo`, less the
+/// reserve, the bytes that are genuinely still to come and the context's 16 MiB headroom — its
+/// startup scratch and window buffers are already net of that free figure and are NOT subtracted
+/// again; see `fill_budget_bytes` in expert_helper_reserve.hpp) decides - that is the
 /// "as much as the card allows" M1 default, with NO magic slot count anywhere in the engine.
 /// `explicit_slots > 0` is an upper bound on the COUNT (`--expert-helper-slots` keeps its meaning).
 /// `max_slots` is the transport's ceiling (`kMaxPairs`: the fill frame is int32-counted).
