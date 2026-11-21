@@ -1,7 +1,7 @@
-// tests/core/expert_helper_reserve_test.cpp - CPU checks for the v0232 honest reserve floor
-// (include/strata/core/expert_helper_reserve.hpp): the clamp range the CUDA helper's
-// --reserve-mib resolves to, the measured shapes it exists for, and the boundary arithmetic the
-// startup warning keys on.  The helper's parse() itself is nvcc-only (cuda_runtime.h), so the
+// tests/core/expert_helper_reserve_test.cpp - CPU checks for the v0232 reserve rule
+// (include/strata/core/expert_helper_reserve.hpp), whose floor is 0 since 2026-11-21: the clamp
+// range the CUDA helper's --reserve-mib resolves to, the measured shapes it exists for, and the
+// boundary arithmetic the startup warning keys on.  The helper's parse() itself is nvcc-only (cuda_runtime.h), so the
 // DECISION is pinned here in the pure header both the helper and this test compile - the helper
 // applies clamp_reserve_mib(given) exactly once, right after its own >= 0 validation.
 // Pure host arithmetic, no device, no files, no links.
@@ -21,45 +21,51 @@ static void check(bool ok, const char* what) {
 }
 
 int main() {
-    // 1. The range: the operator's honest floor (64, replacing the effective engine-side 512 that
-    //    silently won before v0232) and the ceiling that keeps a typo from emptying the fill.
-    check(kReserveFloorMiB == 64, "the floor is 64 MiB (the honest floor, testable)");
+    // 1. The range: the floor is 0 (an explicit --reserve-mib 0 means 0, since 2026-11-21 - it used
+    //    to be raised to a silent 64 MiB floor) and the ceiling still keeps a typo from emptying the
+    //    fill.  The below-256 warning threshold is unchanged.
+    check(kReserveFloorMiB == 0, "the floor is 0 MiB: an explicit 0 is honoured literally");
     check(kReserveCeilMiB == 4096, "the ceiling is 4096 MiB");
     check(kReserveWarnBelowMiB == 256, "the below-256 warning threshold");
     check(kReserveFloorMiB < kReserveWarnBelowMiB && kReserveWarnBelowMiB < kReserveCeilMiB,
           "floor < warn threshold < ceiling");
 
     // 2. The clamp: in-range values pass through untouched (including the 512 default and the
-    //    launcher's old 300/320 - both now BIND, which is the point of the change), out-of-range
-    //    values land on the nearest end.
-    const int64_t in_range[] = {64, 100, 128, 200, 256, 300, 320, 512, 1024, 2048, 4096};
+    //    launcher's old 300/320 - both now BIND, which is the point of the v0232 change), out-of-range
+    //    values land on the nearest end, and 0/negative land on 0 rather than a 64 MiB floor.
+    const int64_t in_range[] = {0, 1, 64, 100, 128, 200, 256, 300, 320, 512, 1024, 2048, 4096};
     for (int64_t v : in_range)
         check(clamp_reserve_mib(v) == v, "in-range reserve passes through");
-    check(clamp_reserve_mib(0) == 64, "0 clamps up to the floor (parse's >= 0 keeps it a number)");
-    check(clamp_reserve_mib(1) == 64, "1 clamps up to the floor");
-    check(clamp_reserve_mib(63) == 64, "63 clamps up to the floor");
-    check(clamp_reserve_mib(65) == 65, "65 is in range");
+    check(clamp_reserve_mib(0) == 0, "0 stays 0 (the floor no longer raises it to 64)");
+    check(clamp_reserve_mib(-5) == 0, "a negative (parse would have refused it) clamps to 0, never below");
+    check(clamp_reserve_mib(1) == 1, "1 is in range, not raised to a floor");
+    check(clamp_reserve_mib(63) == 63, "63 is in range now that the floor is 0");
+    check(clamp_reserve_mib(4096) == 4096, "4096 is the last in-range value");
     check(clamp_reserve_mib(4097) == 4096, "4097 clamps down to the ceiling");
-    check(clamp_reserve_mib(51200) == 4096, "a fat-fingered 51200 clamps to the ceiling");
+    check(clamp_reserve_mib(99999) == 4096, "a fat-fingered 99999 clamps to the ceiling");
     check(clamp_reserve_mib(8796093022207) == 4096, "kMaxMiB-scale values clamp to the ceiling");
 
     // 3. The measured shapes (round-14/16 journal): the preflight showed "reserve 512" for
     //    --reserve-mib 300 and 320 because the option was dead and the engine's hello default won.
-    //    After v0232 the SAME launch lines resolve to 300 and 320 - the honest floor is testable -
-    //    and the launcher's raised default keeps today's effective 512.
+    //    After v0232 the SAME launch lines resolve to 300 and 320, and the launcher's raised default
+    //    keeps 512.  The dedicated-card arms (0, and the old 64 floor probe) are literal now.
     check(clamp_reserve_mib(300) == 300, "the launcher's old 300 default now binds (was: dead, 512 won)");
     check(clamp_reserve_mib(320) == 320, "the measured 320 arm now binds");
     check(clamp_reserve_mib(512) == 512, "the launcher's new default (and the option's own) stays 512");
-    check(clamp_reserve_mib(64) == 64, "the operator's floor probe binds at exactly 64");
+    check(clamp_reserve_mib(64) == 64, "the old 64 floor probe is just an ordinary value now");
+    check(clamp_reserve_mib(0) == 0, "the dedicated-card arm (--reserve-mib 0) is honoured literally");
 
     // 4. The warning predicate the startup line keys on (printed once by main, after the clamp):
-    //    warn for every final value under 256 - the clamped floor included - and for nothing else.
-    for (int64_t v : {64, 100, 128, 200, 255})
+    //    warn for every final value under 256 - 0 included, which is the case that now actually
+    //    happens - and for nothing else.
+    for (int64_t v : {0, 1, 63, 64, 100, 128, 200, 255})
         check(clamp_reserve_mib(v) < kReserveWarnBelowMiB, "a final reserve under 256 warns");
     for (int64_t v : {256, 257, 300, 512, 4096})
         check(!(clamp_reserve_mib(v) < kReserveWarnBelowMiB), "256 and up stay quiet");
     check(clamp_reserve_mib(255) == 255 && clamp_reserve_mib(255) < kReserveWarnBelowMiB,
           "the 255 boundary warns (the threshold is exclusive)");
+    check(clamp_reserve_mib(0) < kReserveWarnBelowMiB,
+          "a 0 reserve warns once (the fill keeps only the 16 MiB context headroom)");
 
     // 5. THE FILL BUDGET'S RULE (fill_budget_bytes, 2026-11-21).  What the budget may subtract is
     //    only what is genuinely still unspent: the reserve, the bytes that really are still to come,
@@ -100,12 +106,22 @@ int main() {
     check(fill_budget_bytes(free_b, 64, late) != fill_budget_bytes(free_b, 64, 0) - 2 * late,
           "and NOT twice (the double count was the bug)");
 
-    // 5d. The reserve is the operator's guarantee: the 64 MiB floor the parser clamps to must still
-    //     buy a 64 MiB smaller budget than a zero reserve would.
-    check(fill_budget_bytes(free_b, clamp_reserve_mib(0), 0) == 7436 * MiB,
-          "a 0 --reserve-mib is clamped to the 64 MiB floor and still reserves it");
+    // 5d. The reserve is the operator's guarantee - and 0 is now literally 0, not a 64 MiB floor.
+    //     On the dedicated RTX 3080 (free 7,516 MiB) that is the whole point: budget 7,500 MiB, the
+    //     fill spends it, and the card ends on the 16 MiB headroom alone.
+    check(fill_budget_bytes(free_b, clamp_reserve_mib(0), 0) == 7500 * MiB,
+          "a 0 --reserve-mib is NOT raised: free 7516 MiB - 0 - headroom 16 = 7500 MiB exactly");
+    check(fill_budget_bytes(free_b, clamp_reserve_mib(0), 0) == fill_budget_bytes(free_b, 0, 0),
+          "clamp(0) == 0, so the budget no longer loses a 64 MiB floor's worth");
+    check(fill_budget_bytes(free_b, 0, 0) - fill_budget_bytes(free_b, 64, 0) == 64 * MiB,
+          "64 MiB of reserve is worth exactly 64 MiB of budget");
     check(fill_budget_bytes(free_b, 64, 0) == fill_budget_bytes(free_b, 0, 0) - 64 * MiB,
           "the reserve comes off the budget once");
+
+    // 5d'. What a 0 reserve leaves on the card: the 16 MiB context headroom and nothing else.  The
+    //      only slack a late CUDA module load has is that headroom (the accepted trade).
+    check(fill_budget_bytes(free_b, 0, 0) - free_b == -kFillContextHeadroomBytes,
+          "reserve 0: the budget stops exactly one 16 MiB headroom short of the free figure");
 
     // 5e. Boundary arithmetic: no wrap, no negative reserve, no positive budget out of a card that
     //     has nothing left.  A budget <= 0 is the caller's "no expert fits the card's budget".

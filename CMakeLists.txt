@@ -1146,7 +1146,7 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
       add_test(NAME swapin_depth_test COMMAND swapin_depth_test)
       set_tests_properties(swapin_depth_test PROPERTIES TIMEOUT 60)
     endif()
-    # Round 16 (the helper's honest reserve floor): the clamp range the CUDA helper's --reserve-mib
+    # Round 16 / 2026-11-21 (the helper's reserve clamp, floor 0): the range --reserve-mib
     # resolves to (include/strata/core/expert_helper_reserve.hpp) - the pure decision both the
     # nvcc-only helper and this host test compile.  CPU-only BY CONSTRUCTION - header-only
     # arithmetic, the test links NO library at all.

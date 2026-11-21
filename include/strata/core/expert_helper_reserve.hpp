@@ -11,11 +11,20 @@
 // default was dead and occupancy was code-capped, not config-capped.
 //
 // From v0232 the helper's own --reserve-mib is the budget's reserve, clamped to a representable,
-// sane range [64, 4096]: the helper owns its card, so the process that owns the device owns its
+// sane range [0, 4096]: the helper owns its card, so the process that owns the device owns its
 // headroom knob (STRATA_HELPER_RESERVE on the launcher).  The kHello field stays on the wire
 // unchanged (its layout is pinned) and stays read by pre-v0232 helpers; the v0232 helper ignores
-// it in favour of its own option.  The floor is 64 MiB - honest, not safe: below ~256 MiB a
-// display/peer hiccup on the card can OOM the fill, so values under 256 warn once at startup.
+// it in favour of its own option.
+//
+// THE FLOOR IS 0 (2026-11-21): --reserve-mib 0 means 0, literally - the fill spends every byte the
+// budget leaves.  A card dedicated to the helper has no display and no peer to protect, so the
+// operator asked for the last spare MiB rather than a floor they could not get past.  What protects
+// the card instead is the 16 MiB context headroom (kFillContextHeadroomBytes below): it is the ONLY
+// thing left between a full fill and a card with nothing spare.  A 0 reserve therefore means a late
+// CUDA module load (the fill's own first grouped launch) has no slack of its own, and could fail to
+// load; that is the trade the operator accepted on a dedicated card, stated here so nobody thinks
+// the reserve is quietly still 64.  Values under 256 MiB still warn once at startup
+// (kReserveWarnBelowMiB) - a warning, never a refusal.
 #pragma once
 
 #include <algorithm>
@@ -23,10 +32,12 @@
 
 namespace strata::core::expert_helper {
 
-/// The clamp's range.  64: the honest floor the operator asked to be able to TEST (the old
-/// effective floor was the engine's 512 default, silently).  4096: past this the reserve is no
-/// longer a headroom but the card's whole budget, and a typo (51200) should not empty the fill.
-inline constexpr int64_t kReserveFloorMiB = 64;
+/// The clamp's range.  0: the floor is the operator's own 0 - an explicit `--reserve-mib 0` is
+/// honoured literally (it used to be raised to a silent 64 MiB floor), for a card dedicated to the
+/// helper where the last spare MiB is wanted; the 16 MiB context headroom below is what is left
+/// between that and a card with nothing spare.  4096: past this the reserve is no longer a headroom
+/// but the card's whole budget, and a typo (51200) should not empty the fill.
+inline constexpr int64_t kReserveFloorMiB = 0;
 inline constexpr int64_t kReserveCeilMiB = 4096;
 /// Below this the fill has little room to survive the card's other users; warned once, not refused.
 inline constexpr int64_t kReserveWarnBelowMiB = 256;
@@ -50,8 +61,9 @@ inline int64_t clamp_reserve_mib(int64_t given) {
 // `cudaHostAlloc` pinned HOST memory, which never occupied VRAM at all.
 //
 // What the budget may subtract is only what is genuinely still unspent:
-//   * the operator's reserve (`--reserve-mib`, clamped to the 64 MiB floor above) - a guarantee,
-//     never a measurement;
+//   * the operator's reserve (`--reserve-mib`, clamped into [0, 4096] above) - a guarantee, never a
+//     measurement.  It is often 0 on a dedicated card: nothing is subtracted, and the 16 MiB
+//     context headroom below is then the only slack the card keeps;
 //   * `late_bytes`: device memory expected AFTER the probe.  Today nothing in the fill path
 //     allocates device memory except the slot arena the budget buys: `open_sized` is the only
 //     `cudaMalloc` (ExpertCache::fill_slot_blocking copies into slots that already exist, and its

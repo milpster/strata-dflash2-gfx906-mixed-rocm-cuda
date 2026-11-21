@@ -1275,7 +1275,7 @@ struct Options {
     std::string socket2;
     std::string experts_file = "experts.bin";
     int64_t slots = 0;                 // 0: the budget decides (the fill report stays authoritative)
-    int64_t reserve_mib = kReserveDefaultMiB;   // the fill budget's reserve (clamped 64..4096 in main; the engine's hello value is ignored)
+    int64_t reserve_mib = kReserveDefaultMiB;   // the fill budget's reserve (clamped 0..4096 in main; the engine's hello value is ignored)
     int64_t fill_mib = 0;              // 0: the card's budget decides (today's behaviour, byte for byte)
     int64_t layers_cap = -1;           // -1: every layer the layout has
     int64_t device = 1;
@@ -1349,8 +1349,10 @@ void usage() {
         "  prompt tier stops queueing behind its window tier (and the other way round).  Same frames,\n"
         "  same handshake on both sockets; the mirrored experts are shared, one kFill fills them.\n"
         "  Absent = one socket, one thread, exactly the behaviour before this option.\n"
-        "  --reserve-mib N: the VRAM the fill leaves free on this card (default 512, clamped to 64..4096;\n"
-        "  below 256 warns once - the fill then has little room to survive the card's other users).\n"
+        "  --reserve-mib N: the VRAM the fill leaves free on this card (default 512, clamped to 0..4096;\n"
+        "  0 means 0 - the fill then keeps only the 16 MiB context headroom, so a late CUDA module\n"
+        "  load can fail; below 256 warns once - the fill then has little room to survive the card's\n"
+        "  other users).\n"
         "  This option is authoritative for the fill budget: the engine's hello no longer overrides it\n"
         "  (before v0232 the option was parsed but never used, and the engine's own 512 default always\n"
         "  won - a --reserve-mib 300 helper still preflighted \"reserve 512 MiB\").\n"
@@ -1656,8 +1658,14 @@ int main(int argc, char** argv) {
     if (!parse(argc, argv, o, err)) return fail("arguments", err);
     // v0232: the helper's OWN --reserve-mib is the fill budget's reserve (before, the option was
     // parsed and never used - the engine's kHello value silently decided it, so a --reserve-mib 300
-    // helper still preflighted "reserve 512").  Clamped here, once, with the honest-floor warning:
-    // below 256 MiB a display/peer hiccup on the card can OOM the fill; 64 remains testable.
+    // helper still preflighted "reserve 512").  Clamped here, once, into [0, 4096]:
+    //   * the FLOOR IS 0 (2026-11-21).  An explicit --reserve-mib 0 is honoured literally and NO
+    //     MiB is reserved: the fill then keeps only the 16 MiB context headroom, so it spends the
+    //     card down to that and a late CUDA module load has no slack of its own (it can fail).  That
+    //     is the trade the operator accepted on a card dedicated to the helper.
+    //   * parse() already rejects a negative --reserve-mib ("must be >= 0"), so today only the
+    //     4096 ceiling can actually bind; the clamp line stays generic and says the range by name.
+    // Whatever the final value, below 256 MiB it gets one named warning - a warning, never a refusal.
     {
         const int64_t given = o.reserve_mib;
         o.reserve_mib = strata::core::expert_helper::clamp_reserve_mib(given);
@@ -1669,9 +1677,11 @@ int main(int argc, char** argv) {
                          (long long) o.reserve_mib);
         if (o.reserve_mib < strata::core::expert_helper::kReserveWarnBelowMiB)
             std::fprintf(stderr, "expert-helper: --reserve-mib %lld MiB is below the recommended %lld: the fill "
-                                 "has little room to survive the card's other users\n",
+                                 "keeps only that plus the %lld MiB context headroom free, and at 0 the "
+                                 "headroom is the only slack (a late CUDA module load can then fail)\n",
                          (long long) o.reserve_mib,
-                         (long long) strata::core::expert_helper::kReserveWarnBelowMiB);
+                         (long long) strata::core::expert_helper::kReserveWarnBelowMiB,
+                         (long long) (strata::core::expert_helper::kFillContextHeadroomBytes >> 20));
     }
     g_reserve = o.reserve_mib;   // the budget's reserve from here on (kHello no longer overwrites it)
     if (reply_override_ms() > 0)

@@ -52,7 +52,8 @@ argument (0 today) so a measured figure can be passed in later.
 
     budget = free - reserve*1 MiB - late_bytes - 16 MiB        (saturating; negative inputs read as 0)
 
-Reserve stays (operator guarantee, 64 MiB floor, `clamp_reserve_mib`), 16 MiB headroom stays.
+Reserve stays (operator guarantee via `clamp_reserve_mib` — its floor became 0 the same day, see the
+follow-up below), 16 MiB headroom stays.
 
 ## Numbers
 
@@ -79,3 +80,35 @@ budget (7,436 MiB) — with that cap unchanged the fill stops at `fill-mib 7400`
   tree (`build-mixed-gpu/helper-ipc-budget`, Release, `CMAKE_CUDA_ARCHITECTURES=86`), no warnings
   from the change. The binary is not bit-reproducible across rebuilds (nvcc), so its sha256
   identifies one build, not the source — the commit does.
+
+## Follow-up the same day: the reserve floor is 0 (`--reserve-mib 0` means 0)
+
+The launcher already asks the helper for `--reserve-mib 0` on the dedicated RTX 3080 Laptop, but
+`clamp_reserve_mib` raised it to a silent 64 MiB.  `kReserveFloorMiB` is now 0, so the clamp range is
+`[0, 4096]` (the 4096 ceiling is unchanged) and an explicit 0 is honoured literally.
+
+What protects the card instead is the 16 MiB context headroom (`kFillContextHeadroomBytes`, unchanged,
+as is `fill_budget_bytes`).  That headroom is now the ONLY slack between a full fill and a card with
+nothing spare: a late CUDA module load (the fill's own first grouped launch) has no reserve of its own
+and can fail.  That is the trade the operator accepted on a card dedicated to the helper; the header,
+the `--help` text and the startup warning all say it out loud.
+
+The startup warning was rewritten for the new rule: below the 256 MiB recommendation it prints one
+`expert-helper:` line naming the reserve, the 16 MiB headroom it will keep, and that at 0 the headroom
+is the only slack; a value the clamp actually moved still gets its own `expert-helper:` clamp line
+(with `parse()` rejecting negatives, today only the 4096 ceiling can bind).
+
+Numbers for the card state measured today (helper preflight: device free 7,516 MiB of 7,842 MiB,
+`--fill-mib` cap removed, reserve honoured at 0):
+
+| | value |
+| --- | --- |
+| budget | 7,516 − 0 − 16 = **7,500 MiB** (7,864,320,000 B) |
+| slots at the measured 1.9166 MiB stride (7,400 MiB / 3,861 slots) | **3,913** (3,914 would need 7,501.58 MiB) |
+| device free after the fill | **≈16.3 MiB** (the 16 MiB headroom + the 0.34 MiB the next slot did not fit) |
+
+Validation: `expert_helper_reserve_test` all checks passed (clamp 0→0, −5→0, 1→1, 4096→4096,
+99999→4096; `fill_budget_bytes(7516 MiB, 0, 0) == 7500 MiB`), `expert_helper_candidates_test` PASS
+with 0 failures, helper rebuilt in `build-mixed-gpu/helper-ipc-budget` (sha256
+`bfa33ee3aadd8b32ecb3d99b0051a49321f0a15ba6c964eb90820e00dac9bc7d`, one build, not reproducible).
+No boot and no GPU work on this box, so none of the three numbers above is measured at serve time yet.
