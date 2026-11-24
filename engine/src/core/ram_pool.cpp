@@ -7,13 +7,16 @@
 // is gone even if the Pool wrapper is destroyed first.  Locked once at creation,
 // unlocked exactly once at final teardown (incl. a partly locked prefix).
 //
-// No GPU headers, no HIP/CUDA registration, no default behavior change, no env knob.
-// Not wired into the engine yet.
+// No GPU headers, no HIP/CUDA registration.  One opt-in env knob, STRATA_POOL_NOHUGEPAGE (presence
+// turns it on), which asks the kernel to keep transparent huge pages out of the pool's mapping; unset
+// is the unchanged default path, no syscall and no line.
 
 #include "strata/core/ram_pool.hpp"
 
 #include <cerrno>
+#include <cstdio>
 #include <cstdint>
+#include <cstdlib>
 #include <list>
 #include <memory>
 #include <mutex>
@@ -229,6 +232,23 @@ Pool Pool::create(uint64_t pool_bytes, std::error_code& ec) {
     if (reinterpret_cast<uintptr_t>(base) > UINTPTR_MAX - pool_bytes) {
         ec = std::make_error_code(std::errc::result_out_of_range);
         return p;
+    }
+
+    // STRATA_POOL_NOHUGEPAGE (opt-in, presence turns it on, as STRATA_ARENA_MLOCK): this pool is a KFD
+    // userptr range, and amdgpu invalidates the GPU queues' view of it when the CPU page tables under it
+    // change.  A 2 MiB transparent huge page of the pool is one more way that happens: khugepaged
+    // collapses (and reclaim splits) 2 MiB of the range at once, under a live GPU translation.  Asked
+    // BEFORE the pre-fault below, so not one page of the pool is ever huge.  Non-fatal: a refused advice
+    // leaves the mapping exactly as the kernel gave it, and the default path makes no syscall.
+    if (std::getenv("STRATA_POOL_NOHUGEPAGE") != nullptr) {
+        if (::madvise(base, static_cast<size_t>(pool_bytes), MADV_NOHUGEPAGE) == 0) {
+            std::fprintf(stderr, "strata: RAM pool: %.1f MiB (%llu bytes) mapping: transparent huge pages off (MADV_NOHUGEPAGE; STRATA_POOL_NOHUGEPAGE)\n",
+                         (double) pool_bytes / (1024.0 * 1024.0), (unsigned long long) pool_bytes);
+        } else {
+            std::fprintf(stderr, "strata: RAM pool: WARNING: MADV_NOHUGEPAGE on the %.1f MiB mapping failed (errno %d); "
+                                 "the pool keeps the kernel's THP policy\n",
+                         (double) pool_bytes / (1024.0 * 1024.0), errno);
+        }
     }
 
     // Lock in bounded offset-sized chunks; pre-fault each page.  Preserve first
