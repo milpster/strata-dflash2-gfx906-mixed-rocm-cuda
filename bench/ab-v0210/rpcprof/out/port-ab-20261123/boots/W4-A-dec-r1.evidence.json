@@ -1,0 +1,52 @@
+{
+ "cache_slots": 4951,
+ "fill": {
+  "gib": 6.83,
+  "rows": 3655
+ },
+ "granted_fs_slots": [
+  0,
+  0
+ ],
+ "kernel_fingerprint": {
+  "available": true,
+  "count": 0,
+  "matches": [],
+  "reason": "",
+  "window": {
+   "bound_by": "ended_epoch",
+   "since": 1795603591.9669957,
+   "until": 1795604880.782
+  }
+ },
+ "key": "W4-A-dec-r1",
+ "low_warning_count": 3,
+ "page_cache": {
+  "boot_age_at_check_s": 17000,
+  "cached_delta_mib": null,
+  "cached_mib_at_boot": 24135,
+  "cached_mib_now": null,
+  "collected_at_window": false,
+  "majfault_delta": null
+ },
+ "problems": [],
+ "restart": {
+  "engine_lines": 0,
+  "generation": 1,
+  "restarts": 0,
+  "supervisor_events": []
+ },
+ "tuple": {
+  "--dflash-block": "7",
+  "--expert-helper-slots": "4600",
+  "--layer-split": "30",
+  "--spec": "5",
+  "--vram-reserve-later-mib": "192",
+  "--vram-reserve-mib": "256"
+ },
+ "warnings": [
+  "W4-A-dec-r1: page_cache not collected - the boot ended 4.7 h before this check, so a 'now' reading would describe this check and not the boot; the boot-time reading is kept and the delta is left empty"
+ ],
+ "written_at": "2026-11-25T16:51:21",
+ "written_by": "port_ab_legs.py --check"
+}
