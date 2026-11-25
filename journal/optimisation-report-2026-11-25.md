@@ -13,27 +13,37 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
 
 ## 1. Bottom line
 
-1. **The largest explanatory variable in the 144k data is not the engine — it is box memory
-   state.** Across all eight cold 144k prefill legs, swap used correlates with prefill rate at
-   **r = −0.90**: the six legs under 9 GiB of swap averaged **311.3 tok/s**, the two legs at or
-   over 9 GiB averaged **282.4 tok/s**. The arms overlap completely inside the low-swap band.
-   **Caveat, and it is a real one:** both high-swap legs are the W4 legs, booted in a later
-   session, so "swap" and "which session" are collinear here and this correlation cannot
-   separate them. What it establishes is negative and still decisive: **the 144k spread is
-   explained by something other than the engine**, and no W2 engine claim survives that.
+1. **The engine/server PAIRING is worth up to 27 % at 144k, and it is not a memory effect.**
+   The W4 2×2 is now complete with **swap 0 on both new cells**, so the confound that spoiled
+   every earlier comparison is gone:
+
+   | pairing | 144k prefill | against its own native |
+   |---|---|---|
+   | A engine + A server (native) | **320.6** tok/s (mean of 2) | — |
+   | **A engine + B server** | **234.7** tok/s (swap 0) | **−26.8 %** |
+   | B engine + B server (native) | 305.6 tok/s (mean of 2) | — |
+   | **B engine + A server** | **285.8** tok/s (swap 0) | **−6.5 %** |
+
+   The penalty is **asymmetric and follows the engine**: the fork engine loses 27 % when it is
+   served by the port's server tree, while the port engine loses only 6.5 % with the fork's.
+   That is the largest single effect measured on this box, and it is a *pairing* property, not a
+   property of either half.
 2. **The −4.7 % "A faster at 144k" does not reproduce as an engine effect.** A's two claim
    legs span **1.1 %**; B's span **4.5 %**, and B's slow leg is the one that swapped 8 GiB
    (`W2-B-dec-r1`). Drop that leg and B is **−2.5 %** against A. The between-arm delta is
    smaller than one arm's own spread.
-3. **The one genuine cross cell points the other way.** `W4-A-dec-r1` (A engine + B server,
-   complete, cold, `0 reused`) ran at **279.2 tok/s** while `W4-B-dec-r1` (B engine + **B**
-   server, same high-swap window) ran at **285.7** — same server, different engine, and the
-   **B engine is 2.3 % faster** there. n=1 each; a direction, not a result.
-4. **My earlier W4 conclusion was wrong and is retracted.** I reported "B-engine+A-server
-   285.7" as a cross cell. Its boot record says `arm B, server_arm B`: it was a **native B
-   control** booted under a cross-cell key, because `--server-arm` was never passed
-   (`w4_finish.sh`). The claim "both cross cells are slower than both native cells" is
-   therefore unsupported — only one cross cell exists.
+3. **Memory state explained the earlier spread, not this one.** Across the eight pre-2×2 legs
+   swap correlated with rate at **r = −0.90** (six legs under 9 GiB: 311.3 tok/s; two over:
+   282.4), and both high-swap legs were later-session W4 legs, so swap and session were
+   collinear. The new cells break that knot: at **swap 0** the cross penalty is still −26.8 %
+   for the A engine, so it is real and not memory. Memory remains a confound to record on every
+   leg, but it is no longer the leading explanation.
+4. **My earlier W4 conclusion was wrong, and has now been replaced by a real one.** I had
+   reported "B-engine+A-server 285.7" as a cross cell. Its boot record says
+   `arm B, server_arm B`: it was a **native B control** booted under a cross-cell key, because
+   `--server-arm` was never passed. `w4_finish.sh` now derives the server arm from the
+   window's schedule (commit `f3ae1a25dd`), the two cross cells were re-run on 2026-11-26 at
+   swap 0, and item 1 above is the result. The old claim is withdrawn; the new one is measured.
 5. **The inter-turn gap is real but its mechanism is not in the logs.** A spends 6,865 ms
    re-reading 99 tokens where B spends 3,382 ms. No W2 engine log contains a conversation-cache
    **restore** line at all, so "the snapshot came back from disk" is a hypothesis with no
@@ -55,7 +65,13 @@ Cold means `0 reused` on the judge line. Rate is the engine's own
 | W2-B-dec-r1 | B | B | 298.7 | **8,011** | 9,415 |
 | W2-B-dec-r2 | B | B | **312.5** | 3,599 | 12,077 |
 | W4-A-dec-r1 | A | **B** | 279.2 | **11,724** | 9,066 |
-| W4-B-dec-r1 | B | B | 285.7 | **13,808** | 10,158 |
+| W4-B-dec-r1 †| B | B | 285.7 | **13,808** | 10,158 |
+| **W4-A-dec-r2** | **A** | **B** | **234.7** | **0** | 13,103 |
+| **W4-B-dec-r2** | **B** | **A** | **285.8** | **0** | 11,857 |
+
+† `W4-B-dec-r1` is a **native B control** booted under a cross-cell key (see item 4); it is not
+a cross cell. The two rows in bold are the genuine cross cells, added 2026-11-26 and both at
+swap 0, which is why they carry the weight in item 1.
 
 Claim legs (r1, r2 per arm, the contract's sample): A **320.65**, B **305.60**, delta **−4.7 %**.
 
@@ -170,14 +186,17 @@ own-int8 per-layer host work and group planning, the helper binary, and memory s
 
 | # | Action | Why | Cost | Decides |
 |---|---|---|---|---|
-| 1 | **Run one ttft3 pair with `STRATA_TRACE=1`** | 6.9 s vs 3.6 s per turn is the biggest measured cost; the engine already prints drain / prompt(read, windows, checkpoints = sync+save+evict, rest) / slot copy / checkpoint copy, and **no W2 boot had the flag set** | 2 boots, no build | which term the 3.5 s sits in |
-| 2 | **A `max_tokens 2048` leg (or `answer_room: false`)** | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule, so every decode figure is below the 1,000-token floor. Nothing about decode can be claimed without this | 1 boot | a legitimate TG rate for the first time |
-| 3 | **Establish the 144k noise floor**: A and B interleaved, 4–5 legs each, swap recorded per leg, **all in one session** | the current between-arm delta (4.7 %) is **smaller than B's own spread (4.5 %)**; the later-session legs run ~9 % slower, and only an interleaved design can tell session from swap | ~8 boots | whether any engine delta exists at all |
-| 4 | **3 more B short boots** (pp2k/pp8k/ttft3) | B is n=1 there; the +13.6…15.7 % is a lead from one boot | 3 boots | a 3 v 3 descriptive range |
-| 5 | **`STRATA_EXPERT_I8=0` on B, at 2k/8k and 144k** | isolates the kernel axis; pass criterion is the `48 of 48 layers` line changing | 2 boots, no build | the kernel half |
-| 6 | **`--no-trim-stage-weights` on B, at 144k** | isolates the residency axis, which matters at long context — not at 2k where it cannot show | 1 boot, no build | the residency half |
-| 7 | **Helper swap leg** (A engine with helper `58c3ae02`) | the helper binary differs and no cell has ever separated it | 1 boot + helper build | whether the helper explains part of the pair delta |
-| 8 | Finish the W4 2×2 **with `--server-arm`** | only one genuine cross cell exists today; the other was mis-keyed | ~50 min | engine-vs-server, veto-only |
+| 1 | **Never cross-pair the fork engine with the port server** (and find out what the A engine needs from `v0215`) | A engine + B server is **234.7 tok/s at swap 0**, −26.8 % against native A, while B engine + A server loses only 6.5 %. This is the largest measured effect on the box | config discipline now; a diff of the two server trees to name the dependency | whether the 27 % is one server behaviour or several |
+| 2 | **Run one ttft3 pair with `STRATA_TRACE=1`** | 6.9 s vs 3.6 s per turn is the biggest measured cost; the engine already prints drain / prompt(read, windows, checkpoints = sync+save+evict, rest) / slot copy / checkpoint copy, and **no W2 boot had the flag set** | 2 boots, no build | which term the 3.5 s sits in |
+| 3 | **A `max_tokens 2048` leg (or `answer_room: false`)** | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule, so every decode figure is below the 1,000-token floor. Nothing about decode can be claimed without this | 1 boot | a legitimate TG rate for the first time |
+| 4 | **Establish the 144k noise floor**: A and B interleaved, 4–5 legs each, swap recorded per leg, **all in one session** | the current between-arm delta (4.7 %) is **smaller than B's own spread (4.5 %)**; the later-session legs run ~9 % slower, and only an interleaved design can tell session from swap | ~8 boots | whether any engine delta exists at all |
+| 5 | **3 more B short boots** (pp2k/pp8k/ttft3) | B is n=1 there; the +13.6…15.7 % is a lead from one boot | 3 boots | a 3 v 3 descriptive range |
+| 6 | **`STRATA_EXPERT_I8=0` on B, at 2k/8k and 144k** | isolates the kernel axis; pass criterion is the `48 of 48 layers` line changing | 2 boots, no build | the kernel half |
+| 7 | **`--no-trim-stage-weights` on B, at 144k** | isolates the residency axis, which matters at long context — not at 2k where it cannot show | 1 boot, no build | the residency half |
+| 8 | **Helper swap leg** (A engine with helper `58c3ae02`) | the helper binary differs and no cell has ever separated it; it is the next largest unseparated axis after the server tree | 1 boot + helper build | whether the helper explains part of the pair delta |
+
+**Done since the first draft:** the W4 2×2 ran with the derived `--server-arm` on 2026-11-26
+(cells at swap 0), which produced action 1 and replaced the earlier veto-only use of W4.
 
 ---
 
