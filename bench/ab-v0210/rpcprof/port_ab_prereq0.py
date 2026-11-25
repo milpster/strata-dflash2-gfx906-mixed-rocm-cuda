@@ -67,7 +67,13 @@ MIB = 1024       # MiB per GiB (VmsumRSS and the ps snapshot)
 HOT_MIN_AGE_S = 5
 YOUNG_CPU_S = 0.5
 SAMPLE_LAG_S = 2.0
-SAMPLE_CPU_S = 0.5
+# DERIVED from the contract, not chosen: core_hot_fraction is the gate's own definition of a hot
+# thread (50 % of a core), so over SAMPLE_LAG_S seconds that is core_hot_fraction * lag of CPU.
+# The first version hardcoded 0.5 s over a 2 s window - 25 % of a core, twice as strict as the
+# contract - and on 2026-11-26 it refused a legitimate boot because gnome-terminal advanced
+# 0.59 s in 2.03 s. A rule that refuses what the contract accepts is a harness defect, not a
+# safety margin.
+SAMPLE_CPU_S = C.PREREQ0["core_hot_fraction"] * SAMPLE_LAG_S
 PS_FIELDS = "pid,tid,psr,pcpu,etimes,cputimes,comm"
 
 
@@ -834,10 +840,17 @@ def selftest():
                           cpu_first=cpu_first, cpu_second=cpu_second)
     assert [r["pid"] for r in sampled] == [601], sampled
     assert sampled[0]["cpu_advanced_s"] == 1.2 and sampled[0]["found_by"] == "sampling", sampled
-    # the ps cputimes fallback agrees on the coarse case (24 -> 25 s advanced = 1 s)
-    fb = sampled_hot("  601 6010 3 90 60 24 dutyhog\n", "  601 6010 3 90 62 25 dutyhog\n",
+    # the ps cputimes fallback agrees on the coarse case: 24 -> 26 s advanced = 2 s, comfortably
+    # above the SAMPLE_CPU_S bar (which is core_hot_fraction * lag = 1.0 s at a 2 s interval).
+    # A value exactly ON the bar is deliberately not hot: the contract's test is "more than half
+    # a core", and 2026-11-26 showed how much a too-strict bar costs (it refused a real boot).
+    fb = sampled_hot("  601 6010 3 90 60 24 dutyhog\n", "  601 6010 3 90 62 26 dutyhog\n",
                      classify_fn=lambda pid: "other", self_pid=1)
     assert [r["pid"] for r in fb] == [601], fb
+    # and a thread that advances exactly the bar is NOT flagged
+    onbar = sampled_hot("  601 6010 3 90 60 24 dutyhog\n", "  601 6010 3 90 62 25 dutyhog\n",
+                        classify_fn=lambda pid: "other", self_pid=1)
+    assert onbar == [], onbar
 
     # the text renderer: every row shape goes through it (a sampled row used to KeyError here,
     # which the selftest caught only after a live run did)
