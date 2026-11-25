@@ -180,6 +180,34 @@ more resident experts, so both axes predict B ≥ A at long context — yet B do
 Neither axis explains a long-context deficit. The 144k-specific candidates that remain are the
 own-int8 per-layer host work and group planning, the helper binary, and memory state.
 
+### Where the prefill time actually goes (`STRATA_ENGINE_SPANS=1`, 2026-11-26)
+
+The engine's own spans answer this directly. Numbers are the warmup boots
+(`W3s-{A,B}-spans-r0`), from `engine_breakdown.py`; the *shares* are structural and do not
+depend on the claim/warmup distinction.
+
+| stage | A engine (0.1.57) | B engine (0.1.64) |
+|---|---|---|
+| **expert** (claiming layers) | **78.0 %** (506.0 s) | **76.3 %** (416.0 s) |
+| **router** | 21.2 % (137.4 s) | 23.0 % (125.5 s) |
+| — of which **barrier** | **99.7 % of router** (237 s summed) | same shape |
+| attention | 0.4 % (2.4 s) | 0.3 % (1.6 s) |
+| intake / tail per chunk | 709 µs / 17.9 ms | same order |
+| post (peer-served half) | 81.1 % of non-claiming layers | 77.3 % |
+
+Three conclusions, and they remove three earlier suspects:
+
+1. **The expert path is the cost** (76–78 %), and the router is almost entirely a **barrier** —
+   the engine is *waiting on its peer*, not computing. Chunking and PCIe staging are irrelevant:
+   `intake_us` is 709 µs against a 28 s chunk.
+2. **The stage mix is the same in both engines.** The arms differ in absolute per-layer cost
+   (A's gdn layers median 1,896 ms against B's 1,652 ms), not in where the time goes. So no
+   tuning of chunk size or stream overlap can explain the pairing effect in §1.
+3. **The instrumentation is not free, and it is not neutral between arms.** Uninstrumented, A
+   leads (320.6 vs 305.6); instrumented, B leads (248.2 vs 260.2). A loses **22.6 %** to the
+   spans and B **14.9 %**. So span *rates* must never be compared across engines — only span
+   *shares*, which is what the table above uses.
+
 ---
 
 ## 6. Ranked actions
