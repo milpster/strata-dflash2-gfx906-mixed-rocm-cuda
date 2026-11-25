@@ -138,3 +138,8 @@ v0*/
 bench/ab-v0210/rpcprof/out/ab9-conv-scratch/
 *.sess
 *.dring
+# per-run gate snapshots and driver stdout: one set per run, regenerable, not evidence
+/bench/ab-v0210/rpcprof/out/port-ab-20261123/prereq0-*.json
+/bench/ab-v0210/rpcprof/out/port-ab-20261123/legs/
+# per-boot runtime state of the harness: env, lock, supervisor events, per-boot logs
+/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/
