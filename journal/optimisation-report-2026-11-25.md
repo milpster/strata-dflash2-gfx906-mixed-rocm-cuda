@@ -447,7 +447,7 @@ boundary and the four pre-window conditions written out.
 
 ---
 
-## 9. The fault is a cold-58k-read event, not a steady-state one (2026-11-26, revised three times)
+## 9. The fault is a cold-58k-read event — and sometimes not a read at all (2026-11-26, revised four times)
 
 Every engine log on this box was scanned for the XDMA memory-access fault, and the timing is
 unambiguous:
@@ -460,9 +460,9 @@ unambiguous:
 **10 of 12 with nothing before them, and the other two on the boot's first 58k.** Read alone that
 looks like a first-touch signature, and that is what this section concluded — twice — before two
 later experiments refuted it below. The unit is neither a boot's first read nor the first read of a
-given size: it is **a cold 58k read, wherever it falls in a boot**, with risk rising by
-position (the position table below: 15 % and 20 % on 39 and 5 reads at positions 1 and 2, then two
-cells that exist only in the diagnostic catch boots, on 3 and 2 reads).
+given size: it is **a cold 58k read, wherever it falls in a boot** — for every fault with a read in
+flight; five faults needed no read at all, below — with risk rising by position (6 in 42, 1 in 8, then
+two cells that exist only in the diagnostic catch boots, on 3 and 2 reads).
 
 **The size matters within a boot, which W3s shows directly.** Both of its boots did this:
 
@@ -479,10 +479,10 @@ another.
 
 **But "only the first read of a size is at risk" is refuted** — the prime repeats faulted on the
 *second* cold read of a boot whose prime had already come through cold and clean. What the evidence
-supports, and no more, is a per-read rate by size: **cold 58k reads have faulted 10 times in 55
-attempts (≈18 %) over all boots, wherever they fall in a boot — and not at a flat rate: the risk
-rises with position, though positions 3 and 4 rest on 3 and 2 reads (the position table below)**,
-144k cold reads have run at ~4 %, and 2k/8k at 0 %.
+supports, and no more, is a per-read rate by size: across every cold 58k read attempted, 10 of 55
+faulted, 18 % (Wilson 95 % 10-30 %); the 29 warm 58k repeats never faulted. The rate rises by
+position — 6 in 42, 1 in 8, 1 in 3, 2 in 2 — but positions 3 and 4 rest on the three diagnostic catch
+boots alone, with n = 3 and 2. 144k cold reads have run at ~4 %, and 2k/8k at 0 %.
 
 **What the ten-in-one-boot run actually shows: less than it looks.** `b58_loop.sh` served ten cold
 58k prefills inside one boot, all clean (`journal/userptr0-cold58k-2026-11-25.md`). That is
@@ -563,8 +563,9 @@ corpus of the same size was not constructible. **It now is.** `build_paired_prom
 added on 2026-11-26 with the default frozen at 1729 — all five corpora regenerate to their recorded
 sha256, so no pinned input moves — and `seed=1730` yields genuinely different words (7.0 % of body
 bytes in common instead of 100 %). The size-vs-corpus confound is therefore separable. D2 was
-costed at **~13.5 h of GPU** for a decisive answer at the measured per-read rate (10 in 55
-≈ 18 %, position-dependent — batch 2-3 cold reads per boot, §9; decision sheet),
+costed at **~13.5 h of GPU** for a decisive answer, at the then-measured 11 % rather than the 18 %
+now measured (pending recomputation — decision sheet; the rate is position-dependent, so batch 2-3
+cold reads per boot, §9),
 against option A which costs nothing, so it should be run only if a fault ever lands on a corpus
 other than `pp239k`.
 
@@ -589,7 +590,8 @@ the same evening, and the last two were wrong**:
    cannot absorb a risk that attaches to every cold read. What remains is option A (accept the
    measured per-read rate — 10 in 55 ≈ 18 %, position-dependent — and budget a spare rep per arm)
    or D2 (is the corpus the variable?), and D2 was costed at
-   ~13.5 h of GPU for a decisive answer — so **A is the settled plan**
+   ~13.5 h of GPU for a decisive answer on the then-measured 11 % (pending recomputation at the 18 %
+   now measured) — so **A is the settled plan**
    (`journal/decision-58k-first-touch-2026-11-26.md`).
 
 **Corrected the same evening: at BOOT level the env shows no benefit at 58k.** The first version of
@@ -618,7 +620,8 @@ partial counts kept and marked superseded:
 | what is counted | rate |
 |---|---|
 | warm requests, box-wide | 2 / 213 = **0.9 %** |
-| **cold 58k reads**, all boots | **10 in 55 ≈ 18 %** |
+| **cold 58k reads**, all boots | **10 in 55 = 18 %** (Wilson 95 % 10-30 %) |
+| excluded from that denominator | 29 warm 58k repeats (none faulted) and 172 judge lines of other lengths (2,057-2,170 ×65, 8,032 ×12, the 59,989 prompt ×13, 143,893/144,423 ×82), plus `W5-A-dec-r4`, which faulted mid-prefill at checkpoint 131072 inside a 144k read |
 | **cold 58k reads**, window and prime legs only — *superseded* | ~~3 in 16 ≈ 19 %~~; the denominator omitted the W1/W1d/W3/W3p 58k boots (all-boots view of the same family: 7 in 44 ≈ 16 %) |
 | **cold 58k reads**, adding the three diagnostic catch boots — *superseded* | ~~6 in 27 ≈ 22 %~~; reachable only by dropping a prime pair and counting one boot-stage fault as a read. Do not use |
 | boots that fault at 58k, env on | 2 / 6 = **33 %** |
@@ -628,31 +631,28 @@ partial counts kept and marked superseded:
 
 | position in the boot | reads | faults | rate | basis |
 |---|---|---|---|---|
-| 1st | 39 | 6 | 15 % | window and prime boots |
-| 2nd | 5 | 1 | 20 % | window and prime boots |
+| 1st | 42 | 6 | 14 % | all boots |
+| 2nd | 8 | 1 | 13 % | all boots |
 | 3rd | 3 | 1 | 33 % | **catch boots only** |
-| 4th | 2 | 2 | not a rate | **catch boots only** |
+| 4th | 2 | 2 | 100 % | **catch boots only** |
 
-**What the table rests on, and what it cannot carry.** The 1st and 2nd rows are the window and prime
-boots; the three catch boots add three clean reads at each of those positions, so pooled over all
-boots those positions read 14 % and 13 % over 42 and 8 reads. The **3rd and 4th rows exist only in
-the catch boots and rest on 3 and 2 reads** — two reads at position 4 is not 100 % of anything, and
-says only that no catch run survived a fourth cold read. What reproduces across independent
-derivations is the **shape**: risk rising with position. The size of the rise past the second read is
-not measured.
+The rate rises by position — 6 in 42, 1 in 8, 1 in 3, 2 in 2 — but positions 3 and 4 rest on the
+three diagnostic catch boots alone, with n = 3 and 2, so the rise past the second read is a shape and
+not a measured size.
 
-**A per-read rate does not describe every fault.** Four faults on record had **no cold read in
-flight at all**: `W3-A-pp-r0`, `W3t-B-pp-r1`, `W3t-B-pp-r2` and `W7-B-dec-r0` faulted at boot
-stage (`strata verify`, no judge line). They are **excluded from the 10-in-55 rate**, which is a
-per-read statistic: a boot can die before it attempts a read, and the rate above must not be read as
-"the fault needs a read in flight". (The re-derivation's excluded list also carries
-`W8-A-pp-r2 b0`.)
+**A per-read rate does not describe every fault.** The fault does not need a read in flight: five
+boots faulted inside the engine's own `strata verify` self-test before any request existed, so the
+per-read rate describes reads, not boot risk. All five faulted between two `captured the N-token
+window` lines with 0 judge lines and no leg fired: `W3-A-pp-r0`, `W3t-B-pp-r1`, `W3t-B-pp-r2`,
+`W7-B-dec-r0` and `W8-A-pp-r2` b0. They are excluded from the 10-in-55 rate. `W8-A-pp-r2` b0 is
+the boot an earlier count wrongly took as a read.
 
 The prime-repeats refutation above (**a fault on the second cold read after a clean cold prime**)
 also settles what the unit is: not "a boot's first large prefill" and not "the first read of a
-size", but **a cold 58k read, wherever it falls in a boot**. That is why every per-boot statistic
-tonight was noisier than the within-boot ones — and why a session with many boots pays a rate a
-session with few does not.
+size", but **a cold 58k read, wherever it falls in a boot** — the unit of the per-read rate. It is
+not the unit of every fault: the five boot-stage faults above need no read at all. That is why every
+per-boot statistic tonight was noisier than the within-boot ones — and why a session with many boots
+pays a rate a session with few does not.
 
 **What this does not say:** it does not identify the underlying mechanism, and it does not clear the
 env of value — the boot-level rate is 2/6 with it against 4/19 without, which is not a demonstrated

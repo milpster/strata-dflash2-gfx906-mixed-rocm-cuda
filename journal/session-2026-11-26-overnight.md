@@ -75,27 +75,31 @@ Everything below happened after the section above was drafted; the earlier text 
 2. **Refuted by W3s:** one boot served 143k cold, then faulted on 58k — so the unit was a *size*, not
    a boot. The rates also are not monotonic in size: 2k/8k 0 %, 58k 14 %, 144k 8 % — a mid-band effect.
 3. **Refuted again by the prime repeats:** a boot faulted on its **second** cold read after a clean
-   cold prime. So the risk is simply a cold 58k read, wherever it falls: **10 faults in 55 cold 58k
-   reads ≈ 18 %** over all boots, and **position-dependent** — 6/39 (15 %) at the 1st cold read and
-   1/5 (20 %) at the 2nd, with positions 3 and 4 resting only on the catch boots (3 reads and 2
-   reads, too few to call a rate). **Superseded:** the intermediate counts of 3 in 16 ≈ 19 % (window
-   and prime legs, counted per boot: the file's own total is NOT a boot outcome - at 13:44 I read one
-   wrongly and reported a clean boot as faulted) and 6 in 27 ≈ 22 % (adding the catch boots) omitted
-   the W1/W1d/W3/W3p 58k boots; do not use either. Four further faults had **no cold read in
-   flight** — `W3-A-pp-r0`, `W3t-B-pp-r1`, `W3t-B-pp-r2`, `W7-B-dec-r0` — so the per-read rate
-   does not describe them. The "0.9 % steady state" figure is about *warm* requests and does not
-   describe cold 58k reads.
+   cold prime. So the risk is simply a cold 58k read, wherever it falls: across every cold 58k read
+   attempted, 10 of 55 faulted, 18 % (Wilson 95 % 10-30 %); the 29 warm 58k repeats never faulted.
+   The rate rises by position - 6 in 42, 1 in 8, 1 in 3, 2 in 2 - but positions 3 and 4 rest on the
+   three diagnostic catch boots alone, with n = 3 and 2. The fault does not need a read in flight:
+   five boots faulted inside the engine's own `strata verify` self-test before any request existed,
+   so the per-read rate describes reads, not boot risk (`W3-A-pp-r0`, `W3t-B-pp-r1`,
+   `W3t-B-pp-r2`, `W7-B-dec-r0`, `W8-A-pp-r2` b0 — the last being the boot an earlier table wrongly
+   counted as a read). **Superseded:** the intermediate counts of 3 in
+   16 ≈ 19 % (window and prime legs, counted per boot: the file's own total is NOT a boot outcome - at
+   13:44 I read one wrongly and reported a clean boot as faulted), 6 in 27 ≈ 22 % (adding the catch
+   boots), and 6/39 / 1/5 (window and prime boots only) all excluded the W1/W1d/W3/W3p family of 58k
+   boots or took a boot-stage fault as a read; do not use any of them. The "0.9 % steady state"
+   figure is about *warm* requests and does not describe cold 58k reads.
 
 **Where it lands:** three diagnostic boots then caught it in the act — every faulting address
 inside the engine's own 32 GiB RAM-pool mapping, which is Rss 32.00 GiB and locked with `VmSwap 0`,
 and the pool store carries no GPU registration at all. The located-region result and what it rules
 out are in `journal/fault-cause-2026-11-26.md`.
 
-**Settled decision (A):** accept the measured per-read rate (10 in 55 ≈ 18 %, position-dependent;
-batch 2-3 cold reads per boot and treat a 3rd/4th read as uncertain) and budget a spare rep per
-arm. D2 (is it the corpus bytes?) was costed at **~13.5 h of GPU for a decisive answer** and is not
-worth it; its
-once-suggested mechanism, "prime at the leg's own size", is refuted. See
+**Settled decision (A):** accept the measured per-read rate (10 of 55 = 18 %, Wilson 95 %
+10-30 %, rising by position) and budget a spare rep per arm; batch 2-3 cold reads per boot and treat
+a 3rd/4th read as uncertain, since positions 3-4 rest on five reads. D2 (is it the corpus bytes?) was
+costed at **~13.5 h of GPU for a decisive answer** on the then-measured 11 %, which is pending
+recomputation at the 18 % now measured — fewer reads would be needed — and is not worth it either
+way; its once-suggested mechanism, "prime at the leg's own size", is refuted. See
 `journal/decision-58k-first-touch-2026-11-26.md`.
 
 ### Harness defects found after 07:55

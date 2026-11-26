@@ -7,7 +7,7 @@ in `bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/`.
 
 | fact | evidence |
 |---|---|
-| The fault is **a cold 58k read at any position in a boot**, with risk rising by position | 10 of 12 faulted boots had **no** completed request before the fault and the other 2 hit the boot's first 58k after only 144k — but the prime repeats then faulted a boot's **second** cold read after a clean cold prime. By position: 1st 6/39 = 15 %, 2nd 1/5 = 20 %; positions 3 and 4 rest on the catch boots only (3 reads / 1 fault and 2 reads / 2 faults), too few to call a rate. Over all boots the rate is **10 in 55 cold reads ≈ 18 %** |
+| The fault is **a cold 58k read at any position in a boot** — and five boots faulted with no read at all | 10 of 12 faulted boots had **no** completed request before the fault and the other 2 hit the boot's first 58k after only 144k, but the prime repeats then faulted a boot's **second** cold read after a clean cold prime. Across every cold 58k read attempted, 10 of 55 faulted, 18 % (Wilson 95 % 10-30 %); the 29 warm 58k repeats never faulted. The rate rises by position - 6 in 42, 1 in 8, 1 in 3, 2 in 2 - but positions 3 and 4 rest on the three diagnostic catch boots alone, with n = 3 and 2. The fault does not need a read in flight: five boots faulted inside the engine's own `strata verify` self-test before any request existed, so the per-read rate describes reads, not boot risk |
 | Steady state is nearly clean | **2 faults in 213 completed requests = 0.9 %** |
 | It is a **shape** effect, not an env effect | 58k: 21 % (19 boots, no env) and 33 % (6 boots, with env). Other shapes: **4 %** (51 boots) |
 | The production env does **not** measurably help at 58k | 2/6 with it against 4/19 without; p ≈ 0.6, point estimate in the wrong direction |
@@ -30,17 +30,22 @@ throw-away cold 58k read, then the measured leg | +1 cold 58k read per boot (~4 
 ## Why D2 is not worth the GPU time (settled 2026-11-26, no operator call needed)
 
 D2 asks whether the seed-1729 word stream faults more than other content at the same 58k size. The
-measured rate is what decides its cost. Across every cold 58k read attempted the rate is
-**10 faults in 55 reads ≈ 18 %**, and it is **position-dependent**: 15 % for the 1st cold read of a
-boot (6/39) and 20 % for the 2nd (1/5) in the window and prime boots, while positions 3 and 4 rest
-only on the three diagnostic catch boots — 3 reads with 1 fault, 2 reads with 2 faults — far too few
-to call 100 % anything.
+measured rate is what decides its cost. Across every cold 58k read attempted, 10 of 55 faulted,
+18 % (Wilson 95 % 10-30 %); the 29 warm 58k repeats never faulted. The rate rises by position - 6 in
+42, 1 in 8, 1 in 3, 2 in 2 - but positions 3 and 4 rest on the three diagnostic catch boots alone,
+with n = 3 and 2. (172 judge lines of other lengths were excluded: 2,057-2,170 ×65, 8,032 ×12, the
+59,989 prompt ×13, 143,893/144,423 ×82, plus `W5-A-dec-r4`, whose fault was mid-prefill at
+checkpoint 131072 inside a 144k read.)
 
-**Four faults did not have a cold read in flight at all:** `W3-A-pp-r0`, `W3t-B-pp-r1`,
-`W3t-B-pp-r2` and `W7-B-dec-r0` faulted at boot stage (`strata verify`, no judge line). They are
-excluded from the 10-in-55 per-read rate, which therefore does not describe them: a boot can die
-before it attempts a read. (The independent re-derivation's excluded list also carries
-`W8-A-pp-r2 b0`.)
+**The fault does not need a read in flight:** five boots faulted inside the engine's own
+`strata verify` self-test before any request existed, so the per-read rate describes reads, not boot
+risk. All five faulted between two `captured the N-token window` lines with 0 judge lines and no leg
+fired: `W3-A-pp-r0`, `W3t-B-pp-r1`, `W3t-B-pp-r2`, `W7-B-dec-r0` and `W8-A-pp-r2` b0, and
+they are excluded from the 10-in-55 rate. `W8-A-pp-r2` b0 is the boot an earlier table wrongly
+counted as a read.
+
+**The expected-fault column below was computed at the then-measured 11 % rate, and the table is
+retained as history.**
 
 | cold reads per arm | expected faults, seed-1729 / others | Fisher p | wall time |
 |---|---|---|---|
@@ -49,8 +54,15 @@ before it attempts a read. (The independent re-derivation's excluded list also c
 | 40 | 4.4 / 0 | 0.06 | ~9.0 h |
 | 60 | 6.6 / 0 | 0.01 | ~13.5 h |
 
-**~13.5 hours of GPU for a decisive answer**, and a merely suggestive one still costs ~9 h — against
-option A, which costs nothing. The hypothesis is also weak a priori: both corpora are random 9-word
+**What the measured 18 % changes, qualitatively:** at the same read count the expected faults rise
+proportionally, so a decisive comparison would need **fewer** reads per arm than this table implies —
+and its p-values move with the rate as well. The exact figure is **not** stated here: it must be
+recomputed before any D2 run is authorised, and neither the "~13.5 h" below nor the table's p-values
+should be quoted as current.
+
+**~13.5 hours of GPU for a decisive answer** at the table's 11 % basis (pending recomputation at the
+measured 18 %), and a merely suggestive one still costs ~9 h — against option A, which costs
+nothing. The hypothesis is also weak a priori: both corpora are random 9-word
 lines drawn from the same word list, so seed 1729 has no structural property the others lack, and
 the case for it rests only on "pp239k is the corpus that has always been used".
 
@@ -66,8 +78,9 @@ mechanism is now located rather than hunted.**
 **A** costs nothing and is honest: budget a spare rep per 58k arm. **B** is refuted, not merely
 unproven - across four boots its three clean prime/measured pairs were followed by a fault on the
 second cold read of a boot whose prime had already succeeded, so a prime cannot absorb a risk that
-attaches to every cold read. **D2** needs ~13.5 h of GPU for a decisive answer (above) and should
-run only if a fault ever lands on a corpus other than `pp239k`. **C** stays rejected.
+attaches to every cold read. **D2** needs ~13.5 h of GPU for a decisive answer on its 11 % basis —
+fewer reads would be needed at the measured 18 %, so the costing is pending recomputation (above) —
+and should run only if a fault ever lands on a corpus other than `pp239k`. **C** stays rejected.
 
 ### Update 2026-11-26 15:40 - the fault is located
 
@@ -82,10 +95,10 @@ Three diagnostic boots caught it in the act (details: `journal/fault-cause-2026-
 * the trigger is **positional/cumulative** - runs faulted on the 4th, 4th and 3rd cold read of a
   boot, and changing the seed order moved the fault earlier, so it is not the prompt.
 
-**Practical consequence for planning:** the risk rises with position, but positions 3-4 are
-evidenced by only five reads (3 and 2), so the rise past the second read is not measured. Batch a
-window at 2-3 cold reads per boot and treat any 3rd or 4th read as uncertain; expect a re-boot for
-anything longer. An env-gated pointer guard is being built to name the call site that
+**Practical consequence for planning:** the risk rises with position, but positions 3-4 rest on
+only five reads (n = 3 and 2), so the rise past the second read is not measured. Batch a window at
+2-3 cold reads per boot and treat any 3rd or 4th read as uncertain; expect a re-boot for anything
+longer. This is a batching rule, not a measured safe count. An env-gated pointer guard is being built to name the call site that
 hands the GPU a pool address.
 
 ## What is already in place for either choice
