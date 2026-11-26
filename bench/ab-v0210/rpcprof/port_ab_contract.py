@@ -136,9 +136,14 @@ LEGS = {
     # read_tps (see the W4 entry for why the TG floor cannot be met here). The decode numbers a
     # W4 leg still records are context only. tg_claim_by_window is the one switch that turns the
     # 1,000-generated floor off for that window, and claims_tg() is the only reader of it.
-    "dec144k": {"kind": "prefill", "kind_by_window": {"W2": "tg", "W4": "tg"},
-                "max_tokens": {"W2": 1024, "W4": 1024},
-                "tg_claim_by_window": {"W4": False}},
+    # W5 (the 144k noise floor) runs this SAME leg in the SAME two-request tg form and at the
+    # SAME 1,024 cap as W4, so its boots stay comparable to W2's/W4's 144k boots; it makes no TG
+    # claim either (tg_claim_by_window W5: false, the same reason as W4 - the leg stops at ~512
+    # generated at this cap, under the floor). Both maps are per-window: every other window's
+    # kind, cap and claim rule are untouched by the additions.
+    "dec144k": {"kind": "prefill", "kind_by_window": {"W2": "tg", "W4": "tg", "W5": "tg"},
+                "max_tokens": {"W2": 1024, "W4": 1024, "W5": 1024},
+                "tg_claim_by_window": {"W4": False, "W5": False}},
     "pp2k": {"kind": "prefill", "max_tokens": {"W2": 32}},
     "pp8k": {"kind": "prefill", "max_tokens": {"W2": 32}},
     "ttft3": {"kind": "ttft", "turns": 3, "max_tokens": 64, "corpus": "ttft2k"},
@@ -542,6 +547,74 @@ WINDOWS = {
         "measurement_caveat": "Trace ON: read the admission phase split within each arm, never "
                               "the wall across arms or against W2's ttft3.",
     },
+    # ---------------------------------------------------------------------------- W2b
+    # Operator request 2026-11-26 (journal/measurement-queue-2026-11-26.md, "The dead B slot,
+    # precisely"): the SHORT-SHAPE CONTINUATION. W2's short claims are A1, A2 and B2 only - B1
+    # is the dead boot (its evidence records "engine exited" and it never wrote pp8k or ttft3) -
+    # so pp2k/pp8k are A=2/B=1 and every short-shape "lead" rests on a single B boot, with no
+    # error bar at all.
+    #
+    # This window fills the n=4 ABBA block's UNFILLED slots, in the block's own order: B1 (the
+    # dead slot's replacement, under a fresh key), A3, B3, B4, A4 (see _abba_pairs(4)). Pooled
+    # with W2's rows that is A=4 / B=4 on pp2k and pp8k, which is what "4v4" means here.
+    #
+    # WHY A CONTINUATION AND NOT W2 AGAIN: W2's claim rows are completed evidence with their own
+    # config pins; re-booting a W2 key is refused by the boot-record guard and would overwrite
+    # the evidence of a key that already ran. A continuation under its own window id adds the
+    # rows under fresh keys (W2b-*), and the POOLING is a declared fact (poolable_with_claim_legs
+    # true) rather than an implicit reading of two windows' records.
+    #
+    # WHAT IT CANNOT DO: graduate ttft3. Every W2 ttft3 record carries engine_sha256 None, which
+    # the harness reads as informational only (a weaker record, not a failed one), so the new
+    # ttft3 legs stay NOTES unless they write a sha. pp2k and pp8k can pool. 4v4 is still
+    # DESCRIPTIVE: the first A/B boots were measured in an earlier session than these, no test
+    # was pre-registered for the pooled sample, and the arms are not independent draws.
+    "W2b": {
+        "name": "short-shape continuation (pp2k / pp8k / ttft3): the n=4 block's unfilled slots, "
+                "poolable with W2's short claims",
+        "margins": "explicit",          # the frozen 256/192 tuple, as W2's short boots
+        "boot_groups": {"sht": ["pp2k", "pp8k", "ttft3"]},
+        "legs_per_boot": {"sht": 3},
+        # The block's unfilled slots, in the block's order. NOT an n=2 pair list and NOT
+        # renumbered: A already holds 2 short claims in W2 and B holds 1, so this window plans
+        # A=2 / B=3 boots and the pooled sample is 4v4. Rep numbers keep their meaning across
+        # the two windows (W2b's r3 is the block's r3, never a renumbered r1).
+        "interleave_pairs": (("B", 1), ("A", 3), ("B", 3), ("B", 4), ("A", 4)),
+        "boots_per_arm": None,          # 2 A + 3 B by construction: B's extra boot is the
+                                        # dead slot's replacement, not a sixth sample
+        # A continuation, not a window opening a session: the block's boots were warmed in W2's
+        # own pilot boots, and no discarded slot is declared here because the journal's cell
+        # list is exactly the five unfilled ones. Declaring one would plan and pin a boot the
+        # runner never fires (bench/fault-va/w_short_b.sh fires its PLAN_CELLS only).
+        "warmup_boots": 0,
+        "budget_s": None,               # derived below, 5 boots
+        "contract_budget_s": None,      # the contract predates this window and states no budget
+        "gate_metric": "read_tps",
+        "delta": None,
+        "delta_note": "no delta of its own: the continuation exists to give the SHORT-shape "
+                      "sample a second and third boot per arm, and the rate it adds is read "
+                      "against W2's pre-registered short-shape keys (short_pp_read_tps for "
+                      "pp2k/pp8k, ttft_turn1_s for ttft3) once pooled. Nothing here can clear "
+                      "a threshold by itself, and the pooled 4v4 is descriptive",
+        "request_template": "claim",    # W2's short boots' own template, unchanged
+        "metric_note": "pp2k and pp8k: request 1's read_tps, as W2's short claim rows; ttft3: "
+                       "the three-turn TTFT/inter-turn walls, which stay a NOTE unless the new "
+                       "records write an engine sha256 (W2's ttft3 records carry None, which the "
+                       "harness treats as informational only)",
+        # the point of the window: its rows are meant to be pooled with W2's, and with nothing
+        # else. The flag is the declaration the journal asks for.
+        "poolable_with_claim_legs": True,
+        "claim": "A CONTINUATION, DESCRIPTIVE AT 4v4: pooling these rows with W2's short claims "
+                 "gives A=4 / B=4 on pp2k and pp8k (B's dead r1 is replaced, not counted twice), "
+                 "so the direction can be re-read on four boots an arm instead of one. It is "
+                 "still not a significance test: no test was pre-registered for the pooled "
+                 "sample, the first boots came from an earlier session, and one box supplies "
+                 "every draw. ttft3 stays a NOTE at best (its records carry no engine sha). "
+                 "Poolable with W2's short rows and with no other window's.",
+        "measurement_caveat": "Pool only with W2's short claims, never across a swap regime: a "
+                              "leg more than ~2 GiB from the run's first leg is out-of-band, "
+                              "not a sample.",
+    },
     "W3": {
         "name": "240k decode (each boot carries its own 239,663 prefill)",
         "margins": "explicit",
@@ -623,6 +696,81 @@ WINDOWS = {
         "claim": "VETO ONLY: with 2 boots/cell min exact p = 0.33; the cell can reject an engine "
                  "claim (the effect follows the server, or the cells disagree) but can never "
                  "establish one. Pair attribution stands until a cell vetoes it.",
+    },
+    # ---------------------------------------------------------------------------- W5
+    # Operator request 2026-11-26 (journal/measurement-queue-2026-11-26.md, "Two windows the
+    # runners need, and why they must be declared"): the 144k PREFILL NOISE FLOOR.
+    #
+    # The question it answers: is there ANY engine delta at 144k, or is the -4.7 % the earlier
+    # 144k boots reported inside the noise? Those 2-boots-per-arm numbers had within-arm spreads
+    # of 1.1 % (A) and 4.5 % (B), measured across swap levels from 2.9 to 13.8 GiB that
+    # correlated with rate at r = -0.90. So this window does what those boots did not: the arms
+    # are INTERLEAVED in the window's own ABBA order, every leg is reported with its
+    # max_swap_used_mib / min_avail_mib beside its rate, and a leg more than 2 GiB from the run's
+    # first leg is marked OUT-OF-BAND and dropped instead of pooled.
+    #
+    # WHY ITS OWN WINDOW: bench/fault-va/w_noise144k.sh measures exactly [dec144k] and refuses
+    # any window whose claim rows carry another shape. W2 cannot serve - its claim rows carry
+    # pp2k/pp8k/ttft3 beside dec144k - so a W2 boot fired from that runner would measure short
+    # shapes and label them a 144k noise sample. W5's one boot group carries dec144k and nothing
+    # else, so the runner's own validation and the window agree by construction.
+    #
+    # Boots: 4 claim boots per arm in the ABBA-continued order (A1 B1 B2 A2 A3 B3 B4 A4, see
+    # _abba_pairs(4); C(8,4) = 70 allocations), plus the discarded first-touch boot per arm that
+    # every prepared two-arm window spends (W1, W3, W3s, W2t all take 2). NOTE the disagreement
+    # with the runner: w_noise144k.sh fires CLAIM rows only, so the two warmup slots are planned,
+    # pinned and budgeted here but are not spent by that runner as it stands; the window follows
+    # the contract's convention and the runner is the cheaper side to adjust.
+    #
+    # The leg is the 144k decode shape in the SAME two-request tg form, on the SAME frozen
+    # corpus and at the SAME 1,024-token cap as W2's and W4's 144k boots (LEGS["dec144k"]
+    # kind_by_window/max_tokens/tg_claim_by_window name W5), so nothing about what a boot RUNS
+    # differs from the completed 144k boots. The window gates on request 1's read_tps (the
+    # 143,893-token cold prefill); the decode numbers a boot still records are context only and
+    # make no TG claim (the leg stops at ~512 generated at this cap, under the floor - the same
+    # switch W4 sets).
+    #
+    # What it is NOT: a claim leg and not poolable with any other window's 144k boots. Its
+    # output is a within-run statement - whether the between-arm delta is larger than each arm's
+    # OWN spread - with each leg's memory beside it; a delta inside an arm's spread is not a
+    # delta, and 4v4 on one box with one thermal history is descriptive, never a p-value.
+    "W5": {
+        "name": "144k prefill noise floor, arms interleaved (dec144k only, 4 claim boots/arm)",
+        "margins": "explicit",          # the frozen 256/192 tuple, as W2's/W4's 144k boots
+        "boot_groups": {"dec": ["dec144k"]},
+        "legs_per_boot": {"dec": 1},
+        "boots_per_arm": 4,
+        "interleave_pairs": _abba_pairs(4),
+        "warmup_boots": 2,              # one discarded first-touch boot per arm, as W1/W3/W3s
+        "budget_s": None,               # derived below, warmups included
+        "contract_budget_s": None,      # the contract predates this window and states no budget
+        "gate_metric": "read_tps",
+        "delta": None,
+        "delta_note": "no pre-registered delta: the contract's pre-registered pairs (prefill 5 %, "
+                      "decode 8 %) are stated for one prefill leg and one decode rate, not for a "
+                      "noise-floor comparison, and W5's whole question is whether the between-arm "
+                      "delta exceeds each arm's own spread. A number invented here would be a "
+                      "threshold nobody pre-registered",
+        "request_template": "claim",    # W2's/W4's 144k boots' own template, unchanged
+        # what the metric IS, carried into the manifest: request 1's read rate, the
+        # EOS-independent 143,893-token cold prefill every 144k leg already records.
+        "metric_note": "read_tps of the leg's request 1 (the 143,893-token cold prefill), per "
+                       "arm, with max_swap_used_mib / min_avail_mib beside it; a leg more than "
+                       "~2 GiB from the run's first leg is OUT-OF-BAND and is dropped, never "
+                       "adjusted. The decode numbers the same judge line records are context "
+                       "only: the leg stops at ~512 generated at the 1,024 cap, under the "
+                       "1,000-token TG floor, so no TG claim is made",
+        "poolable_with_claim_legs": False,
+        "claim": "NOT A CLAIM LEG and never poolable: it measures whether a 144k engine delta "
+                 "exists at all, within one interleaved run, by comparing the between-arm delta "
+                 "with each arm's OWN within-arm spread. At 4 boots/arm on one box with one "
+                 "thermal and page-cache history, and with no test pre-registered for this "
+                 "window, the honest output is 'the delta is (is not) larger than both arms' "
+                 "spreads' - DESCRIPTIVE, never a significance statement and never a size to "
+                 "quote. A rate measured in another swap regime is not this run's rate.",
+        "measurement_caveat": "Every leg is read with its swap; an out-of-band leg is dropped, "
+                              "not adjusted. Never pool a W5 leg with W2's/W4's 144k boots or "
+                              "compare it to W1/W1f's 58k prefill legs.",
     },
     # ---------------------------------------------------------------------------- W3p
     # Operator request 2026-11-24: a PROD-SHAPE TG leg, opt-in and clearly labelled.
@@ -905,6 +1053,14 @@ def budget_derivation() -> dict:
     w3t_total = w3t_claim + WINDOWS["W3t"]["warmup_boots"]          # 2 claim + 1 warmup = 3
     w3t_fast = _leg_s(239663, 2048, slow=False) + 2048 / DECODE_TPS[1]
     w3t_slow = _leg_s(239663, 2048, slow=True) + 2048 / DECODE_TPS[0]
+    # W5 is W4's 144k decode boot, interleaved: four claim boots per arm (the ABBA block at
+    # n=4) plus the discarded first-touch boot per arm every prepared two-arm window spends.
+    w5_claim = len([p for p in claim_pairs("W5")])                 # both arms x 4 = 8
+    w5_total = w5_claim + WINDOWS["W5"]["warmup_boots"]            # 8 claim + 2 warmup = 10
+    # W2b is W2's short boot's leg set (2k + 8k + 3-turn TTFT) on the n=4 block's five unfilled
+    # slots; no discarded slot is declared, so the count is the claim count.
+    w2b_claim = len([p for p in claim_pairs("W2b")])               # B1 A3 B3 B4 A4 = 5
+    w2b_total = w2b_claim + WINDOWS["W2b"]["warmup_boots"]         # 5 claim + 0 = 5
     w4_total = 4                                                  # 2 cells x 2 boots
     return {
         "anchors": {"prefill_tps": PREFILL_TPS, "decode_tps": DECODE_TPS, "boot_s": BOOT_S,
@@ -1021,6 +1177,30 @@ def budget_derivation() -> dict:
             "note": "the generation term is the DECLARED cap (2,048), not the 1,536 the "
                     "answer-room rule leaves: planning counts the request's ceiling, and a leg "
                     "that stops earlier is shorter, never longer",
+        },
+        # W5: W4's 144k decode boot, four claim boots per arm plus one discarded first-touch
+        # boot per arm. Nothing new is claimed about a per-boot cost.
+        "W5": {
+            "boots": {"claim": w5_claim, "warmup": WINDOWS["W5"]["warmup_boots"],
+                      "total": w5_total},
+            "terms": str(w5_total) + " boots x (144k prefill + 2 x 1024 gen + boot) = 8 claim "
+                     "(4 per arm) + 2 warmup; W2's/W4's 144k leg arithmetic",
+            "range_s": [w5_total * (dec_fast + BOOT_S[0]), w5_total * (dec_slow + BOOT_S[1])],
+            "note": "identical per-boot terms to W4's cell and W2's decode boot. The budget "
+                    "counts the two warmup slots the contract's two-arm windows spend, although "
+                    "bench/fault-va/w_noise144k.sh fires claim rows only - the window's planner "
+                    "never understates a run",
+        },
+        # W2b: W2's short boot, five boots - the n=4 block's unfilled slots, no discarded slot.
+        "W2b": {
+            "boots": {"claim": w2b_claim, "warmup": WINDOWS["W2b"]["warmup_boots"],
+                      "total": w2b_total},
+            "terms": str(w2b_total) + " boots x (2k + 8k + 3-turn TTFT + boot) = 5 claim "
+                     "(A=2, B=3: B's extra boot replaces the dead slot) + 0 discarded",
+            "range_s": [w2b_total * (short_fast + BOOT_S[0]),
+                        w2b_total * (short_slow + BOOT_S[1])],
+            "note": "W2's measured short-boot anchors; the continuation adds boots, not a new "
+                    "per-boot cost",
         },
     }
 

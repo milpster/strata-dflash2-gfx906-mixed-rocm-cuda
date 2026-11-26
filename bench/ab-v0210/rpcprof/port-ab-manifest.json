@@ -2050,6 +2050,307 @@
    "warmup": false,
    "window": "W2"
   },
+  "W2b-A-sht-r3": {
+   "arm": "A",
+   "boot_group": "sht",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W2b-A-sht-r3",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W2b-A-sht-r3.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 55000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "args/--vram-reserve-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "256"
+    },
+    {
+     "field": "args/--vram-reserve-later-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "192"
+    },
+    {
+     "field": "cwd",
+     "from": "/mnt/srcds/Strata",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/v0215"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-ud-iq3xxs-v0233.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-A-sht-r3.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata-wt-helper-ipc/run/diet-prod-38g",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W2b-A-sht-r3"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-A-sht-r3.engine.log",
+   "pilot": false,
+   "rep": 3,
+   "sha256": "3fd8f343816081d383a705f32d2e9d86e133becb24e647e70d6e8a128168af2d",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W2b-A-sht-r3.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W2b-A-sht-r3-2.sock",
+   "warmup": false,
+   "window": "W2b"
+  },
+  "W2b-A-sht-r4": {
+   "arm": "A",
+   "boot_group": "sht",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W2b-A-sht-r4",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W2b-A-sht-r4.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 55000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "args/--vram-reserve-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "256"
+    },
+    {
+     "field": "args/--vram-reserve-later-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "192"
+    },
+    {
+     "field": "cwd",
+     "from": "/mnt/srcds/Strata",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/v0215"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-ud-iq3xxs-v0233.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-A-sht-r4.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata-wt-helper-ipc/run/diet-prod-38g",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W2b-A-sht-r4"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-A-sht-r4.engine.log",
+   "pilot": false,
+   "rep": 4,
+   "sha256": "f9a79caad369276953e084a58cdfd86291b7dcd6683be0ab3c134e01c595d190",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W2b-A-sht-r4.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W2b-A-sht-r4-2.sock",
+   "warmup": false,
+   "window": "W2b"
+  },
+  "W2b-B-sht-r1": {
+   "arm": "B",
+   "boot_group": "sht",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W2b-B-sht-r1",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W2b-B-sht-r1.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r1.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W2b-B-sht-r1"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r1.engine.log",
+   "pilot": false,
+   "rep": 1,
+   "sha256": "d0acc2f8edd595c3d31d043f8583471f20c77cf91a48207e186c7268560dcc4b",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W2b-B-sht-r1.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W2b-B-sht-r1-2.sock",
+   "warmup": false,
+   "window": "W2b"
+  },
+  "W2b-B-sht-r3": {
+   "arm": "B",
+   "boot_group": "sht",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W2b-B-sht-r3",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W2b-B-sht-r3.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r3.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W2b-B-sht-r3"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r3.engine.log",
+   "pilot": false,
+   "rep": 3,
+   "sha256": "ec19e55c9d5d7a0427789b59718c3a8c84f872b2e46c43abc2929dd8e70639db",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W2b-B-sht-r3.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W2b-B-sht-r3-2.sock",
+   "warmup": false,
+   "window": "W2b"
+  },
+  "W2b-B-sht-r4": {
+   "arm": "B",
+   "boot_group": "sht",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W2b-B-sht-r4",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W2b-B-sht-r4.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r4.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W2b-B-sht-r4"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r4.engine.log",
+   "pilot": false,
+   "rep": 4,
+   "sha256": "11d7b796f9b9c419473e814f902c4c5a0687a80b4ed3bf3d1de6070dce99e435",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W2b-B-sht-r4.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W2b-B-sht-r4-2.sock",
+   "warmup": false,
+   "window": "W2b"
+  },
   "W2t-A-sht-r0": {
    "arm": "A",
    "boot_group": "sht",
@@ -3883,6 +4184,596 @@
    "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W4-B-dec-r2-2.sock",
    "warmup": false,
    "window": "W4"
+  },
+  "W5-A-dec-r0": {
+   "arm": "A",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-A-dec-r0",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W5-A-dec-r0.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 55000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "args/--vram-reserve-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "256"
+    },
+    {
+     "field": "args/--vram-reserve-later-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "192"
+    },
+    {
+     "field": "cwd",
+     "from": "/mnt/srcds/Strata",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/v0215"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-ud-iq3xxs-v0233.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r0.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata-wt-helper-ipc/run/diet-prod-38g",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-A-dec-r0"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r0.engine.log",
+   "pilot": false,
+   "rep": 0,
+   "sha256": "8dbfcd5abbd90d0fe7a89b5e4fcfabf9fef610f1cbb572cac514400f2655fd40",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-A-dec-r0.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-A-dec-r0-2.sock",
+   "warmup": true,
+   "window": "W5"
+  },
+  "W5-A-dec-r1": {
+   "arm": "A",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-A-dec-r1",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W5-A-dec-r1.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 55000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "args/--vram-reserve-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "256"
+    },
+    {
+     "field": "args/--vram-reserve-later-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "192"
+    },
+    {
+     "field": "cwd",
+     "from": "/mnt/srcds/Strata",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/v0215"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-ud-iq3xxs-v0233.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r1.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata-wt-helper-ipc/run/diet-prod-38g",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-A-dec-r1"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r1.engine.log",
+   "pilot": false,
+   "rep": 1,
+   "sha256": "76dffabda5a7f61275461e467197edb8a0be4f7d0dbe1748bb7a3197fa905734",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-A-dec-r1.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-A-dec-r1-2.sock",
+   "warmup": false,
+   "window": "W5"
+  },
+  "W5-A-dec-r2": {
+   "arm": "A",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-A-dec-r2",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W5-A-dec-r2.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 55000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "args/--vram-reserve-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "256"
+    },
+    {
+     "field": "args/--vram-reserve-later-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "192"
+    },
+    {
+     "field": "cwd",
+     "from": "/mnt/srcds/Strata",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/v0215"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-ud-iq3xxs-v0233.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r2.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata-wt-helper-ipc/run/diet-prod-38g",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-A-dec-r2"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r2.engine.log",
+   "pilot": false,
+   "rep": 2,
+   "sha256": "e1c00d95f7442ee59e03e9202a7378f82b09c84cc5b9c9eabafe6389aa83d5e1",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-A-dec-r2.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-A-dec-r2-2.sock",
+   "warmup": false,
+   "window": "W5"
+  },
+  "W5-A-dec-r3": {
+   "arm": "A",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-A-dec-r3",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W5-A-dec-r3.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 55000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "args/--vram-reserve-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "256"
+    },
+    {
+     "field": "args/--vram-reserve-later-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "192"
+    },
+    {
+     "field": "cwd",
+     "from": "/mnt/srcds/Strata",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/v0215"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-ud-iq3xxs-v0233.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r3.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata-wt-helper-ipc/run/diet-prod-38g",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-A-dec-r3"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r3.engine.log",
+   "pilot": false,
+   "rep": 3,
+   "sha256": "3f314871e9596ce142445f8c9f359040e203cefab62ef226f20e572b496ea977",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-A-dec-r3.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-A-dec-r3-2.sock",
+   "warmup": false,
+   "window": "W5"
+  },
+  "W5-A-dec-r4": {
+   "arm": "A",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-A-dec-r4",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W5-A-dec-r4.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 55000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "args/--vram-reserve-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "256"
+    },
+    {
+     "field": "args/--vram-reserve-later-mib",
+     "from": "144",
+     "kind": "tuple",
+     "to": "192"
+    },
+    {
+     "field": "cwd",
+     "from": "/mnt/srcds/Strata",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/v0215"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-ud-iq3xxs-v0233.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r4.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata-wt-helper-ipc/run/diet-prod-38g",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-A-dec-r4"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r4.engine.log",
+   "pilot": false,
+   "rep": 4,
+   "sha256": "82ad648e0a1e8f534fe5883761cacd1630ed4dcdc3605333f4bb4fe0c15fed37",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-A-dec-r4.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-A-dec-r4-2.sock",
+   "warmup": false,
+   "window": "W5"
+  },
+  "W5-B-dec-r0": {
+   "arm": "B",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-B-dec-r0",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W5-B-dec-r0.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r0.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-B-dec-r0"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r0.engine.log",
+   "pilot": false,
+   "rep": 0,
+   "sha256": "3f07cdb97298e5540577b93402a6dc24c8d4e755941ec8f5421ea421800aff6b",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-B-dec-r0.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-B-dec-r0-2.sock",
+   "warmup": true,
+   "window": "W5"
+  },
+  "W5-B-dec-r1": {
+   "arm": "B",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-B-dec-r1",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W5-B-dec-r1.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r1.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-B-dec-r1"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r1.engine.log",
+   "pilot": false,
+   "rep": 1,
+   "sha256": "6fec1cd748cb14e6b78bf395e8a05398f53c100a472a1d7a49bec885efffda32",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-B-dec-r1.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-B-dec-r1-2.sock",
+   "warmup": false,
+   "window": "W5"
+  },
+  "W5-B-dec-r2": {
+   "arm": "B",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-B-dec-r2",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W5-B-dec-r2.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r2.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-B-dec-r2"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r2.engine.log",
+   "pilot": false,
+   "rep": 2,
+   "sha256": "f71c47ae7e97f6e8217c4b43a55a3aa8dac6b0d6a43c411543f5fee4f8bb28df",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-B-dec-r2.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-B-dec-r2-2.sock",
+   "warmup": false,
+   "window": "W5"
+  },
+  "W5-B-dec-r3": {
+   "arm": "B",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-B-dec-r3",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W5-B-dec-r3.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r3.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-B-dec-r3"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r3.engine.log",
+   "pilot": false,
+   "rep": 3,
+   "sha256": "68fadb0856a4709ea7bfa096642c66f57a410d207469261377bbc8abda781509",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-B-dec-r3.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-B-dec-r3-2.sock",
+   "warmup": false,
+   "window": "W5"
+  },
+  "W5-B-dec-r4": {
+   "arm": "B",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-B-dec-r4",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W5-B-dec-r4.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r4.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W5-B-dec-r4"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r4.engine.log",
+   "pilot": false,
+   "rep": 4,
+   "sha256": "6c180be0c89b74faaeea724ec9c1b5bc6b49af35401eb40b50d2a79ed0e16745",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-B-dec-r4.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-B-dec-r4-2.sock",
+   "warmup": false,
+   "window": "W5"
   }
  },
  "contract": {
@@ -4053,15 +4944,15 @@
   }
  },
  "git_branch": "recovery-startup-watchdog",
- "git_head_at_prepare": "f0cb8b574715564035a2d01f853f46fdd508c221",
+ "git_head_at_prepare": "70e37cc1619008d131a226fe926db16832b4b445",
  "harness_script_shas": {
   "port_ab_boot.sh": "fd738f9aaf85aab0d6e359da8d3c2c3f8955e301fbb1c0aa6718e33a68f55bfb",
   "port_ab_boot_plan.py": "c146042d3c8610a84412f58dd31c959140f8030829fcc782852bbdd21e63eb85",
   "port_ab_configs.py": "a9ac06d2e78492284dc651bd60931feb0c18a2ad30678db21f447864df344c25",
-  "port_ab_contract.py": "ba1a84e38c95933770d6077cb1a1c2965b5f6ae7efd1e8d1392450a85a4b1b55",
+  "port_ab_contract.py": "fd940896f0a9068165f35d65a6336d7612a793bc915483841fec27dec94ad8d5",
   "port_ab_legs.py": "7b765e54524f8c4a93481ad8e8a2308b32c4e9e3ee84df52d296b67b314f5e06",
   "port_ab_preflight.py": "3d8b4bafcafb5cd75ed932a8161dd7f5758141fbc5d3943c2cddbcc43253d90b",
-  "port_ab_prepare.py": "1c03c1bd90f7dffe2892a76c20a0c9c061d06fbfae89873029e905e060012152",
+  "port_ab_prepare.py": "e78b513e89a0438d7d504c3ff6671c9379b1c6634858caa857035c53492158ae",
   "port_ab_prereq0.py": "97719fd11a4f2bce85908d6aa301479e8382157d2e91de3300c48477f906e7ce",
   "port_ab_prune.py": "5bc4b4e101cadb40f9d923f6bd35596185773560ea43677e1b06c061fac588ae",
   "port_ab_stop.sh": "3bd21e3b77ef2a12fb376a7de71024e4dea71cc86a752d5c569d44699ce2375b",
@@ -4339,7 +5230,7 @@
    "resolution": "per-engine configs (A without the flag, B with '0'); both cross cells then boot, and 'no spill' holds in both"
   }
  },
- "prepared_at": "2026-11-26T01:40:50",
+ "prepared_at": "2026-11-26T01:48:31",
  "prerequisite0": {
   "cache_free_gib_min": 40,
   "command": "python3 bench/ab-v0210/rpcprof/port_ab_prereq0.py --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123",
@@ -5426,6 +6317,266 @@
    ],
    "warmup_boots": 4
   },
+  "W2b": {
+   "arms": [
+    "A",
+    "B"
+   ],
+   "boot_groups": {
+    "sht": [
+     "pp2k",
+     "pp8k",
+     "ttft3"
+    ]
+   },
+   "boots": {
+    "claim": 5,
+    "total": 5,
+    "warmup": 0
+   },
+   "boots_per_arm": null,
+   "boots_per_cell": null,
+   "budget_derivation": {
+    "boots": {
+     "claim": 5,
+     "total": 5,
+     "warmup": 0
+    },
+    "note": "W2's measured short-boot anchors; the continuation adds boots, not a new per-boot cost",
+    "range_s": [
+     1187.6715675445278,
+     1837.9078137698825
+    ],
+    "terms": "5 boots x (2k + 8k + 3-turn TTFT + boot) = 5 claim (A=2, B=3: B's extra boot replaces the dead slot) + 0 discarded"
+   },
+   "budget_h": [
+    0.33,
+    0.51
+   ],
+   "budget_s": [
+    1187,
+    1837
+   ],
+   "budget_source": "derived at harness-prep from the contract's measured anchors, including the discarded first-touch boots",
+   "claim": "A CONTINUATION, DESCRIPTIVE AT 4v4: pooling these rows with W2's short claims gives A=4 / B=4 on pp2k and pp8k (B's dead r1 is replaced, not counted twice), so the direction can be re-read on four boots an arm instead of one. It is still not a significance test: no test was pre-registered for the pooled sample, the first boots came from an earlier session, and one box supplies every draw. ttft3 stays a NOTE at best (its records carry no engine sha). Poolable with W2's short rows and with no other window's.",
+   "config_variant": null,
+   "contract_budget_h": null,
+   "contract_budget_s": null,
+   "decode_warmup": null,
+   "delta": null,
+   "delta_note": "no delta of its own: the continuation exists to give the SHORT-shape sample a second and third boot per arm, and the rate it adds is read against W2's pre-registered short-shape keys (short_pp_read_tps for pp2k/pp8k, ttft_turn1_s for ttft3) once pooled. Nothing here can clear a threshold by itself, and the pooled 4v4 is descriptive",
+   "diagnostic_env": {},
+   "gate_metric": "read_tps",
+   "interleave": [
+    "W2b-B-sht-r1",
+    "W2b-A-sht-r3",
+    "W2b-B-sht-r3",
+    "W2b-B-sht-r4",
+    "W2b-A-sht-r4"
+   ],
+   "legs": {
+    "pp2k": {
+     "boot_group": "sht",
+     "bytes": 11064,
+     "command_A": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py --arm A --leg pp2k --kind prefill --ctx 11064 --max-tokens 32 --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W2b-A-sht-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-A-sht-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-A-sht-r1-helper.log --url http://127.0.0.1:8009/v1/chat/completions --prompt-file /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/pp2k.ctx11064.bin --prompt-sha256 96627a38d1bb2bedb13220beaed0873020cfd95576a335f66bac67cdd9c7f934 --request-template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --request-template-sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd --timeout 5400 --champs-shape pp2k --champs-pair 0 --champs-measured   # --engine-pid is added by --run",
+     "command_B": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py --arm B --leg pp2k --kind prefill --ctx 11064 --max-tokens 32 --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W2b-B-sht-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r1-helper.log --url http://127.0.0.1:8009/v1/chat/completions --prompt-file /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/pp2k.ctx11064.bin --prompt-sha256 96627a38d1bb2bedb13220beaed0873020cfd95576a335f66bac67cdd9c7f934 --request-template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --request-template-sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd --timeout 5400 --champs-shape pp2k --champs-pair 0 --champs-measured   # --engine-pid is added by --run",
+     "config_variant": null,
+     "corpus": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/pp2k.ctx11064.bin",
+     "corpus_sha256": "96627a38d1bb2bedb13220beaed0873020cfd95576a335f66bac67cdd9c7f934",
+     "delta_key": "short_pp_read_tps",
+     "expected_engine_lines": [
+      "strata serve: prompt (\\d+) tokens = (\\d+) reused \\+ (\\d+)(?: of (\\d+))? read in (\\d+) ms \\(([\\d.]+) tok/s\\), (\\d+) generated in (\\d+) ms \\(([\\d.]+) tok/s\\)",
+      "drafts accepted (\\d+) of (\\d+), (\\d+) checkpoints helper=reqs=(\\d+) rows=(\\d+) bytes=(\\d+) timeouts=(\\d+) fallbacks=(\\d+)",
+      "dflash: .* trained block (\\d+)",
+      "engine started: ",
+      "expert-helper: (\\d+) rows on .* \\(mirrored \\d+/\\d+ slots, ([\\d.]+) GiB",
+      "expert-helper proxy: (\\d+) experts on .* \\(fill report\\)",
+      "strata generate: expert cache (\\d+) slots",
+      "layer split: .* runs layers 30-47",
+      "foresight swap: .*granted (\\d+) slots.*leaving (\\d+) MiB",
+      " - LOW:|below 512 MiB|are free at the start of this request",
+      "pair supervisor:.*(restart|recovered|recovering|exited)"
+     ],
+     "gates": [
+      "judge line present with reused == 0 (cold prompt, no cache reuse)",
+      "served prompt-N equal across arms for the same shape (truncation guard)",
+      "no non-finite logits; no GPU memory-access fault; no supervisor restart in the boot",
+      "the engine's own 'engine started:' line carries the frozen tuple (parsed flag/value pairs: spec 5, reserves 256/192, dflash-block 7, helper slots 4,600)",
+      "the helper's boot line reports a fill inside the frozen band, and the arms' fills differ by no more than the band's drift limit"
+     ],
+     "kind": "prefill",
+     "max_tokens": 32,
+     "metric": "read_tps from the single fresh request",
+     "request_settings": {
+      "enable_thinking": false,
+      "reasoning_effort": "low",
+      "stream": false,
+      "temperature": 0
+     },
+     "request_template": "request-template.json",
+     "request_template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd",
+     "tokens_expected": 2000,
+     "turns": null
+    },
+    "pp8k": {
+     "boot_group": "sht",
+     "bytes": 44257,
+     "command_A": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py --arm A --leg pp8k --kind prefill --ctx 44257 --max-tokens 32 --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W2b-A-sht-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-A-sht-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-A-sht-r1-helper.log --url http://127.0.0.1:8009/v1/chat/completions --prompt-file /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/pp8k.ctx44257.bin --prompt-sha256 a7823bb9fb3d332badcdd955950625a4005ee0ef3942d046c07e9d615efc2362 --request-template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --request-template-sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd --timeout 5400 --champs-shape pp8k --champs-pair 0 --champs-measured   # --engine-pid is added by --run",
+     "command_B": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py --arm B --leg pp8k --kind prefill --ctx 44257 --max-tokens 32 --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W2b-B-sht-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r1-helper.log --url http://127.0.0.1:8009/v1/chat/completions --prompt-file /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/pp8k.ctx44257.bin --prompt-sha256 a7823bb9fb3d332badcdd955950625a4005ee0ef3942d046c07e9d615efc2362 --request-template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --request-template-sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd --timeout 5400 --champs-shape pp8k --champs-pair 0 --champs-measured   # --engine-pid is added by --run",
+     "config_variant": null,
+     "corpus": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/pp8k.ctx44257.bin",
+     "corpus_sha256": "a7823bb9fb3d332badcdd955950625a4005ee0ef3942d046c07e9d615efc2362",
+     "delta_key": "short_pp_read_tps",
+     "expected_engine_lines": [
+      "strata serve: prompt (\\d+) tokens = (\\d+) reused \\+ (\\d+)(?: of (\\d+))? read in (\\d+) ms \\(([\\d.]+) tok/s\\), (\\d+) generated in (\\d+) ms \\(([\\d.]+) tok/s\\)",
+      "drafts accepted (\\d+) of (\\d+), (\\d+) checkpoints helper=reqs=(\\d+) rows=(\\d+) bytes=(\\d+) timeouts=(\\d+) fallbacks=(\\d+)",
+      "dflash: .* trained block (\\d+)",
+      "engine started: ",
+      "expert-helper: (\\d+) rows on .* \\(mirrored \\d+/\\d+ slots, ([\\d.]+) GiB",
+      "expert-helper proxy: (\\d+) experts on .* \\(fill report\\)",
+      "strata generate: expert cache (\\d+) slots",
+      "layer split: .* runs layers 30-47",
+      "foresight swap: .*granted (\\d+) slots.*leaving (\\d+) MiB",
+      " - LOW:|below 512 MiB|are free at the start of this request",
+      "pair supervisor:.*(restart|recovered|recovering|exited)"
+     ],
+     "gates": [
+      "judge line present with reused == 0 (cold prompt, no cache reuse)",
+      "served prompt-N equal across arms for the same shape (truncation guard)",
+      "no non-finite logits; no GPU memory-access fault; no supervisor restart in the boot",
+      "the engine's own 'engine started:' line carries the frozen tuple (parsed flag/value pairs: spec 5, reserves 256/192, dflash-block 7, helper slots 4,600)",
+      "the helper's boot line reports a fill inside the frozen band, and the arms' fills differ by no more than the band's drift limit"
+     ],
+     "kind": "prefill",
+     "max_tokens": 32,
+     "metric": "read_tps from the single fresh request",
+     "request_settings": {
+      "enable_thinking": false,
+      "reasoning_effort": "low",
+      "stream": false,
+      "temperature": 0
+     },
+     "request_template": "request-template.json",
+     "request_template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd",
+     "tokens_expected": 8000,
+     "turns": null
+    },
+    "ttft3": {
+     "boot_group": "sht",
+     "bytes": 11064,
+     "command_A": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/port_ab_ttft.py --arm A --leg ttft3 --url http://127.0.0.1:8009 --corpus /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/ttft2k.ctx11064.bin --turns 3 --max-tokens 64 --template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W2b-A-sht-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-A-sht-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-A-sht-r1-helper.log   # --engine-pid is added by --run",
+     "command_B": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/port_ab_ttft.py --arm B --leg ttft3 --url http://127.0.0.1:8009 --corpus /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/ttft2k.ctx11064.bin --turns 3 --max-tokens 64 --template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W2b-B-sht-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2b-B-sht-r1-helper.log   # --engine-pid is added by --run",
+     "config_variant": null,
+     "corpus": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/ttft2k.ctx11064.bin",
+     "corpus_sha256": "349827f01baac1c03ca2173c1074ad0d4e28b511ac92536a9748596c15aa45a7",
+     "delta_key": "ttft_turn1_s",
+     "expected_engine_lines": [
+      "strata serve: prompt (\\d+) tokens = (\\d+) reused \\+ (\\d+)(?: of (\\d+))? read in (\\d+) ms \\(([\\d.]+) tok/s\\), (\\d+) generated in (\\d+) ms \\(([\\d.]+) tok/s\\)",
+      "drafts accepted (\\d+) of (\\d+), (\\d+) checkpoints helper=reqs=(\\d+) rows=(\\d+) bytes=(\\d+) timeouts=(\\d+) fallbacks=(\\d+)",
+      "dflash: .* trained block (\\d+)",
+      "engine started: ",
+      "expert-helper: (\\d+) rows on .* \\(mirrored \\d+/\\d+ slots, ([\\d.]+) GiB",
+      "expert-helper proxy: (\\d+) experts on .* \\(fill report\\)",
+      "strata generate: expert cache (\\d+) slots",
+      "layer split: .* runs layers 30-47",
+      "foresight swap: .*granted (\\d+) slots.*leaving (\\d+) MiB",
+      " - LOW:|below 512 MiB|are free at the start of this request",
+      "pair supervisor:.*(restart|recovered|recovering|exited)"
+     ],
+     "gates": [
+      "per-turn first-token time from the server's own event stream (first_token - queued) and from the client's first streamed delta; both recorded",
+      "inter-turn wall = the NEXT turn's first token - the PREVIOUS turn's finish (not the client's idle gap)",
+      "same discard gate; turn 1 must be a cold prefill of the TTFT leg's own corpus"
+     ],
+     "kind": "ttft",
+     "max_tokens": 64,
+     "metric": "TTFT per turn + inter-turn wall (next first token - previous finish)",
+     "request_settings": {
+      "enable_thinking": false,
+      "reasoning_effort": "low",
+      "stream": false,
+      "temperature": 0
+     },
+     "request_template": "request-template.json",
+     "request_template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd",
+     "tokens_expected": 2000,
+     "turns": 3
+    }
+   },
+   "legs_per_boot": {
+    "sht": 3
+   },
+   "margins": "explicit",
+   "measurement_caveat": "Pool only with W2's short claims, never across a swap regime: a leg more than ~2 GiB from the run's first leg is out-of-band, not a sample.",
+   "metric_note": "pp2k and pp8k: request 1's read_tps, as W2's short claim rows; ttft3: the three-turn TTFT/inter-turn walls, which stay a NOTE unless the new records write an engine sha256 (W2's ttft3 records carry None, which the harness treats as informational only)",
+   "name": "short-shape continuation (pp2k / pp8k / ttft3): the n=4 block's unfilled slots, poolable with W2's short claims",
+   "pilot": null,
+   "poolable_with_claim_legs": true,
+   "request_template": "request-template.json",
+   "schedule": [
+    {
+     "arm": "B",
+     "boot": "sht",
+     "group": "sht",
+     "pilot": false,
+     "rep": 1,
+     "shapes": [
+      "pp2k",
+      "pp8k",
+      "ttft3"
+     ]
+    },
+    {
+     "arm": "A",
+     "boot": "sht",
+     "group": "sht",
+     "pilot": false,
+     "rep": 3,
+     "shapes": [
+      "pp2k",
+      "pp8k",
+      "ttft3"
+     ]
+    },
+    {
+     "arm": "B",
+     "boot": "sht",
+     "group": "sht",
+     "pilot": false,
+     "rep": 3,
+     "shapes": [
+      "pp2k",
+      "pp8k",
+      "ttft3"
+     ]
+    },
+    {
+     "arm": "B",
+     "boot": "sht",
+     "group": "sht",
+     "pilot": false,
+     "rep": 4,
+     "shapes": [
+      "pp2k",
+      "pp8k",
+      "ttft3"
+     ]
+    },
+    {
+     "arm": "A",
+     "boot": "sht",
+     "group": "sht",
+     "pilot": false,
+     "rep": 4,
+     "shapes": [
+      "pp2k",
+      "pp8k",
+      "ttft3"
+     ]
+    }
+   ],
+   "warmup_boots": 0
+  },
   "W2t": {
    "arms": [
     "A",
@@ -6453,6 +7604,225 @@
     }
    ],
    "warmup_boots": 0
+  },
+  "W5": {
+   "arms": [
+    "A",
+    "B"
+   ],
+   "boot_groups": {
+    "dec": [
+     "dec144k"
+    ]
+   },
+   "boots": {
+    "claim": 8,
+    "total": 10,
+    "warmup": 2
+   },
+   "boots_per_arm": 4,
+   "boots_per_cell": null,
+   "budget_derivation": {
+    "boots": {
+     "claim": 8,
+     "total": 10,
+     "warmup": 2
+    },
+    "note": "identical per-boot terms to W4's cell and W2's decode boot. The budget counts the two warmup slots the contract's two-arm windows spend, although bench/fault-va/w_noise144k.sh fires claim rows only - the window's planner never understates a run",
+    "range_s": [
+     6862.2511117291,
+     8963.82212933937
+    ],
+    "terms": "10 boots x (144k prefill + 2 x 1024 gen + boot) = 8 claim (4 per arm) + 2 warmup; W2's/W4's 144k leg arithmetic"
+   },
+   "budget_h": [
+    1.91,
+    2.49
+   ],
+   "budget_s": [
+    6862,
+    8963
+   ],
+   "budget_source": "derived at harness-prep from the contract's measured anchors, including the discarded first-touch boots",
+   "claim": "NOT A CLAIM LEG and never poolable: it measures whether a 144k engine delta exists at all, within one interleaved run, by comparing the between-arm delta with each arm's OWN within-arm spread. At 4 boots/arm on one box with one thermal and page-cache history, and with no test pre-registered for this window, the honest output is 'the delta is (is not) larger than both arms' spreads' - DESCRIPTIVE, never a significance statement and never a size to quote. A rate measured in another swap regime is not this run's rate.",
+   "config_variant": null,
+   "contract_budget_h": null,
+   "contract_budget_s": null,
+   "decode_warmup": null,
+   "delta": null,
+   "delta_note": "no pre-registered delta: the contract's pre-registered pairs (prefill 5 %, decode 8 %) are stated for one prefill leg and one decode rate, not for a noise-floor comparison, and W5's whole question is whether the between-arm delta exceeds each arm's own spread. A number invented here would be a threshold nobody pre-registered",
+   "diagnostic_env": {},
+   "gate_metric": "read_tps",
+   "interleave": [
+    "W5-A-dec-r0",
+    "W5-B-dec-r0",
+    "W5-A-dec-r1",
+    "W5-B-dec-r1",
+    "W5-B-dec-r2",
+    "W5-A-dec-r2",
+    "W5-A-dec-r3",
+    "W5-B-dec-r3",
+    "W5-B-dec-r4",
+    "W5-A-dec-r4"
+   ],
+   "legs": {
+    "dec144k": {
+     "boot_group": "dec",
+     "bytes": 796618,
+     "command_A": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py --arm A --leg dec144k --kind tg --ctx 796618 --max-tokens 1024 --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W5-A-dec-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-A-dec-r1-helper.log --url http://127.0.0.1:8009/v1/chat/completions --prompt-file /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/dec144k.ctx796618.bin --prompt-sha256 65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0 --request-template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --request-template-sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd --timeout 5400 --champs-shape dec144k --champs-pair 0 --champs-measured   # --engine-pid is added by --run",
+     "command_B": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py --arm B --leg dec144k --kind tg --ctx 796618 --max-tokens 1024 --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W5-B-dec-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W5-B-dec-r1-helper.log --url http://127.0.0.1:8009/v1/chat/completions --prompt-file /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/dec144k.ctx796618.bin --prompt-sha256 65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0 --request-template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --request-template-sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd --timeout 5400 --champs-shape dec144k --champs-pair 0 --champs-measured   # --engine-pid is added by --run",
+     "config_variant": null,
+     "corpus": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/dec144k.ctx796618.bin",
+     "corpus_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0",
+     "delta_key": null,
+     "expected_engine_lines": [
+      "strata serve: prompt (\\d+) tokens = (\\d+) reused \\+ (\\d+)(?: of (\\d+))? read in (\\d+) ms \\(([\\d.]+) tok/s\\), (\\d+) generated in (\\d+) ms \\(([\\d.]+) tok/s\\)",
+      "drafts accepted (\\d+) of (\\d+), (\\d+) checkpoints helper=reqs=(\\d+) rows=(\\d+) bytes=(\\d+) timeouts=(\\d+) fallbacks=(\\d+)",
+      "dflash: .* trained block (\\d+)",
+      "engine started: ",
+      "expert-helper: (\\d+) rows on .* \\(mirrored \\d+/\\d+ slots, ([\\d.]+) GiB",
+      "expert-helper proxy: (\\d+) experts on .* \\(fill report\\)",
+      "strata generate: expert cache (\\d+) slots",
+      "layer split: .* runs layers 30-47",
+      "foresight swap: .*granted (\\d+) slots.*leaving (\\d+) MiB",
+      " - LOW:|below 512 MiB|are free at the start of this request",
+      "pair supervisor:.*(restart|recovered|recovering|exited)"
+     ],
+     "gates": [
+      "judge line present, gen_tps parsed from request 2, drafts accepted/total recorded",
+      "helper reqs/rows/bytes and timeouts=0 fallbacks=0 recorded",
+      "same discard gate as prefill (tuple, fill band, restart, fault fingerprint)"
+     ],
+     "kind": "tg",
+     "max_tokens": 1024,
+     "metric": "request 2 gen_tps (cached re-run); request 1 read_tps recorded; THIS WINDOW GATES ON read_tps: no TG claim is made on this leg (it cannot clear the 1000-token floor at a 1024-token cap in this harness), so the decode rate is context only",
+     "request_settings": {
+      "enable_thinking": false,
+      "reasoning_effort": "low",
+      "stream": false,
+      "temperature": 0
+     },
+     "request_template": "request-template.json",
+     "request_template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd",
+     "tokens_expected": 144000,
+     "turns": null
+    }
+   },
+   "legs_per_boot": {
+    "dec": 1
+   },
+   "margins": "explicit",
+   "measurement_caveat": "Every leg is read with its swap; an out-of-band leg is dropped, not adjusted. Never pool a W5 leg with W2's/W4's 144k boots or compare it to W1/W1f's 58k prefill legs.",
+   "metric_note": "read_tps of the leg's request 1 (the 143,893-token cold prefill), per arm, with max_swap_used_mib / min_avail_mib beside it; a leg more than ~2 GiB from the run's first leg is OUT-OF-BAND and is dropped, never adjusted. The decode numbers the same judge line records are context only: the leg stops at ~512 generated at the 1,024 cap, under the 1,000-token TG floor, so no TG claim is made",
+   "name": "144k prefill noise floor, arms interleaved (dec144k only, 4 claim boots/arm)",
+   "pilot": null,
+   "poolable_with_claim_legs": false,
+   "request_template": "request-template.json",
+   "schedule": [
+    {
+     "arm": "A",
+     "boot": "dec",
+     "group": "warmup",
+     "pilot": false,
+     "rep": 0,
+     "shapes": [
+      "dec144k"
+     ],
+     "warmup": true
+    },
+    {
+     "arm": "B",
+     "boot": "dec",
+     "group": "warmup",
+     "pilot": false,
+     "rep": 0,
+     "shapes": [
+      "dec144k"
+     ],
+     "warmup": true
+    },
+    {
+     "arm": "A",
+     "boot": "dec",
+     "group": "dec",
+     "pilot": false,
+     "rep": 1,
+     "shapes": [
+      "dec144k"
+     ]
+    },
+    {
+     "arm": "B",
+     "boot": "dec",
+     "group": "dec",
+     "pilot": false,
+     "rep": 1,
+     "shapes": [
+      "dec144k"
+     ]
+    },
+    {
+     "arm": "B",
+     "boot": "dec",
+     "group": "dec",
+     "pilot": false,
+     "rep": 2,
+     "shapes": [
+      "dec144k"
+     ]
+    },
+    {
+     "arm": "A",
+     "boot": "dec",
+     "group": "dec",
+     "pilot": false,
+     "rep": 2,
+     "shapes": [
+      "dec144k"
+     ]
+    },
+    {
+     "arm": "A",
+     "boot": "dec",
+     "group": "dec",
+     "pilot": false,
+     "rep": 3,
+     "shapes": [
+      "dec144k"
+     ]
+    },
+    {
+     "arm": "B",
+     "boot": "dec",
+     "group": "dec",
+     "pilot": false,
+     "rep": 3,
+     "shapes": [
+      "dec144k"
+     ]
+    },
+    {
+     "arm": "B",
+     "boot": "dec",
+     "group": "dec",
+     "pilot": false,
+     "rep": 4,
+     "shapes": [
+      "dec144k"
+     ]
+    },
+    {
+     "arm": "A",
+     "boot": "dec",
+     "group": "dec",
+     "pilot": false,
+     "rep": 4,
+     "shapes": [
+      "dec144k"
+     ]
+    }
+   ],
+   "warmup_boots": 2
   }
  }
 }

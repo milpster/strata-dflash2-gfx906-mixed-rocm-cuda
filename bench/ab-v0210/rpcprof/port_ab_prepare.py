@@ -199,10 +199,14 @@ DELTA_KEY = {"pp239k": {"W1": "prefill_read_tps", "W1f": "prefill_read_tps",
              # against, and neither span shape is a claim shape.
              "dec144k-spans": {"W3s": None},
              "pp239k-spans": {"W3s": None},
-             "dec144k": {"W2": "decode_gen_tps", "W4": "prefill_read_tps"},
-             "pp2k": {"W2": "short_pp_read_tps"},
-             "pp8k": {"W2": "short_pp_read_tps"},
-             "ttft3": {"W2": "ttft_turn1_s"}}
+             # W5 is the 144k noise floor: it has no pre-registered delta of its own (None),
+             # because its question is whether a delta exceeds each arm's own spread.
+             "dec144k": {"W2": "decode_gen_tps", "W4": "prefill_read_tps", "W5": None},
+             # W2b's rows are read against W2's own short-shape keys once pooled (the pooling
+             # is the window's declared purpose); neither window's numbers move.
+             "pp2k": {"W2": "short_pp_read_tps", "W2b": "short_pp_read_tps"},
+             "pp8k": {"W2": "short_pp_read_tps", "W2b": "short_pp_read_tps"},
+             "ttft3": {"W2": "ttft_turn1_s", "W2b": "ttft_turn1_s"}}
 
 
 # What a diagnostic-env window's engine log must carry, keyed by the ENV KEY it turns on.
