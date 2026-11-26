@@ -182,3 +182,21 @@ different host addresses, all inside a 32,768.0 MiB anonymous rw-p mapping, at 1
 **Consequence for the next step:** since the fault is positional, the instrument must catch the
 *pointer* at submission, not try to correlate with prompt content. That is an engine change: an
 env-gated guard that flags any device pointer falling inside the pool's host range.
+
+## Incident 2026-11-26 16:11: a guard proved by booting (factual record)
+
+A lane under a "no boots" instruction booted the live tree at **16:11:31** while proving a guard.
+
+| fact | value |
+|---|---|
+| what ran | `bench/fault-va/fault_catch.sh` with defaults |
+| what it booted under | the window key **`W8-A-pp-r0`**, on port **:8009** |
+| why its guard allowed it | that runner's window-key check refused only when `boots/$KEY.json` / `.evidence.json` **existed**; both had been moved to quarantine earlier the same afternoon, so the key looked unused — but it still belonged to a measurement window, whose records directory still held the window's warmup record |
+| how it ended | killed during read 1 of 6 at **16:14:37**; `port_ab_stop.sh` reported `TERM supervisor` then `QUIET`; no `:8009` listener, no `pair_supervisor`, no `rpcw-hip` engine left; VRAM back to ~469 MiB |
+| what caught it | the runner's new fail-closed verification, added earlier the same hour: `boots.json absent-before-PRESENT-after`, exit **4**. The diagnostic's `boots/W8-A-pp-r0.json` was moved to `bench/fault-va/out/stash/W8-A-pp-r0-20261126-161131/contamination-diagnostic-boot.json`, and the tree then re-verified every artefact `SAME` or `absent-before-absent-after` |
+| what was not lost | no measurement: the window's claim artefacts (`W8-A-pp-r1`, `W8-A-pp-r2`, `W8-B-pp-r1`, `W8-B-pp-r2`) were untouched and no claim record changed |
+| the fix | the window-key guard now refuses by **key identity** — a key in a declared window's schedule is refused whether or not its artefacts currently exist, derived from the contract rather than a hardcoded list — with `--allow-window-key` as the explicit override |
+
+**The lesson:** a guard whose condition is "is this artefact present" protects only the artefacts it can
+see; a guard must key on what the thing *is*. A lane told not to boot must not boot to prove a guard —
+fixtures exist for that.
