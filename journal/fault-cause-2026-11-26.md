@@ -378,7 +378,7 @@ are diagnostics, not measurement legs:
 | 3 | `run3-20261126-185044.log` | 1 | 0 | read 1 clean |
 | 4 | `run4-20261126-191441.log` | 2 | 1 | read 1 clean, read 2 faulted |
 | 5 | `run5-20261126-194015.log` | 4 | 0 | four clean |
-| **pooled (window 2 excluded)** | | **8** | **2** | **2 in 8 cold reads** |
+| **pooled, queued baseline (window 2 excluded)** | | **8** | **2** | **2 in 8 cold reads — queued-refill diagnostics only; window 6 runs a different refill mode and is **not** pooled here** |
 
 Reads took **5 min 39 s to 6 min 58 s**, longer than the unguarded **210 to 294 s**, consistent with the
 roughly 100,000 guard lines each read prints.
@@ -407,3 +407,61 @@ candidates remain open and none is picked here.
 memory so that no pool pointer reaches the GPU. A pool fault with it on would refute the refill-copy
 location; clean reads support it only across many reads (target about **30 cold reads over about 10
 boots**).
+
+## Window 6: the blocking refill seam switched, four cold reads completed (2026-11-26 20:51, diagnostic — not a measurement)
+
+`STRATA_REFILL_BLOCKING=1` was set for the causal test: refills copy through pinned memory, so no pool
+pointer reaches the GPU. It is one guarded boot per mode, and nothing here is a rate.
+
+Artifacts: `bench/fault-va/out/diag/logs/run6-20261126-205132.log` (71,279,076 bytes),
+`bench/fault-va/out/diag/logs/ptrguard-W8-A-pp-r0-20261126-205132.engine.log` (70,463,347 bytes, 0 NUL),
+`bench/fault-va/out/diag/verdict6.txt`, and `bench/fault-va/out/diag/records/A-cold{1,2,3,4}-20261126-205132.json`
+(per-request byte windows applied to the preserved log before stripping NULs). The window-5 artifacts keep
+their own `194015` stamp; no file is shared or overwritten.
+
+| boot condition | value |
+|---|---|
+| launch / gates | 20:51:32; every gate passed. The preflight snapshot the run log links is `prereq0-20261126-205136.json` (non-engine RSS 8.69 GiB, `VERDICT: OPEN (WAIVED: nonengine_rss by operator)`); the `prereq0-20261126-205132.json` snapshot is the earlier dry run |
+| engine | PID **2074583**, sha `083942f6b28a5643a2748fe07155e9bec71909b8c0a6b945319b2432dc86fd5f` — the same binary as window 5 — 32 GiB pool (`STRATA_RAM_BUDGET_MIB=36864`) |
+| env proven from `/proc/2074583/environ` | `STRATA_PTR_GUARD=1`, `STRATA_REFILL_BLOCKING=1`, `HSA_USERPTR_FOR_PAGED_MEM=0`; `STRATA_PTR_GUARD_ABORT` absent; `AMD_SERIALIZE_KERNEL`/`AMD_SERIALIZE_COPY` absent; `STRATA_POOL_NOHUGEPAGE` absent |
+| teardown | stop by exact pid from 21:16:12, normal close; records written 21:16:27 |
+
+| read | prompt tokens | reuse | wall | read | generated |
+|---|---|---|---|---|---|
+| 1 (seed 1730) | 58,400 | 0 | 299.717 s | 196.6 tok/s | 8 |
+| 2 (seed 1731) | 58,460 | 0 | 363.156 s | 162.0 tok/s | 8 |
+| 3 (seed 1732) | 58,334 | 0 | 384.794 s | 152.6 tok/s | 12 |
+| 4 (seed 1733) | 58,416 | 0 | 351.544 s | 167.2 tok/s | 8 |
+
+All four driver rc 0 with no kernel fault. `verdict6.txt`: `GUARD VERDICT: NO FAULT (exit 0)`, one engine
+start, guard armed with no cap notice and **0 unparsed** lines, 413,065 guard lines. The refill seam
+switched: **7,772 `fill=blocking` per request, 31,088 total, and zero `queued_staged`**, against window 5's
+31,088 `queued_staged`. The manifest check matched **31,088 fill-boundary lines over 48 layers, 0
+mismatches** (`/mnt/srcds/ai/iq3xxs-ud/native_experts.txt`). Same four prompt and returned content hashes as
+window 5 — a sameness check on prompt and reply only, **not** logits or long-decode parity: 8-12 actual
+tokens per request means **no TG claim**.
+
+Paired timings with their memory, since a wall is not readable without it: walls 299.717 / 363.156 /
+384.794 / 351.544 s against window 5's 339.011 / 416.736 / 370.866 / 367.924 s; recorded peak engine RSS
+**36,901 vs 37,322 MiB**, min available **8,265 vs 8,694 MiB**, max swap **2,018 vs 3,632 MiB** (W5 vs W6,
+peak legs), and per-GPU peaks from `mem.max_vram_mib` essentially unchanged (card2 16,356 both; card3
+16,299 vs 16,298; `nvidia0` 7,275 vs 7,301; card4 468 vs 470 MiB).
+
+**What this shows.** The exercised refill seam switched to the blocking path, and this guarded boot
+completed four cold reads. It does **not** establish a fault-rate change — the guarded queued baseline stays
+**2 faults in 8 cold reads** (below) and is **not** repooled with this mode — and it does not establish the
+precise runtime cause. The knob changes scheduling as well as source buffering, so a timing difference
+here is not attributable to one of them. THP remains **not necessary** for the fault and is **not excluded**
+as a contributor.
+
+**Clock regime (operator-reported, 2026-11-26).** The operator reports having experimentally downclocked the
+GPUs into a known-good state, in case clocks were contributing, and that performance may now be worse for
+that reason. The exact clock settings and when they were applied relative to the completed windows have
+**not** been independently established here. Treat the next runs as a **new clock regime** — this
+window's own walls may predate the change, since the timing is not established: clocks stay exactly as they
+are, a same-regime control runs first, a clean treatment run is **not** credited as a fix if that control no
+longer reproduces the fault, and speed or fault denominators from different regimes are never combined.
+
+**Next evidence, not a conclusion:** a reproducing unguarded control under the same setup, then a
+fresh-boot guard-off blocking validation, counting boot-stage faults separately from cold-read faults, on
+an operator booking. No promotion follows from this window.
