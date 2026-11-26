@@ -391,8 +391,21 @@ unambiguous:
 | `W3s-A-spans-r1`, `W3s-B-spans-r0` | one, but it was **144k**; the fault hit that boot's first **58k** |
 
 **10 of 12 with nothing before them, and the other two on the boot's first 58k.** No fault has
-ever fired late in a boot. That is a first-touch signature — the risky mapping happens when a boot
-first serves a context size it has not served yet — not a steady-state corruption.
+ever fired late in a boot. That is a first-touch signature, not steady-state corruption.
+
+**And the unit of the touch is the SIZE, not the boot.** Both W3s boots show it directly:
+
+```
+W3s-A-spans-r1:  served 143,893 tokens at 256.4 tok/s   -> clean
+                 then the 58,423-token leg               -> FAULT   (same engine, same boot)
+W3s-B-spans-r0:  served 143,893 tokens at 260.2 tok/s   -> clean
+                 then the 58,423-token leg               -> FAULT   (same engine, same boot)
+```
+
+So a boot can serve a 143k read and then fault on its first 58k read minutes later. The risky event
+is the **first read of a given context size within a boot**, which is why a warmup that serves one
+size does not protect a leg that serves another. It also means the rates are per size — 58k at
+21–33 % of boots, 144k at ~4 % — not per boot.
 
 Three consequences, and they matter more than another env knob:
 
