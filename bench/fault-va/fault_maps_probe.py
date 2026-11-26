@@ -249,8 +249,9 @@ def main():
     ap.add_argument("--note", default="", help="why any waiver was made; recorded in the verdict")
     ap.add_argument("--allow-window-key", action="store_true",
                     help="permit a key that is a scheduled boot of a declared measurement window "
-                         "(or looks like one). Passed through to an explicit --runner-cmd so both "
-                         "layers agree. Refused by default: a diagnostic needs its own key.")
+                         "(or looks like one). For such a key the probe also passes the flag to an "
+                         "explicit --runner-cmd so both layers agree. Refused by default: a "
+                         "diagnostic needs its own key.")
     ap.add_argument("--runner-cmd", default=None,
                     help="shell command to run instead of the window runner (e.g. fault_catch.sh 6). "
                          "It must boot the engine itself; --only still names the key whose log and "
@@ -275,10 +276,13 @@ def main():
     if a.runner_cmd:
         import shlex
         cmd = shlex.split(a.runner_cmd)
-        # Mirror, do not re-implement: the runner that has this flag (fault_catch.sh) sees it too.
-        # If it still refuses, the probe does not retry or fall back - it watches the runner exit
-        # and takes its return code as the outcome.
-        if a.allow_window_key and "--allow-window-key" not in cmd:
+        # Mirror, do not re-implement: the runner that has this flag (fault_catch.sh) sees it too,
+        # but only where the two layers must agree - a key the guard would otherwise have refused.
+        # A non-window key is forwarded exactly as before, so an arbitrary runner command that
+        # does not know the flag is never handed one. If the runner still refuses, the probe does
+        # not retry or fall back: it watches the runner exit and takes its return code.
+        if (a.allow_window_key and window_key_role(key)[0] != "none"
+                and "--allow-window-key" not in cmd):
             cmd.append("--allow-window-key")
     else:
         cmd = [os.path.join(ROOT, "bench/fault-va/w_knobs.sh"), a.window, "--only", key]
