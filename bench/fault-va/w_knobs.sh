@@ -34,7 +34,10 @@ for arg in "$@"; do
     *) echo "unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
-case "$WINDOW" in W6|W7) ;; *) echo "$WINDOW is not a knob window (W6 or W7)" >&2; exit 2 ;; esac
+# W6/W7 are the knob windows (each with a log_gate); W8 is the 58k window that carries a
+# production env rather than a speed knob. All three are arm-scheduled windows this runner can
+# walk, and --check decides each one's own criterion.
+case "$WINDOW" in W6|W7|W8) ;; *) echo "$WINDOW is not a window this runner drives (W6, W7, W8)" >&2; exit 2 ;; esac
 
 say() { echo "[$(date +%H:%M:%S)] $*"; }
 mkdir -p "$LOGD"
