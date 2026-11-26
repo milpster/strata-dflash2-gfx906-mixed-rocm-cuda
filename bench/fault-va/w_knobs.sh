@@ -100,9 +100,16 @@ spec = pc.ARMS[sys.argv[2]]
 print(spec["engine_sha256"][:12], spec["helper_sha256"][:8], spec["engine"])
 PY
 )
+  # The boot log carries the FULL sha256; "want" holds 12- and 8-character prefixes. Compare
+  # prefixes with prefixes: the first version compared a 12-char prefix against the full digest
+  # and reported a mismatch on every boot, which cost this window three good boots.
   got=$(grep -a -m1 "^port_ab_boot: $key engine " "$LOGD/$key-boot.log" | awk '{print $4, $6}')
-  if [ "${got%% *}" != "${want%% *}" ]; then
-    say "  BOOT-IDENTITY-MISMATCH $key expected '${want}' found '${got:-none}'"
+  # shellcheck disable=SC2086  # deliberate word splitting into three fields
+  set -- $want          # engine_sha12 helper8 engine-path
+  want_sha12=$1; want_helper8=$2
+  got_sha=${got%% *}; got_helper=${got#* }; got_helper=${got_helper%% *}
+  if [ "${got_sha:0:12}" != "$want_sha12" ] || [ "${got_helper:0:8}" != "$want_helper8" ]; then
+    say "  BOOT-IDENTITY-MISMATCH $key expected engine ${want_sha12}... helper ${want_helper8}... found engine ${got_sha:0:12}... helper ${got_helper:0:8}..."
     bash "$STOP" "$WINDOW" "$arm" "$boot" "$rep" 2>&1 | tail -1 | sed 's/^/    /'
     FAILED=$((FAILED+1)); continue
   fi
