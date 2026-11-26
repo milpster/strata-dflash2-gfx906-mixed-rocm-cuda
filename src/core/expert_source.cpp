@@ -5591,6 +5591,13 @@ void expert_hit_run(void* user, void* stream, HitPhase phase, const int32_t* ids
                 // path it would take if a config ever let it through.
                 const uint8_t* b = d.src->blob(d.layers, e);
                 std::string ferr;
+                if (b != nullptr) {
+                    // Ptr guard, fill boundary: b is the source of the queued H2D fill.
+                    char detail[96];
+                    std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld slot=%d fill=hit_admit",
+                                  (long long) d.layers, (long long) e, (int) cand);
+                    ptr_guard_check(b, "expert_source:hit_fill.blob", detail);
+                }
                 if (b == nullptr || !d.cache->fill_slot(cand, b, cs, ferr, (int64_t) strata::kernels::cpu::expert_layout().blob_bytes(d.layers))) {
                     d.failed = true;
                     d.fail = "the expert cache could not fill a slot";

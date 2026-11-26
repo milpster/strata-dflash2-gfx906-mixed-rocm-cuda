@@ -1,8 +1,13 @@
 // src/core/ptr_guard.cpp - opt-in host-pointer-into-pool guard (see the header).
 //
+// Every in-range hit is printed: no hit may be invisible, because the next step
+// is to grep the engine log for the kernel's fault address.  The only difference
+// between the two entry points is that ptr_guard_check_expected() never aborts,
+// so STRATA_PTR_GUARD_ABORT=1 cannot fire on a legitimate host handoff.
+//
 // Everything here is inert with STRATA_PTR_GUARD unset: ptr_guard_enabled() is
-// one cached bool, both check entry points return before touching any other
-// state, and the per-where tables are never initialized.
+// one cached bool and both check entry points return before touching any other
+// state.
 
 #include "strata/core/ptr_guard.hpp"
 
@@ -10,7 +15,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <mutex>
 
 namespace strata::core {
 namespace {
@@ -44,7 +48,17 @@ bool in_pool(const void* p, uintptr_t& base, uintptr_t& offset) noexcept {
     return true;
 }
 
-void print_hit(const char* where, const void* p, uintptr_t base, uintptr_t offset, const char* detail) {
+bool abort_on() noexcept {
+    static const bool on = env_flag("STRATA_PTR_GUARD_ABORT");   // read once
+    return on;
+}
+
+// allow_abort = false for the known-host seams: they are expected, and an abort
+// there would kill a boot that would otherwise reach the fault.
+void check_and_print(const void* p, const char* where, const char* detail, bool allow_abort) {
+    if (!ptr_guard_enabled()) return;
+    uintptr_t base = 0, offset = 0;
+    if (!in_pool(p, base, offset)) return;
     std::fprintf(stderr,
                  "strata ptr-guard: HOST POINTER IN DEVICE PATH: where=%s ptr=%p offset=%llu pool_base=%p "
                  "pool_bytes=%llu detail=%s\n",
@@ -52,25 +66,13 @@ void print_hit(const char* where, const void* p, uintptr_t base, uintptr_t offse
                  (unsigned long long) offset, (const void*) base,
                  (unsigned long long) g_pool_bytes.load(std::memory_order_relaxed),
                  detail != nullptr ? detail : "-");
-    std::fflush(stderr);
+    std::fflush(stderr);   // every hit: no cap, no dedupe
+    if (allow_abort && abort_on()) {
+        std::fprintf(stderr, "strata ptr-guard: aborting (STRATA_PTR_GUARD_ABORT=1)\n");
+        std::fflush(stderr);
+        std::abort();
+    }
 }
-
-bool abort_on() noexcept {
-    static const bool on = env_flag("STRATA_PTR_GUARD_ABORT");   // read once
-    return on;
-}
-
-// Capped bookkeeping for the known-host seams: copies of the where string, so
-// the table and the printing allocate nothing and a transient string is safe.
-struct ExpectedEntry {
-    char where[64];
-    unsigned printed = 0;
-    unsigned total = 0;
-};
-constexpr size_t kMaxExpectedWhere = 64;
-ExpectedEntry g_expected[kMaxExpectedWhere];
-size_t g_expected_n = 0;
-std::mutex g_expected_mu;
 
 }  // namespace
 
@@ -87,44 +89,11 @@ void ptr_guard_set_pool_range(const void* base, uint64_t bytes) noexcept {
 }
 
 void ptr_guard_check(const void* p, const char* where, const char* detail) {
-    if (!ptr_guard_enabled()) return;
-    uintptr_t base = 0, offset = 0;
-    if (!in_pool(p, base, offset)) return;
-    print_hit(where, p, base, offset, detail);   // LOSSLESS: every unexpected hit
-    if (abort_on()) {
-        std::fprintf(stderr, "strata ptr-guard: aborting (STRATA_PTR_GUARD_ABORT=1)\n");
-        std::fflush(stderr);
-        std::abort();
-    }
+    check_and_print(p, where, detail, /*allow_abort=*/true);
 }
 
 void ptr_guard_check_expected(const void* p, const char* where, const char* detail) {
-    if (!ptr_guard_enabled()) return;
-    uintptr_t base = 0, offset = 0;
-    if (!in_pool(p, base, offset)) return;
-
-    const char* w = where != nullptr ? where : "(null)";
-    std::lock_guard<std::mutex> lk(g_expected_mu);
-    ExpectedEntry* e = nullptr;
-    for (size_t i = 0; i < g_expected_n; ++i)
-        if (std::strncmp(g_expected[i].where, w, sizeof g_expected[i].where - 1) == 0) { e = &g_expected[i]; break; }
-    if (e == nullptr) {
-        if (g_expected_n >= kMaxExpectedWhere) return;   // table exhausted: stay silent
-        e = &g_expected[g_expected_n++];
-        std::strncpy(e->where, w, sizeof e->where - 1);
-        e->where[sizeof e->where - 1] = '\0';
-    }
-    ++e->total;
-    if (e->printed < kExpectedPerWhere) {
-        ++e->printed;
-        print_hit(w, p, base, offset, detail);
-    } else if (e->total == kExpectedPerWhere + 1) {
-        std::fprintf(stderr,
-                     "strata ptr-guard: expected seam where=%s capped at %u lines (a known host handoff); "
-                     "further hits are counted, not printed\n",
-                     w, kExpectedPerWhere);
-        std::fflush(stderr);
-    }
+    check_and_print(p, where, detail, /*allow_abort=*/false);
 }
 
 }  // namespace strata::core

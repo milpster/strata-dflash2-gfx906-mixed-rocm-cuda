@@ -1,4 +1,5 @@
 #include "strata/core/remote_expert_opt.hpp"
+#include "strata/core/ptr_guard.hpp"
 #include "strata/core/remote_experts.hpp"
 #include "strata/core/on_device.hpp"
 #include "strata/kernels/cpu/expert_layout.hpp"
@@ -7,6 +8,7 @@
 #include "strata/kernels/window_limits.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 namespace strata::core {
@@ -185,7 +187,15 @@ bool RemoteExpertOpt::adapt(const std::vector<float>& usage, const std::vector<i
         const OnDevice on(r.device_);
         for (const auto& s : swaps) {
             const uint8_t* in_blob = source.blob(s.layer, s.in);
-            if (!r.cache_.fill_slot(r.cache_.slot_of(s.layer, s.out), in_blob,
+            const int32_t out_slot = r.cache_.slot_of(s.layer, s.out);
+            if (in_blob != nullptr) {
+                // Ptr guard, fill boundary: in_blob is the source of the queued H2D fill.
+                char detail[96];
+                std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld slot=%d fill=remote_opt",
+                              (long long) s.layer, (long long) s.in, (int) out_slot);
+                strata::core::ptr_guard_check(in_blob, "remote_expert_opt:swap.fill", detail);
+            }
+            if (!r.cache_.fill_slot(out_slot, in_blob,
                                     r.stream_, err, (int64_t) lay.blob_bytes(s.layer))) return false;
             source.note_async_read(in_blob, r.stream_);   // #1237
         }
