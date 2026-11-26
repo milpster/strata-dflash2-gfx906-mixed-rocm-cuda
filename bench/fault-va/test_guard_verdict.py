@@ -31,7 +31,10 @@ def boot(banner):
     return "%s\n%s\n%s\n" % (HDR, STAMP, DELIM.replace(": pool", ": %s, pool" % banner))
 
 
-def hit(where, ptr, offset, base, nbytes, detail="layer=0 expert=0"):
+def hit(where, ptr, offset, base, nbytes, detail="layer=0 expert=0", copy_bytes=None):
+    """A guard line.  copy_bytes= appends the new engine build's 'bytes=<n>' copy length."""
+    if copy_bytes is not None:
+        detail = "%s bytes=%d" % (detail, copy_bytes)
     return ("strata ptr-guard: HOST POINTER IN DEVICE PATH: where=%s ptr=%s offset=%d "
             "pool_base=%s pool_bytes=%d detail=%s\n" % (where, ptr, offset, base, nbytes, detail))
 
@@ -94,8 +97,8 @@ fixture("negative",
         + hit("generate:pin_blobs.register", "0x7f4c90004000", 0x4000, POOL_BASE, POOL_BYTES)
         # a device VA that happens to sit inside the pool's host range, and NO guard line names it
         + fault(2, "0x124099d0", "0x7f4c98016abc"),
-        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="NEGATIVE",
-        note="no ptr equals the fault address -> device-VA collision / userptr, not the pool pointer")
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="UNRESOLVED",
+        note="old-format log: no bytes= copy length anywhere, so containment cannot be tested")
 
 # 3 ---------------------------------------------------------------- no fault: guard ran, nothing fought
 fixture("no-fault",
@@ -181,9 +184,9 @@ fixture("expected-hit",
         + hit("pool_store:acquire", FAULT_ADDR, 0x12DC0000, POOL_BASE, POOL_BYTES,
               detail="layer=5 expert=77")
         + fault(2, "0x124099d0", FAULT_ADDR),
-        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="NEGATIVE",
-        note="case (a): an EXPECTED seam never scores TRUE HIT, however exactly ptr and offset "
-             "match; the matching seam is printed in the NEGATIVE explanation")
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="UNRESOLVED",
+        note="case (a): an EXPECTED seam never scores TRUE HIT; the matching seam is printed, and "
+             "with no bytes= the containment test cannot run")
 
 # 8b ------------ an expected seam whose ptr matches but whose offset does NOT reconcile -> ambiguous
 fixture("expected-ambiguous",
@@ -191,18 +194,18 @@ fixture("expected-ambiguous",
         # offset 0x1000 with base 0x7f4c90000000 reconciles to a DIFFERENT address than the ptr field
         + hit("pool_store:acquire", FAULT_ADDR, 0x1000, POOL_BASE, POOL_BYTES)
         + fault(2, "0x124099d0", FAULT_ADDR),
-        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="NEGATIVE",
-        note="expected-seam ptr equality is not a true hit when the offset does not genuinely match; "
-             "the line is listed as AMBIGUOUS, not dropped")
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="UNRESOLVED",
+        note="expected-seam ptr equality is not a true hit; the line is listed, not dropped, and "
+             "with no bytes= the containment test cannot run")
 
 # 16 ---------- case (a) as reported: expected seam, ptr equals the fault address, offset reconciles
 fixture("case-a-expected-seam",
         log=boot("one")
         + hit("pool_store:acquire", "0x7f4ca2dc0000", 0x12DC0000, POOL_BASE, POOL_BYTES)
         + fault(2, "0x124099d0", "0x7f4ca2dc0000"),
-        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="NEGATIVE",
-        note="independent-lane case (a): expected-seam ptr equality must be NEGATIVE, with the "
-             "matching seam named in the explanation")
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="UNRESOLVED",
+        note="independent-lane case (a): expected-seam ptr equality must not be TRUE HIT; the seam "
+             "is named, and with no bytes= the containment test cannot run")
 
 # 17 ---------- case (b) as reported: a fault in boot 2, no guard line in boot 2, one proof of arming
 fixture("case-b-segment-arming",
@@ -215,6 +218,65 @@ fixture("case-b-segment-arming",
         runner=ARMED_RUNNER, expected_exit=5, expected_verdict="GUARD ABSENT",
         note="independent-lane case (b): a boot that printed no guard evidence cannot yield a "
              "NEGATIVE; arming is judged per segment")
+
+# 18 ------------- CONTAINED: the fault address is INSIDE a copy range whose length was recorded
+FILL = "generate:refill.lease_fill"
+fixture("contained-mid-range",
+        log=boot("one")
+        # a 2,662,400-byte copy from blob start 0x7f4ca2d80000; the fault is 262,144 bytes into it
+        + hit(FILL, "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged", copy_bytes=2662400)
+        + fault(2, "0x124099d0", "0x7f4ca2dc0000"),
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="CONTAINED",
+        note="exact equality fails but a guarded copy-source range contains the address")
+
+# 18b ------ the same shape as 18, but the OLD engine build: no bytes= token at all
+fixture("no-bytes-old-format",
+        log=boot("one")
+        + hit(FILL, "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged")
+        + fault(2, "0x124099d0", "0x7f4ca2dc0000"),
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="UNRESOLVED",
+        note="old-format log: the guard line is a blob start with no copy length, so containment "
+             "cannot be tested - neither confirmed nor excluded")
+
+# 19 ------- the upper bound is EXCLUSIVE: addr == ptr + bytes is outside the range
+fixture("contained-boundary",
+        log=boot("one")
+        + hit(FILL, "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged", copy_bytes=0x40000)
+        + fault(2, "0x124099d0", "0x7f4ca2dc0000"),   # exactly ptr + bytes
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="OUTSIDE GUARDED RANGES",
+        note="ptr <= addr < ptr + bytes: the upper bound is exclusive, so ptr + bytes is outside")
+
+# 20 ------- exact equality outranks containment, even when the same line carries a long range
+fixture("contained-exact-start",
+        log=boot("one")
+        + hit(FILL, "0x7f4ca2dc0000", 0x12DC0000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged", copy_bytes=2662400)
+        + fault(2, "0x124099d0", "0x7f4ca2dc0000"),
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="TRUE HIT",
+        note="addr == ptr is a TRUE HIT, which takes precedence over CONTAINED")
+
+# 21 ------- two faults: one contained, one outside; both reported, exit 3 because one is contained
+fixture("two-faults-contained-and-outside",
+        log=boot("one")
+        + hit(FILL, "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged", copy_bytes=2662400)
+        + fault(2, "0x124099d0", "0x7f4ca2dc0000")     # contained (262,144 into the range)
+        + "strata generate: still running\n"
+        + fault(1, "0x159c0410", "0x7f6646368000"),    # far outside every recorded range
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="CONTAINED",
+        note="each fault keeps its own verdict; one containment sets exit 3")
+
+# 22 ------- a bytes= line printed AFTER the fault cannot contain it
+fixture("bytes-after-fault",
+        log=boot("one")
+        + fault(2, "0x124099d0", "0x7f4ca2dc0000")
+        + hit(FILL, "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged", copy_bytes=2662400),
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="OUTSIDE GUARDED RANGES",
+        note="ordering: a range printed after the crash cannot describe the copy that faulted")
 
 # 8c ---------------------------------------------------------- a fault line with no printed address
 fixture("fault-no-address",

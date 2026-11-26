@@ -12,24 +12,35 @@ and the kernel reports a fault as
 
     Memory access fault by GPU node-<n> (Agent handle: <hex>) on address 0x<hex>. Reason: Page not present or supervisor privilege.
 
-THE DECISION (Oracle's criterion, applied verbatim, never relaxed):
+THE DECISION.  Exact equality is the right test for a pointer HANDED to a copy, but a copy
+faults anywhere INSIDE the range it was told to copy.  A guarded pointer is a blob START, so a
+fault 126 KiB into a 2.6 MB copy is a hit on the copy, not an unrelated address.  The new engine
+build therefore appends the copy length to each fill-boundary line as the last token of detail:
+'detail=layer=47 expert=210 slot=1943 fill=queued_staged bytes=2662400'.
 
-  TRUE HIT     some guard line's ptr EQUALS the fault address (compared as integers).  That line's
-               where=/offset=/detail= names the call site that handed the GPU a host pointer.
-               Exit 3.
-               An EXPECTED seam (a known host handoff) NEVER scores TRUE HIT, however exactly
-               its ptr and offset match: those call sites are the engine's own intended handoffs,
-               so a fault whose address equals one is still NEGATIVE, with the matching expected
-               seam printed in the explanation for the reader.  Expected seams are never filtered
-               out silently: every distinct where= is listed with its hit count and marked.
-  NEGATIVE     a fault exists, no guard line's ptr equals it: no host pointer escaped, so the fault
-               is a device-VA collision or a userptr problem, NOT the pool host pointer.  On gfx906
-               device VAs live in the process address space, so a legitimate VRAM address can fall
-               inside the pool's host range; that is what a negative looks like.  Exit 4.
-  NO FAULT     the run completed without a fault.  Exit 0, and only when arming is proven: a run
-               that was never armed must never be reported as a clean result.
-  GUARD ABSENT no usable 'strata ptr-guard:' evidence, or none for this fault's own boot: the
-               instrument was not armed, so the run proves nothing about the pointer path.  Exit 5.
+  TRUE HIT                some guard line's ptr EQUALS the fault address (integers).  That line's
+                          where=/offset=/detail= names the call site.  Exit 3.
+                          An EXPECTED seam (a known host handoff) NEVER scores TRUE HIT, however
+                          exactly ptr and offset match: those are the engine's own intended
+                          handoffs.  Expected seams are listed with a count and marked, never
+                          filtered out.
+  CONTAINED               no exact match, but a guard line carrying bytes=<n>, printed BEFORE the
+                          fault, has ptr <= address < ptr + n: a guarded copy-source range contains
+                          the fault address.  Every containing line is listed and the last of them
+                          is marked nearest-preceding.  Exit 3.
+  OUTSIDE GUARDED RANGES  ranges were testable (the boot has bytes= lines) and none contains the
+                          address.  Exit 4.  Says only what was tested.
+  UNRESOLVED              the log records no copy lengths at all (no bytes= token), so containment
+                          cannot be tested: it neither confirms nor excludes a copy overrunning
+                          from a guarded source.  Exit 4.
+  NO FAULT                the run completed without a fault.  Exit 0, and only when arming is
+                          proven: a run that was never armed must never be reported as clean.
+  GUARD ABSENT            no usable 'strata ptr-guard:' evidence for this fault's own boot: the
+                          instrument was not armed there, so the run proves nothing.  Exit 5.
+
+No verdict states a cause the log does not support.  Exact equality alone never justifies naming
+one: it answers only whether a handed-over pointer was reproduced.  What the log does not record is
+reported as not tested, not filled in with a guess.
 
 RULES THIS FILE KEEPS, because the window it is spent on cannot be repeated:
 
@@ -54,10 +65,16 @@ RULES THIS FILE KEEPS, because the window it is spent on cannot be repeated:
     text.  A fault line with no address, or a bare 'GPU reset', is CRASH/UNDECIDABLE - never NO
     FAULT, because the run did not complete.
   * A '... capped at N lines' notice means later hits at that where were counted by the engine but
-    NOT printed, so that where's count is a lower bound and a negative is caveated.
+    NOT printed, so that where's count is a lower bound.
+  * Containment is only tested against lines printed BEFORE the fault.  A bytes= line written after
+    the crash cannot describe the copy that faulted.
+  * Each fault gets a CONTEXT block: the last five guard lines printed before it, each with its
+    signed distance from the fault address (positive = the pointer is below the address), and the
+    seam mix of its boot.
 
-EXIT CODES: 0 no fault, 3 true hit, 4 negative, 5 instrument not armed, 2 usage/unreadable or
-analysis refused (segmentation failed, or a fault with no address).
+EXIT CODES: 0 no fault, 3 true hit or contained, 4 outside guarded ranges or unresolved, 5
+instrument not armed, 2 usage/unreadable or analysis refused (segmentation failed, or a fault with
+no address).
 
 USAGE:
     guard_verdict.py LOG [--runner-log RUNNER_LOG ...] [--json PATH|-]
@@ -66,7 +83,7 @@ USAGE:
                  child log).  It carries the arming proof
                  '[...] guard arrived: STRATA_PTR_GUARD=1 (read from /proc/<pid>/environ)'.
                  Optional, but without proof of arming a log with no guard line is INSTRUMENT NOT
-                 ARMED, not a negative.
+                 ARMED, which is not a result either way.
 
 No boots, no GPU, no engine source, no build: this reads files and prints a verdict.
 """
@@ -95,13 +112,19 @@ EXPECTED_PREFIX = ("pool_adapter:",)
 
 HEX = "0123456789abcdefABCDEF"
 
-EXIT_OK, EXIT_USAGE, EXIT_TRUE_HIT, EXIT_NEGATIVE, EXIT_NOT_ARMED = 0, 2, 3, 4, 5
+EXIT_OK, EXIT_USAGE, EXIT_TRUE_HIT, EXIT_OUTSIDE, EXIT_NOT_ARMED = 0, 2, 3, 4, 5
+EXIT_NEGATIVE = EXIT_OUTSIDE          # the old name, kept so callers' imports still work
 
 FAULT_RE = re.compile(
     r"Memory access fault by GPU node-(?P<node>\d+)\s*"
     r"\(Agent handle:\s*(?P<agent>[^)]*)\)"
     r"(?:\s+on address\s+(?P<addr>[^\s.]+)\s*\.?)?")
 CAP_RE = re.compile(r"strata ptr-guard: expected seam where=(?P<where>.*?) capped at (?P<cap>\d+) lines")
+# The copy length the new engine build appends to a fill-boundary line: '... fill=queued_staged
+# bytes=2662400'.  Anchored on whitespace or the start, so 'pool_bytes=...' can never match.
+BYTES_RE = re.compile(r"(?:^|\s)bytes=(?P<bytes>\d+)(?=\s|$)")
+# layer/expert/slot are read from detail for the containment and context lines only.
+KV_RE = re.compile(r"(?P<k>[a-z_]+)=(?P<v>[^\s]+)")
 
 FIELDS = ("where", "ptr", "offset", "pool_base", "pool_bytes", "detail")
 
@@ -161,6 +184,20 @@ class Hit:
     base: int
     pool_bytes: int
     detail: str
+    bytes: int | None = None        # the copy length this line's handoff covered, when recorded
+
+    @property
+    def end(self):
+        """One past the last address a copy from this pointer could touch (None when unknown)."""
+        return None if self.bytes is None else self.ptr + self.bytes
+
+    def contains(self, addr):
+        """Is addr inside the copy range this line opened?  The upper bound is exclusive."""
+        return self.bytes is not None and self.ptr <= addr < self.ptr + self.bytes
+
+    def kv(self):
+        """detail's key=value tokens (layer, expert, slot, fill, bytes, ...)."""
+        return {m.group("k"): m.group("v") for m in KV_RE.finditer(self.detail)}
 
     @property
     def offset_addr(self):
@@ -190,7 +227,10 @@ class Hit:
         return {"line": self.line, "segment": self.segment, "where": self.where,
                 "ptr_hex": "0x%x" % self.ptr, "ptr_dec": self.ptr, "ptr_text": fmt_addr(self.ptr),
                 "offset": self.offset, "pool_base": "0x%x" % self.base,
-                "pool_bytes": self.pool_bytes, "detail": self.detail,
+                "pool_bytes": self.pool_bytes, "detail": self.detail, "bytes": self.bytes,
+                "range_end_hex": None if self.end is None else "0x%x" % self.end,
+                "layer": self.kv().get("layer"), "expert": self.kv().get("expert"),
+                "slot": self.kv().get("slot"),
                 "expected_seam": is_expected(self.where),
                 "expected_because": expected_reason(self.where)}
 
@@ -208,6 +248,9 @@ class Fault:
     why: str = ""
     matches: list = field(default_factory=list)
     ambiguous: list = field(default_factory=list)
+    containments: list = field(default_factory=list)
+    context: list = field(default_factory=list)
+    seam_mix: list = field(default_factory=list)
     notes: list = field(default_factory=list)
 
 
@@ -273,11 +316,16 @@ def scan_arming(sources):
 
 
 # -------------------------------------------------------------------------------------------- verdict
-def judge(fault, hits, arming_state, segment_caps=0, log_has_guard=False):
+def judge(fault, hits, arming_state, segment_caps=0, log_has_bytes=False, seg_has_bytes=False):
     """One fault's own verdict, from its own segment's guard lines, in line order.
 
     Never consults another fault and never another segment: a shared appended log must not lend one
     boot's hit - or one boot's arming proof - to another boot's fault.
+
+    Exact equality names the pointer that was handed over.  Containment covers the other half of
+    the same question: a copy faults anywhere inside the range it was told to copy, and a guarded
+    pointer is the range's START.  So a line carrying bytes=<n> with ptr <= address < ptr + n
+    contains the fault address, and the offset inside that range is reported.
     """
     if fault.addr is None:
         if fault.kind == "reset":
@@ -288,21 +336,18 @@ def judge(fault, hits, arming_state, segment_caps=0, log_has_guard=False):
         else:
             fault.verdict = "UNDECIDABLE"
             fault.why = ("the fault line prints no address, so no guard pointer can be compared to "
-                         "it; this is neither a true hit nor a clean negative")
+                         "it; this is neither a true hit nor a resolved address")
         return
 
-    true_hits, ambiguous, expected_matches = [], [], []
+    true_hits, ambiguous, expected_matches, containments = [], [], [], []
     for h in hits:
         if h.line >= fault.line:
             fault.notes.append("guard line %d comes AFTER this fault, so it cannot have caused it"
                                % h.line)
             continue
         named = h.ptr == fault.addr
-        by_offset = h.offset_addr == fault.addr
-        if not (named or by_offset):
-            continue
-        exp = is_expected(h.where)
         bad = h.inconsistency()
+        exp = is_expected(h.where)
         if named and not exp:
             if bad is None:
                 true_hits.append({"hit": h, "reason":
@@ -313,9 +358,8 @@ def judge(fault, hits, arming_state, segment_caps=0, log_has_guard=False):
                                   "ptr equals the fault address but the line is INTERNALLY "
                                   "INCONSISTENT: " + bad})
         elif named and exp:
-            # Oracle: a known host handoff is NEVER the culprit, however exactly it matches.  The
-            # line is reported prominently in the NEGATIVE explanation so the reader sees why a
-            # pointer that equals the fault address still does not name a leak.
+            # A known host handoff is never the culprit, however exactly it matches.  It is still
+            # listed, and its bytes= range still counts for containment below.
             expected_matches.append({"hit": h, "reason":
                                      "EXPECTED SEAM (%s): ptr equals the fault address%s, but an "
                                      "expected seam never scores a TRUE HIT"
@@ -326,65 +370,96 @@ def judge(fault, hits, arming_state, segment_caps=0, log_has_guard=False):
             ambiguous.append({"hit": h, "reason":
                               "ptr equals the fault address but the line is INTERNALLY "
                               "INCONSISTENT: %s" % bad})
-        else:
+        elif h.offset_addr == fault.addr:
             ambiguous.append({"hit": h, "reason":
                               "pool_base+offset is the fault address but the printed ptr (%s) is "
                               "not; the two fields disagree" % fmt_addr(h.ptr)})
+        if h.contains(fault.addr):
+            containments.append({"hit": h, "offset_in_range": fault.addr - h.ptr, "hit_line": h.line})
 
     true_hits.sort(key=lambda m: m["hit"].line)
+    containments.sort(key=lambda c: c["hit_line"])
+    if containments:
+        # The last range printed before the fault is the copy in flight when the kernel faulted.
+        containments[-1]["nearest_preceding"] = True
+        for c in containments[:-1]:
+            c["nearest_preceding"] = False
     fault.matches, fault.ambiguous = true_hits, ambiguous + expected_matches
+    fault.containments = containments
 
     if true_hits:
         fault.verdict = "TRUE HIT"
         first = true_hits[0]["hit"]
         fault.why = ("guard line %d (where=%s, offset=%d, detail=%s) carries ptr=%s, the fault "
-                     "address; that call site handed the GPU a pool host pointer"
+                     "address; the address was handed over as this exact pointer"
                      % (first.line, first.where, first.offset, first.detail, fmt_addr(first.ptr)))
+        return
+
+    if containments:
+        nearest = containments[-1]
+        h = nearest["hit"]
+        fault.verdict = "CONTAINED"
+        fault.why = ("a guarded copy-source range contains the fault address: guard line %d "
+                     "(where=%s, ptr=%s, bytes=%d) was printed before the fault and covers "
+                     "[0x%x, 0x%x); the fault address is %d bytes into that range (detail=%s)"
+                     % (h.line, h.where, fmt_addr(h.ptr), h.bytes, h.ptr, h.end,
+                        nearest["offset_in_range"], h.detail))
+        if len(containments) > 1:
+            fault.why += (". %d containing line(s) in all; the last printed before the fault is "
+                          "marked nearest-preceding" % len(containments))
         return
 
     if not hits and arming_state != ARMED:
         # Arming is PER SEGMENT.  A boot that printed no guard evidence of its own cannot support
-        # a "negative" about the pointer path, even if another boot (or one un-attributable /proc
-        # proof) shows the guard was armed somewhere in this log.
+        # a conclusion about the pointer path, even if another boot shows the guard was armed.
         fault.verdict = "GUARD ABSENT"
         fault.why = ("no 'strata ptr-guard:' line was printed in this fault's own boot and this "
-                     "boot is not shown armed (%s): a boot without guard evidence cannot yield a "
-                     "negative about the pointer path - it proves nothing about it. Arming is "
-                     "judged per segment; evidence from another boot is not lent across"
+                     "boot is not shown armed (%s): a boot without guard evidence proves nothing "
+                     "about the pointer path. Arming is judged per segment; evidence from another "
+                     "boot is not lent across"
                      % ("arming is not-armed" if arming_state == NOT_ARMED else
                         "the /proc proof names one process and this log spans several boots"))
         return
 
-    fault.verdict = "NEGATIVE"
-    fault.why = ("%s's ptr equals %s: no host pointer escaped, so this is a device-VA "
-                 "collision or a userptr problem, not the pool host pointer (on gfx906 legitimate "
-                 "VRAM addresses live in the process address space and can fall inside the pool "
-                 "range by accident)"
-                 % ("no unexpected-seam guard line" if expected_matches else "no guard line",
-                    fmt_addr(fault.addr)))
+    if seg_has_bytes or log_has_bytes:
+        fault.verdict = "OUTSIDE GUARDED RANGES"
+        tested = sum(1 for h in hits if h.bytes is not None and h.line < fault.line)
+        fault.why = ("no guarded copy-source range contains %s: %d range(s) with a recorded copy "
+                     "length (bytes=<n>) were printed before this fault, none contains the "
+                     "address, and no guard line's ptr equals it either. TESTED: exact pointer "
+                     "equality, and containment in every range whose length this log records. "
+                     "NOT TESTED: any copy whose source was never guarded, and any handoff whose "
+                     "length was not recorded" % (fmt_addr(fault.addr), tested))
+        if not seg_has_bytes:
+            fault.why += (". This boot recorded no lengths of its own; the ranges counted belong "
+                          "to other boots and cannot speak for this one")
+            fault.notes.append("this boot printed no bytes= line: the OUTSIDE test is weaker here")
+    else:
+        fault.verdict = "UNRESOLVED"
+        fault.why = ("no guard line in this log carries a copy length (bytes=<n>), so containment "
+                     "cannot be tested: exact equality failed, but a copy from a guarded pointer "
+                     "may still have faulted anywhere inside the range it was given. This log "
+                     "neither confirms nor excludes that; rebuild the engine so fill-boundary "
+                     "lines end with 'bytes=<n>' and re-run")
+
     if not hits:
         fault.why += (". No full guard line was printed in this boot (only cap notices, if any), so "
                       "the guard had no hit to compare")
         if arming_state != ARMED:
             fault.why += (". THIS BOOT IS NOT SHOWN ARMED: the runner's /proc proof names one live "
-                          "process, and in a multi-boot log it cannot be attributed to this boot. "
-                          "If this boot was unarmed the negative is vacuous - it is flagged here "
-                          "rather than promoted to GUARD ABSENT for the whole log, which does "
-                          "contain guard lines")
+                          "process, and in a multi-boot log it cannot be attributed to this boot")
     for m in expected_matches:
         h = m["hit"]
         fault.why += (". The matching pointer is at the EXPECTED seam where=%s (line %d, offset=%d, "
                       "detail=%s): ptr=%s equals the fault address, but %s is a known host handoff "
-                      "and by oracle's criterion an expected seam never scores a TRUE HIT - which "
-                      "is exactly why this fault is NEGATIVE and not a leak"
+                      "and an expected seam never scores a TRUE HIT"
                       % (h.where, h.line, h.offset, h.detail, fmt_addr(h.ptr), h.where))
     if ambiguous:
         fault.why += (". %d guard line(s) matched only partially and are AMBIGUOUS: listed with the "
                       "fault, counted for nothing" % len(ambiguous))
     if segment_caps:
         fault.why += (". CAVEAT: %d cap notice(s) in this boot mean later hits at those wheres were "
-                      "counted by the engine but NOT printed, so equality with such a handoff "
-                      "cannot be excluded from the log alone" % segment_caps)
+                      "counted by the engine but NOT printed" % segment_caps)
 
 
 def _fault(line, n, marks, faults):
@@ -458,9 +533,11 @@ def analyse(log_path, runner_paths):
                 unparsed.append({"line": n, "reason": "unparsable field(s): " + ", ".join(bad),
                                  "text": line.strip()})
                 continue
+            bm = BYTES_RE.search(f["detail"])
             hits.append(Hit(line=n, segment=0, where=f["where"], ptr=vals["ptr"],
                             ptr_raw=f["ptr"], offset=vals["offset"], base=vals["pool_base"],
-                            pool_bytes=vals["pool_bytes"], detail=f["detail"]))
+                            pool_bytes=vals["pool_bytes"], detail=f["detail"],
+                            bytes=int(bm.group("bytes")) if bm else None))
             continue
         m = CAP_RE.search(line)
         if m:
@@ -508,12 +585,26 @@ def analyse(log_path, runner_paths):
                                "of %d): its boot is unknown, so it cannot be attributed" % (marks[0],
                                                                                           len(text.split("\n"))))
 
+    log_has_bytes = any(h.bytes is not None for h in hits)
     for fl in faults:
         seg_hits = [h for h in hits if h.segment == fl.segment]
         seg_caps = sum(1 for c in caps if c["segment"] == fl.segment)
         seg_state = ARMED if fl.segment in armed_segments else (
             NOT_ARMED if runner_state == NOT_ARMED else UNKNOWN)
-        judge(fl, seg_hits, seg_state, seg_caps, log_has_guard=bool(pg_seen))
+        judge(fl, seg_hits, seg_state, seg_caps, log_has_bytes=log_has_bytes,
+              seg_has_bytes=any(h.bytes is not None for h in seg_hits))
+        # context: the last 5 guard lines printed before the fault, in its own boot.
+        before = [h for h in seg_hits if h.line < fl.line]
+        fl.context = [{"line": h.line, "where": h.where, "ptr": h.ptr, "ptr_text": fmt_addr(h.ptr),
+                       "bytes": h.bytes, "detail": h.detail,
+                       "delta": None if fl.addr is None else fl.addr - h.ptr,
+                       "contains": fl.addr is not None and h.contains(fl.addr)}
+                      for h in before[-5:]]
+        mix = {}
+        for h in seg_hits:
+            mix[h.where] = mix.get(h.where, 0) + 1
+        fl.seam_mix = [{"where": w, "hits": c}
+                       for w, c in sorted(mix.items(), key=lambda kv: (-kv[1], kv[0]))]
 
     # ---- per-where table: every distinct where, marked, counted.
     counts = {}
@@ -544,18 +635,23 @@ def analyse(log_path, runner_paths):
         notes.append(segmentation_failed)
         notes.append("every fault's per-segment verdict is printed below, but no exit code may be "
                      "read as a result")
-    elif "TRUE HIT" in verdicts:
-        verdict, code = "TRUE HIT", EXIT_TRUE_HIT
+    elif "TRUE HIT" in verdicts or "CONTAINED" in verdicts:
+        verdict = "TRUE HIT" if "TRUE HIT" in verdicts else "CONTAINED"
+        code = EXIT_TRUE_HIT
         if len(faults) > 1:
-            notes.append("exit 3 because at least one of the %d faults is a TRUE HIT: a call site "
-                         "that leaked is not cancelled by another fault that did not; the others "
-                         "keep their own verdicts" % len(faults))
+            notes.append("exit 3 because at least one of the %d faults is %s: one copied-from "
+                         "address being named is not cancelled by another fault that is not; the "
+                         "others keep their own verdicts" % (len(faults), verdict))
     elif "UNDECIDABLE" in verdicts:
         verdict, code = "UNDECIDABLE", EXIT_USAGE
-        notes.append("a fault line printed no address, so it can be neither a true hit nor a clean "
-                     "negative; exit 2 so it cannot be mistaken for either")
-    elif "NEGATIVE" in verdicts:
-        verdict, code = "NEGATIVE", EXIT_NEGATIVE
+        notes.append("a fault line printed no address, so it can be neither a true hit nor a "
+                     "resolved address; exit 2 so it cannot be mistaken for either")
+    elif "OUTSIDE GUARDED RANGES" in verdicts:
+        verdict, code = "OUTSIDE GUARDED RANGES", EXIT_OUTSIDE
+    elif "UNRESOLVED" in verdicts:
+        verdict, code = "UNRESOLVED", EXIT_OUTSIDE
+        notes.append("no copy length (bytes=<n>) was recorded, so containment could not be tested; "
+                     "exit 4 keeps it apart from a clean run but it is not a result either way")
     elif "CRASH (NO ADDRESS)" in verdicts:
         verdict, code = "CRASH (NO ADDRESS)", EXIT_TRUE_HIT
         notes.append("%d fault line(s) print no address (a GPU reset): the run did not complete, so "
@@ -637,6 +733,11 @@ def analyse(log_path, runner_paths):
                     "matched_lines": [dict(m["hit"].brief(), reason=m["reason"]) for m in f.matches],
                     "ambiguous_lines": [dict(m["hit"].brief(), reason=m["reason"])
                                         for m in f.ambiguous],
+                    "containments": [dict(c["hit"].brief(),
+                                          offset_in_range=c["offset_in_range"],
+                                          nearest_preceding=c["nearest_preceding"])
+                                     for c in f.containments],
+                    "context": f.context, "seam_mix": f.seam_mix,
                     "notes": f.notes, "raw": f.raw}
                    for i, f in enumerate(faults)],
         "verdict": verdict,
@@ -685,6 +786,38 @@ def print_report(rep):
             w("     %s line %d: where=%s ptr=%s offset=%s  %s\n"
               % ("EXPECTED-SEAM" if m["expected_seam"] else "AMBIGUOUS",
                  m["line"], m["where"], m["ptr_text"], m["offset"], m["reason"]))
+        if f["containments"]:
+            w("     containing ranges printed before the fault (* = nearest preceding):\n")
+            for c in f["containments"]:
+                kv = " ".join("%s=%s" % (k, c[k]) for k in ("layer", "expert", "slot") if c.get(k))
+                w("       %s line %d  where=%s  ptr=%s  bytes=%d  range=[%s, %s)  fault is "
+                  "%d bytes into it  %s\n"
+                  % ("*" if c["nearest_preceding"] else " ",
+                     c["line"], c["where"], c["ptr_text"], c["bytes"], c["ptr_hex"],
+                     c["range_end_hex"], c["offset_in_range"], kv))
+        if f["context"]:
+            w("     context: last %d guard line(s) before the fault (distance = fault address - ptr;"
+              " positive = ptr below the fault)\n" % len(f["context"]))
+            for c in f["context"]:
+                d = c["delta"]
+                if d is None:
+                    dist = "n/a"
+                elif d > 0:
+                    dist = "+%d (ptr %d below the fault)" % (d, d)
+                elif d < 0:
+                    dist = "%d (ptr %d above the fault)" % (d, -d)
+                else:
+                    dist = "0 (exact)"
+                w("       %-34s  line %-7d  where=%-46s  ptr=%s  bytes=%s%s\n"
+                  % (dist, c["line"], c["where"], c["ptr_text"],
+                     "-" if c["bytes"] is None else c["bytes"],
+                     "  [CONTAINS the fault address]" if c["contains"] else ""))
+        if f["seam_mix"]:
+            w("     seam mix (boot %d): %s\n"
+              % (f["segment"] + 1,
+                 "; ".join("%s %d" % (m["where"], m["hits"]) for m in f["seam_mix"][:8])
+                 + ("; ... %d more where(s)" % (len(f["seam_mix"]) - 8)
+                    if len(f["seam_mix"]) > 8 else "")))
         for n in f["notes"]:
             w("     note: %s\n" % n)
     if rep["notes"]:
@@ -696,7 +829,8 @@ def print_report(rep):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
-        description="Verdict on a STRATA_PTR_GUARD engine log: true hit, negative, no fault, or unarmed.")
+        description="Verdict on a STRATA_PTR_GUARD engine log: TRUE HIT, CONTAINED, OUTSIDE GUARDED "
+                    "RANGES, UNRESOLVED, NO FAULT, or GUARD ABSENT.")
     ap.add_argument("log", help="engine log (read as bytes; NULs stripped before parsing)")
     ap.add_argument("--runner-log", action="append", default=[], metavar="PATH",
                     help="diag_boot.sh's own output, carrying the STRATA_PTR_GUARD arming proof "
