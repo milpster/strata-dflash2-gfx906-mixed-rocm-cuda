@@ -38,7 +38,9 @@
 #      --cpus 3,5,7,9,11,13,15 --snapshot <out/diag/run/...> (child mode does not pin).
 #   6. prove the guard arrived: read /proc/<engine>/environ. STRATA_PTR_GUARD absent (or
 #      empty/0) aborts with exit 4 before any read, because an unguarded run would look like
-#      a clean result. HSA_USERPTR_FOR_PAGED_MEM=0 is reported, plain, when it is missing.
+#      a clean result. With --guard off the proof is skipped (and a stray guard is refused);
+#      a requested STRATA_REFILL_BLOCKING must be present or the run stops. Every diagnostic
+#      variable the engine holds is printed by name, and requested-but-absent ones are named.
 #   7. fire N cold reads (default 4) through ab9_driver.py --kind prefill --ctx 323200
 #      --max-tokens 16 on the seed-varied alt58k corpora, checking the engine log after every
 #      read and stopping early ONLY on a kernel fault in this boot's segment.  Guard lines are
@@ -98,14 +100,16 @@ ENGINE=$DEFAULT_ENGINE
 READS=4
 MAXTOK=16
 FRESH=0
+GUARD=on
 SELFTEST=0
 HEALTH_TIMEOUT=1800
 SETENV=()
-SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY"
+SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_REFILL_BLOCKING"
 CHECK_LOGS=0
 
 BOOTED=0
 STOPPED=0
+environ=''
 P_CONFIG=''
 P_CACHE=''
 P_SOCK=''
@@ -153,7 +157,11 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
                        first (the engine log is append-only; a non-empty one is refused).
   --set-env KEY=VALUE  allowlisted engine env override for the config, repeatable. Allowlist:
                        STRATA_RAM_BUDGET_MIB (integer MiB), AMD_SERIALIZE_KERNEL and
-                       AMD_SERIALIZE_COPY (0..3). Recorded in trial_note.
+                       AMD_SERIALIZE_COPY (0..3), STRATA_REFILL_BLOCKING (only 1: the engine
+                       reads it by presence). Recorded in trial_note.
+  --guard on|off       default on. off = no STRATA_PTR_GUARD in the config or the boot env, no
+                       arming proof, kernel faults only (validation runs: the guard writes
+                       ~100k lines per read and costs about a third of the read time).
   --selftest           fixture only: exercise the health wait, --fresh clear and the live-log
                        rule with synthetic children/trees, then exit. Boots nothing.
   --check-logs         validate the live logs/ naming rule (preserved ptrguard-* / <key>-* only,
@@ -186,15 +194,18 @@ while (($#)); do
       (($# >= 2)) || { printf '%s\n' '--health-timeout needs seconds' >&2; exit 2; }
       HEALTH_TIMEOUT=$2; shift 2 ;;
     --fresh) FRESH=1; shift ;;
+    # Validating with the guard off: no STRATA_PTR_GUARD in the config or the boot env, no arming
+    # proof, kernel faults only.  Timing runs need it (the guard is ~100k lines/read).
+    --guard)
+      (($# >= 2)) || { printf '%s\n' '--guard needs on|off' >&2; exit 2; }
+      GUARD=$2; shift 2 ;;
     --set-env)
-      (($# >= 2)) || { printf '%s
-' '--set-env needs KEY=VALUE' >&2; exit 2; }
+      (($# >= 2)) || { printf '%s\n' '--set-env needs KEY=VALUE' >&2; exit 2; }
       SETENV+=("$2"); shift 2 ;;
     --selftest) SELFTEST=1; shift ;;
     --check-logs) CHECK_LOGS=1; shift ;;
     --fixture-reads)
-      (($# >= 2)) || { printf '%s
-' '--fixture-reads needs ok|fault2|oldfault' >&2; exit 2; }
+      (($# >= 2)) || { printf '%s\n' '--fixture-reads needs ok|fault2|oldfault' >&2; exit 2; }
       FIXTURE_READS=$2; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) printf 'unknown argument: %s\n' "$1" >&2; usage >&2; exit 2 ;;
@@ -202,6 +213,7 @@ while (($#)); do
 done
 
 [[ $ARM == A || $ARM == B ]] || { printf 'bad or missing --arm %s (A or B)\n' "$ARM" >&2; exit 2; }
+[[ $GUARD == on || $GUARD == off ]] || { printf 'bad --guard %s (on|off)\n' "$GUARD" >&2; exit 2; }
 [[ $READS =~ ^[1-7]$ ]] || { printf 'bad --reads %s (1..7)\n' "$READS" >&2; exit 2; }
 [[ $MAXTOK =~ ^[1-9][0-9]*$ ]] || { printf 'bad --max-tokens %s\n' "$MAXTOK" >&2; exit 2; }
 [[ $HEALTH_TIMEOUT =~ ^[1-9][0-9]*$ ]] || { printf 'bad --health-timeout\n' >&2; exit 2; }
@@ -224,6 +236,11 @@ for kv in "${SETENV[@]}"; do
     AMD_SERIALIZE_KERNEL|AMD_SERIALIZE_COPY)
       if ! [[ $sval =~ ^[0-3]$ ]]; then
         printf 'REFUSING: --set-env %s=%s needs a small integer 0..3\n' "$skey" "$sval" >&2
+        exit 2
+      fi ;;
+    STRATA_REFILL_BLOCKING)
+      if [[ $sval != 1 ]]; then
+        printf 'REFUSING: --set-env STRATA_REFILL_BLOCKING=%s is not accepted: the engine reads this variable BY PRESENCE (std::getenv != nullptr, generate.cpp:549), so 0 would turn it on too. Use exactly =1, or omit it.\n' "$sval" >&2
         exit 2
       fi ;;
     *)
@@ -350,9 +367,9 @@ sys.path.insert(0, str(ROOT / "bench/ab-v0210/rpcprof"))
 import port_ab_configs as pc
 import port_ab_boot_plan as bp
 
-NOTE = ("DIAGNOSTIC (NOT A MEASUREMENT): STRATA_PTR_GUARD=1 on the rebuilt diagnostic "
-        "engine, booted through port_ab_boot.sh --pair-child from a hand-written plan "
-        "outside the frozen manifest; nothing from this boot is comparable to a window")
+NOTE = ("DIAGNOSTIC (NOT A MEASUREMENT): the rebuilt diagnostic engine, booted through "
+        "port_ab_boot.sh --pair-child from a hand-written plan outside the frozen manifest; "
+        "nothing from this boot is comparable to a window")
 
 
 def load(path):
@@ -414,10 +431,16 @@ def cmd_patch(a):
 
     new["exe"] = a.engine
     env = dict(new.get("env") or {})
-    env["STRATA_PTR_GUARD"] = "1"
+    if a.guard == "on":
+        env["STRATA_PTR_GUARD"] = "1"
+    else:
+        env.pop("STRATA_PTR_GUARD", None)   # a '--guard off' run must not inherit the switch
     env.update(overrides)
     new["env"] = env
     note = str(base.get("trial_note") or "")
+    guard_note = ("" if a.guard == "on" else
+                  "; GUARD OFF (diagnostic): the guard is not set; only kernel fault lines "
+                  "are counted, and reads run at validation speed")
     override_note = ""
     if overrides:
         shown = ", ".join(k + "=" + v for k, v in sorted(overrides.items()))
@@ -426,13 +449,18 @@ def cmd_patch(a):
         if exp is not None:
             override_note += (" (expected pool_bytes %d, %.0f MiB after --kv-resident-mib %d)"
                               % (exp[2], exp[2] / (1 << 20), exp[1]))
-    new["trial_note"] = NOTE + override_note + ("; " + note if note else "")
+    new["trial_note"] = NOTE + guard_note + override_note + ("; " + note if note else "")
 
     changed = sorted(k for k in set(base) | set(new) if base.get(k) != new.get(k))
-    if changed != ["env", "exe", "trial_note"]:
+    # env is in the diff only when it actually moved: a --guard off run with no --set-env changes
+    # exe and trial_note only, and that is correct.
+    expected = ["exe", "trial_note"]
+    if new.get("env") != (base.get("env") or {}):
+        expected = ["env", "exe", "trial_note"]
+    if changed != expected:
         raise SystemExit("REFUSING: the patch moved fields " + repr(changed)
-                         + ", not exactly exe/env/trial_note")
-    allowed = sorted({"STRATA_PTR_GUARD"} | set(overrides))
+                         + ", not exactly " + repr(expected))
+    allowed = sorted(({"STRATA_PTR_GUARD"} if a.guard == "on" else set()) | set(overrides))
     ebase, enew = base.get("env") or {}, env
     ekeys = sorted(k for k in set(ebase) | set(enew) if ebase.get(k) != enew.get(k))
     if ekeys != allowed:
@@ -467,7 +495,8 @@ def cmd_patch(a):
     pathlib.Path(a.out).write_text(out)
     print("wrote " + a.out)
     print("check_field exe               -> " + a.engine)
-    print("check_field env               -> + STRATA_PTR_GUARD=1"
+    print("check_field env               -> "
+          + ("+ STRATA_PTR_GUARD=1" if a.guard == "on" else "guard OFF (no STRATA_PTR_GUARD)")
           + (", --set-env " + ", ".join(sorted(overrides)) if overrides else "")
           + ", " + str(len(ebase)) + " existing entries kept")
     print("check_field args              -> unchanged")
@@ -496,8 +525,10 @@ def cmd_plan(a):
     if cfg.get("exe") != a.engine:
         raise SystemExit("REFUSING: the config's exe is " + repr(cfg.get("exe"))
                          + ", not the diagnostic engine " + a.engine)
-    if (cfg.get("env") or {}).get("STRATA_PTR_GUARD") != "1":
-        raise SystemExit("REFUSING: the config does not carry STRATA_PTR_GUARD=1")
+    if a.guard == "on" and (cfg.get("env") or {}).get("STRATA_PTR_GUARD") != "1":
+        raise SystemExit("REFUSING: the config does not carry STRATA_PTR_GUARD=1 (guard on)")
+    if a.guard == "off" and "STRATA_PTR_GUARD" in (cfg.get("env") or {}):
+        raise SystemExit("REFUSING: --guard off but the config still carries STRATA_PTR_GUARD")
     if int(cfg.get("port") or 0) != a.port:
         raise SystemExit("REFUSING: the config's port is " + repr(cfg.get("port"))
                          + ", the diagnostic boots on " + str(a.port))
@@ -562,6 +593,7 @@ def main():
     p.add_argument("--show-diff", action="store_true")
     p.add_argument("--set-env", action="append", default=[], metavar="KEY=VALUE",
                    help="allowlisted environment override for the engine (repeatable)")
+    p.add_argument("--guard", choices=["on", "off"], default="on")
     p.set_defaults(func=cmd_patch)
     q = sub.add_parser("plan")
     q.add_argument("--config", required=True)
@@ -574,6 +606,7 @@ def main():
     q.add_argument("--rep", type=int, required=True)
     q.add_argument("--port", type=int, required=True)
     q.add_argument("--write", default=None)
+    q.add_argument("--guard", choices=["on", "off"], default="on")
     q.set_defaults(func=cmd_plan)
     args = ap.parse_args()
     return args.func(args)
@@ -820,6 +853,24 @@ wait_health() {  # $1 child pid, $2 child log, $3 bound seconds, $4 port (defaul
   return 1
 }
 
+describe_env() {  # prints every diagnostic variable the engine holds, then requested absences
+  say "  engine env (diagnostic variables present in /proc/${EP:-?}/environ):"
+  env_dump=$(printf '%s\n' "$environ" | grep -E '^(STRATA_PTR_GUARD[^=]*|STRATA_REFILL_[^=]*|STRATA_POOL_NOHUGEPAGE|STRATA_RAM_BUDGET_MIB|HSA_USERPTR_FOR_PAGED_MEM|AMD_SERIALIZE_[^=]*)=' | sort || true)
+  if [[ -n $env_dump ]]; then
+    printf '%s\n' "$env_dump" | sed 's/^/    /'
+  else
+    say "    (none of the diagnostic variables are present)"
+  fi
+  for kv in "${SETENV[@]-}"; do
+    [[ -n $kv ]] || continue
+    k=${kv%%=*}
+    if ! printf '%s\n' "$environ" | grep -q "^$k="; then
+      say "  ABSENT: $k was requested via --set-env but is not in the engine environment"
+    fi
+  done
+  return 0
+}
+
 # ------------------------------------------------------------------------------ selftest
 # Fixture only: exercise the health-wait early-failure path with synthetic children, then stop.
 # No engine, no GPU, no port, no boot.  Uses the redirected diag root, never the live logs.
@@ -938,6 +989,25 @@ SH
     fail=$((fail + 1))
   fi
 
+  # (3b) the env report names what the engine holds and what a requested key is missing from
+  saved_environ=$environ
+  saved_setenv=("${SETENV[@]-}")
+  environ=$(printf '%s
+' 'STRATA_PTR_GUARD=1' 'STRATA_RAM_BUDGET_MIB=8192' \
+    'HSA_USERPTR_FOR_PAGED_MEM=0' 'PATH=/usr/bin')
+  SETENV=(AMD_SERIALIZE_KERNEL=1 STRATA_PTR_GUARD=1)
+  env_report=$(describe_env)
+  if [[ $env_report == *"STRATA_PTR_GUARD=1"* && $env_report == *"STRATA_RAM_BUDGET_MIB=8192"* \
+        && $env_report == *"ABSENT: AMD_SERIALIZE_KERNEL"* && $env_report != *"PATH="* ]]; then
+    say "selftest: env report lists present diagnostics and names absent requested keys: PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: env report: FAIL"
+    fail=$((fail + 1))
+  fi
+  environ=$saved_environ
+  SETENV=("${saved_setenv[@]}")
+
   # (4b) --fresh's clear REFUSES any path outside the diagnostic tree
   if ! fresh_clear /tmp/opencode/fresh-outside.engine.log /tmp/opencode/fresh-outside-cache \
         /tmp/opencode/a.sock /tmp/opencode/b.sock >/dev/null 2>&1 \
@@ -982,6 +1052,7 @@ SH
   ((fail == 0)) && exit 0
   exit 1
 fi
+
 
 # ------------------------------------------------------------------------------- cold reads
 # This boot's slice of the engine log: everything after the LAST 'engine started:' line.  The log
@@ -1156,7 +1227,7 @@ say "deriving $KEY into $DIAG/configs"
   || die 1 "port_ab_configs.py refused the derivation of $KEY"
 cp -f "$CFG" "$DERIVED" || die 1 "could not keep the derived config at $DERIVED"
 say "config diff (derived -> patched):"
-patch_args=(--derived "$DERIVED" --out "$CFG" --engine "$ENGINE" --show-diff)
+patch_args=(--derived "$DERIVED" --out "$CFG" --engine "$ENGINE" --show-diff --guard "$GUARD")
 for kv in "${SETENV[@]}"; do patch_args+=(--set-env "$kv"); done
 show_cmd "$PY" "$PLAN_PY" patch "${patch_args[@]}"
 "$PY" "$PLAN_PY" patch "${patch_args[@]}" \
@@ -1169,7 +1240,7 @@ PINNED_TREE=$(jq -r '.cwd' "$CFG")
 [[ -f $PINNED_TREE/serve/server.py ]] || die 1 "pinned server tree missing: $PINNED_TREE/serve/server.py"
 "$PY" "$PLAN_PY" plan --config "$CFG" --out "$DIAG" --engine "$ENGINE" \
   --work "$DIAG/work" --arm "$ARM" --window "$WINDOW" --rep "$REP" --port "$PORT" \
-  --write "$PLAN" || die 1 "plan generation failed"
+  --guard "$GUARD" --write "$PLAN" || die 1 "plan generation failed"
 # shellcheck disable=SC1090  # the plan is generated at run time by the helper above
 source "$PLAN"
 [[ $P_ENGINE == "$ENGINE" ]] || die 1 "plan P_ENGINE ($P_ENGINE) is not the diagnostic engine"
@@ -1242,6 +1313,12 @@ else
     || die 1 "prerequisite 0 refused; the diagnostic boot is not started"
 fi
 
+# The child's environment, built once so the dry run and the real boot cannot diverge.
+# STRATA_PTR_GUARD is present only with --guard on; the abort is always unset.
+boot_env=(env -u STRATA_PTR_GUARD_ABORT -u STRATA_PTR_GUARD "LD_LIBRARY_PATH=$ROCM_LIB"
+  HSA_OVERRIDE_GFX_VERSION=9.0.6 HSA_USERPTR_FOR_PAGED_MEM=0 "PORT_AB_PLAN=$PLAN")
+[[ $GUARD == on ]] && boot_env+=(STRATA_PTR_GUARD=1)
+
 # ------------------------------------------------------------------------------------ dry run
 if [[ $MODE == dry ]]; then
   say "plan ($PLAN):"
@@ -1250,15 +1327,13 @@ if [[ $MODE == dry ]]; then
   printf '+ rm -f -- %q   # engine log is append-only: refuse or clear, never append to\n' "$P_ELOG"
   show_cmd mkdir -p "$P_WORK"
   show_cmd ln -sfn "$PINNED_TREE/serve" "$P_WORK/serve"
-  show_cmd env -u STRATA_PTR_GUARD_ABORT "LD_LIBRARY_PATH=$ROCM_LIB" \
-    HSA_OVERRIDE_GFX_VERSION=9.0.6 HSA_USERPTR_FOR_PAGED_MEM=0 STRATA_PTR_GUARD=1 \
-    "PORT_AB_PLAN=$PLAN" setsid nohup bash "$BOOT_SH" --pair-child
+  show_cmd "${boot_env[@]}" setsid nohup bash "$BOOT_SH" --pair-child
   printf '  (STRATA_PTR_GUARD_ABORT is unset for the child and refused again from /proc/<engine>/environ)\n'
   printf '  (stdout/stderr -> %q)\n' "$CHILD_LOG"
   printf '+ curl -fsS -m 2 http://127.0.0.1:%s/health   # bounded %ss, 5 s poll\n' "$PORT" "$HEALTH_TIMEOUT"
   show_cmd "$PY" "$AFFINITY" apply --pid "<engine pid>" --cpus "$STAGE_CPUS" \
     --snapshot "$DIAG/run/affinity-<engine>.json"
-  printf '+ tr %s %s < /proc/<engine>/environ   # guard proof; exit 4 when STRATA_PTR_GUARD is absent\n' \
+  printf '+ tr %s %s < /proc/<engine>/environ   # arming proof (guard on only)\n' \
     "'\0'" "'\n'"
   for ((i = 1; i <= READS; i++)); do
     seed=$(seed_for "$i")
@@ -1285,12 +1360,8 @@ say "work mirror: $P_WORK/serve -> $PINNED_TREE/serve"
 cd "$ROOT" || die 1 "cannot cd to $ROOT"
 BOOTED=1
 say "booting the pair through port_ab_boot.sh --pair-child"
-show_cmd env -u STRATA_PTR_GUARD_ABORT "LD_LIBRARY_PATH=$ROCM_LIB" \
-  HSA_OVERRIDE_GFX_VERSION=9.0.6 HSA_USERPTR_FOR_PAGED_MEM=0 STRATA_PTR_GUARD=1 \
-  "PORT_AB_PLAN=$PLAN" setsid nohup bash "$BOOT_SH" --pair-child
-env -u STRATA_PTR_GUARD_ABORT "LD_LIBRARY_PATH=$ROCM_LIB" HSA_OVERRIDE_GFX_VERSION=9.0.6 \
-  HSA_USERPTR_FOR_PAGED_MEM=0 STRATA_PTR_GUARD=1 "PORT_AB_PLAN=$PLAN" \
-  setsid nohup bash "$BOOT_SH" --pair-child >>"$CHILD_LOG" 2>&1 </dev/null &
+show_cmd "${boot_env[@]}" setsid nohup bash "$BOOT_SH" --pair-child
+"${boot_env[@]}" setsid nohup bash "$BOOT_SH" --pair-child >>"$CHILD_LOG" 2>&1 </dev/null &
 child_pid=$!
 say "  boot child pid $child_pid (log $CHILD_LOG)"
 
@@ -1335,32 +1406,43 @@ else
   say "           off-rig. See $AFFINITY_LOG"
 fi
 
-# ----------------------------------------------------------------- prove the guard arrived
+# ------------------------------------------------- prove the guard / requested env arrived
 environ=$(tr '\000' '\n' < "/proc/$EP/environ" 2>/dev/null || true)
-guard_line=$(printf '%s\n' "$environ" | grep '^STRATA_PTR_GUARD=' | head -1 || true)
-guard_value=$(printf '%s' "$guard_line" | sed 's/^STRATA_PTR_GUARD=//')
-if [[ -z $guard_line ]]; then
-  say "ABORT: STRATA_PTR_GUARD is ABSENT from /proc/$EP/environ"
-  say "       an unguarded run would look like a clean result; no read was fired"
-  collect_logs
-  STOPPED=1
-  stop_all || true
-  exit 4
-fi
-case $guard_value in
-  ''|0)
-    say "ABORT: STRATA_PTR_GUARD is present but '$guard_value' (guard off); no read was fired"
+if [[ $GUARD == on ]]; then
+  guard_line=$(printf '%s\n' "$environ" | grep '^STRATA_PTR_GUARD=' | head -1 || true)
+  guard_value=$(printf '%s' "$guard_line" | sed 's/^STRATA_PTR_GUARD=//')
+  if [[ -z $guard_line ]]; then
+    say "ABORT: STRATA_PTR_GUARD is ABSENT from /proc/$EP/environ"
+    say "       an unguarded run would look like a clean result; no read was fired"
     collect_logs
     STOPPED=1
     stop_all || true
     exit 4
-    ;;
-esac
-say "  guard arrived: STRATA_PTR_GUARD=$guard_value (read from /proc/$EP/environ)"
+  fi
+  case $guard_value in
+    ''|0)
+      say "ABORT: STRATA_PTR_GUARD is present but '$guard_value' (guard off); no read was fired"
+      collect_logs
+      STOPPED=1
+      stop_all || true
+      exit 4
+      ;;
+  esac
+  say "  guard arrived: STRATA_PTR_GUARD=$guard_value (read from /proc/$EP/environ)"
+else
+  say "  guard OFF (--guard off): arming proof skipped; kernel fault lines are the only stop"
+  if printf '%s\n' "$environ" | grep -q '^STRATA_PTR_GUARD='; then
+    say "ABORT: STRATA_PTR_GUARD reached the engine although --guard off was requested;"
+    say "       a guarded run would add ~100k lines per read and change the timing. No read was fired."
+    collect_logs
+    STOPPED=1
+    stop_all || true
+    exit 1
+  fi
+fi
 # ABORT must be OFF: with it on, the guard ends the process at the first in-range VA, and on this box
 # a legitimate device address can be in range - the abort line would then read as a caught leak.
-abort_line=$(printf '%s
-' "$environ" | grep '^STRATA_PTR_GUARD_ABORT=' | head -1 || true)
+abort_line=$(printf '%s\n' "$environ" | grep '^STRATA_PTR_GUARD_ABORT=' | head -1 || true)
 if [[ -n $abort_line ]]; then
   say "ABORT: '$abort_line' reached the engine, but this boot must run with the abort OFF."
   say "       With it on, a coincidental in-range device VA ends the decode and its 'strata"
@@ -1371,13 +1453,34 @@ if [[ -n $abort_line ]]; then
   exit 1
 fi
 say "  STRATA_PTR_GUARD_ABORT is not in the engine environment (abort off, as required)"
+
+# A requested presence-only switch must actually be present: STRATA_REFILL_BLOCKING is read with
+# std::getenv() != nullptr (generate.cpp:549), so an absent variable means the refill path did NOT
+# block and this boot answered a different question.
+if [[ " ${SETENV[*]-} " == *" STRATA_REFILL_BLOCKING=1 "* ]]; then
+  if printf '%s\n' "$environ" | grep -q '^STRATA_REFILL_BLOCKING='; then
+    say "  STRATA_REFILL_BLOCKING present in the engine (presence-only switch)"
+  else
+    say "ABORT: STRATA_REFILL_BLOCKING was requested but is ABSENT from /proc/$EP/environ;"
+    say "       the engine only blocks when the variable is present, so this run would not be"
+    say "       the refill-blocking boot it claims. No read was fired."
+    collect_logs
+    STOPPED=1
+    stop_all || true
+    exit 1
+  fi
+fi
+
+# Self-describing: name every diagnostic variable the engine actually holds, then say plainly which
+# requested ones are missing (the guard/refill cases above abort; the others are reported).
+describe_env
+
 if printf '%s\n' "$environ" | grep -q '^HSA_USERPTR_FOR_PAGED_MEM=0$'; then
   say "  HSA_USERPTR_FOR_PAGED_MEM=0 present (the production memory path)"
 else
   say "  WARNING: HSA_USERPTR_FOR_PAGED_MEM=0 is MISSING from the engine environment"
   say "           this is not the production memory path; a fault here is not comparable"
 fi
-
 say "firing $READS cold 323,200-byte read(s) on the guard build (diagnostic)"
 fire_reads "$PY" "$DRIVER"
 
@@ -1423,7 +1526,7 @@ fi
 if ((READ_FAIL == 1)); then
   die 1 "a read failed without a fault line; see $DRIVER_LOG"
 fi
-say "no fault observed in $fired cold read(s) under STRATA_PTR_GUARD=1"
+say "no fault observed in $fired cold read(s) (guard $GUARD)"
 say "verdict input: $GUARD_LOG --runner-log $RUNNER_LOG"
 say_leftovers
 exit 0

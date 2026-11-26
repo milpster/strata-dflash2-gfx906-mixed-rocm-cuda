@@ -79,7 +79,7 @@ check "exported ABORT refused" 1 "$rc" "$out" "STRATA_PTR_GUARD_ABORT is set"
 # ---- 4. the health-wait selftest ends a REFUSING child at once and writes its runner log
 out=$(FAULT_VA_DIAG_ROOT=$ROOT/selftest bash "$SUT" --selftest 2>&1)
 rc=$?
-check "selftest (early failure, fresh clear, outside-tree refusal, KILL, runner log)" 0 "$rc" "$out" "10 pass, 0 fail"
+check "selftest (early failure, fresh clear, outside-tree refusal, KILL, runner log)" 0 "$rc" "$out" "11 pass, 0 fail"
 if [[ -s $ROOT/selftest/logs/W8-A-pp-r0-runner-dryrun.log || -s $ROOT/selftest/logs/W8-A-pp-r0-runner.log ]]; then
   say "PASS  runner log written under the fixture root"
   pass=$((pass + 1))
@@ -111,6 +111,35 @@ fi
 out=$(FAULT_VA_LIVE_DIAG=$ROOT/live-junk bash "$SUT" --check-logs 2>&1)
 rc=$?
 check "an unrelated *.engine.log is rejected" 1 "$rc" "$out" "UNEXPECTED ENGINE LOG"
+
+# ---- 5b. --guard off and the STRATA_REFILL_BLOCKING allowlist entry
+out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$ROOT"/env FAULT_VA_SKIP_PREREQ0=1 \
+  bash "$SUT" --dry-run --fresh --set-env STRATA_REFILL_BLOCKING=0 2>&1)
+rc=$?
+check "STRATA_REFILL_BLOCKING=0 refused (presence-only)" 2 "$rc" "$out" "BY PRESENCE"
+out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$ROOT"/env FAULT_VA_SKIP_PREREQ0=1 \
+  bash "$SUT" --dry-run --fresh --set-env STRATA_REFILL_BLOCKING=1 2>&1)
+rc=$?
+check "STRATA_REFILL_BLOCKING=1 accepted and recorded" 0 "$rc" "$out" '"STRATA_REFILL_BLOCKING": "1"'
+out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$ROOT"/env FAULT_VA_SKIP_PREREQ0=1 \
+  bash "$SUT" --dry-run --fresh --guard off 2>&1)
+rc=$?
+check "--guard off accepted" 0 "$rc" "$out" "GUARD OFF (diagnostic)"
+if [[ $out == *'"STRATA_PTR_GUARD": "1"'* ]]; then
+  say "FAIL  --guard off still put STRATA_PTR_GUARD in the config"
+  fail=$((fail + 1))
+else
+  say "PASS  --guard off leaves no STRATA_PTR_GUARD in the config"
+  pass=$((pass + 1))
+fi
+out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$ROOT"/env FAULT_VA_SKIP_PREREQ0=1 \
+  bash "$SUT" --dry-run --fresh --guard off --set-env STRATA_REFILL_BLOCKING=1 2>&1)
+rc=$?
+check "--guard off with the refill switch" 0 "$rc" "$out" "GUARD OFF (diagnostic)"
 
 # ---- 6. read-loop cadence: guard lines are not a stop condition; a kernel fault is
 for pair in ok:3 fault2:2 oldfault:3; do
