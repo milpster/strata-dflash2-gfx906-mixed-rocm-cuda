@@ -449,8 +449,9 @@ The risk belongs to a cold 58k read, wherever it falls in a boot. What remains i
 engine log, which belongs to whatever ran last, not to the leg under test. Read from each leg's own
 record window, both were cold. The harness has now hit this defect four times; every reader must
 take the leg's recorded byte window.
-Across the whole box the same asymmetry shows: 12 faults on the order of 76 boots, but only
-**2 in 213 completed requests (0.9 %)**.
+Across the whole box: 12 faults on the order of 76 boots, and only **2 in 213 completed requests
+(0.9 %)** — but those 213 requests are nearly all *warm* reads, so that figure says nothing about
+cold 58k reads. The prime refutation below puts a cold 58k read at ~11 %.
 
 **It is not simply "bigger is riskier" — it is a MID-BAND effect.** Grouping every boot by the size
 of its *first* leg, with position held constant:
@@ -518,21 +519,27 @@ the point estimate is in the wrong direction). What the table does show beyond d
 believed to be for this fault, and applying it harness-wide would buy nothing measured while
 invalidating every existing pin.
 
-**The steady-state side is already measured, and it is small.** Across every engine log on the box
-**68 boots completed at least one request, 213 requests completed in total, and only 2 faults ever
-fired after a boot's first completion — 0.9 %.** Both of those two were the boot's first *58k* after
-it had already served 144k, i.e. the first touch of a size it had not served. So:
+**Two different rates, and only one of them is about this fault.** Across every engine log on the
+box, 68 boots completed at least one request and **213 requests completed in total with 2 faults
+after a boot's first completion — 0.9 %**. But those requests are nearly all *warm*: a warm read
+reuses a prefix and touches almost nothing, so 0.9 % describes warm traffic and does not describe
+the shape under test. Counting **cold** 58k reads instead, the four prime-repeats give:
 
-| risk | rate |
+| what is counted | rate |
 |---|---|
-| a boot's first large prefill | \~2 in 6 boots (33 %) with the production env |
-| any request after that | **2 / 213 = 0.9 %** |
+| warm requests, box-wide | 2 / 213 = **0.9 %** |
+| **cold 58k reads** | **1 in 9 ≈ 11 %** |
+| boots that fault at 58k, env on | 2 / 6 = **33 %** |
 
-**What this does not say:** it does not identify the underlying mechanism, and it does not clear
-the env of value — the fault rate did fall (4 of 7 before, 2 of 6 with it at 58k). It says the unit
-of risk is a boot's first large prefill, which is why every per-boot statistic tonight was noisier
-than the within-boot ones — and why a session with many boots pays a rate a session with few does
-not.
+The prime-repeats refutation above (**a fault on the second cold read after a clean cold prime**)
+also settles what the unit is: not "a boot's first large prefill" and not "the first read of a
+size", but **a cold 58k read, wherever it falls in a boot**. That is why every per-boot statistic
+tonight was noisier than the within-boot ones — and why a session with many boots pays a rate a
+session with few does not.
+
+**What this does not say:** it does not identify the underlying mechanism, and it does not clear the
+env of value — the boot-level rate is 2/6 with it against 4/19 without, which is not a demonstrated
+difference either way at these samples.
 
 ---
 
