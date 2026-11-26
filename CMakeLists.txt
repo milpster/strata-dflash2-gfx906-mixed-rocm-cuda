@@ -608,7 +608,8 @@ if(STRATA_BUILD_TESTS)
                      src/core/pool_expert_store.cpp
                      src/core/pool_expert_cache.cpp
                      src/platform/bounded_direct_reader.cpp
-                     src/core/ram_pool.cpp)
+                     src/core/ram_pool.cpp
+                     src/core/ptr_guard.cpp)
       target_include_directories(pool_expert_store_test BEFORE PRIVATE tests/core include)
       target_compile_definitions(pool_expert_store_test PRIVATE STRATA_RAM_POOL_TEST)
       target_link_libraries(pool_expert_store_test PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
@@ -628,7 +629,8 @@ if(STRATA_BUILD_TESTS)
                      src/core/pool_expert_store.cpp
                      src/core/pool_expert_cache.cpp
                      src/platform/bounded_direct_reader.cpp
-                     src/core/ram_pool.cpp)
+                     src/core/ram_pool.cpp
+                     src/core/ptr_guard.cpp)
       target_include_directories(pool_expert_source_adapter_test BEFORE PRIVATE tests/core include)
       target_compile_definitions(pool_expert_source_adapter_test PRIVATE STRATA_RAM_POOL_TEST)
       target_link_libraries(pool_expert_source_adapter_test PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
@@ -686,7 +688,7 @@ target_link_libraries(strata-plan PRIVATE strata_plan)
 if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
   add_library(strata_core STATIC src/core/device.cu src/core/pinned.cu src/platform/memory.cpp src/platform/io_priority.cpp src/core/graph.cpp src/core/weights.cpp
                                src/core/layout.cpp
-                               src/core/ram_pool.cpp src/core/pool_expert_cache.cpp src/platform/bounded_direct_reader.cpp src/core/pool_expert_store.cpp src/core/pool_expert_source_adapter.cpp)
+                               src/core/ram_pool.cpp src/core/pool_expert_cache.cpp src/platform/bounded_direct_reader.cpp src/core/pool_expert_store.cpp src/core/pool_expert_source_adapter.cpp src/core/ptr_guard.cpp)
   target_include_directories(strata_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
   # the DFlash2 drafter (src/core/dflash2.cpp, src/kernels/cuda/dflash2.cu) exists in the CUDA and HIP builds; the Metal and SYCL builds compile without it.
   # It is now an option (STRATA_HAVE_DFLASH2), default ON exactly as upstream v0.2.3 had it, so the build can be made to carry exactly ONE tap producer:

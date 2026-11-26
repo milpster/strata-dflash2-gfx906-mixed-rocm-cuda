@@ -1,5 +1,6 @@
 // src/core/expert_source.cpp - the adapter.  See the header for the three clauses of the contract.
 #include "strata/core/expert_source.hpp"
+#include "strata/core/ptr_guard.hpp"
 #include "strata/core/swapin_depth.hpp"
 #include "strata/core/relief_arena_cap.hpp"
 #include "strata/core/expert_nibble.hpp"
@@ -108,6 +109,21 @@ static bool arena_pid_alive(uint64_t pid) {
 }
 
 namespace strata::core {
+
+namespace {
+
+// Opt-in pointer guard (STRATA_PTR_GUARD, default OFF): name a device-path
+// handoff with the pair it belongs to.  The guard itself is a cached-bool test
+// when unset; the detail is formatted only when it is on.
+void ptr_guard_pair(const void* p, const char* where, int64_t layer, int64_t expert) {
+    if (!ptr_guard_enabled()) return;
+    char detail[64];
+    std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld",
+                  (long long) layer, (long long) expert);
+    ptr_guard_check(p, where, detail);
+}
+
+}  // namespace
 
 namespace detail {
 
@@ -4792,11 +4808,20 @@ bool FileExpertSource::pinned(int64_t layer, int64_t expert) const {
 const uint8_t* FileExpertSource::device_alias(int64_t layer, int64_t expert) const {
     if (!pinned(layer, expert) || complement_device_ == nullptr) return nullptr;
     const size_t index = (size_t) layer * (size_t) n_expert_ + (size_t) expert;
-    if (exchange_storage_.active()) return exchange_storage_.resident(index).device;
-    if (!soft_in_.empty() && soft_in_[index] != SIZE_MAX)   // soft_commit_exchanges: out is read from its exchange buffer
-        return override_.empty() || override_[index] == nullptr || xstage_dev_ == nullptr
-                   ? nullptr : xstage_dev_ + (size_t) (override_[index] - xstage_);
-    return complement_device_ + (size_t) complement_offsets_[index];
+    if (exchange_storage_.active()) {
+        const uint8_t* p = exchange_storage_.resident(index).device;
+        ptr_guard_pair(p, "expert_source:file.device_alias.exchange", layer, expert);
+        return p;
+    }
+    if (!soft_in_.empty() && soft_in_[index] != SIZE_MAX) {   // soft_commit_exchanges: out is read from its exchange buffer
+        const uint8_t* p = override_.empty() || override_[index] == nullptr || xstage_dev_ == nullptr
+                               ? nullptr : xstage_dev_ + (size_t) (override_[index] - xstage_);
+        ptr_guard_pair(p, "expert_source:file.device_alias.xstage", layer, expert);
+        return p;
+    }
+    const uint8_t* p = complement_device_ + (size_t) complement_offsets_[index];
+    ptr_guard_pair(p, "expert_source:file.device_alias.complement", layer, expert);
+    return p;
 }
 
 bool FileExpertSource::pcie_layer(int64_t layer) const {
@@ -5153,6 +5178,9 @@ void expert_pool_dispatch_multi(ExpertDispatch& d, const float* x_f, const int32
                         if (src != nullptr) {
                             kd = 1;
                             dma_src[fetches] = src;
+                            // The DMA source is expected to be a HOST pointer; a hit here
+                            // says the pool mapping is the source the copy engine reads.
+                            ptr_guard_pair(src, "expert_source:fetch.src", d.layers, e);
                             pcie_i0[fetches] = i0;
                             ++fetches;
                         }
@@ -5164,6 +5192,8 @@ void expert_pool_dispatch_multi(ExpertDispatch& d, const float* x_f, const int32
                 if (first_of[i] == i0) kind[i] = kd;
             if (kd != 0) continue;                 // the VRAM groups first; the PCIe groups below
             P.ptr[groups] = ptr;
+            // The plan's VRAM-group blob address, handed to the grouped kernel.
+            ptr_guard_pair(reinterpret_cast<const void*>(ptr), "expert_source:plan.ptr", d.layers, e);
             P.start[groups] = entries;
             for (int64_t i = i0; i < n; ++i)
                 if (first_of[i] == i0) {
@@ -5175,10 +5205,14 @@ void expert_pool_dispatch_multi(ExpertDispatch& d, const float* x_f, const int32
         }
         P.start[groups] = entries;
         const uint64_t bb = lay.blob_bytes(d.layers);
+        // The staging slot base the PCIe groups are computed from.
+        ptr_guard_pair(reinterpret_cast<const void*>(P.staging), "expert_source:plan.staging", d.layers, -1);
         for (int q = 0; q < fetches; ++q) {       // the PCIe groups: staging slot q, entries after the VRAM ones
             const int64_t i0 = pcie_i0[q];
             P.ptr2[q] = P.pcie_mode != 0 ? (unsigned long long) d.src->device_alias(d.layers, ids[i0])
                                  : P.staging + (unsigned long long) q * (unsigned long long) bb;
+            // P6: ptr2 is a DEVICE address (arena alias or staging slot) the kernel reads.
+            ptr_guard_pair(reinterpret_cast<const void*>(P.ptr2[q]), "expert_source:plan.ptr2", d.layers, ids[i0]);
             P.start2[q] = entries;
             for (int64_t i = i0; i < n; ++i)
                 if (first_of[i] == i0) {
@@ -6624,14 +6658,22 @@ const uint8_t* ArenaExpertSource::device_alias(int64_t layer, int64_t expert) co
         const auto& rl = strata::kernels::cpu::expert_layout();
         const uint64_t off = arena_off(layer, expert);
         const int64_t i = pin_range_of(off, rl.blob_bytes(layer));
-        return i < 0 ? nullptr : pin_dev_[(size_t) i] + (off - pin_start_[(size_t) i]);
+        const uint8_t* p = i < 0 ? nullptr : pin_dev_[(size_t) i] + (off - pin_start_[(size_t) i]);
+        ptr_guard_pair(p, "expert_source:arena.device_alias.pin_dev", layer, expert);
+        return p;
     }
     if (dev_slice_.empty() || !pinned(layer, expert)) return nullptr;
     const auto& lay = strata::kernels::cpu::expert_layout();
-    if (slice_bytes_ == 0) return dev_slice_[0] + lay.blob_offset(layer, expert);
-    // one registration slice per layer
-    if ((size_t) layer >= dev_slice_.size()) return nullptr;
-    return dev_slice_[(size_t) layer] + (uint64_t) expert * lay.blob_bytes(layer);
+    const uint8_t* p = nullptr;
+    if (slice_bytes_ == 0) {
+        p = dev_slice_[0] + lay.blob_offset(layer, expert);
+    } else if ((size_t) layer < dev_slice_.size()) {   // one registration slice per layer
+        p = dev_slice_[(size_t) layer] + (uint64_t) expert * lay.blob_bytes(layer);
+    } else {
+        return nullptr;
+    }
+    ptr_guard_pair(p, "expert_source:arena.device_alias.dev_slice", layer, expert);
+    return p;
 }
 
 const uint8_t* ArenaExpertSource::blob(int64_t layer, int64_t expert) {

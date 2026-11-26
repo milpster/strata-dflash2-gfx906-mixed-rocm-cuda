@@ -80,6 +80,11 @@ public:
     void close() noexcept;
 
     bool valid() const noexcept { return open_; }
+    /// (base, size) of the pool mapping this store allocates from.  Reuses the
+    /// Pool's own base()/capacity() - no duplicated mapping state - and is safe
+    /// from any thread (both are immutable after Pool::create()).  False when
+    /// this store has no pool.
+    bool host_range(const void** base, uint64_t* bytes) const noexcept;
     int64_t n_layers() const noexcept { return n_layers_; }
     int64_t n_expert() const noexcept { return n_expert_; }
     uint64_t total() const noexcept { return total_; }

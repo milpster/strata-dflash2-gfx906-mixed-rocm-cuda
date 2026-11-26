@@ -4,6 +4,8 @@
 
 #include "strata/core/pool_expert_source_adapter.hpp"
 
+#include "strata/core/ptr_guard.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <cassert>
@@ -32,6 +34,16 @@ namespace {
 // Tests flip the gate without touching the process environment; -1 = follow it.
 int g_admit_retry_override = -1;
 #endif
+
+// Opt-in pointer guard (STRATA_PTR_GUARD, default OFF): name a pool-pointer
+// handoff with the pair it belongs to.  Inert (one cached-bool test) when unset.
+void ptr_guard_pair(const void* p, const char* where, int64_t layer, int64_t expert) {
+    if (!ptr_guard_enabled()) return;
+    char detail[64];
+    std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld",
+                  (long long) layer, (long long) expert);
+    ptr_guard_check(p, where, detail);
+}
 
 bool admit_retry_from_env() {
     const char* v = std::getenv("STRATA_RAM_POOL_ADMIT_RETRY");
@@ -251,6 +263,8 @@ const uint8_t* PoolExpertSourceAdapter::blob_stable(int64_t layer, int64_t exper
             p = static_cast<const uint8_t*>(it->second.lease.data());
     }
     note_borrow_table(layer, expert);
+    // The ExpertSource seam: this pool host pointer is now held by a caller.
+    ptr_guard_pair(p, "pool_adapter:blob_stable", layer, expert);
     return p;
 }
 
@@ -269,6 +283,10 @@ int PoolExpertSourceAdapter::blob_parts(int64_t layer, int64_t expert, BlobPart*
         }
     }
     note_borrow_table(layer, expert);
+    if (n > 0 && out != nullptr) {
+        // The ExpertSource seam: the part's data is a pool host pointer.
+        ptr_guard_pair(out[0].p, "pool_adapter:blob_parts", layer, expert);
+    }
     return n;
 }
 
@@ -300,6 +318,11 @@ void PoolExpertSourceAdapter::note_async_read(const uint8_t* blob, void* stream)
     }   // mu_ released BEFORE hook_: the engine hook may call mark_completed(),
     // which locks mu_; calling hook_ while holding mu_ would deadlock re-entrantly.
     // The hook may call mark_completed()/borrowed() safely.  Never drop at issue time.
+    // The pointer handed to the async copy hook: expected HOST, named so a
+    // device-intent use of it is distinguishable in the guard's line.
+    ptr_guard_pair(blob, "pool_adapter:note_async_read",
+                   found_key >= 0 ? (found_key >> 32) : -1,
+                   found_key >= 0 ? (found_key & 0xFFFFFFFFll) : -1);
     if (found_key >= 0 && hook_) hook_(found_key >> 32, found_key & 0xFFFFFFFFll, stream);
     {
         std::lock_guard<std::mutex> lk(mu_);
@@ -423,6 +446,7 @@ int PoolExpertSourceAdapter::blob_parts_admit(int64_t layer, int64_t expert, Blo
     const uint8_t* p = borrow_admit(layer, expert);
     if (p == nullptr) return 0;
     out[0] = BlobPart{p, store_.blob_bytes(layer), 0};
+    ptr_guard_pair(out[0].p, "pool_adapter:blob_parts_admit", layer, expert);
     return 1;
 }
 

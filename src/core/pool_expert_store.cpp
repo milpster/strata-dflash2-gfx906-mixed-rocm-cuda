@@ -6,6 +6,7 @@
 
 #include "strata/core/pool_expert_store.hpp"
 
+#include "strata/core/ptr_guard.hpp"
 #include "strata/kernels/cpu/expert_layout.hpp"
 
 #include <algorithm>
@@ -124,6 +125,13 @@ std::error_code PoolExpertStore::open(const char* experts_bin,
     blob_max_ = max_blob;
     io_window_ = io_window_for(prep.scratch_bytes, align);
     open_ = true;
+    // Publish the pool's host range to the opt-in pointer guard (default OFF,
+    // inert when unset).  Reuses the Pool's own base/capacity.
+    {
+        const void* pool_base = nullptr;
+        uint64_t pool_bytes = 0;
+        if (host_range(&pool_base, &pool_bytes)) ptr_guard_set_pool_range(pool_base, pool_bytes);
+    }
     return {};
 }
 
@@ -242,6 +250,20 @@ std::error_code PoolExpertStore::acquire(int64_t layer, int64_t expert,
     };
 
     return cache_.acquire(layer, expert, bytes, reader, out);
+}
+
+// ---- host range ------------------------------------------------------------
+
+bool PoolExpertStore::host_range(const void** base, uint64_t* bytes) const noexcept {
+    if (base != nullptr) *base = nullptr;
+    if (bytes != nullptr) *bytes = 0;
+    if (pool_ == nullptr) return false;
+    void* b = pool_->base();
+    const uint64_t n = pool_->capacity();
+    if (b == nullptr || n == 0) return false;
+    if (base != nullptr) *base = b;
+    if (bytes != nullptr) *bytes = n;
+    return true;
 }
 
 // ---- stats -----------------------------------------------------------------
