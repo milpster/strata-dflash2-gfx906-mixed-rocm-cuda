@@ -86,6 +86,16 @@ if tr '\000' '\n' < "/proc/$ep/environ" 2>/dev/null | grep -q '^HSA_USERPTR_FOR_
 else
   say '  HSA_USERPTR_FOR_PAGED_MEM=0 present: NO (not the production path)'
 fi
+# The engine inherits the caller's environment (the boot unsets only a named few) and check_tuple
+# compares ARGV flags, not env - so a diagnostic switch exported here reaches the engine. Prove it
+# from the engine's own environ rather than assuming: a guard run whose guard never arrived would
+# look exactly like a guard run that found nothing.
+guard=$(tr '\000' '\n' < "/proc/$ep/environ" 2>/dev/null | sed -n 's/^STRATA_PTR_GUARD=//p' | head -1)
+if [ -n "${guard:-}" ]; then
+  say "  STRATA_PTR_GUARD present: $guard"
+else
+  say '  STRATA_PTR_GUARD absent (an unguarded control run)'
+fi
 
 # grep -c prints the count and exits 1 when the count is 0, so "grep -c ... || echo 0" emits "0\n0"
 # and the integer test below then dies with "integer expected" - which is exactly how this script
