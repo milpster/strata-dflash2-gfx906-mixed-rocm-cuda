@@ -41,7 +41,9 @@
 #      a clean result. HSA_USERPTR_FOR_PAGED_MEM=0 is reported, plain, when it is missing.
 #   7. fire N cold reads (default 4) through ab9_driver.py --kind prefill --ctx 323200
 #      --max-tokens 16 on the seed-varied alt58k corpora, checking the engine log after every
-#      read and stopping early when a fault or a guard line fired.
+#      read and stopping early ONLY on a kernel fault in this boot's segment.  Guard lines are
+#      recorded, never acted on: a guarded read emits thousands of them, so treating their
+#      presence as a fault ended every guarded run after read 1.
 #   8. collect: every "strata ptr-guard:" line (the guard's exact wording, src/core/
 #      ptr_guard.cpp) and a NUL-stripped copy of the engine log named ptrguard-*, which
 #      cannot parse as a window boot key.
@@ -156,6 +158,9 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
                        rule with synthetic children/trees, then exit. Boots nothing.
   --check-logs         validate the live logs/ naming rule (preserved ptrguard-* / <key>-* only,
                        no stale <key>.engine.log append target) and exit. Boots nothing.
+  --fixture-reads CASE fixture only: ok|fault2|oldfault drive the real read loop with a stub
+                       driver and assert the cadence (3 reads, stop at a fault, ignore an
+                       earlier boot's fault). Boots nothing.
 
 Exit: 0 ok, 3 fault observed, 4 guard absent, 2 usage, 1 preflight/boot failure.
 USAGE
@@ -187,6 +192,10 @@ while (($#)); do
       SETENV+=("$2"); shift 2 ;;
     --selftest) SELFTEST=1; shift ;;
     --check-logs) CHECK_LOGS=1; shift ;;
+    --fixture-reads)
+      (($# >= 2)) || { printf '%s
+' '--fixture-reads needs ok|fault2|oldfault' >&2; exit 2; }
+      FIXTURE_READS=$2; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) printf 'unknown argument: %s\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
@@ -252,13 +261,13 @@ live_log_violations() {  # $1 logs dir
         [[ $b == ptrguard-*.engine.log ]] && preserved=1
         continue ;;
       "$KEY".engine.log) append_target=1; continue ;;
-      "$KEY"-*.log|diag-"$KEY"-*.log|run-*.log) continue ;;
+      "$KEY"-*.log|diag-"$KEY"-*.log|run*.log) continue ;;
       *.engine.log)
         bad="$bad
   $b: UNEXPECTED ENGINE LOG (only ptrguard-*.engine.log is a preserved engine log)" ;;
       *)
         bad="$bad
-  $b: UNEXPECTED (preserved logs are ptrguard-*, $KEY-*.log, diag-$KEY-*.log and run-*.log)" ;;
+  $b: UNEXPECTED (preserved logs are ptrguard-*, $KEY-*.log, diag-$KEY-*.log and run*.log)" ;;
     esac
   done
   # The append target is fine only as the tail of a run that DID preserve its copy: a lone
@@ -953,6 +962,143 @@ SH
   exit 1
 fi
 
+# ------------------------------------------------------------------------------- cold reads
+# This boot's slice of the engine log: everything after the LAST 'engine started:' line.  The log
+# is append-only, so a restarted engine (or a preserved segment) leaves an earlier boot's lines
+# above the current marker; its fault must never stop this run.  No marker: the whole file.
+boot_slice() {
+  [[ -f $P_ELOG ]] || return 0
+  tr -d '\000' < "$P_ELOG" 2>/dev/null | awk '
+    /engine started:/ { buf = ""; next }
+    { buf = buf $0 "\n" }
+    END { printf "%s", buf }'
+  return 0
+}
+
+# Guard output is EVIDENCE, never a stop condition: with STRATA_PTR_GUARD=1 a guarded read emits
+# thousands of these lines, so counting them and breaking on "g > 0" ended every guarded run after
+# read 1.  Only a kernel fault in this boot's segment ends the loop.
+guard_count() {
+  local n
+  n=$(boot_slice | grep -a -c -F 'strata ptr-guard:')
+  printf '%s' "${n:-0}"
+}
+fault_count() {
+  local n
+  n=$(boot_slice | grep -a -c -E 'Memory access fault|Page not present or supervisor privilege|GPU reset')
+  printf '%s' "${n:-0}"
+}
+
+# The read loop, in one function so the fixture can drive it with a stub driver through the same
+# code path the real run uses.  $1 = interpreter, $2 = driver script.
+fire_reads() {
+  local py=$1 drv=$2 i seed corp corp_sha read_rc g f
+  FAULT=0
+  READ_FAIL=0
+  fired=0
+  for ((i = 1; i <= READS; i++)); do
+    seed=$(seed_for "$i")
+    corp=$CORPUS/alt58k-seed$seed.ctx323200.bin
+    [[ -f $corp ]] || die 1 "corpus missing: $corp"
+    corp_sha=$(sha256sum "$corp" | cut -d' ' -f1)
+    say "  read $i/$READS: seed $seed"
+    "$py" "$drv" --arm "$ARM" --leg "cold$i-$STAMP" --kind prefill --ctx 323200 \
+      --prompt-file "$corp" --prompt-sha256 "$corp_sha" --max-tokens "$MAXTOK" \
+      --out "$DIAG/records" --elog "$P_ELOG" --hlog "$P_HLOG" \
+      --url "http://127.0.0.1:$PORT/v1/chat/completions" --engine-pid "$EP" \
+      >>"$DRIVER_LOG" 2>&1
+    read_rc=$?
+    fired=$i
+    g=$(guard_count)
+    f=$(fault_count)
+    say "  after read $i: guard lines $g, kernel fault lines $f (driver rc $read_rc)"
+    # ONLY a kernel fault in this boot's segment stops the cadence.  Guard lines are recorded.
+    if ((f > 0)); then FAULT=1; break; fi
+    if ! kill -0 "$EP" 2>/dev/null; then
+      say "  the engine pid $EP is gone after read $i (see $P_ELOG)"
+      FAULT=1
+      break
+    fi
+    if ((read_rc != 0)); then
+      READ_FAIL=1
+      break
+    fi
+  done
+  return 0
+}
+
+# ------------------------------------------------------------------------ fixture-reads
+# Fixture only: drive the REAL read loop with a stub driver, so the cadence bug that stopped every
+# guarded run after read 1 is proven fixed without a boot.  Three cases:
+#   ok       guard lines on every read, no fault          -> 3 reads fired
+#   fault2   a kernel fault appended during read 2        -> stops at read 2
+#   oldfault a fault that belongs to an EARLIER boot's segment -> 3 reads fired
+if [[ -n ${FIXTURE_READS:-} ]]; then
+  case_name=$FIXTURE_READS
+  froot=$DIAG/fixture-reads/$case_name
+  rm -rf -- "$froot"
+  mkdir -p "$froot/records"
+  P_ELOG=$froot/engine.log
+  : > "$P_ELOG"
+  P_HLOG=$froot/helper.log
+  DRIVER_LOG=$froot/driver.log
+  EP=$$
+  READS=3
+  STAMP=fixture
+  export STUB_COUNTER=$froot/counter STUB_ELOG=$P_ELOG
+  case $case_name in
+    ok|fault2|oldfault) ;;
+    *) say "fixture-reads: unknown case $case_name (ok|fault2|oldfault)"; exit 2 ;;
+  esac
+  if [[ $case_name == oldfault ]]; then
+    # an appended log: boot 1 faulted, boot 2 is the one this run is in
+    {
+      echo "engine started: old --serve"
+      echo "Memory access fault by GPU node-2 (Agent handle: 0x1) on address 0x7f4ca2dc0000. Reason: Page not present or supervisor privilege."
+      echo "engine started: new --serve"
+    } > "$P_ELOG"
+    STUB_FAULT_ON=0
+  elif [[ $case_name == fault2 ]]; then
+    STUB_FAULT_ON=2
+  else
+    STUB_FAULT_ON=0
+  fi
+  export STUB_FAULT_ON
+  cat > "$froot/stub.sh" <<'STUB'
+#!/bin/sh
+n=0
+[ -f "$STUB_COUNTER" ] && n=$(cat "$STUB_COUNTER")
+n=$((n + 1))
+echo "$n" > "$STUB_COUNTER"
+i=0
+while [ $i -lt 25 ]; do
+  printf 'strata ptr-guard: HOST POINTER IN DEVICE PATH: where=fixture:read.%s ptr=0x7f4c90000010 offset=16 pool_base=0x7f4c90000000 pool_bytes=34359738368 detail=-\n' "$n" >> "$STUB_ELOG"
+  i=$((i + 1))
+done
+if [ "$STUB_FAULT_ON" = "$n" ]; then
+  printf 'Memory access fault by GPU node-2 (Agent handle: 0x1) on address 0x7f4ca2dc0000. Reason: Page not present or supervisor privilege.\n' >> "$STUB_ELOG"
+fi
+exit 0
+STUB
+  chmod +x "$froot/stub.sh"
+  fire_reads /bin/sh "$froot/stub.sh"
+  fg=$(guard_count)
+  ff=$(fault_count)
+  say "fixture-reads $case_name: reads fired $fired, guard lines $fg, faults $ff, FAULT=$FAULT"
+  rc=1
+  case $case_name in
+    ok)       [[ $fired == 3 && $FAULT == 0 && $fg -gt 0 && $ff == 0 ]] && rc=0 ;;
+    fault2)   [[ $fired == 2 && $FAULT == 1 && $ff == 1 ]] && rc=0 ;;
+    oldfault) [[ $fired == 3 && $FAULT == 0 && $ff == 0 ]] && rc=0 ;;
+  esac
+  if ((rc == 0)); then
+    say "fixture-reads $case_name: PASS"
+  else
+    say "fixture-reads $case_name: FAIL"
+  fi
+  exit "$rc"
+fi
+
 # ------------------------------------------------------- preflight 0: the binary, before writes
 [[ $DIAG == /* ]] || die 1 "internal: out/diag is not an absolute path ($DIAG)"
 [[ -e $ENGINE ]] || die 1 "diagnostic engine not found: $ENGINE (pass --engine PATH)"
@@ -1198,50 +1344,8 @@ else
   say "           this is not the production memory path; a fault here is not comparable"
 fi
 
-# ------------------------------------------------------------------------------- cold reads
-guard_count() {
-  local n
-  n=$(grep -a -c -F 'strata ptr-guard:' "$P_ELOG" 2>/dev/null)
-  printf '%s' "$n"
-}
-fault_count() {
-  local n
-  n=$(grep -a -c -E 'Memory access fault|Page not present or supervisor privilege|GPU reset' \
-        "$P_ELOG" 2>/dev/null)
-  printf '%s' "$n"
-}
-
 say "firing $READS cold 323,200-byte read(s) on the guard build (diagnostic)"
-FAULT=0
-READ_FAIL=0
-fired=0
-for ((i = 1; i <= READS; i++)); do
-  seed=$(seed_for "$i")
-  corp=$CORPUS/alt58k-seed$seed.ctx323200.bin
-  [[ -f $corp ]] || die 1 "corpus missing: $corp"
-  corp_sha=$(sha256sum "$corp" | cut -d' ' -f1)
-  say "  read $i/$READS: seed $seed"
-  "$PY" "$DRIVER" --arm "$ARM" --leg "cold$i-$STAMP" --kind prefill --ctx 323200 \
-    --prompt-file "$corp" --prompt-sha256 "$corp_sha" --max-tokens "$MAXTOK" \
-    --out "$DIAG/records" --elog "$P_ELOG" --hlog "$P_HLOG" \
-    --url "http://127.0.0.1:$PORT/v1/chat/completions" --engine-pid "$EP" \
-    >>"$DRIVER_LOG" 2>&1
-  read_rc=$?
-  fired=$i
-  g=$(guard_count)
-  f=$(fault_count)
-  say "  after read $i: guard lines $g, kernel fault lines $f (driver rc $read_rc)"
-  if ((g > 0 || f > 0)); then FAULT=1; break; fi
-  if ! kill -0 "$EP" 2>/dev/null; then
-    say "  the engine pid $EP is gone after read $i (see $P_ELOG)"
-    FAULT=1
-    break
-  fi
-  if ((read_rc != 0)); then
-    READ_FAIL=1
-    break
-  fi
-done
+fire_reads "$PY" "$DRIVER"
 
 # ---------------------------------------------------------- collect the guard, then stop
 collect_logs

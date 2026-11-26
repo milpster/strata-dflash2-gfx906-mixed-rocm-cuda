@@ -110,7 +110,16 @@ out=$(FAULT_VA_LIVE_DIAG=$ROOT/live-junk bash "$SUT" --check-logs 2>&1)
 rc=$?
 check "an unrelated *.engine.log is rejected" 1 "$rc" "$out" "UNEXPECTED ENGINE LOG"
 
-# ---- 6. the REAL live tree must satisfy the same rule (preserved logs allowed, no stale target)
+# ---- 6. read-loop cadence: guard lines are not a stop condition; a kernel fault is
+for pair in ok:3 fault2:2 oldfault:3; do
+  fcase=${pair%%:*}
+  fwant=${pair##*:}
+  out=$(FAULT_VA_DIAG_ROOT=$ROOT/reads/$fcase bash "$SUT" --fixture-reads "$fcase" 2>&1)
+  rc=$?
+  check "fixture-reads $fcase fires $fwant read(s)" 0 "$rc" "$out" "reads fired $fwant"
+done
+
+# ---- 7. the REAL live tree must satisfy the same rule (preserved logs allowed, no stale target)
 live_after=$(FAULT_VA_LIVE_DIAG=$LIVE bash "$SUT" --check-logs 2>&1)
 live_after_rc=$?
 if [[ $live_before_rc -eq 0 && $live_after_rc -eq 0 ]]; then
