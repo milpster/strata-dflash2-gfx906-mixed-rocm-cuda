@@ -407,6 +407,16 @@ is the **first read of a given context size within a boot**, which is why a warm
 size does not protect a leg that serves another. It also means the rates are per size — 58k at
 21–33 % of boots, 144k at ~4 % — not per boot.
 
+**And the second read of the same size is safe, which makes priming a real option.** The strongest
+evidence is a test that already ran: `b58_loop.sh` served **ten** cold 58k prefills inside **one**
+boot — one engine pid, 63 minutes, never respawned — and all ten were clean
+(`journal/userptr0-cold58k-2026-11-25.md`). That window's own caveat says it plainly: "a mechanism
+that only fires on first-touch after boot would be invisible here." It was right, and it is exactly
+the shape of the fix: if the risk belongs to the first touch of a size, then a throw-away read of
+*that same size* at boot start absorbs it and the measured leg becomes a second read.
+Across the whole box the same asymmetry shows: 12 faults on the order of 76 boots, but only
+**2 in 213 completed requests (0.9 %)**.
+
 Three consequences, and they matter more than another env knob:
 
 1. **It explains why the promoted evidence was 10/10.** That run was ten cold 58k prefills inside

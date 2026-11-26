@@ -22,7 +22,7 @@ boot costs its full boot+leg time (~2 min at 144k, ~6 min at 58k) and is already
 | # | option | what it costs | effect on sample validity |
 |---|---|---|---|
 | **A** | **Accept it and budget for it** — declare one spare rep per arm on 58k windows | nothing to build; a 6-boot window becomes 8 | **clean.** Void boots are void, never quietly retried. The only change is planned cost |
-| **B** | **Prime + retry**: serve one throw-away large prefill at boot start; if the boot faults anyway, re-boot under a **fresh key** | +1 boot per retry (~6 min at 58k); a spare key per cell | **acceptable if the retry key is scheduled, not ad hoc** — a faulted boot already carries a kernel fingerprint and `sample_class` discards it, so the retried boot must be its own scheduled rep |
+| **B** | **Prime at the leg's own size**: serve one throw-away prefill of *the size being measured* at boot start, so the measured leg is a **second** read of that size. Keep a scheduled spare rep as the fallback | +1 prefill per boot (~4 min at 58k), no extra boot unless the prime itself faults | **good, and now evidence-backed**: ten cold 58k prefills in ONE boot were 10/10 clean (`b58_loop.sh`, one engine pid, 63 min), which is precisely "the second read of a size is safe". The prime must match the leg's size — a warmup at another size does not protect it, as W3s showed |
 | **C** | **Extend the env harness-wide** | re-pins all 87 configs | **bad.** It buys no measured 58k benefit (above) and it invalidates the byte-identical invariant every completed window's evidence relies on |
 | **D** | **Chase the mechanism** — the env is not it; the shape is | open-ended engine work | neutral; worth doing eventually, not to unblock measurement |
 
