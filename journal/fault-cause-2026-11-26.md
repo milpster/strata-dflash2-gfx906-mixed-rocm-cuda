@@ -346,3 +346,64 @@ by pid completed; the box was clean afterwards. **Rule: a script is frozen while
 **Next steps (one line each).** The guard is being changed to record the copy length, so containment can
 be tested. Then a serialization test (`AMD_SERIALIZE_COPY=3`, `AMD_SERIALIZE_KERNEL=3`) to separate a
 lifetime race from a deterministic bad access.
+
+## Window 5: four cold reads completed clean (2026-11-26 19:40, diagnostic — not a measurement)
+
+Run log `bench/fault-va/out/diag/logs/run5-20261126-194015.log`; preserved engine log
+`bench/fault-va/out/diag/logs/ptrguard-W8-A-pp-r0-20261126-194015.engine.log` (70,942,427 bytes).
+
+| fact | value |
+|---|---|
+| launch | 19:40:15, with `PREREQ0_WAIVE_NONENGINE=1` |
+| preflight | recorded the waiver and its reading: non-engine RSS **8.55 GiB**, `VERDICT: OPEN (WAIVED: nonengine_rss by operator)`; the waiver is the operator directive of 2026-11-23 recorded in `port_ab_prereq0.py` (normal desktop usage is the waived idle baseline). Every other gate passed. **A boot condition of this run, not a measurement change.** |
+| engine | guard build at worktree commit `73378c3f36` (binary sha `083942f6b28a5643a2748fe07155e9bec71909b8c0a6b945319b2432dc86fd5f`), 32 GiB pool |
+| guard state | `STRATA_PTR_GUARD=1` read from `/proc/3026825/environ`; `STRATA_PTR_GUARD_ABORT` absent; `HSA_USERPTR_FOR_PAGED_MEM=0` present |
+| reads | **four cold reads, all completed**, driver rc 0 each, **no kernel fault**: seeds 1730 (19:41:30-19:47:09), 1731 (to 19:54:07), 1732 (to 20:00:18), 1733 (to 20:06:26) |
+| closing line | `reads fired: 4; guard lines: 414621; kernel fault lines: 0`; stopped by pid and closed normally |
+
+**No fault means containment was not tested.** The instrument now records the copy length, but there was
+no fault to match it against.
+
+**A clean 4-read boot is not evidence of a fix, or that the fault is gone.** This is the first boot in
+which a fourth cold 58k read completed. Seeds 1731 and 1733 faulted in earlier runs (window 4 read 2, and
+the first two catch boots) and were clean here, so the fault is not tied to those seeds either.
+
+Guarded diagnostic boots, kept **separate from the all-boots table** because the instrument differs — these
+are diagnostics, not measurement legs:
+
+| window | log | cold reads | faults | cells |
+|---|---|---|---|---|
+| 1 | `run-20261126-174712.log` | 1 | 1 | read 1 faulted |
+| 2 | `run8g-20261126-183445.log` | 0 | — | **void** (read refused, no test) |
+| 3 | `run3-20261126-185044.log` | 1 | 0 | read 1 clean |
+| 4 | `run4-20261126-191441.log` | 2 | 1 | read 1 clean, read 2 faulted |
+| 5 | `run5-20261126-194015.log` | 4 | 0 | four clean |
+| **pooled (window 2 excluded)** | | **8** | **2** | **2 in 8 cold reads** |
+
+Reads took **5 min 39 s to 6 min 58 s**, longer than the unguarded **210 to 294 s**, consistent with the
+roughly 100,000 guard lines each read prints.
+
+## Correction: pool THP collapse is not the mechanism, and `STRATA_POOL_NOHUGEPAGE=1` is not a mitigation (2026-11-26)
+
+An independent review proposed that transparent huge pages collapsing in the pool under a live GPU mapping
+is the leading mechanism, and named `STRATA_POOL_NOHUGEPAGE=1` as the immediate mitigation. **Rejected,
+on evidence already in the record** — the argument is not restated here, only its sources cited:
+
+* this file, *Second catch* / *What this rules out* (2026-11-26 15:10): arm B's pool is explicitly
+  `MADV_NOHUGEPAGE` (logged every boot) and B has faulted seven times;
+* `journal/fault-investigation-corrections-2026-11-24.md` §2, row "the pool got huge pages anyway despite
+  `MADV_NOHUGEPAGE`" (2026-11-24 22:55) and §3: the 32 GiB pool VMA reads `anonhuge_kb=0` with the `nh`
+  flag — two boots faulted with the knob on, with the pool verified free of huge pages.
+
+**Established.** Every fault address lies in host pool memory. The expert refill copy is the only guarded
+path that hands the GPU a pool pointer. By the model pack's manifest a layer-47 blob is **2,662,400 bytes**,
+so window 4's fault lies inside the last issued refill's source range — an inference from the manifest, not
+yet an observation.
+
+**Not established.** The mechanism: what leaves a page of a locked pool unmapped for the GPU. The
+candidates remain open and none is picked here.
+
+**Next step: window 6 with the existing switch `STRATA_REFILL_BLOCKING=1`**, which copies through pinned
+memory so that no pool pointer reaches the GPU. A pool fault with it on would refute the refill-copy
+location; clean reads support it only across many reads (target about **30 cold reads over about 10
+boots**).
