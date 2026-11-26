@@ -107,7 +107,10 @@ done
 [ "$healthy" -eq 1 ] || { say "  NOT HEALTHY - see $LOGD/$KEY-arena-boot.log"; tail -3 "$LOGD/$KEY-arena-boot.log" | sed 's/^/    /'; exit 4; }
 
 # Prove the env reached the engine before trusting any number.
-ep=$(ps -eo pid=,args= | awk '$3 ~ /rpcw-hip\/strata$/ && $4=="--serve" {print $1}' | head -1)
+# ps -eo pid=,args= puts pid in $1 and the exe in $2, so the exe test is $2 and --serve is $3.
+# The first version tested $3/$4, matched nothing, and reported "the env is unproven" on a run
+# whose environ was in fact correct - a false alarm that would have condemned a good test.
+ep=$(ps -eo pid=,args= | awk '$2 ~ /rpcw-hip\/strata$/ && $3=="--serve" {print $1}' | head -1)
 if [ -n "${ep:-}" ] && [ -r "/proc/$ep/environ" ]; then
   got=$(tr '\000' '\n' < "/proc/$ep/environ" | grep -a '^MALLOC_ARENA_MAX=' || true)
   say "  engine environ: ${got:-MALLOC_ARENA_MAX ABSENT}"

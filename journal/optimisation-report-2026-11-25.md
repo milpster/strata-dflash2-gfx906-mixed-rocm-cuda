@@ -53,10 +53,28 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
    **Candidate mechanism, verified in source:** the port server sets `MALLOC_ARENA_MAX=2` for
    the engine child (`run/port0218-server/strata_control/childenv.py:22-28`, applied by
    `arena_env()` and `limit_own_arenas()`, `runtime.py:1657`), while the fork side never sets it
-   anywhere (`strata_control/` and `v0215/` contain no reference). Whether pinning the engine
-   to two malloc arenas instead of glibc's per-core default costs a thread-heavy engine ~15 % is
-   **the hypothesis, not a finding** — and it is cheap to test, because the same file says an
-   explicit value always wins.
+   anywhere (`strata_control/` and `v0215/` contain no reference).
+
+   **Tested 2026-11-26 02:03 — the arena cap is real but minor.** One boot of the same cell with
+   `MALLOC_ARENA_MAX=8` exported (an explicit value beats the server's 2; the engine's own
+   `/proc/<pid>/environ` was read to prove it, and it carried 8):
+
+   | request | native v0215 | port server, arena=2 | port server, **arena=8** | gap recovered |
+   |---|---|---|---|---|
+   | 0 (513 tokens, 378/431) | 30.0 tok/s | 25.5 | **26.4** | ~20 % |
+   | 1 (162 tokens, 104/149) | 24.8 | 21.1–21.8 | **22.2** | ~23 % |
+   | 2 (545 tokens, 355/550) | 28.6 | 24.9–25.6 | **26.3** | ~32 % |
+
+   So the allocator is **one contributor, not the cause**: it accounts for roughly a fifth to a
+   third of the ~15 % decode penalty, and ~10 % remains. Any plan that stops here would attribute
+   the whole gap to a setting that explains a third of it. The remaining candidates are the server's
+   own per-token work (it is the same tree that reads and re-serialises the stream) and the helper's
+   interaction with a foreign server, neither of which is measured.
+
+   One incidental observation, not a claim: this boot's prefill was 575.7 s (249.9 tok/s) against
+   613.2 s (234.7) at the same cell with arena=2. That is the faster end of this cell's known 19 %
+   spread, so it is consistent with the arena change helping prefill slightly *or* with the noise
+   the cell already had.
 2. **The −4.7 % "A faster at 144k" does not reproduce as an engine effect.** A's two claim
    legs span **1.1 %**; B's span **4.5 %**, and B's slow leg is the one that swapped 8 GiB
    (`W2-B-dec-r1`). Drop that leg and B is **−2.5 %** against A. The between-arm delta is
@@ -226,21 +244,31 @@ depend on the claim/warmup distinction.
 
 | stage | A engine (0.1.57) | B engine (0.1.64) |
 |---|---|---|
-| **expert** (claiming layers) | **78.0 %** (506.0 s) | **76.3 %** (416.0 s) |
-| **router** | 21.2 % (137.4 s) | 23.0 % (125.5 s) |
-| — of which **barrier** | **99.7 % of router** (237 s summed) | same shape |
-| attention | 0.4 % (2.4 s) | 0.3 % (1.6 s) |
+| **expert** (claiming layers, n=390) | **79.3 %** (603.60 s) | **78.5 %** (573.13 s) |
+| **router** | 19.9 % (151.56 s) | 20.9 % (152.34 s) |
+| — of which **barrier** | **99.7 % of router** (272.28 s) | 99.7 % (278.64 s) |
+| attention | 0.3 % (2.47 s) | 0.2 % (1.68 s) |
 | intake / tail per chunk | 709 µs / 17.9 ms | same order |
-| post (peer-served half) | 81.1 % of non-claiming layers | 77.3 % |
+| post (peer-served half) | 81.6 % of non-claiming layers | 78.5 % |
+| gdn layer median | 1,983.8 ms | 1,825.8 ms |
+
+**Corrected 2026-11-26:** the first version of this table was tabulated from
+`W3s-A-spans-r0.engine.log` **while that leg was still writing it** (the breakdown was run at
+00:13; the leg's last judge line landed at 00:15:45), which is why it read 78.0/21.2/0.4 and gave
+seconds that implied a 648.7 s base no slice of the finished log contains. The values above are
+from the completed logs (624 span lines, 26 chunk lines, 15 pass lines). **The conclusion is
+unchanged and in fact sharper:** expert dominates, router is almost entirely a barrier, and the
+mix is the same in both engines.
 
 Three conclusions, and they remove three earlier suspects:
 
-1. **The expert path is the cost** (76–78 %), and the router is almost entirely a **barrier** —
+1. **The expert path is the cost** (78.5–79.3 %), and the router is almost entirely a **barrier** —
    the engine is *waiting on its peer*, not computing. Chunking and PCIe staging are irrelevant:
    `intake_us` is 709 µs against a 28 s chunk.
 2. **The stage mix is the same in both engines.** The arms differ in absolute per-layer cost
-   (A's gdn layers median 1,896 ms against B's 1,652 ms), not in where the time goes. So no
-   tuning of chunk size or stream overlap can explain the pairing effect in §1.
+   (A's gdn layers median 1,983.8 ms against B's 1,825.8 ms — a 158 ms gap, not the 244 ms this
+   paragraph first claimed from the partial log), not in where the time goes. So no tuning of
+   chunk size or stream overlap can explain the pairing effect in §1.
 3. **The instrumentation is not free, and it is not neutral between arms.** Uninstrumented, A
    leads (320.6 vs 305.6); instrumented, B leads (248.2 vs 260.2). A loses **22.6 %** to the
    spans and B **14.9 %**. So span *rates* must never be compared across engines — only span
@@ -252,7 +280,7 @@ Three conclusions, and they remove three earlier suspects:
 
 | # | Action | Why | Cost | Decides |
 |---|---|---|---|---|
-| 1 | **Test `MALLOC_ARENA_MAX` on one A-engine + port-server boot** (export `MALLOC_ARENA_MAX=8`; an explicit value beats the server's 2) | the A engine loses **−15.1 % decode** under the port server, reproducibly (25.5, 25.5), while the fork side never sets the arena cap and the port side pins it to 2 (`childenv.py:22-28`) | **1 boot, no build, no contract change** | whether a 15 % pairing penalty is one environment variable or several |
+| 1 | ~~Test `MALLOC_ARENA_MAX`~~ **done — one contributor, not the cause** | arena=8 recovered only ~20–32 % of the −15.1 % decode gap (26.4 / 22.2 / 26.3 against 25.5 / 21.1–21.8 / 24.9–25.6) | done, one boot | the remaining ~10 % is **not** the allocator: the next candidates are the port server's own per-token work and its interaction with a foreign helper's engine, neither measured |
 | 2 | **Run one ttft3 pair with `STRATA_TRACE=1`** | 6.9 s vs 3.6 s per turn is the biggest measured cost; the engine already prints drain / prompt(read, windows, checkpoints = sync+save+evict, rest) / slot copy / checkpoint copy, and **no W2 boot had the flag set** | 2 boots, no build | which term the 3.5 s sits in |
 | 3 | **A `max_tokens 2048` leg (or `answer_room: false`)** | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule, so every decode figure is below the 1,000-token floor. Nothing about decode can be claimed without this | 1 boot | a legitimate TG rate for the first time |
 | 4 | **Establish the 144k noise floor**: A and B interleaved, 4–5 legs each, swap recorded per leg, **all in one session** | the current between-arm delta (4.7 %) is **smaller than B's own spread (4.5 %)**; the later-session legs run ~9 % slower, and only an interleaved design can tell session from swap | ~8 boots | whether any engine delta exists at all |
