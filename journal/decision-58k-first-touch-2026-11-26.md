@@ -7,7 +7,7 @@ in `bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/`.
 
 | fact | evidence |
 |---|---|
-| The fault is **a cold 58k read at any position in a boot**, with risk rising by position | 10 of 12 faulted boots had **no** completed request before the fault and the other 2 hit the boot's first 58k after only 144k — but the prime repeats then faulted a boot's **second** cold read after a clean cold prime. By position: 1st 2/15 = 13 %, 2nd 1/7 = 14 %, 3rd 1/3 = 33 %, 4th 2/2 = 100 % |
+| The fault is **a cold 58k read at any position in a boot**, with risk rising by position | 10 of 12 faulted boots had **no** completed request before the fault and the other 2 hit the boot's first 58k after only 144k — but the prime repeats then faulted a boot's **second** cold read after a clean cold prime. By position: 1st 6/39 = 15 %, 2nd 1/5 = 20 %; positions 3 and 4 rest on the catch boots only (3 reads / 1 fault and 2 reads / 2 faults), too few to call a rate. Over all boots the rate is **10 in 55 cold reads ≈ 18 %** |
 | Steady state is nearly clean | **2 faults in 213 completed requests = 0.9 %** |
 | It is a **shape** effect, not an env effect | 58k: 21 % (19 boots, no env) and 33 % (6 boots, with env). Other shapes: **4 %** (51 boots) |
 | The production env does **not** measurably help at 58k | 2/6 with it against 4/19 without; p ≈ 0.6, point estimate in the wrong direction |
@@ -30,10 +30,17 @@ throw-away cold 58k read, then the measured leg | +1 cold 58k read per boot (~4 
 ## Why D2 is not worth the GPU time (settled 2026-11-26, no operator call needed)
 
 D2 asks whether the seed-1729 word stream faults more than other content at the same 58k size. The
-measured rate is what decides its cost. Across every cold 58k read attempted tonight the rate is
-**6 faults in 27 reads ≈ 22 %** (window and prime legs alone: 3 in 16 ≈ 19 %), and it is
-**position-dependent**: 13 % for the 1st cold read of a boot, 14 % for the 2nd, 33 % for the 3rd,
-100 % for the 4th. Plan two cold reads per boot, not six.
+measured rate is what decides its cost. Across every cold 58k read attempted the rate is
+**10 faults in 55 reads ≈ 18 %**, and it is **position-dependent**: 15 % for the 1st cold read of a
+boot (6/39) and 20 % for the 2nd (1/5) in the window and prime boots, while positions 3 and 4 rest
+only on the three diagnostic catch boots — 3 reads with 1 fault, 2 reads with 2 faults — far too few
+to call 100 % anything.
+
+**Four faults did not have a cold read in flight at all:** `W3-A-pp-r0`, `W3t-B-pp-r1`,
+`W3t-B-pp-r2` and `W7-B-dec-r0` faulted at boot stage (`strata verify`, no judge line). They are
+excluded from the 10-in-55 per-read rate, which therefore does not describe them: a boot can die
+before it attempts a read. (The independent re-derivation's excluded list also carries
+`W8-A-pp-r2 b0`.)
 
 | cold reads per arm | expected faults, seed-1729 / others | Fisher p | wall time |
 |---|---|---|---|
@@ -75,9 +82,10 @@ Three diagnostic boots caught it in the act (details: `journal/fault-cause-2026-
 * the trigger is **positional/cumulative** - runs faulted on the 4th, 4th and 3rd cold read of a
   boot, and changing the seed order moved the fault earlier, so it is not the prompt.
 
-**Practical consequence for planning:** a 58k window can serve roughly two cold reads in a boot
-before the risk turns into a near-certainty, so batch a window as 2-3 reads per boot and expect a
-re-boot for anything longer. An env-gated pointer guard is being built to name the call site that
+**Practical consequence for planning:** the risk rises with position, but positions 3-4 are
+evidenced by only five reads (3 and 2), so the rise past the second read is not measured. Batch a
+window at 2-3 cold reads per boot and treat any 3rd or 4th read as uncertain; expect a re-boot for
+anything longer. An env-gated pointer guard is being built to name the call site that
 hands the GPU a pool address.
 
 ## What is already in place for either choice

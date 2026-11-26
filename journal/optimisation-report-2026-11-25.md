@@ -391,7 +391,7 @@ Three conclusions, and they remove three earlier suspects:
 |---|---|---|---|---|
 | 1 | ~~Test `MALLOC_ARENA_MAX`~~ **done — one contributor, not the cause** | arena=8 recovered only ~20–32 % of the −15.1 % decode gap (26.4 / 22.2 / 26.3 against 25.5 / 21.1–21.8 / 24.9–25.6) | done, one boot | the remaining ~10 % is **not** the allocator: the next candidates are the port server's own per-token work and its interaction with a foreign helper's engine, neither measured |
 | 2 | ~~Run one ttft3 pair with `STRATA_TRACE=1`~~ **done 2026-11-26** | the gap is the per-turn batched re-read: A 6.16/6.07 s against B 2.76/2.66 s, i.e. ~2.2× on one step, with checkpoints and windows negligible | done | **the next question is why A's re-read is 2.2× slower** — a prefix re-read of the same 2,052 tokens; the candidates are the same class as §1's pairing effect (server-side per-token work), not the parking path |
-| 3 | **A `max_tokens 2048` leg** — **done 2026-11-26; the sample is A=1, B=2 and the spare rep was spent** | | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule. The 2,048 cap works — B generated **1,538 tokens at 27.8–27.9 tok/s** on two claim reps, A **1,201 at 24.7–24.8** on one. A's second rep faulted, and so did the spare re-run at 13:39, so **2 v 2 was not reached within the budgeted spares**. W8's own claim note already says its rate is descriptive at n=2 | done | whether an A−B TG delta exists at 58k needs more boots, and each attempt is void at mode A's measured rate (6 in 27 cold 58k reads ≈ 22 %, §9) |
+| 3 | **A `max_tokens 2048` leg** — **done 2026-11-26; the sample is A=1, B=2 and the spare rep was spent** | | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule. The 2,048 cap works — B generated **1,538 tokens at 27.8–27.9 tok/s** on two claim reps, A **1,201 at 24.7–24.8** on one. A's second rep faulted, and so did the spare re-run at 13:39, so **2 v 2 was not reached within the budgeted spares**. W8's own claim note already says its rate is descriptive at n=2 | done | whether an A−B TG delta exists at 58k needs more boots, and each attempt is void at mode A's measured rate (10 in 55 cold 58k reads ≈ 18 %, §9) |
 | 4 | ~~Establish the 144k noise floor~~ **done 2026-11-26 (W5)** | 4 claims/arm interleaved in a 1.9–2.2 GiB band: A 256.20 (spread 2.07 %), B 251.30 (1.27 %), delta −1.91 % **inside A's noise** | done | **no arm effect at 144k**, and both arms are ~20 % below W2's rates at *lower* swap — so the box/session state, not memory, sets the absolute level |
 | 5 | ~~3 more B short boots~~ **done 2026-11-26 (W2b)** | B is now n=3 on pp2k/pp8k and 2 v 2 on ttft3, interleaved with A in one session. **ttft3 is the one equal-count shape: A 23.16 s against B 15.66 s, −32.40 %**, with ranges 23.14–23.18 and 15.64–15.67 — the tightest and largest effect in the whole dataset. pp2k/pp8k read B faster (≈84/182 against A's ≈72/161) but their counts are unequal (A=4, B=3) because one B boot was killed by a GPU reset, so the runner refuses to print a delta there | done | **B's short-shape and TTFT advantage is real and reproducible**; the pp2k/pp8k *sizes* remain descriptive |
 | 6 | ~~`STRATA_EXPERT_I8=0` on B~~ **done 2026-11-26 (W6, `--check` PASS)** | the knob bound — the boot line changed from `48 of 48 layers on the int8 kernels` to `48 of 48 layers on the FP16 path` — and the FP16 fallback costs **pp2k −6.5 %, pp8k −2.3 %, dec144k −7.5 %** against B's normal int8 path | done | **B's own int8 kernels are genuinely faster than the FP16 path**, by 2–7.5 % depending on shape. So the kernel axis is real and in B's favour, and it does not explain A's advantage anywhere |
@@ -461,7 +461,8 @@ unambiguous:
 looks like a first-touch signature, and that is what this section concluded — twice — before two
 later experiments refuted it below. The unit is neither a boot's first read nor the first read of a
 given size: it is **a cold 58k read, wherever it falls in a boot**, with risk rising by
-position (the position table below: 13 %, 14 %, 33 %, 100 % for the 1st–4th cold read).
+position (the position table below: 15 % and 20 % on 39 and 5 reads at positions 1 and 2, then two
+cells that exist only in the diagnostic catch boots, on 3 and 2 reads).
 
 **The size matters within a boot, which W3s shows directly.** Both of its boots did this:
 
@@ -478,11 +479,10 @@ another.
 
 **But "only the first read of a size is at risk" is refuted** — the prime repeats faulted on the
 *second* cold read of a boot whose prime had already come through cold and clean. What the evidence
-supports, and no more, is a per-read rate by size: **cold 58k reads have faulted 3 times in 16
-attempts (~19 %, Wilson 95 % 7–43 %) on the window and prime legs, and 6 in 27 (≈22 %) once the
-three diagnostic catch boots are counted, wherever they fall in a boot — and not at a flat rate: the
-risk rises with position (the position table below)**, 144k cold reads have run at ~4 %, and 2k/8k
-at 0 %.
+supports, and no more, is a per-read rate by size: **cold 58k reads have faulted 10 times in 55
+attempts (≈18 %) over all boots, wherever they fall in a boot — and not at a flat rate: the risk
+rises with position, though positions 3 and 4 rest on 3 and 2 reads (the position table below)**,
+144k cold reads have run at ~4 %, and 2k/8k at 0 %.
 
 **What the ten-in-one-boot run actually shows: less than it looks.** `b58_loop.sh` served ten cold
 58k prefills inside one boot, all clean (`journal/userptr0-cold58k-2026-11-25.md`). That is
@@ -514,10 +514,12 @@ then three repeats on the same pattern **refuted it**:
 **Three clean pairs and then a fault on the *second* cold read of a boot whose prime had already
 succeeded.** So the risk does not belong to a boot's first read of a size, and priming does not
 protect the read that follows it. Over those four boots that is **1 fault in 8 cold 58k reads
-(12.5 %)**; pooled with W8's boots and the two clean re-runs it is **3 in 16 (≈19 %)** on the
-window and prime legs, and **6 in 27 (≈22 %)** once the diagnostic catch boots are counted (below).
-So the "0.9 % steady state" figure quoted above is about *warm* requests and does not describe cold
-58k reads.
+(12.5 %)**; pooled with W8's boots and the two clean re-runs it was counted at the time as **3 in 16
+(≈19 %)** on the window and prime legs, and **6 in 27 (≈22 %)** once the diagnostic catch boots were
+added. **Both of those pooled figures are superseded:** they omitted the W1/W1d/W3/W3p family of 58k
+boots, and an independent re-derivation over all boots gives **10 in 55 (≈18 %)**
+(`bench/fault-va/out/position-table-check.md`). So the "0.9 % steady state" figure quoted above is
+about *warm* requests and does not describe cold 58k reads.
 
 **Option B is refuted by a direct counterexample, and so is the strict "first touch only" model.**
 The risk belongs to a cold 58k read, wherever it falls in a boot. What remains is to budget for it
@@ -530,8 +532,8 @@ record window, both were cold. The harness has now hit this defect four times; e
 take the leg's recorded byte window.
 Across the whole box: 12 faults on the order of 76 boots, and only **2 in 213 completed requests
 (0.9 %)** — but those 213 requests are nearly all *warm* reads, so that figure says nothing about
-cold 58k reads. Counting every cold 58k read attempted tonight, **6 in 27 faulted (≈22 %)**;
-window and prime legs alone were 3 in 16 (≈19 %).
+cold 58k reads. Counting every cold 58k read attempted, **10 in 55 faulted (≈18 %)**
+(`bench/fault-va/out/position-table-check.md`).
 
 **It is not simply "bigger is riskier" — it is a MID-BAND effect.** Grouping every boot by the size
 of its *first* leg, with position held constant:
@@ -561,8 +563,8 @@ corpus of the same size was not constructible. **It now is.** `build_paired_prom
 added on 2026-11-26 with the default frozen at 1729 — all five corpora regenerate to their recorded
 sha256, so no pinned input moves — and `seed=1730` yields genuinely different words (7.0 % of body
 bytes in common instead of 100 %). The size-vs-corpus confound is therefore separable. D2 was
-costed at **~13.5 h of GPU** for a decisive answer at the measured per-read rate (6 in 27
-≈ 22 %, position-dependent — plan two cold reads per boot, §9; decision sheet),
+costed at **~13.5 h of GPU** for a decisive answer at the measured per-read rate (10 in 55
+≈ 18 %, position-dependent — batch 2-3 cold reads per boot, §9; decision sheet),
 against option A which costs nothing, so it should be run only if a fault ever lands on a corpus
 other than `pp239k`.
 
@@ -585,7 +587,7 @@ the same evening, and the last two were wrong**:
    to a boot and not to the first touch of a size.
 3. **The fix that followed from it — a prime — is therefore refuted**, not merely unproven: a prime
    cannot absorb a risk that attaches to every cold read. What remains is option A (accept the
-   measured per-read rate — 6 in 27 ≈ 22 %, position-dependent — and budget a spare rep per arm)
+   measured per-read rate — 10 in 55 ≈ 18 %, position-dependent — and budget a spare rep per arm)
    or D2 (is the corpus the variable?), and D2 was costed at
    ~13.5 h of GPU for a decisive answer — so **A is the settled plan**
    (`journal/decision-58k-first-touch-2026-11-26.md`).
@@ -610,28 +612,41 @@ invalidating every existing pin.
 box, 68 boots completed at least one request and **213 requests completed in total with 2 faults
 after a boot's first completion — 0.9 %**. But those requests are nearly all *warm*: a warm read
 reuses a prefix and touches almost nothing, so 0.9 % describes warm traffic and does not describe
-the shape under test. Counting **cold** 58k reads instead, the four prime-repeats give:
+the shape under test. Counting **cold** 58k reads instead — all boots, with the two earlier
+partial counts kept and marked superseded:
 
 | what is counted | rate |
 |---|---|
 | warm requests, box-wide | 2 / 213 = **0.9 %** |
-| **cold 58k reads**, window and prime legs only | 3 in 16 ≈ **19 %** (Wilson 95 % 7–43 %) |
-| **cold 58k reads**, adding the three diagnostic catch boots | **6 in 27 ≈ 22 %** |
+| **cold 58k reads**, all boots | **10 in 55 ≈ 18 %** |
+| **cold 58k reads**, window and prime legs only — *superseded* | ~~3 in 16 ≈ 19 %~~; the denominator omitted the W1/W1d/W3/W3p 58k boots (all-boots view of the same family: 7 in 44 ≈ 16 %) |
+| **cold 58k reads**, adding the three diagnostic catch boots — *superseded* | ~~6 in 27 ≈ 22 %~~; reachable only by dropping a prime pair and counting one boot-stage fault as a read. Do not use |
 | boots that fault at 58k, env on | 2 / 6 = **33 %** |
 
 **But a flat per-read rate is the wrong shape, and the diagnostics show why.** Grouping every cold
 58k read on record by its POSITION within its boot:
 
-| position in the boot | reads | faults | rate |
-|---|---|---|---|
-| 1st | 15 | 2 | 13 % |
-| 2nd | 7 | 1 | 14 % |
-| 3rd | 3 | 1 | 33 % |
-| 4th | 2 | 2 | **100 %** |
+| position in the boot | reads | faults | rate | basis |
+|---|---|---|---|---|
+| 1st | 39 | 6 | 15 % | window and prime boots |
+| 2nd | 5 | 1 | 20 % | window and prime boots |
+| 3rd | 3 | 1 | 33 % | **catch boots only** |
+| 4th | 2 | 2 | not a rate | **catch boots only** |
 
-The risk is **position-dependent**: about one in eight for the first two cold reads of a boot, then it
-climbs sharply. That is the same conclusion the three catch boots reached from the other direction, and
-it is the actionable form: a 58k window can serve about two cold reads per boot, not six.
+**What the table rests on, and what it cannot carry.** The 1st and 2nd rows are the window and prime
+boots; the three catch boots add three clean reads at each of those positions, so pooled over all
+boots those positions read 14 % and 13 % over 42 and 8 reads. The **3rd and 4th rows exist only in
+the catch boots and rest on 3 and 2 reads** — two reads at position 4 is not 100 % of anything, and
+says only that no catch run survived a fourth cold read. What reproduces across independent
+derivations is the **shape**: risk rising with position. The size of the rise past the second read is
+not measured.
+
+**A per-read rate does not describe every fault.** Four faults on record had **no cold read in
+flight at all**: `W3-A-pp-r0`, `W3t-B-pp-r1`, `W3t-B-pp-r2` and `W7-B-dec-r0` faulted at boot
+stage (`strata verify`, no judge line). They are **excluded from the 10-in-55 rate**, which is a
+per-read statistic: a boot can die before it attempts a read, and the rate above must not be read as
+"the fault needs a read in flight". (The re-derivation's excluded list also carries
+`W8-A-pp-r2 b0`.)
 
 The prime-repeats refutation above (**a fault on the second cold read after a clean cold prime**)
 also settles what the unit is: not "a boot's first large prefill" and not "the first read of a
@@ -701,8 +716,8 @@ inside the pool's host range at submission, which names the call site instead of
    tok/s on B and 1,201 at 24.7–24.8 on A, so the 1,000-token floor is clear — but only 1 boot of A
    survived, and reaching 2 v 2 needs another. The 58k shape is also **not** cleared by the promoted
    environment fix: with it on, 2 of 6 W8 boots faulted and the prime repeats lost 1 of 9 cold 58k
-   reads (3 in 16 on the window and prime legs, 6 in 27 ≈ 22 % with the diagnostic catch boots;
-   position-dependent, §9). Mode A — budget a spare rep — is the settled plan
+   reads (10 in 55 cold 58k reads ≈ 18 % over all boots; position-dependent, §9). Mode A —
+   budget a spare rep — is the settled plan
    (`journal/decision-58k-first-touch-2026-11-26.md`).
 3. **No confirmation.** Nothing here has the sample size for p < 0.05; every comparison is a
    direction.
