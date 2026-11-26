@@ -236,6 +236,16 @@ DIAGNOSTIC_TRIAL_NOTE = {
                             "INSTRUMENTED rate and is NOT comparable to any uninstrumented "
                             "leg's - read the shares in engine_breakdown.py, never this rate "
                             "as a speed"),
+    # W8's env is not a speed knob: it is the PROMOTED PRODUCTION memory path (the prod tuple sets
+    # HSA_USERPTR_FOR_PAGED_MEM=0). Its purpose is to stop the XDMA permission fault that killed 4
+    # of 7 attempts at the 58k shape tonight, so the leg can be measured at all. It is the
+    # window's one declared difference and it is not poolable with any leg that ran without it.
+    "HSA_USERPTR_FOR_PAGED_MEM": ("; PRODUCTION MEMORY PATH (declared env {env}): the value the "
+                                  "promoted prod tuple sets, applied here so a 58k leg can complete "
+                                  "at all (the same shape faulted 4 of 7 attempts without it). It "
+                                  "changes no rate by design - 10/10 clean cold 58k prefill against "
+                                  "a 4-in-9 baseline found no cost - and it is NOT poolable with "
+                                  "any leg measured without it"),
     "STRATA_EXPERT_I8": ("; KERNEL-AXIS KNOB (diagnostic env {env}): arm B with the port "
                          "engine's own int8 expert kernels disabled, to isolate the kernel class "
                          "from residency. The knob binds ONLY if this boot's 'prompt kernels: "

@@ -231,6 +231,11 @@ DIAGNOSTIC_GATE_TEXT = {
     # read after "MUST carry": a changed-or-absent line. port_ab_legs.boot_checks enforces the
     # absence on every boot (WINDOWS["W6"]["log_gate"]); this text is the manifest's statement
     # of the same rule for a human.
+    "HSA_USERPTR_FOR_PAGED_MEM": ("the value in the engine child's own /proc/<pid>/environ (read "
+                                  "it and compare, do not assume the export reached it) AND a leg "
+                                  "that completes with NO 'Memory access fault by GPU node-' line "
+                                  "in its engine log - the fault is what this value exists to "
+                                  "prevent, so a leg that faults is void here, not a null result"),
     "STRATA_EXPERT_I8": ("a CHANGED or absent 'prompt kernels' line in the BOOT's engine log "
                          "(the boot line, not only the leg's slice) - the log must NOT still "
                          "read 'strata: prompt kernels: every chunk runs 48 of 48 layers on the "

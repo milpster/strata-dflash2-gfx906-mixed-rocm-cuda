@@ -301,6 +301,19 @@ WINDOW_ENV = {
     # see WINDOWS["W6"]["log_gate"] and port_ab_legs.boot_checks), and a boot that still prints
     # 48 of 48 is a void leg, not a null result. Arm B only, so "both arms" is not the rule here.
     "W6": {"STRATA_EXPERT_I8": "0"},
+    # W8 (the 58k measurement the harness could not make): the PROMOTED production tuple sets
+    # HSA_USERPTR_FOR_PAGED_MEM=0, but port_ab_boot.sh runs the engine under
+    # `env -u HSA_USERPTR_FOR_PAGED_MEM` and no harness config carried it, so every long-context
+    # leg measured a memory path production does not run. The cost is measured: the 58k shape
+    # faulted 4 times in 7 attempts tonight (W3s-A r1, W3s-B r0, W3t r1, W3t r2) against 2 in ~30
+    # at 144k, all the same XDMA permission fault the promoted fix was shown to remove (10/10
+    # clean against a 4-in-9 baseline, journal/userptr0-cold58k-2026-11-25.md).
+    #
+    # This is a DECLARED change to the measured environment, scoped to ONE new window: no
+    # completed window, record, config or pin moves, and W8 is not poolable with anything that
+    # ran without it. Whether the harness should carry it for ALL windows is the operator's call;
+    # until then this window is how a 58k rate can be measured at all.
+    "W8": {"HSA_USERPTR_FOR_PAGED_MEM": "0"},
 }
 
 
@@ -928,6 +941,44 @@ WINDOWS = {
                               "unchanged 188 / 1,474.17 voids the boot. The rate is B-with-knob, "
                               "never a claim leg.",
     },
+    # ---------------------------------------------------------------------------- W8
+    # The 58k measurement the harness could not make. Same leg and cap as W3t (a real TG rate
+    # at 2,048), but on BOTH arms and with the promoted tuple's memory env (WINDOW_ENV["W8"] =
+    # HSA_USERPTR_FOR_PAGED_MEM=0). Without that env the 58k shape faulted 4 times in 7 attempts
+    # tonight, so a W8 boot is the first time this harness can ask a 58k question at all.
+    #
+    # What it is NOT: poolable with W3t (different env), nor with any claim leg. It is a TG rate
+    # per arm at n=2, descriptive, plus the fault count that the env exists to reduce.
+    "W8": {
+        "name": "58k TG at a 2,048 cap, both arms, with the promoted HSA_USERPTR_FOR_PAGED_MEM=0",
+        "margins": "explicit",
+        "boot_groups": {"pp": ["pp239k-tg2048"]},
+        "legs_per_boot": {"pp": 1},
+        "arms": ("A", "B"),        # both arms: the point is a 58k rate per engine
+        "boots_per_arm": REPS,
+        "warmup_boots": 2,          # one first-touch boot per arm
+        "budget_s": None,
+        "contract_budget_s": None,
+        "gate_metric": "gen_tps",
+        "delta": None,
+        "delta_note": "no pre-registered delta: the contract states none for a 58k TG rate, "
+                      "and this window exists to make the measurement possible at all - the "
+                      "rate per arm is descriptive and the fault count is the reported outcome",
+        "request_template": "prodshape",
+        "config_variant": "prodshape",
+        "metric_note": "gen_tps of request 2 at the leg's own 2,048 cap, which must clear "
+                       "TG_CLAIM_MIN_GENERATED (1,000) or the leg is not a TG measurement; "
+                       "every boot's engine log is also read for the XDMA memory-access fault "
+                       "the window's env is meant to prevent",
+        "poolable_with_claim_legs": False,
+        "claim": "NOT POOLABLE with W3t or any claim leg: the env differs from every other "
+                 "window, so a W8 rate answers only \"what does this box do at 58k when the "
+                 "engine runs production's memory path\". At n=2 it is descriptive.",
+        "measurement_caveat": "The env is the DECLARED difference. It is the promoted prod "
+                              "value, and applying it to the rest of the harness is the "
+                              "operator's decision - so never compare a W8 leg with a leg "
+                              "that ran without it.",
+    },
     # ---------------------------------------------------------------------------- W3p
     # Operator request 2026-11-24: a PROD-SHAPE TG leg, opt-in and clearly labelled.
     #
@@ -1227,6 +1278,8 @@ def budget_derivation() -> dict:
     # W7 is the 144k decode boot, arm B only: two claim boots plus one discarded first-touch.
     w7_claim = len([p for p in claim_pairs("W7")])                  # arm B x REPS = 2
     w7_total = w7_claim + WINDOWS["W7"]["warmup_boots"]             # 2 claim + 1 warmup = 3
+    w8_claim = len([p for p in claim_pairs("W8")])                  # both arms x REPS = 4
+    w8_total = w8_claim + WINDOWS["W8"]["warmup_boots"]             # 4 claim + 2 warmup = 6
     w4_total = 4                                                  # 2 cells x 2 boots
     return {
         "anchors": {"prefill_tps": PREFILL_TPS, "decode_tps": DECODE_TPS, "boot_s": BOOT_S,
@@ -1391,6 +1444,17 @@ def budget_derivation() -> dict:
             "note": "no-trim keeps more dense weights resident; whether that adds load or "
                     "cross-card traffic has no measured anchor, so the range is W5's decode boot "
                     "unchanged",
+        },
+        # W8: W3t's leg, both arms, at the same cap - the prefill and generation terms are W3t's,
+        # doubled for the second arm, plus the two first-touch warmups.
+        "W8": {
+            "boots": {"claim": w8_claim, "warmup": WINDOWS["W8"]["warmup_boots"],
+                      "total": w8_total},
+            "terms": str(w8_total) + " boots x (239,663 prefill + 2 x 2048 gen + boot) = 4 claim "
+                     "(2 per arm) + 2 warmup; W3t's arithmetic, two arms",
+            "range_s": [w8_total * (w3t_fast + BOOT_S[0]), w8_total * (w3t_slow + BOOT_S[1])],
+            "note": "same per-boot cost as W3t; the memory env adds no measured cost (the "
+                    "promoted-fix journal found none) and the range is W3t's unchanged",
         },
     }
 
