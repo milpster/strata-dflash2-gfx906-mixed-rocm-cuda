@@ -75,3 +75,80 @@ counting faults per cold READ rather than per boot.
   breaks the integer test), so the script continued instead of stopping; the probe caught the fault
   and classified it. Fixed after the run, with the reason recorded at the function.
 * 4 of the 6 planned reads ran: the fault ended the boot.
+
+## Second catch: the same read, the same region, and the pool is fully backed (2026-11-26 15:10)
+
+The probe was re-run with the log preserved (`fault_catch.sh` fixed to copy it before restoring). It
+faulted again, and the artefacts settle three things:
+
+| fact | run 1 (14:41) | run 2 (15:15) |
+|---|---|---|
+| faulted leg | read 4 of 6 (seed 1733) | **read 4 of 6 (seed 1733)** |
+| GPU node / address | node 2, `0x7f54481e3000` | node 2, `0x7ee5c43ec000` |
+| containing mapping | 32,768.0 MiB anonymous rw-p | **the same, 32,768.0 MiB anonymous rw-p** |
+| offset inside it | 14.3 GiB | 21.7 GiB |
+| pool VMA state at fault | not sampled | **Rss 32.00 GiB, Locked 33,554,432 kB, AnonHugePages 30.58 GiB** |
+| process | VmRSS 37.7 GiB, VmSwap 0 | VmRSS 37.7 GiB, VmSwap 0 |
+
+### What this adds
+
+1. **The page is backed and locked.** The pool VMA is fully resident, fully `mlock`ed, and 95 % of it is
+   2 MiB huge pages (`/sys/.../enabled` is `[always]`, defrag `defer`). So "page not present" cannot be
+   "the kernel took the page": the host view is complete and unevictable.
+2. **THP is not necessary for the fault.** Arm B's pool is explicitly `MADV_NOHUGEPAGE` (logged every
+   boot: `RAM pool: 32768.0 MiB ... transparent huge pages off`) and B has faulted 7 times. So the THP
+   angle cannot be the whole story, and the earlier retraction's per-VMA evidence (`nh`, `anonhuge_kb=0`)
+   describes the port config, not this one — the two arms are in different THP states and both fault.
+3. **It reproduces on the same leg.** Two independent boots faulted on **read 4 of 6**, the same seed,
+   at the same kind of address: deep inside the pool (14.3 GiB, then 21.7 GiB). That is not the ~19 %
+   per-read rate — it is deterministic, which points at the *content* (the experts that seed routes to)
+   or at a threshold crossed by cumulative reads, not at a random race.
+
+### The mechanism this points to
+
+Host side is sound (resident, locked, contiguous). Therefore the GPU's mapping for that address is what
+is missing or stale. The engine's own code says this state exists: `register_after_fill` **stops at the
+first driver refusal** and the remainder is documented as *"resident with no alias, the UMA degrade"*
+(`src/core/expert_source.cpp`, `register_whole`). With `xnack-` the GPU cannot take a page fault and
+retry, so any kernel handed an address in the unaliased remainder dies exactly as observed.
+
+The one thing not yet established is whether the faulting address is inside a registered range. The
+engine prints registration outcomes (`strata pin: register-last: ...`, `registered what stayed behind`)
+— **neither line appears in any W8 boot log**, including the two that faulted, so on this configuration
+the whole-arena registration path is not armed at all. What registers the pool for the GPU here is not
+visible in the log, which is the gap the next experiment targets.
+
+### Next experiment (cheap, no build)
+
+`fault_catch.sh 6 16 1740` — the same six reads with a **different seed order**, so read 4 is no longer
+seed 1733. If the fault moves with the seed, the trigger is the expert set that prompt routes to (a
+content/alias-coverage problem). If it stays on read 4, the trigger is positional or cumulative (a
+threshold in the pool's registration or residency). Either answer halves the search.
+
+## The registration path: the pool store has none (source, 15:23)
+
+The faulting 32 GiB mapping is the **RAM pool store** — its declared `pool_bytes=34359738368` is exactly
+the mapping's size. Reading that code (`pool_expert_store.cpp`, 303 lines, and
+`pool_expert_source_adapter.cpp`, 584 lines, at commit `db5bc3ab10`) produces a deliberate negative:
+
+* `grep` for `cudaHostRegister|hipHostRegister|HostGetDevicePointer|hsa_amd|userptr|device_alias|alias`
+  over the store and its adapter returns **nothing**. The pool store is pure host memory with no GPU
+  registration of any kind.
+* The only GPU registration in the lineage is the *arena* path (`expert_source.cpp:4107/4151/7172/7211`,
+  `pinned.cu`), and its outcome lines (`strata pin: register-last: ...`) appear in **no W8 boot log** —
+  so on this configuration that path is not armed.
+
+**So a GPU page fault inside the pool store cannot be a registration gap: there is no registration to
+have a gap.** The GPU is not supposed to dereference pool addresses at all — the pool is a host-side
+blob cache that bytes are copied *from*. A fault at an address inside it therefore means a pointer into
+host memory reached a kernel where a device pointer was expected: either a host base was used to compute
+a device address, or a stale/host pointer was passed through the PCIe/al  ias path.
+
+With `xnack-` such an address can neither be faulted in nor retried, so the failure is immediate and
+final — which is exactly the observed signature.
+
+Status: **mechanism hypothesis, unconfirmed.** It is consistent with every measurement (resident,
+locked, unaliased host memory; fault deep inside it; deterministic on the same leg) and with the code,
+but no instrument has yet named the pointer's origin. The remaining step is an engine build that
+prints, at submission, any device pointer that falls inside the pool's host range — that catches the
+bug in the act instead of inferring it.

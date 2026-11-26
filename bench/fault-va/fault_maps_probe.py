@@ -52,6 +52,50 @@ def find_engine_pids():
     return pids
 
 
+def read_smaps_pool(pid, addr):
+    """Per-VMA residency for the mapping that holds 'addr'.
+
+    VmRSS is process-wide and cannot answer "is THIS page backed". /proc/<pid>/smaps reports Rss per
+    VMA, so sampling it distinguishes the two remaining mechanisms:
+      * the pool is resident (Rss ~= mapping size) and the GPU still faults -> the device mapping /
+        registration is wrong (a userptr or host-register view that was never established or was
+        invalidated);
+      * the pool VMA has little or no Rss -> the pages the GPU was handed were never written by the
+        CPU, so no host page exists to be present.
+    Returns the smaps entry for the VMA containing addr, or None.
+    """
+    try:
+        with open("/proc/%d/smaps" % pid, "r", errors="replace") as fh:
+            block, current = [], None
+            for line in fh:
+                if "-" in line and line[0] in "0123456789abcdef" and "/" not in line.split()[0:1]:
+                    head = line.split()
+                    if head and "-" in head[0]:
+                        if current and block:
+                            lo, hi = current
+                            if lo <= addr < hi:
+                                return {"range": "0x%x-0x%x" % (lo, hi), "fields":
+                                        {b.split(":")[0]: b.split(":", 1)[1].strip()
+                                         for b in block if ":" in b}}
+                        try:
+                            lo, hi = (int(x, 16) for x in head[0].split("-"))
+                            current, block = (lo, hi), [line]
+                        except ValueError:
+                            current, block = None, []
+                        continue
+                if current:
+                    block.append(line)
+            if current and block:
+                lo, hi = current
+                if lo <= addr < hi:
+                    return {"range": "0x%x-0x%x" % (lo, hi), "fields":
+                            {b.split(":")[0]: b.split(":", 1)[1].strip()
+                             for b in block if ":" in b}}
+    except OSError:
+        return None
+    return None
+
+
 def read_maps(pid):
     try:
         with open("/proc/%d/maps" % pid, "r", errors="replace") as fh:
@@ -213,7 +257,8 @@ def main():
         verdict["fault"] = {"gpu_node": node, "address": hex(addr), "samples_before": len(history),
                             "status_at_sample": history[-1][2] if history else None,
                             "classification": classify(rows, addr) if rows else "no map snapshot",
-                            "largest_anonymous": anon_summary(rows) if rows else []}
+                            "largest_anonymous": anon_summary(rows) if rows else [],
+                            "smaps_vma": read_smaps_pool(pid, addr) if pid else None}
     else:
         say("no fault observed in this boot (that is itself a data point)")
     with open(verdict_path, "w") as fh:
