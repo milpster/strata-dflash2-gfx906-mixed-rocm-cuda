@@ -417,6 +417,22 @@ the shape of the fix: if the risk belongs to the first touch of a size, then a t
 Across the whole box the same asymmetry shows: 12 faults on the order of 76 boots, but only
 **2 in 213 completed requests (0.9 %)**.
 
+**It is not simply "bigger is riskier" — it is a MID-BAND effect.** Grouping every boot by the size
+of its *first* leg, with position held constant:
+
+| first leg size | boots | completed | faulted | rate |
+|---|---|---|---|---|
+| 2k / 8k | 20 | 20 | 0 | **0 %** |
+| **58k** | 28 | 24 | 4 | **14 %** |
+| 144k | 26 | 24 | 2 | **8 %** |
+
+58k faults at nearly twice 144k's rate. So the candidate is not size but the **40k–100k band** — and
+in this harness that band is exactly **one corpus**, `pp239k`, which carries every 58k leg. Size and
+corpus are therefore perfectly confounded in the existing data, and no amount of re-reading it can
+separate them. The separating test is already possible: `build_paired_prompt` produces **different
+bytes at the same 58,423-byte size** (verified — `work=pp239k` and `work=soak` differ), so one boot
+that serves an alternate 58k corpus tells you whether the fault follows the size or the bytes.
+
 Three consequences, and they matter more than another env knob:
 
 1. **It explains why the promoted evidence was 10/10.** That run was ten cold 58k prefills inside
