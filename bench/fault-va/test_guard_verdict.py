@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""test_guard_verdict.py - synthetic engine logs that make guard_verdict.py prove itself.
+
+Fixtures only: no boot, no GPU, nothing on :8009.  Every file lands under
+bench/fault-va/out/guard-verdict/ (gitignored), together with the expected exit code in
+EXPECTED.json so the demonstration is reproducible rather than remembered.
+
+Usage: test_guard_verdict.py [--dir DIR] [--run]
+
+  --run  write the fixtures, then exercise every case and check BOTH the exit code and the verdict
+         word against EXPECTED.json.  Exit status is 1 if any case disagrees.
+"""
+import argparse
+import json
+import pathlib
+
+HERE = pathlib.Path(__file__).resolve().parent
+OUT = HERE / "out" / "guard-verdict"   # gitignored: fixtures are generated, never committed
+
+STAMP = "[strata] 2026-11-26 16:00:00 engine started: /tmp/fixture/strata --serve"
+DELIM = "strata generate: file tier (experts.bin): pool 40 GiB, 44.9 GiB available"
+HDR = "load_hparams: fixture log"
+
+
+def boot(banner):
+    return "%s\n%s\n%s\n" % (HDR, STAMP, DELIM.replace(": pool", ": %s, pool" % banner))
+
+
+def hit(where, ptr, offset, base, nbytes, detail="layer=0 expert=0"):
+    return ("strata ptr-guard: HOST POINTER IN DEVICE PATH: where=%s ptr=%s offset=%d "
+            "pool_base=%s pool_bytes=%d detail=%s\n" % (where, ptr, offset, base, nbytes, detail))
+
+
+def cap(where, n=4):
+    return ("strata ptr-guard: expected seam where=%s capped at %d lines (a known host handoff); "
+            "further hits are counted, not printed\n" % (where, n))
+
+
+def fault(node, agent, addr):
+    return ("Memory access fault by GPU node-%d (Agent handle: %s) on address %s. "
+            "Reason: Page not present or supervisor privilege.\n" % (node, agent, addr))
+
+
+POOL_BASE = "0x7f4c90000000"
+POOL_BYTES = 42949672960                     # 40 GiB
+FAULT_ADDR = "0x7f4ca2dc0000"                # inside the pool range (offset 0x12dc0000)
+TRUE_WHERE = "generate:adapt_copy_h2d.device_alias"
+
+ARMED_RUNNER = (
+    "[diag] guard arrived: STRATA_PTR_GUARD=1 (read from /proc/4242/environ)\n"
+    "[diag]   HSA_USERPTR_FOR_PAGED_MEM=0 present (the production memory path)\n")
+DISARMED_RUNNER = (
+    "[diag] ABORT: STRATA_PTR_GUARD is ABSENT from /proc/4242/environ\n"
+    "[diag]        an unguarded run would look like a clean result; no read was fired\n")
+
+
+FIXTURES = {}
+
+
+def fixture(name, *, log, expected_exit, expected_verdict, runner=None, note="", nul=False):
+    FIXTURES[name] = {
+        "log": log.encode("utf-8"),
+        "runner": None if runner is None else runner.encode("utf-8"),
+        "expected_exit": expected_exit,
+        "expected_verdict": expected_verdict,
+        "note": note,
+        "nul": nul,
+    }
+
+
+# 1 --------------------------------------------------------------- true hit: ptr equals the fault address
+fixture("true-hit",
+        log=boot("one")
+        + "strata generate: profile loaded\n"
+        + hit(TRUE_WHERE, FAULT_ADDR, 0x12DC0000, POOL_BASE, POOL_BYTES,
+              detail="layer=7 expert=142")
+        + fault(2, "0x124099d0", FAULT_ADDR),
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="TRUE HIT",
+        note="the guard's ptr is the fault address: where= names the call site that leaked")
+
+# 2 -------------------------------------------- negative: expected seams present, fault is a device VA
+fixture("negative",
+        log=boot("one")
+        + hit("pool_adapter:blob_parts", "0x7f4c90001000", 0x1000, POOL_BASE, POOL_BYTES)
+        + hit("pool_store:acquire", "0x7f4c90002000", 0x2000, POOL_BASE, POOL_BYTES)
+        + hit("expert_source:fetch.src", "0x7f4c90003000", 0x3000, POOL_BASE, POOL_BYTES,
+              detail="layer=3 expert=9")
+        + cap("generate:pin_blobs.register", 4)
+        + hit("generate:pin_blobs.register", "0x7f4c90004000", 0x4000, POOL_BASE, POOL_BYTES)
+        # a device VA that happens to sit inside the pool's host range, and NO guard line names it
+        + fault(2, "0x124099d0", "0x7f4c98016abc"),
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="NEGATIVE",
+        note="no ptr equals the fault address -> device-VA collision / userptr, not the pool pointer")
+
+# 3 ---------------------------------------------------------------- no fault: guard ran, nothing fought
+fixture("no-fault",
+        log=boot("one")
+        + hit("pool_adapter:blob_stable", "0x7f4c90010000", 0x10000, POOL_BASE, POOL_BYTES)
+        + hit("pool_store:acquire", "0x7f4c90011000", 0x11000, POOL_BASE, POOL_BYTES)
+        + "strata generate: 1 cold read returned 200 in 18.4 s\n"
+        + "strata serve: request completed\n",
+        runner=ARMED_RUNNER, expected_exit=0, expected_verdict="NO FAULT",
+        note="arming proven by the runner AND by the hits; no fault line")
+
+# 3b ------- armed, no fault, and not a single guard line (a run that never handed a pool pointer)
+fixture("armed-clean-no-lines",
+        log=boot("one")
+        + "strata generate: 1 cold read returned 200 in 17.9 s\n",
+        runner=ARMED_RUNNER, expected_exit=0, expected_verdict="NO FAULT",
+        note="arming proven, no fault, zero guard lines: a clean NO FAULT, not a missing instrument")
+
+# 4 ------------------------------------------------------ instrument not armed: a fault, zero guard lines
+fixture("not-armed",
+        log=boot("one")
+        + "strata generate: profile loaded\n"
+        + fault(2, "0x124099d0", FAULT_ADDR),
+        runner=DISARMED_RUNNER, expected_exit=5, expected_verdict="GUARD ABSENT",
+        note="no 'strata ptr-guard:' line at all; proves nothing about the pointer path")
+
+# 5 ------------------------------------------------- two engine starts: one true hit, one that is not
+fixture("two-boots",
+        log=boot("boot one")
+        + hit(TRUE_WHERE, FAULT_ADDR, 0x12DC0000, POOL_BASE, POOL_BYTES,
+              detail="layer=11 expert=233")
+        + fault(2, "0x124099d0", FAULT_ADDR)                        # true hit, boot 1
+        + "strata generate: boot one continued after the fault\n"
+        + boot("boot two")                      # a second engine start appended to the same file
+        + hit("pool_store:acquire", "0x7f4c9000a000", 0xA000, POOL_BASE, POOL_BYTES)
+        + "strata generate: boot two served 1 read\n"
+        + fault(1, "0x159c0410", "0x7f6646368000")                  # negative, boot 2
+        + "strata generate: boot two ended\n",
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="TRUE HIT",
+        note="two engine starts, two faults judged separately; exit 3 because a true hit exists")
+
+# 6 --------------------------------------------- hex case: a decimal-equivalent print must still compare
+fixture("hex-case",
+        log=boot("one")
+        # the guard prints lowercase, the fault prints UPPERCASE hex
+        + hit(TRUE_WHERE, "0x7f4ca2dc0000", 0x12DC0000, POOL_BASE, POOL_BYTES)
+        + fault(2, "0x124099d0", "0x7F4CA2DC0000"),
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="TRUE HIT",
+        note="0x7f4ca2dc0000 == 0x7F4CA2DC0000 == 140725922103296, compared as integers")
+
+fixture("decimal-case",
+        log=boot("one")
+        # the guard prints the pointer in decimal, the kernel prints it in hex: same address
+        + hit(TRUE_WHERE, str(int(FAULT_ADDR, 16)), 0x12DC0000, POOL_BASE, POOL_BYTES)
+        + fault(2, "0x124099d0", "0x7f4ca2dc0000"),
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="TRUE HIT",
+        note="179967126568960 in decimal and 0x7f4ca2dc0000 in hex compare through int(), never str()")
+
+# 7 ----------------------------------------------------- NUL bytes interleaved with real lines
+fixture("nul-bytes",
+        log=boot("one")
+        + "strata generate: vision reader wrote a partial line\x00\x00\x00\n"
+        + hit(TRUE_WHERE, FAULT_ADDR, 0x12DC0000, POOL_BASE, POOL_BYTES)
+        + "strata generate: junk\x00run of NULs\x00\x00 inside one line\n"
+        + fault(2, "0x124099d0", FAULT_ADDR),
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="TRUE HIT", nul=True,
+        note="7 NUL bytes stripped first; the guard and fault lines still parse")
+
+# 7b -------- a shared log: the pointer that matches lives in ANOTHER boot, so it must not be borrowed
+fixture("cross-segment",
+        log=boot("boot one")
+        + fault(2, "0x124099d0", FAULT_ADDR)            # boot 1 faults, with no guard line of its own
+        + boot("boot two")
+        + hit(TRUE_WHERE, FAULT_ADDR, 0x12DC0000, POOL_BASE, POOL_BYTES)
+        + "strata generate: boot two clean\n",
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="NEGATIVE",
+        note="a hit printed in boot 2 must never answer boot 1's fault; each fault is judged on its "
+             "own segment's guard lines")
+
+# 8a -------------------- an expected seam whose ptr IS the fault address and whose offset reconciles
+fixture("expected-hit",
+        log=boot("one")
+        + hit("pool_store:acquire", FAULT_ADDR, 0x12DC0000, POOL_BASE, POOL_BYTES,
+              detail="layer=5 expert=77")
+        + fault(2, "0x124099d0", FAULT_ADDR),
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="TRUE HIT",
+        note="an expected seam is still a true hit when ptr and pool_base+offset both name the fault")
+
+# 8b ------------ an expected seam whose ptr matches but whose offset does NOT reconcile -> ambiguous
+fixture("expected-ambiguous",
+        log=boot("one")
+        # offset 0x1000 with base 0x7f4c90000000 reconciles to a DIFFERENT address than the ptr field
+        + hit("pool_store:acquire", FAULT_ADDR, 0x1000, POOL_BASE, POOL_BYTES)
+        + fault(2, "0x124099d0", FAULT_ADDR),
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="NEGATIVE",
+        note="expected-seam ptr equality is not a true hit when the offset does not genuinely match; "
+             "the line is listed as AMBIGUOUS, not dropped")
+
+# 8c ---------------------------------------------------------- a fault line with no printed address
+fixture("fault-no-address",
+        log=boot("one")
+        + hit("pool_store:acquire", "0x7f4c9000a000", 0xA000, POOL_BASE, POOL_BYTES)
+        + fault(1, "0x1", "").replace(" on address . Reason: Page not present or supervisor privilege.",
+                                       "")
+        + "\n",
+        runner=ARMED_RUNNER, expected_exit=2, expected_verdict="UNDECIDABLE",
+        note="a fault with no address can be neither a true hit nor a negative; exit 2")
+
+# 7c --------------- the guard aborts at a seam, so the run ends before any kernel fault is printed
+fixture("aborted",
+        log=boot("one")
+        + hit(TRUE_WHERE, FAULT_ADDR, 0x12DC0000, POOL_BASE, POOL_BYTES)
+        + "strata ptr-guard: aborting (STRATA_PTR_GUARD_ABORT=1)\n",
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="ABORTED",
+        note="no fault line because the guard aborted first: exit 3 (a host pointer was caught) but "
+             "NOT 'NO FAULT', and the word is not TRUE HIT because no address was compared")
+
+# 8 ------------------------------------------- a guard line that looks like one but does not parse
+fixture("unparsed",
+        log=boot("one")
+        + hit(TRUE_WHERE, FAULT_ADDR, 0x12DC0000, POOL_BASE, POOL_BYTES)
+        # (a) missing fields entirely
+        + ("strata ptr-guard: HOST POINTER IN DEVICE PATH: where=pool_adapter:blob_parts "
+           "ptr=garbage offset=0xZZ pool_base=%s pool_bytes=%d\n" % (POOL_BASE, POOL_BYTES))
+        # (b) all six fields present, but the numbers are not addresses
+        + ("strata ptr-guard: HOST POINTER IN DEVICE PATH: where=pool_store:acquire "
+           "ptr=not-a-pointer offset=NaN pool_base=?? pool_bytes=lots detail=(x)\n")
+        # (c) a ptr-guard-tagged line of a form this parser does not know
+        + "strata ptr-guard: something new the parser has never seen\n"
+        + fault(2, "0x124099d0", FAULT_ADDR),
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="TRUE HIT",
+        note="every unparsable line is reported with its raw text, never dropped")
+
+
+def build(root):
+    root.mkdir(parents=True, exist_ok=True)
+    index = {}
+    for name, f in FIXTURES.items():
+        log = root / ("%s.engine.log" % name)
+        log.write_bytes(f["log"])
+        entry = {"log": str(log), "expected_exit": f["expected_exit"],
+                 "expected_verdict": f["expected_verdict"], "note": f["note"],
+                 "nul_bytes": f["log"].count(b"\x00")}
+        if f["runner"] is not None:
+            run = root / ("%s.runner.log" % name)
+            run.write_bytes(f["runner"])
+            entry["runner"] = str(run)
+        index[name] = entry
+    (root / "EXPECTED.json").write_text(json.dumps(index, indent=2) + "\n")
+    return index
+
+
+def run(root, index):
+    """Run the analyser over every fixture and check the exit code AND the verdict word."""
+    import subprocess
+    tool = HERE / "guard_verdict.py"
+    bad = 0
+    for name, e in index.items():
+        cmd = ["python3", str(tool), e["log"], "--json", str(root / (name + ".json"))]
+        if e.get("runner"):
+            cmd += ["--runner-log", e["runner"]]
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        verdict = json.loads((root / (name + ".json")).read_text())["verdict"]
+        ok = p.returncode == e["expected_exit"] and verdict == e["expected_verdict"]
+        bad += 0 if ok else 1
+        print("%-20s rc=%-2d exp=%-2d %-12s exp=%-12s %s"
+              % (name, p.returncode, e["expected_exit"], verdict, e["expected_verdict"],
+                 "PASS" if ok else "FAIL"))
+    print("%d fixture(s), %d failure(s)" % (len(index), bad))
+    return 0 if not bad else 1
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", default=str(OUT))
+    ap.add_argument("--run", action="store_true",
+                    help="also run guard_verdict.py over every fixture and check its exit code")
+    a = ap.parse_args()
+    root = pathlib.Path(a.dir)
+    index = build(root)
+    for name, e in index.items():
+        print("%-20s exit %d  %-12s %s" % (name, e["expected_exit"], e["expected_verdict"],
+                                           root / ("%s.engine.log" % name)))
+    print("index: %s" % (root / "EXPECTED.json"))
+    if a.run:
+        print()
+        return run(root, index)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
