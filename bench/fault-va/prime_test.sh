@@ -21,7 +21,14 @@ STOP=bench/ab-v0210/rpcprof/port_ab_stop.sh
 OUT=bench/ab-v0210/rpcprof/out/port-ab-20261123
 LOGD=bench/fault-va/out/logs
 SCRATCH=bench/fault-va/out/prime-test
-ALT=$OUT/corpus/alt58k.ctx323200.bin
+# The alternate corpus must have a DIFFERENT WORD STREAM, not just a different head tag: the
+# generator draws from random.Random(seed) with the same order for every corpus, so a same-size
+# corpus built with the default seed is byte-identical in its body and is served from cache. seed=
+# 1730 makes the words genuinely different (7.0% of body bytes in common, measured), which is what
+# makes a prime at this size a real COLD read.
+ALT_ROOT=bench/fault-va/out/corpus
+ALT=$ALT_ROOT/alt58k-seed1730.ctx323200.bin
+ALT_SEED=1730
 KEY=W8-A-pp-r0
 ARM=A
 
@@ -30,16 +37,18 @@ mkdir -p "$LOGD" "$SCRATCH"
 ELOG=$OUT/logs/$KEY.engine.log
 HLOG=$OUT/logs/$KEY-helper.log
 
+mkdir -p "$ALT_ROOT"
 if [ ! -f "$ALT" ]; then
-  say 'building a head-tagged alternate 58k corpus (same 323,200 B, different bytes)'
-  $PY - "$ALT" <<'PY'
-import pathlib, sys
+  say "building an alternate 58k corpus: same 323,200 B, seed $ALT_SEED (different word stream)"
+  $PY - "$ALT" "$ALT_SEED" <<'PY'
+import pathlib, sys, hashlib
 sys.path.insert(0, "bench/ab-v0210/rpcprof")
 import champions_prepare as cp
-blob = cp.build_paired_prompt("soak-alt", 0, 323200)
+seed = int(sys.argv[2])
+blob = cp.build_paired_prompt("alt58k", 0, 323200, seed=seed)
 assert len(blob) == 323200, len(blob)
 pathlib.Path(sys.argv[1]).write_bytes(blob)
-print("  wrote", sys.argv[1], len(blob), "bytes, head:", blob[:34])
+print("  wrote", sys.argv[1], len(blob), "bytes, head:", blob[:30], "sha", hashlib.sha256(blob).hexdigest()[:16])
 PY
 fi
 ALT_SHA=$(sha256sum "$ALT" | cut -d' ' -f1)

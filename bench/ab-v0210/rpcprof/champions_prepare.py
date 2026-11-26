@@ -236,7 +236,7 @@ def sha256_bytes(blob: bytes) -> str:
     return hashlib.sha256(blob).hexdigest()
 
 
-def build_paired_prompt(work: str, pair: int, ctx: int) -> bytes:
+def build_paired_prompt(work: str, pair: int, ctx: int, seed: int = 1729) -> bytes:
     """Deterministic paired-corpus prompt of EXACTLY ctx bytes, identical for every arm.
 
     The unique identity tag sits at the HEAD of the prompt. That matters: the old
@@ -244,9 +244,24 @@ def build_paired_prompt(work: str, pair: int, ctx: int) -> bytes:
     could be served from the conversation cache. A head tag diverges at token zero,
     which is what actually forces a fresh prefill. No per-arm text appears anywhere,
     so every arm reads byte-identical input.
+
+    WHY `seed` EXISTS (2026-11-26). The word stream is drawn from random.Random(seed) with the
+    same draw order for every corpus, so **at a given ctx there is effectively ONE prompt**: two
+    corpora of the same size differ only in their head tag and their truncation tail. Measured on
+    `pp239k` and a `soak-alt` corpus of the same 323,200 bytes: 323,159 of 323,159 body bytes in
+    common (100 %), and the engine served the "alternate" prompt from cache (58,932 of 58,951
+    tokens reused) because the prefix matched. That makes two things impossible: a prime at a
+    leg's own size (it is always warm, so it never performs the cold first read it is meant to
+    absorb) and any clean test of "is the fault the size or the bytes".
+
+    `seed` is the parameter that breaks the tie. The default is the frozen 1729, so **every
+    existing corpus is byte-identical and no pinned input moves**; a caller that wants genuinely
+    different words at the same size passes another seed, e.g. `seed=1729 + pair`. Such a corpus
+    is a NEW input: it must be pinned, stamped with its seed, and never pooled with a corpus from
+    the frozen stream.
     """
     tag = f"[champs work={work} pair={pair} ctx={ctx}]\n"
-    rng = random.Random(1729)  # same seed and draw order as ab9_driver.build_prompt
+    rng = random.Random(seed)  # default 1729: the same draw order as ab9_driver.build_prompt
     parts = [tag]
     total = len(tag.encode())
     while total < ctx:
