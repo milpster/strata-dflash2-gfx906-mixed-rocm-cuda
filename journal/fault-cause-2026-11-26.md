@@ -247,6 +247,11 @@ four seed-varied cold 58k reads and **faulted on read 1**:
   seam, the last at 8.9 MB, while the fault sits at 11.1 GiB. Any hit at either seam past the fourth is
   invisible, so the run **neither confirms nor refutes** an escaped pool host pointer. The scripted
   verdict is therefore **INCONCLUSIVE — instrument cap**, not NEGATIVE.
+
+  **Label superseded the same evening (window 4):** `guard_verdict.py` tests exact equality, which a
+  copy source that faults mid-blob can never match, so its printed label carries no weight; its
+  "device-VA collision / no host pointer escaped" wording is wrong for the maps reason above. The tool
+  is being corrected. See *Window 4* at the end of this file.
 * **An address inside the `rw-p` pool VMA is host memory.** `bench/fault-va/out/maps/W8-A-pp-r2/last.maps`
   shows device VRAM as *named* mappings in the same address space - the largest `rw-s` mappings are
   9.2 GiB to `/dev/dri/renderD129` and 8.3 GiB to `renderD130`, with `---p` reservations - beside the
@@ -297,3 +302,47 @@ the ranked suspect and cost only thousands of lines per read.
 not, and an instrument that writes ~115k lines can change timing. **Instrumentation effects cannot be
 excluded for this window**, so neither the budget change nor the absence of a fault here is read as
 evidence about the fault.
+
+## Window 4 (uncapped guard, 32 GiB pool): the fault is in pool memory again, and the refill fill is the leading suspect (2026-11-26 19:14, diagnostic — not a measurement)
+
+Boot: the guard build at worktree commit `99b4c361a6` (binary sha
+`58f87c3945381647a126d522838047f812fdb674b4a2ff5e6e33efb8820bd609`), 32 GiB pool
+(`pool_bytes=34359738368`), `STRATA_PTR_GUARD=1` read from the engine's own
+`/proc/1864348/environ`, `STRATA_PTR_GUARD_ABORT` absent, `HSA_USERPTR_FOR_PAGED_MEM=0` present.
+Preserved log: `bench/fault-va/out/diag/logs/ptrguard-W8-A-pp-r0-20261126-191441.engine.log`
+(33,652,757 bytes).
+
+| fact | value |
+|---|---|
+| read 1 (seed 1730) | completed, driver rc 0, no fault, **104,057 guard lines** |
+| read 2 (seed 1731) | **kernel fault**: `Memory access fault by GPU node-2 (Agent handle: 0xf5f54f0) on address 0x7f92a8bc9000. Reason: Page not present or supervisor privilege.` |
+| pool base as printed | `pool_base=0x7f8fa0e00000` → fault offset `0x307dc9000` = 13,016,797,184 bytes = **12.12 GiB** |
+| guard lines, whole boot | **179,124** |
+| exact matches between a guard `ptr` and the fault address | **0** |
+| seam mix | `pool_store:acquire` 154,127; `generate:refill.lease_fill` 15,434; `pool_adapter:blob_stable` 9,467; `pool_adapter:note_async_read` 96; all other seams (`plan.ptr/ptr2/staging`, every `device_alias`, `pin_blobs.register`, the peer and remote fills) **0** |
+| last 10 lines before the fault | **all `generate:refill.lease_fill`**, layer 47, experts 190, 194, 202, 203, 204, 205, 206, 207, 209, 210. The final line: `ptr=0x7f92a8baa000 offset=13016670208 detail=layer=47 expert=210 slot=1943 fill=queued_staged` |
+| fault against that pointer | **126,976 bytes above** it |
+| nearest other guarded pointers | 94,208 bytes below (`pool_store:acquire`, layer=12 expert=223) and 77,824 bytes above (`pool_store:acquire`, layer=32 expert=346) |
+
+**Established.** The fault is in **host pool memory**, for the fifth time (offsets so far: 14.3, 21.7,
+~21.5, 11.1, 12.12 GiB). `HSA_USERPTR_FOR_PAGED_MEM=0` was set in this run and the GPU still faulted on
+pool memory, so that setting does not keep the GPU from reading the pool directly.
+
+**Not established.** That the faulting access was the refill copy of that blob. The guard line does not
+record the blob length, so containment cannot be shown from this log; the copies are asynchronous, so the
+last line before the fault need not be the faulting one; and this is one sample. It is the **leading
+suspect**, not the cause.
+
+**Why exact equality cannot decide this:** guarded pointers are blob starts, and a copy that faults
+mid-blob is never equal to one. The tool printed `NEGATIVE`; that label, and the "device-VA collision /
+no host pointer escaped" wording it carries, are superseded here for that reason and for the maps reason
+already recorded above. The tool is being corrected.
+
+**Harness incident (factual).** This run's closing summary was lost to
+`diag_boot.sh: line 1379: syntax error near unexpected token '('` because the script was edited on disk
+(commit `7873378c58`) while the run was in flight. The engine log had already been preserved and the stop
+by pid completed; the box was clean afterwards. **Rule: a script is frozen while a window runs from it.**
+
+**Next steps (one line each).** The guard is being changed to record the copy length, so containment can
+be tested. Then a serialization test (`AMD_SERIALIZE_COPY=3`, `AMD_SERIALIZE_KERNEL=3`) to separate a
+lifetime race from a deterministic bad access.
