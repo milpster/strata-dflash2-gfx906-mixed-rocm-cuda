@@ -63,7 +63,11 @@ RULES THIS FILE KEEPS, because the window it is spent on cannot be repeated:
     lines the analysis REFUSES (SEGMENTATION FAILED, exit 2) rather than merge boots.
   * Expected-seam wheres are listed, counted and marked, never dropped:
         pool_adapter:*      pool_store:acquire      expert_source:fetch.src
-        generate:pin_blobs.register
+        generate:pin_blobs.register                 conversation:*
+    A conversation:<site> line is a conversation-cache copy operand (role=src|dst, buf=<name>,
+    bytes=<n>).  An exact ptr match there is an expected-seam match, never TRUE HIT; an address
+    inside its recorded range is CONTAINED, naming the site and role.  in_pool=0 does not exclude
+    a line: an out-of-pool operand is exactly the interesting case.
   * Anything that looks like a guard line but does not parse is reported as UNPARSED with its raw
     text.  A fault line with no address, or a bare 'GPU reset', is CRASH/UNDECIDABLE - never NO
     FAULT, because the run did not complete.
@@ -132,7 +136,10 @@ ENGINE_STARTED = "engine started:"          # one per engine start (serve/server
 DELIM = "file tier (experts.bin)"           # printed once per engine start; the older marker
 
 EXPECTED_EXACT = ("pool_store:acquire", "expert_source:fetch.src", "generate:pin_blobs.register")
-EXPECTED_PREFIX = ("pool_adapter:",)
+# conversation:<site> lines are the conversation-cache copy operands (role=src|dst buf=<name>
+# bytes=<n>).  They are legitimate host handoffs like the others: an exact ptr match there is not
+# an unexpected seam, and an address inside their recorded range is CONTAINED.
+EXPECTED_PREFIX = ("pool_adapter:", "conversation:")
 
 HEX = "0123456789abcdefABCDEF"
 
@@ -267,6 +274,8 @@ class Hit:
                 "range_end_hex": None if self.end is None else "0x%x" % self.end,
                 "layer": self.kv().get("layer"), "expert": self.kv().get("expert"),
                 "slot": self.kv().get("slot"),
+                "role": self.kv().get("role"), "buf": self.kv().get("buf"),
+                "in_pool": self.kv().get("in_pool"),
                 "expected_seam": is_expected(self.where),
                 "expected_because": expected_reason(self.where)}
 
@@ -396,10 +405,12 @@ def judge(fault, hits, arming_state, segment_caps=0, log_has_bytes=False, seg_ha
         elif named and exp:
             # A known host handoff is never the culprit, however exactly it matches.  It is still
             # listed, and its bytes= range still counts for containment below.
+            extra = " ".join("%s=%s" % (k, h.kv()[k]) for k in ("role", "buf", "in_pool")
+                             if h.kv().get(k))
             expected_matches.append({"hit": h, "reason":
-                                     "EXPECTED SEAM (%s): ptr equals the fault address%s, but an "
+                                     "EXPECTED SEAM (%s%s): ptr equals the fault address%s, but an "
                                      "expected seam never scores a TRUE HIT"
-                                     % (expected_reason(h.where),
+                                     % (expected_reason(h.where), " " + extra if extra else "",
                                         " and pool_base+offset reconciles"
                                         if bad is None else " though " + bad)})
         elif named:
@@ -437,9 +448,11 @@ def judge(fault, hits, arming_state, segment_caps=0, log_has_bytes=False, seg_ha
         fault.verdict = "CONTAINED"
         fault.why = ("a guarded copy-source range contains the fault address: guard line %d "
                      "(where=%s, ptr=%s, bytes=%d) was printed before the fault and covers "
-                     "[0x%x, 0x%x); the fault address is %d bytes into that range (detail=%s)"
+                     "[0x%x, 0x%x); the fault address is %d bytes into that range (detail=%s)%s"
                      % (h.line, h.where, fmt_addr(h.ptr), h.bytes, h.ptr, h.end,
-                        nearest["offset_in_range"], h.detail))
+                        nearest["offset_in_range"], h.detail,
+                        ("; role=%s buf=%s" % (h.kv().get("role"), h.kv().get("buf")))
+                        if h.kv().get("role") or h.kv().get("buf") else ""))
         if len(containments) > 1:
             fault.why += (". %d containing line(s) in all; the last printed before the fault is "
                           "marked nearest-preceding" % len(containments))
@@ -970,7 +983,8 @@ def print_report(rep):
         if f["containments"]:
             w("     containing ranges printed before the fault (* = nearest preceding):\n")
             for c in f["containments"]:
-                kv = " ".join("%s=%s" % (k, c[k]) for k in ("layer", "expert", "slot") if c.get(k))
+                kv = " ".join("%s=%s" % (k, c[k]) for k in
+                              ("layer", "expert", "slot", "role", "buf", "in_pool") if c.get(k))
                 w("       %s line %d  where=%s  ptr=%s  bytes=%d  range=[%s, %s)  fault is "
                   "%d bytes into it  %s\n"
                   % ("*" if c["nearest_preceding"] else " ",

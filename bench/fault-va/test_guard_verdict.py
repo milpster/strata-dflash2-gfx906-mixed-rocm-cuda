@@ -248,6 +248,45 @@ fixture("no-bytes-old-format",
         note="old-format log: the guard line is a blob start with no copy length, so containment "
              "cannot be tested - neither confirmed nor excluded")
 
+# 32a ---- conversation:<site>: an exact ptr match there is an expected seam, never TRUE HIT
+fixture("conversation-exact",
+        log=boot("one")
+        + hit("conversation:kv_save", FAULT_ADDR, 0x12DC0000, POOL_BASE, POOL_BYTES,
+              detail="role=src buf=kv_cache in_pool=1")
+        + fault(2, "0x124099d0", FAULT_ADDR),
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="UNRESOLVED",
+        expect={"faults.0.ambiguous_lines.0.expected_seam": True,
+                "faults.0.matched_lines": [], "faults.0.containments": []},
+        note="conversation: is an expected seam: exact ptr equality is listed, not scored as a "
+             "TRUE HIT; with no bytes= the containment test cannot run")
+
+# 32b ---- conversation:<site>: an address inside its recorded range is CONTAINED, site named
+fixture("conversation-contained",
+        log=boot("one")
+        + hit("conversation:kv_load", "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="role=dst buf=kv_cache in_pool=1", copy_bytes=0x80000)
+        + fault(2, "0x124099d0", "0x7f4ca2dc0000"),   # 0x40000 into the range
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="CONTAINED",
+        expect={"faults.0.containments.0.where": "conversation:kv_load",
+                "faults.0.containments.0.role": "dst",
+                "faults.0.containments.0.buf": "kv_cache",
+                "faults.0.containments.0.offset_in_range": 0x40000},
+        note="a conversation-cache copy operand contains the fault address: CONTAINED, site+role "
+             "named, offset inside the range reported")
+
+# 32c ---- an in_pool=0 operand still participates: out-of-pool is the case that matters
+fixture("conversation-out-of-pool",
+        log=boot("one")
+        + hit("conversation:kv_restore", "0x7f6646360000", 0x0, "0x7f6600000000", POOL_BYTES,
+              detail="role=src buf=restore_scratch in_pool=0", copy_bytes=0x20000)
+        + fault(1, "0x159c0410", "0x7f6646368000"),
+        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="CONTAINED",
+        expect={"faults.0.containments.0.where": "conversation:kv_restore",
+                "faults.0.containments.0.in_pool": "0",
+                "faults.0.containments.0.offset_in_range": 0x8000},
+        note="in_pool=0 must not exclude the line: an out-of-pool copy operand containing the "
+             "fault address is CONTAINED")
+
 # 19 ------- the upper bound is EXCLUSIVE: addr == ptr + bytes is outside the range
 fixture("contained-boundary",
         log=boot("one")
