@@ -17,13 +17,25 @@ Design notes, each from a defect this harness has already hit:
     check still apply;
   * it reports "no fault" honestly: a clean boot is a data point, not a failure of the probe.
 
-Usage: fault_maps_probe.py --window W8 --only W8-A-pp-r2 [--timeout-s 2700]
+The --only key is a BOOT KEY, and boot keys belong to measurement windows. This probe therefore
+computes the scheduled-key set itself from the same source of truth fault_catch.sh uses (the
+contract's WINDOWS and each window's legs.schedule through pc.boot_key) and refuses a scheduled key
+by default - the 2026-11-26 16:11 live-tree boot was driven through this probe's independent --only.
+--allow-window-key mirrors the runner's flag and is passed through to an explicit --runner-cmd.
+
+Usage: fault_maps_probe.py --window W8 --only W8-A-pp-r2 [--timeout-s 2700] [--allow-window-key]
 Exit: 3 = fault caught and classified, 0 = boot finished with no fault, 4 = could not observe,
-      2 = usage / runner start failed.
+      2 = usage / runner start failed / window-key guard refused.
 """
 import argparse, json, os, re, signal, subprocess, sys, time
 
 ROOT = "/mnt/srcds/Strata"
+CONTRACT_DIR = os.path.join(ROOT, "bench/ab-v0210/rpcprof")
+# The SHAPE half of fault_catch.sh's window_key_guard, copied verbatim from window_key_role there.
+# Only names the contract has not declared yet need it; the scheduled set itself is never derived
+# from this pattern - it comes from the contract and the schedule (see window_key_role below), which
+# is the same source fault_catch.sh reads, so the two cannot drift.
+WINDOW_SHAPE_RE = re.compile(r"^W\d+[a-z]?-[AB]-[A-Za-z0-9]+-r\d+$")
 OUT = os.path.join(ROOT, "bench/ab-v0210/rpcprof/out/port-ab-20261123")
 FAULT_RE = re.compile(r"Memory access fault by GPU node-(\d+).*?on address (0x[0-9a-fA-F]+)")
 MAP_RE = re.compile(r"^([0-9a-f]+)-([0-9a-f]+)\s+(\S{4})\s+([0-9a-f]+)\s+(\S+)\s+(\d+)\s*(.*)$")
@@ -31,6 +43,67 @@ MAP_RE = re.compile(r"^([0-9a-f]+)-([0-9a-f]+)\s+(\S{4})\s+([0-9a-f]+)\s+(\S+)\s
 
 def say(msg):
     print("[%s] %s" % (time.strftime("%H:%M:%S"), msg), flush=True)
+
+
+def window_key_role(key):
+    """(role, window) for 'key' - the SAME derivation fault_catch.sh's window_key_role makes.
+
+    role is pilot/warmup/claim for a boot the contract's schedule declares (pc.boot_key over
+    legs.schedule for every window in port_ab_contract.WINDOWS), 'shape' for a window-shaped name
+    no declared schedule holds, 'none' for anything else and 'error' when the contract cannot be
+    read. Imported, not parsed: a window called W10, a new boot group or a new rep in the schedule
+    is covered without touching this probe. Fails closed, like the runner.
+    """
+    if CONTRACT_DIR not in sys.path:
+        sys.path.insert(0, CONTRACT_DIR)
+    try:
+        import port_ab_contract as C
+        import port_ab_legs as L
+        import port_ab_configs as pc
+        for window in C.WINDOWS:
+            for row in L.schedule(window):
+                if pc.boot_key(window, row["arm"], row["rep"], row["boot"]) == key:
+                    role = "pilot" if row.get("pilot") else "warmup" if row.get("warmup") else "claim"
+                    return role, window
+    except Exception:
+        return "error", None
+    if WINDOW_SHAPE_RE.match(key):
+        return "shape", None
+    return "none", None
+
+
+def window_key_guard(key, allow_window_key, runner_cmd):
+    """Refuse a measurement window's boot key before anything is started. True = refused.
+
+    A diagnostic must not write over a measurement window's records, evidence, boot record or run
+    state, and an absent artefact is not permission to create one. --allow-window-key is the one
+    deliberate override, mirroring fault_catch.sh. With --runner-cmd the probe cannot assume the
+    command enforces the guard, so it refuses here itself rather than trusting it to.
+    """
+    if allow_window_key:
+        return False
+    role, declared = window_key_role(key)
+    if role in ("pilot", "warmup", "claim"):
+        say("REFUSED: %s is measurement window %s's %s boot." % (key, declared, role))
+        say("  A diagnostic must not write over a measurement window's records, evidence, boot")
+        say("  record or run state, and an absent artefact is not permission to create one.")
+        say("  A diagnostic needs its own key (e.g. DIAG-A-pp-r0); pass --allow-window-key to")
+        say("  drive this window boot deliberately.")
+        if runner_cmd:
+            say("  Refused at the probe, before anything started: with --runner-cmd the probe")
+            say("  cannot assume the command enforces the window-key guard, so it does not hand")
+            say("  it a scheduled key by default.")
+        return True
+    if role == "shape":
+        say("REFUSED: %s is shaped like a window boot key but is in no declared window's" % key)
+        say("  schedule. A diagnostic needs its own key; if this is a new window, declare it in")
+        say("  port_ab_contract.WINDOWS first, or pass --allow-window-key deliberately.")
+        return True
+    if role == "error":
+        say("REFUSED: cannot read the window contract/schedule, so cannot prove %s is not a" % key)
+        say("  measurement window key. Pass --allow-window-key to run it anyway.")
+        return True
+    return False
 
 
 def find_engine_pids():
@@ -174,6 +247,10 @@ def main():
                          "which mapping an address belongs to, so unrelated RSS is not a confounder "
                          "(it would be for a speed leg).")
     ap.add_argument("--note", default="", help="why any waiver was made; recorded in the verdict")
+    ap.add_argument("--allow-window-key", action="store_true",
+                    help="permit a key that is a scheduled boot of a declared measurement window "
+                         "(or looks like one). Passed through to an explicit --runner-cmd so both "
+                         "layers agree. Refused by default: a diagnostic needs its own key.")
     ap.add_argument("--runner-cmd", default=None,
                     help="shell command to run instead of the window runner (e.g. fault_catch.sh 6). "
                          "It must boot the engine itself; --only still names the key whose log and "
@@ -181,6 +258,11 @@ def main():
     a = ap.parse_args()
 
     key = a.only
+    # Refuse before any directory, log-size read or runner start: a scheduled key is a measurement
+    # window's boot, and this probe's --only is independent of the runner's positionals.
+    if window_key_guard(key, a.allow_window_key, a.runner_cmd):
+        return 2
+
     engine_log = os.path.join(OUT, "logs", key + ".engine.log")
     runner_log = os.path.join(ROOT, "bench/fault-va/out/logs", key + "-probe-runner.log")
     maps_dir = os.path.join(ROOT, "bench/fault-va/out/maps", key)
@@ -193,6 +275,11 @@ def main():
     if a.runner_cmd:
         import shlex
         cmd = shlex.split(a.runner_cmd)
+        # Mirror, do not re-implement: the runner that has this flag (fault_catch.sh) sees it too.
+        # If it still refuses, the probe does not retry or fall back - it watches the runner exit
+        # and takes its return code as the outcome.
+        if a.allow_window_key and "--allow-window-key" not in cmd:
+            cmd.append("--allow-window-key")
     else:
         cmd = [os.path.join(ROOT, "bench/fault-va/w_knobs.sh"), a.window, "--only", key]
         if a.waive_nonengine:
