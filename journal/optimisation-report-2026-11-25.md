@@ -262,15 +262,26 @@ Three conclusions, and they remove three earlier suspects:
 
 ---
 
-## 8. PENDING and blocked
+## 8. State of every item — what is ready, and what it waits on
 
-| # | Item | Blocker |
-|---|---|---|
-| P1 | W4 cells 3–4 **with `--server-arm`** | prerequisite 0: a non-engine process ≥ 2 GiB is **unwaivable** (`port_ab_prereq0.py`); on this box that is the agent host's own MCP python at 2.03 GiB. Stopping it is an **operator decision** |
-| P2 | W3s span pair (`dec144k-spans`, `pp239k-spans`, 2 warmups per arm) | same gate |
-| P3 | Restore/continuation-path instrumentation | not started; needs engine work |
-| P4 | 144k noise floor (action 3) | same gate |
-| P5 | `max_tokens 2048` TG leg (action 2) | same gate |
+Everything below needs the GPU to itself, which means **prod down**. Nothing here waits on code
+any more, except where the "waits on" column says so.
+
+| # | Item | Ready? | Waits on |
+|---|---|---|---|
+| A1 | **`MALLOC_ARENA_MAX=8` on one A-engine + port-server boot** (rank 1) | **yes** — one boot, one env export, no build | prod down |
+| A2 | ttft3 with `STRATA_TRACE=1` (`W2t`) | contract + runner done, verified additive-only | pinning the `W2t` keys, then prod down |
+| A3 | TG at 2,048 tokens (`W3t`) | contract + runner done; cap reaches 2048, floor still 1000 | pinning the `W3t` keys, then prod down |
+| A4 | 144k noise floor | runner done and guarded | the `W5` window must be declared, then prod down |
+| A5 | B short shapes to n=3 | runner done and guarded | the `W2b` window must be declared, then prod down |
+| A6 | 58k fault re-check | blocked | **the `HSA_USERPTR_FOR_PAGED_MEM` decision** — operator's |
+| A7 | `STRATA_EXPERT_I8=0` / `--no-trim-stage-weights` | blocked | a declared window variant (the existing `VARIANTS` mechanism), then prod down |
+| — | **W4 cells 3–4** | **done 2026-11-26** | — |
+| — | **W3s span pair** | **done, but no claim leg** — A r1 faulted, B r1 was refused by the gate | a re-run, which waits on A6 |
+| — | **restore-path instrumentation** | **not needed** — `STRATA_TRACE` already prints the decomposition; see §3 | — |
+
+The order the queue runs in is in `journal/measurement-queue-2026-11-26.md`, with the prod-down
+boundary and the four pre-window conditions written out.
 
 ---
 
