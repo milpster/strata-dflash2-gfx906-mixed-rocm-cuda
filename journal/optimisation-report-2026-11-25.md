@@ -304,7 +304,7 @@ Three conclusions, and they remove three earlier suspects:
 | 2 | ~~Run one ttft3 pair with `STRATA_TRACE=1`~~ **done 2026-11-26** | the gap is the per-turn batched re-read: A 6.16/6.07 s against B 2.76/2.66 s, i.e. ~2.2× on one step, with checkpoints and windows negligible | done | **the next question is why A's re-read is 2.2× slower** — a prefix re-read of the same 2,052 tokens; the candidates are the same class as §1's pairing effect (server-side per-token work), not the parking path |
 | 3 | **A `max_tokens 2048` leg** — **run 2026-11-26, floor cleared, claim sample lost to the fault** | | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule. The 2,048 cap works — the warmup boot generated **1,536 tokens at 30.6 tok/s**, the first legitimate TG measurement on this box — but **both claim boots then hit the XDMA GPU fault** at 58k, so there is still no claim-sample TG rate | done | the cap is proven; the 58k shape is not measurable until `HSA_USERPTR_FOR_PAGED_MEM=0` reaches the harness configs |
 | 4 | ~~Establish the 144k noise floor~~ **done 2026-11-26 (W5)** | 4 claims/arm interleaved in a 1.9–2.2 GiB band: A 256.20 (spread 2.07 %), B 251.30 (1.27 %), delta −1.91 % **inside A's noise** | done | **no arm effect at 144k**, and both arms are ~20 % below W2's rates at *lower* swap — so the box/session state, not memory, sets the absolute level |
-| 5 | **3 more B short boots** (pp2k/pp8k/ttft3) | B is n=1 there; the +13.6…15.7 % is a lead from one boot | 3 boots | a 3 v 3 descriptive range |
+| 5 | ~~3 more B short boots~~ **done 2026-11-26 (W2b)** | B is now n=3 on pp2k/pp8k and 2 v 2 on ttft3, interleaved with A in one session. **ttft3 is the one equal-count shape: A 23.16 s against B 15.66 s, −32.40 %**, with ranges 23.14–23.18 and 15.64–15.67 — the tightest and largest effect in the whole dataset. pp2k/pp8k read B faster (≈84/182 against A's ≈72/161) but their counts are unequal (A=4, B=3) because one B boot was killed by a GPU reset, so the runner refuses to print a delta there | done | **B's short-shape and TTFT advantage is real and reproducible**; the pp2k/pp8k *sizes* remain descriptive |
 | 6 | **`STRATA_EXPERT_I8=0` on B, at 2k/8k and 144k** | isolates the kernel axis; pass criterion is the `48 of 48 layers` line changing | 2 boots, no build | the kernel half |
 | 7 | **`--no-trim-stage-weights` on B, at 144k** | isolates the residency axis, which matters at long context — not at 2k where it cannot show | 1 boot, no build | the residency half |
 | 8 | ~~Helper swap leg~~ **closed — not worth a boot** | the two helpers are protocol-compatible (`kProtoVersion=2`, the wire headers byte-identical across lineages, no rebuild needed), and their telemetry on the same 144k shape is indistinguishable: identical 6.83 GiB fill, **0 timeouts, 0 CPU fallbacks** on all four legs, and prompt claims of 0.0996 % (A) vs 0.1392 % (B) of expert rows. A helper bounded at ≤0.14 % cannot explain a −26.8 % pairing penalty | a 3-boot check exists (~40 min) and its expected result is a null | nothing worth deciding |
@@ -367,9 +367,15 @@ boundary and the four pre-window conditions written out.
 
 ## What this report cannot support
 
-1. **No engine attribution at 144k.** The between-arm delta is inside the noise and the swap
-   confound, and the one clean same-server pairing (n=1 each) points the other way.
-2. **No decoded-rate claim of any kind** until a leg clears 1,000 generated tokens.
+1. **No arm effect at 144k, measured not assumed.** W5 put 4 claims per arm in a 1.9–2.2 GiB
+   swap band: A median 256.20 (spread 2.07 %), B 251.30 (1.27 %), delta −1.91 % — inside A's own
+   spread. Both arms also run ~20 % below W2's rates at *lower* swap, so W2's absolute numbers
+   cannot be compared with tonight's at all.
+2. **No claim-sample TG rate yet.** A leg has cleared the floor (1,536 tokens at 30.6 tok/s), so
+   the cap works, but the 58k shape faults without the promoted environment fix.
 3. **No confirmation.** Nothing here has the sample size for p < 0.05; every comparison is a
    direction.
-4. **No mechanism for the inter-turn gap.** The cost is measured; the cause is not.
+4. ~~No mechanism for the inter-turn gap.~~ **Resolved 2026-11-26:** it is the per-turn batched
+   conversation re-read (A 6.16/6.07 s against B 2.76/2.66 s), measured with `STRATA_TRACE`.
+   What remains unknown is why A's re-read is ~2.2× slower, which is the same class of question as
+   the decode penalty — and the allocator explains only part of that.
