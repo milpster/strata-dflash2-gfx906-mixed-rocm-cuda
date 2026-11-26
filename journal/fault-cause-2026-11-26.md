@@ -142,7 +142,7 @@ the mapping's size. Reading that code (`pool_expert_store.cpp`, 303 lines, and
 have a gap.** The GPU is not supposed to dereference pool addresses at all — the pool is a host-side
 blob cache that bytes are copied *from*. A fault at an address inside it therefore means a pointer into
 host memory reached a kernel where a device pointer was expected: either a host base was used to compute
-a device address, or a stale/host pointer was passed through the PCIe/al  ias path.
+a device address, or a stale host pointer was passed through the PCIe alias path.
 
 With `xnack-` such an address can neither be faulted in nor retried, so the failure is immediate and
 final — which is exactly the observed signature.
