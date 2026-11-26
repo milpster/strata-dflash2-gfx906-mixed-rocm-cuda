@@ -22,21 +22,21 @@ boot costs its full boot+leg time (~2 min at 144k, ~6 min at 58k) and is already
 | # | option | what it costs | effect on sample validity |
 |---|---|---|---|
 | **A** | **Accept it and budget for it** — declare one spare rep per arm on 58k windows | nothing to build; a 6-boot window becomes 8 | **clean.** Void boots are void, never quietly retried. The only change is planned cost |
-| **B** | ~~Prime at the leg's own size~~ **withdrawn 2026-11-26** | **it cannot work**: a prime from the same corpus is necessarily **warm** (58,932 of 58,951 tokens reused — the generator emits one word stream per byte size), so it never performs the cold first read it was meant to absorb | n/a — a real prime needs a different word stream, i.e. a new generator seed and a new window (D2) | (`b58_loop.sh`, one engine pid, 63 min), which is precisely "the second read of a size is safe". The prime must match the leg's size — a warmup at another size does not protect it, as W3s showed |
+| **B** | **Prime with a seed-varied corpus** (a same-seed corpus is warm and useless): serve one throw-away cold 58k read, then the measured leg | +1 cold 58k read per boot (~4 min) | **viable, tested n=1**: with `seed=1730` the prime was genuinely cold (`58400 tokens = 0 reused`, 235,575 ms) and the measured `pp239k` read was cold too (`58423 tokens = 0 reused`, 292,168 ms), both fault-free in one boot. Against a 14 % per-boot rate that is consistent with priming, not proof of it — it needs several boots |
 | **C** | **Extend the env harness-wide** | re-pins all 87 configs | **bad.** It buys no measured 58k benefit (above) and it invalidates the byte-identical invariant every completed window's evidence relies on |
 | **D** | **Chase the mechanism** — the env is not it; the shape is | open-ended engine work | neutral; worth doing eventually, not to unblock measurement |
 
 ## Recommendation
 
-**A now, D2 if you want the fault explained, C not at all. B is withdrawn.**
+**B is back on the table (tested n=1); A is the no-work default; D2 explains the fault; C stays rejected.**
 
-Reasoning, briefly: **A** costs nothing, is honest, and needs no new work — a void boot is void and
-the only change is planned cost. **B** was the attractive mechanism and the run of 2026-11-26 killed
-it: a prime from the same corpus is warm by construction, so it cannot absorb a cold first read.
-**D2** — a corpus with a genuinely different word stream, so a real prime or a clean size-vs-corpus
-test becomes possible — is the only route that could both explain and remove the fault; it is a new
-window plus a seed parameter, not a research project. **C** stays rejected: no measured 58k benefit,
-and it would invalidate every existing pin.
+Reasoning, briefly: **B** now has one clean boot behind it — a genuinely cold seed-varied 58k prime
+followed by a cold measured read, both fault-free — which is the mechanism that could remove the
+fault rather than budget for it; it needs a few more boots before anyone relies on it. **A** costs
+nothing and is honest, and remains the fallback for any window that must run today. **D2** is now
+implemented (`build_paired_prompt(seed=...)`, default frozen at 1729, all five corpora byte-identical)
+and is what makes B possible at all. **C** stays rejected: no measured 58k benefit, and it would
+invalidate every existing pin.
 
 ## What is already in place for either choice
 

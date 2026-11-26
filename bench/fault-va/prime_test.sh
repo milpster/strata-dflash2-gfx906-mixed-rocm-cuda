@@ -82,12 +82,29 @@ leg() {
     --ctx 323200 --prompt-file "$corpus" --prompt-sha256 "$sha" --max-tokens 1024 \
     --out "$SCRATCH" --elog "$ELOG" --hlog "$HLOG" \
     --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$ep" 2>&1 | tail -1
-  # A leg's reused count decides whether it measured anything. The first version of this script
-  # read only the rate and concluded 'a second read of the same size is safe' from THREE WARM
-  # legs (58,932 / 58,418 / 58,934 tokens reused). A warm leg is not a cold read and cannot
-  # support any conclusion about first touch.
-  reused=$(tr -d '\000' < "$ELOG" | grep -a 'prompt [0-9]* tokens = ' | tail -1 | sed -n 's/.*= \([0-9]*\) reused.*/\1/p')
-  tr -d '\000' < "$ELOG" | grep -a 'prompt [0-9]* tokens = ' | tail -1 | sed 's/^/    judge: /' | cut -c1-140
+  # A leg's reused count decides whether it measured anything, and it MUST be read from that leg's
+  # own record window. The engine log is one file per boot key, appended across boots and across
+  # legs, so "the last judge line in the file" belongs to whatever ran last - in the run of
+  # 2026-11-26 that made this script report BOTH legs WARM when both were cold (0 reused, 235.6 s
+  # and 292.2 s of read). Same defect class as the shared-log reads the harness has hit before.
+  local rec="$SCRATCH/$ARM-$name.json"
+  read -r reused judge <<<"$($PY - "$rec" <<'PY'
+import json, re, sys
+try:
+    d = json.load(open(sys.argv[1]))
+    s, e = d.get("elog_start"), d.get("elog_end")
+    blob = open(d["elog"], "rb").read().replace(b"\0", b"").decode("utf-8", "replace")
+    seg = blob[s:e] if isinstance(s, int) and isinstance(e, int) else ""
+except (OSError, ValueError):
+    print("missing no-record"); raise SystemExit(0)
+m = re.search(r"prompt (\d+) tokens = (\d+) reused \+ (\d+) read in (\d+) ms", seg)
+if not m:
+    print("missing no-judge-line"); raise SystemExit(0)
+print(m.group(2), seg[max(0, m.start()):m.end()])
+PY
+)"
+  say "    judge: ${judge:-none}"
+  reused=${reused:-missing}
   if tr -d '\000' < "$ELOG" | grep -qa 'Memory access fault'; then
     say '    FAULT in this boot'; return 1
   fi

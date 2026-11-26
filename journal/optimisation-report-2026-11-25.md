@@ -413,13 +413,27 @@ consistent with "only the first read of a size is at risk" (ten reads, one risk,
 **and** with "the boot's first cold read is at risk, whatever its size" — both predict 10/10 at
 p ≈ 0.86. It separates nothing.
 
-**And "prime at the leg's own size" cannot work, which the attempted test established.** A prime
-built from the same corpus is served **warm** — 58,932 of 58,951 tokens reused in the run of
-2026-11-26 — because the generator emits **one word stream per byte size** (seed 1729, same draw
-order), so the "different" corpus shares its body byte for byte and the engine matches the prefix.
-A warm prime is not a cold first read and cannot absorb the risk it was meant to absorb. In that
-same boot the one **genuine** cold 58k read (`0 reused`, 294,738 ms) completed cleanly at
-198.2 tok/s — a single clean boot, which against a 14 % rate decides nothing.
+**A prime needs a corpus with a different WORD STREAM, and with `seed` it has one — tested
+2026-11-26.** A prime built from a same-seed corpus is served **warm** (58,932 of 58,951 tokens
+reused) because the generator emits one word stream per byte size; it never performs the cold read
+it is meant to absorb. With `seed=1730` the words genuinely differ (7.0 % of body bytes in common),
+and one boot then delivered two **cold** 58k reads:
+
+| leg | its own judge line | read |
+|---|---|---|
+| prime, `alt58k` seed 1730 | `58400 tokens = 0 reused + 58400 read` | **235,575 ms** |
+| measured, `pp239k` | `58423 tokens = 0 reused + 58423 read` | **292,168 ms** |
+
+Both completed with **no fault**, in one boot. So a cold first read of a size, followed by another
+cold read of the same size, is possible — which is exactly what option B needs. **n = 1 boot**, and
+against a 14 % per-boot rate that is consistent with priming rather than proof of it: a repeat
+would need several boots to mean anything.
+
+**Method note, because it nearly produced the opposite conclusion:** this test's first verdict was
+"both legs WARM, INCONCLUSIVE". It was reading the last judge line of the boot's *shared, appended*
+engine log, which belongs to whatever ran last, not to the leg under test. Read from each leg's own
+record window, both were cold. The harness has now hit this defect four times; every reader must
+take the leg's recorded byte window.
 Across the whole box the same asymmetry shows: 12 faults on the order of 76 boots, but only
 **2 in 213 completed requests (0.9 %)**.
 
