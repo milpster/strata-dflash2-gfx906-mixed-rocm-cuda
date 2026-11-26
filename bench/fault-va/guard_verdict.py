@@ -7,6 +7,9 @@ pool-range pointer it sees on a device path:
     strata ptr-guard: HOST POINTER IN DEVICE PATH: where=%s ptr=%p offset=%llu pool_base=%p pool_bytes=%llu detail=%s
     strata ptr-guard: expected seam where=%s capped at %u lines (a known host handoff); further hits are counted, not printed
     strata ptr-guard: aborting (STRATA_PTR_GUARD_ABORT=1)
+    strata ptr-guard: repeated: where=%s offset=0x%llx ptr=%p hits=%llu
+    strata ptr-guard: dedup summary: distinct where+offset=%zu reused=%llu suppressed_hits=%llu ceiling_reached=%d ceiling_skips=%llu
+    strata ptr-guard: dedup ceiling of %zu distinct offsets reached: NEW offsets are no longer printed, this seam's output is a LOWER BOUND
 
 and the kernel reports a fault as
 
@@ -71,19 +74,40 @@ RULES THIS FILE KEEPS, because the window it is spent on cannot be repeated:
   * Each fault gets a CONTEXT block: the last five guard lines printed before it, each with its
     signed distance from the fault address (positive = the pointer is below the address), and the
     seam mix of its boot.
+  * The guard's own dedup output is recognised, not parsed as damage: 'repeated:' lines are counted
+    per where as repeats (never hit candidates), the 'dedup summary:' is read, and the ceiling
+    notice is named.  Only a genuinely unknown ptr-guard form is reported UNPARSED.  Printed counts
+    are DISTINCT offsets, so repeats are reported beside them.
+  * With --manifest every fill-boundary line carrying layer= and bytes= is checked against the
+    manifest's blob_bytes for that layer.  The result is LENGTHS MATCH MANIFEST or LENGTH MISMATCH;
+    a mismatch exits 2 unless the fault verdict is already stronger (3).  A line with layer= but no
+    bytes= is UNCHECKED, never a mismatch.
+  * The guard's own dedup output is recognised, not parsed as damage: 'repeated:' lines are counted
+    per where as repeats (never as hit candidates), the 'dedup summary:' is read, and the ceiling
+    notice is named.  Only a genuinely unknown ptr-guard form is reported UNPARSED.  A 'repeated:'
+    line means the offset was already printed once, so printed counts are DISTINCT offsets and the
+    repeats are reported beside them.
+  * With --manifest, every fill-boundary line that carries layer= and bytes= is checked against the
+    manifest's blob_bytes for that layer (native_experts.txt: field 1 layer, field 5 blob_bytes,
+    '#' comments).  The result is LENGTHS MATCH MANIFEST or LENGTH MISMATCH; a mismatch invalidates
+    the containment premise, so it exits 2 unless the fault verdict is already stronger (3).  Lines
+    with layer= but no bytes= are UNCHECKED, never mismatches.
 
 EXIT CODES: 0 no fault, 3 true hit or contained, 4 outside guarded ranges or unresolved, 5
-instrument not armed, 2 usage/unreadable or analysis refused (segmentation failed, or a fault with
-no address).
+instrument not armed, 2 usage/unreadable or analysis refused (segmentation failed, a fault with no
+address, an unreadable manifest, or a copy length that disagrees with the manifest).
 
 USAGE:
-    guard_verdict.py LOG [--runner-log RUNNER_LOG ...] [--json PATH|-]
+    guard_verdict.py LOG [--runner-log RUNNER_LOG ...] [--json PATH|-] [--manifest PATH]
 
   --runner-log   the diag runner's OWN output (diag_boot.sh's stdout/stderr - not the port_ab_boot
                  child log).  It carries the arming proof
                  '[...] guard arrived: STRATA_PTR_GUARD=1 (read from /proc/<pid>/environ)'.
                  Optional, but without proof of arming a log with no guard line is INSTRUMENT NOT
                  ARMED, which is not a result either way.
+  --manifest     native_experts.txt (first line '#', then 'layer gu_type d_type offset blob_bytes
+                 ...').  Every fill-boundary line carrying layer= and bytes= is checked against
+                 blob_bytes(layer); a mismatch invalidates the containment premise.
 
 No boots, no GPU, no engine source, no build: this reads files and prints a verdict.
 """
@@ -125,6 +149,18 @@ CAP_RE = re.compile(r"strata ptr-guard: expected seam where=(?P<where>.*?) cappe
 BYTES_RE = re.compile(r"(?:^|\s)bytes=(?P<bytes>\d+)(?=\s|$)")
 # layer/expert/slot are read from detail for the containment and context lines only.
 KV_RE = re.compile(r"(?P<k>[a-z_]+)=(?P<v>[^\s]+)")
+LAYER_RE = re.compile(r"(?:^|\s)layer=(?P<layer>\d+)(?=\s|$)")
+
+# The guard's own dedup output.  These are NOT hits and NOT unparsed lines: a 'repeated:' line is
+# the count of a deduplicated repeat at an expected seam, and the summary is printed at exit.
+REPEATED_RE = re.compile(r"^strata ptr-guard: repeated: where=(?P<where>.+?) "
+                         r"offset=(?P<offset>0[xX][0-9a-fA-F]+|\d+) ptr=(?P<ptr>\S+) "
+                         r"hits=(?P<hits>\d+)$")
+SUMMARY_RE = re.compile(r"^strata ptr-guard: dedup summary: distinct where\+offset=(?P<distinct>\d+) "
+                        r"reused=(?P<reused>\d+) suppressed_hits=(?P<suppressed>\d+) "
+                        r"ceiling_reached=(?P<ceiling_reached>\d+) ceiling_skips=(?P<skips>\d+)$")
+CEILING_RE = re.compile(r"^strata ptr-guard: dedup ceiling of (?P<n>\d+) distinct offsets reached: "
+                        r"NEW offsets are no longer printed, this seam's output is a LOWER BOUND$")
 
 FIELDS = ("where", "ptr", "offset", "pool_base", "pool_bytes", "detail")
 
@@ -473,6 +509,66 @@ def _fault(line, n, marks, faults):
                         raw=line.strip(), kind="reset"))
 
 
+# ------------------------------------------------------------------------------------------ manifest
+def load_manifest(path):
+    """layer -> blob_bytes from native_experts.txt (first line '#', then 'layer gu d off bytes ...')."""
+    rows, dup = {}, []
+    for n, line in enumerate(Path(path).read_text(errors="replace").splitlines(), 1):
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        f = s.split()
+        if len(f) < 5:
+            raise ValueError("line %d has %d field(s), need at least 5: %r" % (n, len(f), s[:120]))
+        try:
+            layer, blob = int(f[0]), int(f[4])
+        except ValueError:
+            raise ValueError("line %d: layer/blob_bytes not integers: %r" % (n, s[:120]))
+        if layer in rows and rows[layer] != blob:
+            dup.append((n, layer, rows[layer], blob))
+        rows.setdefault(layer, blob)
+    return rows, dup
+
+
+def check_lengths(hits, manifest):
+    """Does every recorded copy length equal the manifest's blob_bytes for its layer?"""
+    checked, unchecked_no_bytes, unchecked_no_layer = 0, 0, 0
+    layers, mismatches, seen = set(), [], set()
+    for h in hits:
+        m = LAYER_RE.search(h.detail)
+        layer = m.group("layer") if m else None
+        if h.bytes is None:
+            if layer is not None:
+                unchecked_no_bytes += 1
+            continue
+        if layer is None:
+            unchecked_no_layer += 1
+            continue
+        checked += 1
+        layers.add(layer)
+        want = manifest.get(int(layer)) if layer.isdigit() else None
+        key = (layer, h.bytes)
+        if want is None:
+            if key not in seen:
+                seen.add(key)
+                mismatches.append({"line": h.line, "where": h.where, "layer": layer,
+                                   "bytes": h.bytes, "manifest_blob_bytes": None,
+                                   "reason": "layer %s is not in the manifest" % layer})
+        elif want != h.bytes:
+            if key not in seen:
+                seen.add(key)
+                mismatches.append({"line": h.line, "where": h.where, "layer": layer,
+                                   "bytes": h.bytes, "manifest_blob_bytes": want,
+                                   "reason": "bytes=%d but the manifest's blob_bytes for layer %s "
+                                             "is %d (difference %+d)"
+                                             % (h.bytes, layer, want, h.bytes - want)})
+    mismatches.sort(key=lambda m: m["line"])
+    return {"checked": checked, "distinct_layers": sorted(int(x) for x in layers),
+            "unchecked_no_bytes": unchecked_no_bytes, "unchecked_no_layer": unchecked_no_layer,
+            "mismatches": mismatches[:10], "mismatch_count": len(mismatches),
+            "result": "LENGTH MISMATCH" if mismatches else "LENGTHS MATCH MANIFEST"}
+
+
 # ---------------------------------------------------------------------------------------- segmentation
 def segment_of(line_no, marks):
     """0-based boot index for a line.
@@ -500,12 +596,13 @@ def segment_table(marks, hits, caps, faults, n_lines):
 
 
 # --------------------------------------------------------------------------------------------- analyse
-def analyse(log_path, runner_paths):
+def analyse(log_path, runner_paths, manifest_path=None):
     text, nul, size = read_log(log_path)
     sources = [(str(log_path), text)] + [(str(p), read_log(p)[0]) for p in runner_paths]
 
     started_lines, delim_lines = [], []
     hits, caps, aborts, faults, unparsed = [], [], [], [], []
+    repeats, dedup_summaries, ceilings = [], [], []
     pg_seen = 0
 
     for n, line in enumerate(text.split("\n"), 1):
@@ -545,6 +642,22 @@ def analyse(log_path, runner_paths):
             continue
         if ABORT_MARK in line:
             aborts.append({"line": n})
+            continue
+        m = REPEATED_RE.search(line)
+        if m:
+            repeats.append({"line": n, "where": m.group("where"),
+                            "offset": parse_addr(m.group("offset")), "ptr": parse_addr(m.group("ptr")),
+                            "hits": int(m.group("hits"))})
+            continue
+        m = SUMMARY_RE.search(line)
+        if m:
+            dedup_summaries.append({"line": n, **{k: int(m.group(k)) for k in
+                                                  ("distinct", "reused", "suppressed",
+                                                   "ceiling_reached", "skips")}})
+            continue
+        m = CEILING_RE.search(line)
+        if m:
+            ceilings.append({"line": n, "distinct_offsets": int(m.group("n"))})
             continue
         unparsed.append({"line": n, "reason": "unrecognised ptr-guard line form",
                          "text": line.strip()})
@@ -606,26 +719,40 @@ def analyse(log_path, runner_paths):
         fl.seam_mix = [{"where": w, "hits": c}
                        for w, c in sorted(mix.items(), key=lambda kv: (-kv[1], kv[0]))]
 
-    # ---- per-where table: every distinct where, marked, counted.
+    # ---- per-where table: every distinct where, marked, with printed hits and dedup repeats apart.
+    # 'printed' counts DISTINCT (where, offset) lines; a 'repeated:' line reports how many further
+    # hits shared an offset already printed.  Keeping them separate is what lets a reader see that
+    # e.g. 290,625 printed lines were all first hits while 82,550 offsets had repeats.
     counts = {}
+
+    def entry(where):
+        return counts.setdefault(where, {"where": where, "printed": 0, "repeat_lines": 0,
+                                         "repeated_hits": 0, "repeat_hits_total": 0,
+                                         "segments": set(), "expected": is_expected(where),
+                                         "expected_because": expected_reason(where),
+                                         "capped_notice": False, "ceiling_notice": False})
+
     for h in hits:
-        e = counts.setdefault(h.where, {"where": h.where, "hits": 0, "segments": set(),
-                                        "expected": is_expected(h.where),
-                                        "expected_because": expected_reason(h.where),
-                                        "capped_notice": False})
-        e["hits"] += 1
+        e = entry(h.where)
+        e["printed"] += 1
         e["segments"].add(h.segment)
     for c in caps:
-        e = counts.setdefault(c["where"], {"where": c["where"], "hits": 0, "segments": set(),
-                                           "expected": is_expected(c["where"]),
-                                           "expected_because": expected_reason(c["where"]),
-                                           "capped_notice": False})
+        e = entry(c["where"])
         e["capped_notice"] = True
         e["segments"].add(c["segment"])
+    for r in repeats:
+        e = entry(r["where"])
+        e["repeat_lines"] += 1
+        e["repeated_hits"] += max(0, r["hits"] - 1)
+        e["repeat_hits_total"] += r["hits"]
+        e["segments"].add(segment_of(r["line"], marks))
+    for c in ceilings:
+        e["ceiling_notice"] = True
     wheres = []
-    for e in sorted(counts.values(), key=lambda x: (-x["hits"], x["where"])):
+    for e in sorted(counts.values(), key=lambda x: (-x["printed"], -x["repeat_lines"], x["where"])):
         e["segments"] = sorted(e["segments"])
-        e["count_is_lower_bound"] = e["capped_notice"]
+        e["count_is_lower_bound"] = e["capped_notice"] or e["ceiling_notice"]
+        e["hits"] = e["printed"]          # the old key, kept for existing consumers
         wheres.append(e)
 
     # ---- log-level verdict: per-fault answers already exist; this only picks the exit code.
@@ -669,6 +796,55 @@ def analyse(log_path, runner_paths):
         verdict, code = "GUARD ABSENT", EXIT_NOT_ARMED
     else:
         verdict, code = "NO FAULT", EXIT_OK
+
+    # ---- copy lengths against the pack manifest (--manifest)
+    manifest_rep = None
+    if manifest_path is not None:
+        manifest, dup = load_manifest(manifest_path)
+        manifest_rep = check_lengths(hits, manifest)
+        manifest_rep["path"] = str(manifest_path)
+        manifest_rep["manifest_layers"] = len(manifest)
+        manifest_rep["duplicate_layer_rows"] = dup
+        if manifest_rep["mismatch_count"]:
+            notes.append("%d length mismatch(es) against %s: the containment test rests on these "
+                         "numbers, so its CONTAINED/OUTSIDE results cannot be trusted until they "
+                         "are explained" % (manifest_rep["mismatch_count"], manifest_path))
+            if code != EXIT_TRUE_HIT:
+                # A mismatch is an invalid premise, not a fault answer: exit 2 (analysis refused).
+                code = EXIT_USAGE
+                verdict = "LENGTH MISMATCH"
+        elif not manifest_rep["checked"]:
+            notes.append("no guard line carried both layer= and bytes=, so nothing was checked "
+                         "against the manifest")
+
+    # ---- dedup: the guard's own summary, ceiling notice and repeats
+    summary = dedup_summaries[-1] if dedup_summaries else None
+    dedup_rep = {
+        "summary": summary, "summary_present": summary is not None,
+        "summary_count": len(dedup_summaries),
+        "ceiling_notice": ceilings[0] if ceilings else None,
+        "ceiling_present": bool(ceilings),
+        "repeat_lines": len(repeats),
+        "repeated_hits": sum(max(0, r["hits"] - 1) for r in repeats),
+        "repeat_hits_total": sum(r["hits"] for r in repeats),
+        "repeats_by_where": [{"where": w["where"], "repeat_lines": w["repeat_lines"],
+                              "repeated_hits": w["repeated_hits"],
+                              "repeat_hits_total": w["repeat_hits_total"]}
+                             for w in wheres if w["repeat_lines"]],
+        "lower_bound_wheres": [w["where"] for w in wheres if w["count_is_lower_bound"]],
+        "ceiling_skips": (summary or {}).get("skips"),
+    }
+    if summary is not None and summary.get("ceiling_reached"):
+        dedup_rep["ceiling_reached"] = True
+    if summary is None:
+        notes.append("no 'dedup summary:' line: the summary is printed from atexit, so a hard fault "
+                     "kills the process before it. Its absence therefore proves NOTHING about "
+                     "repeats - it is not evidence that no hit repeated")
+    if ceilings:
+        notes.append("the dedup ceiling was reached (line %d, %d distinct offsets): the notice names "
+                     "no seam, so from that point NEW offsets were not printed at ANY seam and every "
+                     "seam's distinct count is a lower bound, not a total"
+                     % (ceilings[0]["line"], ceilings[0]["distinct_offsets"]))
 
     # ---- notes
     if nul:
@@ -724,7 +900,10 @@ def analyse(log_path, runner_paths):
         "arming": {"runner_state": runner_state, "strong_armed_lines": strong_armed,
                    "armed_segments": sorted(armed_segments), "evidence": evidence},
         "guard": {"ptr_guard_lines": pg_seen, "host_pointer_hits": len(hits),
-                  "cap_notices": caps, "aborts": aborts, "unparsed": unparsed, "wheres": wheres},
+                  "cap_notices": caps, "aborts": aborts, "unparsed": unparsed, "wheres": wheres,
+                  "repeat_line_count": len(repeats)},
+        "dedup": dedup_rep,
+        "manifest": manifest_rep,
         "faults": [{"index": i + 1, "line": f.line, "segment": f.segment, "kind": f.kind,
                     "node": f.node, "agent_handle": f.agent,
                     "address_hex": None if f.addr is None else "0x%x" % f.addr,
@@ -764,11 +943,13 @@ def print_report(rep):
     w("guard: %d 'strata ptr-guard:' line(s) - %d host-pointer hit(s), %d cap notice(s), %d unparsed\n"
       % (g["ptr_guard_lines"], g["host_pointer_hits"], len(g["cap_notices"]), len(g["unparsed"])))
     if g["wheres"]:
-        w("where counts:\n")
+        w("where counts (printed = distinct lines; repeats = deduplicated hits, never candidates):\n")
+        w("  %-9s %-11s %-12s %s\n" % ("printed", "repeat ln", "repeated", "where"))
         for wh in g["wheres"]:
             tag = ("EXPECTED[%s]" % wh["expected_because"]) if wh["expected"] else "unexpected"
-            w("  %-5d %-48s %s%s\n" % (wh["hits"], wh["where"], tag,
-                                       " (>=, capped)" if wh["count_is_lower_bound"] else ""))
+            w("  %-9d %-11d %-12d %-46s %s%s\n"
+              % (wh["printed"], wh["repeat_lines"], wh["repeated_hits"], wh["where"], tag,
+                 " (>=, lower bound)" if wh["count_is_lower_bound"] else ""))
     for u in g["unparsed"]:
         w("  UNPARSED line %d (%s): %s\n" % (u["line"], u["reason"], u["text"][:200]))
     if not rep["faults"]:
@@ -820,6 +1001,44 @@ def print_report(rep):
                     if len(f["seam_mix"]) > 8 else "")))
         for n in f["notes"]:
             w("     note: %s\n" % n)
+    d = rep.get("dedup")
+    if d:
+        if d["summary_present"]:
+            s = d["summary"]
+            w("dedup summary: present (distinct where+offset=%d, reused=%d, suppressed_hits=%d, "
+              "ceiling_reached=%d, ceiling_skips=%d)\n"
+              % (s["distinct"], s["reused"], s["suppressed"], s["ceiling_reached"], s["skips"]))
+        else:
+            w("dedup summary: ABSENT - printed from atexit, so a hard fault kills the process before "
+              "it; its absence proves nothing about repeats\n")
+        w("dedup repeats: %d line(s), %d repeated hit(s) (sum hits=%d), never hit candidates\n"
+          % (d["repeat_lines"], d["repeated_hits"], d["repeat_hits_total"]))
+        for r in d["repeats_by_where"][:10]:
+            w("  %-46s repeat lines %-8d repeated hits %d\n"
+              % (r["where"], r["repeat_lines"], r["repeated_hits"]))
+        if d["ceiling_present"]:
+            c = d["ceiling_notice"]
+            w("dedup ceiling: PRESENT (line %d, %d distinct offsets) - it names no seam, so from "
+              "there every seam's distinct count is a LOWER BOUND; ceiling_skips=%s\n"
+              % (c["line"], c["distinct_offsets"], d["ceiling_skips"]))
+        else:
+            w("dedup ceiling: absent (no seam hit the distinct-offset ceiling)\n")
+        if d["lower_bound_wheres"]:
+            w("  lower-bound seams: %s\n" % ", ".join(d["lower_bound_wheres"][:10]))
+    mrep = rep.get("manifest")
+    if mrep:
+        w("manifest: %s\n" % mrep["path"])
+        w("  %s: checked %d fill-boundary line(s) over %d distinct layer(s); %d unchecked (layer= but "
+          "no bytes=), %d unchecked (bytes= but no layer=)\n"
+          % (mrep["result"], mrep["checked"], len(mrep["distinct_layers"]),
+             mrep["unchecked_no_bytes"], mrep["unchecked_no_layer"]))
+        for m in mrep["mismatches"]:
+            w("  MISMATCH line %d: where=%s layer=%s bytes=%d manifest=%s - %s\n"
+              % (m["line"], m["where"], m["layer"], m["bytes"], m["manifest_blob_bytes"],
+                 m["reason"]))
+        if mrep["mismatch_count"] > len(mrep["mismatches"]):
+            w("  ... %d more mismatch(es) in the JSON\n"
+              % (mrep["mismatch_count"] - len(mrep["mismatches"])))
     if rep["notes"]:
         w("notes:\n")
         for n in rep["notes"]:
@@ -836,6 +1055,9 @@ def main(argv=None):
                     help="diag_boot.sh's own output, carrying the STRATA_PTR_GUARD arming proof "
                          "(repeatable; not the port_ab_boot child log)")
     ap.add_argument("--json", metavar="PATH", help="write the JSON summary here ('-' = stdout)")
+    ap.add_argument("--manifest", metavar="PATH",
+                    help="native_experts.txt; check every recorded copy length (bytes=<n>) against "
+                         "the manifest's blob_bytes for its layer")
     a = ap.parse_args(argv)
 
     for p in [a.log] + list(a.runner_log):
@@ -848,7 +1070,17 @@ def main(argv=None):
             sys.stderr.write("guard_verdict: cannot read %s: %s\n" % (p, e))
             return EXIT_USAGE
 
-    rep = analyse(a.log, a.runner_log)
+    if a.manifest is not None:
+        try:
+            if not Path(a.manifest).is_file():
+                sys.stderr.write("guard_verdict: not a readable manifest: %s\n" % a.manifest)
+                return EXIT_USAGE
+            load_manifest(a.manifest)
+        except (OSError, ValueError) as e:
+            sys.stderr.write("guard_verdict: cannot use manifest %s: %s\n" % (a.manifest, e))
+            return EXIT_USAGE
+
+    rep = analyse(a.log, a.runner_log, a.manifest)
     print_report(rep)
     blob = json.dumps(rep, indent=2, default=str)
     if a.json and a.json != "-":

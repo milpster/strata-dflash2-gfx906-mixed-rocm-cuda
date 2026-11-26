@@ -65,12 +65,20 @@ DISARMED_RUNNER = (
 FIXTURES = {}
 
 
-def fixture(name, *, log, expected_exit, expected_verdict, runner=None, note="", nul=False):
+def fixture(name, *, log, expected_exit, expected_verdict, runner=None, note="", nul=False,
+            manifest=None, expect=None, manifest_missing=False):
+    """manifest= writes a native_experts.txt for --manifest; expect= asserts JSON fields.
+
+    manifest_missing=True passes --manifest with a path that does not exist, to prove exit 2.
+    """
     FIXTURES[name] = {
         "log": log.encode("utf-8"),
         "runner": None if runner is None else runner.encode("utf-8"),
+        "manifest": None if manifest is None else manifest.encode("utf-8"),
+        "manifest_missing": manifest_missing,
         "expected_exit": expected_exit,
         "expected_verdict": expected_verdict,
+        "expect": expect or {},
         "note": note,
         "nul": nul,
     }
@@ -314,6 +322,122 @@ fixture("unparsed",
         note="every unparsable line is reported with its raw text, never dropped")
 
 
+# 24 ------------------------------------------------ --manifest: every recorded length agrees
+MANIFEST_HEAD = "# strata native experts v4: layer gu_type d_type offset blob_bytes ...\n"
+MANIFEST_OK = (MANIFEST_HEAD
+               + "47 23 20 48929177600 2662400 3978036288 4423681088 3506177088 pack.gguf\n"
+               + "46 23 20 0 2662400 1 2 3 pack.gguf\n")
+fixture("manifest-match",
+        log=boot("one")
+        + hit(FILL, "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged", copy_bytes=2662400)
+        + "strata ptr-guard: dedup summary: distinct where+offset=1 reused=0 suppressed_hits=0 "
+          "ceiling_reached=0 ceiling_skips=0\n",
+        manifest=MANIFEST_OK, expected_exit=0, expected_verdict="NO FAULT",
+        expect={"manifest.result": "LENGTHS MATCH MANIFEST", "manifest.checked": 1,
+                "manifest.mismatch_count": 0},
+        note="the recorded copy length equals the manifest's blob_bytes for its layer")
+
+# 25 ------------------------------------------- --manifest: one recorded length disagrees -> exit 2
+fixture("manifest-mismatch",
+        log=boot("one")
+        + hit(FILL, "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged", copy_bytes=2662401)
+        + "strata ptr-guard: dedup summary: distinct where+offset=1 reused=0 suppressed_hits=0 "
+          "ceiling_reached=0 ceiling_skips=0\n",
+        manifest=MANIFEST_OK, expected_exit=2, expected_verdict="LENGTH MISMATCH",
+        expect={"manifest.result": "LENGTH MISMATCH", "manifest.mismatch_count": 1,
+                "manifest.mismatches.0.line": 4,
+                "manifest.mismatches.0.manifest_blob_bytes": 2662400},
+        note="a wrong copy length invalidates the containment premise: exit 2 when no fault answer "
+             "is stronger")
+
+# 25b ---- a mismatch never overrides a CONTAINED answer: the fault verdict is the stronger code
+fixture("manifest-mismatch-contained",
+        log=boot("one")
+        + hit(FILL, "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged", copy_bytes=2662401)
+        + fault(2, "0x124099d0", "0x7f4ca2dc0000"),
+        manifest=MANIFEST_OK, expected_exit=3, expected_verdict="CONTAINED",
+        expect={"manifest.result": "LENGTH MISMATCH", "manifest.mismatch_count": 1},
+        note="exit 3 is kept because the fault verdict is stronger; the mismatch is reported")
+
+# 26 -------------------- --manifest: layer= but no bytes= is UNCHECKED, not a mismatch, exit stays 0
+fixture("manifest-unchecked-line",
+        log=boot("one")
+        + hit(FILL, "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged")
+        + "strata ptr-guard: dedup summary: distinct where+offset=1 reused=0 suppressed_hits=0 "
+          "ceiling_reached=0 ceiling_skips=0\n",
+        manifest=MANIFEST_OK, expected_exit=0, expected_verdict="NO FAULT",
+        expect={"manifest.checked": 0, "manifest.unchecked_no_bytes": 1,
+                "manifest.mismatch_count": 0, "manifest.result": "LENGTHS MATCH MANIFEST"},
+        note="an old-format line has layer= but no bytes=: counted unchecked, never a mismatch")
+
+# 27 ------------------------------------------------- --manifest: the file does not exist -> exit 2
+fixture("manifest-missing",
+        log=boot("one")
+        + hit(FILL, "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged", copy_bytes=2662400),
+        manifest_missing=True, expected_exit=2, expected_verdict=None,
+        note="a missing manifest is a usage error: exit 2 before anything is analysed")
+
+# 28 ------------- the guard's own dedup output: 'repeated:' is a repeat, not a hit and not unparsed
+REPEATED = ("strata ptr-guard: repeated: where=pool_store:acquire offset=0x1a0871000 "
+            "ptr=0x7f0fd1671000 hits=3\n")
+SUMMARY = ("strata ptr-guard: dedup summary: distinct where+offset=2 reused=1 suppressed_hits=2 "
+           "ceiling_reached=0 ceiling_skips=0\n")
+fixture("dedup-repeated",
+        log=boot("one")
+        + hit("pool_store:acquire", "0x7f4c90001000", 0x1000, POOL_BASE, POOL_BYTES,
+              detail="layer=1 expert=2 slot=3")
+        + REPEATED
+        + SUMMARY,
+        expected_exit=0, expected_verdict="NO FAULT",
+        expect={"guard.unparsed": [], "guard.repeat_line_count": 1,
+                "dedup.repeat_lines": 1, "dedup.repeated_hits": 2,
+                "dedup.summary_present": True, "dedup.summary.reused": 1,
+                "guard.wheres.0.repeat_lines": 1, "guard.wheres.0.repeated_hits": 2},
+        note="repeated: is counted under its where as repeats and never treated as a hit candidate")
+
+# 29 ------------------------------- the ceiling notice: recognised, and marks output as a lower bound
+CEILING = ("strata ptr-guard: dedup ceiling of 65536 distinct offsets reached: NEW offsets are no "
+           "longer printed, this seam's output is a LOWER BOUND\n")
+fixture("dedup-ceiling",
+        log=boot("one")
+        + hit("pool_store:acquire", "0x7f4c90001000", 0x1000, POOL_BASE, POOL_BYTES)
+        + CEILING
+        + "strata ptr-guard: dedup summary: distinct where+offset=65536 reused=0 suppressed_hits=0 "
+          "ceiling_reached=1 ceiling_skips=12\n",
+        expected_exit=0, expected_verdict="NO FAULT",
+        expect={"dedup.ceiling_present": True, "dedup.summary.ceiling_reached": 1,
+                "dedup.summary.skips": 12, "guard.unparsed": [],
+                "guard.wheres.0.count_is_lower_bound": True},
+        note="the ceiling notice is recognised and every seam's distinct count becomes a lower bound")
+
+# 30 --------------------------- a hard fault kills the process before atexit: no summary must be said
+fixture("dedup-no-summary",
+        log=boot("one")
+        + hit(FILL, "0x7f4ca2d80000", 0x12D80000, POOL_BASE, POOL_BYTES,
+              detail="layer=47 expert=210 slot=1943 fill=queued_staged", copy_bytes=2662400)
+        + fault(2, "0x124099d0", "0x7f4ca2dc0000"),
+        expected_exit=3, expected_verdict="CONTAINED",
+        expect={"dedup.summary_present": False},
+        note="no dedup summary proves nothing about repeats: a hard fault exits before atexit")
+
+# 31 ------------------------- only a genuinely unknown ptr-guard form is still reported as unparsed
+fixture("dedup-unknown-form",
+        log=boot("one")
+        + hit("pool_store:acquire", "0x7f4c90001000", 0x1000, POOL_BASE, POOL_BYTES)
+        + REPEATED
+        + SUMMARY
+        + CEILING
+        + "strata ptr-guard: a form this parser has never seen\n",
+        expected_exit=0, expected_verdict="NO FAULT",
+        expect={"guard.unparsed.0.line": 8, "guard.repeat_line_count": 1},
+        note="the three dedup forms are parsed; only the unknown form remains unparsed")
+
+
 def build(root):
     root.mkdir(parents=True, exist_ok=True)
     index = {}
@@ -327,6 +451,14 @@ def build(root):
             run = root / ("%s.runner.log" % name)
             run.write_bytes(f["runner"])
             entry["runner"] = str(run)
+        if f["manifest"] is not None:
+            man = root / ("%s.manifest.txt" % name)
+            man.write_bytes(f["manifest"])
+            entry["manifest"] = str(man)
+        if f["manifest_missing"]:
+            entry["manifest"] = str(root / ("%s.DOES-NOT-EXIST.txt" % name))
+            entry["manifest_missing"] = True
+        entry["expect"] = f["expect"]
         index[name] = entry
     (root / "EXPECTED.json").write_text(json.dumps(index, indent=2) + "\n")
     return index
@@ -341,13 +473,37 @@ def run(root, index):
         cmd = ["python3", str(tool), e["log"], "--json", str(root / (name + ".json"))]
         if e.get("runner"):
             cmd += ["--runner-log", e["runner"]]
+        if e.get("manifest"):
+            cmd += ["--manifest", e["manifest"]]
         p = subprocess.run(cmd, capture_output=True, text=True)
-        verdict = json.loads((root / (name + ".json")).read_text())["verdict"]
+        out = root / (name + ".json")
+        if not out.exists() and e.get("manifest_missing"):
+            # the tool refuses an unreadable manifest BEFORE analysing, so there is no JSON
+            ok = p.returncode == e["expected_exit"] and "manifest" in (p.stderr or "")
+            bad += 0 if ok else 1
+            print("%-20s rc=%-2d exp=%-2d %-22s %s" % (name, p.returncode, e["expected_exit"],
+                                                      "usage/refused", "PASS" if ok else "FAIL"))
+            continue
+        rep = json.loads(out.read_text())
+        verdict = rep["verdict"]
         ok = p.returncode == e["expected_exit"] and verdict == e["expected_verdict"]
+        detail = ""
+        for path, want in (e.get("expect") or {}).items():
+            got = rep
+            for key in path.split("."):
+                if isinstance(got, list) and key.isdigit():
+                    got = got[int(key)] if int(key) < len(got) else None
+                elif isinstance(got, dict):
+                    got = got.get(key)
+                else:
+                    got = None
+            if got != want:
+                ok = False
+                detail += " [%s=%r want %r]" % (path, got, want)
         bad += 0 if ok else 1
-        print("%-20s rc=%-2d exp=%-2d %-12s exp=%-12s %s"
+        print("%-20s rc=%-2d exp=%-2d %-22s exp=%-22s %s%s"
               % (name, p.returncode, e["expected_exit"], verdict, e["expected_verdict"],
-                 "PASS" if ok else "FAIL"))
+                 "PASS" if ok else "FAIL", detail))
     print("%d fixture(s), %d failure(s)" % (len(index), bad))
     return 0 if not bad else 1
 
