@@ -156,6 +156,15 @@ Three boots per arm **cannot** produce a confirmatory result. What they can do i
 range, which is what the short shapes need: B is n=1 on pp2k, pp8k and ttft3 because
 `W2-B-sht-r1` died on a kernel ring timeout and GPU reset (`exit code -7`).
 
+**One caveat on the ttft3 figures specifically, found while wiring a runner for them:** every
+`ttft3` record in W2 carries `engine_sha256: None`, while its pp2k/pp8k siblings carry the
+engine sha. The harness does not fail such a record — `engine_identity_problems()`
+(`port_ab_legs.py:757-759`) calls it "informational only … a weaker record, not a failed one",
+so historical windows are not retro-failed — but it does mean the 20.849 s vs 14.601 s and the
+6.904 s vs 3.577 s are **unattributed to an engine**. They are a property of the pair and of the
+boot's own log, nothing stronger. A future ttft3 delta needs new boots, which is exactly what the
+`W2t` window provides.
+
 ---
 
 ## 5. Prefill: what differs, and what is still unexplained
