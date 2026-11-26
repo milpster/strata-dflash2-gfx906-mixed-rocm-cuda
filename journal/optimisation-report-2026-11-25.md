@@ -133,11 +133,20 @@ Cold means `0 reused` on the judge line. Rate is the engine's own
 | W2-B-dec-r2 | B | B | **312.5** | 3,599 | 12,077 |
 | W4-A-dec-r1 | A | **B** | 279.2 | **11,724** | 9,066 |
 | W4-B-dec-r1 †| B | B | 285.7 | **13,808** | 10,158 |
-| **W4-A-dec-r2** | **A** | **B** | **234.7** | **0** | 13,103 |
+| **W4-A-dec-r2** †† | **A** | **B** | **234.7** | **0** | 13,103 |
 | **W4-B-dec-r2** | **B** | **A** | **285.8** | **0** | 11,857 |
 
 † `W4-B-dec-r1` is a **native B control** booted under a cross-cell key (see item 4); it is not
-a cross cell. The two rows in bold are the genuine cross cells, added 2026-11-26 and both at
+a cross cell.
+
+†† `W4-A-dec-r2` has **two readings in one engine log**, because the arena test later re-booted
+the same key instead of using its own: **234.7 tok/s** at the port server's default
+`MALLOC_ARENA_MAX=2` (the cross-cell figure this table cites) and **249.9 tok/s** at
+`MALLOC_ARENA_MAX=8` (the arena leg). Both lines are in
+`logs/W4-A-dec-r2.engine.log`; the *record* for that key now points at the arena leg, so a reader
+who opens the JSON will see 249.9. That is a process defect worth naming: **a variant boot must
+carry its own key**, or it silently replaces the result it is being compared against. The figure
+this table needs is the 234.7 line, and it is still there. The two rows in bold are the genuine cross cells, added 2026-11-26 and both at
 swap 0, which is why they carry the weight in item 1.
 
 Claim legs (r1, r2 per arm, the contract's sample): A **320.65**, B **305.60**, delta **−4.7 %**.
