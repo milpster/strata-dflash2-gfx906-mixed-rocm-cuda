@@ -221,7 +221,7 @@ Three conclusions, and they remove three earlier suspects:
 | 5 | **3 more B short boots** (pp2k/pp8k/ttft3) | B is n=1 there; the +13.6…15.7 % is a lead from one boot | 3 boots | a 3 v 3 descriptive range |
 | 6 | **`STRATA_EXPERT_I8=0` on B, at 2k/8k and 144k** | isolates the kernel axis; pass criterion is the `48 of 48 layers` line changing | 2 boots, no build | the kernel half |
 | 7 | **`--no-trim-stage-weights` on B, at 144k** | isolates the residency axis, which matters at long context — not at 2k where it cannot show | 1 boot, no build | the residency half |
-| 8 | **Helper swap leg** (A engine with helper `58c3ae02`) | the helper binary differs and no cell has ever separated it; it is the next largest unseparated axis after the server tree | 1 boot + helper build | whether the helper explains part of the pair delta |
+| 8 | ~~Helper swap leg~~ **closed — not worth a boot** | the two helpers are protocol-compatible (`kProtoVersion=2`, the wire headers byte-identical across lineages, no rebuild needed), and their telemetry on the same 144k shape is indistinguishable: identical 6.83 GiB fill, **0 timeouts, 0 CPU fallbacks** on all four legs, and prompt claims of 0.0996 % (A) vs 0.1392 % (B) of expert rows. A helper bounded at ≤0.14 % cannot explain a −26.8 % pairing penalty | a 3-boot check exists (~40 min) and its expected result is a null | nothing worth deciding |
 
 **Done since the first draft:** the W4 2×2 ran with the derived `--server-arm` on 2026-11-26
 (cells at swap 0), which produced action 1 and replaced the earlier veto-only use of W4.
