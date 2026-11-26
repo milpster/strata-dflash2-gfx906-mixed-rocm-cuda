@@ -101,8 +101,9 @@ faulted again, and the artefacts settle three things:
    describes the port config, not this one — the two arms are in different THP states and both fault.
 3. **It reproduces on the same leg.** Two independent boots faulted on **read 4 of 6**, the same seed,
    at the same kind of address: deep inside the pool (14.3 GiB, then 21.7 GiB). That is not the ~19 %
-   per-read rate — it is deterministic, which points at the *content* (the experts that seed routes to)
-   or at a threshold crossed by cumulative reads, not at a random race.
+   per-read rate — it is deterministic, which pointed at the *content* (the experts that seed routes to)
+   or at a threshold crossed by cumulative reads, not at a random race. **Both of those readings were
+   then refuted by the seed-order run below (15:32): the fault is positional/cumulative, not content.**
 
 ### The mechanism this points to
 
