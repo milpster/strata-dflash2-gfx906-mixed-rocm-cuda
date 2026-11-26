@@ -13,21 +13,31 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
 
 ## 1. Bottom line
 
-1. **The engine/server PAIRING is worth up to 27 % at 144k, and it is not a memory effect.**
-   The W4 2×2 is now complete with **swap 0 on both new cells**, so the confound that spoiled
-   every earlier comparison is gone:
+1. **The pairing effect is real, it is asymmetric, and it shows in DECODE — not in prefill.**
+   Corrected 2026-11-26 after the same cell produced two prefill figures 19 % apart:
 
-   | pairing | 144k prefill | against its own native |
-   |---|---|---|
-   | A engine + A server (native) | **320.6** tok/s (mean of 2) | — |
-   | **A engine + B server** | **234.7** tok/s (swap 0) | **−26.8 %** |
-   | B engine + B server (native) | 305.6 tok/s (mean of 2) | — |
-   | **B engine + A server** | **285.8** tok/s (swap 0) | **−6.5 %** |
+   | engine | with its own server | with the other server | change (decode, request 0 / request 1) |
+   |---|---|---|---|
+   | **A engine 0.1.57** | 30.05 / 24.75 tok/s | **25.5 / 21.45** | **−15.1 % / −13.3 %** |
+   | B engine 0.1.64 | 32.65 / 28.75 tok/s | 31.9 / 26.4 | −2.3 % / −8.2 % |
 
-   The penalty is **asymmetric and follows the engine**: the fork engine loses 27 % when it is
-   served by the port's server tree, while the port engine loses only 6.5 % with the fork's.
-   That is the largest single effect measured on this box, and it is a *pairing* property, not a
-   property of either half.
+   The A-engine figures are **two reps that agree exactly** (25.5 and 25.5 on request 0) across
+   boots whose swap differed by 11.7 GiB. The port engine barely notices the fork's server. So
+   the fork engine loses ~15 % of its decode rate when the port's server drives it, and that is
+   reproducible in a way the prefill numbers are not.
+
+   **Withdrawn: the −26.8 % prefill headline.** `W4-A-dec-r1` and `W4-A-dec-r2` are the *same*
+   cell (A engine + port server) and they read 279.2 and 234.7 tok/s — 19 % apart, and the
+   *slower* one is the clean-swap leg, the opposite of what the memory confound predicts. One
+   reliable rep against a native mean is not a −26.8 % effect; it is an unstable cell.
+
+   **Candidate mechanism, verified in source:** the port server sets `MALLOC_ARENA_MAX=2` for
+   the engine child (`run/port0218-server/strata_control/childenv.py:22-28`, applied by
+   `arena_env()` and `limit_own_arenas()`, `runtime.py:1657`), while the fork side never sets it
+   anywhere (`strata_control/` and `v0215/` contain no reference). Whether pinning the engine
+   to two malloc arenas instead of glibc's per-core default costs a thread-heavy engine ~15 % is
+   **the hypothesis, not a finding** — and it is cheap to test, because the same file says an
+   explicit value always wins.
 2. **The −4.7 % "A faster at 144k" does not reproduce as an engine effect.** A's two claim
    legs span **1.1 %**; B's span **4.5 %**, and B's slow leg is the one that swapped 8 GiB
    (`W2-B-dec-r1`). Drop that leg and B is **−2.5 %** against A. The between-arm delta is
@@ -214,7 +224,7 @@ Three conclusions, and they remove three earlier suspects:
 
 | # | Action | Why | Cost | Decides |
 |---|---|---|---|---|
-| 1 | **Never cross-pair the fork engine with the port server** (and find out what the A engine needs from `v0215`) | A engine + B server is **234.7 tok/s at swap 0**, −26.8 % against native A, while B engine + A server loses only 6.5 %. This is the largest measured effect on the box | config discipline now; a diff of the two server trees to name the dependency | whether the 27 % is one server behaviour or several |
+| 1 | **Test `MALLOC_ARENA_MAX` on one A-engine + port-server boot** (export `MALLOC_ARENA_MAX=8`; an explicit value beats the server's 2) | the A engine loses **−15.1 % decode** under the port server, reproducibly (25.5, 25.5), while the fork side never sets the arena cap and the port side pins it to 2 (`childenv.py:22-28`) | **1 boot, no build, no contract change** | whether a 15 % pairing penalty is one environment variable or several |
 | 2 | **Run one ttft3 pair with `STRATA_TRACE=1`** | 6.9 s vs 3.6 s per turn is the biggest measured cost; the engine already prints drain / prompt(read, windows, checkpoints = sync+save+evict, rest) / slot copy / checkpoint copy, and **no W2 boot had the flag set** | 2 boots, no build | which term the 3.5 s sits in |
 | 3 | **A `max_tokens 2048` leg (or `answer_room: false`)** | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule, so every decode figure is below the 1,000-token floor. Nothing about decode can be claimed without this | 1 boot | a legitimate TG rate for the first time |
 | 4 | **Establish the 144k noise floor**: A and B interleaved, 4–5 legs each, swap recorded per leg, **all in one session** | the current between-arm delta (4.7 %) is **smaller than B's own spread (4.5 %)**; the later-session legs run ~9 % slower, and only an interleaved design can tell session from swap | ~8 boots | whether any engine delta exists at all |
