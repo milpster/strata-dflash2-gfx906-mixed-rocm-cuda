@@ -531,3 +531,51 @@ clean boots included.
 `--kv int8` and `--kv-resident 262144` are set, so the mapped host-KV operand path is inactive here. That is
 why the conversation-cache host-pointer hypothesis narrows to the disk-park/restore path rather than the
 mapped-KV path.
+
+## Window 7: the fault address lies inside the queued refill's own source range (2026-11-26 23:51 - 2026-11-27 00:14, diagnostic — not a measurement)
+
+Guard **on** (r7, binary `507eea2eb5881d5670658b452ee09c48788ff687d0843e30730149799d81fbaa`), **no**
+mitigation, the same downclocked clocks, fired through the reviewed runner `c90d3d802f`. Sources: run log
+`logs/validate-w7-20261126-235200.log`; boot 1 log `logs/validate-20261126-235200-boot1-20261126-235131.log`;
+engine log `logs/ptrguard-W8-A-pp-r0-20261126-235131.engine.log` (35,101,238 bytes, 0 NUL, line numbers below
+are that file's).
+
+| fact | value |
+|---|---|
+| boot 1, read 1 (seed 1730) | clean: 58,400 tokens, 0 reused, 279,742 ms (208.8 tok/s), driver rc 0; record wall 282.312 s |
+| boot 1, read 2 (seed 1731) | **fault**: `Memory access fault by GPU node-2 (Agent handle: 0x25215520) on address 0x7f69b71fe000. Reason: Page not present or supervisor privilege.` |
+| boot 1 close | `reads fired: 2`, **176,584** guard lines, one fault line, stopped cleanly |
+| pool | `pool_base=0x7f6748e00000`, `pool_bytes=34359738368` → `0x7f6748e00000`-`0x7f6f48e00000` |
+| fault in pool | **inside**, at `0x26e3fe000` = 10,436,978,688 bytes ≈ **9.72 GiB** |
+| line 176696 (immediately before the fault on line 176697) | `where=generate:refill.lease_fill in_pool=1 ptr=0x7f69b71fa000 offset=10439598080 detail=layer=40 expert=204 slot=3605 fill=queued_staged bytes=2176000` |
+| fault against that pointer | **16,384 bytes (four pages) above** it, inside the copy's own `[ptr, ptr + 2,176,000)` |
+| exact `ptr` matches | **0**; nearest below is that same lease, nearest above a `pool_store:acquire` **32,768 bytes** above |
+
+**The containment, stated precisely.** The queued fill copies the pool blob with a direct
+`cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice, (cudaStream_t) 0)` H2D on stream 0
+(`src/core/expert_cache.cpp:848`). The fault address lies **inside the source range of the refill line printed
+immediately before it**, four pages in — the first direct containment at a fault. This restores support for
+the refill copy as **the faulting access in the queued configuration**.
+
+**Do not overstate.** The copies are asynchronous, so the line immediately before the fault need not be the
+faulting copy; and this is containment in one boot. A second boot was launched at 00:02:59 and the run was
+interrupted by SIGTERM (validation summary `INCOMPLETE`, status 143), so only boot 1 was summarised; that
+second boot's engine log carries one further fault, `0x7f05813ff000`, **110,592 bytes** into a 2,176,000-byte
+layer-41 fill — the same shape, not a second measurement.
+
+**The open question, as two branches.** The two blocking-arm faults (`0x7f9ed7bd2000`, `0x7f9f1d5f9000`) ran
+with the guard off, so neither has a `pool_base` and their membership is unknown. Window 8 (guard on **and**
+`STRATA_REFILL_BLOCKING=1`) classifies them. **If they are outside the pool**, the arms' faults are a
+different mechanism from this one. **If they are inside it**, the blocking path still hands the pool to the
+GPU somewhere, which would contradict the code and become the next thing to find. Neither branch is chosen
+here.
+
+**The conversation-cache association weakens.** This fault is adjacent to a refill line (one line away),
+not to the park/checkpoint block: no `conv-2.sess` line appears in this log at all, and the nearest
+`parked to disk only` is **72,229 lines earlier**. That association held adjacently in two boots of the
+previous window and is now weaker — temporal, two boots, not reproduced here.
+
+**Correction to this file's earlier wording.** The window-4 note put its fault inside the layer-47 blob by
+the model pack's manifest size (2,662,400 bytes); window 7's size comes from the guard line's own `bytes=`
+token, which is stronger evidence and does not depend on the manifest. The window-4 sentence is left as
+written; this supersedes it as the better-sourced statement.
