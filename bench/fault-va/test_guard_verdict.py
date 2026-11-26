@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """test_guard_verdict.py - synthetic engine logs that make guard_verdict.py prove itself.
 
+Seventeen cases, including the two an independent lane reported as misclassified: an expected
+seam whose ptr equals the fault address (must be NEGATIVE, and name the seam), and a fault in a
+boot that printed no guard evidence while another boot did (must be GUARD ABSENT: arming is per
+segment).
+
 Fixtures only: no boot, no GPU, nothing on :8009.  Every file lands under
 bench/fault-va/out/guard-verdict/ (gitignored), together with the expected exit code in
 EXPECTED.json so the demonstration is reproducible rather than remembered.
@@ -166,9 +171,9 @@ fixture("cross-segment",
         + boot("boot two")
         + hit(TRUE_WHERE, FAULT_ADDR, 0x12DC0000, POOL_BASE, POOL_BYTES)
         + "strata generate: boot two clean\n",
-        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="NEGATIVE",
-        note="a hit printed in boot 2 must never answer boot 1's fault; each fault is judged on its "
-             "own segment's guard lines")
+        runner=ARMED_RUNNER, expected_exit=5, expected_verdict="GUARD ABSENT",
+        note="a hit printed in boot 2 must never answer boot 1's fault, and arming is per segment: "
+             "boot 1 printed no guard evidence, so its fault is GUARD ABSENT, not a negative")
 
 # 8a -------------------- an expected seam whose ptr IS the fault address and whose offset reconciles
 fixture("expected-hit",
@@ -176,8 +181,9 @@ fixture("expected-hit",
         + hit("pool_store:acquire", FAULT_ADDR, 0x12DC0000, POOL_BASE, POOL_BYTES,
               detail="layer=5 expert=77")
         + fault(2, "0x124099d0", FAULT_ADDR),
-        runner=ARMED_RUNNER, expected_exit=3, expected_verdict="TRUE HIT",
-        note="an expected seam is still a true hit when ptr and pool_base+offset both name the fault")
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="NEGATIVE",
+        note="case (a): an EXPECTED seam never scores TRUE HIT, however exactly ptr and offset "
+             "match; the matching seam is printed in the NEGATIVE explanation")
 
 # 8b ------------ an expected seam whose ptr matches but whose offset does NOT reconcile -> ambiguous
 fixture("expected-ambiguous",
@@ -188,6 +194,27 @@ fixture("expected-ambiguous",
         runner=ARMED_RUNNER, expected_exit=4, expected_verdict="NEGATIVE",
         note="expected-seam ptr equality is not a true hit when the offset does not genuinely match; "
              "the line is listed as AMBIGUOUS, not dropped")
+
+# 16 ---------- case (a) as reported: expected seam, ptr equals the fault address, offset reconciles
+fixture("case-a-expected-seam",
+        log=boot("one")
+        + hit("pool_store:acquire", "0x7f4ca2dc0000", 0x12DC0000, POOL_BASE, POOL_BYTES)
+        + fault(2, "0x124099d0", "0x7f4ca2dc0000"),
+        runner=ARMED_RUNNER, expected_exit=4, expected_verdict="NEGATIVE",
+        note="independent-lane case (a): expected-seam ptr equality must be NEGATIVE, with the "
+             "matching seam named in the explanation")
+
+# 17 ---------- case (b) as reported: a fault in boot 2, no guard line in boot 2, one proof of arming
+fixture("case-b-segment-arming",
+        log=boot("boot one")
+        + hit("pool_store:acquire", "0x7f4c9000a000", 0xA000, POOL_BASE, POOL_BYTES)
+        + "strata generate: boot one clean\n"
+        + boot("boot two")
+        + "strata generate: boot two serves\n"
+        + fault(1, "0x159c0410", "0x7f6646368000"),
+        runner=ARMED_RUNNER, expected_exit=5, expected_verdict="GUARD ABSENT",
+        note="independent-lane case (b): a boot that printed no guard evidence cannot yield a "
+             "NEGATIVE; arming is judged per segment")
 
 # 8c ---------------------------------------------------------- a fault line with no printed address
 fixture("fault-no-address",

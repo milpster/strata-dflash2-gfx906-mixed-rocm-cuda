@@ -17,11 +17,11 @@ THE DECISION (Oracle's criterion, applied verbatim, never relaxed):
   TRUE HIT     some guard line's ptr EQUALS the fault address (compared as integers).  That line's
                where=/offset=/detail= names the call site that handed the GPU a host pointer.
                Exit 3.
-               An EXPECTED seam (a known host handoff) only scores TRUE HIT when its offset really
-               matches as well - pool_base + offset == the fault address - not merely a ptr field
-               that happens to look equal.  Otherwise it is listed as AMBIGUOUS and counted for
-               nothing.  Expected seams are NEVER filtered out silently: every distinct where= is
-               listed with its hit count and marked.
+               An EXPECTED seam (a known host handoff) NEVER scores TRUE HIT, however exactly
+               its ptr and offset match: those call sites are the engine's own intended handoffs,
+               so a fault whose address equals one is still NEGATIVE, with the matching expected
+               seam printed in the explanation for the reader.  Expected seams are never filtered
+               out silently: every distinct where= is listed with its hit count and marked.
   NEGATIVE     a fault exists, no guard line's ptr equals it: no host pointer escaped, so the fault
                is a device-VA collision or a userptr problem, NOT the pool host pointer.  On gfx906
                device VAs live in the process address space, so a legitimate VRAM address can fall
@@ -38,7 +38,9 @@ RULES THIS FILE KEEPS, because the window it is spent on cannot be repeated:
   * Addresses are normalised through int(): 0x7f4ca2dc0000 == 0x7F4CA2DC0000 == 140725922103296,
     hex and decimal alike.  Both forms are printed in the verdict.
   * Every fault gets its OWN verdict.  A log appended across boots holds several, and one fault's
-    answer never stands in for another's.
+    answer never stands in for another's.  When the answers differ, a TRUE HIT sets the exit code
+    (3): one call site leaking is not cancelled by another segment being GUARD ABSENT, and a
+    GUARD ABSENT does not weaken a true hit elsewhere.
   * Boots are split on 'engine started:' (serve/server.py prints it once per engine start) and on
     the older 'file tier (experts.bin)' delimiter; each fault and guard line is attributed to its
     own segment.  A fault is judged only on its own segment's guard lines, and only on guard lines
@@ -289,7 +291,7 @@ def judge(fault, hits, arming_state, segment_caps=0, log_has_guard=False):
                          "it; this is neither a true hit nor a clean negative")
         return
 
-    true_hits, ambiguous = [], []
+    true_hits, ambiguous, expected_matches = [], [], []
     for h in hits:
         if h.line >= fault.line:
             fault.notes.append("guard line %d comes AFTER this fault, so it cannot have caused it"
@@ -310,21 +312,27 @@ def judge(fault, hits, arming_state, segment_caps=0, log_has_guard=False):
                 ambiguous.append({"hit": h, "reason":
                                   "ptr equals the fault address but the line is INTERNALLY "
                                   "INCONSISTENT: " + bad})
-        elif named and exp and bad is None:
-            true_hits.append({"hit": h, "reason":
-                              "ptr equality at an expected seam (%s) whose pool_base+offset also "
-                              "lands on the fault address" % expected_reason(h.where)})
+        elif named and exp:
+            # Oracle: a known host handoff is NEVER the culprit, however exactly it matches.  The
+            # line is reported prominently in the NEGATIVE explanation so the reader sees why a
+            # pointer that equals the fault address still does not name a leak.
+            expected_matches.append({"hit": h, "reason":
+                                     "EXPECTED SEAM (%s): ptr equals the fault address%s, but an "
+                                     "expected seam never scores a TRUE HIT"
+                                     % (expected_reason(h.where),
+                                        " and pool_base+offset reconciles"
+                                        if bad is None else " though " + bad)})
         elif named:
             ambiguous.append({"hit": h, "reason":
-                              "expected seam %s: ptr equals the fault address but the offset does "
-                              "not genuinely match - %s" % (h.where, bad or "no reconciliation")})
+                              "ptr equals the fault address but the line is INTERNALLY "
+                              "INCONSISTENT: %s" % bad})
         else:
             ambiguous.append({"hit": h, "reason":
                               "pool_base+offset is the fault address but the printed ptr (%s) is "
                               "not; the two fields disagree" % fmt_addr(h.ptr)})
 
-    true_hits.sort(key=lambda m: (is_expected(m["hit"].where), m["hit"].line))
-    fault.matches, fault.ambiguous = true_hits, ambiguous
+    true_hits.sort(key=lambda m: m["hit"].line)
+    fault.matches, fault.ambiguous = true_hits, ambiguous + expected_matches
 
     if true_hits:
         fault.verdict = "TRUE HIT"
@@ -334,19 +342,26 @@ def judge(fault, hits, arming_state, segment_caps=0, log_has_guard=False):
                      % (first.line, first.where, first.offset, first.detail, fmt_addr(first.ptr)))
         return
 
-    if not hits and arming_state != ARMED and not log_has_guard:
+    if not hits and arming_state != ARMED:
+        # Arming is PER SEGMENT.  A boot that printed no guard evidence of its own cannot support
+        # a "negative" about the pointer path, even if another boot (or one un-attributable /proc
+        # proof) shows the guard was armed somewhere in this log.
         fault.verdict = "GUARD ABSENT"
-        fault.why = ("no 'strata ptr-guard:' line appears anywhere in this log and arming is %s, so "
-                     "the instrument was not armed: the fault proves nothing about the pointer "
-                     "path, and a run that was never armed must not be reported as a clean "
-                     "negative" % arming_state)
+        fault.why = ("no 'strata ptr-guard:' line was printed in this fault's own boot and this "
+                     "boot is not shown armed (%s): a boot without guard evidence cannot yield a "
+                     "negative about the pointer path - it proves nothing about it. Arming is "
+                     "judged per segment; evidence from another boot is not lent across"
+                     % ("arming is not-armed" if arming_state == NOT_ARMED else
+                        "the /proc proof names one process and this log spans several boots"))
         return
 
     fault.verdict = "NEGATIVE"
-    fault.why = ("no guard line's ptr equals %s: no host pointer escaped, so this is a device-VA "
+    fault.why = ("%s's ptr equals %s: no host pointer escaped, so this is a device-VA "
                  "collision or a userptr problem, not the pool host pointer (on gfx906 legitimate "
                  "VRAM addresses live in the process address space and can fall inside the pool "
-                 "range by accident)" % fmt_addr(fault.addr))
+                 "range by accident)"
+                 % ("no unexpected-seam guard line" if expected_matches else "no guard line",
+                    fmt_addr(fault.addr)))
     if not hits:
         fault.why += (". No full guard line was printed in this boot (only cap notices, if any), so "
                       "the guard had no hit to compare")
@@ -356,9 +371,16 @@ def judge(fault, hits, arming_state, segment_caps=0, log_has_guard=False):
                           "If this boot was unarmed the negative is vacuous - it is flagged here "
                           "rather than promoted to GUARD ABSENT for the whole log, which does "
                           "contain guard lines")
+    for m in expected_matches:
+        h = m["hit"]
+        fault.why += (". The matching pointer is at the EXPECTED seam where=%s (line %d, offset=%d, "
+                      "detail=%s): ptr=%s equals the fault address, but %s is a known host handoff "
+                      "and by oracle's criterion an expected seam never scores a TRUE HIT - which "
+                      "is exactly why this fault is NEGATIVE and not a leak"
+                      % (h.where, h.line, h.offset, h.detail, fmt_addr(h.ptr), h.where))
     if ambiguous:
-        fault.why += (". %d guard line(s) matched only partially and are AMBIGUOUS or EXPECTED-SEAM:"
-                      " listed with the fault, counted for nothing" % len(ambiguous))
+        fault.why += (". %d guard line(s) matched only partially and are AMBIGUOUS: listed with the "
+                      "fault, counted for nothing" % len(ambiguous))
     if segment_caps:
         fault.why += (". CAVEAT: %d cap notice(s) in this boot mean later hits at those wheres were "
                       "counted by the engine but NOT printed, so equality with such a handoff "
@@ -660,8 +682,9 @@ def print_report(rep):
               % (m["where"], m["offset"], m["pool_base"], m["pool_bytes"], m["detail"], m["line"],
                  m["reason"]))
         for m in f["ambiguous_lines"]:
-            w("     AMBIGUOUS line %d: where=%s ptr=%s offset=%s  %s\n"
-              % (m["line"], m["where"], m["ptr_text"], m["offset"], m["reason"]))
+            w("     %s line %d: where=%s ptr=%s offset=%s  %s\n"
+              % ("EXPECTED-SEAM" if m["expected_seam"] else "AMBIGUOUS",
+                 m["line"], m["where"], m["ptr_text"], m["offset"], m["reason"]))
         for n in f["notes"]:
             w("     note: %s\n" % n)
     if rep["notes"]:
