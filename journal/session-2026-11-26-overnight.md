@@ -156,3 +156,21 @@ W8), **87 pinned configs**, and every script used tonight is on disk and committ
 | A's 3,294 ms fixed prefill charge: one boot of `STRATA_EXPERT_I8=0` on B at the short shape (report §6 row 9) | unstarted; the candidate cause is unconfirmed static analysis |
 | the ~10 % of the *decode* gap the arena cap does not explain | engine work, unstarted; report §6 row 10 |
 | W3t claim sample / W3s claim leg | would need fresh boots at 58k; per mode A those boots will sometimes be void |
+
+## GPU hold 20:26-20:39, and window 6 after it
+
+The operator instructed at about **20:26** that the GPUs were not to be touched until they said so, after
+diagnostic window 5 closed cleanly at 20:06:38. The instruction was honoured: no boot and no GPU query, and
+nothing of ours was on the cards (no engine or supervisor process; ports 8009 and 8019 closed). Both lanes
+then running were told the rule reached them too, and both stated afterwards that nothing they ran had
+touched a GPU.
+
+| fact | value |
+|---|---|
+| harness dry runs during the hold (~20:27) | the boot path was checked from source and contains **no GPU query** at all (`diag_boot.sh`, `test_diag_boot.sh`, `port_ab_prereq0.py`, `port_ab_boot.sh`: zero matches for `rocm-smi`, `amdsmi`, DRM or PCI device paths). The dry runs were refused by the preflight's box-state gates because the box was in use by the operator's own programs, which were not touched |
+| CPU-only work during the hold | harness `03669af018` (`STRATA_REFILL_BLOCKING` allowlist, `--guard off`, self-describing environment report), one blocking item found (an ambient-environment bypass) and repaired in `043141c809`, approved on confirmation; validation runner `e50d9ed484`, 31 passing fixtures, review **not** approved, repair in progress; verdict-tool manifest check `c67ed66397` on the window-5 log (31,088 fill lines across 48 layers match the model pack, 0 mismatches); the window-5 journal entry, `5bbec63d50` |
+| release | about **20:39**; box verified clear at **20:39:54** (no process at or above 2 GiB, ports 8009 and 8019 closed, cards idle) |
+| first window after the hold | **window 6**, launched **20:51:32**: the causal test with `STRATA_REFILL_BLOCKING=1`, so refills copy through pinned memory and no pool pointer reaches the GPU. Every launch gate passed; it runs from `043141c809`, approved by review at about 20:50 |
+
+**No measurement was affected:** no window ran during the hold, and production was down throughout, as it
+had been.
