@@ -88,7 +88,10 @@ usage: diag_validate.sh [--dry-run|--run] [--boots K] [--reads N] [--stop-on-fau
   --set-env KEY=VALUE  passed through to diag_boot.sh, repeatable; recorded in the summary.
   --run-stamp STAMP    summary/log stamp (default: now, YYYYmmdd-HHMMSS).
   --boot-timeout S     seconds for one boot (default 7200); on expiry no further boot starts.
-  --run-timeout S      seconds for the whole run (default 43200); same rule.
+                       The timeout TERMs the harness and, 120 s later, KILLs it (--kill-after).
+  --run-timeout S      seconds for the whole run (default 43200); same rule. The last boot's
+                       timeout is capped to the time remaining, so a run can overrun the
+                       deadline by at most --kill-after (120 s) plus the harness's stop time.
 
 Env: FAULT_VA_DIAG_ROOT (default bench/fault-va/out/diag), FAULT_VA_DIAG_BOOT (harness path),
 FAULT_VA_BUSY_MARKER (fixture only: a file that forces "not quiet"), FAULT_VA_BOOT_TIMEOUT,
@@ -245,7 +248,7 @@ print_busy_pids() {  # $1 the boot's run log (may be empty)
 # ------------------------------------------------------------------------------------ dry run
 print_boot_cmd() {  # $1 log path
   local log=$1
-  local -a cmd=(timeout "$BOOT_TIMEOUT" bash "$DIAG_BOOT" --run --fresh --guard "$GUARD" --reads "$READS")
+  local -a cmd=(timeout --kill-after=120 "$BOOT_TIMEOUT" bash "$DIAG_BOOT" --run --fresh --guard "$GUARD" --reads "$READS")
   local kv
   for kv in "${SETENV[@]}"; do cmd+=(--set-env "$kv"); done
   printf '+'; printf ' %q' "${cmd[@]}"
@@ -440,6 +443,13 @@ def cmd_parse(args):
         previous = current
     if not afters:
         faulted_reads = list(range(1, min(engine_fault_lines, reads_fired) + 1))
+    # A fault flushed by the harness's TERM lands after the last "after read i" line, so the
+    # deltas never grow.  The engine log or the harness's own closing count still shows the
+    # fault: attribute it to the read that was in flight and keep the boot FAULTED, not UNKNOWN.
+    line_evidence = (summary["kernel_fault_lines"] if summary is not None else engine_fault_lines)
+    if not faulted_reads and line_evidence > 0 and reads_fired > 0:
+        candidate = max(afters) if afters else reads_fired
+        faulted_reads = [candidate]
     faults = min(len(faulted_reads), reads_fired)
     faulted_read = faulted_reads[0] if faulted_reads else None
 
@@ -586,9 +596,13 @@ def mean(values):
 
 def cmd_report(args):
     events = []
+    missing = []
     for path in args.events:
-        with open(path) as fh:
-            events.append(json.load(fh))
+        try:
+            with open(path) as fh:
+                events.append(json.load(fh))
+        except (OSError, ValueError):
+            missing.append(path)
 
     total_reads = sum(e["reads_fired"] for e in events)
     total_faults = sum(e["faults"] for e in events)
@@ -608,7 +622,8 @@ def cmd_report(args):
     engine_shas = sorted({s for e in events for s in e.get("engine_sha256") or []})
     engine_exes = sorted({s for e in events for s in e.get("engine_exe") or []})
 
-    incomplete = bool(args.incomplete) or bool(args.reason) or total_reads == 0 or bool(failed)
+    incomplete = (bool(args.incomplete) or bool(args.reason) or total_reads == 0
+                  or bool(failed) or bool(missing))
     summary = {
         "dry_run": False,
         "complete": not incomplete,
@@ -622,7 +637,11 @@ def cmd_report(args):
         "boots_requested": args.boots,
         "reads_requested": args.reads,
         "stop_on_fault": bool(args.stop_on_fault),
+        "boot_timeout_s": args.boot_timeout,
+        "run_timeout_s": args.run_timeout,
+        "kill_after_s": 120,
         "boots": events,
+        "missing_event_files": missing,
         "failed_boots": [
             {"boot": e["boot"], "status": e["status"],
              "why": e["unknown_why"] or "harness exit %d" % e["harness_rc"]}
@@ -675,8 +694,15 @@ def cmd_report(args):
               % (", ".join(engine_shas) if engine_shas else "- (no record carried engine_sha256)"))
     md.append("- Engine exe (from the records): %s" % (", ".join(engine_exes) if engine_exes else "-"))
     md.append("- Harness: %s" % args.harness)
+    md.append("- Bounds: --boot-timeout %ds (TERM, then KILL after 120 s); --run-timeout %ds. "
+              "The last boot's timeout is capped to the time remaining, so an overrun is at "
+              "most the 120 s kill-after plus the harness's own stop time."
+              % (args.boot_timeout, args.run_timeout))
     if args.reason:
         md.append("- Incomplete because: %s" % "; ".join(args.reason))
+    if missing:
+        md.append("- Event files missing or unreadable (recorded as NOTHING, never clean): %s"
+                  % ", ".join(missing))
     md.append("")
     if failed:
         md.append("## Failed boots (never clean)")
@@ -798,6 +824,8 @@ def main():
     q.add_argument("--harness", default="")
     q.add_argument("--guard", default="off")
     q.add_argument("--set-env", action="append", default=[])
+    q.add_argument("--boot-timeout", type=int, default=0)
+    q.add_argument("--run-timeout", type=int, default=0)
     q.add_argument("--incomplete", type=int, default=0)
     q.add_argument("--reason", action="append", default=[])
     q.add_argument("--events", nargs="*", default=[])
@@ -829,18 +857,22 @@ FINALIZED=0
 HARNESS_ERROR=0
 FAULTED=0
 BOOTED=0
+STOPPED_ON_FAULT=0
 LAST_LOG=''
 RUN_DEADLINE=$(( $(date +%s) + RUN_TIMEOUT ))
 
-write_report() {  # $1 = incomplete flag (0/1)
+REPORT_VERDICT_RC=0
+write_report() {  # $1 = incomplete flag (0/1); returns 0 only when the summary files exist
   local incomplete=$1 kv reason
   local -a args=(report --run-stamp "$RUN_STAMP" --boots "$BOOTS" --reads "$READS"
     --stop-on-fault "$STOP_ON_FAULT" --harness "$DIAG_BOOT" --guard "$GUARD"
-    --incomplete "$incomplete")
+    --boot-timeout "$BOOT_TIMEOUT" --run-timeout "$RUN_TIMEOUT" --incomplete "$incomplete")
   for kv in "${SETENV[@]}"; do args+=(--set-env "$kv"); done
   for reason in "${REASONS[@]}"; do args+=(--reason "$reason"); done
   args+=(--events "${EVENTS[@]}" --md "$VALID/$RUN_STAMP.md" --json "$VALID/$RUN_STAMP.json")
   "$PY" "$HELPER" "${args[@]}"
+  REPORT_VERDICT_RC=$?
+  [[ -s $VALID/$RUN_STAMP.md && -s $VALID/$RUN_STAMP.json ]]
 }
 
 # shellcheck disable=SC2329  # invoked by the EXIT/INT/TERM traps below
@@ -875,7 +907,13 @@ for ((k = 1; k <= BOOTS; k++)); do
   : > "$marker"
   boot_start=$(date +%s)
 
-  local_cmd=(timeout "$BOOT_TIMEOUT" bash "$DIAG_BOOT" --run --fresh --guard "$GUARD" --reads "$READS")
+  # The run deadline bounds the last launch too: a boot never gets more time than is left,
+  # so the run can overrun --run-timeout only by --kill-after plus the harness's stop time.
+  boot_eff=$BOOT_TIMEOUT
+  remaining=$((RUN_DEADLINE - $(date +%s)))
+  ((remaining < boot_eff)) && boot_eff=$remaining
+  ((boot_eff < 1)) && boot_eff=1
+  local_cmd=(timeout --kill-after=120 "$boot_eff" bash "$DIAG_BOOT" --run --fresh --guard "$GUARD" --reads "$READS")
   kv=''
   for kv in "${SETENV[@]}"; do local_cmd+=(--set-env "$kv"); done
   say "boot $k/$BOOTS: $(printf '%q ' "${local_cmd[@]}")"
@@ -950,7 +988,8 @@ for ((k = 1; k <= BOOTS; k++)); do
     break
   fi
   if [[ ${faults:-0} =~ ^[0-9]+$ ]] && ((faults > 0 && STOP_ON_FAULT == 1)); then
-    say "--stop-on-fault: boot $k faulted; ending the run"
+    STOPPED_ON_FAULT=1
+    say "--stop-on-fault: boot $k faulted; ending the run (this is the intended, complete ending)"
     break
   fi
 done
@@ -958,11 +997,19 @@ done
 # The summary goes to disk BEFORE the final quiet check can abort anything: a busy port at the
 # end must never cost a multi-hour run its figures.  The EXIT trap covers every other exit path.
 INCOMPLETE=0
-if ((BOOTED < BOOTS || ${#REASONS[@]} > 0)); then INCOMPLETE=1; fi
+if ((${#REASONS[@]} > 0)); then
+  INCOMPLETE=1
+elif ((BOOTED < BOOTS && !(STOP_ON_FAULT == 1 && STOPPED_ON_FAULT == 1))); then
+  INCOMPLETE=1
+fi
 report_rc=0
 say "writing the summary"
-write_report "$INCOMPLETE" || report_rc=1
-FINALIZED=1
+if write_report "$INCOMPLETE"; then
+  FINALIZED=1
+else
+  say "  WARNING: the report helper did not write the summary; the EXIT trap will retry once"
+fi
+report_rc=$REPORT_VERDICT_RC
 say "booted $BOOTED boot(s), $FAULTED faulted, summary: $VALID/$RUN_STAMP.md"
 if [[ -s $VALID/$RUN_STAMP.json ]]; then
   complete=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["complete"])' "$VALID/$RUN_STAMP.json" 2>/dev/null || echo unknown)

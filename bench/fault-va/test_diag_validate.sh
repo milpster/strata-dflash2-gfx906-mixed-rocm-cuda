@@ -27,16 +27,17 @@ SUT=$HERE/diag_validate.sh
 PY=/mnt/srcds/Strata/.venv/bin/python
 ROOT=$HERE/out/diag-fixtures/validate
 BASE_FIX=$(realpath -m -- "$HERE/out/diag-fixtures")
-BASE_LIVE=$(realpath -m -- "$HERE/out/diag")
 
 # The --dir guard, in one place so --check-dir can be asserted without removing anything: the
-# target must sit beneath the fixture root or the live diag tree, never anywhere else.
-check_dir() {  # $1 path; prints nothing, exit 2 with a message when it is not allowed
+# target must sit beneath the FIXTURE root.  The live diag tree is deliberately not allowed:
+# --dir out/diag/logs would delete a running window's evidence on a one-word typo.
+check_dir() {  # $1 path; prints the resolved path, or exits 2 with a message
   local resolved
   resolved=$(realpath -m -- "$1")
   case $resolved in
-    "$BASE_FIX"/*|"$BASE_LIVE"/*) printf '%s' "$resolved" ;;
-    *) printf 'refusing to remove %s: --dir must be under %s or %s\n' "$resolved" "$BASE_FIX" "$BASE_LIVE" >&2
+    "$BASE_FIX"/*) printf '%s' "$resolved" ;;
+    *) printf 'refusing to remove %s: --dir must be under %s (the live out/diag tree is never allowed)\n' \
+         "$resolved" "$BASE_FIX" >&2
        return 2 ;;
   esac
 }
@@ -95,7 +96,8 @@ for a in "$@"; do
 done
 line=$(sed -n "${n}p" "$STUB_PLAN")
 [[ -n $line ]] || line="$READS 0 0 1 1 0 40000 sha0 0 1 0"
-read -r reads fault_on fault_lines summary kept rc tps sha sleep write_log busy_after <<< "$line"
+read -r reads fault_on fault_lines summary kept rc tps sha sleep write_log busy_after line_faults <<< "$line"
+line_faults=${line_faults:-0}
 STAMP=20260101-0000$(printf '%02d' "$n")
 elog=$LOGS/ptrguard-W8-A-pp-r0-$STAMP.engine.log
 
@@ -141,10 +143,19 @@ PYEOF
   ((fault_on == i)) && break
 done
 if ((fault_on > 0)); then fired=$fault_on; fi
+# A fault line that the harness's TERM flushed AFTER the last "after read i": the engine log and
+# the closing count show it, the per-read deltas do not.
+if ((fault_on == 0 && line_faults > 0 && write_log == 1)); then
+  for ((f = 0; f < line_faults; f++)); do
+    printf 'Memory access fault by GPU node-2 (Agent handle: 0x1) on address 0x7f4ca2dc0000. Reason: Page not present or supervisor privilege.\n' >> "$elog"
+  done
+fi
 if ((summary == 1)); then
   ((kept == 1)) && printf '[00:01:00] engine log kept at %s\n' "$elog"
-  printf '[00:01:00] reads fired: %d; guard lines: 0; kernel fault lines: %d\n' "$fired" \
-    "$( ((fault_on > 0)) && echo "$fault_lines" || echo 0 )"
+  kf=0
+  ((fault_on > 0)) && kf=$fault_lines
+  ((fault_on == 0 && line_faults > 0)) && kf=$line_faults
+  printf '[00:01:00] reads fired: %d; guard lines: 0; kernel fault lines: %d\n' "$fired" "$kf"
 fi
 if [[ $busy_after == 1 && -n ${STUB_BUSY_MARKER:-} ]]; then
   printf 'stub busy after boot %s\n' "$n" > "$STUB_BUSY_MARKER"
@@ -183,6 +194,7 @@ check "the stub diag_boot.sh was called K=3 times" 3 "$(cat "$MAIN/calls")"
 check_contains "the harness command carries --guard off" "--guard off" "$out"
 check_contains "the harness command carries --reads 4" "--reads 4" "$out"
 check_contains "the harness command carries the env override" "STRATA_REFILL_BLOCKING=1" "$out"
+check_contains "the boot command carries --kill-after=120" "timeout --kill-after=120 7200 bash" "$out"
 check_contains "boot 2's fault is reported" "boot 2 result: reads 2, kernel fault lines 1" "$out"
 check "no signal reached the stub" "" "$(cat "$MAIN/signals" 2>/dev/null)"
 
@@ -402,7 +414,7 @@ dry_rc=$?
 check "a dry run exits 0" 0 "$dry_rc"
 check "a dry run calls the harness zero times" "" "$(cat "$DRY.calls" 2>/dev/null)"
 check "a dry run prints one exact command per boot" 2 \
-  "$(printf '%s\n' "$dry_out" | grep -c -- "^+ timeout 7200 bash $STUB --run --fresh --guard off --reads 4")"
+  "$(printf '%s\n' "$dry_out" | grep -c -- "^+ timeout --kill-after=120 7200 bash $STUB --run --fresh --guard off --reads 4")"
 check "a dry run writes the summary skeleton" "true" \
   "$("$PY" -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["dry_run"]).lower())' "$DRY/validation/drycase.json" 2>/dev/null)"
 check "a dry run writes no logs" "" "$(find "$DRY" -type d -name logs 2>/dev/null)"
@@ -425,6 +437,56 @@ check "a harness that rejects a flag stops the run with exit 2" 2 "$rej_rc"
 check_contains "the rejection names the flag" "unknown argument: --guard" "$rej_out"
 check_contains "the rejection says the flag is never dropped" "never dropped" "$rej_out"
 
+# --------------------------------------------------------------- 10b. --stop-on-fault exits 3
+PLAN_SOF='2 2 1 1 1 0 40000 shaS 0 1 0
+4 0 0 1 1 0 40000 shaS 0 1 0'
+SOF=$ROOT/stoponfault
+mkdir -p "$SOF"
+run_case "$SOF" "$PLAN_SOF" --run --boots 3 --reads 4 --run-stamp soficase --skip-quiet \
+  --stop-on-fault > "$SOF/run.log" 2>&1
+sof_rc=$?
+check "--stop-on-fault ends an intended run with exit 3" 3 "$sof_rc"
+check "--stop-on-fault launches no boot after the fault" 1 "$(cat "$SOF/calls")"
+check "an early --stop-on-fault run is COMPLETE, not incomplete" "true" \
+  "$("$PY" -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["complete"]).lower())' "$SOF/diag/validation/soficase.json" 2>/dev/null)"
+
+# --------------------------------------------------------------- 10c. a fault flushed after the last read
+PLAN_FLUSH='2 0 0 1 1 3 40000 shaF 0 1 0 1'
+FLUSH=$ROOT/flushed
+mkdir -p "$FLUSH"
+run_case "$FLUSH" "$PLAN_FLUSH" --run --boots 1 --reads 4 --run-stamp flushcase --skip-quiet \
+  > "$FLUSH/run.log" 2>&1
+flush_rc=$?
+check "a fault flushed after the last read is not UNKNOWN" "faulted" \
+  "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["boots"][0]["status"])' "$FLUSH/diag/validation/flushcase.json" 2>/dev/null)"
+check "the flushed fault counts in the pool" "1" \
+  "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["pooled"]["faults"])' "$FLUSH/diag/validation/flushcase.json" 2>/dev/null)"
+check "the flushed fault does not fail the run as unknown" 0 "$flush_rc"
+
+# --------------------------------------------------------------- 10d. a missing event file still reports
+MISS=$ROOT/missing
+mkdir -p "$MISS"
+: > "$MISS/good.json"
+"$PY" - "$MISS/good.json" <<'PY'
+import json, sys
+json.dump({"boot": 1, "log": "/x", "harness_rc": 0, "status": "clean", "unknown_why": "",
+           "engine_log": "/x", "lost_tail": False, "reads_fired": 4, "faults": 0,
+           "faulted_reads": [], "fault_lines": 0, "guard_lines": 0, "faulted_read": None,
+           "fault_address": None, "seeds": [], "reads": [], "read_tps_mean": 40000.0,
+           "mem": {}, "engine_sha256": ["shaM"], "engine_exe": ["/x"],
+           "env_overrides": [], "guard": "off", "notes": []}, open(sys.argv[1], "w"))
+PY
+"$PY" "$MISS/../main/diag/validation/diag_validate_report.py" report --run-stamp misscase \
+  --boots 2 --reads 4 --harness stub --guard off --events "$MISS/good.json" "$MISS/gone.json" \
+  --md "$MISS/misscase.md" --json "$MISS/misscase.json" > "$MISS/report.out" 2>&1
+miss_rc=$?
+check "a missing event file still writes a summary" "true" \
+  "$( [[ -s $MISS/misscase.md && -s $MISS/misscase.json ]] && echo true || echo false )"
+check "the summary flags the missing event file" "1" \
+  "$("$PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["missing_event_files"]))' "$MISS/misscase.json" 2>/dev/null)"
+check "the missing-event report exits 1 (incomplete)" 1 "$miss_rc"
+check_contains "the md names the missing event file" "gone.json" "$(cat "$MISS/misscase.md" 2>/dev/null)"
+
 # --------------------------------------------------------------- 11. --dir guard
 bad_out=$(bash "${BASH_SOURCE[0]}" --check-dir /tmp/opencode/validate-should-refuse 2>&1)
 bad_rc=$?
@@ -437,6 +499,16 @@ else
   say "PASS  --dir refusal removed nothing"
   pass=$((pass + 1))
 fi
+# The live diag tree is evidence, not a fixture path: --dir out/diag/logs must be refused and
+# the directory must still be there afterwards.
+live_dir=$HERE/out/diag/logs
+live_before=$( [[ -d $live_dir ]] && echo present || echo absent )
+live_out=$(bash "${BASH_SOURCE[0]}" --check-dir "$live_dir" 2>&1)
+live_rc=$?
+live_after=$( [[ -d $live_dir ]] && echo present || echo absent )
+check "--dir into the live out/diag tree is refused" 2 "$live_rc"
+check "--dir refusal leaves the live tree in place" "$live_before" "$live_after"
+check_contains "the live-tree refusal names out/diag" "live out/diag tree is never allowed" "$live_out"
 inside=$("$PY" -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$ROOT/inside-case")
 good_rc=0
 bash "${BASH_SOURCE[0]}" --check-dir "$inside" >/dev/null 2>&1 || good_rc=$?
