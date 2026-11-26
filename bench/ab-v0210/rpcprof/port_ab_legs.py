@@ -460,8 +460,16 @@ def boot_prefix(rec):
     elog = pathlib.Path(rec.get("elog", ""))
     if not elog.is_file():
         return ""
-    with elog.open("rb") as f:
-        blob = f.read(max(0, int(rec.get("elog_start") or 0)))
+    blob = elog.read_bytes()
+    start = rec.get("elog_start")
+    if isinstance(start, int) and start > 0:
+        blob = blob[:start]
+    # A record with NO elog_start (every "ttft" leg: its turns are client-timed, so the record
+    # carries turn_rows and no byte window) used to read ZERO bytes here, which silently emptied
+    # the boot prefix and made every boot gate - "engine started:", the helper fill, the expert
+    # cache line - fail for a boot that was perfectly healthy. The 20 spurious problem lines on
+    # the first W2t run were all this. Same rule as slice_text: without a window, read the file
+    # (fail closed - the gates must never be handed an empty string and pass).
     return blob.replace(b"\0", b"").decode("utf-8", "replace")
 
 

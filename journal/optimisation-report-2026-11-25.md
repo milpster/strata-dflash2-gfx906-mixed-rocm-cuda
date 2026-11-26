@@ -91,10 +91,15 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
    `--server-arm` was never passed. `w4_finish.sh` now derives the server arm from the
    window's schedule (commit `f3ae1a25dd`), the two cross cells were re-run on 2026-11-26 at
    swap 0, and item 1 above is the result. The old claim is withdrawn; the new one is measured.
-5. **The inter-turn gap is real but its mechanism is not in the logs.** A spends 6,865 ms
-   re-reading 99 tokens where B spends 3,382 ms. No W2 engine log contains a conversation-cache
-   **restore** line at all, so "the snapshot came back from disk" is a hypothesis with no
-   evidence, and I withdraw it.
+5. **The inter-turn gap is the conversation RE-READ, measured on 2026-11-26 with the engine's
+   own trace.** A costs 7.46/7.19 s per turn against B's 3.83/3.92 s, and the engine's own terms
+   say why: the per-turn "read N tokens (batched)" step is **6,162/6,073 ms for A and
+   2,764/2,657 ms for B**. The A−B difference on that one step (3,398/3,416 ms) is essentially the
+   whole client-side gap, while window processing (~100–200 ms) and checkpoint save (0–9 ms) are
+   noise. So the cost is the engine re-reading the conversation prefix at ~2.2× B's rate — not
+   checkpointing, not eviction, and **not** a disk restore: no W2 engine log contains a
+   conversation-cache restore line, and this trace shows the prefix being read batched, i.e. from
+   cache.
 
 ---
 
@@ -281,7 +286,7 @@ Three conclusions, and they remove three earlier suspects:
 | # | Action | Why | Cost | Decides |
 |---|---|---|---|---|
 | 1 | ~~Test `MALLOC_ARENA_MAX`~~ **done — one contributor, not the cause** | arena=8 recovered only ~20–32 % of the −15.1 % decode gap (26.4 / 22.2 / 26.3 against 25.5 / 21.1–21.8 / 24.9–25.6) | done, one boot | the remaining ~10 % is **not** the allocator: the next candidates are the port server's own per-token work and its interaction with a foreign helper's engine, neither measured |
-| 2 | **Run one ttft3 pair with `STRATA_TRACE=1`** | 6.9 s vs 3.6 s per turn is the biggest measured cost; the engine already prints drain / prompt(read, windows, checkpoints = sync+save+evict, rest) / slot copy / checkpoint copy, and **no W2 boot had the flag set** | 2 boots, no build | which term the 3.5 s sits in |
+| 2 | ~~Run one ttft3 pair with `STRATA_TRACE=1`~~ **done 2026-11-26** | the gap is the per-turn batched re-read: A 6.16/6.07 s against B 2.76/2.66 s, i.e. ~2.2× on one step, with checkpoints and windows negligible | done | **the next question is why A's re-read is 2.2× slower** — a prefix re-read of the same 2,052 tokens; the candidates are the same class as §1's pairing effect (server-side per-token work), not the parking path |
 | 3 | **A `max_tokens 2048` leg (or `answer_room: false`)** | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule, so every decode figure is below the 1,000-token floor. Nothing about decode can be claimed without this | 1 boot | a legitimate TG rate for the first time |
 | 4 | **Establish the 144k noise floor**: A and B interleaved, 4–5 legs each, swap recorded per leg, **all in one session** | the current between-arm delta (4.7 %) is **smaller than B's own spread (4.5 %)**; the later-session legs run ~9 % slower, and only an interleaved design can tell session from swap | ~8 boots | whether any engine delta exists at all |
 | 5 | **3 more B short boots** (pp2k/pp8k/ttft3) | B is n=1 there; the +13.6…15.7 % is a lead from one boot | 3 boots | a 3 v 3 descriptive range |
