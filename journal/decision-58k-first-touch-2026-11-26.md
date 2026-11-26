@@ -7,7 +7,7 @@ in `bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/`.
 
 | fact | evidence |
 |---|---|
-| The fault is a **boot's first large prefill**, not steady state | 10 of 12 faulted boots had **no** completed request before the fault; the other 2 hit the boot's first 58k after only 144k |
+| The fault is **a cold 58k read at any position in a boot**, with risk rising by position | 10 of 12 faulted boots had **no** completed request before the fault and the other 2 hit the boot's first 58k after only 144k — but the prime repeats then faulted a boot's **second** cold read after a clean cold prime. By position: 1st 2/15 = 13 %, 2nd 1/7 = 14 %, 3rd 1/3 = 33 %, 4th 2/2 = 100 % |
 | Steady state is nearly clean | **2 faults in 213 completed requests = 0.9 %** |
 | It is a **shape** effect, not an env effect | 58k: 21 % (19 boots, no env) and 33 % (6 boots, with env). Other shapes: **4 %** (51 boots) |
 | The production env does **not** measurably help at 58k | 2/6 with it against 4/19 without; p ≈ 0.6, point estimate in the wrong direction |

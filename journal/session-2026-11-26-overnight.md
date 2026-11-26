@@ -71,10 +71,19 @@ Everything below happened after the section above was drafted; the earlier text 
    a boot. The rates also are not monotonic in size: 2k/8k 0 %, 58k 14 %, 144k 8 % — a mid-band effect.
 3. **Refuted again by the prime repeats:** a boot faulted on its **second** cold read after a clean
    cold prime. So the risk is simply a cold 58k read, wherever it falls: **3 faults in 16 cold 58k
-   reads ≈ 19 %** (counted per boot: the file's own total is NOT a boot outcome - at 13:44 I read one wrongly and reported a clean boot as faulted). The "0.9 % steady state" figure is about *warm* requests and does not
-   describe cold 58k reads.
+   reads ≈ 19 %** on the window and prime legs (counted per boot: the file's own total is NOT a boot
+   outcome - at 13:44 I read one wrongly and reported a clean boot as faulted), **6 in 27 ≈ 22 %**
+   once the three diagnostic catch boots are added, and **position-dependent** — 13 % / 14 % / 33 % /
+   100 % for the 1st–4th cold read of a boot. The "0.9 % steady state" figure is about *warm*
+   requests and does not describe cold 58k reads.
 
-**Settled decision (A):** accept ~19 % per cold 58k read and budget a spare rep per arm. D2 (is it
+**Where it lands:** three diagnostic boots then caught it in the act — every faulting address
+inside the engine's own 32 GiB RAM-pool mapping, which is Rss 32.00 GiB and locked with `VmSwap 0`,
+and the pool store carries no GPU registration at all. The located-region result and what it rules
+out are in `journal/fault-cause-2026-11-26.md`.
+
+**Settled decision (A):** accept the measured per-read rate (6 in 27 ≈ 22 %, position-dependent —
+plan two cold reads per boot) and budget a spare rep per arm. D2 (is it
 the corpus bytes?) was costed at **~13.5 h of GPU for a decisive answer** and is not worth it; its
 once-suggested mechanism, "prime at the leg's own size", is refuted. See
 `journal/decision-58k-first-touch-2026-11-26.md`.
