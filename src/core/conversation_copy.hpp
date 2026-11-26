@@ -1,6 +1,7 @@
 #pragma once
 
 #include "strata/core/conversation_cache.hpp"
+#include "strata/core/ptr_guard.hpp"
 #include "strata/core/progress.hpp"
 #include "strata/platform/aux_cpus.hpp"
 
@@ -137,10 +138,20 @@ inline void background_thread_placement() {
 
 /// `queued`: the copy is only queued on the private stream, and the caller synchronizes the device (or orders a
 /// later launch after it with order_after_queued) before anything reads the target or writes the source.
-inline cudaError_t copy_nonblocking(void* dst, const void* src, size_t bytes, bool queued = false) {
+///
+/// `site`/`buf` (STRATA_PTR_GUARD, default OFF): name this call site and the buffer in the opt-in pointer guard.
+/// Both the source and the destination are checked before the copy is queued, so a fault address can be matched
+/// against the pointers this call was given.  Capped, never aborting; a null site emits nothing and costs one
+/// cached-bool test.
+inline cudaError_t copy_nonblocking(void* dst, const void* src, size_t bytes, bool queued = false,
+                                    const char* site = nullptr, const char* buf = nullptr) {
     if (const long at = test_copy_fail_at(); at > 0) {
         static std::atomic<long> copies{0};
         if (++copies == at) return cudaErrorMemoryAllocation;
+    }
+    if (site != nullptr) {
+        ptr_guard_check_copy(src, site, "src", buf, (uint64_t) bytes);
+        ptr_guard_check_copy(dst, site, "dst", buf, (uint64_t) bytes);
     }
     cudaStream_t s = nullptr;
     cudaError_t e = private_stream(s);

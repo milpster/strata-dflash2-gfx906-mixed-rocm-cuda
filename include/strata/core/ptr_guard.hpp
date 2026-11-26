@@ -47,6 +47,9 @@ namespace strata::core {
 /// silently.
 constexpr size_t kDedupDistinctCeiling = size_t{1} << 20;
 
+/// Full lines printed per conversation seam before the lower-bound notice.
+constexpr unsigned kConversationPerWhere = 4;
+
 /// True when STRATA_PTR_GUARD is set and non-zero.  Read once per process.
 bool ptr_guard_enabled() noexcept;
 
@@ -72,6 +75,13 @@ void ptr_guard_check_expected(const void* p, const char* where, const char* deta
 /// never capped; ABORT applies (an escaped pool pointer at a fill is unexpected).
 void ptr_guard_check_fill(const void* p, const char* where, int64_t layer, int64_t expert,
                           int32_t slot, const char* how, uint64_t bytes);
+
+/// Capped check for the conversation-cache copy seams.  Line form:
+/// where=conversation:<site> detail=<role> buf=<name> bytes=<n>, with role src
+/// or dst.  At most kConversationPerWhere full lines per where string; further hits
+/// are counted and reported once as a LOWER BOUND (an atexit summary adds the
+/// exact totals).  Never aborts; inert when the guard is off.
+void ptr_guard_check_copy(const void* p, const char* where, const char* role, const char* buf, uint64_t bytes);
 
 /// Deduplicated check for the two high-frequency expected seams.  The first hit
 /// of each (where, offset) prints one line (detail is built only then); repeats

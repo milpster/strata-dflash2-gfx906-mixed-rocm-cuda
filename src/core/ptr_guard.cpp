@@ -132,6 +132,36 @@ void dedup_summary_at_exit() {
     std::fflush(stderr);
 }
 
+// ---- capped table for the conversation-cache copy seams ---------------------
+//
+// At most kConversationPerWhere lines per where string; further hits are counted
+// and summarised once as a LOWER BOUND.  An atexit summary prints the exact
+// totals, so a run that dies on the fault still keeps the first four lines (and
+// their pointers) for every seam it reached.
+struct CappedEntry {
+    char where[64];
+    unsigned printed = 0;
+    uint64_t total = 0;
+};
+constexpr size_t kMaxCappedWhere = 64;
+CappedEntry g_capped[kMaxCappedWhere];
+size_t g_capped_n = 0;
+std::mutex g_capped_mu;
+bool g_capped_at_exit = false;
+
+void capped_summary_at_exit() {
+    std::lock_guard<std::mutex> lk(g_capped_mu);
+    for (size_t i = 0; i < g_capped_n; ++i) {
+        const CappedEntry& e = g_capped[i];
+        if (e.total <= kConversationPerWhere) continue;
+        std::fprintf(stderr,
+                     "strata ptr-guard: conversation summary: where=%s printed=%u total=%llu "
+                     "(the first %u lines are a LOWER BOUND)\n",
+                     e.where, e.printed, (unsigned long long) e.total, kConversationPerWhere);
+    }
+    std::fflush(stderr);
+}
+
 }  // namespace
 
 bool ptr_guard_enabled() noexcept {
@@ -171,6 +201,47 @@ void ptr_guard_check_fill(const void* p, const char* where, int64_t layer, int64
         std::fflush(stderr);
         std::abort();
     }
+}
+
+void ptr_guard_check_copy(const void* p, const char* where, const char* role, const char* buf, uint64_t bytes) {
+    if (!ptr_guard_enabled()) return;
+    uintptr_t base = 0, offset = 0;
+    if (!in_pool(p, base, offset)) return;
+
+    const char* w = where != nullptr ? where : "(null)";
+    CappedEntry* e = nullptr;
+    {
+        std::lock_guard<std::mutex> lk(g_capped_mu);
+        if (!g_capped_at_exit) {
+            std::atexit(capped_summary_at_exit);
+            g_capped_at_exit = true;
+        }
+        for (size_t i = 0; i < g_capped_n; ++i)
+            if (std::strncmp(g_capped[i].where, w, sizeof g_capped[i].where - 1) == 0) { e = &g_capped[i]; break; }
+        if (e == nullptr) {
+            if (g_capped_n >= kMaxCappedWhere) return;   // table exhausted: bounded, already noticed per seam
+            e = &g_capped[g_capped_n++];
+            std::strncpy(e->where, w, sizeof e->where - 1);
+            e->where[sizeof e->where - 1] = '\0';
+        }
+        ++e->total;
+        if (e->printed >= kConversationPerWhere) {
+            if (e->total == kConversationPerWhere + 1) {
+                std::fprintf(stderr,
+                             "strata ptr-guard: conversation seam where=%s capped at %u lines; further hits are "
+                             "counted, not printed (the printed set is a LOWER BOUND)\n",
+                             w, kConversationPerWhere);
+                std::fflush(stderr);
+            }
+            return;
+        }
+        ++e->printed;
+    }
+    char detail[160];
+    std::snprintf(detail, sizeof detail, "role=%s buf=%s bytes=%llu",
+                  role != nullptr ? role : "-", buf != nullptr ? buf : "-",
+                  (unsigned long long) bytes);
+    print_hit(p, w, detail, base, offset);
 }
 
 void ptr_guard_check_dedup(const void* p, const char* where, int64_t layer, int64_t expert) {

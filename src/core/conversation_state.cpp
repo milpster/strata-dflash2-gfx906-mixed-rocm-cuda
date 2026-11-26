@@ -44,10 +44,11 @@ bool sync(std::string& error) {
     return false;
 }
 
-bool copy(void* dst, const void* src, size_t bytes, std::string& error, bool queued = false) {
+bool copy(void* dst, const void* src, size_t bytes, std::string& error, bool queued = false,
+          const char* site = nullptr, const char* buf = nullptr) {
     if (!bytes) return true;
     if (!dst || !src) return fail(error, "missing running-state buffer");
-    const auto status = conversation_detail::copy_nonblocking(dst, src, bytes, queued);
+    const auto status = conversation_detail::copy_nonblocking(dst, src, bytes, queued, site, buf);
     if (status == cudaSuccess) return true;
     error = std::string("conversation snapshot running-state copy: ") + cudaGetErrorString(status);
     return false;
@@ -260,14 +261,15 @@ int ckpt_gather_small(ConversationCheckpoint& c, const SessionState& ss, const C
     }
     // the pieces in the vectors' order, queued on the private stream (in order), then the one copy to the host
     uint8_t* s = (uint8_t*) a.stage;
-    if (!copy(s, ss.ple_hist, ple, error, true)) return -1;
+    if (!copy(s, ss.ple_hist, ple, error, true, "conversation:ckpt_save.gather", "ple")) return -1;
     for (size_t j = 0; j < layers; ++j) {
         const auto& st = owned(ss, j);
-        if (!copy(s + ple + j * z.tail, st.idx_tail, z.tail, error, true) ||
-            !copy(s + ple + tails + j * z.dead, st.idx_dead, z.dead, error, true) ||
-            !copy(s + ple + tails + dead + j * z.block_pos, st.idx_block_pos, z.block_pos, error, true)) return -1;
+        if (!copy(s + ple + j * z.tail, st.idx_tail, z.tail, error, true, "conversation:ckpt_save.gather", "idx_tail") ||
+            !copy(s + ple + tails + j * z.dead, st.idx_dead, z.dead, error, true, "conversation:ckpt_save.gather", "idx_dead") ||
+            !copy(s + ple + tails + dead + j * z.block_pos, st.idx_block_pos, z.block_pos, error, true,
+                  "conversation:ckpt_save.gather", "idx_block_pos")) return -1;
     }
-    if (!copy(a.host, a.stage, total, error)) return -1;
+    if (!copy(a.host, a.stage, total, error, false, "conversation:ckpt_save.gather", "stage")) return -1;
     const uint8_t* h = (const uint8_t*) a.host;
     if (ple) std::memcpy(c.ple.data(), h, ple);
     if (tails) std::memcpy(c.tails.data(), h + ple, tails);
@@ -357,6 +359,10 @@ bool checkpoint_save(ConversationCheckpoint& c, const SessionState& ss, const Mo
                 constexpr size_t PIECE = (size_t) 4 << 20;
                 for (size_t o = 0; e == cudaSuccess && o < n; o += PIECE) {
                     const size_t k = std::min(PIECE, n - o);
+                    // Ptr guard: the staged checkpoint save's D2H piece (src stage, dst host).
+                    ptr_guard_check_copy(stage + o, "conversation:checkpoint_save.stage", "src", "gdn", (uint64_t) k);
+                    ptr_guard_check_copy((const uint8_t*) host + o, "conversation:checkpoint_save.stage", "dst",
+                                         "gdn", (uint64_t) k);
                     e = cudaMemcpyAsync((uint8_t*) host + o, stage + o, k, cudaMemcpyDeviceToHost, st);
                     if (e == cudaSuccess) e = cudaEventRecord(done, st);
                     if (e == cudaSuccess) e = cudaEventSynchronize(done);
@@ -368,7 +374,8 @@ bool checkpoint_save(ConversationCheckpoint& c, const SessionState& ss, const Mo
             staged = true;
         }
     }
-    if (!staged && !copy(c.gdn.data(), ss.gdn_state, c.gdn.size(), error)) return false;
+    if (!staged && !copy(c.gdn.data(), ss.gdn_state, c.gdn.size(), error, false,
+                         "conversation:checkpoint_save", "gdn")) return false;
     const auto s0 = std::chrono::steady_clock::now();
     const bool ok = [&] {
         // STRATA_CKPT_GATHER=1: the small vectors through one device gather and one copy (else one copy each)
@@ -376,12 +383,16 @@ bool checkpoint_save(ConversationCheckpoint& c, const SessionState& ss, const Mo
             const int r = ckpt_gather_small(c, ss, z, layers, error);
             if (r != 0) return r > 0;
         }
-        if (!copy(c.ple.data(), ss.ple_hist, c.ple.size(), error)) return false;
+        if (!copy(c.ple.data(), ss.ple_hist, c.ple.size(), error, false,
+                  "conversation:checkpoint_save", "ple")) return false;
         for (size_t j = 0; j < layers; ++j) {
             const auto& st = owned(ss, j);
-            if (!copy(c.tails.data() + j * z.tail, st.idx_tail, z.tail, error) ||
-                !copy(c.dead.data() + j * z.dead, st.idx_dead, z.dead, error) ||
-                !copy(c.block_pos.data() + j * z.block_pos, st.idx_block_pos, z.block_pos, error)) return false;
+            if (!copy(c.tails.data() + j * z.tail, st.idx_tail, z.tail, error, false,
+                      "conversation:checkpoint_save", "idx_tail") ||
+                !copy(c.dead.data() + j * z.dead, st.idx_dead, z.dead, error, false,
+                      "conversation:checkpoint_save", "idx_dead") ||
+                !copy(c.block_pos.data() + j * z.block_pos, st.idx_block_pos, z.block_pos, error, false,
+                      "conversation:checkpoint_save", "idx_block_pos")) return false;
         }
         return true;
     }();
@@ -418,16 +429,22 @@ bool conversation_checkpoint_restore(const ConversationCheckpoint& c, SessionSta
     ConversationStateSizes z;
     if (!conversation_session_sizes(g, ss, z, error)) return false;
     if (!sync(error)) return false;   // the copies below no longer ride the legacy stream's implicit ordering
-    if (!copy(ss.gdn_state, hit != nullptr ? hit->p : (const void*) c.gdn.data(), c.gdn.size(), error) ||
-        !copy(ss.ple_hist, c.ple.data(), c.ple.size(), error)) return false;
+    if (!copy(ss.gdn_state, hit != nullptr ? hit->p : (const void*) c.gdn.data(), c.gdn.size(), error, false,
+              "conversation:checkpoint_restore", "gdn") ||
+        !copy(ss.ple_hist, c.ple.data(), c.ple.size(), error, false,
+              "conversation:checkpoint_restore", "ple")) return false;
     for (size_t j = 0; j < owned_qsa(ss); ++j) {
         const auto& st = owned(ss, j);
-        if (!copy(st.idx_tail, c.tails.data() + j * z.tail, z.tail, error) ||
-            !copy(st.idx_dead, c.dead.data() + j * z.dead, z.dead, error) ||
-            !copy(st.idx_block_pos, c.block_pos.data() + j * z.block_pos, z.block_pos, error)) return false;
+        if (!copy(st.idx_tail, c.tails.data() + j * z.tail, z.tail, error, false,
+                  "conversation:checkpoint_restore", "idx_tail") ||
+            !copy(st.idx_dead, c.dead.data() + j * z.dead, z.dead, error, false,
+                  "conversation:checkpoint_restore", "idx_dead") ||
+            !copy(st.idx_block_pos, c.block_pos.data() + j * z.block_pos, z.block_pos, error, false,
+                  "conversation:checkpoint_restore", "idx_block_pos")) return false;
         if (!c.ids.empty()) {
             const size_t row = c.ids.size() / strata::kernels::qsa_real_shapes().idx_block;
-            if (!copy(st.idx_pooled + row * g.idx_key_dim, c.dead.data() + j * z.dead, z.dead, error)) return false;
+            if (!copy(st.idx_pooled + row * g.idx_key_dim, c.dead.data() + j * z.dead, z.dead, error, false,
+                      "conversation:checkpoint_restore", "idx_pooled")) return false;
         }
     }
     const size_t tokens = c.ids.size();
@@ -448,7 +465,9 @@ bool conversation_checkpoint_copy(const SessionState& from, SessionState& to, co
     if (zf.gdn != zt.gdn || zf.tail != zt.tail || zf.dead != zt.dead || zf.block_pos != zt.block_pos ||
         owned_qsa(from) != owned_qsa(to) || (from.ple_hist != nullptr) != (to.ple_hist != nullptr))
         return fail(error, "direct copy between differently carved sessions");
-    auto acopy = [&](void* dst, const void* src, size_t bytes) { return copy(dst, src, bytes, error, queued); };
+    auto acopy = [&](void* dst, const void* src, size_t bytes) {
+        return copy(dst, src, bytes, error, queued, "conversation:checkpoint_copy", "state");
+    };
     if (!acopy(to.gdn_state, from.gdn_state, zf.gdn) ||
         !acopy(to.ple_hist, from.ple_hist, from.ple_hist ? zf.ple : 0)) return false;
     for (size_t j = 0; j < owned_qsa(from); ++j) {
@@ -759,7 +778,8 @@ bool conversation_state_source(SessionRegionSource& out, const SessionState& ses
             if (at >= p.second) { at -= p.second; continue; }
             const size_t take = size_t(std::min<uint64_t>(p.second - at, left));
             // the same copy conversation_checkpoint_save makes: the private stream, complete on return
-            if (!copy(d, static_cast<const uint8_t*>(p.first) + at, take, *why)) return false;
+            if (!copy(d, static_cast<const uint8_t*>(p.first) + at, take, *why, false,
+                      "conversation:state_source.read", "live_state")) return false;
             d += take;
             left -= take;
             at = 0;
@@ -782,7 +802,8 @@ bool conversation_state_stream_write(SessionState& session, const ModelGeometry&
     for (const auto& p : pieces) {
         if (at >= p.second) { at -= p.second; continue; }
         const size_t take = size_t(std::min<uint64_t>(p.second - at, left));
-        if (!copy(static_cast<uint8_t*>(p.first) + at, src, take, error, queued)) return false;
+        if (!copy(static_cast<uint8_t*>(p.first) + at, src, take, error, queued,
+                  "conversation:state_stream_write", "live_state")) return false;
         src += take;
         left -= take;
         at = 0;
@@ -802,7 +823,8 @@ bool conversation_state_stream_finish(SessionState& session, const ModelGeometry
         const size_t row = ids.size() / strata::kernels::qsa_real_shapes().idx_block;
         for (size_t j = 0; j < owned_qsa(session); ++j) {
             const auto& st = owned(session, j);
-            if (!copy(st.idx_pooled + row * g.idx_key_dim, st.idx_dead, z.dead, error)) return false;
+            if (!copy(st.idx_pooled + row * g.idx_key_dim, st.idx_dead, z.dead, error, false,
+                      "conversation:state_stream_finish", "idx_pooled")) return false;
         }
     }
     const int64_t tokens = (int64_t) ids.size();
