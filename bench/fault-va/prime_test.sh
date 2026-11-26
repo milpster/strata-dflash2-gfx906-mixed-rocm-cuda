@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# prime_test.sh - does priming at a leg's OWN size make the next reads safe?
+#
+# One boot, four legs, on W8's config (the production memory path). Then:
+#   leg 1  prime : a head-tagged 58k corpus of DIFFERENT BYTES, same 323,200-byte size
+#   legs 2-4     : the frozen pp239k corpus every 58k leg has used
+#
+# Outcomes and what each means:
+#   prime clean, all three pp239k clean -> the first read of a size is the risk and a second read
+#        of that size is safe: priming works, whichever bytes are used
+#   prime faults                       -> priming does not remove the risk; that is option A's
+#        cost, and it kills option B as a fix
+#   prime clean, a pp239k leg faults   -> the BYTES matter, not the order or the size
+#
+# The legs write to a scratch records dir, never into a pinned window's record path.
+set -uo pipefail
+cd /mnt/srcds/Strata || exit 1
+PY=python3
+BOOT=bench/ab-v0210/rpcprof/port_ab_boot.sh
+STOP=bench/ab-v0210/rpcprof/port_ab_stop.sh
+OUT=bench/ab-v0210/rpcprof/out/port-ab-20261123
+LOGD=bench/fault-va/out/logs
+SCRATCH=bench/fault-va/out/prime-test
+ALT=$OUT/corpus/alt58k.ctx323200.bin
+KEY=W8-A-pp-r0
+ARM=A
+
+say() { echo "[$(date +%H:%M:%S)] $*"; }
+mkdir -p "$LOGD" "$SCRATCH"
+ELOG=$OUT/logs/$KEY.engine.log
+HLOG=$OUT/logs/$KEY-helper.log
+
+if [ ! -f "$ALT" ]; then
+  say 'building a head-tagged alternate 58k corpus (same 323,200 B, different bytes)'
+  $PY - "$ALT" <<'PY'
+import pathlib, sys
+sys.path.insert(0, "bench/ab-v0210/rpcprof")
+import champions_prepare as cp
+blob = cp.build_paired_prompt("soak-alt", 0, 323200)
+assert len(blob) == 323200, len(blob)
+pathlib.Path(sys.argv[1]).write_bytes(blob)
+print("  wrote", sys.argv[1], len(blob), "bytes, head:", blob[:34])
+PY
+fi
+ALT_SHA=$(sha256sum "$ALT" | cut -d' ' -f1)
+PP_SHA=$(sha256sum "$OUT/corpus/pp239k.ctx323200.bin" | cut -d' ' -f1)
+say "alternate corpus sha256 ${ALT_SHA:0:16}...  pp239k sha256 ${PP_SHA:0:16}..."
+[ "$ALT_SHA" = "$PP_SHA" ] && { say 'ERROR: the alternate file is identical to pp239k'; exit 2; }
+
+say "boot $KEY (carries the production memory path)"
+setsid nohup bash "$BOOT" W8 "$ARM" pp 0 --server-arm "$ARM" --waive-nonengine \
+  > "$LOGD/prime-test-boot.log" 2>&1 < /dev/null &
+h=''
+for i in $(seq 1 60); do
+  h=$(curl -fsS -m 2 http://127.0.0.1:8009/health 2>/dev/null | head -c 8 || true)
+  [ -n "$h" ] && { say "  healthy after ~$((i*5))s"; break; }
+  sleep 5
+done
+[ -n "$h" ] || { say '  NOT HEALTHY'; tail -3 "$LOGD/prime-test-boot.log"; exit 1; }
+
+ep=$(ps -eo pid=,args= | awk '$2 ~ /rpcw-hip\/strata$/ && $3=="--serve" {print $1}' | head -1)
+say "  engine pid ${ep:-none}"
+if [ -n "$ep" ] && tr '\000' '\n' < "/proc/$ep/environ" 2>/dev/null | grep -q '^HSA_USERPTR_FOR_PAGED_MEM=0'; then
+  say '  HSA_USERPTR_FOR_PAGED_MEM=0 present: yes'
+else
+  say '  HSA_USERPTR_FOR_PAGED_MEM=0 present: NO (the test would not be the production path)'
+fi
+
+leg() {
+  local name=$1 corpus=$2 sha=$3 reused
+  say "  leg $name"
+  $PY bench/ab-v0210/rpcprof/ab9_driver.py --arm "$ARM" --leg "$name" --kind prefill \
+    --ctx 323200 --prompt-file "$corpus" --prompt-sha256 "$sha" --max-tokens 1024 \
+    --out "$SCRATCH" --elog "$ELOG" --hlog "$HLOG" \
+    --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$ep" 2>&1 | tail -1
+  # A leg's reused count decides whether it measured anything. The first version of this script
+  # read only the rate and concluded 'a second read of the same size is safe' from THREE WARM
+  # legs (58,932 / 58,418 / 58,934 tokens reused). A warm leg is not a cold read and cannot
+  # support any conclusion about first touch.
+  reused=$(tr -d '\000' < "$ELOG" | grep -a 'prompt [0-9]* tokens = ' | tail -1 | sed -n 's/.*= \([0-9]*\) reused.*/\1/p')
+  tr -d '\000' < "$ELOG" | grep -a 'prompt [0-9]* tokens = ' | tail -1 | sed 's/^/    judge: /' | cut -c1-140
+  if tr -d '\000' < "$ELOG" | grep -qa 'Memory access fault'; then
+    say '    FAULT in this boot'; return 1
+  fi
+  kill -0 "$ep" 2>/dev/null || { say '    ENGINE GONE'; return 1; }
+  if [ "${reused:-missing}" != 0 ]; then
+    say "    WARM reused=${reused:-missing} - this leg measured the cache, not a cold read: INVALID"
+    COLD_LEGS=$((COLD_LEGS - 1))
+    return 0
+  fi
+  say '    COLD reused=0'
+  return 0
+}
+
+RC=0
+COLD_LEGS=4
+leg prime "$ALT" "$ALT_SHA" || RC=1
+if [ "$RC" -eq 0 ]; then
+  leg pp-a "$OUT/corpus/pp239k.ctx323200.bin" "$PP_SHA" || RC=1
+fi
+if [ "$RC" -eq 0 ]; then
+  leg pp-b "$OUT/corpus/pp239k.ctx323200.bin" "$PP_SHA" || RC=1
+fi
+if [ "$RC" -eq 0 ]; then
+  leg pp-c "$OUT/corpus/pp239k.ctx323200.bin" "$PP_SHA" || RC=1
+fi
+
+say "stopping $KEY"
+bash "$STOP" W8 "$ARM" pp 0 2>&1 | tail -2 | sed 's/^/  /'
+
+echo
+say 'result:'
+if [ "$RC" -ne 0 ]; then
+  say '  a fault occurred; that leg is void and the reading is in the log above.'
+  exit 1
+fi
+if [ "$COLD_LEGS" -lt 4 ]; then
+  say "  INCONCLUSIVE: only ${COLD_LEGS} of 4 legs were cold reads. A warm leg measures the"
+  say '  cache, not the first-touch path, and cannot support a conclusion. Note that a prime'
+  say '  built from the same word stream is necessarily warm (see the report section 9), so'
+  say '  "prime at the leg size" cannot be tested this way at all.'
+  exit 1
+fi
+say '  all four legs were cold and fault-free -> a second cold read of the same size is safe.'
+exit 0
