@@ -589,11 +589,12 @@ bool conversation_kv_verify(const ConversationKv& image, const QsaState& st, con
     if (!conversation_kv_validate(image, st, g, upto, index, error)) return false;
     std::array<uint8_t, 65536> buffer;
     uint64_t hash = 1469598103934665603ull;
-    auto compare = [&](const void* device, const uint8_t* expected, size_t bytes, bool include_hash) {
+    auto compare = [&](const void* device, const uint8_t* expected, size_t bytes, bool include_hash,
+                       const char* buf) {
         for (size_t offset = 0; offset < bytes;) {
             const size_t n = std::min(buffer.size(), bytes - offset);
             if (!transfer(buffer.data(), static_cast<const uint8_t*>(device) + offset, n, error,
-                          false, "conversation:kv_verify", "verify")) return false;
+                          false, "conversation:kv_verify", buf)) return false;
             if (std::memcmp(buffer.data(), expected + offset, n) != 0) {
                 error = "conversation snapshot: restored K/V bytes differ";
                 return false;
@@ -607,7 +608,8 @@ bool conversation_kv_verify(const ConversationKv& image, const QsaState& st, con
     const auto authoritative = pools(st);
     for (size_t i = 0; i < saved.size(); ++i)
         if (!saved[i]->visit(0, saved[i]->size(), [&](const uint8_t* p, size_t n, size_t at) {
-                return compare(static_cast<const uint8_t*>(authoritative[i]) + at, p, n, true);
+                return compare(static_cast<const uint8_t*>(authoritative[i]) + at, p, n, true,
+                               part_name(i));
             })) return false;
     if (st.kv_mode == 2 && image.cells > 0) {
         const auto resident = pools(st, true);
@@ -620,7 +622,8 @@ bool conversation_kv_verify(const ConversationKv& image, const QsaState& st, con
                 if (!saved[i]->visit(size_t(page) * page_bytes, page_bytes,
                         [&](const uint8_t* p, size_t n, size_t at) {
                             const size_t offset = size_t(page % st.n_slots) * page_bytes + at - size_t(page) * page_bytes;
-                            return compare(static_cast<const uint8_t*>(resident[i]) + offset, p, n, false);
+                            return compare(static_cast<const uint8_t*>(resident[i]) + offset, p, n, false,
+                                           part_name(i));
                         })) return false;
         }
     }

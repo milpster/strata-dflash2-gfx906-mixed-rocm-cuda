@@ -333,7 +333,9 @@ bool checkpoint_save(ConversationCheckpoint& c, const SessionState& ss, const Mo
         if (slot != nullptr) slot->tag = 0;   // (being rewritten)
         void* dsrc = slot != nullptr ? slot->p : a.stage;
         c.dev_tag = 0;
-        if (dsrc != nullptr && copy(dsrc, ss.gdn_state, c.gdn.size(), error)) {   // device to device: fast
+        if (dsrc != nullptr && copy(dsrc, ss.gdn_state, c.gdn.size(), error, false,
+                                    "conversation:checkpoint_save.d2d",
+                                    slot != nullptr ? "vram_slot" : "stage")) {   // device to device: fast
             const auto q1 = std::chrono::steady_clock::now();
             if (slot != nullptr) {
                 VramSlots& v = vram_slots();
@@ -771,7 +773,9 @@ bool conversation_state_source(SessionRegionSource& out, const SessionState& ses
     for (const auto& p : pieces) s.size += p.second;
     auto table = std::make_shared<std::vector<std::pair<void*, size_t>>>(std::move(pieces));
     auto why = std::make_shared<std::string>();
-    s.read = [table, why](size_t offset, void* dst, size_t n) {
+    // the guard's buffer name keeps the running-state part index (gdn/ple/tails/dead/block_pos)
+    const std::string buf = std::string("live_state.part") + std::to_string(part);
+    s.read = [table, why, buf](size_t offset, void* dst, size_t n) {
         uint8_t* d = static_cast<uint8_t*>(dst);
         uint64_t at = offset, left = n;
         for (const auto& p : *table) {
@@ -779,7 +783,7 @@ bool conversation_state_source(SessionRegionSource& out, const SessionState& ses
             const size_t take = size_t(std::min<uint64_t>(p.second - at, left));
             // the same copy conversation_checkpoint_save makes: the private stream, complete on return
             if (!copy(d, static_cast<const uint8_t*>(p.first) + at, take, *why, false,
-                      "conversation:state_source.read", "live_state")) return false;
+                      "conversation:state_source.read", buf.c_str())) return false;
             d += take;
             left -= take;
             at = 0;
@@ -798,12 +802,14 @@ bool conversation_state_stream_write(SessionState& session, const ModelGeometry&
     std::vector<std::pair<void*, size_t>> pieces;
     if (!state_pieces(g, session, part, pieces, error)) return false;
     const uint8_t* src = static_cast<const uint8_t*>(bytes);
+    // the guard's buffer name keeps the running-state part index (gdn/ple/tails/dead/block_pos)
+    const std::string buf = std::string("live_state.part") + std::to_string(part);
     uint64_t at = offset, left = n;
     for (const auto& p : pieces) {
         if (at >= p.second) { at -= p.second; continue; }
         const size_t take = size_t(std::min<uint64_t>(p.second - at, left));
         if (!copy(static_cast<uint8_t*>(p.first) + at, src, take, error, queued,
-                  "conversation:state_stream_write", "live_state")) return false;
+                  "conversation:state_stream_write", buf.c_str())) return false;
         src += take;
         left -= take;
         at = 0;
