@@ -52,16 +52,56 @@ obstacle to any further long-context measurement.
 | prereq interval rule was twice the contract's threshold | refused a legitimate boot on a gnome-terminal thread | `SAMPLE_CPU_S = core_hot_fraction * lag` (`c77887e250`) |
 | `--check` rewrote finished windows' evidence with current box state | twelve W2 evidence files replaced on 2026-11-25 | immutable + freshness guard + tests |
 
-## State at close
+## After this journal was first written (07:55 onwards)
 
-Prod **down** (0 engines, 0 supervisors, 470 MiB VRAM). 30-odd commits local, **not pushed** (operator
-instruction). Six windows plus the arena test are declared, pinned and reproducible by name.
+Everything below happened after the section above was drafted; the earlier text is kept as written.
+
+| window / work | result |
+|---|---|
+| **W8** 58k TG, both arms, with the production memory env | A prefill 247.1/247.7, B 242.5/245.1 (level within ~2 %); TG **A 1,201 @ 24.7–24.8, B 1,536 @ 27.8–27.9** (B ~12 % faster, and B reaches the cap where A stops early). 2 of 6 boots faulted |
+| **prime experiment**, 4 boots | a seed-varied cold 58k prime then the measured cold read: 3 clean pairs, then **a fault on the second cold read after a clean prime** — priming refuted |
+| **`build_paired_prompt(seed=…)`** | default 1729, so all five frozen corpora stay byte-identical; a different seed gives genuinely different words (7.0 % body overlap instead of 100 %) |
+| **W6, W7** | committed earlier in the night; `--check` PASS on both, knobs proved to bind |
+
+### The fault model, as it now stands (three revisions in one night)
+
+1. "The first large prefill of a boot" — **10 of 12 faults had nothing completed before them**, and
+   the other two hit a boot's first 58k after only 144k. Looked conclusive.
+2. **Refuted by W3s:** one boot served 143k cold, then faulted on 58k — so the unit was a *size*, not
+   a boot. The rates also are not monotonic in size: 2k/8k 0 %, 58k 14 %, 144k 8 % — a mid-band effect.
+3. **Refuted again by the prime repeats:** a boot faulted on its **second** cold read after a clean
+   cold prime. So the risk is simply a cold 58k read, wherever it falls: **1 fault in 9 cold 58k
+   reads ≈ 11 %**. The "0.9 % steady state" figure from earlier is about *warm* requests and does not
+   describe cold 58k reads.
+
+**Settled decision (A):** accept ~11 % per cold 58k read and budget a spare rep per arm. D2 (is it
+the corpus bytes?) was costed at **~13.5 h of GPU for a decisive answer** and is not worth it; its
+once-suggested mechanism, "prime at the leg's own size", is refuted. See
+`journal/decision-58k-first-touch-2026-11-26.md`.
+
+### Harness defects found after 07:55
+
+| defect | consequence |
+|---|---|
+| `prime_test.sh` read the last judge line of the shared engine log | reported "both legs WARM, INCONCLUSIVE" when both were cold — inverted its own result (fixed: per-record windows) |
+| `prime_repeat.sh` printed `exit=$?` after a pipe | reported sed's status, so a failing repeat logged exit=0 (fixed: per-repeat log + own status) |
+| `w_knobs.sh` compared a 12-char sha prefix to a full digest | reported BOOT-IDENTITY-MISMATCH on every boot and lost three good ones (fixed) |
+| my own `alt58k` corpus was written into the **frozen** W2 corpus dir | moved out; the dir again holds only the five pinned corpora |
+
+Any reader of the harness should take one lesson from four repeats of the same bug: **a leg's
+numbers come from that leg's recorded byte window, never from the tail of a shared, appended log.**
+
+## State at close (12:30)
+
+Prod **down** (0 engines, 0 supervisors, 458 MiB VRAM). **57 commits local, not pushed** (operator
+instruction). **15 windows** declared and pinned (W1 W1d W1f W2 W2b W2t W3 W3p W3s W3t W4 W5 W6 W7
+W8), **87 pinned configs**, and every script used tonight is on disk and committed.
 
 ## What is left, and whose it is
 
 | item | owner |
 |---|---|
-| `HSA_USERPTR_FOR_PAGED_MEM=0` in the harness configs | **operator decision** — it changes the measured environment. Without it the 58k shape faults ~half the time and W3t cannot have a claim sample |
-| push | **operator** — withheld |
-| W3t claim sample, W3s claim leg | wait on the above |
-| why A's re-read is 2.2× slower | engine work; the allocator explains ~1/3 of the decode gap, not all of it |
+| **push** | **operator** — withheld ("dont push rn"); 57 commits on `recovery-startup-watchdog` |
+| 58k fault: mode **A** (budget a spare rep) is the settled plan; nothing is waiting on a decision | none — the fork was costed and dissolved |
+| why A's re-read is 2.2× slower, and the ~10 % of the decode gap the allocator does not explain | engine work, unstarted; the report's rank 1 and 2 |
+| W3t claim sample / W3s claim leg | would need fresh boots at 58k; per mode A those boots will sometimes be void |
