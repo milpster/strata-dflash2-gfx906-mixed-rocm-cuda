@@ -52,8 +52,13 @@ restore() {
   [ -d "$STASH/records" ] && mkdir -p "$OUT/records/$KEY" && cp -a "$STASH/records/." "$OUT/records/$KEY/" 2>/dev/null
   [ -f "$STASH/evidence.json" ] && mv -f "$STASH/evidence.json" "$OUT/boots/$KEY.evidence.json"
   [ -f "$STASH/boot.json" ] && mv -f "$STASH/boot.json" "$OUT/boots/$KEY.json"
+  # KEEP this run's log before deleting the key's file. The first version deleted it here, and that is
+  # how the 2026-11-26 catch run lost the engine log of the boot that FAULTED - the one artefact the
+  # diagnostic exists to produce. The log is copied unconditionally, on every exit path.
+  [ -s "$ELOG" ] && cp -a "$ELOG" "$DIAGLOG" 2>/dev/null
+  [ -s "$HLOG" ] && cp -a "$HLOG" "$DIAGHLOG" 2>/dev/null
   rm -f "$ELOG" "$HLOG"
-  say "restored $KEY's window artefacts from $STASH"
+  say "restored $KEY's window artefacts from $STASH (this run's log: $DIAGLOG)"
 }
 trap restore EXIT
 [ -d "$OUT/records/$KEY" ] && cp -a "$OUT/records/$KEY" "$STASH/records"
