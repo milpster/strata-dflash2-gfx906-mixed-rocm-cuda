@@ -145,6 +145,12 @@ blob cache that bytes are copied *from*. A fault at an address inside it therefo
 host memory reached a kernel where a device pointer was expected: either a host base was used to compute
 a device address, or a stale host pointer was passed through the PCIe alias path.
 
+**Superseded 2026-11-26, 16:50 — see *Guarded-window result* at the end of this file.** The guarded
+engine was armed and printed only its two expected host-handoff seams, and **no guarded host `ptr`
+matches the fault address**. So "a host pointer escaped through a guarded seam" is not supported; on
+gfx906/HIP an address numerically inside the pool range can be a *device* address. The paragraph
+above is kept as written.
+
 With `xnack-` such an address can neither be faulted in nor retried, so the failure is immediate and
 final — which is exactly the observed signature.
 
@@ -153,6 +159,10 @@ locked, unaliased host memory; fault deep inside it; deterministic on the same l
 but no instrument has yet named the pointer's origin. The remaining step is an engine build that
 prints, at submission, any device pointer that falls inside the pool's host range — that catches the
 bug in the act instead of inferring it.
+
+**Status updated 2026-11-26, 16:50:** that build now exists and has run, and its verdict is
+**negative** — the host-pointer reading above is superseded. The instrumented result, the addresses
+and what it leaves open are in *Guarded-window result* at the end of this file.
 
 ## Seed-order experiment: the trigger is positional, not the corpus (15:32)
 
@@ -171,7 +181,9 @@ seeds and the fault **moves earlier** (read 3), which rules out both simple stor
 * **not a fixed read index** — it happened at read 3, not read 4.
 
 What is left is a **positional/cumulative trigger**: the fault lands on a cold read once a couple have
-succeeded (2-3 reads, ~12-17 minutes of serving), always inside the same 32 GiB host mapping. That is
+succeeded (2-3 reads, ~12-17 minutes of serving), always inside the same 32 GiB host mapping.
+**Qualified 2026-11-26, 16:50:** the guarded run faulted on **read 1 of 4**, so this is a tendency,
+not a law — see *Guarded-window result* below. That is
 consistent with a resource that fills or a state that changes as reads accumulate, not with a property
 of one prompt.
 
@@ -200,3 +212,36 @@ A lane under a "no boots" instruction booted the live tree at **16:11:31** while
 **The lesson:** a guard whose condition is "is this artefact present" protects only the artefacts it can
 see; a guard must key on what the thing *is*. A lane told not to boot must not boot to prove a guard —
 fixtures exist for that.
+
+## Guarded-window result: armed, and no guarded host pointer matches the fault (2026-11-26 16:50, diagnostic — not a measurement)
+
+One diagnostic boot of the guarded engine: worktree `helper-ipc-diet`, commit **`a88212a72a`**,
+`STRATA_PTR_GUARD=1`, `STRATA_PTR_GUARD_ABORT` unset (verified absent from the engine's own
+`/proc/<pid>/environ`), arm A, the W8 tuple, every path under `bench/fault-va/out/diag/`. It fired
+four seed-varied cold 58k reads and **faulted on read 1**:
+
+| fact | value |
+|---|---|
+| fault | `Memory access fault by GPU node-2 (Agent handle: 0x89f94f0) on address 0x7f9b499f6000.` / `Reason: Page not present or supervisor privilege.` |
+| guard output | **10 lines, all from the two expected host-handoff seams**: `pool_store:acquire` ×5 and `pool_adapter:blob_stable` ×5 |
+| pool range as printed | `pool_base 0x7f9880e00000`, `pool_bytes 34359738368` (32 GiB) → **`0x7f9880e00000`-`0x7fa080e00000`** |
+| fault address against it | **inside**, at offset `0x2c8bf6000` = **11.1 GiB** |
+| any guard line whose `ptr` equals the fault address | **none** |
+| `guard_verdict.py` | **NEGATIVE, exit 4** |
+
+**What that means, stated plainly.**
+
+* **The guard was armed**, and proven armed: the runner read `STRATA_PTR_GUARD=1` from the engine's own
+  environ. This is not an unarmed run.
+* **No host pointer was handed to a kernel through a guarded seam whose value matches the fault.** The
+  earlier reading in this file — the GPU dereferencing pool-owned host memory handed over by the engine —
+  is therefore **not supported by the instrumented run** and is marked superseded above.
+* On gfx906/HIP with unified addressing, device virtual addresses occupy the same numeric space as host
+  addresses, so an address numerically inside the pool's range can be a **device** address. The live
+  hypothesis is a **stale or unmapped device mapping** (or a userptr problem), not an escaped host pointer.
+* **Timing:** the fault hit on **read 1 of 4**, whereas the three unguarded catch runs hit reads 4, 4 and
+  3. Read 1 can fault, so "positional within a boot" is a tendency and not a law.
+
+**Still open, and an investigation is running:** which subsystem allocates device virtual addresses that
+can collide with that range, and whether any free or unmap takes one away while it is still referenced.
+The instrument has narrowed the question; it has not answered it. The fault is **not** explained.
