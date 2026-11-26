@@ -393,7 +393,7 @@ unambiguous:
 **10 of 12 with nothing before them, and the other two on the boot's first 58k.** No fault has
 ever fired late in a boot. That is a first-touch signature, not steady-state corruption.
 
-**And the unit of the touch is the SIZE, not the boot.** Both W3s boots show it directly:
+**The size matters within a boot, which W3s shows directly.** Both of its boots did this:
 
 ```
 W3s-A-spans-r1:  served 143,893 tokens at 256.4 tok/s   -> clean
@@ -402,10 +402,14 @@ W3s-B-spans-r0:  served 143,893 tokens at 260.2 tok/s   -> clean
                  then the 58,423-token leg               -> FAULT   (same engine, same boot)
 ```
 
-So a boot can serve a 143k read and then fault on its first 58k read minutes later. The risky event
-is the **first read of a given context size within a boot**, which is why a warmup that serves one
-size does not protect a leg that serves another. It also means the rates are per size — 58k at
-21–33 % of boots, 144k at ~4 % — not per boot.
+So a boot can serve a 143k read and then fault on its 58k read minutes later: the boot's own
+health is not the unit, and a warmup that serves one size does not protect a leg that serves
+another.
+
+**But "only the first read of a size is at risk" is refuted** — the prime repeats faulted on the
+*second* cold read of a boot whose prime had already come through cold and clean. What the evidence
+supports, and no more, is a per-read rate by size: **cold 58k reads carry ~11 % risk wherever they
+fall in a boot**, 144k cold reads have run at ~4 %, and 2k/8k at 0 %.
 
 **What the ten-in-one-boot run actually shows: less than it looks.** `b58_loop.sh` served ten cold
 58k prefills inside one boot, all clean (`journal/userptr0-cold58k-2026-11-25.md`). That is
