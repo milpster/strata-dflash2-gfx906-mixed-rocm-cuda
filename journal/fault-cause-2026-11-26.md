@@ -266,3 +266,34 @@ address tracks the new `pool_base`. If it does, the pool host pointer is confirm
 
 **Still open.** The cause is **not** found and the fault is **not** explained: which code path presents a
 pool address, and why the offset grows with each cold read, are still open questions under investigation.
+
+## Window 2 (moved pool): the read was refused, so nothing was tested (2026-11-26 18:34, diagnostic — VOID as a test)
+
+Window 1's verdict was inconclusive because the guard capped its output. The planned discriminator was
+to move the pool: boot with `STRATA_RAM_BUDGET_MIB=8192` and see whether the fault address tracks the new
+`pool_base`. The harness gained a validated `--set-env` for exactly this.
+
+Measured, from `bench/fault-va/out/diag/logs/run8g-20261126-183445.log`:
+
+| fact | value |
+|---|---|
+| budget patch | applied: `STRATA_RAM_BUDGET_MIB=8192: outside_owned=4294967296 pool_bytes=4294967296 store open` — a **4 GiB pool** (the 4 GiB `--kv-resident-mib` is subtracted from the 8 GiB budget) |
+| guard state | armed and proven from the engine's environ; `STRATA_PTR_GUARD_ABORT` absent; `HSA_USERPTR_FOR_PAGED_MEM=0` present |
+| the read | **refused** at 58,395 of 58,400 prompt tokens: `refilling a lent slot failed: No buffer space available`; server returned **HTTP 400**; driver exited **rc 1** |
+| guard output in that one read | **114,856 lines / 21 MB**: `pool_store:acquire` 103,466, `pool_adapter:blob_stable` 9,127, `generate:refill.lease_fill` 2,263 |
+| kernel fault | **none on this run** |
+
+**Window 2 is void as a test.** The request never completed, and "no fault" on a request that was refused
+at 58,395 of 58,400 tokens is evidence about nothing. The budget test needs a pool large enough to serve a
+58k prompt; **4 GiB is not**.
+
+**The flood is a design finding.** A count-based cap hides information either way - window 1 lost hits
+past the fourth, this one produced ~115k lines in a single read. The instrument is therefore being changed
+to **deduplicate by `(where, offset)`** for the two high-frequency adapter seams, while keeping the
+structural seams - the six fill boundaries and every `device_alias` return - **lossless**, since those are
+the ranked suspect and cost only thousands of lines per read.
+
+**One uncertainty, stated and not concluded.** The capped run faulted on read 1 and this uncapped one did
+not, and an instrument that writes ~115k lines can change timing. **Instrumentation effects cannot be
+excluded for this window**, so neither the budget change nor the absence of a fault here is read as
+evidence about the fault.
