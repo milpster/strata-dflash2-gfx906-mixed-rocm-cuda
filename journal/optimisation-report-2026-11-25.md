@@ -620,6 +620,38 @@ difference either way at these samples.
 
 ---
 
+### Where the fault actually lands, and what that rules out (2026-11-26, caught in the act)
+
+Three diagnostic boots fired seed-varied cold 58k reads while `/proc/<engine>/maps` was sampled. Each
+faulted, and every faulting address was **inside the engine's own 32 GiB RAM-pool mapping** — the
+mapping's size equals the declared `pool_bytes=34359738368` exactly:
+
+| run | seeds | reads before the fault | fault address, offset into the pool |
+|---|---|---|---|
+| 1 | 1730-1735 | 3 | `0x7f54481e3000`, 14.3 GiB |
+| 2 | 1730-1735 | 3 | `0x7ee5c43ec000`, 21.7 GiB |
+| 3 | **1740-1745** | 2 | `0x7f4ca2dc0000`, ~21.5 GiB |
+
+At fault time the pool VMA reads **Rss 32.00 GiB, Locked 33,554,432 kB, AnonHugePages 30.58 GiB**, with
+`VmSwap 0`. So:
+
+* **Not reclamation.** The pages are resident and `mlock`ed; the kernel did not take them. `mlock` and
+  THP were both already retracted as explanations, and this is consistent with that.
+* **Not THP alone.** Arm B's pool is explicitly `MADV_NOHUGEPAGE` (logged every boot) and B has faulted
+  seven times, so THP cannot be necessary for the fault.
+* **Not a registration gap in the arena.** The pool store and its adapter carry **no GPU registration at
+  all** (`cudaHostRegister|hipHostRegister|HostGetDevicePointer|hsa_amd|userptr|device_alias` return
+  nothing over `pool_expert_store.cpp` and `pool_expert_source_adapter.cpp`), and the arena's
+  registration lines appear in no W8 boot log. There is no registration to have a gap in.
+* **Not the prompt.** Run 3 changed the seed order and the fault moved *earlier* (read 3), so it is not
+  seed 1733 and not a fixed read index: the trigger is **positional/cumulative**, after 2-3 cold reads.
+
+**What that leaves:** the GPU is dereferencing an address in host memory that the pool owns and that is
+supposed to be a *source* for copies, never a device target. With `xnack-` such an access cannot be
+retried, so it is fatal on the spot. The instrument now being built flags any device pointer that falls
+inside the pool's host range at submission, which names the call site instead of inferring it
+(`journal/fault-cause-2026-11-26.md`).
+
 ## Sources
 
 | what | path |
