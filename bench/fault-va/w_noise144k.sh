@@ -28,6 +28,15 @@
 #      is how a cross cell was once measured as a native control under a cross key. A window
 #      this runner cannot read, or one that does not plan 4-5 claim boots per arm, is REFUSED
 #      here: it boots nothing.
+#      THE SCHEDULE'S WARMUP BOOTS ARE FIRED AND DISCARDED, before the claims. They exist to
+#      leave the page cache and the expert cache in the state the first claim boot will see, so
+#      a noise floor that skips them measures a first-touch box - the confound the earlier
+#      2-boots-per-arm 144k numbers carried. Each warmup is booted, identity-checked and its
+#      shapes fired exactly as a claim is; its records are judged ONLY to confirm the boot was
+#      healthy and enter no rate, count or delta. A warmup that cannot be shown healthy STOPS
+#      the run before any claim boot: the claims that followed would be measured on an unwarmed
+#      box. A window that schedules a pilot boot is REFUSED - a pilot is a different concept
+#      (its deltas are frozen into the manifest before the claims), not this runner's job.
 #   1. prerequisite 0 runs ONCE, before any boot, and its exit status is checked as well as its
 #      verdict (a precheck that prints OPEN and then dies has opened nothing). Its refusal is
 #      this script's exit code (3 refused, 4 unreadable precheck).
@@ -78,6 +87,11 @@ CHECK_ARGS=()
 CELLS_FAILED=0
 LEGS_MEASURED=0
 LEGS_INVALID=0
+# Warmup boots are counted here and NOWHERE else: they are the window's first-touch boots, not a
+# sample, so they never reach LEGS_MEASURED, LEGS_INVALID, the legs file or any table.
+WARMUPS_OK=0
+WARMUPS_BAD=0
+STOP_CLAIMS=0
 IDENTITY_EXPECTED=""
 IDENTITY_FOUND=""
 STAMP=$(date +%Y%m%d-%H%M%S)
@@ -108,10 +122,14 @@ RUN_LEGS="$LOGD/w-noise144k-$STAMP.legs.jsonl"
 say() { echo "[$(date +%H:%M:%S)] $*"; }
 
 # --- the window's plan ---------------------------------------------------------------------
-# Cells = the window's CLAIM boots (pilot/warmup slots are excluded: a discarded first-touch
-# boot is not a sample). Every row is validated here, before anything boots: one shape per boot,
-# that shape is the 144k corpus, and the arms get an equal 4-5 boots each. The server arm each
-# row prints is the one port_ab_boot.sh is given - never the boot script's own default.
+# Every row is validated here, before anything boots: one shape per boot, that shape is the 144k
+# corpus, the arms get an equal 4-5 CLAIM boots each, and every warmup boot precedes every claim
+# boot (a claim measured before the warmup is a first-touch claim). The plan carries the window's
+# rows in schedule order with their ROLE:
+#   warmup  fired first, judged only for health, then DISCARDED - in no rate, count or delta;
+#   claim   the sample: 4-5 boots per arm, interleaved as the window's own block orders them.
+# The server arm each row prints is the one port_ab_boot.sh is given - never the boot script's
+# own default.
 plan_cells() {
   $PY - "$ROOT" "$WIN" "$SHAPE" "$MIN_BOOTS" "$MAX_BOOTS" <<'PY'
 import sys
@@ -135,20 +153,44 @@ except Exception as error:                                    # noqa: BLE001
     print("REFUSING: the schedule of window %r could not be built: %s" % (win, error),
           file=sys.stderr)
     raise SystemExit(3)
-claim = [r for r in rows if not r.get("pilot") and not r.get("warmup")]
+if any(r.get("pilot") for r in rows):
+    print("REFUSING: window %r schedules a PILOT boot. A pilot's deltas are frozen into the "
+          "manifest before the claims - pilot semantics this runner does not have. Nothing was "
+          "booted." % win, file=sys.stderr)
+    raise SystemExit(3)
+# The warmups must be the window's FIRST boots: a claim measured before them sees a first-touch
+# box, which is the one thing they exist to prevent.
+seen_claim = False
+for row in rows:
+    if row.get("warmup"):
+        if seen_claim:
+            print("REFUSING: window %r schedules a warmup (%s r%s) after a claim boot; the claim "
+                  "before it was not preceded by every warmup" % (win, row["arm"], row["rep"]),
+                  file=sys.stderr)
+            raise SystemExit(3)
+    else:
+        seen_claim = True
+claim = [r for r in rows if not r.get("warmup")]
 if not claim:
     print("REFUSING: window %r schedules no claim boot" % win, file=sys.stderr)
     raise SystemExit(3)
 counts, out = {}, []
-for row in claim:
+for row in rows:                       # every row, warmups included, in schedule order
     shapes = [str(s) for s in row.get("shapes") or []]
     if shapes != [shape]:
-        print("REFUSING: %s-r%s carries %s; this runner measures exactly [%s]"
+        print("REFUSING: %s r%s carries %s; this runner measures exactly [%s]"
               % (row["arm"], row["rep"], shapes, shape), file=sys.stderr)
         raise SystemExit(3)
-    counts[row["arm"]] = counts.get(row["arm"], 0) + 1
-    out.append("%s %s %s %s" % (row["arm"], row["boot"], row["rep"],
-                                row.get("server_arm") or row["arm"]))
+    role = "warmup" if row.get("warmup") else "claim"
+    if role == "claim":
+        counts[row["arm"]] = counts.get(row["arm"], 0) + 1
+    out.append("%s %s %s %s %s" % (role, row["arm"], row["boot"], row["rep"],
+                                   row.get("server_arm") or row["arm"]))
+warm = sum(1 for row in rows if row.get("warmup"))
+if warm and warm % 2 != 0:
+    print("REFUSING: window %r schedules %d warmup boot(s); a first-touch warmup is per arm, so "
+          "the count must be even" % (win, warm), file=sys.stderr)
+    raise SystemExit(3)
 nominal = C.SHAPES[C.corpus_shape(shape)].get("tokens_expected") or 0
 if nominal < 100000:
     print("REFUSING: shape %r serves ~%d tokens; this runner is the 144k floor (>= 100,000)"
@@ -566,8 +608,8 @@ PY
 # Every shape of this boot in ONE foreground call (port_ab_legs --run is a sequential subprocess
 # per shape and returns a real exit code, so no process-name polling is needed - polling is how
 # an earlier runner stopped its own pair mid-prefill). Then each shape's own record is judged.
-fire_leg() {   # KEY WIN ARM BOOT REP SINCE SHAPE [SHAPE ...] -> 0 all measured, 1 any invalid
-  local key=$1 win=$2 arm=$3 group=$4 rep=$5 since=$6; shift 6
+fire_leg() {   # KEY WIN ARM BOOT REP SINCE ROLE SHAPE [SHAPE ...] -> 0 all judged as role needs
+  local key=$1 win=$2 arm=$3 group=$4 rep=$5 since=$6 role=$7; shift 7
   local shapes=("$@") shape announce=() verdict rc bad=0
   for shape in "${shapes[@]}"; do announce+=(--shape "$shape"); done
   say "  firing ${shapes[*]}"
@@ -590,6 +632,20 @@ fire_leg() {   # KEY WIN ARM BOOT REP SINCE SHAPE [SHAPE ...] -> 0 all measured,
   for shape in "${shapes[@]}"; do
     verdict=$(leg_judge "$OUT/records/$key/$arm-$shape.json" "$arm" "$win" "$shape" \
                          "$since" "$ROOT" 0 "$OUT")
+    if [ "$role" = warmup ]; then
+      # A warmup is judged ONLY to prove the boot was healthy: its record must exist, belong to
+      # this leg, name this arm's engine and carry a cold request. It is never appended to the
+      # legs file, so it cannot reach any rate, count or delta.
+      case "$verdict" in
+        *'"status": "VALID"'*)
+          say "  WARMUP OK $key/$shape: the leg ran cold ($(printf '%s' "$verdict" | sed 's/.*"read_tps": \([0-9.]*\).*/read_tps \1/')) - DISCARDED, in no rate, count or delta"
+          WARMUPS_OK=$((WARMUPS_OK + 1)) ;;
+        *)
+          say "  WARMUP NOT HEALTHY $key/$shape: $(printf '%s' "$verdict" | sed 's/.*"reason": "\([^"]*\)".*/\1/')"
+          WARMUPS_BAD=$((WARMUPS_BAD + 1)); bad=1 ;;
+      esac
+      continue
+    fi
     printf '%s\n' "$verdict" >> "$RUN_LEGS"
     case "$verdict" in
       *'"status": "VALID"'*)
@@ -603,33 +659,37 @@ fire_leg() {   # KEY WIN ARM BOOT REP SINCE SHAPE [SHAPE ...] -> 0 all measured,
   return "$bad"
 }
 
-one_boot() {   # ARM BOOT REP SHAPE [SHAPE2 ...] - server arm from the window's schedule
-  local arm=$1 group=$2 rep=$3; shift 3
+one_boot() {   # ROLE ARM BOOT REP SHAPE [SHAPE2 ...] - server arm from the window's schedule
+  local role=$1 arm=$2 group=$3 rep=$4; shift 4
   local shapes=("$@")
   local key="$WIN-$arm-$group-r$rep"
-  local srv_arm i h since shape
+  local srv_arm i h since shape warm=0
+  [ "$role" = warmup ] && warm=1
   if ! srv_arm=$(cell_spec "$arm" "$group" "$rep"); then
     say "REFUSING cell $key: the window's schedule has no such boot (arm $arm, boot $group, rep $rep)"
-    CELLS_FAILED=$((CELLS_FAILED + 1)); return 1
+    CELLS_FAILED=$((CELLS_FAILED + 1)); [ "$warm" -eq 1 ] && STOP_CLAIMS=1; return 1
   fi
   if [ "$DRY" = 1 ]; then
     local d_sha d_exe d_helper d_tree d_port s_bytes s_tok s_cap s_kind
     read -r d_sha d_exe d_helper d_tree d_port < <(arm_identity "$arm")
     : "$d_tree"   # field order is arm_identity's; the server tree printed below is the one used
-    say "  DRY $key: engine $arm ${d_sha:0:12} $d_exe + helper ${d_helper:0:8}"
+    say "  DRY $key ($role): engine $arm ${d_sha:0:12} $d_exe + helper ${d_helper:0:8}"
     say "      server $srv_arm $(server_tree_of "$srv_arm") (passes --server-arm $srv_arm), port $d_port"
     for shape in "${shapes[@]}"; do
       read -r s_bytes s_tok s_cap s_kind < <(shape_info "$shape")
       say "      shape $shape ($s_kind: $s_bytes B corpus ~$s_tok tokens, max_tokens $s_cap)"
     done
+    if [ "$warm" -eq 1 ]; then
+      say "      DISCARDED WARMUP: booted and fired before the claims, judged only to confirm the boot was healthy; in no rate, count or delta"
+    fi
     if ! preflight_cell "$key" > /dev/null 2>&1; then
       say "      NOTE: $key already holds a boot record; a real run would REFUSE this cell"
     fi
     return 0
   fi
-  preflight_cell "$key" || { CELLS_FAILED=$((CELLS_FAILED + 1)); return 1; }
-  say "boot $key (engine $arm, server $srv_arm)"
-  wait_vram || { say "  VRAM held; not booting $key"; CELLS_FAILED=$((CELLS_FAILED + 1)); return 1; }
+  preflight_cell "$key" || { CELLS_FAILED=$((CELLS_FAILED + 1)); [ "$warm" -eq 1 ] && STOP_CLAIMS=1; return 1; }
+  say "boot $key ($role, engine $arm, server $srv_arm)"
+  wait_vram || { say "  VRAM held; not booting $key"; CELLS_FAILED=$((CELLS_FAILED + 1)); [ "$warm" -eq 1 ] && STOP_CLAIMS=1; return 1; }
   since=$(date +%s)
   local boot_args=("$WIN" "$arm" "$group" "$rep" --server-arm "$srv_arm")
   [ "$WAIVE" -eq 1 ] && boot_args+=(--waive-nonengine)
@@ -642,16 +702,23 @@ one_boot() {   # ARM BOOT REP SHAPE [SHAPE2 ...] - server arm from the window's 
   done
   if [ -z "${h:-}" ]; then
     say "  NOT HEALTHY - skipping"; tail -3 "$LOGD/$key-boot.log"
-    CELLS_FAILED=$((CELLS_FAILED + 1)); return 1
+    CELLS_FAILED=$((CELLS_FAILED + 1)); [ "$warm" -eq 1 ] && STOP_CLAIMS=1; return 1
   fi
   if ! identity_check "$key" "$arm" "$since" "$srv_arm"; then
     say "BOOT-IDENTITY-MISMATCH $key expected=[$IDENTITY_EXPECTED] found=[$IDENTITY_FOUND]"
     bash "$STOP" "$WIN" "$arm" "$group" "$rep" 2>&1 | tail -2 | sed 's/^/    /'
-    CELLS_FAILED=$((CELLS_FAILED + 1)); return 1
+    CELLS_FAILED=$((CELLS_FAILED + 1)); [ "$warm" -eq 1 ] && STOP_CLAIMS=1; return 1
   fi
   say "  identity ok: $IDENTITY_FOUND"
-  fire_leg "$key" "$WIN" "$arm" "$group" "$rep" "$since" "${shapes[@]}"
+  fire_leg "$key" "$WIN" "$arm" "$group" "$rep" "$since" "$role" "${shapes[@]}"
+  local leg_rc=$?
   bash "$STOP" "$WIN" "$arm" "$group" "$rep" 2>&1 | tail -2 | sed 's/^/    /'
+  if [ "$warm" -eq 1 ] && [ "$leg_rc" -ne 0 ]; then
+    say "WARMUP FAILED $key: it cannot be shown to have left the caches in the state the first"
+    say "  claim boot must see. STOPPING before any claim boot - a claim measured now would be"
+    say "  measured on an unwarmed box, which is the confound these warmups exist to remove."
+    STOP_CLAIMS=1
+  fi
 }
 
 # --- the tables ----------------------------------------------------------------------------
@@ -677,8 +744,10 @@ ref = valid[0]["swap"]
 
 wins = sorted({r.get("window") for r in valid if r.get("window")})
 print()
-print("144k PREFILL (%s, window %s) - every leg's rate beside its memory reading"
+print("144k PREFILL (%s, window %s) - every CLAIM leg's rate beside its memory reading"
       % (shape, ",".join(wins) or win))
+print("claim boots only: the window's warmup boots are discarded and are in no rate, count or "
+      "delta, so none of them appears here")
 print("reference swap = the run's first VALID leg: %d MiB; band = +/-%d MiB" % (ref, band))
 print("%-26s %-4s %9s %9s %12s %10s  %s"
       % ("leg", "arm", "read_tps", "swap_MiB", "minAvail_MiB", "maxRSS_MiB", "swap band"))
@@ -790,11 +859,12 @@ if [ "$plan_rc" -ne 0 ]; then
 fi
 
 if [ "$DRY" = 1 ]; then
-  say "DRY RUN: window $WIN, shape $SHAPE, the window's own claim order:"
-  while read -r d_arm d_boot d_rep d_srv; do
-    [ -n "${d_arm:-}" ] || continue
+  say "DRY RUN: window $WIN, shape $SHAPE, the window's own boot order (warmups first):"
+  say "DRY RUN: $(printf '%s\n' "$PLAN_OUT" | grep -c '^warmup ') warmup boot(s) DISCARDED + $(printf '%s\n' "$PLAN_OUT" | grep -c '^claim ') claim boot(s) = $(printf '%s\n' "$PLAN_OUT" | wc -l) planned"
+  while read -r d_role d_arm d_boot d_rep d_srv; do
+    [ -n "${d_role:-}" ] || continue
     [ -n "${d_srv:-}" ] || say "  (the schedule returned no server arm for $d_arm/$d_boot/r$d_rep)"
-    one_boot "$d_arm" "$d_boot" "$d_rep" "$SHAPE"
+    one_boot "$d_role" "$d_arm" "$d_boot" "$d_rep" "$SHAPE"
   done <<< "$PLAN_OUT"
   say "DRY RUN: prerequisite check and plan only; no boot, no leg, no process started."
   if [ "$gate" -eq 0 ]; then say "DRY RUN: the gate would open this window"; exit 0; fi
@@ -804,24 +874,39 @@ fi
 [ "$gate" -eq 0 ] || exit "$gate"
 
 say "144k noise floor: window $WIN, interleaved A/B, plan follows"
-printf '%s\n' "$PLAN_OUT" | sed 's/^/  cell arm|boot|rep|server: /'
-while read -r arm boot rep srv; do
-  [ -n "${arm:-}" ] || continue
+say "warmup boots run first and are DISCARDED (first-touch: they leave the page and expert"
+say "caches as the first claim boot will see them); the claim boots are the sample"
+printf '%s\n' "$PLAN_OUT" | sed 's/^/  cell role|arm|boot|rep|server: /'
+while read -r role arm boot rep srv; do
+  [ -n "${role:-}" ] || continue
+  if [ "$STOP_CLAIMS" -eq 1 ]; then
+    say "NOT BOOTED $WIN-$arm-$boot-r$rep ($role): the run stopped after a warmup that could not"
+    say "  be shown healthy, so no claim boot was measured on an unwarmed box"
+    continue
+  fi
   [ -n "$srv" ] || say "  (the schedule returned no server arm for $arm/$boot/r$rep)"
-  one_boot "$arm" "$boot" "$rep" "$SHAPE"
+  one_boot "$role" "$arm" "$boot" "$rep" "$SHAPE"
 done <<< "$PLAN_OUT"
 
+say "warmup boots (DISCARDED - in no rate, count or delta): $WARMUPS_OK healthy, $WARMUPS_BAD not healthy"
 if [ ! -s "$RUN_LEGS" ]; then
-  say "no leg record was written at all; nothing to summarise"
+  say "no CLAIM leg was written at all; nothing to summarise"
+  say "exiting non-zero: $CELLS_FAILED cell failure(s), $WARMUPS_BAD unhealthy warmup(s)"
   exit 1
 fi
 summarize "$RUN_LEGS"
 summary_rc=$?
-say "done: $LEGS_MEASURED leg(s) measured cold, $LEGS_INVALID leg(s) INVALID, $CELLS_FAILED cell failure(s)"
-say "legs file (feed it to --summarize to re-print the tables): $RUN_LEGS"
+say "done: $LEGS_MEASURED claim leg(s) measured cold, $LEGS_INVALID claim leg(s) INVALID, $CELLS_FAILED cell failure(s)"
+say "      $WARMUPS_OK warmup boot(s) discarded, $WARMUPS_BAD warmup boot(s) not healthy"
+say "legs file (claim legs only; feed it to --summarize to re-print the tables): $RUN_LEGS"
 $PY "$LEGS" --check "$WIN" 2>&1 | tail -12
-if [ "$CELLS_FAILED" -ne 0 ] || [ "$LEGS_INVALID" -ne 0 ] || [ "$summary_rc" -ne 0 ]; then
-  say "exiting non-zero: $CELLS_FAILED cell failure(s), $LEGS_INVALID invalid leg(s), summary exit $summary_rc"
+if [ "$STOP_CLAIMS" -eq 1 ]; then
+  say "exiting non-zero: the run stopped after an unhealthy warmup, so the claim sample is"
+  say "  incomplete by design. Clear the warmup's cause and re-run into a fresh window id."
+  exit 1
+fi
+if [ "$CELLS_FAILED" -ne 0 ] || [ "$LEGS_INVALID" -ne 0 ] || [ "$WARMUPS_BAD" -ne 0 ] || [ "$summary_rc" -ne 0 ]; then
+  say "exiting non-zero: $CELLS_FAILED cell failure(s), $LEGS_INVALID invalid claim leg(s), $WARMUPS_BAD unhealthy warmup(s), summary exit $summary_rc"
   exit 1
 fi
 exit 0
