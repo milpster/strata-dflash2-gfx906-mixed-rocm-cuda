@@ -75,10 +75,25 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
    613.2 s (234.7) at the same cell with arena=2. That is the faster end of this cell's known 19 %
    spread, so it is consistent with the arena change helping prefill slightly *or* with the noise
    the cell already had.
-2. **The −4.7 % "A faster at 144k" does not reproduce as an engine effect.** A's two claim
-   legs span **1.1 %**; B's span **4.5 %**, and B's slow leg is the one that swapped 8 GiB
-   (`W2-B-dec-r1`). Drop that leg and B is **−2.5 %** against A. The between-arm delta is
-   smaller than one arm's own spread.
+2. **The 144k arm delta does not resolve — measured properly on 2026-11-26, not argued.**
+   W5 ran 4 claims per arm interleaved, all inside a **1.9–2.2 GiB swap band** (the band W2 never
+   held), and its own verdict is that no arm effect is resolvable:
+
+   | arm | claim legs | median | within-arm spread |
+   |---|---|---|---|
+   | A | 254.2, 256.2, 259.5 | **256.20** | 2.07 % |
+   | B | 250.3, 250.7, 251.9, 253.5 | **251.30** | 1.27 % |
+   | delta | | **−1.91 %** | **inside A's own spread** |
+
+   Two things follow, and both matter more than the delta:
+
+   * **The arm difference is not real at 144k.** −1.91 % with a 2.07 % spread on one arm is not a
+     result; W2's −4.7 % was the same artefact measured with looser control.
+   * **Both arms are ~20 % slower than W2 measured them** (A 320.6 → 256.2, B 305.6 → 251.3) while
+     swapping *less* (1.9–2.2 GiB against W2's ~3 GiB). So the 20 % is not memory. It is the box
+     or session state, and it means **W2's absolute rates cannot be compared with tonight's** —
+     only within-session comparisons are valid. That is a stronger constraint than the swap
+     correlation this report opened with.
 3. **Memory state explained the earlier spread, not this one.** Across the eight pre-2×2 legs
    swap correlated with rate at **r = −0.90** (six legs under 9 GiB: 311.3 tok/s; two over:
    282.4), and both high-swap legs were later-session W4 legs, so swap and session were
@@ -288,7 +303,7 @@ Three conclusions, and they remove three earlier suspects:
 | 1 | ~~Test `MALLOC_ARENA_MAX`~~ **done — one contributor, not the cause** | arena=8 recovered only ~20–32 % of the −15.1 % decode gap (26.4 / 22.2 / 26.3 against 25.5 / 21.1–21.8 / 24.9–25.6) | done, one boot | the remaining ~10 % is **not** the allocator: the next candidates are the port server's own per-token work and its interaction with a foreign helper's engine, neither measured |
 | 2 | ~~Run one ttft3 pair with `STRATA_TRACE=1`~~ **done 2026-11-26** | the gap is the per-turn batched re-read: A 6.16/6.07 s against B 2.76/2.66 s, i.e. ~2.2× on one step, with checkpoints and windows negligible | done | **the next question is why A's re-read is 2.2× slower** — a prefix re-read of the same 2,052 tokens; the candidates are the same class as §1's pairing effect (server-side per-token work), not the parking path |
 | 3 | **A `max_tokens 2048` leg** — **run 2026-11-26, floor cleared, claim sample lost to the fault** | | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule. The 2,048 cap works — the warmup boot generated **1,536 tokens at 30.6 tok/s**, the first legitimate TG measurement on this box — but **both claim boots then hit the XDMA GPU fault** at 58k, so there is still no claim-sample TG rate | done | the cap is proven; the 58k shape is not measurable until `HSA_USERPTR_FOR_PAGED_MEM=0` reaches the harness configs |
-| 4 | **Establish the 144k noise floor**: A and B interleaved, 4–5 legs each, swap recorded per leg, **all in one session** | the current between-arm delta (4.7 %) is **smaller than B's own spread (4.5 %)**; the later-session legs run ~9 % slower, and only an interleaved design can tell session from swap | ~8 boots | whether any engine delta exists at all |
+| 4 | ~~Establish the 144k noise floor~~ **done 2026-11-26 (W5)** | 4 claims/arm interleaved in a 1.9–2.2 GiB band: A 256.20 (spread 2.07 %), B 251.30 (1.27 %), delta −1.91 % **inside A's noise** | done | **no arm effect at 144k**, and both arms are ~20 % below W2's rates at *lower* swap — so the box/session state, not memory, sets the absolute level |
 | 5 | **3 more B short boots** (pp2k/pp8k/ttft3) | B is n=1 there; the +13.6…15.7 % is a lead from one boot | 3 boots | a 3 v 3 descriptive range |
 | 6 | **`STRATA_EXPERT_I8=0` on B, at 2k/8k and 144k** | isolates the kernel axis; pass criterion is the `48 of 48 layers` line changing | 2 boots, no build | the kernel half |
 | 7 | **`--no-trim-stage-weights` on B, at 144k** | isolates the residency axis, which matters at long context — not at 2k where it cannot show | 1 boot, no build | the residency half |
