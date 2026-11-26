@@ -319,6 +319,14 @@ So B's int8 kernels are worth 2–7.5 % over the FP16 fallback, which is a real 
 B. It also retires the last version of the "B pays a kernel handicap" idea: B is not handicapped by
 its kernels, it is helped by them, and the FP16 path A uses is the slower one.
 
+**This is also the number that bounds §6 row 9b, and it is why that row is not closed.** pp2k is the
+same shape as the 2,052-token batched read: at it, A is **19.4 % slower than B** (26,346 against
+22,069 ms, §3), while removing B's int8 kernels costs only **6.5 %**. So the missing int8 expert
+kernels can account for roughly a third of A's deficit at that shape and no more; the remaining
+~13 % is some other part of A's fixed per-run charge. W6's logs carry no `strata trace:` lines, so
+the fixed term cannot be read off them directly — the separating measurement is `STRATA_EXPERT_I8=0`
+on B at the *short* shape, where the fixed term is 99 % of the gap instead of 77 %.
+
 **And the two axes predict the wrong sign anyway.** B has better coverage (52.0 % → 60.4 %) and
 more resident experts, so both axes predict B ≥ A at long context — yet B does not win there.
 Neither axis explains a long-context deficit. The 144k-specific candidates that remain are the
