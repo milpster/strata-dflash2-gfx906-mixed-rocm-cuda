@@ -55,7 +55,16 @@ OUT=${PORT_AB_OUT:-bench/ab-v0210/rpcprof/out/port-ab-20261123}
 LOGD=bench/fault-va/out/logs
 LOCK=bench/fault-va/out/port-ab-runner.lock
 LOCK_SIBLING=bench/fault-va/out/w4-finish.lock
-TRACE_RE='strata trace: admission of slot'
+# The gate string. NOT "admission of slot": that line lives in the BATCHED path
+# (src/program/generate.cpp:23493, next to "strata batch: slot %d takes ..."), which a single
+# ttft3 request never enters - a run of this window printed 117 trace lines and not one
+# admission. The lines a single request DOES emit are the per-turn decomposition this window
+# exists for: "strata trace: prompt done <..> ms" once per turn, plus "prompt start", "read N
+# tokens (batched|windows) in ..", "checkpoint at N: sync .. save ..", and "window N .. ms".
+TRACE_RE='strata trace: prompt done'
+# A second, weaker requirement: the checkpoint and eviction costs are the terms the inter-turn
+# question is about, so their absence is reported even when the per-turn lines are present.
+CKPT_RE='strata trace: checkpoint at'
 DRY_RUN=0
 WAIVE=0
 
@@ -401,6 +410,13 @@ while read -r arm server_arm boot rep role shapes; do
   else
     TRACED=$((TRACED + 1))
     say "  trace lines in $key: $n"
+    ck=$(tr -d '\0' < "$elog" | grep -ac "$CKPT_RE" || true)
+    [[ -z $ck ]] && ck=0
+    if [[ $ck -eq 0 ]]; then
+      say "  WARNING: no '$CKPT_RE' line - the per-turn lines are there but the checkpoint/evict terms are not"
+    else
+      say "  checkpoint lines in $key: $ck"
+    fi
     if [[ $n -lt $TURNS ]]; then
       say "  WARN: $key carried $n trace line(s) for $TURNS turns; some admissions are unattributed"
     fi

@@ -217,9 +217,14 @@ DIAGNOSTIC_GATE_TEXT = {
     "STRATA_ENGINE_SPANS": ("rpcprofile: chunk / span / pass lines - with none, the leg "
                             "measured no breakdown and is void; the span logging adds wall "
                             "time, so this rate is instrumented, never a speed measurement"),
-    "STRATA_TRACE": ("strata trace: admission of slot lines - with none, the leg attributed "
-                     "no admission and is void; the trace logging adds wall time, so this "
-                     "wall is instrumented, never a speed measurement"),
+    # NOT "admission of slot": that line lives in the batched path (generate.cpp:23493, beside
+    # "strata batch: slot %d takes ...") and a single ttft3 request never enters it - a live W2t
+    # boot printed 117 trace lines and zero admissions. A single request emits one
+    # "strata trace: prompt done ... ms" per turn, which is the decomposition W2t is for.
+    "STRATA_TRACE": ("strata trace: prompt done lines, one per turn, plus 'read N tokens "
+                     "(batched|windows)', 'checkpoint at N: sync/save' and 'window N ... ms' - "
+                     "with none, the leg attributed no phase and is void; the trace logging adds "
+                     "wall time, so this wall is instrumented, never a speed measurement"),
 }
 
 
@@ -260,7 +265,7 @@ def leg_section(out, window):
             # the diagnostic switch is a GATE, not a note: a leg whose engine log carries none
             # of its switch's lines measured nothing, and the whole point of the window is
             # that line. The requirement is keyed by the ENV KEY, so a STRATA_TRACE window
-            # (W2t) is read for its "strata trace: admission of slot" line and a
+            # (W2t) is read for its "strata trace: prompt done" lines and a
             # STRATA_ENGINE_SPANS window (W3s) for its "rpcprofile:" lines.
             unknown = sorted(set(env_extra) - set(DIAGNOSTIC_GATE_TEXT))
             if unknown:
