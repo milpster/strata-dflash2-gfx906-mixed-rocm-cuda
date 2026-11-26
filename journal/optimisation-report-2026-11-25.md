@@ -380,6 +380,44 @@ boundary and the four pre-window conditions written out.
 
 ---
 
+## 9. The fault is a first-touch event, not a steady-state one (2026-11-26)
+
+Every engine log on this box was scanned for the XDMA memory-access fault, and the timing is
+unambiguous:
+
+| boots that faulted | completions before the fault |
+|---|---|
+| `W1-A-pp-r1`, `W1-B-pp-r1`, `W1d-B-pp-r0`, `W3-A-pp-r0`, `W3t-B-pp-r1`, `W3t-B-pp-r2`, `W5-A-dec-r4`, `W7-B-dec-r0`, `W8-A-pp-r2`, `W8-B-pp-r0` | **none — the boot's first large prefill** |
+| `W3s-A-spans-r1`, `W3s-B-spans-r0` | one, but it was **144k**; the fault hit that boot's first **58k** |
+
+**10 of 12 with nothing before them, and the other two on the boot's first 58k.** No fault has
+ever fired late in a boot. That is a first-touch signature — the risky mapping happens when a boot
+first serves a context size it has not served yet — not a steady-state corruption.
+
+Three consequences, and they matter more than another env knob:
+
+1. **It explains why the promoted evidence was 10/10.** That run was ten cold 58k prefills inside
+   **one** boot (`b58_loop.sh`), so it contained exactly one first touch, and it survived. The env
+   was credited with ten clean prefills when what it demonstrably did was survive one first touch
+   plus nine steady-state ones. Tonight's W8, with the env identical to production, still faulted
+   2 of 6 **boots** — because each boot is a new first touch.
+2. **The cheap decisive test is one boot, N repeats, not N boots.** Boot once and fire the same
+   58k prefill five times: if the first faults and the rest are clean, the risk is per-boot first
+   touch; if the first is clean too, the risk is narrower still. Either answer costs one boot and
+   one leg shape, and it needs no new window — the leg and env already exist in `W8`.
+3. **The fix that follows is a prime, not a setting.** If the risk is the first large read, then
+   the harness should absorb it deliberately: serve one throw-away large prefill at the start of
+   each boot before the measured leg. The warmup boots the windows already take do this for the
+   *page cache*; they do not do it for the *first large transfer*, because a warmup that faults
+   kills the boot instead of absorbing the risk.
+
+**What this does not say:** it does not identify the underlying mechanism, and it does not clear
+the env of value — the fault rate did fall (4 of 7 before, 2 of 6 with it at 58k). It says the unit
+of risk is a boot's first large prefill, which is why every per-boot statistic tonight was noisier
+than the within-boot ones.
+
+---
+
 ## Sources
 
 | what | path |
