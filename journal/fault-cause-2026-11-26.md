@@ -152,3 +152,32 @@ locked, unaliased host memory; fault deep inside it; deterministic on the same l
 but no instrument has yet named the pointer's origin. The remaining step is an engine build that
 prints, at submission, any device pointer that falls inside the pool's host range — that catches the
 bug in the act instead of inferring it.
+
+## Seed-order experiment: the trigger is positional, not the corpus (15:32)
+
+Three catch runs, each one boot firing seed-varied cold 58k reads:
+
+| run | seeds | reads completed before the fault | fault |
+|---|---|---|---|
+| 1 (14:41) | 1730-1735 | 3 | read 4 (seed 1733), inside the 32 GiB pool |
+| 2 (15:15) | 1730-1735 | 3 | read 4 (seed 1733), inside the 32 GiB pool |
+| 3 (15:32) | **1740-1745** | 2 | **read 3 (seed 1742)**, inside the 32 GiB pool |
+
+Runs 1 and 2 shared a seed order, so "read 4, seed 1733" looked deterministic. Run 3 changes the
+seeds and the fault **moves earlier** (read 3), which rules out both simple stories:
+
+* **not the corpus** — the fault does not follow seed 1733 to its new position;
+* **not a fixed read index** — it happened at read 3, not read 4.
+
+What is left is a **positional/cumulative trigger**: the fault lands on a cold read once a couple have
+succeeded (2-3 reads, ~12-17 minutes of serving), always inside the same 32 GiB host mapping. That is
+consistent with a resource that fills or a state that changes as reads accumulate, not with a property
+of one prompt.
+
+Addresses across the three faults: `0x7f54481e3000`, `0x7ee5c43ec000`, `0x7f4ca2dc0000` — three
+different host addresses, all inside a 32,768.0 MiB anonymous rw-p mapping, at 14.3 GiB, 21.7 GiB and
+~21.5 GiB into it respectively.
+
+**Consequence for the next step:** since the fault is positional, the instrument must catch the
+*pointer* at submission, not try to correlate with prompt content. That is an engine change: an
+env-gated guard that flags any device pointer falling inside the pool's host range.
