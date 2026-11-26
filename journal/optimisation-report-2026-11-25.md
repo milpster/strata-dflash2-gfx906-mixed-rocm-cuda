@@ -429,9 +429,26 @@ of its *first* leg, with position held constant:
 58k faults at nearly twice 144k's rate. So the candidate is not size but the **40k–100k band** — and
 in this harness that band is exactly **one corpus**, `pp239k`, which carries every 58k leg. Size and
 corpus are therefore perfectly confounded in the existing data, and no amount of re-reading it can
-separate them. The separating test is already possible: `build_paired_prompt` produces **different
-bytes at the same 58,423-byte size** (verified — `work=pp239k` and `work=soak` differ), so one boot
-that serves an alternate 58k corpus tells you whether the fault follows the size or the bytes.
+separate them. **The separating test was tried on 2026-11-26 and it cannot work — the confound is structural.**
+The plan was one boot serving an alternate 58k corpus (same 323,200 bytes, different bytes), then
+pp239k. What the run found:
+
+| fact | evidence |
+|---|---|
+| the corpora **do** differ as files | sha `9e47de68…` vs `210b16b3…` |
+| but their **bodies are identical** | **323,159 / 323,159 bytes in common — 100 %** |
+| because the generator is one stream per size | `random.Random(1729)`, same seed and draw order (`champions_prepare.py:249`); only the head tag and the truncation tail differ |
+| so the alternate "prime" was served **warm** | `prompt 58951 tokens = 58932 reused + 19 read` |
+
+`build_paired_prompt` therefore produces **one prompt per byte size**, and a second corpus of the
+same size is not constructible without changing the seed. Size and corpus cannot be separated in
+this harness at all: every 58k leg is `pp239k`, and any file of that size carries `pp239k`'s word
+stream. Breaking the confound needs either a different generator seed (a corpus change, hence a
+new window) or a different size inside the 40k–100k band, which the contract does not have.
+
+One incidental data point, not a result: that boot's first **cold** 58k read (`pp-a`, `0 reused`,
+294,738 ms) completed cleanly at 198.2 tok/s with no fault. At a 14 % per-boot rate one clean boot
+separates nothing.
 
 Three consequences, and they matter more than another env knob:
 
