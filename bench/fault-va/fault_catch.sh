@@ -22,6 +22,13 @@
 # the boot; and on exit the restore is VERIFIED against that record, one line per artefact, with a
 # non-zero exit if anything differs or if a slot that was absent before is present after.
 #
+# Key identity. Refusing only on an existing boots/<key>.json was not enough: on 2026-11-26 16:11
+# the quarantine lane had already moved W8-A-pp-r0's boots files, so that check passed and the
+# diagnostic booted a window key anyway. The guard now refuses any key that is a scheduled boot of
+# a DECLARED window, read from the contract and the window's own schedule
+# (port_ab_contract.WINDOWS + port_ab_legs.schedule), so a newly declared window is protected
+# without editing this script. An existing boots file is still refused independently.
+#
 # Exit: 0 = N reads done with no fault, 3 = FAULT caught, 1 = boot/health/engine failure,
 #       2 = usage (including the window-key guard), 4 = restore verification failed.
 set -uo pipefail
@@ -66,8 +73,9 @@ usage() {
 usage: fault_catch.sh N [MAX_TOKENS] [FIRST_SEED] [WINDOW] [ARM] [GROUP] [REP] [--allow-window-key]
        N         cold 58k reads to fire in one boot (default 6)
        --allow-window-key
-                 permit a key whose boots/<key>.json or boots/<key>.evidence.json already exists
-                 (the files are stashed and restored, then verified). Refused by default: a
+                 permit a key that is a scheduled boot of a declared measurement window, or whose
+                 boots/<key>.json or boots/<key>.evidence.json already exists (the artefacts are
+                 stashed, restored, then verified). Refused by default, whatever is on disk: a
                  diagnostic needs its own manifest key.
 EOF
 }
@@ -215,18 +223,61 @@ verify_artefacts() {
   return "$bad"
 }
 
-# A diagnostic must not write over a window key's boots/ files. Refuse by default; a deliberate
-# --allow-window-key takes the stash/restore path instead. Returns 1 on refusal (main maps it to
-# exit 2 and never reaches the stash, the trap or the boot).
+# Is <KEY> a scheduled boot of a DECLARED measurement window? Derived from the contract and the
+# window's own schedule, never a hardcoded key list, so a new window is protected the moment it is
+# declared. Prints "<role> <window> <key>" (role: pilot/warmup/claim) or "none - <key>".
+window_key_role() {
+  "$PY" - "$KEY" <<'PY' 2>/dev/null
+import sys
+sys.path.insert(0, "bench/ab-v0210/rpcprof")
+import port_ab_contract as C
+import port_ab_legs as L
+key = sys.argv[1]
+parsed = L.parse_boot_key(key)
+if not parsed or parsed[0] not in C.WINDOWS:
+    print("none", "-", key)
+    raise SystemExit(0)
+role = L.scheduled_role(parsed[0], key)
+print("none" if role == "unscheduled" else role, parsed[0], key)
+PY
+}
+
+# Refuse by KEY IDENTITY first, then by artefact collision (defence in depth). A key that belongs
+# to a measurement window is refused even when every artefact is currently absent: absence is not a
+# licence to boot. On 2026-11-26 16:11 the quarantine lane had already moved W8-A-pp-r0's boots
+# files, the artefact check passed, and the diagnostic created its own boots/W8-A-pp-r0.json.
+# Returns 1 on refusal; main maps that to exit 2 before any stash, trap or boot.
 window_key_guard() {
-  local f
+  local f role declared scheduled
   [ "${ALLOW_WINDOW_KEY:-0}" = 1 ] && return 0
+
+  role=''
+  declared=''
+  scheduled=''
+  read -r role declared scheduled <<<"$(window_key_role)"
+  case ${role:-''} in
+    pilot|warmup|claim)
+      say "REFUSED: $KEY is measurement window $declared's $role boot ($scheduled)."
+      say "  A diagnostic must not write over a measurement window's records, evidence or boot"
+      say "  record, and an absent boot record is not permission to create one."
+      say "  A diagnostic needs its own manifest key (one is being scoped). Pass --allow-window-key"
+      say "  to stash, restore and verify this key deliberately."
+      return 1
+      ;;
+    none) : ;;
+    *)
+      say "REFUSED: cannot read the window contract/schedule, so cannot prove $KEY is not a"
+      say "  measurement window key. Pass --allow-window-key to boot it anyway."
+      return 1
+      ;;
+  esac
+
+  # Defence in depth: whatever the key looks like, never write over an existing boot record.
   for f in "$OUT/boots/$KEY.json" "$OUT/boots/$KEY.evidence.json"; do
     if [ -e "$f" ]; then
       say "REFUSED: $f already exists"
-      say "  A diagnostic must not overwrite a window key's boots/ files. Give the diagnostic its"
-      say "  own manifest key (being scoped separately), or pass --allow-window-key to stash and"
-      say "  restore them deliberately."
+      say "  A diagnostic must not overwrite another boot's artefacts; it needs its own manifest key."
+      say "  Pass --allow-window-key to stash, restore and verify them deliberately."
       return 1
     fi
   done
