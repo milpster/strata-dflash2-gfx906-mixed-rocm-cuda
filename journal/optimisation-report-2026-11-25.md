@@ -1,8 +1,9 @@
 # How to optimise serving on this box — 2026-11-25
 
-**Status:** draft, corrected after an adversarial review and a re-read of all eight cold 144k
-legs. Every claim is either cited to a log/record or labelled as unconfirmed static analysis.
-Two measurements are still PENDING and marked so.
+**Status:** draft. Corrected after an adversarial review, after the W4 2×2 completed on
+2026-11-26, and after both headline numbers were re-derived from the records. Every claim is
+either cited to a log/record or labelled as unconfirmed static analysis, and §8 states what each
+remaining item waits on.
 
 Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run/fsclamp-bin`)
 + helper `9d16742d` + server tree `v0215`. **B** = upstream 0.2.18 port engine 0.1.64
@@ -61,7 +62,7 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
 
 ---
 
-## 2. All eight cold 144k prefill legs
+## 2. Every cold 144k prefill leg measured (ten, incl. both W4 reps)
 
 Cold means `0 reused` on the judge line. Rate is the engine's own
 `prompt 143893 tokens = 0 reused + 143893 read in N ms` figure.
