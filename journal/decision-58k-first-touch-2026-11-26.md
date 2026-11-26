@@ -31,7 +31,9 @@ throw-away cold 58k read, then the measured leg | +1 cold 58k read per boot (~4 
 
 D2 asks whether the seed-1729 word stream faults more than other content at the same 58k size. The
 measured rate is what decides its cost. Across every cold 58k read attempted tonight the rate is
-**3 faults in 16 reads ≈ 19 %** (Wilson 95 % 7–43 %), so a two-arm comparison needs this many reads to reach a verdict:
+**6 faults in 27 reads ≈ 22 %** (window and prime legs alone: 3 in 16 ≈ 19 %), and it is
+**position-dependent**: 13 % for the 1st cold read of a boot, 14 % for the 2nd, 33 % for the 3rd,
+100 % for the 4th. Plan two cold reads per boot, not six.
 
 | cold reads per arm | expected faults, seed-1729 / others | Fisher p | wall time |
 |---|---|---|---|

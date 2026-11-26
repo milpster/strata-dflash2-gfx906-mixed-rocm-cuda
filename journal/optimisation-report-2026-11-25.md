@@ -605,8 +605,23 @@ the shape under test. Counting **cold** 58k reads instead, the four prime-repeat
 | what is counted | rate |
 |---|---|
 | warm requests, box-wide | 2 / 213 = **0.9 %** |
-| **cold 58k reads** | **3 in 16 ≈ 19 %** (Wilson 95 % 7–43 %) |
+| **cold 58k reads**, window and prime legs only | 3 in 16 ≈ **19 %** (Wilson 95 % 7–43 %) |
+| **cold 58k reads**, adding the three diagnostic catch boots | **6 in 27 ≈ 22 %** |
 | boots that fault at 58k, env on | 2 / 6 = **33 %** |
+
+**But a flat per-read rate is the wrong shape, and the diagnostics show why.** Grouping every cold
+58k read on record by its POSITION within its boot:
+
+| position in the boot | reads | faults | rate |
+|---|---|---|---|
+| 1st | 15 | 2 | 13 % |
+| 2nd | 7 | 1 | 14 % |
+| 3rd | 3 | 1 | 33 % |
+| 4th | 2 | 2 | **100 %** |
+
+The risk is **position-dependent**: about one in eight for the first two cold reads of a boot, then it
+climbs sharply. That is the same conclusion the three catch boots reached from the other direction, and
+it is the actionable form: a 58k window can serve about two cold reads per boot, not six.
 
 The prime-repeats refutation above (**a fault on the second cold read after a clean cold prime**)
 also settles what the unit is: not "a boot's first large prefill" and not "the first read of a
