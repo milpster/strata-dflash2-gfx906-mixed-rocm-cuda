@@ -611,11 +611,19 @@ difference either way at these samples.
    swap band: A median 256.20 (spread 2.07 %), B 251.30 (1.27 %), delta −1.91 % — inside A's own
    spread. Both arms also run ~20 % below W2's rates at *lower* swap, so W2's absolute numbers
    cannot be compared with tonight's at all.
-2. **No claim-sample TG rate yet.** A leg has cleared the floor (1,536 tokens at 30.6 tok/s), so
-   the cap works, but the 58k shape faults without the promoted environment fix.
+2. **A claim-sample TG rate on one arm only.** W8 produced 1,538 generated tokens at 27.8–27.9
+   tok/s on B and 1,201 at 24.7–24.8 on A, so the 1,000-token floor is clear — but only 1 boot of A
+   survived, and reaching 2 v 2 needs another. The 58k shape is also **not** cleared by the promoted
+   environment fix: with it on, 2 of 6 W8 boots faulted and the prime repeats lost 1 of 9 cold 58k
+   reads (~11 %). Mode A — budget a spare rep — is the settled plan
+   (`journal/decision-58k-first-touch-2026-11-26.md`).
 3. **No confirmation.** Nothing here has the sample size for p < 0.05; every comparison is a
    direction.
-4. ~~No mechanism for the inter-turn gap.~~ **Resolved 2026-11-26:** it is the per-turn batched
-   conversation re-read (A 6.16/6.07 s against B 2.76/2.66 s), measured with `STRATA_TRACE`.
-   What remains unknown is why A's re-read is ~2.2× slower, which is the same class of question as
-   the decode penalty — and the allocator explains only part of that.
+4. ~~No mechanism for the inter-turn gap.~~ **Located and then corrected 2026-11-26.** The gap is
+   the `read N tokens (batched)` step (A 6.16/6.07 s against B 2.76/2.66 s, `STRATA_TRACE`), and
+   the fit in §3 shows it is a **fixed 3,294 ms per prefill run** rather than a slower re-read: no
+   prefix is re-read on either arm, per-token cost differs by 4.6 %, and the constant term is what
+   the TTFT penalty and the inter-turn gap are made of. **What remains unknown** is which kernel
+   path makes A's constant 3.3 s larger; the candidate is the missing int8 expert prompt kernels
+   (§6 row 9b), it is unconfirmed static analysis, and W6's 6.5 % at pp2k against A's 19.4 % at the
+   same shape says it cannot be the whole of it.
