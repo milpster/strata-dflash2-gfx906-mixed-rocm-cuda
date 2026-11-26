@@ -369,7 +369,7 @@ any more, except where the "waits on" column says so.
 | A3 | TG at 2,048 tokens (`W3t`) | contract + runner done; cap reaches 2048, floor still 1000 | pinning the `W3t` keys, then prod down |
 | A4 | 144k noise floor | runner done and guarded | the `W5` window must be declared, then prod down |
 | A5 | B short shapes to n=3 | runner done and guarded | the `W2b` window must be declared, then prod down |
-| A6 | 58k fault re-check | blocked | **the `HSA_USERPTR_FOR_PAGED_MEM` decision** — operator's |
+| A6 | **58k measurement** — *unblocked 2026-11-26*: `W8` declares the promoted `HSA_USERPTR_FOR_PAGED_MEM=0` on both arms, and one proving boot ran the 58k leg **exit 0 with 0 faults**, giving a cold 58k prefill at **251.3 tok/s** and a TG rate of **1,201 generated at 24.8 tok/s** (request 2) | ready — 6 boots, ~1.8–2.2 h | operator ratification of the env (scoped to W8 only; no existing pin moved) |
 | A7 | `STRATA_EXPERT_I8=0` / `--no-trim-stage-weights` | blocked | a declared window variant (the existing `VARIANTS` mechanism), then prod down |
 | — | **W4 cells 3–4** | **done 2026-11-26** | — |
 | — | **W3s span pair** | **done, but no claim leg** — A r1 faulted, B r1 was refused by the gate | a re-run, which waits on A6 |
