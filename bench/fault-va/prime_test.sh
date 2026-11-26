@@ -101,17 +101,14 @@ leg() {
   return 0
 }
 
+# TWO cold reads, not four. The prime (seed-varied 58k) and pp239k are different prompts, so both
+# are cold by construction. Repeating pp239k would be warm BY DESIGN and would prove nothing -
+# the earlier four-leg version asked three repeats to be cold and then had to call them invalid.
 RC=0
-COLD_LEGS=4
+COLD_LEGS=2
 leg prime "$ALT" "$ALT_SHA" || RC=1
 if [ "$RC" -eq 0 ]; then
   leg pp-a "$OUT/corpus/pp239k.ctx323200.bin" "$PP_SHA" || RC=1
-fi
-if [ "$RC" -eq 0 ]; then
-  leg pp-b "$OUT/corpus/pp239k.ctx323200.bin" "$PP_SHA" || RC=1
-fi
-if [ "$RC" -eq 0 ]; then
-  leg pp-c "$OUT/corpus/pp239k.ctx323200.bin" "$PP_SHA" || RC=1
 fi
 
 say "stopping $KEY"
@@ -123,12 +120,11 @@ if [ "$RC" -ne 0 ]; then
   say '  a fault occurred; that leg is void and the reading is in the log above.'
   exit 1
 fi
-if [ "$COLD_LEGS" -lt 4 ]; then
-  say "  INCONCLUSIVE: only ${COLD_LEGS} of 4 legs were cold reads. A warm leg measures the"
-  say '  cache, not the first-touch path, and cannot support a conclusion. Note that a prime'
-  say '  built from the same word stream is necessarily warm (see the report section 9), so'
-  say '  "prime at the leg size" cannot be tested this way at all.'
+if [ "$COLD_LEGS" -lt 2 ]; then
+  say "  INCONCLUSIVE: only $((2 - COLD_LEGS)) of 2 required legs were cold. A warm leg measures"
+  say '  the cache, not the first-touch path, and cannot support a conclusion about it.'
   exit 1
 fi
-say '  all four legs were cold and fault-free -> a second cold read of the same size is safe.'
-exit 0
+say '  a genuinely cold seed-varied 58k read AND the following cold pp239k read both completed'
+say '  fault-free in one boot -> a second cold read of the same SIZE is safe once one has been'
+say '  paid for, which is what option B needs. n=1 boot: to be confirmed on more.'
