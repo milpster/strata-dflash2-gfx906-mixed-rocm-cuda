@@ -74,7 +74,7 @@ die() { local rc=$1; shift; printf 'REFUSING: %s\n' "$*" >&2; exit "$rc"; }
 usage() {
   cat <<'USAGE'
 usage: diag_validate.sh [--dry-run|--run] [--boots K] [--reads N] [--stop-on-fault]
-                        [--set-env KEY=VALUE]... [--run-stamp STAMP]
+                        [--guard on|off] [--set-env KEY=VALUE]... [--run-stamp STAMP]
                         [--boot-timeout S] [--run-timeout S]
 
   --dry-run            print the exact diag_boot command per boot and write only the summary
@@ -85,6 +85,8 @@ usage: diag_validate.sh [--dry-run|--run] [--boots K] [--reads N] [--stop-on-fau
                        accept the flag and map every read to a distinct cold corpus; a
                        rejected flag stops the run, it is never dropped.
   --stop-on-fault      end the run at the first faulting boot (default: keep going).
+  --guard on|off       the harness's pointer-guard state (default off). Both the printed and the
+                       executed command carry --guard <value>; the summary records it.
   --set-env KEY=VALUE  passed through to diag_boot.sh, repeatable; recorded in the summary.
   --run-stamp STAMP    summary/log stamp (default: now, YYYYmmdd-HHMMSS).
   --boot-timeout S     seconds for one boot (default 7200); on expiry no further boot starts.
@@ -110,6 +112,9 @@ while (($#)); do
     --reads)
       (($# >= 2)) || die 2 '--reads needs a count'
       READS=$2; shift 2 ;;
+    --guard)
+      (($# >= 2)) || die 2 '--guard needs on|off'
+      GUARD=$2; shift 2 ;;
     --stop-on-fault) STOP_ON_FAULT=1; shift ;;
     --set-env)
       (($# >= 2)) || die 2 '--set-env needs KEY=VALUE'
@@ -136,6 +141,7 @@ fi
 [[ $RUN_STAMP =~ ^[A-Za-z0-9._-]+$ ]] || die 2 "bad --run-stamp $RUN_STAMP"
 [[ $BOOT_TIMEOUT =~ ^[1-9][0-9]*$ ]] || die 2 "bad --boot-timeout $BOOT_TIMEOUT"
 [[ $RUN_TIMEOUT =~ ^[1-9][0-9]*$ ]] || die 2 "bad --run-timeout $RUN_TIMEOUT"
+[[ $GUARD == on || $GUARD == off ]] || die 2 "bad --guard $GUARD (on|off)"
 [[ -f $DIAG_BOOT ]] || die 2 "diag harness not found: $DIAG_BOOT"
 if ((SKIP_QUIET == 1)); then
   [[ $DIAG == "$LIVE_DIAG" ]] && die 2 "--skip-quiet is a fixture-only flag; the live tree must prove the box is quiet"
@@ -688,7 +694,9 @@ def cmd_report(args):
               % ("INCOMPLETE" if incomplete else "COMPLETE", args.boots, args.reads,
                  len(events), total_reads, len(failed)))
     md.append("")
-    md.append("- Guard: %s (STRATA_PTR_GUARD is not set)" % args.guard)
+    md.append("- Guard: %s (%s)" % (
+        args.guard, "STRATA_PTR_GUARD is not set" if args.guard == "off"
+        else "STRATA_PTR_GUARD=1 in the engine environment"))
     md.append("- --set-env overrides: %s" % (", ".join(args.set_env) if args.set_env else "none"))
     md.append("- Engine sha256 (from the records): %s"
               % (", ".join(engine_shas) if engine_shas else "- (no record carried engine_sha256)"))

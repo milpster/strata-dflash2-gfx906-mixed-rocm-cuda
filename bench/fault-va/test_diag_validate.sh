@@ -404,6 +404,54 @@ check "a whole-run timeout stops the run with exit 1" 1 "$rt_rc"
 check "no boot was launched after the whole-run deadline" 1 "$(cat "$ROOT/rt_calls")"
 check_contains "the summary names the whole-run timeout" "run-timeout" "$(cat "$RT/diag/validation/rtcase.md" 2>/dev/null)"
 
+# --------------------------------------------------------------- 8c. --guard on|off
+GON=$ROOT/guardon
+mkdir -p "$GON"
+: > "$GON.calls"
+gon_out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$GON" FAULT_VA_DIAG_BOOT="$STUB" STUB_CALLS="$GON.calls" \
+  STUB_PLAN="$ROOT/gon.plan" bash "$SUT" --dry-run --boots 1 --reads 4 --guard on \
+  --run-stamp goncase 2>&1)
+gon_rc=$?
+check "--guard on is accepted" 0 "$gon_rc"
+check_contains "the printed boot command carries --guard on" "--guard on" "$gon_out"
+check "the dry-run skeleton records guard on" "on" \
+  "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["guard"])' "$GON/validation/goncase.json" 2>/dev/null)"
+check_contains "the dry-run md records guard on" "Guard: on" "$(cat "$GON/validation/goncase.md" 2>/dev/null)"
+
+GBAD=$ROOT/guardbad
+mkdir -p "$GBAD"
+gbad_out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$GBAD" FAULT_VA_DIAG_BOOT="$STUB" bash "$SUT" --run --boots 1 \
+  --reads 4 --guard bogus --run-stamp gbadcase 2>&1)
+gbad_rc=$?
+check "--guard bogus is refused with exit 2" 2 "$gbad_rc"
+check_contains "the refusal names the bad guard value" "--guard bogus" "$gbad_out"
+
+GDEF=$ROOT/guarddefault
+mkdir -p "$GDEF"
+: > "$GDEF.calls"
+gdef_out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$GDEF/diag" FAULT_VA_DIAG_BOOT="$STUB" STUB_CALLS="$GDEF.calls" \
+  STUB_PLAN="$ROOT/gdef.plan" bash "$SUT" --run --boots 1 --reads 4 --run-stamp gdefcase \
+  --skip-quiet 2>&1)
+gdef_rc=$?
+check "the default guard run exits 0" 0 "$gdef_rc"
+check_contains "the default still passes --guard off" "--guard off" "$gdef_out"
+check "the default summary records guard off" "off" \
+  "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["guard"])' "$GDEF/diag/validation/gdefcase.json" 2>/dev/null)"
+
+GONRUN=$ROOT/guardonrun
+mkdir -p "$GONRUN"
+: > "$GONRUN.calls"
+gonrun_out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$GONRUN/diag" FAULT_VA_DIAG_BOOT="$STUB" STUB_CALLS="$GONRUN.calls" \
+  STUB_PLAN="$ROOT/gonrun.plan" bash "$SUT" --run --boots 1 --reads 4 --guard on \
+  --run-stamp gonrun --skip-quiet 2>&1)
+check_contains "the executed command carries --guard on" "--guard on" "$gonrun_out"
+check "the on run summary records guard on" "on" \
+  "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["guard"])' "$GONRUN/diag/validation/gonrun.json" 2>/dev/null)"
+
 # --------------------------------------------------------------- 9. dry run
 DRY=$ROOT/dry
 : > "$DRY.calls"
