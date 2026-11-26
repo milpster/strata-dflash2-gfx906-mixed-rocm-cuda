@@ -658,6 +658,16 @@ wait_gone_list() {  # $1 seconds, $2 newline-separated pids; 0 when every pid is
 # engine log.  It is a function so the fixture self-test can exercise it on a redirected root
 # without touching the live tree, and so main and selftest can never drift apart.
 fresh_clear() {  # $1 engine log, $2 cache dir, $3 socket, $4 socket2
+  local p
+  # A destructive helper must never be able to reach outside the diagnostic tree, whatever a
+  # caller passes.  Every path is checked against $DIAG before anything is removed.
+  for p in "$1" "$2" "$3" "$4"; do
+    case $p in
+      "$DIAG"/*) ;;
+      *) say "  REFUSING: --fresh path is outside $DIAG: $p"
+         return 1 ;;
+    esac
+  done
   rm -rf -- "$2"
   rm -f -- "$3" "$4" "$1"
   say "  --fresh: removed the cache dir, this key's sockets and the engine log"
@@ -928,6 +938,17 @@ SH
     fail=$((fail + 1))
   fi
 
+  # (4b) --fresh's clear REFUSES any path outside the diagnostic tree
+  if ! fresh_clear /tmp/opencode/fresh-outside.engine.log /tmp/opencode/fresh-outside-cache \
+        /tmp/opencode/a.sock /tmp/opencode/b.sock >/dev/null 2>&1 \
+      && [[ ! -e /tmp/opencode/fresh-outside.engine.log ]]; then
+    say "selftest: --fresh refuses paths outside the diag tree: PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: --fresh outside-tree refusal: FAIL"
+    fail=$((fail + 1))
+  fi
+
   # (5) a TERM-ignoring child (a fault-hung engine) is KILLed after the bounded wait.
   cat > "$st/hung.sh" <<'SH'
 #!/bin/sh
@@ -1156,15 +1177,6 @@ source "$PLAN"
 say "plan: $PLAN"
 
 # -------------------------------------------------------------- preflight: the box (live state)
-if [[ -n $(ss -H -ltn "sport = :$PORT" 2>/dev/null) ]]; then
-  die 1 "port $PORT is already bound: stop the serving pair before a diagnostic boot"
-fi
-if pids=$(serving_pids) && [[ -n $pids ]]; then
-  printf '%s\n' "$pids" >&2
-  die 1 "a stratum engine or helper is already serving: pre-boot state is not clean"
-fi
-say "  port $PORT free; no stratum engine or helper serving"
-
 # The abort switch is refused twice: here for the caller's exported value (it would ride the boot's
 # inherited environment into the engine), and again from /proc/<engine>/environ after the boot, where
 # a config env key could still have put it there.  With ABORT on, the first in-range VA - and on this
@@ -1182,7 +1194,8 @@ say "  STRATA_PTR_GUARD_ABORT is unset in the caller (the child gets env -u for 
 # the run refuses; --fresh removes it too, so a retry is one flag away.
 if ((FRESH)); then
   if [[ $MODE == run ]]; then
-    fresh_clear "$P_ELOG" "$P_CACHE" "$P_SOCK" "$P_SOCK2"
+    fresh_clear "$P_ELOG" "$P_CACHE" "$P_SOCK" "$P_SOCK2" \
+      || die 1 "--fresh refused to remove a path outside $DIAG"
   else
     say "  --fresh (dry run): a real run would remove the cache dir, this key's sockets and"
     say "                    $P_ELOG (the engine log is append-only; a stale one is refused)"
@@ -1203,10 +1216,31 @@ else
   say "  sockets absent; cache dir empty; engine log empty or absent"
 fi
 
-say "prerequisite 0 (child mode skips it, so it runs here by hand)"
-show_cmd "$PY" "$PREREQ0" --out "$DIAG" --cache-dir "$DIAG"
-"$PY" "$PREREQ0" --out "$DIAG" --cache-dir "$DIAG" \
-  || die 1 "prerequisite 0 refused; the diagnostic boot is not started"
+# Box-state gates.  A fixture root (FAULT_VA_SKIP_PREREQ0=1, never the live root) skips them so the
+# harness's own logic can be tested while a window is running; a live-root run always takes them.
+if [[ $DIAG != "$HERE/out/diag" && ${FAULT_VA_SKIP_PREREQ0:-0} == 1 ]]; then
+  say "  box-state gates skipped (fixture root $DIAG)"
+else
+  if [[ -n $(ss -H -ltn "sport = :$PORT" 2>/dev/null) ]]; then
+    die 1 "port $PORT is already bound: stop the serving pair before a diagnostic boot"
+  fi
+  if pids=$(serving_pids) && [[ -n $pids ]]; then
+    printf '%s\n' "$pids" >&2
+    die 1 "a stratum engine or helper is already serving: pre-boot state is not clean"
+  fi
+  say "  port $PORT free; no stratum engine or helper serving"
+fi
+
+if [[ $DIAG != "$HERE/out/diag" && ${FAULT_VA_SKIP_PREREQ0:-0} == 1 ]]; then
+  # Fixture roots only: the gate inspects the BOX (free RAM, hot cores, serving processes), so a
+  # fixture must be able to test the harness's own logic while a window is running.
+  say "prerequisite 0 skipped (fixture root $DIAG, FAULT_VA_SKIP_PREREQ0=1)"
+else
+  say "prerequisite 0 (child mode skips it, so it runs here by hand)"
+  show_cmd "$PY" "$PREREQ0" --out "$DIAG" --cache-dir "$DIAG"
+  "$PY" "$PREREQ0" --out "$DIAG" --cache-dir "$DIAG" \
+    || die 1 "prerequisite 0 refused; the diagnostic boot is not started"
+fi
 
 # ------------------------------------------------------------------------------------ dry run
 if [[ $MODE == dry ]]; then

@@ -45,7 +45,8 @@ live_before_rc=$?
 mkdir -p "$ROOT/stale/logs"
 printf 'attempt one\nMemory access fault by GPU node-2 (Agent handle: 0x1) on address 0x7f4ca2dc0000.\n' \
   > "$ROOT/stale/logs/W8-A-pp-r0.engine.log"
-out=$(FAULT_VA_DIAG_ROOT=$ROOT/stale bash "$SUT" --dry-run 2>&1)
+out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$ROOT"/stale FAULT_VA_SKIP_PREREQ0=1 bash "$SUT" --dry-run 2>&1)
 rc=$?
 check "stale P_ELOG refused" 1 "$rc" "$out" "engine log is not empty"
 if [[ $out == *"append-only"* || $out == *"append"* ]]; then
@@ -57,7 +58,8 @@ else
 fi
 
 # ---- 2. --fresh removes it and proceeds
-out=$(FAULT_VA_DIAG_ROOT=$ROOT/stale bash "$SUT" --dry-run --fresh 2>&1)
+out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$ROOT"/stale FAULT_VA_SKIP_PREREQ0=1 bash "$SUT" --dry-run --fresh 2>&1)
 rc=$?
 check "--fresh clears the engine log and proceeds" 0 "$rc" "$out" "dry run: every preflight gate passed"
 # a dry run does not delete; it must say what a real run would delete, and the gate must pass.
@@ -70,14 +72,14 @@ else
 fi
 
 # ---- 3. an exported STRATA_PTR_GUARD_ABORT=1 is refused before any boot
-out=$(FAULT_VA_DIAG_ROOT=$ROOT/live STRATA_PTR_GUARD_ABORT=1 bash "$SUT" --dry-run 2>&1)
+out=$(FAULT_VA_DIAG_ROOT="$ROOT"/live FAULT_VA_SKIP_PREREQ0=1 STRATA_PTR_GUARD_ABORT=1 bash "$SUT" --dry-run 2>&1)
 rc=$?
 check "exported ABORT refused" 1 "$rc" "$out" "STRATA_PTR_GUARD_ABORT is set"
 
 # ---- 4. the health-wait selftest ends a REFUSING child at once and writes its runner log
 out=$(FAULT_VA_DIAG_ROOT=$ROOT/selftest bash "$SUT" --selftest 2>&1)
 rc=$?
-check "selftest (early failure, fresh clear, KILL escalation, runner log)" 0 "$rc" "$out" "9 pass, 0 fail"
+check "selftest (early failure, fresh clear, outside-tree refusal, KILL, runner log)" 0 "$rc" "$out" "10 pass, 0 fail"
 if [[ -s $ROOT/selftest/logs/W8-A-pp-r0-runner-dryrun.log || -s $ROOT/selftest/logs/W8-A-pp-r0-runner.log ]]; then
   say "PASS  runner log written under the fixture root"
   pass=$((pass + 1))
