@@ -80,6 +80,37 @@ boots write an engine sha for ttft3, the short-B continuation can produce a `pp2
 delta and only a NOTE for ttft3. That is worth having, but nobody should expect the ttft3 figure
 to graduate from NOTE in this pass.
 
+
+## The arena test's mechanism, verified end to end (no GPU needed)
+
+`w_arena.sh` is only worth a boot if the exported value actually reaches the engine child. The
+chain, checked in source:
+
+| hop | what happens | verdict |
+|---|---|---|
+| `w_arena.sh` exports `MALLOC_ARENA_MAX=8` | before the boot | — |
+| `port_ab_boot.sh:70` | `env -u CUDA_VISIBLE_DEVICES -u STRATA_ARENA_MMAP -u GPU_PINNED_MIN_XFER_SIZE -u HSA_USERPTR_FOR_PAGED_MEM -u LD_PRELOAD` | **`MALLOC_ARENA_MAX` is not stripped** — it survives |
+| server process | inherits the exported value | — |
+| `childenv.arena_env()` | sets `2` **only when the key is absent** (`if ARENA_VAR not in target`) | an explicit `8` is kept |
+| engine child | inherits the server's environment | gets `8` |
+
+So the test is a real test and not a placebo. `w_arena.sh` also reads
+`/proc/<engine pid>/environ` after the boot and refuses to trust the number if the value is not
+what it exported — because a placebo that measures cleanly is worse than no test.
+
+## The knob legs need two more windows, and the same declared-rule treatment
+
+These are the last two ranked actions without a home. Both are one declared difference on arm B,
+and both need a pass criterion that cannot be faked:
+
+| window | declared difference | shapes | pass criterion (must be checked, not assumed) |
+|---|---|---|---|
+| **W6** (kernel axis) | env `STRATA_EXPERT_I8=0` | `pp2k`, `pp8k`, `dec144k` | the boot line `prompt kernels: … 48 of 48 layers on the int8 kernels` must **change or disappear**; if it still says 48 of 48, the knob did not bind and the leg is void |
+| **W7** (residency axis) | flag `--no-trim-stage-weights` | `dec144k` | the dense-matrix count must move off B's 188 / 1,474.17 MiB toward A's 301 / 2,331.54 MiB; if it does not, the flag did not bind |
+
+Without those two checks a null result is indistinguishable from a knob that never applied — the
+same trap as the mmq `built=` flag, which looked like a difference and was a compile-time constant.
+
 ## Known trap, paid for twice
 
 Do not test liveness with `kill -0` on a process owned by another user: it returns EPERM, which
