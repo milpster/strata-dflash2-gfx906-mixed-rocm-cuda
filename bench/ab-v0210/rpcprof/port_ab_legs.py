@@ -673,8 +673,18 @@ def boot_checks(out, key, rec):
     matches = len(re.findall(C.EXPECTED_LINES["restart"], boot_text))
     checks["restart"] = {"generation": generation, "restarts": restarts,
                          "supervisor_events": events, "engine_lines": matches}
-    if restarts or events or matches:
-        checks["problems"].append(key + ": boot contains a restart "
+    # THE RESTART GATE NEEDS A BOOT RECORD TO READ. run/<key>.supervisor.json is written across
+    # every boot that reuses the key, so its generation is the PAIR's history, not this boot's:
+    # with boots/<key>.json present it can be compared against what the boot recorded (and the
+    # supervisor events / engine lines are scoped to that boot's own window). With no boot
+    # record there is nothing to compare against and no window to scope the events with, so a
+    # high generation is NOT evidence of a restart - it is just the last generation the pair
+    # reached. Firing here reported a QUARANTINED boot record as a restart (2026-11-26,
+    # W8-A-pp-r0, where a diagnostic run overwrote and then quarantined the record) and sent
+    # the reader after a restart that never happened. The missing record is diagnosed as
+    # itself below, by the role of its slot.
+    if record and (restarts or events or matches):
+        checks["problems"].append(key + ": RESTART - boot contains a restart "
                                   "(generation " + str(generation) + ", "
                                   + str(len(events)) + " supervisor event(s), "
                                   + str(matches) + " engine line(s))")
@@ -698,7 +708,8 @@ def boot_checks(out, key, rec):
 
     faults = len(re.findall(C.EXPECTED_LINES["gpu_fault"], boot_text))
     if faults:
-        checks["problems"].append(key + ": " + str(faults) + " GPU memory-access fault line(s)")
+        checks["problems"].append(key + ": GPU FAULT - " + str(faults)
+                                  + " GPU memory-access fault line(s) in this boot's own log")
         checks["discard"].append("gpu fault")
 
     if record:
@@ -745,7 +756,30 @@ def boot_checks(out, key, rec):
                 + ", so a 'now' reading would describe this check and not the boot; the "
                   "boot-time reading is kept and the delta is left empty")
     else:
-        checks["warnings"].append(key + ": no boot record under boots/ (tuple checked from the log)")
+        # A MISSING BOOT RECORD IS ITS OWN DIAGNOSIS. Three failures must never read alike:
+        # a missing record (this), a restart ("boot contains a restart", above) and a GPU fault
+        # ("N GPU memory-access fault line(s)"). The wording names all three so a reader of the
+        # console alone can tell which one they have.
+        # Severity follows the slot, because the two cases are not equivalent: a warmup slot
+        # (first-touch boot, in no claim sample) can lose its record without costing the
+        # window anything but context, so it is a WARNING; a claim slot's legs are part of an
+        # arm's n, and a claim leg with no boot record can never be shown to have run on a
+        # boot this window recorded - so it is a HARD problem.
+        role = scheduled_role((parse_boot_key(key) or (None,))[0], key)
+        diagnosis = (key + ": MISSING BOOT RECORD - no boot record under boots/ (boots/"
+                     + key + ".json is absent, so the tuple was checked from the log instead). "
+                     "This is NOT a restart and NOT a GPU fault: the run/ generation is the "
+                     "pair's history, and without the boot record there is no boot window to "
+                     "compare it against, so the restart gate does not apply to this key.")
+        if role == "claim":
+            checks["problems"].append(
+                diagnosis + " The window scheduled this slot as " + role + ", whose legs enter "
+                "an arm's claim sample, so a claim boot with no record of its own is a FAILURE.")
+            checks["discard"].append("missing boot record")
+        else:
+            checks["warnings"].append(
+                diagnosis + " The window scheduled this slot as " + role + " (in no claim "
+                "sample), so a missing record costs context, not a measurement: WARNING.")
     return checks
 
 
