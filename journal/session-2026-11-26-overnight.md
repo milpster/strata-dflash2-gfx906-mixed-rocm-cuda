@@ -70,11 +70,11 @@ Everything below happened after the section above was drafted; the earlier text 
 2. **Refuted by W3s:** one boot served 143k cold, then faulted on 58k — so the unit was a *size*, not
    a boot. The rates also are not monotonic in size: 2k/8k 0 %, 58k 14 %, 144k 8 % — a mid-band effect.
 3. **Refuted again by the prime repeats:** a boot faulted on its **second** cold read after a clean
-   cold prime. So the risk is simply a cold 58k read, wherever it falls: **1 fault in 9 cold 58k
-   reads ≈ 11 %**. The "0.9 % steady state" figure from earlier is about *warm* requests and does not
+   cold prime. So the risk is simply a cold 58k read, wherever it falls: **3 faults in 16 cold 58k
+   reads ≈ 19 %** (counted per boot: the file's own total is NOT a boot outcome - at 13:44 I read one wrongly and reported a clean boot as faulted). The "0.9 % steady state" figure is about *warm* requests and does not
    describe cold 58k reads.
 
-**Settled decision (A):** accept ~11 % per cold 58k read and budget a spare rep per arm. D2 (is it
+**Settled decision (A):** accept ~19 % per cold 58k read and budget a spare rep per arm. D2 (is it
 the corpus bytes?) was costed at **~13.5 h of GPU for a decisive answer** and is not worth it; its
 once-suggested mechanism, "prime at the leg's own size", is refuted. See
 `journal/decision-58k-first-touch-2026-11-26.md`.

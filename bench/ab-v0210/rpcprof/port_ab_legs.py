@@ -545,9 +545,19 @@ def boot_log_text(rec, record):
             continue            # above this log's first timestamp: an earlier boot's lines
         if when < begin or (close is not None and when > close):
             continue
+        # Never cross into the next engine start. The log is appended across every boot that reuses
+        # the key, and an untimestamped fault line belongs to the last timestamp above it, so a boot
+        # whose record has no ended_epoch used to swallow the NEXT boot's fault. That is exactly how
+        # --check W8 failed W8-A-pp-r0 on 2026-11-26 for a fault produced by a prime boot that
+        # reused that key. The delimiter is printed exactly once per engine start (verified: 2 in a
+        # two-boot log, 1 in a one-boot log) and appears in both lineages' wording.
+        if kept and BOOT_START in line:
+            break
         kept.append(line)
     return "".join(kept) if kept else text
 
+
+BOOT_START = "file tier (experts.bin)"   # printed once per engine start; see boot_log_text
 
 TUPLE_ARGV = ("--spec", "--vram-reserve-mib", "--vram-reserve-later-mib", "--dflash-block",
               "--expert-helper-slots", "--layer-split")

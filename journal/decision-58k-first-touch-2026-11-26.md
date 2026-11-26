@@ -29,8 +29,8 @@ boot costs its full boot+leg time (~2 min at 144k, ~6 min at 58k) and is already
 ## Why D2 is not worth the GPU time (settled 2026-11-26, no operator call needed)
 
 D2 asks whether the seed-1729 word stream faults more than other content at the same 58k size. The
-measured rate is what decides its cost. Across every cold 58k read tonight the rate is **1 fault in 9
-reads ≈ 11 %**, so a two-arm comparison needs this many reads to reach a verdict:
+measured rate is what decides its cost. Across every cold 58k read attempted tonight the rate is
+**3 faults in 16 reads ≈ 19 %** (Wilson 95 % 7–43 %), so a two-arm comparison needs this many reads to reach a verdict:
 
 | cold reads per arm | expected faults, seed-1729 / others | Fisher p | wall time |
 |---|---|---|---|
