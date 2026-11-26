@@ -24,24 +24,46 @@ OUT=bench/ab-v0210/rpcprof/out/port-ab-20261123
 LOGD=bench/fault-va/out/logs
 SCRATCH=bench/fault-va/out/fault-catch
 CORPUS=bench/fault-va/out/corpus
-WINDOW=W8; ARM=A; GROUP=fcat; REP=0
-KEY=$WINDOW-$ARM-$GROUP-r$REP
 N=${1:-6}
 MAXTOK=${2:-16}
 FIRST_SEED=${3:-1730}
+# The key must be one the frozen manifest pins, and it must not carry claim data. W8-A-pp-r0 is the
+# window's WARMUP boot (role warmup in the schedule), so reusing it costs no measurement - but its
+# records, evidence and log are the window's, so they are stashed before and restored after.
+WINDOW=${4:-W8}; ARM=${5:-A}; GROUP=${6:-pp}; REP=${7:-0}
+KEY=$WINDOW-$ARM-$GROUP-r$REP
 
 say() { echo "[$(date +%H:%M:%S)] $*"; }
 mkdir -p "$LOGD" "$SCRATCH" "$CORPUS"
 ELOG=$OUT/logs/$KEY.engine.log
 HLOG=$OUT/logs/$KEY-helper.log
+HELPER_LOG_ARG=$HLOG
 
-# A fresh key must start from a fresh log, or "faults in the file" would inherit an older boot's.
-if [ -e "$ELOG" ]; then
-  say "moving the key's previous log aside so this run's faults are its own"
-  mv "$ELOG" "$LOGD/$KEY.previous-$(date +%H%M%S).engine.log"
-fi
+# A diagnostic must not consume a window's artefacts. This key is the window's WARMUP boot, so it
+# carries no claim value - but its records/evidence/log are the window's, so they are stashed now and
+# restored on exit, and this run keeps its own log.
+STAMP=$(date +%Y%m%d-%H%M%S)
+STASH=bench/fault-va/out/stash/$KEY-$STAMP
+DIAGLOG=bench/fault-va/out/fault-catch/$KEY-$STAMP.engine.log
+DIAGHLOG=bench/fault-va/out/fault-catch/$KEY-$STAMP-helper.log
+mkdir -p "$STASH" "$(dirname "$DIAGLOG")"
+# shellcheck disable=SC2329  # invoked by the EXIT trap below, which shellcheck does not follow
+restore() {
+  [ -d "$STASH/records" ] && mkdir -p "$OUT/records/$KEY" && cp -a "$STASH/records/." "$OUT/records/$KEY/" 2>/dev/null
+  [ -f "$STASH/evidence.json" ] && mv -f "$STASH/evidence.json" "$OUT/boots/$KEY.evidence.json"
+  [ -f "$STASH/boot.json" ] && mv -f "$STASH/boot.json" "$OUT/boots/$KEY.json"
+  rm -f "$ELOG" "$HLOG"
+  say "restored $KEY's window artefacts from $STASH"
+}
+trap restore EXIT
+[ -d "$OUT/records/$KEY" ] && cp -a "$OUT/records/$KEY" "$STASH/records"
+[ -f "$OUT/boots/$KEY.evidence.json" ] && cp -a "$OUT/boots/$KEY.evidence.json" "$STASH/evidence.json"
+[ -f "$OUT/boots/$KEY.json" ] && cp -a "$OUT/boots/$KEY.json" "$STASH/boot.json"
+[ -e "$ELOG" ] && mv "$ELOG" "$STASH/previous.engine.log"
+[ -e "$HLOG" ] && mv "$HLOG" "$STASH/previous-helper.log"
+say "stashed $KEY's artefacts in $STASH (this run's log will be $DIAGLOG)"
 
-say "boot $KEY (own key; W8's production memory path)"
+say "boot $KEY (production memory path; diagnostic, not a window)"
 setsid nohup bash "$BOOT" "$WINDOW" "$ARM" "$GROUP" "$REP" --server-arm "$ARM" --waive-nonengine \
   > "$LOGD/$KEY-boot.log" 2>&1 < /dev/null &
 health=''
@@ -60,7 +82,15 @@ else
   say '  HSA_USERPTR_FOR_PAGED_MEM=0 present: NO (not the production path)'
 fi
 
-faults_in_boot() { grep -ac 'Memory access fault' "$ELOG" 2>/dev/null || echo 0; }
+# grep -c prints the count and exits 1 when the count is 0, so "grep -c ... || echo 0" emits "0\n0"
+# and the integer test below then dies with "integer expected" - which is exactly how this script
+# MISSED the fault it was built to catch on 2026-11-26 (the probe caught it instead). Capture the
+# output only; never append a fallback number.
+faults_in_boot() {
+  local n
+  n=$(grep -ac 'Memory access fault' "$ELOG" 2>/dev/null)
+  echo "${n:-0}"
+}
 
 rc=0
 for i in $(seq 1 "$N"); do
@@ -96,5 +126,7 @@ done
 say "stopping $KEY"
 bash "$STOP" "$WINDOW" "$ARM" "$GROUP" "$REP" >/dev/null 2>&1 || true
 total=$(faults_in_boot)
-say "done: $total fault line(s) in this boot; exit $rc"
+[ -e "$ELOG" ] && cp -a "$ELOG" "$DIAGLOG"
+[ -e "$HELPER_LOG_ARG" ] && cp -a "$HELPER_LOG_ARG" "$DIAGHLOG"
+say "done: $total fault line(s) in this boot; diagnostic log kept at $DIAGLOG; exit $rc"
 exit "$rc"
