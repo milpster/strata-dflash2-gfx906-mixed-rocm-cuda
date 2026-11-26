@@ -63,8 +63,9 @@
 # gate, prints the config diff, the plan and every command it would run, then exits 0
 # without booting. --run performs the run.
 #
-# Exit: 0 ok, 3 fault observed (guard lines printed), 4 guard absent, 2 usage,
-#       1 preflight/boot/read/stop failure.
+# Exit: 0 ok, 3 fault observed (guard lines printed), 4 guard absent, 5 a knob requested
+#       with --set-env is absent from the engine's environment (the boot worked; the question
+#       was not asked), 2 usage, 1 preflight/boot/read/stop failure.
 set -uo pipefail
 
 # Saved before the parse loop shifts: a fixture re-exec (below) must carry the same arguments.
@@ -105,6 +106,10 @@ SELFTEST=0
 HEALTH_TIMEOUT=1800
 SETENV=()
 SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_REFILL_BLOCKING"
+# Every engine knob this harness may set.  The launch strips ALL of them, so the caller's
+# environment can never supply one; the config's env (what --set-env writes) is the only route.
+KNOB_LIST="STRATA_REFILL_BLOCKING AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_RAM_BUDGET_MIB STRATA_POOL_NOHUGEPAGE"
+SANCTIONED=""
 CHECK_LOGS=0
 
 BOOTED=0
@@ -170,7 +175,8 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
                        driver and assert the cadence (3 reads, stop at a fault, ignore an
                        earlier boot's fault). Boots nothing.
 
-Exit: 0 ok, 3 fault observed, 4 guard absent, 2 usage, 1 preflight/boot failure.
+Exit: 0 ok, 3 fault observed, 4 guard absent, 5 a requested knob (--set-env) absent from
+      the engine's environment, 2 usage, 1 preflight/boot failure.
 USAGE
 }
 
@@ -438,7 +444,7 @@ def cmd_patch(a):
     env.update(overrides)
     new["env"] = env
     note = str(base.get("trial_note") or "")
-    guard_note = ("" if a.guard == "on" else
+    guard_note = ("; STRATA_PTR_GUARD=1 (guard armed)" if a.guard == "on" else
                   "; GUARD OFF (diagnostic): the guard is not set; only kernel fault lines "
                   "are counted, and reads run at validation speed")
     override_note = ""
@@ -853,6 +859,30 @@ wait_health() {  # $1 child pid, $2 child log, $3 bound seconds, $4 port (defaul
   return 1
 }
 
+check_engine_knobs() {  # 0 ok, 5 a requested knob is absent, 1 an unrequested one is present
+  local k line v rc=0
+  for k in $KNOB_LIST; do
+    line=$(printf '%s\n' "$environ" | grep "^$k=" | head -1 || true)
+    if [ -n "$line" ]; then
+      v=${line#*=}
+      case " $SANCTIONED " in
+        *" $k "*) say "    $k=$v present" ;;
+        *) say "  UNREQUESTED KNOB IN THE ENGINE ENVIRONMENT: $k=$v"
+           say "       the launch strips every knob, so this came in through the config or a code path"
+           say "       outside --set-env; this leg is not the baseline/mitigated pair it claims"
+           rc=1 ;;
+      esac
+    else
+      case " $SANCTIONED " in
+        *" $k "*) say "  REQUESTED KNOB ABSENT FROM THE ENGINE ENVIRONMENT: $k"
+                  [ "$rc" = 0 ] && rc=5 ;;
+        *) say "    $k absent (not requested)" ;;
+      esac
+    fi
+  done
+  return "$rc"
+}
+
 describe_env() {  # prints every diagnostic variable the engine holds, then requested absences
   say "  engine env (diagnostic variables present in /proc/${EP:-?}/environ):"
   env_dump=$(printf '%s\n' "$environ" | grep -E '^(STRATA_PTR_GUARD[^=]*|STRATA_REFILL_[^=]*|STRATA_POOL_NOHUGEPAGE|STRATA_RAM_BUDGET_MIB|HSA_USERPTR_FOR_PAGED_MEM|AMD_SERIALIZE_[^=]*)=' | sort || true)
@@ -1007,6 +1037,47 @@ SH
   fi
   environ=$saved_environ
   SETENV=("${saved_setenv[@]}")
+
+  # (3c) an UNREQUESTED knob present in the engine stops the run (rc 1), naming the value
+  saved_sanctioned=$SANCTIONED
+  environ=$(printf '%s\n' 'STRATA_REFILL_BLOCKING=0' 'PATH=/usr/bin')
+  SANCTIONED=" "
+  knob_out=$(check_engine_knobs 2>&1)
+  knob_rc=$?
+  if [ "$knob_rc" = 1 ] && [[ "$knob_out" == *"UNREQUESTED KNOB IN THE ENGINE ENVIRONMENT: STRATA_REFILL_BLOCKING=0"* ]]; then
+    say "selftest: an unrequested knob in the engine stops the run with its value: PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: unrequested knob: FAIL (rc=$knob_rc)"
+    fail=$((fail + 1))
+  fi
+
+  # (3d) a REQUESTED knob missing from the engine exits 5 with the named line
+  environ=$(printf '%s\n' 'PATH=/usr/bin')
+  SANCTIONED=" STRATA_REFILL_BLOCKING "
+  knob_out=$(check_engine_knobs 2>&1)
+  knob_rc=$?
+  if [ "$knob_rc" = 5 ] && [[ "$knob_out" == *"REQUESTED KNOB ABSENT FROM THE ENGINE ENVIRONMENT: STRATA_REFILL_BLOCKING"* ]]; then
+    say "selftest: a requested knob absent from the engine exits 5 and names it: PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: requested knob absent: FAIL (rc=$knob_rc)"
+    fail=$((fail + 1))
+  fi
+
+  # (3e) the same knob present and sanctioned is accepted and printed with its value
+  environ=$(printf '%s\n' 'STRATA_REFILL_BLOCKING=1')
+  knob_out=$(check_engine_knobs 2>&1)
+  knob_rc=$?
+  if [ "$knob_rc" = 0 ] && [[ "$knob_out" == *"STRATA_REFILL_BLOCKING=1 present"* ]]; then
+    say "selftest: a sanctioned knob present is reported with its value: PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: sanctioned knob present: FAIL (rc=$knob_rc)"
+    fail=$((fail + 1))
+  fi
+  environ=$saved_environ
+  SANCTIONED=$saved_sanctioned
 
   # (4b) --fresh's clear REFUSES any path outside the diagnostic tree
   if ! fresh_clear /tmp/opencode/fresh-outside.engine.log /tmp/opencode/fresh-outside-cache \
@@ -1243,6 +1314,27 @@ PINNED_TREE=$(jq -r '.cwd' "$CFG")
   --guard "$GUARD" --write "$PLAN" || die 1 "plan generation failed"
 # shellcheck disable=SC1090  # the plan is generated at run time by the helper above
 source "$PLAN"
+# Knobs this boot is ALLOWED to have in the engine: the ones --set-env requested plus the ones
+# the config itself carries (the tuple's STRATA_RAM_BUDGET_MIB, arm B's STRATA_POOL_NOHUGEPAGE).
+# Anything else of KNOB_LIST present in the engine came from the inherited environment.
+SANCTIONED=" "
+for _k in $KNOB_LIST; do
+  case " ${SETENV[*]-} " in *" $_k="*) SANCTIONED="$SANCTIONED$_k " ;; esac
+done
+while IFS= read -r _k; do
+  case " $SANCTIONED " in *" $_k "*) ;; *) SANCTIONED="$SANCTIONED$_k " ;; esac
+done < <(jq -r '.env // {} | keys[]' "$CFG" 2>/dev/null || true)
+
+# The launch strips every knob (boot_env), so an exported one cannot reach the engine; but a leg
+# that LOOKS like a baseline while the caller's shell names the mitigation is not auditable.
+# Refuse before booting, naming the variable, exactly as for the abort switch.
+for _k in $KNOB_LIST; do
+  [ -z "${!_k:-}" ] && continue
+  case " ${SETENV[*]-} " in
+    *" $_k="*) ;;   # requested: the exported value is stripped and the config supplies the real one
+    *) die 1 "$_k is exported in this shell (${!_k}) but was not requested with --set-env, so this boot would not be the leg it claims. unset $_k, or pass --set-env $_k=VALUE" ;;
+  esac
+done
 [[ $P_ENGINE == "$ENGINE" ]] || die 1 "plan P_ENGINE ($P_ENGINE) is not the diagnostic engine"
 [[ $P_PORT == "$PORT" ]] || die 1 "plan P_PORT ($P_PORT) is not $PORT"
 say "plan: $PLAN"
@@ -1315,8 +1407,11 @@ fi
 
 # The child's environment, built once so the dry run and the real boot cannot diverge.
 # STRATA_PTR_GUARD is present only with --guard on; the abort is always unset.
-boot_env=(env -u STRATA_PTR_GUARD_ABORT -u STRATA_PTR_GUARD "LD_LIBRARY_PATH=$ROCM_LIB"
-  HSA_OVERRIDE_GFX_VERSION=9.0.6 HSA_USERPTR_FOR_PAGED_MEM=0 "PORT_AB_PLAN=$PLAN")
+boot_env=(env -u STRATA_PTR_GUARD_ABORT -u STRATA_PTR_GUARD \
+  -u STRATA_REFILL_BLOCKING -u AMD_SERIALIZE_KERNEL -u AMD_SERIALIZE_COPY \
+  -u STRATA_RAM_BUDGET_MIB -u STRATA_POOL_NOHUGEPAGE \
+  "LD_LIBRARY_PATH=$ROCM_LIB" HSA_OVERRIDE_GFX_VERSION=9.0.6 HSA_USERPTR_FOR_PAGED_MEM=0 \
+  "PORT_AB_PLAN=$PLAN")
 [[ $GUARD == on ]] && boot_env+=(STRATA_PTR_GUARD=1)
 
 # ------------------------------------------------------------------------------------ dry run
@@ -1454,21 +1549,17 @@ if [[ -n $abort_line ]]; then
 fi
 say "  STRATA_PTR_GUARD_ABORT is not in the engine environment (abort off, as required)"
 
-# A requested presence-only switch must actually be present: STRATA_REFILL_BLOCKING is read with
-# std::getenv() != nullptr (generate.cpp:549), so an absent variable means the refill path did NOT
-# block and this boot answered a different question.
-if [[ " ${SETENV[*]-} " == *" STRATA_REFILL_BLOCKING=1 "* ]]; then
-  if printf '%s\n' "$environ" | grep -q '^STRATA_REFILL_BLOCKING='; then
-    say "  STRATA_REFILL_BLOCKING present in the engine (presence-only switch)"
-  else
-    say "ABORT: STRATA_REFILL_BLOCKING was requested but is ABSENT from /proc/$EP/environ;"
-    say "       the engine only blocks when the variable is present, so this run would not be"
-    say "       the refill-blocking boot it claims. No read was fired."
-    collect_logs
-    STOPPED=1
-    stop_all || true
-    exit 1
-  fi
+
+# Every knob is now decided: sanctioned ones (--set-env or the config) must be present, the rest
+# must be absent.  A requested-but-absent knob is not a boot failure (exit 1): the boot worked and
+# the question was not asked, so it exits 5.
+knob_rc=0
+check_engine_knobs || knob_rc=$?
+if [ "$knob_rc" != 0 ]; then
+  collect_logs
+  STOPPED=1
+  stop_all || true
+  exit "$knob_rc"
 fi
 
 # Self-describing: name every diagnostic variable the engine actually holds, then say plainly which

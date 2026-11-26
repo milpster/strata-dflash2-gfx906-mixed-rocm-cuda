@@ -79,7 +79,7 @@ check "exported ABORT refused" 1 "$rc" "$out" "STRATA_PTR_GUARD_ABORT is set"
 # ---- 4. the health-wait selftest ends a REFUSING child at once and writes its runner log
 out=$(FAULT_VA_DIAG_ROOT=$ROOT/selftest bash "$SUT" --selftest 2>&1)
 rc=$?
-check "selftest (early failure, fresh clear, outside-tree refusal, KILL, runner log)" 0 "$rc" "$out" "11 pass, 0 fail"
+check "selftest (early failure, fresh clear, outside-tree refusal, KILL, runner log)" 0 "$rc" "$out" "14 pass, 0 fail"
 if [[ -s $ROOT/selftest/logs/W8-A-pp-r0-runner-dryrun.log || -s $ROOT/selftest/logs/W8-A-pp-r0-runner.log ]]; then
   say "PASS  runner log written under the fixture root"
   pass=$((pass + 1))
@@ -112,6 +112,24 @@ out=$(FAULT_VA_LIVE_DIAG=$ROOT/live-junk bash "$SUT" --check-logs 2>&1)
 rc=$?
 check "an unrelated *.engine.log is rejected" 1 "$rc" "$out" "UNEXPECTED ENGINE LOG"
 
+# ---- 5a. ambient environment: an exported knob not requested with --set-env is refused
+ENVV="PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+out=$(env -i $ENVV HOME="$HOME" FAULT_VA_DIAG_ROOT="$ROOT"/amb FAULT_VA_SKIP_PREREQ0=1 \
+  STRATA_REFILL_BLOCKING=0 bash "$SUT" --dry-run 2>&1)
+rc=$?
+check "exported unrequested knob refused" 1 "$rc" "$out" "STRATA_REFILL_BLOCKING is exported"
+out=$(env -i $ENVV HOME="$HOME" FAULT_VA_DIAG_ROOT="$ROOT"/amb FAULT_VA_SKIP_PREREQ0=1 \
+  STRATA_REFILL_BLOCKING=0 bash "$SUT" --dry-run --fresh --set-env STRATA_REFILL_BLOCKING=1 2>&1)
+rc=$?
+check "exported knob with --set-env proceeds" 0 "$rc" "$out" "dry run: every preflight gate passed"
+if [[ $out == *"-u STRATA_REFILL_BLOCKING"* && $out == *'"STRATA_REFILL_BLOCKING": "1"'* ]]; then
+  say "PASS  the launch strips the exported knob and the config supplies 1"
+  pass=$((pass + 1))
+else
+  say "FAIL  the exported knob is not stripped or the config does not supply 1"
+  fail=$((fail + 1))
+fi
+
 # ---- 5b. --guard off and the STRATA_REFILL_BLOCKING allowlist entry
 out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
   FAULT_VA_DIAG_ROOT="$ROOT"/env FAULT_VA_SKIP_PREREQ0=1 \
@@ -140,6 +158,16 @@ out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
   bash "$SUT" --dry-run --fresh --guard off --set-env STRATA_REFILL_BLOCKING=1 2>&1)
 rc=$?
 check "--guard off with the refill switch" 0 "$rc" "$out" "GUARD OFF (diagnostic)"
+
+# ---- 5c. trial_note names the guard state in both modes
+out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$ROOT"/note FAULT_VA_SKIP_PREREQ0=1 bash "$SUT" --dry-run --fresh 2>&1)
+rc=$?
+check "trial_note names the guard when on" 0 "$rc" "$out" "STRATA_PTR_GUARD=1 (guard armed)"
+out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$ROOT"/note FAULT_VA_SKIP_PREREQ0=1 bash "$SUT" --dry-run --fresh --guard off 2>&1)
+rc=$?
+check "trial_note names GUARD OFF" 0 "$rc" "$out" "GUARD OFF (diagnostic)"
 
 # ---- 6. read-loop cadence: guard lines are not a stop condition; a kernel fault is
 for pair in ok:3 fault2:2 oldfault:3; do
