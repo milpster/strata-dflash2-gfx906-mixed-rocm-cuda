@@ -51,6 +51,14 @@ URL = "http://127.0.0.1:8009/v1/chat/completions"
 SERVER_URL = "http://127.0.0.1:8009"
 MANIFEST = HERE / "port-ab-manifest.json"
 
+# Completed diagnostic-env windows whose runbook text is frozen: their --runbook output is the
+# byte-identical baseline of the 2026-11-26 W2t/W3t wiring (every completed window's plan had
+# to stay exactly as it was), and W3s's own header already names its switch
+# ("span-instrumented prefill (STRATA_ENGINE_SPANS=1)"), so its env is not reprinted on a new
+# line. W2t is the window the "# diagnostic env:" line exists for; a future env window prints
+# its own line unless it is added here deliberately.
+RUNBOOK_ENV_FROZEN = ("W3s",)
+
 
 def leg_cap(shape, window):
     """The leg's generation cap: the same number the TG gate reads (contract.gen_tokens)."""
@@ -241,6 +249,16 @@ def runbook(out, window):
         # reads a missing A row as a boot that failed
         lines.append("# arms: " + ", ".join(C.window_arms(window))
                      + " only (not an A/B window)")
+    env_extra = C.window_env(window)
+    if env_extra and window not in RUNBOOK_ENV_FROZEN:
+        # the engine-side diagnostic switch the window turns on. Printed because the plan is
+        # what a reader has before any boot: without it, W2t looks like W2's short boot and
+        # only a config diff would show STRATA_TRACE. Every boot of the window carries it.
+        lines.append("# diagnostic env: " + ", ".join(k + "=" + v for k, v
+                                                     in sorted(env_extra.items()))
+                     + " in every boot's config env - the engine logs its own extra line(s) "
+                     "per request and that logging adds wall time, so this window's numbers "
+                     "are INSTRUMENTED and never a speed")
     for row in rows:
         key = pc.boot_key(window, row["arm"], row["rep"], row["boot"])
         label = ("pilot, excluded from the claim" if row["pilot"] else

@@ -150,6 +150,34 @@ LEGS = {
     # never clear TG_CLAIM_MIN_GENERATED; prod serves with thinking on, and its budget keeps
     # generation running to the cap. Not a claim leg and never pooled with one - see W3p.
     "pp239k-prodshape": {"kind": "tg", "corpus": "pp239k", "max_tokens": 1024},
+    # The 2,048-CAP TG leg (W3t only). Operator request 2026-11-26: a TG rate that can be a
+    # legitimate TG measurement. The W2 decode legs asked for 1,024 tokens and generation
+    # stopped at 512-513, because with thinking ON the server's answer-room rule closes the
+    # thinking at max_tokens - min(max(ANSWER_RESERVE_MIN 512, max_tokens // 4), max_tokens
+    # // 2) = 1,024 - 512 = 512 (run/port0218-server/serve/server.py:5507, v0215/serve/
+    # server.py:6405, ANSWER_RESERVE_MIN = 512 at :225); the reply then answers and ends at
+    # EOS, so 6 of the 12 W2 legs produced no TG number at all. At max_tokens 2,048 the same
+    # rule leaves 2,048 - min(max(512, 512), 1,024) = 1,536, and a leg under that cap
+    # MEASURED 1,536 generated (records/W3p-B-pp-r2/B-pp239k-2048.json, judge line
+    # "58435 tokens = 58430 reused + 5 ..., 1536 generated in 47308 ms (32.5 tok/s)").
+    #
+    # WHY A NEW SHAPE AND NOT A HIGHER CAP ON pp239k: pp239k's cap is a plain int (1,024) and
+    # gen_tokens() returns it for EVERY window, so a new window that boots pp239k at kind tg
+    # would silently keep the 1,024 cap and generate ~512 again - the exact silent pass this
+    # leg exists to prevent. The cap therefore lives on its OWN shape, and the self-check
+    # below fails at import if it is ever lowered under TG_CLAIM_MIN_GENERATED.
+    #
+    # WHY NOT THE AD-HOC RECORD'S NAME: records/W3p-B-pp-r2/B-pp239k-2048.json is an undeclared
+    # manual leg. Naming this shape "pp239k-2048" would make port_ab_legs.check("W3p") read
+    # that record as a DECLARED tg leg of the completed W3p window (it would become TG=tg and
+    # gain a cap), changing what a finished window means. A distinct name keeps it a record W3p
+    # does not schedule, exactly as it is today.
+    #
+    # Same serving shape as pp239k-prodshape, one cap higher: the prod-shape request template
+    # and the prodshape config variant carry thinking ON (reasoning_budget_tokens 2,000, effort
+    # high), which is what makes generation run to the cap instead of stopping at EOS around
+    # 518. The cap-2,048 measurement above was made on exactly that shape.
+    "pp239k-tg2048": {"kind": "tg", "corpus": "pp239k", "max_tokens": 2048},
     # The SPAN-INSTRUMENTED legs (W3s only). Same frozen corpora as the legs they shadow, same
     # single fresh request, but the engine's own span lines are ON (STRATA_ENGINE_SPANS=1, see
     # the W3s window and port_ab_configs.VARIANTS-adjacent env_extra hook). kind=prefill with a
@@ -245,8 +273,20 @@ REQUEST_TEMPLATES = {
 #        (src/prefill/prefill.cpp:3512 and :8694, gate text "L4/L5 (STRATA_ENGINE_SPANS=1)").
 #        Any value turns the gate on (getenv(...) != nullptr), so "1" is used for legibility
 #        and there is no "=0" that means off - the key must be ABSENT to be off.
+#   W2t: STRATA_TRACE=1 - the engine's own ADMISSION trace (src/program/generate.cpp:23493):
+#        "strata trace: admission of slot N: drain <ms>, prompt <ms> (read <ms>, windows <ms>,
+#        K checkpoint(s) <ms> = sync + save + evict, rest <ms>), first window <ms>, slot copy
+#        <ms>, slot freed <ms>, checkpoint copy <ms>". This is the line that says WHERE the
+#        ttft3 inter-turn wall goes (6.904 s on arm A vs 3.577 s on arm B, a 3.5 s difference
+#        inside a 99-token continuation after a conversation-cache eviction). Same mechanics as
+#        W3s: it changes what the engine LOGS, not what it serves; both arms carry it; and it
+#        must be ABSENT elsewhere (getenv(...) != nullptr is the gate, so there is no "=0").
+#        No W2 boot ever had it set (grep -c 'strata trace:' = 0 in all twelve W2 logs), which
+#        is why the gap was never attributed. W2's records are completed evidence and stay
+#        untouched: the trace lives in a NEW window (W2t), never on W2's own boots.
 WINDOW_ENV = {
     "W3s": {"STRATA_ENGINE_SPANS": "1"},
+    "W2t": {"STRATA_TRACE": "1"},
 }
 
 
@@ -426,6 +466,82 @@ WINDOWS = {
         "budget_s": None,             # derived below (the contract demanded a number here)
         "contract_budget_s": None,    # the contract carried no W2 budget until this froze
     },
+    # ---------------------------------------------------------------------------- W2t
+    # Operator request 2026-11-26: attribute the ttft3 INTER-TURN GAP. Measured: 6.904 s on
+    # arm A against 3.577 s on arm B, a 3.5 s difference that sits somewhere in a 99-token
+    # continuation after a conversation-cache eviction. The engine already prints the answer
+    # when STRATA_TRACE is set (src/program/generate.cpp:23493-23506: the admission line's
+    # drain / prompt / read / windows / K checkpoints = sync+save+evict / first window / slot
+    # copy / slot freed / checkpoint copy), but no W2 boot had the flag (grep -c 'strata trace:'
+    # = 0 in all twelve W2 logs), so the gap was never localised.
+    #
+    # Why a NEW window and not a change to W2: W2's twelve boots are completed evidence with
+    # their own config pins; a window that boots with an env key W2 did not carry would either
+    # have to rewrite those pins or run under a config the records never saw. W2t has its own
+    # window id, so its boot keys are W2t-* and no W2 record, config or pin can move.
+    #
+    # Shape: EXACTLY the W2 short boot's ttft3 leg - one 3-turn conversation on the TTFT leg's
+    # own cold 2k corpus (SHAPES.ttft2k, its own head tag so turn 1 is a cold prefill), 64-token
+    # turns, the claim request template unchanged. Nothing about what the leg ASKS for moves;
+    # the only difference from a W2 short boot is the declared env (STRATA_TRACE=1). That is
+    # what makes its turns comparable to W2's: same leg, same template, same corpus, same tuple.
+    #
+    # Boots, as the contract requires of a descriptive window: REPS (2) claim boots per arm,
+    # interleaved A B B A, PLUS one discarded first-touch warmup boot per arm (2), whose cost
+    # is in the budget below. The warmups are not optional here: the first touch of a cold
+    # engine is exactly the kind of cost that would be mistaken for the eviction gap.
+    #
+    # What it is NOT: a speed leg, and not poolable with W2's ttft3 sample. The trace writes a
+    # line per admission to the engine's stderr, which adds wall time to the very number the
+    # leg times, so a W2t inter-turn wall is an INSTRUMENTED wall and is never comparable to an
+    # uninstrumented W2 turn. It answers "where inside the admission does the gap go", read as
+    # the trace line's own phase split, per arm. The gate that it produced no trace at all is
+    # enforced by bench/fault-va/w_ttft_trace.sh: a trace run whose engine log carries no
+    # "strata trace: admission of slot" line is a FAILED run, never a silent pass.
+    #
+    # A note on the readers: this window carries ONLY ttft legs, so port_ab_legs.check()'s
+    # span gate (it demands rpcprofile lines from any window that names a diagnostic env) is
+    # unreachable here - a ttft record is handled and continued before that gate. The trace
+    # requirement lives in the run script, where the engine log of each boot is read directly.
+    "W2t": {
+        "name": "3-turn TTFT with the engine admission trace ON (STRATA_TRACE=1): where the "
+                "ttft3 inter-turn gap goes (A 6.904 s vs B 3.577 s measured on W2)",
+        "margins": "explicit",          # the frozen 256/192 tuple, as W2's short boot
+        "boot_groups": {"sht": ["ttft3"]},
+        "legs_per_boot": {"sht": 1},
+        "boots_per_arm": REPS,
+        "warmup_boots": 2,              # one discarded first-touch boot per arm
+        "budget_s": None,               # derived below, warmups included
+        "contract_budget_s": None,      # the contract predates this leg
+        "gate_metric": "ttft_s",
+        "delta": None,
+        "delta_note": "no pre-registered delta: the trace logging adds wall time to the "
+                      "admission it describes, so a W2t inter-turn wall is an instrumented "
+                      "wall and is not the quantity W2's pilot delta was stated for. The "
+                      "window's output is the trace line's phase split, per arm",
+        "request_template": "claim",    # the claim template unchanged: only the env moves
+        "window_env": dict(WINDOW_ENV["W2t"]),
+        # what the metric IS, carried into the manifest: the ttft/inter-turn walls are recorded
+        # but are instrumented walls; the window's output is the admission line's phase split.
+        # The trace's PRESENCE is a gate, and it lives where the engine log is read per boot.
+        "metric_note": "per-admission phase split from the engine's STRATA_TRACE line ('strata "
+                       "trace: admission of slot N: drain, prompt (read, windows, K "
+                       "checkpoint(s) = sync+save+evict, rest), first window, slot copy, slot "
+                       "freed, checkpoint copy'), read per arm; the leg's ttft/inter-turn walls "
+                       "are recorded but are instrumented walls, never a speed. The trace's "
+                       "presence is NOT optional: bench/fault-va/w_ttft_trace.sh fails a boot "
+                       "whose engine log carries no 'strata trace: admission of slot' line",
+        "poolable_with_claim_legs": False,
+        "claim": "NOT A CLAIM LEG and never poolable: STRATA_TRACE makes the engine print an "
+                 "admission line per request, and the wall that logging costs lands inside the "
+                 "measurement. A W2t inter-turn wall may not be compared to a W2 ttft3 turn, "
+                 "and an A-vs-B W2t difference may not be read as the size of the real gap. "
+                 "What the window produces is each admission's own phase split (drain, prompt, "
+                 "read, windows, checkpoints = sync + save + evict, first window, slot copy, "
+                 "slot freed, checkpoint copy) per arm, DESCRIPTIVE at n=2/arm.",
+        "measurement_caveat": "Trace ON: read the admission phase split within each arm, never "
+                              "the wall across arms or against W2's ttft3.",
+    },
     "W3": {
         "name": "240k decode (each boot carries its own 239,663 prefill)",
         "margins": "explicit",
@@ -559,6 +675,78 @@ WINDOWS = {
         "measurement_caveat": "TG with thinking ON: not poolable with the thinking-off prefill "
                               "legs. The one thing it settles is the earlier failure - a leg "
                               "that must clear TG_CLAIM_MIN_GENERATED can do so on this shape.",
+    },
+    # ---------------------------------------------------------------------------- W3t
+    # Operator request 2026-11-26: a TG rate that can be a LEGITIMATE TG measurement.
+    #
+    # The failure it fixes: the answer-room rule caps thinking at max_tokens - min(max(512,
+    # max_tokens // 4), max_tokens // 2), which is 512 at the contract's 1,024 cap. Six of the
+    # twelve W2 legs therefore generated 512-513 tokens, under TG_CLAIM_MIN_GENERATED (1,000),
+    # and produced no TG number at all. The question was whether a higher cap can clear the
+    # floor in this harness or whether the cap is irrelevant. It is not irrelevant: at
+    # max_tokens 2,048 the rule leaves 1,536, and the recorded leg under that cap generated
+    # exactly 1,536 tokens (records/W3p-B-pp-r2/B-pp239k-2048.json).
+    #
+    # So this window is W3p's serving shape - the same 239,663-token frozen corpus, the
+    # prod-shape request template and config variant (thinking ON: reasoning_budget_tokens
+    # 2,000, effort high), arm B only for the same reason W3p is (the shape is the PROMOTED
+    # PROD PAIR's; arm A runs a different server tree with its own reasoning plumbing, so an A
+    # leg would answer a different question) - at the ONE declared difference that makes the
+    # measurement possible: the leg's cap is 2,048 (LEGS["pp239k-tg2048"], its own shape, so a
+    # future window cannot inherit the old 1,024 by accident).
+    #
+    # Why a new window and not W3p at 2,048: W3p's boots are completed evidence at the 1,024
+    # cap. Moving its cap would rewrite what those records mean and re-key nothing, so the rate
+    # they measured would silently become a rate measured at another cap. W3t has its own
+    # window id (W3t-*), its own configs and pins; no W3p record, config or pin moves.
+    #
+    # Boots: REPS (2) claim boots on arm B, interleaved in the window's own order, plus one
+    # discarded first-touch warmup boot - W3p's arithmetic, W3p's counts. The cap change moves
+    # the generation term from 1,024 to 2,048 tokens in the budget derivation below.
+    #
+    # What it is NOT: a claim leg, and not poolable with W1/W1d/W1f/W3 (or W3p, whose cap is
+    # different). Thinking is ON, so the tokens it generates are a different quantity from the
+    # thinking-off prefill legs', and its cap is 2,048 where every claim leg runs 1,024. It
+    # measures ONE thing the harness could not measure anywhere else: a real TG rate that
+    # clears TG_CLAIM_MIN_GENERATED. bench/fault-va/w_tg2048.sh additionally ASSERTS the judge
+    # line's generated count is >= 1,000 before it reports anything as a TG rate, and prints
+    # "not a TG measurement" and exits non-zero below the floor.
+    "W3t": {
+        "name": "TG rate at a 2,048-token cap (answer-room leaves 1,536 to generate, so the "
+                "1,000-token TG floor is reachable; prod-shape serving, arm B)",
+        "margins": "explicit",          # the frozen 256/192 tuple, as W3/W3p
+        "boot_groups": {"pp": ["pp239k-tg2048"]},
+        "legs_per_boot": {"pp": 1},
+        "arms": ("B",),                 # the prod pair's shape; see the W3p rationale above
+        "boots_per_arm": REPS,
+        "warmup_boots": 1,              # one discarded first-touch boot (arm B only)
+        "budget_s": None,               # derived below (W3p's arithmetic at a 2,048 cap)
+        "contract_budget_s": None,      # the contract predates this leg and states no number
+        "gate_metric": "gen_tps",
+        "delta": None,
+        "delta_note": "no pre-registered delta: thinking is ON and the cap is 2,048, so neither "
+                      "of the contract's pre-registered deltas (prefill 5 %, decode 8 %) was "
+                      "stated for this quantity, and no other window measures it. The output is "
+                      "a TG rate that clears the floor, plus its full range and memory",
+        "request_template": "prodshape",   # thinking ON, no effort override (measured at 2,048)
+        "config_variant": "prodshape",     # reasoning_budget_tokens 2000 / effort high
+        # what the metric IS: request 2's gen rate at the leg's own 2,048 cap, and the floor is
+        # asserted on the judge line's GENERATED count, never assumed from the cap.
+        "metric_note": "gen_tps of the leg's request 2 (the cached re-run) at the leg's own "
+                       "2,048-token cap; the judge line's GENERATED count must clear "
+                       "TG_CLAIM_MIN_GENERATED (1,000) or the leg is not a TG measurement - "
+                       "bench/fault-va/w_tg2048.sh asserts it and prints 'not a TG "
+                       "measurement' below the floor",
+        "poolable_with_claim_legs": False,
+        "claim": "NOT A CLAIM LEG and never poolable: the serving shape is prod's (thinking ON, "
+                 "2,000-token budget) and the cap is 2,048, so its gen_tps is comparable to "
+                 "another W3t boot and to prod's own serving shape - never to a W1/W1d/W1f/W3 "
+                 "thinking-off prefill leg, nor to a W3p leg at the 1,024 cap. At n=2 the "
+                 "window is DESCRIPTIVE; what it settles is that a legitimate TG rate exists "
+                 "and where it lies, not that either arm is faster.",
+        "measurement_caveat": "TG with thinking ON at a 2,048 cap: the rate is a real TG rate "
+                              "(the floor is met by the cap, not assumed) but it is not "
+                              "poolable with any thinking-off claim leg.",
     },
     # ---------------------------------------------------------------------------- W3s
     # Operator request 2026-11-24: a SPAN-INSTRUMENTED prefill leg, to localise WHY the port
@@ -705,6 +893,18 @@ def budget_derivation() -> dict:
     # deliberately, not by an invented per-layer cost.
     w3s_claim = len([p for p in claim_pairs("W3s")])               # both arms x REPS = 4
     w3s_total = w3s_claim + WINDOWS["W3s"]["warmup_boots"]         # 4 claim + 2 warmup = 6
+    # W2t is one ttft3 leg per boot and NOTHING else: the same three 2k turns W2's short boot
+    # spends, without pp2k/pp8k. Its claim boots are W2's count (both arms x REPS) plus one
+    # discarded first-touch warmup per arm.
+    w2t_claim = len([p for p in claim_pairs("W2t")])                # both arms x REPS = 4
+    w2t_total = w2t_claim + WINDOWS["W2t"]["warmup_boots"]          # 4 claim + 2 warmup = 6
+    # W3t is W3p's leg at a 2,048 cap: the prefill term is unchanged, the generation term is
+    # the leg's own cap (2,048) twice - the fresh request and the cached re-run - and the boot
+    # is paid once. Its own anchors are W3p's; only the cap moves.
+    w3t_claim = len([p for p in claim_pairs("W3t")])                # arms(B) x REPS = 2
+    w3t_total = w3t_claim + WINDOWS["W3t"]["warmup_boots"]          # 2 claim + 1 warmup = 3
+    w3t_fast = _leg_s(239663, 2048, slow=False) + 2048 / DECODE_TPS[1]
+    w3t_slow = _leg_s(239663, 2048, slow=True) + 2048 / DECODE_TPS[0]
     w4_total = 4                                                  # 2 cells x 2 boots
     return {
         "anchors": {"prefill_tps": PREFILL_TPS, "decode_tps": DECODE_TPS, "boot_s": BOOT_S,
@@ -794,6 +994,34 @@ def budget_derivation() -> dict:
             "terms": str(w4_total) + " boots x (144k prefill + 2 x 1024 gen + boot)",
             "range_s": [w4_total * (dec_fast + BOOT_S[0]), w4_total * (dec_slow + BOOT_S[1])],
         },
+        # W2t: one ttft3 leg per boot. The three turns are the SAME 2k turns W2's short boot
+        # spends; the pp2k/pp8k legs are absent, which is why its boot is cheaper than W2's.
+        "W2t": {
+            "boots": {"claim": w2t_claim, "warmup": WINDOWS["W2t"]["warmup_boots"],
+                      "total": w2t_total},
+            "terms": str(w2t_total) + " boots x (3 turns of the TTFT leg's own 2k prompt + "
+                     "boot) = 4 claim (2 per arm) + 2 warmup; the span/trace logging's own "
+                     "cost is NOT estimated into the range",
+            "range_s": [w2t_total * (3 * _leg_s(2000, 64, slow=False) + BOOT_S[0]),
+                        w2t_total * (3 * _leg_s(2000, 64, slow=True) + BOOT_S[1])],
+            "note": "W2's measured prefill/decode anchors, W2's short boot minus pp2k/pp8k; "
+                    "the admission trace adds a stderr line per admission and has no measured "
+                    "cost on this rig, so the range is a planning floor, not a ceiling",
+        },
+        # W3t: W3p's leg at a 2,048 cap - the prefill term is unchanged, the generation term is
+        # the leg's own cap twice (fresh + cached re-run), one boot paid once, arm B only.
+        "W3t": {
+            "boots": {"claim": w3t_claim, "warmup": WINDOWS["W3t"]["warmup_boots"],
+                      "total": w3t_total},
+            "terms": str(w3t_total) + " boots x (239,663 prefill + 2 x 2048 gen (fresh then "
+                     "cached) + boot) = 2 claim (arm B only) + 1 warmup; W3p's arithmetic with "
+                     "the leg's own 2,048 cap in place of 1,024",
+            "range_s": [w3t_total * (w3t_fast + BOOT_S[0]),
+                        w3t_total * (w3t_slow + BOOT_S[1])],
+            "note": "the generation term is the DECLARED cap (2,048), not the 1,536 the "
+                    "answer-room rule leaves: planning counts the request's ceiling, and a leg "
+                    "that stops earlier is shorter, never longer",
+        },
     }
 
 
@@ -846,6 +1074,30 @@ def claim_pairs(window):
 def shapes_of(window):
     """Every measured leg shape of a window, in boot-group order."""
     return [shape for shapes in WINDOWS[window]["boot_groups"].values() for shape in shapes]
+
+
+# Self-check (2026-11-26): a leg that is declared to make a TG claim must be able to CLEAR the
+# TG floor at the cap it is declared with. This is the silent-pass guard the W2 failure taught:
+# gen_tokens() reads the SHAPE's max_tokens, so reusing a shape whose cap is under the floor in
+# a new window (pp239k's plain 1,024 int) would keep the old cap, generate ~512 real tokens and
+# leave the window quietly without a TG number. Fails at import, before any boot is spent.
+for _window in WINDOWS:
+    for _shape in shapes_of(_window):
+        if claims_tg(_shape, _window):
+            assert gen_tokens(_shape, _window) >= TG_CLAIM_MIN_GENERATED, (
+                _window + "/" + _shape + " is declared to make a TG claim at a cap of "
+                + str(gen_tokens(_shape, _window)) + " tokens, under the "
+                + str(TG_CLAIM_MIN_GENERATED) + "-token floor: the leg cannot generate enough "
+                "to be a TG measurement. Declare a shape whose own max_tokens clears the floor "
+                "(see pp239k-tg2048) instead of inheriting a smaller cap.")
+
+# ... and the one leg that exists BECAUSE of that rule: its cap is 2,048, it is a tg leg, and
+# the answer-room rule leaves it 1,536 tokens to generate (measured 1,536 generated on exactly
+# this shape at exactly this cap). Any edit that lowers it fails here, not at a boot.
+assert gen_tokens("pp239k-tg2048", "W3t") == 2048 and kind_for("pp239k-tg2048", "W3t") == "tg", (
+    "pp239k-tg2048 must stay a tg leg at a 2,048-token cap: that cap is what the answer-room "
+    "rule leaves 1,536 of, and 1,536 is what the measured leg generated. Lowering it to 1,024 "
+    "brings back the 512-token thinking cap that left six W2 legs with no TG number.")
 
 
 def window_budget_s(window: str) -> list[int]:

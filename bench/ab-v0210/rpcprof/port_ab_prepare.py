@@ -205,6 +205,20 @@ DELTA_KEY = {"pp239k": {"W1": "prefill_read_tps", "W1f": "prefill_read_tps",
              "ttft3": {"W2": "ttft_turn1_s"}}
 
 
+# What a diagnostic-env window's engine log must carry, keyed by the ENV KEY it turns on.
+# A window exists to read its switch's line, so a leg whose slice carries none is VOID, not a
+# note. Keyed so W2t's admission trace cannot inherit W3s's span gate: "rpcprofile: chunk /
+# span / pass" is what STRATA_ENGINE_SPANS prints and says nothing about a STRATA_TRACE boot.
+DIAGNOSTIC_GATE_TEXT = {
+    "STRATA_ENGINE_SPANS": ("rpcprofile: chunk / span / pass lines - with none, the leg "
+                            "measured no breakdown and is void; the span logging adds wall "
+                            "time, so this rate is instrumented, never a speed measurement"),
+    "STRATA_TRACE": ("strata trace: admission of slot lines - with none, the leg attributed "
+                     "no admission and is void; the trace logging adds wall time, so this "
+                     "wall is instrumented, never a speed measurement"),
+}
+
+
 def leg_section(out, window):
     """The exact invocation and gates for every leg shape of a window."""
     rows = {}
@@ -239,15 +253,21 @@ def leg_section(out, window):
                          + "with " + template["file"] + " - this boot is NOT the claim shape")
         env_extra = C.window_env(window)
         if env_extra:
-            # the diagnostic switch is a GATE, not a note: a span leg whose engine log carries
-            # no "rpcprofile:" line measured nothing, and the whole point of the window is that
-            # line. The engine log must also show the per-layer lines, not only the pass line.
+            # the diagnostic switch is a GATE, not a note: a leg whose engine log carries none
+            # of its switch's lines measured nothing, and the whole point of the window is
+            # that line. The requirement is keyed by the ENV KEY, so a STRATA_TRACE window
+            # (W2t) is read for its "strata trace: admission of slot" line and a
+            # STRATA_ENGINE_SPANS window (W3s) for its "rpcprofile:" lines.
+            unknown = sorted(set(env_extra) - set(DIAGNOSTIC_GATE_TEXT))
+            if unknown:
+                raise SystemExit("window " + window + " names diagnostic env " + str(unknown)
+                                 + " with no engine-log gate text; add it to "
+                                 "DIAGNOSTIC_GATE_TEXT")
             gates.append("diagnostic env " + json.dumps(env_extra, sort_keys=True)
                          + " MUST be in the booted config's env (both arms) and the leg's "
-                         "engine-log slice MUST carry rpcprofile: chunk / span / pass lines - "
-                         "with none, the leg measured no breakdown and is void; the span "
-                         "logging adds wall time, so this rate is instrumented, never a speed "
-                         "measurement")
+                         "engine-log slice MUST carry "
+                         + " and it MUST carry ".join(DIAGNOSTIC_GATE_TEXT[k]
+                                                      for k in sorted(env_extra)))
         rows[shape] = {
             "kind": C.kind_for(shape, window),
             "boot_group": boot,
