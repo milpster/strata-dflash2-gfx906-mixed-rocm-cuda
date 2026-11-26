@@ -266,7 +266,9 @@ const uint8_t* PoolExpertSourceAdapter::blob_stable(int64_t layer, int64_t exper
     }
     note_borrow_table(layer, expert);
     // The ExpertSource seam: this pool host pointer is now held by a caller.
-    ptr_guard_pair(p, "pool_adapter:blob_stable", layer, expert);
+    // High-frequency: dedup by (where, offset); a repeat costs a hash lookup and
+    // prints nothing.
+    ptr_guard_check_dedup(p, "pool_adapter:blob_stable", layer, expert);
     return p;
 }
 

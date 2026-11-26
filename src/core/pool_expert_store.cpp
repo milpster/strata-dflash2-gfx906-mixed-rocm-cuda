@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdio>
 #include <limits>
 #include <system_error>
 #include <utility>
@@ -251,13 +250,11 @@ std::error_code PoolExpertStore::acquire(int64_t layer, int64_t expert,
     };
 
     const std::error_code ec = cache_.acquire(layer, expert, bytes, reader, out);
-    if (!ec && out.valid() && ptr_guard_enabled()) {
-        // Ptr guard: the lease is a host pointer.  Known-host seam, capped; a
-        // line here is expected, and it is the pointer a caller can hand to a copy.
-        char detail[64];
-        std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld",
-                      (long long) layer, (long long) expert);
-        ptr_guard_check_expected(out.data(), "pool_store:acquire", detail);
+    if (!ec && out.valid()) {
+        // Ptr guard: the lease is a host pointer.  High-frequency expected seam:
+        // dedup by (where, offset), so a repeated acquire of the same blob costs
+        // one hash lookup and no output.  Inert when the guard is off.
+        ptr_guard_check_dedup(out.data(), "pool_store:acquire", layer, expert);
     }
     return ec;
 }

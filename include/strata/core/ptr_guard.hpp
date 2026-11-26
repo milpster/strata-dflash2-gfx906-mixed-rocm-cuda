@@ -3,7 +3,7 @@
 // HOW TO READ A RUN (gfx906/HIP).  Device allocations are named /dev/dri
 // mappings in the SAME process address space as the pool, so a device address and
 // the pool's 32 GiB VMA cannot overlap.  A pool-range hit is host pool memory.
-// The discriminator is still the kernel's own line: a TRUE HIT is one where
+// The discriminator is the kernel's own line: a TRUE HIT is one where
 // pool_base + offset from a guard line EQUALS the "Memory access fault ... on
 // address 0x..." value.  A run whose only hits are the known host handoffs and
 // which then faults elsewhere while holding those pointers is a carry through
@@ -13,25 +13,39 @@
 // DEFAULT OFF.  STRATA_PTR_GUARD unset (or empty/0) makes every entry point a
 // cached-boolean test: no allocation, no output, no state change.
 //
-// NO HIT IS EVER SUPPRESSED.  Both entry points print every in-range hit with its
-// pointer, offset into the pool, pool size and detail (a cold read produces
-// thousands of hits, not millions).  They differ only in what ABORT may do:
+// Three strengths:
 //   * ptr_guard_check          - UNEXPECTED seams (device aliases, plan fields,
-//                                lease pointers at a fill/copy).  LOSSLESS, and
-//                                STRATA_PTR_GUARD_ABORT=1 aborts after the hit.
-//   * ptr_guard_check_expected - KNOWN-host seams (pool blob handoffs, DMA
-//                                sources, cudaHostRegister).  LOSSLESS, but ABORT
-//                                never applies: aborting on the profile fill's
-//                                first handoff would kill the boot early.
+//                                lease pointers at a fill/copy).  LOSSLESS: every
+//                                hit is printed.  STRATA_PTR_GUARD_ABORT=1 aborts
+//                                after the first.
+//   * ptr_guard_check_expected - KNOWN-host seams that fire thousands of times
+//                                (blob parts, DMA sources, cudaHostRegister).
+//                                LOSSLESS, but ABORT never applies.
+//   * ptr_guard_check_dedup    - the two HIGH-FREQUENCY expected seams
+//                                (pool_store:acquire, pool_adapter:blob_stable).
+//                                Prints the FIRST hit of each (where, offset)
+//                                pair and counts repeats; an atexit summary
+//                                prints "repeated: where=... offset=0x... hits=N".
+//                                Deduplication hides no DISTINCT offset; only a
+//                                repeated acquire of the same blob is folded.
+//                                At 1<<20 distinct offsets new offsets stop
+//                                printing and ONE line says the output is a lower
+//                                bound.  Never aborts.
 //
 // Diagnostic only: it never changes a pointer, an error code or a control-flow
 // decision other than the opt-in abort on an unexpected seam.
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace strata::core {
+
+/// Hard ceiling on distinct (where, offset) pairs the dedup seams track.  On
+/// reaching it, one line says the output is a lower bound; nothing is dropped
+/// silently.
+constexpr size_t kDedupDistinctCeiling = size_t{1} << 20;
 
 /// True when STRATA_PTR_GUARD is set and non-zero.  Read once per process.
 bool ptr_guard_enabled() noexcept;
@@ -51,5 +65,12 @@ void ptr_guard_check(const void* p, const char* where, const char* detail = null
 /// handoffs, DMA sources, cudaHostRegister).  Prints every in-range hit; never
 /// aborts, whatever STRATA_PTR_GUARD_ABORT says.  Inert when the guard is off.
 void ptr_guard_check_expected(const void* p, const char* where, const char* detail = nullptr);
+
+/// Deduplicated check for the two high-frequency expected seams.  The first hit
+/// of each (where, offset) prints one line (detail is built only then); repeats
+/// only increment a counter, with no formatting and no flush.  An atexit summary
+/// prints "repeated: where=... offset=0x... hits=N" for every reused offset.
+/// Never aborts; inert when the guard is off.
+void ptr_guard_check_dedup(const void* p, const char* where, int64_t layer, int64_t expert);
 
 }  // namespace strata::core
