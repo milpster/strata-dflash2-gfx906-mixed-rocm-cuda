@@ -369,7 +369,7 @@ any more, except where the "waits on" column says so.
 | A3 | TG at 2,048 tokens (`W3t`) | contract + runner done; cap reaches 2048, floor still 1000 | pinning the `W3t` keys, then prod down |
 | A4 | 144k noise floor | runner done and guarded | the `W5` window must be declared, then prod down |
 | A5 | B short shapes to n=3 | runner done and guarded | the `W2b` window must be declared, then prod down |
-| A6 | ~~58k measurement~~ **done 2026-11-26 (W8)**, 6 boots | the env halves the fault rate but does not remove it: **2 of 6 boots faulted** against 4 of 7 without it. The clean pairs give a real 58k rate — prefill **A 247.1/247.7, B 242.5/245.1** (≈ level), TG **A 1,201 @ 24.7–24.8, B 1,536 @ 27.8–27.9** (B ≈ +12 %, and B reaches the cap where A stops at 1,201) | done | the fault is **reduced, not fixed**, by the production env at this shape — which is a new and specific finding about the TG form (1,536-token generation) that the 32-token spans legs never exercised |
+| A6 | ~~58k measurement~~ **done 2026-11-26 (W8)**, 6 boots | the env does **not** measurably help at boot level: **2 of 6 boots faulted (33 %)** against 4 of 19 without it (21 %) — same order, small samples. What the window *did* produce is a real 58k rate; The clean pairs give a real 58k rate — prefill **A 247.1/247.7, B 242.5/245.1** (≈ level), TG **A 1,201 @ 24.7–24.8, B 1,536 @ 27.8–27.9** (B ≈ +12 %, and B reaches the cap where A stops at 1,201) | done | the fault is **reduced, not fixed**, by the production env at this shape — which is a new and specific finding about the TG form (1,536-token generation) that the 32-token spans legs never exercised |
 | A7 | `STRATA_EXPERT_I8=0` / `--no-trim-stage-weights` | blocked | a declared window variant (the existing `VARIANTS` mechanism), then prod down |
 | — | **W4 cells 3–4** | **done 2026-11-26** | — |
 | — | **W3s span pair** | **done, but no claim leg** — A r1 faulted, B r1 was refused by the gate | a re-run, which waits on A6 |
@@ -410,6 +410,22 @@ Three consequences, and they matter more than another env knob:
    each boot before the measured leg. The warmup boots the windows already take do this for the
    *page cache*; they do not do it for the *first large transfer*, because a warmup that faults
    kills the boot instead of absorbing the risk.
+
+**Corrected the same evening: at BOOT level the env shows no benefit at 58k.** The first version of
+this section said the env "halved the fault rate", comparing 4 of 7 *legs* with 2 of 6 *boots* — two
+different units. Counting boots throughout:
+
+| shape family | env | boots | completed | void + fault | rate |
+|---|---|---|---|---|---|
+| **58k** | **with** | 6 | 4 | 2 | **33 %** |
+| **58k** | without | 19 | 15 | 4 | **21 %** |
+| other (2k/8k/144k) | without | 51 | 49 | 2 | **4 %** |
+
+So at 58k the env is **not** a demonstrated improvement (2/6 against 4/19; Fisher's exact p ≈ 0.6, and
+the point estimate is in the wrong direction). What the table does show beyond doubt is the **shape**:
+21–33 % at 58k against **4 %** everywhere else. The production env is therefore not the lever it was
+believed to be for this fault, and applying it harness-wide would buy nothing measured while
+invalidating every existing pin.
 
 **The steady-state side is already measured, and it is small.** Across every engine log on the box
 **68 boots completed at least one request, 213 requests completed in total, and only 2 faults ever
