@@ -139,11 +139,13 @@ LEGS = {
     # W5 (the 144k noise floor) runs this SAME leg in the SAME two-request tg form and at the
     # SAME 1,024 cap as W4, so its boots stay comparable to W2's/W4's 144k boots; it makes no TG
     # claim either (tg_claim_by_window W5: false, the same reason as W4 - the leg stops at ~512
-    # generated at this cap, under the floor). Both maps are per-window: every other window's
-    # kind, cap and claim rule are untouched by the additions.
-    "dec144k": {"kind": "prefill", "kind_by_window": {"W2": "tg", "W4": "tg", "W5": "tg"},
-                "max_tokens": {"W2": 1024, "W4": 1024, "W5": 1024},
-                "tg_claim_by_window": {"W4": False, "W5": False}},
+    # generated at this cap, under the floor). W6 (kernel axis) and W7 (residency axis) run the
+    # same 144k boot for the same comparability, and make no TG claim for the same reason. All
+    # maps are per-window: every other window's kind, cap and claim rule are untouched.
+    "dec144k": {"kind": "prefill",
+                "kind_by_window": {"W2": "tg", "W4": "tg", "W5": "tg", "W6": "tg", "W7": "tg"},
+                "max_tokens": {"W2": 1024, "W4": 1024, "W5": 1024, "W6": 1024, "W7": 1024},
+                "tg_claim_by_window": {"W4": False, "W5": False, "W6": False, "W7": False}},
     "pp2k": {"kind": "prefill", "max_tokens": {"W2": 32}},
     "pp8k": {"kind": "prefill", "max_tokens": {"W2": 32}},
     "ttft3": {"kind": "ttft", "turns": 3, "max_tokens": 64, "corpus": "ttft2k"},
@@ -292,12 +294,31 @@ REQUEST_TEMPLATES = {
 WINDOW_ENV = {
     "W3s": {"STRATA_ENGINE_SPANS": "1"},
     "W2t": {"STRATA_TRACE": "1"},
+    # W6 (the kernel axis, arm B only): the port engine's own int8 expert kernels OFF, so the
+    # kernel class is isolated from residency. It changes which kernel class serves the same
+    # frozen corpora, not what the leg asks for; its pass criterion is a LOG fact (the boot's
+    # "prompt kernels: ... 48 of 48 layers on the int8 kernels" line must change or disappear -
+    # see WINDOWS["W6"]["log_gate"] and port_ab_legs.boot_checks), and a boot that still prints
+    # 48 of 48 is a void leg, not a null result. Arm B only, so "both arms" is not the rule here.
+    "W6": {"STRATA_EXPERT_I8": "0"},
 }
 
 
 def window_env(window):
     """The diagnostic env additions a window's configs carry ({} for every other window)."""
     return dict(WINDOW_ENV.get(window) or {})
+
+
+def log_gate(window):
+    """The BOOT-LINE gate a knob window declares ({} for every other window).
+
+    {"absent": [regex, ...], "why": "..."} - each regex is a line the window's boot must NO
+    LONGER print for its knob to have bound. port_ab_legs.boot_checks reads each boot's own
+    engine log and fails the boot when one still matches, so "the line changed or disappeared"
+    is enforced by the harness, never assumed from a note. A window with no knob returns {} and
+    is checked exactly as before.
+    """
+    return dict(WINDOWS[window].get("log_gate") or {})
 
 
 # ------------------------------------------------------------------------------- windows
@@ -772,6 +793,141 @@ WINDOWS = {
                               "not adjusted. Never pool a W5 leg with W2's/W4's 144k boots or "
                               "compare it to W1/W1f's 58k prefill legs.",
     },
+    # ---------------------------------------------------------------------------- W6
+    # Operator request 2026-11-26 (journal/measurement-queue-2026-11-26.md, "The knob legs need
+    # two more windows"): the KERNEL axis. Arm B with STRATA_EXPERT_I8=0 turns OFF the port
+    # engine's own int8 expert kernels, the one prefill axis that has a boot line of its own:
+    # "strata: prompt kernels: every chunk runs 48 of 48 layers on the int8 kernels." (every B
+    # boot). A therefore runs a different kernel class (FP16 dequant + GEMM; no boot line), and
+    # until now nothing separated that class from residency.
+    #
+    # THE PASS CRITERION IS A LOG FACT, NOT A RESULT: if a W6 boot still prints "48 of 48 layers
+    # on the int8 kernels", the env never reached the engine, nothing was isolated, and the leg
+    # is VOID - a null result and an unbound knob must never read alike (the mmq "built=" trap).
+    # It is declared in log_gate and ENFORCED by port_ab_legs.boot_checks (called by --check):
+    # each W6 boot's own engine log is read, and a match fails the boot. metric_note says the
+    # same thing to a human reading the manifest.
+    #
+    # Shape: one boot carries the three shapes (pp2k, pp8k, the 144k decode leg), arm B only -
+    # the axis lives inside one arm, so there is no second arm to interleave with. Its rates are
+    # read against B's own claim legs of the same shapes (W2's dec/sht rows), never pooled: the
+    # kernel class is the declared difference.
+    #
+    # Boots: 2 claim boots (W3t's precedent for an arm-B-only window) + one discarded first-touch
+    # boot, so the first-touch cost is not mistaken for the knob's effect.
+    "W6": {
+        "name": "kernel axis: arm B with STRATA_EXPERT_I8=0 (pp2k / pp8k / dec144k), "
+                "gate on the int8 boot line changing",
+        "margins": "explicit",          # the frozen 256/192 tuple, as every claim window
+        # the group name is alphabetic on purpose: port_ab_legs.parse_boot_key accepts
+        # [a-z]+ only, and a group with a digit would make the boot key unparseable (and with
+        # it the evidence, the sample classes and the log gate).
+        "boot_groups": {"kernels": ["pp2k", "pp8k", "dec144k"]},
+        "legs_per_boot": {"kernels": 3},
+        "arms": ("B",),                 # the axis lives inside B; see W3t's arm-B precedent
+        "boots_per_arm": REPS,
+        "warmup_boots": 1,              # one discarded first-touch boot (single arm)
+        "budget_s": None,               # derived below
+        "contract_budget_s": None,      # the contract predates this window and states no budget
+        "gate_metric": "read_tps",
+        "delta": None,
+        "delta_note": "no pre-registered delta: the knob isolates one axis inside arm B, so "
+                      "there is no pre-registered pair for it to move against. Its rates are "
+                      "compared, descriptively at n=2, with B's own claim legs of the same "
+                      "shapes; a difference is the size of the kernel axis, not a claim",
+        "request_template": "claim",    # the corpora and the request are unchanged; only env moves
+        "window_env": dict(WINDOW_ENV["W6"]),
+        # the pass criterion, as the harness enforces it: this line must be GONE from every W6
+        # boot's engine log. A match means the knob did not bind -> the boot is void.
+        "log_gate": {
+            "absent": [r"prompt kernels: every chunk runs 48 of 48 layers on the int8 kernels"],
+            "why": "the boot still runs all 48 layers on the int8 kernels, so STRATA_EXPERT_I8=0 "
+                   "did not reach the engine: the kernel axis was not isolated and the leg is "
+                   "void, not a null result",
+        },
+        "metric_note": "pp2k and pp8k: request 1's read_tps; dec144k: request 1's read_tps (the "
+                       "143,893-token cold prefill), as the same legs in B's claim windows. THE "
+                       "PASS CRITERION IS ENFORCED FROM THE LOG: every W6 boot must have stopped "
+                       "printing 'strata: prompt kernels: every chunk runs 48 of 48 layers on "
+                       "the int8 kernels'; port_ab_legs --check reads each boot's engine log "
+                       "(boot_checks, via WINDOWS['W6']['log_gate']) and fails the window if the "
+                       "line is still there. If it is, the env did not bind and the leg is void",
+        "poolable_with_claim_legs": False,
+        "claim": "NOT A CLAIM LEG and never poolable: it isolates the KERNEL axis by running arm "
+                 "B's same frozen corpora with the engine's int8 expert kernels disabled. What "
+                 "it settles is whether that axis is large enough to matter at 2k/8k/144k, and "
+                 "only if its own boot line changed - a boot that still prints 48 of 48 measured "
+                 "the same kernels as every B claim leg and is void. At n=2 the comparison is "
+                 "DESCRIPTIVE: a direction, never a significance statement, and never a size to "
+                 "quote",
+        "measurement_caveat": "Read every W6 boot's 'prompt kernels' line FIRST; a 48-of-48 line "
+                              "voids the boot. The rates are B-with-knob, never a claim leg.",
+    },
+    # ---------------------------------------------------------------------------- W7
+    # Operator request 2026-11-26 (same journal section): the RESIDENCY axis. The port engine
+    # trims the stage weights by default (trim_stage_weights = true), the fork does not, which is
+    # why B keeps 188 dense projection matrices (1,474.17 MiB) resident against A's 301
+    # (2,331.54 MiB). --no-trim-stage-weights turns B's trimming off, so the dense set must move
+    # toward A's - the declared difference is that one bare engine flag, on arm B only.
+    #
+    # THE PASS CRITERION IS A LOG FACT: the boot's "strata generate: N native projection
+    # matrices, X MiB of weights" must stop reading 188 / 1,474.17. If it still does, the flag
+    # did not bind and the leg is void. Declared in log_gate and ENFORCED by
+    # port_ab_legs.boot_checks (called by --check) against each boot's own engine log; the exact
+    # moved-to value is read by a human from the same line - the harness enforces "it moved",
+    # never a particular target count.
+    #
+    # Shape: the 144k decode leg, arm B only, 2 claim boots (W3t's precedent) + one discarded
+    # first-touch boot. The flag is carried by the "notrim" config VARIANT - the same VARIANTS
+    # mechanism W3p uses for its serving-shape keys, extended to a bare engine flag in args_add,
+    # so no arm base config, tuple value or existing pin moves.
+    "W7": {
+        "name": "residency axis: arm B with --no-trim-stage-weights (dec144k), gate on the dense "
+                "matrix count moving off 188 / 1,474.17 MiB",
+        "margins": "explicit",          # the frozen 256/192 tuple, as W5's 144k boots
+        "boot_groups": {"dec": ["dec144k"]},
+        "legs_per_boot": {"dec": 1},
+        "arms": ("B",),                 # the axis lives inside B; see W3t's arm-B precedent
+        "boots_per_arm": REPS,
+        "warmup_boots": 1,              # one discarded first-touch boot (single arm)
+        "budget_s": None,               # derived below
+        "contract_budget_s": None,      # the contract predates this window and states no budget
+        "gate_metric": "read_tps",
+        "delta": None,
+        "delta_note": "no pre-registered delta: the knob isolates the residency axis inside arm "
+                      "B; its 144k read rate is compared descriptively with B's own 144k claim "
+                      "boots (and A's, as context), never pooled and never asserted",
+        "request_template": "claim",    # the corpus, cap and request are unchanged; only argv moves
+        "config_variant": "notrim",     # args_add --no-trim-stage-weights, nothing else
+        # the pass criterion, as the harness enforces it: the pre-knob residency line must be
+        # GONE from every W7 boot's engine log.
+        "log_gate": {
+            "absent": [r"strata generate: 188 native projection matrices, 1474\.17 MiB of "
+                       r"weights"],
+            "why": "the boot still holds B's 188 matrices / 1,474.17 MiB, so "
+                   "--no-trim-stage-weights did not bind: the residency axis was not isolated "
+                   "and the leg is void, not a null result",
+        },
+        "metric_note": "read_tps of the leg's request 1 (the 143,893-token cold prefill), and the "
+                       "boot's 'strata generate: N native projection matrices, X MiB of weights' "
+                       "line. THE PASS CRITERION IS ENFORCED FROM THE LOG: every W7 boot must "
+                       "have stopped printing 'strata generate: 188 native projection matrices, "
+                       "1474.17 MiB of weights'; port_ab_legs --check reads each boot's engine "
+                       "log (boot_checks, via WINDOWS['W7']['log_gate']) and fails the window if "
+                       "the line is still there. The harness gates that the count MOVED; a human "
+                       "reads the new N / X off the same line and compares it with A's 301 / "
+                       "2,331.54 MiB - the harness does not assert a particular target",
+        "poolable_with_claim_legs": False,
+        "claim": "NOT A CLAIM LEG and never poolable: it isolates the RESIDENCY axis by turning "
+                 "off arm B's default stage-weight trimming for the 144k leg. What it settles is "
+                 "whether the dense-matrix residency (188 / 1,474.17 MiB against A's 301 / "
+                 "2,331.54 MiB) is part of the 144k engine difference, and only if its own boot "
+                 "line moved - a boot that still shows 188 / 1,474.17 is void. At n=2 the "
+                 "comparison is DESCRIPTIVE",
+        "measurement_caveat": "Read every W7 boot's 'native projection matrices' line FIRST; an "
+                              "unchanged 188 / 1,474.17 voids the boot. The rate is B-with-knob, "
+                              "never a claim leg.",
+    },
     # ---------------------------------------------------------------------------- W3p
     # Operator request 2026-11-24: a PROD-SHAPE TG leg, opt-in and clearly labelled.
     #
@@ -1061,6 +1217,16 @@ def budget_derivation() -> dict:
     # slots; no discarded slot is declared, so the count is the claim count.
     w2b_claim = len([p for p in claim_pairs("W2b")])               # B1 A3 B3 B4 A4 = 5
     w2b_total = w2b_claim + WINDOWS["W2b"]["warmup_boots"]         # 5 claim + 0 = 5
+    # W6 is one boot carrying pp2k + pp8k + the 144k decode leg, arm B only: two claim boots plus
+    # the one discarded first-touch boot. Its per-boot terms are W2's short terms without the
+    # TTFT turns, plus W5's decode term.
+    w6_boot_fast = _leg_s(2000, 32, slow=False) + _leg_s(8000, 32, slow=False) + dec_fast
+    w6_boot_slow = _leg_s(2000, 32, slow=True) + _leg_s(8000, 32, slow=True) + dec_slow
+    w6_claim = len([p for p in claim_pairs("W6")])                  # arm B x REPS = 2
+    w6_total = w6_claim + WINDOWS["W6"]["warmup_boots"]             # 2 claim + 1 warmup = 3
+    # W7 is the 144k decode boot, arm B only: two claim boots plus one discarded first-touch.
+    w7_claim = len([p for p in claim_pairs("W7")])                  # arm B x REPS = 2
+    w7_total = w7_claim + WINDOWS["W7"]["warmup_boots"]             # 2 claim + 1 warmup = 3
     w4_total = 4                                                  # 2 cells x 2 boots
     return {
         "anchors": {"prefill_tps": PREFILL_TPS, "decode_tps": DECODE_TPS, "boot_s": BOOT_S,
@@ -1201,6 +1367,30 @@ def budget_derivation() -> dict:
                         w2b_total * (short_slow + BOOT_S[1])],
             "note": "W2's measured short-boot anchors; the continuation adds boots, not a new "
                     "per-boot cost",
+        },
+        # W6: one boot carries the three knob shapes, arm B only.
+        "W6": {
+            "boots": {"claim": w6_claim, "warmup": WINDOWS["W6"]["warmup_boots"],
+                      "total": w6_total},
+            "terms": str(w6_total) + " boots x (2k + 8k + 144k decode leg + boot) = 2 claim "
+                     "(arm B) + 1 warmup; W2's short terms without the TTFT turns, plus W5's "
+                     "decode term",
+            "range_s": [w6_total * (w6_boot_fast + BOOT_S[0]),
+                        w6_total * (w6_boot_slow + BOOT_S[1])],
+            "note": "the knob changes which kernel class serves the same corpora; its own cost "
+                    "has no measured anchor on this rig and is NOT estimated into the range - the "
+                    "range is a planning floor, not a ceiling",
+        },
+        # W7: the 144k decode boot, arm B only.
+        "W7": {
+            "boots": {"claim": w7_claim, "warmup": WINDOWS["W7"]["warmup_boots"],
+                      "total": w7_total},
+            "terms": str(w7_total) + " boots x (144k prefill + 2 x 1024 gen + boot) = 2 claim "
+                     "(arm B) + 1 warmup; W5's 144k decode terms",
+            "range_s": [w7_total * (dec_fast + BOOT_S[0]), w7_total * (dec_slow + BOOT_S[1])],
+            "note": "no-trim keeps more dense weights resident; whether that adds load or "
+                    "cross-card traffic has no measured anchor, so the range is W5's decode boot "
+                    "unchanged",
         },
     }
 

@@ -4774,6 +4774,450 @@
    "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W5-B-dec-r4-2.sock",
    "warmup": false,
    "window": "W5"
+  },
+  "W6-B-kernels-r0": {
+   "arm": "B",
+   "boot_group": "kernels",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W6-B-kernels-r0",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W6-B-kernels-r0.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "env/STRATA_EXPERT_I8",
+     "from": null,
+     "kind": "instrument",
+     "to": "0"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r0.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W6-B-kernels-r0"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r0.engine.log",
+   "pilot": false,
+   "rep": 0,
+   "sha256": "f58de12326093a612caf8025150dbf454820110fdcf6ddd8d17191ada4ca3b16",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W6-B-kernels-r0.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W6-B-kernels-r0-2.sock",
+   "warmup": true,
+   "window": "W6"
+  },
+  "W6-B-kernels-r1": {
+   "arm": "B",
+   "boot_group": "kernels",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W6-B-kernels-r1",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W6-B-kernels-r1.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "env/STRATA_EXPERT_I8",
+     "from": null,
+     "kind": "instrument",
+     "to": "0"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r1.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W6-B-kernels-r1"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r1.engine.log",
+   "pilot": false,
+   "rep": 1,
+   "sha256": "89bfda318d1e94e2496b486a82f3b1408fd23a860daef8e206a207b6594dcbd6",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W6-B-kernels-r1.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W6-B-kernels-r1-2.sock",
+   "warmup": false,
+   "window": "W6"
+  },
+  "W6-B-kernels-r2": {
+   "arm": "B",
+   "boot_group": "kernels",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W6-B-kernels-r2",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W6-B-kernels-r2.json",
+   "config_variant": null,
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "env/STRATA_EXPERT_I8",
+     "from": null,
+     "kind": "instrument",
+     "to": "0"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r2.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W6-B-kernels-r2"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r2.engine.log",
+   "pilot": false,
+   "rep": 2,
+   "sha256": "c52b22d628ad686e4e797a3acfdc26f591fa1c63b866037a37921d3636327cd8",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W6-B-kernels-r2.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W6-B-kernels-r2-2.sock",
+   "warmup": false,
+   "window": "W6"
+  },
+  "W7-B-dec-r0": {
+   "arm": "B",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W7-B-dec-r0",
+   "claim_config_note": "NOT the claim config: this boot measures the notrim serving shape",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W7-B-dec-r0.json",
+   "config_variant": "notrim",
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "args/--no-trim-stage-weights",
+     "from": "<absent>",
+     "kind": "variant",
+     "to": "<present>"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W7-B-dec-r0.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W7-B-dec-r0"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W7-B-dec-r0.engine.log",
+   "pilot": false,
+   "rep": 0,
+   "sha256": "27f7b4b130a6a3845baff9167141dc18eae8c2f639b0a163deca28f9e7216ca3",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W7-B-dec-r0.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W7-B-dec-r0-2.sock",
+   "variant_overrides": {
+    "args_add": [
+     "--no-trim-stage-weights"
+    ]
+   },
+   "warmup": true,
+   "window": "W7"
+  },
+  "W7-B-dec-r1": {
+   "arm": "B",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W7-B-dec-r1",
+   "claim_config_note": "NOT the claim config: this boot measures the notrim serving shape",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W7-B-dec-r1.json",
+   "config_variant": "notrim",
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "args/--no-trim-stage-weights",
+     "from": "<absent>",
+     "kind": "variant",
+     "to": "<present>"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W7-B-dec-r1.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W7-B-dec-r1"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W7-B-dec-r1.engine.log",
+   "pilot": false,
+   "rep": 1,
+   "sha256": "90bbd1e5f0fe70c7bc68edab0f5bfac1676daa26b7dd578b0d5653b390cf64ee",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W7-B-dec-r1.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W7-B-dec-r1-2.sock",
+   "variant_overrides": {
+    "args_add": [
+     "--no-trim-stage-weights"
+    ]
+   },
+   "warmup": false,
+   "window": "W7"
+  },
+  "W7-B-dec-r2": {
+   "arm": "B",
+   "boot_group": "dec",
+   "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W7-B-dec-r2",
+   "claim_config_note": "NOT the claim config: this boot measures the notrim serving shape",
+   "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W7-B-dec-r2.json",
+   "config_variant": "notrim",
+   "deltas": [
+    {
+     "field": "trial_note",
+     "from": "PROMOTED to prod 2026-11-23 per operator order: the port validated by the full window (quality parity, 240k, helper, park/restore). Serving shape = the validated trial tuple (256/192, budget 36864, spill off).",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_from",
+     "from": "prod-config-port0218.json",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "derived_note",
+     "from": "PROMOTED 2026-11-24 (commit c511059c5c): the prod launcher defaults to this config and to run/port0218-nohuge-bin. The engine maps its 32 GiB RAM pool with MADV_NOHUGEPAGE (engine/src/core/ram_pool.cpp:243-252, gated by STRATA_POOL_NOHUGEPAGE, set to 1 below) because the recurring amdgpu no-retry permission fault hit host pages of that pool while the mapping was still present. Numerics gated byte-identical to the fork reference (journal/pool-nohuge-quality-gate-2026-11-24.md). Rollback: STRATA_PROD_BIN=$PWD/run/port0218-bin STRATA_PROD_CONFIG=$PWD/prod-config-port0218.json ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "managed_budget_mib",
+     "from": 40960,
+     "kind": "harness",
+     "to": "<absent>"
+    },
+    {
+     "field": "model_name",
+     "from": "swift-1.5-ud-iq3xxs-managed",
+     "kind": "tuple",
+     "to": "ud-iq3_xxs"
+    },
+    {
+     "field": "reasoning_budget_tokens",
+     "from": 2000,
+     "kind": "tuple",
+     "to": 0
+    },
+    {
+     "field": "args/--no-trim-stage-weights",
+     "from": "<absent>",
+     "kind": "variant",
+     "to": "<present>"
+    },
+    {
+     "field": "log",
+     "from": "/mnt/srcds/Strata/logs/engine-prod-port0218.log",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W7-B-dec-r2.engine.log"
+    },
+    {
+     "field": "args/--conversation-cache-dir",
+     "from": "/mnt/srcds/Strata/run/prod-port0218-cache",
+     "kind": "harness",
+     "to": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/cache/W7-B-dec-r2"
+    }
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W7-B-dec-r2.engine.log",
+   "pilot": false,
+   "rep": 2,
+   "sha256": "bc62de6c1585cac815fd5970ce841a0c0d5ae2a2c717d1d95f4369bff95149a4",
+   "socket": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W7-B-dec-r2.sock",
+   "socket2": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W7-B-dec-r2-2.sock",
+   "variant_overrides": {
+    "args_add": [
+     "--no-trim-stage-weights"
+    ]
+   },
+   "warmup": false,
+   "window": "W7"
   }
  },
  "contract": {
@@ -4944,15 +5388,15 @@
   }
  },
  "git_branch": "recovery-startup-watchdog",
- "git_head_at_prepare": "f90ff2b4cfbf8f56bda3a07146fe37a062a717ad",
+ "git_head_at_prepare": "93a22cbb8ae5ace0ef3875b8003ceefb9ac06e4e",
  "harness_script_shas": {
   "port_ab_boot.sh": "fd738f9aaf85aab0d6e359da8d3c2c3f8955e301fbb1c0aa6718e33a68f55bfb",
   "port_ab_boot_plan.py": "c146042d3c8610a84412f58dd31c959140f8030829fcc782852bbdd21e63eb85",
-  "port_ab_configs.py": "a9ac06d2e78492284dc651bd60931feb0c18a2ad30678db21f447864df344c25",
-  "port_ab_contract.py": "fd940896f0a9068165f35d65a6336d7612a793bc915483841fec27dec94ad8d5",
-  "port_ab_legs.py": "7b765e54524f8c4a93481ad8e8a2308b32c4e9e3ee84df52d296b67b314f5e06",
+  "port_ab_configs.py": "066ad6e8d945e57ec73b7643ee3b8656e50cdf409f87880d9fef7e7fb560a622",
+  "port_ab_contract.py": "6b1b9018e6918c1fca462d6d7dd0311c35eb6497459d9fcc67efbdeca83e3798",
+  "port_ab_legs.py": "ac83a4e34a9ecc9e1bc9447293829b983135f3da83a1a2a4b49ad8bfbd24e25b",
   "port_ab_preflight.py": "3d8b4bafcafb5cd75ed932a8161dd7f5758141fbc5d3943c2cddbcc43253d90b",
-  "port_ab_prepare.py": "5b37f5ab2b20a2fa46c08b5fc29cedd00b1db28a3560932758194b306608f6ca",
+  "port_ab_prepare.py": "32b5bb3c8bde5a605b0d1d360175557853694cab76079a19593d8af635b5e8fc",
   "port_ab_prereq0.py": "97719fd11a4f2bce85908d6aa301479e8382157d2e91de3300c48477f906e7ce",
   "port_ab_prune.py": "5bc4b4e101cadb40f9d923f6bd35596185773560ea43677e1b06c061fac588ae",
   "port_ab_stop.sh": "3bd21e3b77ef2a12fb376a7de71024e4dea71cc86a752d5c569d44699ce2375b",
@@ -5230,7 +5674,7 @@
    "resolution": "per-engine configs (A without the flag, B with '0'); both cross cells then boot, and 'no spill' holds in both"
   }
  },
- "prepared_at": "2026-11-26T02:18:56",
+ "prepared_at": "2026-11-26T03:19:31",
  "prerequisite0": {
   "cache_free_gib_min": 40,
   "command": "python3 bench/ab-v0210/rpcprof/port_ab_prereq0.py --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123",
@@ -7823,6 +8267,398 @@
     }
    ],
    "warmup_boots": 2
+  },
+  "W6": {
+   "arms": [
+    "B"
+   ],
+   "boot_groups": {
+    "kernels": [
+     "pp2k",
+     "pp8k",
+     "dec144k"
+    ]
+   },
+   "boots": {
+    "claim": 2,
+    "total": 3,
+    "warmup": 1
+   },
+   "boots_per_arm": 2,
+   "boots_per_cell": null,
+   "budget_derivation": {
+    "boots": {
+     "claim": 2,
+     "total": 3,
+     "warmup": 1
+    },
+    "note": "the knob changes which kernel class serves the same corpora; its own cost has no measured anchor on this rig and is NOT estimated into the range - the range is a planning floor, not a ceiling",
+    "range_s": [
+     2153.5204971397834,
+     2802.5287356321837
+    ],
+    "terms": "3 boots x (2k + 8k + 144k decode leg + boot) = 2 claim (arm B) + 1 warmup; W2's short terms without the TTFT turns, plus W5's decode term"
+   },
+   "budget_h": [
+    0.6,
+    0.78
+   ],
+   "budget_s": [
+    2153,
+    2802
+   ],
+   "budget_source": "derived at harness-prep from the contract's measured anchors, including the discarded first-touch boots",
+   "claim": "NOT A CLAIM LEG and never poolable: it isolates the KERNEL axis by running arm B's same frozen corpora with the engine's int8 expert kernels disabled. What it settles is whether that axis is large enough to matter at 2k/8k/144k, and only if its own boot line changed - a boot that still prints 48 of 48 measured the same kernels as every B claim leg and is void. At n=2 the comparison is DESCRIPTIVE: a direction, never a significance statement, and never a size to quote",
+   "config_variant": null,
+   "contract_budget_h": null,
+   "contract_budget_s": null,
+   "decode_warmup": null,
+   "delta": null,
+   "delta_note": "no pre-registered delta: the knob isolates one axis inside arm B, so there is no pre-registered pair for it to move against. Its rates are compared, descriptively at n=2, with B's own claim legs of the same shapes; a difference is the size of the kernel axis, not a claim",
+   "diagnostic_env": {
+    "STRATA_EXPERT_I8": "0"
+   },
+   "gate_metric": "read_tps",
+   "interleave": [
+    "W6-B-kernels-r0",
+    "W6-B-kernels-r1",
+    "W6-B-kernels-r2"
+   ],
+   "legs": {
+    "dec144k": {
+     "boot_group": "kernels",
+     "bytes": 796618,
+     "command_A": null,
+     "command_B": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py --arm B --leg dec144k --kind tg --ctx 796618 --max-tokens 1024 --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W6-B-kernels-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r1-helper.log --url http://127.0.0.1:8009/v1/chat/completions --prompt-file /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/dec144k.ctx796618.bin --prompt-sha256 65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0 --request-template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --request-template-sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd --timeout 5400 --champs-shape dec144k --champs-pair 0 --champs-measured   # --engine-pid is added by --run",
+     "config_variant": null,
+     "corpus": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/dec144k.ctx796618.bin",
+     "corpus_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0",
+     "delta_key": null,
+     "expected_engine_lines": [
+      "strata serve: prompt (\\d+) tokens = (\\d+) reused \\+ (\\d+)(?: of (\\d+))? read in (\\d+) ms \\(([\\d.]+) tok/s\\), (\\d+) generated in (\\d+) ms \\(([\\d.]+) tok/s\\)",
+      "drafts accepted (\\d+) of (\\d+), (\\d+) checkpoints helper=reqs=(\\d+) rows=(\\d+) bytes=(\\d+) timeouts=(\\d+) fallbacks=(\\d+)",
+      "dflash: .* trained block (\\d+)",
+      "engine started: ",
+      "expert-helper: (\\d+) rows on .* \\(mirrored \\d+/\\d+ slots, ([\\d.]+) GiB",
+      "expert-helper proxy: (\\d+) experts on .* \\(fill report\\)",
+      "strata generate: expert cache (\\d+) slots",
+      "layer split: .* runs layers 30-47",
+      "foresight swap: .*granted (\\d+) slots.*leaving (\\d+) MiB",
+      " - LOW:|below 512 MiB|are free at the start of this request",
+      "pair supervisor:.*(restart|recovered|recovering|exited)"
+     ],
+     "gates": [
+      "judge line present, gen_tps parsed from request 2, drafts accepted/total recorded",
+      "helper reqs/rows/bytes and timeouts=0 fallbacks=0 recorded",
+      "same discard gate as prefill (tuple, fill band, restart, fault fingerprint)",
+      "diagnostic env {\"STRATA_EXPERT_I8\": \"0\"} MUST be in the booted config's env (arm B only) and the leg's engine-log slice MUST carry a CHANGED or absent 'prompt kernels' line in the BOOT's engine log (the boot line, not only the leg's slice) - the log must NOT still read 'strata: prompt kernels: every chunk runs 48 of 48 layers on the int8 kernels', because that means the env did not bind and the leg is void; port_ab_legs --check enforces that absence on every W6 boot"
+     ],
+     "kind": "tg",
+     "max_tokens": 1024,
+     "metric": "request 2 gen_tps (cached re-run); request 1 read_tps recorded; THIS WINDOW GATES ON read_tps: no TG claim is made on this leg (it cannot clear the 1000-token floor at a 1024-token cap in this harness), so the decode rate is context only",
+     "request_settings": {
+      "enable_thinking": false,
+      "reasoning_effort": "low",
+      "stream": false,
+      "temperature": 0
+     },
+     "request_template": "request-template.json",
+     "request_template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd",
+     "tokens_expected": 144000,
+     "turns": null
+    },
+    "pp2k": {
+     "boot_group": "kernels",
+     "bytes": 11064,
+     "command_A": null,
+     "command_B": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py --arm B --leg pp2k --kind prefill --ctx 11064 --max-tokens 32 --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W6-B-kernels-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r1-helper.log --url http://127.0.0.1:8009/v1/chat/completions --prompt-file /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/pp2k.ctx11064.bin --prompt-sha256 96627a38d1bb2bedb13220beaed0873020cfd95576a335f66bac67cdd9c7f934 --request-template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --request-template-sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd --timeout 5400 --champs-shape pp2k --champs-pair 0 --champs-measured   # --engine-pid is added by --run",
+     "config_variant": null,
+     "corpus": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/pp2k.ctx11064.bin",
+     "corpus_sha256": "96627a38d1bb2bedb13220beaed0873020cfd95576a335f66bac67cdd9c7f934",
+     "delta_key": null,
+     "expected_engine_lines": [
+      "strata serve: prompt (\\d+) tokens = (\\d+) reused \\+ (\\d+)(?: of (\\d+))? read in (\\d+) ms \\(([\\d.]+) tok/s\\), (\\d+) generated in (\\d+) ms \\(([\\d.]+) tok/s\\)",
+      "drafts accepted (\\d+) of (\\d+), (\\d+) checkpoints helper=reqs=(\\d+) rows=(\\d+) bytes=(\\d+) timeouts=(\\d+) fallbacks=(\\d+)",
+      "dflash: .* trained block (\\d+)",
+      "engine started: ",
+      "expert-helper: (\\d+) rows on .* \\(mirrored \\d+/\\d+ slots, ([\\d.]+) GiB",
+      "expert-helper proxy: (\\d+) experts on .* \\(fill report\\)",
+      "strata generate: expert cache (\\d+) slots",
+      "layer split: .* runs layers 30-47",
+      "foresight swap: .*granted (\\d+) slots.*leaving (\\d+) MiB",
+      " - LOW:|below 512 MiB|are free at the start of this request",
+      "pair supervisor:.*(restart|recovered|recovering|exited)"
+     ],
+     "gates": [
+      "judge line present with reused == 0 (cold prompt, no cache reuse)",
+      "served prompt-N equal across arms for the same shape (truncation guard)",
+      "no non-finite logits; no GPU memory-access fault; no supervisor restart in the boot",
+      "the engine's own 'engine started:' line carries the frozen tuple (parsed flag/value pairs: spec 5, reserves 256/192, dflash-block 7, helper slots 4,600)",
+      "the helper's boot line reports a fill inside the frozen band, and the arms' fills differ by no more than the band's drift limit",
+      "diagnostic env {\"STRATA_EXPERT_I8\": \"0\"} MUST be in the booted config's env (arm B only) and the leg's engine-log slice MUST carry a CHANGED or absent 'prompt kernels' line in the BOOT's engine log (the boot line, not only the leg's slice) - the log must NOT still read 'strata: prompt kernels: every chunk runs 48 of 48 layers on the int8 kernels', because that means the env did not bind and the leg is void; port_ab_legs --check enforces that absence on every W6 boot"
+     ],
+     "kind": "prefill",
+     "max_tokens": 32,
+     "metric": "read_tps from the single fresh request",
+     "request_settings": {
+      "enable_thinking": false,
+      "reasoning_effort": "low",
+      "stream": false,
+      "temperature": 0
+     },
+     "request_template": "request-template.json",
+     "request_template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd",
+     "tokens_expected": 2000,
+     "turns": null
+    },
+    "pp8k": {
+     "boot_group": "kernels",
+     "bytes": 44257,
+     "command_A": null,
+     "command_B": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py --arm B --leg pp8k --kind prefill --ctx 44257 --max-tokens 32 --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W6-B-kernels-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W6-B-kernels-r1-helper.log --url http://127.0.0.1:8009/v1/chat/completions --prompt-file /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/pp8k.ctx44257.bin --prompt-sha256 a7823bb9fb3d332badcdd955950625a4005ee0ef3942d046c07e9d615efc2362 --request-template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --request-template-sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd --timeout 5400 --champs-shape pp8k --champs-pair 0 --champs-measured   # --engine-pid is added by --run",
+     "config_variant": null,
+     "corpus": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/pp8k.ctx44257.bin",
+     "corpus_sha256": "a7823bb9fb3d332badcdd955950625a4005ee0ef3942d046c07e9d615efc2362",
+     "delta_key": null,
+     "expected_engine_lines": [
+      "strata serve: prompt (\\d+) tokens = (\\d+) reused \\+ (\\d+)(?: of (\\d+))? read in (\\d+) ms \\(([\\d.]+) tok/s\\), (\\d+) generated in (\\d+) ms \\(([\\d.]+) tok/s\\)",
+      "drafts accepted (\\d+) of (\\d+), (\\d+) checkpoints helper=reqs=(\\d+) rows=(\\d+) bytes=(\\d+) timeouts=(\\d+) fallbacks=(\\d+)",
+      "dflash: .* trained block (\\d+)",
+      "engine started: ",
+      "expert-helper: (\\d+) rows on .* \\(mirrored \\d+/\\d+ slots, ([\\d.]+) GiB",
+      "expert-helper proxy: (\\d+) experts on .* \\(fill report\\)",
+      "strata generate: expert cache (\\d+) slots",
+      "layer split: .* runs layers 30-47",
+      "foresight swap: .*granted (\\d+) slots.*leaving (\\d+) MiB",
+      " - LOW:|below 512 MiB|are free at the start of this request",
+      "pair supervisor:.*(restart|recovered|recovering|exited)"
+     ],
+     "gates": [
+      "judge line present with reused == 0 (cold prompt, no cache reuse)",
+      "served prompt-N equal across arms for the same shape (truncation guard)",
+      "no non-finite logits; no GPU memory-access fault; no supervisor restart in the boot",
+      "the engine's own 'engine started:' line carries the frozen tuple (parsed flag/value pairs: spec 5, reserves 256/192, dflash-block 7, helper slots 4,600)",
+      "the helper's boot line reports a fill inside the frozen band, and the arms' fills differ by no more than the band's drift limit",
+      "diagnostic env {\"STRATA_EXPERT_I8\": \"0\"} MUST be in the booted config's env (arm B only) and the leg's engine-log slice MUST carry a CHANGED or absent 'prompt kernels' line in the BOOT's engine log (the boot line, not only the leg's slice) - the log must NOT still read 'strata: prompt kernels: every chunk runs 48 of 48 layers on the int8 kernels', because that means the env did not bind and the leg is void; port_ab_legs --check enforces that absence on every W6 boot"
+     ],
+     "kind": "prefill",
+     "max_tokens": 32,
+     "metric": "read_tps from the single fresh request",
+     "request_settings": {
+      "enable_thinking": false,
+      "reasoning_effort": "low",
+      "stream": false,
+      "temperature": 0
+     },
+     "request_template": "request-template.json",
+     "request_template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd",
+     "tokens_expected": 8000,
+     "turns": null
+    }
+   },
+   "legs_per_boot": {
+    "kernels": 3
+   },
+   "log_gate": {
+    "absent": [
+     "prompt kernels: every chunk runs 48 of 48 layers on the int8 kernels"
+    ],
+    "why": "the boot still runs all 48 layers on the int8 kernels, so STRATA_EXPERT_I8=0 did not reach the engine: the kernel axis was not isolated and the leg is void, not a null result"
+   },
+   "margins": "explicit",
+   "measurement_caveat": "Read every W6 boot's 'prompt kernels' line FIRST; a 48-of-48 line voids the boot. The rates are B-with-knob, never a claim leg.",
+   "metric_note": "pp2k and pp8k: request 1's read_tps; dec144k: request 1's read_tps (the 143,893-token cold prefill), as the same legs in B's claim windows. THE PASS CRITERION IS ENFORCED FROM THE LOG: every W6 boot must have stopped printing 'strata: prompt kernels: every chunk runs 48 of 48 layers on the int8 kernels'; port_ab_legs --check reads each boot's engine log (boot_checks, via WINDOWS['W6']['log_gate']) and fails the window if the line is still there. If it is, the env did not bind and the leg is void",
+   "name": "kernel axis: arm B with STRATA_EXPERT_I8=0 (pp2k / pp8k / dec144k), gate on the int8 boot line changing",
+   "pilot": null,
+   "poolable_with_claim_legs": false,
+   "request_template": "request-template.json",
+   "schedule": [
+    {
+     "arm": "B",
+     "boot": "kernels",
+     "group": "warmup",
+     "pilot": false,
+     "rep": 0,
+     "shapes": [
+      "pp2k",
+      "pp8k",
+      "dec144k"
+     ],
+     "warmup": true
+    },
+    {
+     "arm": "B",
+     "boot": "kernels",
+     "group": "kernels",
+     "pilot": false,
+     "rep": 1,
+     "shapes": [
+      "pp2k",
+      "pp8k",
+      "dec144k"
+     ]
+    },
+    {
+     "arm": "B",
+     "boot": "kernels",
+     "group": "kernels",
+     "pilot": false,
+     "rep": 2,
+     "shapes": [
+      "pp2k",
+      "pp8k",
+      "dec144k"
+     ]
+    }
+   ],
+   "warmup_boots": 1
+  },
+  "W7": {
+   "arms": [
+    "B"
+   ],
+   "boot_groups": {
+    "dec": [
+     "dec144k"
+    ]
+   },
+   "boots": {
+    "claim": 2,
+    "total": 3,
+    "warmup": 1
+   },
+   "boots_per_arm": 2,
+   "boots_per_cell": null,
+   "budget_derivation": {
+    "boots": {
+     "claim": 2,
+     "total": 3,
+     "warmup": 1
+    },
+    "note": "no-trim keeps more dense weights resident; whether that adds load or cross-card traffic has no measured anchor, so the range is W5's decode boot unchanged",
+    "range_s": [
+     2058.6753335187295,
+     2689.146638801811
+    ],
+    "terms": "3 boots x (144k prefill + 2 x 1024 gen + boot) = 2 claim (arm B) + 1 warmup; W5's 144k decode terms"
+   },
+   "budget_h": [
+    0.57,
+    0.75
+   ],
+   "budget_s": [
+    2058,
+    2689
+   ],
+   "budget_source": "derived at harness-prep from the contract's measured anchors, including the discarded first-touch boots",
+   "claim": "NOT A CLAIM LEG and never poolable: it isolates the RESIDENCY axis by turning off arm B's default stage-weight trimming for the 144k leg. What it settles is whether the dense-matrix residency (188 / 1,474.17 MiB against A's 301 / 2,331.54 MiB) is part of the 144k engine difference, and only if its own boot line moved - a boot that still shows 188 / 1,474.17 is void. At n=2 the comparison is DESCRIPTIVE",
+   "config_variant": "notrim",
+   "contract_budget_h": null,
+   "contract_budget_s": null,
+   "decode_warmup": null,
+   "delta": null,
+   "delta_note": "no pre-registered delta: the knob isolates the residency axis inside arm B; its 144k read rate is compared descriptively with B's own 144k claim boots (and A's, as context), never pooled and never asserted",
+   "diagnostic_env": {},
+   "gate_metric": "read_tps",
+   "interleave": [
+    "W7-B-dec-r0",
+    "W7-B-dec-r1",
+    "W7-B-dec-r2"
+   ],
+   "legs": {
+    "dec144k": {
+     "boot_group": "dec",
+     "bytes": 796618,
+     "command_A": null,
+     "command_B": "python3 /mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py --arm B --leg dec144k --kind tg --ctx 796618 --max-tokens 1024 --out /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W7-B-dec-r1 --elog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W7-B-dec-r1.engine.log --hlog /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W7-B-dec-r1-helper.log --url http://127.0.0.1:8009/v1/chat/completions --prompt-file /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/dec144k.ctx796618.bin --prompt-sha256 65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0 --request-template /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json --request-template-sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd --timeout 5400 --champs-shape dec144k --champs-pair 0 --champs-measured   # --engine-pid is added by --run",
+     "config_variant": "notrim",
+     "corpus": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/dec144k.ctx796618.bin",
+     "corpus_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0",
+     "delta_key": null,
+     "expected_engine_lines": [
+      "strata serve: prompt (\\d+) tokens = (\\d+) reused \\+ (\\d+)(?: of (\\d+))? read in (\\d+) ms \\(([\\d.]+) tok/s\\), (\\d+) generated in (\\d+) ms \\(([\\d.]+) tok/s\\)",
+      "drafts accepted (\\d+) of (\\d+), (\\d+) checkpoints helper=reqs=(\\d+) rows=(\\d+) bytes=(\\d+) timeouts=(\\d+) fallbacks=(\\d+)",
+      "dflash: .* trained block (\\d+)",
+      "engine started: ",
+      "expert-helper: (\\d+) rows on .* \\(mirrored \\d+/\\d+ slots, ([\\d.]+) GiB",
+      "expert-helper proxy: (\\d+) experts on .* \\(fill report\\)",
+      "strata generate: expert cache (\\d+) slots",
+      "layer split: .* runs layers 30-47",
+      "foresight swap: .*granted (\\d+) slots.*leaving (\\d+) MiB",
+      " - LOW:|below 512 MiB|are free at the start of this request",
+      "pair supervisor:.*(restart|recovered|recovering|exited)"
+     ],
+     "gates": [
+      "judge line present, gen_tps parsed from request 2, drafts accepted/total recorded",
+      "helper reqs/rows/bytes and timeouts=0 fallbacks=0 recorded",
+      "same discard gate as prefill (tuple, fill band, restart, fault fingerprint)",
+      "config variant notrim ({\"args_add\": [\"--no-trim-stage-weights\"]}): the booted config MUST carry it and the request MUST be sent with request-template.json - this boot is NOT the claim shape"
+     ],
+     "kind": "tg",
+     "max_tokens": 1024,
+     "metric": "request 2 gen_tps (cached re-run); request 1 read_tps recorded - PROD SHAPE (thinking ON): comparable to prod's serving shape, never pooled with a thinking-off prefill leg; THIS WINDOW GATES ON read_tps: no TG claim is made on this leg (it cannot clear the 1000-token floor at a 1024-token cap in this harness), so the decode rate is context only",
+     "request_settings": {
+      "enable_thinking": false,
+      "reasoning_effort": "low",
+      "stream": false,
+      "temperature": 0
+     },
+     "request_template": "request-template.json",
+     "request_template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd",
+     "tokens_expected": 144000,
+     "turns": null
+    }
+   },
+   "legs_per_boot": {
+    "dec": 1
+   },
+   "log_gate": {
+    "absent": [
+     "strata generate: 188 native projection matrices, 1474\\.17 MiB of weights"
+    ],
+    "why": "the boot still holds B's 188 matrices / 1,474.17 MiB, so --no-trim-stage-weights did not bind: the residency axis was not isolated and the leg is void, not a null result"
+   },
+   "margins": "explicit",
+   "measurement_caveat": "Read every W7 boot's 'native projection matrices' line FIRST; an unchanged 188 / 1,474.17 voids the boot. The rate is B-with-knob, never a claim leg.",
+   "metric_note": "read_tps of the leg's request 1 (the 143,893-token cold prefill), and the boot's 'strata generate: N native projection matrices, X MiB of weights' line. THE PASS CRITERION IS ENFORCED FROM THE LOG: every W7 boot must have stopped printing 'strata generate: 188 native projection matrices, 1474.17 MiB of weights'; port_ab_legs --check reads each boot's engine log (boot_checks, via WINDOWS['W7']['log_gate']) and fails the window if the line is still there. The harness gates that the count MOVED; a human reads the new N / X off the same line and compares it with A's 301 / 2,331.54 MiB - the harness does not assert a particular target",
+   "name": "residency axis: arm B with --no-trim-stage-weights (dec144k), gate on the dense matrix count moving off 188 / 1,474.17 MiB",
+   "pilot": null,
+   "poolable_with_claim_legs": false,
+   "request_template": "request-template.json",
+   "schedule": [
+    {
+     "arm": "B",
+     "boot": "dec",
+     "group": "warmup",
+     "pilot": false,
+     "rep": 0,
+     "shapes": [
+      "dec144k"
+     ],
+     "warmup": true
+    },
+    {
+     "arm": "B",
+     "boot": "dec",
+     "group": "dec",
+     "pilot": false,
+     "rep": 1,
+     "shapes": [
+      "dec144k"
+     ]
+    },
+    {
+     "arm": "B",
+     "boot": "dec",
+     "group": "dec",
+     "pilot": false,
+     "rep": 2,
+     "shapes": [
+      "dec144k"
+     ]
+    }
+   ],
+   "warmup_boots": 1
   }
  }
 }

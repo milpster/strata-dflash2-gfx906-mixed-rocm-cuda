@@ -201,11 +201,13 @@ DELTA_KEY = {"pp239k": {"W1": "prefill_read_tps", "W1f": "prefill_read_tps",
              "pp239k-spans": {"W3s": None},
              # W5 is the 144k noise floor: it has no pre-registered delta of its own (None),
              # because its question is whether a delta exceeds each arm's own spread.
-             "dec144k": {"W2": "decode_gen_tps", "W4": "prefill_read_tps", "W5": None},
+             "dec144k": {"W2": "decode_gen_tps", "W4": "prefill_read_tps", "W5": None,
+                       # W6/W7 isolate one axis inside arm B: no pre-registered delta.
+                       "W6": None, "W7": None},
              # W2b's rows are read against W2's own short-shape keys once pooled (the pooling
              # is the window's declared purpose); neither window's numbers move.
-             "pp2k": {"W2": "short_pp_read_tps", "W2b": "short_pp_read_tps"},
-             "pp8k": {"W2": "short_pp_read_tps", "W2b": "short_pp_read_tps"},
+             "pp2k": {"W2": "short_pp_read_tps", "W2b": "short_pp_read_tps", "W6": None},
+             "pp8k": {"W2": "short_pp_read_tps", "W2b": "short_pp_read_tps", "W6": None},
              "ttft3": {"W2": "ttft_turn1_s", "W2b": "ttft_turn1_s"}}
 
 
@@ -225,6 +227,15 @@ DIAGNOSTIC_GATE_TEXT = {
                      "(batched|windows)', 'checkpoint at N: sync/save' and 'window N ... ms' - "
                      "with none, the leg attributed no phase and is void; the trace logging adds "
                      "wall time, so this wall is instrumented, never a speed measurement"),
+    # W6's criterion is NEGATIVE (the pre-knob line must be gone), so the sentence is written to
+    # read after "MUST carry": a changed-or-absent line. port_ab_legs.boot_checks enforces the
+    # absence on every boot (WINDOWS["W6"]["log_gate"]); this text is the manifest's statement
+    # of the same rule for a human.
+    "STRATA_EXPERT_I8": ("a CHANGED or absent 'prompt kernels' line in the BOOT's engine log "
+                         "(the boot line, not only the leg's slice) - the log must NOT still "
+                         "read 'strata: prompt kernels: every chunk runs 48 of 48 layers on the "
+                         "int8 kernels', because that means the env did not bind and the leg is "
+                         "void; port_ab_legs --check enforces that absence on every W6 boot"),
 }
 
 
@@ -272,9 +283,14 @@ def leg_section(out, window):
                 raise SystemExit("window " + window + " names diagnostic env " + str(unknown)
                                  + " with no engine-log gate text; add it to "
                                  "DIAGNOSTIC_GATE_TEXT")
+            # "both arms" only for a two-arm window: W6's knob is arm B only (its axis lives
+            # inside one arm), so the word must not claim a pair the window never boots.
+            arms = C.window_arms(window)
+            arms_word = ("both arms" if arms == ("A", "B")
+                         else "arm " + "/".join(arms) + " only")
             gates.append("diagnostic env " + json.dumps(env_extra, sort_keys=True)
-                         + " MUST be in the booted config's env (both arms) and the leg's "
-                         "engine-log slice MUST carry "
+                         + " MUST be in the booted config's env (" + arms_word + ") and the "
+                         "leg's engine-log slice MUST carry "
                          + " and it MUST carry ".join(DIAGNOSTIC_GATE_TEXT[k]
                                                       for k in sorted(env_extra)))
         rows[shape] = {
@@ -417,6 +433,10 @@ def prepare(out, do_preflight=True, previous_manifest=None):
             # what the gate metric is measured on, when the window needs to say (W4: request 1's
             # read_tps, the one number its 144k legs yield that can be judged)
             "metric_note": spec.get("metric_note"),
+            # the window's BOOT-LINE gate (W6/W7 knobs): the line its knob must have changed.
+            # Written only for a window that declares one, so every other window's manifest
+            # section stays byte-identical to what it was.
+            **({"log_gate": spec["log_gate"]} if spec.get("log_gate") else {}),
             # W1f carries its own claim text (it is the n=3 follow-up); every other window
             # gets the n=2/arm descriptive-only statement the contract's claim rule requires
             "claim": spec.get("claim", "descriptive only at n=2/arm (per-leg rates, ranges, "
@@ -621,7 +641,9 @@ def verify():
         for p in pc.check_tuple(cfg, arm, window=window, variant=variant):
             problems.append(key + ": " + p)
         if variant:
-            if cfg.get("reasoning_budget_tokens") == pc.TUPLE["reasoning_budget_tokens"]:
+            if ("reasoning_budget_tokens" in pc.VARIANTS[variant]
+                    and cfg.get("reasoning_budget_tokens")
+                    == pc.TUPLE["reasoning_budget_tokens"]):
                 problems.append(key + ": config_variant says " + variant + " but the config "
                                 "carries the claim tuple's budget")
             if row.get("deltas") is not None:
@@ -631,7 +653,9 @@ def verify():
                 # because nothing changed - check_tuple above already proves the value it holds.
                 seen = {d.get("field") for d in row["deltas"] if d.get("kind") == "variant"}
                 want = {k for k, v in pc.VARIANTS[variant].items()
-                        if k != "note" and v != pc.TUPLE.get(k)}
+                        if k not in ("note", "args_add") and v != pc.TUPLE.get(k)}
+                # a variant's bare engine flag is recorded per argv entry, not as a config key
+                want |= {"args/" + f for f in pc.VARIANTS[variant].get("args_add") or []}
                 if seen != want:
                     problems.append(key + ": variant delta set " + str(sorted(seen))
                                     + " != the keys the variant actually moves " + str(sorted(want)))
@@ -683,7 +707,7 @@ def verify():
         # contract change to gate_metric/delta could leave a manifest (and every report that
         # reads it) still judging a window on the old metric. W4's move from gen_tps to read_tps
         # (2026-11-25) is exactly that kind of change, so it is pinned here.
-        for field in ("gate_metric", "delta", "delta_note", "metric_note"):
+        for field in ("gate_metric", "delta", "delta_note", "metric_note", "log_gate"):
             if spec.get(field) != C.WINDOWS[window].get(field):
                 problems.append(window + ": " + field + " in the manifest does not match the "
                                 "contract (" + repr(spec.get(field)) + " vs "

@@ -59,6 +59,11 @@ MANIFEST = HERE / "port-ab-manifest.json"
 # its own line unless it is added here deliberately.
 RUNBOOK_ENV_FROZEN = ("W3s",)
 
+# Diagnostic env keys whose cost lands INSIDE the measurement because the engine logs more. A
+# key not listed here is a KNOB (W6's STRATA_EXPERT_I8): it changes what runs, not how much is
+# logged, so the runbook says that instead of borrowing the logging sentence.
+LOGGING_ENVS = ("STRATA_TRACE", "STRATA_ENGINE_SPANS")
+
 
 def leg_cap(shape, window):
     """The leg's generation cap: the same number the TG gate reads (contract.gen_tokens)."""
@@ -237,13 +242,21 @@ def runbook(out, window):
                      "--vram-reserve-later-mib is in the engine argv; the boot gate expects "
                      "both ABSENT")
     variant = C.config_variant(window)
-    if variant:
+    if variant and not pc.VARIANTS[variant].get("args_add"):
         # said out loud at the top of the runbook: this window measures a serving shape that is
-        # NOT the claim tuple, and its rates are not poolable with the claim legs'
+        # NOT the claim tuple, and its rates are not poolable with the claim legs'. Only a
+        # SERVING-SHAPE variant (prodshape) reads this way; an argv variant (W7's notrim) has
+        # its own line below, because calling a bare engine flag a "request shape" would be
+        # false - the request, the corpus and the cap do not move with it.
         lines.append("# request shape: CONFIG VARIANT " + variant + " ("
                      + str({k: v for k, v in pc.VARIANTS[variant].items() if k != "note"})
                      + ") + template " + str(template_path(out, window))
                      + " - NOT the claim shape; never pool with a claim leg")
+    if variant and pc.VARIANTS[variant].get("args_add"):
+        lines.append("# engine argv: CONFIG VARIANT " + variant + " ("
+                     + str(list(pc.VARIANTS[variant]["args_add"]))
+                     + ") added to the engine boot line; the request, the corpus and the cap are "
+                     "the claim leg's unchanged - NOT a claim config; never pool with a claim leg")
     if C.window_arms(window) != ("A", "B"):
         # every prepared claim window boots both arms; a one-arm window says so, so nobody
         # reads a missing A row as a boot that failed
@@ -254,11 +267,21 @@ def runbook(out, window):
         # the engine-side diagnostic switch the window turns on. Printed because the plan is
         # what a reader has before any boot: without it, W2t looks like W2's short boot and
         # only a config diff would show STRATA_TRACE. Every boot of the window carries it.
+        # The cost sentence is per SWITCH, not per window: a logging switch (STRATA_TRACE)
+        # adds wall time to what it measures, while a KNOB (STRATA_EXPERT_I8) changes which
+        # kernel class serves the request - saying a knob "adds logging wall time" would be a
+        # false reason for a true conclusion.
+        logging_env = set(env_extra) & set(LOGGING_ENVS)
         lines.append("# diagnostic env: " + ", ".join(k + "=" + v for k, v
                                                      in sorted(env_extra.items()))
-                     + " in every boot's config env - the engine logs its own extra line(s) "
-                     "per request and that logging adds wall time, so this window's numbers "
-                     "are INSTRUMENTED and never a speed")
+                     + " in every boot's config env - "
+                     + ("the engine logs its own extra line(s) per request and that logging adds "
+                        "wall time, so this window's numbers are INSTRUMENTED and never a speed"
+                        if logging_env else
+                        "this is the window's declared KNOB ("
+                        + ", ".join(sorted(env_extra)) + "), so what it runs is not the claim "
+                        "shape; its pass criterion is its own boot line changing (the manifest's "
+                        "log_gate), and its numbers are never a speed claim"))
     for row in rows:
         key = pc.boot_key(window, row["arm"], row["rep"], row["boot"])
         label = ("pilot, excluded from the claim" if row["pilot"] else
@@ -567,6 +590,27 @@ def boot_checks(out, key, rec):
               # so its legs are DISCARDED (sample_class): not failed twice, but never counted
               # as an arm's sample either.
               "discard": []}
+
+    # The window's LOG GATE (W6/W7 knobs): a boot line the knob must have changed. The engine
+    # writes one log per boot, so the whole file is this boot's log; the forbidden (pre-knob)
+    # line is searched there and a match fails the boot. This is the declared pass criterion
+    # made real, not a note: a null result and a knob that never applied must not read alike.
+    window = (parse_boot_key(key) or (None,))[0]
+    gate = C.log_gate(window) if window in C.WINDOWS else {}
+    if gate:
+        try:
+            raw = pathlib.Path(rec["elog"]).read_bytes().replace(b"\0", b"").decode(
+                "utf-8", "replace")
+        except (OSError, KeyError, TypeError) as error:
+            raw = None
+            checks["problems"].append(key + ": cannot read the engine log for the window's log "
+                                      "gate: " + str(error))
+        for pattern in ([] if raw is None else gate.get("absent") or []):
+            hit = re.search(pattern, raw)
+            if hit:
+                checks["problems"].append(
+                    key + ": LOG GATE FAILED - the boot still prints '" + hit.group(0)[:160]
+                    + "'; " + str(gate.get("why") or "the knob did not bind"))
 
     started = [line for line in prefix.splitlines() if C.EXPECTED_LINES["boot_started"] in line]
     if not started:
@@ -1106,8 +1150,10 @@ def check(out, window, manifest_path=None):
                                 + " fallbacks=" + tail.group(8))
             # a SPAN window's whole purpose is the engine's own breakdown lines: a leg whose
             # slice carries none measured nothing, and must fail rather than pass as "a leg
-            # that ran". Only the windows that name a diagnostic env are held to it.
-            spans_wanted = bool(C.window_env(window))
+            # that ran". Keyed on the SPAN switch, not on "this window has some env": a
+            # STRATA_TRACE (W2t) or STRATA_EXPERT_I8 (W6) window prints none of these lines,
+            # and demanding them there would fail a correct leg.
+            spans_wanted = "STRATA_ENGINE_SPANS" in C.window_env(window)
             if spans_wanted:
                 seen = {kind: len(re.findall(r"rpcprofile: " + kind + r"(?:\s|$)", text))
                         for kind in ("span", "chunk", "pass")}
