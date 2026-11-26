@@ -94,12 +94,13 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
      or session state, and it means **W2's absolute rates cannot be compared with tonight's** —
      only within-session comparisons are valid. That is a stronger constraint than the swap
      correlation this report opened with.
-3. **Memory state explained the earlier spread, not this one.** Across the eight pre-2×2 legs
+3. **Memory state is a confound to record, not the explanation.** Across the eight pre-2×2 legs
    swap correlated with rate at **r = −0.90** (six legs under 9 GiB: 311.3 tok/s; two over:
-   282.4), and both high-swap legs were later-session W4 legs, so swap and session were
-   collinear. The new cells break that knot: at **swap 0** the cross penalty is still −26.8 %
-   for the A engine, so it is real and not memory. Memory remains a confound to record on every
-   leg, but it is no longer the leading explanation.
+   282.4), but both high-swap legs were later-session W4 legs, so swap and session were collinear
+   and that correlation cannot separate them. W5 then ran the controlled version — 1.9–2.2 GiB
+   throughout — and found **no arm effect at all** (item 2). So memory explained the *old* spread;
+   what remains is a session-level shift affecting both arms equally. Every leg now reports its
+   swap beside its rate, and a leg far outside the run's band is dropped rather than adjusted.
 4. **My earlier W4 conclusion was wrong, and has now been replaced by a real one.** I had
    reported "B-engine+A-server 285.7" as a cross cell. Its boot record says
    `arm B, server_arm B`: it was a **native B control** booted under a cross-cell key, because
@@ -115,6 +116,15 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
    checkpointing, not eviction, and **not** a disk restore: no W2 engine log contains a
    conversation-cache restore line, and this trace shows the prefix being read batched, i.e. from
    cache.
+6. **Both remaining engine axes favour B, and both are now measured rather than assumed.**
+   W6 disabled B's own int8 kernels (the pass criterion being the boot line changing to the FP16
+   path): it costs B **−6.5 % on pp2k, −2.3 % on pp8k, −7.5 % at 144k**. W7 gave B arm A's larger
+   dense residency (301 matrices / 2,331.54 MiB instead of 188 / 1,474.17 MiB, again proven from
+   the boot line): it costs B **~11 % at 144k**. So B's int8 kernels and its stage-weight trimming
+   are both *advantages*, and neither axis can explain an A win anywhere.
+7. **B's TTFT advantage is the largest and most reproducible effect in the dataset.** At 2 v 2 with
+   equal counts: turn-1 TTFT **A 23.16 s against B 15.66 s, −32.40 %**, ranges 23.14–23.18 and
+   15.64–15.67 — and the mechanism is item 5's re-read, not checkpointing.
 
 ---
 

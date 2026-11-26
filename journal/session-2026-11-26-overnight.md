@@ -1,0 +1,67 @@
+# Overnight measurement session — 2026-11-25 23:36 → 2026-11-26 07:26
+
+Prod was brought up at 01:20 to serve a local swift-1.5 agent, then taken down at 01:51 between
+that agent's turns. Everything below ran with prod down, on the promoted tuple's binaries, through
+window-specific runners that each verify their boot's identity before firing a leg.
+
+## What each window settled
+
+| window | question | answer | verdict |
+|---|---|---|---|
+| **W4** rep-2 | engine vs server, cross-paired | A engine + B server 234.7 *(later re-read 249.9, see below)*; B engine + A server 285.8; both at swap 0 | `--check W4` **PASS**, claim-n 2/2 |
+| **arena** | is the decode penalty the allocator? | `MALLOC_ARENA_MAX=8` recovers **~20–32 %** of the gap (26.4 / 22.2 / 26.3 against 25.5 / 21.1–21.8 / 24.9–25.6) | one contributor, **not** the cause |
+| **W2t** | where does the inter-turn 3.5 s go? | the per-turn **batched conversation re-read**: A 6.16/6.07 s, B 2.76/2.66 s. Checkpoints 0–9 ms, windows ~100–200 ms | mechanism **identified** |
+| **W3t** | can a TG rate clear the floor? | **yes** — warmup generated **1,536 tokens at 30.6 tok/s**. Both claim boots then hit the 58k XDMA fault | cap proven, claim sample lost |
+| **W5** | is there any arm effect at 144k? | **no** — A 256.20 (spread 2.07 %), B 251.30 (1.27 %), delta −1.91 %, inside A's noise. All legs in a 1.9–2.2 GiB band | **settled: no arm effect** |
+| **W2b** | does B's short-shape lead survive? | **yes** — ttft3 2 v 2: A 23.16 s vs B 15.66 s, **−32.40 %**, ranges 23.14–23.18 / 15.64–15.67 | **confirmed, equal counts** |
+| **W6** | kernel axis | disabling B's int8 kernels (FP16 path) costs −6.5 % pp2k, −2.3 % pp8k, −7.5 % 144k | `--check W6` **PASS**, knob bound |
+| **W7** | residency axis | giving B arm A's dense set (301/2,331 vs 188/1,474) costs **~11 %** at 144k | `--check W7` **PASS**, knob bound |
+
+## The two findings that matter most
+
+1. **No arm effect at 144k, and the absolute level is session state.** W5 held swap at 1.9–2.2 GiB,
+   interleaved 4 claims per arm, and found −1.91 % against a 2.07 % within-arm spread. Both arms
+   read ~20 % *below* W2's numbers while swapping *less*, so the 20 % is the box or the session, not
+   memory and not the arm. Consequence: **W2's absolute rates are not comparable with tonight's.**
+
+2. **B's advantage is real on everything a user feels, and the mechanism is the re-read.** TTFT
+   −32.4 % at 2 v 2 with tight ranges; pp2k/pp8k faster in every leg; and W2t shows the TTFT gap is
+   the per-turn batched re-read (A 2.2× slower on that one step). The remaining decode gap is ~10 %
+   after the allocator is accounted for.
+
+## Faults, and what they cost
+
+| shape | attempts | faults |
+|---|---|---|
+| 144k prefill (dec144k) | ~30 legs across W4/W5/W6/W7/arena | **2** (`W7-B-dec-r0`, plus W4-A's earlier interrupted attempt) |
+| 58k spans / 58k TG | 7 | **4** (`W3s-A r1`, `W3s-B r0`, `W3t r1`, `W3t r2`) |
+| 2k / 8k short | ~14 | **1** (`W2b-B-r1`, a GPU reset: `ring page1 timeout`) |
+
+All are the same XDMA permission fault, and **the promoted fix was not in force**: `port_ab_boot.sh`
+runs the engine under `env -u HSA_USERPTR_FOR_PAGED_MEM` and none of the harness configs carries it,
+while the prod tuple sets 0. The 58k shape is unusable without it, which is now the single largest
+obstacle to any further long-context measurement.
+
+## Defects found and fixed in the harness tonight
+
+| defect | consequence | fix |
+|---|---|---|
+| `boot_prefix` read **0 bytes** for every ttft leg (no `elog_start`) | 18 of 20 problem lines on W2t were spurious; W2's ttft legs read as broken | read the whole file when a record has no window (`2d6125bc0c`) |
+| `w_knobs` compared a 12-char sha prefix against a full digest | every W6 boot reported a false identity mismatch; three good boots lost | prefix-vs-prefix (`ad04e852cc`) |
+| the arena test reused the `W4-A-dec-r2` result key | that key's record now holds the arena leg (249.9); the cross-cell 234.7 survives only in the shared engine log | documented in the report's table; **a variant boot must have its own key** |
+| prereq interval rule was twice the contract's threshold | refused a legitimate boot on a gnome-terminal thread | `SAMPLE_CPU_S = core_hot_fraction * lag` (`c77887e250`) |
+| `--check` rewrote finished windows' evidence with current box state | twelve W2 evidence files replaced on 2026-11-25 | immutable + freshness guard + tests |
+
+## State at close
+
+Prod **down** (0 engines, 0 supervisors, 470 MiB VRAM). 30-odd commits local, **not pushed** (operator
+instruction). Six windows plus the arena test are declared, pinned and reproducible by name.
+
+## What is left, and whose it is
+
+| item | owner |
+|---|---|
+| `HSA_USERPTR_FOR_PAGED_MEM=0` in the harness configs | **operator decision** — it changes the measured environment. Without it the 58k shape faults ~half the time and W3t cannot have a claim sample |
+| push | **operator** — withheld |
+| W3t claim sample, W3s claim leg | wait on the above |
+| why A's re-read is 2.2× slower | engine work; the allocator explains ~1/3 of the decode gap, not all of it |
