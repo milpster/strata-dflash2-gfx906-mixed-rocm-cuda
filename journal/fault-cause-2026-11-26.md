@@ -465,3 +465,69 @@ longer reproduces the fault, and speed or fault denominators from different regi
 **Next evidence, not a conclusion:** a reproducing unguarded control under the same setup, then a
 fresh-boot guard-off blocking validation, counting boot-stage faults separately from cold-read faults, on
 an operator booking. No promotion follows from this window.
+
+## Validation arms at the downclocked clocks: blocking refills do not prevent the fault (2026-11-26 21:24-23:16, diagnostic — not a measurement)
+
+Two arms, both with the guard **off**, four boots x three cold reads per arm, run at the operator-reported
+downclocked clocks. Control: no mitigation. Treatment: `--set-env STRATA_REFILL_BLOCKING=1`. Sources:
+`bench/fault-va/out/diag/validation/20261126-212400.{md,json}` and `.../20261126-223000.{md,json}`; run logs
+`logs/validate-control-20261126-212400.log`, `logs/validate-treatment-20261126-223000.log`; the eight boot
+logs `logs/validate-<stamp>-boot<k>-*.log`; each boot's engine log named by its own `engine log kept at`
+line; records `records/A-cold<r>-<boot-stamp>.json` with their `elog_start`/`elog_end` windows.
+
+| | control `20261126-212400` | treatment `20261126-223000` |
+|---|---|---|
+| launched | 21:28:47 | 22:29:18 |
+| overrides | none | `STRATA_REFILL_BLOCKING=1`, proven present in the engine environ at 22:30:21; `AMD_SERIALIZE_KERNEL`/`AMD_SERIALIZE_COPY`/`STRATA_POOL_NOHUGEPAGE` absent |
+| engine | `083942f6b28a5643…` (all four boots) | `083942f6…` on boots 1-3. **Boot 4 ran `62ecafad3442e92b…`**, its exe recorded as `(deleted)` — one binary was replaced on disk mid-arm; both faults fell on `083942f6…` |
+| cold reads / faults | 11 / **1** = 0.0909, Wilson 95 % [0.0162, 0.3774] | 12 / **2** = 0.1667, Wilson 95 % [0.0470, 0.4480] |
+| boots clean / faulted | 3 / 1 (boot 2, read 2) | 2 / 2 (boots 1 and 2, both **read 3**) |
+| fault address | `0x7f95ecfe9000` | `0x7f9ed7bd2000`, `0x7f9f1d5f9000` |
+| status | complete, 0 failed boots | complete, 0 failed boots |
+
+| boot | control tps / max RSS / min avail / max swap | treatment tps / max RSS / min avail / max swap |
+|---|---|---|
+| 1 | 204.9 / 36,802 / 11,946 / 2,785 | 218.4 / 37,326 / 11,281 / 2,782 |
+| 2 | 236.1 / 36,737 / 11,945 / 2,784 | 219.1 / 36,905 / 11,696 / 2,781 |
+| 3 | 204.4 / 36,818 / 11,915 / 2,783 | 200.6 / 36,843 / **10,511** / 2,779 |
+| 4 | 205.6 / **36,923** / **11,550** / 2,782 | 205.4 / 36,925 / 11,508 / 2,776 |
+
+Pooled: control mean 212.7 tok/s, min avail 11,550 MiB, max swap 2,785 MiB, max RSS 36,923 MiB; treatment
+210.9 tok/s, min avail 10,511 MiB, max swap 2,782 MiB, max RSS 37,326 MiB. Per-card VRAM peaks are in both
+jsons (card2 16,352-16,368; card3 16,274-16,294; card4 390; `nvidia0` 7,301 MiB).
+
+**The falsification, stated precisely.** With blocking refills every refill copies through pinned staging and
+**no pool pointer reaches the GPU on that path** — and the fault still occurred, twice, on the unchanged
+binary. So the pool-refill copy is **not a necessary cause** of the fault. It does not follow that another
+path is now known to cause it, and the two arms' intervals overlap widely, so this is **not** a
+demonstration that blocking is worse. Window 6's clean guarded boot is explained by chance — 0.82⁴ ≈ 45 % at
+the 0.18 per-read rate this file's intervals use — not by a fix.
+
+**No measurable read cost.** Pooled means 212.7 and 210.9 tok/s, with per-read walls overlapping (control
+243.8-327.9 s, treatment 243.0-327.6 s) and the memory figures above beside them, as the operator rule
+requires. Neither equality nor a difference is claimed beyond noise.
+
+**The shared signature, as a temporal association only.** In the control's faulting boot and in both
+treatment faulting boots the fault line follows, within 1-9 lines, the tail of the **preceding read's**
+conversation-cache block: a `disk park streamed … conv-N.sess` line, `parked to disk only (… snapshot
+1397/1398 MiB over the 512 MiB RAM ceiling …)`, then the three `checkpoint at … is target-only` lines. The
+parked session tracks the read completed before the fault — `conv-1.sess` in the control (read 1 done, read
+2 faults), `conv-2.sess` in the treatment (read 2 done, read 3 faults). Window 4 is **not** part of this
+adjacency: its fault sits 75,071 lines after its last `parked to disk only`. Three boots, one sequence, no
+causal claim.
+
+**What cannot be decided yet.** Both arms ran with the guard off, so neither boot printed a `pool_base`;
+the three fault addresses cannot yet be classified as pool memory, a device mapping, or an unrelated host
+mapping. The next window runs guard r6 (`ee2cc75dcb`, "guard conversation-cache copy sources and
+destinations") with the guard **on**, to print the pool base and every conversation-cache copy operand so the
+address can be classified objectively.
+
+**Clock regime.** Both arms ran at the operator-reported downclocked clocks. The 2-in-8 queued diagnostic
+figure and every earlier window belong to the **previous** regime and are **not** pooled with these arms. The
+`71 MiB of VRAM free` warning is context only: it appears once in every preserved log from 19:14 onward,
+clean boots included.
+
+**The seam check.** In the treatment arm's engine line `--kv-mode` is **absent** (0 occurrences) while
+`--kv int8` and `--kv-resident 262144` are set, so the mapped host-KV operand path is inactive here. That is
+why the conversation-cache host-pointer hypothesis narrows to the disk-park/restore path rather than the
+mapped-KV path.
