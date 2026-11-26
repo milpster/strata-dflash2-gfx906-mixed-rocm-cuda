@@ -48,6 +48,38 @@ launcher (`launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh`, promoted tuple
 4. Every leg reports `max_swap_used_mib` beside its rate. A leg more than ~2 GiB away from the
    run's first leg is OUT-OF-BAND and is not pooled.
 
+
+## Two windows the runners need, and why they must be declared
+
+The noise-floor and short-B runners default to window ids that do not exist yet (`W5` and
+`W2b`), and they refuse (exit 3) rather than booting into a window with the wrong shape set.
+Refusing is correct; the windows are the missing piece. This is the specification to implement,
+not a guess:
+
+| window | group / shapes | boots | why it must be its own window |
+|---|---|---|---|
+| **W5** (144k noise floor) | one group, **`dec144k` only** | 4–5 claim boots per arm, interleaved A B B A … | `W2` cannot serve: its claim rows carry `pp2k/pp8k/ttft3`, and the noise runner measures exactly `[dec144k]`. Reusing `W2` would boot a short-shape pair and mislabel it as a 144k noise sample |
+| **W2b** (B short-shape continuation) | `sht` group, `pp2k/pp8k/ttft3` | B r3, r4 and A r3, r4 (B is short by one, not two: `W2-B-sht-r1` is the dead boot) | `W2`'s claims are r1/r2 and are frozen evidence; a continuation must add `r3/r4` under its own window so the pooling is explicit and the frozen window is untouched |
+
+Both must leave every existing window byte-identical: same additive-only rule that `W2t`/`W3t`
+followed, verified by re-deriving the six representative configs (W2 A/B dec, W2 A sht, W4 A/B
+dec, W3s B spans) and comparing to the pinned files.
+
+### The dead B slot, precisely
+
+`W2-B-sht-r1` records `engine exited` and never wrote pp8k or ttft3; `W2-B-sht-r2` is the valid
+B short boot. So B needs **two** replacement boots, not three, and the continuation order must
+not reuse the dead key.
+
+### ttft3 will stay a NOTE, and that is the honest outcome
+
+Every `ttft3` record in `W2` carries `engine_sha256: None`. The harness treats that as
+"informational only — a weaker record, not a failed one" (`engine_identity_problems`,
+`port_ab_legs.py:757-759`), so those legs cannot be pooled into a claim sample. Unless the new
+boots write an engine sha for ttft3, the short-B continuation can produce a `pp2k` and a `pp8k`
+delta and only a NOTE for ttft3. That is worth having, but nobody should expect the ttft3 figure
+to graduate from NOTE in this pass.
+
 ## Known trap, paid for twice
 
 Do not test liveness with `kill -0` on a process owned by another user: it returns EPERM, which
