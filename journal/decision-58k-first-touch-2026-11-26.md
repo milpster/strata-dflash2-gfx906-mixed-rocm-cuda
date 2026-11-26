@@ -26,6 +26,28 @@ boot costs its full boot+leg time (~2 min at 144k, ~6 min at 58k) and is already
 | **C** | **Extend the env harness-wide** | re-pins all 87 configs | **bad.** It buys no measured 58k benefit (above) and it invalidates the byte-identical invariant every completed window's evidence relies on |
 | **D** | **Chase the mechanism** — the env is not it; the shape is | open-ended engine work | neutral; worth doing eventually, not to unblock measurement |
 
+## Why D2 is not worth the GPU time (settled 2026-11-26, no operator call needed)
+
+D2 asks whether the seed-1729 word stream faults more than other content at the same 58k size. The
+measured rate is what decides its cost. Across every cold 58k read tonight the rate is **1 fault in 9
+reads ≈ 11 %**, so a two-arm comparison needs this many reads to reach a verdict:
+
+| cold reads per arm | expected faults, seed-1729 / others | Fisher p | wall time |
+|---|---|---|---|
+| 10 | 1.1 / 0 | 0.50 | ~2.3 h |
+| 20 | 2.2 / 0 | 0.24 | ~4.5 h |
+| 40 | 4.4 / 0 | 0.06 | ~9.0 h |
+| 60 | 6.6 / 0 | 0.01 | ~13.5 h |
+
+**~13.5 hours of GPU for a decisive answer**, and a merely suggestive one still costs ~9 h — against
+option A, which costs nothing. The hypothesis is also weak a priori: both corpora are random 9-word
+lines drawn from the same word list, so seed 1729 has no structural property the others lack, and
+the case for it rests only on "pp239k is the corpus that has always been used".
+
+**So A is the answer, and there is no fork to hand over.** D2's machinery is committed and costs
+nothing to keep, but it should only be run if the fault later shows content sensitivity — for
+example if a fault ever lands on a non-pp239k corpus.
+
 ## Recommendation
 
 **B is back on the table (tested n=1); A is the no-work default; D2 explains the fault; C stays rejected.**
