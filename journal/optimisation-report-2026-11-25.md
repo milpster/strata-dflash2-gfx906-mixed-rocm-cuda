@@ -424,10 +424,25 @@ and one boot then delivered two **cold** 58k reads:
 | prime, `alt58k` seed 1730 | `58400 tokens = 0 reused + 58400 read` | **235,575 ms** |
 | measured, `pp239k` | `58423 tokens = 0 reused + 58423 read` | **292,168 ms** |
 
-Both completed with **no fault**, in one boot. So a cold first read of a size, followed by another
-cold read of the same size, is possible — which is exactly what option B needs. **n = 1 boot**, and
-against a 14 % per-boot rate that is consistent with priming rather than proof of it: a repeat
-would need several boots to mean anything.
+Both completed with **no fault**, in one boot. That looked like exactly what option B needs — and
+then three repeats on the same pattern **refuted it**:
+
+| boot | cold prime | cold measured read | fault |
+|---|---|---|---|
+| 11:11 | 235,575 ms | 292,168 ms | none |
+| 11:43 | 232,658 ms | 294,476 ms | none |
+| 11:55 | 236,328 ms | 289,670 ms | none |
+| **12:07** | **cold, clean** | **FAULT** | **1** |
+
+**Three clean pairs and then a fault on the *second* cold read of a boot whose prime had already
+succeeded.** So the risk does not belong to a boot's first read of a size, and priming does not
+protect the read that follows it. Over the four boots that is **1 fault in 9 cold 58k reads
+(~11 %)** — which is also the honest per-read rate, and it means the "0.9 % steady state" figure
+quoted above is about *warm* requests, not cold 58k reads.
+
+**Option B is refuted by a direct counterexample, and so is the strict "first touch only" model.**
+The risk belongs to a cold 58k read, wherever it falls in a boot. What remains is to budget for it
+(option A) or to test whether the corpus is the variable at all (option D2, now implemented).
 
 **Method note, because it nearly produced the opposite conclusion:** this test's first verdict was
 "both legs WARM, INCONCLUSIVE". It was reading the last judge line of the boot's *shared, appended*
