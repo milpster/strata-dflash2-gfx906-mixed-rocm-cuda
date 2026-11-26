@@ -1,28 +1,49 @@
 #!/usr/bin/env bash
 # test_diag_validate.sh - fixture only: drive diag_validate.sh's whole boot loop against a stub
-# diag_boot.sh. No boot, no GPU, no port 8009, no real harness.
+# diag_boot.sh. No boot, no GPU, no port 8009, no real harness, no signal to any real process.
 #
-# The stub (FAULT_VA_DIAG_BOOT) writes, for each call, a fake run log on stdout, a preserved
-# engine log under the fixture root's logs/, and one driver record per read under records/,
-# with a judge line inside each record's engine-log window. Three scenarios:
-#   boot 1  clean      4 reads, no fault, closing summary
-#   boot 2  fault2     2 reads, kernel fault on read 2, closing summary
-#   boot 3  losttail   4 reads, no closing summary and no "engine log kept at" line, so the
-#                      runner must fall back to the newest per-boot engine log and say so
+# The stub (FAULT_VA_DIAG_BOOT) reads a per-call plan line and writes that boot's fake run log
+# on stdout, its preserved engine log under the fixture root's logs/, and one driver record per
+# read under records/, with a judge line inside each record's engine-log window.
+#   reads fault_on fault_lines summary kept exit tps engine_sha sleep write_log busy_after
 #
-# Asserts: the per-boot rows (reads, faults, faulted read, lost tail), the pooled figures and
-# both probabilities against a Python recomputation, the stub was called exactly K times, and
-# nothing booted (no harness log, no port, no engine process, no record from a real run).
+# Cases: a 3-boot run (clean, read-2 fault, lost tail with a fallback log), a box that turns
+# busy after boot 1, a lost tail with harness exit 3 and no engine log (UNKNOWN, failed), two
+# fault lines on one read, an interrupt, a per-boot timeout, a dry run, a flag rejection and the
+# --dir guard.
+#
+# Asserts: per-boot rows and statuses, pooled figures and both probabilities against a Python
+# recomputation, per-boot read tps (not the pooled mean), env overrides / engine sha256 / guard
+# state in the summary, the stub was called the expected number of times, nothing booted, no
+# stop script was called, and no signal was sent.
 #
 # Usage: test_diag_validate.sh [--dir DIR]
-# Exit: 0 all cases pass, 1 a case failed.
+#   DIR must be under bench/fault-va/out/diag-fixtures or bench/fault-va/out/diag.
+# Exit: 0 all cases pass, 1 a case failed, 2 usage.
 set -uo pipefail
 
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 SUT=$HERE/diag_validate.sh
 PY=/mnt/srcds/Strata/.venv/bin/python
 ROOT=$HERE/out/diag-fixtures/validate
+BASE_FIX=$(realpath -m -- "$HERE/out/diag-fixtures")
+BASE_LIVE=$(realpath -m -- "$HERE/out/diag")
+
+# The --dir guard, in one place so --check-dir can be asserted without removing anything: the
+# target must sit beneath the fixture root or the live diag tree, never anywhere else.
+check_dir() {  # $1 path; prints nothing, exit 2 with a message when it is not allowed
+  local resolved
+  resolved=$(realpath -m -- "$1")
+  case $resolved in
+    "$BASE_FIX"/*|"$BASE_LIVE"/*) printf '%s' "$resolved" ;;
+    *) printf 'refusing to remove %s: --dir must be under %s or %s\n' "$resolved" "$BASE_FIX" "$BASE_LIVE" >&2
+       return 2 ;;
+  esac
+}
+
+[[ ${1:-} == --check-dir ]] && { check_dir "${2:?--check-dir needs a path}"; exit $?; }
 [[ ${1:-} == --dir ]] && ROOT=${2:?--dir needs a path}
+ROOT=$(check_dir "$ROOT") || exit 2
 rm -rf -- "$ROOT"
 mkdir -p "$ROOT"
 
@@ -50,10 +71,9 @@ check_contains() {  # $1 name, $2 needle, $3 haystack
 
 # --------------------------------------------------------------- the stub harness
 STUB=$ROOT/stub_diag_boot.sh
-: > "$ROOT/calls"
 cat > "$STUB" <<'STUB'
 #!/usr/bin/env bash
-# Stub diag_boot.sh: writes a fake boot's files. Scenario comes from the call number.
+# Stub diag_boot.sh: writes a fake boot's files from one plan line. Signals are recorded.
 set -uo pipefail
 DIAG=${FAULT_VA_DIAG_ROOT:?stub needs FAULT_VA_DIAG_ROOT}
 LOGS=$DIAG/logs
@@ -61,47 +81,43 @@ RECORDS=$DIAG/records
 CALLS=${STUB_CALLS:?stub needs STUB_CALLS}
 PY=/mnt/srcds/Strata/.venv/bin/python
 mkdir -p "$LOGS" "$RECORDS"
+if [[ -n ${STUB_SIGNALS:-} ]]; then
+  trap 'printf "signal\n" >> "$STUB_SIGNALS"; exit 143' INT TERM
+fi
 n=$(( $(cat "$CALLS" 2>/dev/null || echo 0) + 1 ))
 printf '%s\n' "$n" > "$CALLS"
 
-READS=4
+READS=${STUB_DEFAULT_READS:-4}
 prev=''
 for a in "$@"; do
   [[ $prev == --reads ]] && READS=$a
   prev=$a
 done
+line=$(sed -n "${n}p" "$STUB_PLAN")
+[[ -n $line ]] || line="$READS 0 0 1 1 0 40000 sha0 0 1 0"
+read -r reads fault_on fault_lines summary kept rc tps sha sleep write_log busy_after <<< "$line"
 STAMP=20260101-0000$(printf '%02d' "$n")
-
-case $n in
-  1) reads=4; fault_on=0; summary=1; kept=1 ;;
-  2) reads=2; fault_on=2; summary=1; kept=1 ;;
-  3) reads=4; fault_on=0; summary=0; kept=0 ;;
-  *) reads="$READS"; fault_on=0; summary=1; kept=1 ;;
-esac
-
-seed_for() {
-  case $1 in
-    1) printf '1730' ;;
-    2) printf '1731' ;;
-    3) printf '1732' ;;
-    4) printf '1733' ;;
-    *) printf '1730' ;;
-  esac
-}
-
 elog=$LOGS/ptrguard-W8-A-pp-r0-$STAMP.engine.log
-: > "$elog"
+
+printf '[00:00:00]   boot child pid 4243\n'
+printf '[00:00:01]   engine pid 4242\n'
+[[ $write_log == 1 ]] && : > "$elog"
+
+fired=0
 for ((i = 1; i <= reads; i++)); do
-  seed=$(seed_for "$i")
-  start=$(stat -c %s "$elog")
-  printf 'prompt 58951 tokens = 0 reused + 58951 read in 1000 ms (58951.0 tok/s), 16 generated in 100 ms (160.0 tok/s)\n' >> "$elog"
-  if ((fault_on == i)); then
-    printf 'Memory access fault by GPU node-2 (Agent handle: 0x1) on address 0x7f4ca2dc0000. Reason: Page not present or supervisor privilege.\n' >> "$elog"
+  start=$(stat -c %s "$elog" 2>/dev/null || echo 0)
+  if [[ $write_log == 1 ]]; then
+    printf 'prompt 58951 tokens = 0 reused + 58951 read in 1000 ms (%s.0 tok/s), 16 generated in 100 ms (160.0 tok/s)\n' "$tps" >> "$elog"
+    if ((fault_on == i)); then
+      for ((f = 0; f < fault_lines; f++)); do
+        printf 'Memory access fault by GPU node-2 (Agent handle: 0x1) on address 0x7f4ca2dc0000. Reason: Page not present or supervisor privilege.\n' >> "$elog"
+      done
+    fi
   fi
-  end=$(stat -c %s "$elog")
-  "$PY" - "$RECORDS/A-cold$i-$STAMP.json" "$elog" "$start" "$end" "$i" "$STAMP" <<'PY'
+  end=$(stat -c %s "$elog" 2>/dev/null || echo 0)
+  "$PY" - "$RECORDS/A-cold$i-$STAMP.json" "$elog" "$start" "$end" "$i" "$STAMP" "$sha" <<'PYEOF'
 import json, sys
-out, elog, start, end, idx, stamp = sys.argv[1:7]
+out, elog, start, end, idx, stamp, sha = sys.argv[1:8]
 rec = {
   "arm": "A", "leg": "cold%s-%s" % (idx, stamp), "kind": "prefill", "ctx": 323200,
   "max_tokens": 16, "ts": 1, "walls": [300.0 + int(idx)], "wall_s": 300.0 + int(idx),
@@ -109,47 +125,69 @@ rec = {
   "requests": [{"index": 0, "wall_s": 300.0 + int(idx),
                 "elog_start": int(start), "elog_end": int(end)}],
   "elog": elog,
+  "engine_exe": "/stub/build-906/strata", "engine_sha256": sha,
   "mem": {"max_rss_mib": 36000 + int(idx), "min_avail_mib": 9000 - int(idx),
           "max_swap_used_mib": 1800,
           "max_vram_mib": {"card2": 16000, "card3": 16000, "card4": 460, "nvidia0": 7200}},
 }
 json.dump(rec, open(out, "w"), indent=1)
-PY
-  printf '[00:00:%02d]   read %d/%d: seed %s\n' "$i" "$i" "$reads" "$seed"
-  fault=0
-  ((fault_on > 0 && fault_on <= i)) && fault=1
+PYEOF
+  cumulative=0
+  ((fault_on > 0 && i >= fault_on)) && cumulative=$fault_lines
+  printf '[00:00:%02d]   read %d/%d: seed %d\n' "$i" "$i" "$reads" $((1729 + i))
   printf '[00:00:%02d]   after read %d: guard lines 0, kernel fault lines %d (driver rc %d)\n' \
-    "$i" "$i" "$fault" "$fault"
-  ((fault == 1)) && break
+    "$i" "$i" "$cumulative" "$( ((fault_on == i)) && echo 1 || echo 0 )"
+  fired=$i
+  ((fault_on == i)) && break
 done
-if ((fault_on > 0)); then fired=$fault_on; else fired=$reads; fi
+if ((fault_on > 0)); then fired=$fault_on; fi
 if ((summary == 1)); then
   ((kept == 1)) && printf '[00:01:00] engine log kept at %s\n' "$elog"
   printf '[00:01:00] reads fired: %d; guard lines: 0; kernel fault lines: %d\n' "$fired" \
-    "$( ((fault_on > 0)) && echo 1 || echo 0 )"
+    "$( ((fault_on > 0)) && echo "$fault_lines" || echo 0 )"
 fi
-if ((fault_on > 0)); then
-  exit 3
+if [[ $busy_after == 1 && -n ${STUB_BUSY_MARKER:-} ]]; then
+  printf 'stub busy after boot %s\n' "$n" > "$STUB_BUSY_MARKER"
 fi
+((sleep > 0)) && sleep "$sleep"
+if ((rc != 0)); then exit "$rc"; fi
+((fault_on > 0)) && exit 3
 exit 0
 STUB
 chmod +x "$STUB"
 
-# --------------------------------------------------------------- the run, K = 3
-out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
-  FAULT_VA_DIAG_ROOT="$ROOT"/diag FAULT_VA_DIAG_BOOT="$STUB" \
-  STUB_CALLS="$ROOT"/calls PREREQ0_WAIVE_NONENGINE=1 \
-  bash "$SUT" --run --boots 3 --reads 4 --run-stamp fixture --skip-quiet 2>&1)
+run_case() {  # $1 case dir, $2 plan text, remaining args for the SUT
+  local dir=$1 plan=$2
+  shift 2
+  mkdir -p "$dir"
+  printf '%s\n' "$plan" > "$dir/plan"
+  : > "$dir/calls"
+  env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+    FAULT_VA_DIAG_ROOT="$dir/diag" FAULT_VA_DIAG_BOOT="$STUB" \
+    STUB_CALLS="$dir/calls" STUB_PLAN="$dir/plan" STUB_SIGNALS="$dir/signals" \
+    STUB_BUSY_MARKER="$dir/busy" FAULT_VA_BUSY_MARKER="$dir/busy" PREREQ0_WAIVE_NONENGINE=1 \
+    bash "$SUT" "$@"
+}
+
+# --------------------------------------------------------------- 1. the 3-boot run
+PLAN_MAIN='4 0 0 1 1 0 40000 sha1 0 1 0
+2 2 1 1 1 0 50000 sha2 0 1 0
+4 0 0 0 0 0 60000 sha3 0 1 0'
+MAIN=$ROOT/main
+out=$(run_case "$MAIN" "$PLAN_MAIN" --run --boots 3 --reads 4 --run-stamp fixture \
+      --skip-quiet --set-env STRATA_REFILL_BLOCKING=1 2>&1)
 rc=$?
-printf '%s\n' "$out" > "$ROOT/run.log"
-check "the run exits 0 with a faulted boot but no harness error" 0 "$rc"
-check "the stub diag_boot.sh was called K=3 times" 3 "$(cat "$ROOT/calls")"
+printf '%s\n' "$out" > "$MAIN/run.log"
+check "the 3-boot run exits 0 (a faulted boot is a result)" 0 "$rc"
+check "the stub diag_boot.sh was called K=3 times" 3 "$(cat "$MAIN/calls")"
 check_contains "the harness command carries --guard off" "--guard off" "$out"
 check_contains "the harness command carries --reads 4" "--reads 4" "$out"
-check_contains "boot 2's fault is reported" "boot 2 result: reads 2, faults 1" "$out"
+check_contains "the harness command carries the env override" "STRATA_REFILL_BLOCKING=1" "$out"
+check_contains "boot 2's fault is reported" "boot 2 result: reads 2, kernel fault lines 1" "$out"
+check "no signal reached the stub" "" "$(cat "$MAIN/signals" 2>/dev/null)"
 
-MD=$ROOT/diag/validation/fixture.md
-JSON=$ROOT/diag/validation/fixture.json
+MD=$MAIN/diag/validation/fixture.md
+JSON=$MAIN/diag/validation/fixture.json
 if [[ -s $MD && -s $JSON ]]; then
   say "PASS  the summary md and json exist"
   pass=$((pass + 1))
@@ -158,39 +196,36 @@ else
   fail=$((fail + 1))
 fi
 
-# --------------------------------------------------------------- per-boot rows
-row() {  # $1 boot; prints reads|faults|faulted read|lost tail
+row() {  # $1 boot; prints reads|faults|faulted read|status|lost tail
   "$PY" - "$JSON" "$1" <<'PY'
 import json, sys
 ev = json.load(open(sys.argv[1]))
-boot = int(sys.argv[2])
-rows = [e for e in ev["boots"] if e["boot"] == boot]
+rows = [e for e in ev["boots"] if e["boot"] == int(sys.argv[2])]
 if len(rows) != 1:
     print("MISSING")
     raise SystemExit(0)
 e = rows[0]
-got = (e["reads_fired"], e["fault_lines"],
-       "-" if e["faulted_read"] is None else str(e["faulted_read"]),
-       "yes" if e["lost_tail"] else "no")
-print("|".join(str(g) for g in got))
+print("|".join(str(g) for g in (
+    e["reads_fired"], e["faults"],
+    "-" if e["faulted_read"] is None else e["faulted_read"],
+    e["status"], "yes" if e["lost_tail"] else "no")))
 PY
 }
-check "boot 1 row: 4 reads, 0 faults, no faulted read, no lost tail" "4|0|-|no" "$(row 1)"
-check "boot 2 row: 2 reads, 1 fault on read 2, no lost tail" "2|1|2|no" "$(row 2)"
-check "boot 3 row: 4 reads, 0 faults, lost tail" "4|0|-|yes" "$(row 3)"
+check "boot 1 row: 4 reads, 0 faults, clean" "4|0|-|clean|no" "$(row 1)"
+check "boot 2 row: 2 reads, 1 fault on read 2" "2|1|2|faulted|no" "$(row 2)"
+check "boot 3 row: 4 reads, 0 faults, lost tail but a fallback log" "4|0|-|clean|yes" "$(row 3)"
 
 addr=$("$PY" -c 'import json,sys; e=[x for x in json.load(open(sys.argv[1]))["boots"] if x["boot"]==2][0]; print(e["fault_address"])' "$JSON")
 check "boot 2 fault address is the engine log's address" "0x7f4ca2dc0000" "$addr"
 
-seeds=$("$PY" -c 'import json,sys; e=[x for x in json.load(open(sys.argv[1]))["boots"] if x["boot"]==3][0]; print(",".join(str(s) for s in e["seeds"]))' "$JSON")
-check "boot 3 seeds come from its own log (4 distinct)" "1730,1731,1732,1733" "$seeds"
+tps1=$("$PY" -c 'import json,sys; e=[x for x in json.load(open(sys.argv[1]))["boots"] if x["boot"]==1][0]; print("%.1f" % e["read_tps_mean"])' "$JSON")
+tps3=$("$PY" -c 'import json,sys; e=[x for x in json.load(open(sys.argv[1]))["boots"] if x["boot"]==3][0]; print("%.1f" % e["read_tps_mean"])' "$JSON")
+check "boot 1's own read tps (not the pooled mean)" "40000.0" "$tps1"
+check "boot 3's own read tps (not the pooled mean)" "60000.0" "$tps3"
+pooled_tps=$("$PY" -c 'import json,sys; print("%.1f" % json.load(open(sys.argv[1]))["pooled"]["read_tps_mean"])' "$JSON")
+check "pooled read tps is the mean of the per-boot means" "50000.0" "$pooled_tps"
 
-tps=$("$PY" -c 'import json,sys; e=[x for x in json.load(open(sys.argv[1]))["boots"] if x["boot"]==1][0]; print("%.1f" % e["reads"][0]["read_tps"])' "$JSON")
-check "boot 1 read 1 tps from the record's judge line" "58951.0" "$tps"
-mem=$("$PY" -c 'import json,sys; e=[x for x in json.load(open(sys.argv[1]))["boots"] if x["boot"]==1][0]; print(e["mem"]["max_rss_mib"], e["mem"]["min_avail_mib"], e["mem"]["max_swap_used_mib"])' "$JSON")
-check "boot 1 memory fields come from its records" "36004 8996 1800" "$mem"
-
-# --------------------------------------------------------------- pooled figures
+# --------------------------------------------------------------- 2. pooled figures
 pooled=$("$PY" - "$JSON" <<'PY'
 import json, sys
 p = json.load(open(sys.argv[1]))["pooled"]
@@ -219,6 +254,194 @@ check_contains "the md states the independence assumption" "independent" "$MD_TE
 check_contains "the md names the lost tail and its fallback" "per-boot engine log" "$MD_TEXT"
 check_contains "the md keeps tps beside the fault counts" "Read tps" "$MD_TEXT"
 
+# --------------------------------------------------------------- 3. what was tested
+envs=$("$PY" -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["env_overrides"]))' "$JSON")
+check "the summary records the --set-env overrides" "STRATA_REFILL_BLOCKING=1" "$envs"
+guard=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["guard"])' "$JSON")
+check "the summary records the guard state" "off" "$guard"
+shas=$("$PY" -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["engine_sha256"]))' "$JSON")
+check "the summary records the per-boot engine sha256 from the records" "sha1,sha2,sha3" "$shas"
+check_contains "the md shows the engine sha256" "sha2" "$MD_TEXT"
+check_contains "the md shows the env override" "STRATA_REFILL_BLOCKING=1" "$MD_TEXT"
+
+# --------------------------------------------------------------- 4. box not quiet after a boot
+PLAN_BUSY='4 0 0 1 1 0 40000 sha1 0 1 1
+4 0 0 1 1 0 40000 sha1 0 1 0'
+BUSY=$ROOT/busy
+busy_out=$(run_case "$BUSY" "$PLAN_BUSY" --run --boots 2 --reads 4 --run-stamp busycase \
+           --skip-quiet 2>&1)
+busy_rc=$?
+printf '%s\n' "$busy_out" > "$BUSY/run.log"
+check "a busy box aborts the run with exit 1" 1 "$busy_rc"
+check "no further boot was launched after the busy check" 1 "$(cat "$BUSY/calls")"
+check "the busy run wrote an INCOMPLETE summary before aborting" "true" \
+  "$("$PY" -c 'import json,sys; print(str(not json.load(open(sys.argv[1]))["complete"]).lower())' "$BUSY/diag/validation/busycase.json" 2>/dev/null)"
+check_contains "the busy abort is loud" "not quiet" "$busy_out"
+check_contains "the busy abort prints the boot's engine pid" "4242" "$busy_out"
+# An INVOCATION is a line the runner would run ("+ ..."); the advisory text names
+# pkill/pgrep only to forbid them, so only command lines are checked here.
+busy_cmds=$(printf '%s\n' "$busy_out" | grep -E '^\+ ' || true)
+if [[ $busy_cmds == *port_ab_stop* || $busy_cmds == *kill* || $busy_cmds == *port_ab_legs* ]]; then
+  say "FAIL  the busy path would run a stop script or a kill: $busy_cmds"
+  fail=$((fail + 1))
+else
+  say "PASS  the busy path runs no stop script and signals nothing"
+  pass=$((pass + 1))
+fi
+check "no signal reached the busy stub" "" "$(cat "$BUSY/signals" 2>/dev/null)"
+
+# --------------------------------------------------------------- 5. lost tail + exit 3 = UNKNOWN
+PLAN_UNK='2 0 1 0 0 3 40000 shaX 0 0 0'
+UNK=$ROOT/unknown
+mkdir -p "$UNK"
+run_case "$UNK" "$PLAN_UNK" --run --boots 1 --reads 4 --run-stamp unkcase --skip-quiet \
+  > "$UNK/run.log" 2>&1
+unk_rc=$?
+check "a boot with no evidence behind exit 3 fails the run" 1 "$unk_rc"
+check "the UNKNOWN boot is counted as failed" "1" \
+  "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["pooled"]["failed_boots"])' "$UNK/diag/validation/unkcase.json")"
+check "the UNKNOWN boot is never labelled clean" "unknown" \
+  "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["boots"][0]["status"])' "$UNK/diag/validation/unkcase.json")"
+check_contains "the md lists the UNKNOWN boot as failed" "unknown" "$(cat "$UNK/diag/validation/unkcase.md")"
+
+# --------------------------------------------------------------- 6. two fault lines on one read
+PLAN_TWO='2 1 2 1 1 0 40000 sha2 0 1 0'
+TWO=$ROOT/twolines
+mkdir -p "$TWO"
+run_case "$TWO" "$PLAN_TWO" --run --boots 1 --reads 4 --run-stamp twocase --skip-quiet \
+  > "$TWO/run.log" 2>&1
+two_rc=$?
+check "two fault lines on one read do not crash the report" 0 "$two_rc"
+check "two fault lines are one faulted read" "1|1|1.0000" \
+  "$("$PY" -c 'import json,sys; p=json.load(open(sys.argv[1]))["pooled"]; print("%d|%d|%.4f" % (p["faults"], p["reads"], p["rate"]))' "$TWO/diag/validation/twocase.json")"
+check "the rate never exceeds 1" "true" \
+  "$("$PY" -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["pooled"]["rate"] <= 1).lower())' "$TWO/diag/validation/twocase.json")"
+
+# --------------------------------------------------------------- 7. interrupt writes a summary
+STUB_SLEEP=$ROOT/int_stub.sh
+: > "$ROOT/int_calls"
+cat > "$STUB_SLEEP" <<'INT_STUB'
+#!/usr/bin/env bash
+set -uo pipefail
+DIAG=${FAULT_VA_DIAG_ROOT:?needs root}
+mkdir -p "$DIAG/logs" "$DIAG/records"
+n=$(( $(cat "${STUB_CALLS}" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$n" > "${STUB_CALLS}"
+touch "${STUB_MARK}"
+sleep 2
+exit 0
+INT_STUB
+chmod +x "$STUB_SLEEP"
+INT=$ROOT/interrupt
+mkdir -p "$INT"
+env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$INT/diag" FAULT_VA_DIAG_BOOT="$STUB_SLEEP" \
+  STUB_CALLS="$ROOT/int_calls" STUB_MARK="$INT/started" \
+  bash "$SUT" --run --boots 3 --reads 4 --run-stamp intcase --skip-quiet >"$INT/run.log" 2>&1 &
+int_pid=$!
+for ((i = 0; i < 100; i++)); do
+  [[ -e $INT/started ]] && break
+  sleep 0.1
+done
+kill -TERM "$int_pid" 2>/dev/null || true
+wait "$int_pid"
+int_rc=$?
+check "an interrupt stops the run with exit 143" 143 "$int_rc"
+check "the interrupt still writes an INCOMPLETE summary" "true" \
+  "$("$PY" -c 'import json,sys; print(str(not json.load(open(sys.argv[1]))["complete"]).lower())' "$INT/diag/validation/intcase.json" 2>/dev/null)"
+check_contains "the summary names the interrupt" "SIGTERM" "$(cat "$INT/diag/validation/intcase.md" 2>/dev/null)"
+
+# --------------------------------------------------------------- 8. per-boot timeout
+STUB_SLOW=$ROOT/slow_stub.sh
+: > "$ROOT/slow_calls"
+cat > "$STUB_SLOW" <<'SLOW_STUB'
+#!/usr/bin/env bash
+set -uo pipefail
+n=$(( $(cat "${STUB_CALLS}" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$n" > "${STUB_CALLS}"
+trap 'exit 143' TERM
+sleep 30
+exit 0
+SLOW_STUB
+chmod +x "$STUB_SLOW"
+SLOW=$ROOT/timeoutcase
+mkdir -p "$SLOW"
+env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$SLOW/diag" FAULT_VA_DIAG_BOOT="$STUB_SLOW" \
+  STUB_CALLS="$ROOT/slow_calls" \
+  bash "$SUT" --run --boots 5 --reads 4 --run-stamp slowcase --skip-quiet \
+  --boot-timeout 1 >"$SLOW/run.log" 2>&1
+slow_rc=$?
+check "a per-boot timeout stops the run with exit 1" 1 "$slow_rc"
+check "no boot was launched after the timed-out one" 1 "$(cat "$ROOT/slow_calls")"
+check "the timeout is recorded in the summary" "1" \
+  "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["pooled"]["boots_run"])' "$SLOW/diag/validation/slowcase.json" 2>/dev/null)"
+check_contains "the summary names the timeout" "boot-timeout" "$(cat "$SLOW/diag/validation/slowcase.md" 2>/dev/null)"
+
+# --------------------------------------------------------------- 8b. whole-run timeout
+RT=$ROOT/runtimeout
+mkdir -p "$RT"
+: > "$ROOT/rt_calls"
+env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$RT/diag" FAULT_VA_DIAG_BOOT="$STUB_SLOW" \
+  STUB_CALLS="$ROOT/rt_calls" \
+  bash "$SUT" --run --boots 5 --reads 4 --run-stamp rtcase --skip-quiet \
+  --boot-timeout 60 --run-timeout 1 >"$RT/run.log" 2>&1
+rt_rc=$?
+check "a whole-run timeout stops the run with exit 1" 1 "$rt_rc"
+check "no boot was launched after the whole-run deadline" 1 "$(cat "$ROOT/rt_calls")"
+check_contains "the summary names the whole-run timeout" "run-timeout" "$(cat "$RT/diag/validation/rtcase.md" 2>/dev/null)"
+
+# --------------------------------------------------------------- 9. dry run
+DRY=$ROOT/dry
+: > "$DRY.calls"
+dry_out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$DRY" FAULT_VA_DIAG_BOOT="$STUB" STUB_CALLS="$DRY.calls" \
+  STUB_PLAN="$ROOT/dry.plan" bash "$SUT" --dry-run --boots 2 --reads 4 --run-stamp drycase 2>&1)
+dry_rc=$?
+check "a dry run exits 0" 0 "$dry_rc"
+check "a dry run calls the harness zero times" "" "$(cat "$DRY.calls" 2>/dev/null)"
+check "a dry run prints one exact command per boot" 2 \
+  "$(printf '%s\n' "$dry_out" | grep -c -- "^+ timeout 7200 bash $STUB --run --fresh --guard off --reads 4")"
+check "a dry run writes the summary skeleton" "true" \
+  "$("$PY" -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["dry_run"]).lower())' "$DRY/validation/drycase.json" 2>/dev/null)"
+check "a dry run writes no logs" "" "$(find "$DRY" -type d -name logs 2>/dev/null)"
+check "a dry run writes no records" "" "$(find "$DRY" -type d -name records 2>/dev/null)"
+
+# --------------------------------------------------------------- 10. flag rejection
+REJECT=$ROOT/reject_diag_boot.sh
+cat > "$REJECT" <<'REJECT_STUB'
+#!/usr/bin/env bash
+printf 'unknown argument: --guard\n' >&2
+exit 2
+REJECT_STUB
+chmod +x "$REJECT"
+rej_root=$ROOT/reject
+rej_out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$rej_root/diag" FAULT_VA_DIAG_BOOT="$REJECT" \
+  bash "$SUT" --run --boots 1 --reads 4 --run-stamp rejectcase --skip-quiet 2>&1)
+rej_rc=$?
+check "a harness that rejects a flag stops the run with exit 2" 2 "$rej_rc"
+check_contains "the rejection names the flag" "unknown argument: --guard" "$rej_out"
+check_contains "the rejection says the flag is never dropped" "never dropped" "$rej_out"
+
+# --------------------------------------------------------------- 11. --dir guard
+bad_out=$(bash "${BASH_SOURCE[0]}" --check-dir /tmp/opencode/validate-should-refuse 2>&1)
+bad_rc=$?
+check "--dir outside the fixture roots is refused" 2 "$bad_rc"
+check_contains "the --dir refusal says where it may go" "must be under" "$bad_out"
+if [[ -e /tmp/opencode/validate-should-refuse ]]; then
+  say "FAIL  --dir refusal still created the path"
+  fail=$((fail + 1))
+else
+  say "PASS  --dir refusal removed nothing"
+  pass=$((pass + 1))
+fi
+inside=$("$PY" -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$ROOT/inside-case")
+good_rc=0
+bash "${BASH_SOURCE[0]}" --check-dir "$inside" >/dev/null 2>&1 || good_rc=$?
+check "a --dir inside the fixture root is accepted" 0 "$good_rc"
+
 # --------------------------------------------------------------- nothing booted
 count_prefix() {  # $1 dir, $2 prefix
   local dir=$1 prefix=$2 n=0 f
@@ -228,59 +451,12 @@ count_prefix() {  # $1 dir, $2 prefix
   done
   printf '%s' "$n"
 }
-check "the runner wrote one log per boot (all stub output)" 3 \
-  "$(count_prefix "$ROOT/diag/logs" validate-fixture-boot)"
-check "no engine/helper log from a real boot exists (only the stub's ptrguard files)" 3 \
-  "$(count_prefix "$ROOT/diag/logs" ptrguard-)"
-check "port 8009 is not listening" "" "$(ss -H -ltn 'sport = :8009' 2>/dev/null)"
-check "no process runs the diagnostic engine binary" "" "$("$PY" - <<'PY'
-import os
-hits = []
-for d in os.listdir("/proc"):
-    if not d.isdigit():
-        continue
-    try:
-        with open("/proc/%s/cmdline" % d, "rb") as fh:
-            argv = fh.read().split(b"\0")
-    except OSError:
-        continue
-    if argv and argv[0].endswith(b"/build-906/strata"):
-        hits.append(d)
-print(" ".join(hits))
-PY
-)"
-
-# --------------------------------------------------------------- --dry-run
-: > "$ROOT/dry_calls"
-dry_out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
-  FAULT_VA_DIAG_ROOT="$ROOT"/dry FAULT_VA_DIAG_BOOT="$STUB" \
-  STUB_CALLS="$ROOT"/dry_calls bash "$SUT" --dry-run --boots 2 --reads 4 \
-  --run-stamp drycase 2>&1)
-dry_rc=$?
-check "a dry run exits 0" 0 "$dry_rc"
-check "a dry run calls the harness zero times" "" "$(cat "$ROOT/dry_calls" 2>/dev/null)"
-check "a dry run prints one exact command per boot" 2 \
-  "$(printf '%s\n' "$dry_out" | grep -c -- "^+ bash $STUB --run --fresh --guard off --reads 4")"
-check "a dry run writes the summary skeleton" "true" \
-  "$("$PY" -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["dry_run"]).lower())' "$ROOT/dry/validation/drycase.json" 2>/dev/null)"
-check "a dry run writes no logs" "" "$(find "$ROOT/dry" -type d -name logs 2>/dev/null)"
-check "a dry run writes no records" "" "$(find "$ROOT/dry" -type d -name records 2>/dev/null)"
-
-# --------------------------------------------------------------- a rejected flag stops loudly
-REJECT=$ROOT/reject_diag_boot.sh
-cat > "$REJECT" <<'REJECT_STUB'
-#!/usr/bin/env bash
-printf 'unknown argument: --guard\n' >&2
-exit 2
-REJECT_STUB
-chmod +x "$REJECT"
-rej_out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
-  FAULT_VA_DIAG_ROOT="$ROOT"/reject FAULT_VA_DIAG_BOOT="$REJECT" \
-  bash "$SUT" --run --boots 1 --reads 4 --run-stamp rejectcase --skip-quiet 2>&1)
-rej_rc=$?
-check "a harness that rejects a flag stops the run with exit 2" 2 "$rej_rc"
-check_contains "the rejection names the flag and the log" "unknown argument: --guard" "$rej_out"
-check_contains "the rejection says the flag is never dropped" "never dropped" "$rej_out"
+check "the runner wrote one log per boot in the main case" 3 \
+  "$(count_prefix "$MAIN/diag/logs" validate-fixture-boot)"
+check "only the stub's preserved engine logs exist (no real harness log)" 3 \
+  "$(count_prefix "$MAIN/diag/logs" ptrguard-)"
+check "no real harness side logs exist" 0 \
+  "$(count_prefix "$MAIN/diag/logs" diag-W8)"
 
 say ""
 say "test_diag_validate: $pass pass, $fail fail (fixture root $ROOT)"

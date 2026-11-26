@@ -7,29 +7,39 @@
 # fault is still there at 0.18. This runner does that by hand-free, boot after boot:
 #
 #   for boot 1..K
-#     bash bench/fault-va/diag_boot.sh --run --fresh --guard off --reads N [--set-env K=V ...]
+#     timeout --boot-timeout bash bench/fault-va/diag_boot.sh --run --fresh --guard off
+#         --reads N [--set-env K=V ...]
 #       output -> out/diag/logs/validate-<run-stamp>-boot<k>-<stamp>.log
 #     take the result from THAT boot's files only:
 #       the run log's "after read i" and "reads fired" lines,
 #       the preserved engine log named by its "engine log kept at" line,
-#       the driver records under out/diag/records/ whose ts falls inside the boot.
-#       No closing summary (a lost tail) -> fall back to the per-key engine log and say so.
-#     record reads fired, kernel fault lines, the faulted read and its address, each read's
-#     wall time and driver rc, read tps from the record's judge line, and the memory fields
-#     (max_rss_mib, min_avail_mib, max_swap_used_mib, per-card max_vram_mib) when present.
-#     before the next boot: no strata-host --serve and port 8009 not listening; if not quiet,
-#       run bench/ab-v0210/rpcprof/port_ab_stop.sh once, wait, and abort if still not quiet.
+#       the driver records under out/diag/records/ (matched by cold<i>-<stamp> and file mtime,
+#       because the record carries no boot key).
+#       No closing summary (a lost tail) -> the per-key engine log, and the boot says so.
+#     record reads fired, faulted reads, kernel fault lines, the faulted read and its address,
+#     each read's wall time and driver rc, read tps from the record's judge line, and the
+#     memory fields (max_rss_mib, min_avail_mib, max_swap_used_mib, per-card max_vram_mib)
+#     when present.
+#
+# The runner NEVER signals anything.  If the box is not quiet before or after a boot it stops
+# launching, writes the summary first, prints the pids the boot's own log recorded, and asks
+# the operator to stop the pair through the diagnostic harness's own stop mode.  It does not
+# call another lane's stop script: bench/ab-v0210/rpcprof/port_ab_stop.sh reads the MEASUREMENT
+# window's state file, cannot see a child-mode diagnostic pair, and TERMs recorded pids whose
+# command line merely contains the repo path (unsafe after pid recycling).  pkill -f and
+# pgrep -f are never used either: the pattern matches this command line.
 #
 # The caller's environment is passed through unchanged (PREREQ0_WAIVE_NONENGINE included).
-# Never a kill by pattern: pkill -f / pgrep -f match this command line on this box.
 #
 # Summary: out/diag/validation/<run-stamp>.md and .json - per-boot table, pooled faults/reads
 # with a Wilson 95 % interval, P(0 faults | p=0.18) and P(0 faults | p=0.10) with the
-# independence caveat, and read tps / memory beside the fault counts.
+# independence caveat, the --set-env overrides, the engine sha256 from the records and the
+# guard state.  An EXIT trap writes an INCOMPLETE summary on every exit path (interrupt,
+# timeout, late failure); a boot with lost evidence is recorded UNKNOWN and counted as failed.
 #
 # Modes: --dry-run prints the exact command per boot and writes only the summary skeleton.
 #        --run performs the boots.
-# Exit: 0 cleaned run, 1 the box stayed busy or a boot failed, 2 usage or the harness rejected
+# Exit: 0 complete run, 1 incomplete/failed boot or a busy box, 2 usage or the harness rejected
 #       a flag, 3 --stop-on-fault ended the run at a fault (still a result).
 set -uo pipefail
 
@@ -41,47 +51,49 @@ LOGS=$DIAG/logs
 RECORDS=$DIAG/records
 VALID=$DIAG/validation
 DIAG_BOOT=${FAULT_VA_DIAG_BOOT:-$HERE/diag_boot.sh}
-STOP_SH=${FAULT_VA_STOP_SH:-$ROOT/bench/ab-v0210/rpcprof/port_ab_stop.sh}
 CORPUS=$HERE/out/corpus
 PY=$ROOT/.venv/bin/python
 HELPER=$VALID/diag_validate_report.py
 PORT=8009
-STOP_KEY=${FAULT_VA_STOP_KEY:-W8-A-pp-r0}
-QUIET_WAIT=${FAULT_VA_QUIET_WAIT:-40}
+BUSY_MARKER=${FAULT_VA_BUSY_MARKER:-}
 
 BOOTS=10
 READS=4
 MODE=run
 STOP_ON_FAULT=0
 SKIP_QUIET=0
+GUARD=off
 RUN_STAMP=$(date +%Y%m%d-%H%M%S)
 SETENV=()
+BOOT_TIMEOUT=${FAULT_VA_BOOT_TIMEOUT:-7200}
+RUN_TIMEOUT=${FAULT_VA_RUN_TIMEOUT:-43200}
 
 say() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 die() { local rc=$1; shift; printf 'REFUSING: %s\n' "$*" >&2; exit "$rc"; }
-show_cmd() { printf '+'; printf ' %q' "$@"; printf '\n'; }
 
 usage() {
   cat <<'USAGE'
 usage: diag_validate.sh [--dry-run|--run] [--boots K] [--reads N] [--stop-on-fault]
                         [--set-env KEY=VALUE]... [--run-stamp STAMP]
+                        [--boot-timeout S] [--run-timeout S]
 
   --dry-run            print the exact diag_boot command per boot and write only the summary
                        skeleton (<run-stamp>.md/.json). Boots nothing.
-  --run                (default) run the K boots and write the full summary.
+  --run                (default) run the K boots and write the summary.
   --boots K            fresh engine boots (default 10, 1..100).
   --reads N            cold 323,200-byte reads per boot (default 4, 1..8). The harness must
                        accept the flag and map every read to a distinct cold corpus; a
                        rejected flag stops the run, it is never dropped.
   --stop-on-fault      end the run at the first faulting boot (default: keep going).
-  --set-env KEY=VALUE  passed through to diag_boot.sh, repeatable.
+  --set-env KEY=VALUE  passed through to diag_boot.sh, repeatable; recorded in the summary.
   --run-stamp STAMP    summary/log stamp (default: now, YYYYmmdd-HHMMSS).
+  --boot-timeout S     seconds for one boot (default 7200); on expiry no further boot starts.
+  --run-timeout S      seconds for the whole run (default 43200); same rule.
 
-Env: FAULT_VA_DIAG_ROOT (default bench/fault-va/out/diag), FAULT_VA_DIAG_BOOT (harness path,
-default bench/fault-va/diag_boot.sh), FAULT_VA_STOP_KEY (default W8-A-pp-r0),
-FAULT_VA_STOP_SH (stop-script path), FAULT_VA_QUIET_WAIT (seconds to wait for quiet, 40).
---skip-quiet exists only for a fixture root (FAULT_VA_DIAG_ROOT set to a non-live tree) and
-refuses on the live tree.
+Env: FAULT_VA_DIAG_ROOT (default bench/fault-va/out/diag), FAULT_VA_DIAG_BOOT (harness path),
+FAULT_VA_BUSY_MARKER (fixture only: a file that forces "not quiet"), FAULT_VA_BOOT_TIMEOUT,
+FAULT_VA_RUN_TIMEOUT.  --skip-quiet and FAULT_VA_BUSY_MARKER are refused on the live tree.
+The runner never signals a process and never runs another lane's stop script.
 USAGE
 }
 
@@ -102,6 +114,12 @@ while (($#)); do
     --run-stamp)
       (($# >= 2)) || die 2 '--run-stamp needs a value'
       RUN_STAMP=$2; shift 2 ;;
+    --boot-timeout)
+      (($# >= 2)) || die 2 '--boot-timeout needs seconds'
+      BOOT_TIMEOUT=$2; shift 2 ;;
+    --run-timeout)
+      (($# >= 2)) || die 2 '--run-timeout needs seconds'
+      RUN_TIMEOUT=$2; shift 2 ;;
     --skip-quiet) SKIP_QUIET=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) printf 'unknown argument: %s\n' "$1" >&2; usage >&2; exit 2 ;;
@@ -113,9 +131,14 @@ if [[ ! $BOOTS =~ ^[1-9][0-9]*$ ]] || ((BOOTS > 100)); then
 fi
 [[ $READS =~ ^[1-8]$ ]] || die 2 "bad --reads $READS (1..8)"
 [[ $RUN_STAMP =~ ^[A-Za-z0-9._-]+$ ]] || die 2 "bad --run-stamp $RUN_STAMP"
+[[ $BOOT_TIMEOUT =~ ^[1-9][0-9]*$ ]] || die 2 "bad --boot-timeout $BOOT_TIMEOUT"
+[[ $RUN_TIMEOUT =~ ^[1-9][0-9]*$ ]] || die 2 "bad --run-timeout $RUN_TIMEOUT"
 [[ -f $DIAG_BOOT ]] || die 2 "diag harness not found: $DIAG_BOOT"
 if ((SKIP_QUIET == 1)); then
   [[ $DIAG == "$LIVE_DIAG" ]] && die 2 "--skip-quiet is a fixture-only flag; the live tree must prove the box is quiet"
+fi
+if [[ -n $BUSY_MARKER ]]; then
+  [[ $DIAG == "$LIVE_DIAG" ]] && die 2 "FAULT_VA_BUSY_MARKER is a fixture-only switch; it is refused on the live tree"
 fi
 for kv in "${SETENV[@]}"; do
   [[ $kv == *=* ]] || die 2 "--set-env $kv is not KEY=VALUE"
@@ -152,9 +175,9 @@ else
   say "seed preflight: no seed_for() table in $DIAG_BOOT; each boot log is checked for distinct seeds"
 fi
 
-# ------------------------------------------------------------- box-quiet checks (never a sweep)
+# ------------------------------------------------------------- box-quiet checks (read only)
 # A strata-host --serve is found by EXACT argv identity in /proc, never by pgrep -f: the pattern
-# would sit in this command line too (four incidents on this box).
+# would sit in this command line too (four incidents on this box).  The runner never signals.
 host_serve_pids() {
   local d p a first base hit
   for d in /proc/[0-9]*; do
@@ -184,9 +207,18 @@ port_listeners() {
 QUIET_WHY=''
 box_quiet() {
   local hosts socks
+  QUIET_WHY=''
+  if [[ -n $BUSY_MARKER && -e $BUSY_MARKER ]]; then
+    QUIET_WHY="fixture busy marker $(cat "$BUSY_MARKER" 2>/dev/null)"
+    return 1
+  fi
+  # --skip-quiet is the fixture-only switch (refused on the live tree): a stub never boots, so
+  # the live box's port/process state is not this run's business.
+  if ((SKIP_QUIET == 1)); then
+    return 0
+  fi
   hosts=$(host_serve_pids)
   socks=$(port_listeners)
-  QUIET_WHY=''
   if [[ -n $hosts ]]; then
     QUIET_WHY="strata-host --serve is running: $(printf '%s' "$hosts" | tr '\n' ' ')"
     return 1
@@ -198,39 +230,22 @@ box_quiet() {
   return 0
 }
 
-stop_cmd_args() {
-  # W8-A-pp-r0 -> WINDOW ARM BOOT REP (port_ab_stop.sh's four positional arguments)
-  local key=$1 win arm boot rep
-  IFS=- read -r win arm boot rep <<< "$key"
-  [[ -n ${win:-} && -n ${arm:-} && -n ${boot:-} && -n ${rep:-} ]] \
-    || die 2 "FAULT_VA_STOP_KEY '$key' is not WINDOW-ARM-BOOT-rREP (port_ab_stop.sh's arguments)"
-  printf '%s\n%s\n%s\n%s\n' "$win" "$arm" "$boot" "${rep#r}"
-}
-
-ensure_quiet() {
-  local why=$1 i a
-  box_quiet && return 0
-  if ((SKIP_QUIET == 1)); then
-    say "quiet check skipped (fixture root) although: $QUIET_WHY"
-    return 0
+print_busy_pids() {  # $1 the boot's run log (may be empty)
+  local log=$1
+  say "STOP: the box is not quiet: $QUIET_WHY"
+  if [[ -n $log && -f $log ]]; then
+    say "  pids recorded in that boot's run log ($log):"
+    grep -a -E 'boot child pid [0-9]+|engine pid [0-9]+|(TERM|KILL) (server|engine|helper) [0-9]+' "$log" \
+      2>/dev/null | tail -6 | sed 's/^/    /' || true
   fi
-  say "$why: box is NOT quiet - $QUIET_WHY"
-  local -a sargs=()
-  while IFS= read -r a; do sargs+=("$a"); done < <(stop_cmd_args "$STOP_KEY")
-  say "running the on-disk stop script once: $STOP_SH ${sargs[*]}"
-  show_cmd bash "$STOP_SH" "${sargs[@]}"
-  bash "$STOP_SH" "${sargs[@]}" 2>&1 | sed 's/^/  /' || true
-  for ((i = 0; i < QUIET_WAIT; i++)); do
-    box_quiet && { say "quiet after $((i + 1))s"; return 0; }
-    sleep 1
-  done
-  die 1 "the box is still not quiet after ${QUIET_WAIT}s: $QUIET_WHY. Stop the pair by hand (never pkill -f) before a validation run"
+  say "  this runner signalled nothing. Stop the diagnostic pair through the harness's own"
+  say "  stop mode when it has one; never pkill -f / pgrep -f (the pattern matches the caller)."
 }
 
 # ------------------------------------------------------------------------------------ dry run
-print_boot_cmd() {  # $1 boot index, $2 log path
-  local log=$2
-  local -a cmd=(bash "$DIAG_BOOT" --run --fresh --guard off --reads "$READS")
+print_boot_cmd() {  # $1 log path
+  local log=$1
+  local -a cmd=(timeout "$BOOT_TIMEOUT" bash "$DIAG_BOOT" --run --fresh --guard "$GUARD" --reads "$READS")
   local kv
   for kv in "${SETENV[@]}"; do cmd+=(--set-env "$kv"); done
   printf '+'; printf ' %q' "${cmd[@]}"
@@ -243,7 +258,8 @@ dry_skeleton_md() {
   {
     printf '# Diagnostic validation %s (DRY RUN)\n\n' "$RUN_STAMP"
     printf 'Nothing was booted. This is the summary skeleton for %d boot(s) x %d read(s).\n\n' "$BOOTS" "$READS"
-    printf 'Stop-on-fault: %s. Harness: %s\n\n' "$stop" "$DIAG_BOOT"
+    printf 'Stop-on-fault: %s. Guard: %s. Harness: %s\n\n' "$stop" "$GUARD" "$DIAG_BOOT"
+    printf 'Engine overrides (--set-env): %s\n\n' "${SETENV[*]:-none}"
     printf '| boot | reads fired | faults | faulted read | address | read tps | max RSS MiB | min avail MiB | max swap MiB | max VRAM MiB |\n'
     printf '| ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |\n'
     for ((k = 1; k <= BOOTS; k++)); do
@@ -256,8 +272,8 @@ dry_skeleton_md() {
 dry_skeleton_json() {
   local json=$1 stop
   if ((STOP_ON_FAULT)); then stop=true; else stop=false; fi
-  printf '{\n  "dry_run": true,\n  "run_stamp": "%s",\n  "harness": "%s",\n  "boots_requested": %d,\n  "reads_requested": %d,\n  "stop_on_fault": %s,\n  "boots": [],\n  "pooled": null\n}\n' \
-    "$RUN_STAMP" "$DIAG_BOOT" "$BOOTS" "$READS" "$stop" > "$json"
+  printf '{\n  "dry_run": true,\n  "run_stamp": "%s",\n  "harness": "%s",\n  "guard": "%s",\n  "env_overrides": "%s",\n  "boots_requested": %d,\n  "reads_requested": %d,\n  "stop_on_fault": %s,\n  "boots": [],\n  "pooled": null\n}\n' \
+    "$RUN_STAMP" "$DIAG_BOOT" "$GUARD" "${SETENV[*]:-}" "$BOOTS" "$READS" "$stop" > "$json"
 }
 
 if [[ $MODE == dry ]]; then
@@ -267,15 +283,10 @@ if [[ $MODE == dry ]]; then
     say "  box quiet now (no strata-host --serve, port $PORT free)"
   else
     say "  box NOT quiet now: $QUIET_WHY"
-    if ((SKIP_QUIET == 0)); then
-      sargs=()
-      while IFS= read -r a; do sargs+=("$a"); done < <(stop_cmd_args "$STOP_KEY")
-      show_cmd bash "$STOP_SH" "${sargs[@]}"
-      printf '  (run once before boot 1 when the box is not quiet, then wait up to %ss)\n' "$QUIET_WAIT"
-    fi
+    say "  a run would stop launching before boot 1, write the summary and print the pids"
   fi
   for ((k = 1; k <= BOOTS; k++)); do
-    print_boot_cmd "$k" "$LOGS/validate-$RUN_STAMP-boot$k-$(date +%Y%m%d-%H%M%S).log"
+    print_boot_cmd "$LOGS/validate-$RUN_STAMP-boot$k-$(date +%Y%m%d-%H%M%S).log"
   done
   dry_skeleton_md "$VALID/$RUN_STAMP.md"
   dry_skeleton_json "$VALID/$RUN_STAMP.json"
@@ -295,7 +306,9 @@ parse and report through exactly the same code.
 
   parse   one boot: run log + preserved engine log + that boot's driver records -> event JSON
   report  every event -> <run-stamp>.md and .json (per-boot table, pooled rate with Wilson
-          95 % interval, P(0 faults | 0.18) and P(0 faults | 0.10), read tps and memory)
+          95 % interval, P(0 faults | 0.18) and P(0 faults | 0.10), read tps, memory,
+          --set-env overrides, engine sha256 and guard state; a boot with lost evidence is
+          UNKNOWN and counted as failed)
 """
 import argparse
 import glob
@@ -345,6 +358,12 @@ def judge_in_window(rec):
 
 
 def record_for(records_dir, index, stamp, since):
+    """The newest cold<i> record for this boot.
+
+    Selection is by NAME (cold<i>-<stamp>) first, then by FILE MTIME >= boot start - not by
+    the record's own "ts" field, which the driver writes but no selector here uses.  A copied
+    or touched record therefore cannot be attributed to a later boot.
+    """
     patterns = []
     if stamp:
         patterns.append(os.path.join(records_dir, "*-cold%d-%s.json" % (index, stamp)))
@@ -400,29 +419,29 @@ def cmd_parse(args):
 
     engine_log = kept or args.engine_log_fallback or ""
     engine_text = read_text(engine_log) if engine_log else ""
-    engine_faults = len(FAULT.findall(engine_text))
+    engine_fault_lines = len(FAULT.findall(engine_text))
 
     lost_tail = summary is None
     if summary is not None:
         reads_fired = summary["reads_fired"]
-        fault_lines = summary["kernel_fault_lines"]
     else:
         reads_fired = max(afters) if afters else len(readlines)
-        fault_lines = engine_faults
 
-    # Which read faulted: the first "after read i" whose cumulative fault count grew.
-    faulted_read = None
+    # Count FAULTED READS, never fault lines: a GPU reset next to an access fault is two lines
+    # for one read, and a line count would push the rate above 1 and feed a negative variance
+    # into the Wilson square root.  The per-read deltas are exact.  Without them the engine-log
+    # line count is clamped to the reads that fired.
+    faulted_reads = []
     previous = 0
     for index in sorted(afters):
         current = afters[index]["kernel_fault_lines"]
-        if current > previous and current > 0:
-            faulted_read = index
-            break
+        if current > previous:
+            faulted_reads.append(index)
         previous = current
-    if faulted_read is None and fault_lines > 0 and afters:
-        last = max(afters)
-        if afters[last]["kernel_fault_lines"] > 0:
-            faulted_read = last
+    if not afters:
+        faulted_reads = list(range(1, min(engine_fault_lines, reads_fired) + 1))
+    faults = min(len(faulted_reads), reads_fired)
+    faulted_read = faulted_reads[0] if faulted_reads else None
 
     fault_address = None
     for line in engine_text.splitlines():
@@ -440,6 +459,8 @@ def cmd_parse(args):
 
     reads = []
     mem_rows = []
+    engine_shas = set()
+    engine_exes = set()
     for index in range(1, reads_fired + 1):
         rec = record_for(args.records_dir, index, stamp, args.since_epoch)
         wall_s = None
@@ -447,6 +468,10 @@ def cmd_parse(args):
         read_tps = prompt_tok = reused = None
         tps_why = "no driver record for this read"
         if rec is not None:
+            if rec.get("engine_sha256"):
+                engine_shas.add(rec["engine_sha256"])
+            if rec.get("engine_exe"):
+                engine_exes.add(rec["engine_exe"])
             wall_s = rec.get("wall_s")
             if wall_s is None and rec.get("walls"):
                 wall_s = sum(rec["walls"])
@@ -464,7 +489,26 @@ def cmd_parse(args):
             "prompt_tok": prompt_tok,
             "reused": reused,
             "tps_note": tps_why,
+            "faulted": index in faulted_reads,
         })
+
+    # Lost evidence is never "clean".  A lost tail with no fallback log, or a harness exit 3
+    # with no fault parsed, is UNKNOWN and counts as a failed boot.
+    unknown_why = ""
+    if lost_tail and not engine_log:
+        unknown_why = "lost tail with no fallback engine log"
+    elif lost_tail and not engine_text:
+        unknown_why = "lost tail and the fallback engine log is empty or unreadable"
+    elif args.rc == 3 and faults == 0:
+        unknown_why = "harness exit 3 (fault) but no faulted read could be parsed"
+    if unknown_why:
+        status = "unknown"
+    elif args.rc not in (0, 3):
+        status = "harness_error"
+    elif faults > 0:
+        status = "faulted"
+    else:
+        status = "clean"
 
     mem_summary = {}
     rss = [m["max_rss_mib"] for m in mem_rows if isinstance(m.get("max_rss_mib"), (int, float))]
@@ -487,20 +531,31 @@ def cmd_parse(args):
     if vram:
         mem_summary["max_vram_mib"] = vram
 
+    boot_tps = [r["read_tps"] for r in reads if isinstance(r["read_tps"], (int, float))]
+
     event = {
         "boot": args.boot,
         "log": args.log,
         "harness_rc": args.rc,
+        "status": status,
+        "unknown_why": unknown_why,
         "engine_log": engine_log,
         "lost_tail": lost_tail,
         "reads_fired": reads_fired,
-        "fault_lines": fault_lines,
+        "faults": faults,
+        "faulted_reads": faulted_reads,
+        "fault_lines": summary["kernel_fault_lines"] if summary else engine_fault_lines,
         "guard_lines": summary["guard_lines"] if summary else None,
         "faulted_read": faulted_read,
         "fault_address": fault_address,
         "seeds": [readlines.get(i) for i in range(1, reads_fired + 1)],
         "reads": reads,
+        "read_tps_mean": (sum(boot_tps) / len(boot_tps)) if boot_tps else None,
         "mem": mem_summary,
+        "engine_sha256": sorted(engine_shas),
+        "engine_exe": sorted(engine_exes),
+        "env_overrides": list(args.set_env or []),
+        "guard": args.guard,
         "notes": [] if not lost_tail else [
             "no closing summary in the run log (a lost tail); reads and faults taken from the "
             "per-boot engine log %s" % (engine_log or "<none>")],
@@ -509,18 +564,18 @@ def cmd_parse(args):
     with open(args.out, "w") as fh:
         json.dump(event, fh, indent=1, sort_keys=True)
         fh.write("\n")
-    print("parsed boot %d: reads %d, faults %d, lost tail %s"
-          % (args.boot, reads_fired, fault_lines, lost_tail))
+    print("parsed boot %d: reads %d, faults %d, status %s, lost tail %s"
+          % (args.boot, reads_fired, faults, status, lost_tail))
     return 0
 
 
 def wilson(faults, reads, z=1.959963984540054):
     if reads == 0:
         return None, None, None
-    p = faults / reads
+    p = min(max(faults / reads, 0.0), 1.0)
     denom = 1 + z * z / reads
     centre = (p + z * z / (2 * reads)) / denom
-    half = z * math.sqrt(p * (1 - p) / reads + z * z / (4 * reads * reads)) / denom
+    half = z * math.sqrt(max(p * (1 - p) / reads + z * z / (4 * reads * reads), 0.0)) / denom
     return p, max(0.0, centre - half), min(1.0, centre + half)
 
 
@@ -536,12 +591,13 @@ def cmd_report(args):
             events.append(json.load(fh))
 
     total_reads = sum(e["reads_fired"] for e in events)
-    total_faults = sum(e["fault_lines"] for e in events)
+    total_faults = sum(e["faults"] for e in events)
     rate, low, high = wilson(total_faults, total_reads)
     p018 = (1 - 0.18) ** total_reads
     p010 = (1 - 0.10) ** total_reads
 
-    tps = mean([r["read_tps"] for e in events for r in e["reads"]])
+    failed = [e for e in events if e["status"] in ("unknown", "harness_error")]
+    tps = mean([e["read_tps_mean"] for e in events])
     rss = [e["mem"]["max_rss_mib"] for e in events if "max_rss_mib" in e["mem"]]
     avail = [e["mem"]["min_avail_mib"] for e in events if "min_avail_mib" in e["mem"]]
     swap = [e["mem"]["max_swap_used_mib"] for e in events if "max_swap_used_mib" in e["mem"]]
@@ -549,18 +605,31 @@ def cmd_report(args):
     for e in events:
         for card, value in (e["mem"].get("max_vram_mib") or {}).items():
             vram[card] = max(vram.get(card, 0), value)
+    engine_shas = sorted({s for e in events for s in e.get("engine_sha256") or []})
+    engine_exes = sorted({s for e in events for s in e.get("engine_exe") or []})
 
-    harness_errors = [e["boot"] for e in events if e["harness_rc"] not in (0, 3)]
-
+    incomplete = bool(args.incomplete) or bool(args.reason) or total_reads == 0 or bool(failed)
     summary = {
         "dry_run": False,
+        "complete": not incomplete,
+        "incomplete_reasons": list(args.reason or []),
         "run_stamp": args.run_stamp,
+        "harness": args.harness,
+        "guard": args.guard,
+        "env_overrides": list(args.set_env or []),
+        "engine_sha256": engine_shas,
+        "engine_exe": engine_exes,
         "boots_requested": args.boots,
         "reads_requested": args.reads,
         "stop_on_fault": bool(args.stop_on_fault),
         "boots": events,
+        "failed_boots": [
+            {"boot": e["boot"], "status": e["status"],
+             "why": e["unknown_why"] or "harness exit %d" % e["harness_rc"]}
+            for e in failed],
         "pooled": {
             "boots_run": len(events),
+            "failed_boots": len(failed),
             "reads": total_reads,
             "faults": total_faults,
             "rate": rate,
@@ -572,37 +641,74 @@ def cmd_report(args):
             "min_avail_mib": min(avail) if avail else None,
             "max_swap_used_mib": max(swap) if swap else None,
             "max_vram_mib": vram or None,
-            "harness_error_boots": harness_errors,
         },
         "assumptions": [
             "Reads are treated as independent draws at one per-read rate. The measured rate "
             "rises with a read's position in its boot, so the pooled interval and the two "
             "probabilities below are approximations, not a per-position model.",
-            "A fault's read is the first 'after read i' line whose cumulative kernel fault "
-            "count grew; a lost-tail boot takes its counts from its per-key engine log.",
+            "Faults are FAULTED READS, never fault lines: the per-read 'after read i' deltas "
+            "are used, and a kernel reset line next to an access fault cannot push the rate "
+            "above 1.",
+            "Driver records are selected by the cold<i>-<stamp> name and FILE MTIME >= the "
+            "boot's start, not by the record's own ts field, so a copied or touched record "
+            "cannot be attributed to a later boot.",
+            "A boot with lost evidence (a lost tail and no fallback engine log, or harness "
+            "exit 3 with no fault parsed) is UNKNOWN, counted as a failed boot, never clean.",
+            "Distinct seeds make different corpora, but the generator's body is drawn from "
+            "random.Random(seed) with one draw order: same-ctx corpora share most body bytes "
+            "and differ in the head tag and the tail, so 'distinct seed' is not 'entirely "
+            "different content'.",
         ],
     }
 
     md = []
     md.append("# Diagnostic validation %s" % args.run_stamp)
     md.append("")
-    md.append("%d boot(s) requested x %d read(s); %d boot(s) ran, %d read(s) fired. "
-              "Stop-on-fault: %s." % (args.boots, args.reads, len(events), total_reads,
-                                      "on" if args.stop_on_fault else "off"))
+    md.append("**%s.** %d boot(s) requested x %d read(s); %d boot(s) ran, %d read(s) fired, "
+              "%d failed/unknown boot(s)."
+              % ("INCOMPLETE" if incomplete else "COMPLETE", args.boots, args.reads,
+                 len(events), total_reads, len(failed)))
     md.append("")
-    md.append("| boot | reads fired | faults | faulted read | address | harness rc | lost tail | "
-              "read tps | max RSS MiB | min avail MiB | max swap MiB | max VRAM MiB |")
-    md.append("| ---: | ---: | ---: | ---: | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |")
+    md.append("- Guard: %s (STRATA_PTR_GUARD is not set)" % args.guard)
+    md.append("- --set-env overrides: %s" % (", ".join(args.set_env) if args.set_env else "none"))
+    md.append("- Engine sha256 (from the records): %s"
+              % (", ".join(engine_shas) if engine_shas else "- (no record carried engine_sha256)"))
+    md.append("- Engine exe (from the records): %s" % (", ".join(engine_exes) if engine_exes else "-"))
+    md.append("- Harness: %s" % args.harness)
+    if args.reason:
+        md.append("- Incomplete because: %s" % "; ".join(args.reason))
+    md.append("")
+    if failed:
+        md.append("## Failed boots (never clean)")
+        md.append("")
+        for e in failed:
+            md.append("- boot %d: %s - %s" % (e["boot"], e["status"],
+                                              e["unknown_why"] or "harness exit %d" % e["harness_rc"]))
+        md.append("")
+    md.append("## Verdict")
+    md.append("")
+    if incomplete:
+        md.append("- **INCOMPLETE** - see the reasons above; the pooled figures cover only the "
+                  "evidence that survived.")
+    elif failed:
+        md.append("- **FAILED** - %d boot(s) had lost evidence or a harness error." % len(failed))
+    elif total_faults == 0:
+        md.append("- **No fault observed** in %d cold read(s) (guard off)." % total_reads)
+    else:
+        md.append("- **%d fault(s)** in %d cold read(s)." % (total_faults, total_reads))
+    md.append("")
+    md.append("| boot | reads fired | faults | faulted read | address | status | read tps | "
+              "max RSS MiB | min avail MiB | max swap MiB | max VRAM MiB |")
+    md.append("| ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | --- |")
     for e in events:
         mem = e["mem"]
         cards = mem.get("max_vram_mib") or {}
         card_text = ", ".join("%s %d" % (k, v) for k, v in sorted(cards.items())) or "-"
-        md.append("| %d | %d | %d | %s | %s | %d | %s | %s | %s | %s | %s | %s |" % (
-            e["boot"], e["reads_fired"], e["fault_lines"],
+        md.append("| %d | %d | %d | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            e["boot"], e["reads_fired"], e["faults"],
             "-" if e["faulted_read"] is None else e["faulted_read"],
-            e["fault_address"] or "-", e["harness_rc"],
-            "yes" if e["lost_tail"] else "no",
-            "-" if tps is None else "%.1f" % tps,
+            e["fault_address"] or "-", e["status"],
+            "-" if e["read_tps_mean"] is None else "%.1f" % e["read_tps_mean"],
             mem.get("max_rss_mib", "-"), mem.get("min_avail_mib", "-"),
             mem.get("max_swap_used_mib", "-"), card_text))
     md.append("")
@@ -623,7 +729,7 @@ def cmd_report(args):
     md.append("")
     md.append("## Speed and memory, beside the fault counts")
     md.append("")
-    md.append("- Read tps (mean of the reads that carry a judge line): %s"
+    md.append("- Read tps (pooled mean of the per-boot means): %s"
               % ("- (no judge line)" if tps is None else "%.1f tok/s" % tps))
     md.append("- max_rss_mib: %s; min_avail_mib: %s; max_swap_used_mib: %s"
               % (max(rss) if rss else "-", min(avail) if avail else "-", max(swap) if swap else "-"))
@@ -633,13 +739,6 @@ def cmd_report(args):
     else:
         md.append("- max VRAM per card: - (no record carried max_vram_mib)")
     md.append("")
-    if harness_errors:
-        md.append("## Harness errors")
-        md.append("")
-        md.append("Boot(s) %s exited 1/2/4 (a boot or flag failure, not a fault): %s"
-                  % (", ".join(str(b) for b in harness_errors),
-                     "; ".join(e["log"] for e in events if e["boot"] in harness_errors)))
-        md.append("")
     lost = [e["boot"] for e in events if e["lost_tail"]]
     if lost:
         md.append("Lost tails (no closing summary; result from the per-boot engine log): %s"
@@ -648,16 +747,17 @@ def cmd_report(args):
     per_read = []
     for e in events:
         for r in e["reads"]:
-            per_read.append("| %d | %d | %s | %s | %s | %s |" % (
+            per_read.append("| %d | %d | %s | %s | %s | %s | %s |" % (
                 e["boot"], r["index"], r["seed"] if r["seed"] is not None else "-",
                 "-" if r["wall_s"] is None else "%.1f" % r["wall_s"],
                 r["driver_rc"] if r["driver_rc"] is not None else "-",
-                "-" if r["read_tps"] is None else "%.1f" % r["read_tps"]))
+                "-" if r["read_tps"] is None else "%.1f" % r["read_tps"],
+                "yes" if r.get("faulted") else "no"))
     if per_read:
         md.append("## Per read")
         md.append("")
-        md.append("| boot | read | seed | wall s | driver rc | read tps |")
-        md.append("| ---: | ---: | ---: | ---: | ---: | ---: |")
+        md.append("| boot | read | seed | wall s | driver rc | read tps | faulted |")
+        md.append("| ---: | ---: | ---: | ---: | ---: | ---: | --- |")
         md.extend(per_read)
         md.append("")
 
@@ -667,11 +767,12 @@ def cmd_report(args):
         json.dump(summary, fh, indent=1, sort_keys=True)
         fh.write("\n")
     print("pooled: %d faults / %d reads (%.4f), Wilson 95%% [%.4f, %.4f], "
-          "P0@0.18=%.6f, P0@0.10=%.6f"
+          "P0@0.18=%.6f, P0@0.10=%.6f, failed boots %d, complete %s"
           % (total_faults, total_reads, rate if rate is not None else 0.0,
-             low if low is not None else 0.0, high if high is not None else 0.0, p018, p010))
+             low if low is not None else 0.0, high if high is not None else 0.0, p018, p010,
+             len(failed), not incomplete))
     print("wrote %s and %s" % (args.md, args.json))
-    return 0 if not harness_errors else 1
+    return 0 if (not incomplete and not failed) else 1
 
 
 def main():
@@ -685,6 +786,8 @@ def main():
     p.add_argument("--rc", type=int, required=True)
     p.add_argument("--since-epoch", type=float, default=0.0)
     p.add_argument("--engine-log-fallback", default="")
+    p.add_argument("--set-env", action="append", default=[])
+    p.add_argument("--guard", default="off")
     p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_parse)
     q = sub.add_parser("report")
@@ -692,7 +795,12 @@ def main():
     q.add_argument("--boots", type=int, required=True)
     q.add_argument("--reads", type=int, required=True)
     q.add_argument("--stop-on-fault", type=int, default=0)
-    q.add_argument("--events", nargs="+", required=True)
+    q.add_argument("--harness", default="")
+    q.add_argument("--guard", default="off")
+    q.add_argument("--set-env", action="append", default=[])
+    q.add_argument("--incomplete", type=int, default=0)
+    q.add_argument("--reason", action="append", default=[])
+    q.add_argument("--events", nargs="*", default=[])
     q.add_argument("--md", required=True)
     q.add_argument("--json", required=True)
     q.set_defaults(func=cmd_report)
@@ -716,29 +824,76 @@ newest_engine_log_since() {  # $1 marker file touched before the boot; prints on
 }
 
 EVENTS=()
+REASONS=()
+FINALIZED=0
 HARNESS_ERROR=0
 FAULTED=0
 BOOTED=0
+LAST_LOG=''
+RUN_DEADLINE=$(( $(date +%s) + RUN_TIMEOUT ))
+
+write_report() {  # $1 = incomplete flag (0/1)
+  local incomplete=$1 kv reason
+  local -a args=(report --run-stamp "$RUN_STAMP" --boots "$BOOTS" --reads "$READS"
+    --stop-on-fault "$STOP_ON_FAULT" --harness "$DIAG_BOOT" --guard "$GUARD"
+    --incomplete "$incomplete")
+  for kv in "${SETENV[@]}"; do args+=(--set-env "$kv"); done
+  for reason in "${REASONS[@]}"; do args+=(--reason "$reason"); done
+  args+=(--events "${EVENTS[@]}" --md "$VALID/$RUN_STAMP.md" --json "$VALID/$RUN_STAMP.json")
+  "$PY" "$HELPER" "${args[@]}"
+}
+
+# shellcheck disable=SC2329  # invoked by the EXIT/INT/TERM traps below
+finalize() {
+  local rc=$?
+  trap - EXIT INT TERM
+  if ((FINALIZED == 0)); then
+    FINALIZED=1
+    REASONS+=("the run exited early (status $rc) before its summary was written")
+    write_report 1 >/dev/null 2>&1 || true
+    printf '[%s] INCOMPLETE summary written on exit: %s\n' "$(date +%H:%M:%S)" \
+      "$VALID/$RUN_STAMP.md" >&2
+  fi
+  exit "$rc"
+}
+trap finalize EXIT
+trap 'REASONS+=("interrupted by SIGINT"); exit 130' INT
+trap 'REASONS+=("interrupted by SIGTERM"); exit 143' TERM
 
 for ((k = 1; k <= BOOTS; k++)); do
-  ensure_quiet "before boot $k"
+  if ! box_quiet; then
+    REASONS+=("before boot $k the box was not quiet: $QUIET_WHY")
+    break
+  fi
+  if (( $(date +%s) >= RUN_DEADLINE )); then
+    REASONS+=("whole-run timeout: --run-timeout ${RUN_TIMEOUT}s expired before boot $k")
+    break
+  fi
   bstamp=$(date +%Y%m%d-%H%M%S)
   log=$LOGS/validate-$RUN_STAMP-boot$k-$bstamp.log
   marker=$VALID/events/boot$k.start
   : > "$marker"
   boot_start=$(date +%s)
 
-  local_cmd=(bash "$DIAG_BOOT" --run --fresh --guard off --reads "$READS")
+  local_cmd=(timeout "$BOOT_TIMEOUT" bash "$DIAG_BOOT" --run --fresh --guard "$GUARD" --reads "$READS")
+  kv=''
   for kv in "${SETENV[@]}"; do local_cmd+=(--set-env "$kv"); done
   say "boot $k/$BOOTS: $(printf '%q ' "${local_cmd[@]}")"
   printf 'log: %s\n' "$log"
   "${local_cmd[@]}" > "$log" 2>&1
   rc=$?
   BOOTED=$((BOOTED + 1))
+  LAST_LOG=$log
   say "  harness exit $rc (log $log)"
 
+  timed_out=0
+  if ((rc == 124 || rc == 137)); then
+    timed_out=1
+    HARNESS_ERROR=1
+  fi
   if ((rc == 2)); then
     grep -a -E 'unknown argument|bad --|needs |REFUSING' "$log" | tail -3 | sed 's/^/  /' || true
+    REASONS+=("diag_boot.sh rejected the run flags (exit 2); see $log")
     die 2 "diag_boot.sh rejected the run flags (exit 2). The run is stopped: a flag is never dropped. See $log"
   fi
   if ((rc == 4)); then
@@ -750,9 +905,11 @@ for ((k = 1; k <= BOOTS; k++)); do
 
   fallback=$(newest_engine_log_since "$marker")
   event=$VALID/events/boot$k.json
-  if ! "$PY" "$HELPER" parse --log "$log" --records-dir "$RECORDS" --boot "$k" \
-      --reads "$READS" --rc "$rc" --since-epoch "$boot_start" \
-      --engine-log-fallback "$fallback" --out "$event"; then
+  parse_args=(parse --log "$log" --records-dir "$RECORDS" --boot "$k"
+    --reads "$READS" --rc "$rc" --since-epoch "$boot_start"
+    --engine-log-fallback "$fallback" --guard "$GUARD" --out "$event")
+  for kv in "${SETENV[@]}"; do parse_args+=(--set-env "$kv"); done
+  if ! "$PY" "$HELPER" "${parse_args[@]}"; then
     HARNESS_ERROR=1
     say "  WARNING: could not parse boot $k's files; the summary records what it can"
   fi
@@ -771,14 +928,25 @@ for ((k = 1; k <= BOOTS; k++)); do
     faults=${faults:-0}
   fi
   reads_done=$(sed -n 's/.*reads fired: \([0-9][0-9]*\).*/\1/p' "$log" | tail -1)
-  [[ -n $reads_done ]] || reads_done='?'
-  say "  boot $k result: reads $reads_done, faults ${faults:-?}$([[ -z $fallback ]] && echo ' (no preserved engine log; see the log)')"
+  if [[ -z $reads_done ]]; then reads_done='?'; fi
+  say "  boot $k result: reads $reads_done, kernel fault lines ${faults:-?}"
   if [[ ${faults:-0} =~ ^[0-9]+$ ]] && ((faults > 0)); then
     FAULTED=$((FAULTED + 1))
   fi
 
+  if ((timed_out == 1)); then
+    REASONS+=("boot $k exceeded --boot-timeout ${BOOT_TIMEOUT}s; no further boot was launched")
+    say "boot $k timed out; no further boot will be launched"
+    break
+  fi
   if ((HARNESS_ERROR == 1)); then
+    REASONS+=("boot $k did not complete cleanly (harness exit $rc); no further boot was launched")
     say "boot $k did not complete cleanly; writing the partial summary and stopping"
+    break
+  fi
+  if ! box_quiet; then
+    REASONS+=("after boot $k the box was not quiet: $QUIET_WHY")
+    say "boot $k left the box busy; no further boot will be launched"
     break
   fi
   if [[ ${faults:-0} =~ ^[0-9]+$ ]] && ((faults > 0 && STOP_ON_FAULT == 1)); then
@@ -787,18 +955,27 @@ for ((k = 1; k <= BOOTS; k++)); do
   fi
 done
 
-say "quiet check after the last boot"
-ensure_quiet "after the last boot" || HARNESS_ERROR=1
+# The summary goes to disk BEFORE the final quiet check can abort anything: a busy port at the
+# end must never cost a multi-hour run its figures.  The EXIT trap covers every other exit path.
+INCOMPLETE=0
+if ((BOOTED < BOOTS || ${#REASONS[@]} > 0)); then INCOMPLETE=1; fi
+report_rc=0
+say "writing the summary"
+write_report "$INCOMPLETE" || report_rc=1
+FINALIZED=1
+say "booted $BOOTED boot(s), $FAULTED faulted, summary: $VALID/$RUN_STAMP.md"
+if [[ -s $VALID/$RUN_STAMP.json ]]; then
+  complete=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["complete"])' "$VALID/$RUN_STAMP.json" 2>/dev/null || echo unknown)
+  say "  complete: $complete"
+fi
 
-"$PY" "$HELPER" report --run-stamp "$RUN_STAMP" --boots "$BOOTS" --reads "$READS" \
-  --stop-on-fault "$STOP_ON_FAULT" --events "${EVENTS[@]}" \
-  --md "$VALID/$RUN_STAMP.md" --json "$VALID/$RUN_STAMP.json" \
-  || HARNESS_ERROR=1
+if ! box_quiet; then
+  print_busy_pids "$LAST_LOG"
+  die 1 "the box is not quiet after the run: $QUIET_WHY. The summary is already written; stop the pair yourself (this runner signals nothing)"
+fi
 
-say "booted $BOOTED boot(s), $FAULTED faulted"
-say "summary: $VALID/$RUN_STAMP.md and $VALID/$RUN_STAMP.json"
-if ((HARNESS_ERROR == 1)); then
-  die 1 "a boot or the box check failed; the summary above records what was measured"
+if ((report_rc != 0)); then
+  die 1 "the summary is written but the run is incomplete or a boot failed; see $VALID/$RUN_STAMP.md"
 fi
 if ((FAULTED > 0 && STOP_ON_FAULT == 1)); then
   exit 3
