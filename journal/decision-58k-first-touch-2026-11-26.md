@@ -22,7 +22,8 @@ boot costs its full boot+leg time (~2 min at 144k, ~6 min at 58k) and is already
 | # | option | what it costs | effect on sample validity |
 |---|---|---|---|
 | **A** | **Accept it and budget for it** — declare one spare rep per arm on 58k windows | nothing to build; a 6-boot window becomes 8 | **clean.** Void boots are void, never quietly retried. The only change is planned cost |
-| **B** | **Prime with a seed-varied corpus** (a same-seed corpus is warm and useless): serve one throw-away cold 58k read, then the measured leg | +1 cold 58k read per boot (~4 min) | **viable, tested n=1**: with `seed=1730` the prime was genuinely cold (`58400 tokens = 0 reused`, 235,575 ms) and the measured `pp239k` read was cold too (`58423 tokens = 0 reused`, 292,168 ms), both fault-free in one boot. Against a 14 % per-boot rate that is consistent with priming, not proof of it — it needs several boots |
+| **B** | **Prime with a seed-varied corpus** (a same-seed corpus is warm and useless): serve one
+throw-away cold 58k read, then the measured leg | +1 cold 58k read per boot (~4 min) | **REFUTED 2026-11-26, n=4**: three boots were clean pairs, then the fourth faulted on the **second** cold read after its prime had already come through cold and clean (`0 reused`). A prime cannot absorb a risk that attaches to every cold read |
 | **C** | **Extend the env harness-wide** | re-pins all 87 configs | **bad.** It buys no measured 58k benefit (above) and it invalidates the byte-identical invariant every completed window's evidence relies on |
 | **D** | **Chase the mechanism** — the env is not it; the shape is | open-ended engine work | neutral; worth doing eventually, not to unblock measurement |
 
@@ -50,15 +51,32 @@ example if a fault ever lands on a non-pp239k corpus.
 
 ## Recommendation
 
-**B is back on the table (tested n=1); A is the no-work default; D2 explains the fault; C stays rejected.**
+**A is the answer. B is refuted by counterexample, D2 is costed out, C stays rejected, and the
+mechanism is now located rather than hunted.**
 
-Reasoning, briefly: **B** now has one clean boot behind it — a genuinely cold seed-varied 58k prime
-followed by a cold measured read, both fault-free — which is the mechanism that could remove the
-fault rather than budget for it; it needs a few more boots before anyone relies on it. **A** costs
-nothing and is honest, and remains the fallback for any window that must run today. **D2** is now
-implemented (`build_paired_prompt(seed=...)`, default frozen at 1729, all five corpora byte-identical)
-and is what makes B possible at all. **C** stays rejected: no measured 58k benefit, and it would
-invalidate every existing pin.
+**A** costs nothing and is honest: budget a spare rep per 58k arm. **B** is refuted, not merely
+unproven - across four boots its three clean prime/measured pairs were followed by a fault on the
+second cold read of a boot whose prime had already succeeded, so a prime cannot absorb a risk that
+attaches to every cold read. **D2** needs ~13.5 h of GPU for a decisive answer (above) and should
+run only if a fault ever lands on a corpus other than `pp239k`. **C** stays rejected.
+
+### Update 2026-11-26 15:40 - the fault is located
+
+Three diagnostic boots caught it in the act (details: `journal/fault-cause-2026-11-26.md`):
+
+* every faulting address is **inside the engine's own 32 GiB RAM-pool mapping** (`pool_bytes=`
+  `34359738368` exactly), at 14.3 / 21.7 / ~21.5 GiB into it;
+* at fault time that mapping is **Rss 32.00 GiB, Locked 32 GiB, AnonHuge 30.58 GiB, VmSwap 0** -
+  the pages are present and unevictable, so this is not the kernel taking them;
+* the pool store carries **no GPU registration at all**, so it is not a registration gap: the GPU
+  is dereferencing host memory that should only ever have been a copy *source*;
+* the trigger is **positional/cumulative** - runs faulted on the 4th, 4th and 3rd cold read of a
+  boot, and changing the seed order moved the fault earlier, so it is not the prompt.
+
+**Practical consequence for planning:** a 58k window can serve roughly two cold reads in a boot
+before the risk turns into a near-certainty, so batch a window as 2-3 reads per boot and expect a
+re-boot for anything longer. An env-gated pointer guard is being built to name the call site that
+hands the GPU a pool address.
 
 ## What is already in place for either choice
 
