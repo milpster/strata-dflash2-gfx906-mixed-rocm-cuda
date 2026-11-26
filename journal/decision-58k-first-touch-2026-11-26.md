@@ -22,18 +22,21 @@ boot costs its full boot+leg time (~2 min at 144k, ~6 min at 58k) and is already
 | # | option | what it costs | effect on sample validity |
 |---|---|---|---|
 | **A** | **Accept it and budget for it** — declare one spare rep per arm on 58k windows | nothing to build; a 6-boot window becomes 8 | **clean.** Void boots are void, never quietly retried. The only change is planned cost |
-| **B** | **Prime at the leg's own size**: serve one throw-away prefill of *the size being measured* at boot start, so the measured leg is a **second** read of that size. Keep a scheduled spare rep as the fallback | +1 prefill per boot (~4 min at 58k), no extra boot unless the prime itself faults | **good, and now evidence-backed**: ten cold 58k prefills in ONE boot were 10/10 clean (`b58_loop.sh`, one engine pid, 63 min), which is precisely "the second read of a size is safe". The prime must match the leg's size — a warmup at another size does not protect it, as W3s showed |
+| **B** | ~~Prime at the leg's own size~~ **withdrawn 2026-11-26** | **it cannot work**: a prime from the same corpus is necessarily **warm** (58,932 of 58,951 tokens reused — the generator emits one word stream per byte size), so it never performs the cold first read it was meant to absorb | n/a — a real prime needs a different word stream, i.e. a new generator seed and a new window (D2) | (`b58_loop.sh`, one engine pid, 63 min), which is precisely "the second read of a size is safe". The prime must match the leg's size — a warmup at another size does not protect it, as W3s showed |
 | **C** | **Extend the env harness-wide** | re-pins all 87 configs | **bad.** It buys no measured 58k benefit (above) and it invalidates the byte-identical invariant every completed window's evidence relies on |
 | **D** | **Chase the mechanism** — the env is not it; the shape is | open-ended engine work | neutral; worth doing eventually, not to unblock measurement |
 
 ## Recommendation
 
-**A now, B if a window must reach a fixed n, D later, C not at all.**
+**A now, D2 if you want the fault explained, C not at all. B is withdrawn.**
 
-Reasoning, briefly: A costs nothing and is honest; B is the mechanism that actually absorbs a
-first-touch fault, but only if the replacement boot is scheduled so the sample stays countable; C is
-the option that looks like a fix and is not; D is the real question (what does the first 58k read do
-that a 144k read does not) but it does not need answering to get usable 58k numbers.
+Reasoning, briefly: **A** costs nothing, is honest, and needs no new work — a void boot is void and
+the only change is planned cost. **B** was the attractive mechanism and the run of 2026-11-26 killed
+it: a prime from the same corpus is warm by construction, so it cannot absorb a cold first read.
+**D2** — a corpus with a genuinely different word stream, so a real prime or a clean size-vs-corpus
+test becomes possible — is the only route that could both explain and remove the fault; it is a new
+window plus a seed parameter, not a research project. **C** stays rejected: no measured 58k benefit,
+and it would invalidate every existing pin.
 
 ## What is already in place for either choice
 

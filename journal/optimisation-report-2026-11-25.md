@@ -407,13 +407,19 @@ is the **first read of a given context size within a boot**, which is why a warm
 size does not protect a leg that serves another. It also means the rates are per size — 58k at
 21–33 % of boots, 144k at ~4 % — not per boot.
 
-**And the second read of the same size is safe, which makes priming a real option.** The strongest
-evidence is a test that already ran: `b58_loop.sh` served **ten** cold 58k prefills inside **one**
-boot — one engine pid, 63 minutes, never respawned — and all ten were clean
-(`journal/userptr0-cold58k-2026-11-25.md`). That window's own caveat says it plainly: "a mechanism
-that only fires on first-touch after boot would be invisible here." It was right, and it is exactly
-the shape of the fix: if the risk belongs to the first touch of a size, then a throw-away read of
-*that same size* at boot start absorbs it and the measured leg becomes a second read.
+**What the ten-in-one-boot run actually shows: less than it looks.** `b58_loop.sh` served ten cold
+58k prefills inside one boot, all clean (`journal/userptr0-cold58k-2026-11-25.md`). That is
+consistent with "only the first read of a size is at risk" (ten reads, one risk, survived at 86 %)
+**and** with "the boot's first cold read is at risk, whatever its size" — both predict 10/10 at
+p ≈ 0.86. It separates nothing.
+
+**And "prime at the leg's own size" cannot work, which the attempted test established.** A prime
+built from the same corpus is served **warm** — 58,932 of 58,951 tokens reused in the run of
+2026-11-26 — because the generator emits **one word stream per byte size** (seed 1729, same draw
+order), so the "different" corpus shares its body byte for byte and the engine matches the prefix.
+A warm prime is not a cold first read and cannot absorb the risk it was meant to absorb. In that
+same boot the one **genuine** cold 58k read (`0 reused`, 294,738 ms) completed cleanly at
+198.2 tok/s — a single clean boot, which against a 14 % rate decides nothing.
 Across the whole box the same asymmetry shows: 12 faults on the order of 76 boots, but only
 **2 in 213 completed requests (0.9 %)**.
 
