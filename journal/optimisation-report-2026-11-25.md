@@ -369,7 +369,7 @@ any more, except where the "waits on" column says so.
 | A3 | TG at 2,048 tokens (`W3t`) | contract + runner done; cap reaches 2048, floor still 1000 | pinning the `W3t` keys, then prod down |
 | A4 | 144k noise floor | runner done and guarded | the `W5` window must be declared, then prod down |
 | A5 | B short shapes to n=3 | runner done and guarded | the `W2b` window must be declared, then prod down |
-| A6 | **58k measurement** — *unblocked 2026-11-26*: `W8` declares the promoted `HSA_USERPTR_FOR_PAGED_MEM=0` on both arms, and one proving boot ran the 58k leg **exit 0 with 0 faults**, giving a cold 58k prefill at **251.3 tok/s** and a TG rate of **1,201 generated at 24.8 tok/s** (request 2) | ready — 6 boots, ~1.8–2.2 h | operator ratification of the env (scoped to W8 only; no existing pin moved) |
+| A6 | ~~58k measurement~~ **done 2026-11-26 (W8)**, 6 boots | the env halves the fault rate but does not remove it: **2 of 6 boots faulted** against 4 of 7 without it. The clean pairs give a real 58k rate — prefill **A 247.1/247.7, B 242.5/245.1** (≈ level), TG **A 1,201 @ 24.7–24.8, B 1,536 @ 27.8–27.9** (B ≈ +12 %, and B reaches the cap where A stops at 1,201) | done | the fault is **reduced, not fixed**, by the production env at this shape — which is a new and specific finding about the TG form (1,536-token generation) that the 32-token spans legs never exercised |
 | A7 | `STRATA_EXPERT_I8=0` / `--no-trim-stage-weights` | blocked | a declared window variant (the existing `VARIANTS` mechanism), then prod down |
 | — | **W4 cells 3–4** | **done 2026-11-26** | — |
 | — | **W3s span pair** | **done, but no claim leg** — A r1 faulted, B r1 was refused by the gate | a re-run, which waits on A6 |
