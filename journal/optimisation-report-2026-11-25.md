@@ -246,10 +246,19 @@ ANALYSIS):
 | pool hugepage opt-in | absent | `STRATA_POOL_NOHUGEPAGE=1` | B-only; static diff dismisses it because `resident_pairs=0` in that window |
 | spill tier | absent (flag not implemented) | `--conversation-spill-mib 0` | structural |
 
-**The kernel direction is unknown, not a B handicap.** The static diff says so explicitly, and
-B's own header claims int8 beats MMQ by 1.10–1.35×. Combined with the legs above, the honest
-statement is: **the engine's prefill contribution at 144k is not measurable from W2**, because
-memory state moves the rate by ~9 % and the engine by ≤2.3 % in the one clean pairing.
+**Measured 2026-11-26 (W6): the kernel direction is in B's favour, and it is a few percent.**
+Disabling B's own int8 kernels (so it takes the FP16 path, the pass criterion being the boot line
+changing from `48 of 48 layers on the int8 kernels` to `48 of 48 layers on the FP16 path`) costs:
+
+| shape | W6 FP16 path | B normal int8 | cost |
+|---|---|---|---|
+| pp2k | 79.0 (78.7, 79.2) | 84.4 | **−6.5 %** |
+| pp8k | 178.2 (177.3, 179.2) | 182.4 | **−2.3 %** |
+| dec144k | 232.6 (231.9, 233.2) | 251.3 | **−7.5 %** |
+
+So B's int8 kernels are worth 2–7.5 % over the FP16 fallback, which is a real axis and it favours
+B. It also retires the last version of the "B pays a kernel handicap" idea: B is not handicapped by
+its kernels, it is helped by them, and the FP16 path A uses is the slower one.
 
 **And the two axes predict the wrong sign anyway.** B has better coverage (52.0 % → 60.4 %) and
 more resident experts, so both axes predict B ≥ A at long context — yet B does not win there.
@@ -305,7 +314,7 @@ Three conclusions, and they remove three earlier suspects:
 | 3 | **A `max_tokens 2048` leg** — **run 2026-11-26, floor cleared, claim sample lost to the fault** | | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule. The 2,048 cap works — the warmup boot generated **1,536 tokens at 30.6 tok/s**, the first legitimate TG measurement on this box — but **both claim boots then hit the XDMA GPU fault** at 58k, so there is still no claim-sample TG rate | done | the cap is proven; the 58k shape is not measurable until `HSA_USERPTR_FOR_PAGED_MEM=0` reaches the harness configs |
 | 4 | ~~Establish the 144k noise floor~~ **done 2026-11-26 (W5)** | 4 claims/arm interleaved in a 1.9–2.2 GiB band: A 256.20 (spread 2.07 %), B 251.30 (1.27 %), delta −1.91 % **inside A's noise** | done | **no arm effect at 144k**, and both arms are ~20 % below W2's rates at *lower* swap — so the box/session state, not memory, sets the absolute level |
 | 5 | ~~3 more B short boots~~ **done 2026-11-26 (W2b)** | B is now n=3 on pp2k/pp8k and 2 v 2 on ttft3, interleaved with A in one session. **ttft3 is the one equal-count shape: A 23.16 s against B 15.66 s, −32.40 %**, with ranges 23.14–23.18 and 15.64–15.67 — the tightest and largest effect in the whole dataset. pp2k/pp8k read B faster (≈84/182 against A's ≈72/161) but their counts are unequal (A=4, B=3) because one B boot was killed by a GPU reset, so the runner refuses to print a delta there | done | **B's short-shape and TTFT advantage is real and reproducible**; the pp2k/pp8k *sizes* remain descriptive |
-| 6 | **`STRATA_EXPERT_I8=0` on B, at 2k/8k and 144k** | isolates the kernel axis; pass criterion is the `48 of 48 layers` line changing | 2 boots, no build | the kernel half |
+| 6 | ~~`STRATA_EXPERT_I8=0` on B~~ **done 2026-11-26 (W6, `--check` PASS)** | the knob bound — the boot line changed from `48 of 48 layers on the int8 kernels` to `48 of 48 layers on the FP16 path` — and the FP16 fallback costs **pp2k −6.5 %, pp8k −2.3 %, dec144k −7.5 %** against B's normal int8 path | done | **B's own int8 kernels are genuinely faster than the FP16 path**, by 2–7.5 % depending on shape. So the kernel axis is real and in B's favour, and it does not explain A's advantage anywhere |
 | 7 | **`--no-trim-stage-weights` on B, at 144k** | isolates the residency axis, which matters at long context — not at 2k where it cannot show | 1 boot, no build | the residency half |
 | 8 | ~~Helper swap leg~~ **closed — not worth a boot** | the two helpers are protocol-compatible (`kProtoVersion=2`, the wire headers byte-identical across lineages, no rebuild needed), and their telemetry on the same 144k shape is indistinguishable: identical 6.83 GiB fill, **0 timeouts, 0 CPU fallbacks** on all four legs, and prompt claims of 0.0996 % (A) vs 0.1392 % (B) of expert rows. A helper bounded at ≤0.14 % cannot explain a −26.8 % pairing penalty | a 3-boot check exists (~40 min) and its expected result is a null | nothing worth deciding |
 
