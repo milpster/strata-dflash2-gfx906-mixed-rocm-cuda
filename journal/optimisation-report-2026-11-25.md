@@ -107,15 +107,27 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
    `--server-arm` was never passed. `w4_finish.sh` now derives the server arm from the
    window's schedule (commit `f3ae1a25dd`), the two cross cells were re-run on 2026-11-26 at
    swap 0, and item 1 above is the result. The old claim is withdrawn; the new one is measured.
-5. **The inter-turn gap is the conversation RE-READ, measured on 2026-11-26 with the engine's
-   own trace.** A costs 7.46/7.19 s per turn against B's 3.83/3.92 s, and the engine's own terms
-   say why: the per-turn "read N tokens (batched)" step is **6,162/6,073 ms for A and
-   2,764/2,657 ms for B**. The A−B difference on that one step (3,398/3,416 ms) is essentially the
-   whole client-side gap, while window processing (~100–200 ms) and checkpoint save (0–9 ms) are
-   noise. So the cost is the engine re-reading the conversation prefix at ~2.2× B's rate — not
-   checkpointing, not eviction, and **not** a disk restore: no W2 engine log contains a
-   conversation-cache restore line, and this trace shows the prefix being read batched, i.e. from
-   cache.
+5. **The inter-turn gap is one FIXED charge per prefill run — not a slower re-read (corrected
+   2026-11-26).** A costs 7.46/7.19 s per turn against B's 3.83/3.92 s, and the engine's trace
+   locates it on one step: `read N tokens (batched)` takes **6,162/6,073 ms on A against
+   2,764/2,657 ms on B**, while windows (~100–200 ms) and checkpoint save (0–9 ms) are noise.
+   **But N is 94 and 113, not 2,052** — 2,052 is the *reused* count, and the earlier text read the
+   reused count as the read count. Fitting every batched read in the four legs (24 reads, three
+   sizes) separates a constant from a per-token term:
+
+   | arm | fit: ms = fixed + k × tokens | at 94 tok | at 2,052 tok |
+   |---|---|---|---|
+   | A | **5,043 + 10.38** × tokens | 6,019 | 26,346 |
+   | B | **1,749 + 9.90** × tokens | 2,680 | 22,069 |
+
+   So A pays **3,294 ms more of fixed cost** and only **0.48 ms/token** more. The fixed term is
+   **77 % of the A−B gap at 2,052 tokens and 99 % of it at 94**. The prefix is never re-read
+   (`2052 reused`); what costs seconds is the compute of the *fresh suffix*, which below the
+   1,024-token stream floor is a staged walk whose cost saturates near 100 tokens — 94 tokens
+   already route ~84 % of each layer's expert set, so it cannot be amortised over so short a read.
+   Not checkpointing, not eviction, and **not** a disk restore (no W2 engine log carries a
+   conversation-cache restore line). Which kernel path makes A's fixed charge 3.3 s larger is the
+   open question at §6 row 9.
 6. **Both remaining engine axes favour B, and both are now measured rather than assumed.**
    W6 disabled B's own int8 kernels (the pass criterion being the boot line changing to the FP16
    path): it costs B **−6.5 % on pp2k, −2.3 % on pp8k, −7.5 % at 144k**. W7 gave B arm A's larger
@@ -205,10 +217,38 @@ strata trace: admission of slot N: drain <ms>, prompt <ms> (read <ms>, windows <
   slot copy <ms>, slot freed <ms>, checkpoint copy <ms>
 ```
 
-None of the twelve W2 boots had it set (`grep -c 'strata trace:'` = 0 in every log), which is
-why the gap is unattributed. **One ttft3 pair with `STRATA_TRACE=1` turns the 6.9 s vs 3.6 s
-question into a named term** — evict, sync, save, windows, or "rest" — at the cost of two boots
-and no build. That is rank 1 precisely because it is the cheapest decisive measurement left.
+None of the twelve W2 boots had it set (`grep -c 'strata trace:'` = 0 in every log), which is why
+the gap was unattributed. **It was run on 2026-11-26 and it names the term — but not the one this
+section expected.** Windows are ~100–200 ms and checkpoint saves 0–9 ms on both arms, so eviction
+bookkeeping is not the gap; the whole difference sits on `read N tokens (batched)`, the compute of
+the fresh suffix. That step is 6,162/6,073 ms on A against 2,764/2,657 ms on B.
+
+**The gap is a constant, not a rate.** The trace prints the number of tokens that step read, and it
+is **94 and 113**, not 2,052: 2,052 is the *reused* count on the `prompt … = 2052 reused + 99 read`
+line that follows. Fitting all 24 batched reads in the four legs (three sizes: ~94, 113, 2,052):
+
+| arm | fit ms = fixed + k × tokens | at 94 tok | at 2,052 tok | per-token, k |
+|---|---|---|---|---|
+| A | **5,043 + 10.38** × tokens | 6,019 ms | 26,346 ms | 10.38 ms |
+| B | **1,749 + 9.90** × tokens | 2,680 ms | 22,069 ms | 9.90 ms |
+
+A's per-token cost is within **4.6 %** of B's; it pays **3,294 ms more of fixed charge**. That fixed
+term is 77 % of the A−B gap at 2,052 tokens and 99 % at 94, and it is what the 3.6 s client-side
+inter-turn gap and the −32.4 % turn-1 TTFT are made of. Two consequences:
+
+* **"A re-reads the prefix 2.2× slower" is withdrawn.** Nothing re-reads the prefix — both arms
+  report `2052 reused`, and neither log carries a conversation-cache restore line. The 2.2× ratio
+  is real only between the *94-token* reads, and it is a ratio of largely constant costs.
+* **A constant charge per prefill run cannot be amortised by a longer read**, which is why A loses
+  most on short turns (TTFT, inter-turn) and least on the 144k prefills, where 3.3 s is 1.3 %.
+
+**Why a fixed charge is physically plausible:** below the 1,024-token stream floor both engines take
+the same staged walk, and a 94-token chunk already routes ~84 % of each layer's expert set (K=10,
+512 experts; 1 − (1 − 10/512)^94 ≈ 0.84). The charge is therefore (distinct experts per layer) ×
+(per-expert cost) — saturated by ~100 tokens, i.e. independent of read length. **What differs is the
+kernels used on that walk**, and that is where the candidate cause sits: see §6 row 9. The
+discriminating measurement is not another boot of A but `STRATA_EXPERT_I8=0` on B at the short
+shape, since W6 already showed the knob binds.
 
 **Do not** raise the ceiling on faith. The drop message prints resident bytes *after* eviction
 (`src/program/generate.cpp:13497-13516`), so "294 + 375 MiB against 512" is not a working set;
@@ -336,6 +376,9 @@ Three conclusions, and they remove three earlier suspects:
 | 6 | ~~`STRATA_EXPERT_I8=0` on B~~ **done 2026-11-26 (W6, `--check` PASS)** | the knob bound — the boot line changed from `48 of 48 layers on the int8 kernels` to `48 of 48 layers on the FP16 path` — and the FP16 fallback costs **pp2k −6.5 %, pp8k −2.3 %, dec144k −7.5 %** against B's normal int8 path | done | **B's own int8 kernels are genuinely faster than the FP16 path**, by 2–7.5 % depending on shape. So the kernel axis is real and in B's favour, and it does not explain A's advantage anywhere |
 | 7 | ~~`--no-trim-stage-weights` on B~~ **done 2026-11-26 (W7, `--check` PASS)** | the flag bound: dense residency moved from B's default **188 matrices / 1,474.17 MiB to 301 / 2,331.54 MiB**, exactly arm A's set. Holding A's larger residency **costs B ~11 %** at 144k: 222.8 and 225.4 tok/s against its normal 251.3 | done | **B's trim default is a gain, not a handicap** — the freed ~857 MiB buys expert cache slots that are worth more than the dense weights. The residency half of the pair delta is B's advantage |
 | 8 | ~~Helper swap leg~~ **closed — not worth a boot** | the two helpers are protocol-compatible (`kProtoVersion=2`, the wire headers byte-identical across lineages, no rebuild needed), and their telemetry on the same 144k shape is indistinguishable: identical 6.83 GiB fill, **0 timeouts, 0 CPU fallbacks** on all four legs, and prompt claims of 0.0996 % (A) vs 0.1392 % (B) of expert rows. A helper bounded at ≤0.14 % cannot explain a −26.8 % pairing penalty | a 3-boot check exists (~40 min) and its expected result is a null | nothing worth deciding |
+| 9 | **A's 3,294 ms fixed charge per prefill run** (rank 2) — measured 2026-11-26, source diff done | the fit in §3 says the gap is a constant, not a rate: A 5,043 + 10.38 × tokens against B 1,749 + 9.90 × tokens, so per-token differs 4.6 % and the fixed term is 77 % of the gap at 2,052 tokens and 99 % at 94. That constant is the −32.4 % TTFT penalty (item 7) and most of the inter-turn gap | **one boot**: `STRATA_EXPERT_I8=0` on B at the short shape (the knob binds — W6) | whether the largest measured effect in the dataset is a config fix or engine work |
+| 9b | **Candidate cause, unconfirmed**: the fork has no int8 expert prompt kernels and its fused int8 path is unreachable below the 1,024-token stream floor, so A dequantises each routed expert to FP16 with a 2-expert ring and a per-expert stream wait | the walk is identical on both arms (both run MMQ off), the kernels are not; per-expert dequant is the class of cost that saturates by ~100 tokens, i.e. is a constant | already covered by 9's single boot | **caveat, and the reason 9 is not closed:** W6 disabled B's int8 kernels and cost only 6.5 % at pp2k, where A's deficit is 19.4 %, so the int8 path cannot be the whole 3.3 s |
+| 10 | **The ~10 % of the decode gap the arena setting does not explain** | the arena cap recovered ~20–32 % of the −15.1 %; the remainder sits in the port server's own per-token work or its interaction with the helper, neither measured | 1 boot of the same W4 cell with the next candidate (server-side) | whether any of the pairing penalty is recoverable without touching the engine |
 
 **Done since the first draft:** the W4 2×2 ran with the derived `--server-arm` on 2026-11-26
 (cells at swap 0), which produced action 1 and replaced the earlier veto-only use of W4.
@@ -352,6 +395,8 @@ Three conclusions, and they remove three earlier suspects:
 | Report any W2 decode number as TG | 512–545 generated tokens against a 1,000 floor |
 | Raise `--conversation-cache-ram-mib` to 1 GiB | the working set is ≥784 MiB for two snapshots and five park per leg; and the snapshots are swappable host memory |
 | Chase mmq `built=` | both arms run mmq **off** (`env=0`) |
+| Read the trace's read count as the reused count | `read 94 tokens (batched)` is the **fresh suffix**; `2052` is the *reused* count on the following line. Treating 2,052 as the read produced a "2.2× re-read" claim that the fixed+linear fit refutes — the per-token cost differs by 4.6 % |
+| Attribute the A−B gap to the KV/prefix or a cache restore | the prefix is never re-read (`2052 reused` on both arms); no W2 log carries a conversation-cache restore line, and the cost sits on the fresh suffix's prefill |
 | Re-open THP, mlock or relief re-ranking | all three retracted with evidence (`journal/fault-investigation-corrections-2026-11-24.md`) |
 | Keep hunting the permission fault | fixed and promoted: `HSA_USERPTR_FOR_PAGED_MEM=0`, 10/10 clean cold 58k boots against a 4-in-9 baseline (P=0.003), `b7d46f9f80` |
 

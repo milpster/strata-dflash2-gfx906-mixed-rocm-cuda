@@ -91,6 +91,33 @@ once-suggested mechanism, "prime at the leg's own size", is refuted. See
 Any reader of the harness should take one lesson from four repeats of the same bug: **a leg's
 numbers come from that leg's recorded byte window, never from the tail of a shared, appended log.**
 
+### Rank 2 settled, and it was a mis-attribution in the report
+
+The largest measured effect in the dataset — A's −32.4 % turn-1 TTFT and a 3.5 s per-turn penalty —
+had been explained as "the engine re-reading the conversation prefix at ~2.2× B's rate". That is
+wrong, and the trace itself says so:
+
+| arm | fit over 12 batched reads: ms = fixed + k × tokens | at 94 tok | at 2,052 tok |
+|---|---|---|---|
+| A | **5,043 + 10.38** × tokens | 6,019 | 26,346 |
+| B | **1,749 + 9.90** × tokens | 2,680 | 22,069 |
+
+**The trace prints 94 and 113 tokens, not 2,052** — 2,052 is the *reused* count on the following
+`prompt … = 2052 reused + 99 read` line. Read correctly, per-token cost differs by **4.6 %** and A
+pays **3,294 ms more of fixed charge** per prefill run; the prefix is never re-read on either arm.
+The fixed term is 77 % of the gap at 2,052 tokens and 99 % at 94, which is why A loses most on short
+turns and least at 144k (3.3 s is 1.3 % there).
+
+Mechanism, still **unconfirmed static analysis**: below the 1,024-token stream floor both arms take
+the same staged walk, but A has no int8 expert prompt kernels and its fused int8 path is unreachable
+below the floor, so it dequantises each routed expert to FP16 with a 2-expert ring and a per-expert
+stream wait. A 94-token chunk already routes ~84 % of each layer's experts, so that cost saturates
+by ~100 tokens — a constant, as measured.
+
+**Caveat that keeps this open:** W6 disabled B's int8 kernels and cost only 6.5 % at pp2k, where
+A's deficit at the same shape is 19.4 %, so the int8 path cannot be the whole 3.3 s. One boot of
+`STRATA_EXPERT_I8=0` on B at the short shape separates the rest. Report §6 rows 9/9b.
+
 ## State at close (12:30)
 
 Prod **down** (0 engines, 0 supervisors, 458 MiB VRAM). **57 commits local, not pushed** (operator
@@ -103,5 +130,6 @@ W8), **87 pinned configs**, and every script used tonight is on disk and committ
 |---|---|
 | **push** | **operator** — withheld ("dont push rn"); 57 commits on `recovery-startup-watchdog` |
 | 58k fault: mode **A** (budget a spare rep) is the settled plan; nothing is waiting on a decision | none — the fork was costed and dissolved |
-| why A's re-read is 2.2× slower, and the ~10 % of the decode gap the allocator does not explain | engine work, unstarted; the report's rank 1 and 2 |
+| A's 3,294 ms fixed prefill charge: one boot of `STRATA_EXPERT_I8=0` on B at the short shape (report §6 row 9) | unstarted; the candidate cause is unconfirmed static analysis |
+| the ~10 % of the *decode* gap the arena cap does not explain | engine work, unstarted; report §6 row 10 |
 | W3t claim sample / W3s claim leg | would need fresh boots at 58k; per mode A those boots will sometimes be void |
