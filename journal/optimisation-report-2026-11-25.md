@@ -411,10 +411,21 @@ Three consequences, and they matter more than another env knob:
    *page cache*; they do not do it for the *first large transfer*, because a warmup that faults
    kills the boot instead of absorbing the risk.
 
+**The steady-state side is already measured, and it is small.** Across every engine log on the box
+**68 boots completed at least one request, 213 requests completed in total, and only 2 faults ever
+fired after a boot's first completion — 0.9 %.** Both of those two were the boot's first *58k* after
+it had already served 144k, i.e. the first touch of a size it had not served. So:
+
+| risk | rate |
+|---|---|
+| a boot's first large prefill | \~2 in 6 boots (33 %) with the production env |
+| any request after that | **2 / 213 = 0.9 %** |
+
 **What this does not say:** it does not identify the underlying mechanism, and it does not clear
 the env of value — the fault rate did fall (4 of 7 before, 2 of 6 with it at 58k). It says the unit
 of risk is a boot's first large prefill, which is why every per-boot statistic tonight was noisier
-than the within-boot ones.
+than the within-boot ones — and why a session with many boots pays a rate a session with few does
+not.
 
 ---
 
