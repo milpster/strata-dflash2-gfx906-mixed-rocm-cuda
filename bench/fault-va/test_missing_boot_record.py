@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""test_missing_boot_record.py - a missing boots/<key>.json is diagnosed as itself.
+"""test_missing_boot_record.py - no usable boot record is diagnosed as itself, by provenance.
 
-Bounded fix, 2026-11-26: --check W8 reported W8-A-pp-r0 (a WARMUP slot whose boot record had
-been quarantined) as a RESTART, because run/<key>.supervisor.json still held a high generation
-from earlier boots and the restart gate fired with no boot record to compare it against. A
-missing record is its own diagnosis, and its severity follows the slot's role:
-
-  warmup slot, record missing  -> WARNING naming the missing record (in no claim sample),
-                                  and the restart gate does not apply to that key;
-  claim slot,  record missing  -> HARD PROBLEM naming the missing record;
-  record present               -> every existing gate unchanged (restart, GPU fault, tuple...).
+Bounded fix, 2026-11-26 (second pass, after bench/fault-va/out/gate-review.md):
+  * a missing / unreadable boots/<key>.json is never reported as a RESTART;
+  * a CLAIM slot with no usable record is a HARD problem only when THIS tree booted the key
+    (run/<key>.supervisor.json or logs/<key>-boot.log exists) - a record lost after a real boot;
+    a claim key with no trace of a boot here is a RE-KEYED RECORD warning (the 2026-11-25 W4
+    metric re-scope was validated that way, and its legs are out of the claim sample anyway);
+  * a WARMUP/pilot/unscheduled slot with no record is a WARNING;
+  * the restart gate now compares the live generation against the record's own
+    final_generation (and the timestamp-scoped supervisor events), never the raw live
+    generation alone, so a key reused after its boot raises no false RESTART.
 
 Fixtures only: no boot is run, no GPU is touched, no evidence of a real window is written.
-The synthetic out/ lives under bench/fault-va/out/missing-boot-record/ (see --keep).
+The synthetic out/ lives under bench/fault-va/out/missing-boot-record/ (gitignored).
 """
 import contextlib
 import io
@@ -32,20 +33,42 @@ WARMUP = ("W1-A-pp-r0", "W1-B-pp-r0")
 CLAIM = ("W1-A-pp-r1", "W1-B-pp-r1")
 
 
-def build(case, *, drop=(), generation=None, events=None, log_extra=""):
-    """A W1-shaped out/ with records for the warmups and the claims; drop=() boot records."""
+def build(case, *, drop=(), corrupt=(), generation=None, final_generation=None,
+          events=None, log_extra="", boot_log=(), run_state=True):
+    """A W1-shaped out/ with records for the warmups and the claims.
+
+    drop=()      boot records to remove ("missing")
+    corrupt=()   boot records to truncate to an empty file ("unreadable")
+    generation=  live run/<key>.supervisor.json generation (dict or scalar)
+    final_generation=  what the boot record says the boot ended at (dict or scalar)
+    boot_log=()  keys with a logs/<key>-boot.log (evidence this tree booted them)
+    run_state=   False -> no run/<key>.supervisor.json anywhere (a re-keyed tree)
+    """
     root = OUT / case
     if root.exists():
         shutil.rmtree(root)
     for bkey in WARMUP + CLAIM:
         arm = bkey.split("-")[1]
         gen = generation.get(bkey) if isinstance(generation, dict) else generation
-        LEGS._fixture(root, bkey, arm, SHAPE,
-                      generation=gen,
+        fin = final_generation.get(bkey) if isinstance(final_generation, dict) else final_generation
+        LEGS._fixture(root, bkey, arm, SHAPE, generation=gen,
                       supervisor_events=events if gen else None,
                       log_extra=log_extra if bkey == CLAIM[0] else "")
+        if fin is not None:
+            path = root / "boots" / (bkey + ".json")
+            record = json.loads(path.read_text())
+            record["final_generation"] = fin
+            path.write_text(json.dumps(record))
+        if bkey in boot_log:
+            (root / "logs").mkdir(parents=True, exist_ok=True)
+            (root / "logs" / (bkey + "-boot.log")).write_text("boot log\n")
     for bkey in drop:
         (root / "boots" / (bkey + ".json")).unlink()
+    for bkey in corrupt:
+        (root / "boots" / (bkey + ".json")).write_text("")
+    if not run_state:
+        for path in (root / "run").glob("*.supervisor.json"):
+            path.unlink()
     return root
 
 
@@ -54,7 +77,11 @@ def run(case, **kw):
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         rc = LEGS.check(root, "W1")
-    return rc, buf.getvalue(), root
+    return rc, buf.getvalue()
+
+
+NOISE = ("boot record has no ended_epoch", "page_cache not collected",
+         "evidence kept as recorded")
 
 
 def show(name, rc, text, *, want_rc, want=(), forbid=()):
@@ -70,10 +97,8 @@ def show(name, rc, text, *, want_rc, want=(), forbid=()):
     for line in text.splitlines():
         if not line.startswith(("WARN:", "FAIL:", "VERDICT:")):
             continue
-        # the fixture's own noise (no ended_epoch, page_cache not collected) is not what a
-        # case is about; the diagnosis lines are printed whole
-        if line.startswith("WARN:") and "MISSING BOOT RECORD" not in line:
-            continue
+        if line.startswith("WARN:") and any(n in line for n in NOISE):
+            continue        # fixture noise, not what a case is about
         print("       | " + line)
     return ok
 
@@ -82,41 +107,65 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     results = []
 
-    # Case 1 - baseline: every record present, generation 1: no problems, exit 0.
-    rc, text, _ = run("case1-baseline-present")
-    results.append(show("case1 record present, gen 1 -> no problems",
-                        rc, text, want_rc=0, forbid=("FAIL:", "MISSING BOOT RECORD")))
-
-    # Case 2 - record present, generation 3 with supervisor events: still a RESTART.
-    rc, text, _ = run("case2-restart-present", generation=3,
-                      events="gen 3 recovering: helper did not attach\n")
-    results.append(show("case2 record present, gen 3 -> RESTART",
-                        rc, text, want_rc=1, want=("RESTART", "supervisor event(s)"),
-                        forbid=("MISSING BOOT RECORD",)))
-
-    # Case 3 - record MISSING on a WARMUP slot, run/ at generation 2: warning, no restart.
-    rc, text, _ = run("case3-warmup-missing", drop=WARMUP,
-                      generation={bkey: 2 for bkey in WARMUP},
-                      events="gen 2 recovering: helper did not attach\n")
-    results.append(show("case3 warmup record missing, gen 2 -> WARNING, exit 0",
-                        rc, text, want_rc=0, want=("WARN: W1-A-pp-r0: MISSING BOOT RECORD",
-                                                   "the tuple was checked from the log"),
-                        forbid=("FAIL:", "RESTART")))
-
-    # Case 4 - record MISSING on a CLAIM slot: hard problem naming the missing record, exit 1.
-    rc, text, _ = run("case4-claim-missing", drop=(CLAIM[0],))
-    results.append(show("case4 claim record missing -> HARD problem, exit 1",
+    # 1 - claim, record missing, this tree booted it (run/ state or a boot log): HARD, no
+    #     RESTART. Both claim records are gone, so the window holds 0 claim legs per arm and
+    #     there is no imbalance line either - the missing records are the only problem.
+    rc, text = run("case1-claim-missing-booted", drop=CLAIM,
+                   generation={bkey: 2 for bkey in CLAIM})
+    results.append(show("case1 claim missing + booted here -> HARD, no RESTART",
                         rc, text, want_rc=1,
-                        want=("FAIL: W1-A-pp-r1: MISSING BOOT RECORD",),
+                        want=("FAIL: W1-A-pp-r1: MISSING BOOT RECORD",
+                              "This tree booted this key",
+                              "engine-sha comparison was SKIPPED",
+                              "boot record missing"),
                         forbid=("RESTART",)))
 
-    # Case 5 - record present, GPU fault in the boot's own log segment: still a GPU fault.
-    rc, text, _ = run("case5-gpu-fault-present",
-                      log_extra="Memory access fault by GPU node-1 (Agent handle: 0x1)\n")
-    results.append(show("case5 record present + Memory access fault -> GPU FAULT",
+    # 2 - all four claim records missing, no run/ and no boot log (a re-keyed record set):
+    #     RE-KEYED RECORD warning, exit 0.
+    rc, text = run("case2-claim-missing-rekeyed", drop=CLAIM, run_state=False)
+    results.append(show("case2 claim missing + no boot here -> RE-KEYED warning, exit 0",
+                        rc, text, want_rc=0,
+                        want=("WARN: W1-A-pp-r1: MISSING BOOT RECORD",
+                              "RE-KEYED RECORD", "OUT of the claim sample"),
+                        forbid=("FAIL:", "RESTART")))
+
+    # 3 - warmup, record missing (run/ generation 2): WARNING, exit 0, no RESTART.
+    rc, text = run("case3-warmup-missing", drop=WARMUP,
+                   generation={bkey: 2 for bkey in WARMUP})
+    results.append(show("case3 warmup missing, gen 2 -> WARNING, exit 0",
+                        rc, text, want_rc=0,
+                        want=("WARN: W1-A-pp-r0: MISSING BOOT RECORD",
+                              "the tuple was checked from the log"),
+                        forbid=("FAIL:", "RESTART")))
+
+    # 4 - record present, live generation ABOVE the record's final_generation: RESTART stays.
+    rc, text = run("case4-restart-above-recorded",
+                   generation={bkey: 3 for bkey in CLAIM},
+                   final_generation={bkey: 1 for bkey in CLAIM})
+    results.append(show("case4 present + live gen 3 vs recorded 1 -> RESTART, exit 1",
+                        rc, text, want_rc=1,
+                        want=("RESTART", "the boot record's final_generation 1"),
+                        forbid=("MISSING BOOT RECORD", "RE-KEYED")))
+
+    # 5 - record present, live generation EQUAL to the record's: no restart (false positive gone).
+    rc, text = run("case5-generation-equal", generation={bkey: 3 for bkey in CLAIM},
+                   final_generation={bkey: 3 for bkey in CLAIM})
+    results.append(show("case5 present + live gen == recorded -> no restart, exit 0",
+                        rc, text, want_rc=0, forbid=("RESTART", "MISSING BOOT RECORD")))
+
+    # 6 - empty (corrupt) record file: UNREADABLE, not absent.
+    rc, text = run("case6-corrupt-record", corrupt=(WARMUP[0],))
+    results.append(show("case6 empty record -> UNREADABLE, not absent",
+                        rc, text, want_rc=0, want=("UNREADABLE BOOT RECORD",),
+                        forbid=("MISSING BOOT RECORD", "RESTART")))
+
+    # 7 - record present, GPU fault in the boot's own log segment: GPU FAULT stays.
+    rc, text = run("case7-gpu-fault-present",
+                   log_extra="Memory access fault by GPU node-1 (Agent handle: 0x1)\n")
+    results.append(show("case7 present + Memory access fault -> GPU FAULT, exit 1",
                         rc, text, want_rc=1,
                         want=("GPU FAULT", "GPU memory-access fault line(s)"),
-                        forbid=("MISSING BOOT RECORD", "RESTART")))
+                        forbid=("MISSING BOOT RECORD", "RE-KEYED", "RESTART")))
 
     print("")
     print(str(sum(results)) + "/" + str(len(results)) + " cases passed (fixtures in "

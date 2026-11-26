@@ -142,39 +142,105 @@ class W4CheckPassesOnReadTPS(unittest.TestCase):
         # and read_tps is the number that was judged, with the prefill rate present
         self.assertTrue(all(float(r[5]) > 0 for r in rows))
 
-    def test_a_missing_boot_record_is_diagnosed_as_itself_by_slot_role(self):
+    def test_missing_claim_record_after_a_real_boot_is_a_hard_problem(self):
         # 2026-11-26: W8-A-pp-r0 lost its boot record (a diagnostic run overwrote it and the
         # record was quarantined) while run/<key>.supervisor.json still held a high generation,
-        # so --check called it a RESTART. A missing record is now its own diagnosis and the
-        # restart gate does not apply to a key with no record to compare against:
-        #   * the WARMUP slot (W1-A-pp-r0, in no claim sample) is a WARNING naming the record;
-        #   * the CLAIM slot (W1-A-pp-r1, whose legs enter an arm's n) is a HARD problem.
-        # A re-keyed check (records re-keyed to W4, whose claim-slot keys have no boot records)
-        # therefore fails on its claim slots - the audit's rule, deliberately: a claim leg
-        # cannot be attributed to a boot this window recorded.
+        # so --check called it a RESTART. No usable record is now its own diagnosis and the
+        # restart gate does not apply to a key with no record to compare against.
+        # A CLAIM slot whose record was lost after a boot THIS tree ran is a HARD problem.
         with tmpdir() as root:
-            for key, arm in (("W1-A-pp-r0", "A"), ("W1-B-pp-r0", "B"),
-                             ("W1-A-pp-r1", "A"), ("W1-B-pp-r1", "B")):
-                LEGS._fixture(root, key, arm, "pp239k")
+            for key, arm in (("W1-A-pp-r1", "A"), ("W1-B-pp-r1", "B")):
+                LEGS._fixture(root, key, arm, "pp239k", generation=2)
                 (pathlib.Path(root) / "boots" / (key + ".json")).unlink()
-            # run/ still holds the pair's high generation for the warmup keys
-            run = pathlib.Path(root) / "run"
-            run.mkdir(parents=True, exist_ok=True)
-            for key in ("W1-A-pp-r0", "W1-B-pp-r0"):
-                (run / (key + ".supervisor.json")).write_text(json.dumps({"generation": 2}))
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 rc = LEGS.check(pathlib.Path(root), "W1")
         text = buf.getvalue()
         self.assertEqual(rc, 1, text)
-        self.assertIn("WARN: W1-A-pp-r0: MISSING BOOT RECORD", text)
-        self.assertIn("WARN: W1-B-pp-r0: MISSING BOOT RECORD", text)
         self.assertIn("FAIL: W1-A-pp-r1: MISSING BOOT RECORD", text)
         self.assertIn("FAIL: W1-B-pp-r1: MISSING BOOT RECORD", text)
+        self.assertIn("This tree booted this key", text)
+        self.assertIn("engine-sha comparison was SKIPPED", text)
+        self.assertNotIn("RESTART", text)
+
+    def test_a_missing_warmup_record_is_a_warning_not_a_failure(self):
+        # The warmup slot is in no claim sample, so its record can be lost without costing a
+        # measurement. Its live generation (2) must not read as a restart either.
+        with tmpdir() as root:
+            for key, arm in (("W1-A-pp-r0", "A"), ("W1-B-pp-r0", "B")):
+                LEGS._fixture(root, key, arm, "pp239k", generation=2)
+                (pathlib.Path(root) / "boots" / (key + ".json")).unlink()
+            for key, arm in (("W1-A-pp-r1", "A"), ("W1-B-pp-r1", "B")):
+                LEGS._fixture(root, key, arm, "pp239k")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = LEGS.check(pathlib.Path(root), "W1")
+        text = buf.getvalue()
+        self.assertEqual(rc, 0, text)
+        self.assertIn("WARN: W1-A-pp-r0: MISSING BOOT RECORD", text)
         self.assertIn("the tuple was checked from the log", text)
-        # the warmup keys' generation-2 history is NOT a restart any more
-        self.assertNotIn("W1-A-pp-r0: RESTART", text)
-        self.assertNotIn("W1-B-pp-r0: RESTART", text)
+        self.assertNotIn("RESTART", text)
+
+    def test_rekeyed_records_warn_and_do_not_fail(self):
+        # The 2026-11-25 metric re-scope was validated by filing W2's decode records under W4
+        # keys and getting a descriptive PASS (journal/port-ab-w4-read-metric-2026-11-25.md 3).
+        # Such a tree never booted the key (no run/ state, no logs/<key>-boot.log), so it is a
+        # RE-KEYED RECORD warning - not a hard problem, and not a silent PASS either: the legs
+        # are out of the claim sample and claim-n shows 0.
+        with tmpdir() as root:
+            for key, arm in (("W4-A-dec-r1", "A"), ("W4-B-dec-r1", "B")):
+                LEGS._fixture(root, key, arm, "dec144k", generated=513, second_reused=144405)
+                (pathlib.Path(root) / "boots" / (key + ".json")).unlink()
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = LEGS.check(pathlib.Path(root), "W4")
+        text = buf.getvalue()
+        self.assertEqual(rc, 0, text)
+        self.assertIn("WARN: W4-A-dec-r1: MISSING BOOT RECORD", text)
+        self.assertIn("RE-KEYED RECORD", text)
+        self.assertIn("OUT of the claim sample", text)
+        self.assertNotIn("FAIL:", text)
+
+    def test_the_restart_gate_compares_against_the_records_own_generation(self):
+        # The live run/<key>.supervisor.json generation is per KEY and cumulative, so it may
+        # only be read against the generation the boot recorded at its own end. A key reused
+        # after the boot (live 3, recorded 3) is NOT a restart; a boot that ended at 1 while
+        # the pair reached 3 DID restart.
+        def check_with(generation, recorded):
+            with tmpdir() as root:
+                for key, arm in (("W1-A-pp-r1", "A"), ("W1-B-pp-r1", "B")):
+                    LEGS._fixture(root, key, arm, "pp239k", generation=generation)
+                    path = pathlib.Path(root) / "boots" / (key + ".json")
+                    record = json.loads(path.read_text())
+                    record["final_generation"] = recorded
+                    path.write_text(json.dumps(record))
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    return LEGS.check(pathlib.Path(root), "W1"), buf.getvalue()
+
+        rc, text = check_with(3, 3)
+        self.assertEqual(rc, 0, text)
+        self.assertNotIn("RESTART", text)
+        rc, text = check_with(3, 1)
+        self.assertEqual(rc, 1, text)
+        self.assertIn("RESTART", text)
+        self.assertIn("final_generation 1", text)
+
+    def test_an_unreadable_record_is_not_reported_as_absent(self):
+        # An empty or corrupt boots/<key>.json has a different remedy (restore the file) from a
+        # missing one (re-boot). The diagnosis must say which.
+        with tmpdir() as root:
+            for key, arm in (("W1-A-pp-r0", "A"), ("W1-B-pp-r0", "B"),
+                             ("W1-A-pp-r1", "A"), ("W1-B-pp-r1", "B")):
+                LEGS._fixture(root, key, arm, "pp239k")
+            (pathlib.Path(root) / "boots" / "W1-A-pp-r0.json").write_text("")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = LEGS.check(pathlib.Path(root), "W1")
+        text = buf.getvalue()
+        self.assertEqual(rc, 0, text)
+        self.assertIn("WARN: W1-A-pp-r0: UNREADABLE BOOT RECORD", text)
+        self.assertNotIn("MISSING BOOT RECORD", text)
 
 
 if __name__ == "__main__":

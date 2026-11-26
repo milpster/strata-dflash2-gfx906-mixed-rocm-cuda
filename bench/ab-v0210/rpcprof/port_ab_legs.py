@@ -350,14 +350,45 @@ def page_cache_now():
             "ts": round(time.time(), 3)}
 
 
-def boot_json(out, key):
+def boot_record(out, key):
+    """(state, record) for boots/<key>.json: "present", "missing" or "unreadable".
+
+    Three states, because three remedies: present is the normal case; MISSING (no file) means
+    the boot never wrote its record or the record was moved away; UNREADABLE (the file exists
+    but is empty, not JSON, or not a JSON object) means a truncated/overwritten record, whose
+    remedy is to restore it, not to re-boot. Reporting a corrupt record as "absent" would send
+    the reader after the wrong thing, which is the whole defect this diagnosis exists for.
+    """
     path = pathlib.Path(out) / "boots" / (key + ".json")
     if not path.is_file():
-        return None
+        return "missing", {}
     try:
-        return json.loads(path.read_text())
-    except ValueError:
-        return None
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return "unreadable", {}
+    if not isinstance(data, dict) or not data:
+        return "unreadable", {}
+    return "present", data
+
+
+def boot_json(out, key):
+    """The boot record, or None when there is no usable one (see boot_record for why)."""
+    state, record = boot_record(out, key)
+    return record if state == "present" else None
+
+
+def booted_here(out, key):
+    """Did THIS tree boot this key? Run-state or boot log, not the boot record.
+
+    The discriminator between "this boot's record was lost" (a real failure) and "these are
+    records re-keyed from another window, which was never booted here" (a re-key, which is how
+    the 2026-11-25 W4 metric re-scope was validated). The boot record cannot be the
+    discriminator: boot_checks only runs for keys that already have leg records. A supervisor
+    state file or a boot log is written by the boot itself and outlives a moved record.
+    """
+    out = pathlib.Path(out)
+    return ((out / "run" / (key + ".supervisor.json")).is_file()
+            or (out / "logs" / (key + "-boot.log")).is_file())
 
 
 def next_boot_start(out, key, started):
@@ -584,7 +615,7 @@ def kernel_fingerprint(since, until):
 def boot_checks(out, key, rec):
     """Everything the boot lines and the boot record must prove, computed once per boot."""
     prefix = boot_prefix(rec)
-    record = boot_json(out, key) or {}
+    record_state, record = boot_record(out, key)
     boot_text = boot_log_text(rec, record)
     checks = {"key": key, "problems": [], "warnings": [], "tuple": None, "fill": None,
               "restart": None, "low": 0, "fs_slots": [], "cache_slots": None,
@@ -595,6 +626,8 @@ def boot_checks(out, key, rec):
               # whether a boot record exists at all: a leg with no boot record has no boot to
               # attribute it to, so it cannot enter a claim sample (sample_class)
               "record_present": bool(record),
+              # "present" / "missing" / "unreadable": a corrupt record is not an absent one
+              "record_state": record_state,
               # why this boot's legs cannot enter a CLAIM sample, one reason each. A boot that
               # restarted or faulted measured at least part of its legs on a recovering pair,
               # so its legs are DISCARDED (sample_class): not failed twice, but never counted
@@ -669,25 +702,46 @@ def boot_checks(out, key, rec):
 
     generation = supervisor_generation(out, key)
     events = supervisor_events(out, key, record)
-    restarts = (generation - 1) if isinstance(generation, int) and generation > 1 else 0
+    recorded = record.get("final_generation") if record else None
+    # THE LIVE GENERATION IS ONLY EVIDENCE AGAINST THE RECORD'S OWN. run/<key>.supervisor.json
+    # is per KEY and cumulative across every boot that ever reused it, so "generation 3" says
+    # nothing about one boot on its own. Two comparisons are attributable:
+    #   * the supervisor events, which supervisor_events scopes to [started_epoch, ended_epoch];
+    #   * the live generation against record["final_generation"], the generation the stop
+    #     script wrote at THIS boot's end (a boot reused afterwards raises no problem).
+    # With no final_generation recorded (an unbookended or historical record) the old
+    # generation-1 reading is kept, because nothing better exists - but it is the fallback,
+    # not the rule. The engine-log signal stays a trigger (it is read from the RECORD-SCOPED
+    # boot_log_text, so a line in it is this boot's), but it is NOT relied on for coverage:
+    # "pair supervisor:" matches 0 times in all 77 logs/*.engine.log (checked 2026-11-26), so
+    # it can only ever catch a wording that no current engine emits. The three signals are
+    # reported together so the console says which one fired.
+    if isinstance(recorded, int) and isinstance(generation, int):
+        generation_moved = generation != recorded
+        restarts = (generation - recorded) if generation_moved else 0
+    else:
+        generation_moved = isinstance(generation, int) and generation > 1
+        restarts = (generation - 1) if generation_moved else 0
     matches = len(re.findall(C.EXPECTED_LINES["restart"], boot_text))
-    checks["restart"] = {"generation": generation, "restarts": restarts,
-                         "supervisor_events": events, "engine_lines": matches}
-    # THE RESTART GATE NEEDS A BOOT RECORD TO READ. run/<key>.supervisor.json is written across
-    # every boot that reuses the key, so its generation is the PAIR's history, not this boot's:
-    # with boots/<key>.json present it can be compared against what the boot recorded (and the
-    # supervisor events / engine lines are scoped to that boot's own window). With no boot
-    # record there is nothing to compare against and no window to scope the events with, so a
-    # high generation is NOT evidence of a restart - it is just the last generation the pair
-    # reached. Firing here reported a QUARANTINED boot record as a restart (2026-11-26,
-    # W8-A-pp-r0, where a diagnostic run overwrote and then quarantined the record) and sent
-    # the reader after a restart that never happened. The missing record is diagnosed as
-    # itself below, by the role of its slot.
-    if record and (restarts or events or matches):
+    checks["restart"] = {"generation": generation, "recorded_generation": recorded,
+                         "restarts": restarts, "supervisor_events": events,
+                         "engine_lines": matches}
+    # THE RESTART GATE NEEDS A BOOT RECORD TO READ. With no boot record there is no
+    # final_generation to compare against and no window to scope the events with, so a high
+    # live generation is NOT evidence of a restart - it is just the last generation the pair
+    # reached. Firing there reported a QUARANTINED boot record as a restart (2026-11-26,
+    # W8-A-pp-r0, where a diagnostic run overwrote and then quarantined the record). The
+    # missing record is diagnosed as itself below, by the state of the record file and the
+    # role of its slot.
+    if record and (generation_moved or events or matches):
         checks["problems"].append(key + ": RESTART - boot contains a restart "
-                                  "(generation " + str(generation) + ", "
-                                  + str(len(events)) + " supervisor event(s), "
-                                  + str(matches) + " engine line(s))")
+                                  "(live generation " + str(generation) + ", "
+                                  + ("the boot record's final_generation " + str(recorded)
+                                     if isinstance(recorded, int)
+                                     else "the record carries no final_generation, so "
+                                          "generation-1 is used")
+                                  + ", " + str(len(events)) + " supervisor event(s) inside "
+                                  "the boot window, " + str(matches) + " engine log line(s))")
         checks["discard"].append("restart")
 
     # The low-VRAM warning count is a CONDITION count, so it is taken over THIS BOOT'S OWN
@@ -756,30 +810,62 @@ def boot_checks(out, key, rec):
                 + ", so a 'now' reading would describe this check and not the boot; the "
                   "boot-time reading is kept and the delta is left empty")
     else:
-        # A MISSING BOOT RECORD IS ITS OWN DIAGNOSIS. Three failures must never read alike:
-        # a missing record (this), a restart ("boot contains a restart", above) and a GPU fault
-        # ("N GPU memory-access fault line(s)"). The wording names all three so a reader of the
-        # console alone can tell which one they have.
-        # Severity follows the slot, because the two cases are not equivalent: a warmup slot
-        # (first-touch boot, in no claim sample) can lose its record without costing the
-        # window anything but context, so it is a WARNING; a claim slot's legs are part of an
-        # arm's n, and a claim leg with no boot record can never be shown to have run on a
-        # boot this window recorded - so it is a HARD problem.
+        # NO USABLE BOOT RECORD IS ITS OWN DIAGNOSIS. Four failures must never read alike:
+        # a missing record, an unreadable/corrupt record, a restart ("RESTART - ..." above) and
+        # a GPU fault ("GPU FAULT - ..." above). The wording names each so a reader of the
+        # console alone can tell which one they have - and a corrupt record is NOT reported as
+        # absent, because its remedy (restore it) is the opposite of a missing one's (re-boot).
+        #
+        # Severity: a claim slot's legs are part of an arm's n, and a claim leg with no usable
+        # record of its own boot cannot be attributed to a boot this window recorded. That is a
+        # HARD problem only when THIS tree actually booted the key (booted_here: a supervisor
+        # state file or the boot log the boot itself wrote) - i.e. the record was lost after a
+        # real boot. A claim key with no record and no trace of a boot here is a RE-KEYED
+        # record set (records from another window filed under this window's keys), which is
+        # how the 2026-11-25 W4 metric re-scope was validated: it is a labelled WARNING, not a
+        # failure. Its legs are already out of the claim sample (sample_class) and show as 0
+        # in claim-n, so nothing it measured can enter an arm's n either way.
         role = scheduled_role((parse_boot_key(key) or (None,))[0], key)
-        diagnosis = (key + ": MISSING BOOT RECORD - no boot record under boots/ (boots/"
-                     + key + ".json is absent, so the tuple was checked from the log instead). "
-                     "This is NOT a restart and NOT a GPU fault: the run/ generation is the "
-                     "pair's history, and without the boot record there is no boot window to "
-                     "compare it against, so the restart gate does not apply to this key.")
-        if role == "claim":
+        here = booted_here(out, key)
+        if record_state == "unreadable":
+            label = ("UNREADABLE BOOT RECORD - boots/" + key + ".json exists but is empty, not "
+                     "JSON, or not a JSON object, so its tuple, window and engine sha were all "
+                     "lost (this is NOT an absent record: restore the file, do not re-boot)")
+        else:
+            label = ("MISSING BOOT RECORD - no boot record under boots/ (boots/" + key
+                     + ".json is absent, so the tuple was checked from the log instead)")
+        tail = (" This is NOT a restart and NOT a GPU fault: the run/ generation is the pair's "
+                "history, and without the boot record there is no boot window to compare it "
+                "against, so the restart gate does not apply to this key."
+                " The leg<->boot engine-sha comparison was SKIPPED (engine_sha256 lives in the"
+                " boot record).")
+        if role == "claim" and here:
             checks["problems"].append(
-                diagnosis + " The window scheduled this slot as " + role + ", whose legs enter "
-                "an arm's claim sample, so a claim boot with no record of its own is a FAILURE.")
-            checks["discard"].append("missing boot record")
+                key + ": " + label + "." + tail + " This tree booted this key (run/" + key
+                + ".supervisor.json or logs/" + key + "-boot.log exists), so its record was "
+                "lost after the boot ran: a claim boot with no usable record of its own is a "
+                "FAILURE.")
+            checks["discard"].append("boot record " + record_state)
+        elif role == "claim":
+            checks["warnings"].append(
+                key + ": " + label + ". RE-KEYED RECORD: this tree did NOT boot this key (no "
+                "run/" + key + ".supervisor.json and no logs/" + key + "-boot.log), so these "
+                "are records filed under this window's keys without a boot here - the 2026-11-25"
+                " W4 metric re-scope was validated this way. Its legs are already OUT of the "
+                "claim sample (sample_class) and show as 0 in claim-n; nothing it measured "
+                "enters an arm's n." + tail)
+        elif role == "pilot":
+            checks["warnings"].append(
+                key + ": " + label + "." + tail + " This slot is the window's PILOT: its deltas"
+                " were frozen into the manifest and the claims reuse them, so their provenance "
+                "can no longer be shown from this tree - a WARNING, and a reason to re-check a"
+                " pilot before trusting a frozen delta.")
         else:
             checks["warnings"].append(
-                diagnosis + " The window scheduled this slot as " + role + " (in no claim "
-                "sample), so a missing record costs context, not a measurement: WARNING.")
+                key + ": " + label + "." + tail + " This slot is " + role + " (in no claim "
+                "sample), so no measurement is lost - but only the tuple, fill and cache-slot "
+                "gates came from the engine-log prefix: the GPU-fault scan covers this leg's "
+                "own byte slice, not the boot, and the restart gate is silent. WARNING.")
     return checks
 
 
@@ -924,7 +1010,9 @@ def sample_class(window, bkey, boot):
         return role, ("the window scheduled this boot as " + role
                       if role != "unscheduled" else "the window schedules no such boot")
     if not (boot or {}).get("record_present"):
-        return "discarded", "no boot record under boots/"
+        return "discarded", (("no boot record under boots/" if (boot or {}).get(
+            "record_state", "missing") == "missing" else
+            "unreadable boot record under boots/ (the file exists but is empty or not JSON)"))
     reasons = (boot or {}).get("discard") or []
     if reasons:
         return "discarded", boot["key"] + ": " + " + ".join(reasons)
