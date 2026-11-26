@@ -27,6 +27,24 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
    the fork engine loses ~15 % of its decode rate when the port's server drives it, and that is
    reproducible in a way the prefill numbers are not.
 
+
+   **The gap is a rate difference at equal work, which is what makes the arena hypothesis
+   credible.** Across all four of those legs the *work* is identical — 513 generated tokens and
+   378/431 draft accepts on request 0, 162 and 104/149 on request 1, 545 and 355/550 on request 2:
+
+   | leg | req 0 | req 1 | req 2 |
+   |---|---|---|---|
+   | A engine + v0215 (r1) | 30.1 tok/s | 24.7 | 28.7 |
+   | A engine + v0215 (r2) | 30.0 tok/s | 24.8 | 28.4 |
+   | A engine + port0218 (r1) | **25.5** | **21.8** | **24.9** |
+   | A engine + port0218 (r2) | **25.5** | **21.1** | **25.6** |
+
+   Same tokens, same accepts, same drafts offered: the port server costs a constant ~15 % of the
+   decode rate and changes nothing about the work performed. An allocator/arena difference is
+   precisely the class of cause that produces a constant factor with identical output, and it does
+   **not** explain the prefill instability in the same cell — which is a further reason to treat
+   the two measurements as separate questions.
+
    **Withdrawn: the −26.8 % prefill headline.** `W4-A-dec-r1` and `W4-A-dec-r2` are the *same*
    cell (A engine + port server) and they read 279.2 and 234.7 tok/s — 19 % apart, and the
    *slower* one is the clean-swap leg, the opposite of what the memory confound predicts. One
