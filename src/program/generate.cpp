@@ -1,4 +1,5 @@
 #include "strata/core/logit_bias.hpp"
+#include "strata/core/ptr_guard.hpp"
 // src/program/generate.cpp - P2.S6: `strata generate`.
 //
 // THE DRIVER, and the first program in this project that answers a question.  Everything below it is a
@@ -481,6 +482,10 @@ cudaError_t adapt_copy_h2d(void* dst, const void* src, size_t bytes, cudaStream_
     if (kernel && bytes % 16 == 0 && ((uintptr_t) src & 15) == 0 && ((uintptr_t) dst & 15) == 0) {
         void* dsrc = nullptr;
         if (cudaHostGetDevicePointer(&dsrc, const_cast<void*>(src), 0) == cudaSuccess && dsrc != nullptr) {
+            // Ptr guard: dsrc is the DEVICE address the copy_from_mapped kernel reads.
+            // LOSSLESS: a pool-range value here is never a legitimate host registration.
+            strata::core::ptr_guard_check(dsrc, "generate:adapt_copy_h2d.device_alias",
+                                          "cudaHostGetDevicePointer -> copy_from_mapped");
             strata::kernels::copy_from_mapped((float*) dst, (const float*) dsrc, (int64_t) (bytes / 4), (void*) st);
             return cudaGetLastError();
         }
@@ -502,6 +507,10 @@ int pin_blobs(std::vector<std::pair<uintptr_t, uintptr_t>> r, std::vector<void*>
     }
     r.resize(k + 1);
     for (const auto& [a, e] : r) {
+        // Ptr guard: a cudaHostRegister span is a host range made device-addressable.
+        // Expected host registration, but one that must never name pool bytes.
+        strata::core::ptr_guard_check_expected((const void*) a, "generate:pin_blobs.register",
+                                               "cudaHostRegister span");
         if (cudaHostRegister((void*) a, (size_t) (e - a), cudaHostRegisterReadOnly | cudaHostRegisterPortable) ==
             cudaSuccess)
             live.push_back((void*) a);

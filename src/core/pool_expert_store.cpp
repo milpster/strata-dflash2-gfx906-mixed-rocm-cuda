@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <system_error>
 #include <utility>
@@ -249,7 +250,16 @@ std::error_code PoolExpertStore::acquire(int64_t layer, int64_t expert,
                                   scratch_.size());
     };
 
-    return cache_.acquire(layer, expert, bytes, reader, out);
+    const std::error_code ec = cache_.acquire(layer, expert, bytes, reader, out);
+    if (!ec && out.valid() && ptr_guard_enabled()) {
+        // Ptr guard: the lease is a host pointer.  Known-host seam, capped; a
+        // line here is expected, and it is the pointer a caller can hand to a copy.
+        char detail[64];
+        std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld",
+                      (long long) layer, (long long) expert);
+        ptr_guard_check_expected(out.data(), "pool_store:acquire", detail);
+    }
+    return ec;
 }
 
 // ---- host range ------------------------------------------------------------

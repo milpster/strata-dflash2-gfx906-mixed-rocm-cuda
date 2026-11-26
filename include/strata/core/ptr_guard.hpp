@@ -1,24 +1,42 @@
 // include/strata/core/ptr_guard.hpp - opt-in pointer guard for the managed RAM pool.
 //
-// The pool store is one anonymous, mlocked host mapping.  A host pointer into
-// it that reaches a kernel as if it were a device address faults with "page not
-// present" on this box's gfx906:sramecc+:xnack-, which cannot retry.  This
-// module answers one question at the seams where a pointer becomes a device
-// pointer: does this value fall inside the pool's host range?
+// HOW TO READ A RUN (gfx906/HIP).  Device virtual addresses live in the process
+// address space, so a legitimate VRAM pointer - and the faulting address itself -
+// can numerically fall inside the pool's host range.  A TRUE HIT is therefore one
+// where pool_base + offset from a guard line EQUALS the address printed by
+// "Memory access fault ... on address 0x...".  A run that shows only the
+// expected handoff lines and then faults is a NEGATIVE RESULT (a device-VA
+// collision, not an escaped host pointer), not a failed catch.
 //
 // DEFAULT OFF.  STRATA_PTR_GUARD unset (or empty/0) makes every entry point a
 // cached-boolean test: no allocation, no output, no state change.
-// STRATA_PTR_GUARD_ABORT=1 additionally aborts after the first line, so a
-// caught case can be pinned in place.
+//
+// Two strengths, because two kinds of seam exist:
+//   * ptr_guard_check          - UNEXPECTED seams (device-alias / plan / kernel
+//                                arguments).  LOSSLESS: every hit is printed with
+//                                its pointer, pool offset and detail, because the
+//                                next step is to grep the log for the fault
+//                                address.  STRATA_PTR_GUARD_ABORT=1 aborts after
+//                                the first such hit; it cannot fire on a
+//                                legitimate handoff.
+//   * ptr_guard_check_expected - KNOWN-host seams (pool blob handoffs, DMA
+//                                sources, cudaHostRegister).  Capped per where
+//                                (kExpectedPerWhere lines, then one summary):
+//                                a hot path cannot flood stderr, and ABORT never
+//                                applies here.
 //
 // Diagnostic only: it never changes a pointer, an error code or a control-flow
-// decision other than the opt-in abort.
+// decision other than the opt-in abort on an unexpected seam.
 
 #pragma once
 
 #include <cstdint>
 
 namespace strata::core {
+
+/// Full lines printed per `where` by ptr_guard_check_expected(); the rest of
+/// that where's hits are counted and summarised once.
+constexpr unsigned kExpectedPerWhere = 4;
 
 /// True when STRATA_PTR_GUARD is set and non-zero.  Read once per process.
 bool ptr_guard_enabled() noexcept;
@@ -29,12 +47,14 @@ bool ptr_guard_enabled() noexcept;
 /// call replaces the range.
 void ptr_guard_set_pool_range(const void* base, uint64_t bytes) noexcept;
 
-/// If `p` lies inside the registered pool range, print ONE line naming
-/// `where` (the first time that string is seen - a hot loop cannot flood
-/// stderr) with the pointer, its offset into the pool and the pool size.
-/// `detail` (layer/expert/pair) is included when the call site knows it.
-/// Returns at once when the guard is off.  With STRATA_PTR_GUARD_ABORT=1 the
-/// first hit also std::abort()s.
+/// Lossless check for seams where a pool pointer is never legitimate.  Prints
+/// every in-range hit (where, pointer, offset into the pool, pool size, detail).
+/// With STRATA_PTR_GUARD_ABORT=1 the first hit also std::abort()s.
 void ptr_guard_check(const void* p, const char* where, const char* detail = nullptr);
+
+/// Capped check for seams where a pool host pointer is EXPECTED (blob handoffs,
+/// DMA sources, cudaHostRegister).  Prints at most kExpectedPerWhere full lines
+/// per `where` string, then one summary; never aborts.  Inert when off.
+void ptr_guard_check_expected(const void* p, const char* where, const char* detail = nullptr);
 
 }  // namespace strata::core

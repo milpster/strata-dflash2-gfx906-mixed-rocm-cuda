@@ -36,13 +36,15 @@ int g_admit_retry_override = -1;
 #endif
 
 // Opt-in pointer guard (STRATA_PTR_GUARD, default OFF): name a pool-pointer
-// handoff with the pair it belongs to.  Inert (one cached-bool test) when unset.
+// handoff with the pair it belongs to.  These are KNOWN-HOST seams (the pool
+// blob is the source of an H2D copy), so they use the capped, non-aborting
+// entry point; inert (one cached-bool test) when unset.
 void ptr_guard_pair(const void* p, const char* where, int64_t layer, int64_t expert) {
     if (!ptr_guard_enabled()) return;
     char detail[64];
     std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld",
                   (long long) layer, (long long) expert);
-    ptr_guard_check(p, where, detail);
+    ptr_guard_check_expected(p, where, detail);
 }
 
 bool admit_retry_from_env() {

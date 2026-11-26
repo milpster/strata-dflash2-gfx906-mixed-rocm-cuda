@@ -115,12 +115,25 @@ namespace {
 // Opt-in pointer guard (STRATA_PTR_GUARD, default OFF): name a device-path
 // handoff with the pair it belongs to.  The guard itself is a cached-bool test
 // when unset; the detail is formatted only when it is on.
+//
+// ptr_guard_pair          - the pointer is meant to be a DEVICE address (plan
+//                           fields, device aliases): LOSSLESS, aborts on ABORT=1.
+// ptr_guard_pair_expected - the pointer is a known HOST handoff (a DMA source):
+//                           capped, never aborts.
 void ptr_guard_pair(const void* p, const char* where, int64_t layer, int64_t expert) {
     if (!ptr_guard_enabled()) return;
     char detail[64];
     std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld",
                   (long long) layer, (long long) expert);
     ptr_guard_check(p, where, detail);
+}
+
+void ptr_guard_pair_expected(const void* p, const char* where, int64_t layer, int64_t expert) {
+    if (!ptr_guard_enabled()) return;
+    char detail[64];
+    std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld",
+                  (long long) layer, (long long) expert);
+    ptr_guard_check_expected(p, where, detail);
 }
 
 }  // namespace
@@ -5180,7 +5193,7 @@ void expert_pool_dispatch_multi(ExpertDispatch& d, const float* x_f, const int32
                             dma_src[fetches] = src;
                             // The DMA source is expected to be a HOST pointer; a hit here
                             // says the pool mapping is the source the copy engine reads.
-                            ptr_guard_pair(src, "expert_source:fetch.src", d.layers, e);
+                            ptr_guard_pair_expected(src, "expert_source:fetch.src", d.layers, e);
                             pcie_i0[fetches] = i0;
                             ++fetches;
                         }
