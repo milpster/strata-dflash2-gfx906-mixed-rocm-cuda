@@ -26,10 +26,14 @@
 #   4. preflight: binary exists and is executable; ldd under that LD_LIBRARY_PATH must
 #      resolve libhipblas.so.2 and libamdhip64.so.6 to /opt/rocm-6.1.0/lib and
 #      librocblas.so.4 to /home/srcds/rocm-gfx906-xnack/lib; port 8009 free; no engine or
-#      helper serving; no stale sockets; cache dir empty; port_ab_prereq0.py with
-#      --out/--cache-dir under out/diag (child mode skips it) must not refuse.
-#   5. boot: PORT_AB_PLAN=<abs> setsid nohup bash port_ab_boot.sh --pair-child, wait for
-#      http://127.0.0.1:8009/health with a bounded timeout, then apply the box's stage
+#      helper serving; no stale sockets; cache dir empty; the engine log empty (it is
+#      append-only, so a leftover would be read as this boot's evidence); no
+#      STRATA_PTR_GUARD_ABORT in the caller; port_ab_prereq0.py with --out/--cache-dir under
+#      out/diag (child mode skips it) must not refuse.
+#   5. boot: PORT_AB_PLAN=<abs> env -u STRATA_PTR_GUARD_ABORT setsid nohup bash
+#      port_ab_boot.sh --pair-child; wait for http://127.0.0.1:8009/health with a bounded
+#      timeout that ENDS EARLY on a REFUSING / Missing / readiness line in the child log or a
+#      dead child (a refused argv must not burn 30 minutes); then apply the box's stage
 #      pinning with tools/mixed_gpu/staging_affinity.py apply --pid <engine>
 #      --cpus 3,5,7,9,11,13,15 --snapshot <out/diag/run/...> (child mode does not pin).
 #   6. prove the guard arrived: read /proc/<engine>/environ. STRATA_PTR_GUARD absent (or
@@ -42,8 +46,14 @@
 #      ptr_guard.cpp) and a NUL-stripped copy of the engine log named ptrguard-*, which
 #      cannot parse as a window boot key.
 #   9. stop: kill -TERM the server, engine and helper by pids found from /proc by exe/argv
-#      identity, then verify quiet. Never pkill/pgrep -f: their pattern sits in the caller's
-#      own cmdline (four incidents on this box).
+#      identity, wait, then KILL whatever is left (a fault-hung engine ignores TERM), and
+#      verify quiet. A "NOT QUIET" after KILL does NOT turn a fault's exit 3 into exit 1.
+#      Never pkill/pgrep -f: their pattern sits in the caller's own cmdline (four incidents).
+#      What is left on disk (cache dir, sockets, run/, records) is printed, never guessed.
+#
+# Every line is also written to out/diag/logs/<key>-runner.log, which is what guard_verdict.py
+# takes as --runner-log: the arming proof lives there, so a cleanly armed run is never analysed
+# as GUARD ABSENT.
 #
 # Modes: --dry-run (default) writes the config and plan under out/diag, runs every preflight
 # gate, prints the config diff, the plan and every command it would run, then exits 0
@@ -53,9 +63,16 @@
 #       1 preflight/boot/read/stop failure.
 set -uo pipefail
 
+# Saved before the parse loop shifts: a fixture re-exec (below) must carry the same arguments.
+ORIG_ARGS=("$@")
+
 ROOT=/mnt/srcds/Strata
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-DIAG=$HERE/out/diag
+# The whole diagnostic tree is redirectable.  A fixture (or a second diagnostic run) sets
+# FAULT_VA_DIAG_ROOT and every log, socket, cache, config and plan under it moves with it, so no test
+# can ever write into the live ${HERE}/out/diag/logs - where the real boot's append-only engine log
+# lives.  Default: the live tree.
+DIAG=${FAULT_VA_DIAG_ROOT:-${FAULT_VA_ROOT:-$HERE/out/diag}}
 PY=$ROOT/.venv/bin/python
 CFG_CLI=$ROOT/bench/ab-v0210/rpcprof/port_ab_configs.py
 PREREQ0=$ROOT/bench/ab-v0210/rpcprof/port_ab_prereq0.py
@@ -79,6 +96,7 @@ ENGINE=$DEFAULT_ENGINE
 READS=4
 MAXTOK=16
 FRESH=0
+SELFTEST=0
 HEALTH_TIMEOUT=1800
 
 BOOTED=0
@@ -126,7 +144,10 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
   --reads N            cold 323,200-byte reads in the one boot (default 4, 1..7).
   --max-tokens N       generation cap per read (default 16).
   --health-timeout S   health wait bound (default 1800 s).
-  --fresh              remove this key's stale cache dir and sockets under out/diag first.
+  --fresh              remove this key's stale cache dir, sockets and engine log under out/diag
+                       first (the engine log is append-only; a non-empty one is refused).
+  --selftest           fixture only: exercise the health-wait early-failure path with synthetic
+                       children, assert no *.engine.log was created, then exit. Boots nothing.
 
 Exit: 0 ok, 3 fault observed, 4 guard absent, 2 usage, 1 preflight/boot failure.
 USAGE
@@ -152,6 +173,7 @@ while (($#)); do
       (($# >= 2)) || { printf '%s\n' '--health-timeout needs seconds' >&2; exit 2; }
       HEALTH_TIMEOUT=$2; shift 2 ;;
     --fresh) FRESH=1; shift ;;
+    --selftest) SELFTEST=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) printf 'unknown argument: %s\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
@@ -161,6 +183,13 @@ done
 [[ $READS =~ ^[1-7]$ ]] || { printf 'bad --reads %s (1..7)\n' "$READS" >&2; exit 2; }
 [[ $MAXTOK =~ ^[1-9][0-9]*$ ]] || { printf 'bad --max-tokens %s\n' "$MAXTOK" >&2; exit 2; }
 [[ $HEALTH_TIMEOUT =~ ^[1-9][0-9]*$ ]] || { printf 'bad --health-timeout\n' >&2; exit 2; }
+
+# A selftest is a fixture: it must never write into the live diag tree (whose logs/ holds the
+# real boot's append-only engine log).  Re-exec once under a fixture root when none was given.
+if ((SELFTEST == 1)) && [[ -z ${FAULT_VA_DIAG_ROOT:-} && -z ${FAULT_VA_ROOT:-} ]]; then
+  export FAULT_VA_DIAG_ROOT=$HERE/out/diag-selftest
+  exec bash "$0" "${ORIG_ARGS[@]}"
+fi
 
 KEY=$WINDOW-$ARM-$GROUP-r$REP
 CFG=$DIAG/configs/$KEY.json
@@ -172,6 +201,18 @@ AFFINITY_LOG=$DIAG/logs/diag-$KEY-affinity.log
 STAMP=$(date +%Y%m%d-%H%M%S)
 GUARD_LOG=$DIAG/logs/ptrguard-$KEY-$STAMP.engine.log
 GUARD_BASE=$DIAG/logs/ptrguard-$KEY-$STAMP
+RUNNER_LOG=$DIAG/logs/$KEY-runner.log
+
+# Every line this script prints also lands in $RUNNER_LOG.  guard_verdict.py is given that file as
+# --runner-log: the arming proof ("guard arrived: STRATA_PTR_GUARD=1 ...") is the only evidence that
+# a log with no guard line is an armed clean run rather than an unarmed one, and a proof printed to
+# a terminal cannot be analysed after the fact.  Re-exec once under tee; the child is marked so it
+# does not recurse.  The log is truncated first, so it describes THIS attempt only - like P_ELOG.
+mkdir -p "$DIAG/logs"
+if [[ ${DIAG_BOOT_TEE:-0} != 1 ]]; then
+  : > "$RUNNER_LOG"
+  DIAG_BOOT_TEE=1 exec > >(tee -a "$RUNNER_LOG") 2>&1
+fi
 
 # ------------------------------------------------------------------- generated helper on disk
 write_plan_helper() {
@@ -246,6 +287,14 @@ def cmd_patch(a):
         raise SystemExit("REFUSING: the patch dropped or rewrote an existing env entry")
     if new["args"] != base["args"]:
         raise SystemExit("REFUSING: the patch moved the engine arguments")
+    # STRATA_PTR_GUARD_ABORT=1 ends the process at the first in-range VA, which on this box can be a
+    # coincidental device address; the abort line would then be read as a caught leak.  The config's
+    # env map is copied into the engine's environment (serve/server.py child_env), so it is a second
+    # route beside the boot's environment.  Refuse it here, in both places.
+    if "STRATA_PTR_GUARD_ABORT" in enew:
+        raise SystemExit("REFUSING: the derived config's env carries STRATA_PTR_GUARD_ABORT; the "
+                         "diagnostic boot must run with the abort OFF (an abort at a coincidental "
+                         "in-range VA would look like a caught leak)")
 
     if a.show_diff:
         before = json.dumps(base, indent=1, sort_keys=True).splitlines()
@@ -432,6 +481,16 @@ wait_gone_list() {  # $1 seconds, $2 newline-separated pids; 0 when every pid is
   return 1
 }
 
+# --fresh's destructive half, in one place: the cache dir, this key's sockets and the append-only
+# engine log.  It is a function so the fixture self-test can exercise it on a redirected root
+# without touching the live tree, and so main and selftest can never drift apart.
+fresh_clear() {  # $1 engine log, $2 cache dir, $3 socket, $4 socket2
+  rm -rf -- "$2"
+  rm -f -- "$3" "$4" "$1"
+  say "  --fresh: removed the cache dir, this key's sockets and the engine log"
+  return 0
+}
+
 collect_logs() {
   [[ -f $P_ELOG ]] && tr -d '\000' < "$P_ELOG" > "$GUARD_LOG"
   [[ -f $GUARD_LOG ]] || : > "$GUARD_LOG"
@@ -440,33 +499,46 @@ collect_logs() {
   return 0
 }
 
+# One escalation step over a set of pids: TERM, bounded wait, then KILL for what is left.
+# A fault-hung engine ignores the TERM (its ring never drains), and a "NOT QUIET" that turned the
+# fault's own exit 3 into exit 1 would lose the very result the boot was spent on.  Pids are always
+# exact (from /proc by exe/argv identity): never pkill/pgrep -f, whose pattern sits in the caller's
+# own cmdline.
+term_then_kill() {  # $1 label, $2 seconds to wait after TERM, $3 newline-separated pids
+  local label=$1 secs=$2 list=$3 p left=''
+  [[ -n $list ]] || return 0
+  while IFS= read -r p; do
+    [[ -n $p ]] || continue
+    kill -TERM "$p" 2>/dev/null && say "  TERM $label $p"
+  done <<< "$list"
+  wait_gone_list "$secs" "$list" && return 0
+  while IFS= read -r p; do
+    [[ -n $p ]] || continue
+    if kill -0 "$p" 2>/dev/null; then
+      left="$left $p"
+      kill -KILL "$p" 2>/dev/null && say "  KILL $label $p (still alive $secs s after TERM)"
+    fi
+  done <<< "$list"
+  [[ -n $left ]] || return 0
+  wait_gone_list 10 "$left" || return 1
+  return 0
+}
+
 stop_all() {
   local p pids rc=0 alive=''
-  say "stopping: server, engine, helper by exact pid (TERM, then quiet)"
+  say "stopping: server, engine, helper by exact pid (TERM, then KILL)"
   pids=$(pids_by_argv_token "$P_CONFIG")
   while IFS= read -r p; do
     [[ -n $p ]] || continue
     if argv_has "$p" "$P_WORK/serve/server.py"; then
-      kill -TERM "$p" 2>/dev/null && say "  TERM server $p"
-      wait_gone_list 30 "$p" || say "  server $p still alive after 30 s"
+      term_then_kill server 30 "$p" || rc=1
       break
     fi
   done <<< "$pids"
   sleep 2
 
-  pids=$(pids_by_exe "$(readlink -f "$P_ENGINE")")
-  while IFS= read -r p; do
-    [[ -n $p ]] || continue
-    kill -TERM "$p" 2>/dev/null && say "  TERM engine $p"
-  done <<< "$pids"
-  [[ -n $pids ]] && { wait_gone_list 20 "$pids" || true; }
-
-  pids=$(pids_by_exe "$(readlink -f "$P_HELPER")")
-  while IFS= read -r p; do
-    [[ -n $p ]] || continue
-    kill -TERM "$p" 2>/dev/null && say "  TERM helper $p"
-  done <<< "$pids"
-  [[ -n $pids ]] && { wait_gone_list 20 "$pids" || true; }
+  term_then_kill engine 20 "$(pids_by_exe "$(readlink -f "$P_ENGINE")")" || rc=1
+  term_then_kill helper 20 "$(pids_by_exe "$(readlink -f "$P_HELPER")")" || rc=1
 
   pids=$(pids_by_exe "$(readlink -f "$P_ENGINE")")
   pids="$pids
@@ -480,15 +552,30 @@ $(pids_by_exe "$(readlink -f "$P_HELPER")")"
     argv_has "$p" "$P_WORK/serve/server.py" && kill -0 "$p" 2>/dev/null && alive="$alive $p"
   done < <(pids_by_argv_token "$P_CONFIG")
   if [[ -n $alive ]]; then
-    say "  NOT QUIET: still alive:$alive"
+    say "  NOT QUIET after KILL: still alive:$alive"
     rc=1
   fi
   if [[ -n $(ss -H -ltn "sport = :$PORT" 2>/dev/null) ]]; then
-    say "  NOT QUIET: port $PORT still bound"
+    say "  NOT QUIET after KILL: port $PORT still bound"
     rc=1
   fi
   ((rc == 0)) && say "  quiet: no engine, helper or server process; port $PORT free"
   return "$rc"
+}
+
+# What a run leaves on disk, said plainly so the next attempt is not a guess.
+say_leftovers() {
+  local f
+  say "left behind under $DIAG (all gitignored; remove with --fresh or by hand):"
+  [[ -d $P_CACHE ]] && say "  cache dir   $P_CACHE ($(du -sh "$P_CACHE" 2>/dev/null | cut -f1))"
+  for f in "$P_SOCK" "$P_SOCK2"; do
+    [[ -e $f || -S $f ]] && say "  socket      $f (stale after a stop; --fresh removes it)"
+  done
+  [[ -e $GUARD_LOG ]] && say "  engine log  $GUARD_LOG (the verdict's input)"
+  [[ -e $RUNNER_LOG ]] && say "  runner log  $RUNNER_LOG (--runner-log for guard_verdict.py)"
+  [[ -d $DIAG/run ]] && say "  run/        $DIAG/run (plan, diag_plan.py, affinity snapshot)"
+  [[ -d $DIAG/records ]] && say "  records/    $DIAG/records (ab9_driver records)"
+  return 0
 }
 
 # shellcheck disable=SC2329  # invoked by the EXIT/INT/TERM traps below
@@ -497,12 +584,181 @@ on_exit() {
   trap - EXIT INT TERM
   if ((BOOTED == 1 && STOPPED == 0)); then
     stop_all || true
+    collect_logs
+    say_leftovers
   fi
   exit "$rc"
 }
 trap on_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# --------------------------------------------------------------------------- health wait
+# A refused argv, a helper that never listens or a missing model must not burn the whole 1800 s
+# wait.  Poll the child every second and read its own log: the first REFUSING / Missing / readiness
+# line, or a dead child with no /health, ends the wait at once with that line in EARLY_WHY.
+# Arguments: $1 child pid, $2 child log, $3 bound in seconds.
+EARLY_FAIL_RE="REFUSING|^Missing:|Helper readiness timed out|second channel socket missing|Helper exited|Missing: "
+wait_health() {  # $1 child pid, $2 child log, $3 bound seconds, $4 port (default $PORT)
+  local child_pid=$1 child_log=$2 bound=$3 port=${4:-$PORT} i j early='' healthy=0 ticks
+  EARLY_WHY=""
+  ticks=$((bound / 5))
+  ((ticks > 0)) || ticks=1
+  for ((i = 0; i < ticks; i++)); do
+    if curl -fsS -m 2 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
+      healthy=1
+      break
+    fi
+    for ((j = 0; j < 4; j++)); do
+      if [[ -f $child_log ]]; then
+        early=$(grep -a -m1 -E "$EARLY_FAIL_RE" "$child_log" 2>/dev/null || true)
+        [[ -n $early ]] && break
+      fi
+      if ! kill -0 "$child_pid" 2>/dev/null; then
+        early="the boot child exited before the engine answered /health"
+        break
+      fi
+      sleep 1
+    done
+    [[ -n $early ]] && break
+  done
+  if ((healthy == 1)); then
+    say "  healthy after ~$((i * 5))s"
+    return 0
+  fi
+  if [[ -n $early ]]; then
+    EARLY_WHY=$early
+    say "  BOOT FAILED EARLY (after ~$((i * 5 + 1))s): $early"
+    say "  not waiting out the ${bound}s bound; the child log is $child_log"
+  else
+    EARLY_WHY="no answer within ${bound}s"
+    say "  no /health within ${bound}s"
+  fi
+  return 1
+}
+
+# ------------------------------------------------------------------------------ selftest
+# Fixture only: exercise the health-wait early-failure path with synthetic children, then stop.
+# No engine, no GPU, no port, no boot.  Uses the redirected diag root, never the live logs.
+if ((SELFTEST == 1)); then
+  st=$DIAG/selftest
+  rm -rf -- "$st"
+  mkdir -p "$st"
+  pass=0
+  fail=0
+  t0=$(date +%s)
+
+  # (1) a child that prints REFUSING must end the wait at once, quoting the line
+  cat > "$st/refusing.sh" <<'SH'
+#!/bin/sh
+echo "REFUSING: synthetic refusal for the health-loop fixture"
+sleep 120
+SH
+  chmod +x "$st/refusing.sh"
+  : > "$st/refusing.log"
+  setsid "$st/refusing.sh" > "$st/refusing.log" 2>&1 &
+  cpid=$!
+  disown "$cpid" 2>/dev/null || true
+  EARLY_WHY=''
+  start=$(date +%s)
+  if wait_health "$cpid" "$st/refusing.log" 60 65533; then
+    ok=no
+  else
+    ok=yes
+  fi
+  elapsed=$(( $(date +%s) - start ))
+  kill -KILL "$cpid" 2>/dev/null || true
+  if [[ $ok == yes && $EARLY_WHY == *REFUSING* && $elapsed -lt 10 ]]; then
+    say "selftest: REFUSING child ended the wait in ${elapsed}s with the line quoted: PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: REFUSING child: FAIL (ok=$ok elapsed=${elapsed}s why=$EARLY_WHY)"
+    fail=$((fail + 1))
+  fi
+
+  # (2) a child that dies silently must also end the wait (no 60 s burn)
+  cat > "$st/dies.sh" <<'SH'
+#!/bin/sh
+exit 1
+SH
+  chmod +x "$st/dies.sh"
+  : > "$st/dies.log"
+  setsid "$st/dies.sh" > "$st/dies.log" 2>&1 &
+  cpid=$!
+  sleep 1
+  EARLY_WHY=''
+  start=$(date +%s)
+  if wait_health "$cpid" "$st/dies.log" 60 65533; then ok=no; else ok=yes; fi
+  elapsed=$(( $(date +%s) - start ))
+  if [[ $ok == yes && $elapsed -lt 10 ]]; then
+    say "selftest: dead child ended the wait in ${elapsed}s: PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: dead child: FAIL (ok=$ok elapsed=${elapsed}s)"
+    fail=$((fail + 1))
+  fi
+
+  # (3) the live engine-log path must still be empty: a fixture must never write it
+  live_engine_logs=$(find "${FAULT_VA_LIVE_DIAG:-${HERE}/out/diag}/logs" -name '*.engine.log' 2>/dev/null | wc -l)
+  if [[ $live_engine_logs -eq 0 ]]; then
+    say "selftest: no *.engine.log under the live diag logs: PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: FAIL - ${live_engine_logs} *.engine.log file(s) under the live diag logs:"
+    find "${FAULT_VA_LIVE_DIAG:-${HERE}/out/diag}/logs" -name '*.engine.log' | sed 's/^/    /'
+    fail=$((fail + 1))
+  fi
+
+  # (4) --fresh's clear removes the append-only engine log, the cache dir and both sockets
+  mkdir -p "$st/fresh/logs" "$st/fresh/cache/k" "$st/fresh/run"
+  printf 'stale\n' > "$st/fresh/logs/$KEY.engine.log"
+  mkdir -p "$st/fresh/cache/$KEY"
+  : > "$st/fresh/run/pa-$KEY.sock"
+  : > "$st/fresh/run/pa-$KEY-2.sock"
+  fresh_clear "$st/fresh/logs/$KEY.engine.log" "$st/fresh/cache/$KEY" \
+    "$st/fresh/run/pa-$KEY.sock" "$st/fresh/run/pa-$KEY-2.sock" >/dev/null
+  if [[ ! -e $st/fresh/logs/$KEY.engine.log && ! -e $st/fresh/cache/$KEY \
+        && ! -e $st/fresh/run/pa-$KEY.sock && ! -e $st/fresh/run/pa-$KEY-2.sock ]]; then
+    say "selftest: --fresh's clear removed the engine log, cache dir and sockets: PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: --fresh's clear: FAIL"
+    fail=$((fail + 1))
+  fi
+
+  # (5) a TERM-ignoring child (a fault-hung engine) is KILLed after the bounded wait.
+  cat > "$st/hung.sh" <<'SH'
+#!/bin/sh
+trap '' TERM
+sleep 120
+SH
+  chmod +x "$st/hung.sh"
+  setsid "$st/hung.sh" >/dev/null 2>&1 &
+  hpid=$!
+  disown "$hpid" 2>/dev/null || true
+  sleep 1
+  start=$(date +%s)
+  if term_then_kill fixture 2 "$hpid" >/dev/null 2>&1 && ! kill -0 "$hpid" 2>/dev/null; then
+    say "selftest: TERM-ignoring child KILLed after the bound ($(( $(date +%s) - start ))s): PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: TERM-ignoring child: FAIL"
+    fail=$((fail + 1))
+  fi
+
+  # (6) this run's runner log holds the arming-proof channel (the tee works)
+  if [[ -s $RUNNER_LOG ]] && grep -q 'selftest: REFUSING child ended' "$RUNNER_LOG"; then
+    say "selftest: runner log written and readable at $RUNNER_LOG: PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: runner log: FAIL ($RUNNER_LOG)"
+    fail=$((fail + 1))
+  fi
+
+  say "selftest: ${pass} pass, ${fail} fail (diag root $DIAG, $(( $(date +%s) - t0 ))s)"
+  ((fail == 0)) && exit 0
+  exit 1
+fi
 
 # ------------------------------------------------------- preflight 0: the binary, before writes
 [[ $DIAG == /* ]] || die 1 "internal: out/diag is not an absolute path ($DIAG)"
@@ -567,17 +823,31 @@ if pids=$(serving_pids) && [[ -n $pids ]]; then
 fi
 say "  port $PORT free; no stratum engine or helper serving"
 
+# The abort switch is refused twice: here for the caller's exported value (it would ride the boot's
+# inherited environment into the engine), and again from /proc/<engine>/environ after the boot, where
+# a config env key could still have put it there.  With ABORT on, the first in-range VA - and on this
+# box a legitimate device address can be in range - ends the decode and prints a line that would be
+# mistaken for a caught leak.
+if [[ -n ${STRATA_PTR_GUARD_ABORT:-} ]]; then
+  die 1 "STRATA_PTR_GUARD_ABORT is set in this shell ('$STRATA_PTR_GUARD_ABORT'). This boot must run with the abort OFF: an abort at a coincidental in-range device VA would look like a caught leak. Run: unset STRATA_PTR_GUARD_ABORT"
+fi
+say "  STRATA_PTR_GUARD_ABORT is unset in the caller (the child gets env -u for it anyway)"
+
+# P_ELOG is APPEND-ONLY and its path is fixed per key (port_ab_configs.leg_paths): port_ab_boot.sh
+# opens the engine log with "a" and nothing here truncates it.  guard_count()/fault_count() read the
+# WHOLE file, so a leftover log would let attempt 1's fault stop attempt 2 after its first read, and
+# collect_logs() would copy evidence from two boots as one.  Either the file is empty (offset 0) or
+# the run refuses; --fresh removes it too, so a retry is one flag away.
 if ((FRESH)); then
   if [[ $MODE == run ]]; then
-    rm -rf -- "$P_CACHE"
-    rm -f -- "$P_SOCK" "$P_SOCK2"
-    say "  --fresh: removed $P_CACHE and this key's sockets"
+    fresh_clear "$P_ELOG" "$P_CACHE" "$P_SOCK" "$P_SOCK2"
   else
-    say "  --fresh (dry run): would remove $P_CACHE and this key's sockets"
+    say "  --fresh (dry run): a real run would remove the cache dir, this key's sockets and"
+    say "                    $P_ELOG (the engine log is append-only; a stale one is refused)"
   fi
 fi
 if [[ $FRESH == 1 && $MODE == dry ]]; then
-  say "  --fresh (dry run): a real run would remove the sockets and cache before these checks"
+  say "  --fresh (dry run): a real run would remove the sockets, cache and engine log first"
 else
   if [[ -e $P_SOCK || -L $P_SOCK || -e $P_SOCK2 || -L $P_SOCK2 ]]; then
     die 1 "stale socket $P_SOCK or $P_SOCK2 exists (child mode refuses it); rerun with --fresh"
@@ -585,7 +855,10 @@ else
   if [[ -d $P_CACHE ]] && [[ -n $(ls -A "$P_CACHE" 2>/dev/null) ]]; then
     die 1 "cache dir not empty: $P_CACHE (a stale checkpoint would make the first read warm); rerun with --fresh"
   fi
-  say "  sockets absent; cache dir empty"
+  if [[ -s $P_ELOG ]]; then
+    die 1 "engine log is not empty: $P_ELOG ($(wc -c < "$P_ELOG") bytes). port_ab_boot.sh appends to it, and the guard/fault counts read the whole file, so a previous attempt's fault would stop this one early and be copied as this boot's evidence. Rerun with --fresh"
+  fi
+  say "  sockets absent; cache dir empty; engine log empty or absent"
 fi
 
 say "prerequisite 0 (child mode skips it, so it runs here by hand)"
@@ -598,11 +871,13 @@ if [[ $MODE == dry ]]; then
   say "plan ($PLAN):"
   sed 's/^/  /' "$PLAN"
   say "commands --run would execute:"
+  printf '+ rm -f -- %q   # engine log is append-only: refuse or clear, never append to\n' "$P_ELOG"
   show_cmd mkdir -p "$P_WORK"
   show_cmd ln -sfn "$PINNED_TREE/serve" "$P_WORK/serve"
-  show_cmd env "LD_LIBRARY_PATH=$ROCM_LIB" HSA_OVERRIDE_GFX_VERSION=9.0.6 \
-    HSA_USERPTR_FOR_PAGED_MEM=0 STRATA_PTR_GUARD=1 "PORT_AB_PLAN=$PLAN" \
-    setsid nohup bash "$BOOT_SH" --pair-child
+  show_cmd env -u STRATA_PTR_GUARD_ABORT "LD_LIBRARY_PATH=$ROCM_LIB" \
+    HSA_OVERRIDE_GFX_VERSION=9.0.6 HSA_USERPTR_FOR_PAGED_MEM=0 STRATA_PTR_GUARD=1 \
+    "PORT_AB_PLAN=$PLAN" setsid nohup bash "$BOOT_SH" --pair-child
+  printf '  (STRATA_PTR_GUARD_ABORT is unset for the child and refused again from /proc/<engine>/environ)\n'
   printf '  (stdout/stderr -> %q)\n' "$CHILD_LOG"
   printf '+ curl -fsS -m 2 http://127.0.0.1:%s/health   # bounded %ss, 5 s poll\n' "$PORT" "$HEALTH_TIMEOUT"
   show_cmd "$PY" "$AFFINITY" apply --pid "<engine pid>" --cpus "$STAGE_CPUS" \
@@ -634,29 +909,21 @@ say "work mirror: $P_WORK/serve -> $PINNED_TREE/serve"
 cd "$ROOT" || die 1 "cannot cd to $ROOT"
 BOOTED=1
 say "booting the pair through port_ab_boot.sh --pair-child"
-show_cmd env "LD_LIBRARY_PATH=$ROCM_LIB" HSA_OVERRIDE_GFX_VERSION=9.0.6 \
-  HSA_USERPTR_FOR_PAGED_MEM=0 STRATA_PTR_GUARD=1 "PORT_AB_PLAN=$PLAN" \
-  setsid nohup bash "$BOOT_SH" --pair-child
-env "LD_LIBRARY_PATH=$ROCM_LIB" HSA_OVERRIDE_GFX_VERSION=9.0.6 \
+show_cmd env -u STRATA_PTR_GUARD_ABORT "LD_LIBRARY_PATH=$ROCM_LIB" \
+  HSA_OVERRIDE_GFX_VERSION=9.0.6 HSA_USERPTR_FOR_PAGED_MEM=0 STRATA_PTR_GUARD=1 \
+  "PORT_AB_PLAN=$PLAN" setsid nohup bash "$BOOT_SH" --pair-child
+env -u STRATA_PTR_GUARD_ABORT "LD_LIBRARY_PATH=$ROCM_LIB" HSA_OVERRIDE_GFX_VERSION=9.0.6 \
   HSA_USERPTR_FOR_PAGED_MEM=0 STRATA_PTR_GUARD=1 "PORT_AB_PLAN=$PLAN" \
   setsid nohup bash "$BOOT_SH" --pair-child >>"$CHILD_LOG" 2>&1 </dev/null &
+child_pid=$!
+say "  boot child pid $child_pid (log $CHILD_LOG)"
 
-say "waiting for http://127.0.0.1:$PORT/health (bounded $HEALTH_TIMEOUT s)"
-healthy=0
-ticks=$((HEALTH_TIMEOUT / 5))
-for ((i = 0; i < ticks; i++)); do
-  if curl -fsS -m 2 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
-    healthy=1
-    break
-  fi
-  sleep 5
-done
-if ((healthy == 0)); then
+say "waiting for http://127.0.0.1:$PORT/health (bounded $HEALTH_TIMEOUT s; early-failure watch on)"
+if ! wait_health "$child_pid" "$CHILD_LOG" "$HEALTH_TIMEOUT"; then
   tail -20 "$CHILD_LOG" >&2 2>/dev/null || true
   tail -20 "$P_ELOG" >&2 2>/dev/null || true
-  die 1 "the engine did not answer /health within $HEALTH_TIMEOUT s"
+  die 1 "the engine did not answer /health (${EARLY_WHY:-no answer within ${HEALTH_TIMEOUT}s})"
 fi
-say "  healthy after ~$((i * 5))s"
 
 EP=''
 for _ in $(seq 1 60); do
@@ -714,6 +981,20 @@ case $guard_value in
     ;;
 esac
 say "  guard arrived: STRATA_PTR_GUARD=$guard_value (read from /proc/$EP/environ)"
+# ABORT must be OFF: with it on, the guard ends the process at the first in-range VA, and on this box
+# a legitimate device address can be in range - the abort line would then read as a caught leak.
+abort_line=$(printf '%s
+' "$environ" | grep '^STRATA_PTR_GUARD_ABORT=' | head -1 || true)
+if [[ -n $abort_line ]]; then
+  say "ABORT: '$abort_line' reached the engine, but this boot must run with the abort OFF."
+  say "       With it on, a coincidental in-range device VA ends the decode and its 'strata"
+  say "       ptr-guard: aborting' line would be scored as a caught leak. No read was fired."
+  collect_logs
+  STOPPED=1
+  stop_all || true
+  exit 1
+fi
+say "  STRATA_PTR_GUARD_ABORT is not in the engine environment (abort off, as required)"
 if printf '%s\n' "$environ" | grep -q '^HSA_USERPTR_FOR_PAGED_MEM=0$'; then
   say "  HSA_USERPTR_FOR_PAGED_MEM=0 present (the production memory path)"
 else
@@ -787,18 +1068,28 @@ if ((total_guard > 0)); then
 fi
 say "records: $DIAG/records"
 
-if ((stop_rc != 0)); then
-  die 1 "the pair did not stop quietly; see the lines above"
-fi
+# The verdict first, the cleanliness second: a fault-hung engine that needed a KILL leaves a
+# "NOT QUIET" note, and turning that into exit 1 would throw away the result the boot was spent on.
 if ((FAULT == 1 || total_guard > 0)); then
   if ((total_guard == 0)); then
     say "a kernel fault fired with NO guard line: the pointer left the registered pool range,"
     say "or the guard call sites do not cover this path (see $GUARD_LOG)"
   fi
+  if ((stop_rc != 0)); then
+    say "WARNING: the pair did not stop quietly even after KILL (see above); a fault WAS observed,"
+    say "         so this still exits 3. The pids are listed above for a person to clear."
+  fi
+  say_leftovers
   exit 3
+fi
+if ((stop_rc != 0)); then
+  say_leftovers
+  die 1 "the pair did not stop quietly; see the lines above"
 fi
 if ((READ_FAIL == 1)); then
   die 1 "a read failed without a fault line; see $DRIVER_LOG"
 fi
 say "no fault observed in $fired cold read(s) under STRATA_PTR_GUARD=1"
+say "verdict input: $GUARD_LOG --runner-log $RUNNER_LOG"
+say_leftovers
 exit 0
