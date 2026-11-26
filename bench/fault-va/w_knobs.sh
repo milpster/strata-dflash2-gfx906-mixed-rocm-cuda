@@ -7,7 +7,9 @@
 # prove each boot's tuple before firing, run each leg in the foreground - and then let --check
 # say whether the knob bound.
 #
-# Usage: w_knobs.sh W6|W7 [--dry-run] [--waive-nonengine]
+# Usage: w_knobs.sh W6|W7|W8 [--dry-run] [--waive-nonengine] [--only KEY]
+#   --only KEY fires just that boot (KEY is WINDOW-ARM-BOOT-rREP, e.g. W8-A-pp-r2), so a single
+#   missing claim rep can be filled without re-walking boots that already have a record.
 #   exit 0 = every boot fired and --check passed
 #   exit 2 = usage / lock held / not a knob window
 #   exit 3 = prerequisite gate refused
@@ -24,15 +26,17 @@ OUT=bench/ab-v0210/rpcprof/out/port-ab-20261123
 LOGD=bench/fault-va/out/logs
 LOCK=bench/fault-va/out/port-ab-runner.lock
 
-WINDOW=${1:?usage: w_knobs.sh W6|W7 [--dry-run] [--waive-nonengine]}
+WINDOW=${1:?usage: w_knobs.sh W6|W7|W8 [--dry-run] [--waive-nonengine] [--only KEY]}
 shift
-DRY=0; WAIVE=()
-for arg in "$@"; do
-  case "$arg" in
+DRY=0; WAIVE=(); ONLY=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
     --dry-run) DRY=1 ;;
     --waive-nonengine) WAIVE=(--waive-nonengine) ;;
-    *) echo "unknown argument: $arg" >&2; exit 2 ;;
+    --only) ONLY=${2:?--only needs a key like W8-A-pp-r2}; shift ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
+  shift
 done
 # W6/W7 are the knob windows (each with a log_gate); W8 is the 58k window that carries a
 # production env rather than a speed knob. All three are arm-scheduled windows this runner can
@@ -55,6 +59,15 @@ for row in L.schedule(win):
                                   row.get("server_arm") or row["arm"], shapes))
 PY
 ) || { echo "could not read the schedule for $WINDOW" >&2; exit 2; }
+
+# --only filters the schedule to one boot. The schedule's columns are (role arm boot rep server
+# shapes); the key form is WINDOW-ARM-BOOT-rREP, so the comparison rebuilds it from the columns
+# rather than trusting the caller to have typed it in the right shape.
+if [ -n "$ONLY" ]; then
+  FILTERED=$(awk -v k="$ONLY" -v w="$WINDOW" 'w "-" $2 "-" $3 "-r" $4 == k' <<< "$ROWS")
+  [ -n "$FILTERED" ] || { echo "no schedule row matches $ONLY in $WINDOW" >&2; exit 2; }
+  ROWS=$FILTERED
+fi
 
 say "$WINDOW: $(echo "$ROWS" | wc -l) boot(s); the knob's pass criterion is enforced by --check"
 
