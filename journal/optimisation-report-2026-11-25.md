@@ -115,13 +115,17 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
    reused count as the read count. Fitting every batched read in the four legs (24 reads, three
    sizes) separates a constant from a per-token term:
 
-   | arm | fit: ms = fixed + k × tokens | at 94 tok | at 2,052 tok |
+   | arm | fit: ms = fixed + k × tokens (n = 6 reads: the four `r1`/`r2` legs) | at 94 tok | at 2,052 tok |
    |---|---|---|---|
-   | A | **5,043 + 10.38** × tokens | 6,019 | 26,346 |
-   | B | **1,749 + 9.90** × tokens | 2,680 | 22,069 |
+   | A | **5,062 + 10.37** × tokens | 6,037 | 26,358 |
+   | B | **1,687 + 9.93** × tokens | 2,620 | 22,055 |
 
-   So A pays **3,294 ms more of fixed cost** and only **0.48 ms/token** more. The fixed term is
-   **77 % of the A−B gap at 2,052 tokens and 99 % of it at 94**. The prefix is never re-read
+   So A pays **~3.4 s more of fixed cost** and only **0.44 ms/token** more (4.4 %). The fixed term is
+   **~78 % of the A−B gap at 2,052 tokens and ~99 % of it at 94**. Two honest limits on that
+   decomposition: its intercept is **pinned by the single 2,052-token point**, and it is an
+   *effective* offset rather than a constant of nature — B's own pp2k→pp8k pair fits a 19.5 s offset
+   at 3.2 ms/token, so the offset is state-dependent. What proves the charge repeats **per run** is
+   not the fit but A's two consecutive short reads inside one process (6,162 → 6,073 ms, same work). The prefix is never re-read
    (`2052 reused`); what costs seconds is the compute of the *fresh suffix*, which below the
    1,024-token stream floor is a staged walk whose cost saturates near 100 tokens — 94 tokens
    already route ~84 % of each layer's expert set, so it cannot be amortised over so short a read.
@@ -329,9 +333,10 @@ its kernels, it is helped by them, and the FP16 path A uses is the slower one.
 
 **This is also the number that bounds §6 row 9b, and it is why that row is not closed.** pp2k is the
 same shape as the 2,052-token batched read: at it, A is **19.4 % slower than B** (26,346 against
-22,069 ms, §3), while removing B's int8 kernels costs only **6.5 %**. So the missing int8 expert
-kernels can account for roughly a third of A's deficit at that shape and no more; the remaining
-~13 % is some other part of A's fixed per-run charge. W6's logs carry no `strata trace:` lines, so
+22,069 ms, §3), while removing B's int8 kernels costs **1.73 s of that 4.35 s gap — ~40 %**. So the
+missing int8 expert kernels account for about two-fifths of A's deficit at that shape and no more;
+**≈2.6 s (60 %) is some other part of A's fixed per-run charge.** W6 also has **no ~100-token
+shape**, so it cannot bound the short-chunk share, and its legs carry no `strata trace:` lines. W6's logs carry no `strata trace:` lines, so
 the fixed term cannot be read off them directly — the separating measurement is `STRATA_EXPERT_I8=0`
 on B at the *short* shape, where the fixed term is 99 % of the gap instead of 77 %.
 
@@ -393,7 +398,7 @@ Three conclusions, and they remove three earlier suspects:
 | 7 | ~~`--no-trim-stage-weights` on B~~ **done 2026-11-26 (W7, `--check` PASS)** | the flag bound: dense residency moved from B's default **188 matrices / 1,474.17 MiB to 301 / 2,331.54 MiB**, exactly arm A's set. Holding A's larger residency **costs B ~11 %** at 144k: 222.8 and 225.4 tok/s against its normal 251.3 | done | **B's trim default is a gain, not a handicap** — the freed ~857 MiB buys expert cache slots that are worth more than the dense weights. The residency half of the pair delta is B's advantage |
 | 8 | ~~Helper swap leg~~ **closed — not worth a boot** | the two helpers are protocol-compatible (`kProtoVersion=2`, the wire headers byte-identical across lineages, no rebuild needed), and their telemetry on the same 144k shape is indistinguishable: identical 6.83 GiB fill, **0 timeouts, 0 CPU fallbacks** on all four legs, and prompt claims of 0.0996 % (A) vs 0.1392 % (B) of expert rows. A helper bounded at ≤0.14 % cannot explain a −26.8 % pairing penalty | a 3-boot check exists (~40 min) and its expected result is a null | nothing worth deciding |
 | 9 | **A's 3,294 ms fixed charge per prefill run** (rank 2) — measured 2026-11-26, source diff done | the fit in §3 says the gap is a constant, not a rate: A 5,043 + 10.38 × tokens against B 1,749 + 9.90 × tokens, so per-token differs 4.6 % and the fixed term is 77 % of the gap at 2,052 tokens and 99 % at 94. It is what W2t's turn-1 gap is made of — 3,294 + 0.48 × 2,057 = 4.28 s against 4.36 s measured — and most of the inter-turn gap | **one boot**: `STRATA_EXPERT_I8=0` on B at the short shape (the knob binds — W6) | whether the largest measured effect in the dataset is a config fix or engine work |
-| 9b | **Candidate cause, unconfirmed**: the fork has no int8 expert prompt kernels and its fused int8 path is unreachable below the 1,024-token stream floor, so A dequantises each routed expert to FP16 with a 2-expert ring and a per-expert stream wait | the walk is identical on both arms (both run MMQ off), the kernels are not; per-expert dequant is the class of cost that saturates by ~100 tokens, i.e. is a constant | already covered by 9's single boot | **caveat, and the reason 9 is not closed:** W6 disabled B's int8 kernels and cost only 6.5 % at pp2k, where A's deficit is 19.4 %, so the int8 path cannot be the whole 3.3 s |
+| 9b | **Ranked candidates, unconfirmed** (repaired after review 2026-11-26): **(1)** A's sub-floor walk is serialised at ring depth 2 with **one stream wait per expert** — ~20,700 waits at 160–250 µs ≈ 3.3–5.2 s of staging-latency exposure, not FLOPs | the walk is identical on both arms (MMQ off); what differs is the wait structure and the kernels | **one boot**: `STRATA_PREFILL_TIMING=1` on A separates wait-copy / gather / host-grouping from dequant / GEMM (`STRATA_ENGINE_SPANS=1` also works; both strings verified in the A binary). Fallback `STRATA_PREFILL_MMQ=1`, void if `mmq::fits` declines on gfx906 | **(2)** ~1,236 fewer stage-1 pair matches, ≈1,040 extra expert blobs per run; **(3)** the missing int8 expert kernels, **capped at 1.0–1.7 s ≈ 40 % of the 4.35 s gap**. **Not a candidate:** a THP/pool-hugepage difference — A's binary has no `STRATA_POOL_NOHUGEPAGE` at all (0 strings against B's 2) and the fork already madvises NOHUGEPAGE at `src/core/expert_source.cpp:4039`, so setting it on A is a no-op that reads as a false negative. "A loads all 301 dense matrices per stage" is **unverified** — it comes from a total-only print |
 | 10 | **The ~10 % of the decode gap the arena setting does not explain** | the arena cap recovered ~20–32 % of the −15.1 %; the remainder sits in the port server's own per-token work or its interaction with the helper, neither measured | 1 boot of the same W4 cell with the next candidate (server-side) | whether any of the pairing penalty is recoverable without touching the engine |
 
 **Done since the first draft:** the W4 2×2 ran with the derived `--server-arm` on 2026-11-26
