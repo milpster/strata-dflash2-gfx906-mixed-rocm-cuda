@@ -98,6 +98,9 @@ MAXTOK=16
 FRESH=0
 SELFTEST=0
 HEALTH_TIMEOUT=1800
+SETENV=()
+SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY"
+CHECK_LOGS=0
 
 BOOTED=0
 STOPPED=0
@@ -146,8 +149,13 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
   --health-timeout S   health wait bound (default 1800 s).
   --fresh              remove this key's stale cache dir, sockets and engine log under out/diag
                        first (the engine log is append-only; a non-empty one is refused).
-  --selftest           fixture only: exercise the health-wait early-failure path with synthetic
-                       children, assert no *.engine.log was created, then exit. Boots nothing.
+  --set-env KEY=VALUE  allowlisted engine env override for the config, repeatable. Allowlist:
+                       STRATA_RAM_BUDGET_MIB (integer MiB), AMD_SERIALIZE_KERNEL and
+                       AMD_SERIALIZE_COPY (0..3). Recorded in trial_note.
+  --selftest           fixture only: exercise the health wait, --fresh clear and the live-log
+                       rule with synthetic children/trees, then exit. Boots nothing.
+  --check-logs         validate the live logs/ naming rule (preserved ptrguard-* / <key>-* only,
+                       no stale <key>.engine.log append target) and exit. Boots nothing.
 
 Exit: 0 ok, 3 fault observed, 4 guard absent, 2 usage, 1 preflight/boot failure.
 USAGE
@@ -173,7 +181,12 @@ while (($#)); do
       (($# >= 2)) || { printf '%s\n' '--health-timeout needs seconds' >&2; exit 2; }
       HEALTH_TIMEOUT=$2; shift 2 ;;
     --fresh) FRESH=1; shift ;;
+    --set-env)
+      (($# >= 2)) || { printf '%s
+' '--set-env needs KEY=VALUE' >&2; exit 2; }
+      SETENV+=("$2"); shift 2 ;;
     --selftest) SELFTEST=1; shift ;;
+    --check-logs) CHECK_LOGS=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) printf 'unknown argument: %s\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
@@ -184,6 +197,35 @@ done
 [[ $MAXTOK =~ ^[1-9][0-9]*$ ]] || { printf 'bad --max-tokens %s\n' "$MAXTOK" >&2; exit 2; }
 [[ $HEALTH_TIMEOUT =~ ^[1-9][0-9]*$ ]] || { printf 'bad --health-timeout\n' >&2; exit 2; }
 
+# --set-env is a narrow, auditable knob for ONE diagnostic question (the pool-size sweep), not an
+# environment-injection path: an explicit allowlist and a per-key value shape, refused with the
+# allowlist named.  Anything else would let a boot differ from the frozen tuple invisibly.
+for kv in "${SETENV[@]}"; do
+  [[ $kv == *=* ]] || {
+    printf 'REFUSING: --set-env %s is not KEY=VALUE. Allowlist: %s\n' "$kv" "$SETENV_ALLOWED" >&2
+    exit 2; }
+  skey=${kv%%=*}
+  sval=${kv#*=}
+  case $skey in
+    STRATA_RAM_BUDGET_MIB)
+      if ! [[ $sval =~ ^[0-9]+$ ]] || (( sval < 1024 || sval > 65536 )); then
+        printf 'REFUSING: --set-env %s=%s needs an integer MiB value in 1024..65536\n' "$skey" "$sval" >&2
+        exit 2
+      fi ;;
+    AMD_SERIALIZE_KERNEL|AMD_SERIALIZE_COPY)
+      if ! [[ $sval =~ ^[0-3]$ ]]; then
+        printf 'REFUSING: --set-env %s=%s needs a small integer 0..3\n' "$skey" "$sval" >&2
+        exit 2
+      fi ;;
+    *)
+      printf 'REFUSING: --set-env %s is not allowlisted. Allowlist: %s\n' "$skey" "$SETENV_ALLOWED" >&2
+      exit 2 ;;
+  esac
+done
+if ((${#SETENV[@]})); then
+  say "env overrides (--set-env): ${SETENV[*]}"
+fi
+
 # A selftest is a fixture: it must never write into the live diag tree (whose logs/ holds the
 # real boot's append-only engine log).  Re-exec once under a fixture root when none was given.
 if ((SELFTEST == 1)) && [[ -z ${FAULT_VA_DIAG_ROOT:-} && -z ${FAULT_VA_ROOT:-} ]]; then
@@ -192,6 +234,58 @@ if ((SELFTEST == 1)) && [[ -z ${FAULT_VA_DIAG_ROOT:-} && -z ${FAULT_VA_ROOT:-} ]
 fi
 
 KEY=$WINDOW-$ARM-$GROUP-r$REP
+
+# The live logs/ rule is NOT "no engine logs": a real run deliberately keeps its preserved
+# ptrguard-<key>-<stamp>.engine.log and its per-key side logs (<key>-runner.log, -helper.log,
+# -child.log, -boot.log, -driver.log, -affinity.log).  What must never be there is <key>.engine.log,
+# the append target a boot opens with "a" - the harness itself refuses a non-empty one, and a stale
+# one is the artefact that could be mistaken for this boot's evidence.  Anything else is unexpected.
+# Prints one violation per line; empty means the tree is valid.
+live_log_violations() {  # $1 logs dir
+  local dir=$1 f b bad='' append_target='' preserved=''
+  [[ -d $dir ]] || return 0
+  for f in "$dir"/*; do
+    [[ -e $f || -L $f ]] || continue
+    b=$(basename -- "$f")
+    case $b in
+      ptrguard-*)
+        [[ $b == ptrguard-*.engine.log ]] && preserved=1
+        continue ;;
+      "$KEY".engine.log) append_target=1; continue ;;
+      "$KEY"-*.log|diag-"$KEY"-*.log|run-*.log) continue ;;
+      *.engine.log)
+        bad="$bad
+  $b: UNEXPECTED ENGINE LOG (only ptrguard-*.engine.log is a preserved engine log)" ;;
+      *)
+        bad="$bad
+  $b: UNEXPECTED (preserved logs are ptrguard-*, $KEY-*.log, diag-$KEY-*.log and run-*.log)" ;;
+    esac
+  done
+  # The append target is fine only as the tail of a run that DID preserve its copy: a lone
+  # <key>.engine.log is the stale artefact a fixture (or a truncated attempt) leaves behind, and
+  # it is what the next boot would append to.  A preserved pair still needs --fresh before the
+  # next boot; the preflight refuses it, which is the point.
+  if [[ -n $append_target && -z $preserved ]]; then
+    bad="$bad
+  $KEY.engine.log: STALE APPEND TARGET (no ptrguard-$KEY-*.engine.log preserved copy; --fresh removes it)"
+  fi
+  printf '%s' "$bad"
+}
+
+# --check-logs: validate a logs directory against the naming rule above, then exit.  Used before a
+# run (and by test_diag_boot.sh) so a stale append target is caught without booting.
+if ((CHECK_LOGS == 1)); then
+  logs_dir=${FAULT_VA_LIVE_DIAG:-$HERE/out/diag}/logs
+  violations=$(live_log_violations "$logs_dir")
+  if [[ -z $violations ]]; then
+    say "logs OK: $logs_dir holds only preserved logs; any $KEY.engine.log has its ptrguard-* copy"
+    exit 0
+  fi
+  say "logs BAD: $logs_dir"
+  printf '%s\n' "$violations"
+  exit 1
+fi
+
 CFG=$DIAG/configs/$KEY.json
 DERIVED=$DIAG/configs/$KEY.derived.json
 PLAN=$DIAG/run/diag-$KEY.env
@@ -201,7 +295,13 @@ AFFINITY_LOG=$DIAG/logs/diag-$KEY-affinity.log
 STAMP=$(date +%Y%m%d-%H%M%S)
 GUARD_LOG=$DIAG/logs/ptrguard-$KEY-$STAMP.engine.log
 GUARD_BASE=$DIAG/logs/ptrguard-$KEY-$STAMP
-RUNNER_LOG=$DIAG/logs/$KEY-runner.log
+# A dry run must not clobber the previous real run's proof file, so only --run writes the canonical
+# <key>-runner.log; dry runs and selftests write a suffixed transcript (both match --check-logs).
+if [[ $MODE == run ]]; then
+  RUNNER_LOG=$DIAG/logs/$KEY-runner.log
+else
+  RUNNER_LOG=$DIAG/logs/$KEY-runner-dryrun.log
+fi
 
 # Every line this script prints also lands in $RUNNER_LOG.  guard_verdict.py is given that file as
 # --runner-log: the arming proof ("guard arrived: STRATA_PTR_GUARD=1 ...") is the only evidence that
@@ -263,27 +363,78 @@ def arg_value(args, flag):
         return None
 
 
+def parse_set_env(pairs):
+    """--set-env KEY=VALUE, already allowlisted and shape-checked by the caller."""
+    out = {}
+    for pair in pairs or []:
+        if "=" not in pair:
+            raise SystemExit("REFUSING: --set-env " + repr(pair) + " is not KEY=VALUE")
+        key, value = pair.split("=", 1)
+        if key in out and out[key] != value:
+            raise SystemExit("REFUSING: --set-env " + key + " given twice with different values")
+        out[key] = value
+    return out
+
+
+def pool_expectation(cfg):
+    """(budget_mib, kv_resident_mib, pool_bytes) or None.
+
+    The engine computes pool_bytes = (STRATA_RAM_BUDGET_MIB << 20) - (--kv-resident-mib << 20),
+    page-aligned down (src/core/ram_pool.cpp pool_capacity_bytes, src/program/generate.cpp
+    ~8335).  The boot's own 'pool_bytes=' line is authoritative; this is the pre-boot expectation.
+    """
+    env = cfg.get("env") or {}
+    budget = str(env.get("STRATA_RAM_BUDGET_MIB") or "")
+    if not budget.isdigit():
+        return None
+    kv = arg_value(cfg.get("args") or [], "--kv-resident-mib") or "0"
+    kv_mib = int(kv) if str(kv).isdigit() else 0
+    total = int(budget) << 20
+    outside = kv_mib << 20 if kv_mib > 0 else 0
+    if outside > total:
+        return None
+    return int(budget), kv_mib, (total - outside) & ~4095
+
+
 def cmd_patch(a):
     base = json.loads(load(a.derived))
     new = json.loads(json.dumps(base))
+    overrides = parse_set_env(a.set_env)
+    if "STRATA_PTR_GUARD" in overrides or "STRATA_PTR_GUARD_ABORT" in overrides:
+        raise SystemExit("REFUSING: the guard and the abort are not --set-env knobs")
 
     new["exe"] = a.engine
     env = dict(new.get("env") or {})
     env["STRATA_PTR_GUARD"] = "1"
+    env.update(overrides)
     new["env"] = env
     note = str(base.get("trial_note") or "")
-    new["trial_note"] = NOTE + "; " + note if note else NOTE
+    override_note = ""
+    if overrides:
+        shown = ", ".join(k + "=" + v for k, v in sorted(overrides.items()))
+        override_note = "; ENV OVERRIDE (diagnostic, --set-env): " + shown
+        exp = pool_expectation(new)
+        if exp is not None:
+            override_note += (" (expected pool_bytes %d, %.0f MiB after --kv-resident-mib %d)"
+                              % (exp[2], exp[2] / (1 << 20), exp[1]))
+    new["trial_note"] = NOTE + override_note + ("; " + note if note else "")
 
     changed = sorted(k for k in set(base) | set(new) if base.get(k) != new.get(k))
     if changed != ["env", "exe", "trial_note"]:
         raise SystemExit("REFUSING: the patch moved fields " + repr(changed)
                          + ", not exactly exe/env/trial_note")
+    allowed = sorted({"STRATA_PTR_GUARD"} | set(overrides))
     ebase, enew = base.get("env") or {}, env
     ekeys = sorted(k for k in set(ebase) | set(enew) if ebase.get(k) != enew.get(k))
-    if ekeys != ["STRATA_PTR_GUARD"]:
+    if ekeys != allowed:
         raise SystemExit("REFUSING: the patch moved env keys " + repr(ekeys)
-                         + ", not exactly STRATA_PTR_GUARD")
-    if {k: v for k, v in enew.items() if k != "STRATA_PTR_GUARD"} != ebase:
+                         + ", not exactly " + repr(allowed))
+    # Compare everything the patch did NOT name.  The overridden keys leave BOTH sides: comparing
+    # the base's old value with the new one is exactly what the override asks for.
+    unchanged = {k: v for k, v in enew.items()
+                 if k != "STRATA_PTR_GUARD" and k not in overrides}
+    baseline = {k: v for k, v in ebase.items() if k not in overrides}
+    if unchanged != baseline:
         raise SystemExit("REFUSING: the patch dropped or rewrote an existing env entry")
     if new["args"] != base["args"]:
         raise SystemExit("REFUSING: the patch moved the engine arguments")
@@ -307,10 +458,21 @@ def cmd_patch(a):
     pathlib.Path(a.out).write_text(out)
     print("wrote " + a.out)
     print("check_field exe               -> " + a.engine)
-    print("check_field env               -> + STRATA_PTR_GUARD=1, "
-          + str(len(ebase)) + " existing entries kept")
+    print("check_field env               -> + STRATA_PTR_GUARD=1"
+          + (", --set-env " + ", ".join(sorted(overrides)) if overrides else "")
+          + ", " + str(len(ebase)) + " existing entries kept")
     print("check_field args              -> unchanged")
-    print("check_field trial_note        -> DIAGNOSTIC marker + the derived note kept")
+    print("check_field trial_note        -> DIAGNOSTIC marker"
+          + (" + ENV OVERRIDE" if overrides else "") + " + the derived note kept")
+    exp = pool_expectation(new)
+    if exp is None:
+        print("pool_bytes expected           -> n/a (no integer STRATA_RAM_BUDGET_MIB in env)")
+    else:
+        budget, kv_mib, pool_bytes = exp
+        print("pool_bytes expected           -> %d bytes (0x%x, %.0f MiB) = "
+              "(STRATA_RAM_BUDGET_MIB=%d - --kv-resident-mib %d) << 20, page-aligned"
+              % (pool_bytes, pool_bytes, pool_bytes / (1 << 20), budget, kv_mib))
+        print("                                 the boot's own 'pool_bytes=' line is authoritative")
     return 0
 
 
@@ -389,6 +551,8 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--engine", required=True)
     p.add_argument("--show-diff", action="store_true")
+    p.add_argument("--set-env", action="append", default=[], metavar="KEY=VALUE",
+                   help="allowlisted environment override for the engine (repeatable)")
     p.set_defaults(func=cmd_patch)
     q = sub.add_parser("plan")
     q.add_argument("--config", required=True)
@@ -698,14 +862,43 @@ SH
     fail=$((fail + 1))
   fi
 
-  # (3) the live engine-log path must still be empty: a fixture must never write it
-  live_engine_logs=$(find "${FAULT_VA_LIVE_DIAG:-${HERE}/out/diag}/logs" -name '*.engine.log' 2>/dev/null | wc -l)
-  if [[ $live_engine_logs -eq 0 ]]; then
-    say "selftest: no *.engine.log under the live diag logs: PASS"
+  # (3) the live-log rule: preserved logs are allowed; a stale append target is not, and a
+  #     fixture root must hold no *.engine.log at all.  Both states are constructed, so the rule is
+  #     proven in both directions instead of asserted only on today's tree.
+  mkdir -p "$st/live-ok/logs" "$st/live-stale/logs"
+  : > "$st/live-ok/logs/ptrguard-$KEY-20260101-000000.engine.log"
+  : > "$st/live-ok/logs/$KEY-runner.log"
+  : > "$st/live-stale/logs/$KEY.engine.log"
+  if [[ -z $(live_log_violations "$st/live-ok/logs") ]]; then
+    say "selftest: a preserved ptrguard-*.engine.log is accepted: PASS"
     pass=$((pass + 1))
   else
-    say "selftest: FAIL - ${live_engine_logs} *.engine.log file(s) under the live diag logs:"
-    find "${FAULT_VA_LIVE_DIAG:-${HERE}/out/diag}/logs" -name '*.engine.log' | sed 's/^/    /'
+    say "selftest: preserved ptrguard-*.engine.log was rejected: FAIL"
+    fail=$((fail + 1))
+  fi
+  stale_bad=$(live_log_violations "$st/live-stale/logs")
+  if [[ $stale_bad == *STALE* && $stale_bad == *"$KEY.engine.log"* ]]; then
+    say "selftest: a stale $KEY.engine.log is rejected with an actionable message: PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: stale append target was not rejected: FAIL ($stale_bad)"
+    fail=$((fail + 1))
+  fi
+  live_dir=${FAULT_VA_LIVE_DIAG:-$HERE/out/diag}/logs
+  live_bad=$(live_log_violations "$live_dir")
+  if [[ -z $live_bad ]]; then
+    say "selftest: live logs hold only preserved logs, no $KEY.engine.log: PASS ($live_dir)"
+    pass=$((pass + 1))
+  else
+    say "selftest: live logs FAIL ($live_dir):$live_bad"
+    fail=$((fail + 1))
+  fi
+  fixture_engine_logs=$(find "$st" -name '*.engine.log' -not -path '*/live-*/*' | wc -l)
+  if [[ $fixture_engine_logs -eq 0 ]]; then
+    say "selftest: fixture root clean of *.engine.log (the live path was never written): PASS"
+    pass=$((pass + 1))
+  else
+    say "selftest: fixture root holds $fixture_engine_logs unexpected *.engine.log: FAIL"
     fail=$((fail + 1))
   fi
 
@@ -796,7 +989,10 @@ say "deriving $KEY into $DIAG/configs"
   || die 1 "port_ab_configs.py refused the derivation of $KEY"
 cp -f "$CFG" "$DERIVED" || die 1 "could not keep the derived config at $DERIVED"
 say "config diff (derived -> patched):"
-"$PY" "$PLAN_PY" patch --derived "$DERIVED" --out "$CFG" --engine "$ENGINE" --show-diff \
+patch_args=(--derived "$DERIVED" --out "$CFG" --engine "$ENGINE" --show-diff)
+for kv in "${SETENV[@]}"; do patch_args+=(--set-env "$kv"); done
+show_cmd "$PY" "$PLAN_PY" patch "${patch_args[@]}"
+"$PY" "$PLAN_PY" patch "${patch_args[@]}" \
   || die 1 "config patch failed"
 say "  patched config: $CFG"
 

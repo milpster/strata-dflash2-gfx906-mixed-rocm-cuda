@@ -36,8 +36,10 @@ check() {  # $1 name, $2 expected exit, $3 actual exit, $4 haystack, $5 needle
   fi
 }
 
-# live tree must be clean BEFORE the suite; otherwise the guard below proves nothing
-live_before=$(find "$LIVE/logs" -name '*.engine.log' 2>/dev/null | wc -l)
+# The live tree invariant is checked with the harness's own rule (--check-logs), not by counting
+# *.engine.log: a real run keeps preserved ptrguard-*.engine.log files on purpose.
+live_before=$(FAULT_VA_LIVE_DIAG=$LIVE bash "$SUT" --check-logs 2>&1)
+live_before_rc=$?
 
 # ---- 1. a stale non-empty P_ELOG under the fixture root is refused
 mkdir -p "$ROOT/stale/logs"
@@ -75,8 +77,8 @@ check "exported ABORT refused" 1 "$rc" "$out" "STRATA_PTR_GUARD_ABORT is set"
 # ---- 4. the health-wait selftest ends a REFUSING child at once and writes its runner log
 out=$(FAULT_VA_DIAG_ROOT=$ROOT/selftest bash "$SUT" --selftest 2>&1)
 rc=$?
-check "selftest (early failure, fresh clear, KILL escalation, runner log)" 0 "$rc" "$out" "6 pass, 0 fail"
-if [[ -s $ROOT/selftest/logs/W8-A-pp-r0-runner.log ]]; then
+check "selftest (early failure, fresh clear, KILL escalation, runner log)" 0 "$rc" "$out" "9 pass, 0 fail"
+if [[ -s $ROOT/selftest/logs/W8-A-pp-r0-runner-dryrun.log || -s $ROOT/selftest/logs/W8-A-pp-r0-runner.log ]]; then
   say "PASS  runner log written under the fixture root"
   pass=$((pass + 1))
 else
@@ -84,14 +86,39 @@ else
   fail=$((fail + 1))
 fi
 
-# ---- 5. the LIVE tree must still hold no engine log (the regression this suite exists for)
-live_after=$(find "$LIVE/logs" -name '*.engine.log' 2>/dev/null | wc -l)
-if [[ $live_before -eq 0 && $live_after -eq 0 ]]; then
-  say "PASS  live diag logs hold no *.engine.log (before=$live_before after=$live_after)"
+# ---- 5. the live-log rule, both directions, on constructed trees
+mkdir -p "$ROOT/live-ok/logs" "$ROOT/live-stale/logs" "$ROOT/live-junk/logs"
+: > "$ROOT/live-ok/logs/ptrguard-W8-A-pp-r0-20260101-000000.engine.log"
+: > "$ROOT/live-ok/logs/W8-A-pp-r0-runner.log"
+: > "$ROOT/live-ok/logs/diag-W8-A-pp-r0-child.log"
+: > "$ROOT/live-stale/logs/W8-A-pp-r0.engine.log"
+: > "$ROOT/live-junk/logs/something-else.engine.log"
+out=$(FAULT_VA_LIVE_DIAG=$ROOT/live-ok bash "$SUT" --check-logs 2>&1)
+rc=$?
+check "preserved ptrguard-*.engine.log accepted" 0 "$rc" "$out" "logs OK"
+out=$(FAULT_VA_LIVE_DIAG=$ROOT/live-stale bash "$SUT" --check-logs 2>&1)
+rc=$?
+check "stale <key>.engine.log rejected" 1 "$rc" "$out" "STALE APPEND TARGET"
+if [[ $out == *"--fresh removes it"* ]]; then
+  say "PASS  stale-append message says how to fix it"
   pass=$((pass + 1))
 else
-  say "FAIL  live diag logs hold a *.engine.log (before=$live_before after=$live_after):"
-  find "$LIVE/logs" -name '*.engine.log' | sed 's/^/      /'
+  say "FAIL  stale-append message is not actionable"
+  fail=$((fail + 1))
+fi
+out=$(FAULT_VA_LIVE_DIAG=$ROOT/live-junk bash "$SUT" --check-logs 2>&1)
+rc=$?
+check "an unrelated *.engine.log is rejected" 1 "$rc" "$out" "UNEXPECTED ENGINE LOG"
+
+# ---- 6. the REAL live tree must satisfy the same rule (preserved logs allowed, no stale target)
+live_after=$(FAULT_VA_LIVE_DIAG=$LIVE bash "$SUT" --check-logs 2>&1)
+live_after_rc=$?
+if [[ $live_before_rc -eq 0 && $live_after_rc -eq 0 ]]; then
+  say "PASS  live diag logs satisfy the rule before and after (preserved logs allowed; no stale append target)"
+  pass=$((pass + 1))
+else
+  say "FAIL  live diag logs violate the rule (before=$live_before_rc after=$live_after_rc):"
+  printf '%s\n%s\n' "$live_before" "$live_after" | sed 's/^/      /'
   fail=$((fail + 1))
 fi
 
