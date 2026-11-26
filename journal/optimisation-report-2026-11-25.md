@@ -419,7 +419,7 @@ Three conclusions, and they remove three earlier suspects:
 | Read the trace's read count as the reused count | `read 94 tokens (batched)` is the **fresh suffix**; `2052` is the *reused* count on the following line. Treating 2,052 as the read produced a "2.2× re-read" claim that the fixed+linear fit refutes — the per-token cost differs by 4.6 % |
 | Attribute the A−B gap to the KV/prefix or a cache restore | the prefix is never re-read (`2052 reused` on both arms); no W2 log carries a conversation-cache restore line, and the cost sits on the fresh suffix's prefill |
 | Re-open THP, mlock or relief re-ranking | all three retracted with evidence (`journal/fault-investigation-corrections-2026-11-24.md`) |
-| Keep hunting the permission fault | fixed and promoted: `HSA_USERPTR_FOR_PAGED_MEM=0`, 10/10 clean cold 58k boots against a 4-in-9 baseline (P=0.003), `b7d46f9f80` |
+| Keep hunting the permission fault | `HSA_USERPTR_FOR_PAGED_MEM=0` was promoted on 2026-11-25 on **10/10 clean cold 58k boots** against a 4-in-9 baseline (P=0.003), `b7d46f9f80` — but that evidence is **ten reads inside one boot**, which the competing models predict at 86 % vs 31 % and which therefore separates nothing (§9). At boot level the env shows **no demonstrated 58k benefit**: 2 of 6 boots faulted with it, 4 of 19 without, Fisher p ≈ 0.6. It was withdrawn as **insufficiently evidenced as a fix**, not as harmful. The settled plan is mode **A** — budget a spare rep — so there is no env hunt left to run (`journal/decision-58k-first-touch-2026-11-26.md`) |
 
 ---
 
@@ -576,7 +576,8 @@ the same evening, and the last two were wrong**:
 1. **The 10/10 evidence separates nothing, and never did.** `b58_loop.sh` served ten cold 58k
    prefills in one boot, all clean. Under "only the first read of a size is at risk" that is ten
    reads with one risk, survived at 86 %; under "every cold 58k read carries risk" it is ten reads
-   survived at (1 − 0.11)^10 ≈ 31 %. Both fit, so the run could not distinguish them, and the
+   survived at (1 − 0.11)^10 ≈ 31 % (0.11 as then measured). Both fit, so the run could not
+   distinguish them, and the
    prime repeats then showed the per-boot model is not what governs.
 2. **The cheap decisive test was run, and it refuted the model.** Four boots fired a cold prime and
    then the measured cold read: three clean pairs, then a **fault on the second cold read of a boot

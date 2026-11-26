@@ -40,7 +40,12 @@ window-specific runners that each verify their boot's identity before firing a l
 All are the same XDMA permission fault, and **the promoted fix was not in force**: `port_ab_boot.sh`
 runs the engine under `env -u HSA_USERPTR_FOR_PAGED_MEM` and none of the harness configs carries it,
 while the prod tuple sets 0. The 58k shape is unusable without it, which is now the single largest
-obstacle to any further long-context measurement.
+obstacle to any further long-context measurement. **Corrected later the same day: that last sentence
+overstates it.** At boot level the env shows no demonstrated 58k benefit (2 of 6 boots faulted with
+it, 4 of 19 without, Fisher p ≈ 0.6), and its 10/10 evidence is ten reads inside one boot, which the
+competing models predict at 86 % vs 31 % and which therefore separates nothing. It was withdrawn as
+insufficiently evidenced as a fix, not as harmful; the settled plan is mode A
+(`journal/decision-58k-first-touch-2026-11-26.md`).
 
 ## Defects found and fixed in the harness tonight
 
