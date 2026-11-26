@@ -407,25 +407,26 @@ Three conclusions, and they remove three earlier suspects:
 Everything below needs the GPU to itself, which means **prod down**. Nothing here waits on code
 any more, except where the "waits on" column says so.
 
-| # | Item | Ready? | Waits on |
+| # | Item | State | Waits on |
 |---|---|---|---|
-| A1 | **`MALLOC_ARENA_MAX=8` on one A-engine + port-server boot** (rank 1) | **yes** — one boot, one env export, no build | prod down |
-| A2 | ttft3 with `STRATA_TRACE=1` (`W2t`) | contract + runner done, verified additive-only | pinning the `W2t` keys, then prod down |
-| A3 | TG at 2,048 tokens (`W3t`) | contract + runner done; cap reaches 2048, floor still 1000 | pinning the `W3t` keys, then prod down |
-| A4 | 144k noise floor | runner done and guarded | the `W5` window must be declared, then prod down |
-| A5 | B short shapes to n=3 | runner done and guarded | the `W2b` window must be declared, then prod down |
-| A6 | ~~58k measurement~~ **done 2026-11-26 (W8)**, 6 boots | the env does **not** measurably help at boot level: **2 of 6 boots faulted (33 %)** against 4 of 19 without it (21 %) — same order, small samples. What the window *did* produce is a real 58k rate; The clean pairs give a real 58k rate — prefill **A 247.1/247.7, B 242.5/245.1** (≈ level), TG **A 1,201 @ 24.7–24.8, B 1,536 @ 27.8–27.9** (B ≈ +12 %, and B reaches the cap where A stops at 1,201) | done | the fault is **reduced, not fixed**, by the production env at this shape — which is a new and specific finding about the TG form (1,536-token generation) that the 32-token spans legs never exercised |
-| A7 | `STRATA_EXPERT_I8=0` / `--no-trim-stage-weights` | blocked | a declared window variant (the existing `VARIANTS` mechanism), then prod down |
+| A1 | `MALLOC_ARENA_MAX=8` (rank 1) | **done 2026-11-26** — recovers ~20–32 % of the decode gap, so it is one contributor, not the cause (§1 item 1) | — |
+| A2 | ttft3 with `STRATA_TRACE=1` (`W2t`) | **done 2026-11-26** — the gap is the batched read, and its fixed term is 3,294 ms per run (§3) | — |
+| A3 | TG at 2,048 tokens (`W3t`) | **done** — the cap reaches 2,048 and the floor is clear; the claim sample was lost to a fault (§6 row 3) | another 58k boot if a 2 v 2 claim TG rate is wanted |
+| A4 | 144k noise floor (`W5`) | **done** — no arm effect, 1.9–2.2 GiB band (§1 item 2) | — |
+| A5 | B short shapes to n=3 (`W2b`) | **done** — ttft3 at 2 v 2, −32.40 % (§1 item 7) | — |
+| A6 | 58k measurement (`W8`) | **done** — 2 of 6 boots faulted with the env on; mode **A** settled (§9, decision sheet) | — |
+| A7 | `STRATA_EXPERT_I8=0` / `--no-trim-stage-weights` (`W6`, `W7`) | **done** — both knobs bind, and both favour B (§1 item 6) | — |
+| **A8** | **`STRATA_EXPERT_I8=0` on B at the SHORT shape** (rank 9) | **not run** — one boot; the knob already proved to bind under `W6` | prod down |
 | — | **W4 cells 3–4** | **done 2026-11-26** | — |
-| — | **W3s span pair** | **done, but no claim leg** — A r1 faulted, B r1 was refused by the gate | a re-run, which waits on A6 |
-| — | **restore-path instrumentation** | **not needed** — `STRATA_TRACE` already prints the decomposition; see §3 | — |
+| — | **W3s span pair** | **done, but no claim leg** — A r1 faulted, B r1 was refused by the gate | a re-run; it is a 58k boot, so it carries mode A's ~11 % |
+| — | **restore-path instrumentation** | **not needed** — `STRATA_TRACE` already prints the decomposition (§3) | — |
 
 The order the queue runs in is in `journal/measurement-queue-2026-11-26.md`, with the prod-down
 boundary and the four pre-window conditions written out.
 
 ---
 
-## 9. The fault is a first-touch event, not a steady-state one (2026-11-26)
+## 9. The fault is a cold-58k-read event, not a steady-state one (2026-11-26, revised three times)
 
 Every engine log on this box was scanned for the XDMA memory-access fault, and the timing is
 unambiguous:
@@ -435,8 +436,10 @@ unambiguous:
 | `W1-A-pp-r1`, `W1-B-pp-r1`, `W1d-B-pp-r0`, `W3-A-pp-r0`, `W3t-B-pp-r1`, `W3t-B-pp-r2`, `W5-A-dec-r4`, `W7-B-dec-r0`, `W8-A-pp-r2`, `W8-B-pp-r0` | **none — the boot's first large prefill** |
 | `W3s-A-spans-r1`, `W3s-B-spans-r0` | one, but it was **144k**; the fault hit that boot's first **58k** |
 
-**10 of 12 with nothing before them, and the other two on the boot's first 58k.** No fault has
-ever fired late in a boot. That is a first-touch signature, not steady-state corruption.
+**10 of 12 with nothing before them, and the other two on the boot's first 58k.** Read alone that
+looks like a first-touch signature, and that is what this section concluded — twice — before two
+later experiments refuted it below. The unit is neither a boot's first read nor the first read of a
+given size: it is **a cold 58k read, wherever it falls in a boot**, at roughly one in nine.
 
 **The size matters within a boot, which W3s shows directly.** Both of its boots did this:
 
@@ -525,32 +528,36 @@ pp239k. What the run found:
 | because the generator is one stream per size | `random.Random(1729)`, same seed and draw order (`champions_prepare.py:249`); only the head tag and the truncation tail differ |
 | so the alternate "prime" was served **warm** | `prompt 58951 tokens = 58932 reused + 19 read` |
 
-`build_paired_prompt` therefore produces **one prompt per byte size**, and a second corpus of the
-same size is not constructible without changing the seed. Size and corpus cannot be separated in
-this harness at all: every 58k leg is `pp239k`, and any file of that size carries `pp239k`'s word
-stream. Breaking the confound needs either a different generator seed (a corpus change, hence a
-new window) or a different size inside the 40k–100k band, which the contract does not have.
+`build_paired_prompt` therefore produced **one prompt per byte size**, so at that point a second
+corpus of the same size was not constructible. **It now is.** `build_paired_prompt(seed=…)` was
+added on 2026-11-26 with the default frozen at 1729 — all five corpora regenerate to their recorded
+sha256, so no pinned input moves — and `seed=1730` yields genuinely different words (7.0 % of body
+bytes in common instead of 100 %). The size-vs-corpus confound is therefore separable. D2 was
+costed at **~13.5 h of GPU** for a decisive answer at the measured 11 % rate (decision sheet),
+against option A which costs nothing, so it should be run only if a fault ever lands on a corpus
+other than `pp239k`.
 
 One incidental data point, not a result: that boot's first **cold** 58k read (`pp-a`, `0 reused`,
 294,738 ms) completed cleanly at 198.2 tok/s with no fault. At a 14 % per-boot rate one clean boot
 separates nothing.
 
-Three consequences, and they matter more than another env knob:
+Three consequences followed, and they matter more than another env knob — **all three were tested
+the same evening, and the last two were wrong**:
 
-1. **It explains why the promoted evidence was 10/10.** That run was ten cold 58k prefills inside
-   **one** boot (`b58_loop.sh`), so it contained exactly one first touch, and it survived. The env
-   was credited with ten clean prefills when what it demonstrably did was survive one first touch
-   plus nine steady-state ones. Tonight's W8, with the env identical to production, still faulted
-   2 of 6 **boots** — because each boot is a new first touch.
-2. **The cheap decisive test is one boot, N repeats, not N boots.** Boot once and fire the same
-   58k prefill five times: if the first faults and the rest are clean, the risk is per-boot first
-   touch; if the first is clean too, the risk is narrower still. Either answer costs one boot and
-   one leg shape, and it needs no new window — the leg and env already exist in `W8`.
-3. **The fix that follows is a prime, not a setting.** If the risk is the first large read, then
-   the harness should absorb it deliberately: serve one throw-away large prefill at the start of
-   each boot before the measured leg. The warmup boots the windows already take do this for the
-   *page cache*; they do not do it for the *first large transfer*, because a warmup that faults
-   kills the boot instead of absorbing the risk.
+1. **The 10/10 evidence separates nothing, and never did.** `b58_loop.sh` served ten cold 58k
+   prefills in one boot, all clean. Under "only the first read of a size is at risk" that is ten
+   reads with one risk, survived at 86 %; under "every cold 58k read carries risk" it is ten reads
+   survived at (1 − 0.11)^10 ≈ 31 %. Both fit, so the run could not distinguish them, and the
+   prime repeats then showed the per-boot model is not what governs.
+2. **The cheap decisive test was run, and it refuted the model.** Four boots fired a cold prime and
+   then the measured cold read: three clean pairs, then a **fault on the second cold read of a boot
+   whose prime had already come through cold and clean**. The risk attaches to each cold read, not
+   to a boot and not to the first touch of a size.
+3. **The fix that followed from it — a prime — is therefore refuted**, not merely unproven: a prime
+   cannot absorb a risk that attaches to every cold read. What remains is option A (accept ~11 %
+   and budget a spare rep per arm) or D2 (is the corpus the variable?), and D2 was costed at
+   ~13.5 h of GPU for a decisive answer — so **A is the settled plan**
+   (`journal/decision-58k-first-touch-2026-11-26.md`).
 
 **Corrected the same evening: at BOOT level the env shows no benefit at 58k.** The first version of
 this section said the env "halved the fault rate", comparing 4 of 7 *legs* with 2 of 6 *boots* — two
