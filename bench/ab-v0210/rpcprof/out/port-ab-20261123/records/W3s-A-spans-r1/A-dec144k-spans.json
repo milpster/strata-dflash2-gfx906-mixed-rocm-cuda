@@ -1,0 +1,77 @@
+{
+ "arm": "A",
+ "leg": "dec144k-spans",
+ "kind": "prefill",
+ "ctx": 796618,
+ "max_tokens": 32,
+ "ts": 1795650132.072,
+ "walls": [
+  567.121
+ ],
+ "wall_s": 567.123,
+ "content_from": "reasoning",
+ "prompt_bytes": 796618,
+ "prompt_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 567.121,
+   "content_from": "reasoning",
+   "response_sha256": "6012bc25fb0918e0addaf31227df0500d25e322db88678720e71cd76330a6751",
+   "elog_start": 11841,
+   "elog_end": 128761,
+   "hlog_start": 1929,
+   "hlog_end": 1929,
+   "model": "ud-iq3_xxs"
+  }
+ ],
+ "sha256": "6012bc25fb0918e0addaf31227df0500d25e322db88678720e71cd76330a6751",
+ "elog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W3s-A-spans-r1.engine.log",
+ "elog_start": 11841,
+ "elog_end": 128761,
+ "hlog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W3s-A-spans-r1-helper.log",
+ "hlog_start": 1929,
+ "hlog_end": 1929,
+ "mem": {
+  "engine_pid": 2111875,
+  "cached_start_mib": 17408,
+  "cached_end_mib": 14761,
+  "max_rss_mib": 41310,
+  "min_avail_mib": 13349,
+  "max_swap_used_mib": 330,
+  "max_vram_mib": {
+   "card3": 16201,
+   "card4": 452,
+   "card2": 16257,
+   "nvidia0": 7275
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/fsclamp-bin/rpcw-hip/strata",
+ "engine_sha256": "4b8251e9e06334a8e2dc8ab78453449a4820dccd1a4d13efe4faf19100233d41",
+ "engine_identity_reason": null,
+ "request": {
+  "template_path": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json",
+  "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd",
+  "settings": {
+   "enable_thinking": false,
+   "reasoning_effort": "low",
+   "stream": false,
+   "temperature": 0,
+   "messages": [
+    {
+     "role": "user",
+     "content_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0"
+    }
+   ],
+   "max_tokens": 32
+  },
+  "settings_sha256": "fb782a3b6f16a3f41c0dd05fd31cb79e716784bf1dc87c37850732b36585f5a1",
+  "url": "http://127.0.0.1:8009/v1/chat/completions"
+ },
+ "champs": {
+  "shape": "dec144k-spans",
+  "pair": 0,
+  "measured": true,
+  "retries": 0
+ }
+}
