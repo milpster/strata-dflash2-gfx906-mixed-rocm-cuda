@@ -66,6 +66,13 @@ void ptr_guard_check(const void* p, const char* where, const char* detail = null
 /// aborts, whatever STRATA_PTR_GUARD_ABORT says.  Inert when the guard is off.
 void ptr_guard_check_expected(const void* p, const char* where, const char* detail = nullptr);
 
+/// Lossless check for a FILL/COPY boundary: same as ptr_guard_check, but the
+/// detail is built here as "layer=<l> expert=<e> slot=<s> fill=<how> bytes=<n>"
+/// where n is the exact byte count passed to the copy.  Never deduplicated and
+/// never capped; ABORT applies (an escaped pool pointer at a fill is unexpected).
+void ptr_guard_check_fill(const void* p, const char* where, int64_t layer, int64_t expert,
+                          int32_t slot, const char* how, uint64_t bytes);
+
 /// Deduplicated check for the two high-frequency expected seams.  The first hit
 /// of each (where, offset) prints one line (detail is built only then); repeats
 /// only increment a counter, with no formatting and no flush.  An atexit summary

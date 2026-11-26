@@ -154,6 +154,25 @@ void ptr_guard_check_expected(const void* p, const char* where, const char* deta
     check_and_print(p, where, detail, /*allow_abort=*/false);
 }
 
+void ptr_guard_check_fill(const void* p, const char* where, int64_t layer, int64_t expert,
+                          int32_t slot, const char* how, uint64_t bytes) {
+    if (!ptr_guard_enabled()) return;
+    uintptr_t base = 0, offset = 0;
+    if (!in_pool(p, base, offset)) return;
+    // The copy range matters: a guarded blob START is not the fault address, the
+    // fault can be anywhere inside the bytes the copy is about to read.
+    char detail[160];
+    std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld slot=%d fill=%s bytes=%llu",
+                  (long long) layer, (long long) expert, (int) slot,
+                  how != nullptr ? how : "-", (unsigned long long) bytes);
+    print_hit(p, where, detail, base, offset);
+    if (abort_on()) {
+        std::fprintf(stderr, "strata ptr-guard: aborting (STRATA_PTR_GUARD_ABORT=1)\n");
+        std::fflush(stderr);
+        std::abort();
+    }
+}
+
 void ptr_guard_check_dedup(const void* p, const char* where, int64_t layer, int64_t expert) {
     if (!ptr_guard_enabled()) return;
     uintptr_t base = 0, offset = 0;

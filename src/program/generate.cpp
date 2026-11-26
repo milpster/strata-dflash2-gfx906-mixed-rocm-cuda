@@ -216,18 +216,6 @@ bool draft_vocab_whole_head();       // STRATA_METAL_DRAFT_VOCAB=full
 #include <unordered_map>
 #include <vector>
 
-// Ptr guard at a fill/copy boundary (STRATA_PTR_GUARD, default OFF): the source
-// pointer is about to be handed to a device copy.  Inert when unset (one
-// cached-bool test, no formatting, no output).
-static void ptr_guard_fill(const void* p, const char* where, int64_t layer, int64_t expert,
-                           int32_t slot, const char* how) {
-    if (!strata::core::ptr_guard_enabled()) return;
-    char detail[128];
-    std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld slot=%d fill=%s",
-                  (long long) layer, (long long) expert, (int) slot, how);
-    strata::core::ptr_guard_check(p, where, detail);
-}
-
 // STRATA_DF2_TAP_DUMP=FILE (research, off by default): every prompt tap batch the DFlash2 context takes is appended to FILE as
 // int64 pos0, int64 rows, then rows x floats_per_row float32 (the tap rows [rows][taps][n_embd]), for the layer-major / chunk-major
 // equivalence test (DF-08).  Nothing runs without the variable.
@@ -17466,8 +17454,9 @@ int main(int argc, char** argv) {
                         }
                         const int64_t nb = (int64_t) strata::kernels::cpu::expert_layout().blob_bytes(layer);
                         // Ptr guard, fill boundary: lease -> queued H2D VRAM refill. UNEXPECTED seam.
-                        ptr_guard_fill(lease.data(), "generate:vram_refill.lease_fill", layer, expert, slot,
-                                       "queued_staged");
+                        strata::core::ptr_guard_check_fill(
+                            lease.data(), "generate:vram_refill.lease_fill", layer, expert, slot,
+                            "queued_staged", (uint64_t) nb);
                         if (lease.data() == nullptr ||
                             !xcache.fill_slot_queued_staged(slot, (const uint8_t*) lease.data(), ferr, nb)) {
                             if (!leases.empty()) (void) cudaDeviceSynchronize();
@@ -20678,8 +20667,9 @@ int main(int argc, char** argv) {
                         const int64_t nb = (int64_t) strata::kernels::cpu::expert_layout().blob_bytes(layer);
                         // Ptr guard, fill boundary (C1): the lease pointer is about to
                         // become a queued/staged H2D copy's source.  UNEXPECTED seam.
-                        ptr_guard_fill(lease.data(), "generate:refill.lease_fill", layer, expert, slot,
-                                       refill_blocking() ? "blocking" : "queued_staged");
+                        strata::core::ptr_guard_check_fill(
+                            lease.data(), "generate:refill.lease_fill", layer, expert, slot,
+                            refill_blocking() ? "blocking" : "queued_staged", (uint64_t) nb);
                         if (lease.data() == nullptr ||
                             !(refill_blocking() ? p.cache->fill_slot_blocking(slot, (const uint8_t*) lease.data(), e, nb)
                                                 : p.cache->fill_slot_queued_staged(slot, (const uint8_t*) lease.data(), e, nb))) {
@@ -24430,8 +24420,9 @@ int main(int argc, char** argv) {
                     }
                     const int64_t nb = (int64_t) strata::kernels::cpu::expert_layout().blob_bytes(layer);
                     // Ptr guard, fill boundary: lease -> lent-slot refill. UNEXPECTED seam.
-                    ptr_guard_fill(lease.data(), "generate:lent_refill.lease_fill", layer, expert, slot,
-                                   refill_blocking() ? "blocking" : "queued_staged");
+                    strata::core::ptr_guard_check_fill(
+                        lease.data(), "generate:lent_refill.lease_fill", layer, expert, slot,
+                        refill_blocking() ? "blocking" : "queued_staged", (uint64_t) nb);
                     if (lease.data() == nullptr || !(refill_blocking() ? xcache.fill_slot_blocking(slot, (const uint8_t*)lease.data(), err, nb)
                                                                         : xcache.fill_slot_queued_staged(slot, (const uint8_t*)lease.data(), err, nb))) {
                         ok = false;

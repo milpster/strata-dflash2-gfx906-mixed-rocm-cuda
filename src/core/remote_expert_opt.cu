@@ -190,10 +190,8 @@ bool RemoteExpertOpt::adapt(const std::vector<float>& usage, const std::vector<i
             const int32_t out_slot = r.cache_.slot_of(s.layer, s.out);
             if (in_blob != nullptr) {
                 // Ptr guard, fill boundary: in_blob is the source of the queued H2D fill.
-                char detail[96];
-                std::snprintf(detail, sizeof detail, "layer=%lld expert=%lld slot=%d fill=remote_opt",
-                              (long long) s.layer, (long long) s.in, (int) out_slot);
-                strata::core::ptr_guard_check(in_blob, "remote_expert_opt:swap.fill", detail);
+                strata::core::ptr_guard_check_fill(in_blob, "remote_expert_opt:swap.fill", s.layer, s.in,
+                                                   out_slot, "remote_opt", (uint64_t) lay.blob_bytes(s.layer));
             }
             if (!r.cache_.fill_slot(out_slot, in_blob,
                                     r.stream_, err, (int64_t) lay.blob_bytes(s.layer))) return false;
