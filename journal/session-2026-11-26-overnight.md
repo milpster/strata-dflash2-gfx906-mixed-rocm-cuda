@@ -1,4 +1,4 @@
-# Overnight measurement session — 2026-11-25 23:36 → 2026-11-26 07:26
+# Overnight measurement session — 2026-11-25 23:36 → 2026-11-26 12:30
 
 Prod was brought up at 01:20 to serve a local swift-1.5 agent, then taken down at 01:51 between
 that agent's turns. Everything below ran with prod down, on the promoted tuple's binaries, through
