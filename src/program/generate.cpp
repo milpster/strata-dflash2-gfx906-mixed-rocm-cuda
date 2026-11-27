@@ -19587,6 +19587,28 @@ int main(int argc, char** argv) {
             bool from_live = false;
             if (o.prompt_cache > 0 && want_cvec == cvec_cached) {
                 if (live_ok && starts_with(live, live_imgs)) { resume = (int64_t) live.size(); from_live = true; }
+                else if (live_ok && std::getenv("STRATA_TRACE") != nullptr) {
+                    // P1's diagnostic: why the live state (the last reply's end, or a parked conversation's) did
+                    // not extend this prompt - the first differing token, or the pictures below the match.  Only
+                    // under STRATA_TRACE: it is the seam's evidence, not a default line.
+                    int64_t k = 0;
+                    const int64_t lv = (int64_t) live.size();
+                    while (k < lv && k < (int64_t) ids.size() && live[(size_t) k] == (int32_t) ids[(size_t) k]) ++k;
+                    if (k < lv && k < (int64_t) ids.size())
+                        std::fprintf(stderr, "strata trace: live state at %lld tokens does not extend this prompt: "
+                                             "tokens agree to %lld, then %d != %d\n",
+                                     (long long) lv, (long long) k, (int) live[(size_t) k], (int) ids[(size_t) k]);
+                    else if (k == lv) {
+                        const std::vector<ImgKey> now = imgs_below(req_imgs, lv);
+                        size_t j = 0;
+                        while (j < now.size() && j < live_imgs.size() && now[j] == live_imgs[j]) ++j;
+                        std::fprintf(stderr, "strata trace: live state at %lld tokens has this prompt's tokens, but its "
+                                             "pictures differ at %zu of %zu (live %zu)\n",
+                                     (long long) lv, j, now.size(), live_imgs.size());
+                    } else
+                        std::fprintf(stderr, "strata trace: live state at %lld tokens is longer than this %lld-token "
+                                             "prompt (it starts with all of it)\n", (long long) lv, (long long) ids.size());
+                }
                 for (const ConvCheckpoint& c : checks)
                     if ((int64_t) c.ids.size() > resume && starts_with(c.ids, c.imgs)) {
                         resume = (int64_t) c.ids.size();
@@ -23558,7 +23580,8 @@ int main(int argc, char** argv) {
             // is the fixed-size running state every checkpoint holds, the chain's --prompt-cache cap evicts
             // the least recently used item inside the same capture, and ckpt_ram_room gates the copy with the
             // prompt path's own rule - a refused anchor is skipped, the finished request never stalls.
-            static const bool gen_anchor = strata::program::conv_cache::gen_anchor_on(std::getenv("STRATA_GEN_ANCHOR"));
+            static const bool gen_anchor =
+                strata::program::conv_cache::gen_anchor_on_by_default(std::getenv("STRATA_GEN_ANCHOR"));
             // round 15, the context gate: the anchor's win is long-ctx only (W3: 81 -> 95 tok/s warm
             // at 142-160k) and it collapsed small-ctx warm TG (W3/W5: 80-111 -> 29-44 at 2k), so
             // should_capture takes it only at or past this many verified tokens.  Default 32768;
@@ -23567,8 +23590,9 @@ int main(int argc, char** argv) {
                 strata::program::conv_cache::gen_anchor_min_tokens(std::getenv("STRATA_GEN_ANCHOR_MIN_TOKENS"));
             static const bool gen_anchor_gated = [&] {
                 if (gen_anchor)
-                    std::fprintf(stderr, "strata serve: STRATA_GEN_ANCHOR=1: gen-end anchors from %lld tokens up "
-                                         "(STRATA_GEN_ANCHOR_MIN_TOKENS; below it the small-context warm-TG cost wins)\n",
+                    std::fprintf(stderr, "strata serve: gen-end anchors ON by default from %lld tokens up "
+                                         "(P1; STRATA_GEN_ANCHOR=0 opts out, STRATA_GEN_ANCHOR_MIN_TOKENS moves the "
+                                         "gate; below it the small-context warm-TG cost wins)\n",
                                  (long long) gen_anchor_min);
                 return true;
             }();
