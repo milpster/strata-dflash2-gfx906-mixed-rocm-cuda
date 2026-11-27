@@ -739,3 +739,46 @@ promoted.
 **Still open.** The two pre-fix blocking-arm faults (`0x7f9ed7bd2000`, `0x7f9f1d5f9000`) remain unexplained
 (no `pool_base` was printed), and the direct `fill_slot` copy at `expert_source.cpp:5599` remains untested
 (0 hits so far).
+
+## Window 11: guard-off speed pricing of the staged ring, confounded by box state (2026-11-27 14:25-15:30, diagnostic — not a measurement)
+
+Guard **off**, **no** switch — the default queued path through the pinned ring — engine
+`20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db`, harness `d80383300c`, runner
+`ddbe0abbc9`, the same downclocked clocks. Sources: `validation/20261127-142500.{md,json}`,
+`logs/validate-w11b-20261127-142500.log`, the four boot logs `logs/validate-20261127-142500-boot{1..4}-*`,
+each boot's engine log by its `engine log kept at` line.
+
+| boot | reads | faults | read tps | max RSS MiB | min avail MiB | max swap MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3 | 0 | 187.6 | 36,917 | 8,613 | 2,857 |
+| 2 | 3 | 0 | 198.5 | **37,410** | 8,833 | **4,170** |
+| 3 | 3 | 0 | 190.4 | 36,816 | 8,519 | 3,012 |
+| 4 | 3 | 0 | 185.8 | 37,293 | **6,552** | 2,991 |
+
+**0 faults in 12 cold reads**, every boot clean, `complete True`, 0 failed; pooled **190.6 tok/s**. All twelve
+reads were cold (`0 reused`) with 8-12 generated tokens.
+
+**The comparison, and the confound.** The guard-off **direct-copy control** from the same clocks
+(`20261126-212400`) read at **212.7 tok/s** with min avail **11,550 MiB**, max swap **2,785 MiB**, max RSS
+**36,923 MiB**. Window 11 is **190.6 tok/s, −10.4 %**, consistent across all four boots (185.8-198.5). But the
+box had roughly **half the free memory** (6,552 against 11,550 MiB) and about **50 % more swap** (4,170 against
+2,785 MiB) while it ran. That is a **boot-state confound**, named here as the project's rule requires, so **a
+10 % read penalty is not established**. The fix's own cost is bounded by construction: 7,772 refills ×
+2,176,000 B ≈ **16.9 GB** of extra host memcpy per read, ≈ **1.7 s at 10 GB/s**, under **1 %** of a ~280 s
+read, plus ~18.7 MiB of pinned RAM per cache.
+
+**What would settle it:** a matched re-run on a comparably quiet box, or an **interleaved staged-vs-direct A/B**.
+The fixed binary has no direct path, so the direct arm needs a pre-fix build.
+
+**Process incident, recorded because it changed the schedule.** A first attempt at this window (stamp
+`20261127-133500`, boot 1 at 13:38:29) was aborted at **14:09:26**: `diag_boot.sh` was edited while the window
+was running from it (`d80383300c`, the `--max-tokens` change), bash's incremental parse broke boot 2's closing
+section (`line 1663: syntax error near unexpected token ')'`), the harness exited **2**, and the runner stopped
+with an INCOMPLETE summary rather than dropping a flag. That attempt's boot 1 was a complete clean boot, and
+boot 2's three reads were cold and clean but its closing summary was lost. **Rule re-affirmed: no edit to a
+script while a window runs from it.**
+
+**Not run yet:** the new `--max-tokens 1..2048` exists for a real decode-length TG measurement, and no such
+measurement has been made.
+
+**Not claimed:** no speed result, the fault is **not** fixed, and nothing is promoted.
