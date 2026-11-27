@@ -161,9 +161,10 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
 8. **Where the time goes is now measured, and it is the down-projection GEMM (§10).** Window 13
    (two cold 58k reads, timing on) puts 79.7 / 81.3 % of the read wall in CUDA0's chunk loop, inside
    which **gemm down is 63.1 / 71.5 %**; the copy stall is 2.7 / 2.5 % there but **22.8–49.6 %** on
-   CUDA1's chunks. The structural cause is the prompt path's **7.45 GiB slot loan**, which leaves
-   1,353 of 9,125 expert pairs resident and streams ~49 GB per chunk. The next targets, each with
-   its test, are §10.7.
+   CUDA1's chunks. Window 16's independent spans put the expert block at **75.5 / 82.6 %** of the
+   producer loop (§10.6). The structural cause is the prompt path's **7.45 GiB slot loan**, which
+   leaves 1,353 of 9,125 expert pairs resident and streams ~49 GB per chunk. The next targets, each
+   with its test, are §10.8.
 
 ### Attribution, metric by metric (added 2026-11-27)
 
@@ -463,7 +464,7 @@ consumer-stage, tail-chunk effect. §10 carries the breakdown, the structural ca
 | 10 | **The ~10 % of the decode gap the arena setting does not explain** | the arena cap recovered ~20–32 % of the −15.1 %; the remainder sits in the port server's own per-token work or its interaction with the helper, neither measured | 1 boot of the same W4 cell with the next candidate (server-side) | whether any of the pairing penalty is recoverable without touching the engine |
 
 **Done since the first draft:** the W4 2×2 ran with the derived `--server-arm` on 2026-11-26
-(cells at swap 0), which produced action 1 and replaced the earlier veto-only use of W4. **§10.7 is
+(cells at swap 0), which produced action 1 and replaced the earlier veto-only use of W4. **§10.8 is
 the successor ranked list**, built on window 13's per-phase timings; the rows above are done or
 superseded.
 
@@ -1026,7 +1027,8 @@ full chunk's 29,398 ms).
 **The host expert path is secondary overall but first-order on the consumer stage.** "Wait copy" —
 GPU time stalled on expert copies — is 2.7 % / 2.5 % of CUDA0's GPU time (2.2 % / 2.1 % of the read
 wall) but **22.8–27.9 % per full chunk and 49.6 % on the 9,243-token tail** on CUDA1. The tail chunk
-(27.1 s) sets the read's end, and 49.6 % of its GPU time — 13,045 ms — is this stall.
+(27.1 s) sets the read's end, and 49.6 % of its GPU time — 13,045 ms — is this stall. Window 16's
+spans cannot split that stall from the GEMM on the CUDA1 half (§10.6), so it stays single-instrument.
 
 **Why the host path exists at all — the structural cause.** The prompt path **borrows 4,029 CUDA0
 cache slots and 3,743 of CUDA1's 4,174 for its own buffers** — 7.45 GiB each (`E:61`, `E:62`;
@@ -1035,7 +1037,8 @@ log's own counts, 4,951 − 4,029 = **922** and 4,174 − 3,743 = **431** slots 
 **1,353 of the 9,125 profiled pairs (14.8 %)** remain resident during an instrumented prefill. Each
 chunk therefore streams **~23,223 pairs ≈ 49 GB** at ~2.1 MB per blob (largest 2.66 MB, `E:12`) —
 about **3 MB of expert bytes per token** — 0.8–1.2 GB/s of host traffic at the observed 41–62 s per
-chunk, with page cache holding only 41 % of the experts (`E:29`).
+chunk, with page cache holding only 41 % of the experts (`E:29`). Window 16's independent spans
+corroborate the expert block at **75.5 / 82.6 %** of the producer loop (§10.6).
 
 ### 10.5 The TG price, and the request-shape caveat
 
@@ -1052,7 +1055,48 @@ the answer. That is what produced two judge lines per read in `tg-ab/20261127-19
 window-check mismatch, not an engine event — and it also means a "1024-token TG" leg is really two
 decodes. Any future long-TG comparison must state which cap it ran under.
 
-### 10.6 What remains unattributed
+### 10.6 The span cross-check — window 16 (shares only)
+
+Window 16 ran the same staged engine with `STRATA_ENGINE_SPANS=1` and the phase timer **off**, so it is an
+independent instrument rather than a repeat: two cold 58k reads, 0 faults, boot `20261127-215118`
+(`bench/fault-va/out/window16-span-crosscheck.md`; elog
+`bench/fault-va/out/diag/logs/ptrguard-W8-A-pp-r0-20261127-215118.engine.log`). Every share below is
+**within one half's own layer loop**; the two halves are separate walks the pipeline overlaps and are
+never added.
+
+| CUDA0 (layers 0-29, 4 chunks) | window 13 (CUDA events) | window 16 (spans) | diff |
+|---|---:|---:|---:|
+| loop total, read 1 / read 2 | 183.4 / 235.3 s | 181.8 / 236.7 s | −0.9 % / +0.6 % |
+| expert block, read 1 / read 2 | 75.8 / 81.4 % | **75.5 / 82.6 %** | −0.3 / +1.2 pt |
+
+The expert block is window 13's `gemm down` + `gemm gate/up` + `dequant` + `combine`; the spans measure
+it as one field (`expert_us`, "the primary's own expert work and the combine"). **Two unrelated instruments
+agree within 1.2 points on both reads**, and the expert block is the only segment that grows across the
+four chunks (**×4.04** in read 1) while the router span falls (11.18 → 7.53 s). That corroborates §10.4's
+down-product finding at the level the spans can see it; the internal split stays a single-instrument
+result.
+
+**The helper is not what the producer waits on.** The engine's own `wait_us` — "the TRUE helper exposure
+on the critical path" — is **0.163 / 0.144 s per read: 0.09 / 0.06 % of the CUDA0 loop** (0.07 / 0.05 % of
+the read wall). Every round trip this boot arrived inside the primary's expert window. On the 18-layer
+CUDA1 half, which claims nothing, the undivided post-plan remainder (expert compute, combine, write-back,
+copy waits included) is **79.4 / 83.5 %** of its loop. The spans **cannot split copy-wait from GEMM**
+there, so §10.4's 23–50 % CUDA1 copy-wait figure stays a **single-instrument** result.
+
+**Read 2's slowdown is a start-state effect, not accumulation.** The read wall rose 232.6 → 291.7 s
+(**+59.1 s**); the CUDA0 expert block accounts for **+58.1 s of it (98.4 %)**, with the router (−1.7 s) and
+attention (−1.4 s) envelopes *shrinking* and the claim/wait/apply path flat to 5 ms. Read 2 is also
+slower in its **first** chunk (+11.3 s of expert time), before anything could accumulate — consistent with
+it starting at **71 MiB free VRAM** against read 1's 284 MiB. That strengthens target 5 of §10.8
+(`--vram-reserve-later-mib 600`).
+
+**What the cross-check does not say.** It does not re-derive `gemm down` 63.1 / 71.5 % — the spans have no
+field inside the expert block. `wait_us` (helper RPC) and window 13's `wait copy` (device stall) are
+different waits with the same word; `attn_us`/`barrier_us` are host-clock envelopes and are not comparable
+to a window-13 row. One boot, two reads, instrumented: the shares are within-read ratios, the tok/s are
+not a performance claim.
+
+### 10.7 What remains unattributed (and the one span item that closed)
 
 * **The instrumentation cost.** Window 13's reads ran at 253.5 / 201.9 tok/s (mean 227.7) with
   `STRATA_PREFILL_TIMING=1`; uninstrumented same-binary windows read 220.9–320.3 tok/s on read 1
@@ -1072,12 +1116,11 @@ decodes. Any future long-TG comparison must state which cap it ran under.
   (`journal/pool-admission-fix-2026-11-21.md`) against the practical legs' 324.1 / 325.5 — is **not
   attributed**. Clocks, helper build and box state are the standing candidates, and **no artefact
   records sclk/mclk**, so "same clocks" would be intent, not telemetry (§9).
-* **Pending span cross-check — window 16 (closes ~22:05).** Slot: the spans run's stage shares are
-  the independent check on §10.1's producer/consumer split. **Not yet measured — do not read as a
-  result.** When it lands: compare **shares only**, never rates (the spans instrument costs A
-  22.6 % and B 14.9 %, §5), and if its stage labels differ, map them onto §10.1's segments first.
+* **Window 16 span cross-check — closed 2026-11-27 (§10.6).** Shares only: the spans put CUDA0's loop
+  within 1 % of window 13's and the expert block within 1.2 points on both reads; the helper's
+  critical-path exposure is 0.09 / 0.06 %, and CUDA1's copy-wait split remains single-instrument.
 
-### 10.7 The plan — ranked targets, each with its test
+### 10.8 The plan — ranked targets, each with its test
 
 Ranked by (share of time attacked × strength of evidence). This is the successor to §6's list, which
 belongs to the previous phase and is done or closed.
