@@ -685,3 +685,57 @@ earlier pieces in flight and no event; and `fill_slot` (`expert_source.cpp:5599`
 from a `PoolLease` on a non-legacy stream, with 0 hits so far.
 
 **Not claimed:** the fault is **not** fixed, this is one window, and nothing is promoted.
+
+## Window 10: the default queued path through the new ring, 0 faults in 12 cold reads (2026-11-27 03:20-04:12, diagnostic — not a measurement)
+
+Guard **on**, **no** `STRATA_REFILL_BLOCKING` — the engine's own environ at boot says
+`STRATA_REFILL_BLOCKING absent (not requested)` — engine binary
+`20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db` (ring-repaired build, commits
+`2c0491368c` + `5f0ddfcd30`), harness `86b068f089`, runner `ddbe0abbc9`, the same downclocked clocks.
+Sources: `validation/20261127-032000.{md,json}`, `logs/validate-w10-20261127-032000.log`, the four boot logs
+`logs/validate-20261127-032000-boot{1..4}-*`, and each boot's engine log named by its own
+`engine log kept at` line.
+
+| boot | reads | faults | read tps | max RSS MiB | min avail MiB | max swap MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3 | 0 | 187.1 | 36,949 | 12,034 | 2,127 |
+| 2 | 3 | 0 | 193.3 | **37,438** | **11,626** | 2,113 |
+| 3 | 3 | 0 | 193.2 | 36,947 | 12,122 | 2,112 |
+| 4 | 3 | 0 | 193.9 | 36,948 | 12,136 | 2,112 |
+
+**0 faults in 12 cold reads**, every boot clean, `complete True`, 0 failed. Wilson 95 % for 0/12
+**[0.0000, 0.2425]**; P(0 | 0.18) = **0.0924**, P(0 | 0.10) = **0.2824**. Every read was **cold** (`0 reused`
+on all twelve); per-read walls 263.1-348.2 s from the records. The fill seam ran the **default queued path**:
+**23,316 `fill=queued_staged` per boot (≈ 7,772 per read) and zero `fill=blocking`**, with **zero**
+`queued staging ring` or `poisoned` notices in any of the four preserved logs — the ring never lost a slot.
+(The summary's verdict line now reads "guard on, STRATA_PTR_GUARD=1": runner `ddbe0abbc9` fixed the hardcoded
+"guard off" text that window 9's report carried.)
+
+**The cumulative result, and its limit.** With window 9 (staged blocking, 12/12 clean) the fixed binary now has
+**24 clean cold reads across 8 boots, 0 faults**. At the ~13 % per-read rate seen in this clock regime, that is
+about **3.5 % by chance** (0.87²⁴ ≈ 0.035); reaching the project's ~30-read bar would put that at about **1.5 %**
+(0.87³⁰ ≈ 0.015). Twenty-four clean reads is strong evidence; it is still **short of the project's own bar**.
+
+**Speed is not established.**
+
+| configuration | read tps |
+|---|---:|
+| guard off, direct copy (control arm) | 212.7 |
+| guard off, pre-fix "blocking" (also a direct copy) | 210.9 |
+| guard on, queued direct — window 7, **one** read | 208.8 |
+| guard on, staged blocking — window 9 | 173.0 |
+| guard on, staged ring — window 10 | 191.9 |
+
+The guard writes ~100,000 lines per read, and the last two rows rest on 12 reads each while the queued-direct
+row is a single pre-fix sample, so the guarded rows are not a speed measurement of the fix. **The cost of the fix at production
+(guard-off) settings is unmeasured.** The arithmetic that bounds it: 7,772 refills × 2,176,000 B ≈ **16.9 GB** of
+extra host memcpy per 58k read ≈ **1.7 s at 10 GB/s**, under **1 %** of a ~280 s read, plus ~18.7 MiB of pinned
+RAM per cache. The honest test is a **guard-off A/B, not yet run**.
+
+**What changed in the data path.** Both the switch and the **default queued path** now stage through pinned
+memory, so the default path itself has changed; that change is what windows 9 and 10 exercise. Nothing has been
+promoted.
+
+**Still open.** The two pre-fix blocking-arm faults (`0x7f9ed7bd2000`, `0x7f9f1d5f9000`) remain unexplained
+(no `pool_base` was printed), and the direct `fill_slot` copy at `expert_source.cpp:5599` remains untested
+(0 hits so far).
