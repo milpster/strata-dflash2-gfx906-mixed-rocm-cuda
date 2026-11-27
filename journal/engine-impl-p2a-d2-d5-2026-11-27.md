@@ -17,13 +17,20 @@ strata prefill timing: chunk C MMQ groups gate/up G down G | sum(maxr) gate/up R
 ```
 
 `bytes_streamed` is added at all three copy sites (stream-all issuer, staged walk, layer-major).
+Those three `bytes_streamed +=` writes run **unconditionally** (no print and no stream change; they are
+not `pt.on`-guarded). Only the per-product MMQ counter increments and every new `fprintf` are under
+`pt.on` / `STRATA_PREFILL_TIMING`.
 The helper's cache share is already printed per request by `generate.cpp:24175`
 (`prefill helper source: N blobs / M MiB`), so no second accumulator was added.
 
 **Limits.** The counters cover the batched walk's local MMQ launches (both the
-group-scratch and whole-group branches); the peer GPU path and layer-major's maxr/ngx
-are not counted (layer-major does add `bytes_streamed`). D5 adds the parameter only;
-the hit-admit call site still uses `fill_slot` (P6c's reviewed switch).
+group-scratch and whole-group branches). A layer split is **not** a gap: both stages
+run the same `run_impl` at `:6423/:6439/:6478/:6496`, so W1's 0-29 / 30-47 shape hits
+the counters on both stages and each prints its own chunk line - the falsification is
+armed for W1. The genuinely uncounted paths are `PeerPrefill`'s expert share
+(`src/prefill/prefill.cpp:6022`, `:6101`) and layer-major's maxr/ngx (`:8051`, `:8059`;
+layer-major does add `bytes_streamed`). D5 adds the parameter only; the hit-admit call
+site still uses `fill_slot` (P6c's reviewed switch).
 
 **Evidence.** `build-906/strata` sha `20b86c871d…` → `985676da88…`; ldd resolves
 `libhipblas.so.2`/`libamdhip64.so.6` → `/opt/rocm-6.1.0/lib`, `librocblas.so.4` →

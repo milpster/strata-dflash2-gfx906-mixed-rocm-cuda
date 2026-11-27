@@ -446,7 +446,8 @@ inline int ring_slots(size_t T) {
     const int r = v ? std::atoi(v) : g_ring_override > 0 ? g_ring_override : budget ? g_ring_budget : pinned_ring;
     if (v && r == STAGE) return STAGE; // Explicit opt-in to routed-only staging, including large chunks.
     const int big = r < 16 ? 16 : r > ring_cap() ? ring_cap() : r;
-    if (v) return big;   // D2: an explicit STRATA_PREFILL_RING is honoured below stream_all_min() too (P5's shape)
+    if (v && r > 0) return big;   // D2: an explicit STRATA_PREFILL_RING is honoured below stream_all_min() too
+                                  // (P5's shape); 0 / empty is "unset" and keeps the STAGE default
     return (int64_t) T >= stream_all_min() ? big : STAGE;
 }
 // The staging buffers a layout holds: the ring, and at least STAGE_GRP for the staged walk's grouped gather.  Counted
@@ -3729,8 +3730,9 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         // accumulators name which phase ate a slow chunk - the l7w1 evidence placed the 3-5x
         // host CPU burn inside the first 8192-chunk, but not in which loop.
         const double pf_eh0 = stats_.ms_experts_host, pf_ple0 = stats_.ms_ple;
-        // P2a: this chunk's counters start here (the per-product MMQ groups and the expert bytes)
+        // P2a: this chunk's counters start here (the per-product MMQ groups, the expert blobs and their bytes)
         const int64_t pf_bs0 = stats_.bytes_streamed;
+        const int64_t pf_es0 = stats_.experts_streamed;
         m.pfx_gu_groups = m.pfx_gu_maxr = m.pfx_gu_ngx = 0;
         m.pfx_dn_groups = m.pfx_dn_maxr = m.pfx_dn_ngx = 0;
         const double pf_su0 = host_setup_ms, pf_sy0 = host_sync_ms, pf_ck0 = host_chunk_ms;
@@ -6965,10 +6967,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         // equal chunk the gate/up's sum(maxr)/sum(ngx) is the padding level, the down's is the same rows: if the
         // down's time grows while its sum(maxr) stays flat, padding is not the growth term (the plan's §0.1 test).
         if (pt.on) {
-            std::fprintf(stderr, "strata prefill timing: chunk %lld MMQ groups gate/up %lld down %lld | sum(maxr) gate/up %lld down %lld | sum(ngx) gate/up %lld down %lld | experts %lld blobs %.1f MiB this chunk",
+            std::fprintf(stderr, "strata prefill timing: chunk %lld MMQ groups gate/up %lld down %lld | sum(maxr) gate/up %lld down %lld | sum(ngx) gate/up %lld down %lld | experts %lld blobs %lld (%.1f MiB) this chunk",
                          (long long) stats_.chunks, (long long) m.pfx_gu_groups, (long long) m.pfx_dn_groups,
                          (long long) m.pfx_gu_maxr, (long long) m.pfx_dn_maxr,
                          (long long) m.pfx_gu_ngx, (long long) m.pfx_dn_ngx,
+                         (long long) (stats_.experts_streamed - pf_es0),
                          (long long) (stats_.bytes_streamed - pf_bs0),
                          (double) (stats_.bytes_streamed - pf_bs0) / (1024.0 * 1024.0));
             std::fprintf(stderr, "\n");

@@ -631,9 +631,10 @@ int ExpertCache::queued_ring_take(std::string& err) {
     }
     const std::size_t i = (std::size_t) picked;
     queued_ring_next_ = (i + 1) % queued_ring_.size();
-    // Reuse only after the slot's previous copy landed.  Copies are enqueued on
-    // the legacy stream in order, so this is also "wait for the oldest" when the
-    // ring wraps.
+    // Reuse only after the slot's previous copy landed.  Each slot's event is
+    // recorded on the stream its copy ran on (the legacy stream by default), so
+    // the wait is per slot and holds for any caller stream; the copy order on
+    // one stream is what makes this "wait for the oldest" when the ring wraps.
     if ((size_t) i < queued_ring_used_.size() && queued_ring_used_[(size_t) i]) {
         const cudaError_t e = cudaEventSynchronize((cudaEvent_t) queued_ring_ev_[(size_t) i]);
         if (e != cudaSuccess) {
