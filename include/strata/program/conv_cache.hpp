@@ -129,18 +129,10 @@ inline size_t spread_victim(const int64_t* lens, const uint64_t* stamps, size_t 
 /// only the deepest PROMPT-path anchor (checkpoints land at the 16k cadence and the boundary kinds,
 /// never on generated tokens), so every continuation of the conversation re-reads the generated tail.
 /// With the anchor the park publishes anchor=T and the next continuation's tail re-read is 0.
-inline bool gen_anchor_on(const char* env) { return env != nullptr && std::atoi(env) != 0; }
-
-/// P1 (plan 2026-11-27, rank 1): the gen-end anchor ON by default at `gen_anchor_should_capture`'s gate.
-/// The measured thinking/answer seam is a DISK park whose anchor is the deepest PROMPT-path checkpoint
-/// (239,388 of a 239,906-token conversation), so the continuation re-reads the 513-token reply the K/V
-/// already holds.  The anchor makes the park publish T and the next continuation resumes there.  An
-/// explicit STRATA_GEN_ANCHOR=0 (or empty) is the opt-out; every other term (>= gen_anchor_min_tokens,
-/// disk tier on, live_ok, not cancelled, no checkpoint at T) is unchanged.
-inline bool gen_anchor_on_by_default(const char* env) {
-    if (env == nullptr || env[0] == '\0') return true;
-    return std::atoi(env) != 0;
-}
+/// P1 (plan 2026-11-27, rank 1): the gen-end anchor stays **opt-in** until the W2 parity + STATE_HASH
+/// window passes; unset or empty is OFF, and only an explicit truthy value turns it on.  (The flip to
+/// default-on is a separate, post-W2 change.)
+inline bool gen_anchor_on(const char* env) { return env != nullptr && env[0] != '\0' && std::atoi(env) != 0; }
 
 /// STRATA_GEN_ANCHOR_MIN_TOKENS: the gen-end anchor's context gate (round 15).  The anchor wins
 /// long-ctx warm TG (81 -> 95 tok/s at 142-160k) but collapses small-ctx warm TG (80-111 -> 29-44

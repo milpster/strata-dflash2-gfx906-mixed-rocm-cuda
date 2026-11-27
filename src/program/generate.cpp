@@ -23549,10 +23549,15 @@ int main(int argc, char** argv) {
                 }
             }
             if (drive.d.fs) std::fprintf(stderr, "strata serve: %s\n", drive.d.fs->report().c_str());
+            // P1/R2: the verifier's committed length - the only frontier the gen-end anchor may cover.  It is the
+            // size of consumed, the list every committed window appends to (and the one a finished request swaps
+            // into live), so the last sampled-but-unfed token is NOT in it.  -1 on a cancelled request.
+            int64_t gen_committed = -1;
             if (!cancelled) {
                 // a prompt stopped halfway leaves the session somewhere between two chunks: nothing to continue from
                 // (the checkpoints taken while reading it are still good)
                 live.swap(consumed);
+                gen_committed = (int64_t) live.size();
                 live_imgs = imgs_below(req_imgs, (int64_t) live.size());
                 live_ok = o.prompt_cache > 0 && req_ckpt;   // ckpt=0: nothing to continue or park (#830)
                 if (nf_hit) live_ok = false;   // #879 (the next request's start drops the rest)
@@ -23580,8 +23585,7 @@ int main(int argc, char** argv) {
             // is the fixed-size running state every checkpoint holds, the chain's --prompt-cache cap evicts
             // the least recently used item inside the same capture, and ckpt_ram_room gates the copy with the
             // prompt path's own rule - a refused anchor is skipped, the finished request never stalls.
-            static const bool gen_anchor =
-                strata::program::conv_cache::gen_anchor_on_by_default(std::getenv("STRATA_GEN_ANCHOR"));
+            static const bool gen_anchor = strata::program::conv_cache::gen_anchor_on(std::getenv("STRATA_GEN_ANCHOR"));
             // round 15, the context gate: the anchor's win is long-ctx only (W3: 81 -> 95 tok/s warm
             // at 142-160k) and it collapsed small-ctx warm TG (W3/W5: 80-111 -> 29-44 at 2k), so
             // should_capture takes it only at or past this many verified tokens.  Default 32768;
@@ -23590,21 +23594,29 @@ int main(int argc, char** argv) {
                 strata::program::conv_cache::gen_anchor_min_tokens(std::getenv("STRATA_GEN_ANCHOR_MIN_TOKENS"));
             static const bool gen_anchor_gated = [&] {
                 if (gen_anchor)
-                    std::fprintf(stderr, "strata serve: gen-end anchors ON by default from %lld tokens up "
-                                         "(P1; STRATA_GEN_ANCHOR=0 opts out, STRATA_GEN_ANCHOR_MIN_TOKENS moves the "
-                                         "gate; below it the small-context warm-TG cost wins)\n",
+                    std::fprintf(stderr, "strata serve: STRATA_GEN_ANCHOR=1 (P1, opt-in until the W2 parity window): "
+                                         "gen-end anchors from %lld tokens up (STRATA_GEN_ANCHOR_MIN_TOKENS; below it "
+                                         "the small-context warm-TG cost wins)\n",
                                  (long long) gen_anchor_min);
                 return true;
             }();
             (void) gen_anchor_gated;
-            const int64_t gen_T = (int64_t) live.size();
+            // R2: the anchor's L is the committed frontier, never a sampled-but-unfed token.  A run whose swap did
+            // not happen (cancelled) has -1 and never captures; a mismatch is refused, not guessed.
+            const int64_t gen_T = gen_committed >= 0 ? gen_committed : (int64_t) live.size();
+            const bool gen_T_committed = gen_committed == gen_T;
+            if (gen_anchor && !gen_T_committed)
+                std::fprintf(stderr, "strata serve: STRATA_GEN_ANCHOR: anchor at %lld skipped: it is not the "
+                                     "verifier's committed frontier (%lld)\n",
+                             (long long) gen_T, (long long) gen_committed);
             bool gen_ckpt_at_T = false;
             int64_t gen_deepest = 0;
             for (const ConvCheckpoint& c : checks) {
                 if ((int64_t) c.ids.size() == gen_T) gen_ckpt_at_T = true;
                 gen_deepest = std::max<int64_t>(gen_deepest, (int64_t) c.ids.size());
             }
-            if (strata::program::conv_cache::gen_anchor_should_capture(gen_anchor, cancelled, live_ok, o.prompt_cache,
+            if (gen_T_committed &&
+                strata::program::conv_cache::gen_anchor_should_capture(gen_anchor, cancelled, live_ok, o.prompt_cache,
                                                                        disk_on(), gen_T, gen_ckpt_at_T, gen_anchor_min)) {
                 // round 16: the anchor's own wall is said on every line below (the checkpoint save,
                 // the pair's ring read and sidecar write) so a panel can attribute PP drift to it
@@ -23617,7 +23629,9 @@ int main(int argc, char** argv) {
                 };
                 uint64_t gen_bytes = ckpt_state_bytes(ss, gen_T);
                 for (const auto& st : stages) gen_bytes += ckpt_state_bytes(st->ss, gen_T);
-                if (!ckpt_ram_room(gen_bytes, true, gen_T)) {
+                // R3: the gen anchor may not evict parked conversations: a refused anchor is harmless, an
+                // evicted conversation is a cache-policy change on the serve path.
+                if (!ckpt_ram_room(gen_bytes, false, gen_T)) {
                     std::fprintf(stderr, "strata serve: STRATA_GEN_ANCHOR: anchor at %lld skipped in %.1f ms: the RAM floor "
                                          "refuses its copy; the request is done and nothing stalls\n",
                                  (long long) gen_T, anchor_ms());

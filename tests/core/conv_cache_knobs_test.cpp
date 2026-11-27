@@ -35,6 +35,18 @@ int main() {
     check(gen_anchor_on("2"), "\"2\": the anchor knob is on (any nonzero integer)");
     check(gen_anchor_on("-1"), "\"-1\": the anchor knob is on (any nonzero integer)");
 
+    // 1b. P1 (2026-11-28): the default is OFF - an unset or empty STRATA_GEN_ANCHOR must not capture even
+    //     at the seam's own long length (239,906 = 239,393 prompt + 513 reply).  Only an explicit truthy
+    //     value does.  Empty/unset = the default path, byte-identical to the last release.
+    check(!gen_anchor_should_capture(gen_anchor_on(nullptr), false, true, 6, true, 239906, false, 32768),
+          "unset: no anchor at the seam's 239,906-token conversation");
+    check(!gen_anchor_should_capture(gen_anchor_on(""), false, true, 6, true, 239906, false, 32768),
+          "empty: no anchor at the seam (the default stands)");
+    check(!gen_anchor_should_capture(gen_anchor_on("0"), false, true, 6, true, 239906, false, 32768),
+          "\"0\": no anchor at the seam");
+    check(gen_anchor_should_capture(gen_anchor_on("1"), false, true, 6, true, 239906, false, 32768),
+          "\"1\": the seam's 239,906-token conversation anchors (the W2 opt-in)");
+
     // the gate's range endpoints (gen_anchor_min_tokens's lo, default and hi), used by the walks below
     const int64_t min_tokens_i[3] = {1024, 32768, 1048576};
 
