@@ -671,6 +671,11 @@ logs. Twelve clean reads is about **19 % likely by chance** at the ~13 % per-rea
 regime (0.87¹² ≈ 0.19). So this is **strong evidence that the staged path removes the faulting read, not proof
 of a fix**.
 
+**Corrected 2026-11-27 (correction trail; the sentence above is kept as written):** that `0.87¹²` figure is
+**withdrawn as a probability**. It assumes independent reads at one per-read rate, and reads are correlated
+within a boot (the risk rises by position, measured). It is retained only as the arithmetic that was quoted at
+the time; it is not a valid chance estimate.
+
 **Mechanism, briefly.** The GPU copy now reads engine-owned pinned staging instead of the RAM pool, so the
 source of an H2D refill is no longer pool memory. `generate:refill.lease_fill` still prints the pool pointer
 by design, so its presence is **not** a fault signal.
@@ -715,6 +720,11 @@ on all twelve); per-read walls 263.1-348.2 s from the records. The fill seam ran
 **24 clean cold reads across 8 boots, 0 faults**. At the ~13 % per-read rate seen in this clock regime, that is
 about **3.5 % by chance** (0.87²⁴ ≈ 0.035); reaching the project's ~30-read bar would put that at about **1.5 %**
 (0.87³⁰ ≈ 0.015). Twenty-four clean reads is strong evidence; it is still **short of the project's own bar**.
+
+**Corrected 2026-11-27 (correction trail; the figures above are kept as written):** the `0.87²⁴` and `0.87³⁰`
+percentages are **withdrawn as probabilities**. They treat reads as independent at one rate across boots,
+guard modes and the day's clock regimes, and the reads are boot-correlated; they are kept only as the
+arithmetic quoted at the time. W12's section and the report now state no such cross-window probability.
 
 **Speed is not established.**
 
@@ -821,8 +831,9 @@ files (the explorer note's §7 records the same trap).
 was **absent**, not that a guard check passed, so W12 cannot confirm a ring event failure, a poison notice or a
 lost slot; those need a guarded window. A loose `ring` search is a false positive: it matches substrings of
 "capturing" and "firing", and the 12 word-boundary hits are descriptive config text (`STRATA_SWAPIN_DEPTH`
-"ring 128", a page-cache "ring sidecars" line). **No ring fault, corruption or overflow artefact exists anywhere
-in this window**, and none was testable here (validation log §C2).
+"ring 128", a page-cache "ring sidecars" line). **No matching line appears in the checked logs** — and with
+the guard off there is no ring instrumentation at all, so that absence is **not a negative test** of the ring
+(validation log §C2).
 
 **Descriptive history, not a comparison.** W11 read 190.6 tok/s and the 2026-11-26 direct-copy control 212.7.
 That 212.7 is a **fault-truncated sample**: its boot 2 fired two reads but only the first has a judge line
