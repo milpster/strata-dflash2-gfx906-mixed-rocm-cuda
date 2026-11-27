@@ -169,6 +169,27 @@ out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
 rc=$?
 check "trial_note names GUARD OFF" 0 "$rc" "$out" "GUARD OFF (diagnostic)"
 
+# ---- 5e. --max-tokens: the long-decode knob
+mt() { env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$ROOT"/mt FAULT_VA_SKIP_PREREQ0=1 bash "$SUT" "$@" 2>&1; }
+out=$(mt --dry-run --max-tokens 256); rc=$?
+check "max-tokens 256 reaches the driver and trial_note" 0 "$rc" "$out" "--max-tokens 256"
+if [[ $out == *"DECODE (--max-tokens 256)"* ]]; then
+  say "PASS  max-tokens 256 recorded in trial_note"
+  pass=$((pass + 1))
+else
+  say "FAIL  max-tokens 256 not recorded in trial_note"
+  fail=$((fail + 1))
+fi
+out=$(mt --fixture-reads ok --max-tokens 256); rc=$?
+check "read-loop line names the decode length" 0 "$rc" "$out" "(max_tokens 256)"
+for bad in 0 4096 abc; do
+  out=$(mt --dry-run --max-tokens "$bad"); rc=$?
+  check "max-tokens $bad refused" 2 "$rc" "$out" "outside the accepted range 1..2048"
+done
+out=$(mt --dry-run); rc=$?
+check "default decode is still 16" 0 "$rc" "$out" "--max-tokens 16"
+
 # ---- 5d. exit decision: guard lines are evidence, never a trigger
 run_exit() { env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
   FAULT_VA_DIAG_ROOT="$ROOT"/exit bash "$SUT" --fixture-exit "$1" 2>&1; }

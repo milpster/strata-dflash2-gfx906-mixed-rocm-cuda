@@ -158,7 +158,8 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
                        it carries no --conversation-spill-mib (checked in the binary).
   --engine PATH        diagnostic engine binary (default: the helper-ipc-diet worktree).
   --reads N            cold 323,200-byte reads in the one boot (default 4, 1..7).
-  --max-tokens N       generation cap per read (default 16).
+  --max-tokens N       generated tokens per read, 1..2048 (default 16). The long-decode knob:
+                       the prefill is unchanged, so 256+ prices TG on the same 58k shape.
   --health-timeout S   health wait bound (default 1800 s).
   --fresh              remove this key's stale cache dir, sockets and engine log under out/diag
                        first (the engine log is append-only; a non-empty one is refused).
@@ -226,7 +227,10 @@ done
 [[ $ARM == A || $ARM == B ]] || { printf 'bad or missing --arm %s (A or B)\n' "$ARM" >&2; exit 2; }
 [[ $GUARD == on || $GUARD == off ]] || { printf 'bad --guard %s (on|off)\n' "$GUARD" >&2; exit 2; }
 [[ $READS =~ ^[1-7]$ ]] || { printf 'bad --reads %s (1..7)\n' "$READS" >&2; exit 2; }
-[[ $MAXTOK =~ ^[1-9][0-9]*$ ]] || { printf 'bad --max-tokens %s\n' "$MAXTOK" >&2; exit 2; }
+if ! [[ $MAXTOK =~ ^[1-9][0-9]*$ ]] || (( MAXTOK < 1 || MAXTOK > 2048 )); then
+  printf 'REFUSING: --max-tokens %s is outside the accepted range 1..2048\n' "$MAXTOK" >&2
+  exit 2
+fi
 [[ $HEALTH_TIMEOUT =~ ^[1-9][0-9]*$ ]] || { printf 'bad --health-timeout\n' >&2; exit 2; }
 
 # --set-env is a narrow, auditable knob for ONE diagnostic question (the pool-size sweep), not an
@@ -460,7 +464,9 @@ def cmd_patch(a):
         if exp is not None:
             override_note += (" (expected pool_bytes %d, %.0f MiB after --kv-resident-mib %d)"
                               % (exp[2], exp[2] / (1 << 20), exp[1]))
-    new["trial_note"] = NOTE + guard_note + override_note + ("; " + note if note else "")
+    decode_note = ("; DECODE (--max-tokens %d): up to %d generated tokens per read on the same "
+                   "prefill, for TG pricing" % (a.max_tokens, a.max_tokens))
+    new["trial_note"] = NOTE + guard_note + decode_note + override_note + ("; " + note if note else "")
 
     changed = sorted(k for k in set(base) | set(new) if base.get(k) != new.get(k))
     # env is in the diff only when it actually moved: a --guard off run with no --set-env changes
@@ -605,6 +611,7 @@ def main():
     p.add_argument("--set-env", action="append", default=[], metavar="KEY=VALUE",
                    help="allowlisted environment override for the engine (repeatable)")
     p.add_argument("--guard", choices=["on", "off"], default="on")
+    p.add_argument("--max-tokens", type=int, default=16)
     p.set_defaults(func=cmd_patch)
     q = sub.add_parser("plan")
     q.add_argument("--config", required=True)
@@ -1211,7 +1218,7 @@ fire_reads() {
     corp=$CORPUS/alt58k-seed$seed.ctx323200.bin
     [[ -f $corp ]] || die 1 "corpus missing: $corp"
     corp_sha=$(sha256sum "$corp" | cut -d' ' -f1)
-    say "  read $i/$READS: seed $seed"
+    say "  read $i/$READS: seed $seed (max_tokens $MAXTOK)"
     "$py" "$drv" --arm "$ARM" --leg "cold$i-$STAMP" --kind prefill --ctx 323200 \
       --prompt-file "$corp" --prompt-sha256 "$corp_sha" --max-tokens "$MAXTOK" \
       --out "$DIAG/records" --elog "$P_ELOG" --hlog "$P_HLOG" \
@@ -1384,7 +1391,8 @@ say "deriving $KEY into $DIAG/configs"
   || die 1 "port_ab_configs.py refused the derivation of $KEY"
 cp -f "$CFG" "$DERIVED" || die 1 "could not keep the derived config at $DERIVED"
 say "config diff (derived -> patched):"
-patch_args=(--derived "$DERIVED" --out "$CFG" --engine "$ENGINE" --show-diff --guard "$GUARD")
+patch_args=(--derived "$DERIVED" --out "$CFG" --engine "$ENGINE" --show-diff --guard "$GUARD"
+  --max-tokens "$MAXTOK")
 for kv in "${SETENV[@]}"; do patch_args+=(--set-env "$kv"); done
 show_cmd "$PY" "$PLAN_PY" patch "${patch_args[@]}"
 "$PY" "$PLAN_PY" patch "${patch_args[@]}" \
