@@ -169,6 +169,20 @@ out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
 rc=$?
 check "trial_note names GUARD OFF" 0 "$rc" "$out" "GUARD OFF (diagnostic)"
 
+# ---- 5d. exit decision: guard lines are evidence, never a trigger
+run_exit() { env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$ROOT"/exit bash "$SUT" --fixture-exit "$1" 2>&1; }
+out=$(run_exit ok-guarded); rc=$?
+check "clean guarded boot exits 0 and still prints guard lines" 0 "$rc" "$out" "strata ptr-guard:"
+out=$(run_exit fault-guarded); rc=$?
+check "guarded boot with a fault exits 3" 3 "$rc" "$out" "kernel fault lines: 1"
+out=$(run_exit clean-guardoff); rc=$?
+check "clean guard-off boot exits 0" 0 "$rc" "$out" "no fault observed"
+out=$(run_exit fault-guardoff); rc=$?
+check "guard-off boot with a fault exits 3" 3 "$rc" "$out" "NO guard line"
+out=$(run_exit fault-noguard); rc=$?
+check "a fault with no guard line keeps its diagnostic and exits 3" 3 "$rc" "$out" "NO guard line"
+
 # ---- 6. read-loop cadence: guard lines are not a stop condition; a kernel fault is
 for pair in ok:3 fault2:2 oldfault:3; do
   fcase=${pair%%:*}

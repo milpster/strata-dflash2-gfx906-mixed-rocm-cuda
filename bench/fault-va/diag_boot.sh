@@ -111,6 +111,8 @@ SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY ST
 KNOB_LIST="STRATA_REFILL_BLOCKING AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_RAM_BUDGET_MIB STRATA_POOL_NOHUGEPAGE"
 SANCTIONED=""
 CHECK_LOGS=0
+FIXTURE_EXIT=''
+FIXTURE_READS=''
 
 BOOTED=0
 STOPPED=0
@@ -210,6 +212,9 @@ while (($#)); do
       SETENV+=("$2"); shift 2 ;;
     --selftest) SELFTEST=1; shift ;;
     --check-logs) CHECK_LOGS=1; shift ;;
+    --fixture-exit)
+      (($# >= 2)) || { printf '%s\n' '--fixture-exit needs a case' >&2; exit 2; }
+      FIXTURE_EXIT=$2; shift 2 ;;
     --fixture-reads)
       (($# >= 2)) || { printf '%s\n' '--fixture-reads needs ok|fault2|oldfault' >&2; exit 2; }
       FIXTURE_READS=$2; shift 2 ;;
@@ -284,13 +289,13 @@ live_log_violations() {  # $1 logs dir
         [[ $b == ptrguard-*.engine.log ]] && preserved=1
         continue ;;
       "$KEY".engine.log) append_target=1; continue ;;
-      "$KEY"-*.log|diag-"$KEY"-*.log|run*.log) continue ;;
+      "$KEY"-*.log|diag-"$KEY"-*.log|run*.log|validate*.log) continue ;;
       *.engine.log)
         bad="$bad
   $b: UNEXPECTED ENGINE LOG (only ptrguard-*.engine.log is a preserved engine log)" ;;
       *)
         bad="$bad
-  $b: UNEXPECTED (preserved logs are ptrguard-*, $KEY-*.log, diag-$KEY-*.log and run*.log)" ;;
+  $b: UNEXPECTED (preserved logs are ptrguard-*, $KEY-*.log, diag-$KEY-*.log, run*.log and validate*.log)" ;;
     esac
   done
   # The append target is fine only as the tail of a run that DID preserve its copy: a lone
@@ -901,6 +906,48 @@ describe_env() {  # prints every diagnostic variable the engine holds, then requ
   return 0
 }
 
+finish_run() {  # decides the exit code from the collected evidence, then exits
+  say "engine log kept at $GUARD_LOG"
+  say "reads fired: $fired; guard lines: $total_guard; kernel fault lines: $total_fault"
+  if ((total_guard > 0)); then
+    say "guard output:"
+    grep -a -F 'strata ptr-guard:' "$GUARD_LOG" | sed 's/^/  /'
+  fi
+  say "records: $DIAG/records"
+
+  # The verdict first, the cleanliness second: a fault-hung engine that needed a KILL leaves a
+  # "NOT QUIET" note, and turning that into exit 1 would throw away the result the boot was spent on.
+  #
+  # The trigger is a FAULT, never the guard count: with STRATA_PTR_GUARD=1 every guarded read emits
+  # tens of thousands of 'strata ptr-guard:' lines, so total_guard > 0 is true on every armed boot
+  # and keying on it made clean guarded boots exit 3 (observed: 315,858 guard lines, 0 faults,
+  # a normal atexit, exit 3).  Guard lines are printed as evidence below; only FAULT (a per-read
+  # kernel fault in this boot's segment) or total_fault (the same, counted in the kept log) decides.
+  if ((FAULT == 1 || total_fault > 0)); then
+    if ((total_guard == 0)); then
+      say "a kernel fault fired with NO guard line: the pointer left the registered pool range,"
+      say "or the guard call sites do not cover this path (see $GUARD_LOG)"
+    fi
+    if ((stop_rc != 0)); then
+      say "WARNING: the pair did not stop quietly even after KILL (see above); a fault WAS observed,"
+      say "         so this still exits 3. The pids are listed above for a person to clear."
+    fi
+    say_leftovers
+    exit 3
+  fi
+  if ((stop_rc != 0)); then
+    say_leftovers
+    die 1 "the pair did not stop quietly; see the lines above"
+  fi
+  if ((READ_FAIL == 1)); then
+    die 1 "a read failed without a fault line; see $DRIVER_LOG"
+  fi
+  say "no fault observed in $fired cold read(s) (guard $GUARD)"
+  say "verdict input: $GUARD_LOG --runner-log $RUNNER_LOG"
+  say_leftovers
+  exit 0
+}
+
 # ------------------------------------------------------------------------------ selftest
 # Fixture only: exercise the health-wait early-failure path with synthetic children, then stop.
 # No engine, no GPU, no port, no boot.  Uses the redirected diag root, never the live logs.
@@ -1262,6 +1309,45 @@ STUB
   exit "$rc"
 fi
 
+# ------------------------------------------------------------------------- fixture-exit
+# Fixture only: drive the REAL exit decision with a synthetic kept log, so the guard-count
+# regression (a clean guarded boot exiting 3) is proven fixed without a boot.  The case is
+# checked by test_diag_boot.sh on the exit code and the printed lines.
+if [ -n "$FIXTURE_EXIT" ]; then
+  froot=$DIAG/fixture-exit/$FIXTURE_EXIT
+  rm -rf "$froot"
+  mkdir -p "$froot"
+  GUARD_LOG=$froot/engine.log
+  : > "$GUARD_LOG"
+  case $FIXTURE_EXIT in
+    ok-guarded|fault-guarded)
+      i=0; while [ $i -lt 40 ]; do
+        printf 'strata ptr-guard: HOST POINTER IN DEVICE PATH: where=fixture:seam.%s ptr=0x7f4c90000010 offset=16 pool_base=0x7f4c90000000 pool_bytes=34359738368 detail=-\n' "$i" >> "$GUARD_LOG"
+        i=$((i + 1))
+      done ;;
+  esac
+  case $FIXTURE_EXIT in
+    fault-guarded|fault-guardoff|fault-noguard)
+      printf 'Memory access fault by GPU node-2 (Agent handle: 0x1) on address 0x7f4ca2dc0000. Reason: Page not present or supervisor privilege.\n' >> "$GUARD_LOG" ;;
+  esac
+  case $FIXTURE_EXIT in
+    ok-guarded|fault-guarded|clean-guardoff|fault-guardoff|fault-noguard) ;;
+    *) say "fixture-exit: unknown case $FIXTURE_EXIT"; exit 2 ;;
+  esac
+  case $FIXTURE_EXIT in
+    clean-guardoff|fault-guardoff) GUARD=off ;;
+    *) GUARD=on ;;
+  esac
+  total_guard=$(grep -a -c -F 'strata ptr-guard:' "$GUARD_LOG" 2>/dev/null)
+  total_fault=$(grep -a -c -E 'Memory access fault|Page not present or supervisor privilege|GPU reset' "$GUARD_LOG" 2>/dev/null)
+  FAULT=0
+  [ "$total_fault" -gt 0 ] && FAULT=1
+  stop_rc=0
+  READ_FAIL=0
+  fired=3
+  finish_run
+fi
+
 # ------------------------------------------------------- preflight 0: the binary, before writes
 [[ $DIAG == /* ]] || die 1 "internal: out/diag is not an absolute path ($DIAG)"
 [[ -e $ENGINE ]] || die 1 "diagnostic engine not found: $ENGINE (pass --engine PATH)"
@@ -1588,36 +1674,5 @@ total_guard=$(grep -a -c -F 'strata ptr-guard:' "$GUARD_LOG" 2>/dev/null)
 total_fault=$(grep -a -c -E 'Memory access fault|Page not present or supervisor privilege|GPU reset' \
   "$GUARD_LOG" 2>/dev/null)
 
-say "engine log kept at $GUARD_LOG"
-say "reads fired: $fired; guard lines: $total_guard; kernel fault lines: $total_fault"
-if ((total_guard > 0)); then
-  say "guard output:"
-  grep -a -F 'strata ptr-guard:' "$GUARD_LOG" | sed 's/^/  /'
-fi
-say "records: $DIAG/records"
 
-# The verdict first, the cleanliness second: a fault-hung engine that needed a KILL leaves a
-# "NOT QUIET" note, and turning that into exit 1 would throw away the result the boot was spent on.
-if ((FAULT == 1 || total_guard > 0)); then
-  if ((total_guard == 0)); then
-    say "a kernel fault fired with NO guard line: the pointer left the registered pool range,"
-    say "or the guard call sites do not cover this path (see $GUARD_LOG)"
-  fi
-  if ((stop_rc != 0)); then
-    say "WARNING: the pair did not stop quietly even after KILL (see above); a fault WAS observed,"
-    say "         so this still exits 3. The pids are listed above for a person to clear."
-  fi
-  say_leftovers
-  exit 3
-fi
-if ((stop_rc != 0)); then
-  say_leftovers
-  die 1 "the pair did not stop quietly; see the lines above"
-fi
-if ((READ_FAIL == 1)); then
-  die 1 "a read failed without a fault line; see $DRIVER_LOG"
-fi
-say "no fault observed in $fired cold read(s) (guard $GUARD)"
-say "verdict input: $GUARD_LOG --runner-log $RUNNER_LOG"
-say_leftovers
-exit 0
+finish_run
