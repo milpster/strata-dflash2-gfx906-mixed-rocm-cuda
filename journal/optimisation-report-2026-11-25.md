@@ -1014,14 +1014,14 @@ work (`E:84`, `E:89`, `E:94`, `E:100`) — so the GPU is busy 96.5–97.5 % of e
 
 **Prefill is GPU-compute-bound on the MoE down-projection**, not on the host. The down product is
 63.1 % of the read-1 critical stage and 71.5 % of read 2 (§10.2), and it carries almost all of the
-growth as a read advances: over four equal 16,384-token chunks CUDA0's loop goes 25,186 → 41,548 →
-53,308 → 62,231 ms (**×2.47**), and on CUDA1's three full chunks the GPU goes 39,783 → 47,221 →
-55,532 ms (**×1.40**) with **gemm down accounting for +14,468 ms of the +15,749 ms (91.9 %)**. The
-cost model explains it (source-cited in the note): the MMQ down product is a grouped launch
-**gridded by `max_rows`**, the
-most rows any one expert in the group has (`moe_mmq.hpp:67`, set at `prefill.cpp:6414-6459`), so
-every expert in a group pays for the group's widest expert — **super-linear in routing skew**, and
-strongly non-linear in token count (the 9,243-token tail's gemm down costs 3,957 ms, 13.5 % of the
+growth as a read advances: over the four chunks — three 16,384-token chunks and the 9,243-token
+tail — CUDA0's loop goes 25,186 → 41,548 → 53,308 → 62,231 ms (**×2.47**), and on CUDA1's three
+full chunks the GPU goes 39,783 → 47,221 → 55,532 ms (**×1.40**) with **gemm down accounting for
++14,468 ms of the +15,749 ms (91.9 %)**. The cost model explains it (source-cited in the note):
+the MMQ down product is a grouped launch **gridded by `max_rows`**, the most rows any one expert in
+the group has (`moe_mmq.hpp:67`, set at `prefill.cpp:6414-6459`), so every expert in a group pays
+for the group's widest expert — **super-linear in routing skew**, and strongly non-linear in token
+count (the 9,243-token tail's gemm down costs 3,957 ms, 13.5 % of the
 full chunk's 29,398 ms).
 
 **The host expert path is secondary overall but first-order on the consumer stage.** "Wait copy" —
