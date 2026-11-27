@@ -446,6 +446,7 @@ inline int ring_slots(size_t T) {
     const int r = v ? std::atoi(v) : g_ring_override > 0 ? g_ring_override : budget ? g_ring_budget : pinned_ring;
     if (v && r == STAGE) return STAGE; // Explicit opt-in to routed-only staging, including large chunks.
     const int big = r < 16 ? 16 : r > ring_cap() ? ring_cap() : r;
+    if (v) return big;   // D2: an explicit STRATA_PREFILL_RING is honoured below stream_all_min() too (P5's shape)
     return (int64_t) T >= stream_all_min() ? big : STAGE;
 }
 // The staging buffers a layout holds: the ring, and at least STAGE_GRP for the staged walk's grouped gather.  Counted
