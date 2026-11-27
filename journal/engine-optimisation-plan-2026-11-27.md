@@ -48,8 +48,8 @@ padding**, and the lane-A derivation settles it from the same log:
 | down cost per MAC vs gate/up | 7.1× | 10.9× | 14.7× |
 
 Both products are launched from the **same** loop, with the **same** `max_rows` and the **same** 16-expert
-groups: `MMQ_GROUP = 16` (`src/prefill/prefill.cpp:1565`), `maxr = max(cnt[order[i]])` computed once at
-`prefill.cpp:6415-6416` and assigned to both products at `:6441-6443` (gate/up) and `:6457-6458` (down).
+groups: `MMQ_GROUP = 16` (`src/prefill/prefill.cpp:1564`), `maxr = max(cnt[order[i]])` computed once at
+`prefill.cpp:6415-6416` and assigned to both products at `:6441-6443` (gate/up) and `:6457-6459` (down).
 **Padding would raise both products equally.** Gate/up is flat across the three chunks to within 5 %; down
 grows 2.0×. So padding cannot be the growth term, whatever else it costs. The candidate causes left are the
 down product's own shape — K=640 is 4× shorter than gate/up's K=2560 and it has 20 N-tiles against 10; its
@@ -101,7 +101,7 @@ risk, and the A/B with its instrument and acceptance.
 
 | # | card | from | metric it moves | measured prize | code cost | gated by |
 |---:|---|---|---|---|---|---|
-| **P1** | the continuation re-reads its own reply | B:D1 | inter-turn TTFT, every thinking/answer seam | **11.7 s → ~0.4 s** (23 % of a 51.5 s leg) | small: one ladder print + one anchor | nothing |
+| **P1** | the continuation re-reads its own reply | B:D1 | inter-turn TTFT, every thinking/answer seam | **11.7 s → ~5.2 s** alone (~12.6 % of a 51.5 s leg); **→ ~0.9 s** with P5's **[config]** (~21 %) | small: one ladder print + one anchor | nothing |
 | **P2** | the down product's per-FLOP rate | A:C1 + C:§1.1 | prefill, 63.1 / 71.5 % of the critical stage | loop 183 → ~77 s *if* the rate gap is fixable (**upper bound**) | print, then a per-product switch, then packing | P2a's counters |
 | **P3** | the bytes CUDA1 waits on | A:C2 + C:§2.2 | 22.8–27.9 % of each CUDA1 chunk, 49.6 % of its tail | ≥ half of the stall reduction, once the bytes fall | read-ahead extension + a counter | P4 |
 | **P4** | the loan's per-token footprint | A:C3 (+C4, C8) + C:§2.3 | residency 14.8 % → up; 49 GB per chunk | −1.6 GB of loan and −6.5 % of the stream from `Dm` alone | one fold kernel, one buffer move | P2a's print (P4c) |
@@ -119,14 +119,16 @@ turn after a park. The only card whose waste is pure re-work.*
 | **arithmetic** | the first request's prompt was 239,393 and generated 514 tokens; the continuation's prompt is 530 longer. Reuse stops **5 tokens before the first prompt's end** (239,388 = 239,393 − 5) and **excludes the 514 generated tokens** |
 | **site** | `src/program/generate.cpp:19586-19600` (the resume ladder), `:20009-20016` (`parked.tokens` restore), `:23060` (the anchor rule), `:23533` (`live.swap(consumed)`), `:20382` (RESUME prints a count only); `serve/server.py:6745-6777` (the seam issues a second native request with `prompt + seg + extra`) |
 | **change** | (1) a diagnostic: when `starts_with(live)` fails while a parked snapshot exists, print the first differing index and **which rung** supplied `resume`. (2) Persist the **post-reply** anchor (prompt + generated) with the turn checkpoint, or keep the live token list across a park, so a parked conversation resumes at the reply's end instead of at the turn's start |
-| **effect** | the 535-token batched read becomes ~20 tokens: **11.7 s → ~0.4 s** at 45.7 tok/s, per seam and per post-park turn. It removes read work; it makes no per-token rate claim |
+| **effect** | the 535-token read becomes ~20 tokens, and **the prize is mostly the fixed charge, not the token count**. A batched read costs `5,043 + 10.38 × t` ms (P5's fit), which reproduces the measured leg at t = 535 (10.6 s against 11.7 s measured), so a ~20-token **batched** read still costs **~5.25 s: 11.7 → ~5.2 s, ~6.5 s saved (~12.6 % of the 51.5 s leg)**. Through the **verify windows** (43.7 ms/token) the same read costs **~0.9 s: 11.7 → ~0.9 s (~21 %)** — and that needs P5's `--short-read 160` as well. **Which path it takes is printed on the judge line itself** (`read N tokens (windows|batched)`): a 20-token read is inside the default `--short-read 64` gate (`generate.cpp:20401`), but the measured seam's read ran batched, so the plan does not assume the windows are taken |
 | **risk** | a wrong anchor silently feeds the sampler a different history. Guards: `STRATA_STATE_HASH` (`generate.cpp:23656-23757`) must equal a control boot, `starts_with` stays byte-for-byte, and the "at most n − 1" rule (`:19467`) is not touched |
 | **why it is first** | it needs no counter and no VRAM; the engine already keeps the anchor it needs (`:23060`, `:23533`) — it is saved where the next request cannot find it after a park |
 
 **A/B.** `practical`, same 240k corpus, `max_tokens 1024`, `STRATA_TRACE=1`, 2 reps. Acceptance: the second
-judge line reads `reused 239,903 + ~20 read` instead of `239,388 + 535`, its read ≤ 0.5 s, the answer's token
-ids identical to the control, `STATE_HASH` equal. Two judge lines per read are expected (the cap forces two —
-§10.5); the check compares line 2 only.
+judge line reads `reused 239,903 + ~20 read` instead of `239,388 + 535`, the answer's token ids identical to
+the control, `STATE_HASH` equal. **The read's time depends on the path that line reports**: `≤ 1 s` when it
+says `(windows)` (run the `--short-read 160` leg too), otherwise **~5.3 s** for a batched read. A `≤ 0.5 s`
+target is unattainable on either path and is withdrawn. Two judge lines per read are expected (the cap forces
+two — §10.5); the check compares line 2 only.
 
 ### P2 — Price and fix the down product's per-FLOP rate
 *Sources: A:C1 + C:§1.1, merged and gated. Rank 2: the largest measured term (63.1 / 71.5 % of the critical
@@ -136,15 +138,16 @@ order, and step 3 is not allowed before step 1 reports.*
 **Metric and mechanism.** Down is **half** the gate/up's multiply-accumulates per routed token and **6.3×** its
 time; its cost per FLOP is **12.6× / 18.2×** worse on CUDA0's two reads and **7.1 / 10.9 / 14.7×** on CUDA1's
 three full chunks (lane A §0.1, from the E:96/E:144/E:83/E:88/E:93 group lines). The shapes are declared at
-`prefill.cpp:6441-6443` (gate/up 1280 × N) and `:6457-6458` (down N × 640); the launch is built in
+`prefill.cpp:6441-6443` (gate/up 1280 × N) and `:6457-6459` (down N × 640, with `max_rows`/`dst` on `:6459`); the launch is built in
 `src/prefill/moe_mmq.cu:472-500` (`Context::run` fills `mmq_args` and dispatches `mul_mat_q_case<type>`).
 One plan flag covers **both** products (`prefill.cpp:4918`, `mmq_plan().layer[l]`), so "use a different
 kernel for the down" is not a decision the engine can make today.
 
 **Step 1 — P2a, the counters (must land first; one boot, no behaviour change).**
 
-* Site: the chunk line at `prefill.cpp:6924` (add `maxr`, `ngx`), `stats_.experts_streamed` at `:4060`,
-  a new `stats_.bytes_streamed += bytes` at `:4053` and `:4186`, the helper's share
+* Site: the chunk line at `prefill.cpp:6924` (add `maxr`, `ngx`), `++stats_.experts_streamed` at `:4056`,
+  a new `stats_.bytes_streamed += bytes` at the two copy sites (`:4046` and `:4050`) with the blob bytes
+  already in hand at `:4189`, the helper's share
   (`src/core/remote_experts.cpp:951-952`, accumulated and never printed), and the per-product MMQ config + tile
   count printed once per role at plan time.
 * Acceptance is a **falsification test, not a speed test**: if the down product's growth is padding, `sum(maxr)`
@@ -301,13 +304,15 @@ it, then (c) P4a on top. Instrument: the "prompt path borrows N cache slots" boo
 predicted slots, CUDA1's wait copy falls proportionally, the wall by at least half of that.
 
 ### P5 — Short prefill: the crossover, and the sub-floor walk
-*Sources: B:D3 **[config]** + B:D2. Rank 5: a fixed ~3.3 s charge per prefill run, which is 99 % of the
-inter-turn gap at 94 tokens.*
+*Sources: B:D3 **[config]** + B:D2. Rank 5: two different fixed charges, named apart — A's absolute
+short-prefill fit is **5,043 ms** per run (`5,043 + 10.38 × t`), and A's fixed-charge **delta** against B is
+**3,294 ms** (5,043 against 1,749), which is what closes the 4.36 s turn-1 TTFT gap. The 99 % is the delta's
+share of the *A−B* gap at 94 tokens, not of A's own 6,019 ms read (84 %).*
 
 **Metric.** A's batched read fits `5,043 + 10.38 × tokens` ms; the verify-window path costs 43.7 ms/token with
 no fixed charge (22.9 tok/s). They cross at **t ≈ 151 tokens** (`5,043 / (43.7 − 10.38)`). A 94-token
 tool-result continuation is read batched today because `--short-read` defaults to **64**
-(`generate.cpp:1115`; the gate is `windows_ok`: `if (no_short || b - a > req_short_read) return false`,
+(`generate.cpp:1115` default, parsed at `:4190`; the gate is `windows_ok`: `if (no_short || b - a > req_short_read) return false`,
 `:20393-20401`), so it pays 6,162 ms where the window path would pay ~4.1 s.
 
 **Mechanism of the charge.** A 94-token chunk routes ~84 % of a 512-expert layer's set; across 48 layers that is
@@ -348,10 +353,10 @@ every second read.*
 
 | item | metric / evidence | site | change | acceptance |
 |---|---|---|---|---|
-| **P6a — the 71 MiB start of read 2** (A:C5) | read 2 began at **71 MiB free** against read 1's 284 MiB and was **20 % slower per token** (+59.1 s, **98.4 %** of it in CUDA0's expert block, and slower in its *first* chunk, +11.3 s) | `src/core/verify.cpp:2778-2790` (the free-VRAM print in `Verifier::capture`), `:1325` (the device-buffer line), `generate.cpp:9180-9188` (the cache is sized before the lazy captures) | **[config] first**: `--vram-reserve-mib 704` and `--vram-reserve-later-mib 600` (the engine's own advice). Then: capture every declared window size at boot, before the cache is sized — three captures × 70.2 MiB is unaccounted today | read 2's free VRAM ≥ 512 MiB and the read-2/read-1 per-token ratio within 5 % of 1.0 (today 0.80). Risk: boot-time capture costs 351 MiB in *both* reads (~166 fewer slots), so compare the ratio and report both borrow counts. **UNCONFIRMED**: that low free VRAM is the cause; the alternative is that read 1's refill is still in flight, which the same window can time |
+| **P6a — the 71 MiB start of read 2** (A:C5) | read 2 began at **71 MiB free** against read 1's 284 MiB and was **20 % slower per token** (+59.1 s, **98.4 %** of it in CUDA0's expert block, and slower in its *first* chunk, +11.3 s) | `src/core/verify.cpp:2778-2790` (the free-VRAM print in `Verifier::capture`), `:1325` (the device-buffer line), `generate.cpp:9180-9188` (the cache is sized before the lazy captures) | **[config] first**: `--vram-reserve-mib 704` and `--vram-reserve-later-mib 600` (the engine's own advice). Then: capture every declared window size at boot, before the cache is sized — the log shows **five** sizes (4/1/5/3/2 tokens), ~70.2 MiB each (~351 MiB in all), and the primary card's free VRAM walks **284 → 71 MiB** across them (~213 MiB) | read 2's free VRAM ≥ 512 MiB and the read-2/read-1 per-token ratio within 5 % of 1.0 (today 0.80). Risk: doing that at boot costs ~100 slots at the primary card's observed 213 MiB (~166 at all 351 MiB), in *both* reads, so compare the ratio and report both borrow counts. **UNCONFIRMED**: that low free VRAM is the cause; the alternative is that read 1's refill is still in flight, which the same window can time |
 | **P6b — the decode budget has never been measured on this box** (B:D4) | TG **22.9 tok/s = 43.7 ms/token** at 58k; drafts accepted 70.6 % there and 97.3 % after a cold 240k read, yet **40–44 ms/token across a 2× change in acceptance** — the verifier's marginal cost is not the whole story. The only recorded decomposition is another box: `57.0 ms = verify 53.8 (GPU-reach wait 12.0 + per-layer host 40.6) + draft 3.2 + commit 0.03`. **0 of the last 12 boots carried the knob** | `generate.cpp:21976-21988` (`STRATA_DECODE_TIMING`), `:23981-23993` (hit rate / PCIe rows), `:24165-24173` (the helper's own split) | none — set the knob | the line closes to 100 % and names the per-layer host share. Then, and only then, pick a lever: the pool's hit-admit fill, the helper's one-outstanding join (6.3 rows per request — tiny frames, many round trips), and the idle second channel (`remote_experts.cpp:485-513` carries the prompt tier only) |
 | **P6c — the decode hit-admit fill still copies out of the pool** (B:D5) | the one decode fill copying **directly from a `PoolLease`** is the hit split's admission — the exact source class the gfx906 fault came from | `src/core/expert_source.cpp:5592-5606` → `ExpertCache::fill_slot` (`src/core/expert_cache.cpp:909-930`), against the refill path's pinned ring (`:584-660`, `:964-1005`) | add a `void* stream` to `fill_slot_queued` and call it at `expert_source.cpp:5599` with `cs`; keep `note_async_read` (`:5606`) | ~**0 tok/s by construction** (0 admissions observed): value is fault coverage. Acceptance: `cache_admitted > 0` with a deliberately small cache, 0 faults, hit-window time unchanged |
-| **P6d — the per-chunk drain** (A:C6) | "after each chunk" is **1,440 / 1,424 / 1,422 / 789 ms** — **~5.1 s per read, ~2.2 %** — and it is preceded by `cudaStreamSynchronize(m.cs)` | `prefill.cpp:7040-7052` (the drain at `:7044`, `on_chunk` at `:7047`), `generate.cpp:15808-15834` (the drafter's K/V pass) | drop the unconditional drain: the drafter's kernels are queued on the same `m.cs`, so only the checkpoint path (which reads device state) needs the sync; optionally move `on_chunk` onto the existing hand-off worker (`prefill.cpp:6977-6990`) and join before the read returns | "host after" < 200 ms and chunk walls down ≥ 1 s each, with `drafts accepted` unchanged (the drafter must still be exact). Risk: ordering — a drain removed in the wrong place lets a later write clobber rows the drafter reads; needs review, not just a measurement |
+| **P6d — the per-chunk drain** (A:C6) | "after each chunk" is **1,440 / 1,424 / 1,422 / 789 ms** — **~5.1 s per read, ~2.2 %** — and it is preceded by `cudaStreamSynchronize(m.cs)` | `prefill.cpp:7038-7048` (the drain at `:7040`, `on_chunk` at `:7046`), `generate.cpp:15808-15834` (the drafter's K/V pass) | drop the unconditional drain: the drafter's kernels are queued on the same `m.cs`, so only the checkpoint path (which reads device state) needs the sync; optionally move `on_chunk` onto the existing hand-off worker (`prefill.cpp:6977-6990`) and join before the read returns | "host after" < 200 ms and chunk walls down ≥ 1 s each, with `drafts accepted` unchanged (the drafter must still be exact). Risk: ordering — a drain removed in the wrong place lets a later write clobber rows the drafter reads; needs review, not just a measurement |
 | **P6e — the one decode lever, only after P6b** (C:§4.1) | the miss path is 3–7 % of routed experts plus the verify batch's serialisation; external 2.2–4.3× is over an *on-demand* baseline we already beat with a 96 % hit-rate cache | `expert_source.cpp:5265-5285` (`RemoteExperts::begin` issued from the pool half), `:5495-5515` (`finish` blocks before the combine) | coalesce draft-token expert requests by unique expert id, process the resident subset first, issue migrations only for experts that survive the accept mask — all scheduling, no new kernel | low-double-digit % on 22.9 tok/s at best; **UNCONFIRMED for a 512-expert/layer, 96 %-hit shape**. Fund only if P6b's host share is material |
 
 ---
@@ -405,7 +410,7 @@ every window here is a boot on the trial port, not on `:8009`.
 | # | window | cards | instrument | acceptance |
 |---:|---|---|---|---|
 | **W1** | counters and configuration print | P2a, plus P6b's knob on the same boot | `diag`, 2 cold 58k reads, `STRATA_PREFILL_TIMING=1` + `STRATA_DECODE_TIMING=1`; one `practical` 240k leg with `STRATA_TRACE=1` | E:96's phase table reproduced within the window spread; `maxr`/`ngx`/`bytes_streamed` printed per chunk; the decode budget line closes to 100 %; the refill timed |
-| **W2** | the continuation anchor | P1 | `practical`, 240k, `max_tokens 1024`, `TRACE`, 2 reps + control | judge line 2 read ≤ 0.5 s (`reused 239,903 + ~20`), answer ids and `STATE_HASH` equal to control |
+| **W2** | the continuation anchor | P1, then P1 + P5's [config] | `practical`, 240k, `max_tokens 1024`, `TRACE`, 2 reps + control; a `--short-read 160` leg | judge line 2 reads `reused 239,903 + ~20` and takes **≤ 1 s with `--short-read 160`**, else **~5.3 s** (batched); answer ids and `STATE_HASH` equal to control |
 | **W3** | VRAM reserve, then boot-time capture | P6a | `diag`, 2 cold 58k reads, same seeds; **[config]** first, code second | read-2 free ≥ 512 MiB, read-2/read-1 per-token ratio within 5 % of 1.0; borrow counts reported |
 | **W4** | the FP16 down | P2b | `diag`, 4 cold 58k reads (seeds 1730/1731 ×2): baseline, `STRATA_PREFILL_MMQ=0`, per-product switch, best | per-chunk `gemm down` below 60 % of baseline = go/no-go; the phase table and `maxr` series beside it |
 | **W5** | group composition | P2c (only if W1 says padding is a term) | `diag`, 58k, `STRATA_MMQ_GROUP_SORT=1` vs off, plus the `entry_of` change | down time and `sum(maxr)` move together; ≤ 1.4× claimed only if the counters support it |
@@ -456,10 +461,10 @@ One lane citation is corrected: `mmq_resident_sort.hpp` lives at `src/prefill/`,
 
 | path:line | anchor read there |
 |---|---|
-| `src/prefill/prefill.cpp:1565` | `constexpr int MMQ_GROUP = 16;` |
+| `src/prefill/prefill.cpp:1564` | `constexpr int MMQ_GROUP = 16;` |
 | `src/prefill/prefill.cpp:6415-6416` | `maxr = std::max(maxr, m.cnt[order[i]])` over the group |
 | `src/prefill/prefill.cpp:6441-6443` | `gu.w_rows = 1280; gu.w_cols = N; gu.max_rows = maxr; gu.dst = m.GU` |
-| `src/prefill/prefill.cpp:6455-6458` | `quantize(m.H …)`; `dn.w_rows = N; dn.w_cols = 640; dn.max_rows = maxr; dn.dst = m.Dm + r0 * N` |
+| `src/prefill/prefill.cpp:6455-6459` | `quantize(m.H …)` at `:6455`; `dn.w_rows = N; dn.w_cols = 640` at `:6457`; `dn.max_rows = maxr; dn.dst = m.Dm + r0 * N` at `:6459` |
 | `src/prefill/prefill.cpp:6772` | `moe_combine(m.Dm, m.slot_dev, …)` |
 | `src/prefill/prefill.cpp:6246` | `pt.mark(kPfWaitCopy, cs); wait_copied(gg_ents[…], …)` (the group's single wait) |
 | `src/prefill/prefill.cpp:6551-6570` | the streamed walk: `release_to(e)`, `seq[k].e == e` |
@@ -467,7 +472,7 @@ One lane citation is corrected: `mmq_resident_sort.hpp` lives at `src/prefill/`,
 | `src/prefill/prefill.cpp:4074-4086` | `STRATA_PREFILL_ROUTED_STREAM` wiring (`rs_depth`, `rs_on`) |
 | `src/prefill/prefill.cpp:6174-6192` | `m.warmer->submit(l, …)` and `submit(l + 1, …)` |
 | `src/prefill/prefill.cpp:6924` | the per-chunk timing line (`chunk %lld tokens %lld wall %.0f ms`) |
-| `src/prefill/prefill.cpp:7040-7052` | `cudaStreamSynchronize(m.cs)` at `:7044`, `on_chunk` at `:7047`, "Do not drain the successor here" |
+| `src/prefill/prefill.cpp:7038-7048` | `cudaStreamSynchronize(m.cs)` at `:7040`, `on_chunk` at `:7046` ("Do not drain the successor here" follows at `:7052`) |
 | `src/prefill/prefill.cpp:6977-6990` | the hand-off worker (`hand_worker->submit`) |
 | `src/prefill/prefill.cpp:7111` | the read-summary timing line |
 | `src/prefill/prefill.cpp:2151-2154` | `m.Xs`, `m.Hh`, `m.GU`, `m.Dm` allocations |
@@ -489,7 +494,7 @@ One lane citation is corrected: `mmq_resident_sort.hpp` lives at `src/prefill/`,
 | `src/program/generate.cpp:23060`, `:23533` | "the last emitted token remains the next request's unconsumed anchor"; `live.swap(consumed)` |
 | `src/program/generate.cpp:23656-23757` | `STRATA_STATE_HASH` fingerprint block |
 | `src/program/generate.cpp:20390-20401` | `req_short_read` and `windows_ok` |
-| `src/program/generate.cpp:1115` | `--short-read` (default 64) |
+| `src/program/generate.cpp:1115` | `int64_t short_read = 64;` (the default; the flag is parsed at `:4190`) |
 | `src/program/generate.cpp:296` | `static int64_t g_lend_keep = 128;` |
 | `src/program/generate.cpp:11088` | `lend_slots` → `Prefill::bytes_needed` |
 | `src/program/generate.cpp:11138-11143` | `kAutoLendPct` 85/90 |
