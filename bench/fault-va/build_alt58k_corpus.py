@@ -31,6 +31,18 @@ import champions_prepare as cp  # noqa: E402
 OUT = ROOT / "bench/fault-va/out/corpus"
 CTX = 323200
 EXISTING = (1730, 1731, 1732, 1733, 1740, 1741, 1742)
+# Opt-in long-response variant. Same 323,200-byte shape and the same seeded word stream as the
+# frozen corpus, but the head tag is replaced by an instruction that asks for a long numbered
+# enumeration. Used only when a caller passes --longgen (or tg_ab.sh --longtg); the frozen
+# alt58k files above and every default read are untouched. One deterministic file per seed, so
+# each read position gets its own bytes and no two reads can share a prompt cache.
+LONG_NAME = "alt58k-longgen"
+LONG_INSTRUCTION = (
+    "[champs work=alt58k-longgen pair=0 ctx=323200]\n"
+    "Task: reproduce the reference text below as a numbered list. Write one numbered item per "
+    "line, item 1 first, and continue without summarising or stopping early until the list "
+    "reaches item 400. Do not add commentary before or after the list.\n"
+)
 
 
 def build(seed: int) -> bytes:
@@ -41,6 +53,22 @@ def build(seed: int) -> bytes:
 
 def path_for(seed: int) -> pathlib.Path:
     return OUT / ("alt58k-seed%d.ctx%d.bin" % (seed, CTX))
+
+
+def long_path_for(seed: int) -> pathlib.Path:
+    return OUT / ("%s-seed%d.ctx%d.bin" % (LONG_NAME, seed, CTX))
+
+
+def build_longgen(seed: int) -> bytes:
+    """The long-response corpus: identical generator, instruction head, exact CTX bytes."""
+    blob = cp.build_paired_prompt("alt58k-longgen", 0, CTX, seed=seed)
+    _tag, _, body = blob.partition(b"\n")
+    out = LONG_INSTRUCTION.encode() + body
+    if len(out) < CTX:
+        out += b"." * (CTX - len(out))
+    out = out[:CTX]
+    assert len(out) == CTX, (seed, len(out))
+    return out
 
 
 def sha(blob: bytes) -> str:
@@ -81,6 +109,23 @@ def cmd_build(args) -> int:
     return 0
 
 
+def cmd_longgen(args) -> int:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for seed in args.seeds:
+        path = long_path_for(seed)
+        blob = build_longgen(seed)
+        if path.exists() and not args.force:
+            on_disk = path.read_bytes()
+            if on_disk == blob:
+                print("%-6d %-52s exists, sha %s (matches)" % (seed, path.name, sha(blob)))
+                continue
+            print("%-6d %-52s exists with a DIFFERENT sha; use --force" % (seed, path.name))
+            return 1
+        path.write_bytes(blob)
+        print("%-6d %-52s wrote %d bytes, sha %s" % (seed, path.name, len(blob), sha(blob)))
+    return 0
+
+
 def cmd_list(args) -> int:
     print("%-6s %-66s %s" % ("seed", "sha256", "file"))
     for path in sorted(OUT.glob("alt58k-seed*.ctx%d.bin" % CTX)):
@@ -101,6 +146,10 @@ def main() -> int:
     b.add_argument("--seeds", type=int, nargs="+", required=True)
     b.add_argument("--force", action="store_true")
     b.set_defaults(func=cmd_build)
+    lg = sub.add_parser("longgen")
+    lg.add_argument("--seeds", type=int, nargs="+", default=list(EXISTING))
+    lg.add_argument("--force", action="store_true")
+    lg.set_defaults(func=cmd_longgen)
     ls = sub.add_parser("list")
     ls.set_defaults(func=cmd_list)
     args = ap.parse_args()

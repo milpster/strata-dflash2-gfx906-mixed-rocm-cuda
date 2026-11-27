@@ -42,6 +42,8 @@
 #      a requested STRATA_REFILL_BLOCKING must be present or the run stops. Every diagnostic
 #      variable the engine holds is printed by name, and requested-but-absent ones are named.
 #   7. fire N cold reads (default 4) through ab9_driver.py --kind prefill --ctx 323200
+#      (an opt-in --corpus-dir/--corpus-name selects a long-response corpus per read seed; the
+#      default is the frozen alt58k corpus and nothing else moves)
 #      --max-tokens 16 on the seed-varied alt58k corpora, checking the engine log after every
 #      read and stopping early ONLY on a kernel fault in this boot's segment.  Guard lines are
 #      recorded, never acted on: a guarded read emits thousands of them, so treating their
@@ -85,6 +87,11 @@ DRIVER=$ROOT/bench/ab-v0210/rpcprof/ab9_driver.py
 BOOT_SH=$ROOT/bench/ab-v0210/rpcprof/port_ab_boot.sh
 AFFINITY=$ROOT/tools/mixed_gpu/staging_affinity.py
 CORPUS=$HERE/out/corpus
+# Opt-in long-response corpus: a directory and a name prefix, selected per read by its own seed
+# (seed_for), never a different shape. Empty by default, so the ordinary diagnostic read stays the
+# frozen alt58k corpus and no default behaviour moves.
+CORPUS_DIR=''
+CORPUS_NAME=''
 PLAN_PY=$DIAG/run/diag_plan.py
 
 DEFAULT_ENGINE=/mnt/srcds/Strata-wt-helper-ipc/build-906/strata
@@ -163,6 +170,10 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
   --health-timeout S   health wait bound (default 1800 s).
   --fresh              remove this key's stale cache dir, sockets and engine log under out/diag
                        first (the engine log is append-only; a non-empty one is refused).
+  --corpus-dir DIR     opt-in long-response corpora root (with --corpus-name). Read i uses its
+                       own seed: <DIR>/<NAME>-seed<seed>.ctx323200.bin. Never one shared file, so
+                       reads 2..N cannot be served warm. Default: the frozen alt58k corpus.
+  --corpus-name NAME   corpus name prefix for --corpus-dir ([A-Za-z0-9_-]+).
   --set-env KEY=VALUE  allowlisted engine env override for the config, repeatable. Allowlist:
                        STRATA_RAM_BUDGET_MIB (integer MiB), AMD_SERIALIZE_KERNEL and
                        AMD_SERIALIZE_COPY (0..3), STRATA_REFILL_BLOCKING (only 1: the engine
@@ -203,6 +214,13 @@ while (($#)); do
       (($# >= 2)) || { printf '%s\n' '--health-timeout needs seconds' >&2; exit 2; }
       HEALTH_TIMEOUT=$2; shift 2 ;;
     --fresh) FRESH=1; shift ;;
+    # Opt-in long-response corpora: <dir>/<name>-seed<seed>.ctx323200.bin, one file per read seed.
+    --corpus-dir)
+      (($# >= 2)) || { printf '%s\n' '--corpus-dir needs a path' >&2; exit 2; }
+      CORPUS_DIR=$2; shift 2 ;;
+    --corpus-name)
+      (($# >= 2)) || { printf '%s\n' '--corpus-name needs a name' >&2; exit 2; }
+      CORPUS_NAME=$2; shift 2 ;;
     # Validating with the guard off: no STRATA_PTR_GUARD in the config or the boot env, no arming
     # proof, kernel faults only.  Timing runs need it (the guard is ~100k lines/read).
     --guard)
@@ -232,6 +250,26 @@ if ! [[ $MAXTOK =~ ^[1-9][0-9]*$ ]] || (( MAXTOK < 1 || MAXTOK > 2048 )); then
   exit 2
 fi
 [[ $HEALTH_TIMEOUT =~ ^[1-9][0-9]*$ ]] || { printf 'bad --health-timeout\n' >&2; exit 2; }
+if [[ -n $CORPUS_DIR || -n $CORPUS_NAME ]]; then
+  [[ -n $CORPUS_DIR && -n $CORPUS_NAME ]] || {
+    printf 'REFUSING: --corpus-dir and --corpus-name go together (or neither)\n' >&2; exit 2; }
+  [[ $CORPUS_DIR == /* ]] || {
+    printf 'REFUSING: --corpus-dir must be absolute (%s)\n' "$CORPUS_DIR" >&2; exit 2; }
+  [[ $CORPUS_NAME =~ ^[A-Za-z0-9_-]+$ ]] || {
+    printf 'REFUSING: --corpus-name %s is not [A-Za-z0-9_-]+\n' "$CORPUS_NAME" >&2; exit 2; }
+fi
+
+# One corpus per read POSITION: every read has its own seed (seed_for), so a multi-read boot never
+# sends identical bytes twice and cannot be served from another read's prompt cache. A fixed
+# single-file corpus mode is deliberately not offered, because it would make reads 2..N warm.
+corpus_path() {  # $1 read seed
+  local seed=$1 name=alt58k dir=$CORPUS
+  if [[ -n $CORPUS_NAME ]]; then
+    name=$CORPUS_NAME
+    dir=$CORPUS_DIR
+  fi
+  printf '%s/%s-seed%s.ctx323200.bin' "$dir" "$name" "$1"
+}
 
 # --set-env is a narrow, auditable knob for ONE diagnostic question (the pool-size sweep), not an
 # environment-injection path: an explicit allowlist and a per-key value shape, refused with the
@@ -1215,7 +1253,7 @@ fire_reads() {
   fired=0
   for ((i = 1; i <= READS; i++)); do
     seed=$(seed_for "$i")
-    corp=$CORPUS/alt58k-seed$seed.ctx323200.bin
+    corp=$(corpus_path "$seed")
     [[ -f $corp ]] || die 1 "corpus missing: $corp"
     corp_sha=$(sha256sum "$corp" | cut -d' ' -f1)
     say "  read $i/$READS: seed $seed (max_tokens $MAXTOK)"
@@ -1527,7 +1565,7 @@ if [[ $MODE == dry ]]; then
   for ((i = 1; i <= READS; i++)); do
     seed=$(seed_for "$i")
     show_cmd "$PY" "$DRIVER" --arm "$ARM" --leg "cold$i-$STAMP" --kind prefill --ctx 323200 \
-      --prompt-file "$CORPUS/alt58k-seed$seed.ctx323200.bin" --max-tokens "$MAXTOK" \
+      --prompt-file "$(corpus_path "$seed")" --max-tokens "$MAXTOK" \
       --out "$DIAG/records" --elog "$P_ELOG" --hlog "$P_HLOG" \
       --url "http://127.0.0.1:$PORT/v1/chat/completions" --engine-pid "<engine pid>"
   done

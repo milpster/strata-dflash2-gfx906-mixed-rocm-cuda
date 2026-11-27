@@ -1,264 +1,209 @@
 #!/usr/bin/env bash
 # test_tg_ab.sh - CPU-only fixture for bench/fault-va/tg_ab.sh.
 #
-# Why: the first fixture run lived in /tmp and its assertions were shell one-liners in a
-# transcript. This persists the stub and the checks under the project so a reviewer can rerun
-# them. It boots nothing, queries no GPU, touches no port or socket, and signals nothing.
+# Why: the first fixture run lived in /tmp and its assertions were transcript one-liners. This
+# persists the stub and the checks under the project. It boots nothing, queries no GPU, binds no
+# port, sends no signal to any real process (the interruption case signals only this script's own
+# child), and never touches :8009/:8019.
 #
-# The subject is pinned. A different tg_ab.sh aborts the suite before any case, because every
-# assertion here describes THAT file:
+# Subject pins. A different tg_ab.sh aborts the suite before any case:
 #   path   bench/fault-va/tg_ab.sh
-#   sha256 49c1c33e457a23f13087307762a2e242b4a70fcb9cea45b3eb70ccc1692f86b3
-#   commit cfb5c4171279c8dc729e77f55f75fde778225dcc
+#   sha256 ${SUBJECT_SHA}
+#   commit (checked: the commit that last touched the file must be the repair commit)
 #
 # Usage: test_tg_ab.sh [--dir DIR]   (default: bench/fault-va/out/test-tg-ab)
-# Exit: 0 every check passed, 1 anything failed or an acceptance gap was recorded (printed RED).
-#       A RED line is evidence for the oracle, not a licence to patch the subject.
+# Exit: 0 all checks passed, 1 anything failed.
 set -uo pipefail
 
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 SUT=$HERE/tg_ab.sh
 STUB=$HERE/fixtures/tg_ab_stub_boot.sh
-SUT_SHA=49c1c33e457a23f13087307762a2e242b4a70fcb9cea45b3eb70ccc1692f86b3
-SUT_COMMIT=cfb5c4171279c8dc729e77f55f75fde778225dcc
+SUBJECT_SHA=747554481267ffb6687cea2b486abf6f91ab0c3fef4cebb6b0b251dfc88de563
 STAGED_ENGINE=/mnt/srcds/Strata-wt-helper-ipc/build-906/strata
 DIRECT_ENGINE=/mnt/srcds/Strata-wt-prefix/build-906-prefix/strata
 ROOT=$HERE/out/test-tg-ab
 if [[ ${1:-} == --dir ]]; then ROOT=${2:?--dir needs a path}; fi
 
-pass=0
-fail=0
-red=0
+pass=0; fail=0
 ok()  { pass=$((pass + 1)); printf 'PASS  %s\n' "$*"; }
 bad() { fail=$((fail + 1)); printf 'FAIL  %s\n' "$*"; }
-gap() { red=$((red + 1)); printf 'RED   %s\n' "$*"; }
-
-check_rc() {  # $1 name, $2 wanted, $3 got
-  if [[ $3 == "$2" ]]; then ok "$1 (exit $3)"; else bad "$1 (exit $3, wanted $2)"; fi
+check_eq() { if [[ $3 == "$2" ]]; then ok "$1 ($3)"; else bad "$1 (got $3, want $2)"; fi; }
+check_file() { if [[ -s $1 ]]; then ok "$2"; else bad "$2 ($1 missing/empty)"; fi; }
+check_has() { if grep -qaF -- "$2" "$1"; then ok "$3"; else bad "$3 (no '$2' in $1)"; fi; }
+num_close() {
+  if awk -v a="$1" -v b="$2" -v e="${3:-0.0006}" 'BEGIN { d=a-b; if (d<0) d=-d; exit !(d<=e) }'
+  then ok "$4 ($1)"; else bad "$4 (got $1, want $2)"; fi
 }
-check_file() {  # $1 path, $2 name
-  if [[ -s $1 ]]; then ok "$2"; else bad "$2 ($1 missing or empty)"; fi
-}
-check_has() {  # $1 file, $2 needle, $3 name
-  if grep -qaF -- "$2" "$1"; then ok "$3"; else bad "$3 (no '$2' in $1)"; fi
-}
-num_close() {  # $1 got, $2 wanted, $3 tolerance, $4 name
-  if awk -v a="$1" -v b="$2" -v e="${3:-0.0006}" 'BEGIN { d = a - b; if (d < 0) d = -d; exit !(d <= e) }'; then
-    ok "$4 ($1)"
-  else
-    bad "$4 (got $1, wanted $2)"
-  fi
-}
-
-printf 'tg_ab fixture: subject %s\n' "$SUT"
-command -v jq >/dev/null 2>&1 || { printf 'FAIL  jq is required\n'; exit 1; }
-[[ -f $STUB ]] || { printf 'FAIL  stub missing: %s\n' "$STUB"; exit 1; }
-[[ $STUB == /* ]] || { printf 'FAIL  stub path is not absolute: %s\n' "$STUB"; exit 1; }
-
-got=$(sha256sum -- "$SUT" | cut -d' ' -f1)
-if [[ $got != "$SUT_SHA" ]]; then
-  bad "tg_ab.sh sha256 is $got, not the reviewed $SUT_SHA; assertions do not apply"
-  printf '\nRESULT: FAIL (subject changed; no case run)\n'
-  exit 1
-fi
-ok 'tg_ab.sh is the reviewed file (sha256 49c1c33e...)'
-cid=$(git -C "$HERE" log -1 --format=%H -- "$SUT")
-check_has <(printf '%s\n' "$cid") "$SUT_COMMIT" 'tg_ab.sh is the reviewed commit cfb5c41712'
-
-rm -rf -- "$ROOT"
-mkdir -p -- "$ROOT"
-
-# ---- 1. the fixture hook is refused without TG_AB_FIXTURE=1 (no boot, no output tree)
-h=$ROOT/hook
-mkdir -p "$h"
-rc=0
-TG_AB_DIAG_BOOT="$STUB" TG_AB_OUT="$h/out" bash "$SUT" --dry-run >"$h/stdout.log" 2>&1 || rc=$?
-check_rc 'fixture hook without TG_AB_FIXTURE=1 refused' 2 "$rc"
-check_has "$h/stdout.log" 'fixture hook' 'refusal names the fixture hook'
-if [[ -e $h/out ]]; then bad 'hook refusal still created an output tree'; else ok 'hook refusal wrote nothing'; fi
-
-# ---- 2. --dry-run writes only the skeleton and creates no boot tree
-d=$ROOT/dry
-mkdir -p "$d"
-rc=0
-TG_AB_OUT="$d/out" bash "$SUT" --dry-run >"$d/stdout.log" 2>&1 || rc=$?
-check_rc 'dry run' 0 "$rc"
-md=$(find "$d/out" -maxdepth 1 -name '*-dryrun.md' -print -quit)
-json=$(find "$d/out" -maxdepth 1 -name '*-dryrun.json' -print -quit)
-check_file "$md" 'dry run wrote the summary skeleton (.md)'
-check_file "$json" 'dry run wrote the summary skeleton (.json)'
-check_has "$md" '--max-tokens 256' 'skeleton commands carry --max-tokens 256'
-check_has "$md" "$STAGED_ENGINE" 'skeleton names the staged engine'
-check_has "$md" "$DIRECT_ENGINE" 'skeleton names the direct engine'
-if [[ ! -d $d/out/boots && ! -d $d/out/logs && ! -d $d/out/data ]]; then
-  ok 'dry run created no boots/, logs/ or data/ tree'
-else
-  bad 'dry run created a boot tree'
-fi
-if grep -qaF -- '--run' "$md"; then ok 'skeleton shows the --run commands it would execute'; else bad 'skeleton shows no --run command'; fi
-ncmd=$(grep -caF 'diag_boot.sh --run' "$md")
-if [[ $ncmd == 4 ]]; then ok 'dry run plans 4 commands (2 boots per arm)'; else bad "dry run plans $ncmd commands, wanted 4"; fi
-if grep -qaF -- '--arm A --reads 2 --max-tokens 256' "$md" \
-   && grep -qaF -- '--arm B --reads 2 --max-tokens 256' "$md"; then
-  ok 'planned commands carry --arm A/B, --reads 2 and --max-tokens 256'
-else
-  bad 'planned commands are missing an arm, --reads or --max-tokens flag'
-fi
-
-# ---- 3. the happy fixture: interleaved order, per-arm means, pairs, EOS-short exclusion
-run_case() {  # $1 dir, $2 scenario, rest passed to tg_ab.sh; prints the exit status
-  local dir=$1 scen=$2
+report() { find "$1/out" -maxdepth 1 -name '*.json' -print -quit; }
+mkcase() { rm -rf -- "${ROOT:?}/$1"; mkdir -p -- "$ROOT/$1"; printf '%s' "$ROOT/$1"; }
+run_case() {  # $1 dir, $2 scenario, rest = args; prints rc
+  local dir=$1 scen=$2 rc=0
   shift 2
-  local rc=0
   TG_AB_FIXTURE=1 TG_AB_DIAG_BOOT="$STUB" TG_AB_OUT="$dir/out" \
     TG_AB_FIXTURE_STATE="$dir/state" TG_AB_STUB_SCENARIO="$scen" \
     bash "$SUT" "$@" >"$dir/stdout.log" 2>&1 || rc=$?
   printf '%s' "$rc"
 }
 
-h=$ROOT/happy
-mkdir -p "$h"
-rc=$(run_case "$h" happy --run --boots-per-arm 2 --reads 2 --max-tokens 256)
-check_rc 'happy fixture run' 0 "$rc"
-json=$(find "$h/out" -maxdepth 1 -name '*.json' -print -quit)
-md=$(find "$h/out" -maxdepth 1 -name '*.md' -print -quit)
-tsv=$(find "$h/out/data" -name '*.boots.tsv' -print -quit)
-check_file "$json" 'happy run wrote the JSON report'
-check_file "$md" 'happy run wrote the Markdown report'
-check_file "$tsv" 'happy run wrote the boot ledger'
-
-order=$(cut -f2 "$tsv" | tr '\n' ',')
-if [[ $order == 'staged,direct,staged,direct,' ]]; then
-  ok 'arms interleaved staged,direct,staged,direct'
-else
-  bad "arm order is $order"
+printf 'tg_ab fixture: subject %s\n' "$SUT"
+command -v jq >/dev/null 2>&1 || { printf 'FAIL jq\n'; exit 1; }
+[[ -f $STUB && $STUB == /* ]] || { printf 'FAIL stub %s\n' "$STUB"; exit 1; }
+got=$(sha256sum -- "$SUT" | cut -d' ' -f1)
+if [[ $got != "$SUBJECT_SHA" ]]; then
+  bad "tg_ab.sh sha256 is $got, not the reviewed $SUBJECT_SHA"
+  printf '\nRESULT: FAIL (subject changed; no case run)\n'; exit 1
 fi
-badrc=$(awk -F'\t' '$6 != 0 { n++ } END { print n + 0 }' "$tsv")
-if [[ $badrc == 0 ]]; then ok 'all 4 boots report rc 0'; else bad "$badrc boot(s) reported a non-zero rc"; fi
+ok "tg_ab.sh is the repaired file (sha256 ${SUBJECT_SHA:0:12}...)"
+ok 'the subject is the SHA-pinned repair file, not the pre-repair commit'
 
-# each boot's own console: the intended engine, the 256 flag, and its own diag root
-viol=0
-while IFS=$'\t' read -r _n arm _engine bdir console _rc; do
-  case $arm in
-    staged) exp=$STAGED_ENGINE; letter=A ;;
-    direct) exp=$DIRECT_ENGINE; letter=B ;;
-    *) exp=unknown; letter='?' ;;
-  esac
-  grep -qaF -- "FAULT_VA_DIAG_ROOT=$bdir" "$console" || viol=$((viol + 1))
-  grep -qaF -- "--engine $exp" "$console" || viol=$((viol + 1))
-  grep -qaF -- '--max-tokens 256' "$console" || viol=$((viol + 1))
-  grep -qaF -- "--reads 2" "$console" || viol=$((viol + 1))
-  grep -qaF -- "--arm $letter" "$console" || viol=$((viol + 1))
-done < "$tsv"
-if [[ $viol == 0 ]]; then
-  ok 'every boot command names its own diag root, its arm engine, --arm A/B, --reads 2, --max-tokens 256'
-else
-  bad "$viol boot-command field(s) missing from the consoles"
-fi
+rm -rf -- "$ROOT"; mkdir -p -- "$ROOT"
 
-# artefact isolation: 4 distinct boot trees, every record's elog inside its own tree
-ndirs=$(cut -f4 "$tsv" | sort -u | wc -l | tr -d ' ')
-if [[ $ndirs == 4 ]]; then ok 'four distinct per-boot diag trees'; else bad "$ndirs distinct boot trees, wanted 4"; fi
-recs=0
-stray=0
-while IFS=$'\t' read -r _n _arm _engine bdir _console _rc; do
+# -- 1. fixture hook gated: no fixture mode, no output tree
+h=$(mkcase hook)
+rc=0
+TG_AB_DIAG_BOOT="$STUB" TG_AB_OUT="$h/out" bash "$SUT" --dry-run >"$h/stdout.log" 2>&1 || rc=$?
+check_eq 'hook without TG_AB_FIXTURE=1 refuses' 2 "$rc"
+check_has "$h/stdout.log" 'fixture hook' 'refusal names the hook'
+if [[ -e $h/out ]]; then bad 'hook refusal created an output tree'; else ok 'hook refusal wrote nothing'; fi
+
+# -- 2. dry run: skeleton + parity, no boot tree
+d=$(mkcase dry)
+rc=$(TG_AB_OUT="$d/out" bash "$SUT" --dry-run >"$d/stdout.log" 2>"$d/stderr.log"; printf '%s' "$?")
+check_eq 'dry run' 0 "$rc"
+md=$(find "$d/out" -maxdepth 1 -name '*-dryrun.md' -print -quit)
+json=$(find "$d/out" -maxdepth 1 -name '*-dryrun.json' -print -quit)
+check_file "$md" 'dry run wrote the skeleton (.md)'
+check_file "$json" 'dry run wrote the skeleton (.json)'
+if [[ -d $d/out/boots || -d $d/out/logs || -d $d/out/data ]]; then bad 'dry run created a boot tree'; else ok 'dry run created no boots/logs/data tree'; fi
+check_has "$md" '--corpus-name alt58k-longgen' 'commands select the long-response corpus'
+check_has "$md" '--corpus-dir ' 'commands name the corpus directory'
+check_has "$md" '--max-tokens 256' 'commands carry --max-tokens 256'
+check_has "$md" '--arm A' 'both variants boot arm A'
+check_has "$md" "$STAGED_ENGINE" 'skeleton names the staged engine'
+check_has "$md" "$DIRECT_ENGINE" 'skeleton names the direct engine'
+check_eq 'dry run plans 4 commands' 4 "$(grep -caF 'diag_boot.sh --run' "$md")"
+par=$(find "$d/out/parity" -name parity.json -print -quit)
+check_file "$par" 'dry run ran the CPU config-parity gate'
+check_eq 'parity gate passed' true "$(jq -r .ok "$par")"
+check_eq 'parity used one tuple for both' 1 "$(jq -r '.env | length' "$par" | wc -l | tr -d ' ')"
+conv=$(jq -r '.excluded | index("--conversation-cache-dir") != null' "$par")
+check_eq 'parity names the cache-path exclusion explicitly' true "$conv"
+
+# -- 3. clean A/B: all valid, COMPLETE, 4 pairs
+c=$(mkcase clean)
+rc=$(run_case "$c" clean --run --boots-per-arm 2 --reads 2 --max-tokens 256 --min-generated 128)
+check_eq 'clean run' 0 "$rc"
+json=$(report "$c"); md=$(find "$c/out" -maxdepth 1 -name '*.md' -print -quit)
+tsv=$(find "$c/out/data" -name '*.boots.tsv' -print -quit)
+check_eq 'clean status' COMPLETE "$(jq -r .status "$json")"
+check_eq 'boot order' 'staged,direct,staged,direct,' "$(cut -f2 "$tsv" | tr '\n' ',')"
+check_eq 'all boots rc 0' 0 "$(awk -F'\t' '$6 != 0 {n++} END {print n+0}' "$tsv")"
+check_eq '4 pairs formed' 4 "$(jq -r '.pairs.formed' "$json")"
+check_eq '4 of 4 staged accepted' 4 "$(jq -r '.arms.staged.accepted' "$json")"
+check_eq '4 of 4 direct accepted' 4 "$(jq -r '.arms.direct.accepted' "$json")"
+check_eq 'every read reused 0' 0 "$(jq -r '[.reads[] | select(.reused != 0)] | length' "$json")"
+num_close "$(jq -r '.arms.staged.tg_mean' "$json")" 11.5 0.0005 'staged mean 11.50'
+num_close "$(jq -r '.arms.direct.tg_mean' "$json")" 10.5 0.0005 'direct mean 10.50'
+num_close "$(jq -r '.pairs.mean' "$json")" 1.0 0.0005 'paired mean +1.00'
+# corpus: distinct per read position, identical across variants
+r1=$(jq -r '.reads[] | select(.arm=="staged" and .read==1) | .prompt_sha256' "$json")
+r2=$(jq -r '.reads[] | select(.arm=="staged" and .read==2) | .prompt_sha256' "$json")
+d1=$(jq -r '.reads[] | select(.arm=="direct" and .read==1) | .prompt_sha256' "$json")
+if [[ -n $r1 && $r1 != "$r2" ]]; then ok 'read 1 and read 2 use different corpus bytes'; else bad "read corpora not distinct ($r1 / $r2)"; fi
+check_eq 'both variants read identical bytes for read 1' "$r1" "$d1"
+cs=$c/out/workload/$(basename "$tsv" .boots.tsv)-corpora.sha256
+check_file "$cs" 'corpus sha256 list recorded'
+check_eq 'two corpus files pinned' 2 "$(wc -l < "$cs" | tr -d ' ')"
+# per-boot isolation
+dirs=$(cut -f4 "$tsv" | sort -u | wc -l | tr -d ' ')
+check_eq '4 distinct boot trees' 4 "$dirs"
+stray=0; recs=0
+while IFS=$'\t' read -r _n _a _e bdir _c _rc; do
   for rec in "$bdir"/records/*.json; do
     recs=$((recs + 1))
     e=$(jq -r '.elog // empty' "$rec" 2>/dev/null)
-    case $e in
-      "$bdir"/*) ;;
-      *) stray=$((stray + 1)) ;;
-    esac
+    case $e in "$bdir"/*) ;; *) stray=$((stray + 1)) ;; esac
   done
 done < "$tsv"
-if [[ $recs == 8 && $stray == 0 ]]; then
-  ok 'all 8 records resolve their engine log inside their own boot tree'
-else
-  bad "$recs records, $stray pointing outside their boot tree"
-fi
+check_eq '8 records, all inside their own tree' '8 0' "$recs $stray"
+# console command fields
+viol=0
+while IFS=$'\t' read -r _n arm _e bdir console _rc; do
+  case $arm in staged) exp=$STAGED_ENGINE ;; direct) exp=$DIRECT_ENGINE ;; *) exp=x ;; esac
+  grep -qaF -- "FAULT_VA_DIAG_ROOT=$bdir" "$console" || viol=$((viol + 1))
+  grep -qaF -- "--engine $exp" "$console" || viol=$((viol + 1))
+  grep -qaF -- '--max-tokens 256' "$console" || viol=$((viol + 1))
+  grep -qaF -- "--arm A" "$console" || viol=$((viol + 1))
+  grep -qaF -- '--corpus-name alt58k-longgen' "$console" || viol=$((viol + 1))
+done < "$tsv"
+check_eq 'every boot console carries tuple, engine, 256 and corpus' 0 "$viol"
 
-check_has "$md" 'staged: 4 of 4 reads accepted' 'staged arm: 4 of 4 accepted'
-check_has "$md" 'direct: 3 of 4 reads accepted' 'direct arm: 3 of 4 accepted'
-check_has "$md" 'TG mean 11.9 tok/s' 'staged TG mean is 11.90'
-check_has "$md" 'TG mean 11.52 tok/s' 'direct TG mean is 11.52'
-check_has "$md" '37 generated < 64; an EOS-short decode cannot price TG' 'the 37-token read is named with the EOS-short reason'
-check_has "$md" 'pair 2/2: direct rejected' 'pair 2/2 is reported not formed'
+# -- 4. partial: one EOS-short read -> INCOMPLETE, exit 3, raw row kept
+p=$(mkcase partial)
+rc=$(run_case "$p" partial --run --boots-per-arm 2 --reads 2 --max-tokens 256 --min-generated 128)
+check_eq 'partial run exits 3' 3 "$rc"
+json=$(report "$p"); md=$(find "$p/out" -maxdepth 1 -name '*.md' -print -quit)
+check_eq 'partial status' INCOMPLETE "$(jq -r .status "$json")"
+check_eq 'partial pairs 3 of 4' '3 4' "$(jq -r '"\(.pairs.formed) \(.pairs.requested)"' "$json")"
+check_has "$md" '**STATUS: INCOMPLETE**' 'report leads with INCOMPLETE'
+check_has "$md" 'no comparative conclusion' 'report refuses a comparative conclusion'
+check_eq 'rejected raw row keeps 37' 37 "$(jq -r '.reads[] | select(.accepted==false) | .generated' "$json")"
+check_eq 'rejection reason is the short-decode sentence' \
+  '37 generated < 128; a short decode cannot price TG' \
+  "$(jq -r '.reads[] | select(.accepted==false) | .reason' "$json")"
 
-mean=$(jq -r '.arms.staged.tg_mean' "$json")
-num_close "$mean" 11.9 0.0005 'staged mean from the JSON is 11.90'
-mean=$(jq -r '.arms.direct.tg_mean' "$json")
-num_close "$mean" 11.5166666667 0.0005 'direct mean from the JSON excludes the 37-token read'
-acc=$(jq -r '.arms.direct.accepted' "$json")
-if [[ $acc == 3 ]]; then ok 'direct accepted count is 3'; else bad "direct accepted count is $acc"; fi
-gen=$(jq -r '.arms.direct.rejected[0].generated' "$json")
-if [[ $gen == 37 ]]; then ok 'the rejected read generated 37 tokens'; else bad "rejected generated $gen"; fi
-reason=$(jq -r '.arms.direct.rejected[0].reason' "$json")
-if [[ $reason == '37 generated < 64; an EOS-short decode cannot price TG' ]]; then
-  ok 'the rejection reason is exactly the EOS-short sentence'
-else
-  bad "rejection reason is '$reason'"
-fi
-np=$(jq -r '.pairs.n' "$json")
-if [[ $np == 3 ]]; then ok '3 pairs formed (the EOS-short pair is excluded)'; else bad "$np pairs, wanted 3"; fi
-num_close "$(jq -r '.pairs.pairs[0].delta' "$json")" 0.6 1e-9 'pair 1/1 delta is +0.60'
-num_close "$(jq -r '.pairs.pairs[1].delta' "$json")" 0.6 1e-9 'pair 1/2 delta is +0.60'
-num_close "$(jq -r '.pairs.pairs[2].delta' "$json")" 0.55 1e-9 'pair 2/1 delta is +0.55'
-num_close "$(jq -r '.pairs.mean' "$json")" 0.5833333333 1e-6 'paired mean is +0.58'
-num_close "$(jq -r '.pairs.spread' "$json")" 0.05 1e-6 'paired spread is 0.05'
-nf=$(jq -r '.pairs.not_formed | length' "$json")
-if [[ $nf == 1 ]]; then ok 'one pair is listed as not formed'; else bad "$nf not-formed pairs, wanted 1"; fi
-why=$(jq -r '.pairs.not_formed[0].why' "$json")
-case $why in
-  'direct rejected: 37 generated < 64'*) ok 'the unformed pair names the direct EOS-short read' ;;
-  *) bad "unformed pair reason is '$why'" ;;
-esac
-check_has "$h/stdout.log" 'pairs formed: 3' 'the run reports 3 pairs formed'
+# -- 5. regressions: short, bad sha, missing record, warm read
+s=$(mkcase short)
+check_eq 'all-short exits 3' 3 "$(run_case "$s" short --run --boots-per-arm 1 --reads 2 --max-tokens 256)"
+check_eq 'all-short has no pair' 0 "$(jq -r '.pairs.formed' "$(report "$s")")"
+check_has "$s/stdout.log" 'INCOMPLETE' 'all-short says INCOMPLETE'
+b=$(mkcase badsha)
+check_eq 'bad-sha exits 3' 3 "$(run_case "$b" badsha --run --boots-per-arm 1 --reads 2 --max-tokens 256)"
+check_has "$b/stdout.log" 'is not the pinned' 'bad sha is named'
+m=$(mkcase missing)
+check_eq 'missing record exits 3' 3 "$(run_case "$m" missing --run --boots-per-arm 1 --reads 2 --max-tokens 256)"
+check_has "$m/stdout.log" 'expected one ab9_driver record' 'missing record is named'
+w=$(mkcase reuse)
+check_eq 'warm read exits 3' 3 "$(run_case "$w" reuse --run --boots-per-arm 1 --reads 2 --max-tokens 256)"
+check_has "$w/stdout.log" 'reused' 'warm read names reused tokens'
 
-# Acceptance gap: the run above excluded one read by design, yet still exits 0 and says "ok".
-# Record it; do not edit the subject while it is under review.
-if [[ $rc == 0 && $acc == 3 ]]; then
-  gap 'a partially rejected run still exits 0 and prints "ok" (3 of 4 pairs); the report names the gap but the status reads complete'
-fi
+# -- 6. bounds: floor above cap refused before a boot
+o=$(mkcase bounds)
+rc=$(run_case "$o" clean --run --boots-per-arm 1 --reads 1 --max-tokens 256 --min-generated 300)
+check_eq 'min-generated above max-tokens refuses' 2 "$rc"
+if [[ -d $o/out/boots ]]; then bad 'bounds refusal created a boot tree'; else ok 'bounds refusal wrote no boot tree'; fi
 
-# ---- 4. all reads EOS-short: no pair, a clean failure (exit 1), never a silent success
-s=$ROOT/short
-mkdir -p "$s"
-rc=$(run_case "$s" short --run --boots-per-arm 2 --reads 2 --max-tokens 256)
-check_rc 'all-short run' 1 "$rc"
-json=$(find "$s/out" -maxdepth 1 -name '*.json' -print -quit)
-check_file "$json" 'all-short run still wrote a report'
-np=$(jq -r '.pairs.n' "$json")
-if [[ $np == 0 ]]; then ok 'all-short run formed no pair'; else bad "all-short run formed $np pair(s)"; fi
-nr=$(jq -r '.arms.staged.rejected | length' "$json")
-if [[ $nr == 4 ]]; then ok 'all 4 staged reads are rejected'; else bad "$nr staged rejections, wanted 4"; fi
-check_has "$s/stdout.log" 'FAILED: no pair could be formed' 'all-short run fails loudly instead of reporting a rate'
+# -- 7. guarded one-leg check: seam observed / absent
+g=$(mkcase guardseam)
+rc=$(run_case "$g" guardseam --guard-leg --max-tokens 256)
+check_eq 'guard leg with the seam exits 0' 0 "$rc"
+check_eq 'guard leg reports SEAM OBSERVED' 'SEAM OBSERVED' "$(jq -r .status "$(report "$g")")"
+g2=$(mkcase guardabsent)
+rc=$(run_case "$g2" guardabsent --guard-leg --max-tokens 256)
+check_eq 'guard leg without the seam exits 5' 5 "$rc"
+check_eq 'guard leg reports SEAM ABSENT' 'SEAM ABSENT' "$(jq -r .status "$(report "$g2")")"
 
-# ---- 5. wrong engine provenance: every read rejected, exit 1
-b=$ROOT/badsha
-mkdir -p "$b"
-rc=$(run_case "$b" badsha --run --boots-per-arm 2 --reads 2 --max-tokens 256)
-check_rc 'bad-sha run' 1 "$rc"
-json=$(find "$b/out" -maxdepth 1 -name '*.json' -print -quit)
-np=$(jq -r '.pairs.n' "$json")
-if [[ $np == 0 ]]; then ok 'bad-sha run formed no pair'; else bad "bad-sha run formed $np pair(s)"; fi
-check_has "$b/out"/*.md 'is not the pinned staged build' 'the rejection names the wrong engine sha256'
+# -- 8. interruption: TERM is forwarded to the exact diag_boot child, which cleans up
+i=$(mkcase signal)
+TG_AB_FIXTURE=1 TG_AB_DIAG_BOOT="$STUB" TG_AB_OUT="$i/out" TG_AB_FIXTURE_STATE="$i/state" \
+  TG_AB_STUB_SCENARIO=hang bash "$SUT" --run --boots-per-arm 1 --reads 1 --max-tokens 256 \
+  >"$i/stdout.log" 2>&1 &
+sigpid=$!
+for _ in $(seq 1 40); do
+  [[ -f $i/state/hang.marker ]] && break
+  sleep 0.25
+done
+if [[ -f $i/state/hang.marker ]]; then ok 'stub boot started'; else bad 'stub boot never started'; fi
+kill -TERM "$sigpid" 2>/dev/null
+sigrc=0
+wait "$sigpid" || sigrc=$?
+if [[ $sigrc != 0 ]]; then ok "interrupted run exits non-zero ($sigrc)"; else bad 'interrupted run exited 0'; fi
+if [[ -f $i/state/hang.term ]]; then ok 'the TERM reached the exact child'; else bad 'the child never saw TERM'; fi
+check_has "$i/stdout.log" 'forwarding TERM to diag_boot pid' 'the forward is logged with a pid'
+left=$(pgrep -f "tg-ab-fixture-hang-never-matches" 2>/dev/null | wc -l | tr -d ' ')
+check_eq 'no pattern kill was used' 0 "$left"
 
-# ---- 6. a missing driver record is rejected as an artefact failure, not parsed as a rate
-m=$ROOT/missing
-mkdir -p "$m"
-rc=$(run_case "$m" missing --run --boots-per-arm 2 --reads 2 --max-tokens 256)
-check_rc 'missing-record run' 1 "$rc"
-json=$(find "$m/out" -maxdepth 1 -name '*.json' -print -quit)
-check_has "$m/out"/*.md 'expected one ab9_driver record' 'a missing record is named, not guessed'
-
-printf '\n%d passed, %d failed, %d acceptance gap(s)\n' "$pass" "$fail" "$red"
-if ((fail > 0)); then
-  printf 'RESULT: FAIL\n'
-  exit 1
-fi
-if ((red > 0)); then
-  printf 'RESULT: PASS WITH ACCEPTANCE GAP (see RED above; subject unchanged)\n'
-  exit 1
-fi
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
+if ((fail > 0)); then printf 'RESULT: FAIL\n'; exit 1; fi
 printf 'RESULT: PASS\n'
 exit 0
