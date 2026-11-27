@@ -735,13 +735,16 @@ if [[ $MODE == rehearse ]]; then
   say "rehearsal: ONE boot, ONE read, --max-tokens $MAXTOK, floor $REHEARSE_MIN actual generated"
   run_boot "rehearsal $STAMP arm=$REHEARSE_ENGINE" "$console" "${CMD[@]}"
   rc=$?
-    reclaim_cache "$bootdir"
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' 1 "rehearse-$REHEARSE_ENGINE" "$engine" "$bootdir" "$console" "$rc" >>"$BOOTS_TSV"
   if ((rc == 0)); then
     poison=$(boot_poison "$bootdir") || poison=''
+    reclaim_cache "$bootdir"
     parse_boot "$REHEARSE_ENGINE" "$engine" 1 "$bootdir" "$REHEARSE_MIN" "$poison"
   else
     say "rehearsal boot failed (exit $rc); see $console"
+    # Same rule as the A/B loop: a failed boot may have left the pair alive, so verify quiet and
+    # leave that boot's cache alone.
+    quiet_or_die 'the failed rehearsal'
   fi
   gen=$(jq -s -r 'map(select(.accepted)) | .[0].generated // 0' "$READS_JSONL")
   reused=$(jq -s -r 'map(select(.accepted)) | .[0].reused // "?"' "$READS_JSONL")
@@ -792,12 +795,13 @@ if [[ $MODE == guardleg ]]; then
   say "guard leg: ONE staged read, STRATA_PTR_GUARD=1, seam expert_source:hit_fill.blob"
   run_boot "guard leg $STAMP" "$console" "${CMD[@]}"
   rc=$?
-    reclaim_cache "$bootdir"
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' 1 guardleg "$engine" "$bootdir" "$console" "$rc" >>"$BOOTS_TSV"
   if ((rc == 0)); then
+    reclaim_cache "$bootdir"
     parse_boot staged "$engine" 1 "$bootdir" "$REHEARSE_MIN"
   else
     say "guard leg boot failed (exit $rc); see $console"
+    quiet_or_die 'the failed guard leg'
   fi
   seam_log=$(find "$bootdir/logs" -name 'ptrguard-*.engine.log' -type f -print -quit 2>/dev/null)
   seam_hits=0

@@ -18,7 +18,7 @@ set -uo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 SUT=$HERE/tg_ab.sh
 STUB=$HERE/fixtures/tg_ab_stub_boot.sh
-SUBJECT_SHA=b0e86005b1d302f9df9770af2ef5b7ee323e068ed3c77f9f691a2a1157105d83
+SUBJECT_SHA=c3dc8dc38c96aa8c5c7b97b6dd810b943418b97b2257b8b6fa553231d9386ed3
 STAGED_ENGINE=/mnt/srcds/Strata-wt-helper-ipc/build-906/strata
 DIRECT_ENGINE=/mnt/srcds/Strata-wt-prefix/build-906-prefix/strata
 ROOT=$HERE/out/test-tg-ab
@@ -169,6 +169,23 @@ rc=$(run_case "$tc" practical_two_cold --practical --run --boots-per-arm 1)
 check_eq 'two cold judge lines reject' 3 "$rc"
 check_has "$tc/stdout.log" 'two cold reads in one window' 'the two-cold reason is named'
 check_eq 'no pair from two-cold' 0 "$(jq -r '.pairs.formed' "$(report "$tc")")"
+
+# -- 2f. a failing stub in the single-boot paths: non-zero exit, cache kept, quiet checked
+fr=$(mkcase fail-rehearse)
+rc=$(run_case "$fr" fail --rehearse --max-tokens 1024)
+check_eq 'failed rehearsal exits non-zero' 1 "$rc"
+frd=$(find "$fr/out/boots" -maxdepth 1 -type d -name '*-rehearse' -print -quit)
+if [[ -n $frd && -d $frd/cache ]]; then ok 'failed rehearsal keeps its cache dir'; else bad 'failed rehearsal lost its cache dir'; fi
+fg=$(mkcase fail-guard)
+rc=$(run_case "$fg" fail --guard-leg --max-tokens 1024)
+check_eq 'failed guard leg exits non-zero' 1 "$rc"
+fgd=$(find "$fg/out/boots" -maxdepth 1 -type d -name '*-guardleg' -print -quit)
+if [[ -n $fgd && -d $fgd/cache ]]; then ok 'failed guard leg keeps its cache dir'; else bad 'failed guard leg lost its cache dir'; fi
+fa=$(mkcase fail-ab)
+rc=$(run_case "$fa" fail --run --boots-per-arm 1 --reads 1 --max-tokens 1024)
+check_eq 'failed A/B boot exits 1' 1 "$rc"
+fad=$(find "$fa/out/boots" -maxdepth 1 -type d -name '*-staged-b1' -print -quit)
+if [[ -n $fad && -d $fad/cache ]]; then ok 'failed A/B boot keeps its cache dir'; else bad 'failed A/B boot lost its cache dir'; fi
 
 # -- 3. clean A/B: all valid, COMPLETE, 4 pairs
 c=$(mkcase clean)

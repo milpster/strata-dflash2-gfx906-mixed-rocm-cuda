@@ -46,7 +46,7 @@ case $ENGINE in
   *) printf 'stub: cannot tell the tuple from engine %s
 ' "$ENGINE" >&2; exit 2 ;;
 esac
-case $SCEN in clean|partial|short|badsha|missing|reuse|hang|guardseam|guardabsent|nonfinite|nonfinite_engine|practical_pair|practical_cold_only|practical_two_cold) ;;
+case $SCEN in clean|partial|short|badsha|missing|reuse|hang|guardseam|guardabsent|nonfinite|nonfinite_engine|practical_pair|practical_cold_only|practical_two_cold|fail) ;;
   *) printf 'stub: unknown scenario %s\n' "$SCEN" >&2; exit 2 ;; esac
 
 STATE=${TG_AB_FIXTURE_STATE:?TG_AB_FIXTURE_STATE is required}
@@ -56,6 +56,12 @@ n=0
 n=$((n + 1))
 printf '%s\n' "$n" > "$STATE/$name.count"
 
+mkdir -p "$ROOT/cache"
+: > "$ROOT/cache/regenerable.bin"
+if [[ $SCEN == fail ]]; then
+  printf 'stub: failing deliberately (exit 1) with a cache dir left behind\n'
+  exit 1
+fi
 if [[ $SCEN == hang ]]; then
   printf 'stub: hang entered arm=%s\n' "$name" >> "$STATE/hang.marker"
   trap 'printf "stub: TERM received\n" >> "$STATE/hang.term"; exit 143' TERM INT
@@ -77,8 +83,6 @@ REUSED=(0 0)
 
 sha=$(sha256sum -- "$ENGINE" | cut -d' ' -f1)
 [[ $SCEN == badsha ]] && sha=0000000000000000000000000000000000000000000000000000000000000000
-mkdir -p "$ROOT/cache"
-: > "$ROOT/cache/regenerable.bin"
 elog=$ROOT/logs/W8-$ARM-pp-r0.engine.log
 mkdir -p "$ROOT/logs" "$ROOT/records"
 : > "$elog"
