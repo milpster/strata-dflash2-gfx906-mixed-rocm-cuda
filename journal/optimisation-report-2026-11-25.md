@@ -3,10 +3,10 @@
 **Status:** draft. Corrected after an adversarial review, after the W4 2×2 completed on
 2026-11-26, and after both headline numbers were re-derived from the records. Every claim is
 either cited to a log/record or labelled as unconfirmed static analysis, and §8 states what each
-remaining item waits on. **Updated 2026-11-27:** the GPU fault's cause is found and a fix exists,
-but it is diagnostic-only and **not promoted**; §9 is rewritten around
+remaining item waits on. **Updated 2026-11-27:** the GPU fault's cause is found and its fix is
+**promoted** by operator order (20:19–20:27), with the scope caveats in §9; §9 is rewritten around
 `journal/fault-cause-2026-11-26.md` and keeps its earlier fault models only as marked history.
-§1 now ends with a metric-by-metric attribution.
+§1's attribution now includes the practical 240k workload.
 
 Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run/fsclamp-bin`)
 + helper `9d16742d` + server tree `v0215`. **B** = upstream 0.2.18 port engine 0.1.64
@@ -169,7 +169,8 @@ one already measured in §1–§5, with the window that produced it.
 | **144k prefill** | **no arm effect** — the delta is inside A's own spread | W5, 4 claims per arm scheduled (A `r4` lost to a fault) in a 1.9–2.2 GiB band: −1.91 % against 2.07 % (§1 item 2, `journal/session-2026-11-26-overnight.md`) | nothing, for the arm question. **How B's internally-measured advantages (int8 7.5 %, trim ~11 %, §1 item 6) coexist with a null arm delta is not established**: they are B-against-B deltas and are not additive. One cell with both knobs switched on B, in one band, would price the pair; A cannot take B's kernels, so an arm sum stays unverifiable |
 | **short prefill (pp2k/pp8k)** | B reads faster in **every** leg (≈84/182 against A's ≈72/161) | W2b + W2, §6 row 5; counts unequal (A=4, B=3) so the runner prints no delta | a **claimable** delta and its mechanism: one boot of `STRATA_EXPERT_I8=0` on B at the short shape (§6 row 9 / §8 A8), plus `STRATA_PREFILL_TIMING=1` on A (§6 row 9b) |
 | **TTFT, turn 1** | **B faster**, and the mechanism is located: a **fixed charge per prefill run**, not a slower re-read | **−32.40 %** at 2 v 2, W2b r3/r4: A 23.16 s against B 15.66 s (23.14–23.18 / 15.64–15.67); W2t's own 3 v 3 gap −15.1 % (28.72 against 24.40). 3,294 + 0.48 × 2,057 = 4.28 s against 4.36 s measured (§1 item 7) | **which kernel path** makes A's constant ~3.3 s larger — §6 row 9b, unconfirmed static analysis. W6 bounds the missing int8 kernels at ~40 % of it and has no ~100-token shape |
-| **inter-turn (~100-token continuation)** | same fixed charge as TTFT: the fresh suffix's batched read, A 6.16/6.07 s against B 2.76/2.66 s | W2t `STRATA_TRACE`; client-side A 7.46/7.19 s against B 3.83/3.92 s (§3) | the **short-chunk share specifically**: W6's 6.5 % was measured at pp2k, not at the ~100-token continuation this metric is. The same short-shape boot (A8) with an inter-turn leg is the missing cell |
+| **inter-turn (~100-token continuation)** | same fixed charge as TTFT: the fresh suffix's batched read, A 6.16/6.07 s against B 2.76/2.66 s | W2t `STRATA_TRACE`; client-side A 7.46/7.19 s against B 3.83/3.92 s (§3) | **part-closed 2026-11-27:** a 240k continuation now measures its 535 new tokens at **45.7 tok/s** (staged), but 535 new tokens is not ~100, so the short-chunk share at the A/B shape is still unmeasured. The A8 inter-turn leg remains the measurement |
+| **practical 240k workload** (production-shaped) | cold 240k **324.1 / 325.5 tok/s staged** against **319.9 direct** — indistinguishable within single-leg noise; TG **25.6 / 24.5 / 25.9 tok/s** at 514 generated; the continuation reuses 239,388 tokens and reads 535 new ones at **45.7 tok/s** | `bench/fault-va/out/tg-ab/20261127-193112.{md,json}`; engine judge lines in `bench/fault-va/out/tg-ab/boots/20261127-193112-*/logs/ptrguard-*.engine.log` (§9 *Practical workload*) | the **paired harness comparison**: the run closed INCOMPLETE (0 pairs formed — two judge lines per read is a harness window-check defect, queued; boot 4 refused by the 40 GiB disk gate), so the price rests on one staged/direct pair, not a sample |
 | **TG / decode** | **not attributable.** Every W2 decode figure is 512–545 generated tokens against the contract's 1,000-token floor (§7), and W4's pairing signal (30.05/24.75 against 25.5/21.45 on requests 0/1) is at 162–545 tokens, not a TG rate | W4 2×2 (§1 item 1); W8 at 58k is **A n=1** (1,201 at 24.7–24.8) against **B n=2** (1,538 at 27.8–27.9), §6 row 3 | **one more A claim rep at 58k with `max_tokens 2048`**, to reach 2 v 2 at ≥1,000 generated tokens. A **256-token decode comparison** would describe the per-token split at equal work, but at 256 tokens it is even further below the floor and can never become a TG claim |
 | **the pairing (server) effect** | A's engine loses **~15 %** of decode under B's server and B's engine barely notices; the allocator accounts for **~20–32 %** of it | W4 cross cells at swap 0, arena boot (§1 item 1) | the **remaining ~10 %**: one boot of the same W4 cell with the next candidate (server-side per-token work), §6 row 10 |
 
@@ -476,21 +477,22 @@ Three conclusions, and they remove three earlier suspects:
 ## 8. State of every item — what is ready, and what it waits on
 
 Everything below needs the GPU to itself, which means **prod down**. Nothing here waits on code
-any more, except where the "waits on" column says so — with one new exception added 2026-11-27: the
-fault fix exists as code (`2c0491368c` + `5f0ddfcd30`) but **no promotion has been made**, and the
-promotion decision belongs to the operator, not to a measurement lane.
+any more, except where the "waits on" column says so. **Updated 2026-11-27:** the fault fix is
+**promoted** — prod serves `run/staged-fix-pin` (§9) — so a window that needs the pre-fix refill
+path must pin its own pre-fix binary, and every rate in this report was measured on the A/B arm
+pins listed at the top, not on the promoted tuple.
 
 | # | Item | State | Waits on |
 |---|---|---|---|
 | A1 | `MALLOC_ARENA_MAX=8` (rank 1) | **done 2026-11-26** — recovers ~20–32 % of the decode gap, so it is one contributor, not the cause (§1 item 1) | — |
 | A2 | ttft3 with `STRATA_TRACE=1` (`W2t`) | **done 2026-11-26** — the gap is the batched read, and its fixed term is 3,294 ms per run (§3) | — |
-| A3 | TG at 2,048 tokens (`W3t`) | **done** — the cap reaches 2,048 and the floor is clear; the claim sample was lost to a fault (§6 row 3) | **one more A claim rep at 58k** with `max_tokens 2048` if a 2 v 2 TG rate is wanted; on the un-promoted binary it still carries mode A's per-read risk |
+| A3 | TG at 2,048 tokens (`W3t`) | **done** — the cap reaches 2,048 and the floor is clear; the claim sample was lost to a fault (§6 row 3) | **one more A claim rep at 58k** with `max_tokens 2048` if a 2 v 2 TG rate is wanted; on the pre-fix arm binaries it still carries mode A's per-read risk |
 | A4 | 144k noise floor (`W5`) | **done** — no arm effect, 1.9–2.2 GiB band (§1 item 2) | — |
 | A5 | B short shapes to n=3 (`W2b`) | **done** — ttft3 at 2 v 2, −32.40 % (§1 item 7) | — |
-| A6 | 58k measurement (`W8`) | **done** — 2 of 6 boots faulted with the env on, and a 13:39 spare rep (the same key re-run) also faulted, so A's claim sample stays **1** against B's **2**; mode **A** settled (§9, decision sheet) | — for a decision. **Updated 2026-11-27:** the cause is found and a fix exists but is not promoted, so every 58k boot still runs the pre-fix refill path (§9) |
+| A6 | 58k measurement (`W8`) | **done** — 2 of 6 boots faulted with the env on, and a 13:39 spare rep (the same key re-run) also faulted, so A's claim sample stays **1** against B's **2**; mode **A** settled (§9, decision sheet) | — for a decision. **Updated 2026-11-27:** the fix is promoted for prod; the A/B arms this item measured still run their pinned pre-fix binaries, so a window on them still exercises the pre-fix refill path (§9) |
 | A7 | `STRATA_EXPERT_I8=0` / `--no-trim-stage-weights` (`W6`, `W7`) | **done** — both knobs bind, and both favour B (§1 item 6) | — |
 | **A8** | **`STRATA_EXPERT_I8=0` on B at the SHORT shape** (rank 9) | **not run** — one boot; the knob already proved to bind under `W6`. It is the only measurement that separates the int8 kernels' share from the ~2.6 s of A's fixed charge they do not explain (§5), and it must include an **inter-turn leg** so the ~100-token continuation is covered, which W6's pp2k legs are not | prod down |
-| — | **the fault fix** (`2c0491368c` + `5f0ddfcd30`) | **three diagnostic windows on the fixed binary, each 0 faults** — window 9 and 10 (guard on) and window 12 (guard off, `20261127-163000`), 12 cold reads each; kept separate and not pooled (§9; `journal/fault-cause-2026-11-26.md` *Window 9*, *Window 10*; `bench/fault-va/out/window12-analysis.md`) | the **~30-clean-read bar per window/class**, and an **interleaved staged-vs-direct A/B** (same build, clocks, box state) pending review/rehearsal — 256-token legs may EOS early; then the operator's promotion decision (§9) |
+| — | **the fault fix** (`2c0491368c` + `5f0ddfcd30`) | **promoted 2026-11-27** — prod serves `run/staged-fix-pin` (`20b86c87`, helper `9d16742d`); evidence is windows 9/10/12 (three separate 0/12 observations), 48 clean cold 58k reads across the journal, 2 clean 240k legs and the promotion boot (§9; fault journal *Promotion*; `ENGINE-PIN.txt` line 107) | the **paired staged-vs-direct price**: the 2026-11-27 practical run closed INCOMPLETE (0 pairs, window-check defect queued, boot 4 disk-gated). Open families stay in §9: two pre-fix unguarded faults, `fill_slot`, the ring caveats, boot-stage `strata verify` faults |
 | — | **W4 cells 3–4** | **done 2026-11-26** | — |
 | — | **W3s span pair** | **done, but no claim leg** — A r1 faulted, B r1 was refused by the gate | a re-run; it is a 58k boot, so it carries mode A's per-read risk (§9) unless the staged-fill fix is promoted first |
 | — | **restore-path instrumentation** | **not needed** — `STRATA_TRACE` already prints the decomposition (§3) | — |
@@ -502,14 +504,17 @@ boundary and the four pre-window conditions written out.
 
 ## 9. The fault: the staging path was compiled out on gfx906 (2026-11-27 — cause found)
 
-**Status: cause found, fix exists, nothing promoted.** The clean windows **support** the staged
-fix; they are **not proof that every crash class is eradicated**, and the unresolved families are
-kept in the open list below. The evidence for everything in this block lives in
-`journal/fault-cause-2026-11-26.md` (*Root cause*, *The fix*, *Window 9*, *Window 10*,
-*Window 11*) and is
-**not duplicated here** — this section states the conclusion and points at it. What follows the
-divider is the 2026-11-26 record, kept as written so the trail stays legible, with its mechanism
-sentences marked superseded.
+**Status: cause found, fix validated, and now promoted** (operator order, 2026-11-27 20:19–20:27).
+The promotion's scope is narrower than "fixed": the promoted engine is the **fork lineage, not the
+0.2.18 port build**, the project's ~30-clean-read bar was **not met in a single comparable class**
+(the journal records 48 clean cold 58k reads, 2 clean 240k legs and the promotion boot), and the
+two pre-fix unguarded faults and the boot-stage faults remain unexplained. The clean windows
+**support** the staged fix; they are **not proof that every crash class is eradicated**. The record
+lives in `journal/fault-cause-2026-11-26.md` (*Root cause*, *The fix*, *Window 9*, *Window 10*,
+*Window 11*, *Window 12*, *Promotion*, *The practical 240k + 1024 A/B*) and in
+`bench/fault-va/out/diag/ENGINE-PIN.txt` (line 107), and is **not duplicated here** — this section
+states the conclusion and points at it. What follows the divider is the 2026-11-26 record, kept as
+written so the trail stays legible, with its mechanism sentences marked superseded.
 
 ### The cause
 
@@ -605,19 +610,54 @@ read-only commands and exit statuses in `bench/fault-va/out/window12-validation.
 `5dd76468…`).
 
 **What would settle speed:** an interleaved staged-vs-direct A/B — same build, same clocks, same box
-state, alternating boot by boot — which has **not** been run; it is pending review/rehearsal, and a
-256-token decode leg may still EOS early (W12's own reads generated 8–12 tokens, so it carries **no
-long TG claim**). The fixed binary has no direct path, so the direct arm needs a pre-fix build.
+state, alternating boot by boot — which has **not** been completed (the 2026-11-27 attempt below ran
+but its harness closed INCOMPLETE), and a 256-token decode leg may still EOS early (W12's own reads
+generated 8–12 tokens, so it carries **no long TG claim**). The fixed binary has no direct path, so
+the direct arm needs a pre-fix build.
 
-### Nothing is promoted, and what is still open
+### Practical workload: 240k + 1024 (2026-11-27 19:31, `tg-ab/20261127-193112`)
 
-**No promotion.** Production still runs the pre-fix tuple, and mode A (budget a spare rep) still
-governs every 58k measurement boot until the operator decides otherwise.
+The first production-shaped run of the price question. **Its harness closed INCOMPLETE** and its own
+summary says no comparative conclusion may be drawn: the window check demanded exactly one judge
+line per read, but the practical 1024tg mode is **two requests per read** (cold 240k + a KV-reusing
+continuation), so **0 pairs formed**; boot 4 was refused by the 40 GiB disk gate. The **engine's own
+judge lines are valid measurements**, taken from each boot's preserved engine log:
+
+| boot | cold 240k prefill | TG | continuation |
+|---|---|---|---|
+| staged b1 | **324.1 tok/s** (239,393 tokens, 0 reused) | 25.6 tok/s at 514 generated | 239,923 = **239,388 reused + 535 read in 11,706 ms (45.7 tok/s)**, 494 generated at 25.1 |
+| direct b1 (pre-fix) | **319.9 tok/s** (239,393, 0 reused) | 25.9 at 514 | 239,388 reused + 535 read in 11,677 ms (45.8), 494 at 25.3 |
+| staged b2 | **325.5 tok/s** (239,393, 0 reused) | 24.5 at 514 | 239,388 reused + 535 read in 11,816 ms (45.3), 494 at 24.3 |
+
+Drafts accepted were ~396–398 of 408–417 on the cold reads and 394 of 396 on the continuations; every
+cold read was `0 reused` and no log carries a `non-finite` line. **The price:** cold 240k staged
+324.1/325.5 against direct 319.9 — **indistinguishable within single-leg noise**, and consistent with
+the estimate in "Speed is not established" above, which remains an estimate. It is **not** a paired
+sample: one staged/direct pair, different boots, no paired harness numbers. The **continuation** is
+the new measurement the attribution table was missing: reusing 239k KV, the read costs 535 new
+tokens at 45.7 tok/s rather than a 240k re-read at ~324 — the reused-KV discount is measured, at 535
+new tokens, **not** at the ~100-token shape where A's fixed charge is largest.
+
+### Promoted — and what is still open
+
+**Promoted 2026-11-27 (operator order, 20:19–20:27).** Prod serves the pinned staged-fix tuple:
+engine `20b86c87…` from `run/staged-fix-pin`, helper `9d16742d…`, config
+`prod-config-staged-fix-20261127.json`, verified boot (`pool_bytes=34359738368`,
+`--kv-resident-mib 4096` with 262144 of 262144 cells resident, expert cache pre-filled 4951 of
+4951 slots, helper filled 3655 slots at 6.83 GiB, a real completion, 0 `non-finite` lines). The
+record is `journal/fault-cause-2026-11-26.md` *Promotion* and `bench/fault-va/out/diag/ENGINE-PIN.txt`
+line 107. **Scope caveats, kept from that record:** the promoted engine is the **fork lineage, not
+the 0.2.18 port build**; the **~30-clean-read bar was not met in one comparable class** (48 clean
+cold 58k reads, 2 clean 240k legs and the promotion boot); the two pre-fix unguarded faults and the
+boot-stage `strata verify` faults are **unexplained and uncovered**. Whether mode A (budget a
+spare rep) is still required on the promoted tuple is an **operator decision, not a measurement**;
+this report does not retire it, and every pre-fix leg it measured still carries it.
 
 * the **~30-clean-read bar**, counted per window and per class — no single window has more than
   12, and the three windows are **not** summed;
-* **speed at production settings** — the interleaved staged-vs-direct A/B above, pending
-  review/rehearsal;
+* **speed at production settings** — the interleaved staged-vs-direct A/B above, which ran on
+  2026-11-27 and closed INCOMPLETE (0 pairs formed; one extracted staged/direct pair at 240k,
+  §9 *Practical workload*); a repaired window check and a free disk headroom are what it needs next;
 * the two **pre-fix blocking-arm faults** (`0x7f9ed7bd2000`, `0x7f9f1d5f9000`) printed no
   `pool_base`, so their membership in the pool was never established; they remain unexplained;
 * the direct `fill_slot` copy (`expert_source.cpp:5599`) — 0 hits so far, so it is untested rather
@@ -900,6 +940,7 @@ then found the compiled-out staging path, so the call site is named, not inferre
 | contract constants, claim rule, TG floor | `bench/ab-v0210/rpcprof/port_ab_contract.py` |
 | the withdrawn `HSA_USERPTR` evidence (superseded as a fix) | `journal/userptr0-cold58k-2026-11-25.md` |
 | fault located in the 32 GiB pool, **its cause**, the fix, and windows 9–11 | `journal/fault-cause-2026-11-26.md` (*Root cause*, *The fix*, *Window 9*, *Window 10*, *Window 11*) |
+| promotion record, the practical 240k+1024 run, and the promoted boot | `journal/fault-cause-2026-11-26.md` (*Promotion*, *The practical 240k + 1024 A/B*), `bench/fault-va/out/diag/ENGINE-PIN.txt` (line 107), `bench/fault-va/out/tg-ab/20261127-193112.{md,json}`, `logs/engine-prod-staged-fix.log` |
 | window 12 diagnostic and its speed/memory analysis (settled note) | `bench/fault-va/out/window12-analysis.md`, `bench/fault-va/out/diag/validation/20261127-163000.{md,json}`, `bench/fault-va/out/window12-validation.log` |
 | short-shape and TTFT numbers re-derived from the records | `journal/report-verification-2026-11-26.md` |
 | window declarations and the measurement queue | `journal/measurement-queue-2026-11-26.md` |
@@ -917,9 +958,10 @@ then found the compiled-out staging path, so the call site is named, not inferre
    survived, and reaching 2 v 2 needs another. **Corrected 2026-11-27:** the 58k shape is **not**
    cleared, and the reason is not the environment variable this item named — that is not a fault fix
    at all (§9). With it on, 2 of 6 W8 boots faulted and the prime repeats lost 1 of 9 cold 58k
-   reads (10 in 55 cold 58k reads ≈ 18 % over all boots; position-dependent, §9). The fix that does
-   address the cause is **not promoted**, so Mode A — budget a spare rep — stays the operating plan
-   (`journal/decision-58k-first-touch-2026-11-26.md`).
+   reads (10 in 55 cold 58k reads ≈ 18 % over all boots; position-dependent, §9). **Updated
+   2026-11-27:** the fix that addresses the cause is **promoted for prod**, but the arms this 58k
+   sample came from are pre-fix pins and still carry mode A; whether the promoted tuple needs a
+   spare rep is an operator decision (`journal/decision-58k-first-touch-2026-11-26.md`, §9).
 3. **No confirmation.** Nothing here has the sample size for p < 0.05; every comparison is a
    direction.
 4. ~~No mechanism for the inter-turn gap.~~ **Located and then corrected 2026-11-26.** The gap is
@@ -939,4 +981,6 @@ then found the compiled-out staging path, so the call site is named, not inferre
    fault-truncated boot 2), the two windows differ in build, day, box state and unrecorded clocks,
    and W12 carries no long TG claim (8–12 generated tokens), so **no speed claim** is made in
    either direction. The copy-cost figure is an estimate at an assumed 10 GB/s, **not** an upper
-   bound. Nothing is promoted (§9).
+   bound. **The fix is promoted** (operator order, 2026-11-27 20:19–20:27) on the scope caveats in
+   §9 — fork lineage, not the port build; the ~30-read bar not met in one class; open fault
+   families. Promotion does not turn any of the above into a speed or eradication result.
