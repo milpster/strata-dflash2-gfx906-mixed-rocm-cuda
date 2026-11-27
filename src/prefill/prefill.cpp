@@ -1302,6 +1302,11 @@ struct Prefill::Impl {
     uint8_t* region = nullptr;               // the attention/MoE scratch region (idle while the PLE block runs)
     uint64_t region_bytes = 0;
     PrefillStats* stats = nullptr;
+    // P2a (STRATA_PREFILL_TIMING, plan 2026-11-27): this chunk's MMQ launches per product - the group count, the
+    // sum of each group's max_rows (the launch grid) and the experts in a group (ngx).  Reset per chunk, printed
+    // with the chunk's timing line; zero on the default path (only the pt.on increments write them).
+    int64_t pfx_gu_groups = 0, pfx_gu_maxr = 0, pfx_gu_ngx = 0;
+    int64_t pfx_dn_groups = 0, pfx_dn_maxr = 0, pfx_dn_ngx = 0;
     // KV streaming: one layer's whole K/V, staged from the host copy per layer and chunk (identity layout)
     strata::kernels::KvHostPools stage;
     int32_t* ident_table = nullptr;
@@ -1673,6 +1678,24 @@ const MmqPlan& mmq_plan() {
             }
             std::fprintf(stderr, "strata: prompt MMQ sorts the full expert groups (STRATA_MMQ_GROUP_SORT=1): %lld of %lld "
                                  "layers\n", (long long) ns, (long long) layers);
+        }
+        // P2a (plan 2026-11-27 §1 P2): the launch config of the two products, once at plan time.  Both are launched
+        // from the same expert group and the same max_rows; the down's is N rows wide (N/128 tiles) and 640 deep,
+        // the gate/up's 1280 rows (10 tiles) and 2560 deep - the shape §0.1's growth test has to price.
+        if (on && p.any && std::getenv("STRATA_PREFILL_TIMING") != nullptr) {
+            int64_t nmmq = 0, first = -1;
+            for (int64_t l = 0; l < layers; ++l)
+                if (p.layer[(size_t) l]) { ++nmmq; if (first < 0) first = l; }
+            if (first >= 0) {
+                const int gt = lay.native ? lay.fmt[(size_t) first].gu_type : 42;
+                const int dt = lay.native ? lay.fmt[(size_t) first].d_type : 42;
+                std::fprintf(stderr, "strata prefill mmq config: group %d experts | gate/up type %d 1280 x %lld, "
+                                     "ld_dst 1280, %lld row-tiles | down type %d %lld x 640, ld_dst %lld, %lld row-tiles"
+                                     " | %lld of %lld layers (layer %lld's types)\n",
+                             MMQ_GROUP, gt, (long long) N, (long long) (1280 / 128),
+                             dt, (long long) N, (long long) N, (long long) (N / 128),
+                             (long long) nmmq, (long long) layers, (long long) first);
+            }
         }
         return p;
     }();
@@ -3705,6 +3728,10 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         // accumulators name which phase ate a slow chunk - the l7w1 evidence placed the 3-5x
         // host CPU burn inside the first 8192-chunk, but not in which loop.
         const double pf_eh0 = stats_.ms_experts_host, pf_ple0 = stats_.ms_ple;
+        // P2a: this chunk's counters start here (the per-product MMQ groups and the expert bytes)
+        const int64_t pf_bs0 = stats_.bytes_streamed;
+        m.pfx_gu_groups = m.pfx_gu_maxr = m.pfx_gu_ngx = 0;
+        m.pfx_dn_groups = m.pfx_dn_maxr = m.pfx_dn_ngx = 0;
         const double pf_su0 = host_setup_ms, pf_sy0 = host_sync_ms, pf_ck0 = host_chunk_ms;
         const auto pf_w0 = Clock::now();
         // L5 (STRATA_ENGINE_SPANS=1): this chunk's wall, split at the boundaries the chunk loop has.
@@ -4054,6 +4081,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                 m.stage_live[sl] = true;
                 stats_.ms_experts_host += ms_since(th);
                 ++stats_.experts_streamed;
+                stats_.bytes_streamed += (int64_t) bytes;
                 ++issued;
             }
         };
@@ -6216,6 +6244,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             stage_of[j] = sl;
                             stats_.ms_experts_host += ms_since(th);
                             ++stats_.experts_streamed;
+                            stats_.bytes_streamed += (int64_t) lay.blob_bytes(l);
                             return true;
                         };
                         // In the streamed walk an MMQ group is gathered in ONE launch, after ONE wait on its last
@@ -6391,6 +6420,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                         gu.total_rows = T * K; gu.max_rows = maxr; gu.dst = m.GU - ra * 1280; gu.ld_dst = 1280;
                                         gu.y_scale = mmq::fp4_activations(mmq_gt) ? m.Xscale : nullptr;
                                         m.mmq_ctx->run(gu, m.cs);
+                                        if (pt.on) { ++m.pfx_gu_groups; m.pfx_gu_maxr += maxr; m.pfx_gu_ngx += nx; }
                                         if (lay.native && lay.fmt[(size_t) l].tail_off)
                                             mmq::swiglu_scaled(m.GU, m.H, nra, 640, m.bounds_dev + rg.a, nx, m.grp_tail + eo * 4, ra, m.cs);
                                         else
@@ -6406,6 +6436,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                         dn.ld_dst = N;
                                         dn.y_scale = mmq::fp4_activations(mmq_dt) ? m.Hscale : nullptr;
                                         m.mmq_ctx->run(dn, m.cs);
+                                        if (pt.on) { ++m.pfx_dn_groups; m.pfx_dn_maxr += maxr; m.pfx_dn_ngx += nx; }
                                         if (lay.native && lay.fmt[(size_t) l].tail_off)
                                             mmq::down_row_scales(m.row_sd + ra, dn.bounds, nx, m.grp_tail + eo * 4, nra, m.cs);
                                     }
@@ -6444,6 +6475,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 gu.y_scale = mmq::fp4_activations(mmq_gt) ? m.Xscale : nullptr;
                                 if (direct) gu.tab = &tgu;
                                 m.mmq_ctx->run(gu, m.cs);
+                                if (pt.on) { ++m.pfx_gu_groups; m.pfx_gu_maxr += maxr; m.pfx_gu_ngx += ngx; }
                                 if (lay.native && lay.fmt[(size_t) l].tail_off)   // gate/up scales applied as read
                                     mmq::swiglu_scaled(m.GU + r0 * 1280, m.H + r0 * 640, nr, 640, m.bounds_dev + j0, ngx,
                                                        m.grp_tail, r0, m.cs);
@@ -6461,6 +6493,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 dn.y_scale = mmq::fp4_activations(mmq_dt) ? m.Hscale : nullptr;
                                 if (direct) dn.tab = &td;
                                 m.mmq_ctx->run(dn, m.cs);
+                                if (pt.on) { ++m.pfx_dn_groups; m.pfx_dn_maxr += maxr; m.pfx_dn_ngx += ngx; }
                                 if (lay.native && lay.fmt[(size_t) l].tail_off)   // s_down: applied by the combine
                                     mmq::down_row_scales(m.row_sd + r0, dn.bounds, ngx, m.grp_tail, nr, m.cs);
                                 if (direct) {
@@ -6927,6 +6960,18 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                          (long long) stats_.chunks, (long long) T, ms_since(pf_w0),
                          stats_.ms_experts_host - pf_eh0, stats_.ms_ple - pf_ple0,
                          host_setup_ms - pf_su0, host_sync_ms - pf_sy0, host_chunk_ms - pf_ck0);
+        // P2a (plan 2026-11-27 §1 P2): the per-product launch shape this chunk gave the 16-expert groups.  On an
+        // equal chunk the gate/up's sum(maxr)/sum(ngx) is the padding level, the down's is the same rows: if the
+        // down's time grows while its sum(maxr) stays flat, padding is not the growth term (the plan's §0.1 test).
+        if (pt.on) {
+            std::fprintf(stderr, "strata prefill timing: chunk %lld MMQ groups gate/up %lld down %lld | sum(maxr) gate/up %lld down %lld | sum(ngx) gate/up %lld down %lld | experts %lld blobs %.1f MiB this chunk",
+                         (long long) stats_.chunks, (long long) m.pfx_gu_groups, (long long) m.pfx_dn_groups,
+                         (long long) m.pfx_gu_maxr, (long long) m.pfx_dn_maxr,
+                         (long long) m.pfx_gu_ngx, (long long) m.pfx_dn_ngx,
+                         (long long) (stats_.bytes_streamed - pf_bs0),
+                         (double) (stats_.bytes_streamed - pf_bs0) / (1024.0 * 1024.0));
+            std::fprintf(stderr, "\n");
+        }
         if (next_ == nullptr) emit_chunk();   // L5: the last stage's chunk ends here (its own tail)
         if (next_ != nullptr) {
             // The current hand-off slot was used two chunks ago.
@@ -7908,6 +7953,7 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
             stage_of[u] = sl;
             stats_.ms_experts_host += ms_since(tq);
             ++stats_.experts_streamed;
+            stats_.bytes_streamed += (int64_t) lay.blob_bytes(l);
             ++lm_streamed;
             lm_bytes += (uint64_t) lay.blob_bytes(l);
             return true;
