@@ -1,0 +1,225 @@
+{
+  "stamp": "20261127-193112",
+  "mode": "run",
+  "status": "INCOMPLETE",
+  "config": {
+    "tuple": "arm A for both variants",
+    "port": 8009,
+    "boots_per_arm": 2,
+    "reads_per_boot": 1,
+    "max_tokens": 1024,
+    "min_generated": 128,
+    "long_response": {
+      "enabled": true,
+      "corpus_dir": "/mnt/srcds/Strata/bench/fault-va/out/corpus",
+      "corpus_name": "alt58k-240k",
+      "corpus_ctx": 1325120
+    },
+    "arms": {
+      "staged": {
+        "engine": "/mnt/srcds/Strata-wt-helper-ipc/build-906/strata",
+        "sha256": "20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db"
+      },
+      "direct": {
+        "engine": "/mnt/srcds/Strata-wt-prefix/build-906-prefix/strata",
+        "sha256": "c21bba2c205dacae9c0e6c27ab527b38d634322e0e28b9359818ec11815d7a3b"
+      }
+    }
+  },
+  "parity": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/parity/20261127-193112/parity.json",
+  "boots": [
+    {
+      "n": 1,
+      "arm": "staged",
+      "engine": "/mnt/srcds/Strata-wt-helper-ipc/build-906/strata",
+      "dir": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/boots/20261127-193112-staged-b1",
+      "console": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/logs/20261127-193112-staged-b1.log",
+      "rc": 0
+    },
+    {
+      "n": 2,
+      "arm": "direct",
+      "engine": "/mnt/srcds/Strata-wt-prefix/build-906-prefix/strata",
+      "dir": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/boots/20261127-193112-direct-b1",
+      "console": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/logs/20261127-193112-direct-b1.log",
+      "rc": 0
+    },
+    {
+      "n": 3,
+      "arm": "staged",
+      "engine": "/mnt/srcds/Strata-wt-helper-ipc/build-906/strata",
+      "dir": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/boots/20261127-193112-staged-b2",
+      "console": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/logs/20261127-193112-staged-b2.log",
+      "rc": 0
+    },
+    {
+      "n": 4,
+      "arm": "direct",
+      "engine": "/mnt/srcds/Strata-wt-prefix/build-906-prefix/strata",
+      "dir": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/boots/20261127-193112-direct-b2",
+      "console": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/logs/20261127-193112-direct-b2.log",
+      "rc": 1
+    }
+  ],
+  "arms": {
+    "staged": {
+      "reads": 2,
+      "accepted": 0,
+      "rejected": [
+        {
+          "boot": 1,
+          "read": 1,
+          "generated": null,
+          "tok_s": null,
+          "reason": "2 judge lines in this read's engine-log window (want exactly 1)"
+        },
+        {
+          "boot": 2,
+          "read": 1,
+          "generated": null,
+          "tok_s": null,
+          "reason": "2 judge lines in this read's engine-log window (want exactly 1)"
+        }
+      ],
+      "tg_per_read": [],
+      "tg_mean": null,
+      "tg_min": null,
+      "tg_max": null,
+      "pp_mean": null,
+      "mem": {
+        "max_rss_mib": null,
+        "min_avail_mib": null,
+        "max_swap_used_mib": null,
+        "max_vram_mib": {}
+      }
+    },
+    "direct": {
+      "reads": 1,
+      "accepted": 0,
+      "rejected": [
+        {
+          "boot": 1,
+          "read": 1,
+          "generated": null,
+          "tok_s": null,
+          "reason": "2 judge lines in this read's engine-log window (want exactly 1)"
+        }
+      ],
+      "tg_per_read": [],
+      "tg_mean": null,
+      "tg_min": null,
+      "tg_max": null,
+      "pp_mean": null,
+      "mem": {
+        "max_rss_mib": null,
+        "min_avail_mib": null,
+        "max_swap_used_mib": null,
+        "max_vram_mib": {}
+      }
+    }
+  },
+  "reads": [
+    {
+      "arm": "staged",
+      "engine": "/mnt/srcds/Strata-wt-helper-ipc/build-906/strata",
+      "boot": 1,
+      "read": 1,
+      "accepted": false,
+      "reason": "2 judge lines in this read's engine-log window (want exactly 1)",
+      "record": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/boots/20261127-193112-staged-b1/records/A-cold1-20261127-193115.json",
+      "elog": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/boots/20261127-193112-staged-b1/logs/W8-A-pp-r0.engine.log",
+      "generated": null,
+      "tok_s": null,
+      "pp_tok_s": null,
+      "prompt_tokens": null,
+      "reused": null,
+      "prompt_sha256": "4ca0c8069a42b23b67c862823c7deb316903b2209596fde78cb62eccda6a1775",
+      "wall_s": 800.036,
+      "max_rss_mib": 37783,
+      "min_avail_mib": 11516,
+      "max_swap_used_mib": 2879,
+      "vram": {
+        "card3": 16250,
+        "card4": 445,
+        "card2": 16357,
+        "nvidia0": 7275
+      }
+    },
+    {
+      "arm": "direct",
+      "engine": "/mnt/srcds/Strata-wt-prefix/build-906-prefix/strata",
+      "boot": 1,
+      "read": 1,
+      "accepted": false,
+      "reason": "2 judge lines in this read's engine-log window (want exactly 1)",
+      "record": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/boots/20261127-193112-direct-b1/records/A-cold1-20261127-194548.json",
+      "elog": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/boots/20261127-193112-direct-b1/logs/W8-A-pp-r0.engine.log",
+      "generated": null,
+      "tok_s": null,
+      "pp_tok_s": null,
+      "prompt_tokens": null,
+      "reused": null,
+      "prompt_sha256": "4ca0c8069a42b23b67c862823c7deb316903b2209596fde78cb62eccda6a1775",
+      "wall_s": 809.187,
+      "max_rss_mib": 37343,
+      "min_avail_mib": 11878,
+      "max_swap_used_mib": 2878,
+      "vram": {
+        "card3": 16282,
+        "card4": 445,
+        "card2": 16361,
+        "nvidia0": 7275
+      }
+    },
+    {
+      "arm": "staged",
+      "engine": "/mnt/srcds/Strata-wt-helper-ipc/build-906/strata",
+      "boot": 2,
+      "read": 1,
+      "accepted": false,
+      "reason": "2 judge lines in this read's engine-log window (want exactly 1)",
+      "record": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/boots/20261127-193112-staged-b2/records/A-cold1-20261127-200031.json",
+      "elog": "/mnt/srcds/Strata/bench/fault-va/out/tg-ab/boots/20261127-193112-staged-b2/logs/W8-A-pp-r0.engine.log",
+      "generated": null,
+      "tok_s": null,
+      "pp_tok_s": null,
+      "prompt_tokens": null,
+      "reused": null,
+      "prompt_sha256": "4ca0c8069a42b23b67c862823c7deb316903b2209596fde78cb62eccda6a1775",
+      "wall_s": 798.955,
+      "max_rss_mib": 37307,
+      "min_avail_mib": 11997,
+      "max_swap_used_mib": 2878,
+      "vram": {
+        "card3": 16250,
+        "card4": 445,
+        "card2": 16358,
+        "nvidia0": 7275
+      }
+    }
+  ],
+  "pairs": {
+    "requested": 2,
+    "formed": 0,
+    "pairs": [],
+    "mean": null,
+    "min": null,
+    "max": null,
+    "spread": null,
+    "stdev": null,
+    "not_formed": [
+      {
+        "boot": 1,
+        "read": 1,
+        "formed": false,
+        "why": "staged rejected: 2 judge lines in this read's engine-log window (want exactly 1)"
+      },
+      {
+        "boot": 2,
+        "read": 1,
+        "formed": false,
+        "why": "a record is missing"
+      }
+    ]
+  }
+}
