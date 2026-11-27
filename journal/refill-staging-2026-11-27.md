@@ -32,6 +32,19 @@ blob 2,176,000 B: blocking staging 2,176,000 B (2.08 MiB) allocated once at open
 ring 8 x 2,176,000 = 17,408,000 B (16.60 MiB) allocated once, lazily, on the
 first queued fill.  Total ~18.68 MiB pinned per cache.
 
+## Ring correctness (review follow-up)
+
+- A failed `cudaEventRecord` now POISONS the slot (`queued_ring_poison`): it
+  stays marked used for the life of the cache and `queued_ring_take` refuses it;
+  the fill returns false so `fill_slot_queued_staged` takes the blocking retry.
+- `queued_ring_parts`: all bounds are checked before the first enqueue; if an
+  enqueue fails mid-loop an event is recorded over the pieces already queued, so
+  the slot stays reserved until they land, and the fill reports false.
+- `queued_ring_release` waits for every used slot's event before `cudaFreeHost`
+  (close can run with copies in flight).
+- The device-free selection rule is `ExpertCache::queued_ring_pick`, covered by
+  tests/core/expert_cache_ring_pick_test.cpp (no HIP in its ldd).
+
 ## Verified / not verified
 
 Verified from the preprocessed output with the build's own flags: the staging

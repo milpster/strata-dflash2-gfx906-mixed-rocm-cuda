@@ -251,6 +251,18 @@ public:
         return slot_room(s) >= blob + need ? base_ + slot_offset(s) + blob : nullptr;
     }
 
+    /// Device-free ring-slot policy: the first non-poisoned slot from `next`,
+    /// or -1 when every slot is poisoned.  queued_ring_take() uses this; it is
+    /// public and inline so tests/core/expert_cache_ring_pick_test.cpp can
+    /// exercise the rule without a GPU (the rest of the ring needs a device).
+    static int queued_ring_pick(std::size_t next, std::size_t depth, const std::vector<uint8_t>& poison) noexcept {
+        if (depth == 0) return -1;
+        std::size_t i = next % depth;
+        for (std::size_t tried = 0; tried < depth; ++tried, i = (i + 1) % depth)
+            if (i >= poison.size() || poison[i] == 0) return static_cast<int>(i);
+        return -1;
+    }
+
 private:
 #if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     bool ensure_blocking_staging(std::size_t bytes, std::string& err);
@@ -265,11 +277,18 @@ private:
     /// Returns the ring slot index to stage into (waits for the oldest slot when
     /// all are busy).  -1 on allocation failure (err set).
     int queued_ring_take(std::string& err);
-    void queued_ring_record(int index, void* stream = nullptr);   // stream: nullptr = the legacy stream
+    /// Records the completion event for ring slot index on stream (nullptr =
+    /// the legacy stream).  FALSE when the record failed: the slot is then
+    /// POISONED for the life of the cache (the GPU may still be reading it) and
+    /// the caller must report the failure - a later take never reuses it.
+    bool queued_ring_record(int index, void* stream = nullptr);
+    /// Marks a ring slot permanently unusable.
+    void queued_ring_poison(int index);
     void queued_ring_release();
     std::vector<uint8_t*> queued_ring_;
     std::vector<void*> queued_ring_ev_;   ///< cudaEvent_t per slot, void* to keep cuda out of this header
     std::vector<uint8_t> queued_ring_used_;
+    std::vector<uint8_t> queued_ring_poison_;   ///< 1 = the GPU may still read it; never reused
     std::size_t queued_ring_bytes_ = 0;   ///< per-slot bytes
     std::size_t queued_ring_next_ = 0;
 #endif

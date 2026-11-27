@@ -671,6 +671,12 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(io_priority_test PRIVATE include)
   add_test(NAME io_priority_test COMMAND io_priority_test)
   set_tests_properties(io_priority_test PROPERTIES SKIP_RETURN_CODE 77)
+
+  # The queued fill staging ring's device-free rule: which slot may be reused,
+  # and that a poisoned slot is never handed out.  No GPU, no HIP call.
+  add_executable(expert_cache_ring_pick_test tests/core/expert_cache_ring_pick_test.cpp)
+  target_include_directories(expert_cache_ring_pick_test PRIVATE include)
+  add_test(NAME expert_cache_ring_pick_test COMMAND expert_cache_ring_pick_test)
 endif()
 
 # ---- strata_plan ----------------------------------------------------------

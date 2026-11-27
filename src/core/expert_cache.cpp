@@ -612,6 +612,7 @@ bool ExpertCache::ensure_queued_ring(std::size_t bytes, std::string& err) {
     queued_ring_bytes_ = bytes;
     queued_ring_next_ = 0;
     queued_ring_used_.assign(depth, 0);
+    queued_ring_poison_.assign(depth, 0);
     return true;
 }
 
@@ -620,7 +621,15 @@ int ExpertCache::queued_ring_take(std::string& err) {
         err = "ExpertCache: queued staging ring not allocated";
         return -1;
     }
-    const std::size_t i = queued_ring_next_ % queued_ring_.size();
+    // Skip poisoned slots: a failed event record means the GPU may still be
+    // reading that slot, so it is never staged into again.  When every slot is
+    // poisoned the cache refuses rather than corrupting silently.
+    const int picked = queued_ring_pick(queued_ring_next_, queued_ring_.size(), queued_ring_poison_);
+    if (picked < 0) {
+        err = "ExpertCache: queued staging ring: every slot is poisoned by a failed event record";
+        return -1;
+    }
+    const std::size_t i = (std::size_t) picked;
     queued_ring_next_ = (i + 1) % queued_ring_.size();
     // Reuse only after the slot's previous copy landed.  Copies are enqueued on
     // the legacy stream in order, so this is also "wait for the oldest" when the
@@ -636,17 +645,34 @@ int ExpertCache::queued_ring_take(std::string& err) {
     return (int) i;
 }
 
-void ExpertCache::queued_ring_record(int index, void* stream) {
-    if (index < 0 || (size_t) index >= queued_ring_ev_.size()) return;
-    if (cudaEventRecord((cudaEvent_t) queued_ring_ev_[(size_t) index], (cudaStream_t) stream) == cudaSuccess) {
-        if ((size_t) index >= queued_ring_used_.size()) queued_ring_used_.resize(queued_ring_.size(), 0);
-        queued_ring_used_[(size_t) index] = 1;
-    } else {
+bool ExpertCache::queued_ring_record(int index, void* stream) {
+    if (index < 0 || (size_t) index >= queued_ring_ev_.size()) return false;
+    if (cudaEventRecord((cudaEvent_t) queued_ring_ev_[(size_t) index], (cudaStream_t) stream) != cudaSuccess) {
+        // The copy is already queued and the GPU may still read this slot: it
+        // must never be handed out again.  Loud, and never silent corruption.
         (void) cudaGetLastError();
+        queued_ring_poison(index);
+        return false;
     }
+    if ((size_t) index >= queued_ring_used_.size()) queued_ring_used_.resize(queued_ring_.size(), 0);
+    queued_ring_used_[(size_t) index] = 1;
+    return true;
+}
+
+void ExpertCache::queued_ring_poison(int index) {
+    if (index < 0 || (size_t) index >= queued_ring_.size()) return;
+    if ((size_t) index >= queued_ring_poison_.size()) queued_ring_poison_.resize(queued_ring_.size(), 0);
+    queued_ring_poison_[(size_t) index] = 1;
+    if ((size_t) index >= queued_ring_used_.size()) queued_ring_used_.resize(queued_ring_.size(), 0);
+    queued_ring_used_[(size_t) index] = 1;   // never cleared for a poisoned slot
 }
 
 void ExpertCache::queued_ring_release() {
+    // Close may run with queued copies still in flight: wait for each used
+    // slot's event BEFORE freeHost, or the device would read freed memory.
+    for (std::size_t i = 0; i < queued_ring_ev_.size(); ++i)
+        if (queued_ring_ev_[i] != nullptr && i < queued_ring_used_.size() && queued_ring_used_[i])
+            (void) cudaEventSynchronize((cudaEvent_t) queued_ring_ev_[i]);
     for (void* ev : queued_ring_ev_)
         if (ev != nullptr) (void) cudaEventDestroy((cudaEvent_t) ev);
     queued_ring_ev_.clear();
@@ -656,6 +682,7 @@ void ExpertCache::queued_ring_release() {
     queued_ring_bytes_ = 0;
     queued_ring_next_ = 0;
     queued_ring_used_.clear();
+    queued_ring_poison_.clear();
 }
 #endif
 
@@ -953,10 +980,18 @@ bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::
     const cudaError_t e = cudaMemcpyAsync(dst, queued_ring_[(size_t) ri], n, cudaMemcpyHostToDevice,
                                           (cudaStream_t) 0);
     if (e != cudaSuccess) {
+        // Conservative: an enqueue error can be a prior async error surfaced by
+        // the call, so do not assume this slot is idle - poison it (bounded by
+        // the ring depth; the caller's blocking retry stays correct).
+        queued_ring_poison(ri);
         err = std::string("ExpertCache::fill_slot_queued: ") + cudaGetErrorString(e);
         return false;
     }
-    queued_ring_record(ri);
+    if (!queued_ring_record(ri)) {
+        err = "ExpertCache::fill_slot_queued: the staging ring's completion event could not be recorded; "
+              "the ring slot is poisoned (the caller's blocking retry is safe)";
+        return false;
+    }
 #else
     const cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice, (cudaStream_t) 0);
     if (e != cudaSuccess) {
@@ -1020,11 +1055,20 @@ bool ExpertCache::fill_slot_queued_parts(int32_t slot, const BlobPart* parts, in
         const cudaError_t e = cudaMemcpyAsync(dst + parts[i].at, queued_ring_[(size_t) ri] + parts[i].at,
                                               (size_t) parts[i].n, cudaMemcpyHostToDevice, (cudaStream_t) 0);
         if (e != cudaSuccess) {
-            err = std::string("ExpertCache::fill_slot_queued_parts: ") + cudaGetErrorString(e);
+            // Pieces 0..i-1 are already queued and read this slot.  Record an
+            // event covering them so the slot stays marked used until they land,
+            // then report the failure (a failed record poisons it outright).
+            (void) queued_ring_record(ri);
+            err = std::string("ExpertCache::fill_slot_queued_parts: ") + cudaGetErrorString(e) +
+                  " (pieces already queued; the ring slot stays reserved)";
             return false;
         }
     }
-    queued_ring_record(ri);
+    if (!queued_ring_record(ri)) {
+        err = "ExpertCache::fill_slot_queued_parts: the staging ring's completion event could not be recorded; "
+              "the ring slot is poisoned";
+        return false;
+    }
 #else
     for (int i = 0; i < n; ++i) {
         const cudaError_t e = cudaMemcpyAsync(dst + parts[i].at, parts[i].p, (size_t) parts[i].n, cudaMemcpyHostToDevice,
