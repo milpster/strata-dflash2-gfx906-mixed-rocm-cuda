@@ -579,3 +579,63 @@ previous window and is now weaker — temporal, two boots, not reproduced here.
 the model pack's manifest size (2,662,400 bytes); window 7's size comes from the guard line's own `bytes=`
 token, which is stronger evidence and does not depend on the manifest. The window-4 sentence is left as
 written; this supersedes it as the better-sourced statement.
+
+## Root cause: on gfx906 the staging path was compiled out, so every refill copied straight from the pool (2026-11-27)
+
+**The build.** This box compiles the engine with `-DSTRATA_HIP_GFX906` and **not** `-DSTRATA_USE_HIP`
+(`build-906/CMakeCache.txt`: `STRATA_HIP_GFX906:BOOL=ON`, no `STRATA_USE_HIP`; confirmed by
+`ninja -C build-906 -t commands strata`).
+
+**The code.** At commit `1bf637d4bc`, `src/core/expert_cache.cpp` guarded the pinned-staging path with
+`#if defined(STRATA_USE_HIP)` alone — `:549` (the `blocking_staging_` allocation in
+`ensure_blocking_staging`), `:650` and `:688` (its two callers in `open()`/`open_sized()`), `:706` (its free
+in `close()`) and `:819` (the staged body of `fill_slot_blocking`). On gfx906 the buffer was therefore
+**never allocated**, and `fill_slot_blocking` compiled the `#else` at `:829`: a synchronous **direct**
+`cudaMemcpy(dst, host_blob, n, cudaMemcpyHostToDevice)` out of the engine's RAM pool. `fill_slot_queued`
+(`:848`) and `fill_slot_queued_parts` (`:892`) were direct `cudaMemcpyAsync` from the pool too.
+
+**Why the knob did nothing.** `STRATA_REFILL_BLOCKING=1` only chose a path whose distinction from the default
+had been compiled out. The arms' equality of read cost (212.7 vs 210.9 tok/s) and their equal fault behaviour
+both follow from that, without any claim about clocks.
+
+**What pinned it.** Window 7 (queued, guard on): faults at `0x7f69b71fe000` and `0x7f05813ff000`, each inside
+its boot's pool and **16,384 B and 110,592 B into** the 2,176,000-byte source of the `generate:refill.lease_fill`
+line immediately before the fault. Window 8 (blocking on, guard on, knob proven present): boot 2 faulted at
+`0x7f651db7f000`, inside the pool `0x7f6174e00000`-`0x7f6974e00000`, **1,785,856 B into** a `fill=blocking`
+blob of 2,176,000 B — and that address is itself the start of a blob acquired earlier (line 182892,
+`layer=18 expert=396`). Exactly **one** containing range existed in the whole log, and it was that refill line.
+Every window-7 and window-8 fault address tested is inside its own boot's pool; the guard's `bytes=` token made
+each containment exact. The record's containments stand.
+
+## The fix (commit `2c0491368c`, binary sha `5241c3d119c144e70e58866ff2803149d3045d13b2af28fc6ec73b4962217d11`)
+
+* Every staging guard widened to `#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)` at `:549`, `:747`,
+  `:785`, `:803`, `:917`, `:946`, `:1005`, plus the header's members; the `#else` (CUDA) bodies untouched.
+* Pinned staging is now allocated once at `open()`: 2,176,000 B (≈ 2.08 MiB) per cache.
+* Queued fills stage through a pinned ring: depth `STRATA_REFILL_RING` (default **8**, clamp 1-64),
+  8 × 2,176,000 B ≈ 16.6 MiB, allocated lazily on first use; a slot is reused only after an event recorded on
+  the same (legacy) stream completes. Total pinned ≈ 18.7 MiB per cache, freed in `close()`.
+* Reviewed and **APPROVED** independently, with three caveats recorded for later (queued path, not the blocking
+  path): `queued_ring_record` swallows a `cudaEventRecord` failure and leaves the slot marked free;
+  `queued_ring_parts` can return false mid-loop with earlier pieces in flight and no event; and `fill_slot`
+  (`expert_source.cpp:5599`, the R4 hit-admit decode fill) still copies directly from a `PoolLease` on a
+  non-legacy stream, which has shown 0 hits in every guarded window so far.
+
+## The harness defect that made guarded exit codes meaningless (commit `86b068f089`)
+
+`bench/fault-va/diag_boot.sh:1601` before the fix (line 926 after it) decided the exit on
+`FAULT == 1 || total_guard > 0`. With `STRATA_PTR_GUARD=1` the second term is always true, so **every guarded
+boot exited 3 whatever its faults**. Window 8 boot 1 is the example: `reads fired: 3; guard lines: 315858;
+kernel fault lines: 0`, **0 matches** for all three fault patterns in its preserved engine log, harness exit 3,
+and the runner had to call the boot `UNKNOWN`. The verdict now keys on `FAULT == 1 || total_fault > 0` only.
+Consequence for this record: the per-read fault-line counts in every guarded window remain sound, but **any
+guarded window's exit code from before this fix does not describe its faults**.
+
+## What this cause does not explain, and what is not claimed
+
+* The two unguarded blocking-arm faults (`0x7f9ed7bd2000`, `0x7f9f1d5f9000`) had no `pool_base`, so their
+  membership in the pool was never established. They remain **open**, not explained by this cause.
+* Window 9 (guard on, blocking on, the fixed binary) is **running now**; its result belongs in a later section
+  and is not cited here.
+* The fault is **not** claimed fixed. What is established is the compiled-out path, the containments above, and
+  the corrected exit-code semantics.
