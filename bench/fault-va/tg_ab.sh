@@ -76,6 +76,9 @@ CORPUS_DIR=$HERE/out/corpus
 CORPUS_NAME=alt58k-longgen
 CORPUS_CTX=323200
 PRACTICAL=0
+EXPLICIT_READS=0
+EXPLICIT_MAXTOK=0
+EXPLICIT_LONGTG=0
 
 DIAG_BOOT=$HERE/diag_boot.sh
 # The parity gate always uses the REAL diag_boot.sh dry-run: it only derives and patches configs
@@ -126,10 +129,10 @@ while (($#)); do
     --rehearse) MODE=rehearse; shift ;;
     --guard-leg) MODE=guardleg; shift ;;
     --boots-per-arm) (($# >= 2)) || die 2 '--boots-per-arm needs a count'; BOOTS=$2; shift 2 ;;
-    --reads) (($# >= 2)) || die 2 '--reads needs a count'; READS=$2; shift 2 ;;
-    --max-tokens) (($# >= 2)) || die 2 '--max-tokens needs a count'; MAXTOK=$2; shift 2 ;;
+    --reads) (($# >= 2)) || die 2 '--reads needs a count'; READS=$2; EXPLICIT_READS=1; shift 2 ;;
+    --max-tokens) (($# >= 2)) || die 2 '--max-tokens needs a count'; MAXTOK=$2; EXPLICIT_MAXTOK=1; shift 2 ;;
     --min-generated) (($# >= 2)) || die 2 '--min-generated needs a count'; MIN_GEN=$2; shift 2 ;;
-    --no-longtg) LONGTG=0; shift ;;
+    --no-longtg) LONGTG=0; EXPLICIT_LONGTG=1; shift ;;
     # Practical 240k+1024 mode: one read per boot, the 240k corpus, a 1024-token cap. Explicit
     # flags still win over these defaults.
     --practical) PRACTICAL=1; shift ;;
@@ -151,11 +154,13 @@ done
 [[ $REHEARSE_ENGINE == staged || $REHEARSE_ENGINE == direct ]] \
   || die 2 "--rehearse-engine $REHEARSE_ENGINE is not staged|direct"
 if ((PRACTICAL)); then
+  # --practical sets the 240k/1024 defaults; an explicit --reads/--max-tokens/--no-longtg still
+  # wins, as the usage text says. The parent command (no explicit flags) gets 1 read at 1024.
   CORPUS_NAME=alt58k-240k
   CORPUS_CTX=1325120
-  READS=1
-  MAXTOK=1024
-  LONGTG=1
+  ((EXPLICIT_READS)) || READS=1
+  ((EXPLICIT_MAXTOK)) || MAXTOK=1024
+  ((EXPLICIT_LONGTG)) || LONGTG=1
 fi
 case $CORPUS_NAME in *[!A-Za-z0-9_-]*) die 2 "bad corpus name: $CORPUS_NAME" ;; esac
 [[ $CORPUS_CTX =~ ^[1-9][0-9]*$ ]] || die 2 "--corpus-ctx $CORPUS_CTX is not a byte count"
@@ -198,6 +203,24 @@ serving_pids() {
 }
 
 port_listening() { [[ -n $(ss -H -ltn "sport = :$PORT" 2>/dev/null) ]]; }
+
+# #879 can also land in the server's stdout, which port_ab_boot writes to <bootdir>/logs/*-boot.log.
+# The judge line is computed from guarded finite arithmetic, so a poisoned read can look healthy
+# there; this is the second place the marker has to be read.
+boot_poison() {  # $1 boot dir; prints a reason when the boot log carries a #879/retry line
+  local f line
+  shopt -s nullglob
+  for f in "$1"/logs/*-boot.log; do
+    line=$(grep -a -m1 -E 'non-finite|nonfinite|EngineNonFinite|sending the request again once' "$f" || true)
+    if [[ -n $line ]]; then
+      printf 'the boot log reports a non-finite/retry line (#879): %s' "$line"
+      shopt -u nullglob
+      return 0
+    fi
+  done
+  shopt -u nullglob
+  return 1
+}
 
 quiet_or_die() {  # $1 what just finished; refuse to continue on a busy box
   local pids
@@ -502,8 +525,8 @@ record_one() {
       max_swap_used_mib:$max_swap_used_mib, vram:$vram}' >>"$READS_JSONL"
 }
 
-parse_boot() {  # $1 arm, $2 engine, $3 boot number, $4 boot dir, $5 floor
-  local arm=$1 engine=$2 boot=$3 bootdir=$4 floor=$5
+parse_boot() {  # $1 arm, $2 engine, $3 boot, $4 boot dir, $5 floor, $6 forced reason (opt)
+  local arm=$1 engine=$2 boot=$3 bootdir=$4 floor=$5 forced="${6:-}"
   local idx rec start end elog want_exe got_exe got_sha window count line reason
   local gen='' tps='' pp='' prompt='' reused='' psha='' wall='' rss='' avail='' swap='' vram='{}'
 
@@ -553,6 +576,8 @@ parse_boot() {  # $1 arm, $2 engine, $3 boot number, $4 boot dir, $5 floor
         | tr -d '\000' || true)
       count=$(printf '%s\n' "$window" | grep -a -c 'strata serve: prompt' || true)
       count=${count:-0}
+      nf=$(printf '%s\n' "$window" | grep -a -cE 'non-finite logits|nonfinite' || true)
+      nf=${nf:-0}
       if ((count != 1)); then
         reason="$count judge lines in this read's engine-log window (want exactly 1)"
       else
@@ -569,6 +594,14 @@ parse_boot() {  # $1 arm, $2 engine, $3 boot number, $4 boot dir, $5 floor
           reason='the judge line in this read window does not parse'
         fi
       fi
+      # #879 can poison a read that still produced >=128 tokens; the judge line is printed from
+      # guarded finite arithmetic, so the marker must be found in the window, not in the rate.
+      if [[ -z $reason ]] && ((nf > 0)); then
+        reason="$nf non-finite marker line(s) (#879) in this read's engine-log window"
+      fi
+    fi
+    if [[ -z $reason && -n $forced ]]; then
+      reason=$forced
     fi
 
     if [[ -z $reason ]] && ((reused > 0)); then
@@ -652,7 +685,8 @@ if [[ $MODE == rehearse ]]; then
   rc=$?
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' 1 "rehearse-$REHEARSE_ENGINE" "$engine" "$bootdir" "$console" "$rc" >>"$BOOTS_TSV"
   if ((rc == 0)); then
-    parse_boot "$REHEARSE_ENGINE" "$engine" 1 "$bootdir" "$REHEARSE_MIN"
+    poison=$(boot_poison "$bootdir") || poison=''
+    parse_boot "$REHEARSE_ENGINE" "$engine" 1 "$bootdir" "$REHEARSE_MIN" "$poison"
   else
     say "rehearsal boot failed (exit $rc); see $console"
   fi
@@ -773,7 +807,8 @@ for ((b = 1; b <= BOOTS; b++)); do
       break 2
     fi
     if ((INTERRUPTED)); then FAILED=1; break 2; fi
-    parse_boot "$arm" "$engine" "$b" "$bootdir" "$MIN_GEN"
+    poison=$(boot_poison "$bootdir") || poison=''
+    parse_boot "$arm" "$engine" "$b" "$bootdir" "$MIN_GEN" "$poison"
   done
 done
 
@@ -907,7 +942,8 @@ write_run_md() {
     printf -- '- Every boot is a cold prefill; each read position has its own corpus seed, so no two reads share bytes.\n'
     printf -- '- Boot state is not corrected for; interleaving spreads it over both arms.\n'
     printf -- '- Each record sha256/exe is checked against the pinned arm before its rate is used.\n'
-    printf -- '- Residual risk: long-context (239k+) is untested territory on this build. A non-finite result, if one appears, is a NEW defect that stops the sequence for investigation (parent decision), not a known class; a non-finite leg is reported as such, never retried and never budget-switched.\n'
+    printf -- '- Residual risk: long-context (239k+) is untested territory on this build. A non-finite result, if one appears, is a NEW defect that stops the sequence for investigation (parent decision), not a known class. A non-finite leg is reported and excluded; the harness does not retry, the server itself may retry once at n==0 (#879), and no budget is switched.\n'
+    printf -- '- Limit: the driver HTTP timeout is 1800 s at 80k+ context. A very slow boot can hit it and fail the boot (exit 1) rather than produce a wrong rate.\n'
   } >"$MD"
 }
 

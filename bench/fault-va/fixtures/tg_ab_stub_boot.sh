@@ -46,7 +46,7 @@ case $ENGINE in
   *) printf 'stub: cannot tell the tuple from engine %s
 ' "$ENGINE" >&2; exit 2 ;;
 esac
-case $SCEN in clean|partial|short|badsha|missing|reuse|hang|guardseam|guardabsent) ;;
+case $SCEN in clean|partial|short|badsha|missing|reuse|hang|guardseam|guardabsent|nonfinite|nonfinite_engine) ;;
   *) printf 'stub: unknown scenario %s\n' "$SCEN" >&2; exit 2 ;; esac
 
 STATE=${TG_AB_FIXTURE_STATE:?TG_AB_FIXTURE_STATE is required}
@@ -92,6 +92,8 @@ for ((i = 1; i <= READS; i++)); do
   start=$(wc -c < "$elog" | tr -d ' ')
   printf 'strata serve: prompt 58435 tokens = %s reused + %s read in 1290334 ms (%s tok/s), %s generated in %s ms (%s tok/s)\n' \
     "$reused" "$((58435 - reused))" "$pp" "$gen" "$ms" "$tps" >> "$elog"
+  # The engine-side #879 marker, inside this read's own byte window.
+  [[ $SCEN == nonfinite_engine ]] && printf 'strata serve: non-finite logits (#879) at token 131\n' >> "$elog"
   end=$(wc -c < "$elog" | tr -d ' ')
   [[ $SCEN == missing ]] && continue
   jq -n --arg arm "$ARM" --argjson i "$i" --argjson start "$start" --argjson end "$end" \
@@ -105,6 +107,13 @@ for ((i = 1; i <= READS; i++)); do
      engine_exe:$engine, engine_sha256:$sha}' > "$ROOT/records/$ARM-cold$i-$stamp.json"
   printf 'stub: read %s/%s %s generated at %s tok/s, reused %s\n' "$i" "$READS" "$gen" "$tps" "$reused"
 done
+
+# The server-side #879 marker goes to the boot log (port_ab_boot writes server stdout there).
+if [[ $SCEN == nonfinite ]]; then
+  printf '[strata] non-finite after 130 tokens (#879); ending the reply as length\n' \
+    > "$ROOT/logs/W8-$ARM-pp-r0-boot.log"
+  printf '[strata] sending the request again once\n' >> "$ROOT/logs/W8-$ARM-pp-r0-boot.log"
+fi
 
 if [[ $SCEN == guardseam && $GUARD == on ]]; then
   g=$ROOT/logs/ptrguard-W8-$ARM-pp-r0-$stamp.engine.log

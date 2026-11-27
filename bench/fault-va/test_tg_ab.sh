@@ -18,7 +18,7 @@ set -uo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 SUT=$HERE/tg_ab.sh
 STUB=$HERE/fixtures/tg_ab_stub_boot.sh
-SUBJECT_SHA=da0ac7fda12b82751a1562a1e6d27eac3eaa0159e5de9002039010464eec9c7a
+SUBJECT_SHA=c24bdab88b2bd79808d7f605800bdcda9d4c2606d9f75fc042a428b6902f967b
 STAGED_ENGINE=/mnt/srcds/Strata-wt-helper-ipc/build-906/strata
 DIRECT_ENGINE=/mnt/srcds/Strata-wt-prefix/build-906-prefix/strata
 ROOT=$HERE/out/test-tg-ab
@@ -112,6 +112,19 @@ dmd=$(find "$dd/out" -maxdepth 1 -name '*-dryrun.md' -print -quit)
 check_eq 'default still caps at 256' 4 "$(grep -caF -- '--max-tokens 256' "$dmd")"
 check_ge 'default still names the 58k corpus' 4 "$(grep -caF 'ctx323200.bin' "$dmd")"
 check_eq 'default has no 240k corpus' 0 "$(grep -caF 'ctx1325120' "$dmd" || true)"
+
+# -- 2d. #879: a normal-looking judge line must not hide a poisoned leg
+nf=$(mkcase nonfinite)
+rc=$(run_case "$nf" nonfinite --run --boots-per-arm 1 --reads 1 --max-tokens 1024 --min-generated 128)
+check_eq 'server non-finite line exits 3' 3 "$rc"
+check_eq 'poisoned leg forms no pair' 0 "$(jq -r '.pairs.formed' "$(report "$nf")")"
+check_eq 'poisoned reads are excluded' 0 "$(jq -r '[.reads[] | select(.accepted)] | length' "$(report "$nf")")"
+check_has "$nf/stdout.log" 'non-finite/retry line (#879)' 'the boot-log marker is named'
+check_has "$nf/stdout.log" 'INCOMPLETE' 'poisoned run is INCOMPLETE'
+nf2=$(mkcase nonfinite_engine)
+rc=$(run_case "$nf2" nonfinite_engine --run --boots-per-arm 1 --reads 1 --max-tokens 1024 --min-generated 128)
+check_eq 'engine-window non-finite marker exits 3' 3 "$rc"
+check_has "$nf2/stdout.log" 'non-finite marker line(s) (#879)' 'the window marker is named per read'
 
 # -- 3. clean A/B: all valid, COMPLETE, 4 pairs
 c=$(mkcase clean)
