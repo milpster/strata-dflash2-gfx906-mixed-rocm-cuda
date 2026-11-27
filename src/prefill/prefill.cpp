@@ -4135,7 +4135,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         std::atomic<size_t> a_issued{0}, a_consumed{0};
         std::atomic<bool> a_stop{false};
         double iss_ms = 0;
-        int64_t iss_streamed = 0, iss_dma = 0;
+        int64_t iss_streamed = 0, iss_dma = 0, iss_bytes = 0;
         std::thread issuer;
         struct IssuerJoin {
             std::atomic<bool>* stop;
@@ -4193,6 +4193,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             m.stage_live[sl] = true;
                             iss_ms += ms_since(th);
                             ++iss_streamed;
+                            iss_bytes += (int64_t) bytes;
                         },
                         [] { std::this_thread::yield(); });
                     rs_dropped = routed_stream::issue_walk(seq, (size_t) m.ring, rs_depth, rs_gate, a_issued, ops).dropped;
@@ -4249,6 +4250,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                     m.stage_live[sl] = true;
                     iss_ms += ms_since(th);
                     ++iss_streamed;
+                    iss_bytes += (int64_t) bytes;
                     a_issued.store(idx + 1, std::memory_order_release);
                 }
             });
@@ -6942,6 +6944,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
             issuer.join();
             stats_.ms_experts_host += iss_ms;
             stats_.experts_streamed += iss_streamed;
+            stats_.bytes_streamed += iss_bytes;
             stats_.experts_dma += iss_dma;
             if (rs_on && std::getenv("STRATA_TRACE")) {
                 std::fprintf(stderr, "strata trace: routed stream: chunk from token %lld (%lld tokens): %lld of %zu ring entries "
