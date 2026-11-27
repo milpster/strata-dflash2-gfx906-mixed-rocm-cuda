@@ -639,3 +639,49 @@ guarded window's exit code from before this fix does not describe its faults**.
   and is not cited here.
 * The fault is **not** claimed fixed. What is established is the compiled-out path, the containments above, and
   the corrected exit-code semantics.
+
+## Window 9: 0 faults in 12 cold reads on the staged-fill binary (2026-11-27 01:45, diagnostic — not a measurement)
+
+Guard **on**, `--set-env STRATA_REFILL_BLOCKING=1` proven present in the engine's own environ at
+**01:35:11** (PID 2155065), engine binary
+`5241c3d119c144e70e58866ff2803149d3045d13b2af28fc6ec73b4962217d11` (the staged-fill build, commit
+`2c0491368c`), harness `86b068f089`, runner `c90d3d802f`, the same downclocked clocks. Sources:
+`validation/20261127-014500.{md,json}`, `logs/validate-w9-20261127-014500.log`, the four boot logs
+`logs/validate-20261127-014500-boot{1..4}-*.log`, and each boot's engine log named by its own
+`engine log kept at` line.
+
+| boot | reads | faults | read tps | max RSS MiB | min avail MiB | max swap MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3 | 0 | 176.1 | 36,948 | 11,850 | 2,156 |
+| 2 | 3 | 0 | 173.0 | 36,930 | 12,050 | 2,132 |
+| 3 | 3 | 0 | 171.1 | 36,953 | 12,051 | 2,132 |
+| 4 | 3 | 0 | 171.8 | 36,947 | 12,112 | 2,128 |
+
+**0 faults in 12 cold reads**, every boot clean, `complete True`, 0 failed boots, pooled mean 173.0 tok/s.
+Wilson 95 % for 0/12 is **[0.0000, 0.2425]**; P(0 faults | 0.18) = **0.0924**, P(0 faults | 0.10) = **0.2824**.
+All twelve reads were cold — `0 reused` on every `strata serve: prompt N tokens = 0 reused + N read` line —
+with per-read walls **293.3-385.9 s** and 315,467-316,477 guard lines per boot. (The summary's verdict line
+reads "No fault observed in 12 cold read(s) (guard off)"; its own metadata and the boot logs say guard **on**
+— a wording defect in the report, not in the run.)
+
+**Comparison, and what it is worth.** The same window type on the **pre-fix** binary (window 8, guard on and
+the same switch, whose "blocking" was a direct pool copy) faulted once: boot 2, read 3, `0x7f651db7f000`,
+inside the pool, **1,785,856 B into** a 2,176,000 B `fill=blocking` blob — 1 fault in 9 reads by the engine
+logs. Twelve clean reads is about **19 % likely by chance** at the ~13 % per-read rate seen in this clock
+regime (0.87¹² ≈ 0.19). So this is **strong evidence that the staged path removes the faulting read, not proof
+of a fix**.
+
+**Mechanism, briefly.** The GPU copy now reads engine-owned pinned staging instead of the RAM pool, so the
+source of an H2D refill is no longer pool memory. `generate:refill.lease_fill` still prints the pool pointer
+by design, so its presence is **not** a fault signal.
+
+**Still unproven.** The project's ~30-clean-read bar is not met. And the **default** (queued) path through the
+new pinned ring has **not** been exercised on a boot: this window used `STRATA_REFILL_BLOCKING=1`, which now
+really takes the staged blocking path.
+
+**The oracle's three open caveats remain outstanding, not tested:** `queued_ring_record` swallowing a
+`cudaEventRecord` failure and leaving the slot free; `queued_ring_parts` returning false mid-loop with
+earlier pieces in flight and no event; and `fill_slot` (`expert_source.cpp:5599`) still copying directly
+from a `PoolLease` on a non-legacy stream, with 0 hits so far.
+
+**Not claimed:** the fault is **not** fixed, this is one window, and nothing is promoted.
