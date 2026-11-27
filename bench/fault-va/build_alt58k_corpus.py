@@ -37,8 +37,14 @@ EXISTING = (1730, 1731, 1732, 1733, 1740, 1741, 1742)
 # alt58k files above and every default read are untouched. One deterministic file per seed, so
 # each read position gets its own bytes and no two reads can share a prompt cache.
 LONG_NAME = "alt58k-longgen"
+# Practical 240k mode: ~4.1x the frozen corpus, sized to land near 239k-240k prompt tokens on this
+# tokenizer (323,200 bytes -> 58,435 tokens measured; 1,325,120 bytes is 4.1x, a starting point, not
+# a token claim: the engine's judge line reports the actual count). Deterministic per seed and
+# byte-identical across arms, which is what fairness needs; sha ceremony is not required here.
+PRACTICAL_NAME = "alt58k-240k"
+PRACTICAL_CTX = 1325120
 LONG_INSTRUCTION = (
-    "[champs work=alt58k-longgen pair=0 ctx=323200]\n"
+    "[champs work={name} pair=0 ctx={ctx}]\n"
     "Task: reproduce the reference text below as a numbered list. Write one numbered item per "
     "line, item 1 first, and continue without summarising or stopping early until the list "
     "reaches item 400. Do not add commentary before or after the list.\n"
@@ -55,19 +61,23 @@ def path_for(seed: int) -> pathlib.Path:
     return OUT / ("alt58k-seed%d.ctx%d.bin" % (seed, CTX))
 
 
-def long_path_for(seed: int) -> pathlib.Path:
-    return OUT / ("%s-seed%d.ctx%d.bin" % (LONG_NAME, seed, CTX))
+def long_path_for(seed: int, name: str = LONG_NAME, ctx: int = CTX) -> pathlib.Path:
+    return OUT / ("%s-seed%d.ctx%d.bin" % (name, seed, ctx))
 
 
-def build_longgen(seed: int) -> bytes:
-    """The long-response corpus: identical generator, instruction head, exact CTX bytes."""
-    blob = cp.build_paired_prompt("alt58k-longgen", 0, CTX, seed=seed)
+def build_longgen(seed: int, ctx: int = CTX, name: str = LONG_NAME) -> bytes:
+    """The long-response corpus: identical generator, instruction head, exactly ctx bytes.
+
+    Same words for a given seed at any size (the generator's draw order does not depend on ctx),
+    so 240k is the 58k body with more filler, not a different prompt family.
+    """
+    blob = cp.build_paired_prompt(name, 0, ctx, seed=seed)
     _tag, _, body = blob.partition(b"\n")
-    out = LONG_INSTRUCTION.encode() + body
-    if len(out) < CTX:
-        out += b"." * (CTX - len(out))
-    out = out[:CTX]
-    assert len(out) == CTX, (seed, len(out))
+    out = LONG_INSTRUCTION.format(name=name, ctx=ctx).encode() + body
+    if len(out) < ctx:
+        out += b"." * (ctx - len(out))
+    out = out[:ctx]
+    assert len(out) == ctx, (seed, len(out))
     return out
 
 
@@ -112,8 +122,8 @@ def cmd_build(args) -> int:
 def cmd_longgen(args) -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     for seed in args.seeds:
-        path = long_path_for(seed)
-        blob = build_longgen(seed)
+        path = long_path_for(seed, args.name if hasattr(args, "name") else LONG_NAME, args.ctx)
+        blob = build_longgen(seed, args.ctx, args.name if hasattr(args, "name") else LONG_NAME)
         if path.exists() and not args.force:
             on_disk = path.read_bytes()
             if on_disk == blob:
@@ -148,8 +158,16 @@ def main() -> int:
     b.set_defaults(func=cmd_build)
     lg = sub.add_parser("longgen")
     lg.add_argument("--seeds", type=int, nargs="+", default=list(EXISTING))
+    lg.add_argument("--ctx", type=int, default=CTX)
+    lg.add_argument("--name", default=LONG_NAME)
     lg.add_argument("--force", action="store_true")
     lg.set_defaults(func=cmd_longgen)
+    pr = sub.add_parser("practical")
+    pr.add_argument("--seeds", type=int, nargs="+", default=list(EXISTING))
+    pr.add_argument("--ctx", type=int, default=PRACTICAL_CTX)
+    pr.add_argument("--name", default=PRACTICAL_NAME)
+    pr.add_argument("--force", action="store_true")
+    pr.set_defaults(func=cmd_longgen)
     ls = sub.add_parser("list")
     ls.set_defaults(func=cmd_list)
     args = ap.parse_args()

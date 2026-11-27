@@ -92,6 +92,9 @@ CORPUS=$HERE/out/corpus
 # frozen alt58k corpus and no default behaviour moves.
 CORPUS_DIR=''
 CORPUS_NAME=''
+# Corpus size in BYTES. It must match the file the read actually loads and the --ctx the driver
+# records; the default keeps the frozen 58k diagnostic shape byte-identical.
+CORPUS_CTX=323200
 PLAN_PY=$DIAG/run/diag_plan.py
 
 DEFAULT_ENGINE=/mnt/srcds/Strata-wt-helper-ipc/build-906/strata
@@ -174,6 +177,8 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
                        own seed: <DIR>/<NAME>-seed<seed>.ctx323200.bin. Never one shared file, so
                        reads 2..N cannot be served warm. Default: the frozen alt58k corpus.
   --corpus-name NAME   corpus name prefix for --corpus-dir ([A-Za-z0-9_-]+).
+  --corpus-ctx N       corpus size in bytes, used in the file name and the driver's --ctx
+                       (default 323200: the frozen 58k diagnostic shape).
   --set-env KEY=VALUE  allowlisted engine env override for the config, repeatable. Allowlist:
                        STRATA_RAM_BUDGET_MIB (integer MiB), AMD_SERIALIZE_KERNEL and
                        AMD_SERIALIZE_COPY (0..3), STRATA_REFILL_BLOCKING (only 1: the engine
@@ -221,6 +226,9 @@ while (($#)); do
     --corpus-name)
       (($# >= 2)) || { printf '%s\n' '--corpus-name needs a name' >&2; exit 2; }
       CORPUS_NAME=$2; shift 2 ;;
+    --corpus-ctx)
+      (($# >= 2)) || { printf '%s\n' '--corpus-ctx needs a byte count' >&2; exit 2; }
+      CORPUS_CTX=$2; shift 2 ;;
     # Validating with the guard off: no STRATA_PTR_GUARD in the config or the boot env, no arming
     # proof, kernel faults only.  Timing runs need it (the guard is ~100k lines/read).
     --guard)
@@ -258,6 +266,10 @@ if [[ -n $CORPUS_DIR || -n $CORPUS_NAME ]]; then
   [[ $CORPUS_NAME =~ ^[A-Za-z0-9_-]+$ ]] || {
     printf 'REFUSING: --corpus-name %s is not [A-Za-z0-9_-]+\n' "$CORPUS_NAME" >&2; exit 2; }
 fi
+if [[ ! $CORPUS_CTX =~ ^[1-9][0-9]*$ ]] || ((CORPUS_CTX < 1024 || CORPUS_CTX > 4194304)); then
+  printf 'REFUSING: --corpus-ctx %s is outside 1024..4194304 bytes\n' "$CORPUS_CTX" >&2
+  exit 2
+fi
 
 # One corpus per read POSITION: every read has its own seed (seed_for), so a multi-read boot never
 # sends identical bytes twice and cannot be served from another read's prompt cache. A fixed
@@ -268,7 +280,7 @@ corpus_path() {  # $1 read seed
     name=$CORPUS_NAME
     dir=$CORPUS_DIR
   fi
-  printf '%s/%s-seed%s.ctx323200.bin' "$dir" "$name" "$1"
+  printf '%s/%s-seed%s.ctx%s.bin' "$dir" "$name" "$1" "$CORPUS_CTX"
 }
 
 # --set-env is a narrow, auditable knob for ONE diagnostic question (the pool-size sweep), not an
@@ -1257,7 +1269,7 @@ fire_reads() {
     [[ -f $corp ]] || die 1 "corpus missing: $corp"
     corp_sha=$(sha256sum "$corp" | cut -d' ' -f1)
     say "  read $i/$READS: seed $seed (max_tokens $MAXTOK)"
-    "$py" "$drv" --arm "$ARM" --leg "cold$i-$STAMP" --kind prefill --ctx 323200 \
+    "$py" "$drv" --arm "$ARM" --leg "cold$i-$STAMP" --kind prefill --ctx "$CORPUS_CTX" \
       --prompt-file "$corp" --prompt-sha256 "$corp_sha" --max-tokens "$MAXTOK" \
       --out "$DIAG/records" --elog "$P_ELOG" --hlog "$P_HLOG" \
       --url "http://127.0.0.1:$PORT/v1/chat/completions" --engine-pid "$EP" \
@@ -1564,7 +1576,7 @@ if [[ $MODE == dry ]]; then
     "'\0'" "'\n'"
   for ((i = 1; i <= READS; i++)); do
     seed=$(seed_for "$i")
-    show_cmd "$PY" "$DRIVER" --arm "$ARM" --leg "cold$i-$STAMP" --kind prefill --ctx 323200 \
+    show_cmd "$PY" "$DRIVER" --arm "$ARM" --leg "cold$i-$STAMP" --kind prefill --ctx "$CORPUS_CTX" \
       --prompt-file "$(corpus_path "$seed")" --max-tokens "$MAXTOK" \
       --out "$DIAG/records" --elog "$P_ELOG" --hlog "$P_HLOG" \
       --url "http://127.0.0.1:$PORT/v1/chat/completions" --engine-pid "<engine pid>"

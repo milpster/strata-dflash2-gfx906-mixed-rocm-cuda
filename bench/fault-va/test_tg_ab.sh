@@ -18,7 +18,7 @@ set -uo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 SUT=$HERE/tg_ab.sh
 STUB=$HERE/fixtures/tg_ab_stub_boot.sh
-SUBJECT_SHA=747554481267ffb6687cea2b486abf6f91ab0c3fef4cebb6b0b251dfc88de563
+SUBJECT_SHA=da0ac7fda12b82751a1562a1e6d27eac3eaa0159e5de9002039010464eec9c7a
 STAGED_ENGINE=/mnt/srcds/Strata-wt-helper-ipc/build-906/strata
 DIRECT_ENGINE=/mnt/srcds/Strata-wt-prefix/build-906-prefix/strata
 ROOT=$HERE/out/test-tg-ab
@@ -29,6 +29,7 @@ ok()  { pass=$((pass + 1)); printf 'PASS  %s\n' "$*"; }
 bad() { fail=$((fail + 1)); printf 'FAIL  %s\n' "$*"; }
 check_eq() { if [[ $3 == "$2" ]]; then ok "$1 ($3)"; else bad "$1 (got $3, want $2)"; fi; }
 check_file() { if [[ -s $1 ]]; then ok "$2"; else bad "$2 ($1 missing/empty)"; fi; }
+check_ge() { if (( $3 >= $2 )); then ok "$1 ($3>=$2)"; else bad "$1 (got $3, want >=$2)"; fi; }
 check_has() { if grep -qaF -- "$2" "$1"; then ok "$3"; else bad "$3 (no '$2' in $1)"; fi; }
 num_close() {
   if awk -v a="$1" -v b="$2" -v e="${3:-0.0006}" 'BEGIN { d=a-b; if (d<0) d=-d; exit !(d<=e) }'
@@ -88,6 +89,29 @@ check_eq 'parity gate passed' true "$(jq -r .ok "$par")"
 check_eq 'parity used one tuple for both' 1 "$(jq -r '.env | length' "$par" | wc -l | tr -d ' ')"
 conv=$(jq -r '.excluded | index("--conversation-cache-dir") != null' "$par")
 check_eq 'parity names the cache-path exclusion explicitly' true "$conv"
+
+# -- 2b. practical 240k+1024 mode: alternating commands, the 240k corpus, a 1024 cap
+pd=$(mkcase practical)
+rc=$(TG_AB_OUT="$pd/out" bash "$SUT" --practical --dry-run >"$pd/stdout.log" 2>&1; printf '%s' "$?")
+check_eq 'practical dry run' 0 "$rc"
+pmd=$(find "$pd/out" -maxdepth 1 -name '*-dryrun.md' -print -quit)
+check_file "$pmd" 'practical dry run wrote the skeleton'
+check_eq 'practical plans 4 commands' 4 "$(grep -caF 'diag_boot.sh --run' "$pmd")"
+check_eq 'practical caps every read at 1024' 4 "$(grep -caF -- '--max-tokens 1024' "$pmd")"
+check_ge 'practical names the 240k corpus files' 4 "$(grep -caF 'ctx1325120.bin' "$pmd")"
+check_eq 'practical passes --corpus-ctx 1325120' 4 "$(grep -caF -- '--corpus-ctx 1325120' "$pmd")"
+check_has "$pmd" "$STAGED_ENGINE" 'practical names the staged engine'
+check_has "$pmd" "$DIRECT_ENGINE" 'practical names the direct engine'
+check_eq 'practical runs one read per boot' 4 "$(grep -caF -- '--reads 1' "$pmd")"
+
+# -- 2c. default mode is still the 58k shape
+dd=$(mkcase default-dry)
+rc=$(TG_AB_OUT="$dd/out" bash "$SUT" --dry-run >"$dd/stdout.log" 2>&1; printf '%s' "$?")
+check_eq 'default dry run' 0 "$rc"
+dmd=$(find "$dd/out" -maxdepth 1 -name '*-dryrun.md' -print -quit)
+check_eq 'default still caps at 256' 4 "$(grep -caF -- '--max-tokens 256' "$dmd")"
+check_ge 'default still names the 58k corpus' 4 "$(grep -caF 'ctx323200.bin' "$dmd")"
+check_eq 'default has no 240k corpus' 0 "$(grep -caF 'ctx1325120' "$dmd" || true)"
 
 # -- 3. clean A/B: all valid, COMPLETE, 4 pairs
 c=$(mkcase clean)

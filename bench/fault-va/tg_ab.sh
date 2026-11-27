@@ -74,6 +74,8 @@ REHEARSE_MIN=128
 LONGTG=1
 CORPUS_DIR=$HERE/out/corpus
 CORPUS_NAME=alt58k-longgen
+CORPUS_CTX=323200
+PRACTICAL=0
 
 DIAG_BOOT=$HERE/diag_boot.sh
 # The parity gate always uses the REAL diag_boot.sh dry-run: it only derives and patches configs
@@ -128,6 +130,9 @@ while (($#)); do
     --max-tokens) (($# >= 2)) || die 2 '--max-tokens needs a count'; MAXTOK=$2; shift 2 ;;
     --min-generated) (($# >= 2)) || die 2 '--min-generated needs a count'; MIN_GEN=$2; shift 2 ;;
     --no-longtg) LONGTG=0; shift ;;
+    # Practical 240k+1024 mode: one read per boot, the 240k corpus, a 1024-token cap. Explicit
+    # flags still win over these defaults.
+    --practical) PRACTICAL=1; shift ;;
     --corpus-dir) (($# >= 2)) || die 2 '--corpus-dir needs a path'; CORPUS_DIR=$2; shift 2 ;;
     --rehearse-engine) (($# >= 2)) || die 2 '--rehearse-engine needs staged|direct'; REHEARSE_ENGINE=$2; shift 2 ;;
     --rehearse-min) (($# >= 2)) || die 2 '--rehearse-min needs a count'; REHEARSE_MIN=$2; shift 2 ;;
@@ -145,7 +150,15 @@ done
 [[ $REHEARSE_MIN =~ ^[1-9][0-9]*$ ]] || die 2 "--rehearse-min $REHEARSE_MIN is not a count"
 [[ $REHEARSE_ENGINE == staged || $REHEARSE_ENGINE == direct ]] \
   || die 2 "--rehearse-engine $REHEARSE_ENGINE is not staged|direct"
+if ((PRACTICAL)); then
+  CORPUS_NAME=alt58k-240k
+  CORPUS_CTX=1325120
+  READS=1
+  MAXTOK=1024
+  LONGTG=1
+fi
 case $CORPUS_NAME in *[!A-Za-z0-9_-]*) die 2 "bad corpus name: $CORPUS_NAME" ;; esac
+[[ $CORPUS_CTX =~ ^[1-9][0-9]*$ ]] || die 2 "--corpus-ctx $CORPUS_CTX is not a byte count"
 ((MIN_GEN <= MAXTOK)) || die 2 "--min-generated $MIN_GEN exceeds --max-tokens $MAXTOK"
 ((REHEARSE_MIN <= MAXTOK)) || die 2 "--rehearse-min $REHEARSE_MIN exceeds --max-tokens $MAXTOK"
 ((MIN_GEN <= 2048)) || die 2 "--min-generated $MIN_GEN is outside 1..2048"
@@ -351,7 +364,7 @@ check_engine staged "$STAGED_ENGINE" "$STAGED_SHA"
 check_engine direct "$DIRECT_ENGINE" "$DIRECT_SHA"
 
 if ((LONGTG)); then
-  say "  long-response corpus: $CORPUS_DIR/$CORPUS_NAME-seed<1730+i>.ctx323200.bin (read i, both arms)"
+  say "  long-response corpus: $CORPUS_DIR/$CORPUS_NAME-seed<1730+i>.ctx$CORPUS_CTX.bin (read i, both arms)"
 else
   say '  long-response corpus: OFF (--no-longtg): frozen alt58k and the ordinary diagnostic body'
 fi
@@ -385,7 +398,9 @@ say "  log/sockets/cache path may differ (recorded under excluded in $PARITY/par
 # --------------------------------------------------------------------------------- boot command
 boot_command() {  # $1 boot dir, $2 engine, $3 guard on|off
   local -a extra=() guard=()
-  if ((LONGTG)); then extra=(--corpus-dir "$CORPUS_DIR" --corpus-name "$CORPUS_NAME"); fi
+  if ((LONGTG)); then
+    extra=(--corpus-dir "$CORPUS_DIR" --corpus-name "$CORPUS_NAME" --corpus-ctx "$CORPUS_CTX")
+  fi
   guard=(--guard "off")
   [[ "${3:-off}" == on ]] && guard=(--guard on)
   CMD=(env "FAULT_VA_DIAG_ROOT=$1" "$DIAG_BOOT" --run --fresh "${guard[@]}" \
@@ -404,7 +419,7 @@ write_dry_md() {
     printf '| mode | dry run |\n| boots per arm | %s |\n| reads per boot | %s |\n| max tokens | %s |\n' "$BOOTS" "$READS" "$MAXTOK"
     printf '| minimum generated | %s |\n| tuple | arm A for BOTH variants; only the engine exe differs |\n' "$MIN_GEN"
     if ((LONGTG)); then
-      printf '| long-response corpus | %s/%s-seed<1730+i>.ctx323200.bin (read i; distinct per position) |\n' "$CORPUS_DIR" "$CORPUS_NAME"
+      printf '| long-response corpus | %s/%s-seed<1730+i>.ctx%s.bin (read i; distinct per position) |\n' "$CORPUS_DIR" "$CORPUS_NAME" "$CORPUS_CTX"
     else
       printf '| long-response corpus | off (frozen alt58k) |\n'
     fi
@@ -423,8 +438,8 @@ write_dry_md() {
         printf '+'; printf ' %q' "${CMD[@]}"; printf '\n'
         printf '    # boot %s/%s -> %s\n' "$k" "$TOTAL_BOOTS" "$console"
         for ((r = 1; r <= READS; r++)); do
-          printf '    # read %s corpus -> %s/%s-seed%d.ctx323200.bin\n' \
-            "$r" "$CORPUS_DIR" "$CORPUS_NAME" "$((1730 + r - 1))"
+          printf '    # read %s corpus -> %s/%s-seed%d.ctx%s.bin\n' \
+            "$r" "$CORPUS_DIR" "$CORPUS_NAME" "$((1730 + r - 1))" "$CORPUS_CTX"
         done
       done
     done
@@ -437,13 +452,14 @@ write_dry_md() {
     --argjson max_tokens "$MAXTOK" --argjson min_generated "$MIN_GEN" \
     --arg staged "$STAGED_ENGINE" --arg staged_sha "$STAGED_SHA" \
     --arg direct "$DIRECT_ENGINE" --arg direct_sha "$DIRECT_SHA" \
-    --arg corpus_dir "$CORPUS_DIR" --arg corpus_name "$CORPUS_NAME" --argjson longtg "$LONGTG" \
+    --arg corpus_dir "$CORPUS_DIR" --arg corpus_name "$CORPUS_NAME" --argjson corpus_ctx "$CORPUS_CTX" \
+    --argjson longtg "$LONGTG" \
     --argjson port "$PORT" --arg out "$OUT" --arg parity "$PARITY/parity.json" \
     '{stamp:$stamp, mode:"dry-run", status:"no measurements",
       config:{tuple:"arm A for both variants", port:$port, boots_per_arm:$boots,
               reads_per_boot:$reads, max_tokens:$max_tokens, min_generated:$min_generated,
               long_response:{enabled:($longtg==1), corpus_dir:$corpus_dir,
-                             corpus_name:$corpus_name, seed_base:1730},
+                             corpus_name:$corpus_name, corpus_ctx:$corpus_ctx, seed_base:1730},
               arms:{staged:{engine:$staged, sha256:$staged_sha},
                     direct:{engine:$direct, sha256:$direct_sha}}},
       parity:$parity, boots:[], reads:[], arms:{staged:null, direct:null},
@@ -463,7 +479,7 @@ mkdir -p -- "$OUT/logs" "$OUT/boots" "$OUT/data" "$WORK" || die 1 "cannot create
 : >"$BOOTS_TSV"
 if ((LONGTG)); then
   for ((r = 1; r <= READS; r++)); do
-    c=$CORPUS_DIR/$CORPUS_NAME-seed$((1730 + r - 1)).ctx323200.bin
+    c=$CORPUS_DIR/$CORPUS_NAME-seed$((1730 + r - 1)).ctx$CORPUS_CTX.bin
     [[ -f $c ]] || die 1 "long-response corpus missing: $c (run build_alt58k_corpus.py longgen)"
     printf '%s  %s\n' "$(sha256sum -- "$c" | cut -d' ' -f1)" "$(basename -- "$c")"
   done >"$WORK/$STAMP-corpora.sha256"
@@ -541,7 +557,9 @@ parse_boot() {  # $1 arm, $2 engine, $3 boot number, $4 boot dir, $5 floor
         reason="$count judge lines in this read's engine-log window (want exactly 1)"
       else
         line=$(printf '%s\n' "$window" | grep -a -m1 'strata serve: prompt')
-        if [[ $line =~ $JUDGE_RE ]]; then
+        if [[ $line == *nan* || $line == *inf* || $line == *NaN* || $line == *Inf* ]]; then
+          reason="non-finite judge line (nan/inf): $line"
+        elif [[ $line =~ $JUDGE_RE ]]; then
           prompt=${BASH_REMATCH[1]}
           reused=${BASH_REMATCH[2]}
           pp=${BASH_REMATCH[7]}
@@ -644,10 +662,12 @@ if [[ $MODE == rehearse ]]; then
   say "rehearsal: generated $gen tokens, prompt $prompt tokens, reused $reused"
   jq -s --arg stamp "$STAMP" --argjson gen "${gen:-0}" --argjson floor "$REHEARSE_MIN" \
     --argjson max_tokens "$MAXTOK" --arg corpus_dir "$CORPUS_DIR" --arg corpus_name "$CORPUS_NAME" \
-    --argjson longtg "$LONGTG" --arg engine "$engine" --arg parity "$PARITY/parity.json" \
+    --argjson corpus_ctx "$CORPUS_CTX" --argjson longtg "$LONGTG" --arg engine "$engine" \
+    --arg parity "$PARITY/parity.json" \
     '{stamp:$stamp, mode:"rehearse", engine:$engine,
       config:{max_tokens:$max_tokens, min_generated:$floor,
-              long_response:{enabled:($longtg==1), corpus_dir:$corpus_dir, corpus_name:$corpus_name}},
+              long_response:{enabled:($longtg==1), corpus_dir:$corpus_dir, corpus_name:$corpus_name,
+                             corpus_ctx:$corpus_ctx}},
       parity:$parity, reads:., generated:$gen, floor:$floor,
       status:(if $gen >= $floor then "PASS" else "BELOW FLOOR" end)}' "$READS_JSONL" >"$JSON"
   {
@@ -774,7 +794,8 @@ write_run_json() {
     --arg direct_engine "$DIRECT_ENGINE" --arg direct_sha "$DIRECT_SHA" \
     --argjson per_arm "$BOOTS" --argjson reads "$READS" --argjson max_tokens "$MAXTOK" \
     --argjson min_generated "$MIN_GEN" --argjson port "$PORT" --arg out "$OUT" \
-    --arg corpus_dir "$CORPUS_DIR" --arg corpus_name "$CORPUS_NAME" --argjson longtg "$LONGTG" \
+    --arg corpus_dir "$CORPUS_DIR" --arg corpus_name "$CORPUS_NAME" \
+    --argjson corpus_ctx "$CORPUS_CTX" --argjson longtg "$LONGTG" \
     --arg parity "$PARITY/parity.json" '
     def stats($arm):
       [ .[] | select(.arm == $arm) ] as $all
@@ -821,7 +842,8 @@ write_run_json() {
                then "COMPLETE" else "INCOMPLETE" end),
        config:{tuple:"arm A for both variants", port:$port, boots_per_arm:$per_arm,
                reads_per_boot:$reads, max_tokens:$max_tokens, min_generated:$min_generated,
-               long_response:{enabled:($longtg==1), corpus_dir:$corpus_dir, corpus_name:$corpus_name},
+               long_response:{enabled:($longtg==1), corpus_dir:$corpus_dir, corpus_name:$corpus_name,
+                              corpus_ctx:$corpus_ctx},
                arms:{staged:{engine:$staged_engine, sha256:$staged_sha},
                      direct:{engine:$direct_engine, sha256:$direct_sha}}},
        parity:$parity, boots:$boots,
@@ -843,7 +865,7 @@ write_run_md() {
     printf '## Configuration\n\n| item | value |\n|---|---|\n'
     printf '| boots per arm | %s |\n| reads per boot | %s |\n| max tokens | %s |\n' "$BOOTS" "$READS" "$MAXTOK"
     printf '| minimum generated | %s |\n' "$MIN_GEN"
-    printf '| long-response corpus | %s |\n' "$(jq -r '.config.long_response | if .enabled then "\(.corpus_dir)/\(.corpus_name)-seed<1730+i>.ctx323200.bin" else "off (frozen alt58k)" end' "$JSON")"
+    printf '| long-response corpus | %s |\n' "$(jq -r '.config.long_response | if .enabled then "\(.corpus_dir)/\(.corpus_name)-seed<1730+i>.ctx\(.corpus_ctx).bin" else "off (frozen alt58k)" end' "$JSON")"
     printf '| staged engine | %s (sha256 %s...) |\n' "$STAGED_ENGINE" "${STAGED_SHA:0:8}"
     printf '| direct engine | %s (sha256 %s...) |\n' "$DIRECT_ENGINE" "${DIRECT_SHA:0:8}"
     printf '| port | %s |\n\n' "$PORT"
@@ -885,6 +907,7 @@ write_run_md() {
     printf -- '- Every boot is a cold prefill; each read position has its own corpus seed, so no two reads share bytes.\n'
     printf -- '- Boot state is not corrected for; interleaving spreads it over both arms.\n'
     printf -- '- Each record sha256/exe is checked against the pinned arm before its rate is used.\n'
+    printf -- '- Residual risk: long-context (239k+) is untested territory on this build. A non-finite result, if one appears, is a NEW defect that stops the sequence for investigation (parent decision), not a known class; a non-finite leg is reported as such, never retried and never budget-switched.\n'
   } >"$MD"
 }
 

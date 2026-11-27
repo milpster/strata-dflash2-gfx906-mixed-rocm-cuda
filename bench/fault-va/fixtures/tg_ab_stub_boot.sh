@@ -20,6 +20,7 @@ MAXTOK=256
 GUARD=on
 CORPUS_DIR=''
 CORPUS_NAME=''
+CORPUS_CTX=323200
 
 while (($#)); do
   case $1 in
@@ -32,6 +33,7 @@ while (($#)); do
     --guard) GUARD=$2; shift 2 ;;
     --corpus-dir) CORPUS_DIR=$2; shift 2 ;;
     --corpus-name) CORPUS_NAME=$2; shift 2 ;;
+    --corpus-ctx) CORPUS_CTX=$2; shift 2 ;;
     --fresh) shift ;;
     *) printf 'stub: unknown argument %s\n' "$1" >&2; exit 2 ;;
   esac
@@ -85,7 +87,7 @@ for ((i = 1; i <= READS; i++)); do
   pp=${PPS[$((i - 1))]}
   reused=${REUSED[$((i - 1))]}
   ms=$(awk -v g="$gen" -v t="$tps" 'BEGIN { printf "%.0f", g * 1000 / t }')
-  corpus=$CORPUS_DIR/$CORPUS_NAME-seed$((1730 + i - 1)).ctx323200.bin
+  corpus=$CORPUS_DIR/$CORPUS_NAME-seed$((1730 + i - 1)).ctx$CORPUS_CTX.bin
   psha=$(sha256sum -- "$corpus" 2>/dev/null | cut -d' ' -f1)
   start=$(wc -c < "$elog" | tr -d ' ')
   printf 'strata serve: prompt 58435 tokens = %s reused + %s read in 1290334 ms (%s tok/s), %s generated in %s ms (%s tok/s)\n' \
