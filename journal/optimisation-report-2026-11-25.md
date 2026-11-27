@@ -158,6 +158,12 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
    every leg), so nothing can be re-read. The mechanism is item 5's per-run charge, and it closes
    exactly: **3,294 ms fixed + 0.48 ms × 2,057 = 4.28 s**, against W2t's measured turn-1 gap of
    28.76 − 24.40 = **4.36 s**.
+8. **Where the time goes is now measured, and it is the down-projection GEMM (§10).** Window 13
+   (two cold 58k reads, timing on) puts 79.7 / 81.3 % of the read wall in CUDA0's chunk loop, inside
+   which **gemm down is 63.1 / 71.5 %**; the copy stall is 2.7 / 2.5 % there but **22.8–49.6 %** on
+   CUDA1's chunks. The structural cause is the prompt path's **7.45 GiB slot loan**, which leaves
+   1,353 of 9,125 expert pairs resident and streams ~49 GB per chunk. The next targets, each with
+   its test, are §10.7.
 
 ### Attribution, metric by metric (added 2026-11-27)
 
@@ -434,6 +440,10 @@ Three conclusions, and they remove three earlier suspects:
    spans and B **14.9 %**. So span *rates* must never be compared across engines — only span
    *shares*, which is what the table above uses.
 
+**Measured 2026-11-27:** window 13's per-phase timings confirm and refine this picture — CUDA0's
+loop is the critical path, the down product is 63.1 % of it, and the copy stall is a
+consumer-stage, tail-chunk effect. §10 carries the breakdown, the structural cause and the plan.
+
 ---
 
 ## 6. Ranked actions
@@ -453,7 +463,9 @@ Three conclusions, and they remove three earlier suspects:
 | 10 | **The ~10 % of the decode gap the arena setting does not explain** | the arena cap recovered ~20–32 % of the −15.1 %; the remainder sits in the port server's own per-token work or its interaction with the helper, neither measured | 1 boot of the same W4 cell with the next candidate (server-side) | whether any of the pairing penalty is recoverable without touching the engine |
 
 **Done since the first draft:** the W4 2×2 ran with the derived `--server-arm` on 2026-11-26
-(cells at swap 0), which produced action 1 and replaced the earlier veto-only use of W4.
+(cells at swap 0), which produced action 1 and replaced the earlier veto-only use of W4. **§10.7 is
+the successor ranked list**, built on window 13's per-phase timings; the rows above are done or
+superseded.
 
 ---
 
@@ -938,6 +950,151 @@ was being built ran, and with its `bytes=` token it put the fault inside the sou
 then found the compiled-out staging path, so the call site is named, not inferred — §9 above and
 `journal/fault-cause-2026-11-26.md` *Root cause*.
 
+## 10. Where the time goes — the prefill bottleneck and the plan (measured 2026-11-27)
+
+Window 13 ran the staged engine (`20b86c87…`) with `STRATA_PREFILL_TIMING=1` and two cold 58k
+reads (boot `20261127-213100`, seeds 1730/1731, 0 faults). Its analysed record is
+`bench/fault-va/out/window13-prefill-attribution.md`; the preserved engine log it cites is
+`bench/fault-va/out/diag/logs/W8-A-pp-r0-20261127-213100.engine.log` (line numbers below are that
+file's, `E:n` in the note), and the run summary is
+`bench/fault-va/out/diag/validation/20261127-213100.md` (mean 227.7 tok/s).
+
+**Correction trail.** The raw timing lines invite a first reading — "`experts_host` is 95–100 % of
+each chunk wall, so the host expert path is the whole prefill cost". That reading is **wrong and
+superseded here**: `experts_host` is the issue thread's busy time, which is ≈ the chunk wall because
+that thread has no other work. It merges pool reads, the helper round trip and the H2D **enqueue**,
+and it excludes the transfer itself. The measured bottleneck is the GPU's down-projection GEMM, with
+the copy stall as a second, stage-asymmetric term (§10.4–§10.5).
+
+### 10.1 The read wall
+
+| segment | read 1 (230,359 ms) | % | read 2 (289,597 ms) | % |
+|---|---:|---:|---:|---:|
+| CUDA0 stage chunk loop, 4 chunks (`E:96` / `E:144`) | 183,563 | 79.7 | 235,479 | 81.3 |
+| CUDA1 stage's last chunk (`E:99` / `E:147`) | 27,085 | 11.8 | 32,181 | 11.1 |
+| conversation-cache disk park (`E:122` / `E:150`) | 1,728 | 0.8 | 1,712 | 0.6 |
+| unmeasured residual (intake, checkpoints, verifies, park-gain) | 17,983 | 7.8 | 20,225 | 7.0 |
+
+The residual is a subtraction, not a measurement. The read is **CUDA0's loop plus CUDA1's last
+chunk**: the pipeline overlaps CUDA1's first three chunk groups, not its last.
+
+### 10.2 Inside CUDA0's chunk loop (the critical path)
+
+| phase | read 1 (`E:96`, GPU 183,405 ms) | % | read 2 (`E:144`, GPU 235,319 ms) | % |
+|---|---:|---:|---:|---:|
+| **gemm down** | **115,658** | **63.1** | **168,295** | **71.5** |
+| gemm gate/up | 18,397 | 10.0 | 18,483 | 7.9 |
+| qsa attention | 11,272 | 6.1 | 10,892 | 4.6 |
+| gdn + gdn recurrence | 5,889 + 4,151 | 5.5 | 5,970 + 4,163 | 4.3 |
+| qsa select + qsa proj | 2,416 / 2,295 | 2.6 | 2,412 / 2,285 | 2.0 |
+| **wait copy** (GPU stalled on expert copies) | **5,015** | **2.7** | **6,000** | **2.5** |
+| hc read: down + silu | 3,241 | 1.8 | 1,981 | 0.8 |
+| dequant | 2,943 | 1.6 | 2,850 | 1.2 |
+| embed+steps / router+shared / host grouping | 1,044 / 1,312 / 1,148 | 1.9 | 997 / 1,307 / 1,043 | 1.4 |
+| combine | 2,019 | 1.1 | 1,967 | 0.8 |
+
+CUDA0's shares are cumulative over four chunks; CUDA1's (§10.3) are per chunk. The two are not
+directly comparable.
+
+### 10.3 Inside CUDA1's 16,384-token chunks
+
+| | chunk 1 | chunk 2 | chunk 3 | tail 9,243 tok |
+|---|---:|---:|---:|---:|
+| wall (`E:83/88/93/99`) | 41,224 | 48,646 | 56,954 | 27,085 |
+| GPU timeline | 39,783 | 47,221 | 55,532 | 26,296 |
+| **gemm down** | 14,930 (37.5 %) | 21,597 (45.7 %) | 29,398 (52.9 %) | 3,957 (15.0 %) |
+| gemm gate/up | 4,178 | 3,977 | 3,991 | 3,125 |
+| **wait copy** | 11,102 (**27.9 %**) | 12,677 (**26.8 %**) | 12,649 (**22.8 %**) | 13,045 (**49.6 %**) |
+
+Wall minus GPU is 1,441 / 1,425 / 1,422 / 789 ms — exactly that stage's "after each chunk" host
+work (`E:84`, `E:89`, `E:94`, `E:100`) — so the GPU is busy 96.5–97.5 % of every chunk wall.
+
+### 10.4 The bottleneck, in plain words
+
+**Prefill is GPU-compute-bound on the MoE down-projection**, not on the host. The down product is
+63.1 % of the read-1 critical stage and 71.5 % of read 2 (§10.2), and it carries almost all of the
+growth as a read advances: over four equal 16,384-token chunks CUDA0's loop goes 25,186 → 41,548 →
+53,308 → 62,231 ms (**×2.47**), and on CUDA1's three full chunks the GPU goes 39,783 → 47,221 →
+55,532 ms (**×1.40**) with **gemm down accounting for +14,468 ms of the +15,749 ms (91.9 %)**. The
+cost model explains it (source-cited in the note): the MMQ down product is a grouped launch
+**gridded by `max_rows`**, the
+most rows any one expert in the group has (`moe_mmq.hpp:67`, set at `prefill.cpp:6414-6459`), so
+every expert in a group pays for the group's widest expert — **super-linear in routing skew**, and
+strongly non-linear in token count (the 9,243-token tail's gemm down costs 3,957 ms, 13.5 % of the
+full chunk's 29,398 ms).
+
+**The host expert path is secondary overall but first-order on the consumer stage.** "Wait copy" —
+GPU time stalled on expert copies — is 2.7 % / 2.5 % of CUDA0's GPU time (2.2 % / 2.1 % of the read
+wall) but **22.8–27.9 % per full chunk and 49.6 % on the 9,243-token tail** on CUDA1. The tail chunk
+(27.1 s) sets the read's end, and 49.6 % of its GPU time — 13,045 ms — is this stall.
+
+**Why the host path exists at all — the structural cause.** The prompt path **borrows 4,029 CUDA0
+cache slots and 3,743 of CUDA1's 4,174 for its own buffers** — 7.45 GiB each (`E:61`, `E:62`;
+`generate.cpp:929-931`) — and a lent slot's expert is **not in VRAM** during the prompt. From the
+log's own counts, 4,951 − 4,029 = **922** and 4,174 − 3,743 = **431** slots still hold experts, i.e.
+**1,353 of the 9,125 profiled pairs (14.8 %)** remain resident during an instrumented prefill. Each
+chunk therefore streams **~23,223 pairs ≈ 49 GB** at ~2.1 MB per blob (largest 2.66 MB, `E:12`) —
+about **3 MB of expert bytes per token** — 0.8–1.2 GB/s of host traffic at the observed 41–62 s per
+chunk, with page cache holding only 41 % of the experts (`E:29`).
+
+### 10.5 The TG price, and the request-shape caveat
+
+Window 15 (`20261127-214500`, clean, 0 faults) gives the sustained long-TG figure on the same
+staged engine: `prompt 58400 tokens = 0 reused + 58400 read in 235549 ms (247.9 tok/s), 1198
+generated in 52395 ms (22.9 tok/s), drafts accepted 799 of 1131` — 4 checkpoints, 0 timeouts, 0
+fallbacks, 0 `non-finite`. At 58k context, **long decode runs at 22.9 tok/s** against 247.9 tok/s
+prefill. It is one run, not a distribution.
+
+**The request-shape caveat** that §9's practical run exposed: the boot's own line is
+`thinking capped at 512 of max_tokens 1024 to leave room for the answer`, so a max_tokens-1024
+request emits 512 thinking tokens, then a wrapping token, then a **second, KV-reusing request** for
+the answer. That is what produced two judge lines per read in `tg-ab/20261127-193112` — a harness
+window-check mismatch, not an engine event — and it also means a "1024-token TG" leg is really two
+decodes. Any future long-TG comparison must state which cap it ran under.
+
+### 10.6 What remains unattributed
+
+* **The instrumentation cost.** Window 13's reads ran at 253.5 / 201.9 tok/s (mean 227.7) with
+  `STRATA_PREFILL_TIMING=1`; uninstrumented same-binary windows read 220.9–320.3 tok/s on read 1
+  and 171.9–282.6 on read 2 across four boots each. The knob's overhead is **inside the
+  window-to-window spread** and is not resolvable from this data — not shown material, not shown
+  free. An in-boot A/B (2 reads with, 2 without, same boot) is the only clean test.
+* **The short-prefill regime** (< one 16,384-token chunk): the loan, the pipeline and stream-all
+  change shape there; no read in window 13 is that small. One read with the timing knob.
+* **The 240k shape's staging mix.** The practical legs read 239,393 tokens at 324.1 / 325.5 tok/s
+  (§9), *better* per token than this window's 3.95 ms/token, so whatever grows here does not keep
+  growing with position — but no `STRATA_PREFILL_TIMING` run exists at 240k. One instrumented 240k
+  read is the test.
+* **Growth past the third full chunk**, and **`maxr`/`ngx` per chunk** — the counters that would
+  turn §10.4's cost model into a cause. The one-line instrument is `prefill.cpp:6924`.
+* **The 7.8 % residual** is a subtraction, not a measurement.
+* **The gap to earlier champions** — the 239,663-token read at **347.0 tok/s**
+  (`journal/pool-admission-fix-2026-11-21.md`) against the practical legs' 324.1 / 325.5 — is **not
+  attributed**. Clocks, helper build and box state are the standing candidates, and **no artefact
+  records sclk/mclk**, so "same clocks" would be intent, not telemetry (§9).
+* **Pending span cross-check — window 16 (closes ~22:05).** Slot: the spans run's stage shares are
+  the independent check on §10.1's producer/consumer split. **Not yet measured — do not read as a
+  result.** When it lands: compare **shares only**, never rates (the spans instrument costs A
+  22.6 % and B 14.9 %, §5), and if its stage labels differ, map them onto §10.1's segments first.
+
+### 10.7 The plan — ranked targets, each with its test
+
+Ranked by (share of time attacked × strength of evidence). This is the successor to §6's list, which
+belongs to the previous phase and is done or closed.
+
+| # | target | why this data supports it | the one test |
+|---:|---|---|---|
+| 1 | **Size the prefill chunk from the I/O model, not the fixed `--prefill 16384`** | each chunk re-streams every expert the GPU does not hold, so **chunk count, not chunk size, sets the I/O**: 4 passes × ~49 GB ≈ 200 GB per read. `prefill_plan::choose` exists for this and was bypassed by the flag; smaller chunks are strictly worse, bigger ones are VRAM-bound through the loan | one boot, 3 reads: `--prefill 16384`, `--prefill auto`, `--prefill 24576`; compare wall, tokens/read and predicted-vs-actual seconds |
+| 2 | **The MMQ down product** (63.1 / 71.5 % of the critical stage, +91.9 % of its growth) | §10.2, §10.4: one phase, gridded by `max_rows`, super-linear in skew; a 10 % cut is ~5 % of the read | add `maxr`/`ngx`/`experts_streamed` to the chunk line (`prefill.cpp:6924`), then A/B group composition (`STRATA_MMQ_GROUP_SORT`, `MMQ_GROUP`) on one 58k read |
+| 3 | **Shrink the prompt path's slot loan** | 7,772 of 9,125 slots are lent for the whole prompt; each recovered removes ~2.1 MB per chunk, and no new code is needed (the ring is 162 MiB of the 7.45 GiB, `E:63`) | one read with `--no-prefill-borrow` (or a smaller `STRATA_PF_GROUP_SCRATCH` / `STRATA_RING_BYTES`) at a chunk that still fits; compare wait copy and wall |
+| 4 | **CUDA1's copy stall** (22.8–27.9 % of that stage, 49.6 % of its tail) | the consumer stage, not the producer, starves; `STRATA_PREFILL_ROUTED_STREAM=1` drops entries no token of the chunk routes to (`prefill.cpp:4076-4084`) — exactly this stall | one read with `STRATA_PREFILL_ROUTED_STREAM=1`; compare "wait copy" on the per-chunk lines |
+| 5 | **Give the card VRAM back** (`--vram-reserve-later-mib 600`) | read 2 began at 71 MiB free (`E:125`) and was 20 % slower per token than read 1 at 284 MiB (`E:78`), with the down share up 63.1 → 71.5 % | one boot, 2 reads, same seeds, reserve raised; compare read 2's chunk walls |
+| 6 | **Print the helper's blob share** (`helper_blobs_` / `helper_bytes_`) | the helper holds 3,655 of 15,451 eligible pairs (`E:47`, `E:50`) ≈ 24 % of a chunk's pairs, but its byte/time share is unobservable | add the counter to the read summary (`remote_experts.cpp:951-952`); only then judge `--expert-helper-slots` |
+
+**Not funded on this evidence:** a larger device cache (284 / 71 MiB free — no room),
+`STRATA_IO_PREFETCH=1` (pays from 55 % page-cache coverage; this box is 41 %, `E:29`), and
+`STRATA_SWAPIN_DEPTH` beyond 64 (already 64 / ring 128, and the stall is not in the pool).
+
 ## Sources
 
 | what | path |
@@ -950,6 +1107,8 @@ then found the compiled-out staging path, so the call site is named, not inferre
 | contract constants, claim rule, TG floor | `bench/ab-v0210/rpcprof/port_ab_contract.py` |
 | the withdrawn `HSA_USERPTR` evidence (superseded as a fix) | `journal/userptr0-cold58k-2026-11-25.md` |
 | fault located in the 32 GiB pool, **its cause**, the fix, and windows 9–11 | `journal/fault-cause-2026-11-26.md` (*Root cause*, *The fix*, *Window 9*, *Window 10*, *Window 11*) |
+| window 13 per-phase attribution, engine log and summary | `bench/fault-va/out/window13-prefill-attribution.md`, `bench/fault-va/out/diag/logs/W8-A-pp-r0-20261127-213100.engine.log`, `bench/fault-va/out/diag/validation/20261127-213100.md` |
+| window 15 sustained long-TG judge line | `bench/fault-va/out/diag/logs/W8-A-pp-r0-20261127-214500.engine.log` |
 | promotion record, the practical 240k+1024 run, and the promoted boot | `journal/fault-cause-2026-11-26.md` (*Promotion*, *The practical 240k + 1024 A/B*), `bench/fault-va/out/diag/ENGINE-PIN.txt` (line 107), `bench/fault-va/out/tg-ab/20261127-193112.{md,json}`, `logs/engine-prod-staged-fix.log` |
 | window 12 diagnostic and its speed/memory analysis (settled note) | `bench/fault-va/out/window12-analysis.md`, `bench/fault-va/out/diag/validation/20261127-163000.{md,json}`, `bench/fault-va/out/window12-validation.log` |
 | short-shape and TTFT numbers re-derived from the records | `journal/report-verification-2026-11-26.md` |
