@@ -3346,6 +3346,30 @@ void moe_scatter_add(const float* Dm, const int32_t* u_tok, const int32_t* u_off
     moe_scatter_add_kernel<<<grid, 256, 0, (cudaStream_t) stream>>>(Dm, u_tok, u_off, u_rows, u_w, acc);
     check("moe_scatter_add");
 }
+
+// P4a (STRATA_PF_DM_GROUP): one expert group's rows [r0, r1) of a group-sized Dm added into acc.  One thread per
+// (token, column): no two threads write the same acc element, and a token's pairs are summed in k order, so only
+// the split of the sum into groups (group order, not k order) differs from moe_combine.
+__global__ void moe_group_add_kernel(const float* __restrict__ Dm, const int32_t* __restrict__ slot,
+                                     const float* __restrict__ w, float* __restrict__ acc, int64_t T,
+                                     int64_t r0, int64_t r1) {
+    const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= T * N) return;
+    const int64_t t = i / N, d = i % N;
+    float s = 0.0f;
+#pragma unroll
+    for (int k = 0; k < 10; ++k) {
+        const int64_t r = slot[t * 10 + k];
+        if (r >= r0 && r < r1) s = fmaf(w[t * 10 + k], Dm[(r - r0) * N + d], s);
+    }
+    acc[i] += s;
+}
+void moe_group_add(const float* Dm, const int32_t* slot, const float* w, float* acc, int64_t T, int64_t r0,
+                   int64_t r1, void* stream) {
+    if (T <= 0 || r1 <= r0) return;
+    moe_group_add_kernel<<<blocks_for(T * N), 256, 0, (cudaStream_t) stream>>>(Dm, slot, w, acc, T, r0, r1);
+    check("moe_group_add");
+}
 void rms_rows(float* x, const float* w, int64_t rows, int64_t cols, int64_t ld, float eps, void* stream) {
     if (rows <= 0) return;
     rms_rows_kernel<<<(unsigned) rows, 256, 0, (cudaStream_t) stream>>>(x, w, cols, ld, eps);

@@ -1737,6 +1737,38 @@ int64_t group_cap_rows(size_t T, int64_t n_expert) {
     const int64_t avg = (int64_t) T * K * MMQ_GROUP / std::max<int64_t>(n_expert, 1);
     return ((int64_t) T + 3 * avg + 63) / 64 * 64;
 }
+// P4a (plan 2026-11-27): STRATA_PF_DM_GROUP=1 (opt-in) sizes the down product's destination (Dm) for one expert
+// group instead of the chunk (T*K rows) and folds each group's rows into m.bo as the group is produced
+// (moe_shared_init + moe_group_add): ~1.5 GB less borrowed device memory (~760 slots a card).  The bits change -
+// a token's sum is split into groups and added in group order, not moe_combine's k order - so the switch is opt-in
+// and is checked with STRATA_PREFILL_DUMP_R.  It requires a layout whose every layer takes MMQ, with no tail
+// scales (row_sd), no direct/WMMA/fused path and no group scratch.
+bool pf_dm_group() {
+    static const bool on = [] {
+        const char* v = std::getenv("STRATA_PF_DM_GROUP");
+        if (v == nullptr || std::atoi(v) == 0) return false;
+        const MmqPlan& mp = mmq_plan();
+        const auto& lay = strata::kernels::cpu::expert_layout();
+        const char* why = nullptr;
+        if (!mp.any || fp16_bufs(mp)) why = "the prompt path runs the FP16 path or pf_wmma";
+        else if (pf_group_scratch()) why = "STRATA_PF_GROUP_SCRATCH is on";
+        else if (pf_wmma()) why = "STRATA_PF_WMMA is on";
+        if (why == nullptr) for (char c : mp.layer) if (!c) { why = "a layer does not take MMQ"; break; }
+        if (why == nullptr) for (char c : mp.direct) if (c) { why = "STRATA_MMQ_DIRECT is on for a layer"; break; }
+        if (why == nullptr && lay.native)
+            for (const auto& f : lay.fmt) if (f.tail_off) { why = "a layer carries tail scales"; break; }
+        if (why != nullptr) {
+            std::fprintf(stderr, "strata prefill: STRATA_PF_DM_GROUP=1 is ignored: %s\n", why);
+            return false;
+        }
+        return true;
+    }();
+    return on;
+}
+// the rows Dm holds: the chunk's, or one expert group's under STRATA_PF_DM_GROUP
+inline int64_t dm_rows(size_t T, int64_t n_expert) {
+    return pf_dm_group() ? group_cap_rows(T, n_expert) : (int64_t) T * K;
+}
 // the bounds table's int32s: the absolute bounds, one relative table per group and, with STRATA_PF_GROUP_SCRATCH, the
 // relative tables of the sub-ranges of the groups that pass the cap (at most one per expert, each with an end entry)
 size_t bounds_ints(int64_t n_expert) {
@@ -1791,7 +1823,7 @@ uint64_t moe_set_bytes(size_t T, int64_t n_expert, bool fused) {
     if (fp16_bufs(mp)) a.take<uint16_t>(T * K * N, ok);
     a.take<float>(mb.gu, ok);
     if (fp16_bufs(mp)) a.take<uint16_t>(T * K * 640, ok);
-    a.take<float>(T * K * N, ok); a.take<float>(T * 640, ok);
+    a.take<float>((size_t) dm_rows(T, n_expert) * N, ok); a.take<float>(T * 640, ok);
     a.take<float>(T * 640, ok); a.take<uint16_t>(T * 640, ok); a.take<float>(T * N, ok); a.take<float>(T, ok);
     if (mp.any) {
         a.take<uint8_t>(mb.xq, ok);
@@ -2176,7 +2208,7 @@ bool Prefill::carve(size_t T, void* alloc) {
         m.Xs = fp16_bufs(mp) ? c.take<uint16_t>(T * K * N, ok) : nullptr;
         m.GU = c.take<float>(mb.gu, ok);
         m.Hh = fp16_bufs(mp) ? c.take<uint16_t>(T * K * 640, ok) : nullptr;
-        m.Dm = c.take<float>(T * K * N, ok);
+        m.Dm = c.take<float>((size_t) dm_rows(T, m.g->n_expert) * N, ok);   // P4a: one group's rows under STRATA_PF_DM_GROUP
         m.sgate = c.take<float>(T * 640, ok); m.sup = c.take<float>(T * 640, ok); m.sh_h = c.take<uint16_t>(T * 640, ok);
         m.shared = c.take<float>(T * N, ok); m.sg = c.take<float>(T, ok);
         if (mp.any) {
@@ -2262,6 +2294,10 @@ bool Prefill::carve(size_t T, void* alloc) {
     take_stage(o, ss, s, m.stage, ok);
     m.T = (int64_t) T;
     m.group_cap = pf_group_scratch() && !m.fused_bufs ? group_cap_rows(T, m.g->n_expert) : 0;
+    if (pf_dm_group())
+        std::fprintf(stderr, "strata prefill: STRATA_PF_DM_GROUP=1: Dm holds %lld rows (one expert group's), each "
+                             "group folded into the output as its down product lands\n",
+                     (long long) dm_rows(T, m.g->n_expert));
     if (m.group_cap > 0 || hcr) {   // activation evidence: once per layout (a chunk size), what the switches took
         std::fprintf(stderr, "strata prefill: chunk %zu tokens:%s%s\n", T,
                      m.group_cap > 0 ? (" STRATA_PF_GROUP_SCRATCH on (GU/H/Hq hold " + std::to_string(m.group_cap) + " rows, not " +
@@ -3724,6 +3760,12 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         const int64_t tap_t0 = 0, tap_rows = 0;
 #endif
         ++stats_.chunks;
+        // P4a: every writer of the chunk-wide Dm must be off before this chunk's first layer can write; the peer,
+        // the prompt helper and the CPU share all write Dm at absolute rows.  Refuse the request, never mix layouts.
+        if (pf_dm_group() && (m.pp != nullptr || m.hp != nullptr || (cpu_pool_ != nullptr && cpu_share_on()))) {
+            err = "prefill: STRATA_PF_DM_GROUP=1 cannot run with the peer GPU, the prompt helper or the CPU share";
+            return false;
+        }
         pt.mark(kPfStart, cs);
         const auto tsetup = Clock::now();
         // L7: per-chunk host-span profile (same gate as the run summary): the deltas of the run
@@ -4953,8 +4995,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                     };
                     // Only the router needs to finish before readback. Queue the shared expert afterwards
                     // so it can overlap CPU grouping and the routed-only path's initial expert uploads.
-                    const bool defer_shared = !stream_all && stream_ahead_enabled();
+                    const bool defer_shared = !pf_dm_group() && !stream_all && stream_ahead_enabled();
                     if (!defer_shared && !shared_expert()) return false;
+                    // P4a: the fold's accumulator starts with the shared expert's term; each group's rows are added
+                    // as its down product lands, so the chunk-wide moe_combine is not run below.
+                    if (pf_dm_group()) moe_shared_init(m.shared, m.sg, m.bo, T, m.cs);
                     // #136: STRATA_PF_FUSED=1 - the Q2_0 pack's experts on the fused int8 kernels (moe_fused.hpp),
                     // grouped on the GPU: no host sync.  Only where every expert's place is known before the routing -
                     // the streamed walk, in which every non-resident expert of the layer comes through the ring in id
@@ -4987,6 +5032,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                     const bool fused_nat = (use_mmq || fused_only) && stream_all && no_peer && lay.native && !had_gu && !had_d &&
                                            fused::native_supported(mmq_gt, mmq_dt);
                     const bool fused_l = (use_mmq && stream_all && no_peer && !lay.native && fused::enabled()) || fused_nat;
+                    // P4a: the fused path writes Dm at chunk-absolute rows; refuse before it runs (Dm is one group's).
+                    if (pf_dm_group() && (fused_l || fused_only || !use_mmq)) {
+                        err = "prefill: STRATA_PF_DM_GROUP=1 cannot run this layer: the fused/FP16 expert path is active";
+                        return false;
+                    }
                     if (m.group_cap > 0 && (fused_l || !use_mmq)) {   // GU / H / Hq are one group's size
                         err = "prefill: STRATA_PF_GROUP_SCRATCH needs MMQ on every layer (a layer took the fused or FP16 path)";
                         return false;
@@ -6288,6 +6338,16 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         // group's pointer tables give MMQ each expert's own address (group position q), the others are
                         // gathered at compact positions c = 0..ns-1 of the group buffers, as before (same bytes)
                         const bool direct = use_mmq && lay.native && m.cache && mmq_plan().direct[(size_t) l] && !wmma_l;
+                        // P4a: Dm is one group's rows only, so every other writer of the chunk-wide Dm must be off, or
+                        // the down products would write past the buffer.  Refuse the request, never mix layouts.
+                        if (pf_dm_group() && (!use_mmq || fused_l || wmma_l || direct || m.group_cap > 0 ||
+                                              m.pp != nullptr || m.hp != nullptr ||
+                                              (cpu_pool_ != nullptr && cpu_share_on()))) {
+                            err = "prefill: STRATA_PF_DM_GROUP=1 cannot run this layer: it needs every layer on the plain "
+                                  "MMQ path (no fused/WMMA/direct, no group scratch, no peer GPU, no prompt helper, "
+                                  "no CPU share)";
+                            return false;
+                        }
                         mmq::WeightTab tgu, td;
                         mmq::GuardTab gd;
                         int ns = 0;
@@ -6513,12 +6573,17 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 mmq::Product dn;
                                 dn.w = m.grp_d; dn.type = mmq_dt; dn.w_rows = N; dn.w_cols = 640; dn.expert_bytes = mmq_db;
                                 dn.n = ngx; dn.xq = m.Hq; dn.bounds = m.bounds_dev + n + 1 + g * (MMQ_GROUP + 1);
-                                dn.ids = m.ids_identity; dn.total_rows = nr; dn.max_rows = maxr; dn.dst = m.Dm + r0 * N;
+                                dn.ids = m.ids_identity; dn.total_rows = nr; dn.max_rows = maxr;
+                                dn.dst = pf_dm_group() ? m.Dm : m.Dm + r0 * N;   // P4a: group-relative rows
                                 dn.ld_dst = N;
                                 dn.y_scale = mmq::fp4_activations(mmq_dt) ? m.Hscale : nullptr;
                                 if (direct) dn.tab = &td;
                                 m.mmq_ctx->run(dn, m.cs);
                                 if (pt.on) { ++m.pfx_dn_groups; m.pfx_dn_maxr += maxr; m.pfx_dn_ngx += ngx; }
+                                // P4a: this group's rows added to the accumulator (shared term already in it); the
+                                // range is absolute in the slot table, Dm holds rows [r0, r0 + nr) from 0.
+                                if (pf_dm_group())
+                                    moe_group_add(m.Dm, m.slot_dev, m.w, m.bo, T, r0, r0 + nr, m.cs);
                                 if (lay.native && lay.fmt[(size_t) l].tail_off)   // s_down: applied by the combine
                                     mmq::down_row_scales(m.row_sd + r0, dn.bounds, ngx, m.grp_tail, nr, m.cs);
                                 if (direct) {
@@ -6822,7 +6887,10 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         if (!m.pp->p2p && !m.pp->sums)
                             copy_f32_wide(m.Dm + (size_t) m.pp->back_at * N, m.pp->host_rows, m.pp->back_rows * N, m.cs);
                     }
-                    if (peer_now && m.pp->sums && m.pp->f16)
+                    if (pf_dm_group()) {
+                        // P4a: m.bo already holds the shared term and every group's rows (moe_group_add per group);
+                        // nothing is combined from a chunk-wide Dm, which no longer exists.
+                    } else if (peer_now && m.pp->sums && m.pp->f16)
                         moe_combine_peer16(m.Dm, m.slot_dev, m.w, m.shared, m.sg, m.pp->host_sum16, m.pp->back_at, m.bo, T, m.cs);
                     else if (peer_now && m.pp->sums)
                         moe_combine_peer(m.Dm, m.slot_dev, m.w, m.shared, m.sg, m.pp->host_sum, m.pp->back_at, m.bo, T, m.cs);
@@ -6842,7 +6910,8 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         // (fused: GU and H hold the grouping tables and int8 rows, not floats)
                         // (the CPU's rows, the last rows_cpu of GU and H, are never written by the GPU: not checked)
                         const int64_t gpu_rows = T * K - rows_cpu;
-                        const int64_t bgu = fused_l || m.group_cap > 0 ? 0 : bad(m.GU, gpu_rows * 1280), bdm = bad(m.Dm, T * K * N),
+                        const int64_t bgu = fused_l || m.group_cap > 0 ? 0 : bad(m.GU, gpu_rows * 1280),
+                                      bdm = bad(m.Dm, (pf_dm_group() ? dm_rows((size_t) T, m.g->n_expert) : (int64_t) T * K) * N),
                                       bbo = bad(m.bo, T * N);
                         const int64_t bh = m.H && !fused_l && m.group_cap == 0 ? bad(m.H, gpu_rows * 640) : -1;   // (group scratch: the last range's rows)
                         static int64_t reported = -1;

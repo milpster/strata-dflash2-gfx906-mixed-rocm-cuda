@@ -118,6 +118,11 @@ void moe_shared_init(const float* shared, const float* sg, float* acc, int64_t T
 /// Dm[u_rows[j], :].  The sum runs in the group's row order, not moe_combine's k order (FP32 rounding only).
 void moe_scatter_add(const float* Dm, const int32_t* u_tok, const int32_t* u_off, const int32_t* u_rows,
                      const float* u_w, int64_t n_u, float* acc, void* stream);
+/// STRATA_PF_DM_GROUP (P4a): one expert group's rows [r0, r1) of a group-sized Dm added to acc[t, :] for every
+/// token whose pair falls in the range, in k order within the group (the shared term is in acc already).  One thread
+/// per (token, column), so no two threads write the same element; only the split into groups differs from moe_combine.
+void moe_group_add(const float* Dm, const int32_t* slot, const float* w, float* acc, int64_t T, int64_t r0,
+                   int64_t r1, void* stream);
 /// --peer-device's prompt share as sums: bo[t, :] = (sum over the k with slot[t, k] < rows_local of w[t, k] *
 /// D[slot[t, k], :], in k order) + peer[t, :] + shared[t, :] * sigmoid(sg[t]).  `peer` (the peer's per-token sums)
 /// may be mapped host memory.
