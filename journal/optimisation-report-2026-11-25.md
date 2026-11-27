@@ -490,7 +490,7 @@ promotion decision belongs to the operator, not to a measurement lane.
 | A6 | 58k measurement (`W8`) | **done** — 2 of 6 boots faulted with the env on, and a 13:39 spare rep (the same key re-run) also faulted, so A's claim sample stays **1** against B's **2**; mode **A** settled (§9, decision sheet) | — for a decision. **Updated 2026-11-27:** the cause is found and a fix exists but is not promoted, so every 58k boot still runs the pre-fix refill path (§9) |
 | A7 | `STRATA_EXPERT_I8=0` / `--no-trim-stage-weights` (`W6`, `W7`) | **done** — both knobs bind, and both favour B (§1 item 6) | — |
 | **A8** | **`STRATA_EXPERT_I8=0` on B at the SHORT shape** (rank 9) | **not run** — one boot; the knob already proved to bind under `W6`. It is the only measurement that separates the int8 kernels' share from the ~2.6 s of A's fixed charge they do not explain (§5), and it must include an **inter-turn leg** so the ~100-token continuation is covered, which W6's pp2k legs are not | prod down |
-| — | **the fault fix** (`2c0491368c` + `5f0ddfcd30`) | **two diagnostic windows on the fixed binary, 0 faults** — 24 cold reads over 8 boots, ≈3.5 % by chance (§9; `journal/fault-cause-2026-11-26.md` *Window 9*, *Window 10*) | the project's **~30-clean-read bar** (≈1.5 %), and a **guard-off interleaved staged-vs-direct A/B on a quiet box** for speed, which needs a pre-fix build for the direct arm (§9) |
+| — | **the fault fix** (`2c0491368c` + `5f0ddfcd30`) | **three diagnostic windows on the fixed binary, each 0 faults** — window 9 and 10 (guard on) and window 12 (guard off, `20261127-163000`), 12 cold reads each; kept separate and not pooled (§9; `journal/fault-cause-2026-11-26.md` *Window 9*, *Window 10*; `bench/fault-va/out/window12-analysis.md`) | the **~30-clean-read bar per window/class**, and an **interleaved staged-vs-direct A/B** (same build, clocks, box state) pending review/rehearsal — 256-token legs may EOS early; then the operator's promotion decision (§9) |
 | — | **W4 cells 3–4** | **done 2026-11-26** | — |
 | — | **W3s span pair** | **done, but no claim leg** — A r1 faulted, B r1 was refused by the gate | a re-run; it is a 58k boot, so it carries mode A's per-read risk (§9) unless the staged-fill fix is promoted first |
 | — | **restore-path instrumentation** | **not needed** — `STRATA_TRACE` already prints the decomposition (§3) | — |
@@ -502,8 +502,10 @@ boundary and the four pre-window conditions written out.
 
 ## 9. The fault: the staging path was compiled out on gfx906 (2026-11-27 — cause found)
 
-**Status: cause found, fix exists, nothing promoted.** The evidence for everything in this block
-lives in `journal/fault-cause-2026-11-26.md` (*Root cause*, *The fix*, *Window 9*, *Window 10*,
+**Status: cause found, fix exists, nothing promoted.** The clean windows **support** the staged
+fix; they are **not proof that every crash class is eradicated**, and the unresolved families are
+kept in the open list below. The evidence for everything in this block lives in
+`journal/fault-cause-2026-11-26.md` (*Root cause*, *The fix*, *Window 9*, *Window 10*,
 *Window 11*) and is
 **not duplicated here** — this section states the conclusion and points at it. What follows the
 divider is the 2026-11-26 record, kept as written so the trail stays legible, with its mechanism
@@ -540,46 +542,82 @@ failure and leaves the slot marked free; `queued_ring_parts` can return false mi
 pieces in flight and no event; and `fill_slot` (`expert_source.cpp:5599`, the R4 hit-admit decode
 fill) still copies directly from a `PoolLease` on a non-legacy stream, with 0 hits so far.
 
-### Evidence: two diagnostic windows, and what they are not
+### Evidence: three diagnostic windows, kept as three separate observations
 
-| window | path | cold reads | faults |
-|---|---|---|---|
-| 9 (staged blocking) | `bench/fault-va/out/diag/validation/20261127-014500.{md,json}` | 12 | **0** |
-| 10 (default queued, through the ring) | `bench/fault-va/out/diag/validation/20261127-032000.{md,json}` | 12 | **0** |
+| window | path | engine | cold reads | faults |
+|---|---|---|---|---|
+| 9 (guard on, staged blocking) | `bench/fault-va/out/diag/validation/20261127-014500.{md,json}` | `5241c3d1…` | 12 | **0** |
+| 10 (guard on, default queued ring) | `bench/fault-va/out/diag/validation/20261127-032000.{md,json}` | `20b86c87…` | 12 | **0** |
+| 12 (guard off, default staged path) | `bench/fault-va/out/diag/validation/20261127-163000.{md,json}` | `20b86c87…` | 12 | **0** |
 
-**24 cold reads across 8 boots, 0 faults**, every read `0 reused`, every boot `complete True`. At
-the **~13 %** per-read rate seen in this clock regime that is about **3.5 %** by chance
-(0.87²⁴ ≈ 0.035); reaching the project's **~30-read bar** would put it at about **1.5 %**. Window 10
+**Three windows, three 0/12 observations.** Every read was cold (`0 reused`), every boot
+`complete True` / `harness_rc 0`, and window 12 closed at 17:18:07 with 4/4 boots clean. Window 10
 ran the **default** queued path — 23,316 `queued_staged` fills per boot and zero ring notices — so
-the new default has been exercised, not only the switch. For scale, the same window type on the
+the new default has been exercised, not only the switch. Window 12 ran that same default with the
+guard **off**, so it carries no guard lines by construction (`bench/fault-va/out/window12-analysis.md`).
+
+**The counts are not pooled, and no probability is computed from them (corrected 2026-11-27).**
+Windows 9/10 and 12 are different guard/clock classes, and reads inside one boot share a pool, a
+cache state and a warm-up, so they are correlated rather than independent draws. An earlier version
+of this paragraph summed 24 reads and quoted "≈3.5 % by chance" (0.87²⁴); that arithmetic is
+**withdrawn** for both reasons, as is the "≈1.5 % at 30 reads" extrapolation. The project's
+~30-clean-read bar is still not met by any **single** window. For scale, the same window type on the
 pre-fix binary (window 8, guard on and the same switch) faulted once, 1 fault in 9 reads by the
 engine logs.
 
-These are **diagnostic windows, not measurement legs**, and they count **cold reads**, not boot
-events. Nothing about speed follows from them.
+These are **diagnostic windows, not measurement legs**. They count **cold reads**, not boot events,
+and they support the staged fix without proving that every crash class is eradicated (status line
+above, and the open list below).
 
 ### Speed is not established
 
-| configuration | read tps | min available | max swap |
-|---|---:|---:|---:|
-| guard off, direct copy (control arm, `20261126-212400`) | **212.7** | **11,550 MiB** | 2,785 MiB |
-| guard off, staged ring (window 11, `20261127-142500`) | **190.6** | **6,552 MiB** | 4,170 MiB |
+| configuration | engine | read tps | per-leg min available | max swap |
+|---|---|---:|---:|---:|
+| guard off, direct copy (historical control `20261126-212400`) | `083942f6…` | **212.7** | 11,550–12,080 MiB | 2,785 MiB |
+| guard off, default staged path (window 11, `20261127-142500`) | `20b86c87…` | **190.6** | 6,552 MiB | 4,170 MiB |
+| guard off, default staged path (window 12, `20261127-163000`) | `20b86c87…` | **263.5** | **8,237** MiB | **5,714 MiB** |
 
-−10.4 %, but the box had roughly half the free memory and about 50 % more swap when window 11 ran,
-so **a read penalty is not established** — the comparison is confounded by boot state. The fix's
-own cost is bounded by arithmetic (7,772 refills × 2,176,000 B ≈ 16.9 GB of extra host memcpy per
-58k read ≈ 1.7 s at 10 GB/s, under 1 % of a ~280 s read, plus ≈18.7 MiB pinned per cache), but that
-is a bound, not a measurement. **The test that would settle it:** an interleaved staged-vs-direct
-A/B with the guard off on a comparably quiet box; the fixed binary has no direct path, so the
-direct arm needs a pre-fix build.
+**No row-to-row comparison in that table is a speed result, in either direction.**
+
+* **The control's 212.7 is biased upward.** It is a mean of boot means, and its boot 2 faulted at
+  read 2: that boot fired two reads, only the first wrote a judge line (236.1), and the second has
+  no record. On clean boots only the control reads **204.96** (pooled boot means) or **208.07**
+  (per-read mean over its 10 good reads). 212.7 is kept for continuity with the earlier text; the
+  clean-boot figures are the fairer reference and the old figure is **not** silently replaced.
+* **Window 12 against that control is not a measured speedup and not a measured penalty.** The
+  windows differ in engine build (`20b86c87…` against `083942f6…`), in day and box state (no
+  `prereq0` snapshot exists for the control; W12's snapshots record non-engine RSS of 7.0–9.8 GiB
+  across its four boots), and in **clocks: no persisted artefact of either window records
+  sclk/mclk**, so equal clocks cannot be
+  shown from the records. The operator intended clocks to stay unchanged; that is intent, not
+  recorded telemetry. W12 also ran with **2.4–3.8 GiB less available system memory and 1.1–2.9 GiB
+  more swap** per leg than any control leg — the direction argues against the faster window being
+  memory-handicapped, but **no decomposition is claimed**, and the earlier phrase "part path cost,
+  part desktop" is withdrawn in the settled note. **Only per-leg driver memory is quoted here; idle
+  `/proc/meminfo` readings are never used**, since they are taken with no engine holding the pool.
+* **The copy-cost arithmetic is an estimate, not a bound.** 7,772 refills × 2,176,000 B ≈ 16.9 GB of
+  extra host memcpy per 58k read ≈ 1.7 s at an **assumed** 10 GB/s. That is an orientation figure:
+  it is **not** an established upper bound on pinning, ring, CPU or memory-state costs, and the
+  earlier "under 1 %" / "bounded by construction" phrasing is **withdrawn** as a claim.
+
+The settled analysis is `bench/fault-va/out/window12-analysis.md` (sha256 `1b862ea5…`), with its
+read-only commands and exit statuses in `bench/fault-va/out/window12-validation.log` (sha256
+`5dd76468…`).
+
+**What would settle speed:** an interleaved staged-vs-direct A/B — same build, same clocks, same box
+state, alternating boot by boot — which has **not** been run; it is pending review/rehearsal, and a
+256-token decode leg may still EOS early (W12's own reads generated 8–12 tokens, so it carries **no
+long TG claim**). The fixed binary has no direct path, so the direct arm needs a pre-fix build.
 
 ### Nothing is promoted, and what is still open
 
 **No promotion.** Production still runs the pre-fix tuple, and mode A (budget a spare rep) still
 governs every 58k measurement boot until the operator decides otherwise.
 
-* the **~30-read bar** (24 read so far) — about 10 more cold reads;
-* **speed at production settings** — the interleaved guard-off A/B above;
+* the **~30-clean-read bar**, counted per window and per class — no single window has more than
+  12, and the three windows are **not** summed;
+* **speed at production settings** — the interleaved staged-vs-direct A/B above, pending
+  review/rehearsal;
 * the two **pre-fix blocking-arm faults** (`0x7f9ed7bd2000`, `0x7f9f1d5f9000`) printed no
   `pool_base`, so their membership in the pool was never established; they remain unexplained;
 * the direct `fill_slot` copy (`expert_source.cpp:5599`) — 0 hits so far, so it is untested rather
@@ -862,6 +900,7 @@ then found the compiled-out staging path, so the call site is named, not inferre
 | contract constants, claim rule, TG floor | `bench/ab-v0210/rpcprof/port_ab_contract.py` |
 | the withdrawn `HSA_USERPTR` evidence (superseded as a fix) | `journal/userptr0-cold58k-2026-11-25.md` |
 | fault located in the 32 GiB pool, **its cause**, the fix, and windows 9–11 | `journal/fault-cause-2026-11-26.md` (*Root cause*, *The fix*, *Window 9*, *Window 10*, *Window 11*) |
+| window 12 diagnostic and its speed/memory analysis (settled note) | `bench/fault-va/out/window12-analysis.md`, `bench/fault-va/out/diag/validation/20261127-163000.{md,json}`, `bench/fault-va/out/window12-validation.log` |
 | short-shape and TTFT numbers re-derived from the records | `journal/report-verification-2026-11-26.md` |
 | window declarations and the measurement queue | `journal/measurement-queue-2026-11-26.md` |
 | W2b/W2t/W4/W5/W6/W7 window results | `journal/session-2026-11-26-overnight.md`, `journal/window-w4-w3s-2026-11-26.md` |
@@ -891,9 +930,13 @@ then found the compiled-out staging path, so the call site is named, not inferre
    path makes A's constant 3.3 s larger; the candidate is the missing int8 expert prompt kernels
    (§6 row 9b), it is unconfirmed static analysis, and W6's 6.5 % at pp2k against A's 19.4 % at the
    same shape says it cannot be the whole of it.
-5. **That the fault is fixed, or that the fix is free.** Two diagnostic windows on the staged-fill
-   binary are 24 clean cold reads over 8 boots, ≈3.5 % by chance at this clock regime's ~13 %
-   per-read rate — strong evidence, short of the project's ~30-read bar, and **not** a rate
-   comparison. The one guard-off speed comparison is confounded by boot state (190.6 tok/s at
-   6,552 MiB min available against 212.7 at 11,550 MiB), so **no speed claim** is made in either
-   direction. Nothing is promoted (§9).
+5. **That the fault is fixed, or that the fix is free.** Windows 9, 10 and 12 are three separate
+   0/12 cold-read observations on the staged binary (guard on, guard on, guard off). They support
+   the staged fix; they are **not** proof that every crash class is eradicated — the unresolved
+   families are listed in §9. They are not pooled, and no probability is computed from them: reads
+   in one boot are correlated, so the earlier "≈3.5 % by chance" arithmetic is withdrawn. Window 12
+   read at 263.5 tok/s against the historical control's 212.7, but that control is biased upward (a
+   fault-truncated boot 2), the two windows differ in build, day, box state and unrecorded clocks,
+   and W12 carries no long TG claim (8–12 generated tokens), so **no speed claim** is made in
+   either direction. The copy-cost figure is an estimate at an assumed 10 GB/s, **not** an upper
+   bound. Nothing is promoted (§9).
