@@ -909,14 +909,16 @@ window-check fix must therefore accept **N judge lines** for any multi-request r
 
 The engine judge lines are valid measurements, taken from each boot's preserved engine log:
 
-| arm / boot | cold 240k prefill | TG | continuation |
+| arm / boot | cold 240k prefill | TG (thinking segment) | continuation |
 |---|---|---|---|
 | staged b1 | **324.1 tok/s** (239,393 tokens, 0 reused, 514 generated) | 25.6 tok/s | 239,923 = **239,388 reused** + 535 read, 11.7 s, **45.7 tok/s**, 494 generated |
 | direct b1 | **319.9 tok/s** (239,393, 0 reused, 514) | 25.9 tok/s | 239,388 reused + 535 read, 11.7 s, **45.8 tok/s**, 494 generated |
 | staged b2 | **325.5 tok/s** (239,393, 0 reused, 514) | 24.5 tok/s | 239,388 reused + 535 read, 11.8 s, **45.3 tok/s**, 494 generated |
 
-514 + 494 = 1,008 generated per read, split across the thinking-capped request and its continuation; the two
-requests, not the total, are why the window carried two judge lines. No `non-finite` line appears in any of
+The TG column is the decode rate of the 514-token thinking segment (512 thinking + wrapping), **not** the
+answer: 25.6 tok/s is that segment, and the answer is the continuation — 494 tokens at about **25.1 tok/s**
+(25.3 and 24.3 on the other two boots). 514 + 494 = 1,008 generated per read, split across the thinking-capped
+request and its continuation; the two requests, not the total, are why the window carried two judge lines. No `non-finite` line appears in any of
 them. The continuation line is the KV-reusing inter-turn measurement the earlier attribution
 was missing.
 
