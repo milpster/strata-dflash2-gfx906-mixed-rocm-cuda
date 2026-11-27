@@ -4014,6 +4014,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                 seq_start[(size_t) l] = seq.size();
                 if (ps_on) m.pp->pseq_start[(size_t) l] = m.pp->pseq.size();
                 if (kva_skips_layer(l)) continue;   // no transfer for a layer whose MoE half is skipped
+                std::vector<int64_t> warm_here;   // P3: this layer's file-tier experts, for the warmer
                 for (int32_t e = 0; e < m.g->n_expert; ++e) {
                     if (m.host_res && m.cache && m.host_res[(size_t) l * m.g->n_expert + e] >= 0) continue;
                     if (m.pp && m.pp->peer && m.pp->peer->has(l, e)) continue;   // multi-GPU: computed on (or read from) the peer
@@ -4052,6 +4053,25 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         }
                     }
                     seq.push_back({(int32_t) l, e, b, job});
+                    warm_here.push_back(e);
+                }
+                // P3 (plan 2026-11-27): the streamed walk gets the routed-only walk's one-layer read-ahead (the same
+                // block at the non-stream walk below).  Layer l's file-tier experts and the previous chunk's list for
+                // l+1 go to the warmer while the issuer copies, so the tail's page-cache miss becomes read-ahead.
+                // The warmer exists only under STRATA_PREFILL_WARM=1 (opt-in): unset, this block is skipped and the
+                // streamed walk is byte-identical to before.
+                if (m.warmer) {
+                    m.warm_prev[(size_t) l] = warm_here;
+                    m.warmer->submit(l, std::move(warm_here));
+                    if (l + 1 < g.n_layers) {
+                        std::vector<int64_t> nxt;
+                        for (int64_t e : m.warm_prev[(size_t) (l + 1)]) {
+                            if (m.host_res && m.cache && m.host_res[(size_t) (l + 1) * m.g->n_expert + e] >= 0) continue;
+                            if (m.src->pinned(l + 1, (int32_t) e) && !m.src->transient(l + 1, (int32_t) e)) continue;
+                            nxt.push_back(e);
+                        }
+                        m.warmer->submit(l + 1, std::move(nxt));
+                    }
                 }
             }
             for (int64_t l = LE; l <= g.n_layers; ++l) {
