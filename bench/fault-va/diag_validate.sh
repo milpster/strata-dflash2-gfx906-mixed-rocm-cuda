@@ -727,7 +727,10 @@ def cmd_report(args):
     elif failed:
         md.append("- **FAILED** - %d boot(s) had lost evidence or a harness error." % len(failed))
     elif total_faults == 0:
-        md.append("- **No fault observed** in %d cold read(s) (guard off)." % total_reads)
+        guard_text = ("guard on, STRATA_PTR_GUARD=1" if args.guard == "on"
+                      else "guard off")
+        md.append("- **No fault observed** in %d cold read(s) (%s)."
+                  % (total_reads, guard_text))
     else:
         md.append("- **%d fault(s)** in %d cold read(s)." % (total_faults, total_reads))
     md.append("")
@@ -943,7 +946,7 @@ for ((k = 1; k <= BOOTS; k++)); do
     die 2 "diag_boot.sh rejected the run flags (exit 2). The run is stopped: a flag is never dropped. See $log"
   fi
   if ((rc == 4)); then
-    say "  the harness reports an arming failure (exit 4) although --guard off was requested; see $log"
+    say "  the harness reports an arming failure (exit 4) although --guard $GUARD was requested; see $log"
   fi
   if ((rc != 0 && rc != 3)); then
     HARNESS_ERROR=1

@@ -440,6 +440,8 @@ check "the default guard run exits 0" 0 "$gdef_rc"
 check_contains "the default still passes --guard off" "--guard off" "$gdef_out"
 check "the default summary records guard off" "off" \
   "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["guard"])' "$GDEF/diag/validation/gdefcase.json" 2>/dev/null)"
+check_contains "a --guard off run's no-fault verdict says guard off" \
+  "cold read(s) (guard off)" "$(cat "$GDEF/diag/validation/gdefcase.md" 2>/dev/null)"
 
 GONRUN=$ROOT/guardonrun
 mkdir -p "$GONRUN"
@@ -451,6 +453,35 @@ gonrun_out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOM
 check_contains "the executed command carries --guard on" "--guard on" "$gonrun_out"
 check "the on run summary records guard on" "on" \
   "$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["guard"])' "$GONRUN/diag/validation/gonrun.json" 2>/dev/null)"
+check_contains "a --guard on run's no-fault verdict says guard on" \
+  "No fault observed" "$(cat "$GONRUN/diag/validation/gonrun.md" 2>/dev/null)"
+check_contains "a --guard on run's verdict names STRATA_PTR_GUARD=1" \
+  "(guard on, STRATA_PTR_GUARD=1)" "$(cat "$GONRUN/diag/validation/gonrun.md" 2>/dev/null)"
+if grep -q "guard off" "$GONRUN/diag/validation/gonrun.md" 2>/dev/null; then
+  say "FAIL  a --guard on summary still says guard off"
+  fail=$((fail + 1))
+else
+  say "PASS  a --guard on summary never says guard off"
+  pass=$((pass + 1))
+fi
+
+# --------------------------------------------------------------- 8d. exit 4 names the guard that was asked for
+G4=$ROOT/guard4_stub.sh
+cat > "$G4" <<'G4_STUB'
+#!/usr/bin/env bash
+mkdir -p "#{FAULT_VA_DIAG_ROOT}/logs"
+printf '[00:00:00] guard absent\n'
+exit 4
+G4_STUB
+chmod +x "$G4"
+G4R=$ROOT/guard4
+mkdir -p "$G4R"
+g4_out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$G4R/diag" FAULT_VA_DIAG_BOOT="$G4" \
+  bash "$SUT" --run --boots 1 --reads 4 --guard on --run-stamp g4case --skip-quiet 2>&1)
+g4_rc=$?
+check "an exit-4 harness stops the run with exit 1" 1 "$g4_rc"
+check_contains "the exit-4 message names --guard on" "although --guard on was requested" "$g4_out"
 
 # --------------------------------------------------------------- 9. dry run
 DRY=$ROOT/dry
