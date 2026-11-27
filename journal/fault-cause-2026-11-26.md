@@ -860,8 +860,9 @@ independent review. Nothing is promoted and nothing is pushed.
 ## Promotion: prod now serves the staged-fix engine (operator order, 2026-11-27 20:19-20:27)
 
 Armed at commit `e46cc7c6fe`: `run/staged-fix-pin/` (engine `20b86c87…` as `strata-engine` and
-`rpcw-hip/strata`, helper `9d16742d…`), config `prod-config-staged-fix-20261127.json` (the validated W8-A
-tuple: reserves 256/192, budget 36,864, spill off, fill 7000, slots 4600), and `PROMOTION-PLAN.md`. Booted
+`rpcw-hip/strata`, helper `9d16742d…` run with `--fill-mib 7000`, the helper log's `fill-mib cap 7000`),
+config `prod-config-staged-fix-20261127.json` (the validated W8-A tuple: reserves 256/192, budget 36,864,
+spill off, slots 4600), and `PROMOTION-PLAN.md`. Booted
 through the prod launcher (`launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` with `STRATA_PROD_BIN`,
 `STRATA_PROD_CONFIG`, `STRATA_PROD_WORK`).
 
@@ -873,14 +874,24 @@ Verified from `logs/engine-prod-staged-fix.log`, `logs/prod-swift15-…-2126895.
 | pool and KV | `STRATA_RAM_BUDGET_MIB=36864: outside_owned=4294967296 pool_bytes=34359738368 store open`; `--kv-resident-mib 4096: … resident 262144 of 262144 asked cells (3.1 GiB)` |
 | cache | `expert cache auto: … -> 3699 slots` then `pre-filled 4951 of 4951 slots from the profile in 10.0 s (982 MB/s); slot 0 verified` |
 | helper | `listening` on both channels; `fill preflight: device free 7569 MiB of 7842 MiB`; `filled 3655 slots (6.83 GiB)`; `fill stopped: fill-mib; device free now 567 MiB of 7842 MiB` |
-| a real completion | through :8009 returned exactly `promotion-probe-ok` (parent check); the engine's judge line for it reads `prompt 102 tokens = 55 reused + 47 read in 1058 ms (44.4 tok/s), 5 generated in 864 ms (5.8 tok/s)` |
+| a real completion | through :8009 returned exactly `promotion-probe-ok` — **parent-attested only**: no readable log carries that text, and the citable artefact is the judge line; the engine's judge line for it reads `prompt 102 tokens = 55 reused + 47 read in 1058 ms (44.4 tok/s), 5 generated in 864 ms (5.8 tok/s)` |
 | token health | **0** `non-finite`/`#879` lines across all three logs |
 | recorded | `bench/fault-va/out/diag/ENGINE-PIN.txt` line 107, the parent's promotion line at 20:2x |
 
 **Honest scope.** The promoted engine is the helper-ipc-diet fork lineage, **not** the 0.2.18 port build prod
-served before. The project's ~30-clean-read bar was **not** met: 48 clean cold 58k reads, 2 clean 240k legs and
-this promotion boot are the evidence. The two pre-fix unguarded faults and the boot-stage faults remain
-unexplained and uncovered. Nothing was pushed to the fork.
+served before. The project's ~30-clean-read bar was **not** met, and no single class of clean read reaches 30:
+
+| window | clean cold 58k reads | engine | guard |
+|---|---:|---|---|
+| 9 | 12 | `5241c3d1…` | on, staged blocking |
+| 10 | 12 | `20b86c87…` | on, default ring |
+| 11 | 12 | `20b86c87…` | off |
+| 12 | 12 | `20b86c87…` | off |
+
+Those **48 observations** are listed as observations only — they are **not** a denominator, a rate or a
+probability, and they are not pooled across engines, guard states or clock regimes. Alongside them: **2 staged
+240k legs (plus the pre-fix direct leg)**, and this promotion boot. The two pre-fix unguarded faults and the
+boot-stage faults remain unexplained and uncovered. Nothing was pushed to the fork.
 
 ## The practical 240k + 1024 A/B closed INCOMPLETE (2026-11-27 19:31, `tg-ab/20261127-193112`)
 
@@ -890,9 +901,11 @@ b2); **boot 4 (direct b2) was refused by the preflight's disk gate** — `cache 
 directories removed.
 
 **Every read was rejected by the harness's own window check** — `2 judge lines in this read's engine-log window
-(want exactly 1)` — so **0 pairs formed**. The cause is a harness defect, not an engine fault: the practical
-mode's 1024tg is **two requests per read**, the cold 240k plus a KV-reusing continuation, and the window check
-was written for the one-request shape. A fix is queued.
+(want exactly 1)` — so **0 pairs formed**. The cause is a harness defect, not an engine fault: the boot log
+(`bench/fault-va/out/tg-ab/boots/20261127-193112-staged-b1/logs/W8-A-pp-r0-boot.log:17`) records "thinking
+capped at 512 of max_tokens 1024 to leave room for the answer (budget 2000)", so the **thinking cap** splits one
+read into two requests — 514 generated for the cold 240k, then a KV-reusing answer continuation. The queued
+window-check fix must therefore accept **N judge lines** for any multi-request read, not exactly one.
 
 The engine judge lines are valid measurements, taken from each boot's preserved engine log:
 
@@ -902,8 +915,9 @@ The engine judge lines are valid measurements, taken from each boot's preserved 
 | direct b1 | **319.9 tok/s** (239,393, 0 reused, 514) | 25.9 tok/s | 239,388 reused + 535 read, 11.7 s, **45.8 tok/s**, 494 generated |
 | staged b2 | **325.5 tok/s** (239,393, 0 reused, 514) | 24.5 tok/s | 239,388 reused + 535 read, 11.8 s, **45.3 tok/s**, 494 generated |
 
-514 + 494 = 1,008 generated per read, which is why the window carried two judge lines. No `non-finite` line
-appears in any of them. The continuation line is the KV-reusing inter-turn measurement the earlier attribution
+514 + 494 = 1,008 generated per read, split across the thinking-capped request and its continuation; the two
+requests, not the total, are why the window carried two judge lines. No `non-finite` line appears in any of
+them. The continuation line is the KV-reusing inter-turn measurement the earlier attribution
 was missing.
 
 **What the A/B did not deliver:** its own paired comparison. The price therefore rests on the parent-extracted
