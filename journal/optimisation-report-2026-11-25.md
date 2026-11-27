@@ -3,7 +3,10 @@
 **Status:** draft. Corrected after an adversarial review, after the W4 2×2 completed on
 2026-11-26, and after both headline numbers were re-derived from the records. Every claim is
 either cited to a log/record or labelled as unconfirmed static analysis, and §8 states what each
-remaining item waits on.
+remaining item waits on. **Updated 2026-11-27:** the GPU fault's cause is found and a fix exists,
+but it is diagnostic-only and **not promoted**; §9 is rewritten around
+`journal/fault-cause-2026-11-26.md` and keeps its earlier fault models only as marked history.
+§1 now ends with a metric-by-metric attribution.
 
 Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run/fsclamp-bin`)
 + helper `9d16742d` + server tree `v0215`. **B** = upstream 0.2.18 port engine 0.1.64
@@ -112,13 +115,19 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
    locates it on one step: `read N tokens (batched)` takes **6,162/6,073 ms on A against
    2,764/2,657 ms on B**, while windows (~100–200 ms) and checkpoint save (0–9 ms) are noise.
    **But N is 94 and 113, not 2,052** — 2,052 is the *reused* count, and the earlier text read the
-   reused count as the read count. Fitting every batched read in the four legs (24 reads, three
-   sizes) separates a constant from a per-token term:
+   reused count as the read count. Fitting every batched read in the four legs (12 per arm, three
+   sizes; 24 is both arms) separates a constant from a per-token term:
 
    | arm | fit: ms = fixed + k × tokens (n = 6 reads: the four `r1`/`r2` legs) | at 94 tok | at 2,052 tok |
    |---|---|---|---|
    | A | **5,062 + 10.37** × tokens | 6,037 | 26,358 |
    | B | **1,687 + 9.93** × tokens | 2,620 | 22,055 |
+
+   **Both fits, stated once (2026-11-27).** The table above is the two-reps-per-arm fit (n = 6 per
+   arm). §3's fit uses **all 12** batched reads per arm — four at each of 94, 113 and 2,052 tokens,
+   counted in `logs/W2t-*.engine.log` — and gives **5,043 + 10.38** and **1,749 + 9.90**, i.e.
+   **3,294 ms** of fixed charge. The two agree on the shape; the **12-read fit is the operative
+   one**, and it is what §3, §6 row 9 and the TTFT closure use.
 
    So A pays **~3.4 s more of fixed cost** and only **0.44 ms/token** more (4.4 %). The fixed term is
    **~78 % of the A−B gap at 2,052 tokens and ~99 % of it at 94**. Two honest limits on that
@@ -150,12 +159,32 @@ Arms. **A** = fork engine 0.1.57 (binary `4b8251e9`, tree tip `564e1dbbea`, `run
    exactly: **3,294 ms fixed + 0.48 ms × 2,057 = 4.28 s**, against W2t's measured turn-1 gap of
    28.76 − 24.40 = **4.36 s**.
 
+### Attribution, metric by metric (added 2026-11-27)
+
+What the recorded windows attribute, and what they do not. No figure here is new; each is the
+one already measured in §1–§5, with the window that produced it.
+
+| metric | attribution | evidence | not established — and the measurement that would close it |
+|---|---|---|---|
+| **144k prefill** | **no arm effect** — the delta is inside A's own spread | W5, 4 claims per arm scheduled (A `r4` lost to a fault) in a 1.9–2.2 GiB band: −1.91 % against 2.07 % (§1 item 2, `journal/session-2026-11-26-overnight.md`) | nothing, for the arm question. **How B's internally-measured advantages (int8 7.5 %, trim ~11 %, §1 item 6) coexist with a null arm delta is not established**: they are B-against-B deltas and are not additive. One cell with both knobs switched on B, in one band, would price the pair; A cannot take B's kernels, so an arm sum stays unverifiable |
+| **short prefill (pp2k/pp8k)** | B reads faster in **every** leg (≈84/182 against A's ≈72/161) | W2b + W2, §6 row 5; counts unequal (A=4, B=3) so the runner prints no delta | a **claimable** delta and its mechanism: one boot of `STRATA_EXPERT_I8=0` on B at the short shape (§6 row 9 / §8 A8), plus `STRATA_PREFILL_TIMING=1` on A (§6 row 9b) |
+| **TTFT, turn 1** | **B faster**, and the mechanism is located: a **fixed charge per prefill run**, not a slower re-read | **−32.40 %** at 2 v 2, W2b r3/r4: A 23.16 s against B 15.66 s (23.14–23.18 / 15.64–15.67); W2t's own 3 v 3 gap −15.1 % (28.72 against 24.40). 3,294 + 0.48 × 2,057 = 4.28 s against 4.36 s measured (§1 item 7) | **which kernel path** makes A's constant ~3.3 s larger — §6 row 9b, unconfirmed static analysis. W6 bounds the missing int8 kernels at ~40 % of it and has no ~100-token shape |
+| **inter-turn (~100-token continuation)** | same fixed charge as TTFT: the fresh suffix's batched read, A 6.16/6.07 s against B 2.76/2.66 s | W2t `STRATA_TRACE`; client-side A 7.46/7.19 s against B 3.83/3.92 s (§3) | the **short-chunk share specifically**: W6's 6.5 % was measured at pp2k, not at the ~100-token continuation this metric is. The same short-shape boot (A8) with an inter-turn leg is the missing cell |
+| **TG / decode** | **not attributable.** Every W2 decode figure is 512–545 generated tokens against the contract's 1,000-token floor (§7), and W4's pairing signal (30.05/24.75 against 25.5/21.45 on requests 0/1) is at 162–545 tokens, not a TG rate | W4 2×2 (§1 item 1); W8 at 58k is **A n=1** (1,201 at 24.7–24.8) against **B n=2** (1,538 at 27.8–27.9), §6 row 3 | **one more A claim rep at 58k with `max_tokens 2048`**, to reach 2 v 2 at ≥1,000 generated tokens. A **256-token decode comparison** would describe the per-token split at equal work, but at 256 tokens it is even further below the floor and can never become a TG claim |
+| **the pairing (server) effect** | A's engine loses **~15 %** of decode under B's server and B's engine barely notices; the allocator accounts for **~20–32 %** of it | W4 cross cells at swap 0, arena boot (§1 item 1) | the **remaining ~10 %**: one boot of the same W4 cell with the next candidate (server-side per-token work), §6 row 10 |
+
 ---
 
-## 2. Every cold 144k prefill leg measured (ten, incl. both W4 reps)
+## 2. The cold 144k prefill legs of W2 and W4 (ten, incl. both W4 reps)
 
 Cold means `0 reused` on the judge line. Rate is the engine's own
 `prompt 143893 tokens = 0 reused + 143893 read in N ms` figure.
+
+**Scope note, added 2026-11-27.** This table is the W2+W4 family only. W5's 144k claims
+(03:14–04:48) and the W6/W7 144k legs (05:54–07:25) are **not** added to it — the report's own
+rule is that absolute rates are comparable only inside one session and swap band, so those legs
+are quoted inside their own windows (§1 items 2 and 6). The heading used to read "every cold 144k
+prefill leg measured", which stopped being true once W5 and W6/W7 ran.
 
 | leg | engine | server | prefill tok/s | max swap MiB | min avail MiB |
 |---|---|---|---|---|---|
@@ -202,7 +231,7 @@ one swap band. Any future leg must report `max_swap_used_mib` beside its rate, a
 
 ---
 
-## 3. The inter-turn gap: measured cost, unexplained mechanism
+## 3. The inter-turn gap: a fixed charge per prefill run, not a re-read (corrected 2026-11-26)
 
 Same three-turn shape, same conversation, both arms. **Both arms park and both evict at the
 same 512 MiB ceiling** (`dropped 1 parked conversation to the disk tier`, A `:121`, B `:128`);
@@ -210,7 +239,7 @@ each leg evicts twice (`evictions=2`).
 
 | turn | A (`W2-A-sht-r1`) | B (`W2-B-sht-r2`) |
 |---|---|---|
-| re-read after the drop | `2052 reused + 99 read in 6865 ms (14.4 tok/s)` `:124` | `2052 reused + 99 read in 3382 ms (29.3 tok/s)` `:124` |
+| read after the drop | `2052 reused + 99 read in 6865 ms (14.4 tok/s)` `:124` | `2052 reused + 99 read in 3382 ms (29.3 tok/s)` `:124` |
 | next turn | `2052 reused + 118 read in 6714 ms (17.6 tok/s)` `:128` | `2052 reused + 118 read in 3685 ms (32.0 tok/s)` `:131` |
 
 Inter-turn mean over turns 2–3: **A 6.904 s, B 3.577 s** (`journal/w2-window-2026-11-24.md`).
@@ -237,7 +266,10 @@ the fresh suffix. That step is 6,162/6,073 ms on A against 2,764/2,657 ms on B.
 
 **The gap is a constant, not a rate.** The trace prints the number of tokens that step read, and it
 is **94 and 113**, not 2,052: 2,052 is the *reused* count on the `prompt … = 2052 reused + 99 read`
-line that follows. Fitting all 24 batched reads in the four legs (three sizes: ~94, 113, 2,052):
+line that follows. **Corrected 2026-11-27:** the fit below uses **12 batched reads per arm** — four
+at each of 94, 113 and 2,052 tokens, counted in `logs/W2t-*.engine.log` (12 per arm; 24 is both
+arms together, which an earlier version of this sentence wrongly called the fit's sample). Fitting
+them:
 
 | arm | fit ms = fixed + k × tokens | at 94 tok | at 2,052 tok | per-token, k |
 |---|---|---|---|---|
@@ -281,17 +313,27 @@ what Linux swaps on a box whose worst leg already used 8 GiB. Any such trial mus
 | 5 v 5 | 0.008 | **only here** can a claim be confirmatory |
 
 Three boots per arm **cannot** produce a confirmatory result. What they can do is narrow the
-range, which is what the short shapes need: B is n=1 on pp2k, pp8k and ttft3 because
-`W2-B-sht-r1` died on a kernel ring timeout and GPU reset (`exit code -7`).
+range, which is what the short shapes need: at W2, B was n=1 on pp2k, pp8k and ttft3 because
+`W2-B-sht-r1` died on a kernel ring timeout and GPU reset (`exit code -7`). **Superseded
+2026-11-27:** W2b added B `r3`/`r4`, so B is now n=3 on pp2k and pp8k and ttft3 is 2 v 2
+(§6 row 5; `bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W2b-B-sht-r3/`,
+`bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W2b-B-sht-r4/`).
 
 **One caveat on the ttft3 figures specifically, found while wiring a runner for them:** every
 `ttft3` record in W2 carries `engine_sha256: None`, while its pp2k/pp8k siblings carry the
 engine sha. The harness does not fail such a record — `engine_identity_problems()`
 (`port_ab_legs.py:757-759`) calls it "informational only … a weaker record, not a failed one",
 so historical windows are not retro-failed — but it does mean the 20.849 s vs 14.601 s and the
-6.904 s vs 3.577 s are **unattributed to an engine**. They are a property of the pair and of the
+6.904 s vs 3.577 s were **unattributed to an engine**. They are a property of the pair and of the
 boot's own log, nothing stronger. A future ttft3 delta needs new boots, which is exactly what the
 `W2t` window provides.
+
+**Closed 2026-11-27: the new boots did carry the sha.** Every `ttft3` record in `W2t` and `W2b`
+names its engine — `4b8251e9…` on arm A and `15d330ea…` on arm B (for example
+`bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W2t-A-sht-r0/A-ttft3.json`,
+`bench/ab-v0210/rpcprof/out/port-ab-20261123/records/W2b-B-sht-r3/B-ttft3.json`). So §1 item 7's 23.16 s
+against 15.66 s and 28.72 s against 24.40 s **are** attributed to an engine; only W2's own
+sha-less ttft3 rows stay a property of the pair, and they are history here.
 
 ---
 
@@ -340,10 +382,18 @@ shape**, so it cannot bound the short-chunk share, and its legs carry no `strata
 the fixed term cannot be read off them directly — the separating measurement is `STRATA_EXPERT_I8=0`
 on B at the *short* shape, where the fixed term is 99 % of the gap instead of 77 %.
 
-**And the two axes predict the wrong sign anyway.** B has better coverage (52.0 % → 60.4 %) and
-more resident experts, so both axes predict B ≥ A at long context — yet B does not win there.
-Neither axis explains a long-context deficit. The 144k-specific candidates that remain are the
-own-int8 per-layer host work and group planning, the helper binary, and memory state.
+**Corrected 2026-11-27: there is no long-context deficit left to explain, and the two axis deltas
+do not add up to a prediction.** W5 then measured the arm comparison properly — 4 claims/arm in a
+1.9–2.2 GiB band, −1.91 % against A's own 2.07 % spread (§1 item 2) — so "B does not win there" is
+now "neither arm wins there", and the 144k-specific candidates listed here (own-int8 per-layer
+host work and group planning, the helper binary, memory state) have nothing left to explain.
+
+What the two axes *do* say is narrower than the sentence they replaced. W6 and W7 are **B
+against B**: switching B's int8 kernels off costs 7.5 % at 144k, and giving B A's dense residency
+costs ~11 %. Both are B-internal worths, measured in the same 2.2 GiB band as W5's B claims. They
+are not additive, and no cell puts both knobs on B beside A, so **no measurement decomposes the
+absent arm delta into these axes** — that sum is not a decomposition, and treating it as one
+would be a finding this report does not have.
 
 ### Where the prefill time actually goes (`STRATA_ENGINE_SPANS=1`, 2026-11-26)
 
@@ -390,8 +440,8 @@ Three conclusions, and they remove three earlier suspects:
 | # | Action | Why | Cost | Decides |
 |---|---|---|---|---|
 | 1 | ~~Test `MALLOC_ARENA_MAX`~~ **done — one contributor, not the cause** | arena=8 recovered only ~20–32 % of the −15.1 % decode gap (26.4 / 22.2 / 26.3 against 25.5 / 21.1–21.8 / 24.9–25.6) | done, one boot | the remaining ~10 % is **not** the allocator: the next candidates are the port server's own per-token work and its interaction with a foreign helper's engine, neither measured |
-| 2 | ~~Run one ttft3 pair with `STRATA_TRACE=1`~~ **done 2026-11-26** | the gap is the per-turn batched re-read: A 6.16/6.07 s against B 2.76/2.66 s, i.e. ~2.2× on one step, with checkpoints and windows negligible | done | **the next question is why A's re-read is 2.2× slower** — a prefix re-read of the same 2,052 tokens; the candidates are the same class as §1's pairing effect (server-side per-token work), not the parking path |
-| 3 | **A `max_tokens 2048` leg** — **done 2026-11-26; the sample is A=1, B=2 and the spare rep was spent** | | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule. The 2,048 cap works — B generated **1,538 tokens at 27.8–27.9 tok/s** on two claim reps, A **1,201 at 24.7–24.8** on one. A's second rep faulted, and so did the spare re-run at 13:39, so **2 v 2 was not reached within the budgeted spares**. W8's own claim note already says its rate is descriptive at n=2 | done | whether an A−B TG delta exists at 58k needs more boots, and each attempt is void at mode A's measured rate (10 in 55 cold 58k reads ≈ 18 %, §9) |
+| 2 | ~~Run one ttft3 pair with `STRATA_TRACE=1`~~ **done 2026-11-26** | the gap is the batched **fresh-suffix** read: A 6.16/6.07 s against B 2.76/2.66 s, with checkpoints and windows negligible. The ~2.2× ratio on that step is real but is a ratio of largely constant costs, not a re-read (§3) | done | **the gap is a fixed charge, not a rate** — A 5,043 + 10.38 × tokens against B 1,749 + 9.90 (§3). The earlier "A re-reads the prefix 2.2× slower" is **withdrawn**: the trace's read is the 94-token fresh suffix and both arms report `2052 reused`. The next question is **which kernel path** makes A's constant ~3.3 s larger (§6 row 9b) |
+| 3 | **A `max_tokens 2048` leg** — **done 2026-11-26; the sample is A=1, B=2 and the spare rep was spent** | 6 of 12 W2 legs produced **no TG number at all**: thinking is capped at 512 by the answer-room rule. The 2,048 cap works — B generated **1,538 tokens at 27.8–27.9 tok/s** on two claim reps, A **1,201 at 24.7–24.8** on one. A's second rep faulted, and so did the spare re-run at 13:39, so **2 v 2 was not reached within the budgeted spares**. W8's own claim note already says its rate is descriptive at n=2 | done | whether an A−B TG delta exists at 58k needs more boots, and each attempt is void at mode A's measured rate (10 in 55 cold 58k reads ≈ 18 %, §9) — **the missing measurement is one A claim rep with `max_tokens 2048`**. Both engines here are the pre-fix binary; the fixed binary (§9) is **not promoted**, so a 58k boot still runs the pre-fix refill path |
 | 4 | ~~Establish the 144k noise floor~~ **done 2026-11-26 (W5)** | 4 claims/arm interleaved in a 1.9–2.2 GiB band: A 256.20 (spread 2.07 %), B 251.30 (1.27 %), delta −1.91 % **inside A's noise** | done | **no arm effect at 144k**, and both arms are ~20 % below W2's rates at *lower* swap — so the box/session state, not memory, sets the absolute level |
 | 5 | ~~3 more B short boots~~ **done 2026-11-26 (W2b)** | B is now n=3 on pp2k/pp8k and 2 v 2 on ttft3, interleaved with A in one session. **ttft3 is the one equal-count shape: A 23.16 s against B 15.66 s, −32.40 %**, with ranges 23.14–23.18 and 15.64–15.67 — the tightest and largest effect in the whole dataset. pp2k/pp8k read B faster (≈84/182 against A's ≈72/161) but their counts are unequal (A=4, B=3) because one B boot was killed by a GPU reset, so the runner refuses to print a delta there | done | **B's short-shape and TTFT advantage is real and reproducible**; the pp2k/pp8k *sizes* remain descriptive |
 | 6 | ~~`STRATA_EXPERT_I8=0` on B~~ **done 2026-11-26 (W6, `--check` PASS)** | the knob bound — the boot line changed from `48 of 48 layers on the int8 kernels` to `48 of 48 layers on the FP16 path` — and the FP16 fallback costs **pp2k −6.5 %, pp8k −2.3 %, dec144k −7.5 %** against B's normal int8 path | done | **B's own int8 kernels are genuinely faster than the FP16 path**, by 2–7.5 % depending on shape. So the kernel axis is real and in B's favour, and it does not explain A's advantage anywhere |
@@ -419,27 +469,30 @@ Three conclusions, and they remove three earlier suspects:
 | Read the trace's read count as the reused count | `read 94 tokens (batched)` is the **fresh suffix**; `2052` is the *reused* count on the following line. Treating 2,052 as the read produced a "2.2× re-read" claim that the fixed+linear fit refutes — the per-token cost differs by 4.6 % |
 | Attribute the A−B gap to the KV/prefix or a cache restore | the prefix is never re-read (`2052 reused` on both arms); no W2 log carries a conversation-cache restore line, and the cost sits on the fresh suffix's prefill |
 | Re-open THP, mlock or relief re-ranking | all three retracted with evidence (`journal/fault-investigation-corrections-2026-11-24.md`) |
-| Keep hunting the permission fault | `HSA_USERPTR_FOR_PAGED_MEM=0` was promoted on 2026-11-25 on **10/10 clean cold 58k boots** against a 4-in-9 baseline (P=0.003), `b7d46f9f80` — but that evidence is **ten reads inside one boot**, which the competing models predict at 86 % vs 31 % and which therefore separates nothing (§9). At boot level the env shows **no demonstrated 58k benefit**: 2 of 6 boots faulted with it, 4 of 19 without, Fisher p ≈ 0.6. It was withdrawn as **insufficiently evidenced as a fix**, not as harmful. The settled plan is mode **A** — budget a spare rep — so there is no env hunt left to run (`journal/decision-58k-first-touch-2026-11-26.md`) |
+| Keep hunting the permission fault **as an env problem** | **Cause found 2026-11-27; the env is not it.** On this gfx906 build the pinned-staging path was compiled out, so expert refills copied straight from the RAM pool; the fix stages them through pinned memory and a pinned ring (§9, `journal/fault-cause-2026-11-26.md` *Root cause*, *The fix*). **Superseding the history in this row:** `HSA_USERPTR_FOR_PAGED_MEM=0` was verified present in the engine's own environ in every guarded run that recorded it (windows 1, 2, 4, 5, 6, same file), and the GPU still faulted on pool memory with it set (window 4), so it is neither the fix nor a mitigation, and the `b7d46f9f80` promotion is superseded rather than merely under-evidenced. The earlier withdrawal text stays as written: it was promoted on **10/10 clean cold 58k boots** against a 4-in-9 baseline (P=0.003), that evidence was **ten reads inside one boot** and separates nothing, and at boot level there was no demonstrated benefit (2 of 6 boots faulted with it, 4 of 19 without, Fisher p ≈ 0.6) |
 
 ---
 
 ## 8. State of every item — what is ready, and what it waits on
 
 Everything below needs the GPU to itself, which means **prod down**. Nothing here waits on code
-any more, except where the "waits on" column says so.
+any more, except where the "waits on" column says so — with one new exception added 2026-11-27: the
+fault fix exists as code (`2c0491368c` + `5f0ddfcd30`) but **no promotion has been made**, and the
+promotion decision belongs to the operator, not to a measurement lane.
 
 | # | Item | State | Waits on |
 |---|---|---|---|
 | A1 | `MALLOC_ARENA_MAX=8` (rank 1) | **done 2026-11-26** — recovers ~20–32 % of the decode gap, so it is one contributor, not the cause (§1 item 1) | — |
 | A2 | ttft3 with `STRATA_TRACE=1` (`W2t`) | **done 2026-11-26** — the gap is the batched read, and its fixed term is 3,294 ms per run (§3) | — |
-| A3 | TG at 2,048 tokens (`W3t`) | **done** — the cap reaches 2,048 and the floor is clear; the claim sample was lost to a fault (§6 row 3) | another 58k boot if a 2 v 2 claim TG rate is wanted |
+| A3 | TG at 2,048 tokens (`W3t`) | **done** — the cap reaches 2,048 and the floor is clear; the claim sample was lost to a fault (§6 row 3) | **one more A claim rep at 58k** with `max_tokens 2048` if a 2 v 2 TG rate is wanted; on the un-promoted binary it still carries mode A's per-read risk |
 | A4 | 144k noise floor (`W5`) | **done** — no arm effect, 1.9–2.2 GiB band (§1 item 2) | — |
 | A5 | B short shapes to n=3 (`W2b`) | **done** — ttft3 at 2 v 2, −32.40 % (§1 item 7) | — |
-| A6 | 58k measurement (`W8`) | **done** — 2 of 6 boots faulted with the env on, and a 13:39 spare rep (the same key re-run) also faulted, so A's claim sample stays **1** against B's **2**; mode **A** settled (§9, decision sheet) | — |
+| A6 | 58k measurement (`W8`) | **done** — 2 of 6 boots faulted with the env on, and a 13:39 spare rep (the same key re-run) also faulted, so A's claim sample stays **1** against B's **2**; mode **A** settled (§9, decision sheet) | — for a decision. **Updated 2026-11-27:** the cause is found and a fix exists but is not promoted, so every 58k boot still runs the pre-fix refill path (§9) |
 | A7 | `STRATA_EXPERT_I8=0` / `--no-trim-stage-weights` (`W6`, `W7`) | **done** — both knobs bind, and both favour B (§1 item 6) | — |
-| **A8** | **`STRATA_EXPERT_I8=0` on B at the SHORT shape** (rank 9) | **not run** — one boot; the knob already proved to bind under `W6` | prod down |
+| **A8** | **`STRATA_EXPERT_I8=0` on B at the SHORT shape** (rank 9) | **not run** — one boot; the knob already proved to bind under `W6`. It is the only measurement that separates the int8 kernels' share from the ~2.6 s of A's fixed charge they do not explain (§5), and it must include an **inter-turn leg** so the ~100-token continuation is covered, which W6's pp2k legs are not | prod down |
+| — | **the fault fix** (`2c0491368c` + `5f0ddfcd30`) | **two diagnostic windows on the fixed binary, 0 faults** — 24 cold reads over 8 boots, ≈3.5 % by chance (§9; `journal/fault-cause-2026-11-26.md` *Window 9*, *Window 10*) | the project's **~30-clean-read bar** (≈1.5 %), and a **guard-off interleaved staged-vs-direct A/B on a quiet box** for speed, which needs a pre-fix build for the direct arm (§9) |
 | — | **W4 cells 3–4** | **done 2026-11-26** | — |
-| — | **W3s span pair** | **done, but no claim leg** — A r1 faulted, B r1 was refused by the gate | a re-run; it is a 58k boot, so it carries mode A's per-read risk (§9) |
+| — | **W3s span pair** | **done, but no claim leg** — A r1 faulted, B r1 was refused by the gate | a re-run; it is a 58k boot, so it carries mode A's per-read risk (§9) unless the staged-fill fix is promoted first |
 | — | **restore-path instrumentation** | **not needed** — `STRATA_TRACE` already prints the decomposition (§3) | — |
 
 The order the queue runs in is in `journal/measurement-queue-2026-11-26.md`, with the prod-down
@@ -447,7 +500,103 @@ boundary and the four pre-window conditions written out.
 
 ---
 
-## 9. The fault is a cold-58k-read event — and sometimes not a read at all (2026-11-26, revised four times)
+## 9. The fault: the staging path was compiled out on gfx906 (2026-11-27 — cause found)
+
+**Status: cause found, fix exists, nothing promoted.** The evidence for everything in this block
+lives in `journal/fault-cause-2026-11-26.md` (*Root cause*, *The fix*, *Window 9*, *Window 10*,
+*Window 11*) and is
+**not duplicated here** — this section states the conclusion and points at it. What follows the
+divider is the 2026-11-26 record, kept as written so the trail stays legible, with its mechanism
+sentences marked superseded.
+
+### The cause
+
+This box compiles the engine with `-DSTRATA_HIP_GFX906` and **not** `-DSTRATA_USE_HIP`
+(`build-906/CMakeCache.txt`). At commit `1bf637d4bc`, `src/core/expert_cache.cpp` guarded the
+pinned-staging path with `#if defined(STRATA_USE_HIP)` alone — the `blocking_staging_` allocation,
+its callers in `open()`/`open_sized()`, its free in `close()`, and the staged body of
+`fill_slot_blocking`. On gfx906 that buffer was therefore **never allocated**, and
+`fill_slot_blocking` compiled the `#else`: a synchronous **direct**
+`cudaMemcpy(dst, host_blob, n, cudaMemcpyHostToDevice)` out of the engine's RAM pool.
+`fill_slot_queued` and `fill_slot_queued_parts` were direct `cudaMemcpyAsync` from the pool as
+well.
+
+**So expert refills copied straight from the RAM pool**, which is exactly why the GPU held an
+address inside it. That also settles the two things the 2026-11-26 models could not: why
+`STRATA_REFILL_BLOCKING=1` changed nothing (it selected a path whose difference had been compiled
+out — the validation arms' equal read cost and equal fault behaviour both follow), and why every
+fault address landed in the 32 GiB pool and not in a device mapping.
+
+### The fix
+
+`2c0491368c` widens every staging guard to
+`#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)`. Pinned staging is now allocated once at
+`open()` (2,176,000 B per cache), and queued fills stage through a **pinned ring**: depth
+`STRATA_REFILL_RING` (default **8**, clamp 1–64), 8 × 2,176,000 B ≈ 16.6 MiB, allocated lazily, a
+slot reused only after an event recorded on the same stream completes — ≈18.7 MiB pinned per cache
+in total. `5f0ddfcd30` repairs the ring. The change was reviewed and approved independently, with
+three caveats recorded for the queued path: `queued_ring_record` swallows a `cudaEventRecord`
+failure and leaves the slot marked free; `queued_ring_parts` can return false mid-loop with earlier
+pieces in flight and no event; and `fill_slot` (`expert_source.cpp:5599`, the R4 hit-admit decode
+fill) still copies directly from a `PoolLease` on a non-legacy stream, with 0 hits so far.
+
+### Evidence: two diagnostic windows, and what they are not
+
+| window | path | cold reads | faults |
+|---|---|---|---|
+| 9 (staged blocking) | `bench/fault-va/out/diag/validation/20261127-014500.{md,json}` | 12 | **0** |
+| 10 (default queued, through the ring) | `bench/fault-va/out/diag/validation/20261127-032000.{md,json}` | 12 | **0** |
+
+**24 cold reads across 8 boots, 0 faults**, every read `0 reused`, every boot `complete True`. At
+the **~13 %** per-read rate seen in this clock regime that is about **3.5 %** by chance
+(0.87²⁴ ≈ 0.035); reaching the project's **~30-read bar** would put it at about **1.5 %**. Window 10
+ran the **default** queued path — 23,316 `queued_staged` fills per boot and zero ring notices — so
+the new default has been exercised, not only the switch. For scale, the same window type on the
+pre-fix binary (window 8, guard on and the same switch) faulted once, 1 fault in 9 reads by the
+engine logs.
+
+These are **diagnostic windows, not measurement legs**, and they count **cold reads**, not boot
+events. Nothing about speed follows from them.
+
+### Speed is not established
+
+| configuration | read tps | min available | max swap |
+|---|---:|---:|---:|
+| guard off, direct copy (control arm, `20261126-212400`) | **212.7** | **11,550 MiB** | 2,785 MiB |
+| guard off, staged ring (window 11, `20261127-142500`) | **190.6** | **6,552 MiB** | 4,170 MiB |
+
+−10.4 %, but the box had roughly half the free memory and about 50 % more swap when window 11 ran,
+so **a read penalty is not established** — the comparison is confounded by boot state. The fix's
+own cost is bounded by arithmetic (7,772 refills × 2,176,000 B ≈ 16.9 GB of extra host memcpy per
+58k read ≈ 1.7 s at 10 GB/s, under 1 % of a ~280 s read, plus ≈18.7 MiB pinned per cache), but that
+is a bound, not a measurement. **The test that would settle it:** an interleaved staged-vs-direct
+A/B with the guard off on a comparably quiet box; the fixed binary has no direct path, so the
+direct arm needs a pre-fix build.
+
+### Nothing is promoted, and what is still open
+
+**No promotion.** Production still runs the pre-fix tuple, and mode A (budget a spare rep) still
+governs every 58k measurement boot until the operator decides otherwise.
+
+* the **~30-read bar** (24 read so far) — about 10 more cold reads;
+* **speed at production settings** — the interleaved guard-off A/B above;
+* the two **pre-fix blocking-arm faults** (`0x7f9ed7bd2000`, `0x7f9f1d5f9000`) printed no
+  `pool_base`, so their membership in the pool was never established; they remain unexplained;
+* the direct `fill_slot` copy (`expert_source.cpp:5599`) — 0 hits so far, so it is untested rather
+  than cleared;
+* the oracle's three **queued-path caveats** (above);
+* the **five faults inside the engine's own `strata verify`** listed further down: they have no
+  containment of their own, and the fixed-binary windows count cold reads, so they do not
+  separately clear that boot-stage family.
+
+---
+
+### As it stood on 2026-11-26 — kept as history, superseded as mechanism
+
+The tables below are accurate **descriptions of the pre-fix binary** (all boots, the previous clock
+regime): the per-read rates, the position table and the size bands were counted from engine logs and
+were not revised. What they are **not** is the mechanism. Read every "the unit is a cold 58k read",
+"positional/cumulative" and "mid-band" claim below as a pre-fix observation, not a cause.
 
 Every engine log on this box was scanned for the XDMA memory-access fault, and the timing is
 unambiguous:
@@ -569,6 +718,10 @@ cold reads per boot, §9),
 against option A which costs nothing, so it should be run only if a fault ever lands on a corpus
 other than `pp239k`.
 
+**Superseded 2026-11-27: D2 needs neither the recomputation nor the 13.5 h.** The cause is the
+refill copy's *source*, not the prompt: the corpus was never the variable, and a corpus experiment
+cannot speak to it. That recomputation is therefore dropped, not answered.
+
 One incidental data point, not a result: that boot's first **cold** 58k read (`pp-a`, `0 reused`,
 294,738 ms) completed cleanly at 198.2 tok/s with no fault. At a 14 % per-boot rate one clean boot
 separates nothing.
@@ -592,7 +745,9 @@ the same evening, and the last two were wrong**:
    or D2 (is the corpus the variable?), and D2 was costed at
    ~13.5 h of GPU for a decisive answer on the then-measured 11 % (pending recomputation at the 18 %
    now measured) — so **A is the settled plan**
-   (`journal/decision-58k-first-touch-2026-11-26.md`).
+   (`journal/decision-58k-first-touch-2026-11-26.md`). **Superseded 2026-11-27:** the cause is
+   found and D2 is moot (above); **A remains the operating plan only because the fix is not
+   promoted**.
 
 **Corrected the same evening: at BOOT level the env shows no benefit at 58k.** The first version of
 this section said the env "halved the fault rate", comparing 4 of 7 *legs* with 2 of 6 *boots* — two
@@ -656,7 +811,8 @@ pays a rate a session with few does not.
 
 **What this does not say:** it does not identify the underlying mechanism, and it does not clear the
 env of value — the boot-level rate is 2/6 with it against 4/19 without, which is not a demonstrated
-difference either way at these samples.
+difference either way at these samples. **Superseded 2026-11-27:** the mechanism is identified
+above, and the env is cleared as a fix — it was present in the guarded runs that still faulted.
 
 ---
 
@@ -688,9 +844,11 @@ At fault time the pool VMA reads **Rss 32.00 GiB, Locked 33,554,432 kB, AnonHuge
 
 **What that leaves:** the GPU is dereferencing an address in host memory that the pool owns and that is
 supposed to be a *source* for copies, never a device target. With `xnack-` such an access cannot be
-retried, so it is fatal on the spot. The instrument now being built flags any device pointer that falls
-inside the pool's host range at submission, which names the call site instead of inferring it
-(`journal/fault-cause-2026-11-26.md`).
+retried, so it is fatal on the spot. **Followed up 2026-11-27:** the guard that this paragraph said
+was being built ran, and with its `bytes=` token it put the fault inside the source range of the
+`generate:refill.lease_fill` line printed immediately before it (windows 7 and 8). The source read
+then found the compiled-out staging path, so the call site is named, not inferred — §9 above and
+`journal/fault-cause-2026-11-26.md` *Root cause*.
 
 ## Sources
 
@@ -698,12 +856,15 @@ inside the pool's host range at submission, which names the call site instead of
 |---|---|
 | W2 numbers, arm inventory, oracle corrections | `journal/w2-window-2026-11-24.md` |
 | prefill static diff, two lineages (UNCONFIRMED) | `journal/prefill-static-diff-ab-2026-11-25.md` |
-| all cold 144k legs with memory | `out/port-ab-20261123/records/{W2,W4}-*/[AB]-dec144k.json` |
+| all cold 144k legs with memory (W2+W4 table; W5/W6/W7 legs are per-window) | `out/port-ab-20261123/records/{W2,W4}-*/[AB]-dec144k.json` |
 | cell identity per boot | `out/port-ab-20261123/boots/W{2,4}-*.json` (`arm`, `server_arm`, `server_tree`, `helper_sha256`) |
 | judge lines | `out/port-ab-20261123/logs/*.engine.log` |
 | contract constants, claim rule, TG floor | `bench/ab-v0210/rpcprof/port_ab_contract.py` |
-| fault fix evidence | `journal/userptr0-cold58k-2026-11-25.md` |
-| fault located in the engine's 32 GiB pool mapping, and what that rules out | `journal/fault-cause-2026-11-26.md` |
+| the withdrawn `HSA_USERPTR` evidence (superseded as a fix) | `journal/userptr0-cold58k-2026-11-25.md` |
+| fault located in the 32 GiB pool, **its cause**, the fix, and windows 9–11 | `journal/fault-cause-2026-11-26.md` (*Root cause*, *The fix*, *Window 9*, *Window 10*, *Window 11*) |
+| short-shape and TTFT numbers re-derived from the records | `journal/report-verification-2026-11-26.md` |
+| window declarations and the measurement queue | `journal/measurement-queue-2026-11-26.md` |
+| W2b/W2t/W4/W5/W6/W7 window results | `journal/session-2026-11-26-overnight.md`, `journal/window-w4-w3s-2026-11-26.md` |
 | retractions | `journal/fault-investigation-corrections-2026-11-24.md` |
 
 ## What this report cannot support
@@ -714,10 +875,11 @@ inside the pool's host range at submission, which names the call site instead of
    cannot be compared with tonight's at all.
 2. **A claim-sample TG rate on one arm only.** W8 produced 1,538 generated tokens at 27.8–27.9
    tok/s on B and 1,201 at 24.7–24.8 on A, so the 1,000-token floor is clear — but only 1 boot of A
-   survived, and reaching 2 v 2 needs another. The 58k shape is also **not** cleared by the promoted
-   environment fix: with it on, 2 of 6 W8 boots faulted and the prime repeats lost 1 of 9 cold 58k
-   reads (10 in 55 cold 58k reads ≈ 18 % over all boots; position-dependent, §9). Mode A —
-   budget a spare rep — is the settled plan
+   survived, and reaching 2 v 2 needs another. **Corrected 2026-11-27:** the 58k shape is **not**
+   cleared, and the reason is not the environment variable this item named — that is not a fault fix
+   at all (§9). With it on, 2 of 6 W8 boots faulted and the prime repeats lost 1 of 9 cold 58k
+   reads (10 in 55 cold 58k reads ≈ 18 % over all boots; position-dependent, §9). The fix that does
+   address the cause is **not promoted**, so Mode A — budget a spare rep — stays the operating plan
    (`journal/decision-58k-first-touch-2026-11-26.md`).
 3. **No confirmation.** Nothing here has the sample size for p < 0.05; every comparison is a
    direction.
@@ -729,3 +891,9 @@ inside the pool's host range at submission, which names the call site instead of
    path makes A's constant 3.3 s larger; the candidate is the missing int8 expert prompt kernels
    (§6 row 9b), it is unconfirmed static analysis, and W6's 6.5 % at pp2k against A's 19.4 % at the
    same shape says it cannot be the whole of it.
+5. **That the fault is fixed, or that the fix is free.** Two diagnostic windows on the staged-fill
+   binary are 24 clean cold reads over 8 boots, ≈3.5 % by chance at this clock regime's ~13 %
+   per-read rate — strong evidence, short of the project's ~30-read bar, and **not** a rate
+   comparison. The one guard-off speed comparison is confounded by boot state (190.6 tok/s at
+   6,552 MiB min available against 212.7 at 11,550 MiB), so **no speed claim** is made in either
+   direction. Nothing is promoted (§9).
