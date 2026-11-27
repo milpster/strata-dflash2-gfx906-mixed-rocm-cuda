@@ -18,7 +18,7 @@ set -uo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 SUT=$HERE/tg_ab.sh
 STUB=$HERE/fixtures/tg_ab_stub_boot.sh
-SUBJECT_SHA=12a94929073c04978dc4106d29b31dbb7ed913218fad0e224beb2c8ecefed075
+SUBJECT_SHA=b0e86005b1d302f9df9770af2ef5b7ee323e068ed3c77f9f691a2a1157105d83
 STAGED_ENGINE=/mnt/srcds/Strata-wt-helper-ipc/build-906/strata
 DIRECT_ENGINE=/mnt/srcds/Strata-wt-prefix/build-906-prefix/strata
 ROOT=$HERE/out/test-tg-ab
@@ -147,6 +147,15 @@ while IFS=$'	' read -r _n _a _e bdir _c _rc; do
 done < "$(find "$pp/out/data" -name '*.boots.tsv' -print -quit)"
 check_eq 'no cache dir left behind' 0 "$left"
 check_eq 'records kept after the reclaim' 2 "$kept"
+
+# two reads, only read 1 has a continuation: read 2 must not inherit it (review B1)
+pp2=$(mkcase practical_pair_reads2)
+rc=$(run_case "$pp2" practical_pair --practical --run --boots-per-arm 1 --reads 2)
+check_eq 'two-read practical pair exits 0' 0 "$rc"
+pj2=$(report "$pp2")
+check_eq 'one continuation per arm, none on read 2'   '2 2 0'   "$(jq -r '"\([.reads[]|select(.role=="continuation")]|length) \([.reads[]|select(.role=="continuation" and .read==1)]|length) \([.reads[]|select(.role=="continuation" and .read==2)]|length)"' "$pj2")"
+check_eq 'both read-2 cold rows accepted' 2   "$(jq -r '[.reads[]|select(.role=="cold" and .read==2 and .accepted)]|length' "$pj2")"
+check_eq 'read 2 has no fabricated 494-token continuation' 0   "$(jq -r '[.reads[]|select(.read==2 and .role=="continuation")]|length' "$pj2")"
 
 # cold only: one judge line is still a valid read
 co=$(mkcase practical_cold_only)

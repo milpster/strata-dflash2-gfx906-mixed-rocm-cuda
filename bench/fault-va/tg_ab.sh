@@ -227,15 +227,18 @@ boot_poison() {  # $1 boot dir; prints a reason when the boot log carries a #879
 # changed and no evidence is touched: only that boot's cache/ is removed, after the boot has stopped;
 # logs/, records/ and run/ stay.
 reclaim_cache() {  # $1 boot dir
-  local c="$1/cache"
-  case $c in
-    "$OUT"/boots/*/cache) ;;
-    *) printf 'REFUSING: refusing to remove a cache dir outside %s/boots: %s\n' "$OUT" "$c" >&2
-       return 0 ;;
-  esac
-  if [[ -d $c ]]; then
-    rm -rf -- "$c" && say "  reclaimed regenerable cache: $c"
+  local c="$1/cache" real root_real grand
+  [[ -d $c ]] || return 0
+  real=$(readlink -f -- "$c") || return 0
+  root_real=$(readlink -f -- "$OUT/boots") || return 0
+  grand=$(dirname -- "$(dirname -- "$real")")
+  # Containment on resolved paths, exactly one component under $OUT/boots: never /, never ..,
+  # never a symlink that escapes. rm -rf runs on the resolved path only.
+  if [[ $grand != "$root_real" || $(basename -- "$real") != cache ]]; then
+    printf 'REFUSING: refusing to remove a cache dir outside %s/boots/<boot>/cache: %s -> %s\n'       "$OUT" "$c" "$real" >&2
+    return 0
   fi
+  rm -rf -- "$real" && say "  reclaimed regenerable cache: $real"
 }
 
 quiet_or_die() {  # $1 what just finished; refuse to continue on a busy box
@@ -554,6 +557,7 @@ parse_boot() {  # $1 arm, $2 engine, $3 boot, $4 boot dir, $5 floor, $6 forced r
   for ((idx = 1; idx <= READS; idx++)); do
     reason=''
     gen='' tps='' pp='' prompt='' reused='' psha='' wall='' rss='' avail='' swap='' vram='{}'
+    c2_prompt='' c2_reused='' c2_pp='' c2_gen='' c2_tps=''
     rec='' elog=''
 
     shopt -s nullglob
@@ -850,13 +854,16 @@ for ((b = 1; b <= BOOTS; b++)); do
     say "boot $k/$TOTAL_BOOTS: $arm engine=$engine"
     run_boot "boot $k/$TOTAL_BOOTS arm=$arm engine=$engine" "$console" "${CMD[@]}"
     rc=$?
-    reclaim_cache "$bootdir"
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$arm" "$engine" "$bootdir" "$console" "$rc" >>"$BOOTS_TSV"
     if ((rc != 0)); then
       say "boot $k/$TOTAL_BOOTS ($arm) failed with exit $rc"
+      # A hard-killed diag_boot can leave the pair running; quiet_or_die refuses and never
+      # reclaims unless the box is idle. A failed boot's cache is left alone.
+      quiet_or_die 'the failed boot'
       FAILED=1
       break 2
     fi
+    reclaim_cache "$bootdir"
     if ((INTERRUPTED)); then FAILED=1; break 2; fi
     poison=$(boot_poison "$bootdir") || poison=''
     parse_boot "$arm" "$engine" "$b" "$bootdir" "$MIN_GEN" "$poison"
@@ -957,8 +964,8 @@ write_run_md() {
     printf '| port | %s |\n\n' "$PORT"
     printf '## Boots (interleaved)\n\n| # | arm | engine | rc | console |\n|---|---|---|---|---|\n'
     jq -r '.boots[] | "| \(.n) | \(.arm) | \(.engine) | \(.rc) | \(.console) |"' "$JSON"
-    printf '\n## Per read\n\n| arm | boot | read | prompt tok | reused | generated | TG tok/s | PP tok/s | wall s | max RSS | min avail | max swap | VRAM | accepted |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n'
-    jq -r '.reads[] | "| \(.arm) | \(.boot) | \(.read) | \(.prompt_tokens // "-") | \(.reused // "-") | \(.generated // "-") | \(.tok_s // "-") | \(.pp_tok_s // "-") | \(.wall_s // "-") | \(.max_rss_mib // "-") | \(.min_avail_mib // "-") | \(.max_swap_used_mib // "-") | \(.vram // {} | to_entries | sort_by(.key) | map("\(.key)=\(.value)") | join(" ")) | \(if .accepted then "yes" else "no: " + .reason end) |"' "$JSON"
+    printf '\n## Per read\n\n| arm | boot | read | role | prompt tok | reused | generated | TG tok/s | PP tok/s | wall s | max RSS | min avail | max swap | VRAM | accepted |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n'
+    jq -r '.reads[] | "| \(.arm) | \(.boot) | \(.read) | \(.role) | \(.prompt_tokens // "-") | \(.reused // "-") | \(.generated // "-") | \(.tok_s // "-") | \(.pp_tok_s // "-") | \(.wall_s // "-") | \(.max_rss_mib // "-") | \(.min_avail_mib // "-") | \(.max_swap_used_mib // "-") | \(.vram // {} | to_entries | sort_by(.key) | map("\(.key)=\(.value)") | join(" ")) | \(if .accepted then "yes" else "no: " + .reason end) |"' "$JSON"
     printf '\n## Per arm\n\n'
     for arm in staged direct; do
       printf '### %s\n\n' "$arm"
@@ -1003,6 +1010,8 @@ write_run_md() {
     printf -- '- Each record sha256/exe is checked against the pinned arm before its rate is used.\n'
     printf -- "- Disk: prereq0 needs >= 40 GiB free before each boot; this harness deletes that boot's regenerable cache/ after it stops (logs/records/run kept). The gate is unchanged.\n"
     printf -- '- Residual risk: long-context (239k+) is untested territory on this build. A non-finite result, if one appears, is a NEW defect that stops the sequence for investigation (parent decision), not a known class. A non-finite leg is reported and excluded; the harness does not retry, the server itself may retry once at n==0 (#879), and no budget is switched.\n'
+    printf -- '- Decode floor, not answer length: the cold line generates the thinking segment first (the real boot capped thinking at 512 of max_tokens 1024, so line 1 was 514 tokens). The cold TG figure is thinking-segment speed; the answer is the continuation row (494 at ~25.1 tok/s). Never read the cold TG as answer-generation speed.\n'
+    printf -- '- A window with 3+ judge lines is rejected loudly (INCOMPLETE, exit 3): if a second legitimate continuation appears (another budget cap), the window fails honestly instead of silently pricing it.\n'
     printf -- '- Limit: the driver HTTP timeout is 1800 s at 80k+ context. A very slow boot can hit it and fail the boot (exit 1) rather than produce a wrong rate.\n'
   } >"$MD"
 }
