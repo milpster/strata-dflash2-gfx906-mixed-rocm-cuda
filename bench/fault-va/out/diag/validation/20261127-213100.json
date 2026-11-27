@@ -1,0 +1,124 @@
+{
+ "assumptions": [
+  "Reads are treated as independent draws at one per-read rate. The measured rate rises with a read's position in its boot, so the pooled interval and the two probabilities below are approximations, not a per-position model.",
+  "Faults are FAULTED READS, never fault lines: the per-read 'after read i' deltas are used, and a kernel reset line next to an access fault cannot push the rate above 1.",
+  "Driver records are selected by the cold<i>-<stamp> name and FILE MTIME >= the boot's start, not by the record's own ts field, so a copied or touched record cannot be attributed to a later boot.",
+  "A boot with lost evidence (a lost tail and no fallback engine log, or harness exit 3 with no fault parsed) is UNKNOWN, counted as a failed boot, never clean.",
+  "Distinct seeds make different corpora, but the generator's body is drawn from random.Random(seed) with one draw order: same-ctx corpora share most body bytes and differ in the head tag and the tail, so 'distinct seed' is not 'entirely different content'."
+ ],
+ "boot_timeout_s": 3600,
+ "boots": [
+  {
+   "boot": 1,
+   "engine_exe": [
+    "/mnt/srcds/Strata-wt-helper-ipc/build-906/strata"
+   ],
+   "engine_log": "/mnt/srcds/Strata/bench/fault-va/out/diag/logs/ptrguard-W8-A-pp-r0-20261127-212939.engine.log",
+   "engine_sha256": [
+    "20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db"
+   ],
+   "env_overrides": [
+    "STRATA_PREFILL_TIMING=1"
+   ],
+   "fault_address": null,
+   "fault_lines": 0,
+   "faulted_read": null,
+   "faulted_reads": [],
+   "faults": 0,
+   "guard": "off",
+   "guard_lines": 0,
+   "harness_rc": 0,
+   "log": "/mnt/srcds/Strata/bench/fault-va/out/diag/logs/validate-20261127-213100-boot1-20261127-212939.log",
+   "lost_tail": false,
+   "mem": {
+    "max_rss_mib": 36903,
+    "max_swap_used_mib": 2876,
+    "max_vram_mib": {
+     "card2": 16339,
+     "card3": 16240,
+     "card4": 384,
+     "nvidia0": 7275
+    },
+    "min_avail_mib": 12334
+   },
+   "notes": [],
+   "read_tps_mean": 227.7,
+   "reads": [
+    {
+     "driver_rc": 0,
+     "faulted": false,
+     "index": 1,
+     "prompt_tok": 58400,
+     "read_tps": 253.5,
+     "reused": 0,
+     "seed": 1730,
+     "tps_note": "",
+     "wall_s": 232.806
+    },
+    {
+     "driver_rc": 0,
+     "faulted": false,
+     "index": 2,
+     "prompt_tok": 58460,
+     "read_tps": 201.9,
+     "reused": 0,
+     "seed": 1731,
+     "tps_note": "",
+     "wall_s": 291.83
+    }
+   ],
+   "reads_fired": 2,
+   "seeds": [
+    1730,
+    1731
+   ],
+   "status": "clean",
+   "unknown_why": ""
+  }
+ ],
+ "boots_requested": 1,
+ "complete": true,
+ "dry_run": false,
+ "engine_exe": [
+  "/mnt/srcds/Strata-wt-helper-ipc/build-906/strata"
+ ],
+ "engine_sha256": [
+  "20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db"
+ ],
+ "env_overrides": [
+  "STRATA_PREFILL_TIMING=1"
+ ],
+ "failed_boots": [],
+ "guard": "off",
+ "harness": "/mnt/srcds/Strata/bench/fault-va/diag_boot.sh",
+ "incomplete_reasons": [],
+ "kill_after_s": 120,
+ "missing_event_files": [],
+ "pooled": {
+  "boots_run": 1,
+  "failed_boots": 0,
+  "faults": 0,
+  "max_rss_mib": 36903,
+  "max_swap_used_mib": 2876,
+  "max_vram_mib": {
+   "card2": 16339,
+   "card3": 16240,
+   "card4": 384,
+   "nvidia0": 7275
+  },
+  "min_avail_mib": 12334,
+  "p_zero_at_rate_0.10": 0.81,
+  "p_zero_at_rate_0.18": 0.6724000000000001,
+  "rate": 0.0,
+  "read_tps_mean": 227.7,
+  "reads": 2,
+  "wilson95": [
+   0.0,
+   0.6576197724933469
+  ]
+ },
+ "reads_requested": 2,
+ "run_stamp": "20261127-213100",
+ "run_timeout_s": 7200,
+ "stop_on_fault": false
+}

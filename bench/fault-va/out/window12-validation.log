@@ -1,0 +1,59 @@
+# window12 validation evidence — captured 2026-11-27T17:22:51+01:00 — read-only, no GPU
+
+## A. completion / per-boot status (json summary)
+complete True failed_boots [] reads_requested 3 incomplete []
+boot 1 status clean harness_rc 0 reads 3 faults 0 fault_lines 0 guard_lines 0 lost_tail False
+boot 2 status clean harness_rc 0 reads 3 faults 0 fault_lines 0 guard_lines 0 lost_tail False
+boot 3 status clean harness_rc 0 reads 3 faults 0 fault_lines 0 guard_lines 0 lost_tail False
+boot 4 status clean harness_rc 0 reads 3 faults 0 fault_lines 0 guard_lines 0 lost_tail False
+EXIT_A=0
+
+## B. cold evidence: count of 'reused 0' judge lines per boot (per-stamp engine logs)
+stamp 162708: reused0=3 judge_lines=3
+stamp 164055: reused0=3 judge_lines=3
+stamp 165322: reused0=3 judge_lines=3
+stamp 170504: reused0=3 judge_lines=3
+EXIT_B=0 TOTAL_reused0=12
+
+## C. harness fault/guard counts per boot log
+boot1: reads fired: 3; guard lines: 0; kernel fault lines: 0
+boot2: reads fired: 3; guard lines: 0; kernel fault lines: 0
+boot3: reads fired: 3; guard lines: 0; kernel fault lines: 0
+boot4: reads fired: 3; guard lines: 0; kernel fault lines: 0
+EXIT_C=0
+
+## C2. 'ring' occurrences — CORRECTED (first pass was a false positive)
+The loose grep -i 'ring' matched substrings of 'capturing' (40) and 'firing' (4). The 12
+word-boundary matches are descriptive, non-fault config text only, e.g. boot 162708:63
+  prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+plus a page-cache line mentioning 'ring sidecars'. There is NO ring fault / corruption /
+overflow artefact in this window. The original (wrong) C2 is kept below for audit.
+
+### C2 original — misleading, superseded
+8 log files matched via the substrings above; the printed note '(empty = no ring artefact
+present)' was incorrect: the list was not empty, and no ring fault artefact exists either.
+
+## D. per-leg driver memory, own records (12 legs)
+A-cold1-20261127-162708.json wall=206.247 rss 36727 avail 9280 swap 3079 vram {'card3': 16240, 'card4': 442, 'card2': 16339, 'nvidia0': 7301} sha 20b86c871d07
+A-cold1-20261127-164055.json wall=200.301 rss 36651 avail 8928 swap 3778 vram {'card3': 16241, 'card4': 463, 'card2': 16339, 'nvidia0': 7301} sha 20b86c871d07
+A-cold1-20261127-165322.json wall=184.623 rss 36786 avail 10742 swap 5066 vram {'card3': 16241, 'card4': 457, 'card2': 16339, 'nvidia0': 7301} sha 20b86c871d07
+A-cold1-20261127-170504.json wall=200.208 rss 36774 avail 10009 swap 4995 vram {'card3': 16244, 'card4': 455, 'card2': 16343, 'nvidia0': 7301} sha 20b86c871d07
+A-cold2-20261127-162708.json wall=257.630 rss 36758 avail 8380 swap 3588 vram {'card3': 16241, 'card4': 463, 'card2': 16340, 'nvidia0': 7301} sha 20b86c871d07
+A-cold2-20261127-164055.json wall=232.755 rss 36703 avail 8237 swap 5714 vram {'card3': 16241, 'card4': 502, 'card2': 16340, 'nvidia0': 7636} sha 20b86c871d07
+A-cold2-20261127-165322.json wall=208.865 rss 36800 avail 10578 swap 5017 vram {'card3': 16241, 'card4': 457, 'card2': 16340, 'nvidia0': 7301} sha 20b86c871d07
+A-cold2-20261127-170504.json wall=235.581 rss 37325 avail 9194 swap 4981 vram {'card3': 16244, 'card4': 470, 'card2': 16343, 'nvidia0': 7301} sha 20b86c871d07
+A-cold3-20261127-162708.json wall=273.455 rss 36780 avail 8345 swap 3587 vram {'card3': 16241, 'card4': 459, 'card2': 16340, 'nvidia0': 7301} sha 20b86c871d07
+A-cold3-20261127-164055.json wall=228.005 rss 36731 avail 9552 swap 5640 vram {'card3': 16241, 'card4': 467, 'card2': 16340, 'nvidia0': 7301} sha 20b86c871d07
+A-cold3-20261127-165322.json wall=229.780 rss 36827 avail 8716 swap 5007 vram {'card3': 16241, 'card4': 460, 'card2': 16340, 'nvidia0': 7301} sha 20b86c871d07
+A-cold3-20261127-170504.json wall=267.704 rss 37396 avail 9417 swap 4615 vram {'card3': 16245, 'card4': 463, 'card2': 16344, 'nvidia0': 7301} sha 20b86c871d07
+EXIT_D=0
+
+## E. control boot2 truncation: faulted read wrote no record
+boot 2 status faulted reads_fired 2 faults 1 faulted_read 2 fault_address 0x7f95ecfe9000
+tps values present: [236.1, None]
+EXIT_E=0
+  ls: cannot access 'records/A-cold2-20261126-214502.json': No such file or directory
+record-absent exit=0
+
+## F. clocks: any sclk/mclk/clock artefact for either window?
+(empty = no clock evidence in any persisted artefact)

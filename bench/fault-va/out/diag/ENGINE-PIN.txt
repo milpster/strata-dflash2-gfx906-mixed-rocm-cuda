@@ -1,0 +1,119 @@
+diagnostic engine pin (guarded pointer instrument)
+  worktree: /mnt/srcds/Strata-wt-helper-ipc
+  branch:   helper-ipc-diet
+  commit:   a88212a72a7b2b8b1474456370a8013fc486dfc5
+  binary:   build-906/strata
+  sha256:   26bfc9d107889481f4c04738db4988f9d879cad8da030e51fa22dd8f8d8ecb3a
+  built:    2026-11-26 16:20:15
+  guard:    HOST POINTER IN DEVICE PATH + expected-seam cap present in the binary
+  run with: STRATA_PTR_GUARD=1 and STRATA_PTR_GUARD_ABORT UNSET (oracle: a coincidental
+            VRAM VA inside the pool range at plan.ptr can otherwise end the decode)
+
+guard output landing (verified from source + existing logs)
+  file:      out/diag/logs/<KEY>.engine.log  (P_ELOG by identity: the engine's stderr IS that fd)
+  chain:     server.py:8151 StrataEngine(log=cfg['log']) -> appendlog.open_append('a', O_APPEND)
+             -> server.py:913-915 Popen(..., stderr=self.log)   -- no pipe, so a crash cannot lose the tail
+  proof:     str_guard.cpp:55,96,126 fflush(stderr) after each line; existing engine logs already
+             carry 'strata generate:' and the kernel 'Memory access fault ... on address' text
+  NULs:      only 1 of 129 engine logs contains NULs; still grep with -a and strip
+  RISK:      the log is APPEND-ONLY across attempts on the same key. Before this run, either give
+             the plan a fresh P_ELOG or record OFFSET=$(stat -c %s "$P_ELOG") and read from it.
+
+exact greps after the run
+  tr -d '\000' < "$P_ELOG" | grep -aF 'strata ptr-guard:'
+  tr -d '\000' < "$P_ELOG" | grep -aE 'Memory access fault|Page not present or supervisor privilege'
+  then: python3 bench/fault-va/guard_verdict.py --log "$P_ELOG"   (TRUE HIT / NEGATIVE / NO FAULT / NOT ARMED)
+
+cadence decision (priced from measured rates)
+  goal is a TRUE HIT (the pointer at the fault), not a rate estimate.
+  measured per-position fault chance: 1st 6/42, 2nd 1/8, 3rd 1/3, 4th 2/2; a cold read costs 210-294 s.
+  N=4 reads => >=1 fault in ~100% of boots at ~19 min wall; N=6 costs ~28 min and buys almost nothing.
+  => run N=4, and treat positions 3-4 as the likely place the fault appears.
+
+REVISION 2 (uncapped guard + fill-boundary seams), 2026-11-26 18:17
+  commit:   d1c2387bfc18df1e7849b1e02479af0e4840939e
+  sha256:   e5b8c38c1572199932c7ec1a47f72d3dc1c1f4e14d43a4b2c4f15d282abb93f1
+  changes:  every in-range hit now prints (no per-where cap, no cap notices);
+            the pool lease fill boundaries are guarded as UNEXPECTED seams:
+            generate.cpp:17469/20681/24433, peer_experts.cpp:231/384,
+            remote_expert_opt.cu:196, expert_source.cpp:5599
+  mechanism: fill_slot_queued_staged -> fill_slot_queued = cudaMemcpyAsync H2D on
+            stream 0, so a hit there means the pool pointer was the host SOURCE of an
+            explicit copy (or the blocking retry path via blocking_staging_)
+
+REVISION 5 (copy length on fill lines), 2026-11-26 19:40
+  commit:   73378c3f364be8780dfc197d522fec4efac97119
+  sha256:   083942f6b28a5643a2748fe07155e9bec71909b8c0a6b945319b2432dc86fd5f
+  change:   every fill-boundary guard line ends with bytes=<copy length>, so containment (fault inside [ptr, ptr+bytes)) can be tested
+  window 5: PREREQ0_WAIVE_NONENGINE=1 (operator directive 2026-11-23; non-engine RSS at launch about 8.7 GiB)
+
+WINDOW 6 (causal test: blocking refills), 2026-11-26 20:51
+  harness:  043141c809
+  binary:   083942f6b28a5643a2748fe07155e9bec71909b8c0a6b945319b2432dc86fd5f
+  run:      PREREQ0_WAIVE_NONENGINE=1 diag_boot.sh --run --fresh --set-env STRATA_REFILL_BLOCKING=1
+  purpose:  with blocking refills no pool pointer reaches the GPU; a pool fault with this on refutes the refill-copy location
+
+CONTROL ARM (guard off, no mitigation), 2026-11-26 21:28
+  runner:   33fa913870
+  harness:  043141c809
+  run:      4 boots x 3 cold reads, run-stamp 20261126-212400
+  clocks:   operator-set downclocked state, unchanged for both arms
+  purpose:  does the fault still reproduce in this clock regime, and what is the same-regime read cost
+
+TREATMENT ARM (guard off, STRATA_REFILL_BLOCKING=1), 2026-11-26 22:29
+  runner:   33fa913870
+  harness:  043141c809
+  run:      4 boots x 3 cold reads, run-stamp 20261126-223000, same clocks as the control
+  control:  20261126-212400, 1 fault in 11 reads
+
+WINDOW 7 (guard on, no mitigation), 2026-11-26 23:51
+  harness:  043141c809
+  runner:   c90d3d802f (--guard on)
+  engine:   507eea2eb5881d5670658b452ee09c48788ff687d0843e30730149799d81fbaa (r7)
+  run:      4 boots x 3 cold reads, run-stamp 20261126-235200
+  classify a fault: tr -d "\0" < elog | grep -aF "0x<addr>"; accept only an in_pool=1 line with pool_bytes>0 whose pool_base+offset equals the address, or an exact ptr=; in_pool=0 means outside only when pool_bytes>0; dead on gfx906: park.launch, ckpt_save.gather, checkpoint_save.stage, checkpoint_save.d2d (live equivalent conversation:checkpoint_save buf=gdn); the two device_alias seams are pool-gated; one fault ends the window, keep the elog
+
+WINDOW 9 (staged fills, guard on), 2026-11-27 01:33
+  engine:  5241c3d119c144e70e58866ff2803149d3045d13b2af28fc6ec73b4962217d11 (staging guards widened, ring for queued fills)
+  harness: 86b068f089
+  run:     4 boots x 3 reads, --guard on --set-env STRATA_REFILL_BLOCKING=1, run-stamp 20261127-014500
+  expect:  refill lines still show the pool pointer by design; the GPU copy now reads pinned staging; watch expert_source:hit_fill.blob in_pool=1 as the remaining direct path
+
+WINDOW 10 (DEFAULT queued path through the pinned ring, guard on), 2026-11-27 03:05
+  engine:  20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db (ring repair 5f0ddfcd30)
+  harness: 86b068f089
+  runner:  ddbe0abbc9
+  run:     4 boots x 3 reads, --guard on, no switch, run-stamp 20261127-032000
+  watch:   any queued staging ring / poisoned line means a slot was lost and that fill went through blocking
+
+WINDOW 11 (SPEED PRICING: guard off, default ring path), 2026-11-27 13:38
+  engine:  20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db
+  harness: 86b068f089  runner: ddbe0abbc9
+  run:     4 boots x 3 reads, --guard off, no switch, run-stamp 20261127-133500
+  comparator: guard-off direct-copy control from the same clocks, 212.7 tok/s mean (20261126-212400)
+
+WINDOW 12 (quiet-box prefill speed), 2026-11-27 16:27
+  engine:  20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db (fixed, default staged path)
+  run:     4 boots x 3 reads, --guard off, no switch, run-stamp 20261127-163000
+  box:     MemAvailable 45982 MiB, swap used -193723 MiB, loadavg 1.44
+  comparator: direct-copy control 212.7 tok/s at 11,550 MiB min avail / 2,785 MiB max swap (20261126-212400)
+
+REHEARSE (step 1), 2026-11-27 18:39: staged 20b86c87, floor 128, max_tokens 256; approval 8621799
+
+GUARD-LEG (step 2), 2026-11-27 18:46: staged 20b86c87, guard ON, max_tokens 256; approval 8621799
+
+PRACTICAL 240k+1024 A/B, 2026-11-27 19:31: staged 20b86c87 vs direct c21bba2c, 4 alternating boots x 1 read, harness c24bdab8 (21b9c61198, oracle-approved)
+
+PROMOTED (operator order 2026-11-27 20:2x): prod serves the staged-fix engine run/staged-fix-pin (20b86c87), config prod-config-staged-fix-20261127.json, budget 36864, helper 9d16742d fill 7000 slots 4600
+
+WINDOW 13 (per-stage prefill attribution), 2026-11-27 21:18: STRATA_PREFILL_TIMING=1, staged 20b86c87, 1 boot x 2 reads, guard off, prod stopped for the window
+
+WINDOW 13 relaunch, 2026-11-27 21:29: STRATA_PREFILL_TIMING=1, staged 20b86c87, 1 boot x 2 reads, guard off, harness 0bba0475 (16cb4e43d7)
+
+WINDOW 15 (long TG), 2026-11-27 21:40: one 58k cold read, max_tokens 2048, guard off, staged 20b86c87
+
+WINDOW 15 (long TG), 2026-11-27 21:44: diag_boot direct, one 58k cold read, max_tokens 2048, guard off, staged 20b86c87; window 13 elog preserved
+
+WINDOW 16 (engine spans), 2026-11-27 21:51: STRATA_ENGINE_SPANS=1, 2 reads, guard off, staged 20b86c87; window 15 elog preserved
+
+PROD RESTORED after windows 13-16, 2026-11-27 22:02: same pin (20b86c87), same config, launcher boot
