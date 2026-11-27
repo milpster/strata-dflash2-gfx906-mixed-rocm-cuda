@@ -115,7 +115,7 @@ GUARD=on
 SELFTEST=0
 HEALTH_TIMEOUT=1800
 SETENV=()
-SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_REFILL_BLOCKING"
+SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_REFILL_BLOCKING STRATA_PREFILL_TIMING STRATA_ENGINE_SPANS"
 # Every engine knob this harness may set.  The launch strips ALL of them, so the caller's
 # environment can never supply one; the config's env (what --set-env writes) is the only route.
 KNOB_LIST="STRATA_REFILL_BLOCKING AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_RAM_BUDGET_MIB STRATA_POOL_NOHUGEPAGE"
@@ -301,6 +301,13 @@ for kv in "${SETENV[@]}"; do
     AMD_SERIALIZE_KERNEL|AMD_SERIALIZE_COPY)
       if ! [[ $sval =~ ^[0-3]$ ]]; then
         printf 'REFUSING: --set-env %s=%s needs a small integer 0..3\n' "$skey" "$sval" >&2
+        exit 2
+      fi ;;
+    # Both are read BY PRESENCE (std::getenv != nullptr: prefill.cpp:3229 and :3482), so =0 would
+    # turn them on. Only =1 is accepted, exactly like STRATA_REFILL_BLOCKING.
+    STRATA_PREFILL_TIMING|STRATA_ENGINE_SPANS)
+      if [[ $sval != 1 ]]; then
+        printf 'REFUSING: --set-env %s=%s is not accepted: the engine reads %s BY PRESENCE (std::getenv != nullptr, src/prefill/prefill.cpp), so 0 would turn it on too. Use exactly =1, or omit it.\n'           "$skey" "$sval" "$skey" >&2
         exit 2
       fi ;;
     STRATA_REFILL_BLOCKING)

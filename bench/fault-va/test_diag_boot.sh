@@ -159,6 +159,23 @@ out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
 rc=$?
 check "--guard off with the refill switch" 0 "$rc" "$out" "GUARD OFF (diagnostic)"
 
+# ---- 5b2. the attribution knobs: presence-only, recorded, and nothing else admitted
+for knob in STRATA_PREFILL_TIMING STRATA_ENGINE_SPANS; do
+  out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME"     FAULT_VA_DIAG_ROOT="$ROOT"/attr FAULT_VA_SKIP_PREREQ0=1     bash "$SUT" --dry-run --fresh --guard off --set-env "$knob"=1 2>&1)
+  rc=$?
+  needle=$(printf '"%s": "1"' "$knob")
+  check "$knob=1 accepted and recorded in the config" 0 "$rc" "$out" "$needle"
+  out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME"     FAULT_VA_DIAG_ROOT="$ROOT"/attr FAULT_VA_SKIP_PREREQ0=1     bash "$SUT" --dry-run --fresh --guard off --set-env "$knob"=0 2>&1)
+  rc=$?
+  check "$knob=0 refused (presence-only)" 2 "$rc" "$out" "BY PRESENCE"
+done
+out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME"   FAULT_VA_DIAG_ROOT="$ROOT"/attr FAULT_VA_SKIP_PREREQ0=1   bash "$SUT" --dry-run --fresh --set-env STRATA_TRACE=1 2>&1)
+rc=$?
+check "an unlisted knob still refuses" 2 "$rc" "$out" "is not allowlisted"
+out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME"   FAULT_VA_DIAG_ROOT="$ROOT"/attr FAULT_VA_SKIP_PREREQ0=1   bash "$SUT" --dry-run --fresh --guard off   --set-env STRATA_PREFILL_TIMING=1 --set-env STRATA_ENGINE_SPANS=1 2>&1)
+rc=$?
+check "both attribution knobs together" 0 "$rc" "$out" '"STRATA_ENGINE_SPANS": "1"' 
+
 # ---- 5c. trial_note names the guard state in both modes
 out=$(env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
   FAULT_VA_DIAG_ROOT="$ROOT"/note FAULT_VA_SKIP_PREREQ0=1 bash "$SUT" --dry-run --fresh 2>&1)
