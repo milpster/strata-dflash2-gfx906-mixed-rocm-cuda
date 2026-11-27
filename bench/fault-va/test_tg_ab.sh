@@ -18,7 +18,7 @@ set -uo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 SUT=$HERE/tg_ab.sh
 STUB=$HERE/fixtures/tg_ab_stub_boot.sh
-SUBJECT_SHA=c24bdab88b2bd79808d7f605800bdcda9d4c2606d9f75fc042a428b6902f967b
+SUBJECT_SHA=12a94929073c04978dc4106d29b31dbb7ed913218fad0e224beb2c8ecefed075
 STAGED_ENGINE=/mnt/srcds/Strata-wt-helper-ipc/build-906/strata
 DIRECT_ENGINE=/mnt/srcds/Strata-wt-prefix/build-906-prefix/strata
 ROOT=$HERE/out/test-tg-ab
@@ -125,6 +125,41 @@ nf2=$(mkcase nonfinite_engine)
 rc=$(run_case "$nf2" nonfinite_engine --run --boots-per-arm 1 --reads 1 --max-tokens 1024 --min-generated 128)
 check_eq 'engine-window non-finite marker exits 3' 3 "$rc"
 check_has "$nf2/stdout.log" 'non-finite marker line(s) (#879)' 'the window marker is named per read'
+
+# -- 2e. practical two-request shape: cold + KV-reusing continuation
+pp=$(mkcase practical_pair)
+rc=$(run_case "$pp" practical_pair --practical --run --boots-per-arm 1)
+check_eq 'practical pair exits 0' 0 "$rc"
+pj=$(report "$pp")
+check_eq 'practical pair is COMPLETE' COMPLETE "$(jq -r .status "$pj")"
+check_eq 'both arms accepted (cold row)' '2 2' "$(jq -r '"\([.reads[]|select(.role=="cold" and .accepted)]|length) \([.reads[]|select(.role=="cold")]|length)"' "$pj")"
+check_eq 'continuation rows recorded' 2 "$(jq -r '[.reads[]|select(.role=="continuation")]|length' "$pj")"
+check_eq 'continuation keeps its own generated count' 494 "$(jq -r '[.reads[]|select(.role=="continuation")][0].generated' "$pj")"
+check_eq 'continuation keeps its reused count' 239388 "$(jq -r '[.reads[]|select(.role=="continuation")][0].reused' "$pj")"
+check_eq 'cold PP mean is not averaged with the continuation' 45 "$(jq -r '.arms.staged.pp_mean' "$pj")"
+check_eq 'one pair formed' 1 "$(jq -r '.pairs.formed' "$pj")"
+# cache reclaimed, evidence kept
+left=0; kept=0
+while IFS=$'	' read -r _n _a _e bdir _c _rc; do
+  [[ -d $bdir/cache ]] && left=$((left + 1))
+  rec=$(find "$bdir/records" -name '*.json' -print -quit)
+  [[ -n $rec ]] && kept=$((kept + 1))
+done < "$(find "$pp/out/data" -name '*.boots.tsv' -print -quit)"
+check_eq 'no cache dir left behind' 0 "$left"
+check_eq 'records kept after the reclaim' 2 "$kept"
+
+# cold only: one judge line is still a valid read
+co=$(mkcase practical_cold_only)
+rc=$(run_case "$co" practical_cold_only --practical --run --boots-per-arm 1)
+check_eq 'cold-only practical read accepted' 0 "$rc"
+check_eq 'no continuation recorded' 0 "$(jq -r '[.reads[]|select(.role=="continuation")]|length' "$(report "$co")")"
+
+# two cold lines in one window remain the old ambiguity
+tc=$(mkcase practical_two_cold)
+rc=$(run_case "$tc" practical_two_cold --practical --run --boots-per-arm 1)
+check_eq 'two cold judge lines reject' 3 "$rc"
+check_has "$tc/stdout.log" 'two cold reads in one window' 'the two-cold reason is named'
+check_eq 'no pair from two-cold' 0 "$(jq -r '.pairs.formed' "$(report "$tc")")"
 
 # -- 3. clean A/B: all valid, COMPLETE, 4 pairs
 c=$(mkcase clean)

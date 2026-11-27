@@ -222,6 +222,22 @@ boot_poison() {  # $1 boot dir; prints a reason when the boot log carries a #879
   return 1
 }
 
+# Each boot leaves a regenerable cache/ under its own diag tree (~1.4 GiB). Ten boots were enough to
+# push prereq0's free-space gate under 40 GiB and refuse boot 4 of the practical run. The gate is not
+# changed and no evidence is touched: only that boot's cache/ is removed, after the boot has stopped;
+# logs/, records/ and run/ stay.
+reclaim_cache() {  # $1 boot dir
+  local c="$1/cache"
+  case $c in
+    "$OUT"/boots/*/cache) ;;
+    *) printf 'REFUSING: refusing to remove a cache dir outside %s/boots: %s\n' "$OUT" "$c" >&2
+       return 0 ;;
+  esac
+  if [[ -d $c ]]; then
+    rm -rf -- "$c" && say "  reclaimed regenerable cache: $c"
+  fi
+}
+
 quiet_or_die() {  # $1 what just finished; refuse to continue on a busy box
   local pids
   if [[ $FIXTURE == 1 ]]; then return 0; fi
@@ -511,14 +527,15 @@ fi
 # ---------------------------------------------------------------------------------- read parsing
 JUDGE_RE='strata serve: prompt ([0-9]+) tokens = ([0-9]+) reused \+ ([0-9]+)( of ([0-9]+))? read in ([0-9]+) ms \(([0-9.]+) tok/s\), ([0-9]+) generated in ([0-9]+) ms \(([0-9.]+) tok/s\)'
 
-record_one() {
-  local arm=$1 engine=$2 boot=$3 idx=$4 reason=$5
-  shift 5
+record_one() {  # $1 arm, $2 engine, $3 boot, $4 read, $5 reason, $6 role, then jq args
+  local arm=$1 engine=$2 boot=$3 idx=$4 reason=$5 role=$6
+  shift 6
   local accepted=false
   [[ -z $reason ]] && accepted=true
   jq -nc --arg arm "$arm" --arg engine "$engine" --argjson boot "$boot" --argjson read "$idx" \
-    --argjson accepted "$accepted" --arg reason "$reason" "$@" \
-    '{arm:$arm, engine:$engine, boot:$boot, read:$read, accepted:$accepted, reason:$reason,
+    --arg role "$role" --argjson accepted "$accepted" --arg reason "$reason" "$@" \
+    '{arm:$arm, engine:$engine, boot:$boot, read:$read, role:$role,
+      accepted:$accepted, reason:$reason,
       record:$record, elog:$elog, generated:$generated, tok_s:$tok_s, pp_tok_s:$pp_tok_s,
       prompt_tokens:$prompt_tokens, reused:$reused, prompt_sha256:$prompt_sha256,
       wall_s:$wall_s, max_rss_mib:$max_rss_mib, min_avail_mib:$min_avail_mib,
@@ -528,6 +545,8 @@ record_one() {
 parse_boot() {  # $1 arm, $2 engine, $3 boot, $4 boot dir, $5 floor, $6 forced reason (opt)
   local arm=$1 engine=$2 boot=$3 bootdir=$4 floor=$5 forced="${6:-}"
   local idx rec start end elog want_exe got_exe got_sha window count line reason
+  local nf maxlines li bad c2_prompt='' c2_reused='' c2_pp='' c2_gen='' c2_tps=''
+  local -a lines=()
   local gen='' tps='' pp='' prompt='' reused='' psha='' wall='' rss='' avail='' swap='' vram='{}'
 
   want_exe=$(readlink -f -- "$engine" 2>/dev/null) || want_exe=$engine
@@ -578,20 +597,37 @@ parse_boot() {  # $1 arm, $2 engine, $3 boot, $4 boot dir, $5 floor, $6 forced r
       count=${count:-0}
       nf=$(printf '%s\n' "$window" | grep -a -cE 'non-finite logits|nonfinite' || true)
       nf=${nf:-0}
-      if ((count != 1)); then
-        reason="$count judge lines in this read's engine-log window (want exactly 1)"
+      # Practical mode sends TWO requests per read: the cold 240k read, then a KV-reusing
+      # continuation that finishes the 1024-token decode. One judge line is the normal shape; two is
+      # the practical pair (first cold, second reused > 0). More than two, or a second line with
+      # reused == 0 (two cold reads), is the ambiguity that must stay a rejection.
+      maxlines=1
+      ((PRACTICAL)) && maxlines=2
+      if ((count < 1 || count > maxlines)); then
+        reason="$count judge lines in this read's engine-log window (want 1..$maxlines)"
       else
-        line=$(printf '%s\n' "$window" | grep -a -m1 'strata serve: prompt')
-        if [[ $line == *nan* || $line == *inf* || $line == *NaN* || $line == *Inf* ]]; then
-          reason="non-finite judge line (nan/inf): $line"
-        elif [[ $line =~ $JUDGE_RE ]]; then
-          prompt=${BASH_REMATCH[1]}
-          reused=${BASH_REMATCH[2]}
-          pp=${BASH_REMATCH[7]}
-          gen=${BASH_REMATCH[8]}
-          tps=${BASH_REMATCH[10]}
-        else
-          reason='the judge line in this read window does not parse'
+        mapfile -t lines < <(printf '%s\n' "$window" | grep -a 'strata serve: prompt')
+        bad=''
+        for ((li = 0; li < count; li++)); do
+          line=${lines[$li]}
+          if [[ $line == *nan* || $line == *inf* || $line == *NaN* || $line == *Inf* ]]; then
+            bad="non-finite judge line (nan/inf): $line"; break
+          elif [[ $line =~ $JUDGE_RE ]]; then
+            if ((li == 0)); then
+              prompt=${BASH_REMATCH[1]}; reused=${BASH_REMATCH[2]}
+              pp=${BASH_REMATCH[7]}; gen=${BASH_REMATCH[8]}; tps=${BASH_REMATCH[10]}
+            else
+              c2_prompt=${BASH_REMATCH[1]}; c2_reused=${BASH_REMATCH[2]}
+              c2_pp=${BASH_REMATCH[7]}; c2_gen=${BASH_REMATCH[8]}; c2_tps=${BASH_REMATCH[10]}
+            fi
+          else
+            bad='a judge line in this read window does not parse'; break
+          fi
+        done
+        if [[ -n $bad ]]; then
+          reason=$bad
+        elif ((count == 2 && c2_reused == 0)); then
+          reason="2 judge lines and the second reused 0 tokens: two cold reads in one window"
         fi
       fi
       # #879 can poison a read that still produced >=128 tokens; the judge line is printed from
@@ -611,13 +647,25 @@ parse_boot() {  # $1 arm, $2 engine, $3 boot, $4 boot dir, $5 floor, $6 forced r
       reason="$gen generated < $floor; a short decode cannot price TG"
     fi
 
-    record_one "$arm" "$engine" "$boot" "$idx" "$reason" \
+    record_one "$arm" "$engine" "$boot" "$idx" "$reason" cold \
       --argjson generated "${gen:-null}" --argjson tok_s "${tps:-null}" \
       --argjson pp_tok_s "${pp:-null}" --argjson prompt_tokens "${prompt:-null}" \
       --argjson reused "${reused:-null}" --arg prompt_sha256 "$psha" \
       --argjson wall_s "${wall:-null}" --argjson max_rss_mib "${rss:-null}" \
       --argjson min_avail_mib "${avail:-null}" --argjson max_swap_used_mib "${swap:-null}" \
       --argjson vram "$vram" --arg record "$rec" --arg elog "$elog"
+
+    # The continuation is a secondary observation: same read, KV-reusing request that finishes the
+    # decode. It never sets the read's acceptance and its prefill is never averaged with the cold one.
+    if [[ -n $c2_gen ]]; then
+      record_one "$arm" "$engine" "$boot" "$idx" "$reason" continuation \
+        --argjson generated "$c2_gen" --argjson tok_s "$c2_tps" \
+        --argjson pp_tok_s "$c2_pp" --argjson prompt_tokens "$c2_prompt" \
+        --argjson reused "$c2_reused" --arg prompt_sha256 "$psha" \
+        --argjson wall_s "${wall:-null}" --argjson max_rss_mib "${rss:-null}" \
+        --argjson min_avail_mib "${avail:-null}" --argjson max_swap_used_mib "${swap:-null}" \
+        --argjson vram "$vram" --arg record "$rec" --arg elog "$elog"
+    fi
 
     if [[ -z $reason ]]; then
       say "  read $idx/$READS: $gen generated at $tps tok/s, reused $reused, prompt $prompt tok - accepted"
@@ -683,6 +731,7 @@ if [[ $MODE == rehearse ]]; then
   say "rehearsal: ONE boot, ONE read, --max-tokens $MAXTOK, floor $REHEARSE_MIN actual generated"
   run_boot "rehearsal $STAMP arm=$REHEARSE_ENGINE" "$console" "${CMD[@]}"
   rc=$?
+    reclaim_cache "$bootdir"
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' 1 "rehearse-$REHEARSE_ENGINE" "$engine" "$bootdir" "$console" "$rc" >>"$BOOTS_TSV"
   if ((rc == 0)); then
     poison=$(boot_poison "$bootdir") || poison=''
@@ -739,6 +788,7 @@ if [[ $MODE == guardleg ]]; then
   say "guard leg: ONE staged read, STRATA_PTR_GUARD=1, seam expert_source:hit_fill.blob"
   run_boot "guard leg $STAMP" "$console" "${CMD[@]}"
   rc=$?
+    reclaim_cache "$bootdir"
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' 1 guardleg "$engine" "$bootdir" "$console" "$rc" >>"$BOOTS_TSV"
   if ((rc == 0)); then
     parse_boot staged "$engine" 1 "$bootdir" "$REHEARSE_MIN"
@@ -800,6 +850,7 @@ for ((b = 1; b <= BOOTS; b++)); do
     say "boot $k/$TOTAL_BOOTS: $arm engine=$engine"
     run_boot "boot $k/$TOTAL_BOOTS arm=$arm engine=$engine" "$console" "${CMD[@]}"
     rc=$?
+    reclaim_cache "$bootdir"
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$arm" "$engine" "$bootdir" "$console" "$rc" >>"$BOOTS_TSV"
     if ((rc != 0)); then
       say "boot $k/$TOTAL_BOOTS ($arm) failed with exit $rc"
@@ -833,7 +884,7 @@ write_run_json() {
     --argjson corpus_ctx "$CORPUS_CTX" --argjson longtg "$LONGTG" \
     --arg parity "$PARITY/parity.json" '
     def stats($arm):
-      [ .[] | select(.arm == $arm) ] as $all
+      [ .[] | select(.arm == $arm and .role == "cold") ] as $all
       | [ $all[] | select(.accepted) ] as $ok
       | {reads: ($all | length), accepted: ($ok | length),
          rejected: [ $all[] | select(.accepted | not) | {boot, read, generated, tok_s, reason} ],
@@ -851,8 +902,8 @@ write_run_json() {
       . as $rows
       | ([ $rows[] | {boot, read} ] | unique_by([.boot, .read])) as $keys
       | [ $keys[] as $k
-          | ([ $rows[] | select(.arm == "staged" and .boot == $k.boot and .read == $k.read) ] | .[0]) as $s
-          | ([ $rows[] | select(.arm == "direct" and .boot == $k.boot and .read == $k.read) ] | .[0]) as $d
+          | ([ $rows[] | select(.arm == "staged" and .role == "cold" and .boot == $k.boot and .read == $k.read) ] | .[0]) as $s
+          | ([ $rows[] | select(.arm == "direct" and .role == "cold" and .boot == $k.boot and .read == $k.read) ] | .[0]) as $d
           | if $s == null or $d == null then {boot:$k.boot, read:$k.read, formed:false, why:"a record is missing"}
             elif ($s.accepted|not) then {boot:$k.boot, read:$k.read, formed:false, why:("staged rejected: " + $s.reason)}
             elif ($d.accepted|not) then {boot:$k.boot, read:$k.read, formed:false, why:("direct rejected: " + $d.reason)}
@@ -937,11 +988,20 @@ write_run_md() {
       printf '\n'
     fi
     jq -r '.pairs.not_formed[] | "- pair \(.boot)/\(.read) not formed: \(.why)"' "$JSON"
+    printf '\n## Continuation requests (practical 1024tg, secondary observation only)\n\n'
+    if [[ $(jq -r '[.reads[] | select(.role == "continuation")] | length' "$JSON") == 0 ]]; then
+      printf 'None recorded: every read ended inside the cold request (one judge line).\n\n'
+    else
+      printf '| arm | boot | read | prompt tok | reused | generated | TG tok/s | PP tok/s |\n|---|---|---|---|---|---|---|---|\n'
+      jq -r '.reads[] | select(.role == "continuation") | "| \(.arm) | \(.boot) | \(.read) | \(.prompt_tokens) | \(.reused) | \(.generated) | \(.tok_s) | \(.pp_tok_s) |"' "$JSON"
+      printf '\nThese are the KV-reusing second requests that finish the decode: never averaged with the cold read, and their absence never fails a read.\n\n'
+    fi
     printf '\n## Limits\n\n'
     printf -- '- A decode rate is only comparable with its memory cost; both are in the per-read table.\n'
     printf -- '- Every boot is a cold prefill; each read position has its own corpus seed, so no two reads share bytes.\n'
     printf -- '- Boot state is not corrected for; interleaving spreads it over both arms.\n'
     printf -- '- Each record sha256/exe is checked against the pinned arm before its rate is used.\n'
+    printf -- "- Disk: prereq0 needs >= 40 GiB free before each boot; this harness deletes that boot's regenerable cache/ after it stops (logs/records/run kept). The gate is unchanged.\n"
     printf -- '- Residual risk: long-context (239k+) is untested territory on this build. A non-finite result, if one appears, is a NEW defect that stops the sequence for investigation (parent decision), not a known class. A non-finite leg is reported and excluded; the harness does not retry, the server itself may retry once at n==0 (#879), and no budget is switched.\n'
     printf -- '- Limit: the driver HTTP timeout is 1800 s at 80k+ context. A very slow boot can hit it and fail the boot (exit 1) rather than produce a wrong rate.\n'
   } >"$MD"

@@ -46,7 +46,7 @@ case $ENGINE in
   *) printf 'stub: cannot tell the tuple from engine %s
 ' "$ENGINE" >&2; exit 2 ;;
 esac
-case $SCEN in clean|partial|short|badsha|missing|reuse|hang|guardseam|guardabsent|nonfinite|nonfinite_engine) ;;
+case $SCEN in clean|partial|short|badsha|missing|reuse|hang|guardseam|guardabsent|nonfinite|nonfinite_engine|practical_pair|practical_cold_only|practical_two_cold) ;;
   *) printf 'stub: unknown scenario %s\n' "$SCEN" >&2; exit 2 ;; esac
 
 STATE=${TG_AB_FIXTURE_STATE:?TG_AB_FIXTURE_STATE is required}
@@ -77,6 +77,8 @@ REUSED=(0 0)
 
 sha=$(sha256sum -- "$ENGINE" | cut -d' ' -f1)
 [[ $SCEN == badsha ]] && sha=0000000000000000000000000000000000000000000000000000000000000000
+mkdir -p "$ROOT/cache"
+: > "$ROOT/cache/regenerable.bin"
 elog=$ROOT/logs/W8-$ARM-pp-r0.engine.log
 mkdir -p "$ROOT/logs" "$ROOT/records"
 : > "$elog"
@@ -94,6 +96,13 @@ for ((i = 1; i <= READS; i++)); do
     "$reused" "$((58435 - reused))" "$pp" "$gen" "$ms" "$tps" >> "$elog"
   # The engine-side #879 marker, inside this read's own byte window.
   [[ $SCEN == nonfinite_engine ]] && printf 'strata serve: non-finite logits (#879) at token 131\n' >> "$elog"
+  # Practical 1024tg: the cold request, then a KV-reusing continuation in the SAME window.
+  if [[ $SCEN == practical_pair && $i == 1 ]]; then
+    printf 'strata serve: prompt 239923 tokens = 239388 reused + 535 read in 11700 ms (45.7 tok/s), 494 generated in 19073 ms (25.9 tok/s)\n' >> "$elog"
+  fi
+  if [[ $SCEN == practical_two_cold && $i == 1 ]]; then
+    printf 'strata serve: prompt 239923 tokens = 0 reused + 239923 read in 740000 ms (324.2 tok/s), 100 generated in 3900 ms (25.6 tok/s)\n' >> "$elog"
+  fi
   end=$(wc -c < "$elog" | tr -d ' ')
   [[ $SCEN == missing ]] && continue
   jq -n --arg arm "$ARM" --argjson i "$i" --argjson start "$start" --argjson end "$end" \
