@@ -546,7 +546,7 @@ bool ExpertCache::grow(int64_t want_bytes, std::string& err) {
 #endif
 }
 
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
 bool ExpertCache::ensure_blocking_staging(std::size_t bytes, std::string& err) {
     if (bytes <= blocking_staging_bytes_) return true;
     void* next = nullptr;
@@ -559,6 +559,103 @@ bool ExpertCache::ensure_blocking_staging(std::size_t bytes, std::string& err) {
     blocking_staging_ = static_cast<uint8_t*>(next);
     blocking_staging_bytes_ = bytes;
     return true;
+}
+
+// ---- the queued path's staging ring (see the header) -----------------------
+//
+// The GPU must never read the source mapping of a queued fill: on gfx906 the
+// pool's host pages are not registered with the runtime, and a copy engine read
+// of them faults with "page not present" (measured: 1.78 MB into a 2.18 MB
+// blob).  One shared blocking buffer cannot serve an ASYNC copy - the next fill
+// would overwrite it before the copy lands - so each queued fill stages into its
+// own pinned slot, and a slot is reused only after its copy's event completed.
+static std::size_t queued_ring_depth() {
+    static const std::size_t d = [] {
+        const char* v = std::getenv("STRATA_REFILL_RING");
+        const long n = v != nullptr ? std::atol(v) : 0;
+        if (n <= 0) return std::size_t{8};
+        if (n > 64) return std::size_t{64};
+        return (std::size_t) n;
+    }();
+    return d;
+}
+
+bool ExpertCache::ensure_queued_ring(std::size_t bytes, std::string& err) {
+    if (bytes == 0) {
+        err = "ExpertCache: queued staging ring: zero blob size";
+        return false;
+    }
+    if (!queued_ring_.empty() && queued_ring_bytes_ >= bytes) return true;
+    // (Re)built only when the per-slot size grows: allocated ONCE for a cache,
+    // never per fill.
+    queued_ring_release();
+    const std::size_t depth = queued_ring_depth();
+    for (std::size_t i = 0; i < depth; ++i) {
+        void* p = nullptr;
+        if (cudaHostAlloc(&p, bytes, cudaHostAllocDefault) != cudaSuccess) {
+            const cudaError_t e = cudaGetLastError();
+            err = std::string("ExpertCache: queued staging ring allocation: ") + cudaGetErrorString(e);
+            queued_ring_release();
+            return false;
+        }
+        cudaEvent_t ev = nullptr;
+        if (cudaEventCreateWithFlags(&ev, cudaEventDisableTiming) != cudaSuccess) {
+            const cudaError_t e = cudaGetLastError();
+            err = std::string("ExpertCache: queued staging ring event: ") + cudaGetErrorString(e);
+            (void) cudaFreeHost(p);
+            queued_ring_release();
+            return false;
+        }
+        queued_ring_.push_back(static_cast<uint8_t*>(p));
+        queued_ring_ev_.push_back(static_cast<void*>(ev));
+    }
+    queued_ring_bytes_ = bytes;
+    queued_ring_next_ = 0;
+    queued_ring_used_.assign(depth, 0);
+    return true;
+}
+
+int ExpertCache::queued_ring_take(std::string& err) {
+    if (queued_ring_.empty()) {
+        err = "ExpertCache: queued staging ring not allocated";
+        return -1;
+    }
+    const std::size_t i = queued_ring_next_ % queued_ring_.size();
+    queued_ring_next_ = (i + 1) % queued_ring_.size();
+    // Reuse only after the slot's previous copy landed.  Copies are enqueued on
+    // the legacy stream in order, so this is also "wait for the oldest" when the
+    // ring wraps.
+    if ((size_t) i < queued_ring_used_.size() && queued_ring_used_[(size_t) i]) {
+        const cudaError_t e = cudaEventSynchronize((cudaEvent_t) queued_ring_ev_[(size_t) i]);
+        if (e != cudaSuccess) {
+            err = std::string("ExpertCache: queued staging ring wait: ") + cudaGetErrorString(e);
+            return -1;
+        }
+        queued_ring_used_[(size_t) i] = 0;
+    }
+    return (int) i;
+}
+
+void ExpertCache::queued_ring_record(int index, void* stream) {
+    if (index < 0 || (size_t) index >= queued_ring_ev_.size()) return;
+    if (cudaEventRecord((cudaEvent_t) queued_ring_ev_[(size_t) index], (cudaStream_t) stream) == cudaSuccess) {
+        if ((size_t) index >= queued_ring_used_.size()) queued_ring_used_.resize(queued_ring_.size(), 0);
+        queued_ring_used_[(size_t) index] = 1;
+    } else {
+        (void) cudaGetLastError();
+    }
+}
+
+void ExpertCache::queued_ring_release() {
+    for (void* ev : queued_ring_ev_)
+        if (ev != nullptr) (void) cudaEventDestroy((cudaEvent_t) ev);
+    queued_ring_ev_.clear();
+    for (uint8_t* p : queued_ring_)
+        if (p != nullptr) (void) cudaFreeHost(p);
+    queued_ring_.clear();
+    queued_ring_bytes_ = 0;
+    queued_ring_next_ = 0;
+    queued_ring_used_.clear();
 }
 #endif
 
@@ -647,7 +744,7 @@ bool ExpertCache::open(int64_t n_slots, int64_t n_layers, int64_t n_expert, int6
     n_layers_ = n_layers;
     n_expert_ = n_expert;
     blob_ = blob_bytes;
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     if (!ensure_blocking_staging((std::size_t) blob_, err)) {
         close();
         return false;
@@ -685,7 +782,7 @@ bool ExpertCache::open_sized(const std::vector<int64_t>& slot_bytes, int64_t n_l
     blob_ = mx;
     off_ = std::move(off);
     guard_ = guard_req_;
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     if (!ensure_blocking_staging((std::size_t) blob_, err)) {
         close();
         return false;
@@ -703,10 +800,11 @@ bool ExpertCache::open_sized(const std::vector<int64_t>& slot_bytes, int64_t n_l
 }
 
 void ExpertCache::close() {
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     if (blocking_staging_) (void) cudaFreeHost(blocking_staging_);
     blocking_staging_ = nullptr;
     blocking_staging_bytes_ = 0;
+    queued_ring_release();
 #endif
     off_.clear();
     guard_ = 0;
@@ -816,7 +914,7 @@ bool ExpertCache::fill_slot_blocking(int32_t slot, const uint8_t* host_blob, std
         err = "ExpertCache::fill_slot_blocking: the host blob is null";
         return false;
     }
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     // Bound HIP's pageable-source staging to one expert instead of repeatedly
     // registering regions of the mmap. The blocking copy completes before reuse.
     if (!blocking_staging_ || n > blocking_staging_bytes_) {
@@ -845,11 +943,27 @@ bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::
                              : "ExpertCache::fill_slot_queued: the host blob is null";
         return false;
     }
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+    // Stage through the pinned ring: the GPU must never read the source mapping
+    // (the pool) directly.  Each slot is reused only after its event completed.
+    if (!ensure_queued_ring((std::size_t) blob_, err)) return false;
+    const int ri = queued_ring_take(err);
+    if (ri < 0) return false;
+    std::memcpy(queued_ring_[(size_t) ri], host_blob, n);
+    const cudaError_t e = cudaMemcpyAsync(dst, queued_ring_[(size_t) ri], n, cudaMemcpyHostToDevice,
+                                          (cudaStream_t) 0);
+    if (e != cudaSuccess) {
+        err = std::string("ExpertCache::fill_slot_queued: ") + cudaGetErrorString(e);
+        return false;
+    }
+    queued_ring_record(ri);
+#else
     const cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice, (cudaStream_t) 0);
     if (e != cudaSuccess) {
         err = std::string("ExpertCache::fill_slot_queued: ") + cudaGetErrorString(e);
         return false;
     }
+#endif
     ++fills_;
     return true;
 }
@@ -888,6 +1002,30 @@ bool ExpertCache::fill_slot_queued_parts(int32_t slot, const BlobPart* parts, in
         err = "ExpertCache::fill_slot_queued_parts: the pieces are larger than a slot";
         return false;
     }
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+    // Same rule as fill_slot_queued: stage the pieces into one pinned ring slot,
+    // then copy from there.  The pieces tile the blob, so total <= blob_ bounds
+    // the staging buffer; per-piece bounds are checked before writing.
+    for (int i = 0; i < n; ++i)
+        if (parts[i].at > (uint64_t) blob_ || parts[i].n > (uint64_t) blob_ - parts[i].at) {
+            err = "ExpertCache::fill_slot_queued_parts: a piece is outside the slot";
+            return false;
+        }
+    if (!ensure_queued_ring((std::size_t) blob_, err)) return false;
+    const int ri = queued_ring_take(err);
+    if (ri < 0) return false;
+    for (int i = 0; i < n; ++i)
+        std::memcpy(queued_ring_[(size_t) ri] + parts[i].at, parts[i].p, (size_t) parts[i].n);
+    for (int i = 0; i < n; ++i) {
+        const cudaError_t e = cudaMemcpyAsync(dst + parts[i].at, queued_ring_[(size_t) ri] + parts[i].at,
+                                              (size_t) parts[i].n, cudaMemcpyHostToDevice, (cudaStream_t) 0);
+        if (e != cudaSuccess) {
+            err = std::string("ExpertCache::fill_slot_queued_parts: ") + cudaGetErrorString(e);
+            return false;
+        }
+    }
+    queued_ring_record(ri);
+#else
     for (int i = 0; i < n; ++i) {
         const cudaError_t e = cudaMemcpyAsync(dst + parts[i].at, parts[i].p, (size_t) parts[i].n, cudaMemcpyHostToDevice,
                                               (cudaStream_t) 0);
@@ -896,6 +1034,7 @@ bool ExpertCache::fill_slot_queued_parts(int32_t slot, const BlobPart* parts, in
             return false;
         }
     }
+#endif
     ++fills_;
     return true;
 }

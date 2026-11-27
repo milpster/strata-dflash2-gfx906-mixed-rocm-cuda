@@ -252,10 +252,26 @@ public:
     }
 
 private:
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     bool ensure_blocking_staging(std::size_t bytes, std::string& err);
     uint8_t* blocking_staging_ = nullptr;
     std::size_t blocking_staging_bytes_ = 0;
+    /// The queued path's staging ring: every queued fill copies the source blob
+    /// into one of these pinned host slots before the async H2D copy, so the GPU
+    /// never reads the source mapping (the pool) directly.  One blob per slot;
+    /// allocated once, lazily, on the first queued fill.  A slot is reused only
+    /// after the event recorded for its previous copy has completed.
+    bool ensure_queued_ring(std::size_t bytes, std::string& err);
+    /// Returns the ring slot index to stage into (waits for the oldest slot when
+    /// all are busy).  -1 on allocation failure (err set).
+    int queued_ring_take(std::string& err);
+    void queued_ring_record(int index, void* stream = nullptr);   // stream: nullptr = the legacy stream
+    void queued_ring_release();
+    std::vector<uint8_t*> queued_ring_;
+    std::vector<void*> queued_ring_ev_;   ///< cudaEvent_t per slot, void* to keep cuda out of this header
+    std::vector<uint8_t> queued_ring_used_;
+    std::size_t queued_ring_bytes_ = 0;   ///< per-slot bytes
+    std::size_t queued_ring_next_ = 0;
 #endif
     int64_t slot_end(int64_t n) const { return off_.empty() ? n * blob_ : (int64_t) off_[(size_t) n]; }
     bool open_segmented(uint64_t want, std::string& err);
