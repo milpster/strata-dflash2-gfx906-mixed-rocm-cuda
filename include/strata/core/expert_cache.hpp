@@ -205,7 +205,12 @@ public:
     bool fill_slot_blocking(int32_t slot, const uint8_t* host_blob, std::string& err, int64_t bytes = 0);
     /// perf-review D-4: `fill_slot_blocking`'s copy on the same (legacy) stream, but queued: many slots are refilled
     /// with one `sync_queued` at the end instead of a wait per slot. Same ordering against earlier work, same bytes.
-    bool fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::string& err, int64_t bytes = 0);
+    /// D5: `stream` (nullptr = the legacy stream, the historical behaviour) lets the hit-admit fill run on the
+    /// caller's own stream, as `fill_slot` does.  The staging ring records each slot's event on that stream, so
+    /// its reuse rule holds either way; a caller that passes a stream must drain it itself (`sync_queued` drains
+    /// only the legacy stream).
+    bool fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::string& err, int64_t bytes = 0,
+                          void* stream = nullptr);
     /// helper-ipc-diet round 8: `fill_slot_queued` that refuses to be fatal.  A queued copy whose source
     /// pointer the runtime rejects (the round-7 rerank-arm fatal: 'invalid argument' on a lent-slot refill
     /// after the re-rank's unregister/re-register churn - an enqueue-time refusal, the context stays

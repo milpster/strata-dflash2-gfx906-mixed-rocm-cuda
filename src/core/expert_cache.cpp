@@ -961,7 +961,8 @@ bool ExpertCache::fill_slot_blocking(int32_t slot, const uint8_t* host_blob, std
     return true;
 }
 
-bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::string& err, int64_t bytes) {
+bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::string& err, int64_t bytes,
+                                     void* stream) {
     if (sealed_) sealed_write("fill_slot_queued", slot);
     const size_t n = (size_t) (bytes > 0 && bytes <= blob_ ? bytes : blob_);
     uint8_t* dst = device_slot(slot);
@@ -978,7 +979,7 @@ bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::
     if (ri < 0) return false;
     std::memcpy(queued_ring_[(size_t) ri], host_blob, n);
     const cudaError_t e = cudaMemcpyAsync(dst, queued_ring_[(size_t) ri], n, cudaMemcpyHostToDevice,
-                                          (cudaStream_t) 0);
+                                          (cudaStream_t) stream);
     if (e != cudaSuccess) {
         // Conservative: an enqueue error can be a prior async error surfaced by
         // the call, so do not assume this slot is idle - poison it (bounded by
@@ -987,13 +988,13 @@ bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::
         err = std::string("ExpertCache::fill_slot_queued: ") + cudaGetErrorString(e);
         return false;
     }
-    if (!queued_ring_record(ri)) {
+    if (!queued_ring_record(ri, stream)) {
         err = "ExpertCache::fill_slot_queued: the staging ring's completion event could not be recorded; "
               "the ring slot is poisoned (the caller's blocking retry is safe)";
         return false;
     }
 #else
-    const cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice, (cudaStream_t) 0);
+    const cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice, (cudaStream_t) stream);
     if (e != cudaSuccess) {
         err = std::string("ExpertCache::fill_slot_queued: ") + cudaGetErrorString(e);
         return false;
