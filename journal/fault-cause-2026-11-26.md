@@ -856,3 +856,57 @@ eradication, and the per-read analysis belongs to the explorer's note, not this 
 
 **Pending:** a paired, same-session prefill and TG price (the `--max-tokens` path has not been run), then an
 independent review. Nothing is promoted and nothing is pushed.
+
+## Promotion: prod now serves the staged-fix engine (operator order, 2026-11-27 20:19-20:27)
+
+Armed at commit `e46cc7c6fe`: `run/staged-fix-pin/` (engine `20b86c87…` as `strata-engine` and
+`rpcw-hip/strata`, helper `9d16742d…`), config `prod-config-staged-fix-20261127.json` (the validated W8-A
+tuple: reserves 256/192, budget 36,864, spill off, fill 7000, slots 4600), and `PROMOTION-PLAN.md`. Booted
+through the prod launcher (`launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` with `STRATA_PROD_BIN`,
+`STRATA_PROD_CONFIG`, `STRATA_PROD_WORK`).
+
+Verified from `logs/engine-prod-staged-fix.log`, `logs/prod-swift15-…-2126895.log` and `-helper.log`:
+
+| fact | evidence |
+|---|---|
+| engine in place | `engine started: /mnt/srcds/Strata/run/staged-fix-pin/rpcw-hip/strata …`; the file's sha256 is `20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db` |
+| pool and KV | `STRATA_RAM_BUDGET_MIB=36864: outside_owned=4294967296 pool_bytes=34359738368 store open`; `--kv-resident-mib 4096: … resident 262144 of 262144 asked cells (3.1 GiB)` |
+| cache | `expert cache auto: … -> 3699 slots` then `pre-filled 4951 of 4951 slots from the profile in 10.0 s (982 MB/s); slot 0 verified` |
+| helper | `listening` on both channels; `fill preflight: device free 7569 MiB of 7842 MiB`; `filled 3655 slots (6.83 GiB)`; `fill stopped: fill-mib; device free now 567 MiB of 7842 MiB` |
+| a real completion | through :8009 returned exactly `promotion-probe-ok` (parent check); the engine's judge line for it reads `prompt 102 tokens = 55 reused + 47 read in 1058 ms (44.4 tok/s), 5 generated in 864 ms (5.8 tok/s)` |
+| token health | **0** `non-finite`/`#879` lines across all three logs |
+| recorded | `bench/fault-va/out/diag/ENGINE-PIN.txt` line 107, the parent's promotion line at 20:2x |
+
+**Honest scope.** The promoted engine is the helper-ipc-diet fork lineage, **not** the 0.2.18 port build prod
+served before. The project's ~30-clean-read bar was **not** met: 48 clean cold 58k reads, 2 clean 240k legs and
+this promotion boot are the evidence. The two pre-fix unguarded faults and the boot-stage faults remain
+unexplained and uncovered. Nothing was pushed to the fork.
+
+## The practical 240k + 1024 A/B closed INCOMPLETE (2026-11-27 19:31, `tg-ab/20261127-193112`)
+
+Report `bench/fault-va/out/tg-ab/20261127-193112.{md,json}`. Boots 1-3 ran clean (staged b1, direct b1, staged
+b2); **boot 4 (direct b2) was refused by the preflight's disk gate** — `cache filesystem free 34.3 GiB < 40 GiB`
+— after ten boots' 1.4 GiB regenerable caches accumulated. About 25 GiB was reclaimed afterwards and the cache
+directories removed.
+
+**Every read was rejected by the harness's own window check** — `2 judge lines in this read's engine-log window
+(want exactly 1)` — so **0 pairs formed**. The cause is a harness defect, not an engine fault: the practical
+mode's 1024tg is **two requests per read**, the cold 240k plus a KV-reusing continuation, and the window check
+was written for the one-request shape. A fix is queued.
+
+The engine judge lines are valid measurements, taken from each boot's preserved engine log:
+
+| arm / boot | cold 240k prefill | TG | continuation |
+|---|---|---|---|
+| staged b1 | **324.1 tok/s** (239,393 tokens, 0 reused, 514 generated) | 25.6 tok/s | 239,923 = **239,388 reused** + 535 read, 11.7 s, **45.7 tok/s**, 494 generated |
+| direct b1 | **319.9 tok/s** (239,393, 0 reused, 514) | 25.9 tok/s | 239,388 reused + 535 read, 11.7 s, **45.8 tok/s**, 494 generated |
+| staged b2 | **325.5 tok/s** (239,393, 0 reused, 514) | 24.5 tok/s | 239,388 reused + 535 read, 11.8 s, **45.3 tok/s**, 494 generated |
+
+514 + 494 = 1,008 generated per read, which is why the window carried two judge lines. No `non-finite` line
+appears in any of them. The continuation line is the KV-reusing inter-turn measurement the earlier attribution
+was missing.
+
+**What the A/B did not deliver:** its own paired comparison. The price therefore rests on the parent-extracted
+first pair — 324.1 staged against 319.9 direct, within single-leg noise — and on the earlier back-of-envelope
+sketch (16.9 GB ≈ 1.7 s at an **assumed** 10 GB/s), which this journal has already labelled an estimate, **not a
+measured bound**. There is **no "no cost proven"** statement, and no promotion or push follows from the A/B.
