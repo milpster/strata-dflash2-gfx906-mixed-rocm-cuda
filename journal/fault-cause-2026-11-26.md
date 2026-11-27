@@ -728,9 +728,10 @@ about **3.5 % by chance** (0.87²⁴ ≈ 0.035); reaching the project's ~30-read
 
 The guard writes ~100,000 lines per read, and the last two rows rest on 12 reads each while the queued-direct
 row is a single pre-fix sample, so the guarded rows are not a speed measurement of the fix. **The cost of the fix at production
-(guard-off) settings is unmeasured.** The arithmetic that bounds it: 7,772 refills × 2,176,000 B ≈ **16.9 GB** of
-extra host memcpy per 58k read ≈ **1.7 s at 10 GB/s**, under **1 %** of a ~280 s read, plus ~18.7 MiB of pinned
-RAM per cache. The honest test is a **guard-off A/B, not yet run**.
+(guard-off) settings is unmeasured.** A back-of-envelope sketch (corrected 2026-11-27: an estimate, **not** a
+bound — see the window-11 correction trail): 7,772 refills × 2,176,000 B ≈ **16.9 GB** of extra host memcpy per
+58k read ≈ **1.7 s at an assumed 10 GB/s**, under **1 %** of a ~280 s read, plus ~18.7 MiB of pinned RAM per
+cache. The honest test is a **guard-off A/B, not yet run**.
 
 **What changed in the data path.** Both the switch and the **default queued path** now stage through pinned
 memory, so the default path itself has changed; that change is what windows 9 and 10 exercise. Nothing has been
@@ -763,9 +764,15 @@ reads were cold (`0 reused`) with 8-12 generated tokens.
 **36,923 MiB**. Window 11 is **190.6 tok/s, −10.4 %**, consistent across all four boots (185.8-198.5). But the
 box had roughly **half the free memory** (6,552 against 11,550 MiB) and about **50 % more swap** (4,170 against
 2,785 MiB) while it ran. That is a **boot-state confound**, named here as the project's rule requires, so **a
-10 % read penalty is not established**. The fix's own cost is bounded by construction: 7,772 refills ×
-2,176,000 B ≈ **16.9 GB** of extra host memcpy per read, ≈ **1.7 s at 10 GB/s**, under **1 %** of a ~280 s
-read, plus ~18.7 MiB of pinned RAM per cache.
+10 % read penalty is not established**. The fix's own cost was sketched as: 7,772 refills ×
+2,176,000 B ≈ **16.9 GB** of extra host memcpy per read, ≈ **1.7 s at an assumed 10 GB/s**, under **1 %** of a
+~280 s read, plus ~18.7 MiB of pinned RAM per cache.
+
+**Corrected 2026-11-27 (correction trail, this paragraph's first wording kept above in spirit, not in claim):**
+the first version said this cost was "bounded by construction" and "under 1 %". It is **not** a measured bound.
+The 16.9 GB is a counting estimate, the 10 GB/s is **assumed**, and the sketch covers only host memcpy — it does
+not measure pinning, ring bookkeeping, CPU time or the memory state of the box. The fix's production cost
+remains **unmeasured**; only a paired, same-session guard-off A/B can price it.
 
 **What would settle it:** a matched re-run on a comparably quiet box, or an **interleaved staged-vs-direct A/B**.
 The fixed binary has no direct path, so the direct arm needs a pre-fix build.
@@ -782,3 +789,59 @@ script while a window runs from it.**
 measurement has been made.
 
 **Not claimed:** no speed result, the fault is **not** fixed, and nothing is promoted.
+
+## Window 12: 0 faults in 12 cold reads on the staged binary, guard off (2026-11-27 16:27-17:18, diagnostic — not a measurement)
+
+Sources: `bench/fault-va/out/diag/validation/20261127-163000.{md,json}` and
+`logs/validate-w12-20261127-163000.log`; per-boot logs `validate-20261127-163000-boot{1..4}-*`; per-stamp
+engine logs `ptrguard-W8-A-pp-r0-20261127-{162708,164055,165322,170504}.engine.log`. Guard **off**
+(`STRATA_PTR_GUARD is not set`), **no** `--set-env` overrides, engine
+`20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db` (the staged binary), 4 boots x 3 cold
+reads, run 16:27:08 to 17:18:07, **complete true**, 0 failed boots.
+
+Frozen evidence: `bench/fault-va/out/window12-validation.log` (sha256 `5dd7646846a2d9834a7e53ea7e104d61e547d48aa3643c7222b3169b69897498`),
+which records the commands and exits below, and the explorer's frozen note `bench/fault-va/out/window12-analysis.md`
+(sha256 `1b862ea5a4f62f439cd7513bcdf4a88476255a8692b07661616167878c56571f`).
+
+| boot | reads | faults | read tps | max RSS MiB | min avail MiB | max swap MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3 | 0 | 243.5 | 36,780 | 8,345 | 3,588 |
+| 2 | 3 | 0 | 269.0 | 36,731 | **8,237** | **5,714** |
+| 3 | 3 | 0 | 286.4 | 36,827 | 8,716 | 5,066 |
+| 4 | 3 | 0 | 255.2 | **37,396** | 9,194 | 4,995 |
+
+**0 faults in 12 cold reads**; pooled arithmetic mean of the per-boot means **263.5 tok/s**; pooled in-leg min
+MemAvailable **8,237 MiB**, peak swap used **5,714 MiB**, peak RSS **37,396 MiB**. Cold proof from the per-stamp
+engine logs: each boot carries three `prompt N tokens = 0 reused + N read` judge lines, all twelve with
+`0 reused`, and **0 matches** for all three fault patterns. The records' `elog` field points at the shared
+`W8-A-pp-r0.engine.log`, which the last boot overwrites, so per-read evidence was taken from the per-stamp
+files (the explorer note's §7 records the same trap).
+
+**What this window cannot show.** With the guard off, `guard lines: 0` on every boot means the instrumentation
+was **absent**, not that a guard check passed, so W12 cannot confirm a ring event failure, a poison notice or a
+lost slot; those need a guarded window. A loose `ring` search is a false positive: it matches substrings of
+"capturing" and "firing", and the 12 word-boundary hits are descriptive config text (`STRATA_SWAPIN_DEPTH`
+"ring 128", a page-cache "ring sidecars" line). **No ring fault, corruption or overflow artefact exists anywhere
+in this window**, and none was testable here (validation log §C2).
+
+**Descriptive history, not a comparison.** W11 read 190.6 tok/s and the 2026-11-26 direct-copy control 212.7.
+That 212.7 is a **fault-truncated sample**: its boot 2 fired two reads but only the first has a judge line
+(236.1 tok/s) and the second record is **absent**, so the boot mean rests on that one fast read; its clean boots
+averaged **204.96** (`bench/fault-va/out/window12-analysis.md` §2 — the
+explorer's note, not rewritten here). Neither window recorded sclk/mclk — the validation log's clock
+section is empty — so "same clocks" is the operator's intent, **not** an artifact claim. W12 is **not** a
+same-day interleaved direct-vs-staged A/B and the box state differed, so W12 being faster establishes
+**neither a speedup nor an absence of cost**. An idle-vs-in-leg memory comparison across windows is invalid,
+and no causal memory decomposition is offered here: the per-process contributions of the harness path and the
+desktop are unmeasured.
+
+**One number to ignore.** `ENGINE-PIN.txt` line 98 prints `swap used -193723 MiB`; that is a launch-time awk
+that read `SwapTotal`/`SwapFree` in the wrong order, not a measurement (analysis note §6). Every memory figure
+above comes from the per-leg records.
+
+**No cross-window accounting.** There is no pooled fault denominator, probability or rate spanning windows,
+clock regimes, guards or failure classes here. W12 supports its own **0/12** observation — it does not support
+eradication, and the per-read analysis belongs to the explorer's note, not this section.
+
+**Pending:** a paired, same-session prefill and TG price (the `--max-tokens` path has not been run), then an
+independent review. Nothing is promoted and nothing is pushed.
