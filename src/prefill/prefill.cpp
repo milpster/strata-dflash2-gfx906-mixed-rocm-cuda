@@ -1729,13 +1729,17 @@ bool pf_group_scratch() {
 }
 // one MMQ product range: experts [a, b) of the layer's order, and its relative bounds' offset in the bounds table
 struct MoeRange { int32_t a, b, rel; };
-// the rows one group's scratch holds: T (a single expert's most) plus three times a group's average
+// the rows one group's scratch holds: T (a single expert's most) plus four times a group's average.  The cap is a
+// routing-skew heuristic, not a bound (one 16-expert group is bounded by min(16*T, T*K) = 163,840 rows at the
+// measured shape): the 2026-11-28 W6 bundle measured the hottest group at 32,230 rows, +1.5 % past the old
+// T + 3*avg (31,744), so the constant went to T + 4*avg (36,864 rows; Dm +52.4 MB = ~25 slots a card).  The exact
+// fix is sub-ranging a hot group like the group-scratch path does (see the follow-up in the batch-4 journal).
 int64_t group_cap_rows(size_t T, int64_t n_expert) {
     // STRATA_PF_GROUP_CAP=<rows> (a test knob, at least T): a smaller cap, so that most groups run as sub-ranges
     static const int64_t forced = [] { const char* v = std::getenv("STRATA_PF_GROUP_CAP"); return v ? (int64_t) std::atoll(v) : 0; }();
     if (forced > 0) return std::max<int64_t>(forced, (int64_t) T);
     const int64_t avg = (int64_t) T * K * MMQ_GROUP / std::max<int64_t>(n_expert, 1);
-    return ((int64_t) T + 3 * avg + 63) / 64 * 64;
+    return ((int64_t) T + 4 * avg + 63) / 64 * 64;
 }
 // P4a (plan 2026-11-27): STRATA_PF_DM_GROUP=1 (opt-in) sizes the down product's destination (Dm) for one expert
 // group instead of the chunk (T*K rows) and folds each group's rows into m.bo as the group is produced
@@ -7150,7 +7154,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         }
         if (const char* dump = std::getenv("STRATA_PREFILL_DUMP_R")) {   // debug: the final residuals, every 64th
             cudaStreamSynchronize(m.cs);                                  // position (A/B quality of this path)
-            if (std::FILE* f = std::fopen(dump, c0 == 0 ? "wb" : "ab")) {
+            // Batch 4: one file PER STAGE ({dump}.{stage_lb_}).  A layer split runs two stage threads that used to
+            // fopen the same path ("wb"/"ab" by c0), so the control dump interleaved both stages' rows and could not
+            // be checked (W6 report §4).  Single-stage runs get the same content as before, under a suffixed name.
+            const std::string dump_path = std::string(dump) + "." + std::to_string((long long) stage_lb_);
+            if (std::FILE* f = std::fopen(dump_path.c_str(), c0 == 0 ? "wb" : "ab")) {
                 std::vector<float> row((size_t) D);
                 for (int64_t t = (64 - p0 % 64) % 64; t < T; t += 64) {
                     cudaMemcpy(row.data(), m.R + t * D, (size_t) D * 4, cudaMemcpyDeviceToHost);
