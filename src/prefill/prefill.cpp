@@ -4095,13 +4095,13 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         }
                     }
                     seq.push_back({(int32_t) l, e, b, job});
-                    warm_here.push_back(e);
+                    if (m.warmer) warm_here.push_back(e);   // P3: the list is built only when the warmer exists
                 }
                 // P3 (plan 2026-11-27): the streamed walk gets the routed-only walk's one-layer read-ahead (the same
                 // block at the non-stream walk below).  Layer l's file-tier experts and the previous chunk's list for
                 // l+1 go to the warmer while the issuer copies, so the tail's page-cache miss becomes read-ahead.
-                // The warmer exists only under STRATA_PREFILL_WARM=1 (opt-in): unset, this block is skipped and the
-                // streamed walk is byte-identical to before.
+                // The warmer exists only under STRATA_PREFILL_WARM=1 (opt-in): unset, this block is skipped (and the
+                // expert list is never built) and the streamed walk is output-identical to before.
                 if (m.warmer) {
                     m.warm_prev[(size_t) l] = warm_here;
                     m.warmer->submit(l, std::move(warm_here));
@@ -6569,6 +6569,15 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 if (had_d)
                                     strata::kernels::hadamard_rows(m.H + r0 * 640, m.H + r0 * 640, nr, 640, had_block, had_sh, m.cs);
                                 pt.mark(kPfGemmD, cs);
+                                // P4a, fail closed: a 16-expert group's rows must fit the group-sized Dm.  Routing
+                                // skew can pass group_cap_rows (T + 3 * a group's average); the down would then write
+                                // past Dm.  The scratch path's check is the same (its cap is m.group_cap).
+                                if (pf_dm_group() && nr > dm_rows((size_t) T, m.g->n_expert)) {
+                                    err = "prefill: STRATA_PF_DM_GROUP=1: a group of " + std::to_string(nr) +
+                                          " rows passes the group-sized Dm's " +
+                                          std::to_string(dm_rows((size_t) T, m.g->n_expert)) + " rows";
+                                    return false;
+                                }
                                 mmq::quantize(m.H + r0 * 640, nullptr, m.Hq, mmq_dt, 640, 640, nr, m.cs, m.Hscale);
                                 mmq::Product dn;
                                 dn.w = m.grp_d; dn.type = mmq_dt; dn.w_rows = N; dn.w_cols = 640; dn.expert_bytes = mmq_db;
