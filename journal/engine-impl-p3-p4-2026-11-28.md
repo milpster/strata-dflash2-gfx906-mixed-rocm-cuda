@@ -22,7 +22,7 @@ contains; the base commit is `cc4b89c7c3` plus this repair:
 | `prefill.cpp:6772` | `6903/6905/6907` | `moe_combine_peer16` / `moe_combine_peer` / `moe_combine` |
 | `prefill.cpp:2993/3041` | `1826` | the Dm term in `moe_set_bytes` (bytes_needed's counter) |
 | — (new) | `6574-6580` | P4a's fail-closed group-rows check (F1) |
-| — (new) | `3764-3767` | P4a's per-chunk refusal (peer/helper/CPU share) |
+| — (new) | `3764-3771` | P4a's per-chunk refusal (peer/helper/CPU share/STRATA_MMQ_WS) |
 
 ## P3 — commit `1fda6764d0`
 
@@ -45,8 +45,10 @@ before the down product (F1, `prefill.cpp:6574-6580`), the same fail-closed rule
 group-scratch path has.
 
 Static refusals: the FP16/WMMA path, `STRATA_MMQ_DIRECT`, the fused path, group scratch and
-tail scales.  Per-chunk refusals: the peer GPU, the prompt helper and the CPU share (they
-write Dm at absolute rows).  A refusal fails the request with a message; no layout is mixed.
+tail scales.  Per-chunk refusals: the peer GPU, the prompt helper, the CPU share and
+`STRATA_MMQ_WS` (`ws::mode() != 0`) — they all write Dm at absolute/chunk rows (the
+weight-stationary path's `wl.dm = m.Dm`, `wl.rows = T*K`, is a CUDA-only path, dead on gfx906).  A
+refusal fails the request with a message; no layout is mixed.
 
 Default (env unset): Dm is T*K rows, no new kernel is called, byte-identical to the last
 release.  The bits change on the opt-in path (group order, not `moe_combine`'s k order), as

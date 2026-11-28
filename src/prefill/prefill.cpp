@@ -3761,9 +3761,13 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
 #endif
         ++stats_.chunks;
         // P4a: every writer of the chunk-wide Dm must be off before this chunk's first layer can write; the peer,
-        // the prompt helper and the CPU share all write Dm at absolute rows.  Refuse the request, never mix layouts.
-        if (pf_dm_group() && (m.pp != nullptr || m.hp != nullptr || (cpu_pool_ != nullptr && cpu_share_on()))) {
-            err = "prefill: STRATA_PF_DM_GROUP=1 cannot run with the peer GPU, the prompt helper or the CPU share";
+        // the prompt helper and the CPU share all write Dm at absolute rows, and STRATA_MMQ_WS writes it at chunk
+        // rows too (wl.dm = m.Dm, wl.rows = T*K - reachable only on a CUDA host; ws::mode() == 0 on gfx906).  Refuse
+        // the request, never mix layouts.
+        if (pf_dm_group() && (m.pp != nullptr || m.hp != nullptr || (cpu_pool_ != nullptr && cpu_share_on()) ||
+                             strata::prefill::ws::mode() != 0)) {
+            err = "prefill: STRATA_PF_DM_GROUP=1 cannot run with the peer GPU, the prompt helper, the CPU share or "
+                  "STRATA_MMQ_WS (they write Dm at absolute rows)";
             return false;
         }
         pt.mark(kPfStart, cs);
