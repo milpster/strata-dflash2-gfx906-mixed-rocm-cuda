@@ -1769,9 +1769,35 @@ bool pf_dm_group() {
     }();
     return on;
 }
-// the rows Dm holds: the chunk's, or one expert group's under STRATA_PF_DM_GROUP
+// P4a, FP16 arm (batch 4): STRATA_PF_DM_GROUP_F16=1 sizes Dm to one expert group on the FP16 expert path.  The
+// MMQ gate above stays MMQ-only; this one refuses MMQ layouts and tail scales and leaves the per-expert FP16
+// branch of run_impl excluded (that branch indexes Dm by the chunk-global m.off[e]; it is refused fail-closed
+// below rather than converted).  The group-relative FP16 super-chunk branch (layer-major) already has P4a's shape.
+bool pf_dm_group_f16() {
+    static const bool on = [] {
+        const char* v = std::getenv("STRATA_PF_DM_GROUP_F16");
+        if (v == nullptr || std::atoi(v) == 0) return false;
+        const MmqPlan& mp = mmq_plan();
+        const auto& lay = strata::kernels::cpu::expert_layout();
+        const char* why = nullptr;
+        if (pf_dm_group()) why = "STRATA_PF_DM_GROUP is on (the MMQ arm owns Dm)";
+        else if (!fp16_bufs(mp) && mp.any) why = "the prompt path takes MMQ, not the FP16 path";
+        else if (pf_group_scratch()) why = "STRATA_PF_GROUP_SCRATCH is on";
+        if (why == nullptr && lay.native)
+            for (const auto& f : lay.fmt) if (f.tail_off) { why = "a layer carries tail scales"; break; }
+        if (why != nullptr) {
+            std::fprintf(stderr, "strata prefill: STRATA_PF_DM_GROUP_F16=1 is ignored: %s\n", why);
+            return false;
+        }
+        return true;
+    }();
+    return on;
+}
+// either fold arm owns a group-sized Dm
+inline bool dm_group_any() { return pf_dm_group() || pf_dm_group_f16(); }
+// the rows Dm holds: the chunk's, or one expert group's under either P4a arm
 inline int64_t dm_rows(size_t T, int64_t n_expert) {
-    return pf_dm_group() ? group_cap_rows(T, n_expert) : (int64_t) T * K;
+    return dm_group_any() ? group_cap_rows(T, n_expert) : (int64_t) T * K;
 }
 // the bounds table's int32s: the absolute bounds, one relative table per group and, with STRATA_PF_GROUP_SCRATCH, the
 // relative tables of the sub-ranges of the groups that pass the cap (at most one per expert, each with an end entry)
@@ -2298,10 +2324,20 @@ bool Prefill::carve(size_t T, void* alloc) {
     take_stage(o, ss, s, m.stage, ok);
     m.T = (int64_t) T;
     m.group_cap = pf_group_scratch() && !m.fused_bufs ? group_cap_rows(T, m.g->n_expert) : 0;
-    if (pf_dm_group())
-        std::fprintf(stderr, "strata prefill: STRATA_PF_DM_GROUP=1: Dm holds %lld rows (one expert group's), each "
+    if (dm_group_any())
+        std::fprintf(stderr, "strata prefill: P4a: Dm holds %lld rows (one expert group's), each "
                              "group folded into the output as its down product lands\n",
                      (long long) dm_rows(T, m.g->n_expert));
+    // Batch 4 (P2b re-scope's instrument): the FP16 down's launch configuration, once per role, behind the timing
+    // gate.  Turns "the FP16 down grows" into "tile-starved at these shapes": the product is one hipBLAS GEMM per
+    // expert over nr x N x 640 (no explicit tile), writing Dm at group- or chunk-relative rows.
+    if (std::getenv("STRATA_PREFILL_TIMING") != nullptr && !mmq_plan().any)
+        std::fprintf(stderr, "strata prefill fp16 down config: experts per group %d | per-expert product nr x %lld x 640 "
+                             "(w_rows %lld, w_cols 640), ld_dst %lld | one gemm.f16 (hipBLAS) launch per expert; no explicit "
+                             "tile | Dm rows %lld (%s)\n",
+                     MMQ_GROUP, (long long) N, (long long) N, (long long) N,
+                     (long long) dm_rows(T, m.g->n_expert),
+                     dm_group_any() ? "group-relative" : "chunk-relative");
     if (m.group_cap > 0 || hcr) {   // activation evidence: once per layout (a chunk size), what the switches took
         std::fprintf(stderr, "strata prefill: chunk %zu tokens:%s%s\n", T,
                      m.group_cap > 0 ? (" STRATA_PF_GROUP_SCRATCH on (GU/H/Hq hold " + std::to_string(m.group_cap) + " rows, not " +
@@ -3768,7 +3804,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         // the prompt helper and the CPU share all write Dm at absolute rows, and STRATA_MMQ_WS writes it at chunk
         // rows too (wl.dm = m.Dm, wl.rows = T*K - reachable only on a CUDA host; ws::mode() == 0 on gfx906).  Refuse
         // the request, never mix layouts.
-        if (pf_dm_group() && (m.pp != nullptr || m.hp != nullptr || (cpu_pool_ != nullptr && cpu_share_on()) ||
+        if (dm_group_any() && (m.pp != nullptr || m.hp != nullptr || (cpu_pool_ != nullptr && cpu_share_on()) ||
                              strata::prefill::ws::mode() != 0)) {
             err = "prefill: STRATA_PF_DM_GROUP=1 cannot run with the peer GPU, the prompt helper, the CPU share or "
                   "STRATA_MMQ_WS (they write Dm at absolute rows)";
@@ -5003,11 +5039,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                     };
                     // Only the router needs to finish before readback. Queue the shared expert afterwards
                     // so it can overlap CPU grouping and the routed-only path's initial expert uploads.
-                    const bool defer_shared = !pf_dm_group() && !stream_all && stream_ahead_enabled();
+                    const bool defer_shared = !dm_group_any() && !stream_all && stream_ahead_enabled();
                     if (!defer_shared && !shared_expert()) return false;
                     // P4a: the fold's accumulator starts with the shared expert's term; each group's rows are added
                     // as its down product lands, so the chunk-wide moe_combine is not run below.
-                    if (pf_dm_group()) moe_shared_init(m.shared, m.sg, m.bo, T, m.cs);
+                    if (dm_group_any()) moe_shared_init(m.shared, m.sg, m.bo, T, m.cs);
                     // #136: STRATA_PF_FUSED=1 - the Q2_0 pack's experts on the fused int8 kernels (moe_fused.hpp),
                     // grouped on the GPU: no host sync.  Only where every expert's place is known before the routing -
                     // the streamed walk, in which every non-resident expert of the layer comes through the ring in id
@@ -5043,6 +5079,14 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                     // P4a: the fused path writes Dm at chunk-absolute rows; refuse before it runs (Dm is one group's).
                     if (pf_dm_group() && (fused_l || fused_only || !use_mmq)) {
                         err = "prefill: STRATA_PF_DM_GROUP=1 cannot run this layer: the fused/FP16 expert path is active";
+                        return false;
+                    }
+                    // P4a's FP16 arm: Dm is one group's rows, and this run_impl walk has three Dm writers - the
+                    // group-relative FP16 super-chunk branch (fine), the per-expert FP16 branch at chunk-global m.off
+                    // (NOT group-relative: refused below) and the peer/helper/CPU paths (refused per chunk).  The
+                    // layer-major walk writes Dm group-relative already, so it runs this gate without a refusal.
+                    if (pf_dm_group_f16() && use_mmq && !fused_l) {
+                        err = "prefill: STRATA_PF_DM_GROUP_F16=1 cannot run this layer: it takes MMQ in the batched walk";
                         return false;
                     }
                     if (m.group_cap > 0 && (fused_l || !use_mmq)) {   // GU / H / Hq are one group's size
@@ -6624,6 +6668,14 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 blob_dequant_f16(blob_dev, m.dq_gu[q], m.dq_d[q], m.cs);
                             }
                             if (slot >= 0) { cudaEventRecord(m.used[slot], m.cs); m.used_of[slot] = slot; }
+                            // P4a's FP16 arm: this branch indexes Dm/GU/Hh by the chunk-global m.off[e].  Group-sized
+                            // Dm cannot hold those rows, so the arm refuses it here (fail closed) rather than converting
+                            // it: the deployed super-chunk path folds through the group-relative layer-major branch.
+                            if (pf_dm_group_f16()) {
+                                err = "prefill: STRATA_PF_DM_GROUP_F16=1 cannot run the per-expert FP16 branch "
+                                      "(it indexes Dm by the chunk-global expert offset)";
+                                return false;
+                            }
                             const int64_t o0 = m.off[(size_t) e], ne = m.cnt[(size_t) e];
                             pt.mark(kPfGemmGU, cs);
                             m.gemm.f16(m.Xs + o0 * N, m.dq_gu[q], m.GU + o0 * 1280, ne, 1280, N);
@@ -6904,7 +6956,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         if (!m.pp->p2p && !m.pp->sums)
                             copy_f32_wide(m.Dm + (size_t) m.pp->back_at * N, m.pp->host_rows, m.pp->back_rows * N, m.cs);
                     }
-                    if (pf_dm_group()) {
+                    if (dm_group_any()) {
                         // P4a: m.bo already holds the shared term and every group's rows (moe_group_add per group);
                         // nothing is combined from a chunk-wide Dm, which no longer exists.
                     } else if (peer_now && m.pp->sums && m.pp->f16)
@@ -6928,7 +6980,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         // (the CPU's rows, the last rows_cpu of GU and H, are never written by the GPU: not checked)
                         const int64_t gpu_rows = T * K - rows_cpu;
                         const int64_t bgu = fused_l || m.group_cap > 0 ? 0 : bad(m.GU, gpu_rows * 1280),
-                                      bdm = bad(m.Dm, (pf_dm_group() ? dm_rows((size_t) T, m.g->n_expert) : (int64_t) T * K) * N),
+                                      bdm = bad(m.Dm, (dm_group_any() ? dm_rows((size_t) T, m.g->n_expert) : (int64_t) T * K) * N),
                                       bbo = bad(m.bo, T * N);
                         const int64_t bh = m.H && !fused_l && m.group_cap == 0 ? bad(m.H, gpu_rows * 640) : -1;   // (group scratch: the last range's rows)
                         static int64_t reported = -1;
