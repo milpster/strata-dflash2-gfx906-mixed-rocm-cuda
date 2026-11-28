@@ -22,6 +22,10 @@ say() { echo "[$(date -Is)] $*"; }
 
 [[ -f $CONFIG ]] || { echo "missing config $CONFIG" >&2; exit 2; }
 CACHE=$(jq -r '.args as $a | $a[($a|index("--conversation-cache-dir"))+1]' "$CONFIG")
+case "$CACHE" in
+  /*) ;;
+  *) echo "REFUSING: config has no absolute --conversation-cache-dir (got '$CACHE'); not touching the filesystem" >&2; exit 2 ;;
+esac
 rm -f "$CACHE"/*.sess
 say "cache cleared: $CACHE now $(ls -1 "$CACHE" 2>/dev/null | wc -l) files"
 
