@@ -43,6 +43,8 @@ STOP=$ROOT/run/prod-harness-monitor.stop
 ENGINE_LOG=$ROOT/logs/engine-prod-staged-fix.log
 PIDHELPER=$ROOT/bench/fault-va/engine_pid.sh
 MAPSAMPLER=$ROOT/bench/fault-va/maps_sampler.sh
+STDERRPATH=$ROOT/bench/fault-va/engine_stderr_path.sh
+AWKFILE=$ROOT/bench/fault-va/prod-harness-judge.awk
 URL=http://127.0.0.1:8009/v1/chat/completions
 HEALTH=http://127.0.0.1:8009/health
 MODEL=swift-1.5-ud-iq3xxs-managed
@@ -120,31 +122,29 @@ lane_sample() {
 }
 
 # ---------------------------------------------------------------- [judge]/[eng] stream lane
-# One gawk program over the engine's stderr log (the file the supervisor names engine_stderr_log,
-# and the one the post-mortem read its judge and slow-read lines from). Literal parens and plus in
-# the engine's text are matched with [char] classes so the regex needs no backslashes; the field
-# order is tg_ab.sh:531's JUDGE_RE.
+# The file that carries the serve lines changes with the launcher (staged-fix launcher:
+# logs/engine-prod-staged-fix.log; launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh:
+# logs/engine-prod-port0218.log), so the path is resolved from the supervisor state by
+# bench/fault-va/engine_stderr_path.sh and re-checked every 10 s. On a change the whole follower
+# (tail, tr, gawk) is replaced as one process group, so no second follower is left behind.
+# The gawk program is bench/fault-va/prod-harness-judge.awk; its field order is tg_ab.sh:531's
+# JUDGE_RE, with [char] classes where the engine's text has literal parens and plus.
 lane_engine_log() {
-  tail -F -n 0 "$ENGINE_LOG" 2>/dev/null | tr -d '\000' | gawk '
-    {
-      t = strftime("%Y-%m-%dT%H:%M:%S%z", systime(), 0)
-      l = $0
-      if (l ~ /strata serve: prompt/) {
-        if (match(l, /strata serve: prompt ([0-9]+) tokens = ([0-9]+) reused [+] ([0-9]+)( of ([0-9]+))? read in ([0-9]+) ms [(]([0-9.]+) tok.s[)], ([0-9]+) generated in ([0-9]+) ms [(]([0-9.]+) tok.s[)]/, m)) {
-          tail = substr(l, RSTART + RLENGTH + 1)
-          sub(/^[, ]+/, "", tail)
-          printf "%s [judge] prompt=%s reused=%s read_ms=%s pp_tps=%s gen=%s gen_ms=%s tg_tps=%s tail=%s\n", t, m[1], m[2], m[6], m[7], m[8], m[9], m[10], tail
-        } else {
-          printf "%s [judge] UNPARSED %s\n", t, l
-        }
-        fflush(); next
-      }
-      if (l ~ /slow read context/) { printf "%s [eng] %s\n", t, l; fflush(); next }
-      if (l ~ /below 512 MiB/ || l ~ /MiB of VRAM free/) { printf "%s [eng] VRAM-ADVISORY %s\n", t, l; fflush(); next }
-      if (l ~ /conversation cache: parked to disk/ || l ~ /conversation cache: disk park streamed/) { printf "%s [eng] CACHE-PARK %s\n", t, l; fflush(); next }
-      if (l ~ /no-retry page fault/ || l ~ /GPU reset begin/) { printf "%s [fault] KERNEL %s\n", t, l; fflush(); next }
-    }
-  ' >>"$OUT"
+  local cur="" tpid=""
+  while :; do
+    local want
+    want=$(bash "$STDERRPATH")
+    if [ -n "$want" ] && [ "$want" != "$cur" ]; then
+      if [ -n "$tpid" ]; then kill -TERM -"$tpid" 2>/dev/null; fi
+      cur=$want
+      say "[eng] following $cur"
+      setsid bash -c 'tail -F -n 0 "$1" 2>/dev/null | tr -d "\000" | gawk -f "$2" >>"$3"' _ "$cur" "$AWKFILE" "$OUT" &
+      tpid=$!
+    elif [ -n "$tpid" ] && ! kill -0 "$tpid" 2>/dev/null; then
+      cur=""
+    fi
+    sleep 10
+  done
 }
 
 # ---------------------------------------------------------------- [maps] lane (fault-VA resolution)
@@ -216,7 +216,7 @@ cleanup() {
 }
 
 BASE_TS=$(date +%s)
-say "[monitor] prod-harness-monitor start pid=$$ req_interval=$REQ_INTERVAL s sample_interval=$SAMPLE_INTERVAL s maps_interval=$MAPS_INTERVAL s max_tokens=$MAXTOK engine_log=$ENGINE_LOG samples=$SAMPLES maps=$MAPSDIR"
+say "[monitor] prod-harness-monitor start pid=$$ req_interval=$REQ_INTERVAL s sample_interval=$SAMPLE_INTERVAL s maps_interval=$MAPS_INTERVAL s max_tokens=$MAXTOK serve_log=$(bash "$STDERRPATH" || echo none) samples=$SAMPLES maps=$MAPSDIR"
 
 if [ "$SELFTEST" = 1 ]; then
   LAST_PID=$(engine_pid); sayx "selftest: engine pid=$LAST_PID"
