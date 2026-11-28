@@ -586,14 +586,24 @@ bool ExpertCache::ensure_queued_ring(std::size_t bytes, std::string& err) {
         err = "ExpertCache: queued staging ring: zero blob size";
         return false;
     }
-    if (!queued_ring_.empty() && queued_ring_bytes_ >= bytes) return true;
-    // (Re)built only when the per-slot size grows: allocated ONCE for a cache,
-    // never per fill.  Under the ring's lock, with the lock-free release body.
-    queued_ring_release_unlocked();
+    // F2: sized ONCE to the cache's largest blob (every staged copy is at most blob_), so a grow is not expected;
+    // if one is still asked for, it may never run while a slot is reserved or in flight - the release below waits
+    // only on RECORDED events, and a take between reservation and record has none, so it would free the buffer and
+    // event under a live memcpy/DMA.  Refuse, fail closed.
+    const std::size_t want = std::max<std::size_t>(bytes, (std::size_t) std::max<int64_t>(blob_, 0));
+    if (!queued_ring_.empty()) {
+        if (queued_ring_bytes_ >= want) return true;
+        for (uint8_t s : queued_ring_state_)
+            if (s != kRingFree) {
+                err = "ExpertCache: queued staging ring: a grow was asked while a slot is reserved or in flight";
+                return false;
+            }
+        queued_ring_release_unlocked();
+    }
     const std::size_t depth = queued_ring_depth();
     for (std::size_t i = 0; i < depth; ++i) {
         void* p = nullptr;
-        if (cudaHostAlloc(&p, bytes, cudaHostAllocDefault) != cudaSuccess) {
+        if (cudaHostAlloc(&p, want, cudaHostAllocDefault) != cudaSuccess) {
             const cudaError_t e = cudaGetLastError();
             err = std::string("ExpertCache: queued staging ring allocation: ") + cudaGetErrorString(e);
             queued_ring_release_unlocked();
@@ -610,9 +620,9 @@ bool ExpertCache::ensure_queued_ring(std::size_t bytes, std::string& err) {
         queued_ring_.push_back(static_cast<uint8_t*>(p));
         queued_ring_ev_.push_back(static_cast<void*>(ev));
     }
-    queued_ring_bytes_ = bytes;
+    queued_ring_bytes_ = want;
     queued_ring_next_ = 0;
-    queued_ring_used_.assign(depth, 0);
+    queued_ring_state_.assign(depth, kRingFree);
     queued_ring_poison_.assign(depth, 0);
     return true;
 }
@@ -630,15 +640,15 @@ int ExpertCache::queued_ring_take(std::string& err) {
             }
             // Skip poisoned slots: a failed event record means the GPU may still be reading that slot, so it is
             // never staged into again.  When every slot is poisoned the cache refuses rather than corrupting.
-            picked = queued_ring_pick(queued_ring_next_, queued_ring_.size(), queued_ring_poison_);
+            picked = queued_ring_pick(queued_ring_next_, queued_ring_.size(), queued_ring_poison_, queued_ring_state_);
             if (picked < 0) {
-                err = "ExpertCache: queued staging ring: every slot is poisoned by a failed event record";
+                err = "ExpertCache: queued staging ring: every slot is poisoned or reserved";
                 return -1;
             }
             const std::size_t i = (std::size_t) picked;
             queued_ring_next_ = (i + 1) % queued_ring_.size();
-            wait = i < queued_ring_used_.size() && queued_ring_used_[i] != 0;
-            queued_ring_used_[i] = 1;   // RESERVE: no other take can select this slot
+            wait = i < queued_ring_state_.size() && queued_ring_state_[i] == kRingInFlight;
+            queued_ring_state_[i] = kRingReserved;   // RESERVE: pick skips reserved slots
         }
         if (wait) {
             // Reuse only after the slot's previous copy landed.  The event is the one record put on the stream its
@@ -653,7 +663,10 @@ int ExpertCache::queued_ring_take(std::string& err) {
         }
         {
             std::lock_guard<std::mutex> lk(queued_ring_mu_);
-            if (!queued_ring_poison_[(size_t) picked]) return picked;   // still ours
+            const std::size_t i = (std::size_t) picked;
+            if (i < queued_ring_state_.size() && queued_ring_state_[i] == kRingReserved &&
+                (i >= queued_ring_poison_.size() || !queued_ring_poison_[i]))
+                return picked;   // still ours (a poison would have left it reserved for a re-pick)
             // A failed record poisoned it while we waited: it stays reserved; take another slot.
         }
     }
@@ -669,16 +682,17 @@ bool ExpertCache::queued_ring_record(int index, void* stream) {
         queued_ring_poison_unlocked(index);
         return false;
     }
-    // Record-only: queued_ring_take owns the reservation (used_[i] = 1) and the next take waits on this event.
+    // Record-only: queued_ring_take owns the reservation; the successful record marks the slot IN FLIGHT, so the
+    // next take that picks it waits on this event before staging into it.
+    if ((size_t) index >= queued_ring_state_.size()) queued_ring_state_.resize(queued_ring_.size(), kRingFree);
+    queued_ring_state_[(size_t) index] = kRingInFlight;
     return true;
 }
 
 void ExpertCache::queued_ring_poison_unlocked(int index) {
     if (index < 0 || (size_t) index >= queued_ring_.size()) return;
     if ((size_t) index >= queued_ring_poison_.size()) queued_ring_poison_.resize(queued_ring_.size(), 0);
-    queued_ring_poison_[(size_t) index] = 1;
-    if ((size_t) index >= queued_ring_used_.size()) queued_ring_used_.resize(queued_ring_.size(), 0);
-    queued_ring_used_[(size_t) index] = 1;   // never cleared for a poisoned slot
+    queued_ring_poison_[(size_t) index] = 1;   // the slot is never picked again; its state stays reserved/in flight
 }
 
 void ExpertCache::queued_ring_poison(int index) {
@@ -690,7 +704,7 @@ void ExpertCache::queued_ring_release_unlocked() {
     // Close may run with queued copies still in flight: wait for each used
     // slot's event BEFORE freeHost, or the device would read freed memory.
     for (std::size_t i = 0; i < queued_ring_ev_.size(); ++i)
-        if (queued_ring_ev_[i] != nullptr && i < queued_ring_used_.size() && queued_ring_used_[i])
+        if (queued_ring_ev_[i] != nullptr && i < queued_ring_state_.size() && queued_ring_state_[i] == kRingInFlight)
             (void) cudaEventSynchronize((cudaEvent_t) queued_ring_ev_[i]);
     for (void* ev : queued_ring_ev_)
         if (ev != nullptr) (void) cudaEventDestroy((cudaEvent_t) ev);
@@ -700,7 +714,7 @@ void ExpertCache::queued_ring_release_unlocked() {
     queued_ring_.clear();
     queued_ring_bytes_ = 0;
     queued_ring_next_ = 0;
-    queued_ring_used_.clear();
+    queued_ring_state_.clear();
     queued_ring_poison_.clear();
 }
 

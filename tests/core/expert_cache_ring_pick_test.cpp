@@ -61,6 +61,21 @@ int main() {
     // A short poison vector (never written by a real path) means "none poisoned".
     expect_eq("short poison vector", ExpertCache::queued_ring_pick(2, 4, V{}), 2);
 
+    // Three-state ring (round 4): 0 free, 1 RESERVED by a take that has not recorded yet, 2 IN FLIGHT
+    // (recorded; its event must complete before reuse).  A reserved slot is never picked - even when its old
+    // event has completed - because a second take would then memcpy over the first take's staging buffer.
+    const auto pick3 = [](std::size_t next, const V& poison, const V& state) {
+        return ExpertCache::queued_ring_pick(next, state.empty() ? poison.size() : state.size(), poison, state);
+    };
+    expect_eq("reserved 0 is skipped", pick3(0, V(4, 0), V{1, 0, 0, 0}), 1);
+    expect_eq("reserved row: next free after 0", pick3(0, V(4, 0), V{1, 1, 0, 0}), 2);
+    expect_eq("reserved wraps", pick3(3, V(4, 0), V{0, 1, 1, 1}), 0);
+    expect_eq("all reserved: refuse", pick3(0, V(4, 0), V(4, 1)), -1);
+    expect_eq("in flight is pickable (its caller waits)", pick3(0, V(4, 0), V{2, 0, 1, 1}), 0);
+    expect_eq("all in flight: pick for the wait", pick3(2, V(4, 0), V(4, 2)), 2);
+    expect_eq("poison beats in flight", pick3(0, V{1, 0, 0, 0}, V{2, 0, 0, 0}), 1);
+    expect_eq("reserved and poisoned: next free", pick3(0, V{0, 1, 0, 0}, V{1, 1, 0, 0}), 2);
+
     // STRATA_REFILL_STAGE_ALL's knob matrix (the memory-fault fix's gate): unset, empty, "0" and
     // garbage are OFF (the bare copies, byte-identical); any truthy integer is ON (the pinned ring).
     // The staged copy itself needs a device and is not covered here; this is the decision the three

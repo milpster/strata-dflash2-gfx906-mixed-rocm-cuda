@@ -81,9 +81,14 @@ Batch 3's journal pins still hold on this tree except where noted here; this cha
 - **R7 (named):** at generate.cpp:11589-11597 the bare copy's error used to surface at the later cudaDeviceSynchronize; it now returns false from the enclosing lambda (success path identical).
 - **R8 (fixed):** ~RegionStream synchronizes each block's events before destroying them.
 
+## Round-4 repair (oracle F1/F2)
+
+- **F1 (blocking, fixed):** the ring state is now three-valued: 0 free, 1 RESERVED by a take that has not recorded yet, 2 IN FLIGHT (recorded; its event must complete first).  `queued_ring_pick` skips poisoned and reserved slots; an in-flight slot is pickable and its take waits on the event before staging.  A reserved slot is never picked - even with an older, completed event - so two takes cannot share one staging buffer.  `record` sets 2 after a successful record; `poison` leaves the state as it is.  The ring-pick test has the reserved and in-flight rows.
+- **F2 (blocking, fixed):** `ensure_queued_ring` sizes the ring ONCE to `max(bytes, blob_)` and refuses any grow while a slot is reserved or in flight (fail closed); the release path waits only on state-2 events, so a reserved-but-unrecorded slot can never be freed under a live memcpy/DMA.
+
 ## Evidence
 
 `build-906/strata` sha `4ee94e32fd…` (batch-3 repair) → `e30958de65…` (gate 1) → `1b87d53008…`
-(gate 2) → `51d08ca136…` (round-2 repair) → `21ceaab8b1…` (round-3 repair).  `ninja -C build-906 strata` exit 0 after each.  Focused suite: `conv_cache_test`,
+(gate 2) → `51d08ca136…` (round-2 repair) → `21ceaab8b1…` (round-3 repair) → `69ac59a4eb…` (round-4 repair).  `ninja -C build-906 strata` exit 0 after each.  Focused suite: `conv_cache_test`,
 `conv_cache_knobs_test`, `slot_history_test`, `expert_cache_ring_pick_test`, `prefill_plan_test`,
 `share_rules_test`, `pipeline_chunks_test` — results below in the commit.  ldd unchanged.

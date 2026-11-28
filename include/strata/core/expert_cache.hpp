@@ -271,16 +271,29 @@ public:
         return slot_room(s) >= blob + need ? base_ + slot_offset(s) + blob : nullptr;
     }
 
-    /// Device-free ring-slot policy: the first non-poisoned slot from `next`,
-    /// or -1 when every slot is poisoned.  queued_ring_take() uses this; it is
-    /// public and inline so tests/core/expert_cache_ring_pick_test.cpp can
-    /// exercise the rule without a GPU (the rest of the ring needs a device).
-    static int queued_ring_pick(std::size_t next, std::size_t depth, const std::vector<uint8_t>& poison) noexcept {
+    /// Ring slot states (queued_ring_state_): 0 free, 1 RESERVED by a take that has not recorded yet, 2 IN FLIGHT
+    /// (recorded; the slot's event must complete before it can be staged into again).
+    static constexpr uint8_t kRingFree = 0, kRingReserved = 1, kRingInFlight = 2;
+    /// Device-free ring-slot policy: the first slot from `next` that is neither poisoned nor RESERVED by another
+    /// take, or -1 when none is.  A slot in flight (state 2) is pickable: its caller waits on the event.  The
+    /// reservation is what stops two takes from sharing one staging buffer (a free-looking slot with only an older,
+    /// completed event is exactly the case a reservation must exclude).  Public and inline so
+    /// tests/core/expert_cache_ring_pick_test.cpp can walk the rule without a GPU.
+    static int queued_ring_pick(std::size_t next, std::size_t depth, const std::vector<uint8_t>& poison,
+                                const std::vector<uint8_t>& state) noexcept {
         if (depth == 0) return -1;
         std::size_t i = next % depth;
-        for (std::size_t tried = 0; tried < depth; ++tried, i = (i + 1) % depth)
-            if (i >= poison.size() || poison[i] == 0) return static_cast<int>(i);
+        for (std::size_t tried = 0; tried < depth; ++tried, i = (i + 1) % depth) {
+            if (i < poison.size() && poison[i] != 0) continue;
+            if (i < state.size() && state[i] == kRingReserved) continue;
+            return static_cast<int>(i);
+        }
         return -1;
+    }
+    /// The two-state form (free / in flight) kept for the ring's older callers: a slot with state 1 is treated as
+    /// reserved when `state` is passed; without it, nothing is reserved.
+    static int queued_ring_pick(std::size_t next, std::size_t depth, const std::vector<uint8_t>& poison) noexcept {
+        return queued_ring_pick(next, depth, poison, std::vector<uint8_t>{});
     }
 
 private:
@@ -310,7 +323,7 @@ private:
     void queued_ring_release_unlocked();
     std::vector<uint8_t*> queued_ring_;
     std::vector<void*> queued_ring_ev_;   ///< cudaEvent_t per slot, void* to keep cuda out of this header
-    std::vector<uint8_t> queued_ring_used_;
+    std::vector<uint8_t> queued_ring_state_;    ///< 0 free, 1 reserved by a take, 2 in flight (event recorded)
     std::vector<uint8_t> queued_ring_poison_;   ///< 1 = the GPU may still read it; never reused
     std::size_t queued_ring_bytes_ = 0;   ///< per-slot bytes
     std::size_t queued_ring_next_ = 0;
