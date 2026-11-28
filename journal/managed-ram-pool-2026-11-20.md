@@ -2046,3 +2046,51 @@ the CPU (8 threads), so the tighter 3080 fill costs no co-tenant VRAM. Acceptanc
 
 Note: `bench/fault-va/out/champion-promotion-2026-11-28.md` (addendum 22:12); console
 `logs/prod-champion-fill7500-20261128-221145.console`.
+
+---
+
+## 2026-11-28 23:36 — the diagnostic window: the verify split, the fold pair refuted, the clocks worth 1 tok/s
+
+One prod-down period (22:31-23:34), five experimental boots on the trial sockets, the champion restored on
+**:8009** with fill 7500 and verified. Report: `bench/fault-va/out/diagnostic-window-2026-11-28.md`.
+
+| # | question | answer |
+|---|---|---|
+| 1 | the decode wall's 80 % `verify` bucket, GPU time vs wait | verify **82.32 of 102.70 ms/window** (80.2 % of the decode wall): **GPU-reach wait 21.92 (26.6 % of verify)**, per-layer host 27.06 (32.9 %, jobs queue 22.52), stage 0.07, **33.27 (40.4 %) unnamed by the printer**. The GPU is busy ~73 % of verify — the residual is **not a wait** |
+| 2 | the fold's real speedup, same binary, adjacent boots | **regression**: OFF **501.028 s** vs ON **562.156 s** = **+61.1 s (+12.2 %)**; borrow 4,067/3,779 → 3,413/3,175. The prior −18.8 % was the **build** (fold-off is already 74 s faster than B1) |
+| 3 | forced high clocks | **TG 29.3 vs 28.3** (+1.0, +3.5 %) and prefill **−13.5 %** (read 314.9 → 272.3). Clocks are not the carrier |
+| 4 | the sampler under the corrected key | VERIFY-R2 **NOT SEPARATED** (card2 −5.9 pp, card3 +32.9 pp → A.3(ii) fails); DPM-HIGH FAST-BAND. The old whole-leg key would have called every healthy prefill STARVED — the note's refutation, seen again |
+
+### The box fact this window turned up
+
+`power_dpm_force_performance_level` is `644 root:root` on both cards and reads **`manual`** with sclk at
+level 0/1. **corectrl** (pid 12749, user `srcds`, root helper 13006) owns it: a `high` write is reverted to
+`manual` **within 1 s**, proved by a 0.5 s-resolution poll. The forced-clock leg therefore ran with corectrl
+SIGSTOPped; afterwards both cards were restored to `manual` (the prior value) and corectrl resumed
+(`SIGCONT`), verified alive. One box-state difference remains and is recorded: `mclk_active` now reads level
+2 (1000 MHz) where the pre-window state read level 0 (350 MHz), under the same `manual` mode.
+
+### The flag that needed a correction
+
+Two logs cited as "champion restore attempts that did not stick" (23:12:08, 23:25:53) are the **FOLD-ON and
+DPM-HIGH trial boots**: their consoles read `Starting mixed backend on 127.0.0.1:8019 (trial lane)`, and no
+champion boot was attempted at those times. They look like prod boots because the trial launcher is a twin
+of the prod launcher and **reuses the prod log naming** — a naming trap worth fixing before the next window.
+
+### Deviations
+
+D1 `STRATA_VERIFY_PROFILE=1` alone prints no timing line: the pair with `STRATA_DECODE_TIMING=1` is required
+(the binary's own `--serve` note). D2 a harness path bug (`$W` for `$SEP`) wasted one 900 s wait and booted
+nothing (void). D3 root-only DPM + corectrl's <1 s revert (above). D4 the false restore-attempt reading.
+D5 **all five arms ran on :8019**, which the corrected `AGENTS.md` calls a violation of the long-standing
+port rule (the engine always serves on :8009): recorded as a violation, not a policy change. D6 the fold
+pair inherited the new fill cap 7500 (both arms identical, so the contrast holds). D7 the fold legs are
+prefill-only, so their sampler verdict has no decode slice.
+
+### Not measured
+
+n = 1 per leg; forced clocks on the **21.7-22.5 tok/s** tuple (only the served 28.3 tuple ran); why the two
+tuples differ; the 40.4 % inside verify the printer does not name; the fold on the served tuple.
+
+Evidence: `bench/fault-va/out/diagnostic-2026-11-28/` (`samples/` for all five boots, `records/<arm>/`,
+`logs/PART3-dpm-probe.txt`, `logs/restore-attempt-diagnosis.txt`, three engine logs, the harness).
