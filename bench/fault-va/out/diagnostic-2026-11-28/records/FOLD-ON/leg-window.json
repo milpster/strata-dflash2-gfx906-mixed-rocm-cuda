@@ -1,0 +1,9 @@
+{
+  "key": "FOLD-ON",
+  "leg": "dec144k",
+  "start_unix": 1795904017,
+  "end_unix": 1795904579,
+  "exit_code": 0,
+  "sampler_lines": 651,
+  "record": "bench/fault-va/out/diagnostic-2026-11-28/records/FOLD-ON/FOLD-ON-dec144k.json"
+}

@@ -1,0 +1,16 @@
+stop-all: supervisors first (state files)
+  TERM run/trial-spill40-supervisor.json supervisor 1828880
+stop-all: launcher/engine/helper/wrapper sweep (patterns live in this file)
+stop-all: orphaned chat MCP servers (docling, markitdown, pandoc)
+stop-all.sh: line 51: /proc/1989641/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1989642/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1989643/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1989644/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1989647/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1989648/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1989677/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1989678/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1989691/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+QUIET: no engine, helper, server or listening port

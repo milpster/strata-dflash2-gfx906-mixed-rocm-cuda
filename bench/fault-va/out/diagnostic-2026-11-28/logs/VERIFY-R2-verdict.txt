@@ -1,0 +1,8 @@
+=== VERIFY-R2 ===
+leg 1795903000..1795903221 decode_start 1795903187 (read->gen gap 15.9 s)
+slices: prefill 187 samples | gap 16 | decode 34
+cold judge row: {"prompt_tok": 58423, "reused": 0, "read": 58423, "read_ms": 185542, "read_tps": 314.9, "gen_tok": 450, "gen_ms": 15918, "gen_tps": 28.3}
+TG (cold gen) 28.3 | prefill read 314.9 | continuation 33.8 | wall 220.56 s
+card2: PRE n=187 low 0.588 top 0.38 mclk0 0.578 busy 40.3 power 84.3 | DEC n=34 low 0.529 top 0.353 mclk0 0.5 busy 46.8 power 48.1 | dlow -5.9 pp dmclk0 -7.8 pp
+card3: PRE n=187 low 0.406 top 0.567 mclk0 0.69 busy 59.8 power 63.7 | DEC n=34 low 0.735 top 0.206 mclk0 0.706 busy 33.4 power 44.1 | dlow 32.9 pp dmclk0 1.6 pp
+VERDICT: NOT SEPARATED - TG outside 21-26; A.3(ii) fails or slices thin: dlow {'card2': -5.9, 'card3': 32.9} pp, dmclk0 {'card2': -7.8, 'card3': 1.6} pp, slices 187/34 [caveat: decode slice 34 < 60 samples; one sample = 2.9 pp]

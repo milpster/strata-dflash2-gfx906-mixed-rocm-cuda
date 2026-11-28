@@ -1,0 +1,8 @@
+stop-all: supervisors first (state files)
+  TERM run/trial-spill40-supervisor.json supervisor 960315
+stop-all: launcher/engine/helper/wrapper sweep (patterns live in this file)
+  TERM 1016649
+stop-all: orphaned chat MCP servers (docling, markitdown, pandoc)
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+QUIET: no engine, helper, server or listening port

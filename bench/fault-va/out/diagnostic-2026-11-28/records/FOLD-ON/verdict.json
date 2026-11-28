@@ -1,0 +1,134 @@
+{
+ "label": "FOLD-ON",
+ "record": "bench/fault-va/out/diagnostic-2026-11-28/records/FOLD-ON/FOLD-ON-dec144k.json",
+ "decode_start_unix": 1795904578.4,
+ "leg_start_unix": 1795904017.0,
+ "leg_end_unix": 1795904579.0,
+ "read_to_gen_gap_s": 0.7,
+ "n_prefill": 560,
+ "n_gap": 1,
+ "n_decode": 1,
+ "tg_gen_tps": 10.9,
+ "prefill_read_tps": 258.0,
+ "continuation_gen_tps": null,
+ "cold_request": {
+  "prompt_tok": 143893,
+  "reused": 0,
+  "read": 143893,
+  "read_ms": 557828,
+  "read_tps": 258.0,
+  "gen_tok": 8,
+  "gen_ms": 737,
+  "gen_tps": 10.9
+ },
+ "leg_wall_s": 562.156,
+ "engine_sha256": "1e06282c7d91bca4c0b3569b838b0075e1219980af3e098998bd6d9f386ecb03",
+ "mem": {
+  "engine_pid": 1515713,
+  "cached_start_mib": 9892,
+  "cached_end_mib": 2537,
+  "max_rss_mib": 37062,
+  "min_avail_mib": 9613,
+  "max_swap_used_mib": 3806,
+  "max_vram_mib": {
+   "card3": 16244,
+   "card4": 483,
+   "card2": 16343,
+   "nvidia0": 7801
+  }
+ },
+ "prefill_slice": {
+  "card2": {
+   "n": 560,
+   "n_sclk": 560,
+   "sclk_levels": 9,
+   "sclk_low_share": 0.634,
+   "sclk_top_share": 0.312,
+   "sclk_hist": {
+    "0": 355,
+    "4": 18,
+    "5": 3,
+    "6": 1,
+    "7": 8,
+    "8": 175
+   },
+   "sclk_median": 0.0,
+   "mclk_low_share": 0.629,
+   "mclk_hist": {
+    "0": 352,
+    "1": 62,
+    "2": 146
+   },
+   "power_w_mean": 70.3,
+   "power_w_max": 312.0,
+   "gpu_busy_mean": 35.1
+  },
+  "card3": {
+   "n": 560,
+   "n_sclk": 560,
+   "sclk_levels": 9,
+   "sclk_low_share": 0.532,
+   "sclk_top_share": 0.432,
+   "sclk_hist": {
+    "1": 298,
+    "4": 9,
+    "5": 5,
+    "6": 3,
+    "7": 3,
+    "8": 242
+   },
+   "sclk_median": 1.0,
+   "mclk_low_share": 0.777,
+   "mclk_hist": {
+    "0": 435,
+    "1": 8,
+    "2": 117
+   },
+   "power_w_mean": 50.1,
+   "power_w_max": 240.0,
+   "gpu_busy_mean": 48.2
+  }
+ },
+ "decode_slice": {
+  "card2": {
+   "n": 1,
+   "n_sclk": 1,
+   "sclk_levels": 9,
+   "sclk_low_share": 1.0,
+   "sclk_top_share": 0.0,
+   "sclk_hist": {
+    "0": 1
+   },
+   "sclk_median": 0,
+   "mclk_low_share": 1.0,
+   "mclk_hist": {
+    "0": 1
+   },
+   "power_w_mean": 17.0,
+   "power_w_max": 17.0,
+   "gpu_busy_mean": 0.0
+  },
+  "card3": {
+   "n": 1,
+   "n_sclk": 1,
+   "sclk_levels": 9,
+   "sclk_low_share": 1.0,
+   "sclk_top_share": 0.0,
+   "sclk_hist": {
+    "1": 1
+   },
+   "sclk_median": 1,
+   "mclk_low_share": 1.0,
+   "mclk_hist": {
+    "0": 1
+   },
+   "power_w_mean": 18.0,
+   "power_w_max": 18.0,
+   "gpu_busy_mean": 3.0
+  }
+ },
+ "coverage_ok": false,
+ "thin_decode_slice": true,
+ "verdict": "COVERAGE-LOW",
+ "reason": "decode slice 1 samples < 7 per card; classification withheld"
+}

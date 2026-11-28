@@ -1,0 +1,2 @@
+2026-11-28T22:54:41+01:00
+PART-1 leg 1 (VERIFY_PROFILE only, no DECODE_TIMING): decode wall printed, verify-profile timing line ABSENT -> reboot with the pair

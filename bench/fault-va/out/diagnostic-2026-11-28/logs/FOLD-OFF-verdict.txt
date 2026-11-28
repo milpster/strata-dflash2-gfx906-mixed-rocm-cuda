@@ -1,0 +1,8 @@
+=== FOLD-OFF ===
+leg 1795903371..1795903872 decode_start 1795903871 (read->gen gap 0.7 s)
+slices: prefill 500 samples | gap 0 | decode 0
+cold judge row: {"prompt_tok": 143893, "reused": 0, "read": 143893, "read_ms": 496876, "read_tps": 289.6, "gen_tok": 8, "gen_ms": 702, "gen_tps": 11.4}
+TG (cold gen) 11.4 | prefill read 289.6 | continuation None | wall 501.028 s
+card2: PRE n=500 low 0.682 top 0.288 mclk0 0.672 busy 31.1 power 63.4 | DEC n=0 low None top None mclk0 None busy None power None | dlow None pp dmclk0 None pp
+card3: PRE n=500 low 0.484 top 0.476 mclk0 0.822 busy 53.0 power 49.1 | DEC n=0 low None top None mclk0 None busy None power None | dlow None pp dmclk0 None pp
+VERDICT: COVERAGE-LOW - decode slice 0 samples < 7 per card; classification withheld [caveat: decode slice 0 < 60 samples; one sample = 100.0 pp]

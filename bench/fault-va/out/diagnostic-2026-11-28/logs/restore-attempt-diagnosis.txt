@@ -1,0 +1,19 @@
+=== restore-attempt diagnosis 2026-11-28T23:36:13+01:00
+--- trim line of the live champion:
+strata generate: 188 native projection matrices, 1474.17 MiB of weights, in 1.5 s
+
+--- the two logs the 23:33 flag cites:
+== logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-231208-1514932-helper.log
+Nov 28 23:23 logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-231208-1514932-helper.log
+== logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-232553-1828886-helper.log
+Nov 28 23:32 logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-232553-1828886-helper.log
+
+--- what each boot actually was (from its boot console):
+== FOLD-ON
+Starting mixed backend on 127.0.0.1:8019 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-231208-1514932.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-231208-1514932-helper.log
+== DPM-HIGH
+Starting mixed backend on 127.0.0.1:8019 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-232553-1828886.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-232553-1828886-helper.log
+
+--- the server logs those boots wrote (twin naming):
+== logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-231208-1514932.log
+== logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-232553-1828886.log

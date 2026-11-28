@@ -1,0 +1,51 @@
+{
+ "arm": "FOLD-ON",
+ "leg": "dec144k",
+ "kind": "prefill",
+ "ctx": 796618,
+ "max_tokens": 16,
+ "ts": 1795904579.666,
+ "walls": [
+  562.152
+ ],
+ "wall_s": 562.156,
+ "content_from": "reasoning",
+ "prompt_bytes": 796618,
+ "prompt_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 562.152,
+   "content_from": "reasoning",
+   "response_sha256": "8027660ead7b8c7268f3a32d63509802de1e38003abc3a4df6c10db5850a782d",
+   "elog_start": 11733,
+   "elog_end": 29878,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  }
+ ],
+ "sha256": "8027660ead7b8c7268f3a32d63509802de1e38003abc3a4df6c10db5850a782d",
+ "elog": "/mnt/srcds/Strata/bench/fault-va/out/diagnostic-2026-11-28/logs/engine-foldon-20261128.log",
+ "elog_start": 11733,
+ "elog_end": 29878,
+ "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-231208-1514932-helper.log",
+ "hlog_start": 1784,
+ "hlog_end": 1784,
+ "mem": {
+  "engine_pid": 1515713,
+  "cached_start_mib": 9892,
+  "cached_end_mib": 2537,
+  "max_rss_mib": 37062,
+  "min_avail_mib": 9613,
+  "max_swap_used_mib": 3806,
+  "max_vram_mib": {
+   "card3": 16244,
+   "card4": 483,
+   "card2": 16343,
+   "nvidia0": 7801
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/fold-pin-20261128/strata-engine",
+ "engine_sha256": "1e06282c7d91bca4c0b3569b838b0075e1219980af3e098998bd6d9f386ecb03",
+ "engine_identity_reason": null
+}

@@ -1,0 +1,127 @@
+{
+ "label": "DPM-HIGH",
+ "record": "bench/fault-va/out/diagnostic-2026-11-28/records/DPM-HIGH/DPM-HIGH-pp58k.json",
+ "decode_start_unix": 1795905093.3,
+ "leg_start_unix": 1795904877.0,
+ "leg_end_unix": 1795905151.0,
+ "read_to_gen_gap_s": 25.3,
+ "n_prefill": 216,
+ "n_gap": 25,
+ "n_decode": 57,
+ "tg_gen_tps": 29.3,
+ "prefill_read_tps": 272.3,
+ "continuation_gen_tps": 41.1,
+ "cold_request": {
+  "prompt_tok": 58423,
+  "reused": 0,
+  "read": 58423,
+  "read_ms": 214574,
+  "read_tps": 272.3,
+  "gen_tok": 741,
+  "gen_ms": 25322,
+  "gen_tps": 29.3
+ },
+ "leg_wall_s": 273.855,
+ "engine_sha256": "1e1a459915e4618a8a28710ed2051f7627d7c20288c7917cf5d65f122c5f692a",
+ "mem": {
+  "engine_pid": 1830214,
+  "cached_start_mib": 8536,
+  "cached_end_mib": 4485,
+  "max_rss_mib": 36749,
+  "min_avail_mib": 9743,
+  "max_swap_used_mib": 3740,
+  "max_vram_mib": {
+   "card3": 16240,
+   "card4": 488,
+   "card2": 16353,
+   "nvidia0": 7801
+  }
+ },
+ "prefill_slice": {
+  "card2": {
+   "n": 216,
+   "n_sclk": 216,
+   "sclk_levels": 9,
+   "sclk_low_share": 0.676,
+   "sclk_top_share": 0.324,
+   "sclk_hist": {
+    "0": 146,
+    "8": 70
+   },
+   "sclk_median": 0.0,
+   "mclk_low_share": 0.0,
+   "mclk_hist": {
+    "2": 216
+   },
+   "power_w_mean": 67.8,
+   "power_w_max": 300.0,
+   "gpu_busy_mean": 31.4
+  },
+  "card3": {
+   "n": 216,
+   "n_sclk": 216,
+   "sclk_levels": 9,
+   "sclk_low_share": 0.546,
+   "sclk_top_share": 0.426,
+   "sclk_hist": {
+    "0": 118,
+    "4": 1,
+    "5": 3,
+    "7": 2,
+    "8": 92
+   },
+   "sclk_median": 0.0,
+   "mclk_low_share": 0.0,
+   "mclk_hist": {
+    "2": 216
+   },
+   "power_w_mean": 48.3,
+   "power_w_max": 242.0,
+   "gpu_busy_mean": 45.0
+  }
+ },
+ "decode_slice": {
+  "card2": {
+   "n": 57,
+   "n_sclk": 57,
+   "sclk_levels": 9,
+   "sclk_low_share": 0.351,
+   "sclk_top_share": 0.649,
+   "sclk_hist": {
+    "0": 20,
+    "8": 37
+   },
+   "sclk_median": 8,
+   "mclk_low_share": 0.0,
+   "mclk_hist": {
+    "2": 57
+   },
+   "power_w_mean": 72.8,
+   "power_w_max": 162.0,
+   "gpu_busy_mean": 65.6
+  },
+  "card3": {
+   "n": 57,
+   "n_sclk": 57,
+   "sclk_levels": 9,
+   "sclk_low_share": 0.789,
+   "sclk_top_share": 0.211,
+   "sclk_hist": {
+    "0": 45,
+    "8": 12
+   },
+   "sclk_median": 0,
+   "mclk_low_share": 0.0,
+   "mclk_hist": {
+    "2": 57
+   },
+   "power_w_mean": 35.4,
+   "power_w_max": 138.0,
+   "gpu_busy_mean": 18.9
+  }
+ },
+ "coverage_ok": true,
+ "thin_decode_slice": true,
+ "verdict": "FAST-BAND",
+ "reason": "TG 29.3 >= 29.0: the residual is absent in this boot"
+}

@@ -1,0 +1,26 @@
+stop-all: supervisors first (state files)
+  TERM run/trial-spill40-supervisor.json supervisor 1514785
+stop-all: launcher/engine/helper/wrapper sweep (patterns live in this file)
+  TERM 1544773
+stop-all: orphaned chat MCP servers (docling, markitdown, pandoc)
+stop-all.sh: line 51: /proc/1778034/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778035/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778036/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778037/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778040/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778041/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778068/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778069/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778084/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778085/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778086/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778087/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778088/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778089/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778090/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778091/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778102/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1778103/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=1 — STILL ALIVE, RUN AGAIN
+QUIET: no engine, helper, server or listening port

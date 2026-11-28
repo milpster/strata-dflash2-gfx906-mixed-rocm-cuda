@@ -1,0 +1,18 @@
+=== diag window pre-state 2026-11-28T22:30:50+01:00
+{"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false, "loaded": true, "service": "strata"}
+gen=1 state=attached
+87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4  /proc/151344/exe
+9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2  /proc/150208/exe
+helper argv: 
+--- nvidia0 free:
+0, 7801 MiB, 42 MiB
+--- cards now:
+card2 dpm=manual sclk=0: 700Mhz * mclk=0: 350Mhz *
+card3 dpm=manual sclk=1: 808Mhz * mclk=0: 350Mhz *
+uptime_since=2026-11-25 23:29:53 loadavg=1.30 1.74 2.09 4/2178 580869
+disk_free=41G
+--- helper argv (retry):
+--slots	4600
+--reserve-mib	0
+--	--fill-mib
+7500	

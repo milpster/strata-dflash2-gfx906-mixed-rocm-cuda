@@ -1,0 +1,8 @@
+=== DPM-HIGH ===
+leg 1795904877..1795905151 decode_start 1795905093 (read->gen gap 25.3 s)
+slices: prefill 216 samples | gap 25 | decode 57
+cold judge row: {"prompt_tok": 58423, "reused": 0, "read": 58423, "read_ms": 214574, "read_tps": 272.3, "gen_tok": 741, "gen_ms": 25322, "gen_tps": 29.3}
+TG (cold gen) 29.3 | prefill read 272.3 | continuation 41.1 | wall 273.855 s
+card2: PRE n=216 low 0.676 top 0.324 mclk0 0.0 busy 31.4 power 67.8 | DEC n=57 low 0.351 top 0.649 mclk0 0.0 busy 65.6 power 72.8 | dlow -32.5 pp dmclk0 0.0 pp
+card3: PRE n=216 low 0.546 top 0.426 mclk0 0.0 busy 45.0 power 48.3 | DEC n=57 low 0.789 top 0.211 mclk0 0.0 busy 18.9 power 35.4 | dlow 24.3 pp dmclk0 0.0 pp
+VERDICT: FAST-BAND - TG 29.3 >= 29.0: the residual is absent in this boot [caveat: decode slice 57 < 60 samples; one sample = 1.8 pp]

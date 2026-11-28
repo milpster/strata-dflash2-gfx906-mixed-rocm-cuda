@@ -1,0 +1,9 @@
+{
+  "key": "FOLD-OFF",
+  "leg": "dec144k",
+  "start_unix": 1795903371,
+  "end_unix": 1795903872,
+  "exit_code": 0,
+  "sampler_lines": 583,
+  "record": "bench/fault-va/out/diagnostic-2026-11-28/records/FOLD-OFF/FOLD-OFF-dec144k.json"
+}

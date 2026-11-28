@@ -1,0 +1,9 @@
+{
+  "key": "VERIFY-R2",
+  "leg": "pp58k",
+  "start_unix": 1795903000,
+  "end_unix": 1795903221,
+  "exit_code": 0,
+  "sampler_lines": 341,
+  "record": "bench/fault-va/out/diagnostic-2026-11-28/records/VERIFY-R2/VERIFY-R2-pp58k.json"
+}

@@ -1,0 +1,9 @@
+{
+  "key": "DPM-HIGH",
+  "leg": "pp58k",
+  "start_unix": 1795904877,
+  "end_unix": 1795905151,
+  "exit_code": 0,
+  "sampler_lines": 399,
+  "record": "bench/fault-va/out/diagnostic-2026-11-28/records/DPM-HIGH/DPM-HIGH-pp58k.json"
+}

@@ -1,0 +1,2 @@
+bash: /mnt/srcds/Strata/bench/fault-va/out/diagnostic-2026-11-28/sep-trial-launcher.sh: No such file or directory
+Starting mixed backend on 127.0.0.1:8019 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-224745-960321.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-224745-960321-helper.log
