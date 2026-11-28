@@ -31,6 +31,18 @@ int main() {
     check(!dm_f16_gate_ok(true, false, false, false, false),
           "layer-major not running: inert (the served per-expert FP16 branch cannot fold) - R1");
 
+    // F1: the layer-major group bound.  A group's rows must be capped by the arm's Dm, not just the walk's G
+    // (16*T = 163,840 rows can be 4.4x the cap).  dm_cap <= 0 means no arm: G is unchanged.
+    check(lm_group_bound(163840, 36864) == 36864, "layer-major group bound = the Dm cap when the arm is armed");
+    check(lm_group_bound(163840, 0) == 163840, "no arm (dm_cap 0): G is untouched");
+    check(lm_group_bound(163840, -1) == 163840, "no arm (dm_cap -1): G is untouched");
+    check(lm_group_bound(8192, 36864) == 8192, "a G below the cap is not raised by it");
+    const int64_t g_cap = dm_cap_rows(16384, 512, K, G);
+    check(lm_group_bound(163840, g_cap) == 36864, "layer-major at T=16,384: groups bound to 36,864 rows");
+    check(32230 <= lm_group_bound(163840, g_cap), "the W6 bundle's hottest group (32,230) fits the bound");
+    check(32230 > scratch_cap_rows(16384, 512, K, G),
+          "and it would NOT fit the scratch cap - the scratch arm's numbers are unrelated (R2)");
+
     if (failures == 0) std::printf("caps_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

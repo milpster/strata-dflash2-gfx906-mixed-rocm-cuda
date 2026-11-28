@@ -24,6 +24,12 @@ CPU build only; no boot, no GPU, no `:8009`, no push.  Routing:
 - **R4:** tests/prefill/caps_test.cpp covers the two caps at both measured shapes and the F16 gate's
   truth table (env, MMQ path, group scratch, tail scales, layer-major availability).
 - **R5:** STATE_HASH now prints at=mount|end so the two lines are distinguishable.
+- **F1 (round 3, fixed):** the layer-major walk's group bound is now the arm's own Dm cap, not just
+  its G: `Gg = lm_group_bound(G, dm_rows(m.T, n_expert))` caps the group's rows (a hotter group
+  becomes more, smaller groups - the sub-ranging the follow-up wanted), an expert that alone passes the
+  cap is refused, and both layer-major down sites carry a belt-and-suspenders refusal before they write
+  Dm.  The same guard covers STRATA_PF_DM_GROUP=1 on layer-major (latent there).  `caps_test` pins the
+  bound, including the W6 bundle's 32,230-row group.
 
 ## Pins (current tree)
 

@@ -8047,12 +8047,23 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
                 ents.push_back({e, r, (int32_t) std::min<int64_t>(G, off[(size_t) e + 1] - r)});
         struct Grp { size_t j0, j1; int32_t r0, nr, maxr; int64_t b_at, u_at, uo_at, nu; };
         std::vector<Grp> grps;
+        // F1: a group's rows must fit the arm's Dm, not just the walk's G (16*T rows can be 4.4x the cap).  Under
+        // either P4a arm the bound is the arm's own dm_rows cap, so a hotter group becomes more (smaller) groups -
+        // the sub-ranging the follow-up wants - and can never write past Dm.  Without an arm, G is unchanged.
+        const int64_t Gg = dm_group_any()
+                               ? strata::prefill::lm_group_bound(G, dm_rows((size_t) m.T, m.g->n_expert))
+                               : G;
         for (size_t j = 0; j < ents.size();) {
             Grp gp{};
             gp.j0 = j;
             gp.r0 = ents[j].r0;
             int32_t nr = 0, maxr = 0;
-            while (j < ents.size() && j - gp.j0 < (size_t) MMQ_GROUP && nr + ents[j].nr <= G) {
+            if (dm_group_any() && ents[j].nr > Gg) {
+                err = "prefill (layer-major): an expert of " + std::to_string(ents[j].nr) +
+                      " rows passes the P4a Dm cap of " + std::to_string(Gg) + " rows";
+                return false;
+            }
+            while (j < ents.size() && j - gp.j0 < (size_t) MMQ_GROUP && nr + ents[j].nr <= Gg) {
                 nr += ents[j].nr;
                 maxr = std::max(maxr, ents[j].nr);
                 ++j;
@@ -8204,6 +8215,10 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
                     }
                 }
                 // this entry's rows (group-relative offset o): FP16 inputs, gate/up, SwiGLU, down
+                if (dm_group_any() && gp.nr > dm_rows((size_t) m.T, m.g->n_expert)) {   // belt: the group bound above
+                    err = "prefill (layer-major): a group of " + std::to_string(gp.nr) + " rows passes the P4a Dm cap";
+                    return false;
+                }
                 const int64_t o = ents[j].r0 - gp.r0, nr = ents[j].nr;
                 gather_rows16(lb.mixed_h, d_row_tok + ents[j].r0, m.Xs + o * N, nr, N, cs);
                 pt.mark(kPfGemmGU, cs);
@@ -8234,6 +8249,10 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
             }
             if (j + 1 < gp.j1) continue;
             // ---- the group's products over all of its rows of the super-chunk, then the rows added per token
+            if (dm_group_any() && gp.nr > dm_rows((size_t) m.T, m.g->n_expert)) {   // belt: the group bound above
+                err = "prefill (layer-major): a group of " + std::to_string(gp.nr) + " rows passes the P4a Dm cap";
+                return false;
+            }
             const int ngx = (int) (gp.j1 - gp.j0);
             pt.mark(kPfGemmGU, cs);
             cudaMemsetAsync(m.grp_gu + (size_t) ngx * mmq_gub, 0, MMQ_TAIL, cs);
