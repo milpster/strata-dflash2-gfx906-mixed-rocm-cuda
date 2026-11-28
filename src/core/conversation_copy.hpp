@@ -3,6 +3,7 @@
 #include "strata/core/conversation_cache.hpp"
 #include "strata/core/ptr_guard.hpp"
 #include "strata/core/progress.hpp"
+#include "strata/core/session_restore_knobs.hpp"
 #include "strata/platform/aux_cpus.hpp"
 
 #include <cuda_runtime.h>

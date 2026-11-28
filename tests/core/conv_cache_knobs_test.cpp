@@ -10,6 +10,7 @@
 // idle boundary.  Default-off equivalence is checked EXHAUSTIVELY over the boolean conditions: with
 // the knob off no combination of serve-loop state changes any decision.
 #include "strata/program/conv_cache.hpp"
+#include "strata/core/session_restore_knobs.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -169,6 +170,18 @@ int main() {
     check(!park_debounced(1500, 0, -1), "no park yet: the first park always goes through");
     check(park_debounced(1500, 7000, 7000), "0 ms since the write (same clock sample): inside the window");
     check(park_debounced(1500, 7001, 7000), "1 ms after a park: skipped (the mid-burst case)");
+
+    // 8. STRATA_SESSION_RESTORE_PINNED (the memory-fault fix's restore gate): unset, empty, "0" and garbage
+    //    are OFF (today's pageable, event-free path); any truthy integer is ON (pinned blocks + event-ordered
+    //    reuse).  The pinning and the event ordering themselves need a device (conversation_copy_streams_test is
+    //    the HIP-side test); this is the decision the RegionStream reads.
+    check(!strata::core::session_restore_pinned_on(nullptr), "restore-pinned unset: off");
+    check(!strata::core::session_restore_pinned_on(""), "restore-pinned empty: off");
+    check(!strata::core::session_restore_pinned_on("0"), "restore-pinned \"0\": off");
+    check(!strata::core::session_restore_pinned_on("garbage"), "restore-pinned garbage: off");
+    check(strata::core::session_restore_pinned_on("1"), "restore-pinned \"1\": on");
+    check(strata::core::session_restore_pinned_on("2"), "restore-pinned \"2\": on");
+    check(strata::core::session_restore_pinned_on("-1"), "restore-pinned \"-1\": on");
 
     if (failures == 0) std::printf("conv_cache_knobs_test: all checks passed\n");
     return failures == 0 ? 0 : 1;

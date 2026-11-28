@@ -1,5 +1,7 @@
 #include "strata/core/conversation_file.hpp"
 
+#include "conversation_copy.hpp"   // the restore-pinned gate's parser + the private copy stream
+
 #include <algorithm>
 #include <bit>
 #include <cerrno>
@@ -1743,7 +1745,10 @@ void header_bytes_v2(uint8_t* h, const SessionFileIdentity& id, uint64_t payload
 // and systems without pread's thread safety (Windows shares the handle's position) all keep the serial path.
 class RegionStream {
 public:
-    explicit RegionStream(RawFile& f) : buf_(aligned_block()), f_(f) {}
+    explicit RegionStream(RawFile& f) : buf_(aligned_block()), f_(f) {
+        gate_ = session_restore_pinned_on(std::getenv("STRATA_SESSION_RESTORE_PINNED"));
+        if (gate_) pin_block(buf_.get(), 0);
+    }
     ~RegionStream() {
 #ifdef __linux__
         if (reader_.joinable()) {
@@ -1755,6 +1760,13 @@ public:
             reader_.join();
         }
 #endif
+        if (gate_) {
+            for (int i = 0; i < 2; ++i) {
+                if (ev_[i] != nullptr) { cudaEventDestroy(ev_[i]); ev_[i] = nullptr; }
+                uint8_t* p = i == 0 ? buf_.get() : buf2_.get();
+                if (p != nullptr && pinned_[i]) { (void) cudaHostUnregister(p); pinned_[i] = false; }
+            }
+        }
     }
     bool ok() const { return buf_ != nullptr; }
     std::string error() const { return buf_ ? f_.error() : std::string("out of memory for the transfer buffer"); }
@@ -1774,9 +1786,11 @@ public:
             size_t nx = 0;
             if (pos + c < stop && (nxt = second(cur)) != nullptr) {
                 nx = size_t(std::min<uint64_t>(kBlock, stop - (pos + c)));
+                wait_block(nxt);           // restore-pinned gate: no pread into a block a copy still reads
                 issue(pos + c, nxt, nx);   // the drive starts the next block ...
             }
             if (!fn(cur, c)) return false;   // ... while this block is checksummed and sunk
+            record_block(cur);                // restore-pinned gate: this block's queued copies are ordered before its reuse
             if (nxt == nullptr) {
                 if (pos + c >= stop) return true;
                 pos += c;
@@ -1825,8 +1839,45 @@ private:
     // the other one.  A second buffer that cannot be allocated leaves the serial path (a null return).
     uint8_t* second(uint8_t* in_use) {
         if (in_use != buf_.get()) return buf_.get();
-        if (!buf2_) buf2_ = aligned_block();
+        if (!buf2_) {
+            buf2_ = aligned_block();
+            if (gate_) pin_block(buf2_.get(), 1);
+        }
         return buf2_.get();
+    }
+    // ---- STRATA_SESSION_RESTORE_PINNED (memory-fault fix, default OFF): the restore's transfer blocks are
+    // page-locked and each block's queued H2D copies are ordered by an event, so a block is neither reclaimed under
+    // a live DMA nor refilled while a copy still reads it.  Gate off: every function returns at once.
+    void pin_block(uint8_t* p, int i) {
+        if (p == nullptr) return;
+        if (cudaHostRegister(p, kBlock, cudaHostRegisterPortable) == cudaSuccess) pinned_[i] = true;
+        else {
+            (void) cudaGetLastError();
+            static bool warned = false;
+            if (!warned) {
+                warned = true;
+                std::fprintf(stderr, "strata: STRATA_SESSION_RESTORE_PINNED: cudaHostRegister on a 16 MiB restore "
+                                     "block failed; that block stays pageable and is only event-ordered\n");
+            }
+        }
+        if (ev_[i] == nullptr && cudaEventCreateWithFlags(&ev_[i], cudaEventDisableTiming) != cudaSuccess) {
+            ev_[i] = nullptr;
+            (void) cudaGetLastError();
+        }
+    }
+    void record_block(uint8_t* p) {
+        if (!gate_ || p == nullptr) return;
+        const int i = p == buf_.get() ? 0 : 1;
+        if (ev_[i] == nullptr) return;
+        cudaStream_t s = nullptr;
+        if (conversation_detail::private_stream(s) != cudaSuccess) { (void) cudaGetLastError(); return; }
+        if (cudaEventRecord(ev_[i], s) != cudaSuccess) { (void) cudaGetLastError(); ev_[i] = nullptr; }
+    }
+    void wait_block(uint8_t* p) {
+        if (!gate_ || p == nullptr) return;
+        const int i = p == buf_.get() ? 0 : 1;
+        if (ev_[i] == nullptr) return;
+        if (cudaEventSynchronize(ev_[i]) != cudaSuccess) (void) cudaGetLastError();
     }
 #else
     // Windows reads through the handle's own position: pread there is not thread-safe, so no read-ahead
@@ -1836,6 +1887,9 @@ private:
 #endif
     Aligned buf_, buf2_;
     RawFile& f_;
+    bool gate_ = false;                 // STRATA_SESSION_RESTORE_PINNED
+    bool pinned_[2] = {false, false};   // the block is cudaHostRegister-ed
+    cudaEvent_t ev_[2] = {nullptr, nullptr};   // its queued copies' completion
 #ifdef __linux__
     std::thread reader_;
     std::mutex mu_;
