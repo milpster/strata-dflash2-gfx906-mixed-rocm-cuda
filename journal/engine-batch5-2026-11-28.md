@@ -42,10 +42,12 @@ unset/empty/0/garbage, on for a truthy value), gate off = no accumulation and no
 line's token/wall/bucket/percentage fields, zero buckets omitted, and `mark()` charging a
 non-negative interval.  It runs without a device.
 
-## Pins
+## Pins (SUPERSEDED — pre-repair `4336e9bded` numbers; the repaired `7a80632512` pins are in the addendum)
 
 `generate.cpp` `DecTimer` declaration `:22864`, verify mark `:23181`, kv mark `:23235`, host mark
 `:23307`, draft mark `:23355`, print `:23630`; header `include/strata/program/decode_timing.hpp:22`.
+These line numbers are the original commit's; after the repair use declaration `:22868`, verify `:23184`,
+kv `:23253`, host `:23177`/`:23320`, draft `:23512`, print `:23626`.
 
 ## Addendum (repair, oracle review of 2026-11-28): D1-D5
 
