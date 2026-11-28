@@ -2025,3 +2025,24 @@ isolated GEMM); the fold's A1.3/A1.4 wait-copy arithmetic.
 `logs/gfx906-rocblas-down-candidate.txt`, `configs/` (four derived configs + `diff.txt`), and the six
 harness scripts this window added (`make_{fold,b5}_config.py`, `{fold,b5}_{boot,leg}.sh`,
 `build_b5.sh`, `tune_down.sh`). Batch-5 worktree: `/mnt/srcds/Strata-wt-b5-20261128` @ `7a80632512`.
+
+---
+
+## 2026-11-28 22:12 — the helper's fill cap on the 3080: 7000 -> 7500 MiB (operator order)
+
+Operator: "reduce the free vram on the cuda helper card by 500mb". One boot cycle on the champion tuple,
+`STRATA_PROD_HELPER_FILL_MIB=7500` (a launcher env; the config and the champion records were not touched).
+
+| line | before (7000) | after (7500) |
+|---|---|---|
+| `fill preflight` budget | 7527.1 MiB (cap 7000) | 7527.1 MiB (cap 7500; 7500 < 7527.1, passes) |
+| `filled N slots` | 3683 slots (6.83 GiB) | **3934 slots (7.32 GiB)** |
+| `fill stopped: fill-mib; device free now` | 541 MiB of 7842 | **41 MiB of 7842** |
+
+Free VRAM fell by exactly 500 MiB. Identity unchanged (engine `87d26778…`, helper `9d16742d…`, the four
+knobs, trim 188 / 1,474.17 MiB, `pool_bytes=34359738368`, generation 1 attached). `strata-vision` runs on
+the CPU (8 threads), so the tighter 3080 fill costs no co-tenant VRAM. Acceptance: 12-token completion
+12/12 drafts, `finish=length`, 0 faults, 0 non-finite. Rollback is one boot at 7000.
+
+Note: `bench/fault-va/out/champion-promotion-2026-11-28.md` (addendum 22:12); console
+`logs/prod-champion-fill7500-20261128-221145.console`.
