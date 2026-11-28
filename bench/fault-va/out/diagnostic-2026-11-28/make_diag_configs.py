@@ -13,6 +13,14 @@ def sha(blob):
 
 
 def write(cfg, name):
+    # PORT RULE (long-standing operator rule; benchmarks and tests included): the engine serves
+    # on :8009. Enforced BEFORE any output is created. Explicit if/raise, not an assert: `python -O`
+    # strips asserts and a safety check must not disappear with it.
+    port = cfg.get('port')
+    if port != 8009:
+        raise ValueError(
+            f"{name}: the engine serves on port 8009 only (long-standing operator rule, "
+            f"benchmarks included); got port={port!r}")
     out = HERE / 'configs' / name
     out.parent.mkdir(parents=True, exist_ok=True)
     blob = (json.dumps(cfg, indent=2) + '\n').encode()

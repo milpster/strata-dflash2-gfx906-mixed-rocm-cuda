@@ -2,16 +2,18 @@
 # sep-trial-launcher.sh - TRIAL-PORT twin of launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
 # (carried by bench/fault-va/out/residual-separating-2026-11-28/, 2026-11-28).
 #
-# Why this file exists: the measured tuple must be the promoted one, byte for byte, but the
-# window may not touch :8009 while prod serves, so the pair has to live on the trial lane
-# (sockets run/trial-spill40.sock and -2, port 8019). Only the LANE ADDRESSING differs:
-# state file, lock, two socket paths, listen port, the 8009 liveness gate, and one extra
-# gate that the trial port is free. Every argv, every env assignment, the helper env -i
-# list and the supervisor flags are the champion launcher's own lines, unchanged - diff
-# this file against launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh to see that.
-# Port/sockets/state are the trial lane's (STRATA_PORT overrides the port only), so
-# stop-all.sh (which TERMs every run/*-supervisor.json) stops this pair with no new kill
-# logic. Boot and stop stay separate invocations.
+# Why this file exists: the measured tuple must be the promoted one, byte for byte, while prod
+# is stopped for the window. Only the LANE ADDRESSING differs: state file, lock, two socket
+# paths. Every argv, every env assignment, the helper env -i list and the supervisor flags are
+# the champion launcher's own lines, unchanged - diff this file against
+# launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh to see that.
+# PORT RULE (long-standing operator rule; benchmarks and tests included): the engine serves on
+# :8009. The port is not retargetable: ${STRATA_PORT} defaults to 8009 and any other value is
+# refused before the first side effect. (This file previously defaulted to 8019 - a violation of
+# the rule, corrected 2026-11-28; the window's 8019 records stay as history.)
+# Sockets are the trial pair (run/trial-spill40.sock and -2), so stop-all.sh (which TERMs every
+# run/*-supervisor.json) stops this pair with no new kill logic. Boot and stop stay separate
+# invocations.
 #
 # Original header follows.
 # Foreground mixed HIP/CUDA supervisor. Detach with setsid nohup when needed.
@@ -52,7 +54,10 @@ BIN=${STRATA_PROD_BIN:-"$ROOT/run/port0218-nohuge-bin"}   # 2026-11-24: promoted
 export STRATA_RAM_BUDGET_MIB=${STRATA_RAM_BUDGET_MIB:-43008}
 PY="$ROOT/.venv/bin/python"
 CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-port0218-userptr0.json"}   # 2026-11-25: promoted tuple = 0.2.18 + STRATA_POOL_NOHUGEPAGE=1 + HSA_USERPTR_FOR_PAGED_MEM=0. The last one disables ROCclr pageable-to-userptr conversion (pin-in-place of our 2.54 MiB pool blobs); 10/10 cold 58k prefills clean vs a 4-in-9 baseline (P=0.003), journal/userptr0-cold58k-2026-11-25.md. THP and mlock were both disproven - see journal/fault-investigation-corrections-2026-11-24.md
-PORT=${STRATA_PORT:-8019}
+PORT=${STRATA_PORT:-8009}   # long-standing operator rule: the engine serves on 8009, benchmarks included
+# CANONICAL PORT GUARD - before every side effect in this file: the KSM re-exec, the
+# supervisor exec, any mkdir, the cache clear, the helper spawn.
+[[ $PORT == 8009 ]] || { echo "REFUSING: the engine serves on port 8009 only (long-standing operator rule, benchmarks included); got STRATA_PORT=$PORT" >&2; exit 1; }
 SOCKET="$ROOT/run/trial-spill40.sock"
 SOCKET2="$ROOT/run/trial-spill40-2.sock"
 HELPER="$BIN/rpcw-cuda/strata-expert-helper"   # 2026-11-23: the port helper build (58c3ae02)

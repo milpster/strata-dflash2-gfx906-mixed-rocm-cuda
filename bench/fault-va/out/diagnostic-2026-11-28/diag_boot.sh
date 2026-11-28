@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# diag_boot.sh KEY CONFIG BIN_DIR WANT_SHA [K=V ...] - boot one diagnostic arm on the TRIAL lane
-# (:8019, trial sockets) through the champion launcher's twin, start the 1 Hz clock sampler,
-# wait for health, and assert the engine sha. Boot only; stop is diag_stop.sh.
+# diag_boot.sh KEY CONFIG BIN_DIR WANT_SHA [K=V ...] - boot one diagnostic arm through the
+# champion launcher's twin (trial sockets run/trial-spill40.sock/-2), start the 1 Hz clock
+# sampler, wait for health, and assert the engine sha.
+# PORT RULE (long-standing operator rule; benchmarks and tests included): the engine serves on
+# :8009. ${STRATA_PORT} defaults to 8009; any other value is refused before the cache is
+# cleared or anything is spawned. Boot only; stop is diag_stop.sh.
 set -u
 ROOT=/mnt/srcds/Strata
 cd "$ROOT" || exit 1
@@ -9,6 +12,10 @@ W=bench/fault-va/out/diagnostic-2026-11-28
 SEP=bench/fault-va/out/residual-separating-2026-11-28
 KEY="${1:?KEY}"; CONFIG="${2:?CONFIG}"; BIN="${3:?BIN_DIR}"; WANT="${4:?WANT_SHA}"; shift 4
 case "$CONFIG" in /*) ;; *) CONFIG="$ROOT/$CONFIG" ;; esac
+# CANONICAL PORT GUARD - before mkdir, the cache clear, the sampler and the launcher.
+PORT=${STRATA_PORT:-8009}
+[[ $PORT == 8009 ]] || { echo "REFUSING: the engine serves on port 8009 only (long-standing operator rule, benchmarks included); got STRATA_PORT=$PORT" >&2; exit 2; }
+export STRATA_PORT="$PORT"
 mkdir -p "$W/logs" "$W/samples" "$W/records/$KEY"
 S=run/trial-spill40-supervisor.json
 say(){ echo "[$(date -Is)] $*"; }
@@ -38,8 +45,8 @@ setsid nohup env \
 say "launcher pid $!"
 ok=0
 for i in $(seq 1 90); do
-  if h=$(curl -fsS -m 3 http://127.0.0.1:8019/health 2>/dev/null); then
-    say "healthy after ~$((i*10))s on :8019: $(printf '%s' "$h" | head -c 140)"; ok=1; break
+  if h=$(curl -fsS -m 3 "http://127.0.0.1:$PORT/health" 2>/dev/null); then
+    say "healthy after ~$((i*10))s on :$PORT: $(printf '%s' "$h" | head -c 140)"; ok=1; break
   fi
   sleep 10
 done

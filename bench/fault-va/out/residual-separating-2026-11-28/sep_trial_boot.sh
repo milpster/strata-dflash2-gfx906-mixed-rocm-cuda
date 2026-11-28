@@ -10,6 +10,13 @@
 #   usage: bash sep_trial_boot.sh <KEY> <CONFIG> [STRATA_KEY=VALUE ...]
 # The extra KEY=VALUEs are the arm's own env additions (e.g. STRATA_STAGE_TRIM=1); every
 # other setting is the champion launcher's, unchanged.
+# RETIRED 2026-11-28: this entrypoint booted the engine on :8019, which violates the long-standing
+# port rule (the engine serves on :8009 - benchmarks and tests included). The body below is kept
+# verbatim as the record of how the residual-separating window was run; it is NOT re-runnable.
+# Approved future boots go through the guarded
+# bench/fault-va/out/diagnostic-2026-11-28/diag_boot.sh (port 8009, any other port refused).
+echo 'RETIRED: this arm booted on :8019 (port-rule violation, 2026-11-28); kept as history. Boot via bench/fault-va/out/diagnostic-2026-11-28/diag_boot.sh on port 8009.' >&2
+exit 2
 set -u
 ROOT=/mnt/srcds/Strata
 cd "$ROOT" || exit 1

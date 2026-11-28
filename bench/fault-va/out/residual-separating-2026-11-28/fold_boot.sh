@@ -3,6 +3,13 @@
 # sep_trial_boot.sh refuses any engine sha but the staged-fix pin, by design; this arm is a
 # different binary on purpose, so it has its own boot that asserts the FOLD sha instead.
 #   usage: fold_boot.sh KEY CONFIG [K=V ...]
+# RETIRED 2026-11-28: this entrypoint booted the engine on :8019, which violates the long-standing
+# port rule (the engine serves on :8009 - benchmarks and tests included). The body below is kept
+# verbatim as the record of how the residual-separating window was run; it is NOT re-runnable.
+# Approved future boots go through the guarded
+# bench/fault-va/out/diagnostic-2026-11-28/diag_boot.sh (port 8009, any other port refused).
+echo 'RETIRED: this arm booted on :8019 (port-rule violation, 2026-11-28); kept as history. Boot via bench/fault-va/out/diagnostic-2026-11-28/diag_boot.sh on port 8009.' >&2
+exit 2
 set -u
 ROOT=/mnt/srcds/Strata
 cd "$ROOT" || exit 1

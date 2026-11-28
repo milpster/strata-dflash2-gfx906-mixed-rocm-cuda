@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# diag_leg.sh KEY <pp58k|dec144k> [KIND] [MAXTOK] - one leg at :8019, then stop the sampler and
-# write records/<KEY>/leg-window.json so diag_verdict.py can slice the clock series.
+# diag_leg.sh KEY <pp58k|dec144k> [KIND] [MAXTOK] - one leg against the serving engine, then stop
+# the sampler and write records/<KEY>/leg-window.json so diag_verdict.py can slice the series.
+# PORT RULE (long-standing operator rule; benchmarks and tests included): the engine serves on
+# :8009. ${STRATA_PORT} defaults to 8009; any other value is refused before the leg fires.
 set -u
 ROOT=/mnt/srcds/Strata
 cd "$ROOT" || exit 1
@@ -8,6 +10,9 @@ W=bench/fault-va/out/diagnostic-2026-11-28
 KEY="${1:?KEY}"; NAME="${2:?leg}"; KIND="${3:-tg}"; MAXT="${4:-1024}"
 S=run/trial-spill40-supervisor.json
 CONFIG="${DIAG_CONFIG:?set DIAG_CONFIG to the boot config}"
+# CANONICAL PORT GUARD - before mkdir, the driver and the sampler stop file.
+PORT=${STRATA_PORT:-8009}
+[[ $PORT == 8009 ]] || { echo "REFUSING: the engine serves on port 8009 only (long-standing operator rule, benchmarks included); got STRATA_PORT=$PORT" >&2; exit 2; }
 ELOG=$(jq -r .log "$CONFIG")
 EPID=$(jq -r .engine_pid "$S"); HLOG=$(jq -r .helper_log "$S")
 mkdir -p "$W/records/$KEY" "$W/logs"
@@ -23,7 +28,7 @@ echo "[$(date -Is)] leg KEY=$KEY leg=$NAME kind=$KIND cap=$MAXT ctx=$CTX epid=$E
 .venv/bin/python bench/ab-v0210/rpcprof/ab9_driver.py \
   --arm "$KEY" --leg "$NAME" --kind "$KIND" --ctx "$CTX" --max-tokens "$MAXT" \
   --prompt-file "$PROMPT" --prompt-sha256 "$PSHA" \
-  --url http://127.0.0.1:8019/v1/chat/completions --timeout 3600 --engine-pid "$EPID" \
+  --url "http://127.0.0.1:$PORT/v1/chat/completions" --timeout 3600 --engine-pid "$EPID" \
   --out "$W/records/$KEY" --elog "$ELOG" --hlog "$HLOG" \
   2>&1 | tee "$W/logs/$KEY-$NAME.json"
 RC=${PIPESTATUS[0]}
