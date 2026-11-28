@@ -160,8 +160,10 @@ The mixed-GPU serving lane (2× Radeon VII engine + RTX 3080 expert helper, prod
 - **Verify a trial's identity from its boot lines before firing legs** (engine path,
   expected flag lines). A surviving launcher from an interrupted boot will happily
   serve the wrong tuple on your port.
-- Trial configs must point sockets at `run/trial-spill40.sock`/-2 and port 8019;
-  prod boots only through its launcher. Engine elogs contain null bytes — always
+- The engine always serves on port **8009** — prod and every benchmarking/testing arm alike
+  (operator rule 2026-11-28: "even benchmarking and testing, the engine always has to run on port
+  8009"). Trial sockets stay at `run/trial-spill40.sock`/-2; the 8019 trial port is retired.
+  Prod boots only through its launcher. Engine elogs contain null bytes — always
   `tr -d '\0'` when reading them.
 
 ### Measurement discipline
