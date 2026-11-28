@@ -581,21 +581,22 @@ static std::size_t queued_ring_depth() {
 }
 
 bool ExpertCache::ensure_queued_ring(std::size_t bytes, std::string& err) {
+    std::lock_guard<std::mutex> lk(queued_ring_mu_);
     if (bytes == 0) {
         err = "ExpertCache: queued staging ring: zero blob size";
         return false;
     }
     if (!queued_ring_.empty() && queued_ring_bytes_ >= bytes) return true;
     // (Re)built only when the per-slot size grows: allocated ONCE for a cache,
-    // never per fill.
-    queued_ring_release();
+    // never per fill.  Under the ring's lock, with the lock-free release body.
+    queued_ring_release_unlocked();
     const std::size_t depth = queued_ring_depth();
     for (std::size_t i = 0; i < depth; ++i) {
         void* p = nullptr;
         if (cudaHostAlloc(&p, bytes, cudaHostAllocDefault) != cudaSuccess) {
             const cudaError_t e = cudaGetLastError();
             err = std::string("ExpertCache: queued staging ring allocation: ") + cudaGetErrorString(e);
-            queued_ring_release();
+            queued_ring_release_unlocked();
             return false;
         }
         cudaEvent_t ev = nullptr;
@@ -603,7 +604,7 @@ bool ExpertCache::ensure_queued_ring(std::size_t bytes, std::string& err) {
             const cudaError_t e = cudaGetLastError();
             err = std::string("ExpertCache: queued staging ring event: ") + cudaGetErrorString(e);
             (void) cudaFreeHost(p);
-            queued_ring_release();
+            queued_ring_release_unlocked();
             return false;
         }
         queued_ring_.push_back(static_cast<uint8_t*>(p));
@@ -617,34 +618,45 @@ bool ExpertCache::ensure_queued_ring(std::size_t bytes, std::string& err) {
 }
 
 int ExpertCache::queued_ring_take(std::string& err) {
-    std::lock_guard<std::mutex> lk(queued_ring_mu_);
-    if (queued_ring_.empty()) {
-        err = "ExpertCache: queued staging ring not allocated";
-        return -1;
-    }
-    // Skip poisoned slots: a failed event record means the GPU may still be
-    // reading that slot, so it is never staged into again.  When every slot is
-    // poisoned the cache refuses rather than corrupting silently.
-    const int picked = queued_ring_pick(queued_ring_next_, queued_ring_.size(), queued_ring_poison_);
-    if (picked < 0) {
-        err = "ExpertCache: queued staging ring: every slot is poisoned by a failed event record";
-        return -1;
-    }
-    const std::size_t i = (std::size_t) picked;
-    queued_ring_next_ = (i + 1) % queued_ring_.size();
-    // Reuse only after the slot's previous copy landed.  Each slot's event is
-    // recorded on the stream its copy ran on (the legacy stream by default), so
-    // the wait is per slot and holds for any caller stream; the copy order on
-    // one stream is what makes this "wait for the oldest" when the ring wraps.
-    if ((size_t) i < queued_ring_used_.size() && queued_ring_used_[(size_t) i]) {
-        const cudaError_t e = cudaEventSynchronize((cudaEvent_t) queued_ring_ev_[(size_t) i]);
-        if (e != cudaSuccess) {
-            err = std::string("ExpertCache: queued staging ring wait: ") + cudaGetErrorString(e);
-            return -1;
+    // Reserve under the lock, wait with it RELEASED (a record may be blocked on it), then re-validate and re-pick.
+    for (;;) {
+        int picked = -1;
+        bool wait = false;
+        {
+            std::lock_guard<std::mutex> lk(queued_ring_mu_);
+            if (queued_ring_.empty()) {
+                err = "ExpertCache: queued staging ring not allocated";
+                return -1;
+            }
+            // Skip poisoned slots: a failed event record means the GPU may still be reading that slot, so it is
+            // never staged into again.  When every slot is poisoned the cache refuses rather than corrupting.
+            picked = queued_ring_pick(queued_ring_next_, queued_ring_.size(), queued_ring_poison_);
+            if (picked < 0) {
+                err = "ExpertCache: queued staging ring: every slot is poisoned by a failed event record";
+                return -1;
+            }
+            const std::size_t i = (std::size_t) picked;
+            queued_ring_next_ = (i + 1) % queued_ring_.size();
+            wait = i < queued_ring_used_.size() && queued_ring_used_[i] != 0;
+            queued_ring_used_[i] = 1;   // RESERVE: no other take can select this slot
         }
-        queued_ring_used_[(size_t) i] = 0;
+        if (wait) {
+            // Reuse only after the slot's previous copy landed.  The event is the one record put on the stream its
+            // copy ran on; waiting here, outside the lock, cannot deadlock against a record blocked on the mutex.
+            const cudaError_t e = cudaEventSynchronize((cudaEvent_t) queued_ring_ev_[(size_t) picked]);
+            if (e != cudaSuccess) {
+                std::lock_guard<std::mutex> lk(queued_ring_mu_);
+                queued_ring_poison_unlocked(picked);   // its copy may still be reading it: never hand it out
+                err = std::string("ExpertCache: queued staging ring wait: ") + cudaGetErrorString(e);
+                return -1;
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lk(queued_ring_mu_);
+            if (!queued_ring_poison_[(size_t) picked]) return picked;   // still ours
+            // A failed record poisoned it while we waited: it stays reserved; take another slot.
+        }
     }
-    return (int) i;
 }
 
 bool ExpertCache::queued_ring_record(int index, void* stream) {
@@ -654,15 +666,14 @@ bool ExpertCache::queued_ring_record(int index, void* stream) {
         // The copy is already queued and the GPU may still read this slot: it
         // must never be handed out again.  Loud, and never silent corruption.
         (void) cudaGetLastError();
-        queued_ring_poison(index);
+        queued_ring_poison_unlocked(index);
         return false;
     }
-    if ((size_t) index >= queued_ring_used_.size()) queued_ring_used_.resize(queued_ring_.size(), 0);
-    queued_ring_used_[(size_t) index] = 1;
+    // Record-only: queued_ring_take owns the reservation (used_[i] = 1) and the next take waits on this event.
     return true;
 }
 
-void ExpertCache::queued_ring_poison(int index) {
+void ExpertCache::queued_ring_poison_unlocked(int index) {
     if (index < 0 || (size_t) index >= queued_ring_.size()) return;
     if ((size_t) index >= queued_ring_poison_.size()) queued_ring_poison_.resize(queued_ring_.size(), 0);
     queued_ring_poison_[(size_t) index] = 1;
@@ -670,7 +681,12 @@ void ExpertCache::queued_ring_poison(int index) {
     queued_ring_used_[(size_t) index] = 1;   // never cleared for a poisoned slot
 }
 
-void ExpertCache::queued_ring_release() {
+void ExpertCache::queued_ring_poison(int index) {
+    std::lock_guard<std::mutex> lk(queued_ring_mu_);
+    queued_ring_poison_unlocked(index);
+}
+
+void ExpertCache::queued_ring_release_unlocked() {
     // Close may run with queued copies still in flight: wait for each used
     // slot's event BEFORE freeHost, or the device would read freed memory.
     for (std::size_t i = 0; i < queued_ring_ev_.size(); ++i)
@@ -686,6 +702,11 @@ void ExpertCache::queued_ring_release() {
     queued_ring_next_ = 0;
     queued_ring_used_.clear();
     queued_ring_poison_.clear();
+}
+
+void ExpertCache::queued_ring_release() {
+    std::lock_guard<std::mutex> lk(queued_ring_mu_);
+    queued_ring_release_unlocked();
 }
 #endif
 

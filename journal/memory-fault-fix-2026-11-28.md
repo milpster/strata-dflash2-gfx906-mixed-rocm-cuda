@@ -74,7 +74,7 @@ Batch 3's journal pins still hold on this tree except where noted here; this cha
 
 - **R1 (blocking, fixed):** RegionStream holds one event per block **per device** (the thread's private streams, conversation_detail::thread_copy_handles().streams); record_block records each stream on its own device and wait_block synchronizes each before the block is refilled.  A create/record failure warns once per block (R4) instead of silently turning the gate off.
 - **R2 (blocking, fixed):** the single-block walk (or a failed second-block allocation) now runs wait_block(cur) before its pread_bytes into the same block.
-- **R3 (blocking, fixed):** queued_ring_mu_ serializes queued_ring_take and queued_ring_record; the staging memcpy and the DMA stay outside the lock (the slot is already reserved), so the token thread (fill_slot) and the generate thread (kvg_trim, fill_slot_queued_staged) cannot take one slot.
+- **R3 (blocking, fixed):** queued_ring_take now RESERVES its slot inside queued_ring_mu_ (used_[i] = 1 before it returns), then waits on the slot's previous event with the mutex RELEASED (a record blocked on the mutex cannot deadlock it), then re-validates under the lock and re-picks if a failed record poisoned the slot meanwhile.  record is record-only (the take owns the reservation); poison, release and ensure run under the same lock (release/ensure through lock-free bodies).  The staging memcpy and the DMA run between take and record on a slot no other take can select, so the token thread (fill_slot) and the generate thread (kvg_trim, fill_slot_queued_staged) cannot share a staging buffer.
 - **R4 (fixed):** the pin warning is per block (pin_warned_[2]) and the event-record warning is per block (record_warned_[2]).
 - **R5 (named residual):** ForesightSwap::fill_loop (src/core/expert_source.cpp:7577) still DMAs from a pool blob; prod reports "0 copies" every request, so it is not the observed fault and is **not** gated here.
 - **R6 (fixed):** dma_from_host caches the gate in a function-local static.
@@ -84,6 +84,6 @@ Batch 3's journal pins still hold on this tree except where noted here; this cha
 ## Evidence
 
 `build-906/strata` sha `4ee94e32fd…` (batch-3 repair) → `e30958de65…` (gate 1) → `1b87d53008…`
-(gate 2) → `51d08ca136…` (round-2 repair).  `ninja -C build-906 strata` exit 0 after each.  Focused suite: `conv_cache_test`,
+(gate 2) → `51d08ca136…` (round-2 repair) → `21ceaab8b1…` (round-3 repair).  `ninja -C build-906 strata` exit 0 after each.  Focused suite: `conv_cache_test`,
 `conv_cache_knobs_test`, `slot_history_test`, `expert_cache_ring_pick_test`, `prefill_plan_test`,
 `share_rules_test`, `pipeline_chunks_test` — results below in the commit.  ldd unchanged.

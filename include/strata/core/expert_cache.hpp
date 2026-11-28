@@ -305,6 +305,9 @@ private:
     /// Marks a ring slot permanently unusable.
     void queued_ring_poison(int index);
     void queued_ring_release();
+    // the lock-free bodies, called with queued_ring_mu_ already held (record/ensure/release wrappers)
+    void queued_ring_poison_unlocked(int index);
+    void queued_ring_release_unlocked();
     std::vector<uint8_t*> queued_ring_;
     std::vector<void*> queued_ring_ev_;   ///< cudaEvent_t per slot, void* to keep cuda out of this header
     std::vector<uint8_t> queued_ring_used_;
@@ -312,9 +315,11 @@ private:
     std::size_t queued_ring_bytes_ = 0;   ///< per-slot bytes
     std::size_t queued_ring_next_ = 0;
     /// STRATA_REFILL_STAGE_ALL adds the token thread (fill_slot via expert_hit_run) beside the generate-thread
-    /// callers: two takes racing on queued_ring_next_ could pick one slot and overwrite one staging buffer with two
-    /// experts' bytes.  take and record run under this lock; the memcpy and the copy do not (the slot is already
-    /// reserved, so no other thread can take it).
+    /// callers.  queued_ring_take RESERVES its slot under this lock (used_[i] = 1 before it returns), then waits on
+    /// the slot's previous event with the lock RELEASED, then re-validates and re-picks if the ring changed (a
+    /// failed record can poison the slot meanwhile).  record is record-only (the take owns the reservation), and
+    /// poison/release/ensure run under the same lock.  The staging memcpy and the DMA happen between take and
+    /// record, outside the lock, on a slot no other take can select.
     std::mutex queued_ring_mu_;
 #endif
     int64_t slot_end(int64_t n) const { return off_.empty() ? n * blob_ : (int64_t) off_[(size_t) n]; }
