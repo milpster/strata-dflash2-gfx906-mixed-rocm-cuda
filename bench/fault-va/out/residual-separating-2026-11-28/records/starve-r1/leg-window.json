@@ -1,0 +1,9 @@
+{
+  "key": "starve-r1",
+  "leg": "pp58k-tg",
+  "start_unix": 1795895392,
+  "end_unix": 1795895685,
+  "exit_code": 0,
+  "sampler_lines": 354,
+  "record": "bench/fault-va/out/residual-separating-2026-11-28/records/starve-r1/starve-r1-pp58k-tg.json"
+}

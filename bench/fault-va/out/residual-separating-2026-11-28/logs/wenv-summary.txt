@@ -1,0 +1,4 @@
+W (userptr key ABSENT)	wenv-r1	TG 21.7	read 261.5	STARVED
+P (userptr=0, the pin)	pin-r1	TG 22.5	read 257.4	STARVED
+mean W 21.7 tok/s, mean P 22.5 tok/s, W-P -0.8 (bar 3.0) -> CANDIDATE-3-EXCLUDED
+{"mean_w": 21.7, "mean_p": 22.5, "delta": -0.8000000000000007, "bar": 3.0, "verdict": "CANDIDATE-3-EXCLUDED"}

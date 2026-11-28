@@ -1,0 +1,140 @@
+{
+ "label": "pin-r1",
+ "verdict": "STARVED",
+ "reason": "TG 22.5 in the band and a card spends 56% of the window at sclk level 0-1 (30.1 level changes/min): host-feed starvation (candidate 2) supported",
+ "leg_window": {
+  "key": "pin-r1",
+  "leg": "pp58k-tg",
+  "start_unix": 1795894916,
+  "end_unix": 1795895196,
+  "exit_code": 0,
+  "sampler_lines": 363,
+  "record": "bench/fault-va/out/residual-separating-2026-11-28/records/pin-r1/pin-r1-pp58k-tg.json"
+ },
+ "samples_in_window": 279,
+ "samples_whole_file": 363,
+ "tg_gen_tps": 22.5,
+ "prefill_read_tps": 257.4,
+ "continuation_gen_tps": 29.6,
+ "cold_request": {
+  "prompt_tok": 58423,
+  "reused": 0,
+  "read": 58423,
+  "read_ms": 226941,
+  "read_tps": 257.4,
+  "gen_tok": 769,
+  "gen_ms": 34163,
+  "gen_tps": 22.5
+ },
+ "leg_wall_s": 279.91,
+ "mem": {
+  "engine_pid": 2284028,
+  "cached_start_mib": 15183,
+  "cached_end_mib": 11949,
+  "max_rss_mib": 36842,
+  "min_avail_mib": 11836,
+  "max_swap_used_mib": 4226,
+  "max_vram_mib": {
+   "card3": 16249,
+   "card4": 466,
+   "card2": 16358,
+   "nvidia0": 7301
+  }
+ },
+ "identity": {
+  "engine_sha256": "20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db",
+  "prompt_sha256": "210b16b32b8658e68b863442d3c2d9ebde7eb3c9d50b0cea8c28e7d045c0ea68"
+ },
+ "cards_in_window": {
+  "card2": {
+   "n": 279,
+   "sclk": true,
+   "sclk_levels": 9,
+   "sclk_low_share": 0.563,
+   "sclk_top_share": 0.376,
+   "sclk_median_level": 0,
+   "sclk_changes": 140,
+   "sclk_changes_per_min": 30.1,
+   "sclk_hist": {
+    "0": 157,
+    "4": 14,
+    "5": 3,
+    "8": 105
+   },
+   "mclk_low_share": 0.699,
+   "power_w_mean": 71.7,
+   "power_w_max": 320.0,
+   "gpu_busy_mean": 42.3,
+   "link_width": [
+    "16"
+   ]
+  },
+  "card3": {
+   "n": 279,
+   "sclk": true,
+   "sclk_levels": 9,
+   "sclk_low_share": 0.516,
+   "sclk_top_share": 0.455,
+   "sclk_median_level": 1,
+   "sclk_changes": 108,
+   "sclk_changes_per_min": 23.2,
+   "sclk_hist": {
+    "1": 144,
+    "4": 1,
+    "5": 2,
+    "6": 1,
+    "7": 4,
+    "8": 127
+   },
+   "mclk_low_share": 0.81,
+   "power_w_mean": 48.8,
+   "power_w_max": 248.0,
+   "gpu_busy_mean": 51.1,
+   "link_width": [
+    "16"
+   ]
+  }
+ },
+ "cards_pre_leg": {
+  "card2": {
+   "n": 82,
+   "sclk": true,
+   "sclk_levels": 9,
+   "sclk_low_share": 1.0,
+   "sclk_top_share": 0.0,
+   "sclk_median_level": 0.0,
+   "sclk_changes": 0,
+   "sclk_changes_per_min": 0.0,
+   "sclk_hist": {
+    "0": 82
+   },
+   "mclk_low_share": 1.0,
+   "power_w_mean": 17.4,
+   "power_w_max": 21.0,
+   "gpu_busy_mean": 0.0,
+   "link_width": [
+    "16"
+   ]
+  },
+  "card3": {
+   "n": 82,
+   "sclk": true,
+   "sclk_levels": 9,
+   "sclk_low_share": 1.0,
+   "sclk_top_share": 0.0,
+   "sclk_median_level": 1.0,
+   "sclk_changes": 0,
+   "sclk_changes_per_min": 0.0,
+   "sclk_hist": {
+    "1": 82
+   },
+   "mclk_low_share": 1.0,
+   "power_w_mean": 18.0,
+   "power_w_max": 18.0,
+   "gpu_busy_mean": 0.1,
+   "link_width": [
+    "16"
+   ]
+  }
+ }
+}

@@ -1,0 +1,40 @@
+=== starve-r1 identity 2026-11-28T20:49:52+01:00 ===
+gen: 1 state: attached engine_pid: 2472939 helper_pid: 2471985
+config: /mnt/srcds/Strata/bench/fault-va/out/residual-separating-2026-11-28/configs/pin-r1.json sha256 78f52c2ff03b53136ce4fbe722794fd96dbd365d9ddcb3ff82d7276771f394e6
+engine exe: /mnt/srcds/Strata/run/staged-fix-pin/strata-engine
+engine sha256: 20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db (want 20b86c871d07aa7abdc3d68c0cccd8abfcba9b94e56d527fd77abb43dcb182db)
+helper exe: /mnt/srcds/Strata/run/staged-fix-pin/strata-expert-helper-patient
+helper sha256: 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2 (want 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2)
+--- memory-path evidence (candidate 3): /proc/2472939/environ ---
+HSA_USERPTR_FOR_PAGED_MEM: HSA_USERPTR_FOR_PAGED_MEM=0
+HSA_OVERRIDE_GFX_VERSION: HSA_OVERRIDE_GFX_VERSION=9.0.6
+--- boot slice of /mnt/srcds/Strata/logs/engine-prod-staged-fix.log (from last 'engine started:') ---
+slice_start_line=4162
+[strata] 2026-11-28 20:48:54 engine started: /mnt/srcds/Strata/run/staged-fix-pin/rpcw-hip/strata --serve --gpu 0,1 --pack /mnt/srcds/ai/iq3xxs-ud --native /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00003-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00004-of-00004.gguf --ple-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf --expert-profile /mnt/srcds/Strata/data/expert-profile.bin --expert-cache auto --prefill 16384 --spec 5 --spec-min-p 0.5 --max-context 262144 --kv int8 --vram-reserve-mib 256 --vram-reserve-later-mib 192 --kv-resident 262144 --pcie-frac 0 --expert-cache-cpu-order --prompt-cache-spread --conversation-cache-mib 4096 --conversation-cache-min-tokens 2048 --conversation-cache-park-gain 4096 --vision --dflash /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf --dflash-block 7 --suffix-draft 0 --expert-helper-slots 4600 --expert-helper-ram-relief --conversation-cache-dir /mnt/srcds/Strata/run/residual-sep-cache --conversation-cache-disk-mib 24576 --conversation-cache-disk-ram-mib 64 --conversation-cache-disk-idle-save --conversation-cache-ram-mib 512 --kv-resident-mib 4096 --conversation-cache-evict-page-cache --expert-helper-ram-relief-packs --expert-helper-relief-hot-mib 2048 --expert-helper-relief-arena-cap-mib 4096 --layer-split 30 --expert-helper-socket /mnt/srcds/Strata/run/trial-spill40.sock --expert-helper-socket2 /mnt/srcds/Strata/run/trial-spill40-2.sock --expert-helper-timeout-ms 10000
+strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)
+strata generate: 301 native projection matrices, 2331.54 MiB of weights, in 0.9 s
+strata generate: layer split: CUDA1 holds its weights; 11.84 GiB free (its session follows the split search)
+strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 9.79 GiB free
+strata generate: STRATA_RAM_BUDGET_MIB=36864: outside_owned=4294967296 pool_bytes=34359738368 store open
+strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=2666496 usable_bytes=34357071872 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0
+strata generate: expert cache auto: 9.67 GiB free, 256 MiB reserved (+0 MiB for the draft head, +256 MiB for what is allocated after the cache) -> 3699 slots
+strata generate: pre-filled 4951 of 4951 slots from the profile in 11.3 s (873 MB/s); slot 0 verified
+strata generate: layer split, CUDA1: 8.83 GiB free of 15.98, room for experts 8.29 GiB
+strata generate: layer split: CUDA1 runs layers 30-47, expert cache 4174 slots (8.29 GiB), 4174 of its 9216 profiled pairs; slot 0 verified
+strata generate: layer split: CUDA0 runs layers 0-29
+strata generate: expert-helper: 15451 of 24576 ranked pairs eligible in layers 0..47 (9125 held by a cache, 0 outside the window, 0 outside the geometry, 0 repeated, 0 Hadamard-folded)
+strata generate: expert-helper: asking 4600 slots = 9294284800 B aligned of 15451 eligible (no byte cap: AUTO, bounded by --expert-helper-slots); the helper's own free-VRAM budget decides the fill and its report is authoritative
+strata generate: R4 hit path ON - resident experts are computed on the GPU
+strata generate: token graph hit path: 9125 resident experts, decided on the device
+strata serve: layer split: layers 0-29 (CUDA0), 30-47 (CUDA1), one hand-off per window
+strata serve: adaptive overlap: off: not on a layer split
+--- helper identity (reserve / fill) ---
+expert-helper: --reserve-mib 0 MiB is below the recommended 256: the fill keeps only that plus the 16 MiB context headroom free, and at 0 the headroom is the only slack (~15x this process's 1.08 MiB of device code, measured 2026-11-21)
+expert-helper: fill preflight: device free 7543 MiB of 7842 MiB, budget 7527.1 MiB (reserve 0 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 4600, fill-mib cap 7000
+expert-helper: filled 3655 slots (6.83 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: fill-mib; device free now 541 MiB of 7842 MiB (3655 slots, 6.83 GiB uploaded)
+expert-helper: second-channel engine connected (peer uid 1000)
+--- box context (NOT a gate; operator ruling 2026-11-28: the 11-26 reset is ignored) ---
+uptime_since=2026-11-25 23:29:53 gpu_resets_this_boot=1
+card2_dpm=manual mtime=2026-11-25 23:33:55.385214725 +0100 sclk_active=0: 700Mhz *
+card3_dpm=manual mtime=2026-11-26 05:07:02.533357579 +0100 sclk_active=1: 808Mhz *

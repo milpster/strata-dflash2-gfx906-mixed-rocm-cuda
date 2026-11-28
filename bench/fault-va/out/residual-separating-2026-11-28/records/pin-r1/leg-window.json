@@ -1,0 +1,9 @@
+{
+  "key": "pin-r1",
+  "leg": "pp58k-tg",
+  "start_unix": 1795894916,
+  "end_unix": 1795895196,
+  "exit_code": 0,
+  "sampler_lines": 363,
+  "record": "bench/fault-va/out/residual-separating-2026-11-28/records/pin-r1/pin-r1-pp58k-tg.json"
+}

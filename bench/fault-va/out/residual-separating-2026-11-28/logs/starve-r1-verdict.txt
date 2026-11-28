@@ -1,0 +1,7 @@
+=== starve-r1: STARVED ===
+TG 21.9 in the band and a card spends 69% of the window at sclk level 0-1 (22.9 level changes/min): host-feed starvation (candidate 2) supported
+cold judge row: {"prompt_tok": 58423, "reused": 0, "read": 58423, "read_ms": 223952, "read_tps": 260.9, "gen_tok": 515, "gen_ms": 23493, "gen_tps": 21.9}
+TG (cold-request gen tok/s) 21.9 | prefill read 260.9 | continuation 30.4 | wall 293.026 s | samples in window 293
+card2: low_share 69% top_share 26% hist {'0': 201, '4': 15, '5': 1, '8': 76} changes 112 (22.9/min) mclk_low 0.782 power mean 52.4 W max 321.0 W busy 29.1 width ['16']
+card3: low_share 59% top_share 39% hist {'1': 173, '4': 2, '5': 2, '6': 2, '7': 1, '8': 113} changes 101 (20.7/min) mclk_low 0.819 power mean 46.6 W max 234.0 W busy 44.9 width ['16']
+wrote bench/fault-va/out/residual-separating-2026-11-28/records/starve-r1/verdict.json

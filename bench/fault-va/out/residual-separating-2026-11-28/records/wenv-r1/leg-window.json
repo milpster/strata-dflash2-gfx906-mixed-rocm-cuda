@@ -1,0 +1,9 @@
+{
+  "key": "wenv-r1",
+  "leg": "pp58k-tg",
+  "start_unix": 1795894456,
+  "end_unix": 1795894748,
+  "exit_code": 0,
+  "sampler_lines": 1282,
+  "record": "bench/fault-va/out/residual-separating-2026-11-28/records/wenv-r1/wenv-r1-pp58k-tg.json"
+}

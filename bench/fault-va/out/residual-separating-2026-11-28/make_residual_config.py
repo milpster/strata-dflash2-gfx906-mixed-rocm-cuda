@@ -33,6 +33,15 @@ BASE_SHA256 = "dc646ae275e0083247d81da95aabbe29a3651416bbea4e069e7924ce3cd18abb"
 CACHE_KEY = "--conversation-cache-dir"
 NEW_CACHE = str(ROOT / "run" / "residual-sep-cache")
 USERPTR = "HSA_USERPTR_FOR_PAGED_MEM"
+# The engine takes its helper sockets from these CONFIG keys (serve/server.py:4007-4017), not
+# from the launcher's --socket (that one is the helper's own bind). The base config therefore
+# carries the PROD socket paths; on the trial lane the pair listens on trial-spill40*, so both
+# keys must be retargeted or the engine dials prod (2026-11-28: observed as "helper connect
+# failed ... prod-iq3xxs-ud-mixed.sock", generation 1..13).
+SOCK_KEY = "expert_helper_socket"
+SOCK2_KEY = "expert_helper_socket2"
+NEW_SOCK = str(ROOT / "run" / "trial-spill40.sock")
+NEW_SOCK2 = str(ROOT / "run" / "trial-spill40-2.sock")
 
 
 def sha(blob):
@@ -52,8 +61,13 @@ def main():
     assert len(pin["args"]) == len(base["args"])
     diffs = [(i, a, b) for i, (a, b) in enumerate(zip(base["args"], pin["args"])) if a != b]
     assert diffs == [(idx + 1, old, NEW_CACHE)], diffs
+    # The two helper-socket keys are the lane addressing: prod paths -> the trial lane's.
+    sock_changes = {}
+    for key, new in ((SOCK_KEY, NEW_SOCK), (SOCK2_KEY, NEW_SOCK2)):
+        sock_changes[key] = (base[key], pin[key])
+        pin[key] = new
     for key in set(base) | set(pin):
-        if key == "args":
+        if key in ("args", SOCK_KEY, SOCK2_KEY):
             continue
         assert base[key] == pin[key], f"pin-r1 changed config key {key}"
 
@@ -76,7 +90,9 @@ def main():
         + "pin-r1.json     " + rows[0][1] + "  one args string: "
         + f"args[{idx + 1}] {old!r} -> {NEW_CACHE!r}\n"
         + "wenv-unset.json " + rows[1][1] + "  = pin-r1.json minus env."
-        + USERPTR + f" (was {pin['env'][USERPTR]!r})\n")
+        + USERPTR + f" (was {pin['env'][USERPTR]!r})\n"
+        + "lane sockets    " + SOCK_KEY + " " + sock_changes[SOCK_KEY][0] + " -> " + NEW_SOCK + "\n"
+        + "                " + SOCK2_KEY + " " + sock_changes[SOCK2_KEY][0] + " -> " + NEW_SOCK2 + "\n")
     print(json.dumps({"configs": [{"name": n, "sha256": s, "bytes": b} for n, s, b in rows],
                       "base_sha256": BASE_SHA256,
                       "pin_diff": {"args_index": idx + 1, "old": old, "new": NEW_CACHE},

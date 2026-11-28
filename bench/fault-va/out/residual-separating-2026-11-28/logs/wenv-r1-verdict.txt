@@ -1,0 +1,7 @@
+=== wenv-r1: STARVED ===
+TG 21.7 in the band and a card spends 58% of the window at sclk level 0-1 (25.6 level changes/min): host-feed starvation (candidate 2) supported
+cold judge row: {"prompt_tok": 58423, "reused": 0, "read": 58423, "read_ms": 223376, "read_tps": 261.5, "gen_tok": 515, "gen_ms": 23689, "gen_tps": 21.7}
+TG (cold-request gen tok/s) 21.7 | prefill read 261.5 | continuation 30.6 | wall 292.554 s | samples in window 291
+card2: low_share 58% top_share 38% hist {'0': 168, '4': 13, '5': 1, '8': 109} changes 124 (25.6/min) mclk_low 0.722 power mean 64.9 W max 296.0 W busy 40.2 width ['16']
+card3: low_share 53% top_share 44% hist {'1': 153, '4': 6, '5': 1, '6': 3, '8': 128} changes 106 (21.9/min) mclk_low 0.78 power mean 49.2 W max 239.0 W busy 50.3 width ['16']
+wrote /mnt/srcds/Strata/bench/fault-va/out/residual-separating-2026-11-28/records/wenv-r1/verdict.json

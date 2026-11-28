@@ -1,3 +1,5 @@
 base            dc646ae275e0083247d81da95aabbe29a3651416bbea4e069e7924ce3cd18abb  /mnt/srcds/Strata/prod-config-staged-fix-20261127.json
-pin-r1.json     79f4d42eefd4281dc3077720d986d5267e7755dcd6cd82236805e55b51e4e711  one args string: args[57] '/mnt/srcds/Strata/run/prod-staged-fix-cache' -> '/mnt/srcds/Strata/run/residual-sep-cache'
-wenv-unset.json fabd0f32788c3b0aa56142c468df90594b13d1688a0af0db00ec9fc77f7d93bf  = pin-r1.json minus env.HSA_USERPTR_FOR_PAGED_MEM (was '0')
+pin-r1.json     78f52c2ff03b53136ce4fbe722794fd96dbd365d9ddcb3ff82d7276771f394e6  one args string: args[57] '/mnt/srcds/Strata/run/prod-staged-fix-cache' -> '/mnt/srcds/Strata/run/residual-sep-cache'
+wenv-unset.json 3406acfafb4fcc421b12c0d736070af945c6f8510c55b12620ea4245f56240a0  = pin-r1.json minus env.HSA_USERPTR_FOR_PAGED_MEM (was '0')
+lane sockets    expert_helper_socket /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock -> /mnt/srcds/Strata/run/trial-spill40.sock
+                expert_helper_socket2 /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock -> /mnt/srcds/Strata/run/trial-spill40-2.sock

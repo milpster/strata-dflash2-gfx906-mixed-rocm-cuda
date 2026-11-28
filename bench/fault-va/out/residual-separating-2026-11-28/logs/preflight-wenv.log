@@ -1,0 +1,16 @@
+[20:14:52] w4_preflight - window readiness for the W4 cells 3-4 + W3s span pair
+[20:14:52]   serving lane: none alive (correct for a pre-boot window)
+[20:14:52]   port 8009: free
+[20:14:52]   VRAM: released (487 MiB held)
+[20:14:52]   disk: 43 GiB free on bench/ab-v0210/rpcprof/out/port-ab-20261123 (gate needs >= 40)
+[20:14:52]   prerequisite 0 (with --waive-nonengine, as the boots run) -> bench/fault-va/out/logs/preflight-20261128-201452.log
+[20:14:54]   gate: VERDICT: OPEN
+[20:14:54] READY: the window can open.
+
+[20:14:54] the window command (detached, logs to bench/fault-va/out/logs/w4-finish.log):
+  setsid nohup ./bench/fault-va/w4_finish.sh --waive-nonengine \
+      > bench/fault-va/out/logs/w4-finish.log 2>&1 < /dev/null &
+
+[20:14:54] then watch it in this view:  tail -f bench/fault-va/out/logs/w4-finish.log
+[20:14:54] it plans 8 cells: W4 rep-2 cross pairs (B engine+server A, A engine+server B) and the W3s
+[20:14:54] span pair (r0 warmup + r1 claim per arm, both shapes each).

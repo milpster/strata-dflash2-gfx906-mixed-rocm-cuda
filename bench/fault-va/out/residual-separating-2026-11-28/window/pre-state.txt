@@ -1,0 +1,8 @@
+=== pre-window prod state 2026-11-28T20:12:19+01:00
+{"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false, "loaded": true, "service": "strata"}
+gen=1 state=attached
+87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4  /proc/3651236/exe
+9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2  /proc/3650099/exe
+12183 MiB avail
+2.38 5.55 6.65 2/2263 1641178
+/dev/nvme0n1p2      938G  852G       39G  96% /mnt
