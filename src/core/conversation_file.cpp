@@ -1788,6 +1788,13 @@ public:
         uint8_t* cur = buf_.get();
         uint64_t pos = at;
         size_t c = size_t(std::min<uint64_t>(kBlock, n));
+        // The FAULT-VALIDATION regression: stream() is called once per REGION, and each call starts again at buf_.
+        // The previous region's last block was recorded but not waited for, so this pread overwrote it while its
+        // queued H2D copy still read it.  With gate 2 OFF the blocks are pageable and the driver makes the H2D
+        // effectively synchronous at enqueue (accidentally safe); cudaHostRegister makes it truly asynchronous, so
+        // the same code corrupts the K/V at the region boundary -> #879 at the mounted prefix.  Wait before the
+        // first block is refilled, as every other refill already does.
+        wait_block(cur);
         if (!f_.pread_bytes(pos, cur, c)) return false;   // the first block: this thread, so a short walk starts no thread
         const uint64_t stop = at + n;
         while (true) {

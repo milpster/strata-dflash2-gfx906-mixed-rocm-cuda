@@ -86,9 +86,21 @@ Batch 3's journal pins still hold on this tree except where noted here; this cha
 - **F1 (blocking, fixed):** the ring state is now three-valued: 0 free, 1 RESERVED by a take that has not recorded yet, 2 IN FLIGHT (recorded; its event must complete first).  `queued_ring_pick` skips poisoned and reserved slots; an in-flight slot is pickable and its take waits on the event before staging.  A reserved slot is never picked - even with an older, completed event - so two takes cannot share one staging buffer.  `record` sets 2 after a successful record; `poison` leaves the state as it is.  The ring-pick test has the reserved and in-flight rows.
 - **F2 (blocking, fixed):** `ensure_queued_ring` sizes the ring ONCE to `max(bytes, blob_)` and refuses any grow while a slot is reserved or in flight (fail closed); the release path waits only on state-2 events, so a reserved-but-unrecorded slot can never be freed under a live memcpy/DMA.
 
+## Round 5 — the validation regression (2026-11-28 window)
+
+The fault-validation window (bench/fault-va/out/faultval-report-2026-11-28.md) proved gate 2 deterministically corrupts the first decode after a ~48k disk restore: 4/4 attempts on both gates, 2/2 with gate 2 alone; gate 1 alone and gate-off decode cleanly.  The engine line: restored 47972 tokens (checkpoint), then non-finite logits (#879) at position 47972 (row 0) - exactly the mounted prefix.
+
+**Root cause (source):** RegionStream::stream() (src/core/conversation_file.cpp) is called once per REGION and every call starts again at buf_; the previous region's LAST block was recorded but never waited for, and the first pread of the next region overwrote buf_ while its queued H2D copy still read it.  With gate 2 OFF the blocks are pageable, and the driver stages such an H2D effectively synchronously at enqueue - the old code was safe by accident.  cudaHostRegister (gate 2) makes the copy truly asynchronous, so the same code corrupts the K/V at every region boundary, which is the mounted prefix -> #879.
+
+The leading hypothesis (a stream missing from the per-device event set) is NOT what the source shows: copy_nonblocking queues on private_stream() for the thread and the current device (src/core/conversation_copy.hpp:89-105), and record_block walks that same thread_copy_handles() set.  The device set was complete; the wait that was missing is the stream() ENTRY refill.
+
+**Fix:** wait_block(cur) before the first pread_bytes() in stream() (src/core/conversation_file.cpp, the first-block path), so a new region never refills a block a copy still reads.  Gate 2 stays default off; the off path is unchanged.  Test: conversation_copy_streams_test section 4 models the reuse rule with a cudaHostRegister-ed block and the event wait (device-gated; skips with exit 77 on this CPU lane).
+
+**Re-validation (required):** re-run the ON and gate-2-only restore arms at the 48k shape (3 restores per boot, both stages) and require clean decode (no #879) plus 0 faults; gate 1 stays exonerated.  The gate-off and PIN controls are unchanged.
+
 ## Evidence
 
 `build-906/strata` sha `4ee94e32fd…` (batch-3 repair) → `e30958de65…` (gate 1) → `1b87d53008…`
-(gate 2) → `51d08ca136…` (round-2 repair) → `21ceaab8b1…` (round-3 repair) → `69ac59a4eb…` (round-4 repair).  `ninja -C build-906 strata` exit 0 after each.  Focused suite: `conv_cache_test`,
+(gate 2) → `51d08ca136…` (round-2 repair) → `21ceaab8b1…` (round-3 repair) → `69ac59a4eb…` (round-4 repair) → `d532c0e38d…` (round-5 regression fix).  `ninja -C build-906 strata` exit 0 after each.  Focused suite: `conv_cache_test`,
 `conv_cache_knobs_test`, `slot_history_test`, `expert_cache_ring_pick_test`, `prefill_plan_test`,
 `share_rules_test`, `pipeline_chunks_test` — results below in the commit.  ldd unchanged.
