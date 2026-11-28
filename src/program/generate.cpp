@@ -22862,13 +22862,14 @@ int main(int argc, char** argv) {
             auto defer_df2 = [&](int) -> bool { return false; };
 #endif
             if (df2_trace != nullptr) std::fprintf(df2_trace, "# request prompt %lld df2 %d spec %d\n", (long long) n, req_df2 ? 1 : 0, S_mtp);
-            // STRATA_DECODE_TIMING: the serial loop's host-wall decomposition (default off; no clock read when unset).
+            // STRATA_DECODE_WALL: the serial loop's host-wall decomposition (default off; no clock read when unset).
+            // A separate switch from the older STRATA_DECODE_TIMING above, which this never reads or toggles.
             strata::program::DecTimer dter;
-            dter.on = strata::program::decode_timing_on(std::getenv("STRATA_DECODE_TIMING"));
+            dter.on = strata::program::decode_wall_on(std::getenv("STRATA_DECODE_WALL"));
             while (!pl_ran && !cancelled && produced_n < max_new) {
                 int T = 1;
                 policy.set_context(p);
-                dter.start();   // one round; the buckets below cover verify, kv-commit, host emit and draft
+                dter.start();   // one round: verify -> commit -> emit -> draft -> (tail unreported, the next start() drops it)
                 const bool merged = first_window && merge_T > 0;   // the prompt's last tokens and the first token
                 bool from_sfx = false;
                 int sfx_match = 0;
@@ -23173,6 +23174,7 @@ int main(int argc, char** argv) {
                         return 1;
                     }
                 }
+                if (dter.on) dter.mark(strata::program::DecTimer::kHost);   // the round's own prep (policy, proposal, refill) - closed so verify is ver.run itself
                 exit_if_gpu_fatal("");   // (the test hook counts windows here)
                 if (!ver.run(T, window.data(), p, decode_pool_fn, win_pool_user, outv.data(), err) || drive.d.failed) {
                     exit_if_gpu_fatal(drive.d.failed && drive.d.fail ? drive.d.fail : err);
@@ -23233,7 +23235,6 @@ int main(int argc, char** argv) {
                 // (--adapt-async 1: the asynchronous tier above instead, ticked before the window)
                 if (!drive.d.usage.empty() && !ajob && ((rounds + 1) % o.adapt_iv(rounds)) == 0)
                     adapt_thr = std::thread([&] { strata::platform::name_this_thread("strata-adapt"); strata::aux_cpus::pin_current_thread(); adapt_ok = adapt(); });
-                if (dter.on) dter.mark(strata::program::DecTimer::kKv);   // the accepted rows' K/V append (commit)
                 if (!ver.commit(a + 1, err)) {
                     exit_if_gpu_fatal(err);
                     if (adapt_thr.joinable()) adapt_thr.join();
@@ -23249,6 +23250,7 @@ int main(int argc, char** argv) {
                     finish = "nonfinite";
                     break;
                 }
+                if (dter.on) dter.mark(strata::program::DecTimer::kKv);   // post-verify bookkeeping + ver.commit, closed after it
                 // a merged window: the drafter's rows of the prompt tokens in it, as the prompt windows give them
                 if (merged && use_mtp && !mtp.prefill(ver.final_R_all(), window.data() + 1, T - 1, p, err)) {
                     if (adapt_thr.joinable()) adapt_thr.join();
@@ -23305,7 +23307,6 @@ int main(int argc, char** argv) {
                 const bool initial_round = first_window;   // a single-row window: no proposal to learn from
                 first_window = false;
                 bool eos = false;
-                if (dter.on) dter.mark(strata::program::DecTimer::kHost);   // sampling, detokenize and the emit loop below
                 for (int i = merged ? a : 0; i <= a && produced_n < max_new && !eos; ++i) {   // (merged: row T-1 only)
                     std::printf("T %d\n", (int) outv[(size_t) i]);
                     if (req_logprobs >= 0) emit_lp_line(ver, i, outv[(size_t) i], req_logprobs, req_allowed);
@@ -23316,6 +23317,7 @@ int main(int argc, char** argv) {
                     eos = std::find(o.eos_ids.begin(), o.eos_ids.end(), (int64_t) outv[(size_t) i]) != o.eos_ids.end();
                 }
                 std::fflush(stdout);
+                if (dter.on) dter.mark(strata::program::DecTimer::kHost);   // post-commit bookkeeping + sampling/detokenize/emit, closed after them
                 ++rounds;
                 if (drive.d.fs) drive.d.fs->completed.fetch_add(1, std::memory_order_release);
                 const Clock::time_point tw2 = Clock::now();
@@ -23334,7 +23336,6 @@ int main(int argc, char** argv) {
                 }
 #endif
                 const GatedDraftLimit draft_limit(mtp, gated_proposal, S_mtp, p + a + 1, o.max_context);
-                if (dter.on) dter.mark(strata::program::DecTimer::kDraft);   // through the emit block; the draft starts here
                 bool drafted = !draft_on || eos || produced_n >= max_new || has_dflash ||   // (not const: the --dflash path below assigns it)
                                      (req_df2 ? ((!merged && defer_df2(a)) || draft_df2(a)) : mtp.draft_long(T, outv.data(), p, a, drafts.data(), err, dprob.data(), (float) req_spec_min_p,
                                                                                nullptr, gated_proposal ? &generation : nullptr));
@@ -23508,6 +23509,7 @@ int main(int argc, char** argv) {
                     df_pending_ms = (proposed && !df_numeric_refusal) ?
                         std::chrono::duration<double, std::milli>(Clock::now() - ctx_done).count() : 0;
                 }
+                if (dter.on) dter.mark(strata::program::DecTimer::kDraft);   // draft_long / draft_df2 / the dflash draft path, closed after it
                 {
                     const Clock::time_point tw3 = Clock::now();
                     auto msd = [](Clock::time_point a0, Clock::time_point b0) { return std::chrono::duration<double, std::milli>(b0 - a0).count(); };
@@ -23616,12 +23618,13 @@ int main(int argc, char** argv) {
                 (void) static_cast<strata::core::ArenaExpertSource*>(srcp)->reorder_arena_by_heat();
             if (!keep_sync()) { std::printf("ERR %s\n", err.c_str()); return 1; }
             const double decode_ms = std::chrono::duration<double, std::milli>(Clock::now() - d0).count();
-            // STRATA_DECODE_TIMING: one line per request.  The buckets cover verify (ver.run), the accepted rows' K/V
-            // commit, host emit and the draft; the tail up to the final commit is sync.  Attention/MoE/routing run
-            // inside the verifier's graph launch (one host call), so they are the verifier's profile_report's phases,
-            // not separable here (journal states this limitation).
-            if (dter.on && produced_n > 0) {
-                dter.mark(strata::program::DecTimer::kSync);   // the final commit wait since the last mark
+            // STRATA_DECODE_WALL: one line per request, only when the serial loop actually ran a round (the
+            // pipelined path never starts the clock, so it prints nothing).  The buckets cover verify (ver.run),
+            // the commit, host emit and the draft; the tail since the last mark is sync, and "other" is the wall
+            // the markers did not cover.  Attention/MoE/routing run inside the verifier's graph launch (one host
+            // call), so they are the verifier's profile_report's phases, not separable here (journal says so).
+            if (dter.on && dter.started && produced_n > 0) {
+                dter.mark(strata::program::DecTimer::kSync);   // the request tail since the last round's draft mark
                 dter.tokens = produced_n;
                 dter.print(stderr, decode_ms);
             }

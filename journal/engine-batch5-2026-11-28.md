@@ -46,3 +46,35 @@ non-negative interval.  It runs without a device.
 
 `generate.cpp` `DecTimer` declaration `:22864`, verify mark `:23181`, kv mark `:23235`, host mark
 `:23307`, draft mark `:23355`, print `:23630`; header `include/strata/program/decode_timing.hpp:22`.
+
+## Addendum (repair, oracle review of 2026-11-28): D1-D5
+
+The oracle rejected `4336e9bded` on five measurement defects. Nothing above is retracted; this section names the
+defects and the fixes, which are all in the repair commit that carries this text.
+
+- **D1 (the switch collision):** the new gate was `STRATA_DECODE_TIMING`, which is the older per-request profiler
+  (presence-gated, its own `strata decode timing:` line, pinned `=1` by `tools/mixed_gpu/measure_headroom.py`).
+  The new instrument now reads **`STRATA_DECODE_WALL`** and prints **`strata decode wall:`**; it never reads or
+  toggles the old variable, and the old instrument and its five doc mentions are untouched. `docs/DETAILS.md` gains
+  a separate paragraph for the new switch.
+- **D2 (buckets one phase behind their labels):** every mark now closes the interval of the phase it names instead
+  of opening it: `host` closes after the round's prep (`generate.cpp:23177`, so `verify` is `ver.run` itself,
+  `:23184`), `kv` closes **after `ver.commit` returns** (`:23253`), `host` again after the emit loop (`:23320`),
+  and `draft` after the whole draft block - `draft_long`, `draft_df2` or the dflash draft path (`:23512`). The real
+  draft call is therefore counted every round, not only on the last one.
+- **D3 (a garbage line on the pipelined path):** `start()` sets a `started` flag; `mark()` and `print()` charge
+  and print nothing before the first `start()`. A pipelined request never enters the serial loop, so it prints no
+  line at all (no epoch-to-now `sync`).
+- **D4 (the wrong percentage denominator):** the shares now divide by the **summed buckets** (so they sum to 100%),
+  and the residual request wall the markers did not cover is printed as `other O ms (o% of wall)`.
+- **D5 (tests that could not catch D1-D4):** `tests/program/decode_timing_test.cpp` now pins the env matrix on
+  `decode_wall_on`, the gate-off no-op, that a timer that never started charges nothing and prints nothing (the
+  pipelined case), that `mark(kVerify)` after a busy loop gives a positive bounded interval with every other bucket
+  exactly 0, that a second segment lands in `kDraft` and leaves `kVerify` alone, that `start()` to `start()`
+  drops the open interval, and that the printed shares use the bucket sum (6+2+1+1 = 10 of a 40 ms wall reads
+  60/20/10/10%) with the `other` residual line.
+
+The component caveat above stands otherwise: attention / moe_gemm / routing are one verifier graph launch (one host
+call), so they are the verifier's `profile_report` phases and stay empty here. Default off is unchanged: no clock is
+read when `STRATA_DECODE_WALL` is unset, and the idle-path cost is one `getenv`+`atoi` and a zeroed struct per
+request.

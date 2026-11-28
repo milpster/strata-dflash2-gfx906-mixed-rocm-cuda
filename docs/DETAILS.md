@@ -355,6 +355,13 @@ The times are host wall times, averaged over every decode window, and the bracke
 verify. The pipelined decode keeps the older line (`ms/window = verify ...`) and batch slots are not covered, so a script
 that reads this line must accept `ms/window = adapt wait` for a serial run.
 
+A separate, opt-in switch, `STRATA_DECODE_WALL=1`, prints one line per serial request prefixed `strata decode wall:`
+with the loop's host-wall split into `verify`, `kv` (the commit), `host`, `draft` and `sync`, each as its share of
+the summed buckets, plus `other`, the wall the markers did not cover. It is a separate instrument from
+`STRATA_DECODE_TIMING` above: neither switch reads the other. The times are host wall clock between markers, so a part
+includes any synchronous GPU wait inside it; attention and MoE run inside the verifier's graph launch and stay the GPU
+profile's phases. The pipelined decode prints no such line.
+
 ### Draft layer
 
 | Option | Effect |
