@@ -17,6 +17,18 @@ the sha) + helper `9d16742d5f30e9c1…` (unchanged), config `prod-config-champio
 `launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` with the `STRATA_PROD_BIN/CONFIG/WORK` overrides and
 `HELPER_SLOTS=4600 RESERVE_MIB=0 FILL_MIB=7000` (helper filled 3,683 slots / 6.83 GiB).
 
+**CURRENT OVERRIDE 2026-11-28 22:12 (operator order, not a new promotion): helper fill 7000 → 7500.**
+"reduce the free vram on the cuda helper card by 500mb". The live setting is now
+`STRATA_PROD_HELPER_FILL_MIB=7500` (a launcher env, not a config key); every other part of the boot
+is unchanged (`run/champion-pin-20261128`, `prod-config-champion-20261128.json`, `v0215`, slots 4600,
+reserve 0). Measured on the boot: preflight budget 7,527.1 MiB accepted the 7,500 cap, helper **filled
+3,934 slots (7.32 GiB)**, `device free now **41 MiB** of 7,842` (`nvidia-smi` 42 MiB) — exactly 500 MiB
+less free than the promotion's 541/542 MiB at 7000. Verified by the addendum in
+`bench/fault-va/out/champion-promotion-2026-11-28.md` (22:12) and by the diagnostic window's restore
+(`bench/fault-va/out/diagnostic-window-2026-11-28.md` §5); identity and completion unchanged.
+Rollback is one boot at 7000. The 7000 line above and every acceptance number in this section stay as
+the promotion's history.
+
 Verified at promotion (`bench/fault-va/out/champion-promotion-2026-11-28.md`): the identity table
 matched every row (pool_bytes 34359738368, trim 188 matrices / 1,474.17 MiB, layer splits 0-29 /
 30-47, caches 4,291 + 5,410 slots, 11,149 resident experts, 13,427/24,576 pairs, kv-resident 4096,
