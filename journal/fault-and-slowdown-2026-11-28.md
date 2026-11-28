@@ -308,6 +308,21 @@ A1.1 all-9-chunks + A1.2 borrow at 97.6/99.0 % of prediction; the decode-wall de
 (verify 79.9-82.1 %, draft 17-19 % — the instrument's `verify` includes GPU wait per its stated
 limitation); the rocBLAS tuner (real at T ≤ 2048: 1.45-1.64×, saturated above).
 
+**CORRECTION (the oracle's records review, `review-tg-ab/review-sepwindow.md`, 2026-11-28 ~22:15):**
+the two headline readings above do not stand as written. (1) The host-feed-starvation attribution is
+**refuted on this evidence**: the leg window is 88 % prefill (the in-band phase), the layer split idles
+card3 by construction (its structural duty is 18/48), and the decode-slice idle share does not track
+TG — the same signature exists in the healthy phase. The operator had already corrected this ("not a
+box issue; we used to have this performance on exactly the same rig"). The unread lead the review
+found: **mclk at level 0 (350 MHz) for 33-83 % of decode samples and 56-80 % of prefill** — the
+window's keys looked only at sclk. The next diagnostics, in cost order: the records-only re-slice
+(decode window, layer-share normalized, mclk beside sclk), a `STRATA_VERIFY_PROFILE=1` boot, and a
+DPM-forced-high boot. (2) The fold's −18.8 % is **misattributed**: the wall is host-staging bound on
+both arms and the gain tracks staging throughput (≈1.0→1.2 GB/s), not the fold's arithmetic; the arms
+are 4 h and two builds apart and the same window's no-fold b5 arm read 315.8 tok/s — faster than the
+fold arm. The fold's repair gates stand (9/9 chunks, borrow 97.6/99.0 % of prediction, the commit
+sound); its speed claim needs a same-binary `PF_DM_GROUP` on/off pair.
+
 ## Sources
 
 `bench/fault-va/out/`: `crash-2026-11-28-postmortem.md`, `memory-fault-cause-analysis-2026-11-28.md`, `tg-regression-audit-2026-11-28.md`,
