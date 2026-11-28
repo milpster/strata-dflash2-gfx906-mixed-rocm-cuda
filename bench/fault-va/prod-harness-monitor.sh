@@ -161,11 +161,42 @@ lane_maps() {
   done
 }
 
+# ------------------------------------------------------------------ is prod the one serving?
+# A window lane boots its own engine on :8009 and stops the prod supervisor while it measures.
+# The supervisor state file says which: state=attached with a live engine and the server pid on
+# :8009 is prod; anything else means another lane owns the port, and this monitor must not add a
+# request to its legs. Read-only: python reads the json, kill -0 the pids, ss for the listener.
+prod_attached() {
+  python3 - <<'PY' 2>/dev/null
+import json, os, subprocess, sys
+try:
+    d = json.load(open("run/prod-swift15-f16kv-mixed-supervisor.json"))
+except Exception:
+    sys.exit(1)
+if d.get("state") != "attached":
+    sys.exit(1)
+for k in ("engine_pid", "server_pid"):
+    pid = d.get(k)
+    if not isinstance(pid, int) or not os.path.exists("/proc/%d" % pid):
+        sys.exit(1)
+out = subprocess.run(["ss", "-ltnp"], capture_output=True, text=True).stdout
+if "pid=%d" % d["server_pid"] not in out:
+    sys.exit(1)
+print("attached")
+PY
+}
+
 # ---------------------------------------------------------------- [req] lane (keeps prod busy)
 round=0
+OWNER=none
 one_request() {
   local t0 t1 wall r pt ptok ctok fin
   round=$((round+1))
+  if [ -z "$(prod_attached)" ]; then
+    if [ "$OWNER" != none ]; then say "[req] round=$round skipped: prod supervisor is not attached - another lane owns :8009 (window); no request sent"; OWNER=none; fi
+    return 0
+  fi
+  if [ "$OWNER" != prod ]; then say "[req] round=$round prod is attached again: request stream resumes"; OWNER=prod; fi
   t0=$(date +%s%3N)
   r=$(curl -s -m 300 "$URL" -H 'Content-Type: application/json' -d '{"model":"'$MODEL'","max_tokens":'$MAXTOK',"messages":[{"role":"user","content":"Monitor ping round '$round'. Write one short technical paragraph about the AMD Radeon VII gfx906 GPU and then stop."}]}')
   t1=$(date +%s%3N)
