@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -310,6 +311,11 @@ private:
     std::vector<uint8_t> queued_ring_poison_;   ///< 1 = the GPU may still read it; never reused
     std::size_t queued_ring_bytes_ = 0;   ///< per-slot bytes
     std::size_t queued_ring_next_ = 0;
+    /// STRATA_REFILL_STAGE_ALL adds the token thread (fill_slot via expert_hit_run) beside the generate-thread
+    /// callers: two takes racing on queued_ring_next_ could pick one slot and overwrite one staging buffer with two
+    /// experts' bytes.  take and record run under this lock; the memcpy and the copy do not (the slot is already
+    /// reserved, so no other thread can take it).
+    std::mutex queued_ring_mu_;
 #endif
     int64_t slot_end(int64_t n) const { return off_.empty() ? n * blob_ : (int64_t) off_[(size_t) n]; }
     bool open_segmented(uint64_t want, std::string& err);

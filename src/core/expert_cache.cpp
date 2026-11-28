@@ -617,6 +617,7 @@ bool ExpertCache::ensure_queued_ring(std::size_t bytes, std::string& err) {
 }
 
 int ExpertCache::queued_ring_take(std::string& err) {
+    std::lock_guard<std::mutex> lk(queued_ring_mu_);
     if (queued_ring_.empty()) {
         err = "ExpertCache: queued staging ring not allocated";
         return -1;
@@ -647,6 +648,7 @@ int ExpertCache::queued_ring_take(std::string& err) {
 }
 
 bool ExpertCache::queued_ring_record(int index, void* stream) {
+    std::lock_guard<std::mutex> lk(queued_ring_mu_);
     if (index < 0 || (size_t) index >= queued_ring_ev_.size()) return false;
     if (cudaEventRecord((cudaEvent_t) queued_ring_ev_[(size_t) index], (cudaStream_t) stream) != cudaSuccess) {
         // The copy is already queued and the GPU may still read this slot: it
@@ -938,7 +940,8 @@ bool ExpertCache::dma_from_host(uint8_t* dev_dst, const uint8_t* host_src, size_
         err = "ExpertCache::dma_from_host: a null side or zero bytes";
         return false;
     }
-    const bool stage_all = refill_stage_all_on(std::getenv("STRATA_REFILL_STAGE_ALL"));
+    // R6: decided once (7.7k fills a read); the other gates use a function-local static too.
+    static const bool stage_all = refill_stage_all_on(std::getenv("STRATA_REFILL_STAGE_ALL"));
 #if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     if (stage_all) {
         // The gate's arm: the source may be the pool's registered-movable arena, so it is never handed to the copy
