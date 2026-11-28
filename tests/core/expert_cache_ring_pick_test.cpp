@@ -61,6 +61,18 @@ int main() {
     // A short poison vector (never written by a real path) means "none poisoned".
     expect_eq("short poison vector", ExpertCache::queued_ring_pick(2, 4, V{}), 2);
 
+    // STRATA_REFILL_STAGE_ALL's knob matrix (the memory-fault fix's gate): unset, empty, "0" and
+    // garbage are OFF (the bare copies, byte-identical); any truthy integer is ON (the pinned ring).
+    // The staged copy itself needs a device and is not covered here; this is the decision the three
+    // call sites (fill_slot, the elastic-K/V refill, the peer swap fill) read.
+    expect_eq("stage-all unset", strata::core::refill_stage_all_on(nullptr), 0);
+    expect_eq("stage-all empty", strata::core::refill_stage_all_on(""), 0);
+    expect_eq("stage-all 0", strata::core::refill_stage_all_on("0"), 0);
+    expect_eq("stage-all garbage", strata::core::refill_stage_all_on("garbage"), 0);
+    expect_eq("stage-all 1", strata::core::refill_stage_all_on("1"), 1);
+    expect_eq("stage-all 2", strata::core::refill_stage_all_on("2"), 1);
+    expect_eq("stage-all -1", strata::core::refill_stage_all_on("-1"), 1);
+
     if (g_failures == 0) {
         std::printf("expert_cache_ring_pick_test: all checks passed\n");
         return 0;

@@ -83,6 +83,13 @@ size_t device_free_bytes();
 /// One piece of an expert blob that lives contiguously in a source's own memory: `n` bytes at `p`, to land `at` bytes into the blob.
 struct BlobPart { const uint8_t* p; uint64_t n; uint64_t at; };
 
+/// STRATA_REFILL_STAGE_ALL (the memory-fault fix's gate, default OFF): unset, empty, "0" and garbage leave
+/// the copies outside the refill paths exactly as they were (a bare cudaMemcpyAsync from the pool); any truthy
+/// integer routes them through the pinned queued staging ring.  Pure so a CPU test can walk the knob matrix.
+inline bool refill_stage_all_on(const char* env) {
+    return env != nullptr && env[0] != '\0' && std::atoi(env) != 0;
+}
+
 class ExpertCache {
 public:
     ExpertCache() = default;
@@ -223,6 +230,13 @@ public:
     /// of the slot (the pieces tile the blob).  Same queue, same `sync_queued`.
     bool fill_slot_queued_parts(int32_t slot, const BlobPart* parts, int n, std::string& err);
     bool sync_queued(std::string& err);
+
+    /// The H2D seam for the copies OUTSIDE the refill paths (the memory-fault fix's STRATA_REFILL_STAGE_ALL):
+    /// gate off, an ordinary async copy from `host_src`; gate on, the bytes are staged through the pinned queued
+    /// ring and the DMA is queued from pinned memory, its completion event recorded on `stream` so the ring's
+    /// slot is never reused under a live copy.  The pool arena can also be a registered-movable KFD range, and a
+    /// copy from it outliving a page reclaim is the XDMA fault class this closes.
+    bool dma_from_host(uint8_t* dev_dst, const uint8_t* host_src, size_t n, void* stream, std::string& err);
 
     /// Reads `slot` back to the host and compares it to `host_blob`, byte for byte.  **THE ONLY THING THAT SAYS
     /// THE CACHE HOLDS THE EXPERT IT CLAIMS TO.**  A slot table that is right about indices and wrong about

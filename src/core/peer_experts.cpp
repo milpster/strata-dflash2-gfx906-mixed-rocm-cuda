@@ -377,8 +377,9 @@ bool PeerExperts::adapt(const float* usage, const int32_t* res0, int max_swaps, 
         // Ptr guard, fill boundary: b is the source of the swap's queued H2D copy.
         strata::core::ptr_guard_check_fill(b, "peer_experts:swap.fill", s.layer, s.in, slot,
                                            "peer_swap", (uint64_t) lay.blob_bytes(s.layer));
-        if (!ck(cudaMemcpyAsync(cache_.device_slot(slot), b, (size_t) lay.blob_bytes(s.layer), cudaMemcpyHostToDevice,
-                                refill_), "refill", err)) {
+        // Memory-fault fix (STRATA_REFILL_STAGE_ALL, default off): bare copy by default; the gate stages the
+        // swap's fill through the cache's pinned ring, so the pool is never a copy-engine source.
+        if (!cache_.dma_from_host(cache_.device_slot(slot), b, (size_t) lay.blob_bytes(s.layer), refill_, err)) {
             if (src_->lends()) src_->release(s.layer, s.in);   // the copy never queued: give the loan back now
             return false;
         }

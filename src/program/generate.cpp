@@ -11586,8 +11586,13 @@ int main(int argc, char** argv) {
                 const uint8_t* b = srcp->blob_stable(l, e);
                 if (b == nullptr) continue;
                 nib::guard_raw(l, "the elastic K/V's refill (kvg_trim)");
-                cudaMemcpyAsync(xcache.device_slot((int32_t) s), b, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice,
-                                nullptr);
+                // Memory-fault fix (STRATA_REFILL_STAGE_ALL, default off): the bare copy stays the default; the gate
+                // stages this refill through the cache's pinned ring, so the pool is never a copy-engine source.
+                std::string derr;
+                if (!xcache.dma_from_host(xcache.device_slot((int32_t) s), b, (size_t) lay.blob_bytes(l), nullptr, derr)) {
+                    std::fprintf(stderr, "strata: the elastic K/V's refill copy failed: %s\n", derr.c_str());
+                    return false;
+                }
                 filled.emplace_back(i, (int32_t) s);
                 ++pi;
                 break;

@@ -920,13 +920,54 @@ bool ExpertCache::fill_slot(int32_t slot, const uint8_t* host_blob, void* stream
         err = "ExpertCache::fill_slot: the host blob is null";
         return false;
     }
-    const cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice,
-                                          (cudaStream_t) stream);
-    if (e != cudaSuccess) {
-        err = std::string("ExpertCache::fill_slot: ") + cudaGetErrorString(e);
+    // Memory-fault fix (STRATA_REFILL_STAGE_ALL, default off): the hit-admit fill's source can be the pool's
+    // registered-movable arena; dma_from_host keeps its bare copy by default and stages it through the pinned
+    // ring when the gate is on.
+    std::string derr;
+    if (!dma_from_host(dst, host_blob, n, stream, derr)) {
+        err = std::string("ExpertCache::fill_slot: ") + derr;
         return false;
     }
     ++fills_;
+    return true;
+}
+
+bool ExpertCache::dma_from_host(uint8_t* dev_dst, const uint8_t* host_src, size_t n, void* stream,
+                               std::string& err) {
+    if (dev_dst == nullptr || host_src == nullptr || n == 0) {
+        err = "ExpertCache::dma_from_host: a null side or zero bytes";
+        return false;
+    }
+    const bool stage_all = refill_stage_all_on(std::getenv("STRATA_REFILL_STAGE_ALL"));
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+    if (stage_all) {
+        // The gate's arm: the source may be the pool's registered-movable arena, so it is never handed to the copy
+        // engine.  Staged into the pinned queued ring (the refill paths' own ring) and DMA'd from there; the slot's
+        // event is recorded on the CALLER's stream, so the ring never reuses the slot under a live copy.
+        if (!ensure_queued_ring(n, err)) return false;
+        const int ri = queued_ring_take(err);
+        if (ri < 0) return false;
+        std::memcpy(queued_ring_[(size_t) ri], host_src, n);
+        const cudaError_t e = cudaMemcpyAsync(dev_dst, queued_ring_[(size_t) ri], n, cudaMemcpyHostToDevice,
+                                              (cudaStream_t) stream);
+        if (e != cudaSuccess) {
+            queued_ring_poison(ri);
+            err = std::string("ExpertCache::dma_from_host: ") + cudaGetErrorString(e);
+            return false;
+        }
+        if (!queued_ring_record(ri, stream)) {
+            err = "ExpertCache::dma_from_host: the staging ring's completion event could not be recorded";
+            return false;
+        }
+        return true;
+    }
+#endif
+    (void) stage_all;
+    const cudaError_t e = cudaMemcpyAsync(dev_dst, host_src, n, cudaMemcpyHostToDevice, (cudaStream_t) stream);
+    if (e != cudaSuccess) {
+        err = std::string("ExpertCache::dma_from_host: ") + cudaGetErrorString(e);
+        return false;
+    }
     return true;
 }
 
