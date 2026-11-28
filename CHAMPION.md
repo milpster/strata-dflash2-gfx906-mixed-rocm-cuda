@@ -22,10 +22,10 @@ the sha) + helper `9d16742d5f30e9c1…` (unchanged), config `prod-config-champio
 `STRATA_PROD_HELPER_FILL_MIB=7500` (a launcher env, not a config key); every other part of the boot
 is unchanged (`run/champion-pin-20261128`, `prod-config-champion-20261128.json`, `v0215`, slots 4600,
 reserve 0). Measured on the boot: preflight budget 7,527.1 MiB accepted the 7,500 cap, helper **filled
-3,934 slots (7.32 GiB)**, `device free now **41 MiB** of 7,842` (`nvidia-smi` 42 MiB) — exactly 500 MiB
-less free than the promotion's 541/542 MiB at 7000. Verified by the addendum in
+3,934 slots (7.32 GiB)**, device free now **41 MiB** of 7,842 (`nvidia-smi` 42 MiB) — exactly 500 MiB
+less free than the pre-change boot's 541/542 MiB at 7000. Verified by the addendum in
 `bench/fault-va/out/champion-promotion-2026-11-28.md` (22:12) and by the diagnostic window's restore
-(`bench/fault-va/out/diagnostic-window-2026-11-28.md` §5); identity and completion unchanged.
+(`bench/fault-va/out/diagnostic-window-2026-11-28.md` §5); identity unchanged; the completion checks passed.
 Rollback is one boot at 7000. The 7000 line above and every acceptance number in this section stay as
 the promotion's history.
 
