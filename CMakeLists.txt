@@ -487,6 +487,11 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(split_walk_test PRIVATE include)
   add_test(NAME split_walk_test COMMAND split_walk_test)
 
+  # P4a's row caps and the STRATA_PF_DM_GROUP_F16 gate's truth table: header-only, no GPU
+  add_executable(caps_test tests/prefill/caps_test.cpp)
+  target_include_directories(caps_test PRIVATE include)
+  add_test(NAME caps_test COMMAND caps_test)
+
   # the prompt planner's host-memory model (#2824): header-only, no GPU
   add_executable(prefill_plan_test tests/program/prefill_plan_test.cpp)
   target_include_directories(prefill_plan_test PRIVATE include)

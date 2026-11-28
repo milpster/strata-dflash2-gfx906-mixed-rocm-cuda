@@ -11,6 +11,20 @@ CPU build only; no boot, no GPU, no `:8009`, no push.  Routing:
 | 4 | `74f8623112` | `STRATA_PREFILL_TIMING` | FP16 down launch config printed once per role |
 | 3 | `e96dd6e572` | `STRATA_STATE_HASH` | hash lambda + a mount-boundary print at L = resume |
 
+## Round-2 repair (oracle R1-R5)
+
+- **R1:** STRATA_PF_DM_GROUP_F16 is INERT unless the layer-major walk will actually run
+  (STRATA_PREFILL_LAYER_MAJOR=1, plus STRATA_LM_HIP=1 on AMD).  The boot prints
+  "STRATA_PF_DM_GROUP_F16=1 is ignored: the served per-expert FP16 branch cannot fold; enable layer-major";
+  the request-wide refusal now only fires when a fold can run, and its message names the gate that fired.
+  The window's B4 arm re-scopes to the layer-major tuple or drops (parent/oracle decision).
+- **R2:** Dm has its own dm_cap_rows (T + 4*avg); group_cap_rows (the group-scratch path) is back to
+  T + 3*avg, so the constant bump no longer relaxes an unrelated, bit-affecting opt-in.
+- **R3:** the layer-major STRATA_PREFILL_DUMP_R site writes {path}.{stage_lb_} too.
+- **R4:** tests/prefill/caps_test.cpp covers the two caps at both measured shapes and the F16 gate's
+  truth table (env, MMQ path, group scratch, tail scales, layer-major availability).
+- **R5:** STATE_HASH now prints at=mount|end so the two lines are distinguishable.
+
 ## Pins (current tree)
 
 `group_cap_rows` `prefill.cpp:1736-1746`; `pf_dm_group_f16`/`dm_group_any`/`dm_rows`
@@ -34,9 +48,9 @@ restore `:20162`, the disk restore `:20322` and the request end `:23810`.
 
 ## Tests
 
-CPU-runnable: the cap arithmetic and the F16 gate's refusal/knob matrix ride the
-existing prefill tests and the run-time refusal message; the state-hash path is
-gate-only and needs a runtime window; the config print is `STRATA_PREFILL_TIMING`-only.
+CPU-runnable: `caps_test` covers both caps at the measured shapes and the F16 gate truth
+table; the state-hash path is gate-only and needs a runtime window; the config print is
+`STRATA_PREFILL_TIMING`-only.
 Focused suite (all exit 0 on the batch's binary): `prefill_plan_test`,
 `share_rules_test`, `pipeline_chunks_test`, `conv_cache_test`,
 `conv_cache_knobs_test`, `slot_history_test`, `expert_cache_ring_pick_test`.

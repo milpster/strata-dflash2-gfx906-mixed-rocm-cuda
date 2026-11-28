@@ -19710,7 +19710,7 @@ int main(int argc, char** argv) {
             // body between the request end (L = live.size()) and the mount boundary (L = resume), so a re-read and a
             // restored/anchor path can be compared AT THE SAME L - the W2 parity datum the routing note asks for.
             static const bool state_hash = std::getenv("STRATA_STATE_HASH") != nullptr;
-            auto print_state_hash = [&](int64_t L) -> int {
+            auto print_state_hash = [&](int64_t L, const char* at) -> int {
                 // DEBUG: a fingerprint of every part of the session over the positions it holds ([0, L)), and
                 // separately of what lies past them in the last KV page (stale cells, fine unless something reads them)
                 if (cudaDeviceSynchronize() != cudaSuccess) {
@@ -19809,8 +19809,9 @@ int main(int argc, char** argv) {
                     std::printf("ERR reading state fingerprint\n");
                     return 1;
                 }
-                std::fprintf(stderr, "strata serve: STATE_HASH L=%lld gdn=%016llx ple=%016llx tail=%016llx pooled=%016llx "
-                                     "kv=%016llx mtp=%016llx stale=%016llx dead=%016llx pooled_full=%016llx ple_prev=%d,%d\n", (long long) L,
+                std::fprintf(stderr, "strata serve: STATE_HASH at=%s L=%lld gdn=%016llx ple=%016llx tail=%016llx pooled=%016llx "
+                                     "kv=%016llx mtp=%016llx stale=%016llx dead=%016llx pooled_full=%016llx ple_prev=%d,%d\n",
+                             at, (long long) L,
                              (unsigned long long) h_gdn, (unsigned long long) h_ple, (unsigned long long) h_tail,
                              (unsigned long long) h_pool, (unsigned long long) h_kv, (unsigned long long) h_mtp,
                              (unsigned long long) h_stale, (unsigned long long) h_dead,
@@ -20239,7 +20240,7 @@ int main(int argc, char** argv) {
                              conversations.size(), conversations.bytes());
                 // W2 parity datum: the fingerprint of what the RAM mount installed, at the mount boundary (L =
                 // resume), before the first decode can change it.  Compare with the request-end line at the same L.
-                if (state_hash && o.prompt_cache > 0 && print_state_hash(resume)) return 1;
+                if (state_hash && o.prompt_cache > 0 && print_state_hash(resume, "mount")) return 1;
             }
             // The disk's incoming conversation, if it won the lookup: streamed straight into the live pools.
             // Every pre-mutation refusal (a damaged file, a foreign layout, a ring horizon outside the
@@ -20284,7 +20285,7 @@ int main(int argc, char** argv) {
                                  std::chrono::duration<double, std::milli>(Clock::now() - disk_t0).count(),
                                  dreport.c_str());
                     // W2 parity datum: the fingerprint of the disk mount at its boundary (L = resume).
-                    if (state_hash && o.prompt_cache > 0 && print_state_hash(resume)) return 1;
+                    if (state_hash && o.prompt_cache > 0 && print_state_hash(resume, "mount")) return 1;
                 }
                 disk_start.clear();
                 disk->unguard(disk_serial);   // the donor is mounted or refused: eviction may take it again
@@ -23813,7 +23814,7 @@ int main(int argc, char** argv) {
                              (long long) checked, std::chrono::duration<double, std::milli>(Clock::now() - rt0).count());
             }
             if (state_hash && !cancelled && o.prompt_cache > 0 &&
-                print_state_hash((int64_t) live.size())) return 1;
+                print_state_hash((int64_t) live.size(), "end")) return 1;
             const int64_t req_hits = drive.d.cache_hits - decode_hits0;
             const int64_t req_look = (drive.d.cache_hits + drive.d.cache_admitted + drive.d.cache_refused) - decode_look0;
             const int64_t req_offload = drive.d.offload_entries - offload0;

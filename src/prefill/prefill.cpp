@@ -4,6 +4,8 @@
 // src/prefill/prefill.cpp - see include/strata/prefill/prefill.hpp.
 #include "strata/kernels/fused_gr.hpp"
 #include "strata/prefill/prefill.hpp"
+
+#include "strata/prefill/caps.hpp"
 #ifdef STRATA_P2_DIAGNOSTICS
 #include "strata/prefill/moe_input_dump.hpp"
 #endif
@@ -1738,8 +1740,13 @@ int64_t group_cap_rows(size_t T, int64_t n_expert) {
     // STRATA_PF_GROUP_CAP=<rows> (a test knob, at least T): a smaller cap, so that most groups run as sub-ranges
     static const int64_t forced = [] { const char* v = std::getenv("STRATA_PF_GROUP_CAP"); return v ? (int64_t) std::atoll(v) : 0; }();
     if (forced > 0) return std::max<int64_t>(forced, (int64_t) T);
-    const int64_t avg = (int64_t) T * K * MMQ_GROUP / std::max<int64_t>(n_expert, 1);
-    return ((int64_t) T + 4 * avg + 63) / 64 * 64;
+    // R2: the SCRATCH path's cap stays T + 3*avg.  Its sub-ranges change bits (a split range is not bit-stable
+    // against a whole one), so P4a's constant must not move it; Dm uses dm_cap_rows below.
+    return strata::prefill::scratch_cap_rows(T, n_expert, K, MMQ_GROUP);
+}
+// P4a's own cap (T + 4*avg): Dm's rows, so a hot 16-expert group measured past T + 3*avg still fits.
+int64_t dm_cap_rows(size_t T, int64_t n_expert) {
+    return strata::prefill::dm_cap_rows(T, n_expert, K, MMQ_GROUP);
 }
 // P4a (plan 2026-11-27): STRATA_PF_DM_GROUP=1 (opt-in) sizes the down product's destination (Dm) for one expert
 // group instead of the chunk (T*K rows) and folds each group's rows into m.bo as the group is produced
@@ -1773,19 +1780,36 @@ bool pf_dm_group() {
 // MMQ gate above stays MMQ-only; this one refuses MMQ layouts and tail scales and leaves the per-expert FP16
 // branch of run_impl excluded (that branch indexes Dm by the chunk-global m.off[e]; it is refused fail-closed
 // below rather than converted).  The group-relative FP16 super-chunk branch (layer-major) already has P4a's shape.
+// R1: the F16 arm's only live branch is layer-major's group-relative FP16 super-chunk path.  On this build
+// layer-major is off unless explicitly requested (STRATA_PREFILL_LAYER_MAJOR=1), and on an AMD build it also needs
+// STRATA_LM_HIP=1.  Without both, the gate is INERT (prints why) instead of arming a request-wide refusal.
+bool lm_requested() {
+    const char* v = std::getenv("STRATA_PREFILL_LAYER_MAJOR");
+    if (v == nullptr || std::atoi(v) == 0) return false;
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+    const char* h = std::getenv("STRATA_LM_HIP");
+    if (h == nullptr || h[0] != '1') return false;
+#endif
+    return true;
+}
 bool pf_dm_group_f16() {
     static const bool on = [] {
         const char* v = std::getenv("STRATA_PF_DM_GROUP_F16");
-        if (v == nullptr || std::atoi(v) == 0) return false;
+        const bool env_on = v != nullptr && std::atoi(v) != 0;
+        if (!env_on) return false;
         const MmqPlan& mp = mmq_plan();
         const auto& lay = strata::kernels::cpu::expert_layout();
-        const char* why = nullptr;
-        if (pf_dm_group()) why = "STRATA_PF_DM_GROUP is on (the MMQ arm owns Dm)";
-        else if (!fp16_bufs(mp) && mp.any) why = "the prompt path takes MMQ, not the FP16 path";
-        else if (pf_group_scratch()) why = "STRATA_PF_GROUP_SCRATCH is on";
-        if (why == nullptr && lay.native)
-            for (const auto& f : lay.fmt) if (f.tail_off) { why = "a layer carries tail scales"; break; }
-        if (why != nullptr) {
+        const bool mmq_path = mp.any && !fp16_bufs(mp);
+        bool tail = false;
+        if (lay.native) for (const auto& f : lay.fmt) if (f.tail_off) { tail = true; break; }
+        const bool lm = lm_requested();
+        if (!strata::prefill::dm_f16_gate_ok(env_on, mmq_path, pf_group_scratch(), tail, lm)) {
+            const char* why = mmq_path ? "the prompt path takes MMQ, not the FP16 path"
+                             : pf_group_scratch() ? "STRATA_PF_GROUP_SCRATCH is on"
+                             : tail ? "a layer carries tail scales"
+                             : !lm ? "the served per-expert FP16 branch cannot fold; enable layer-major "
+                                     "(STRATA_PREFILL_LAYER_MAJOR=1, and STRATA_LM_HIP=1 on AMD)"
+                             : pf_dm_group() ? "STRATA_PF_DM_GROUP owns Dm" : "not applicable";
             std::fprintf(stderr, "strata prefill: STRATA_PF_DM_GROUP_F16=1 is ignored: %s\n", why);
             return false;
         }
@@ -1796,8 +1820,9 @@ bool pf_dm_group_f16() {
 // either fold arm owns a group-sized Dm
 inline bool dm_group_any() { return pf_dm_group() || pf_dm_group_f16(); }
 // the rows Dm holds: the chunk's, or one expert group's under either P4a arm
+int64_t dm_cap_rows(size_t T, int64_t n_expert);
 inline int64_t dm_rows(size_t T, int64_t n_expert) {
-    return dm_group_any() ? group_cap_rows(T, n_expert) : (int64_t) T * K;
+    return dm_group_any() ? dm_cap_rows(T, n_expert) : (int64_t) T * K;
 }
 // the bounds table's int32s: the absolute bounds, one relative table per group and, with STRATA_PF_GROUP_SCRATCH, the
 // relative tables of the sub-ranges of the groups that pass the cap (at most one per expert, each with an end entry)
@@ -3806,8 +3831,10 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         // the request, never mix layouts.
         if (dm_group_any() && (m.pp != nullptr || m.hp != nullptr || (cpu_pool_ != nullptr && cpu_share_on()) ||
                              strata::prefill::ws::mode() != 0)) {
-            err = "prefill: STRATA_PF_DM_GROUP=1 cannot run with the peer GPU, the prompt helper, the CPU share or "
-                  "STRATA_MMQ_WS (they write Dm at absolute rows)";
+            err = std::string("prefill: ") +
+                  (pf_dm_group_f16() ? "STRATA_PF_DM_GROUP_F16=1" : "STRATA_PF_DM_GROUP=1") +
+                  " cannot run with the peer GPU, the prompt helper, the CPU share or STRATA_MMQ_WS "
+                  "(they write Dm at absolute rows)";
             return false;
         }
         pt.mark(kPfStart, cs);
@@ -8398,7 +8425,10 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
                     ++stats_.chunks;
                     if (const char* dump = std::getenv("STRATA_PREFILL_DUMP_R")) {   // debug: run_impl's dump format
                         cudaStreamSynchronize(cs);
-                        if (std::FILE* f = std::fopen(dump, c0 == 0 ? "wb" : "ab")) {
+                        // R3: the same per-stage suffix as run_impl's site ({dump}.{stage_lb_}), so the layer-major
+                        // path (the F16 arm's live branch) also dumps per stage instead of interleaving two threads.
+                        const std::string dump_path = std::string(dump) + "." + std::to_string((long long) stage_lb_);
+                        if (std::FILE* f = std::fopen(dump_path.c_str(), c0 == 0 ? "wb" : "ab")) {
                             std::vector<float> row((size_t) D);
                             for (int64_t t = (64 - p0 % 64) % 64; t < T; t += 64) {
                                 cudaMemcpy(row.data(), m.R + t * D, (size_t) D * 4, cudaMemcpyDeviceToHost);
