@@ -1232,6 +1232,8 @@ struct Prefill::Impl {
     std::vector<int32_t> sub_first;
     std::vector<SubRange> sub;
     int64_t group_cap = 0;
+    // the cap the sub-ranges were formed at: the scratch arm's (group_cap) or P4a's fold cap (Dm's rows), else 0
+    int64_t range_cap = 0;
     std::unique_ptr<mmq::Context> mmq_ctx;
     std::vector<int32_t> ids_host, slot_host, src_host, cnt, off;
     // set_cpu_pool: a small chunk's CPU experts. The layer's MoE input (T x N, from `mixed`), the rows the pool writes
@@ -1824,10 +1826,12 @@ int64_t dm_cap_rows(size_t T, int64_t n_expert);
 inline int64_t dm_rows(size_t T, int64_t n_expert) {
     return dm_group_any() ? dm_cap_rows(T, n_expert) : (int64_t) T * K;
 }
-// the bounds table's int32s: the absolute bounds, one relative table per group and, with STRATA_PF_GROUP_SCRATCH, the
-// relative tables of the sub-ranges of the groups that pass the cap (at most one per expert, each with an end entry)
+// the bounds table's int32s: the absolute bounds, one relative table per group and, with STRATA_PF_GROUP_SCRATCH or
+// P4a's fold (both form sub-ranges), the relative tables of the sub-ranges of the groups that pass the cap (at most
+// one per expert, each with an end entry)
 size_t bounds_ints(int64_t n_expert) {
-    return (size_t) (2 * (n_expert + n_expert / MMQ_GROUP + 2)) + (pf_group_scratch() ? (size_t) (3 * n_expert + 64) : 0);
+    const bool subs = pf_group_scratch() || pf_dm_group();
+    return (size_t) (2 * (n_expert + n_expert / MMQ_GROUP + 2)) + (subs ? (size_t) (3 * n_expert + 64) : 0);
 }
 // STRATA_PF_HC_REGION=1 (opt-in): the hyper-connection read's scratch (xn16, lo, lo16, gated and the BF16x2 low halves) in the
 // region the attention half and the MoE half share, as a fourth set: a half's read is done with it before that half's
@@ -5906,26 +5910,30 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 for (size_t i = 0; i <= MMQ_GROUP; ++i)
                                     m.bounds_host[n + 1 + g * (MMQ_GROUP + 1) + i] =
                                         m.bounds_host[std::min(n, g * MMQ_GROUP + i)] - m.bounds_host[g * MMQ_GROUP];
-                            // STRATA_PF_GROUP_SCRATCH: a group whose rows pass the scratch's cap runs as sub-ranges of
-                            // its experts, each with its own relative bounds (appended); every expert fits alone
+                            // A group whose rows pass the cap runs as sub-ranges of its experts, each with its own
+                            // relative bounds (appended): STRATA_PF_GROUP_SCRATCH's cap, and now P4a's fold cap too -
+                            // the fold's Dm holds one group's rows, so the group FORMATION must respect it.  Without
+                            // either arm range_cap is 0 and no sub-range is formed (the default path, unchanged).
                             m.sub_first.assign(ng, -1);
                             m.sub.clear();
-                            if (m.group_cap > 0) {
+                            m.range_cap = m.group_cap > 0 ? m.group_cap : (pf_dm_group() ? dm_cap_rows(T, m.g->n_expert) : 0);
+                            if (m.range_cap > 0) {
+                                std::vector<int64_t> gb;
                                 for (size_t g = 0; g < ng; ++g) {
                                     const size_t j0 = g * MMQ_GROUP, j1 = std::min(n, j0 + MMQ_GROUP);
-                                    if (m.bounds_host[j1] - m.bounds_host[j0] <= m.group_cap) continue;
+                                    if (m.bounds_host[j1] - m.bounds_host[j0] <= m.range_cap) continue;
                                     m.sub_first[g] = (int32_t) m.sub.size();
-                                    for (size_t a = j0; a < j1;) {
-                                        size_t b = a + 1;
-                                        while (b < j1 && m.bounds_host[b + 1] - m.bounds_host[a] <= m.group_cap) ++b;
+                                    gb.assign(m.bounds_host.begin() + (std::ptrdiff_t) j0, m.bounds_host.begin() + (std::ptrdiff_t) j1 + 1);
+                                    for (const auto& r : strata::prefill::group_sub_ranges(gb.data(), 0, (int32_t) (j1 - j0), m.range_cap)) {
                                         const int32_t rel = (int32_t) m.bounds_host.size();
-                                        for (size_t i = a; i <= b; ++i) m.bounds_host.push_back(m.bounds_host[i] - m.bounds_host[a]);
-                                        m.sub.push_back({(int32_t) a, (int32_t) b, rel});
-                                        a = b;
+                                        for (int32_t i = r.a; i <= r.b; ++i)
+                                            m.bounds_host.push_back(gb[(size_t) i] - gb[(size_t) r.a]);
+                                        m.sub.push_back({(int32_t) (j0 + (size_t) r.a), (int32_t) (j0 + (size_t) r.b), rel});
                                     }
                                 }
                                 if (m.bounds_host.size() > bounds_ints(m.g->n_expert)) {
-                                    err = "prefill: STRATA_PF_GROUP_SCRATCH's bounds table overflowed";
+                                    err = std::string("prefill: ") + (pf_dm_group() ? "STRATA_PF_DM_GROUP=1's" : "STRATA_PF_GROUP_SCRATCH's") +
+                                          " bounds table overflowed";
                                     return false;
                                 }
                             }
@@ -6557,10 +6565,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 // the group's products: gate/up, swiglu, the group's H to q8_1, down
                                 const size_t j0 = j - q, g = j0 / MMQ_GROUP, n = order.size();
                                 const int ngx = (int) (q + 1);
-                                if (m.group_cap > 0) {
-                                    // STRATA_PF_GROUP_SCRATCH: GU / H / Hq hold this range's rows only (the same
-                                    // products: gate/up writes its absolute rows at GU - ra; SwiGLU, the q8_1 copy and
-                                    // down read them from 0)
+                                if (m.range_cap > 0) {
+                                    // GU / H / Hq hold this range's rows only (the same products: gate/up writes its
+                                    // absolute rows at GU - ra; SwiGLU, the q8_1 copy and down read them from 0).
+                                    // STRATA_PF_GROUP_SCRATCH's cap and P4a's fold cap both arrive here: the fold's
+                                    // group FORMATION is bounded by Dm's rows, so no group can write past Dm.
                                     const MoeRange whole{(int32_t) j0, (int32_t) (j + 1), (int32_t) (n + 1 + g * (MMQ_GROUP + 1))};
                                     const int32_t s0 = m.sub_first[g];
                                     const size_t ns = s0 < 0 ? 1 : (size_t) [&] { size_t c = 0; while (s0 + c < m.sub.size() && (size_t) m.sub[s0 + c].a < j + 1) ++c; return c; }();
@@ -6568,9 +6577,14 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                         const MoeRange rg = s0 < 0 ? whole : MoeRange{m.sub[s0 + si].a, m.sub[s0 + si].b, m.sub[s0 + si].rel};
                                         const int64_t ra = m.bounds_host[rg.a], nra = m.bounds_host[rg.b] - ra;
                                         if (nra <= 0) continue;
-                                        if (nra > m.group_cap) {
-                                            err = "prefill: STRATA_PF_GROUP_SCRATCH: a range of " + std::to_string(nra) +
-                                                  " rows passes the scratch's " + std::to_string(m.group_cap);
+                                        if (nra > m.range_cap) {
+                                            // fail closed: an expert alone over the cap cannot be split (the fold's
+                                            // message keeps the shape the harness knows; the scratch's names itself)
+                                            err = pf_dm_group()
+                                                      ? "prefill: STRATA_PF_DM_GROUP=1: an expert of " + std::to_string(nra) +
+                                                            " rows passes the group-sized Dm's " + std::to_string(m.range_cap) + " rows"
+                                                      : "prefill: STRATA_PF_GROUP_SCRATCH: a range of " + std::to_string(nra) +
+                                                            " rows passes the scratch's " + std::to_string(m.range_cap);
                                             return false;
                                         }
                                         const int nx = rg.b - rg.a;
@@ -6596,11 +6610,16 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                         mmq::Product dn;
                                         dn.w = m.grp_d + eo * mmq_db; dn.type = mmq_dt; dn.w_rows = N; dn.w_cols = 640; dn.expert_bytes = mmq_db;
                                         dn.n = nx; dn.xq = m.Hq; dn.bounds = m.bounds_dev + rg.rel;
-                                        dn.ids = m.ids_identity; dn.total_rows = nra; dn.max_rows = maxr; dn.dst = m.Dm + ra * N;
+                                        dn.ids = m.ids_identity; dn.total_rows = nra; dn.max_rows = maxr;
+                                        dn.dst = pf_dm_group() ? m.Dm : m.Dm + ra * N;   // P4a: the range's rows from Dm's 0
                                         dn.ld_dst = N;
                                         dn.y_scale = mmq::fp4_activations(mmq_dt) ? m.Hscale : nullptr;
                                         m.mmq_ctx->run(dn, m.cs);
                                         if (pt.on) { ++m.pfx_dn_groups; m.pfx_dn_maxr += maxr; m.pfx_dn_ngx += nx; }
+                                        // P4a: the range's rows folded into the accumulator (the range is absolute in
+                                        // the slot table, Dm holds it from row 0); a second range adds after the first.
+                                        if (pf_dm_group())
+                                            moe_group_add(m.Dm, m.slot_dev, m.w, m.bo, T, ra, ra + nra, m.cs);
                                         if (lay.native && lay.fmt[(size_t) l].tail_off)
                                             mmq::down_row_scales(m.row_sd + ra, dn.bounds, nx, m.grp_tail + eo * 4, nra, m.cs);
                                     }

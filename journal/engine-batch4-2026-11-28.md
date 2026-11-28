@@ -68,3 +68,38 @@ Focused suite (all exit 0 on the batch's binary): `prefill_plan_test`,
   and oracle it with `STRATA_PREFILL_DUMP_R` (now per stage).
 - The W2 pair: `STRATA_GEN_ANCHOR=1 STRATA_STATE_HASH=1` and `STRATA_CKPT_REREAD=1`
   with `--adapt-swaps 0`; compare the mount-boundary hash at the same L.
+
+## Addendum (2026-11-28, the combined window's A1.1): the fold's group formation, not the cap check
+
+The combined window's B2 leg (`STRATA_PF_DM_GROUP=1`, dec144k prefill 16) refused at chunk 3:
+
+```
+strata prefill: P4a: Dm holds 36864 rows (one expert group's), ...
+strata serve: prefill: STRATA_PF_DM_GROUP=1: a group of 39840 rows passes the group-sized Dm's 36864 rows
+```
+
+- **Defect (the group FORMATION, not the check):** the chunk-major MMQ walk (src/prefill/prefill.cpp, `compute()`'s
+  group tail) forms its groups by **expert count only** — 16 experts per group, no row bound — and only the
+  **scratch** arm (`STRATA_PF_GROUP_SCRATCH`) built per-group sub-ranges at its cap. P4a's fold reuses that walk but
+  had no sub-ranges, so a skewed group's rows reached Dm directly and the F1 fail-closed check (correctly) refused.
+- **Where 39,840 comes from:** 16 experts × 2,490 rows. At T = 16,384 and K = 10 the layer routes 163,840 rows over
+  512 experts (avg 320 rows/expert, group avg 5,120); this shape's hottest group holds 16 experts averaging 2,490
+  rows. It is **not** a round-up of 36,864 (which is T + 4·avg, 64-aligned) — it is the real skew of the routing at
+  that shape, and it is why a bigger constant cannot fix this (it would give back the fold's 654/604-slot gain).
+- **Fix:** `group_sub_ranges(bounds, j0, j1, cap)` in include/strata/prefill/caps.hpp — form ranges of a group's
+  experts while `bounds[b] - bounds[a] <= cap` — and the walk now uses it whenever `range_cap > 0`, where
+  `range_cap = group_cap > 0 ? group_cap : (pf_dm_group() ? dm_cap_rows(T, n_expert) : 0)`. The scratch arm's
+  `group_cap` path is unchanged in behaviour (same split rule, now through the shared helper); the fold gains the
+  same sub-ranging, so a hot group becomes several ranges, each folded into `m.bo` with `moe_group_add` over its
+  absolute slot rows and written at Dm's row 0. With neither arm `range_cap` is 0, no range is formed, and the
+  default path is byte-identical.
+- **The F1 cap check is untouched.** The check still refuses any range above the cap (and an expert that alone
+  passes it, which cannot be split) — its message now names the fold ("an expert of N rows passes the group-sized
+  Dm's M rows") or the scratch, by which arm is armed.
+- **Bounds table:** `bounds_ints()` sizes the sub-range tables when either arm is on (the fold previously assumed
+  only the scratch arm could append); the fold's table overflow now names `STRATA_PF_DM_GROUP=1`.
+- **Test:** `tests/prefill/caps_test.cpp` pins the split at the refused shape — a 39,840-row 16-expert group at the
+  36,864 cap splits into [0,14) (34,860 rows) and [14,16) (4,980 rows), every range within the cap, the rows covered
+  exactly once; a group of 36,800 rows stays whole; one expert over the cap stays alone (the caller refuses); a
+  partial last group with a zero-row expert splits correctly; and cap 0 (the default path) never splits.
+- **GPU validation:** rides the next window (the B2 leg re-run). Not run here: CPU build and tests only.
