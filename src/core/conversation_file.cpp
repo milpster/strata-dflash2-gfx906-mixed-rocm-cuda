@@ -1746,8 +1746,13 @@ void header_bytes_v2(uint8_t* h, const SessionFileIdentity& id, uint64_t payload
 class RegionStream {
 public:
     explicit RegionStream(RawFile& f) : buf_(aligned_block()), f_(f) {
-        gate_ = session_restore_pinned_on(std::getenv("STRATA_SESSION_RESTORE_PINNED"));
-        if (gate_) pin_block(buf_.get(), 0);
+        // F3: pinning and ORDERING are separate.  Pinning is the opt-in gate; ordering is also on whenever the
+        // runtime may DMA a pageable block asynchronously (HSA_USERPTR_FOR_PAGED_MEM unset/non-zero), because the
+        // off path's safety rested on that variable being 0, which nothing guaranteed.
+        pin_ = session_restore_pinned_on(std::getenv("STRATA_SESSION_RESTORE_PINNED"));
+        order_ = session_restore_order_on(std::getenv("STRATA_SESSION_RESTORE_PINNED"),
+                                          std::getenv("HSA_USERPTR_FOR_PAGED_MEM"));
+        if (pin_) pin_block(buf_.get(), 0);
     }
     ~RegionStream() {
 #ifdef __linux__
@@ -1760,7 +1765,7 @@ public:
             reader_.join();
         }
 #endif
-        if (gate_) {
+        if (order_) {
             int prev = 0;
             (void) cudaGetDevice(&prev);
             for (int i = 0; i < 2; ++i) {
@@ -1858,15 +1863,16 @@ private:
         if (in_use != buf_.get()) return buf_.get();
         if (!buf2_) {
             buf2_ = aligned_block();
-            if (gate_) pin_block(buf2_.get(), 1);
+            if (pin_) pin_block(buf2_.get(), 1);
         }
         return buf2_.get();
     }
-    // ---- STRATA_SESSION_RESTORE_PINNED (memory-fault fix, default OFF): the restore's transfer blocks are
-    // page-locked and each block's queued H2D copies are ordered by an event, so a block is neither reclaimed under
-    // a live DMA nor refilled while a copy still reads it.  Gate off: every function returns at once.
+    // ---- The restore's transfer blocks: STRATA_SESSION_RESTORE_PINNED page-locks them (pin_), and EVERY block's
+    // queued H2D copies are ordered by an event (order_, on with pin_ or when the runtime may DMA pageable memory
+    // asynchronously - F3), so a block is neither reclaimed under a live DMA nor refilled while a copy still reads
+    // it.  With HSA_USERPTR_FOR_PAGED_MEM=0 and the pin gate off: every function returns at once (the old path).
     void pin_block(uint8_t* p, int i) {
-        if (p == nullptr) return;
+        if (!pin_ || p == nullptr) return;
         if (cudaHostRegister(p, kBlock, cudaHostRegisterPortable) == cudaSuccess) pinned_[i] = true;
         else {
             (void) cudaGetLastError();
@@ -1882,7 +1888,7 @@ private:
     // current; a single event (and an event created on another device) cannot cover them.  Every stream this
     // thread owns is recorded, on that stream's own device.
     void record_block(uint8_t* p) {
-        if (!gate_ || p == nullptr) return;
+        if (!order_ || p == nullptr) return;
         const int i = p == buf_.get() ? 0 : 1;
         const std::vector<cudaStream_t>& streams = conversation_detail::thread_copy_handles().streams;
         if (ev_[i].size() < streams.size()) ev_[i].resize(streams.size(), nullptr);
@@ -1907,7 +1913,7 @@ private:
         (void) cudaSetDevice(prev);
     }
     void wait_block(uint8_t* p) {
-        if (!gate_ || p == nullptr) return;
+        if (!order_ || p == nullptr) return;
         const int i = p == buf_.get() ? 0 : 1;
         int prev = 0;
         (void) cudaGetDevice(&prev);
@@ -1932,7 +1938,8 @@ private:
 #endif
     Aligned buf_, buf2_;
     RawFile& f_;
-    bool gate_ = false;                 // STRATA_SESSION_RESTORE_PINNED
+    bool pin_ = false;                  // STRATA_SESSION_RESTORE_PINNED: cudaHostRegister the blocks
+    bool order_ = false;                // the block-reuse ordering (pin, or pageable H2D may be async: F3)
     bool pinned_[2] = {false, false};   // the block is cudaHostRegister-ed
     std::vector<cudaEvent_t> ev_[2];    // per block, per DEVICE: its queued copies' completion (R1)
     int pin_warned_[2] = {0, 0};        // R4: one warning per block

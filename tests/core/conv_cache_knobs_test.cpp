@@ -183,6 +183,20 @@ int main() {
     check(strata::core::session_restore_pinned_on("2"), "restore-pinned \"2\": on");
     check(strata::core::session_restore_pinned_on("-1"), "restore-pinned \"-1\": on");
 
+    // 8b. F3: pin_ and the block ORDERING are split.  order_ is on when the pin gate is on, or when the runtime
+    //     may DMA pageable blocks asynchronously (HSA_USERPTR_FOR_PAGED_MEM unset/empty/non-zero).  Only pin-off
+    //     with an explicit "0" leaves the block path unordered (the byte-identical default arm).
+    const auto ord = strata::core::session_restore_order_on;
+    check(!ord(nullptr, "0"), "order: pin off + HSA_USERPTR=0 -> off (the default arm)");
+    check(ord(nullptr, nullptr), "order: pin off + HSA_USERPTR unset -> ON (asynchronous pageable DMA is possible)");
+    check(ord(nullptr, ""), "order: pin off + HSA_USERPTR empty -> ON");
+    check(ord(nullptr, "1"), "order: pin off + HSA_USERPTR=1 -> ON (pin-in-place/userptr)");
+    check(ord(nullptr, "garbage"), "order: pin off + HSA_USERPTR garbage -> ON (not an explicit 0)");
+    check(!ord("0", "0"), "order: pin off (=\"0\") + HSA_USERPTR=0 -> off");
+    check(ord("1", "0"), "order: pin on + HSA_USERPTR=0 -> ON (pinning needs its event)");
+    check(ord("1", nullptr), "order: pin on + HSA_USERPTR unset -> ON");
+    check(ord("1", "1"), "order: pin on + HSA_USERPTR=1 -> ON");
+
     if (failures == 0) std::printf("conv_cache_knobs_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

@@ -90,7 +90,9 @@ Batch 3's journal pins still hold on this tree except where noted here; this cha
 
 The fault-validation window (bench/fault-va/out/faultval-report-2026-11-28.md) proved gate 2 deterministically corrupts the first decode after a ~48k disk restore: 4/4 attempts on both gates, 2/2 with gate 2 alone; gate 1 alone and gate-off decode cleanly.  The engine line: restored 47972 tokens (checkpoint), then non-finite logits (#879) at position 47972 (row 0) - exactly the mounted prefix.
 
-**Root cause (source):** RegionStream::stream() (src/core/conversation_file.cpp) is called once per REGION and every call starts again at buf_; the previous region's LAST block was recorded but never waited for, and the first pread of the next region overwrote buf_ while its queued H2D copy still read it.  With gate 2 OFF the blocks are pageable, and the driver stages such an H2D effectively synchronously at enqueue - the old code was safe by accident.  cudaHostRegister (gate 2) makes the copy truly asynchronous, so the same code corrupts the K/V at every region boundary, which is the mounted prefix -> #879.
+**Root cause (source):** RegionStream::stream() (src/core/conversation_file.cpp) is called once per REGION and every call starts again at buf_; the previous region's LAST block was recorded but never waited for, and the first pread of the next region overwrote buf_ while its queued H2D copy still read it.  With gate 2 OFF the blocks are pageable, and WITH HSA_USERPTR_FOR_PAGED_MEM=0 the driver stages such an H2D effectively synchronously at enqueue - the old code was safe by accident, ONLY in that runtime state (the validation configs all derive from prod-config-staged-fix-20261127.json, which sets the variable to 0; port_ab_boot.sh's env -u leaves it unset).  cudaHostRegister (gate 2) makes the copy truly asynchronous, so the same code corrupts the K/V at every region boundary, which is the mounted prefix -> #879.
+
+**F3 (round 6, fixed):** the ordering is now independent of the pin gate.  `pin_` (STRATA_SESSION_RESTORE_PINNED) registers the blocks; `order_` (record + wait) is on when pin_ is on OR HSA_USERPTR_FOR_PAGED_MEM is unset/empty/non-zero/garbage - an explicit "0" with the gate off is the only unordered arm (the byte-identical default).  Truth table in conv_cache_knobs_test section 8b.  Note for the re-validation runbook: the regression was caught by the validation window, not by the CPU tests, because the test models the reuse RULE rather than RegionStream itself.
 
 The leading hypothesis (a stream missing from the per-device event set) is NOT what the source shows: copy_nonblocking queues on private_stream() for the thread and the current device (src/core/conversation_copy.hpp:89-105), and record_block walks that same thread_copy_handles() set.  The device set was complete; the wait that was missing is the stream() ENTRY refill.
 
@@ -101,6 +103,6 @@ The leading hypothesis (a stream missing from the per-device event set) is NOT w
 ## Evidence
 
 `build-906/strata` sha `4ee94e32fd…` (batch-3 repair) → `e30958de65…` (gate 1) → `1b87d53008…`
-(gate 2) → `51d08ca136…` (round-2 repair) → `21ceaab8b1…` (round-3 repair) → `69ac59a4eb…` (round-4 repair) → `d532c0e38d…` (round-5 regression fix).  `ninja -C build-906 strata` exit 0 after each.  Focused suite: `conv_cache_test`,
+(gate 2) → `51d08ca136…` (round-2 repair) → `21ceaab8b1…` (round-3 repair) → `69ac59a4eb…` (round-4 repair) → `d532c0e38d…` (round-5 regression fix) → `f7cd2f81b2…` (round-6 F3).  `ninja -C build-906 strata` exit 0 after each.  Focused suite: `conv_cache_test`,
 `conv_cache_knobs_test`, `slot_history_test`, `expert_cache_ring_pick_test`, `prefill_plan_test`,
 `share_rules_test`, `pipeline_chunks_test` — results below in the commit.  ldd unchanged.
