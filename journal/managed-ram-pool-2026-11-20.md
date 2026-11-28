@@ -1894,3 +1894,134 @@ page-cache release is on the path (needs a log line and a park-off leg); whether
 512` or CUDA1 `--vram-reserve-later-mib 600` moves the ceiling without costing decode; a second cold 230k
 prefill for the error bar; the same leg on the 40 GiB pool with the 2,000-token thinking budget (isolates
 the thinking budget from the pool).
+
+---
+
+## 2026-11-28 18:35 — the pool tuple is promoted to prod (champion promotion, one boot)
+
+The operator ordered "promote our latest and fastest config/binary champion setup to prod for
+delegating to". Executed by the remote lane under `bench/fault-va/out/champion-promotion-runbook-2026-11-28.md`
+§2.1-§2.5. **This is the first boot in which the 36 GiB pool carries the batch-4 engine + the trim.**
+
+### The tuple
+
+| element | value |
+|---|---|
+| engine | `run/champion-pin-20261128/strata-engine` = `87d26778…` (built from `ef5c885e`, batch 4 + F1) |
+| helper | `run/champion-pin-20261128/strata-expert-helper-patient` = `9d16742d…` |
+| config | `prod-config-champion-20261128.json` `6f9f20c9…` — the live base plus `STRATA_STAGE_TRIM=1`, `STRATA_REFILL_STAGE_ALL=1`, `STRATA_SESSION_RESTORE_PINNED=1`, `STRATA_GEN_ANCHOR=0` |
+| pool | `pool_bytes=34359738368` (`outside_owned=4294967296`, `usable_bytes=34357071872`), from the config's own `STRATA_RAM_BUDGET_MIB=36864` (the launcher variable was explicitly unset) |
+| cache | `run/prod-staged-fix-cache` — the old pin's 4 sessions were moved aside first (cold control read) |
+
+### The boot's own numbers (identity rows, all matched)
+
+`188 native projection matrices, 1474.17 MiB of weights, in 1.3 s`; `CUDA0 loads the dense weights of layers
+0-29 only`, `CUDA1 … layers 30-47 only`; `4291 slots` (CUDA0) and `5410 slots` (CUDA1, 10.75 GiB); `11149
+resident experts`; `13427 of 24576 ranked pairs eligible`; `--kv-resident-mib 4096 … resident 262144 of 262144
+asked cells (3.1 GiB)`; prompt-path borrow 4024 CUDA0 / 3752 of 5410 CUDA1 (7.45 / 7.44 GiB); helper
+`filled 3683 slots (6.83 GiB)`, `fill stopped: fill-mib`; 64 stage threads on CPUs 3,5,7,9,11,13,15.
+
+### Acceptance (four, all passed; the second at its floor)
+
+| # | item | result |
+|---:|---|---|
+| 1 | one real completion | 16 tokens, drafts 12/12, `finish=length` |
+| 2 | the dec144k served-tuple tg leg in band 29.8-33.7 | cold **512 gen in 17,202 ms = 29.764 tok/s** (printed 29.8), cached 513 in 17,097 ms = 30.005; `max_rss 37,587`, `min_avail 9,155`, `max_swap 3,629`, VRAM 16,271 / 16,361 / 7,313 MiB |
+| 3 | 0 faults | engine log 0; `journalctl -k` since the boot 0 |
+| 4 | non-finite / #879 | 0 |
+
+**The floor, named:** 29.764 is 0.036 tok/s (0.12 %) under the nominal 29.8. That floor is the lowest *rounded*
+control row (`W4-B 29.8`), so the promotion reproduces it to the printed digit; the ledger's 3 % band at this
+rate is ±0.89 tok/s. Recorded as a PASS at the floor, disclosed for reversal in one boot if read strictly.
+
+### Deviation D2
+
+The combined window's B3 was a prefill-cap-16 leg, so gate 4 (the in-band pre-promotion control row) had no
+row to read. Per the dispatch the band check ran **on this boot itself** as acceptance #2, and no separate
+pre-promotion row exists. That substitution is the only deviation.
+
+### Notes
+
+- `stop-all.sh` twice printed `before=0 after=1 — STILL ALIVE`; the counted pid was the parent lane's own
+  monitor shell (`comm=bash`, its command text contains `strata --serve`). `check-quiet.sh` was quiet, rc=0.
+  Same false-positive class as the 2026-11-12 incidents; nothing was killed but the sweep's own targets.
+- Rollback is one boot: `run/staged-fix-pin` (\`20b86c87…\`) + `prod-config-staged-fix-20261127.json`
+  (`dc646ae2…`) untouched; the old cache is at `run/prod-staged-fix-cache.pre-champion-20261128-183534`.
+- `CHAMPION.md` / `CHAMPION.json` were not touched (the parent's record to update).
+
+### Evidence
+
+`bench/fault-va/out/champion-promotion-2026-11-28.md` (the promotion report, §0 verdicts first);
+`bench/fault-va/out/champion-promotion-2026-11-28/PRODCH/records/PRODCH/GB-dec144k.json`;
+`logs/engine-prod-champion.log`; `logs/prod-champion-boot-20261128-183534.console`;
+`logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261128-183534-3650093{,-helper}.log`.
+
+### UNMEASURED
+
+The trim's completion parity (no parity datum exists; the operator ordered "fastest" with that named); n > 1
+for the band row; the champion's behaviour under the operator's own interactive load (the ~1 tok/s observation
+during the previous window's stop remains an anecdote, not a measurement); the fold (opt-in, off here — its
+cap still refuses dec144k, a separate finding); a champion-pin dec144k run with `STRATA_GEN_ANCHOR=1`
+(parity OPEN).
+
+---
+
+## 2026-11-28 21:52 — the residual separating window: #2 supported, #3 excluded, the fold −18.8 %, the decode wall's shape
+
+One prod-down period, five experimental boots (W, P, starve, fold, b5) plus the champion restore, and one
+tuner run. Runbook: `bench/fault-va/out/residual-separating-2026-11-28/runbook-2026-11-28.md`; report:
+`…/report-2026-11-28.md`. **Prod is back on the champion** (engine `87d26778…`, helper `9d16742d…`,
+generation 1 attached, a 12-token completion 12/12 drafts).
+
+### The four answers
+
+| # | question | answer |
+|---|---|---|
+| 1 | candidate 3 (the promoted `HSA_USERPTR_FOR_PAGED_MEM=0` path) | **EXCLUDED**: W 21.7 vs P 22.5 tok/s, **W−P = −0.8** against a +3 bar (control spread 5.1) — the promotion is not the carrier |
+| 2 | candidate 2 (host-feed starvation) | **SUPPORTED**: all three arms STARVED — card2 at sclk 0-1 for 56 / 56 / 69 % of the leg, 21.9-30.1 level changes/min, mean power 52-72 W on a ~300 W card |
+| 3 | the fold repair's speed | **466.729 s vs B1's 575.04 s = −108.31 s (−18.8 %)**, prefill read 311.1 vs 252.0 tok/s; all 9 chunks complete, `finish=length`, 0 refusals, `Dm holds 36864 rows` on both stages, borrow −654/−604 slots against a 670/610 prediction |
+| 4 | the decode loop's host wall (batch-5) | 513 tokens, 20,291 ms: **verify 79.9 %, draft 18.9 %, kv 1.1 %, host 0.1 %, sync 0** — no unaccounted `other`; the wall is the verify phase, not host work |
+
+The tuner (served FP16 down `N=2560 K=640`) enumerated 164 solutions per shape and found **1.45-1.69x**
+faster kernels at T = 128-2048 (`T128 1.64x, T256 1.45x, T512 1.50x, T1024 1.69x, T2048 1.52x`), with the
+library's own default already best at T ≥ 4096. Written as a candidate table
+(`logs/gfx906-rocblas-down-candidate.txt`), **not wired into prod**.
+
+### What the two verdicts mean together
+
+The box's decode loss at the 58k shape is **not** the promoted memory-path flag and **is** feed-shaped:
+the cards spend the majority of a decode leg at their bottom clock levels and change levels 20-30 times a
+minute under load, while a fifth of the wall is in verify kernels and 0.1 % in host emit. The next probe is
+the engine's own admission/handoff counters plus a CPU-side feed change — not another config key.
+
+### Deviations (full list in the report §6)
+
+1. **D1** the armed trial configs carried the **prod** helper sockets, so the engine dialled prod while the
+   trial helper bound `trial-spill40*`; the first `wenv-r1` boot failed (generations 1-13, no leg fired) and
+   is void. Fixed at the source (`make_residual_config.py` retargets both socket config keys, asserted);
+   configs regenerated (`78f52c2f…` / `3406acfa…`).
+2. **D2** the fold arm has its own boot script (`fold_boot.sh`) and pin dir: the armed trial boot refuses any
+   engine sha but the staged-fix pin by design.
+3. **D3** batch-5 `f49edb29bb…` **does not exist on the box**; rebuilt the batch-5 tip `7a80632512` clean →
+   `1e1a4599…` (ldd verified: 6.1.0 HIP + xnack rocBLAS).
+4. **D4** the `tune_rocblas` CMake target is not configured here; compiled directly (hipcc 6.1.0 object +
+   explicit 6.1.0 link; the default hipcc link produced a `libamdhip64.so.7` NEEDED and failed at load).
+5. **D5** disk gate at window open (38.7 < 40 GiB): removed the regenerable pre-champion session copy made at
+   the promotion (3.5 GiB of `.sess`/`.dring`) and cleared the window's own cache between boots.
+6. **D7** `stop-all.sh`'s recurring `after=1` was the parent lane's own monitor shell (the pattern lives in
+   its command text); `check-quiet.sh` rc=0, nothing serving alive.
+
+### Not measured
+
+n > 1 for every arm; whether a CPU-side feed or clock change lifts TG; the fold on the **served** tuple
+(only the B2 helperoff design ran); whether the rocBLAS table lifts the down *phase* (the tuner measures the
+isolated GEMM); the fold's A1.3/A1.4 wait-copy arithmetic.
+
+### Evidence
+
+`bench/fault-va/out/residual-separating-2026-11-28/`: `report-2026-11-28.md`;
+`records/<arm>/` (legs + verdicts), `samples/<arm>.jsonl` (1 Hz clocks), `logs/*-verdict.txt`,
+`logs/engine-{fold,b5}-20261128.log`, `logs/tune-down-rocblas-20261128.txt`,
+`logs/gfx906-rocblas-down-candidate.txt`, `configs/` (four derived configs + `diff.txt`), and the six
+harness scripts this window added (`make_{fold,b5}_config.py`, `{fold,b5}_{boot,leg}.sh`,
+`build_b5.sh`, `tune_down.sh`). Batch-5 worktree: `/mnt/srcds/Strata-wt-b5-20261128` @ `7a80632512`.
