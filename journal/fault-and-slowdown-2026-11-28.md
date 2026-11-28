@@ -287,6 +287,27 @@ completed its loop (REJECT → repair `7a80632512` → APPROVE; the journal supe
 The combined window's fold arm A1.1 FAIL (a 39,840-row group vs the 36,864 cap, HTTP 400) routes to
 the implementer next.
 
+## 13. The residual attributed: host-feed starvation (the separating window, 20:12-21:52)
+
+The operator gave the GPU go; the sequenced window ran all four items in one prod-down period
+(6 boots + the tuner; 0 faults; the champion restored + verified at the end;
+`bench/fault-va/out/residual-separating-2026-11-28/report-2026-11-28.md`, 299 lines).
+
+**The answer to the operator's residual question:** candidate #3 (`HSA_USERPTR_FOR_PAGED_MEM`, the
+W-env inversion) is **EXCLUDED** head-to-head — W (key absent) 21.7 vs P (key `0`) 22.5 tok/s,
+W−P = −0.8 against the 3.0 bar; the prefill control stayed in-band on all arms. Candidate #2
+**host-feed/handoff starvation is SUPPORTED and is the attribution**: all three arms read
+TG 21.7-22.5 with card2 at sclk level 0-1 for 56-69 % of the leg, 21.9-30.1 clock changes/min,
+mean power 52-72 W against ~300 W peaks — the cards idle between decode rounds under load. With
+#4 bounded ≤3 tok/s and the reset dismissed by ruling, the ~5 tok/s residual is the decode step
+being host-feed bound.
+
+The window also measured: the fold repair **−18.8 % prefill wall** (466.7 vs 575.0 s, like-for-like
+against B1 per the report's D6 — the fold tuple is MMQ=1/helperoff, not prod-comparable directly),
+A1.1 all-9-chunks + A1.2 borrow at 97.6/99.0 % of prediction; the decode-wall decomposition
+(verify 79.9-82.1 %, draft 17-19 % — the instrument's `verify` includes GPU wait per its stated
+limitation); the rocBLAS tuner (real at T ≤ 2048: 1.45-1.64×, saturated above).
+
 ## Sources
 
 `bench/fault-va/out/`: `crash-2026-11-28-postmortem.md`, `memory-fault-cause-analysis-2026-11-28.md`, `tg-regression-audit-2026-11-28.md`,
@@ -296,5 +317,5 @@ the implementer next.
 `engine-impl-p1`/`engine-impl-p3-p4`; `journal/testing-regime-2026-11-28.md`; `journal/engine-optimisation-plan-2026-11-27.md`;
 `bench/fault-va/out/champion-promotion-2026-11-28.md`; `bench/fault-va/out/combined-window-report-2026-11-28.md`;
 `bench/fault-va/out/residual-cause-analysis-2026-11-28.md`; `bench/fault-va/out/review-tg-ab/review-batch4.md` + `review-batch5.md`;
-`bench/fault-va/out/residual-separating-2026-11-28/runbook-2026-11-28.md`; `journal/managed-ram-pool-2026-11-20.md` (§ the promotion);
+`bench/fault-va/out/residual-separating-2026-11-28/runbook-2026-11-28.md`; `bench/fault-va/out/residual-separating-2026-11-28/report-2026-11-28.md`; `journal/managed-ram-pool-2026-11-20.md` (§ the promotion);
 `journal/disk-cache-streaming-2026-11-07.md`; `/home/srcds/.config/opencode2/opencode.json`; `AGENTS.md`.
