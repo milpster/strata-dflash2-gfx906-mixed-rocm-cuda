@@ -4,7 +4,38 @@ Everything new starts here. A window, a trial, a baseline or a fix is derived fr
 configuration; nothing starts from an older build, an older pack or an older launcher.
 If a lane needs a different setting, it changes one thing on top of this and says so.
 
-Last updated 2026-11-23. Supersedes every earlier "winner", "champion" or launcher default.
+Last updated 2026-11-28. Supersedes every earlier "winner", "champion" or launcher default.
+
+## PROMOTED 2026-11-28 ~18:52 (operator order): the batch-4 engine + trim + fault gates serve prod
+
+Engine `87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4`
+(`run/champion-pin-20261128/strata-engine`, a clean rebuild of approved commit `ef5c885ef0` — the fault
+fix approved through 6 oracle rounds, the F1 layer-major group bound; two independent builds agree on
+the sha) + helper `9d16742d5f30e9c1…` (unchanged), config `prod-config-champion-20261128.json`
+(`6f9f20c9…`, the live staged-fix config + four env keys: `STRATA_STAGE_TRIM=1`,
+`STRATA_REFILL_STAGE_ALL=1`, `STRATA_SESSION_RESTORE_PINNED=1`, `STRATA_GEN_ANCHOR=0`). Boot via
+`launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` with the `STRATA_PROD_BIN/CONFIG/WORK` overrides and
+`HELPER_SLOTS=4600 RESERVE_MIB=0 FILL_MIB=7000` (helper filled 3,683 slots / 6.83 GiB).
+
+Verified at promotion (`bench/fault-va/out/champion-promotion-2026-11-28.md`): the identity table
+matched every row (pool_bytes 34359738368, trim 188 matrices / 1,474.17 MiB, layer splits 0-29 /
+30-47, caches 4,291 + 5,410 slots, 11,149 resident experts, 13,427/24,576 pairs, kv-resident 4096,
+supervisor generation 1 attached, stage pins 3,5,7,9,11,13,15); the four acceptance items PASS — one
+real completion (16 tokens, drafts 12/12), the dec144k served-tuple tg read **29.764 / 30.005 tok/s**
+(band 29.8-33.7: PASS at the floor, 0.12 % under the lowest rounded control row, disclosed in the
+report §3.2), 0 faults, 0 non-finite/#879. Memory block: max_rss 37,587 / min_avail 9,155 /
+max_swap 3,629 MiB; VRAM 16,271 + 16,361 + 7,313 MiB.
+
+The trim is promoted for its measured prefill/residency gain (+26.55 tok/s cold read at 58k, 188 vs
+301 matrices, 1,474 vs 2,332 MiB) and the secondary decode rows (+4.6 at 58k, +5.75 at the 144k
+continuation), with the honest caveat: its completion parity is unverified (T's replies differed from
+C's; temperature-0 non-reproducibility) and its primary dec144k row is below resolution (+1.0 inside
+a 5.1 spread). The anchor stays OFF (the W2 parity verdict OPEN). The two fault-fix gates are
+insurance (0 measured decode cost); the fault-class claim stays unfalsified. Rollback is one boot:
+`run/staged-fix-pin` (`20b86c87…`) + `prod-config-staged-fix-20261127.json` untouched; the old cache
+is preserved at `run/prod-staged-fix-cache.pre-champion-20261128-183534`.
+
+The 2026-11-23 section below remains the prior promotion record.
 
 ## PROMOTED 2026-11-23 ~12:50 (operator order): the 0.2.18 port serves prod
 
