@@ -102,6 +102,36 @@ gentler one. R3b's boot took ~130 s instead of ~80 s and it started from a nearl
   round-3 leg; window 8's warm-wall +5 s (round-2 §6) was not re-investigated (R3c warm 21.2 s vs R3 37.4 s
   at the judged level, so it did not reproduce).
 
+## 6. Handoff state and what the GPU hold deferred
+
+**All five planned legs landed** - nothing is deferred on that side: D, R2b, R3b, R2c, R3c, cold + warm,
+probes, records, samples. The window ended at 14:28 and the box has been at rest since.
+
+**Champion restore: completed at 14:38, before the operator's GPU hold arrived** (14:1x directive read at
+14:39). It is therefore NOT deferred - it was already up, and it is untouched since. :8009 carries:
+
+| item | value |
+|---|---|
+| engine | /mnt/srcds/Strata/run/champion-pin-20261128/rpcw-hip/strata, pid 1487513, sha256 **87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4** |
+| boot flags | --serve --gpu 0,1 --pack /mnt/srcds/ai/iq3xxs-ud --native <Qwen3.8-Flash-Next-UD-IQ3_XXS GGUF> (+ the pack's dense shards) |
+| launcher | launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh with STRATA_PROD_WORK=/mnt/srcds/Strata/run/port0218-server, STRATA_PROD_BIN=/mnt/srcds/Strata/run/champion-pin-20261128, STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261128.json, STRATA_PROD_HELPER_FILL_MIB=7500 |
+| server | /mnt/srcds/Strata/run/port0218-server/serve/server.py, pid 1487124 |
+| helper | champion-pin-20261128/rpcw-cuda/strata-expert-helper, sha256 9d16742d..., **fill 3,934 slots / 7.32 GiB / 67 MiB device free** (slots cap 4600, fill-mib cap 7500) |
+| health | {"status":"ok", max_context 262144, model swift-1.5-ud-iq3xxs-managed, loaded true} on 127.0.0.1:8009 |
+
+**Deferred by the GPU hold:** the single-completion probe on the restored champion (the round-2 restore
+used "2 + 2 -> 2 + 2 = 4"): identity, fill and health are verified, the completion is a GPU use and was not
+run. Nothing else is deferred - no leg was cut.
+
+**A restore trap worth recording:** the first restore attempt used
+launch-prod-swift15-f16kv-dflash-w4-q4_0-mixed.sh, which does **not** read STRATA_PROD_\*; it booted
+v0219/build-mixed-gpu/rpcw-hip/strata with v0215/serve/server.py, which died on
+`blk.0.attn_gate.weight: this pack holds the tensor only in its GGUF form (run with --native SHARD1)` and
+loop-restarted 9 generations. The launcher that honours the pin is
+**launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh** (STRATA_PROD_TREE/WORK/BIN/CONFIG at lines 20-39). The
+loop was stopped through its state file, then stop-all.sh was run, then the correct launcher booted
+cleanly first generation.
+
 Artifacts: configs/ (5 configs + manifest + request template, all sha-pinned), logs/ (engine + run logs per
 leg, probes, pool-dump files: all empty), records/ (per-leg driver records), samples/ (1 Hz), make_configs.py,
 run_leg3.sh, run_chain.sh, summarize.py, plan.md, and the round-2 decompose.py for the event terms.
