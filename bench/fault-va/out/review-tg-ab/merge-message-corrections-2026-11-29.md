@@ -1,0 +1,3 @@
+Merge cdea737e41 message corrections (per review-merge-2026-11-29.md, commit 09f3c107fd):
+1. 'Nothing main had is dropped' is false by design — the floor-64 set (8 hpp + 58 test + 7 helper_main lines + 1 CMake comment) is superseded by the branch's floor-0 + fill_budget_bytes design; the right citation is journal/helper-fill-budget-2026-11-21.md:87 (not pool-admission).
+2. 'main's 585 other lines kept' measured 571 added / 7 replaced; and 'main has since done its own UD repoint' (README) is false — the branch's dropped '-15' to '-ud' line was wrong anyway (yard-v0211-B.tsv.stderr.txt names iq3xxs-15).
