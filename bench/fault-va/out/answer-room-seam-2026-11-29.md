@@ -66,12 +66,11 @@ the release note is enough; no gate is warranted.
 
 | command | result |
 |---|---|
-| python3 -m pytest serve/test_server.py serve/test_reasoning_loop_recovery.py -q | 394 passed in 135.99 s, exit 0 (393 before + AnswerRoomSeam) |
-| python3 -m pytest serve/test_server.py::ThinkingBudget serve/test_server.py::ReasoningCloseRetry serve/test_server.py::ForcedToolChoice -q | 39 passed in 23.14 s, exit 0 |
-| python3 -m pytest serve/test_server.py::AnswerRoomSeam -q | 1 passed in 1.38 s, exit 0 |
-| python3 -m pytest serve/test_abort_sync.py -q | 6 passed in 1.70 s, exit 0 (3 pre-existing + 3 StopKeepDrain) |
-| python3 -m pytest serve/test_dsv41.py -q -k 'SmallCap or small_cap or small' | 7 passed in 8.69 s, exit 0 |
-| python3 -m pytest tests/tuning/test_tune_engine.py -q | 30 passed in 2.14 s, exit 0 |
+| python3 -m pytest serve/test_server.py serve/test_reasoning_loop_recovery.py -q | 394 passed in 129.09 s, exit 0 (393 before + AnswerRoomSeam) |
+| python3 -m pytest serve/test_server.py::ThinkingBudget serve/test_server.py::ReasoningCloseRetry serve/test_server.py::ForcedToolChoice -q | 39 passed in 22.69 s, exit 0 |
+| python3 -m pytest serve/test_server.py::AnswerRoomSeam serve/test_abort_sync.py -q | 7 passed in 1.74 s, exit 0 (1 AnswerRoomSeam + 6 StopKeepDrain/AbortSync) |
+| python3 -m pytest serve/test_dsv41.py -q -k 'SmallCap or small_cap or small' | 7 passed in 8.91 s, exit 0 |
+| python3 -m pytest tests/tuning/test_tune_engine.py -q | 30 passed in 2.01 s, exit 0 |
 | ninja -C build-906 CMakeFiles/strata.dir/src/program/generate.cpp.o | exit 0 (object built; 150 pre-existing warnings, no errors) |
 | python3 -m py_compile serve/server.py serve/test_server.py | exit 0 |
 
