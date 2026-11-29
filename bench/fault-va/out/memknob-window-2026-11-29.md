@@ -119,6 +119,16 @@ WARM 248 windows @ 89.09 ms/window, 2.72 tok/window, avg T 3.81. The era's cold 
 At the pause: no engine, no helper, no server, no listening :8009; supervisor terminated through its
 state file; `check-quiet.sh` rc=0. Prod is NOT serving.
 
+**Incident during the hold, 01:55:37.** A CPU-only readiness check of the held legs invoked
+`diag_boot.sh ... --dry-run`; that harness has **no `--dry-run` flag**, so the token went in as a
+positional `K=V` and the real launcher started. `timeout 180` killed it at 02:58 (rc=124) before any
+request; the sampler was stopped through its own stop file; `check-quiet.sh` returns QUIET, no
+`:8009` listener, no KFD PIDs. Cost: the window cache dir `cache/BASE` was cleared (scratch; the
+held BASE r2 leg would start from a fresh cache anyway). Evidence:
+`logs/INCIDENT-aborted-readiness-boot.txt`, `samples/ABORTED-readiness-boot-20261129-015537.jsonl`.
+No leg was measured and nothing was added to any arm. The flag is **not** added to the harness;
+the safe form is a static check (`grep` the config and the port guard), or `--selftest`.
+
 ## 6. Evidence (both locations)
 
 `bench/fault-va/out/memknob-2026-11-29/`: configs/ (four), records/<arm>/, logs/ (boot consoles,

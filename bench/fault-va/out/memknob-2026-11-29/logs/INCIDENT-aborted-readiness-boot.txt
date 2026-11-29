@@ -1,0 +1,5 @@
+2026-11-29 01:55:37 aborted readiness boot attempt (no GPU hold violation intended)
+cause: diag_boot.sh has no --dry-run flag; the token was passed as a positional K=V and the real launcher started
+action: timeout 180 killed it (rc=124); sampler stopped via its stop file; check-quiet rc=0 QUIET; no :8009 listener; no KFD PIDs
+side effect: window cache dir cache/BASE cleared (scratch; BASE r2 would start from a fresh cache anyway)
+leftover kept: samples/ABORTED-readiness-boot-20261129-015537.jsonl
