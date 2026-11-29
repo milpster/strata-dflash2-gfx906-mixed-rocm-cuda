@@ -110,7 +110,8 @@ The event's 20.00 s = 16.688 s (prefill 9.83 + gen 6.86) + 3.3165 s (the EVENT c
 144,700 tokens).  The other 3.3214 s park in R2's cold slice is the COLD conversation's, a separate wall term
 outside the event.  The seam collapses only the 9.83 s prefill to ~0.35 s; the event's own 3.3165 s park
 STAYS and there is no second "switch park" inside the event to remove.  Post-fix event = 0.35 + 6.86 + 3.32
-= 10.53 s; wall = 306.008 - 9.48 = 296.53 s (the review's ~296.2 is the same figure before rounding).  R3's
+= 10.53 s; wall = 306.008 - 9.48 = 296.53 s (the review's ~296.2 assumes a slightly larger prefill
+saving; the round-2 decomposition gives 296.53).  R3's
 event (4.93 = 0.36 + 4.57) contains no park and does not improve: it stays ~4.92 s.
 
 Also run a non-wrap control (max_tokens 1024, thinking bounded well below 512): one engine prompt, no seam,
