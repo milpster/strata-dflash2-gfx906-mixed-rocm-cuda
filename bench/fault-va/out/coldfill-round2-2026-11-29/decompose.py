@@ -8,7 +8,10 @@ engine log's own lines, so a wall can be judged with and without that event.
 Terms, all from the log slice of that request:
   prefill  "serve: prompt N tokens = R reused + X read in MS ms"
   gen      the same line's ", G generated in MS ms"
-  park     "conversation cache: disk park streamed ... in MS ms" (before the request's answer line)
+  park     "conversation cache: disk park streamed ... in MS ms" - ALL of them in the slice.  The
+           engine parks one conversation per park line, and a slice can hold two: the request's own
+           conversation and the wrap-up continuation's (review 2026-11-29: summing parks[:1] left the
+           second in the residual, which is why R2 read 3.44 s there and 0.12 s everywhere else)
   event    a SECOND "serve: prompt 144,423 tokens ..." in the same slice: prefill+gen of it
   residual wall - (prefill + gen + park + event)
 
@@ -61,13 +64,16 @@ def rows(key):
             ev_pre = float(second[3]) / 1000.0
             ev_gen = float(second[5]) / 1000.0
             ev = ev_pre + ev_gen
-        park = sum(parks[:1]) / 1000.0
+        park = sum(parks) / 1000.0
+        # the event conversation is parked last, so with two parks the second one is the event's own
+        event_park = parks[-1] / 1000.0 if (len(parks) > 1 and len(prompts) > 1) else 0.0
         terms = pre + gen + park + ev
         out.append({'req': q['index'], 'wall': q['wall_s'], 'prefill': pre, 'gen': gen,
                     'park': park, 'event': ev, 'event_prompt': ev_prompt_tok,
-                    'event_prefill': ev_pre, 'event_gen': ev_gen,
+                    'event_prefill': ev_pre, 'event_gen': ev_gen, 'event_park': event_park,
+                    'event_total': ev + event_park,
                     'residual': round(q['wall_s'] - terms, 3),
-                    'wall_no_event': round(q['wall_s'] - ev, 3),
+                    'wall_no_event': round(q['wall_s'] - ev - event_park, 3),
                     'prompt_tokens': int(first[0]), 'gen_tokens': int(first[4])})
     return out
 
@@ -91,8 +97,8 @@ def main():
         if rs and not rs[0].get('missing'):
             cold = rs[0]
             base = cold['prefill'] + cold['gen'] + cold['park']
-            print(f'  {k:4s} wall {cold["wall"]:7.2f}  event {cold["event"]:6.2f} '
-                  f'({cold["event_prefill"]:.2f} prefill + {cold["event_gen"]:.2f} gen) '
+            print(f'  {k:4s} wall {cold["wall"]:7.2f}  event {cold["event_total"]:6.2f} '
+                  f'({cold["event_prefill"]:.2f} prefill + {cold["event_gen"]:.2f} gen + {cold["event_park"]:.2f} park) '
                   f'event-free {cold["wall_no_event"]:7.2f}  terms-only {base:7.2f}')
 
 
