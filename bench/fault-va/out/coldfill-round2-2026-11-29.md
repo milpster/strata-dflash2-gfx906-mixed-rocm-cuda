@@ -34,7 +34,7 @@ inside the boot** on the same sha (4bfca41d, 80 chars) - the C0-vs-F1 fill probe
 | 2 | **R1** (evictable pins): does the request survive, what did it buy? | **IT SURVIVES - and the pin's bytes are mostly evicted.** Cold **366.2 s** vs R0 389.7 (**-6.0 %**), read 412.4 (+5.3 %), gen 30.7 (-3.8 %); disk **-2.2 %** on CUDA0. The 14.88 GiB fill delivered **+6.95 GiB of hits (47 % of itself)**, all in chunks 1-2; chunks 3-9 are byte-identical to R0. Liveness proven, the lever is not: **below the -25 % bar** |
 | 3 | **R2** (hard pins, same cap): does it die? | **NO - it lives, and it is the winner.** Cold **306.0 s** (**-21.5 % vs R0**, -34.3 % vs O0), read **537.4** (+37.2 %), gen 34.7; disk **CUDA0 206.38 GiB = -36.0 %**, CUDA1 187.74 = **-30.2 %**. The hard pin holds **14.75 GiB of hits on every chunk 3-9** (vs 0 for R0). The engine's own cap is what saved it: same tuple, 18.15 GiB, died last window |
 | 4 | **R2's dump** confirms lent+pin>usable? | **NO DUMP PRINTED - nothing refused in any leg (0 of 5).** The [D]->[M] conversion did not happen because the sized cap prevented the death. What is [M] is the survival itself: 5/5 booted at 14.86-14.88 GiB and 5/5 finished their request with 0 refusals. The death at 18.15 GiB (round 1 F2) and the survival at 14.88 GiB are **not one tuple**: the binary changed (0d0fa01a3f) and with it the cap formula, so `pin + lent + ring + blob <= usable` is **[M] as arithmetic on measured terms, [D] as a direct measurement of the death**. The instrument is in place and fires on any refusal; it had nothing to report |
-| 5 | **R3** (winner + window 8) vs R2: does the window still carry? | **YES for the wall, barely for disk - once the internal event is removed.** Cold **265.9 s** vs 306.0 s. Both walls contain a second, engine-internal generation (§3.1): 4.9 s in R3, 16.7 s in R2. Event-free the wall is **261.0 vs 289.3 s = -9.8 %** (the review states -8.7 %: it charges R2's 3.4 s residual to the event and R3's 0.1 s not, which is the same measurement counted either side of the residual; both are inside each other's noise band). Read time **-8.3 %**, prefill wall with the event counted **-12.0 %**; gen time +22 % is the acceptance lottery (68.7 % vs 84.9 %), not window 8. CUDA0 disk -2.0 %, CUDA1 **+5.7 %** (the duplicate-read cost, inside the +8 % bound). Serialization was the remaining carrier of the *wall*; the disk bytes were already won by the pin |
+| 5 | **R3** (winner + window 8) vs R2: does the window still carry? | **YES for the wall, barely for disk - once the internal event is removed.** Cold **265.9 s** vs 306.0 s. Both walls contain a second, engine-internal generation (§3.1): 4.9 s in R3, 16.7 s in R2. Event-free the wall is **261.0 vs 286.0 s = -8.74 %** (corrected: the event costs 20.00 s, not 16.7 - its own 3.3 s disk park was left in the residual). Read time **-8.3 %**, prefill wall on the same-body basis **-11.0 %**; gen time +22 % is the acceptance lottery (68.7 % vs 84.9 %), not window 8. CUDA0 disk -2.0 %, CUDA1 **+5.7 %** (the duplicate-read cost, inside the +8 % bound). Serialization was the remaining carrier of the *wall*; the disk bytes were already won by the pin |
 | 6 | divergence / boot-cache / fault | **clean on all three.** 5/5 probes identical within the boot, max boot-cache delta **1,092 MiB (O0 vs R0; R0-R3 spread 229 MiB)**, 0 "Memory access fault", 0 "no room to copy expert", 0 refusals, min_avail 13.1-13.5 GiB and swap 3.05 GiB flat on every leg |
 
 Net: **the cold-fill works end-to-end now.** The pin at the engine's own cap (-36 % disk, -21.5 % wall)
@@ -150,8 +150,10 @@ ramp table above already excludes that tail (c9 is the 12,816-token chunk on eve
 
 Three of the leg slices contain a **second `serve: prompt 144,423 tokens` line**: O0 (in its warm request),
 R2 and R3 (in their cold requests). It is not a client request. It is the host server's **reasoning-budget
-wrap-up continuation** (`serve/server.py` #123): the request runs with the config's `reasoning_effort: high`,
-the thinking hits the `answer_room` cap (512 of max_tokens 1024, #0.1.45 at server.py:5515), the host asks
+wrap-up continuation** of the **0.1.45 `answer_room` cap** (`serve/server.py:222` `ANSWER_ROOM_MIN_CAP =
+1024`, the cap at :6409-6415, the wrap-up at :6757; corrected 2026-11-29 from "server.py:5515", which is a
+`time.sleep(0.5)`, and from "#123", whose `reasoning_budget_tokens` path is 2000 against a 512 cap and so
+does not bind), the thinking hits that cap (512 of max_tokens 1024), the host asks
 the model to wrap up, and then issues a **second native generation inside the same API request** whose
 prompt is the first prompt plus the 530 thinking tokens: **143,893 + 530 = 144,423** (`144,405`/`143,888`
 reused + `18`/`535` read; the draft ring is rewound to 143,888 for it).
@@ -161,8 +163,20 @@ reused + `18`/`535` read; the draft ring is rewound to 143,888 for it).
 | O0 | warm | 0.34 | 3.90 | 4.24 | 0.07 | 19.75 | 15.51 |
 | R0 | cold | - | - | 0 | 0.09 | 389.67 | 389.67 |
 | R1 | cold | - | - | 0 | 0.09 | 366.15 | 366.15 |
-| R2 | cold | 9.83 | 6.86 | **16.69** | 3.44 | 306.01 | **289.32** |
+| R2 | cold | 9.83 | 6.86 | **20.00** (16.69 + its 3.32 park) | 0.118 | 306.01 | **286.00** |
 | R3 | cold | 0.36 | 4.57 | **4.93** | 0.12 | 265.93 | **261.00** |
+
+R3's event cost only 4.93 s because its prefix was already cached (0.36 s re-read); R2 had to re-read 535
+tokens at 54.4 tok/s (9.83 s). Both rounds' walls are **thinking walls** - production traffic that does not
+pin the thinking off pays this shape of cost.
+
+R2's cold slice carries **two** disk-park lines - the cold conversation's 3.3214 s and the event
+conversation's own 3.3165 s (144,700 tokens) - and only the first was counted at first, which is why the
+earlier residual read 3.44 s there and 0.12 s everywhere else. With both parks in: 267.746 + 14.818 +
+3.3214 + 3.3165 + 16.688 = 305.890 s against a wall of 306.008 s, residual **0.118 s**, matching every other
+leg. So the event costs **20.00 s**, and **R2 event-free is 286.0 s - R3 vs R2 is -8.74 % of wall** (not
+289.3 s / -9.8 %). An earlier draft claimed this was 'the same measurement counted either side of the
+residual'; it is not - the park is a distinct 3.3 s term of the event.
 
 It is a lottery, not a constant: it fires only when the thinking actually reaches 512 tokens, which is why
 R0 and R1 have none. The switch that removes it is the driver's, not the engine's: the parity body sent a
