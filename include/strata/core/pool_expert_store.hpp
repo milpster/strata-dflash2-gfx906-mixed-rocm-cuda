@@ -116,7 +116,11 @@ public:
     /// Bytes reserved for scratch (page-aligned, same pool).  Zero until open.
     /// Since the read-granularity fix this is a WHOLE blob plus one alignment
     /// page, not one page: one pread per expert instead of one per 4 KiB.
-    uint64_t scratch_bytes() const noexcept { return scratch_.valid() ? scratch_.size() : 0; }
+    uint64_t scratch_bytes() const noexcept {
+        uint64_t n = scratch_.valid() ? scratch_.size() : 0;
+        for (const PoolLease& s : scratch_ring_) n += s.valid() ? s.size() : 0;   // the read window is pool too
+        return n;
+    }
 
     /// Cache-only stats (metadata/payload geometry not in Pool stats).
     PoolExpertCache::Stats cache_stats() const noexcept { return cache_.stats(); }

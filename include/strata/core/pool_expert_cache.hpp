@@ -108,7 +108,8 @@ private:
         int64_t layer = 0;
         int64_t expert = 0;
         uint64_t requested_bytes = 0;
-        bool pinned = false;   // acquire_pinned only: pressure eviction skips it
+        bool pinned = false;      // acquire_pinned only: pressure eviction skips it
+        bool published = false;   // false while its read is still in flight (index_ may point at it)
         PoolLease lease;
     };
 

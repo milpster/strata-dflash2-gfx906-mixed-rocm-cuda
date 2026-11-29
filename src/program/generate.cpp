@@ -17045,7 +17045,7 @@ int main(int argc, char** argv) {
         if (managed_store && ram_budget_managed) {
             const auto cfill_env = [](const char* name, int64_t dflt) -> int64_t {
                 const char* v = std::getenv(name);
-                return (v != nullptr && v[0] != ' ') ? std::atoll(v) : dflt;
+                return (v != nullptr && v[0] != '\0') ? std::atoll(v) : dflt;
             };
             const int64_t cfill = cfill_env("STRATA_COLD_FILL", 0);
             if (cfill > 0) {
@@ -17074,7 +17074,16 @@ int main(int argc, char** argv) {
                 // Headroom: the fill trades decode room for prefill speed.  Leave STRATA_COLD_FILL_SLACK_MIB
                 // (2048) of usable pool free for request-time misses; STRATA_COLD_FILL_MAX_MIB caps further.
                 const strata::core::PoolExpertStore::Stats st = managed_store->stats();
-                const uint64_t slack_mib = (uint64_t) std::max<int64_t>(0, cfill_env("STRATA_COLD_FILL_SLACK_MIB", 2048));
+                // The slack is not a preference: the stager holds kCopyLeaseWindow (4) leases per thread
+                // across 32 threads, so a first post-fill miss needs ~342 MiB free or copy_blobs returns false
+                // and prefill.cpp's caller aborts the engine.  A requested slack below that floor is raised to
+                // it (and the effective value is printed); the pool being all-pinned is what makes free < blob
+                // fatal, and the fill is the thing that can pin it all.
+                const uint64_t transient_floor_mib =
+                    (uint64_t) ((4 * 32 * managed_store->blob_bytes(0) + (1u << 20) - 1) >> 20);
+                const uint64_t requested_slack_mib =
+                    (uint64_t) std::max<int64_t>(0, cfill_env("STRATA_COLD_FILL_SLACK_MIB", 2048));
+                const uint64_t slack_mib = std::max(requested_slack_mib, transient_floor_mib);
                 const uint64_t max_mib = (uint64_t) std::max<int64_t>(0, cfill_env("STRATA_COLD_FILL_MAX_MIB", 0));
                 uint64_t cap = st.usable_bytes > (slack_mib << 20) ? st.usable_bytes - (slack_mib << 20) : 0;
                 if (max_mib > 0) cap = std::min(cap, max_mib << 20);
@@ -17097,11 +17106,12 @@ int main(int argc, char** argv) {
                 const double cf_s = std::chrono::duration<double>(Clock::now() - cf_t0).count();
                 std::fprintf(stderr,
                              "strata generate: STRATA_COLD_FILL=%lld: streamed set %zu pairs (%lld VRAM-, %lld "
-                             "helper-resident excluded), cap %.2f of %.2f GiB usable (slack %llu MiB); filled %zu "
-                             "pairs = %.2f GiB in %.1f s (%zu refused, %zu skipped)%s\n",
+                             "helper-resident excluded), cap %.2f of %.2f GiB usable (slack %llu MiB, requested "
+                             "%llu, floor %llu); filled %zu pairs = %.2f GiB in %.1f s (%zu refused, %zu skipped)%s\n",
                              (long long) cfill, fl.size(), (long long) vid, (long long) hid,
                              (double) cap / 1073741824.0, (double) st.usable_bytes / 1073741824.0,
-                             (unsigned long long) slack_mib, ps.pinned,
+                             (unsigned long long) slack_mib, (unsigned long long) requested_slack_mib,
+                             (unsigned long long) transient_floor_mib, ps.pinned,
                              (double) ps.pinned_bytes / 1073741824.0, cf_s, ps.refused, ps.skipped,
                              cfill >= 2 ? "" : " (unpinned: the next chunk sweeps it)");
             }
