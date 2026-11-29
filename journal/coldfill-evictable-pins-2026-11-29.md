@@ -41,8 +41,13 @@ gfx906 (machine-facts configure, DFlash2 pair): build-906/strata sha256
 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf. ldd:
 libhipblas.so.2 -> /opt/rocm-6.1.0/lib, libamdhip64.so.6 -> /opt/rocm-6.1.0/lib,
 librocblas.so.4 -> /home/srcds/rocm-gfx906-xnack/lib (the expected set, no misbuild).
-CUDA side (build-cuda-check, sm86, shared files only): build-cuda-check/strata sha256
-381fa4c9e7203cf701ee1888f25dd75b624626251e763a3baab7484087264be1, strata-expert-helper rebuilt, 0 errors.
+CUDA side (build-cuda-check, sm86, shared files only): the **CUDA engine** build-cuda-check/strata
+sha256 381fa4c9e7203cf701ee1888f25dd75b624626251e763a3baab7484087264be1; the CUDA
+**strata-expert-helper** rebuilt in the same check is
+0fe065967c1ce6b9ae7c01c437e0a8f3b2fe912c7a24bd9002f8ef95007ef91f and was never promoted.
+(Corrected 2026-11-29: this line previously read "...381fa4c9..., strata-expert-helper rebuilt", which
+conflated the engine's digest with the helper's rebuild. The helper prod and every round-2/3 leg ran is
+9d16742d.)
 
 Both binaries carry the new boot line ("lent %.2f + ring %.2f + blob %.2f GiB reserved"), the arm label and the
 refusal dump string (checked with strings).
