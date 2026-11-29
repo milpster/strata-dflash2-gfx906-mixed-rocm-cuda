@@ -35,3 +35,12 @@ Only this README, `SHA256`, `SHA256SUMS` and `ROLLBACK.txt` are tracked.
 See `ROLLBACK.txt` in this directory: one boot to `run/champion-pin-20261129` +
 `prod-config-champion-20261129.json` (the verified predecessor), or to `run/champion-pin-20261128` +
 `prod-config-champion-20261128.json`. Both are untouched.
+
+## STATUS: NOT PROMOTED (2026-11-29 23:14 window)
+
+This pin was booted for the operator-confirmed re-pin and **failed the sanity row**: #879
+non-finite logits twice (prompt window at 143858, first decode window at 143864) on the
+thinking-off dec144k row, at a read rate in band (563.4 tok/s vs the champion's 566.7). The
+window rolled back to run/champion-pin-20261129 (sha 6bb8a506), which is what serves :8009.
+Do not boot this pin as champion until the #879 fault is understood. Record:
+bench/fault-va/out/seam-repin-2026-11-29.md
