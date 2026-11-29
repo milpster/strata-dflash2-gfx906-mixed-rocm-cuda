@@ -20,9 +20,11 @@ alternative can never be earned on card3. This script implements the proposal ve
   A.4 Verdicts: STARVED only under A.3. FED only when sclk<=1 FALLS >= 10 pp on both cards and
       mclk0 <= the prefill slice on both. Otherwise NOT SEPARATED (shares and contrast printed).
 
-Gates that still apply from the separating window: a decode slice under 60 samples, or a cold-read
-rate under 200 tok/s, withholds the classification (COVERAGE-LOW / SIGNATURE-BROKEN) and the
-series are printed anyway.
+Gates: a cold-read rate under 200 tok/s withholds the classification (SIGNATURE-BROKEN); a decode
+slice under 7 samples per card withholds it (COVERAGE-LOW); a slice of 7-59 samples is classified
+AND carries a caveat stating the per-sample weight. The old 60-sample whole-leg withhold is NOT the
+rule: a 58k/512-gen decode slice is 24-51 samples by construction, so withholding there hid the
+window's clock records instead of protecting them. The series are always printed.
 
 Inputs (all produced by this window's own scripts):
   --samples JSONL from sep_clk_sampler.py (1 Hz, card2 + card3)

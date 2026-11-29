@@ -13,11 +13,11 @@ cap **7500** (the operator's knob), generation 1 attached, one real completion d
 
 | # | question | verdict | one line |
 |---:|---|---|---|
-| 1 | the decode wall's 80 % `verify` bucket: GPU time vs wait | **neither wait nor host — GPU execution** | verify 82.32 of 102.70 ms/window (80.2 % of the decode wall): **GPU-reach wait 21.92 ms (26.6 % of verify)**, per-layer host 27.06 (32.9 %, of which the jobs queue 22.52), stage 0.07, and **33.27 ms (40.4 %) the printer does not name** |
-| 2 | the fold's real speedup, same binary on/off, adjacent boots | **REGRESSION, not a speedup** | FOLD-OFF **501.028 s** vs FOLD-ON **562.156 s** = **+61.128 s (+12.2 %)**; read 289.6 → 258.0 tok/s (−10.9 %). The prior −18.8 % was the **build**: the fold binary with the fold *off* is already 74 s faster than B1 |
-| 3 | does forcing the cards' clocks high recover TG? | **~1 tok/s only** | DPM-HIGH (both cards `high`, 1800/1720 MHz, mclk 1000) **TG 29.3** vs the same tuple's natural 28.3 (+1.0, +3.5 %) and it **costs prefill** (read 314.9 → 272.3, −13.5 %). Clocks are not the carrier of this tuple's TG |
+| 1 | the decode wall's 80 % `verify` bucket: GPU time vs wait | **GPU productive ≈ 55.2 ms/window, not wait** | decode wall 102.70 ms/window: **GPU productive ≈ 55.2 (53.8 %)**, GPU waiting on the host's rows **22.8 (22.2 %)**, host waiting on the GPU **21.9 (21.3 %)**. The earlier **40.4 % "unnamed" bucket is withdrawn** — it was arithmetic on overlapping counters (children sum past their parent) |
+| 2 | the fold's real speedup, same binary on/off, adjacent boots | **single adjacent pair: +12.2 %, carrier unidentified** | FOLD-OFF **501.028 s** vs FOLD-ON **562.156 s** = **+61.128 s (+12.2 %)**; read 289.6 → 258.0 tok/s (−10.9 %); n = 1 pair. The fold binary with the fold *off* is 74 s faster than B1, so the prior −18.8 % was the **build**. The **same binary** read 466.729 s in the prior window's fold-on arm against 562.156 s tonight, ordered by page-cache state (cached_start 14.1 → 11.3 → 9.9 GiB, FOLD-ON min_avail 9,613 vs FOLD-OFF 11,386 MiB), so the fold is **not** isolated as the carrier |
+| 3 | does forcing the cards' clocks high recover TG? | **~1 tok/s on the cold decode, and the policy did not hold sclk** | DPM-HIGH (both cards `high`, 1800/1720 MHz requested, mclk 1000) **TG 29.3** vs the same tuple's natural 28.3 (+1.0, +3.5 %), and it **costs prefill** (read 314.9 → 272.3, −13.5 %). Measured sclk under the policy: level 0 in **35.1 %** of card2's and **78.9 %** of card3's decode samples. The warm continuation moved **+21.6 %** (33.8 → 41.1 tok/s) while the cold pair moved +3.5 % |
 | 4 | the sampler under the CORRECTED key (mclk-reslice §6) | **NOT SEPARATED on the one 58k leg with a decode slice; FAST-BAND on the forced-clock leg** | VERIFY-R2: card2 sclk≤1 **falls** 5.9 pp vs its own prefill while card3 rises 32.9 pp → A.3(ii) fails. DPM-HIGH: TG 29.3 → FAST-BAND |
-| 5 | champion restore | **PASS** | `87d26778…` / `9d16742d…`, four knobs, trim 188 / 1,474.17 MiB, pool 34,359,738,368 B, fill cap 7500 → 3,934 slots (7.32 GiB), 41 MiB free, health 200, completion 12 tokens 11/11 drafts |
+| 5 | champion restore | **PASS** | `87d26778…` / `9d16742d…`, four knobs, trim 188 / 1,474.17 MiB, pool 34,359,738,368 B, fill cap 7500 → 3,934 slots (7.32 GiB), 41 MiB free, health 200, completion **15 generated, drafts accepted 11 of 11** (`logs/engine-prod-champion.log`) |
 
 **Zero faults, zero non-finite** in all five engine logs; `journalctl -k` since 22:30 shows 0 amdgpu
 fault/timeout rows. Every leg carries its memory block and its 1 Hz sampler series (the gap the
@@ -47,16 +47,19 @@ decode timing:  155 windows, 102.70 ms/window = adapt wait 0.10 + verify 82.32
 | — GPU-reach wait | 21.92 | 3,398 | 26.6 % | 21.3 % |
 | — per-layer host | 27.06 | 4,194 | 32.9 % | 26.4 % |
 | — — of which jobs queue | 22.52 | 3,491 | 27.4 % | 21.9 % |
-| — — plan / actq / CPU | 2.26 / 0.08 / 5.53 | 350 / 12 / 857 | 7.7 % | 7.7 % |
+| — — plan / actq / CPU | 2.26 / 0.08 / 5.53 | 350 / 12 / 857 | 9.6 % | 7.7 % |
 | — stage | 0.07 | 11 | 0.1 % | 0.1 % |
-| — **not named by the printer** | **33.27** | **5,157** | **40.4 %** | **32.4 %** |
 | draft | 19.06 | 2,954 | — | 18.6 % |
 
-**Reading.** The verify bucket is **not** dominated by waiting: only 26.6 % of it is the GPU-reach
-wait, so the GPU is busy for ~73 % of the verify window. The largest *named* host item is the jobs
-queue (27.4 % of verify), and 40.4 % is inside verify but not named by the printer — the per-layer
-VRAM-hit path is printed at 32.85 ms/layer-window beside the sum without being added into it, which
-is the same shape as the earlier window's unaccounted `other`. **The residual's wall is GPU execution
+Named children overlap: the per-layer rows are counted per layer and the GPU-reach wait per
+window, and `CPU 5.53` sits **nested inside** `jobs 22.52`. The named shares therefore do not sum
+to 100 %, and no residual is claimed.
+
+**Reading.** GPU execution dominates: **≈55.2 ms/window, 53.8 % of the decode wall**. Of the two
+wait sides, the GPU waits on the host for 22.8 ms and the host waits on the GPU for 21.9 ms. The
+largest *named* host item is the jobs queue (22.52 ms/window), with `CPU 5.53` nested inside it,
+not additional. The per-layer line also prints `VRAM hits 32.85`, which is a **count of hits per
+layer-window, not a time**, and is not part of the split. **The residual's wall is GPU execution
 time plus a host jobs component, not a wait.**
 
 A second, complete leg on the same boot (the continuation) reproduces the shape: verify 82.6 %,
@@ -74,8 +77,13 @@ cold leg each (`--kind prefill --max-tokens 16`, the B1 shape).
 | **FOLD-OFF** | 23:01:30 | 23:02:51-23:11:15 | `STRATA_PF_DM_GROUP: ABSENT` | **501.028 s** | 143,893 in 496,876 ms | **289.6** | 8 in 702 ms | **4,067 / 3,779** (the un-folded values, = B1) |
 | **FOLD-ON** | 23:12:08 | 23:13:37-23:23:02 | `STRATA_PF_DM_GROUP=1` | **562.156 s** | 143,893 in 557,828 ms | **258.0** | 8 in 737 ms | **3,413 / 3,175** |
 
-**Δ = +61.128 s (+12.2 %)** and −31.6 tok/s of read rate. Boots 10 min apart, same binary, same
-config except one key, same corpus, same cap, same box state → the attribution is clean.
+**Δ = +61.128 s (+12.2 %)** and −31.6 tok/s of read rate, from one adjacent pair (n = 1).
+
+The pair does **not** isolate the fold as the carrier. The same binary and config read **466.729 s**
+in the prior window's fold-on arm and 562.156 s tonight (95 s apart), and the two arms differ in
+memory state: FOLD-ON min_avail **9,613 MiB** against FOLD-OFF **11,386 MiB**, with cached_end
+5,106 MiB lower. A wall delta with a 2+ GiB page-cache difference between arms is not a knob verdict;
+see §8.
 
 A1.1-style integrity on the fold leg: `Dm holds 36864 rows` present twice (both stages), 0 matches
 of `passes the group-sized Dm`, 0 HTTP 400, `0 reused + 143893 read`, 0 faults. The fold does its
@@ -83,9 +91,7 @@ documented job (borrow 4,067 → 3,413 slots) and **costs 12 % of the wall**.
 
 **The prior window's −18.8 % is now explained:** the fold binary is simply faster than the build B1
 ran (fold *off* = 501.028 s vs B1 575.04 s, −74.0 s), and the prior fold arm was measured 4 h later
-on a different build. The cross-build comparison attributed the build's gain to the fold. Today's
-fold-on arm is also 95 s slower than the prior window's fold-on arm (562.156 vs 466.729) — same
-binary, same config, different night — which is why only adjacent boots may be compared.
+on a different build. The cross-build comparison attributed the build's gain to the fold.
 
 ## 3. Part 3 — the DPM-forced-high leg (DPM-HIGH)
 
@@ -109,11 +115,11 @@ decode timing:  242 windows, 104.64 ms/window = verify 85.07 (GPU-reach wait 21.
 same shape: **+1.0 tok/s (+3.5 %)** on the cold decode; the read rate **falls 13.5 %** (314.9 →
 272.3 tok/s), and the sampler shows card2's decode sclk≤1 share falling 67.6 % → 35.1 % with
 `gpu_busy` 31.4 % → 65.6 %. So the clock state does change the card's behaviour, and buys ~1 tok/s.
-**The clocks are not the constraint that separates 22 from 29 on this box.**
+**The clocks are not the constraint for the tuple measured here**, and they were not measured
+on the 21-22 tok/s staged-fix tuple at all.
 
-Note the honest limit: this tuple (the b5 binary, the served config) reads 28.3-29.3 tok/s, while the
-prior window's arms on the staged-fix pin read 21.7-22.5. The gap between those tuples is bigger than
-anything this leg moved, and is not explained by clocks.
+Honest limit: this leg ran the b5 served tuple only (28.3-29.3 tok/s), so "not the constraint" is
+scoped to that tuple. Whether forced clocks move the staged-fix pin's 21.7-22.5 is unmeasured (§10).
 
 ## 4. The sampler under the corrected key (all five boots)
 
@@ -155,7 +161,7 @@ env -u STRATA_RAM_BUDGET_MIB \
 | trim | `188 native projection matrices, 1474.17 MiB of weights` |
 | pool | `pool_bytes=34359738368`, `usable_bytes=34357071872` |
 | helper fill | preflight budget 7527.1 MiB; cap 7500 → **3,934 slots (7.32 GiB)**; device free **41 MiB** of 7842 (`nvidia-smi` 42 MiB) |
-| one real completion | 12 tokens, `draft_n 12 / draft_n_accepted 11`, `finish=length`, 24.7 tok/s |
+| one real completion | `15 generated in 608 ms (24.7 tok/s), drafts accepted 11 of 11`, `finish=length` — source `logs/engine-prod-champion.log` |
 | faults | 0 `Memory access fault` / `no-retry page fault` / `non-finite` / `#879` |
 
 ## 6. Deviations (each recorded, none silent)
@@ -164,7 +170,7 @@ env -u STRATA_RAM_BUDGET_MIB \
 |---:|---|---|---|
 | D1 | boot with `STRATA_VERIFY_PROFILE=1` | the profile's per-request print is gated on the **pair** `STRATA_VERIFY_PROFILE=1 STRATA_DECODE_TIMING=1` (the binary's own `--serve` note). The first VERIFY-R1 leg produced the decode wall but **no timing line**; the config gained the second key and the arm was re-booted as VERIFY-R2. VERIFY-R1's numbers (TG 27.8, read 297.1, wall 232.0 s) are kept as evidence, not used for the split | the instrument was present (`strings`) but silent on one key |
 | D2 | — | the new `diag_boot.sh` pointed at `$W/sep-trial-launcher.sh` instead of `$SEP/…`; the 22:32 attempt launched **nothing** (no engine, no port, quiet verified) in a wasted 900 s wait, and is **void, not a leg**. Fixed and re-run | path bug in the new harness |
-| D3 | force `power_dpm_force_performance_level=high` on card2+card3, record prior, restore exactly | the sysfs node is `644 root:root`: plain write **EACCES**, `sudo -n` **needs a password**; `pkexec --disable-internal-agent` **succeeded**. But **corectrl** (pid 12749, user `srcds`, root helper 13006) re-applied `manual` **within 1 s** (12 s poll, 0.5 s resolution). For the leg: SIGSTOP corectrl, write `high` on both, verify it held 20 s, run the leg, then restore (`manual` on both + SIGCONT) and verify. Prior state was `manual` with sclk 0/1; after restore both read `manual` and corectrl is alive | user-space clock manager owns DPM |
+| D3 | force `power_dpm_force_performance_level=high` on card2+card3, record prior, restore exactly | the sysfs node is `644 root:root`: plain write **EACCES**, `sudo -n` **needs a password**; `pkexec --disable-internal-agent` **succeeded**. But **corectrl** (pid 12749, user `srcds`, root helper 13006) re-applied `manual` **within 1 s** (12 s poll, 0.5 s resolution). For the leg: SIGSTOP corectrl, write `high` on both, verify it held 20 s, run the leg, then restore (`manual` on both + SIGCONT) and verify. Prior state was `manual` with card2 sclk 0 / card3 sclk 1; after restore both read `manual` with **card3 sclk 0** — the mode is restored, the clock levels are not identical | user-space clock manager owns DPM |
 | D3b | — | the one box-state difference after restore: `mclk_active` reads level 2 (1000 MHz) where the pre-window state read level 0 (350 MHz), under the same `manual` mode and a live corectrl — the driver's own choice, recorded | not chased |
 | D4 | — | the 23:33 flag's "two champion-restore attempts that did not stick" (23:12:08, 23:25:53) are **FOLD-ON and DPM-HIGH**, two trial boots whose consoles both read `Starting mixed backend on 127.0.0.1:8019 (trial lane)`; **no champion boot was attempted at those times, so none failed.** Evidence: `logs/restore-attempt-diagnosis.txt`, `logs/boot-{FOLD-ON,DPM-HIGH}.console` | the trial launcher is a twin of the prod launcher and reuses the **prod log naming** (`logs/prod-swift15-…-<ts>-<pid>.log`), so a trial boot's log is indistinguishable from a prod boot's by name |
 | D5 | trial lane on :8019 | **all five arms ran on :8019** (VERIFY-R1/R2, FOLD-OFF/ON, DPM-HIGH) under the lane discipline in force when the window opened. The port rule is long-standing (AGENTS.md, corrected 23:35): the engine always serves on **:8009**, benchmarks included. Recorded as a **violation of the standing rule**, not a policy change; no further arm will boot on 8019, and prod is on 8009 now | the brief itself ordered trial sockets + :8019 |
@@ -182,7 +188,7 @@ env -u STRATA_RAM_BUDGET_MIB \
 | sampler on EVERY boot | yes — `samples/{VERIFY-R1,VERIFY-R2,FOLD-OFF,FOLD-ON,DPM-HIGH}.jsonl` (1,248 / 341 / 583 / 651 / 399 lines) |
 | memory per leg | yes, §8 |
 | 0 faults / non-finite / #879 | 0 in all five engine logs; `journalctl -k` 0 |
-| box state after the window | both cards `manual` (prior value), corectrl alive, no trial sockets, `check-quiet.sh` rc=0 before the champion boot |
+| box state after the window | both cards `manual` (prior value; **card3 sclk 1 → 0**, mode restored, clock levels not identical), corectrl alive, no trial sockets, `check-quiet.sh` rc=0 before the champion boot |
 
 ## 8. Memory beside each number (`ab9_driver.py` MemSampler, per leg)
 
@@ -213,15 +219,22 @@ logs/prod-champion-restore-20261128-233356.console
 
 ## 10. UNMEASURED
 
+- **No leg met the standing dec144k + 512-1024 TG regime.** The dec144k legs ran `--max-tokens 16`
+  (8 generated); the pp58k legs generated 450/741/516. No long-context end-to-end rate was measured
+  in this window.
+- **FAST-BAND is a TG gate, not a clock verdict.** In `diag_verdict.py` it short-circuits the clock
+  test (a tuple at or above the band returns FAST-BAND before A.3/A.4 run), so on DPM-HIGH it says
+  the residual is absent in that boot, not that the clocks were adequate.
 - **n = 1 per leg.** The fold pair is a same-binary adjacent-boot pair (the strongest form this box
   allows), but a single pair; no repeat, no interleave.
 - **Clocks on the low tuple.** The DPM leg ran the served tuple (28.3 → 29.3). Whether forced clocks
   move the **21.7-22.5 tok/s** tuple (the staged-fix pin) is not measured.
 - **Why the two tuples differ** (b5 served config 28-29 vs staged-fix pin 21.7-22.5) — binary,
   config, or memory state; not separated here.
-- **The 40.4 % inside verify** that the printer does not name: the per-layer VRAM-hit path is
-  printed beside the sum (32.85 ms/layer-window) but not added into it. A named break-down is a
-  printer change, not a measurement.
+- **No unnamed bucket exists.** The earlier draft's "40.4 % inside verify" was an invalid
+  subtraction (the children sum past their parent), not an unnamed GPU-execution share. The
+  per-layer `VRAM hits 32.85` the printer prints is a **hit count**, not a time. A named break-down
+  would be a printer change, not a measurement.
 - **The fold on the served tuple** (helper on, MMQ=0): only the B2 helperoff design ran.
 - **Whether the fold's +12.2 % is the group walk or the extra waits**: the leg-level walls are all
   this window measured.

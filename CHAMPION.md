@@ -38,8 +38,8 @@ real completion (16 tokens, drafts 12/12), the dec144k served-tuple tg read **29
 report §3.2), 0 faults, 0 non-finite/#879. Memory block: max_rss 37,587 / min_avail 9,155 /
 max_swap 3,629 MiB; VRAM 16,271 + 16,361 + 7,313 MiB.
 
-The trim is promoted for its measured prefill/residency gain (+26.55 tok/s cold read at 58k, 188 vs
-301 matrices, 1,474 vs 2,332 MiB) and the secondary decode rows (+4.6 at 58k, +5.75 at the 144k
+The trim is promoted for its measured prefill/residency gain (+26.55 tok/s cold read at **144k**
+(+38.6 at 58k, n=1), 188 vs 301 matrices, 1,474 vs 2,332 MiB) and the secondary decode rows (+4.6 at 58k, +5.75 at the 144k
 continuation), with the honest caveat: its completion parity is unverified (T's replies differed from
 C's; temperature-0 non-reproducibility) and its primary dec144k row is below resolution (+1.0 inside
 a 5.1 spread). The anchor stays OFF (the W2 parity verdict OPEN). The two fault-fix gates are
