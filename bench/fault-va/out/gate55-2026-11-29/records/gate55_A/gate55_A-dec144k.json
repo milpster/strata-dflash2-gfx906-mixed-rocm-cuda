@@ -1,0 +1,62 @@
+{
+ "arm": "gate55_A",
+ "leg": "dec144k",
+ "kind": "tg",
+ "ctx": 796618,
+ "max_tokens": 512,
+ "ts": 1795919345.319,
+ "walls": [
+  503.818,
+  16.001
+ ],
+ "wall_s": 519.823,
+ "content_from": "content",
+ "prompt_bytes": 796618,
+ "prompt_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 503.818,
+   "content_from": "content",
+   "response_sha256": "2205e8a92f08ab96229926174a11221ac17bf0a1cbbaae5dc57a6f5ed50b83bd",
+   "elog_start": 11934,
+   "elog_end": 31834,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  },
+  {
+   "index": 1,
+   "wall_s": 16.001,
+   "content_from": "content",
+   "response_sha256": "a04353c2a097fa730cb2d66b5d3ddb177b43d8296bf87f4aa6e432e5eaf97f46",
+   "elog_start": 31834,
+   "elog_end": 33534,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  }
+ ],
+ "sha256": "a04353c2a097fa730cb2d66b5d3ddb177b43d8296bf87f4aa6e432e5eaf97f46",
+ "elog": "/mnt/srcds/Strata/bench/fault-va/out/gate55-2026-11-29/logs/gate55_base.engine.log",
+ "elog_start": 11934,
+ "elog_end": 33534,
+ "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-031858-3578380-helper.log",
+ "hlog_start": 1784,
+ "hlog_end": 1784,
+ "mem": {
+  "engine_pid": 3580603,
+  "cached_start_mib": 12308,
+  "cached_end_mib": 4637,
+  "max_rss_mib": 37137,
+  "min_avail_mib": 12616,
+  "max_swap_used_mib": 2601,
+  "max_vram_mib": {
+   "card3": 16240,
+   "card4": 425,
+   "card2": 16349,
+   "nvidia0": 7775
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/champion-pin-20261128/strata-engine",
+ "engine_sha256": "87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4",
+ "engine_identity_reason": null
+}

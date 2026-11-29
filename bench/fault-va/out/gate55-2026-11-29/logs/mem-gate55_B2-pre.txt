@@ -1,0 +1,1 @@
+cached_before_B2=4652 MiB (page cache preserved across the restart)

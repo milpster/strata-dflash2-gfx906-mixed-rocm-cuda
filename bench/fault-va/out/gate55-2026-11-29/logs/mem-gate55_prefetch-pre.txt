@@ -1,0 +1,1 @@
+=== gate55_prefetch boot 2026-11-29T03:58:44+01:00 swappiness=1 cached_start_mib=12484 min_avail=54577 swap_used=2601

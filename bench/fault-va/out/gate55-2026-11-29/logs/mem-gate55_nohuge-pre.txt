@@ -1,0 +1,2 @@
+=== gate55_nohuge boot 2026-11-29T03:45:17+01:00 swappiness=1 cached_start_mib=11434 min_avail=54571 swap_used=2601
+leg A boot-start for the pair: cached_start_mib=24076 min_avail=54471 swap_used=2601 (03:18:58)
