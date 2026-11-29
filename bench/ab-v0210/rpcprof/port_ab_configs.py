@@ -122,6 +122,30 @@ VARIANTS = {
         "note": "the port engine's stage-weight trimming turned off: a declared argv difference, "
                 "not a speed lever",
     },
+    # The optimisation plan's W6 (the loan: P4c, then P4a, then P4e) is a DIAGNOSTIC window - 2-3
+    # cold 58k reads on the staged engine - and P4a's Dm-group fold REFUSES to run a chunk with the
+    # prompt helper or the CPU share active (prefill.cpp:3764-3767, "cannot run with the peer GPU,
+    # the prompt helper or the CPU share"). The promoted prod tuple carries BOTH
+    # (STRATA_PREFILL_HELPER=1, STRATA_PREFILL_CPU_SHARE=auto), so a W6 boot on the prod tuple
+    # refuses every chunk and measures nothing (oracle finding F2, batch 3).
+    #
+    # This variant is that window's declared serving shape: the prompt helper and the CPU share
+    # BOTH off, so the Dm-group path is reachable. It is NOT prod-comparable and NOT a claim
+    # config - it adds no arm, no rate and no pin; the only consumer is W6's
+    # STRATA_PF_DM_GROUP=1 + STRATA_PREFILL_DUMP_R bit-check legs, whose output is the fold's
+    # row-bit parity, never a speed. Nothing binds it to a window's config_variant here (a bound
+    # variant re-pins that window's prepared configs); a runner selects it per boot
+    # (port_ab_configs.py --variant helperoff, and diag_boot.sh --variant helperoff).
+    "helperoff": {
+        "env": {"STRATA_PREFILL_HELPER": "0", "STRATA_PREFILL_CPU_SHARE": "0"},
+        "claim_note": " replaced the prod serving shape's prompt helper and CPU share with BOTH "
+                      "OFF (the W6 Dm-group bit-check shape: a different serving shape, NOT "
+                      "prod-comparable and NOT the claim config)",
+        "note": "NOT prod-comparable: the prompt helper and the CPU share are off, which is what "
+                "P4a's Dm-group fold needs to run at all. Exists for W6's (the loan) "
+                "STRATA_PF_DM_GROUP=1 + STRATA_PREFILL_DUMP_R bit-check legs; those two knobs "
+                "belong to the leg's own env, not to this variant",
+    },
 }
 
 # Bare engine flags a variant may add (no value follows them). Listed so check_tuple can forbid
@@ -264,6 +288,26 @@ DIAGNOSTIC_TRIAL_NOTE = {
 }
 
 
+def variant_note(variant):
+    """The trial-note clause a config carries for the variant it was derived with.
+
+    The values the variant moves are printed (env and args included), and the sentence after
+    them says what that shape MEANS to a reader of the manifest: prodshape is prod's own serving
+    shape, every other variant is its window's one declared difference. A variant that names a
+    "claim_note" replaces that sentence, because a shape that is not prod-comparable at all (W6's
+    helperoff: the prompt helper and the CPU share off) must say so in the config itself, not
+    only in a comment beside the table.
+    """
+    overlay = VARIANTS[variant]
+    shown = str({k: v for k, v in overlay.items() if k not in ("note", "claim_note")})
+    tail = overlay.get("claim_note")
+    if tail is None:
+        tail = (" replaced the claim values (prod serving shape, NOT the claim config)"
+                if variant == "prodshape" else
+                " is the window's one declared difference (NOT the claim config)")
+    return "; CONFIG VARIANT " + variant + ": " + shown + tail
+
+
 def diagnostic_trial_note(window):
     """The one trial-note sentence a diagnostic-env window adds ("" for every other window).
 
@@ -332,7 +376,10 @@ def derive(arm, *, window, rep, out, port=None, base_override=None, boot=None,
     if variant is not None:
         overlay = VARIANTS[variant]
         for key, value in overlay.items():
-            if key in ("note", "args_add"):
+            # "note"/"claim_note" are prose and "env"/"args_add" are not top-level config keys:
+            # setting cfg["env"] here would REPLACE the adopted env map instead of adding to it,
+            # which is how a variant would silently drop the pool fix and every other key.
+            if key in ("note", "claim_note", "args_add", "env"):
                 continue
             old = cfg.get(key)
             if old != value:
@@ -417,6 +464,28 @@ def derive(arm, *, window, rep, out, port=None, base_override=None, boot=None,
             deltas.append({"field": "env/" + key, "from": have, "to": str(value),
                            "kind": "instrument"})
         env[key] = str(value)
+
+    # 4c. the VARIANT's own env (W6's "helperoff": the prompt helper and the CPU share off, the
+    #     one serving shape P4a's Dm-group fold can run in). It is applied after the window's
+    #     diagnostic env so a variant can never be silently overridden by a window table, and
+    #     every key it moves is recorded as a "variant" delta - the config proves of itself which
+    #     serving shape it is, exactly as a variant's config keys do. A key the window also names
+    #     with a different value is a refused derivation, not a silent override.
+    if variant is not None:
+        overlay_env = VARIANTS[variant].get("env") or {}
+        clash = {k for k, v in overlay_env.items()
+                 if k in (C.window_env(window) if window in C.WINDOWS else {})
+                 and str(C.window_env(window)[k]) != str(v)}
+        if clash:
+            raise SystemExit("variant " + variant + " and window " + str(window)
+                             + " both name env " + ", ".join(sorted(clash))
+                             + " with different values: refusing a boot that says two things")
+        for key, value in overlay_env.items():
+            have = env.get(key)
+            if str(have) != str(value):
+                deltas.append({"field": "env/" + key, "from": have, "to": str(value),
+                               "kind": "variant"})
+            env[key] = str(value)
     cfg["env"] = env
 
     # 5. harness-owned paths (the boot group is part of the key: W2-A-dec-r1 / W2-A-sht-r1)
@@ -447,12 +516,7 @@ def derive(arm, *, window, rep, out, port=None, base_override=None, boot=None,
                          + ", dflash-block " + str(TUPLE["dflash_block"]) + ", layer-split "
                          + str(TUPLE["layer_split"]) + ", helper slots " + str(TUPLE["helper_slots"])
                          + "); engine arm " + arm
-                         + (("; CONFIG VARIANT " + variant + ": " + str({k: v for k, v in
-                             VARIANTS[variant].items() if k != "note"})
-                             + (" replaced the claim values (prod serving shape, NOT the claim "
-                                "config)" if variant == "prodshape" else
-                                " is the window's one declared difference (NOT the claim "
-                                "config)")) if variant else "")
+                         + (variant_note(variant) if variant else "")
                          + diagnostic_trial_note(window)
                          + "; fresh cache dir; trial sockets. Generated by "
                          "port_ab_configs.py - do not hand-edit.")

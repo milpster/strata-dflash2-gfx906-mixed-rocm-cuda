@@ -161,7 +161,7 @@ def prepare_configs(out):
                 # the exact keys this config does NOT take from the claim tuple, so a reader of
                 # the manifest sees the serving-shape delta without diffing two configs
                 entry["variant_overrides"] = {k: v for k, v in pc.VARIANTS[variant].items()
-                                              if k != "note"}
+                                              if k not in ("note", "claim_note")}
                 entry["claim_config_note"] = ("NOT the claim config: this boot measures the "
                                               + variant + " serving shape")
             if row.get("server_arm"):
@@ -273,7 +273,7 @@ def leg_section(out, window):
         if variant:
             gates.append("config variant " + variant + " ("
                          + json.dumps({k: v for k, v in pc.VARIANTS[variant].items()
-                                       if k != "note"}, sort_keys=True)
+                                       if k not in ("note", "claim_note")}, sort_keys=True)
                          + "): the booted config MUST carry it and the request MUST be sent "
                          + "with " + template["file"] + " - this boot is NOT the claim shape")
         env_extra = C.window_env(window)
@@ -658,9 +658,13 @@ def verify():
                 # because nothing changed - check_tuple above already proves the value it holds.
                 seen = {d.get("field") for d in row["deltas"] if d.get("kind") == "variant"}
                 want = {k for k, v in pc.VARIANTS[variant].items()
-                        if k not in ("note", "args_add") and v != pc.TUPLE.get(k)}
+                        if k not in ("note", "claim_note", "args_add", "env")
+                        and v != pc.TUPLE.get(k)}
                 # a variant's bare engine flag is recorded per argv entry, not as a config key
                 want |= {"args/" + f for f in pc.VARIANTS[variant].get("args_add") or []}
+                # a variant's own env is recorded per env key (W6's helperoff: the prompt helper
+                # and the CPU share off), never as the dict key "env"
+                want |= {"env/" + k for k in pc.VARIANTS[variant].get("env") or {}}
                 if seen != want:
                     problems.append(key + ": variant delta set " + str(sorted(seen))
                                     + " != the keys the variant actually moves " + str(sorted(want)))

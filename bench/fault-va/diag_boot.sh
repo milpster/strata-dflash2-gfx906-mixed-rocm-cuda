@@ -102,6 +102,12 @@ ROCM_LIB=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib
 WINDOW=W8
 GROUP=pp
 REP=0
+# The serving-shape variant this diagnostic derives its config with (port_ab_configs.VARIANTS).
+# Empty = the window's own shape. A named variant is the ONLY way a diagnostic boot carries a
+# serving shape that differs from the window's (W6's helperoff: the prompt helper and the CPU
+# share off, so P4a's Dm-group fold can run at all). It is not a --set-env key: the variant moves
+# a SET of config envs at once and its trial_note says so, while --set-env moves one key visibly.
+VARIANT=
 PORT=8009
 STAGE_CPUS=3,5,7,9,11,13,15
 
@@ -115,10 +121,10 @@ GUARD=on
 SELFTEST=0
 HEALTH_TIMEOUT=1800
 SETENV=()
-SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_REFILL_BLOCKING STRATA_PREFILL_TIMING STRATA_ENGINE_SPANS"
+SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_REFILL_BLOCKING STRATA_PREFILL_TIMING STRATA_ENGINE_SPANS STRATA_GEN_ANCHOR"
 # Every engine knob this harness may set.  The launch strips ALL of them, so the caller's
 # environment can never supply one; the config's env (what --set-env writes) is the only route.
-KNOB_LIST="STRATA_REFILL_BLOCKING AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_RAM_BUDGET_MIB STRATA_POOL_NOHUGEPAGE"
+KNOB_LIST="STRATA_REFILL_BLOCKING AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_RAM_BUDGET_MIB STRATA_POOL_NOHUGEPAGE STRATA_GEN_ANCHOR"
 SANCTIONED=""
 CHECK_LOGS=0
 FIXTURE_EXIT=''
@@ -179,6 +185,10 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
   --corpus-name NAME   corpus name prefix for --corpus-dir ([A-Za-z0-9_-]+).
   --corpus-ctx N       corpus size in bytes, used in the file name and the driver's --ctx
                        (default 323200: the frozen 58k diagnostic shape).
+  --variant NAME       derive the config with a named serving-shape variant from
+                       port_ab_configs.VARIANTS (W6's Dm-group bit-check legs: helperoff = the
+                       prompt helper and the CPU share BOTH off; NOT prod-comparable). Today:
+                       helperoff, prodshape, notrim. Empty = the window's own shape.
   --set-env KEY=VALUE  allowlisted engine env override for the config, repeatable. Allowlist:
                        STRATA_RAM_BUDGET_MIB (integer MiB), AMD_SERIALIZE_KERNEL and
                        AMD_SERIALIZE_COPY (0..3), STRATA_REFILL_BLOCKING (only 1: the engine
@@ -237,6 +247,9 @@ while (($#)); do
     --set-env)
       (($# >= 2)) || { printf '%s\n' '--set-env needs KEY=VALUE' >&2; exit 2; }
       SETENV+=("$2"); shift 2 ;;
+    --variant)
+      (($# >= 2)) || { printf '%s\n' '--variant needs a name from port_ab_configs.VARIANTS' >&2; exit 2; }
+      VARIANT=$2; shift 2 ;;
     --selftest) SELFTEST=1; shift ;;
     --check-logs) CHECK_LOGS=1; shift ;;
     --fixture-exit)
@@ -308,6 +321,15 @@ for kv in "${SETENV[@]}"; do
     STRATA_PREFILL_TIMING|STRATA_ENGINE_SPANS)
       if [[ $sval != 1 ]]; then
         printf 'REFUSING: --set-env %s=%s is not accepted: the engine reads %s BY PRESENCE (std::getenv != nullptr, src/prefill/prefill.cpp), so 0 would turn it on too. Use exactly =1, or omit it.\n'           "$skey" "$sval" "$skey" >&2
+        exit 2
+      fi ;;
+    # The P1 gen-end anchor (conv_cache.hpp gen_anchor_on) is TRUTHY-ONLY: unset/empty/0/garbage
+    # are off and any truthy value binds, so both 0 and 1 are accepted here - 0 is how a control
+    # boot proves the window is the anchor's and not another env's. Anything else is refused
+    # rather than passed through, because "STRATA_GEN_ANCHOR=yes" would bind silently.
+    STRATA_GEN_ANCHOR)
+      if [[ $sval != 0 && $sval != 1 ]]; then
+        printf 'REFUSING: --set-env %s=%s is not accepted: the knob is truthy-only (unset/empty/0 off, any truthy value on), so use exactly 1 (anchor on) or 0 (anchor off as the control), never a word.\n' "$skey" "$sval" >&2
         exit 2
       fi ;;
     STRATA_REFILL_BLOCKING)
@@ -1444,7 +1466,10 @@ write_plan_helper || die 1 "could not write $PLAN_PY"
 
 # ---------------------------------------------------------------- config: derive, then patch
 say "deriving $KEY into $DIAG/configs"
+variant_args=()
+[ -n "$VARIANT" ] && variant_args=(--variant "$VARIANT")
 "$PY" "$CFG_CLI" --arm "$ARM" --window "$WINDOW" --rep "$REP" --out-dir "$DIAG" --write \
+  "${variant_args[@]}" \
   || die 1 "port_ab_configs.py refused the derivation of $KEY"
 cp -f "$CFG" "$DERIVED" || die 1 "could not keep the derived config at $DERIVED"
 say "config diff (derived -> patched):"
