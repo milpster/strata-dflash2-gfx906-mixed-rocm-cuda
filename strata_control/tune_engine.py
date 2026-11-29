@@ -98,7 +98,10 @@ class EngineMeasurement:
 
 # --------------------------------------------------------------------------- parsing
 
-_READY = re.compile(r"^READY\s+(\d+)\s+(\S+)\s*$")
+# One or more flag-shaped trailing tokens are allowed: "READY <ctx> stop", "READY <ctx> stop keep" (#8877)
+# and "READY <ctx> stop multi=8" (the parallel engine).  The context and at least one flag are still required,
+# and a flag must start with a letter, so a truncated or garbage line is still an error.
+_READY = re.compile(r"^READY\s+(\d+)\s+([A-Za-z][\w=.-]*)(?:\s+[A-Za-z][\w=.-]*)*\s*$")
 _PP = re.compile(r"^PP\s+(\d+)\s+(\d+)\s+([\d.]+)(?:\s+([\d.]+))?\s*$")
 _DONE = re.compile(r"^DONE\s+(.*)$")
 _TOKEN = re.compile(r"^T\s+(\d+)\s*$")

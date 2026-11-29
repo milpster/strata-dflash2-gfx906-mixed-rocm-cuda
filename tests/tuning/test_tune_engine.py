@@ -59,9 +59,22 @@ class TestReadyAndPP(unittest.TestCase):
     def test_ready_carries_the_context(self):
         self.assertEqual(te.parse_ready("READY 32768 stop"), 32768)
 
+    def test_ready_tolerates_trailing_flags(self):
+        """#8877: the answer_room seam advertises "keep"; the parallel engine advertises multi=N.  Neither may
+        make `strata tune` refuse a rebuilt engine."""
+        for line in ("READY 32768 stop keep", "READY 65536 stop multi=8", "READY 4096 stop keep multi=2"):
+            with self.subTest(line=line):
+                self.assertEqual(te.parse_ready(line), int(line.split()[1]))
+
     def test_a_ready_without_a_context_is_an_error(self):
         with self.assertRaises(te.MeasurementError):
             te.parse_ready("READY")
+
+    def test_a_ready_with_garbage_after_the_context_is_still_an_error(self):
+        for bad in ("READY 32768", "READY 32768 !!", "READY 32768 stop -x", "READY stop keep"):
+            with self.subTest(line=bad):
+                with self.assertRaises(te.MeasurementError):
+                    te.parse_ready(bad)
 
     def test_pp_with_and_without_the_rate(self):
         a = te.parse_pp("PP 1024 4096 800.0 1280.0")

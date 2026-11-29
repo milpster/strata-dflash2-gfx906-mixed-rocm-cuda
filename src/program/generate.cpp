@@ -23976,29 +23976,24 @@ int main(int argc, char** argv) {
                 live_imgs = imgs_below(req_imgs, (int64_t) live.size());
                 live_ok = o.prompt_cache > 0 && req_ckpt;   // ckpt=0: nothing to continue or park (#830)
                 if (nf_hit) live_ok = false;   // #879 (the next request's start drops the rest)
-            } else if (!nf_hit && pp_exact && pp_reached > 0 && o.prompt_cache > 0 && req_ckpt &&
-                       pp_reached <= (int64_t) cur.size()) {
-                if (stop_keep.load() && produced_n > 0 && (int64_t) consumed.size() > pp_reached) {
-                    // The answer_room seam: the server stopped this request on purpose and re-issues it with the
-                    // same conversation plus the wrap-up, so the generated tail it already emitted is this
-                    // conversation's live session.  Keeping the verifier's committed frontier makes the
-                    // continuation resume from here and read only the wrap-up, not a turn-boundary checkpoint.
-                    live.swap(consumed);
-                    gen_committed = (int64_t) live.size();
-                    live_imgs = imgs_below(req_imgs, (int64_t) live.size());
-                    live_ok = true;
+                if (stop_keep.load() && produced_n > 0) {
+                    // The answer_room seam: the server sent "STOP keep" to re-issue this conversation with the
+                    // wrap-up.  A stop during decode ends HERE, not in the cancelled branch, so `live` above is
+                    // already the committed frontier the continuation resumes from; this line is the seam's
+                    // confirmation.  The tail is kept by the normal end-of-request swap, not a special branch.
                     std::fprintf(stderr, "strata serve: continuation stop keeps the generated tail live: %lld tokens\n",
                                  (long long) live.size());
-                } else {
-                    // #1620: stopped between two windows (or before the first token was read): the session is exactly at
-                    // pp_reached, so it stays the live conversation - the next request continues from it or parks it.
-                    // Without this a cancelled request that had restored a parked conversation dropped it.
-                    live.assign(cur.begin(), cur.begin() + pp_reached);
-                    live_imgs = imgs_below(req_imgs, pp_reached);
-                    live_ok = true;
-                    std::fprintf(stderr, "strata serve: cancelled request keeps its conversation: %lld tokens live\n",
-                                 (long long) pp_reached);
                 }
+            } else if (!nf_hit && pp_exact && pp_reached > 0 && o.prompt_cache > 0 && req_ckpt &&
+                       pp_reached <= (int64_t) cur.size()) {
+                // #1620: stopped between two windows (or before the first token was read): the session is exactly at
+                // pp_reached, so it stays the live conversation - the next request continues from it or parks it.
+                // Without this a cancelled request that had restored a parked conversation dropped it.
+                live.assign(cur.begin(), cur.begin() + pp_reached);
+                live_imgs = imgs_below(req_imgs, pp_reached);
+                live_ok = true;
+                std::fprintf(stderr, "strata serve: cancelled request keeps its conversation: %lld tokens live\n",
+                             (long long) pp_reached);
             }
             // STRATA_GEN_ANCHOR=1 (round 13, default off): one checkpoint at T, the conversation's full
             // length, at this verified complete-request boundary - while the running state is still the live
