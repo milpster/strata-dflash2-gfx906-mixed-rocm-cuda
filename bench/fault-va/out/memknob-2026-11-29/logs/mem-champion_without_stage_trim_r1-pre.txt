@@ -1,0 +1,2 @@
+=== champion_without_stage_trim_r1 boot 2026-11-29T02:38:46+01:00 swappiness=1 cached_start_mib=7780 min_avail=54402 swap_used=2609
+swap_used_after=2605

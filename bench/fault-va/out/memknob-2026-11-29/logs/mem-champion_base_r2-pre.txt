@@ -1,0 +1,3 @@
+=== champion_base_r2 boot retry 2026-11-29T02:26:30+01:00 swappiness=1 cached_start_mib=37842 min_avail=51141 swap_used=2905
+first attempt at 02:20 refused: STRATA_PROD_WORK run/champion-pin-server does not exist; the config cwd is v0215 and the harness default is v0215
+swap_used_after=2610

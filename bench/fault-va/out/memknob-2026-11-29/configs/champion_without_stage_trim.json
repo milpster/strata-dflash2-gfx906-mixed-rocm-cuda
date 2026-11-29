@@ -126,7 +126,7 @@
     "/home/srcds/rocm-gfx906-xnack/lib",
     "/opt/rocm-6.1.0/lib"
   ],
-  "log": "/mnt/srcds/Strata/bench/fault-va/out/memknob-2026-11-29/logs/BASE.engine.log",
+  "log": "/mnt/srcds/Strata/bench/fault-va/out/memknob-2026-11-29/logs/NOTRIM.engine.log",
   "model_name": "swift-1.5-ud-iq3xxs-managed",
   "port": 8009,
   "reasoning_budget_tokens": 2000,

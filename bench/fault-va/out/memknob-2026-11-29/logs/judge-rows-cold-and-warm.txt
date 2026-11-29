@@ -16,3 +16,12 @@
 == champion_base_r1  wall_s=603.577  cached 9952->5403 MiB  min_avail 11169  max_swap 4823
    COLD req0 wall 574.969 s: read 267.9 tok/s (143893 read, 537174 ms); gen 31.3 tok/s (515 gen, 16457 ms); drafts 369/443; windows n/a (no DECODE_TIMING on this leg)  [RECOVERED: whole-file scan, record offsets 0/0]
    WARM req1 wall 28.603 s: read n/a; gen 25.4 tok/s (129 gen, 5078 ms); drafts 369/443; windows n/a (no DECODE_TIMING on this leg)  [RECOVERED: whole-file scan, record offsets 0/0]
+== champion_base_r2  wall_s=465.117  cached 11211->6696 MiB  min_avail 12254  max_swap 2825
+   COLD req0 wall 441.289 s: read 349.8 tok/s (143893 read, 411372 ms); gen 29.4 tok/s (512 gen, 17407 ms); drafts 320/503; windows 192 @ 90.66 ms/window, 2.67 tok/window, avg T 3.62
+   WARM req1 wall 23.824 s: read 23.2 tok/s (5 read, 216 ms); gen 33.4 tok/s (679 gen, 20325 ms); drafts 434/645; windows 245 @ 82.96 ms/window, 2.77 tok/window, avg T 3.63
+== champion_without_stage_trim_r1  wall_s=559.643  cached 10451->9124 MiB  min_avail 12523  max_swap 2609
+   COLD req0 wall 533.695 s: read 282.4 tok/s (143893 read, 509464 ms); gen 23.1 tok/s (481 gen, 20822 ms); drafts 318/477; windows 163 @ 127.74 ms/window, 2.95 tok/window, avg T 3.93
+   WARM req1 wall 25.944 s: read 21.2 tok/s (5 read, 236 ms); gen 30.9 tok/s (513 gen, 16605 ms); drafts 326/478; windows 187 @ 88.80 ms/window, 2.74 tok/window, avg T 3.56
+== champion_with_pool_nohugepage_r1  wall_s=582.733  cached 17180->11337 MiB  min_avail 12537  max_swap 2604
+   COLD req0 wall 559.592 s: read 274.9 tok/s (143893 read, 523427 ms); gen 32.9 tok/s (514 gen, 15626 ms); drafts 342/464; windows 172 @ 90.85 ms/window, 2.99 tok/window, avg T 3.70
+   WARM req1 wall 23.136 s: read 24.3 tok/s (5 read, 206 ms); gen 40.2 tok/s (512 gen, 12722 ms); drafts 375/448; windows 137 @ 92.86 ms/window, 3.74 tok/window, avg T 4.27

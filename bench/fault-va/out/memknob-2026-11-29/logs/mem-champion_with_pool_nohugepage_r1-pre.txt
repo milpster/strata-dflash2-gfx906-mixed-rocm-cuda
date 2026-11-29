@@ -1,0 +1,2 @@
+=== champion_with_pool_nohugepage_r1 boot 2026-11-29T02:51:38+01:00 swappiness=1 cached_start_mib=9185 min_avail=54682 swap_used=2605
+swap_used_after=2603

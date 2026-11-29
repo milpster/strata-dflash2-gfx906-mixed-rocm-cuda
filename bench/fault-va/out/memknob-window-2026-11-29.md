@@ -1,8 +1,10 @@
-# Memory-knob diagnostic window (2026-11-29) — INCOMPLETE
+# Memory-knob diagnostic window (2026-11-29)
 
-Status: **PAUSED at 01:42 by operator order 01:37** ("pause gpu exec until i give my word, after
-this leg completes"). Engine stopped, :8009 not serving. Held legs and the champion restore are
-listed in section 5 and are NOT cancelled.
+Status: **COMPLETE.** Paused 01:42-02:1x by operator order 01:37 ("pause gpu exec until i give my
+word, after this leg completes"); resumed at 02:2x on the operator's word ("gpus are your again")
+and the held legs ran in the order given: BASE r2, WITHOUT_STAGE_TRIM, WITH_POOL_NOHUGEPAGE, then
+the champion restore on fill 7500. Section 5 carries both the held/executed state and the incident
+record.
 
 Timeline (operator events folded in as they arrived):
 
@@ -14,6 +16,12 @@ Timeline (operator events folded in as they arrived):
 | 01:05 | operator regime: report cold AND warm TG/PP/turnaround per leg, standing |
 | 01:37 | operator: pause GPU execution after the running leg |
 | 01:42 | leg complete, engine stopped, :8009 down |
+| 01:55 | aborted readiness boot attempt (no --dry-run flag then); killed at 02:58, box clean — section 5 |
+| 02:1x | operator lifts the hold: "gpus are your again" |
+| 02:21 | BASE r2 boot attempt refused: STRATA_PROD_WORK pointed at a nonexistent dir; re-fired with the config's own cwd (v0215) |
+| 02:26-02:51 | BASE r2 leg, WITHOUT_STAGE_TRIM leg |
+| 02:51-03:04 | WITH_POOL_NOHUGEPAGE leg |
+| 03:05 | champion restored on fill 7500; identity + one completion verified |
 
 Regime: standing regime from the brief (dec144k cold, cap 1024 -> 512 gen, corpus
 dec144k.ctx796618.bin sha 65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0),
@@ -27,9 +35,12 @@ and its memory block.
 | 1 | out-of-the-box geometry as the fast era, before any operator change | **wall in the era's range, COLD decode below it** | FASTERA-r1 **wall 517.587 s** (era walls 504.740 / 505.246 / 528.307), cold gen **25.1** against the era band **33.7 / 32.0 / 33.3**; prefill was FASTER than the era (read 311.6 vs 289.6 tok/s). n=1 |
 | 2 | FASTERA rep 2 (same boot plan, cold cache) | **cold gen 24.3, wall 619.929 s** | memory state differed: cached_start 11,389 vs 9,777 MiB, min_avail 10,019 vs 9,760 (the oracle's ordered-by-memory-state effect, n=1 each) |
 | 3 | **decisive: does swappiness=1 restore the era band?** | **NOT SUPPORTED** | post-change cold gen **29.5** and **24.3** (band 33.7/32.0/33.3), and the cold READ fell further: 238.8 and 219.0 tok/s against 311.6/254.7 pre-change. n=2, both reps below the band, the two straddle its floor. swappiness is neither confirmed as the carrier nor cleanly excluded (one rep at 29.5 is 4.2 below the band's lowest era row) |
-| 4 | champion tuple, one leg | **cold gen 31.3 (in band), but the leg ran across the 00:53 change — caution** | champion_base_r1 wall 603.577 s, read 267.9, warm gen 25.4; started 00:50:36, the sysctl changed mid-leg. Not usable as a clean BASE row; BASE r2 is held |
-| 5 | faults | **1 GPU fault, class CLOSED and not memory-related** | section 4 |
-| 6 | warm decode across every leg | **healthy: 30.2-37.1 tok/s on all six legs** | cold/warm table in section 3. The deficit lives in the cold request only |
+| 4 | champion tuple, one leg | **cold gen 31.3 (in band), but the leg ran across the 00:53 change — caution** | champion_base_r1 wall 603.577 s, read 267.9, warm gen 25.4; started 00:50:36, the sysctl changed mid-leg |
+| 5 | champion BASE, clean rep at swappiness=1 | **cold 29.4, warm 33.4, the fastest wall of the window (465.117 s)** | champion_base_r2 cached_start 11,211 -> cached_end 6,696 MiB, min_avail 12,254, max_swap 2,825; read **349.8** tok/s, the window's best. Cold 29.4 sits 2.6 under the era floor (32.0) and 0.4 under the champion band's floor (29.8) |
+| 6 | **does STRATA_STAGE_TRIM carry the cold leg?** | **YES at n=1, and it is the largest single delta measured tonight** | same tuple, same fill, same boot geometry, trim off: cold **23.1** against BASE **29.4** = **-6.3 tok/s (-21.4 %)**, and the cold read fell **349.8 -> 282.4** tok/s (-19.3 %). Memory state close (cached_start 10,451 vs 11,211 = 760 MiB apart, under the 2 GiB rule), so this is not a page-cache artefact |
+| 7 | does STRATA_POOL_NOHUGEPAGE matter on the champion tuple? | **NOT MEASURABLE tonight: confounded, no verdict** | cold 32.9 looks best of all, but its cached_start was **17,180 MiB** against BASE's 11,211 — a 6 GiB page-cache head start, far over the 2 GiB rule. Its read still fell to 274.9 tok/s, so the two signals disagree. Re-run on a matched cache state before any use |
+| 8 | faults | **1 GPU fault, class CLOSED and not memory-related; 0 faults on the three resume legs** | section 4 |
+| 9 | warm decode across every leg | **healthy: 30.2-40.2 tok/s on all nine legs** | cold/warm table in section 3. The deficit lives in the cold request only |
 
 ## 1. Phase-0 delta: fast era -> pin -> champion (records only, CPU)
 
@@ -50,8 +61,8 @@ Artifacts: fast era `bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W2-B-de
 and its boot record `boots/W2-B-dec-r2.json:helper_argv`; pin
 `bench/fault-va/out/residual-separating-2026-11-28/configs/pin-r1.json`; champion
 `prod-config-champion-20261128.json`. Only two deltas were boot-safe with the champion lineage
-(trim, POOL_NOHUGEPAGE); the trim arm is held, POOL_NOHUGEPAGE was measured only on the champion
-geometry, so neither became a leg tonight.
+(trim, POOL_NOHUGEPAGE); both were run after the 02:1x resume — trim separated (section 0 row 6),
+POOL_NOHUGEPAGE confounded by page cache (row 7).
 
 ## 2. What was booted
 
@@ -85,8 +96,14 @@ WARM = the same boot's cached continuation.
 | FASTERA-sw1-r2 | 01:16:xx | **FAULT** | — | — | — | — | 13,906 (pre-leg) | — |
 | FASTERA-sw1-r2b | 01:28:55 | 24.3 | 219.0 | 707.199 | 30.5 | 11,230 -> 9,493 | 9,901 | 4,876 |
 | champion_base_r1 | 00:48:49 | 31.3 | 267.9 | 603.577 | 25.4 | 9,952 -> 5,403 | 11,169 | 4,823 |
+| **champion_base_r2** (clean, sw1) | 02:26:30 | **29.4** | **349.8** | **465.117** | 33.4 | 11,211 -> 6,696 | 12,254 | 2,825 |
+| **champion_without_stage_trim_r1** | 02:38:46 | **23.1** | 282.4 | 559.643 | 30.9 | 10,451 -> 9,124 | 12,523 | 2,609 |
+| champion_with_pool_nohugepage_r1 | 02:51:38 | 32.9 (confounded) | 274.9 | 559.592 | 40.2 | 17,180 -> 11,337 | 12,537 | 2,604 |
 
-Ramp (WARM - COLD, gen tok/s): +12.0, +8.6, +0.7, +6.2, -5.9. The era's own ramp is ~0 on r0/r2.
+Ramp (WARM - COLD, gen tok/s): +12.0, +8.6, +0.7, +6.2, -5.9, **+4.0** (BASE r2), **+7.8** (NOTRIM),
+**+7.3** (NOHUGE). The era's own ramp is ~0 on r0/r2. The three resume legs also carry max_rss
+37,046 / 37,170 / 37,170 MiB and VRAM 16,355+16,241 / 16,356+16,248 / 16,350+16,241 MiB (card2+card3)
+plus nvidia0 7,775 MiB, all three identical to the pre-pause legs.
 A negative ramp on champion_base_r1 is consistent with its mid-leg sysctl change.
 
 Decode windows (only the leg that ran with STRATA_DECODE_TIMING=1; the 15d330ea binary predates
@@ -107,17 +124,24 @@ WARM 248 windows @ 89.09 ms/window, 2.72 tok/window, avg T 3.81. The era's cold 
 | repeat test | r2b, same unfixed binary, same tuple: completed clean (707.199 s) |
 | evidence | `logs/FAULT-FASTERA-swappiness1-r2.txt`, engine log lines 573-579 |
 
-## 5. Held by operator order 01:37 (not cancelled)
+## 5. Held by operator order 01:37, then executed on the 02:1x word
 
 | item | state |
 |---|---|
-| champion BASE r2 at swappiness=1 | held |
-| champion WITHOUT_STAGE_TRIM leg | held |
-| champion WITH_POOL_NOHUGEPAGE leg | held (prepared, optional) |
-| champion restore on fill 7500 + identity + one completion | **held — the box is DOWN at the pause point** |
+| champion BASE r2 at swappiness=1 | **RUN** — cold 29.4 / warm 33.4, wall 465.117 s |
+| champion WITHOUT_STAGE_TRIM leg | **RUN** — cold 23.1 / warm 30.9, wall 559.643 s |
+| champion WITH_POOL_NOHUGEPAGE leg | **RUN, confounded** — cold 32.9 on a 6 GiB larger page cache |
+| champion restore on fill 7500 + identity + one completion | **DONE** — see below |
 
-At the pause: no engine, no helper, no server, no listening :8009; supervisor terminated through its
-state file; `check-quiet.sh` rc=0. Prod is NOT serving.
+At the pause (01:42): no engine, no helper, no server, no listening :8009; supervisor terminated
+through its state file; `check-quiet.sh` rc=0. Prod was not serving until the 03:05 restore.
+
+Restore evidence (all from the boot's own lines): engine `87d26778…`, helper `9d16742d…`,
+supervisor generation 1 / state `attached`, helper line `fill-mib cap 7500 ->
+filled 3934 slots (7.32 GiB)` with 67 MiB free of 7,842, `pool_bytes=34359738368`, trim `4291` /
+`5410` slots with `11149 resident experts`, gates `STRATA_STAGE_TRIM=1 REFILL_STAGE_ALL=1
+SESSION_RESTORE_PINNED=1 GEN_ANCHOR=0`, health 200, and one real completion returning content
+(`finish=length` at the 48-token cap).
 
 **Incident during the hold, 01:55:37.** A CPU-only readiness check of the held legs invoked
 `diag_boot.sh ... --dry-run`; that harness has **no `--dry-run` flag**, so the token went in as a
@@ -141,9 +165,14 @@ window's harness and writes its logs there.
 
 ## 7. Unmeasured
 
-- n=1 for BASE; no clean champion pair (BASE r2 held), so no knob verdict exists for the champion.
+- **n=1 per arm** on the resume legs: BASE r2 is the only clean BASE rep, and NOTRIM/NOHUGE ran
+  once each. The trim delta (-21.4 %) is large but single-pair.
+- **POOL_NOHUGEPAGE is unmeasured, not measured-and-null**: its boot started with 6 GiB more page
+  cache than BASE, which is over the oracle's 2 GiB rule. No verdict may be taken from it.
 - The era's swappiness is not evidenced; the operator's recollection is the only source.
 - windows/tok/window for the fast-era lineage: the 15d330ea binary prints no decode-timing line.
+  The champion lineage does print it (all three resume legs carry windows, cold and warm).
 - TTFT: ab9_driver.py records no TTFT field; the engine's prompt_ms is in the judge rows above, the
   server's first_token is not in the record.
-- The champion restore is not done: the box is down by order.
+- The two champion arms share one page cache at boot only by chance; arms were run back-to-back on
+  the same box, so cache state ordering (not interleaving) is the only control.
