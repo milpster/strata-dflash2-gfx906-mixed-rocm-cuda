@@ -1,0 +1,25 @@
+ROLLBACK - answer_room seam re-pin, 2026-11-29
+=================================================
+
+This pin (run/champion-pin-20261129-seam, engine sha256
+4eac3718994e24bac8f272fedd6e1933a9078ac7863cd0078d31674b76a70c42) is not yet booted by the
+preparing lane. If the re-pin window fails, the way back is ONE boot, no re-pin of any file:
+
+A. To the seam's predecessor (verified serving 2026-11-29 23:08-23:12, engine pid 811706,
+   health ok, probe "ready"):
+     STRATA_PROD_BIN=/mnt/srcds/Strata/run/champion-pin-20261129
+     STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261129.json
+   (engine sha256 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf)
+
+B. To the 2026-11-28 predecessor:
+     STRATA_PROD_BIN=/mnt/srcds/Strata/run/champion-pin-20261128
+     STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261128.json
+
+Both binaries and both configs are untouched by this prep, and both pins carry their own
+SHA256SUMS/SHA256. Common env for either rollback (identical to the boot that serves tonight):
+     STRATA_PROD_TREE=/mnt/srcds/Strata
+     STRATA_PROD_WORK=/mnt/srcds/Strata/run/port0218-server
+     STRATA_PROD_HELPER_FILL_MIB=7500
+     launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+Stop the seam tuple first through stop-prod.sh (separate invocation, never a pattern kill inline),
+then boot the rollback tuple. Verify from /proc/<pid>/exe that the engine sha is the rollback pin's.
