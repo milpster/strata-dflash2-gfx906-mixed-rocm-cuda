@@ -17032,6 +17032,79 @@ int main(int argc, char** argv) {
         std::condition_variable& in_cv = in_shared->cv;
         std::deque<std::string>& in_lines = in_shared->lines;
         bool& in_eof = in_shared->eof;
+        // ---- STRATA_COLD_FILL (opt-in, boot only): spend the managed pool on the STREAMED set. ----
+        // The VRAM caches and the out-of-process helper serve their own pairs; the prompt path streams the
+        // rest through the pool, and above a ~4k-token chunk that demand is the whole stage table, byte for
+        // byte the same on every chunk (CUDA0 25.93 GiB + CUDA1 15.38 GiB, measured).  LRU over that cyclic
+        // set in a smaller pool yields ~0 hits (the sweep re-reads it in the same order each chunk, so the
+        // tail is always the next chunk's head), so 2 = fill and PIN: each streamed pair is acquired in
+        // layer order and its lease is kept until teardown, and pressure eviction skips pinned entries.
+        // 1 = the same fill with the leases dropped (the unpinned control arm).  Single-threaded here,
+        // before the stdin reader thread starts: no request can be in flight, no lock order changes.
+        if (managed_store && ram_budget_managed) {
+            const auto cfill_env = [](const char* name, int64_t dflt) -> int64_t {
+                const char* v = std::getenv(name);
+                return (v != nullptr && v[0] != ' ') ? std::atoll(v) : dflt;
+            };
+            const int64_t cfill = cfill_env("STRATA_COLD_FILL", 0);
+            if (cfill > 0) {
+                // Resident-because-served-elsewhere: a VRAM cache slot (any stage) or the helper's mirror.
+                const auto served_elsewhere = [&](int64_t l, int64_t e) -> bool {
+                    if (!host_res.empty())
+                        return host_res[(size_t) (l * g.n_expert + e)] != strata::core::kNotResident;
+                    if (xcache.slot_of(l, e) != strata::core::kNotResident) return true;
+                    for (const auto& stp : stages)
+                        if (l >= stp->lb && l < stp->le &&
+                            stp->cache.slot_of(l, e) != strata::core::kNotResident)
+                            return true;
+                    return false;
+                };
+                std::vector<int32_t> fl, fe;
+                fl.reserve((size_t) g.n_layers * (size_t) g.n_expert);
+                fe.reserve((size_t) g.n_layers * (size_t) g.n_expert);
+                int64_t vid = 0, hid = 0;
+                for (int64_t l = 0; l < g.n_layers; ++l)
+                    for (int64_t e = 0; e < g.n_expert; ++e) {
+                        if (served_elsewhere(l, e)) { ++vid; continue; }
+                        if (helper_tier_p != nullptr && helper_tier_p->holds(l, (int32_t) e)) { ++hid; continue; }
+                        fl.push_back((int32_t) l);
+                        fe.push_back((int32_t) e);
+                    }
+                // Headroom: the fill trades decode room for prefill speed.  Leave STRATA_COLD_FILL_SLACK_MIB
+                // (2048) of usable pool free for request-time misses; STRATA_COLD_FILL_MAX_MIB caps further.
+                const strata::core::PoolExpertStore::Stats st = managed_store->stats();
+                const uint64_t slack_mib = (uint64_t) std::max<int64_t>(0, cfill_env("STRATA_COLD_FILL_SLACK_MIB", 2048));
+                const uint64_t max_mib = (uint64_t) std::max<int64_t>(0, cfill_env("STRATA_COLD_FILL_MAX_MIB", 0));
+                uint64_t cap = st.usable_bytes > (slack_mib << 20) ? st.usable_bytes - (slack_mib << 20) : 0;
+                if (max_mib > 0) cap = std::min(cap, max_mib << 20);
+                const auto cf_t0 = Clock::now();
+                strata::core::PoolExpertStore::PreloadStats ps;
+                if (cfill >= 2) {
+                    (void) managed_store->preload(fl.data(), fe.data(), fl.size(), cap, ps);
+                } else {
+                    // arm 1: fill, no pin - the leases go back at once, so the following chunk sweeps them.
+                    for (size_t i = 0; i < fl.size(); ++i) {
+                        if (ps.pinned_bytes + managed_store->blob_bytes(fl[i]) > cap) { ++ps.skipped; break; }
+                        strata::core::PoolLease lease;
+                        const std::error_code ec = managed_store->acquire(fl[i], fe[i], lease);
+                        if (ec == std::errc::no_buffer_space) { ++ps.refused; break; }
+                        if (ec || !lease.valid()) { ++ps.skipped; continue; }
+                        ps.pinned_bytes += lease.size();
+                        ++ps.pinned;
+                    }
+                }
+                const double cf_s = std::chrono::duration<double>(Clock::now() - cf_t0).count();
+                std::fprintf(stderr,
+                             "strata generate: STRATA_COLD_FILL=%lld: streamed set %zu pairs (%lld VRAM-, %lld "
+                             "helper-resident excluded), cap %.2f of %.2f GiB usable (slack %llu MiB); filled %zu "
+                             "pairs = %.2f GiB in %.1f s (%zu refused, %zu skipped)%s\n",
+                             (long long) cfill, fl.size(), (long long) vid, (long long) hid,
+                             (double) cap / 1073741824.0, (double) st.usable_bytes / 1073741824.0,
+                             (unsigned long long) slack_mib, ps.pinned,
+                             (double) ps.pinned_bytes / 1073741824.0, cf_s, ps.refused, ps.skipped,
+                             cfill >= 2 ? "" : " (unpinned: the next chunk sweeps it)");
+            }
+        }
         std::thread([st = in_shared] {
             strata::platform::name_this_thread("strata-stdin");
             strata::aux_cpus::pin_current_thread();

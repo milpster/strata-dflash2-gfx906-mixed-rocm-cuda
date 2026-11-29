@@ -221,6 +221,38 @@ std::error_code PoolExpertStore::prepare_geometry(const strata::kernels::cpu::Ex
 
 std::error_code PoolExpertStore::acquire(int64_t layer, int64_t expert,
                                          PoolLease& out) noexcept {
+    return acquire_impl(layer, expert, out, false);
+}
+
+std::error_code PoolExpertStore::acquire_pinned(int64_t layer, int64_t expert,
+                                                PoolLease& out) noexcept {
+    return acquire_impl(layer, expert, out, true);
+}
+
+std::error_code PoolExpertStore::preload(const int32_t* layers, const int32_t* experts, size_t n,
+                                         uint64_t max_bytes, PreloadStats& out) noexcept {
+    out = PreloadStats{};
+    if (n == 0) return {};
+    if (layers == nullptr || experts == nullptr) return std::make_error_code(errc::invalid_argument);
+    if (!valid()) return std::make_error_code(errc::not_connected);
+    for (size_t i = 0; i < n; ++i) {
+        const int64_t l = layers[i];
+        const uint64_t blob = blob_bytes(l);
+        if (blob == 0) { ++out.skipped; continue; }
+        if (max_bytes != 0 && out.pinned_bytes + blob > max_bytes) { ++out.skipped; break; }
+        PoolLease lease;
+        const std::error_code ec = acquire_impl(l, experts[i], lease, true);
+        if (ec == std::errc::no_buffer_space) { ++out.refused; break; }
+        if (ec || !lease.valid()) { ++out.skipped; continue; }
+        out.pinned_bytes += lease.size();
+        pinned_.push_back(std::move(lease));   // the pin: held until clear()/close()
+        ++out.pinned;
+    }
+    return {};
+}
+
+std::error_code PoolExpertStore::acquire_impl(int64_t layer, int64_t expert,
+                                              PoolLease& out, bool pin) noexcept {
     std::lock_guard<std::mutex> lk(mu_);
 
     if (!open_) return std::make_error_code(errc::not_connected);
@@ -249,7 +281,8 @@ std::error_code PoolExpertStore::acquire(int64_t layer, int64_t expert,
                                   scratch_.size());
     };
 
-    const std::error_code ec = cache_.acquire(layer, expert, bytes, reader, out);
+    const std::error_code ec = pin ? cache_.acquire_pinned(layer, expert, bytes, reader, out)
+                                   : cache_.acquire(layer, expert, bytes, reader, out);
     if (!ec && out.valid()) {
         // Ptr guard: the lease is a host pointer.  High-frequency expected seam:
         // dedup by (where, offset), so a repeated acquire of the same blob costs
@@ -314,6 +347,7 @@ void PoolExpertStore::release(int64_t layer, int64_t expert) noexcept {
 
 void PoolExpertStore::clear() noexcept {
     cache_.clear();
+    pinned_.clear();   // the fill's leases: their ranges go back to the pool
 }
 
 void PoolExpertStore::close() noexcept {
@@ -322,6 +356,7 @@ void PoolExpertStore::close() noexcept {
     std::lock_guard<std::mutex> lk(mu_);
     open_ = false;
     cache_.clear();
+    pinned_.clear();   // the fill's leases: their ranges go back to the pool
     reader_.close();
     scratch_ = PoolLease{};  // release scratch; borrowers keep their leases
     n_layers_ = 0;

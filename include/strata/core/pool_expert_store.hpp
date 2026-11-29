@@ -67,6 +67,25 @@ public:
     /// admission or eviction; preserves populated `out` on every failure.
     std::error_code acquire(int64_t layer, int64_t expert, PoolLease& out) noexcept;
 
+    /// The same acquire with the entry marked pinned (see PoolExpertCache::acquire_pinned).
+    std::error_code acquire_pinned(int64_t layer, int64_t expert, PoolLease& out) noexcept;
+
+    /// Boot-time cold fill (STRATA_COLD_FILL): acquire each of `n` (layer, expert) pairs in the order
+    /// given and KEEP its lease in this store until teardown - the lease is the pin, and the entry is
+    /// marked pinned so pressure eviction skips it.  The pool then serves the streamed set for the whole
+    /// run instead of being swept by the chunk that follows.  Stops (gracefully) at the first refusal or
+    /// when adding the next blob would pass `max_bytes` (0: capacity only); a pair that fails for any
+    /// other reason is skipped and counted, never fatal - the request path is untouched.  Boot only,
+    /// single-threaded by contract (no request can be in flight).
+    struct PreloadStats {
+        size_t pinned = 0;             // pairs filled and held
+        uint64_t pinned_bytes = 0;     // their pool bytes (lease size, page-rounded)
+        size_t refused = 0;            // the pool said no room: the fill's honest end
+        size_t skipped = 0;            // per-pair failure (bad key, read error) or the max_bytes cap
+    };
+    std::error_code preload(const int32_t* layers, const int32_t* experts, size_t n,
+                            uint64_t max_bytes, PreloadStats& out) noexcept;
+
     /// Drop this store's cache reference to (layer, expert) if present. Never
     /// allocates.  Borrowers holding copies are unaffected.
     void release(int64_t layer, int64_t expert) noexcept;
@@ -153,10 +172,12 @@ private:
     uint64_t total_ = 0;
     uint64_t blob_max_ = 0;   // largest per-expert blob in the snapshot
     uint64_t io_window_ = 0;  // bytes per pread window (scratch clamped to ssize_t)
+    std::error_code acquire_impl(int64_t layer, int64_t expert, PoolLease& out, bool pin) noexcept;
     std::vector<LayerGeom> layers_;   // out-of-pool metadata snapshot
     strata::platform::BoundedDirectReader reader_;      // readonly fd over experts.bin
     PoolExpertCache cache_;           // payload cache over the same pool
     PoolLease scratch_;               // one whole blob + alignment, same pool
+    std::vector<PoolLease> pinned_;   // preload()'s leases: the pin, dropped only at clear()/close()
 };
 
 }  // namespace strata::core

@@ -36,6 +36,11 @@ uint64_t cache_page_size() noexcept {
 #endif
 }
 
+// (layer, expert) -> one key, the same packing the pool adapter uses for its borrower table.
+uint64_t key_of(int64_t layer, int64_t expert) noexcept {
+    return (static_cast<uint64_t>(layer) << 32) | static_cast<uint64_t>(expert & 0xFFFFFFFFll);
+}
+
 #if defined(STRATA_RAM_POOL_TEST)
 // Test-only seam: invoked once before the pending Entry node is emplaced, so a
 // hook can throw std::bad_alloc to force deterministic pending-node failure
@@ -56,6 +61,20 @@ std::error_code PoolExpertCache::acquire(int64_t layer, int64_t expert,
                                          uint64_t bytes,
                                          const ExpertReader& reader,
                                          PoolLease& out) {
+    return acquire_impl(layer, expert, bytes, reader, out, false);
+}
+
+std::error_code PoolExpertCache::acquire_pinned(int64_t layer, int64_t expert,
+                                                uint64_t bytes,
+                                                const ExpertReader& reader,
+                                                PoolLease& out) {
+    return acquire_impl(layer, expert, bytes, reader, out, true);
+}
+
+std::error_code PoolExpertCache::acquire_impl(int64_t layer, int64_t expert,
+                                              uint64_t bytes,
+                                              const ExpertReader& reader,
+                                              PoolLease& out, bool pin) {
     if (pool_ == nullptr || !reader || layer < 0 || expert < 0 ||
         bytes == 0) {
         return std::make_error_code(std::errc::invalid_argument);
@@ -68,20 +87,21 @@ std::error_code PoolExpertCache::acquire(int64_t layer, int64_t expert,
 
     std::unique_lock<std::mutex> g(mu_);
 
+    const uint64_t key = key_of(layer, expert);
     // ---- hit path: validate bytes, promote, return lease copy (no read) ----
-    for (auto it = lru_.begin(); it != lru_.end(); ++it) {
-        if (it->layer == layer && it->expert == expert) {
-            if (it->requested_bytes != bytes) {
-                return std::make_error_code(std::errc::invalid_argument);
-            }
-            lru_.splice(lru_.begin(), lru_, it);
-            ++hits_;
-            hit_bytes_ += bytes;
-            PoolLease copy = it->lease;
-            g.unlock();
-            out = std::move(copy);
-            return {};
+    if (auto found = index_.find(key); found != index_.end()) {
+        auto it = found->second;
+        if (it->requested_bytes != bytes) {
+            return std::make_error_code(std::errc::invalid_argument);
         }
+        if (pin) it->pinned = true;
+        lru_.splice(lru_.begin(), lru_, it);
+        ++hits_;
+        hit_bytes_ += bytes;
+        PoolLease copy = it->lease;
+        g.unlock();
+        out = std::move(copy);
+        return {};
     }
     // ---- miss path ----
     // Prepare the pending Entry node in a temporary list BEFORE pool allocation
@@ -91,6 +111,7 @@ std::error_code PoolExpertCache::acquire(int64_t layer, int64_t expert,
     pending.layer = layer;
     pending.expert = expert;
     pending.requested_bytes = bytes;
+    pending.pinned = pin;
 
     // All cache metadata is ready before pool admission, eviction or I/O.
     try {
@@ -107,9 +128,19 @@ std::error_code PoolExpertCache::acquire(int64_t layer, int64_t expert,
     ++misses_;
     PoolLease& candidate = pending_list.front().lease;
     std::error_code ec = pool_->pool_alloc(bytes, page, candidate);
-    while (ec == std::errc::no_buffer_space && !lru_.empty()) {
-        evicted_bytes_ += lru_.back().lease.size();
-        lru_.pop_back();  // Drop only the cache's reference.
+    while (ec == std::errc::no_buffer_space) {
+        // Evict the LRU tail, skipping PINNED entries: their range stays allocated by the fill's own leases,
+        // so dropping them frees no pool bytes and only loses the cache's copy.  If every remaining entry is
+        // pinned the pool simply refuses, which is the honest answer (the fill already spent the capacity).
+        auto victim = lru_.end();
+        for (auto it = lru_.end(); it != lru_.begin();) {
+            --it;
+            if (!it->pinned) { victim = it; break; }
+        }
+        if (victim == lru_.end()) break;   // nothing evictable: keep the no_buffer_space
+        evicted_bytes_ += victim->lease.size();
+        index_.erase(key_of(victim->layer, victim->expert));
+        lru_.erase(victim);  // Drop only the cache's reference.
         ++evictions_;
         ec = pool_->pool_alloc(bytes, page, candidate);
     }
@@ -134,8 +165,9 @@ std::error_code PoolExpertCache::acquire(int64_t layer, int64_t expert,
     }
     miss_bytes_ += bytes;   // read succeeded: these bytes came from disk, not the cache
 
-    // Commit: splice pending node into LRU front, unlock before replacing out.
+    // Commit: splice pending node into LRU front (and index it), unlock before replacing out.
     lru_.splice(lru_.begin(), pending_list, pending_list.begin());
+    index_[key] = lru_.begin();
     PoolLease copy = lru_.begin()->lease;
     g.unlock();
     out = std::move(copy);
@@ -158,12 +190,11 @@ void cache_set_pre_emplace_fault(void (*hook)()) {
 
 void PoolExpertCache::release(int64_t layer, int64_t expert) noexcept {
     std::lock_guard<std::mutex> g(mu_);
-    for (auto it = lru_.begin(); it != lru_.end(); ++it) {
-        if (it->layer == layer && it->expert == expert) {
-            it->lease = PoolLease{};  // drop cache ref only
-            lru_.erase(it);
-            return;
-        }
+    if (auto found = index_.find(key_of(layer, expert)); found != index_.end()) {
+        auto it = found->second;
+        it->lease = PoolLease{};  // drop cache ref only
+        lru_.erase(it);
+        index_.erase(found);
     }
 }
 
@@ -173,6 +204,7 @@ void PoolExpertCache::clear() noexcept {
         lru_.begin()->lease = PoolLease{};  // drop cache ref only
         lru_.erase(lru_.begin());
     }
+    index_.clear();
 }
 
 PoolExpertCache::Stats PoolExpertCache::stats() const noexcept {

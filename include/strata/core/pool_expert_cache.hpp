@@ -16,6 +16,7 @@
 #include <list>
 #include <mutex>
 #include <system_error>
+#include <unordered_map>
 
 #include "strata/core/ram_pool.hpp"
 
@@ -60,6 +61,15 @@ public:
     std::error_code acquire(int64_t layer, int64_t expert, uint64_t bytes,
                             const ExpertReader& reader, PoolLease& out);
 
+    /// The same acquire, and the entry is marked PINNED: pressure eviction skips it (its range stays
+    /// allocated by whatever holds the returned lease anyway, so evicting it would free nothing and only
+    /// lose the cache's copy).  The boot fill (PoolExpertStore::preload) is the only caller: it acquires
+    /// the streamed set once and keeps every lease, so the pool serves that set for the whole run instead
+    /// of being swept by the chunk that follows.  A pinned entry still answers hits; the flag never clears
+    /// on its own.
+    std::error_code acquire_pinned(int64_t layer, int64_t expert, uint64_t bytes,
+                                   const ExpertReader& reader, PoolLease& out);
+
     /// Drop the cache's own reference to (layer, expert) if present.  Must not
     /// allocate.  Borrowers holding copies are unaffected.
     void release(int64_t layer, int64_t expert) noexcept;
@@ -87,12 +97,20 @@ private:
         int64_t layer = 0;
         int64_t expert = 0;
         uint64_t requested_bytes = 0;
+        bool pinned = false;   // acquire_pinned only: pressure eviction skips it
         PoolLease lease;
     };
+
+    std::error_code acquire_impl(int64_t layer, int64_t expert, uint64_t bytes,
+                                 const ExpertReader& reader, PoolLease& out, bool pin);
 
     Pool* pool_ = nullptr;  // non-owning; must outlive the cache
     mutable std::mutex mu_;
     std::list<Entry> lru_;  // front = most recent
+    // (layer << 32) | expert -> its LRU node.  The per-acquire hit test used to be a linear scan of the
+    // whole list under the store's single mutex, and the resident set reaches ~16k pairs by chunk 2:
+    // that scan is the growth term a fill cannot remove, so the test is a lookup now.
+    std::unordered_map<uint64_t, std::list<Entry>::iterator> index_;
     mutable uint64_t hits_ = 0;
     mutable uint64_t misses_ = 0;
     mutable uint64_t evictions_ = 0;
