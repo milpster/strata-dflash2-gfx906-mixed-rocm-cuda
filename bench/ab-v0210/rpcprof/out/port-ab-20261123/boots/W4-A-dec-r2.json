@@ -5,9 +5,9 @@
  "cache_empty_at_boot": true,
  "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/configs/W4-A-dec-r2.json",
  "config_sha256": "4cb81edf0135ff1f7d99a4f65086df7242c27b7e7d84dcc4225b7be5a728f2e0",
- "ended_at": "2026-11-25T23:59:29",
+ "ended_at": "2026-11-26T02:03:15",
  "ended_by": "port_ab_stop.sh",
- "ended_epoch": 1795647569.164,
+ "ended_epoch": 1795654995.342,
  "engine": "/mnt/srcds/Strata/run/fsclamp-bin/rpcw-hip/strata",
  "engine_sha256": "4b8251e9e06334a8e2dc8ab78453449a4820dccd1a4d13efe4faf19100233d41",
  "final_generation": 1,
@@ -44,13 +44,13 @@
  "helper_sha256": "9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2",
  "key": "W4-A-dec-r2",
  "loadavg": [
-  "4.88",
-  "6.34",
-  "3.97"
+  "4.93",
+  "8.30",
+  "7.59"
  ],
  "page_cache": {
-  "cached_mib": 12654,
-  "pgmajfault": 44283
+  "cached_mib": 12713,
+  "pgmajfault": 476710
  },
  "plan_file": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/W4-A-dec-r2.env",
  "port": 8009,
@@ -61,7 +61,7 @@
   "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W4-A-dec-r2.sock",
   "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/run/pa-W4-A-dec-r2-2.sock"
  ],
- "started_at": "2026-11-25T23:47:18",
- "started_epoch": 1795646838.0023038,
+ "started_at": "2026-11-26T01:51:44",
+ "started_epoch": 1795654304.5562282,
  "window": "W4"
 }
