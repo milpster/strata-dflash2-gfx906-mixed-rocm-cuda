@@ -14,12 +14,15 @@ Also reported, because each is a guard the first window lacked:
 Usage: extract.py R1 R0   (REF defaults to R0)
 """
 import json
+import os
 import pathlib
 import re
 import sys
 
 ROOT = pathlib.Path('/mnt/srcds/Strata')
-HERE = ROOT / 'bench/fault-va/out/coldfill-round2-2026-11-29'
+# STRATA_WINDOW_DIR lets the same script read another window's artifacts, for a smoke test before the
+# legs exist (e.g. the 2026-11-29 window, whose fill line predates the cap terms).
+HERE = pathlib.Path(os.environ.get('STRATA_WINDOW_DIR', ROOT / 'bench/fault-va/out/coldfill-round2-2026-11-29'))
 REC = HERE / 'records'
 LOGS = HERE / 'logs'
 
@@ -29,7 +32,9 @@ DRAFT = re.compile(r'drafts accepted (\d+) of (\d+)')
 WIN = re.compile(r'decode timing: (\d+) windows, avg T ([\d.]+), ([\d.]+) tokens/window, ([\d.]+) ms/window')
 CHUNK = re.compile(r'strata prefill timing: chunk (\d+) tokens (\d+) wall (\d+) ms gpu=(\d+)')
 SPLIT = re.compile(r'chunk (\d+) gpu=(\d+) MMQ .*? experts (\d+) blobs (\d+) \(([\d.]+) MiB\) \| pool hit (\d+) miss (\d+) this chunk')
+# The round-2 binary prints the cap's terms; the 2026-11-29 window's line did not, so keep both forms.
 FILL = re.compile(r'STRATA_COLD_FILL=(\d+): streamed set (\d+) pairs.*?cap ([\d.]+) of ([\d.]+) GiB usable \(lent ([\d.]+) \+ ring ([\d.]+) \+ blob ([\d.]+) GiB reserved.*?\); filled (\d+) pairs = ([\d.]+) GiB in ([\d.]+) s')
+FILL_OLD = re.compile(r'STRATA_COLD_FILL=(\d+): streamed set (\d+) pairs.*?cap ([\d.]+) of ([\d.]+) GiB usable \(slack.*?\); filled (\d+) pairs = ([\d.]+) GiB in ([\d.]+) s')
 POOLDUMP = re.compile(r'pool at the refusal \(([^)]*)\): (.+?) \| .*err=(.*)$')
 
 
@@ -41,26 +46,18 @@ def load(key):
 
 
 def boot_cache(key):
-    """Boot-start Cached from the sampler's first record (the admissibility quantity)."""
-    p = HERE / 'samples' / f'{key}.jsonl'
-    if not p.exists():
-        return None
-    with p.open() as f:
-        for ln in f:
-            ln = ln.strip()
-            if not ln:
-                continue
-            try:
-                d = json.loads(ln)
-            except Exception:
-                return None
-            for k in ('cached_start_mib', 'cached_mib', 'mem_cached_mib'):
-                if k in d:
-                    return int(d[k])
-            mono = d.get('mono')
-            if mono is not None and 'meminfo' in d:
-                return d['meminfo'].get('Cached')
-            return None
+    """Boot-start page cache in MiB: logs/<KEY>-boot-cache.txt, written by run_leg.sh from /proc/meminfo
+    BEFORE the boot.  Falls back to the record's cached_start_mib (the driver's own first sample)."""
+    p = HERE / 'logs' / f'{key}-boot-cache.txt'
+    if p.exists():
+        m = re.search(r'Cached:\s*(\d+)\s*kB', p.read_text())
+        if m:
+            return int(m.group(1)) // 1024
+    recp = REC / key / f'{key}-dec144k.json'
+    if recp.exists():
+        mem = json.loads(recp.read_text()).get('mem', {})
+        if 'cached_start_mib' in mem:
+            return int(mem['cached_start_mib'])
     return None
 
 
@@ -124,6 +121,13 @@ def report(key, ref=None):
         print(f'{key} CUDA{gpu}: DISK total {tot} B = {tot/2**30:.2f} GiB | '
               f'hit {sum(hit)/2**30:.2f} GiB | acquired {(tot+sum(hit))/2**30:.2f} GiB')
     fills = FILL.findall(data)
+    olds = FILL_OLD.findall(data)
+    if not fills and olds:
+        o = olds[-1]
+        print(f'{key} fill (pre-term format): cap {o[2]} of {o[3]} GiB usable -> {o[4]} pairs / {o[5]} GiB in {o[6]} s')
+        out['fill'] = {'cap_gib': float(o[2]), 'usable_gib': float(o[3]), 'pairs': int(o[4]),
+                       'gib': float(o[5]), 'seconds': float(o[6])}
+        fills = None
     if fills:
         f = fills[-1]
         out['fill'] = {'cap_gib': float(f[2]), 'usable_gib': float(f[3]), 'lent_gib': float(f[4]),
@@ -131,7 +135,7 @@ def report(key, ref=None):
                        'gib': float(f[8]), 'seconds': float(f[9])}
         print(f'{key} fill: cap {f[2]} of {f[3]} GiB usable (lent {f[4]} + ring {f[5]} + blob {f[6]}) '
               f'-> {f[7]} pairs / {f[8]} GiB in {f[9]} s')
-    else:
+    elif not olds:
         print(f'{key} fill: <off or absent>')
     dumps = [ln for ln in data.splitlines() if 'pool at the refusal' in ln]
     for ln in dumps:

@@ -22,6 +22,7 @@ PROMPT=bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/dec144k.ctx796618.bin
 PSHA=65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0
 CTX=796618
 
+mkdir -p "$W/logs" "$W/records/$KEY"
 # The admissibility precondition (review 2026-11-29 section 5.1): a leg whose boot-start page cache is
 # more than 2 GiB from R0 is re-run, not judged.  Recorded here BEFORE the boot touches it.
 grep -E '^(Cached|MemAvailable):' /proc/meminfo | tr '\n' ' ' > "$W/logs/$KEY-boot-cache.txt" || true
