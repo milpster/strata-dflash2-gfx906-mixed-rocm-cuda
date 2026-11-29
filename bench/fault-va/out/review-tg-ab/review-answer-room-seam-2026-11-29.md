@@ -203,3 +203,28 @@ cover the load-bearing path (the server drain) at both unit and process level. T
 polish, not gates. What the window still has to prove is unchanged: prompt_read ~19, RESUME ~144,406, event
 ~10.5 s, reasoning text identical to the pre-fix run and the answer within a few tokens.
 
+
+## 10. Merged main: topology confirmation (cc5c1543f0 -> bc168f6c31)
+
+Read-only check of the promotion in /mnt/srcds/Strata-wt-merge, after main was fast-forwarded to the branch
+tip. Tags as before.
+
+| check | result |
+|---|---|
+| 1 pure fast-forward | **CONFIRMED** [M]. cc5c1543f0 is an ancestor of bc168f6c31: 14 commits ahead, **0 merge commits**, and `rev-list --count bc168f6c31..cc5c1543f0` = **0**, so nothing from the prior main is missing. main's tree `a43eaec076` is **identical** to `fixer/answer-room-seam-20261129`'s tree. The range is 11 files, every one the seam branch's own: generate.cpp +27/-2, server.py +59, tune_engine.py +5, the three test files, and four bench/out documents (report, leg report, leg scripts, this review). Nothing unrelated moved |
+| 2 reviewed state at the tip | **CONFIRMED**. stop_keep (17175/17183/17329/19072); the confirmation print now gated `&& live_ok` (23979); keep_on_stop / take_drained_tokens / can_keep (2846/2852/1252/1342); tuner regex (104); RunAheadEngine / AnswerRoomSeam (4264/4360); StopKeepDrain (test_abort_sync.py:142); ReasoningCloseRetry is now an **exact equality** carrying `<|im_end|>` + REASONING_CLOSE (test_server.py:4327-4341). Both section-8 nits are closed in the tree. Re-ran: **56 passed** in 14.02 s |
+| 3 push state | **CONFIRMED**. fork/main = `bc168f6c3132fd3890f939e017a668e14fb5fdd2` = the local tip, and no other head moved. One wording correction: fork's `fixer/residual-separating-20261128` is at **922866df2b**, one commit past the brief's 55ae75bf05 - 55ae is its parent ("[Benchmark] refusal instrument..."), the tip is the subsequent "[Benchmark] upstream check..." commit. The records are present either way |
+| 4 records topology | **CORRECT AS INTENDED, no action**. The bench branch's merge-base with main is `c36f4109fd`, so the two branches are *divergent* - neither contains the other, and neither can fast-forward into the other. main carries the code **and** the seam's own evidence (report, leg, review); the night's other records (quality gates, greedy divergence, refusal instrument, coldfill rounds, the promotion documents) stay on the bench branch. That is the right split: those records describe engines and runs main's tree does not contain, so moving them onto main would file measurements next to code they do not describe |
+
+The seam's own leg also landed on main (bc168f6c31) and it is honest: six signals PASS on a **forced-budget
+arm** (reasoning_budget_tokens 64), while the **R2 replay is recorded as inconclusive** - its thinking ended
+at 277 tokens, under the 512 cap, so no continuation existed to inspect. Its measured numbers match section 3
+exactly: `143987 = 143968 reused + 19 read` (19 = 1 anchor + 18 wrap) and live `143968 = 143905 + 64 - 1`.
+main therefore carries measured proof of the mechanism, not only its unit tests; what remains unmeasured is
+the *natural* 144k event, which no leg has reproduced.
+
+## 11. Call
+
+**main at bc168f6c31 is sound as the base for the prod re-pin**: a pure fast-forward, tree identical to the
+reviewed branch, both nits closed, the push matching, and the records split intentional and clean.
+
