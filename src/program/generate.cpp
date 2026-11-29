@@ -17068,6 +17068,10 @@ int main(int argc, char** argv) {
         // EOF after QUIT used to lock a destroyed mutex (undefined behaviour; an abort on macOS).
         struct StdinShared {
             std::atomic<bool> stop_req{false};
+            // STOP keep: the server stopped this request to re-issue it as the same conversation's
+            // continuation (the answer_room wrap-up seam).  The generated tail is kept live so the
+            // continuation resumes from it instead of a turn-boundary checkpoint.
+            std::atomic<bool> stop_keep{false};
             std::mutex mu;
             std::condition_variable cv;
             std::deque<std::string> lines;
@@ -17075,6 +17079,7 @@ int main(int argc, char** argv) {
         };
         const auto in_shared = std::make_shared<StdinShared>();
         std::atomic<bool>& stop_req = in_shared->stop_req;
+        std::atomic<bool>& stop_keep = in_shared->stop_keep;
         std::mutex& in_mu = in_shared->mu;
         std::condition_variable& in_cv = in_shared->cv;
         std::deque<std::string>& in_lines = in_shared->lines;
@@ -17216,7 +17221,13 @@ int main(int argc, char** argv) {
             };
             while (getline_fd(l)) {
                 if (!l.empty() && l.back() == '\r') l.pop_back();
-                if (l == "STOP") { st->stop_req.store(true); continue; }
+                // "STOP" ends the request; "STOP keep" ends it for a continuation: the state stays this
+                // conversation's live session (the seam between the reasoning wrap-up and the answer).
+                if (l == "STOP" || l.rfind("STOP ", 0) == 0) {
+                    st->stop_req.store(true);
+                    st->stop_keep.store(l.find("keep", 5) != std::string::npos);
+                    continue;
+                }
                 std::lock_guard<std::mutex> lk(st->mu);
                 st->lines.push_back(l);
                 st->cv.notify_one();
@@ -17442,7 +17453,9 @@ int main(int argc, char** argv) {
         }
         strata::core::pin_sim_report("at READY");
         strata::core::pin_reserve_release_hard();   // the load is over: nothing else needs the headroom
-        std::printf("READY %lld stop\n", (long long) o.max_context);   // "stop": this engine honours STOP
+        // "stop": this engine honours STOP.  "keep": "STOP keep" keeps the generated tail as the live
+        // session for the answer_room wrap-up continuation (servers that do not know it send plain STOP).
+        std::printf("READY %lld stop keep\n", (long long) o.max_context);
         std::fflush(stdout);
         std::string line;
         int64_t rounds = 0;
@@ -18946,6 +18959,7 @@ int main(int argc, char** argv) {
                 }
             }
             stop_req.store(false);   // a STOP that arrived between requests is stale
+            stop_keep.store(false);  // (and so is the keep that came with it)
             err.clear();
             // Disk sessions: SAVE <path> | RESTORE <path>, between requests (the path runs to the end of the line,
             // UTF-8).  The file holds what a parked conversation holds (conversation_file.hpp).  Answers: SAVED /
@@ -23860,6 +23874,15 @@ int main(int argc, char** argv) {
                 live_imgs = imgs_below(req_imgs, (int64_t) live.size());
                 live_ok = o.prompt_cache > 0 && req_ckpt;   // ckpt=0: nothing to continue or park (#830)
                 if (nf_hit) live_ok = false;   // #879 (the next request's start drops the rest)
+                if (stop_keep.load() && produced_n > 0 && live_ok) {
+                    // The answer_room seam: the server sent "STOP keep" to re-issue this conversation with the
+                    // wrap-up.  A stop during decode ends HERE, not in the cancelled branch, so `live` above is
+                    // already the committed frontier the continuation resumes from; this line is the seam's
+                    // confirmation.  The tail is kept by the normal end-of-request swap, not a special branch.
+                    // live_ok guards it: a request with no usable live state (ckpt=0, or #879) prints nothing.
+                    std::fprintf(stderr, "strata serve: continuation stop keeps the generated tail live: %lld tokens\n",
+                                 (long long) live.size());
+                }
             } else if (!nf_hit && pp_exact && pp_reached > 0 && o.prompt_cache > 0 && req_ckpt &&
                        pp_reached <= (int64_t) cur.size()) {
                 // #1620: stopped between two windows (or before the first token was read): the session is exactly at
