@@ -126,8 +126,10 @@ request; the sampler was stopped through its own stop file; `check-quiet.sh` ret
 `:8009` listener, no KFD PIDs. Cost: the window cache dir `cache/BASE` was cleared (scratch; the
 held BASE r2 leg would start from a fresh cache anyway). Evidence:
 `logs/INCIDENT-aborted-readiness-boot.txt`, `samples/ABORTED-readiness-boot-20261129-015537.jsonl`.
-No leg was measured and nothing was added to any arm. The flag is **not** added to the harness;
-the safe form is a static check (`grep` the config and the port guard), or `--selftest`.
+No leg was measured and nothing was added to any arm. The gap is **fixed** in that harness
+(`adad4f5a6c`): argv is classified before any side effect and an unknown token is refused, and
+`--dry-run` now prints the resolved tuple and exits before the cache clear, the sampler and the
+launcher — the check that was wanted at 01:55.
 
 ## 6. Evidence (both locations)
 
