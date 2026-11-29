@@ -1,0 +1,3 @@
+reference: bench/fault-va/out/quality-gates-20261129/P1.tsv
+run                                      segment         pos    top1       KL   KL p99     PPL PPL ref
+P2.tsv                                   all            4995 100.00%  0.00000   0.0000   3.924   3.924

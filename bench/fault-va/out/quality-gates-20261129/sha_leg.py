@@ -32,10 +32,13 @@ def ask(url, prompt, max_tokens=32):
     with urllib.request.urlopen(req, timeout=300) as r:
         resp = json.load(r)
     m = resp["choices"][0]["message"]
-    text = m.get("content") or ""
+    content = m.get("content") or ""
     thinking = m.get("reasoning_content") or ""
-    # Hash the ANSWER only; the thinking text is a separate (instrument-limited) quantity, recorded
-    # but not hashed into the gate, because probes that cap thinking compare truncated thinking.
+    # Hash the reply TEXT with the same fallback the promotion probe used: some prompts come back
+    # with an empty `content` and the answer in `reasoning_content` (enable_thinking False does not
+    # guarantee an empty reasoning field on this server). Hashing only `content` produced four
+    # empty-string shas on the first P0 attempt - a probe defect, not a divergence.
+    text = content if content.strip() else thinking
     return text, thinking, hashlib.sha256(text.encode()).hexdigest()
 
 

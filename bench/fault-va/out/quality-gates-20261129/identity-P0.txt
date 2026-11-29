@@ -1,0 +1,4 @@
+P0 engine pid=3940639 exe_sha=87d267784ae66fb4
+STRATA_RAM_BUDGET_MIB=36864
+helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-192705-3939462-helper.log
+expert-helper: fill preflight: device free 7543 MiB of 7842 MiB, budget 7527.2 MiB (reserve 0 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 4600, fill-mib cap 7500

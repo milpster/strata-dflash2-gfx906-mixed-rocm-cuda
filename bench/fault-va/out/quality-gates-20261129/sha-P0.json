@@ -1,0 +1,90 @@
+{
+ "arm": "P0",
+ "url": "http://127.0.0.1:8009/v1/chat/completions",
+ "rows": [
+  {
+   "name": "echo",
+   "prompt": "Reply with exactly this sentence and nothing else: the pinned experts are the same experts.",
+   "runs": [
+    {
+     "i": 0,
+     "sha256": "4bfca41dbae022c12dcafa2a4cb630eb06b563d099184668558d88ea7dc2a309",
+     "chars": 80,
+     "text": "The user wants me to reply with exactly the sentence \"the pinned experts are the",
+     "thinking_chars": 80
+    },
+    {
+     "i": 1,
+     "sha256": "4bfca41dbae022c12dcafa2a4cb630eb06b563d099184668558d88ea7dc2a309",
+     "chars": 80,
+     "text": "The user wants me to reply with exactly the sentence \"the pinned experts are the",
+     "thinking_chars": 80
+    }
+   ],
+   "self_identical": true
+  },
+  {
+   "name": "arith",
+   "prompt": "2+2=",
+   "runs": [
+    {
+     "i": 0,
+     "sha256": "f891e36ee1add22532c7c1bc34db97739ff3fcc1ae29ad4e50d101e0d004a558",
+     "chars": 13,
+     "text": "2 + 2 = **4**",
+     "thinking_chars": 54
+    },
+    {
+     "i": 1,
+     "sha256": "f891e36ee1add22532c7c1bc34db97739ff3fcc1ae29ad4e50d101e0d004a558",
+     "chars": 13,
+     "text": "2 + 2 = **4**",
+     "thinking_chars": 54
+    }
+   ],
+   "self_identical": true
+  },
+  {
+   "name": "code",
+   "prompt": "def add(a, b):\n    return",
+   "runs": [
+    {
+     "i": 0,
+     "sha256": "8dc35d8cd52548521bde2cef3bd8d30502966fd7592ee106dd27d76f117f4a2a",
+     "chars": 71,
+     "text": "The user has provided a Python function definition for `add(a, b)` with",
+     "thinking_chars": 71
+    },
+    {
+     "i": 1,
+     "sha256": "8dc35d8cd52548521bde2cef3bd8d30502966fd7592ee106dd27d76f117f4a2a",
+     "chars": 71,
+     "text": "The user has provided a Python function definition for `add(a, b)` with",
+     "thinking_chars": 71
+    }
+   ],
+   "self_identical": true
+  },
+  {
+   "name": "prose",
+   "prompt": "In one short sentence, state what a page cache is.",
+   "runs": [
+    {
+     "i": 0,
+     "sha256": "0854c872fc5cebb48ce584d64f18cde9cf58422edbfe07e1de7ca481ed40e5e7",
+     "chars": 68,
+     "text": "The user wants a concise, one-sentence definition of a page cache. A",
+     "thinking_chars": 68
+    },
+    {
+     "i": 1,
+     "sha256": "0854c872fc5cebb48ce584d64f18cde9cf58422edbfe07e1de7ca481ed40e5e7",
+     "chars": 68,
+     "text": "The user wants a concise, one-sentence definition of a page cache. A",
+     "thinking_chars": 68
+    }
+   ],
+   "self_identical": true
+  }
+ ]
+}
