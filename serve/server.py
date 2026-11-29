@@ -6652,10 +6652,14 @@ class Service:
                                 if t in self.stop_ids:
                                     if force and parser.state == "reasoning" and parser.buf == THINK_END:
                                         opens = True    # #537: the held </think> was the end: the call opens there
+                                        # the continuation prompt must contain this token too: the engine already holds it
+                                        raw_ids.append(t)
+                                        seg.append(t)
                                         keep_for_continuation()
                                         break
                                     finish = "stop"
                                     raw_ids.append(t)
+                                    seg.append(t)       # ... and here: only a continuation reads seg, and it must match live
                                     if self.reasoning_close_retry and parser.state == "reasoning":
                                         keep_for_continuation()   # #1053 may close the thinking and continue
                                     break
