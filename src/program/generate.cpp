@@ -23976,11 +23976,12 @@ int main(int argc, char** argv) {
                 live_imgs = imgs_below(req_imgs, (int64_t) live.size());
                 live_ok = o.prompt_cache > 0 && req_ckpt;   // ckpt=0: nothing to continue or park (#830)
                 if (nf_hit) live_ok = false;   // #879 (the next request's start drops the rest)
-                if (stop_keep.load() && produced_n > 0) {
+                if (stop_keep.load() && produced_n > 0 && live_ok) {
                     // The answer_room seam: the server sent "STOP keep" to re-issue this conversation with the
                     // wrap-up.  A stop during decode ends HERE, not in the cancelled branch, so `live` above is
                     // already the committed frontier the continuation resumes from; this line is the seam's
                     // confirmation.  The tail is kept by the normal end-of-request swap, not a special branch.
+                    // live_ok guards it: a request with no usable live state (ckpt=0, or #879) prints nothing.
                     std::fprintf(stderr, "strata serve: continuation stop keeps the generated tail live: %lld tokens\n",
                                  (long long) live.size());
                 }

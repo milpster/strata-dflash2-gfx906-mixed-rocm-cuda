@@ -4327,8 +4327,15 @@ class ReasoningCloseRetry(unittest.TestCase):
     def test_on_it_closes_the_thinking_once_and_answers(self):
         self.svc.reasoning_close_retry = True
         c = self.chat()
+        from serve.server import REASONING_CLOSE
         self.assertEqual(len(self.engine.prompts), 2)
-        self.assertTrue(self.tok.decode(self.engine.prompts[1]).endswith("</think>" + chr(10) + chr(10)))
+        first, second = self.engine.prompts
+        # exact, not just the tail: the continuation carries the <|im_end|> the model had already emitted
+        # (correction item 5), then the forced close.  Leaving the stop token out made the prompt stop being
+        # the engine's live prefix, so the seam could not fire on this path.
+        self.assertEqual(second, first + self.tok.encode(EndsInsideThinkingEngine.THOUGHT)
+                         + self.tok.encode("<|im_end|>", parse_special=True)
+                         + self.tok.encode(REASONING_CLOSE, parse_special=True))
         self.assertEqual(c["message"]["content"], EndsInsideThinkingEngine.ANSWER)
         self.assertIn("two plus two is four", c["message"]["reasoning_content"])
         self.assertEqual(c["finish_reason"], "stop")
