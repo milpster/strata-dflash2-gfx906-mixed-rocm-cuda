@@ -1,0 +1,49 @@
+[2026-11-29T08:42:24+01:00] BOOT C0 (want sha ce71b12b63a4f0a46d2ee381377efac919efee08dac04d26831163258a627f77)
+[2026-11-29T08:42:24+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/coldfill-2026-11-29/cache
+boot_key=C0
+config=/mnt/srcds/Strata/bench/fault-va/out/coldfill-2026-11-29/configs/C0.json
+config_sha256=0baca4a3233d165b1bcd7059632c1b248149413c39617ac1f7830c26757e7eb8
+bin=run/coldfill-20261129 want_sha=ce71b12b63a4f0a46d2ee381377efac919efee08dac04d26831163258a627f77
+requested_env=
+uptime_since=2026-11-25 23:29:53
+kernel=7.3.4-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=0: 700Mhz *
+loadavg=1.11 1.26 1.79 5/1513 1180102
+mem_available_mib=55143
+gen_before=1
+[2026-11-29T08:42:24+01:00] sampler pid 1180107 -> bench/fault-va/out/coldfill-2026-11-29/samples/C0.jsonl
+[2026-11-29T08:42:24+01:00] launcher pid 1180109
+[2026-11-29T08:46:54+01:00] healthy after ~280s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-11-29T08:46:54+01:00] engine_pid=1331263 helper_pid=1329022 engine sha256=ce71b12b63a4f0a46d2ee381377efac919efee08dac04d26831163258a627f77
+=== C0 identity 2026-11-29T08:46:54+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/coldfill-20261129/rpcw-hip/strata sha256: ce71b12b63a4f0a46d2ee381377efac919efee08dac04d26831163258a627f77 (want ce71b12b63a4f0a46d2ee381377efac919efee08dac04d26831163258a627f77)
+helper sha256: 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-084546-1329015-helper.log
+--- knob proof from /proc/1331263/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7569 MiB of 7842 MiB, budget 7553.1 MiB (reserve 0 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3934 slots (7.32 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: fill-mib; device free now 67 MiB of 7842 MiB (3934 slots, 7.32 GiB uploaded)
+--- C0 identity checks 2026-11-29T08:46:54+01:00 ---
+  STRATA_COLD_FILL: <unset>
+  STRATA_POOL_READ_WINDOW: <unset>
+  STRATA_RAM_BUDGET_MIB: STRATA_RAM_BUDGET_MIB=36864
+  STRATA_SWAPIN_DEPTH: STRATA_SWAPIN_DEPTH=64
+strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=2666496 usable_bytes=34357071872 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0 read_window=1
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata generate: layer split, CUDA1: 11.28 GiB free of 15.98, room for experts 10.75 GiB
+[2026-11-29T08:46:54+01:00] LEG C0 dec144k kind=tg max_tokens=1024 ctx=796618 epid=1331263
+{"arm": "C0", "leg": "dec144k", "kind": "tg", "ctx": 796618, "max_tokens": 1024, "ts": 1795938867.076, "walls": [413.997, 38.026], "wall_s": 452.026, "content_from": "content", "prompt_bytes": 796618, "prompt_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0", "requests": [{"index": 0, "wall_s": 413.997, "content_from": "content", "response_sha256": "2d53b633305763912619e7379e9199d67cb271836ed3e6644344d08e067636e9", "elog_start": 11923, "elog_end": 31214, "hlog_start": 1784, "hlog_end": 1784}, {"index": 1, "wall_s": 38.026, "content_from": "content", "response_sha256": "11e83ca8cd082309f31b8fc6d566a2a816019f56e0f615a62b46d825b010ce86", "elog_start": 31214, "elog_end": 34906, "hlog_start": 1784, "hlog_end": 1784}], "sha256": "11e83ca8cd082309f31b8fc6d566a2a816019f56e0f615a62b46d825b010ce86", "elog": "/mnt/srcds/Strata/bench/fault-va/out/coldfill-2026-11-29/logs/C0.engine.log", "elog_start": 11923, "elog_end": 34906, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-084546-1329015-helper.log", "hlog_start": 1784, "hlog_end": 1784, "mem": {"engine_pid": 1331263, "cached_start_mib": 17531, "cached_end_mib": 5241, "max_rss_mib": 37092, "min_avail_mib": 13232, "max_swap_used_mib": 3067, "max_vram_mib": {"card3": 16240, "card4": 425, "card2": 16352, "nvidia0": 7775}}, "engine_exe": "/mnt/srcds/Strata/run/coldfill-20261129/rpcw-hip/strata", "engine_sha256": "ce71b12b63a4f0a46d2ee381377efac919efee08dac04d26831163258a627f77", "engine_identity_reason": null}
+[2026-11-29T08:54:27+01:00] PROBE C0 (identical greedy text twice)
+{"identical": true, "sha": "4bfca41dbae022c1", "chars": [80, 80]}
+[2026-11-29T08:54:45+01:00] STOP C0 (driver exit 0, window 1795938414..1795938867)
+stop-all.sh: line 51: /proc/1736466/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1736467/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-11-29T08:55:17+01:00] quiet check:
+QUIET: no engine, helper, server or listening port

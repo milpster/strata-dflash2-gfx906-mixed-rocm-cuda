@@ -1,0 +1,11 @@
+=== C0 identity 2026-11-29T08:46:56+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/coldfill-20261129/rpcw-hip/strata sha256: ce71b12b63a4f0a46d2ee381377efac919efee08dac04d26831163258a627f77 (want ce71b12b63a4f0a46d2ee381377efac919efee08dac04d26831163258a627f77)
+helper sha256: 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-084546-1329015-helper.log
+--- knob proof from /proc/1331263/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7569 MiB of 7842 MiB, budget 7553.1 MiB (reserve 0 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3934 slots (7.32 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: fill-mib; device free now 67 MiB of 7842 MiB (3934 slots, 7.32 GiB uploaded)

@@ -1,0 +1,20 @@
+{
+ "arm": "C0",
+ "leg": "dec144k",
+ "requests": [
+  {
+   "index": 0,
+   "content_from": "content",
+   "text": "I've received your input \u2014 a large block of GPU/systems terminology (engine, stream, kernel, tensor, cache, block, layer, token, prompt, reply, claim, copy, transfer, device, socket, buffer, page, slot, row, table, policy, hidden, expert, prefill, eviction, pinned, window, frame, vector, lock, queue, begin, finish, ring, tier, arena, helper, etc.) with the header `[champs work=dec144k pair=0 ctx=796618]`.\n\nThis appears to be a **context window stress test** (~796K tokens of context).\n\n**What would you like me to do with this?** For example:\n\n- **Summarize** the content or word frequency distribution\n- **Identify patterns** in the word sequences\n- **Answer a specific question** about the content\n- **Confirm receipt** as part of a benchmark pipeline\n- **Something else entirely**\n\nLet me know how to proceed.",
+   "chars": 816,
+   "response_sha256": "2f400fcb53438b85814b3f9db89e8919b40cc9a2865d951647f37b01de829388"
+  },
+  {
+   "index": 1,
+   "content_from": "content",
+   "text": "I've received your input \u2014 a large block of GPU/computing-related vocabulary tokens (engine, stream, kernel, tensor, cache, block, layer, token, prefill, reply, claim, copy, transfer, device, socket, buffer, page, slot, row, vector, policy, hidden, expert, frame, table, queue, lock, pinned, eviction, begin, finish, ring, tier, window, helper, prompt, arena) with the header `[champs work=dec144k pair=0 ctx=796618]`.\n\nThis appears to be a **context window stress test** (~796K tokens of context).\n\nIs there something specific you'd like me to do with this data \u2014 analyze patterns, count word frequencies, identify structure, or something else?",
+   "chars": 645,
+   "response_sha256": "4b162dc44861e6234dcb98166c7b474fc5db94e3a11ea923c0f617c88eae3dea"
+  }
+ ]
+}

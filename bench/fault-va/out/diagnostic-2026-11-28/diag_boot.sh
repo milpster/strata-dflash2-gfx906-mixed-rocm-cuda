@@ -18,7 +18,9 @@
 set -u
 ROOT=/mnt/srcds/Strata
 cd "$ROOT" || exit 1
-W=bench/fault-va/out/diagnostic-2026-11-28
+# DIAG_W lets a later window keep its boot logs, samples and boot-env record in ITS OWN directory.
+# Default is this harness's directory, so every existing caller is unchanged.
+W=${DIAG_W:-bench/fault-va/out/diagnostic-2026-11-28}
 SEP=bench/fault-va/out/residual-separating-2026-11-28
 
 usage(){

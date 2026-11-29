@@ -1,0 +1,19 @@
+== F1: engine ce71b12b63a4f0a4 exe /mnt/srcds/Strata/run/coldfill-20261129/rpcw-hip/strata
+== F1: prompt 65594503429e1cc5 max_tokens 1024
+F1 COLD: wall 398.913 s | prompt 143893 tok = 0 reused + 143893 read (384.2 tok/s) | gen 30.2 tok/s (631 tok) | drafts 415/629 | win 216 @ 96.72 ms/window | sha 1500b01cd0fbe4d2
+F1 WARM: wall 41.598 s | prompt 143893 tok = 143888 reused + 5 read (23.2 tok/s) | gen 39.3 tok/s (514 tok) | drafts 341/477 | win 173 @ 75.57 ms/window | sha 964074858008318f
+F1 CUDA0: n=9 tok/s=[827.7, 628.6, 450.4, 431.0, 412.0, 405.1, 390.3, 373.8, 289.1] strand_ms=330600
+F1 CUDA1: n=9 tok/s=[628.3, 513.5, 502.3, 495.5, 463.3, 462.3, 450.6, 449.0, 597.9] strand_ms=288759
+F1 CUDA0 split: chunks=9 experts=[13645, 13645, 13645, 13645, 13645, 13645, 13645, 13645, 13645]
+F1 CUDA0 split: hit_bytes=26933427200 miss_bytes=342494924800 (GiB 25.08/318.97)
+F1 CUDA0 split: per-chunk hit=[11353216000, 15580211200, 0, 0, 0, 0, 0, 0, 0] miss=[15837132800, 27190220800, 42781081600, 42781081600, 42781081600, 42781081600, 42781081600, 42781081600, 42781081600]
+F1 CUDA1 split: chunks=9 experts=[7558, 7558, 7558, 7558, 7558, 7558, 7558, 7558, 7558]
+F1 CUDA1 split: hit_bytes=24386227200 miss_bytes=291908172800 (GiB 22.71/271.86)
+F1 CUDA1 split: per-chunk hit=[15580211200, 0, 0, 0, 0, 0, 0, 0, 8806016000] miss=[27200870400, 37896064000, 37036620800, 36326988800, 37793561600, 36634496000, 36232371200, 35466316800, 7320883200]
+F1 fill: strata generate: STRATA_COLD_FILL=1: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 30.00 of 32.00 GiB usable (slack 2048 MiB, requested 2048, floor 325); filled 9493 pairs = 18.15 GiB in 13.7 s (0 refused, 0 skipped) (unpinned: the next chunk sweeps it)
+F1 refusals: rate-limited=0 hard=0 faults=0
+F1 mem: rss 37625 MiB | min_avail 13040 MiB | max_swap 3066 MiB | vram {"card3": 16241, "card4": 425, "card2": 16356, "nvidia0": 7775} | cached 15984->9320 MiB
+F1 text[0]: 770 chars from content sha 1500b01cd0fbe4d2 | head "I've received your input. It appears to be a large sequence of tokens/words related to GPU"
+F1 text[1]: 1496 chars from content sha 964074858008318f | head 'This appears to be a **synthetic token sequence** or **stress test** for a language model,'
+F1 probe: identical=True chars=[83, 83] sha=['42fbcbed1438', '42fbcbed1438']
+F1 faults_total: 0

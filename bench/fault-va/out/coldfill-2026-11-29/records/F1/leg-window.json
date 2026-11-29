@@ -1,0 +1,8 @@
+{
+  "key": "F1",
+  "leg": "dec144k",
+  "start_unix": 1795939006,
+  "end_unix": 1795939447,
+  "exit_code": 0,
+  "record": "bench/fault-va/out/coldfill-2026-11-29/records/F1/F1-dec144k.json"
+}

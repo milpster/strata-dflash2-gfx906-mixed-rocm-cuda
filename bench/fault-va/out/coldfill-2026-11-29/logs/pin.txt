@@ -1,0 +1,7 @@
+binary run/coldfill-20261129/rpcw-hip/strata
+sha256 ce71b12b63a4f0a46d2ee381377efac919efee08dac04d26831163258a627f77
+source /mnt/srcds/Strata-wt-helper-ipc/build-906/strata (helper-ipc-diet HEAD 5d0315b48f)
+pinned 2026-11-29T08:35:23+01:00
+helper run/coldfill-20261129/rpcw-cuda/strata-expert-helper
+helper_sha256 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+helper_source run/champion-pin-20261128/strata-expert-helper-patient (the champion tuple helper, unchanged)

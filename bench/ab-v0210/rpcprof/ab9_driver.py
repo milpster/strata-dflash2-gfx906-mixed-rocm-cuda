@@ -304,6 +304,9 @@ def main() -> int:
     ap.add_argument("--engine-pid", type=int,
                     help="pin the MemSampler to THIS engine pid (the Phase-2 contract: the pid is "
                          "pinned, never first-match). Default: the first --serve engine found.")
+    ap.add_argument("--text-out",
+                    help="also write every completion's FULL text here (JSON). The record keeps only "
+                         "the digest; a correctness diff against a control arm needs the words.")
     a = ap.parse_args()
 
     prompt, prompt_sha = load_prompt(a)
@@ -318,6 +321,7 @@ def main() -> int:
     t0 = time.time()
     walls: list[float] = []
     requests: list[dict] = []
+    texts: list[dict] = []
     content = ""
     content_from = "empty"
     for i in range(runs):
@@ -336,6 +340,8 @@ def main() -> int:
         if template:
             # What the server says it served, per request, next to what we asked for.
             requests[-1]["model"] = model
+        texts.append({"index": i, "content_from": content_from, "text": content,
+                      "chars": len(content), "response_sha256": requests[-1]["response_sha256"]})
     wall = round(time.time() - t0, 3)
     sampler.stop_evt.set()
     sampler.join()
@@ -388,6 +394,10 @@ def main() -> int:
     if a.champs_shape:
         rec["champs"] = {"shape": a.champs_shape, "pair": a.champs_pair,
                          "measured": a.champs_measured, "retries": a.champs_retry}
+    if a.text_out:
+        os.makedirs(os.path.dirname(a.text_out) or ".", exist_ok=True)
+        with open(a.text_out, "w") as f:
+            json.dump({"arm": a.arm, "leg": a.leg, "requests": texts}, f, indent=1)
     os.makedirs(a.out, exist_ok=True)
     path = os.path.join(a.out, f"{a.arm}-{a.leg}.json")
     with open(path, "w") as f:

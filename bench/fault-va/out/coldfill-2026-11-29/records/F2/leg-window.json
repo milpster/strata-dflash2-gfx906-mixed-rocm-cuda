@@ -1,0 +1,8 @@
+{
+  "key": "F2",
+  "leg": "dec144k",
+  "start_unix": 1795939560,
+  "end_unix": 1795939818,
+  "exit_code": 1,
+  "record": "bench/fault-va/out/coldfill-2026-11-29/records/F2/F2-dec144k.json"
+}

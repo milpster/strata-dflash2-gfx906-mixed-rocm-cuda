@@ -1,0 +1,10 @@
+== F2: NO RECORD (the request failed); prefill evidence only
+F2 CUDA0: n=9 tok/s=[841.9, 715.3, 714.1, 693.8, 675.2, 657.9, 637.4, 640.9, 520.6] strand_ms=213976
+F2 CUDA0 split: per-chunk hit=[11829760000, 19354188800, 19354188800, 19354188800, 19354188800, 19354188800, 19354188800, 19354188800, 19354188800] miss=[15360588800, 23426892800, 23426892800, 23426892800, 23426892800, 23426892800, 23426892800, 23426892800, 23426892800]
+F2 CUDA0 split: hit_bytes=166663270400 miss_bytes=202775731200 (GiB 155.22/188.85)
+F2 CUDA1: n=9 tok/s=[744.1, 752.3, 745.2, 738.7, 716.5, 713.7, 714.8, 707.5, 628.1] strand_ms=200272
+F2 CUDA1 split: per-chunk hit=[18823244800, 18720972800, 18522956800, 18348876800, 18329292800, 17916160000, 18022604800, 18592588800, 10802380800] miss=[22536908800, 22360652800, 22123468800, 21897164800, 21864524800, 21286323200, 21455846400, 22184396800, 5324518400]
+F2 CUDA1 split: hit_bytes=158079078400 miss_bytes=181033804800 (GiB 147.22/168.60)
+F2 fill: strata generate: STRATA_COLD_FILL=2: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 30.00 of 32.00 GiB usable (slack 2048 MiB, requested 2048, floor 325); filled 9493 pairs = 18.15 GiB in 14.0 s (0 refused, 0 skipped)
+F2 refusals hard=0 faults=0
+F2 exit_error: ['strata generate: expert-helper: channel closed after 0 requests / 0 rows (timeouts 0, CPU fallbacks 0)']

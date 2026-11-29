@@ -1,0 +1,19 @@
+== C0: engine ce71b12b63a4f0a4 exe /mnt/srcds/Strata/run/coldfill-20261129/rpcw-hip/strata
+== C0: prompt 65594503429e1cc5 max_tokens 1024
+C0 COLD: wall 429.582 s | prompt 143893 tok = 0 reused + 143893 read (366.1 tok/s) | gen 30.6 tok/s (535 tok) | drafts 348/529 | win 187 @ 93.64 ms/window | sha 2f400fcb53438b85
+C0 WARM: wall 36.536 s | prompt 143893 tok = 143888 reused + 5 read (23.8 tok/s) | gen 38.7 tok/s (671 tok) | drafts 435/673 | win 236 @ 73.49 ms/window | sha 4b162dc44861e623
+C0 CUDA0: n=9 tok/s=[744.5, 595.4, 411.7, 403.0, 389.3, 382.7, 376.0, 362.9, 282.4] strand_ms=348976
+C0 CUDA1: n=9 tok/s=[599.2, 460.8, 455.9, 463.0, 452.7, 442.7, 426.0, 429.2, 592.0] strand_ms=305704
+C0 CUDA0 split: chunks=9 experts=[13645, 13645, 13645, 13645, 13645, 13645, 13645, 13645, 13645]
+C0 CUDA0 split: hit_bytes=23490304000 miss_bytes=345948697600 (GiB 21.88/322.19)
+C0 CUDA0 split: per-chunk hit=[6421478400, 17068825600, 0, 0, 0, 0, 0, 0, 0] miss=[20768870400, 25712256000, 42781081600, 42781081600, 42781081600, 42781081600, 42781081600, 42781081600, 42781081600]
+C0 CUDA1 split: chunks=9 experts=[7558, 7558, 7558, 7558, 7558, 7558, 7558, 7558, 7558]
+C0 CUDA1 split: hit_bytes=25918361600 miss_bytes=292280857600 (GiB 24.14/272.21)
+C0 CUDA1 split: per-chunk hit=[17068825600, 0, 0, 0, 0, 0, 0, 0, 8849536000] miss=[25509888000, 38467046400, 38153702400, 36279680000, 36539878400, 36910464000, 36563532800, 36579302400, 7277363200]
+C0 fill: <none: fill off>
+C0 refusals: rate-limited=0 hard=0 faults=0
+C0 mem: rss 37092 MiB | min_avail 13238 MiB | max_swap 3067 MiB | vram {"card3": 16240, "card4": 425, "card2": 16353, "nvidia0": 7775} | cached 15370->5267 MiB
+C0 text[0]: 816 chars from content sha 2f400fcb53438b85 | head "I've received your input — a large block of GPU/systems terminology (engine, stream, kerne"
+C0 text[1]: 645 chars from content sha 4b162dc44861e623 | head "I've received your input — a large block of GPU/computing-related vocabulary tokens (engin"
+C0 probe: identical=True chars=[80, 80] sha=['4bfca41dbae0', '4bfca41dbae0']
+C0 faults_total: 0

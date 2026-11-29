@@ -1,0 +1,2 @@
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-090449-2182354.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-090449-2182354-helper.log
+mixed-pair: generation 1: helper exited; restart/refill in 2s
