@@ -170,3 +170,36 @@ so the seam does apply to prod. Put one sentence in the release note: parallel/b
 None of that changes the design. With the leg's criterion corrected and the tuner regex relaxed, this is
 promotable on a ~10.5 s R2 replay (event 20.00 -> 10.5, wall 306.0 -> ~296.2) provided the reasoning text
 matches the pre-fix run and the park lines are accounted for.
+
+## 8. Confirmation pass on the correction delta (956e9a2b27..f9baf98866)
+
+Same branch, six correction commits. Claims re-read from the diff, not taken from the commit messages.
+Re-ran independently: tests/tuning/test_tune_engine.py 30 passed (1.85 s); AnswerRoomSeam + ForcedToolChoice +
+ThinkingBudget + serve/test_abort_sync.py 42 passed (22.44 s).
+
+| fixer claim | verdict | evidence |
+|---|---|---|
+| 1 tuner regex | **CONFIRMED** | tune_engine.py:101 is now `^READY\s+(\d+)\s+([A-Za-z][\w=.-]*)(?:\s+[A-Za-z][\w=.-]*)*\s*$`. Accepts "stop", "stop keep", "stop multi=8", "stop keep multi=2"; still raises on "READY", "READY 32768", "READY 32768 !!", "READY 32768 stop -x", "READY stop keep". Only letter-led tokens are allowed, so a garbage tail stays an error. A truncated flag ("READY 32768 sto") is accepted, exactly as the old `\S+` did - no regression. Both directions are pinned by the two new tests |
+| 2 leg criterion | **CONFIRMED** | report now names prompt_read field 15 (~19), RESUME ~144,406, no "does not extend this prompt" trace, event ~10.5 s, wall ~296.5 s, and demotes the engine log line to a confirmation. All four are observable; none depends on the old unreachable print |
+| 3 park arithmetic | **CONFIRMED, and it corrects me** | 10.53 = 0.349 + 6.86 + 3.3165 and 306.008 - 9.48 = 296.53 are internally consistent; the event's own park stays, the cold conversation's 3.3214 is named as the separate wall term, R3's 4.93 (no park) is explained as unimproved. My "~296.2" in section 5 used a rounder delta; **296.53 is the right figure** |
+| 4 drain tests | **CONFIRMED, not shallow** | AnswerRoomSeam pins the exact list: `second == first + emitted[:512] + drained + wrap`, the RESUME precondition (`live = first + emitted[:513]`, `second[:len(live)] == live`), the delta `1 + len(wrap)` (the 19-token shape), `kept == 1`, and `reasoning_content == decode(emitted[:512]) + wrap` - the last one is the never-parsed assertion. StopKeepDrain drives the **real** StrataEngine against a fake process that advertises `READY 4096 stop keep`, prints two run-ahead T lines only on "STOP keep": drain == [201, 202], taken once, and plain STOP yields [] (so an upgrade would fail the test). Unit and integration halves are both real |
+| 5 6655/6660 token | **CONFIRMED, disclosure honest** | server.py:6657 and :6662 append the triggering stop token to seg; seg is read only by the two continuation prompts (6811/6845), so nothing client-visible moves. The report says it in the right words: "a real prompt change ... the model now continues after the end-of-turn token it wrote instead of after the token before it", and names close_retry as opt-in/off. ForcedToolChoice's new expectation inserts `<|im_end|>` between the thought and the call opening - which is the token the engine committed, so the expectation is correct, not merely green |
+| 6 23981 removal | **CONFIRMED, nothing dangling** | the final engine delta vs main is 24+2: the stop_keep field, the STOP parse, the between-request reset, the READY token, and the confirmation print, which now sits in the reachable !cancelled branch and reads the frontier the normal swap just installed. The #1620 cancelled branch is byte-identical to main again. The report labels the engine side "insurance + observability, NOT load-bearing", which is now accurate |
+
+Two nits, neither blocking:
+
+1. The confirmation print is not gated on `live_ok` (generate.cpp:23979), so with `--prompt-cache 0` or after
+   non-finite logits it would still say "keeps the generated tail live" while the next request drops it.
+   One word: `&& live_ok`.
+2. The close_retry site's new token is not pinned: ReasoningCloseRetry only asserts the prompt *endswith*
+   "</think>\n\n", so it stays green with or without the inserted token mid-prompt. The opens-at-stop-id
+   path is pinned exactly by ForcedToolChoice. A one-line equality would close it; the path is opt-in and off.
+
+## 9. Final call (supersedes section 7)
+
+**Ready for the operator's promotion + validation-window decision.** Every correction I demanded is landed and
+verifiable in the source, the leg now has pass criteria that can actually fire, and the two new test files
+cover the load-bearing path (the server drain) at both unit and process level. The two nits above are
+polish, not gates. What the window still has to prove is unchanged: prompt_read ~19, RESUME ~144,406, event
+~10.5 s, reasoning text identical to the pre-fix run and the answer within a few tokens.
+
