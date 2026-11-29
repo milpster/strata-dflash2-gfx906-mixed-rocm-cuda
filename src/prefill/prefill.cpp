@@ -7164,18 +7164,21 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         core::progress_at("reading the prompt (batched): finishing the chunk from token", p0);
         pt.mark(kPfStart, cs);
         if (pt.on)
-            std::fprintf(stderr, "strata prefill timing: chunk %lld tokens %lld wall %.0f ms | "
+            // gpu=%d: the layer-split stages all print "chunk N", and nothing said which strand a line was
+            // (paper trail: the gate55 report read the CUDA1 strand as the PP basis because of that).  m.device is
+            // this Prefill's own device, one instance per stage - not pipe=, which is the helper flag (:7132).
+            std::fprintf(stderr, "strata prefill timing: chunk %lld tokens %lld wall %.0f ms gpu=%d | "
                                  "experts_host %.0f, PLE %.0f, host setup %.0f, host sync %.0f, "
                                  "host after %.0f\n",
-                         (long long) stats_.chunks, (long long) T, ms_since(pf_w0),
+                         (long long) stats_.chunks, (long long) T, ms_since(pf_w0), (int) m.device,
                          stats_.ms_experts_host - pf_eh0, stats_.ms_ple - pf_ple0,
                          host_setup_ms - pf_su0, host_sync_ms - pf_sy0, host_chunk_ms - pf_ck0);
         // P2a (plan 2026-11-27 §1 P2): the per-product launch shape this chunk gave the 16-expert groups.  On an
         // equal chunk the gate/up's sum(maxr)/sum(ngx) is the padding level, the down's is the same rows: if the
         // down's time grows while its sum(maxr) stays flat, padding is not the growth term (the plan's §0.1 test).
         if (pt.on) {
-            std::fprintf(stderr, "strata prefill timing: chunk %lld MMQ groups gate/up %lld down %lld | sum(maxr) gate/up %lld down %lld | sum(ngx) gate/up %lld down %lld | experts %lld blobs %lld (%.1f MiB) this chunk",
-                         (long long) stats_.chunks, (long long) m.pfx_gu_groups, (long long) m.pfx_dn_groups,
+            std::fprintf(stderr, "strata prefill timing: chunk %lld gpu=%d MMQ groups gate/up %lld down %lld | sum(maxr) gate/up %lld down %lld | sum(ngx) gate/up %lld down %lld | experts %lld blobs %lld (%.1f MiB) this chunk",
+                         (long long) stats_.chunks, (int) m.device, (long long) m.pfx_gu_groups, (long long) m.pfx_dn_groups,
                          (long long) m.pfx_gu_maxr, (long long) m.pfx_dn_maxr,
                          (long long) m.pfx_gu_ngx, (long long) m.pfx_dn_ngx,
                          (long long) (stats_.experts_streamed - pf_es0),
