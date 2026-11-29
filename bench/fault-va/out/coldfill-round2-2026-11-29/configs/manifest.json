@@ -1,0 +1,36 @@
+{
+  "R0": {
+    "config": "bench/fault-va/out/coldfill-round2-2026-11-29/configs/R0.json",
+    "sha256": "8a9d997c130dd6945656bb1f8781047ceaa6e05773567bdb28fec874da3b1535",
+    "knobs": {},
+    "exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata"
+  },
+  "R1": {
+    "config": "bench/fault-va/out/coldfill-round2-2026-11-29/configs/R1.json",
+    "sha256": "7f6f79b40ec5b1509e93511c5c0364e99142221da35e746e70d879d88e5b2279",
+    "knobs": {
+      "STRATA_COLD_FILL": "2",
+      "STRATA_COLD_FILL_MAX_MIB": "17203"
+    },
+    "exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata"
+  },
+  "R2": {
+    "config": "bench/fault-va/out/coldfill-round2-2026-11-29/configs/R2.json",
+    "sha256": "fc07bc436e126778a2fe0029404886543180e13484bd9e2fb3e38559a620ea99",
+    "knobs": {
+      "STRATA_COLD_FILL": "3",
+      "STRATA_COLD_FILL_MAX_MIB": "17203"
+    },
+    "exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata"
+  },
+  "R3": {
+    "config": "bench/fault-va/out/coldfill-round2-2026-11-29/configs/R3.json",
+    "sha256": "d3b4668f5ab5b956e86484749508c887b862cea05bff3d2a70d9a2d8dfe39cd8",
+    "knobs": {
+      "STRATA_COLD_FILL": "2",
+      "STRATA_COLD_FILL_MAX_MIB": "17203",
+      "STRATA_POOL_READ_WINDOW": "8"
+    },
+    "exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata"
+  }
+}
