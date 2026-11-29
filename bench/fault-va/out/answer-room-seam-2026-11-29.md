@@ -38,7 +38,8 @@ Engine (src/program/generate.cpp) - insurance + observability, NOT load-bearing:
   :19072 the flag is reset between requests; :17567 READY advertises "keep".
 - :23979 a stop during DECODE reaches the !cancelled branch, which already did live.swap(consumed) before
   this branch existed.  stop_keep there only prints "continuation stop keeps the generated tail live: N
-  tokens".  The old cancelled-branch copy of the keep (:23981) is REMOVED: a decode stop leaves
+  tokens" when live_ok (a request with no usable live state prints nothing).  The old cancelled-branch copy
+  of the keep (:23981) is REMOVED: a decode stop leaves
   cancelled=false, so it could never run (review check 2).  The state retention is pre-existing; the engine
   change does not alter it.
 - The STOP keep contract remains an explicit, tested signal and the log confirmation.  A server without
@@ -128,5 +129,5 @@ Split the answer check: reasoning text identical to the pre-fix run; the answer 
 | 2 | leg criterion | replaced with prompt_read ~19 / RESUME 144,406 / no mismatch trace / event ~10.5 s |
 | 3 | park arithmetic | corrected: one park remains (the event's own 3.3165 s), event 10.53 s, wall ~296.5 s; R3 unchanged at ~4.92 s |
 | 4 | drain test | AnswerRoomSeam (prompt/prefix/reasoning) + StopKeepDrain (can_keep, STOP keep send, drained once) |
-| 5 | 6655/6660 token | fixed: seg gets the triggering stop token at both sites; prompt change documented; ForcedToolChoice expectation updated |
+| 5 | 6655/6660 token | fixed: seg gets the triggering stop token at both sites; prompt change documented; ForcedToolChoice and ReasoningCloseRetry (exact full-prompt equality) updated |
 | 6 | 23981 dead site | removed; the !cancelled branch prints the keep confirmation instead |
