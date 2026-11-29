@@ -8417,7 +8417,7 @@ int main(int argc, char** argv) {
                 const strata::core::PoolExpertStore::Stats st = managed_store->stats();
                 std::fprintf(stderr, "strata generate: RAM pool store: pool_bytes=%llu scratch_bytes=%llu"
                                      " usable_bytes=%llu blob_max=%llu io_window=%llu preads_per_blob=%llu"
-                                     " resident_pairs=%llu hits=%llu misses=%llu\n",
+                                     " resident_pairs=%llu hits=%llu misses=%llu read_window=%llu\n",
                              (unsigned long long) st.pool_capacity_bytes,
                              (unsigned long long) st.scratch_bytes,
                              (unsigned long long) st.usable_bytes,
@@ -8426,7 +8426,8 @@ int main(int argc, char** argv) {
                              (unsigned long long) st.preads_per_blob,
                              (unsigned long long) st.resident_pairs,
                              (unsigned long long) st.hits,
-                             (unsigned long long) st.misses);
+                             (unsigned long long) st.misses,
+                             (unsigned long long) st.read_window);
             }
             ram_budget_managed = true;
         }

@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include <condition_variable>
 #include <cstdint>
 #include <mutex>
 #include <system_error>
@@ -147,6 +148,7 @@ public:
         uint64_t hit_bytes = 0;        // payload bytes answered from the cache (no read)
         uint64_t miss_bytes = 0;       // payload bytes read from disk into the cache
         uint64_t evicted_bytes = 0;    // cache-owned bytes dropped by pressure eviction
+        uint64_t read_window = 0;      // miss reads that can be in flight (STRATA_POOL_READ_WINDOW)
     };
     Stats stats() const noexcept;
 
@@ -173,11 +175,30 @@ private:
     uint64_t blob_max_ = 0;   // largest per-expert blob in the snapshot
     uint64_t io_window_ = 0;  // bytes per pread window (scratch clamped to ssize_t)
     std::error_code acquire_impl(int64_t layer, int64_t expert, PoolLease& out, bool pin) noexcept;
+    /// One miss's read buffer: scratch_ when the window is 1 (the serialized path), else a ring buffer
+    /// taken for the duration of one read (waiting only when all N are busy, i.e. N reads in flight).
+    struct ReadBuf {
+        uint8_t* data = nullptr;
+        size_t bytes = 0;
+        int slot = -1;   // ring index, -1 for scratch_
+    };
+    ReadBuf take_read_buf() noexcept;
+    void give_read_buf(ReadBuf rb) noexcept;
     std::vector<LayerGeom> layers_;   // out-of-pool metadata snapshot
     strata::platform::BoundedDirectReader reader_;      // readonly fd over experts.bin
     PoolExpertCache cache_;           // payload cache over the same pool
     PoolLease scratch_;               // one whole blob + alignment, same pool
     std::vector<PoolLease> pinned_;   // preload()'s leases: the pin, dropped only at clear()/close()
+    // STRATA_POOL_READ_WINDOW (opt-in, default 1 = today): the reads a miss may have in flight.  With 1
+    // every read shares scratch_ under the store mutex (queue depth 1, the gate55 path bit for bit); with
+    // N the store keeps N scratch buffers from the same pool and a miss reads into its own, outside the
+    // mutex (acquire_parallel).  Sized at open(), from the same pool, capped by STRATA_POOL_READ_WINDOW_MAX.
+    int64_t read_window_ = 1;
+    std::vector<PoolLease> scratch_ring_;
+    // A miss taking a ring buffer must not block on another miss using it: that would be the same queue.
+    mutable std::mutex ring_mu_;
+    mutable std::condition_variable ring_cv_;
+    std::vector<char> ring_free_;
 };
 
 }  // namespace strata::core

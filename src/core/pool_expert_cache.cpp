@@ -174,6 +174,98 @@ std::error_code PoolExpertCache::acquire_impl(int64_t layer, int64_t expert,
     return {};
 }
 
+std::error_code PoolExpertCache::acquire_parallel(int64_t layer, int64_t expert,
+                                                    uint64_t bytes,
+                                                    const ExpertReader& reader,
+                                                    PoolLease& out) {
+    if (pool_ == nullptr || !reader || layer < 0 || expert < 0 || bytes == 0)
+        return std::make_error_code(std::errc::invalid_argument);
+    const uint64_t page = cache_page_size();
+    uint64_t reserved = 0;
+    if (!detail_round_up(bytes, page, reserved) || reserved > pool_->capacity())
+        return std::make_error_code(std::errc::invalid_argument);
+
+    const uint64_t key = key_of(layer, expert);
+    std::unique_lock<std::mutex> g(mu_);
+    if (auto found = index_.find(key); found != index_.end()) {
+        auto it = found->second;
+        if (it->requested_bytes != bytes) return std::make_error_code(std::errc::invalid_argument);
+        lru_.splice(lru_.begin(), lru_, it);
+        ++hits_;
+        hit_bytes_ += bytes;
+        PoolLease copy = it->lease;
+        g.unlock();
+        out = std::move(copy);
+        return {};
+    }
+    // Miss: allocate the destination under the lock, then read into it with the lock dropped.
+    std::list<Entry> pending_list;
+    Entry pending;
+    pending.layer = layer;
+    pending.expert = expert;
+    pending.requested_bytes = bytes;
+    try {
+        pending_list.push_front(std::move(pending));
+    } catch (const std::bad_alloc&) {
+        return std::make_error_code(std::errc::not_enough_memory);
+    } catch (const std::length_error&) {
+        return std::make_error_code(std::errc::not_enough_memory);
+    }
+    ++misses_;
+    PoolLease& candidate = pending_list.front().lease;
+    std::error_code ec = pool_->pool_alloc(bytes, page, candidate);
+    while (ec == std::errc::no_buffer_space) {
+        auto victim = lru_.end();
+        for (auto it = lru_.end(); it != lru_.begin();) {
+            --it;
+            if (!it->pinned) { victim = it; break; }
+        }
+        if (victim == lru_.end()) break;
+        evicted_bytes_ += victim->lease.size();
+        index_.erase(key_of(victim->layer, victim->expert));
+        lru_.erase(victim);
+        ++evictions_;
+        ec = pool_->pool_alloc(bytes, page, candidate);
+    }
+    if (ec) return ec;
+
+    uint8_t* dest = static_cast<uint8_t*>(pending_list.begin()->lease.data());
+    g.unlock();
+    std::error_code read_ec{};
+    try {
+        read_ec = reader(layer, expert, dest, bytes);
+    } catch (const std::bad_alloc&) {
+        read_ec = std::make_error_code(std::errc::not_enough_memory);
+    } catch (const std::length_error&) {
+        read_ec = std::make_error_code(std::errc::not_enough_memory);
+    } catch (...) {
+        read_ec = std::make_error_code(std::errc::io_error);
+    }
+    g.lock();
+    if (read_ec) {
+        pending_list.begin()->lease = PoolLease{};
+        return read_ec;
+    }
+    miss_bytes_ += bytes;
+    // Another thread may have published this key while we were reading: answer that entry and drop
+    // the duplicate buffer (the read is wasted, which a racing pair can always cost, and no error).
+    if (auto found = index_.find(key); found != index_.end()) {
+        pending_list.begin()->lease = PoolLease{};
+        auto it = found->second;
+        lru_.splice(lru_.begin(), lru_, it);
+        PoolLease copy = it->lease;
+        g.unlock();
+        out = std::move(copy);
+        return {};
+    }
+    lru_.splice(lru_.begin(), pending_list, pending_list.begin());
+    index_[key] = lru_.begin();
+    PoolLease copy = lru_.begin()->lease;
+    g.unlock();
+    out = std::move(copy);
+    return {};
+}
+
 // Round-up helper mirroring detail::round_up (not exposed in the header).
 bool detail_round_up(uint64_t v, uint64_t align, uint64_t& out) {
     if (align == 0 || (align & (align - 1)) != 0) return false;

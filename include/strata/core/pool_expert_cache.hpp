@@ -70,6 +70,17 @@ public:
     std::error_code acquire_pinned(int64_t layer, int64_t expert, uint64_t bytes,
                                    const ExpertReader& reader, PoolLease& out);
 
+    /// The same acquire for a caller that gives each miss its OWN read buffer: allocation, eviction
+    /// and publication stay under the cache mutex, but `reader` runs OUTSIDE it, so misses from
+    /// different threads overlap instead of queueing behind one global lock (gate55's per-pair cost
+    /// grew 1.77 -> 4.21 ms while the bytes per chunk stayed equal - the queue depth-1 serialisation
+    /// is the suspect).  The reader must be safe to call concurrently and must not re-enter the cache
+    /// (the store hands each call its own pool scratch).  A miss that another thread published while
+    /// this one was reading drops its duplicate buffer and answers the published entry, so a race
+    /// wastes one read and never corrupts the cache.  Byte counters behave as in acquire().
+    std::error_code acquire_parallel(int64_t layer, int64_t expert, uint64_t bytes,
+                                     const ExpertReader& reader, PoolLease& out);
+
     /// Drop the cache's own reference to (layer, expert) if present.  Must not
     /// allocate.  Borrowers holding copies are unaffected.
     void release(int64_t layer, int64_t expert) noexcept;
