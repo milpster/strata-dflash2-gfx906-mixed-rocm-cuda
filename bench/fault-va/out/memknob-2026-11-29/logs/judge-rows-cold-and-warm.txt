@@ -1,0 +1,18 @@
+== FASTERA-r1  wall_s=517.587  cached 9777->9803 MiB  min_avail 9760  max_swap 4666
+   COLD req0 wall 493.222 s: read 311.6 tok/s (143893 read, 461843 ms); gen 25.1 tok/s (512 gen, 20406 ms); drafts 326/479; windows n/a (no DECODE_TIMING on this leg)
+   WARM req1 wall 24.36 s: read 23.6 tok/s (5 read, 212 ms); gen 37.1 tok/s (512 gen, 13794 ms); drafts 371/444; windows n/a (no DECODE_TIMING on this leg)
+== FASTERA-r1  wall_s=46.685  cached 9810->9992 MiB  min_avail 9499  max_swap 4565
+   COLD req0 wall 25.614 s: read 24.0 tok/s (5 read, 208 ms); gen 34.0 tok/s (512 gen, 15076 ms); drafts 321/489; windows n/a (no DECODE_TIMING on this leg)
+   WARM req1 wall 21.066 s: read 22.1 tok/s (5 read, 226 ms); gen 35.2 tok/s (618 gen, 17535 ms); drafts 372/611; windows n/a (no DECODE_TIMING on this leg)
+== FASTERA-r2  wall_s=619.929  cached 11389->7725 MiB  min_avail 10019  max_swap 5049
+   COLD req0 wall 596.446 s: read 254.7 tok/s (143893 read, 564995 ms); gen 24.3 tok/s (680 gen, 27959 ms); drafts 441/662; windows n/a (no DECODE_TIMING on this leg)
+   WARM req1 wall 23.477 s: read 20.8 tok/s (5 read, 241 ms); gen 32.9 tok/s (650 gen, 19782 ms); drafts 409/642; windows n/a (no DECODE_TIMING on this leg)
+== FASTERA-swappiness1-r1  wall_s=651.235  cached 11576->7813 MiB  min_avail 10291  max_swap 4897
+   COLD req0 wall 629.873 s: read 238.8 tok/s (143893 read, 602512 ms); gen 29.5 tok/s (512 gen, 17365 ms); drafts 369/452; windows n/a (no DECODE_TIMING on this leg)
+   WARM req1 wall 21.355 s: read 22.8 tok/s (5 read, 219 ms); gen 30.2 tok/s (533 gen, 17667 ms); drafts 352/516; windows n/a (no DECODE_TIMING on this leg)
+== FASTERA-swappiness1-r2b  wall_s=707.199  cached 11230->9493 MiB  min_avail 9901  max_swap 4876
+   COLD req0 wall 681.412 s: read 219.0 tok/s (143893 read, 656988 ms); gen 24.3 tok/s (509 gen, 20904 ms); drafts 322/490; windows 187 @ 111.79 ms/window, 2.72 tok/window, avg T 3.62
+   WARM req1 wall 25.782 s: read 20.4 tok/s (5 read, 245 ms); gen 30.5 tok/s (674 gen, 22095 ms); drafts 426/697; windows 248 @ 89.09 ms/window, 2.72 tok/window, avg T 3.81
+== champion_base_r1  wall_s=603.577  cached 9952->5403 MiB  min_avail 11169  max_swap 4823
+   COLD req0 wall 574.969 s: read 267.9 tok/s (143893 read, 537174 ms); gen 31.3 tok/s (515 gen, 16457 ms); drafts 369/443; windows n/a (no DECODE_TIMING on this leg)  [RECOVERED: whole-file scan, record offsets 0/0]
+   WARM req1 wall 28.603 s: read n/a; gen 25.4 tok/s (129 gen, 5078 ms); drafts 369/443; windows n/a (no DECODE_TIMING on this leg)  [RECOVERED: whole-file scan, record offsets 0/0]

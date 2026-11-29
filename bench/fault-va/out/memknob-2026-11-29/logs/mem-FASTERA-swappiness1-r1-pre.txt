@@ -1,0 +1,2 @@
+=== FASTERA-swappiness1-r1 2026-11-29T01:04:11+01:00 swappiness=1 cached_start_mib=11573 min_avail=13755 swap_used=4782
+swap_used_after=4839

@@ -1,0 +1,9 @@
+=== memknob window pre-state 2026-11-29T00:07:13+01:00
+{"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false, "loaded": true, "se
+gen=1 state=attached
+87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4  /proc/2013730/exe
+9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2  /proc/2012605/exe
+helper argv: --slots	4600 --	--fill-mib 7500	 
+--- nvidia0:
+0, 7801 MiB, 42 MiB
+disk_free=37G loadavg=2.53 2.22 2.83 5/2357 2781067

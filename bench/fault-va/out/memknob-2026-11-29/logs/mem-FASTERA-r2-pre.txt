@@ -1,0 +1,1 @@
+=== leg FASTERA-r2 2026-11-29T00:37:04+01:00 cached_start_mib=11388 min_avail=12953

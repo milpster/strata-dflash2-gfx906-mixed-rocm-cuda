@@ -1,0 +1,7 @@
+=== leg FASTERA-r1 dec144k tg cap1024 2026-11-29T00:24:45+01:00
+cached_start_mib=9774 min_avail_start_mib=12442 swap_used_start_mib=3899
+engine_pid=3158389 engine_sha=15d330ea4d0eec4c loadavg=1.47 1.98 2.48
+dpm: card2=manual card3=manual 
+vram: 10 lines
+=== post 2026-11-29T00:33:23+01:00
+cached_end_mib=9803
