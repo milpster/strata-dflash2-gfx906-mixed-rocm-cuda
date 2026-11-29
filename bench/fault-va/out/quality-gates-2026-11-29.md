@@ -96,3 +96,22 @@ n=1 per arm; run order P0 then P1 then P2 in one prod-down window; P1 is 3.6x sl
 read than P0/P2 (cold-fill path) at equal scores; the era reference predates today and is
 byte-identical, so it can only support "no change since 2026-11-16", not "matches an independent
 implementation".
+
+## Review addendum (oracle 5050a85a0b — final call: hand to the operator as-is, no rerun)
+
+1. Sha-leg scope: the temp-0 probe hashes the reply's reasoning text (content is empty on this
+model), truncated at 32 tokens — the 0-of-4 cross-arm result is a 32-token-prefix result, not a
+full-reply one; comparable across arms and it catches the promotion's failure mode.
+2. Per-quantity resolution: target logp 1e-9, but KL is 1e-5 over the top-64 only (an
+approximation, not full-vocab) and PPL 1e-3 — the gate's resolving power differs per metric.
+3. Existing control: 20 distinct digests among the 47 archived TSVs (F1G-P1V-1 differs from
+F1G-P1V-2) — the harness discriminates when inputs differ, so the identity is not an instrument
+floor.
+4. Band width: 23 runs share the anchor digest (2026-11-14 to 2026-11-24), and the reference's
+.seg.json diffed against P1's shows 48 identical effective args — the band is broader than one
+file.
+5. The 1-in-8 divergence item: same prompt, fresh boots, no preceding leg — P(0 in 6 | p=1/8) =
+0.45, so tonight's 0-of-4 is no tension; the item stays open, not cleared.
+
+Hygiene: full digest sha256 d6d875bc966199a2f080bd27ab17428cb10e5e435ae54f9e5cd55bcafac73acf; the runner (run_quality_gates.sh) reproduces
+compare-ref.txt but not compare-gateA/B (those were ad-hoc invocations).
