@@ -1,0 +1,195 @@
+load_hparams: Qwen-VL models require at minimum 1024 image tokens to function correctly on grounding tasks
+load_hparams: if you encounter problems with accuracy, try adding --image-min-tokens 1024
+load_hparams: more info: https://github.com/ggml-org/llama.cpp/issues/16842
+
+strata-vision: on the CPU, 8 threads, no warm-up
+[strata] 2026-11-29 14:12:43 engine started: /mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata --serve --gpu 0,1 --pack /mnt/srcds/ai/iq3xxs-ud --native /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00003-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00004-of-00004.gguf --ple-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf --expert-profile /mnt/srcds/Strata/data/expert-profile.bin --expert-cache auto --prefill 16384 --spec 5 --spec-min-p 0.5 --max-context 262144 --kv int8 --vram-reserve-mib 256 --vram-reserve-later-mib 192 --kv-resident 262144 --pcie-frac 0 --expert-cache-cpu-order --prompt-cache-spread --conversation-cache-mib 4096 --conversation-cache-min-tokens 2048 --conversation-cache-park-gain 4096 --vision --dflash /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf --dflash-block 7 --suffix-draft 0 --expert-helper-slots 4600 --expert-helper-ram-relief --conversation-cache-dir /mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/cache --conversation-cache-disk-mib 24576 --conversation-cache-disk-ram-mib 64 --conversation-cache-disk-idle-save --conversation-cache-ram-mib 512 --kv-resident-mib 4096 --conversation-cache-evict-page-cache --expert-helper-ram-relief-packs --expert-helper-relief-hot-mib 2048 --expert-helper-relief-arena-cap-mib 4096 --layer-split 30 --expert-helper-socket /mnt/srcds/Strata/run/trial-spill40.sock --expert-helper-socket2 /mnt/srcds/Strata/run/trial-spill40-2.sock --expert-helper-timeout-ms 10000
+strata: a model with K-quant experts (Unsloth UD-Q4/Q5/Q6_K_XL) reads its prompt on llama.cpp's MMQ kernels (STRATA_MMQ_KQ=0 or STRATA_NV_KQ_DEFAULT=0 turns it off)
+strata generate: memory guard: limit 62.2 GiB (source: meminfo), current 9.4 GiB, reclaimable cache credited 0.0 GiB; available 52.7 GiB (MemAvailable 52.7 GiB), floor 2560 MiB
+strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)
+strata generate: this CPU has no AVX-512: the expert kernels run on AVX-2 (multi-token for the i-quant gate/up rows)
+strata generate: --kv-resident-mib 4096: 12864 bytes per resident KV cell over 12 QSA layers -> resident 262144 of 262144 asked cells (3.1 GiB resident of the 262144-token context, the rest streams; --kv-resident 262144)
+strata generate: native pack: /mnt/srcds/ai/iq3xxs-ud experts (largest blob 2.66 MB), token embedding Q6_K in mapped host memory (497 MiB, 0.1 s)
+strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only
+strata generate: 893 MiB of weights loaded from /mnt/srcds/ai/iq3xxs-ud in 0.7 s (591 canonical tensors skipped: served natively)
+strata generate: 188 native projection matrices, 1474.17 MiB of weights, in 0.7 s
+strata generate: PLE direct read probe: 61916 rows/s (fine)
+strata generate: the SSD is kept awake while rows are read: one page of the table after 100 ms without a read, until 60 s after the last request (STRATA_SSD_KEEPALIVE=0 turns it off)
+strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only
+strata generate: layer split: CUDA1 holds its weights; 14.29 GiB free (its session follows the split search)
+strata generate: profile /mnt/srcds/Strata/data/expert-profile.bin: 24576 ranked pairs, built for 24576 slots
+strata generate: PLE on, table 320001536 rows of /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf
+strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 12.25 GiB free
+dflash: /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf: 5 layers, hidden 2560, 32Q/8KV x 128, MLP 7680, taps [5,15,25,35,45], trained block 8, pass K=4, mask 248077, rope theta 1e+04, 521.4 MiB of weights
+dflash: prompt-lookup drafting follows --suffix-draft
+dflash: cross-GPU tap collection serial on CUDA1: boundary 6<-CUDA0 boundary 16<-CUDA0 boundary 26<-CUDA0 boundary 36<-CUDA1 boundary 46<-CUDA1 (HC stream mean capture); planes 400.4 MiB on CUDA1, pinned staging 480.5 MiB defer=0 async_d2h=0
+dflash: 580.6 MiB of VRAM held (weights, pools, scratch)
+strata generate: STRATA_RAM_BUDGET_MIB=36864: outside_owned=4294967296 pool_bytes=34359738368 store open
+strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=2666496 usable_bytes=34357071872 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0 read_window=1
+strata generate: GPU 0: AMD Radeon VII, compute capability 9.0
+strata generate: experts via mmap (--mmap-experts; the A/B arm of R2.1)
+strata generate: file tier (experts.bin): io prefetch stays off by default here: the page cache has room for 41% of the experts (it helps from 55%: 32 GB-class RAM, decode +20..34% measured); STRATA_IO_PREFETCH=1 turns it on anyway
+strata generate: GPU host-callback thread started before host-core pinning
+strata generate: CPU pool tasks/phase: 24 (automatic), participating threads: 8
+strata generate: CPU pool: 7 workers by default (8 physical cores, 16 logical processors; bounded by every physical core but the host's)
+strata generate: 7 pool workers on logical processors 2,4,6,8,10,12,14, the host thread on 0 (draining too) (--host-core first)
+strata generate: CPU workers on logical processors 2,4,...,14 (7 workers, one per physical core; host on 0)
+strata aux cpus: threads that are neither pool workers nor the host go to CPUs 3,5,7,9,11,13,15 (on; 18 threads placed so far)
+strata prefill: HIP device 0 gfx906:sramecc+:xnack- - STRATA_HIP_PROMPT_F16=1: the prompt's 16-bit GEMMs run FP16 in and out (rocBLAS is tuned only for that on gfx103x; not bit-identical to the default)
+strata generate: expert cache auto: 11.14 GiB free, 256 MiB reserved (+0 MiB for the draft head, +256 MiB for what is allocated after the cache) -> 4291 slots
+strata generate: expert cache 5739 slots, 10.64 GiB of VRAM; policy is
+strata generate: the GPU computes the experts in the cache; it rounds differently from the CPU,
+                 so a reply can differ slightly from a run without the cache (same quality:
+                 bench/results/2026-09-27-cache-parity).
+                 PROFILE, ranked by routing frequency, no eviction.
+strata generate: pre-filled 5739 of 5739 slots from the profile in 12.1 s (945 MB/s); slot 0 verified
+strata generate: layer split, CUDA1: 11.28 GiB free of 15.98, room for experts 10.75 GiB
+strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5410 slots (10.75 GiB), 5410 of its 9216 profiled pairs; slot 0 verified
+strata generate: layer split: CUDA0 runs layers 0-29
+strata generate: expert-helper: 13427 of 24576 ranked pairs eligible in layers 0..47 (11149 held by a cache, 0 outside the window, 0 outside the geometry, 0 repeated, 0 Hadamard-folded)
+strata generate: expert-helper: asking 4600 slots = 9210393600 B aligned of 13427 eligible (no byte cap: AUTO, bounded by --expert-helper-slots); the helper's own free-VRAM budget decides the fill and its report is authoritative
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: 3934 rows on /mnt/srcds/Strata/run/trial-spill40.sock (mirrored 3934/4600 slots, 7.32 GiB, device free at hello 7569 MiB)
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: two channels on /mnt/srcds/Strata/run/trial-spill40.sock + /mnt/srcds/Strata/run/trial-spill40-2.sock: the window tier (and the drafter lane) on the first, the prompt tier on the second - each channel fails on its own, the other keeps serving
+strata generate: expert-helper proxy: 3934 experts on /mnt/srcds/Strata/run/trial-spill40.sock, 7.32 GiB (fill report)
+strata generate: --expert-helper-ram-relief: nothing dropped: this run's expert source is not the arena (--mmap-experts / --resident-experts read the files and keep no arena copy)
+strata generate: routing-aware prefetch off (the routers are not BF16 in the arena)
+strata generate: R4 hit path ON - resident experts are computed on the GPU
+strata generate: 7 expert-pool workers + the host thread
+strata generate: session is up (engine 0.1.57)
+strata generate: token graph hit path: 11149 resident experts, decided on the device
+strata prefill: HIP device 1 gfx906:sramecc+:xnack- - STRATA_HIP_PROMPT_F16=1: the prompt's 16-bit GEMMs run FP16 in and out (rocBLAS is tuned only for that on gfx103x; not bit-identical to the default)
+strata serve: the prompt path borrows 4024 CUDA0 cache slots (7.45 GiB)
+strata serve:   CUDA1 prompt path borrows 3752 of its 5410 slots (7.44 GiB)
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+strata hc: CUDA1: the hyper-connection read runs as staged (the norm per token and stream, the down projection's activations staged ahead by cp.async); checked bit for bit against the plain read on this card (STRATA_HC_SPLIT=1 or 0 for the earlier ones)
+strata verify: window up to 5 tokens, 70.2 MiB of device buffers
+strata serve: layer split: layers 0-29 (CUDA0), 30-47 (CUDA1), one hand-off per window
+strata hc: CUDA0: the hyper-connection read runs as staged (the norm per token and stream, the down projection's activations staged ahead by cp.async); checked bit for bit against the plain read on this card (STRATA_HC_SPLIT=1 or 0 for the earlier ones)
+strata verify: window up to 5 tokens, 70.2 MiB of device buffers
+strata serve: conversation cache: RAM ceiling 512 MiB (parked snapshots plus the retained K/V); a snapshot over it parks to disk only, and over it the least recently active conversations the disk tier published drop to disk (the active conversation is never dropped)
+strata serve: conversation cache: file page-cache release ON (park writes, restore reads and ring sidecars hand their cached pages back after their flush; the parked file's page-cache footprint stays ~0)
+strata serve: conversation cache: disk tier ON at /mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/cache (direct I/O, budget 24576 MiB): generations=0 bytes=0 sidecars=2 orphan temps=0 orphan sidecars=2 corrupt=0 foreign=0
+strata serve: foresight swap: 2 slots per layer on 2 card(s), up to 32 copies per card and window, admit after 2 miss(es), reuse after 4 windows
+strata serve: STRATA_ROUTE_TAIL_SKIP=7 is ON (default): a missed expert that every token of a verify window routes at rank 7 or lower is skipped (+10..20% decode on 12-16 GB cards that miss experts, answers differ slightly from 0.1.41); STRATA_ROUTE_TAIL_SKIP=0 turns it off
+strata serve: adaptive overlap: off: not on a layer split
+strata generate: STRATA_COLD_FILL=2: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 14.88 of 32.00 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7889 pairs = 14.88 GiB in 11.5 s (0 refused, 1 skipped) (evictable pins: pressure drops them, next use re-reads)
+strata serve: 282 MiB of VRAM free with everything loaded
+strata serve: CUDA1: 362 MiB of VRAM free with everything loaded - LOW: its window graphs are captured on first use and need room too, and a full card can stall a request; add --vram-reserve-later-mib 598 to the config's args (or lower --max-context)
+strata serve: WARNING: only 282 MiB of VRAM free at the start of this request (below 512 MiB): when the card is this full the driver can page GPU memory to system RAM, decode falls to a few tok/s and a window may never finish (#2065). Add --vram-reserve-mib 512 to the config's args, or lower --max-context / --batch
+strata prefill: QSA layers: norm + rope in one pass on, attention gate in the attention epilogue off
+strata prefill timing: chunk 1 tokens 16384 wall 19143 ms gpu=0 | experts_host 16236, PLE 205, host setup 23, host sync 0, host after 0
+strata prefill timing: chunk 1 gpu=0 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 13137075200 miss 14053273600 this chunk
+strata prefill timing: chunk 2 tokens 16384 wall 26035 ms gpu=0 | experts_host 23872, PLE 0, host setup 1, host sync 0, host after 0
+strata prefill timing: chunk 2 gpu=0 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 17739264000 miss 24977920000 this chunk
+strata prefill timing: chunk 1 tokens 16384 wall 26106 ms gpu=1 | experts_host 26101, PLE 0, host setup 5, host sync 0, host after 0
+strata prefill timing: chunk 1 gpu=1 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 17739264000 miss 25041817600 this chunk
+strata serve: conversation cache: checkpoint at 16384 is target-only (no legal pair boundary at 16384 (confirmed end 0, horizon 0))
+strata prefill timing: 16384 tokens, GPU timeline 26321 ms, wall 27750 ms, host staging 26101 ms: embed+steps 923 (3.5%) hc read 4 (0.0%) gdn 1012 (3.8%) qsa proj 482 (1.8%) qsa indexer 1 (0.0%) qsa select 164 (0.6%) qsa attn 2350 (8.9%) router+shared 240 (0.9%) host grouping 98 (0.4%) gather 37 (0.1%) wait copy 8036 (30.5%) dequant 1080 (4.1%) gemm gate/up 3751 (14.3%) gemm down 5712 (21.7%) combine 47 (0.2%) ple 0 (0.0%) gdn conv+gates 41 (0.2%) gdn recurrence 680 (2.6%) gdn out proj 381 (1.4%) hc write 105 (0.4%) hc read: down+silu 655 (2.5%) hc read: up 283 (1.1%) hc read: inject 113 (0.4%) hc read: mix 83 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 5 ms, waiting for each chunk 214 ms, after each chunk (the draft layer, progress) 1428 ms, PLE 0 ms
+strata prefill timing: chunk 2 tokens 16384 wall 31337 ms gpu=1 | experts_host 31336, PLE 0, host setup 3, host sync 0, host after 0
+strata prefill timing: chunk 2 gpu=1 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 0 miss 37974400000 this chunk
+strata serve: conversation cache: checkpoint at 32768 is target-only (no legal pair boundary at 32768 (confirmed end 16384, horizon 16384))
+strata prefill timing: 16384 tokens, GPU timeline 31635 ms, wall 33055 ms, host staging 57437 ms: embed+steps 832 (2.6%) hc read 4 (0.0%) gdn 1011 (3.2%) qsa proj 480 (1.5%) qsa indexer 0 (0.0%) qsa select 510 (1.6%) qsa attn 3098 (9.8%) router+shared 239 (0.8%) host grouping 94 (0.3%) gather 37 (0.1%) wait copy 9089 (28.7%) dequant 949 (3.0%) gemm gate/up 3660 (11.6%) gemm down 9490 (30.0%) combine 47 (0.1%) ple 0 (0.0%) gdn conv+gates 41 (0.1%) gdn recurrence 679 (2.1%) gdn out proj 381 (1.2%) hc write 105 (0.3%) hc read: down+silu 370 (1.2%) hc read: up 282 (0.9%) hc read: inject 113 (0.4%) hc read: mix 82 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 3 ms, waiting for each chunk 293 ms, after each chunk (the draft layer, progress) 1419 ms, PLE 0 ms
+strata prefill timing: chunk 3 tokens 16384 wall 35753 ms gpu=0 | experts_host 35572, PLE 0, host setup 2, host sync 0, host after 0
+strata prefill timing: chunk 3 gpu=0 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 0 miss 42781081600 this chunk
+strata prefill timing: chunk 3 tokens 16384 wall 30356 ms gpu=1 | experts_host 30347, PLE 0, host setup 9, host sync 0, host after 0
+strata prefill timing: chunk 3 gpu=1 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 0 miss 36926233600 this chunk
+strata serve: conversation cache: checkpoint at 49152 is target-only (no legal pair boundary at 49152 (confirmed end 32768, horizon 32768))
+strata prefill timing: 16384 tokens, GPU timeline 30573 ms, wall 32018 ms, host staging 87784 ms: embed+steps 832 (2.7%) hc read 4 (0.0%) gdn 1012 (3.3%) qsa proj 481 (1.6%) qsa indexer 1 (0.0%) qsa select 733 (2.4%) qsa attn 2493 (8.2%) router+shared 238 (0.8%) host grouping 85 (0.3%) gather 37 (0.1%) wait copy 9336 (30.5%) dequant 959 (3.1%) gemm gate/up 3579 (11.7%) gemm down 8620 (28.2%) combine 70 (0.2%) ple 0 (0.0%) gdn conv+gates 41 (0.1%) gdn recurrence 678 (2.2%) gdn out proj 380 (1.2%) hc write 106 (0.3%) hc read: down+silu 369 (1.2%) hc read: up 282 (0.9%) hc read: inject 113 (0.4%) hc read: mix 82 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 9 ms, waiting for each chunk 213 ms, after each chunk (the draft layer, progress) 1444 ms, PLE 0 ms
+strata prefill timing: chunk 4 tokens 16384 wall 35273 ms gpu=0 | experts_host 35075, PLE 0, host setup 2, host sync 0, host after 0
+strata prefill timing: chunk 4 gpu=0 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 0 miss 42781081600 this chunk
+strata prefill timing: chunk 4 tokens 16384 wall 32379 ms gpu=1 | experts_host 32377, PLE 0, host setup 12, host sync 0, host after 0
+strata prefill timing: chunk 4 gpu=1 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 0 miss 36437376000 this chunk
+strata serve: conversation cache: checkpoint at 65536 is target-only (no legal pair boundary at 65536 (confirmed end 49152, horizon 49152))
+strata prefill timing: 16384 tokens, GPU timeline 32604 ms, wall 34023 ms, host staging 120161 ms: embed+steps 840 (2.6%) hc read 4 (0.0%) gdn 1009 (3.1%) qsa proj 482 (1.5%) qsa indexer 1 (0.0%) qsa select 1065 (3.3%) qsa attn 2485 (7.6%) router+shared 239 (0.7%) host grouping 95 (0.3%) gather 37 (0.1%) wait copy 8941 (27.4%) dequant 1007 (3.1%) gemm gate/up 3652 (11.2%) gemm down 10581 (32.5%) combine 47 (0.1%) ple 0 (0.0%) gdn conv+gates 40 (0.1%) gdn recurrence 707 (2.2%) gdn out proj 380 (1.2%) hc write 105 (0.3%) hc read: down+silu 368 (1.1%) hc read: up 282 (0.9%) hc read: inject 113 (0.3%) hc read: mix 82 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 12 ms, waiting for each chunk 209 ms, after each chunk (the draft layer, progress) 1418 ms, PLE 0 ms
+strata prefill timing: chunk 5 tokens 16384 wall 37882 ms gpu=0 | experts_host 37773, PLE 0, host setup 3, host sync 0, host after 0
+strata prefill timing: chunk 5 gpu=0 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 0 miss 42781081600 this chunk
+strata prefill timing: chunk 5 tokens 16384 wall 30569 ms gpu=1 | experts_host 30568, PLE 0, host setup 3, host sync 0, host after 0
+strata prefill timing: chunk 5 gpu=1 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 0 miss 36271795200 this chunk
+strata serve: conversation cache: checkpoint at 81920 is target-only (no legal pair boundary at 81920 (confirmed end 65536, horizon 65536))
+strata prefill timing: 16384 tokens, GPU timeline 30821 ms, wall 32237 ms, host staging 150728 ms: embed+steps 883 (2.9%) hc read 4 (0.0%) gdn 1011 (3.3%) qsa proj 482 (1.6%) qsa indexer 1 (0.0%) qsa select 1393 (4.5%) qsa attn 2523 (8.2%) router+shared 238 (0.8%) host grouping 91 (0.3%) gather 36 (0.1%) wait copy 8518 (27.6%) dequant 983 (3.2%) gemm gate/up 3663 (11.9%) gemm down 8853 (28.7%) combine 47 (0.2%) ple 0 (0.0%) gdn conv+gates 41 (0.1%) gdn recurrence 678 (2.2%) gdn out proj 380 (1.2%) hc write 105 (0.3%) hc read: down+silu 371 (1.2%) hc read: up 282 (0.9%) hc read: inject 112 (0.4%) hc read: mix 82 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 3 ms, waiting for each chunk 246 ms, after each chunk (the draft layer, progress) 1416 ms, PLE 0 ms
+strata prefill timing: chunk 6 tokens 16384 wall 36612 ms gpu=0 | experts_host 36097, PLE 0, host setup 2, host sync 0, host after 0
+strata prefill timing: chunk 6 gpu=0 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 0 miss 42781081600 this chunk
+strata prefill timing: chunk 6 tokens 16384 wall 33815 ms gpu=1 | experts_host 33813, PLE 0, host setup 8, host sync 0, host after 0
+strata prefill timing: chunk 6 gpu=1 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 0 miss 36476800000 this chunk
+strata serve: conversation cache: checkpoint at 98304 is target-only (no legal pair boundary at 98304 (confirmed end 81920, horizon 81920))
+strata prefill timing: 16384 tokens, GPU timeline 34035 ms, wall 35456 ms, host staging 184541 ms: embed+steps 838 (2.5%) hc read 4 (0.0%) gdn 1010 (3.0%) qsa proj 481 (1.4%) qsa indexer 0 (0.0%) qsa select 1631 (4.8%) qsa attn 2568 (7.5%) router+shared 237 (0.7%) host grouping 88 (0.3%) gather 37 (0.1%) wait copy 8870 (26.1%) dequant 977 (2.9%) gemm gate/up 3635 (10.7%) gemm down 11055 (32.5%) combine 517 (1.5%) ple 0 (0.0%) gdn conv+gates 41 (0.1%) gdn recurrence 679 (2.0%) gdn out proj 381 (1.1%) hc write 105 (0.3%) hc read: down+silu 367 (1.1%) hc read: up 281 (0.8%) hc read: inject 112 (0.3%) hc read: mix 82 (0.2%) qsa: indexer gemms 17 (0.0%) qsa: norm/rope/kv append/q prep 24 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 8 ms, waiting for each chunk 204 ms, after each chunk (the draft layer, progress) 1420 ms, PLE 0 ms
+strata prefill timing: chunk 7 tokens 16384 wall 39897 ms gpu=0 | experts_host 39639, PLE 0, host setup 3, host sync 0, host after 0
+strata prefill timing: chunk 7 gpu=0 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 0 miss 42781081600 this chunk
+strata prefill timing: chunk 7 tokens 16384 wall 38341 ms gpu=1 | experts_host 38339, PLE 0, host setup 5, host sync 0, host after 0
+strata prefill timing: chunk 7 gpu=1 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 0 miss 37557017600 this chunk
+strata serve: conversation cache: checkpoint at 114688 is target-only (no legal pair boundary at 114688 (confirmed end 98304, horizon 98304))
+strata prefill timing: 16384 tokens, GPU timeline 38563 ms, wall 39987 ms, host staging 222881 ms: embed+steps 835 (2.2%) hc read 4 (0.0%) gdn 1010 (2.6%) qsa proj 481 (1.2%) qsa indexer 1 (0.0%) qsa select 1838 (4.8%) qsa attn 2508 (6.5%) router+shared 237 (0.6%) host grouping 89 (0.2%) gather 36 (0.1%) wait copy 8991 (23.3%) dequant 998 (2.6%) gemm gate/up 3649 (9.5%) gemm down 15740 (40.8%) combine 47 (0.1%) ple 0 (0.0%) gdn conv+gates 41 (0.1%) gdn recurrence 688 (1.8%) gdn out proj 380 (1.0%) hc write 104 (0.3%) hc read: down+silu 370 (1.0%) hc read: up 280 (0.7%) hc read: inject 112 (0.3%) hc read: mix 82 (0.2%) qsa: indexer gemms 17 (0.0%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 5 ms, waiting for each chunk 211 ms, after each chunk (the draft layer, progress) 1424 ms, PLE 0 ms
+strata prefill timing: chunk 8 tokens 16384 wall 43968 ms gpu=0 | experts_host 43806, PLE 0, host setup 4, host sync 0, host after 0
+strata prefill timing: chunk 8 gpu=0 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 0 miss 42781081600 this chunk
+strata prefill timing: chunk 8 tokens 16384 wall 34996 ms gpu=1 | experts_host 34916, PLE 0, host setup 5, host sync 0, host after 0
+strata prefill timing: chunk 8 gpu=1 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 0 miss 35161676800 this chunk
+strata serve: conversation cache: checkpoint at 131072 is target-only (no legal pair boundary at 131072 (confirmed end 114688, horizon 114688))
+strata prefill timing: 16384 tokens, GPU timeline 35215 ms, wall 36641 ms, host staging 257797 ms: embed+steps 834 (2.4%) hc read 4 (0.0%) gdn 1032 (2.9%) qsa proj 525 (1.5%) qsa indexer 1 (0.0%) qsa select 2113 (6.0%) qsa attn 2511 (7.1%) router+shared 239 (0.7%) host grouping 92 (0.3%) gather 37 (0.1%) wait copy 9277 (26.3%) dequant 980 (2.8%) gemm gate/up 4030 (11.4%) gemm down 11278 (32.0%) combine 47 (0.1%) ple 0 (0.0%) gdn conv+gates 41 (0.1%) gdn recurrence 679 (1.9%) gdn out proj 380 (1.1%) hc write 105 (0.3%) hc read: down+silu 462 (1.3%) hc read: up 312 (0.9%) hc read: inject 113 (0.3%) hc read: mix 82 (0.2%) qsa: indexer gemms 17 (0.0%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 5 ms, waiting for each chunk 175 ms, after each chunk (the draft layer, progress) 1426 ms, PLE 0 ms
+strata prefill timing: chunk 9 tokens 12786 wall 43094 ms gpu=0 | experts_host 42923, PLE 0, host setup 4, host sync 0, host after 0
+strata prefill timing: chunk 9 gpu=0 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 0 miss 42781081600 this chunk
+strata prefill timing: 143858 tokens, GPU timeline 322123 ms, wall 322345 ms, host staging 310994 ms: embed+steps 4122 (1.3%) hc read 38 (0.0%) gdn 14334 (4.4%) qsa proj 5546 (1.7%) qsa indexer 3 (0.0%) qsa select 14568 (4.5%) qsa attn 27254 (8.5%) router+shared 3808 (1.2%) host grouping 2357 (0.7%) gather 499 (0.2%) wait copy 7232 (2.2%) dequant 5912 (1.8%) gemm gate/up 42378 (13.2%) gemm down 157987 (49.0%) combine 4200 (1.3%) ple 1137 (0.4%) gdn conv+gates 547 (0.2%) gdn recurrence 10358 (3.2%) gdn out proj 5771 (1.8%) hc write 1306 (0.4%) hc read: down+silu 6035 (1.9%) hc read: up 3677 (1.1%) hc read: inject 1552 (0.5%) hc read: mix 986 (0.3%) qsa: indexer gemms 195 (0.1%) qsa: norm/rope/kv append/q prep 317 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 46 ms, waiting for each chunk 0 ms, after each chunk (the draft layer, progress) 0 ms, PLE 206 ms
+strata prefill timing: chunk 9 tokens 12786 wall 21004 ms gpu=1 | experts_host 20525, PLE 0, host setup 5, host sync 0, host after 0
+strata prefill timing: chunk 9 gpu=1 MMQ groups gate/up 0 down 0 | sum(maxr) gate/up 0 down 0 | sum(ngx) gate/up 0 down 0 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 8588416000 miss 7538483200 this chunk
+strata prefill timing: 12786 tokens, GPU timeline 21411 ms, wall 22494 ms, host staging 278321 ms: embed+steps 652 (3.0%) hc read 4 (0.0%) gdn 831 (3.9%) qsa proj 472 (2.2%) qsa indexer 1 (0.0%) qsa select 1858 (8.7%) qsa attn 2028 (9.5%) router+shared 313 (1.5%) host grouping 81 (0.4%) gather 31 (0.1%) wait copy 6724 (31.4%) dequant 1036 (4.8%) gemm gate/up 3257 (15.2%) gemm down 2149 (10.0%) combine 37 (0.2%) ple 0 (0.0%) gdn conv+gates 33 (0.2%) gdn recurrence 530 (2.5%) gdn out proj 494 (2.3%) hc write 84 (0.4%) hc read: down+silu 346 (1.6%) hc read: up 225 (1.1%) hc read: inject 115 (0.5%) hc read: mix 65 (0.3%) qsa: indexer gemms 22 (0.1%) qsa: norm/rope/kv append/q prep 23 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 5 ms, waiting for each chunk 399 ms, after each chunk (the draft layer, progress) 1082 ms, PLE 0 ms
+strata verify: capturing the 5-token window (122 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 82.3 ms
+strata verify: capturing the 5-token window (190 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 16.3 ms
+strata verify: capturing the 1-token window (84 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 5.9 ms
+strata verify: capturing the 1-token window (172 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 4.0 ms
+strata verify: capturing the 4-token window (69 MiB of VRAM free)
+strata verify: captured the 4-token window (upload no error, sync no error) in 7.0 ms
+strata verify: capturing the 4-token window (170 MiB of VRAM free)
+strata verify: captured the 4-token window (upload no error, sync no error) in 5.3 ms
+strata verify: capturing the 2-token window (69 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 6.7 ms
+strata verify: capturing the 2-token window (170 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 5.5 ms
+strata verify: capturing the 3-token window (69 MiB of VRAM free)
+strata verify: captured the 3-token window (upload no error, sync no error) in 13.0 ms
+strata verify: capturing the 3-token window (170 MiB of VRAM free)
+strata verify: captured the 3-token window (upload no error, sync no error) in 5.3 ms
+strata decode timing: 283 windows, avg T 3.03, 2.20 tokens/window, 84.22 ms/window = adapt wait 0.11 + verify 66.96 (GPU-reach wait 20.50 + per-layer host 21.85 [plan 2.15 actq 0.08 jobs 15.02 CPU 6.02] + stage 0.04) + commit/emit 0.94 + draft 16.21 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 0.64 (0.75 entries), VRAM hits 26.21, PCIe 0.00; 6.8 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: disk park streamed 144488 tokens idle to /mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/cache/conv-1.sess in 3236.2 ms; generations=1 bytes=2706 evicted=0 superseded=0 sidecars=0 anchor=143858 pair=143858 tail-draft=1 pages-released=2 (2706 MiB released)
+strata serve: prompt 143865 tokens = 0 reused + 143865 read in 360626 ms (398.9 tok/s), 624 generated in 23833 ms (26.2 tok/s), drafts accepted 341 of 575, 6 checkpoints helper=reqs=8220 rows=45634 bytes=467292160 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 97.2% (355992 hits / 366206 lookups); 45634 more read by the GPU over PCIe or from another GPU (11.1% of all 411840 routed)
+strata serve: WARNING: only 69 MiB of VRAM free at the start of this request (below 512 MiB): when the card is this full the driver can page GPU memory to system RAM, decode falls to a few tok/s and a window may never finish (#2065). Add --vram-reserve-mib 704 to the config's args, or lower --max-context / --batch
+strata serve: conversation cache: disk park skipped (park-gain: advanced 0 of 4096 tokens past the published 144488; the published file stays)
+strata serve: conversation cache: parked to disk only (144488 tokens, snapshot 2794 MiB over the 512 MiB RAM ceiling; the published generation serves the next restore; parked=0 bytes=0)
+strata serve: conversation cache: the draft ring for the rewind to 143858 restored from its pair (captured at 143858 tokens)
+strata decode timing: 270 windows, avg T 3.18, 2.40 tokens/window, 65.10 ms/window = adapt wait 0.10 + verify 53.04 (GPU-reach wait 19.81 + per-layer host 9.20 [plan 2.03 actq 0.04 jobs 2.72 CPU 4.94] + stage 0.03) + commit/emit 0.98 + draft 10.98 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 0.36 (0.40 entries), VRAM hits 27.86, PCIe 0.00; 2.8 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: disk park streamed 144511 tokens idle to /mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/cache/conv-2.sess in 3195.9 ms; generations=2 bytes=5372 evicted=0 superseded=0 sidecars=0 anchor=143858 pair=143858 tail-draft=1 pages-released=3 (5372 MiB released)
+strata serve: prompt 143865 tokens = 143858 reused + 7 read in 260 ms (27.0 tok/s), 647 generated in 17576 ms (36.8 tok/s), drafts accepted 377 of 588, 6 checkpoints helper=reqs=7945 rows=45700 bytes=467968000 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 98.6% (361012 hits / 366140 lookups); 45700 more read by the GPU over PCIe or from another GPU (11.1% of all 411840 routed)
+strata serve: conversation cache: disk park skipped (park-gain: advanced 0 of 4096 tokens past the published 144511; the published file stays)
+strata serve: conversation cache: parked to disk only (144511 tokens, snapshot 2794 MiB over the 512 MiB RAM ceiling; the published generation serves the next restore; parked=0 bytes=0)
+strata decode timing: 5 windows, avg T 3.80, 3.80 tokens/window, 98.86 ms/window = adapt wait 0.08 + verify 69.28 (GPU-reach wait 18.63 + per-layer host 24.30 [plan 2.37 actq 0.14 jobs 16.62 CPU 9.48] + stage 0.04) + commit/emit 1.05 + draft 28.44 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 1.67 (2.20 entries), VRAM hits 31.52, PCIe 0.00; 19.2 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: prompt 57 tokens = 0 reused + 57 read in 1386 ms (41.1 tok/s), 19 generated in 494 ms (38.4 tok/s), drafts accepted 14 of 14, 1 checkpoints helper=reqs=151 rows=1028 bytes=10526720 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 93.5% (7565 hits / 8092 lookups); 1028 more read by the GPU over PCIe or from another GPU (11.3% of all 9120 routed)
+strata serve: conversation cache: skip parking (75 tokens, below the 2048 minimum; parked=0)
+strata decode timing: 5 windows, avg T 3.80, 3.80 tokens/window, 83.23 ms/window = adapt wait 0.09 + verify 54.11 (GPU-reach wait 18.63 + per-layer host 10.11 [plan 2.58 actq 0.11 jobs 1.52 CPU 8.37] + stage 0.02) + commit/emit 1.06 + draft 27.97 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 1.10 (1.30 entries), VRAM hits 32.41, PCIe 0.00; 19.2 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: prompt 57 tokens = 52 reused + 5 read in 133 ms (37.7 tok/s), 19 generated in 416 ms (45.7 tok/s), drafts accepted 14 of 14, 1 checkpoints helper=reqs=151 rows=1029 bytes=10536960 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 96.1% (7779 hits / 8091 lookups); 1029 more read by the GPU over PCIe or from another GPU (11.3% of all 9120 routed)
+strata generate: expert-helper: channel closed after 17009 requests / 98739 rows (timeouts 0, CPU fallbacks 0)
+strata generate: expert-helper: the prompt tier's channel (/mnt/srcds/Strata/run/trial-spill40-2.sock) closed after 270 prompt requests / 69120 prompt rows

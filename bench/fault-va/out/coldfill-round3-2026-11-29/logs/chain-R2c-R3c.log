@@ -1,0 +1,111 @@
+=== chain: R2c 2026-11-29T13:58:04+01:00
+[2026-11-29T13:58:04+01:00] boot cache: MemAvailable:   56472264 kB Cached:          9991812 kB 
+[2026-11-29T13:58:04+01:00] BOOT R2c (bin run/round2-20261129, want sha 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf, template 3a30fb4675c571be5feb5d75bef49e9fc6611b0e1bc49e746ff0efb2f8147803)
+[2026-11-29T13:58:04+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/cache
+boot_key=R2c
+config=/mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/configs/R2c.json
+config_sha256=bd62ef6531d260485b14126a7569e88ed5ca666fda271218f9162f1234002d37
+bin=run/round2-20261129 want_sha=6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf
+requested_env=
+uptime_since=2026-11-25 23:29:53
+kernel=7.3.4-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=0: 700Mhz *
+loadavg=1.84 4.99 3.87 3/1517 599251
+mem_available_mib=55146
+gen_before=1
+[2026-11-29T13:58:04+01:00] sampler pid 599260 -> bench/fault-va/out/coldfill-round3-2026-11-29/samples/R2c.jsonl
+[2026-11-29T13:58:04+01:00] launcher pid 599265
+[2026-11-29T13:59:14+01:00] healthy after ~80s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-11-29T13:59:14+01:00] engine_pid=600209 helper_pid=599437 engine sha256=6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf
+=== R2c identity 2026-11-29T13:59:14+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata sha256: 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf (want 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf)
+helper sha256: 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-135804-599413-helper.log
+--- knob proof from /proc/600209/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7569 MiB of 7842 MiB, budget 7553.1 MiB (reserve 0 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3934 slots (7.32 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: fill-mib; device free now 67 MiB of 7842 MiB (3934 slots, 7.32 GiB uploaded)
+--- R2c identity checks 2026-11-29T13:59:14+01:00 ---
+  STRATA_COLD_FILL: STRATA_COLD_FILL=3
+  STRATA_COLD_FILL_MAX_MIB: <unset>
+  STRATA_POOL_READ_WINDOW: <unset>
+  STRATA_RAM_BUDGET_MIB: STRATA_RAM_BUDGET_MIB=36864
+  STRATA_SWAPIN_DEPTH: STRATA_SWAPIN_DEPTH=64
+strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 14.88 of 32.00 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7889 pairs = 14.88 GiB in 11.3 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)
+strata serve: the prompt path borrows 4024 CUDA0 cache slots (7.45 GiB)
+strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=2666496 usable_bytes=34357071872 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0 read_window=1
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 14.88 of 32.00 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7889 pairs = 14.88 GiB in 11.3 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)
+[2026-11-29T13:59:14+01:00] LEG R2c dec144k kind=tg max_tokens=1024 ctx=796618 epid=600209 template=3a30fb4675c571be5feb5d75bef49e9fc6611b0e1bc49e746ff0efb2f8147803
+{"arm": "R2c", "leg": "dec144k", "kind": "tg", "ctx": 796618, "max_tokens": 1024, "ts": 1795957469.712, "walls": [291.175, 24.081], "wall_s": 315.26, "content_from": "content", "prompt_bytes": 796618, "prompt_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0", "requests": [{"index": 0, "wall_s": 291.175, "content_from": "content", "response_sha256": "6f2c64d14eca9157d61a7b56bdff09ad3ffd11da8ecb3fb45b6e210c947de209", "elog_start": 12269, "elog_end": 31719, "hlog_start": 1784, "hlog_end": 1784, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 24.081, "content_from": "content", "response_sha256": "5cda2e434da8e0350a43a119721a3f3de19a78749e3ab6663618150aafcc2360", "elog_start": 31719, "elog_end": 33729, "hlog_start": 1784, "hlog_end": 1784, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "5cda2e434da8e0350a43a119721a3f3de19a78749e3ab6663618150aafcc2360", "elog": "/mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/logs/R2c.engine.log", "elog_start": 12269, "elog_end": 33729, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-135804-599413-helper.log", "hlog_start": 1784, "hlog_end": 1784, "mem": {"engine_pid": 600209, "cached_start_mib": 14751, "cached_end_mib": 11520, "max_rss_mib": 37082, "min_avail_mib": 13334, "max_swap_used_mib": 3043, "max_vram_mib": {"card3": 16240, "card4": 425, "card2": 16356, "nvidia0": 7775}}, "engine_exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata", "engine_sha256": "6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf", "engine_identity_reason": null, "request": {"template_path": "bench/fault-va/out/coldfill-round3-2026-11-29/configs/request-template.json", "template_sha256": "3a30fb4675c571be5feb5d75bef49e9fc6611b0e1bc49e746ff0efb2f8147803", "settings": {"temperature": 0, "enable_thinking": false, "reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": false}, "stream": false, "messages": [{"role": "user", "content_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0"}], "max_tokens": 1024}, "settings_sha256": "7e23e68c05799947cb39e4ee9fe395d97a71bd94fb4a373d69c31b6ab1fb8ca3", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-11-29T14:04:29+01:00] PROBE R2c (identical greedy text twice)
+{"identical": true, "sha": "4bfca41dbae022c1", "chars": [80, 80]}
+[2026-11-29T14:04:32+01:00] STOP R2c (driver exit 0, window 1795957154..1795957469)
+stop-all.sh: line 51: /proc/746414/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/746415/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-11-29T14:04:56+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+=== chain: R2c probe identical=true
+=== chain: R2c clean 2026-11-29T14:04:57+01:00
+=== chain: R3c 2026-11-29T14:04:57+01:00
+[2026-11-29T14:04:57+01:00] boot cache: MemAvailable:   56472632 kB Cached:         11727640 kB 
+[2026-11-29T14:04:57+01:00] BOOT R3c (bin run/round2-20261129, want sha 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf, template 3a30fb4675c571be5feb5d75bef49e9fc6611b0e1bc49e746ff0efb2f8147803)
+[2026-11-29T14:04:57+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/cache
+boot_key=R3c
+config=/mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/configs/R3c.json
+config_sha256=1deaf33e956dfeb45ed53ca130bec92887750247176379fc90b9a7f47cc016d1
+bin=run/round2-20261129 want_sha=6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf
+requested_env=
+uptime_since=2026-11-25 23:29:53
+kernel=7.3.4-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=0: 700Mhz *
+loadavg=6.04 6.71 5.07 1/1516 756999
+mem_available_mib=55150
+gen_before=1
+[2026-11-29T14:04:57+01:00] sampler pid 757004 -> bench/fault-va/out/coldfill-round3-2026-11-29/samples/R3c.jsonl
+[2026-11-29T14:04:57+01:00] launcher pid 757006
+[2026-11-29T14:06:07+01:00] healthy after ~80s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-11-29T14:06:07+01:00] engine_pid=758155 helper_pid=757019 engine sha256=6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf
+=== R3c identity 2026-11-29T14:06:07+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata sha256: 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf (want 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf)
+helper sha256: 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-140457-757012-helper.log
+--- knob proof from /proc/758155/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7569 MiB of 7842 MiB, budget 7553.1 MiB (reserve 0 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3934 slots (7.32 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: fill-mib; device free now 67 MiB of 7842 MiB (3934 slots, 7.32 GiB uploaded)
+--- R3c identity checks 2026-11-29T14:06:07+01:00 ---
+  STRATA_COLD_FILL: STRATA_COLD_FILL=3
+  STRATA_COLD_FILL_MAX_MIB: <unset>
+  STRATA_POOL_READ_WINDOW: STRATA_POOL_READ_WINDOW=8
+  STRATA_RAM_BUDGET_MIB: STRATA_RAM_BUDGET_MIB=36864
+  STRATA_SWAPIN_DEPTH: STRATA_SWAPIN_DEPTH=64
+strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7879 pairs = 14.86 GiB in 11.2 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)
+strata serve: the prompt path borrows 4024 CUDA0 cache slots (7.45 GiB)
+strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=23998464 usable_bytes=34335739904 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0 read_window=8
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7879 pairs = 14.86 GiB in 11.2 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)
+[2026-11-29T14:06:07+01:00] LEG R3c dec144k kind=tg max_tokens=1024 ctx=796618 epid=758155 template=3a30fb4675c571be5feb5d75bef49e9fc6611b0e1bc49e746ff0efb2f8147803
+{"arm": "R3c", "leg": "dec144k", "kind": "tg", "ctx": 796618, "max_tokens": 1024, "ts": 1795957860.79, "walls": [271.692, 21.247], "wall_s": 292.943, "content_from": "content", "prompt_bytes": 796618, "prompt_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0", "requests": [{"index": 0, "wall_s": 271.692, "content_from": "content", "response_sha256": "312f59205c229f2e2e9f170dd62d8cdfae70d2ac792a4e3b3e2a08421b722ead", "elog_start": 12270, "elog_end": 31720, "hlog_start": 1784, "hlog_end": 1784, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 21.247, "content_from": "content", "response_sha256": "b47410fe8d4fe977e2cc95fb4eb924715368fdbc65a38a41161690b786f5db86", "elog_start": 31720, "elog_end": 33730, "hlog_start": 1784, "hlog_end": 1784, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "b47410fe8d4fe977e2cc95fb4eb924715368fdbc65a38a41161690b786f5db86", "elog": "/mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/logs/R3c.engine.log", "elog_start": 12270, "elog_end": 33730, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-140457-757012-helper.log", "hlog_start": 1784, "hlog_end": 1784, "mem": {"engine_pid": 758155, "cached_start_mib": 14850, "cached_end_mib": 12610, "max_rss_mib": 36676, "min_avail_mib": 13839, "max_swap_used_mib": 3043, "max_vram_mib": {"card3": 16239, "card4": 425, "card2": 16355, "nvidia0": 7775}}, "engine_exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata", "engine_sha256": "6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf", "engine_identity_reason": null, "request": {"template_path": "bench/fault-va/out/coldfill-round3-2026-11-29/configs/request-template.json", "template_sha256": "3a30fb4675c571be5feb5d75bef49e9fc6611b0e1bc49e746ff0efb2f8147803", "settings": {"temperature": 0, "enable_thinking": false, "reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": false}, "stream": false, "messages": [{"role": "user", "content_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0"}], "max_tokens": 1024}, "settings_sha256": "7e23e68c05799947cb39e4ee9fe395d97a71bd94fb4a373d69c31b6ab1fb8ca3", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-11-29T14:11:00+01:00] PROBE R3c (identical greedy text twice)
+{"identical": true, "sha": "4bfca41dbae022c1", "chars": [80, 80]}
+[2026-11-29T14:11:03+01:00] STOP R3c (driver exit 0, window 1795957567..1795957860)
+stop-all.sh: line 51: /proc/895341/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/895342/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-11-29T14:11:27+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+=== chain: R3c probe identical=true
+=== chain: R3c clean 2026-11-29T14:11:28+01:00
+=== chain: all requested legs done 2026-11-29T14:11:28+01:00 rc=0

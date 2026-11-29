@@ -1,0 +1,18 @@
+{
+ "prompt": "Reply with exactly this sentence and nothing else: the pinned experts are the same experts.",
+ "identical": true,
+ "runs": [
+  {
+   "index": 0,
+   "chars": 80,
+   "sha256": "4bfca41dbae022c12dcafa2a4cb630eb06b563d099184668558d88ea7dc2a309",
+   "text": "The user wants me to reply with exactly the sentence \"the pinned experts are the"
+  },
+  {
+   "index": 1,
+   "chars": 80,
+   "sha256": "4bfca41dbae022c12dcafa2a4cb630eb06b563d099184668558d88ea7dc2a309",
+   "text": "The user wants me to reply with exactly the sentence \"the pinned experts are the"
+  }
+ ]
+}

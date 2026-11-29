@@ -1,0 +1,8 @@
+{
+  "key": "R2b",
+  "leg": "dec144k",
+  "start_unix": 1795958030,
+  "end_unix": 1795958439,
+  "exit_code": 0,
+  "record": "bench/fault-va/out/coldfill-round3-2026-11-29/records/R2b/R2b-dec144k.json"
+}

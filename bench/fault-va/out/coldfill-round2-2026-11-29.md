@@ -4,6 +4,13 @@ Status: COMPLETE. Five legs booted and all five finished their request. **No ref
 engine exit, no output-text divergence.** Round 1's window stopped on a death; this one has no death to
 explain, and that is the result.
 
+Corrections applied 2026-11-29 against the audit (bench/fault-va/out/review-tg-ab/
+review-coldfill-round2-2026-11-29.md, 8de2472249): R3-vs-R2 restated on event-free terms (rule 5),
+[D]/[M] relabelled (rule 4), ring 384 slots/stage = 1.9046 GiB and R3's +20.3 MiB scratch (section 4),
+boot-cache maximum 1,092 MiB (admissibility, rule 6), 9 min 28 s boot-to-boot (section 2), R2 strand
+221,651 ms without its tail chunk (section 5). The internal 144,423-token generation that inflated the
+round-2 walls is named and quantified at the end of section 5.
+
 Engine: run/round2-20261129/rpcw-hip/strata, sha256
 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf (helper-ipc-diet 0c6b2dde97, the
 evictable-pin fix at 0d0fa01a3f). O0 is the champion binary run/champion-pin-20261128/rpcw-hip/strata,
@@ -11,7 +18,9 @@ evictable-pin fix at 0d0fa01a3f). O0 is the champion binary run/champion-pin-202
 per-leg engine sha was asserted from /proc/PID/exe (5/5 matched). Legs are one boot each.
 
 Admissibility: boot cache (the driver's first sample, the readknob rule's instrument) O0 16,050 / R0 14,958
-/ R1 14,760 / R2 14,729 / R3 14,639 MiB - every leg within **229 MiB** of R0, far inside the 2 GiB rule.
+/ R1 14,760 / R2 14,729 / R3 14,639 MiB. Among R0-R3 the spread is **229 MiB**; **O0 is 1,092 MiB above
+R0**, which is the real maximum and still inside the 2 GiB rule. (Corrected: the first text said every leg
+was within 229 MiB, which is true only of R0-R3.)
 Routing fingerprint identical on R0/R1/R3 (13,645 / 7,558 experts per chunk); R2 also identical for its nine
 full chunks and carries an extra 534-token tail chunk (caveats). Text probes: **all five legs byte-identical
 inside the boot** on the same sha (4bfca41d, 80 chars) - the C0-vs-F1 fill probe difference of round 1 did
@@ -24,9 +33,9 @@ inside the boot** on the same sha (4bfca41d, 80 chars) - the C0-vs-F1 fill probe
 | 1 | **O0 vs R0**: does the -16.6 % reproduce on the same day, default path only? | **YES - it reproduces.** Cold wall **465.6 -> 389.7 s (-16.3 %)**, read **325.3 -> 391.6 tok/s (+20.4 %)**, gen **28.9 -> 31.9 (+10.4 %)**. The O(1) index claim is real evidence for the promotion call. Caveat: gen also moved, so not all of it is a prefill hit-test - the mechanism is reproduced, not isolated |
 | 2 | **R1** (evictable pins): does the request survive, what did it buy? | **IT SURVIVES - and the pin's bytes are mostly evicted.** Cold **366.2 s** vs R0 389.7 (**-6.0 %**), read 412.4 (+5.3 %), gen 30.7 (-3.8 %); disk **-2.2 %** on CUDA0. The 14.88 GiB fill delivered **+6.95 GiB of hits (47 % of itself)**, all in chunks 1-2; chunks 3-9 are byte-identical to R0. Liveness proven, the lever is not: **below the -25 % bar** |
 | 3 | **R2** (hard pins, same cap): does it die? | **NO - it lives, and it is the winner.** Cold **306.0 s** (**-21.5 % vs R0**, -34.3 % vs O0), read **537.4** (+37.2 %), gen 34.7; disk **CUDA0 206.38 GiB = -36.0 %**, CUDA1 187.74 = **-30.2 %**. The hard pin holds **14.75 GiB of hits on every chunk 3-9** (vs 0 for R0). The engine's own cap is what saved it: same tuple, 18.15 GiB, died last window |
-| 4 | **R2's dump** confirms lent+pin>usable? | **NO DUMP PRINTED - nothing refused in any leg (0 of 5).** The [D]->[M] conversion did not happen because the sized cap prevented the death. What is [M] instead: **this exact tuple dies at 18.15 GiB and lives at 14.88 GiB** (round 1 F2 vs R2). The instrument is now in place and fires on any refusal; it simply had nothing to report |
-| 5 | **R3** (winner + window 8) vs R2: does the window still carry? | **YES for the wall, barely for disk.** Cold **265.9 s (-13.1 % vs R2)**, read **586.1 tok/s (+9.1 %)**, gen **42.5 (+22 %)**, CUDA0 disk -2.0 %, CUDA1 **+5.7 %** (the duplicate-read cost, inside the +8 % bound). Serialization was the remaining carrier of the *wall*; the disk bytes were already won by the pin |
-| 6 | divergence / boot-cache / fault | **clean on all three.** 5/5 probes identical within the boot, max boot-cache delta 229 MiB, 0 "Memory access fault", 0 "no room to copy expert", 0 refusals, min_avail 13.1-13.5 GiB and swap 3.05 GiB flat on every leg |
+| 4 | **R2's dump** confirms lent+pin>usable? | **NO DUMP PRINTED - nothing refused in any leg (0 of 5).** The [D]->[M] conversion did not happen because the sized cap prevented the death. What is [M] is the survival itself: 5/5 booted at 14.86-14.88 GiB and 5/5 finished their request with 0 refusals. The death at 18.15 GiB (round 1 F2) and the survival at 14.88 GiB are **not one tuple**: the binary changed (0d0fa01a3f) and with it the cap formula, so `pin + lent + ring + blob <= usable` is **[M] as arithmetic on measured terms, [D] as a direct measurement of the death**. The instrument is in place and fires on any refusal; it had nothing to report |
+| 5 | **R3** (winner + window 8) vs R2: does the window still carry? | **YES for the wall, barely for disk - once the internal event is removed.** Cold **265.9 s** vs 306.0 s. Both walls contain a second, engine-internal generation (§3.1): 4.9 s in R3, 16.7 s in R2. Event-free the wall is **261.0 vs 289.3 s = -9.8 %** (the review states -8.7 %: it charges R2's 3.4 s residual to the event and R3's 0.1 s not, which is the same measurement counted either side of the residual; both are inside each other's noise band). Read time **-8.3 %**, prefill wall with the event counted **-12.0 %**; gen time +22 % is the acceptance lottery (68.7 % vs 84.9 %), not window 8. CUDA0 disk -2.0 %, CUDA1 **+5.7 %** (the duplicate-read cost, inside the +8 % bound). Serialization was the remaining carrier of the *wall*; the disk bytes were already won by the pin |
+| 6 | divergence / boot-cache / fault | **clean on all three.** 5/5 probes identical within the boot, max boot-cache delta **1,092 MiB (O0 vs R0; R0-R3 spread 229 MiB)**, 0 "Memory access fault", 0 "no room to copy expert", 0 refusals, min_avail 13.1-13.5 GiB and swap 3.05 GiB flat on every leg |
 
 Net: **the cold-fill works end-to-end now.** The pin at the engine's own cap (-36 % disk, -21.5 % wall)
 is the lever; window 8 on top is another -13.1 % of wall. Evictable pins are the safety net that keeps the
@@ -59,8 +68,9 @@ Against the two reference points: cold wall vs **C0** 429.58 s -> R1 **-14.8 %**
 | CUDA0 strand | (no gpu= field) | 324,525 ms | - |
 | boot cache | 16,050 MiB | 14,958 MiB | 1,092 MiB (inside 2 GiB) |
 
-Both default paths, same config, same helper, same pack, same boot cache within 1.1 GiB, 11 s apart on the
-clock. Round 1's C0-vs-band delta (-16.6 %) is reproduced as a binary-to-binary delta (-16.3 %). The
+Both default paths, same config, same helper, same pack, same boot cache within 1.1 GiB (1,092 MiB),
+**9 min 28 s apart boot-to-boot** (O0 10:51:25, R0 11:00:53; corrected from "11 s apart", which was the
+gap between O0's stop and R0's boot, not between the two samples). Round 1's C0-vs-band delta (-16.6 %) is reproduced as a binary-to-binary delta (-16.3 %). The
 promotion evidence is real. It is still not *isolated to the index*: the build carries the pool series and
 gen moved +10.4 %, which a prefill hit-test cannot produce - so "the index is why" remains an inference,
 now with an AB behind it rather than a cross-night band.
@@ -107,11 +117,18 @@ it could speak. What the boot lines say instead (all five prints read from the e
 | R3 | 14.86 GiB | 31.98 | 14.89 | 1.90 | 0.0025 | 7,879 pairs / 14.86 GiB / 11.1 s |
 
 The cap that actually bound is **14.86-14.88 GiB**, below both the review's 16.8 and our belt (MAX_MIB
-17203): the ring term is 1.90 GiB, not the 0.31 GiB the review assumed, because `Prefill::ring_slots_for`
-on a 16,384-token chunk is ~192 slots per lending stage, charged on both stages. The old window's death
-was pin 18.15 + lent 14.89 = 33.04 > 32.00; at 14.88 the same sum is 29.77 + ring 1.90 = 31.67 < 32.00,
-with 0.33 GiB spare - exactly the slack that lets the boundary refill return the loans. The failure and the
-fix are both [M] now, at two sizes on one tuple.
+17203). The ring term is 1.90 GiB, not the 0.31 GiB the review assumed: `Prefill::ring_slots_for` on a
+16,384-token chunk is **384 slots per lending stage** (not ~192), and the ring is charged **once per
+stage**, at this pack's 2,662,400-byte blob: 384 x 2,662,400 x 2 = 2,044,723,200 B = **1.9046 GiB**. It is
+the ring's own byte budget (RING_BYTES / slot count), **not a second charge of the lent bytes**.
+
+R3's usable reads 31.98 GiB rather than 32.00 because window 8 raises the pool's scratch from 2,666,496 to
+23,998,464 B (**+20.3 MiB**): a reading-window cost, not drift, and it lowers R3's cap to 14.86 GiB.
+
+The old window's death was pin 18.15 + lent 14.89 = 33.04 > 32.00; at 14.88 the same sum is 29.77 + ring
+1.90 = 31.67 < 32.00, with **0.33 GiB spare - and that spare IS the cold-fill slack** (325 MiB floor plus
+rounding). It is the only room the boundary refill has to return the loans, so batch slots must stay off:
+they would spend it.
 
 ## 5. Ramp (CUDA0 tok/s per chunk, the prefill curve)
 
@@ -124,6 +141,35 @@ fix are both [M] now, at two sizes on one tuple.
 
 Strand cost (CUDA0/CUDA1 ms): R0 324,525/280,088; R1 306,003/271,786; R2 226,334/211,519; R3
 185,486/192,225. R3's curve is flat from c2 (871 -> 617); R0's decays 784 -> 308.
+
+R2's CUDA0 strand is **226,334 ms across 10 chunks**, and its last chunk is the 534-token tail (4,683 ms):
+**221,651 ms without it**, which is the like-for-like figure against R3's 185,486 ms over 9 chunks. The
+ramp table above already excludes that tail (c9 is the 12,816-token chunk on every leg).
+
+### 5.1 The internal 144,423-token generation in these walls (named)
+
+Three of the leg slices contain a **second `serve: prompt 144,423 tokens` line**: O0 (in its warm request),
+R2 and R3 (in their cold requests). It is not a client request. It is the host server's **reasoning-budget
+wrap-up continuation** (`serve/server.py` #123): the request runs with the config's `reasoning_effort: high`,
+the thinking hits the `answer_room` cap (512 of max_tokens 1024, #0.1.45 at server.py:5515), the host asks
+the model to wrap up, and then issues a **second native generation inside the same API request** whose
+prompt is the first prompt plus the 530 thinking tokens: **143,893 + 530 = 144,423** (`144,405`/`143,888`
+reused + `18`/`535` read; the draft ring is rewound to 143,888 for it).
+
+| leg | slice | event prefill | event gen | event | residual | wall | wall without event |
+|---|---|---:|---:|---:|---:|---:|---:|
+| O0 | warm | 0.34 | 3.90 | 4.24 | 0.07 | 19.75 | 15.51 |
+| R0 | cold | - | - | 0 | 0.09 | 389.67 | 389.67 |
+| R1 | cold | - | - | 0 | 0.09 | 366.15 | 366.15 |
+| R2 | cold | 9.83 | 6.86 | **16.69** | 3.44 | 306.01 | **289.32** |
+| R3 | cold | 0.36 | 4.57 | **4.93** | 0.12 | 265.93 | **261.00** |
+
+It is a lottery, not a constant: it fires only when the thinking actually reaches 512 tokens, which is why
+R0 and R1 have none. The switch that removes it is the driver's, not the engine's: the parity body sent a
+top-level `enable_thinking: false`, which the OpenAI frontend does not read (`serve/frontend.py` reads
+`chat_template_kwargs`), while `reasoning_effort: low` was read and keeps thinking on. Round 3 pins
+`{"chat_template_kwargs": {"enable_thinking": false}, "reasoning_effort": "none"}` and the event is gone:
+one `serve: prompt` per request, prompt 143,865 tokens.
 
 ## 6. Cost of the window (R3) and of the hard pin
 

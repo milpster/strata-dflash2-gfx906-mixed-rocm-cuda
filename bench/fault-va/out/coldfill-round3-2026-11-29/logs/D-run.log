@@ -1,0 +1,52 @@
+[2026-11-29T13:49:20+01:00] boot cache: MemAvailable:   56438272 kB Cached:         11225444 kB 
+[2026-11-29T13:49:20+01:00] BOOT D (bin run/round2-20261129, want sha 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf, template 3a30fb4675c571be5feb5d75bef49e9fc6611b0e1bc49e746ff0efb2f8147803)
+[2026-11-29T13:49:20+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/cache
+boot_key=D
+config=/mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/configs/D.json
+config_sha256=ce5c472977979c70fd9cca7361e7a7034ddb8ccf2c97c5ca3e770cfb5f180078
+bin=run/round2-20261129 want_sha=6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf
+requested_env=
+uptime_since=2026-11-25 23:29:53
+kernel=7.3.4-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=0: 700Mhz *
+loadavg=3.29 2.01 1.72 2/1497 400932
+mem_available_mib=55113
+gen_before=1
+[2026-11-29T13:49:20+01:00] sampler pid 400937 -> bench/fault-va/out/coldfill-round3-2026-11-29/samples/D.jsonl
+[2026-11-29T13:49:20+01:00] launcher pid 400939
+[2026-11-29T13:50:30+01:00] healthy after ~80s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-11-29T13:50:30+01:00] engine_pid=402078 helper_pid=400952 engine sha256=6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf
+=== D identity 2026-11-29T13:50:30+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata sha256: 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf (want 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf)
+helper sha256: 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-134920-400945-helper.log
+--- knob proof from /proc/402078/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7569 MiB of 7842 MiB, budget 7553.1 MiB (reserve 0 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3934 slots (7.32 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: fill-mib; device free now 67 MiB of 7842 MiB (3934 slots, 7.32 GiB uploaded)
+--- D identity checks 2026-11-29T13:50:30+01:00 ---
+  STRATA_COLD_FILL: STRATA_COLD_FILL=3
+  STRATA_COLD_FILL_MAX_MIB: STRATA_COLD_FILL_MAX_MIB=18432
+  STRATA_POOL_READ_WINDOW: <unset>
+  STRATA_RAM_BUDGET_MIB: STRATA_RAM_BUDGET_MIB=36864
+  STRATA_SWAPIN_DEPTH: STRATA_SWAPIN_DEPTH=64
+strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 14.88 of 32.00 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7889 pairs = 14.88 GiB in 11.3 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)
+strata serve: the prompt path borrows 4024 CUDA0 cache slots (7.45 GiB)
+strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=2666496 usable_bytes=34357071872 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0 read_window=1
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 14.88 of 32.00 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7889 pairs = 14.88 GiB in 11.3 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)
+[2026-11-29T13:50:30+01:00] LEG D dec144k kind=tg max_tokens=1024 ctx=796618 epid=402078 template=3a30fb4675c571be5feb5d75bef49e9fc6611b0e1bc49e746ff0efb2f8147803
+{"arm": "D", "leg": "dec144k", "kind": "tg", "ctx": 796618, "max_tokens": 1024, "ts": 1795956951.947, "walls": [296.327, 24.73], "wall_s": 321.06, "content_from": "content", "prompt_bytes": 796618, "prompt_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0", "requests": [{"index": 0, "wall_s": 296.327, "content_from": "content", "response_sha256": "4e2381bdc7a2f8a72b7f722e7ba5b0887e318933e568f377991e346c481c350f", "elog_start": 12269, "elog_end": 31719, "hlog_start": 1784, "hlog_end": 1784, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 24.73, "content_from": "content", "response_sha256": "ac408792a0e8ab4200f5c9c9faf1cccac216220993d2672bb1cd580a227ac23f", "elog_start": 31719, "elog_end": 33729, "hlog_start": 1784, "hlog_end": 1784, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "ac408792a0e8ab4200f5c9c9faf1cccac216220993d2672bb1cd580a227ac23f", "elog": "/mnt/srcds/Strata/bench/fault-va/out/coldfill-round3-2026-11-29/logs/D.engine.log", "elog_start": 12269, "elog_end": 33729, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-134920-400945-helper.log", "hlog_start": 1784, "hlog_end": 1784, "mem": {"engine_pid": 402078, "cached_start_mib": 15526, "cached_end_mib": 9818, "max_rss_mib": 37175, "min_avail_mib": 13318, "max_swap_used_mib": 3043, "max_vram_mib": {"card3": 16240, "card4": 425, "card2": 16356, "nvidia0": 7775}}, "engine_exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata", "engine_sha256": "6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf", "engine_identity_reason": null, "request": {"template_path": "bench/fault-va/out/coldfill-round3-2026-11-29/configs/request-template.json", "template_sha256": "3a30fb4675c571be5feb5d75bef49e9fc6611b0e1bc49e746ff0efb2f8147803", "settings": {"temperature": 0, "enable_thinking": false, "reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": false}, "stream": false, "messages": [{"role": "user", "content_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0"}], "max_tokens": 1024}, "settings_sha256": "7e23e68c05799947cb39e4ee9fe395d97a71bd94fb4a373d69c31b6ab1fb8ca3", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-11-29T13:55:51+01:00] PROBE D (identical greedy text twice)
+{"identical": true, "sha": "4bfca41dbae022c1", "chars": [80, 80]}
+[2026-11-29T13:55:54+01:00] STOP D (driver exit 0, window 1795956630..1795956951)
+stop-all.sh: line 51: /proc/549977/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/549978/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-11-29T13:56:19+01:00] quiet check:
+QUIET: no engine, helper, server or listening port

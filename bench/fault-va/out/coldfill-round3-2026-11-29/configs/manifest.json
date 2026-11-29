@@ -1,0 +1,49 @@
+{
+  "D": {
+    "config": "bench/fault-va/out/coldfill-round3-2026-11-29/configs/D.json",
+    "sha256": "ce5c472977979c70fd9cca7361e7a7034ddb8ccf2c97c5ca3e770cfb5f180078",
+    "knobs": {
+      "STRATA_COLD_FILL": "3",
+      "STRATA_COLD_FILL_MAX_MIB": "18432"
+    },
+    "exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata"
+  },
+  "R2b": {
+    "config": "bench/fault-va/out/coldfill-round3-2026-11-29/configs/R2b.json",
+    "sha256": "4324c87c6d0ae7b635f7e2c9229b1a46b1c7c8277e677c9d3ecaa35eaab12beb",
+    "knobs": {
+      "STRATA_COLD_FILL": "2"
+    },
+    "exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata"
+  },
+  "R3b": {
+    "config": "bench/fault-va/out/coldfill-round3-2026-11-29/configs/R3b.json",
+    "sha256": "b603b73115751cd06c449d824598b16f5f578bfec622d1fc8962a21de4c508fb",
+    "knobs": {
+      "STRATA_COLD_FILL": "2",
+      "STRATA_POOL_READ_WINDOW": "8"
+    },
+    "exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata"
+  },
+  "R2c": {
+    "config": "bench/fault-va/out/coldfill-round3-2026-11-29/configs/R2c.json",
+    "sha256": "bd62ef6531d260485b14126a7569e88ed5ca666fda271218f9162f1234002d37",
+    "knobs": {
+      "STRATA_COLD_FILL": "3"
+    },
+    "exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata"
+  },
+  "R3c": {
+    "config": "bench/fault-va/out/coldfill-round3-2026-11-29/configs/R3c.json",
+    "sha256": "1deaf33e956dfeb45ed53ca130bec92887750247176379fc90b9a7f47cc016d1",
+    "knobs": {
+      "STRATA_COLD_FILL": "3",
+      "STRATA_POOL_READ_WINDOW": "8"
+    },
+    "exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata"
+  },
+  "request_template": {
+    "path": "bench/fault-va/out/coldfill-round3-2026-11-29/configs/request-template.json",
+    "sha256": "3a30fb4675c571be5feb5d75bef49e9fc6611b0e1bc49e746ff0efb2f8147803"
+  }
+}
