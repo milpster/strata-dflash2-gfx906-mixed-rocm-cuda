@@ -68,24 +68,35 @@ public:
     /// admission or eviction; preserves populated `out` on every failure.
     std::error_code acquire(int64_t layer, int64_t expert, PoolLease& out) noexcept;
 
-    /// The same acquire with the entry marked pinned (see PoolExpertCache::acquire_pinned).
-    std::error_code acquire_pinned(int64_t layer, int64_t expert, PoolLease& out) noexcept;
+    /// The same acquire with the entry marked pinned (see PoolExpertCache::acquire_pinned).  `evictable`
+    /// false makes it a HARD pin (eviction skips it, and the lease is kept in pinned_ so eviction could not
+    /// free it anyway); the cold fill is the only caller.
+    std::error_code acquire_pinned(int64_t layer, int64_t expert, PoolLease& out,
+                                   bool evictable = true) noexcept;
 
     /// Boot-time cold fill (STRATA_COLD_FILL): acquire each of `n` (layer, expert) pairs in the order
-    /// given and KEEP its lease in this store until teardown - the lease is the pin, and the entry is
-    /// marked pinned so pressure eviction skips it.  The pool then serves the streamed set for the whole
-    /// run instead of being swept by the chunk that follows.  Stops (gracefully) at the first refusal or
-    /// when adding the next blob would pass `max_bytes` (0: capacity only); a pair that fails for any
-    /// other reason is skipped and counted, never fatal - the request path is untouched.  Boot only,
-    /// single-threaded by contract (no request can be in flight).
+    /// given and mark the entry pinned, so the pool serves the streamed set for the whole run instead of
+    /// being swept by the chunk that follows.  Two strengths, and the difference is who can take the bytes
+    /// back when the pool runs short:
+    ///
+    ///   evictable_pins = true  (STRATA_COLD_FILL=2, the fix): the lease stays with the cache entry only,
+    ///       the entry is a normal LRU resident, and pressure eviction drops it for real - the pair is
+    ///       re-read on its next use.  A full pool can therefore never refuse a decode.
+    ///   evictable_pins = false (STRATA_COLD_FILL=3, the old F2 arm): every lease is ALSO kept here in
+    ///       pinned_, so the fill's bytes stay allocated for the whole run and eviction cannot free them.
+    ///       A pool filled to capacity this way refuses - this arm exists to measure that cost.
+    ///
+    /// Stops (gracefully) at the first refusal or when adding the next blob would pass `max_bytes`
+    /// (0: capacity only); a pair that fails for any other reason is skipped and counted, never fatal -
+    /// the request path is untouched.  Boot only, single-threaded by contract (no request in flight).
     struct PreloadStats {
-        size_t pinned = 0;             // pairs filled and held
+        size_t pinned = 0;             // pairs filled (and held when the pins are hard)
         uint64_t pinned_bytes = 0;     // their pool bytes (lease size, page-rounded)
         size_t refused = 0;            // the pool said no room: the fill's honest end
         size_t skipped = 0;            // per-pair failure (bad key, read error) or the max_bytes cap
     };
     std::error_code preload(const int32_t* layers, const int32_t* experts, size_t n,
-                            uint64_t max_bytes, PreloadStats& out) noexcept;
+                            uint64_t max_bytes, bool evictable_pins, PreloadStats& out) noexcept;
 
     /// Drop this store's cache reference to (layer, expert) if present. Never
     /// allocates.  Borrowers holding copies are unaffected.
@@ -152,6 +163,10 @@ public:
         uint64_t hit_bytes = 0;        // payload bytes answered from the cache (no read)
         uint64_t miss_bytes = 0;       // payload bytes read from disk into the cache
         uint64_t evicted_bytes = 0;    // cache-owned bytes dropped by pressure eviction
+        uint64_t pinned_bytes = 0;     // resident bytes in entries the cold fill marked pinned
+        uint64_t ring_bytes = 0;       // pool bytes in the read window's ring buffers (part of scratch_bytes)
+        uint64_t free_bytes = 0;       // pool capacity - reserved live bytes (what a new allocation could see)
+        uint64_t largest_free_range = 0;  // the biggest single free range (fragmentation: free_bytes may exceed it)
         uint64_t read_window = 0;      // miss reads that can be in flight (STRATA_POOL_READ_WINDOW)
     };
     Stats stats() const noexcept;
@@ -178,7 +193,8 @@ private:
     uint64_t total_ = 0;
     uint64_t blob_max_ = 0;   // largest per-expert blob in the snapshot
     uint64_t io_window_ = 0;  // bytes per pread window (scratch clamped to ssize_t)
-    std::error_code acquire_impl(int64_t layer, int64_t expert, PoolLease& out, bool pin) noexcept;
+    std::error_code acquire_impl(int64_t layer, int64_t expert, PoolLease& out, bool pin,
+                                 bool evictable = true) noexcept;
     /// One miss's read buffer: scratch_ when the window is 1 (the serialized path), else a ring buffer
     /// taken for the duration of one read (waiting only when all N are busy, i.e. N reads in flight).
     struct ReadBuf {
@@ -192,7 +208,7 @@ private:
     strata::platform::BoundedDirectReader reader_;      // readonly fd over experts.bin
     PoolExpertCache cache_;           // payload cache over the same pool
     PoolLease scratch_;               // one whole blob + alignment, same pool
-    std::vector<PoolLease> pinned_;   // preload()'s leases: the pin, dropped only at clear()/close()
+    std::vector<PoolLease> pinned_;   // HARD pins only (preload with evictable_pins=false): dropped only at clear()/close()
     // STRATA_POOL_READ_WINDOW (opt-in, default 1 = today): the reads a miss may have in flight.  With 1
     // every read shares scratch_ under the store mutex (queue depth 1, the gate55 path bit for bit); with
     // N the store keeps N scratch buffers from the same pool and a miss reads into its own, outside the

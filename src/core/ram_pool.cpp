@@ -151,6 +151,18 @@ PoolStats Pool::stats() const noexcept {
     return impl_->stats;
 }
 
+uint64_t Pool::largest_free_bytes() const noexcept {
+    if (impl_ == nullptr) return 0;
+    std::lock_guard<std::mutex> g(impl_->mu);
+    uint64_t best = 0;
+    for (const auto& r : impl_->partition) {
+        if (!r.free) continue;
+        const uint64_t n = r.end - r.start;
+        if (n > best) best = n;
+    }
+    return best;
+}
+
 PoolLease::~PoolLease() = default;
 
 void* PoolLease::data() const noexcept {

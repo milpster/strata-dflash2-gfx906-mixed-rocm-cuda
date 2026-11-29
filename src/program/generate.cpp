@@ -3751,6 +3751,42 @@ static void exit_if_gpu_fatal(const std::string& err) {
 // Default path (seam nullptr) is byte-identical to today.
 static strata::core::PoolExpertStore* g_pool_expert_store = nullptr;
 
+// ---- Cold fill sizing inputs (STRATA_COLD_FILL), set where the prompt's loans are sized. ----
+// The fill runs in main() long after the loan plan, and the pool it spends is the same one the prompt
+// borrows from and the decode allocates from.  So the fill's cap is not "usable minus some slack": it is
+//   usable - lent_set - ring - blob_max
+// where lent_set is every lending stage's whole loan (the prompt's buffers), ring is one ring per lending
+// stage (the next chunk's staging, which must fit while the old loan is out), and blob_max is the single
+// allocation the first post-fill miss needs before eviction can help.  Charging each stage's own ring is
+// the review's rule with both cards counted; the review's 16.8 GiB charged one card.
+static uint64_t g_prompt_lent_bytes = 0;   // every lending stage's whole loan, bytes
+static int64_t g_prompt_ring_slots = 0;    // ring slots one lending stage keeps (Prefill::ring_slots_for)
+static int g_prompt_lend_parts = 0;        // how many stages lend (each keeps its own ring)
+
+// A refused refill's pool state (#review 2026-11-29 §3).  The managed refill path already had such a
+// diagnostic, but the prompt's refill dies at its OWN five sites, which had none - the F2 death printed
+// only "ERR refilling a lent slot failed" and the reason had to be derived.  Every term the capacity
+// arithmetic needs, in MiB: usable (capacity - scratch), pinned (cold fill's resident bytes), lent (bytes
+// live borrowers hold: reserved - scratch - cache-owned), ring (the read window's ring), free (capacity -
+// reserved) and largest_free (one allocation cannot exceed this whatever the total).
+static void dump_pool_at_refusal(const char* where, const char* err) {
+    if (g_pool_expert_store == nullptr) return;
+    const strata::core::PoolExpertStore::Stats ps = g_pool_expert_store->stats();
+    const uint64_t reserved = g_pool_expert_store->pool_reserved_live_bytes();
+    const uint64_t own = ps.scratch_bytes + ps.resident_bytes;
+    const uint64_t lent = reserved > own ? reserved - own : 0;
+    const auto mib = [](uint64_t b) { return (unsigned long long) ((b + (1u << 20) - 1) >> 20); };
+    std::fprintf(stderr,
+                 "strata generate: pool at the refusal (%s): usable=%llu pinned=%llu lent=%llu ring=%llu "
+                 "free=%llu largest_free=%llu MiB | capacity=%llu scratch=%llu resident_pairs=%llu "
+                 "resident=%llu hits=%llu misses=%llu evictions=%llu err=%s\n",
+                 where, mib(ps.usable_bytes), mib(ps.pinned_bytes), mib(lent), mib(ps.ring_bytes),
+                 mib(ps.free_bytes), mib(ps.largest_free_range), mib(ps.pool_capacity_bytes), mib(ps.scratch_bytes),
+                 (unsigned long long) ps.resident_pairs, mib(ps.resident_bytes), (unsigned long long) ps.hits,
+                 (unsigned long long) ps.misses, (unsigned long long) ps.evictions, err);
+    std::fflush(stderr);
+}
+
 #if defined(STRATA_USE_HIP) && defined(_WIN32)
 static int engine_main(int argc, char** argv) {   // main() is at the end of this file (#3431)
 #else
@@ -12532,6 +12568,16 @@ int main(int argc, char** argv) {
                                  "buffers: %s\n", (long long) o.prefill_chunk, room.c_str());
         }
         if (any_loan) {
+            // The cold fill's sizing inputs (#review 2026-11-29): every lending stage's whole loan, one
+            // ring per lending stage, and the stage count.  Read at the fill, long after this point.
+            g_prompt_lent_bytes = borrow != nullptr ? part_bytes(pf_parts[0], lend_first) : 0;
+            g_prompt_lend_parts = borrow != nullptr ? 1 : 0;
+            for (size_t i = 1; i < pf_parts.size(); ++i)
+                if (pf_parts[i].first >= 0) {
+                    g_prompt_lent_bytes += part_bytes(pf_parts[i], pf_parts[i].first);
+                    ++g_prompt_lend_parts;
+                }
+            g_prompt_ring_slots = strata::prefill::Prefill::ring_slots_for(o.prefill_chunk);
             if (borrow != nullptr)
                 std::fprintf(stderr, "strata serve: the prompt path borrows %lld CUDA0 cache slots (%.2f GiB)\n",
                              (long long) (xcache.slots() - lend_first), (double) borrow_bytes / 1073741824.0);
@@ -17038,10 +17084,16 @@ int main(int argc, char** argv) {
         // rest through the pool, and above a ~4k-token chunk that demand is the whole stage table, byte for
         // byte the same on every chunk (CUDA0 25.93 GiB + CUDA1 15.38 GiB, measured).  LRU over that cyclic
         // set in a smaller pool yields ~0 hits (the sweep re-reads it in the same order each chunk, so the
-        // tail is always the next chunk's head), so 2 = fill and PIN: each streamed pair is acquired in
-        // layer order and its lease is kept until teardown, and pressure eviction skips pinned entries.
-        // 1 = the same fill with the leases dropped (the unpinned control arm).  Single-threaded here,
-        // before the stdin reader thread starts: no request can be in flight, no lock order changes.
+        // tail is always the next chunk's head), so the fill marks its entries PINNED and they answer hits.
+        // Three arms:
+        //   1 = fill, leases dropped (the unpinned control: the next chunk sweeps it);
+        //   2 = fill + EVICTABLE pins (the fix): the lease stays with the cache entry, so pressure eviction
+        //       really takes the bytes back and the pair is re-read on its next use.  The cap is
+        //       usable - lent_set - ring - blob_max, so the prompt's loans and the decode always fit;
+        //   3 = fill + HARD pins (the old F2 arm): every lease is kept in the store, eviction skips them,
+        //       so the bytes never come back.  Same cap; this arm exists to measure what the pin costs.
+        // Single-threaded here, before the stdin reader thread starts: no request can be in flight, no
+        // lock order changes.
         if (managed_store && ram_budget_managed) {
             const auto cfill_env = [](const char* name, int64_t dflt) -> int64_t {
                 const char* v = std::getenv(name);
@@ -17071,26 +17123,36 @@ int main(int argc, char** argv) {
                         fl.push_back((int32_t) l);
                         fe.push_back((int32_t) e);
                     }
-                // Headroom: the fill trades decode room for prefill speed.  Leave STRATA_COLD_FILL_SLACK_MIB
-                // (2048) of usable pool free for request-time misses; STRATA_COLD_FILL_MAX_MIB caps further.
+                // SIZING (review 2026-11-29 §3): the fill may spend what the request path can never need:
+                //   usable - lent_set - ring - blob_max
+                // lent_set is every lending stage's whole loan (the prompt's own buffers - the F2 death was
+                // the post-prompt refill asking for exactly this back with the pin holding the pool), ring is
+                // one ring per lending stage (the next chunk's staging must fit beside the loan), and blob_max
+                // is the one allocation a first post-fill miss needs before eviction can free anything.
+                // STRATA_COLD_FILL_SLACK_MIB (default 0 now - the terms above are the headroom) and
+                // STRATA_COLD_FILL_MAX_MIB still reserve/cap further, and the stager's transient floor
+                // (kCopyLeaseWindow 4 leases x 32 threads) is still the minimum below all of them.
                 const strata::core::PoolExpertStore::Stats st = managed_store->stats();
-                // The slack is not a preference: the stager holds kCopyLeaseWindow (4) leases per thread
-                // across 32 threads, so a first post-fill miss needs ~342 MiB free or copy_blobs returns false
-                // and prefill.cpp's caller aborts the engine.  A requested slack below that floor is raised to
-                // it (and the effective value is printed); the pool being all-pinned is what makes free < blob
-                // fatal, and the fill is the thing that can pin it all.
                 const uint64_t transient_floor_mib =
                     (uint64_t) ((4 * 32 * st.blob_bytes_max + (1u << 20) - 1) >> 20);
                 const uint64_t requested_slack_mib =
-                    (uint64_t) std::max<int64_t>(0, cfill_env("STRATA_COLD_FILL_SLACK_MIB", 2048));
+                    (uint64_t) std::max<int64_t>(0, cfill_env("STRATA_COLD_FILL_SLACK_MIB", 0));
                 const uint64_t slack_mib = std::max(requested_slack_mib, transient_floor_mib);
                 const uint64_t max_mib = (uint64_t) std::max<int64_t>(0, cfill_env("STRATA_COLD_FILL_MAX_MIB", 0));
-                uint64_t cap = st.usable_bytes > (slack_mib << 20) ? st.usable_bytes - (slack_mib << 20) : 0;
+                // The ring as pool bytes: one ring per lending stage, at the largest blob each may stage.
+                const uint64_t ring_bytes = g_prompt_ring_slots > 0 && st.blob_bytes_max > 0
+                                                ? (uint64_t) g_prompt_ring_slots * st.blob_bytes_max *
+                                                      (uint64_t) std::max(1, g_prompt_lend_parts)
+                                                : 0;
+                const uint64_t reserved_bytes = g_prompt_lent_bytes + ring_bytes + st.blob_bytes_max;
+                uint64_t cap = st.usable_bytes > reserved_bytes ? st.usable_bytes - reserved_bytes : 0;
+                if (cap > (slack_mib << 20)) cap -= (slack_mib << 20); else cap = 0;
                 if (max_mib > 0) cap = std::min(cap, max_mib << 20);
                 const auto cf_t0 = Clock::now();
                 strata::core::PoolExpertStore::PreloadStats ps;
                 if (cfill >= 2) {
-                    (void) managed_store->preload(fl.data(), fe.data(), fl.size(), cap, ps);
+                    // 2: evictable pins (the fix).  3: hard pins (the old F2 arm, kept to price the pin).
+                    (void) managed_store->preload(fl.data(), fe.data(), fl.size(), cap, cfill < 3, ps);
                 } else {
                     // arm 1: fill, no pin - the leases go back at once, so the following chunk sweeps them.
                     for (size_t i = 0; i < fl.size(); ++i) {
@@ -17106,14 +17168,19 @@ int main(int argc, char** argv) {
                 const double cf_s = std::chrono::duration<double>(Clock::now() - cf_t0).count();
                 std::fprintf(stderr,
                              "strata generate: STRATA_COLD_FILL=%lld: streamed set %zu pairs (%lld VRAM-, %lld "
-                             "helper-resident excluded), cap %.2f of %.2f GiB usable (slack %llu MiB, requested "
-                             "%llu, floor %llu); filled %zu pairs = %.2f GiB in %.1f s (%zu refused, %zu skipped)%s\n",
+                             "helper-resident excluded), cap %.2f of %.2f GiB usable (lent %.2f + ring %.2f + blob "
+                             "%.2f GiB reserved, slack %llu MiB, requested %llu, floor %llu); filled %zu pairs = "
+                             "%.2f GiB in %.1f s (%zu refused, %zu skipped)%s\n",
                              (long long) cfill, fl.size(), (long long) vid, (long long) hid,
                              (double) cap / 1073741824.0, (double) st.usable_bytes / 1073741824.0,
+                             (double) g_prompt_lent_bytes / 1073741824.0, (double) ring_bytes / 1073741824.0,
+                             (double) st.blob_bytes_max / 1073741824.0,
                              (unsigned long long) slack_mib, (unsigned long long) requested_slack_mib,
                              (unsigned long long) transient_floor_mib, ps.pinned,
                              (double) ps.pinned_bytes / 1073741824.0, cf_s, ps.refused, ps.skipped,
-                             cfill >= 2 ? "" : " (unpinned: the next chunk sweeps it)");
+                             cfill >= 2 ? (cfill >= 3 ? " (HARD pins: eviction cannot take them back)"
+                                                      : " (evictable pins: pressure drops them, next use re-reads)")
+                                        : " (unpinned: the next chunk sweeps it)");
             }
         }
         std::thread([st = in_shared] {
@@ -21953,6 +22020,7 @@ int main(int argc, char** argv) {
                 err.clear();
                 const bool win = windows_ok(at, to);
                 if (win && !refill(err)) {
+                    dump_pool_at_refusal("prompt segment refill", err.c_str());
                     std::printf("ERR refilling a lent slot failed: %s\n", err.c_str());
                     return 1;
                 }
@@ -22080,6 +22148,7 @@ int main(int argc, char** argv) {
                     if (!p.lent.empty()) { n_in += (int64_t) p.lent.size(); }
                 for (PfPart& p : pf_parts)
                     if (!p.lent.empty() && !refill_issue(p, err, true)) {
+                        dump_pool_at_refusal("final refill (deferred issue)", err.c_str());
                         std::printf("ERR refilling a lent slot failed: %s\n", err.c_str());
                         return 1;
                     }
@@ -22087,6 +22156,7 @@ int main(int argc, char** argv) {
                 refill_inflight_last = n_in;
                 tr("prompt done (refill in flight)", n_in);
             } else if (!refill(err)) {
+                dump_pool_at_refusal("final refill", err.c_str());
                 std::printf("ERR refilling a lent slot failed: %s\n", err.c_str());
                 return 1;
             }
@@ -23254,6 +23324,7 @@ int main(int argc, char** argv) {
                         std::fprintf(stderr, "strata trace: refill overlap: %lld slots in flight at the first window\n",
                                      (long long) refill_inflight_last);
                     if (!refill_complete(err)) {
+                        dump_pool_at_refusal("refill overlap at the first window", err.c_str());
                         std::printf("ERR refilling a lent slot failed: %s\n", err.c_str());
                         return 1;
                     }
@@ -23670,6 +23741,7 @@ int main(int argc, char** argv) {
                 p += a + 1;
             }
             if (refill_inflight > 0 && !refill_complete(err)) {   // STRATA_REFILL_OVERLAP: never carry an unlanded copy past the decode
+                dump_pool_at_refusal("refill in flight past the decode", err.c_str());
                 std::printf("ERR refilling a lent slot failed: %s\n", err.c_str());
                 return 1;
             }
@@ -24602,17 +24674,7 @@ int main(int argc, char** argv) {
                     (void) cudaDeviceSynchronize();
                     // What the pool looked like when it refused: a request that ends here has no other
                     // report, and the numbers say whether the cache (evictable) or live borrowers held it.
-                    const strata::core::PoolExpertStore::Stats ps = g_pool_expert_store->stats();
-                    std::fprintf(stderr,
-                                 "strata generate: managed pool at the refusal: capacity=%llu scratch=%llu "
-                                 "usable=%llu resident_pairs=%llu resident_bytes=%llu pool_reserved=%llu "
-                                 "hits=%llu misses=%llu evictions=%llu\n",
-                                 (unsigned long long) ps.pool_capacity_bytes, (unsigned long long) ps.scratch_bytes,
-                                 (unsigned long long) ps.usable_bytes, (unsigned long long) ps.resident_pairs,
-                                 (unsigned long long) ps.resident_bytes,
-                                 (unsigned long long) g_pool_expert_store->pool_reserved_live_bytes(),
-                                 (unsigned long long) ps.hits, (unsigned long long) ps.misses,
-                                 (unsigned long long) ps.evictions);
+                    dump_pool_at_refusal("managed lent-slot refill", err.c_str());
                     std::fprintf(stderr, "strata generate: refilling a lent slot failed: %s\n", err.c_str());
                     return 1;
                 }

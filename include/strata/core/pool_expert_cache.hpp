@@ -61,14 +61,20 @@ public:
     std::error_code acquire(int64_t layer, int64_t expert, uint64_t bytes,
                             const ExpertReader& reader, PoolLease& out);
 
-    /// The same acquire, and the entry is marked PINNED: pressure eviction skips it (its range stays
-    /// allocated by whatever holds the returned lease anyway, so evicting it would free nothing and only
-    /// lose the cache's copy).  The boot fill (PoolExpertStore::preload) is the only caller: it acquires
-    /// the streamed set once and keeps every lease, so the pool serves that set for the whole run instead
-    /// of being swept by the chunk that follows.  A pinned entry still answers hits; the flag never clears
-    /// on its own.
+    /// The same acquire, and the entry is marked PINNED: the boot fill (PoolExpertStore::preload) is the
+    /// only caller.  Two pin strengths, because the pool is shared with the prompt's loans and the decode:
+    ///
+    ///   evictable (default, STRATA_COLD_FILL=2): the entry answers hits and is kept by LRU like any other
+    ///     resident, and pressure eviction MAY drop it; its range is then free and the pair is simply
+    ///     re-read on its next use.  The fill spent its pool bytes on the streamed set and the request path
+    ///     can always reclaim them, so a full pool cannot refuse a decode.
+    ///
+    ///   hard (STRATA_COLD_FILL=3): pressure eviction skips the entry.  Evicting a hard pin frees nothing
+    ///     anyway when the fill also holds the lease (PoolExpertStore::pinned_), which is why the hard arm
+    ///     fills nothing that a full pool can take back: a pool with every entry hard-pinned refuses.
     std::error_code acquire_pinned(int64_t layer, int64_t expert, uint64_t bytes,
-                                   const ExpertReader& reader, PoolLease& out);
+                                   const ExpertReader& reader, PoolLease& out,
+                                   bool evictable = true);
 
     /// The same acquire for a caller that gives each miss its OWN read buffer: allocation, eviction
     /// and publication stay under the cache mutex, but `reader` runs OUTSIDE it, so misses from
@@ -97,6 +103,7 @@ public:
         uint64_t evictions = 0;
         // The fill's whole claim is "N % of demand bytes became a memcpy": pair counts cannot price it, and the
         // streamed-bytes counters cannot split a cache hit from a disk read (identical on c1 and c9 in gate55).
+        uint64_t pinned_bytes = 0;     // resident bytes in entries the cold fill marked pinned
         uint64_t hit_bytes = 0;        // payload bytes answered from the cache (no read)
         uint64_t miss_bytes = 0;       // payload bytes read into the cache (misses whose read succeeded)
         uint64_t evicted_bytes = 0;    // cache-owned bytes dropped by pressure eviction
@@ -108,13 +115,15 @@ private:
         int64_t layer = 0;
         int64_t expert = 0;
         uint64_t requested_bytes = 0;
-        bool pinned = false;      // acquire_pinned only: pressure eviction skips it
+        bool pinned = false;      // acquire_pinned only: filled by the cold fill, counted apart
+        bool evictable = true;    // false: a hard pin - pressure eviction skips it (STRATA_COLD_FILL=3)
         bool published = false;   // false while its read is still in flight (index_ may point at it)
         PoolLease lease;
     };
 
     std::error_code acquire_impl(int64_t layer, int64_t expert, uint64_t bytes,
-                                 const ExpertReader& reader, PoolLease& out, bool pin);
+                                 const ExpertReader& reader, PoolLease& out, bool pin,
+                                 bool evictable);
 
     Pool* pool_ = nullptr;  // non-owning; must outlive the cache
     mutable std::mutex mu_;

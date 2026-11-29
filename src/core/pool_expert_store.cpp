@@ -249,12 +249,13 @@ std::error_code PoolExpertStore::acquire(int64_t layer, int64_t expert,
 }
 
 std::error_code PoolExpertStore::acquire_pinned(int64_t layer, int64_t expert,
-                                                PoolLease& out) noexcept {
-    return acquire_impl(layer, expert, out, true);
+                                                PoolLease& out, bool evictable) noexcept {
+    return acquire_impl(layer, expert, out, true, evictable);
 }
 
 std::error_code PoolExpertStore::preload(const int32_t* layers, const int32_t* experts, size_t n,
-                                         uint64_t max_bytes, PreloadStats& out) noexcept {
+                                         uint64_t max_bytes, bool evictable_pins,
+                                         PreloadStats& out) noexcept {
     out = PreloadStats{};
     if (n == 0) return {};
     if (layers == nullptr || experts == nullptr) return std::make_error_code(errc::invalid_argument);
@@ -265,11 +266,12 @@ std::error_code PoolExpertStore::preload(const int32_t* layers, const int32_t* e
         if (blob == 0) { ++out.skipped; continue; }
         if (max_bytes != 0 && out.pinned_bytes + blob > max_bytes) { ++out.skipped; break; }
         PoolLease lease;
-        const std::error_code ec = acquire_impl(l, experts[i], lease, true);
+        const std::error_code ec = acquire_impl(l, experts[i], lease, true, evictable_pins);
         if (ec == std::errc::no_buffer_space) { ++out.refused; break; }
         if (ec || !lease.valid()) { ++out.skipped; continue; }
         out.pinned_bytes += lease.size();
-        pinned_.push_back(std::move(lease));   // the pin: held until clear()/close()
+        if (!evictable_pins) pinned_.push_back(std::move(lease));   // hard pin only: the cache lease is the
+                                                                   // evictable pin's one reference
         ++out.pinned;
     }
     return {};
@@ -308,7 +310,7 @@ void PoolExpertStore::give_read_buf(ReadBuf rb) noexcept {
 }
 
 std::error_code PoolExpertStore::acquire_impl(int64_t layer, int64_t expert,
-                                              PoolLease& out, bool pin) noexcept {
+                                              PoolLease& out, bool pin, bool evictable) noexcept {
     uint64_t src_off = 0, bytes = 0;
     // ONE lock scope.  The default path keeps it for the whole acquire, exactly as before, so the read and
     // the scratch it uses stay atomic against close()/open(); only the opt-in parallel path drops it, and
@@ -353,7 +355,7 @@ std::error_code PoolExpertStore::acquire_impl(int64_t layer, int64_t expert,
                                   static_cast<uint8_t*>(scratch_.data()),
                                   scratch_.size());
     };
-    const std::error_code ec = pin ? cache_.acquire_pinned(layer, expert, bytes, reader, out)
+    const std::error_code ec = pin ? cache_.acquire_pinned(layer, expert, bytes, reader, out, evictable)
                                    : cache_.acquire(layer, expert, bytes, reader, out);
     if (!ec && out.valid()) {
         // Ptr guard: the lease is a host pointer.  High-frequency expected seam:
@@ -390,6 +392,13 @@ PoolExpertStore::Stats PoolExpertStore::stats() const noexcept {
                              ? s.pool_capacity_bytes - s.scratch_bytes : 0;
         s.blob_bytes_max = blob_max_;
         s.io_window_bytes = io_window_;
+        s.pinned_bytes = cache_.stats().pinned_bytes;
+        for (const auto& r : scratch_ring_) s.ring_bytes += r.size();
+        if (pool_ != nullptr) {
+            const strata::core::PoolStats ps = pool_->stats();
+            s.free_bytes = ps.free_bytes;
+            s.largest_free_range = pool_->largest_free_bytes();
+        }
         s.read_window = (uint64_t) read_window_;
         if (io_window_ > 0) {
             // Worst case per window: the blob may start one byte before the end

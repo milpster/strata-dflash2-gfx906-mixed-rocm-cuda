@@ -81,6 +81,11 @@ public:
     PoolStats stats() const noexcept;
     void* base() const noexcept;
     uint64_t capacity() const noexcept;
+    /// Largest single free range, in bytes (0 when the pool is full or absent).  A pool_alloc of any
+    /// size > this is refused with no_buffer_space however much total free bytes exist, so the refusal
+    /// diagnostic prints it beside the total: a large free total with a tiny largest block is
+    /// fragmentation, and a small free total is genuine exhaustion.
+    uint64_t largest_free_bytes() const noexcept;
 
 private:
     std::shared_ptr<detail::PoolState> impl_;
