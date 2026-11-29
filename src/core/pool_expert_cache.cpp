@@ -308,11 +308,11 @@ std::error_code PoolExpertCache::acquire_parallel(int64_t layer, int64_t expert,
         } catch (const std::bad_alloc&) {
             lru_.begin()->lease = PoolLease{};
             lru_.erase(lru_.begin());
-            return std::make_error_code(errc::not_enough_memory);
+            return std::make_error_code(std::errc::not_enough_memory);
         } catch (const std::length_error&) {
             lru_.begin()->lease = PoolLease{};
             lru_.erase(lru_.begin());
-            return std::make_error_code(errc::not_enough_memory);
+            return std::make_error_code(std::errc::not_enough_memory);
         }
     }
     PoolLease copy = lru_.begin()->lease;
