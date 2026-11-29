@@ -142,8 +142,10 @@ exactly the behaviour before this option. The end-to-end gain on hardware is NOT
 two-channel A/B is the next window, and its numbers go here when they exist.
 
 
-The helper reads the card's free memory at startup, keeps `--reserve-mib` free, keeps its own scratch
-and window buffers out of the cache, and fills slots in the engine's profile rank order, bounded by
+The helper reads the card's free memory at fill time, after its own startup allocations (scratch,
+window and prompt buffers, and the drafter when one is given — those are already net of the free
+figure, and are not subtracted a second time), keeps `--reserve-mib` and its 16 MiB context headroom
+free, and fills slots in the engine's profile rank order, bounded by
 the engine's request — `--expert-helper-mib` (aligned slot bytes, summed exactly in rank order, not
 `bytes / max_blob`) and `--expert-helper-slots` (a count) — and by its own budget: with neither cap
 given, it fills as many of the ranked pairs as its free VRAM allows. The engine asks for slots, never

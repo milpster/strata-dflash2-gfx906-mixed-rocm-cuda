@@ -1,5 +1,7 @@
 #include "strata/core/conversation_file.hpp"
 
+#include "conversation_copy.hpp"   // the restore-pinned gate's parser + the private copy stream
+
 #include <algorithm>
 #include <bit>
 #include <cerrno>
@@ -1743,7 +1745,15 @@ void header_bytes_v2(uint8_t* h, const SessionFileIdentity& id, uint64_t payload
 // and systems without pread's thread safety (Windows shares the handle's position) all keep the serial path.
 class RegionStream {
 public:
-    explicit RegionStream(RawFile& f) : buf_(aligned_block()), f_(f) {}
+    explicit RegionStream(RawFile& f) : buf_(aligned_block()), f_(f) {
+        // F3: pinning and ORDERING are separate.  Pinning is the opt-in gate; ordering is also on whenever the
+        // runtime may DMA a pageable block asynchronously (HSA_USERPTR_FOR_PAGED_MEM unset/non-zero), because the
+        // off path's safety rested on that variable being 0, which nothing guaranteed.
+        pin_ = session_restore_pinned_on(std::getenv("STRATA_SESSION_RESTORE_PINNED"));
+        order_ = session_restore_order_on(std::getenv("STRATA_SESSION_RESTORE_PINNED"),
+                                          std::getenv("HSA_USERPTR_FOR_PAGED_MEM"));
+        if (pin_) pin_block(buf_.get(), 0);
+    }
     ~RegionStream() {
 #ifdef __linux__
         if (reader_.joinable()) {
@@ -1755,6 +1765,22 @@ public:
             reader_.join();
         }
 #endif
+        if (order_) {
+            int prev = 0;
+            (void) cudaGetDevice(&prev);
+            for (int i = 0; i < 2; ++i) {
+                for (size_t d = 0; d < ev_[i].size(); ++d) {
+                    if (ev_[i][d] == nullptr) continue;
+                    if (cudaSetDevice((int) d) != cudaSuccess) { (void) cudaGetLastError(); continue; }
+                    (void) cudaEventSynchronize(ev_[i][d]);   // R8: a local drain before the block is freed
+                    (void) cudaEventDestroy(ev_[i][d]);
+                }
+                ev_[i].clear();
+                uint8_t* p = i == 0 ? buf_.get() : buf2_.get();
+                if (p != nullptr && pinned_[i]) { (void) cudaHostUnregister(p); pinned_[i] = false; }
+            }
+            (void) cudaSetDevice(prev);
+        }
     }
     bool ok() const { return buf_ != nullptr; }
     std::string error() const { return buf_ ? f_.error() : std::string("out of memory for the transfer buffer"); }
@@ -1767,6 +1793,13 @@ public:
         uint8_t* cur = buf_.get();
         uint64_t pos = at;
         size_t c = size_t(std::min<uint64_t>(kBlock, n));
+        // The FAULT-VALIDATION regression: stream() is called once per REGION, and each call starts again at buf_.
+        // The previous region's last block was recorded but not waited for, so this pread overwrote it while its
+        // queued H2D copy still read it.  With gate 2 OFF the blocks are pageable and the driver makes the H2D
+        // effectively synchronous at enqueue (accidentally safe); cudaHostRegister makes it truly asynchronous, so
+        // the same code corrupts the K/V at the region boundary -> #879 at the mounted prefix.  Wait before the
+        // first block is refilled, as every other refill already does.
+        wait_block(cur);
         if (!f_.pread_bytes(pos, cur, c)) return false;   // the first block: this thread, so a short walk starts no thread
         const uint64_t stop = at + n;
         while (true) {
@@ -1774,13 +1807,16 @@ public:
             size_t nx = 0;
             if (pos + c < stop && (nxt = second(cur)) != nullptr) {
                 nx = size_t(std::min<uint64_t>(kBlock, stop - (pos + c)));
+                wait_block(nxt);           // restore-pinned gate: no pread into a block a copy still reads
                 issue(pos + c, nxt, nx);   // the drive starts the next block ...
             }
             if (!fn(cur, c)) return false;   // ... while this block is checksummed and sunk
+            record_block(cur);                // restore-pinned gate: this block's queued copies are ordered before its reuse
             if (nxt == nullptr) {
                 if (pos + c >= stop) return true;
                 pos += c;
                 c = size_t(std::min<uint64_t>(kBlock, stop - pos));
+                wait_block(cur);   // R2: the serial walk reloads the SAME block; no pread under a live copy
                 if (!f_.pread_bytes(pos, cur, c)) return false;
                 continue;
             }
@@ -1825,8 +1861,74 @@ private:
     // the other one.  A second buffer that cannot be allocated leaves the serial path (a null return).
     uint8_t* second(uint8_t* in_use) {
         if (in_use != buf_.get()) return buf_.get();
-        if (!buf2_) buf2_ = aligned_block();
+        if (!buf2_) {
+            buf2_ = aligned_block();
+            if (pin_) pin_block(buf2_.get(), 1);
+        }
         return buf2_.get();
+    }
+    // ---- The restore's transfer blocks: STRATA_SESSION_RESTORE_PINNED page-locks them (pin_), and EVERY block's
+    // queued H2D copies are ordered by an event (order_, on with pin_ or when the runtime may DMA pageable memory
+    // asynchronously - F3), so a block is neither reclaimed under a live DMA nor refilled while a copy still reads
+    // it.  With HSA_USERPTR_FOR_PAGED_MEM=0 and the pin gate off: every function returns at once (the old path).
+    void pin_block(uint8_t* p, int i) {
+        if (!pin_ || p == nullptr) return;
+        if (cudaHostRegister(p, kBlock, cudaHostRegisterPortable) == cudaSuccess) pinned_[i] = true;
+        else {
+            (void) cudaGetLastError();
+            if (!pin_warned_[i]) {   // R4: one warning per BLOCK, not one per process
+                pin_warned_[i] = 1;
+                std::fprintf(stderr, "strata: STRATA_SESSION_RESTORE_PINNED: cudaHostRegister on restore block %d "
+                                     "failed; that block stays pageable and is only event-ordered\n", i);
+            }
+        }
+    }
+    // R1: one event per block AND device.  The restore's write lambdas set the stage's device inside the call, so
+    // a stage-1 region's copies are queued on device 1's private stream while this function runs with device 0
+    // current; a single event (and an event created on another device) cannot cover them.  Every stream this
+    // thread owns is recorded, on that stream's own device.
+    void record_block(uint8_t* p) {
+        if (!order_ || p == nullptr) return;
+        const int i = p == buf_.get() ? 0 : 1;
+        const std::vector<cudaStream_t>& streams = conversation_detail::thread_copy_handles().streams;
+        if (ev_[i].size() < streams.size()) ev_[i].resize(streams.size(), nullptr);
+        int prev = 0;
+        (void) cudaGetDevice(&prev);
+        for (size_t d = 0; d < streams.size(); ++d) {
+            if (streams[d] == nullptr) continue;
+            if (cudaSetDevice((int) d) != cudaSuccess) { (void) cudaGetLastError(); continue; }
+            if (ev_[i][d] == nullptr &&
+                cudaEventCreateWithFlags(&ev_[i][d], cudaEventDisableTiming) != cudaSuccess) {
+                ev_[i][d] = nullptr;
+                (void) cudaGetLastError();
+                warn_record_fail(i, (int) d, "create");
+                continue;
+            }
+            if (cudaEventRecord(ev_[i][d], streams[d]) != cudaSuccess) {
+                (void) cudaGetLastError();
+                ev_[i][d] = nullptr;
+                warn_record_fail(i, (int) d, "record");
+            }
+        }
+        (void) cudaSetDevice(prev);
+    }
+    void wait_block(uint8_t* p) {
+        if (!order_ || p == nullptr) return;
+        const int i = p == buf_.get() ? 0 : 1;
+        int prev = 0;
+        (void) cudaGetDevice(&prev);
+        for (size_t d = 0; d < ev_[i].size(); ++d) {
+            if (ev_[i][d] == nullptr) continue;
+            if (cudaSetDevice((int) d) != cudaSuccess) { (void) cudaGetLastError(); continue; }
+            if (cudaEventSynchronize(ev_[i][d]) != cudaSuccess) (void) cudaGetLastError();
+        }
+        (void) cudaSetDevice(prev);
+    }
+    void warn_record_fail(int i, int d, const char* what) {
+        if (record_warned_[i]) return;   // R4: per block, counted, never silent
+        record_warned_[i] = 1;
+        std::fprintf(stderr, "strata: STRATA_SESSION_RESTORE_PINNED: the completion event could not be %s on device "
+                             "%d for restore block %d; that block's reuse is not event-ordered\n", what, d, i);
     }
 #else
     // Windows reads through the handle's own position: pread there is not thread-safe, so no read-ahead
@@ -1836,6 +1938,12 @@ private:
 #endif
     Aligned buf_, buf2_;
     RawFile& f_;
+    bool pin_ = false;                  // STRATA_SESSION_RESTORE_PINNED: cudaHostRegister the blocks
+    bool order_ = false;                // the block-reuse ordering (pin, or pageable H2D may be async: F3)
+    bool pinned_[2] = {false, false};   // the block is cudaHostRegister-ed
+    std::vector<cudaEvent_t> ev_[2];    // per block, per DEVICE: its queued copies' completion (R1)
+    int pin_warned_[2] = {0, 0};        // R4: one warning per block
+    int record_warned_[2] = {0, 0};
 #ifdef __linux__
     std::thread reader_;
     std::mutex mu_;

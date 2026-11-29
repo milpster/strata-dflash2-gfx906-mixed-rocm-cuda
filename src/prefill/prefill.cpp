@@ -4,6 +4,8 @@
 // src/prefill/prefill.cpp - see include/strata/prefill/prefill.hpp.
 #include "strata/kernels/fused_gr.hpp"
 #include "strata/prefill/prefill.hpp"
+
+#include "strata/prefill/caps.hpp"
 #ifdef STRATA_P2_DIAGNOSTICS
 #include "strata/prefill/moe_input_dump.hpp"
 #endif
@@ -448,6 +450,8 @@ inline int ring_slots(size_t T) {
     const int r = v ? std::atoi(v) : g_ring_override > 0 ? g_ring_override : budget ? g_ring_budget : pinned_ring;
     if (v && r == STAGE) return STAGE; // Explicit opt-in to routed-only staging, including large chunks.
     const int big = r < 16 ? 16 : r > ring_cap() ? ring_cap() : r;
+    if (v && r > 0) return big;   // D2: an explicit STRATA_PREFILL_RING is honoured below stream_all_min() too
+                                  // (P5's shape); 0 / empty is "unset" and keeps the STAGE default
     return (int64_t) T >= stream_all_min() ? big : STAGE;
 }
 // The staging buffers a layout holds: the ring, and at least STAGE_GRP for the staged walk's grouped gather.  Counted
@@ -1230,6 +1234,8 @@ struct Prefill::Impl {
     std::vector<int32_t> sub_first;
     std::vector<SubRange> sub;
     int64_t group_cap = 0;
+    // the cap the sub-ranges were formed at: the scratch arm's (group_cap) or P4a's fold cap (Dm's rows), else 0
+    int64_t range_cap = 0;
     std::unique_ptr<mmq::Context> mmq_ctx;
     std::vector<int32_t> ids_host, slot_host, src_host, cnt, off;
     // set_cpu_pool: a small chunk's CPU experts. The layer's MoE input (T x N, from `mixed`), the rows the pool writes
@@ -1304,6 +1310,11 @@ struct Prefill::Impl {
     uint8_t* region = nullptr;               // the attention/MoE scratch region (idle while the PLE block runs)
     uint64_t region_bytes = 0;
     PrefillStats* stats = nullptr;
+    // P2a (STRATA_PREFILL_TIMING, plan 2026-11-27): this chunk's MMQ launches per product - the group count, the
+    // sum of each group's max_rows (the launch grid) and the experts in a group (ngx).  Reset per chunk, printed
+    // with the chunk's timing line; zero on the default path (only the pt.on increments write them).
+    int64_t pfx_gu_groups = 0, pfx_gu_maxr = 0, pfx_gu_ngx = 0;
+    int64_t pfx_dn_groups = 0, pfx_dn_maxr = 0, pfx_dn_ngx = 0;
     // KV streaming: one layer's whole K/V, staged from the host copy per layer and chunk (identity layout)
     strata::kernels::KvHostPools stage;
     int32_t* ident_table = nullptr;
@@ -1691,6 +1702,24 @@ const MmqPlan& mmq_plan() {
             std::fprintf(stderr, "strata: prompt MMQ sorts the full expert groups (STRATA_MMQ_GROUP_SORT=1): %lld of %lld "
                                  "layers\n", (long long) ns, (long long) layers);
         }
+        // P2a (plan 2026-11-27 §1 P2): the launch config of the two products, once at plan time.  Both are launched
+        // from the same expert group and the same max_rows; the down's is N rows wide (N/128 tiles) and 640 deep,
+        // the gate/up's 1280 rows (10 tiles) and 2560 deep - the shape §0.1's growth test has to price.
+        if (on && p.any && std::getenv("STRATA_PREFILL_TIMING") != nullptr) {
+            int64_t nmmq = 0, first = -1;
+            for (int64_t l = 0; l < layers; ++l)
+                if (p.layer[(size_t) l]) { ++nmmq; if (first < 0) first = l; }
+            if (first >= 0) {
+                const int gt = lay.native ? lay.fmt[(size_t) first].gu_type : 42;
+                const int dt = lay.native ? lay.fmt[(size_t) first].d_type : 42;
+                std::fprintf(stderr, "strata prefill mmq config: group %d experts | gate/up type %d 1280 x %lld, "
+                                     "ld_dst 1280, %lld row-tiles | down type %d %lld x 640, ld_dst %lld, %lld row-tiles"
+                                     " | %lld of %lld layers (layer %lld's types)\n",
+                             MMQ_GROUP, gt, (long long) N, (long long) (1280 / 128),
+                             dt, (long long) N, (long long) N, (long long) (N / 128),
+                             (long long) nmmq, (long long) layers, (long long) first);
+            }
+        }
         return p;
     }();
     return plan;
@@ -1721,18 +1750,105 @@ bool pf_group_scratch() {
 }
 // one MMQ product range: experts [a, b) of the layer's order, and its relative bounds' offset in the bounds table
 struct MoeRange { int32_t a, b, rel; };
-// the rows one group's scratch holds: T (a single expert's most) plus three times a group's average
+// the rows one group's scratch holds: T (a single expert's most) plus four times a group's average.  The cap is a
+// routing-skew heuristic, not a bound (one 16-expert group is bounded by min(16*T, T*K) = 163,840 rows at the
+// measured shape): the 2026-11-28 W6 bundle measured the hottest group at 32,230 rows, +1.5 % past the old
+// T + 3*avg (31,744), so the constant went to T + 4*avg (36,864 rows; Dm +52.4 MB = ~25 slots a card).  The exact
+// fix is sub-ranging a hot group like the group-scratch path does (see the follow-up in the batch-4 journal).
 int64_t group_cap_rows(size_t T, int64_t n_expert) {
     // STRATA_PF_GROUP_CAP=<rows> (a test knob, at least T): a smaller cap, so that most groups run as sub-ranges
     static const int64_t forced = [] { const char* v = std::getenv("STRATA_PF_GROUP_CAP"); return v ? (int64_t) std::atoll(v) : 0; }();
     if (forced > 0) return std::max<int64_t>(forced, (int64_t) T);
-    const int64_t avg = (int64_t) T * K * MMQ_GROUP / std::max<int64_t>(n_expert, 1);
-    return ((int64_t) T + 3 * avg + 63) / 64 * 64;
+    // R2: the SCRATCH path's cap stays T + 3*avg.  Its sub-ranges change bits (a split range is not bit-stable
+    // against a whole one), so P4a's constant must not move it; Dm uses dm_cap_rows below.
+    return strata::prefill::scratch_cap_rows(T, n_expert, K, MMQ_GROUP);
 }
-// the bounds table's int32s: the absolute bounds, one relative table per group and, with STRATA_PF_GROUP_SCRATCH, the
-// relative tables of the sub-ranges of the groups that pass the cap (at most one per expert, each with an end entry)
+// P4a's own cap (T + 4*avg): Dm's rows, so a hot 16-expert group measured past T + 3*avg still fits.
+int64_t dm_cap_rows(size_t T, int64_t n_expert) {
+    return strata::prefill::dm_cap_rows(T, n_expert, K, MMQ_GROUP);
+}
+// P4a (plan 2026-11-27): STRATA_PF_DM_GROUP=1 (opt-in) sizes the down product's destination (Dm) for one expert
+// group instead of the chunk (T*K rows) and folds each group's rows into m.bo as the group is produced
+// (moe_shared_init + moe_group_add): ~1.5 GB less borrowed device memory (~760 slots a card).  The bits change -
+// a token's sum is split into groups and added in group order, not moe_combine's k order - so the switch is opt-in
+// and is checked with STRATA_PREFILL_DUMP_R.  It requires a layout whose every layer takes MMQ, with no tail
+// scales (row_sd), no direct/WMMA/fused path and no group scratch.
+bool pf_dm_group() {
+    static const bool on = [] {
+        const char* v = std::getenv("STRATA_PF_DM_GROUP");
+        if (v == nullptr || std::atoi(v) == 0) return false;
+        const MmqPlan& mp = mmq_plan();
+        const auto& lay = strata::kernels::cpu::expert_layout();
+        const char* why = nullptr;
+        if (!mp.any || fp16_bufs(mp)) why = "the prompt path runs the FP16 path or pf_wmma";
+        else if (pf_group_scratch()) why = "STRATA_PF_GROUP_SCRATCH is on";
+        else if (pf_wmma()) why = "STRATA_PF_WMMA is on";
+        if (why == nullptr) for (char c : mp.layer) if (!c) { why = "a layer does not take MMQ"; break; }
+        if (why == nullptr) for (char c : mp.direct) if (c) { why = "STRATA_MMQ_DIRECT is on for a layer"; break; }
+        if (why == nullptr && lay.native)
+            for (const auto& f : lay.fmt) if (f.tail_off) { why = "a layer carries tail scales"; break; }
+        if (why != nullptr) {
+            std::fprintf(stderr, "strata prefill: STRATA_PF_DM_GROUP=1 is ignored: %s\n", why);
+            return false;
+        }
+        return true;
+    }();
+    return on;
+}
+// P4a, FP16 arm (batch 4): STRATA_PF_DM_GROUP_F16=1 sizes Dm to one expert group on the FP16 expert path.  The
+// MMQ gate above stays MMQ-only; this one refuses MMQ layouts and tail scales and leaves the per-expert FP16
+// branch of run_impl excluded (that branch indexes Dm by the chunk-global m.off[e]; it is refused fail-closed
+// below rather than converted).  The group-relative FP16 super-chunk branch (layer-major) already has P4a's shape.
+// R1: the F16 arm's only live branch is layer-major's group-relative FP16 super-chunk path.  On this build
+// layer-major is off unless explicitly requested (STRATA_PREFILL_LAYER_MAJOR=1), and on an AMD build it also needs
+// STRATA_LM_HIP=1.  Without both, the gate is INERT (prints why) instead of arming a request-wide refusal.
+bool lm_requested() {
+    const char* v = std::getenv("STRATA_PREFILL_LAYER_MAJOR");
+    if (v == nullptr || std::atoi(v) == 0) return false;
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+    const char* h = std::getenv("STRATA_LM_HIP");
+    if (h == nullptr || h[0] != '1') return false;
+#endif
+    return true;
+}
+bool pf_dm_group_f16() {
+    static const bool on = [] {
+        const char* v = std::getenv("STRATA_PF_DM_GROUP_F16");
+        const bool env_on = v != nullptr && std::atoi(v) != 0;
+        if (!env_on) return false;
+        const MmqPlan& mp = mmq_plan();
+        const auto& lay = strata::kernels::cpu::expert_layout();
+        const bool mmq_path = mp.any && !fp16_bufs(mp);
+        bool tail = false;
+        if (lay.native) for (const auto& f : lay.fmt) if (f.tail_off) { tail = true; break; }
+        const bool lm = lm_requested();
+        if (!strata::prefill::dm_f16_gate_ok(env_on, mmq_path, pf_group_scratch(), tail, lm)) {
+            const char* why = mmq_path ? "the prompt path takes MMQ, not the FP16 path"
+                             : pf_group_scratch() ? "STRATA_PF_GROUP_SCRATCH is on"
+                             : tail ? "a layer carries tail scales"
+                             : !lm ? "the served per-expert FP16 branch cannot fold; enable layer-major "
+                                     "(STRATA_PREFILL_LAYER_MAJOR=1, and STRATA_LM_HIP=1 on AMD)"
+                             : pf_dm_group() ? "STRATA_PF_DM_GROUP owns Dm" : "not applicable";
+            std::fprintf(stderr, "strata prefill: STRATA_PF_DM_GROUP_F16=1 is ignored: %s\n", why);
+            return false;
+        }
+        return true;
+    }();
+    return on;
+}
+// either fold arm owns a group-sized Dm
+inline bool dm_group_any() { return pf_dm_group() || pf_dm_group_f16(); }
+// the rows Dm holds: the chunk's, or one expert group's under either P4a arm
+int64_t dm_cap_rows(size_t T, int64_t n_expert);
+inline int64_t dm_rows(size_t T, int64_t n_expert) {
+    return dm_group_any() ? dm_cap_rows(T, n_expert) : (int64_t) T * K;
+}
+// the bounds table's int32s: the absolute bounds, one relative table per group and, with STRATA_PF_GROUP_SCRATCH or
+// P4a's fold (both form sub-ranges), the relative tables of the sub-ranges of the groups that pass the cap (at most
+// one per expert, each with an end entry)
 size_t bounds_ints(int64_t n_expert) {
-    return (size_t) (2 * (n_expert + n_expert / MMQ_GROUP + 2)) + (pf_group_scratch() ? (size_t) (3 * n_expert + 64) : 0);
+    const bool subs = pf_group_scratch() || pf_dm_group();
+    return (size_t) (2 * (n_expert + n_expert / MMQ_GROUP + 2)) + (subs ? (size_t) (3 * n_expert + 64) : 0);
 }
 // STRATA_PF_HC_REGION=1 (opt-in): the hyper-connection read's scratch (xn16, lo, lo16, gated and the BF16x2 low halves) in the
 // region the attention half and the MoE half share, as a fourth set: a half's read is done with it before that half's
@@ -1783,7 +1899,7 @@ uint64_t moe_set_bytes(size_t T, int64_t n_expert, bool fused) {
     if (fp16_bufs(mp)) a.take<uint16_t>(T * K * N, ok);
     a.take<float>(mb.gu, ok);
     if (fp16_bufs(mp)) a.take<uint16_t>(T * K * 640, ok);
-    a.take<float>(T * K * N, ok); a.take<float>(T * 640, ok);
+    a.take<float>((size_t) dm_rows(T, n_expert) * N, ok); a.take<float>(T * 640, ok);
     a.take<float>(T * 640, ok); a.take<uint16_t>(T * 640, ok); a.take<float>(T * N, ok); a.take<float>(T, ok);
     if (mp.any) {
         a.take<uint8_t>(mb.xq, ok);
@@ -2168,7 +2284,7 @@ bool Prefill::carve(size_t T, void* alloc) {
         m.Xs = fp16_bufs(mp) ? c.take<uint16_t>(T * K * N, ok) : nullptr;
         m.GU = c.take<float>(mb.gu, ok);
         m.Hh = fp16_bufs(mp) ? c.take<uint16_t>(T * K * 640, ok) : nullptr;
-        m.Dm = c.take<float>(T * K * N, ok);
+        m.Dm = c.take<float>((size_t) dm_rows(T, m.g->n_expert) * N, ok);   // P4a: one group's rows under STRATA_PF_DM_GROUP
         m.sgate = c.take<float>(T * 640, ok); m.sup = c.take<float>(T * 640, ok); m.sh_h = c.take<uint16_t>(T * 640, ok);
         m.shared = c.take<float>(T * N, ok); m.sg = c.take<float>(T, ok);
         if (mp.any) {
@@ -2256,6 +2372,20 @@ bool Prefill::carve(size_t T, void* alloc) {
     take_stage(o, ss, s, m.stage, ok);
     m.T = (int64_t) T;
     m.group_cap = pf_group_scratch() && !m.fused_bufs ? group_cap_rows(T, m.g->n_expert) : 0;
+    if (dm_group_any())
+        std::fprintf(stderr, "strata prefill: P4a: Dm holds %lld rows (one expert group's), each "
+                             "group folded into the output as its down product lands\n",
+                     (long long) dm_rows(T, m.g->n_expert));
+    // Batch 4 (P2b re-scope's instrument): the FP16 down's launch configuration, once per role, behind the timing
+    // gate.  Turns "the FP16 down grows" into "tile-starved at these shapes": the product is one hipBLAS GEMM per
+    // expert over nr x N x 640 (no explicit tile), writing Dm at group- or chunk-relative rows.
+    if (std::getenv("STRATA_PREFILL_TIMING") != nullptr && !mmq_plan().any)
+        std::fprintf(stderr, "strata prefill fp16 down config: experts per group %d | per-expert product nr x %lld x 640 "
+                             "(w_rows %lld, w_cols 640), ld_dst %lld | one gemm.f16 (hipBLAS) launch per expert; no explicit "
+                             "tile | Dm rows %lld (%s)\n",
+                     MMQ_GROUP, (long long) N, (long long) N, (long long) N,
+                     (long long) dm_rows(T, m.g->n_expert),
+                     dm_group_any() ? "group-relative" : "chunk-relative");
     if (m.group_cap > 0 || hcr) {   // activation evidence: once per layout (a chunk size), what the switches took
         std::fprintf(stderr, "strata prefill: chunk %zu tokens:%s%s\n", T,
                      m.group_cap > 0 ? (" STRATA_PF_GROUP_SCRATCH on (GU/H/Hq hold " + std::to_string(m.group_cap) + " rows, not " +
@@ -3745,12 +3875,33 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         const int64_t tap_t0 = 0, tap_rows = 0;
 #endif
         ++stats_.chunks;
+        // P4a: every writer of the chunk-wide Dm must be off before this chunk's first layer can write; the peer,
+        // the prompt helper and the CPU share all write Dm at absolute rows, and STRATA_MMQ_WS writes it at chunk
+        // rows too (wl.dm = m.Dm, wl.rows = T*K - reachable only on a CUDA host; ws::mode() == 0 on gfx906).  Refuse
+        // the request, never mix layouts.
+        if (dm_group_any() && (m.pp != nullptr || m.hp != nullptr || (cpu_pool_ != nullptr && cpu_share_on()) ||
+                             strata::prefill::ws::mode() != 0)) {
+            err = std::string("prefill: ") +
+                  (pf_dm_group_f16() ? "STRATA_PF_DM_GROUP_F16=1" : "STRATA_PF_DM_GROUP=1") +
+                  " cannot run with the peer GPU, the prompt helper, the CPU share or STRATA_MMQ_WS "
+                  "(they write Dm at absolute rows)";
+            return false;
+        }
         pt.mark(kPfStart, cs);
         const auto tsetup = Clock::now();
         // L7: per-chunk host-span profile (same gate as the run summary): the deltas of the run
         // accumulators name which phase ate a slow chunk - the l7w1 evidence placed the 3-5x
         // host CPU burn inside the first 8192-chunk, but not in which loop.
         const double pf_eh0 = stats_.ms_experts_host, pf_ple0 = stats_.ms_ple;
+        // P2a: this chunk's counters start here (the per-product MMQ groups, the expert blobs and their bytes)
+        const int64_t pf_bs0 = stats_.bytes_streamed;
+        const int64_t pf_es0 = stats_.experts_streamed;
+        // The pool's hit/miss byte split at this chunk's start: the delta printed with the chunk is what the
+        // streamed set cost in memcpys vs disk reads (0/0 on a pool-free leg).
+        int64_t pf_hit0 = 0, pf_miss0 = 0;
+        if (m.src != nullptr) m.src->pool_byte_counts(pf_hit0, pf_miss0);
+        m.pfx_gu_groups = m.pfx_gu_maxr = m.pfx_gu_ngx = 0;
+        m.pfx_dn_groups = m.pfx_dn_maxr = m.pfx_dn_ngx = 0;
         const double pf_su0 = host_setup_ms, pf_sy0 = host_sync_ms, pf_ck0 = host_chunk_ms;
         const auto pf_w0 = Clock::now();
         // L5 (STRATA_ENGINE_SPANS=1): this chunk's wall, split at the boundaries the chunk loop has.
@@ -4030,6 +4181,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                 seq_start[(size_t) l] = seq.size();
                 if (ps_on) m.pp->pseq_start[(size_t) l] = m.pp->pseq.size();
                 if (kva_skips_layer(l)) continue;   // no transfer for a layer whose MoE half is skipped
+                std::vector<int64_t> warm_here;   // P3: this layer's file-tier experts, for the warmer
                 for (int32_t e = 0; e < m.g->n_expert; ++e) {
                     if (m.host_res && m.cache && m.host_res[(size_t) l * m.g->n_expert + e] >= 0) continue;
                     if (m.pp && m.pp->peer && m.pp->peer->has(l, e)) continue;   // multi-GPU: computed on (or read from) the peer
@@ -4068,6 +4220,25 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         }
                     }
                     seq.push_back({(int32_t) l, e, b, job});
+                    if (m.warmer) warm_here.push_back(e);   // P3: the list is built only when the warmer exists
+                }
+                // P3 (plan 2026-11-27): the streamed walk gets the routed-only walk's one-layer read-ahead (the same
+                // block at the non-stream walk below).  Layer l's file-tier experts and the previous chunk's list for
+                // l+1 go to the warmer while the issuer copies, so the tail's page-cache miss becomes read-ahead.
+                // The warmer exists only under STRATA_PREFILL_WARM=1 (opt-in): unset, this block is skipped (and the
+                // expert list is never built) and the streamed walk is output-identical to before.
+                if (m.warmer) {
+                    m.warm_prev[(size_t) l] = warm_here;
+                    m.warmer->submit(l, std::move(warm_here));
+                    if (l + 1 < g.n_layers) {
+                        std::vector<int64_t> nxt;
+                        for (int64_t e : m.warm_prev[(size_t) (l + 1)]) {
+                            if (m.host_res && m.cache && m.host_res[(size_t) (l + 1) * m.g->n_expert + e] >= 0) continue;
+                            if (m.src->pinned(l + 1, (int32_t) e) && !m.src->transient(l + 1, (int32_t) e)) continue;
+                            nxt.push_back(e);
+                        }
+                        m.warmer->submit(l + 1, std::move(nxt));
+                    }
                 }
             }
             for (int64_t l = LE; l <= g.n_layers; ++l) {
@@ -4100,6 +4271,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                 m.stage_live[sl] = true;
                 stats_.ms_experts_host += ms_since(th);
                 ++stats_.experts_streamed;
+                stats_.bytes_streamed += (int64_t) bytes;
                 ++issued;
             }
         };
@@ -4150,7 +4322,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         std::atomic<size_t> a_issued{0}, a_consumed{0};
         std::atomic<bool> a_stop{false};
         double iss_ms = 0;
-        int64_t iss_streamed = 0, iss_dma = 0;
+        int64_t iss_streamed = 0, iss_dma = 0, iss_bytes = 0;
         std::thread issuer;
         struct IssuerJoin {
             std::atomic<bool>* stop;
@@ -4208,6 +4380,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             m.stage_live[sl] = true;
                             iss_ms += ms_since(th);
                             ++iss_streamed;
+                            iss_bytes += (int64_t) bytes;
                         },
                         [] { std::this_thread::yield(); });
                     rs_dropped = routed_stream::issue_walk(seq, (size_t) m.ring, rs_depth, rs_gate, a_issued, ops).dropped;
@@ -4264,6 +4437,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                     m.stage_live[sl] = true;
                     iss_ms += ms_since(th);
                     ++iss_streamed;
+                    iss_bytes += (int64_t) bytes;
                     a_issued.store(idx + 1, std::memory_order_release);
                 }
             });
@@ -4948,8 +5122,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                     };
                     // Only the router needs to finish before readback. Queue the shared expert afterwards
                     // so it can overlap CPU grouping and the routed-only path's initial expert uploads.
-                    const bool defer_shared = !stream_all && stream_ahead_enabled();
+                    const bool defer_shared = !dm_group_any() && !stream_all && stream_ahead_enabled();
                     if (!defer_shared && !shared_expert()) return false;
+                    // P4a: the fold's accumulator starts with the shared expert's term; each group's rows are added
+                    // as its down product lands, so the chunk-wide moe_combine is not run below.
+                    if (dm_group_any()) moe_shared_init(m.shared, m.sg, m.bo, T, m.cs);
                     // #136: STRATA_PF_FUSED=1 - the Q2_0 pack's experts on the fused int8 kernels (moe_fused.hpp),
                     // grouped on the GPU: no host sync.  Only where every expert's place is known before the routing -
                     // the streamed walk, in which every non-resident expert of the layer comes through the ring in id
@@ -4982,6 +5159,19 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                     const bool fused_nat = (use_mmq || fused_only) && stream_all && no_peer && lay.native && !had_gu && !had_d &&
                                            fused::native_supported(mmq_gt, mmq_dt);
                     const bool fused_l = (use_mmq && stream_all && no_peer && !lay.native && fused::enabled()) || fused_nat;
+                    // P4a: the fused path writes Dm at chunk-absolute rows; refuse before it runs (Dm is one group's).
+                    if (pf_dm_group() && (fused_l || fused_only || !use_mmq)) {
+                        err = "prefill: STRATA_PF_DM_GROUP=1 cannot run this layer: the fused/FP16 expert path is active";
+                        return false;
+                    }
+                    // P4a's FP16 arm: Dm is one group's rows, and this run_impl walk has three Dm writers - the
+                    // group-relative FP16 super-chunk branch (fine), the per-expert FP16 branch at chunk-global m.off
+                    // (NOT group-relative: refused below) and the peer/helper/CPU paths (refused per chunk).  The
+                    // layer-major walk writes Dm group-relative already, so it runs this gate without a refusal.
+                    if (pf_dm_group_f16() && use_mmq && !fused_l) {
+                        err = "prefill: STRATA_PF_DM_GROUP_F16=1 cannot run this layer: it takes MMQ in the batched walk";
+                        return false;
+                    }
                     if (m.group_cap > 0 && (fused_l || !use_mmq)) {   // GU / H / Hq are one group's size
                         err = "prefill: STRATA_PF_GROUP_SCRATCH needs MMQ on every layer (a layer took the fused or FP16 path)";
                         return false;
@@ -5274,7 +5464,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             // queued part as a plain kBeginP, which is the batch=1 wire.  Printed
                             // once per run so the A/B log says which wire ran.
                             static const int64_t hp_batch = m.hp->prompt_claim_batch();
-                            static const bool hp_batch_noted = [hp_batch] {
+                            static const bool hp_batch_noted = [] {   // hp_batch is a static: read without capture
                                 if (hp_batch != 1)
                                     std::fprintf(stderr, "strata: prefill helper: claim batch %lld armed "
                                                          "(kBeginPB; 1 = today's kBeginP per claim)\n",
@@ -5297,9 +5487,20 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 // is prompt-eligible by the hold-set (the same holds[] select_prompt_rows screens),
                                 // and its rows come from the helper.  A pair the helper does not hold keeps today's
                                 // rule (its arena bytes are there, stable, as they always were).
+                                // CS-T: a transient pair is never LENT for the whole layer sweep - the source
+                                // copies it on demand, so the eligibility answer is "the host has these
+                                // bytes", not "blob_stable lent them".  Probing blob_stable here anyway (this
+                                // line did, for every expert of every layer with the helper on) takes one pool
+                                // borrower per pair from the managed store: 512 experts x 48 layers of ~2 MiB
+                                // exhaust the 36 GiB pool before a long prompt's last chunk is read, and the
+                                // lent-slot refill after the prompt then fails with "No buffer space available"
+                                // (2026-11-20, the 80k prefill).  Non-transient sources keep the probe exactly
+                                // as it was - byte-identical for every source that does not set transient().
                                 hp_stable[(size_t) e] = (m.hp_ram_relief && hp_holds[(size_t) e])
                                                             ? 1
-                                                            : (m.src->blob_stable(l, e) != nullptr ? 1 : 0);
+                                                            : (m.src->transient(l, e)
+                                                                   ? 1
+                                                                   : (m.src->blob_stable(l, e) != nullptr ? 1 : 0));
                             }
                             // M4c (a): the size-adaptive claim. The M4b re-measure found the crossover -
                             // deep claims WON at small chunks (+19.8% at 222 tok) and LOST above (-22.7% at
@@ -5338,9 +5539,14 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                     (m.host_res && m.cache && m.host_res[(size_t) l * m.g->n_expert + e] >= 0))
                                     continue;
                                 ++nstream;
-                                // a blob the CPU reads from RAM: page-locked, or any other that is not assembled into a
-                                // short-lived buffer (the arena's unpinned part, the mapped experts.bin's pages)
-                                if (c <= strata::kernels::cpu::MAXT && (m.src->pinned(l, e) || !m.src->transient(l, e)))
+                                // a blob the CPU reads from RAM: any pair the source does not assemble into a
+                                // short-lived buffer (the arena's unpinned part, the mapped experts.bin's pages).
+                                // CS-T: a transient pair is excluded even when it is also pinned - the managed pool
+                                // answers BOTH (its memory is mlocked AND it copies on demand), and this share holds
+                                // its pointer for the whole layer, which a pool loan must never be (the blob_stable()
+                                // below borrowed there and never gave it back).  For a non-transient source this is
+                                // the old test unchanged: `pinned || !transient` is `!transient`.
+                                if (c <= strata::kernels::cpu::MAXT && !m.src->transient(l, e))
                                     cand.emplace_back(c, e);
                             }
                             std::sort(cand.begin(), cand.end());
@@ -5756,26 +5962,30 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 for (size_t i = 0; i <= MMQ_GROUP; ++i)
                                     m.bounds_host[n + 1 + g * (MMQ_GROUP + 1) + i] =
                                         m.bounds_host[std::min(n, g * MMQ_GROUP + i)] - m.bounds_host[g * MMQ_GROUP];
-                            // STRATA_PF_GROUP_SCRATCH: a group whose rows pass the scratch's cap runs as sub-ranges of
-                            // its experts, each with its own relative bounds (appended); every expert fits alone
+                            // A group whose rows pass the cap runs as sub-ranges of its experts, each with its own
+                            // relative bounds (appended): STRATA_PF_GROUP_SCRATCH's cap, and now P4a's fold cap too -
+                            // the fold's Dm holds one group's rows, so the group FORMATION must respect it.  Without
+                            // either arm range_cap is 0 and no sub-range is formed (the default path, unchanged).
                             m.sub_first.assign(ng, -1);
                             m.sub.clear();
-                            if (m.group_cap > 0) {
+                            m.range_cap = m.group_cap > 0 ? m.group_cap : (pf_dm_group() ? dm_cap_rows(T, m.g->n_expert) : 0);
+                            if (m.range_cap > 0) {
+                                std::vector<int64_t> gb;
                                 for (size_t g = 0; g < ng; ++g) {
                                     const size_t j0 = g * MMQ_GROUP, j1 = std::min(n, j0 + MMQ_GROUP);
-                                    if (m.bounds_host[j1] - m.bounds_host[j0] <= m.group_cap) continue;
+                                    if (m.bounds_host[j1] - m.bounds_host[j0] <= m.range_cap) continue;
                                     m.sub_first[g] = (int32_t) m.sub.size();
-                                    for (size_t a = j0; a < j1;) {
-                                        size_t b = a + 1;
-                                        while (b < j1 && m.bounds_host[b + 1] - m.bounds_host[a] <= m.group_cap) ++b;
+                                    gb.assign(m.bounds_host.begin() + (std::ptrdiff_t) j0, m.bounds_host.begin() + (std::ptrdiff_t) j1 + 1);
+                                    for (const auto& r : strata::prefill::group_sub_ranges(gb.data(), 0, (int32_t) (j1 - j0), m.range_cap)) {
                                         const int32_t rel = (int32_t) m.bounds_host.size();
-                                        for (size_t i = a; i <= b; ++i) m.bounds_host.push_back(m.bounds_host[i] - m.bounds_host[a]);
-                                        m.sub.push_back({(int32_t) a, (int32_t) b, rel});
-                                        a = b;
+                                        for (int32_t i = r.a; i <= r.b; ++i)
+                                            m.bounds_host.push_back(gb[(size_t) i] - gb[(size_t) r.a]);
+                                        m.sub.push_back({(int32_t) (j0 + (size_t) r.a), (int32_t) (j0 + (size_t) r.b), rel});
                                     }
                                 }
                                 if (m.bounds_host.size() > bounds_ints(m.g->n_expert)) {
-                                    err = "prefill: STRATA_PF_GROUP_SCRATCH's bounds table overflowed";
+                                    err = std::string("prefill: ") + (pf_dm_group() ? "STRATA_PF_DM_GROUP=1's" : "STRATA_PF_GROUP_SCRATCH's") +
+                                          " bounds table overflowed";
                                     return false;
                                 }
                             }
@@ -6176,7 +6386,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             for (size_t j = 0; j < order.size(); ++j) {
                                 const int32_t e = order[j];
                                 if (m.host_res && m.cache && m.host_res[(size_t) l * m.g->n_expert + e] >= 0) continue;
-                                if (m.src->pinned(l, e)) continue;
+                                // pinned AND not transient: a transient source is copied by itself (the job below),
+                                // even when it is also pinned - the managed pool answers both, and a pinned test
+                                // alone sent it round the DMA-straight-from-the-borrow path instead (a loan held for
+                                // the whole copy, never noted or released).
+                                if (m.src->pinned(l, e) && !m.src->transient(l, e)) continue;
                                 // STRATA_PROMPT_STAGE_MEMO=1: a pair this request already staged copies from the
                                 // memo, so the pack files are read once per request (off: today's jobs, byte for byte)
                                 const uint8_t* mm = stage_memo.find(l, e, m.g->n_expert);
@@ -6207,7 +6421,8 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                     for (int64_t e : m.warm_prev[(size_t) (l + 1)]) {
                                         if (m.host_res && m.cache && m.host_res[(size_t) (l + 1) * m.g->n_expert + e] >= 0)
                                             continue;
-                                        if (m.src->pinned(l + 1, (int32_t) e)) continue;
+                                        if (m.src->pinned(l + 1, (int32_t) e) && !m.src->transient(l + 1, (int32_t) e))
+                                            continue;   // as the job list above
                                         nxt.push_back(e);
                                     }
                                     m.warmer->submit(l + 1, std::move(nxt));
@@ -6223,7 +6438,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             const int sl = stage_next;
                             stage_next = (stage_next + 1) % stage_n;
                             const auto th = Clock::now();
-                            const bool pinned = m.src->pinned(l, e);   // pinned: never transient
+                            const bool pinned = m.src->pinned(l, e) && !m.src->transient(l, e);   // the job list's test
                             const uint8_t* b = pinned ? m.src->blob_stable(l, e) : nullptr;
                             if (pinned && !b) { err = "prefill: expert source has no blob"; return false; }
                             if (pinned) {
@@ -6243,6 +6458,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             stage_of[j] = sl;
                             stats_.ms_experts_host += ms_since(th);
                             ++stats_.experts_streamed;
+                            stats_.bytes_streamed += (int64_t) lay.blob_bytes(l);
                             return true;
                         };
                         // In the streamed walk an MMQ group is gathered in ONE launch, after ONE wait on its last
@@ -6261,6 +6477,16 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         // group's pointer tables give MMQ each expert's own address (group position q), the others are
                         // gathered at compact positions c = 0..ns-1 of the group buffers, as before (same bytes)
                         const bool direct = use_mmq && lay.native && m.cache && mmq_plan().direct[(size_t) l] && !wmma_l;
+                        // P4a: Dm is one group's rows only, so every other writer of the chunk-wide Dm must be off, or
+                        // the down products would write past the buffer.  Refuse the request, never mix layouts.
+                        if (pf_dm_group() && (!use_mmq || fused_l || wmma_l || direct || m.group_cap > 0 ||
+                                              m.pp != nullptr || m.hp != nullptr ||
+                                              (cpu_pool_ != nullptr && cpu_share_on()))) {
+                            err = "prefill: STRATA_PF_DM_GROUP=1 cannot run this layer: it needs every layer on the plain "
+                                  "MMQ path (no fused/WMMA/direct, no group scratch, no peer GPU, no prompt helper, "
+                                  "no CPU share)";
+                            return false;
+                        }
                         mmq::WeightTab tgu, td;
                         mmq::GuardTab gd;
                         int ns = 0;
@@ -6391,10 +6617,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 // the group's products: gate/up, swiglu, the group's H to q8_1, down
                                 const size_t j0 = j - q, g = j0 / MMQ_GROUP, n = order.size();
                                 const int ngx = (int) (q + 1);
-                                if (m.group_cap > 0) {
-                                    // STRATA_PF_GROUP_SCRATCH: GU / H / Hq hold this range's rows only (the same
-                                    // products: gate/up writes its absolute rows at GU - ra; SwiGLU, the q8_1 copy and
-                                    // down read them from 0)
+                                if (m.range_cap > 0) {
+                                    // GU / H / Hq hold this range's rows only (the same products: gate/up writes its
+                                    // absolute rows at GU - ra; SwiGLU, the q8_1 copy and down read them from 0).
+                                    // STRATA_PF_GROUP_SCRATCH's cap and P4a's fold cap both arrive here: the fold's
+                                    // group FORMATION is bounded by Dm's rows, so no group can write past Dm.
                                     const MoeRange whole{(int32_t) j0, (int32_t) (j + 1), (int32_t) (n + 1 + g * (MMQ_GROUP + 1))};
                                     const int32_t s0 = m.sub_first[g];
                                     const size_t ns = s0 < 0 ? 1 : (size_t) [&] { size_t c = 0; while (s0 + c < m.sub.size() && (size_t) m.sub[s0 + c].a < j + 1) ++c; return c; }();
@@ -6402,9 +6629,14 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                         const MoeRange rg = s0 < 0 ? whole : MoeRange{m.sub[s0 + si].a, m.sub[s0 + si].b, m.sub[s0 + si].rel};
                                         const int64_t ra = m.bounds_host[rg.a], nra = m.bounds_host[rg.b] - ra;
                                         if (nra <= 0) continue;
-                                        if (nra > m.group_cap) {
-                                            err = "prefill: STRATA_PF_GROUP_SCRATCH: a range of " + std::to_string(nra) +
-                                                  " rows passes the scratch's " + std::to_string(m.group_cap);
+                                        if (nra > m.range_cap) {
+                                            // fail closed: an expert alone over the cap cannot be split (the fold's
+                                            // message keeps the shape the harness knows; the scratch's names itself)
+                                            err = pf_dm_group()
+                                                      ? "prefill: STRATA_PF_DM_GROUP=1: an expert of " + std::to_string(nra) +
+                                                            " rows passes the group-sized Dm's " + std::to_string(m.range_cap) + " rows"
+                                                      : "prefill: STRATA_PF_GROUP_SCRATCH: a range of " + std::to_string(nra) +
+                                                            " rows passes the scratch's " + std::to_string(m.range_cap);
                                             return false;
                                         }
                                         const int nx = rg.b - rg.a;
@@ -6418,6 +6650,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                         gu.total_rows = T * K; gu.max_rows = maxr; gu.dst = m.GU - ra * 1280; gu.ld_dst = 1280;
                                         gu.y_scale = mmq::fp4_activations(mmq_gt) ? m.Xscale : nullptr;
                                         m.mmq_ctx->run(gu, m.cs);
+                                        if (pt.on) { ++m.pfx_gu_groups; m.pfx_gu_maxr += maxr; m.pfx_gu_ngx += nx; }
                                         if (lay.native && lay.fmt[(size_t) l].tail_off)
                                             mmq::swiglu_scaled(m.GU, m.H, nra, 640, m.bounds_dev + rg.a, nx, m.grp_tail + eo * 4, ra, m.cs);
                                         else
@@ -6429,10 +6662,16 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                         mmq::Product dn;
                                         dn.w = m.grp_d + eo * mmq_db; dn.type = mmq_dt; dn.w_rows = N; dn.w_cols = 640; dn.expert_bytes = mmq_db;
                                         dn.n = nx; dn.xq = m.Hq; dn.bounds = m.bounds_dev + rg.rel;
-                                        dn.ids = m.ids_identity; dn.total_rows = nra; dn.max_rows = maxr; dn.dst = m.Dm + ra * N;
+                                        dn.ids = m.ids_identity; dn.total_rows = nra; dn.max_rows = maxr;
+                                        dn.dst = pf_dm_group() ? m.Dm : m.Dm + ra * N;   // P4a: the range's rows from Dm's 0
                                         dn.ld_dst = N;
                                         dn.y_scale = mmq::fp4_activations(mmq_dt) ? m.Hscale : nullptr;
                                         m.mmq_ctx->run(dn, m.cs);
+                                        if (pt.on) { ++m.pfx_dn_groups; m.pfx_dn_maxr += maxr; m.pfx_dn_ngx += nx; }
+                                        // P4a: the range's rows folded into the accumulator (the range is absolute in
+                                        // the slot table, Dm holds it from row 0); a second range adds after the first.
+                                        if (pf_dm_group())
+                                            moe_group_add(m.Dm, m.slot_dev, m.w, m.bo, T, ra, ra + nra, m.cs);
                                         if (lay.native && lay.fmt[(size_t) l].tail_off)
                                             mmq::down_row_scales(m.row_sd + ra, dn.bounds, nx, m.grp_tail + eo * 4, nra, m.cs);
                                     }
@@ -6471,6 +6710,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 gu.y_scale = mmq::fp4_activations(mmq_gt) ? m.Xscale : nullptr;
                                 if (direct) gu.tab = &tgu;
                                 m.mmq_ctx->run(gu, m.cs);
+                                if (pt.on) { ++m.pfx_gu_groups; m.pfx_gu_maxr += maxr; m.pfx_gu_ngx += ngx; }
                                 if (lay.native && lay.fmt[(size_t) l].tail_off)   // gate/up scales applied as read
                                     mmq::swiglu_scaled(m.GU + r0 * 1280, m.H + r0 * 640, nr, 640, m.bounds_dev + j0, ngx,
                                                        m.grp_tail, r0, m.cs);
@@ -6479,15 +6719,30 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 if (had_d)
                                     strata::kernels::hadamard_rows(m.H + r0 * 640, m.H + r0 * 640, nr, 640, had_block, had_sh, m.cs);
                                 pt.mark(kPfGemmD, cs);
+                                // P4a, fail closed: a 16-expert group's rows must fit the group-sized Dm.  Routing
+                                // skew can pass group_cap_rows (T + 3 * a group's average); the down would then write
+                                // past Dm.  The scratch path's check is the same (its cap is m.group_cap).
+                                if (pf_dm_group() && nr > dm_rows((size_t) T, m.g->n_expert)) {
+                                    err = "prefill: STRATA_PF_DM_GROUP=1: a group of " + std::to_string(nr) +
+                                          " rows passes the group-sized Dm's " +
+                                          std::to_string(dm_rows((size_t) T, m.g->n_expert)) + " rows";
+                                    return false;
+                                }
                                 mmq::quantize(m.H + r0 * 640, nullptr, m.Hq, mmq_dt, 640, 640, nr, m.cs, m.Hscale);
                                 mmq::Product dn;
                                 dn.w = m.grp_d; dn.type = mmq_dt; dn.w_rows = N; dn.w_cols = 640; dn.expert_bytes = mmq_db;
                                 dn.n = ngx; dn.xq = m.Hq; dn.bounds = m.bounds_dev + n + 1 + g * (MMQ_GROUP + 1);
-                                dn.ids = m.ids_identity; dn.total_rows = nr; dn.max_rows = maxr; dn.dst = m.Dm + r0 * N;
+                                dn.ids = m.ids_identity; dn.total_rows = nr; dn.max_rows = maxr;
+                                dn.dst = pf_dm_group() ? m.Dm : m.Dm + r0 * N;   // P4a: group-relative rows
                                 dn.ld_dst = N;
                                 dn.y_scale = mmq::fp4_activations(mmq_dt) ? m.Hscale : nullptr;
                                 if (direct) dn.tab = &td;
                                 m.mmq_ctx->run(dn, m.cs);
+                                if (pt.on) { ++m.pfx_dn_groups; m.pfx_dn_maxr += maxr; m.pfx_dn_ngx += ngx; }
+                                // P4a: this group's rows added to the accumulator (shared term already in it); the
+                                // range is absolute in the slot table, Dm holds rows [r0, r0 + nr) from 0.
+                                if (pf_dm_group())
+                                    moe_group_add(m.Dm, m.slot_dev, m.w, m.bo, T, r0, r0 + nr, m.cs);
                                 if (lay.native && lay.fmt[(size_t) l].tail_off)   // s_down: applied by the combine
                                     mmq::down_row_scales(m.row_sd + r0, dn.bounds, ngx, m.grp_tail, nr, m.cs);
                                 if (direct) {
@@ -6511,6 +6766,14 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 blob_dequant_f16(blob_dev, m.dq_gu[q], m.dq_d[q], m.cs);
                             }
                             if (slot >= 0) { cudaEventRecord(m.used[slot], m.cs); m.used_of[slot] = slot; }
+                            // P4a's FP16 arm: this branch indexes Dm/GU/Hh by the chunk-global m.off[e].  Group-sized
+                            // Dm cannot hold those rows, so the arm refuses it here (fail closed) rather than converting
+                            // it: the deployed super-chunk path folds through the group-relative layer-major branch.
+                            if (pf_dm_group_f16()) {
+                                err = "prefill: STRATA_PF_DM_GROUP_F16=1 cannot run the per-expert FP16 branch "
+                                      "(it indexes Dm by the chunk-global expert offset)";
+                                return false;
+                            }
                             const int64_t o0 = m.off[(size_t) e], ne = m.cnt[(size_t) e];
                             pt.mark(kPfGemmGU, cs);
                             m.gemm.f16(m.Xs + o0 * N, m.dq_gu[q], m.GU + o0 * 1280, ne, 1280, N);
@@ -6791,7 +7054,10 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         if (!m.pp->p2p && !m.pp->sums)
                             copy_f32_wide(m.Dm + (size_t) m.pp->back_at * N, m.pp->host_rows, m.pp->back_rows * N, m.cs);
                     }
-                    if (peer_now && m.pp->sums && m.pp->f16)
+                    if (dm_group_any()) {
+                        // P4a: m.bo already holds the shared term and every group's rows (moe_group_add per group);
+                        // nothing is combined from a chunk-wide Dm, which no longer exists.
+                    } else if (peer_now && m.pp->sums && m.pp->f16)
                         moe_combine_peer16(m.Dm, m.slot_dev, m.w, m.shared, m.sg, m.pp->host_sum16, m.pp->back_at, m.bo, T, m.cs);
                     else if (peer_now && m.pp->sums)
                         moe_combine_peer(m.Dm, m.slot_dev, m.w, m.shared, m.sg, m.pp->host_sum, m.pp->back_at, m.bo, T, m.cs);
@@ -6811,7 +7077,8 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         // (fused: GU and H hold the grouping tables and int8 rows, not floats)
                         // (the CPU's rows, the last rows_cpu of GU and H, are never written by the GPU: not checked)
                         const int64_t gpu_rows = T * K - rows_cpu;
-                        const int64_t bgu = fused_l || m.group_cap > 0 ? 0 : bad(m.GU, gpu_rows * 1280), bdm = bad(m.Dm, T * K * N),
+                        const int64_t bgu = fused_l || m.group_cap > 0 ? 0 : bad(m.GU, gpu_rows * 1280),
+                                      bdm = bad(m.Dm, (dm_group_any() ? dm_rows((size_t) T, m.g->n_expert) : (int64_t) T * K) * N),
                                       bbo = bad(m.bo, T * N);
                         const int64_t bh = m.H && !fused_l && m.group_cap == 0 ? bad(m.H, gpu_rows * 640) : -1;   // (group scratch: the last range's rows)
                         static int64_t reported = -1;
@@ -6933,6 +7200,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
             issuer.join();
             stats_.ms_experts_host += iss_ms;
             stats_.experts_streamed += iss_streamed;
+            stats_.bytes_streamed += iss_bytes;
             stats_.experts_dma += iss_dma;
             if (rs_on && std::getenv("STRATA_TRACE")) {
                 std::fprintf(stderr, "strata trace: routed stream: chunk from token %lld (%lld tokens): %lld of %zu ring entries "
@@ -6948,12 +7216,31 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         core::progress_at("reading the prompt (batched): finishing the chunk from token", p0);
         pt.mark(kPfStart, cs);
         if (pt.on)
-            std::fprintf(stderr, "strata prefill timing: chunk %lld tokens %lld wall %.0f ms | "
+            // gpu=%d: the layer-split stages all print "chunk N", and nothing said which strand a line was
+            // (paper trail: the gate55 report read the CUDA1 strand as the PP basis because of that).  m.device is
+            // this Prefill's own device, one instance per stage - not pipe=, which is the helper flag (:7132).
+            std::fprintf(stderr, "strata prefill timing: chunk %lld tokens %lld wall %.0f ms gpu=%d | "
                                  "experts_host %.0f, PLE %.0f, host setup %.0f, host sync %.0f, "
                                  "host after %.0f\n",
-                         (long long) stats_.chunks, (long long) T, ms_since(pf_w0),
+                         (long long) stats_.chunks, (long long) T, ms_since(pf_w0), (int) m.device,
                          stats_.ms_experts_host - pf_eh0, stats_.ms_ple - pf_ple0,
                          host_setup_ms - pf_su0, host_sync_ms - pf_sy0, host_chunk_ms - pf_ck0);
+        // P2a (plan 2026-11-27 §1 P2): the per-product launch shape this chunk gave the 16-expert groups.  On an
+        // equal chunk the gate/up's sum(maxr)/sum(ngx) is the padding level, the down's is the same rows: if the
+        // down's time grows while its sum(maxr) stays flat, padding is not the growth term (the plan's §0.1 test).
+        if (pt.on) {
+            int64_t pf_hit1 = 0, pf_miss1 = 0;
+            if (m.src != nullptr) m.src->pool_byte_counts(pf_hit1, pf_miss1);
+            std::fprintf(stderr, "strata prefill timing: chunk %lld gpu=%d MMQ groups gate/up %lld down %lld | sum(maxr) gate/up %lld down %lld | sum(ngx) gate/up %lld down %lld | experts %lld blobs %lld (%.1f MiB) | pool hit %lld miss %lld this chunk",
+                         (long long) stats_.chunks, (int) m.device, (long long) m.pfx_gu_groups, (long long) m.pfx_dn_groups,
+                         (long long) m.pfx_gu_maxr, (long long) m.pfx_dn_maxr,
+                         (long long) m.pfx_gu_ngx, (long long) m.pfx_dn_ngx,
+                         (long long) (stats_.experts_streamed - pf_es0),
+                         (long long) (stats_.bytes_streamed - pf_bs0),
+                         (double) (stats_.bytes_streamed - pf_bs0) / (1024.0 * 1024.0),
+                         (long long) (pf_hit1 - pf_hit0), (long long) (pf_miss1 - pf_miss0));
+            std::fprintf(stderr, "\n");
+        }
         if (next_ == nullptr) emit_chunk();   // L5: the last stage's chunk ends here (its own tail)
         if (next_ != nullptr) {
             // The current hand-off slot was used two chunks ago.
@@ -7023,7 +7310,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         }
         if (const char* dump = std::getenv("STRATA_PREFILL_DUMP_R")) {   // debug: the final residuals, every 64th
             cudaStreamSynchronize(m.cs);                                  // position (A/B quality of this path)
-            if (std::FILE* f = std::fopen(dump, c0 == 0 ? "wb" : "ab")) {
+            // Batch 4: one file PER STAGE ({dump}.{stage_lb_}).  A layer split runs two stage threads that used to
+            // fopen the same path ("wb"/"ab" by c0), so the control dump interleaved both stages' rows and could not
+            // be checked (W6 report §4).  Single-stage runs get the same content as before, under a suffixed name.
+            const std::string dump_path = std::string(dump) + "." + std::to_string((long long) stage_lb_);
+            if (std::FILE* f = std::fopen(dump_path.c_str(), c0 == 0 ? "wb" : "ab")) {
                 std::vector<float> row((size_t) D);
                 for (int64_t t = (64 - p0 % 64) % 64; t < T; t += 64) {
                     cudaMemcpy(row.data(), m.R + t * D, (size_t) D * 4, cudaMemcpyDeviceToHost);
@@ -7746,7 +8037,9 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
         std::vector<Stager::Job> js;
         const bool pdirect = false;   // (STRATA_PREFILL_DIRECT, #1670's other commit, is not ported)
         for (int32_t e = 0; e < NE; ++e) {
-            if ((m.host_res && m.cache && m.host_res[(size_t) l * NE + e] >= 0) || m.src->pinned(l, e)) continue;
+            if ((m.host_res && m.cache && m.host_res[(size_t) l * NE + e] >= 0) ||
+                (m.src->pinned(l, e) && !m.src->transient(l, e)))   // as run_impl's job list: the pool is both
+                continue;
             pf_job[(size_t) e] = (int) js.size();
             if (pdirect || m.src->transient(l, e)) {
                 js.push_back({nullptr, (size_t) lay.blob_bytes(l), m.src, (int32_t) l, e});
@@ -7812,7 +8105,8 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
             const bool pdirect = false;   // (STRATA_PREFILL_DIRECT, #1670's other commit, is not ported)
             for (size_t u = 0; u < uniq.size(); ++u) {
                 const int32_t e = uniq[u];
-                if (resident(e) || m.src->pinned(l, e)) continue;
+                if (resident(e) || (m.src->pinned(l, e) && !m.src->transient(l, e)))
+                    continue;   // pinned AND not transient, as stage_one below and lm_prefetch above
                 job_of[u] = (int) js.size();
                 if (pdirect || m.src->transient(l, e)) {
                     js.push_back({nullptr, (size_t) lay.blob_bytes(l), m.src, (int32_t) l, e});
@@ -7851,12 +8145,23 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
                 ents.push_back({e, r, (int32_t) std::min<int64_t>(G, off[(size_t) e + 1] - r)});
         struct Grp { size_t j0, j1; int32_t r0, nr, maxr; int64_t b_at, u_at, uo_at, nu; };
         std::vector<Grp> grps;
+        // F1: a group's rows must fit the arm's Dm, not just the walk's G (16*T rows can be 4.4x the cap).  Under
+        // either P4a arm the bound is the arm's own dm_rows cap, so a hotter group becomes more (smaller) groups -
+        // the sub-ranging the follow-up wants - and can never write past Dm.  Without an arm, G is unchanged.
+        const int64_t Gg = dm_group_any()
+                               ? strata::prefill::lm_group_bound(G, dm_rows((size_t) m.T, m.g->n_expert))
+                               : G;
         for (size_t j = 0; j < ents.size();) {
             Grp gp{};
             gp.j0 = j;
             gp.r0 = ents[j].r0;
             int32_t nr = 0, maxr = 0;
-            while (j < ents.size() && j - gp.j0 < (size_t) MMQ_GROUP && nr + ents[j].nr <= G) {
+            if (dm_group_any() && ents[j].nr > Gg) {
+                err = "prefill (layer-major): an expert of " + std::to_string(ents[j].nr) +
+                      " rows passes the P4a Dm cap of " + std::to_string(Gg) + " rows";
+                return false;
+            }
+            while (j < ents.size() && j - gp.j0 < (size_t) MMQ_GROUP && nr + ents[j].nr <= Gg) {
                 nr += ents[j].nr;
                 maxr = std::max(maxr, ents[j].nr);
                 ++j;
@@ -7935,7 +8240,7 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
             const int sl = stage_next;
             stage_next = (stage_next + 1) % STAGE;
             const auto tq = Clock::now();
-            const bool pinned = m.src->pinned(l, e);
+            const bool pinned = m.src->pinned(l, e) && !m.src->transient(l, e);   // as lm_prefetch: the pool is both
             const uint8_t* b = pinned ? m.src->blob_stable(l, e) : nullptr;
             if (pinned && !b) { err = "prefill (layer-major): expert source has no blob"; return false; }
             if (m.stage_live[sl]) cudaStreamWaitEvent(m.copy, m.used[m.used_of[sl]], 0);
@@ -7953,6 +8258,7 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
             stage_of[u] = sl;
             stats_.ms_experts_host += ms_since(tq);
             ++stats_.experts_streamed;
+            stats_.bytes_streamed += (int64_t) lay.blob_bytes(l);
             ++lm_streamed;
             lm_bytes += (uint64_t) lay.blob_bytes(l);
             return true;
@@ -8007,6 +8313,10 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
                     }
                 }
                 // this entry's rows (group-relative offset o): FP16 inputs, gate/up, SwiGLU, down
+                if (dm_group_any() && gp.nr > dm_rows((size_t) m.T, m.g->n_expert)) {   // belt: the group bound above
+                    err = "prefill (layer-major): a group of " + std::to_string(gp.nr) + " rows passes the P4a Dm cap";
+                    return false;
+                }
                 const int64_t o = ents[j].r0 - gp.r0, nr = ents[j].nr;
                 gather_rows16(lb.mixed_h, d_row_tok + ents[j].r0, m.Xs + o * N, nr, N, cs);
                 pt.mark(kPfGemmGU, cs);
@@ -8037,6 +8347,10 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
             }
             if (j + 1 < gp.j1) continue;
             // ---- the group's products over all of its rows of the super-chunk, then the rows added per token
+            if (dm_group_any() && gp.nr > dm_rows((size_t) m.T, m.g->n_expert)) {   // belt: the group bound above
+                err = "prefill (layer-major): a group of " + std::to_string(gp.nr) + " rows passes the P4a Dm cap";
+                return false;
+            }
             const int ngx = (int) (gp.j1 - gp.j0);
             pt.mark(kPfGemmGU, cs);
             cudaMemsetAsync(m.grp_gu + (size_t) ngx * mmq_gub, 0, MMQ_TAIL, cs);
@@ -8228,7 +8542,10 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
                     ++stats_.chunks;
                     if (const char* dump = std::getenv("STRATA_PREFILL_DUMP_R")) {   // debug: run_impl's dump format
                         cudaStreamSynchronize(cs);
-                        if (std::FILE* f = std::fopen(dump, c0 == 0 ? "wb" : "ab")) {
+                        // R3: the same per-stage suffix as run_impl's site ({dump}.{stage_lb_}), so the layer-major
+                        // path (the F16 arm's live branch) also dumps per stage instead of interleaving two threads.
+                        const std::string dump_path = std::string(dump) + "." + std::to_string((long long) stage_lb_);
+                        if (std::FILE* f = std::fopen(dump_path.c_str(), c0 == 0 ? "wb" : "ab")) {
                             std::vector<float> row((size_t) D);
                             for (int64_t t = (64 - p0 % 64) % 64; t < T; t += 64) {
                                 cudaMemcpy(row.data(), m.R + t * D, (size_t) D * 4, cudaMemcpyDeviceToHost);

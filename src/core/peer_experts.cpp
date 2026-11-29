@@ -2,6 +2,7 @@
 #include "strata/core/peer_experts.hpp"
 
 #include "strata/core/device.hpp"   // primary_device() (STRATA_PRIMARY_DEVICE)
+#include "strata/core/ptr_guard.hpp"
 #include "strata/kernels/cpu/expert_layout.hpp"
 #include "strata/kernels/cpu/hadamard.hpp"
 #include "strata/kernels/elementwise.hpp"
@@ -222,6 +223,11 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
         if (advise && i + kAhead < pick.size()) (void) src.advise_pairs(&pick[i + kAhead], 1);
         const int32_t slot = cache_.admit(pr.first, pr.second);
         const uint8_t* b = src.blob(pr.first, pr.second);
+        if (b != nullptr) {
+            // Ptr guard, fill boundary: b is the source of the queued H2D fill. UNEXPECTED seam.
+            strata::core::ptr_guard_check_fill(b, "peer_experts:open.fill", pr.first, pr.second, slot,
+                                               "peer_open", (uint64_t) lay.blob_bytes(pr.first));
+        }
         if (slot < 0 || b == nullptr || !cache_.fill_slot(slot, b, refill_, err, (int64_t) lay.blob_bytes(pr.first))) {
             err = "peer experts: fill failed: " + err;
             close();
@@ -368,9 +374,20 @@ bool PeerExperts::adapt(const float* usage, const int32_t* res0, int max_swaps, 
         const int32_t slot = res_[out];
         const uint8_t* b = src_->blob(s.layer, s.in);
         if (slot < 0 || b == nullptr) continue;
-        if (!ck(cudaMemcpyAsync(cache_.device_slot(slot), b, (size_t) lay.blob_bytes(s.layer), cudaMemcpyHostToDevice,
-                                refill_), "refill", err))
+        // Ptr guard, fill boundary: b is the source of the swap's queued H2D copy.
+        strata::core::ptr_guard_check_fill(b, "peer_experts:swap.fill", s.layer, s.in, slot,
+                                           "peer_swap", (uint64_t) lay.blob_bytes(s.layer));
+        // Memory-fault fix (STRATA_REFILL_STAGE_ALL, default off): bare copy by default; the gate stages the
+        // swap's fill through the cache's pinned ring, so the pool is never a copy-engine source.
+        if (!cache_.dma_from_host(cache_.device_slot(slot), b, (size_t) lay.blob_bytes(s.layer), refill_, err)) {
+            if (src_->lends()) src_->release(s.layer, s.in);   // the copy never queued: give the loan back now
             return false;
+        }
+        // The copy above reads the bytes asynchronously, so the loan is NOTED, not released: the source records
+        // its completion on this copy's own stream and recycles the lease when that event lands (generate.cpp's
+        // refill does the same).  Before this, a borrow here was never noted and never released, so every expert
+        // the peer swapped in stayed pinned in the pool for the rest of the process.
+        src_->note_async_read(b, refill_);
         res_[out] = kNotResident;              // evicted now: the CPU computes it meanwhile
         pending_.emplace_back((int32_t) in, slot);
         ++swaps_;

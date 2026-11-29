@@ -546,7 +546,7 @@ bool ExpertCache::grow(int64_t want_bytes, std::string& err) {
 #endif
 }
 
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
 bool ExpertCache::ensure_blocking_staging(std::size_t bytes, std::string& err) {
     if (bytes <= blocking_staging_bytes_) return true;
     void* next = nullptr;
@@ -559,6 +559,168 @@ bool ExpertCache::ensure_blocking_staging(std::size_t bytes, std::string& err) {
     blocking_staging_ = static_cast<uint8_t*>(next);
     blocking_staging_bytes_ = bytes;
     return true;
+}
+
+// ---- the queued path's staging ring (see the header) -----------------------
+//
+// The GPU must never read the source mapping of a queued fill: on gfx906 the
+// pool's host pages are not registered with the runtime, and a copy engine read
+// of them faults with "page not present" (measured: 1.78 MB into a 2.18 MB
+// blob).  One shared blocking buffer cannot serve an ASYNC copy - the next fill
+// would overwrite it before the copy lands - so each queued fill stages into its
+// own pinned slot, and a slot is reused only after its copy's event completed.
+static std::size_t queued_ring_depth() {
+    static const std::size_t d = [] {
+        const char* v = std::getenv("STRATA_REFILL_RING");
+        const long n = v != nullptr ? std::atol(v) : 0;
+        if (n <= 0) return std::size_t{8};
+        if (n > 64) return std::size_t{64};
+        return (std::size_t) n;
+    }();
+    return d;
+}
+
+bool ExpertCache::ensure_queued_ring(std::size_t bytes, std::string& err) {
+    std::lock_guard<std::mutex> lk(queued_ring_mu_);
+    if (bytes == 0) {
+        err = "ExpertCache: queued staging ring: zero blob size";
+        return false;
+    }
+    // F2: sized ONCE to the cache's largest blob (every staged copy is at most blob_), so a grow is not expected;
+    // if one is still asked for, it may never run while a slot is reserved or in flight - the release below waits
+    // only on RECORDED events, and a take between reservation and record has none, so it would free the buffer and
+    // event under a live memcpy/DMA.  Refuse, fail closed.
+    const std::size_t want = std::max<std::size_t>(bytes, (std::size_t) std::max<int64_t>(blob_, 0));
+    if (!queued_ring_.empty()) {
+        if (queued_ring_bytes_ >= want) return true;
+        for (uint8_t s : queued_ring_state_)
+            if (s != kRingFree) {
+                err = "ExpertCache: queued staging ring: a grow was asked while a slot is reserved or in flight";
+                return false;
+            }
+        queued_ring_release_unlocked();
+    }
+    const std::size_t depth = queued_ring_depth();
+    for (std::size_t i = 0; i < depth; ++i) {
+        void* p = nullptr;
+        if (cudaHostAlloc(&p, want, cudaHostAllocDefault) != cudaSuccess) {
+            const cudaError_t e = cudaGetLastError();
+            err = std::string("ExpertCache: queued staging ring allocation: ") + cudaGetErrorString(e);
+            queued_ring_release_unlocked();
+            return false;
+        }
+        cudaEvent_t ev = nullptr;
+        if (cudaEventCreateWithFlags(&ev, cudaEventDisableTiming) != cudaSuccess) {
+            const cudaError_t e = cudaGetLastError();
+            err = std::string("ExpertCache: queued staging ring event: ") + cudaGetErrorString(e);
+            (void) cudaFreeHost(p);
+            queued_ring_release_unlocked();
+            return false;
+        }
+        queued_ring_.push_back(static_cast<uint8_t*>(p));
+        queued_ring_ev_.push_back(static_cast<void*>(ev));
+    }
+    queued_ring_bytes_ = want;
+    queued_ring_next_ = 0;
+    queued_ring_state_.assign(depth, kRingFree);
+    queued_ring_poison_.assign(depth, 0);
+    return true;
+}
+
+int ExpertCache::queued_ring_take(std::string& err) {
+    // Reserve under the lock, wait with it RELEASED (a record may be blocked on it), then re-validate and re-pick.
+    for (;;) {
+        int picked = -1;
+        bool wait = false;
+        {
+            std::lock_guard<std::mutex> lk(queued_ring_mu_);
+            if (queued_ring_.empty()) {
+                err = "ExpertCache: queued staging ring not allocated";
+                return -1;
+            }
+            // Skip poisoned slots: a failed event record means the GPU may still be reading that slot, so it is
+            // never staged into again.  When every slot is poisoned the cache refuses rather than corrupting.
+            picked = queued_ring_pick(queued_ring_next_, queued_ring_.size(), queued_ring_poison_, queued_ring_state_);
+            if (picked < 0) {
+                err = "ExpertCache: queued staging ring: every slot is poisoned or reserved";
+                return -1;
+            }
+            const std::size_t i = (std::size_t) picked;
+            queued_ring_next_ = (i + 1) % queued_ring_.size();
+            wait = i < queued_ring_state_.size() && queued_ring_state_[i] == kRingInFlight;
+            queued_ring_state_[i] = kRingReserved;   // RESERVE: pick skips reserved slots
+        }
+        if (wait) {
+            // Reuse only after the slot's previous copy landed.  The event is the one record put on the stream its
+            // copy ran on; waiting here, outside the lock, cannot deadlock against a record blocked on the mutex.
+            const cudaError_t e = cudaEventSynchronize((cudaEvent_t) queued_ring_ev_[(size_t) picked]);
+            if (e != cudaSuccess) {
+                std::lock_guard<std::mutex> lk(queued_ring_mu_);
+                queued_ring_poison_unlocked(picked);   // its copy may still be reading it: never hand it out
+                err = std::string("ExpertCache: queued staging ring wait: ") + cudaGetErrorString(e);
+                return -1;
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lk(queued_ring_mu_);
+            const std::size_t i = (std::size_t) picked;
+            if (i < queued_ring_state_.size() && queued_ring_state_[i] == kRingReserved &&
+                (i >= queued_ring_poison_.size() || !queued_ring_poison_[i]))
+                return picked;   // still ours (a poison would have left it reserved for a re-pick)
+            // A failed record poisoned it while we waited: it stays reserved; take another slot.
+        }
+    }
+}
+
+bool ExpertCache::queued_ring_record(int index, void* stream) {
+    std::lock_guard<std::mutex> lk(queued_ring_mu_);
+    if (index < 0 || (size_t) index >= queued_ring_ev_.size()) return false;
+    if (cudaEventRecord((cudaEvent_t) queued_ring_ev_[(size_t) index], (cudaStream_t) stream) != cudaSuccess) {
+        // The copy is already queued and the GPU may still read this slot: it
+        // must never be handed out again.  Loud, and never silent corruption.
+        (void) cudaGetLastError();
+        queued_ring_poison_unlocked(index);
+        return false;
+    }
+    // Record-only: queued_ring_take owns the reservation; the successful record marks the slot IN FLIGHT, so the
+    // next take that picks it waits on this event before staging into it.
+    if ((size_t) index >= queued_ring_state_.size()) queued_ring_state_.resize(queued_ring_.size(), kRingFree);
+    queued_ring_state_[(size_t) index] = kRingInFlight;
+    return true;
+}
+
+void ExpertCache::queued_ring_poison_unlocked(int index) {
+    if (index < 0 || (size_t) index >= queued_ring_.size()) return;
+    if ((size_t) index >= queued_ring_poison_.size()) queued_ring_poison_.resize(queued_ring_.size(), 0);
+    queued_ring_poison_[(size_t) index] = 1;   // the slot is never picked again; its state stays reserved/in flight
+}
+
+void ExpertCache::queued_ring_poison(int index) {
+    std::lock_guard<std::mutex> lk(queued_ring_mu_);
+    queued_ring_poison_unlocked(index);
+}
+
+void ExpertCache::queued_ring_release_unlocked() {
+    // Close may run with queued copies still in flight: wait for each used
+    // slot's event BEFORE freeHost, or the device would read freed memory.
+    for (std::size_t i = 0; i < queued_ring_ev_.size(); ++i)
+        if (queued_ring_ev_[i] != nullptr && i < queued_ring_state_.size() && queued_ring_state_[i] == kRingInFlight)
+            (void) cudaEventSynchronize((cudaEvent_t) queued_ring_ev_[i]);
+    for (void* ev : queued_ring_ev_)
+        if (ev != nullptr) (void) cudaEventDestroy((cudaEvent_t) ev);
+    queued_ring_ev_.clear();
+    for (uint8_t* p : queued_ring_)
+        if (p != nullptr) (void) cudaFreeHost(p);
+    queued_ring_.clear();
+    queued_ring_bytes_ = 0;
+    queued_ring_next_ = 0;
+    queued_ring_state_.clear();
+    queued_ring_poison_.clear();
+}
+
+void ExpertCache::queued_ring_release() {
+    std::lock_guard<std::mutex> lk(queued_ring_mu_);
+    queued_ring_release_unlocked();
 }
 #endif
 
@@ -647,7 +809,7 @@ bool ExpertCache::open(int64_t n_slots, int64_t n_layers, int64_t n_expert, int6
     n_layers_ = n_layers;
     n_expert_ = n_expert;
     blob_ = blob_bytes;
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     if (!ensure_blocking_staging((std::size_t) blob_, err)) {
         close();
         return false;
@@ -685,7 +847,7 @@ bool ExpertCache::open_sized(const std::vector<int64_t>& slot_bytes, int64_t n_l
     blob_ = mx;
     off_ = std::move(off);
     guard_ = guard_req_;
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     if (!ensure_blocking_staging((std::size_t) blob_, err)) {
         close();
         return false;
@@ -703,10 +865,11 @@ bool ExpertCache::open_sized(const std::vector<int64_t>& slot_bytes, int64_t n_l
 }
 
 void ExpertCache::close() {
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     if (blocking_staging_) (void) cudaFreeHost(blocking_staging_);
     blocking_staging_ = nullptr;
     blocking_staging_bytes_ = 0;
+    queued_ring_release();
 #endif
     off_.clear();
     guard_ = 0;
@@ -794,13 +957,55 @@ bool ExpertCache::fill_slot(int32_t slot, const uint8_t* host_blob, void* stream
         err = "ExpertCache::fill_slot: the host blob is null";
         return false;
     }
-    const cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice,
-                                          (cudaStream_t) stream);
-    if (e != cudaSuccess) {
-        err = std::string("ExpertCache::fill_slot: ") + cudaGetErrorString(e);
+    // Memory-fault fix (STRATA_REFILL_STAGE_ALL, default off): the hit-admit fill's source can be the pool's
+    // registered-movable arena; dma_from_host keeps its bare copy by default and stages it through the pinned
+    // ring when the gate is on.
+    std::string derr;
+    if (!dma_from_host(dst, host_blob, n, stream, derr)) {
+        err = std::string("ExpertCache::fill_slot: ") + derr;
         return false;
     }
     ++fills_;
+    return true;
+}
+
+bool ExpertCache::dma_from_host(uint8_t* dev_dst, const uint8_t* host_src, size_t n, void* stream,
+                               std::string& err) {
+    if (dev_dst == nullptr || host_src == nullptr || n == 0) {
+        err = "ExpertCache::dma_from_host: a null side or zero bytes";
+        return false;
+    }
+    // R6: decided once (7.7k fills a read); the other gates use a function-local static too.
+    static const bool stage_all = refill_stage_all_on(std::getenv("STRATA_REFILL_STAGE_ALL"));
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+    if (stage_all) {
+        // The gate's arm: the source may be the pool's registered-movable arena, so it is never handed to the copy
+        // engine.  Staged into the pinned queued ring (the refill paths' own ring) and DMA'd from there; the slot's
+        // event is recorded on the CALLER's stream, so the ring never reuses the slot under a live copy.
+        if (!ensure_queued_ring(n, err)) return false;
+        const int ri = queued_ring_take(err);
+        if (ri < 0) return false;
+        std::memcpy(queued_ring_[(size_t) ri], host_src, n);
+        const cudaError_t e = cudaMemcpyAsync(dev_dst, queued_ring_[(size_t) ri], n, cudaMemcpyHostToDevice,
+                                              (cudaStream_t) stream);
+        if (e != cudaSuccess) {
+            queued_ring_poison(ri);
+            err = std::string("ExpertCache::dma_from_host: ") + cudaGetErrorString(e);
+            return false;
+        }
+        if (!queued_ring_record(ri, stream)) {
+            err = "ExpertCache::dma_from_host: the staging ring's completion event could not be recorded";
+            return false;
+        }
+        return true;
+    }
+#endif
+    (void) stage_all;
+    const cudaError_t e = cudaMemcpyAsync(dev_dst, host_src, n, cudaMemcpyHostToDevice, (cudaStream_t) stream);
+    if (e != cudaSuccess) {
+        err = std::string("ExpertCache::dma_from_host: ") + cudaGetErrorString(e);
+        return false;
+    }
     return true;
 }
 
@@ -816,7 +1021,7 @@ bool ExpertCache::fill_slot_blocking(int32_t slot, const uint8_t* host_blob, std
         err = "ExpertCache::fill_slot_blocking: the host blob is null";
         return false;
     }
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     // Bound HIP's pageable-source staging to one expert instead of repeatedly
     // registering regions of the mmap. The blocking copy completes before reuse.
     if (!blocking_staging_ || n > blocking_staging_bytes_) {
@@ -836,7 +1041,8 @@ bool ExpertCache::fill_slot_blocking(int32_t slot, const uint8_t* host_blob, std
     return true;
 }
 
-bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::string& err, int64_t bytes) {
+bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::string& err, int64_t bytes,
+                                     void* stream) {
     if (sealed_) sealed_write("fill_slot_queued", slot);
     const size_t n = (size_t) (bytes > 0 && bytes <= blob_ ? bytes : blob_);
     uint8_t* dst = device_slot(slot);
@@ -845,11 +1051,35 @@ bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::
                              : "ExpertCache::fill_slot_queued: the host blob is null";
         return false;
     }
-    const cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice, (cudaStream_t) 0);
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+    // Stage through the pinned ring: the GPU must never read the source mapping
+    // (the pool) directly.  Each slot is reused only after its event completed.
+    if (!ensure_queued_ring((std::size_t) blob_, err)) return false;
+    const int ri = queued_ring_take(err);
+    if (ri < 0) return false;
+    std::memcpy(queued_ring_[(size_t) ri], host_blob, n);
+    const cudaError_t e = cudaMemcpyAsync(dst, queued_ring_[(size_t) ri], n, cudaMemcpyHostToDevice,
+                                          (cudaStream_t) stream);
+    if (e != cudaSuccess) {
+        // Conservative: an enqueue error can be a prior async error surfaced by
+        // the call, so do not assume this slot is idle - poison it (bounded by
+        // the ring depth; the caller's blocking retry stays correct).
+        queued_ring_poison(ri);
+        err = std::string("ExpertCache::fill_slot_queued: ") + cudaGetErrorString(e);
+        return false;
+    }
+    if (!queued_ring_record(ri, stream)) {
+        err = "ExpertCache::fill_slot_queued: the staging ring's completion event could not be recorded; "
+              "the ring slot is poisoned (the caller's blocking retry is safe)";
+        return false;
+    }
+#else
+    const cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice, (cudaStream_t) stream);
     if (e != cudaSuccess) {
         err = std::string("ExpertCache::fill_slot_queued: ") + cudaGetErrorString(e);
         return false;
     }
+#endif
     ++fills_;
     return true;
 }
@@ -888,6 +1118,39 @@ bool ExpertCache::fill_slot_queued_parts(int32_t slot, const BlobPart* parts, in
         err = "ExpertCache::fill_slot_queued_parts: the pieces are larger than a slot";
         return false;
     }
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+    // Same rule as fill_slot_queued: stage the pieces into one pinned ring slot,
+    // then copy from there.  The pieces tile the blob, so total <= blob_ bounds
+    // the staging buffer; per-piece bounds are checked before writing.
+    for (int i = 0; i < n; ++i)
+        if (parts[i].at > (uint64_t) blob_ || parts[i].n > (uint64_t) blob_ - parts[i].at) {
+            err = "ExpertCache::fill_slot_queued_parts: a piece is outside the slot";
+            return false;
+        }
+    if (!ensure_queued_ring((std::size_t) blob_, err)) return false;
+    const int ri = queued_ring_take(err);
+    if (ri < 0) return false;
+    for (int i = 0; i < n; ++i)
+        std::memcpy(queued_ring_[(size_t) ri] + parts[i].at, parts[i].p, (size_t) parts[i].n);
+    for (int i = 0; i < n; ++i) {
+        const cudaError_t e = cudaMemcpyAsync(dst + parts[i].at, queued_ring_[(size_t) ri] + parts[i].at,
+                                              (size_t) parts[i].n, cudaMemcpyHostToDevice, (cudaStream_t) 0);
+        if (e != cudaSuccess) {
+            // Pieces 0..i-1 are already queued and read this slot.  Record an
+            // event covering them so the slot stays marked used until they land,
+            // then report the failure (a failed record poisons it outright).
+            (void) queued_ring_record(ri);
+            err = std::string("ExpertCache::fill_slot_queued_parts: ") + cudaGetErrorString(e) +
+                  " (pieces already queued; the ring slot stays reserved)";
+            return false;
+        }
+    }
+    if (!queued_ring_record(ri)) {
+        err = "ExpertCache::fill_slot_queued_parts: the staging ring's completion event could not be recorded; "
+              "the ring slot is poisoned";
+        return false;
+    }
+#else
     for (int i = 0; i < n; ++i) {
         const cudaError_t e = cudaMemcpyAsync(dst + parts[i].at, parts[i].p, (size_t) parts[i].n, cudaMemcpyHostToDevice,
                                               (cudaStream_t) 0);
@@ -896,6 +1159,7 @@ bool ExpertCache::fill_slot_queued_parts(int32_t slot, const BlobPart* parts, in
             return false;
         }
     }
+#endif
     ++fills_;
     return true;
 }

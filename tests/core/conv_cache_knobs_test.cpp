@@ -10,6 +10,7 @@
 // idle boundary.  Default-off equivalence is checked EXHAUSTIVELY over the boolean conditions: with
 // the knob off no combination of serve-loop state changes any decision.
 #include "strata/program/conv_cache.hpp"
+#include "strata/core/session_restore_knobs.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -34,6 +35,18 @@ int main() {
     check(gen_anchor_on("1"), "\"1\": the anchor knob is on");
     check(gen_anchor_on("2"), "\"2\": the anchor knob is on (any nonzero integer)");
     check(gen_anchor_on("-1"), "\"-1\": the anchor knob is on (any nonzero integer)");
+
+    // 1b. P1 (2026-11-28): the default is OFF - an unset or empty STRATA_GEN_ANCHOR must not capture even
+    //     at the seam's own long length (239,906 = 239,393 prompt + 513 reply).  Only an explicit truthy
+    //     value does.  Empty/unset = the default path, byte-identical to the last release.
+    check(!gen_anchor_should_capture(gen_anchor_on(nullptr), false, true, 6, true, 239906, false, 32768),
+          "unset: no anchor at the seam's 239,906-token conversation");
+    check(!gen_anchor_should_capture(gen_anchor_on(""), false, true, 6, true, 239906, false, 32768),
+          "empty: no anchor at the seam (the default stands)");
+    check(!gen_anchor_should_capture(gen_anchor_on("0"), false, true, 6, true, 239906, false, 32768),
+          "\"0\": no anchor at the seam");
+    check(gen_anchor_should_capture(gen_anchor_on("1"), false, true, 6, true, 239906, false, 32768),
+          "\"1\": the seam's 239,906-token conversation anchors (the W2 opt-in)");
 
     // the gate's range endpoints (gen_anchor_min_tokens's lo, default and hi), used by the walks below
     const int64_t min_tokens_i[3] = {1024, 32768, 1048576};
@@ -157,6 +170,32 @@ int main() {
     check(!park_debounced(1500, 0, -1), "no park yet: the first park always goes through");
     check(park_debounced(1500, 7000, 7000), "0 ms since the write (same clock sample): inside the window");
     check(park_debounced(1500, 7001, 7000), "1 ms after a park: skipped (the mid-burst case)");
+
+    // 8. STRATA_SESSION_RESTORE_PINNED (the memory-fault fix's restore gate): unset, empty, "0" and garbage
+    //    are OFF (today's pageable, event-free path); any truthy integer is ON (pinned blocks + event-ordered
+    //    reuse).  The pinning and the event ordering themselves need a device (conversation_copy_streams_test is
+    //    the HIP-side test); this is the decision the RegionStream reads.
+    check(!strata::core::session_restore_pinned_on(nullptr), "restore-pinned unset: off");
+    check(!strata::core::session_restore_pinned_on(""), "restore-pinned empty: off");
+    check(!strata::core::session_restore_pinned_on("0"), "restore-pinned \"0\": off");
+    check(!strata::core::session_restore_pinned_on("garbage"), "restore-pinned garbage: off");
+    check(strata::core::session_restore_pinned_on("1"), "restore-pinned \"1\": on");
+    check(strata::core::session_restore_pinned_on("2"), "restore-pinned \"2\": on");
+    check(strata::core::session_restore_pinned_on("-1"), "restore-pinned \"-1\": on");
+
+    // 8b. F3: pin_ and the block ORDERING are split.  order_ is on when the pin gate is on, or when the runtime
+    //     may DMA pageable blocks asynchronously (HSA_USERPTR_FOR_PAGED_MEM unset/empty/non-zero).  Only pin-off
+    //     with an explicit "0" leaves the block path unordered (the byte-identical default arm).
+    const auto ord = strata::core::session_restore_order_on;
+    check(!ord(nullptr, "0"), "order: pin off + HSA_USERPTR=0 -> off (the default arm)");
+    check(ord(nullptr, nullptr), "order: pin off + HSA_USERPTR unset -> ON (asynchronous pageable DMA is possible)");
+    check(ord(nullptr, ""), "order: pin off + HSA_USERPTR empty -> ON");
+    check(ord(nullptr, "1"), "order: pin off + HSA_USERPTR=1 -> ON (pin-in-place/userptr)");
+    check(ord(nullptr, "garbage"), "order: pin off + HSA_USERPTR garbage -> ON (not an explicit 0)");
+    check(!ord("0", "0"), "order: pin off (=\"0\") + HSA_USERPTR=0 -> off");
+    check(ord("1", "0"), "order: pin on + HSA_USERPTR=0 -> ON (pinning needs its event)");
+    check(ord("1", nullptr), "order: pin on + HSA_USERPTR unset -> ON");
+    check(ord("1", "1"), "order: pin on + HSA_USERPTR=1 -> ON");
 
     if (failures == 0) std::printf("conv_cache_knobs_test: all checks passed\n");
     return failures == 0 ? 0 : 1;

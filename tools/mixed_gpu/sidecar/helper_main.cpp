@@ -680,12 +680,26 @@ int serve_fill(Helper& hp, PayloadView body, uint32_t req_id, uint32_t seq, int6
     uint64_t total = 0;
     size_t free_b = 0, total_b = 0;
     if (!cuda_check(cudaMemGetInfo(&free_b, &total_b), "cudaMemGetInfo", err)) return kErrInternal;
-    const int64_t budget = (int64_t) free_b - reserve_mib * 1048576ll - hp.scratch_bytes - hp.buffers_bytes
-                           - (16ll << 20);   // 16 MiB: the context's own growth headroom
+    // THE BUDGET'S RULE (include/strata/core/expert_helper_reserve.hpp, fill_budget_bytes): the live
+    // free figure less the reserve and the 16 MiB context headroom, and nothing else.  `free_b` is
+    // already NET of every buffer this process allocated in main() before the socket was bound -
+    // the scratch, the activation window, the pinned rows, the prompt tier, the drafter - so
+    // subtracting hp.scratch_bytes / hp.buffers_bytes here counted them twice and left the card
+    // ~172 MiB emptier than the rule intends (measured 2026-11-21: budget 7264 MiB against
+    // free 7516 with reserve 64; scratch and buffers together are 172.4 MiB of a double count, and
+    // part of buffers_bytes is pinned HOST memory that never held VRAM).  Nothing in the fill path
+    // allocates device memory after this probe except the slot arena itself: `open_sized` below is
+    // the only cudaMalloc.  What does land late is CUDA module code - the fill's own first launch,
+    // and the drafter's kernels at the first kDraft - and that is what the 16 MiB headroom covers.
+    const int64_t budget = strata::core::expert_helper::fill_budget_bytes((int64_t) free_b, reserve_mib, 0);
     std::fprintf(stderr, "expert-helper: fill preflight: device free %lld MiB of %lld MiB, budget %.1f MiB "
-                         "(reserve %lld MiB, scratch %lld B, buffers %lld B), slots cap %lld, fill-mib cap %lld\n",
+                         "(reserve %lld MiB, context headroom %.1f MiB, late 0 B; startup scratch %lld B and "
+                         "buffers %lld B are already net of 'free' and are NOT subtracted again), "
+                         "slots cap %lld, fill-mib cap %lld\n",
                  (long long) (free_b >> 20), (long long) (total_b >> 20), (double) budget / 1048576.0,
-                 (long long) reserve_mib, (long long) hp.scratch_bytes, (long long) hp.buffers_bytes,
+                 (long long) reserve_mib,
+                 (double) strata::core::expert_helper::kFillContextHeadroomBytes / 1048576.0,
+                 (long long) hp.scratch_bytes, (long long) hp.buffers_bytes,
                  (long long) (max_slots == INT64_MAX ? -1 : max_slots), (long long) g_fill_mib);
     const char* stop = "ranked candidates exhausted";
     for (int32_t i = 0; i < req.n_pairs; ++i) {
@@ -1727,7 +1741,7 @@ struct Options {
     std::string socket2;
     std::string experts_file = "experts.bin";
     int64_t slots = 0;                 // 0: the budget decides (the fill report stays authoritative)
-    int64_t reserve_mib = kReserveDefaultMiB;   // the fill budget's reserve (clamped 64..4096 in main; the engine's hello value is ignored)
+    int64_t reserve_mib = kReserveDefaultMiB;   // the fill budget's reserve (clamped 0..4096 in main; the engine's hello value is ignored)
     int64_t fill_mib = 0;              // 0: the card's budget decides (today's behaviour, byte for byte)
     int64_t layers_cap = -1;           // -1: every layer the layout has
     int64_t device = 1;
@@ -1801,8 +1815,10 @@ void usage() {
         "  prompt tier stops queueing behind its window tier (and the other way round).  Same frames,\n"
         "  same handshake on both sockets; the mirrored experts are shared, one kFill fills them.\n"
         "  Absent = one socket, one thread, exactly the behaviour before this option.\n"
-        "  --reserve-mib N: the VRAM the fill leaves free on this card (default 512, clamped to 64..4096;\n"
-        "  below 256 warns once - the fill then has little room to survive the card's other users).\n"
+        "  --reserve-mib N: the VRAM the fill leaves free on this card (default 512, clamped to 0..4096;\n"
+        "  0 means 0 - the fill then keeps only the 16 MiB context headroom, which is ~15x this\n"
+        "  process's whole kernel code (14 cubins, 1.08 MiB, measured 2026-11-21); below 256 warns\n"
+        "  once - the fill then has little room to survive the card's other users).\n"
         "  This option is authoritative for the fill budget: the engine's hello no longer overrides it\n"
         "  (before v0232 the option was parsed but never used, and the engine's own 512 default always\n"
         "  won - a --reserve-mib 300 helper still preflighted \"reserve 512 MiB\").\n"
@@ -2144,8 +2160,17 @@ int main(int argc, char** argv) {
     if (!parse(argc, argv, o, err)) return fail("arguments", err);
     // v0232: the helper's OWN --reserve-mib is the fill budget's reserve (before, the option was
     // parsed and never used - the engine's kHello value silently decided it, so a --reserve-mib 300
-    // helper still preflighted "reserve 512").  Clamped here, once, with the honest-floor warning:
-    // below 256 MiB a display/peer hiccup on the card can OOM the fill; 64 remains testable.
+    // helper still preflighted "reserve 512").  Clamped here, once, into [0, 4096]:
+    //   * the FLOOR IS 0 (2026-11-21).  An explicit --reserve-mib 0 is honoured literally and NO
+    //     MiB is reserved: the fill then keeps only the 16 MiB context headroom, so it spends the
+    //     card down to that and a late CUDA module load has only that headroom to land in.  Measured
+    //     on 2026-11-21, that is 16 MiB against 1.08 MiB of device code in 14 cubins (largest
+    //     0.21 MiB), and the prod fill's post-arena work cost 2 MiB of the 116 its arithmetic left,
+    //     so the headroom is ~15x the process's whole kernel code.  That is the trade the operator
+    //     accepted on a card dedicated to the helper.
+    //   * parse() already rejects a negative --reserve-mib ("must be >= 0"), so today only the
+    //     4096 ceiling can actually bind; the clamp line stays generic and says the range by name.
+    // Whatever the final value, below 256 MiB it gets one named warning - a warning, never a refusal.
     {
         const int64_t given = o.reserve_mib;
         o.reserve_mib = strata::core::expert_helper::clamp_reserve_mib(given);
@@ -2157,9 +2182,12 @@ int main(int argc, char** argv) {
                          (long long) o.reserve_mib);
         if (o.reserve_mib < strata::core::expert_helper::kReserveWarnBelowMiB)
             std::fprintf(stderr, "expert-helper: --reserve-mib %lld MiB is below the recommended %lld: the fill "
-                                 "has little room to survive the card's other users\n",
+                                 "keeps only that plus the %lld MiB context headroom free, and at 0 the "
+                                 "headroom is the only slack (~15x this process's 1.08 MiB of device code, "
+                                 "measured 2026-11-21)\n",
                          (long long) o.reserve_mib,
-                         (long long) strata::core::expert_helper::kReserveWarnBelowMiB);
+                         (long long) strata::core::expert_helper::kReserveWarnBelowMiB,
+                         (long long) (strata::core::expert_helper::kFillContextHeadroomBytes >> 20));
     }
     g_reserve = o.reserve_mib;   // the budget's reserve from here on (kHello no longer overwrites it)
     if (reply_override_ms() > 0)
@@ -2260,9 +2288,11 @@ int main(int argc, char** argv) {
     if (!cuda_check(cudaMalloc(&hp.d_scratch, (size_t) hp.scratch_bytes), "scratch", err)) return fail("buffers", err);
     // R5 P1: the prompt tier's staging, sized by the PROTOCOL caps (256 rows / 256 selected tokens),
     // never by T - the request's size is a constant, so these bytes are the tier's whole footprint.
-    // Counted into buffers_bytes BEFORE the fill: the card's fill budget is what is left after the
-    // helper's own buffers, so a tier the budget cannot afford must be seen at fill time, not at the
-    // first kBeginP.
+    // buffers_bytes is the helper's OWN BOOKKEEPING of what it allocated at startup (reported on the
+    // wire and in the logs); it is NOT a term of the fill budget.  Every one of these allocations
+    // happens in main() BEFORE the socket is bound, so the fill's cudaMemGetInfo is already net of
+    // them - subtracting them again is the double count the budget carried until 2026-11-21 (see
+    // fill_budget_bytes in include/strata/core/expert_helper_reserve.hpp).
     hp.prompt_scratch_bytes = (int64_t) std::max<size_t>(
         (size_t) strata::kernels::moe_hit_grouped_scratch_bytes(kPromptRows, H, FF),
         strata::kernels::native_expert_scratch_bytes(kPromptRows, FF));
