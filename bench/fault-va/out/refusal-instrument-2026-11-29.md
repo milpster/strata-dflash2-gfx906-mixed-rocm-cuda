@@ -50,3 +50,6 @@ non-prod boot config.
 Presented to the operator: (a) a boot-flag leg in a window (~30-60 min: trial boot with --batch 2
 or inflated ring, fire the dump once, verify readability, restore prod), or (b) close as
 unreachable-by-design with this record. Unit-level coverage stands either way.
+
+CLOSED by the operator (20:4x, "Close it"): option (b) — unreachable-by-design on the promoted
+tuple, unit-level coverage stands, no window spent.
