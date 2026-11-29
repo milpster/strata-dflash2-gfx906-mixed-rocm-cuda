@@ -20,18 +20,33 @@ the sized cold-fill cap, the evictable pins, the pool dump at every refill refus
 
 Identity, from the boot's own lines: `read_window=8`; the cold fill
 `cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 reserved, slack 325 MiB, requested
-0, floor 325); filled 7879 pairs = 14.86 GiB (0 refused, 1 skipped)` — **character-identical to the
-verified R3c leg's line**; helper 3,934 slots / 7.32 GiB, 41 MiB free of 7,842; health ok, context
-262,144; one completion `2 + 2 = 4` (stop, 32 tokens). Sanity row (dec144k, thinking off, same template
-as round 3): cold **143,865 read in 253,851 ms = 566.7 tok/s**, wall **281.73 s** (residual 0.099 s),
-warm 24.64 s — **in band** (read 535.7–584.7, wall 271.7–296.3). The thinking cap did **not** produce a
-wrap-up continuation on either row of the default-body run: one generation per request, `stop`, so the
-event cost is 0 s on this prompt today. Memory: min_avail 9,267 / max_swap 4,414 MiB — worse than the
-legs' 13,318–13,839 / 3,043, disclosed in the record. 0 faults of every class, 0 refusals.
+0, floor 325); filled 7879 pairs = 14.86 GiB (0 refused, 1 skipped)` — **the same constitutive terms
+as the verified R3c leg's line, differing only in the fill wall (10.5 s vs 11.2 s)**; helper 3,934
+slots / 7.32 GiB, 41 MiB free of 7,842; health ok, context 262,144; one completion `2 + 2 = 4`
+(stop, 32 tokens; body at `bench/fault-va/out/promotion-20261129/logs/completion-2plus2.txt`).
+Sanity row (dec144k, thinking off, same template as round 3): **disk CUDA0 205.30 / CUDA1 198.46 GiB
+(+1.38 % / +0.14 % vs R3c, -0.38 % / +5.95 % vs R2c — the window-8 duplicate-read signature)**, cold
+143,865 read in 253,851 ms = 566.7 tok/s, wall 281.73 s (residual 0.099 s), warm 24.64 s at the top
+of the clean 21.1–24.7 s band (gen-bound). The thinking cap did **not** produce a wrap-up
+continuation on either row: one generation per request, `stop`, so the event cost is 0 s on this
+prompt today. Memory: min_avail 9,267 / max_swap 4,414 MiB — co-tenants (vision server 974 MiB,
+desktop) and carried-in swap, not the tuple: peak RSS is 37.1 GiB, unchanged. RAM margin adequate for
+one request, **thin as policy: 4 GiB leaner than the venue, no stated floor**; VRAM binds (282 MiB
+free). 0 faults of every class, 0 refusals.
 
-Rollback is one boot: `run/champion-pin-20261128` + `prod-config-champion-20261128.json`, both
-untouched. Record: `bench/fault-va/out/champion-promotion-2026-11-29.md`. The 2026-11-28 section below
-remains the prior promotion record.
+**Rollback needs the env triple, not just the pin** (the launcher defaults are the 2026-11-25 tuple):
+
+```sh
+./stop-all.sh
+STRATA_PROD_TREE=/mnt/srcds/Strata STRATA_PROD_WORK=/mnt/srcds/Strata/run/port0218-server \
+STRATA_PROD_BIN=/mnt/srcds/Strata/run/champion-pin-20261128 \
+STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261128.json \
+STRATA_PROD_HELPER_FILL_MIB=7500 bash launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+```
+
+`run/champion-pin-20261128` and `prod-config-champion-20261128.json` are untouched.
+Record: `bench/fault-va/out/champion-promotion-2026-11-29.md`. The 2026-11-28 section below remains
+the prior promotion record.
 
 ## PROMOTED 2026-11-28 ~18:52 (operator order): the batch-4 engine + trim + fault gates serve prod
 

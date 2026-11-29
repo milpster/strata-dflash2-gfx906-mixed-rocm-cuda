@@ -60,11 +60,28 @@ def rows(key):
 
 
 def main():
+    write = '--write' in sys.argv   # captured before the extractor mutates sys.argv
     log = ELOG.read_bytes().replace(b'\x00', b'').decode('utf-8', 'replace')
     fill = [l for l in log.splitlines() if 'STRATA_COLD_FILL=3' in l]
     pool = [l for l in log.splitlines() if 'RAM pool store' in l]
     m = re.search(r'read_window=(\d+)', pool[0]) if pool else None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('ex', W / 'bench/fault-va/out/coldfill-round2-2026-11-29/extract.py')
+    ex = importlib.util.module_from_spec(spec)
+    sys.argv = ['extract.py']
+    try:
+        spec.loader.exec_module(ex)
+    except SystemExit:
+        pass
+    def disk_terms(key, log_path):
+        rec = json.loads((D / 'records' / key / (key + '-dec144k.json')).read_text())
+        data = pathlib.Path(log_path).read_bytes().replace(b'\x00', b'').decode('utf-8', 'replace')
+        cold = rec['requests'][0]
+        _c, splits = ex.chunks_of(data[cold['elog_start']:cold['elog_end']])
+        return {g: round(sum(r[3] for r in rows) / 2**30, 2) for g, rows in splits.items()}
+    doc_disk = {k: disk_terms(k, ELOG) for k in ('sanity1', 'wrapup1')}
     doc = {
+        'disk_terms_gib': doc_disk,
         'generated': 'summarize_promotion.py',
         'engine_log_sha256': hashlib.sha256(ELOG.read_bytes()).hexdigest(),
         'cold_fill_line': fill[0] if fill else None,
@@ -78,7 +95,7 @@ def main():
             'refilling a lent slot failed', 'pool at the refusal', 'exit code -6')},
     }
     blob = json.dumps(doc, indent=1) + '\n'
-    if '--write' in sys.argv:
+    if write:
         (D / 'summary.json').write_text(blob)
         print('written', D / 'summary.json')
     print(blob)

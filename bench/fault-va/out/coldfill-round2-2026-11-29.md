@@ -201,6 +201,17 @@ All five legs' probes are the same sha (**4bfca41d, 80 chars, identical within e
 warm replies differ across legs in sha (each boot's own text) as before; no leg produced a refusal, an
 empty reply, or a non-stop finish. 0 faults, 0 copy refusals.
 
+**What that sha actually compares (corrected 2026-11-29, promotion review §5): thinking text, not
+answers.** `probe_text.py` sends max_tokens 32 with `enable_thinking: false, reasoning_effort: low`;
+the OpenAI frontend does not read the top-level `enable_thinking` and `reasoning_effort: low`
+*enables* thinking, so every probe reply is `reasoning_content` truncated by the token cap (the host
+says `the reply reached max tokens while still thinking, so it has no answer`, once per probe
+request). "Identical" here means the engine reproduced its truncated thinking prefix across boots.
+No probe in this series has ever compared two answers. Test debt: raise max_tokens above the thinking
+block, or send the template body. Separately, the 2026-11-29 promotion window recorded one genuine
+greedy divergence on the **first request after a leg** (1 in 8, wording differing from ~token 10),
+which this window's probe sequence did not sample - see champion-promotion-2026-11-29.md §3.
+
 ## 8. Caveats
 
 - **n=1 per arm.** -2.2 % (R1) is inside this box's noise; -36 % / -21.5 % (R2) and -13.1 % (R3) are not.

@@ -1,0 +1,21 @@
+Completion probe on the promoted tuple, 2026-11-29 ~15:29 (before the sanity row).
+
+Request (curl, no file was written at the time; these are the exact fields sent):
+  POST http://127.0.0.1:8009/v1/chat/completions
+  {"model":"swift-1.5-ud-iq3xxs-managed",
+   "messages":[{"role":"user","content":"What is 2 + 2?"}],
+   "max_tokens":64,"temperature":0}
+
+Response body, as printed by curl in the promotion session (no other artifact existed;
+this line is a transcript of that output, not a re-request - the window is closed):
+  {"content":"2 + 2 = 4","finish":"stop",
+   "usage":{"prompt_tokens":60,"completion_tokens":32,"total_tokens":92,
+            "prompt_tokens_details":{"cached_tokens":0}}}
+
+Corroboration from the engine and host logs of the live boot (the on-disk side):
+  engine: strata serve: prompt 60 tokens = 0 reused + 60 read in 1482 ms (40.5 tok/s),
+          32 generated in 1431 ms (22.4 tok/s), drafts accepted 19 of 29, 1 checkpoints
+  host:   [strata] done: 32 tokens in 3 s (22.4 tok/s) (stop, cancel=False)
+
+Status: the body itself had no artifact (review 2026-11-29, section 1) - recorded here from the
+session output; the timing/finish facts above are reproducible from the logs.

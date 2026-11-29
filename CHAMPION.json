@@ -27,7 +27,7 @@
   "expert_helper_slots": 4600,
   "helper_reserve_mib": 0,
   "helper_fill_mib": 7500,
-  "helper_expected_fill": "3934 slots, 7.32 GiB, freed 41 MiB of 7842 (FILL_MIB 7500, unchanged from the 2026-11-28 22:12 override)",
+  "helper_expected_fill": "3934 slots, 7.32 GiB, free 41 MiB of 7842 (FILL_MIB 7500, unchanged from the 2026-11-28 22:12 override)",
   "relief_hot_mib": 2048,
   "relief_arena_cap_mib": 4096,
   "kv_resident_mib": 4096,
@@ -36,7 +36,7 @@
   "engine_commit": "0d0fa01a3f (worktree helper-ipc-diet: sized cold-fill cap, evictable pins, pool dump at every refill refusal)",
   "engine_note": "the cold fill is a hard pin at the reserve cap with 0 refusals, and the pool reads with an 8-deep window; verified as the round-3 R3 arm (three boots agreeing to 0.20 % disk0 / 0.31 % disk1, R3c vs R2c read -7.96 %). Round-3 report: bench/fault-va/out/coldfill-round3-2026-11-29.md",
   "vram_reserve_mib_note": "provisional: raised 384->640 on 2026-11-21 on the belief that 'refilling a lent slot failed: No buffer space available' was VRAM. It is ENOBUFS from the RAM pool, so no margin step was ever justified by it. 640 is what is serving and what two clean legs passed on; a measurement back down (512, 448) is queued for the operator",
-  "state": "prod serving the 2026-11-29 tuple since 15:28 (champion-promotion-2026-11-29.md: identity from the boot lines, cold-fill line byte-identical to the verified R3c leg, sanity cold 566.7 tok/s / 281.73 s in band, 0 faults, probe one-off divergence traced to the probe instrument). Previous tuple 87d26778 preserved at run/champion-pin-20261128 with its config.",
+  "state": "prod serving the 2026-11-29 tuple since 15:28 (champion-promotion-2026-11-29.md: identity from the boot lines - cold-fill line matching the verified R3c leg in every constitutive term, differing only in the fill wall, 10.5 vs 11.2 s; sanity row disk CUDA0 205.30 / CUDA1 198.46 GiB = +1.38 % / +0.14 % vs R3c and -0.38 % / +5.95 % vs R2c, the window-8 duplicate-read signature, with cold read 566.7 tok/s and wall 281.73 s between the arms; 0 faults; probe: one genuine greedy divergence in 8 runs on the first request after the leg, open). Previous tuple 87d26778 preserved at run/champion-pin-20261128 with its config; rollback needs the env triple, not just the pin.",
   "tuples": {
     "A_240k_proven": {
       "engine_path": "run/trial-managed-bin/rpcw-hip/strata",
@@ -91,5 +91,5 @@
     "STRATA_DECODE_TIMING=1"
   ],
   "cold_fill_expected": "cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 reserved, slack 325 MiB, requested 0, floor 325); filled 7879 pairs = 14.86 GiB, 0 refused, 1 skipped, HARD pins",
-  "sanity_row_20261129": "dec144k cold 143865 read in 253851 ms (566.7 tok/s), wall 281.729 s (residual 0.099 s), warm 24.64 s; min_avail 9267 / max_swap 4414 MiB (worse than the legs: swap residue and strata-vision resident)"
+  "sanity_row_20261129": "dec144k cold disk CUDA0 205.30 / CUDA1 198.46 GiB; read 143865 in 253851 ms (566.7 tok/s); wall 281.729 s (residual 0.099 s, no event); warm 24.64 s at the top of the clean 21.1-24.7 s band, gen-bound; min_avail 9267 / max_swap 4414 MiB (co-tenants and carried-in swap, not the tuple: peak RSS 37.1 GiB unchanged; 4 GiB leaner than the venue, no stated floor; VRAM binds)"
 }

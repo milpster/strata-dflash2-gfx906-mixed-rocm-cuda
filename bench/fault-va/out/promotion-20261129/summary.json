@@ -1,4 +1,11 @@
 {
+ "disk_terms_gib": {
+  "sanity1": {
+   "0": 205.3,
+   "1": 198.46
+  },
+  "wrapup1": {}
+ },
  "generated": "summarize_promotion.py",
  "engine_log_sha256": "74cbce16f2a2281d1835244b9c353ff906e40d08339bc87a96b201b127067e4d",
  "cold_fill_line": "strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7879 pairs = 14.86 GiB in 10.5 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)",
