@@ -1,0 +1,6 @@
+strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7879 pairs = 14.
+[strata] 2026-11-29 15:26:41 engine started: /mnt/srcds/Strata/run/champion-pin-20261129/rpcw-hip/strata --serve --gpu 0,1 --pack /mnt/srcds/ai/iq3xxs-ud --native /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mn
+strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=23998464 usable_bytes=34335739904 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0 read_window=8
+strata serve: the prompt path borrows 4024 CUDA0 cache slots (7.45 GiB)
+strata serve:   CUDA1 prompt path borrows 3752 of its 5410 slots (7.44 GiB)
+strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7879 pairs = 14.

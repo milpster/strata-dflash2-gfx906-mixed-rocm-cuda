@@ -1,0 +1,9 @@
+captured 2026-11-29T15:20:17+01:00
+engine_pid=1487513
+87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4  /proc/1487513/exe
+helper_pid=1486741
+health:
+{"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false, "loaded": true, "service": "strata"}
+last fill lines:
+expert-helper: filled 3934 slots (7.32 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: fill-mib; device free now 67 MiB of 7842 MiB (3934 slots, 7.32 GiB uploaded)

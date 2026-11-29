@@ -4,7 +4,34 @@ Everything new starts here. A window, a trial, a baseline or a fix is derived fr
 configuration; nothing starts from an older build, an older pack or an older launcher.
 If a lane needs a different setting, it changes one thing on top of this and says so.
 
-Last updated 2026-11-28. Supersedes every earlier "winner", "champion" or launcher default.
+Last updated 2026-11-29. Supersedes every earlier "winner", "champion" or launcher default.
+
+## PROMOTED 2026-11-29 ~15:28 (operator order): the R3 cold-fill tuple serves prod
+
+Engine **6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf**
+(`run/champion-pin-20261129/rpcw-hip/strata`, source `0d0fa01a3f` in the `helper-ipc-diet` worktree:
+the sized cold-fill cap, the evictable pins, the pool dump at every refill refusal) + helper
+`9d16742d5f30e9c1…` (unchanged, re-pinned) + config `prod-config-champion-20261129.json`
+(`7dcb08f7…`, the 2026-11-28 config plus **four env keys**: `STRATA_COLD_FILL=3`,
+`STRATA_POOL_READ_WINDOW=8`, and the two measurement-only keys `STRATA_PREFILL_TIMING=1`,
+`STRATA_DECODE_TIMING=1` that the verified arms ran with). Boot via
+`launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` with `STRATA_PROD_BIN=run/champion-pin-20261129`,
+`STRATA_PROD_CONFIG=prod-config-champion-20261129.json`, `STRATA_PROD_HELPER_FILL_MIB=7500`.
+
+Identity, from the boot's own lines: `read_window=8`; the cold fill
+`cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 reserved, slack 325 MiB, requested
+0, floor 325); filled 7879 pairs = 14.86 GiB (0 refused, 1 skipped)` — **character-identical to the
+verified R3c leg's line**; helper 3,934 slots / 7.32 GiB, 41 MiB free of 7,842; health ok, context
+262,144; one completion `2 + 2 = 4` (stop, 32 tokens). Sanity row (dec144k, thinking off, same template
+as round 3): cold **143,865 read in 253,851 ms = 566.7 tok/s**, wall **281.73 s** (residual 0.099 s),
+warm 24.64 s — **in band** (read 535.7–584.7, wall 271.7–296.3). The thinking cap did **not** produce a
+wrap-up continuation on either row of the default-body run: one generation per request, `stop`, so the
+event cost is 0 s on this prompt today. Memory: min_avail 9,267 / max_swap 4,414 MiB — worse than the
+legs' 13,318–13,839 / 3,043, disclosed in the record. 0 faults of every class, 0 refusals.
+
+Rollback is one boot: `run/champion-pin-20261128` + `prod-config-champion-20261128.json`, both
+untouched. Record: `bench/fault-va/out/champion-promotion-2026-11-29.md`. The 2026-11-28 section below
+remains the prior promotion record.
 
 ## PROMOTED 2026-11-28 ~18:52 (operator order): the batch-4 engine + trim + fault gates serve prod
 
@@ -149,7 +176,12 @@ seven-commit pool-admission suite between `d534e72a` (built 23:47, before `1ae83
 
 ## Known behaviour to expect
 
-- Boot identity: `RAM pool store: pool_bytes=40802189312 ... usable_bytes=40799522816`.
+- Boot identity (2026-11-29 tuple): `RAM pool store: pool_bytes=34359738368 scratch_bytes=23998464
+  usable_bytes=34335739904 ... read_window=8`. The older `pool_bytes=40802189312` line belongs to the
+  2026-11-21 budget and is not what this champion boots; a boot printing it is on an older config.
+- The cold fill line, expected verbatim (2026-11-29 tuple):
+  `cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB,
+  requested 0, floor 325); filled 7879 pairs = 14.86 GiB in ~10 s (0 refused, 1 skipped)`.
 - CUDA0 expert cache 4,951 slots (margin 256) or 4,917 (margin 320); at margin 640 it is smaller
   again. CUDA1 4,174 slots.
 - "VRAM free with everything loaded": 284 MiB at 256, 348 MiB at 320.

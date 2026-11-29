@@ -1,37 +1,42 @@
 {
-  "updated": "2026-11-28",
+  "updated": "2026-11-29",
   "note": "Machine-readable champion pointer. New windows, trials, baselines and fixes derive from these. See CHAMPION.md.",
   "prod_launcher": "launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
-  "prod_config": "prod-config-champion-20261128.json",
+  "prod_config": "prod-config-champion-20261129.json",
   "measurement_config": "bench/ab-v0210/rpcprof/trial-managed-pool-38g-230k.json",
   "measurement_launcher": "bench/ab-v0210/rpcprof/launch-trial-managed.sh",
-  "engine_path": "run/champion-pin-20261128/strata-engine",
-  "engine_real_path": "Strata-wt-batch4/build-906/strata (clean rebuild of ef5c885ef0; two independent builds agree)",
-  "engine_sha256": "87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4",
-  "helper_path": "run/champion-pin-20261128/strata-expert-helper-patient",
+  "engine_path": "run/champion-pin-20261129/rpcw-hip/strata",
+  "engine_real_path": "Strata-wt-helper-ipc/build-906/strata (gfx906; ldd per machine facts)",
+  "engine_sha256": "6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf",
+  "helper_path": "run/champion-pin-20261129/rpcw-cuda/strata-expert-helper",
   "helper_sha256": "9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2",
   "winner_pin_dir": "run/winner-pin-38g",
   "pack": "/mnt/srcds/ai/iq3xxs-ud",
   "helper_experts": "../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf",
   "ram_budget_mib": 36864,
   "pool_bytes_expected": 34359738368,
-  "prod_env_additions": ["STRATA_STAGE_TRIM=1", "STRATA_REFILL_STAGE_ALL=1", "STRATA_SESSION_RESTORE_PINNED=1", "STRATA_GEN_ANCHOR=0"],
+  "prod_env_additions": [
+    "STRATA_STAGE_TRIM=1",
+    "STRATA_REFILL_STAGE_ALL=1",
+    "STRATA_SESSION_RESTORE_PINNED=1",
+    "STRATA_GEN_ANCHOR=0"
+  ],
   "vram_reserve_mib_measured": 256,
   "vram_reserve_mib_prod": 640,
   "vram_reserve_later_mib": 192,
   "expert_helper_slots": 4600,
   "helper_reserve_mib": 0,
   "helper_fill_mib": 7500,
-  "helper_expected_fill": "3934 slots, 7.32 GiB, fill stopped: fill-mib, 41 MiB free (operator order 2026-11-28 22:12: 500 MiB less free VRAM on the CUDA helper card; was 3683 slots / 6.83 GiB / 529 MiB)",
+  "helper_expected_fill": "3934 slots, 7.32 GiB, freed 41 MiB of 7842 (FILL_MIB 7500, unchanged from the 2026-11-28 22:12 override)",
   "relief_hot_mib": 2048,
   "relief_arena_cap_mib": 4096,
   "kv_resident_mib": 4096,
   "max_context": 262144,
   "rule": "no lane may boot an older build, pack or launcher; derive from the champion and state the delta",
-  "engine_commit": "ef5c885ef0 (worktree helper-ipc-diet; batch 4 F1: the layer-major group bound; clean-rebuilt as 87d267784ae66fb4)",
-  "engine_note": "the fault fix (6 oracle rounds) + the F1 bound; the trim (+26.55 tok/s cold 58k, +4.6/+5.75 secondary decode rows) with unverified completion parity and a below-resolution primary row; the two fault gates are insurance; the anchor OFF (parity verdict OPEN). The 2026-11-21/23 tuples below are history; rollback = run/staged-fix-pin (20b86c87) + prod-config-staged-fix-20261127.json, one boot",
+  "engine_commit": "0d0fa01a3f (worktree helper-ipc-diet: sized cold-fill cap, evictable pins, pool dump at every refill refusal)",
+  "engine_note": "the cold fill is a hard pin at the reserve cap with 0 refusals, and the pool reads with an 8-deep window; verified as the round-3 R3 arm (three boots agreeing to 0.20 % disk0 / 0.31 % disk1, R3c vs R2c read -7.96 %). Round-3 report: bench/fault-va/out/coldfill-round3-2026-11-29.md",
   "vram_reserve_mib_note": "provisional: raised 384->640 on 2026-11-21 on the belief that 'refilling a lent slot failed: No buffer space available' was VRAM. It is ENOBUFS from the RAM pool, so no margin step was ever justified by it. 640 is what is serving and what two clean legs passed on; a measurement back down (512, 448) is queued for the operator",
-  "state": "prod serving the champion since 2026-11-28 18:52 (champion-promotion-2026-11-28.md: identity all rows matched; acceptance 1-4 PASS; dec144k 29.764/30.005 tok/s at the band floor)",
+  "state": "prod serving the 2026-11-29 tuple since 15:28 (champion-promotion-2026-11-29.md: identity from the boot lines, cold-fill line byte-identical to the verified R3c leg, sanity cold 566.7 tok/s / 281.73 s in band, 0 faults, probe one-off divergence traced to the probe instrument). Previous tuple 87d26778 preserved at run/champion-pin-20261128 with its config.",
   "tuples": {
     "A_240k_proven": {
       "engine_path": "run/trial-managed-bin/rpcw-hip/strata",
@@ -78,5 +83,13 @@
       "the model, pack, KV settings and pool size"
     ],
     "journal": "journal/pool-admission-fix-2026-11-21.md"
-  }
+  },
+  "promotion_env_additions_20261129": [
+    "STRATA_COLD_FILL=3",
+    "STRATA_POOL_READ_WINDOW=8",
+    "STRATA_PREFILL_TIMING=1",
+    "STRATA_DECODE_TIMING=1"
+  ],
+  "cold_fill_expected": "cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 reserved, slack 325 MiB, requested 0, floor 325); filled 7879 pairs = 14.86 GiB, 0 refused, 1 skipped, HARD pins",
+  "sanity_row_20261129": "dec144k cold 143865 read in 253851 ms (566.7 tok/s), wall 281.729 s (residual 0.099 s), warm 24.64 s; min_avail 9267 / max_swap 4414 MiB (worse than the legs: swap residue and strata-vision resident)"
 }

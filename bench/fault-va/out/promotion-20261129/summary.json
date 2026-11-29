@@ -1,0 +1,90 @@
+{
+ "generated": "summarize_promotion.py",
+ "engine_log_sha256": "74cbce16f2a2281d1835244b9c353ff906e40d08339bc87a96b201b127067e4d",
+ "cold_fill_line": "strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-, 3934 helper-resident excluded), cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7879 pairs = 14.86 GiB in 10.5 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)",
+ "cold_fill_line_count": 2,
+ "pool_store_line": "strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=23998464 usable_bytes=34335739904 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0 read_window=8",
+ "read_window": 8,
+ "sanity1_thinking_off": {
+  "key": "sanity1",
+  "cold": {
+   "wall_s": 281.729,
+   "read_tokens": 143865,
+   "reused": 0,
+   "read_ms": 253851.0,
+   "read_tps": 566.7,
+   "gen_tokens": 795,
+   "gen_ms": 24545.0,
+   "gen_tps": 32.4,
+   "park_s": 3.234,
+   "prompt_lines": 1,
+   "restore_s": 0.0,
+   "terms_s": 281.63,
+   "residual_s": 0.099
+  },
+  "warm": {
+   "wall_s": 24.641,
+   "prompt_lines": 1
+  },
+  "mem": {
+   "cached_start_mib": 13021,
+   "cached_end_mib": 7374,
+   "max_rss_mib": 37105,
+   "min_avail_mib": 9267,
+   "max_swap_used_mib": 4414,
+   "max_vram_mib": {
+    "card3": 16265,
+    "card4": 480,
+    "card2": 16358,
+    "nvidia0": 7801
+   }
+  },
+  "engine_sha256": "6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf",
+  "engine_exe": "/mnt/srcds/Strata/run/champion-pin-20261129/rpcw-hip/strata"
+ },
+ "wrapup1_default_body": {
+  "key": "wrapup1",
+  "cold": {
+   "wall_s": 39.423,
+   "read_tokens": 5,
+   "reused": 143888,
+   "read_ms": 20924.0,
+   "read_tps": 0.2,
+   "gen_tokens": 532,
+   "gen_ms": 14983.0,
+   "gen_tps": 35.5,
+   "park_s": 3.43,
+   "prompt_lines": 1,
+   "restore_s": 20.769,
+   "terms_s": 39.337,
+   "residual_s": 0.086
+  },
+  "warm": {
+   "wall_s": 26.804,
+   "prompt_lines": 1
+  },
+  "mem": {
+   "cached_start_mib": 7620,
+   "cached_end_mib": 7696,
+   "max_rss_mib": 36457,
+   "min_avail_mib": 9504,
+   "max_swap_used_mib": 4407,
+   "max_vram_mib": {
+    "card3": 16269,
+    "card4": 480,
+    "card2": 16365,
+    "nvidia0": 7801
+   }
+  },
+  "engine_sha256": "6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf",
+  "engine_exe": "/mnt/srcds/Strata/run/champion-pin-20261129/rpcw-hip/strata"
+ },
+ "costly_signatures": {
+  "Memory access fault": 0,
+  "no room to copy expert": 0,
+  "could not produce a blob": 0,
+  "refilling a lent slot failed": 0,
+  "pool at the refusal": 0,
+  "exit code -6": 0
+ }
+}
