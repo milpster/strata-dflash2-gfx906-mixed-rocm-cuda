@@ -25,15 +25,21 @@ HERE = pathlib.Path(__file__).resolve().parent
 BASE = ROOT / 'bench/fault-va/out/readknob-2026-11-29/configs/K0.json'
 # The parent pins the new engine here before the window (sha recorded in logs/pin.txt).
 EXE = str(ROOT / 'run/round2-20261129/rpcw-hip/strata')
+# O0 is the same-day old-vs-new AB: the champion binary that produced the readknob band.
+EXE_OLD = str(ROOT / 'run/champion-pin-20261128/rpcw-hip/strata')
+LEG_EXE = {'O0': EXE_OLD}
 CACHE = str(HERE / 'cache')
 
 CAP_MIB = '17203'   # 16.8 GiB, the review's sizing rule on this tuple
 
 LEGS = {
+    'O0': {},   # OLD champion binary (87d26778), no knobs - the isolated old-vs-new rep
     'R0': {},
     'R1': {'STRATA_COLD_FILL': '2', 'STRATA_COLD_FILL_MAX_MIB': CAP_MIB},
     'R2': {'STRATA_COLD_FILL': '3', 'STRATA_COLD_FILL_MAX_MIB': CAP_MIB},
-    'R3': {'STRATA_COLD_FILL': '2', 'STRATA_COLD_FILL_MAX_MIB': CAP_MIB,
+    # R3 = the WINNER + window 8. Set after R1/R2 ran: R2 (hard pins at the engine's cap) survived
+    # and cut disk bytes 36 %, R1 (evictable) survived at -2.2 %. Recorded here, not edited at run time.
+    'R3': {'STRATA_COLD_FILL': '3', 'STRATA_COLD_FILL_MAX_MIB': CAP_MIB,
            'STRATA_POOL_READ_WINDOW': '8'},
 }
 
@@ -45,7 +51,7 @@ def main():
     manifest = {}
     for key, knobs in LEGS.items():
         cfg = json.loads(json.dumps(base))
-        cfg['exe'] = EXE
+        cfg['exe'] = LEG_EXE.get(key, EXE)
         cfg['log'] = str(HERE / f'logs/{key}.engine.log')
         args = cfg['args']
         args[args.index('--conversation-cache-dir') + 1] = CACHE
@@ -67,7 +73,7 @@ def main():
             'config': str(out.relative_to(ROOT)),
             'sha256': hashlib.sha256(blob).hexdigest(),
             'knobs': knobs,
-            'exe': EXE,
+            'exe': cfg['exe'],
         }
     (HERE / 'configs/manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     print(json.dumps(manifest, indent=1))

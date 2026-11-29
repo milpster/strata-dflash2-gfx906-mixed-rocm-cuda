@@ -46,18 +46,24 @@ def load(key):
 
 
 def boot_cache(key):
-    """Boot-start page cache in MiB: logs/<KEY>-boot-cache.txt, written by run_leg.sh from /proc/meminfo
-    BEFORE the boot.  Falls back to the record's cached_start_mib (the driver's own first sample)."""
-    p = HERE / 'logs' / f'{key}-boot-cache.txt'
-    if p.exists():
-        m = re.search(r'Cached:\s*(\d+)\s*kB', p.read_text())
-        if m:
-            return int(m.group(1)) // 1024
+    """Boot-start page cache in MiB, as the STANDING 2 GiB rule measures it: the driver's own first
+    sample (record.mem.cached_start_mib), the same instrument the readknob window used.  run_leg.sh also
+    captures /proc/meminfo Cached before the boot; that number is printed beside it because the two
+    differ (the driver samples after the model load), and only the driver's is the comparable one."""
     recp = REC / key / f'{key}-dec144k.json'
     if recp.exists():
         mem = json.loads(recp.read_text()).get('mem', {})
         if 'cached_start_mib' in mem:
             return int(mem['cached_start_mib'])
+    return None
+
+
+def meminfo_cached(key):
+    p = HERE / 'logs' / f'{key}-boot-cache.txt'
+    if p.exists():
+        m = re.search(r'Cached:\s*(\d+)\s*kB', p.read_text())
+        if m:
+            return int(m.group(1)) // 1024
     return None
 
 
@@ -143,6 +149,10 @@ def report(key, ref=None):
     out['pool_dumps'] = dumps
     bc = boot_cache(key)
     out['boot_cache_mib'] = bc
+    mc = meminfo_cached(key)
+    if mc is not None:
+        print(f'{key} boot cache: {bc} MiB at the driver\'s first sample (the rule\'s instrument); '
+              f'/proc/meminfo Cached before the boot {mc} MiB (recorded, not comparable across legs)')
     if bc is not None and ref is not None:
         rdata = load(ref)
         rbc = boot_cache(ref)

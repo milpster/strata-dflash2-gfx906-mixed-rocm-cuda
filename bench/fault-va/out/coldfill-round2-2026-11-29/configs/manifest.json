@@ -1,4 +1,10 @@
 {
+  "O0": {
+    "config": "bench/fault-va/out/coldfill-round2-2026-11-29/configs/O0.json",
+    "sha256": "d70c69d6fddb2af1d171e34c15859a2b48e16e16367b94258ef0a2a6f609988d",
+    "knobs": {},
+    "exe": "/mnt/srcds/Strata/run/champion-pin-20261128/rpcw-hip/strata"
+  },
   "R0": {
     "config": "bench/fault-va/out/coldfill-round2-2026-11-29/configs/R0.json",
     "sha256": "8a9d997c130dd6945656bb1f8781047ceaa6e05773567bdb28fec874da3b1535",
@@ -25,9 +31,9 @@
   },
   "R3": {
     "config": "bench/fault-va/out/coldfill-round2-2026-11-29/configs/R3.json",
-    "sha256": "d3b4668f5ab5b956e86484749508c887b862cea05bff3d2a70d9a2d8dfe39cd8",
+    "sha256": "95ae513a08f0f5eb445938ece21e1e53cdb219e8f582874c3ffeda5b3f4ed91f",
     "knobs": {
-      "STRATA_COLD_FILL": "2",
+      "STRATA_COLD_FILL": "3",
       "STRATA_COLD_FILL_MAX_MIB": "17203",
       "STRATA_POOL_READ_WINDOW": "8"
     },

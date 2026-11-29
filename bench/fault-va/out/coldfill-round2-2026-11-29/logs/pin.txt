@@ -1,0 +1,7 @@
+binary run/round2-20261129/rpcw-hip/strata
+sha256 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf
+bin run/round2-20261129
+source /mnt/srcds/Strata-wt-helper-ipc/build-906/strata (helper-ipc-diet 0c6b2dde97)
+pinned 2026-11-29T10:50:24+01:00
+helper run/round2-20261129/rpcw-cuda/strata-expert-helper
+helper_sha256 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2

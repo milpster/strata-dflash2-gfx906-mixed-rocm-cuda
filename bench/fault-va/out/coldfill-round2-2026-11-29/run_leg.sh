@@ -14,8 +14,11 @@ W=bench/fault-va/out/coldfill-round2-2026-11-29
 PORT=${STRATA_PORT:-8009}
 [[ $PORT == 8009 ]] || { echo "REFUSING: the engine serves on 8009 only; got STRATA_PORT=$PORT" >&2; exit 2; }
 S=run/trial-spill40-supervisor.json
-WANT=$(awk '/^sha256 /{print $2; exit}' "$W/logs/pin.txt")
-[[ $WANT =~ ^[0-9a-f]{64}$ ]] || { echo "REFUSING: no pinned sha in $W/logs/pin.txt (the parent pins the binary)" >&2; exit 2; }
+# Per-leg pin file wins (O0 runs the old champion binary, so it carries its own sha and bin dir).
+PIN="$W/logs/pin-$KEY.txt"; [[ -f $PIN ]] || PIN="$W/logs/pin.txt"
+WANT=$(awk '/^sha256 /{print $2; exit}' "$PIN")
+BINDIR=$(awk '/^bin /{print $2; exit}' "$PIN"); BINDIR=${BINDIR:-run/round2-20261129}
+[[ $WANT =~ ^[0-9a-f]{64}$ ]] || { echo "REFUSING: no pinned sha in $PIN (the parent pins the binary)" >&2; exit 2; }
 CONFIG="$W/configs/$KEY.json"
 [[ -f $CONFIG ]] || { echo "REFUSING: missing config $CONFIG" >&2; exit 2; }
 PROMPT=bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/dec144k.ctx796618.bin
@@ -28,8 +31,8 @@ mkdir -p "$W/logs" "$W/records/$KEY"
 grep -E '^(Cached|MemAvailable):' /proc/meminfo | tr '\n' ' ' > "$W/logs/$KEY-boot-cache.txt" || true
 echo "[$(date -Is)] boot cache: $(cat "$W/logs/$KEY-boot-cache.txt")"
 
-echo "[$(date -Is)] BOOT $KEY (want sha $WANT)"
-DIAG_W=$W bash bench/fault-va/out/diagnostic-2026-11-28/diag_boot.sh "$KEY" "$CONFIG" run/round2-20261129 "$WANT" \
+echo "[$(date -Is)] BOOT $KEY (bin $BINDIR, want sha $WANT)"
+DIAG_W=$W bash bench/fault-va/out/diagnostic-2026-11-28/diag_boot.sh "$KEY" "$CONFIG" "$BINDIR" "$WANT" \
   || { echo "[$(date -Is)] BOOT FAILED $KEY"; exit 1; }
 
 EPID=$(jq -r .engine_pid "$S")

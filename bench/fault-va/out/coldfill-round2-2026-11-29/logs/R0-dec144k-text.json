@@ -1,0 +1,20 @@
+{
+ "arm": "R0",
+ "leg": "dec144k",
+ "requests": [
+  {
+   "index": 0,
+   "content_from": "content",
+   "text": "This appears to be a large block of GPU/ML inference system terminology \u2014 likely a context window stress test or benchmark (given the header `[champs work=dec144k pair=0 ctx=796618]`).\n\nThe vocabulary consists of terms common to CUDA/GPU kernel execution and LLM inference engines:\n\n| Category | Terms |\n|----------|-------|\n| **Compute** | kernel, engine, expert, tensor, vector, row, block, grid |\n| **Memory** | cache, buffer, page, slot, arena, pinned, hidden, tier |\n| **Scheduling** | stream, queue, ring, lock, claim, begin, finish, eviction |\n| **Data movement** | copy, transfer, socket, frame, window, table |\n| **LLM-specific** | prefill, token, prompt, reply, policy, layer, hidden |\n\n**Is there something specific you'd like me to do with this?** For example:\n\n- Analyze frequency distributions of terms\n- Identify patterns or structure\n- Use it as context for a specific question\n- Something else entirely\n\nLet me know how I can help.",
+   "chars": 948,
+   "response_sha256": "0c55768ecc5aa984e378fe76c87b11972afebc24b4e06f0a4d4e967fdef0e990"
+  },
+  {
+   "index": 1,
+   "content_from": "content",
+   "text": "I've received the input. It appears to be a large-scale context window stress test (ctx=796,618 tokens) consisting of sequences of GPU/inference-related terminology (engine, stream, kernel, tensor, cache, block, layer, token, prompt, prefill, expert, etc.).\n\nIs there a specific task you'd like me to perform with this data \u2014 such as pattern analysis, frequency counting, anomaly detection, or something else?",
+   "chars": 409,
+   "response_sha256": "f13efaf124629de36557b25399e466bd9477213d81407faff6bc87a2271e9932"
+  }
+ ]
+}

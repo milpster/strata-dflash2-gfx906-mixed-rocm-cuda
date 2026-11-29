@@ -1,0 +1,3 @@
+binary run/champion-pin-20261128/rpcw-hip/strata
+sha256 87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4
+bin run/champion-pin-20261128

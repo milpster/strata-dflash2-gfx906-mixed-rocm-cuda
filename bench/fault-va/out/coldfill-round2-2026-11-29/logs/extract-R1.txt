@@ -1,0 +1,16 @@
+== R1: record yes
+R1 COLD: wall 366.153 s | prompt 143893 tok (412.4 tok/s) | gen 30.7 tok/s (424 tok) | drafts 270/431 | win 154 @ 89.73 ms
+R1 WARM: wall 16.987 s | prompt 143893 tok (24.6 tok/s) | gen 38.5 tok/s (516 tok) | drafts 342/509 | win 174 @ 77.11 ms
+R1 mem: rss 37206 | min_avail 13317 | max_swap 3051 MiB | vram {"card3": 16239, "card4": 425, "card2": 16348, "nvidia0": 7775}
+R1 CUDA0: n=9 tok/s=[850.9, 645.8, 478.1, 464.2, 443.7, 433.7, 429.0, 419.3, 321.6] strand_ms=306003
+R1 CUDA1: n=9 tok/s=[646.8, 534.0, 526.9, 531.2, 512.0, 491.3, 485.0, 481.7, 619.3] strand_ms=271786
+R1 CUDA0: experts=[13645, 13645, 13645, 13645, 13645, 13645, 13645, 13645, 13645]
+R1 CUDA0: miss/chunk GiB=[13.09, 23.46, 39.84, 39.84, 39.84, 39.84, 39.84, 39.84, 39.84]
+R1 CUDA0: DISK total 338708659200 B = 315.45 GiB | hit 28.62 GiB | acquired 344.07 GiB
+R1 CUDA1: experts=[7558, 7558, 7558, 7558, 7558, 7558, 7558, 7558, 7558]
+R1 CUDA1: miss/chunk GiB=[23.42, 35.99, 35.53, 33.98, 34.25, 35.18, 34.82, 34.43, 6.07]
+R1 CUDA1: DISK total 293834086400 B = 273.65 GiB | hit 25.34 GiB | acquired 298.99 GiB
+R1 fill: cap 14.88 of 32.00 GiB usable (lent 14.89 + ring 1.90 + blob 0.00) -> 7889 pairs / 14.88 GiB in 11.3 s
+R1 boot cache: 14760 MiB at the driver's first sample (the rule's instrument); /proc/meminfo Cached before the boot 8995 MiB (recorded, not comparable across legs)
+R1 refusals hard=0 faults=0
+R1 probe: identical=True chars=[80, 80]

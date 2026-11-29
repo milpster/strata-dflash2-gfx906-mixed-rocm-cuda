@@ -1,0 +1,62 @@
+{
+ "arm": "R0",
+ "leg": "dec144k",
+ "kind": "tg",
+ "ctx": 796618,
+ "max_tokens": 1024,
+ "ts": 1795946967.929,
+ "walls": [
+  389.671,
+  14.553
+ ],
+ "wall_s": 404.228,
+ "content_from": "content",
+ "prompt_bytes": 796618,
+ "prompt_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 389.671,
+   "content_from": "content",
+   "response_sha256": "0c55768ecc5aa984e378fe76c87b11972afebc24b4e06f0a4d4e967fdef0e990",
+   "elog_start": 11935,
+   "elog_end": 31243,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  },
+  {
+   "index": 1,
+   "wall_s": 14.553,
+   "content_from": "content",
+   "response_sha256": "f13efaf124629de36557b25399e466bd9477213d81407faff6bc87a2271e9932",
+   "elog_start": 31243,
+   "elog_end": 33254,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  }
+ ],
+ "sha256": "f13efaf124629de36557b25399e466bd9477213d81407faff6bc87a2271e9932",
+ "elog": "/mnt/srcds/Strata/bench/fault-va/out/coldfill-round2-2026-11-29/logs/R0.engine.log",
+ "elog_start": 11935,
+ "elog_end": 33254,
+ "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-110053-809853-helper.log",
+ "hlog_start": 1784,
+ "hlog_end": 1784,
+ "mem": {
+  "engine_pid": 810639,
+  "cached_start_mib": 14958,
+  "cached_end_mib": 9050,
+  "max_rss_mib": 37196,
+  "min_avail_mib": 13361,
+  "max_swap_used_mib": 3051,
+  "max_vram_mib": {
+   "card3": 16239,
+   "card4": 425,
+   "card2": 16350,
+   "nvidia0": 7775
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/round2-20261129/rpcw-hip/strata",
+ "engine_sha256": "6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf",
+ "engine_identity_reason": null
+}

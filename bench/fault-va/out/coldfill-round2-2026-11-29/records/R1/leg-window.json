@@ -1,0 +1,8 @@
+{
+  "key": "R1",
+  "leg": "dec144k",
+  "start_unix": 1795947310,
+  "end_unix": 1795947693,
+  "exit_code": 0,
+  "record": "bench/fault-va/out/coldfill-round2-2026-11-29/records/R1/R1-dec144k.json"
+}

@@ -1,0 +1,8 @@
+== O0: record yes
+O0 COLD: wall 465.639 s | prompt 143893 tok (325.3 tok/s) | gen 28.9 tok/s (574 tok) | drafts 384/576 | win 190 @ 104.69 ms
+O0 WARM: wall 19.748 s | prompt 143893 tok (23.3 tok/s) | gen 42.9 tok/s (513 tok) | drafts 375/432 | win 138 @ 86.61 ms
+O0 mem: rss 37134 | min_avail 13250 | max_swap 3051 MiB | vram {"card3": 16241, "card4": 425, "card2": 16352, "nvidia0": 7775}
+O0 fill: <off or absent>
+O0 boot cache: 16050 MiB at the driver's first sample (the rule's instrument); /proc/meminfo Cached before the boot 10311 MiB (recorded, not comparable across legs)
+O0 refusals hard=0 faults=0
+O0 probe: identical=True chars=[80, 80]
