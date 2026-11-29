@@ -1,0 +1,62 @@
+{
+ "arm": "ramplus2_38912",
+ "leg": "dec144k",
+ "kind": "tg",
+ "ctx": 796618,
+ "max_tokens": 512,
+ "ts": 1795923006.431,
+ "walls": [
+  509.316,
+  15.359
+ ],
+ "wall_s": 524.679,
+ "content_from": "content",
+ "prompt_bytes": 796618,
+ "prompt_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 509.316,
+   "content_from": "content",
+   "response_sha256": "a237bb8d60b0fd41bd612756903c76ccbb34a675e621ebf006a241951b4ee0f1",
+   "elog_start": 11944,
+   "elog_end": 31856,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  },
+  {
+   "index": 1,
+   "wall_s": 15.359,
+   "content_from": "content",
+   "response_sha256": "c8758bc08c0afa46e768fd711abab2925383e1d69617509354053ff0409a640b",
+   "elog_start": 31856,
+   "elog_end": 34637,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  }
+ ],
+ "sha256": "c8758bc08c0afa46e768fd711abab2925383e1d69617509354053ff0409a640b",
+ "elog": "/mnt/srcds/Strata/bench/fault-va/out/ramplus2-2026-11-29/logs/ramplus2_38912.engine.log",
+ "elog_start": 11944,
+ "elog_end": 34637,
+ "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-041940-2093659-helper.log",
+ "hlog_start": 1784,
+ "hlog_end": 1784,
+ "mem": {
+  "engine_pid": 2095605,
+  "cached_start_mib": 8846,
+  "cached_end_mib": 1757,
+  "max_rss_mib": 39079,
+  "min_avail_mib": 10748,
+  "max_swap_used_mib": 2597,
+  "max_vram_mib": {
+   "card3": 16242,
+   "card4": 425,
+   "card2": 16351,
+   "nvidia0": 7775
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/champion-pin-20261128/strata-engine",
+ "engine_sha256": "87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4",
+ "engine_identity_reason": null
+}

@@ -1,0 +1,1 @@
+=== ramplus2_38912 boot 2026-11-29T04:19:40+01:00 swappiness=1 cached_start_mib=8723 min_avail=54569 swap_used=2597

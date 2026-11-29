@@ -1,0 +1,28 @@
+[2026-11-29T04:19:40+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/ramplus2-2026-11-29/cache/ramplus2_38912
+boot_key=ramplus2_38912
+config=/mnt/srcds/Strata/bench/fault-va/out/ramplus2-2026-11-29/configs/ramplus2_38912.json
+config_sha256=64800af0d7e9e256149a2557ae4ce3a2ca3eb92f5df9f8462b67f6ae4fe84544
+bin=run/champion-pin-20261128 want_sha=87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4
+requested_env=
+uptime_since=2026-11-25 23:29:53
+kernel=7.3.4-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=0: 700Mhz *
+loadavg=3.82 4.04 5.20 4/1519 2093541
+mem_available_mib=54562
+gen_before=1
+[2026-11-29T04:19:40+01:00] sampler pid 2093546 -> bench/fault-va/out/diagnostic-2026-11-28/samples/ramplus2_38912.jsonl
+[2026-11-29T04:19:40+01:00] launcher pid 2093549
+[2026-11-29T04:20:40+01:00] healthy after ~70s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-11-29T04:20:40+01:00] engine_pid=2095605 helper_pid=2093737 engine sha256=87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4
+=== ramplus2_38912 identity 2026-11-29T04:20:40+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/champion-pin-20261128/strata-engine sha256: 87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4 (want 87d267784ae66fb444bc6fe12efa782219fd27560e995d7989aa40ce84b576b4)
+helper sha256: 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261129-041940-2093659-helper.log
+--- knob proof from /proc/2095605/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7569 MiB of 7842 MiB, budget 7553.1 MiB (reserve 0 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3934 slots (7.32 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: fill-mib; device free now 67 MiB of 7842 MiB (3934 slots, 7.32 GiB uploaded)
