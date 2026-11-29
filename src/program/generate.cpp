@@ -17080,7 +17080,7 @@ int main(int argc, char** argv) {
                 // it (and the effective value is printed); the pool being all-pinned is what makes free < blob
                 // fatal, and the fill is the thing that can pin it all.
                 const uint64_t transient_floor_mib =
-                    (uint64_t) ((4 * 32 * managed_store->blob_bytes(0) + (1u << 20) - 1) >> 20);
+                    (uint64_t) ((4 * 32 * st.blob_bytes_max + (1u << 20) - 1) >> 20);
                 const uint64_t requested_slack_mib =
                     (uint64_t) std::max<int64_t>(0, cfill_env("STRATA_COLD_FILL_SLACK_MIB", 2048));
                 const uint64_t slack_mib = std::max(requested_slack_mib, transient_floor_mib);

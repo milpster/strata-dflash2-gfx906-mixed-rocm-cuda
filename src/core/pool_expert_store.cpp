@@ -432,6 +432,9 @@ void PoolExpertStore::close() noexcept {
     pinned_.clear();   // the fill's leases: their ranges go back to the pool
     reader_.close();
     scratch_ = PoolLease{};  // release scratch; borrowers keep their leases
+    scratch_ring_.clear();   // the read window's buffers are pool ranges too
+    ring_free_.clear();
+    read_window_ = 1;
     n_layers_ = 0;
     n_expert_ = 0;
     total_ = 0;
