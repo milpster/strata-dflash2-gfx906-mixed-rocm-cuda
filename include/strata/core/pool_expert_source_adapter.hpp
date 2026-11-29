@@ -73,6 +73,10 @@ public:
     /// a planner probe must not spend the decode path's retry budget - so a refusal answers false at once.
     bool available(int64_t layer, int64_t expert) override;
 
+    /// The pool's own cache-attribution byte counters (hit = memcpy from the pool, miss = read from disk).
+    /// The per-chunk timing line deltas these; no other caller reads them.
+    void pool_byte_counts(int64_t& hit, int64_t& miss) const override;
+
     /// Alias of blob_stable (pointer stable for async copy).
     const uint8_t* blob(int64_t layer, int64_t expert) override { return blob_stable(layer, expert); }
 

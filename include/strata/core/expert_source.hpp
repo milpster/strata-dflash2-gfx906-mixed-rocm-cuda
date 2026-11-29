@@ -231,6 +231,12 @@ public:
     /// Blobs touched, for the driver to report.  A source that does not count returns 0.
     virtual int64_t reads() const { return 0; }
 
+    /// Cumulative cache-attribution counters for a source that reads through the managed pool: payload bytes
+    /// answered from the pool's cache (no disk read) and payload bytes read from disk into it.  The prompt path's
+    /// streamed-bytes counters cannot split the two (a hit and a miss report the same bytes), so the per-chunk
+    /// timing line takes the delta of these instead.  A source without a pool leaves both at 0.
+    virtual void pool_byte_counts(int64_t& hit, int64_t& miss) const { hit = 0; miss = 0; }
+
     /// Plan v0.3 P5: whether `blob(layer, expert)` lies in page-locked, CUDA-registered memory, so an
     /// asynchronous host-to-device copy can DMA it directly (no staging copy on the CPU).
     virtual bool pinned(int64_t layer, int64_t expert) const { (void) layer; (void) expert; return false; }

@@ -74,6 +74,11 @@ public:
         uint64_t hits = 0;
         uint64_t misses = 0;
         uint64_t evictions = 0;
+        // The fill's whole claim is "N % of demand bytes became a memcpy": pair counts cannot price it, and the
+        // streamed-bytes counters cannot split a cache hit from a disk read (identical on c1 and c9 in gate55).
+        uint64_t hit_bytes = 0;        // payload bytes answered from the cache (no read)
+        uint64_t miss_bytes = 0;       // payload bytes read into the cache (misses whose read succeeded)
+        uint64_t evicted_bytes = 0;    // cache-owned bytes dropped by pressure eviction
     };
     Stats stats() const noexcept;
 
@@ -91,6 +96,9 @@ private:
     mutable uint64_t hits_ = 0;
     mutable uint64_t misses_ = 0;
     mutable uint64_t evictions_ = 0;
+    mutable uint64_t hit_bytes_ = 0;
+    mutable uint64_t miss_bytes_ = 0;
+    mutable uint64_t evicted_bytes_ = 0;
 
 };
 

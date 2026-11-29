@@ -125,6 +125,9 @@ public:
         uint64_t hits = 0;
         uint64_t misses = 0;
         uint64_t evictions = 0;
+        uint64_t hit_bytes = 0;        // payload bytes answered from the cache (no read)
+        uint64_t miss_bytes = 0;       // payload bytes read from disk into the cache
+        uint64_t evicted_bytes = 0;    // cache-owned bytes dropped by pressure eviction
     };
     Stats stats() const noexcept;
 

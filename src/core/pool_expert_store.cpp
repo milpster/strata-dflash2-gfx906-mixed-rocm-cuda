@@ -300,6 +300,9 @@ PoolExpertStore::Stats PoolExpertStore::stats() const noexcept {
     s.hits = c.hits;
     s.misses = c.misses;
     s.evictions = c.evictions;
+    s.hit_bytes = c.hit_bytes;
+    s.miss_bytes = c.miss_bytes;
+    s.evicted_bytes = c.evicted_bytes;
     return s;
 }
 

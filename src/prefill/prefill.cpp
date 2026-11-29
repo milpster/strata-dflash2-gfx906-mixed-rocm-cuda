@@ -3850,6 +3850,10 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         // P2a: this chunk's counters start here (the per-product MMQ groups, the expert blobs and their bytes)
         const int64_t pf_bs0 = stats_.bytes_streamed;
         const int64_t pf_es0 = stats_.experts_streamed;
+        // The pool's hit/miss byte split at this chunk's start: the delta printed with the chunk is what the
+        // streamed set cost in memcpys vs disk reads (0/0 on a pool-free leg).
+        int64_t pf_hit0 = 0, pf_miss0 = 0;
+        if (m.src != nullptr) m.src->pool_byte_counts(pf_hit0, pf_miss0);
         m.pfx_gu_groups = m.pfx_gu_maxr = m.pfx_gu_ngx = 0;
         m.pfx_dn_groups = m.pfx_dn_maxr = m.pfx_dn_ngx = 0;
         const double pf_su0 = host_setup_ms, pf_sy0 = host_sync_ms, pf_ck0 = host_chunk_ms;
@@ -7177,13 +7181,16 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         // equal chunk the gate/up's sum(maxr)/sum(ngx) is the padding level, the down's is the same rows: if the
         // down's time grows while its sum(maxr) stays flat, padding is not the growth term (the plan's §0.1 test).
         if (pt.on) {
-            std::fprintf(stderr, "strata prefill timing: chunk %lld gpu=%d MMQ groups gate/up %lld down %lld | sum(maxr) gate/up %lld down %lld | sum(ngx) gate/up %lld down %lld | experts %lld blobs %lld (%.1f MiB) this chunk",
+            int64_t pf_hit1 = 0, pf_miss1 = 0;
+            if (m.src != nullptr) m.src->pool_byte_counts(pf_hit1, pf_miss1);
+            std::fprintf(stderr, "strata prefill timing: chunk %lld gpu=%d MMQ groups gate/up %lld down %lld | sum(maxr) gate/up %lld down %lld | sum(ngx) gate/up %lld down %lld | experts %lld blobs %lld (%.1f MiB) | pool hit %lld miss %lld this chunk",
                          (long long) stats_.chunks, (int) m.device, (long long) m.pfx_gu_groups, (long long) m.pfx_dn_groups,
                          (long long) m.pfx_gu_maxr, (long long) m.pfx_dn_maxr,
                          (long long) m.pfx_gu_ngx, (long long) m.pfx_dn_ngx,
                          (long long) (stats_.experts_streamed - pf_es0),
                          (long long) (stats_.bytes_streamed - pf_bs0),
-                         (double) (stats_.bytes_streamed - pf_bs0) / (1024.0 * 1024.0));
+                         (double) (stats_.bytes_streamed - pf_bs0) / (1024.0 * 1024.0),
+                         (long long) (pf_hit1 - pf_hit0), (long long) (pf_miss1 - pf_miss0));
             std::fprintf(stderr, "\n");
         }
         if (next_ == nullptr) emit_chunk();   // L5: the last stage's chunk ends here (its own tail)

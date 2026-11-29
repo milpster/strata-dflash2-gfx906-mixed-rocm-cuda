@@ -76,6 +76,7 @@ std::error_code PoolExpertCache::acquire(int64_t layer, int64_t expert,
             }
             lru_.splice(lru_.begin(), lru_, it);
             ++hits_;
+            hit_bytes_ += bytes;
             PoolLease copy = it->lease;
             g.unlock();
             out = std::move(copy);
@@ -107,6 +108,7 @@ std::error_code PoolExpertCache::acquire(int64_t layer, int64_t expert,
     PoolLease& candidate = pending_list.front().lease;
     std::error_code ec = pool_->pool_alloc(bytes, page, candidate);
     while (ec == std::errc::no_buffer_space && !lru_.empty()) {
+        evicted_bytes_ += lru_.back().lease.size();
         lru_.pop_back();  // Drop only the cache's reference.
         ++evictions_;
         ec = pool_->pool_alloc(bytes, page, candidate);
@@ -130,6 +132,7 @@ std::error_code PoolExpertCache::acquire(int64_t layer, int64_t expert,
         pending_list.begin()->lease = PoolLease{};  // release candidate
         return read_ec;
     }
+    miss_bytes_ += bytes;   // read succeeded: these bytes came from disk, not the cache
 
     // Commit: splice pending node into LRU front, unlock before replacing out.
     lru_.splice(lru_.begin(), pending_list, pending_list.begin());
@@ -182,6 +185,9 @@ PoolExpertCache::Stats PoolExpertCache::stats() const noexcept {
     s.hits = hits_;
     s.misses = misses_;
     s.evictions = evictions_;
+    s.hit_bytes = hit_bytes_;
+    s.miss_bytes = miss_bytes_;
+    s.evicted_bytes = evicted_bytes_;
     return s;
 }
 

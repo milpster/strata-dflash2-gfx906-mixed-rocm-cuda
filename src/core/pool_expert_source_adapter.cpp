@@ -253,6 +253,12 @@ bool PoolExpertSourceAdapter::available(int64_t layer, int64_t expert) {
     return !ec && lease.valid();
 }
 
+void PoolExpertSourceAdapter::pool_byte_counts(int64_t& hit, int64_t& miss) const {
+    const PoolExpertStore::Stats s = store_.stats();
+    hit = (int64_t) s.hit_bytes;
+    miss = (int64_t) s.miss_bytes;
+}
+
 const uint8_t* PoolExpertSourceAdapter::blob_stable(int64_t layer, int64_t expert) {
     const uint8_t* p = nullptr;
     if (admit_retry_enabled()) {
