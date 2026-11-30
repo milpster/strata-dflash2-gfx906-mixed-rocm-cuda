@@ -242,3 +242,92 @@ One latent wart is named and deliberately left alone (§6.7: `dflash upload()` a
 
 That single artifact converts this from "every source is guarded" to a named buffer, and the fix follows from it. No
 earlier window produced it: the guarded boots ran clean, and the faulting boots had no guard.
+
+## 7. Oracle review of this audit (2026-11-30, read-only) — v1
+
+Read at the champion source 0c6b2dde97 (the seam worktree) and the artifacts the record cites; tags as in §0.
+Verdict first: every exoneration I could check holds at the cited sites, with one pool consumer missing from
+the enumeration whose safety is an env gate rather than structure; the retraction is right; the blocker's core
+is right, its guard half is over-priced and under-specified, and one prior-window statement is wrong. The call
+is in §7.5.
+
+### 7.1 Exonerations re-checked — hold [D]/[M]
+
+* io-prefetch retraction: holds. `engine-prod-champion-20261129.log` prints `file tier (experts.bin): io prefetch
+  stays off by default here` 23 times [M]; `d.cold_mode` defaults to 0 without `linux_file_defaults()`
+  (expert_source.cpp:5091, read in the champion tree) [D]. Note the line lives in the engine elog, not the
+  2026-11-30 server logs.
+* Helper IPC zero-CUDA: holds — 0 matches for cudaMemcpy/cudaMemcpyAsync/cudaHostAlloc/cudaHostRegister/
+  cudaFreeHost/cudaMalloc in expert_helper_socket.cpp and expert_helper_fallback.cpp [D].
+* Spot-checked at the cited sites and read as the record says: Stager slot-reuse event guards and ~Stager
+  ordering, release()'s stream syncs before every cudaFreeHost, run_impl's cs+copy tail syncs,
+  drain_pipeline's next_run_.get(), the hand_in_ reset, dflash upload()/host_staged_copy()/dflash2
+  ring-rebuild syncs, the pool's mlock (munmap only in the deleter) [D]; transient()==true and pinned()==true
+  for every pair, verified in include/strata/core/pool_expert_source_adapter.hpp [D].
+* One nit [M]: §3 says the prod Stager ring is 64; the boot line reads `STRATA_SWAPIN_DEPTH=64: ... (ring 128,
+  ~162 MiB of staging in flight per run)`.
+
+### 7.2 The enumeration gap: the hit-admit fill [D]
+
+§6.2's table (prefill walks, decode PCIe share, lent-slot refill) omits a fourth pool consumer: the R4
+hit-admit fill on the decode path (expert_hit_run → ExpertCache::fill_slot → dma_from_host,
+expert_cache.cpp:947-1010). Its source is a pool lease (`d.src->blob()`), and it is the ONE path whose
+"never hand the pool to the copy engine" is an ENV GATE, not structure: dma_from_host keeps a bare
+cudaMemcpyAsync from the source by default and stages through the pinned queued ring only under
+STRATA_REFILL_STAGE_ALL (the code's own comment: "the memory-fault fix's STRATA_REFILL_STAGE_ALL"). The
+champion promotion set that gate to 1 (armed 2026-11-28; run/champion-pin-20261128 README, the promotion
+runbook's /proc/<engine>/environ knob proof, and configs/seam-only.json:108 all record it) [M], so the
+exoneration holds for the 2026-11-29 tuple — but the record's "no GPU translation ever covers a pool page"
+should say "while STRATA_REFILL_STAGE_ALL=1", because this is exactly the path
+journal/fault-cause-2026-11-26.md (2026-11-27 sections) left open as an outstanding caveat after the
+staging fix, and a config regression silently re-arms the measured fault class.
+
+### 7.3 History the record under-cites [M]
+
+The 11-26/11-27 journal is this incident's direct ancestor and the record cites it only for the THP
+rejection. It established: pre-fix, gfx906 compiled the staging out and refills copied straight from the
+pool (faults measured inside the pool, containment exact via the guard's bytes= token, windows 7/8); the
+fix 2c0491368c — an ancestor of the champion, merge-base verified [D]; windows 9/10, 0 faults in 12+12
+cold reads on the fixed binary. Two consequences:
+
+* §6.8's "the guarded boots ran clean, and the faulting boots had no guard" is wrong as written: windows
+  1, 4, 7 and 8 faulted WITH the guard armed. The clean guarded windows (9, 10) ran the fixed binary.
+  What is true is narrower: no window paired a fault with a maps snapshot.
+* A guarded boot did once produce the discriminating artifact (the lease_fill line with bytes=), but at a
+  known cost: 100k-315k guard lines per boot, read walls 210-294 s → 339-386 s, instrumentation effects
+  not excludable (journal, window 2).
+
+### 7.4 The blocker
+
+* Right and necessary core: nothing else records the ranges. The pool base is in NO boot line (the
+  "RAM pool store:" lines print sizes only) [M], so a maps sample is the only route to containment for
+  the 7 VAs.
+* Under-specified: the engine exits -6 moments after the ROCr abort, so a watcher reacting to the fault
+  line is too late. It must be the CONTINUOUS sampler that already exists and worked
+  (bench/fault-va/fault_maps_probe.py, 401 samples on 2026-11-26). "A snapshot at the fault" should say so.
+* Over-built: the guard is the expensive half with the worst record (equality cannot match a mid-blob
+  fault; caps hid hits; floods; timing perturbation). A passive sampler costs no dedicated window: the
+  fault recurs on its own under agent load (7 in one day), so arming the sampler plus a fault watcher on
+  the next natural boot takes the containment for free [D]. The maps time series is itself discriminating:
+  a fault VA inside the stable pool VMA = the window-7/8 class again (then read /proc/<pid>/environ for the
+  §7.2 gate); inside a VMA that appears and disappears across samples = a freed-buffer-under-copy; inside
+  no sampled VMA = an overrun or a range this tree does not own.
+* Missed discriminator: AMD_SERIALIZE_COPY=3 / AMD_SERIALIZE_KERNEL=3 (lifetime race vs deterministic bad
+  access) was the journal's planned next step and is absent here [D].
+* THP: closed twice over for the POOL (arm B with MADV_NOHUGEPAGE faulted 7x; §6.2) — but THP on non-pool
+  REGISTERED host ranges (any cudaHostRegister over malloc-backed, THP-eligible memory, e.g. the
+  RegionStream restore blocks, for which §6.3 cites no site) is closed by neither argument [S].
+* An un-engaged fact: notes.md records /mnt at 100% with truncated ring sidecars and "pair lost" exploding
+  from gen2 on. A truncated restore sidecar is a plausible mapping-size vs copy-size mismatch → a copy
+  running past a mapping end, which is exactly this signature; nothing in the record tests it [U].
+* §1's "not decode" overstates: notes.md has every death mid-decode of the dying request (token 698/714,
+  669/692, 88/108, 1670/1682) [M], and decode emits no per-fill lines, so "the last line is a chunk
+  summary" does not exclude a decode-side fill — the §7.2 path above all.
+
+### 7.5 Verdict
+
+The negative result is sound for the 2026-11-29 tuple, with the §7.2 exception named. The window IS worth
+spending, but not as designed: spend a passive maps-sampler window on the next natural boot (fault_maps_probe
+plus a fault watcher, no STRATA_PTR_GUARD, no perturbation); add the guard or AMD_SERIALIZE_COPY only if the
+maps series is inconclusive. Cheapest first readout: pool VMA membership of the fault VA, then
+/proc/<pid>/environ for STRATA_REFILL_STAGE_ALL on the faulting boot.
