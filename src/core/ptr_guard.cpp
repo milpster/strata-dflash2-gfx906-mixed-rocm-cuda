@@ -193,6 +193,16 @@ void ptr_guard_set_pool_range(const void* base, uint64_t bytes) noexcept {
     g_pool_base.store(static_cast<const char*>(base), std::memory_order_release);
 }
 
+bool ptr_guard_in_pool(const void* p) noexcept {
+    uintptr_t base = 0, offset = 0;
+    return in_pool(p, base, offset);   // never gated: the range is published at store open
+}
+
+uint64_t ptr_guard_pool_offset(const void* p) noexcept {
+    uintptr_t base = 0, offset = 0;
+    return in_pool(p, base, offset) ? (uint64_t) offset : 0;
+}
+
 void ptr_guard_check(const void* p, const char* where, const char* detail) {
     if (!ptr_guard_enabled()) return;
     uintptr_t base = 0, offset = 0;
