@@ -43,7 +43,7 @@ while the layout move buys us nothing we run (we serve the engine, not the app/T
 
 | option | verdict | why |
 |---|---|---|
-| (a) cherry-pick wanted themes onto our tree | [T] this campaign | 10 commits, all in disjoint regions of server.py/generate.cpp/build files; the generate.cpp seam blocks are NOT in the take-set (S3 keeps them ours); the server.py seam side arrives as tracked leg P0 from bc168f6c31 (base afb8 has no server.py seam) so S3 collisions are mechanical, not semantic |
+| (a) cherry-pick wanted themes onto our tree | [T] this campaign | 7 legs: 6 take commits + leg P0 (seam hunks), all in disjoint regions of server.py/generate.cpp/build files (the 3 dedupe pairs never land); the generate.cpp seam blocks are NOT in the take-set (S3 keeps them ours); the server.py seam side arrives as tracked leg P0 from bc168f6c31 (base afb8 has no server.py seam) so S3 collisions are mechanical, not semantic |
 | (b) full re-merge after moving to new layout | [S] | needs the rename wall + 423-file reconciliation + re-validation of the whole measured tuple to take ~2,667 commits of which we want 10. The layout move itself is deferred as a separate, operator-sized decision; if we ever take it, it is a tree move with NO semantic change, judged by byte-identical behavior, not a merge vehicle |
 | (c) stay divergent, port selectively | [T] standing posture | matches the promotion precedent: champion source + minimal hunks, never the unvalidated main delta (the failed 23:2x re-pin proved it) |
 
@@ -220,6 +220,7 @@ between subagent turns (AGENTS.md serving-lane rules), and only the parent stops
 | gfx906 slice? | yes: #6246 + test files, #4153; skip Windows #4691 and kpack #5060 |
 | hold/holdb? | advertise the union line, keep our keep semantics, enable nothing |
 | version bump? | no; stay 0.2.11 + backports |
+| base? [MUST-FIX1] | afb8a50553 (= the promoted pin's source, generate.cpp seam) + leg P0 hand-applies the seam's server.py hunks from bc168f6c31; option (ii) (base bc168f6c31) rejected — 815 non-docs delta incl. merge cdea737e41 needs its own gate |
 
 ---
 
