@@ -31,6 +31,7 @@ upstream-analysis-2026-11-30.md (phase 1).
   keep_on_stop, the stdin-STOP keep parse, the READY 'stop keep' line, per-request
   _keep_on_stop/_drained_tokens, the "STOP keep\n" send, the <|im_end|>+REASONING_CLOSE pin.
 
+
 ## Leg P0 — the seam server.py hunks (hand-apply, not a cherry-pick)
 
 | field | value |
@@ -100,6 +101,7 @@ gains AnswerRoomSeam beside the existing ReasoningCloseRetry/stop-keep tests (pl
   plain STOP) vs the pre-campaign binary — P0's closures are getattr-guarded no-ops when the
   continuation loop never fires [D].
 - R5b: P0's server.py is half the UNION file; the other half is legs 3-6 folded in.
+
 ## Leg 89ef8456aa — #7060 READY wait moves with slow disk (leg 4 in plan order)
 
 | field | value |
@@ -170,6 +172,7 @@ gains AnswerRoomSeam beside the existing ReasoningCloseRetry/stop-keep tests (pl
   the G3 logprob TSV must be byte-identical to the same-pack baseline [D]; G4 sanity row must pass
   on the boot, but the leg cannot change generation. Memory: _ready_signs adds one psutil
   io_counters() poll per 5 s during start only — no steady-state request-path cost [D].
+
 ## Leg cb275901bb — #5573 early-end STOP hits only its engine (leg 3 in plan order)
 
 | field | value |
@@ -251,6 +254,7 @@ contributes only the new test.)
   mid-request restart changes behavior (the intended fix).
 - Order dependency: cb275901bb must land AFTER P0 (P0 provides the finally pre-refactor + the test
   file). It has NO dependency on 89ef8456aa or 99b1b27b18.
+
 ## Leg 99b1b27b18 — #4759 stalled peer frees the handler (plan order 5; RUN IT BEFORE 89ef8456aa)
 
 | field | value |
@@ -297,6 +301,7 @@ at context-3 with no fuzz. This leg itself depends on no other leg.
   sets STRATA_PEER_STALL_S below 60. Behavior deltas off the default path: a peer whose single
   socket op stalls > 120 s is dropped (the fix's purpose); per-OP, not per-request.
 - No G2 surface (nothing in tests/terminal/setup touches these regions).
+
 ## Leg 33cfc83aa8 — #5924 fit_max_tokens never shortens below answer room (leg 6 in plan order)
 
 | field | value |
@@ -355,10 +360,12 @@ dialects incl. the Anthropic 'prompt is too long' prefix and the responses conte
 
 - G1: whole test_context_overflow.py green (new fit test + neighbors test_one_token_of_room_still_answers...
   /test_default_service_shortens_an_overshooting_budget — hunk #3 sits on their path); the seam
-PLACEHOLDER_SKIP
+  continuation tests (AnswerRoomSeam, RunAheadEngine) re-run to prove the pre-generation gate did
+  not disturb continuation re-issues.
 - G4 byte-identity: the sanity row leaves room >> floor, so hunk #3 is never entered => default path
   byte-identical [D]. G3: nothing on the compute path; TSV unchanged.
 - No G2 surface.
+
 ## Leg 6520778870 — #6246 gfx906 HIP-compat stream-priority names (gfx906 slice, plan order 1)
 
 | field | value |
@@ -405,6 +412,7 @@ dflash2.cpp/verify.cpp on the undeclared CUDA names; the compat-layer fix covers
   (the promoted 36c450bc… pin already carries these defines).
 - G2: python tools/test_gfx906_build_files.py (ours) green.
 - G1/G3/G4: no surface (build-time #defines only).
+
 ## Leg 3b8355b4b4 — #4153 MI50/MI60/Radeon VII recognised in setup (gfx906 slice, plan order 2)
 
 | field | value |
@@ -468,6 +476,37 @@ and keeping the two AMD lists honest for future backports. Upstream flags the te
 - G2: python tools/test_setup_amd.py green (incl. the amended test_rocm_index_per_family);
   pytest tests/terminal unchanged but in the same gate run.
 - No G1/G3/G4 surface (setup never runs on the serving lane); G0 unaffected (no CMake/engine file).
+
+## Execution rollup — order, dry-run verdict, porter action
+
+Land order (dependency-safe; differs from the plan's numeric order only by moving 99b1 before 89ef):
+
+    P0  ->  99b1b27b18  ->  89ef8456aa  ->  cb275901bb  ->  33cfc83aa8  ->  6520778870(verify)  ->  3b8355b4b4
+
+| leg | dry-run (git apply --check on carrier afb8) | action |
+|---|---|---|
+| P0 seam server.py | PASS (clean from the carrier) | apply the afb8..bc168 serve/ delta (4 files) |
+| 99b1b27b18 #4759 | PASS | git apply + commit -c |
+| 89ef8456aa #7060 | FAIL on raw afb8 (hunk #1 needs PEER_STALL_S); PASS after 99b1 | apply AFTER 99b1; drop the docs hunk |
+| cb275901bb #5573 | FAIL (both hunks, shape miss) | hand-union the proc0 guard + keep-payload (blk 3370); test hunk applies post-P0 |
+| 33cfc83aa8 #5924 | FAIL hunk #1 only (DS41 churn); #2/#3/test PASS | hand-insert fit_floor block; apply #2/#3/test; test_context_overflow.py byte-identical base |
+| 6520778870 #6246 | FAIL — ALREADY PRESENT at afb8 | VERIFY-ONLY: grep == 2 + G0 build; do NOT apply |
+| 3b8355b4b4 #4153 | FAIL hunks #1/#2 (our pre-gfx1032 lists); #3/test PASS | hand-union AMD_ARCHS/NAMES/CARDS; apply rocm_root + test hunks |
+
+Net: 4 legs apply mechanically (P0, 99b1, 89ef-after-99b1, + the mechanical hunks of 33cf/3b83),
+2 need hand-unions on named lines (cb27, 33cf-#1, 3b83-#1/2), 1 is verify-only (6520). No leg lands
+on a dead path; every FAIL above has a named root cause and a named hand action.
+
+Cross-cutting facts for the porter:
+- 4 of 6 server.py seams (P0, cb27, + the two context-3 survivors of 33cf) touch the request path
+  every prompt takes — plan V4-gap-2 byte-identity (G4 default path + G3 same-pack TSV) is the gate.
+- Only cb275901bb and 89ef8456aa sit in the plan's S3 collision blocks; cb27 = blk 3370 (union),
+  89ef = the blk 1341 neighborhood but never edits the capability parse (no S3.2 edit needed).
+- The campaign's server.py deliverable is the seam+fix UNION file (plan R5b); none of these legs
+  reach the live :8009 file on their own — engine-pin promotion never does [plan V3/MUST-FIX3].
+- All dry-runs ran in /tmp/opencode scratch worktrees at afb8a50553, read-only; nothing was applied
+  to the repo tree, no ref moved, no :8009 contact.
+
 
 
 
