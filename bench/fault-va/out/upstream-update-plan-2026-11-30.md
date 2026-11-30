@@ -118,7 +118,25 @@ The 43 upstream test-server class hunks (their tail region) are NOT taken; our t
 stop-keep tests) stays the seam's test home. Both test families run green in §4.
 
 ## 4. Validation regime
-(PENDING)
+
+The gates tonight were byte-identity and quality; the XDMA fault passed under every gate we ran — it needs
+SUSTAINED load to show (7 events, one every 10-50 min under growing-context agent traffic [M fault record §1]).
+The regime below adds the sustained leg and the memory trail so the same miss cannot repeat. All legs on
+:8009 per the standing port rule; stop and boot as separate invocations; kill logic only in on-disk scripts.
+
+| tier | what | gate | catches |
+|---|---|---|---|
+| G0 build | gfx906 build-906 with the AGENTS.md configure line (ROCm 6.1.0 userspace, never /opt/rocm 7.x; -DSTRATA_HIP_GFX906=ON -DCMAKE_HIP_ARCHITECTURES=gfx906, CMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++). Also 3080-helper (CUDA) side builds for any touched file | compiles; expected ldd: libhipblas.so.2 + libamdhip64.so.6 → /opt/rocm-6.1.0/lib, librocblas.so.4 → /home/srcds/rocm-gfx906-xnack/lib [AGENTS.md] | misbuild against /opt/rocm 7.x |
+| G1 unit — serve | serve/test_abort_sync.py; serve/test_server.py in full — ReasoningCloseRetry, ForcedToolChoice (the 5559 seam pin), stop-keep tests, and the new keep-capability round-trip test (S3) must pass | all green | seam regression at the STOP/READY/continuation sites |
+| G2 unit — rest | python -m pytest tests/terminal; the setup self-tests touching ported files (e.g. tools/test_setup_* for the #4153 setup change); npm test in apps/host; test_gfx906_build_files (with 6520778870) | all green | terminal/build-file regressions |
+| G3 quality — logprob TSV | tools/quant_quality.py run on the pin wrapper (LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib, HSA_OVERRIDE_GFX_VERSION=9.0.6 per bench/ab-v0210/quality/strata-gate-p0-20261129.sh pattern); compare TSV vs the standing refs: A.tsv (Q8_0 ref) and the current-XXS ref F1G-P1V-1.tsv; pattern per quality_night.sh | compare ≈ 0 vs the pre-campaign binary on the SAME pack — the campaign changes no compute path, so any logprob drift is a regression, not noise | byte/behavior drift in prompt/continuation paths (the #5924/continuation hunks) |
+| G4 sanity row | bench/fault-va/out/seam-promotion-2026-11-30/sanity_row_promotion.sh: dec144k cold then warm, tg cap 1024, sha-pinned corpus 65594503… and template 3a30fb46…, refuses unless serving engine sha == the new pin (port rule :8009) | cold+warm walls within the pin baseline band; identity asserts pass | perf/identity regression on the big-prompt cold read |
+| G5 cold-fill leg | one cold-fill 8-wide read bench leg vs the pin baseline (ab9_driver.py pattern so per-leg memory is recorded) | tps within band vs the recorded pin legs; same driver protocol, same-day window (sha-guarded ledger arbitrates) | expert-pool read-path regression |
+| G6 SUSTAINED load — NEW | ≥60 min of growing-context agent traffic (the profile that produced the 7 faults), on the candidate pin, while bench/fault-va/fault_maps_probe_passive.py (passive maps sampler, commit 8f2c365c8d) runs + an engine-log watcher grepping 'Memory access fault' (tr -d '\0' on elogs). NO STRATA_PTR_GUARD (perturbation, §7.4 of the fault record); AMD_SERIALIZE_COPY=3 only if the maps series is inconclusive | zero new XDMA faults over ≥60 min; AND the sampler produces ≥1 maps snapshot per fault if a fault recurs — i.e. the containment artifact the 7 events never had | the class every gate tonight missed: a lifetime race that only fires under sustained prefill/decode traffic |
+| G7 memory trail | every G4-G6 leg records max_rss_mib, min_avail_mib, max_swap_used_mib, per-card max_vram_mib (VmHWM via clear_refs reset — ab9_driver.py) [operator directive 2026-11-12] | no speed claim reported apart from its memory cost; boot-state confounds (swap residue, page cache, game) named in the record | RAM/VRAM regressions hidden behind a tps win |
+
+Order: G0-G3 CPU/prod-down; G4-G7 need the GPU window (the parent's). If G6 faults, the campaign stops:
+the fault record is read with the new containment data BEFORE any promotion, and conv_cache_ssd stays [D].
 
 ## 5. Rollout
 (PENDING)
