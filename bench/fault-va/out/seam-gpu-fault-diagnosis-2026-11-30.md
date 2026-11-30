@@ -355,3 +355,100 @@ prior probability after this review: (1) a Stager-ring or hand[] slot freed unde
 that vanishes between samples; (2) the restore-block registered range (§7.6) — a fault VA inside a
 malloc-backed, THP-eligible, `cudaHostRegister`ed block, with `AnonHugePages > 0` in its smaps; (3) the
 pool VMA — the window-7/8 class, which would immediately direct attention to the §7.2 gate on that boot.
+
+## 7. The passive sampler's capture (measured) and the code pass it triggered
+
+### 7.1 Capture #8, 19:13:08 — fault 8 is inside the pool VMA [M]
+
+| field | value |
+|---|---|
+| capture | bench/fault-va/out/fault-maps-passive-20261130/capture-20261130-191308.md |
+| time / engine | 19:13:08, pid 405885, supervisor generation 9 |
+| GPU node / VA | node-2, 0x7f524e9fb000 |
+| fault line | Memory access fault by GPU node-2 (Agent handle: 0x39ea8690) on address 0x7f524e9fb000. Reason: Page not present or supervisor privilege |
+| elog | engine-prod-champion-20261129.log, line 6546 (8th abort) |
+| containing VMA | 0x7f4ddc800000-0x7f55dc800000, 32768.00 MiB, rw-p, [anonymous] |
+| offset in VMA | 0x4721fb000 = 19,094,548,480 B = 17.78 GiB |
+| ring containment | 240 of 240 pre-fault snapshots, one distinct range/backing |
+| pre-fault smaps | Rss 33554432 kB, Locked 33554432 kB, AnonHugePages 33554432 kB, Swap 0, THPeligible 1 |
+| VmFlags | rd wr mr mw me lo ac sd (lo = locked; no nh flag) |
+
+Capture #9 at 19:13:15 is weaker evidence: the supervisor's generation went 9 -> 10 and the watcher saw
+no fault line in its read window (engine 1007500 attached, ring of 1 snapshot). It confirms the respawn,
+not a containment. [M]
+
+### 7.2 What the capture settles [D]
+
+1. NOT a use-after-free of the mapping: the 32 GiB VMA is present, with the same range and backing, in
+   every one of the 240 pre-fault snapshots.
+2. NOT kernel reclaim: the VMA is fully mlocked (Locked == Rss) and Swap is 0.
+3. NOT the disk-full sidecar candidate: 20 GiB was free at capture time.
+4. The pool IS covered by a GPU translation at the moment of fault. A read fault that reports
+   "Page not present" at a host VA inside this VMA means the GPU's page table had an entry for that VA
+   and the entry was not present. So a GPU-visible view of pool memory exists in this tuple.
+
+Point 4 retracts the CONCLUSION of section 6.2 of this record. Section 6.2 traced every consumer in code
+and showed each one tests pinned() && !transient() (which the pool adapter answers true and true, so the
+expert is staged). That code reading is still correct as a reading, and every one of those sites is still
+excluded. What is now refuted is the inference drawn from it - "therefore no GPU translation ever covers
+a pool page" - which the capture measures to be false. The unguarded seam is therefore one this audit
+did not enumerate, not one it enumerated and cleared.
+
+### 7.3 The zap audit, completed this pass [D]
+
+Every site in the champion tree that can make a page not-present for the GPU, and whether it can name
+pool memory:
+
+| site | what it does to the range | can it name pool memory |
+|---|---|---|
+| ram_pool.cpp PoolStateDeleter (:190) | munmap + munlock at final teardown only | no (teardown) |
+| ram_pool.cpp Pool::create (:956) | mlock the whole mapping, once | no (boot) |
+| expert_source.cpp release_pair (:7141-7240) | cudaHostUnregister the span, MADV_DONTNEED the interior, re-register remainders | no - needs ArenaExpertSource, gated on srcp == &arena_src |
+| expert_source.cpp refill_pair (:7031+) | unregister/re-register around a promote | no - same gate |
+| expert_source.cpp set_unfilled/drop (:6815) | MADV_DONTNEED the pair's interior pages | no - same gate |
+| expert_source.cpp drop_file_cache (:3876) | MADV_DONTNEED the file mapping | no - the file mapping, not the pool |
+| expert_source.cpp :4066/:4109/:7075/:7113/:7194 | cudaHostRegister of arena/complement spans | no - arena sources only |
+| generate.cpp pin_blobs (:501-520) | cudaHostRegister spans | no - pin_blobs_on() requires STRATA_ARENA_MMAP=1, unset in prod |
+| conversation_file.cpp RegionStream (:1780,:1876) | register/unregister its own 16 MiB aligned_alloc blocks | no - separate allocations, cannot overlap the pool |
+| conversation_file.cpp cudaHostUnregister (:1780) | after an event drain | no - same blocks |
+
+The pool subtree itself - ram_pool.cpp, pool_expert_store.cpp, pool_expert_cache.cpp,
+pool_expert_source_adapter.cpp - contains ZERO madvise, munmap, cudaHostRegister and
+cudaHostUnregister calls. Verified by grep over all four translation units. [D]
+
+So no engine code in the pooled tuple explicitly zaps pool memory, and no engine code registers it
+either: the pool's 32 GiB is an anonymous mmap that the engine never hands to a registration API. The
+GPU-visible view therefore comes from the copy path itself, not from a registration the engine keeps.
+That is the shape that matches the fault: a copy API invoked with a pool pointer, where the runtime maps
+the source for the transfer and then tears that mapping down, while another queued transfer still holds
+a translation into the same range.
+
+### 7.4 What this rules out for good [D]
+
+- THP collapse or split of the pool is NOT the mechanism, again and independently: the pre-fault smaps
+  is 100 percent AnonHugePages and the predecessor record (journal/fault-cause-2026-11-26.md:386) already
+  measured faults on boots whose pool VMA carried the nh flag with anonhuge_kb=0. A mechanism that is
+  present in one faulting boot and absent in another cannot be the cause. STRATA_POOL_NOHUGEPAGE stays
+  rejected as a fix.
+- NUMA balancing cannot be the invalidator on this box: /proc/sys/kernel/numa_balancing reads 0 and the
+  machine has a single NUMA node. [M]
+- The disk-full sidecar is excluded by 20 GiB free at the fault. [M]
+
+### 7.5 Still open [U]
+
+Which copy call is handed a pool pointer without staging is not yet pinned to one line. The candidates
+that survive the audit all share one shape: a batched or direct host-to-device copy whose source is
+resolved from the expert source at call time, with no pool test at the boundary. Two remain unread to
+the end:
+
+1. the adaptive tier's batched swap copy (generate.cpp:16571 and :25362, core::copy_blobs with a
+   gathered source vector and the copy_notes hand-off);
+2. the same tier's single copy in (generate.cpp:16805, cudaMemcpyAsync from b returned by a_from).
+
+Both are reachable only with the adaptive tier armed. [U]
+
+The fix does not need that identification to be correct, and that is why it is written the way it is:
+rather than gate one more call site, test the pool range AT the copy boundary, unconditionally, and
+stage whenever the source is pool memory. That removes the class for every present and future caller,
+including the two above, without depending on an environment variable and without touching a default
+that has been measured.
