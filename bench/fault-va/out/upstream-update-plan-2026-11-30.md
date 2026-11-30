@@ -414,3 +414,17 @@ FIX1 VERIFIED (P0 spec precision: should-fix), FIX2 VERIFIED (commit-syntax must
 FIX4 VERIFIED (R4 leftover must-fix; band citation should-fix). Two surviving MUST-FIX items, both
 one-line edits; three SHOULD-FIX precision items. Campaign design unchanged and sound.
 
+### Round-2 refinement (same session, post-draft checks)
+
+- FIX2 step (4) corrected form, for the record: `git commit -c <sha>` opens the editor with the
+  upstream message — append "ported from <sha> (path-rewritten)" and keep `git show`'s sha line;
+  or `git cherry-pick -x <sha>` BEFORE any path rewrite fails, then re-do the rewrite as a fixup.
+  Either satisfies the provenance rule; the plan should print one of them verbatim.
+- The P0 one-commit fact (010c03285c, 54+/1-) covers only server.py; the remaining 11/3 lines of
+  the server.py delta and all 3 test files come from other seam commits (3ca680891d tests, and the
+  seam-branch copy of ad986ec9ff's test_stop_closed_pipe.py). The 4-file 315+/7- framing is the
+  safer spec: it is exactly what git diff afb8a50553 fixer/answer-room-seam-20261129 -- serve/
+  produces [M], and it is reviewable as one artifact before it lands.
+- Confirmed no new must-fix beyond the two in the draft. Ready-for-go call: after the two one-line
+  MUST-FIX edits land (R4 guard text; the commit-syntax line), the plan is ready for the operator's
+  go/no-go — the campaign itself needs no further re-planning.
