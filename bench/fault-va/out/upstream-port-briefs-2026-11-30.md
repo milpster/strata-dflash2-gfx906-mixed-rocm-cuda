@@ -100,4 +100,76 @@ gains AnswerRoomSeam beside the existing ReasoningCloseRetry/stop-keep tests (pl
   plain STOP) vs the pre-campaign binary — P0's closures are getattr-guarded no-ops when the
   continuation loop never fires [D].
 - R5b: P0's server.py is half the UNION file; the other half is legs 3-6 folded in.
+## Leg 89ef8456aa — #7060 READY wait moves with slow disk (leg 4 in plan order)
+
+| field | value |
+|---|---|
+| upstream | 89ef8456aa 2026-11-24 "fix(serve): the engine's READY wait moves while the engine shows it is working, so a slow disk is not cut off at 15 minutes (#7060)" [M git show] |
+| files [M --stat] | terminal/serve/server.py +69/-4; terminal/serve/test_ready_deadline.py +170 (NEW); docs/DETAILS.md +3/-1 |
+| path rewrite [MUST-FIX2] | terminal/serve/server.py -> serve/server.py; terminal/serve/test_ready_deadline.py -> serve/test_ready_deadline.py (NEW in our tree [M plan table]); docs/DETAILS.md -> docs/DETAILS.md = OPTIONAL doc hunk, [D] skip per plan (our DETAILS.md carries our measured rows) |
+| lands in | serve/server.py (engine start/wait path) + new serve/test_ready_deadline.py |
+| expected collision [plan §2] | "COLLIDES — S3.2 READY parse region" — see dry-run: the measured failure is NOT the parse region |
+| validation [plan §4] | G1 (test_ready_deadline.py — the leg's own unit suite); G2 (pytest tests/terminal); G3/G4 unaffected on compute (start-only, no prompt/continuation change — see below) |
+| dry-run | FAIL at default context; PASS with ordering fix (99b1 first) or fuzz. Detail below. |
+
+### server.py logic deltas (4 hunks) [M git show -- terminal/serve/server.py]
+
+1. New constants + class after ENGINE_READY_S (~460 upstream): READY_CEILING_S=7200.0,
+   READY_POLL_S=5.0, and class ReadyDeadline(window_s, probe, now=time.monotonic, ceiling_s).
+   __init__: start=now(); deadline=start+window; hard=start+max(ceiling,4*window); seen=_look().
+   _look(): tuple(probe()) or None on any Exception. left(): look(); if counters grew
+   (any(c>s)) move deadline=min(now+window, hard) when later (sets .moved); return deadline-now.
+   elapsed(): now-start. Meaning: ENGINE_READY_S becomes "time without a sign of life", not total.
+2. StrataEngine.start READY loop (~887 upstream / 1315 our afb8): ready_deadline =
+   ReadyDeadline(ENGINE_READY_S, self._ready_signs) replaces time.monotonic()+ENGINE_READY_S;
+   left=ready_deadline.left(); ready_q.get(timeout=min(left, READY_POLL_S)) — the 5 s poll is what
+   re-evaluates the moving deadline. (Our afb8 line is 1315 'ready_deadline = ... time.monotonic()
+   + ENGINE_READY_S' [M].)
+3. Start-failure message (~970 upstream / 1396 our afb8): 'why' uses ready_window; when
+   ready_deadline.moved appends "of its last sign of life (it ran Ns in all)" + the
+   engine_ready_s / STRATA_ENGINE_READY_S hint sentence.
+4. New method _ready_signs() (~1236 upstream / 1610 our afb8, before _ready_pump): returns
+   (os.path.getsize(self.log_path), psutil.Process(self.proc.pid).io_counters().read_bytes),
+   each 0-guarded — the two counters ReadyDeadline polls.
+
+### Collision points vs the carrier (measured)
+
+- NO overlap with the seam. P0's can_keep parse ('self.can_keep = "keep" in f[2:]') sits at
+  server.py ~1342 in the READY capability parse; this leg's hunks are the READY WAIT MECHANICS
+  (start loop 1315, why-message 1396, _ready_signs 1610) — a different, earlier block. They do not
+  touch the parse line or blk 1341/1242. The plan's "S3.2 READY parse" collision label is
+  conservative: the real risk it guards (a strict-parser on the capability line) is untouched here
+  because 89ef never parses the READY capability tokens. So the S3.2 token-set union is exercised
+  by the P0/cb275901bb pair, NOT by this leg.
+- Intra-campaign ordering dependency (NEW, not in plan §2 order): hunk #1's trailing context is the
+  line 'PEER_STALL_S = _timeout_env("STRATA_PEER_STALL_S", 120.0)', which exists in the upstream
+  base (post-#4759) but NOT at afb8. PEER_STALL_S is introduced by leg 99b1b27b18. If legs run in
+  the plan's order (89ef #4 BEFORE 99b1 #5), hunk #1 cannot apply at context 3. Fix: land 99b1
+  before 89ef, or apply 89ef with patch -F2 (verified). Named in dry-run below.
+
+### Dry-run result [M]
+
+- git apply --check of the rewritten (serve/) patch on the carrier (raw afb8): FAIL, exit 1.
+- patch -p1 --dry-run -F0: Hunk #1 FAILED at 460 (missing PEER_STALL_S context); hunks #2/#3/#4
+  succeed at offsets +468/+467/+417 (the layout-move line shift); test_ready_deadline.py applies
+  clean. patch -F2 and -F3: all 4 hunks succeed (#1 with fuzz 2). git apply --check -C2: still FAIL
+  (the blank-line + PEER_STALL_S context mismatch survives context reduction).
+- Carrier + 99b1-server.py applied first (ordered scratch /tmp/opencode/port-briefs-order):
+  git apply --check EXIT 0, patch -F0 all hunks succeed at offsets +471/+470/+420. => RECOMMENDED
+  porter action: reorder so 99b1b27b18 lands before 89ef8456aa, then git apply --check is clean
+  with no fuzz. Do NOT rely on fuzz for the constant/class hunk (a fuzzed class insert near a
+  missing constant is exactly the "dead path" failure plan MUST-FIX2 step 5 warns about).
+
+### Validation specifics
+
+- G1: this leg's deliverable test serve/test_ready_deadline.py (fake-clock: silent / log-growth /
+  disk-reads / ceiling / failing-probe) lands as a NEW file and must run green; it is self-contained
+  (imports psutil optionally). No seam assertion in it — it does not gate the seam, only the timer.
+- G2: pytest tests/terminal must stay green (the leg is serve-side, so this is a no-regress check).
+- G3/G4: the leg changes only the engine START wait, not the prompt/continuation/compute path, so
+  the G3 logprob TSV must be byte-identical to the same-pack baseline [D]; G4 sanity row must pass
+  on the boot, but the leg cannot change generation. Memory: _ready_signs adds one psutil
+  io_counters() poll per 5 s during start only — no steady-state request-path cost [D].
+
+
 
