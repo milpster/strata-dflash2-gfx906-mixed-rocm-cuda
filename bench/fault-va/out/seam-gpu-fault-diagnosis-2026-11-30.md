@@ -526,3 +526,135 @@ engine can. That window is the parent's, on the operator's word. If it does recu
 candidate is a copy site outside the adaptive tier that also bypasses dma_from_host — the same test
 now answers that question directly, since ptr_guard_in_pool() can be checked at any boundary without
 arming an environment variable.
+
+## 9. Oracle review of the fix branch `fixer/pool-zap-vs-copy-20261130` (2026-11-30, read-only) — v1
+
+Read at the branch HEAD 70cabee25f and at the base afb8a50553, against the capture and this record.
+Scope: code + build artifacts only (no builds, no boots, no :8009, no test execution — read-only lane).
+Verdicts first: root cause CONFIRMED at the base; the fix is complete at every path a whole-tree sweep
+found, minimal, and race-free; ONE MUST-FIX decision (§9.3) before the window so its measurement is
+clean; tests cover the primitive, not the boundary; the build claim holds exactly. The window is worth
+spending once §9.3 is decided.
+
+### 9.1 Root cause — holds at the base [D]
+
+Verified line by line in the base tree (afb8a50553):
+
+* `a_from` (base, the `src.pinned(w.layer, w.in)` → `src.resident_blob(...)` pair, ~:16788): the pool
+  adapter answers `pinned()==true` for every pair, so a_from returns a raw POOL pointer for every
+  resident pair. Non-resident pairs take the exchange bounce buffer (`FileExpertSource::exchange_buffer`,
+  expert_source.cpp:4423 — engine-owned `xstage_`/`exchange_storage_`, outside the pool range).
+* `a_in_one` (base :16801-16812): `cudaMemcpyAsync(dst, b, ...)` — the pool pointer straight to the copy
+  engine. Both call sites route through it (`a_copy_in` :16823, `a_stage_in` → `w.from` :16843).* The batched sites (base, the `dma_mode != 0 && slot >= 0 && b != nullptr` batch branch, serve ~:16541
+  and the generate twin at ~:25365): `b` from `srcp->blob_stable()` (a pool loan) is pushed into `cp_src`
+  → `core::copy_blobs` → dma_batch.hpp:65 — on HIP a plain per-source `cudaMemcpyAsync` loop (the
+  `cudaMemcpyBatchAsync` branch compiles out under `STRATA_HIP_GFX906`).
+* `STRATA_REFILL_STAGE_ALL` gates only `ExpertCache::dma_from_host` (expert_cache.cpp:979) — it never
+  reached any of these sites.
+* The pool is never registered: my own grep of the pool subtree — ZERO `cudaHostRegister`;
+  `munmap` only in `PoolStateDeleter` (ram_pool.cpp:190, teardown); `MADV_NOHUGEPAGE` only under
+  `STRATA_POOL_NOHUGEPAGE` (ram_pool.cpp:256, absent in prod). A pool pointer handed to
+  `cudaMemcpyAsync` therefore rides the runtime's transient mapping of a userptr range — exactly the
+  fault shape capture #8 measured (stable, locked, resident VMA; XDMA read; PERMISSION).
+
+Independent corroboration [M]: the queued ring's own header comment (expert_cache.cpp:566-570) documents
+this exact fault class as ALREADY MEASURED on the refill path pre-11-26-fix: "on gfx906 the pool's host
+pages are not registered with the runtime, and a copy engine read of them faults with 'page not present'
+(measured: 1.78 MB into a 2.18 MB blob)". The 11-29/11-30 faults are the same class on a seam that fix
+never covered — the adaptive tier's own copy sites.
+
+### 9.2 Completeness — every pool-pointer consumer swept [D]
+
+Whole-tree sweep of every consumer that resolves a pointer from the expert source and could hand it to
+a copy engine:
+
+| consumer | status at the branch |
+|---|---|
+| serve adapt, batched :16543 → copy_blobs :16590 | guarded — a pool source never enters `cp_src`; it takes the staged single-copy path |
+| generate adapt, batched :25369 → copy_blobs :25387 | guarded, same rule |
+| `a_in_one` :16821 (both callers) | routed through `dma_from_host`, which stages pool sources always |
+| `ExpertCache::fill_slot` (expert_cache.cpp:965), generate.cpp:11645, peer_experts.cpp:382 | all through the fixed `dma_from_host` |
+| decode PCIe share (expert_source.cpp:5187) | `(pinned && !transient)` — pool answers transient=true → `nullptr`; inert by structure |
+| prefill walks (4158/6360/6394/7979/8046/8175) | `transient()==true` → the Stager's CPU memcpy into its `cudaHostAlloc` ring; no pool DMA |
+| `fill_slot_queued_staged` (17662/21027/24730) and `fill_slot_blocking` (9561/9745) | staged ring / blocking sync copy; boot-and-refill paths, not the fault signature |
+| ds4_model.cu:4591 | its own `os::anon_alloc` RAM tier, `cudaHostRegister`ed under `DS4_COPY_PIN` — NOT the managed pool; the store blob is CPU-copied into staging; the DSV41 flow is not the prod model's path; out of tuple |
+| helper IPC / fallback (expert_helper_fallback.cpp:96) | CPU-only blob reads into jobs |
+| `ExpertSource::copy_blobs` callers | CPU-side copies into destination buffers, not GPU DMA |
+| STRATA_EXPERT_NIBBLE paths | not in the prod env tuple [M]; not examined in depth [S] |
+
+⇒ **No remaining racing path in the prod tuple.** The boundary design (the in-pool test inside
+`dma_from_host` + the two batched-site exclusions) also converts the §7.2/§7.6 env-gate exposure into
+structure: a future tuple that drops `STRATA_REFILL_STAGE_ALL` no longer silently re-arms the direct
+pool copy on the hit-admit fill. That closes the config-regression risk this record's §7.2 named.
+
+### 9.3 MUST-FIX-1 (decide before the window): `a_in_one` stages ALL sources under the prod gate [D]
+
+`dma_from_host`'s stage test is `stage_all || ptr_guard_in_pool(host_src)` (expert_cache.cpp:988).
+`a_in_one` (:16821-16832) calls `dma_from_host` DIRECTLY — not through `adapt_copy_h2d_pool_safe`'s
+`in_pool` short-circuit. The prod tuple sets `STRATA_REFILL_STAGE_ALL=1`
+(prod-config-champion-20261129.json:108), so on the PROD tuple every `a_in_one` copy now stages through
+the pinned queued ring — including NON-pool sources: a_from's exchange bounce buffers (the non-resident
+pairs). Pre-fix, `a_in_one` did a raw `cudaMemcpyAsync` for every source regardless of the gate.
+
+Consequences: +1 CPU memcpy per adaptive copy-in; ring slot occupancy (depth 8 default,
+`STRATA_REFILL_RING` 1-64); a possible blocking `cudaEventSynchronize` on the job thread when the ring
+wraps. Not a correctness bug — the ring is the path the 11-26 fix validated (windows 9/10 clean) — but
+the record's §8.2 "The default path is unchanged for every non-pool source" and the code comment at
+:16823-25 ("For every other source this is exactly the cudaMemcpyAsync it replaced") are true only of
+the DEFAULT env, not of the gate-armed prod tuple. A tps delta in the validation window would conflate
+the pool fix with this mechanism change.
+
+Decide one before the window:
+(a) narrow `a_in_one` to pool-only staging — `if (!ptr_guard_in_pool(b))` raw `cudaMemcpyAsync`, else
+`dma_from_host`; one line, strictly narrower, the A/B then measures ONLY the pool fix — RECOMMENDED; or
+(b) keep as-is, amend §8.2 and the code comment to name the deviation, and accept the conflated
+measurement. Either way the claim text must stop overstating.
+
+### 9.4 Races — none found [D]
+
+* `queued_ring_take` (expert_cache.cpp:631-674): reserve under the mutex, wait OUTSIDE it on the slot's
+  recorded event, re-validate after. `queued_ring_record` takes the mutex, so the wait cannot deadlock
+  against it. The event is GPU progress; the copies it waits for were queued by the same serial loop.
+* Ring full → `cudaEventSynchronize` blocks the job thread: a throughput cost, not a deadlock.
+* `ensure_queued_ring` fails closed on a grow while a slot is reserved or in flight (the F2 comment).
+* `in_pool()` (ptr_guard.cpp:41-56): acquire-load of base + relaxed-load of bytes, set once at store
+  open before serving threads (size first, base released — a reader that sees the base sees its size);
+  the only tear window is before open, when no copies run. Benign.
+* Ordering at the batched site: staged copies issue inline during the loop on the SAME stream as the
+  later batch; issuing copies inline-during-the-loop is the pre-existing `dma_mode == 0` fallback's own
+  shape, not a new pattern. `a_in_one` issues on `h.stream` as before. `a_back`'s D2H writes the
+  exchange buffer, not a pool source.
+* The pool loan at the batched site: the CPU memcpy into the ring runs synchronously INSIDE
+  `dma_from_host`, before `note_async_read` records the loan's release — the loan is held longer than
+  needed. Conservative, not racy.
+* Poison discipline: a failed event record or failed wait permanently poisons the slot; fail-loud, no
+  silent reuse.
+
+### 9.5 Tests — cover the primitive, not the boundary [D]
+
+The 9 checks (pool_expert_store_test) unit-test the always-on query: `host_range` publication, first and
+last pool byte in, one past the end out, stack/null out, offsets 0/4096/outside-0 — with no
+`STRATA_PTR_GUARD` set. No check feeds a pool pointer through a copy boundary: `dma_from_host`'s stage
+branch, the batched exclusions and `a_in_one`'s routing are verified by code reading only (a GPU-free
+boundary test would need a runtime). Acceptable for the fixer lane; the validation window IS the
+boundary's test. The 6/6 targets, 202-checks pass is fixer-reported [M-from-report]; not re-run here
+(read-only discipline).
+
+### 9.6 Build — claim holds [M]
+
+* `build-poolfix/strata` exists (48.9M); sha256
+  `be9116a3420ee594d29e4695de55912669010c77a623e04e8eb2110c2a3f7240` — exact match.
+* NEEDED sonames: `libhipblas.so.2`, `libamdhip64.so.6` — the correct gfx906 set, not the 7.x misbuild.
+* ldd WITH the documented env (`LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib`):
+  hipblas/amdhip64 → `/opt/rocm-6.1.0/lib`; rocblas → `/home/srcds/rocm-gfx906-xnack/lib` — identical
+  to the known-good build-906. As claimed.
+* Trap named: ldd WITHOUT the env resolves all three to `/opt/rocm-6.4.4` (the loader's default). The
+  binary is fine; the env is load-bearing. Prod boots with `lib_dirs`, so no action needed.
+
+### 9.7 Verdict
+
+Root cause confirmed; the fix is complete against this sweep, minimal, and race-free, with one
+MUST-FIX decision (§9.3) to make BEFORE the window so the tps readout is attributable. Tests and build
+as claimed (test run fixer-reported). **The window is worth spending** once §9.3 is decided — on the
+natural-boot regime §7.5 already priced (passive sampler on, no STRATA_PTR_GUARD): fault recurrence is
+the discriminator, clean tps the second readout.
