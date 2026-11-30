@@ -79,7 +79,43 @@ cherry-pick campaign with its own gates.
 | serve/test_server.py | no port lands here directly; but the S3 collision resolutions need new union tests — added by hand in our tail region (ReasoningCloseRetry/stop-keep neighborhood), never by taking upstream's class hunks |
 
 ## 3. Collision resolutions, pre-decided
-(PENDING)
+
+Standing rule: our seam semantics WIN the meaning; upstream wins the mechanism where it is orthogonal.
+Seam symbols that must survive every port (verified present on the carrier): take_drained_tokens,
+can_keep, stop_keep, keep_on_stop, the stdin-STOP keep parse, the READY 'stop keep' line, the
+per-request _keep_on_stop/_drained_tokens, the "STOP keep\n" send, and the exact
+<|im_end|>+REASONING_CLOSE continuation pin in test_server.py.
+
+Phase-1 block ids are trial-merge block numbers (origin/main x carrier). "Ours"/"theirs" = carrier/upstream.
+
+### generate.cpp — 3 seam points
+
+| blk | ours | theirs | resolution [pre-decided] |
+|---|---|---|---|
+| 19927 stdin STOP reader | stop_keep.store(l.find("keep",5)) (+ g_prompt_stop_r… same line) | stop_req.store(true) | UNION: keep their stop_req.store(true) as the unconditional stop signal; ADD our stop_keep.store(l.find("keep",5) != …) beside it. Merged region: on a stdin STOP line, always set stop_req, additionally set stop_keep iff the line carries the keep token. Upstream keeps plain STOP working; our "STOP keep" carries keep. |
+| 20235 READY printf | "READY … stop keep" | "READY … stop hold holdb" | Capability-line union: emit "READY %lld stop keep hold holdb" — one line advertising every capability either side parses. Requires BOTH parsers to tolerate unknown trailing tokens (theirs parses hold/holdb, ours parses keep); verify at port time that neither parser is strict about the token list, else make the parsers permissive first [U]. Same on server.py side (blk 1341). |
+| 22581 request-start reset | stop_keep.store(false) | (no such line; their reset is stop_req only) | Keep both resets: their stop_req reset + our stop_keep.store(false). Additive, no semantic conflict. |
+| 19773/19781, 28511/28517 | in_shared stop_keep decl; keep print stop_keep.load() && produced_n > 0 && live_ok | — | DISJOINT per phase 1 — auto-merge, no action; re-check they auto-merged after each port leg. |
+
+### serve/server.py — 5 collision points
+
+| blk | ours | theirs | resolution [pre-decided] |
+|---|---|---|---|
+| 1242 | self.can_keep | can_hold / can_hold_batch | COEXIST as two flags: self.can_keep (ours, seam: keep the KV/cache across a STOP) and their can_hold/can_hold_batch (upstream: hold a request's slot for a batch). Different meanings of the same word — do NOT merge them. Set from the READY capability line: can_keep iff "keep", can_hold iff "hold". |
+| 1341 READY parse | keep token | hold/holdb tokens | Token-set parse: parse the READY line into a capability SET {stop, keep, hold, holdb} and set each flag from set membership, instead of either positional parse. One merged parser serves both. |
+| 3217 | per-request _keep_on_stop / _drained_tokens | batch branch | COEXIST: our per-request state machine stays; their batch branch is a separate code path keyed on can_hold_batch. Union hunk keeps both branches, ours first (seam path unchanged when no batch hold is active). |
+| 3370 STOP send | send = "STOP keep\n" | #5573 if proc is not proc0: proc=None | UNION at the same send site: first apply their proc0 guard (never STOP an engine that already replaced ours — cb275901bb), then send our "STOP keep\n" instead of "STOP\n". Order matters: the guard picks the target, the payload carries keep. This is why cb275901bb is IN the take list: it hardens our exact send site. |
+| 6911 thinking/continuation | our continuation re-issue + drained-token accounting | their continuation/thinking churn | Ours wins the region; port 33cfc83aa8 (#5924) as a surgical hunk into it, reviewed line by line, not a region take. take_drained_tokens accounting must still hold after the hunk — the new tests in §4 gate this. |
+
+### serve/test_server.py — 2 collision points
+
+| blk | ours | theirs | resolution [pre-decided] |
+|---|---|---|---|
+| 27 imports | +REASONING_WRAP_UP | +Vision… | Union import line: keep both additions. |
+| 5559 | ForcedToolChoice assert expects …</think>\n\n<tool_call> with <|im_end|> per the seam contract (the exact <|im_end|>+REASONING_CLOSE pin) | same assert without the pin | OURS WINS the assert: the seam contract defines the wire bytes; upstream's expectation is the pre-seam string. If upstream later renames the marker, our pin follows with the rename — never silently drops. New union test: assert keep-capability round-trip (READY advertises keep → server sets can_keep → STOP carries keep → drained tokens preserved) — hand-written, added to our tail region beside ReasoningCloseRetry. |
+
+The 43 upstream test-server class hunks (their tail region) are NOT taken; our tail (ReasoningCloseRetry,
+stop-keep tests) stays the seam's test home. Both test families run green in §4.
 
 ## 4. Validation regime
 (PENDING)
