@@ -452,3 +452,77 @@ rather than gate one more call site, test the pool range AT the copy boundary, u
 stage whenever the source is pool memory. That removes the class for every present and future caller,
 including the two above, without depending on an environment variable and without touching a default
 that has been measured.
+
+## 8. Root cause pinned, and the fix (2026-11-30, second pass) [Zap: NONE — the crash is a copy, not a zap]
+
+### 8.1 The named path
+
+The fault is NOT a zap racing a copy. It is a copy issued from memory that has no registration the
+engine keeps:
+
+| step | file : line | what it does |
+|---|---|---|
+| 1 | generate.cpp:16787 (a_from) | `if (src.pinned(...)) if (const uint8_t* b = src.resident_blob(...)) return b;` — the pool adapter answers pinned() == true for every pair, so this returns a POOL pointer |
+| 2 | generate.cpp:16806 (a_in_one) | `cudaMemcpyAsync(h.cache->device_slot(w.slot), b, ..., cudaMemcpyHostToDevice, h.stream)` — hands that pool pointer straight to the copy engine |
+| 3 | generate.cpp:16543 / :25369 (batched) | `cp_src.push_back(b)` then core::copy_blobs |
+| 4 | include/strata/core/dma_batch.hpp:65 (copy_blobs) | `cudaMemcpyAsync(dst[i], src[i], bytes[i], cudaMemcpyHostToDevice, st)` — src[i] is the same pool pointer |
+
+STRATA_REFILL_STAGE_ALL does not gate any of these: it only reaches ExpertCache::dma_from_host
+(expert_cache.cpp:979), and the adaptive tier calls cudaMemcpyAsync / copy_blobs directly, around
+that seam. The adaptive tier IS armed in prod ("usage 22.2 / 7.9 / 13.4 swaps per window" in the
+champion elog) via --expert-profile.
+
+Why this matches the capture exactly: the pool's 32 GiB is an anonymous mmap (ram_pool.cpp:236) that
+the engine NEVER registers — the pool subtree has zero cudaHostRegister (section 7.3). A copy queued
+from it therefore depends on the runtime's transient mapping of a userptr range. When a second queued
+transfer still holds a translation into that range as the transient mapping is torn down, the GPU takes
+an mmhub0 PERMISSION fault ("Page not present or supervisor privilege") at a host VA the CPU still holds
+fully resident, locked and THP-backed — which is precisely what capture #8 measured (Rss == Locked ==
+AnonHugePages == 33554432 kB, Swap 0, VMA present in all 240 snapshots).
+
+So: no engine zap exists to name (section 7.3), and the operator's three zap candidates are all
+correctly excluded. The unguarded seam was a COPY, not a zap.
+
+### 8.2 The fix, and why it is at the boundary
+
+Gating one more call site would leave the class open for the next caller. Instead the pool range is
+tested AT the copy, unconditionally:
+
+1. ptr_guard.cpp:196 `ptr_guard_in_pool()` / `:201 ptr_guard_pool_offset()` — always-on query over the
+   range PoolExpertStore::open() publishes (pool_expert_store.cpp:157). Two relaxed loads and a compare;
+   no dependency on STRATA_PTR_GUARD.
+2. expert_cache.cpp:989 `const bool stage = stage_all || ptr_guard_in_pool(host_src);` — dma_from_host
+   stages any pool-sourced copy through the pinned queued ring, whatever the environment says.
+3. generate.cpp:503 `adapt_copy_h2d_pool_safe()` — the adaptive tier's copy-in goes through
+   dma_from_host when the source is pool memory, and through the unchanged path otherwise.
+4. generate.cpp:16543 / :25369 — a pool source never enters the batch (copy_blobs would hand it to the
+   copy engine); it takes the staged single-copy path. Every other source batches exactly as before.
+
+The default path is unchanged for every non-pool source: same call, same stream, same ordering. A pool
+source keeps its bytes alive across the DMA by the same note_async_read / queued_ring_record discipline
+the refill paths already use.
+
+### 8.3 Validation run [M]
+
+| item | result |
+|---|---|
+| build | build-poolfix, Release, gfx906, ROCm 6.1.0 userspace; configure needs `-DCMAKE_HIP_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15` (host GCC 16 headers break clang-17's HIP probe) |
+| target | `ninja strata` exit 0; warnings only (pre-existing unused-result on HIP) |
+| sha256 | be9116a3420ee594d29e4695de55912669010c77a623e04e8eb2110c2a3f7240 |
+| ldd (documented runtime env) | libhipblas.so.2 + libamdhip64.so.6 -> /opt/rocm-6.1.0/lib; librocblas.so.4 -> /home/srcds/rocm-gfx906-xnack/lib — identical resolution to the known-good build-906 |
+| tests | ram_pool_test_mock, ram_pool_test_real_mock, ram_pool_nonlinux_probe, pool_expert_cache_test, pool_expert_store_test, pool_expert_source_adapter_test: 6/6 passed |
+| new checks | pool_expert_store_test 202 checks, 0 failures, 9 of them the new ptr_guard query (first/last pool byte, one past the end, stack, null, offsets) |
+| NOT run | no boot, no GPU, no :8009 traffic — the fix is code + build only, per the fixer lane |
+
+Two pre-existing CUDA-only test targets (dflash_head_bf16_test, dflash_tap_collect_test) fail to
+compile in a HIP configuration for missing cuda* names. They are unrelated to this diff and were not
+touched.
+
+### 8.4 What this does not prove [U]
+
+The fix removes the pool pointer from every copy engine in the adaptive tier and at ExpertCache's H2D
+seam. It does not by itself prove the fault cannot recur: only a sustained agent load on a booted
+engine can. That window is the parent's, on the operator's word. If it does recur, the remaining
+candidate is a copy site outside the adaptive tier that also bypasses dma_from_host — the same test
+now answers that question directly, since ptr_guard_in_pool() can be checked at any boundary without
+arming an environment variable.
