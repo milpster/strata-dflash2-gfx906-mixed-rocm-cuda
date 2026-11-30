@@ -355,11 +355,58 @@ dialects incl. the Anthropic 'prompt is too long' prefix and the responses conte
 
 - G1: whole test_context_overflow.py green (new fit test + neighbors test_one_token_of_room_still_answers...
   /test_default_service_shortens_an_overshooting_budget — hunk #3 sits on their path); the seam
-  continuation tests (AnswerRoomSeam, RunAheadEngine) re-run to prove the pre-generation gate did
-  not disturb continuation re-issues.
+PLACEHOLDER_SKIP
 - G4 byte-identity: the sanity row leaves room >> floor, so hunk #3 is never entered => default path
   byte-identical [D]. G3: nothing on the compute path; TSV unchanged.
 - No G2 surface.
+## Leg 6520778870 — #6246 gfx906 HIP-compat stream-priority names (gfx906 slice, plan order 1)
+
+| field | value |
+|---|---|
+| upstream | 6520778870 2026-11-19 "gfx906 build: the HIP compat layer maps the two stream-priority CUDA names (#6246, also #5233, #3986, #4766)" [M git show] |
+| files [M --stat] | engine/include/strata/platform/hip_compat/strata_hip.h +2/-0 |
+| path rewrite [MUST-FIX2] | engine/include/strata/platform/hip_compat/strata_hip.h -> include/strata/platform/hip_compat/strata_hip.h (exists at afb8 [M]) |
+| lands in | include/strata/platform/hip_compat/strata_hip.h (the cuda->hip #define blocks) |
+| expected collision [plan §2] | "none (our tree has no upstream HIP-compat churn)" — MEASURED: no upstream churn in our copy, but OUR OWN copy already contains this exact fix (below) |
+| validation [plan §4] | G0 (the build IS the gate: dflash2.cpp/verify.cpp/mtp.cpp compile against the compat header); G2 test_gfx906_build_files; G1/G3/G4: zero surface |
+| dry-run | FAIL at git apply --check (exit 1) — and this is the CORRECT outcome: the change is ALREADY PRESENT at the carrier. Port = verify-only, NEVER force. |
+
+### Logic delta [M git show]
+
+Two object-like macros in the compat header's device/stream groups:
++#define cudaDeviceGetStreamPriorityRange hipDeviceGetStreamPriorityRange (peer-access group)
+and +define cudaStreamCreateWithPriority hipStreamCreateWithPriority (stream-create group).
+Reason [M commit msg]: the gfx906 source build (-DSTRATA_HIP_GFX906=ON) died in
+dflash2.cpp/verify.cpp on the undeclared CUDA names; the compat-layer fix covers all callers
+(mtp.cpp too), unlike the #5233/#3986/#4766 variants that patched one file.
+
+### Why this leg is ALREADY-PRESENT at the carrier — do not apply [M]
+
+- Both defines exist at afb8 in include/strata/platform/hip_compat/strata_hip.h, lines 158-159,
+  with our comment citing the hip_4.2 exports — added on our lineage via 10715d856d ("gfx906
+  (HIP wave64) builds again: ... cuBLAS calls the compat layer does not map") [M]. Occurrence
+  count of the two mappings: ours 2 = upstream-tip 2 (nothing missing, nothing extra) [M grep -c].
+- Dry-run measured: git apply --check (paths rewritten) EXIT 1. patch -F0: Hunk #1 "succeeds at
+  120" ONLY because our placement differs (line 159, not inside the peer-access group) — applying
+  would create a DUPLICATE #define; Hunk #2 FAILED (our define at 158 breaks upstream's expected
+  adjacency). Forcing is exactly the dead-path/shadow failure plan MUST-FIX2 step 5 exists to catch.
+- Porter action: SKIP apply; run the equivalence gate instead —
+  grep -c 'hipStreamCreateWithPriority\|hipDeviceGetStreamPriorityRange' over the two #defines == 2,
+  and the G0 build compiles the three callers. Record "already present via 10715d856d" as the leg result.
+- test_gfx906_build_files [plan: "take with 6246"]: the file EXISTS at afb8
+  (tools/test_gfx906_build_files.py [M ls-tree]) and OUR copy already asserts the exact mapping at
+  its line 93 [M]. Upstream-tip's variant diverges 16+/77- vs ours [M diff] — its new checks target
+  the post-0.2.16 tree we lack (engine/cmake/*.cmake split, strata_pf_own macro, MMQ-out-of-tree)
+  and do NOT port onto our layout. Do NOT take upstream's file; run OURS as the G2 gate.
+
+### Validation specifics
+
+- G0: nothing to land — the gate re-proves current truth: the candidate gfx906 build compiles
+  (the promoted 36c450bc… pin already carries these defines).
+- G2: python tools/test_gfx906_build_files.py (ours) green.
+- G1/G3/G4: no surface (build-time #defines only).
+
+
 
 
 
