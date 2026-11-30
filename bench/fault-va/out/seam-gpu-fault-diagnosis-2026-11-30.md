@@ -104,3 +104,95 @@ Remains: pin the faulting buffer among the remaining mid-request pinned-buffer f
 
 Blocker: none that needs help. The next step is a bounded code read (stream ordering around those five
 sites), which I am doing now.
+
+
+## 6. Completed audit (this pass) — what is exonerated, and what is left
+
+### 6.1 Correction to §2/§3 of this record
+
+Prod's expert source is **`PoolExpertSourceAdapter`** (`generate.cpp:8685`: `srcp = ram_budget_managed ? &*managed_adapter : &src`),
+with `FileExpertSource` underneath as the store's file reader. Two earlier candidates are **retracted**:
+
+* **Zero-copy page-cached experts are not active.** The prod boot line reads
+  `file tier (experts.bin): io prefetch stays off by default here`, so `linux_file_defaults()` is false and
+  `d.cold_mode = 0` (`expert_source.cpp:5091`). The GPU never computes from the mapping in this tuple. [M]
+* **The Stager ring fallback (`pageable[i]`) is not the source.** No boot line reports a refused
+  `cudaHostAlloc`, and §3 already shows slot reuse is event-guarded. [D]
+
+### 6.2 The pool is never a DMA source — THP on the pool cannot be the mechanism
+
+`PoolExpertSourceAdapter` answers `transient()==true` for every pair (`pool_expert_source_adapter.hpp:94`) and
+`pinned()==true` for every pair (`:148`). Every consumer that hands a pointer to a copy engine tests both:
+* prefill streamed walk — `prefill.cpp:4158` `if (m.src->transient(l,e))` → Stager job; `4217/4326/4381` (`en.job < 0`,
+  DMA from `en.blob`) are unreachable.
+* prefill per-layer walk — `6360/6394/8175`: `pinned(l,e) && !transient(l,e)` is false → `stage_one`'s direct-arena
+  branch (`6399/8179`) takes the Stager path instead.
+* decode PCIe share — `expert_source.cpp:5187`: `src = (pinned && !transient) ? blob(...) : nullptr` → `nullptr`, so
+  `Verifier::fetch_dma` (`verify.cpp:3775`) receives `n == 0` and only raises the flag.
+* lent-slot refill — `generate.cpp:20957`/`21004`: the source pointer feeds `fill_slot_queued_staged`, which stages
+  into the cache's pinned queued ring (`expert_cache.cpp:1044`, `STRATA_REFILL_STAGE_ALL=1` in prod) before any DMA.
+
+⇒ No GPU translation ever covers a pool page in this tuple, so **pool THP collapse/split cannot produce these faults**.
+This independently confirms the prior record's rejection (`journal/fault-cause-2026-11-26.md:386`) and closes that line
+rather than reopening it. [D]
+
+### 6.3 Every remaining H2D source is pinned or ringed
+
+| source | allocation | guard |
+|---|---|---|
+| `Stager::buf[]` | `cudaHostAlloc` | per-slot `dma_done` event (`prefill.cpp:791-800`) |
+| `ple_emb_host[2]` | `cudaHostAlloc` | `ple_copied` event; next gather waits it (`3986`) |
+| `hand[2]` / `hand_in_` | `cudaHostAlloc` | `hand_ev`/`hand_done` |
+| `cpu_rows`/`cpu_ones`/`cpu_x`/`grp_host` | `cudaHostAlloc` | `cudaFreeHost` on the same stream order |
+| `up_ring`/`steps_up`/`tok_up` | `PinnedRing` (`pinned_ring.hpp`) | one event per slot |
+| `RegionStream` restore blocks | `cudaHostRegister` | per-block + per-device events, wait before refill |
+| `ExpertCache` fills | pinned queued ring | `queued_ring_record` per slot |
+
+### 6.4 What is left [U]
+
+Two possibilities survive, and static analysis cannot separate them:
+
+1. **Driver-level invalidation of a correctly pinned range.** `ram_pool.cpp:245` states the pool is a KFD userptr
+   range and that amdgpu invalidates the GPU queues' view when the CPU page tables under it change. §6.2 shows no
+   translation covers the pool, so the equivalent question is now whether any *other* large host range the engine
+   registers (`complement_host_`, `xstage_`, `RegionStream` blocks) can be re-registered or page-advised while a
+   copy is queued. All are event-ordered in code, but ordering is only as good as the event actually being recorded
+   on the stream the copy ran on.
+2. **A pinned buffer freed while a copy is queued on a stream `Prefill::release()` does not drain.** `release()`
+   synchronizes `hp_cs`, `cs`, `copy`, `kv_copy`, `ple_copy` (`1490-1536`) and then frees. The pipelined
+   chunk hand-off runs the next stage on `hand_worker`/`std::async`, whose copies read `hand[b]` on the *next*
+   stage's streams; nothing in `release()` drains those. Every fault lands exactly at that boundary (last chunk of a
+   prefill, §1).
+
+**Named blocker (needs the parent's GPU window; this lane does no boots):** one faulting boot with
+`STRATA_PTR_GUARD=1` plus a `/proc/<pid>/maps` snapshot taken at the fault, so the 7 fault VAs can be tested for
+membership in `hand[]`, the Stager ring, `complement_host_` and the pool. Every earlier window had the guard on but
+no fault, or a fault with no guard — the containment has never been measured for these VAs. Without it, any fix here is
+a guess, and the pool-THP fix in particular would re-apply a mitigation already rejected on measurement.
+
+### 6.5 Candidate 2 is closed as well
+
+The pipeline does drain before any free: `Prefill::drain_pipeline` (`prefill.cpp:8879`) waits `next_run_.get()`
+(and recurses into the next stage), and a stage's `run_impl` synchronizes `cs` **and** `m.copy` before it returns
+(`prefill.cpp:8844-8851`). `hand_in_` is cleared on reset (`:7734`). So `hand[b]` cannot be freed under a queued copy,
+and `release()`'s stream list is sufficient because the chain is already joined.
+
+### 6.6 Conclusion of the static pass
+
+Every host-to-device source in the prod tuple has now been traced to a pinned, ringed or event-ordered allocation, and
+every free that could race a copy has been shown to follow a sync. **Static analysis does not yield a culprit, and no
+fix is justified from code alone.** What is proven:
+
+* the pool is not DMA-sourced (§6.2), so THP on the pool is not the mechanism, and `STRATA_POOL_NOHUGEPAGE` must not be
+  re-proposed as a fix. It was rejected on measurement at `journal/fault-cause-2026-11-26.md:386`, and §6.2 now shows
+  no GPU translation ever covers the pool in this tuple;
+* owner-pointer confusion is excluded for every PCIe/decode fetch (`expert_source.cpp:5187` returns `nullptr` for the
+  managed pool);
+* the prefill-to-decode boundary is drained (§6.5), so the fault is not a free-while-queued defect on `hand[]`.
+
+That leaves a driver-level invalidation of a range the engine believes is pinned, or a buffer whose provenance is not
+visible in this tree. Two components remain unaudited line by line: the helper IPC path and `dflash_runtime`.
+
+**The one measurement that would separate these** is a faulting boot with `STRATA_PTR_GUARD=1` plus a
+`/proc/<pid>/maps` snapshot at the fault, so the 7 fault VAs can be tested for membership in `hand[]`, the Stager ring,
+`complement_host_` and the pool. That needs a GPU run and belongs to the parent's window.
