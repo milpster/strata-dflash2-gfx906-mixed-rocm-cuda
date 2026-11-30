@@ -20,8 +20,9 @@ seam-gpu-fault-diagnosis-2026-11-30.md. Tags: [M] measured/read from an artifact
 ## 1. Scope decision per MATTERS theme
 
 Verdicts: [T] take, [D] defer, [S] skip. Conservative default: our prod tuple works and is measured;
-every byte taken must pay for itself. Counts: [T] 2, [D] 2, [S] 0 (the IRRELEVANT themes from phase 1 stay
-skipped wholesale — inkling/hy4flash/kernels_prefill/metal/sycl/terminal/app/docs-regen).
+every byte taken must pay for itself. Counts: [T] 2, [D] 3 (one partial), [S] 1 dedupe (the five
+shared-subject pairs). The IRRELEVANT themes from phase 1 stay skipped wholesale — inkling/hy4flash/
+kernels_prefill/quant_pack/cuda_gpu/metal/sycl/non-gfx906-hip/terminal/app/docs-regen/pkg_release.
 
 | theme | verdict | reason |
 |---|---|---|
@@ -60,7 +61,7 @@ upstream-ports-2026-11-30. The 1030-commit non-merge main delta stays a referenc
 | 4 | 89ef8456aa | #7060 READY wait moves with slow disk | serve/server.py READY read loop | COLLIDES — S3.2 READY parse region |
 | 5 | 99b1b27b18 | #4759 stalled peer frees handler | serve/server.py | low; near continuation region |
 | 6 | 33cfc83aa8 | #5924 fit_max_tokens answer room | serve/server.py | low; S3.6 thinking/continuation neighborhood |
-| 7 | 711a7e9378 + 03e687ace5 [U hash verify at port time; phase 1 record: 29e7643cbf is OURS, do not double-land] | 2x stall report — DEDUPE SKIP | — | our 29e7643cbf/2d38fd6466 already landed; only port if the upstream pair is a superset — verify diff, else skip |
+| 7 | 711a7e9378 + 03e687ace4 | 2x stall report — DEDUPE SKIP | — | our 29e7643cbf/2d38fd6466 already landed; only port if the upstream pair is a superset — verify diff, else skip |
 | 8 | a041fd038c | qwen35 MMQ row-id margin — DEDUPE SKIP | — | our 6591725a90 already landed (same subject [M]); skip |
 | 9 | 13eedf5524, bbf97633c8 | stop-bound pair — DEDUPE SKIP | — | our 71525d6684/ad986ec9ff are the same subjects [M verified]; skip |
 
@@ -159,7 +160,7 @@ between subagent turns (AGENTS.md serving-lane rules), and only the parent stops
 | XDMA fault × taken themes | HIGH | The 6-commit take set touches NO H2D path (server.py request handling + build names only) — the fault's ranked candidates (fault record §7.6: (1) Stager-ring/hand[] slot freed under a queued copy; (2) the RegionStream restore-block registered range — cudaHostRegister over malloc-backed THP-eligible memory at src/core/conversation_file.cpp:1876, armed via STRATA_SESSION_RESTORE_PINNED=1; (3) pool VMA = the window-7/8 class) are all conv_cache/prefill-side. This is the second, independent reason conv_cache_ssd is [D]: its restore-block edits sit exactly on candidate 2 and would poison fault attribution while the passive window is open. G6 exists to catch any surprise. |
 | the 1030-commit unvalidated main delta | MED | Separate lane, referenced not bundled [operator promotion precedent: champion+seam only; the failed 23:2x re-pin of the raw delta proved it]. Nothing in this plan merges origin/main; if its content is ever wanted it goes theme-by-theme through this same gate ladder. |
 | 12-tag version gap (0.2.11 vs v0.2.23, engine 0.1.57→0.1.71) | MED | Decision recorded: stay pinned, backport what matters (this plan's [T] list IS the backport). A version-bump branch is only justified by the layout-move decision (S2), which is the operator's, not this plan's. Tag fetch needs a one-time reconcile (v0.2.7-9 rejected as pre-existing local tags [M check-2026-11-29]) — housekeeping, not in this campaign. |
-| 5 shared-subject double-landing | MED | Verified hash pairs [M]: 71525d6684↔13eedf5524, ad986ec9ff↔bbf97633c8, 29e7643cbf+2d38fd6466↔711a7e9378+03e687ace5, 6591725a90↔a041fd038c (upstream carries more in the family: 14dd746f6a, 697b6d67a7, e4138c1c4d, 9f0056e412, afaaa77378 — check at port time whether the extra sizes help our MMQ path; ours is off anyway [Docs 0244af5714: MMQ off in both arms]). Rule: subject-pair check (the comm one-liner from this session) before every port leg; upstream pair stays excluded from the take set. |
+| 5 shared-subject double-landing | MED | Verified hash pairs [M]: 71525d6684↔13eedf5524, ad986ec9ff↔bbf97633c8, 29e7643cbf+2d38fd6466↔711a7e9378+03e687ace4, 6591725a90↔a041fd038c (upstream carries more in the family: 14dd746f6a, 697b6d67a7, e4138c1c4d, 9f0056e412, afaaa77378 — check at port time whether the extra sizes help our MMQ path; ours is off anyway [Docs 0244af5714: MMQ off in both arms]). Rule: subject-pair check (the comm one-liner from this session) before every port leg; upstream pair stays excluded from the take set. |
 | READY capability line breaks a strict parser | LOW | S3 blk 20235/1341 union emits "stop keep hold holdb"; the permissive-parse verification is a pre-condition of the first port that touches the line (89ef8456aa), and G1's stop-keep/round-trip tests fail loudly if a parser rejects it. |
 | hold/holdb semantics enter by accident | LOW | Flags coexist (S3 blk 1242) but NO port in the take set enables batch hold; the capability is advertised only, our behavior unchanged. If we ever want real hold, it's a new theme with its own triage. |
 | boot-state confounds in G4-G7 legs | LOW | Named in every record (swap residue, page cache, game on iGPU costs 3-5 GiB system RAM not VRAM [AGENTS.md]); comparable-legs-only rule, sha-guarded ledger arbitrates. |
