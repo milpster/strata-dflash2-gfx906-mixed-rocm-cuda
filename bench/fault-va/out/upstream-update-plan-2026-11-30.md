@@ -344,3 +344,73 @@ land — all are documentation/decision items, no re-planning of the campaign it
   real deliverable on the server.py side is the seam+fix UNION in one tracked file; state it.
 - No other changes to the draft's verdicts. The 4 MUST-FIX items stand; MUST-FIX 1 now carries the
   option analysis above.
+
+---
+
+## Round-2 review — phase 3 (oracle, 2026-11-30; repairs 4df9bcf2b0..d86bface5c verified read-only)
+
+Method: same as round 1 — git provenance and blob greps at afb8a50553/bc168f6c31/8db8753d, the live
+deployed file, the fault record §1/§7.1; plus one syntax test of the plan's own command in a scratch
+repo under /tmp/opencode (no Strata tree writes).
+
+### FIX1 — the base — VERIFIED [M]
+- afb8a50553 named in all four claimed places: Refs table, §2 base paragraph, the port-table P0 row,
+  the §7 decision row. The Refs-table claims check out: stop_keep 5 hits in generate.cpp / 0 in
+  server.py at afb8 [M round-1 grep]; can_keep at bc168 server.py 1252/1342/3009-3010 [M].
+- Option (ii) rejection is correctly reasoned (815 non-docs incl. merge cdea737e41 [M round-1]).
+- P0 leg: close to complete but under-specified — the seam server.py side arrived in ONE commit
+  (010c03285c, 54+/1- in server.py [M]) and the full afb8→bc168 serve/ delta is FOUR files
+  (server.py 65+/4-, test_abort_sync.py +70, test_server.py +99/2, test_stop_closed_pipe.py +84;
+  315+/7- total [M]). P0 names the server.py symbols but not the test files; G1's own gates
+  (test_abort_sync + test_server seam tests) require those two files to travel with P0. SHOULD-FIX:
+  state P0 as "the afb8→bc168 serve/ delta, 4 files, 315+/7-" (or name the commits) — one line.
+
+### FIX2 — path rewrites — VERIFIED with one literal defect
+- The mapping table is correct [M: all four target paths exist in our tree].
+- Procedure steps (1)-(3) and (5) are executable as written. **Step (4) is NOT: 'git commit -c
+  <sha> -x' is invalid git syntax [M: scratch-repo test — 'error: unknown switch x'; -x belongs to
+  cherry-pick, not commit].** The intent (provenance) is clear; the command as written errors.
+  Replace with: apply → git add → git commit -c <sha> (edit message to append "ported from <sha>"),
+  or cherry-pick -x on a temp index. MUST-FIX (one line).
+- Same-name test collisions: test_context_overflow.py is REAL at the port base [M: the file exists
+  at afb8, upstream 33cfc83aa8 adds +39 to theirs]. test_stop_closed_pipe.py is ABSENT at afb8 [M]
+  — the collision becomes real only because P0 should carry the seam branch's copy (part of the
+  4-file delta above); the plan's md5 pair (2ad1c64a ours / 9ef1f503 upstream) verified [M]. The
+  fold-in rule is right; its precondition (P0 carrying the seam test bundle) should be stated.
+
+### FIX3 — R5b deployment — VERIFIED [M]
+- All six steps named with their gates; UNION == deployed == G1-tested with equal shas recorded;
+  live hand-drift preserved-or-named; timestamped backup; R6 explicitly restores it; every
+  deployment act operator-signed (matches the lane rule: the agent promotes nothing). The
+  third-lineage facts re-verified: live file carries proc0/hold/holdb/ready_deadline, 0 can_keep
+  [M]. No gaps found.
+
+### FIX4 — G6 criterion — VERIFIED with two defects
+- (b) containment-artifact gate and the sampler facts are solid (pid 333724 verified live round 1;
+  capture #8 at 19:13:08 exists in the fault record §7.1 [M]).
+- Defect 1 — **SURVIVING MUST-FIX: the R4 rollout row's guard column still reads 'zero faults +
+  maps trail recorded', directly contradicting the reframed G6 (line ~174-178: baseline faults
+  expected and pass).** An operator gating on the rollout table would stop a good campaign — the
+  exact failure mode round 1 demanded removed. One-line fix: align R4's guard with G6's (a)/(b).
+- Defect 2 — the band citation: §1's event table shows in-window inter-arrivals of 10, 15, 18, 19,
+  22 min (five events in 65 min, then an 11.3 h quiet gap, then two events 19 min apart) [M]. The
+  "one per 10-50 min [M fault record §1]" sentence exists in no fault-record line — the 50-min edge
+  is unsupported. The criterion is still measurable (band ≈ 10-22 min in-window → a 60-min leg
+  expects ~3-6 baseline faults), but SHOULD-FIX: correct the citation and state the numeric red
+  line (e.g., red if > 6 faults in 60 min or any in-window inter-arrival < 10 min), so the leg's
+  pass/fail is a count, not a judgment.
+
+### New finding (not a repair defect): the dedupe-skip justification is base-relative
+- The 5 "ours already landed" commits (71525d6684, ad986ec9ff, 29e7643cbf, 2d38fd6466, 6591725a90)
+  are NOT ancestors of afb8a50553 [M: merge-base checks]. They landed on the residual and seam
+  branches AFTER 0c6b2 was cut. On the port branch, skipping the upstream pairs leaves those fixes
+  absent — identical to the champion binary today, so NO regression, and the skip decision stands.
+  But the plan's stated reason ("ours already landed") is true only of the residual lane, not the
+  campaign base. SHOULD-FIX: one sentence — "skipped pairs are absent at afb8 by design; the
+  candidate equals the champion on those paths; our copies live on the residual lane."
+
+### Verdict
+FIX1 VERIFIED (P0 spec precision: should-fix), FIX2 VERIFIED (commit-syntax must-fix), FIX3 VERIFIED,
+FIX4 VERIFIED (R4 leftover must-fix; band citation should-fix). Two surviving MUST-FIX items, both
+one-line edits; three SHOULD-FIX precision items. Campaign design unchanged and sound.
+
