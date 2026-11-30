@@ -527,7 +527,10 @@ candidate is a copy site outside the adaptive tier that also bypasses dma_from_h
 now answers that question directly, since ptr_guard_in_pool() can be checked at any boundary without
 arming an environment variable.
 
-## 9. Oracle review of the fix branch `fixer/pool-zap-vs-copy-20261130` (2026-11-30, read-only) — v1
+## 9. Oracle review of the fix branch `fixer/pool-zap-vs-copy-20261130` (2026-11-30, read-only) — v1.1
+
+(v1 committed as 0f2cbcd7bb; v1.1 corrects three line citations — `a_in_one` :16820-16834, its comment
+:16824-27, the `dma_from_host` stage test expert_cache.cpp:989 — and changes no verdict.)
 
 Read at the branch HEAD 70cabee25f and at the base afb8a50553, against the capture and this record.
 Scope: code + build artifacts only (no builds, no boots, no :8009, no test execution — read-only lane).
@@ -589,8 +592,8 @@ pool copy on the hit-admit fill. That closes the config-regression risk this rec
 
 ### 9.3 MUST-FIX-1 (decide before the window): `a_in_one` stages ALL sources under the prod gate [D]
 
-`dma_from_host`'s stage test is `stage_all || ptr_guard_in_pool(host_src)` (expert_cache.cpp:988).
-`a_in_one` (:16821-16832) calls `dma_from_host` DIRECTLY — not through `adapt_copy_h2d_pool_safe`'s
+`dma_from_host`'s stage test is `stage_all || ptr_guard_in_pool(host_src)` (expert_cache.cpp:989).
+`a_in_one` (:16820-16834) calls `dma_from_host` DIRECTLY — not through `adapt_copy_h2d_pool_safe`'s
 `in_pool` short-circuit. The prod tuple sets `STRATA_REFILL_STAGE_ALL=1`
 (prod-config-champion-20261129.json:108), so on the PROD tuple every `a_in_one` copy now stages through
 the pinned queued ring — including NON-pool sources: a_from's exchange bounce buffers (the non-resident
@@ -600,7 +603,7 @@ Consequences: +1 CPU memcpy per adaptive copy-in; ring slot occupancy (depth 8 d
 `STRATA_REFILL_RING` 1-64); a possible blocking `cudaEventSynchronize` on the job thread when the ring
 wraps. Not a correctness bug — the ring is the path the 11-26 fix validated (windows 9/10 clean) — but
 the record's §8.2 "The default path is unchanged for every non-pool source" and the code comment at
-:16823-25 ("For every other source this is exactly the cudaMemcpyAsync it replaced") are true only of
+:16824-27 ("For every other source this is exactly the cudaMemcpyAsync it replaced") are true only of
 the DEFAULT env, not of the gate-armed prod tuple. A tps delta in the validation window would conflate
 the pool fix with this mechanism change.
 
