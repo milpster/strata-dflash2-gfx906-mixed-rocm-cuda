@@ -16821,13 +16821,24 @@ int main(int argc, char** argv) {
             AHome& h = ahomes[(size_t) w.home];
             const strata::core::OnDevice on(h.dev);
             nib::guard_raw(w.layer, "the async adaptive tier's copy in (a_in_one)");
-            // Memory-fault fix: a source inside the managed pool is staged through the pinned queued ring, never
-            // handed to the copy engine (see ExpertCache::dma_from_host).  For every other source this is exactly
-            // the cudaMemcpyAsync it replaced.
+            // Memory-fault fix, POOL-ONLY: a source inside the managed pool is staged through the pinned queued
+            // ring, never handed to the copy engine.  Every other source takes the previous raw cudaMemcpyAsync
+            // EXACTLY - so this differs from the old path for pool sources and for nothing else, and the pin is
+            // what the validation window measures (a stage-all here would also cover the exchange bounce buffers
+            // under STRATA_REFILL_STAGE_ALL and conflate the two).  dma_from_host's own stage_all||in_pool test
+            // stays as defense in depth for the callers that pass through it.
+            const size_t n = (size_t) strata::kernels::cpu::expert_layout().blob_bytes(w.layer);
+            if (!strata::core::ptr_guard_in_pool(b)) {
+                if (const cudaError_t e = cudaMemcpyAsync(h.cache->device_slot(w.slot), b, n, cudaMemcpyHostToDevice,
+                                                          h.stream); e != cudaSuccess) {
+                    std::fprintf(stderr, "strata serve: adaptive tier: copy of layer %d into slot %d (CUDA%d) failed: %s\n",
+                                 (int) w.layer, (int) w.slot, h.dev, cudaGetErrorString(e));
+                    a_err = true;
+                }
+                return;
+            }
             std::string derr;
-            if (!h.cache->dma_from_host(h.cache->device_slot(w.slot), b,
-                                        (size_t) strata::kernels::cpu::expert_layout().blob_bytes(w.layer), h.stream,
-                                        derr)) {
+            if (!h.cache->dma_from_host(h.cache->device_slot(w.slot), b, n, h.stream, derr)) {
                 std::fprintf(stderr, "strata serve: adaptive tier: copy of layer %d into slot %d (CUDA%d) failed: %s\n",
                              (int) w.layer, (int) w.slot, h.dev, derr.c_str());
                 a_err = true;
