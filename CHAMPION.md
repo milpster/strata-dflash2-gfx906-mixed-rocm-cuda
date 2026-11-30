@@ -6,6 +6,80 @@ If a lane needs a different setting, it changes one thing on top of this and say
 
 Last updated 2026-11-30. Supersedes every earlier "winner", "champion" or launcher default.
 
+## PROMOTED 2026-11-30 ~22:00 (operator order, "Promote now"): the poolfix engine serves prod
+
+Engine **b118f63c450853f29ab4ec32b2011bfecafab573285e498c36ef3e9b1a0d988e**
+(`run/champion-pin-20261130-poolfix/rpcw-hip/strata`; source: the seam carrier **afb8a50553**
+(champion source `0c6b2dde97` + the answer_room seam's three hunks) **plus** the XDMA-fault fix,
+branch `fixer/pool-zap-vs-copy-20261130` @ **7f68dd9db7**: an always-on `ptr_guard_in_pool()` test at
+the three copy boundaries — `a_in_one` in `src/program/generate.cpp` and the two batched
+`copy_blobs` sites — so a pointer inside the managed pool is staged through the pinned queued ring
+and never handed to the copy engine; non-pool sources take the unchanged raw `cudaMemcpyAsync`
+(pool-only staging, the oracle-reviewed narrowing)) + helper `9d16742d5f30e9c1…` (unchanged,
+symlinked) + config `prod-config-champion-20261130-poolfix.json` (= the seam config with **only the
+`exe` path and `trial_note` changed**). Boot via
+`launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` with
+`STRATA_PROD_BIN=run/champion-pin-20261130-poolfix`,
+`STRATA_PROD_CONFIG=prod-config-champion-20261130-poolfix.json`,
+`STRATA_PROD_HELPER_FILL_MIB=7500`.
+
+**The fault this closes.** The XDMA read-after-unmap fault took the previous champion down 8 times
+(02:10 through 19:13 on 2026-11-30). Fault #8, captured live by the passive sampler at 19:13:08
+(VA `0x7f524e9fb000`), sits **inside** the 32 GiB pool VMA `0x7f4ddc800000-0x7f55dc800000` — STABLE
+across all 240 pre-fault snapshots, `Rss == Locked == AnonHugePages == 33554432 kB`, `Swap 0`. So the
+page existed and was resident; the GPU's view of it was invalidated. **No zap site exists in the
+engine** (the pool subtree holds zero `madvise`/`munmap`/registration calls) and THP/NUMA/disk are all
+excluded by measurement. The cause is a **copy**: the pool is an anonymous `mmap` the engine never
+registers, so a copy queued straight from it rides the runtime's transient userptr mapping; a second
+queued transfer still holding a translation into that range faults mmhub0 PERMISSION at a host VA the
+CPU still holds resident and locked. Full arc: `bench/fault-va/out/seam-gpu-fault-diagnosis-2026-11-30.md`
+§§1-10.
+
+Identity, from the boot's own lines: `read_window=8`, `pool_bytes=34359738368`, helper fill 7500 MiB
+→ the same 3,934 slots / 7.32 GiB / 41 MiB free of 7,842 preflight line as the 2026-11-29 and seam
+boots; health ok, context 262,144. Env triple verified from `/proc/204611/environ`:
+`STRATA_REFILL_STAGE_ALL=1`, `STRATA_STAGE_TRIM=1`, `STRATA_COLD_FILL=3`,
+`STRATA_POOL_READ_WINDOW=8`, `STRATA_RAM_BUDGET_MIB=36864`, `STRATA_SESSION_RESTORE_PINNED=1`.
+
+**Window evidence (2026-11-30 20:29 → 22:00, ~95 min, ~67+ min of sustained growing-context agent
+load).** One completion probe at boot returned `window ok` (HTTP 200, 2.09 s wall; prompt 61 tokens /
+45.8 tok/s, predicted 40 tokens / 29.2 tok/s, draft 20 accepted 15). Then **ZERO faults**: 0 kernel
+faults after the 20:29 start, the elog's abort total unchanged at 8 (all pre-window), and the
+sampler's six new captures (20:24-20:29) are generation-jump dups from the failed first boot, carrying
+no fault address. The old binary faulted every 10-50 min under this same profile (1-6 expected in the
+window). **No decode regression:** 49 turns averaged **29.7 tok/s** vs the pre-fix comparable **26.6
+tok/s** (the 19:13 generation-10 log, same agent profile); expert cache 95.0 % hit; memory flat
+(50 / 62 GiB used, 0 swap).
+
+**Build-config lesson (cost one failed boot).** The first pin, `da0749c7…` (built 20:08), was
+**UNBOOTABLE**: its configure omitted `-DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF`, the box's
+DFlash runtime flags per the machine facts, so the engine aborted with `dflash2: rebuild with
+-DSTRATA_ENABLE_DFLASH2=ON` in a supervisor crash loop. The rebuild at 20:27 from the same branch HEAD
+`7f68dd9db7` added them and is the promoted sha above. Always configure with the box's DFlash2 set.
+
+**Rollback** (one boot to the seam pin, no re-pin of any file):
+
+```sh
+cd /mnt/srcds/Strata
+STRATA_PROD_BIN=run/champion-pin-20261130-seam \
+STRATA_PROD_CONFIG=prod-config-champion-20261130-seam.json \
+setsid nohup ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh >> logs/rollback-boot.log 2>&1 &
+```
+
+Deep rollback: `run/champion-pin-20261129` + `prod-config-champion-20261129.json`. All pairs are
+untouched. Records: `bench/fault-va/out/poolfix-promotion-2026-11-30.md` (this promotion),
+`bench/fault-va/out/seam-gpu-fault-diagnosis-2026-11-30.md` §§1-10 (the arc), `seam-promotion-2026-11-30.md`
+(the previous promotion, kept below as history).
+
+**Standing watchdog:** the passive sampler stays armed (pid 333724) against
+`logs/engine-prod-champion-20261129.log` and the supervisor state; it re-attaches to each generation
+by itself. Leave it running.
+
+**Open follow-ups:** (1) the read-window width (`STRATA_POOL_READ_WINDOW`) has never been swept on the
+fixed path — 8 is carried from the 2026-11-29 promotion, not re-measured with the fix in; (2) two plan
+one-liners remain outstanding in the upstream update plan.
+
+
 ## PROMOTED 2026-11-30 ~01:47 (operator order, "Promote champion+seam now"): the seam-only engine serves prod
 
 Engine **36c450bc24facdb09c814513ee27607f5c9e5060142b77f72129fd2737e1d22b**
