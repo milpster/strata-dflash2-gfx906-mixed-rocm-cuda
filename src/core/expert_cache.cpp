@@ -1,5 +1,6 @@
 // src/core/expert_cache.cpp - R4's slot storage and residency table.  Read the header first.
 #include "strata/core/expert_cache.hpp"
+#include "strata/core/ptr_guard.hpp"   // ptr_guard_in_pool(): the always-on pool-membership test at the H2D seam
 
 // #533's segmented cache uses CUDA's virtual memory management (cuMem*): not on HIP, neither the RDNA backend nor
 // the gfx906 compat build (PR #638), which compiles this file as HIP without STRATA_USE_HIP
@@ -978,7 +979,15 @@ bool ExpertCache::dma_from_host(uint8_t* dev_dst, const uint8_t* host_src, size_
     // R6: decided once (7.7k fills a read); the other gates use a function-local static too.
     static const bool stage_all = refill_stage_all_on(std::getenv("STRATA_REFILL_STAGE_ALL"));
 #if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
-    if (stage_all) {
+    // Memory-fault fix (pool XDMA read-after-unmap): a source inside the managed pool is staged ALWAYS, not only
+    // under STRATA_REFILL_STAGE_ALL.  The pool's 32 GiB is an anonymous mapping the engine never registers with
+    // the runtime, so a copy queued straight from it depends on the driver's transient mapping of a userptr
+    // range; when another queued transfer holds a translation into the same range while that mapping is torn
+    // down, the GPU takes an mmhub0 PERMISSION fault ("Page not present") at a host VA the CPU still has fully
+    // resident and locked.  ptr_guard_in_pool() is the pool's published range, tested at THIS boundary so every
+    // present and future pool-sourced caller is covered without an environment variable.
+    const bool stage = stage_all || ptr_guard_in_pool(host_src);
+    if (stage) {
         // The gate's arm: the source may be the pool's registered-movable arena, so it is never handed to the copy
         // engine.  Staged into the pinned queued ring (the refill paths' own ring) and DMA'd from there; the slot's
         // event is recorded on the CALLER's stream, so the ring never reuses the slot under a live copy.
@@ -1001,6 +1010,7 @@ bool ExpertCache::dma_from_host(uint8_t* dev_dst, const uint8_t* host_src, size_
     }
 #endif
     (void) stage_all;
+    (void) ptr_guard_in_pool;   // (non-HIP builds have no staging ring; the pool only exists on HIP)
     const cudaError_t e = cudaMemcpyAsync(dev_dst, host_src, n, cudaMemcpyHostToDevice, (cudaStream_t) stream);
     if (e != cudaSuccess) {
         err = std::string("ExpertCache::dma_from_host: ") + cudaGetErrorString(e);
