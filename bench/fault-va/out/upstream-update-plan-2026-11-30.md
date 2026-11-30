@@ -175,3 +175,107 @@ between subagent turns (AGENTS.md serving-lane rules), and only the parent stops
 | gfx906 slice? | yes: #6246 + test files, #4153; skip Windows #4691 and kpack #5060 |
 | hold/holdb? | advertise the union line, keep our keep semantics, enable nothing |
 | version bump? | no; stay 0.2.11 + backports |
+
+---
+
+## Review — phase 3 (oracle, 2026-11-30; read-only verification, no builds/boots/:8009)
+
+Method: git provenance on the bench repo (branch fixer/residual-separating-20261128 @ 1e40ff5077),
+blob-level grep of the seam carrier, the seam-only branch, upstream 8db8753d, and the LIVE deployed
+server.py (run/port0218-server/serve/server.py, the file pid 1006407 serves on :8009); script and
+process existence checks. Tags as in the plan.
+
+### V1. Scope — APPROVED with one path fact the plan omits
+
+- All 6 take commits exist with matching subjects and dates [M: git show]. Take-set is honest:
+  6520778870 (1 file, 2 insertions, engine/include/strata/platform/hip_compat/strata_hip.h),
+  3b8355b4b4 (terminal/setup.py + test), cb275901bb (serve/server.py +3), 99b1b27b18 (server.py +11
+  + test), 33cfc83aa8 (server.py +24 + test). Nothing taken that the prod tuple does not run; the
+  defers (layer-split inkling-tagged, moe_experts disjoint — 0 upstream commits on
+  pool_expert_store/cache [M]) are justified by phase 1's triage.
+- **Path fact [M]: 89ef8456aa (#7060) lands in terminal/serve/server.py and test_ready_deadline.py;
+  cb275901bb, 99b1b27b18, 33cfc83aa8 land in serve/... but are dated 11-16/11-17, i.e. PRE-move
+  (layout move is 4058aa782b) — mixed pre/post-move paths across the take list.** git cherry-pick
+  does not follow the layout rename: every port leg needs a path rewrite onto our old layout
+  (serve/, src/), which the plan's rules do not state. Mechanically small (the hunks are local),
+  but it must be an explicit step, else legs fail to apply or land in dead paths.
+
+### V2. Strategy — REJECTED AS WRITTEN (base is wrong); port-over-merge itself is sound
+
+- The port-not-merge choice and the (b)-rejection are sound and match the promotion precedent
+  (champion source + minimal hunks; the 23:2x re-pin failure) [D].
+- **The stated base is factually wrong [M]: 0c6b2dde97 does NOT contain the seam symbols.**
+  git grep at 0c6b2dde97: stop_keep/can_keep/take_drained_tokens absent from generate.cpp and
+  server.py (only a tests/terminal/test_models_move.py string match). The seam lives in:
+  afb8a50553 = fixer/seam-only-20261130 (ONE commit on 0c6b2dde97, 25 insertions in generate.cpp
+  only — per run/champion-pin-20261130-seam/README.md this IS the promoted pin's exact source), and
+  fully in fixer/answer-room-seam-20261129 @ bc168f6c31 (server.py can_keep/STOP-keep sites
+  verified at lines 1252/1342/3009-3010 [M]) which is an ancestor of main (main = bc168f6c31 + 1
+  docs commit = 99c7b83b60 [M]). Phase 1 §0's "seam symbols present on the seam branch" is correct;
+  the plan's contraction of that to "carrier 0c6b2dde97" is the error.
+- Correct base: **afb8a50553** (matches the promoted engine pin exactly; generate.cpp seam present)
+  — but note afb8's server.py carries NO seam (the seam's server.py side exists only on the seam
+  branch / main). The plan's server.py collision resolutions (can_keep, STOP-keep send, blk 1242/
+  1341/3370) presuppose the seam-branch server.py. So the port branch must either start from
+  bc168f6c31 (seam branch tip, server.py seam included, +1030 docs/engine commits vs 0c6b2 — the
+  plan explicitly refuses that delta) or afb8 + a hand-apply of the seam's server.py hunks. This
+  must be decided and written down before go.
+
+### V3. Collisions — resolutions semantically CORRECT; one deployment-reality gap
+
+- Union-at-STOP-send verified sound [D]: upstream #5573 hunk is exactly 'proc0 = self.proc' at
+  request start + 'if proc is not proc0: proc = None' before the send; our 'STOP keep' replaces
+  stop_line content. Guard-then-payload order preserves both. can_keep/can_hold coexistence works:
+  both parsers are set-membership ('"hold" in f[2:]' upstream line 913-914, '"keep" in f[2:]' ours
+  line 1342) — the plan's [U] strict-parser worry resolves to SAFE (trailing tokens tolerated on
+  both sides). test 5559 ours-wins is right (seam contract owns the wire bytes).
+- **Deployment gap [M]: the LIVE server.py (run/port0218-server/serve/server.py, what prod actually
+  serves, mtime 2026-11-23) already contains upstream-lineage code the seam tree lacks: proc0 (#5573),
+  can_hold/can_hold_batch + holdb parse, ready_deadline (#7060 machinery), stalled-peer handling
+  (#4759), fit_max_tokens/answer_room (#5924), 0.2.16/0.2.17 markers — and NO can_keep.** It matches
+  no branch blob [M: md5 sweep]. The plan never states what happens to this file at R5: the ports
+  target the tree's server.py, but prod runs this hand-maintained one. Either the union file is
+  produced and deployed deliberately, or the ports never reach prod. MUST be specified.
+
+### V4. Validation — ladder strong; two gaps
+
+- G6 is executable [M: sampler script exists, pid 333724 live 38+ min, pattern matches]; G4 script
+  exists with the sha-guard (refuses unless /proc/pid/exe sha == pin) [M]; ledger exists at
+  bench/ab-v0210/rpcprof/ [M] (plan cites the v21 pattern loosely — driver actually verified at
+  ab-v0210/rpcprof/ab9_driver.py).
+- **Gap 1 (gate definition): the fault is IN the champion base (fault record: 7 events, one per
+  10-50 min under growing-context load). A 60-min zero-fault gate would fail ~2-6 times EVEN IF the
+  ports are perfect — the plan's own "if G6 faults, the campaign stops" would stop a good campaign
+  on a pre-existing fault.** Reframe: G6 passes on (a) no fault-rate increase vs the 7-event
+  baseline AND (b) ≥1 maps snapshot captured per fault (the containment artifact). The plan already
+  contains (b); (a) must replace the zero-fault wording.
+- Gap 2: the byte-identity oracle gate from past promotions (AGENTS.md default-path rule) is only
+  partially restated — G3's logprob-TSV-vs-same-pack is the compute equivalent, but the plan should
+  state explicitly that the DEFAULT path (no hold active, no early-end, plain STOP) is
+  byte-identical to the pre-campaign binary on the sanity row, since 4 of 6 ports edit exactly the
+  request path every prompt takes.
+
+### V5. Risks — deferral reasoning SOUND; one missed item
+
+- conv_cache_ssd deferral: confirmed [M: fault record §7.6 lines 344-345 — restore-block
+  cudaHostRegister over malloc-backed memory at src/core/conversation_file.cpp:1876, armed via
+  STRATA_SESSION_RESTORE_PINNED=1]. Taking it during an open fault window would poison attribution.
+  Correct call. XDMA non-intersection of the take set verified [D: all 6 commits touch
+  server.py/setup/header-names only, no H2D/copy path].
+- Missed item: none of the take-set risk table covers the V2/V3 facts above — the wrong base and
+  the deployed-file gap are both absent from §6. They are the two largest real risks of the campaign.
+
+### MUST-FIX before the operator's go
+
+1. Fix the base: 0c6b2dde97 → afb8a50553 (seam-only, = the promoted pin source), and decide where
+   the seam's server.py hunks come from (afb8 lacks them; the seam branch has them + 1030 commits).
+2. Add an explicit path-rewrite step for every port leg (pre/post-move layout mix in the take set).
+3. Specify the deployment of server.py changes at R5 (the live run/port0218-server file is a
+   third lineage that already has the upstream fixes but not the seam — the union must be built
+   and placed deliberately, or the ports never reach prod).
+4. Reframe G6's pass criterion to no-rate-increase + containment artifacts (not zero faults).
+
+Verdict: scope APPROVED, strategy REJECTED-AS-WRITTEN (base error, fixable in one line + one
+decision), collisions APPROVED (semantics; deployment gap flagged), validation APPROVED WITH GAPS
+(G6 criterion), risks APPROVED (two new items added). Not ready for go until the 4 MUST-FIX items
+land — all are documentation/decision items, no re-planning of the campaign itself is needed.
