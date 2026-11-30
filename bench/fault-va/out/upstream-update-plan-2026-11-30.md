@@ -33,7 +33,50 @@ skipped wholesale — inkling/hy4flash/kernels_prefill/metal/sycl/terminal/app/d
 | shared 5 subjects | [S] dedupe-skip | Both sides landed them (phase 1 §0, hashes verified 2026-11-30: ours 71525d6684/ad986ec9ff vs upstream 13eedf5524/bbf97633c8 — same subjects, same days; ours carry our tests). Never double-land: exclude both upstream hashes from every port set. |
 
 ## 2. Integration strategy
-(PENDING)
+
+Choice: (c)+(a) hybrid — stay divergent as the standing posture, and run ONE selective cherry-pick
+campaign now for the two [T] themes. NOT (b): moving our tree to the 0.2.16 layout first would drag
+every one of our 7,211 commits' paths through the rename wall to enable a merge whose 423 conflicted
+files are 420 rename-noise + 3 hot files we were going to hand-reconcile anyway — all cost, no benefit
+while the layout move buys us nothing we run (we serve the engine, not the app/Terminal surface).
+
+| option | verdict | why |
+|---|---|---|
+| (a) cherry-pick wanted themes onto our tree | [T] this campaign | 10 commits, all in disjoint regions of server.py/generate.cpp/build files; the 3 hot files' seam regions are NOT in the take-set (S3 keeps them ours) so collisions are mechanical, not semantic |
+| (b) full re-merge after moving to new layout | [S] | needs the rename wall + 423-file reconciliation + re-validation of the whole measured tuple to take ~2,667 commits of which we want 10. The layout move itself is deferred as a separate, operator-sized decision; if we ever take it, it is a tree move with NO semantic change, judged by byte-identical behavior, not a merge vehicle |
+| (c) stay divergent, port selectively | [T] standing posture | matches the promotion precedent: champion source + minimal hunks, never the unvalidated main delta (the failed 23:2x re-pin proved it) |
+
+### The port campaign — exact commits, order, base
+
+Base: a new branch from our seam carrier fixer/answer-room-seam-20261129 @ 0c6b2dde97 (where the seam
+symbols live [M phase-1 §0]) — never from this residual branch, which lacks the seam. Suggested name:
+upstream-ports-2026-11-30. The 1030-commit non-merge main delta stays a referenced lane, never bundled.
+
+| order | commit | theme | lands in | expected collision |
+|---|---|---|---|---|
+| 1 | 6520778870 | #6246 gfx906 HIP stream-priority names | build/HIP-compat + test_gfx906_build_files | none (our tree has no upstream HIP-compat churn) |
+| 2 | 3b8355b4b4 | #4153 MI50/VII recognised in setup | strata_cli/setup | none; terminal surface, harmless |
+| 3 | cb275901bb | #5573 early-end STOP hits only its engine | serve/server.py STOP send site | COLLIDES — S3.5 merge with our STOP-keep send |
+| 4 | 89ef8456aa | #7060 READY wait moves with slow disk | serve/server.py READY read loop | COLLIDES — S3.2 READY parse region |
+| 5 | 99b1b27b18 | #4759 stalled peer frees handler | serve/server.py | low; near continuation region |
+| 6 | 33cfc83aa8 | #5924 fit_max_tokens answer room | serve/server.py | low; S3.6 thinking/continuation neighborhood |
+| 7 | 711a7e9378 + 03e687ace5 [U hash verify at port time; phase 1 record: 29e7643cbf is OURS, do not double-land] | 2x stall report — DEDUPE SKIP | — | our 29e7643cbf/2d38fd6466 already landed; only port if the upstream pair is a superset — verify diff, else skip |
+| 8 | a041fd038c | qwen35 MMQ row-id margin — DEDUPE SKIP | — | our 6591725a90 already landed (same subject [M]); skip |
+| 9 | 13eedf5524, bbf97633c8 | stop-bound pair — DEDUPE SKIP | — | our 71525d6684/ad986ec9ff are the same subjects [M verified]; skip |
+
+Effective take list after dedupe: 6 commits (6520778870, 3b8355b4b4, cb275901bb, 89ef8456aa, 99b1b27b18, 33cfc83aa8).
+Rules: cherry-pick with -x (provenance), one commit per leg, `git show` diff reviewed against our
+hot-file regions before each lands, never a merge commit, never a whole-file take of generate.cpp /
+server.py / test_server.py. Deferred [D] themes stay off this branch; each re-entry is its own
+cherry-pick campaign with its own gates.
+
+### Per-file reconciliation rule (the 3 hot files)
+
+| file | rule |
+|---|---|
+| src/program/generate.cpp | only 6520778870 touches our neighborhood (build-side); the 3 seam blocks (19927/20235/22581 per phase 1) are NEVER touched by the campaign — seam semantics stay ours per S3 |
+| serve/server.py | 4 of 6 ports land here; reconcile at the named blocks (S3.2, S3.5) as union hunks reviewed line by line; all other server.py upstream churn (monitor_i18n, lifecycle) stays out |
+| serve/test_server.py | no port lands here directly; but the S3 collision resolutions need new union tests — added by hand in our tail region (ReasoningCloseRetry/stop-keep neighborhood), never by taking upstream's class hunks |
 
 ## 3. Collision resolutions, pre-decided
 (PENDING)
