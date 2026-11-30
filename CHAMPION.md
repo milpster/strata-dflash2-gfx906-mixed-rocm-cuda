@@ -4,7 +4,61 @@ Everything new starts here. A window, a trial, a baseline or a fix is derived fr
 configuration; nothing starts from an older build, an older pack or an older launcher.
 If a lane needs a different setting, it changes one thing on top of this and says so.
 
-Last updated 2026-11-29. Supersedes every earlier "winner", "champion" or launcher default.
+Last updated 2026-11-30. Supersedes every earlier "winner", "champion" or launcher default.
+
+## PROMOTED 2026-11-30 ~01:47 (operator order, "Promote champion+seam now"): the seam-only engine serves prod
+
+Engine **36c450bc24facdb09c814513ee27607f5c9e5060142b77f72129fd2737e1d22b**
+(`run/champion-pin-20261130-seam/rpcw-hip/strata`; source: the 2026-11-29 champion's exact tree,
+`0c6b2dde97` in the `helper-ipc-diet` worktree, plus the answer_room seam's three hunks in
+`src/program/generate.cpp` — 25 insertions / 2 deletions, ONE file: `STOP keep`, the live_ok-gated
+continuation print, READY advertises `keep`; branch `fixer/seam-only-20261130` `afb8a50553`) +
+helper `9d16742d5f30e9c1…` (unchanged, symlinked) + config
+`prod-config-champion-20261130-seam.json` (`82fcee75…` = `prod-config-champion-20261129.json`
+`7dcb08f7…` with **one line changed**, the `exe` path). Boot via
+`launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` with
+`STRATA_PROD_BIN=run/champion-pin-20261130-seam`,
+`STRATA_PROD_CONFIG=prod-config-champion-20261130-seam.json`,
+`STRATA_PROD_HELPER_FILL_MIB=7500`.
+
+**This is NOT main+seam.** `run/champion-pin-20261129-seam` (`4eac3718`, main at `bc168f6c31`) was
+rejected on 2026-11-29: it faulted the sanity row with `#879` (1 fault in 3 cold reads). The
+isolation leg (2026-11-30) proved the fault rides in main's 1030-commit delta, not the seam: the
+same three hunks on the champion's own source ran **8/8 cold 144k rows clean, 565.7–575.2 tok/s**.
+
+Identity, from the boot's own lines: `read_window=8`, `pool_bytes=34359738368`, resident_pairs=0
+at boot (the cold fill runs inside the first request on this engine); helper fill 7500 MiB →
+**3,934 slots / 7.32 GiB, 41 MiB free of 7,842** (identical preflight line to the 2026-11-29 boot);
+health ok, context 262,144; one completion probe returned `ready` (57 prompt / 28 gen).
+Sanity row (dec144k, thinking off, round-3 template): **cold 143,865 read in 251,775 ms = 571.4
+tok/s, 718 generated, wall 275.1 s; warm 21.8 s, 757 generated; 0 `#879`** — inside both the
+2026-11-29 champion band (566.7 tok/s / 253.85 s) and the isolation band (565.7–575.2). Memory:
+peak RSS 37,056 MiB, min_avail 12,752 MiB, max_swap 4,445 MiB, VRAM card2 16,355 / card3 16,240 MiB
+— the same envelope as the 2026-11-29 champion's rows.
+
+Cold-row note: the first row after the boot (`promo1`) came back **warm** (143,858 reused + 7)
+because the conversation cache still held the dec144k session from earlier windows. The cache dir
+was moved aside (`run/prod-staged-fix-cache.prepromo-20261130-014623`, a new empty dir in place),
+prod re-booted, and the judged row (`promo2`) read all 143,865 tokens from zero.
+
+**Rollback** (one boot, the env triple matters — the launcher defaults are the 2026-11-25 tuple):
+
+```sh
+./stop-all.sh
+STRATA_PROD_TREE=/mnt/srcds/Strata STRATA_PROD_WORK=/mnt/srcds/Strata/run/port0218-server \
+STRATA_PROD_BIN=/mnt/srcds/Strata/run/champion-pin-20261129 \
+STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261129.json \
+STRATA_PROD_HELPER_FILL_MIB=7500 bash launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+```
+
+Deep rollback: `run/champion-pin-20261128` + `prod-config-champion-20261128.json`. Both pairs are
+untouched. Record: `bench/fault-va/out/seam-promotion-2026-11-30.md`.
+
+**Honest caveat:** the sanity row is thinking-off. The seam's wrap path (`STOP keep` → continuation
+from the generated tail) is validated only on the forced-budget answer_room leg; the natural 144k
+wrap event remains unreproduced, so the promotion rests on the seam's inertness under a normal
+completion plus the isolation leg's 8 clean rows.
+
 
 ## PROMOTED 2026-11-29 ~15:28 (operator order): the R3 cold-fill tuple serves prod
 

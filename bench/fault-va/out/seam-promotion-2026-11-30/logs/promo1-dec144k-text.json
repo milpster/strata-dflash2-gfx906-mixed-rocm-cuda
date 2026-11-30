@@ -1,0 +1,20 @@
+{
+ "arm": "promo1",
+ "leg": "dec144k",
+ "requests": [
+  {
+   "index": 0,
+   "content_from": "content",
+   "text": "I am ready to assist you.",
+   "chars": 25,
+   "response_sha256": "057732243e48cbe142a36c37192c11db6061bb36c70a38454c19a39414f5b1f8"
+  },
+  {
+   "index": 1,
+   "content_from": "content",
+   "text": "I am ready. Please provide the task or question you would like me to assist with.",
+   "chars": 81,
+   "response_sha256": "df546bbccdf400eaa0a3b86b058c59b493159b3e5243ded962392c65fad538a3"
+  }
+ ]
+}
