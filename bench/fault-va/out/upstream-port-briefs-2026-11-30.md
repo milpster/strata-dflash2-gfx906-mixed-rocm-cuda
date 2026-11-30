@@ -297,6 +297,71 @@ at context-3 with no fuzz. This leg itself depends on no other leg.
   sets STRATA_PEER_STALL_S below 60. Behavior deltas off the default path: a peer whose single
   socket op stalls > 120 s is dropped (the fix's purpose); per-OP, not per-request.
 - No G2 surface (nothing in tests/terminal/setup touches these regions).
+## Leg 33cfc83aa8 — #5924 fit_max_tokens never shortens below answer room (leg 6 in plan order)
+
+| field | value |
+|---|---|
+| upstream | 33cfc83aa8 2026-11-16 "serve: fit_max_tokens never shortens max_tokens below room for an answer; below it, the context 400 (#5924 part 1)" [M git show] |
+| files [M --stat] | serve/server.py +22/-2 (3 hunks); serve/test_context_overflow.py +39 (1 new test in the EXISTING file) |
+| path rewrite | none — pre-move commit, paths already serve/... [M] |
+| lands in | serve/server.py (constants block; ContextOverflow; the Service room-clamp) + serve/test_context_overflow.py (exists at afb8) |
+| expected collision [plan §2] | "low; S3.6 thinking/continuation neighborhood" — MEASURED: NO continuation-region overlap at all; the one dry-run failure is our DS41 constant churn (see below) |
+| validation [plan §4] | G1 (test_context_overflow.py in full — the new fit test + test_one_token_of_room_still_answers next-door; ForcedToolChoice untouched); G4 byte-identity on the sanity-row default path (ample room => new branch never taken [D]); the plan's "take_drained_tokens must still hold" — see ordering |
+| dry-run | server.py: FAIL context-3 — Hunk #1 FAILED at 224, #2 OK (offset -6), #3 OK (offset +101) [M patch -F0]. Test file: PASS (git apply --check EXIT 0). Hand-union needed ONLY at hunk 1. |
+
+### server.py logic deltas (3 hunks) [M git show -- serve/server.py]
+
+1. Constants (~224 upstream): FIT_MIN_ROOM = 1024 and def fit_floor(ctx) =
+   max(1, min(FIT_MIN_ROOM, (ctx - CTX_SLACK) // 4)) — the least room a fit-shortening may leave
+   (a quarter of a small context; big contexts get the full 1024). CTX_SLACK exists at afb8 (294) [M].
+2. ContextOverflow (~312): __init__ gains min_room=None kwarg (stored); anthropic_text() gains the
+   FIRST branch: if min_room -> 'prompt is too long: P tokens > (context-CTX_SLACK-min_room)
+   maximum; <strata sentence>' — the wording Claude Code compacts on, ahead of both existing shapes.
+3. Service room-clamp (~6080 upstream / 6174 afb8, the 'elif max_new > room:' branch): when
+   fit_max_tokens AND room < fit_floor(ctx): forget_prompt + raise ContextOverflow with min_room=
+   floor BEFORE anything is generated ("the prompt (N tokens) leaves R of the C-token context,
+   fewer than the F an answer needs ... send max_tokens R or less"). The old shortening survives
+   when room >= floor; the old 'not fit_max_tokens' 400 follows unchanged.
+
+### Collision points vs the carrier (measured)
+
+- Hunk #1 fails for a NON-seam reason: between ANSWER_ROOM_MIN_CAP and ANSWER_RESERVE_MIN our tree
+  carries two DeepSeek-V4.1 constants afb8 lines 223-224: DS41_DEFAULT_BUDGET, DS41_SMALL_CAP_MIN
+  [M] that upstream's context doesn't have — our-side churn in the same 3-line window. patch -F2
+  inserts "succeeded at 223 with fuzz 2" (position correct but fuzz-matched). Porter rule (plan
+  MUST-FIX2 step 3 forbids a fuzzed landing on a silent success): hand-insert the 7 lines right
+  after ANSWER_RESERVE_MIN (line 225), before the '# #123' comment, then grep 'def fit_floor' to
+  prove it is live.
+- Hunk #2 (ContextOverflow) and #3 (room-clamp 6174) apply CLEAN on raw afb8 (offsets -6/+101) and
+  are identical on afb8+P0 — no P0 interaction [M].
+- Ordering vs the seam (the plan's S3.6 worry, resolved by measurement [M]): the room-clamp sits at
+  6174, the continuation loop's keep-closure region at 6568+ — 394 lines apart, different
+  functions of Service. The hunk is a PRE-generation gate: it can only refuse a request (400)
+  before tokens flow; take_drained_tokens/_keep_on_stop bookkeeping is untouched. Residual
+  behavior note [D]: a continuation re-issue builds 'prompt + seg + extra' and re-enters the
+  request path, so a grown continuation whose room fell below the floor now 400s where it used to
+  shorten to ~221 and truncate — that is the fix's intent, but G1's continuation tests must stay
+  green because of it.
+
+### Test side (clean)
+
+serve/test_context_overflow.py at afb8 is BYTE-IDENTICAL to 33cfc83aa8~1's copy (md5 b30fc5e1…
+both [M]) — the +39 test fits_never_shortens_below_room_for_an_answer applies CLEAN (EXIT 0), no
+fold-in rule needed, no shadow risk (unlike test_stop_closed_pipe.py). The test itself imports
+FIT_MIN_ROOM/fit_floor (so it doubles as the hunk-1 live-landing grep) and asserts all three API
+dialects incl. the Anthropic 'prompt is too long' prefix and the responses context_length_exceeded.
+
+### Validation specifics
+
+- G1: whole test_context_overflow.py green (new fit test + neighbors test_one_token_of_room_still_answers...
+  /test_default_service_shortens_an_overshooting_budget — hunk #3 sits on their path); the seam
+  continuation tests (AnswerRoomSeam, RunAheadEngine) re-run to prove the pre-generation gate did
+  not disturb continuation re-issues.
+- G4 byte-identity: the sanity row leaves room >> floor, so hunk #3 is never entered => default path
+  byte-identical [D]. G3: nothing on the compute path; TSV unchanged.
+- No G2 surface.
+
+
 
 
 
