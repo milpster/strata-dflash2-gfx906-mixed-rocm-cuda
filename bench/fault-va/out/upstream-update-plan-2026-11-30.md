@@ -279,3 +279,22 @@ Verdict: scope APPROVED, strategy REJECTED-AS-WRITTEN (base error, fixable in on
 decision), collisions APPROVED (semantics; deployment gap flagged), validation APPROVED WITH GAPS
 (G6 criterion), risks APPROVED (two new items added). Not ready for go until the 4 MUST-FIX items
 land — all are documentation/decision items, no re-planning of the campaign itself is needed.
+### Refinement (post-draft verification, same session)
+
+- The plan's description of the seam branch delta as "1030 docs commits" is wrong [M: git log
+  0c6b2dde97..fixer/answer-room-seam-20261129 — 215 [Docs], 815 non-docs, including 6+ [Engine]
+  answer_room seam follow-ups (ae1e78de84 STOP-keep, 577600d5dc live_ok guard, 3ca680891d STOP-keep
+  test, d893fb0ceb, b38e939c58, 010c03285c run-ahead) and merge cdea737e41 (helper-ipc-diet into
+  main: cold-fill knobs + managed RAM-pool expert lane)]. So MUST-FIX 1 sharpens: neither clean
+  option exists — afb8 (the promoted pin source) has the generate.cpp seam but NO server.py seam;
+  the seam branch has both but rides an 815-non-doc delta including a lane-affecting merge. The
+  campaign needs an explicit operator decision: (i) afb8 + hand-apply the seam's server.py hunks
+  (matches the promotion precedent exactly — champion+seam only), or (ii) seam tip and accept the
+  delta in the candidate (needs its own gate pass on the delta, not just the 6 ports). Option (i)
+  is the one consistent with the precedent and the champion-pin README; the plan should name it.
+- V3's union-at-STOP-send resolution gains a note: cb275901bb's proc0-guard is one of the pieces
+  the LIVE server.py already carries (proc0 at line 2576/2698 [M]) — reinforcing MUST-FIX 3: part
+  of the campaign's value is ALREADY in prod's deployed file by a different route. The campaign's
+  real deliverable on the server.py side is the seam+fix UNION in one tracked file; state it.
+- No other changes to the draft's verdicts. The 4 MUST-FIX items stand; MUST-FIX 1 now carries the
+  option analysis above.
