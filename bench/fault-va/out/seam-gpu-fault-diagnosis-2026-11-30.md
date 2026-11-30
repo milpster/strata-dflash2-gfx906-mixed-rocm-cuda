@@ -661,3 +661,44 @@ MUST-FIX decision (§9.3) to make BEFORE the window so the tps readout is attrib
 as claimed (test run fixer-reported). **The window is worth spending** once §9.3 is decided — on the
 natural-boot regime §7.5 already priced (passive sampler on, no STRATA_PTR_GUARD): fault recurrence is
 the discriminator, clean tps the second readout.
+
+### 9.8 Decision on §9.3 (MUST-FIX-1) — NARROW, applied 2026-11-30 20:0x [M]
+
+The parent decided NARROW (option a) before the validation window. Grounds: the window's tps readout
+must be attributable to the pool fix alone, and option (b) would have conflated it with ring occupancy
+and one extra host memcpy per non-pool adaptive copy.
+
+The change, on `fixer/pool-zap-vs-copy-20261130`:
+
+* `a_in_one` (generate.cpp:16820-16846) now tests `ptr_guard_in_pool(b)` itself: a NON-pool source takes
+  the previous raw `cudaMemcpyAsync` verbatim (same call, same stream, same ordering); only a POOL
+  source is routed to `dma_from_host`. Under the prod tuple's `STRATA_REFILL_STAGE_ALL=1` this no longer
+  stages the exchange bounce buffers, so the only behavioral delta vs the base is the pool path.
+* `dma_from_host`'s internal `stage_all || ptr_guard_in_pool(host_src)` test is unchanged and stays as
+  defense in depth for its other callers (fill_slot, generate.cpp:11645, peer_experts.cpp:382) — those are
+  the hit-admit/refill seams, and staging them under the gate is the pre-existing 11-26 behavior.
+* The code comment at the site now states pool-only, and names why stage-all would conflate.
+
+### 9.9 Corrected claims (supersedes §8.2's last paragraph) [M]
+
+* §8.2 said "The default path is unchanged for every non-pool source". That was true of the DEFAULT env
+  only: the first cut of `a_in_one` called `dma_from_host` directly, so under `STRATA_REFILL_STAGE_ALL=1`
+  (the prod tuple) it staged non-pool sources too. After the narrowing this sentence is true of BOTH
+  envs: for a non-pool source `a_in_one` is the pre-fix `cudaMemcpyAsync`, gate or no gate.
+* §9.5's point stands and is now stated plainly: the 9 checks unit-test the QUERY (`ptr_guard_in_pool` /
+  `_offset`) — publication, first/last byte in, one past out, stack/null out, offsets. They do NOT
+  exercise a copy boundary: `dma_from_host`'s stage branch, the two batched-site exclusions and
+  `a_in_one`'s routing are verified by code reading only, because a GPU-free boundary test would need a
+  runtime. **The validation window is the boundary's real test.**
+
+### 9.10 Rebuild and retest after the narrowing [M]
+
+| item | result |
+|---|---|
+| build | build-poolfix, Release, gfx906, ROCm 6.1.0 userspace, same configure (incl. `--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15`) |
+| target | `ninja strata` exit 0 |
+| sha256 (NEW) | da0749c7adf8385554fd8c67e6cb0983fe629f330bd982aaed8366ee25ee657f (supersedes be9116a3420ee594d29e4695de55912669010c77a623e04e8eb2110c2a3f7240) |
+| ldd (documented runtime env) | UNCHANGED: hipblas/amdhip64 -> /opt/rocm-6.1.0/lib, rocblas -> /home/srcds/rocm-gfx906-xnack/lib |
+| tests | 6/6 pool targets passed; pool_expert_store_test 202 checks, 0 failures |
+| commits | fix branch 7f68dd9db7 (code); this record on the bench branch |
+| NOT run | no boot, no GPU, no :8009 — the window remains the operator's, on his word |
