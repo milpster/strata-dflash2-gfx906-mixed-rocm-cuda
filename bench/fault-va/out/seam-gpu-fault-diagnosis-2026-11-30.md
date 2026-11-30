@@ -702,3 +702,49 @@ The change, on `fixer/pool-zap-vs-copy-20261130`:
 | tests | 6/6 pool targets passed; pool_expert_store_test 202 checks, 0 failures |
 | commits | fix branch 7f68dd9db7 (code); this record on the bench branch |
 | NOT run | no boot, no GPU, no :8009 — the window remains the operator's, on his word |
+
+## 10. Validation window 2026-11-30 20:1x-20:3x: boot, pin verification (ops lane) [M]
+
+### 10.1 Anomaly found and corrected BEFORE the window was usable: the pin carried an unbootable build
+
+Boot attempt 1 (20:24, pin sha da0749c7) crash-looped generations 1-5, each pair exiting within
+seconds. The elog's last line was:
+
+    strata generate: dflash2: rebuild with -DSTRATA_ENABLE_DFLASH2=ON (experimental runtime)
+
+Cause: MY build-poolfix configure omitted the box's DFlash2 set. build-906 (the box's known-good
+reference, and the seam pin) reads `STRATA_ENABLE_DFLASH2=ON / STRATA_HAVE_DFLASH2=OFF`;
+build-poolfix read `OFF/ON`. The fix code was never at fault: DFlash2 is a compile-time option the
+prod tuple requires, and the binary I built lacked it.
+
+Correction: reconfigured build-poolfix with `-DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF`,
+rebuilt from the same branch HEAD 7f68dd9db7, and re-pinned. This changes the engine sha again:
+
+| item | value |
+|---|---|
+| unbootable binary (da0749c7...) | archived to /tmp/opencode/strata-poolfix-unbootable-da0749c7; NOT the pin |
+| BOOTABLE pin sha (new) | b118f63c450853f29ab4ec32b2011bfecafab573285e498c36ef3e9b1a0d988e |
+| ldd (documented env) | unchanged: hipblas/amdhip64 -> /opt/rocm-6.1.0/lib, rocblas -> rocm-gfx906-xnack/lib |
+| DFlash2 | compiled in (`strings` no longer contains the rebuild message; the elog shows the 5-layer load) |
+| branch HEAD | 7f68dd9db7 (unchanged; only the build configuration differed) |
+
+### 10.2 Boot attempt 2 (20:29): up and verified [M]
+
+| check | result |
+|---|---|
+| stop-prod.sh | "TERM supervisor 3744201 / done - 0 strata prod processes remain" |
+| quiet | :8009 not listening, supervisor pid dead, engine pid dead, elog size flat over 10 s |
+| engine pid / generation | pid 204611, supervisor supervisor_pid 202637, state attached |
+| pin from /proc | readlink -f /proc/204611/exe = run/champion-pin-20261130-poolfix/rpcw-hip/strata; sha256 of /proc/204611/exe = b118f63c... (exact match to the pin) |
+| env tuple | STRATA_REFILL_STAGE_ALL=1, STAGE_TRIM=1, COLD_FILL=3, POOL_READ_WINDOW=8, RAM_BUDGET_MIB=36864, SESSION_RESTORE_PINNED=1 — all present |
+| elog after the 20:29 start | 0 "dflash2: rebuild" lines, 0 permission/fault/abort lines; dflash loaded 5 layers, 521.4 MiB |
+| health | HTTP 200 on 127.0.0.1:8009/health |
+| completion probe (health is not enough) | real chat completion, content "window ok", HTTP 200, 2.09 s wall; timings prompt 61 tok / 45.8 tok/s, predicted 40 tok / 29.2 tok/s, draft 20, accepted 15 |
+| sampler | re-attached itself: sampler.log:1294 "ATTACH pid=204611 via=supervisor engine_pid gen=1 elog=.../engine-prod-champion-20261129.log off=1510017" — not restarted by this lane |
+
+Bundle log: logs/window-poolfix-boot-20261130.log. Rollback to the seam pin remains one boot per
+run/champion-pin-20261130-poolfix/ROLLBACK.txt. No load agent dispatched, nothing promoted.
+
+**Standing caveat for the window's readout:** the pin's sha is b118f63c..., not da0749c7... — the
+latter could not boot. The record's §9.10 sha line is superseded by §10.1; the code, branch HEAD and
+the reviewed diff are unchanged.
