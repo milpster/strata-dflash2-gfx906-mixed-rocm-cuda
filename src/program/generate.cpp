@@ -495,6 +495,21 @@ cudaError_t adapt_copy_h2d(void* dst, const void* src, size_t bytes, cudaStream_
 #endif
     return cudaMemcpyAsync(dst, src, bytes, cudaMemcpyHostToDevice, st);
 }
+// Memory-fault fix (pool XDMA read-after-unmap): the adaptive tier's copy-in, staged through the cache's pinned
+// queued ring whenever the source lies inside the managed pool, and the plain path otherwise.  A pool pointer has
+// no registration the engine keeps, so a copy queued straight from it rides the driver's transient mapping of a
+// userptr range; a second queued transfer into the same range then faults with "Page not present" at a host VA the
+// CPU still holds fully resident and locked.  Tested at the boundary, so every caller is covered.
+cudaError_t adapt_copy_h2d_pool_safe(strata::core::ExpertCache& cache, void* dst, const void* src, size_t bytes,
+                                     cudaStream_t st) {
+    if (!strata::core::ptr_guard_in_pool(src)) return adapt_copy_h2d(dst, src, bytes, st);
+    std::string derr;
+    if (!cache.dma_from_host(static_cast<uint8_t*>(dst), static_cast<const uint8_t*>(src), bytes, (void*) st, derr)) {
+        std::fprintf(stderr, "strata serve: adaptive swap copy failed (pool source, staged): %s\n", derr.c_str());
+        return cudaErrorInvalidValue;
+    }
+    return cudaSuccess;
+}
 int pin_blobs(std::vector<std::pair<uintptr_t, uintptr_t>> r, std::vector<void*>& live) {
     int failed = 0;   // ranges left pageable (a copy from them still works, through the driver's staging)
 #if (defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)) && !defined(_WIN32)
@@ -16522,7 +16537,10 @@ int main(int argc, char** argv) {
                 const int stn = multi_gpu ? stage_of(s.layer) : 0;   // the swap stays in the layer's own cache
                 GpuStage* gs = stn > 0 ? stages[(size_t) stn - 1].get() : nullptr;
                 const strata::core::OnDevice on(gs ? gs->dev : -1);
-                if (dma_mode != 0 && slot >= 0 && b != nullptr) {
+                // A pool source never enters the batch: copy_blobs hands src[i] straight to the copy engine, and
+                // a pool pointer has no registration the engine keeps (see adapt_copy_h2d_pool_safe).  It takes the
+                // staged single-copy path below instead; every other source batches exactly as before.
+                if (dma_mode != 0 && slot >= 0 && b != nullptr && !strata::core::ptr_guard_in_pool(b)) {
                     cp_dst.push_back(xcache.device_slot(slot));
                     cp_src.push_back(b);
                     cp_bytes.push_back((size_t) strata::kernels::cpu::expert_layout().blob_bytes(s.layer));
@@ -16534,9 +16552,10 @@ int main(int argc, char** argv) {
                     continue;
                 }
                 if (slot < 0 || b == nullptr ||
-                    adapt_copy_h2d(gs ? gs->cache.device_slot(slot) : xcache.device_slot(slot), b,
-                                   (size_t) strata::kernels::cpu::expert_layout().blob_bytes(s.layer),
-                                   gs ? gs->adapt_stream : adapt_stream) != cudaSuccess) {
+                    adapt_copy_h2d_pool_safe(gs ? gs->cache : xcache,
+                                             gs ? gs->cache.device_slot(slot) : xcache.device_slot(slot), b,
+                                             (size_t) strata::kernels::cpu::expert_layout().blob_bytes(s.layer),
+                                             gs ? gs->adapt_stream : adapt_stream) != cudaSuccess) {
                     // A swap the source refused was already dropped before the fence (its slot kept its expert);
                     // reaching `b == nullptr` here means the pair was available a moment ago and is not now, an
                     // eviction inside this thread's own window - the batch copy is already fenced, so this stays
@@ -16802,11 +16821,15 @@ int main(int argc, char** argv) {
             AHome& h = ahomes[(size_t) w.home];
             const strata::core::OnDevice on(h.dev);
             nib::guard_raw(w.layer, "the async adaptive tier's copy in (a_in_one)");
-            if (const cudaError_t e = cudaMemcpyAsync(h.cache->device_slot(w.slot), b,
-                                                      (size_t) strata::kernels::cpu::expert_layout().blob_bytes(w.layer),
-                                                      cudaMemcpyHostToDevice, h.stream); e != cudaSuccess) {
+            // Memory-fault fix: a source inside the managed pool is staged through the pinned queued ring, never
+            // handed to the copy engine (see ExpertCache::dma_from_host).  For every other source this is exactly
+            // the cudaMemcpyAsync it replaced.
+            std::string derr;
+            if (!h.cache->dma_from_host(h.cache->device_slot(w.slot), b,
+                                        (size_t) strata::kernels::cpu::expert_layout().blob_bytes(w.layer), h.stream,
+                                        derr)) {
                 std::fprintf(stderr, "strata serve: adaptive tier: copy of layer %d into slot %d (CUDA%d) failed: %s\n",
-                             (int) w.layer, (int) w.slot, h.dev, cudaGetErrorString(e));
+                             (int) w.layer, (int) w.slot, h.dev, derr.c_str());
                 a_err = true;
             }
         };
@@ -25342,11 +25365,13 @@ int main(int argc, char** argv) {
                     std::fprintf(stderr, "strata generate: an adaptive refill failed\n");
                     return false;
                 }
-                if (dma_mode != 0) {
+                // Same rule as the serve path's adapt: a pool source is never batched into the copy engine.
+                if (dma_mode != 0 && !strata::core::ptr_guard_in_pool(b)) {
                     cp_dst.push_back(xcache.device_slot(slot));
                     cp_src.push_back(b);
                     cp_bytes.push_back(blob_n);
-                } else if (adapt_copy_h2d(xcache.device_slot(slot), b, blob_n, adapt_stream) != cudaSuccess) {
+                } else if (adapt_copy_h2d_pool_safe(xcache, xcache.device_slot(slot), b, blob_n,
+                                                    adapt_stream) != cudaSuccess) {
                     std::fprintf(stderr, "strata generate: an adaptive refill failed\n");
                     return false;
                 }
