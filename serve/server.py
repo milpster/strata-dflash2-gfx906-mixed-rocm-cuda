@@ -2941,6 +2941,7 @@ class StrataEngine:
         # DeepSeek --parallel: the engine holds several conversations; this request is one of them (GEN ... rid=<id>), its
         # lines come on a queue of their own and its STOP names it.  One at a time (self.multi 0): the one queue, as before.
         rid, lines_q, stop_line = None, self.lines, "STOP\n"
+        proc0 = self.proc                # the engine this request runs on (#5573: its STOP goes to it, never to a successor)
         if self.multi:
             with self.rid_lock:
                 self.rid_n += 1
@@ -3073,6 +3074,8 @@ class StrataEngine:
                 # write then raises ValueError) before it clears `proc` (None then) - the STOP has nobody to reach, and
                 # the request's own outcome must not be replaced by that error
                 proc = self.proc
+                if proc is not proc0:        # #5573: a restart replaced the engine; a STOP would end its successor's request
+                    proc = None
                 send = stop_line
                 if self._keep_on_stop and self.can_keep and rid is None and stop_line == "STOP\n":
                     send = "STOP keep\n"          # the engine keeps this conversation's generated tail live
