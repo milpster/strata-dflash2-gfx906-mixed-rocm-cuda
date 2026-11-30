@@ -12,7 +12,7 @@ seam-gpu-fault-diagnosis-2026-11-30.md. Tags: [M] measured/read from an artifact
 | upstream tip | 8db8753d 2026-11-28 (release prep 0.1.71) |
 | merge-base | 54828c7e 2026-11-06 |
 | upstream we lack | 3,227 (2,667 non-merge); ours 7,211 on this branch |
-| seam carrier | fixer/answer-room-seam-20261129 @ 0c6b2dde97 (seam worktree /mnt/srcds/Strata-wt-...); seam symbols NOT on this residual branch |
+| seam carrier [MUST-FIX1 corrected] | BASE = afb8a50553 "seam-only isolation: STOP keep + READY keep on the champion source 0c6b2dde97 (3 hunks, no main delta)" = fixer/seam-only-20261130 = the promoted engine pin's exact source [M run/champion-pin-20261130-seam/README.md; git grep stop_keep = 5 hits in generate.cpp, 0 in server.py]. generate.cpp seam present; server.py seam ONLY on fixer/answer-room-seam-20261129 @ bc168f6c31 [M can_keep at server.py lines 1252/1342/3009-3010]. 0c6b2dde97 alone carries NO seam symbols [M]. The fault-fix lane also branches from afb8. |
 | prod pin | run/champion-pin-20261130-seam, engine sha 36c450bc24..., config prod-config-champion-20261130-seam.json |
 | layout | upstream 0.2.16 move: app/ engine/ terminal/ docs/; ours still src/ include/ serve/ |
 | tags | upstream v0.2.23, ours 0.2.11 (12 behind) |
@@ -43,18 +43,26 @@ while the layout move buys us nothing we run (we serve the engine, not the app/T
 
 | option | verdict | why |
 |---|---|---|
-| (a) cherry-pick wanted themes onto our tree | [T] this campaign | 10 commits, all in disjoint regions of server.py/generate.cpp/build files; the 3 hot files' seam regions are NOT in the take-set (S3 keeps them ours) so collisions are mechanical, not semantic |
+| (a) cherry-pick wanted themes onto our tree | [T] this campaign | 10 commits, all in disjoint regions of server.py/generate.cpp/build files; the generate.cpp seam blocks are NOT in the take-set (S3 keeps them ours); the server.py seam side arrives as tracked leg P0 from bc168f6c31 (base afb8 has no server.py seam) so S3 collisions are mechanical, not semantic |
 | (b) full re-merge after moving to new layout | [S] | needs the rename wall + 423-file reconciliation + re-validation of the whole measured tuple to take ~2,667 commits of which we want 10. The layout move itself is deferred as a separate, operator-sized decision; if we ever take it, it is a tree move with NO semantic change, judged by byte-identical behavior, not a merge vehicle |
 | (c) stay divergent, port selectively | [T] standing posture | matches the promotion precedent: champion source + minimal hunks, never the unvalidated main delta (the failed 23:2x re-pin proved it) |
 
 ### The port campaign — exact commits, order, base
 
-Base: a new branch from our seam carrier fixer/answer-room-seam-20261129 @ 0c6b2dde97 (where the seam
-symbols live [M phase-1 §0]) — never from this residual branch, which lacks the seam. Suggested name:
-upstream-ports-2026-11-30. The 1030-commit non-merge main delta stays a referenced lane, never bundled.
+Base [MUST-FIX1, operator decision recorded]: **afb8a50553** — option (i): afb8 + the seam's server.py
+hunks hand-applied as a separate ported leg (P0 below) from the seam branch tip bc168f6c31
+(fixer/answer-room-seam-20261129). This matches the promotion precedent exactly (champion source +
+minimal hunks): afb8 IS the promoted pin's source, and only its missing server.py seam hunks travel
+as a diff. Option (ii) — base bc168f6c31 — is REJECTED: it bundles an 815 non-docs delta (6+ [Engine]
+answer_room follow-ups ae1e78de84/577600d5dc/3ca680891d/d893fb0ceb/b38e939c58/010c03285c + merge
+cdea737e41 helper-ipc-diet: cold-fill knobs + managed RAM-pool expert lane [M phase-3 refinement])
+which would need its own gate pass, not just the 6 ports'. Never from this residual branch — it
+lacks every seam symbol [M]. Suggested name: upstream-ports-2026-11-30. The 1030-commit non-merge
+upstream delta stays a referenced lane, never bundled.
 
 | order | commit | theme | lands in | expected collision |
 |---|---|---|---|---|
+| P0 | hand-apply seam server.py hunks from bc168f6c31 (can_keep blk 1242/1342, STOP-keep send blk 3009-3010, _keep_on_stop/_drained_tokens, READY keep parse) | seam server.py side (the ONLY source of these [M afb8 grep]) | serve/server.py (+ our seam tests to the tail) | none yet — this leg CREATES the seam side; S3 resolutions then merge the upstream ports INTO it |
 | 1 | 6520778870 | #6246 gfx906 HIP stream-priority names | build/HIP-compat + test_gfx906_build_files | none (our tree has no upstream HIP-compat churn) |
 | 2 | 3b8355b4b4 | #4153 MI50/VII recognised in setup | strata_cli/setup | none; terminal surface, harmless |
 | 3 | cb275901bb | #5573 early-end STOP hits only its engine | serve/server.py STOP send site | COLLIDES — S3.5 merge with our STOP-keep send |
@@ -65,7 +73,10 @@ upstream-ports-2026-11-30. The 1030-commit non-merge main delta stays a referenc
 | 8 | a041fd038c | qwen35 MMQ row-id margin — DEDUPE SKIP | — | our 6591725a90 already landed (same subject [M]); skip |
 | 9 | 13eedf5524, bbf97633c8 | stop-bound pair — DEDUPE SKIP | — | our 71525d6684/ad986ec9ff are the same subjects [M verified]; skip |
 
-Effective take list after dedupe: 6 commits (6520778870, 3b8355b4b4, cb275901bb, 89ef8456aa, 99b1b27b18, 33cfc83aa8).
+Effective take list after dedupe: 6 upstream commits (6520778870, 3b8355b4b4, cb275901bb, 89ef8456aa,
+99b1b27b18, 33cfc83aa8) + leg P0 (seam server.py hunks from bc168f6c31). The campaign's real deliverable
+on the server.py side: the seam+fix UNION in one tracked file (the upstream fixes alone are already in
+prod's deployed file by another route — V3 refinement, see R5).
 Rules: cherry-pick with -x (provenance), one commit per leg, `git show` diff reviewed against our
 hot-file regions before each lands, never a merge commit, never a whole-file take of generate.cpp /
 server.py / test_server.py. Deferred [D] themes stay off this branch; each re-entry is its own
@@ -82,12 +93,14 @@ cherry-pick campaign with its own gates.
 ## 3. Collision resolutions, pre-decided
 
 Standing rule: our seam semantics WIN the meaning; upstream wins the mechanism where it is orthogonal.
-Seam symbols that must survive every port (verified present on the carrier): take_drained_tokens,
+Seam symbols that must survive every port — present on afb8 (generate.cpp side) and created by leg P0
+(server.py side, from bc168f6c31 [M]): take_drained_tokens,
 can_keep, stop_keep, keep_on_stop, the stdin-STOP keep parse, the READY 'stop keep' line, the
 per-request _keep_on_stop/_drained_tokens, the "STOP keep\n" send, and the exact
 <|im_end|>+REASONING_CLOSE continuation pin in test_server.py.
 
-Phase-1 block ids are trial-merge block numbers (origin/main x carrier). "Ours"/"theirs" = carrier/upstream.
+Phase-1 block ids are trial-merge block numbers (origin/main x the seam carrier fixer/answer-room-seam-20261129 — the trial used that tip; after P0 the ported branch carries the same server.py seam sites).
+"Ours"/"theirs" = seam-carrier side (afb8 + P0)/upstream.
 
 ### generate.cpp — 3 seam points
 
