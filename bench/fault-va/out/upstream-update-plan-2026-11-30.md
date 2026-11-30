@@ -82,6 +82,31 @@ hot-file regions before each lands, never a merge commit, never a whole-file tak
 server.py / test_server.py. Deferred [D] themes stay off this branch; each re-entry is its own
 cherry-pick campaign with its own gates.
 
+### Path rewrite — mandatory step per port leg [MUST-FIX2]
+
+The layout move 4058aa782b (2026-11-17) [M] splits the take set: 99b1b27b18/33cfc83aa8/cb275901bb are
+PRE-move (paths already serve/...), 6520778870/3b8355b4b4/89ef8456aa are POST-move (engine/, terminal/).
+git cherry-pick does not follow the rename [M phase-3 V1]. Our tree keeps the old layout, so every leg
+applies this step: (1) git show --stat <sha> to enumerate paths; (2) rewrite patch headers through the map
+below; (3) git apply --check (must pass before touching the tree); (4) apply + git commit -c <sha> -x with
+the upstream sha in the message (provenance); (5) verify the hunk landed live, not on a dead path: grep the
+region markers (STOP send, READY parse, hip_compat include guard) at the target file.
+
+| upstream path [M git show] | our path [M exists unless noted] |
+|---|---|
+| engine/include/strata/platform/hip_compat/strata_hip.h (6520778870) | include/strata/platform/hip_compat/strata_hip.h |
+| terminal/setup.py, terminal/tools/test_setup_amd.py (3b8355b4b4) | setup.py, tools/test_setup_amd.py |
+| terminal/serve/server.py, terminal/serve/test_ready_deadline.py (89ef8456aa) | serve/server.py, serve/test_ready_deadline.py (NEW file in our tree [M]) |
+| docs/DETAILS.md (89ef8456aa) | docs/DETAILS.md (unchanged by the move; optional doc hunk [D] skip — our DETAILS.md carries our measured rows) |
+| serve/server.py + tests (cb275901bb, 99b1b27b18, 33cfc83aa8) | serve/... (no rewrite — pre-move) |
+
+Same-name test collisions found while mapping [M]: our tree ALREADY has serve/test_stop_closed_pipe.py
+(from our own ad986ec9ff landing; docstring identical to cb275901bb's added file, content differs —
+md5 2ad1c64a… vs 9ef1f503…) and serve/test_context_overflow.py (33cfc83aa8 extends theirs, +39 lines).
+Rule for these two: port the server.py hunk; for the test, diff ours vs upstream's version and fold in
+the missing cases — never let the pick create a shadow duplicate. serve/test_connection_deadline.py and
+serve/test_ready_deadline.py are new files and land as-is.
+
 ### Per-file reconciliation rule (the 3 hot files)
 
 | file | rule |
