@@ -170,6 +170,89 @@ gains AnswerRoomSeam beside the existing ReasoningCloseRetry/stop-keep tests (pl
   the G3 logprob TSV must be byte-identical to the same-pack baseline [D]; G4 sanity row must pass
   on the boot, but the leg cannot change generation. Memory: _ready_signs adds one psutil
   io_counters() poll per 5 s during start only — no steady-state request-path cost [D].
+## Leg cb275901bb — #5573 early-end STOP hits only its engine (leg 3 in plan order)
+
+| field | value |
+|---|---|
+| upstream | cb275901bb 2026-11-17 "serve: a request that ends early stops only the engine it ran on, never the engine that replaced it (#5573)" [M git show] |
+| files [M --stat] | serve/server.py +3/-0 (2 hunks); serve/test_stop_closed_pipe.py +17/-0 (1 new test) |
+| path rewrite | none — pre-move commit, paths already serve/... [M plan MUST-FIX2 table] |
+| lands in | serve/server.py (generate() request-start + early-stop finally) + serve/test_stop_closed_pipe.py |
+| expected collision [plan §2] | COLLIDES — S3.5, union at the STOP send site. CONFIRMED: both server.py hunks fail context-3. |
+| validation [plan §4] | G1 (test_stop_closed_pipe.py test_restart_does_not_stop_the_successor; the STOP-send region is the seam's); G3/G4: default-path byte-identity — the guard only nulls proc on a successor, plain STOP on the same engine is unchanged |
+| dry-run | server.py FAIL context-3 on BOTH raw afb8 and afb8+P0 (real shape misses, not offsets — see below). test file: FAIL on raw afb8 (file absent at afb8), PASS on afb8+P0. Porter hand-unions. |
+
+### server.py logic deltas (2 hunks) [M git show -- serve/server.py]
+
+1. generate() request-start (~2772 upstream): +proc0 = self.proc — the engine this request runs
+   on, captured at start so a later restart can be detected. Anchor line (upstream):
+   'lines_q, stop_line = self.lines, "STOP\n"'.
+2. early-stop finally (~2891 upstream): after 'proc = self.proc', insert
+   'if proc is not proc0: proc = None' — if a restart replaced the engine, don't STOP the
+   successor's request. Precondition in upstream's context: 'proc = self.proc' + the ValueError
+   comment + 'if self.can_stop and proc is not None:' (upstream ALREADY carries this proc-local /
+   ValueError pre-refactor; our afb8 raw does NOT).
+
+### Why both hunks fail context-3 (measured [M patch --dry-run])
+
+- Raw afb8: Hunk #1 FAILED at 2772, Hunk #2 FAILED at 2890 (2/2 fail). -F3 "succeeds" — a TRAP:
+  fuzz drops to 1-line context and inserts against non-matching neighbours; the plan's step 5
+  (verify the region marker is LIVE not dead-path) is the mandatory backstop.
+- afb8+P0 (port-briefs-p0): SAME 2/2 fail at -F0. The failures are lineage shape, not the P0 edit:
+  - Hunk #1 anchor diverges: our tree merged the request-id into the same tuple —
+    'rid, lines_q, stop_line = None, self.lines, "STOP\n"' (afb8 line 2855 [M]) — and carries an
+    extra 'self.disk_io = None' line. Upstream's 3-line context
+    (self.progress.../self.prefill_tok_s_mean = None/lines_q, stop_line = self.lines, "STOP\n")
+    matches none of ours verbatim => real miss, not an offset.
+  - Hunk #2: after P0 the finally already reads (port-briefs-p0 lines 3007-3012 [M]):
+    'proc = self.proc' / 'send = stop_line' / keep-upgrade / 'if self.can_stop and proc is not None:'.
+    Upstream's hunk expects a simpler finally (its own pre-union form), so context-3 misses.
+
+### The pre-decided union this becomes (plan §3 blk 3370)
+
+Guard-then-payload: their proc0 guard picks the target, our payload carries keep. Concrete merged
+region on top of afb8+P0:
+
+    # at request start, after: rid, lines_q, stop_line = None, self.lines, "STOP\n"   (afb8 ~2855)
+    proc0 = self.proc            # #5573: the engine this request runs on; a restart is detected at the send
+
+    # in the early-stop finally (post-P0 3007..3012), insert the guard right after 'proc = self.proc':
+        proc = self.proc
+        if proc is not proc0:            # #5573: a restart replaced the engine; never STOP the successor
+            proc = None
+        send = stop_line
+        if self._keep_on_stop and self.can_keep and rid is None and stop_line == "STOP\n":
+            send = "STOP keep\n"
+        self._keep_on_stop = False
+        if self.can_stop and proc is not None:
+            ... proc.stdin.write(send) ...
+
+proc0 is in scope at the finally (set at request start) [D]. The proc-local + ValueError pre-refactor
+is already in the tree from P0, so #5573 adds only the identity guard — the two fixes compose cleanly
+with no double-guard.
+
+### Test side (clean union post-P0)
+
+serve/test_stop_closed_pipe.py does NOT exist at afb8 (raw dry-run: "No such file or directory"), but
+P0 creates it (the seam-branch copy, 4 tests incl. test_open_pipe_gets_the_stop + run_case(broken)).
+On afb8+P0 the cb27 test hunk applies CLEAN (git apply --check exit 0 [M]) — it inserts
+test_restart_does_not_stop_the_successor (+17) into StopOnAClosedPipe before test_open_pipe_gets_the_stop.
+No duplicate/shadow: after P0 there is one file, and #5573 adds its one method. (The plan's md5 note
+2ad1c64a/9ef1f503 is the residual-lane collision; at this port base the seam copy wins and #5573
+contributes only the new test.)
+
+### Validation specifics
+
+- G1: test_restart_does_not_stop_the_successor MUST be green (it is the direct proof the proc0 guard
+  landed live); it sits with the other four in test_stop_closed_pipe.py and with the seam
+  keep tests — the whole STOP-send family runs together.
+- G4 byte-identity: for the DEFAULT path (same engine, plain STOP, no continuation) proc0 == proc so
+  the guard is a no-op and send stays "STOP\n" => byte-identical to pre-campaign [D]. Only a
+  mid-request restart changes behavior (the intended fix).
+- Order dependency: cb275901bb must land AFTER P0 (P0 provides the finally pre-refactor + the test
+  file). It has NO dependency on 89ef8456aa or 99b1b27b18.
+
+
 
 
 
