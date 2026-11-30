@@ -331,3 +331,27 @@ spending, but not as designed: spend a passive maps-sampler window on the next n
 plus a fault watcher, no STRATA_PTR_GUARD, no perturbation); add the guard or AMD_SERIALIZE_COPY only if the
 maps series is inconclusive. Cheapest first readout: pool VMA membership of the fault VA, then
 /proc/<pid>/environ for STRATA_REFILL_STAGE_ALL on the faulting boot.
+
+### 7.6 Addendum (same reviewer, same day, after re-reading the champion config and the registration sites)
+
+Two refinements to §7.2/§7.4, both from the artifacts themselves:
+
+* The champion config confirms the gate directly: `prod-config-champion-20261129.json:108` carries
+  `"STRATA_REFILL_STAGE_ALL": "1"` [M], so the §7.2 qualifier is not a hypothesis about the tuple — the
+  tuple's own config file states it. Any future tuple without that line re-arms the direct pool copy on
+  the hit-admit fill, unmeasured and silent.
+* The §7.4 THP-on-registered-ranges question is sharper than "unaudited": the RegionStream restore blocks
+  are `cudaHostRegister(Portable)` over **malloc-backed** memory (`src/core/conversation_file.cpp:1876`),
+  the path prod arms via `STRATA_SESSION_RESTORE_PINNED=1` [M]. That is exactly the class THP collapse can
+  invalidate under a queued copy, it is the one registered range in the tuple that is NOT pool memory
+  (so §6.2's pool argument does not cover it), and notes.md's own facts lean on it: every fault sat near a
+  park/restore resume, and 3 of 5 in the first chunk-lines after a disk-tier restore [M]. The record
+  checks the restore blocks' *event ordering* (§6.3) but never their *page-type stability*. A one-line
+  check on the faulting boot — `grep -i huge /proc/<pid>/smaps` over the restore-block ranges — would
+  have settled it, and it slots into the §7.4 passive window at no extra cost [S].
+
+No change to the §7.5 verdict. The named candidates the passive maps window should test, in order of
+prior probability after this review: (1) a Stager-ring or hand[] slot freed under a queued copy — a VMA
+that vanishes between samples; (2) the restore-block registered range (§7.6) — a fault VA inside a
+malloc-backed, THP-eligible, `cudaHostRegister`ed block, with `AnonHugePages > 0` in its smaps; (3) the
+pool VMA — the window-7/8 class, which would immediately direct attention to the §7.2 gate on that boot.
