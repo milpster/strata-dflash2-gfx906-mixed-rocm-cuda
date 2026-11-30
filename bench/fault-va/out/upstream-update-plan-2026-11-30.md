@@ -88,8 +88,10 @@ The layout move 4058aa782b (2026-11-17) [M] splits the take set: 99b1b27b18/33cf
 PRE-move (paths already serve/...), 6520778870/3b8355b4b4/89ef8456aa are POST-move (engine/, terminal/).
 git cherry-pick does not follow the rename [M phase-3 V1]. Our tree keeps the old layout, so every leg
 applies this step: (1) git show --stat <sha> to enumerate paths; (2) rewrite patch headers through the map
-below; (3) git apply --check (must pass before touching the tree); (4) apply + git commit -c <sha> -x with
-the upstream sha in the message (provenance); (5) verify the hunk landed live, not on a dead path: grep the
+below; (3) git apply --check (must pass before touching the tree); (4) apply → git add → git commit -c <sha>
+— opens the editor with the upstream message; append "ported from <sha> (path-rewritten)" and keep
+the git show's sha line [round-2 corrected form; '-c <sha> -x' is invalid — -x is a cherry-pick flag,
+the oracle's scratch test errored on it]; (5) verify the hunk landed live, not on a dead path: grep the
 region markers (STOP send, READY parse, hip_compat include guard) at the target file.
 
 | upstream path [M git show] | our path [M exists unless noted] |
