@@ -405,6 +405,71 @@ dflash2.cpp/verify.cpp on the undeclared CUDA names; the compat-layer fix covers
   (the promoted 36c450bc… pin already carries these defines).
 - G2: python tools/test_gfx906_build_files.py (ours) green.
 - G1/G3/G4: no surface (build-time #defines only).
+## Leg 3b8355b4b4 — #4153 MI50/MI60/Radeon VII recognised in setup (gfx906 slice, plan order 2)
+
+| field | value |
+|---|---|
+| upstream | 3b8355b4b4 2026-11-19 "setup: the Instinct MI50 / MI60 / Radeon VII (gfx906) is recognised as a card, and setup says what it does not do for it (#4153)" [M git show] |
+| files [M --stat] | terminal/setup.py +16/-3 (3 hunks); terminal/tools/test_setup_amd.py +6/-0 (1 hunk) |
+| path rewrite [MUST-FIX2] | terminal/setup.py -> setup.py; terminal/tools/test_setup_amd.py -> tools/test_setup_amd.py (both exist at afb8 [M]) |
+| lands in | setup.py (AMD card lists + rocm_root wheel-stop) + tools/test_setup_amd.py |
+| expected collision [plan §2] | "none; terminal surface, harmless" — MEASURED: hunks 1-2 DO fail, from our-side lineage (no gfx1032), not seam; hunk 3 + test clean |
+| validation [plan §2/§4] | G2: python tools/test_setup_amd.py (the setup self-test, runs without a GPU per AGENTS.md) + pytest tests/terminal; G1/G3/G4: none — the terminal setup surface is not on the serving lane |
+| dry-run | FAIL at git apply --check (exit 1): setup.py Hunk #1 FAILED@4138, Hunk #2 FAILED@4173, Hunk #3 OK (offset -115); tools/test_setup_amd.py OK (offset +1) [M patch -F0]. Hand-union at hunks 1-2 (below), hunks 3 + test apply as-is. |
+
+### Logic deltas [M git show]
+
+1. AMD_ARCHS (~4138 upstream / 4050 ours): +"gfx906" appended to the arch tuple, with a comment:
+   MI50/MI60/VII runs from a source build on a system ROCm 6.x (last line with gfx906 libraries;
+   AMD's wheels hold 7.x families only) — setup lists the card but does not drive that build
+   (docs/AMD_HIP.md, gfx906 section).
+2. AMD_NAMES (~4176 upstream / 4084 ours): +"gfx906": "AMD Instinct MI50 / MI60 / Radeon VII
+   (gfx906)" dict entry. AMD_CARDS (~4181 upstream / 4085 ours): the user-visible card-list sentence
+   gains the gfx906 clause ("source build on a system ROCm 6.x, setup does not drive it,
+   docs/AMD_HIP.md").
+3. rocm_root() (~5210 upstream / 5090 ours): +missing_wheels = [a for a in archs if a not in
+   ROCM_INDEXES]; if any -> fail("no ready-made ROCm wheels for ...: this card runs from a source
+   build, which setup does not drive" / "build the engine per docs/AMD_HIP.md (the gfx906 section)
+   against a system ROCm 6.x"). One plain sentence, per #4153's design.
+4. tools/test_setup_amd.py test_rocm_index_per_family: gfx906 skipped in the has-wheels loop,
+   +assertNotIn("gfx906", ROCM_INDEXES), +assertIsNone(amd_problem({"arch": "gfx906"})).
+
+### Collision points vs the carrier (measured) + the hand-union
+
+- Hunk #1 fails because our AMD_ARCHS (afb8 line 4050 [M]) is
+  ("gfx1100","gfx1101","gfx1102","gfx1200","gfx1201","gfx1030","gfx1031","gfx1151") — we never
+  merged 0.2.16's gfx1032 addition that upstream's context carries. Our own commit message says the
+  upstream patch was itself "merged by hand with the gfx1032 additions that 0.2.16 made to the same
+  lines"; our side sits pre-#4153 AND pre-gfx1032.
+- Hunk #2 fails on the AMD_CARDS text: our sentence (4085-4088 [M]) lacks the gfx1032 clause
+  ("...and the RX 6600 / 6600 XT / 6650 XT (gfx1032), all unvalidated,") that upstream's context has;
+  the AMD_NAMES context lines (gfx1150/gfx1152/gfx1103) themselves match.
+- Hunk #3 (rocm_root) and the test hunk: clean at offsets — apply as-is.
+- Porter hand-union on OUR text, gfx1032 NOT imported (different feature, not ours to land):
+  - line 4050: append ,"gfx906" before the closing ) of the tuple: ...,"gfx1151", "gfx906") and add
+    the 3-line comment above it;
+  - line 4084: change the gfx1103 entry's terminating "}" to "}," and append
+    '"gfx906": "AMD Instinct MI50 / MI60 / Radeon VII (gfx906)"}';
+  - line 4088: extend the closing sentence from "...docs/STRIX_HALO.md)") to
+    "...docs/STRIX_HALO.md), and the Instinct MI50 / MI60 / Radeon VII (gfx906: source build on a
+    system ROCm 6.x, setup does not drive it, docs/AMD_HIP.md))";
+  - grep gate after landing (plan step 5): grep -c '"gfx906"' setup.py == 2 (tuple + dict).
+
+### Lane truth (why this is cosmetic here) [D]
+
+This box was NOT built by setup.py (source build, ROCm 6.1.0 userspace per AGENTS.md), so the leg
+changes nothing the serving lane runs: no serve/, no engine, no runtime. Its value is the Terminal
+surface (a VII owner gets the card named + the honest stop message instead of a wheel-index crash)
+and keeping the two AMD lists honest for future backports. Upstream flags the text as user-visible
+(TEXT-PENDING) — our port keeps upstream's wording verbatim.
+
+### Validation specifics
+
+- G2: python tools/test_setup_amd.py green (incl. the amended test_rocm_index_per_family);
+  pytest tests/terminal unchanged but in the same gate run.
+- No G1/G3/G4 surface (setup never runs on the serving lane); G0 unaffected (no CMake/engine file).
+
+
 
 
 
