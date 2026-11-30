@@ -12,6 +12,7 @@
 
 #define STRATA_RAM_POOL_TEST 1
 #include "strata/core/pool_expert_store.hpp"
+#include "strata/core/ptr_guard.hpp"
 #include "strata/core/ram_pool.hpp"
 #include "strata/kernels/cpu/expert_layout.hpp"
 #undef STRATA_RAM_POOL_TEST
@@ -227,6 +228,30 @@ int main(int argc, char** argv) {
         check(store.stats().io_window_bytes == store.scratch_bytes(),
               "stats: io window is the whole scratch");
         check(store.stats().preads_per_blob == 1, "stats: one pread per blob");
+
+        // ---- ptr_guard_in_pool: the ALWAYS-ON pool-membership query the copy boundaries use.
+        // It must answer from the range PoolExpertStore::open() publishes, with no STRATA_PTR_GUARD set:
+        // the adaptive tier and ExpertCache::dma_from_host stage a pool-sourced copy on this test alone.
+        {
+            const void* base = nullptr;
+            uint64_t bytes = 0;
+            check(store.host_range(&base, &bytes) && base != nullptr && bytes != 0,
+                  "ptr_guard query: the store publishes its host range");
+            check(strata::core::ptr_guard_in_pool(base), "ptr_guard query: the first pool byte is in the pool");
+            check(strata::core::ptr_guard_in_pool(static_cast<const uint8_t*>(base) + bytes - 1),
+                  "ptr_guard query: the last pool byte is in the pool");
+            check(!strata::core::ptr_guard_in_pool(static_cast<const uint8_t*>(base) + bytes),
+                  "ptr_guard query: one byte past the pool is outside");
+            static const uint8_t outside = 0;
+            check(!strata::core::ptr_guard_in_pool(&outside), "ptr_guard query: a stack address is outside");
+            check(!strata::core::ptr_guard_in_pool(nullptr), "ptr_guard query: null is outside");
+            check(strata::core::ptr_guard_pool_offset(base) == 0,
+                  "ptr_guard query: offset of the pool base is 0");
+            check(strata::core::ptr_guard_pool_offset(static_cast<const uint8_t*>(base) + 4096) == 4096,
+                  "ptr_guard query: offset tracks the pointer inside the pool");
+            check(strata::core::ptr_guard_pool_offset(&outside) == 0,
+                  "ptr_guard query: offset outside the pool is 0");
+        }
 
         // Every valid key, including (0,0), resolves with full byte equality.
         for (int64_t l = 0; l < 3; ++l) {
