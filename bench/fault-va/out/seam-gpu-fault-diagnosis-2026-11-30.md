@@ -196,3 +196,49 @@ visible in this tree. Two components remain unaudited line by line: the helper I
 **The one measurement that would separate these** is a faulting boot with `STRATA_PTR_GUARD=1` plus a
 `/proc/<pid>/maps` snapshot at the fault, so the 7 fault VAs can be tested for membership in `hand[]`, the Stager ring,
 `complement_host_` and the pool. That needs a GPU run and belongs to the parent's window.
+### 6.7 The two remaining components are audited and exonerated
+
+The last pass closed the two components §6.6 listed as unaudited.
+
+**Helper IPC** (`src/core/expert_helper_socket.cpp`, 1355 lines; `expert_helper_fallback.cpp`, 257 lines): **zero**
+`cudaMemcpy`, `cudaMemcpyAsync`, `cudaHostAlloc`, `cudaHostRegister` or `cudaFreeHost` calls in either file. It moves
+bytes over a socket on the CPU side only, so it cannot be the source of an XDMA read. [D]
+
+**`dflash_runtime.cpp`** — four H2D sources, all ordered:
+
+| site | source | ordering |
+|---|---|---|
+| `host_staged_copy` (`654-667`) | `cudaHostAlloc(cudaHostAllocMapped)` stage | `cudaStreamSynchronize(cs)` before `cudaFreeHost(stage)` |
+| `upload` weights (`395`) | `artifact_.host_data()`, mmap'd artifact | boot-time only (`generate.cpp:8110`, once per process); the artifact mapping outlives the engine |
+| `upload` norms (`422`) | `std::vector<float> wide` (pageable) | boot-time only; `upload` ends with `cudaStreamSynchronize(cs_)` (`:626`), so the pageable vectors are dead before it returns |
+| `head_ids_` (`735`) | pageable `std::vector<int32_t>` | **blocking** `cudaMemcpy` |
+
+**`dflash2.cpp`** — the one denial worth naming: the deferred-rows upload (`651`) reads `dpend_`, and `dpend_` is
+`cudaHostAlloc(..., cudaHostAllocPortable)` (`dflash2.cpp:625`, declared pinned at `dflash2.hpp:191`) — pinned, not a
+candidate. The ring rebuild's pageable sources (`859-861`) are followed by `cudaStreamSynchronize(cs_)` (`:863`) before
+the vectors die. [D]
+
+The `upload` weight and norm copies are async from pageable/mmap'd memory, which is the class this engine documents as
+a hazard (`pinned_ring.hpp` header). They are **not** the cause of these faults: they run once at boot, while every fault
+landed 2-16 hours into a boot, and the artifact mapping is never `munmap`ped or `MADV_DONTNEED`ed while the drafter
+lives. Flagged as a latent wart, not a fix for this incident — changing it would violate the "no unmeasured change to a
+default path" rule for no gain here.
+
+### 6.8 Final position of this lane
+
+The static audit is **complete**: every host-to-device source in the promoted tuple is pinned, ringed and event-ordered,
+and every free that could race a copy follows a sync. **No code defect in this tree explains the 7 faults**, and I have
+not committed a fix, because the only one I could justify from code (`STRATA_POOL_NOHUGEPAGE` as a default) is the
+mitigation this record's predecessor already rejected on measurement, and §6.2 proves the pool is never DMA-sourced here.
+
+One latent wart is named and deliberately left alone (§6.7: `dflash upload()` async-from-pageable at boot).
+
+**The blocker is a measurement, not a code change.** It needs the parent's GPU window:
+
+1. one boot with `STRATA_PTR_GUARD=1` on the champion tuple;
+2. a `/proc/<pid>/maps` snapshot taken **at** the fault (a watcher on the engine log for `Memory access fault`);
+3. containment of the fault VA against: `hand[]`, the `Stager` ring, `complement_host_`, `xstage_`, `dpend_`, and
+   the pool base.
+
+That single artifact converts this from "every source is guarded" to a named buffer, and the fix follows from it. No
+earlier window produced it: the guarded boots ran clean, and the faulting boots had no guard.
