@@ -139,7 +139,38 @@ Order: G0-G3 CPU/prod-down; G4-G7 need the GPU window (the parent's). If G6 faul
 the fault record is read with the new containment data BEFORE any promotion, and conv_cache_ssd stays [D].
 
 ## 5. Rollout
-(PENDING)
+
+The agent promotes nothing; every step below is staged for the operator's go. Prod goes down only
+between subagent turns (AGENTS.md serving-lane rules), and only the parent stops/starts it.
+
+| step | action | guard |
+|---|---|---|
+| R1 pin | build G0 from the port branch; record engine sha256 into a new run/candidate-pin-YYYYMMDD-upstream-ports/ (rpcw-hip/ + rpcw-cuda/ layout like champion-pin-20261130-seam); pins re-applied per AGENTS.md (verify sha of the core-pin binary at /mnt/srcds/Strata/v0NNNN/build-mixed-gpu/{rpcw-hip,rpcw-cuda} before use; --stage-cpus 3,5,7,9,11,13,15 unchanged) | sha recorded at pin time; binary identity asserted at every later step |
+| R2 boot | separate invocation, launcher path never appears in any concurrent kill command; trial config = copy of prod-config-champion-20261130-seam.json with the candidate pin as exe and a new log path; boot through a launcher only; verify identity from the boot lines (engine path, expected flag lines) BEFORE firing any leg — a surviving launcher serves the wrong tuple silently | STRATA_REFILL_STAGE_ALL=1 present in the config AND /proc/<pid>/environ (the §7.2 fault gate — a tuple without it re-arms the measured fault class); HSA_OVERRIDE_GFX_VERSION=9.0.6, LD_LIBRARY_PATH per AGENTS.md |
+| R3 gates | G1-G5 against the candidate on :8009 (sanity_row_promotion.sh pattern: refuses unless serving sha == candidate) | every tier recorded (records dir + ledger pattern), passed/failed/not-run kept apart [CONTRIBUTING.md] |
+| R4 sustained | G6+G7: 60-min growing-context agent-traffic leg with the passive sampler armed; supervisor pair state files written so stop-all.sh can find them | zero faults + maps trail recorded; exactly one subagent on the lane |
+| R5 promote | operator-only. On go: prod config repointed (repoint_champion_json.py pattern) to the candidate pin, prod relaunched supervised via its launcher, sanity row re-run against live prod, old pin KEPT untouched | prod comes back verified serving (real completion probe, not health-ok) before any subagent is spawned |
+| R6 rollback | any gate red → stop-prod.sh / stop-all.sh (on-disk kill logic, TERM supervisors via their state files first), repoint prod config back to run/champion-pin-20261130-seam, relaunch, sanity row. The standing pins run/champion-pin-20261130-seam (36c450bc…), champion-pin-20261129-seam, champion-pin-20261129, champion-pin-20261128 are NEVER deleted or overwritten | rollback is a repoint + relaunch, never a rebuild; measured < 5 min by the 2026-11-30 promotion windows' stop/boot cycle times [M] |
 
 ## 6. Risks
-(PENDING)
+
+| risk | severity | control |
+|---|---|---|
+| XDMA fault × taken themes | HIGH | The 6-commit take set touches NO H2D path (server.py request handling + build names only) — the fault's ranked candidates (fault record §7.6: (1) Stager-ring/hand[] slot freed under a queued copy; (2) the RegionStream restore-block registered range — cudaHostRegister over malloc-backed THP-eligible memory at src/core/conversation_file.cpp:1876, armed via STRATA_SESSION_RESTORE_PINNED=1; (3) pool VMA = the window-7/8 class) are all conv_cache/prefill-side. This is the second, independent reason conv_cache_ssd is [D]: its restore-block edits sit exactly on candidate 2 and would poison fault attribution while the passive window is open. G6 exists to catch any surprise. |
+| the 1030-commit unvalidated main delta | MED | Separate lane, referenced not bundled [operator promotion precedent: champion+seam only; the failed 23:2x re-pin of the raw delta proved it]. Nothing in this plan merges origin/main; if its content is ever wanted it goes theme-by-theme through this same gate ladder. |
+| 12-tag version gap (0.2.11 vs v0.2.23, engine 0.1.57→0.1.71) | MED | Decision recorded: stay pinned, backport what matters (this plan's [T] list IS the backport). A version-bump branch is only justified by the layout-move decision (S2), which is the operator's, not this plan's. Tag fetch needs a one-time reconcile (v0.2.7-9 rejected as pre-existing local tags [M check-2026-11-29]) — housekeeping, not in this campaign. |
+| 5 shared-subject double-landing | MED | Verified hash pairs [M]: 71525d6684↔13eedf5524, ad986ec9ff↔bbf97633c8, 29e7643cbf+2d38fd6466↔711a7e9378+03e687ace5, 6591725a90↔a041fd038c (upstream carries more in the family: 14dd746f6a, 697b6d67a7, e4138c1c4d, 9f0056e412, afaaa77378 — check at port time whether the extra sizes help our MMQ path; ours is off anyway [Docs 0244af5714: MMQ off in both arms]). Rule: subject-pair check (the comm one-liner from this session) before every port leg; upstream pair stays excluded from the take set. |
+| READY capability line breaks a strict parser | LOW | S3 blk 20235/1341 union emits "stop keep hold holdb"; the permissive-parse verification is a pre-condition of the first port that touches the line (89ef8456aa), and G1's stop-keep/round-trip tests fail loudly if a parser rejects it. |
+| hold/holdb semantics enter by accident | LOW | Flags coexist (S3 blk 1242) but NO port in the take set enables batch hold; the capability is advertised only, our behavior unchanged. If we ever want real hold, it's a new theme with its own triage. |
+| boot-state confounds in G4-G7 legs | LOW | Named in every record (swap residue, page cache, game on iGPU costs 3-5 GiB system RAM not VRAM [AGENTS.md]); comparable-legs-only rule, sha-guarded ledger arbitrates. |
+
+## 7. Decision summary for the operator
+
+| question | plan's answer |
+|---|---|
+| merge or port? | port; 6 commits; full re-merge and the layout move both [S] |
+| their conv-cache disk tier over ours? | no (defer until the XDMA fault closes) |
+| server request-handling fixes? | yes: #5573, #7060, #4759, #5924 |
+| gfx906 slice? | yes: #6246 + test files, #4153; skip Windows #4691 and kpack #5060 |
+| hold/holdb? | advertise the union line, keep our keep semantics, enable nothing |
+| version bump? | no; stay 0.2.11 + backports |
