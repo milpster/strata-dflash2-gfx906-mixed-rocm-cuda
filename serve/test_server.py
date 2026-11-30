@@ -25,7 +25,7 @@ from serve.frontend import ChatTemplate, literal_tags, mark_think_literals, unma
 from serve.server import (ANSWER_RESERVE_MIN, CTX_SLACK, ByteTokenizer, EngineDied, EngineNonFinite, GpuBusy, MockEngine,  # noqa: E402
                           PP_DONE_TAIL, Service,
                           StrataEngine, api_key_of, engine_args, key_matches, layer_split_value, prompt_progress,
-                          prompt_tokens_seen,
+                          prompt_tokens_seen, REASONING_WRAP_UP,
                           request_stats, request_timings, serve, start_failure_hint)
 from types import SimpleNamespace  # noqa: E402
 
@@ -4261,6 +4261,43 @@ class EndsInsideThinkingEngine(ThinkingEngine):
             yield t
 
 
+class RunAheadEngine(MockEngine):
+    """The answer_room seam's engine: it emits two tokens past the point the server reads (the run-ahead) and
+    records that it was asked to keep the tail (STOP keep).  A prompt that carries the wrap-up gets the answer."""
+    THOUGHT = "Let me think step by step about two plus two. " * 20      # 920 reasoning tokens (one per byte)
+    ANSWER = "The answer is 4."
+    READ = 512                       # the answer_room budget for max_tokens 1024 (ANSWER_RESERVE_MIN)
+    RUN_AHEAD = 2                    # the tokens the engine emitted past the server's read point
+
+    def __init__(self, tok):
+        super().__init__(tok, "x", max_context=CTX)
+        self.prompts = []
+        self.kept = 0
+        self.emitted = []            # each pass's token list, as the script produced it
+        self._drained = []
+
+    def keep_on_stop(self):
+        self.kept += 1
+
+    def take_drained_tokens(self):
+        out, self._drained = self._drained, []
+        return out
+
+    def generate(self, ids, max_new, sampling, cancel, embeddings=None):
+        self.prompts.append(list(ids))
+        prompt = self.tok.decode(ids)
+        self._drained = []
+        text = self.ANSWER if prompt.endswith(REASONING_WRAP_UP) else self.THOUGHT
+        tokens = (self.tok.encode(text) + self.tok.encode("<|im_end|>", parse_special=True))[:max_new]
+        self.emitted.append(list(tokens))
+        if text == self.THOUGHT and len(tokens) > self.READ + self.RUN_AHEAD:
+            self._drained = tokens[self.READ:self.READ + self.RUN_AHEAD]
+        for t in tokens:
+            if cancel.is_set():
+                return
+            yield t
+
+
 class ReasoningCloseRetry(unittest.TestCase):
     """#1053 (opt-in): a reply that ends inside <think> with no answer is continued once with the thinking closed."""
 
@@ -4290,8 +4327,15 @@ class ReasoningCloseRetry(unittest.TestCase):
     def test_on_it_closes_the_thinking_once_and_answers(self):
         self.svc.reasoning_close_retry = True
         c = self.chat()
+        from serve.server import REASONING_CLOSE
         self.assertEqual(len(self.engine.prompts), 2)
-        self.assertTrue(self.tok.decode(self.engine.prompts[1]).endswith("</think>" + chr(10) + chr(10)))
+        first, second = self.engine.prompts
+        # exact, not just the tail: the continuation carries the <|im_end|> the model had already emitted
+        # (correction item 5), then the forced close.  Leaving the stop token out made the prompt stop being
+        # the engine's live prefix, so the seam could not fire on this path.
+        self.assertEqual(second, first + self.tok.encode(EndsInsideThinkingEngine.THOUGHT)
+                         + self.tok.encode("<|im_end|>", parse_special=True)
+                         + self.tok.encode(REASONING_CLOSE, parse_special=True))
         self.assertEqual(c["message"]["content"], EndsInsideThinkingEngine.ANSWER)
         self.assertIn("two plus two is four", c["message"]["reasoning_content"])
         self.assertEqual(c["finish_reason"], "stop")
@@ -4311,6 +4355,51 @@ class ReasoningCloseRetry(unittest.TestCase):
         self.assertEqual(len(self.engine.prompts), 1)
         self.assertFalse(c["message"].get("content"))
         self.assertEqual(c["message"]["reasoning_content"], 'two plus two is "4"')
+
+
+class AnswerRoomSeam(unittest.TestCase):
+    """The answer_room wrap-up seam: the continuation's prompt carries the tokens the engine had already emitted
+    past the server's read point, so the engine's live session is an exact prefix and it resumes from it instead
+    of re-reading a turn-boundary checkpoint."""
+
+    def setUp(self):
+        self.tok = ByteTokenizer()
+        self.engine = RunAheadEngine(self.tok)
+        self.svc = Service(self.engine, self.tok, ChatTemplate(ROOT / "serve/chat_template.jinja"))
+        self.httpd = serve(self.svc, port=0)
+        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+    def test_the_continuation_prompt_carries_the_engine_run_ahead(self):
+        body = {"model": "m", "messages": [{"role": "user", "content": "2+2?"}], "max_tokens": 1024}
+        req = urllib.request.Request(self.base + "/v1/chat/completions", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            b = json.loads(r.read().decode())
+        choice = b["choices"][0]
+        msg = choice["message"]
+        self.assertEqual((msg["content"], choice["finish_reason"]), (RunAheadEngine.ANSWER, "stop"))
+        self.assertEqual(len(self.engine.prompts), 2)                    # still two native generations
+        self.assertEqual(self.engine.kept, 1)                            # STOP keep was asked for
+        first, second = self.engine.prompts
+        emitted = self.engine.emitted[0]
+        read, run_ahead = RunAheadEngine.READ, RunAheadEngine.RUN_AHEAD
+        drained = emitted[read:read + run_ahead]
+        wrap = self.tok.encode(REASONING_WRAP_UP, parse_special=True)
+        # the exact prefix: the read tokens, the run-ahead the engine had already emitted, then the wrap-up
+        self.assertEqual(second, first + emitted[:read] + drained + wrap)
+        # the engine's committed frontier is its prompt plus all but the last emitted token
+        live = first + emitted[:read + run_ahead - 1]
+        self.assertEqual(second[:len(live)], live)                       # RESUME from live, not a checkpoint
+        # 1 unfed anchor + the wrap.  The real tokenizer's wrap is 18 tokens (the ~19-token leg); ByteTokenizer
+        # is one byte per token, so this asserts the shape, not the model's number.
+        self.assertEqual(len(second) - len(live), 1 + len(wrap))
+        # the drained tokens never reached the parser: the visible reasoning is the 512 read + the wrap
+        self.assertEqual(msg["reasoning_content"],
+                         self.tok.decode(emitted[:read]) + REASONING_WRAP_UP.split("</think>")[0])
 
 
 class ThinkingBudget(unittest.TestCase):
@@ -4767,7 +4856,11 @@ class ForcedToolChoice(unittest.TestCase):
                 finish, calls, reasoning = self.call_of(code, b, stream)
                 self.assertEqual((finish, calls, reasoning), ("tool_calls", [("search", {"q": "2+2"})], thought))
                 first, second = self.engine.prompts
-                self.assertEqual(second, first + self.tok.encode(thought + "</think>\n\n<tool_call>\n<function="))
+                # the continuation carries the <|im_end|> the model had already emitted: it is in the engine's
+                # live session, so leaving it out made the prompt stop being a prefix (the answer_room seam)
+                self.assertEqual(second, first + self.tok.encode(thought + "</think>")
+                                 + self.tok.encode("<|im_end|>", parse_special=True)
+                                 + self.tok.encode("\n\n<tool_call>\n<function="))
 
     def test_without_thinking_the_prompt_ends_with_the_opening(self):
         for choice in ("required", self.NAMED):

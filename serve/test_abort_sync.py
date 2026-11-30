@@ -107,5 +107,75 @@ class AbortSync(unittest.TestCase):
         self.two_following(eng, 1)
 
 
+FAKE_KEEP = r'''import queue, sys, threading
+cmds, stop, keep = queue.Queue(), threading.Event(), [False]
+def reader():
+    for line in sys.stdin:
+        line = line.strip()
+        if line == 'STOP' or line == 'STOP keep':
+            keep[0] = line == 'STOP keep'
+            stop.set()
+        else:
+            cmds.put(line)
+    cmds.put('QUIT')
+threading.Thread(target=reader, daemon=True).start()
+print('READY 4096 stop keep', flush=True)
+n = 0
+while True:
+    line = cmds.get()
+    if line == 'QUIT':
+        break
+    if not line.startswith('GEN '):
+        continue
+    n += 1
+    stop.clear()
+    keep[0] = False
+    print('T %d' % (100 + n), flush=True)
+    stop.wait(10)
+    if keep[0]:
+        print('T %d' % (200 + n), flush=True)
+        print('T %d' % (201 + n), flush=True)
+    print('DONE 3 5 1 1 cancel 0 0 0', flush=True)
+'''
+
+
+class StopKeepDrain(unittest.TestCase):
+    """The answer_room seam's STOP keep: the engine advertises it, the server asks for it on a continuation stop,
+    and the tokens the engine had already emitted past the read point come back as the request's drain."""
+
+    def engine(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        script = Path(tmp.name) / 'engine.py'
+        script.write_text(FAKE_KEEP, encoding='utf-8')
+        real_popen = server.subprocess.Popen
+        with mock.patch.object(server.subprocess, 'Popen', lambda cmd, **kw:
+                               real_popen([sys.executable, str(script), *cmd[1:]], **kw)):
+            eng = server.StrataEngine('strata', [])
+        self.addCleanup(eng.close)
+        return eng
+
+    def test_ready_advertises_keep(self):
+        eng = self.engine()
+        self.assertTrue(eng.can_stop)
+        self.assertTrue(eng.can_keep)
+
+    def test_a_continuation_stop_keeps_the_tail_and_drains_it(self):
+        eng = self.engine()
+        gen = eng.generate([1, 2, 3], 8, {}, threading.Event())
+        self.assertEqual(next(gen), 101)
+        eng.keep_on_stop()
+        gen.close()                                        # sends STOP keep, then drains to DONE
+        self.assertEqual(eng.take_drained_tokens(), [201, 202])
+        self.assertEqual(eng.take_drained_tokens(), [])    # taken once
+
+    def test_a_plain_stop_is_not_upgraded(self):
+        eng = self.engine()
+        gen = eng.generate([1, 2, 3], 8, {}, threading.Event())
+        self.assertEqual(next(gen), 101)
+        gen.close()                                        # plain STOP: the fake sends no run-ahead
+        self.assertEqual(eng.take_drained_tokens(), [])
+
+
 if __name__ == '__main__':
     unittest.main()

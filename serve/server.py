@@ -1249,7 +1249,13 @@ class StrataEngine:
         self.ended, self.unloaded = True, True
         self.max_context = int(args[args.index("--max-context") + 1]) if "--max-context" in args else 4096
         self.can_stop = False            # the engine honours a STOP line mid-request (READY <ctx> stop)
+        self.can_keep = False            # ... and READY <ctx> stop keep: "STOP keep" keeps the continuation's tail live
         self.last = {}
+        # The answer_room seam: a request stopped for a continuation is STOPped with "keep" so the engine
+        # keeps its generated tail as the live session; the tokens it had already emitted past the read
+        # point are collected here and put into the continuation's prompt (so that state is an exact prefix).
+        self._keep_on_stop = False
+        self._drained_tokens: list[int] = []
         self.info = {}                   # INFO key=value facts (engine 0.1.8+): kv, expert slots, ... (Monitor tab)
         self.terminal_stages: list[dict] = []  # final layer ranges from this engine start's bounded stderr log
         self.terminal_batch_sample: dict | None = None
@@ -1333,6 +1339,7 @@ class StrataEngine:
                 f = line.split()
                 self.max_context = int(f[1])
                 self.can_stop = "stop" in f[2:]
+                self.can_keep = "keep" in f[2:]
                 self.multi = next((int(x[6:]) for x in f[2:] if x.startswith("multi=") and x[6:].isdigit()), 0)
                 break
         loading.set()
@@ -2836,6 +2843,17 @@ class StrataEngine:
                          "tok_s": round(r["generated"] / max(1e-6, now - ft), 1) if ft else None})
         return view
 
+    def keep_on_stop(self) -> None:
+        """The next early stop is this conversation's continuation (the answer_room wrap-up seam): send
+        "STOP keep" so the engine keeps the generated tail as its live session, and collect the tokens it
+        had already emitted past the read point so the continuation's prompt contains them."""
+        self._keep_on_stop = True
+
+    def take_drained_tokens(self) -> list[int]:
+        """The tokens the engine had emitted but this request had not read when it was STOPped."""
+        out, self._drained_tokens = self._drained_tokens, []
+        return out
+
     def generate(self, ids, max_new, sampling, cancel, embeddings=None, prefill_only=False):
         """Yields token ids, and None as a heartbeat every 10 s while the engine is quiet (reading a long prompt):
         the HTTP layer turns it into an SSE comment, which keeps clients' watchdogs calm and notices a client that
@@ -2844,6 +2862,8 @@ class StrataEngine:
             raise EngineDied("the engine is unavailable; this request was not sent")
         bias_api.validate_request(sampling or {}, self, None)
         refuse_for_split(self, sampling or {})
+        self._keep_on_stop = False
+        self._drained_tokens = []
         if getattr(self, "batch", 0) and not self.multi:
             yield from self.generate_batched(ids, max_new, sampling, cancel, embeddings)
             return
@@ -2981,11 +3001,19 @@ class StrataEngine:
                     raise ValueError(line[4:].strip())
         finally:
             if not done:                                  # the consumer stopped early: stop the engine, drain to DONE
-                if self.can_stop:
+                # the engine can be ended or restarted on another thread meanwhile: Engine.close() closes stdin (a
+                # write then raises ValueError) before it clears `proc` (None then) - the STOP has nobody to reach, and
+                # the request's own outcome must not be replaced by that error
+                proc = self.proc
+                send = stop_line
+                if self._keep_on_stop and self.can_keep and rid is None and stop_line == "STOP\n":
+                    send = "STOP keep\n"          # the engine keeps this conversation's generated tail live
+                self._keep_on_stop = False
+                if self.can_stop and proc is not None:
                     try:
-                        self.proc.stdin.write(stop_line)
-                        self.proc.stdin.flush()
-                    except OSError:
+                        proc.stdin.write(send)
+                        proc.stdin.flush()
+                    except (OSError, ValueError):
                         pass
                 # #481: never an untimed wait here - it holds the request FIFO, and an engine that lost step never
                 # answers.  An engine that honours STOP gets the current allowance in all (a STOP during a prompt
@@ -3008,6 +3036,12 @@ class StrataEngine:
                     if line.startswith("DONE"):
                         self._parse_done(line)
                         break
+                    if line.startswith("T "):
+                        try:
+                            self._drained_tokens.append(int(line[2:]))
+                        except ValueError:
+                            pass
+                        continue
                     if not self.can_stop:
                         heard = time.monotonic()
             if rid is not None:                           # this request's lines are over (a late one goes nowhere)
@@ -6567,6 +6601,22 @@ class Service:
                     prompt, thought = ids, 0            # thought: the reasoning tokens so far (the budget's count)
                     for ev in opening:
                         yield "event", ev
+                    def keep_for_continuation():
+                        """The stop that is about to end this pass re-issues the same conversation: let the
+                        engine keep its generated tail live (STOP keep) and later take the tokens it had
+                        already emitted past our read point into this pass's segment."""
+                        fn = getattr(self.engine, "keep_on_stop", None)
+                        if fn is not None:
+                            fn()
+                    def collect_drained():
+                        """Append the engine's already-emitted (unread) tokens to this pass's segment, so
+                        the continuation's prompt is an exact prefix of its live session."""
+                        fn = getattr(self.engine, "take_drained_tokens", None)
+                        if fn is not None:
+                            rest = fn()
+                            if rest:
+                                seg.extend(rest)
+                                raw_ids.extend(rest)
                     while True:
                         segment_before = getattr(self.engine, "last", None)
                         segments_before = len(segments)     # (#879: a pass sent again leaves no segment)
@@ -6602,9 +6652,16 @@ class Service:
                                 if t in self.stop_ids:
                                     if force and parser.state == "reasoning" and parser.buf == THINK_END:
                                         opens = True    # #537: the held </think> was the end: the call opens there
+                                        # the continuation prompt must contain this token too: the engine already holds it
+                                        raw_ids.append(t)
+                                        seg.append(t)
+                                        keep_for_continuation()
                                         break
                                     finish = "stop"
                                     raw_ids.append(t)
+                                    seg.append(t)       # ... and here: only a continuation reads seg, and it must match live
+                                    if self.reasoning_close_retry and parser.state == "reasoning":
+                                        keep_for_continuation()   # #1053 may close the thinking and continue
                                     break
                                 raw_ids.append(t)
                                 seg.append(t)
@@ -6651,12 +6708,14 @@ class Service:
                                     # at a clean point: no tag held back, no character split across tokens
                                     if thought >= budget and parser.clean and not detok.pending():
                                         wrap = True
+                                        keep_for_continuation()
                                         break
                                 if force:
                                     if any(ev.kind in ("tool_start", "tool_call") for ev in evs):
                                         force = None    # the model is writing a call of its own
                                     elif parser.state == "content" and parser.clean and not detok.pending():
                                         opens = True
+                                        keep_for_continuation()
                                         break
                         except EngineNonFinite:
                             nonfinite = True
@@ -6749,6 +6808,7 @@ class Service:
                                     self._note(n, evs, st, rate)
                                     for ev in evs:
                                         yield "event", ev
+                                collect_drained()
                                 prompt = prompt + seg + extra
                                 finish = "length"
                                 continue
@@ -6782,6 +6842,7 @@ class Service:
                         if stops is not None and stops.hit is not None:
                             finish = "stop"
                             break
+                        collect_drained()
                         prompt = prompt + seg + extra
                     if cancel.is_set():
                         finish = "cancel"
