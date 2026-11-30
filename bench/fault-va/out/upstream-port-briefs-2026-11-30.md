@@ -251,6 +251,54 @@ contributes only the new test.)
   mid-request restart changes behavior (the intended fix).
 - Order dependency: cb275901bb must land AFTER P0 (P0 provides the finally pre-refactor + the test
   file). It has NO dependency on 89ef8456aa or 99b1b27b18.
+## Leg 99b1b27b18 — #4759 stalled peer frees the handler (plan order 5; RUN IT BEFORE 89ef8456aa)
+
+| field | value |
+|---|---|
+| upstream | 99b1b27b18 2026-11-16 "serve: a stalled peer does not hold a handler or the engine's turn (#4759, #2916)" (Amit Tsur; itself a cherry-pick of PR #4759 head eafc55779, based on #2916) [M git show] |
+| files [M --stat] | serve/server.py +9/-2 (3 hunks); serve/test_connection_deadline.py +132 (NEW) |
+| path rewrite | none — pre-move commit, paths already serve/... [M] |
+| lands in | serve/server.py (module constants; make_handler/Handler; the SSE write-timeout block) + new serve/test_connection_deadline.py |
+| expected collision [plan §2] | "low; near continuation region" — CONFIRMED CLEAN: zero collision on both bases |
+| validation [plan §4] | G1 (test_connection_deadline.py, new file); G3/G4: no request/compute path touched |
+| dry-run | PASS on the pristine carrier (git apply --check EXIT 0; hunks at offsets -11/+81/+68 [M patch -F0]) AND on afb8+P0 (EXIT 0). test_connection_deadline.py: new file, applies as-is (absent at afb8 — confirmed by the clean add). |
+
+### server.py logic deltas (3 hunks) [M git show -- serve/server.py]
+
+1. Module constants (~402 upstream / afb8 ~392, right after ENGINE_READY_S):
+   PEER_STALL_S = _timeout_env("STRATA_PEER_STALL_S", 120.0) — comment: a stalled peer must
+   release the request turn; 0 preserves unbounded socket waits (a test knob, no user setting).
+2. Handler class head in make_handler (~7619 upstream / ~7700 ours): +timeout = PEER_STALL_S —
+   BaseHTTPRequestHandler.timeout, a per-socket-operation stall bound on EVERY handler socket op
+   (an idle connection can no longer hold a handler thread forever).
+3. SSE stream setup (~8666 upstream / ~8738 ours, after end_headers): the stream-write bound
+   becomes the MIN of the two rules — 'limits = [x for x in (STREAM_WRITE_TIMEOUT_S, self.timeout)
+   if x]' replaces 'if STREAM_WRITE_TIMEOUT_S > 0:', and 'self.connection.settimeout(min(limits))'
+   replaces 'settimeout(STREAM_WRITE_TIMEOUT_S)'. (#4271 semantics kept: a stuck write still ends
+   as OSError: disconnected.)
+
+### Collision points vs the carrier
+
+None — all three regions are untouched by seam code (the generate() STOP site, the continuation
+loop, the READY parse all live elsewhere; hunk 3's SSE block is in the HTTP layer, downstream of
+the engine iterator). Measured: clean apply on raw afb8 AND on afb8+P0. The plan's "low; near
+continuation region" is accurate but conservative: no overlap exists at all.
+
+ORDERING ROLE (ties to the 89ef8456aa brief): this leg CREATES the PEER_STALL_S constant that is
+hunk #1's trailing context for 89ef8456aa at afb8 — land 99b1b27b18 FIRST, then 89ef8456aa applies
+at context-3 with no fuzz. This leg itself depends on no other leg.
+
+### Validation specifics
+
+- G1: serve/test_connection_deadline.py (new, 132 lines) lands as-is and must run green — the
+  direct proof the timeout wiring is live.
+- G3/G4 byte-identity [D]: with defaults limits = (STREAM_WRITE_TIMEOUT_S=60, PEER_STALL_S=120)
+  → min = 60 = the old single timeout, so the streaming-write path is byte-identical until someone
+  sets STRATA_PEER_STALL_S below 60. Behavior deltas off the default path: a peer whose single
+  socket op stalls > 120 s is dropped (the fix's purpose); per-OP, not per-request.
+- No G2 surface (nothing in tests/terminal/setup touches these regions).
+
+
 
 
 
