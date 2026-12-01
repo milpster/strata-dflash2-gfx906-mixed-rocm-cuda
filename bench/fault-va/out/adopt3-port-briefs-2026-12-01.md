@@ -223,3 +223,111 @@ apply that skipped the adm_from capture would NameError here, so the test double
   A request that reaches phase "slot"/"done" never enters the changed branch, and the solo branch's _send_for equals _send
   while the engine is the born one (no restart) => default path byte-identical to the carrier.
 - G3: nothing on the compute/prompt path; TSV unchanged. G2 (tests/terminal): no terminal/setup surface.
+
+## #7546 - preserve the tool prefix and suppress calls for tool_choice none (the heaviest of the three)
+
+| field | value |
+|---|---|
+| source | ace96811eb (refs/pull/7546/head, 2026-11-30) [M git fetch+log] |
+| shape [M --stat] | 8 files, 611+/58-: frontend.py +50/-8; responses.py +2/-3; server.py +85/-24; test_frontend.py +68 (new ParseToolsOff); test_logit_bias.py +147 (new BanCallOpener/CallerBiasEdges); test_mcp.py +15; test_responses.py +54; test_server.py +197 (new ToolChoiceNoneKeepsThePrompt + ForcedToolChoice edits) |
+| path rewrite [MUST] | POST-move: terminal/serve/<f> -> serve/<f> for all 8 files. Built with sed 's#terminal/serve/#serve/#g' [M verified: all 8 diff headers read a/serve/...] |
+| lands in | serve/frontend.py (OutputParser + parse_tools), serve/responses.py (request_tools), serve/server.py (Service._run/run sig, tool_call_ban_ids, the openai + anthropic + responses route handlers, openai_chunks/anthropic_events sigs) + the 5 test files |
+| dry-run | server.py FAIL (git apply EXIT 1; patch -F0 11/20 hunks FAILED); frontend.py FAIL (6/8 FAILED); responses.py FAIL (1/1); test_responses.py FAIL (1/4); test_frontend/test_logit_bias/test_mcp/test_server each 1/1 or clean. This is a LARGE refactor of a route/parser region our 0.2.11 tree predates - see the three named structural gaps. NOT a hand-union of one line; it is a re-implementation. |
+| validation | G1 (test_server.py::ToolChoiceNoneKeepsThePrompt + test_logit_bias.py::BanCallOpener/CallerBiasEdges + test_frontend.py::ParseToolsOff - the three proofs); G3 continuation-prompt content (the fix's WHOLE POINT is the cached prefix stays identical absent/auto/none - so the logprob/prefix TSV is the gate); G4 default-path byte-identity (tool_choice absent/auto is the default path and must be byte-identical to the carrier [D]). |
+
+### The three PREMISES in OUR tree [M] - all hold (the survey is right about the defects)
+
+- tools=None at the routes: /v1/chat/completions (_openai) server.py 8944-8945
+  "if tool_choice_of(req.get('tool_choice'))[0] == 'none': tools = None"; /v1/messages (_messages) 9217-9218
+  "if tool_choice_of(...)[0] == 'none': tools = callable_tools = None"; /v1/responses request_tools
+  responses.py 286-288 "choice = req.get('tool_choice'); if choice == 'none': return None, names, skipped". Every none
+  route HIDES the tools, so the rendered prompt diverges from absent/auto -> the KV prefix re-reads every compaction
+  turn [D - survey premise CONFIRMED]. The survey's "server.py ~:8792/:9065" are the 0.2.16 line numbers; our carrier's
+  are 8944 / 9217 (offset ~+150 from the landed ports) [M].
+- No parse_tools anywhere: grep parse_tools serve/server.py + serve/frontend.py = 0 hits [M]. So the suppression half of
+  the fix (read no call while keeping the prompt) is entirely new code here, not a tweak.
+- logit_bias is already understood by our tree: bias_api imported at server.py:84, bias_api.normalize / engine_key /
+  validate_request all present and used (1926, 8940) [M] - the opener-ban half of the PR can reuse them.
+
+### Why the patch does NOT apply: three structural gaps vs our 0.2.11 tree [M]
+
+1. frontend.py has ONLY "class OutputParser" (grep class .*OutputParser = 1 hit [M]; parser_cls resolves only to
+   OutputParser or dsml.DsmlOutputParser, server.py 5174/5195 [M]). The PR threads parse_tools through a LAYER THAT DOES
+   NOT EXIST here: JsonOutputParser, Hy4OutputParser, InklingOutputParser and their new tool_call_openers() classmethods
+   (frontend hunks #5-#8, all FAILED), plus hy4_dialect / inkling_dialect imports. Our tree is pre-Inkling/Hy4. Only the
+   BASE OutputParser hunks are relevant: #1 (add parse_tools to __init__) and #3 (guard the CALL_START find) succeed;
+   #2/#4 (the parse_tools field block and the hold-tags branch) FAILED on our different content-parse region (our
+   CALL_START scan is at 1694/1655 with 'if self.schemas' guards, upstream uses 'if self.parse_tools' at 2696+) [M].
+2. No continuation-loop parser rebuild: grep 'parser = self.parser_cls(thinking=False' serve/server.py = 0 [M]. The PR's
+   continuation-loop hunk (#8 FAILED at 6608) edits a "parser = self.parser_cls(thinking=False, tools=with_history...)"
+   rebuild that our _run never does (our continuation rebuilds prompt + seg + extra and reuses the parser, 6902-6903). So
+   that hunk has NO target site in our tree at all.
+3. The /v1/chat/completions prepare_format call has NO with_tools kwarg: server.py 8947 "prepare_format(req.get(
+   'response_format'), messages)" [M] - upstream's context (and the #7546 hunk #13) assumes
+   "prepare_format(..., with_tools=bool(tools))". Our structured.py prepare_format DEFINES with_tools=False (line 123) but
+   the openai route never passes it, so the "and not no_tools" context line does not exist here -> hunk FAILED.
+
+### What the port actually requires on our tree (porter action - re-implement, do not force) [D]
+
+The fix has three independent, portable parts; each lands on OUR shapes, not upstream's:
+
+A. KEEP the tools in the prompt (the prefix fix - the survey's reason to adopt):
+   - /v1/chat/completions 8944-8945: drop "tools = None"; instead set a local "no_tools = tool_choice_of(...)[0] ==
+     'none'", keep tools, and pass "no_tools" down. Then openai_chunks(svc, req, ids, thinking, tools, ...) keeps tools
+     for the PROMPT (svc.prepare already rendered it from tools) but reads no call.
+   - /v1/messages 9217-9218: keep tools + callable_tools; set no_tools; anthropic_events keeps tools, suppresses calls.
+   - /v1/responses request_tools responses.py 286-288: delete the "if choice == 'none': return None, names, skipped"
+     branch so the route keeps its tools (hunk #1 FAILED only because upstream's context line differs; the edit is
+     "delete these 3 lines", trivially hand-appliable to our 286-288).
+   This is the byte-visible win: absent/auto/none now render the SAME prompt (the whole point). It needs NO parser subclass.
+B. SUPPRESS the calls on our single OutputParser (no dialect layer needed for our models):
+   - add parse_tools=True to OutputParser.__init__ (frontend hunk #1 applies clean at 1161 [M]); when False set
+     self.schemas/self.aliases={}, recover=False, declared_only=True, deferred=False, and guard the CALL_START finds
+     (our 1655 'tool = self.buf.find(CALL_START) if self.schemas else -1' already self-disables when schemas is empty ->
+     setting schemas={} for parse_tools=False is enough; the upstream 'if self.parse_tools' edits at 2696+ are for a
+     region we do not have). Service.run/_run gain parse_tools and pass tools=None (or parse_tools=False) to parser_cls in
+     BOTH parser constructions we DO have (6549 the initial one; the continuation path reuses it - so only one edit site,
+     not two like upstream). Service._run sets declared=[] and hold off under parse_tools=False (server hunks #6/#7).
+C. The opener-ban (optional, engine-side): tool_call_ban_ids() + _supports_logit_bias() as NEW methods near force_text
+   (hunk #1 succeeded at 5203 [M] - that anchor exists); merge {tid:-100} in _run when parse_tools=False and
+   logit_bias==1 and not split_engine. BUT tool_call_ban_ids depends on parser_cls.tool_call_openers() which our base
+   OutputParser lacks (only the absent dialect classes define it). For OUR tree: add tool_call_openers() to OutputParser
+   returning (CALL_START,) [D]; with a ByteTokenizer (special_tokens not a dict) it returns () = no injection, and only a
+   real pack tokenizer with <tool_call> as a single special bans it. Reuse bias_api.normalize for the merge.
+
+### Collisions vs the landed take-set
+
+- The continuation-loop parser hunk (#8) is a DEAD target here (gap 2) -> skip it; the seam's collect_drained()/
+  keep_for_continuation() region (server.py 6695-6937) is UNTOUCHED by the parts we DO land, because our suppression has
+  no second parser construction there. So #7546 does NOT collide with P0's seam once gap 2 forces the skip.
+- No overlap with 99b1 (HTTP layer) or cb275901bb (proc0 STOP) at all - different regions.
+- prepare_format: our route never passes with_tools (gap 3), so hunk #13 and the responses text_format with_tools hunk are
+  hand-only; do NOT add with_tools to the openai route call as a side effect (it would change the current validator gate
+  "if validator is not None and (tools or req.get('strata_mcp'))" at 8948, which our tree shapes differently from upstream).
+
+### Test side (the proofs, and their own portability caveat)
+
+- test_server.py::ToolChoiceNoneKeepsThePrompt + the two ForcedToolChoice edits (offered == True now): server.py test hunk
+  applied CLEAN at offset -563 (the two "offered = ..." edits + the new class) [M].
+- test_logit_bias.py (new classes BanCallOpener, CallerBiasEdges, +RecordingBiasEngine/SpecialTokTokenizer): the whole file
+  applied CLEAN (2 hunks succeeded) [M] - but BanCallOpener asserts engine.samplings logit_bias {TID:-100}, which needs
+  part C landed with tool_call_openers() on our OutputParser; without C it fails. So C is not optional if you run this test.
+- test_frontend.py::ParseToolsOff: applied CLEAN [M] BUT it imports JsonOutputParser, Hy4OutputParser, InklingOutputParser,
+  hy4_dialect, inkling_dialect - NONE exist in our tree (gap 1) -> this test will ImportError even after port A/B. The
+  porter must TRIM ParseToolsOff to the OutputParser-only subtests (test_output_parser_reads_no_calls,
+  test_trailing_newlines_are_not_held) and DROP the dialect subtests, or the G1 gate is red for a reason unrelated to the
+  fix. Flag: do not chase those failures as regressions.
+- test_responses.py: 1/4 FAILED (the request_tools none-edit hunk) - hand-union onto our responses.py 286-288.
+- test_mcp.py::test_tool_choice_none_runs_no_mcp_tool: applied clean [M]; needs use_mcp gated on (not no_tools) in _openai
+  (our 8973 "use_mcp = req.get('strata_mcp') is True and ..." -> "use_mcp = (not no_tools) and ...").
+
+### Verdict + effort (flagged, never silently skipped)
+
+- #6107 and #6471 are 1-file mechanical-ish ports with a named collision/symbol. #7546 is NOT: it is a multi-file
+  RE-IMPLEMENTATION of upstream's newest route/parser code onto our 0.2.11 tree. The ADOPT premise (prefix re-read) is
+  real and the PREFIX-KEEP part (A) is small, high-value, and safe. The SUPPRESS part (B) is medium. The OPENER-BAN part
+  (C) is optional and only testable against a real tokenizer.
+- RECOMMENDATION for the operator: split #7546 - land (A) alone first (the cached-prefix win, byte-visible, low risk,
+  testable by test_server.py::ToolChoiceNoneKeepsThePrompt's prompt-equality subtest), then decide on (B) and (C)
+  separately. A single monolithic #7546 port carries high regression risk on the tool_choice/compute path for little extra
+  over (A) on OUR model set. This is a scope decision, not a porter error.
