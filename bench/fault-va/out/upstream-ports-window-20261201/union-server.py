@@ -46,6 +46,7 @@ import struct
 import shutil
 import subprocess
 import sys
+import unicodedata
 import tempfile
 import threading
 import time
@@ -561,6 +562,45 @@ class SessionRefused(ValueError):
 class EngineStuck(RuntimeError):
     """The engine process did not end after QUIT, terminate and kill: the server keeps it (and says so) rather than
     reporting its GPU and RAM as given back."""
+
+
+HOOK_REASON_MAX = 300   # #5987: the most of a before_load command's own refusal line that goes into a 503
+
+
+def hook_text(output) -> str:
+    """A before_load command's output as text: UTF-8, else the system's own encoding (a Windows console tool writes its
+    code page), never an error."""
+    if not isinstance(output, bytes):
+        return output or ""
+    try:
+        return output.decode("utf-8")
+    except UnicodeDecodeError:
+        import locale
+        return output.decode(locale.getpreferredencoding(False) or "utf-8", "replace")
+
+
+def hook_reason(output, limit: int = HOOK_REASON_MAX, stderr=None) -> str:
+    """#5987: the last non-empty line a before_load command wrote, made safe for an API message: control and format
+    characters become spaces, runs of whitespace one space, at most `limit` characters ("..." marks a cut).  The two
+    streams are read apart: the reason is stderr's last line, else stdout's - merged, their order depends on the
+    command's buffering (a Python launcher's stdout to a pipe is flushed at its exit, after its stderr line).  "" when it
+    wrote nothing."""
+    for text in (stderr, output):
+        for line in reversed(hook_text(text).splitlines()):
+            s = " ".join("".join(" " if unicodedata.category(c)[0] == "C" else c for c in line).split())
+            if s:
+                return s if len(s) <= limit else s[:limit - 3].rstrip() + "..."
+    return ""
+
+
+def hook_echo(output, stream=None) -> None:
+    """The before_load command's output, passed on to this server's own stdout (or `stream`: its stderr for the command's
+    stderr), where it went before #5987 read it."""
+    if not output:
+        return
+    lines = hook_text(output).splitlines()   # (a Windows command's \r\n would come out doubled through a text stream)
+    if lines:
+        print("\n".join(lines), file=stream or sys.stdout, flush=True)
 
 
 class GpuBusy(RuntimeError):
@@ -5646,13 +5686,20 @@ class Service:
         if self.before_load:
             cmd = self.before_load
             print(f"[strata] before loading: {cmd if isinstance(cmd, str) else ' '.join(map(str, cmd))}", flush=True)
-            why = None
+            why, reason = None, ""
             try:
+                # #5987: its output is read (and passed on to this server's own output, as before) so that a refusal can
+                # carry the command's own reason
                 r = subprocess.run(cmd, shell=isinstance(cmd, str), timeout=self.before_load_timeout_s,
-                                   stdin=subprocess.DEVNULL)
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                hook_echo(r.stdout)
+                hook_echo(r.stderr, sys.stderr)
                 if r.returncode != 0:
                     why = f"it exited with code {r.returncode}"
-            except subprocess.TimeoutExpired:
+                    reason = hook_reason(r.stdout, stderr=r.stderr)
+            except subprocess.TimeoutExpired as e:
+                hook_echo(e.output)
+                hook_echo(e.stderr, sys.stderr)
                 why = f"it did not finish in {self.before_load_timeout_s:g} s (before_load_timeout_s)"
             except (OSError, subprocess.SubprocessError) as e:
                 why = f"it could not run ({e})"
@@ -5664,8 +5711,10 @@ class Service:
                 if self.before_load_strict and not self.before_load_ignore_failure:
                     print(f"[strata] the before_load command failed ({why}); the model stays unloaded and this "
                           "request is answered 503 - try again (before_load_strict)", flush=True)
-                    raise GpuBusy(f"the before_load command failed ({why}): the GPU was not given back, so the "
-                                  "model was not loaded; try again in a moment", retry_after=15)
+                    # #5987: a command that refused with a line of its own (a scheduler's "no room ... for 76G of RAM")
+                    # is answered with that line, made safe for the API; without one, the generic sentence
+                    raise GpuBusy(reason or f"the before_load command failed ({why}): the GPU was not given back, so the "
+                                            "model was not loaded; try again in a moment", retry_after=15)
                 hook_failed = why
                 if self.before_load_ignore_failure or not self.min_free_vram_mib:
                     print(f"[strata] the before_load command failed ({why}); loading anyway"
