@@ -495,6 +495,21 @@ cudaError_t adapt_copy_h2d(void* dst, const void* src, size_t bytes, cudaStream_
 #endif
     return cudaMemcpyAsync(dst, src, bytes, cudaMemcpyHostToDevice, st);
 }
+// Memory-fault fix (pool XDMA read-after-unmap): the adaptive tier's copy-in, staged through the cache's pinned
+// queued ring whenever the source lies inside the managed pool, and the plain path otherwise.  A pool pointer has
+// no registration the engine keeps, so a copy queued straight from it rides the driver's transient mapping of a
+// userptr range; a second queued transfer into the same range then faults with "Page not present" at a host VA the
+// CPU still holds fully resident and locked.  Tested at the boundary, so every caller is covered.
+cudaError_t adapt_copy_h2d_pool_safe(strata::core::ExpertCache& cache, void* dst, const void* src, size_t bytes,
+                                     cudaStream_t st) {
+    if (!strata::core::ptr_guard_in_pool(src)) return adapt_copy_h2d(dst, src, bytes, st);
+    std::string derr;
+    if (!cache.dma_from_host(static_cast<uint8_t*>(dst), static_cast<const uint8_t*>(src), bytes, (void*) st, derr)) {
+        std::fprintf(stderr, "strata serve: adaptive swap copy failed (pool source, staged): %s\n", derr.c_str());
+        return cudaErrorInvalidValue;
+    }
+    return cudaSuccess;
+}
 int pin_blobs(std::vector<std::pair<uintptr_t, uintptr_t>> r, std::vector<void*>& live) {
     int failed = 0;   // ranges left pageable (a copy from them still works, through the driver's staging)
 #if (defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)) && !defined(_WIN32)
@@ -16522,7 +16537,10 @@ int main(int argc, char** argv) {
                 const int stn = multi_gpu ? stage_of(s.layer) : 0;   // the swap stays in the layer's own cache
                 GpuStage* gs = stn > 0 ? stages[(size_t) stn - 1].get() : nullptr;
                 const strata::core::OnDevice on(gs ? gs->dev : -1);
-                if (dma_mode != 0 && slot >= 0 && b != nullptr) {
+                // A pool source never enters the batch: copy_blobs hands src[i] straight to the copy engine, and
+                // a pool pointer has no registration the engine keeps (see adapt_copy_h2d_pool_safe).  It takes the
+                // staged single-copy path below instead; every other source batches exactly as before.
+                if (dma_mode != 0 && slot >= 0 && b != nullptr && !strata::core::ptr_guard_in_pool(b)) {
                     cp_dst.push_back(xcache.device_slot(slot));
                     cp_src.push_back(b);
                     cp_bytes.push_back((size_t) strata::kernels::cpu::expert_layout().blob_bytes(s.layer));
@@ -16534,9 +16552,10 @@ int main(int argc, char** argv) {
                     continue;
                 }
                 if (slot < 0 || b == nullptr ||
-                    adapt_copy_h2d(gs ? gs->cache.device_slot(slot) : xcache.device_slot(slot), b,
-                                   (size_t) strata::kernels::cpu::expert_layout().blob_bytes(s.layer),
-                                   gs ? gs->adapt_stream : adapt_stream) != cudaSuccess) {
+                    adapt_copy_h2d_pool_safe(gs ? gs->cache : xcache,
+                                             gs ? gs->cache.device_slot(slot) : xcache.device_slot(slot), b,
+                                             (size_t) strata::kernels::cpu::expert_layout().blob_bytes(s.layer),
+                                             gs ? gs->adapt_stream : adapt_stream) != cudaSuccess) {
                     // A swap the source refused was already dropped before the fence (its slot kept its expert);
                     // reaching `b == nullptr` here means the pair was available a moment ago and is not now, an
                     // eviction inside this thread's own window - the batch copy is already fenced, so this stays
@@ -16802,11 +16821,26 @@ int main(int argc, char** argv) {
             AHome& h = ahomes[(size_t) w.home];
             const strata::core::OnDevice on(h.dev);
             nib::guard_raw(w.layer, "the async adaptive tier's copy in (a_in_one)");
-            if (const cudaError_t e = cudaMemcpyAsync(h.cache->device_slot(w.slot), b,
-                                                      (size_t) strata::kernels::cpu::expert_layout().blob_bytes(w.layer),
-                                                      cudaMemcpyHostToDevice, h.stream); e != cudaSuccess) {
+            // Memory-fault fix, POOL-ONLY: a source inside the managed pool is staged through the pinned queued
+            // ring, never handed to the copy engine.  Every other source takes the previous raw cudaMemcpyAsync
+            // EXACTLY - so this differs from the old path for pool sources and for nothing else, and the pin is
+            // what the validation window measures (a stage-all here would also cover the exchange bounce buffers
+            // under STRATA_REFILL_STAGE_ALL and conflate the two).  dma_from_host's own stage_all||in_pool test
+            // stays as defense in depth for the callers that pass through it.
+            const size_t n = (size_t) strata::kernels::cpu::expert_layout().blob_bytes(w.layer);
+            if (!strata::core::ptr_guard_in_pool(b)) {
+                if (const cudaError_t e = cudaMemcpyAsync(h.cache->device_slot(w.slot), b, n, cudaMemcpyHostToDevice,
+                                                          h.stream); e != cudaSuccess) {
+                    std::fprintf(stderr, "strata serve: adaptive tier: copy of layer %d into slot %d (CUDA%d) failed: %s\n",
+                                 (int) w.layer, (int) w.slot, h.dev, cudaGetErrorString(e));
+                    a_err = true;
+                }
+                return;
+            }
+            std::string derr;
+            if (!h.cache->dma_from_host(h.cache->device_slot(w.slot), b, n, h.stream, derr)) {
                 std::fprintf(stderr, "strata serve: adaptive tier: copy of layer %d into slot %d (CUDA%d) failed: %s\n",
-                             (int) w.layer, (int) w.slot, h.dev, cudaGetErrorString(e));
+                             (int) w.layer, (int) w.slot, h.dev, derr.c_str());
                 a_err = true;
             }
         };
@@ -17068,6 +17102,10 @@ int main(int argc, char** argv) {
         // EOF after QUIT used to lock a destroyed mutex (undefined behaviour; an abort on macOS).
         struct StdinShared {
             std::atomic<bool> stop_req{false};
+            // STOP keep: the server stopped this request to re-issue it as the same conversation's
+            // continuation (the answer_room wrap-up seam).  The generated tail is kept live so the
+            // continuation resumes from it instead of a turn-boundary checkpoint.
+            std::atomic<bool> stop_keep{false};
             std::mutex mu;
             std::condition_variable cv;
             std::deque<std::string> lines;
@@ -17075,6 +17113,7 @@ int main(int argc, char** argv) {
         };
         const auto in_shared = std::make_shared<StdinShared>();
         std::atomic<bool>& stop_req = in_shared->stop_req;
+        std::atomic<bool>& stop_keep = in_shared->stop_keep;
         std::mutex& in_mu = in_shared->mu;
         std::condition_variable& in_cv = in_shared->cv;
         std::deque<std::string>& in_lines = in_shared->lines;
@@ -17216,7 +17255,13 @@ int main(int argc, char** argv) {
             };
             while (getline_fd(l)) {
                 if (!l.empty() && l.back() == '\r') l.pop_back();
-                if (l == "STOP") { st->stop_req.store(true); continue; }
+                // "STOP" ends the request; "STOP keep" ends it for a continuation: the state stays this
+                // conversation's live session (the seam between the reasoning wrap-up and the answer).
+                if (l == "STOP" || l.rfind("STOP ", 0) == 0) {
+                    st->stop_req.store(true);
+                    st->stop_keep.store(l.find("keep", 5) != std::string::npos);
+                    continue;
+                }
                 std::lock_guard<std::mutex> lk(st->mu);
                 st->lines.push_back(l);
                 st->cv.notify_one();
@@ -17442,7 +17487,9 @@ int main(int argc, char** argv) {
         }
         strata::core::pin_sim_report("at READY");
         strata::core::pin_reserve_release_hard();   // the load is over: nothing else needs the headroom
-        std::printf("READY %lld stop\n", (long long) o.max_context);   // "stop": this engine honours STOP
+        // "stop": this engine honours STOP.  "keep": "STOP keep" keeps the generated tail as the live
+        // session for the answer_room wrap-up continuation (servers that do not know it send plain STOP).
+        std::printf("READY %lld stop keep\n", (long long) o.max_context);
         std::fflush(stdout);
         std::string line;
         int64_t rounds = 0;
@@ -18946,6 +18993,7 @@ int main(int argc, char** argv) {
                 }
             }
             stop_req.store(false);   // a STOP that arrived between requests is stale
+            stop_keep.store(false);  // (and so is the keep that came with it)
             err.clear();
             // Disk sessions: SAVE <path> | RESTORE <path>, between requests (the path runs to the end of the line,
             // UTF-8).  The file holds what a parked conversation holds (conversation_file.hpp).  Answers: SAVED /
@@ -23860,6 +23908,15 @@ int main(int argc, char** argv) {
                 live_imgs = imgs_below(req_imgs, (int64_t) live.size());
                 live_ok = o.prompt_cache > 0 && req_ckpt;   // ckpt=0: nothing to continue or park (#830)
                 if (nf_hit) live_ok = false;   // #879 (the next request's start drops the rest)
+                if (stop_keep.load() && produced_n > 0 && live_ok) {
+                    // The answer_room seam: the server sent "STOP keep" to re-issue this conversation with the
+                    // wrap-up.  A stop during decode ends HERE, not in the cancelled branch, so `live` above is
+                    // already the committed frontier the continuation resumes from; this line is the seam's
+                    // confirmation.  The tail is kept by the normal end-of-request swap, not a special branch.
+                    // live_ok guards it: a request with no usable live state (ckpt=0, or #879) prints nothing.
+                    std::fprintf(stderr, "strata serve: continuation stop keeps the generated tail live: %lld tokens\n",
+                                 (long long) live.size());
+                }
             } else if (!nf_hit && pp_exact && pp_reached > 0 && o.prompt_cache > 0 && req_ckpt &&
                        pp_reached <= (int64_t) cur.size()) {
                 // #1620: stopped between two windows (or before the first token was read): the session is exactly at
@@ -25319,11 +25376,13 @@ int main(int argc, char** argv) {
                     std::fprintf(stderr, "strata generate: an adaptive refill failed\n");
                     return false;
                 }
-                if (dma_mode != 0) {
+                // Same rule as the serve path's adapt: a pool source is never batched into the copy engine.
+                if (dma_mode != 0 && !strata::core::ptr_guard_in_pool(b)) {
                     cp_dst.push_back(xcache.device_slot(slot));
                     cp_src.push_back(b);
                     cp_bytes.push_back(blob_n);
-                } else if (adapt_copy_h2d(xcache.device_slot(slot), b, blob_n, adapt_stream) != cudaSuccess) {
+                } else if (adapt_copy_h2d_pool_safe(xcache, xcache.device_slot(slot), b, blob_n,
+                                                    adapt_stream) != cudaSuccess) {
                     std::fprintf(stderr, "strata generate: an adaptive refill failed\n");
                     return false;
                 }

@@ -68,6 +68,16 @@ bool ptr_guard_enabled() noexcept;
 /// call replaces the range.
 void ptr_guard_set_pool_range(const void* base, uint64_t bytes) noexcept;
 
+/// True when p lies inside the managed pool's host mapping, REGARDLESS of
+/// STRATA_PTR_GUARD.  The range is published unconditionally by PoolExpertStore::open(),
+/// so this is the query a copy boundary uses to keep a pool pointer away from a copy
+/// engine.  Inert (false) when no pool exists: two relaxed loads and a compare.
+bool ptr_guard_in_pool(const void* p) noexcept;
+
+/// Offset of p inside the pool mapping, or 0 when p is outside it.  Same lifetime
+/// rule as ptr_guard_in_pool; for diagnostics only.
+uint64_t ptr_guard_pool_offset(const void* p) noexcept;
+
 /// Lossless check for seams where a pool pointer is never legitimate.  Prints
 /// every in-pool hit (where, pointer, offset, pool size, in_pool=1, detail).
 /// With STRATA_PTR_GUARD_ABORT=1 each hit also std::abort()s.
