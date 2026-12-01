@@ -116,3 +116,110 @@ still passes but the release would take 120 s unless the porter also sets the cl
 - G3: nothing on the compute/prompt path (HTTP socket layer only); TSV unchanged [D].
 - Not touched: the continuation loop, the STOP-keep finally, the READY parse, the tool_choice path — #6107 is fully in
   the HTTP handler.
+
+## #6471 - send STOP when closing a batch admission mid-prompt (BGEN admission abort)
+
+| field | value |
+|---|---|
+| source | 82ece4eba6 (refs/pull/6471/head) [M git fetch+log] |
+| shape [M --stat] | 2 files, 34+/1-: serve/server.py +4/-1 (1 hunk); serve/test_stream_ownership.py +31 (1 new test in an EXISTING file) |
+| path rewrite [MUST] | POST-move commit: upstream terminal/serve/server.py -> serve/server.py; terminal/serve/test_stream_ownership.py -> serve/test_stream_ownership.py. Built with sed 's#terminal/serve/#serve/#g' [M verified: all diff headers read a/serve/...] |
+| lands in | serve/server.py, StrataEngine.generate_batched()'s finally (the phase "solo"/"admit" early-stop block, carrier 2763-2774) + serve/test_stream_ownership.py (BatchOwnership class, exists at 604 lines) |
+| dry-run | server.py: FAIL (git apply --check EXIT 1; patch -F0 Hunk #1 FAILED at 2267) - two named shape misses, hand-union. test_stream_ownership.py: PASS (git apply --check --include=... EXIT 0) - clean new-method insert. |
+| validation | G1 (serve/test_stream_ownership.py::BatchOwnership::test_closing_an_admission_mid_prompt_sends_stop - the direct proof); G4 default-path byte-identity (the STOP fires only when a consumer closes a BGEN admission before its first token; a normal completion never enters it [D]); G3 unaffected (control-line ordering only, no prompt/compute change). |
+
+### Logic delta (1 hunk, two changes) [M git show -- terminal/serve/server.py]
+
+In generate_batched()'s finally, the early-stop block:
+
+- Change 1 (solo branch): upstream rewrites "self._send(\'STOP\')" -> "self._send_for(born, \'STOP\')" (route the STOP
+  through the #4451 born-identity guard so a restart cannot make this STOP hit a successor's slot).
+- Change 2 (admit branch): BEFORE "line = self._drain_control(\"BADM\", born=born, lines_q=lines_q)" insert
+  "if len(out) == adm_from:" / "self._send_for(born, \"STOP\")" - a consumer that left the admission while the engine was
+  still READING the prompt (no admission token yet) must send STOP so the engine aborts the read instead of reading the
+  whole abandoned prompt while holding the control lines. _send_for exists at carrier 1960 [M]; born and out are in scope
+  at the finally [M].
+
+### Premise in OUR tree (carrier dcc35064f4) - CONFIRMED, and two divergences that force a hand-union [M]/[D]
+
+Our finally block (carrier 2763-2774):
+
+    2763  if phase in ("solo", "admit") and self._ctl_erred:
+    2764      phase = "none"                      # #1059
+    2765  if phase == "solo":
+    2766      self._send("STOP")                                  # matches upstream BEFORE line exactly
+    2767      if self._drain_control("DONE", born=born, lines_q=lines_q) is None and self.gen == born and self.alive():
+    2768          undrained = "DONE"
+    2769  elif phase == "admit":
+    2770      line = self._drain_control("BADM", born=born, lines_q=lines_q)
+    2771      if line and line.startswith("BADM ") and line.split()[2:3] == ["1"]:
+    2772          phase = "slot"                                  # MERGED form (upstream uses a split admission_pending)
+    2773      elif line is None and self.gen == born and self.alive():
+    2774          undrained = "BADM"
+
+The BGEN admission defect is byte-present: a consumer leaving a phase "admit" batch request never sends STOP; it only
+drains BADM [D - the survey premise holds verbatim]. Two divergences make a mechanical apply fail:
+
+- Divergence A - adm_from does not exist in our tree (grep -c adm_from == 0 [M]). Upstream's guard "len(out) == adm_from"
+  reads a variable that records how many tokens were already generated when THIS admission began, so "len(out) == adm_from"
+  is its test for "still reading the prompt, no admission token yet". Our tree has no such marker; the admission's own
+  first token is instead marked later at carrier 2695 "gen0 = len(out) - 1" AFTER the BADM/slot transition. Porter MUST
+  introduce the marker: add "adm_from = len(out)" immediately before "phase = \"admit\"" (carrier 2633, the admit boundary,
+  right after "self.slot_held[slot] = []"), so out is captured at the exact moment the prompt read starts [D]. This is the
+  only new symbol the port needs.
+- Divergence B - merged BADM test: upstream's context after the BADM drain reads
+  "if line and line.startswith(\"BADM \"):" then "admission_pending = line.split()[2:3] == [\"1\"]" (split form), while our
+  tree already merged it into "if line and line.startswith(\"BADM \") and line.split()[2:3] == [\"1\"]: phase = \"slot\"" (2771)
+  [M]. That trailing context line is what git apply chokes on. DO NOT import upstream's split admission_pending form - keep
+  our merged line untouched; the port adds nothing there.
+
+### The hand-union (porter action - the only FAIL that needs one new symbol + one guard)
+
+    # at the admit boundary (carrier 2631-2633), before phase = "admit":
+                    self.slot_held[slot] = []               # existing
+                    adm_from = len(out)                      # #6471: output length when the prompt read begins (NEW)
+                    phase = "admit"                          # existing
+
+    # solo branch (carrier 2766): route through the born guard (upstream change 1):
+                        self._send_for(born, "STOP")         # was self._send("STOP")
+
+    # admit branch (carrier 2769-2770), insert before the BADM drain (upstream change 2):
+                elif phase == "admit":
+                    if len(out) == adm_from:                 # still reading the prompt (no admission token yet)
+                        self._send_for(born, "STOP")         # abort the read; the engine stops instead of reading it all
+                    line = self._drain_control("BADM", born=born, lines_q=lines_q)
+                    if line and line.startswith("BADM ") and line.split()[2:3] == ["1"]:   # our merged form, UNCHANGED
+                        phase = "slot"
+                    elif line is None and self.gen == born and self.alive():
+                        undrained = "BADM"
+
+After landing, grep-gate: grep -c adm_from serve/server.py == 2 (the capture + the guard) and grep -c 'len(out) ==
+adm_from' == 1 - proves the new symbol is LIVE, not dead-path (plan MUST-FIX2 step-5 discipline).
+
+### Collisions - NONE vs the landed P0/cb275901bb (named and cleared)
+
+- This is generate_batched()'s finally (method def at carrier 2427), NOT generate()'s finally. P0's "STOP keep" payload +
+  cb275901bb's proc0 identity guard live in generate()'s finally (carrier 3085-3092, the stop_line/_keep_on_stop/proc0
+  block) - a DIFFERENT method [M]. The two finally blocks never overlap, so #6471 composes with the whole landed seam with
+  zero textual collision. The shared concept is "a STOP must respect the engine it was born on"; #6471 applies it to the
+  batch admission path via _send_for, the same tool the seam uses - consistent, not conflicting.
+- The _send -> _send_for change in the solo branch is upstream's own edit and lands on text our tree matches verbatim
+  (2766), so no extra work; it only strengthens the existing #4451 discipline.
+
+### Test side
+
+serve/test_stream_ownership.py exists at the carrier (604 lines; class BatchOwnership at 384; helpers start_busy@401,
+finish@410, Client/foreign/expected_reply present [M]). The new test test_closing_an_admission_mid_prompt_sends_stop
+applies CLEAN (git apply --check --include=serve/test_stream_ownership.py EXIT 0 [M]) as a method before __main__. It
+spies _send and asserts the send order is exactly ["BGEN","STOP"] when gen.close() fires on a None heartbeat of a
+SLOWPREFILL admission - so it is the direct proof both that STOP is now sent AND that the port introduced it (a bare
+apply that skipped the adm_from capture would NameError here, so the test doubles as the live-landing gate).
+
+### Validation for #6471 specifically
+
+- G1: whole serve/test_stream_ownership.py green, incl. the new test and its BatchOwnership neighbours (STOP now goes out
+  for the closed admission; a sibling admission B still gets its exact reply; no foreign tokens). Run it as the leg gate.
+- G4 byte-identity [D]: the admit-STOP only fires when phase == "admit" (consumer left before the admission's first token).
+  A request that reaches phase "slot"/"done" never enters the changed branch, and the solo branch's _send_for equals _send
+  while the engine is the born one (no restart) => default path byte-identical to the carrier.
+- G3: nothing on the compute/prompt path; TSV unchanged. G2 (tests/terminal): no terminal/setup surface.
