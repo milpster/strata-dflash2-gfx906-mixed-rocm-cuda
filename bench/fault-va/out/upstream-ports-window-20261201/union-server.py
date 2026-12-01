@@ -10384,6 +10384,52 @@ def tool_call_recovery_setting(cfg: dict) -> bool:
     return recovery
 
 
+def quiet_crash_env(env: dict | None = None) -> dict:
+    """#5787 (minimal inline carry of strata_control/childenv.py, the campaign tree has no childenv module): \`env\` (this
+    process's own environment when None) with GGML_NO_BACKTRACE=1 set, unless it is already there or the developer switch
+    is on. A ggml abort forks gdb on a user's machine by default; the debugger's own errors land in the pipe the server
+    reads the reader's READY line from, so every child gets the switch-off. STRATA_BACKTRACE (anything but 0/no/off/false)
+    leaves the environment as the developer made it."""
+    target = os.environ if env is None else env
+    if "GGML_NO_BACKTRACE" in target:
+        return target
+    for source in (env, os.environ):
+        value = str((source or {}).get("STRATA_BACKTRACE", "")).strip().lower()
+        if value and value not in ("0", "no", "off", "false"):
+            return target                                   # a developer asked for the backtrace: set nothing
+    target["GGML_NO_BACKTRACE"] = "1"
+    return target
+
+
+def limit_own_arenas() -> bool:
+    """#5787 (childenv's arena logic, this process): MALLOC_ARENA_MAX=2 for THIS server when nothing set it before the
+    start. glibc gives every allocating thread its own arena, up to eight per core; a thread-per-request server keeps a
+    little of each (measured on the l620 soak: +4.5%/h default vs +0.69%/h with the cap). An explicit value wins and is
+    left alone; off Linux nothing is done; mallopt(-8, 2) works while the process runs."""
+    if not sys.platform.startswith("linux") or "MALLOC_ARENA_MAX" in os.environ:
+        return False
+    try:
+        return bool(ctypes.CDLL(None).mallopt(-8, 2))       # -8 is glibc's M_ARENA_MAX parameter number
+    except (OSError, AttributeError, ValueError):           # musl has no such call; never breaks a start
+        return False
+
+
+def arm_faulthandler(env: dict | None = None) -> bool:
+    """#5787 (minimal inline carry of the live server_parts/http_api.py:828): arm CPython's faulthandler on this server's
+    own output. A native death (SIGSEGV / SIGBUS, 0xC0000005 on Windows) then names the Python line in a log a person can
+    already send, instead of only an exit code. STRATA_NO_FAULTHANDLER=1 turns it off; one that cannot arm (no module, a
+    closed output) is answered with False and never stops a start."""
+    target = os.environ if env is None else env
+    if target.get("STRATA_NO_FAULTHANDLER") == "1":
+        return False
+    try:
+        import faulthandler
+        faulthandler.enable(all_threads=True)               # the request workers' stacks are what name a shared cause
+        return True
+    except Exception:                                        # noqa: BLE001 - arming a crash reporter never breaks a start
+        return False
+
+
 def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> int:
     """Serve until stopped. For as long as it runs this server holds the shared activity lease of the runtime folder (the same one `strata serve` and
     a runtime host take), so `strata update` and a calibration run see an engine that was started by running this file directly - the desktop app's
@@ -10392,6 +10438,9 @@ def main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> in
 
     Its console output goes through a bounded queue (serve/nonblocking_out.py, #4479 / #2481): a console that stops taking output must not hold a
     request's turn, a cancel or an admission.  STRATA_BLOCKING_CONSOLE=1 turns it off (testers)."""
+    quiet_crash_env()                                  # every child inherits it: no gdb on a user's machine (#5787 carry)
+    limit_own_arenas()                                 # a server started by hand: glibc arenas capped as the managed one is (#5787 carry)
+    arm_faulthandler()                                 # #5787: a native death names its Python line in this server's own output
     lease = None
     try:
         from strata_control import runtime as _runtime

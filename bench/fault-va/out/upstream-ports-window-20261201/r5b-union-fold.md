@@ -21,7 +21,7 @@ Legend: [M] measured on disk this session (file read / py_compile / grep). [D] d
 | #6203 user_args merge | FOLDED (1 hunk) | `mine = user_args.capture(cfg)` + merge at start (UNION merged only the stored `cfg["user_args"]`); `shaped` carries `"user_args": mine` so `drafting.apply` sees the captured list. `user_args.capture` exists in the campaign tree (`strata_control/user_args.py:92`) | [M] live 3610-14,3619; base stored-only merge 4134-35 |
 | can_hold / can_hold_batch | FOLDED (3 hunks, inert-with-this-engine) | `__init__` `can_hold`/`can_hold_batch`; READY `"hold" in f[2:]`/`"holdb" in f[2:]`; `hold_end` guard (`_run`, gated on can_hold + batch/holdb + not split/hy4). Inert: engine advertises no holdb, so can_hold stays False [D]. NOT folded: the live's `HOLD_KEY`/`pass_sampling` consumer — it REPLACES the campaign `generate(prompt,...,sampling,...)` call and was outside the 28-hunk drift set → UNION wins | [M] live 860-61,948-49,5679-87 |
 | BDONE read=/drafts= | FOLDED (loop); decode_ms SKIPPED-conflict | `_apply_bdone` `for tok in f[5:]` loop: `read=<ms>`→prompt_ms, `drafts=a:b`→drafts_offered/accepted (#5890). SKIPPED: the live's `admission_ms` rewrite of the UNION's `"decode_ms": float(f[4])` — a conflict on a campaign line → UNION wins (kept) | [M] live 1666-81; UNION `_apply_bdone` 2214-16 decode_ms line kept |
-| #5787 faulthandler + childenv helpers | **BLOCKED** | (none) | [M] `quiet_crash_env`/`limit_own_arenas`/`arena_env`: `find`+`grep` across BOTH `/mnt/srcds/Strata/strata_control` AND `/mnt/srcds/Strata-wt-helper-ipc/strata_control` — NO `childenv.py`, and NO `def quiet_crash_env/limit_own_arenas/arm_faulthandler/arena_env` anywhere in the campaign tree (excluding /run/). `arm_faulthandler` is defined ONLY in the live's `server_parts/http_api.py`. The live's `main()` calls (8352-54) import absent modules → cannot fold without inventing the helper module (out of fold scope) |
+| #5787 robustness trio | FOLDED (minimal inline carry, operator round 2) | three stdlib-only helpers inlined at union 10387-10433, before `def main()`: `quiet_crash_env` (sets GGML_NO_BACKTRACE=1 in os.environ unless already there or the STRATA_BACKTRACE developer switch is on), `limit_own_arenas` (mallopt(-8, 2) for THIS process when MALLOC_ARENA_MAX is unset, Linux only, ctypes), `arm_faulthandler` (faulthandler.enable(all_threads=True); STRATA_NO_FAULTHANDLER=1 disarms). Armed at the top of `main()`, before the runtime lease (10441-43) — the same point as live 8352-54. os/sys/ctypes were already imported; faulthandler imports inside the body, as the live does | [M] sources read: live `serve/server_parts/http_api.py:828-850` (FAULTHANDLER_OFF=`"STRATA_NO_FAULTHANDLER"` at 825), live `strata_control/childenv.py` (664 B, full read). [M] the campaign trees still have NO `childenv.py` (the original BLOCK evidence stands) — hence inline, no import, no new file. [M] the three ran on this box: quiet_crash_env set the var, limit_own_arenas mallopt→True, arm_faulthandler→True; both guards (STRATA_BACKTRACE=1, STRATA_NO_FAULTHANDLER=1) held |
 
 ## Marker-survival check (seam intact)
 
@@ -51,8 +51,9 @@ Fold delta vs base (`difflib`): **+230 inserted / -21 deleted**. All 21 deleted 
 | 0f64f9d818 | #5755 vision reader restart |
 | 313aafaffe | #6203 user_args merge |
 | ffacbe5a20 | can_hold/can_hold_batch + BDONE read=/drafts= |
+| (this commit) | #5787 minimal inline carry — the robustness trio |
 
-Blocked (no commit): #5787.
+Originally blocked: #5787 (no commit in the fold round — helpers absent from the campaign tree). Carried in round 2 as a minimal inline, one commit together with this record update.
 
 ## G1 re-run (folded union, scratch detached worktree of dcc35064f4)
 
@@ -69,3 +70,5 @@ Scratch worktree \`/mnt/srcds/Strata-wt-r5b-scratch\` at \`dcc35064f4\`; the fol
 | test_server.py | 372 | 0 OK (118 s) |
 
 **G1 verdict: PASS — 456 tests, 0 failures [M].** The #6055 drain / #4622 undeclared-call / #6081 conv-cache / #5987 reason / #5755 restart folds pass the port suite unchanged; no test edited.
+
+**G1 re-run after the #5787 minimal inline carry: PASS again — 456/456, 0 failures [M]** (same scratch-worktree method: batch-1 gates 84 tests 0 fail, test_server.py 372 in 119.4 s, exit 0; the trio verified live first on this box). No test edited.
