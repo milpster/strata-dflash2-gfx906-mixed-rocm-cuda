@@ -17,6 +17,12 @@ The task brief's premise is half a year stale. The batched prefill path DOES cal
 | "helper is useless for PP" | The 2026-11-03 D/E attribution measured the prompt tier's own effect on the 80k infill as a COST: 444.9 with the tier ON (B) vs 483.0 with it OFF (D) — the tier costs ~38 tok/s there, ~0 on fresh-18233 (305.7 vs 306.7); the whole PP gap vs stock was dflash tap collection (~2/3, +97) + prompt tier (~1/3). The tier is nonetheless ON in prod — the V5 promotion (2026-11-04) armed it for the ram-relief interplay (the helper's held pairs drop from the arena, ~6.2 GiB RAM freed), not for speed | [M] JOURNAL.md 2026-11-03/04, bench/ab-v0210/out, V5 promotion lines |
 | decode windows <= 8 tokens, socket-bound | True, but the two-channel split (window tier on A, prompt tier + drafter on B) removed the queueing cost; the measured decode deficit (34.68 off vs 33.40 on) predates the split | [M] MIXED_GPU_HELPER.md:3-20 (2026-10-28), [M] the -19.1% single-socket draft finding; [S] remote_experts.cpp:455+ |
 
+Stale-doc callout: MIXED_GPU_HELPER.md:8 and :19 ("Prompt prefill is not offloaded and no prefill
+offload is claimed" / "Batched prompt prefill uses a separate engine path and does not call it") are
+the doc's 2026-10-28-era STATUS lines, superseded by the doc's OWN socket2 section (:129-137), which
+documents the prompt tier riding channel B; the config + the code (generate.cpp:12858, prefill.cpp:5384)
+settle it. The doc's own update is a separate docs lane, outside this plan.
+
 So the honest problem is NOT "build a prefill offload and a TG architecture" — both exist. The problem
 is that the helper's tiers are armed on a serving stack whose PP is bound by DISK SUPPLY (the pool miss
 stream) and whose TG is bound by HOST DISPATCH, and the helper's rows replace cache hits (86-97%) or
@@ -63,7 +69,7 @@ retuned, not rebuilt.
 
 | option | what it is | expected gain | risk |
 |---|---|---|---|
-| (A) The exclusion lift + helper coexistence (lever #5 of the opt program, ABSORBED here) | remove the --pipeline-windows>=2 refusal, make the window tier's async kBegin/kRows returns coexist with overlapped stage windows (double-buffer the tier's pinned q8/rows buffers, per-stage channel state) | upstream family evidence +36% decode (49.2->66.9, 2x MI50, no helper) [M]; even half of that is ~+5 tok/s | the window tier is currently one-deep by construction (the doc's own scope note); the helper's 20-100 ms begin/finish ride a window whose overlap is the whole point; XDMA/fault history on the mixed path |
+| (A) The exclusion lift + helper coexistence (the opt program's lever 1 — the perf analysis's proposal #5 — ABSORBED here) | remove the --pipeline-windows>=2 refusal, make the window tier's async kBegin/kRows returns coexist with overlapped stage windows (double-buffer the tier's pinned q8/rows buffers, per-stage channel state) | upstream family evidence +36% decode (49.2->66.9, 2x MI50, no helper) [M]; even half of that is ~+5 tok/s | the window tier is currently one-deep by construction (the doc's own scope note); the helper's 20-100 ms begin/finish ride a window whose overlap is the whole point; XDMA/fault history on the mixed path |
 | (B) The helper absorbs host dispatch (jobs offload) | the jobs issuer (19.5-79 ms/window, U6) runs on the helper host thread / a dedicated lane; or the grouped-expert issue itself moves to the 3080 as batched kBegin windows (window size > 8 needs a protocol lift: kMaxTok=8 is the CPU kernel contract [S protocol.hpp]) | unknown until U6 is instrumented (the program's 0b); the ceiling is the GPU-reach 21-24 ms of 100-184 ms — potentially the LARGEST TG lever if the host dispatch is removable | big surgery, no family evidence; window>8 changes the verify geometry and the acceptance economics |
 | (C) Rows/cache role only (today) | keep as is | measured ~0 to -3.7% [M 2026-10-28] | already falsified once |
 
@@ -98,7 +104,11 @@ engine asks channel B for BYTES of helper-held pairs the pool has not yet stream
 the blob D2H into the pool's miss scratch through the SAME ring interface the pread path uses
 (pool_expert_store.cpp:117-136 shape), so the supply path widens from "QD-8 disk" to "disk + PCIe".
 The pread ring's contract (own buffer per in-flight read, reads outside the mutex) is reused verbatim
-[S]. Sizing: today fill 7500 MiB / 3,934 pairs; the paper's prompt path uses ~7 GB/s PCIe [S], so a
+[S]. The in-tree precedent this builds on: STRATA_PREFILL_HELPER_SOURCE (generate.cpp:12010-12027,
+default off — "the prompt path may take a blob a helper's VRAM cache already holds from that cache
+instead of reading the files") is exactly the blob-from-helper-VRAM supply idea at the SOURCE layer;
+the kBlob wire is the same seam moved onto the transport with the ring's concurrency, and 2b builds on
+the same call boundary that knob already sits at [S]. Sizing: today fill 7500 MiB / 3,934 pairs; the paper's prompt path uses ~7 GB/s PCIe [S], so a
 3,934-pair tier at ~2.5 MiB/pair moves ~9.6 GiB of miss bytes at 3-4x the disk rate — meaningful only
 if 1c says the held share of misses is large.
 
