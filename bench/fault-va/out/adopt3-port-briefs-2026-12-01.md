@@ -331,3 +331,39 @@ C. The opener-ban (optional, engine-side): tool_call_ban_ids() + _supports_logit
   testable by test_server.py::ToolChoiceNoneKeepsThePrompt's prompt-equality subtest), then decide on (B) and (C)
   separately. A single monolithic #7546 port carries high regression risk on the tool_choice/compute path for little extra
   over (A) on OUR model set. This is a scope decision, not a porter error.
+
+## Execution rollup - order, dry-run verdict, porter action
+
+Carrier for every dry-run: dcc35064f4 (fixer/upstream-ports-20261130) in the detached scratch worktree
+/tmp/opencode/adopt3-carrier (removed after the briefs). All dry-runs were git apply --check / patch --dry-run only;
+nothing was applied to the carrier, no ref moved, no :8009 / run/ contact, no push. [M]
+
+| PR | verdict (git apply --check) | the one thing that blocks a clean apply | porter action |
+|---|---|---|---|
+| #6107 stalled-body deadline | server.py + test PASS mechanically (EXIT 0) - the PASS is the trap | Handler.timeout double-assign: our tree already sets timeout=PEER_STALL_S (99b1, 7855); #6107 hunk #2 injects timeout=HTTP_BODY_S -> last-wins clobbers 99b1's 120 s and re-tunes 99b1's SSE min() at 8892 | hand-union ONE line (union A/B/C in the #6107 section); hunks 1,3,4,5 apply as-is. Operator decides the deadline value. |
+| #6471 BGEN admit STOP | server.py FAIL (hunk #1 @2267); test_stream_ownership.py PASS (EXIT 0) | (A) adm_from undefined in our tree (grep 0); (B) our BADM test is the merged 'and line.split()...' form, not upstream's split admission_pending | hand-union: add 'adm_from = len(out)' at 2633 + the admit STOP guard + _send->_send_for in solo; keep our merged BADM line; test applies clean |
+| #7546 tool_choice none | server.py FAIL (11/20); frontend.py FAIL (6/8); responses.py FAIL (1/1); test_responses FAIL (1/4); other tests clean | three structural gaps vs 0.2.11: no Json/Hy4/Inkling parser layer, no continuation-loop parser rebuild, openai prepare_format has no with_tools | re-implement in 3 parts (A prefix-keep small/safe, B suppress on base OutputParser, C opener-ban optional); recommend land A alone first (operator scope call) |
+
+Recommended land order (all three are surface-orthogonal; this is the dependency-safe pick) [D]:
+
+    #6471 (batch finally, self-contained, test applies clean)  ->  #6107 (HTTP handler, one union line vs 99b1)  ->  #7546-A (prefix keep)  [ #7546-B/C parked on operator scope ]
+
+- #6471 first: it touches neither the HTTP layer (#6107) nor the tool path (#7546); its only new symbol (adm_from) is
+  local to generate_batched; its test already applies clean on the carrier.
+- #6107 second: its only real work is the Handler.timeout union against the landed 99b1 - a single line, but a decision
+  (the value 60 s vs 120 s vs min-of-both) that is the OPERATOR's, not the porter's.
+- #7546 last and SPLIT: it is the only re-implementation; do not gate #6107/#6471 behind it. Land (A) alone as a reviewable
+  commit, then re-decide (B)/(C).
+- Cross-cutting gate: all three sit on the request path a served prompt takes, so G4 default-path byte-identity
+  (sanity row, no stalled body / no mid-admission close / tool_choice absent) + G3 (same-pack logprob/prefix TSV) are the
+  union-file gate for the whole set, exactly as in the 2026-11-30 campaign.
+
+## What this brief could NOT settle (flagged, never silently skipped)
+
+- The #6107 deadline VALUE (60 vs 120 vs min) and its interaction with 99b1's SSE min(): a policy call for the operator;
+  every union option is named in the #6107 collision block.
+- #7546 scope: whether to land (B)/(C) at all on our model set, given the parser-dialect layer we lack. The prefix-keep
+  win (A) is the survey's actual reason to adopt and is independent of B/C.
+- Nothing upstream was unreachable: all three refs/pull/*/head fetched clean [M]; every PR's diff was read in full. No PR
+  was briefed from the survey text alone - every claim above is [M] (git object / carrier grep) or [D] (derived from our
+  code with the site named).
