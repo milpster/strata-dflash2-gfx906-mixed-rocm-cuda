@@ -54,6 +54,18 @@ Fold delta vs base (`difflib`): **+230 inserted / -21 deleted**. All 21 deleted 
 
 Blocked (no commit): #5787.
 
-## G1 re-run
+## G1 re-run (folded union, scratch detached worktree of dcc35064f4)
 
-(see the note appended at the foot of this file after the scratch-worktree run.)
+Scratch worktree \`/mnt/srcds/Strata-wt-r5b-scratch\` at \`dcc35064f4\`; the folded \`union-server.py\` copied over its \`serve/server.py\` + the companion \`expert_heat.py\` copied in (the base has none). Each \`python3 -m py_compile\` OK; the suite from the worktree root, \`PYTHONPATH=$PWD\` for the three serve-package files.
+
+| gate | ran | exit |
+|---|---|---|
+| test_abort_sync.py | 6 | 0 OK |
+| test_stop_closed_pipe.py | 5 | 0 OK |
+| test_connection_deadline.py | 4 | 0 OK |
+| test_ready_deadline.py | 10 | 0 OK |
+| test_context_overflow.py | 6 | 0 OK |
+| test_setup_amd.py | 53 | 0 OK |
+| test_server.py | 372 | 0 OK (118 s) |
+
+**G1 verdict: PASS — 456 tests, 0 failures [M].** The #6055 drain / #4622 undeclared-call / #6081 conv-cache / #5987 reason / #5755 restart folds pass the port suite unchanged; no test edited.
