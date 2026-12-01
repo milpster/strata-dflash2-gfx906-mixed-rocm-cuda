@@ -17,10 +17,10 @@ MIT · fork-only code lives here, upstream stays the base</sub></p>
 
 | Capability | Upstream Strata | This fork | Where |
 | --- | --- | --- | --- |
-| **Expert helper on a second NVIDIA card** | none | `strata-expert-helper`: a CUDA process that owns that card's expert VRAM and computes routed experts for the engine over a local socket. The engine shares no memory with it and maps no CUDA runtime. | 0 files named `expert-helper` at the base and at upstream's tip, 15 here; [docs/MIXED_GPU_HELPER.md](docs/MIXED_GPU_HELPER.md) |
+| **Expert helper on a second NVIDIA card** | none | `strata-expert-helper`: a CUDA process that owns that card's expert VRAM and computes routed experts for the engine over a local socket. The engine shares no memory with it and maps no CUDA runtime. | grep `expert_helper` over the whole tree: **15 files here, 0 at the base and 0 at upstream's tip**; [docs/MIXED_GPU_HELPER.md](docs/MIXED_GPU_HELPER.md) |
 | **Mixed AMD + NVIDIA runtime** | one vendor per machine | AMD engine keeps its device, the NVIDIA card serves expert rows and the drafter; two channels so prompt and decode do not queue behind each other | [docs/MIXED_GPU_HELPER.md](docs/MIXED_GPU_HELPER.md#two-channels-opt-in) |
 | **Conversation cache** | RAM | RAM **and a disk tier**: park, restore after a restart, streaming reuse, and the skip reasons reported | [src/core/conversation_disk_cache.cpp](src/core/conversation_disk_cache.cpp), [docs/DETAILS.md](docs/DETAILS.md#conversation-cache) |
-| **DFlash2 drafter** | CUDA only | a **HIP-side** drafter (`dflash_inco`) plus the layer-split DFlash runtime | [docs/DFLASH2_INCO.md](docs/DFLASH2_INCO.md), [src/core/dflash_runtime.cpp](src/core/dflash_runtime.cpp) |
+| **DFlash2 drafter** | CUDA, a SYCL port in the base, an Inkling2 HIP path at the tip | a **gfx906 HIP port** of the DFlash2 drafter (`dflash_inco`) and its runtime, for the Qwen3.8-Flash-Next path | [docs/DFLASH2_INCO.md](docs/DFLASH2_INCO.md), [src/core/dflash_runtime.cpp](src/core/dflash_runtime.cpp) |
 | **gfx906 (Radeon VII)** | a build option | the target the engine is run on, with its own guards: VRAM low-line, swap-in depth, finite-row checks, read-once | include/strata/core/{vram_guard,swapin_depth,finite_rows,read_once}.hpp |
 | **Host RAM pool** | managed pool | plus relief: drops helper-held expert pairs on request - 4,116 of 4,116 pairs, 6.24 GiB handed back | [bench/ab-v0210/out/RESULTS-relief-fix.md](bench/ab-v0210/out/RESULTS-relief-fix.md) |
 
