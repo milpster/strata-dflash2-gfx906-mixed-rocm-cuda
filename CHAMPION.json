@@ -1,14 +1,14 @@
 {
-  "updated": "2026-11-30",
+  "updated": "2026-12-01",
   "note": "Machine-readable champion pointer. New windows, trials, baselines and fixes derive from these. See CHAMPION.md.",
   "prod_launcher": "launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
-  "prod_config": "prod-config-champion-20261130-poolfix.json",
+  "prod_config": "prod-config-champion-20261201-ports.json",
   "measurement_config": "bench/ab-v0210/rpcprof/trial-managed-pool-38g-230k.json",
   "measurement_launcher": "bench/ab-v0210/rpcprof/launch-trial-managed.sh",
-  "engine_path": "run/champion-pin-20261130-poolfix/rpcw-hip/strata",
-  "engine_real_path": "Strata-wt-helper-ipc/build-poolfix/strata (gfx906; the seam carrier afb8a50553 + the pool-zap-vs-copy fix @ 7f68dd9db7, DFlash2 flags per machine facts, ldd per machine facts)",
-  "engine_sha256": "b118f63c450853f29ab4ec32b2011bfecafab573285e498c36ef3e9b1a0d988e",
-  "helper_path": "run/champion-pin-20261130-poolfix/rpcw-cuda/strata-expert-helper",
+  "engine_path": "run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata",
+  "engine_real_path": "Strata-wt-helper-ipc/build-ports/strata (gfx906; the poolfix champion 7f68dd9db7 + 7 serve/setup upstream ports @ dcc35064f4, DFlash2 flags per machine facts, ldd per machine facts)",
+  "engine_sha256": "6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c",
+  "helper_path": "run/candidate-pin-20261201-upstream-ports/rpcw-cuda/strata-expert-helper",
   "helper_sha256": "9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2",
   "winner_pin_dir": "run/winner-pin-38g",
   "pack": "/mnt/srcds/ai/iq3xxs-ud",
@@ -33,10 +33,10 @@
   "kv_resident_mib": 4096,
   "max_context": 262144,
   "rule": "no lane may boot an older build, pack or launcher; derive from the champion and state the delta",
-  "engine_commit": "7f68dd9db7 (worktree helper-ipc, branch fixer/pool-zap-vs-copy-20261130: the seam carrier afb8a50553 (base 0c6b2dde97, the seam's 3 hunks in src/program/generate.cpp) + the XDMA-fault fix — always-on ptr_guard_in_pool() at the three copy boundaries, pool sources staged through the pinned queued ring, non-pool byte-identical; built build-poolfix 20:27 with the DFlash2 flags)",
-  "engine_note": "the champion tree plus ONLY the seam. The seam changes no prefill, GEMM, KV or expert code. Isolation evidence: 8/8 cold dec144k rows clean, 565.7-575.2 tok/s, 654-865 generated, 0 #879 (bench/fault-va/out/seam-isolation-2026-11-30.md). Promotion row: cold 143865 in 251775 ms = 571.4 tok/s, 718 generated, warm 21.8 s / 757, 0 #879 (bench/fault-va/out/seam-promotion-2026-11-30.md). The rejected main+seam candidate (4eac3718, main bc168f6c31) carried the #879: 1 fault in 3 cold reads.",
+  "engine_commit": "dcc35064f4 (worktree helper-ipc, branch fixer/upstream-ports-20261130: the poolfix champion 7f68dd9db7 + 7 upstream serve/setup ports - P0 seam server.py f16b07b3cd, 99b1 9d86385127, 89ef 65979ff786, cb275 547469c031, 33cf 7d2b228192, 3b835 d4d2d2f301, rollup dcc35064f4; 6520 041d636a64 verified-equivalent NOT applied; src/ byte-identical to the champion; built build-ports with the DFlash2 flags)",
+  "engine_note": "the ports touch only serve/ + setup.py + tools/ - no engine compute code; G3 run-mode logprob TSVs byte-identical (sha d6d875bc, KL 0.00000, 4995 positions); the gate ladder G0-G7 PASS; ~13.1 h continuous serving, 0 XDMA-class faults",
   "vram_reserve_mib_note": "provisional: raised 384->640 on 2026-11-21 on the belief that 'refilling a lent slot failed: No buffer space available' was VRAM. It is ENOBUFS from the RAM pool, so no margin step was ever justified by it. 640 is what is serving and what two clean legs passed on; a measurement back down (512, 448) is queued for the operator",
-  "state": "prod serving the 2026-11-30 poolfix tuple since 20:29 (promoted ~22:00, operator order \"Promote now\"; the validation window: 0 faults over ~95+ min of sustained agent load vs every 10-50 min pre-fix, decode 29.7 vs 26.6 tok/s comparable; the passive sampler stays armed as the standing watchdog)",
+  "state": "prod serving the 2026-12-01 upstream-ports tuple since 18:04 (operator order Promote now; the full gate ladder G0-G7 PASS; the 17:06 SIGBUS+GPU-reset incident recorded - a new class, not the fixed one, gen-2 auto-respawn; the passive sampler stays armed)",
   "tuples": {
     "A_240k_proven": {
       "engine_path": "run/trial-managed-bin/rpcw-hip/strata",
@@ -91,5 +91,7 @@
     "STRATA_DECODE_TIMING=1"
   ],
   "cold_fill_expected": "cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 reserved, slack 325 MiB, requested 0, floor 325); filled 7879 pairs = 14.86 GiB, 0 refused, 1 skipped, HARD pins",
-  "sanity_row_20261129": "dec144k cold disk CUDA0 205.30 / CUDA1 198.46 GiB; read 143865 in 253851 ms (566.7 tok/s); wall 281.729 s (residual 0.099 s, no event); warm 24.64 s at the top of the clean 21.1-24.7 s band, gen-bound; min_avail 9267 / max_swap 4414 MiB (co-tenants and carried-in swap, not the tuple: peak RSS 37.1 GiB unchanged; 4 GiB leaner than the venue, no stated floor; VRAM binds)"
+  "sanity_row_20261129": "dec144k cold disk CUDA0 205.30 / CUDA1 198.46 GiB; read 143865 in 253851 ms (566.7 tok/s); wall 281.729 s (residual 0.099 s, no event); warm 24.64 s at the top of the clean 21.1-24.7 s band, gen-bound; min_avail 9267 / max_swap 4414 MiB (co-tenants and carried-in swap, not the tuple: peak RSS 37.1 GiB unchanged; 4 GiB leaner than the venue, no stated floor; VRAM binds)",
+  "reasoning_effort": "high (the config-path maximum; maps to the template xhigh per serve/frontend.py EFFORT - xhigh as a config spelling is rejected by serve/server.py:9448)",
+  "reasoning_budget_tokens": 60000
 }

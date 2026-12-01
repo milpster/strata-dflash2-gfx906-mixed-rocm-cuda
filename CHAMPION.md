@@ -4,7 +4,67 @@ Everything new starts here. A window, a trial, a baseline or a fix is derived fr
 configuration; nothing starts from an older build, an older pack or an older launcher.
 If a lane needs a different setting, it changes one thing on top of this and says so.
 
-Last updated 2026-11-30. Supersedes every earlier "winner", "champion" or launcher default.
+Last updated 2026-12-01. Supersedes every earlier "winner", "champion" or launcher default.
+
+## PROMOTED 2026-12-01 ~18:04 (operator order, "Promote now"): the upstream-ports engine serves prod
+
+Engine **6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c**
+(`run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata`; source: the poolfix champion
+**7f68dd9db7** + 7 upstream serve/setup ports, branch `fixer/upstream-ports-20261130` @
+**dcc35064f4** — the P0 seam server.py `f16b07b3cd`, socket timeouts `9d86385127` (99b1),
+`65979ff786` (89ef), the blk-3370 finally union `547469c031` (cb275), ANSWER_RESERVE_MIN
+`7d2b228192` (33cf), setup.py `d4d2d2f301` (3b835); `041d636a64` (6520) verified-equivalent,
+NOT applied. **src/ is byte-identical to the poolfix champion's** — G3's run-mode logprob TSVs
+are byte-identical, sha d6d875bc both arms) + helper `9d16742d5f30e9c1…` (unchanged, symlinked)
++ config `prod-config-champion-20261201-ports.json` (`e984da2a…` = the poolfix prod config with
+exe, trial_note and the reasoning settings changed). Boot via
+`launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` with
+`STRATA_PROD_BIN=run/candidate-pin-20261201-upstream-ports`,
+`STRATA_PROD_CONFIG=prod-config-champion-20261201-ports.json`,
+`STRATA_PROD_HELPER_FILL_MIB=7500`.
+
+**What this promotes.** The server/terminal layer joins upstream: 7 robustness/behavior ports on
+the serve path — the engine binary is unchanged. Full gate ladder G0-G7 PASS (build clean,
+456/456 serve units, 0 port-caused test failures, logprob TSVs byte-identical, the sanity row in
+the champion band, cold-fill within 1.4%, 69+ min sustained load with ZERO faults, memory +0.04%).
+~13.1 h continuous serving before promotion, 0 XDMA-class faults (the sampler watchdog armed
+throughout).
+
+**The reasoning settings (operator order 17:38).** `reasoning_budget_tokens` 2000 → **60000**
+(of 65536; the old cap cut thinking at ~3%, hit twice in the G6 lane) and the effort at the
+maximum: **`"high"` in the config** — the config-path validator (serve/server.py:9448) accepts
+only none/low/medium/high, and `"high"` maps to the template's **xhigh** sentence
+(serve/frontend.py:135). LESSON (cost one crash-looped boot): `"xhigh"` as a config spelling is
+rejected — the supervisor respawns forever on it; `"high"` IS xhigh on this family.
+
+**The 17:06 incident** (`bench/fault-va/out/upstream-ports-window-20261201/engine-sigbus-gpu-reset-20261201-1706.md`):
+gen 1 (13.1 h) died SIGBUS (exit -7) on a GPU fence-fallback + reset on card 09:00.0 (Radeon VII)
+mid-lane-turn — NOT the fixed XDMA class (0 page faults; the sampler's capture-170701 = a gen jump
+with no fault address; no OOM-kill). The supervisor respawned gen 2 in 5 s, same binary; the
+subagent lane survived its mid-turn death. First occurrence of the class on this tuple; watched,
+no action.
+
+**The R5 window (17:46-18:11).** The det-twin on the champion: `d8da0c01…` on both sides (the
+byte-identity item closed). The promoted boot: health 72 s, gen 1, `/proc` sha exact, the probe
+`promoted ok` (HTTP 200, 2.36 s). Row2 (the fresh-boot repeat): cold 285.349 s (+0.46% over the
+n=9 band top — a boot-state confound, 12 GiB swap in flight), warm 24.09 s inside. Record:
+`bench/fault-va/out/upstream-ports-promotion-2026-12-01.md`.
+
+**Rollback** (one boot to the poolfix pin; **never roll to a pre-poolfix engine — the XDMA fault
+returns**):
+
+```sh
+cd /mnt/srcds/Strata
+STRATA_PROD_BIN=run/champion-pin-20261130-poolfix STRATA_PROD_CONFIG=prod-config-champion-20261130-poolfix.json STRATA_PROD_HELPER_FILL_MIB=7500 setsid nohup ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh >> logs/rollback-boot.log 2>&1 &
+```
+
+**Standing watchdog:** the passive sampler stays armed (pid 333724); it re-attaches to each
+generation by itself. Leave it running.
+
+**Open follow-ups:** R5b the live server.py deploy (the UNION build — every deployment act
+operator-signed); the G2 failure investigation parked mid-run on the operator's 17:45 order (the
+session retained, classes 2-3 done); the ADOPT-3 lanes (#6471 > #6107 > #7546-A, the
+execution-ready briefs); the prod performance-profile investigation.
 
 ## PROMOTED 2026-11-30 ~22:00 (operator order, "Promote now"): the poolfix engine serves prod
 
