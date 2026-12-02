@@ -186,7 +186,7 @@ int main(int argc, char** argv) {
     (void) argc;
     (void) argv;
     if (!iq::moe_exp_built()) {
-        std::printf("iq_moe_decode_parity: this build has no STRATA_MOE_EXP=1: the release kernels are all it has (skip)\n");
+        std::printf("iq_moe_decode_parity: this build has no STRATA_DS4_MOE_EXP=1: the release kernels are all it has (skip)\n");
         return 0;
     }
     std::printf("iq_moe_decode_parity: n_embd %d, n_ff %d, %d experts a plan, %d groups a window\n", E, FF, NEXP, NG);
