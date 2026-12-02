@@ -63,7 +63,7 @@ import pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-PROD = ROOT / "prod-config-swift15-f16kv-dflash-w4-q4_0-mixed.json"
+PROD = ROOT / "prod-config-champion-20261201-ports.json"
 
 # The harness plumbing every leg carries, exactly as ab9_mkconfig.py does it: the RPC profile feeds
 # the record, STRATA_DBG_PROMPT_HELPER carries the claim spans and the image format the 1d collector

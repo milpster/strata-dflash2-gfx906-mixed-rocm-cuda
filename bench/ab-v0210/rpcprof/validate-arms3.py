@@ -29,7 +29,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-PROD = ROOT / "prod-config-swift15-f16kv-dflash-w4-q4_0-mixed.json"
+PROD = ROOT / "prod-config-champion-20261201-ports.json"
 
 # The keys whose engine gate is getenv(name) != nullptr: off = absent, and a present "0" is ON.
 PRESENCE_ONLY = {"STRATA_EXPERT_HELPER_Q8K"}
