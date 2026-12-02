@@ -5325,7 +5325,7 @@ int main(int argc, char** argv) {
         // request per channel, a second stage's kBegin overwrote the first's req_id/seq and the first
         // stage's finish read the PEER window's reply - the run-2 fault class (see
         // include/strata/core/expert_helper_socket.hpp:309-321, the live req_id 986/want 987 report).
-        // The channel now carries up to kMaxOutstandingBegins window requests at once, each slot keyed
+        // The channel now carries up to kMaxWindowSlots window requests at once, each slot keyed
         // by its own req_id/seq and each reply parked until the window that asked for it reads it, so
         // two overlapped windows share channel A and the helper stops idling between layers.  A named
         // opt-in arms it (STRATA_HELPER_PIPELINE_WINDOWS=1): unset, this refusal stands exactly as the
