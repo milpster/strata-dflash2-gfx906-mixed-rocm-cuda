@@ -22,6 +22,15 @@ regression beyond noise; F4 governs if the losses reproduce at every DEEP_TOK):
   s2  tier on, Q8_K on (STRATA_EXPERT_HELPER_Q8K=1)    the Q8_K image alone, attributed
   s3  tier on, PIPE on (STRATA_PREFILL_HELPER_PIPE=1)   the M6 async claim lane alone, attributed
   s4  tier on, PIPE on + Q8_K on, DEEP_TOK 2048         the pin's default shape, both levers on
+  s5  s4 with DEEP_TOK 8192                                  the sweep's first deep step
+  s6  s4 with DEEP_TOK 16384                                 the chunk's full depth, one claim
+
+DEEP_TOK is the size-adaptive claim threshold of M4c (a): at or below it a claim takes the deep caps
+(kMaxRowsPerExpert / kMaxRowsPerLayer / kMaxSelTok), above it the claim falls back to the run-1 shallow
+caps 256/256/64 - which is why big prompts kept run-1 behavior byte for byte once the crossover was found
+(src/prefill/prefill.cpp:5477).  The sweep asks the plan's stage-3 question directly: with the per-row wire
+cost cut by Q8_K and PIPE, how far up does the crossover actually move?  F4 governs the answer - if the
+M4b losses reproduce at every DEEP_TOK on this tuple, the claim tier is at its architectural cap.
 
 Both levers are ON by default under the trial pin (PIN_DEFAULT_ENV, and --runtime pin writes that boot
 config): that is the plan's "PIPE default-on behind a trial pin".  The compiled defaults stay OFF, so a
@@ -86,7 +95,21 @@ LEVERS = {
                  "trial pin's default boot shape (PIN_DEFAULT_ENV), so the pin is what the gate rows s5/s6 "
                  "later deepen"),
         "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "1",
-                "STRATA_EXPERT_HELPER_Q8K": "1"},
+                "STRATA_EXPERT_HELPER_Q8K": "1", "STRATA_PREFILL_HELPER_DEEP_TOK": "2048"},
+    },
+    "s5": {
+        "diff": ("DEEP_TOK 2048 -> 8192 on the pin default (s4): ONE key.  With PIPE + Q8_K cutting the "
+                 "staging the crossover was measured against, this is the first step of the sweep that asks "
+                 "how far the deep-claim crossover moved up from the measured 2048"),
+        "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "1",
+                "STRATA_EXPERT_HELPER_Q8K": "1", "STRATA_PREFILL_HELPER_DEEP_TOK": "8192"},
+    },
+    "s6": {
+        "diff": ("DEEP_TOK 2048 -> 16384 on the pin default (s4): ONE key, the sweep's top.  16384 is the "
+                 "chunk size, so a claim is deep for any chunk this run takes - the ceiling row of the grid "
+                 "and the row F4 is read on"),
+        "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "1",
+                "STRATA_EXPERT_HELPER_Q8K": "1", "STRATA_PREFILL_HELPER_DEEP_TOK": "16384"},
     },
 }
 
