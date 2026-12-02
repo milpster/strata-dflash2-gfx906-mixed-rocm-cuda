@@ -53,15 +53,25 @@ Scripts (both committed with this record):
 
 Output: bench/fault-va/out/expert-helper-ownership-flake-20261202/
 
-Three passes, 54 runs total. Unloaded sanity: both binaries PASS 0 failures (~11 s each).
+Three passes, 54 runs total.
+
+Unloaded sanity, both binaries, artifacts retained: unloaded-pre/ and unloaded-post/ in the same
+outdir, one run each with no load generator, ambient loadavg 2.4-2.6 on 16 cores. Both exit 0 with
+"PASS: 0 failure(s)"; walls 10.89 s (pre) and 10.86 s (post). (smoke-pre/ in the outdir is an
+earlier 2-run plumbing check at generator load ~24, kept only as harness evidence.)
 
 Batch pass (12 runs per binary, sequential - confounded by ambient drift, superseded by the
 interleaved pass):
 
 | binary | failing | load window seen |
 |---|---|---|
-| pre-lane 821bc45245 | 3/12 | 41.6 -> 58.6, all failures at >= 58.3 |
-| post-lane 1ef4da78c8 | 1/12 | 29.6 -> 50.9, failure at 47.9 |
+| pre-lane 821bc45245 | 3/12 | 41.6 -> 58.6, all failures at >= 58.3 (max) / >= 57.9 (mean) |
+| post-lane 1ef4da78c8 | 1/12 | 29.6 -> 50.9, failure at 47.9 (mean) / 48.1 (max) |
+
+Load columns in that table are load_avg_mean unless a figure is marked (max); summary.tsv carries
+both, and the two columns differ by under one point at these run queues. For the pre batch the
+failing runs read mean 58.35 / 57.86 / 58.34 against max 58.64 / 58.30 / 58.52, so the 58.3
+threshold holds for the max column and the mean column's low end is 57.9.
 
 The batches climbed differently (41->58 vs 29->51), so a sequential comparison would have been
 attributable to when a batch ran rather than which binary it ran. That is why the interleaved pass
@@ -108,8 +118,17 @@ The section (E) failures are identical in pre-lane run-010 and post-lane run-008
 
 A load-induced race in the TEST HARNESS, not in the lane and not in the transport's contract.
 
+Cite provenance: every file:line cite in this record is the 1ef4da78c8 state, which is the
+correct state for this investigation - it is the post-lane binary's own source, and both cited
+files are byte-identical between 821bc45245 and 1ef4da78c8, so the same numbers hold for the
+pre-lane arm. They do not match the current main tree, which moved after this investigation: later
+lane commits added about 49 lines above read_all in helper_frame.cpp (it now sits at :368 rather
+than :319), and expert_helper_ownership_test.cpp gained a line before the fake helper's poll
+(deadline_after(300) now reads :286, ++windows/++prompts :332/:343, the socket-split check :443).
+Read the cites here against 1ef4da78c8, not against HEAD.
+
 The fake helper polls its channel with a short deadline so the test can kill a channel promptly
-(tests/core/expert_helper_ownership_test.cpp:286):
+(tests/core/expert_helper_ownership_test.cpp:285):
 
     const int rrc = conn.read_frame(head, rx, body, deadline_after(300));
 
@@ -148,10 +167,11 @@ Two failure modes come out of this, both observed:
 | counter race at teardown | the two tiers' frames travelled on DIFFERENT sockets | 1 post (round 004) |
 
 The second is a separate, smaller harness race: the fake helper increments its counters AFTER
-write_reply returns (lines 332 and 343, ++windows; / ++prompts; immediately before if (stop) break;),
+write_reply returns (lines 331 and 342 at 1ef4da78c8, ++windows; / ++prompts; immediately before
+if (stop) break;),
 while the engine-side client returns as soon as its own reply is read. A loaded schedule can
 deliver the client's success before the fake's counter increment lands, so wA/pB read low at the
-check (line 443). That check does not require a channel death, which is why round 004's stderr
+check (line 442 at 1ef4da78c8). That check does not require a channel death, which is why round 004's stderr
 shows a clean run to that point.
 
 ## What this means for the RECORD
@@ -175,3 +195,11 @@ it is present before the lane and after it.
   counter-race reading of round 004 is likewise static analysis of the harness, marked unconfirmed
   beyond the observed failing check and its clean stderr.
 - CPU-only. No GPU, no boot, nothing touching :8009.
+
+## Provenance
+
+Oracle round 13: SOUND / APPROVED - the named risk closes as pre-existing (verdict (a), the stage-4
+lane exonerated). Three non-blocking NICEs folded by the commit that adds this section: the
+unloaded post-lane sanity artifacts are now retained (unloaded-pre/, unloaded-post/), the file:line
+cites carry their 1ef4da78c8-state provenance and the current-main-tree drift, and the batch table's
+load column basis is stated.

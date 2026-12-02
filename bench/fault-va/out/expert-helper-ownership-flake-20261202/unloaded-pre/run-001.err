@@ -1,0 +1,21 @@
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: 3 rows on /tmp/agent/strata-own-a-1962079.sock (mirrored 3/3 slots, 0.01 GiB, device free at hello 7000 MiB)
+expert-helper: reading the reply failed: helper channel closed; closing the channel
+strata generate: expert-helper: channel closed after 1 requests / 0 rows (timeouts 0, CPU fallbacks 0)
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: 3 rows on /tmp/agent/strata-own-b-1962079.sock (mirrored 3/3 slots, 0.01 GiB, device free at hello 7000 MiB)
+strata generate: expert-helper: channel closed after 0 requests / 0 rows (timeouts 0, CPU fallbacks 0)
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+strata generate: expert-helper: channel closed after 0 requests / 0 rows (timeouts 0, CPU fallbacks 0)
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: 3 rows on /tmp/agent/strata-own-d1-1962079.sock (mirrored 3/3 slots, 0.01 GiB, device free at hello 7000 MiB)
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: two channels on /tmp/agent/strata-own-d1-1962079.sock + /tmp/agent/strata-own-d2-1962079.sock: the window tier (and the drafter lane) on the first, the prompt tier on the second - each channel fails on its own, the other keeps serving
+strata generate: expert-helper: channel closed after 3 requests / 15 rows (timeouts 0, CPU fallbacks 0)
+strata generate: expert-helper: the prompt tier's channel (/tmp/agent/strata-own-d2-1962079.sock) closed after 1 prompt requests / 4 prompt rows
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: 3 rows on /tmp/agent/strata-own-e1-1962079.sock (mirrored 3/3 slots, 0.01 GiB, device free at hello 7000 MiB)
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: two channels on /tmp/agent/strata-own-e1-1962079.sock + /tmp/agent/strata-own-e2-1962079.sock: the window tier (and the drafter lane) on the first, the prompt tier on the second - each channel fails on its own, the other keeps serving
+strata generate: expert-helper: channel closed after 1 requests / 5 rows (timeouts 0, CPU fallbacks 0)
+strata generate: expert-helper: the prompt tier's channel (/tmp/agent/strata-own-e2-1962079.sock) closed after 2 prompt requests / 8 prompt rows

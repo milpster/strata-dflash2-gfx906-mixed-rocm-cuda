@@ -1,0 +1,62 @@
+  the test's socket paths satisfy the bind rules                             ok
+(A) registered fill -> mid-request disable -> re-arm -> peer death -> release
+  open_socket registers the proxy over the fake helper (hello + fill report) ok
+  registered: the tier answers as a proxy                                    ok
+  STATE 1 (registered, filled): residency live - the gate consults           ok
+  STATE 1: dispatch is on too                                                ok
+  the mirrored fill report answers holds() (layer 41 included - M1's all-layer fill) ok
+  STATE 1: the promotion gate consults this tier                             ok
+  STATE 2 (mid-request disable): dispatch skips the tier                     ok
+  STATE 2: residency is STILL LIVE - the helper process is alive with its slots allocated ok
+  STATE 2: the gate STILL consults - the helper's pairs stay protected       ok
+  STATE 2: the disabled tier claims ZERO rows (dispatch off, residency on)   ok
+  STATE 3 (next request): note_request_start re-arms dispatch                ok
+  STATE 3: residency stayed live across the disable/re-arm                   ok
+  STATE 3: the gate consults - protection never needed to drop to survive a disable ok
+  STATE 4: re-armed, the tier claims the helper-owned entry again            ok
+  STATE 4: the peer is gone - the window's finish fails with the named channel error ok
+  STATE 4 (channel closed): residency RELEASED - the helper's VRAM is freed with the process ok
+  STATE 4: dispatch is off                                                   ok
+  STATE 4: the gate STOPS consulting - the primary may promote its pairs (recovery) ok
+  the mirror stays readable for the DONE line's accounting, but it is NOT consulted (the fix) ok
+(B) the engine closes a LIVE proxy: residency released, the tier leaves the gate
+  registered live (the channel is OPEN, no failure happened)                 ok
+  live proxy: residency live, the gate consults                              ok
+  close(): the tier is no longer a proxy and its residency is released       ok
+  close(): no hold remains - a closed tier is consulted empty, so the pairs are promotable again ok
+  close(): the mirror is cleared with the channel                            ok
+(C) a helper that fills NOTHING never blocks a promotion
+  an empty fill report refuses the registration (the tier never registers)   ok
+  the refused tier holds nothing - a helper that fills nothing cannot block local promotion ok
+  zero residency, with the named reason the caller prints                    ok
+(D) two channels: the PROMPT channel dies, the window tier keeps serving
+  open_socket with a second path registers the proxy on TWO channels         ok
+  both channels are connected (the second one handshakes, it never fills)    ok
+  the fill report is the FIRST channel's: the mirrored set is unchanged by the split ok
+  the prompt tier is capable and usable                                      ok
+  the prompt tier's pinned activation buffer maps on BOTH channels (same geometry, so they map together - the rows are always staged into the pinned channel's buffer) ok
+  window tier: kBegin/kRows served on the FIRST channel                      ok
+  prompt tier: kBeginP/kRowsP served on the SECOND channel                   ok
+  the two tiers' frames travelled on DIFFERENT sockets (the split is real, not a label) ok
+  each tier's counters count its own channel's traffic                       ok
+  the prompt channel's peer is closed (the test's kill)                      ok
+  the dead prompt channel refuses by name (no hang, no crash, nothing applied) ok
+  the prompt tier's own latch is set - and ONLY its latch                    ok
+  the WINDOW tier is untouched by the prompt channel's death                 ok
+  the window tier serves the request the prompt tier died in                 ok
+  the prompt tier re-arms on the primary channel at the request boundary     ok
+  the fallback prompt rows are served on the primary channel                 ok
+  the window tier keeps serving on its own channel through all of it         ok
+(E) two channels: the WINDOW channel dies, the prompt tier keeps serving
+  open_socket with a second path registers the proxy on TWO channels         ok
+  the prompt tier's pinned activation buffer maps on BOTH channels           ok
+  window tier served on the first channel                                    ok
+  prompt tier served on the second channel                                   ok
+  the window channel's peer is closed (the test's kill)                      ok
+  the prompt tier is untouched by the window channel's death                 ok
+  the prompt tier keeps serving on its own channel, request after request    ok
+  window tier: a dead channel claims zero rows and the window stays served locally ok
+  the window tier latched - and only the window tier                         ok
+  the gate stops consulting the dead window channel (residency released)     ok
+  the prompt tier is STILL usable after the window channel closed            ok
+expert_helper_ownership_test PASS: 0 failure(s)
