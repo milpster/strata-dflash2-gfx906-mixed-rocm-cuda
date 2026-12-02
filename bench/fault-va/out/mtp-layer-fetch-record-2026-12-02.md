@@ -53,10 +53,19 @@ cp data/draft_vocab.bin /mnt/srcds/ai/mtp/rt/draft_vocab.bin
 | `/mnt/srcds/ai/mtp/mtp-inventory.json` | 7,514 | `09a2cae54f5c8624d828597ec0788ef14be26eff5c1710b0281875ba18fd15cc` |
 | `/mnt/srcds/ai/mtp/mtp-inventory.md` | 2,437 | `8e3ca07f66782ae85881a627357c2ea1c9e62260eb1b7c376e9760d78b487645` |
 | `/mnt/srcds/ai/mtp/mtp-q2_0.gguf.report.json` | 3,590 | `ce7c7c322ebeed0719e030a5979fd7b96c582dc64e902f9319f17d790df25abd` |
-| `/mnt/srcds/ai/mtp/tensors/` (31 files) | 5,214,306,570 | tree digest `402116c3e26c1e643cb0a6c4f0a5e3bed3a8975a2613f490c956533ebd5d198b` |
+| `/mnt/srcds/ai/mtp/tensors/` (32 entries) | 5,214,306,570 | per-tensor, in `mtp-manifest.json` (see below) |
 
 Per-tensor sha256s are in `/mnt/srcds/ai/mtp/mtp-manifest.json` (each entry carries name, dtype, shape,
 shard, start, end, bytes, sha256) — that file is the authority; `verify` re-checks against it.
+
+The tensors dir holds **32 entries, not 31**: 31 `.bin` tensors plus `tensors/verified.json` (4,874 B, the
+fetch tool's verify stamp). The 4,874 B of `verified.json` are **included** in the 5,214,306,570 B quoted
+above, which is why that total exceeds the 5,214,301,696 B sum of the tensor payloads by exactly that amount.
+
+The tree digest `402116c3e26c1e643cb0a6c4f0a5e3bed3a8975a2613f490c956533ebd5d198b` quoted in an earlier
+draft is **dropped**: it is not the sha256 of `verified.json`, of the manifest, of the sorted `sha256sum`
+lines, or of any concat recipe, and `tools/mtp_fetch.py` defines no tree digest at all. The evidence that
+the fetch is intact is the 31/31 per-tensor manifest match, independently reproduced by the oracle.
 
 Runtime-file sizes check against the loader:
 - `experts.bin` = 512 × BLOB(1,382,400) = 707,788,800 B exactly (include/strata/kernels/cpu/expert.hpp:49;
@@ -69,21 +78,47 @@ Runtime-file sizes check against the loader:
 `data/draft_vocab.bin` exists (425,196 B = 106,299 token ids, the 415 KiB file from the round-6 P1 note) and is
 **copied into the runtime dir** as `rt/draft_vocab.bin` (same sha256, byte-identical).
 
-That is the required form for these arms, not a convenience: `MtpDrafter::vocab_file()` defaults to
-`<rt>/draft_vocab.bin` (include/strata/core/mtp.hpp:283) and `generate.cpp:6372` gates `mtp_first_ok` on
-`<mtp>/draft_vocab.bin` existing — the drafter placement the A0b arm sets with `STRATA_MTP_STAGE0=1` needs
-that file present in the `--mtp` dir. So the arms pass **`--mtp` only**; `--mtp-draft-vocab` is not needed
-(and passing it would be equivalent, generate.cpp:4198 -> mtp.set_draft_vocab at :7822).
+The copy keeps the `--mtp`-only form valid: `MtpDrafter::vocab_file()` defaults to `<rt>/draft_vocab.bin`
+(include/strata/core/mtp.hpp:283) and `mtp_first_ok` falls back to `<mtp>/draft_vocab.bin` when no flag is
+set — the drafter placement the A0b arm sets with `STRATA_MTP_STAGE0=1` needs a subset file on one of those
+two paths. The generated arm configs nevertheless carry the **flag** form; see the args section below, which
+also records that both forms boot and are equivalent.
 
 ## The exact args the stage-4 arms use
 
+The generated arm configs carry the **flag** form (read from `bench/ab-v0210/rpcprof/arm-a0b.json` on the
+worktree):
+
 ```
---mtp /mnt/srcds/ai/mtp/rt --spec 5
+--mtp /mnt/srcds/ai/mtp/rt --mtp-draft-vocab /mnt/srcds/Strata-wt-helper-ipc/data/draft_vocab.bin --spec 5
 ```
 
-No `--mtp-draft-vocab` (the file is in the runtime dir). `--mtp` is the **rt/** dir, never the gguf and never
-the fetch dir: mtp.cpp:304/:316 read `dense.txt`+`dense.bin` and mtp.cpp:334 reads `experts.bin` from
-`rt_dir` only.
+`--mtp` is the **rt/** dir, never the gguf and never the fetch dir: mtp.cpp:304/:316 read
+`dense.txt`+`dense.bin` and mtp.cpp:334 reads `experts.bin` from `rt_dir` only.
+
+### Both forms boot, and they are equivalent
+
+`--mtp DIR` alone and `--mtp DIR --mtp-draft-vocab FILE` are interchangeable for these arms (oracle rounds 9
+and 10 verified this independently). `mtp_first_ok` is either-or: the flag path when it is set, the
+`<mtp>/draft_vocab.bin` fallback when it is not (generate.cpp:6477-6487 worktree / :6368-6372 main tree).
+The loader then takes `vocab_file()` = `<rt>/draft_vocab.bin` unless the flag set a path
+(include/strata/core/mtp.hpp:283). All three copies of the subset — main tree `data/draft_vocab.bin`, worktree
+`data/draft_vocab.bin`, and `rt/draft_vocab.bin` — are sha-identical `b1e1d3a7...`.
+
+The configs carry the flag form because that is the F3 doc's specced delta, and because it is robust if the rt
+copy is ever re-packed or removed: the flag names its own file instead of depending on a file inside the
+runtime dir.
+
+### The runtime-path placeholder is resolved
+
+The arms once carried the placeholder `__MTP_RT_DIR_PENDING__` for the runtime path. It is **RESOLVED**: fill
+commit `8f41f73a13` on `helper-ipc-diet` regenerated the arms against `/mnt/srcds/ai/mtp/rt` and the
+validator reports 0 artifact-pending. The arms as they now stand therefore carry
+`--mtp /mnt/srcds/ai/mtp/rt --mtp-draft-vocab /mnt/srcds/Strata-wt-helper-ipc/data/draft_vocab.bin`.
+
+Provenance of the line cites: every `generate.cpp` line number in this record is a **main-tree** number. On
+the worktree — whose engine the stage-4 arms actually boot — the same sites are `:4267` (the
+`--mtp-draft-vocab` parse), `:7931` (`set_draft_vocab`), and `:6477-6487` (`mtp_first_ok`).
 
 ## Disk
 
@@ -92,11 +127,12 @@ the fetch dir: mtp.cpp:304/:316 read `dense.txt`+`dense.bin` and mtp.cpp:334 rea
 | before (inventory start) | 53 G (56,444,911,616 B) |
 | after (all artifacts) | 44 G (46,734,077,952 B) |
 
-Footprint of the whole MTP dir: **6.5 GiB** (fetch tensors 4.9 G + gguf 848 M + rt 786 M).
-Note: total filesystem movement is ~8.7 GiB, larger than my footprint — the rest is other activity on the
-box during the window (prod conversation-cache sessions under `run/prod-staged-fix-cache/`, and
-`_deps/strata_llamacpp-src` git pack churn in the worktrees), not this task. Nothing was deleted or moved;
-`/mnt/srcds/ai/mtp` did not exist before (only `{iq3s,iq3xxs-ud}/dense.bin` did, unchanged).
+The measured before/after delta is 9,710,833,664 B = **9.04 GiB** (an earlier draft said ~8.7 GiB; that
+figure was wrong). The whole MTP dir accounts for **6.45 GiB** (fetch tensors 4.9 G + gguf 848 M + rt 786 M),
+so **~2.59 GiB** of the movement is other activity on the box during the window: 16 conversation-cache files
+under `run/prod-staged-fix-cache/` (ring-128..130, 20:04-20:05). That attribution's kind was verified
+honest. Nothing was deleted or moved; `/mnt/srcds/ai/mtp` did not exist before (only
+`{iq3s,iq3xxs-ud}/dense.bin` did, unchanged).
 
 ## Tooling quirks hit
 
@@ -111,3 +147,10 @@ box during the window (prod conversation-cache sessions under `run/prod-staged-f
    ~0.85 GiB.
 4. `fetch` leaves a 0-byte `.mtp_fetch.lock` in the out dir (its own re-entrancy lock, harmless).
 5. `bench/fault-va/out/` is gitignored (`bench/fault-va/.gitignore:3`), so this record needed `git add -f`.
+
+## Oracle round 10 — provenance
+
+The substance was fully verified by the oracle: every hash re-checked, the pinned revision, the layout
+choice, the loader mechanics, and the draft-vocab equivalence. The record-accuracy items it raised — the
+flag-vs-rt-form args statement, the unreproducible tree digest, the 32-entry tensors dir, the disk delta,
+and the main-tree-vs-worktree line cites — are folded in by this commit.
