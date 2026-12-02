@@ -1313,6 +1313,10 @@ struct Prefill::Impl {
     // with the chunk's timing line; zero on the default path (only the pt.on increments write them).
     int64_t pfx_gu_groups = 0, pfx_gu_maxr = 0, pfx_gu_ngx = 0;
     int64_t pfx_dn_groups = 0, pfx_dn_maxr = 0, pfx_dn_ngx = 0;
+    // Stage-1 1c (2026-12-02): this chunk's HELD share of the miss stream - the pairs the prompt tier claims from the
+    // helper that are not VRAM-resident (the pool would otherwise have streamed them from disk).  Reset per chunk,
+    // printed on the chunk's timing line next to the pool hit/miss bytes; zero on the default path (pt.on only).
+    int64_t pfx_hp_pairs = 0, pfx_hp_bytes = 0;
     // KV streaming: one layer's whole K/V, staged from the host copy per layer and chunk (identity layout)
     strata::kernels::KvHostPools stage;
     int32_t* ident_table = nullptr;
@@ -3856,6 +3860,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         if (m.src != nullptr) m.src->pool_byte_counts(pf_hit0, pf_miss0);
         m.pfx_gu_groups = m.pfx_gu_maxr = m.pfx_gu_ngx = 0;
         m.pfx_dn_groups = m.pfx_dn_maxr = m.pfx_dn_ngx = 0;
+        m.pfx_hp_pairs = m.pfx_hp_bytes = 0;   // stage-1 1c
         const double pf_su0 = host_setup_ms;
         // Stage-1 U1 (2026-12-01): this chunk's trailing host spans (the hand-off drain or the final sync + callbacks),
         // measured where they happen and printed by pf_print_chunk at the chunk's exit - the old delta of the run
@@ -6900,6 +6905,19 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                              (long long) (rows_helper * N * 4 / 1024), ok_rows ? 0 : 1,
                                              m.hp->prompt_last_image_format());
                         }
+                        // Stage-1 1c (2026-12-02): the chunk's HELD share of the miss stream, counted once where both the
+                        // PIPE lane and the sync reply converge on a known-good answer.  A claimed pair that is not
+                        // VRAM-resident is a blob the pool would otherwise have streamed (the cold-fill already excludes
+                        // helper-held pairs from its streamed set, so these bytes never appear in the pool's hit/miss
+                        // counters - this is their other half).  Log only; the STRATA_PREFILL_TIMING chunk line prints it.
+                        if (pt.on && ok_rows) {
+                            for (int32_t e = 0; e < m.g->n_expert; ++e)
+                                if (on_helper[(size_t) e] &&
+                                    (m.host_res == nullptr || m.host_res[(size_t) l * m.g->n_expert + e] < 0)) {
+                                    ++m.pfx_hp_pairs;
+                                    m.pfx_hp_bytes += (int64_t) lay.blob_bytes(l);
+                                }
+                        }
                         if (ok_rows && hp_pipe) {   // M6: the worker gathered and enqueued the block H2D on hp_cs
                             cudaStreamWaitEvent(m.cs, m.hp_ev2, 0);
                         } else if (ok_rows) {   // the reply is pair-indexed; the block is expert-contiguous: one host gather
@@ -7197,14 +7215,15 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
             // down's time grows while its sum(maxr) stays flat, padding is not the growth term (the plan's §0.1 test).
             int64_t pf_hit1 = 0, pf_miss1 = 0;
             if (m.src != nullptr) m.src->pool_byte_counts(pf_hit1, pf_miss1);
-            std::fprintf(stderr, "strata prefill timing: chunk %lld gpu=%d MMQ groups gate/up %lld down %lld | sum(maxr) gate/up %lld down %lld | sum(ngx) gate/up %lld down %lld | experts %lld blobs %lld (%.1f MiB) | pool hit %lld miss %lld this chunk",
+            std::fprintf(stderr, "strata prefill timing: chunk %lld gpu=%d MMQ groups gate/up %lld down %lld | sum(maxr) gate/up %lld down %lld | sum(ngx) gate/up %lld down %lld | experts %lld blobs %lld (%.1f MiB) | pool hit %lld miss %lld | helper-held %lld pairs (%.1f MiB, not pool-counted) this chunk",
                          (long long) stats_.chunks, (int) m.device, (long long) m.pfx_gu_groups, (long long) m.pfx_dn_groups,
                          (long long) m.pfx_gu_maxr, (long long) m.pfx_dn_maxr,
                          (long long) m.pfx_gu_ngx, (long long) m.pfx_dn_ngx,
                          (long long) (stats_.experts_streamed - pf_es0),
                          (long long) (stats_.bytes_streamed - pf_bs0),
                          (double) (stats_.bytes_streamed - pf_bs0) / (1024.0 * 1024.0),
-                         (long long) (pf_hit1 - pf_hit0), (long long) (pf_miss1 - pf_miss0));
+                         (long long) (pf_hit1 - pf_hit0), (long long) (pf_miss1 - pf_miss0),
+                         (long long) m.pfx_hp_pairs, (double) m.pfx_hp_bytes / (1024.0 * 1024.0));
             std::fprintf(stderr, " | gpu ms: wait-copy %.0f gemm-gu %.0f gemm-dn %.0f dequant %.0f grouping %.0f",
                          pt.ms[kPfWaitCopy] - pf_g_wc, pt.ms[kPfGemmGU] - pf_g_gu, pt.ms[kPfGemmD] - pf_g_dn,
                          pt.ms[kPfDequant] - pf_g_dq, pt.ms[kPfHostGroup] - pf_g_hg);
