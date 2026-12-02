@@ -9,6 +9,7 @@ ab9_driver.py), opens ONLY the sliced byte ranges, and extracts:
           dbg line    prefill helper: layer N, M rows (helper|cpu fallback)
           confound    "below 512 MiB"
   helper: serve line  rpcprofile: serve tier=p layer= rows= queue_us= lock_us= reply_us= rows_kb=
+                      [ parts= ] [ parse_us= lookup_us= quant_us= upload_us= launch_us= ksync_us= scan_us= pack_us= ]  (stage-1 1d sub-spans, only with STRATA_RPC_PROFILE=1)
   dmon:   rxpci/txpci MB/s (median + p90) from the sidecar file.
 
 Derived per (ctx, arm):
@@ -38,7 +39,10 @@ JUDGE = re.compile(r"prompt (\d+) tokens = (\d+) reused \+ (\d+) read in ([\d.]+
 CLAIM = re.compile(r"rpcprofile: claim layer=(\d+) rows=(\d+) sel=(\d+) d2h_us=(\d+) begin_us=(\d+) "
                    r"reply_us=(\d+) img_kb=(\d+) reply_kb=(\d+) fallback=(\d+)")
 SERVE = re.compile(r"rpcprofile: serve tier=p layer=(\d+) rows=(\d+) queue_us=(\d+) lock_us=(\d+) "
-                   r"reply_us=(\d+) rows_kb=(\d+)")
+                   r"reply_us=(\d+) rows_kb=(\d+)"
+                   r"(?: parts=(\d+))?"
+                   r"(?: parse_us=(\d+) lookup_us=(\d+) quant_us=(\d+) upload_us=(\d+)"
+                   r" launch_us=(\d+) ksync_us=(\d+) scan_us=(\d+) pack_us=(\d+))?")
 DBG = re.compile(r"prefill helper: layer \d+, \d+ rows \((helper|cpu fallback)\)")
 LOW_VRAM = "below 512 MiB"
 
@@ -107,6 +111,10 @@ def agg(legs: list[dict], arm: str, ctx: int, kind: str = "prefill") -> dict | N
     pp: list[float] = []
     reused_bad = 0
     claims = rows = img_kb = reply_kb = d2h = begin = reply = q = lock = hlock_reply = 0
+    # stage-1 1d: prompt-claim sub-spans (present only when the helper ran STRATA_RPC_PROFILE=1)
+    parts = span_sum = serve_lines = 0
+    ksync = launch = upload = pack = 0
+    spans_present = False
     low = 0
     for l in sel:
         for m in JUDGE.finditer(l["elog_slice"]):
@@ -126,6 +134,18 @@ def agg(legs: list[dict], arm: str, ctx: int, kind: str = "prefill") -> dict | N
             q += int(m.group(3))
             lock += int(m.group(4))
             hlock_reply += int(m.group(5))
+            serve_lines += 1
+            if m.group(7) is not None:
+                parts += int(m.group(7))
+            # g8..g15: parse lookup quant upload launch ksync scan pack
+            for gi in range(8, 16):
+                if m.group(gi) is not None:
+                    spans_present = True
+                    span_sum += int(m.group(gi))
+            if m.group(11) is not None: upload += int(m.group(11))
+            if m.group(12) is not None: launch += int(m.group(12))
+            if m.group(13) is not None: ksync += int(m.group(13))
+            if m.group(15) is not None: pack += int(m.group(15))
         low += l["elog_slice"].count(LOW_VRAM)
     wall = sum(l["wall_s"] for l in sel)
     pp_med = statistics.median(pp) if pp else 0.0
@@ -141,6 +161,10 @@ def agg(legs: list[dict], arm: str, ctx: int, kind: str = "prefill") -> dict | N
         "claims": claims, "rows": rows, "img_kb": img_kb, "reply_kb": reply_kb,
         "sum_d2h_us": d2h, "sum_begin_us": begin, "sum_reply_us": reply,
         "sum_lock_us": lock, "sum_queue_us": q, "sum_hreply_us": hlock_reply,
+        "sum_ksync_us": ksync, "sum_launch_us": launch, "sum_upload_us": upload, "sum_pack_us": pack,
+        "sum_spans_us": span_sum, "parts": parts,
+        # the helper states Σ(8 sub-spans) IS lock_us; integer µs rounding per line is the slack
+        "span_lock_ok": (not spans_present) or abs(span_sum - lock) <= max(64, 0.02 * lock),
         "wall_s": round(wall, 2),
         "transfer_share": round((begin + reply + d2h) / (wall * 1e6), 6) if wall else 0.0,
         "helper_side_us": lock + q, "engine_side_us": reply,
@@ -180,7 +204,7 @@ def build_table(data: dict) -> tuple[list[dict], list[dict]]:
 
 TSV_COLS = ["arm", "ctx", "engine", "legs", "pp_med", "pp_spread", "fresh_judge_ok", "claims", "rows",
             "img_kb", "reply_kb", "sum_d2h_us", "sum_begin_us", "sum_reply_us", "sum_lock_us",
-            "sum_queue_us", "wall_s", "transfer_share", "helper_side_us", "engine_side_us",
+            "sum_queue_us", "sum_ksync_us", "sum_launch_us", "sum_upload_us", "sum_pack_us", "wall_s", "transfer_share", "helper_side_us", "engine_side_us",
             "rows_per_claim", "fixed_cost_per_claim_us", "gain_vs_A", "pipelining_recovery",
             "drift_vs_C", "rxpci_gbps_median", "txpci_gbps_median", "rxpci_gbps_p90",
             "txpci_gbps_p90", "low_vram_lines"]
@@ -265,12 +289,14 @@ def main() -> int:
                             shell=True, capture_output=True, text=True).stdout.strip()
         f.write(f"host: `{uname}`; nvidia: `{nv}`\n\n")
         f.write("| arm | ctx | engine | legs | PP med | spread | claims | rows | Σbegin_us | Σreply_us | "
-                "Σd2h_us | Σlock_us | Σqueue_us | wall_s | transfer_share | helper_side_us | "
+                "Σd2h_us | Σlock_us | Σqueue_us | Σksync_us | Σlaunch_us | Σupload_us | Σpack_us | "
+                "wall_s | transfer_share | helper_side_us | "
                 "rows/claim | fixed_cost/claim | gain | pipe_recovery | drift_vs_C | rxpci GB/s |\n")
-        f.write("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+        f.write("|---|" * 26 + "\n")
         for r in rows:
             f.write("| {arm} | {ctx} | {engine} | {legs} | {pp_med} | {pp_spread} | {claims} | {rows} | "
                     "{sum_begin_us} | {sum_reply_us} | {sum_d2h_us} | {sum_lock_us} | {sum_queue_us} | "
+                    "{sum_ksync_us} | {sum_launch_us} | {sum_upload_us} | {sum_pack_us} | "
                     "{wall_s} | {transfer_share} | {helper_side_us} | {rows_per_claim} | "
                     "{fixed_cost_per_claim_us} | {gain_vs_A} | {pipelining_recovery} | {drift_vs_C} | "
                     "{rxpci_gbps_median} |\n".format(**{c: r.get(c, "") for c in TSV_COLS}))
@@ -283,6 +309,12 @@ def main() -> int:
                 f"{all(r['fresh_judge_ok'] for r in rows)}\n")
         f.write(f"Confound flags (leg slices carrying 'below 512 MiB'): "
                 f"{[(r['arm'], r['ctx'], r['low_vram_lines']) for r in rows if r['low_vram_lines']]}\n")
+        viol = [(r["arm"], r["ctx"], r["sum_spans_us"], r["sum_lock_us"]) for r in rows
+                if r.get("spans_present") and r.get("span_lock_ok") is False]
+        f.write("\nΣspans≈lock_us invariant (Σ8 prompt-claim sub-spans IS lock_us per the helper): "
+                f"violations={viol if viol else 'none'}\n")
+        if viol:
+            print(f"SPAN/LOCK INVARIANT VIOLATIONS (arm, ctx, Σspans_us, Σlock_us): {viol}")
     print(f"wrote {tsv_path} and {md_path}; rows={len(rows)} tg-legs={len(tgs)}")
     return 0
 
