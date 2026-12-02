@@ -78,7 +78,7 @@
   "4096",
   "--vision",
   "--mtp",
-  "__MTP_RT_DIR_PENDING__",
+  "/mnt/srcds/ai/mtp/rt",
   "--mtp-draft-vocab",
   "/mnt/srcds/Strata-wt-helper-ipc/data/draft_vocab.bin",
   "--pipeline-windows",

@@ -17,13 +17,12 @@ config carries the tuple).
 
 ab9_mkarms4.py, module level, immediately after the imports:
 
-    MTP_RT_DIR = "__MTP_RT_DIR_PENDING__"
+    MTP_RT_DIR = "/mnt/srcds/ai/mtp/rt"
 
-The fetch lane (bench/fault-va/out/mtp-layer-fetch-record-2026-12-02.md) names the real runtime dir
-(tools/mtp_rt.py writes experts.bin, dense.bin, dense.txt under <data>/mtp/rt).  Fill that line - or
-pass --mtp-rt-dir <path> - and re-run the generator.  Nothing here creates or inspects anything under
-the path.  Until then every arm carries the marker and the validator reports --mtp as
-ARTIFACT-PENDING rather than FAIL.
+FILLED from the fetch record (bench/fault-va/out/mtp-layer-fetch-record-2026-12-02.md @ 65ba091c99;
+tools/mtp_rt.py wrote experts.bin, dense.bin, dense.txt under it).  The --mtp-rt-dir <path> override
+still works.  Nothing here creates or inspects anything under the path; post-fill the validator
+resolves it (0 artifact-pending).
 
 ## The arm set
 
@@ -75,8 +74,13 @@ Everything else is the champion's: trial sockets/slots/timeout, the KV/prefill/r
 3. Check the boot's own words (read-only; no boot, no port, no process):
 
        python3 bench/ab-v0210/rpcprof/stage4_check_expect.py a0b \
-         --console <window>/logs/boot-STAGE4-A0B.console --helper <the supervisor's helper_log> \
+         --console <window>/logs/stage4-a0b-engine.log --helper <the supervisor's helper_log> \
          --engine-sha <the identity record's sha256>
+
+   --console takes the arm's ENGINE ELOG (set by --runtime --elog), never the boot console: engine
+   stderr lands in the elog (server.py:1332/1363-1364), while the boot console carries only the
+   launcher's own output (sep-trial-launcher.sh:162-163) - absent-patterns would pass VACUOUSLY
+   against the console.  p0's refusal is likewise read from the elog.  (Oracle round 9 fix 2.)
 
    Per-arm expected lines (exact engine literals, from generate.cpp / helper_main.cpp at HEAD):
 
@@ -133,23 +137,27 @@ The refusal is the result; health is not expected.
    attached", not "no helper process".
    (The task brief paraphrased A2 as "no helper socket2"; that is A3's form, and it would make A2 and
    A3 the same arm.  The doc's A2 is the one carried here.)
-2. **No MTP-load line exists to assert.**  This build prints no positive "MTP loaded" banner: the load
-   is proven by the boot not exiting 1 at mtp.load (generate.cpp:7943) and by the placement note's
-   presence/absence.  The expectation file records that explicitly under _pattern_notes.MTP_LOAD rather
-   than inventing a line.
+2. **The MTP-load line exists and is asserted.**  mtp.cpp:534-539 prints "strata mtp: draft layer
+   loaded, ..." on every successful load (the main call at generate.cpp:7943; the shared per-slot path
+   prints "strata mtp: shared draft weights, ..."), so MTP_LOAD is a REQUIRED pattern on the five
+   non-p0 arms.  p0 exits 2 at the scope check (:5359-5361) before mtp.load is reached, so the line
+   must NOT be required there.  (Corrected per oracle round 9: the original "no load banner" claim
+   was false.)
 3. **The F3 gate denominator is unreachable by construction** (the doc's own finding): A0b vs the
    champion's 42.3 / 35.6 tok/s reads about -50%, all of it the drafter swap.  This arm set carries the
    two legitimate comparisons (A0b-vs-A1 the F3 number, A0b-vs-A2 the design target).  The gate rewrite
    is operator decision D2 and is not decided here.
-4. **The fetch is not done.**  Every --mtp value is the marker; the arms are not bootable until
-   MTP_RT_DIR is filled from the fetch record.  data/draft_vocab.bin is already in the repo, so the P1
-   fetch is only the MTP block.
+4. **The fetch is done.**  Every --mtp value is /mnt/srcds/ai/mtp/rt (filled from the fetch record
+   @ 65ba091c99; the arms regenerated, the validator 0 artifact-pending).  The arms keep the
+   --mtp-draft-vocab FLAG form: oracle round 9 ruled both forms boot (mtp_first_ok takes the flag,
+   generate.cpp:6477-6487; the loader mtp.hpp:283) and the flag form is robust if the rt copy is ever
+   re-packed or removed; oracle round 10 verified the equivalence independently.
 
 ## Validation run
 
-    python3 bench/ab-v0210/rpcprof/validate-arms4.py        -> PASS (6 artifact-pending arms)
+    python3 bench/ab-v0210/rpcprof/validate-arms4.py        -> PASS (0 artifact-pending arms, post-fill)
 
 It checks, per arm: JSON parses; the config is the champion plus exactly the declared delta (top-level
 keys, argv flags+values, env keys); value forms and the pinned STRATA_CACHE_SPILL=0; the champion
-identity (exe, port 8009, gpu, split, slots, timeout, cwd, sampling); every absolute path except the
-pending MTP artifact; the bootability chain above; and the five arm-vs-arm invariants.
+identity (exe, port 8009, gpu, split, slots, timeout, cwd, sampling); every absolute path (the --mtp
+artifact resolves post-fill); the bootability chain above; and the five arm-vs-arm invariants.

@@ -62,7 +62,7 @@ BASE = ROOT / "prod-config-champion-20261202-pipe.json"
 # bench/fault-va/out/mtp-layer-fetch-record-2026-12-02.md when that lane lands.
 # FILL THE LINE BELOW with that path (or pass --mtp-rt-dir) and re-run this generator.
 # Nothing here creates, inspects or validates anything under it.
-MTP_RT_DIR = "__MTP_RT_DIR_PENDING__"
+MTP_RT_DIR = "/mnt/srcds/ai/mtp/rt"
 # =============================================================================================
 
 DRAFT_VOCAB = ROOT / "data" / "draft_vocab.bin"     # in the repo (415 KB); the P1 fetch is only the MTP block

@@ -23,6 +23,7 @@
     "SERIAL_FALLBACK":  {"scope": "engine", "text": "does not fit; the decode stays serial"},
     "PLACEMENT_NOTE":   {"scope": "engine", "text": "without the draft layer on the first card"},
     "DRAFT_LAYER_OFF":  {"scope": "engine", "text": "this start runs without the draft layer"},
+    "MTP_LOAD":         {"scope": "engine", "text": "strata mtp: draft layer loaded"},
     "HELPER_LISTEN":    {"scope": "helper", "text": "expert-helper: listening on"},
     "HELPER_LISTEN2":   {"scope": "helper", "text": "second channel listening on"}
   },
@@ -34,7 +35,7 @@
     "PLACEMENT_NOTE": "generate.cpp:6545-6556; prints when the drafter is NOT on the first card (STRATA_MTP_STAGE0=0 or the gfx906 default), so it is the A0 placement identity and a forbidden line on a0b/a2/a3",
     "DRAFT_LAYER_OFF": "generate.cpp:7895-7899; the VRAM walk dropped the drafter - the arm would no longer measure the tuple",
     "HELPER_LISTEN2": "helper_main.cpp:1905; proves the launcher's socket2 bind. Every arm carries it (the launcher always spawns the helper with --socket2), so it is NOT an arm differentiator - the engine-side ARMED/ONECHAN lines are",
-    "MTP_LOAD": "this build prints NO positive MTP-load line: the drafter's presence is proven by the boot not exiting 1 at generate.cpp:7943 (mtp.load) and by the placement note's presence/absence, not by a load banner. Recorded here because the brief asked for one"
+    "MTP_LOAD": "mtp.cpp:534-539 prints 'strata mtp: draft layer loaded, ...' on every successful load (the main call at generate.cpp:7943; the shared per-slot path prints 'strata mtp: shared draft weights, ...'). REQUIRED on the five non-p0 arms ONLY - p0 exits 2 at the scope check (:5359-5361) before mtp.load is reached, so the line must NOT be required there. Corrected per oracle round 9 (the original 'no load banner' claim was false)"
   },
   "arms": {
     "a0b": {
@@ -42,7 +43,7 @@
       "config": "bench/ab-v0210/rpcprof/arm-a0b.json",
       "key": "STAGE4-A0B",
       "expect_exit": null,
-      "present": ["ARMED", "SERVE", "HELPER_LISTEN", "HELPER_LISTEN2"],
+      "present": ["ARMED", "SERVE", "MTP_LOAD", "HELPER_LISTEN", "HELPER_LISTEN2"],
       "absent": ["ONECHAN", "REFUSAL", "SERIAL_FALLBACK", "PLACEMENT_NOTE", "DRAFT_LAYER_OFF"],
       "memory": "160 MiB window budget per stage card + the 96 MiB GDN snapshot estimate (2 x gdn_snapshot_bytes on the first card) + the 1000 MiB drafter on the FIRST card (mtp_first)"
     },
@@ -51,7 +52,7 @@
       "config": "bench/ab-v0210/rpcprof/arm-a1.json",
       "key": "STAGE4-A1",
       "expect_exit": null,
-      "present": ["HELPER_LISTEN", "HELPER_LISTEN2"],
+      "present": ["MTP_LOAD", "HELPER_LISTEN", "HELPER_LISTEN2"],
       "absent": ["ARMED", "SERVE", "ONECHAN", "REFUSAL", "PLACEMENT_NOTE", "SERIAL_FALLBACK"],
       "memory": "no 160/96 window terms (pipeline_windows 0); the 1000 MiB drafter on the LAST card (mtp_first needs windows>=2). A0b-vs-A1 is therefore a clean read of the window terms plus the drafter's move"
     },
@@ -60,7 +61,7 @@
       "config": "bench/ab-v0210/rpcprof/arm-a2.json",
       "key": "STAGE4-A2",
       "expect_exit": null,
-      "present": ["SERVE", "HELPER_LISTEN", "HELPER_LISTEN2"],
+      "present": ["SERVE", "MTP_LOAD", "HELPER_LISTEN", "HELPER_LISTEN2"],
       "absent": ["ARMED", "ONECHAN", "REFUSAL", "PLACEMENT_NOTE", "SERIAL_FALLBACK"],
       "memory": "the 160/96 window terms only; the drafter on the FIRST card (mtp_first), no helper tier on the 3080's channel"
     },
@@ -69,7 +70,7 @@
       "config": "bench/ab-v0210/rpcprof/arm-a0.json",
       "key": "STAGE4-A0",
       "expect_exit": null,
-      "present": ["ARMED", "SERVE", "PLACEMENT_NOTE", "HELPER_LISTEN", "HELPER_LISTEN2"],
+      "present": ["ARMED", "SERVE", "MTP_LOAD", "PLACEMENT_NOTE", "HELPER_LISTEN", "HELPER_LISTEN2"],
       "absent": ["ONECHAN", "REFUSAL", "SERIAL_FALLBACK", "DRAFT_LAYER_OFF"],
       "memory": "the same 160/96 window terms as a0b, and the same 1000 MiB drafter moved to the LAST card"
     },
@@ -81,14 +82,14 @@
       "present": ["REFUSAL"],
       "absent": ["ARMED", "SERVE", "ONECHAN", "PLACEMENT_NOTE"],
       "memory": "no engine allocation past the scope check (it refuses at generate time, before the stages); the helper has already filled the 3080, so stop the pair right after the first refusal",
-      "procedure": "diag_boot.sh waits for health and will report NOT HEALTHY after 900 s - for p0 that verdict IS the expectation. Read the refusal out of logs/boot-STAGE4-P0.console, then diag_stop.sh: the pair supervisor restarts both on any peer death, so an unattended p0 loops (and re-fills the 3080 every cycle)."
+      "procedure": "diag_boot.sh waits for health and will report NOT HEALTHY after 900 s - for p0 that verdict IS the expectation. Read the refusal out of the engine elog logs/stage4-p0-engine.log (engine stderr lands in the elog, never the boot console - server.py:1332/1363-1364; oracle round 9 fix 2), then diag_stop.sh: the pair supervisor restarts both on any peer death, so an unattended p0 loops (and re-fills the 3080 every cycle)."
     },
     "a3": {
       "role": "the optional sixth (lane report point 5): one channel - a0b without --expert-helper-socket2",
       "config": "bench/ab-v0210/rpcprof/arm-a3.json",
       "key": "STAGE4-A3",
       "expect_exit": null,
-      "present": ["ARMED", "SERVE", "ONECHAN", "HELPER_LISTEN", "HELPER_LISTEN2"],
+      "present": ["ARMED", "SERVE", "MTP_LOAD", "ONECHAN", "HELPER_LISTEN", "HELPER_LISTEN2"],
       "absent": ["REFUSAL", "PLACEMENT_NOTE", "SERIAL_FALLBACK"],
       "memory": "as a0b; the prompt tier and the draft lane share channel A, so the prompt pair queues behind two windows (the warning's cost)"
     }
