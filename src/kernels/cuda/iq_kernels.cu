@@ -6057,6 +6057,292 @@ __global__ void __launch_bounds__(256) native_down_lds_kernel(const unsigned lon
     }
 }
 
+// ---------------------------------------------------------------- STRATA_NATIVE_MOE_EXP (Castagna P1, native path)
+// The P1 techniques re-derived for the kernel the serving tuple runs.  On a gfx906 card exp_mode is 7 (kExpModeDefault
+// above), so the live gate/up and down kernels are native_gu_lds_kernel / native_down_lds_kernel:
+//   act-in-smem  ALREADY PRESENT - the chunk's q8_1 rows are staged in sx_raw / sh_raw, LDS_NT entries at a time.
+//   LPR          fixed at two rows a warp (row0, row1 = row0 + 8): the gate below makes it 1 or 2.
+//   RG           fixed at eight warps a block (256 threads, LDS_RB 64 rows): the gate below makes it 4 or 8.
+//   flat         the LDS kernels launch a block row per *possible* group and return for the ones a call lacks, so the
+//                grid_groups a caller passes is dead on this path; the CUDA layout strides instead
+//                (native_gu_multi_kernel's "for (g = blockIdx.y; g < ng; g += gridDim.y)").  The gate below adds that
+//                stride, and STRATA_NATIVE_MOE_GY the grid it strides with.
+// Each (row, entry) sum keeps the release kernel's k range and its warp butterfly, and which warp computes a row does
+// not enter the sum, so every output must be BITWISE equal - native_moe_decode_parity checks it.  Built only with
+// -DSTRATA_NATIVE_MOE_EXP=ON, and with every gate unset the launchers return false before a kernel is chosen, so the
+// release path runs unchanged by construction.
+#if STRATA_NATIVE_MOE_EXP
+int g_native_moe_lpr = -1, g_native_moe_rg = -1, g_native_moe_gs = -1, g_native_moe_gy = -1;   // -1 = the environment's
+
+namespace nme {
+
+// 0 lpr / 0 rg / 0 gs = the release kernel's own geometry (2 rows a warp, 8 warps a block, one group a block row).
+struct Cfg { int lpr, rg, gs, gy; };
+
+// The environment's gates, read once at first use (the convention: a per-architecture default set at start is seen).
+const Cfg& env_cfg() {
+    static const Cfg e = [] {
+        Cfg v{};
+        v.lpr = env_int_or("STRATA_NATIVE_MOE_LPR", 0);
+        v.rg = env_int_or("STRATA_NATIVE_MOE_RG", 0);
+        v.gs = env_int_or("STRATA_NATIVE_MOE_GRID_STRIDE", 0) != 0 ? 1 : 0;
+        v.gy = env_int_or("STRATA_NATIVE_MOE_GY", 0);
+        if (v.lpr != 1 && v.lpr != 2) v.lpr = 0;
+        if (v.rg != 4 && v.rg != 8) v.rg = 0;
+        if (v.gy < 0) v.gy = 0;
+        if (v.lpr || v.rg || v.gs)
+            std::fprintf(stderr, "native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=%d rg=%d grid_stride=%d gy=%d\n",
+                         v.lpr ? v.lpr : 2, v.rg ? v.rg : 8, v.gs, v.gy);
+        return v;
+    }();
+    return e;
+}
+// native_moe_set (the bench / parity) overrides the environment.
+Cfg cfg() {
+    const Cfg& e = env_cfg();
+    Cfg v;
+    v.lpr = g_native_moe_lpr >= 0 ? g_native_moe_lpr : e.lpr;
+    v.rg = g_native_moe_rg >= 0 ? g_native_moe_rg : e.rg;
+    v.gs = g_native_moe_gs >= 0 ? g_native_moe_gs : e.gs;
+    v.gy = g_native_moe_gy >= 0 ? g_native_moe_gy : e.gy;
+    return v;
+}
+bool gates_off() { const Cfg c = cfg(); return c.lpr == 0 && c.rg == 0 && c.gs == 0; }
+
+// LPR rows a warp, RG warps a block, a block 64 rows (the release LDS_RB) in 64 / (RG * LPR) passes.  A warp's rows
+// are consecutive here and 8 apart in the release; the set of rows a pass covers is the same and a (row, entry) sum
+// does not depend on the warp that computes it, so the outputs are the release's.
+// gstride: a block row takes the groups blockIdx.y, + gridDim.y, ... (the CUDA layout's stride) instead of one.
+template<int TG, int LPR, int RG>
+__global__ void __launch_bounds__(RG * 32) native_moe_gu_lds_kernel(const unsigned long long* __restrict__ grp_ptr,
+                                                                    const int32_t* __restrict__ grp_start,
+                                                                    const int32_t* __restrict__ n_groups,
+                                                                    const int32_t* __restrict__ ent_tok,
+                                                                    const block_q8_1* __restrict__ xq,
+                                                                    NativeExpertLayout L, float* __restrict__ gate,
+                                                                    float* __restrict__ up, bool gstride) {
+    using GT = typename GridOf<TG>::T;
+    using F = Fmt<TG>;
+    constexpr int NT = RG * 32, RPP = RG * LPR, RPB = 64, NPASS = RPB / RPP;
+    __shared__ GT sgrid[GridOf<TG>::N];
+    extern __shared__ int sx_raw[];   // LDS_NT tokens x xb blocks of q8_1 (36 bytes = 9 ints each)
+    const int ng = *n_groups;
+    if (!gstride && (int) blockIdx.y >= ng) return;   // the release kernel's early return, uniform over the block
+    const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
+    const GT* gsrc = GridOf<TG>::src();
+    for (int i = tid; i < GridOf<TG>::N; i += NT) sgrid[i] = gsrc[i];
+    const int nb = (int) (L.n_embd / F::qk), xb = (int) (L.n_embd / 32);
+    const int nrow = 2 * (int) L.n_ff;
+    const block_q8_1* sx = (const block_q8_1*) sx_raw;
+    auto wrow = [&](const uint8_t* blob, int row) -> const uint8_t* {
+        const bool is_up = row >= L.n_ff;
+        return blob + (is_up ? L.up_off : 0) + (size_t) (is_up ? row - (int) L.n_ff : row) * L.gu_row;
+    };
+    auto put = [&](int row, int e, float v) {
+        const bool is_up = row >= L.n_ff;
+        (is_up ? up : gate)[(size_t) e * L.n_ff + (is_up ? row - (int) L.n_ff : row)] = v;
+    };
+    for (int g = blockIdx.y; g < ng; g += (gstride ? (int) gridDim.y : ng)) {
+        const uint8_t* blob = (const uint8_t*) grp_ptr[g];
+        const int e0 = grp_start[g], e1 = grp_start[g + 1];
+        for (int c0 = e0; c0 < e1; c0 += LDS_NT) {
+            const int cn = min(LDS_NT, e1 - c0);
+            __syncthreads();
+            for (int j = 0; j < cn; ++j) {
+                const int* src = (const int*) (xq + (size_t) ent_tok[c0 + j] * xb);
+                for (int i = tid; i < xb * 9; i += NT) sx_raw[j * xb * 9 + i] = src[i];
+            }
+            __syncthreads();
+            for (int p = 0; p < NPASS; ++p) {
+                const int base = blockIdx.x * RPB + p * RPP + warp * LPR;
+                if (base >= nrow) break;
+                int rowv[LPR]; bool okv[LPR]; const uint8_t* wv[LPR];
+#pragma unroll
+                for (int j = 0; j < LPR; ++j) {
+                    rowv[j] = base + j;
+                    okv[j] = rowv[j] < nrow;
+                    wv[j] = wrow(blob, okv[j] ? rowv[j] : base);
+                }
+                auto pass = [&](auto ntc) {
+                    constexpr int NTC = decltype(ntc)::value;
+                    float s[LPR][NTC];
+#pragma unroll
+                    for (int j = 0; j < LPR; ++j)
+#pragma unroll
+                        for (int q = 0; q < NTC; ++q) s[j][q] = 0.0f;
+                    for (int k = lane; k < nb * F::ipb; k += 32) {
+                        const int kbx = k / F::ipb, iqs = F::step * (k % F::ipb);
+#pragma unroll
+                        for (int q = 0; q < NTC; ++q) {
+                            const block_q8_1* xk = sx + (size_t) q * xb + kbx * (F::qk / 32);
+#pragma unroll
+                            for (int j = 0; j < LPR; ++j) s[j][q] += DotG<TG, 1>::f(wv[j], xk, kbx, iqs, sgrid);
+                        }
+                    }
+#pragma unroll
+                    for (int q = 0; q < NTC; ++q)
+#pragma unroll
+                        for (int j = 0; j < LPR; ++j) {
+                            if (!okv[j]) continue;   // warp-uniform: the row exists or it does not
+                            const float a = warp_sum(s[j][q]);
+                            if (lane == 0) put(rowv[j], c0 + q, a);
+                        }
+                };
+                switch (cn) {
+                    case 1: pass(std::integral_constant<int, 1>{}); break;
+                    case 2: pass(std::integral_constant<int, 2>{}); break;
+                    case 3: pass(std::integral_constant<int, 3>{}); break;
+                    default: pass(std::integral_constant<int, 4>{}); break;
+                }
+            }
+        }
+    }
+}
+
+// native_down_lds_kernel with LPR / RG and the group stride; the sums are row_dot's, as the release down kernel.
+template<int TD, int LPR, int RG>
+__global__ void __launch_bounds__(RG * 32) native_moe_down_lds_kernel(const unsigned long long* __restrict__ grp_ptr,
+                                                                      const int32_t* __restrict__ grp_start,
+                                                                      const int32_t* __restrict__ n_groups,
+                                                                      const int32_t* __restrict__ ent_dst,
+                                                                      const block_q8_1* __restrict__ hq,
+                                                                      NativeExpertLayout L, float* __restrict__ out,
+                                                                      bool gstride) {
+    using F = Fmt<TD>;
+    constexpr int NT = RG * 32, RPP = RG * LPR, RPB = 64, NPASS = RPB / RPP;
+    extern __shared__ int sh_raw[];   // LDS_NT entries x hb blocks of q8_1
+    const int ng = *n_groups;
+    const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
+    const int nb = (int) (L.n_ff / F::qk), hb = (int) (L.n_ff / 32);
+    const int nrow = (int) L.n_embd;
+    const block_q8_1* sh = (const block_q8_1*) sh_raw;
+    for (int g = blockIdx.y; g < ng; g += (gstride ? (int) gridDim.y : ng)) {
+        const uint8_t* blob = (const uint8_t*) grp_ptr[g];
+        const int e0 = grp_start[g], e1 = grp_start[g + 1];
+        for (int c0 = e0; c0 < e1; c0 += LDS_NT) {
+            const int cn = min(LDS_NT, e1 - c0);
+            __syncthreads();
+            {
+                const int* src = (const int*) (hq + (size_t) c0 * hb);   // the chunk's entries are contiguous
+                for (int i = tid; i < cn * hb * 9; i += NT) sh_raw[i] = src[i];
+            }
+            __syncthreads();
+            for (int p = 0; p < NPASS; ++p) {
+                const int base = blockIdx.x * RPB + p * RPP + warp * LPR;
+                if (base >= nrow) break;
+                int rowv[LPR]; bool okv[LPR]; const uint8_t* wv[LPR];
+#pragma unroll
+                for (int j = 0; j < LPR; ++j) {
+                    rowv[j] = base + j;
+                    okv[j] = rowv[j] < nrow;
+                    wv[j] = blob + L.down_off + (size_t) (okv[j] ? rowv[j] : base) * L.d_row;
+                }
+                auto pass = [&](auto ntc) {
+                    constexpr int NTC = decltype(ntc)::value;
+                    float s[LPR][NTC];
+#pragma unroll
+                    for (int j = 0; j < LPR; ++j)
+#pragma unroll
+                        for (int q = 0; q < NTC; ++q) s[j][q] = 0.0f;
+                    for (int k = lane; k < nb * F::ipb; k += 32) {
+                        const int kbx = k / F::ipb, iqs = F::step * (k % F::ipb);
+#pragma unroll
+                        for (int q = 0; q < NTC; ++q) {
+                            const block_q8_1* xk = sh + (size_t) q * hb + kbx * (F::qk / 32);
+#pragma unroll
+                            for (int j = 0; j < LPR; ++j) s[j][q] += F::dot(wv[j], xk, kbx, iqs);
+                        }
+                    }
+#pragma unroll
+                    for (int q = 0; q < NTC; ++q)
+#pragma unroll
+                        for (int j = 0; j < LPR; ++j) {
+                            if (!okv[j]) continue;
+                            const float a = warp_sum(s[j][q]);
+                            if (lane == 0) out[(size_t) ent_dst[c0 + q] * L.n_embd + rowv[j]] = a;
+                        }
+                };
+                switch (cn) {
+                    case 1: pass(std::integral_constant<int, 1>{}); break;
+                    case 2: pass(std::integral_constant<int, 2>{}); break;
+                    case 3: pass(std::integral_constant<int, 3>{}); break;
+                    default: pass(std::integral_constant<int, 4>{}); break;
+                }
+            }
+        }
+    }
+}
+
+// The gate/up launch.  false: the release kernel runs (a gate unset, or a format with none here).
+bool launch_gu(const NativeExpertLayout& L, int64_t cap_groups, cudaStream_t s, const unsigned long long* grp_ptr,
+               const int32_t* grp_start, const int32_t* n_groups, const int32_t* ent_tok, const block_q8_1* X,
+               float* gate, float* up) {
+    if (gates_off()) return false;
+    const Cfg c = cfg();
+    const int lpr = c.lpr ? c.lpr : 2, rg = c.rg ? c.rg : 8;
+    const bool gs = c.gs != 0;
+    // STRATA_NATIVE_MOE_GY only means anything with the stride: without it a block row is one group.
+    const int gy = gs && c.gy > 0 ? (c.gy < cap_groups ? c.gy : (int) cap_groups) : (int) cap_groups;
+    const dim3 gl((unsigned) ((2 * L.n_ff + 63) / 64), (unsigned) gy);
+    const size_t sh = (size_t) LDS_NT * (size_t) (L.n_embd / 32) * sizeof(block_q8_1);
+#define STRATA_NME_GU(T, LP, R) \
+    case T * 100 + LP * 10 + R: \
+        native_moe_gu_lds_kernel<T, LP, R><<<gl, R * 32, sh, s>>>(grp_ptr, grp_start, n_groups, ent_tok, X, L, gate, up, gs); \
+        break;
+    switch (L.gu_type * 100 + lpr * 10 + rg) {
+        STRATA_NME_GU(18, 1, 4) STRATA_NME_GU(18, 1, 8) STRATA_NME_GU(18, 2, 4) STRATA_NME_GU(18, 2, 8)
+        STRATA_NME_GU(21, 1, 4) STRATA_NME_GU(21, 1, 8) STRATA_NME_GU(21, 2, 4) STRATA_NME_GU(21, 2, 8)
+        STRATA_NME_GU(22, 1, 4) STRATA_NME_GU(22, 1, 8) STRATA_NME_GU(22, 2, 4) STRATA_NME_GU(22, 2, 8)
+        STRATA_NME_GU(23, 1, 4) STRATA_NME_GU(23, 1, 8) STRATA_NME_GU(23, 2, 4) STRATA_NME_GU(23, 2, 8)
+        default: return false;
+    }
+#undef STRATA_NME_GU
+    return true;
+}
+
+// The down launch, the same contract.
+bool launch_down(const NativeExpertLayout& L, int64_t cap_groups, cudaStream_t s, const unsigned long long* grp_ptr,
+                 const int32_t* grp_start, const int32_t* n_groups, const int32_t* ent_dst, const block_q8_1* hq,
+                 float* out) {
+    if (gates_off()) return false;
+    const Cfg c = cfg();
+    const int lpr = c.lpr ? c.lpr : 2, rg = c.rg ? c.rg : 8;
+    const bool gs = c.gs != 0;
+    const int gy = gs && c.gy > 0 ? (c.gy < cap_groups ? c.gy : (int) cap_groups) : (int) cap_groups;
+    const dim3 gl((unsigned) ((L.n_embd + 63) / 64), (unsigned) gy);
+    const size_t sh = (size_t) LDS_NT * (size_t) (L.n_ff / 32) * sizeof(block_q8_1);
+#define STRATA_NME_D(T, LP, R) \
+    case T * 100 + LP * 10 + R: \
+        native_moe_down_lds_kernel<T, LP, R><<<gl, R * 32, sh, s>>>(grp_ptr, grp_start, n_groups, ent_dst, hq, L, out, gs); \
+        break;
+    switch (L.d_type * 100 + lpr * 10 + rg) {
+        STRATA_NME_D(20, 1, 4) STRATA_NME_D(20, 1, 8) STRATA_NME_D(20, 2, 4) STRATA_NME_D(20, 2, 8)
+        STRATA_NME_D(42, 1, 4) STRATA_NME_D(42, 1, 8) STRATA_NME_D(42, 2, 4) STRATA_NME_D(42, 2, 8)
+        default: return false;
+    }
+#undef STRATA_NME_D
+    return true;
+}
+
+}  // namespace nme
+
+// The bench / parity: the gates in place of the environment's (-1 = the environment's, as native_expert_set_mode).
+void native_moe_set(int lpr, int rg, int gs, int gy) {
+    g_native_moe_lpr = lpr;
+    g_native_moe_rg = rg;
+    g_native_moe_gs = gs;
+    g_native_moe_gy = gy;
+}
+void native_moe_clear() { g_native_moe_lpr = g_native_moe_rg = g_native_moe_gs = g_native_moe_gy = -1; }
+// true: a gate is set, so the deltas' kernels are the ones the launchers pick.  The parity guard asks this before it
+// compares anything: with every gate unset it would compare the release kernel against itself and prove nothing.
+bool native_moe_armed() { return !nme::gates_off(); }
+#else
+void native_moe_set(int, int, int, int) {}
+void native_moe_clear() {}
+bool native_moe_armed() { return false; }
+#endif  // STRATA_NATIVE_MOE_EXP
+
 // ---- 8: mode 7's gate/up with SwiGLU and the q8_1 quantization in the epilogue.  A block takes h rows
 // [r0, r0 + 32): gate rows r0.. and up rows r0.. (64 weight rows, the same per-(row, entry) sums as mode 7), so
 // one 32-lane warp per entry holds exactly one q8_1 block of h and runs quantize_q8_1_kernel's own code on it -
@@ -6412,6 +6698,14 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
     if (lds_gu) {
         const dim3 gl((unsigned) ((2 * L.n_ff + LDS_RB - 1) / LDS_RB), (unsigned) cap_groups);
         const size_t sh = (size_t) LDS_NT * (size_t) (L.n_embd / 32) * sizeof(block_q8_1);
+#if STRATA_NATIVE_MOE_EXP
+        // Castagna P1 re-scope: LPR / RG / the group stride on the kernel this card actually runs.  false = every
+        // gate unset (or a format with no instance here), and the release switch below runs.  em0 >= 6 only: modes 7
+        // and 6 use DotG<TG,1>, mode 5 uses DotG<TG,0>, whose integers are not this kernel's.
+        if (em0 >= 6 && nme::launch_gu(L, cap_groups, s, grp_ptr, grp_start, n_groups, ent_tok, X, gate, up))
+            check("native_expert_grouped/gu native-moe");
+        else
+#endif
         switch (L.gu_type) {
             case 16: if (em0 >= 7) native_gu_lds_kernel<16, 1, true><<<gl, 256, sh, s>>>(grp_ptr, grp_start, n_groups, ent_tok, X, L, gate, up); else if (em0 == 6) native_gu_lds_kernel<16, 1><<<gl, 256, sh, s>>>(grp_ptr, grp_start, n_groups, ent_tok, X, L, gate, up); else native_gu_lds_kernel<16, 0><<<gl, 256, sh, s>>>(grp_ptr, grp_start, n_groups, ent_tok, X, L, gate, up); break;
             case 18: if (em0 >= 7) native_gu_lds_kernel<18, 1, true><<<gl, 256, sh, s>>>(grp_ptr, grp_start, n_groups, ent_tok, X, L, gate, up); else if (em0 == 6) native_gu_lds_kernel<18, 1><<<gl, 256, sh, s>>>(grp_ptr, grp_start, n_groups, ent_tok, X, L, gate, up); else native_gu_lds_kernel<18, 0><<<gl, 256, sh, s>>>(grp_ptr, grp_start, n_groups, ent_tok, X, L, gate, up); break;
@@ -6497,6 +6791,13 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
     if ((em0d == 7 || em0d == 8) && lds_down_ok) {
         const dim3 gl((unsigned) ((L.n_embd + LDS_RB - 1) / LDS_RB), (unsigned) cap_groups);
         const size_t sh = (size_t) LDS_NT * (size_t) (L.n_ff / 32) * sizeof(block_q8_1);
+#if STRATA_NATIVE_MOE_EXP
+        // Castagna P1 re-scope: the down rows' LPR / RG / group stride (see nme above).
+        if (nme::launch_down(L, cap_groups, s, grp_ptr, grp_start, n_groups, ent_dst, hq, out)) {
+            check("native_expert_grouped/down");
+            return;
+        }
+#endif
         if (L.d_type == 20) native_down_lds_kernel<20><<<gl, 256, sh, s>>>(grp_ptr, grp_start, n_groups, ent_dst, hq, L, out);
         else native_down_lds_kernel<42><<<gl, 256, sh, s>>>(grp_ptr, grp_start, n_groups, ent_dst, hq, L, out);
         check("native_expert_grouped/down");
