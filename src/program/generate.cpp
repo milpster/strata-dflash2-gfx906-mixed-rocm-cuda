@@ -5296,10 +5296,24 @@ int main(int argc, char** argv) {
             return v != nullptr && std::atoi(v) != 0;
         }();
         const bool helper_pw_coexist = helper_pw_opt_in && o.pipeline_windows >= 2;
-        if (helper_pw_coexist)
+        if (helper_pw_coexist) {
             std::fprintf(stderr, "strata generate: expert-helper: the --pipeline-windows %d coexistence is ARMED "
                                   "(STRATA_HELPER_PIPELINE_WINDOWS=1): up to 2 window requests in flight on the "
                                   "window channel, the prompt and draft lanes unchanged\n", o.pipeline_windows);
+            // Plan point (iii), named out loud.  Two windows in flight keep channel A carrying an
+            // outstanding request for roughly twice as long, and without --expert-helper-socket2 the
+            // prompt tier and the draft lane share that channel (helper2_/prompt_chan in
+            // src/core/remote_experts.cpp:471 exist exactly to move them onto their own).  Nothing
+            // corrupts - io_mtx_ serializes the socket and every reply is paired by (req_id, seq) - but
+            // the prompt pair queues behind the windows, so the arm's numbers mean something different.
+            // Warned, never refused: the coexistence stays measurable on a one-socket tuple, and the
+            // second socket costs a bind the operator may not want.
+            if (o.expert_helper_socket2.empty())
+                std::fprintf(stderr, "strata generate: expert-helper: WARNING: the coexistence runs on ONE channel "
+                                      "(--expert-helper-socket2 is unset): the prompt tier and the draft lane queue "
+                                      "behind two outstanding windows; set --expert-helper-socket2 to give them "
+                                      "their own channel\n");
+        }
         const char* helper_scope_bad = nullptr;
         if (!o.serve) helper_scope_bad = "--serve is required (the helper serves the decode's windows)";
         else if (!native_pack) helper_scope_bad = "a native (IQ) expert pack is required (the helper computes native blobs)";

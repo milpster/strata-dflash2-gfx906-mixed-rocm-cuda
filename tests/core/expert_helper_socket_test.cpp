@@ -885,6 +885,112 @@ int main(int argc, char** argv) {
         c.bye();
     }
 
+    // ---- (1b) stage 4: two overlapped windows on ONE channel (the --pipeline-windows coexistence) ----
+    //
+    // What the lift buys, proven with no GPU and no helper process: both windows are outstanding at
+    // once; a reply that belongs to the OTHER window is parked and survives untouched for its owner;
+    // a window at the cap is refused BEFORE a byte reaches the wire; and each finish scatters its OWN
+    // rows, which is the whole point - the fault the old exclusion prevented was one window's rows
+    // landing in the other's buffer.
+    {
+        ::setenv("STRATA_HELPER_PIPELINE_WINDOWS", "1", 1);
+        ExpertHelperClient c;
+        ::unsetenv("STRATA_HELPER_PIPELINE_WINDOWS");   // every later client keeps today's channel
+        check_status(handshake(c), kOk, "handshake for the two-window channel");
+
+        // One window's begin, verified on the wire as the fake helper's own read (send_begin's shape,
+        // with the token this call hands back).  The seq read off the kBegin is kept for the reply: a
+        // kRows echoes the seq of the request it answers (write_reply, H13), and that echo is half of
+        // the identity the client pairs a reply by - so this section answers each window the way the
+        // real helper does instead of hoping a per-call socket counter lines up by luck.
+        auto begin_window = [&c](uint32_t& token, uint32_t& seq) -> int {
+            std::vector<int32_t> ids((size_t) kNTok * 10, 7);
+            std::vector<int32_t> primary((size_t) kLayers * kExperts, -1);
+            primary[(size_t) kLayer * kExperts + 5] = 0;
+            std::vector<uint8_t> q8(kQ8, 0x5A);
+            const int rc = c.begin(kLayer, kNTok, ids.data(), primary.data(), q8.data(), kQ8, 2000, &token);
+            Socket srv;
+            srv.adopt(g_server_fd);
+            Header head;
+            RxBuffer rx;
+            PayloadView body;
+            const int rrc = srv.read_frame(head, rx, body, deadline_after(2000));
+            srv.release();
+            if (rc != kOk) return rc;                       // the refusal is the answer, no frame read
+            if (rrc != kOk || head.type != kBegin || head.req_id != token) return kErrProtocol;
+            seq = head.seq;
+            return kOk;
+        };
+
+        uint32_t tok_a = 0, tok_b = 0, seq_a = 0, seq_b = 0;
+        check(begin_window(tok_a, seq_a) == kOk && tok_a != 0, "window A is outstanding on the channel");
+        check(begin_window(tok_b, seq_b) == kOk && tok_b != 0 && tok_b != tok_a,
+              "window B is outstanding BESIDE it - two pairs in flight on one socket");
+
+        // The cap: a third window is refused by name, nothing is written, and no token is handed out.
+        {
+            std::vector<int32_t> ids((size_t) kNTok * 10, 7);
+            std::vector<int32_t> primary((size_t) kLayers * kExperts, -1);
+            std::vector<uint8_t> q8(kQ8, 0x5A);
+            uint32_t tok_c = 0;
+            check_status(c.begin(kLayer, kNTok, ids.data(), primary.data(), q8.data(), kQ8, 2000, &tok_c),
+                         kErrBusy, "a third window answers kErrBusy at the cap");
+            check(tok_c == 0, "the refused begin hands back no token");
+        }
+
+        // Both answers are on the wire, A first.  B finishes first: it must read A's frame, recognise
+        // it is not its own, park it, wait for its own, and still leave A's bytes for A.
+        const std::vector<int32_t> claims = {0, 10, 20};
+        const auto pay_a = rows_payload({20, 10, 0}, row_val);
+        double (*val_b)(int, int64_t) =
+            [](int i, int64_t col) { return 1.5 * (double) i + 0.5 * (double) col; };
+        const auto pay_b = rows_payload({0, 10, 20}, val_b);
+        // Both replies go on ONE adopted socket, and the socket is RELEASED, not closed: the suite's
+        // write_rows hands the fd back closed (today's one-reply sections read the queued bytes and
+        // then the EOF it leaves, which several of them assert), and a closed peer would strand the
+        // second reply - exactly the shape a lost frame looks like on the real channel.
+        {
+            Socket srv;
+            srv.adopt(g_server_fd);
+            const int w1 = srv.write_reply(kRows, tok_a, seq_a, pay_a.data(), pay_a.size(), deadline_after(5000));
+            const int w2 = srv.write_reply(kRows, tok_b, seq_b, pay_b.data(), pay_b.size(), deadline_after(5000));
+            srv.release();
+            check_status(w1 == kOk ? kOk : w1, kOk, "window A's reply is queued");
+            check_status(w2 == kOk ? kOk : w2, kOk, "window B's reply is queued BESIDE it");
+        }
+
+        std::vector<float> out_a((size_t) kNTok * 10 * kH, -1.0f);
+        std::vector<float> out_b((size_t) kNTok * 10 * kH, -1.0f);
+        int32_t rows_b = -1;
+        check_status(c.finish(out_b.data(), kH, kNTok, 10, claims, 5000, rows_b, tok_b), kOk,
+                     "the YOUNGER window finishes first, parking the older reply on the way");
+        bool b_ok = rows_b == 3;
+        for (const int32_t i : claims)
+            for (int64_t col = 0; col < kH; ++col)
+                if (out_b[(size_t) i * kH + (size_t) col] != (float) val_b(i, col)) b_ok = false;
+        check(b_ok, "B scatters B rows only - never the parked A rows");
+
+        // A now finishes with NOTHING left to read: its reply was parked by B's finish.
+        int32_t rows_a = -1;
+        check_status(c.finish(out_a.data(), kH, kNTok, 10, claims, 5000, rows_a, tok_a), kOk,
+                     "the older window finds its reply already parked - the frame was read once");
+        bool a_ok = rows_a == 3;
+        for (const int32_t i : claims)
+            for (int64_t col = 0; col < kH; ++col)
+                if (out_a[(size_t) i * kH + (size_t) col] != (float) row_val(i, col)) a_ok = false;
+        check(a_ok, "A scatters A rows, read from the park, at their original indices");
+        check(out_a[(size_t) 3 * kH] == -1.0f && out_b[(size_t) 3 * kH] == -1.0f,
+              "an unclaimed row stays untouched in BOTH buffers");
+
+        // A token that names no outstanding window is a pairing refusal, not a guess.
+        int32_t rows_x = -1;
+        check_status(c.finish(out_a.data(), kH, kNTok, 10, claims, 200, rows_x, tok_a), kErrSeq,
+                     "finishing an already-answered window is refused, not re-read");
+        c.bye();
+        ::close(g_server_fd);   // this section kept the peer open on purpose; do not leak the fd
+        g_server_fd = -1;
+    }
+
     // ---- (2) zero rows: success, the CPU serves the window (the zero-claims contract) ----
     {
         ExpertHelperClient c;

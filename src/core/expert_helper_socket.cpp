@@ -283,13 +283,14 @@ ExpertHelperClient::ExpertHelperClient() : claim_batch_(claim_batch_env()) {
     // Stage 4's window cap, read from the SAME env key generate.cpp's scope check requires to accept
     // --pipeline-windows>=2 beside a helper, and read the same way.  Unset, the channel keeps its
     // historic single outstanding request: the slot array below never holds more than one entry, so
-    // every path the engine had before stage 4 runs the code it always ran.  Read ONCE for the
-    // process: a channel that changed caps mid-flight could strand a reply with no slot to answer it.
-    static const bool pw_coexist = [] {
-        const char* v = std::getenv("STRATA_HELPER_PIPELINE_WINDOWS");
-        return v != nullptr && std::atoi(v) != 0;
-    }();
-    window_slot_cap_ = pw_coexist ? kMaxWindowSlots : 1;
+    // every path the engine had before stage 4 runs the code it always ran.
+    //
+    // Read PER CLIENT, not once per process, and never after construction: a channel that changed caps
+    // mid-flight could strand a reply with no slot to answer it, while a per-client read costs one
+    // getenv at startup (the engine builds its clients once) and lets the host suite arm one client and
+    // leave every other client on today's channel - which is exactly what section (1b) below does.
+    const char* pw = std::getenv("STRATA_HELPER_PIPELINE_WINDOWS");
+    window_slot_cap_ = (pw != nullptr && std::atoi(pw) != 0) ? kMaxWindowSlots : 1;
 }
 ExpertHelperClient::~ExpertHelperClient() { close(); release_prompt_buffer(); }
 
