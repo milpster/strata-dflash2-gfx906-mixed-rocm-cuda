@@ -112,7 +112,20 @@ the champion's dflash footprint is unpriced today (5805 prices only --mtp/dflash
 identically, so the A/B stays clean. A2 still runs the helper PROCESS (the launcher always spawns it;
 the 3080 keeps its fill) — "no helper tier attached", not "no helper process"; name that in the record.
 
-## The F3 gate as written is unreachable by construction
+## The F3 gate as written: not measurable on a stalling windows-2 tuple, and 7-16% short on the tuple alone (premise corrected 2026-12-02)
+
+**Correction, 2026-12-02 (after the stage-4 window).** The "MTP decodes roughly half as fast" premise
+below is dead, and the "unreachable by construction" conclusion goes with it. The stage-4 window measured
+a1 (the same pin + MTP tuple, no --pipeline-windows) at **39.6 / 36.3 tok/s on tg120k** and
+**35.3 / 36.5 on tg200k** per-request rates - near parity with the champion's dflash rows **42.3 / 35.6**
+(F3 doc:118). Against a1's best per-shape rate the +10% gate values **46.5 / 39.2 sit 16.0% and 7.4%
+above**, not a factor of two: the gate is **reachable in principle**. What is true is narrower: the
+windows-2 tuple **produced no decode number at all** (5/5 stalls on the tg120k first leg), so the F3
+measurement as designed - A0b-vs-A1 on a windows tuple - is **impossible this way**, and the defect
+investigation is in flight (bench/fault-va/out/windows2-stall-defect-investigation-2026-12-02.md). The
+honest form is "not measurable on a stalling windows-2 tuple; the tuple alone sits 7-16% short of the
+gate". Numbers and reasoning: bench/fault-va/out/stage4-window-record-2026-12-02.md, sections 3.3-3.4
+and 10 (D-DEFECT, D-AB). The body below is kept as written - the history stands, the premise does not.
 
 The gate (plan:161: decode soak >= +10% tps vs the promoted tuple) references the champion's
 dflash-block-7 rows: TG 120k 42.3 tok/s (gate 46.5), TG 200k 35.6 tok/s (gate 39.2). The only same-box
@@ -146,4 +159,11 @@ already in the repo at data/draft_vocab.bin (415 KB), so the P1 fetch is only th
 
 D1: the MTP fetch + pack (the hard prerequisite; CPU/disk/network only, no GPU, no prod touch).
 D2: the F3 gate rewrite (A0b-vs-A1 as the F3 number; the +10% vs the PIPE champion recorded as
-unreachable by construction).
+unreachable by construction). **Superseded by the stage-4 window's outcome (2026-12-02):** the gate is
+reachable in principle (a1 measures 39.6/36.3 and 35.3/36.5 against the champion's 42.3/35.6; the gate
+values 46.5/39.2 sit 16.0% and 7.4% above a1's best per-shape rate), and the windows-2 tuple produced no
+decode number at all, so the rewrite is moot for this pin - the honest form is "not measurable on a
+stalling windows-2 tuple; the tuple alone sits 7-16% short of the gate". The operator's ruling replaced it:
+bench/fault-va/out/stage4-window-record-2026-12-02.md section 10 rules the castagna native A/B a GO
+(D-AB) and dispatches the windows-2 stall defect lane (D-DEFECT). D1 was executed before that window
+(bench/fault-va/out/mtp-layer-fetch-record-2026-12-02.md @ 65ba091c99).
