@@ -69,3 +69,23 @@ unreliable on Radeon VII; MI50 P2P broken in ROCm) - assume host staging.
 
 REMAINING UNKNOWN: the gfx906 verify curve is ours to measure; the MoE-underperformance
 mechanism (routing/gather across 512 experts?) is an unverified inference.
+
+## ADDENDUM 2026-12-02 (the adoption-plan collision pass, oracle-verified SOUND)
+
+Two corrections to this record's takeable list, found by the adoption plan's collision pass
+(bench/fault-va/out/castagna-adoption-plan-2026-12-02.md, round-1 oracle review verified both):
+
+1. Item 5 (LLAMA_MTP_DRAFT_VOCAB) is already ours, and stricter: a rank-selected draft-vocab subset
+   (data/draft_vocab_en.bin 40,525 tokens; _cyrillic.bin 58,963) with --mtp-draft-vocab FILE,
+   df2_vocab_resolve and STRATA_MTP_FULL_HEAD as the full-vocab reference arm
+   (src/core/mtp.cpp:727-810, src/spec/draft_vocab_test.cpp, src/program/generate.cpp:1172).
+   No port; the item drops from the take-set.
+2. Item 6 (dspark_remap.py) is already ours for the served path: pack_gguf.py --dspark-gguf maps a
+   dflash-arch DSpark GGUF into our pack's mtp.0-2 with --dspark-noise-token / --dspark-markov-rank,
+   and ista_intake.py runs it (tools/dsv41/pack_gguf.py:160-165,463,725; ista_intake.py:46-53,153-154;
+   src/dsv41/ds4_model.hpp:56). The residual gap is the standalone DFlash loader only
+   (src/core/dflash.cpp:393 refuses markov/conf_proj) = the adoption plan's P6.
+
+The "four items already ours in stronger form" accounting: d (the expert-grouped MoE prefill GEMM, at
+parity/ahead via the in-place pointer table), e (the draft-vocab subset, above), and the two corrections
+in this addendum.
