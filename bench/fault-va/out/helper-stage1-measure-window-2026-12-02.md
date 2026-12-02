@@ -5,7 +5,7 @@ Boot: the trial pin run/stage1-measure-pin-20261202 (engine sha16 b2569a31921959
 runtime-env ldd identity exact: hipblas/amdhip64 -> /opt/rocm-6.1.0/lib, rocblas ->
 rocm-gfx906-xnack; the champion helper VERBATIM). All four knobs live in /proc/environ:
 STRATA_PREFILL_TIMING=1, STRATA_DECODE_TIMING=1, STRATA_DECODE_JOBS_TRACE=1,
-STRATA_RPC_PROFILE=1. Helper filled 3934 slots (7.32 GiB). 90s to health.
+STRATA_RPC_PROFILE=1. Helper filled 3934 slots (7.32 GiB). 80s to health (boot 06:55:07 -> identity 06:56:27).
 INCIDENT (caught, no legs lost): the first boot came up helper-degraded - the staged
 config carried the PROD socket paths; the boot-line identity rule caught it, stop-all
 swept it, the config was patched to the trial sockets (the 2026-11-28 convention) and
@@ -30,18 +30,23 @@ F1 - HELD SHARE: helper-held = 1728 pairs, 3.20 GiB of the 406.9 GiB cold miss s
   on this pack (the whole-goal falsifier).
 
 F2 - THE WALL SPLIT (the 18 MMQ chunk lines, 427.5s of chunk wall): wait-copy 55.1s
-  (12.9%), gemm-gu 75.7s, gemm-dn 63.9s, dequant 15.7s, grouping 4.2s (the GPU phases
+  (12.9%), gemm-gu 75.7s, gemm-dn 63.9s, dequant 15.8s, grouping 4.2s (the GPU phases
   214.8s = 50.2% of the wall; the host half the rest). The miss stream is NOT the
   dominant term - the GEMMs + the host side are. Consistent with F1: the supply lever
   was never the big term. Re-rank: stage 3 (the compute/staging retune) over stage 2.
 
-1b - THE JOBS VARIANCE (1674 windows): jobs med 0.38 ms, p90 13.7, max 53.6; the
-  window total shares: jobs 14.2%, wait 58.3%, pool 27.4%. Windows with jobs > 19.5 ms:
-  6.5% (65/994 parsed at analysis time), and THOSE windows' misses med 86 vs the
-  all-window med 21. VERDICT: the variance driver is the MISS/REFILL STREAM, not a
-  per-layer job build on the host thread. Stage 5's absorption (moving the job issue to
-  the helper for helper-claimed entries) targets a driver the data does not name -
-  stage 5 does not start; the TG goal rests on stage 4's overlap (F3 governs it).
+1b - THE JOBS VARIANCE (the full soak trace, 1670 windows): jobs med 0.36 ms, p90 12.6,
+  max 77.5; the window total shares: jobs 12.8%, wait 58.2%, pool 29.1%. Windows with
+  jobs > 19.5 ms: 5.9% (98/1670), and THOSE windows' misses med 85.5 vs the all-window
+  med 21. Two unrecorded same-prompt completions rode the window between the legs (a
+  2-generation and a 67-generation request, 35 windows) - probes, not legs; they are
+  included in the population (removing them moves nothing). VERDICT: the variance driver
+  is the MISS/REFILL STREAM, not a per-layer job build on the host thread (the build
+  itself is cheap: med 0.36 ms; the 19.5 ms class is the miss-correlated tail). The
+  correlation is association, not a proven mechanism - but it holds on every
+  population cut. Stage 5's absorption (moving the job issue to the helper for
+  helper-claimed entries) targets a driver the data does not name - stage 5 does not
+  start; the TG goal rests on stage 4's overlap (F3 governs it).
 
 1d - THE CLAIM SPANS (270 spanned serve lines in the dec144k leg): quant 64.3% of the
   spans dominates; ksync (the GEMM drain) 16.7%; upload 5.0%; pack 9.0%. The lock
@@ -60,5 +65,5 @@ The leg-checks (the two flagged assumptions):
 
 Prod restored 07:13-07:16: stop-all (quiet check PASS) -> the champion boot with
 STRATA_PROD_CONFIG -> identity verified (engine sha16 6e2b48f45d26fa20, budget 60000)
--> the smoke: a real completion (8 predicted tokens, 57/62 prompt tokens cached - the
+-> the smoke: a real completion (11 tokens generated, 8 drafts accepted, 57/62 prompt tokens cached - the
 keep cache live), sampler re-armed on the new generation (pid 3012916).
