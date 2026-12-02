@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Stage-3 (PP retune) arm generator: derive arm-s*.json from the CURRENT live prod config.
+
+Plan: bench/fault-va/out/helper-pp-tg-viability-plan-2026-12-01.md, Stage 3 - the claim tier shaped
+for 16,384-token chunks.  The M4b crossover put deep claims under water above T=2048 because the
+send-path staging (q8 image, per-row D2H, reply gather) scales with claim depth; stage 1's 1d spans
+say the claim cost is QUANT-bound - quant 64.3% of the span time, ksync 16.7%, pack 9.0%, upload
+5.0% - which is the class the Q8_K image cuts.  So the retune drives the deep-claim crossover UP by
+cutting that per-row wire cost, not by adding claims.
+
+Every stage-3 lever is an ENV lever on the live config.  The arms never move the exe, never edit the
+prod file, and never change a socket, a port or a slot count (the ab9 rule, from the ud socket-name
+defect: what the launcher also carries comes from the live file, never re-invented).  Binary identity
+is the pin's job (stage3_makepin.sh), not the arm's.
+
+The grid, from the plan's own leg line (tier on/off x {Q8_K, PIPE} arms + the DEEP_TOK grid, the 80k
+sha gate; the gate is two-tier: first >= 0 net vs tier-off, then >= +5% 80k infill tps, no fresh-18k
+regression beyond noise; F4 governs if the losses reproduce at every DEEP_TOK):
+
+  s0  tier OFF  (STRATA_PREFILL_HELPER=0)          the reference the ">= 0 net" tier is read against
+  s1  tier on, both retune levers off, DEEP_TOK 2048   today's tuple: the M4b loss, reproduced
+  s2  tier on, Q8_K on (STRATA_EXPERT_HELPER_Q8K=1)    the Q8_K image alone, attributed
+
+The PIPE arms (item 2) and the DEEP_TOK grid 8192/16384 (item 3) are added by their own steps.
+
+What is true in this branch about the Q8_K wire, read from the source and NOT run here: the engine
+picks image_format 2 only with STRATA_EXPERT_HELPER_Q8K set, a peer that advertised kFeatureQ8K and
+n_embd % 256 == 0 (src/core/expert_helper_socket.cpp:681); whether a LAYER belongs on the wire is the
+helper's check, and a refusal answers with this transport's typed kError while the prompt tier's
+same-layer CPU fallback serves the rows (src/core/expert_helper_socket.cpp:674-678).  The arm
+therefore boots safe on a pack that does not want the wire, and each leg names the format that
+actually landed: the serve line reports prompt_last_image_format (src/prefill/prefill.cpp:6906), and
+the helper advertises the bit at tools/mixed_gpu/sidecar/helper_main.cpp:1453.
+"""
+import argparse
+import json
+import pathlib
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+PROD = ROOT / "prod-config-swift15-f16kv-dflash-w4-q4_0-mixed.json"
+
+# The harness plumbing every leg carries, exactly as ab9_mkconfig.py does it: the RPC profile feeds
+# the record, STRATA_DBG_PROMPT_HELPER carries the claim spans and the image format the 1d collector
+# reads.  Arms stay clean of it; --runtime adds it, so an arm file is the lever and nothing else.
+PROFILE_ENV = {"STRATA_RPC_PROFILE": "1", "STRATA_DBG_PROMPT_HELPER": "1"}
+
+LEVERS = {
+    "s0": {
+        "diff": ("tier OFF: STRATA_PREFILL_HELPER 1->0 (the plan's tier-off reference - the first "
+                 "gate reads the retune arms' net against this row, and it is also the row that "
+                 "kills the tier's measured -38 tok/s at 80k infill)"),
+        "env": {"STRATA_PREFILL_HELPER": "0"},
+    },
+    "s1": {
+        "diff": ("tier on with both stage-3 levers OFF and DEEP_TOK at its compiled default 2048: "
+                 "today's tuple, so the M4b deep-claim loss is reproduced as a row and not assumed"),
+        "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "0",
+                "STRATA_EXPERT_HELPER_Q8K": "0"},
+    },
+    "s2": {
+        "diff": ("the Q8_K image alone: STRATA_EXPERT_HELPER_Q8K=1 (image_format 2 - the CPU "
+                 "reference's own gate/up activation image, so the helper's grouped Q8_K kernel "
+                 "reproduces the reference arithmetic).  Aimed by the 1d verdict: quant is 64.3% of "
+                 "the claim span time, and this lever moves the image off the q8_1 staging the "
+                 "crossover measured against"),
+        "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "0",
+                "STRATA_EXPERT_HELPER_Q8K": "1"},
+    },
+}
+
+
+def arm_config(name: str) -> dict:
+    """The live prod config with this arm's env delta only - deep copy by round-trip."""
+    cfg = json.loads(PROD.read_text())
+    cfg.setdefault("env", {}).update(LEVERS[name]["env"])
+    return {"_ab9_diff": LEVERS[name]["diff"], "_ab9_stage3": dict(LEVERS[name]["env"]), **cfg}
+
+
+def write_arms() -> int:
+    for name in LEVERS:
+        out = HERE / f"arm-{name}.json"
+        out.write_text(json.dumps(arm_config(name), indent=1, sort_keys=True) + "\n")
+        print(f"ab9_mkarms3: {out.name} from {PROD.name} env={LEVERS[name]['env']}")
+    return 0
+
+
+def write_runtime(name: str, out_path: str, elog: str) -> int:
+    """The bootable runtime config for one arm: the arm's env plus the harness plumbing, the
+    harness-owned log (so the collector slices a private file) and the arm tag.  Mirrors
+    ab9_mkconfig.py's contract; the prod file itself is never written."""
+    cfg = arm_config(name)
+    cfg["env"].update(PROFILE_ENV)
+    cfg["log"] = elog
+    cfg["_ab9_arm"] = name
+    out = pathlib.Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(cfg, indent=1, sort_keys=True) + "\n")
+    print(f"ab9_mkarms3: runtime arm={name} cfg={out} elog={elog} env={ {k: cfg['env'][k] for k in sorted(cfg['env']) if 'HELPER' in k or 'PREFILL' in k} }")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--runtime", metavar="ARM", help="write one bootable runtime config instead of the arm files")
+    ap.add_argument("--out", help="runtime config path (with --runtime)")
+    ap.add_argument("--elog", help="engine log path for this arm's boot (with --runtime)")
+    a = ap.parse_args()
+    if a.runtime:
+        if not (a.out and a.elog):
+            ap.error("--runtime needs --out and --elog")
+        return write_runtime(a.runtime, a.out, a.elog)
+    return write_arms()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
