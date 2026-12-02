@@ -6,7 +6,8 @@ transcribes its findings for review and record. Nothing was booted, no GPU was t
 approached. Every magnitude below is code arithmetic over the champion's geometry (hidden 2560, five
 taps, kVerifyMaxT 8, --spec 5, --dflash-block 7) unless it cites a doc or an engine log. Line cites are
 at 1ef4da78c8 and were re-read at the worktree's current HEAD d0205aa5a9, which differs by one bench
-script only, so generate.cpp is unchanged. Oracle review queued: round 8, after round 7 closes.
+script only, so generate.cpp is unchanged. Oracle round 8: verdict SOUND with two MAJORs — the
+verdicts confirmed, the mechanism sections corrected by this revision (see the note at the end).
 
 The operator's order ("ok we want to work around that") commissioned this. The verdict returns two
 decisions to the operator — D1 the MTP draft-layer fetch and D2 the gate — and lands no code.
@@ -30,7 +31,7 @@ is all of the cheap half.
 | element | where | what it is / what it assumes |
 |---|---|---|
 | The contract | include/strata/core/dflash_tap_collect.hpp:62 | `// Serial-only by design: --pipeline-windows overlap with dflash + split is refused.` The header states the refusal; the collector itself never enforces it. |
-| The implementation | src/core/dflash_tap_collect.cpp — enable() :178-245, reset_staging() :278-296, stage() :299-380, assemble() :382+ | Planes on the drafter's device; pinned host staging for FOREIGN taps only; kSlots = 2 (hpp:97) for the prefill chain's two chunks; every metadata mutation under mu_. |
+| The implementation | src/core/dflash_tap_collect.cpp — enable() :178-245, reset_staging() :280-297, stage() :299-380, assemble() :382+ | Planes on the drafter's device; pinned host staging for FOREIGN taps only; kSlots = 2 (hpp:97) for the prefill chain's two chunks; every metadata mutation under mu_. |
 | The ownership plan | include/strata/core/dflash_tap_plan.hpp:31 (owner[]), :69-76 (derivation), :37-38 | A stage owns the tap whose boundary layer sits in its `[lb, le)`; the plan REFUSES a boundary owned by no stage or by two. Line 38 is the second statement of the limit: "Serial-only semantics: this plan describes the ordered per-window collection; overlapped window loops are the caller's to refuse." |
 | The enable sites | generate.cpp:8193 (tap_plan.build), :8205 (enable: planes + pinned slots + the F2 events), :8209 (set_stream) | Enabled only when the split's tap plan builds; the collector is armed for the whole session, not per window. |
 | The drafter's card | generate.cpp:8159-8161 | `OnDevice on_dflash(last_st ? last_st->dev : -1)` then `cudaGetDevice(&dev)`: the drafter, and therefore the collector's planes, live on the LAST stage's device. Every other stage's tap slice is foreign. |
@@ -49,7 +50,9 @@ Five taps, fixed by the artifact and not by the flag: the draft model declares t
 | stage 0 (CUDA0) | [0, 30) | 6, 16, 26 | FOREIGN — compact D2H into pinned staging, then H2D on the drafter's stream |
 | stage 1 (CUDA1, the drafter's card) | [30, 48) | 36, 46 | local — D2D inside assemble(), never touches the host |
 
-Sizes, arithmetic at hidden 2560 and kVerifyMaxT = 8 (window_limits.hpp:15,23):
+Sizes, arithmetic at hidden 2560 and kVerifyMaxT = 8 (`kVerifyMaxT` is defined at
+verify_kernels.hpp:25 as `= kWindowMaxT`; the value chain is window_limits.hpp:15 `STRATA_VERIFY_MAX_T`
+default 8, :23 `kWindowMaxT = STRATA_VERIFY_MAX_T`):
 
 - **240 KiB of foreign payload per decode window**: 3 foreign taps x 8 rows x 2560 x 4 B. This is the
   plane-capped figure; at the champion's effective window it is 150 KiB (footnote 2).
@@ -70,7 +73,7 @@ construction.
 |---|---|---|
 | gate | none | `s.d2h_ev[t] != nullptr && slice.stream != nullptr && async_d2h_on()` (cpp:344) |
 | the copy | `cudaMemcpy` D2H, held under mu_ (cpp:370) | `cudaMemcpyAsync` on the PRODUCER's own stream, lock RELEASED for the enqueue (cpp:345-367) |
-| completion | the copy has returned; `staged[t] = true` immediately (:374) | the staging worker drains the event and sets the flag (worker started at cpp:243, queue at cpp:134) |
+| completion | the copy has returned; `staged[t] = true` immediately (:374) | the staging worker drains the event and sets the flag (worker_start at cpp:133, started from enable at cpp:243; the queue push at cpp:363, the drain loop cpp:110-128) |
 | arming | default | STRATA_DF_ASYNC_D2H=1 AND a stream on the slice (hpp:170-180) |
 | who passes a stream | nobody | the PROMPT wiring only: generate.cpp:12696 `{stage, data, stride, rows, st.stream}` and :12704-12706 (main_cs, stages[k]->stream) |
 
@@ -125,21 +128,31 @@ decode critical path. It does not, and cannot, remove the wait on stage 1's taps
 
 ### 3b — why the combination still does not run
 
-Two independent refusals, both in the pipelined path itself:
+Two independent blockers in the pipelined path itself, and one variant that looks like an escape:
 
 - **The pipelined decode loop has no dflash branch.** It is written around the MTP chain end to end:
   `chain_kind` (:22485), `chain_launch` (:22985, :23014), `set_source_R` (:22983, :23012),
   `chain_outputs_ready` gating B's width. A dflash tuple has no object to put in those calls, and no
   schedule that would make its drafts arrive early enough if it had one (C1).
-- **pl_prepare requires the MTP.** generate.cpp:13554-13572: `mtp.prepare_prefill` at :13562 and
-  `mtp.prepare_chain` at :13563, both on the pipelined path, unconditionally with respect to the
-  drafter choice. With `--dflash` there is no MTP at all — the two are mutually exclusive at startup
-  (:8074-8078, exit 2) — so prepare_chain hits its own guard,
-  `"mtp: chains need set_force_capture before load"` (mtp.cpp:1930), pl_prepare returns false, and the
-  FIRST pipelined request prints `ERR mtp: chains need set_force_capture before load` (:22439-22441).
+- **pl_prepare requires the MTP — and it crashes before it can say so.** generate.cpp:13554-13572
+  calls `mtp.prepare_prefill` at :13562 and `mtp.prepare_chain` at :13563, in that order and
+  unconditionally with respect to the drafter choice. prepare_prefill's third statement reads
+  `g_->n_head` (mtp.cpp:1508), and `g_` is a `const ModelGeometry*` that only `load()` ever sets
+  (mtp.hpp:268, mtp.cpp:271/279). With `--dflash` there is no MTP at all — the two are mutually
+  exclusive at startup (:8074-8078, exit 2) — so `g_` is still nullptr when the first pipelined
+  request reaches :13562: **the engine SEGFAULTS in prepare_prefill.** prepare_chain's guard
+  `"mtp: chains need set_force_capture before load"` (mtp.cpp:1930) is never consulted, and no `ERR`
+  line is ever printed — pl_prepare's failure path (:22439-22441) is not reached.
+- **The mtp-loaded variant is not the feature either.** Loading an MTP beside `--dflash` additionally
+  requires lifting the :8074-8078 exit 2. In that shape generate.cpp:7942 has already armed force
+  capture *before* the load at :7943, so prepare_chain PASSES and the pipelined loop runs — drafting
+  through the **MTP chain** while the dflash drafter sits inert. That is an MTP tuple wearing a
+  `--dflash` flag, not a dflash x windows pipeline, and it measures nothing about DFlash.
 
-So lifting the CLI gate without touching the schedule does not produce a slow path or a serial
-fallback: it produces a per-request runtime failure.
+So lifting the CLI gate does not produce the feature, and which rows are lifted decides only which
+wrong thing it produces: the **serial loop** (lift :6534-6535 alone — a dflash tuple soft-offs at
+:6531 first, see the verdict table), a **segfault** on the first pipelined request (no MTP loaded), or
+an **MTP pipeline with a dead dflash drafter** (MTP loaded). None of the three is dflash x windows.
 
 ## The constraints, and the asymmetry
 
@@ -148,9 +161,9 @@ fallback: it produces a per-request runtime failure.
 | **C1** | A DFlash draft for K+1 is conditioned on K's target taps (three foreign planes from the last stage). The pipeline needs K+1's drafts before K's last stage runs. | **HARD — no resolution.** No stream, buffer, collector or schedule change moves the production time of the input. The only escape is a different drafter architecture: one whose draft does not read the next window's target activations — i.e. the MTP's own autoregressive chain. |
 | **C2** | Two windows in flight write the same per-stage tap plane; the plane must be double-buffered at the window parity. | **CHEAP — +400 KiB per stage.** Bookkeeping and one more allocation; the parity index already exists. |
 | C3 | The decode Slice carries no stream, so the async branch can never arm on the decode path (:13539 vs :12696). | Cheap — one aggregate member, already exercised by the prompt path. |
-| C4 | The async path's completion must still land the `staged` flag with its L14 meaning (bytes complete and drained), so the consumer's bounded wait stays honest. | Cheap — the worker already owns it (cpp:134, :243). |
+| C4 | The async path's completion must still land the `staged` flag with its L14 meaning (bytes complete and drained), so the consumer's bounded wait stays honest. | Cheap — the worker already owns it (cpp:133 worker_start, started at :243). |
 | C5 | The pipelined decode loop is written around the MTP chain; a dflash drafter has no branch there. | Structural — a second schedule, not a patch. |
-| C6 | pl_prepare requires the MTP (prepare_prefill :13562, prepare_chain :13563); with --dflash the request dies ERR. | Structural — and it is what makes 3b fatal rather than slow. |
+| C6 | pl_prepare requires the MTP, and reaches it through a null geometry: prepare_prefill (:13562) dereferences `g_` at mtp.cpp:1508 before prepare_chain (:13563) is called; with --dflash nothing loaded an MTP, so `g_` is nullptr (mtp.hpp:268, set only at mtp.cpp:271/279). | **Structural — and it makes 3b fatal rather than slow: the request SEGFAULTS, it does not report ERR.** |
 
 C2, C3 and C4 are the cheap half and are worth doing for the serial loop. C1 is the whole verdict, and
 it is not a cost: it is a dependency. C5 and C6 are why the cheap half cannot be assembled into the
@@ -158,29 +171,43 @@ feature even if C1 were somehow paid.
 
 ## The gate sketch, and why it should not be landed as a workaround
 
-If it were landed, the shape would be `STRATA_DFLASH_TAP_OVERLAP` with two arming sites and the env key
-as the kill switch:
+If it were landed, the shape would be `STRATA_DFLASH_TAP_OVERLAP` with the env key as the kill
+switch. The sites are NOT a simple pair, and the earlier sketch of one of them was wrong:
 
-| site | what it would change |
-|---|---|
-| generate.cpp:6534-6535 | skip the `--dflash` refusal in the pipeline scope check |
-| generate.cpp:8205-8209 | arm the collector's parity double buffer and the decode stream plumbing at enable() |
+| site | what it would change | does it arm the path? |
+|---|---|---|
+| generate.cpp:6534-6535 | the `--dflash` row of the pipeline scope check | **NO — this row is SHADOWED for every legal dflash tuple.** The ternary chain reaches `o.mtp.empty() || o.spec < 2` at :6531 first, and a dflash tuple always has an empty `o.mtp` (:8074-8078), so :6531 fires and the later row is never evaluated. |
+| generate.cpp:6531 | the `"it needs the MTP drafter (--mtp, --spec)"` row | **Required to be bypassed as well.** Without it a dflash tuple soft-offs to `pipeline_windows = 0` — the serial loop, which is a silent degradation, not a failure. |
+| generate.cpp:8074-8078 | the `--dflash` + `--mtp` mutual exclusion | Required only for the MTP-loaded variant — and that variant is not the feature (3b). |
+| generate.cpp:8205-8209 | the collector's parity double buffer and the decode stream plumbing at enable() | The cheap half (C2/C3), independently useful. |
 
-Unset, both sites are inert and the default path is byte-identical.
+Unset, every site is inert and the default path is byte-identical.
 
-**The caveat, and the reason not to do it:** gating a path that cannot work converts a clear startup
-refusal into a runtime ERR on the first pipelined request (C6). A user who set the key would get a
-request failure with an MTP message that names nothing they did. That is strictly worse than the
-refusal it replaces, and it would hide the real cause from the next investigation — which is what the
-current refusal text already did once.
+**The caveat, and the reason not to do it:** the full arming set cannot produce a working dflash x
+windows pipeline (C1), so what it produces depends on which rows were lifted — and the honest answer is
+worse than the refusal it would replace:
+
+- **Lift :6534-6535 alone** (the sketched single site): nothing changes. The tuple soft-offs at :6531
+  and **decodes serially**. A silent fallback is the one outcome a kill-switch arm must never give,
+  because the leg measures the serial loop and the numbers look plausible.
+- **Lift :6531 too**: the request reaches pl_prepare and **SEGFAULTS** in prepare_prefill
+  (mtp.cpp:1508, C6) — the engine dies, no `ERR`, no message naming what the user set.
+- **Also lift :8074-8078 and load an MTP**: the pipeline runs, drafting through the **MTP chain** while
+  the dflash drafter is inert. A measurement of the MTP tuple, labelled dflash.
+
+A segfault is strictly worse than the startup refusal it replaces, and a silent serial fallback is
+worse still — it is a wrong number rather than a failure. Both would also hide the real cause from the
+next investigation, which is what the misread refusal text already did once (see the verdict table).
 
 ## The extension findings
 
 **The MTP's chain is already the architecture C1 asks for.** `set_force_capture` (mtp.hpp:175) captures
 the round and step graphs with the forcing kernel; the forced tokens are an int32[16] mapped array per
 step (`m_force_`, mapped 64 B at mtp.cpp:424; `-1` = the step's own pick); `src_R_` is the last
-stage's final residual rows, copied D2D into the bound buffer; the outputs land in `chain_tok_[8]` /
-`chain_prob_[8]` (mtp.hpp:299-300). Its target-side input is one row region and its draft is a
+stage's final residual rows; the calls pass `final_R(0)` — the pointer to row 0 of the window's
+T-row residual region (verify.cpp:1331, `R_ + t * hc * n_embd`), which is the region the chain's
+catch-up consumes — and stage_source_R copies T rows D2D into the bound buffer (mtp.cpp:1916-1925). The
+outputs land in `chain_tok_[8]` / `chain_prob_[8]` (mtp.hpp:299-300). Its target-side input is one row region and its draft is a
 roll-out, not a function of the next window's taps. That is exactly why it can be launched at K's
 verdict and still be useful for K+2.
 
@@ -224,29 +251,54 @@ for it.
 | Collector overlap | **CHEAP, worth doing for the serial loop alone.** ~240 KiB (150 KiB at the champion's window) of host-synchronized copy per decode window comes off the critical path with the machinery that already exists. Independent of any dflash/pipeline decision. |
 | `--dflash` x `--pipeline-windows` | **INFEASIBLE.** C1: generate.cpp:22983-22986 (the chain's one-row source) against dflash.hpp:183-196 (the draft reads the window's taps); :13539 (no stream) is a symptom, not the cause. |
 | DFlash2 as the escape | **DEEP / feature-shaped.** dflash2.cpp:1019, :1050, :970, :990: it needs future target activations. |
-| The refusal | **REWORD, do not lift.** generate.cpp:6535 ("not with --dflash on a layer split (the cross-GPU tap collector is serial)") names the wrong cause and is what sent this investigation at the collector first. The correct text already exists at :6530 for the DFlash2 case. Rewording is a deliberate one-string byte-identity deviation and is the operator's decision, separate from this record. |
+| The refusal | **REWORD — but as near-dead-text hygiene, not as a fix.** generate.cpp:6534-6535 is a SHADOWED row: for every legal dflash tuple `o.mtp` is empty (:8074-8078), so the ternary chain stops at :6531 first and the user sees `"it needs the MTP drafter (--mtp, --spec)"` — the correct cause. The collector text at :6535 prints only on a dflash+mtp+windows tuple, which :8074-8078 kills moments later. So what sent this investigation at the collector was **this record's own reading of the shadowed row**, not the message the engine gives. Rewording :6535 changes no user-visible behaviour for mtp-empty tuples; it stays worth doing only so the dead text stops misleading the next reader. A one-string byte-identity deviation, the operator's decision, separate from this record. |
 
 ## What the operator decides
 
 - **D1 — the fetch.** The MTP draft layer is not on this box; the F3 tuple needs a one-time
   5.2 GB fetch + pack (stage4-f3-armset-2026-12-02.md, correction 3).
-- **D2 — the gate.** Whether the refusal text is reworded (a one-string deviation), and whether the
-  collector overlap of C2/C3/C4 is scheduled as a standalone serial-loop change.
+- **D2 — the gate.** Whether the shadowed :6535 text is reworded (a one-string deviation, near-dead-text
+  hygiene only — it changes no user-visible behaviour), and whether the collector overlap of C2/C3/C4 is
+  scheduled as a standalone serial-loop change.
 
 ## Footnotes
 
-1. **The F3 arm sketch's `--dflash-block 3` is wrong; the champion runs `--dflash-block 7`.** The
-   sketch labels the dflash reference arm "DF3" and writes block 3 — that is the 2026-11-04/05
-   config-sweep arm (prod-perf-analysis-2026-12-01.md:33, where DF3 = block 3, flat), not the champion.
-   Verified twice: the config (helper-stage3-window-20261202/configs/stage3-s3.json: `--dflash-block 7`)
-   and the s3 engine log's boot line. A reference arm must carry 7: block 3 would shorten the window
-   (T = 4 rows, not 5) and change both the acceptance rate and the per-window payload, so the arm would
-   measure a different tuple than the one it is a reference for.
+1. **The champion runs `--dflash-block 7`, and the "block 3" form is not in any persisted
+   document.** The block-3 reference arm existed only in the DISPATCH TEXT of the original task, not in
+   the record: the stage-4 F3 arm set correctly carries block 7 at its :57, :64 and :118, so nobody
+   should go looking for a block-3 arm in the repo — there is none. The value is still worth recording
+   because block 3 is a real historical tuple: the 2026-11-04/05 config sweep's DF3 arm
+   (prod-perf-analysis-2026-12-01.md:33, DF3 = block 3, flat), measured on the Swift-1.5-era draft
+   artifact that predates the current one. Verified twice for the champion: the config
+   (helper-stage3-window-20261202/configs/stage3-s3.json: `--dflash-block 7`) and the s3 engine log's
+   boot line. A reference arm must carry 7: block 3 shortens the window (`dflash_k` clamps to
+   `--spec - 1` at generate.cpp:8134, so block 3 with spec 5 gives T = 4 rows, not 5) and changes both
+   the acceptance rate and the per-window payload, so the arm would measure a different tuple than the
+   one it is a reference for.
 2. **240 KiB vs 150 KiB.** 240 KiB is 3 foreign taps x 8 rows (kVerifyMaxT, the plane's row cap) x
-   2560 x 4 B. The per-window transfer uses the window's ACTUAL rows: `dflash_k` is clamped to
+   2560 x 4 B (the symbol is verify_kernels.hpp:25; window_limits.hpp:15/:23 carry the value). The
+   per-window transfer uses the window's ACTUAL rows: `dflash_k` is clamped to
    `--spec - 1` (generate.cpp:8134), so `--dflash-block 7` with `--spec 5` gives dflash_k = 4, a
    T = 5-row window, and 150 KiB of foreign payload (the s3 elog prints "pass K=4"). Both numbers are
    given because the plane is allocated at the cap while the copy is not.
 3. The 400.4 MiB plane figure in the s3 log is the FP32 window plane (0.39 MiB) plus the BF16 prompt
    plane (400.0 MiB at `--prefill 16384`); the ~200 MiB quoted in the findings is the same BF16 plane
    at the 8192 default chunk.
+
+## Oracle round 8
+
+Verdict **SOUND with two MAJORs**. All three verdicts were confirmed and are unchanged: C1 INFEASIBLE
+(collector overlap cannot unlock the combination), collector overlap CHEAP (worth doing for the serial
+loop), DFlash2 DEEP/feature-shaped.
+
+Both MAJORs were in the mechanism, not the conclusion, and both were corrected by this revision:
+
+| # | correction | effect on the verdict |
+|---|---|---|
+| 1 | The quoted `ERR mtp: chains need set_force_capture before load` never prints. prepare_prefill runs first (:13562) and dereferences a null `g_` at mtp.cpp:1508, so the request SEGFAULTS before prepare_chain's guard (:1930). The mtp-loaded variant passes the guard (:7942 arms force capture before the :7943 load) and drafts through the MTP chain with the dflash drafter inert. | Unchanged and STRENGTHENED: a segfault is strictly worse than an ERR, so "do not land the gate" holds harder. |
+| 2 | generate.cpp:6534-6535 is a SHADOWED row. Every legal dflash tuple has an empty `o.mtp` (:8074-8078), so :6531 fires first with "it needs the MTP drafter (--mtp, --spec)". The sketched single-site lift is therefore insufficient — alone it leaves the tuple soft-offing to the serial loop — and the REWORD survives only as near-dead-text hygiene. | Unchanged: the path is still unreachable. The reason the investigation looked at the collector first was this record's own reading of the shadowed row, not the engine's message. |
+
+NICE items folded in the same revision: the `final_R(0)` prose (verify.cpp:1331), the `kVerifyMaxT`
+symbol (verify_kernels.hpp:25) versus its value chain (window_limits.hpp:15/:23), the collector's
+worker/queue cites (cpp:133, :363, drain loop :110-128), footnote 1's note that the block-3 arm lived
+only in dispatch text, and `reset_staging`'s true range (:280-297).
