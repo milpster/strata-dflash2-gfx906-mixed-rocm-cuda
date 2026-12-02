@@ -16,6 +16,11 @@
 #
 # The pin is a trial artifact: it is never promoted and never replaces a prod pin; promotion is the
 # operator's word alone.
+#
+# Quoting rule for this file: NEVER a backtick, and no double-quoted text that could read as a command.
+# This script copies executables, so a stray command substitution would RUN the binary it is pinning (it
+# happened once: a ``strata-engine`` in a README echo started the engine on its usage path).  Single quotes
+# around names, $(...) only where expansion is wanted.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,10 +52,12 @@ ESHA=$(sha_of "$PIN/strata-engine")
 HSHA=$(sha_of "$PIN/strata-expert-helper-patient")
 
 # the build's own options, read from its cache - what the leg's boot lines are checked against
-cache_opt() { sed -n "s/^\$1[a-zA-Z0-9_]*:[A-Z]*=//p" "$BUILD/CMakeCache.txt" | head -1; }
-GFX=$(cache_opt -DSTRATA_HIP_GFX906=); ARCH=$(cache_opt -DCMAKE_HIP_ARCHITECTURES=)
-HCC=$(cache_opt -DCMAKE_HIP_COMPILER=); PREFIX=$(cache_opt -DCMAKE_PREFIX_PATH=)
-DF2=$(cache_opt -DSTRATA_ENABLE_DFLASH2=); DF2H=$(cache_opt -DSTRATA_HAVE_DFLASH2=)
+# The cache writes NAME:TYPE=value; the name comes in as $1 (no -D prefix).  A name that reads back
+# empty is reported MISSING rather than blank, so the manifest never looks authoritative while saying nothing.
+cache_opt() { local v; v=$(sed -n "s/^$1:[A-Z]*=//p" "$BUILD/CMakeCache.txt" | head -1); printf '%s\n' "${v:-MISSING}"; }
+GFX=$(cache_opt STRATA_HIP_GFX906); ARCH=$(cache_opt CMAKE_HIP_ARCHITECTURES)
+HCC=$(cache_opt CMAKE_HIP_COMPILER); PREFIX=$(cache_opt CMAKE_PREFIX_PATH)
+DF2=$(cache_opt STRATA_ENABLE_DFLASH2); DF2H=$(cache_opt STRATA_HAVE_DFLASH2)
 
 # the runtime-env ldd identity (the arbiter on this box), captured for the README
 LDD_OUT=$(env $RT_LD ldd "$PIN/strata-engine" | grep -E 'libhipblas|libamdhip64|librocblas' | sed 's/^[[:space:]]*//' || true)
@@ -65,8 +72,8 @@ PIN_ENV=$(python3 -c "import json,sys; sys.path.insert(0,'$REPO/bench/ab-v0210/r
   echo "fires a leg.  Trial artifact: never promoted, never replaces a prod pin - promotion is the operator's"
   echo "word alone.  Made by bench/ab-v0210/rpcprof/stage3_makepin.sh; regenerate by its own command line."
   echo
-  echo "- engine: `strata-engine` = `$BUILD/strata`, sha256 $ESHA, sha16 ${ESHA:0:16}, $(stat -c %s "$PIN/strata-engine") B, mtime $(stat -c %y "$PIN/strata-engine")"
-  echo "- helper: `strata-expert-helper-patient` = `$HELPER` (the LIVE prod helper: stage 3 changes no helper code), sha256 $HSHA, $(stat -c %s "$PIN/strata-expert-helper-patient") B"
+  echo "- engine: strata-engine = $BUILD/strata, sha256 $ESHA, sha16 ${ESHA:0:16}, $(stat -c %s "$PIN/strata-engine") B, mtime $(stat -c %y "$PIN/strata-engine")"
+  echo "- helper: strata-expert-helper-patient = $HELPER (the LIVE prod helper: stage 3 changes no helper code), sha256 $HSHA, $(stat -c %s "$PIN/strata-expert-helper-patient") B"
   echo "- source: $(git -C "$REPO" rev-parse --abbrev-ref HEAD) @ $(git -C "$REPO" rev-parse --short HEAD)"
   echo "- build options: STRATA_HIP_GFX906=$GFX CMAKE_HIP_ARCHITECTURES=$ARCH CMAKE_HIP_COMPILER=$HCC"
   echo "  CMAKE_PREFIX_PATH=$PREFIX STRATA_ENABLE_DFLASH2=$DF2 STRATA_HAVE_DFLASH2=$DF2H"
@@ -77,7 +84,7 @@ PIN_ENV=$(python3 -c "import json,sys; sys.path.insert(0,'$REPO/bench/ab-v0210/r
   echo '  ```'
   echo "- pin default env (what the pin boots with; the engine's compiled defaults stay OFF): $PIN_ENV"
   echo "- arms: bench/ab-v0210/rpcprof/ab9_mkarms3.py writes them from the LIVE prod config; the boot config for"
-  echo "  this pin is `ab9_mkarms3.py --runtime pin --out <cfg> --elog <log>` (or --runtime s0..s5 for a named row)."
+  echo "  this pin is: ab9_mkarms3.py --runtime pin --out <cfg> --elog <log> (or --runtime s0..s6 for a named row)."
 } > "$PIN/README.md"
 
 ( cd "$REPO" && sha256sum "run/$(basename "$PIN")/strata-engine" "run/$(basename "$PIN")/strata-expert-helper-patient" ) > "$PIN/SHA256SUMS"
