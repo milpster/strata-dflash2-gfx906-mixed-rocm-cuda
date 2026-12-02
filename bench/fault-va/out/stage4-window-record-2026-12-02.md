@@ -4,23 +4,27 @@ Window 21:11-23:06 local (the operator's GPU go ~21:02), prod-down, parent-run. 
 harness (diag_boot / diag_leg / diag_stop, bench/fault-va/out/diagnostic-2026-11-28/), one boot per arm,
 one leg per shape, champion sampling (temperature 1.0 / top_k 20 / min_p 0 / repetition_penalty 1.0), cap
 1024. Every arm served on :8009. This record was written CPU/disk-only: no boot, no GPU work, :8009 not
-contacted, run/ not changed.
+contacted, run/ not changed. Oracle round 17 reviewed this record; its 9 blocking findings and 16 NICEs are
+folded below, and the operator's three rulings replace the earlier recommendation list in section 10.
 
-**Readout in one line: --pipeline-windows 2 stalls decode on this pin in every configuration tried (5/5),
-so the F3 number (A0b-vs-A1) and the design-target check (A0b-vs-A2) are both unmeasurable; the same pin
-without the flag decodes cleanly at 35.3-40.4 tok/s, and the gfx906 parity guard passes bitwise.**
+**Readout in one line: --pipeline-windows 2 stalls decode on this pin in every configuration tried (5/5
+stalls, all on the tg120k first leg - the token count freezes and no token follows), so the F3 comparison
+(A0b-vs-A1) and the design-target check (A0b-vs-A2) cannot be measured; the same pin without the flag
+decodes cleanly at 35.3-40.4 tok/s, and the gfx906 parity guard passes bitwise (the parent's console
+result; no on-disk artifact yet).**
 
 ## 0. The short readout
 
 | question | answer | where |
 |---|---|---|
-| does the feature arm run? | **No.** a0b stalled twice: 244 thinking tokens then a monotonic decay, and 29 tokens on the respawn | pair logs 212941 / 214201 |
-| is it the feature or the tuple? | **The feature.** The same pin + same MTP tuple + same sockets without --pipeline-windows (a1) is clean on all five legs | a1 leg records |
-| is it placement / channels / helper / VRAM? | **No.** a0 (last-card drafter), a3 (one channel), a2 (helper tier detached) all stall; a1 is clean with the *least* free VRAM | elogs, section 3.3 |
-| the F3 number | **Does not exist.** a0b produced no completed leg; a0b-vs-a1 cannot be read | section 3.4 |
-| the +10% claim | **Unreachable by construction** (F3 doc) and untestable this window | section 3.4 |
-| the parity guard (castagna A/B precondition) | **PASS, bitwise, exit 0** on gfx906; the CUDA build carries sm_89 only, so the 3080 laptop run is an arch mismatch, not a parity failure | section 5 |
+| does the feature arm run? | **No.** a0b stalled twice: the token count froze at 244 and again at 29 | pair logs 212941 / 214201 |
+| is it the feature or the tuple? | **The feature.** a0 (a1's drafter placement plus the flag) stalls; a1 is clean on all five legs | section 3.2 |
+| is it placement / channels / helper / VRAM? | **No.** a0 (last-card drafter), a3 (one channel), a2 (helper tier detached) all stall; the clean a1 hit **0 MiB** of VRAM free during a window capture and still decoded | elogs, section 3.2 |
+| the F3 number | **Cannot be measured.** a0b produced no completed leg | section 3.4 |
+| the +10% gate | **The gate values sit 7-16% above a1's best per-shape rate, and the windows-2 tuple cannot measure them** (not an MTP-is-half-rate story) | section 3.4 |
+| the parity guard (castagna A/B precondition) | **PASS, bitwise, exit 0** on gfx906 - the parent's console result only; no file on disk carries it; the tee'd re-run is D-AB's first step | sections 5, 10 |
 | close-out | prod restored on the champion pin (engine sha 6e2b48f4..., no mtp/pipeline-windows flags), healthy 23:06, sampler re-armed | section 9 |
+| defect | the windows-2 stall | D-DEFECT (section 10), investigation lane in flight |
 
 ## 1. The setup, cited
 
@@ -37,12 +41,13 @@ bench/ab-v0210/rpcprof/stage4_makepin.sh):
 
 The harness **bench/fault-va/out/diagnostic-2026-11-28/**: diag_boot starts a 1 Hz sysfs sampler per key
 (the sampler-*.console files, ~1 s mono deltas), and **clears the conversation cache at every boot**
-(`rm -f "$CACHE"/*.sess`, diag_boot.sh:105). The cache-cold effect this creates is named in section 8: no
-arm inherits another arm's cached prefix, and each arm's first leg (the tg120k leg every time, ctx 663838)
-pays a cold conversation cache.
+(rm -f "$CACHE"/*.sess, diag_boot.sh:105). The cache-cold effect this creates is named in section 8: no arm
+inherits another arm's cached prefix, and each arm's first leg (the tg120k leg every time) pays a cold
+conversation cache. The "ctx 663838" the leg records carry is the tg120k prompt's **byte count** (a
+~120k-token text, 119,919 tokens as the server prints it), not a context length.
 
 The six configs **bench/fault-va/out/helper-stage4-window-20261202/configs/stage4-<arm>.json**, generated
-by ab9_mkarms4.py `--boot`; their sha256s match the values recorded in each boot's env file:
+by ab9_mkarms4.py --boot; their sha256s match the values recorded in each boot's env file:
 
 | arm | config sha256 (boot-recorded) | delta against the champion tuple |
 |---|---|---|
@@ -64,80 +69,96 @@ pin sha: **all six PASS, exit 0** (section 4). Authority: **bench/fault-va/out/s
 
 ## 2. The boot-1 failure and its fix - a named event
 
-The generator's `--boot` repoint wrote the **worktree** socket paths
+The generator's --boot repoint wrote the **worktree** socket paths
 (/mnt/srcds/Strata-wt-helper-ipc/run/trial-spill40.sock) while sep-trial-launcher.sh's helper listens under
-the **main** tree: the launcher resolves `ROOT=${STRATA_PROD_TREE:-/mnt/srcds/Strata}` and binds
-`$ROOT/run/trial-spill40.sock` (sep-trial-launcher.sh:37, 61-62). The engine reads the path from the config;
+the **main** tree: the launcher resolves ROOT=${STRATA_PROD_TREE:-/mnt/srcds/Strata} and binds
+$ROOT/run/trial-spill40.sock (sep-trial-launcher.sh:37, 61-62). The engine reads the path from the config;
 the helper listens where its launcher put it. They cannot meet.
 
 What the evidence shows (not a footnote - the first hour of the window):
 
 | item | count / value | source |
 |---|---|---|
-| generations lost to the loop | **14** (generation 1 at 21:11:50 through generation 14 at 21:27:08) | boot-STAGE4-A0B.console: 14 `engine helper degraded` lines |
-| the failure line | `expert-helper: connect to /mnt/srcds/Strata-wt-helper-ipc/run/trial-spill40.sock failed: helper connect failed (start the helper before the engine; the CPU path stays in use)` | stage4-a0b-engine.log, 14 occurrences, all the worktree path |
+| generations lost to the loop | **14** (generation 1 at 21:11:50 through generation 14 at 21:27:08) | boot-STAGE4-A0B.console: 14 "engine helper degraded" lines |
+| the failure line | "expert-helper: connect to /mnt/srcds/Strata-wt-helper-ipc/run/trial-spill40.sock failed: helper connect failed (start the helper before the engine; the CPU path stays in use)" | stage4-a0b-engine.log, 14 occurrences, all the worktree path |
 | a 15th boot | 21:28:28, cut off during weight load when the fix was applied | stage4-a0b-engine.log:881 |
-| first attached boot | 21:29:44 engine start; identity `gen: 1 state: attached` at 21:31:01 | STAGE4-A0B-identity.txt |
+| first attached boot | 21:29:44 engine start; identity "gen: 1 state: attached" at 21:31:01 | STAGE4-A0B-identity.txt |
 
 (The window brief said 13 generations; the boot console and the elog both carry 14.)
 
 **Fixed twice over.** (1) The parent patched the five socket-bearing configs by hand. (2) The generator fix
-landed @ **bbab2eb85c** on helper-ipc-diet: `LAUNCHER_TREE = pathlib.Path(os.environ.get("STRATA_PROD_TREE",
-"/mnt/srcds/Strata"))` - the same root and the same override the launcher uses - so `--boot` now writes the
+landed @ **bbab2eb85c** on helper-ipc-diet: LAUNCHER_TREE = pathlib.Path(os.environ.get("STRATA_PROD_TREE",
+"/mnt/srcds/Strata")) - the same root and the same override the launcher uses - so --boot now writes the
 main-tree sockets. The regenerated config is byte-identical to the patched one (both carry the sha256s in
 the table above). The cost of the incident: ~18 minutes of the window, 14 engine loads, and the helper fill
 re-run on each generation.
 
 ## 3. The headline: --pipeline-windows 2 stalls decode (5/5)
 
-Every windows-2 configuration stalled. Five stalls over four arms (a0b twice, by respawn):
+Every windows-2 configuration stalled, and every stall was on its **tg120k first leg** (the 119,919-token
+prompt). What the logs show is a **freeze, not a slowdown**: the token count stops and no token follows it.
+The server's printed tok/s is a cumulative average measured from the request's first token, so it decays
+arithmetically after the freeze while the actual post-freeze rate is zero. The arithmetic below reproduces
+the printed final averages from the frozen count over the elapsed decode time - which is what identifies a
+freeze rather than a decay.
 
-| arm | configuration | what the server printed | outcome |
-|---|---|---|---|
-| **a0b** run 1 | windows 2, helper 2 channels, drafter on the FIRST card | 244 thinking tokens; 36.4 tok/s at 217 s, then 13.9 at 230 s and a monotonic decay to 0.8 tok/s at 511 s | server's own stop path ran (lifeline request_stop -> KeyboardInterrupt, `[strata] stopped`); driver RemoteDisconnected; leg window 1796243596..1796244118 = **522 s** |
-| **a0b** run 2 (respawn) | same | 29 tokens; 20.3 tok/s at 343 s, 2.4 at 355 s, decay to 0.1 tok/s | `the engine said nothing for 300 s during the request; the server ended the engine`; `done: 29 tokens in 645 s (0.1 tok/s)`; driver HTTP 503 |
-| **a2** | windows 2, helper tier NOT attached | 31 tokens; 22.8 tok/s at 216 s, 2.7 at 226 s, decay to 0.1 tok/s | server ended the engine (300 s silence); `done: 31 tokens in 516 s (0.1 tok/s)`; driver 503 |
-| **a0** | windows 2, drafter on the LAST card | 35 tokens at 36.7 tok/s at 212 s; 46 at 222 s (4.1 tok/s); decay to 0.2 tok/s | server ended the engine; `done: 46 tokens in 512 s (0.2 tok/s)`; driver 503 |
-| **a3** | windows 2, ONE helper channel | 35 tokens at 34.0 tok/s at 209 s; 81 at 210 s (39.5 tok/s); 114 at 221 s (9.0 tok/s); decay to 0.4 tok/s | server ended the engine; `done: 114 tokens in 511 s (0.4 tok/s)`; driver 503 |
+| arm | configuration | tokens (frozen by) | the printed average, decaying | elapsed to the wall | outcome |
+|---|---|---|---|---|---|
+| **a0b** run 1 | windows 2, helper 2 channels, drafter on the FIRST card | **244** (between 220 s and 230 s) | 13.9 at 230 s, 8.8 at 240 s, 0.8 at 511 s; 244/(511-212.9) = 0.82 | 522 s (leg window 1796243596..1796244118) | an interrupt reached the server's lifeline handler (lifeline.py:327 -> KeyboardInterrupt -> "[strata] stopped"); driver RemoteDisconnected |
+| **a0b** run 2 (respawn) | same | **29** (by 345 s) | 2.4 at 355 s, 0.1 at 645 s; 29/(645-343) = 0.096 | 645 s | "the engine said nothing for 300 s during the request; the server ended the engine"; "done: 29 tokens in 645 s (0.1 tok/s)"; driver HTTP 503 |
+| **a2** | windows 2, helper tier NOT attached | **31** (by 226 s) | 2.7 at 226 s, 0.1 at 506 s; 31/(506-215) = 0.11 | 516 s | server ended the engine (300 s silence); "done: 31 tokens in 516 s (0.1 tok/s)"; driver 503 |
+| **a0** | windows 2, drafter on the LAST card | **46** (by 222 s) | 4.1 at 222 s, 0.2 at 502 s; 46/(502-211) = 0.16 | 512 s | server ended the engine; "done: 46 tokens in 512 s (0.2 tok/s)"; driver 503 |
+| **a3** | windows 2, ONE helper channel | **114** (by 221 s) | 9.0 at 221 s, 0.4 at 501 s; 114/(501-208) = 0.39 | 511 s | server ended the engine; "done: 114 tokens in 511 s (0.4 tok/s)"; driver 503 |
 
-Sources: the pair logs (the thinking/reading lines live there, never in the elogs - the elogs carry engine
+Sources: the pair logs (the reading / thinking lines live there, never in the elogs - the elogs carry engine
 stderr; the decode tps lines go to the server console) and the driver failure outputs. The a0b run-1 driver
-window is from a0b-legchain.log; the others are the server's own `done:` lines and the driver's 503
-tracebacks.
+window is from a0b-legchain.log; the others are the server's own "done:" lines and the driver's 503
+tracebacks. The freeze times are read off the last two thinking lines of each request.
 
 ### 3.1 The common stall signature
 
-- The monotonic tok/s decay-to-halt begins in the first ~30-250 thinking tokens and never recovers.
-- The engine goes **silent**: no engine-side error in any elog. In the a0b elog all 54 matches for
-  error/failed/abort/assert are the `upload no error, sync no error` verify lines plus the 14 pre-fix
-  `helper connect failed` lines; a2/a0/a3 have 20 each, all the verify lines. The a0b elog's last lines at
-  teardown are the two `channel closed after 0 requests` notices.
-- The engine process is alive but frozen: a0b-gen2-stallwatch.log records `STALL-599s: /proc mtime frozen`
+- **No token after the freeze** (244 / 29 / 31 / 46 / 114), and the printed average decays from there; the
+  post-freeze rate is **zero**. No engine-side error appears in any elog: in the a0b elog all 54 matches for
+  error/failed/abort/assert are the "upload no error, sync no error" verify lines plus the 14 pre-fix
+  "helper connect failed" lines; a2/a0/a3 have 20 each, all the verify lines.
+- The engine process is alive but frozen: a0b-gen2-stallwatch.log records "STALL-599s: /proc mtime frozen"
   for the respawned generation.
-- The helper is **not** the failing side: it served continuously (a0b 3,992 windows / 240 prompt rows; a0
-  762 / 240; a3 1,691 / 240; a1 70,465 / 870) and reported no error. At teardown a0b's and a1's helper log
-  end in `SIGTERM/SIGINT during the begin-wait`; a0's and a3's end in `helper channel closed; exiting` -
-  in both cases it was waiting on the engine, not the other way round.
-- Prefill is healthy on every stalled arm: the 119,919-token read completed at 208-215 s (arithmetic:
-  ~558-577 tok/s) and the first thinking line follows immediately.
-- The pair supervisor respawns the pair on the engine death (boot consoles: `generation 1: engine exited;
-  restart/refill in 2s` for a0b 21:42:01, a2 22:31:58, a0 22:43:42, a3 22:55:10).
+- The helper is **not** the failing side: it served continuously and reported no error. Per generation: a0b
+  run 1 served 3,992 windows / 240 prompt rows and ended in "SIGTERM/SIGINT during the begin-wait"; a0b
+  run 2 has its **own** helper log (480 windows) and ended in "helper channel closed; exiting"; a0 762 / 240
+  "channel closed"; a3 1,691 / 240 mixed; a1 70,465 / 870 begin-wait.
+- The server-side order on the 300-s path: the engine is silent -> the server ends the engine -> the
+  channel closes -> the helper exits. The supervisor names the peer it observed first, so its line reads
+  "generation 1: engine exited" for a0b and a2 but "generation 1: helper exited" for a0 and a3 (boot
+  consoles, boot-STAGE4-{A0B,A2,A0,A3}.console). The boot consoles carry no timestamps; the times quoted as
+  boots elsewhere in this record are **respawn boot stamps** (the pair-log filenames 214201 / 223158 /
+  224342 / 225510), not death times.
+- Prefill was healthy on the stall arms - the last "reading the prompt" line and the first thinking line:
+  **a0b r1 213 s -> 214 s, a0b r2 342 s -> 343 s, a2 215 s -> 216 s, a0 211 s -> 212 s, a3 208 s -> 209 s**.
+  a1's first leg printed its last reading line at 211 s and its first thinking line at **239 s** - the
+  **slowest first leg to first token** of the set - and still decoded.
+- Every arm, including clean a1, prints the #2065 warning ("only 378 MiB of VRAM free at the start of this
+  request (below 512 MiB): ... decode falls to a few tok/s and a window may never finish"; a1's reads
+  284 MiB), so the warning is **non-discriminating** in this window.
 
 ### 3.2 The isolation
 
-| variable changed | arm | result |
+| variable changed | arm pair | result |
 |---|---|---|
-| the flag itself (same pin, same MTP tuple, same sockets, same boot recipe) | a1, no --pipeline-windows | **clean** (section 3.3) |
-| drafter placement (first vs last card) | a0b vs a0 | both stall |
+| **the flag, at equal drafter placement** | **a0 (last-card drafter + windows) vs a1 (last-card drafter, no flag)** - they differ only in --pipeline-windows | **a0 stalls; a1 is clean.** This is the single-variable pair |
+| drafter placement (first vs last card) | a0b vs a0 (both windows) | both stall |
 | channel count (2 vs 1) | a0b vs a3 | both stall |
 | helper tier attached vs detached | a0b vs a2 | both stall |
-| VRAM headroom | a1 (the clean arm) had the **least** free VRAM: CUDA1 142 MiB free with everything loaded, 73 MiB at a request start | clean at 35.3-40.4 tok/s |
+| VRAM headroom | a1 (clean) hit **0 MiB of VRAM free** during the 4-token window capture (a1 elog:376, and again at :380) and still decoded at 35.3-40.4 tok/s | not the cause |
 
-The feature is the killer. The engine, the pin, the tuple, the drafter and the helper all work in a1.
+a1 is **not** a single-variable control against a0b as such: it differs in two things (the flag and the
+drafter's placement - a1's CUDA1 cache holds 5,485 slots / 10.89 GiB against a0b's 5,822 / 11.56, because
+without the flag the drafter sits on the last card). The inference survives through **a0**: a0 is the
+windows arm at a1's placement, and it stalls. The flag is therefore sufficient on its own.
 
 ### 3.3 The clean comparator: a1 (same pin, MTP tuple, no --pipeline-windows)
 
-| leg | walls s (req 1 / req 2) | total s | decode tok/s (req 1 / req 2) | tokens (req 1 / req 2) |
+| leg | walls s (req 1 / req 2) | total s | decode tok/s, server decode-phase (req 1 / req 2) | tokens (req 1 / req 2) |
 |---|---|---|---|---|
 | tg120k | 268.607 / 16.978 | 285.593 | 39.6 / 36.3 | 661 / 504 |
 | tg200k | 199.537 / 23.816 | 223.357 | 35.3 / 36.5 | 633 / 694 |
@@ -145,9 +166,11 @@ The feature is the killer. The engine, the pin, the tuple, the drafter and the h
 | pp58k | 143.246 / 16.201 | 159.449 | 36.6 / 40.4 | 581 / 566 |
 | tg120k repeat (A1-B) | 251.839 / 36.439 | 288.290 | 36.8 / 40.1 | 936 / 883 |
 
-Walls and totals from the leg records; decode rates from the server's `done:` lines in the a1 pair log
-(peak thinking rate seen: 42.6 tok/s). The pair stayed at generation 1 for all five legs (one boot,
-21:59:35; identity attached 22:00:45).
+Walls and totals from the leg records; rates from the server's "done:" lines, which are the **decode-phase
+rate** (tokens over decode time, prefill excluded - e.g. "661 tokens in 269 s (39.6 tok/s)" prints the leg
+wall 269 s, but 39.6 is the decode phase's rate, not 661/269). The thinking-budget lines ("N of budget
+512") span **26.2-47.1 tok/s, n=107, median 38.0**; the four post-budget transition lines dip to 21.5-23.5.
+The pair stayed at generation 1 for all five legs (one boot, 21:59:35; identity attached 22:00:45).
 
 Per-leg memory, the driver's mem block (MiB):
 
@@ -162,22 +185,30 @@ Per-leg memory, the driver's mem block (MiB):
 card2/card3 are the two Radeon VII, nvidia0 is the 3080 (7,143 MiB = the helper fill), card4 is a third
 device the driver samples (373 MiB, constant). These are the only complete leg records in the window.
 
-### 3.4 The F3 readout: there is no number
+### 3.4 The F3 readout: there is no number, and the gate framing changes
 
-- **a0b-vs-a1 (the F3 number) cannot be measured**: a0b never completed a leg. Its two attempts produced
-  244 and 29 tokens before the wall.
+- **a0b-vs-a1 (the F3 number) cannot be measured**: a0b never completed a leg. Its two attempts froze at
+  244 and 29 tokens.
 - **a0b-vs-a2 (the design target) cannot be measured** either: a2 stalled on its only leg.
-- **The +10% gate is unreachable by construction** (F3 doc: the gate's denominator is the champion's dflash
-  rows, 42.3 / 35.6 tok/s, on a different drafter; MTP is ~half the dflash rate). This window adds the
-  second, harder fact: on this pin the windows arm does not decode at all.
+- **The "MTP is ~half the dflash rate" premise is stale.** It came from the F3 doc's 2026-10-24 one-shot
+  (MTP 13.16 vs dflash 25.35 tok/s). This window's a1 measures **39.6 / 36.3 tok/s (tg120k)** and
+  **35.3 / 36.5 (tg200k)** against the champion's dflash rows **42.3 / 35.6** (F3 doc:118) - near parity,
+  not half.
+- **The gate values sit 7-16% above a1's best per-shape rate, and the windows-2 tuple cannot measure
+  them.** The gates are 46.5 (tg120k) and 39.2 (tg200k) (F3 doc:118). Against a1's best per-shape
+  done-rate - 40.1 (tg120k repeat) and 36.5 (tg200k) - they sit **16.0%** and **7.4%** above (arithmetic;
+  against tg120k's 39.6 it is 17.4%). "The windows-2 tuple cannot measure the gate" therefore means *the
+  windows-2 tuple cannot produce a decode number at all*, not that the tuple is half-rate. A merged windows
+  tuple might close a 7-16% gap; here it produced **zero tokens after the freeze**.
 - What a1 does establish: on the same pin and tuple, the feature-off form decodes at **35.3-40.4 tok/s**
-  across 120k-200k context and five legs. Any future windows-2 leg must beat that on the same pin; the
-  observed 0.1-0.4 tok/s is 88x-400x below that.
+  across 120k-200k context. Compare the windows arms against that: their post-freeze rate is **zero**, and
+  zero is not a rate to be placed on a percentage scale against 36-40 tok/s - the arms produced no decode
+  throughput after the freeze at all.
 
 ## 4. What the arms' own words say (checker)
 
-Re-run read-only for this record (`stage4_check_expect.py <arm> --console <arm>-engine.log --helper
-<helper.log> --engine-sha 3a29ea6e...`): **six PASS, exit 0.**
+Re-run read-only for this record (stage4_check_expect.py <arm> --console <arm>-engine.log --helper
+<helper.log> --engine-sha 3a29ea6e...): **six PASS, exit 0.**
 
 | arm | the lines that prove the arm | verdict |
 |---|---|---|
@@ -186,33 +217,36 @@ Re-run read-only for this record (`stage4_check_expect.py <arm> --console <arm>-
 | a2 | SERVE (67), MTP_LOAD, both helper listen lines; no ARMED (correct: no socket), no placement note | PASS |
 | a0 | ARMED, SERVE, MTP_LOAD, **placement note** (line 19), helper lines | PASS |
 | a3 | ARMED, SERVE, MTP_LOAD, **one-channel warning** (line 11), helper lines | PASS |
-| p0 | **the refusal** `--expert-helper-socket: --pipeline-windows>=2 is excluded (two decode stages, one channel)` (line 10), no ARMED/SERVE/warning/note | PASS |
+| p0 | **the refusal** "--expert-helper-socket: --pipeline-windows>=2 is excluded (two decode stages, one channel)" (line 10), no ARMED/SERVE/warning/note | PASS |
 
-p0's exit 2 is the engine's, recorded in the pair log: `the engine process ended: exit code 2` + EngineDied
+p0's exit 2 is the engine's, recorded in the pair log: "the engine process ended: exit code 2" + EngineDied
 in prod-...-20261202-225654-3006988.log, and the refusal repeats every generation (the supervisor respawns
 the pair on any peer death - the loop was stopped by diag_stop.sh, by design). No serial-fallback line
 appears on any arm: the feature never silently degraded to serial; it armed and then stalled.
 
 ## 5. The parity guard (the castagna A/B precondition)
 
-Run in this window on **GPU0 (gfx906)**, LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib,
-HSA_OVERRIDE_GFX_VERSION=9.0.6, binary build-cast-native-906/native_moe_decode_parity:
+**Result: PASS, bitwise, exit 0** on GPU0 (gfx906), LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib,
+HSA_OVERRIDE_GFX_VERSION=9.0.6, binary build-cast-native-906/native_moe_decode_parity.
 
-| property | result |
+**Provenance, stated plainly: this is the parent's console output only. No file on disk carries the guard's
+run output.** (/tmp/opencode/b-hip-parity.log is the build log of iq_moe_decode_parity in a build-cast-hip
+tree - zero occurrences of "native_moe_decode_parity" - and is not this guard's result.) D-AB makes the
+re-run, with its output teed to a file, the first step of the A/B window.
+
+| property | value |
 |---|---|
-| verdict | **PASS, bitwise, exit 0** |
-| coverage | every lpr / rg / grid_stride / gy combination x the shape set (IQ2_S/IQ3_XXS gate-up against IQ4_NL/Q2_0 down, plus IQ3_S and IQ4_XS; group shapes 24x1, 12x4, and the mixed short-chunk pattern) |
-| contract | every buffer (gate, up, h, hq, out) `memcmp`-identical: `every delta bitwise the release` |
+| what it does | one native_expert_grouped call per arm, every gate set through native_moe_set; the release run has every gate unset |
+| what is compared | the scratch's gate, up, h, hq and the out tensor, memcmp per float, plus hq bytes |
+| contract | bitwise on every buffer - the result string is "every delta bitwise the release" |
+| arms | **10 enumerated arms** (native_moe_decode_parity.cpp:247-256): lpr=1, lpr=2, rg=4, rg=8, grid_stride, grid_stride gy=1, grid_stride gy=2, lpr=1+rg=4+grid_stride, lpr=2+rg=8+grid_stride, all on - each over the shape set (IQ2_S/IQ3_XXS gate-up against IQ4_NL/Q2_0 down, plus IQ3_S and IQ4_XS; group shapes 24x1, 12x4, and the mixed short-chunk pattern) |
 
-The run itself was parent-run in this window; its output is not in the tree (the guard's build log is
-/tmp/opencode/b-hip-parity.log). The coverage row is the guard's design table from the rescope lane report
-(section 3-4); the binary's arch set was re-checked for this record with `cuobjdump`.
-
-The CUDA-side attempt on this box's 3080 **Laptop** GPU failed with `no kernel image is available`. That is
-an **arch mismatch, not a parity failure**: the guard binary carries only `sm_89`
-(`cuobjdump --list-elf build-cast-native-cuda/native_moe_decode_parity` -> `native_moe_decode_parity.1.sm_89.cubin`),
+The CUDA-side attempt on this box's 3080 **Laptop** GPU failed with "no kernel image is available". That is
+an **arch mismatch, not a parity failure**: the guard binary carries only sm_89
+(cuobjdump --list-elf build-cast-native-cuda/native_moe_decode_parity -> native_moe_decode_parity.1.sm_89.cubin),
 while the 3080 Laptop is sm_86. Name it as a build-env follow-up (add sm_86 to the CUDA guard target); it has
-no bearing on the gfx906 A/B gate, which is what the castagna arms run on.
+no bearing on the gfx906 A/B gate, which is what the castagna arms run on. The arch check above was run for
+this record and is the only guard-related fact with an on-disk witness.
 
 ## 6. The P5 TTFT baseline (by reference)
 
@@ -220,39 +254,43 @@ The window took the P5 baseline before the teardown: **bench/fault-va/out/p5-ttf
 @ 3fab6ee7ef - the champion's inter-turn TTFT is **mean 5.8525 s** (5.479-6.409, n=6, one boot, one
 binary), the >=1% keep-gate is below the metric's resolution at any affordable n, and the record
 **recommends parking** the merge-first residual; it also names the **3.37 s arm-level (binary/tree) gap** on
-an identical cached-prefix turn as the TTFT prize. That record's tables stand; this one does not repeat them.
+an identical cached-prefix turn as the TTFT prize. The operator has ruled: parked, with a localization lane
+for the gap (D-P5). That record's tables stand; this one does not repeat them.
 
 ## 7. Memory cost (named per the plan, verified against the boot lines)
 
 | item | plan budget (stage4-arm-notes.md) | what the elogs show |
 |---|---|---|
-| second verifier + GDN snapshots, per stage card | 160 MiB + 96 MiB = 256 MiB | `--pipeline-windows 2: 303 MiB of CUDA0 kept out of the expert cache (the second verifier, the GDN snapshots)` on a0b, a2, a0, a3 |
-| the drafter | 1000 MiB (kDrafterMib), first card on a0b/a2/a3/p0, last card on a0/a1 | `strata mtp: draft layer loaded, 837 MiB of VRAM (experts 675, dense 111)` on every non-p0 arm (835 MiB on a1) |
-| the draft head | not priced in the plan | `strata mtp: draft head over 106299 tokens (212.9 MiB)` on a0b, a2, a0, a3, a1 |
+| second verifier + GDN snapshots, per stage card | 160 MiB + 96 MiB = 256 MiB | "303 MiB of CUDA0 kept out of the expert cache (the second verifier, the GDN snapshots)" on a0b, a2, a0, a3 - **303 observed vs 256 planned, +47 MiB / +18%** |
+| the drafter | 1000 MiB (kDrafterMib), first card on a0b/a2/a3/p0, last card on a0/a1 | "strata mtp: draft layer loaded, 837 MiB of VRAM (experts 675, dense 111)" on every non-p0 arm (835 MiB on a1) |
+| the draft head | not priced in the plan | "strata mtp: draft head over 106299 tokens (212.9 MiB)" on a0b, a2, a0, a3, a1 |
 | placement, as printed | first vs last card | a0 prints the placement note (drafter off the first card); a0b/a2/a3 do not |
-| the window terms' cost on the first card | - | a1 (no window terms): 11.14 GiB free -> 4291 cache slots; a0b: 10.31 GiB free (+220 MiB draft head) -> 3751 slots, before the cold fill |
+| the window terms' cost on the first card | - | a1 (no window terms): CUDA1 5,485 slots / 10.89 GiB; a0b: 5,822 slots / 11.56 GiB, before the cold fill |
 
 A speed claim is never reported apart from its memory cost; here there is no speed claim to attach - the
 stall arms have **no leg records at all** (the legs never completed), so their numbers are the thinking-line
-decays above, not driver leg records. The a1 memory rows are in section 3.3.
+freezes above, not driver leg records. The a1 memory rows are in section 3.3.
 
 One correction to the arm plan: the plan said a2 "still runs the helper PROCESS ... the 3080 keeps its
-fill". The evidence says otherwise for a2: its helper log is 712 B (listen lines, `engine connected (peer
-uid -1)`, SIGTERM, `0 windows served, 0 prompt row requests`) with **no fill preflight and no fill lines**,
-and a2's identity record has no fill lines either. So a2 was windows-2 without the helper tier *and*
-without the 3080's fill; its stall is not explained by the 3080 at all.
+fill". The helper log says otherwise (712 B: listen lines, "engine connected (peer uid -1)", SIGTERM, "0
+windows served, 0 prompt row requests", no fill lines). But a2's **engine** log carries the substance: the
+same **15.64 GiB local fill** (13,733 streamed, 8,528 filled, "**0 helper-resident excluded**" - against
+3,606 excluded on a0b and on a3). So a2 ran with the same local cache and **zero rows from the 3080** -
+which is what makes the a2 isolation strong: its stall cannot be the helper tier, because the tier
+contributed nothing.
 
 ## 8. Confounds and limits
 
 | item | what the evidence shows |
 |---|---|
-| venue | **the game was DOWN the whole window** - this is not the game-coexistence venue. The arms were meant to coexist with the helper windows; the helper-attached vs detached verdicts stand, the coexistence verdict does not |
-| swap residue | the P5 record (21:08, immediately before this window) names **5.07-5.32 GiB of swap in use as residue from earlier windows**; the a1 leg records show max_swap_used **2608-2612 MiB** during the legs, i.e. swap was falling through the window. The window brief's 5.1-5.3 GiB start figure is carried from the P5 record, not re-measured here |
-| load | per-boot 1-minute loadavg **5.92 -> 2.37** across the window (table below); the brief's "~0.9" is not in the boot records |
+| venue | **the game was DOWN the whole window** - this is not the game-coexistence venue. Pointer: the operator's window brief (the go at ~21:02 said game down) and the P5 baseline's regime row (21:08, immediately before); no in-window artifact records the game's state (the samplers watch the two Radeon VII cards' sysfs only, not the iGPU the game runs on) |
+| shape coverage | **every stall was the tg120k first leg**; no windows arm ever ran pp58k, dec144k or tg200k. a0b's legs 2-5 produced no data and none of them stalled on a decode: two died on argparse (--engine-pid: invalid int value: 'null' -> the usage dump, STAGE4-A0B-tg200k.json / STAGE4-A0B-dec144k.json, 739 B each; a0b-legchain.log) and two on **Connection refused** (no server listening while the pair was down, STAGE4-A0B-pp58k.json / STAGE4-A0B-B-tg120k.json). **The cheapest discriminating next measurement is pp58k on a windows arm**: a short, cold read that a stalled engine can still finish if the defect is context-length- or window-count-dependent |
+| swap residue | the P5 record (21:08, immediately before this window) names **5.07-5.32 GiB of swap in use as residue from earlier windows**; the a1 leg records show max_swap_used **2,608-2,612 MiB** during the legs, i.e. swap was falling through the window. The window brief's 5.1-5.3 GiB start figure is carried from the P5 record, not re-measured here |
+| load | per-boot 1-minute loadavg **spans 2.37-5.92 across the arms** (a0b booted at 3.30, a1 at 5.92, a3 at 2.37) - a spread across arms, not a falling trend; the brief's "~0.9" is not in the boot records |
 | n | **one boot per arm**; a0b has two legs by respawn. One leg per shape; a1 is the only complete set |
-| stall-arm numbers | no leg records - the thinking-line decays from the pair logs (section 3) |
-| cache | the conversation cache is cleared per boot (diag_boot.sh:105), so every arm's first leg is cold; the tg120k leg was first every time (ctx 663838), so the shapes are like-for-like |
-| brief corrections carried | the boot loop was 14 generations, not 13; a2 **does** print the CUDA1 448-MiB LOW line (its elog line 76) and the 12.25 GiB CUDA1 free figure is the pre-fill line every a0b/a2/a3 boot prints, not an a2-specific fact; the VRAM-exhaustion theory dies instead on a1, the clean arm, at 142 MiB free on CUDA1 |
+| stall-arm numbers | no leg records - the thinking-line freezes from the pair logs (section 3) |
+| cache | the conversation cache is cleared per boot (diag_boot.sh:105), so every arm's first leg is cold; the tg120k leg was first every time, so the shapes are like-for-like |
+| brief corrections carried | the boot loop was 14 generations, not 13; a2 **does** print the CUDA1 448-MiB LOW line (its elog line 76) and the 12.25 GiB CUDA1 free figure is the pre-fill line every a0b/a2/a3 boot prints; the VRAM-exhaustion theory dies instead on a1, the clean arm, at 0 MiB free during a capture |
 
 Per-boot confounds as diag_boot recorded them (all six: uptime since 2026-12-02 01:24:01, kernel
 7.3.6-x64v3-xanmod1, cards in manual dpm at 700/808 MHz before load):
@@ -270,35 +308,47 @@ Per-boot confounds as diag_boot recorded them (all six: uptime since 2026-12-02 
 
 | item | verified value | source |
 |---|---|---|
-| prod restore | 23:06:00, launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh with STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261202-pipe.json | logs/prod-...-20261202-230600-3610331.log; launcher env (/proc/3610331/environ) |
+| prod restore | 23:06:00, launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh (the script exists in the tree) with STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261202-pipe.json | logs/prod-...-20261202-230600-3610331.log; launcher env (/proc/3610331/environ) |
 | health | ready on :8009, two probe requests 45.6 and 37.5 tok/s | same log |
 | engine identity | /proc/3612909/exe -> run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata, sha256 **6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c** (the champion pin) | readlink + sha256sum of /proc/3612909/exe |
 | flags | cmdline carries --dflash / --dflash-block 7; **no --mtp and no --pipeline-windows** (grep count 0) | /proc/3612909/cmdline |
-| supervisor | state `attached`, generation 1, engine_pid 3612909, stage_affinity applied (CPUs 3,5,7,9,11,13,15) | run/prod-swift15-f16kv-mixed-supervisor.json |
-| sampler | 1 Hz proc sampler running (pid 3770865, `run/stage1-proc-sampler.py --state-file run/prod-swift15-f16kv-mixed-supervisor.json --out run/samples/STAGE1.jsonl --interval 1`) | ps |
+| supervisor | state "attached", generation 1, engine_pid 3612909, stage_affinity applied (CPUs 3,5,7,9,11,13,15) | run/prod-swift15-f16kv-mixed-supervisor.json |
+| sampler | 1 Hz proc sampler running (pid 3770865, run/stage1-proc-sampler.py --state-file run/prod-swift15-f16kv-mixed-supervisor.json --out run/samples/STAGE1.jsonl --interval 1) | ps |
 
 The pin, the configs and the window logs are left in place as trial artifacts. Nothing was promoted.
 
-## 10. Operator decisions at close
+## 10. Operator decisions (ruled 2026-12-02, after the oracle round)
 
-1. **The P5 residual's fate** - the baseline record recommends parking the merge-first residual without
-   spending the A/B leg (the >=1% gate is below the metric's resolution at 5.85 s).
-2. **The castagna native A/B go** - the gfx906 parity guard passed bitwise, so the precondition is met.
-3. **The windows-2 stall now needs a defect investigation lane** before any re-run of this window. The
-   feature does not decode on this pin in any configuration; a re-run without a fix would only re-measure
-   the stall.
+Rulings received after the oracle round; they replace this record's earlier recommendation list. IDs follow
+the F3 doc's D-numbering convention.
+
+| id | decision | basis | status |
+|---|---|---|---|
+| **D-P5** | the P5 merge-first residual is **PARKED**; the ~3.5 s binary-level inter-turn TTFT gap gets a **localization lane** | bench/fault-va/out/p5-ttft-baseline-2026-12-02.md @ 3fab6ee7ef (mean 5.8525 s; the >=1% gate under the metric's resolution; the 3.37 s arm-level gap) | **RULED** - the lane is dispatched tonight; report in flight at bench/fault-va/out/p5-ttft-gap-localization-2026-12-02.md |
+| **D-AB** | the castagna native A/B window is a **GO** - the next GPU window, after the close-out push | the gfx906 parity guard PASSED bitwise (section 5); the precondition is met | **RULED** - first step of that window: **re-run the parity guard with the output teed to a file** |
+| **D-DEFECT** | the windows-2 stall gets a **defect investigation lane** before any re-run of this window | the 5/5 stall, placement/channel/helper-independent, feature-only (sections 3.1-3.2) | **RULED** - the lane is dispatched tonight; report in flight at bench/fault-va/out/windows2-stall-defect-investigation-2026-12-02.md |
+
+Carried, not ruled here: D1 (the MTP fetch + pack) was executed before the window
+(bench/fault-va/out/mtp-layer-fetch-record-2026-12-02.md @ 65ba091c99). D2 (the F3 gate rewrite) is settled
+in substance by the section 3.4 reframing (the gate values are 7-16% short, the windows-2 tuple cannot
+measure them); no separate ruling was issued.
+
+One engine-side defect is folded to D-DEFECT's scope: a1's elog lines 384/388/392 print
+"17592186044276 MiB of VRAM free" (an unsigned underflow) on three window-capture lines. It is not this
+record's error and it did not affect the a1 legs; it is an accounting bug for the defect lane.
 
 ## 11. Evidence map
 
 | what | where |
 |---|---|
 | driver failure outputs (a0b, a0b-R2, a2, a0, a3) | bench/fault-va/out/diagnostic-2026-11-28/logs/STAGE4-{A0B,A0B-R2,A2,A0,A3}-tg120k.json |
+| the four **harness** failures that explain the missing shapes | bench/fault-va/out/diagnostic-2026-11-28/logs/STAGE4-A0B-{tg200k,dec144k}.json (null --engine-pid usage dumps) and STAGE4-A0B-{pp58k,B-tg120k}.json (Connection refused); a0b-legchain.log |
 | a1 leg records (walls, shas, mem blocks) | bench/fault-va/out/diagnostic-2026-11-28/records/STAGE4-A1/*.json and records/STAGE4-A1-B/STAGE4-A1-B-tg120k.json (copies under logs/) |
-| pair logs (thinking / reading / done lines) | logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261202-{212941-1601758,214201-2425027,222141-672468,223329-1453585,224453-2209662,225654-3006988}.log (+ -helper.log twins) |
-| window engine elogs | bench/fault-va/out/helper-stage4-window-20261202/logs/stage4-{a0b,a1,a2,a0,a3,p0}-engine.log |
+| pair logs (reading / thinking / done lines) | logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261202-{212941-1601758,214201-2425027,222141-672468,223329-1453585,224453-2209662,225654-3006988,215935-3410855}.log (+ -helper.log twins) |
+| window engine elogs | bench/fault-va/out/helper-stage4-window-20261202/logs/stage4-{a0b,a1,a2,a0,a3,p0}-engine.log (a0b's appends across ~15 generations; its tail lines at :1816 belong to the last, request-free generation, not to the stall) |
 | boot consoles + envs | .../logs/boot-STAGE4-*.console and .env |
-| identity records | .../logs/STAGE4-*-identity.txt |
+| identity records | .../logs/STAGE4-{A0,A0B,A1,A2,A3}-identity.txt - five, not six: **p0 has none** (it never attached) |
 | samplers | .../logs/sampler-STAGE4-*.console |
 | the stall watch | .../logs/a0b-gen2-stallwatch.log; .../logs/a0b-legchain.log |
-| parity guard source + design | src/kernels/native_moe_decode_parity.cpp; bench/fault-va/out/castagna-native-p1-rescope-lane-report-2026-12-02.md (section 3-4) |
+| parity guard source + design | src/kernels/native_moe_decode_parity.cpp (the 10 arms at :247-256); bench/fault-va/out/castagna-native-p1-rescope-lane-report-2026-12-02.md (sections 3-4) |
 | P5 baseline | bench/fault-va/out/p5-ttft-baseline-2026-12-02.md @ 3fab6ee7ef |
