@@ -3,7 +3,7 @@
 Branch helper-ipc-diet, worktree /mnt/srcds/Strata-wt-helper-ipc, lane start HEAD 821bc45245.
 Nothing pushed. No boots, no GPU work, nothing touched :8009 or its processes.
 
-## Commits (5, pathspec-limited, unpushed)
+## Commits (6, pathspec-limited, unpushed)
 
 | sha | what |
 |---|---|
@@ -11,10 +11,12 @@ Nothing pushed. No boots, no GPU work, nothing touched :8009 or its processes.
 | d5e993f2c0 | (2/3) the window channel carries two kBegin/kRows pairs: slots keyed by (req_id, seq), parked replies, begin token, kErrBusy at the cap |
 | b4602a0674 | (3/3) the proxy tier's claims + begin token PER THREAD; kErrBusy = CPU-served, tier stays healthy; repairs two header slips (2/3) carried |
 | e4dc29d701 | (4/4) the armed-path advisory (one-channel warning), the cap read per client, host guard section (1b) |
-| (last) | comment accuracy: kMaxWindowSlots, no code change |
+| 58433c8c55 | comment accuracy: kMaxWindowSlots, no code change |
+| 1ef4da78c8 | (oracle round 5) the env-unset refusal back to the last release's exact words |
 
-Diff since lane start: 5 files, +298/-62 (expert_helper_socket.hpp/.cpp, remote_experts.hpp/.cpp,
-generate.cpp) plus the new test section in tests/core/expert_helper_socket_test.cpp.
+Diff since lane start: 5 files, +312/-62 (expert_helper_socket.hpp/.cpp, remote_experts.hpp/.cpp,
+generate.cpp) plus the new test section in tests/core/expert_helper_socket_test.cpp
+(tests/core/expert_helper_socket_test.cpp is +106 on its own).
 
 ## Design as landed vs the four plan points
 
@@ -24,7 +26,7 @@ landed as per-thread client state instead.** The pinned buffers named in the pla
 not to the socket proxy: proxy_begin quantizes into a thread_local vector (remote_experts.cpp:600), so
 the two stage threads never share a staging buffer on the helper path. What WAS shared - and was a
 wrong-answer bug, not a race report - is RemoteExperts::proxy_claims_: one proxy instance exists
-(open_socket is called at exactly one site, generate.cpp:10130), so with two overlapped windows thread
+(open_socket is called at exactly one site, generate.cpp:10144), so with two overlapped windows thread
 B's begin overwrote the claims thread A had just sent, and A's finish scattered the helper's dense rows
 at B's indices. Moved to a thread-local list (tls_proxy_claims) + a thread-local begin token. No device
 buffer was added or duplicated.
@@ -44,7 +46,7 @@ would block a single-socket arm the operator may want to measure; the helper2_/p
 channel (remote_experts.cpp:471) is the fix the warning points at. Say the word and it becomes a
 one-line refusal.
 
-(iv) --batch STAYS EXCLUDED - **kept verbatim** in the exclusion chain (generate.cpp:5308).
+(iv) --batch STAYS EXCLUDED - **kept verbatim** in the exclusion chain (generate.cpp:5322).
 
 ## The invariant, and one deviation to name
 
@@ -119,7 +121,7 @@ no apps/ file changed.
 ## What the parent's measurement windows must cover (F3 gate)
 
 1. **The tuple itself.** pipeline-windows needs --serve + a multi-GPU layer split + MTP (--mtp,
-   --spec>=2) and is refused with "not with --dflash on a layer split" (generate.cpp:6494). So the
+   --spec>=2) and is refused with "not with --dflash on a layer split" (generate.cpp:6536). So the
    promoted PIPE-champion tuple (dflash + --layer-split 30) CANNOT carry stage 4: the arm needs an
    MTP-draft tuple. This is the first thing to settle before any leg.
 2. **Offline parity leg**: same tuple, STRATA_HELPER_PIPELINE_WINDOWS unset, to show the armed refusal
@@ -140,3 +142,59 @@ no apps/ file changed.
 Stage 5 (window > 8) untouched; kMaxWindowSlots is 2 by name and the plan's stage 5 is called out in
 the header comment. No helper-side change: it serves one frame at a time per channel under hp.gpu_mtx
 (helper_main.cpp:1511-1527), so no double-buffering is needed there and none was made.
+
+## Oracle round 5 fix (2026-12-02)
+
+**The MAJOR - the default-path refusal is byte-identical again.** The env-unset refusal carried a
+second clause naming the opt-in ("; STRATA_HELPER_PIPELINE_WINDOWS=1 asks for the coexistence"), so the
+claim that it "stands exactly as the last release wrote it" was false: a caller that never arms the
+coexistence still read a different stderr string than the last release printed. Reverted to the
+release's exact words, commit **1ef4da78c8** on helper-ipc-diet (on top of 58433c8c55, pathspec-limited
+to src/program/generate.cpp). The opt-in stays named where it belongs - the ARMED notice and the header
+comment at the scope check; the condition is still `helper_pw_coexist`, so unset it refuses exactly
+where the release refused.
+
+    last release (821bc45245): "--pipeline-windows>=2 is excluded (two decode stages, one channel)"
+    now         (1ef4da78c8): "--pipeline-windows>=2 is excluded (two decode stages, one channel)"
+
+Checked by string comparison against `git show 821bc45245:src/program/generate.cpp`: identical, and the
+only remaining occurrence of the phrase in the tree is that one line.
+
+**Diff summary, recomputed at 1ef4da78c8** (the revert removes the one added line, so the earlier +313
+no longer held): `git diff 821bc45245..HEAD --stat` excluding tests = **5 files, +312/-62**
+(expert_helper_socket.hpp 62, remote_experts.hpp 16, expert_helper_socket.cpp 189, remote_experts.cpp 65,
+generate.cpp 42); with the test file, 6 files +418/-62 (the new test section is +106).
+
+**Relink (CPU-only, machine-facts configure already cached):**
+
+    ninja -C build-906 strata                                       -> exit 0
+    sha256 build-906/strata  3a29ea6eb0f8f00fde5444b7bb0a79055c7848406e96cc4b6709d219610f9529
+
+The engine sha changed from b807edb04e03... (the parent re-pins). Runtime-env ldd is still the arbiter
+and still clean: libhipblas.so.2 + libamdhip64.so.6 -> /opt/rocm-6.1.0/lib, librocblas.so.4 ->
+/home/srcds/rocm-gfx906-xnack/lib, 0 not-found, 0 rocm-6.4.4 references.
+
+**The six host suites re-run at 1ef4da78c8 (CPU-only, sequential):**
+
+    expert_helper_socket_test        exit 0   PASS (section (1b) included: kErrBusy at the cap, B
+                                              scatters B rows only, the older window's reply parked)
+    expert_helper_ownership_test     exit 0   PASS: 0 failure(s)
+    expert_helper_fallback_test      exit 0   PASS
+    expert_helper_candidates_test    exit 0   PASS: 0 failure(s)
+    expert_helper_arena_cap_test     exit 0   all checks passed
+    expert_helper_reserve_test       exit 0   all checks passed
+
+**One flake to name, not caused by this fix.** expert_helper_ownership_test is INTERMITTENT on this box:
+an earlier batch of 10 runs gave 7 pass / 3 fail, always in the two-channel sections (D)/(E) - the
+fallback prompt rows onto the primary channel, and the window tier serving right after the prompt
+channel's death. Zero timeouts are recorded in any failing run (the "timeouts 0" counters are identical
+to a passing run), so it is not a deadline miss under load, though the box was at load ~39 on 16 cores
+(strata-host) throughout. It cannot be this commit: the suite links strata_engine, which does not
+compile src/program/generate.cpp (that TU is the `strata` executable, CMakeLists.txt:1343), and the
+binary predates the change. It touches code the lane did write (the per-thread claims/begin token and
+the shared-channel prompt fallback), so it is flagged for the oracle rather than fixed here - the final
+sequential run above passed 6/6.
+
+**Cites corrected** (verified by content at 58433c8c55, not by offset): open_socket site :10130 ->
+:10144; the --batch exclusion line :5308 -> :5322; the dflash layer-split refusal :6494 -> :6536.
+
