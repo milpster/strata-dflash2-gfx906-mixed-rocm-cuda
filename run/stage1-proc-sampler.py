@@ -58,10 +58,10 @@ def meminfo_kib():
     return out
 
 
-def sample(gen, server, helper):
+def sample(gen, engine, server, helper):
     mi = meminfo_kib()
     row = {"t": round(time.time(), 2), "gen": gen}
-    for name, pid in (("server", server), ("helper", helper)):
+    for name, pid in (("engine", engine), ("server", server), ("helper", helper)):
         if not pid:
             continue
         row[name] = {"pid": pid, "rss_mib": proc_mib(pid, "VmRSS"),
@@ -100,7 +100,7 @@ def main():
                 st = json.loads(read_file(a.state_file))
             except (json.JSONDecodeError, ValueError):
                 pass  # state file mid-rewrite: sample with what we have; gen=None
-            row = sample(st.get("generation"), st.get("server_pid"), st.get("helper_pid"))
+            row = sample(st.get("generation"), st.get("engine_pid"), st.get("server_pid"), st.get("helper_pid"))
             f.write(json.dumps(row) + "\n")
             f.flush()
             n += 1
