@@ -13,7 +13,7 @@ The F3 doc's rule, encoded: the serial fallback line must NOT appear on a window
 silent degradation class), and the refusal is a RESULT on p0, never a silent pass.
 
 Usage:
-  stage4_check_expect.py ARM --console <logs/boot-KEY.console> [--helper <helper.log>]
+  stage4_check_expect.py ARM --console <logs/stage4-<arm>-engine.log> [--helper <helper.log>]
                               [--engine-sha <sha256 from the identity record>]
   stage4_check_expect.py --list
 ARM is one of a0b a1 a2 a0 p0 a3.  Exit 0 when every checkable expectation holds, 1 otherwise
@@ -36,7 +36,7 @@ def find(needle, blob):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("arm", nargs="?")
-    ap.add_argument("--console", help="the boot console (diag_boot.sh logs/boot-KEY.console)")
+    ap.add_argument("--console", help="the arm's engine elog (engine stderr lands there, server.py:1332/1363-1364 - NOT the boot console)")
     ap.add_argument("--helper", help="the helper log (the supervisor's helper_log path)")
     ap.add_argument("--engine-sha", help="the engine sha256 the boot asserted (identity record or /proc)")
     ap.add_argument("--list", action="store_true", help="list the arms and their patterns")
