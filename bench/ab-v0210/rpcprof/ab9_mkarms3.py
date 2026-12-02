@@ -18,12 +18,21 @@ sha gate; the gate is two-tier: first >= 0 net vs tier-off, then >= +5% 80k infi
 regression beyond noise; F4 governs if the losses reproduce at every DEEP_TOK):
 
   s0  tier OFF  (STRATA_PREFILL_HELPER=0)          the reference the ">= 0 net" tier is read against
-  s1  tier on, both retune levers off, DEEP_TOK 2048   today's tuple: the M4b loss, reproduced
+  s1  tier on, PIPE "0" + Q8_K key ABSENT, DEEP_TOK 2048  today's tuple: the M4b loss, reproduced
   s2  tier on, Q8_K on (STRATA_EXPERT_HELPER_Q8K=1)    the Q8_K image alone, attributed
-  s3  tier on, PIPE on (STRATA_PREFILL_HELPER_PIPE=1)   the M6 async claim lane alone, attributed
+  s3  tier on, PIPE "1" + Q8_K key ABSENT               the M6 async claim lane alone, attributed
   s4  tier on, PIPE on + Q8_K on, DEEP_TOK 2048         the pin's default shape, both levers on
   s5  s4 with DEEP_TOK 8192                                  the sweep's first deep step
   s6  s4 with DEEP_TOK 16384                                 the chunk's full depth, one claim
+
+THE KEYS ARE NOT ALL ALIKE - read this before adding a lever: the Q8_K gate is presence-only
+(`std::getenv("STRATA_EXPERT_HELPER_Q8K") != nullptr` at src/core/expert_helper_socket.cpp:679 AND
+src/core/remote_experts.cpp:568) and serve/server.py exports the config env verbatim (`env[str(k)] = str(v)`),
+so OFF IS THE KEY'S ABSENCE, NEVER "0": writing "0" SETS the key and boots the lever ON.  PIPE (`atoi(v) != 0`,
+src/prefill/prefill.cpp:3630), DEEP_TOK (`atoll`, :5477) and the tier itself (`atoi(hp_env) == 1`,
+src/program/generate.cpp:12862 and :24613) are value-aware, so "0" is a real off there.  validate-arms3.py
+rejects a present-but-"0" Q8_K for exactly this reason, and the pin README's per-arm image-format line is the
+boot check that would have caught it: s1 and s3 must NOT report image_format 2.
 
 DEEP_TOK is the size-adaptive claim threshold of M4c (a): at or below it a claim takes the deep caps
 (kMaxRowsPerExpert / kMaxRowsPerLayer / kMaxSelTok), above it the claim falls back to the run-1 shallow
@@ -69,10 +78,11 @@ LEVERS = {
         "env": {"STRATA_PREFILL_HELPER": "0"},
     },
     "s1": {
-        "diff": ("tier on with both stage-3 levers OFF and DEEP_TOK at its compiled default 2048: "
-                 "today's tuple, so the M4b deep-claim loss is reproduced as a row and not assumed"),
-        "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "0",
-                "STRATA_EXPERT_HELPER_Q8K": "0"},
+        "diff": ("tier on with BOTH stage-3 levers off and DEEP_TOK at its compiled default 2048: PIPE "
+                 "written \"0\" (value-aware, so a real off) and the Q8_K key ABSENT - its gate is "
+                 "presence-only, so writing \"0\" would have set the wire ON.  Today's tuple: the M4b "
+                 "deep-claim loss reproduced as a row, not assumed"),
+        "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "0"},
     },
     "s2": {
         "diff": ("the Q8_K image alone: STRATA_EXPERT_HELPER_Q8K=1 (image_format 2 - the CPU "
@@ -84,11 +94,11 @@ LEVERS = {
                 "STRATA_EXPERT_HELPER_Q8K": "1"},
     },
     "s3": {
-        "diff": ("the M6 async claim lane alone: STRATA_PREFILL_HELPER_PIPE=1 (socket2 off the serial "
-                 "channel, so a claim for layer N+1 is issued while layer N's compute runs).  It removes "
-                 "the wire wait the per-row staging pays for, the other half of the crossover cost"),
-        "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "1",
-                "STRATA_EXPERT_HELPER_Q8K": "0"},
+        "diff": ("the M6 async claim lane ALONE: STRATA_PREFILL_HELPER_PIPE=1 (socket2 off the serial "
+                 "channel, so a claim for layer N+1 is issued while layer N's compute runs) and the Q8_K "
+                 "key ABSENT (presence-only gate - writing \"0\" would have made this PIPE+Q8_K, not PIPE "
+                 "alone).  It removes the wire wait the per-row staging pays for, the crossover's other half"),
+        "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "1"},
     },
     "s4": {
         "diff": ("both stage-3 levers on - PIPE + Q8_K - with DEEP_TOK written at 2048: THIS is the "

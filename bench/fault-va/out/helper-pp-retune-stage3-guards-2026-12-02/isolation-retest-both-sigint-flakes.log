@@ -1,0 +1,9 @@
+=== test_bench_term_0213_qatui.py::TermEndsTheEngine::test_sigint_while_the_benchmark_runs_stops_the_engine x3 ===
+  run 1: 1 passed in 0.29s
+  run 2: 1 passed in 0.32s
+  run 3: 1 passed in 0.29s
+=== test_runtime.py::RuntimeTests::test_foreground_jsonl_emits_ready_and_stop_without_human_stdout x3 ===
+  run 1: 1 passed, 3 subtests passed in 3.99s
+  run 2: 1 passed, 3 subtests passed in 4.00s
+  run 3: 1 passed, 3 subtests passed in 3.98s
+--- exit codes also recorded per run:

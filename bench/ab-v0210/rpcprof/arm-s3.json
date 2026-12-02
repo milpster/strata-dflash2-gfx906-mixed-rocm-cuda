@@ -1,7 +1,6 @@
 {
- "_ab9_diff": "the M6 async claim lane alone: STRATA_PREFILL_HELPER_PIPE=1 (socket2 off the serial channel, so a claim for layer N+1 is issued while layer N's compute runs).  It removes the wire wait the per-row staging pays for, the other half of the crossover cost",
+ "_ab9_diff": "the M6 async claim lane ALONE: STRATA_PREFILL_HELPER_PIPE=1 (socket2 off the serial channel, so a claim for layer N+1 is issued while layer N's compute runs) and the Q8_K key ABSENT (presence-only gate - writing \"0\" would have made this PIPE+Q8_K, not PIPE alone).  It removes the wire wait the per-row staging pays for, the crossover's other half",
  "_ab9_stage3": {
-  "STRATA_EXPERT_HELPER_Q8K": "0",
   "STRATA_PREFILL_HELPER": "1",
   "STRATA_PREFILL_HELPER_PIPE": "1"
  },
@@ -73,7 +72,6 @@
   "HSA_OVERRIDE_GFX_VERSION": "9.0.6",
   "STRATA_DFLASH_SAMPLED": "1",
   "STRATA_ENGINE_NICE": "0",
-  "STRATA_EXPERT_HELPER_Q8K": "0",
   "STRATA_GFX906_TOPK_FIT17": "1",
   "STRATA_GFX906_TOPK_REG": "2",
   "STRATA_HIP_PROMPT_F16": "1",

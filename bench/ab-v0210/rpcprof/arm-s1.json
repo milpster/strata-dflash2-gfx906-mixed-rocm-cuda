@@ -1,7 +1,6 @@
 {
- "_ab9_diff": "tier on with both stage-3 levers OFF and DEEP_TOK at its compiled default 2048: today's tuple, so the M4b deep-claim loss is reproduced as a row and not assumed",
+ "_ab9_diff": "tier on with BOTH stage-3 levers off and DEEP_TOK at its compiled default 2048: PIPE written \"0\" (value-aware, so a real off) and the Q8_K key ABSENT - its gate is presence-only, so writing \"0\" would have set the wire ON.  Today's tuple: the M4b deep-claim loss reproduced as a row, not assumed",
  "_ab9_stage3": {
-  "STRATA_EXPERT_HELPER_Q8K": "0",
   "STRATA_PREFILL_HELPER": "1",
   "STRATA_PREFILL_HELPER_PIPE": "0"
  },
@@ -73,7 +72,6 @@
   "HSA_OVERRIDE_GFX_VERSION": "9.0.6",
   "STRATA_DFLASH_SAMPLED": "1",
   "STRATA_ENGINE_NICE": "0",
-  "STRATA_EXPERT_HELPER_Q8K": "0",
   "STRATA_GFX906_TOPK_FIT17": "1",
   "STRATA_GFX906_TOPK_REG": "2",
   "STRATA_HIP_PROMPT_F16": "1",

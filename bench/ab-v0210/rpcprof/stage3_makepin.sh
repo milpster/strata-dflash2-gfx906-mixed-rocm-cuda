@@ -85,6 +85,27 @@ PIN_ENV=$(python3 -c "import json,sys; sys.path.insert(0,'$REPO/bench/ab-v0210/r
   echo "- pin default env (what the pin boots with; the engine's compiled defaults stay OFF): $PIN_ENV"
   echo "- arms: bench/ab-v0210/rpcprof/ab9_mkarms3.py writes them from the LIVE prod config; the boot config for"
   echo "  this pin is: ab9_mkarms3.py --runtime pin --out <cfg> --elog <log> (or --runtime s0..s6 for a named row)."
+  echo "- per-arm boot expectation (the check that catches a presence-only key contamination at boot):"
+  echo "  The serve line reports prompt_last_image_format (src/prefill/prefill.cpp:6906); image_format 2 is the"
+  echo "  Q8_K wire, live.  An arm whose env carries Q8_K=1 must show 2, or the helper's typed refusal with the"
+  echo "  same-layer CPU fallback - a refusal is a RESULT to report, never a pass.  An arm that omits the key"
+  echo "  must NEVER show 2: the gate is presence-only, so a written \"0\" would show up here as 2 anyway."
+  python3 - "$REPO" <<'PYEOF'
+import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(sys.argv[1]) / "bench/ab-v0210/rpcprof"))
+import ab9_mkarms3 as m
+for arm in ("s0", "s1", "s2", "s3", "s4", "s5", "s6"):
+    env = m.LEVERS[arm]["env"]
+    q = env.get("STRATA_EXPERT_HELPER_Q8K")
+    tier = env.get("STRATA_PREFILL_HELPER", "-")
+    pipe = env.get("STRATA_PREFILL_HELPER_PIPE", "absent")
+    deep = env.get("STRATA_PREFILL_HELPER_DEEP_TOK", "2048 (compiled default)")
+    want = ("image_format 2 expected (or helper refusal + CPU fallback: a result, not a pass)"
+            if q == "1" else "image_format must NOT be 2 (Q8_K key absent from this arm)")
+    if tier == "0":
+        want = "no prompt-tier claim lines at all (tier off)"
+    print(f"    {arm}: tier={tier} PIPE={pipe} Q8K={(q or 'ABSENT')} DEEP_TOK={deep} -> {want}")
+PYEOF
 } > "$PIN/README.md"
 
 ( cd "$REPO" && sha256sum "run/$(basename "$PIN")/strata-engine" "run/$(basename "$PIN")/strata-expert-helper-patient" ) > "$PIN/SHA256SUMS"
