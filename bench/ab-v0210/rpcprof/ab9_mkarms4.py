@@ -50,11 +50,19 @@ The arm set (F3 doc table; roles in ARMS below):
 """
 import argparse
 import json
+import os
 import pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]                      # bench/ab-v0210/rpcprof -> the tree root
 BASE = ROOT / "prod-config-champion-20261202-pipe.json"
+
+# The tree the TRIAL LAUNCHER runs from - not this worktree.  sep-trial-launcher.sh spawns the helper
+# on the trial pair it resolves itself: ROOT=${STRATA_PROD_TREE:-/mnt/srcds/Strata}, SOCKET=$ROOT/run/
+# trial-spill40.sock, SOCKET2=$ROOT/run/trial-spill40-2.sock (sep-trial-launcher.sh:37, 61-62).  A config
+# that names the socket under any other tree cannot connect: the engine reads the path, the helper
+# listens where its launcher put it.  Same root and same override the launcher uses.
+LAUNCHER_TREE = pathlib.Path(os.environ.get("STRATA_PROD_TREE", "/mnt/srcds/Strata"))
 
 # =============================================================================================
 # THE ONE PARAMETER.  The MTP runtime dir the fetch lane creates (tools/mtp_rt.py -> <data>/mtp/rt:
@@ -208,8 +216,9 @@ def write_runtime(name: str, out_path: str, elog: str, pin: str = "", boot: bool
 
     --boot does what the stage-3 window did to its configs by hand: repoint the exe at the trial pin
     (<pin>/rpcw-hip/strata, the path diag_boot.sh boots and asserts against WANT_SHA) and the two
-    helper sockets at the trial pair (run/trial-spill40.sock / -2.sock).  Without it the arm's own
-    champion identity is kept."""
+    helper sockets at the trial pair.  The pin stays under THIS tree (run/stage4-pin, stage-3's
+    precedent); the sockets resolve under LAUNCHER_TREE, the main tree the helper's launcher runs
+    from.  Without it the arm's own champion identity is kept."""
     cfg = arm_config(name)
     cfg["env"].update(PROFILE_ENV)
     cfg["log"] = elog
@@ -218,9 +227,9 @@ def write_runtime(name: str, out_path: str, elog: str, pin: str = "", boot: bool
         pin = pin or str(ROOT / "run" / "stage4-pin")
         cfg["exe"] = f"{pin}/rpcw-hip/strata"
         if "expert_helper_socket" in cfg:
-            cfg["expert_helper_socket"] = str(ROOT / "run" / "trial-spill40.sock")
+            cfg["expert_helper_socket"] = str(LAUNCHER_TREE / "run" / "trial-spill40.sock")
         if "expert_helper_socket2" in cfg:
-            cfg["expert_helper_socket2"] = str(ROOT / "run" / "trial-spill40-2.sock")
+            cfg["expert_helper_socket2"] = str(LAUNCHER_TREE / "run" / "trial-spill40-2.sock")
     outp = pathlib.Path(out_path)
     outp.parent.mkdir(parents=True, exist_ok=True)
     outp.write_text(json.dumps(cfg, indent=1, sort_keys=True) + "\n")
