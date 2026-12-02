@@ -1,12 +1,14 @@
 # P5 investigation: a verify-shaped last prompt chunk on the native serving path
 
-Read-only static analysis. 2026-12-02. Tree /mnt/srcds/Strata @ 3d0598d508, branch
+Read-only static analysis. 2026-12-02. Tree /mnt/srcds/Strata @ 783505e6d1 (this commit; analyzed at
+3d0598d508, an ancestor - the intervening src/ diff is one line in iq_moe_decode_parity.cpp, no cited
+site affected), branch
 fixer/castagna-p1-p5-20261202. No builds, no boots, no GPU work, :8009 untouched.
 
 Champion tuple the analysis is against (CHAMPION.json, prod-config-champion-20261201-ports.json):
 Qwen3.8-Flash-Next UD-IQ3_XXS, `--gpu 0,1 --layer-split 30 --prefill 16384 --spec 5
 --dflash-block 7 --kv int8`, expert helper on the 3080 (4600 slots), FS tier on
-(STRATA_FS_ADMIT=2, FS_SLOTS 2,8), short-read default 64.
+(STRATA_FS_ADMIT=2, STRATA_FS_SLOTS=3,2 per the launcher comment), short-read default 64.
 
 ## VERDICT (one line)
 
@@ -115,9 +117,11 @@ this tuple.
 | H4 | the 1024 stream threshold tuned for the champion's tail | a smaller tail would not stream all experts | 0 on 69% of requests (no tail); <= a full pass on the 132 remainder requests | 1024 is a measured kernel-selection floor (prefill.cpp:263-268: below ~1000 the output changed on Q2_0); on this tuple the CPU share's limit IS that value | **dead** |
 | H5 | merge the last part's tail into the first window (merge-first, widened) | one window instead of two: the part's last <= 8 prompt tokens ride in the first window, row T-1 is the first token | **one window: ~45-60 ms** at short context, 70-90 ms at 144K. On a <=64-token delta that is 1 of 2 windows = 35-46% of the engine's 130 ms; on a batched delta it is 0.1-0.5% | arithmetic-changing on the streaming tier (rows move to another window shape, expert source/order can differ) - the plan's "80k-infill sha identical" guard cannot hold | **survives** |
 
-Measured window cost on this box (champion decode timing lines, generate.cpp:23079/23092):
-68.75-110.05 ms per window at avg T 3.16-3.83; a T=1 window carries the same per-layer host and
-GPU-reach waits (~50-60 ms of it) with one row.
+Typical window cost on this box (champion decode timing lines, generate.cpp:23079/23092):
+68.75-110.05 ms per window at avg T 3.16-3.83 is the central ~71% band of the 1406 decode-timing
+lines (median 91.3 ms; true extremes 53.06-657.67 ms); a T=1 window carries the same per-layer host and
+GPU-reach waits (~50-60 ms of it) with one row, and the observed minimum window cost (~53 ms) sits
+above the residual's 45-60 ms estimate, so the estimate is conservative.
 
 ## 4. Verdict
 
@@ -158,3 +162,15 @@ bench/ab-v0210/rpcprof/port_ab_ttft.py, bench/ab-v0210/rpcprof/port_ab_contract.
 bench/fault-va/out/castagna-adoption-plan-2026-12-02.md (P5 row).
 Measurements: logs/engine-prod-champion-20261129.log (1407 prompt summaries, the decode timing
 lines, the loan sizes, the decode hit rates). Confounds: multi-generation log, mixed boot states.
+
+## Oracle round 15 - provenance and the residual's conditions
+
+Verdict SOUND: P5-as-written dead with the doors correctly named; the residual correctly
+bounded, gated, and honestly framed. The three NICEs above (the tree-stamp, the FS_SLOTS
+digit, the typical-band framing) folded by 7360ea658c-era parent commit. The residual carries a
+CONDITIONAL endorsement: the champion's inter-turn TTFT must be measured once, FIRST - if the
+measured baseline is >= ~6 s, the >=1% keep-gate is unreachable and the residual should be parked
+without spending the A/B leg; a >=1% gate on a metric with multi-second run-to-run variance needs
+enough repeats to beat that noise or the leg is unfalsifiable; and the unexplained ~3.5 s inter-turn
+gap (port_ab_contract.py:509-511, never localized) is ~60x the residual's best case - localizing it
+is likely worth more TTFT than the merge ever will.
