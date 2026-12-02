@@ -229,7 +229,7 @@ desynchronises the next read: payload bytes are parsed as a header, decode_heade
 helper closes the channel, the engine sees the peer vanish and latches the prompt tier. A second,
 smaller counter race sits alongside it: the fake increments its counters after write_reply returns
 (lines 332 and 343), so a loaded schedule can let the client's success land first and read the
-counters low. The lane's expert_helper_socket.cpp / remote_experts.cpp deltas are NOT implicated.
+counters low. The lane's expert_helper_socket.cpp / remote_experts.cpp deltas are NOT implicated. (The file:line cites in this paragraph are current-HEAD state; the investigation doc records the same sites at the A/B-commit state 1ef4da78c8 - one line earlier, :285/:331/:342 - with provenance; both frames are correct for their readers.)
 
 **Remaining caveat, from round 13's limits.** stress-ng replicated the load, not the operator's
 GPU + strata-host mix (the loadavg ranges overlap and exceed the reported 35-43 window, but the

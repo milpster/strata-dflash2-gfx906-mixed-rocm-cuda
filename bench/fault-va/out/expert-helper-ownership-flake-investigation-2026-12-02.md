@@ -56,7 +56,8 @@ Output: bench/fault-va/out/expert-helper-ownership-flake-20261202/
 Three passes, 54 runs total.
 
 Unloaded sanity, both binaries, artifacts retained: unloaded-pre/ and unloaded-post/ in the same
-outdir, one run each with no load generator, ambient loadavg 2.4-2.6 on 16 cores. Both exit 0 with
+outdir, one run each with no load generator, ambient loadavg 2.0-2.6 on 16 cores (the pre run drifted
+2.61 -> 2.34, mean 2.44; the post run 2.34 -> 1.98, mean 2.09). Both exit 0 with
 "PASS: 0 failure(s)"; walls 10.89 s (pre) and 10.86 s (post). (smoke-pre/ in the outdir is an
 earlier 2-run plumbing check at generator load ~24, kept only as harness evidence.)
 
