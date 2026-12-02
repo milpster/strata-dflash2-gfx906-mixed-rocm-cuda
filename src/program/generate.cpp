@@ -22334,6 +22334,28 @@ int main(int argc, char** argv) {
                                drive.d.pcie_experts};
             };
             const DecSnap ds0 = dec_snap();
+            // Stage-1 U6 (2026-12-02, plan helper-pp-tg-viability 2026-12-01 §1b): the per-window jobs dispatch trace
+            // (STRATA_DECODE_JOBS_TRACE=1, default off; STRATA_DECODE_TIMING stays exactly as it was - one line per
+            // request).  The jobs ms that wobble 19.5-79 ms per window is only an average there; this prints the
+            // drive's dispatch buckets PER WINDOW (plan/actq/jobs/run ms + misses/entries/hits/pcie deltas + the
+            // window's rows), so a leg names the driver (rows? entries? misses?) instead of guessing.  Log only.
+            static const bool dec_jobs_trace = std::getenv("STRATA_DECODE_JOBS_TRACE") != nullptr;
+            DecSnap dj_prev = ds0;
+            int64_t dj_windows = 0;
+            auto dec_jobs_line = [&](const int64_t win_T) {
+                if (!dec_jobs_trace) return;
+                const DecSnap s1 = dec_snap();
+                ++dj_windows;
+                std::fprintf(stderr,
+                             "strata decode jobs trace: window %lld T %lld | plan %.2f actq %.2f jobs %.2f run %.2f ms |"
+                             " wait %.2f pool %.2f host %.2f ms | misses %lld entries %lld hits %lld pcie %lld\n",
+                             (long long) dj_windows, (long long) win_T,
+                             s1.plan - dj_prev.plan, s1.actq - dj_prev.actq, s1.jobs - dj_prev.jobs, s1.run - dj_prev.run,
+                             s1.wait - dj_prev.wait, s1.pool - dj_prev.pool, s1.host - dj_prev.host,
+                             (long long) (s1.misses - dj_prev.misses), (long long) (s1.entries - dj_prev.entries),
+                             (long long) (s1.hits - dj_prev.hits), (long long) (s1.pcie - dj_prev.pcie));
+                dj_prev = s1;
+            };
             double dt_run = 0, dt_commit = 0, dt_draft = 0;
             double dt_adapt_wait = 0, dt_adapt_join = 0;   // the tier's wait before a window / join after the draft (ms, summed)
             const int64_t dt_sw0 = ajob ? a_swapped : adapt_nswaps;
@@ -22869,6 +22891,7 @@ int main(int argc, char** argv) {
                     if (drive.d.fs) drive.d.fs->completed.fetch_add(1, std::memory_order_release);
                     ++dec_windows;
                     dec_T += A.T;
+                    dec_jobs_line(A.T);   // stage-1 U6
                     const bool nf = nonfinite_hit(V1(A), "decode");   // #879: none of its tokens goes out
                     bool eos = false;
                     for (int i = 0; !nf && i <= a && produced_n < max_new && !eos; ++i) {
@@ -23718,6 +23741,7 @@ int main(int argc, char** argv) {
                     auto msd = [](Clock::time_point a0, Clock::time_point b0) { return std::chrono::duration<double, std::milli>(b0 - a0).count(); };
                     dt_run += msd(tw0, tw1); dt_commit += msd(tw1, tw2); dt_draft += msd(tw2, tw3);
                     ++dec_windows; dec_T += merged ? 1 : T;   // a merged window's prompt rows are not decode rows
+                    dec_jobs_line(merged ? 1 : T);   // stage-1 U6
                 }
                 pcie_auto_step(req_pcie_frac);   // the default share, refined from the CPU pool's speed (PcieAuto); a request's own share is left alone
                 if (adapt_thr.joinable()) {
