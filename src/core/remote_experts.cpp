@@ -167,7 +167,7 @@ void RemoteExperts::close() {
         proxy_resident_ = 0;
         proxy_bytes_ = 0;
         proxy_ms_begin_ = proxy_ms_wait_ = 0;
-        proxy_claims_.clear();
+        tls_proxy_claims().clear();
         if (had_residency) fire_helper_residency_release();   // W1: its pairs are the host's job again
     }
     if (device_ < 0) return;
@@ -527,10 +527,33 @@ uint64_t RemoteExperts::helper_timeouts() const { return proxy_stat_timeouts_ + 
 uint64_t RemoteExperts::helper_fallbacks() const { return proxy_stat_fallbacks_ + (helper_ == nullptr ? 0 : helper_->stat_fallbacks()); }
 void RemoteExperts::note_fallback() { if (helper_ != nullptr) helper_->note_fallback(); }
 
+// Stage 4: the proxy tier's per-thread window state.  See the declaration in the header for WHY this
+// is not a member (two stage threads, one proxy instance, one claim list: the second begin would
+// silently retarget the first window's rows).  One proxy exists per process, so ONE list per thread
+// is the whole story - no map keyed by the instance is needed, and none is wanted: a map would hide
+// the fact that a thread with no window in flight must own nothing.
+std::vector<int32_t>& RemoteExperts::tls_proxy_claims() {
+    static thread_local std::vector<int32_t> claims;
+    return claims;
+}
+
+namespace {
+// The begin token of THIS thread's outstanding window request on the window channel (0 = none).  The
+// client's slots pair a kRows to its kBegin by (req_id, seq); the token is how the tier tells the
+// client WHICH of the channel's slots it is finishing.  Thread-local for the same reason as the
+// claims above: one thread never has two windows of its own in flight.
+thread_local uint32_t tls_window_token = 0;
+}  // namespace
+
+bool RemoteExperts::proxy_owned(int64_t index) const {
+    const std::vector<int32_t>& claims = tls_proxy_claims();
+    return std::binary_search(claims.begin(), claims.end(), (int32_t) index);
+}
+
 bool RemoteExperts::proxy_begin(int64_t layer, const float* x, const int32_t* ids, int64_t n_tok, int64_t k,
                                 const int32_t* primary_res, std::string& err, std::vector<int32_t>& claimed_out) {
     claimed_out.clear();
-    proxy_claims_.clear();
+    tls_proxy_claims().clear();
     const int64_t n = n_tok * k;
     if (n <= 0 || n > CAP || n_tok > strata::kernels::cpu::MAXT || k != 10 || layer < 0 || layer >= proxy_layers_) {
         err = "expert-helper: invalid layer, routing width or window size";
@@ -546,7 +569,7 @@ bool RemoteExperts::proxy_begin(int64_t layer, const float* x, const int32_t* id
     // mirrored fill report holds.  Routing order IS the claim order: the helper's grouped kernel
     // answers one dense row per claimed entry, in claim order, and the client scatters them back
     // at the original indices (validate_rows_payload).
-    std::vector<int32_t>& claims = proxy_claims_;
+    std::vector<int32_t>& claims = tls_proxy_claims();
     claims.clear();
     for (int64_t i = 0; i < n; ++i) {
         const int32_t e = ids[i];
@@ -577,7 +600,16 @@ bool RemoteExperts::proxy_begin(int64_t layer, const float* x, const int32_t* id
                     strata::kernels::cpu::native_quant_act(f, x + (size_t) t * (size_t) proxy_n_embd_,
                                                            q8k.data() + (size_t) t * (size_t) f.act_bytes);
                 const int rc = helper_->begin_q8k((int32_t) layer, (int32_t) n_tok, ids, primary_res,
-                                                  q8k.data(), q8k.size(), proxy_timeout_ms_);
+                                                  q8k.data(), q8k.size(), proxy_timeout_ms_,
+                                                  &tls_window_token);
+                if (rc == expert_helper::kErrBusy) {
+                    // Stage 4: both overlapped windows already own the channel, so THIS window is
+                    // CPU-served and the tier STAYS HEALTHY - a cap hit is a scheduling fact, not the
+                    // channel's death.  Nothing went on the wire, the claims stay empty, and the
+                    // dispatch's kind[] keeps these rows on the CPU exactly as an empty claim does.
+                    claims.clear();
+                    return true;
+                }
                 if (rc != expert_helper::kOk) {
                     // The begin-time fallback, verbatim: the window is fully CPU-served, the tier
                     // re-arms at the next request, and nothing failed.
@@ -601,7 +633,12 @@ bool RemoteExperts::proxy_begin(int64_t layer, const float* x, const int32_t* id
     q8.assign((size_t) q8_blocks * 36u, 0);
     quantize_q8_1_cpu(x, n_tok * proxy_n_embd_, q8.data());
     const int rc = helper_->begin((int32_t) layer, (int32_t) n_tok, ids, primary_res, q8.data(),
-                                  q8.size(), proxy_timeout_ms_);
+                                  q8.size(), proxy_timeout_ms_, &tls_window_token);
+    if (rc == expert_helper::kErrBusy) {
+        // Stage 4: the q8_1 twin of the Q8_K cap rule above - CPU-served window, healthy tier.
+        claims.clear();
+        return true;
+    }
     if (rc != expert_helper::kOk) {
         // The channel is closed by the client; the tier is out for this request.  Claimed_out
         // stays EMPTY for the caller's begin contract: the dispatch's kind[] keeps these entries
@@ -622,22 +659,28 @@ bool RemoteExperts::proxy_begin(int64_t layer, const float* x, const int32_t* id
 }
 
 bool RemoteExperts::proxy_finish(float* out, std::string& err) {
-    if (proxy_claims_.empty()) return true;
-    const int32_t rows = (int32_t) proxy_claims_.size();
+    if (tls_proxy_claims().empty()) return true;
+    const int32_t rows = (int32_t) tls_proxy_claims().size();
     int32_t got = 0;
-    const int rc = helper_->finish(out, proxy_n_embd_, 0, 10, proxy_claims_, proxy_timeout_ms_, got);
+    // Stage 4: tls_window_token names OUR window, so a reply that belongs to the other overlapped
+    // window is never applied here.  It is 0 whenever no begin of ours is in flight, which is exactly
+    // the single-window world the engine ran in before stage 4.
+    const uint32_t token = tls_window_token;
+    tls_window_token = 0;
+    const int rc = helper_->finish(out, proxy_n_embd_, 0, 10, tls_proxy_claims(), proxy_timeout_ms_, got,
+                                   token);
     proxy_ms_wait_ = helper_->ms_wait();
     if (rc != expert_helper::kOk) {
         if (proxy_residency_live()) fire_helper_residency_release();   // W1
         healthy_ = false;
         disabled_ = true;
-        proxy_claims_.clear();   // the dispatch recomputes EXACTLY these rows on the CPU
+        tls_proxy_claims().clear();   // the dispatch recomputes EXACTLY these rows on the CPU
         err = std::string("expert-helper: finish failed: ") + expert_helper::status_name(rc);
         return false;
     }
     returned_bytes_ += (uint64_t) got * (uint64_t) proxy_n_embd_ * 4ull;
     full_row_bytes_ += (uint64_t) rows * (uint64_t) proxy_n_embd_ * 4ull;
-    proxy_claims_.clear();
+    tls_proxy_claims().clear();
     return true;
 }
 
@@ -726,7 +769,7 @@ bool RemoteExperts::begin(int64_t layer, const float* x, const int32_t* ids, int
                           int64_t k, const int32_t* kind, const int32_t* primary_res,
                           std::string& err) {
     if (proxy_) {   // no claim list: the tier claims ZERO rows, the CPU serves the window
-        proxy_claims_.clear();
+        tls_proxy_claims().clear();
         return true;
     }
     // cumulative host time in here (staging and launches), reported per request by the driver

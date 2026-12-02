@@ -142,7 +142,7 @@ public:
     /// ascending i loop), so the search is binary; an empty claim list (no window in flight, or a
     /// begin that failed and cleared them) owns nothing.
     bool owns(int64_t index) const {
-        if (proxy_) return std::binary_search(proxy_claims_.begin(), proxy_claims_.end(), (int32_t) index);
+        if (proxy_) return proxy_owned(index);
         return owned_[(size_t) index] != 0;
     }
     /// This helper's cache holds (layer, expert): begin() will take its rows unless the plan gave them away.
@@ -349,7 +349,19 @@ private:
     /// The (token,k) entry indices the OUTSTANDING begin claimed, in the order the helper must
     /// return its dense rows (group order, as the in-process tier packs `dst`): kRows row j is
     /// claims[j], so the client scatters them at their original indices.
-    std::vector<int32_t> proxy_claims_;
+    ///
+    /// Stage 4 moved this from a member to ONE thread-local list (tls_proxy_claims below), and
+    /// the reason is a wrong-answer bug, not a race report: with --pipeline-windows 2 two stage
+    /// threads enter the engine's single proxy tier (open_socket is called at exactly one site,
+    /// src/program/generate.cpp:10130), so a member claim list let thread B's begin overwrite the
+    /// claims thread A had just sent - A's finish would scatter the helper's dense rows at B's
+    /// indices while A's dispatch zeroed B's rows, the class of fault that yields finite,
+    /// plausible, WRONG tokens instead of a crash.  One thread never keeps two windows of its own
+    /// in flight, so a per-thread list is the exact shape; the client's slots do the pairing.
+    static std::vector<int32_t>& tls_proxy_claims();
+    /// The proxy branch of owns(): a binary search of THIS thread's outstanding claims (ascending,
+    /// as proxy_begin builds them).  Out-of-line because the storage lives in the .cpp.
+    bool proxy_owned(int64_t index) const;
     double proxy_ms_begin_ = 0, proxy_ms_wait_ = 0;
     int64_t n_expert_ = 0;
     int32_t groups_ = 0;

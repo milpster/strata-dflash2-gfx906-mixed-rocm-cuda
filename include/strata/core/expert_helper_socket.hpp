@@ -125,10 +125,9 @@ public:
     /// every caller that never took a token - means the oldest outstanding window, which on a
     /// single-slot channel is exactly the one request the last release could ever have in flight.
     int finish(float* out, int64_t n_embd, int32_t n_tok, int64_t k, const std::vector<int32_t>& claims,
-               int64_t timeout_ms, int32_t& rows);
+               int64_t timeout_ms, int32_t& rows, uint32_t begin_token = 0);
 
     // ================= R5 P1: the selected-token PROMPT tier (kBeginP / kRowsP) =================
-               int64_t timeout_ms, int32_t& rows, uint32_t begin_token = 0);
     // The library P2's dispatch will call.  P1 provides it BOUNDED and gated; P1 wires NO dispatch
     // decision and NO engine call site (src/prefill/prefill.cpp and src/program/generate.cpp are
     // untouched by this lane), so the default path cannot reach any of it.
@@ -352,6 +351,7 @@ private:
     /// is written, so a full channel puts nothing on the wire: the cap hit answers kErrBusy and that
     /// window is CPU-served, and the tier is NOT disabled for it (unlike a send failure, which is the
     /// channel's own death) because the OTHER window is still being served.
+    int free_window_slot() const;
     /// The kRows payload of ONE slot: from its park if the other window read it early, else read from
     /// the socket, parking any OTHER outstanding slot's reply met on the way.  data/size point into rx_
     /// (a fresh read) or into the slot's park (already read); both outlive the caller's validation.
