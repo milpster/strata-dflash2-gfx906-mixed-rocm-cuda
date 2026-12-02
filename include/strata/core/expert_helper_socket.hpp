@@ -98,8 +98,11 @@ public:
 
     /// Send one window's activations (q8_1, n_tok*(n_embd/32)*36 bytes) + routed ids + the primary
     /// residency bitmap.  Returns after the send: the helper computes under the CPU pool's work.
+    /// Stage 4: when the coexistence is armed, the caller keeps the token this call hands back and
+    /// gives it to finish(), which answers THAT window and no other (two stage threads share one
+    /// channel).  Pass no token and the client behaves as before: one slot, oldest first.
     int begin(int32_t layer, int32_t n_tok, const int32_t* ids, const int32_t* primary_res,
-              const uint8_t* q8, size_t q8_bytes, int64_t deadline_ms);
+              const uint8_t* q8, size_t q8_bytes, int64_t deadline_ms, uint32_t* begin_token = nullptr);
 
     /// kBeginQ8K (default OFF - STRATA_EXPERT_HELPER_Q8K, a peer that advertised kFeatureQ8K):
     /// `begin`'s window request with the activation image as ggml's Q8_K blocks ((n_embd/256)*292
@@ -108,19 +111,24 @@ public:
     /// run.  Refused locally (kErrRequest, nothing written) unless the peer advertised the bit: the
     /// frame type never reaches a peer that cannot type-decode it.  finish() reads the reply, the
     /// same kRows contract as begin's.
+    /// The same token rule as begin(): a Q8_K window and a q8_1 window share the slots and the pairing.
     int begin_q8k(int32_t layer, int32_t n_tok, const int32_t* ids, const int32_t* primary_res,
-                  const uint8_t* q8k, size_t q8k_bytes, int64_t deadline_ms);
+                  const uint8_t* q8k, size_t q8k_bytes, int64_t deadline_ms,
+                  uint32_t* begin_token = nullptr);
 
     /// Read the helper's rows for the outstanding begin and scatter them at the original indices.
     /// Validates: frame type/version, request id, sequence, payload length vs n_embd, index range vs
     /// `claims`, no duplicate index, every claimed index answered, all floats finite.  A validated
     /// reply is applied whole; any violation applies nothing and leaves the channel closed by the
     /// caller's rule (the dispatch recomputes the claimed rows on the CPU for this request).
+    /// Stage 4: the begin_token names the window being finished (the value begin handed back).  0 -
+    /// every caller that never took a token - means the oldest outstanding window, which on a
+    /// single-slot channel is exactly the one request the last release could ever have in flight.
     int finish(float* out, int64_t n_embd, int32_t n_tok, int64_t k, const std::vector<int32_t>& claims,
                int64_t timeout_ms, int32_t& rows);
 
     // ================= R5 P1: the selected-token PROMPT tier (kBeginP / kRowsP) =================
-    //
+               int64_t timeout_ms, int32_t& rows, uint32_t begin_token = 0);
     // The library P2's dispatch will call.  P1 provides it BOUNDED and gated; P1 wires NO dispatch
     // decision and NO engine call site (src/prefill/prefill.cpp and src/program/generate.cpp are
     // untouched by this lane), so the default path cannot reach any of it.
@@ -306,6 +314,52 @@ private:
     uint32_t req_id_ = 0;
     bool begin_outstanding_ = false;
     uint32_t begin_seq_ = 0;
+    // ---- Stage 4 (the --pipeline-windows coexistence): the WINDOW tier's outstanding-request SLOTS.
+    //
+    // The channel's rule was ONE outstanding request, and the four fields above are that rule's whole
+    // state: begin recorded one (req_id, seq) and finish paired against it.  With --pipeline-windows 2
+    // a layer split runs two windows at once and BOTH stages' threads put their kBegin on channel A, so
+    // the second begin overwrote the first record and the first finish read the PEER window's reply:
+    // the run-2 fault the exclusion existed to prevent (generate.cpp's --pipeline-windows scope line,
+    // and the live "req_id 986 (want 987)" report documented at gate_draft_frame below).
+    //
+    // The slots make the pairing a small FIFO instead of a single record, and change nothing else: the
+    // pair is still kBegin/kRows, the reply is still paired by (req_id, seq), the validator still runs
+    // against the CALLER's own claims, and a reply that belongs to no outstanding request is still the
+    // fatal protocol fault it always was - it closes the channel.  With ONE slot in use every branch
+    // below is the code the last release ran (window_slot_cap_ is 1 unless the coexistence is armed by
+    // STRATA_HELPER_PIPELINE_WINDOWS=1, which generate.cpp's scope check refuses without that env), so
+    // the default path stays byte-identical.
+    //
+    // Why a parked reply exists: the two windows' finish calls land in whichever order their threads
+    // reach the socket, while the helper answers in the order it READ the frames (its loop serves one
+    // frame at a time under its device lock, tools/mixed_gpu/sidecar/helper_main.cpp:1511-1527).  The
+    // younger window's finish can therefore arrive while the OLDER window's reply is the only one on
+    // the wire.  It reads that reply, recognises it is not its own, parks the bytes in the owning slot
+    // and keeps waiting; the owner finds them already read.  Parking is the only new state, and it is
+    // bounded by the slot count (never by the traffic).
+    static constexpr int kMaxWindowSlots = 2;   // two windows in flight; the plan's stage 5 (window>8) is NOT here
+    struct WindowSlot {
+        bool used = false;                    // a kBegin is out and its kRows is not consumed yet
+        uint32_t req_id = 0;                  // the pairing key, exactly as the single record's was
+        uint32_t seq = 0;
+        std::vector<uint8_t> parked;          // this window's kRows payload, read early by the other finish
+        bool parked_ok = false;
+    };
+    WindowSlot win_[kMaxWindowSlots];
+    int window_slot_cap_ = 1;                 // 1 = today's one-outstanding channel; 2 = the armed coexistence
+    /// The index of a free window slot, or -1 when the cap is already reached.  Asked BEFORE the frame
+    /// is written, so a full channel puts nothing on the wire: the cap hit answers kErrBusy and that
+    /// window is CPU-served, and the tier is NOT disabled for it (unlike a send failure, which is the
+    /// channel's own death) because the OTHER window is still being served.
+    /// The kRows payload of ONE slot: from its park if the other window read it early, else read from
+    /// the socket, parking any OTHER outstanding slot's reply met on the way.  data/size point into rx_
+    /// (a fresh read) or into the slot's park (already read); both outlive the caller's validation.
+    /// A failure returns the named status and the caller closes, exactly as today's finish did.
+    int window_reply_take(int slot, expert_helper::Socket& s, int64_t timeout_ms,
+                          const uint8_t*& data, size_t& size);
+    /// True when no window request is in flight: the only point where begin_outstanding_ may drop.
+    bool window_slots_idle() const;
     // M7 (sect12a, BUG E): the drafter lane shares this channel with the pipelined window/prompt
     // tiers, and with a layer split the tiers run on DIFFERENT threads: the chain's last stage
     // fires the prompt tap callback (src/program/generate.cpp:9383 dflash_on_taps) from the

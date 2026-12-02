@@ -279,7 +279,18 @@ int select_prompt_rows(const int32_t* cnt, const int32_t* toks, const int32_t* h
     return kOk;
 }
 
-ExpertHelperClient::ExpertHelperClient() : claim_batch_(claim_batch_env()) {}
+ExpertHelperClient::ExpertHelperClient() : claim_batch_(claim_batch_env()) {
+    // Stage 4's window cap, read from the SAME env key generate.cpp's scope check requires to accept
+    // --pipeline-windows>=2 beside a helper, and read the same way.  Unset, the channel keeps its
+    // historic single outstanding request: the slot array below never holds more than one entry, so
+    // every path the engine had before stage 4 runs the code it always ran.  Read ONCE for the
+    // process: a channel that changed caps mid-flight could strand a reply with no slot to answer it.
+    static const bool pw_coexist = [] {
+        const char* v = std::getenv("STRATA_HELPER_PIPELINE_WINDOWS");
+        return v != nullptr && std::atoi(v) != 0;
+    }();
+    window_slot_cap_ = pw_coexist ? kMaxWindowSlots : 1;
+}
 ExpertHelperClient::~ExpertHelperClient() { close(); release_prompt_buffer(); }
 
 int ExpertHelperClient::attach_socket(int fd, bool owned) {
@@ -287,6 +298,7 @@ int ExpertHelperClient::attach_socket(int fd, bool owned) {
     fd_ = fd;
     owned_ = owned;
     begin_outstanding_ = false;
+    for (auto& w : win_) w = {};   // stage 4: a fresh channel has no window in flight
     seq_ = 0;
     req_id_ = 0;
     return fd_ >= 0 ? expert_helper::kOk : expert_helper::kErrConnect;
@@ -300,6 +312,7 @@ int ExpertHelperClient::connect(const std::string& path, int64_t connect_timeout
     s.release();
     owned_ = true;
     begin_outstanding_ = false;
+    for (auto& w : win_) w = {};   // stage 4: a fresh channel has no window in flight
     seq_ = 0;
     req_id_ = 0;
     prompt_parts_.clear();   // a fresh channel starts with no queued claim
@@ -313,6 +326,7 @@ void ExpertHelperClient::close() {
     fd_ = -1;
     owned_ = false;
     begin_outstanding_ = false;
+    for (auto& w : win_) w = {};   // stage 4: a dead channel answers no window, parked replies included
     prompt_pairs_ = 0;
     prompt_parts_.clear();   // the claim batch dies with the channel: no queued claim survives a close
     batch_rows_ = 0;
@@ -329,6 +343,7 @@ void ExpertHelperClient::bye() {
     fd_ = -1;
     owned_ = false;
     begin_outstanding_ = false;
+    for (auto& w : win_) w = {};   // stage 4: bye closes the channel, so its windows are gone
 }
 
 int ExpertHelperClient::hello(int64_t n_layers, int64_t n_expert, int64_t n_embd, int64_t n_ff,
@@ -440,8 +455,92 @@ int ExpertHelperClient::fill_report(const std::vector<std::pair<int32_t, int32_t
     return expert_helper::kOk;
 }
 
+// ---- Stage 4: the window tier's outstanding-request slots (declared in the header, above). ----
+
+int ExpertHelperClient::free_window_slot() const {
+    const int cap = window_slot_cap_ < 1 ? 1 : (window_slot_cap_ > kMaxWindowSlots ? kMaxWindowSlots : window_slot_cap_);
+    for (int q = 0; q < cap; ++q)
+        if (!win_[q].used && !win_[q].parked_ok) return q;   // free: nothing out, and nothing waiting
+    return -1;
+}
+
+bool ExpertHelperClient::window_slots_idle() const {
+    for (const auto& w : win_)
+        if (w.used || w.parked_ok) return false;
+    return true;
+}
+
+int ExpertHelperClient::window_reply_take(int slot, expert_helper::Socket& s, int64_t timeout_ms,
+                                          const uint8_t*& data, size_t& size) {
+    using namespace expert_helper;
+    for (;;) {
+        // Our answer is already in hand: the OTHER window read it on its way to its own.  No second
+        // read (there is no second copy of the frame on the wire), and no re-ordering of the payload.
+        if (win_[slot].parked_ok) {
+            data = win_[slot].parked.data();
+            size = win_[slot].parked.size();
+            return kOk;   // the owner frees the slot after validating, which drops these bytes
+        }
+        Header head;
+        PayloadView body;
+        const auto t0 = std::chrono::steady_clock::now();
+        const int rc = s.read_frame(head, rx_, body, rel(timeout_ms, kDeadlineDefaultMs));
+        ms_wait_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        if (rc == kErrTimeout) {
+            ++timeouts_;
+            // H12 observability: this close is the tier's death for the rest of the run - say WHY,
+            // with the deadline that was missed (r14/r15 died here in silence).
+            std::fprintf(stderr, "expert-helper: the reply missed its %lld ms deadline (timeouts now %lld); "
+                                 "closing the channel - the tier is out for this request\n",
+                         (long long) timeout_ms, (long long) timeouts_);
+            return rc;
+        }
+        if (rc != kOk) {
+            std::fprintf(stderr, "expert-helper: reading the reply failed: %s; closing the channel\n",
+                         status_name(rc));
+            return rc;
+        }
+        if (head.type == kError) {
+            ErrResp err{};
+            if (body.size() >= sizeof(err)) std::memcpy(&err, body.data(), sizeof(err));
+            std::fprintf(stderr, "expert-helper: the helper refused a window: %lld %s; closing the channel\n",
+                         (long long) err.status, err.text);
+            return kErrRequest;
+        }
+        if (head.type != kRows) {
+            std::fprintf(stderr, "expert-helper: unexpected reply frame type %u; closing the channel\n", head.type);
+            return kErrProtocol;
+        }
+        // Whose answer is this?  Pairing stays by (req_id, seq) exactly as the single record paired -
+        // now against every outstanding window instead of the one.  With a single slot in use this is
+        // today's test, today's message and today's status, so the default path cannot drift.
+        int owner = -1;
+        for (int q = 0; q < kMaxWindowSlots; ++q)
+            if (win_[q].used && win_[q].req_id == head.req_id && win_[q].seq == head.seq) { owner = q; break; }
+        if (owner < 0) {
+            std::fprintf(stderr, "expert-helper: reply rejected: req_id %u (want %u) seq %u (want %u); "
+                                 "closing the channel\n", head.req_id, win_[slot].req_id, head.seq,
+                         win_[slot].seq);
+            return kErrSeq;
+        }
+        if (owner == slot) {
+            data = body.data();   // into rx_: the caller validates before anything else reads the socket
+            size = body.size();
+            return kOk;
+        }
+        // The OTHER window answered first - the helper answers in the order it read the frames, and the
+        // two finish calls land in thread order.  Park it for its owner and wait for ours.  Every
+        // parked slot answers exactly once, so this loop runs at most kMaxWindowSlots times before the
+        // read's own deadline ends it with a timeout: it can never spin, and the park is bounded by the
+        // slot count, never by the traffic.
+        win_[owner].parked.assign(body.data(), body.data() + body.size());
+        win_[owner].parked_ok = true;
+    }
+}
+
 int ExpertHelperClient::begin(int32_t layer, int32_t n_tok, const int32_t* ids, const int32_t* primary_res,
-                              const uint8_t* q8, size_t q8_bytes, int64_t deadline_ms) {
+                              const uint8_t* q8, size_t q8_bytes, int64_t deadline_ms,
+                              uint32_t* begin_token) {
     if (fd_ < 0) return expert_helper::kErrUnhealthy;
     if (n_expert_ <= 0) return expert_helper::kErrGeometry;   // the handshake pins the geometry
     const int64_t n_expert = n_expert_;
@@ -468,6 +567,12 @@ int ExpertHelperClient::begin(int32_t layer, int32_t n_tok, const int32_t* ids, 
     // holds it across the reply's read: the drafter lane's gate (gate_draft_frame) reads the same
     // flag under the same lock, so a draft frame can never be written behind this reply.
     std::lock_guard<std::mutex> io_lk(io_mtx_);
+    // Stage 4: a slot is claimed BEFORE the write, so a channel at its cap puts NOTHING on the wire -
+    // the answer is kErrBusy and the caller serves that window on the CPU, the tier staying healthy
+    // because the other window is still being served.  With a cap of 1 this is exactly the state
+    // today's code allowed: one free slot, or this function had no way to be called twice.
+    const int slot = free_window_slot();
+    if (slot < 0) return expert_helper::kErrBusy;
     expert_helper::Socket s;
     s.adopt(fd_);
     const auto t0 = std::chrono::steady_clock::now();
@@ -478,13 +583,16 @@ int ExpertHelperClient::begin(int32_t layer, int32_t n_tok, const int32_t* ids, 
     begin_outstanding_ = true;
     begin_seq_ = s.seq_out();
     seq_ = begin_seq_;
+    win_[slot] = {true, req_id_, begin_seq_, {}, false};   // stage 4: the window this token names
+    if (begin_token != nullptr) *begin_token = req_id_;
     ++requests_;
     s.release();
     return expert_helper::kOk;
 }
 
 int ExpertHelperClient::begin_q8k(int32_t layer, int32_t n_tok, const int32_t* ids, const int32_t* primary_res,
-                                  const uint8_t* q8k, size_t q8k_bytes, int64_t deadline_ms) {
+                                  const uint8_t* q8k, size_t q8k_bytes, int64_t deadline_ms,
+                                  uint32_t* begin_token) {
     if (fd_ < 0) return expert_helper::kErrUnhealthy;
     // The negotiation gate, BEFORE any write: kBeginQ8K is a frame type an unadvertised peer cannot
     // type-decode, so it is refused HERE and never reaches the wire (the same rule as begin_prompt's).
@@ -512,6 +620,10 @@ int ExpertHelperClient::begin_q8k(int32_t layer, int32_t n_tok, const int32_t* i
     expert_helper::Socket s;
     s.adopt(fd_);
     const auto t0 = std::chrono::steady_clock::now();
+    // Stage 4: the same slot rule as begin() - a Q8_K window and a q8_1 window share the slots, so a
+    // cap of 1 stays one window no matter which wire the layer chose.
+    const int slot = free_window_slot();
+    if (slot < 0) return expert_helper::kErrBusy;
     const int rc = s.write_frame(expert_helper::kBeginQ8K, ++req_id_, payload.data(), payload.size(),
                                  rel(deadline_ms, kDeadlineDefaultMs));
     ms_begin_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -519,61 +631,48 @@ int ExpertHelperClient::begin_q8k(int32_t layer, int32_t n_tok, const int32_t* i
     begin_outstanding_ = true;
     begin_seq_ = s.seq_out();
     seq_ = begin_seq_;
+    win_[slot] = {true, req_id_, begin_seq_, {}, false};   // stage 4: the window this token names
+    if (begin_token != nullptr) *begin_token = req_id_;
     ++requests_;
     s.release();
     return expert_helper::kOk;
 }
 
 int ExpertHelperClient::finish(float* out, int64_t n_embd, int32_t n_tok, int64_t k,
-                               const std::vector<int32_t>& claims, int64_t timeout_ms, int32_t& rows) {
+                               const std::vector<int32_t>& claims, int64_t timeout_ms, int32_t& rows,
+                               uint32_t begin_token) {
     rows = 0;
     if (fd_ < 0) return expert_helper::kErrUnhealthy;
     // M7 (sect12a, BUG E): the whole read + pairing + outstanding-flag clear runs under io_mtx_
     // (see begin) - this is the point where the drafter lane's gate sees the channel as free.
     std::lock_guard<std::mutex> io_lk(io_mtx_);
-    if (!begin_outstanding_) return expert_helper::kErrSeq;   // a reply with no outstanding request
+    // Stage 4: WHICH window am I finishing?  A token names its own window; token 0 - every caller that
+    // never took one, which is the entire pre-stage-4 world and every host test - means the oldest
+    // outstanding window, and on a single-slot channel that is exactly the one request that could be
+    // in flight.  No window outstanding is kErrSeq, the same status the old !begin_outstanding_ test
+    // returned (the case is unreachable on the tier's own begin/finish pair; it is the guard the
+    // protocol's pairing rule asks for).
+    int slot = -1;
+    if (begin_token != 0) {
+        for (int q = 0; q < kMaxWindowSlots; ++q)
+            if (win_[q].used && win_[q].req_id == begin_token) { slot = q; break; }
+    } else {
+        for (int q = 0; q < kMaxWindowSlots; ++q) if (win_[q].used) { slot = q; break; }
+    }
+    if (slot < 0) return expert_helper::kErrSeq;   // a reply with no outstanding request
+    if (window_slots_idle()) begin_outstanding_ = false;   // cannot happen here; kept honest
     expert_helper::Socket s;
     s.adopt(fd_);
-    const auto t0 = std::chrono::steady_clock::now();
-    expert_helper::Header head;
-    expert_helper::PayloadView body;
-    int rc = s.read_frame(head, rx_, body, rel(timeout_ms, kDeadlineDefaultMs));
-    ms_wait_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    if (rc == expert_helper::kErrTimeout) {
-        ++timeouts_;
-        // H12 observability: this close is the tier's death for the rest of the run - say WHY,
-        // with the deadline that was missed (r14/r15 died here in silence).
-        std::fprintf(stderr, "expert-helper: the reply missed its %lld ms deadline (timeouts now %lld); "
-                             "closing the channel - the tier is out for this request\n",
-                     (long long) timeout_ms, (long long) timeouts_);
-        s.release(); close(); return rc;
-    }
-    if (rc != expert_helper::kOk) {
-        std::fprintf(stderr, "expert-helper: reading the reply failed: %s; closing the channel\n",
-                     expert_helper::status_name(rc));
-        s.release(); close(); return rc;
-    }
-    if (head.type == expert_helper::kError) {
-        expert_helper::ErrResp err{};
-        if (body.size() >= sizeof(err)) std::memcpy(&err, body.data(), sizeof(err));
-        std::fprintf(stderr, "expert-helper: the helper refused a window: %lld %s; closing the channel\n",
-                     (long long) err.status, err.text);
-        s.release();
-        close();
-        return expert_helper::kErrRequest;
-    }
-    if (head.type != expert_helper::kRows) {
-        std::fprintf(stderr, "expert-helper: unexpected reply frame type %u; closing the channel\n", head.type);
-        s.release(); close(); return expert_helper::kErrProtocol;
-    }
-    if (head.req_id != req_id_ || head.seq != begin_seq_) {
-        std::fprintf(stderr, "expert-helper: reply rejected: req_id %u (want %u) seq %u (want %u); "
-                             "closing the channel\n", head.req_id, req_id_, head.seq, begin_seq_);
-        s.release(); close(); return expert_helper::kErrSeq;
-    }
+    const uint8_t* data = nullptr;
+    size_t size = 0;
+    int rc = window_reply_take(slot, s, timeout_ms, data, size);
+    if (rc != expert_helper::kOk) { s.release(); close(); return rc; }
+    // The frame is in hand and paired; every failure line above lived in this function until stage 4
+    // and now lives in window_reply_take, character for character, so a named fault still reads the
+    // same way to whoever is staring at an engine log at 3 a.m.
     (void) n_tok;
     (void) k;
-    rc = validate_rows_payload(body.data(), body.size(), n_embd, claims, out, rows);
+    rc = validate_rows_payload(data, size, n_embd, claims, out, rows);
     if (rc != expert_helper::kOk) {
         std::fprintf(stderr, "expert-helper: the reply failed row validation: %s (%lld rows for %lld claims); "
                              "closing the channel\n", expert_helper::status_name(rc),
@@ -582,7 +681,8 @@ int ExpertHelperClient::finish(float* out, int64_t n_embd, int32_t n_tok, int64_
     }
     bytes_ += (uint64_t) rows * (uint64_t) n_embd * 4ull;
     rows_ += (uint64_t) rows;
-    begin_outstanding_ = false;
+    win_[slot] = {};   // stage 4: consumed - the window's slot (and any bytes parked for it) are gone
+    if (window_slots_idle()) begin_outstanding_ = false;   // the channel is free only when every window is
     s.release();
     return expert_helper::kOk;
 }
