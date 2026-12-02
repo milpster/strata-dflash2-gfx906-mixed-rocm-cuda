@@ -3856,7 +3856,16 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         if (m.src != nullptr) m.src->pool_byte_counts(pf_hit0, pf_miss0);
         m.pfx_gu_groups = m.pfx_gu_maxr = m.pfx_gu_ngx = 0;
         m.pfx_dn_groups = m.pfx_dn_maxr = m.pfx_dn_ngx = 0;
-        const double pf_su0 = host_setup_ms, pf_sy0 = host_sync_ms, pf_ck0 = host_chunk_ms;
+        const double pf_su0 = host_setup_ms;
+        // Stage-1 U1 (2026-12-01): this chunk's trailing host spans (the hand-off drain or the final sync + callbacks),
+        // measured where they happen and printed by pf_print_chunk at the chunk's exit - the old delta of the run
+        // accumulators read 0 for every chunk (the accumulation ran after the print, and the layer split's hand-off
+        // path skipped it entirely).
+        double pf_csync = 0, pf_cafter = 0;
+        // Stage-1 U1: the GPU-phase accumulators at the chunk's start (pt.ms folds per layer's sync, so the deltas
+        // are this chunk's phase times: wait copy = the H2D exposure, the gemms = the products, grouping = host issue)
+        const double pf_g_wc = pt.ms[kPfWaitCopy], pf_g_gu = pt.ms[kPfGemmGU], pf_g_dn = pt.ms[kPfGemmD],
+                     pf_g_dq = pt.ms[kPfDequant], pf_g_hg = pt.ms[kPfHostGroup];
         const auto pf_w0 = Clock::now();
         // L5 (STRATA_ENGINE_SPANS=1): this chunk's wall, split at the boundaries the chunk loop has.
         PfChunkSpans ck;
@@ -6729,6 +6738,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             const int64_t o0 = m.off[(size_t) e], ne = m.cnt[(size_t) e];
                             pt.mark(kPfGemmGU, cs);
                             m.gemm.f16(m.Xs + o0 * N, m.dq_gu[q], m.GU + o0 * 1280, ne, 1280, N);
+                            if (pt.on) { ++m.pfx_gu_groups; m.pfx_gu_maxr += ne; ++m.pfx_gu_ngx; }   // stage-1 U1: the FP16 arm's launch (one expert per launch); these sites printed 0 before
                             swiglu_interleaved(m.GU + o0 * 1280, m.Hh + o0 * 640, ne, m.cs);
                             // APR, deliberately in place on the fp16 H: hadamard_rows_f16 reads fp16, runs the
                             // butterflies in fp32 and rounds once on the store, so against an fp32 rotation the only
@@ -6741,6 +6751,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             if (had_d) strata::kernels::hadamard_rows_f16(m.Hh + o0 * 640, ne, 640, had_block, had_sh, m.cs);
                             pt.mark(kPfGemmD, cs);
                             m.gemm.f16(m.Hh + o0 * 640, m.dq_d[q], m.Dm + o0 * N, ne, N, 640);
+                            if (pt.on) { ++m.pfx_dn_groups; m.pfx_dn_maxr += ne; ++m.pfx_dn_ngx; }   // stage-1 U1: the FP16 arm's down launch
                             return true;
                         };
                         if (ws_layer) {
@@ -7167,7 +7178,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         stats_.tokens += T;
         core::progress_at("reading the prompt (batched): finishing the chunk from token", p0);
         pt.mark(kPfStart, cs);
-        if (pt.on)
+        // Stage-1 U1 (2026-12-01): the per-chunk timing lines, printed at BOTH chunk exits (the hand-off branch's
+        // continue and the loop's bottom) - printed only before the branch they silenced, and their sync/after
+        // fields read 0 there anyway.  wall spans the chunk's whole host iteration up to the print.
+        auto pf_print_chunk = [&] {
+            if (!pt.on) return;
             // gpu=%d: the layer-split stages all print "chunk N", and nothing said which strand a line was
             // (paper trail: the gate55 report read the CUDA1 strand as the PP basis because of that).  m.device is
             // this Prefill's own device, one instance per stage - not pipe=, which is the helper flag (:7132).
@@ -7176,11 +7191,10 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                  "host after %.0f\n",
                          (long long) stats_.chunks, (long long) T, ms_since(pf_w0), (int) m.device,
                          stats_.ms_experts_host - pf_eh0, stats_.ms_ple - pf_ple0,
-                         host_setup_ms - pf_su0, host_sync_ms - pf_sy0, host_chunk_ms - pf_ck0);
-        // P2a (plan 2026-11-27 §1 P2): the per-product launch shape this chunk gave the 16-expert groups.  On an
-        // equal chunk the gate/up's sum(maxr)/sum(ngx) is the padding level, the down's is the same rows: if the
-        // down's time grows while its sum(maxr) stays flat, padding is not the growth term (the plan's §0.1 test).
-        if (pt.on) {
+                         host_setup_ms - pf_su0, pf_csync, pf_cafter);
+            // P2a (plan 2026-11-27 §1 P2): the per-product launch shape this chunk gave the 16-expert groups.  On an
+            // equal chunk the gate/up's sum(maxr)/sum(ngx) is the padding level, the down's is the same rows: if the
+            // down's time grows while its sum(maxr) stays flat, padding is not the growth term (the plan's §0.1 test).
             int64_t pf_hit1 = 0, pf_miss1 = 0;
             if (m.src != nullptr) m.src->pool_byte_counts(pf_hit1, pf_miss1);
             std::fprintf(stderr, "strata prefill timing: chunk %lld gpu=%d MMQ groups gate/up %lld down %lld | sum(maxr) gate/up %lld down %lld | sum(ngx) gate/up %lld down %lld | experts %lld blobs %lld (%.1f MiB) | pool hit %lld miss %lld this chunk",
@@ -7191,13 +7205,17 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                          (long long) (stats_.bytes_streamed - pf_bs0),
                          (double) (stats_.bytes_streamed - pf_bs0) / (1024.0 * 1024.0),
                          (long long) (pf_hit1 - pf_hit0), (long long) (pf_miss1 - pf_miss0));
+            std::fprintf(stderr, " | gpu ms: wait-copy %.0f gemm-gu %.0f gemm-dn %.0f dequant %.0f grouping %.0f",
+                         pt.ms[kPfWaitCopy] - pf_g_wc, pt.ms[kPfGemmGU] - pf_g_gu, pt.ms[kPfGemmD] - pf_g_dn,
+                         pt.ms[kPfDequant] - pf_g_dq, pt.ms[kPfHostGroup] - pf_g_hg);
             std::fprintf(stderr, "\n");
-        }
+        };
         if (next_ == nullptr) emit_chunk();   // L5: the last stage's chunk ends here (its own tail)
         if (next_ != nullptr) {
             // The current hand-off slot was used two chunks ago.
             float* h = m.hand[hand_buf_];
             const int hp = m.hand_pieces;
+            const auto pf_h0 = Clock::now();   // stage-1 U1: the hand-off drain's start
             if (hp > 0) {
                 // STRATA_HANDOFF_PIPE: the pieces' downloads stay queued; the host waits for the chunk's work only (the
                 // state on_stage_chunk saves, the error check), the next stage's uploads wait on the pieces' events
@@ -7219,9 +7237,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                 err = std::string("prefill: the layer split's hand-off: ") + cudaGetErrorString(cudaGetLastError());
                 return false;
             }
+            const auto pf_h1 = Clock::now();   // stage-1 U1: the hand-off drain's end (pf_csync)
             // Wait only for the DIRECT successor's previous chunk. That successor
             // may already have forwarded its older chunk to later GPUs.
             if (on_stage_chunk && !on_stage_chunk(p0 + T, err)) return false;
+            const auto pf_s1 = Clock::now();   // stage-1 U1: the stage save's end (pf_cafter)
             // L14 (the dflash_w3 model window's "tap 0 was never staged"): a stage WITH a
             // successor must fire its DFlash tap callback HERE, per chunk - the chain's
             // producers (sp and every intermediate stage) stage this chunk's foreign tap
@@ -7258,6 +7278,9 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
             emit_chunk();   // L5: the tail_us here covers the hand-off (the rows' D2H, the event waits)
                             // and the submit of the next stage's run; the next stage's own run is NOT
                             // in this wall (it runs on the hand-off worker thread)
+            pf_csync = std::chrono::duration<double, std::milli>(pf_h1 - pf_h0).count();   // stage-1 U1
+            pf_cafter = std::chrono::duration<double, std::milli>(pf_s1 - pf_h1).count();  // stage-1 U1
+            pf_print_chunk();   // stage-1 U1: the split strand's chunk line, printed at its exit
             continue;   // the last stage reports the chunk (on_chunk)
         }
         if (const char* dump = std::getenv("STRATA_PREFILL_DUMP_R")) {   // debug: the final residuals, every 64th
@@ -7317,7 +7340,10 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
             if (dflash_on_taps && m.n_taps_ > 0 && !dflash_on_taps(m.taps, m.n_taps_, T, p0, err)) return false;
             host_sync_ms += std::chrono::duration<double, std::milli>(toc2 - toc).count();
             host_chunk_ms += ms_since(toc2);
+            pf_csync = std::chrono::duration<double, std::milli>(toc2 - toc).count();   // stage-1 U1: this chunk's sync
+            pf_cafter = ms_since(toc2);                                                  // stage-1 U1: the callbacks after it
         }
+        pf_print_chunk();   // stage-1 U1: the last stage's chunk line, printed at its exit
     }
     // Do not drain the successor here. This is the overlap: an intermediate
     // stage can return while later GPUs are still processing the previous chunk.
