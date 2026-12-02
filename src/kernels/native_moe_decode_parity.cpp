@@ -278,8 +278,9 @@ int main() {
     // layout), and a run there would otherwise compare two kernels neither of which is the delta.
     k::native_expert_set_mode(7, 0);
 
-    // The served pack's shapes and formats (native_experts.txt: n_embd 2560, n_ff 640, gu 22 / 18, down 20 / 42),
-    // and a second shape for the row arithmetic that is not 640: 512 rows, the Qwen3.6-35B-A3B n_ff.
+    // The served pack's shape and formats, and only that one (native_experts.txt: n_embd 2560, n_ff 640, gu 22 / 18,
+    // down 20 / 42) - consistent with the operator's Flash-Next-only ruling.  A second shape would need its own
+    // one_pair calls here; naming one the guard does not run would overclaim what it covers.
     const int64_t H = 2560, FF = 640;
     // a decode call (one entry a group) and a window call (up to four entries a group, the LDS_NT chunk)
     one_pair(22, 20, std::vector<int>(24, 1), 8, H, FF);       // 24 groups x 1 entry

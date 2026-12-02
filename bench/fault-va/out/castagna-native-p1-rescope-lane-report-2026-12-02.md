@@ -44,7 +44,7 @@ So the plan's brief, which mapped the deltas onto `native_gu_multi_kernel` ("`sr
 | rows a block | 64 (`LDS_RB`, `:5896`), 4 passes of 16 | 8 (one a warp) or 16 |
 | rows a warp | **2**, rows `r` and `r + 8` (`:5937`) | 1 |
 | activations | **staged in LDS**, `LDS_NT = 4` entries at a time (`:5897`, `:5909`, `:5928-5935`) | global, except the cc-6.0 trellis branch (`:2080`) |
-| group stride | **none** — `g = blockIdx.y`, return if `g >= *n_groups` (`:5906`) | `for (g = blockIdx.y; g < ng; g += gridDim.y)` (`:1998`) |
+| group stride | **none** — `g = blockIdx.y`, return if `g >= *n_groups` (`:5910-5911`) | `for (g = blockIdx.y; g < ng; g += gridDim.y)` (`:1996`) |
 | tokens inside the k loop | **yes** (`TI = true`, `:5944-5970`) | per entry (`:2035-2072`) |
 
 ### 1.2 The four techniques, one at a time
@@ -52,17 +52,17 @@ So the plan's brief, which mapped the deltas onto `native_gu_multi_kernel` ("`sr
 | technique | applies? | why |
 |---|---|---|
 | **1. act-in-smem** | **NO — already present** | the release kernel copies the chunk's `cn` entries' q8_1 rows into `sx_raw` once per block (`:5928-5935`) and the down kernel does the same into `sh_raw` (`:6011-6016`). The first lane's delta 1 (re-read from global per warp) was a real gap in `ds4_iq.cu`; here there is nothing to fix. This is the strongest single result of the re-scope: **the plan's highest-value delta is already the release behaviour on the tuple we serve.** |
-| **2. flat (1-D item grid)** | **NO as written; half of it landed** | the flat delta exists because `ds4_iq.cu` had a 2-D `(tile, group)` grid where one axis was pure overhead. The LDS kernel has no such axis: its `blockIdx.x` is already a flat row-block index and `blockIdx.y` is a group. The *other* half of castagna's flat idea — one resident block walking the work instead of one block per item — does map, but as the **group stride** the CUDA layout already has and the LDS layout lacks (`:5906` vs `:1998`). That is what landed as `STRATA_NATIVE_MOE_GRID_STRIDE` + `_GY`, not a re-shaped item grid. Calling it "flat" would be false labelling; the gate is named for what it does. |
+| **2. flat (1-D item grid)** | **NO as written; half of it landed** | the flat delta exists because `ds4_iq.cu` had a 2-D `(tile, group)` grid where one axis was pure overhead. The LDS kernel has no such axis: its `blockIdx.x` is already a flat row-block index and `blockIdx.y` is a group. The *other* half of castagna's flat idea — one resident block walking the work instead of one block per item — does map, but as the **group stride** the CUDA layout already has and the LDS layout lacks (`:5910-5911` vs `:1996`). That is what landed as `STRATA_NATIVE_MOE_GRID_STRIDE` + `_GY`, not a re-shaped item grid. Calling it "flat" would be false labelling; the gate is named for what it does. |
 | **3a. LPR (rows a warp)** | **YES — landed** | release fixes two rows a warp at `:5937` (`row0`, `row1 = row0 + 8`). `STRATA_NATIVE_MOE_LPR=1|2` makes it a template parameter. |
 | **3b. RG (warps a block)** | **YES — landed** | release fixes 8 warps (256 threads, `__launch_bounds__(256)`) with `LDS_RB = 64` rows a block. `STRATA_NATIVE_MOE_RG=4|8` makes it a template parameter, block = `RG*32` threads, still 64 rows a block (`64/(RG*LPR)` passes). |
 | **4. DEDUP** | **NO — does not map** | dedup removes *duplicate experts within a window*. The kernel receives `grp_ptr[]` and `grp_start[]` already built; a duplicate is two entries pointing at the same blob. Collapsing them is a **caller/plan** change (`src/core/verify.cpp:2373` builds `pl`, `:2403` calls the kernel), and the kernel cannot do it without rewriting `ent_dst`/output routing. Out of this lane's kernel scope, and it would not be bitwise-preserving of the group structure. |
-| **5. DEC_KS** | **NO — does not map** | `DEC_KS` in castagna splits the K dimension across warps for the small-token case. The native kernel already spreads K over all 32 lanes of a warp (`:5946`: `for (k = lane; k < nb*ipb; k += 32)`) with a 32-step butterfly (`warp_sum`, `:863`). There is no serial-K loop left to split; adding warp-level K splitting would change the reduction tree and break bitwise parity for no structural gain. |
+| **5. DEC_KS** | **NO — does not map** | `DEC_KS` in castagna splits the K dimension across warps for the small-token case. The native kernel already spreads K over all 32 lanes of a warp (`:5948`: `for (k = lane; k < nb*ipb; k += 32)`) and reduces with `warp_sum` (`:863`), five xor-shuffles over 32 lanes. There is no serial-K loop left to split; adding warp-level K splitting would change the reduction tree and break bitwise parity for no structural gain. |
 
 ### 1.3 What the native structure offers that `ds4_iq.cu` did not
 
 | opportunity | status |
 |---|---|
-| a **group stride** so a call with few groups stops launching `cap_groups` block rows that return immediately | **landed** (`STRATA_NATIVE_MOE_GRID_STRIDE`, `_GY`). This is the real cost the LDS path pays and the CUDA path does not: `verify.cpp:2414` passes `gy = 0` meaning "cap", and on gfx906 that argument is dead because the LDS launcher ignores it (`:6413` uses `cap_groups` unconditionally). |
+| a **group stride** so a call with few groups stops launching `cap_groups` block rows that return immediately | **landed** (`STRATA_NATIVE_MOE_GRID_STRIDE`, `_GY`). This is the real cost the LDS path pays and the CUDA path does not: `verify.cpp:2414` passes `gy = 0` meaning "cap", and on gfx906 that argument is dead because the LDS launcher ignores it: the gate/up launch takes `cap_groups` unconditionally (`:6699`), and so does the down launch (`:6792`). |
 | LPR/RG retuning for the LDS layout's 64-row block | **landed** (the tunables). |
 | the existing **SwiGLU + q8_1 fusion** (`STRATA_HIP_SWIGLU_FUSED`) and **EXPDEC** (`STRATA_EXPDEC`) | **already present**, and they are the better-value knobs on this card — the A/B arms include them as context, not as this lane's work. |
 
@@ -92,8 +92,8 @@ silently compare the release kernel against itself.
 
 The release gives a warp rows `(r, r+8)` of a 16-row pass; the gated kernel gives it `LPR` consecutive rows. The
 group stride moves a group from `gridDim.y` to a loop. **None of that enters a sum**: each (row, entry) sum keeps the
-release's k range (`k = lane; k += 32`), its lane mapping, its `DotG<TG,1>` integer dot, and its 16-step
-`warp_sum` butterfly; which warp computes a row is not an operand. So the contract is **bitwise**, not 1e-4 — this is
+release's k range (`k = lane; k += 32`), its lane mapping, its `DotG<TG,1>` integer dot, and its five xor-shuffle
+`warp_sum` butterfly over 32 lanes; which warp computes a row is not an operand. So the contract is **bitwise**, not 1e-4 — this is
 the same arithmetic on a different grid, not a re-associated reduction. That is a stronger claim than the first lane
 could make for its LPR/RG (it bounded those at 1e-4 because `ds4_iq.cu`'s lanes a row did change).
 
@@ -158,6 +158,24 @@ sha256 `6e2b48f45d26fa20…`, helper `…rpcw-cuda/strata-expert-helper` sha256 
 `/mnt/srcds/ai/iq3xxs-ud`, 38 GiB pool). Each arm is the champion + one delta, **rebuilt from this branch with
 `-DSTRATA_NATIVE_MOE_EXP=ON`** (all arms share that build; only the env differs, so the binary is constant).
 
+The arm-rebuild command must carry the **machine-facts serving pair** for the DFlash runtime this box serves with, or
+the A/B engine is not the champion's runtime:
+
+```sh
+PATH=/opt/rocm-6.1.0/bin:$PATH CC=/usr/bin/gcc-15 CXX=/usr/bin/g++-15 \
+cmake -S . -B build-cast-native-906-ab -G Ninja \
+  -DSTRATA_HIP_GFX906=ON -DCMAKE_HIP_ARCHITECTURES=gfx906 \
+  -DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++ \
+  -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0 \
+  -DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF \
+  -DSTRATA_NATIVE_MOE_EXP=ON -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_HIP_FLAGS="-I/tmp/opencode/hip610-overlay --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 -Xcompiler -fPIC"
+```
+
+Note the DFlash pair: the §4 link-proof build carried `STRATA_ENABLE_DFLASH2=OFF` / `STRATA_HAVE_DFLASH2=ON`, which is
+fine for proving the link but is **not** the serving tuple — an A/B engine must be built `ON`/`OFF` (the machine facts'
+serve/layer-split DFlash runtime) so the arms measure the champion's runtime and not a different one.
+
 **Precondition, not a step to skip: the parity guard must run on a card and PASS before any leg.** The parent runs it
 on the operator's go; until then no arm below may be measured.
 
@@ -165,7 +183,7 @@ on the operator's go; until then no arm below may be measured.
 |---|---|---|
 | **A0 baseline** | *(none — the release LDS kernels)* | the control; must be the same build with every gate unset |
 | **A1** | `LPR=1` | one row a warp: twice the warps' rows, half the rows' reuse per warp |
-| **A2** | `RG=4` | 4 warps (128 threads), 4 passes of 16 rows instead of 4 of 16 with 8 warps |
+| **A2** | `RG=4` | 4 warps (128 threads), so a block still covers 64 rows in 8 passes of 8 rows instead of the release's 4 passes of 16 (`NPASS = 64 / (RG * LPR)`) |
 | **A3** | `GRID_STRIDE=1` | the group stride: kills the empty block rows a low-group call launches |
 | **A4** | `GRID_STRIDE=1 GY=8` | the stride with an 8-row group grid |
 | **A5** | `LPR=1 RG=4 GRID_STRIDE=1 GY=8` | **all-on** |
@@ -189,7 +207,7 @@ honest yardstick for whether geometry tuning matters at all next to the fusion a
 | flat 1-D item grid | **no 2-D item grid exists** in the LDS kernel; the portable half is the group stride, landed under an honest name |
 | LPR, RG | **landed** |
 | DEDUP | **not a kernel change**: groups are built by the caller (`verify.cpp:2373`), collapsing duplicates rewrites output routing |
-| DEC_KS | **no serial-K loop to split**: K is already over 32 lanes with a 32-step butterfly |
+| DEC_KS | **no serial-K loop to split**: K is already over 32 lanes, reduced by `warp_sum`'s five xor-shuffles |
 
 ## 7. Limits of this report
 
@@ -197,3 +215,20 @@ Static and build evidence only. No kernel was executed, no parity arm was run, n
 rule is untested. The bitwise contracts in §2.1 are argued from the code and **not yet observed** — the guard exists
 precisely so the parent can settle that on a card. The champion sha256s are quoted from `CHAMPION.json`; this lane did
 not re-hash the pinned binaries.
+
+## 8. Provenance
+
+Oracle round 16 returned **SOUND / APPROVED**: the reframe (the LDS layout, not `native_gu_multi_kernel`, is the kernel
+the serving tuple runs) verified as the load-bearing finding, and the delta map, the bitwise-parity claim, the builds
+and `ldd`, and the A/B arm table all verified. Round 16 raised five NICEs, folded by this commit:
+
+| NICE | fold |
+|---|---|
+| line-cite drift | `:5906` → `:5910-5911`; `:1998` → `:1996`; the parent-file `:6413` → the real `cap_groups` sites `:6699` (gate/up) and `:6792` (down) |
+| A2 arm prose | `RG=4`/`LPR=2` is 8 passes of 8 rows a block, not "4 of 16" (`NPASS = 64 / (RG * LPR)`) |
+| guard header | the unrun FF 512 / Qwen3.6 second shape dropped from the comment; the guard covers the served shape only |
+| butterfly wording | `warp_sum` is five xor-shuffles over 32 lanes, not a "32-step"/"16-step" butterfly |
+| DFlash pair | §5's arm-rebuild command now carries the serving `STRATA_ENABLE_DFLASH2=ON` / `STRATA_HAVE_DFLASH2=OFF`; the §4 link proof's `OFF`/`ON` is noted as link-only |
+
+A stale `:5946` in the DEC_KS sentence (the k loop is at `:5948`) was corrected with the butterfly wording. No
+measurement, no kernel run and no build is added by this commit; the §4 evidence is unchanged.
