@@ -5288,13 +5288,40 @@ int main(int argc, char** argv) {
     // serial serve path; every excluded mode is named, never silently ignored, and with the option
     // absent nothing below runs at all (the default path is byte-identical).
     if (!o.expert_helper_socket.empty()) {
+        // The stage-4 coexistence opt-in (see the --pipeline-windows check below).  Read ONCE here: the
+        // same value arms the scope check and the tier's outstanding-request cap, so the two can never
+        // disagree about whether the coexistence runs.
+        static const bool helper_pw_opt_in = [] {
+            const char* v = std::getenv("STRATA_HELPER_PIPELINE_WINDOWS");
+            return v != nullptr && std::atoi(v) != 0;
+        }();
+        const bool helper_pw_coexist = helper_pw_opt_in && o.pipeline_windows >= 2;
+        if (helper_pw_coexist)
+            std::fprintf(stderr, "strata generate: expert-helper: the --pipeline-windows %d coexistence is ARMED "
+                                  "(STRATA_HELPER_PIPELINE_WINDOWS=1): up to 2 window requests in flight on the "
+                                  "window channel, the prompt and draft lanes unchanged\n", o.pipeline_windows);
         const char* helper_scope_bad = nullptr;
         if (!o.serve) helper_scope_bad = "--serve is required (the helper serves the decode's windows)";
         else if (!native_pack) helper_scope_bad = "a native (IQ) expert pack is required (the helper computes native blobs)";
         else if (o.expert_profile.empty()) helper_scope_bad = "--expert-profile is required (the fill order is the profile's rank order)";
         else if (o.expert_cache == 0) helper_scope_bad = "--expert-cache is required (the tiers must be disjoint from the primary's; 'auto' counts: it sizes the primary tier before the helper opens)";
         else if (o.batch > 0) helper_scope_bad = "--batch is excluded (one channel, one outstanding request)";
-        else if (o.pipeline_windows >= 2) helper_scope_bad = "--pipeline-windows>=2 is excluded (two decode stages, one channel)";
+        // Stage 4 (helper-ipc-diet): the --pipeline-windows>=2 EXCLUSION is lifted, opt-in.  It used to
+        // refuse this combination outright ("two decode stages, one channel"): with ONE outstanding
+        // request per channel, a second stage's kBegin overwrote the first's req_id/seq and the first
+        // stage's finish read the PEER window's reply - the run-2 fault class (see
+        // include/strata/core/expert_helper_socket.hpp:309-321, the live req_id 986/want 987 report).
+        // The channel now carries up to kMaxOutstandingBegins window requests at once, each slot keyed
+        // by its own req_id/seq and each reply parked until the window that asked for it reads it, so
+        // two overlapped windows share channel A and the helper stops idling between layers.  A named
+        // opt-in arms it (STRATA_HELPER_PIPELINE_WINDOWS=1): unset, this refusal stands exactly as the
+        // last release wrote it, so the default path - and every tuple that does not ask - is
+        // byte-identical, and the stage-4 trial arms are the only runners (the plan's F3 falsifier may
+        // yet prove the exclusion load-bearing; the kill switch is then one unset env key).
+        // --batch ABOVE stays excluded (a serving-mode invariant, not a helper problem: plan point iv).
+        else if (o.pipeline_windows >= 2 && !helper_pw_coexist)
+            helper_scope_bad = "--pipeline-windows>=2 is excluded (two decode stages, one channel; "
+                               "STRATA_HELPER_PIPELINE_WINDOWS=1 asks for the coexistence)";
         else if (o.peer_device >= 1) helper_scope_bad = "--peer-device is excluded (the helper is the tier on the other card)";
         // STRATA_CACHE_SPILL's spill tier is the one in-process tier the helper accepts beside it: the two
         // fill disjoint pair sets (the engine's `howned` bitmap below lists the spill tier's pairs, so the
