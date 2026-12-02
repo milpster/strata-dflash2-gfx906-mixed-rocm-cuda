@@ -5334,8 +5334,7 @@ int main(int argc, char** argv) {
         // yet prove the exclusion load-bearing; the kill switch is then one unset env key).
         // --batch ABOVE stays excluded (a serving-mode invariant, not a helper problem: plan point iv).
         else if (o.pipeline_windows >= 2 && !helper_pw_coexist)
-            helper_scope_bad = "--pipeline-windows>=2 is excluded (two decode stages, one channel; "
-                               "STRATA_HELPER_PIPELINE_WINDOWS=1 asks for the coexistence)";
+            helper_scope_bad = "--pipeline-windows>=2 is excluded (two decode stages, one channel)";
         else if (o.peer_device >= 1) helper_scope_bad = "--peer-device is excluded (the helper is the tier on the other card)";
         // STRATA_CACHE_SPILL's spill tier is the one in-process tier the helper accepts beside it: the two
         // fill disjoint pair sets (the engine's `howned` bitmap below lists the spill tier's pairs, so the
