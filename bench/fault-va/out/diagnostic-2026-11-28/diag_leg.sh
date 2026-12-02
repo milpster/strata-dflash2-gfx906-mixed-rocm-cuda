@@ -13,6 +13,16 @@ CONFIG="${DIAG_CONFIG:?set DIAG_CONFIG to the boot config}"
 # CANONICAL PORT GUARD - before mkdir, the driver and the sampler stop file.
 PORT=${STRATA_PORT:-8009}
 [[ $PORT == 8009 ]] || { echo "REFUSING: the engine serves on port 8009 only (long-standing operator rule, benchmarks included); got STRATA_PORT=$PORT" >&2; exit 2; }
+# Gate on the pair being up before reading its pid. Mid-respawn the state file has
+# state="starting" and NO engine_pid key, so jq prints "null" and the driver's argparse
+# rejects it (--engine-pid: invalid int value: 'null'); a live /proc pid can also precede
+# HTTP readiness (Connection refused). Wait for health first (the diag_boot.sh pattern).
+ok=0
+for i in $(seq 1 ${DIAG_HEALTH_WAIT:-90}); do
+  curl -fsS -m 3 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && { ok=1; break; }
+  sleep 10
+done
+[[ $ok -eq 1 ]] || { echo ":$PORT not healthy after $((i*10))s; pair still down (state=$(jq -r .state "$S"))" >&2; exit 3; }
 ELOG=$(jq -r .log "$CONFIG")
 EPID=$(jq -r .engine_pid "$S"); HLOG=$(jq -r .helper_log "$S")
 mkdir -p "$W/records/$KEY" "$W/logs"
