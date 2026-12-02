@@ -198,3 +198,45 @@ sequential run above passed 6/6.
 **Cites corrected** (verified by content at 58433c8c55, not by offset): open_socket site :10130 ->
 :10144; the --batch exclusion line :5308 -> :5322; the dflash layer-split refusal :6494 -> :6536.
 
+## The ownership-suite flake - resolved (round 13)
+
+**Verdict: pre-existing class. The stage-4 lane is exonerated, and this record MAY rely on the
+two-channel fallback behaviour.** Oracle round 13 closed the round-7 named risk on the evidence
+below.
+
+**The matched-conditions A/B** (commit 3d0598d508): one detached worktree, two binaries built from
+it - pre-lane 821bc45245 (sha256 289f2eba...) and post-lane 1ef4da78c8 (sha256 24c67ad0...) - with
+identical configure flags, the ROCm 6.1.0 userspace only, and a byte-identical suite source and
+helper_frame.cpp across the two commits. Both arms fail at the same combined rate:
+
+| binary | failing | rate |
+|---|---|---|
+| pre-lane 821bc45245 | 5/27 | 18.5% |
+| post-lane 1ef4da78c8 | 5/27 | 18.5% |
+
+All 54 runs recorded zero timeouts, reproducing the oracle's observation. The sequential batches
+drifted in load (41->58 vs 29->51), so they are not the comparison; the interleaved pass is - 15
+rounds alternating order under one held stress-ng --cpu 40 - which removes the drift confound. The
+two-arm bound on a rate difference at this sample size is +/-20.7 points. Oracle round 13 verified
+every artifact and reproduced the statistics.
+
+**The mechanism is the harness, not the lane.** The fake helper polls its channel with a 300 ms
+deadline (tests/core/expert_helper_ownership_test.cpp:286), and the transport's read_all
+(tools/mixed_gpu/sidecar/helper_frame.cpp:320-348) accumulates a frame into a LOCAL offset and
+returns kErrTimeout at line 330, discarding the bytes already consumed for that frame. A timeout
+that lands mid-frame (a 40 KB kBeginP frame under a ~50 run queue on 16 cores) therefore
+desynchronises the next read: payload bytes are parsed as a header, decode_header fails, the fake
+helper closes the channel, the engine sees the peer vanish and latches the prompt tier. A second,
+smaller counter race sits alongside it: the fake increments its counters after write_reply returns
+(lines 332 and 343), so a loaded schedule can let the client's success land first and read the
+counters low. The lane's expert_helper_socket.cpp / remote_experts.cpp deltas are NOT implicated.
+
+**Remaining caveat, from round 13's limits.** stress-ng replicated the load, not the operator's
+GPU + strata-host mix (the loadavg ranges overlap and exceed the reported 35-43 window, but the
+kinds differ). The mid-frame timeout is inferred from the code path plus the identical stderr on
+both binaries, not from an instrumented trace. Both races are test-harness properties; they are
+candidates for a future test-infra fix lane and block nothing in this record.
+
+The full investigation, its scripts and its raw runs:
+**bench/fault-va/out/expert-helper-ownership-flake-investigation-2026-12-02.md @ 3d0598d508**.
+
