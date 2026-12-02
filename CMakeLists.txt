@@ -186,6 +186,10 @@ option(STRATA_MMQ_KQUANTS "Build the MMQ prompt kernels for Q4_K / Q5_K / Q5_1 /
 # Q6_K gate/up in the grouped expert kernels (Unsloth's UD-Q6_K_XL, and layer 2 of UD-Q5_K_XL; docs/QUANTS.md).  On by
 # default since MODEL-UPDATE Phase 1: one more instance per grouped kernel in iq_kernels.cu, +19 KB of sm_60 code,
 # measured to leave every expert-cache slot count as it was (P100, R9700).  -DSTRATA_Q6K_EXPERTS=OFF drops it.
+option(STRATA_DS4_MOE_EXP "Build the Castagna Veloce P1 experimental DS4 token-expert kernels (the STRATA_DS4_MOE_* gates)" OFF)
+if(STRATA_DS4_MOE_EXP)
+  add_compile_definitions(STRATA_DS4_MOE_EXP=1)
+endif()
 option(STRATA_Q6K_EXPERTS "Build the Q6_K gate/up grouped expert kernels (UD-Q6_K_XL, UD-Q5_K_XL)" ON)
 if(STRATA_Q6K_EXPERTS)
   add_compile_definitions(STRATA_Q6K_EXPERTS=1)
@@ -1460,6 +1464,20 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
       target_compile_definitions(ds4_iq_test PRIVATE STRATA_DSV41_TQ_CPU=1)
       if(STRATA_ENABLE_HIP)
         target_compile_options(ds4_iq_test PRIVATE "$<$<COMPILE_LANGUAGE:HIP,CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/include/strata/dsv41/hip_extra.h>")
+      endif()
+      # the Castagna Veloce P1 token-expert deltas (STRATA_DS4_MOE_*) against the release kernels: the same Args to both,
+      # every output bitwise for flat / act_smem and bounded 1e-4 for lpr / rg (the plan's F4, per delta)
+      add_executable(iq_moe_decode_parity src/kernels/iq_moe_decode_parity.cpp src/dsv41/ds4_iq.cu src/dsv41/ds4_tq.cu
+                     src/dsv41/ds4_tq_cpu.cpp)
+      target_include_directories(iq_moe_decode_parity PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${_strata_gpu_include_directories}
+                                 ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ggml ${CMAKE_CURRENT_SOURCE_DIR}/src/dsv41)
+      target_link_libraries(iq_moe_decode_parity PRIVATE strata_kernels_cpu ${_strata_gpu_runtime_target} Threads::Threads)
+      target_compile_definitions(iq_moe_decode_parity PRIVATE STRATA_DSV41_TQ_CPU=1)
+      if(STRATA_ENABLE_HIP)
+        target_compile_options(iq_moe_decode_parity PRIVATE "$<$<COMPILE_LANGUAGE:HIP,CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/include/strata/dsv41/hip_extra.h>")
+      endif()
+      if(STRATA_DS4_MOE_EXP)
+        add_test(NAME iq_moe_decode_parity COMMAND iq_moe_decode_parity)
       endif()
       # the dense weights (ds4_iq.cu dequant_rows / mv / f16_rows, ds4_gguf.cu rows / mv, the chunk GEMM) against a CPU reference for every
       # dense type and shape, no ggml, no model: tests/dsv41/dq_dense_test.cpp (run_dq_test.sh runs it a process a type and kernel)
