@@ -2,7 +2,9 @@
 
 An engine fork of [Niko1221/Strata](https://github.com/Niko1221/Strata) that runs **Qwen3.8-Flash-Next ("Swift 1.5")** on **2× Radeon VII (gfx906) + an NVIDIA helper card** — hardware stock only compile-checks — with a **262,144-token context** and a disk conversation cache that survives restarts.
 
-Serving line: upstream **v0.2.11** merged into the fork's `main`. A port onto upstream **v0.2.18** (engine 0.1.64) is staged on branch `port-0218`: it builds and its suites pass device-free, but **it has not run** — see [port status](#port-status-0218-staged-not-run).
+**[Engine timeline: Radeon port to long-context generation →](ENGINE-TIMELINE.md)** · 16 Oct–2 Dec 2026.
+
+**Snapshot below: 22 Nov 2026.** Upstream **v0.2.11** had been merged into the fork’s `main`. The **v0.2.18** port had built and passed device-free tests; its first production run followed on 23 Nov.
 
 > Agent-first: pinned toolchains, custom libs, harness scripts, measure-before-promote. Records: `journal/pool-admission-fix-2026-11-21.md` (the 2026-11-21/22 window), `CHAMPION.md` (serving tuple), `JOURNAL.md`, `bench/ab-v0210/out/RESULTS*.md`. Every number names what it was measured on; numbers from reading code say *static analysis*.
 
