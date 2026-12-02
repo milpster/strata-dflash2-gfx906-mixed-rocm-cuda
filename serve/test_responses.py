@@ -114,7 +114,11 @@ class Parsing(unittest.TestCase):
         self.assertEqual(names["mcp_fs.read"], ("mcp_fs", "read", "function"))
         self.assertEqual(names["apply_patch"], (None, "apply_patch", "custom"))
         self.assertEqual(skipped, ["web_search"])
-        self.assertIsNone(request_tools({"tools": TOOLS, "tool_choice": "none"})[0])
+        # #7546-A: "none" keeps its tools (the prompt stays the conversation's cached prefix; the route
+        # reads no call instead of hiding them), and a request without tools still gets none
+        self.assertEqual([t["name"] for t in request_tools({"tools": TOOLS, "tool_choice": "none"})[0]],
+                         ["exec_command"])
+        self.assertIsNone(request_tools({"tools": [], "tool_choice": "none"})[0])
 
     def test_additional_tools_input_items_are_accepted(self):
         """#782: Codex sends an `additional_tools` input item; it used to be refused with a 400."""
@@ -721,9 +725,9 @@ class CodexCompactionOverHttp(Server):
         self.parser_tools = []
         run = self.svc.run
 
-        def recorded(ids, thinking, tools, *rest):
+        def recorded(ids, thinking, tools, *rest, **kw):     # #7546-A: the run gained parse_tools
             self.parser_tools.append(tools)
-            return run(ids, thinking, tools, *rest)
+            return run(ids, thinking, tools, *rest, **kw)
         self.svc.run = recorded
 
     def compaction(self, meta, output="before", between=None, **extra):
