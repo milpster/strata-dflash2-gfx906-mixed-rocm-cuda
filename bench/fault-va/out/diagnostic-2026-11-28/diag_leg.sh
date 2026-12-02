@@ -23,6 +23,8 @@ case "$NAME" in
            PSHA=65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0; CTX=796618 ;;
   tg120k)  PROMPT=bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/tg120k.ctx663838.bin
            PSHA=c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36; CTX=663838 ;;
+  tg200k)  PROMPT=bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/tg200k.ctx1119819.bin
+           PSHA=5d0f4edd1ac27e469d5ca87a4f666c0cd3df3e2b8e280524f3bbe361f8b5682f; CTX=1119819 ;;
   *) echo "bad leg $NAME" >&2; exit 2 ;;
 esac
 START=$(date +%s)
