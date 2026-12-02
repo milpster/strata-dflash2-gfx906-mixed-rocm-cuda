@@ -135,7 +135,7 @@ reached its last thinking line and its "done:" line at the same 645 s).
   channel closes -> the helper exits. The supervisor names the peer it observed first, so its line reads
   "generation 1: engine exited" for a0b and a2 but "generation 1: helper exited" for a0 and a3 (boot
   consoles, boot-STAGE4-{A0B,A2,A0,A3}.console). The boot consoles carry no timestamps, so where this record
-  identifies a boot it uses the **pair-log filename stamp** of the respawn's server log (the
+  identifies a boot it uses the **pair-log filename stamp** of the arm's own server log (the
   prod-...-20261202-{214201,222141,223329,224453}-*.log files listed in section 11) - the log's own start
   stamp, not the death time.
 - Prefill was healthy on the stall arms - the last "reading the prompt" line and the first thinking line:
