@@ -20,8 +20,15 @@ regression beyond noise; F4 governs if the losses reproduce at every DEEP_TOK):
   s0  tier OFF  (STRATA_PREFILL_HELPER=0)          the reference the ">= 0 net" tier is read against
   s1  tier on, both retune levers off, DEEP_TOK 2048   today's tuple: the M4b loss, reproduced
   s2  tier on, Q8_K on (STRATA_EXPERT_HELPER_Q8K=1)    the Q8_K image alone, attributed
+  s3  tier on, PIPE on (STRATA_PREFILL_HELPER_PIPE=1)   the M6 async claim lane alone, attributed
+  s4  tier on, PIPE on + Q8_K on, DEEP_TOK 2048         the pin's default shape, both levers on
 
-The PIPE arms (item 2) and the DEEP_TOK grid 8192/16384 (item 3) are added by their own steps.
+Both levers are ON by default under the trial pin (PIN_DEFAULT_ENV, and --runtime pin writes that boot
+config): that is the plan's "PIPE default-on behind a trial pin".  The compiled defaults stay OFF, so a
+binary from this branch booted WITHOUT the pin behaves byte for byte as the last release does - the
+on-set lives in the pin's env and never in the engine's defaults, and s1 keeps the off pair available
+as the comparison leg.  PIPE semantics as read here (not run): it resolves the helper attach once, a
+bounded 250 ms settle, and "Legacy ON keeps today's behavior byte for byte" (src/prefill/prefill.cpp:3626-3633).
 
 What is true in this branch about the Q8_K wire, read from the source and NOT run here: the engine
 picks image_format 2 only with STRATA_EXPERT_HELPER_Q8K set, a peer that advertised kFeatureQ8K and
@@ -67,14 +74,45 @@ LEVERS = {
         "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "0",
                 "STRATA_EXPERT_HELPER_Q8K": "1"},
     },
+    "s3": {
+        "diff": ("the M6 async claim lane alone: STRATA_PREFILL_HELPER_PIPE=1 (socket2 off the serial "
+                 "channel, so a claim for layer N+1 is issued while layer N's compute runs).  It removes "
+                 "the wire wait the per-row staging pays for, the other half of the crossover cost"),
+        "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "1",
+                "STRATA_EXPERT_HELPER_Q8K": "0"},
+    },
+    "s4": {
+        "diff": ("both stage-3 levers on - PIPE + Q8_K - with DEEP_TOK written at 2048: THIS is the "
+                 "trial pin's default boot shape (PIN_DEFAULT_ENV), so the pin is what the gate rows s5/s6 "
+                 "later deepen"),
+        "env": {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "1",
+                "STRATA_EXPERT_HELPER_Q8K": "1"},
+    },
 }
+
+# The trial pin's default environment: the plan's "Q8_K + PIPE default-on behind a trial pin".  A boot of
+# the pin carries both levers with no extra env; the engine's own compiled defaults stay off, so nothing in
+# this file changes what a binary from this branch does outside the pin.
+PIN_DEFAULT_ENV = {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_HELPER_PIPE": "1",
+                   "STRATA_EXPERT_HELPER_Q8K": "1"}
+
+
+def lever_env(name: str) -> dict:
+    """An arm's env delta; the pseudo-arm "pin" is the pin's own default-on environment."""
+    return dict(PIN_DEFAULT_ENV) if name == "pin" else dict(LEVERS[name]["env"])
+
+
+def lever_doc(name: str) -> str:
+    return ("the trial pin's default boot shape: PIPE + Q8_K both on (stage 3's pin default)"
+            if name == "pin" else LEVERS[name]["diff"])
 
 
 def arm_config(name: str) -> dict:
     """The live prod config with this arm's env delta only - deep copy by round-trip."""
     cfg = json.loads(PROD.read_text())
-    cfg.setdefault("env", {}).update(LEVERS[name]["env"])
-    return {"_ab9_diff": LEVERS[name]["diff"], "_ab9_stage3": dict(LEVERS[name]["env"]), **cfg}
+    env = lever_env(name)
+    cfg.setdefault("env", {}).update(env)
+    return {"_ab9_diff": lever_doc(name), "_ab9_stage3": env, **cfg}
 
 
 def write_arms() -> int:
