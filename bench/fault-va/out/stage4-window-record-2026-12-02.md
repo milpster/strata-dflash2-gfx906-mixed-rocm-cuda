@@ -19,7 +19,7 @@ result; no on-disk artifact yet).**
 |---|---|---|
 | does the feature arm run? | **No.** a0b stalled twice: the token count froze at 244 and again at 29 | pair logs 212941 / 214201 |
 | is it the feature or the tuple? | **The feature.** a0 (a1's drafter placement plus the flag) stalls; a1 is clean on all five legs | section 3.2 |
-| is it placement / channels / helper / VRAM? | **No.** a0 (last-card drafter), a3 (one channel), a2 (helper tier detached) all stall; the clean a1 hit **0 MiB** of VRAM free during a window capture and still decoded | elogs, section 3.2 |
+| is it placement / channels / helper / VRAM? | **No.** a0 (last-card drafter), a3 (one channel), a2 (helper tier detached) all stall; the clean a1 hit **0 MiB** of VRAM free on two window captures (elog:376, :380) and still decoded | elogs, section 3.2 |
 | the F3 number | **Cannot be measured.** a0b produced no completed leg | section 3.4 |
 | the +10% gate | **The gate values sit 7-16% above a1's best per-shape rate, and the windows-2 tuple cannot measure them** (not an MTP-is-half-rate story) | section 3.4 |
 | the parity guard (castagna A/B precondition) | **PASS, bitwise, exit 0** on gfx906 - the parent's console result only; no file on disk carries it; the tee'd re-run is D-AB's first step | sections 5, 10 |
@@ -102,7 +102,7 @@ arithmetically after the freeze while the actual post-freeze rate is zero. The a
 the printed final averages from the frozen count over the elapsed decode time - which is what identifies a
 freeze rather than a decay.
 
-| arm | configuration | tokens (frozen by) | the printed average, decaying | elapsed to the wall | outcome |
+| arm | configuration | tokens (frozen by) | the printed average, decaying (divisor = the last printed thinking line: 511 / 645 / 506 / 502 / 501 s, not the wall) | elapsed, wall s | outcome |
 |---|---|---|---|---|---|
 | **a0b** run 1 | windows 2, helper 2 channels, drafter on the FIRST card | **244** (between 220 s and 230 s) | 13.9 at 230 s, 8.8 at 240 s, 0.8 at 511 s; 244/(511-212.9) = 0.82 | 522 s (leg window 1796243596..1796244118) | an interrupt reached the server's lifeline handler (lifeline.py:327 -> KeyboardInterrupt -> "[strata] stopped"); driver RemoteDisconnected |
 | **a0b** run 2 (respawn) | same | **29** (by 345 s) | 2.4 at 355 s, 0.1 at 645 s; 29/(645-343) = 0.096 | 645 s | "the engine said nothing for 300 s during the request; the server ended the engine"; "done: 29 tokens in 645 s (0.1 tok/s)"; driver HTTP 503 |
@@ -113,7 +113,11 @@ freeze rather than a decay.
 Sources: the pair logs (the reading / thinking lines live there, never in the elogs - the elogs carry engine
 stderr; the decode tps lines go to the server console) and the driver failure outputs. The a0b run-1 driver
 window is from a0b-legchain.log; the others are the server's own "done:" lines and the driver's 503
-tracebacks. The freeze times are read off the last two thinking lines of each request.
+tracebacks. The freeze times are read off the last two thinking lines of each request. The decay
+formulas divide the frozen token count by (last printed thinking line - prefill time), never by the wall:
+511 / 645 / 506 / 502 / 501 s. The wall column is there because the server's "done:" line and the driver's
+failure output are stated in wall seconds, and it is the larger number in four of the five rows (a0b run 2
+reached its last thinking line and its "done:" line at the same 645 s).
 
 ### 3.1 The common stall signature
 
@@ -130,13 +134,15 @@ tracebacks. The freeze times are read off the last two thinking lines of each re
 - The server-side order on the 300-s path: the engine is silent -> the server ends the engine -> the
   channel closes -> the helper exits. The supervisor names the peer it observed first, so its line reads
   "generation 1: engine exited" for a0b and a2 but "generation 1: helper exited" for a0 and a3 (boot
-  consoles, boot-STAGE4-{A0B,A2,A0,A3}.console). The boot consoles carry no timestamps; the times quoted as
-  boots elsewhere in this record are **respawn boot stamps** (the pair-log filenames 214201 / 223158 /
-  224342 / 225510), not death times.
+  consoles, boot-STAGE4-{A0B,A2,A0,A3}.console). The boot consoles carry no timestamps, so where this record
+  identifies a boot it uses the **pair-log filename stamp** of the respawn's server log (the
+  prod-...-20261202-{214201,222141,223329,224453}-*.log files listed in section 11) - the log's own start
+  stamp, not the death time.
 - Prefill was healthy on the stall arms - the last "reading the prompt" line and the first thinking line:
   **a0b r1 213 s -> 214 s, a0b r2 342 s -> 343 s, a2 215 s -> 216 s, a0 211 s -> 212 s, a3 208 s -> 209 s**.
-  a1's first leg printed its last reading line at 211 s and its first thinking line at **239 s** - the
-  **slowest first leg to first token** of the set - and still decoded.
+  a1's first leg printed its last reading line at **238 s** (a1 pair log: 209 / 219 / 221 / 231 / 238 s,
+  then thinking at 239 s; a1 elog:397 "read in 238286 ms (503.3 tok/s)") and its first thinking line at
+  **239 s** - the **slowest first leg to first token** of the set - and still decoded.
 - Every arm, including clean a1, prints the #2065 warning ("only 378 MiB of VRAM free at the start of this
   request (below 512 MiB): ... decode falls to a few tok/s and a window may never finish"; a1's reads
   284 MiB), so the warning is **non-discriminating** in this window.
@@ -145,16 +151,17 @@ tracebacks. The freeze times are read off the last two thinking lines of each re
 
 | variable changed | arm pair | result |
 |---|---|---|
-| **the flag, at equal drafter placement** | **a0 (last-card drafter + windows) vs a1 (last-card drafter, no flag)** - they differ only in --pipeline-windows | **a0 stalls; a1 is clean.** This is the single-variable pair |
+| **the feature, at equal drafter placement** | **a0 (last-card drafter + windows) vs a1 (last-card drafter, no flag)** - they differ in the feature: the --pipeline-windows flag *and* its arming env STRATA_HELPER_PIPELINE_WINDOWS=1. STRATA_MTP_STAGE0 also differs (0 on a0, 1 on a1) but is inert without the flag (a1 prints no placement note) | **a0 stalls; a1 is clean.** This is the single-variable pair at the feature level |
 | drafter placement (first vs last card) | a0b vs a0 (both windows) | both stall |
 | channel count (2 vs 1) | a0b vs a3 | both stall |
 | helper tier attached vs detached | a0b vs a2 | both stall |
-| VRAM headroom | a1 (clean) hit **0 MiB of VRAM free** during the 4-token window capture (a1 elog:376, and again at :380) and still decoded at 35.3-40.4 tok/s | not the cause |
+| VRAM headroom | a1 (clean) hit **0 MiB of VRAM free** on two window captures - the 4-token capture (a1 elog:376) and the 1-token capture (:380) - and still decoded at 35.3-40.4 tok/s | not the cause |
 
-a1 is **not** a single-variable control against a0b as such: it differs in two things (the flag and the
-drafter's placement - a1's CUDA1 cache holds 5,485 slots / 10.89 GiB against a0b's 5,822 / 11.56, because
-without the flag the drafter sits on the last card). The inference survives through **a0**: a0 is the
-windows arm at a1's placement, and it stalls. The flag is therefore sufficient on its own.
+a1 is **not** a single-variable control against a0b as such: it differs in two things (the feature - the
+flag plus its arming env - and the drafter's placement, since without the flag the drafter sits on the
+last card: a1's CUDA1 cache holds 5,485 slots / 10.89 GiB against a0b's 5,822 / 11.56). The inference
+survives through **a0**: a0 is the windows arm at a1's placement, and it stalls. The feature is therefore
+sufficient on its own.
 
 ### 3.3 The clean comparator: a1 (same pin, MTP tuple, no --pipeline-windows)
 
@@ -169,7 +176,10 @@ windows arm at a1's placement, and it stalls. The flag is therefore sufficient o
 Walls and totals from the leg records; rates from the server's "done:" lines, which are the **decode-phase
 rate** (tokens over decode time, prefill excluded - e.g. "661 tokens in 269 s (39.6 tok/s)" prints the leg
 wall 269 s, but 39.6 is the decode phase's rate, not 661/269). The thinking-budget lines ("N of budget
-512") span **26.2-47.1 tok/s, n=107, median 38.0**; the four post-budget transition lines dip to 21.5-23.5.
+512") span **26.2-47.1 tok/s, n=107, median 38.0**. The four post-budget transition lines ("530 of max
+1024") print **23.5, 31.4, 21.5, 23.1 tok/s** - a 21.5-31.4 spread, three of the four in 21.5-23.5 (they are
+cumulative lines printed just after the budget is spent, so each includes the thinking phase in its
+average).
 The pair stayed at generation 1 for all five legs (one boot, 21:59:35; identity attached 22:00:45).
 
 Per-leg memory, the driver's mem block (MiB):
@@ -265,7 +275,7 @@ for the gap (D-P5). That record's tables stand; this one does not repeat them.
 | the drafter | 1000 MiB (kDrafterMib), first card on a0b/a2/a3/p0, last card on a0/a1 | "strata mtp: draft layer loaded, 837 MiB of VRAM (experts 675, dense 111)" on every non-p0 arm (835 MiB on a1) |
 | the draft head | not priced in the plan | "strata mtp: draft head over 106299 tokens (212.9 MiB)" on a0b, a2, a0, a3, a1 |
 | placement, as printed | first vs last card | a0 prints the placement note (drafter off the first card); a0b/a2/a3 do not |
-| the window terms' cost on the first card | - | a1 (no window terms): CUDA1 5,485 slots / 10.89 GiB; a0b: 5,822 slots / 11.56 GiB, before the cold fill |
+| the window terms' cost on the **first** card (CUDA0) | - | **the window terms cost slots on CUDA0.** a1 (no window terms): "expert cache auto: 11.14 GiB free, 256 MiB reserved (**+0 MiB** for the draft head, +256 MiB for what is allocated after the cache) -> **4,291 slots**" (a1 elog:36). a0b (windows 2, drafter on the first card): "10.31 GiB free, 256 MiB reserved (**+220 MiB** for the draft head, +256 MiB ...) -> **3,751 slots**" (a0b elog:38, identical at :99). So the first card loses **540 slots** and 0.83 GiB of free VRAM against the no-terms arm; 303 MiB of that is the printed window term and 220 MiB the draft head (523 MiB, the rest not itemized). The CUDA1 figures (a1 5,485 slots / 10.89 GiB vs a0b 5,822 / 11.56) measure the **drafter's placement**, not the window terms, and are cited only in section 3.2 |
 
 A speed claim is never reported apart from its memory cost; here there is no speed claim to attach - the
 stall arms have **no leg records at all** (the legs never completed), so their numbers are the thinking-line
@@ -329,9 +339,11 @@ the F3 doc's D-numbering convention.
 | **D-DEFECT** | the windows-2 stall gets a **defect investigation lane** before any re-run of this window | the 5/5 stall, placement/channel/helper-independent, feature-only (sections 3.1-3.2) | **RULED** - the lane is dispatched tonight; report in flight at bench/fault-va/out/windows2-stall-defect-investigation-2026-12-02.md |
 
 Carried, not ruled here: D1 (the MTP fetch + pack) was executed before the window
-(bench/fault-va/out/mtp-layer-fetch-record-2026-12-02.md @ 65ba091c99). D2 (the F3 gate rewrite) is settled
-in substance by the section 3.4 reframing (the gate values are 7-16% short, the windows-2 tuple cannot
-measure them); no separate ruling was issued.
+(bench/fault-va/out/mtp-layer-fetch-record-2026-12-02.md @ 65ba091c99). **D2 (the F3 gate) is not settled** -
+this window revises its premise: the F3 doc's D2 sentence still says the gate is "unreachable by
+construction", which section 3.4 now refutes (the gates sit 7-16% above a1's best per-shape rate, and
+"the windows-2 tuple cannot measure them" is the honest form). The F3 doc's D2 sentence needs correcting -
+a follow-up document edit, not a decision taken here.
 
 One engine-side defect is folded to D-DEFECT's scope: a1's elog lines 384/388/392 print
 "17592186044276 MiB of VRAM free" (an unsigned underflow) on three window-capture lines. It is not this
