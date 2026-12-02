@@ -3,7 +3,10 @@
 Provenance: the F3 arm-set investigation lane (remote, read-only, deepseek v4.1 flash #high), verified
 against the worktree /mnt/srcds/Strata-wt-helper-ipc @ helper-ipc-diet 58433c8c55. Oracle round 5
 independently confirmed the dflash layer-split refusal exists (generate.cpp:6536). This doc transcribes
-the lane's findings for review and record; oracle round 6 verifies it. All line cites are at 58433c8c55
+the lane's findings for review and record; oracle round 6 verdict: SOUND — the doc stands as the
+stage-4 window design basis. Its five NICE items (the journal pairing, the fetch-size label, the
+STRATA_CACHE_SPILL note, the off-form equivalence, the draft_vocab note) are folded in by this commit.
+All line cites are at 58433c8c55
 (the pending round-5 string revert shifts generate.cpp by ~1 line). The stage-4 lane report's blocker
 description is corrected in three places below.
 
@@ -15,9 +18,14 @@ description is corrected in three places below.
    (return 2) is the helper-scope check at generate.cpp:5336-5338 — the refusal the stage-4 lift arms.
 2. The obvious baseline arm (same tuple, windows >= 2, helper attached, env unset) is NOT bootable:
    exit 2 at :5336. The only bootable "feature-off" form drops the --pipeline-windows flag itself (A1).
+   An equivalent exists: --pipeline-windows 0 (4245 clamps to 0..2; pw_auto false at 6497) reaches the
+   same pipeline_windows = 0 as the absent flag on gfx906, where the auto default is gfx12-only — every
+   downstream check gates on > 0. A1 keeps the absent-flag choice as specced.
 3. No MTP draft layer exists on this box (find over /mnt/srcds returns no mtp/ folder; only
    /mnt/srcds/ai/{iq3s,iq3xxs-ud}/dense.bin). --mtp is mandatory for windows >= 2, so a one-time
-   5.2 GB fetch + pack is a hard prerequisite (P1), not a convenience.
+   5.2 GB fetch + pack is a hard prerequisite (P1), not a convenience. The 5.2 GB is a manifest-derived
+   estimate, not a measured download: it is the mtp.* tensor bytes in the checkpoint's safetensors index
+   and shard headers (tools/mtp_fetch.py inventory), so a proxy or a partial run can differ.
 
 ## The requirement chain for --pipeline-windows >= 2
 
@@ -91,7 +99,12 @@ prints the serial-loop warning).
 Optional sixth: A3 = A0b without --expert-helper-socket2 (one channel) — decides the lane report's
 point (5) advisory. Notes that will otherwise cost a leg: STRATA_HELPER_PIPELINE_WINDOWS is
 value-aware (atoi != 0, both sites) — writing "0" is a real off, and "0" + windows + the helper is the
-exit-2 tuple, not a baseline. Soak legs must NOT carry a repetition penalty (22427-22436: "a request
+exit-2 tuple, not a baseline. STRATA_CACHE_SPILL must stay off: the champion env pins it to '0' (off —
+enabled() is env[0] != '0', cache_spill.hpp:31). An arm that set it to 1 would have generate.cpp:4856-4858
+set expert_cache_remote[0] = INT_MAX before the windows check reads the helper-cache line (6523), so the
+feature soft-offs through the "not with the helper caches" case (6537) — the same silent-degradation
+class as correction 1. Requirement: the arm configs pin STRATA_CACHE_SPILL to '0' or leave it absent.
+Soak legs must NOT carry a repetition penalty (22427-22436: "a request
 with repetition penalties decodes serially"); sampling stays at the champion's temperature 1.0 /
 top_k 20 / min_p 0 / repetition_penalty 1.0, cap 1024. VRAM pricing: kPipeWindowMib = 160 per stage
 (6784) + kPipeSnapMib = 96 (6785) + kDrafterMib = 1000 on the drafter's card (stage_reserve.hpp:19);
@@ -104,7 +117,10 @@ the 3080 keeps its fill) — "no helper tier attached", not "no helper process";
 The gate (plan:161: decode soak >= +10% tps vs the promoted tuple) references the champion's
 dflash-block-7 rows: TG 120k 42.3 tok/s (gate 46.5), TG 200k 35.6 tok/s (gate 39.2). The only same-box
 drafter A/B (journal 2026-10-24, one-shot, no split) measured MTP 12.94 tok/s vs dflash q4_0 block 5
-25.35 tok/s — MTP is roughly half. Consequences:
+25.35 tok/s — MTP is roughly half. Pairing note: that is a long-vs-short pairing — 25.35 is the short
+row (journal:305-306, "decode 13.16 / 12.94 tok/s (short/long)"), and the dflash long row failed at
+prefill. Same-regime, the pairing is MTP 13.16 (short) vs dflash 25.35: MTP at ~52%. Either way the
+"roughly half" conclusion and the unreachability below stand. Consequences:
 
 1. The champion's soak row cannot be the F3 denominator: A0b vs 42.3/35.6 reads about -50%, entirely
    the drafter swap — a false negative by construction.
@@ -121,9 +137,10 @@ drafter A/B (journal 2026-10-24, one-shot, no split) measured MTP 12.94 tok/s vs
 Recommendation (the lane's): run A0b / A1 / A2 / A0 / P0 in one same-day window on the
 game-coexistence venue; report A0b-vs-A1 as the F3 number, A0b-vs-A2 as the design-target check, and
 state the unreachability explicitly. P1 (the MTP layer) is the operator decision that comes first:
-a 5.2 GB fetch (tools/mtp_fetch.py fetch, pinned rev de4b8e4d43b9, repo Qwen/Qwen3.8-Flash-Next) +
-pack (tools/mtp_pack.py --experts q2_0 -> mtp-q2_0.gguf, 0.71 GB; tools/mtp_rt.py -> <data>/mtp/rt
-writes experts.bin, dense.bin, dense.txt) + draft_vocab.bin.
+a 5.2 GB fetch (manifest-derived estimate; tools/mtp_fetch.py fetch, pinned rev de4b8e4d43b9, repo
+Qwen/Qwen3.8-Flash-Next) + pack (tools/mtp_pack.py --experts q2_0 -> mtp-q2_0.gguf, 0.71 GB;
+tools/mtp_rt.py -> <data>/mtp/rt writes experts.bin, dense.bin, dense.txt) + draft_vocab.bin — which is
+already in the repo at data/draft_vocab.bin (415 KB), so the P1 fetch is only the MTP block itself.
 
 ## Operator decisions pending
 
