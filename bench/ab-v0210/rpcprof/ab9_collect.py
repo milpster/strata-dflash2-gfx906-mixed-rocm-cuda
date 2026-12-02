@@ -163,7 +163,7 @@ def agg(legs: list[dict], arm: str, ctx: int, kind: str = "prefill") -> dict | N
         "sum_d2h_us": d2h, "sum_begin_us": begin, "sum_reply_us": reply,
         "sum_lock_us": lock, "sum_queue_us": q, "sum_hreply_us": hlock_reply,
         "sum_ksync_us": ksync, "sum_launch_us": launch, "sum_upload_us": upload, "sum_pack_us": pack,
-        "sum_spans_us": span_sum, "parts": parts, "serve_lines": serve_lines, "spans_present": spans_present,
+        "sum_spans_us": span_sum, "sum_lock_spanned_us": lock_spanned, "parts": parts, "serve_lines": serve_lines, "spans_present": spans_present,
         # the helper states Σ(8 sub-spans) IS lock_us; integer µs rounding per line is the slack
         "span_lock_ok": (not spans_present) or abs(span_sum - lock_spanned) <= max(64, 0.02 * lock_spanned),
         "wall_s": round(wall, 2),
@@ -204,7 +204,7 @@ def build_table(data: dict) -> tuple[list[dict], list[dict]]:
 
 
 TSV_COLS = ["arm", "ctx", "engine", "legs", "pp_med", "pp_spread", "fresh_judge_ok", "claims", "rows",
-            "img_kb", "reply_kb", "sum_d2h_us", "sum_begin_us", "sum_reply_us", "sum_lock_us",
+            "img_kb", "reply_kb", "sum_d2h_us", "sum_begin_us", "sum_reply_us", "sum_lock_us", "sum_lock_spanned_us",
             "sum_queue_us", "sum_ksync_us", "sum_launch_us", "sum_upload_us", "sum_pack_us", "serve_lines", "wall_s", "transfer_share", "helper_side_us", "engine_side_us",
             "rows_per_claim", "fixed_cost_per_claim_us", "gain_vs_A", "pipelining_recovery",
             "drift_vs_C", "rxpci_gbps_median", "txpci_gbps_median", "rxpci_gbps_p90",
@@ -290,15 +290,15 @@ def main() -> int:
                             shell=True, capture_output=True, text=True).stdout.strip()
         f.write(f"host: `{uname}`; nvidia: `{nv}`\n\n")
         f.write("| arm | ctx | engine | legs | PP med | spread | claims | rows | Σbegin_us | Σreply_us | "
-                "Σd2h_us | Σlock_us | Σqueue_us | Σksync_us | Σlaunch_us | Σupload_us | Σpack_us | "
-                "wall_s | transfer_share | helper_side_us | "
+                "Σd2h_us | Σlock_us | Σlock_spanned_us | Σqueue_us | Σksync_us | Σlaunch_us | Σupload_us | Σpack_us | "
+                "serve_lines | wall_s | transfer_share | helper_side_us | "
                 "rows/claim | fixed_cost/claim | gain | pipe_recovery | drift_vs_C | rxpci GB/s |\n")
-        f.write("|---|" * 26 + "\n")
+        f.write("|---|" * 28 + "\n")
         for r in rows:
             f.write("| {arm} | {ctx} | {engine} | {legs} | {pp_med} | {pp_spread} | {claims} | {rows} | "
-                    "{sum_begin_us} | {sum_reply_us} | {sum_d2h_us} | {sum_lock_us} | {sum_queue_us} | "
+                    "{sum_begin_us} | {sum_reply_us} | {sum_d2h_us} | {sum_lock_us} | {sum_lock_spanned_us} | {sum_queue_us} | "
                     "{sum_ksync_us} | {sum_launch_us} | {sum_upload_us} | {sum_pack_us} | "
-                    "{wall_s} | {transfer_share} | {helper_side_us} | {rows_per_claim} | "
+                    "{serve_lines} | {wall_s} | {transfer_share} | {helper_side_us} | {rows_per_claim} | "
                     "{fixed_cost_per_claim_us} | {gain_vs_A} | {pipelining_recovery} | {drift_vs_C} | "
                     "{rxpci_gbps_median} |\n".format(**{c: r.get(c, "") for c in TSV_COLS}))
         f.write("\n## TG sanity (cached rerun; walls = run1/run2 s)\n\n")
@@ -310,12 +310,12 @@ def main() -> int:
                 f"{all(r['fresh_judge_ok'] for r in rows)}\n")
         f.write(f"Confound flags (leg slices carrying 'below 512 MiB'): "
                 f"{[(r['arm'], r['ctx'], r['low_vram_lines']) for r in rows if r['low_vram_lines']]}\n")
-        viol = [(r["arm"], r["ctx"], r["sum_spans_us"], r["sum_lock_us"]) for r in rows
+        viol = [(r["arm"], r["ctx"], r["sum_spans_us"], r["sum_lock_spanned_us"]) for r in rows
                 if r.get("spans_present") and r.get("span_lock_ok") is False]
-        f.write("\nΣspans≈lock_us invariant (Σ8 prompt-claim sub-spans IS lock_us per the helper): "
+        f.write("\nΣspans≈lock_us invariant (Σ8 prompt-claim sub-spans IS lock_us per the helper; violation tuple = arm, ctx, Σspans, Σlock_spanned): "
                 f"violations={viol if viol else 'none'}\n")
         if viol:
-            print(f"SPAN/LOCK INVARIANT VIOLATIONS (arm, ctx, Σspans_us, Σlock_us): {viol}")
+            print(f"SPAN/LOCK INVARIANT VIOLATIONS (arm, ctx, Σspans_us, Σlock_spanned_us): {viol}")
     print(f"wrote {tsv_path} and {md_path}; rows={len(rows)} tg-legs={len(tgs)}")
     return 0
 
