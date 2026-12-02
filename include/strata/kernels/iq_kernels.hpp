@@ -119,6 +119,22 @@ bool native_expert_nib_variant_attr(int v, int gu_type, int* regs, int* local_by
 /// (0 all, 1 gate/up + SwiGLU + quantize, 2 down, 3 gate/up only).
 void native_expert_set_mode(int mode, int phase);
 
+/// Castagna Veloce P1 re-scoped onto the grouped experts' LDS layouts - the kernels a gfx906 card runs
+/// (STRATA_NATIVE_MOE_EXP build option, every gate default OFF).  The four gates of the first lane, re-derived for
+/// this path: the activation row is ALREADY staged in LDS by the release kernel, so only the geometry is left.
+///   STRATA_NATIVE_MOE_LPR=1|2        rows a warp (release: 2)
+///   STRATA_NATIVE_MOE_RG=4|8         warps a block (release: 8)
+///   STRATA_NATIVE_MOE_GRID_STRIDE=1  a block row strides over the groups instead of taking one (release: one)
+///   STRATA_NATIVE_MOE_GY=N            the group rows that stride uses (only with GRID_STRIDE; 0 = cap_groups)
+/// Every (row, entry) sum keeps the release kernel's k range and warp butterfly and does not depend on which warp
+/// computes a row, so the outputs are bitwise the release's (native_moe_decode_parity checks it).  Unset: the
+/// launchers return false and the release kernels run.  Set before graph capture; captured graphs keep theirs.
+/// The bench / parity override (native_expert_set_mode's shape): -1 = the environment's value.
+void native_moe_set(int lpr, int rg, int grid_stride, int gy);
+void native_moe_clear();
+/// true when a gate is set, so the deltas' kernels are what the launchers pick (false in a build without them).
+bool native_moe_armed();
+
 /// APR (prism.hadamard): y = H_block (signs * x) per block of `block` values of each of `rows` rows of `width`
 /// (x == y allowed).  `signs`: a device vector of `width` signs, or nullptr (identity).  The same floats as the CPU's
 /// hadamard_rotate.  The f16 form rotates in place, computing in float.

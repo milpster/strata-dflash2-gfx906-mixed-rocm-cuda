@@ -186,6 +186,15 @@ option(STRATA_MMQ_KQUANTS "Build the MMQ prompt kernels for Q4_K / Q5_K / Q5_1 /
 # Q6_K gate/up in the grouped expert kernels (Unsloth's UD-Q6_K_XL, and layer 2 of UD-Q5_K_XL; docs/QUANTS.md).  On by
 # default since MODEL-UPDATE Phase 1: one more instance per grouped kernel in iq_kernels.cu, +19 KB of sm_60 code,
 # measured to leave every expert-cache slot count as it was (P100, R9700).  -DSTRATA_Q6K_EXPERTS=OFF drops it.
+
+# Castagna Veloce P1 re-scoped onto the kernel the serving tuple runs (native_expert_grouped's LDS layouts, the
+# gfx906 default): the STRATA_NATIVE_MOE_* gates.  Off by default, like the DS4 gates on the main tree: with every gate
+# unset the launchers return before a kernel is chosen, so the release path is unchanged.  The kernels build on every
+# backend the grouped experts build on (unlike the dsv41 target, they are in the engine the box serves with).
+option(STRATA_NATIVE_MOE_EXP "Build the Castagna P1 native-path expert deltas (the STRATA_NATIVE_MOE_* gates)" OFF)
+if(STRATA_NATIVE_MOE_EXP)
+  add_compile_definitions(STRATA_NATIVE_MOE_EXP=1)
+endif()
 option(STRATA_Q6K_EXPERTS "Build the Q6_K gate/up grouped expert kernels (UD-Q6_K_XL, UD-Q5_K_XL)" ON)
 if(STRATA_Q6K_EXPERTS)
   add_compile_definitions(STRATA_Q6K_EXPERTS=1)
@@ -1960,6 +1969,16 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
   target_include_directories(native_grouped_parity PRIVATE ${_strata_gpu_include_directories})
   target_link_libraries(native_grouped_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
   add_test(NAME native_grouped_parity COMMAND native_grouped_parity)
+  # Castagna P1 re-scoped onto the grouped experts' LDS layouts (STRATA_NATIVE_MOE_*): every delta bitwise the release
+  # kernel's gate / up / h / hq / out, forced to exp_mode 7 (GPU, synthetic, no model).  A build without
+  # STRATA_NATIVE_MOE_EXP=1 skips it: with no gate armed it would compare the release kernel against itself.
+  add_executable(native_moe_decode_parity src/kernels/native_moe_decode_parity.cpp)
+  target_include_directories(native_moe_decode_parity PRIVATE ${_strata_gpu_include_directories})
+  target_link_libraries(native_moe_decode_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+  if(STRATA_NATIVE_MOE_EXP)
+    add_test(NAME native_moe_decode_parity COMMAND native_moe_decode_parity)
+    set_tests_properties(native_moe_decode_parity PROPERTIES TIMEOUT 300)
+  endif()
   add_executable(mmvf_rows_parity src/kernels/mmvf_rows_parity.cpp)
   target_include_directories(mmvf_rows_parity PRIVATE ${_strata_gpu_include_directories})
   target_link_libraries(mmvf_rows_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
