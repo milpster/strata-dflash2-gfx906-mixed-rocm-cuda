@@ -409,3 +409,35 @@ The writer verified the corrections independently against the dumps before writi
 headers 119914/119918/..., the cold record-5 difference, the s3 G4 row).
 The oracle's final sign-off on the revision is queued behind its in-flight v2-table review.
 
+
+## THE ORACLE REVIEW OF THE v2 COUNTER TABLE - APPROVE-WITH-CHANGES (7f5a42b4de)
+
+The table itself is CONFIRMED CORRECT AND REPRODUCIBLE: A6-r2 = 4 keys from the raw bytes
+(gpu1 c4 5850->5849, gpu0 c7 9507->9506, gpu0 c8 8501->8507, gpu1 c8 4898->4914); the two
+chunk-9 lines sit at log lines 90/94 AFTER the prompt at 81 (6383/4488, 534 tokens); the
+independent oracle parser gives 16 keys on all 14 legs and the same 13 unchanged rows in both
+scan orders; the script re-run is byte-identical to the pasted output.
+
+FOUR PROSE DEFECTS (repairs dispatched to the same remote lane):
+- D1 (SUBSTANTIVE): TESTPREFAULT is NOT a same-boot comparison and never was - the log holds 4
+  "engine started" lines (bytes 323/30796/59229/81795) and the compared pair has different pids
+  (tg120k 2817336 vs tg120k-b2 3519959; b2 = boot 2). The "same-boot cold-vs-cold" row is
+  CROSS-BOOT. The noise report's separating measurement (a same-boot double cold prefill) is
+  STILL UNPERFORMED - carried over wrong from v1.
+- D2: the 48 old-format lines are 3x16 - a THIRD, unrecorded cold prefill at bytes 70453-80343
+  (boot 3, no prompt line); slot0/slot1 is line order, boot 3 interleaves out of order.
+- D3: the 535-token read is a WRAP-UP REQUEST inside request 0's window, not "the second send"
+  (that is the 5-token read at @37930); parse_counters' "request 1" is a prompt-line segment
+  index, not the record's request.
+- D4: "only one leg has a wrap read in window 0" is FALSE - A5-r1 also has one (19 tokens, no
+  counters); 5 of 14 legs had a wrap-up, 4 landing just outside window 0. Whether it lands
+  inside is a TIMING RACE - that race is the real argument for the fixed keying.
+- D5: helper_pairs differs on 9 legs / 32 key-chunks, not 11.
+- Minors: gpu-major scan oracle-verified by hand (the report checked only chunk-major); the
+  maxr finding is a CORRECTION (A4-r1 +1, A5-r1 +6); 0 NULs in all 15 logs (the NUL note is a
+  no-op).
+
+In flight at this entry: the v2-table prose repairs (same remote lane), the oracle's final
+sign-off of the revised result report, and the occupier's per-leg decode-timing extraction
+(read-only; the parent writes the file from its reply).
+
