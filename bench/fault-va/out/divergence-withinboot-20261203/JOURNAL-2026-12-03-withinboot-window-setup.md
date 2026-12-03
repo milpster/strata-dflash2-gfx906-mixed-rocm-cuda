@@ -475,3 +475,36 @@ RETRACTED; E3 the 2x2 corrected to 16/17 cross-arm.
 In flight at this entry: the two one-token sign-off repairs (writer session) and the occupier
 slot refilled on the proven session (the 14 legs' boot-identity lines).
 
+
+## THE DIVERGENCE STUDY CLOSED - THE RESULT REPORT FULLY APPROVED (344ed38778)
+
+The two sign-off errata landed (writer session, parent-verified): line 131 delta/margin 2x-332x
+(s3 floor 0.2636/0.1340 = 1.97x); line 274 counters-same 6 (cells 6/1/0/10 = 17, consistent with
+16-of-17). THE RESULT REPORT IS FULLY APPROVED - the oracle sign-off's entire change list is
+landed and verified.
+
+THE SETTLED VERDICT (all documents committed + pushed through 344ed38778):
+- The within-boot temp-0 divergence is REAL and REPRODUCIBLE on the default A1 arm
+  (8 sends -> 8 distinct replies, the 0/21 null, every window this lane ran).
+- It is ENTIRELY ELIMINATED by --adapt-every 0 (8 -> 1 byte-identical, PASS 21/21, 303/303
+  records): the adaptive expert tier is NECESSARY for the divergence.
+- The swap is the LEADING carrier (the same expert evaluated by different arithmetic CPU-vs-GPU
+  across swap rounds) but is NOT YET SEPARATED from the tier-off placement move - the
+  separating arm is --adapt-every 100000 (the identity-gate value).
+- Every flip is a thin-margin (near-tie) flip at the flipped row (margins 0.0053-0.1395,
+  delta/margin 2x-332x; 0 of 161 pre-split rows flipped with max|delta| < margin) - the
+  divergence exploits near-ties; argmax decisions stay stable BY MARGIN.
+- Counter drift tracks the adapt axis across the 14 legs (drift legs 8.4-11.1 swaps/window vs
+  the clean legs' 6.2); counter equality is not a certificate ACROSS arms (16/17, one
+  exception at the tier-setting boundary).
+- The separating measurement (a same-boot double cold prefill) remains UNPERFORMED - the
+  TESTPREFAULT attempt was cross-boot (oracle D1).
+
+THE OPERATOR DECISION NOW OPEN: (a) approve the oracle's B0/F1(--adapt-every 100000)/F2(0)
+gate-leg GPU window (n=2, tps + all memory fields beside rates, sha byte-equality; F1 the only
+promotion candidate; the double-cold measurement deferred to F1-fails-sha; engine stdout
+capture into the elog rides the leg - closes G5), or (b) stop here with the verdict recorded.
+The agent promotes nothing and boots no window without the operator's go.
+
+In flight at this entry: the occupier's boot-identity extraction (the last refilled slot).
+
