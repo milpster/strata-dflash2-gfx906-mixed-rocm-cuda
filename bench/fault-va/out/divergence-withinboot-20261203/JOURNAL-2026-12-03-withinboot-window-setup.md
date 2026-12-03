@@ -169,3 +169,30 @@ ARM-CONFIG OVERRIDE 2026-12-03 (design-independent: the next window may boot a m
      without it. Analyzer self-test 57/57 (no cross-damage).
 
 
+
+## THE REDESIGN LANDED (2026-12-03, commit 59f513a237, parent-verified against the pin)
+
+The oracle's redesign refuted its own earlier aim a second time: the six live TOPK keys are the QSA
+indexer's KV-block selection, NOT the MoE router's experts - even upstream FIT17 was the wrong
+subsystem. The default router_top10_wave_kernel is deterministic by construction (exact fmax tree,
+one serial ascending double sum on lane 0, lowest-index tie-break, no atomics), so a changed expert
+set implies a changed INPUT row; no router-dispatch knob can be the mechanism, only an equivalence test.
+
+The new leading carrier: the elog shows CPU experts 0.87/layer-window and 10.6 swaps/window -
+the only place the same expert is evaluated by DIFFERENT arithmetic run-to-run (CPU vs GPU across
+swaps). Boot 2 tests this causally: A1 + --adapt-every 0.
+
+Window design FINAL: boot 1 instrumented A1 (STRATA_LOGITS_DUMP -> /home, STRATA_ROUTE_STATS=1,
+8 sends, reads G1-G6; the G4 falsifiable near-tie prediction: flip sites are rows with
+top-1 margin < 0.48) + boot 2 A1-adapt0; pass = 21/21 warm-warm first-logits byte-identical
+(null 0/21 from DIV-A1). New build REJECTED for now (wrong subsystem + breaks comparability).
+
+Parent verification of the redesign's load-bearing claims: STRATA_LOGITS_DUMP read site
+verify.cpp:3673 @ 321023f602; STRATA_HIP_ROUTER_FAST router_top10.cu:429, STRATA_ROUTER_BLOCK :462;
+all four keys EXACT in the pinned binary's strings; disk confirmed /mnt 7.9G @ 100% vs /home 117G.
+
+Preconditions in flight (fixer lane): the analyzer --logits-dump parser + self-test extension,
+the /home cache+dump paths in the runner's config build, the staged A1-adapt0 config.
+The runner's --arm-config override + dead-key strings guard already landed (97a64518b3) - it
+would have caught the dead FIT17 key before a wasted window.
+
