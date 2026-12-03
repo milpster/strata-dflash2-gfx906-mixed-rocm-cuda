@@ -566,3 +566,29 @@ Parent corrections landed: the identity file REVISED (0187b186d0), the timing ba
 fixed again, the knob finding + the v2 table carry the two addenda above, and this entry
 supersedes the journal's three-binary entry (e9bddf2a49, lines ~512-540).
 Record closed. The gate-leg decision now sits with the operator.
+
+## THE OPERATOR'S GO + THE GATE-LEG EXECUTION PLAN (2026-12-03, post-adjudication)
+
+THE OPERATOR APPROVED option (a): the B0/F1/F2 gate-leg GPU window runs. The promotion decision
+comes after the leg's numbers land; the agent promotes nothing.
+
+THE PLAN (oracle-review-window-result-2026-12-03.md s5+s8, design read in full by the parent):
+- One window, pin 28c31860 unchanged, template 1367e0c0, greedy temp 0, tg120k ctx 663838,
+  engine :8009; prod stopped for the window and restored after (separate invocations).
+- Arms: B0 = A1.json (reference); F1 = A1 + --adapt-every 100000 (the promotion candidate -
+  the identity-gate value: tier ON, no swap round should fire, the initial placement kept);
+  F2 = A1 + --adapt-every 0 (the cost bound; config exists). n=2 legs per arm; fresh --key
+  isolation per leg; the within-arm repeat sha is itself a measurement.
+- Per leg: gen_tps, ttft, completion sha + the four memory fields (max_rss_mib, min_avail_mib,
+  max_swap_used_mib, per-card max_vram_mib) BESIDE every rate (the operator regime).
+- Engine STDOUT captured into the elog (closes G5: ROUTE_STATS prints at generate.cpp:26062,
+  stdout, lost in every prior window).
+- NO logits dump this leg (sha + repeat equality are the metrics); no FIT17 build.
+- Expectations: B0 = 0ea5d1a6; F1 = 0ea5d1a6 + warm 21/21; F2 = 2c7ecaac + reproducible.
+  Anything else is the finding.
+- F1 promotes ONLY if sha == B0's AND gen_tps >= B0 + 2.0%; F2 cannot pass (sha by
+  construction) and prices the full tier-off.
+- The double-cold separating measurement runs ONLY if F1's sha differs from B0's.
+In flight at this entry: the fixer lane's runner prep (the F1 config, the stdout capture, the
+memory-fields wiring, the dead-key guard). The parent verifies the prep before any boot.
+
