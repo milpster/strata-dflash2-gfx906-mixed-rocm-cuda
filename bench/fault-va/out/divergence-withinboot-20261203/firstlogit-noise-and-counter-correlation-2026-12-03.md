@@ -167,3 +167,32 @@ still differ**, grouping is a stable per-boot decision and the divergence source
 noise — counter correlation across boots is then confound, not cause. If the in-boot counters **also drift**,
 grouping is re-decided per prefill and "boot-level grouping" is not a separate layer at all: one per-launch race
 explains both the counter drift and the reply drift.
+
+
+## ERRATUM (2026-12-03, post two-boot window + oracle reviews)
+
+Three claims above are corrected. Nothing else changes: sections 1-4 stand as measured, and the
+corrected text is kept in place as the record - read this section as the standing version.
+
+**E1 - the separating measurement is still unperformed.** s6 proposes a same-boot double cold
+prefill, and the TESTPREFAULT row is offered as that experiment. It is not one: TEST-PREFAULT-engine.log
+holds four "engine started" lines, and the compared pair runs on different pids (tg120k 2817336,
+tg120k-b2 3519959 - "b2" is boot 2). That makes it a cross-boot comparison of the same class as the
+A-arm table, not the within-boot test. The question s6 leaves open is still open, and no document in
+this directory has closed it. Source: oracle-review-counter-table-v2-2026-12-03.md, defect D1.
+
+**E2 - "per-launch numeric noise on the cache-resume path" is retracted for the warm path.** Boot 2
+of the two-boot window (`--adapt-every 0`, tier static) produced 21 of 21 warm-warm first-logits
+pairs byte-equal across seven separate HTTP requests, with all 8 replies identical (2c7ecaacf8d9230d).
+The warm path is therefore not per-launch noisy; its divergence follows the adaptive tier's schedule,
+and boot 1 (tier on) reproduced 0 of 21 under the identical protocol. Source:
+window-result-twoboot-2026-12-03.md (revised, 8447aea47e) and
+oracle-review-window-result-2026-12-03.md s3b.
+
+**E3 - the 2x2 is 16 of 17, not 16 of 16.** The population already includes cross-arm rows (A2-r1,
+A3-r2, A4-r1, A5-r1, A6-r2 and others against A0-r1), so "counter equality predicts reply equality"
+was never a same-arm claim. Boot 2 adds one exception: 16 of 16 cold counters identical to A1-r1, yet
+a different reply (2c7ecaac vs 0ea5d1a6), at the tier-setting boundary - giving 7 same / 1
+counters-same-reply-drift / 0 / 10. Counter equality certifies the prefill fingerprint within one
+tier setting; it is not a certificate across arms. Source: the same two documents (oracle review
+O4, s3b).
