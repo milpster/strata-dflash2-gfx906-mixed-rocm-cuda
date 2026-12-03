@@ -116,3 +116,41 @@ C8/C9 ANALYZER FIX 2026-12-03 (oracle review of the verdict, s1.4 and s5.2/L1)
      knife-edge margin 0.1, argmax flip).
 
 
+
+## RESULTS - the window, the verdict, the corrections (2026-12-03 evening)
+
+The window (run_withinboot_repeat.sh, exit 0, all ten steps rc=0, pin 28c31860, one boot DIV-A1,
+8 sends 19:29-19:36; prod restored + verified 6e2b48f4 health 200; artifacts commit 3dee56444f):
+- 8 sends -> 8 distinct reply shas: DIVERGENT. Warm sends are nondeterministic within one boot.
+- First-logits (C9-corrected numbers, passfix 4b691acc): 21 warm-warm pairs all bytes-not-equal,
+  max|delta| 0.58-1.53, top5-restricted <= 0.4784; argmax SAME 760 in all 21, margin 5.60-5.99
+  -> token-1 argmax stable BY MARGIN, not luck (the oracle's open question answered).
+- Spec trace: warm sends first-differ vs s1 at rounds 1/8/20/29/38; rounds exist from window 2 on.
+- Cold vs baselines: window cold s1 sha 0ea5d1a6 byte-identical to A1-r1 (16/16 keys);
+  A1-r2 diverges (8/16 keys, first chunk 5 gpu 0, helper_pairs drift, different sha).
+  Pooled cold evidence 4/5 on 0ea5d across A0/A1/window boots -> cold equality ~80% false-pass,
+  design (c) cold-vs-cold MOOT (oracle ruling).
+
+The verdict fold (window-verdict-2026-12-03.md, writer lane; oracle review 6a9e10d66b
+APPROVE-WITH-CHANGES, corrections C1-C7 landed d0363df9b6, L1 closed 6e21917cce + 91abeeca48):
+- OBSERVATIONS HOLD. Mechanism sentences corrected: the first-logits dump is vocab logits AFTER
+  every router (not "upstream of top-k"); deltas ~1e6 ULP favour a routing-flip reading (R1);
+  warm sends run no chunked prefill. Pair counts: 21 warm-warm / 28 non-wrap.
+- C8 blocking defect fixed (4b691acc): counters keyed (request, pass, relative chunk, gpu);
+  chunk numbering is boot-wide (s5's wrap read logged chunk 9 and was falsely filed as pass 0);
+  exactly one comparison verdict changed (s1-vs-s5 now NOT COMPARABLE); A6-r2 is 4 keys not 6;
+  self-test 57/57; corrected artifact logs/DIV-A1-analysis-passfix.txt.
+
+The knob finding (parent investigation, 116e096c45):
+- TOPK_FIT17 / TOPK_REG are DEAD KEYS on the measured arms pin: the pinned binary has no
+  GFX906_TOPK env read at all; the read site (upstream 53f5d5dfd7, mtp-room/upstream-sync) is
+  not an ancestor of the pin commit 321023f602. All 14 legs + DIV-A1 diverged WITHOUT the
+  FIT17 path. The oracle-designed A1+FIT17=0 window is a no-op; redesign requested (in flight).
+- Reachable TOPK knobs in the pinned binary: DFLASH2_SERIAL_TOPK, DFLASH2_TILED_TOPK,
+  LOGPOS_TOPK, TOPK_OLD, TOPK_REG_MIN_BLOCKS, TOPK_STREAM.
+
+In flight at this entry: the oracle redesign (+ C9 margin addendum), the --arm-config runner
+override with the differ-key strings guard (would have caught the dead key pre-boot), the
+firstlogit-noise/correlation occupier report. Next window preconditions: redesign lands,
+runner override verified, occupier drained between turns, prod stopped by the parent only.
+
