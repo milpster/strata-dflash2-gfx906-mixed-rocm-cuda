@@ -108,11 +108,12 @@ done
 # context headroom), and reserve-mib 0 is now honoured literally (the helper's 64 MiB floor was
 # removed): the 3080 is dedicated to the helper, so the fill is expected to end with ~16 MiB free.
 # Measured before this change: budget 7436.4 MiB, fill stopped on the 7400 cap at 3861 slots.
+# 2026-12-03: helper fill default 7500 - the Dec-1 champion boot tuple (was 0; the helper's own budget governed before).
 env -i "${helper_env[@]}" "$HELPER" \
   --pack ${STRATA_AI_DIR:-/mnt/srcds/ai}/iq3xxs-ud \
   --experts ../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf \
   --device 0 --slots ${STRATA_PROD_HELPER_SLOTS:-4600} --reserve-mib ${STRATA_PROD_HELPER_RESERVE_MIB:-0} --timeout 63115200000 \
-  --begin-timeout 63115200000 # 2026-12-03: helper fill default 7500 - the Dec-1 champion boot tuple (was 0; the helper's own budget governed before)
+  --begin-timeout 63115200000 \
   --socket "$SOCKET" --fill-mib ${STRATA_PROD_HELPER_FILL_MIB:-7500} --socket2 "$SOCKET2" \
   >>"$HLOG" 2>&1 < /dev/null &
 helper_pid=$!
