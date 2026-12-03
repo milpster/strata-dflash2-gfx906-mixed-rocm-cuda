@@ -1,0 +1,226 @@
+==============================================================================
+exe: /mnt/srcds/Strata-wt-helper-ipc/build-native-906-ab3/native_moe_decode_parity
+sha256: 418714e7c0f2e471a8c25374ea39586689685cd5f2604e22846063d49a92a14b
+size: 6315008  mtime: 2026-12-03 15:29:35.325895
+  .hip_fatbin  0x212000..0x7829f0 (5704176 B)   .hipFatBinSegment 1 wrapper(s)
+   wrappers valid: 1/1   distinct data pointers: 1
+   blob[0] @0x212000 n=2 extent=5704176 limit=5704176 OK
+   blobs: 1, payload bytes 5704176, section 5704176, gap 0 (alignment padding, not a defect)
+   .init_array entries 3   __hip_module_ctor* 1   ctor not in init_array: 0
+   __hip_register_globals             @0x7ced30  registrations 514
+   __hip_module_ctor                  @0x7d49a0  registrations 0
+   registered handle == kernel object address: 514/514 match, 0 mismatch
+   registered names 514   image FUNC names 514
+   REG-ONLY (registered, absent from image): 0
+   IMG-ONLY (in image, never registered)   : 0
+   descriptors checked 1028   violations 0
+==============================================================================
+exe: /mnt/srcds/Strata-wt-helper-ipc/build-906/dequant_s2_parity
+sha256: 3f1c73543c1bf3347a6b6810c69df8c30ced549045976e17882fa10c780be063
+size: 29312  mtime: 2026-12-03 15:20:28.361127
+  .hip_fatbin  0x202000..0x204148 (8520 B)   .hipFatBinSegment 1 wrapper(s)
+   wrappers valid: 1/1   distinct data pointers: 1
+   blob[0] @0x202000 n=2 extent=8520 limit=8520 OK
+   blobs: 1, payload bytes 8520, section 8520, gap 0 (alignment padding, not a defect)
+   .init_array entries 2   __hip_module_ctor* 1   ctor not in init_array: 0
+   __hip_module_ctor                  @0x206780  registrations 1
+   registered handle == kernel object address: 1/1 match, 0 mismatch
+   registered names 1   image FUNC names 1
+   REG-ONLY (registered, absent from image): 0
+   IMG-ONLY (in image, never registered)   : 0
+   descriptors checked 2   violations 0
+==============================================================================
+exe: /mnt/srcds/Strata-wt-helper-ipc/build-906/gr_parity
+sha256: 8039a7a4851ea427d4e113ab91129827e89adbcd557ab236d2522d6e986a333b
+size: 15459392  mtime: 2026-12-03 15:20:28.389127
+  .hip_fatbin  0x23e000..0xf1dd28 (13499688 B)   .hipFatBinSegment 8 wrapper(s)
+   wrappers valid: 8/8   distinct data pointers: 8
+   blob[0] @0x23e000 n=2 extent=36384 limit=36864 OK
+   blob[1] @0x247000 n=2 extent=4586856 limit=4587520 OK
+   blob[2] @0x6a7000 n=2 extent=919480 limit=921600 OK
+   blob[3] @0x788000 n=2 extent=11984 limit=12288 OK
+   blob[4] @0x78b000 n=2 extent=20008 limit=20480 OK
+   blob[5] @0x790000 n=2 extent=2247256 limit=2248704 OK
+   blob[6] @0x9b5000 n=2 extent=282640 limit=286720 OK
+   blob[7] @0x9fb000 n=2 extent=5385512 limit=5385512 OK
+   blobs: 8, payload bytes 13490120, section 13499688, gap 9568 (alignment padding, not a defect)
+   .init_array entries 11   __hip_module_ctor* 8   ctor not in init_array: 0
+   __hip_module_ctor                  @0xf4e090  registrations 10
+   __hip_register_globals             @0xfac1f0  registrations 712
+   __hip_module_ctor                  @0xfb3c60  registrations 0
+   __hip_module_ctor                  @0xfc6ee0  registrations 128
+   __hip_module_ctor                  @0xfc8b20  registrations 2
+   __hip_module_ctor                  @0xfc9bf0  registrations 5
+   __hip_register_globals             @0xfdf9b0  registrations 213
+   __hip_module_ctor                  @0xfe1e60  registrations 0
+   __hip_module_ctor                  @0xfed090  registrations 63
+   __hip_register_globals             @0x1028e30  registrations 490
+   __hip_module_ctor                  @0x102e280  registrations 0
+   registered handle == kernel object address: 1623/1623 match, 0 mismatch
+   registered names 1623   image FUNC names 1624
+   REG-ONLY (registered, absent from image): 0
+   IMG-ONLY (in image, never registered)   : 1
+       _ZN6strata7kernels12_GLOBAL__N_124resident_plan_par_kernelEPKiiiS3_iPKhPKyxPixPjj
+   descriptors checked 3248   violations 0
+==============================================================================
+exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata
+sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+size: 50692072  mtime: 2026-12-03 04:39:14.124924
+  .hip_fatbin  0x33d000..0x23faab8 (34331320 B)   .hipFatBinSegment 68 wrapper(s)
+   wrappers valid: 68/68   distinct data pointers: 68
+   blob[0] @0x33d000 n=2 extent=11520 limit=12288 OK
+   blob[1] @0x340000 n=2 extent=19256 limit=20480 OK
+   blob[2] @0x345000 n=2 extent=312440 limit=315392 OK
+   blob[3] @0x392000 n=2 extent=91648 limit=94208 OK
+   blob[4] @0x3a9000 n=2 extent=35192 limit=36864 OK
+   blob[5] @0x3b2000 n=2 extent=93328 limit=94208 OK
+   blob[6] @0x3c9000 n=2 extent=9424 limit=12288 OK
+   blob[7] @0x3cc000 n=2 extent=106488 limit=106496 OK
+   blob[8] @0x3e6000 n=2 extent=8424 limit=12288 OK
+   blob[9] @0x3e9000 n=2 extent=85552 limit=86016 OK
+   blob[10] @0x3fe000 n=2 extent=29640 limit=32768 OK
+   blob[11] @0x406000 n=2 extent=36384 limit=36864 OK
+   blob[12] @0x40f000 n=2 extent=20280 limit=20480 OK
+   blob[13] @0x414000 n=2 extent=46240 limit=49152 OK
+   blob[14] @0x420000 n=2 extent=65096 limit=65536 OK
+   blob[15] @0x430000 n=2 extent=39568 limit=40960 OK
+   blob[16] @0x43a000 n=2 extent=4586856 limit=4587520 OK
+   blob[17] @0x89a000 n=2 extent=919480 limit=921600 OK
+   blob[18] @0x97b000 n=2 extent=11984 limit=12288 OK
+   blob[19] @0x97e000 n=2 extent=21456 limit=24576 OK
+   blob[20] @0x984000 n=2 extent=9504 limit=12288 OK
+   blob[21] @0x987000 n=2 extent=20008 limit=20480 OK
+   blob[22] @0x98c000 n=2 extent=49272 limit=53248 OK
+   blob[23] @0x999000 n=2 extent=23952 limit=24576 OK
+   blob[24] @0x99f000 n=2 extent=17544 limit=20480 OK
+   blob[25] @0x9a4000 n=2 extent=18168 limit=20480 OK
+   blob[26] @0x9a9000 n=2 extent=42640 limit=45056 OK
+   blob[27] @0x9b4000 n=2 extent=31872 limit=32768 OK
+   blob[28] @0x9bc000 n=2 extent=59576 limit=61440 OK
+   blob[29] @0x9cb000 n=2 extent=60896 limit=61440 OK
+   blob[30] @0x9da000 n=2 extent=29000 limit=32768 OK
+   blob[31] @0x9e2000 n=2 extent=23456 limit=24576 OK
+   blob[32] @0x9e8000 n=2 extent=18800 limit=20480 OK
+   blob[33] @0x9ed000 n=2 extent=23984 limit=24576 OK
+   blob[34] @0x9f3000 n=2 extent=2247256 limit=2248704 OK
+   blob[35] @0xc18000 n=2 extent=12968 limit=16384 OK
+   blob[36] @0xc1c000 n=2 extent=276336 limit=278528 OK
+   blob[37] @0xc60000 n=2 extent=21016 limit=24576 OK
+   blob[38] @0xc66000 n=2 extent=431952 limit=434176 OK
+   blob[39] @0xcd0000 n=2 extent=251752 limit=253952 OK
+   blob[40] @0xd0e000 n=2 extent=282640 limit=286720 OK
+   blob[41] @0xd54000 n=2 extent=5704176 limit=5705728 OK
+   blob[42] @0x12c5000 n=2 extent=41840 limit=45056 OK
+   blob[43] @0x12d0000 n=2 extent=7904 limit=8192 OK
+   blob[44] @0x12d2000 n=2 extent=37264 limit=40960 OK
+   blob[45] @0x12dc000 n=2 extent=21712 limit=24576 OK
+   blob[46] @0x12e2000 n=2 extent=164280 limit=167936 OK
+   blob[47] @0x130b000 n=2 extent=108216 limit=110592 OK
+   blob[48] @0x1326000 n=2 extent=934672 limit=937984 OK
+   blob[49] @0x140b000 n=2 extent=942104 limit=946176 OK
+   blob[50] @0x14f2000 n=2 extent=949784 limit=950272 OK
+   blob[51] @0x15da000 n=2 extent=950552 limit=954368 OK
+   blob[52] @0x16c3000 n=2 extent=945432 limit=946176 OK
+   blob[53] @0x17aa000 n=2 extent=945432 limit=946176 OK
+   blob[54] @0x1891000 n=2 extent=907280 limit=909312 OK
+   blob[55] @0x196f000 n=2 extent=908016 limit=909312 OK
+   blob[56] @0x1a4d000 n=2 extent=792472 limit=794624 OK
+   blob[57] @0x1b0f000 n=2 extent=984816 limit=987136 OK
+   blob[58] @0x1c00000 n=2 extent=945136 limit=946176 OK
+   blob[59] @0x1ce7000 n=2 extent=915344 limit=917504 OK
+   blob[60] @0x1dc7000 n=2 extent=960240 limit=962560 OK
+   blob[61] @0x1eb2000 n=2 extent=915896 limit=917504 OK
+   blob[62] @0x1f92000 n=2 extent=916920 limit=917504 OK
+   blob[63] @0x2072000 n=2 extent=916920 limit=917504 OK
+   blob[64] @0x2152000 n=2 extent=919480 limit=921600 OK
+   blob[65] @0x2233000 n=2 extent=919992 limit=921600 OK
+   blob[66] @0x2314000 n=2 extent=925112 limit=925696 OK
+   blob[67] @0x23f6000 n=2 extent=19128 limit=19128 OK
+   blobs: 68, payload bytes 34202968, section 34331320, gap 128352 (alignment padding, not a defect)
+   .init_array entries 88   __hip_module_ctor* 68   ctor not in init_array: 0
+   __hip_module_ctor                  @0x269ae30  registrations 2
+   __hip_module_ctor                  @0x28525b0  registrations 5
+   __hip_module_ctor                  @0x285d430  registrations 67
+   __hip_module_ctor                  @0x2865b40  registrations 12
+   __hip_module_ctor                  @0x2866740  registrations 4
+   __hip_module_ctor                  @0x2868680  registrations 16
+   __hip_module_ctor                  @0x28692b0  registrations 1
+   __hip_module_ctor                  @0x286c750  registrations 11
+   __hip_module_ctor                  @0x286cc70  registrations 1
+   __hip_module_ctor                  @0x2870710  registrations 21
+   __hip_module_ctor                  @0x2872960  registrations 9
+   __hip_module_ctor                  @0x2874640  registrations 10
+   __hip_module_ctor                  @0x2875410  registrations 5
+   __hip_module_ctor                  @0x2877cf0  registrations 9
+   __hip_module_ctor                  @0x287acd0  registrations 23
+   __hip_module_ctor                  @0x287c970  registrations 11
+   __hip_register_globals             @0x28db050  registrations 712
+   __hip_module_ctor                  @0x28e3050  registrations 0
+   __hip_module_ctor                  @0x28f56f0  registrations 128
+   __hip_module_ctor                  @0x28f7460  registrations 2
+   __hip_module_ctor                  @0x28f86b0  registrations 5
+   __hip_module_ctor                  @0x28f8de0  registrations 1
+   __hip_module_ctor                  @0x28f9f10  registrations 5
+   __hip_module_ctor                  @0x28fab90  registrations 4
+   __hip_module_ctor                  @0x28fae70  registrations 1
+   __hip_module_ctor                  @0x28fc070  registrations 5
+   __hip_module_ctor                  @0x28fcf10  registrations 5
+   __hip_module_ctor                  @0x28ff6b0  registrations 8
+   __hip_module_ctor                  @0x2901c30  registrations 9
+   __hip_module_ctor                  @0x2902560  registrations 1
+   __hip_module_ctor                  @0x2905ab0  registrations 9
+   __hip_module_ctor                  @0x2907d40  registrations 9
+   __hip_module_ctor                  @0x2908b60  registrations 3
+   __hip_module_ctor                  @0x2909d80  registrations 4
+   __hip_module_ctor                  @0x290afb0  registrations 4
+   __hip_register_globals             @0x2921010  registrations 213
+   __hip_module_ctor                  @0x2923670  registrations 0
+   __hip_module_ctor                  @0x2924ce0  registrations 1
+   __hip_module_ctor                  @0x292b1f0  registrations 28
+   __hip_module_ctor                  @0x292c8f0  registrations 4
+   __hip_module_ctor                  @0x2935a40  registrations 81
+   __hip_module_ctor                  @0x293a7c0  registrations 20
+   __hip_module_ctor                  @0x29455a0  registrations 63
+   __hip_register_globals             @0x2984140  registrations 514
+   __hip_module_ctor                  @0x2989db0  registrations 0
+   __hip_module_ctor                  @0x29a58f0  registrations 11
+   __hip_module_ctor                  @0x29a6d20  registrations 1
+   __hip_module_ctor                  @0x2c8bc20  registrations 12
+   __hip_module_ctor                  @0x2c8d2f0  registrations 6
+   __hip_module_ctor                  @0x2c95ad0  registrations 54
+   __hip_module_ctor                  @0x2c999c0  registrations 13
+   __hip_module_ctor                  @0x2ca0eb0  registrations 64
+   __hip_module_ctor                  @0x2cca910  registrations 64
+   __hip_module_ctor                  @0x2cf4570  registrations 64
+   __hip_module_ctor                  @0x2d1e1d0  registrations 64
+   __hip_module_ctor                  @0x2d47c00  registrations 64
+   __hip_module_ctor                  @0x2d71630  registrations 64
+   __hip_module_ctor                  @0x2d9b060  registrations 64
+   __hip_module_ctor                  @0x2dc4a90  registrations 64
+   __hip_module_ctor                  @0x2dee5d0  registrations 64
+   __hip_module_ctor                  @0x2e18340  registrations 64
+   __hip_module_ctor                  @0x2e42090  registrations 64
+   __hip_module_ctor                  @0x2e6bcf0  registrations 64
+   __hip_module_ctor                  @0x2e95a10  registrations 64
+   __hip_module_ctor                  @0x2ebf660  registrations 64
+   __hip_module_ctor                  @0x2ee92b0  registrations 64
+   __hip_module_ctor                  @0x2f12f00  registrations 64
+   __hip_module_ctor                  @0x2f3cb50  registrations 64
+   __hip_module_ctor                  @0x2f667a0  registrations 64
+   __hip_module_ctor                  @0x2f903f0  registrations 64
+   __hip_module_ctor                  @0x2fb3a70  registrations 6
+   registered handle == kernel object address: 3365/3365 match, 0 mismatch
+   registered names 3365   image FUNC names 3387
+   REG-ONLY (registered, absent from image): 0
+   IMG-ONLY (in image, never registered)   : 22
+       _ZN6strata7kernels12_GLOBAL__N_113to_f16_kernelEPKfPti
+       _ZN6strata7kernels12_GLOBAL__N_122block_scores_tc_kernelEPKfS3_PKilllPf
+       _ZN6strata7kernels12_GLOBAL__N_124resident_plan_par_kernelEPKiiiS3_iPKhPKyxPixPjj
+       _ZN6strata7kernels12_GLOBAL__N_134native_scalar_sigmoid_multi_kernelEPf
+       _ZN6strata7prefill5fused12_GLOBAL__N_113native_kernelILi16ELb1ELi2ELi512ELb0EEEvNSt11conditionalIXeqT2_L_ZNS2_
+       _ZN6strata7prefill5fused12_GLOBAL__N_113native_kernelILi16ELb1ELi4ELi512ELb0EEEvNSt11conditionalIXeqT2_L_ZNS2_
+       _ZN6strata7prefill5fused12_GLOBAL__N_113native_kernelILi17ELb1ELi2ELi512ELb0EEEvNSt11conditionalIXeqT2_L_ZNS2_
+       _ZN6strata7prefill5fused12_GLOBAL__N_113native_kernelILi17ELb1ELi4ELi512ELb0EEEvNSt11conditionalIXeqT2_L_ZNS2_
+   descriptors checked 6774   violations 0
+
+VERDICT: 2 hard defect(s)
