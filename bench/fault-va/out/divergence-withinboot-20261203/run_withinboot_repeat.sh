@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run_withinboot_repeat.sh [--dry-run] [--arm-config PATH]
+# run_withinboot_repeat.sh [--dry-run] [--arm-config PATH] [--key NAME]
 #
 # THE DIVERGENCE LANE'S WITHIN-BOOT REPEAT - ONE pinned boot, EIGHT identical sends, greedy temp 0.
 # The unit of the open defect is the REQUEST, not the boot: records/TESTPREFAULT holds one boot,
@@ -21,7 +21,7 @@
 #   STRATA_DUMP_FIRST_LOGITS  the first window's logits
 # so "does the first decode step already differ" is answered without a text diff.
 #
-# usage: bash run_withinboot_repeat.sh [--dry-run]
+# usage: bash run_withinboot_repeat.sh [--dry-run] [--arm-config PATH] [--key NAME]
 #   --dry-run  print the full command sequence (trace clear, config rewrite, boot, identity reads,
 #              four driver calls, the analysis, the stop) and exit; nothing is created, cleared,
 #              started or stopped. The read-only probes DO run: the :8009 quiet check, the pin
@@ -34,6 +34,14 @@
 #              as the SPEC_TRACE check) and an absent one ABORTS before any boot, because a config
 #              key the engine never reads is an inert flip and a wasted window; and one armconfig
 #              row (path + sha) is written to window-progress.tsv before the trace clear.
+#   --key NAME  name this boot's artifacts instead of the default DIV-A1; WITH NO FLAG NOTHING
+#              CHANGES (byte-identical paths and output). When given, every derived path follows
+#              the name: the conversation cache (/home/.../strata-window-caches/NAME, so the boot's
+#              send 1 is a true cold prefill and never resumes another boot's parked cache), the
+#              logits dump, the spec trace, the first-logits base, the engine log, the boot config
+#              (configs/NAME.json) and the records dir (records/NAME/run1..4). This is what makes
+#              the two-boot window (boot 1 DIV-A1, boot 2 with --arm-config) safe: neither boot
+#              clears or overwrites the other's records, traces or dumps.
 #
 # THE QUIET CHECK: this script refuses unless :8009 answers health code 000 (nothing listening).
 # The PARENT stops prod before invoking it; this script never stops or starts anything except
@@ -83,7 +91,15 @@ PROMPT_SHA256=c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36
 CTX=663838
 MAXTOK=1024
 SHAPE=tg120k
-KEY=DIV-A1
+# THE KEY NAMES THE BOOT, and every artifact path derives from it. A two-boot window (boot 1
+# instrumented A1, boot 2 the causal arm) MUST NOT share a conversation cache - boot 2's send 1
+# has to be a true cold prefill - and must not overwrite boot 1's records, traces, dump or elog.
+# --key NAME gives that separation; with no flag the key is DIV-A1 and every path is exactly
+# what it was before (the standing byte-identity rule).
+KEY_DEFAULT=DIV-A1
+KEY=$KEY_DEFAULT
+KEY_GIVEN=0
+RECORDS=$W/records
 BOOTCFG=$W/configs/$KEY.json
 ELOG=$ABS_W/logs/$KEY-engine.log
 # THE CACHE AND THE BIG DUMPS GO TO /home, NOT /mnt: /mnt is 100% used with ~8 GB free while
@@ -104,7 +120,7 @@ BASE_R1=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r1
 BASE_R2=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r2
 
 usage(){
-  sed -n '2,55p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say(){ echo "[$(date -Is)] $*"; }
@@ -119,10 +135,29 @@ while (($#)); do
       ARM_CONFIG=$2; ARM_CONFIG_GIVEN=1; shift 2 ;;
     --arm-config=*)
       ARM_CONFIG=${1#*=}; ARM_CONFIG_GIVEN=1; shift ;;
+    --key)
+      (($# >= 2)) || die "--key needs a name"
+      KEY=$2; KEY_GIVEN=1; shift 2 ;;
+    --key=*)
+      KEY=${1#*=}; KEY_GIVEN=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) die "unknown argument '$1' (this runner knows --dry-run and --arm-config PATH)" ;;
+    *) die "unknown argument '$1' (this runner knows --dry-run, --arm-config PATH and --key NAME)" ;;
   esac
 done
+
+# ---- the keyed paths. With --key every artifact of this boot moves under the name; with no
+#      flag the assignments above stand unchanged, so the default invocation is byte-identical.
+if ((KEY_GIVEN)); then
+  [[ -n $KEY ]] || die "--key needs a non-empty name"
+  [[ $KEY != */* ]] || die "--key '$KEY' must not contain '/' (it names files, not paths)"
+  RECORDS=$W/records/$KEY
+  BOOTCFG=$W/configs/$KEY.json
+  ELOG=$ABS_W/logs/$KEY-engine.log
+  CACHE=$CACHE_BASE/$KEY
+  LOGITS_DUMP=$DUMP_BASE/$KEY-logits.bin
+  SPEC_TRACE=$ABS_W/logs/$KEY-spectrace.txt
+  FIRST_LOGITS=$ABS_W/logs/$KEY-firstlogits.txt
+fi
 
 # ---- static pre-flight. Nothing is created, cleared or started by this section.
 for f in "$ARM_CONFIG" "$DIAG_BOOT" "$DIAG_STOP" "$DRIVER" "$TEMPLATE" "$PROMPT" "$ANALYZER"; do
@@ -240,6 +275,13 @@ else
   say "env leak check: no STRATA_* variable in this shell is absent from the config"
 fi
 
+# the key names every artifact of this boot. With --key they are separate from a default DIV-A1
+# run's: its own conversation cache (so send 1 is a true cold prefill), dump, traces, elog, boot
+# config and records dir. With no flag this says nothing and every path is unchanged.
+if ((KEY_GIVEN)); then
+  say "window key $KEY (default $KEY_DEFAULT): own cache $CACHE, dump $LOGITS_DUMP, traces, elog, boot config $BOOTCFG, records $RECORDS; a $KEY_DEFAULT run's artifacts are untouched"
+fi
+
 # ---- the dry run: print the whole sequence, then exit before the first side effect.
 if ((DRY)); then
   say "DRY RUN: one boot $KEY, EIGHT identical sends (DIV1..DIV4), pin=$PIN sha=$WANT_SHA"
@@ -255,6 +297,10 @@ if ((DRY)); then
     "$ARM_CONFIG" "$BOOTCFG"
   printf 'DRY mkdir -p %q %q %q %q   # /home: the 24 GiB cache park and the ~5 GB dump cannot live on /mnt\n' \
     "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$CACHE"
+  if ((KEY_GIVEN)); then
+    printf 'DRY mkdir -p %q   # this boot own records dir; a %s run keeps %q/run1..4\n' \
+      "$RECORDS" "$KEY_DEFAULT" "$W/records"
+  fi
   printf 'DRY mkdir -p %q %q\n' "$CACHE_BASE" "$DUMP_BASE"
   printf 'DRY rm -f %q %q %q   # the trace is O_APPEND and the dump is opened wb once per process; stale files would mix boots\n' \
     "$SPEC_TRACE" "$FIRST_LOGITS.*" "$LOGITS_DUMP"
@@ -266,10 +312,10 @@ if ((DRY)); then
     set -- $pair
     printf 'DRY %q %q --arm %q --leg %q --kind tg --ctx %q --max-tokens %q --prompt-file %q --prompt-sha256 %q --out %q --texts-dir %q --elog %q --hlog "$HLOG" --engine-pid "$EPID" --request-template %q --request-template-sha256 %q | tee %q\n' \
       "$PY" "$DRIVER" "$1" "$SHAPE" "$CTX" "$MAXTOK" "$PROMPT" "$PROMPT_SHA256" \
-      "$W/records/$2" "$W/records/$2" "$ELOG" "$TEMPLATE" "$want_template_sha" "$ABS_W/logs/$KEY-$2-driver.log"
+      "$RECORDS/$2" "$RECORDS/$2" "$ELOG" "$TEMPLATE" "$want_template_sha" "$ABS_W/logs/$KEY-$2-driver.log"
   done
   printf 'DRY %q %q --elog %q --run %q --run %q --run %q --run %q --spec-trace %q --first-logits %q --logits-dump %q --baseline-run %q --baseline-run %q | tee %q\n' \
-    "$PY" "$ANALYZER" "$ELOG" "$W/records/run1" "$W/records/run2" "$W/records/run3" "$W/records/run4" \
+    "$PY" "$ANALYZER" "$ELOG" "$RECORDS/run1" "$RECORDS/run2" "$RECORDS/run3" "$RECORDS/run4" \
     "$SPEC_TRACE" "$FIRST_LOGITS" "$LOGITS_DUMP" "$BASE_R1" "$BASE_R2" "$ABS_W/logs/$KEY-analysis.txt"
   printf 'DRY du -sh %q %q   # the dump cost, reported after the analysis; nothing is deleted\n' "$DUMP_BASE" "$LOGITS_DUMP"
   printf 'DRY bash %s %q\n' "$DIAG_STOP" "$KEY"
@@ -278,7 +324,7 @@ if ((DRY)); then
 fi
 
 # ---- real run ------------------------------------------------------------------------------
-mkdir -p "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$ABS_W/cache"
+mkdir -p "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$RECORDS" "$ABS_W/cache"
 # the cache and the dump live on /home (A1: /mnt is full; A2: the dump is ~5 GB)
 mkdir -p "$CACHE" "$DUMP_BASE" || die "cannot create $CACHE or $DUMP_BASE"
 # the progress file and its writer come FIRST: every later step() call appends to it, including
@@ -379,7 +425,7 @@ step identity 0 "engine_pid=$EPID"
 #        Send 1 of run1 is the cold one; sends 2-8 are warm. The arms DIV1..DIV4 differ only in
 #        the name the persisted texts carry; the request body is identical.
 run_driver(){  # run_driver ARM RUNNAME
-  local arm=$1 run=$2 out="$W/records/$2" log="$ABS_W/logs/$KEY-$2-driver.log" rc
+  local arm=$1 run=$2 out="$RECORDS/$2" log="$ABS_W/logs/$KEY-$2-driver.log" rc
   say "sends for $run (arm $arm): two identical bodies, kind=tg"
   "$PY" "$DRIVER" \
     --arm "$arm" --leg "$SHAPE" --kind tg --ctx "$CTX" --max-tokens "$MAXTOK" \
@@ -411,7 +457,7 @@ say "sends attempted: $sends_attempted of 4 driver calls (8 requests)"
 #        Always runs, even after a failed send, so a partial window still yields its evidence.
 "$PY" "$ANALYZER" \
   --elog "$ELOG" \
-  --run "$W/records/run1" --run "$W/records/run2" --run "$W/records/run3" --run "$W/records/run4" \
+  --run "$RECORDS/run1" --run "$RECORDS/run2" --run "$RECORDS/run3" --run "$RECORDS/run4" \
   --spec-trace "$SPEC_TRACE" --first-logits "$FIRST_LOGITS" \
   --logits-dump "$LOGITS_DUMP" \
   --baseline-run "$BASE_R1" --baseline-run "$BASE_R2" \

@@ -251,4 +251,24 @@ in both directions; seven boots produced the byte-identical cold reply 0ea5d1a6;
 measurement (a same-boot double cold prefill with MMQ logging - the TESTPREFAULT design on this pin,
 which logs MMQ lines). The report's first write was lost; the same session is recreating it - the 2x2
 numbers are the lane's claim until the parent verifies the landed file.
+--key NAME 2026-12-03 (two-boot window: boot 1 DIV-A1, boot 2 the causal arm)
+  KEY was a fixed DIV-A1 constant, so a second invocation would have shared the conversation cache
+  (24 GiB park under /home) - boot 2's send 1 would have resumed boot 1's cached tokens instead of
+  a true cold prefill - and would have overwritten boot 1's records/run1..4, traces, dump and elog.
+  --key NAME (default DIV-A1, no flag = byte-identical, dry-run diff empty) re-derives every path:
+  cache /home/srcds/strata-window-caches/NAME, dump .../strata-window-dumps/NAME-logits.bin,
+  logs/NAME-{engine.log,spectrace.txt,firstlogits.txt,analysis.txt}, configs/NAME.json,
+  records/NAME/run1..4, and the key passed to diag_boot/diag_stop. One say line names the key and
+  every path. The rm -f before the boot therefore clears only that key's traces and dump, and the
+  mkdir creates only that key's cache and records dir; a DIV-A1 run's artifacts are untouched.
+  Cross-boot comparison is NOT wired into the runner. For boot 2 vs boot 1 the analyzer needs
+  --baseline-run <boot-1 record dir> (records/run1, or records/DIV-A1/run1 if boot 1 was keyed):
+  the analyzer reads that record's own elog, so no --baseline-elog is needed. The first-logits and
+  logits-dump comparisons are single-path per invocation, so a cross-boot logits comparison is a
+  second invocation (or a new flag), not something this runner does.
+  Validation: bash -n 0; --dry-run no flags byte-identical to the previous script (diff empty);
+  --dry-run --key DIV-A1-AD0 --arm-config configs/A1-adapt0.json exits 0 with 18 DRY lines, every
+  path carrying DIV-A1-AD0, the key say line and no dead-key abort; live-path rehearsal (externals
+  stubbed) exits 0 with and without the flag.
+
 
