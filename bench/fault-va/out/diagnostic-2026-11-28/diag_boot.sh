@@ -15,6 +15,13 @@
 # PORT RULE (long-standing operator rule; benchmarks and tests included): the engine serves on
 # :8009. ${STRATA_PORT} defaults to 8009; any other value is refused before the cache is
 # cleared or anything is spawned. Boot only; stop is diag_stop.sh.
+#
+# PAIR RULE (measured 2026-12-03 03:13-03:44, xmda-fault-recurrence-2026-12-03.md 3.3): a diag
+# boot is a PAIR - engine from <bin>/rpcw-hip/strata and expert helper from
+# <bin>/rpcw-cuda/strata-expert-helper. The launcher resolves the helper from the same dir and,
+# when it is absent, quietly runs the LIVE PROD helper instead; the boot then measures a pair
+# nobody pinned under the pinned pair's label. A boot is refused before it starts unless the pin
+# ships the helper, and the booted helper's sha is asserted against the pin afterwards.
 set -u
 ROOT=/mnt/srcds/Strata
 cd "$ROOT" || exit 1
@@ -29,6 +36,7 @@ usage(){
   printf '  KEY         boot key ([A-Za-z0-9._-]+): names the logs, samples and records\n'
   printf '  CONFIG      the boot config (a path, or a path relative to %s)\n' "$ROOT"
   printf '  BIN_DIR     the launcher binary dir; a real boot asserts <dir>/rpcw-hip/strata against WANT_SHA\n'
+  printf '              and refuses unless <dir>/rpcw-cuda/strata-expert-helper is present\n'
   printf '  WANT_SHA    the expected engine sha256 (64 hex)\n'
   printf '  K=V         extra env for the launcher only (e.g. STRATA_PROD_WORK=/path)\n'
   printf '  DIAG_FILL_MIB is read from THIS shell\047s environment, not from K=V (the launcher never sees it)\n'
@@ -68,6 +76,8 @@ export STRATA_PORT="$PORT"
 [[ -f $CONFIG ]] || { echo "missing config $CONFIG" >&2; exit 2; }
 ENGINE_BIN="$BIN/rpcw-hip/strata"
 case "$ENGINE_BIN" in /*) ;; *) ENGINE_BIN="$ROOT/$ENGINE_BIN" ;; esac
+HELPER_BIN="$BIN/rpcw-cuda/strata-expert-helper"
+case "$HELPER_BIN" in /*) ;; *) HELPER_BIN="$ROOT/$HELPER_BIN" ;; esac
 CACHE=$(jq -r '.args as $a | $a[($a|index("--conversation-cache-dir"))+1] // empty' "$CONFIG" 2>/dev/null)
 S=run/trial-spill40-supervisor.json
 say(){ echo "[$(date -Is)] $*"; }
@@ -85,6 +95,12 @@ if [[ $DRY == 1 ]]; then
   else
     printf 'engine_binary  %s (ABSENT: a real boot would refuse at the launcher file check)\n' "$ENGINE_BIN"
   fi
+  if [[ -x $HELPER_BIN ]]; then
+    printf 'helper_binary  %s\n' "$HELPER_BIN"
+    printf 'helper_sha256  %s\n' "$(sha256sum "$HELPER_BIN" | cut -d' ' -f1)"
+  else
+    printf 'helper_binary  %s (ABSENT or not executable: a real boot REFUSES here; the launcher would run the LIVE PROD helper instead)\n' "$HELPER_BIN"
+  fi
   printf 'bin_dir        %s\n' "$BIN"
   printf 'helper         slots %s reserve %s MiB fill %s MiB (fill from DIAG_FILL_MIB=%s in this shell)\n' \
     "${STRATA_PROD_HELPER_SLOTS:-4600}" "${STRATA_PROD_HELPER_RESERVE_MIB:-0}" "${DIAG_FILL_MIB:-7500}" "${DIAG_FILL_MIB:-<unset, default 7500>}"
@@ -99,6 +115,18 @@ if [[ $DRY == 1 ]]; then
   printf 'records        %s/records/%s\n' "$W" "$KEY"
   exit 0
 fi
+
+# ---- pin helper guard (see PAIR RULE above): a pin that shipped its helper under another name
+# (fsclamp-bin shipped strata-expert-helper-patient) let the launcher run the LIVE PROD helper,
+# so the boot was labelled as the pinned pair but ran a different one. Refuse before mkdir, the
+# cache clear, the sampler and the launcher. A pin is made whole by putting the intended helper
+# at rpcw-cuda/strata-expert-helper in it, not by loosening this guard.
+if [[ ! -e $HELPER_BIN ]]; then
+  printf 'REFUSING: pin %s has no rpcw-cuda/strata-expert-helper (files present: %s); the launcher would silently fall back to the LIVE PROD helper and the boot would not be the pair you pinned. Nothing was created or started.\n' \
+    "$BIN" "$(find "$BIN/rpcw-cuda" -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null)" >&2
+  exit 2
+fi
+[[ -x $HELPER_BIN ]] || { printf 'REFUSING: %s exists but is not executable, so the launcher\047s file check would fail. Nothing was created or started.\n' "$HELPER_BIN" >&2; exit 2; }
 
 mkdir -p "$W/logs" "$W/samples" "$W/records/$KEY"
 [[ -n $CACHE ]] || { echo "REFUSING: $CONFIG has no --conversation-cache-dir; the cache clear would have nothing to clear" >&2; exit 2; }
@@ -136,13 +164,23 @@ EPID=$(jq -r .engine_pid "$S"); HPID=$(jq -r .helper_pid "$S"); HLOG=$(jq -r .he
 GOT=$(sha256sum "/proc/$EPID/exe" | cut -d' ' -f1)
 say "engine_pid=$EPID helper_pid=$HPID engine sha256=$GOT"
 [ "$GOT" = "$WANT" ] || { say "REFUSING: engine sha $GOT != $WANT"; exit 1; }
+PIN_HELPER_SHA=$(sha256sum "$HELPER_BIN" | cut -d' ' -f1)
+LIVE_HELPER_SHA=$(sha256sum "/proc/$HPID/exe" 2>/dev/null | cut -d' ' -f1)
+say "helper identity check: pin sha $PIN_HELPER_SHA vs live sha ${LIVE_HELPER_SHA:-<unreadable>}"
 { echo "=== $KEY identity $(date -Is) ==="
   echo "gen: $(jq -r .generation $S) state: $(jq -r .state $S)"
-  echo "engine exe: $(readlink -f /proc/$EPID/exe) sha256: $GOT (want $WANT)"
-  echo "helper sha256: $(sha256sum /proc/$HPID/exe | cut -d' ' -f1)"
+  echo "engine exe: $(readlink -f "/proc/$EPID/exe") sha256: $GOT (want $WANT)"
+  echo "helper exe: $(readlink -f "/proc/$HPID/exe" 2>/dev/null) sha256: ${LIVE_HELPER_SHA:-<unreadable>}"
+  echo "helper identity check: pin sha $PIN_HELPER_SHA vs live sha ${LIVE_HELPER_SHA:-<unreadable>}"
   echo "helper log: $HLOG"
   echo "--- knob proof from /proc/$EPID/environ ---"
-  for kv in "${BOOTENV[@]:-}"; do k="${kv%%=*}"; echo "  $k: $(tr '\0' '\n' < /proc/$EPID/environ | grep -a -m1 "^$k=" || echo ABSENT)"; done
+  for kv in "${BOOTENV[@]:-}"; do k="${kv%%=*}"; echo "  $k: $(tr '\0' '\n' < "/proc/$EPID/environ" | grep -a -m1 "^$k=" || echo ABSENT)"; done
   echo "--- helper fill lines ---"
   tr -d '\0' < "$HLOG" | grep -aE 'fill preflight|filled [0-9]+ slots|fill stopped' | tail -3
 } | tee "$W/logs/$KEY-identity.txt"
+# The pair was asserted against the pin after the boot too (see PAIR RULE above): an unreadable
+# or different helper sha means the engine ran a helper $BIN did not ship - the LIVE PROD one -
+# and this arm's records describe a pair nobody pinned. The engine is left running for the
+# caller; the exit code is 1 so the arm cannot be scored as if it were the pinned pair.
+[[ -n $LIVE_HELPER_SHA ]] || { say "REFUSING: /proc/$HPID/exe unreadable: cannot confirm the booted helper is the pinned one ($PIN_HELPER_SHA)"; exit 1; }
+[[ $LIVE_HELPER_SHA == "$PIN_HELPER_SHA" ]] || { say "REFUSING: booted helper sha $LIVE_HELPER_SHA != pin sha $PIN_HELPER_SHA: the engine ran a helper $BIN did not ship"; exit 1; }
