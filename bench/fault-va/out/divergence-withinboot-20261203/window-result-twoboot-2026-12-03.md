@@ -128,7 +128,7 @@ review.
 
 **The prediction holds 7 of 7.** Every flip is a thin-margin flip at the flipped row: margins
 0.0053-0.1395, deltas at that row 0.26-2.99, and the perturbation exceeds the margin in both runs
-(delta/margin 5x-332x). No flip needs a thick margin.
+(delta/margin 2x-332x). No flip needs a thick margin.
 
 **The stronger test also passes (oracle review s2).** Over the pre-split committed rows of s7 and
 s8 - 161 rows compared where the window shapes match - **0 rows flipped while max abs delta <
@@ -271,7 +271,7 @@ Two consequences, both measured:
    tier setting. That is narrower than "same arm". The noise report's 2x2 is over all 16 cold
    comparisons **including cross-arm ones** (A2-r1 vs A0-r1, A3-r2 vs A0-r1, A4-r1, A5-r1, A6-r2 and
    so on; firstlogit-noise-and-counter-correlation s5), and boot 2 is a 17th: counters 16/16
-   identical, reply different. **The 2x2 becomes 16 of 17** - 7 counters-same/reply-same, 1
+   identical, reply different. **The 2x2 becomes 16 of 17** - 6 counters-same/reply-same, 1
    counters-same/reply-drift (boot 2), 0 the other way, 10 counters-drift/reply-drift. The direction
    "counter drift => reply drift" survives 10/10; "counter equality => reply equality" now has one
    boundary, and that boundary is the tier setting (oracle review O4, s3b).
