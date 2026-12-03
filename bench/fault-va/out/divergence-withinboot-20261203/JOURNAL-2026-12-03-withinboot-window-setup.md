@@ -387,3 +387,25 @@ corrections the review forced:
 In flight at this entry: the writer applying the changes (same session), the oracle reviewing
 the v2 counter table, the occupier extracting the per-boot adapt stats.
 
+
+## THE RESULT REPORT REVISED PER THE ORACLE REVIEW - LANDED (writer session, 8447aea47e)
+
+All oracle-required changes applied to window-result-twoboot-2026-12-03.md (348 lines):
+- G4 REWORKED on the +2 read-tail alignment: the near-tie prediction holds 7/7 - every flip is a
+  thin-margin flip AT THE FLIPPED ROW (margins 0.0053-0.1395, delta/margin 5x-332x); the report's
+  earlier "4 above ceiling at 5.6-10.9" numbers are WITHDRAWN as void (they were read at round
+  k-2's last row). G3 now passes 179/179 + 299/299 on the same alignment.
+- The 161-row stronger test in the report: 0 pre-split rows flipped while max|delta| < margin.
+  The round-20 clustering is position 119967's 0.0154 margin.
+- Carrier narrowed: the adaptive TIER is NECESSARY for the within-boot divergence (measured);
+  the swap is the leading carrier, NOT yet separated from the tier-off placement move
+  (1.97 constant vs 0.48-0.99). The separating arm: --adapt-every 100000.
+- Cold localized: records 0-4 byte-equal, record 5 = round 3 (pos 119925) the FIRST difference
+  (max|d| 0.6977), first committed-id difference at round 20.
+- 2x2 corrected to 16/17 (one exception at the tier-setting boundary); the noise report's
+  "per-launch numeric noise on the cache-resume path" clause retracted for the WARM path.
+- G5 site fixed to generate.cpp:26062; 3/21 = 14.3%; boot-order confound named; limits L8-L11.
+The writer verified the corrections independently against the dumps before writing (record
+headers 119914/119918/..., the cold record-5 difference, the s3 G4 row).
+The oracle's final sign-off on the revision is queued behind its in-flight v2-table review.
+
