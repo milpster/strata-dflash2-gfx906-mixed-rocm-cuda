@@ -228,3 +228,27 @@ DIV-A2 PRECONDITIONS 2026-12-03 (oracle-redesign-window-knob s4.5 A1-A4; CPU onl
      and the full 17-line sequence with no dead-key abort.
 
 
+
+## THE NOISE-STATS SCRIPT LANDED (2026-12-03, commit d5a20b00ee, parent-reproduced)
+
+firstlogit_noise_stats.py (prod-occupier lane, real work on the workhorse): loads the 10 raw float32
+dumps, validates 10/10 dump shas against the analysis mapping, cross-checks 28/28 pairwise rows against
+the passfix artifact, classifies cold/warm from the reused/read numbers (s1 = only reused=0 send).
+Parent reproduced the run twice: both clean.
+
+Parent-reproduced numbers (script sections A-D):
+- All 28 first-vs-first pairs: argmax IDENTICAL (token 760) at max|delta| up to 1.529 (worst warm pair
+  s2 vs s4); cold-vs-warm band 0.51-1.15, warm-vs-warm band 0.58-1.53.
+- Worst pair delta distribution (N=248320): 100.00% of logits differ, 97.25% by >0.01, 73.27% by >0.1,
+  0.089% by >1.0; max 1.529, mean 0.229, median 0.195, p99 0.747.
+- Reading: the whole trailing distribution is noisy per launch while the decision region holds
+  (top5-restricted delta <=0.48 vs margins 5.60-5.99, per the C9 passfix columns) - the divergence
+  the shas show enters downstream of token 1 (spec rounds 1-38).
+
+The companion report (firstlogit-noise-and-counter-correlation-2026-12-03.md) adds the 2x2 over all 16
+cold comparisons: counters-same -> reply-same 6/6, counters-drift -> reply-drift 10/10, zero exceptions
+in both directions; seven boots produced the byte-identical cold reply 0ea5d1a6; and the separating
+measurement (a same-boot double cold prefill with MMQ logging - the TESTPREFAULT design on this pin,
+which logs MMQ lines). The report's first write was lost; the same session is recreating it - the 2x2
+numbers are the lane's claim until the parent verifies the landed file.
+
