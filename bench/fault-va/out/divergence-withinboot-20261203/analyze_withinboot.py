@@ -11,20 +11,31 @@ of every run directory, and the two trace artifacts the engine writes, and repor
   a. one row per request: label, kind (cold/warm), response sha (16 chars), wall, elog window,
      prefill counter keys and the conversation-cache park/restore events in its window;
   b. the per-chunk prefill counters inside each request's elog_start/elog_end byte window, keyed
-     (pass, chunk, gpu). The line shape is
+     (REQUEST, pass, relative chunk, gpu). The line shape is
        strata prefill timing: chunk N gpu=G MMQ groups gate/up X down Y | sum(maxr) ... |
        sum(ngx) ... | experts E blobs B ... | helper-held H pairs ...
-     A pass is one prefill of one prompt; chunk 1 recurring for a gpu that already reported
-     chunk 1 opens a new pass (the server's thinking-budget wrap-up is such a pass). Pass 0 is
-     the request's own prompt; later passes are re-reads and are NOT compared as divergence;
-  c. every request pair compared on the PASS-0 counters: number of differing keys and the FIRST
-     differing key (lowest chunk). This is the primary detector (oracle review section 4);
-     passes >= 1 are reported on their own line, only when both sides have that pass;
-  d. the same pass-0 comparison against --baseline-run records (cold-vs-cold, section 3.3);
+     KEYING (C8, oracle review of the verdict s5.2/L1): the chunk number is a BOOT-WIDE counter,
+     not a per-request one. A warm send that ends in a thinking wrap-up re-reads the prompt in a
+     SECOND engine request, and that read's counters continue the numbering (DIV-A1 send 5 logged
+     its 535-token wrap read as chunk 9). Keying on the raw chunk number therefore filed a wrap
+     read as "pass 0" and reported 16 present->absent keys against the cold send. The key is now
+     (request index within the send, pass within that request, chunk relative to the pass start,
+     gpu): the prompt line TERMINATES an engine request (measured order: counters, then the
+     request's own prompt line), so counters before prompt line k belong to request k, and a chunk
+     number that does not advance starts a new pass. Request 0 pass 0 is the request's own prompt;
+     request >= 1 is a wrap-up read and is reported on its own, never mixed into pass 0;
+  c. every request pair compared on REQUEST-0 PASS-0 counters: number of differing keys and the
+     FIRST differing key (lowest chunk). This is the primary detector (oracle review s4). A key
+     present on both sides with a different token count is a chunk-shape difference and is counted
+     separately, not as a routing divergence;
+  d. the same request-0 pass-0 comparison against --baseline-run records (cold-vs-cold, s3.3);
   e. the response shas grouped: identical vs divergent, all sends and warm sends separately;
   f. the first-logits dumps: the engine writes <path>.<n>, one per first window, so a send with a
      thinking wrap-up produces two. Each dump is listed with its size, and every pair is compared
-     by max |delta|, argmax agreement and top-5 overlap (generate.cpp:23452-23466);
+     by max |delta|, the TOP-5-RESTRICTED max |delta|, argmax agreement, top-5 overlap, and the
+     TOP-1 MARGIN (logit[argmax] - runner-up) of each dump against the delta at those positions
+     (C9, oracle review of the verdict s1.4: a surviving argmax is only evidence of robustness if
+     the margin exceeds the perturbation). generate.cpp:23452-23466;
   g. the spec trace: per-request marker '# request prompt <n> df2 <d> spec <S>' and one line per
      timed round ending in the committed token ids. Per send: rounds, the first round whose
      committed ids differ from send 1, and the ids at that round (generate.cpp:23129, 22992-23002).
@@ -34,7 +45,8 @@ of every run directory, and the two trace artifacts the engine writes, and repor
 Measured fact this file must handle: a warm request (conversation-cache resume) prints NO
 per-chunk prefill counters, only "prompt N tokens = R reused + X read". Such a request has an
 empty counter map and every pair with it is reported as NOT COMPARABLE rather than as equal.
-That is a property of this pin (28c31860); do not read it as a law about warm requests.
+That is a property of this pin (28c31860); do not read it as a law about warm requests. A read
+LONGER than --short-read (64 tokens) does print counters - in the wrap-up request.
 
 Read-only: opens files for reading only. Never starts, stops or signals anything.
 """
@@ -56,6 +68,7 @@ COUNTER_RE = re.compile(
     r" \| sum\(ngx\) gate/up (\d+) down (\d+)"
     r" \| experts (\d+) blobs (\d+)"
 )
+TOKENS_RE = re.compile(r"strata prefill timing: chunk (\d+) tokens (\d+)")
 HELPER_RE = re.compile(r"\| helper-held (\d+) pairs")
 PROMPT_RE = re.compile(r"strata serve: prompt (\d+) tokens = (\d+) reused \+ (\d+) read")
 GEN_RE = re.compile(r"(\d+) generated in")
@@ -64,10 +77,10 @@ MARKER_RE = re.compile(r"^# request prompt (\d+) df2 (\d+) spec (\d+)\s*$")
 ROUND_RE = re.compile(r"^R (\d+) (\d+) (\d+) (\d+) ([\d.]+) (\d+) (\d+) \|")
 
 FIELDS = ("groups_gu", "groups_dn", "maxr_gu", "maxr_dn",
-          "ngx_gu", "ngx_dn", "experts", "helper_pairs")
+          "ngx_gu", "ngx_dn", "experts", "helper_pairs", "tokens")
 
 # the conversation-cache events that separate a RAM restore from a disk restore (the strings are
-# in the pinned binary; sends 2..8 are not three identical conditions, see review C6)
+# in the pinned binary; sends 2..8 are not identical conditions, see review C6)
 CACHE_EVENTS = (
     ("ram_restore", re.compile(r"conversation cache: restored \d+ tokens \((?!from disk)")),
     ("disk_restore", re.compile(r"conversation cache: restored \d+ tokens from disk \(")),
@@ -102,32 +115,59 @@ def window(raw: bytes, start, end) -> str:
 
 
 def parse_counters(text: str) -> dict:
-    """(pass, chunk, gpu) -> the eight counters, for every prefill timing counter line."""
+    """(request, pass, relative chunk, gpu) -> the eight counters + the chunk's token count.
+
+    Request segmentation: the engine prints a request's prefill counters and THEN its prompt line
+    (measured: DIV-A1 send 5 = main prompt line, wrap counters, wrap prompt line). So a prompt line
+    terminates a request and counters seen before prompt line k belong to request k.
+
+    Pass segmentation within a request: the chunk number is a boot-wide counter, so a pass is a
+    strictly advancing run per gpu; a chunk number that does not advance starts a new pass. The
+    stored chunk is RELATIVE to the pass start, so two requests that begin at different absolute
+    chunk numbers (1 and 9) still align on their first chunk.
+    """
     out: dict = {}
-    pass_idx = 0
-    seen_chunk1: set = set()
+    req = 0
+    last_chunk: dict = {}     # gpu -> last absolute chunk seen in this request
+    pass_of: dict = {}        # gpu -> current pass index in this request
+    first_chunk: dict = {}    # (request, pass) -> absolute chunk of the pass start
+    tokens_by_chunk: dict = {}
     for line in text.splitlines():
+        if PROMPT_RE.search(line):
+            req += 1
+            last_chunk = {}
+            pass_of = {}
+            continue
+        mt = TOKENS_RE.search(line)
+        if mt:
+            tokens_by_chunk[int(mt.group(1))] = int(mt.group(2))
+            continue
         m = COUNTER_RE.search(line)
         if not m:
             continue
         chunk, gpu = int(m.group(1)), int(m.group(2))
-        if chunk == 1 and gpu in seen_chunk1:
-            pass_idx += 1
-            seen_chunk1 = set()
+        p = pass_of.get(gpu, 0)
+        prev = last_chunk.get(gpu)
+        if prev is not None and chunk <= prev:
+            p += 1
+        pass_of[gpu] = p
+        first_chunk.setdefault((req, p), chunk)
+        rel = chunk - first_chunk[(req, p)] + 1
+        last_chunk[gpu] = chunk
         # groups 3..9 are groups_gu, groups_dn, maxr_gu, maxr_dn, ngx_gu, ngx_dn, experts
         # (group 10 is blobs, which the total-work reading does not need)
         vals = [int(m.group(i)) for i in range(3, 10)]
         hm = HELPER_RE.search(line)
         vals.append(int(hm.group(1)) if hm else -1)
-        out[(pass_idx, chunk, gpu)] = tuple(vals)
-        seen_chunk1.add(gpu)
+        vals.append(tokens_by_chunk.get(chunk, -1))
+        out[(req, p, rel, gpu)] = tuple(vals)
     return out
 
 
 def parse_prompts(text: str) -> list:
     """Every prompt line in the window: total tokens, reused, read, generated.
 
-    One line per engine request, so a send with a thinking-budget wrap-up has two.
+    One line per engine request, in request order, so prompts[k] describes request k.
     """
     out = []
     for m in PROMPT_RE.finditer(text):
@@ -147,18 +187,35 @@ def parse_cache_events(text: str) -> dict:
     return counts
 
 
-def pass0(counters: dict) -> dict:
-    """(chunk, gpu) -> tuple, for pass 0 only (the request's own prompt)."""
-    return {k[1:]: v for k, v in counters.items() if k[0] == 0}
+def primary(counters: dict) -> dict:
+    """(relative chunk, gpu) -> tuple, for REQUEST 0 PASS 0 (the request's own prompt)."""
+    return {k[2:]: v for k, v in counters.items() if k[0] == 0 and k[1] == 0}
 
 
 def later_passes(counters: dict) -> dict:
-    """pass index (>=1) -> {(chunk, gpu): tuple}."""
+    """pass index (>=1) of request 0 -> {(relative chunk, gpu): tuple}."""
     out: dict = {}
-    for (p, chunk, gpu), v in counters.items():
-        if p >= 1:
-            out.setdefault(p, {})[(chunk, gpu)] = v
+    for (req, p, rel, gpu), v in counters.items():
+        if req == 0 and p >= 1:
+            out.setdefault(p, {})[(rel, gpu)] = v
     return out
+
+
+def wrap_requests(counters: dict) -> dict:
+    """request index (>=1, a wrap-up read) -> {pass: {(relative chunk, gpu): tuple}}."""
+    out: dict = {}
+    for (req, p, rel, gpu), v in counters.items():
+        if req >= 1:
+            out.setdefault(req, {}).setdefault(p, {})[(rel, gpu)] = v
+    return out
+
+
+def counter_counts(send: dict):
+    """(request-0 pass-0 keys, request-0 later-pass keys, wrap-request keys)."""
+    p0 = len(primary(send["counters"]))
+    lp = sum(len(v) for v in later_passes(send["counters"]).values())
+    wr = sum(len(v) for p in wrap_requests(send["counters"]).values() for v in p.values())
+    return p0, lp, wr
 
 
 # ----------------------------------------------------------------------------- records
@@ -195,7 +252,7 @@ def collect(run_dirs, raw: bytes):
                 if prompts:
                     cold = prompts[0]["reused"] == 0
                 else:
-                    cold = bool(pass0(counters))
+                    cold = bool(primary(counters))
                 sends.append({
                     "n": n,
                     "label": "run%d/%s/req%s" % (ri + 1, rec.get("arm"), q.get("index")),
@@ -224,26 +281,36 @@ def field_diff(a: dict, b: dict, key) -> list:
 
 
 def diff_map(a: dict, b: dict):
-    """(n_keys, differing keys sorted by chunk then gpu)."""
+    """(n_keys, differing keys by (chunk, gpu), chunk-shape keys).
+
+    A key present on both sides whose chunk token count differs is a measurement-shape difference,
+    not a routing divergence: it is returned separately so it cannot inflate the routing count.
+    """
     keys = set(a) | set(b)
-    diff = sorted((k for k in keys if a.get(k) != b.get(k)),
-                  key=lambda k: (k[0], k[1]))
-    return len(keys), diff
+    order = lambda k: (k[0], k[1])
+    shape = sorted((k for k in keys if k in a and k in b and a[k][-1] != b[k][-1]), key=order)
+    diff = sorted((k for k in keys
+                   if a.get(k) != b.get(k) and not (k in a and k in b and a[k][-1] != b[k][-1])),
+                  key=order)
+    return len(keys), diff, shape
 
 
 def compare_counters(label: str, a: dict, b: dict, a_name: str, b_name: str):
-    """Print one pass-0 comparison row (plus the first few differing keys)."""
+    """Print one counter comparison row (plus the first few differing keys)."""
     if not a or not b:
         missing = [n for n, m in ((a_name, a), (b_name, b)) if not m]
         print("%-28s %5s %9s %-24s %s" % (
             label, "-", "-", "-", "NOT COMPARABLE: no prefill counters in " + ", ".join(missing)))
         return None
-    nkeys, diff = diff_map(a, b)
+    nkeys, diff, shape = diff_map(a, b)
     if not diff:
-        print("%-28s %5d %9d %-24s %s" % (label, nkeys, 0, "-", "identical"))
+        note = "identical"
+        if shape:
+            note = "identical routing; %d chunk-shape key(s) not counted" % len(shape)
+        print("%-28s %5d %9d %-24s %s" % (label, nkeys, 0, "-", note))
         return {"label": label, "keys": nkeys, "diff": 0, "first": None}
     first = diff[0]
-    detail = "pass 0 chunk %d gpu %d: %s" % (
+    detail = "chunk %d gpu %d: %s" % (
         first[0], first[1], "; ".join(field_diff(a, b, first)))
     print("%-28s %5d %9d %-24s %s" % (
         label, nkeys, len(diff), "chunk %d gpu %d" % (first[0], first[1]), detail))
@@ -253,6 +320,11 @@ def compare_counters(label: str, a: dict, b: dict, a_name: str, b_name: str):
             "; ".join(field_diff(a, b, k))))
     if len(diff) > 5:
         print("%-28s %5s %9s %-24s %s" % ("", "", "", "", "... %d more" % (len(diff) - 5)))
+    for k in shape[:3]:
+        print("%-28s %5s %9s %-24s %s" % (
+            "", "", "", "chunk %d gpu %d" % (k[0], k[1]),
+            "chunk shape: tokens %s vs %s (not counted as a routing difference)"
+            % (a[k][-1], b[k][-1])))
     return {"label": label, "keys": nkeys, "diff": len(diff), "first": first}
 
 
@@ -279,7 +351,18 @@ def load_floats(path: str):
     return a
 
 
-def compare_vectors(a, b):
+def top_indices(vec, k: int) -> list:
+    return heapq.nlargest(min(k, len(vec)), range(len(vec)), key=vec.__getitem__)
+
+
+def logit_stats(a, b) -> dict:
+    """Compare two logit vectors: overall and top-5-restricted delta, argmax, top-1 margins.
+
+    The top-5 restriction answers "did the perturbation reach the region that decides the token".
+    The top-1 margin (top logit minus runner-up) answers whether a surviving argmax is robust or
+    lucky: if the margin exceeds the perturbation at those positions the argmax could not have
+    flipped; if it does not, the stability is marginal.
+    """
     n = min(len(a), len(b))
     maxd = 0.0
     for i in range(n):
@@ -288,12 +371,37 @@ def compare_vectors(a, b):
             d = -d
         if d > maxd:
             maxd = d
-    am_a = max(range(len(a)), key=a.__getitem__) if len(a) else -1
-    am_b = max(range(len(b)), key=b.__getitem__) if len(b) else -1
+    am_a = top_indices(a, 1)[0] if len(a) else -1
+    am_b = top_indices(b, 1)[0] if len(b) else -1
+    top2_a = top_indices(a, 2)
+    top2_b = top_indices(b, 2)
+    ru_a = top2_a[1] if len(top2_a) > 1 else am_a
+    ru_b = top2_b[1] if len(top2_b) > 1 else am_b
+    margin_a = a[am_a] - a[ru_a]
+    margin_b = b[am_b] - b[ru_b]
+    top = set(top_indices(a, 5)) | set(top_indices(b, 5))
+    top5_maxd = 0.0
+    for i in top:
+        if i < n:
+            d = a[i] - b[i]
+            if d < 0:
+                d = -d
+            if d > top5_maxd:
+                top5_maxd = d
     k = min(5, len(a), len(b))
-    top_a = set(heapq.nlargest(k, range(len(a)), key=a.__getitem__))
-    top_b = set(heapq.nlargest(k, range(len(b)), key=b.__getitem__))
-    return maxd, am_a, am_b, len(top_a & top_b), k
+    overlap = len(set(top_indices(a, k)) & set(top_indices(b, k)))
+    delta_am = (a[am_a] - b[am_a]) if am_a < len(b) else None
+    delta_ru = (a[ru_a] - b[ru_a]) if ru_a < len(b) else None
+    if am_a != am_b:
+        verdict = "ARGMAX DIFFERS"
+    elif min(margin_a, margin_b) > top5_maxd:
+        verdict = "margin>delta: argmax stable by margin"
+    else:
+        verdict = "margin<=delta: argmax stability is marginal"
+    return {"maxd": maxd, "top5_maxd": top5_maxd, "am_a": am_a, "am_b": am_b,
+            "ru_a": ru_a, "ru_b": ru_b, "margin_a": margin_a, "margin_b": margin_b,
+            "overlap": overlap, "k": k, "delta_am": delta_am, "delta_ru": delta_ru,
+            "verdict": verdict}
 
 
 def map_dumps(dumps, sends):
@@ -417,26 +525,27 @@ def main(argv=None) -> int:
     print("elog      %s (%d bytes)" % (a.elog, len(raw)))
     print("run dirs  %s" % ", ".join(a.run))
     print("requests  %d" % len(sends))
+    print("keying    (request, pass, relative chunk, gpu) - C8: the chunk number is boot-wide, so")
+    print("          a wrap-up read's counters are request >= 1, never request-0 pass 0")
     if not sends:
         print("NOTE: no driver records found; nothing to compare (did the sends run?)")
         return 0
 
     print()
     print("-- requests")
-    print("%-4s %-24s %-4s %9s %-17s %-18s %-9s %s" % (
+    print("%-4s %-24s %-4s %9s %-17s %-18s %-10s %s" % (
         "send", "label", "kind", "wall_s", "sha16", "elog window", "counters", "cache"))
     for s in sends:
-        p0 = pass0(s["counters"])
-        extra = sum(len(v) for v in later_passes(s["counters"]).values())
-        counters = "%d+%d" % (len(p0), extra) if s["counters"] else "none"
+        p0, lp, wr = counter_counts(s)
+        counters = "%d+%d+%dw" % (p0, lp, wr) if s["counters"] else "none"
         cache = ",".join("%s%d" % (k, v) for k, v in sorted(s["cache"].items())) or "-"
-        print("%-4d %-24s %-4s %9s %-17s %-18s %-9s %s" % (
+        print("%-4d %-24s %-4s %9s %-17s %-18s %-10s %s" % (
             s["n"], s["label"], "cold" if s["cold"] else "warm",
             s["wall"] if s["wall"] is not None else "NA",
             s["sha"][:16] or "NA",
             "%s..%s" % (s["start"], s["end"]),
             counters, cache))
-    print("(counters = pass-0 keys + later-pass keys)")
+    print("(counters = request-0 pass-0 keys + request-0 later-pass keys + wrap-request keys)")
 
     print()
     print("-- prompt lines per send (one per engine request; a thinking wrap-up adds one)")
@@ -450,17 +559,17 @@ def main(argv=None) -> int:
                 p["total"], p["reused"], p["read"], p["generated"]))
 
     print()
-    print("-- prefill counter comparison, PASS 0 only (primary detector; key = chunk, gpu)")
+    print("-- prefill counter comparison, REQUEST 0 PASS 0 only (primary detector; key = chunk, gpu)")
     print("%-28s %5s %9s %-24s %s" % ("pair", "keys", "differing", "first differing", "detail"))
     for i in range(len(sends)):
         for j in range(i + 1, len(sends)):
             sa, sb = sends[i], sends[j]
             compare_counters("s%d vs s%d" % (sa["n"], sb["n"]),
-                             pass0(sa["counters"]), pass0(sb["counters"]),
+                             primary(sa["counters"]), primary(sb["counters"]),
                              sa["label"], sb["label"])
 
     print()
-    print("-- later passes (wrap-up re-reads; compared only where BOTH sends have the pass)")
+    print("-- request-0 later passes (wrap-up re-reads; compared only where BOTH sends have the pass)")
     any_later = False
     for i in range(len(sends)):
         for j in range(i + 1, len(sends)):
@@ -473,10 +582,30 @@ def main(argv=None) -> int:
     if not any_later:
         print("(no pass >= 1 in two sends of this window; nothing to compare here)")
 
+    print()
+    print("-- wrap-up request counters (request >= 1; a different prompt, reported, never pass 0)")
+    any_wrap = False
+    for i in range(len(sends)):
+        for j in range(i + 1, len(sends)):
+            sa, sb = sends[i], sends[j]
+            wa, wb = wrap_requests(sa["counters"]), wrap_requests(sb["counters"])
+            for req in sorted(set(wa) & set(wb)):
+                for p in sorted(set(wa[req]) & set(wb[req])):
+                    any_wrap = True
+                    ta = sa["prompts"][req]["total"] if req < len(sa["prompts"]) else "?"
+                    tb = sb["prompts"][req]["total"] if req < len(sb["prompts"]) else "?"
+                    label = "s%d vs s%d req%d pass %d" % (sa["n"], sb["n"], req, p)
+                    print("  (request %d prompt total: s%d %s tokens, s%d %s tokens)"
+                          % (req, sa["n"], ta, sb["n"], tb))
+                    compare_counters(label, wa[req][p], wb[req][p],
+                                     sa["label"], sb["label"])
+    if not any_wrap:
+        print("(no wrap-up request printed counters in two sends of this window; nothing to compare)")
+
     cold = next((s for s in sends if s["cold"]), None)
     if a.baseline_run:
         print()
-        print("-- cold send vs baselines (cold-vs-cold, same arm/pin/prompt; PASS 0 only)")
+        print("-- cold send vs baselines (cold-vs-cold, same arm/pin/prompt; REQUEST 0 PASS 0 only)")
         if cold is None:
             print("(the window has no cold send; nothing to compare against a baseline)")
         else:
@@ -497,10 +626,10 @@ def main(argv=None) -> int:
                     braw = read_elog(elog)
                     q = (rec.get("requests") or [{}])[0]
                     seg = window(braw, q.get("elog_start"), q.get("elog_end"))
-                    bmap = pass0(parse_counters(seg))
+                    bmap = primary(parse_counters(seg))
                     print("  (baseline %s: sha %s, elog %s)" % (
                         label, (q.get("response_sha256") or "NA")[:16], os.path.basename(elog)))
-                    compare_counters(label, pass0(cold["counters"]), bmap,
+                    compare_counters(label, primary(cold["counters"]), bmap,
                                      cold["label"], label)
 
     print()
@@ -539,28 +668,52 @@ def main(argv=None) -> int:
         assign, note = map_dumps(dumps, sends)
         print("mapping: %s" % note)
         vectors = {}
+        meta = {}
         for s, role, idx, path in assign:
             vec = load_floats(path)
             vectors[idx] = vec
+            meta[idx] = (s, role)
             who = ("s%d %s" % (s["n"], s["label"])) if s is not None else "(unmapped)"
             print("  .%-3s %-6s %-30s %9d bytes  %6d floats  sha %s" % (
                 idx, role, who, os.path.getsize(path), len(vec),
                 hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]))
         print()
-        print("%-14s %-14s %11s %-16s %s" % (
-            "pair", "bytes-equal", "max|delta|", "argmax", "top5 overlap"))
+        print("%-12s %-10s %-4s %11s %11s %-9s %-5s %8s %8s %8s %9s %s" % (
+            "pair", "kind", "eq", "max|delta|", "top5|d|", "argmax", "top5",
+            "marginA", "marginB", "marginD", "d@argmax", "verdict"))
         idxs = [i for i, _ in sorted(vectors.items())]
         for x in range(len(idxs)):
             for y in range(x + 1, len(idxs)):
                 ia, ib = idxs[x], idxs[y]
                 va, vb = vectors[ia], vectors[ib]
-                same = va == vb
-                maxd, ama, amb, ov, k = compare_vectors(va, vb)
-                print("%-14s %-14s %11.6g %-16s %d/%d" % (
-                    ".%d vs .%d" % (ia, ib), "yes" if same else "no", maxd,
-                    "same (%d)" % ama if ama == amb else "%d vs %d" % (ama, amb), ov, k))
-        print("(a differing argmax or max|delta| > 0 means the first window's logits already "
-              "differ, i.e. the flip is upstream of the second window)")
+                sa_, rola = meta[ia]
+                sb_, rolb = meta[ib]
+                if "wrap" in (rola, rolb):
+                    kind = "wrap"
+                elif sa_ is not None and sb_ is not None:
+                    if sa_["cold"] and sb_["cold"]:
+                        kind = "cold-cold"
+                    elif sa_["cold"] or sb_["cold"]:
+                        kind = "cold-warm"
+                    else:
+                        kind = "warm-warm"
+                else:
+                    kind = "?"
+                st = logit_stats(va, vb)
+                print("%-12s %-10s %-4s %11.6g %11.6g %-9s %-5s %8.4f %8.4f %+8.4f %9s %s" % (
+                    ".%d vs .%d" % (ia, ib), kind, "yes" if va == vb else "no",
+                    st["maxd"], st["top5_maxd"],
+                    "same (%d)" % st["am_a"] if st["am_a"] == st["am_b"]
+                    else "%d vs %d" % (st["am_a"], st["am_b"]),
+                    "%d/%d" % (st["overlap"], st["k"]),
+                    st["margin_a"], st["margin_b"], st["margin_a"] - st["margin_b"],
+                    "NA" if st["delta_am"] is None else "%+.4f" % st["delta_am"],
+                    st["verdict"]))
+        print("(top5|d| = max|delta| restricted to the top-5 of either vector; margin = top-1 logit")
+        print(" minus runner-up per dump; marginD = marginA - marginB; d@argmax = delta at A's")
+        print(" argmax. margin>delta means the surviving argmax could not have flipped.)")
+        print("(the first window's forward pass is not bit-for-bit reproducible; the dump is taken")
+        print(" after every MoE layer, so it cannot place the noise before or at the router)")
 
     # --- spec trace ---------------------------------------------------------------------
     print()
@@ -617,14 +770,16 @@ def main(argv=None) -> int:
 
     print()
     print("-- notes")
-    print("cold sends with pass-0 counters: %d of %d; warm sends without: %d of %d" % (
-        len([s for s in sends if s["cold"] and pass0(s["counters"])]),
+    print("cold sends with request-0 pass-0 counters: %d of %d; warm sends without: %d of %d" % (
+        len([s for s in sends if s["cold"] and primary(s["counters"])]),
         len([s for s in sends if s["cold"]]),
-        len([s for s in sends if not s["cold"] and not pass0(s["counters"])]),
+        len([s for s in sends if not s["cold"] and not primary(s["counters"])]),
         len([s for s in sends if not s["cold"]])))
-    if any(not s["cold"] and not pass0(s["counters"]) for s in sends):
+    if any(not s["cold"] and not primary(s["counters"]) for s in sends):
         print("warm requests print no per-chunk prefill counters on this pin (conversation-cache")
         print("resume); the counter detector is defined on cold requests, the shas cover the warm ones.")
+    print("C8: a wrap-up read > --short-read (64) prints counters in request >= 1; those keys are")
+    print("reported in the wrap section only and never counted against a cold send's pass 0.")
     return 0
 
 

@@ -84,4 +84,35 @@ FIX 2026-12-03 (harness v2 aborted before the boot; two live-path defects)
   /tmp) ran end to end, exit 0, all ten steps in window-progress.tsv, no 'command not found' and
   no 'unbound variable'; the real --dry-run with prod down printed 13 DRY lines, DIV1..DIV4, exit 0;
   the stubbed-000 variant the same with the env-leak warning; the analyzer self-test still 42/42.
+C8/C9 ANALYZER FIX 2026-12-03 (oracle review of the verdict, s1.4 and s5.2/L1)
+  C8 root cause: parse_counters keyed a counter line by the RAW chunk number, but that number is
+     boot-wide across requests in one boot. In DIV-A1 send 5 (run3/DIV3/req0) the thinking wrap-up
+     re-read 535 prompt tokens in a SECOND engine request and logged the counters as chunk 9; the
+     detector filed them as pass 0, so the warm-vs-cold s1-vs-s5 row read 18 keys / 18 differing
+     (16 present->absent plus the 2 chunk-9 keys) although s5's request-0 pass 0 is empty.
+  C8 fix: the key is (request index, pass within the request, chunk relative to the pass start,
+     gpu). A prompt line TERMINATES an engine request (measured order: counters, then the request's
+     own prompt line), so counters before prompt line k are request k; a chunk number that does not
+     advance starts a new pass. Request 0 pass 0 stays the primary detector; request >= 1 is a wrap
+     read with a different prompt, reported in its own section and never compared with a cold send.
+  C8 re-derivation: logs/DIV-A1-analysis-passfix.txt (logs/DIV-A1-analysis.txt left untouched).
+     ONE comparison row CHANGES: s1 vs s5 pass 0 goes 18 keys/18 differing -> NOT COMPARABLE (no
+     request-0 pass-0 counters in s5). Every other counter row is unchanged (16-key pairs identical
+     or not comparable), A1-r1 identical and A1-r2 8 differing keys on 16, and the sha verdicts are
+     unchanged (8 sends -> 8 distinct, 7 warm -> 7 distinct).
+  C8 record check, A6-r2 vs A0-r1 (castagna-ab-window-2026-12-03/records): 4 differing keys, not 6.
+     A6-r2 printed TWO prompt lines (119919 cold read, then a wrap 120449 = 119914 reused + 535
+     read) and its 2 extra keys were that wrap's chunk 9 (gpu 0/1), now in the wrap section. The 4
+     real keys are chunk 4 gpu 1, chunk 7 gpu 0, chunk 8 gpu 0, chunk 8 gpu 1 (groups/ngx, plus
+     helper_pairs on two of them). The oracle's correction is confirmed; union keys = 16.
+  C9 addition: every pairwise dump comparison now also reports the top-5-restricted max|delta| and
+     each dump's top-1 margin (top logit minus runner-up, in logit units) with the delta at those
+     positions; margin>delta = argmax stable by margin, margin<=delta = marginal. DIV-A1: over 21
+     warm-warm pairs the margin is 5.5954..5.9870 while the top-5-restricted delta is at most
+     0.4784, so token-1 argmax 760 is stable by margin, not luck; 28 of 45 pairs margin>delta, 17
+     ARGMAX DIFFERS (all wrap-vs-main-prompt, a different prompt), 0 marginal.
+  Validation: py_compile 0 on both files; self-test 57/57 (was 42), extended with a multi-request
+     send whose only counters are a wrap read at chunk 9, and C9 vectors (identical, moved value,
+     knife-edge margin 0.1, argmax flip).
+
 
