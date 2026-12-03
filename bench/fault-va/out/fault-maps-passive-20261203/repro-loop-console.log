@@ -1,0 +1,4 @@
+=== BOOT 1 of 5: stop -> cold boot -> leg ===
+boot 1: engine pid 3933314, health wait...
+BOOT 1: ENGINE DIED (rc=1) - THE FAULT REPRODUCED
+=== LOOP DONE ===

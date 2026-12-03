@@ -707,8 +707,13 @@ def daemonize(a):
 
 
 def main():
+    global SUPERVISOR
     ap = argparse.ArgumentParser(description="Passive GPU-fault region sampler for the live engine.")
     ap.add_argument("--out-dir", default=DEFAULT_OUT)
+    ap.add_argument("--supervisor", default=SUPERVISOR,
+                    help="supervisor state json to watch (default: the prod file; a trial/diag "
+                         "boot must pass its own supervisor json or the fault watcher reads the "
+                         "wrong elog)")
     ap.add_argument("--interval", type=float, default=0.5, help="sampling period, seconds")
     ap.add_argument("--flush-s", type=float, default=5.0,
                     help="flush to disk this often (5 s: the fault kills in milliseconds)")
@@ -727,6 +732,8 @@ def main():
                     help="after 20 s, forget the pid and re-discover (exercises re-attach; the "
                          "engine is never touched)")
     a = ap.parse_args()
+
+    SUPERVISOR = a.supervisor
 
     if a.discover_only:
         sup = read_supervisor()
