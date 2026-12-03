@@ -347,3 +347,43 @@ Files: leg_prefill_counter_table_v2.py (353 lines) + leg-prefill-counter-table-v
 (397 lines, real run output pasted). The remote lane took this after the local occupier stalled
 three times at the read stage - capacity split by demonstrated behavior.
 
+
+## THE ORACLE REVIEW OF THE TWO-BOOT RESULT - APPROVE-WITH-CHANGES (2b80a5555b)
+
+The PASS stands (one flag, same pin/template/protocol, fresh cache, 0/21 -> 21/21). Substantive
+corrections the review forced:
+
+1. CARRIER WORDING: "the swap is the carrier" is one word too strong. --adapt-every 0 disables
+   the whole tier AND moves the initial placement (1.97 constant vs 0.48-0.99). Correct: the
+   adaptive TIER is necessary. The swap-vs-tier-off-placement separation is NOT yet done - the
+   separating arm is --adapt-every 100000, the value the identity gates run with
+   (adapt_async_default.hpp:14).
+2. G4 SPLIT WAS AN ALIGNMENT ARTIFACT: the dump carries 2 read-tail records per request
+   (pos 119914 T=4 + pos 119918 T=1, the 5-token read split 4+1), so generation round k =
+   record (segment+2+k). The v1 report read record k-2 and the LAST row. On the correct
+   alignment: G3 passes 179/179 and 299/299; ALL 7/7 splits are thin-margin flips AT THE
+   FLIPPED ROW (margin 0.005-0.14, |delta| at that row 0.26-2.99). The "above-ceiling 5.6-10.9"
+   numbers are void. No second mechanism.
+3. STRONGER TEST (the oracle ran it on the dumps): over 161 pre-split committed rows (s7/s8,
+   matching window shapes), 0 rows flipped while max|delta| < margin - every flip had
+   |delta| >= margin. The near-tie prediction holds EXACTLY. The round-20 clustering is just
+   position 119967's 0.0154 margin.
+4. COLD LOCALIZED: records 0-4 byte-equal; record 5 = round 3 (pos 119925) is the FIRST
+   difference (max|d| 0.6977); first committed-id difference at round 20.
+5. 2x2 CORRECTED: the noise report's 2x2 is NOT same-arm (it spans A2-A6 vs A0); boot 2 makes
+   it 16/17 with ONE exception, at the tier-setting boundary - and it FALSIFIES the noise
+   report's "per-launch numeric noise on the cache-resume path" for the WARM path (21/21
+   warm-warm byte-equal across seven separate HTTP requests with the tier static). That clause
+   must be retracted/conditioned.
+6. G5: print site is generate.cpp:26062 (not 25193); not worth a window - capture engine stdout
+   into the elog in the next leg.
+7. THE GATE LEG DESIGNED: B0 (A1.json reference) / F1 (A1 + --adapt-every 100000 - tier on,
+   no swap round fires, keeps the initial placement, THE ONLY promotion candidate) / F2 (0),
+   n=2, tps + all memory fields beside rates, sha byte-equality. --adapt-every 0 fails the sha
+   clause by construction (2c7ecaac != 0ea5d1a6). Double-cold measurement deferred to
+   F1-fails-sha only.
+8. Minor: 3/21 = 14.3% not 13%; boot-order confound must be named; missing limits L8-L10.
+
+In flight at this entry: the writer applying the changes (same session), the oracle reviewing
+the v2 counter table, the occupier extracting the per-boot adapt stats.
+
