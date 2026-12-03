@@ -691,3 +691,25 @@ DESIGN DEVIATIONS from the oracle text (both by necessity, recorded): six boots 
 set - it is SERVE-INERT (the summary block generate.cpp:26053-26089 sits outside the serve
 block 12037-24544; setting it would be a dead knob).
 
+
+## THE GATE RESULT REPORT + THE PROD-LANE DIAGNOSIS (4b36c91e32)
+
+THE REPORT: gate-result-2026-12-03.md landed, parent-authored (93 lines, committed 4b36c91e32,
+pushed) - the eight sections: the window identity (six boots/six legs rc=0, sequential 22:35-23:17,
+quiet box, prod restored+verified), the gate table with the memory fields beside every rate
+(vram flat across arms; min_avail the noisiest field), the within-leg equality (F1 cold==warm
+BOTH legs, F2 same, B0 divergent both legs), the within-arm cross-boot (all three arms differ,
+including F2), the gate verdict (F1 +7.22% speed PASS, sha FAIL -> DOES NOT PASS; F2 +16.05%
+the cost bound; B0 31.15 / F1 33.40 / F2 36.15), the two findings (SWAP EVENTS the within-boot
+carrier; CROSS-BOOT drift a separate boot-level branch with a small attractor set), the two
+deviations (six boots; ROUTE_STATS serve-inert, not set), the next step (the same-boot
+double-cold prefill, per the oracle's pre-registered F1-sha-fail trigger).
+
+THE PROD-LANE DIAGNOSIS: the llamacpp report lane CANNOT do content work - its read results
+never reach its own context (it attested reads it could not see; on the re-read attempt it
+correctly refused to fabricate). Combined with the earlier confabulation and the dead write
+channel, the session is confirmed unusable for reads, writes and shell. Standing compensation
+(per the operator's main-workhorse ruling): prod occupancy continues on tasks whose value
+survives a no-content wake; all content is parent-authored or parent-reproduced.
+The oracle review of the report is in flight (same oracle session).
+
