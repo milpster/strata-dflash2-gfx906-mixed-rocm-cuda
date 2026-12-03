@@ -592,3 +592,22 @@ THE PLAN (oracle-review-window-result-2026-12-03.md s5+s8, design read in full b
 In flight at this entry: the fixer lane's runner prep (the F1 config, the stdout capture, the
 memory-fields wiring, the dead-key guard). The parent verifies the prep before any boot.
 
+
+## THE OPERATOR'S RULING ON PROD OCCUPANCY (2026-12-03, post-incident)
+
+The operator ruled: PROD IS THE MAIN WORKHORSE - NOT SAFE-TASKS-ONLY. The llamacpp/prod lane
+rides real work, including the fixer lane's continuation (the gate-leg runner prep), not just
+bounded read-and-report tasks.
+
+This SUPERSEDES the incident entry's "llamacpp-lane content work discontinued pending the
+operator's decision" clause: the decision has been made - the lane continues on real work.
+The confabulation mitigation STANDS as written: every llamacpp-lane product is fully
+parent-reproduced against disk before it enters the record (the boot-identity confabulation
+was caught exactly this way; the adapt-stats extraction passed exactly this way). The
+occupant model carries three content-failure data points on record; the verification bar is
+the compensation, not exclusion from work.
+
+Handover mechanics for the in-flight fixer run (remote): it completes its current run on the
+remote model (the stdout-capture fix is mid-flight and precision-critical); the fixer
+continuation rides prod from its next task onward.
+
