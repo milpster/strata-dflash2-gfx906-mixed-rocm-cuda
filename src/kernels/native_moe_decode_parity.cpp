@@ -29,11 +29,14 @@
 //
 //   1. the runtime advertises an arch the code objects were not built for (a login profile that exports
 //      HSA_OVERRIDE_GFX_VERSION for another part - GUAM's .profile has carried 9.0.0, gfx900, for a gfx906 card).
-//      STRATA_GUARD_ISA (CMakeLists.txt, from the build's HIP arch) is corrected before the first HIP call, the
+//      STRATA_GUARD_ISA (CMakeLists.txt, from the build's HIP arch) is set before main()'s first HIP call, the
 //      runtime's gcnArchName is printed next to the arch this binary carries, and a real disagreement skips (77)
-//      instead of failing.  MEASURED ON GUAM 2026-12-03: with the ISA correct (both names gfx906) the launch still
-//      fails, so the ISA is not this box's blocker - it stays because it is a real hazard and it makes the log
-//      unambiguous.
+//      instead of failing.  LIMIT, measured: this is NOT before the process's first HIP call.  .init_array runs
+//      __hip_module_ctor (the fatbin registration) before main(), and __hipRegisterFatBinary already reaches the
+//      runtime's platform object, so if that path reads the variable it has read it before this code runs.  The
+//      reliable way to set it is the environment; this is a safety net for the log, not a guarantee.
+//      MEASURED ON GUAM 2026-12-03: with the ISA correct (both names gfx906) the launch still fails, so the ISA is
+//      not this box's blocker - it stays because it is a real hazard and it makes the log unambiguous.
 //   2. an EMPTY device-visibility variable (CUDA_VISIBLE_DEVICES="", not unset) hides every device; it is reported
 //      by name instead of as a mystery.
 //   3. an error already pending before the first launch.  HIP's last-error slot is thread-sticky, and the kernels'
@@ -305,7 +308,8 @@ int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // the guard runs under tee: keep the trail even if a launch aborts
 
 #if defined(__HIP_PLATFORM_AMD__) && defined(STRATA_GUARD_ISA)
-    // Before the first HIP call, i.e. before hsa_init: see the header.  Not a kernel result either way - it only
+    // Before main()'s first HIP call (not before the registration ctor in .init_array: see the header).  Not a
+    // kernel result either way - it only
     // makes the runtime advertise the ISA these code objects were built for.
     {
         const char* ov = std::getenv("HSA_OVERRIDE_GFX_VERSION");
