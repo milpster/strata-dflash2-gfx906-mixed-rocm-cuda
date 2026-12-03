@@ -499,3 +499,8 @@ TESTPREFAULT-tg120k-2 req1: log=TEST-PREFAULT-engine.log window=[28584:30168] ch
 TESTPREFAULT-tg120k-b2 req0: log=TEST-PREFAULT-engine.log window=[41920:57017] chunk_lines=16 wall=413.9s resp_sha=5ef330374f2a
 TESTPREFAULT-tg120k-b2 req1: log=TEST-PREFAULT-engine.log window=[57017:58602] chunk_lines=0 wall=15.1s resp_sha=d149e3ba626a
 ```
+
+ADDENDUM (2026-12-03, per oracle-adjudication-binary-confound-2026-12-03.md): every leg's
+per-record engine_sha256 (read from /proc/<pid>/exe by ab9_driver.py after the requests) is
+28c318602f3461a5... (fix1) on all 14 legs — one binary, one flag set, one sequential boot
+batch 04:48:52-06:11:43. Cross-leg rows compare same-binary runs.

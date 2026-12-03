@@ -542,3 +542,27 @@ the 2x2's 16 cold comparisons span all three batches.
 The occupier slot stands empty pending the operator's decision; prod is up, verified,
 fault-free, and serving real traffic.
 
+
+## THE ADJUDICATION - THE THREE-BINARY FINDING VOID (76332fdc8a; parent repairs 0187b186d0)
+
+The oracle adjudicated the parent's three-binary finding and REFUTED it with three independent
+sources: (1) DECISIVE - every record's engine_sha256 (read from /proc/<pid>/exe by ab9_driver.py
+AFTER the requests, reason null) is 28c31860 fix1 on ALL 14 legs; (2) the harness identity files
+agree; (3) the LAST engine-start line before each req0 window is fix1. The parent reproduced (1)
+and (3) before revising. Root cause of the parent's error: grep -m1 over leg logs that carry
+APPENDED rehearsal boot lines (A4-r1: wt 03:07 rehearsal, fix1 05:14 real; the v1 batch
+timestamps were rehearsal artifacts). Harness defect named: boots must stop appending into leg
+logs.
+TRUE IDENTITY: all 14 legs fix1 28c31860, ONE flag set, ONE sequential batch 04:48:52-06:11:43.
+- No standing claim damaged: the 2x2, the clean set, the drift rows are all same-binary; the
+  replacement evidence is STRONGER (same binary/env/flags per arm: A1 0/7 keys, A4 10/0,
+  A5 12/0, A0 0/0).
+- A4-r1 INTERPRETABLE, not quarantined: fix1 with GRID_STRIDE=1 + GY=8 live (the engine's own
+  print + /proc environ); A4-r2 is the clean replicate; its row keeps only a run-to-run claim.
+- The two-boot verdict UNAFFECTED; NO re-measurement; the B0/F1/F2 gate leg STANDS.
+- Side finding: the wt pin's README source line is wrong (its binary lacks two reads 321023f602
+  contains) - do NOT reuse that pin.
+Parent corrections landed: the identity file REVISED (0187b186d0), the timing baseline line 6
+fixed again, the knob finding + the v2 table carry the two addenda above, and this entry
+supersedes the journal's three-binary entry (e9bddf2a49, lines ~512-540).
+Record closed. The gate-leg decision now sits with the operator.

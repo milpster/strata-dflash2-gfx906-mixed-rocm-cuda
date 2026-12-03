@@ -26,3 +26,8 @@ Facts
 
 Decision routing: the window design belongs to the oracle; this finding goes to the same oracle session for
 redesign. Comparability rule reminder: any new pin must be named in every report as a different binary.
+
+ADDENDUM (2026-12-03, per oracle-adjudication-binary-confound-2026-12-03.md): EVERY arm in the
+castagna window carries the two dead TOPK keys — all 14 legs ran the same fix1 binary
+(28c31860, per-record engine_sha256), so no arm's knob comparison is privileged; the keys are
+dead window-wide.
