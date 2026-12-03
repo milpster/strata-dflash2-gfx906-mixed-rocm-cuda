@@ -744,3 +744,13 @@ are the withdrawal statements themselves (lines 110/121/175). Fork tip 661e2dead
 NEXT: the operator decision package - double-cold scope, gate redesign, G5 open, no
 promotion by the agent.
 
+
+## OPERATOR DECISIONS 2026-12-04
+
+1. THE DOUBLE-COLD MEASUREMENT: GO - run now (one boot, ~5 min window, oracle D1-D4 scope:
+   the named cache bypass, counters AND sha, static-placement boot F1/F2 never B0, helper
+   log captured).
+2. THE GATE REDESIGN: n=4 legs/arm (the operator's explicit choice) - 12 boots total,
+   request-level tps as before, decidable against the noise floor. This window runs AFTER
+   the double-cold; the agent promotes nothing, as standing.
+
