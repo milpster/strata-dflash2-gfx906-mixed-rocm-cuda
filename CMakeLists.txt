@@ -1975,9 +1975,40 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
   add_executable(native_moe_decode_parity src/kernels/native_moe_decode_parity.cpp)
   target_include_directories(native_moe_decode_parity PRIVATE ${_strata_gpu_include_directories})
   target_link_libraries(native_moe_decode_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+  if(STRATA_HIP_GFX906)
+    # The guard's kernels are the build's HIP arch, and a HIP launch only resolves while the runtime advertises
+    # that arch.  A login profile exporting HSA_OVERRIDE_GFX_VERSION for another part (GUAM's exports 9.0.0 =
+    # gfx900) makes the runtime register no kernel for these code objects, and the FIRST launch then returns
+    # hipErrorInvalidDeviceFunction ("invalid device function") although every kernel is in the fatbin - which
+    # reads as a kernel defect and is not one.  The guard corrects the variable before its first HIP call and
+    # skips (77) if the runtime still reports another arch.  STRATA_GUARD_ISA is the build arch's HSA ISA version.
+    set(_strata_guard_arch "${CMAKE_HIP_ARCHITECTURES}")
+    if(_strata_guard_arch STREQUAL "")
+      set(_strata_guard_arch "gfx906")   # the HIP path is the gfx906 configure; keep it explicit rather than empty
+    else()
+      list(GET _strata_guard_arch 0 _strata_guard_arch)
+    endif()
+    if(_strata_guard_arch STREQUAL "gfx906")
+      set(_strata_guard_isa "9.0.6")
+    elseif(_strata_guard_arch STREQUAL "gfx1030")
+      set(_strata_guard_isa "10.3.0")
+    elseif(_strata_guard_arch STREQUAL "gfx1100")
+      set(_strata_guard_isa "11.0.0")
+    elseif(_strata_guard_arch STREQUAL "gfx1151")
+      set(_strata_guard_isa "11.5.1")
+    elseif(_strata_guard_arch STREQUAL "gfx1201")
+      set(_strata_guard_isa "12.0.1")
+    else()
+      set(_strata_guard_isa "")
+      message(STATUS "Strata: native_moe_decode_parity: no ISA version for ${_strata_guard_arch}; HSA_OVERRIDE_GFX_VERSION left alone")
+    endif()
+    target_compile_definitions(native_moe_decode_parity PRIVATE
+      STRATA_GUARD_ARCH="${_strata_guard_arch}" STRATA_GUARD_ISA="${_strata_guard_isa}")
+  endif()
   if(STRATA_NATIVE_MOE_EXP)
     add_test(NAME native_moe_decode_parity COMMAND native_moe_decode_parity)
-    set_tests_properties(native_moe_decode_parity PROPERTIES TIMEOUT 300)
+    # 77: the runtime's ISA is not this binary's arch - an environment result, not a kernel result (see above)
+    set_tests_properties(native_moe_decode_parity PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
   endif()
   add_executable(mmvf_rows_parity src/kernels/mmvf_rows_parity.cpp)
   target_include_directories(mmvf_rows_parity PRIVATE ${_strata_gpu_include_directories})
