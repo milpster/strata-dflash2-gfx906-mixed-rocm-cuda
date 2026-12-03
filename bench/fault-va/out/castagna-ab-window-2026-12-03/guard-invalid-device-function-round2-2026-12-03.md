@@ -131,8 +131,11 @@ Run procedure (the runner script already carries it as of its 15:23:20 mtime, so
     bash bench/fault-va/out/castagna-ab-window-2026-12-03/run_parity_guard_gfx906.sh \
       /mnt/srcds/Strata-wt-helper-ipc/build-native-906-ab3 <log-name>
 
-- BOTH visibility vars must be cleared: env -u CUDA_VISIBLE_DEVICES -u HIP_VISIBLE_DEVICES
-  (.bashrc:157 exports CUDA_VISIBLE_DEVICES="" and HIP_VISIBLE_DEVICES is empty in some shells).
+- SUPERSEDED (2026-12-03 evening, measured + oracle-reviewed): do NOT clear CUDA_VISIBLE_DEVICES - the
+guard needs the engine's exact visibility CUDA_VISIBLE_DEVICES=0,1. Unset visibility enumerates the iGPU
+as a third GPU agent and poisons fatbin registration ('Cannot find CO' -> 'invalid device function').
+HIP_VISIBLE_DEVICES/ROCR_VISIBLE_DEVICES stay unset (mirror the engine; one source of truth).
+The corrected run_parity_guard_gfx906.sh carries it.
 - PASS = exit 0 AND the binary's own line "native_moe_decode_parity: PASS (every delta bitwise the release)".
   Not a bitwise-line count (the 71 figure belongs to the CUDA sm_86 log).
 - exit 77 = SKIP, never pass.

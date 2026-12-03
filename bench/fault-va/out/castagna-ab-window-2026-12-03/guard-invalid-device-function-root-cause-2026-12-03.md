@@ -12,6 +12,14 @@ hipErrorInvalidDeviceFunction.
 Measured (native_moe_decode_parity_fixed.log): "dev 0 ISA gfx906:sramecc+:xnack-, code objects gfx906" and the
 first launch still fails. The 02:07/02:12 runs also carried an explicit 9.0.6. Not this blocker.
 
+WITHDRAWN TOO (2026-12-03 evening, measured): the 'dequant LAUNCHES' row in section 1 below - dequant's
+launch silently FAILED (the same 'Cannot find CO' registration failure; hipLaunchKernel returned
+hipErrorInvalidDeviceFunction and the return is IGNORED by the code; 10,735,816/12,800,000 mismatched
+elements). No parity exe ever launched a kernel in the unset-visibility env; round 1's TU-scoping is
+void. The real cause: the visibility trap (guard-visibility-root-cause-parity-verdict-2026-12-03.md,
+oracle-reviewed ACCEPTED): unset CUDA_VISIBLE_DEVICES enumerates the iGPU as a third GPU agent and
+poisons fatbin registration. The fix: CUDA_VISIBLE_DEVICES=0,1 (the engine's exact visibility).
+
 KEPT as a separate operator-level hazard: a HIP binary started from a login shell that exports 9.0.0 for a
 gfx906 card does fail this way (this box's own record, docs/work/MIXED_P2_REFERENCE.md:210-217). .profile:32
 reads 9.0.6 since 15:12:21. The guard's ISA print and 77-skip stay as hygiene, not as a fix.
@@ -22,7 +30,7 @@ hipGetLastError call sites per parity binary (objdump -d | grep hipGetLastError@
 
 | binary | hipGetLastError sites | outcome on gfx906 |
 |---|---|---|
-| dequant_s2_parity | 0 | kernel LAUNCHES (content mismatch only) |
+| dequant_s2_parity | 0 | FALSIFIED (see the section-0 banner): the launch silently failed - the return ignored, 10.7M/12.8M mismatched |
 | native_grouped_parity | 20 | dies at its first kernel |
 | gr_parity | 120 | dies at its first kernel |
 | native_multi_parity | 13 | dies at its first kernel |
@@ -90,8 +98,10 @@ a console PASS that is NOT reproducible and cannot be re-examined. Do not let it
 
 ## 6. the GPU run (one command, then stop or continue)
 
-Env, for every leg: unset CUDA_VISIBLE_DEVICES HIP_VISIBLE_DEVICES ROCR_VISIBLE_DEVICES (empty != unset;
-.bashrc:157 exports ""), LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib,
+Env, for every leg (CORRECTED 2026-12-03 evening, oracle-reviewed - the prescription below this line in
+the original text prescribed UNSET visibility, which POISONS fatbin registration via the third agent):
+CUDA_VISIBLE_DEVICES=0,1 (the engine's exact visibility, never unset; see the visibility root-cause report),
+HIP_VISIBLE_DEVICES/ROCR_VISIBLE_DEVICES unset, LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib,
 HSA_OVERRIDE_GFX_VERSION=9.0.6.
 
     bash bench/fault-va/out/castagna-ab-window-2026-12-03/run_parity_guard_gfx906.sh \
