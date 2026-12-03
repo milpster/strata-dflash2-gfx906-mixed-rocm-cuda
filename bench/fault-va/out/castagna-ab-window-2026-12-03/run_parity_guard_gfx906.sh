@@ -16,7 +16,7 @@ sha256sum "$BIN" | cut -c1-72
 echo '=== the quiet check (prod must be down before this runs) ==='
 curl -s -m 3 -o /dev/null -w 'health: %{http_code}\n' http://127.0.0.1:8009/health || echo 'health: refused (quiet, good)'
 echo '=== THE GUARD RUN (teed) ==='
-env -u CUDA_VISIBLE_DEVICES -u HIP_VISIBLE_DEVICES LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib HSA_OVERRIDE_GFX_VERSION=9.0.6 \
+env -u HIP_VISIBLE_DEVICES CUDA_VISIBLE_DEVICES=0,1 LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib HSA_OVERRIDE_GFX_VERSION=9.0.6 \
   "$BIN" 2>&1 | tee "$W/$NAME.log"
 RC=${PIPESTATUS[0]}
 echo "exit=$RC (the PASS gate per the oracle review: exit 0 + the binary's own PASS line — NOT a bitwise-line count)"
