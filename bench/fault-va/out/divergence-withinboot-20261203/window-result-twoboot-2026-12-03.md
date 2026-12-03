@@ -6,7 +6,8 @@ Read-only: nothing was run, no process touched, :8009 not contacted. One file wr
 
 **Verdict in one line: boot 2 PASSES the pre-registered criterion - 21 of 21 warm-warm first-logits
 pairs byte-identical, 28 of 28 including the cold row - against boot 1's 0 of 21. `--adapt-every 0`
-removes the within-boot divergence completely, so the adaptive CPU-expert swap is the carrier.**
+removes the within-boot divergence completely, so **the adaptive tier is NECESSARY for it**. The
+swap is the leading carrier, not yet separated from the tier-off placement (oracle review O1).**
 
 ## 1. Window identity
 
@@ -23,7 +24,8 @@ removes the within-boot divergence completely, so the adaptive CPU-expert swap i
 | steps | 11 of 11 rc=0 (20:43:42-20:53:55) | 12 of 12 rc=0 (20:54:38-21:05:01, incl. the armconfig row) | window-progress.tsv:12-22; :23-34 |
 | dump | /home/.../DIV-A1-LG-logits.bin 6.75 GiB | .../DIV-A1-AD0-logits.bin 8.11 GiB | window-progress.tsv:21,33; LG-analysis:183; AD0-analysis:155 |
 | prod after | restored, health 200, engine 6e2b48f4 | - | JOURNAL, "THE TWO-BOOT WINDOW - DECISIVE" (run report, no on-disk artifact) |
-| confounds | none named; both boots' env snapshots identical in clock and pinning (card2 700 MHz, card3 808 MHz manual; mem_available 51934 / 52018 MiB) | same | boot env:7-10 in both |
+| confounds | **boot order**: boot 1 ran first and boot 2 second on the same evening, one boot per arm, so an order / page-cache effect cannot be excluded; env snapshots otherwise identical (card2 700 MHz, card3 808 MHz manual; mem_available 51934 / 52018 MiB) | same | boot env:7-10 in both; oracle-review-window-result s1 (O7) |
+| why order is unlikely | boot 1 reproduced the earlier DIV-A1 window's 0/21 and its cold reply 0ea5d1a6 | - | LG-analysis:82-92, :69-75; window-verdict-2026-12-03 s2.1 |
 | env leak | STRATA_AI_DIR / STRATA_DATA_DIR reported unset before both boots (the harness's own leak warning is the check) | same | run report; oracle-review-window-harness s4 C8 |
 
 Fresh `/home` caches per boot come from the runner's `--key NAME` path derivation (JOURNAL, "--key NAME"),
@@ -79,54 +81,67 @@ pairs, none byte-equal, max|delta| 0.58-1.53, top-5-restricted delta <= 0.4784, 
 Boot 2: 8 dumps, every one sha 8b2eb9b47cdc353b, 993280 bytes / 248320 floats; all 28 pairs
 `eq yes`, max|delta| 0, top5|d| 0, margin 5.8787 in every dump (AD0-analysis:85-130).
 
-One cross-boot fact follows directly: boot 1's cold dump .0 is **also** 8b2eb9b47cdc353b
-(LG-analysis:96), i.e. the cold first-window logits are byte-identical in both boots. Boot 2's
-eight dumps equal boot 1's cold dump, and boot 1's warm dumps are the ones that moved.
+One cross-boot fact follows directly: boot 1's cold first-logits dump .0 is **also**
+8b2eb9b47cdc353b (LG-analysis:96) - this artifact is the first-token logits, i.e. dump record 1
+(pos 119918, T=1), not record 0 - so the cold first-token logits are byte-identical in both boots.
+Boot 2's eight dumps equal boot 1's cold dump, and boot 1's warm dumps are the ones that moved.
 
-### 2.3 G1 / G2 / G4 on boot 1's logits dump
+### 2.3 G1 / G2 / G3 / G4 on boot 1's logits dump
+
+**Record alignment (oracle review s2).** Every request opens with the 5-token read split into two
+records: record 0 = pos 119914 T=4, record 1 = pos 119918 T=1. Generation round k is therefore
+**record (segment start + 2 + k)**, and a round's committed ids are the argmaxes at rows
+0..len(ids)-1 of its record - **not** the record's last row. Verified on the dump: records 0-5 are
+pos 119914/119918/119919/119922/119924/119925 with T 4/1/5/5/1/5, and s1 record 2's row argmaxes are
+1156, 682, 3766 = spec-trace round 0's committed ids (trace at LG-analysis:159-180).
 
 G1 live-ness: 21 of 21 warm pairs differ at record 0, and 21 of 21 differ at some record
 (LG-analysis:222-223). The race is live in the dump - so the dump's per-window sync does not
 suppress it, and "deterministic under per-window sync" is not the reading of boot 1.
 
-G2 first differing position: for all 21 warm pairs, first differing (rec,row,col) = **r0 row0 col0**
-(LG-analysis:200-221). The difference is present at the first row of the first record, i.e. in the
-5-token read window itself. No decode-round localisation is needed to state that.
+G2 first differing position: for all 21 warm pairs, first differing (rec,row,col) = r0 row0 col0
+(LG-analysis:200-221) - inside the 4-token read record itself.
 
-G3 consistency (dump last-row argmax vs spec-trace committed id) **FAILED**: agreement 2-9 of
-179-301 rounds, first disagreement r0 dump 198 vs trace 3766, in every send (LG-analysis:226-236).
-By the design's own rule this makes the record->round mapping nominal and voids G2's *round*
-reading - G2 survives only in the position sense above, which is all that is used here.
+G3 consistency: **PASSES** on the aligned mapping - 179 of 179 rounds for send 1 and 299 of 299 for
+send 2, comparing the last committed id to the argmax at row len(ids)-1 (oracle review s2). The
+analysis file's G3 block prints "r0 dump 198 vs trace 3766" for every send because it compares
+record 0 (the 4-token read) with round 0; that is the two-record offset, not a mapping failure
+(LG-analysis:226-236). **The record->round mapping is exact**, and the earlier draft's "G3 FAILED,
+G2's round reading void" is withdrawn.
 
-G4 near-tie prediction (oracle s4.2: "the first committed-id split occurs at the first round whose
-margin is below the delta at that row"; the ceiling is 0.48, the DIV-A1 top-5 delta):
+G4 near-tie prediction (oracle s4.2), read at the flipped row of the aligned record:
 
-| send | first split vs s1 | nominal record | last-row margin at that record | below 0.48? |
-|---|---|---|---|---|
-| s1 | none over 179 rounds | - | - | - |
-| s2 | round 20 | 20 | 10.8604 | no (23x ceiling) |
-| s3 | round 8 | 8 | **0.2728** | **yes** |
-| s4 | round 1 | 1 | 5.5954 | no (12x) |
-| s5 | round 20 | 20 | 10.7477 | no (22x) |
-| s6 | round 20 | 20 | 10.8203 | no (23x) |
-| s7 | round 29 | 29 | **0.3040** | **yes** |
-| s8 | round 38 | 38 | **0.2231** | **yes** |
+| send | first id split | aligned record (pos, T) | flipped row | margin s1 / send | max abs delta at that row |
+|---|---|---|---|---|---|
+| s2 | round 20 | 203 (119967, 3) | 2 | 0.0154 / 0.0325 | 0.6041 |
+| s3 | round 8 | 492 (119938, 4) | 0 | 0.1340 / 0.0290 | 0.2636 |
+| s4 | round 1 | 726 (119922, 5) | 1 | 0.0091 / 0.0352 | 0.4844 |
+| s5 | round 20 | 980 (119967, 3) | 2 | 0.0154 / 0.0090 | 2.9912 |
+| s6 | round 20 | 1306 (119967, 3) | 2 | 0.0154 / 0.0694 | 0.7707 |
+| s7 | round 29 | 1509 (119995, 3) | 2 | 0.0660 / 0.0053 | 0.5695 |
+| s8 | round 38 | 1847 (120022, 3) | 2 | 0.1158 / 0.1395 | 0.7042 |
 
-Source: LG-analysis:238-248 (margins, split rounds); split rounds also at :159-180.
-Rows with top-1 margin below 0.48 per send: s1 87/702, s2 154/1104, s3 99/847, s4 121/849,
-s5 133/1216, s6 84/746, s7 131/1225, s8 66/604 - 11-14% of rows (LG-analysis:187-198).
+Source: oracle-review-window-result-2026-12-03.md s2, re-derived from the dump. The s3 row was
+independently re-checked here: s1 record 10 (pos 119938, T=4) row 0 argmax 24297 margin 0.1340;
+s3 record 492 row 0 argmax 10968 margin 0.0290; max abs delta at that row 0.2636 - matching the
+review.
 
-**Does the falsifiable prediction hold? Plainly: it SPLITS.** Three of the seven splits (s3, s7, s8)
-sit below the 0.48 ceiling, at margins 0.2728 / 0.3040 / 0.2231 - exactly the thin-margin signature
-the oracle predicted, and those three are the predicted kind of site. Four of the seven (s2, s4, s5,
-s6) sit at last-row margins 5.6-10.9, which is 12-23x the ceiling and cannot be a token-level
-near-tie at that row. So the near-tie reading is confirmed **where the margin is thin and refuted as
-a universal rule**, with two caveats that keep it from being decisive either way: (i) the G4 read
-uses only the record's LAST row, while a verify record has T rows and the committed ids come from
-several of them, so a split at a thick last row is consistent with a thin row elsewhere in the same
-record - a row-level read is needed to adjudicate those four; (ii) 11-14% of all rows are already
-below the ceiling, so "a thin row was hit" is not by itself improbable. The margin split is a
-description of how the divergence surfaces, not the load-bearing test - boot 2's byte-equality is.
+**The prediction holds 7 of 7.** Every flip is a thin-margin flip at the flipped row: margins
+0.0053-0.1395, deltas at that row 0.26-2.99, and the perturbation exceeds the margin in both runs
+(delta/margin 5x-332x). No flip needs a thick margin.
+
+**The stronger test also passes (oracle review s2).** Over the pre-split committed rows of s7 and
+s8 - 161 rows compared where the window shapes match - **0 rows flipped while max abs delta <
+margin**, and every observed flip had |delta| >= margin. That is the near-tie prediction in its
+exact form, and it is falsifiable; it had not been tested before the review.
+
+The round-20 clustering is not a special round: s2, s5 and s6 all split at the same position
+119967, whose committed-row margin in s1 is 0.0154 - a thin-margin position in the prompt.
+
+Correction to the earlier draft, kept for the record: it read the margin at nominal record k (i.e.
+round k-2) and at the record's LAST row, which produced a spurious "3 of 7 below the ceiling, 4
+above at 5.6-10.9". Those above-ceiling margins belong to the wrong record (its s3 0.2728 is
+record 490 = round 6; round 8's record is 492) and are **void**.
 
 Boot 2's G4 for completeness: no committed-id split in any of the 8 sends (301/301/.../274 rounds);
 near-row counts identical in all 8 sends (112 of 1096 rows), smallest margin identical to 4 decimals
@@ -138,16 +153,25 @@ near-row counts identical in all 8 sends (112 of 1096 rows), smallest margin ide
 but **no usable route-stats output exists**. The report string "routed experts per window width"
 appears 0 times in either elog (grep count 0 on both files).
 
-Proximate reason, from the read sites: the report is printed inside the per-request bench block at
-generate.cpp:25193-25203, and that block is stdout, while the elog carries stderr only - the same
-block's "rounds of", "verify window", "dispatch" and "adaptive tier" lines are equally absent
-(grep count 0 on both elogs). So the counters may well have been collected and simply never reached
-the log. Whether `rs_on_` was set cannot be decided from these artifacts.
+Proximate reason, from the read sites: the print is
+`if (!rs.empty()) std::printf("routed experts per window width:\n%s", rs.c_str());` at
+**generate.cpp:26062 @ 321023f602** - stdout, gated on route_stats_report() being non-empty, which
+needs rs_on_ from verify.cpp:1147-1155, :2706-2731. The elog carries stderr only, so the same
+block's "rounds of", "verify window", "dispatch" and "adaptive tier" lines are equally absent (grep
+count 0 on both elogs), as are "routed experts per window width" and "GPU stages per window width"
+in the boot consoles and the launcher logs (oracle review s4, O5). The counters may well have been
+collected and simply never reached a captured stream. Whether `rs_on_` was set cannot be decided
+from these artifacts.
 
 Consequence: **G5 is unanswered.** There is no routing evidence on the warm path from this window,
 and no route-stats number should be cited from it.
 
-## 3. Causal conclusion
+Not worth a dedicated window (oracle review s4): the carrier is established causally, and routing
+evidence would only name which experts moved. The cheap move is to **capture the engine's stdout
+into the elog** in the boot path (one redirect), so the next leg produces ROUTE_STATS and
+VERIFY_PROFILE for free.
+
+## 3. What the knob establishes
 
 `--adapt-every 0` eliminates the within-boot divergence entirely, on the same pin, same template,
 same 8-send protocol, and a fresh cache:
@@ -166,18 +190,37 @@ Sources: LG-engine.log:162,171,179,187,195,213,221,229,234,242 (decode timing, s
 LG-engine.log:163-246 (hit rates); AD0-engine.log:162-223 (0.00 adapt wait, 0.0 swaps, 1.97 CPU
 experts, 91.1%); LG-analysis:82-92,199-223; AD0-analysis:80-83,171-196.
 
-This is the oracle's leading hypothesis confirmed as a causal statement: the adaptive tier swap is
-what changes the arithmetic that evaluates a given routed expert, run to run, inside one boot
-(oracle-redesign s2.3, s2.4 rank 1). The elog evidence that made the hypothesis: "per layer-window:
-CPU experts 0.87 (1.04 entries), VRAM hits 33.83, PCIe 0.00; 10.6 swaps/window"
-(LG-engine.log:162), and 33745 of 335040 routed rows served over PCIe or from the other GPU
-(LG-engine.log:166). With the swap rounds off, the placement is fixed for the whole boot and every
-send takes the identical arithmetic path.
+What this measures, exactly: **the adaptive tier is NECESSARY for the within-boot divergence.**
+Two variables move together with the flag, and this window does not separate them (oracle review
+O1, s1):
+
+| variable | tier on (boot 1) | tier off (boot 2) |
+|---|---|---|
+| swap schedule | 4.6-11.3 swaps/window, adapt wait 0.11 ms/window | no swap round, adapt wait 0.00 |
+| placement state | 0.48-0.99 CPU experts per layer-window (average), hit rate 96.6-98.3% | 1.97 CPU experts per layer-window (constant), hit rate 91.1% |
+
+`--adapt-every 0` disables the whole tier (`adaptive = adapt_every > 0 && adapt_swaps > 0`,
+generate.cpp:11741) and the initial placement changes with it. So the correct statements are: the
+adaptive tier is necessary (measured); the swap is the leading carrier (not yet separated).
+
+The elog evidence that made the swap the leading candidate: "per layer-window: CPU experts 0.87
+(1.04 entries), VRAM hits 33.83, PCIe 0.00; 10.6 swaps/window" (LG-engine.log:162), and 33745 of
+335040 routed rows served over PCIe or from the other GPU (LG-engine.log:166). The swap is the only
+mechanism in the measured chain that changes the arithmetic evaluating a given routed expert run to
+run (oracle-redesign s2.3, s2.4 rank 1); the tier-off placement is a different, static arithmetic
+path.
+
+**The separating arm (oracle review O1, s5):** `--adapt-every 100000` - the tier stays on, so the
+initial placement is the tier-on one, but no swap round fires in a ~300-round send. It is the value
+the source's own identity gates use ("The identity gates run with `--adapt-every 100000`",
+include/strata/core/adapt_async_default.hpp:14), and it is the only arm that can plausibly keep the
+baseline cold reply (0ea5d1a6) while being reproducible - which is what a keep-gate's sha clause
+needs.
 
 Note what the knob does NOT do: it does not remove CPU experts - it fixes them at a higher count
-(1.97 vs 0.48-0.99) and drops the hit rate to 91.1%. So the defect is not "experts on the CPU"; it
-is the *changing* of tier between evaluations of the same expert. That distinction is what the fix
-work has to respect.
+(1.97 vs 0.48-0.99) and drops the hit rate to 91.1%. So the defect is not "experts on the CPU"; on
+this evidence it is the *changing* of tier between evaluations of the same expert. That distinction
+is what the fix work has to respect.
 
 ## 4. The cold-sha observation
 
@@ -185,33 +228,67 @@ work has to respect.
 |---|---|---|
 | A1-r1 baseline cold reply | 0ea5d1a684a4997c | AD0-analysis:67-73; LG-analysis:69-75 |
 | boot 1 cold reply | **0ea5d1a684a4997c**, and 16 of 16 pass-0 counter keys identical to A1-r1 | LG-analysis:69-75 ("A1-r1/A1 16 0 - identical") |
-| boot 1 cold first-window logits | 8b2eb9b47cdc353b | LG-analysis:96 |
+| boot 1 cold first-token logits | 8b2eb9b47cdc353b | LG-analysis:96 |
 | boot 2 cold reply | **2c7ecaacf8d9230d** (differs), 844 generated vs boot 1's 526 | AD0-analysis:9,80 |
 | boot 2 cold counters vs A1-r1 | **16 of 16 identical** ("A1-r1/A1 16 0 - identical") | AD0-analysis:67-73 |
-| boot 2 cold first-window logits | 8b2eb9b47cdc353b - the same bytes as boot 1's cold dump | AD0-analysis:87; LG-analysis:96 |
+| boot 2 cold first-token logits | 8b2eb9b47cdc353b - the same bytes as boot 1's | AD0-analysis:87; LG-analysis:96 |
+
+Precision on the artifact: 8b2eb9b4 is the FIRST_LOGITS dump, which is **dump record 1** (pos
+119918, T=1, the first-token logits), not record 0 (the 4-token read) - which is why "first window"
+and "token 1" are the same thing for this file (oracle review s3a).
 
 Both facts stand: boot 1's cold send reproduced the A1-r1 baseline exactly, counters and reply.
 Boot 2's cold send is deterministic (it equals its own 7 warm sends) but its reply differs from the
 baseline - so the adapt path shapes the cold generation too, even though the cold prefill counters
 are byte-identical to the baseline's.
 
-Two consequences worth stating, both measured rather than inferred:
+Where the two cold boots part, localised on the dumps (oracle review s3a; re-checked here):
 
-1. The cold reply difference is **not** at token 1 and not in the first window. Boot 2's cold
-   first-window logits are the same 8b2eb9b4 bytes as boot 1's cold dump, whose reply is 0ea5d1a6;
-   the replies differ (844 vs 526 generated) later in the decode.
+| dump record | position | T | boot 1 vs boot 2 |
+|---|---|---|---|
+| 0 | 119914 | 4 | byte-equal |
+| 1 | 119918 | 1 | byte-equal |
+| 2 | 119919 | 5 | byte-equal |
+| 3 | 119922 | 5 | byte-equal |
+| 4 | 119924 | 1 | byte-equal |
+| **5** | **119925** | **5** | **FIRST DIFFERENCE, max abs delta 0.6977** |
+| 6 | 119930 | 3 | differs |
+
+Records 0-4 are byte-equal; **record 5 = round 3 (pos 119925) is the first difference**. The first
+committed-id difference is at **round 20 (pos 119967)** - the same thin-margin position as the warm
+splits. So the adapt path's action window is between round 2 and round 3 of the cold send, and its
+first committed consequence lands 17 rounds later at a near-tie. (The earlier draft's "later in the
+decode" understated a fact that was in hand.)
+
+Two consequences, both measured:
+
+1. The cold reply difference is **not** at token 1: the first-token logits are byte-identical
+   (8b2eb9b4) and the records agree through round 2. The replies part from round 20 on (844 vs 526
+   generated).
 2. The cold MMQ pass-0 counters are **insensitive** to the adapt knob (0 differing keys in both
-   boots against A1-r1). So counter equality is not a sufficient certificate once the tier layout
-   changes: two boots with identical cold counters produced different cold replies. This does not
-   break the noise report's 2x2, which is over same-arm comparisons (firstlogit-noise-and-counter-
-   correlation s5, 16/16); it adds the arm boundary as a case the 2x2 does not cover.
+   boots against A1-r1), yet the replies differ. So counter equality certifies the **prefill
+   fingerprint within one tier setting**: it does not certify generation, and it does not cross the
+   tier setting. That is narrower than "same arm". The noise report's 2x2 is over all 16 cold
+   comparisons **including cross-arm ones** (A2-r1 vs A0-r1, A3-r2 vs A0-r1, A4-r1, A5-r1, A6-r2 and
+   so on; firstlogit-noise-and-counter-correlation s5), and boot 2 is a 17th: counters 16/16
+   identical, reply different. **The 2x2 becomes 16 of 17** - 7 counters-same/reply-same, 1
+   counters-same/reply-drift (boot 2), 0 the other way, 10 counters-drift/reply-drift. The direction
+   "counter drift => reply drift" survives 10/10; "counter equality => reply equality" now has one
+   boundary, and that boundary is the tier setting (oracle review O4, s3b).
+
+**Retraction owed to the noise report (oracle review s3b).** Its s6 reads the within-boot warm
+divergence as "per-launch numeric noise on the cache-resume / generated-token path" and calls the
+warm path "always-noisy". Boot 2 measured 21 of 21 warm-warm pairs byte-equal across seven separate
+HTTP requests with the tier static. **The warm path is not per-launch noisy; it is
+tier-schedule-driven, and that clause is withdrawn for the warm path.** Nothing in the 14-leg table
+moves.
 
 ## 5. What this window does NOT answer
 
 | # | open question | why this window cannot answer it | what would |
 |---|---|---|---|
-| Q1 | Is the cross-boot counter/reply drift (A1-r2, A2..A6) the same adapt mechanism acting at prefill? | boot 1 is a single cold prefill per boot; the 2x2 correlation is consistent with the adapt path acting at prefill too, but one cold sample per boot cannot separate a per-boot branch from a per-launch race | the noise report's separating measurement: **a same-boot double cold prefill with MMQ logging on** (firstlogit-noise-and-counter-correlation s6; TESTPREFAULT design on this pin) |
-| Q2 | Does `--adapt-every 0` cost throughput? | adapt exists for speed; nothing was measured for a speed claim - one boot each, both with the dump on, no repetition | an A/B keep-gate window under the operator regime, per-leg tps + memory |
+| Q1 | Is the cross-boot counter/reply drift (A1-r2, A2..A6) the same adapt mechanism acting at prefill? | boot 2's cold send matched A1-r1 on 16 of 16 pass-0 counters under a static tier, which is strong evidence that A1-r2's prefill drift is tier-schedule-driven - but it is not the separating measurement (one cold prefill per boot, and the arms differ) | no longer on the critical path: run the noise report's **same-boot double cold prefill with MMQ logging on** (firstlogit-noise-and-counter-correlation s6) only if the 100000 arm fails to reproduce the baseline sha (oracle review s5) |
+| Q2 | Does `--adapt-every 0` cost throughput, and can any arm keep the baseline reply? | adapt exists for speed; nothing was measured for a speed claim - one boot each, both with the dump on, no repetition. Note also that `--adapt-every 0` changes the completion sha by construction, so the keep-gate's sha clause cannot pass it | the B0 / F1 (`--adapt-every 100000`) / F2 keep-gate window, n=2 legs per arm, gen_tps + ttft + sha + memory per leg (oracle review s5) |
 | Q3 | Where in the forward pass does the swapped-tier arithmetic differ (kernel, layer)? | no depth dump on this pin under `--layer-split 30` (oracle-redesign s4.1) | a build-side hidden-state tap, fixer work |
 | Q4 | Does the fixed layout (1.97 CPU experts, 91.1% hit rate) itself change the reply? | it does: boot 2's reply is 2c7ecaac, not the baseline 0ea5d1a6 | already answered as a fact; the *consequence* for output identity is a product decision |
 
@@ -234,27 +311,38 @@ hit rate; no tps number is claimed here.
 | boot 2 sends, shas, verdicts | logs/DIV-A1-AD0-analysis.txt:8-19, :80-83 |
 | boot 1 pairwise first logits | logs/DIV-A1-LG-analysis.txt:94-158 |
 | boot 2 pairwise first logits (all zero) | logs/DIV-A1-AD0-analysis.txt:85-130 |
-| G1/G2/G3 boot 1 | logs/DIV-A1-LG-analysis.txt:199-236 |
-| G4 boot 1 (split rounds, margins, near counts) | logs/DIV-A1-LG-analysis.txt:187-198, :238-248 |
+| G1/G2 boot 1 | logs/DIV-A1-LG-analysis.txt:199-236 |
+| G3 passes on the aligned mapping (179/179, 299/299) | oracle-review-window-result-2026-12-03.md s2 (corrects LG-analysis:226-236) |
+| G4 boot 1 aligned table, 7/7 flips, 161-row stronger test | oracle-review-window-result-2026-12-03.md s2 |
+| record alignment +2 (pos 119914 T=4, 119918 T=1, 119919 T=5, ...) | re-checked on /home/srcds/strata-window-dumps/DIV-A1-LG-logits.bin record headers; oracle review s2 |
+| cold divergence at record 5 (pos 119925, 0.6977), first id diff round 20 | oracle-review-window-result-2026-12-03.md s3a; re-checked on both dumps |
+| 8b2eb9b4 = FIRST_LOGITS = dump record 1 (pos 119918) | oracle-review-window-result-2026-12-03.md s3a |
 | boot 2 per-record equality, G4 | logs/DIV-A1-AD0-analysis.txt:159-196, :210-220 |
 | boot 2 spec trace identical | logs/DIV-A1-AD0-analysis.txt:131-152 |
 | cold vs A1-r1 in both boots (16/16 identical) | LG-analysis:69-75; AD0-analysis:67-73 |
 | swap/CPU-expert/hit-rate numbers | DIV-A1-LG-engine.log:162-246; DIV-A1-AD0-engine.log:162-223 |
-| route-stats print site and its guard | src/program/generate.cpp:25193-25203; src/core/verify.cpp:1147-1155, :2706-2731 |
+| route-stats print site and its guard | src/program/generate.cpp:26062 @ 321023f602 (not :25193); src/core/verify.cpp:1147-1155, :2706-2731 |
+| tier on/off condition | src/program/generate.cpp:11741 |
+| 100000 is the identity-gate value | include/strata/core/adapt_async_default.hpp:14 |
 | cache dirs fresh (generations=0) | DIV-A1-LG-engine.log:76; DIV-A1-AD0-engine.log:76 |
 | steps, rc, times, dump sizes | window-progress.tsv:12-22, :23-34 |
 | prod restored, 6e2b48f4, health 200 | JOURNAL, "THE TWO-BOOT WINDOW - DECISIVE" (run report, no on-disk artifact) |
 | design: two boots, G1-G6, pass criterion, carrier hypothesis | oracle-redesign-window-knob-2026-12-03.md s2.3, s4.2, s4.3, s8 |
-| 2x2, separating measurement | firstlogit-noise-and-counter-correlation-2026-12-03.md s5, s6 |
+| 2x2 population (cross-arm), 16/17, warm-path retraction | firstlogit-noise-and-counter-correlation-2026-12-03.md s5, s6; oracle-review-window-result-2026-12-03.md s3b (O4) |
+| carrier wording, boot-order confound, L8-L10, next leg | oracle-review-window-result-2026-12-03.md s1, s5, s6, s8 |
 
 ## 7. Limits
 
 | # | limit | consequence |
 |---|---|---|
-| L1 | one boot per arm | the elimination is demonstrated once. 21/21 bounds the per-pair divergence rate under adapt-off at <= 0.13 (95%, rule of three on 21 pairs); it is not a rate estimate |
-| L2 | G3 failed, so record k is nominally round k | the G4 margin column is a per-record measurement with an uncertain round label; the row-level reading the four above-ceiling splits need is not available |
-| L3 | G4 uses the record's last row only | a split at a thick last row is not evidence of a thick-margin flip; the four above-ceiling sites stay unadjudicated |
+| L1 | one boot per arm | the elimination is demonstrated once. 21/21 bounds the per-pair divergence rate under adapt-off at <= 14.3% (95%, rule of three: 3/21); it is not a rate estimate |
+| L2 | the analysis file's G3/G4 block is misaligned by two records and reads the record's last row | G3 passes and the G4 flips are 7/7 thin-margin once corrected (oracle review s2); anyone reading LG-analysis:226-248 without the +2 offset reproduces the wrong table, so the alignment rule and the hard G3 gate must land in analyze_withinboot.py (fixer, CPU only) |
+| L3 | the corrected G4 table is the review's re-derivation | the s3 row was re-checked here against the dump (margins 0.1340/0.0290, delta 0.2636); the other six rows and the 161-row stronger test rest on the review's re-derivation alone |
 | L4 | G5 produced nothing | no routing evidence on the warm path; the mechanism is established causally (the knob) but not measured at the router |
 | L5 | dump-to-send mapping is by prompt-line count, marked UNCERTAIN in both analysis files | for boot 1 only .0 (the first dump, cold) is load-bearing, and for boot 2 all 8 shas are equal, so the mapping cannot change either verdict |
 | L6 | both boots ran with the full logits dump | per-window sync is excluded as a suppressor by boot 1's 21/21 divergence under the same instrumentation, but neither boot measures the undumped timing |
 | L7 | no speed measurement | no tps claim, in either direction |
+| L8 | no second adapt-off boot (oracle review s6) | the boot-level determinism claim is n=1; the within-boot 21/21 is a real bound, a "deterministic boot" reading is not |
+| L9 | no `--adapt-every 100000` arm (oracle review s6) | swap and tier-off placement are unseparated, so "the swap is the carrier" is a leading hypothesis, not a measurement |
+| L10 | the noise report's "per-launch numeric noise on the cache-resume path" reading is left standing in that report (oracle review s6) | this window contradicts it for the warm path (s4 retraction); the noise report needs the same edit before either document is cited alone |
+| L11 | boot order: boot 1 ran before boot 2, one boot per arm | an order / page-cache effect is not excluded (oracle review O7); boot 1 reproducing the earlier DIV-A1 0/21 and 0ea5d1a6 makes it unlikely |
