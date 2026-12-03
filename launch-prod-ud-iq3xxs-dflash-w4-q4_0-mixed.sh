@@ -112,7 +112,8 @@ env -i "${helper_env[@]}" "$HELPER" \
   --pack ${STRATA_AI_DIR:-/mnt/srcds/ai}/iq3xxs-ud \
   --experts ../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf \
   --device 0 --slots ${STRATA_PROD_HELPER_SLOTS:-4600} --reserve-mib ${STRATA_PROD_HELPER_RESERVE_MIB:-0} --timeout 63115200000 \
-  --begin-timeout 63115200000 --socket "$SOCKET" --fill-mib ${STRATA_PROD_HELPER_FILL_MIB:-7500} --socket2 "$SOCKET2" \   # 2026-12-03: the Dec-1 champion boot used 7500 (was 0; the helper's own budget governed before)
+  --begin-timeout 63115200000 # 2026-12-03: helper fill default 7500 - the Dec-1 champion boot tuple (was 0; the helper's own budget governed before)
+  --socket "$SOCKET" --fill-mib ${STRATA_PROD_HELPER_FILL_MIB:-7500} --socket2 "$SOCKET2" \
   >>"$HLOG" 2>&1 < /dev/null &
 helper_pid=$!
 if [[ -n ${STRATA_PAIR_RECORD:-} ]]; then
