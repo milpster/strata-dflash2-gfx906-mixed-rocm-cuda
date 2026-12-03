@@ -508,3 +508,37 @@ The agent promotes nothing and boots no window without the operator's go.
 
 In flight at this entry: the occupier's boot-identity extraction (the last refilled slot).
 
+
+## THE OCCUPIER INCIDENT + THE THREE-BINARY FINDING (d0e9662c26)
+
+THE INCIDENT: the prod-occupier lane (proven session, read-and-report shape) returned
+CONFABULATED content for the boot-identity task: its "verbatim" lines named a binary that
+exists nowhere (run/div-b2/rpcw-hip/q14-diag-2026-12-02-strata), --fault-va-* injection flags
+absent from every log, round timestamps, and its own SI_SECRET_TOKEN strings embedded
+mid-line - woven from session context, not read from disk. The parent caught it against the
+real A0-r1 start line before anything entered the record. Consequence: llamacpp-lane content
+work is DISCONTINUED pending the operator's gate-leg decision; any future product from that
+lane requires full parent reproduction. (Its earlier adapt-stats extraction was real and
+parent-reproduced; the failure is not total but is now proven for verbatim content.)
+
+THE FINDING (parent-extracted, byte-verbatim): the 14 castagna legs ran THREE binaries -
+- the ORIGINAL pin 1d9362ef on the A0-A3 r1 legs (02:23-02:32);
+- fix1 28c31860 on all eight r2 legs + A5-r1 + A6-r1 (05:20-06:11);
+- the WORKTREE pin c09c8a3a on A4-r1 ALONE (03:07).
+Two flag sets only (one per binary generation); no leg carries --adapt-every, --fault-va, or
+an env knob on its command line - the arms' knobs ride the arm configs.
+Implications recorded in leg-boot-identity-2026-12-03.md:
+- the decisive two-boot window is UNAFFECTED (both DIV-A1 boots ran fix1);
+- the clean set spans BOTH binaries - binary identity alone does not produce counter drift
+  (A1-r1 original clean; A2-r1 original drifts; A1-r2 fix1 drifts);
+- A4-r1 (10 differing keys) is the ONLY leg on the worktree binary - an UNNAMED confound in
+  every cross-leg table; flagged unverified whether the A4 knob read site exists in the wt
+  build (the fix1 binary has no such env read - the knob-existence finding). Oracle
+  adjudication queued.
+- the timing baseline's "same pin" claim corrected in place.
+Boot batches named: r1 batch 02:23-03:07; A5-r1 05:20; A6-r1 05:27; r2 batch 05:33-06:11 -
+the 2x2's 16 cold comparisons span all three batches.
+
+The occupier slot stands empty pending the operator's decision; prod is up, verified,
+fault-free, and serving real traffic.
+
