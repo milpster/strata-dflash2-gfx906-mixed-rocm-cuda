@@ -330,3 +330,20 @@ In flight at this entry: the G1-G6 result report (writer lane) and the v2 counte
 (fresh occupier; the old occupier session's write channel died - three lost writes, the parent
 transcribed its report).
 
+
+## THE v2 14-LEG PREFILL-COUNTER TABLE - LANDED (remote lane, commit afb52e6678)
+
+Re-derivation of the 14-leg table under the FIXED counter keying (request/pass split at prompt
+lines; wrap reads separated). Verdict on v1: EXACTLY ONE ROW WAS WRONG.
+- A6-r2: 6 -> 4 keys. v1's two extra "presence" keys (gpu0 c9 / gpu1 c9) were a WARM WRAP read
+  (req1 pass0 relchunk1, 534 tok, groups 6383/4488) falsely filed as request-0 pass-0.
+- The other 13 rows: byte-identical to v1 (same counts, same first-diff cells both scan orders).
+- Clean set re-verified: A0-r2, A1-r1, A4-r2, A5-r2 + ref A0-r1 = the 5 legs sharing
+  resp_sha 0ea5d1a684a4997c.
+- TESTPREFAULT carried unchanged: 0 MMQ lines; b2 req0 16/16 differ (experts_host/PLE/setup),
+  warm sends NOT COMPARABLE.
+- helper_pairs differs on gpu0 chunks in 11 legs (not a routing counter, no row impact).
+Files: leg_prefill_counter_table_v2.py (353 lines) + leg-prefill-counter-table-v2-2026-12-03.md
+(397 lines, real run output pasted). The remote lane took this after the local occupier stalled
+three times at the read stage - capacity split by demonstrated behavior.
+
