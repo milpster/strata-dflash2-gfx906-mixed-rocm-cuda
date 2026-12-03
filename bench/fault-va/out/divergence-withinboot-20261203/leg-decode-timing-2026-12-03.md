@@ -3,7 +3,7 @@
 The LAST `strata decode timing:` line from each leg's engine log
 (`bench/fault-va/out/castagna-ab-window-2026-12-03/logs/<LEG>-engine.log`, NUL-stripped).
 This is the timing baseline the upcoming B0/F1/F2 gate leg is judged against.
-All legs ran the same pin (engine 28c31860) and the same greedy temp-0 template; the
+All legs ran the same greedy temp-0 template but THREE binaries (original 1d9362ef on the A0-A3 r1 legs, fix1 28c31860 on the r2 legs + A5/A6, the worktree pin c09c8a3a on A4-r1 alone - see leg-boot-identity-2026-12-03.md); the
 ms/window figures are last-line summaries, not full-run means (A1-r2/A2-r1/A4-r1/A5-r1/A6-r2
 ended mid-decode on shorter generations — compare swaps/window and CPU experts first).
 
