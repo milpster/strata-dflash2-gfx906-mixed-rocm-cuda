@@ -1,0 +1,324 @@
+[2026-12-03T22:35:39+01:00] pin engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 MATCHES; helper sha256=2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+[2026-12-03T22:35:39+01:00] template sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd (temperature 0, greedy)
+[2026-12-03T22:35:39+01:00] prompt   bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/tg120k.ctx663838.bin ctx=663838 sha256=c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36
+[2026-12-03T22:35:39+01:00] arm B0 args: identical to the basis A1.json (no argument added)
+[2026-12-03T22:35:39+01:00] arm B0 config bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A1.json sha256=f470e80e5c36e8d6942e144e259201c7ce8c778381f43349b8124909787e85c5 (env keys all read by the engine)
+[2026-12-03T22:35:39+01:00] arm F1 args: basis A1.json + [--adapt-every 100000]; '--adapt-every' PRESENT in the pinned engine (exact string)
+[2026-12-03T22:35:39+01:00] arm F1 config bench/fault-va/out/divergence-withinboot-20261203/configs/F1-adapt100000.json sha256=bb611cc39cb2abdb7846b549c142c0014b708ef47de94d62df3a76a549741c9e (env keys all read by the engine)
+[2026-12-03T22:35:40+01:00] arm F2 args: basis A1.json + [--adapt-every 0]; '--adapt-every' PRESENT in the pinned engine (exact string)
+[2026-12-03T22:35:40+01:00] arm F2 config bench/fault-va/out/divergence-withinboot-20261203/configs/A1-adapt0.json sha256=1a7921cb9c3ed8f53b3fcfc0031f20e994c671bd44a95beb836b373600b724fc (env keys all read by the engine)
+trial serve tree: /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve
+  source (prod, unmodified): /mnt/srcds/Strata/v0215/serve/server.py sha256=b6463e7b99a0d74cb5bee783e41e401bb5728abccf8870fea13f5c44951c1182
+  patched copy:              /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve/serve/server.py sha256=0c696eee6bb8aaa8b961e5ec7e4fad0ed2af3ddbf086a519cb68f839d3b209fe
+  strata_control, tools:     symlinked to /mnt/srcds/Strata/v0215
+  tee lines present:
+    'def engine_stdout_tee(': 1 occurrence(s)
+    'engine_stdout_tee(line)': 2 occurrence(s)
+  prod sha unchanged: True
+[2026-12-03T22:35:40+01:00] prod v0215/serve/server.py sha256=b6463e7b99a0d74cb5bee783e41e401bb5728abccf8870fea13f5c44951c1182 UNCHANGED (the tee lives only in the trial copy)
+[2026-12-03T22:35:40+01:00] stdout fix (the equivalent of '>> $ELOG 2>&1' on the engine start, which a shell redirect cannot do: that fd is a pipe):
+  /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve/serve/server.py
+    'def engine_stdout_tee('     x1   (one helper, module level)
+    'for line in proc.stdout:'   x2   (the two stdout readers: _ready_pump, _pump)
+    'engine_stdout_tee(line)'    x2   (must equal the reader count)
+    STRATA_ENGINE_STDOUT_LOG     x3
+[2026-12-03T22:35:40+01:00] quiet check: :8009 health code 000 (nothing listening)
+[2026-12-03T22:35:40+01:00] free space: /home 102G available; /mnt 8.7G available (no dump this leg: the cache park per leg is on /home)
+[2026-12-03T22:35:40+01:00] gate window start: six boots B0/F1/F2 x L1/L2, pin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 shape=tg120k ctx=663838 max_tokens=1024
+[2026-12-03T22:35:40+01:00] === leg B0-L1 (arm B0, config bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A1.json)
+[2026-12-03T22:35:40+01:00] boot config bench/fault-va/out/divergence-withinboot-20261203/configs/boot-B0-L1.json: log=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/B0-L1-engine.log cache=/home/srcds/strata-window-caches/gate-B0-L1 exe=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata (no dump/trace/route-stats key)
+[2026-12-03T22:35:40+01:00] cache cleared: /home/srcds/strata-window-caches/gate-B0-L1
+boot_key=B0-L1
+config=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/configs/boot-B0-L1.json
+config_sha256=2c2e691440a0b40746c1d94bee8e2cf6ec5894118e1ac0c6d7b4b97c1dd79ba9
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/B0-L1-engine.log
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=6.25 4.78 4.56 1/1905 3673645
+mem_available_mib=52881
+gen_before=1
+[2026-12-03T22:35:40+01:00] sampler pid 3673650 -> bench/fault-va/out/divergence-withinboot-20261203/samples/B0-L1.jsonl
+[2026-12-03T22:35:40+01:00] launcher pid 3673652
+[2026-12-03T22:37:00+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T22:37:00+01:00] engine_pid=3676990 helper_pid=3673665 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+[2026-12-03T22:37:00+01:00] helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+=== B0-L1 identity 2026-12-03T22:37:00+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-cuda/strata-expert-helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-223540-3673658-helper.log
+--- knob proof from /proc/3676990/environ ---
+  STRATA_PROD_WORK: STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve
+  STRATA_ENGINE_STDOUT_LOG: STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/B0-L1-engine.log
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T22:37:00+01:00] identity: engine_pid=3676990 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-223540-3673658-helper.log
+[2026-12-03T22:37:00+01:00] stdout proof: 2 line(s) starting READY/INFO in /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/B0-L1-engine.log (stderr alone never carries them)
+[2026-12-03T22:37:00+01:00] leg B0-L1: one driver call, two identical bodies, kind=tg
+{"arm": "B0-L1", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796334121.427, "walls": [271.799, 28.654], "wall_s": 300.46, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 271.799, "content_from": "content", "response_sha256": "0ea5d1a684a4997ca22270c56932f23db0c8ac071636fee61609534330d24918", "elog_start": 12611, "elog_end": 41610, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 28.654, "content_from": "content", "response_sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog_start": 41610, "elog_end": 54186, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog": "/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/B0-L1-engine.log", "elog_start": 12611, "elog_end": 54186, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-223540-3673658-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 3676990, "cached_start_mib": 5144, "cached_end_mib": 2172, "max_rss_mib": 36496, "min_avail_mib": 11466, "max_swap_used_mib": 7169, "max_vram_mib": {"card3": 15615, "card4": 464, "card2": 16086, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+B0-L1-tg120k: gen_tps 32.5 ttft_s 251.182 sha dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0 | rss 36496 MiB min_avail 11466 MiB swap_used 7169 MiB vram [card2 16086, card3 15615, card4 464, nvidia0 7145]
+stop-all.sh: line 51: /proc/4099033/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/4099036/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T22:42:25+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+[2026-12-03T22:42:26+01:00] === leg B0-L2 (arm B0, config bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A1.json)
+[2026-12-03T22:42:26+01:00] boot config bench/fault-va/out/divergence-withinboot-20261203/configs/boot-B0-L2.json: log=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/B0-L2-engine.log cache=/home/srcds/strata-window-caches/gate-B0-L2 exe=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata (no dump/trace/route-stats key)
+[2026-12-03T22:42:26+01:00] cache cleared: /home/srcds/strata-window-caches/gate-B0-L2
+boot_key=B0-L2
+config=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/configs/boot-B0-L2.json
+config_sha256=bf6be26bb620af460395b0beed5ffc2ec0dda6f6bbc1ec6a8e887c6d224c4986
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/B0-L2-engine.log
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=6.27 7.15 5.79 3/1945 4127572
+mem_available_mib=52763
+gen_before=1
+[2026-12-03T22:42:26+01:00] sampler pid 4127577 -> bench/fault-va/out/divergence-withinboot-20261203/samples/B0-L2.jsonl
+[2026-12-03T22:42:26+01:00] launcher pid 4127579
+[2026-12-03T22:43:46+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T22:43:46+01:00] engine_pid=4131057 helper_pid=4127616 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+[2026-12-03T22:43:46+01:00] helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+=== B0-L2 identity 2026-12-03T22:43:46+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-cuda/strata-expert-helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-224226-4127603-helper.log
+--- knob proof from /proc/4131057/environ ---
+  STRATA_PROD_WORK: STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve
+  STRATA_ENGINE_STDOUT_LOG: STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/B0-L2-engine.log
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T22:43:46+01:00] identity: engine_pid=4131057 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-224226-4127603-helper.log
+[2026-12-03T22:43:46+01:00] stdout proof: 2 line(s) starting READY/INFO in /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/B0-L2-engine.log (stderr alone never carries them)
+[2026-12-03T22:43:46+01:00] leg B0-L2: one driver call, two identical bodies, kind=tg
+{"arm": "B0-L2", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796334536.506, "walls": [261.868, 47.521], "wall_s": 309.394, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 261.868, "content_from": "content", "response_sha256": "317b5816aab6d7c10cf9083ddc729c557d8a9accad30c9dccd68dbff56a057d2", "elog_start": 12611, "elog_end": 42213, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 47.521, "content_from": "content", "response_sha256": "ade371e2fbb14afd0669aba4b9c9a123fb846a138b982ae5ee02c5d83bb32220", "elog_start": 42213, "elog_end": 66607, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "ade371e2fbb14afd0669aba4b9c9a123fb846a138b982ae5ee02c5d83bb32220", "elog": "/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/B0-L2-engine.log", "elog_start": 12611, "elog_end": 66607, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-224226-4127603-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 4131057, "cached_start_mib": 5588, "cached_end_mib": 2067, "max_rss_mib": 36529, "min_avail_mib": 11073, "max_swap_used_mib": 7125, "max_vram_mib": {"card3": 15615, "card4": 464, "card2": 16086, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+B0-L2-tg120k: gen_tps 29.8 ttft_s 237.069 sha ade371e2fbb14afd0669aba4b9c9a123fb846a138b982ae5ee02c5d83bb32220 | rss 36529 MiB min_avail 11073 MiB swap_used 7125 MiB vram [card2 16086, card3 15615, card4 464, nvidia0 7145]
+stop-all: launcher/engine/helper/wrapper sweep (patterns live in this file)
+stop-all: orphaned chat MCP servers (docling, markitdown, pandoc)
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T22:49:21+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+[2026-12-03T22:49:22+01:00] === leg F1-L1 (arm F1, config bench/fault-va/out/divergence-withinboot-20261203/configs/F1-adapt100000.json)
+[2026-12-03T22:49:22+01:00] boot config bench/fault-va/out/divergence-withinboot-20261203/configs/boot-F1-L1.json: log=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F1-L1-engine.log cache=/home/srcds/strata-window-caches/gate-F1-L1 exe=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata (no dump/trace/route-stats key)
+[2026-12-03T22:49:22+01:00] cache cleared: /home/srcds/strata-window-caches/gate-F1-L1
+boot_key=F1-L1
+config=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/configs/boot-F1-L1.json
+config_sha256=cd9476d45ac34031ba6be610eb911d7209e4db6814aebf9f618728bfa0ac6060
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F1-L1-engine.log
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=9.39 12.03 8.72 1/1917 401865
+mem_available_mib=52835
+gen_before=1
+[2026-12-03T22:49:22+01:00] sampler pid 401870 -> bench/fault-va/out/divergence-withinboot-20261203/samples/F1-L1.jsonl
+[2026-12-03T22:49:22+01:00] launcher pid 401872
+[2026-12-03T22:50:42+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T22:50:42+01:00] engine_pid=405192 helper_pid=401885 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+[2026-12-03T22:50:42+01:00] helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+=== F1-L1 identity 2026-12-03T22:50:42+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-cuda/strata-expert-helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-224922-401878-helper.log
+--- knob proof from /proc/405192/environ ---
+  STRATA_PROD_WORK: STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve
+  STRATA_ENGINE_STDOUT_LOG: STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F1-L1-engine.log
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T22:50:42+01:00] identity: engine_pid=405192 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-224922-401878-helper.log
+[2026-12-03T22:50:42+01:00] stdout proof: 2 line(s) starting READY/INFO in /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F1-L1-engine.log (stderr alone never carries them)
+[2026-12-03T22:50:42+01:00] leg F1-L1: one driver call, two identical bodies, kind=tg
+{"arm": "F1-L1", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796334958.32, "walls": [286.335, 28.878], "wall_s": 315.218, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 286.335, "content_from": "content", "response_sha256": "2c7ecaacf8d9230d94f9d1a655f63fc0cffe44bac1469b85a48763f4e89af584", "elog_start": 12632, "elog_end": 43669, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 28.878, "content_from": "content", "response_sha256": "2c7ecaacf8d9230d94f9d1a655f63fc0cffe44bac1469b85a48763f4e89af584", "elog_start": 43669, "elog_end": 51092, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "2c7ecaacf8d9230d94f9d1a655f63fc0cffe44bac1469b85a48763f4e89af584", "elog": "/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F1-L1-engine.log", "elog_start": 12632, "elog_end": 51092, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-224922-401878-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 405192, "cached_start_mib": 6546, "cached_end_mib": 6385, "max_rss_mib": 36600, "min_avail_mib": 9797, "max_swap_used_mib": 7119, "max_vram_mib": {"card3": 15615, "card4": 464, "card2": 16086, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+F1-L1-tg120k: gen_tps 32.2 ttft_s 254.072 sha 2c7ecaacf8d9230d94f9d1a655f63fc0cffe44bac1469b85a48763f4e89af584 | rss 36600 MiB min_avail 9797 MiB swap_used 7119 MiB vram [card2 16086, card3 15615, card4 464, nvidia0 7145]
+stop-all.sh: line 51: /proc/847398/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/847399/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T22:56:23+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+[2026-12-03T22:56:24+01:00] === leg F1-L2 (arm F1, config bench/fault-va/out/divergence-withinboot-20261203/configs/F1-adapt100000.json)
+[2026-12-03T22:56:24+01:00] boot config bench/fault-va/out/divergence-withinboot-20261203/configs/boot-F1-L2.json: log=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F1-L2-engine.log cache=/home/srcds/strata-window-caches/gate-F1-L2 exe=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata (no dump/trace/route-stats key)
+[2026-12-03T22:56:24+01:00] cache cleared: /home/srcds/strata-window-caches/gate-F1-L2
+boot_key=F1-L2
+config=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/configs/boot-F1-L2.json
+config_sha256=c4793402ad21eff86d3a636ee42dfd587a43131af0c7e0ffa40d25cc1d09d23d
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F1-L2-engine.log
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=11.16 13.78 10.81 2/1951 876218
+mem_available_mib=52336
+gen_before=1
+[2026-12-03T22:56:24+01:00] sampler pid 876224 -> bench/fault-va/out/divergence-withinboot-20261203/samples/F1-L2.jsonl
+[2026-12-03T22:56:24+01:00] launcher pid 876228
+[2026-12-03T22:57:44+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T22:57:44+01:00] engine_pid=880294 helper_pid=876373 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+[2026-12-03T22:57:44+01:00] helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+=== F1-L2 identity 2026-12-03T22:57:44+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-cuda/strata-expert-helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-225624-876311-helper.log
+--- knob proof from /proc/880294/environ ---
+  STRATA_PROD_WORK: STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve
+  STRATA_ENGINE_STDOUT_LOG: STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F1-L2-engine.log
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T22:57:44+01:00] identity: engine_pid=880294 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-225624-876311-helper.log
+[2026-12-03T22:57:44+01:00] stdout proof: 2 line(s) starting READY/INFO in /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F1-L2-engine.log (stderr alone never carries them)
+[2026-12-03T22:57:44+01:00] leg F1-L2: one driver call, two identical bodies, kind=tg
+{"arm": "F1-L2", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796335386.454, "walls": [287.497, 33.826], "wall_s": 321.328, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 287.497, "content_from": "content", "response_sha256": "8f725dce10c015c05f8b08acbc89d863f7c5bcd7775bf51d511ba303274f1040", "elog_start": 12632, "elog_end": 54606, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 33.826, "content_from": "content", "response_sha256": "8f725dce10c015c05f8b08acbc89d863f7c5bcd7775bf51d511ba303274f1040", "elog_start": 54606, "elog_end": 66493, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "8f725dce10c015c05f8b08acbc89d863f7c5bcd7775bf51d511ba303274f1040", "elog": "/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F1-L2-engine.log", "elog_start": 12632, "elog_end": 66493, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-225624-876311-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 880294, "cached_start_mib": 8108, "cached_end_mib": 2056, "max_rss_mib": 36538, "min_avail_mib": 9309, "max_swap_used_mib": 7115, "max_vram_mib": {"card3": 15616, "card4": 464, "card2": 16088, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+F1-L2-tg120k: gen_tps 34.6 ttft_s 242.764 sha 8f725dce10c015c05f8b08acbc89d863f7c5bcd7775bf51d511ba303274f1040 | rss 36538 MiB min_avail 9309 MiB swap_used 7115 MiB vram [card2 16088, card3 15616, card4 464, nvidia0 7145]
+stop-all.sh: line 51: /proc/1349085/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1349086/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T23:03:31+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+[2026-12-03T23:03:32+01:00] === leg F2-L1 (arm F2, config bench/fault-va/out/divergence-withinboot-20261203/configs/A1-adapt0.json)
+[2026-12-03T23:03:32+01:00] boot config bench/fault-va/out/divergence-withinboot-20261203/configs/boot-F2-L1.json: log=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F2-L1-engine.log cache=/home/srcds/strata-window-caches/gate-F2-L1 exe=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata (no dump/trace/route-stats key)
+[2026-12-03T23:03:32+01:00] cache cleared: /home/srcds/strata-window-caches/gate-F2-L1
+boot_key=F2-L1
+config=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/configs/boot-F2-L1.json
+config_sha256=bef6908549b7a8c60a75801753c4698abf714141ff8b67e309a6a3e1f4b2c315
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F2-L1-engine.log
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=6.72 10.26 10.27 2/1961 1377861
+mem_available_mib=51254
+gen_before=1
+[2026-12-03T23:03:32+01:00] sampler pid 1377868 -> bench/fault-va/out/divergence-withinboot-20261203/samples/F2-L1.jsonl
+[2026-12-03T23:03:32+01:00] launcher pid 1377872
+[2026-12-03T23:05:32+01:00] healthy after ~130s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T23:05:32+01:00] engine_pid=1381298 helper_pid=1377885 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+[2026-12-03T23:05:32+01:00] helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+=== F2-L1 identity 2026-12-03T23:05:32+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-cuda/strata-expert-helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-230332-1377878-helper.log
+--- knob proof from /proc/1381298/environ ---
+  STRATA_PROD_WORK: STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve
+  STRATA_ENGINE_STDOUT_LOG: STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F2-L1-engine.log
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T23:05:33+01:00] identity: engine_pid=1381298 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-230332-1377878-helper.log
+[2026-12-03T23:05:33+01:00] stdout proof: 2 line(s) starting READY/INFO in /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F2-L1-engine.log (stderr alone never carries them)
+[2026-12-03T23:05:33+01:00] leg F2-L1: one driver call, two identical bodies, kind=tg
+{"arm": "F2-L1", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796335813.462, "walls": [258.995, 21.296], "wall_s": 280.296, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 258.995, "content_from": "content", "response_sha256": "d02d3f77a4d480a2477f593841b557028b26b71e258fadcc02474a534d07b94f", "elog_start": 12627, "elog_end": 44941, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 21.296, "content_from": "content", "response_sha256": "d02d3f77a4d480a2477f593841b557028b26b71e258fadcc02474a534d07b94f", "elog_start": 44941, "elog_end": 53052, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "d02d3f77a4d480a2477f593841b557028b26b71e258fadcc02474a534d07b94f", "elog": "/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F2-L1-engine.log", "elog_start": 12627, "elog_end": 53052, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-230332-1377878-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 1381298, "cached_start_mib": 7706, "cached_end_mib": 2558, "max_rss_mib": 36541, "min_avail_mib": 11186, "max_swap_used_mib": 7112, "max_vram_mib": {"card3": 15616, "card4": 464, "card2": 16088, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+F2-L1-tg120k: gen_tps 37.1 ttft_s 232.496 sha d02d3f77a4d480a2477f593841b557028b26b71e258fadcc02474a534d07b94f | rss 36541 MiB min_avail 11186 MiB swap_used 7112 MiB vram [card2 16088, card3 15616, card4 464, nvidia0 7145]
+stop-all: launcher/engine/helper/wrapper sweep (patterns live in this file)
+stop-all: orphaned chat MCP servers (docling, markitdown, pandoc)
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T23:10:38+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+[2026-12-03T23:10:39+01:00] === leg F2-L2 (arm F2, config bench/fault-va/out/divergence-withinboot-20261203/configs/A1-adapt0.json)
+[2026-12-03T23:10:39+01:00] boot config bench/fault-va/out/divergence-withinboot-20261203/configs/boot-F2-L2.json: log=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F2-L2-engine.log cache=/home/srcds/strata-window-caches/gate-F2-L2 exe=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata (no dump/trace/route-stats key)
+[2026-12-03T23:10:39+01:00] cache cleared: /home/srcds/strata-window-caches/gate-F2-L2
+boot_key=F2-L2
+config=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/configs/boot-F2-L2.json
+config_sha256=05e3a6c832b79d2f0f06f413ac335f7a4b5e5dfa140e6a48f65eae6a5233d83c
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F2-L2-engine.log
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=11.76 12.29 11.01 1/1947 1863096
+mem_available_mib=52594
+gen_before=1
+[2026-12-03T23:10:39+01:00] sampler pid 1863101 -> bench/fault-va/out/divergence-withinboot-20261203/samples/F2-L2.jsonl
+[2026-12-03T23:10:39+01:00] launcher pid 1863103
+[2026-12-03T23:12:29+01:00] healthy after ~120s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T23:12:29+01:00] engine_pid=1865890 helper_pid=1863116 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+[2026-12-03T23:12:29+01:00] helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+=== F2-L2 identity 2026-12-03T23:12:29+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-cuda/strata-expert-helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-231039-1863109-helper.log
+--- knob proof from /proc/1865890/environ ---
+  STRATA_PROD_WORK: STRATA_PROD_WORK=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/trial-serve
+  STRATA_ENGINE_STDOUT_LOG: STRATA_ENGINE_STDOUT_LOG=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F2-L2-engine.log
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T23:12:29+01:00] identity: engine_pid=1865890 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-231039-1863109-helper.log
+[2026-12-03T23:12:29+01:00] stdout proof: 2 line(s) starting READY/INFO in /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F2-L2-engine.log (stderr alone never carries them)
+[2026-12-03T23:12:29+01:00] leg F2-L2: one driver call, two identical bodies, kind=tg
+{"arm": "F2-L2", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796336240.824, "walls": [268.322, 22.627], "wall_s": 290.955, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 268.322, "content_from": "content", "response_sha256": "2c7ecaacf8d9230d94f9d1a655f63fc0cffe44bac1469b85a48763f4e89af584", "elog_start": 12627, "elog_end": 43655, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 22.627, "content_from": "content", "response_sha256": "2c7ecaacf8d9230d94f9d1a655f63fc0cffe44bac1469b85a48763f4e89af584", "elog_start": 43655, "elog_end": 51078, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "2c7ecaacf8d9230d94f9d1a655f63fc0cffe44bac1469b85a48763f4e89af584", "elog": "/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/F2-L2-engine.log", "elog_start": 12627, "elog_end": 51078, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-231039-1863109-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 1865890, "cached_start_mib": 9419, "cached_end_mib": 6162, "max_rss_mib": 36543, "min_avail_mib": 8039, "max_swap_used_mib": 7285, "max_vram_mib": {"card3": 15616, "card4": 464, "card2": 16088, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+F2-L2-tg120k: gen_tps 35.2 ttft_s 239.903 sha 2c7ecaacf8d9230d94f9d1a655f63fc0cffe44bac1469b85a48763f4e89af584 | rss 36543 MiB min_avail 8039 MiB swap_used 7285 MiB vram [card2 16088, card3 15616, card4 464, nvidia0 7145]
+stop-all.sh: line 51: /proc/2312283/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/2312284/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T23:17:46+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+[2026-12-03T23:17:47+01:00] === gate summary (the six legs)
+## per-leg numbers (request 0 = the leg's cold prefill, the comparable request)
+leg         gen_tps    ttft_s sha256            rss_MiB  avail_MiB  swap_MiB      vram_MiB (per card)
+-----------------------------------------------------------------------------------------------------
+B0-L1         32.50     251.2 dfbc3bf43f655348    36496      11466      7169 card2=16086 card3=15615 card4=464 nvidia0=7145
+B0-L2         29.80     237.1 ade371e2fbb14afd    36529      11073      7125 card2=16086 card3=15615 card4=464 nvidia0=7145
+F1-L1         32.20     254.1 2c7ecaacf8d9230d    36600       9797      7119 card2=16086 card3=15615 card4=464 nvidia0=7145
+F1-L2         34.60     242.8 8f725dce10c015c0    36538       9309      7115 card2=16088 card3=15616 card4=464 nvidia0=7145
+F2-L1         37.10     232.5 d02d3f77a4d480a2    36541      11186      7112 card2=16088 card3=15616 card4=464 nvidia0=7145
+F2-L2         35.20     239.9 2c7ecaacf8d9230d    36543       8039      7285 card2=16088 card3=15616 card4=464 nvidia0=7145
+
+## within-arm repeat equality (two legs per arm; reproducibility is a measurement)
+B0   legs 2: request-0 sha DIFFERS (0ea5d1a684a4 == 317b5816aab6) | request-1 (warm-warm) sha DIFFERS (dfbc3bf43f65 == ade371e2fbb1)
+F1   legs 2: request-0 sha DIFFERS (2c7ecaacf8d9 == 8f725dce10c0) | request-1 (warm-warm) sha DIFFERS (2c7ecaacf8d9 == 8f725dce10c0)
+F2   legs 2: request-0 sha DIFFERS (d02d3f77a4d4 == 2c7ecaacf8d9) | request-1 (warm-warm) sha DIFFERS (d02d3f77a4d4 == 2c7ecaacf8d9)
+
+## gate (speed clause gen_tps >= B0 + 2.0%, sha clause == B0)
+B0   gen_tps mean 31.15 (+0.00% vs B0 31.15) sha == B0
+F1   gen_tps mean 33.40 (+7.22% vs B0 31.15) sha != B0
+F2   gen_tps mean 36.15 (+16.05% vs B0 31.15) sha != B0
+
+F1: speed clause PASS (+7.22% vs the 2.0% bar), sha clause FAIL
+VERDICT: F1 DOES NOT PASS the gate
+F2 (the cost bound; cannot pass by construction): gen_tps 36.15 (+16.05% vs B0), sha != B0
+note: F1 is NOT sha-equal to B0: per the oracle the swap/placement separation is unresolved and the double-cold measurement becomes the next step
+[2026-12-03T23:17:47+01:00] gate window complete: six boots, six legs, summary in /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/gate-summary.txt
+ts                         leg    arm  rc  gen_tps  ttft_s   sha256                                                            rss_MiB  avail_MiB  swap_MiB  notes
+2026-12-03T22:42:01+01:00  B0-L1  B0   0   32.5     251.182  dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0  36496    11466      7169      metrics-rc=0
+2026-12-03T22:48:56+01:00  B0-L2  B0   0   29.8     237.069  ade371e2fbb14afd0669aba4b9c9a123fb846a138b982ae5ee02c5d83bb32220  36529    11073      7125      metrics-rc=0
+2026-12-03T22:55:58+01:00  F1-L1  F1   0   32.2     254.072  2c7ecaacf8d9230d94f9d1a655f63fc0cffe44bac1469b85a48763f4e89af584  36600    9797       7119      metrics-rc=0
+2026-12-03T23:03:06+01:00  F1-L2  F1   0   34.6     242.764  8f725dce10c015c05f8b08acbc89d863f7c5bcd7775bf51d511ba303274f1040  36538    9309       7115      metrics-rc=0
+2026-12-03T23:10:13+01:00  F2-L1  F2   0   37.1     232.496  d02d3f77a4d480a2477f593841b557028b26b71e258fadcc02474a534d07b94f  36541    11186      7112      metrics-rc=0
+2026-12-03T23:17:20+01:00  F2-L2  F2   0   35.2     239.903  2c7ecaacf8d9230d94f9d1a655f63fc0cffe44bac1469b85a48763f4e89af584  36543    8039       7285      metrics-rc=0

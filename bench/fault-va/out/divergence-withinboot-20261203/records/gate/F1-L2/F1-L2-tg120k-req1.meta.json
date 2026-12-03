@@ -1,0 +1,17 @@
+{
+ "index": 1,
+ "arm": "F1-L2",
+ "leg": "tg120k",
+ "content_from": "content",
+ "chars": 1371,
+ "response_sha256": "8f725dce10c015c05f8b08acbc89d863f7c5bcd7775bf51d511ba303274f1040",
+ "finish_reason": "stop",
+ "usage": {
+  "prompt_tokens": 119919,
+  "completion_tokens": 904,
+  "total_tokens": 120823,
+  "prompt_tokens_details": {
+   "cached_tokens": 119914
+  }
+ }
+}

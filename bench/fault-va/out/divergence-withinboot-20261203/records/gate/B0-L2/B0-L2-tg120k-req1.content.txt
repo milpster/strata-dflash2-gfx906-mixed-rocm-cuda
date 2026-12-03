@@ -1,0 +1,20 @@
+This appears to be a large block of randomly sampled tokens from a vocabulary of GPU/systems-programming and LLM-inference terms, prefixed with a metadata header:
+
+```
+[champs work=dec144k pair=0 ctx=796618]
+```
+
+**What it is:**
+
+| Field | Likely meaning |
+|-------|---------------|
+| `champs` | A benchmark/test harness name (possibly "champions") |
+| `work=dec144k` | ~144,000 decimal work units (tokens processed) |
+| `pair=0` | No pairing / single-stream mode |
+| `ctx=796618` | Context window size or total context tokens |
+
+**The token vocabulary** (~50 unique words) spans two domains:
+
+- **GPU/CUDA runtime:** `kernel`, `stream`, `device`, `block`, `engine`, `cache`, `copy`, `pinned`, `transfer`, `lock`, `ring`, `buffer`, `queue`, `slot`, `page`, `table`, `vector`, `row`, `tensor`, `socket`, `arena`, `tier`, `frame`, `window`, `begin`, `finish`, `helper`, `layer`, `eviction`, `prefill`, `claim`, `policy`, `hidden`, `prompt`, `token`, `reply`, `expert`
+
+- **LLM inference internals:** `prefill`, `token`, `prompt`, `reply`, `expert` (MoE), `hidden` (hidden states), `layer`, `cache` (KV-cache), `eviction`, `claim`, `policy`, `engine`, `slot`, `frame`, `window`, `page`, `table`, `buffer`, `queue`, `lock`, `ring`, `copy`, `transfer`, `pinned`, `socket`, `arena`, `tier`, `begin`, `finish`, `helper`, `row`, `vector`, `tensor`, `device`, `stream`, `kernel`, `block`, `engine`, `cache`, `policy`, `expert`, `hidden`, `prompt`, `token`, `reply`, `claim`, `transfer`, `prefill`, `eviction`, `slot`, `frame`, `window`, `page`, `table`, `buffer`, `queue`, `lock
