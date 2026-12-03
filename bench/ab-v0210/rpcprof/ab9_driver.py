@@ -98,7 +98,7 @@ def build_body(prompt: str, max_tokens: int, template: dict | None) -> dict:
 
 
 def post(url: str, prompt: str, max_tokens: int, timeout: int,
-         template: dict | None = None) -> tuple[float, str, str, str]:
+         template: dict | None = None, meta: dict | None = None) -> tuple[float, str, str, str]:
     body = build_body(prompt, max_tokens, template)
     req = urllib.request.Request(url, data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
@@ -106,7 +106,14 @@ def post(url: str, prompt: str, max_tokens: int, timeout: int,
     with urllib.request.urlopen(req, timeout=timeout) as r:
         resp = json.load(r)
     wall = time.time() - t0
-    m = resp["choices"][0]["message"]
+    choice = resp["choices"][0]
+    m = choice["message"]
+    if meta is not None:
+        # Provenance for a text diff, never part of the record: the record's identity is
+        # still the content digest alone. An absent field stays absent (None) rather than
+        # being invented, so a diff never reads a guess as a measurement.
+        meta["finish_reason"] = choice.get("finish_reason")
+        meta["usage"] = resp.get("usage")
     # reasoning models can return content=null (budget eaten by reasoning_content, the
     # promo_check precedent): never crash, fall back, and record where the text came from.
     model = str(resp.get("model", ""))
@@ -115,6 +122,32 @@ def post(url: str, prompt: str, max_tokens: int, timeout: int,
     if m.get("reasoning_content"):
         return wall, m["reasoning_content"], "reasoning", model
     return wall, "", "empty", model
+
+
+def write_request_texts(out_dir: str, arm: str, leg: str, index: int, content: str,
+                        content_from: str, response_sha256: str, meta: dict) -> None:
+    """Persist ONE request's completion text, next to the leg record it belongs to.
+
+    The leg record keeps only the digest (unchanged, still the identity of the response);
+    the words are what a divergence investigation needs - a digest cannot name the first
+    token two arms disagree on. Names follow the record convention
+    <out>/<arm>-<leg>.json, one pair of files per request:
+      <out>/<arm>-<leg>-req<i>.content.txt   the message text, byte for byte as received
+      <out>/<arm>-<leg>-req<i>.meta.json     finish_reason, raw usage, the same digest
+    Written only when the caller asks for it (--texts-dir), so every other driver run
+    writes exactly the files it wrote before.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    stem = os.path.join(out_dir, f"{arm}-{leg}-req{index}")
+    # newline="" leaves the text byte-exact: the record's digest was taken over these bytes.
+    with open(stem + ".content.txt", "w", encoding="utf-8", newline="") as f:
+        f.write(content)
+    with open(stem + ".meta.json", "w") as f:
+        json.dump({"index": index, "arm": arm, "leg": leg,
+                   "content_from": content_from, "chars": len(content),
+                   "response_sha256": response_sha256,
+                   "finish_reason": meta.get("finish_reason"),
+                   "usage": meta.get("usage")}, f, indent=1)
 
 
 def size(path: str) -> int:
@@ -307,6 +340,10 @@ def main() -> int:
     ap.add_argument("--text-out",
                     help="also write every completion's FULL text here (JSON). The record keeps only "
                          "the digest; a correctness diff against a control arm needs the words.")
+    ap.add_argument("--texts-dir",
+                    help="also persist every request's completion text in this directory, one "
+                         "<arm>-<leg>-req<i>.content.txt per request plus a sibling .meta.json "
+                         "with finish_reason and raw usage. The leg record is unchanged.")
     a = ap.parse_args()
 
     prompt, prompt_sha = load_prompt(a)
@@ -326,10 +363,11 @@ def main() -> int:
     content_from = "empty"
     for i in range(runs):
         start_e, start_h = size(a.elog), size(a.hlog)
+        req_meta: dict = {}
         wall, content, content_from, model = post(a.url, prompt, max_tokens,
                                                   timeout=a.timeout if a.timeout else
                                                   (1800 if a.ctx >= 80000 else 900),
-                                                  template=template)
+                                                  template=template, meta=req_meta)
         walls.append(round(wall, 3))
         requests.append({
             "index": i, "wall_s": round(wall, 3), "content_from": content_from,
@@ -342,6 +380,11 @@ def main() -> int:
             requests[-1]["model"] = model
         texts.append({"index": i, "content_from": content_from, "text": content,
                       "chars": len(content), "response_sha256": requests[-1]["response_sha256"]})
+        if a.texts_dir:
+            # One file per request, named like the leg record it belongs to; the record's
+            # digest above is untouched, this only puts the words on disk next to it.
+            write_request_texts(a.texts_dir, a.arm, a.leg, i, content, content_from,
+                                requests[-1]["response_sha256"], req_meta)
     wall = round(time.time() - t0, 3)
     sampler.stop_evt.set()
     sampler.join()
