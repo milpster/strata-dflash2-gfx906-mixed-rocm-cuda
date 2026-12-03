@@ -1,0 +1,11 @@
+ts	step	rc	notes
+2026-12-03T19:27:39+01:00	traces	0	cleared
+2026-12-03T19:27:39+01:00	config	0	ok
+2026-12-03T19:29:09+01:00	boot	0	diag_boot
+2026-12-03T19:29:09+01:00	identity	0	engine_pid=3683151
+2026-12-03T19:33:56+01:00	run1	0	DIV1
+2026-12-03T19:34:33+01:00	run2	0	DIV2
+2026-12-03T19:35:26+01:00	run3	0	DIV3
+2026-12-03T19:36:05+01:00	run4	0	DIV4
+2026-12-03T19:36:09+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-analysis.txt
+2026-12-03T19:36:34+01:00	stop	0	diag_stop
