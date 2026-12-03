@@ -1,6 +1,8 @@
 # Leg prefill-counter divergence table v2 — FIXED counter keying (castagna A/B window)
 
-Date: 2026-12-03. Produced by `bench/fault-va/out/divergence-withinboot-20261203/leg_prefill_counter_table_v2.py`
+Date: 2026-12-03, revision 2 (repairs after oracle review `oracle-review-counter-table-v2-2026-12-03.md`:
+D1-D7 and limits L1-L7 applied; the table itself is unchanged and was confirmed correct and reproducible).
+Produced by `bench/fault-va/out/divergence-withinboot-20261203/leg_prefill_counter_table_v2.py`
 (run with `/mnt/srcds/Strata/.venv/bin/python`; READ-ONLY over
 `bench/fault-va/out/castagna-ab-window-2026-12-03/records/`; nothing written there, nothing on :8009, no GPU work).
 Reference = **A0-r1 request 0 pass 0**. Every leg row is attributable through the attribution block in the pasted
@@ -13,8 +15,12 @@ request's prefill counters *before* that request's prompt line (measured: DIV-A1
 counters, wrap prompt line). A6-r2's request-0 window holds exactly that shape: 16 cold counters, prompt line,
 **2 chunk-9 wrap counters**, wrap prompt line. v1 filed those two wrap counters as request-0 pass-0 "presence"
 keys and counted 6 differing keys. The fixed keying (analyze_withinboot.py `parse_counters`, commit 4b691acc, C8)
-terminates a request at its prompt line, so the chunk-9 counters belong to **request 1** and never touch the cold
-pass 0. A6-r2's real request-0-pass-0 diff is **4 keys**.
+terminates a request at its prompt line, so the chunk-9 counters fall into a **later prompt-line segment** — the
+wrap-up read that belongs to request 0's own service — and never touch the cold pass 0. A6-r2's real
+request-0-pass-0 diff is **4 keys**.
+
+Note on naming, because it misleads: `parse_counters`' "request" is a **prompt-line segment index**, not the
+record's `requests[]` index. The wrap-up segment is segment 1 but it is not record request 1 (see D3 below).
 
 ## Fixed semantics used here (mirrors analyze_withinboot.py:parse_counters)
 
@@ -25,7 +31,7 @@ pass 0. A6-r2's real request-0-pass-0 diff is **4 keys**.
 | chunk storage | relative to the pass's first chunk, so a request starting at chunk 9 aligns with one starting at chunk 1 |
 | cold detector | request 0 pass 0 only |
 | wrap reads | request >= 1 -> separate section, never counted against a cold send's pass 0 |
-| log decoding | raw byte window sliced first, NULs stripped after (offsets are raw `os.stat().st_size`) |
+| log decoding | raw byte window sliced first, NULs stripped after — **precaution only, a no-op on this dataset** (0 NUL bytes in all 14 leg elogs and in the TESTPREFAULT log; v1 already sliced before stripping) |
 
 ## 14-leg table (corrected) — req0 pass0 vs A0-r1 req0 pass0
 
@@ -67,50 +73,77 @@ sides — the FP16 prompt-arm counter semantics groups==ngx==#(layer,expert) pai
 | A6-r2 | gpu1 chunk4 | 5850 -> 5849 (-1) (chunk-major first) |
 | A6-r2 | gpu0 chunk7 | 9507 -> 9506 (-1) (gpu-major first) |
 
-maxr finding (carried from v1, unchanged): at **gpu0 chunk6** of A3-r1, A4-r1, A5-r1 the maxr pair differs
-(4907544 -> 4907520) while groups/ngx agree in A3-r1 and move by +1/+6 in A4-r1/A5-r1. Every other differing key
-in all 14 legs is groups+ngx with maxr equal.
+maxr at chunk6 — **a correction of v1's prose, not a carry**: v1 said "at gpu0 chunk6 of A3-r1, A4-r1, A5-r1
+ONLY maxr differs and groups/ngx agree". That is true for A3-r1 only. In A4-r1 groups/ngx move 9344 -> 9345 and
+in A5-r1 9344 -> 9350 alongside the maxr pair 4907544 -> 4907520. Every other differing key in all 14 legs is
+groups+ngx with maxr equal.
 
 ## Diff vs v1 — which rows changed and why
 
-Computed inside the same run from the same byte windows (both parsers live in the v2 script), so the comparison is
-derived, not asserted.
+Computed inside the same run from the same byte windows (both parsers live in the v2 script). The block now
+compares **four** things per leg — key count, chunk-major first cell, **gpu-major first cell** and the
+**differing-field set** — so the "both scan orders, same field set" claim is derived rather than asserted. (The
+oracle had hand-verified the gpu-major cells and field sets for the 13 unchanged rows; the script now computes
+them and agrees.)
 
-| leg | v1 n keys | v1 1st diff | v2 n keys | v2 1st diff | changed |
-|---|---|---|---|---|---|
-| A0-r1, A0-r2, A1-r1, A1-r2, A2-r1, A2-r2, A3-r1, A3-r2, A4-r1, A4-r2, A5-r1, A5-r2, A6-r1 | 0/0/0/7/4/11/7/6/10/0/12/0/4 | none..gpu0 c7 | same | same | **no** |
-| A6-r2 | **6** | gpu1 c4 | **4** | gpu1 c4 | **YES** |
+| leg | v1 n keys | v1 1st (chmaj / gpmaj) | v2 n keys | v2 1st (chmaj / gpmaj) | fields same | changed |
+|---|---|---|---|---|---|---|
+| A0-r1, A0-r2, A1-r1, A1-r2, A2-r1, A2-r2, A3-r1, A3-r2, A4-r1, A4-r2, A5-r1, A5-r2, A6-r1 | 0/0/0/7/4/11/7/6/10/0/12/0/4 | identical in both orders | same | identical in both orders | **yes** | **no** |
+| A6-r2 | **6** | gpu1 c4 / gpu0 c7 | **4** | gpu1 c4 / gpu0 c7 | no (v1 adds `missing_ref`) | **YES** |
 
 Only **A6-r2** changes, and only in its key count: 6 -> 4. Cause = wrap-read contamination. v1's two extra keys
-were `gpu0 chunk9` and `gpu1 chunk9`; they are **presence** keys (missing on the A0-r1 side), i.e. they were
-not counter values at all but an extra chunk that only A6-r2's window contained. Under the fixed keying those two
-counters are request 1 pass 0, relative chunk 1 (a 534-token wrap read), and are listed in the wrap section below.
-v1's first-diff cells for A6-r2 (gpu1 chunk4 chunk-major, gpu0 chunk7 gpu-major) survive unchanged, because they
-were genuine request-0 value diffs.
+were `gpu0 chunk9` and `gpu1 chunk9`; they were **presence** keys (missing on the A0-r1 side), i.e. not counter
+values at all but an extra chunk that only A6-r2's window contained — the sole reason v1's field set for this leg
+also carries a `missing_ref` entry. Under the fixed keying those two counters sit in a wrap-up segment at relative
+chunk 1 (a 534-token wrap read) and are listed in the wrap section below. v1's first-diff cells for A6-r2
+(gpu1 chunk4 chunk-major, gpu0 chunk7 gpu-major) survive unchanged, because they were genuine request-0 value
+diffs.
 
-Every other leg's row is byte-identical to v1: same key count, same first-diff cell in both scan orders, same
-field set. No leg other than A6-r2 has a wrap read inside its request-0 window (window structure table in the
-pasted output: `wrap_reqs` = `-` for 13 of 14 legs).
+**No leg has a later pass in request 0** (`later_passes` = `-` for all 14): the pass rule is *inert on this
+dataset*. What fixes A6-r2 is the request rule (prompt line), not the pass rule; the pass rule is inherited
+correctness that this window does not exercise (L1).
 
-Checked and cleared: **A5-r1** has 2 prompt lines in its request-0 window, but the second one sits *after* all 16
-counters (lines 82 and 88 vs counters on lines 2-55), so it moves no key — A5-r1 pass0 stays 16 keys and its row
-is unchanged. **No leg** has a later pass in request 0 (`later_passes` = `-` for all 14): there is no same-request
-re-prefill anywhere in this window, so the pass rule itself changes nothing here; it is the request rule (prompt
-line) that fixes A6-r2.
+## Wrap reads — per leg, in their own section
 
-## Wrap reads — listed per leg, in their own section
+The chunk-9 counters are a **wrap-up request** of the same service, not "the second send". A6-r2's log carries
+three prompt lines:
 
-Only one leg of the 14 has a wrap read inside the request-0 byte window:
+| byte | line | which request |
+|---|---|---|
+| 31425 | prompt 119919 = 0 reused + **119919 read**, 516 generated | record request 0 (sha 8fc01e49) |
+| 36395 | prompt 120449 = 119914 reused + **535 read**, 383 generated | **neither record request** — the wrap-up segment, inside request 0's byte window |
+| 37930 | prompt 119919 = 119914 reused + **5 read**, 490 generated | record request 1 (sha b08d1723), window starts at 36799 |
 
-| leg | request | pass | rel chunk | gpu | groups_gu/dn | maxr_gu/dn | ngx_gu/dn | experts | helper | tokens |
+So the counters belong to request 0's *own service* (its wrap-up read), not to record request 1. The exclusion is
+still correct and the 4-key result is unaffected.
+
+Counters produced by wrap-ups (only A6-r2's wrap-up was large enough to prefill a chunk):
+
+| leg | prompt-line segment | pass | rel chunk | gpu | groups_gu/dn | maxr_gu/dn | ngx_gu/dn | experts | helper | tokens |
 |---|---|---|---|---|---|---|---|---|---|---|
 | A6-r2 | 1 | 0 | 1 | 0 | 6383 | 135728 | 6383 | 1193 | 2260 | 534 |
 | A6-r2 | 1 | 0 | 1 | 1 | 4488 | 96120 | 4488 | 575 | 0 | 534 |
-| A0-r1 .. A6-r1 (13 legs) | — | — | — | — | none | none | none | none | none | none |
 
-Reading: A6-r2's second send re-read 535 prompt tokens; the engine prefilled that tail as boot-wide chunk 9 (534
-tokens on both gpus, 1 token counted elsewhere) after the first prompt line. These two counters are the pair v1
-reported as A6-r2 "chunk9 present only in A6-r2". They are a warm wrap read, not part of the cold prefill.
+Wrap-up prompts across the 14 legs — **two land inside window 0, only one of them produced counters**:
+
+| leg | wrap-up prompt | inside window 0? | counters? |
+|---|---|---|---|
+| A5-r1 | 120449 = 120430 reused + **19 read** | **yes** (32894 < 33295) | no (19 tokens is below the chunk size) |
+| A6-r2 | 120449 = 119914 reused + **535 read** | **yes** (36395 < 36799) | **yes**, the 2 chunk-9 lines above |
+| A1-r2 | 120449 = 120430 reused + 19 read | no (34761 > 32065) | no |
+| A2-r1 | 120449 = 120430 reused + 19 read | no (76203 > 73510) | no |
+| A4-r1 | 120449 = 120430 reused + 19 read | no (36513 > 33988) | no |
+| the other 9 legs | no wrap-up prompt in the log | — | — |
+
+5 of 14 legs had a wrap-up request at all; 2 landed inside the recorded window 0; 4 landed just outside it.
+
+**Why this, and not leg-count, is the argument for the fixed keying:** whether the wrap-up falls inside the
+recorded byte window is a **timing race**, not a property of the arm. A6-r2's cache state gave it a 535-token wrap
+(so its tail prefill produced a chunk); the other four got 19 tokens (below the chunk size, no counters), and four
+of those five wrap-ups landed a few kilobytes past the window end. v1's 6-key A6-r2 row was therefore luck of
+timing: the same error class could have hit any leg whose wrap-up drifted into its window, and it would have
+silently added presence keys there too. That is the real justification for keying by prompt line instead of by raw
+chunk number.
 
 ## A6-r2 explicitly confirmed: 4 keys, not 6
 
@@ -118,8 +151,12 @@ reported as A6-r2 "chunk9 present only in A6-r2". They are a warm wrap read, not
 |---|---|---|---|
 | A6-r2 | 16 | **4** | gpu1 c4 5850->5849; gpu0 c7 9507->9506; gpu0 c8 8501->8507; gpu1 c8 4898->4914 |
 
-v1's 6 = these 4 value diffs + 2 presence keys (`gpu0 c9`, `gpu1 c9`) that are the wrap read above. With the
-wrap read removed from the cold detector the leg is dirty on 4 of 16 keys — same verdict (dirty), smaller count.
+v1's 6 = these 4 value diffs + 2 presence keys (`gpu0 c9`, `gpu1 c9`) that are the wrap-up counters above. With
+the wrap-up removed from the cold detector the leg is dirty on 4 of 16 keys — same verdict (dirty), smaller count.
+
+Downstream consequence for the noise report's 2x2: **A6-r2 stays counters-drift -> reply-drift.** The cell does not
+move; only the size of the drift (4 keys instead of 6) changes. The report should say so in one line rather than
+implying a reclassification.
 
 ## Clean set re-verified (v1: A0-r2, A1-r1, A4-r2, A5-r2)
 
@@ -131,44 +168,109 @@ wrap read removed from the cold detector the leg is dirty on 4 of 16 keys — sa
 | A4-r2 | 16 | 0 | 0ea5d1a684a4 |
 | A5-r2 | 16 | 0 | 0ea5d1a684a4 |
 
-4 clean legs + the reference = 5 identical on the counter metric, and exactly those 5 legs share the response sha
-0ea5d1a684a4. **Clean-set count confirmed: 4/4 from v1, 5/5 with the reference, on both metrics independently.**
-The other 9 legs are dirty (7, 4, 11, 7, 6, 10, 12, 4, 4 keys).
+Clean set confirmed: **4 clean legs** (A0-r2, A1-r1, A4-r2, A5-r2), i.e. 13/13 comparisons of the other legs
+against the reference agree on both metrics — 4 clean, 9 dirty (7, 4, 11, 7, 6, 10, 12, 4, 4 keys) — and exactly
+those 4 legs plus the reference share the response sha `0ea5d1a684a4`. (The earlier "5/5" phrasing counted the
+reference against itself; the honest count is 4 clean vs 13 compared.)
 
 ## Fields outside the v1 field set (reported, not used for the table)
 
 The fixed parse also carries `experts`, `helper_pairs` and `tokens` per key. Over req0 pass0:
 `experts` and `tokens` are **identical on every key of all 14 legs**; `helper_pairs` (helper-held pairs, i.e.
-RTX 3080 helper occupancy) differs on gpu0 chunks in 11 legs, e.g. A2-r2 gpu0 c3 210->211, A4-r1 gpu0 c6
-203->193, A5-r1 gpu0 c6 203->196. That is a load/occupancy counter, not a routing counter, and it is not part of
-the v1 table, so it does not change any row — but it is the only extra field that moves.
+RTX 3080 helper occupancy) differs on **9 legs / 32 key-chunks** (A1-r2, A2-r1, A2-r2, A3-r1, A3-r2, A4-r1,
+A5-r1, A6-r1, A6-r2), e.g. A2-r2 gpu0 c3 210->211, A4-r1 gpu0 c6 203->193, A5-r1 gpu0 c6 203->196. That is a
+load/occupancy counter, not a routing counter, and it is not part of the v1 table, so it does not change any row —
+but it is the only extra field that moves.
 
-## TESTPREFAULT — carried over unchanged (it logged 0 MMQ lines)
+## TESTPREFAULT — CROSS-BOOT, not a same-boot comparison (corrected; v1 was wrong)
 
-Same boot, `records/TESTPREFAULT/`, log `TEST-PREFAULT-engine.log`. This boot logged the **OLD** timing format
-(no gpu tag, two lines per chunk) and **0 MMQ counter lines in the whole 93,208-byte log** (`MMQ groups` count 0,
-`prefill timing: chunk` count 48). The MMQ routing table therefore cannot be computed for TESTPREFAULT; it is
-compared chunk-wise on the old-format fields (tokens, experts_host, PLE, setup, sync, after; wall excluded as
-boot-variable). Result identical to v1:
+Correction of the v1 wording "same boot": `records/TESTPREFAULT/`, log `TEST-PREFAULT-engine.log`, is **not a
+single boot**. The log is a shared append target and holds **4 `engine started` lines** (line-start bytes
+323, 30796, 59229, 81795), and the record pids disagree:
+
+| json | mem.engine_pid | boot |
+|---|---|---|
+| TESTPREFAULT-tg120k.json | 2817336 | boot 1 |
+| TESTPREFAULT-tg120k-2.json | 2817336 | boot 1 (same boot as tg120k) |
+| TESTPREFAULT-tg120k-b2.json | **3519959** | **boot 2** ("b2" = boot 2) |
+
+The row below therefore compares **tg120k req0 (boot 1, window [11446:25098]) against tg120k-b2 req0 (boot 2,
+window [41920:57017])** — a **cross-boot** comparison, the same class as the A-arm 16/16 table, not a within-boot
+one.
+
+Consequence: the noise report's separating measurement — a **same-boot double cold prefill with MMQ logging on** —
+is supplied by neither half of TESTPREFAULT (0 MMQ lines *and* two boots). **That measurement is still
+unperformed**; nothing in this directory may be read as having closed it. v1's sentence "The MMQ absence does not
+hide that finding" was true but misleading: the finding it refers to is cross-boot, so it was never the thing
+TESTPREFAULT was run for.
+
+The old-format timing comparison is carried over unchanged (it is valid as a cross-boot comparison of two cold
+prefills). 0 MMQ counter lines in the whole 93,208-byte log, so the MMQ routing table cannot be computed here;
+fields compared are tokens, experts_host, PLE, setup, sync, after (wall excluded as boot-variable):
 
 | send | status | first-diff | n keys | fields |
 |---|---|---|---|---|
-| TESTPREFAULT-tg120k req0 | COLD-ref | — | 16 | (ref; wall 397.5 s, sha 0ea5d1a684a4) |
+| TESTPREFAULT-tg120k req0 | COLD-ref (boot 1) | — | 16 | (ref; wall 397.5 s, sha 0ea5d1a684a4) |
 | TESTPREFAULT-tg120k req1 | WARM | — | — | NOT COMPARABLE (0 prefill chunk lines, 26.8 s) |
 | TESTPREFAULT-tg120k-2 req0 | WARM | — | — | NOT COMPARABLE (0 prefill chunk lines, 19.8 s) |
 | TESTPREFAULT-tg120k-2 req1 | WARM | — | — | NOT COMPARABLE (0 prefill chunk lines, 18.8 s) |
-| TESTPREFAULT-tg120k-b2 req0 | COLD | chunk1 slot0 | 16/16 | experts_host (all 16), PLE (1), setup (5) |
+| TESTPREFAULT-tg120k-b2 req0 | COLD (boot 2) | chunk1 slot0 | 16/16 | experts_host (all 16), PLE (1), setup (5) |
 | TESTPREFAULT-tg120k-b2 req1 | WARM | — | — | NOT COMPARABLE (0 prefill chunk lines, 15.1 s) |
 
-Same-boot cold-vs-cold still diverged: tg120k req0 (sha 0ea5d1a684a4) vs tg120k-b2 req0 (sha 5ef330374f2a), all
-16 chunk-slot timing tuples differ. The MMQ absence does not hide that finding.
+Cross-boot cold-vs-cold: tg120k req0 (boot 1, sha 0ea5d1a684a4) vs tg120k-b2 req0 (boot 2, sha 5ef330374f2a), all
+16 chunk-slot timing tuples differ. That is a **boot-to-boot** divergence and does not bear on within-boot prefill
+determinism.
+
+### The 48 old-format chunk lines are 3 x 16, and the third prefill is unrecorded
+
+`prefill timing: chunk` count = 48 is accurate but must be accounted for: it is **three** cold prefills of the
+same 119,919-token prompt, one per boot that got that far.
+
+| boot | `engine started` at | prefill chunk lines (bytes) | in a record? |
+|---|---|---|---|
+| 1 | 323 | 11547-21437 (16) | yes, tg120k req0 |
+| 2 | 30796 | 42021-51910 (16) | yes, tg120k-b2 req0 |
+| 3 | 59229 | 70453-80343 (16) | **no record, and no prompt line** (boot 4 starts at 81795) |
+| 4 | 81795 | none | — |
+
+Boot 3 ran a third cold prefill of the same prompt that no record covers: 16 chunk lines, **no prompt line**, so no
+response sha and no completion. It **cannot be used** — but it is the closest thing in this dataset to a second
+cold prefill, and it is in a different boot anyway, so it does not close the same-boot question either.
+
+Also note (L2): the record windows are not request-aligned. Boot 2's req0 window [41920:57017] additionally holds a
+wrap-up prompt at byte 56615 (120449 tokens = 120431 reused + **18 read**) which produced no chunk lines, exactly
+like the A-arm wrap-ups.
+
+### slot0/slot1 is line order, and boot 3 shows it interleaving
+
+The old format has no gpu tag, so slot0/slot1 is **line order**, an assumption. In boots 1-2 the two lines per
+chunk appear gpu0-then-gpu1 consistently, and the experts_host magnitudes (about 20k for slot0 vs 30-47k for
+slot1) make slot identity inferable. In **boot 3 the first lines interleave out of order** — chunk1 at 70453,
+chunk2 at 70581, chunk1 at 70708, chunk2 at 71841 — so for that unrecorded prefill the slot mapping would not hold.
+It does not affect any number here (boot 3 is not compared), but it is why slot identity is stated as an
+assumption rather than a fact.
+
+## Limits
+
+| # | limit |
+|---|---|
+| L1 | the pass rule is **inert on all 14 legs** (`later_passes` = `-`): v2 demonstrates the prompt-line rule only |
+| L2 | the record's per-request byte windows are **not request-aligned**: window k holds request k's lines plus the following wrap-up segment (and, for A6-r2, that segment's counters). A defect in the record producer, not only in v1's parser — do not treat `requests[k].elog_start/end` as "request k" |
+| L3 | TESTPREFAULT spans 4 engine starts and 2 pids; the log is a shared append target |
+| L4 | TESTPREFAULT's old format has no gpu tag, so slot0/slot1 is line order; boot 3 interleaves out of order, so the mapping is an assumption (boots 1-2 hold, and experts_host magnitude makes slot identity inferable) |
+| L5 | 16 of the 48 old-format lines belong to an unrecorded, incomplete prefill (boot 3) |
+| L6 | the wrap-up request's own response is in no record, so its 383 generated tokens have no sha and cannot be compared |
+| L7 | the table compares only request 0 of each leg; nothing here says anything about later requests, which the DIV window showed to be the noisier path |
 
 ## Verdict
 
 The fixed keying changes **one cell of one row**: A6-r2 goes from 6 differing keys to **4**, because two of the
-six were a warm wrap read's chunk-9 counters, not cold pass-0 counters. Every other row, every first-diff cell in
-both scan orders, the maxr-at-chunk6 finding, the clean set (A0-r2, A1-r1, A4-r2, A5-r2) and the TESTPREFAULT
-result are unchanged from v1. The corrected table is 13 legs x 16 keys plus A6-r2 x 16 keys — no leg has 18 keys.
+six were a wrap-up read's chunk-9 counters, not cold pass-0 counters. Every other row, every first-diff cell in
+both scan orders (now computed, not asserted), the clean set (A0-r2, A1-r1, A4-r2, A5-r2) and the old-format
+TESTPREFAULT comparison are unchanged from v1; the maxr-at-chunk6 prose is corrected (A4-r1 +1, A5-r1 +6 on
+groups/ngx alongside maxr). The corrected table is 14 legs x 16 keys — no leg has 18 keys. The TESTPREFAULT log is
+**cross-boot** (2 pids, 4 engine starts) and the same-boot double cold prefill the noise report needs is **still
+unperformed**.
 
 ## Real script output
 
@@ -326,23 +428,25 @@ A6-r2: req1 pass0 gpu1 relchunk1 [groups_gu=4488 groups_dn=4488 maxr_gu=96120 ma
 none: every leg has exactly one pass in request 0 (no re-prefill before the prompt line)
 
 === DIFF vs v1 (raw-chunk keying) — computed from the same windows ===
-leg     v1_keys v1_1st         v2_keys v2_1st         row_changed why
-A0-r1         0 none                 0 none           no          -
-A0-r2         0 none                 0 none           no          -
-A1-r1         0 none                 0 none           no          -
-A1-r2         7 gpu0 c5              7 gpu0 c5        no          -
-A2-r1         4 gpu0 c7              4 gpu0 c7        no          -
-A2-r2        11 gpu0 c3             11 gpu0 c3        no          -
-A3-r1         7 gpu0 c5              7 gpu0 c5        no          -
-A3-r2         6 gpu0 c6              6 gpu0 c6        no          -
-A4-r1        10 gpu0 c3             10 gpu0 c3        no          -
-A4-r2         0 none                 0 none           no          -
-A5-r1        12 gpu0 c3             12 gpu0 c3        no          -
-A5-r2         0 none                 0 none           no          -
-A6-r1         4 gpu0 c7              4 gpu0 c7        no          -
-A6-r2         6 gpu1 c4              4 gpu1 c4        YES         v1 presence keys gpu0c9,gpu1c9 are wrap-read counters; n 6->4
+compares FOUR things per leg, not just the count and the chunk-major cell:
+  n keys, chunk-major 1st cell, gpu-major 1st cell, and the differing-field set
+leg     v1n  v1_chmaj     v1_gpmaj     v2n  v2_chmaj     v2_gpmaj     fields_same row_changed why
+A0-r1      0 none         none            0 none         none         yes         no          -
+A0-r2      0 none         none            0 none         none         yes         no          -
+A1-r1      0 none         none            0 none         none         yes         no          -
+A1-r2      7 gpu0 c5      gpu0 c5         7 gpu0 c5      gpu0 c5      yes         no          -
+A2-r1      4 gpu0 c7      gpu0 c7         4 gpu0 c7      gpu0 c7      yes         no          -
+A2-r2     11 gpu0 c3      gpu0 c3        11 gpu0 c3      gpu0 c3      yes         no          -
+A3-r1      7 gpu0 c5      gpu0 c5         7 gpu0 c5      gpu0 c5      yes         no          -
+A3-r2      6 gpu0 c6      gpu0 c6         6 gpu0 c6      gpu0 c6      yes         no          -
+A4-r1     10 gpu0 c3      gpu0 c3        10 gpu0 c3      gpu0 c3      yes         no          -
+A4-r2      0 none         none            0 none         none         yes         no          -
+A5-r1     12 gpu0 c3      gpu0 c3        12 gpu0 c3      gpu0 c3      yes         no          -
+A5-r2      0 none         none            0 none         none         yes         no          -
+A6-r1      4 gpu0 c7      gpu0 c7         4 gpu0 c7      gpu0 c7      yes         no          -
+A6-r2      6 gpu1 c4      gpu0 c7         4 gpu1 c4      gpu0 c7      NO          YES         v1 presence keys gpu0c9,gpu1c9 are wrap-read counters; n 6->4; fields dn_groups,dn_ngx,gu_groups,gu_ngx,missing_ref -> dn_groups,dn_ngx,gu_groups,gu_ngx
 
-rows changed vs v1: A6-r2
+rows changed vs v1 (any of n / chmaj / gpmaj / fields): A6-r2
 
 --- attribution (14 legs; requests[0] = the cold request, that leg's byte window) ---
 A0-r1   json=A0-r1/A0-tg120k.json log=A0-r1-engine.log req=0 window=[53495:73379] mmq=16 prompts=1 pass0_keys=16 resp_sha=0ea5d1a684a4 pid=31796

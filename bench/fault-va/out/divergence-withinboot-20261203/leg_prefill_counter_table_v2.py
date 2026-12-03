@@ -274,18 +274,27 @@ def main():
     print()
 
     print("=== DIFF vs v1 (raw-chunk keying) — computed from the same windows ===")
-    print(f"{'leg':7} {'v1_keys':7} {'v1_1st':14} {'v2_keys':7} {'v2_1st':14} {'row_changed':11} why")
+    print("compares FOUR things per leg, not just the count and the chunk-major cell:")
+    print("  n keys, chunk-major 1st cell, gpu-major 1st cell, and the differing-field set")
+    print(f"{'leg':7} {'v1n':4} {'v1_chmaj':12} {'v1_gpmaj':12} {'v2n':4} {'v2_chmaj':12} {'v2_gpmaj':12} "
+          f"{'fields_same':11} {'row_changed':11} why")
     changed = []
     for leg in LEGS:
         L = legs[leg]
         v1map = L["v1"]
         dk1, per1 = diffs(ref["v1"], v1map, M_FIELDS, lambda k: (k[1], k[0]))
+        dkg1, perg1 = diffs(ref["v1"], v1map, M_FIELDS, lambda k: k)
         f1v = f"gpu{dk1[0][0]} c{dk1[0][1]}" if dk1 else "none"
-        dk2 = res[leg][0]
+        fgv = f"gpu{dkg1[0][0]} c{dkg1[0][1]}" if dkg1 else "none"
+        dk2, dkg2 = res[leg][0], res[leg][1]
         f2v = f"gpu{dk2[0][1]} c{dk2[0][0]}" if dk2 else "none"
+        fg2 = f"gpu{dkg2[0][1]} c{dkg2[0][0]}" if dkg2 else "none"
+        fs1 = sorted({f for _, _, _, fd in per1 for f in fd})
+        fs2 = sorted({f for _, _, _, fd in allper[leg] for f in fd})
+        fields_same = fs1 == fs2
         pres1 = sorted(k for k, a, b, fd in per1 if a is None or b is None)
         why = "-"
-        if (len(dk1), f1v) != (len(dk2), f2v):
+        if (len(dk1), f1v, fgv, fs1) != (len(dk2), f2v, fg2, fs2):
             changed.append(leg)
             bits = []
             if pres1:
@@ -294,12 +303,17 @@ def main():
             if len(dk1) != len(dk2):
                 bits.append(f"n {len(dk1)}->{len(dk2)}")
             if f1v != f2v:
-                bits.append(f"1st {f1v}->{f2v}")
+                bits.append(f"chmaj {f1v}->{f2v}")
+            if fgv != fg2:
+                bits.append(f"gpmaj {fgv}->{fg2}")
+            if not fields_same:
+                bits.append(f"fields {','.join(fs1)} -> {','.join(fs2)}")
             why = "; ".join(bits)
-        print(f"{leg:7} {len(dk1):7} {f1v:14} {len(dk2):7} {f2v:14} "
-              f"{'YES' if leg in changed else 'no':11} {why}")
+        print(f"{leg:7} {len(dk1):4} {f1v:12} {fgv:12} {len(dk2):4} {f2v:12} {fg2:12} "
+              f"{'yes' if fields_same else 'NO':11} {'YES' if leg in changed else 'no':11} {why}")
     print()
-    print(f"rows changed vs v1: {', '.join(changed) if changed else 'none'}")
+    print(f"rows changed vs v1 (any of n / chmaj / gpmaj / fields): "
+          f"{', '.join(changed) if changed else 'none'}")
     print()
 
     print("--- attribution (14 legs; requests[0] = the cold request, that leg's byte window) ---")
