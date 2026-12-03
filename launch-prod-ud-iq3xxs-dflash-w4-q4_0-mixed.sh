@@ -33,10 +33,10 @@ WORK=${STRATA_PROD_WORK:-"$ROOT/run/port0218-server"}   # 2026-11-23: the ported
 # -> 38 GiB pool + 4 GiB outside area, CUDA0 VRAM margin 256 (one +64 step after the
 # 40 GiB run exhausted the card at 7 MiB free), CUDA1 192, helper reserve 0 (the component
 # clamps it to 64), fill 7400 MiB, relief hot 2048 / arena cap 4096.
-BIN=${STRATA_PROD_BIN:-"$ROOT/run/port0218-nohuge-bin"}   # 2026-11-24: promoted 0.2.18 port + pool MADV_NOHUGEPAGE (15d330ea; helper 58c3ae02 unchanged)
+BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261201-upstream-ports"}   # 2026-12-03 (operator order): the fault fix is now the DEFAULT. The Dec-1 upstream-ports champion engine 6e2b48f4 (source: poolfix champion 7f68dd9db7 - the staged-ring seam fixes + the two fault-fix gates) + helper 9d16742d; 0 XDMA faults over Dec 1-2 (~13.1 h + 69 min sustained, CHAMPION.md). Every promotion since Nov 24 lived only in STRATA_PROD_BIN env overrides, so the bare invocation on 2026-12-03 06:23 silently reverted prod to the Nov-24 pre-fix pin (port0218-nohuge, 15d330ea) and the fault storm returned (32 faults that day). Previous default: 2026-11-24 port0218-nohuge.
 export STRATA_RAM_BUDGET_MIB=${STRATA_RAM_BUDGET_MIB:-43008}
 PY="$ROOT/.venv/bin/python"
-CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-port0218-userptr0.json"}   # 2026-11-25: promoted tuple = 0.2.18 + STRATA_POOL_NOHUGEPAGE=1 + HSA_USERPTR_FOR_PAGED_MEM=0. The last one disables ROCclr pageable-to-userptr conversion (pin-in-place of our 2.54 MiB pool blobs); 10/10 cold 58k prefills clean vs a 4-in-9 baseline (P=0.003), journal/userptr0-cold58k-2026-11-25.md. THP and mlock were both disproven - see journal/fault-investigation-corrections-2026-11-24.md
+CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-champion-20261201-ports.json"}   # 2026-12-03 (operator order): the Dec-1 champion config (e984da2a - the poolfix prod config with exe, trial_note and the reasoning settings changed; carries STRATA_POOL_NOHUGEPAGE=1 + HSA_USERPTR_FOR_PAGED_MEM=0 from the 2026-11-25 tuple). Previous default: prod-config-port0218-userptr0.json.
 SOCKET="$ROOT/run/prod-iq3xxs-ud-mixed.sock"
 SOCKET2="$ROOT/run/prod-iq3xxs-ud-mixed2.sock"
 HELPER="$BIN/rpcw-cuda/strata-expert-helper"   # 2026-11-23: the port helper build (58c3ae02)
@@ -112,7 +112,7 @@ env -i "${helper_env[@]}" "$HELPER" \
   --pack ${STRATA_AI_DIR:-/mnt/srcds/ai}/iq3xxs-ud \
   --experts ../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf \
   --device 0 --slots ${STRATA_PROD_HELPER_SLOTS:-4600} --reserve-mib ${STRATA_PROD_HELPER_RESERVE_MIB:-0} --timeout 63115200000 \
-  --begin-timeout 63115200000 --socket "$SOCKET" --fill-mib ${STRATA_PROD_HELPER_FILL_MIB:-0} --socket2 "$SOCKET2" \
+  --begin-timeout 63115200000 --socket "$SOCKET" --fill-mib ${STRATA_PROD_HELPER_FILL_MIB:-7500} --socket2 "$SOCKET2" \   # 2026-12-03: the Dec-1 champion boot used 7500 (was 0; the helper's own budget governed before)
   >>"$HLOG" 2>&1 < /dev/null &
 helper_pid=$!
 if [[ -n ${STRATA_PAIR_RECORD:-} ]]; then
