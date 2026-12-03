@@ -1,38 +1,74 @@
-JOURNAL 2026-12-03 - within-boot repeat window (divergence lane) - setup only
+JOURNAL 2026-12-03 - within-boot repeat window (divergence lane) - harness v2
 
-WHAT
-Two files, code only, no boot and no GPU work:
-  run_withinboot_repeat.sh  one pinned boot, four identical sends, analysis, stop
-  analyze_withinboot.py     read-only analyzer: per-chunk prefill counters + response shas
-  test_analyze_withinboot.py  self-test on a synthetic elog (22 checks)
-Spec: oracle-review-arms-divergence-map-2026-12-03.md sections 3, 4, 8, 9.
+FILES (window dir bench/fault-va/out/divergence-withinboot-20261203/)
+  run_withinboot_repeat.sh    one pinned boot, EIGHT identical sends, analysis, stop
+  analyze_withinboot.py       read-only: counters (pass 0), shas, first-logits dumps, spec trace
+  test_analyze_withinboot.py  self-test on synthetic artifacts (42 checks)
+Spec: oracle-review-arms-divergence-map-2026-12-03.md s3,4,8,9 then
+      oracle-review-window-harness-2026-12-03.md s4-5 (change list C1..C8).
 Pin: run/castagna-ab-pin-20261203-fix1, engine sha256 28c318602f3461... (the 14 window legs).
-Arm config: castagna-ab-window-2026-12-03/configs/A1.json (carries STRATA_PREFILL_TIMING=1).
+Arm config: castagna-ab-window-2026-12-03/configs/A1.json.
 
-DRIVER FACT (confirmed by reading, not assumed)
+WHY A1
+A1 = A0 + exactly one env key, STRATA_NATIVE_MOE_LPR=1 (diffed). In the last window A1-r1 was
+clean and A1-r2 dirty, so the arm carries the defect and its two recorded cold sends bracket it.
+
+WHY THE WINDOW IS GREEDY
+Temperature 0 comes from the REQUEST TEMPLATE (request-template.json, .temperature = 0). The
+config's own .sampling.temperature is 1.0 and is not what a request carries. The driver pins the
+template digest with --request-template-sha256 so the greedy setting cannot drift unnoticed.
+
+DRIVER FACT (read, not assumed)
 ab9_driver.py:352  runs = 2 if a.kind == "tg" else 1
-ab9_driver.py:364  for i in range(runs):  -> post() twice with the same body
-so one driver call = 2 requests; the window makes two calls: run1 = cold + warm, run2 = warm + warm.
+ab9_driver.py:364  for i in range(runs): -> post() twice with the same body
+one driver call = 2 requests. Eight sends = four calls DIV1..DIV4: send 1 cold, sends 2-8 warm.
+Eight, not four: measured per-request flip rate at temp 0 is 1/8-2/8 (greedy-divergence-20261129);
+three warm sends detect a 1/4 rate with ~58% probability, seven with ~87%. +~2 min on ~12 min.
 
-MEASURED CONSTRAINT FOUND WHILE READING THE SPEC'S OWN LOG
-A warm request prints NO per-chunk prefill counters. In records/A1-r2 the req1 window
-(32065..35163) holds zero "chunk N gpu=G MMQ groups" lines; it prints only
-"prompt 119919 tokens = 119914 reused + 5 read".
-Consequence: the counter detector (the primary one in the review) is defined on the COLD send
-inside a boot. The warm-to-warm comparison is carried by the response shas, which is exactly the
-TESTPREFAULT discriminator (one boot, four sends, three different warm replies). The analyzer
-reports a pair with a warm member as NOT COMPARABLE instead of as equal.
-Same constraint in records/TESTPREFAULT (re-run of the analyzer over it): 6 sends, 4 warm,
-4 distinct warm shas -> warm-to-warm DIVERGENT.
+CORRECTION TO v1 (oracle review s2)
+v1 cited records/TESTPREFAULT as corroboration for "a warm request prints no prefill counters".
+That log is pin 4b8251e9 and prints NO MMQ counter line at all: re-running the analyzer over it
+gives 0 of 2 COLD sends with counters. So TESTPREFAULT is evidence only for the sha fact (one
+boot, four sends, three different warm replies). The counter rule is a property of 28c31860,
+evidenced by A1-r2 req1 (window 32065..35163: 0 counter lines, 2 prompt lines).
 
-VALIDATION (CPU only, prod stayed up on :8009, nothing stopped or started)
+CHANGES (review section 4)
+C1 first-logits dumps are read: the engine writes <path>.<n> (generate.cpp:23452-23466), never
+   <path>. The analyzer globs path.*, maps .N to sends by the elog's prompt-line count (a send
+   with a thinking wrap-up produces two first windows), and compares every pair by max |delta|,
+   argmax agreement and top-5 overlap.
+C2 spec trace is parsed: '# request prompt <n> df2 <d> spec <S>' marker per engine request, one
+   'R ... | committed ids' line per timed round. Blocks are mapped to sends by prompt count, the
+   wrap-up block is dropped, and per send the analyzer prints rounds, the first round whose ids
+   differ from send 1, and the ids at that round. Rounds are traced from the second window on, so
+   the FIRST generated token is only in the logits dump.
+C3 --baseline-run / --baseline-elog compare the window's cold send against records/A1-r1 and
+   records/A1-r2 (same arm, pin, prompt, config): cold-vs-cold at zero GPU cost. The runner passes
+   both automatically.
+C4 the runner clears the trace artifacts before the boot: SPEC_TRACE is opened with fopen(tf,"a")
+   (generate.cpp:21500), so a re-run of the same KEY would append a second boot's rounds to the
+   first boot's file; stale <path>.<n> dumps would mis-map to sends. rm -f, and the dry run prints it.
+C5 eight sends (four driver calls), see above.
+C6 per-send conversation-cache events counted in the elog window (ram_restore, disk_restore,
+   borrowed, skip_parking, parked, disk_park, disk_park_skip, idle_skip) and printed on the request
+   row: sends 2-8 are not identical conditions (RAM resume vs disk restore).
+C7 the counter comparison uses PASS 0 only; later passes (wrap-up re-reads) are compared only when
+   both sends have the pass, on their own line. The old pass union reported absent->present for a
+   difference in measurement extent, which would false-positive in the cold-vs-cold window.
+C8 driver gets --request-template-sha256; the runner warns about STRATA_* vars in its own shell
+   that the config does not name (child_env copies os.environ, cfg env applied last); journal
+   states why A1 and that temp 0 comes from the template.
+
+VALIDATION (CPU only; prod stayed up on :8009, nothing stopped or started)
   bash -n run_withinboot_repeat.sh                                  exit 0
   py_compile analyze_withinboot.py test_analyze_withinboot.py       exit 0
-  test_analyze_withinboot.py                                        exit 0, 22/22 PASS
-  run_withinboot_repeat.sh --dry-run (prod live, health 200)        exit 2, REFUSED by the quiet check
-  dry-run print path (throwaway copy, probe stubbed to 000)         exit 0, full sequence printed
-  the jq rewrite against A1.json                                    exit 0, normalized diff empty
-  diag_boot.sh --dry-run on the rewritten config                    exit 0, engine MATCHES, helper present
+  test_analyze_withinboot.py                                        exit 0, 42/42 PASS
+  --dry-run with prod live (health 200)                             exit 2, REFUSED by quiet check
+  --dry-run with the probe stubbed to 000                           exit 0, eight-send sequence printed
+  analyzer on records/TESTPREFAULT                                  6 sends, 6 shas, warm-to-warm DIVERGENT
+  analyzer on records/A1-r2 + baselines A1-r1/A1-r2                 A1-r1: first differing chunk 5 gpu 0,
+                                                                    groups/ngx/helper_pairs, 8 of 16 keys;
+                                                                    A1-r2: identical (same boot)
 
 NOT RUN
-No boot, no send, no stop. The window itself is the parent's to run, with prod stopped first.
+No boot, no send, no stop. The window is the parent's to run, with prod stopped first.

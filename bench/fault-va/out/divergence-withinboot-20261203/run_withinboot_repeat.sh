@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # run_withinboot_repeat.sh [--dry-run]
 #
-# THE DIVERGENCE LANE'S WITHIN-BOOT REPEAT - ONE pinned boot, FOUR identical sends, greedy temp 0.
+# THE DIVERGENCE LANE'S WITHIN-BOOT REPEAT - ONE pinned boot, EIGHT identical sends, greedy temp 0.
 # The unit of the open defect is the REQUEST, not the boot: records/TESTPREFAULT holds one boot,
 # four identical sends and three different warm replies (oracle review sections 3, 8, 9). This
 # window repeats exactly that on the pinned binary all 14 castagna legs measured, and prints the
-# per-chunk prefill counters that localise the first flip.
+# per-chunk prefill counters, the first-window logits and the spec trace that localise the flip.
+#
+# EIGHT sends, not four: the measured per-request flip rate at temp 0 is 1/8-2/8
+# (bench/fault-va/out/greedy-divergence-20261129), so three warm sends detect a 1/4 rate with
+# ~58% probability and seven detect it with ~87%. Warm sends cost 14-27 s each; the boot and the
+# single cold send dominate the window, so four driver calls add ~2 min to ~12.
 #
 # Basis: bench/fault-va/out/castagna-ab-window-2026-12-03/oracle-review-arms-divergence-map-2026-12-03.md
 # sections 4 (the divergence is measured in prefill), 8 (candidate order) and 9 (the experiment).
@@ -17,21 +22,27 @@
 # so "does the first decode step already differ" is answered without a text diff.
 #
 # usage: bash run_withinboot_repeat.sh [--dry-run]
-#   --dry-run  print the full command sequence (config rewrite, boot, identity reads, both driver
-#              calls, the analysis, the stop) and exit; nothing is created, cleared, started or
-#              stopped. The read-only probes DO run: the :8009 quiet check, the pin sha256, the
-#              strings check and the config/prompt digests - a dry run that could not pass them is
-#              not a rehearsal.
+#   --dry-run  print the full command sequence (trace clear, config rewrite, boot, identity reads,
+#              four driver calls, the analysis, the stop) and exit; nothing is created, cleared,
+#              started or stopped. The read-only probes DO run: the :8009 quiet check, the pin
+#              sha256, the strings check, the env-leak check and the config/prompt digests - a dry
+#              run that could not pass them is not a rehearsal.
 #
 # THE QUIET CHECK: this script refuses unless :8009 answers health code 000 (nothing listening).
 # The PARENT stops prod before invoking it; this script never stops or starts anything except
 # through diag_boot.sh and diag_stop.sh, each in its own invocation (the serving-lane rules).
 #
-# THE FOUR SENDS: ab9_driver.py:352 sets runs = 2 for kind=tg and :364 loops post() over them, so
-# one driver call sends exactly two identical bodies. Two calls therefore send four:
-#   run1 = send 1 (cold, full prefill) + send 2 (warm, cache restore)
-#   run2 = send 3 + send 4 (both warm against the same conversation cache)
-# The arms are DIV1/DIV2 only so the persisted texts name cleanly; the request body is identical.
+# THE EIGHT SENDS: ab9_driver.py:352 sets runs = 2 for kind=tg and :364 loops post() over them, so
+# one driver call sends exactly two identical bodies. Four calls therefore send eight:
+#   run1 = send 1 (cold, full prefill) + send 2 (warm)
+#   run2 = send 3 + send 4    run3 = send 5 + send 6    run4 = send 7 + send 8
+# The arms are DIV1..DIV4 only so the persisted texts name cleanly; the request body is identical.
+#
+# THE TRACE ARTIFACTS ARE CLEARED BEFORE THE BOOT: the engine opens STRATA_SPEC_TRACE with
+# fopen(tf, "a") (generate.cpp:21500), so a re-run of the same KEY would append a second boot's
+# rounds to the first boot's file and nothing would say so. The logits dumps are <path>.<n>,
+# overwritten from n=0 per process, and are removed for the same reason (a stale .N from a longer
+# previous boot would be mapped to a send it does not belong to).
 #
 # set -uo pipefail and NOT -e: a failed driver call skips the remaining sends but the analysis
 # still runs on whatever records exist, and the stop always runs.
@@ -66,9 +77,13 @@ SPEC_TRACE=$ABS_W/logs/$KEY-spectrace.txt
 FIRST_LOGITS=$ABS_W/logs/$KEY-firstlogits.txt
 ANALYZER=$W/analyze_withinboot.py
 PROGRESS=$W/window-progress.tsv
+# the cold-vs-cold baselines already on disk: same arm (A1), same pin, same prompt, same config.
+# A1-r1 was clean and A1-r2 dirty in the castagna window, so the pair brackets the defect.
+BASE_R1=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r1
+BASE_R2=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r2
 
 usage(){
-  sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say(){ echo "[$(date -Is)] $*"; }
@@ -87,6 +102,9 @@ done
 for f in "$ARM_CONFIG" "$DIAG_BOOT" "$DIAG_STOP" "$DRIVER" "$TEMPLATE" "$PROMPT" "$ANALYZER"; do
   [[ -f $f ]] || die "missing $f"
 done
+for d in "$BASE_R1" "$BASE_R2"; do
+  [[ -d $d ]] || die "missing baseline record dir $d (the cold-vs-cold comparator)"
+done
 [[ -x $PY ]] || die "missing python $PY"
 [[ $PORT == 8009 ]] || die "the engine serves on :8009 only; got PORT=$PORT"
 
@@ -94,6 +112,7 @@ want_template_sha=$(sha256sum "$TEMPLATE" | cut -d' ' -f1)
 want_prompt_sha=$(sha256sum "$PROMPT" | cut -d' ' -f1)
 [[ $want_prompt_sha == "$PROMPT_SHA256" ]] || die "prompt file digest $want_prompt_sha != $PROMPT_SHA256 ($PROMPT)"
 say "template sha256 $want_template_sha (temperature $(jq -r '.temperature' "$TEMPLATE"))"
+say "greedy from the request TEMPLATE (temperature $(jq -r '.temperature' "$TEMPLATE")); the config's .sampling.temperature is $(jq -r '.sampling.temperature' "$ARM_CONFIG") and is not what a request carries"
 say "prompt   $PROMPT ctx=$CTX sha256=$want_prompt_sha"
 
 # ---- 1. the quiet check: the parent has stopped prod, so nothing may answer on :8009.
@@ -126,27 +145,44 @@ for sym in STRATA_SPEC_TRACE STRATA_DUMP_FIRST_LOGITS; do
   fi
 done
 
+# ---- 4. env leak: child_env (serve/server.py) copies os.environ and then applies the config's
+# .env, so any STRATA_* variable this shell exports and the config does not name reaches the
+# engine. The launcher unsets only STRATA_DF_*/DFLASH_*/DUMP_*/WINDOW_*/PREFILL_HELPER. Warn; do
+# not refuse (a caller may know what it is doing), but never let it pass silently.
+leaks=()
+while IFS= read -r k; do
+  [[ -n $k ]] || continue
+  jq -e --arg k "$k" '.env | has($k)' "$ARM_CONFIG" >/dev/null 2>&1 || leaks+=("$k")
+done < <(compgen -e | grep -E '^STRATA_' || true)
+if ((${#leaks[@]})); then
+  say "WARNING: env leak - these STRATA_* vars are in this shell but NOT in the config, so they reach the engine: ${leaks[*]}"
+  say "WARNING: unset them before the boot unless they are intended (config-named keys are safe: cfg env is applied last)"
+else
+  say "env leak check: no STRATA_* variable in this shell is absent from the config"
+fi
+
 # ---- the dry run: print the whole sequence, then exit before the first side effect.
 if ((DRY)); then
-  say "DRY RUN: one boot $KEY, four identical sends, pin=$PIN sha=$WANT_SHA"
+  say "DRY RUN: one boot $KEY, EIGHT identical sends (DIV1..DIV4), pin=$PIN sha=$WANT_SHA"
   printf "DRY jq --arg log %q --arg cache %q --arg exe %q --arg spectrace %q --arg firstlogits %q '%s' %q > %q\n" \
     "$ELOG" "$CACHE" "$PIN/rpcw-hip/strata" "$SPEC_TRACE" "$FIRST_LOGITS" \
     '.log=$log | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache | .exe=$exe | .env.STRATA_SPEC_TRACE=$spectrace | .env.STRATA_DUMP_FIRST_LOGITS=$firstlogits' \
     "$ARM_CONFIG" "$BOOTCFG"
   printf 'DRY mkdir -p %q %q %q %q\n' "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$ABS_W/cache"
+  printf 'DRY rm -f %q %q   # the trace is opened O_APPEND; stale .N dumps would mis-map\n' "$SPEC_TRACE" "$FIRST_LOGITS.*"
   printf 'DRY DIAG_W=%s bash %s --dry-run %q %q %q %q\n' "$W" "$DIAG_BOOT" "$KEY" "$BOOTCFG" "$PIN" "$WANT_SHA"
   printf 'DRY DIAG_W=%s bash %s %q %q %q %q\n' "$W" "$DIAG_BOOT" "$KEY" "$BOOTCFG" "$PIN" "$WANT_SHA"
   printf 'DRY EPID=$(jq -r ".engine_pid // empty" %s); HLOG=$(jq -r ".helper_log // empty" %s)\n' "$S" "$S"
   printf 'DRY test "$(sha256sum /proc/$EPID/exe | cut -d" " -f1)" = %q   # abort via diag_stop on mismatch\n' "$WANT_SHA"
-  for pair in "DIV1 run1" "DIV2 run2"; do
+  for pair in "DIV1 run1" "DIV2 run2" "DIV3 run3" "DIV4 run4"; do
     set -- $pair
-    printf 'DRY %q %q --arm %q --leg %q --kind tg --ctx %q --max-tokens %q --prompt-file %q --prompt-sha256 %q --out %q --texts-dir %q --elog %q --hlog "$HLOG" --engine-pid "$EPID" --request-template %q | tee %q\n' \
+    printf 'DRY %q %q --arm %q --leg %q --kind tg --ctx %q --max-tokens %q --prompt-file %q --prompt-sha256 %q --out %q --texts-dir %q --elog %q --hlog "$HLOG" --engine-pid "$EPID" --request-template %q --request-template-sha256 %q | tee %q\n' \
       "$PY" "$DRIVER" "$1" "$SHAPE" "$CTX" "$MAXTOK" "$PROMPT" "$PROMPT_SHA256" \
-      "$W/records/$2" "$W/records/$2" "$ELOG" "$TEMPLATE" "$ABS_W/logs/$KEY-$2-driver.log"
+      "$W/records/$2" "$W/records/$2" "$ELOG" "$TEMPLATE" "$want_template_sha" "$ABS_W/logs/$KEY-$2-driver.log"
   done
-  printf 'DRY %q %q --elog %q --run %q --run %q --spec-trace %q --first-logits %q | tee %q\n' \
-    "$PY" "$ANALYZER" "$ELOG" "$W/records/run1" "$W/records/run2" "$SPEC_TRACE" "$FIRST_LOGITS" \
-    "$ABS_W/logs/$KEY-analysis.txt"
+  printf 'DRY %q %q --elog %q --run %q --run %q --run %q --run %q --spec-trace %q --first-logits %q --baseline-run %q --baseline-run %q | tee %q\n' \
+    "$PY" "$ANALYZER" "$ELOG" "$W/records/run1" "$W/records/run2" "$W/records/run3" "$W/records/run4" \
+    "$SPEC_TRACE" "$FIRST_LOGITS" "$BASE_R1" "$BASE_R2" "$ABS_W/logs/$KEY-analysis.txt"
   printf 'DRY bash %s %q\n' "$DIAG_STOP" "$KEY"
   say "DRY RUN complete: nothing was created, cleared, started or stopped"
   exit 0
@@ -154,13 +190,20 @@ fi
 
 # ---- real run ------------------------------------------------------------------------------
 mkdir -p "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$ABS_W/cache"
+# C4: the spec trace is opened with fopen(tf, "a") (generate.cpp:21500), so a re-run of the same
+# KEY would append a second boot's rounds to the first boot's file. The logits dumps are
+# <path>.<n> and are rewritten from n=0 per process, but a stale higher .N from a longer previous
+# boot would be mapped to a send it does not belong to. Both are cleared here, before the boot.
+rm -f "$SPEC_TRACE" "$FIRST_LOGITS".*
+say "cleared trace artifacts: $SPEC_TRACE $FIRST_LOGITS.*"
+step traces 0 "cleared"
 [[ -f $PROGRESS ]] || printf 'ts\tstep\trc\tnotes\n' > "$PROGRESS"
 step(){ printf '%s\t%s\t%s\t%s\n' "$(date -Is)" "$1" "$2" "$3" >> "$PROGRESS"; }
 
 rc_all=0
 say "window start: key=$KEY pin=$PIN sha=$WANT_SHA shape=$SHAPE max_tokens=$MAXTOK"
 
-# --- 4. the boot config: A1.json with .log, the cache dir, .exe and the two env keys changed.
+# --- 5. the boot config: A1.json with .log, the cache dir, .exe and the two env keys changed.
 if jq --arg log "$ELOG" --arg cache "$CACHE" --arg exe "$PIN/rpcw-hip/strata" \
       --arg spectrace "$SPEC_TRACE" --arg firstlogits "$FIRST_LOGITS" \
       '.log=$log
@@ -188,7 +231,7 @@ else
   die "$BOOTCFG does not carry the required rewrite"
 fi
 
-# --- 5. the boot (its own invocation). diag_boot refuses a pin without the helper, clears the
+# --- 6. the boot (its own invocation). diag_boot refuses a pin without the helper, clears the
 #        cache dir's .sess files, starts the sampler, waits for health and asserts the engine sha.
 DIAG_W=$W bash "$DIAG_BOOT" "$KEY" "$BOOTCFG" "$PIN" "$WANT_SHA"
 boot_rc=$?
@@ -200,7 +243,7 @@ if ((boot_rc != 0)); then
   exit 1
 fi
 
-# --- 6. identity after the boot: pid and helper log from the supervisor state file, engine sha
+# --- 7. identity after the boot: pid and helper log from the supervisor state file, engine sha
 #        from /proc/<pid>/exe. A mismatch is not measured data; stop and leave.
 EPID=$(jq -r '.engine_pid // empty' "$S" 2>/dev/null)
 HLOG=$(jq -r '.helper_log // empty' "$S" 2>/dev/null)
@@ -226,7 +269,9 @@ fi
 say "identity: engine_pid=$EPID sha256=$GOT helper_log=$HLOG"
 step identity 0 "engine_pid=$EPID"
 
-# --- 7. the four sends: two driver calls, two identical bodies each (ab9_driver.py:352,364).
+# --- 8. the eight sends: four driver calls, two identical bodies each (ab9_driver.py:352,364).
+#        Send 1 of run1 is the cold one; sends 2-8 are warm. The arms DIV1..DIV4 differ only in
+#        the name the persisted texts carry; the request body is identical.
 run_driver(){  # run_driver ARM RUNNAME
   local arm=$1 run=$2 out="$W/records/$2" log="$ABS_W/logs/$KEY-$2-driver.log" rc
   say "sends for $run (arm $arm): two identical bodies, kind=tg"
@@ -235,36 +280,40 @@ run_driver(){  # run_driver ARM RUNNAME
     --prompt-file "$PROMPT" --prompt-sha256 "$PROMPT_SHA256" \
     --out "$out" --texts-dir "$out" \
     --elog "$ELOG" --hlog "$HLOG" --engine-pid "$EPID" \
-    --request-template "$TEMPLATE" 2>&1 | tee "$log"
+    --request-template "$TEMPLATE" --request-template-sha256 "$want_template_sha" 2>&1 | tee "$log"
   rc=${PIPESTATUS[0]}
   return "$rc"
 }
 
 sends_ok=0
-run_driver DIV1 run1
-r1=$?
-step run1 "$r1" "DIV1"
-if ((r1 == 0)); then
-  run_driver DIV2 run2
-  r2=$?
-  step run2 "$r2" "DIV2"
-  ((r2 == 0)) && sends_ok=1
-  ((r2 == 0)) || say "driver run2 returned $r2; the analysis still runs on what exists"
-else
-  say "driver run1 returned $r1; run2 skipped, the analysis still runs on what exists"
-  step run2 SKIP "run1 failed"
-fi
+sends_attempted=0
+for i in 1 2 3 4; do
+  run_driver "DIV$i" "run$i"
+  rc=$?
+  step "run$i" "$rc" "DIV$i"
+  sends_attempted=$((sends_attempted + 1))
+  if ((rc != 0)); then
+    say "driver run$i returned $rc; remaining calls skipped, the analysis still runs on what exists"
+    for j in $(seq $((i + 1)) 4); do step "run$j" SKIP "run$i failed"; done
+    break
+  fi
+  if ((i == 4)); then sends_ok=1; fi
+done
+say "sends attempted: $sends_attempted of 4 driver calls (8 requests)"
 
-# --- 8. the analysis: the primary detector (per-chunk prefill counters) and the sha grouping.
+# --- 9. the analysis: the primary detector (per-chunk prefill counters) and the sha grouping.
 #        Always runs, even after a failed send, so a partial window still yields its evidence.
 "$PY" "$ANALYZER" \
-  --elog "$ELOG" --run "$W/records/run1" --run "$W/records/run2" \
-  --spec-trace "$SPEC_TRACE" --first-logits "$FIRST_LOGITS" 2>&1 | tee "$ABS_W/logs/$KEY-analysis.txt"
+  --elog "$ELOG" \
+  --run "$W/records/run1" --run "$W/records/run2" --run "$W/records/run3" --run "$W/records/run4" \
+  --spec-trace "$SPEC_TRACE" --first-logits "$FIRST_LOGITS" \
+  --baseline-run "$BASE_R1" --baseline-run "$BASE_R2" \
+  2>&1 | tee "$ABS_W/logs/$KEY-analysis.txt"
 arc=${PIPESTATUS[0]}
 step analysis "$arc" "see $ABS_W/logs/$KEY-analysis.txt"
 ((arc == 0)) || rc_all=1
 
-# --- 9. the stop (its own invocation): sampler stop file -> stop-all.sh -> check-quiet.sh.
+# --- 10. the stop (its own invocation): sampler stop file -> stop-all.sh -> check-quiet.sh.
 bash "$DIAG_STOP" "$KEY"
 s_rc=$?
 step stop "$s_rc" "diag_stop"
@@ -272,7 +321,7 @@ step stop "$s_rc" "diag_stop"
 
 ((sends_ok == 1)) || rc_all=1
 if ((rc_all == 0)); then
-  say "window complete: boot + four sends + analysis + stop, all clean"
+  say "window complete: boot + eight sends + analysis + stop, all clean"
 else
   say "window finished with failures; rows in $PROGRESS"
 fi
