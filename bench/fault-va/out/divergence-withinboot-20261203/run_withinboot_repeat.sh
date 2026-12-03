@@ -54,6 +54,7 @@ cd "$ROOT" || exit 1
 W=bench/fault-va/out/divergence-withinboot-20261203
 ABS_W=/mnt/srcds/Strata/$W
 PIN=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1
+EXE=$PIN/rpcw-hip/strata
 WANT_SHA=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
 ARM_CONFIG=bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A1.json
 DIAG=bench/fault-va/out/diagnostic-2026-11-28
@@ -190,6 +191,10 @@ fi
 
 # ---- real run ------------------------------------------------------------------------------
 mkdir -p "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$ABS_W/cache"
+# the progress file and its writer come FIRST: every later step() call appends to it, including
+# the trace clear below (a function is only callable after its definition has been read).
+[[ -f $PROGRESS ]] || printf 'ts\tstep\trc\tnotes\n' > "$PROGRESS"
+step(){ printf '%s\t%s\t%s\t%s\n' "$(date -Is)" "$1" "$2" "$3" >> "$PROGRESS"; }
 # C4: the spec trace is opened with fopen(tf, "a") (generate.cpp:21500), so a re-run of the same
 # KEY would append a second boot's rounds to the first boot's file. The logits dumps are
 # <path>.<n> and are rewritten from n=0 per process, but a stale higher .N from a longer previous
@@ -197,14 +202,12 @@ mkdir -p "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$ABS_W/cache"
 rm -f "$SPEC_TRACE" "$FIRST_LOGITS".*
 say "cleared trace artifacts: $SPEC_TRACE $FIRST_LOGITS.*"
 step traces 0 "cleared"
-[[ -f $PROGRESS ]] || printf 'ts\tstep\trc\tnotes\n' > "$PROGRESS"
-step(){ printf '%s\t%s\t%s\t%s\n' "$(date -Is)" "$1" "$2" "$3" >> "$PROGRESS"; }
 
 rc_all=0
 say "window start: key=$KEY pin=$PIN sha=$WANT_SHA shape=$SHAPE max_tokens=$MAXTOK"
 
 # --- 5. the boot config: A1.json with .log, the cache dir, .exe and the two env keys changed.
-if jq --arg log "$ELOG" --arg cache "$CACHE" --arg exe "$PIN/rpcw-hip/strata" \
+if jq --arg log "$ELOG" --arg cache "$CACHE" --arg exe "$EXE" \
       --arg spectrace "$SPEC_TRACE" --arg firstlogits "$FIRST_LOGITS" \
       '.log=$log
        | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache
@@ -218,12 +221,12 @@ else
   die "could not write $BOOTCFG from $ARM_CONFIG"
 fi
 # the boot config proof: nothing else moved (PREFILL_TIMING is the primary detector and stays 1)
-if jq -e --arg cache "$CACHE" --arg exe "$PIN/rpcw-hip/strata" --arg log "$ELOG" '
+if jq -e --arg cache "$CACHE" --arg exe "$EXE" --arg log "$ELOG" '
       (.env.STRATA_PREFILL_TIMING == "1")
       and (.env.STRATA_SPEC_TRACE != null) and (.env.STRATA_DUMP_FIRST_LOGITS != null)
       and (.exe == $exe) and (.log == $log)
       and (.args[(.args|index("--conversation-cache-dir"))+1] == $cache)' "$BOOTCFG" >/dev/null; then
-  say "boot config $BOOTCFG: log=$ELOG cache=$CACHE exe=$exe"
+  say "boot config $BOOTCFG: log=$ELOG cache=$CACHE exe=$EXE"
   say "boot config env: PREFILL_TIMING=$(jq -r '.env.STRATA_PREFILL_TIMING' "$BOOTCFG") SPEC_TRACE=$(jq -r '.env.STRATA_SPEC_TRACE' "$BOOTCFG") FIRST_LOGITS=$(jq -r '.env.STRATA_DUMP_FIRST_LOGITS' "$BOOTCFG")"
   step config 0 "ok"
 else

@@ -72,3 +72,16 @@ VALIDATION (CPU only; prod stayed up on :8009, nothing stopped or started)
 
 NOT RUN
 No boot, no send, no stop. The window is the parent's to run, with prod stopped first.
+
+FIX 2026-12-03 (harness v2 aborted before the boot; two live-path defects)
+  1. 'step: command not found' at the trace clear. The progress file init and the step() function
+     definition sat BELOW the first step call (a function is only callable after its definition is
+     read). Moved both above the mkdir/rm -f block; the tsv header is written before any append.
+  2. 'exe: unbound variable' at the config proof line: the say line used $exe, a jq --arg name,
+     never a shell variable. Added EXE=$PIN/rpcw-hip/strata to the constants and used it in both
+     jq --arg exe and the say.
+  Validation: bash -n exit 0; a CPU-only rehearsal of the LIVE path (externals stubbed, W moved to
+  /tmp) ran end to end, exit 0, all ten steps in window-progress.tsv, no 'command not found' and
+  no 'unbound variable'; the real --dry-run with prod down printed 13 DRY lines, DIV1..DIV4, exit 0;
+  the stubbed-000 variant the same with the env-leak warning; the analyzer self-test still 42/42.
+
