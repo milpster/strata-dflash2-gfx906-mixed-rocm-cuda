@@ -127,9 +127,11 @@ say(){ echo "[$(date -Is)] $*"; }
 die(){ echo "REFUSING: $*" >&2; exit 2; }
 
 DRY=0
+GATE=0
 while (($#)); do
   case "$1" in
     --dry-run) DRY=1; shift ;;
+    --gate) GATE=1; shift ;;
     --arm-config)
       (($# >= 2)) || die "--arm-config needs a path"
       ARM_CONFIG=$2; ARM_CONFIG_GIVEN=1; shift 2 ;;
@@ -141,9 +143,23 @@ while (($#)); do
     --key=*)
       KEY=${1#*=}; KEY_GIVEN=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) die "unknown argument '$1' (this runner knows --dry-run, --arm-config PATH and --key NAME)" ;;
+    *) die "unknown argument '$1' (this runner knows --dry-run, --arm-config PATH, --key NAME and --gate)" ;;
   esac
 done
+
+# ---- --gate: the oracle's gate-leg window (B0/F1/F2 x 2 legs, SIX boots) -------------------
+# It is a different experiment from this runner's (eight identical sends in one boot), so it
+# lives in its own script and this flag only hands over. With no --gate nothing below changes,
+# so the default invocation is byte-identical; --dry-run is passed through so the six-leg
+# rehearsal is one command.
+if ((GATE)); then
+  gate_args=()
+  ((DRY)) && gate_args+=(--dry-run)
+  # STRATA_GATE_SCRIPT is a TEST SEAM only: the CPU self-test points it at a copy whose quiet
+  # check is stubbed, because prod is live on :8009 in the lane the test runs in. Unset, this is
+  # exactly "$W/gate_legs.sh" and the behaviour is unchanged.
+  exec bash "${STRATA_GATE_SCRIPT:-$W/gate_legs.sh}" "${gate_args[@]}"
+fi
 
 # ---- the keyed paths. With --key every artifact of this boot moves under the name; with no
 #      flag the assignments above stand unchanged, so the default invocation is byte-identical.

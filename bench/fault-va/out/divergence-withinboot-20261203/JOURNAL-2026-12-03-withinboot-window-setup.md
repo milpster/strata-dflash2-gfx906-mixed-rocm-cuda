@@ -611,3 +611,42 @@ Handover mechanics for the in-flight fixer run (remote): it completes its curren
 remote model (the stdout-capture fix is mid-flight and precision-critical); the fixer
 continuation rides prod from its next task onward.
 
+
+## 2026-12-03 late: gate-leg window prepared (B0/F1/F2 x 2 legs) + the stdout fix
+
+New files, all in bench/fault-va/out/divergence-withinboot-20261203/ (dir is git-ignored; add -f):
+  configs/F1-adapt100000.json   A1.json + ["--adapt-every","100000"], .env byte-identical to A1
+  patch_trial_engine_stdout.py  builds a TRIAL serve tree whose stdout readers tee the engine stdout
+  gate_legs.sh                  the six-boot window (B0/F1/F2 x L1/L2), dry-run, guards
+  gate_leg_metrics.py           per-leg gen_tps/ttft/sha + 4 memory fields from record + elog slice
+  gate_summarize.py             gate table, per-arm repeat equality, F1 verdict vs B0, F2 cost bound
+  test_gate_legs.py             56 CPU checks; test_engine_stdout_tee.py 12 CPU checks
+run_withinboot_repeat.sh: +--gate dispatch only; default path verified byte-identical by diff.
+
+STDOUT FIX - where it actually is, and what it does not buy:
+  the loss is NOT in the launcher. serve/server.py starts the engine with
+  popen(..., stdout=PIPE, stderr=log) (v0215/serve/server.py:1302-1304): stderr already lands in
+  the boot config .log, stdout is a pipe that _pump drains and drops. No shell redirect can reach
+  that fd. Fix: patch a COPY of the pinned serve tree (prod v0215 read only, sha asserted before
+  and after: b6463e7b unchanged) adding engine_stdout_tee() called from BOTH readers
+  (_ready_pump and _pump), appending to $STRATA_ENGINE_STDOUT_LOG. Booted via
+  STRATA_PROD_WORK=<trial tree>. Equivalent of '>> $ELOG 2>&1' for the engine's stdout.
+  LIMIT (contradicts the addendum's premise): the ROUTE_STATS/VERIFY_PROFILE summary the oracle
+  wanted (generate.cpp:26053-26089, "window cost (ms/round)", "accepted per round", "adaptive
+  tier") is OUTSIDE the serve block (generate.cpp:12037-24544, which ends in return 0). It is
+  one-shot-path output and does not exist on --serve at any redirect, so the gate legs do NOT set
+  STRATA_ROUTE_STATS (that would be an inert knob, the FIT17 lesson). What the tee does deliver:
+  the serve path's stdout protocol and state lines (READY/INFO/RESUME/REUSED/SAVED/RESTORED/
+  DCACHE), which no captured elog has ever held. Per-leg proof line: grep -acE '^(READY|INFO )'.
+
+REGIME (taken from the castagna window, not invented): one boot per leg, own key, own
+conversation-cache dir cleared by diag_boot, so every leg's request 0 is a true cold prefill.
+Six boots total, keys B0-L1 B0-L2 F1-L1 F1-L2 F2-L1 F2-L2. One driver call per leg (two bodies).
+Metric = request-0 gen tps from the elog; ttft = read_ms + gen_ms/generated (an estimate, labelled).
+
+GATE MACHINERY VALIDATED AGAINST KNOWN GROUND TRUTH: gate_summarize.py run on the historical
+castagna records reproduces the published table exactly - A0 32.90 gen_tps (32.7/33.1), A1 32.50
+(-1.22%), sha clause FAIL. That is the check that the numbers mean the same thing as before.
+
+GUARDS KEPT: env dead-key strings guard per arm (FIT17 lesson) AND a new args guard proving each
+arm's .args is the basis plus exactly its one declared pair. No dump, no trace, no FIT17 build.
