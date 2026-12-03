@@ -1,0 +1,2 @@
+=== /proc/3731178/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A6.json (2026-12-03T06:13:01+01:00)
+STRATA_HIP_SWIGLU_FUSED=1 PRESENT

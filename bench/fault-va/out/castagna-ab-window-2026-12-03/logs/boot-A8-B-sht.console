@@ -1,0 +1,71 @@
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062320-56646.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062320-56646-helper.log
+mixed-pair: generation 1: helper, server exited; restart/refill in 2s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062326-61449.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062326-61449-helper.log
+mixed-pair: generation 2: helper, server exited; restart/refill in 4s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062333-66994.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062333-66994-helper.log
+mixed-pair: generation 3: helper, server exited; restart/refill in 8s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062344-75097.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062344-75097-helper.log
+mixed-pair: generation 4: helper, server exited; restart/refill in 16s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062403-89084.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062403-89084-helper.log
+mixed-pair: generation 5: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062437-113360.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062437-113360-helper.log
+mixed-pair: generation 6: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062510-137609.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062510-137609-helper.log
+mixed-pair: generation 7: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062543-161896.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062543-161896-helper.log
+mixed-pair: generation 8: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062616-186156.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062616-186156-helper.log
+mixed-pair: generation 9: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062649-210822.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062649-210822-helper.log
+mixed-pair: generation 10: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062722-235456.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062722-235456-helper.log
+mixed-pair: generation 11: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062755-259730.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062755-259730-helper.log
+mixed-pair: generation 12: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062828-283995.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062828-283995-helper.log
+mixed-pair: generation 13: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062902-308243.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062902-308243-helper.log
+mixed-pair: generation 14: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062935-332507.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-062935-332507-helper.log
+mixed-pair: generation 15: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063008-356770.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063008-356770-helper.log
+mixed-pair: generation 16: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063041-381043.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063041-381043-helper.log
+mixed-pair: generation 17: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063114-405424.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063114-405424-helper.log
+mixed-pair: generation 18: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063147-430298.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063147-430298-helper.log
+mixed-pair: generation 19: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063220-454612.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063220-454612-helper.log
+mixed-pair: generation 20: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063253-478866.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063253-478866-helper.log
+mixed-pair: generation 21: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063327-503128.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063327-503128-helper.log
+mixed-pair: generation 22: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063400-527406.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063400-527406-helper.log
+mixed-pair: generation 23: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063433-551673.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063433-551673-helper.log
+mixed-pair: generation 24: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063506-575936.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063506-575936-helper.log
+mixed-pair: generation 25: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063539-600202.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063539-600202-helper.log
+mixed-pair: generation 26: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063612-625109.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063612-625109-helper.log
+mixed-pair: generation 27: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063645-649507.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063645-649507-helper.log
+mixed-pair: generation 28: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063718-673776.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063718-673776-helper.log
+mixed-pair: generation 29: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063752-698041.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063752-698041-helper.log
+mixed-pair: generation 30: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063825-722323.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063825-722323-helper.log
+mixed-pair: generation 31: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063858-746569.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063858-746569-helper.log
+mixed-pair: generation 32: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063931-770857.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-063931-770857-helper.log
+mixed-pair: generation 33: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-064004-795102.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-064004-795102-helper.log
+mixed-pair: generation 34: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-064037-819852.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-064037-819852-helper.log
+mixed-pair: generation 35: helper, server exited; restart/refill in 30s
+Starting mixed backend on 127.0.0.1:8009 (trial lane); log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-064158-882169.log; helper: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-064158-882169-helper.log

@@ -1,0 +1,15 @@
+=== DRY RUN A1-r2 (nothing is created, cleared, sampled or started)
+key            A1-r2
+config         /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A1-r2.json
+config_sha256  54417be2c51bd3c12d3592765cc49bc91a7851bcf57eec0119ef48dc8147d3bd
+engine_binary  /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata
+engine_sha256  28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (MATCHES want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+bin_dir        /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1
+helper         slots 4600 reserve 0 MiB fill 7500 MiB (fill from DIAG_FILL_MIB=<unset, default 7500> in this shell)
+target         :8009 (port guard: 8009 only), sockets run/trial-spill40.sock run/trial-spill40-2.sock
+work_dir       /mnt/srcds/Strata/v0215 (STRATA_PROD_WORK override: <unset>)
+cache_dir      /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A1
+boot_env       <none>
+logs           bench/fault-va/out/castagna-ab-window-2026-12-03/logs/boot-A1-r2.env, bench/fault-va/out/castagna-ab-window-2026-12-03/logs/boot-A1-r2.console
+samples        bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A1-r2.jsonl
+records        bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r2

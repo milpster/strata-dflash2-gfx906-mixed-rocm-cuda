@@ -1,0 +1,83 @@
+{
+ "arm": "TESTREPLICA",
+ "leg": "tg120k",
+ "kind": "tg",
+ "ctx": 663838,
+ "max_tokens": 1024,
+ "ts": 1796267680.477,
+ "walls": [
+  453.039,
+  27.696
+ ],
+ "wall_s": 480.743,
+ "content_from": "content",
+ "prompt_bytes": 663838,
+ "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 453.039,
+   "content_from": "content",
+   "response_sha256": "14f947cea7191ca0c97781d6919d64e732174a054fc23c003530363d09d0a85d",
+   "elog_start": 144898,
+   "elog_end": 148548,
+   "hlog_start": 1784,
+   "hlog_end": 1784,
+   "model": "ud-iq3_xxs"
+  },
+  {
+   "index": 1,
+   "wall_s": 27.696,
+   "content_from": "content",
+   "response_sha256": "d1b0a0a958458161e6c0e82f10e2534e5487d05c753a189770b922204197f064",
+   "elog_start": 148548,
+   "elog_end": 150035,
+   "hlog_start": 1784,
+   "hlog_end": 1784,
+   "model": "ud-iq3_xxs"
+  }
+ ],
+ "sha256": "d1b0a0a958458161e6c0e82f10e2534e5487d05c753a189770b922204197f064",
+ "elog": "bench/fault-va/out/castagna-ab-window-2026-12-03/logs/TEST-REPLICA-engine.log",
+ "elog_start": 144898,
+ "elog_end": 150035,
+ "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-040504-2279406-helper.log",
+ "hlog_start": 1784,
+ "hlog_end": 1784,
+ "mem": {
+  "engine_pid": 2280917,
+  "cached_start_mib": 13170,
+  "cached_end_mib": 1685,
+  "max_rss_mib": 41304,
+  "min_avail_mib": 13162,
+  "max_swap_used_mib": 4482,
+  "max_vram_mib": {
+   "card3": 16207,
+   "card4": 388,
+   "card2": 16270,
+   "nvidia0": 7787
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/fsclamp-ref-pin-20261203/rpcw-hip/strata",
+ "engine_sha256": "4b8251e9e06334a8e2dc8ab78453449a4820dccd1a4d13efe4faf19100233d41",
+ "engine_identity_reason": null,
+ "request": {
+  "template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json",
+  "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd",
+  "settings": {
+   "enable_thinking": false,
+   "reasoning_effort": "low",
+   "stream": false,
+   "temperature": 0,
+   "messages": [
+    {
+     "role": "user",
+     "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"
+    }
+   ],
+   "max_tokens": 1024
+  },
+  "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178",
+  "url": "http://127.0.0.1:8009/v1/chat/completions"
+ }
+}

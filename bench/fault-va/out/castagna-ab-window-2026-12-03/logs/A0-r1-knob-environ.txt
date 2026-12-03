@@ -1,0 +1,2 @@
+=== /proc/31796/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A0.json (2026-12-03T04:50:10+01:00)
+<none: this arm adds no env key (the release geometry is the baseline)>

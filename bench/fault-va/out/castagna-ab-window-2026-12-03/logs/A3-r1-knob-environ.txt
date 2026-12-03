@@ -1,0 +1,2 @@
+=== /proc/885783/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A3.json (2026-12-03T05:09:17+01:00)
+STRATA_NATIVE_MOE_GRID_STRIDE=1 PRESENT

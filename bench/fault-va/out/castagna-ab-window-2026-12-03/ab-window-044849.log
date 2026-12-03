@@ -1,0 +1,639 @@
+[2026-12-03T04:48:49+01:00] template sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd (temperature 0)
+[2026-12-03T04:48:49+01:00] prompt   bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/tg120k.ctx663838.bin ctx=663838 sha256=c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36
+[2026-12-03T04:48:50+01:00] window start: rounds=2 arms='A0 A1 A2 A3 A4 A5 A6' shape=tg120k max_tokens=1024 pin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+
+[2026-12-03T04:48:50+01:00] === round 1 arm A0 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A0-r1-engine.log)
+[2026-12-03T04:48:50+01:00] boot A0-r1
+[2026-12-03T04:48:50+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A0
+boot_key=A0-r1
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A0-r1.json
+config_sha256=201a7409d38523aafb9e16078fb38d58bf2a34460b7ae1e7d7ab24aeff8a4a0b
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=4.13 7.43 5.43 1/1710 29556
+mem_available_mib=55048
+gen_before=1
+[2026-12-03T04:48:50+01:00] sampler pid 29561 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A0-r1.jsonl
+[2026-12-03T04:48:50+01:00] launcher pid 29563
+[2026-12-03T04:50:10+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T04:50:10+01:00] engine_pid=31796 helper_pid=29579 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A0-r1 identity 2026-12-03T04:50:10+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-044850-29569-helper.log
+--- knob proof from /proc/31796/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T04:50:10+01:00] healthy after ~10s on :8009
+[2026-12-03T04:50:10+01:00] engine_pid=31796 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-044850-29569-helper.log
+=== /proc/31796/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A0.json (2026-12-03T04:50:10+01:00)
+<none: this arm adds no env key (the release geometry is the baseline)>
+{"arm": "A0", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796270088.267, "walls": [251.107, 26.661], "wall_s": 277.772, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 251.107, "content_from": "content", "response_sha256": "0ea5d1a684a4997ca22270c56932f23db0c8ac071636fee61609534330d24918", "elog_start": 53495, "elog_end": 73379, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 26.661, "content_from": "content", "response_sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog_start": 73379, "elog_end": 75396, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A0-r1-engine.log", "elog_start": 53495, "elog_end": 75396, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-044850-29569-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 31796, "cached_start_mib": 10426, "cached_end_mib": 2699, "max_rss_mib": 36617, "min_avail_mib": 13812, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15615, "card4": 388, "card2": 16086, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T04:54:48+01:00] leg A0-r1 exit 0 wall_s=277.772
+stop-all.sh: line 51: /proc/296613/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/296614/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T04:55:12+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T04:55:13+01:00] === round 1 arm A1 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A1-r1-engine.log)
+[2026-12-03T04:55:13+01:00] boot A1-r1
+[2026-12-03T04:55:13+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A1
+boot_key=A1-r1
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A1-r1.json
+config_sha256=ec055c3116e89d242159b29b33801277a6032bb4ca131930f7ac552ddec6799d
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=6.51 7.40 6.08 1/1707 315627
+mem_available_mib=55155
+gen_before=1
+[2026-12-03T04:55:13+01:00] sampler pid 315632 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A1-r1.jsonl
+[2026-12-03T04:55:13+01:00] launcher pid 315634
+[2026-12-03T04:56:23+01:00] healthy after ~80s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T04:56:23+01:00] engine_pid=317850 helper_pid=315647 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A1-r1 identity 2026-12-03T04:56:23+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-045513-315640-helper.log
+--- knob proof from /proc/317850/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T04:56:23+01:00] healthy after ~10s on :8009
+[2026-12-03T04:56:23+01:00] engine_pid=317850 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-045513-315640-helper.log
+=== /proc/317850/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A1.json (2026-12-03T04:56:23+01:00)
+STRATA_NATIVE_MOE_LPR=1 PRESENT
+{"arm": "A1", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796270460.861, "walls": [250.122, 26.665], "wall_s": 276.792, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 250.122, "content_from": "content", "response_sha256": "0ea5d1a684a4997ca22270c56932f23db0c8ac071636fee61609534330d24918", "elog_start": 53555, "elog_end": 73514, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 26.665, "content_from": "content", "response_sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog_start": 73514, "elog_end": 75531, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A1-r1-engine.log", "elog_start": 53555, "elog_end": 75531, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-045513-315640-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 317850, "cached_start_mib": 10132, "cached_end_mib": 1073, "max_rss_mib": 36623, "min_avail_mib": 14552, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15613, "card4": 388, "card2": 16085, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T05:01:00+01:00] leg A1-r1 exit 0 wall_s=276.792
+stop-all: launcher/engine/helper/wrapper sweep (patterns live in this file)
+stop-all: orphaned chat MCP servers (docling, markitdown, pandoc)
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T05:01:25+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T05:01:26+01:00] === round 1 arm A2 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A2-r1-engine.log)
+[2026-12-03T05:01:26+01:00] boot A2-r1
+[2026-12-03T05:01:26+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A2
+boot_key=A2-r1
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A2-r1.json
+config_sha256=d6ef26c20734ed69428028c7dff00aaaa1f4ffc8aab5b0d1c742f39b1a7451e2
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=4.96 7.56 6.67 1/1718 593242
+mem_available_mib=55666
+gen_before=1
+[2026-12-03T05:01:26+01:00] sampler pid 593247 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A2-r1.jsonl
+[2026-12-03T05:01:26+01:00] launcher pid 593249
+[2026-12-03T05:02:46+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T05:02:46+01:00] engine_pid=595471 helper_pid=593262 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A2-r1 identity 2026-12-03T05:02:46+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-050126-593255-helper.log
+--- knob proof from /proc/595471/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T05:02:46+01:00] healthy after ~10s on :8009
+[2026-12-03T05:02:46+01:00] engine_pid=595471 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-050126-593255-helper.log
+=== /proc/595471/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A2.json (2026-12-03T05:02:46+01:00)
+STRATA_NATIVE_MOE_RG=4 PRESENT
+{"arm": "A2", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796270850.758, "walls": [257.922, 25.759], "wall_s": 283.687, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 257.922, "content_from": "content", "response_sha256": "ae02a187ec7da1c85769181e9d5991ec3cd875d5139d8ca1e7578888ab74ac11", "elog_start": 53551, "elog_end": 73510, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 25.759, "content_from": "content", "response_sha256": "7a1ebec45840dc45374df7b80ed03832a4392084888ba938c506c55cb49b5e56", "elog_start": 73510, "elog_end": 76604, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "7a1ebec45840dc45374df7b80ed03832a4392084888ba938c506c55cb49b5e56", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A2-r1-engine.log", "elog_start": 53551, "elog_end": 76604, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-050126-593255-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 595471, "cached_start_mib": 15523, "cached_end_mib": 983, "max_rss_mib": 36538, "min_avail_mib": 14993, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T05:07:30+01:00] leg A2-r1 exit 0 wall_s=283.687
+stop-all.sh: line 51: /proc/864865/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/864866/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T05:07:56+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T05:07:57+01:00] === round 1 arm A3 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A3-r1-engine.log)
+[2026-12-03T05:07:57+01:00] boot A3-r1
+[2026-12-03T05:07:57+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A3
+boot_key=A3-r1
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A3-r1.json
+config_sha256=1c6567718a0fd42148c40822fa73b16fba3bddcad8c517908231c9f7443b5197
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=9.08 9.04 7.52 1/1714 884263
+mem_available_mib=55798
+gen_before=1
+[2026-12-03T05:07:57+01:00] sampler pid 884268 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A3-r1.jsonl
+[2026-12-03T05:07:57+01:00] launcher pid 884270
+[2026-12-03T05:09:17+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T05:09:17+01:00] engine_pid=885783 helper_pid=884283 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A3-r1 identity 2026-12-03T05:09:17+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-050757-884276-helper.log
+--- knob proof from /proc/885783/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T05:09:17+01:00] healthy after ~10s on :8009
+[2026-12-03T05:09:17+01:00] engine_pid=885783 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-050757-884276-helper.log
+=== /proc/885783/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A3.json (2026-12-03T05:09:17+01:00)
+STRATA_NATIVE_MOE_GRID_STRIDE=1 PRESENT
+{"arm": "A3", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796271232.309, "walls": [250.656, 23.743], "wall_s": 274.405, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 250.656, "content_from": "content", "response_sha256": "4ed076ab2585a90d83f1c006a647d9b6257ea63cf75755e87e4616e616ad4037", "elog_start": 42864, "elog_end": 62818, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 23.743, "content_from": "content", "response_sha256": "a45fb08e82bfb7fc00d3ed9a91fb656e9fd1af1b419968f33e143773ddafe1c7", "elog_start": 62818, "elog_end": 64835, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "a45fb08e82bfb7fc00d3ed9a91fb656e9fd1af1b419968f33e143773ddafe1c7", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A3-r1-engine.log", "elog_start": 42864, "elog_end": 64835, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-050757-884276-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 885783, "cached_start_mib": 15464, "cached_end_mib": 1092, "max_rss_mib": 36532, "min_avail_mib": 14988, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T05:13:52+01:00] leg A3-r1 exit 0 wall_s=274.405
+stop-all.sh: line 51: /proc/1148469/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1148470/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T05:14:17+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T05:14:18+01:00] === round 1 arm A4 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A4-r1-engine.log)
+[2026-12-03T05:14:18+01:00] boot A4-r1
+[2026-12-03T05:14:18+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A4
+boot_key=A4-r1
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A4-r1.json
+config_sha256=64e517f51ee5665757e260e9b9b4b0b203386b7e2717ed592c3e0eb6e1b9bcea
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=5.42 7.95 7.59 1/1707 1167824
+mem_available_mib=55794
+gen_before=1
+[2026-12-03T05:14:18+01:00] sampler pid 1167829 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A4-r1.jsonl
+[2026-12-03T05:14:18+01:00] launcher pid 1167831
+[2026-12-03T05:15:38+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T05:15:38+01:00] engine_pid=1169411 helper_pid=1167844 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A4-r1 identity 2026-12-03T05:15:38+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-051418-1167837-helper.log
+--- knob proof from /proc/1169411/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T05:15:38+01:00] healthy after ~10s on :8009
+[2026-12-03T05:15:38+01:00] engine_pid=1169411 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-051418-1167837-helper.log
+=== /proc/1169411/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A4.json (2026-12-03T05:15:38+01:00)
+STRATA_NATIVE_MOE_GRID_STRIDE=1 PRESENT
+STRATA_NATIVE_MOE_GY=8 PRESENT
+{"arm": "A4", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796271616.056, "walls": [250.284, 26.825], "wall_s": 277.117, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 250.284, "content_from": "content", "response_sha256": "8825cd0a726a184c158ce4d8dc120874f1dd0a210fbe944c01112d88ec204c8c", "elog_start": 14204, "elog_end": 33988, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 26.825, "content_from": "content", "response_sha256": "b7dbc851920a702a53300beae633a6a8171ab51d90a659cfd5c2af9f36aeb31e", "elog_start": 33988, "elog_end": 36915, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "b7dbc851920a702a53300beae633a6a8171ab51d90a659cfd5c2af9f36aeb31e", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A4-r1-engine.log", "elog_start": 14204, "elog_end": 36915, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-051418-1167837-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 1169411, "cached_start_mib": 15486, "cached_end_mib": 1026, "max_rss_mib": 36533, "min_avail_mib": 15001, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T05:20:16+01:00] leg A4-r1 exit 0 wall_s=277.117
+stop-all.sh: line 51: /proc/1434218/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1434219/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T05:20:41+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T05:20:42+01:00] === round 1 arm A5 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A5-r1-engine.log)
+[2026-12-03T05:20:42+01:00] boot A5-r1
+[2026-12-03T05:20:42+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A5
+boot_key=A5-r1
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A5-r1.json
+config_sha256=6c65441b9f312de7f59cef08dc050ac42e272f72bb6eb1fdc884064f868e44c7
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=4.97 6.81 7.19 1/1711 1453609
+mem_available_mib=55799
+gen_before=1
+[2026-12-03T05:20:42+01:00] sampler pid 1453614 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A5-r1.jsonl
+[2026-12-03T05:20:42+01:00] launcher pid 1453616
+[2026-12-03T05:22:02+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T05:22:02+01:00] engine_pid=1455184 helper_pid=1453629 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A5-r1 identity 2026-12-03T05:22:02+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-052042-1453622-helper.log
+--- knob proof from /proc/1455184/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T05:22:02+01:00] healthy after ~10s on :8009
+[2026-12-03T05:22:02+01:00] engine_pid=1455184 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-052042-1453622-helper.log
+=== /proc/1455184/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A5.json (2026-12-03T05:22:02+01:00)
+STRATA_NATIVE_MOE_LPR=1 PRESENT
+STRATA_NATIVE_MOE_RG=4 PRESENT
+STRATA_NATIVE_MOE_GRID_STRIDE=1 PRESENT
+STRATA_NATIVE_MOE_GY=8 PRESENT
+{"arm": "A5", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796271994.039, "walls": [257.24, 13.858], "wall_s": 271.104, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 257.24, "content_from": "content", "response_sha256": "563d06ff7c7ae14c4a649df01ab60aeb0483849c0e5e4768ccfa55a9577dcf11", "elog_start": 12111, "elog_end": 33295, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 13.858, "content_from": "content", "response_sha256": "b58eecc37d070b7d629237b497883c49b0cc9a86b1eacddacf34cb8c3e2e636e", "elog_start": 33295, "elog_end": 34826, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "b58eecc37d070b7d629237b497883c49b0cc9a86b1eacddacf34cb8c3e2e636e", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A5-r1-engine.log", "elog_start": 12111, "elog_end": 34826, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-052042-1453622-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 1455184, "cached_start_mib": 15397, "cached_end_mib": 981, "max_rss_mib": 36497, "min_avail_mib": 15047, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T05:26:34+01:00] leg A5-r1 exit 0 wall_s=271.104
+stop-all.sh: line 51: /proc/1715522/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1715523/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T05:26:59+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T05:27:00+01:00] === round 1 arm A6 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A6-r1-engine.log)
+[2026-12-03T05:27:00+01:00] boot A6-r1
+[2026-12-03T05:27:00+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A6
+boot_key=A6-r1
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A6-r1.json
+config_sha256=91fcf571dec3998fa6ffb752304ad903e0c570e526d14455f15aa22c80909af7
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=8.85 7.86 7.41 1/1711 1734898
+mem_available_mib=55792
+gen_before=1
+[2026-12-03T05:27:00+01:00] sampler pid 1734903 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A6-r1.jsonl
+[2026-12-03T05:27:00+01:00] launcher pid 1734905
+[2026-12-03T05:28:20+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T05:28:20+01:00] engine_pid=1736499 helper_pid=1734918 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A6-r1 identity 2026-12-03T05:28:20+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-052700-1734911-helper.log
+--- knob proof from /proc/1736499/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T05:28:20+01:00] healthy after ~10s on :8009
+[2026-12-03T05:28:20+01:00] engine_pid=1736499 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-052700-1734911-helper.log
+=== /proc/1736499/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A6.json (2026-12-03T05:28:20+01:00)
+STRATA_HIP_SWIGLU_FUSED=1 PRESENT
+{"arm": "A6", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796272374.782, "walls": [250.611, 23.194], "wall_s": 273.811, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 250.611, "content_from": "content", "response_sha256": "59634061c5a8d271f0eb180aa33c607fef83b6323df571b43a24ac22912218d2", "elog_start": 12111, "elog_end": 31821, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 23.194, "content_from": "content", "response_sha256": "08d9c48830e316ac213286d8a46b052829bfd8d16f06db76723e0d28da38b0eb", "elog_start": 31821, "elog_end": 33669, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "08d9c48830e316ac213286d8a46b052829bfd8d16f06db76723e0d28da38b0eb", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A6-r1-engine.log", "elog_start": 12111, "elog_end": 33669, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-052700-1734911-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 1736499, "cached_start_mib": 15484, "cached_end_mib": 1081, "max_rss_mib": 36536, "min_avail_mib": 14900, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T05:32:54+01:00] leg A6-r1 exit 0 wall_s=273.811
+stop-all.sh: line 51: /proc/1998369/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1998371/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T05:33:19+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T05:33:20+01:00] === round 2 arm A0 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A0-r2-engine.log)
+[2026-12-03T05:33:20+01:00] boot A0-r2
+[2026-12-03T05:33:20+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A0
+boot_key=A0-r2
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A0-r2.json
+config_sha256=59a37206a5455c7e4c92bc7cac842c50e57731290ea0557ca856cae1c0ccd5a5
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=6.07 8.49 8.01 1/1708 2017767
+mem_available_mib=55719
+gen_before=1
+[2026-12-03T05:33:20+01:00] sampler pid 2017772 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A0-r2.jsonl
+[2026-12-03T05:33:20+01:00] launcher pid 2017774
+[2026-12-03T05:34:40+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T05:34:40+01:00] engine_pid=2019382 helper_pid=2017794 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A0-r2 identity 2026-12-03T05:34:40+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-053320-2017780-helper.log
+--- knob proof from /proc/2019382/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T05:34:40+01:00] healthy after ~10s on :8009
+[2026-12-03T05:34:40+01:00] engine_pid=2019382 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-053320-2017780-helper.log
+=== /proc/2019382/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A0.json (2026-12-03T05:34:40+01:00)
+<none: this arm adds no env key (the release geometry is the baseline)>
+{"arm": "A0", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796272759.268, "walls": [251.632, 26.653], "wall_s": 278.289, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 251.632, "content_from": "content", "response_sha256": "0ea5d1a684a4997ca22270c56932f23db0c8ac071636fee61609534330d24918", "elog_start": 12111, "elog_end": 31996, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 26.653, "content_from": "content", "response_sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog_start": 31996, "elog_end": 34013, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A0-r2-engine.log", "elog_start": 12111, "elog_end": 34013, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-053320-2017780-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 2019382, "cached_start_mib": 15460, "cached_end_mib": 1022, "max_rss_mib": 36490, "min_avail_mib": 14799, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T05:39:19+01:00] leg A0-r2 exit 0 wall_s=278.289
+stop-all.sh: line 51: /proc/2284826/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/2284827/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T05:39:44+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T05:39:45+01:00] === round 2 arm A1 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A1-r2-engine.log)
+[2026-12-03T05:39:45+01:00] boot A1-r2
+[2026-12-03T05:39:45+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A1
+boot_key=A1-r2
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A1-r2.json
+config_sha256=54417be2c51bd3c12d3592765cc49bc91a7851bcf57eec0119ef48dc8147d3bd
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=5.30 7.35 7.64 1/1706 2304214
+mem_available_mib=55749
+gen_before=1
+[2026-12-03T05:39:45+01:00] sampler pid 2304219 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A1-r2.jsonl
+[2026-12-03T05:39:45+01:00] launcher pid 2304221
+[2026-12-03T05:41:05+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T05:41:05+01:00] engine_pid=2305767 helper_pid=2304234 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A1-r2 identity 2026-12-03T05:41:05+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-053945-2304227-helper.log
+--- knob proof from /proc/2305767/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T05:41:05+01:00] healthy after ~10s on :8009
+[2026-12-03T05:41:05+01:00] engine_pid=2305767 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-053945-2304227-helper.log
+=== /proc/2305767/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A1.json (2026-12-03T05:41:05+01:00)
+STRATA_NATIVE_MOE_LPR=1 PRESENT
+{"arm": "A1", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796273145.354, "walls": [252.755, 26.623], "wall_s": 279.384, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 252.755, "content_from": "content", "response_sha256": "02beed9361ef4720c98001d027b6487bbc08b749ecbb9e80307d37910ff1a5a5", "elog_start": 12111, "elog_end": 32065, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 26.623, "content_from": "content", "response_sha256": "2b268ae56a248ae5cb2736b559b4cc83a747da5a1a9170a722f53113554ccfec", "elog_start": 32065, "elog_end": 35163, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "2b268ae56a248ae5cb2736b559b4cc83a747da5a1a9170a722f53113554ccfec", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A1-r2-engine.log", "elog_start": 12111, "elog_end": 35163, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-053945-2304227-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 2305767, "cached_start_mib": 15469, "cached_end_mib": 1034, "max_rss_mib": 36492, "min_avail_mib": 14901, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T05:45:45+01:00] leg A1-r2 exit 0 wall_s=279.384
+stop-all.sh: line 51: /proc/2572091/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/2572093/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T05:46:10+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T05:46:11+01:00] === round 2 arm A2 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A2-r2-engine.log)
+[2026-12-03T05:46:11+01:00] boot A2-r2
+[2026-12-03T05:46:11+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A2
+boot_key=A2-r2
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A2-r2.json
+config_sha256=513fffd8bb913c028a30848e05711c20461ab6e92be9383c51da216559f37a46
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=7.39 8.18 7.89 1/1706 2591461
+mem_available_mib=55859
+gen_before=1
+[2026-12-03T05:46:11+01:00] sampler pid 2591466 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A2-r2.jsonl
+[2026-12-03T05:46:11+01:00] launcher pid 2591468
+[2026-12-03T05:47:31+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T05:47:31+01:00] engine_pid=2593060 helper_pid=2591481 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A2-r2 identity 2026-12-03T05:47:31+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-054611-2591474-helper.log
+--- knob proof from /proc/2593060/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T05:47:31+01:00] healthy after ~10s on :8009
+[2026-12-03T05:47:31+01:00] engine_pid=2593060 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-054611-2591474-helper.log
+=== /proc/2593060/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A2.json (2026-12-03T05:47:31+01:00)
+STRATA_NATIVE_MOE_RG=4 PRESENT
+{"arm": "A2", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796273527.625, "walls": [250.874, 24.763], "wall_s": 275.643, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 250.874, "content_from": "content", "response_sha256": "1f4397ea53d01e2ae6d7480069d10f1a2adc30e7aef272610ebbba67a5bc5e8f", "elog_start": 12111, "elog_end": 32068, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 24.763, "content_from": "content", "response_sha256": "1f33d57b5c8e066d52260653987ef016cb9d24c486e14f05ba206b46d5e6c612", "elog_start": 32068, "elog_end": 34084, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "1f33d57b5c8e066d52260653987ef016cb9d24c486e14f05ba206b46d5e6c612", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A2-r2-engine.log", "elog_start": 12111, "elog_end": 34084, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-054611-2591474-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 2593060, "cached_start_mib": 15433, "cached_end_mib": 1096, "max_rss_mib": 36496, "min_avail_mib": 14903, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T05:52:07+01:00] leg A2-r2 exit 0 wall_s=275.643
+stop-all.sh: line 51: /proc/2857064/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/2857065/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T05:52:33+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T05:52:34+01:00] === round 2 arm A3 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A3-r2-engine.log)
+[2026-12-03T05:52:34+01:00] boot A3-r2
+[2026-12-03T05:52:34+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A3
+boot_key=A3-r2
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A3-r2.json
+config_sha256=10418d41ae6d167cbed732f55889f9d3a7013002cc6b129d530a8aa8700628f0
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=7.78 10.41 9.11 1/1713 2876463
+mem_available_mib=55777
+gen_before=1
+[2026-12-03T05:52:34+01:00] sampler pid 2876468 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A3-r2.jsonl
+[2026-12-03T05:52:34+01:00] launcher pid 2876470
+[2026-12-03T05:53:54+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T05:53:54+01:00] engine_pid=2878177 helper_pid=2876483 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A3-r2 identity 2026-12-03T05:53:54+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-055234-2876476-helper.log
+--- knob proof from /proc/2878177/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T05:53:54+01:00] healthy after ~10s on :8009
+[2026-12-03T05:53:54+01:00] engine_pid=2878177 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-055234-2876476-helper.log
+=== /proc/2878177/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A3.json (2026-12-03T05:53:54+01:00)
+STRATA_NATIVE_MOE_GRID_STRIDE=1 PRESENT
+{"arm": "A3", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796273914.523, "walls": [257.601, 21.884], "wall_s": 279.492, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 257.601, "content_from": "content", "response_sha256": "6376292c6b4b4ae397d624eb088ddbddaf2bb1b1029986239364e8b427af30d8", "elog_start": 12111, "elog_end": 32071, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 21.884, "content_from": "content", "response_sha256": "1c40a85c31dd15488e8c5c0188c2cba1895f428c38843bc78a87040c1dd52760", "elog_start": 32071, "elog_end": 34088, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "1c40a85c31dd15488e8c5c0188c2cba1895f428c38843bc78a87040c1dd52760", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A3-r2-engine.log", "elog_start": 12111, "elog_end": 34088, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-055234-2876476-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 2878177, "cached_start_mib": 15464, "cached_end_mib": 1014, "max_rss_mib": 36500, "min_avail_mib": 14919, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T05:58:34+01:00] leg A3-r2 exit 0 wall_s=279.492
+stop-all.sh: line 51: /proc/3144147/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/3144151/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T05:58:59+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T05:59:00+01:00] === round 2 arm A4 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A4-r2-engine.log)
+[2026-12-03T05:59:00+01:00] boot A4-r2
+[2026-12-03T05:59:00+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A4
+boot_key=A4-r2
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A4-r2.json
+config_sha256=db0bc9eb52c2f8434563ce7b286becbd223b5efc552ab65ae0838fee918cf253
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=5.37 8.00 8.42 1/1712 3163580
+mem_available_mib=55849
+gen_before=1
+[2026-12-03T05:59:00+01:00] sampler pid 3163585 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A4-r2.jsonl
+[2026-12-03T05:59:00+01:00] launcher pid 3163587
+[2026-12-03T06:00:20+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T06:00:20+01:00] engine_pid=3165825 helper_pid=3163600 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A4-r2 identity 2026-12-03T06:00:20+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-055900-3163593-helper.log
+--- knob proof from /proc/3165825/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T06:00:21+01:00] healthy after ~10s on :8009
+[2026-12-03T06:00:21+01:00] engine_pid=3165825 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-055900-3163593-helper.log
+=== /proc/3165825/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A4.json (2026-12-03T06:00:21+01:00)
+STRATA_NATIVE_MOE_GRID_STRIDE=1 PRESENT
+STRATA_NATIVE_MOE_GY=8 PRESENT
+{"arm": "A4", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796274293.426, "walls": [247.893, 24.356], "wall_s": 272.254, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 247.893, "content_from": "content", "response_sha256": "0ea5d1a684a4997ca22270c56932f23db0c8ac071636fee61609534330d24918", "elog_start": 12111, "elog_end": 31903, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 24.356, "content_from": "content", "response_sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog_start": 31903, "elog_end": 33751, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A4-r2-engine.log", "elog_start": 12111, "elog_end": 33751, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-055900-3163593-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 3165825, "cached_start_mib": 15440, "cached_end_mib": 1038, "max_rss_mib": 36498, "min_avail_mib": 14977, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T06:04:53+01:00] leg A4-r2 exit 0 wall_s=272.254
+stop-all.sh: line 51: /proc/3426646/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/3426647/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T06:05:18+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T06:05:19+01:00] === round 2 arm A5 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A5-r2-engine.log)
+[2026-12-03T06:05:19+01:00] boot A5-r2
+[2026-12-03T06:05:19+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A5
+boot_key=A5-r2
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A5-r2.json
+config_sha256=f9e14cdc809ace092b38a1cfb3b61e8ae475e62a04ce07d8df4126869fb29fd7
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=4.60 7.06 7.90 1/1703 3445673
+mem_available_mib=55807
+gen_before=1
+[2026-12-03T06:05:19+01:00] sampler pid 3445678 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A5-r2.jsonl
+[2026-12-03T06:05:19+01:00] launcher pid 3445680
+[2026-12-03T06:06:39+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T06:06:39+01:00] engine_pid=3447905 helper_pid=3445693 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A5-r2 identity 2026-12-03T06:06:39+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-060519-3445686-helper.log
+--- knob proof from /proc/3447905/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T06:06:40+01:00] healthy after ~10s on :8009
+[2026-12-03T06:06:40+01:00] engine_pid=3447905 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-060519-3445686-helper.log
+=== /proc/3447905/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A5.json (2026-12-03T06:06:40+01:00)
+STRATA_NATIVE_MOE_LPR=1 PRESENT
+STRATA_NATIVE_MOE_RG=4 PRESENT
+STRATA_NATIVE_MOE_GRID_STRIDE=1 PRESENT
+STRATA_NATIVE_MOE_GY=8 PRESENT
+{"arm": "A5", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796274674.695, "walls": [248.655, 25.849], "wall_s": 274.509, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 248.655, "content_from": "content", "response_sha256": "0ea5d1a684a4997ca22270c56932f23db0c8ac071636fee61609534330d24918", "elog_start": 12111, "elog_end": 31904, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 25.849, "content_from": "content", "response_sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog_start": 31904, "elog_end": 33752, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "dfbc3bf43f65534840bf604ccc3f0dbce9c639a14ba93b158aecd934e6896eb0", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A5-r2-engine.log", "elog_start": 12111, "elog_end": 33752, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-060519-3445686-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 3447905, "cached_start_mib": 15403, "cached_end_mib": 1030, "max_rss_mib": 36533, "min_avail_mib": 15050, "max_swap_used_mib": 4472, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T06:11:14+01:00] leg A5-r2 exit 0 wall_s=274.509
+stop-all.sh: line 51: /proc/3709880/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/3709881/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T06:11:39+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T06:11:40+01:00] === round 2 arm A6 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A6-r2-engine.log)
+[2026-12-03T06:11:40+01:00] boot A6-r2
+[2026-12-03T06:11:40+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A6
+boot_key=A6-r2
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A6-r2.json
+config_sha256=2ab7f0c5ee97b1abc8f191bbbd5a6922931020424c9bd14030151ee327b1966b
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=10.02 9.28 8.50 2/1708 3729242
+mem_available_mib=55825
+gen_before=1
+[2026-12-03T06:11:40+01:00] sampler pid 3729247 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A6-r2.jsonl
+[2026-12-03T06:11:40+01:00] launcher pid 3729249
+[2026-12-03T06:13:00+01:00] healthy after ~90s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T06:13:00+01:00] engine_pid=3731178 helper_pid=3729262 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+=== A6-r2 identity 2026-12-03T06:13:00+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-061140-3729255-helper.log
+--- knob proof from /proc/3731178/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-03T06:13:00+01:00] healthy after ~10s on :8009
+[2026-12-03T06:13:00+01:00] engine_pid=3731178 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-061140-3729255-helper.log
+=== /proc/3731178/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A6.json (2026-12-03T06:13:01+01:00)
+STRATA_HIP_SWIGLU_FUSED=1 PRESENT
+{"arm": "A6", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796275064.052, "walls": [269.248, 13.677], "wall_s": 282.934, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 269.248, "content_from": "content", "response_sha256": "8fc01e49678a766331963a4c0b558176dfc527a7d612d8694f8be17d54592530", "elog_start": 12111, "elog_end": 36799, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 13.677, "content_from": "content", "response_sha256": "b08d17238593ed77fbb0a258baf3a5089de292e1aa00ebbfaefe702e2c23e957", "elog_start": 36799, "elog_end": 38331, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "b08d17238593ed77fbb0a258baf3a5089de292e1aa00ebbfaefe702e2c23e957", "elog": "/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A6-r2-engine.log", "elog_start": 12111, "elog_end": 38331, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-061140-3729255-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 3731178, "cached_start_mib": 15437, "cached_end_mib": 1055, "max_rss_mib": 36529, "min_avail_mib": 14722, "max_swap_used_mib": 4471, "max_vram_mib": {"card3": 15612, "card4": 388, "card2": 16084, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-03T06:17:44+01:00] leg A6-r2 exit 0 wall_s=282.934
+stop-all.sh: line 51: /proc/4000073/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/4000074/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T06:18:09+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+[2026-12-03T06:18:10+01:00] window complete; rows in bench/fault-va/out/castagna-ab-window-2026-12-03/window-progress.tsv
+ts                         round  arm  boot_ok  knob_line                                                                  leg_rc  wall_s   notes
+2026-12-03T02:27:29+01:00  1      A0   1        -                                                                          1       NA       norec
+2026-12-03T02:29:48+01:00  1      A1   1        -                                                                          1       NA       norec
+2026-12-03T02:32:26+01:00  1      A2   1        -                                                                          1       NA       norec
+2026-12-03T02:40:26+01:00  1      A0   1        -                                                                          1       NA       norec
+2026-12-03T02:42:54+01:00  1      A1   1        -                                                                          1       NA       norec
+2026-12-03T02:45:36+01:00  1      A2   1        -                                                                          1       NA       norec
+2026-12-03T03:01:38+01:00  1      A0   1        -                                                                          1       NA       norec
+2026-12-03T03:03:35+01:00  1      A1   1        -                                                                          1       NA       norec
+2026-12-03T03:05:32+01:00  1      A2   1        -                                                                          1       NA       norec
+2026-12-03T03:07:18+01:00  1      A3   1        -                                                                          1       NA       norec
+2026-12-03T04:55:13+01:00  1      A0   1        -                                                                          0       277.772  wall=record
+2026-12-03T05:01:26+01:00  1      A1   1        native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=1 rg=8 grid_stride=0 gy=0  0       276.792  wall=record
+2026-12-03T05:07:57+01:00  1      A2   1        native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=4 grid_stride=0 gy=0  0       283.687  wall=record
+2026-12-03T05:14:18+01:00  1      A3   1        native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=8 grid_stride=1 gy=0  0       274.405  wall=record
+2026-12-03T05:20:42+01:00  1      A4   1        native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=8 grid_stride=1 gy=8  0       277.117  wall=record
+2026-12-03T05:27:00+01:00  1      A5   1        native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=1 rg=4 grid_stride=1 gy=8  0       271.104  wall=record
+2026-12-03T05:33:20+01:00  1      A6   1        -                                                                          0       273.811  wall=record
+2026-12-03T05:39:45+01:00  2      A0   1        -                                                                          0       278.289  wall=record
+2026-12-03T05:46:11+01:00  2      A1   1        native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=1 rg=8 grid_stride=0 gy=0  0       279.384  wall=record
+2026-12-03T05:52:34+01:00  2      A2   1        native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=4 grid_stride=0 gy=0  0       275.643  wall=record
+2026-12-03T05:59:00+01:00  2      A3   1        native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=8 grid_stride=1 gy=0  0       279.492  wall=record
+2026-12-03T06:05:19+01:00  2      A4   1        native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=8 grid_stride=1 gy=8  0       272.254  wall=record
+2026-12-03T06:11:40+01:00  2      A5   1        native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=1 rg=4 grid_stride=1 gy=8  0       274.509  wall=record
+2026-12-03T06:18:10+01:00  2      A6   1        -                                                                          0       282.934  wall=record

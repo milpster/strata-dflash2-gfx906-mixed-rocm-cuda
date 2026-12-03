@@ -1,0 +1,11 @@
+=== TEST-REPLICA identity 2026-12-03T04:06:04+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/fsclamp-ref-pin-20261203/rpcw-hip/strata sha256: 4b8251e9e06334a8e2dc8ab78453449a4820dccd1a4d13efe4faf19100233d41 (want 4b8251e9e06334a8e2dc8ab78453449a4820dccd1a4d13efe4faf19100233d41)
+helper sha256: 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-040504-2279406-helper.log
+--- knob proof from /proc/2280917/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 7541.2 MiB (reserve 0 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3913 slots (7.32 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: fill-mib; device free now 55 MiB of 7842 MiB (3913 slots, 7.32 GiB uploaded)
