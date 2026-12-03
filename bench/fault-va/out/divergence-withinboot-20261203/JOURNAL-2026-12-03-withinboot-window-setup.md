@@ -294,3 +294,39 @@ it from the verified transcript - every number in it is already parent-reproduce
 boot 1 (default, instrumented A1) -> boot 2 (--key DIV-A1-AD0 --arm-config A1-adapt0) -> restore
 prod -> the oracle's G1-G6 read.
 
+
+## THE TWO-BOOT WINDOW - DECISIVE (2026-12-03 20:43-21:05, commit c3f4c65778)
+
+Boot 1 DIV-A1-LG (instrumented A1, default --adapt-every; STRATA_LOGITS_DUMP + STRATA_ROUTE_STATS=1;
+fresh /home cache; 8 sends 20:45-20:53; dump 6.8G):
+- DIVERGENT: 8 sends -> 8 distinct replies (the 0/21 null reproduced); warm-to-warm DIVERGENT.
+- The cold send reproduced the A1-r1 baseline 0ea5d1a684a4997c exactly (as in the first window).
+- G4 near-tie prediction: the first-flip rounds SPLIT by margin - s3/s7/s8 flip at last-row margins
+  BELOW the 0.48 ceiling (0.2728 / 0.3040 / 0.2231) while s2/s4/s5/s6 flip above it (5.6-10.9).
+  The falsifiable prediction held: the flip sites sit at thin margins.
+
+Boot 2 DIV-A1-AD0 (A1 + --adapt-every 0 via --arm-config A1-adapt0.json sha 1a7921cb; own cache,
+records, dump; 8 sends 20:55-21:04; dump 8.2G):
+- IDENTICAL: 8 sends -> 1 distinct reply (2c7ecaacf8d9230d); warm-to-warm IDENTICAL.
+- ALL 8 first-logits dumps byte-equal, sha 8b2eb9b47cdc353b each.
+- PASS the pre-registered criterion: 21/21 warm-warm byte-identical (28/28 including the cold row).
+
+CAUSAL CONCLUSION: --adapt-every 0 eliminates the divergence entirely. The adaptive CPU-expert swap
+is confirmed as the carrier of the within-boot nondeterminism (the oracle's leading hypothesis: the
+same expert evaluated by different arithmetic CPU-vs-GPU across swaps; elog: CPU experts 0.87/layer-window,
+10.6 swaps/window). The G4 margin split is the predicted near-tie signature.
+
+Cold-sha observation: boot 2's single reply 2c7ecaacf8d9230d differs from the A1-r1 baseline cold
+0ea5d1a6 - deterministic, but the adapt path shapes the cold generation too.
+
+Not answered by this window: whether the cross-boot counter/reply drift (A1-r2 etc., the 2x2 of the
+noise report) is the same adapt mechanism at prefill (the separating measurement: a same-boot double
+cold prefill with MMQ logging) or a distinct boot-level branch; the tps cost of --adapt-every 0
+(adapt exists for speed - no speed claim is made, none was measured; a fix proposal needs keep-gate
+numbers per the operator regime).
+
+Prod restored + verified after the window: health 200, engine 6e2b48f4, real completion ok.
+In flight at this entry: the G1-G6 result report (writer lane) and the v2 counter-table re-derivation
+(fresh occupier; the old occupier session's write channel died - three lost writes, the parent
+transcribed its report).
+
