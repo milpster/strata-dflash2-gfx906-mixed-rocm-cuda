@@ -22,8 +22,19 @@
 //
 // A build without STRATA_NATIVE_MOE_EXP=1, or a run with no gate armed, says so and passes as a skip: it would
 // otherwise compare the release kernel against itself and prove nothing.
+//
+// The ISA, and why the guard repairs HSA_OVERRIDE_GFX_VERSION.  A HIP binary's launches only work while the runtime
+// advertises the arch its code objects were built for.  A login profile that exports HSA_OVERRIDE_GFX_VERSION for
+// another part - GUAM's /home/srcds/.profile exports 9.0.0 (gfx900) - makes the runtime register no function for a
+// gfx906 code object, and then the RELEASE path's first launch (native_gu_lds_kernel) returns the opaque
+// hipErrorInvalidDeviceFunction ("invalid device function") although every kernel is present in the fatbin.  That
+// reads like a kernel defect and is not one.  STRATA_GUARD_ISA (CMakeLists.txt, from the build's HIP arch) is the
+// ISA this binary was built for; the variable is read at hsa_init, which is the first HIP call in main(), so it is
+// corrected there, before anything launches.  If the runtime still reports another arch the guard skips (exit 77)
+// with the names in the log instead of reporting a failure that is not a kernel result.
 // GPU, synthetic, no model.
 #include "strata/kernels/iq_kernels.hpp"
+#include "strata/kernels/gfx_arch.hpp"
 
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
@@ -268,11 +279,38 @@ void one_pair(int gu, int dt, const std::vector<int>& counts, int n_blobs, int64
 }  // namespace
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);   // the guard runs under tee: keep the trail even if a launch aborts
+
+#if defined(__HIP_PLATFORM_AMD__) && defined(STRATA_GUARD_ISA)
+    // Before the first HIP call, i.e. before hsa_init: see the header.  Not a kernel result either way - it only
+    // makes the runtime advertise the ISA these code objects were built for.
+    {
+        const char* ov = std::getenv("HSA_OVERRIDE_GFX_VERSION");
+        if (ov == nullptr || std::strcmp(ov, STRATA_GUARD_ISA) != 0) {
+            std::fprintf(stderr,
+                         "native_moe_decode_parity: HSA_OVERRIDE_GFX_VERSION=%s is not this binary's ISA (%s): setting it\n",
+                         ov != nullptr ? ov : "<unset>", STRATA_GUARD_ISA);
+            setenv("HSA_OVERRIDE_GFX_VERSION", STRATA_GUARD_ISA, 1);
+        }
+    }
+#endif
+
     int dev = 0;
     ck(cudaGetDevice(&dev), "device");
     cudaDeviceProp prop{};
     ck(cudaGetDeviceProperties(&prop, dev), "props");
     std::printf("native_moe_decode_parity: %s\n", prop.name);
+#if defined(__HIP_PLATFORM_AMD__) && defined(STRATA_GUARD_ARCH)
+    // The device the runtime actually hands out, next to the ISA this binary carries.  Without this line the old
+    // failure read "invalid device function" under a healthy-looking "AMD Radeon VII" and hid the real cause.
+    std::printf("native_moe_decode_parity: dev %d ISA %s, code objects %s\n", dev, prop.gcnArchName, STRATA_GUARD_ARCH);
+    if (!k::gfx_arch_is(prop.gcnArchName, STRATA_GUARD_ARCH)) {
+        std::printf("native_moe_decode_parity: SKIP - the runtime reports %s and this binary carries %s code objects "
+                    "only.  Not a kernel result: correct the ISA (HSA_OVERRIDE_GFX_VERSION) and re-run.\n",
+                    prop.gcnArchName, STRATA_GUARD_ARCH);
+        return 77;
+    }
+#endif
 
     // The delta kernels ARE the LDS layout, so the layout is forced: on a CUDA card exp_mode's default is 0 (the CUDA
     // layout), and a run there would otherwise compare two kernels neither of which is the delta.
