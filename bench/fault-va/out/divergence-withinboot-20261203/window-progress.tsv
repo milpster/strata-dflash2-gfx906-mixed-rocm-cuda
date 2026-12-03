@@ -9,3 +9,26 @@ ts	step	rc	notes
 2026-12-03T19:36:05+01:00	run4	0	DIV4
 2026-12-03T19:36:09+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-analysis.txt
 2026-12-03T19:36:34+01:00	stop	0	diag_stop
+2026-12-03T20:43:42+01:00	traces	0	cleared
+2026-12-03T20:43:42+01:00	config	0	ok
+2026-12-03T20:45:02+01:00	boot	0	diag_boot
+2026-12-03T20:45:02+01:00	identity	0	engine_pid=356287
+2026-12-03T20:49:55+01:00	run1	0	DIV1
+2026-12-03T20:50:46+01:00	run2	0	DIV2
+2026-12-03T20:51:58+01:00	run3	0	DIV3
+2026-12-03T20:53:09+01:00	run4	0	DIV4
+2026-12-03T20:53:28+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-LG-analysis.txt
+2026-12-03T20:53:28+01:00	dump-size	0	6.8G /home/srcds/strata-window-dumps/DIV-A1-LG-logits.bin
+2026-12-03T20:53:55+01:00	stop	0	diag_stop
+2026-12-03T20:54:38+01:00	armconfig	0	path=bench/fault-va/out/divergence-withinboot-20261203/configs/A1-adapt0.json sha256=1a7921cb9c3ed8f53b3fcfc0031f20e994c671bd44a95beb836b373600b724fc
+2026-12-03T20:54:38+01:00	traces	0	cleared
+2026-12-03T20:54:38+01:00	config	0	ok
+2026-12-03T20:55:58+01:00	boot	0	diag_boot
+2026-12-03T20:55:58+01:00	identity	0	engine_pid=1081509
+2026-12-03T21:00:51+01:00	run1	0	DIV1
+2026-12-03T21:01:43+01:00	run2	0	DIV2
+2026-12-03T21:02:37+01:00	run3	0	DIV3
+2026-12-03T21:03:29+01:00	run4	0	DIV4
+2026-12-03T21:04:34+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-AD0-analysis.txt
+2026-12-03T21:04:35+01:00	dump-size	0	8.2G /home/srcds/strata-window-dumps/DIV-A1-AD0-logits.bin
+2026-12-03T21:05:01+01:00	stop	0	diag_stop
