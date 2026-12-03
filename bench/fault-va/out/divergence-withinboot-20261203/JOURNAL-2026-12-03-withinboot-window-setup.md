@@ -713,3 +713,34 @@ channel, the session is confirmed unusable for reads, writes and shell. Standing
 survives a no-content wake; all content is parent-authored or parent-reproduced.
 The oracle review of the report is in flight (same oracle session).
 
+
+## ORACLE REVIEW CLOSED - CHANGES APPLIED (221915ccf1 -> 661e2dead6)
+
+Review verdict APPROVE-WITH-CHANGES (221915ccf1, pushed): the gate verdict and both findings
+SURVIVE; withdrawn/qualified by 661e2dead6 (the report, 93 -> 209 lines, pushed):
+- The +7.22%/+8.8% speed attribution WITHDRAWN - the noise floor on byte-identical work is
+  6.8-13.7% (DIV-A1-AD0 31.1-33.2 one boot; 0ea5d1a6 29.1-33.1 seven boots), Welch CI
+  [-17.7%,+32.2%]; adapt cost measured 0.11 ms/window = 0.14%; B0 verify 71.52 < F1 76.97.
+- G5 OPEN, not closed: the captured READY/INFO lines are the serve handshake, not routing
+  evidence; ROUTE_STATS is unreachable on --serve.
+- B4 added: B0 fails the sha clause against itself (0ea5d1a6 vs 317b5816) -> cross-boot sha
+  equality is unsatisfiable by ANY arm; "F1 does not pass" is not evidence about F1; the
+  cold reply is a per-boot draw (the oracle's own F1=0ea5d1a6 prediction recorded refuted).
+- Finding 1 premise kept and marked MEASURED (B0 10.6/8.8 swaps per window + adapt wait
+  0.11/0.12 ms; F1/F2 0.0/0.00): the SWAP EVENTS are the within-boot carrier; wording now
+  "state drift between the two sends". Finding 2 kept; "boot-level branch" demoted untested.
+- The double-cold measurement keeps the oracle's four fixes D1-D4: the bypass named
+  (--prompt-cache 0 / --conversation-cache-slots 0, generate.cpp:4199/4646), counters AND
+  sha (DIV showed first diff at round 3), a static-placement boot (F1/F2, never B0), helper
+  log capture (hlog empty 1310/1310 in all six records); cost one boot (~5 min).
+- STRUCTURAL POINT for the operator: the +2.0% gate bar is below this box's noise floor -
+  the gate is undecidable at n=2; needs >=4-6 legs/arm or per-window timing (180-300
+  windows/leg). M1-M6 kept.
+
+Parent verification before push: the frozen section-2/3 numbers byte-checked (8/8 rows, all
+12 shas, means 31.15/33.40/36.15, +7.22%/+16.05%); the three remaining withdrawal-grep hits
+are the withdrawal statements themselves (lines 110/121/175). Fork tip 661e2dead6.
+
+NEXT: the operator decision package - double-cold scope, gate redesign, G5 open, no
+promotion by the agent.
+
