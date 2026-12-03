@@ -99,6 +99,9 @@ window); no game running; AMD_LOG_LEVEL itself does not change behavior
 (level-1 and level-3 runs agree); the engine legs of the original window ran
 with CUDA_VISIBLE_DEVICES=0,1 from A0.json env (so the arms' A/B legs were
 never exposed to this trap - it only ever blocked the parity guard).
-Pending one measurement (next GPU window): AMD_LOG_LEVEL=3 under
-visibility 0,1 printing 'Enumerated GPU agents = 2' (currently inferred
-from the clean binding, not directly measured).
+MEASURED (the repeat window, 2026-12-03 evening, parity-guard-agents2-proof.log):
+AMD_LOG_LEVEL=3 under visibility 0,1 prints 'Enumerated GPU agents = 2'
+(rocdevice.cpp:528) — the 2-agent count is no longer inferred. The same
+window ran 5 more canonical guard runs: ALL PASS (70/70 each; 6 clean runs
+total counting the proof run) — the race was NOT caught on the synthetic
+geometries; the arms' token-count divergence stays the open defect report.

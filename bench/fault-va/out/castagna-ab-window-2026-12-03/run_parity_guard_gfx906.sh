@@ -9,8 +9,9 @@
 # a third GPU agent and poisons fatbin registration ('Cannot find CO'/'hipErrorNoBinaryForGpu'
 # -> every launch 'invalid device function'). HIP_VISIBLE_DEVICES/ROCR_VISIBLE_DEVICES stay
 # UNSET (mirror the engine; one source of truth).
-# PENDING (next GPU window): one AMD_LOG_LEVEL=3 run under 0,1 printing 'Enumerated GPU
-# agents = 2' (the 2-agent count is currently inferred from the clean binding, not measured).
+# MEASURED (2026-12-03 evening, parity-guard-agents2-proof.log): 'Enumerated GPU agents = 2'
+# under visibility 0,1. The repeat window (run_parity_guard_repeat_gfx906.sh) ran 5 more
+# canonical runs, all PASS 70/70.
 set -u
 cd /mnt/srcds/Strata
 BUILD=${1:?usage: run_parity_guard_gfx906.sh <build-dir> [log-name]}
