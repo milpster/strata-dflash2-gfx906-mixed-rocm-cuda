@@ -272,3 +272,25 @@ numbers are the lane's claim until the parent verifies the landed file.
   stubbed) exits 0 with and without the flag.
 
 
+
+## THE TWO-BOOT MECHANICS CLOSED (2026-12-03, commit 39ea88c825, parent-verified)
+
+Parent inspection found the last execution gap: KEY=DIV-A1 was a fixed constant, so a second runner
+invocation (boot 2, --arm-config A1-adapt0) would have REUSED boot 1's 24 GiB conversation cache
+(its cold send possibly a silent cache resume) and overwritten boot 1's records/traces/dumps.
+The fixer lane added --key NAME: every path re-derives from the name (cache, dump, elog, traces,
+records, configs, the diag_boot/diag_stop key). Verified parent-side: default dry-run byte-identical
+(zero AD0 mentions), the --key DIV-A1-AD0 --arm-config A1-adapt0 dry-run fully isolated (nothing
+names a DIV-A1 path, 0 aborts), self-test 83/83. Boot 2's own cold prefill and boot 1's untouched
+artifacts are now guaranteed by the runner.
+
+Disk precondition verified parent-side: /home 117G free (two boots need ~58G: 2x24G caches + dumps);
+the new /home cache/dump bases are empty (no stale artifacts); the old DIV-A1 window's cache lives on
+the old /mnt path and does not collide.
+
+Remaining gate for the window: the occupier's report attempt 3 (split-write; two earlier writes were
+lost by the host, the script landed fine). On its wake: verify/commit the report (or the parent writes
+it from the verified transcript - every number in it is already parent-reproduced), then STOP PROD ->
+boot 1 (default, instrumented A1) -> boot 2 (--key DIV-A1-AD0 --arm-config A1-adapt0) -> restore
+prod -> the oracle's G1-G6 read.
+
