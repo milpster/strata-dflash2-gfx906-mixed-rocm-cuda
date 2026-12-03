@@ -23,15 +23,29 @@
 // A build without STRATA_NATIVE_MOE_EXP=1, or a run with no gate armed, says so and passes as a skip: it would
 // otherwise compare the release kernel against itself and prove nothing.
 //
-// The ISA, and why the guard repairs HSA_OVERRIDE_GFX_VERSION.  A HIP binary's launches only work while the runtime
-// advertises the arch its code objects were built for.  A login profile that exports HSA_OVERRIDE_GFX_VERSION for
-// another part - GUAM's /home/srcds/.profile exports 9.0.0 (gfx900) - makes the runtime register no function for a
-// gfx906 code object, and then the RELEASE path's first launch (native_gu_lds_kernel) returns the opaque
-// hipErrorInvalidDeviceFunction ("invalid device function") although every kernel is present in the fatbin.  That
-// reads like a kernel defect and is not one.  STRATA_GUARD_ISA (CMakeLists.txt, from the build's HIP arch) is the
-// ISA this binary was built for; the variable is read at hsa_init, which is the first HIP call in main(), so it is
-// corrected there, before anything launches.  If the runtime still reports another arch the guard skips (exit 77)
-// with the names in the log instead of reporting a failure that is not a kernel result.
+// Environment, and what this guard now reports about it.  Three things can make a launch fail for reasons that are
+// not the kernel, and each used to surface only as the opaque hipErrorInvalidDeviceFunction ("invalid device
+// function") on whichever check() came first:
+//
+//   1. the runtime advertises an arch the code objects were not built for (a login profile that exports
+//      HSA_OVERRIDE_GFX_VERSION for another part - GUAM's .profile has carried 9.0.0, gfx900, for a gfx906 card).
+//      STRATA_GUARD_ISA (CMakeLists.txt, from the build's HIP arch) is corrected before the first HIP call, the
+//      runtime's gcnArchName is printed next to the arch this binary carries, and a real disagreement skips (77)
+//      instead of failing.  MEASURED ON GUAM 2026-12-03: with the ISA correct (both names gfx906) the launch still
+//      fails, so the ISA is not this box's blocker - it stays because it is a real hazard and it makes the log
+//      unambiguous.
+//   2. an EMPTY device-visibility variable (CUDA_VISIBLE_DEVICES="", not unset) hides every device; it is reported
+//      by name instead of as a mystery.
+//   3. an error already pending before the first launch.  HIP's last-error slot is thread-sticky, and the kernels'
+//      registration runs in a static initializer (__hip_module_ctor -> __hipRegisterFatBinary ->
+//      __hipRegisterFunction), long before main().  A guard that reads cudaGetLastError() in check() would report
+//      such an error as if the launch it just made had failed.  The pending error is therefore drained and printed
+//      before the arms, and again before each launch.
+//
+// The module probe below separates the remaining two cases in ONE run: a trivial kernel from the same translation
+// unit and the same fatbin (quantize_q8_1_rows) is launched first.  If that also fails, the whole fatbin is unbound
+// in this process and no arm verdict is a kernel result; if it launches, the arms' failures are per-kernel binding
+// or arithmetic, which is what this guard is for.
 // GPU, synthetic, no model.
 #include "strata/kernels/iq_kernels.hpp"
 #include "strata/kernels/gfx_arch.hpp"
@@ -194,6 +208,15 @@ struct Snap {
 };
 
 Snap run(Case& c) {
+    // native_expert_grouped's own check() reads cudaGetLastError(), which is the thread's STICKY last error: it
+    // returns (and clears) whatever the last failing HIP call left behind.  The HIP registration of this TU's kernels
+    // runs in a static initializer, long before main(), so an error latched there would be reported here as if this
+    // launch had failed - and the guard would exit 1 on a launch that was never attempted.  Drain first, so the
+    // check() after the launch speaks for this launch only.
+    const cudaError_t stale = cudaGetLastError();
+    if (stale != cudaSuccess)
+        std::printf("native_moe_decode_parity: NOTE - %s was pending before this arm's launch; cleared.\n",
+                    cudaGetErrorString(stale));
     k::native_expert_grouped(c.L, c.ptr, c.dstart, c.dng, c.ndst, c.ntok, c.cap_groups, c.cap_entries, c.xq, c.scr,
                              c.out, nullptr, 0);
     ck(cudaDeviceSynchronize(), "sync");
@@ -295,6 +318,15 @@ int main() {
     }
 #endif
 
+    // An EMPTY visibility list is not "unset": HIP reads it as a list of zero devices and every call fails with
+    // "no ROCm-capable device is detected".  A login shell that exports CUDA_VISIBLE_DEVICES="" hides the card, so
+    // say which variable did it instead of letting the first HIP call report it as a mystery.
+    for (const char* var : {"CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES"}) {
+        const char* v = std::getenv(var);
+        if (v != nullptr && v[0] == '\0')
+            std::fprintf(stderr, "native_moe_decode_parity: %s is set but EMPTY: it hides every device. Unset it (or give a list).\n", var);
+    }
+
     int dev = 0;
     ck(cudaGetDevice(&dev), "device");
     cudaDeviceProp prop{};
@@ -311,6 +343,47 @@ int main() {
         return 77;
     }
 #endif
+
+    // A HIP error can already be pending before a single launch: the kernels' registration runs in a static
+    // initializer (__hip_module_ctor -> __hipRegisterFatBinary -> __hipRegisterFunction), and anything that fails
+    // there stays in the thread's sticky last error.  Say so, and clear it, so that every verdict below is about a
+    // launch this run made.  Without this the first check() after a launch reports the stale error and the guard
+    // "fails" a kernel it never successfully tested.
+    {
+        const cudaError_t pending = cudaGetLastError();
+        if (pending != cudaSuccess)
+            std::printf("native_moe_decode_parity: NOTE - %s was already pending before any launch (from the "
+                        "static-initializer kernel registration, not from this run). Cleared; the arms below are "
+                        "unaffected.\n",
+                        cudaGetErrorString(pending));
+    }
+
+    // One-run discriminator for "the whole fatbin is unbound" versus "this kernel is".  quantize_q8_1_rows lives in
+    // the same translation unit and the same fatbin as the arm kernels, is a plain 256-thread elementwise kernel with
+    // no LDS and no template, and is the exact kernel a sibling guard (native_grouped_parity) dies on.  If it cannot
+    // launch here either, nothing below is a kernel result; if it can, the module is bound and the arms are real.
+    {
+        float* px = dalloc<float>(32);
+        uint8_t* pq = dalloc<uint8_t>(64);          // one block_q8_1 (36 B) for 32 columns, padded
+        std::vector<float> hx(32, 0.5f);
+        ck(cudaMemcpy(px, hx.data(), 32 * sizeof(float), cudaMemcpyHostToDevice), "probe copy");
+        (void) cudaGetLastError();                   // only this launch may speak
+        k::quantize_q8_1_rows(px, 1, 32, pq, nullptr);
+        const cudaError_t pe = cudaGetLastError();
+        if (pe == cudaSuccess) {
+            ck(cudaDeviceSynchronize(), "probe sync");
+            std::printf("native_moe_decode_parity: PROBE quantize_q8_1_rows (same TU, same fatbin) launched\n");
+        } else {
+            (void) cudaDeviceSynchronize();
+            (void) cudaGetLastError();
+            std::printf("native_moe_decode_parity: PROBE quantize_q8_1_rows (same TU, same fatbin) FAILED: %s\n"
+                        "  -> the fatbin is not bound in this process: no arm result below is a kernel result.\n",
+                        cudaGetErrorString(pe));
+        }
+        ck(cudaFree(px), "probe free");
+        ck(cudaFree(pq), "probe free");
+        (void) cudaGetLastError();
+    }
 
     // The delta kernels ARE the LDS layout, so the layout is forced: on a CUDA card exp_mode's default is 0 (the CUDA
     // layout), and a run there would otherwise compare two kernels neither of which is the delta.
