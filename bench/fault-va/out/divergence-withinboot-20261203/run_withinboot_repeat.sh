@@ -86,7 +86,14 @@ SHAPE=tg120k
 KEY=DIV-A1
 BOOTCFG=$W/configs/$KEY.json
 ELOG=$ABS_W/logs/$KEY-engine.log
-CACHE=$ABS_W/cache/$KEY
+# THE CACHE AND THE BIG DUMPS GO TO /home, NOT /mnt: /mnt is 100% used with ~8 GB free while
+# A1 asks a 24 GiB conversation-cache disk park, and the logits dump is ~0.5-0.8 GB per send
+# (~5 GB per window). Both would fail or truncate on /mnt and would silently change the tuple.
+HOME_WIN=/home/srcds
+CACHE_BASE=$HOME_WIN/strata-window-caches
+DUMP_BASE=$HOME_WIN/strata-window-dumps
+CACHE=$CACHE_BASE/$KEY
+LOGITS_DUMP=$DUMP_BASE/$KEY-logits.bin
 SPEC_TRACE=$ABS_W/logs/$KEY-spectrace.txt
 FIRST_LOGITS=$ABS_W/logs/$KEY-firstlogits.txt
 ANALYZER=$W/analyze_withinboot.py
@@ -152,6 +159,11 @@ got_pin=$(sha256sum "$PIN/rpcw-hip/strata" | cut -d' ' -f1)
 helper_sha=$(sha256sum "$PIN/rpcw-cuda/strata-expert-helper" | cut -d' ' -f1)
 say "pin engine $PIN/rpcw-hip/strata sha256=$got_pin MATCHES"
 say "pin helper sha256=$helper_sha"
+# preconditions A1/A4: /mnt is full, so the 24 GiB conversation-cache park and the ~5 GB dump go to
+# /home. Printed before anything is created so the operator sees both paths and the free space.
+say "cache dir  $CACHE   (/home, not /mnt: /mnt had ~8 GB free and A1 asks a 24 GiB disk park)"
+say "logits dump $LOGITS_DUMP   (expect ~0.5-0.8 GB per send, ~5 GB per window)"
+say "free space: /home $(df -h --output=avail /home 2>/dev/null | tail -1 | tr -d ' ') available; /mnt $(df -h --output=avail /mnt 2>/dev/null | tail -1 | tr -d ' ') available"
 
 # ---- 2b. the arm-config override (only with --arm-config; the default path prints nothing new).
 #         Its sha goes next to the pin shas, and every env key whose value differs from A1.json's
@@ -202,8 +214,9 @@ fi
 
 # ---- 3. the two env names must exist in the binary; the oracle read them from strings.
 # Absent = WARN, not refuse: the counter detector (PREFILL_TIMING) does not depend on them.
-present=$(strings "$PIN/rpcw-hip/strata" | grep -xF -e STRATA_SPEC_TRACE -e STRATA_DUMP_FIRST_LOGITS || true)
-for sym in STRATA_SPEC_TRACE STRATA_DUMP_FIRST_LOGITS; do
+present=$(strings "$PIN/rpcw-hip/strata" | grep -xF -e STRATA_SPEC_TRACE -e STRATA_DUMP_FIRST_LOGITS \
+  -e STRATA_LOGITS_DUMP -e STRATA_ROUTE_STATS || true)
+for sym in STRATA_SPEC_TRACE STRATA_DUMP_FIRST_LOGITS STRATA_LOGITS_DUMP STRATA_ROUTE_STATS; do
   if grep -qxF "$sym" <<<"$present"; then
     say "strings: $sym PRESENT in the pinned engine"
   else
@@ -236,12 +249,15 @@ if ((DRY)); then
     printf 'DRY step armconfig 0 "path=%s sha256=%s"   # window-progress.tsv: first row of the boot\n' \
       "$ARM_CONFIG" "$ARM_CONFIG_SHA"
   fi
-  printf "DRY jq --arg log %q --arg cache %q --arg exe %q --arg spectrace %q --arg firstlogits %q '%s' %q > %q\n" \
-    "$ELOG" "$CACHE" "$PIN/rpcw-hip/strata" "$SPEC_TRACE" "$FIRST_LOGITS" \
-    '.log=$log | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache | .exe=$exe | .env.STRATA_SPEC_TRACE=$spectrace | .env.STRATA_DUMP_FIRST_LOGITS=$firstlogits' \
+  printf "DRY jq --arg log %q --arg cache %q --arg exe %q --arg spectrace %q --arg firstlogits %q --arg logitsdump %q '%s' %q > %q\n" \
+    "$ELOG" "$CACHE" "$PIN/rpcw-hip/strata" "$SPEC_TRACE" "$FIRST_LOGITS" "$LOGITS_DUMP" \
+    '.log=$log | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache | .exe=$exe | .env.STRATA_SPEC_TRACE=$spectrace | .env.STRATA_DUMP_FIRST_LOGITS=$firstlogits | .env.STRATA_LOGITS_DUMP=$logitsdump | .env.STRATA_ROUTE_STATS="1"' \
     "$ARM_CONFIG" "$BOOTCFG"
-  printf 'DRY mkdir -p %q %q %q %q\n' "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$ABS_W/cache"
-  printf 'DRY rm -f %q %q   # the trace is opened O_APPEND; stale .N dumps would mis-map\n' "$SPEC_TRACE" "$FIRST_LOGITS.*"
+  printf 'DRY mkdir -p %q %q %q %q   # /home: the 24 GiB cache park and the ~5 GB dump cannot live on /mnt\n' \
+    "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$CACHE"
+  printf 'DRY mkdir -p %q %q\n' "$CACHE_BASE" "$DUMP_BASE"
+  printf 'DRY rm -f %q %q %q   # the trace is O_APPEND and the dump is opened wb once per process; stale files would mix boots\n' \
+    "$SPEC_TRACE" "$FIRST_LOGITS.*" "$LOGITS_DUMP"
   printf 'DRY DIAG_W=%s bash %s --dry-run %q %q %q %q\n' "$W" "$DIAG_BOOT" "$KEY" "$BOOTCFG" "$PIN" "$WANT_SHA"
   printf 'DRY DIAG_W=%s bash %s %q %q %q %q\n' "$W" "$DIAG_BOOT" "$KEY" "$BOOTCFG" "$PIN" "$WANT_SHA"
   printf 'DRY EPID=$(jq -r ".engine_pid // empty" %s); HLOG=$(jq -r ".helper_log // empty" %s)\n' "$S" "$S"
@@ -252,9 +268,10 @@ if ((DRY)); then
       "$PY" "$DRIVER" "$1" "$SHAPE" "$CTX" "$MAXTOK" "$PROMPT" "$PROMPT_SHA256" \
       "$W/records/$2" "$W/records/$2" "$ELOG" "$TEMPLATE" "$want_template_sha" "$ABS_W/logs/$KEY-$2-driver.log"
   done
-  printf 'DRY %q %q --elog %q --run %q --run %q --run %q --run %q --spec-trace %q --first-logits %q --baseline-run %q --baseline-run %q | tee %q\n' \
+  printf 'DRY %q %q --elog %q --run %q --run %q --run %q --run %q --spec-trace %q --first-logits %q --logits-dump %q --baseline-run %q --baseline-run %q | tee %q\n' \
     "$PY" "$ANALYZER" "$ELOG" "$W/records/run1" "$W/records/run2" "$W/records/run3" "$W/records/run4" \
-    "$SPEC_TRACE" "$FIRST_LOGITS" "$BASE_R1" "$BASE_R2" "$ABS_W/logs/$KEY-analysis.txt"
+    "$SPEC_TRACE" "$FIRST_LOGITS" "$LOGITS_DUMP" "$BASE_R1" "$BASE_R2" "$ABS_W/logs/$KEY-analysis.txt"
+  printf 'DRY du -sh %q %q   # the dump cost, reported after the analysis; nothing is deleted\n' "$DUMP_BASE" "$LOGITS_DUMP"
   printf 'DRY bash %s %q\n' "$DIAG_STOP" "$KEY"
   say "DRY RUN complete: nothing was created, cleared, started or stopped"
   exit 0
@@ -262,6 +279,8 @@ fi
 
 # ---- real run ------------------------------------------------------------------------------
 mkdir -p "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$ABS_W/cache"
+# the cache and the dump live on /home (A1: /mnt is full; A2: the dump is ~5 GB)
+mkdir -p "$CACHE" "$DUMP_BASE" || die "cannot create $CACHE or $DUMP_BASE"
 # the progress file and its writer come FIRST: every later step() call appends to it, including
 # the trace clear below (a function is only callable after its definition has been read).
 [[ -f $PROGRESS ]] || printf 'ts\tstep\trc\tnotes\n' > "$PROGRESS"
@@ -275,8 +294,10 @@ step(){ printf '%s\t%s\t%s\t%s\n' "$(date -Is)" "$1" "$2" "$3" >> "$PROGRESS"; }
 if ((ARM_CONFIG_GIVEN)); then
   step armconfig 0 "path=$ARM_CONFIG sha256=$ARM_CONFIG_SHA"
 fi
-rm -f "$SPEC_TRACE" "$FIRST_LOGITS".*
-say "cleared trace artifacts: $SPEC_TRACE $FIRST_LOGITS.*"
+# A3: the dump is opened "wb" once per process (verify.cpp:3678, static FILE*), so a stale file
+# from an earlier boot would be read as this boot's records. Removed with the traces.
+rm -f "$SPEC_TRACE" "$FIRST_LOGITS".* "$LOGITS_DUMP"
+say "cleared trace artifacts: $SPEC_TRACE $FIRST_LOGITS.* $LOGITS_DUMP"
 step traces 0 "cleared"
 
 rc_all=0
@@ -285,11 +306,14 @@ say "window start: key=$KEY pin=$PIN sha=$WANT_SHA shape=$SHAPE max_tokens=$MAXT
 # --- 5. the boot config: A1.json with .log, the cache dir, .exe and the two env keys changed.
 if jq --arg log "$ELOG" --arg cache "$CACHE" --arg exe "$EXE" \
       --arg spectrace "$SPEC_TRACE" --arg firstlogits "$FIRST_LOGITS" \
+      --arg logitsdump "$LOGITS_DUMP" \
       '.log=$log
        | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache
        | .exe=$exe
        | .env.STRATA_SPEC_TRACE=$spectrace
-       | .env.STRATA_DUMP_FIRST_LOGITS=$firstlogits' \
+       | .env.STRATA_DUMP_FIRST_LOGITS=$firstlogits
+       | .env.STRATA_LOGITS_DUMP=$logitsdump
+       | .env.STRATA_ROUTE_STATS="1"' \
       "$ARM_CONFIG" > "$BOOTCFG"; then
   :
 else
@@ -297,13 +321,16 @@ else
   die "could not write $BOOTCFG from $ARM_CONFIG"
 fi
 # the boot config proof: nothing else moved (PREFILL_TIMING is the primary detector and stays 1)
-if jq -e --arg cache "$CACHE" --arg exe "$EXE" --arg log "$ELOG" --arg pt "$want_prefill" '
+if jq -e --arg cache "$CACHE" --arg exe "$EXE" --arg log "$ELOG" --arg pt "$want_prefill" \
+      --arg logitsdump "$LOGITS_DUMP" '
       ((.env.STRATA_PREFILL_TIMING // "") == $pt)
       and (.env.STRATA_SPEC_TRACE != null) and (.env.STRATA_DUMP_FIRST_LOGITS != null)
+      and (.env.STRATA_LOGITS_DUMP == $logitsdump) and (.env.STRATA_ROUTE_STATS == "1")
       and (.exe == $exe) and (.log == $log)
       and (.args[(.args|index("--conversation-cache-dir"))+1] == $cache)' "$BOOTCFG" >/dev/null; then
   say "boot config $BOOTCFG: log=$ELOG cache=$CACHE exe=$EXE"
   say "boot config env: PREFILL_TIMING=$(jq -r '.env.STRATA_PREFILL_TIMING' "$BOOTCFG") SPEC_TRACE=$(jq -r '.env.STRATA_SPEC_TRACE' "$BOOTCFG") FIRST_LOGITS=$(jq -r '.env.STRATA_DUMP_FIRST_LOGITS' "$BOOTCFG")"
+  say "boot config env: LOGITS_DUMP=$(jq -r '.env.STRATA_LOGITS_DUMP' "$BOOTCFG") ROUTE_STATS=$(jq -r '.env.STRATA_ROUTE_STATS' "$BOOTCFG")"
   step config 0 "ok"
 else
   step config 1 "proof failed"
@@ -386,11 +413,23 @@ say "sends attempted: $sends_attempted of 4 driver calls (8 requests)"
   --elog "$ELOG" \
   --run "$W/records/run1" --run "$W/records/run2" --run "$W/records/run3" --run "$W/records/run4" \
   --spec-trace "$SPEC_TRACE" --first-logits "$FIRST_LOGITS" \
+  --logits-dump "$LOGITS_DUMP" \
   --baseline-run "$BASE_R1" --baseline-run "$BASE_R2" \
   2>&1 | tee "$ABS_W/logs/$KEY-analysis.txt"
 arc=${PIPESTATUS[0]}
 step analysis "$arc" "see $ABS_W/logs/$KEY-analysis.txt"
 ((arc == 0)) || rc_all=1
+
+# --- 9b. the dump size report (B4): the operator sees what the window cost and where. Nothing is
+#         deleted here - a dump is evidence until the operator says otherwise.
+if [[ -e $LOGITS_DUMP ]]; then
+  say "dump size: $(du -h "$LOGITS_DUMP" 2>/dev/null | cut -f1) ($LOGITS_DUMP); $DUMP_BASE total $(du -sh "$DUMP_BASE" 2>/dev/null | cut -f1)"
+  say "free space after: /home $(df -h --output=avail /home 2>/dev/null | tail -1 | tr -d ' ') available"
+  step dump-size 0 "$(du -h "$LOGITS_DUMP" 2>/dev/null | cut -f1) $LOGITS_DUMP"
+else
+  say "dump size: no $LOGITS_DUMP was written (STRATA_LOGITS_DUMP may not have been read; see the elog)"
+  step dump-size 1 "absent"
+fi
 
 # --- 10. the stop (its own invocation): sampler stop file -> stop-all.sh -> check-quiet.sh.
 bash "$DIAG_STOP" "$KEY"

@@ -173,6 +173,57 @@ def build_dumps(root):
     return base
 
 
+# --- the logits dump (STRATA_LOGITS_DUMP, verify.cpp:3673 at 321023f602) -----------------
+# V=8 rows, three rows per record: one clean set (every margin > 0.48) and one knife-edge set
+# (two rows below 0.48), so G4 has a falsifiable fixture.
+DUMP_CLEAN = [[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 9.0],   # margin 9.0
+              [0.0, 0.0, 0.0, 0.0, 0.0, 5.0, 0.0, 0.0],       # margin 5.0
+              [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]]       # margin 1.0, argmax 7
+DUMP_DIFF = [[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 9.5],       # differs at row 0, column 7
+             [0.0, 0.0, 0.0, 0.0, 0.0, 5.0, 0.0, 0.0],
+             [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]]
+DUMP_KNIFE = [[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0],       # margin 1.0: above the ceiling
+              [0.0, 0.0, 0.0, 0.0, 0.0, 5.0, 5.1, 0.0],       # margin 0.1: below
+              [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 3.2]]       # margin 0.2: below, argmax 7
+
+
+def dump_record(rec, pos, rows):
+    """One STRATA_LOGITS_DUMP record, byte for byte as verify.cpp writes it."""
+    V = len(rows[0])
+    b = struct.pack("<iiiiq", 0x53474F4C, len(rows), V, rec, pos)
+    for r in rows:
+        b += struct.pack("<%df" % V, *r)
+    return b
+
+
+def build_logits_dump(root, name="DIV-A2-logits.bin"):
+    """Nine records over six sends (2,1,1,1,2,2) aligned with this fixture's prompt lines.
+
+    Warm sends: s2 and s4 are byte-identical (the duplicate pair); s3 differs at record 0 row 0
+    column 7; s5 agrees at record 0 and differs at record 1 (the "record 0 agrees, a later record
+    differs" case); s6 carries the knife-edge rows (G4).
+    """
+    # pos0 restarts at every send boundary, exactly as the engine does (each send begins again at
+    # the prompt end), so the restart groups agree with the prompt-line counts.
+    recs = [
+        dump_record(0, 119919, DUMP_CLEAN),   # s1 (cold) own prompt
+        dump_record(1, 120438, DUMP_CLEAN),   # s1 wrap
+        dump_record(2, 119919, DUMP_CLEAN),   # s2
+        dump_record(3, 119919, DUMP_DIFF),    # s3: record 0 differs
+        dump_record(4, 119919, DUMP_CLEAN),   # s4: duplicate of s2
+        dump_record(5, 119919, DUMP_CLEAN),   # s5 record 0: same as s2
+        dump_record(6, 120440, DUMP_DIFF),    # s5 record 1 (wrap re-read): differs
+        dump_record(7, 119919, DUMP_KNIFE),   # s6 record 0: knife-edge
+        dump_record(8, 120440, DUMP_KNIFE),   # s6 record 1: knife-edge
+    ]
+    logdir = os.path.join(root, "logs")
+    os.makedirs(logdir, exist_ok=True)
+    path = os.path.join(logdir, name)
+    with open(path, "wb") as f:
+        f.write(b"".join(recs))
+    return path
+
+
 def build_trace(root):
     path = os.path.join(root, "logs", "DIV-A1-spectrace.txt")
     rounds_a = ["1 2 3", "4 5", "6"]
@@ -217,6 +268,7 @@ def main():
         elog, spans = build_window(root)
         dumps_base = build_dumps(root)
         trace_path = build_trace(root)
+        logits_dump = build_logits_dump(root)
         raw = mod.read_elog(elog)
 
         # --- window slicing: raw byte offsets, nulls stripped after the slice
@@ -363,6 +415,80 @@ def main():
                            if ref[r] != s3_rounds[r]), None)
         check("s3 first differing round is 1 with ids [4, 9]",
               first_diff == 1 and s3_rounds[1] == [4, 9], str(first_diff))
+
+        # --- logits dump: record scan, send alignment, G1/G2, G4 (C-2026-12-03 dump parser)
+        raw_dump = mod.read_elog(logits_dump)
+        drecs, dnote = mod.scan_logits_records(raw_dump)
+        check("dump: nine records scanned with an empty note", len(drecs) == 9 and dnote == "",
+              "%r %r" % (len(drecs), dnote))
+        check("dump: record geometry is 24-byte header + T*V*4 body",
+              all(r["data"] - r["off"] == 24 and r["bytes"] == r["T"] * r["V"] * 4 for r in drecs),
+              str([(r["off"], r["data"], r["bytes"]) for r in drecs[:2]]))
+        check("dump: magic, T, n_vocab and position parsed",
+              (drecs[0]["T"], drecs[0]["V"], drecs[0]["pos"], drecs[0]["record"]) == (3, 8, 119919, 0),
+              str(drecs[0]))
+        check("dump: a truncated tail is reported, not silently dropped",
+              mod.scan_logits_records(raw_dump + b"\x00" * 7)[0] and "trailing 7 byte(s)" in
+              mod.scan_logits_records(raw_dump + b"\x00" * 7)[1],
+              mod.scan_logits_records(raw_dump + b"\x00" * 7)[1])
+        check("dump: a bad magic is reported",
+              "bad magic" in mod.scan_logits_records(b"XXXX" + raw_dump)[1],
+              mod.scan_logits_records(b"XXXX" + raw_dump)[1])
+        dgroups, dg_note = mod.send_groups_for_dump(drecs, sends)
+        check("dump: nine records align to six sends by prompt-line count",
+              [len(g) for g in dgroups] == [2, 1, 1, 1, 2, 2], str([len(g) for g in dgroups]))
+        check("dump: the alignment carries no uncertainty note", dg_note == "", dg_note)
+        check("dump: the pos0 restart cross-check agrees (6 groups)",
+              len(mod.split_send_groups(drecs)) == 6,
+              str([[r["pos"] for r in g] for g in mod.split_send_groups(drecs)]))
+        # groups are indexed by send: dgroups[0]=s1 ... dgroups[5]=s6
+        digest = lambda r: mod.record_digest(raw_dump, r)
+        check("dump: the duplicate record pair (s2/s4 record 0) has one digest",
+              digest(dgroups[1][0]) == digest(dgroups[3][0]))
+        check("dump: the differing pair (s2/s3 record 0) has two digests",
+              digest(dgroups[1][0]) != digest(dgroups[2][0]))
+        dd = mod.first_record_difference(raw_dump, dgroups[1][0], dgroups[2][0])
+        check("dump: the first differing byte is row 0 column 7", dd is not None and dd[:2] == (0, 7),
+              str(dd))
+        check("dump: identical records report no difference",
+              mod.first_record_difference(raw_dump, dgroups[1][0], dgroups[3][0]) is None)
+        check("dump: s5 agrees at record 0 and differs at record 1 (the later-record case)",
+              digest(dgroups[4][0]) == digest(dgroups[1][0])
+              and digest(dgroups[4][1]) != digest(dgroups[1][0]))
+        mc = mod.record_margins(raw_dump, dgroups[1][0])
+        check("dump G4: the clean record has no row below 0.48 and margin 1.0 at the last row",
+              mc["below"] == 0 and abs(mc["last_margin"] - 1.0) < 1e-6 and mc["rows"] == 3, str(mc))
+        mk = mod.record_margins(raw_dump, dgroups[5][0])
+        check("dump G4: the knife-edge record has 2 rows below 0.48 and last-row margin 0.2",
+              mk["below"] == 2 and abs(mk["last_margin"] - 0.2) < 1e-5 and mk["last_argmax"] == 7,
+              str(mk))
+        check("dump G4: the smallest margin and its row are reported",
+              abs(mk["min"] - 0.1) < 1e-5 and mk["min_row"] == 1, str(mk))
+        # the CLI reports the dump section
+        proc_d = subprocess.run([sys.executable, ANALYZER, "--elog", elog,
+                                 "--run", run1, "--run", run2, "--run", run3,
+                                 "--spec-trace", trace_path,
+                                 "--first-logits", dumps_base,
+                                 "--logits-dump", logits_dump],
+                                capture_output=True, text=True)
+        dout = proc_d.stdout
+        check("CLI --logits-dump exit 0", proc_d.returncode == 0, proc_d.stderr[-400:])
+        check("CLI states the dump record format", "int32 magic" in dout and "verify.cpp:3673" in dout,
+              dout[-3000:])
+        check("CLI reports the dump geometry", "9 record(s), 6 send group(s)" in dout, dout[-3000:])
+        check("CLI reports G1/G2 pairs", "G1/G2: same-record byte equality" in dout, dout[-3000:])
+        check("CLI reports the G2 first differing (rec,row,col)", "r0 row0 col7" in dout, dout[-3000:])
+        check("CLI reports the G1 live-ness outcome", "G1 OUTCOME" in dout, dout[-3000:])
+        check("CLI reports the G4 near-tie table", "G4 rows whose top-1 margin" in dout, dout[-3000:])
+        check("CLI reports the G4 read against the first split", "G4 read: the first committed-id split" in dout,
+              dout[-3000:])
+        check("CLI reports the G3 cross-check against the trace", "G3: dump last-row argmax" in dout,
+              dout[-3500:])
+        proc_n = subprocess.run([sys.executable, ANALYZER, "--elog", elog, "--run", run1,
+                                 "--logits-dump", os.path.join(root, "nope.bin")],
+                                capture_output=True, text=True)
+        check("CLI reports an absent dump file without failing",
+              proc_n.returncode == 0 and "ABSENT: no such file" in proc_n.stdout, proc_n.stdout[-400:])
 
         # --- sha grouping
         groups = {}

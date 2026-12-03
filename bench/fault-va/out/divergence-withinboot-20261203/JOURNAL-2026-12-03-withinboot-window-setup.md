@@ -195,4 +195,36 @@ Preconditions in flight (fixer lane): the analyzer --logits-dump parser + self-t
 the /home cache+dump paths in the runner's config build, the staged A1-adapt0 config.
 The runner's --arm-config override + dead-key strings guard already landed (97a64518b3) - it
 would have caught the dead FIT17 key before a wasted window.
+DIV-A2 PRECONDITIONS 2026-12-03 (oracle-redesign-window-knob s4.5 A1-A4; CPU only, no boot)
+  A2 logits-dump parser. Record format read at the pin's build commit 321023f602,
+     src/core/verify.cpp:3673-3700: per verify window {int32 magic 0x53474F4C "LOGS", int32 T,
+     int32 n_vocab, int32 record, int64 position} then T*n_vocab f32 rows; 24-byte header, opened
+     "wb" once per process (static FILE*), appended and fflush'd after each window; record index is
+     a process-wide counter; row 0 is the window's first position. Added analyze_withinboot.py
+     --logits-dump: mmap + numpy, one pass of headers, per-record sha256 of the logit bytes only.
+     Sends aligned by the elog's prompt-line counts (one per engine request), with the pos0-restart
+     groups as a cross-check that is reported when it disagrees. Outputs: G1 same-record byte
+     equality for every warm pair + the live-ness verdict (record 0 = the 5-token read); G2 first
+     differing (record, row, column, byte offset); G4 per record the rows whose top-1 margin is
+     below 0.48 (the DIV-A1 top-5 delta ceiling), per send and per record, plus the first
+     committed-id split against that record's last-row margin; G3 best-effort dump-argmax vs trace.
+  A1/A3/A4 disk + instrumentation. CACHE and the logits dump moved to
+     /home/srcds/strata-window-caches/DIV-<key> and /home/srcds/strata-window-dumps/DIV-<key>-logits.bin
+     (/mnt: 6.6G free, A1 asks a 24 GiB park). The runner prints both paths and the two
+     free-space figures before the boot; STRATA_LOGITS_DUMP and STRATA_ROUTE_STATS=1 are written
+     into the config it builds (not the shell), the proof asserts them, and both are in the
+     strings pre-flight; the dump is rm -f'd with the traces; after the analysis the runner
+     prints du -h of the dump and du -sh of the dump dir and appends a dump-size step row.
+  B3 boot-2 arm: configs/A1-adapt0.json = A1.json with ["--adapt-every","0"] appended to .args
+     (.env byte-identical to A1). Arg spelling verified: strings of the pin has an exact
+     "--adapt-every" line (and a help line "use with --spec-follow, --adapt-every 0"); A1.json
+     did not carry the arg.
+  Validation: py_compile 0 both files; self-test 83/83 (was 57, +26 dump checks: header geometry,
+     truncation, bad magic, prompt-line alignment, duplicate/differing/knife-edge records, G1/G2/G4
+     values, CLI section and absent-file path); bash -n 0; stubbed --dry-run with NO flag differs
+     from the previous script only in the new cache/dump/free-space say lines, the jq/env/rm/mkdir
+     lines and the analyzer+du lines; --dry-run with configs/A1-adapt0.json exits 0, prints the
+     override sha (1a7921cb), 0 differing env keys, one "strings PRESENT" line per required key,
+     and the full 17-line sequence with no dead-key abort.
+
 

@@ -42,6 +42,16 @@ of every run directory, and the two trace artifacts the engine writes, and repor
      Rounds are traced only from the second window, so the FIRST generated token is only in the
      logits dump, never in the trace.
 
+  h. the logits dump (--logits-dump PATH, STRATA_LOGITS_DUMP): one record per verify window,
+     {int32 magic "LOGS", int32 T, int32 n_vocab, int32 record, int64 position} then T x n_vocab
+     float32 rows, appended and flushed per record (verify.cpp:3673-3700 at build commit
+     321023f602). Records are segmented into sends by a position restart (within a send pos0
+     strictly increases; a new send restarts at the prompt end). Reported per the oracle's G-reads:
+     G1 the same-record byte equality of every warm send pair (record 0 is the 5-token read), G2
+     the first differing (record, row, byte offset) for each differing pair, G4 the rows whose top-1
+     margin is below the measured top-5 delta ceiling (0.48) = the predicted flip sites, per send
+     and per record/round, and G3 a best-effort argmax-vs-trace alignment.
+
 Measured fact this file must handle: a warm request (conversation-cache resume) prints NO
 per-chunk prefill counters, only "prompt N tokens = R reused + X read". Such a request has an
 empty counter map and every pair with it is reported as NOT COMPARABLE rather than as equal.
@@ -60,7 +70,15 @@ import heapq
 import json
 import os
 import re
+import struct
 import sys
+
+# numpy is used for the dump reader (a 5 GB file of f32 rows must not be walked in Python); the
+# module falls back to a pure-Python path so the analyzer still runs without it.
+try:
+    import numpy as np
+except Exception:      # noqa: BLE001 - any import failure means: use the slow path
+    np = None
 
 COUNTER_RE = re.compile(
     r"strata prefill timing: chunk (\d+) gpu=(\d+) MMQ groups gate/up (\d+) down (\d+)"
@@ -489,6 +507,375 @@ def map_blocks(blocks, sends):
     return out, note
 
 
+# ----------------------------------------------------------------------------- logits dump
+#
+# STRATA_LOGITS_DUMP=<path> (verify.cpp:3673-3700 at build commit 321023f602). One record per
+# verify window, appended and flushed AFTER that window:
+#
+#   off 0  int32 magic   0x53474F4C ("LOGS")
+#   off 4  int32 T       rows in this window
+#   off 8  int32 n_vocab vocabulary width
+#   off 12 int32 record  a process-wide running index (lrec++)
+#   off 16 int64 position pos0 of row 0
+#   off 24 T * n_vocab float32 rows (row 0 = the window's first position)
+#
+# So the header is 24 bytes and the record body is T*n_vocab*4. The file is opened "wb" once per
+# process (static), so records are in time order and a stale file from a previous boot would mix
+# boots - the runner removes it with the traces. A send's first record is its 5-token read window
+# (T=5); its decode windows follow with strictly increasing pos0, and the next send restarts at the
+# prompt end, so a pos0 that does not advance starts a new send.
+LOGITS_MAGIC = 0x53474F4C       # "LOGS"
+LOGITS_HDR = 24                 # 4 x int32 + int64, written as separate fwrite items
+# the DIV-A1 warm-warm top-5-restricted delta ceiling (0.4784, logs/DIV-A1-analysis-passfix.txt):
+# a row whose top-1 margin is below this could have its argmax moved by the measured noise.
+NEAR_TIE_MARGIN = 0.48
+
+
+def scan_logits_records(buf):
+    """Every record header and byte range in a dump, in file order, plus a note.
+
+    Reads headers only (no bodies are copied), so a 5 GB dump costs one pass of 24-byte reads.
+    """
+    recs = []
+    off = 0
+    n = len(buf)
+    while off + LOGITS_HDR <= n:
+        magic, T, V, rec = struct.unpack_from("<iiii", buf, off)
+        if magic != LOGITS_MAGIC:
+            return recs, ("bad magic 0x%08x at offset %d after %d record(s)" % (magic, off, len(recs)))
+        pos = struct.unpack_from("<q", buf, off + 16)[0]
+        if T <= 0 or V <= 0:
+            return recs, ("record %d at offset %d has T=%d n_vocab=%d" % (rec, off, T, V))
+        rows = T * V * 4
+        data = off + LOGITS_HDR
+        if data + rows > n:
+            return recs, ("truncated record %d at offset %d: needs %d bytes, %d left"
+                          % (rec, off, rows, n - data))
+        recs.append({"record": rec, "T": T, "V": V, "pos": pos,
+                     "off": off, "data": data, "bytes": rows})
+        off = data + rows
+    return recs, ("" if off == n else "trailing %d byte(s) after the last record" % (n - off))
+
+
+def split_send_groups(recs):
+    """Record groups, one per send: a pos0 that does not advance starts a new group.
+
+    Within one send every verify window starts later than the previous one; the next send begins
+    again at the prompt end. (A wrap-up re-read also restarts pos0, which is why the group count is
+    cross-checked against the elog's prompt lines rather than trusted silently.)
+    """
+    groups = []
+    cur = []
+    prev = None
+    for r in recs:
+        if prev is not None and r["pos"] <= prev:
+            groups.append(cur)
+            cur = []
+        cur.append(r)
+        prev = r["pos"]
+    if cur:
+        groups.append(cur)
+    return groups
+
+
+def send_groups_for_dump(recs, sends):
+    """Assign the dump's records to sends: (groups, note), one group per send.
+
+    The dump is written per verify window and the elog prints one prompt line per engine request,
+    so the prompt-line counts are the primary alignment (the same rule map_dumps uses for the
+    first-logits files): a send with a thinking wrap-up owns two engine requests and so two records.
+    The pos0 restart groups are the cross-check - a new send restarts pos0 - and are the fallback
+    when the counts disagree.
+    """
+    restarts = split_send_groups(recs)
+    per_send = [max(len(s["prompts"]), 1) for s in sends]
+    want = sum(per_send)
+    if want == len(recs) and len(sends) == len(per_send):
+        groups = []
+        k = 0
+        for n in per_send:
+            groups.append(recs[k:k + n])
+            k += n
+        if len(restarts) == len(groups):
+            return groups, ""
+        return groups, ("aligned the %d record(s) to %d send(s) by the elog's %d prompt line(s);"
+                        " pos0 restart groups number %d and disagree with that split"
+                        % (len(recs), len(groups), want, len(restarts)))
+    return restarts, ("UNCERTAIN: %d pos0 group(s), %d record(s), %d send(s), %d prompt line(s);"
+                      " using the pos0 groups" % (len(restarts), len(recs), len(sends), want))
+
+
+def record_digest(buf, rec, chunk=1 << 20):
+    """sha256 of one record's logit bytes (the header's record index is excluded by design)."""
+    h = hashlib.sha256()
+    mv = memoryview(buf)
+    o = rec["data"]
+    end = o + rec["bytes"]
+    while o < end:
+        h.update(mv[o:min(o + chunk, end)])
+        o += chunk
+    return h.hexdigest()
+
+
+def first_record_difference(buf, ra, rb):
+    """(row, col, byte offset inside the body) of the first differing byte, or None if equal."""
+    n = min(ra["bytes"], rb["bytes"])
+    mv = memoryview(buf)
+    if np is not None:
+        a = np.frombuffer(mv, dtype=np.uint8, count=n, offset=ra["data"])
+        b = np.frombuffer(mv, dtype=np.uint8, count=n, offset=rb["data"])
+        idx = np.flatnonzero(a != b)
+        if not len(idx):
+            return None if ra["bytes"] == rb["bytes"] else (None, None, min(ra["bytes"], rb["bytes"]))
+        k = int(idx[0])
+    else:
+        k = None
+        step = 1 << 20
+        o = 0
+        while o < n:
+            e = min(o + step, n)
+            if mv[ra["data"] + o:ra["data"] + e] != mv[rb["data"] + o:rb["data"] + e]:
+                for j in range(o, e):
+                    if buf[ra["data"] + j] != buf[rb["data"] + j]:
+                        k = j
+                        break
+                break
+            o = e
+        if k is None:
+            return None if ra["bytes"] == rb["bytes"] else (None, None, n)
+    rowbytes = ra["V"] * 4
+    return (k // rowbytes, (k % rowbytes) // 4, k)
+
+
+def record_margins(buf, rec, near=NEAR_TIE_MARGIN):
+    """Per-row top-1 margin of one record: (rows, rows_below_near, min margin, its row,
+    last-row margin, last-row argmax).
+
+    The margin is logit[top-1] - logit[runner-up], the C9 statistic reused here: a row whose margin
+    is below the observed delta band is a predicted flip site (the oracle's G4).
+    """
+    T, V = rec["T"], rec["V"]
+    mv = memoryview(buf)
+    if np is not None:
+        x = np.frombuffer(mv, dtype="<f4", count=T * V, offset=rec["data"]).reshape(T, V)
+        part = np.partition(x, V - 2, axis=1)
+        m = (part[:, -1] - part[:, -2]).astype("float64")
+        am = x.argmax(axis=1)
+        below = int((m < near).sum())
+        lo = int(m.argmin())
+        return {"rows": T, "below": below, "min": float(m[lo]), "min_row": lo,
+                "last_margin": float(m[T - 1]), "last_argmax": int(am[T - 1]),
+                "argmax": am}
+    below = 0
+    lo_m = None
+    lo_row = 0
+    last_m = 0.0
+    last_am = -1
+    row = [0.0] * V
+    for t in range(T):
+        base = rec["data"] + t * V * 4
+        for v in range(V):
+            row[v] = struct.unpack_from("<f", buf, base + v * 4)[0]
+        top = sorted(range(V), key=row.__getitem__, reverse=True)[:2]
+        m = row[top[0]] - row[top[1]]
+        last_m, last_am = m, top[0]
+        if m < near:
+            below += 1
+        if lo_m is None or m < lo_m:
+            lo_m, lo_row = m, t
+    return {"rows": T, "below": below, "min": lo_m if lo_m is not None else 0.0,
+            "min_row": lo_row, "last_margin": last_m, "last_argmax": last_am, "argmax": None}
+
+
+def report_logits_dump(path, sends, primary_trace):
+    """The dump section: G1 byte equality, G2 first difference, G4 near-tie prediction, G3 check."""
+    size = os.path.getsize(path)
+    print()
+    print("-- logits dump (%s)" % path)
+    print("   %d bytes (%.2f GiB); record = {int32 magic 0x%08X, T, n_vocab, record, int64 position}"
+          " then T x n_vocab f32 (verify.cpp:3673 at 321023f602)" % (size, size / (1 << 30), LOGITS_MAGIC))
+    import mmap
+    with open(path, "rb") as f:
+        if size == 0:
+            print("ABSENT CONTENT: the dump file is empty; the engine did not write a record")
+            return
+        buf = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+        try:
+            recs, note = scan_logits_records(buf)
+            if note:
+                print("   NOTE: %s" % note)
+            if not recs:
+                print("ABSENT CONTENT: no complete record in the file")
+                return
+            groups, gnote = send_groups_for_dump(recs, sends)
+            if gnote:
+                print("   NOTE: %s" % gnote)
+            widths = sorted({r["V"] for r in recs})
+            print("   %d record(s), %d send group(s); n_vocab %s; T range %d..%d"
+                  % (len(recs), len(groups), ",".join(str(v) for v in widths),
+                     min(r["T"] for r in recs), max(r["T"] for r in recs)))
+            prompt_lines = sum(len(s["prompts"]) for s in sends)
+            if len(groups) != len(sends):
+                print("   UNCERTAIN: %d dump group(s) vs %d send(s) (%d prompt line(s)); a pos0"
+                      " restart inside a send (a wrap-up re-read) splits a send in two. Assigning"
+                      " groups to sends in order." % (len(groups), len(sends), prompt_lines))
+            if len(widths) > 1:
+                print("   NOTE: n_vocab differs between records (%d values); rows cannot be compared"
+                      " across those records" % len(widths))
+
+            # per-send summary + G4
+            print()
+            print("   -- per send: records, rows, G4 rows whose top-1 margin < %.2f (predicted flip"
+                  " sites), first such record, smallest margin" % NEAR_TIE_MARGIN)
+            print("   %-4s %-24s %6s %7s %7s %-14s %-22s %s" % (
+                "send", "label", "recs", "rows", "near<", "first near rec", "smallest margin", "last-row margins (first recs)"))
+            margins = {}
+            for gi, g in enumerate(groups):
+                s = sends[gi] if gi < len(sends) else None
+                label = ("s%d %s" % (s["n"], s["label"])) if s is not None else "(unmapped group %d)" % gi
+                tot_rows = 0
+                tot_below = 0
+                first_near = None
+                best = None
+                lastm = []
+                for ri, r in enumerate(g):
+                    m = record_margins(buf, r)
+                    margins[(gi, ri)] = m
+                    tot_rows += m["rows"]
+                    tot_below += m["below"]
+                    if m["below"] and first_near is None:
+                        first_near = "r%d (%d row(s))" % (ri, m["below"])
+                    if best is None or m["min"] < best[0]:
+                        best = (m["min"], ri, m["min_row"])
+                    if ri < 4:
+                        lastm.append("r%d T=%d m=%.3f" % (ri, r["T"], m["last_margin"]))
+                print("   %-4s %-24s %6d %7d %7d %-14s %-22s %s" % (
+                    s["n"] if s is not None else "-", label[:24], len(g), tot_rows, tot_below,
+                    first_near or "-",
+                    "%.4f (r%d row%d)" % best if best else "-",
+                    "; ".join(lastm)))
+            print("   (near = rows whose top-1 margin is below the DIV-A1 top-5-restricted delta"
+                  " ceiling %.2f; per record the LAST row decides that round's token)" % NEAR_TIE_MARGIN)
+
+            # G1/G2: same-record byte equality across sends
+            print()
+            print("   -- G1/G2: same-record byte equality across sends (aligned by record index"
+                  " within the send; record 0 = the 5-token read)")
+            print("   %-14s %6s %6s %-10s %-30s %s" % (
+                "pair", "cmp", "equal", "rec0", "first differing (rec,row,col)", "verdict"))
+            warm_idx = [i for i, s in enumerate(sends) if not s["cold"] and i < len(groups)]
+            pairs_diff_at_0 = 0
+            pairs_diff = 0
+            pairs = 0
+            for x in range(len(warm_idx)):
+                for y in range(x + 1, len(warm_idx)):
+                    ia, ib = warm_idx[x], warm_idx[y]
+                    ga, gb = groups[ia], groups[ib]
+                    n = min(len(ga), len(gb))
+                    eq = 0
+                    first = None
+                    for k in range(n):
+                        ra, rb = ga[k], gb[k]
+                        if ra["V"] != rb["V"]:
+                            first = (k, None, None)
+                            break
+                        if record_digest(buf, ra) == record_digest(buf, rb):
+                            eq += 1
+                            continue
+                        d = first_record_difference(buf, ra, rb)
+                        first = (k, d[0] if d else None, d[1] if d else None)
+                        break
+                    pairs += 1
+                    rec0_same = n > 0 and record_digest(buf, ga[0]) == record_digest(buf, gb[0])
+                    if not rec0_same:
+                        pairs_diff_at_0 += 1
+                    if first is not None:
+                        pairs_diff += 1
+                    print("   %-14s %6d %6d %-10s %-30s %s" % (
+                        "s%d vs s%d" % (sends[ia]["n"], sends[ib]["n"]), n, eq,
+                        "same" if rec0_same else "DIFFERS",
+                        ("r%d row%s col%s" % (first[0], first[1], first[2])) if first else "-",
+                        ("first difference at record %d" % first[0]) if first and eq == first[0] else
+                        ("identical in all %d record(s)" % n if first is None else "records after %d not compared" % n)))
+            if pairs:
+                print("   G1 live-ness: %d of %d warm pair(s) differ at record 0; %d of %d differ at"
+                      " some record" % (pairs_diff_at_0, pairs, pairs_diff, pairs))
+                if pairs_diff_at_0 == 0 and pairs_diff == 0:
+                    print("   G1 OUTCOME: no warm pair differs in any record - deterministic under"
+                          " per-window sync (report exactly that, and lean on boot 2; do NOT claim"
+                          " determinism)")
+                elif pairs_diff_at_0 > 0:
+                    print("   G1 OUTCOME: the race is live in the dump - record 0 (the 5-token read)"
+                          " already differs for %d pair(s)" % pairs_diff_at_0)
+                else:
+                    print("   G1 OUTCOME: record 0 agrees for every pair but a later record differs;"
+                          " the first difference is in the decode windows (see G2)")
+            print("   (G1: if EVERY warm pair were byte-identical at every record, the per-window host"
+                  " copy and fflush would have suppressed the race - that is 'deterministic under"
+                  " per-window sync', never 'deterministic')")
+
+            # G3: dump argmax vs the spec trace's committed ids, best effort
+            print()
+            print("   -- G3: dump last-row argmax vs the spec trace's committed ids (best effort:"
+                  " records are verify windows, trace lines are timed rounds)")
+            if not primary_trace:
+                print("   (no spec trace blocks; nothing to cross-check)")
+            else:
+                print("   %-24s %6s %6s %s" % ("send", "cmp", "agree", "first disagreement"))
+                for gi, g in enumerate(groups):
+                    s = sends[gi] if gi < len(sends) else None
+                    if s is None or s["n"] not in primary_trace:
+                        continue
+                    block = primary_trace[s["n"]]
+                    rounds = block["rounds"] if block else []
+                    cmp_n = min(len(g), len(rounds))
+                    agree = 0
+                    first_bad = None
+                    for k in range(cmp_n):
+                        m = margins.get((gi, k))
+                        if m is None:
+                            m = record_margins(buf, g[k])
+                        ids = rounds[k]
+                        if ids and m["last_argmax"] == ids[-1]:
+                            agree += 1
+                        elif first_bad is None:
+                            first_bad = "r%d dump %d vs trace %s" % (k, m["last_argmax"], ids[-1] if ids else "?")
+                    print("   %-24s %6d %6d %s" % ("s%d %s" % (s["n"], s["label"])[:24], cmp_n, agree,
+                                                   first_bad or "-"))
+                print("   (agreement is expected only where the trace's round k is the dump's record k;"
+                  " a systematic offset voids G2, not the dump)")
+
+            # G4 follow-up: what the near-tie records say against the first committed-id split
+            if primary_trace:
+                print()
+                print("   -- G4 read: the first committed-id split per send against the near-tie rows")
+                print("   %-24s %-16s %s" % ("send", "first split", "last-row margin at that record"))
+                ref_n = next(iter(primary_trace))
+                ref = primary_trace[ref_n]["rounds"]
+                for gi, g in enumerate(groups):
+                    s = sends[gi] if gi < len(sends) else None
+                    if s is None or s["n"] not in primary_trace:
+                        continue
+                    rounds = primary_trace[s["n"]]["rounds"]
+                    fd = None
+                    for r in range(min(len(rounds), len(ref))):
+                        if rounds[r] != ref[r]:
+                            fd = r
+                            break
+                    if fd is None:
+                        print("   %-24s %-16s %s" % ("s%d %s" % (s["n"], s["label"])[:24], "-",
+                                                     "no split over %d round(s)" % len(rounds)))
+                        continue
+                    m = margins.get((gi, fd)) or (record_margins(buf, g[fd]) if fd < len(g) else None)
+                    print("   %-24s %-16s %s" % (
+                        "s%d %s" % (s["n"], s["label"])[:24], "round %d" % fd,
+                        ("record %d last-row margin %.4f (%s)" % (
+                            fd, m["last_margin"],
+                            "below" if m["last_margin"] < NEAR_TIE_MARGIN else "above")
+                         + " the %.2f ceiling" % NEAR_TIE_MARGIN) if m else "no record %d in the dump" % fd))
+        finally:
+            buf.close()
+
 # ----------------------------------------------------------------------------- main
 
 def main(argv=None) -> int:
@@ -505,6 +892,12 @@ def main(argv=None) -> int:
                          "(repeatable; the elog comes from the record unless --baseline-elog)")
     ap.add_argument("--baseline-elog", action="append", default=[], metavar="PATH",
                     help="the engine log for the matching --baseline-run (repeatable, same order)")
+    ap.add_argument("--logits-dump", metavar="PATH",
+                    help="a STRATA_LOGITS_DUMP file: one record {magic,T,n_vocab,record,position}"
+                         " then T x n_vocab f32 per verify window (verify.cpp:3673). Reports per-record"
+                         " byte equality across warm sends (G1), the first differing (record,row,col)"
+                         " (G2), and the rows whose top-1 margin is below the measured 0.48 delta"
+                         " ceiling (G4).")
     a = ap.parse_args(argv)
 
     if not os.path.isfile(a.elog):
@@ -716,6 +1109,7 @@ def main(argv=None) -> int:
         print(" after every MoE layer, so it cannot place the noise before or at the router)")
 
     # --- spec trace ---------------------------------------------------------------------
+    prim = {}      # send n -> its first trace block (the committed-id reference for G3)
     print()
     print("-- spec trace (%s)" % spec_trace)
     if not os.path.isfile(spec_trace):
@@ -727,7 +1121,6 @@ def main(argv=None) -> int:
         assign, note = map_blocks(blocks, sends)
         if note:
             print("mapping: %s" % note)
-        prim = {}
         for s, got in assign:
             if not got:
                 continue
@@ -767,6 +1160,16 @@ def main(argv=None) -> int:
                         ("%s (ref %s)" % (ids[:12], ref[fd][:12])) if ids is not None else "ref ran longer"))
         print("(rounds are traced from the second window on; the FIRST generated token is only in "
               "the logits dump)")
+
+    # --- logits dump (STRATA_LOGITS_DUMP; G1/G2/G3/G4) -----------------------------------
+    if a.logits_dump:
+        if not os.path.isfile(a.logits_dump):
+            print()
+            print("-- logits dump (%s)" % a.logits_dump)
+            print("ABSENT: no such file. Either STRATA_LOGITS_DUMP was not set for this boot, or the"
+                  " engine could not open it (see the elog for 'STRATA_LOGITS_DUMP copy failed').")
+        else:
+            report_logits_dump(a.logits_dump, sends, prim)
 
     print()
     print("-- notes")
