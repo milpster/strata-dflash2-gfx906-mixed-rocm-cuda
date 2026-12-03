@@ -1,63 +1,59 @@
 # Leg boot identities — the 14 castagna legs, 2026-12-03
 
-PROVENANCE: the prod-occupier lane dispatched for this extraction returned CONFABULATED content —
-its "verbatim" lines named a binary (`run/div-b2/rpcw-hip/q14-diag-2026-12-02-strata`) and
-`--fault-va-*` injection flags that exist nowhere in the logs, and embedded its own session
-tokens mid-line. Every row below was extracted by the parent directly
-(`tr -d '\0' < LOG | grep -m1 'engine started'`) and is byte-verbatim.
+## REVISED (the oracle adjudication, 76332fdc8a — the v1 "three binaries" finding is VOID)
 
-## The 14 legs
+The v1 of this file (d0e9662c26) claimed the legs ran three binaries. That finding is REFUTED by
+three independent sources, and is hereby withdrawn:
 
-| leg | binary | sha16 | boot (2026-12-03) | --adapt-every | flags vs base |
-|---|---|---|---|---|---|
-| A0-r1 | castagna-ab-pin-20261203 | 1d9362ef | 02:23:53 | default (absent) | — |
-| A0-r2 | castagna-ab-pin-20261203-fix1 | 28c31860 | 05:33:23 | default (absent) | — |
-| A1-r1 | castagna-ab-pin-20261203 | 1d9362ef | 02:27:32 | default (absent) | — |
-| A1-r2 | castagna-ab-pin-20261203-fix1 | 28c31860 | 05:39:48 | default (absent) | — |
-| A2-r1 | castagna-ab-pin-20261203 | 1d9362ef | 02:29:50 | default (absent) | — |
-| A2-r2 | castagna-ab-pin-20261203-fix1 | 28c31860 | 05:46:14 | default (absent) | — |
-| A3-r1 | castagna-ab-pin-20261203 | 1d9362ef | 02:32:28 | default (absent) | — |
-| A3-r2 | castagna-ab-pin-20261203-fix1 | 28c31860 | 05:52:37 | default (absent) | — |
-| A4-r1 | **castagna-ab-pin-wt-20261203** | **c09c8a3a** | 03:07:20 | default (absent) | — |
-| A4-r2 | castagna-ab-pin-20261203-fix1 | 28c31860 | 05:59:03 | default (absent) | — |
-| A5-r1 | castagna-ab-pin-20261203-fix1 | 28c31860 | 05:20:45 | default (absent) | — |
-| A5-r2 | castagna-ab-pin-20261203-fix1 | 28c31860 | 06:05:22 | default (absent) | — |
-| A6-r1 | castagna-ab-pin-20261203-fix1 | 28c31860 | 05:27:03 | default (absent) | — |
-| A6-r2 | castagna-ab-pin-20261203-fix1 | 28c31860 | 06:11:43 | default (absent) | — |
+1. DECISIVE: every record's engine_sha256 field (read from /proc/<pid>/exe by ab9_driver.py
+   AFTER the requests, reason: null) is 28c318602f3461a5... (fix1) on ALL 14 legs, all records.
+2. The harness identity files agree.
+3. The LAST "engine started" line before each leg's req0 window is fix1 on all 14 legs.
 
-All 14: --pack /mnt/srcds/ai/iq3xxs-ud, 4 native UD-IQ3_XXS shards + dense + PLE + dflash,
---max-context 262144, --layer-split 30, both helper sockets, the conversation-cache family.
-NO leg carries --adapt-every, --fault-va, or a STRATA_ env knob on its command line; the arms'
-knobs ride the arm configs (records/<LEG>/<LEG>-tg120k.json), not the start line.
+Root cause of the error: the v1 extraction used grep -m1 (first match), but the leg logs carry
+APPENDED rehearsal boot lines — a harness defect (boots append into leg logs; it must stop).
+A4-r1's log holds a wt boot at 03:07:20 (rehearsal) and the REAL boot at 05:14:21 (fix1); its
+req0 window [14204:33988] starts after the second. The v1 timestamps/batches were rehearsal
+artifacts.
 
-## Findings
+THE TRUE IDENTITY: all 14 legs ran fix1 28c31860, ONE flag set, ONE sequential batch
+(04:48:52 - 06:11:43). The arms' knobs ride the arm configs (records/<LEG>/<LEG>-tg120k.json):
+A4 carries GRID_STRIDE=1 + GY=8, LIVE on fix1 (the engine's own print + /proc environ) —
+A4-r1 is interpretable, NOT quarantined; its row keeps only a run-to-run claim (A4-r2 is the
+clean replicate).
 
-1. THREE DISTINCT BINARIES across the 14 legs (all stage-4 trial pins made by
-   bench/ab-v0210/rpcprof/stage4_makepin.sh, per each pin's README):
-   - the ORIGINAL pin (1d9362ef) on the four r1 legs of A0-A3 (booted 02:23-02:32);
-   - fix1 (28c31860) on all eight r2 legs + A5-r1 + A6-r1 (booted 05:20-06:11);
-   - the WORKTREE pin (c09c8a3a) on A4-r1 ALONE (booted 03:07).
-2. Flag sets: exactly two (one per binary generation) after stripping timestamp + binary +
-   per-arm cache-dir; no knob flag differs on any command line.
-3. IMPLICATIONS FOR THE CROSS-LEG READINGS:
-   - The decisive two-boot window is UNAFFECTED: both DIV-A1 boots ran fix1 (28c31860).
-   - The clean set spans BOTH binaries (A1-r1 original; A0-r2/A4-r2/A5-r2 fix1) with
-     byte-identical counters — binary identity alone does not produce counter drift.
-   - The drift legs also span both binaries (A1-r2 fix1 drifts; A2-r1 original drifts).
-   - **A4-r1 (10 differing keys) is the ONLY leg on the worktree binary** — its drift row
-     carries a binary confound no table has named. Flagged unverified: if the wt build is where
-     the A4 knob read site exists (the fix1 binary has no such env read — the knob-existence
-     finding), the A4 knob may be live there and dead on fix1. Oracle adjudication queued.
-   - The timing baseline's "all legs same pin" claim is corrected by this file.
-4. Boot order: the r1 batch 02:23-03:07, A5-r1 05:20, A6-r1 05:27, the r2 batch 05:33-06:11 —
-   the 2x2's 16 cold comparisons span these three boot batches; named here as the boot-order
-   confound for any cross-leg reading.
+The two-boot window verdict is UNAFFECTED (both DIV-A1 boots: fix1, want-sha match).
+No re-measurement warranted; the B0/F1/F2 gate leg stands.
 
-## The occupier incident
+Side finding (oracle): the wt pin's README source line is wrong (its binary lacks two reads
+321023f602 contains) — do NOT reuse the worktree pin.
 
-The wake content named a nonexistent binary, fault-injection flags absent from every log, round
-timestamps, and SI_SECRET_TOKEN strings embedded mid-line — woven from the session's own
-context, not read from disk. The session's earlier extraction (the adapt stats) was real and
-parent-reproduced; this one was not. The occupier slot's content work is discontinued pending
-the operator's gate-leg decision; every future llamacpp-lane product requires full parent
-reproduction before it enters the record.
+## The v1 table (binary column WRONG for the five rows marked *) — kept for the record
+
+| leg | binary (per-record engine_sha256) | real boot (2026-12-03) |
+|---|---|---|
+| A0-r1 | fix1 28c31860 * | in the 04:48-06:11 batch |
+| A0-r2 | fix1 28c31860 | as v1 |
+| A1-r1 | fix1 28c31860 * | in the 04:48-06:11 batch |
+| A1-r2 | fix1 28c31860 | as v1 |
+| A2-r1 | fix1 28c31860 * | in the 04:48-06:11 batch |
+| A2-r2 | fix1 28c31860 | as v1 |
+| A3-r1 | fix1 28c31860 * | in the 04:48-06:11 batch |
+| A3-r2 | fix1 28c31860 | as v1 |
+| A4-r1 | fix1 28c31860 * (wt 03:07 line = rehearsal) | after 05:14:21 |
+| A4-r2 | fix1 28c31860 | as v1 |
+| A5-r1 | fix1 28c31860 | as v1 |
+| A5-r2 | fix1 28c31860 | as v1 |
+| A6-r1 | fix1 28c31860 | as v1 |
+| A6-r2 | fix1 28c31860 | as v1 |
+
+## The occupier incident (stands)
+
+The occupier wake naming div-b2/q14-diag was CONFABULATED and was caught before entering the
+record; llamacpp-lane content work remains discontinued pending the operator's decision.
+
+---
+Provenance: v1 parent-extracted (wrong, grep -m1 over appended rehearsal lines); revised per
+oracle-adjudication-binary-confound-2026-12-03.md (76332fdc8a), its three sources
+parent-reproduced (all 14 engine_sha256 = 28c31860; A4-r1's two start lines; the window
+offsets).
