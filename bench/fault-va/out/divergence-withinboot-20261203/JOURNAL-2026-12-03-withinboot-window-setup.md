@@ -650,3 +650,44 @@ castagna records reproduces the published table exactly - A0 32.90 gen_tps (32.7
 
 GUARDS KEPT: env dead-key strings guard per arm (FIT17 lesson) AND a new args guard proving each
 arm's .args is the basis plus exactly its one declared pair. No dump, no trace, no FIT17 build.
+
+## THE GATE-LEG WINDOW RAN - THE VERDICT + TWO NEW FINDINGS (7fcf722a4a)
+
+Six boots, six legs, all rc=0, 22:35-23:17, quiet box, prod stopped->restored+verified
+(health 200, engine 6e2b48f4, real completion ok). Pin 28c31860, template 1367e0c0, greedy
+temp 0, tg120k ctx 663838, :8009. Engine stdout captured into the elogs (G5 CLOSED: READY/INFO
+lines present in every leg elog - stderr alone never carries them).
+
+GATE VERDICT (per the oracle's reading rule):
+- F1 (adapt-every 100000): speed clause PASS (+7.22% gen_tps vs B0 mean 31.15; bar +2.0%),
+  sha clause FAIL (no F1 leg equals any B0 leg) -> F1 DOES NOT PASS the gate.
+- F2 (adapt-every 0): the cost bound, +16.05% gen_tps, cannot pass by construction.
+- The adaptive tier COSTS speed: B0 31.15 / F1 33.40 / F2 36.15 mean gen_tps.
+
+FINDING 1 - THE SEPARATION LANDED (swap events vs tier presence): F1 is WITHIN-BOOT
+BYTE-IDENTICAL - cold==warm in BOTH legs (2c7ecaac==2c7ecaac; 8f725dce==8f725dce), exactly
+like F2. B0 diverges within-boot (cold!=warm both legs) as known. With the tier ON but no
+swap round firing, the within-boot nondeterminism is GONE: the SWAP EVENTS, not the tier's
+static presence, are the within-boot carrier. This resolves the oracle's open "swap vs
+tier-off placement" question for the within-boot axis.
+
+FINDING 2 - THE CROSS-BOOT DRIFT IS A SEPARATE BRANCH: EVERY arm drifts across boots,
+INCLUDING F2 (d02d3f77 vs 2c7ecaac) - so the cross-boot drift is NOT the adapt mechanism; it
+is a boot-level branch independent of it. F1-L1 and F2-L2 both produced 2c7ecaac (the
+DIV-A1-AD0 reply), F1-L2 8f725dce, F2-L1 d02d3f77, B0-L1 cold 0ea5d1a6 (the A1-r1 baseline),
+B0-L2 cold 317b5816 - the boots sample a small set of cross-boot attractors.
+
+PER-LEG (gen_tps, ttft_s, cold sha, rss MiB, min_avail, swap, vram card2/3/4+nvidia0):
+B0-L1 32.5 251.2 0ea5d1a6 36496 11466 7169 | B0-L2 29.8 237.1 317b5816 36529 11073 7125
+F1-L1 32.2 254.1 2c7ecaac 36600 9797 7119 | F1-L2 34.6 242.8 8f725dce 36538 9309 7115
+F2-L1 37.1 232.5 d02d3f77 36541 11186 7112 | F2-L2 35.2 239.9 2c7ecaac 36543 8039 7285
+VRAM stable across all arms (card2 16086-88, card3 15615-16, card4 464, nvidia0 7145).
+
+NEXT STEP per the oracle's design: F1's sha failure triggers the SAME-BOOT DOUBLE COLD
+PREFILL separating measurement (the one still unperformed; TESTPREFAULT was cross-boot).
+
+DESIGN DEVIATIONS from the oracle text (both by necessity, recorded): six boots not one
+(--adapt-every is a boot argument, so the three arms cannot share a boot); ROUTE_STATS not
+set - it is SERVE-INERT (the summary block generate.cpp:26053-26089 sits outside the serve
+block 12037-24544; setting it would be a dead knob).
+
