@@ -153,4 +153,19 @@ In flight at this entry: the oracle redesign (+ C9 margin addendum), the --arm-c
 override with the differ-key strings guard (would have caught the dead key pre-boot), the
 firstlogit-noise/correlation occupier report. Next window preconditions: redesign lands,
 runner override verified, occupier drained between turns, prod stopped by the parent only.
+ARM-CONFIG OVERRIDE 2026-12-03 (design-independent: the next window may boot a modified arm config)
+  --arm-config PATH in run_withinboot_repeat.sh. Default unchanged: with no flag the dry-run
+     sequence is byte-identical to the pre-change script (diff clean apart from the say timestamps).
+  When given: (1) the path and its sha256 are printed next to the pin shas and one armconfig row
+     (path + sha256) is written to window-progress.tsv before the trace clear; (2) every env key in
+     the chosen config whose value differs from A1.json's is looked up in strings of the pinned
+     engine and the run ABORTS before any side effect if one is absent; (3) the boot-config proof
+     asserts the config's OWN PREFILL_TIMING survives the rewrite instead of hardcoding "1" (with
+     no flag the constant is 1, i.e. the old proof).
+  Demonstrated: configs/A1-fit17off.json -> ABORT, STRATA_GFX906_TOPK_FIT17 absent from the pinned
+     binary (the dead FIT17 flip would have been caught before the window); a temp A1 with
+     STRATA_PREFILL_MMQ=1 -> strings PRESENT, full sequence printed, armconfig row first.
+  Live-path rehearsal (externals stubbed) exits 0 with and without the flag; no armconfig row
+     without it. Analyzer self-test 57/57 (no cross-damage).
+
 

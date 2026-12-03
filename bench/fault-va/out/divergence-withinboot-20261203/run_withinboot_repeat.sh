@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run_withinboot_repeat.sh [--dry-run]
+# run_withinboot_repeat.sh [--dry-run] [--arm-config PATH]
 #
 # THE DIVERGENCE LANE'S WITHIN-BOOT REPEAT - ONE pinned boot, EIGHT identical sends, greedy temp 0.
 # The unit of the open defect is the REQUEST, not the boot: records/TESTPREFAULT holds one boot,
@@ -27,6 +27,13 @@
 #              started or stopped. The read-only probes DO run: the :8009 quiet check, the pin
 #              sha256, the strings check, the env-leak check and the config/prompt digests - a dry
 #              run that could not pass them is not a rehearsal.
+#   --arm-config PATH  boot another arm config instead of the default A1.json; WITH NO FLAG THIS
+#              SCRIPT BEHAVES EXACTLY AS BEFORE (the default path is byte-identical). When given:
+#              the config path and its sha256 are printed with the pin shas; every env key whose
+#              value differs from A1.json's must exist in the pinned binary (strings, same pattern
+#              as the SPEC_TRACE check) and an absent one ABORTS before any boot, because a config
+#              key the engine never reads is an inert flip and a wasted window; and one armconfig
+#              row (path + sha) is written to window-progress.tsv before the trace clear.
 #
 # THE QUIET CHECK: this script refuses unless :8009 answers health code 000 (nothing listening).
 # The PARENT stops prod before invoking it; this script never stops or starts anything except
@@ -56,7 +63,13 @@ ABS_W=/mnt/srcds/Strata/$W
 PIN=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1
 EXE=$PIN/rpcw-hip/strata
 WANT_SHA=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
-ARM_CONFIG=bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A1.json
+# the arm config: A1.json unless --arm-config says otherwise. ARM_CONFIG_DEFAULT is the diff
+# basis for the override check, so it is a constant even when the override is used.
+ARM_CONFIG_DEFAULT=bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A1.json
+ARM_CONFIG=$ARM_CONFIG_DEFAULT
+ARM_CONFIG_GIVEN=0
+ARM_CONFIG_SHA=
+ARM_DIFFER_KEYS=()   # env keys the override changes against A1.json (all must be in the binary)
 DIAG=bench/fault-va/out/diagnostic-2026-11-28
 DIAG_BOOT=$DIAG/diag_boot.sh
 DIAG_STOP=$DIAG/diag_stop.sh
@@ -84,18 +97,23 @@ BASE_R1=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r1
 BASE_R2=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r2
 
 usage(){
-  sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,55p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say(){ echo "[$(date -Is)] $*"; }
 die(){ echo "REFUSING: $*" >&2; exit 2; }
 
 DRY=0
-for arg in "$@"; do
-  case "$arg" in
-    --dry-run) DRY=1 ;;
+while (($#)); do
+  case "$1" in
+    --dry-run) DRY=1; shift ;;
+    --arm-config)
+      (($# >= 2)) || die "--arm-config needs a path"
+      ARM_CONFIG=$2; ARM_CONFIG_GIVEN=1; shift 2 ;;
+    --arm-config=*)
+      ARM_CONFIG=${1#*=}; ARM_CONFIG_GIVEN=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) die "unknown argument '$arg' (this runner knows --dry-run only)" ;;
+    *) die "unknown argument '$1' (this runner knows --dry-run and --arm-config PATH)" ;;
   esac
 done
 
@@ -135,6 +153,53 @@ helper_sha=$(sha256sum "$PIN/rpcw-cuda/strata-expert-helper" | cut -d' ' -f1)
 say "pin engine $PIN/rpcw-hip/strata sha256=$got_pin MATCHES"
 say "pin helper sha256=$helper_sha"
 
+# ---- 2b. the arm-config override (only with --arm-config; the default path prints nothing new).
+#         Its sha goes next to the pin shas, and every env key whose value differs from A1.json's
+#         must be a name the pinned binary reads. A key that only exists in the config is an
+#         inert flip: the boot costs 5-6 min and the window would answer nothing, so this
+#         ABORTS here, before the trace clear and before any process is started.
+if ((ARM_CONFIG_GIVEN)); then
+  [[ -f $ARM_CONFIG ]] || die "missing arm config $ARM_CONFIG"
+  [[ -f $ARM_CONFIG_DEFAULT ]] || die "missing default arm config $ARM_CONFIG_DEFAULT (it is the diff basis for the override)"
+  ARM_CONFIG_SHA=$(sha256sum "$ARM_CONFIG" | cut -d' ' -f1)
+  default_sha=$(sha256sum "$ARM_CONFIG_DEFAULT" | cut -d' ' -f1)
+  while IFS= read -r k; do
+    [[ -n $k ]] || continue
+    dv=$(jq -r --arg k "$k" '.env[$k] // empty' "$ARM_CONFIG_DEFAULT")
+    cv=$(jq -r --arg k "$k" '.env[$k] // empty' "$ARM_CONFIG")
+    [[ $cv == "$dv" ]] || ARM_DIFFER_KEYS+=("$k")
+  done < <(jq -r '.env // {} | keys[]' "$ARM_CONFIG")
+  say "arm config $ARM_CONFIG sha256=$ARM_CONFIG_SHA (default A1.json sha256=$default_sha; ${#ARM_DIFFER_KEYS[@]} env key(s) differ)"
+  if ((${#ARM_DIFFER_KEYS[@]})); then
+    diff_args=()
+    for k in "${ARM_DIFFER_KEYS[@]}"; do diff_args+=(-e "$k"); done
+    diff_present=$(strings "$PIN/rpcw-hip/strata" | grep -xF "${diff_args[@]}" || true)
+    dead=()
+    for k in "${ARM_DIFFER_KEYS[@]}"; do
+      if grep -qxF "$k" <<<"$diff_present"; then
+        say "strings: $k PRESENT in the pinned engine (differs from A1.json)"
+      else
+        dead+=("$k")
+      fi
+    done
+    if ((${#dead[@]})); then
+      say "ABORT: arm config $ARM_CONFIG names env key(s) the pinned engine does not read: ${dead[*]}"
+      say "ABORT: absent from strings $PIN/rpcw-hip/strata - the flip would be inert and the boot wasted."
+      die "arm config $ARM_CONFIG has dead env key(s): ${dead[*]} (absent from the pinned binary; a config-only key changes nothing)"
+    fi
+  else
+    say "arm config differs from A1.json in no env key; the strings check has nothing to add"
+  fi
+fi
+# the boot-config proof asserts the config's OWN PREFILL_TIMING survives the rewrite, whatever
+# it is: the override may legitimately carry a different value, but the rewrite must not move it.
+# With no flag this is the constant 1, i.e. exactly the old proof.
+if ((ARM_CONFIG_GIVEN)); then
+  want_prefill=$(jq -r '.env.STRATA_PREFILL_TIMING // empty' "$ARM_CONFIG")
+else
+  want_prefill=1
+fi
+
 # ---- 3. the two env names must exist in the binary; the oracle read them from strings.
 # Absent = WARN, not refuse: the counter detector (PREFILL_TIMING) does not depend on them.
 present=$(strings "$PIN/rpcw-hip/strata" | grep -xF -e STRATA_SPEC_TRACE -e STRATA_DUMP_FIRST_LOGITS || true)
@@ -165,6 +230,12 @@ fi
 # ---- the dry run: print the whole sequence, then exit before the first side effect.
 if ((DRY)); then
   say "DRY RUN: one boot $KEY, EIGHT identical sends (DIV1..DIV4), pin=$PIN sha=$WANT_SHA"
+  if ((ARM_CONFIG_GIVEN)); then
+    printf 'DRY # arm config override: %s sha256=%s | basis %s; differ keys present in the binary: %s\n' \
+      "$ARM_CONFIG" "$ARM_CONFIG_SHA" "$ARM_CONFIG_DEFAULT" "${ARM_DIFFER_KEYS[*]:-none}"
+    printf 'DRY step armconfig 0 "path=%s sha256=%s"   # window-progress.tsv: first row of the boot\n' \
+      "$ARM_CONFIG" "$ARM_CONFIG_SHA"
+  fi
   printf "DRY jq --arg log %q --arg cache %q --arg exe %q --arg spectrace %q --arg firstlogits %q '%s' %q > %q\n" \
     "$ELOG" "$CACHE" "$PIN/rpcw-hip/strata" "$SPEC_TRACE" "$FIRST_LOGITS" \
     '.log=$log | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache | .exe=$exe | .env.STRATA_SPEC_TRACE=$spectrace | .env.STRATA_DUMP_FIRST_LOGITS=$firstlogits' \
@@ -199,6 +270,11 @@ step(){ printf '%s\t%s\t%s\t%s\n' "$(date -Is)" "$1" "$2" "$3" >> "$PROGRESS"; }
 # KEY would append a second boot's rounds to the first boot's file. The logits dumps are
 # <path>.<n> and are rewritten from n=0 per process, but a stale higher .N from a longer previous
 # boot would be mapped to a send it does not belong to. Both are cleared here, before the boot.
+# the arm config the boot uses, first row of this boot: path + sha, so a report can prove which
+# config the window ran under. Only with --arm-config; the default path adds no row.
+if ((ARM_CONFIG_GIVEN)); then
+  step armconfig 0 "path=$ARM_CONFIG sha256=$ARM_CONFIG_SHA"
+fi
 rm -f "$SPEC_TRACE" "$FIRST_LOGITS".*
 say "cleared trace artifacts: $SPEC_TRACE $FIRST_LOGITS.*"
 step traces 0 "cleared"
@@ -221,8 +297,8 @@ else
   die "could not write $BOOTCFG from $ARM_CONFIG"
 fi
 # the boot config proof: nothing else moved (PREFILL_TIMING is the primary detector and stays 1)
-if jq -e --arg cache "$CACHE" --arg exe "$EXE" --arg log "$ELOG" '
-      (.env.STRATA_PREFILL_TIMING == "1")
+if jq -e --arg cache "$CACHE" --arg exe "$EXE" --arg log "$ELOG" --arg pt "$want_prefill" '
+      ((.env.STRATA_PREFILL_TIMING // "") == $pt)
       and (.env.STRATA_SPEC_TRACE != null) and (.env.STRATA_DUMP_FIRST_LOGITS != null)
       and (.exe == $exe) and (.log == $log)
       and (.args[(.args|index("--conversation-cache-dir"))+1] == $cache)' "$BOOTCFG" >/dev/null; then
