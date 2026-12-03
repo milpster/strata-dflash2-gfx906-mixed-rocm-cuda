@@ -144,9 +144,14 @@ Cheapest first, in this order:
 1. AMD_LOG_LEVEL=3 (env only, no code change) on the guard. Look for "Loading code object ... for agent
    gfx906". No load line for the blob = the module was never loaded; a load line plus a failed lookup = loaded
    but not bound. This alone splits §3's two remaining cases.
-2. regprobe/hip_module_probe.cpp (new, standalone, no strata headers):
-   build with /opt/rocm-6.1.0/bin/hipcc -O2, run on the guard's extracted .o and on dequant_s2_parity's
-   extracted .o in the same shell. It does hipModuleLoadData + hipModuleGetFunction(<mangled name>) +
+2. regprobe/hip_module_probe.cpp (new, standalone, no strata headers). Build recipe verified on this box
+   today (links, NEEDED libamdhip64.so.6 from /opt/rocm-6.1.0/lib, nothing not-found):
+       /opt/rocm-6.1.0/bin/hipcc --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 \
+         --offload-arch=gfx906 -O2 -L/opt/rocm-6.1.0/lib -Wl,-rpath,/opt/rocm-6.1.0/lib \
+         -o hip_module_probe hip_module_probe.cpp
+   --gcc-install-dir is required because the default gcc-16 libstdc++ does not compile with clang 17's HIP
+   wrapper; -L/opt/rocm-6.1.0/lib is required because the link otherwise takes /opt/rocm's libamdhip64.so.7.
+   Run it on the guard's extracted .o and on dequant_s2_parity's extracted .o in the same shell. It does hipModuleLoadData + hipModuleGetFunction(<mangled name>) +
    hipFuncGetAttributes and prints each hipError_t. Success on both = the loader accepts the object and the
    defect is the exe's bind step; failure on the guard's only = the loader rejects the object.
 3. hipFuncGetAttributes on the guard's own stub address, 3 lines inside main() after the pending-error drain:

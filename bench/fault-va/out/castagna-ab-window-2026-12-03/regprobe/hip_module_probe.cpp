@@ -13,8 +13,14 @@
 //     -> the code object itself is rejected by the loader; the registration path
 //        is not the problem.
 //
-// Build (no GPU needed to build):
-//   /opt/rocm-6.1.0/bin/hipcc -O2 -o hip_module_probe hip_module_probe.cpp
+// Build (no GPU needed to build).  Verified on this box 2026-12-03: builds and links, NEEDED
+// libamdhip64.so.6 resolved from /opt/rocm-6.1.0/lib, nothing not-found.  The two flags that
+// matter are both machine-facts traps, not style:
+//   --gcc-install-dir  the default gcc-16 libstdc++ does not compile with clang 17's HIP wrapper
+//   -L /opt/rocm-6.1.0/lib  without it the link picks up /opt/rocm's libamdhip64.so.7
+//   /opt/rocm-6.1.0/bin/hipcc --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 \
+//     --offload-arch=gfx906 -O2 -L/opt/rocm-6.1.0/lib -Wl,-rpath,/opt/rocm-6.1.0/lib \
+//     -o hip_module_probe hip_module_probe.cpp
 //
 // Run (prod must be down; GPU0 free; BOTH visibility vars cleared):
 //   env -u CUDA_VISIBLE_DEVICES -u HIP_VISIBLE_DEVICES \
