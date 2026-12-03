@@ -441,3 +441,37 @@ In flight at this entry: the v2-table prose repairs (same remote lane), the orac
 sign-off of the revised result report, and the occupier's per-leg decode-timing extraction
 (read-only; the parent writes the file from its reply).
 
+
+## THE v2-TABLE REPAIRS LANDED + THE RESULT-REPORT SIGN-OFF (eb7b96da6c / 6964c23755)
+
+THE v2-TABLE PROSE REPAIRS (same remote lane, committed eb7b96da6c): all D1-D7 applied -
+TESTPREFAULT rewritten cross-boot (4 engine starts; pids 2817336 tg120k+tg120k-2 = boot 1 vs
+3519959 tg120k-b2 = boot 2; the 48 chunk lines = 3x16 boots 1/2/3; boot 3's prefill at bytes
+70453-80343 unrecorded and unusable; the separating measurement remains UNPERFORMED); the
+timing-race argument replaces "only one leg" (5 of 14 wrap-ups, 2 inside window 0 incl. A5-r1's
+19-token read); helper_pairs 9 legs/32 key-chunks; the maxr finding relabelled a correction
+(A4-r1 +1, A5-r1 +6); the 4-way diff computed (gpu-major verified all 13 rows); 0 NULs in all
+15 logs. Table numbers untouched (A6-r2 = 4 keys). Script re-run rc=0, byte-identical output.
+
+THE ORACLE SIGN-OFF of the revised result report (6964c23755): APPROVE-WITH-CHANGES - all six
+required changes landed, re-verified against the dumps (all 7 G4 records/rows/margins exact;
+the 161-row test counts correct; the cold localization re-verified on both dumps;
+8b2eb9b4 = FIRST_LOGITS = dump record 1 verified on sha+pos+T+argmax+margin). TWO single-number
+errata dispatched to the writer: line 131 5x->2x (the floor is s3's 0.2636/0.1340 = 1.97x);
+line 274 7->6 counters-same (cells 6/0/0/10; boot 2 moves only the same-counters/drift-reply
+cell 0->1). Cross-document note: the sign-off confirms the noise report's TESTPREFAULT
+same-boot reading is dead - already covered by the erratum (E1).
+
+THE TIMING BASELINE LANDED (439d15cafc, parent-extracted after the second occupier session
+proved unable to transcribe its own reads - its read results never reached its context;
+session abandoned for content work): the 5 clean legs share ONE profile (2.66 tok/window,
+6.2 swaps, CPU experts 0.61); the counter-drift legs deviate on the adapt axis (A1-r2 11.1
+swaps/0.91, A2-r1 9.0/0.86, A4-r1 8.4/0.75) - swap rate tracks the counter drift.
+
+THE NOISE-REPORT ERRATUM LANDED (439d15cafc, writer lane, +29 append-only): E1 TESTPREFAULT
+cross-boot - the separating measurement STILL UNPERFORMED; E2 the warm-path per-launch clause
+RETRACTED; E3 the 2x2 corrected to 16/17 cross-arm.
+
+In flight at this entry: the two one-token sign-off repairs (writer session) and the occupier
+slot refilled on the proven session (the 14 legs' boot-identity lines).
+
