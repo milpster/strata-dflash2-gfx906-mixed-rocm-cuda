@@ -49,3 +49,5 @@ overwritten by the n=4 run and cannot be restored. The n=4 versions of those sam
 That is a dry run: it prints the `git restore` command. Add `--apply` to run it. It restores
 only the 57 paths of commit `7fcf722a4a` and never touches any other
 modification, and it refuses unless this archive's manifest and `VERIFIED.json` verify.
+
+NOTE ADDED 2026-12-04: the six uncommitted n=2 boot sidecars (boot-*.json/.env/.console, sampler-*.console for the reused keys) were never committed and are permanently lost; they cannot be restored. The logits dump under /home (about 5 GB, if the run wrote one) is NOT part of this archive: it was never copied here and it is not one of the 57 paths a restore touches.
