@@ -16,7 +16,13 @@ file suffixed .N holds layers N..(next suffix - 1), the last stage to layers-1.
 Record format (candidate-fix-design-2026-12-04.md, "The hook, line by line",
 citing prefill.cpp:5061-5064 at the pin): 4 x int32 header {layer, pos, T,
 has_router_input}, then T*K u16 ids, then T*K u16 weights (bf16 bits), all
-little-endian; K = route topk (default 16). A has_router_input=1 record
+little-endian; K = the engine's routing topk, i.e. the served model's
+n_expert_used (src/program/generate.cpp:5585 'int64_t K = g.n_expert_used'; 10
+for this model - proven by byte arithmetic + a clean re-parse, 2026-12-04).
+--topk's default 16 is an UNVALIDATED ASSUMPTION: it must match the served
+model's n_expert_used, a mismatch shifts every record stride and produces a
+false TORN at record 2 (this happened). Every window invocation passes
+--topk 10 explicitly. A has_router_input=1 record
 additionally carries T*N bf16 router-input elements after the weights; with
 STRATA_DBG_FEAT_LAYERS=-1 the window writes none, but the flag being set is
 tolerated when --router-input-elems N is given (the payload is skipped and is
@@ -46,9 +52,11 @@ Checks, one output section each:
                walking chunk 1 layer by layer (layer 0 first), then chunk 2,
                ...; plus the grouping of sends' ids digests per (layer, chunk).
                Divergence is a RESULT, not an error: exit stays 0.
-  5 REPLY SHAS the ab9_driver.py records (--records DIR, repeatable) are read
-               and each send's reply sha256 printed beside its ids grouping -
-               the ids result is read BESIDE the reply shas, never instead.
+  5 REPLY SHAS the ab9_driver.py leg records AND the window runner's
+               per-request req*.meta.json sidecars (--records DIR, repeatable,
+               subdirectories walked) are read and each send's reply sha256
+               printed beside its ids grouping - the ids result is read BESIDE
+               the reply shas, never instead.
 
 Exit codes: 0 clean parse (divergences allowed); 2 parse failure (torn file,
 corrupt record, missing stage file); 3 expected-count mismatch; 4 usage error
@@ -328,17 +336,37 @@ def ids_grouping(table, n_sends, chunks, layers, complete_keys):
     return split_keys, identical
 
 
-def load_reply_shas(records_dirs):
-    """Step 5. Read ab9_driver.py leg records (<arm>-<leg>.json; each carries the
-    request bodies in requests[] with per-body response_sha256 - one driver call
-    = two identical bodies). Chronological order (ts, file, request index) ==
-    send order. Returns ([(arm, leg, index, sha)], warnings)."""
+META_RE = re.compile(r"req[^/]*\.meta\.json$")
+
+def load_reply_shas(records_dirs, source_counts=None):
+    """Step 5. Two record layouts are read, ADDITIVELY:
+
+    (a) ab9_driver.py leg records (<arm>-<leg>.json at the top level of a
+        --records dir; each carries the request bodies in requests[] with
+        per-body response_sha256 - one driver call = two identical bodies).
+        This path is unchanged.
+    (b) the window runner's per-request sidecars <records_dir>/**/req*.meta.json
+        (SUBDIRECTORIES such as run1/ included), each carrying
+        {arm, leg, index, response_sha256}. The 2026-12-04 rehearsal wrote its
+        reply shas only here, which is why the parser reported "0 reply shas"
+        against a records dir that had them.
+
+    A meta sidecar takes the ts of the leg JSON in its own directory when there
+    is exactly one (the driver writes both per call); otherwise 0. Chronological
+    order (ts, file, request index) == send order, as before. Exact duplicates
+    (the same arm/leg/index/sha reached through both layouts) are counted once.
+    A file with no response_sha256, or one that will not parse, is a WARNING -
+    never a crash. source_counts, when given, is filled in place with
+    {'leg-json': n, 'meta-json': n} for the count line.
+    Returns ([(arm, leg, index, sha)], warnings) - the shape is unchanged."""
     warnings = []
-    entries = []
+    entries = []          # (ts, path, arm, leg, index, sha, source)
+    counts = {"leg-json": 0, "meta-json": 0}
     for d in records_dirs:
         if not os.path.isdir(d):
             warnings.append("records dir missing: %s" % d)
             continue
+        # (a) ab9_driver leg records: top level only, exactly as before
         for name in sorted(os.listdir(d)):
             if not name.endswith(".json") or name.endswith(".meta.json"):
                 continue
@@ -353,9 +381,57 @@ def load_reply_shas(records_dirs):
                 continue                              # sidecar or non-leg JSON
             for req in sorted(rec.get("requests", []), key=lambda r: r.get("index", 0)):
                 entries.append((rec.get("ts", 0), path, rec.get("arm", "?"), rec.get("leg", "?"),
-                                req.get("index", 0), req.get("response_sha256")))
-    entries.sort(key=lambda e: (e[0], e[1], e[4]))
-    return [(arm, leg, idx, sha) for (_ts, _p, arm, leg, idx, sha) in entries], warnings
+                                req.get("index", 0), req.get("response_sha256"), "leg-json"))
+        # (b) per-request sidecars, subdirectories included
+        for dirpath, _dirnames, filenames in os.walk(d):
+            metas = sorted(n for n in filenames if META_RE.search(n))
+            if not metas:
+                continue
+            siblings = [n for n in sorted(filenames)
+                        if n.endswith(".json") and not META_RE.search(n)]
+            dir_ts = None
+            if len(siblings) == 1:
+                try:
+                    with open(os.path.join(dirpath, siblings[0])) as fh:
+                        sib = json.load(fh)
+                    if isinstance(sib, dict):
+                        dir_ts = sib.get("ts", 0)
+                except (ValueError, OSError) as exc:
+                    warnings.append("unreadable record %s: %s"
+                                    % (os.path.join(dirpath, siblings[0]), exc))
+            for name in metas:
+                path = os.path.join(dirpath, name)
+                try:
+                    with open(path) as fh:
+                        rec = json.load(fh)
+                except (ValueError, OSError) as exc:
+                    warnings.append("unreadable record %s: %s" % (path, exc))
+                    continue
+                if not isinstance(rec, dict):
+                    warnings.append("record is not a JSON object: %s" % path)
+                    continue
+                sha = rec.get("response_sha256")
+                if not sha:
+                    warnings.append("no response_sha256 in %s" % path)
+                    continue
+                entries.append((dir_ts if dir_ts is not None else 0, path,
+                                rec.get("arm", "?"), rec.get("leg", "?"),
+                                rec.get("index", 0), sha, "meta-json"))
+    seen = set()
+    unique = []
+    for e in entries:
+        key = (e[2], e[3], e[4], e[5])          # arm, leg, index, sha
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(e)
+    unique.sort(key=lambda e: (e[0], e[1], e[4]))
+    for e in unique:
+        counts[e[6]] += 1
+    if source_counts is not None:
+        source_counts.update(counts)
+    return [(arm, leg, idx, sha)
+            for (_ts, _p, arm, leg, idx, sha, _src) in unique], warnings
 
 
 def main(argv=None):
@@ -366,7 +442,12 @@ def main(argv=None):
     ap.add_argument("--layers", type=int, default=48, help="total MoE layers (default 48)")
     ap.add_argument("--chunks", type=int, default=8, help="chunks per send per layer (default 8)")
     ap.add_argument("--sends", type=int, default=8, help="sends per stage file (default 8)")
-    ap.add_argument("--topk", type=int, default=16, help="route topk K (default 16)")
+    ap.add_argument("--topk", type=int, default=16,
+                    help="route topk K = the served model's n_expert_used (engine truth: "
+                         "src/program/generate.cpp:5585 'int64_t K = g.n_expert_used'; 10 for "
+                         "this model). The default 16 is an UNVALIDATED ASSUMPTION kept only "
+                         "for the synthetic fixtures: pass --topk 10 explicitly on every real "
+                         "dump, or the stride shifts and a clean dump reads as TORN at record 2")
     ap.add_argument("--router-input-elems", type=int, default=0, metavar="N",
                     help="elements per router-input row (bf16): needed only if a record has "
                          "has_router_input=1; the payload is skipped, not digested (default 0 = refuse)")
@@ -529,12 +610,20 @@ def main(argv=None):
     if not args.records:
         print("no --records dir given: reply shas NOT read (the ids result must not stand alone)")
     else:
-        replies, warns = load_reply_shas(args.records)
+        src_counts = {}
+        replies, warns = load_reply_shas(args.records, src_counts)
         for w in warns:
             print("WARN: %s" % w)
+        src_note = ""
+        if src_counts.get("leg-json") or src_counts.get("meta-json"):
+            src_note = " (%d leg-json, %d meta-json)" % (src_counts.get("leg-json", 0),
+                                                         src_counts.get("meta-json", 0))
         if len(replies) != n_sends:
-            print("NOTE: %d reply shas in the driver records vs %d sends in the dump (reported, not skipped)"
-                  % (len(replies), n_sends))
+            print("NOTE: %d reply shas%s in the driver records vs %d sends in the dump "
+                  "(reported, not skipped)" % (len(replies), src_note, n_sends))
+        else:
+            print("%d reply shas%s in the driver records, matching the %d sends in the dump"
+                  % (len(replies), src_note, n_sends))
         print("%-6s %-10s %-6s %s" % ("send", "arm", "body", "reply_sha256"))
         for i, (arm, leg, idx, sha) in enumerate(replies):
             print("s%-5d %-10s %-6s %s" % (i + 1, arm, idx, sha))
