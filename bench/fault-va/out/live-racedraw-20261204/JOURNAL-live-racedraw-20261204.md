@@ -805,29 +805,45 @@ arbitrates the landed parser).
 
 Preconditions: the W6 repair round's oracle approval + THE OPERATOR'S PROD-DOWN AUTHORIZATION.
 Nothing below runs before the operator says so. All paths REPO-ROOT-RELATIVE (the runner cds to
-ROOT at :81). Commands:
+ROOT at :81).
+ERRATUM 2026-12-04 (post-rehearsal, corrected in place): EVERY parent launch of the runner runs
+under 'env -u STRATA_AI_DIR -u STRATA_DATA_DIR -u STRATA_DEV_TREE -u STRATA_DFLASH2_DIR' - those
+four vars otherwise reach the engine from the parent shell (the runner's env-leak warning fired on
+the first rehearsal launch). Shown on the rehearsal below; step 5 inherits it. Commands:
 
 1. STOP PROD (a separate invocation, the on-disk stop script only - never an inline kill):
    the established stop-prod.sh path, then verify :8009 answers health code 000 (the runner's
    own quiet check enforces this and refuses otherwise).
 2. PREPARE THE DUMP DIR: mkdir -p /home/srcds/strata-window-dumps (the config's
    STRATA_DBG_FEAT path lives there; the engine's failed-open now SAYS so in the log - F2).
-3. THE 1-SEND REHEARSAL (~12 min):
+3. THE 1-SEND REHEARSAL (~12 min; ERRATUM 2026-12-04 - the key is RACEIDS1W, not RACEIDS1):
+   env -u STRATA_AI_DIR -u STRATA_DATA_DIR -u STRATA_DEV_TREE -u STRATA_DFLASH2_DIR \
    bash bench/fault-va/out/divergence-withinboot-20261203/run_withinboot_repeat.sh
-     --key RACEIDS1
+     --key RACEIDS1W
      --arm-config bench/fault-va/out/divergence-withinboot-20261203/configs/RACEIDS1.json
      --sends 1
      --pin run/castagna-ab-pin-20261204-s2
      --want-sha c10130e5254db89c913069dee6e9d7ca7ce88d87a00034153d824855003729e8
      --want-helper-sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
-   (one driver call = 2 bodies; the memory fields recorded per leg automatically.)
+   WHY RACEIDS1W (the collision that actually fired, 5502 -> 0 bytes): the runner derives
+   BOOTCFG=$W/configs/$KEY.json, so --key RACEIDS1 makes BOOTCFG the arm config's OWN path and the
+   'jq ... > $BOOTCFG' redirect truncates the committed arm config before jq reads it (the proof
+   then refuses: "does not carry the required rewrite"). RACEIDS1W names no committed file. The
+   DUMP path is CONFIG-FIXED (STRATA_DBG_FEAT in RACEIDS1.json) and stays RACEIDS1-feat.bin
+   whatever the key; only the boot config, elog, cache and RECORDS dir follow the key. This is the
+   key the rehearsal actually ran clean under.
+   (one driver call = 2 identical bodies = 2 cold sends; the memory fields recorded per leg
+   automatically.)
 4. THE PARSE GATE (parseability + pos-chain on the rehearsal dump - if this fails, prod comes
-   straight back up and nothing else runs):
+   straight back up and nothing else runs; ERRATUM 2026-12-04: --records follows the KEY, so
+   records/RACEIDS1W, and --sends 2 because one driver call is TWO bodies):
    python3 bench/fault-va/out/divergence-withinboot-20261203/parse_and_compare_ids.py
      /home/srcds/strata-window-dumps/RACEIDS1-feat.bin
-     --records bench/fault-va/out/divergence-withinboot-20261203/records/RACEIDS1
-     --sends 1
-   (the rehearsal is one send; the 48 x 8 defaults hold; exit 0 required.)
+     --records bench/fault-va/out/divergence-withinboot-20261203/records/RACEIDS1W
+     --sends 2
+   (the dump path is config-fixed: RACEIDS1-feat.bin, never RACEIDS1W; the analyzer counted
+   '2 of 2' cold sends for one driver call, so --sends 2 is the rehearsal's real send count. The
+   48 x 8 chunk/layer defaults hold; exit 0 required.)
 5. THE 8-SEND WINDOW (~42 min): the SAME runner invocation WITHOUT --sends (the default
    4 driver calls = 8 sends) - identical otherwise.
 6. THE READ: the parser with the SAME invocation minus --sends (defaults 48/8/8) on the window
