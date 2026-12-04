@@ -299,6 +299,10 @@ def test_archive_fixture():
         check("archive: README names the frozen n=2 commit", mod.N2_COMMIT_SHORT in readme)
         check("archive: README says the boot sidecars cannot be restored",
               "cannot be restored" in readme and "never committed" in readme)
+        check("archive: README says the sidecars are permanently lost",
+              "permanently lost" in readme)
+        check("archive: README states the /home dump is not part of the archive",
+              "/home" in readme and "NOT part of this archive" in readme)
         meta = json.loads((dest / "VERIFIED.json").read_text())
         check("archive: VERIFIED.json records the manifest digest",
               meta["manifest_sha256"] == mod.sha256_file(dest / "MANIFEST.sha256"))
@@ -364,7 +368,8 @@ def git(repo, *args, check_rc=True):
     return r
 
 
-def make_verified_archive(dest: Path, payload: Path, window: Path | None = None) -> None:
+def make_verified_archive(dest: Path, payload: Path, window: Path | None = None,
+                          n2_commit: str | None = None) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     shutil.copy2(payload, dest / payload.name)
     digest = mod.sha256_file(dest / payload.name)
@@ -373,6 +378,8 @@ def make_verified_archive(dest: Path, payload: Path, window: Path | None = None)
     meta = {"manifest_sha256": mod.sha256_bytes(manifest.encode())}
     if window is not None:
         meta["window"] = str(window)
+    if n2_commit is not None:
+        meta["n2_commit"] = n2_commit
     (dest / "VERIFIED.json").write_text(json.dumps(meta))
 
 
@@ -628,6 +635,194 @@ def test_restore_liveness():
         check("restore liveness: idle --apply restored all 57 paths", len(restored) == 57,
               f"{len(restored)}/57")
 
+# ------------------------------------------------------- 7b. detached writers (fd scan)
+def fake_detached_writer(root: Path, target: Path, mode: str) -> subprocess.Popen:
+    """A writer shaped like the sampler or the launcher: no runner name in argv, opened file.
+
+    It deliberately names neither the window nor any of the orchestrators, so the argv pass
+    cannot see it - which is exactly the case the fd scan exists for.
+    """
+    script = root / f"detached_writer_{mode}.py"
+    script.write_text(
+        "import sys, time\n"
+        "f = open(sys.argv[1], sys.argv[2])\n"
+        "if sys.argv[2] != 'r':\n"
+        "    f.write('x')\n"
+        "    f.flush()\n"
+        "time.sleep(300)\n")
+    proc = subprocess.Popen([PY, str(script), str(target), mode],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
+    # wait until the descriptor is really open, so the scan is deterministic
+    for _ in range(400):
+        try:
+            if any(True for fd in os.listdir(f"/proc/{proc.pid}/fd")
+                   if _fd_target(proc.pid, fd) == str(target.resolve())):
+                break
+        except OSError:
+            pass
+        time.sleep(0.01)
+    return proc
+
+def _fd_target(pid, fd):
+    try:
+        return os.readlink(f"/proc/{pid}/fd/{fd}")
+    except OSError:
+        return None
+
+def test_detached_writers():
+    """The writers that name no window path: only an fd scan can see them."""
+    paths = mod.allow_list(REPO, None, mod.N2_COMMIT)
+
+    with tempfile.TemporaryDirectory(dir="/tmp/opencode") as td:
+        root = Path(td)
+        repo, commit = make_liveness_repo(root, paths)
+        win_dir = repo / "bench/fault-va/out/divergence-withinboot-20261203"
+        win_dir.mkdir(parents=True, exist_ok=True)
+        # inside the window but NOT one of the 57 restore paths: the scan must find the fd while
+        # the restore's snapshot of the 57 stays untouched.
+        live_file = win_dir / "scratch" / "writer.jsonl"
+        live_file.parent.mkdir(parents=True, exist_ok=True)
+        live_file.write_text('{"rss":1}\n')
+
+        payload = root / "payload.txt"
+        payload.write_text("archived\n")
+        archive = root / "archive"
+        make_verified_archive(archive, payload, win_dir, n2_commit=commit)
+        base_args = ["--restore-originals", "--archive-dir", str(archive), "--repo", str(repo),
+                     "--n2-commit", commit]
+        before = snap(paths, repo)
+
+        # (a) an APPEND writer into the window, naming no window path: must refuse both paths
+        w = fake_detached_writer(root, live_file, "a")
+        try:
+            rc, out = run(base_args)
+            check("detached writer: dry run refuses an append fd inside the window (exit 2)",
+                  rc == 2, (rc, out[-400:]))
+            check("detached writer: the refusal names the pid", str(w.pid) in out, out[-400:])
+            check("detached writer: the refusal shows the fd it found", "fd " in out, out[-400:])
+            rc, out = run(base_args + ["--apply"])
+            check("detached writer: --apply refuses too (exit 2)", rc == 2, (rc, out[-400:]))
+            check("detached writer: --apply wrote nothing", snap(paths, repo) == before)
+            check("detached writer: --apply did not run git restore",
+                  "restored 57 paths" not in out, out[-200:])
+        finally:
+            stop(w)
+
+        # (b) a WRITE writer whose fd points outside the window must NOT block
+        elsewhere = root / "not-the-window.jsonl"
+        elsewhere.write_text("")
+        w = fake_detached_writer(root, elsewhere, "a")
+        try:
+            rc, out = run(base_args)
+            check("detached writer: a write fd outside the window does not block (exit 0)",
+                  rc == 0, (rc, out[-400:]))
+            check("detached writer: ... and the liveness line still reports a check",
+                  "liveness: no runner is active" in out, out[-300:])
+        finally:
+            stop(w)
+
+        # (c) a READ-only fd into the window must NOT block: --archive reads it for a living
+        w = fake_detached_writer(root, live_file, "r")
+        try:
+            rc, out = run(base_args)
+            check("detached writer: a read-only fd inside the window does not block (exit 0)",
+                  rc == 0, (rc, out[-400:]))
+        finally:
+            stop(w)
+
+        # (d) the archive path is guarded the same way
+        w = fake_detached_writer(root, live_file, "a")
+        try:
+            dest = root / "archive-blocked"
+            rc, out = run(archive_args(win_dir, dest, root))
+            check("detached writer: --archive also refuses (exit 2)", rc == 2, (rc, out[-400:]))
+            check("detached writer: --archive copied nothing", not dest.exists())
+        finally:
+            stop(w)
+
+# ------------------------------------------------- 7c. the allow-list is bound to the window
+def test_allow_list_bound_to_window():
+    """A genuine archive of a DIFFERENT window must not gate this window's restore."""
+    paths = mod.allow_list(REPO, None, mod.N2_COMMIT)
+
+    with tempfile.TemporaryDirectory(dir="/tmp/opencode") as td:
+        root = Path(td)
+        repo, commit = make_liveness_repo(root, paths)
+        this_win = repo / "bench/fault-va/out/divergence-withinboot-20261203"
+        other_win = repo / "bench/fault-va/out/divergence-withinboot-20261203-other"
+        this_win.mkdir(parents=True, exist_ok=True)
+        other_win.mkdir(parents=True, exist_ok=True)
+
+        payload = root / "payload.txt"
+        payload.write_text("archived\n")
+        before = snap(paths, repo)
+
+        # the archive is intact and its window is real and idle - only the paths are the other
+        # window's. Every other gate passes; this one must not.
+        archive = root / "archive-of-other-window"
+        make_verified_archive(archive, payload, other_win, n2_commit=commit)
+        rc, out = run(["--restore-originals", "--archive-dir", str(archive), "--repo", str(repo),
+                       "--n2-commit", commit, "--apply"])
+        check("window binding: an archive of another window refuses (exit 2)", rc == 2,
+              (rc, out[-400:]))
+        check("window binding: the refusal says the paths are outside the window",
+              "outside the archive's window" in out, out[-400:])
+        check("window binding: nothing was restored", snap(paths, repo) == before)
+        check("window binding: git restore never ran", "restored 57 paths" not in out, out[-200:])
+
+        # the same archive pointed at its OWN window's paths would pass - proven by the fact that
+        # the correct archive does.
+        good = root / "archive-of-this-window"
+        make_verified_archive(good, payload, this_win, n2_commit=commit)
+        rc, out = run(["--restore-originals", "--archive-dir", str(good), "--repo", str(repo),
+                       "--n2-commit", commit])
+        check("window binding: the matching archive passes (exit 0)", rc == 0, (rc, out[-400:]))
+        check("window binding: it reports the binding check",
+              "all 57 paths are inside the archived window" in out, out[-300:])
+
+# ------------------------------------------------------ 7d. the n2 commit cross-check
+def test_n2_commit_crosscheck():
+    paths = mod.allow_list(REPO, None, mod.N2_COMMIT)
+
+    with tempfile.TemporaryDirectory(dir="/tmp/opencode") as td:
+        root = Path(td)
+        repo, commit = make_liveness_repo(root, paths)
+        win_dir = repo / "bench/fault-va/out/divergence-withinboot-20261203"
+        win_dir.mkdir(parents=True, exist_ok=True)
+        payload = root / "payload.txt"
+        payload.write_text("archived\n")
+        before = snap(paths, repo)
+
+        # (a) disagreement -> refuse, write nothing
+        archive = root / "archive-wrong-commit"
+        make_verified_archive(archive, payload, win_dir, n2_commit="0" * 40)
+        rc, out = run(["--restore-originals", "--archive-dir", str(archive), "--repo", str(repo),
+                       "--n2-commit", commit, "--apply"])
+        check("n2 commit: a disagreeing archive refuses (exit 2)", rc == 2, (rc, out[-400:]))
+        check("n2 commit: the refusal names both commits",
+              "0" * 40 in out and commit[:12] in out, out[-400:])
+        check("n2 commit: nothing was restored", snap(paths, repo) == before)
+
+        # (b) archive records none -> proceed, and say the check was not possible
+        archive = root / "archive-no-commit"
+        make_verified_archive(archive, payload, win_dir)
+        rc, out = run(["--restore-originals", "--archive-dir", str(archive), "--repo", str(repo),
+                       "--n2-commit", commit])
+        check("n2 commit: an archive without one still proceeds (exit 0)", rc == 0,
+              (rc, out[-400:]))
+        check("n2 commit: the summary states the check was not possible",
+              "the --n2-commit check was not possible" in out, out[-400:])
+
+        # (c) agreement -> proceed and say so
+        archive = root / "archive-right-commit"
+        make_verified_archive(archive, payload, win_dir, n2_commit=commit)
+        rc, out = run(["--restore-originals", "--archive-dir", str(archive), "--repo", str(repo),
+                       "--n2-commit", commit])
+        check("n2 commit: an agreeing archive proceeds (exit 0)", rc == 0, (rc, out[-300:]))
+        check("n2 commit: the summary says they agree",
+              "archive and --n2-commit agree" in out, out[-300:])
+
 # --------------------------------------------------------------------- 6. old helper logs
 def test_old_helper_logs():
     """The six n=2 helper logs are preserved when they still exist."""
@@ -666,6 +861,9 @@ def main() -> int:
     test_archive_refusals()
     test_restore()
     test_restore_liveness()
+    test_detached_writers()
+    test_allow_list_bound_to_window()
+    test_n2_commit_crosscheck()
     test_old_helper_logs()
     print()
     if FAILS:

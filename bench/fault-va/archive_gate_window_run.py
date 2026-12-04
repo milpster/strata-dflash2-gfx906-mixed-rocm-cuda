@@ -178,17 +178,70 @@ def _touches_window(pid: int, argv: list[str], win: Path) -> bool | None:
     return None if undecidable else False
 
 
+def _write_fd_into_window(pid: int, win: Path) -> str | None:
+    """First open WRITE-mode descriptor of this process pointing inside the window, or None.
+
+    This is the name-independent half of the liveness check. The engine inherits an already-open
+    stdout and names no path in its argv, and the sampler/launcher are started with
+    `setsid nohup` and outlive their orchestrator by design, so an argv-only scan reports "no
+    runner" for a window that is still being written.
+
+    Read intent never matches: --archive opens the window's files read-only, so it must not
+    refuse itself. Anything unreadable or unparsable is skipped rather than guessed at, so the
+    scan can only ever miss a writer, never invent one.
+    """
+    fd_dir = f"/proc/{pid}/fd"
+    try:
+        fds = os.listdir(fd_dir)
+    except OSError:
+        return None                     # cannot read this process: skip it, do not guess
+    for fd in fds:
+        if not fd.isdigit():
+            continue
+        try:
+            target = os.readlink(f"{fd_dir}/{fd}")
+        except OSError:
+            continue
+        if not target.startswith("/"):
+            continue                    # socket:[..], pipe:[..], anon_inode:.. - not a file
+        # Resolve the target ONCE and test membership BEFORE opening fdinfo: on this box most
+        # processes hold many regular files, and only a handful of them can be inside one window.
+        # The expensive read is therefore paid only for handles that already name the window.
+        try:
+            rp = Path(target).resolve()
+        except OSError:
+            continue
+        if not _is_within(rp, win):
+            continue
+        try:
+            flags_line = next(ln for ln in Path(f"/proc/{pid}/fdinfo/{fd}")
+                              .read_text().splitlines() if ln.startswith("flags:"))
+            flags = int(flags_line.split()[1], 8)
+        except (OSError, StopIteration, ValueError, IndexError):
+            continue
+        if (flags & 3) not in (os.O_WRONLY, os.O_RDWR):
+            continue                    # O_RDONLY: reading the window is not writing it
+        return f"fd {fd} -> {rp} (flags {flags:o})"
+    return None
+
 def live_runners(win: Path, extra_pids: tuple[int, ...] = ()) -> list[tuple[int, str]]:
     """Processes that would still be writing THIS window's artifacts.
 
-    Read-only: it lists /proc and compares argv tokens. It never signals a process, so it cannot
-    match its own command line the way a pkill pattern would.
+    Read-only: it lists /proc and compares argv tokens, then open file descriptors. It never
+    signals a process, so it cannot match its own command line the way a pkill pattern would.
 
-    A process counts only when it both looks like a runner/boot/stop script AND its argv names
-    this window. That second half matters: an old diag_stop.sh left over from a different window
-    must not block this archive forever, while this window's own runner must.
+    A process counts when EITHER
+      * its argv names this window and it looks like one of the run's programs, or
+      * it holds an open write-mode descriptor on a file inside this window (the fd scan).
+
+    The second test is the one that catches the detached writers. It runs only when the argv pass
+    found nothing (one live writer is already a refusal) and it stops at the first match, so the
+    common case costs one pass over the process list and no fdinfo reads at all.
     """
-    needles = {"gate_legs.sh", "diag_boot.sh", "diag_stop.sh"}
+    # the orchestrators, then the three processes that actually write most of the 57 paths. The
+    # engine is absent on purpose: it is caught by the fd scan, not by its name.
+    needles = {"gate_legs.sh", "diag_boot.sh", "diag_stop.sh",
+               "sep_clk_sampler.py", "sep-trial-launcher.sh", "ab9_driver.py"}
     window_name = win.name
     found: list[tuple[int, str]] = []
     seen: set[int] = set()
@@ -222,6 +275,27 @@ def live_runners(win: Path, extra_pids: tuple[int, ...] = ()) -> list[tuple[int,
             continue                      # a runner for some other window: not our writer
         found.append((pid, joined[:180]))
         seen.add(pid)
+    # The name-independent scan. It runs only when the argv pass found nothing (one live writer
+    # is already a refusal) and stops at the first match, so the common case is a single pass over
+    # /proc and no fdinfo reads. A writer that names no path and is set free with setsid - the
+    # sampler, the launcher, the engine - is invisible to the argv pass and only visible here.
+    if not found:
+        for entry in entries:
+            if not entry.isdigit():
+                continue
+            pid = int(entry)
+            if pid == me or pid in seen:
+                continue
+            why = _write_fd_into_window(pid, win)
+            if why is None:
+                continue
+            try:
+                argv = [a.decode("utf-8", "replace")
+                        for a in Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") if a]
+            except OSError:
+                argv = []
+            found.append((pid, f"{' '.join(argv)[:150] or '(alive, cmdline unreadable)'} [{why}]"))
+            break
     for pid in extra_pids:
         if pid in seen or pid == me:
             continue
@@ -681,8 +755,13 @@ which is what `--restore-originals` puts back.
 
 The n=2 run's boot sidecars - `configs/boot-<KEY>.json`, `logs/boot-<KEY>.env`,
 `logs/boot-<KEY>.console`, `logs/sampler-<KEY>.console` - were never committed. They were
-overwritten by the n=4 run and cannot be restored. The n=4 versions of those same paths are in
-`window/` here.
+overwritten by the n=4 run and are permanently lost; they cannot be restored. The n=4 versions of
+those same paths are in `window/` here.
+
+The logits dump under `/home` (about 5 GB, if the run wrote one) is NOT part of this archive: it
+was never copied here and it is not one of the {ALLOW_LIST_COUNT} paths a restore touches. This
+archive is therefore not a complete record of the run - it is the record of the window tree and of
+the {ALLOW_LIST_COUNT} paths that a restore overwrites.
 
 ## Restoring the originals
 
@@ -834,6 +913,25 @@ def cmd_restore(dest: Path, repo: Path, apply: bool, allow_file: Path | None,
         return 2
     print(f"liveness: no runner is active for {win}")
 
+    # Cross-check the source commit. Restoring from a commit the archive was not built for would
+    # overwrite the window with content the archive was never designed to undo. When the archive
+    # recorded no commit, there is nothing to compare, and the summary says so explicitly rather
+    # than implying a check that did not happen.
+    try:
+        archived_n2 = json.loads((dest / "VERIFIED.json").read_text(encoding="utf-8")).get(
+            "n2_commit")
+    except (OSError, ValueError):
+        archived_n2 = None
+    if archived_n2:
+        if archived_n2 != n2_commit:
+            print(f"REFUSING: the archive was built for commit {archived_n2}, but --n2-commit is "
+                  f"{n2_commit}; restoring the wrong commit would not undo this archive",
+                  file=sys.stderr)
+            return 2
+        print(f"n2 commit: archive and --n2-commit agree ({n2_commit})")
+    else:
+        print("n2 commit: the archive records none, so the --n2-commit check was not possible")
+
     try:
         paths = allow_list(repo, allow_file, n2_commit)
     except RuntimeError as e:
@@ -844,6 +942,25 @@ def cmd_restore(dest: Path, repo: Path, apply: bool, allow_file: Path | None,
         print(f"REFUSING: the allow-list is {len(paths)} paths with digest {digest}, "
               f"expected {ALLOW_LIST_COUNT} and {ALLOW_LIST_SHA256}", file=sys.stderr)
         return 3
+
+    # Bind the allow-list to THIS window. verified_window() proved where the archive's window is;
+    # without this, a second genuine archive of a different, idle directory under out/ would pass
+    # every gate while --apply still rewrote this window's 57 paths. The paths are repo-relative,
+    # so every one of them must sit under the archive's own window.
+    try:
+        prefix = win.resolve().relative_to(repo.resolve()).as_posix() + "/"
+    except (ValueError, OSError):
+        print(f"REFUSING: the archive's window {win} is not inside the repository {repo}, so the "
+              f"allow-list cannot be bound to it", file=sys.stderr)
+        return 2
+    escaped = [p for p in paths if not p.startswith(prefix)]
+    if escaped:
+        print(f"REFUSING: {len(escaped)} allow-list path(s) are outside the archive's window "
+              f"{win}, so this archive cannot gate their restore", file=sys.stderr)
+        for p in escaped[:10]:
+            print(f"  {p}", file=sys.stderr)
+        return 2
+    print(f"allow-list: all {len(paths)} paths are inside the archived window")
 
     tracked = subprocess.run(["git", "-C", str(repo), "ls-files", "--error-unmatch", "--", *paths],
                              capture_output=True, text=True)
