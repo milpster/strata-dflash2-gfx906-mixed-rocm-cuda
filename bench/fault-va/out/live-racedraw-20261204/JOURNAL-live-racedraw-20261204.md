@@ -925,3 +925,27 @@ The operator ordered prod back on the latest champion after a box reboot. WHAT H
 THE F4 LANE (dispatched pre-reboot, rides prod) presumed dead mid-flight - its state is
 checked and the remainder re-dispatched if needed (its work is banked by incremental commits).
 
+
+## THE THIRD-REBOOT BRING-UP (2026-12-04, 19:37-19:45) - PROD RESTORED AGAIN, VERIFIED FIT
+
+WHAT HAPPENED AT THE THIRD REBOOT (boot time 19:37:37, uptime-confirmed):
+- The third boot (19:31:03, pid 38573, verified champion) served the F4 lane's resumed turn.
+  MY PROBE TIMED OUT (000 at 180 s) - later UNDERSTOOD: the engine serves ONE request at a
+  time; the lane's turn held it and the probe queued. NOT a fault.
+- THE ENGINE's DECODE STALLED MID-TURN: thinking frozen at 1620 tokens for 40+ s with the
+  displayed tok/s decaying 26.5 -> 16.0 (19:33-19:35:55). The engine then received a GRACEFUL
+  SIGTERM ("stopping ... stopped" 19:35:55) - consistent with the box shutdown sequence, and
+  the passive sampler exited cleanly (flush + pidfile drop, its SIGTERM path). The box came
+  back at 19:37:37. CAUSATION UNKNOWN (operator-side); recorded as observed facts only.
+- THE FOURTH BOOT (19:39:51, pid 36621): the BARE champion invocation (fill override only).
+  HEALTH 200 AT 80 s. IDENTITY VERIFIED: /proc exe sha 6e2b48f4... EXACT; helper fill
+  3934 slots = 7.32 GiB, fill stopped fill-mib, free 67 MiB - the champion signature exact.
+- PROD VERIFIED FIT: the F4 lane's resumed turn COMPLETED (done: 2829 tokens in 193 s,
+  30.4 tok/s, expert cache 95.6% hit) and its next turn reads a 226,126-token prompt
+  (~10 s per read pass). The HTTP path works end to end; the parent probe's 000 is
+  CONTENTION with the lane's turn, not a fault. LESSON: probe 000 on a live lane turn
+  means queued, not broken - check the engine log's thinking/done lines before diagnosing.
+- THE PASSIVE SAMPLER RE-ARMED (pid 126896, attached to engine 36621, FLUSH lines flowing).
+- THE F4 LANE: resumed by the host once health went 200, its calls ride the fourth boot;
+  its conversation prompt has grown to ~226k tokens (turn latency grows with it).
+
