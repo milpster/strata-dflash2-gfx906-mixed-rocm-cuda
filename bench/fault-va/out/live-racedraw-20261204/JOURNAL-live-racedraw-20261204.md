@@ -1058,3 +1058,51 @@ STATE: F1/F2/F3/F4 ALL CLOSED. THE S2 IDS-DUMP PREP SET IS COMPLETE END TO END (
 REMAINING GATE IS THE OPERATOR'S PROD-DOWN AUTHORIZATION for the rehearsal (~12 min) + the
 8-send window (~42 min), per the runbook b72cac1085. The agent promotes nothing.
 
+
+## THE PROD-DOWN WINDOW RAN AND STOPPED AT THE PARSE GATE (2026-12-04, 21:05-21:21) - THE
+REHEARSAL ITSELF RAN CLEAN END TO END, THE DUMP IS CORRUPT; THE RUNBOOK'S FAILURE PATH FIRED
+
+THE OPERATOR AUTHORIZED ('go', 21:05). STEP 1: prod stopped cleanly (stop-prod.sh, its own
+invocation, 0 processes, health 000 twice). STEP 2: the dump dir + the armed pin verified
+(SHA256SUMS rc=0).
+
+FINDING 1 (harness, in-flight-fixed): THE RUNBOOK's KEY/CONFIG NAME COLLISION. With --key
+RACEIDS1 and --arm-config configs/RACEIDS1.json, the runner's BOOTCFG ($W/configs/$KEY.json)
+IS THE ARM CONFIG's PATH: the 'jq ... > $BOOTCFG' redirect TRUNCATED the committed arm config
+before jq read it (5502 -> 0 bytes), the rewrite produced an empty boot config, and the proof
+correctly refused ('does not carry the required rewrite'). HISTORICALLY NO COLLISION (key
+DIV-A1 vs config A1.json); the runbook's key choice collided. IN-FLIGHT FIX: --key RACEIDS1W
+(BOOTCFG=configs/RACEIDS1W.json - no committed file touched; the arm config restored from git
+b2094e95a3, byte-identical; the dump path is config-fixed and stayed RACEIDS1-feat.bin; the
+parse gate's --records moved to records/RACEIDS1W). ALSO: four STRATA_* vars leaked from the
+parent shell (STRATA_AI_DIR, STRATA_DATA_DIR, STRATA_DEV_TREE, STRATA_DFLASH2_DIR - the
+runner's env-leak warning); unset on the relaunch (env -u).
+
+STEP 3 - THE REHEARSAL RAN CLEAN END TO END on the repaired pin: identity verified (engine
+c10130e5 /proc + log, helper 2204741d), fill stopped at budget (3605 slots = 6.71 GiB, the
+arm's 512 MiB reserve - correct for this arm), 1 driver call = 2 bodies, BOTH cold sends with
+request-0 pass-0 counters ('2 of 2' per the analyzer), body 1 done: 575 tokens in 240 s
+(37.3 tok/s, expert cache 90.7% hit), THE DUMP: 440 MB across the 2 stage files
+(RACEIDS1-feat.bin.0/.30), /home 56G free after, the runner's teardown clean.
+
+STEP 4 - THE PARSE GATE FAILED: TORN, rc=2. Stage .0: CORRUPT HEADER AT BYTE 1048592
+(layer 1039547926 outside [0,48)). The re-parse with --sends 2 is IDENTICAL (the same break
+at the same byte - NOT a segmentation mismatch; note the runbook's 'the rehearsal is one
+send' premise is also wrong, the driver call is 2 cold sends, but the break is upstream of
+any segmentation). THE ARITHMETIC: record 1 parses with a 1,048,576-byte payload (T=16384 at
+K=16) + 16-byte header = exactly 1048592, so the garbage is where RECORD 2's header belongs -
+the corruption is within BODY 1's own record stream, not an interleaving of the two bodies.
+SUSPECT: the engine's dump writer (the env-gated block, 59899f7668 + 2bc3112b16) corrupts the
+record stream at the first 1 MiB boundary - the per-stage fwrite/flush or the record writer
+itself. UNCONFIRMED - needs the code lane.
+
+THE FAILURE PATH (per the runbook, exactly): prod straight back up, NOTHING ELSE RAN. Prod
+restored: health 200 at 65 s, engine 6e2b48f4 /proc-exact (pid 1228065), the sampler re-armed
+(pid 1250618), a REAL completion probe passed (59 prompt tok, the reply carried).
+
+OUTCOME: NO RACE EVIDENCE - the 8-send window did not run. The next cycle needs the
+dump-writer diagnosis + repair (a code lane), a new pin, and a NEW operator-authorized
+prod-down window. The doc debt grows: the runbook's key/config collision + its --sends 1
+premise (the driver call is 2 cold sends) + the leaked-STRATA_*-vars note for every future
+parent launch of the runner.
+
