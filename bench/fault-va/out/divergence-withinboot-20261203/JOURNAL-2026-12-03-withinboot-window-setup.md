@@ -783,15 +783,22 @@ The disagreement is INTERMITTENT with structure:
 - the counter signature is the per-(chunk,gpu) groups_gu/groups_dn/ngx_gu/ngx_dn split counts -
   the prefill's expert group split itself wobbles.
 
-CONSEQUENCE: the within-boot and cross-boot drift are the SAME axis - a per-prefill race - not
-a boot-level branch. The gate window's F1 (tier on, no swaps) was byte-identical WITHIN pairs of
-identical sends because its 2-send legs sampled the race 2x; the DIV window's 8-send legs sampled
-it 8x. Cross-boot sha inequality is the same race re-sampled per cold prefill (each leg's cold
-send is one draw). The cross-boot "attractor set" reading and the B4 consequence stand unchanged.
+CONSEQUENCE (ERRATUM 2026-12-04, per the oracle-approved DC report's final wording - the
+original entry overclaimed): the double-cold measurement PROVES the source acts per prefill
+WITHIN one boot (8 cold sends, 4 distinct shas, the group-split counter signature). The
+cross-boot drift is CONSISTENT with the same per-prefill race - each leg's cold send is one
+draw, so cross-boot inequality needs no boot-level branch - but "the SAME axis, necessarily"
+is NOT established: the dump alignment is unresolved (DC limit 3), so margin-driven vs
+margin-independent is not determined, and a boot-level component alongside the race is not
+excluded. The "cross-boot attractor set" reading of the 12-03 gate window stands as an
+observation; the stronger SAME-axis necessity claim of the original entry is withdrawn.
 
 NEXT: the report (writer lane) + oracle review; then the n=4 gate window (the operator's choice)
-- which the race verdict re-frames: the gate's sha clause is unsatisfiable cross-boot BY THE RACE,
-so the n=4 window's within-arm repeat shas are themselves the race-frequency measurement.
+- which the race verdict re-frames: the gate's sha clause is UNRELIABLE cross-boot under the race
+(each cold send is one draw; equality is possible - sum(p^2) ~44% per pair - not guaranteed,
+so the clause cannot be counted on at any n; the original "unsatisfiable BY THE RACE" was
+an overclaim, withdrawn per the DC review's R1), so the n=4 window's within-arm repeat
+shas are themselves the race-frequency measurement.
 
 
 ## THE n=4 GATE PREP (9cb2239dba)
