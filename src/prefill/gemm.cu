@@ -684,6 +684,22 @@ bool Gemm::init_external(void* stream, uint16_t* scratch, int64_t scratch_elems,
     workspace_ = workspace;
     note(cublasSetWorkspace(h, workspace_, ws_bytes), "cublasSetWorkspace");
     note(cublasSetMathMode(h, CUBLAS_DEFAULT_MATH), "cublasSetMathMode");
+    // STRATA_PREFILL_ATOMICS (opt-in; unset keeps the library default, atomics allowed): "not_allowed" pins THIS
+    // handle to rocBLAS solutions that use no atomics.  The handle is the one prompt GEMMs share - the router's
+    // bf16_proj, the dense projections, attention and the expert GEMMs - so the pin is a whole-prompt property,
+    // and the A/B that validates it is whole-prompt, not per-chunk (candidate-fix-design s3.1(i)).  hipBLAS 2.1
+    // allows atomics by default; a reduction order that varies with them is the prime suspect for the per-prefill
+    // routing divergence.  The honest residual: this only excludes atomic solutions, it does not promise
+    // bit-reproducibility on gfx906 - the temp-0 sha gate decides.
+#if defined(__HIPCC__)   // HIP only: the atomics-mode shim is a HIP shim; a CUDA build is untouched (no-op)
+    if (const char* am = std::getenv("STRATA_PREFILL_ATOMICS"); am != nullptr && std::strcmp(am, "not_allowed") == 0) {
+        const cublasStatus_t s = cublasSetAtomicsMode(h, CUBLAS_ATOMICS_NOT_ALLOWED);
+        note(s, "cublasSetAtomicsMode");
+        std::fprintf(stderr, "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with "
+                             "atomics disallowed (%s)\n",
+                     s == CUBLAS_STATUS_SUCCESS ? "the pin took" : "the pin FAILED, the library default stands");
+    }
+#endif
     scratch_ = scratch;
     scratch_elems_ = scratch_elems;
 #if defined(__HIPCC__) && defined(STRATA_HIPBLASLT_AVAILABLE)

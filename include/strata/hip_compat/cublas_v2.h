@@ -29,6 +29,11 @@ inline rocblas_status cublasSetMathMode(rocblas_handle h, int mode) {
     if (!h) return rocblas_status_invalid_handle;
     return mode == CUBLAS_DEFAULT_MATH ? rocblas_status_success : rocblas_status_invalid_value;
 }
+// STRATA_PREFILL_ATOMICS: hipBLAS 0.54 has no usable atomics API here - rocblas_set_atomics_mode is deprecated
+// (ROCBLAS_DEPRECATED_MSG, rocblas-auxiliary.h:85-88), so a STRATA_WERROR build would reject it.  Accepted and
+// ignored, i.e. the library default (atomics allowed).
+#define CUBLAS_ATOMICS_NOT_ALLOWED 0
+#define cublasSetAtomicsMode(handle, mode) rocblas_status_success
 inline rocblas_status cublasGemmEx(rocblas_handle h, rocblas_operation trans_a,
     rocblas_operation trans_b, int m, int n, int k, const void* alpha,
     const void* a, rocblas_datatype a_type, int lda,

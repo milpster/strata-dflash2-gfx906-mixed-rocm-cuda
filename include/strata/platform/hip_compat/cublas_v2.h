@@ -24,3 +24,9 @@
 #define CUBLAS_DEFAULT_MATH 0
 #define cublasSetMathMode(handle, mode) HIPBLAS_STATUS_SUCCESS
 #define cublasSetWorkspace(handle, ptr, bytes) HIPBLAS_STATUS_SUCCESS
+// STRATA_PREFILL_ATOMICS (opt-in determinism pin, see gemm.cu init_external): hipBLAS 2.1 forwards the mode to
+// the rocBLAS handle it holds - libhipblas.so's hipblasSetAtomicsMode calls rocblas_set_atomics_mode directly
+// (objdump, ROCm 6.1.0) - so this reaches the real handle the GEMMs run on.  Not the deprecated rocBLAS call
+// (ROCBLAS_DEPRECATED_MSG, rocblas-auxiliary.h:85-88): a STRATA_WERROR build would reject it as a deprecation.
+#define CUBLAS_ATOMICS_NOT_ALLOWED HIPBLAS_ATOMICS_NOT_ALLOWED
+#define cublasSetAtomicsMode(handle, mode) hipblasSetAtomicsMode((hipblasHandle_t) (handle), (mode))
