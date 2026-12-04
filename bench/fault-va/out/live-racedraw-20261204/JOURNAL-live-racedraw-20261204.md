@@ -1623,3 +1623,72 @@ THE PARENT EXECUTED THE APPROVED SEQUENCE:
   (deploying 7ace1e62a5f7 to the live pair) IS THE OPERATOR'S WORD ALONE - the agent promotes
   nothing. THE DEFERRED TICKET stands for the operator: the responses.py marker copy (a Responses
   client currently sees the retry prose with no terminal marker).
+
+
+## THE RETRY-PASS CONFIRM APPROVED + PUSHED; THE FIRST LAUNCH REFUSED ON A KNOWN COLLISION (2026-12-05, ~00:55)
+
+THE ORACLE CONFIRM (ses_dbed0eb9effe, read-only, everything re-derived): APPROVED, no change to
+the pushed semantics. The parent pushed 92881ef1da + fe154f6d40 - THE FORK TIP IS fe154f6d40.
+Ruled correct: the 3c both-options choice (the [4b] section and the NOTE serve two different
+readers); the 62/158 split ARITHMETICALLY SELF-PROVING (62 + 144 - 48 = 158 - one measurement
+seen twice) with the 158 named THE CLEANEST RACE EVIDENCE (158/384 keys differ between two
+same-prompt same-boot draws - no across-send comparison can claim what a within-send repeat
+can); the #879 marker RESOLVED STRONGER (every prompt-window retry path emits it by
+construction - the tail retry's precondition nf_hit is set only by nonfinite_hit, and the only
+other setter runs when nf_hit is already true; --batch's different string is out of this arm);
+the reply_pass prompt-line heuristic ACCEPTABLE as display-only (the load-bearing selection is
+reply_counters' max(reqs)). THE WIRING HOLE NAMED: the analyzer's exit code cannot carry the
+verdict (main ends return 0) - D3 closes it.
+
+FOUR PRE-BOOT FOLLOW-UPS (required before the RACEIDS2 boot, none blocking the push), DISPATCHED
+to the same fixer lane (ses_dbd2f1f57ffeGfZmig7mmAF28b): D1 delete the parser docstring's FALSE TORN
+claim (pos stays monotonic straight across a retry; a mid-file extra group is indistinguishable
+in the dump - the elog arbitrates); D2 narrow the analyzer RETRY_RE to 'prompt window' + a
+DECODE NON-FINITE count line (nonfinite_hit is also called from the decode paths generate.cpp
+:22935/:23510 - a decode non-finite would have been counted a retry with a FALSE CAUSE; the
+FAIL direction stays, the cause becomes true); D3 the gate script gains the validation-mode
+assertions (the parser ZERO 'retry pass (recognized)' lines + the analyzer 'PASS SIGNAL: no
+retry'; the analyzer's rc alone proves nothing); D4 THE VOID RULE (the parser attributes a
+retry to the LAST send, the analyzer names the send it saw - a disagreement VOIDS the window:
+the mid-file-retry detector neither tool has; also added to the pin README by the parent).
+
+THE FIRST LAUNCH REFUSED 00:35:16 (NOTHING booted, the elog never written, prod stayed down,
+the window still authorized): 'REFUSING: configs/RACEIDS2.json does not carry the required
+rewrite'. THE CAUSE - A KNOWN FAILURE MODE REPEATED: the boot config is configs/<KEY>.json, so
+an arm config named exactly like the key IS the boot config's own path; the runner's rewrite jq
+truncates its input file before reading it - a 0-byte boot config - and the proof fails. The
+doc-debt lane's runbook 3a documents the IDENTICAL RACEIDS1 event (5502 -> 0 bytes; the fix
+there was --key RACEIDS1W); the parent missed the rule and repeated it. The arm config was
+clobbered to 0 bytes on disk (content safe in git at d11601c4).
+
+THE PARENT'S FIX, DONE: the arm config RENAMED configs/RACEIDS2A.json (git mv + rebuilt from
+RACEIDS1.json, the same 3-field recipe - the diff is exactly STRATA_DBG_FEAT +
+STRATA_PREFILL_ATOMICS + trial_note; sha16 794e60257229df73; the trial_note carries the
+collision rule); THE KEY STAYS RACEIDS2 (the elog, records, cache and dump keep the RACEIDS2
+names; the runner writes the boot config to configs/RACEIDS2.json as designed); THE LAUNCH
+LINE NOW env -u SEVEN leak vars (the four standing + STRATA_HELPER_WT + STRATA_PROD_TREE +
+STRATA_ROCM_ROOT - the runner's own leak check named the three at 00:35:16); the refused
+launch's empty leftovers CLEANED (records/RACEIDS2 and the cache dir, both 0 files; no
+RACEIDS2 logs, no dump files); the pin README's launch line CORRECTED + the D4 void rule added.
+
+THE DOC-DEBT LANE CLOSED (ses_dbd42cb23ffevSeRPSDqwE6OkG; commits ec3275f8ea + c305a8c6a7 +
+2b40a77987, all three ancestors of the pushed tip): the runner's SHA256SUMS comment scoped to
+the truth (the runner never reads SHA256SUMS; absent --want-helper-sha only the pair rule runs
+and the sha is a manual comparison) + the unreachable --gate branch removed (the
+comment-stripped diff is behavior-identical; the --gate refusal re-validated rc 2); the s2
+README's W3 note corrected (W3 is DONE, bf81376c35, the real PIN_DEFAULT/WANT_SHA_DEFAULT
+lines, every pin site reads the resolved values); the runbook 3a/3b/3c corrected (the
+RACEIDS1W key-collision cause - which this round proved right a SECOND time; --sends 2 for the
+rehearsal gate; the env -u rule). ITS ORACLE CONFIRM DISPATCHED IN PARALLEL, OFF THE CRITICAL
+PATH: the runner changes are comment-only-plus-a-dead-branch (behavior-identical by the
+comment-stripped diff), so even a late correction could not void a running window - the boot
+waits only on the D1-D3 edits landing.
+
+THE WINDOW STATE: operator-authorized (go ahead), prod DOWN since 00:34:56 (QUIET verified, the
+supervisor TERMed - nothing can respawn while it is down), the boot pending the D1-D3 fixer
+round; on its wake: the parent verifies the edits against the oracle's prescriptions, then
+relaunches with the corrected line and monitors actively (blocking reads, not notifications).
+THE PASS PROCEDURE NOW: the boot gate (2 armed / 0 FAILED / 0 OFF) + 8/8 identical reply shas +
+8/8 identical ids digests + the parser ZERO recognized-retry lines + the analyzer 'PASS SIGNAL:
+no retry' + the D4 void rule (the parser's and the analyzer's retry-send names must agree).
+

@@ -59,10 +59,22 @@ replaces a prod pin - promotion is the operator's word alone. The agent promotes
   'the last pass'. Same regime as RACEIDS1W: the frozen template, the tg120k prompt, greedy temp 0,
   one boot, ~95-100 min, prod down; a fail narrows (non-atomic rocBLAS solution variance or a
   non-GEMM source), it does not refute the design.
-- THE ARM CONFIG: bench/fault-va/out/divergence-withinboot-20261203/configs/RACEIDS2.json =
+  THE VOID RULE (oracle D4): the parser attributes a retry to the LAST send; the analyzer
+  names the send it saw from the counters. IF THE TWO NAMES DISAGREE the window is VOID -
+  the disagreement is the mid-file-retry detector neither tool has.
+- THE ARM CONFIG: bench/fault-va/out/divergence-withinboot-20261203/configs/RACEIDS2A.json =
   RACEIDS1.json (be77f265) + env STRATA_PREFILL_ATOMICS=not_allowed + the STRATA_DBG_FEAT dump
   path re-pointed to /home/srcds/strata-window-dumps/RACEIDS2-feat.bin (a fresh dump: RACEIDS1-
   feat.bin is the 8-send evidence and the engine's fopen is append-mode, so it must never be
-  re-pointed at). Launch: --arm-config configs/RACEIDS2.json --key RACEIDS2 --sends 4 --aux-dumps
-  off --pin run/castagna-ab-pin-20261204-atomics1 --want-sha 7908b99240bb...072c
-  --want-helper-sha 2204741d2312...168d1.
+  re-pointed at). THE FILE IS NAMED RACEIDS2A.json BECAUSE THE ARM CONFIG'S BASENAME MUST DIFFER
+  FROM THE KEY: the runner writes its boot config to configs/<KEY>.json, and a same-named arm
+  config is self-truncated to 0 bytes by that write (the 00:35 refusal; the runbook's 3a
+  documents the identical RACEIDS1 event).
+  Launch (env -u SEVEN leak vars - the four standing plus STRATA_HELPER_WT, STRATA_PROD_TREE,
+  STRATA_ROCM_ROOT, named by the runner's own leak check):
+  env -u STRATA_AI_DIR -u STRATA_DATA_DIR -u STRATA_DEV_TREE -u STRATA_DFLASH2_DIR
+  -u STRATA_HELPER_WT -u STRATA_PROD_TREE -u STRATA_ROCM_ROOT bash
+  bench/fault-va/out/divergence-withinboot-20261203/run_withinboot_repeat.sh
+  --arm-config bench/fault-va/out/divergence-withinboot-20261203/configs/RACEIDS2A.json
+  --key RACEIDS2 --sends 4 --aux-dumps off --pin run/castagna-ab-pin-20261204-atomics1
+  --want-sha 7908b99240bb...072c --want-helper-sha 2204741d2312...168d1.
