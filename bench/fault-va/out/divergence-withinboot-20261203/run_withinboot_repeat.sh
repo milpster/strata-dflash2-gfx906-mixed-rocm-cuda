@@ -60,6 +60,14 @@
 #              pre-boot engine sha, the pair-rule helper check, the strings checks, the boot
 #              config's .exe, the diag_boot positional args, and the post-boot /proc/<pid>/exe
 #              re-identity. Relative DIR is resolved against the repo root (this script cds there).
+#   --want-helper-sha SHA  the expected sha256 of the pin's rpcw-cuda/strata-expert-helper, and
+#              the one pin check the runner otherwise only PRINTS. Optional, and only with
+#              --pin/--want-sha (a helper sha without its pin is a half identity, refused). When
+#              it is absent the helper is trusted from the pin's own SHA256SUMS: the pin dir is
+#              written with a SHA256SUMS that lists rpcw-cuda/strata-expert-helper, and the
+#              runner prints the observed helper sha next to the engine sha so a report can check
+#              it by hand. With it given, a stale helper copy in an override pin is refused
+#              before any side effect instead of passing the pair rule silently.
 #
 # THE QUIET CHECK: this script refuses unless :8009 answers health code 000 (nothing listening).
 # The PARENT stops prod before invoking it; this script never stops or starts anything except
@@ -100,6 +108,14 @@ PIN=$PIN_DEFAULT
 WANT_SHA=$WANT_SHA_DEFAULT
 PIN_GIVEN=0
 WANT_SHA_GIVEN=0
+# THE HELPER SHA is the one pin identity the runner only PRINTS (the pair rule proves the helper
+# EXISTS and is executable, not that it is the right build). It is optional: absent, the helper is
+# trusted from the pin's own SHA256SUMS (every pin dir ships one listing
+# rpcw-cuda/strata-expert-helper) and the observed sha is printed for a report to check. Given, it
+# is asserted before any side effect, so a stale helper copy in an override pin is refused rather
+# than passing the pair rule silently.
+WANT_HELPER_SHA=
+WANT_HELPER_SHA_GIVEN=0
 EXE=$PIN/rpcw-hip/strata
 # the arm config: A1.json unless --arm-config says otherwise. ARM_CONFIG_DEFAULT is the diff
 # basis for the override check, so it is a constant even when the override is used.
@@ -163,7 +179,7 @@ BASE_R1=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r1
 BASE_R2=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r2
 
 usage(){
-  sed -n '2,85p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,93p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say(){ echo "[$(date -Is)] $*"; }
@@ -205,12 +221,37 @@ while (($#)); do
       WANT_SHA=$2; WANT_SHA_GIVEN=1; shift 2 ;;
     --want-sha=*)
       WANT_SHA=${1#*=}; WANT_SHA_GIVEN=1; shift ;;
+    --want-helper-sha)
+      (($# >= 2)) || die "--want-helper-sha needs a 64-character sha256"
+      WANT_HELPER_SHA=$2; WANT_HELPER_SHA_GIVEN=1; shift 2 ;;
+    --want-helper-sha=*)
+      WANT_HELPER_SHA=${1#*=}; WANT_HELPER_SHA_GIVEN=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) die "unknown argument '$1' (this runner knows --dry-run, --arm-config PATH, --key NAME, --sends N, --aux-dumps on|off|auto, --pin DIR, --want-sha SHA and --gate)" ;;
+    *) die "unknown argument '$1' (this runner knows --dry-run, --arm-config PATH, --key NAME, --sends N, --aux-dumps on|off|auto, --pin DIR, --want-sha SHA, --want-helper-sha SHA and --gate)" ;;
   esac
 done
 
-# ---- the two new flags are validated before anything is read or printed, so a bad value
+# ---- --gate HONOURS NO OTHER FLAG, so it refuses every one of them by name. It execs a different
+#      experiment (six boots, its own pin, config and keys); --sends/--aux-dumps/--key/--arm-config/
+#      --pin/--want-sha/--want-helper-sha would all be silently dropped, and a flag this path
+#      cannot honour is a caller mistake, never a no-op. Placed before the format checks so the
+#      message names the flags rather than complaining about one of their values. With no extra
+#      flag this block prints nothing and the handover is exactly what it always was.
+if ((GATE)); then
+  dropped=()
+  ((SENDS_GIVEN)) && dropped+=(--sends)
+  ((AUX_GIVEN)) && dropped+=(--aux-dumps)
+  ((KEY_GIVEN)) && dropped+=(--key)
+  ((ARM_CONFIG_GIVEN)) && dropped+=(--arm-config)
+  ((PIN_GIVEN)) && dropped+=(--pin)
+  ((WANT_SHA_GIVEN)) && dropped+=(--want-sha)
+  ((WANT_HELPER_SHA_GIVEN)) && dropped+=(--want-helper-sha)
+  if ((${#dropped[@]})); then
+    die "--gate takes no other flags: ${dropped[*]} would be silently dropped (its six legs carry their own pin, config and keys); drop ${dropped[*]}"
+  fi
+fi
+
+# ---- the new flags are validated before anything is read or printed, so a bad value
 #      never reaches a boot. --sends is DRIVER CALLS (two bodies each); 1-8 keeps the arms' names
 #      and the artifact layout unchanged (DIV1..DIVn, run1..runn).
 if ((SENDS_GIVEN)); then
@@ -231,12 +272,19 @@ fi
 if ((PIN_GIVEN != WANT_SHA_GIVEN)); then
   die "--pin DIR and --want-sha SHA must be given together (a pin without its sha is a half identity)"
 fi
+# --want-helper-sha names one component OF THAT PIN, so it is a half identity on its own.
+if ((WANT_HELPER_SHA_GIVEN)) && ((!PIN_GIVEN)); then
+  die "--want-helper-sha needs --pin DIR and --want-sha SHA (a helper sha without its pin is a half identity)"
+fi
 if ((PIN_GIVEN)); then
   [[ -n $PIN ]] || die "--pin needs a non-empty directory"
   [[ $WANT_SHA =~ ^[0-9a-f]{64}$ ]] || die "--want-sha must be 64 lowercase hex characters; got '$WANT_SHA'"
   case "$PIN" in /*) ;; *) PIN="$ROOT/$PIN" ;; esac
   PIN=${PIN%/}
   EXE=$PIN/rpcw-hip/strata
+fi
+if ((WANT_HELPER_SHA_GIVEN)); then
+  [[ $WANT_HELPER_SHA =~ ^[0-9a-f]{64}$ ]] || die "--want-helper-sha must be 64 lowercase hex characters; got '$WANT_HELPER_SHA'"
 fi
 
 # ---- --gate: the oracle's gate-leg window (B0/F1/F2 x 2 legs, SIX boots) -------------------
@@ -306,6 +354,15 @@ got_pin=$(sha256sum "$PIN/rpcw-hip/strata" | cut -d' ' -f1)
 helper_sha=$(sha256sum "$PIN/rpcw-cuda/strata-expert-helper" | cut -d' ' -f1)
 say "pin engine $PIN/rpcw-hip/strata sha256=$got_pin MATCHES"
 say "pin helper sha256=$helper_sha"
+# THE HELPER SHA ASSERT: the pair rule above proves the helper EXISTS and is executable, not that
+# it is the build the pin intends. --want-helper-sha closes that here, before any side effect. With
+# no flag this block prints NOTHING (the two lines above are the old output, unchanged) and the
+# helper is trusted from the pin's own SHA256SUMS, which lists rpcw-cuda/strata-expert-helper.
+if ((WANT_HELPER_SHA_GIVEN)); then
+  [[ $helper_sha == "$WANT_HELPER_SHA" ]] \
+    || die "pin helper sha256 $helper_sha != --want-helper-sha $WANT_HELPER_SHA ($PIN/rpcw-cuda/strata-expert-helper is not the helper this pin intends)"
+  say "pin helper sha256=$helper_sha MATCHES --want-helper-sha"
+fi
 # preconditions A1/A4: /mnt is full, so the 24 GiB conversation-cache park and the ~5 GB dump go to
 # /home. Printed before anything is created so the operator sees both paths and the free space.
 say "cache dir  $CACHE   (/home, not /mnt: /mnt had ~8 GB free and A1 asks a 24 GiB disk park)"
