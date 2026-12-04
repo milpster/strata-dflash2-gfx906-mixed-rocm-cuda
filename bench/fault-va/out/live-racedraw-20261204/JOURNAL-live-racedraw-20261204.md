@@ -836,20 +836,35 @@ the first rehearsal launch). Shown on the rehearsal below; step 5 inherits it. C
    automatically.)
 4. THE PARSE GATE (parseability + pos-chain on the rehearsal dump - if this fails, prod comes
    straight back up and nothing else runs; ERRATUM 2026-12-04: --records follows the KEY, so
-   records/RACEIDS1W, and --sends 2 because one driver call is TWO bodies):
+   records/RACEIDS1W, and --sends 2 because one driver call is TWO bodies; ERRATUM 2026-12-04
+   (second, post-diagnosis): --topk 10 IS REQUIRED - the record layout is T*K ids + T*K bf16
+   weights where K = the engine's n_expert_used (src/program/generate.cpp:5585 'int64_t K =
+   g.n_expert_used'; this model routes 10, proven by the byte arithmetic: stride 655,376 =
+   16 + 16384x40). The parser's default 16 is an unvalidated assumption and shifts every record
+   stride, producing a FALSE TORN at record 2 - exactly what the first rehearsal's gate hit):
    python3 bench/fault-va/out/divergence-withinboot-20261203/parse_and_compare_ids.py
      /home/srcds/strata-window-dumps/RACEIDS1-feat.bin
      --records bench/fault-va/out/divergence-withinboot-20261203/records/RACEIDS1W
      --sends 2
+     --topk 10
    (the dump path is config-fixed: RACEIDS1-feat.bin, never RACEIDS1W; the analyzer counted
    '2 of 2' cold sends for one driver call, so --sends 2 is the rehearsal's real send count. The
-   48 x 8 chunk/layer defaults hold; exit 0 required.)
+   48 x 8 chunk/layer defaults hold; exit 0 required. The reply shas now load from the
+   run1/req*.meta.json sidecars: expect '2 reply shas (0 leg-json, 2 meta-json)', both
+   ebbe2bfc1dc6302e... - identical across the two bodies at temp 0.)
 5. THE 8-SEND WINDOW (~42 min): the SAME runner invocation WITHOUT --sends (the default
    4 driver calls = 8 sends) - identical otherwise.
-6. THE READ: the parser with the SAME invocation minus --sends (defaults 48/8/8) on the window
-   dump + the reply shas BESIDE the ids grouping (never instead); the decision tree per the
-   package section 6 (chunk-1 first-routed-layer / chunk-1 later-layer-L / weights-only /
-   chunk-2-first -> the four readings).
+6. THE READ (the 8-send window's parse gate): the parser with the SAME invocation minus --sends
+   (defaults 48/8/8) on the window dump, and --topk 10 KEPT (ERRATUM 2026-12-04, same engine
+   truth as step 4: K = the engine's n_expert_used, generate.cpp:5585, 10 for this model - the
+   default 16 shifts the stride and reads a clean dump as TORN). The read:
+   python3 bench/fault-va/out/divergence-withinboot-20261203/parse_and_compare_ids.py
+     /home/srcds/strata-window-dumps/RACEIDS1-feat.bin
+     --records bench/fault-va/out/divergence-withinboot-20261203/records/RACEIDS1W
+     --topk 10
+   plus the reply shas BESIDE the ids grouping (never instead - expect 8 reply shas, 0 leg-json /
+   8 meta-json, one per body); the decision tree per the package section 6 (chunk-1
+   first-routed-layer / chunk-1 later-layer-L / weights-only / chunk-2-first -> the four readings).
 7. RESTORE PROD: the standing prod launcher path (boot separate from stop), health 200, and
    leave it serving; the operator's verification probe as established.
 CONFOUNDS TO NAME IN THE WINDOW REPORT: the per-layer cudaStreamSynchronize perturbation the
