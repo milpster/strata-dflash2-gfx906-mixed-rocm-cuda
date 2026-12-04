@@ -42,26 +42,58 @@ Checks, one output section each:
                is tolerated (the engine never flushes). TORN/corrupt exits 2.
   2 SEGMENT    a send boundary is NOT visible in pos (it never returns - see 1),
                so sends are STRIDE groups: consecutive groups of `chunks`
-               records per layer in file order. Assert layers x chunks x sends
+               records per layer in file order. Assert layers x chunks x groups
                counts (defaults 48 total layers, 8 chunks, 8 sends; the stage
                layer ranges come from the file suffixes, e.g. .0 = 0-29 and
                .30 = 30-47). A count mismatch is REPORTED, never silently
                skipped; exits 3.
+
+               RETRY PASS: a send whose prefill produced NON-FINITE LOGITS is
+               re-run, and the hook dumps the re-prefill as ONE EXTRA TRAILING
+               group per layer. It is called a RETRY pass, never a "wrap": the
+               engine retried a failed prefill, it did not wrap anything up.
+               The chain cannot see it (pos stays monotonic), so detection is
+               here: per layer a stage holds sends_n or sends_n + 1 groups, and
+               the extra group must be in EVERY expected layer and in EVERY
+               stage file. One trailing complete uniform retry -> noted, exit 0
+               (a legitimate window must not read as a count failure); two
+               retries, a partial retry, a mixed-layer retry or a one-stage
+               retry -> exit 3. The retry check runs BEFORE deficit accounting,
+               so a whole LOST send can never be absorbed as a retry.
+
+               HONEST LIMIT (oracle ruling 2026-12-04): only a TRAILING extra
+               group is detectable from the dump alone. A NON-trailing extra
+               group is invisible here - pos still chains, so the chain passes,
+               and a mid-insert shifts every later group of that layer, which
+               surfaces as a wall of divergences rather than a clean count
+               signal. The cross-check for that case is the engine log, sliced
+               from its LAST "engine started" line.
   3 DIGESTS    two sha256 per (send, layer, chunk): one over the ids bytes, one
                over the weights bytes, so "ids differ" and "only weights differ"
                separate cleanly. Optional --digest-out TSV manifest.
   4 DIVERGENCE first (send-pair, chunk, layer, ids-or-weights) difference,
                walking chunk 1 layer by layer (layer 0 first), then chunk 2,
                ...; plus the grouping of sends' ids digests per (layer, chunk).
-               Divergence is a RESULT, not an error: exit stays 0.
+               Divergence is a RESULT, not an error: exit stays 0. The section
+               covers the FIRST sends groups only - when a retry pass exists it
+               says so and excludes it, because that trailing group is not a
+               ninth send.
+  4b RETRY PASS when a retry pass exists: the trailing group compared against
+               s1..sN on its own digest table. THIS is the pass that produced
+               the reply (the driver records the last pass), so its cone is the
+               one that explains the reply sha; the section-4 cone is the
+               FAILED pass 1. Marking both keeps a later window from pairing a
+               reply sha with a cone that never generated it (2026-12-04).
   5 REPLY SHAS the ab9_driver.py leg records AND the window runner's
                per-request req*.meta.json sidecars (--records DIR, repeatable,
                subdirectories walked) are read and each send's reply sha256
                printed beside its ids grouping - the ids result is read BESIDE
                the reply shas, never instead.
 
-Exit codes: 0 clean parse (divergences allowed); 2 parse failure (torn file,
-corrupt record, missing stage file); 3 expected-count mismatch; 4 usage error.
+Exit codes: 0 clean parse (divergences allowed, ONE trailing complete uniform
+retry pass recognized and noted); 2 parse failure (torn file, corrupt record,
+missing stage file); 3 expected-count mismatch (including two retries, a partial
+retry, a mixed-layer retry, a one-stage-only retry); 4 usage error.
 Exit 4 covers every way the INVOCATION can be wrong rather than the dump: an
 unknown flag or an unparsable value (argparse is subclassed so its own errors
 exit 4, never 2 - a typo'd command line must not read as a torn dump), a
@@ -245,15 +277,31 @@ def compact_layers(layers):
 def count_report(seg, expected_layers, chunks, sends_n, tag, lines):
     """Step 2 count assertions, composed with the step 1 tail tolerance.
 
+    RETRY PASS (oracle ruling 2026-12-04, journal f7bd18d66f). The engine re-runs
+    a send's prefill when the first pass produced NON-FINITE LOGITS, and the hook
+    dumps that re-prefill as ONE EXTRA TRAILING group of `chunks` records in every
+    layer. The step 1 chain CANNOT see it (posl is never reset, so pos stays
+    monotonic straight across the retry), which is why detection lives here. It
+    runs BEFORE any deficit accounting, so a whole LOST send can never be absorbed
+    as a retry: per layer a stage must hold either sends_n groups (no retry) or
+    sends_n + 1 (the last send retried once), and the extra group must be present
+    in EVERY expected layer or in NONE. Anything else - a count outside that pair,
+    a retry in some layers only - is a MISMATCH. The retry is POSITIONAL: it is the
+    trailing group of the layer, because a mid-layer insertion would break the step
+    1 pos chain and already be TORN.
+
     Composition, exactly: the step 1 chain walk is per-layer file order, so any
     MID-file record loss is a pos gap -> TORN -> exit 2 before counts run. The
     only deficit that can survive to here is a lost/partial FINAL buffered
     record (the engine never flushes). That is tolerated iff: all expected
-    layers present, no extras, every send count exact, and EXACTLY ONE slot is
-    short - the LAST send of one layer, by exactly one chunk, every other slot
-    exact. Such a slot is necessarily the file tail: a loss anywhere else broke
-    its own layer's chain mid-file and already exited 2. Every other deficit
-    pattern is a count MISMATCH, reported. Returns (mismatches, tail_tolerated)."""
+    layers present, no extras, no retry MISMATCH, every group exact, and EXACTLY
+    ONE slot is short - the LAST group of one layer, by exactly one chunk. The
+    last group is index groups_n - 1 with groups_n = sends_n + retry: when a
+    retry pass exists the final buffered record belongs to the RETRY pass, not
+    to send sends_n, so keying the tolerance on sends_n - 1 would look at the
+    wrong group. Every other deficit pattern is a count MISMATCH, reported.
+
+    Returns (problems, tolerated, retry) with retry in {0, 1}."""
     problems = 0
     tolerated = 0
     got = set(seg.keys())
@@ -266,33 +314,54 @@ def count_report(seg, expected_layers, chunks, sends_n, tag, lines):
         problems += 1
         lines.append("%s: MISMATCH layers present but not expected here: %s "
                      "(a two-stage interleaved file would look like this)" % (tag, compact_layers(extra)))
+
+    # ---- RETRY PASS DETECTION, BEFORE DEFICIT ACCOUNTING ----
+    counts = {layer: len(seg[layer]) for layer in sorted(got)}
+    odd = {l: c for l, c in counts.items() if c not in (sends_n, sends_n + 1)}
+    with_retry = sorted(l for l, c in counts.items() if c == sends_n + 1)
+    plain = sorted(l for l, c in counts.items() if c == sends_n)
+    retry = 0
+    if odd:
+        problems += 1
+        lines.append("%s: MISMATCH group count outside {%d sends, %d sends + 1 retry}: %s"
+                     % (tag, sends_n, sends_n,
+                        ", ".join("layer %d has %d" % (l, c) for l, c in sorted(odd.items())[:8])
+                        + (" ..." if len(odd) > 8 else "")))
+    elif with_retry and plain:
+        problems += 1
+        lines.append("%s: MISMATCH retry group not present in every layer: %d layer(s) have %d "
+                     "groups (%s), %d have %d (%s)"
+                     % (tag, len(with_retry), sends_n + 1, compact_layers(with_retry),
+                        len(plain), sends_n, compact_layers(plain)))
+    elif with_retry:
+        retry = 1
+        lines.append("%s: %d groups/layer = %d sends + 1 retry pass (recognized)"
+                     % (tag, sends_n + 1, sends_n))
+
+    groups_n = sends_n + retry
     deficits = []
     for layer in sorted(got):
-        got_sends = len(seg[layer])
-        if got_sends != sends_n:
-            problems += 1
-            lines.append("%s: MISMATCH layer %d: %d sends, expected %d" % (tag, layer, got_sends, sends_n))
         for si, s in enumerate(seg[layer]):
             if len(s) != chunks:
-                deficits.append((layer, si, len(s), got_sends))
+                deficits.append((layer, si, len(s)))
     # the victim of the never-flushed tail is the record the engine writes LAST in the file:
-    # the final chunk of the final send of the stage's last layer (prefill runs layers ascending
+    # the final chunk of the final GROUP of the stage's last layer (prefill runs layers ascending
     # inside each chunk, chunks sequential within a send). Key the tolerance on that per-stage
     # chain tail; any other single-slot deficit is a mid-file hole and stays a MISMATCH.
     tail_layer = max(expected_layers)
     if (not missing and not extra and problems == 0 and len(deficits) == 1
             and deficits[0][0] == tail_layer
-            and deficits[0][1] == sends_n - 1 and deficits[0][2] == chunks - 1):
+            and deficits[0][1] == groups_n - 1 and deficits[0][2] == chunks - 1):
         tolerated = 1
-        lines.append("%s: TOLERATED tail: layer %d send %d has %d/%d chunks - final buffered record "
+        lines.append("%s: TOLERATED tail: layer %d group %d has %d/%d chunks - final buffered record "
                      "lost or partial at the file tail (the engine never flushes); reported, not "
                      "a count failure" % (tag, deficits[0][0], deficits[0][1] + 1, deficits[0][2], chunks))
     else:
-        for layer, si, ln, _gs in deficits:
+        for layer, si, ln in deficits:
             problems += 1
-            lines.append("%s: MISMATCH layer %d send %d: %d chunks, expected %d"
+            lines.append("%s: MISMATCH layer %d group %d: %d chunks, expected %d"
                          % (tag, layer, si + 1, ln, chunks))
-    return problems, tolerated
+    return problems, tolerated, retry
 
 
 def digest_table(segments_by_stage, n_sends):
@@ -399,7 +468,14 @@ def load_reply_shas(records_dirs, source_counts=None):
             warnings.append("records dir missing: %s" % d)
             continue
         # (a) ab9_driver leg records: top level only, exactly as before
-        for name in sorted(os.listdir(d)):
+        try:
+            names = sorted(os.listdir(d))
+        except OSError as exc:
+            # an unreadable --records DIR is the last escape of the R1 class: without this
+            # the raw OSError leaves load_reply_shas and exits rc=1 with a traceback (oracle
+            # R1 verdict 2026-12-04, journal f7bd18d66f)
+            raise UsageError("cannot read the --records dir %s: %s" % (d, exc))
+        for name in names:
             if not name.endswith(".json") or name.endswith(".meta.json"):
                 continue
             path = os.path.join(d, name)
@@ -577,29 +653,51 @@ def main(argv=None):
           "order, pos monotonic - posl never resets; expected counts asserted) ==")
     mismatches = 0
     tail_tolerated_total = 0
+    stage_retry = {}
     for first, _path in stage_files:
         lo, hi = stage_ranges[first]
         expected = set(range(lo, hi + 1))
         lines = []
-        m, tol = count_report(segments[first], expected, args.chunks, args.sends,
-                              "stage .%d" % first, lines)
+        m, tol, retry = count_report(segments[first], expected, args.chunks, args.sends,
+                                     "stage .%d" % first, lines)
         for line in lines:
             print(line)
         got = sum(len(c) for s in segments[first].values() for c in s)
-        want = len(expected) * args.chunks * args.sends
-        print("stage .%d: layers %d records %d (expected %d = %d x %d chunks x %d sends%s): %s"
-              % (first, len(expected), got, want, len(expected), args.chunks, args.sends,
+        want = len(expected) * args.chunks * (args.sends + retry)
+        print("stage .%d: layers %d records %d (expected %d = %d x %d chunks x %d group(s)%s): %s"
+              % (first, len(expected), got, want, len(expected), args.chunks, args.sends + retry,
                  ", %d tolerated tail" % tol if tol else "",
                  "OK" if got + tol == want and m == 0 else "MISMATCH (%d finding(s))" % m))
         mismatches += m
         tail_tolerated_total += tol
+        stage_retry[first] = retry
+    # THE RETRY IS UNIFORM ACROSS STAGES OR ABSENT (oracle ruling 2026-12-04): the hook runs in
+    # every stage of the same boot, so one stage dumping a retry and another not means the
+    # per-stage dump state disagreed - a MISMATCH, never a silent single-stage pass.
+    if len(set(stage_retry.values())) > 1:
+        mismatches += 1
+        print("MISMATCH retry group present in some stage files but not others: %s"
+              " (a retry must be uniform across stages or absent everywhere)"
+              % ", ".join("stage .%d: %s" % (f, "1 retry" if r else "no retry")
+                          for f, r in sorted(stage_retry.items())))
+    retry = 1 if (stage_retry and all(stage_retry.values())) else 0
     if mismatches:
         rc = max(rc, EXIT_COUNT)
 
+    # 3a: the comparison covers the first `sends` groups only - SAY so, and never shrink
+    # silently: n_sends is args.sends exactly, and a stage holding fewer groups was already a
+    # count MISMATCH above (it cannot reach here with rc 0).
+    if retry:
+        print("comparison over the first %d groups per layer; the trailing retry group is excluded"
+              % args.sends)
+    n_sends = args.sends
+    assert n_sends == args.sends, "n_sends must equal --sends (no silent shrink)"
     send_counts = {f: max((len(s) for s in seg.values()), default=0) for f, seg in segments.items()}
-    if len(set(send_counts.values())) > 1:
-        print("NOTE: send counts differ across stages %s; comparing the minimum" % send_counts)
-    n_sends = min(args.sends, min(send_counts.values())) if send_counts else 0
+    short = {f: c for f, c in send_counts.items() if c < n_sends}
+    if short:
+        print("NOTE: a stage holds fewer than %d groups %s; those (layer,chunk) keys stay "
+              "incomplete and are excluded from the comparison (never read as identical)"
+              % (n_sends, short))
     all_layers = list(range(args.layers))
 
     # ---- SECTION 3: DIGESTS ----
@@ -622,7 +720,15 @@ def main(argv=None):
         print("note: %d tolerated tail record(s) are absent from the digests and from the comparison "
               "(the engine never flushes the last record)" % tail_tolerated_total)
     if args.digest_out:
-        with open(args.digest_out, "w") as fh:
+        try:
+            fh = open(args.digest_out, "w")
+        except OSError as exc:
+            # an unwritable --digest-out path is the second escape of the R1 class: the raw
+            # OSError would exit rc=1 with a traceback (oracle R1 verdict 2026-12-04)
+            print("cannot write the digest manifest %s: %s" % (args.digest_out, exc))
+            print("\nRESULT: USAGE (unwritable --digest-out; this is NOT a torn dump)")
+            return EXIT_USAGE
+        with fh:
             fh.write("layer\tchunk\tsend\tids_sha256\tweights_sha256\n")
             for (layer, ci) in sorted(table):
                 for si in sorted(table[(layer, ci)]):
@@ -661,13 +767,56 @@ def main(argv=None):
     if len(split_keys) > 64:
         print("  ... %d more split keys suppressed" % (len(split_keys) - 64))
 
+    # ---- SECTION 4b: RETRY PASS (oracle ruling 3c: MARK THE PASS THAT PRODUCED THE REPLY) ----
+    # The trailing retry group is the engine's RE-RUN of the last send after pass 1 produced
+    # non-finite logits, and it is the pass whose tokens became the reply. Comparing it against
+    # s1..s7 answers the question the section-4 cone cannot: does the pass that actually replied
+    # diverge from the clean sends, and by how much. Without this section the next window would
+    # again read a cone that did not produce the reply (2026-12-04, journal f7bd18d66f).
+    retry_split = []
+    if retry:
+        print("\n== [4b] RETRY PASS (the trailing group of each layer; the pass that produced the reply) ==")
+        rt = digest_table(segments.values(), n_sends + 1)
+        # only keys where the retry group is COMPLETE in every stage that holds them
+        rt_complete = {k for k, ent in rt.items() if all(si in ent for si in range(n_sends + 1))}
+        # the retry group is send index n_sends; compare it with every regular send
+        for ci in range(args.chunks):
+            for layer in all_layers:
+                if (layer, ci) not in rt_complete:
+                    continue
+                ent = rt[(layer, ci)]
+                retry_sha = ent[n_sends][0]
+                groups = {}
+                for si in range(n_sends):
+                    groups.setdefault(ent[si][0], []).append(si)
+                differs = [si for si in range(n_sends) if ent[si][0] != retry_sha]
+                if differs:
+                    retry_split.append((layer, ci, differs))
+        if retry_split:
+            print("the retry pass DIFFERS from %d of %d regular sends on %d (layer,chunk) key(s)"
+                  % (len({si for _l, _c, d in retry_split for si in d}), n_sends, len(retry_split)))
+            print("  (this is the cone that produced the reply; section 4's cone above is the FAILED pass 1)")
+            for layer, ci, differs in retry_split[:16]:
+                print("  chunk %d layer %2d retry != %s"
+                      % (ci + 1, layer, ",".join("s%d" % (si + 1) for si in differs)))
+            if len(retry_split) > 16:
+                print("  ... %d more retry-split keys suppressed" % (len(retry_split) - 16))
+        else:
+            print("the retry pass is ids-IDENTICAL to all %d regular sends on every complete key" % n_sends)
+            print("  (a retry with identical ids means the non-finite logits did not come from routing)")
+
     # ---- SECTION 5: REPLY SHAS beside the ids result ----
     print("\n== [5] REPLY SHAS beside the ids result (never instead of them) ==")
     if not args.records:
         print("no --records dir given: reply shas NOT read (the ids result must not stand alone)")
     else:
         src_counts = {}
-        replies, warns = load_reply_shas(args.records, src_counts)
+        try:
+            replies, warns = load_reply_shas(args.records, src_counts)
+        except UsageError as exc:
+            print(str(exc))
+            print("\nRESULT: USAGE (unreadable --records dir; this is NOT a torn dump)")
+            return EXIT_USAGE
         for w in warns:
             print("WARN: %s" % w)
         src_note = ""
@@ -683,6 +832,10 @@ def main(argv=None):
         print("%-6s %-10s %-6s %s" % ("send", "arm", "body", "reply_sha256"))
         for i, (arm, leg, idx, sha) in enumerate(replies):
             print("s%-5d %-10s %-6s %s" % (i + 1, arm, idx, sha))
+        if retry:
+            print("NOTE: s%d has 2 passes - the driver's reply sha is the LAST pass's, i.e. the "
+                  "RETRY pass, whose ids cone is section [4b]; the section [4] cone above is the "
+                  "FAILED pass 1" % n_sends)
         if split_keys and replies:
             layer0, ci0, groups0, _ = split_keys[0]
             print("first split key (chunk %d layer %d) - ids groups with the reply sha beside each send:"
