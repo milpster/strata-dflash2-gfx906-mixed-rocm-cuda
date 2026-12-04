@@ -376,3 +376,35 @@ The design lane applied all six oracle round-2 findings (commit 8d92920bc6, 481-
 Round-1 approved content untouched. The repaired doc committed 8d92920bc6 and PUSHED by the
 parent; ORACLE ROUND 3 dispatched on the same oracle session.
 
+
+## THE ORACLE ROUND 3: APPROVE-WITH-CHANGES - TWO ONE-LINE DEFECTS LEFT (2026-12-04, ~15:3x)
+
+The oracle re-reviewed the twice-repaired design (8d92920bc6): ALL SIX ROUND-2 FINDINGS VERIFIED
+APPLIED AND CORRECT - (1) the engine-identity statement now stated twice with the runner
+refusals verified (WANT_SHA/PIN run_withinboot_repeat.sh:71-73, die :206-207, live re-check
+:424-425; "never against DC-DC1" at doc :175/:247/:469); (2) the suffix-alone-is-not-the-fix
+block correct (static ff prefill.cpp:5025 vs per-call fopen :7311; the posl[64] may-stay-static
+claim holds - l is the global layer index, prefill.cpp:2706, LB/LE :3623, the stages disjoint);
+(3) the explicit ordering applied, S3 pre-build "not a step in the sequence" (:162-164);
+(4) the letter collision closed (doc :309); (5) the Gemm::init relabel applied (q36_engine.cu:1410
+gemm.init(st, big, gerr) verified, the q36 path explicitly out of scope); (6) the flush +
+truncated-tail rule applied, the dangling refs fixed ("chunk 2 gpu 0" now cites
+DC-DC1-analysis.txt :35 - verified; the s4 ref replaced by s3.2). The diff touches only sections
+2-5 plus one section-1 table row; section 0, R1-R10, the experiment order, the sign-off line
+unchanged; the default-byte-identical, the 41.7-min, and the 8-send/2.3% arithmetic as approved.
+THE ORACLE RULED THE SEQUENCE SOUND: build -> 1-send rehearsal on the rebuilt binary ->
+8-send window, unambiguous, gated on parseability + the pos chain; the S3 negative control
+labelled; the within-boot-only comparability stated in all three places.
+
+TWO REMAINING DEFECTS (both one-line; the oracle states neither reopens the design):
+1. LOW-MEDIUM: the harness-edit cost says "re-point PIN and WANT_SHA" - PIN is a DIRECTORY and
+   the runner ALSO dies unless $PIN/rpcw-cuda/strata-expert-helper is executable
+   (run_withinboot_repeat.sh:208-211 - the pair rule; otherwise "the launcher would run the LIVE
+   PROD helper"; PARENT-VERIFIED). A fresh rebuild dir will not carry it -> the runner still
+   refuses after the stated edit. FIX: add the helper requirement to doc :171-176 and :490.
+2. LOW: the doc cites "diag_boot.sh:92-94 asserts the same" - that sits inside the dry-run
+   branch (if [[ $DRY == 1 ]], :86) and only prints MATCHES/DIFFERS; it never refuses. The live
+   refusal is :164-166 ("REFUSING: engine sha ... != $WANT"). FIX: cite :164-166 (or both).
+The oracle explicitly notes the S2 identity paragraph appearing verbatim twice is deliberate
+reinforcement, not drift. The design lane receives the two touch-ups; oracle round 4 after.
+
