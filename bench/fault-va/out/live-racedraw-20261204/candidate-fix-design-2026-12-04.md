@@ -170,8 +170,11 @@ says how it checked that.
 
 **S2 also changes the engine identity of the window.** A rebuild produces a **new pin sha**, and the runner refuses
 any other engine: `PIN` and `WANT_SHA` are constants (`run_withinboot_repeat.sh:71-73`), the pin check dies on a
-mismatch (`:206-207`), and the running process is re-checked after boot (`:424-425`); `diag_boot.sh:92-94` asserts
-the same. So S2 costs a harness edit as well as a build. The consequence for the evidence: the ids window then runs a
+mismatch (`:206-207`), and the running process is re-checked after boot (`:424-425`); the live refusal is
+`diag_boot.sh:164-166` (the `:92-94` lines sit in the dry-run branch at `:86` and only print, they never refuse).
+`PIN` is a directory, and the edit is more than the sha: the new pin dir must also contain
+`rpcw-cuda/strata-expert-helper` (the pair rule, `run_withinboot_repeat.sh:208-211`), or the runner still refuses.
+So S2 costs a harness edit as well as a build. The consequence for the evidence: the ids window then runs a
 **different engine from DC-DC1**, so its counters and shas are comparable **within that boot only**, never against
 DC-DC1's records. That is sufficient for the question the window asks (does send A differ from send B in the same
 boot), but it does not extend DC's 8-send result.
@@ -464,8 +467,11 @@ measurement exactly where the divergence may live; S3 alone cannot make a two-st
 
 **S2 changes the window's engine identity.** A rebuild produces a new pin sha, and the runner refuses any other
 engine: `PIN` and `WANT_SHA` are constants (`run_withinboot_repeat.sh:71-73`), the pre-boot check dies on a mismatch
-(`:206-207`), and the running process is re-checked after boot (`:424-425`); `diag_boot.sh:92-94` asserts the same.
-So the window's own runner must be re-pointed at the new binary before it will boot. The evidence consequence: the
+(`:206-207`), and the running process is re-checked after boot (`:424-425`); the live refusal is
+`diag_boot.sh:164-166` (the `:92-94` lines sit in the dry-run branch at `:86` and only print, they never refuse).
+`PIN` is a directory, and the new pin dir must also contain `rpcw-cuda/strata-expert-helper` (the pair rule,
+`run_withinboot_repeat.sh:208-211`), or the runner still refuses. So the window's own runner must be re-pointed at
+the new binary, with that helper in place, before it will boot. The evidence consequence: the
 ids window then runs a different engine from DC-DC1, so its counters and shas are comparable within that boot only,
 never against DC's records.
 
@@ -487,7 +493,7 @@ boot runs a rebuilt engine, so nothing in it is compared against DC-DC1's record
 | item | cost |
 |---|---|
 | the rebuild under S2, if chosen | one build of the engine, producing a new pin sha |
-| harness: re-point `PIN` and `WANT_SHA` at the rebuilt binary (`run_withinboot_repeat.sh:71-73`; the gates at `:206-207`, `:424-425`; `diag_boot.sh:92-94`) | script edit, or the window refuses to boot |
+| harness: re-point `PIN` and `WANT_SHA` at the rebuilt binary, and make the new pin dir carry `rpcw-cuda/strata-expert-helper` (the pair rule, `run_withinboot_repeat.sh:208-211`; the gates at `:71-73`, `:206-207`, `:424-425`; live refusal `diag_boot.sh:164-166`) | script edit, or the window refuses to boot |
 | the 1-send rehearsal on the rebuilt binary | one send; checks per-stage parseability and the `pos` chain |
 | harness: a `--sends` flag in `run_withinboot_repeat.sh` (today hardcoded at `:458`, `:440`) | script work |
 | harness: an ids parser (no `feat` reader exists; `analyze_withinboot.py:886` takes `--run` only) | new code, must detect torn records |
