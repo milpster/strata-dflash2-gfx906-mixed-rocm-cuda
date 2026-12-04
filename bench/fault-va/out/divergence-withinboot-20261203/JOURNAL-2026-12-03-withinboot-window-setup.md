@@ -808,3 +808,45 @@ per-prefill race-frequency measurement. THE WINDOW ITSELF fires only after the d
 report is oracle-approved (in flight): the review's (b) adjudication (SAME-axis vs an
 additional boot-level component) decides whether the 12 boots need a cross-boot addition.
 
+
+## THE n=4 GATE WINDOW RAN - THE OPERATOR'S REDESIGN MEASURED (2026-12-04)
+
+Twelve boots, twelve legs (B0/F1/F2 x L1-L4, fresh keys), all rc=0, 01:54-03:14 2026-12-04,
+pin 28c31860, template 1367e0c0, greedy temp 0, tg120k ctx 663838, :8009. Prod stopped ~01:52
+-> restored + verified 05:43 (health 200, engine 6e2b48f4, real completion ok). Confounds:
+quiet box, sequential boots; swap residue notably LOWER than the 12-03 gate window
+(4062-4300 MiB vs 7100-7169 - a boot-state difference between the two windows); a prod-down gap
+03:14-05:43 (the runner exited at 03:14; the parent's session gap delayed the restore - named);
+the runner's own say line still reads "six boots, six legs" (a stale cosmetic string in
+gate_legs.sh; the actual run was 12/12 and the ledger proves it).
+
+THE GATE VERDICT (the runner's own summary, at n=4):
+- F1 (adapt-every 100000): speed clause +9.19% vs B0 (bar +2.0%) PASS, sha clause FAIL
+  -> F1 DOES NOT PASS the gate.
+- F2 (adapt-every 0): +11.09%, the cost bound, cannot pass by construction.
+- The speed clause at n=4 is still NOT decisive evidence: the oracle's power note
+  (9-47 legs/arm at this box's 6.8-13.7% spread) stands; the +9.19% is a 4-leg point estimate.
+
+PER-LEG gen_tps (the 12-04 ledger rows; rss 36493-36618 MiB, min_avail 10802-12900,
+swap 4062-4300):
+B0-L1 32.9  B0-L2 32.4  B0-L3 33.1  B0-L4 33.2   (mean 32.9)
+F1-L1 34.7  F1-L2 36.4  F1-L3 36.1  F1-L4 36.5   (mean 35.925)
+F2-L1 37.6  F2-L2 36.1  F2-L3 36.4  F2-L4 36.1   (mean 36.55)
+
+WITHIN-ARM REPEAT SHAS (the ledger's sha column, req1; the per-request detail goes to the
+report lane): B0 dfbc3bf4 x3 + ff7406f7 (B0-L2); F1 a949bae8 / 4d057a8e / 2c7ecaac / c5781955
+(four distinct in four legs); F2 3d7007e1 / 2c7ecaac x2 / 688b0981. Read against the
+double-cold verdict (the source acts per prefill): the within-arm repeats sample the
+per-prefill race; the cross-arm sha clause remains unsatisfiable-by-this-mechanism at any n,
+exactly as the DC report's limits state.
+
+THE ARTIFACT PROVENANCE EVENT: the n=4 run REUSED the L1/L2 artifact paths of the frozen n=2
+window (gate_legs.sh keys legs by ARM-Lk only), overwriting the six working-tree copies; the
+n=2 originals are committed (7fcf722a4a) and recoverable; the n=4 evidence is archived
+(divergence-withinboot-20261203-n4-20261204: 237 files, MANIFEST fa139d2e, 12 repointed
+records, 12+6 helper logs; the live window re-verified unchanged after the copy). The six
+uncommitted n=2 boot sidecars (boot-*.json/.env/.console, sampler-*.console for the reused
+keys) are permanently lost - they were never committed. The n=2 -> n=1 restore (git restore
+from 7fcf722a4a, the 57-path allow-list) is GATED on the oracle review of the fixer's
+archive script (in flight).
+
