@@ -276,18 +276,20 @@ def digest_table(segments_by_stage, n_sends):
     return table
 
 
-def first_divergences(table, n_sends, chunks, layers):
+def first_divergences(table, n_sends, chunks, layers, complete_keys):
     """Step 4a. Per send pair, chunk-major walk (chunk 1 layer by layer, then
-    chunk 2 ...): first (chunk0, layer, field) difference or None."""
+    chunk 2 ...): first (chunk0, layer, field) difference or None. Only keys in
+    complete_keys (every declared send present) are walked - an incomplete key
+    must never read as "identical" through a skip (oracle F4)."""
     pairs = []
     for a in range(n_sends):
         for b in range(a + 1, n_sends):
             first = None
             for ci in range(chunks):
                 for layer in layers:
-                    ent = table.get((layer, ci))
-                    if not ent or a not in ent or b not in ent:
+                    if (layer, ci) not in complete_keys:
                         continue
+                    ent = table[(layer, ci)]
                     if ent[a][0] != ent[b][0]:
                         first = (ci, layer, "ids")
                         break
@@ -300,17 +302,18 @@ def first_divergences(table, n_sends, chunks, layers):
     return pairs
 
 
-def ids_grouping(table, n_sends, chunks, layers):
-    """Step 4b. Per (layer, chunk) cluster sends by ids digest. Returns the split
-    keys [(layer, chunk0, [groups of send0, ...], weights_also_split)] in walk
-    order, plus the count of keys where all sends' ids are identical."""
+def ids_grouping(table, n_sends, chunks, layers, complete_keys):
+    """Step 4b. Per (layer, chunk) cluster sends by ids digest, over COMPLETE keys
+    only (oracle F4: an incomplete key must not count as "identical"). Returns
+    the split keys [(layer, chunk0, [groups of send0, ...], weights_also_split)]
+    in walk order, plus the count of complete keys where all sends' ids match."""
     split_keys = []
     identical = 0
     for ci in range(chunks):
         for layer in layers:
-            ent = table.get((layer, ci))
-            if not ent:
+            if (layer, ci) not in complete_keys:
                 continue
+            ent = table[(layer, ci)]
             groups = {}
             wgroups = {}
             for si in range(n_sends):
@@ -465,8 +468,19 @@ def main(argv=None):
     # ---- SECTION 3: DIGESTS ----
     print("\n== [3] DIGESTS (sha256 of ids bytes + sha256 of weights bytes per send/layer/chunk) ==")
     table = digest_table(segments.values(), n_sends)
-    print("digest pairs computed: %d (layer,chunk) keys x %d sends = %d ids + %d weights digests"
-          % (len(table), n_sends, len(table) * n_sends, len(table) * n_sends))
+    # oracle F4: a key whose records are missing a whole send must never be read
+    # as "identical" - sections 3-4 speak only about keys where every compared
+    # send is present.
+    complete_keys = {k for k, ent in table.items() if all(si in ent for si in range(n_sends))}
+    incomplete_keys = sorted(k for k in table if k not in complete_keys)
+    if not incomplete_keys:
+        print("digest pairs computed: %d (layer,chunk) keys x %d sends = %d ids + %d weights digests"
+              % (len(table), n_sends, len(table) * n_sends, len(table) * n_sends))
+    else:
+        print("digest pairs computed: %d complete (layer,chunk) keys x %d sends = %d ids + %d weights "
+              "digests; %d keys incomplete (missing a send), excluded from the comparison below"
+              % (len(complete_keys), n_sends, len(complete_keys) * n_sends,
+                 len(complete_keys) * n_sends, len(incomplete_keys)))
     if tail_tolerated_total:
         print("note: %d tolerated tail record(s) are absent from the digests and from the comparison "
               "(the engine never flushes the last record)" % tail_tolerated_total)
@@ -482,18 +496,27 @@ def main(argv=None):
     # ---- SECTION 4: DIVERGENCE (divergence is a RESULT, not an error) ----
     print("\n== [4] FIRST DIVERGENCE (per send-pair; walk chunk 1 layer by layer, then chunk 2; "
           "then ids grouping) ==")
-    pairs = first_divergences(table, n_sends, args.chunks, all_layers)
+    pairs = first_divergences(table, n_sends, args.chunks, all_layers, complete_keys)
     for (a, b), first in pairs:
         if first:
             ci, layer, field = first
             print("pair s%d-s%d: first difference at chunk %d layer %d : %s"
                   % (a + 1, b + 1, ci + 1, layer, field))
+        elif incomplete_keys:
+            print("pair s%d-s%d: identical over %d of %d keys (%d missing a send)"
+                  % (a + 1, b + 1, len(complete_keys), args.layers * args.chunks,
+                     len(incomplete_keys)))
         else:
             print("pair s%d-s%d: identical (all %d layers x %d chunks)"
                   % (a + 1, b + 1, args.layers, args.chunks))
-    split_keys, identical = ids_grouping(table, n_sends, args.chunks, all_layers)
-    print("ids grouping per (layer, chunk): %d keys identical across all %d sends, %d keys split:"
-          % (identical, n_sends, len(split_keys)))
+    split_keys, identical = ids_grouping(table, n_sends, args.chunks, all_layers, complete_keys)
+    if incomplete_keys:
+        print("ids grouping per (layer, chunk): %d keys identical across all %d sends, %d keys split "
+              "(%d incomplete keys with a missing send excluded)"
+              % (identical, n_sends, len(split_keys), len(incomplete_keys)))
+    else:
+        print("ids grouping per (layer, chunk): %d keys identical across all %d sends, %d keys split:"
+              % (identical, n_sends, len(split_keys)))
     for layer, ci, groups, wsplit in split_keys[:64]:
         gs = " | ".join("{" + ",".join("s%d" % (si + 1) for si in g) + "}" for g in groups)
         print("  chunk %d layer %2d ids -> %s   (weights: %s)"
