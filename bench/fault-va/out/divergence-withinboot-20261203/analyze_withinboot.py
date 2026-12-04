@@ -36,7 +36,13 @@ of every run directory, and the two trace artifacts the engine writes, and repor
      present on both sides with a different token count is a chunk-shape difference and is counted
      separately, not as a routing divergence;
   d. the same request-0 pass-0 comparison against --baseline-run records (cold-vs-cold, s3.3);
-  e. the response shas grouped: identical vs divergent, all sends and warm sends separately;
+  e. the response shas grouped: identical vs divergent, all sends and warm sends separately, AND
+     THE RETRY COUNT. A retry is the engine RE-RUNNING a prefill that produced non-finite logits
+     (the elog prints "non-finite logits (#879) in a ... window"): the race firing. ANY retry is a
+     window FAIL on its own, whatever the shas say (oracle ruling 2026-12-04, journal f7bd18d66f).
+     The pass that produced a reply is the LAST pass of its send, never the failed first pass. A
+     retry re-reads the SAME prompt, so it is told apart from a thinking wrap-up read (a different,
+     longer prompt) by comparing the two prompt-line token totals;
   f. the first-logits dumps: the engine writes <path>.<n>, one per first window, so a send with a
      thinking wrap-up produces two. Each dump is listed with its size, and every pair is compared
      by max |delta|, the TOP-5-RESTRICTED max |delta|, argmax agreement, top-5 overlap, and the
@@ -97,6 +103,14 @@ TOKENS_RE = re.compile(r"strata prefill timing: chunk (\d+) tokens (\d+)")
 HELPER_RE = re.compile(r"\| helper-held (\d+) pairs")
 PROMPT_RE = re.compile(r"strata serve: prompt (\d+) tokens = (\d+) reused \+ (\d+) read")
 GEN_RE = re.compile(r"(\d+) generated in")
+# THE RETRY MARKER (oracle ruling 2026-12-04, journal f7bd18d66f): the engine prints this when a
+# prefill produced NON-FINITE LOGITS. The request then ends emitting nothing and the engine RE-RUNS
+# the prefill; that retry pass generates the reply. So a marker in a send's window means a retry,
+# and ANY retry is a window FAIL (the race fired) - never mind equal shas.
+RETRY_RE = re.compile(r"non-finite logits \(#879\) in a ")
+# THE BOOT MARKER: an engine log can span two boots (the 2026-12-04 ids window did: 11 prompt
+# lines total, 9 in boot 2). Prompt lines are counted from the LAST one or the count is wrong.
+BOOT_RE = re.compile(r"engine started")
 
 MARKER_RE = re.compile(r"^# request prompt (\d+) df2 (\d+) spec (\d+)\s*$")
 ROUND_RE = re.compile(r"^R (\d+) (\d+) (\d+) (\d+) ([\d.]+) (\d+) (\d+) \|")
@@ -125,15 +139,35 @@ def read_elog(path: str) -> bytes:
         return f.read()
 
 
+def boot_start(raw: bytes) -> int:
+    """Byte offset of the LAST 'engine started' line, 0 when the log has none.
+
+    An engine log can span TWO boots: the 2026-12-04 ids window has 11 prompt lines whole-file and
+    9 in boot 2 (journal f7bd18d66f). Prompt lines must be counted from the last boot, or the count
+    is 11 vs 9 and every prompt-line-based mapping is off by the earlier boot's lines.
+    """
+    i = raw.rfind(b"engine started")
+    if i < 0:
+        return 0
+    j = raw.rfind(b"\n", 0, i)
+    return 0 if j < 0 else j + 1
+
+def boot_prompt_lines(raw: bytes) -> int:
+    """Prompt lines in the last boot only (the count a two-boot log must be judged on)."""
+    return len(PROMPT_RE.findall(window(raw, boot_start(raw), None)))
+
 def window(raw: bytes, start, end) -> str:
     """One request's slice of the RAW log, then the nulls stripped.
 
     The driver records elog_start/elog_end as os.stat().st_size values (ab9_driver.py:153-154),
     i.e. RAW byte offsets. Nulls are removed AFTER the slice, never before: stripping first would
     shift every later offset.
+
+    With no bounds the slice is THE LAST BOOT, never the whole file: a whole-file slice would pull
+    in an earlier boot's prompt lines and counters (the 11-vs-9 count, journal f7bd18d66f).
     """
     if start is None or end is None:
-        return raw.replace(b"\0", b"").decode("utf-8", "replace")
+        return raw[boot_start(raw):].replace(b"\0", b"").decode("utf-8", "replace")
     start = max(0, min(int(start), len(raw)))
     end = max(start, min(int(end), len(raw)))
     return raw[start:end].replace(b"\0", b"").decode("utf-8", "replace")
@@ -278,6 +312,13 @@ def collect(run_dirs, raw: bytes):
                     cold = prompts[0]["reused"] == 0
                 else:
                     cold = bool(primary(counters))
+                # THE RETRY COUNT (oracle ruling 2026-12-04, journal f7bd18d66f): a non-finite
+                # marker means a prefill produced non-finite logits and the engine RE-RAN it. The
+                # retry pass is the LAST pass of the send, so the reply sha belongs to it and not
+                # to the failed pass 1. ANY retry means the race fired: the window FAILS, equal
+                # shas or not.
+                retries = len(RETRY_RE.findall(seg))
+                reply_pass = max(len(prompts) - 1, 0)
                 sends.append({
                     "n": n,
                     "label": "run%d/%s/req%s" % (ri + 1, rec.get("arm"), q.get("index")),
@@ -292,6 +333,8 @@ def collect(run_dirs, raw: bytes):
                     "prompts": prompts,
                     "cache": parse_cache_events(seg),
                     "cold": cold,
+                    "retries": retries,
+                    "reply_pass": reply_pass,
                 })
     return sends
 
@@ -936,6 +979,12 @@ def main(argv=None) -> int:
 
     print("=== within-boot repeat analysis")
     print("elog      %s (%d bytes)" % (a.elog, len(raw)))
+    _plain = raw.replace(b"\0", b"").decode("utf-8", "replace")
+    _boots = len(BOOT_RE.findall(_plain))
+    if _boots > 1:
+        print("boots     %d 'engine started' lines: the log SPANS %d BOOTS; prompt lines and"
+              " whole-log slices are taken from the LAST boot only (%d of %d lines)"
+              % (_boots, _boots, boot_prompt_lines(raw), len(PROMPT_RE.findall(_plain))))
     print("run dirs  %s" % ", ".join(a.run))
     print("requests  %d" % len(sends))
     print("keying    (request, pass, relative chunk, gpu) - C8: the chunk number is boot-wide, so")
@@ -946,19 +995,20 @@ def main(argv=None) -> int:
 
     print()
     print("-- requests")
-    print("%-4s %-24s %-4s %9s %-17s %-18s %-10s %s" % (
-        "send", "label", "kind", "wall_s", "sha16", "elog window", "counters", "cache"))
+    print("%-4s %-24s %-4s %9s %-17s %-18s %-10s %-7s %s" % (
+        "send", "label", "kind", "wall_s", "sha16", "elog window", "counters", "retry", "cache"))
     for s in sends:
         p0, lp, wr = counter_counts(s)
         counters = "%d+%d+%dw" % (p0, lp, wr) if s["counters"] else "none"
         cache = ",".join("%s%d" % (k, v) for k, v in sorted(s["cache"].items())) or "-"
-        print("%-4d %-24s %-4s %9s %-17s %-18s %-10s %s" % (
+        print("%-4d %-24s %-4s %9s %-17s %-18s %-10s %-7s %s" % (
             s["n"], s["label"], "cold" if s["cold"] else "warm",
             s["wall"] if s["wall"] is not None else "NA",
             s["sha"][:16] or "NA",
             "%s..%s" % (s["start"], s["end"]),
-            counters, cache))
-    print("(counters = request-0 pass-0 keys + request-0 later-pass keys + wrap-request keys)")
+            counters, s["retries"] if s["retries"] else "-", cache))
+    print("(counters = request-0 pass-0 keys + request-0 later-pass keys + wrap-request keys;")
+    print(" retry = 'non-finite logits (#879)' markers in the send's window, i.e. prefill re-runs)")
 
     print()
     print("-- prompt lines per send (one per engine request; a thinking wrap-up adds one)")
@@ -1057,6 +1107,33 @@ def main(argv=None) -> int:
         print("verdict: %d sends -> 1 distinct reply: IDENTICAL" % len(sends))
     else:
         print("verdict: %d sends -> %d distinct replies: DIVERGENT" % (len(sends), len(groups)))
+
+    # --- retry count (the RACEIDS2 pass signal) ------------------------------------------
+    # A retry means a prefill produced NON-FINITE LOGITS - the race firing. It is a FAILURE of the
+    # window ON ITS OWN: 8/8 identical shas with one retry is not a pass (oracle ruling 2026-12-04,
+    # journal f7bd18d66f). The per-send pass that produced the reply is the LAST pass.
+    print()
+    print("-- retry count (a retry = a prefill produced non-finite logits: the race fired)")
+    retry_sends = [s for s in sends if s["retries"]]
+    total_retries = sum(s["retries"] for s in sends)
+    print("RETRY COUNT %d (%d send(s) retried: %s)" % (
+        total_retries, len(retry_sends),
+        ", ".join("s%d" % s["n"] for s in retry_sends) if retry_sends else "none"))
+    for s in retry_sends:
+        print("  s%d %s: %d retry pass(es); the reply sha %s came from the LAST pass (pass %d of"
+              " %d prompt line(s)), not from the FAILED first pass"
+              % (s["n"], s["label"], s["retries"], s["sha"][:16] or "NA",
+                 s["reply_pass"], len(s["prompts"])))
+        # a retry re-reads the SAME prompt; a thinking wrap-up read is a DIFFERENT (longer) one
+        if len(s["prompts"]) >= 2 and s["prompts"][0]["total"] == s["prompts"][-1]["total"]:
+            print("       (its request 1 re-reads the same %d-token prompt: a RETRY, not a"
+                  " thinking wrap-up read)" % s["prompts"][0]["total"])
+    if retry_sends:
+        print("PASS SIGNAL: FAIL - %d retry pass(es) in this window (any retry fails the window,"
+              " whatever the shas say)" % total_retries)
+    else:
+        print("PASS SIGNAL: no retry in this window (a retry would mean a prefill produced"
+              " non-finite logits)")
 
     warm = [s for s in sends if not s["cold"]]
     if len(warm) >= 2:
