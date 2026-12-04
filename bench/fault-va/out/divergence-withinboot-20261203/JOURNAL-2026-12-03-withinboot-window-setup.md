@@ -953,3 +953,27 @@ The lineage: script f6a399b7d1 -> guard eb1e4fe206 -> review ff87579883 (APPROVE
 the restore safe today) -> the restore applied + verified -> hardening a998095883 -> confirm
 SATISFIED. CLOSED.
 
+
+## THE n=4 REPORT REVIEW LANDED - APPROVE-WITH-CHANGES, THE REPAIR ROUND IN FLIGHT (3ddf022864, pushed)
+
+The same oracle lineage reviewed the report: (a) and (b) PASS CLEAN - all 12 per-leg rows, all
+12 VRAM blocks, the arm means 32.9000/35.9250/36.5500, the deltas +9.19%/+11.09% re-verified
+exact; the manifest 237 OK, fa139d2e matches VERIFIED.json; the measurement and the gate
+outcome STAND - no re-run needed. Nine defects, all text:
+- D1 (SUBSTANTIVE, s5b): the "cannot be satisfied / no arm can hold sha equality" claim is
+  REFUTED BY THE ARCHIVE ITSELF - B0-L1's n=2 and n=4 shas are identical (0ea5d1a6 both
+  windows, the ADAPTIVE arm), so cross-boot equality IS achievable and the clause would pass
+  ~0.32 by chance per pair. The correct statement: the clause is UNRELIABLE (race-dependent),
+  not unsatisfiable - the same correction the DC review's R1 imposed; the withdrawn claim
+  must not come back.
+- D2: B0-L1 mislisted as differing from its n=2 counterpart - it is IDENTICAL.
+- D3: the lost sidecars are 24 FILES (six boots x four sidecar types), not six.
+- D4: loadavg 1.77, not 1.75. D5: L5 names the wrong block. D6: the missing req1 dfbc3bf4
+  3/4 recurrence + B0's 2-value reference set (the observed equality D1 rests on). D7: the
+  wrong citation block. D8: a stale journal quote. D9: the stale restore status (the restore
+  WAS applied, journal e56dbf5d4a; the live tree is the n=2 originals).
+The repair round is in flight in the SAME writer session (D1-D9, the footer flipped to
+"revised per 3ddf022864; pending re-review"); on its wake: parent verify each fixed line ->
+push -> the approval round in the same oracle session. The decision package stays DRAFT until
+that approval (its facts do not change; only the report's citation status does).
+
