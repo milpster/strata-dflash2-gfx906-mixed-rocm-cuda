@@ -1174,3 +1174,33 @@ CONSEQUENCES:
   on the operator's fresh prod-down authorization (the failure path restored prod when the
   gate falsely failed; the original window was closed per the runbook).
 
+
+## TWO LOOSE ENDS CLOSED (2026-12-04, 21:50) - THE K SOURCE-TRACED; THE REPLY-SHA GAP ROOT-CAUSED
+
+- THE TOPK=10 SOURCE TRACE (closes the previous entry's unconfirmed-static-analysis marker):
+  the dump block's K is the model's n_expert_used - src/program/generate.cpp:5585
+  'int64_t K = g.n_expert_used' (the block writes T*K ids + T*K bf16 weights with that K;
+  src/prefill/prefill.cpp :5028ff) - corroborated by the block's own route-override reader
+  hardcoding h[2]*10 (:5075ff). The runtime value 10 for this model stands proven by the byte
+  arithmetic + the clean re-parse; the source trace confirms it.
+- THE REPLY-SHA GAP (the rehearsal parse printed '0 reply shas ... vs 2 sends'): ROOT CAUSE =
+  A RECORDS-LAYOUT MISMATCH, NOT MISSING DATA. The shas EXIST: records/RACEIDS1W/run1/
+  DIV1-tg120k-req0.meta.json and -req1.meta.json each carry
+  response_sha256=ebbe2bfc1dc6302e... IDENTICAL across the two bodies (the temp-0 expected
+  result). The parser's load_reply_shas reads only the ab9_driver layout (leg JSONs with a
+  requests[] key), EXPLICITLY SKIPS *.meta.json by its name filter, and never descends into
+  the run1/ subdir the window runner writes - so it found nothing.
+- THE HARNESS FIX (routes to a fixer lane, then the oracle): (1) load_reply_shas extended
+  additively to also collect req*.meta.json {arm, leg, index, response_sha256} under the
+  records dir (subdirs included), the ab9_driver path kept intact; (2) every runbook
+  parse-gate invocation gains --topk 10 explicitly (rehearsal + the 8-send gate); (3) the
+  parser's --topk help corrected - the default 16 is an ASSUMPTION that must match the
+  engine's n_expert_used (10 for this model), and the K=16 claims in the package/design docs
+  corrected + the closed-loop fixture-gap caveat named; (4) OPEN QUESTIONS for the oracle:
+  whether the --topk default should change to 10, and how the fixture generator is
+  parameterized so a case at K=10 exists (every current fixture self-agrees at 16, which is
+  why W6 passed while the real dump's K was misassumed).
+- THE 8-SEND WINDOW: remains blocked ONLY on the operator's fresh prod-down authorization;
+  after the harness fix + the oracle review the window can run on the EXISTING pin (c10130e5
+  engine + 2204741d helper - no rebuild, no re-pin; the arm is correct end to end).
+
