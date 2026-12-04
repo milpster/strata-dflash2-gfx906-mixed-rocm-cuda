@@ -65,9 +65,11 @@ corrupt record, missing stage file); 3 expected-count mismatch; 4 usage error.
 Exit 4 covers every way the INVOCATION can be wrong rather than the dump: an
 unknown flag or an unparsable value (argparse is subclassed so its own errors
 exit 4, never 2 - a typo'd command line must not read as a torn dump), a
-non-positive --topk, and router-input records present without
---router-input-elems N (a mis-set STRATA_DBG_FEAT_LAYERS). A usage error is
-never exit 2. stdlib only.
+non-positive --topk, an unreadable/nonexistent dump directory or stage file (the
+OSErrors from stage discovery and from reading a stage are both wrapped, so
+neither escapes as rc=1 with a traceback), and router-input records present
+without --router-input-elems N (a mis-set STRATA_DBG_FEAT_LAYERS). A usage
+error is never exit 2. stdlib only.
 """
 
 import argparse
@@ -503,6 +505,13 @@ def main(argv=None):
     rc = EXIT_OK
     try:
         stage_files = discover_stage_files(args.feat, args.stages)
+    except OSError as exc:
+        # a nonexistent/unreadable dump DIRECTORY is an invocation error, not a torn
+        # dump: without this the raw OSError escapes as rc=1 with a traceback, which
+        # is outside the documented 0/2/3/4 set (oracle R1, 2026-12-04)
+        print("cannot read the dump directory: %s" % exc)
+        print("\nRESULT: USAGE (unreadable dump path; this is NOT a torn dump)")
+        return EXIT_USAGE
     except ParseError as exc:
         print("PARSE FAILURE: %s" % exc)
         print("\nRESULT: TORN (no stage files)")
@@ -538,9 +547,19 @@ def main(argv=None):
             print("stage .%d: %s -> TORN" % (first, exc))
             print("\nRESULT: TORN")
             return EXIT_PARSE
+        except OSError as exc:
+            # an unreadable stage FILE (permissions, I/O error) is the same class as an
+            # unreadable directory: an invocation/environment error, never a torn dump
+            print("stage .%d: cannot read %s: %s" % (first, path, exc))
+            print("\nRESULT: USAGE (unreadable stage file; this is NOT a torn dump)")
+            return EXIT_USAGE
         seg, torn = chain_check(recs, args.chunks)
+        try:
+            nbytes = os.path.getsize(path)
+        except OSError:
+            nbytes = -1                      # parsed fine; a stat race must not turn this into rc=1
         print("stage .%d (%s): %d records parsed, %d bytes: %s"
-              % (first, path, len(recs), os.path.getsize(path),
+              % (first, path, len(recs), nbytes,
                  "torn" if torn else "CHAIN OK"))
         if tail:
             print("stage .%d: %s" % (first, tail))
