@@ -39,6 +39,10 @@ Cases (shape per case: 48 layers; chunks/sends on the parser command line):
                     --router-input-elems 8 digests must still match (weights
                     digest must not be contaminated by the router payload),
                     clean, exit 0; WITHOUT the flag the parser must exit 4 USAGE.
+  case_hole         match pair with a WHOLE-SEND loss: send 2 (index 1) of layer
+                    12 missing BOTH chunks -> count MISMATCH exit 3, and sections
+                    3-4 must print the incomplete-keys form (oracle F4), never
+                    "identical (all N layers x C chunks)".
 """
 
 import hashlib
@@ -69,7 +73,7 @@ def mutate(buf, idx):
 
 
 def build_stage(path, stage_layers, sends, mutations=None, torn=None,
-                chunk_t=CHUNK_T, router_elems=0, router_muts=None):
+                chunk_t=CHUNK_T, router_elems=0, router_muts=None, drop=None):
     """Engine-accurate writer.
 
     pos is the per-layer RUNNING offset posl[l & 63]: it advances by T with
@@ -77,9 +81,12 @@ def build_stage(path, stage_layers, sends, mutations=None, torn=None,
     chunks for the whole file. torn=(send, chunk, layer): that one record is
     written 999 rows past its chain (a mid-file gap; posl continues from the
     written value so exactly ONE chain break fires). mutations:
-    {(send, layer, chunk, 'ids'|'weights')}; router_muts: {(send, layer, chunk)}."""
+    {(send, layer, chunk, 'ids'|'weights')}; router_muts: {(send, layer, chunk)};
+    drop: {(send, layer, chunk)} records whose BYTES never reach disk (a
+    whole-send loss - posl still advances exactly as the engine's would)."""
     mutations = mutations or set()
     router_muts = router_muts or set()
+    drop = drop or set()
     posl = {}
     with open(path, "wb") as f:
         for s in range(sends):
@@ -89,6 +96,8 @@ def build_stage(path, stage_layers, sends, mutations=None, torn=None,
                     if torn and (s, ci, l) == torn:
                         pos += 999                      # skip rows: mid-file gap
                     posl[l] = pos + t                   # the engine's posl[l] += T
+                    if (s, l, ci) in drop:
+                        continue                        # lost record: bytes never on disk
                     ids = u16_bytes("ids-%d-%d" % (l, ci), t * K)
                     wt = u16_bytes("wt-%d-%d" % (l, ci), t * K)
                     if (s, l, ci, "ids") in mutations:
@@ -167,6 +176,12 @@ def main():
     mono_t = [3, 5, 2, 7]
     for lb, layers in STAGES:
         build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, chunk_t=mono_t)
+
+    # (g) whole-send loss: send index 1 of layer 12 missing both chunks
+    d = case("case_hole")
+    for lb, layers in STAGES:
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2,
+                    drop={(1, 12, 0), (1, 12, 1)})
 
     # (f) router-input present and DIFFERENT between sends; ids+weights identical
     d = case("case_router")
