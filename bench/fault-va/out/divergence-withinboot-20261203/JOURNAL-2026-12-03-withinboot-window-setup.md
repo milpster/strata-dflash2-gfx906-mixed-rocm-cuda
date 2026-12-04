@@ -844,8 +844,12 @@ WITHIN-ARM REPEAT SHAS (the ledger's sha column, req1; the per-request detail go
 report lane): B0 dfbc3bf4 x3 + ff7406f7 (B0-L2); F1 a949bae8 / 4d057a8e / 2c7ecaac / c5781955
 (four distinct in four legs); F2 3d7007e1 / 2c7ecaac x2 / 688b0981. Read against the
 double-cold verdict (the source acts per prefill): the within-arm repeats sample the
-per-prefill race; the cross-arm sha clause remains unsatisfiable-by-this-mechanism at any n,
-exactly as the DC report's limits state.
+per-prefill race; the cross-arm sha clause is UNRELIABLE cross-boot at any n (ERRATUM 2026-12-04:
+this line's original "unsatisfiable-by-this-mechanism at any n, exactly as the DC report's limits
+state" was wrong on both halves - the DC report's limits do not say "unsatisfiable", and cross-boot
+equality IS achievable: B0-L1's n=2 and n=4 shas are identical (0ea5d1a6/dfbc3bf4), the adaptive arm
+holding equality across two boots, and the clause as coded passes ~0.32 by chance per pair under the
+DC frequencies. Same correction as the report's D1, oracle review 3ddf022864).
 
 THE ARTIFACT PROVENANCE EVENT: the n=4 run REUSED the L1/L2 artifact paths of the frozen n=2
 window (gate_legs.sh keys legs by ARM-Lk only), overwriting the six working-tree copies; the
