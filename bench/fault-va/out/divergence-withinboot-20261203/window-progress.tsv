@@ -32,3 +32,15 @@ ts	step	rc	notes
 2026-12-03T21:04:34+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-AD0-analysis.txt
 2026-12-03T21:04:35+01:00	dump-size	0	8.2G /home/srcds/strata-window-dumps/DIV-A1-AD0-logits.bin
 2026-12-03T21:05:01+01:00	stop	0	diag_stop
+2026-12-04T00:28:29+01:00	armconfig	0	path=bench/fault-va/out/divergence-withinboot-20261203/configs/DC-adapt0-promptcache0.json sha256=8310ebb03c0bd0a1433f47e0471a977064936433290a34a7291e2a0e011f1183
+2026-12-04T00:28:29+01:00	traces	0	cleared
+2026-12-04T00:28:29+01:00	config	0	ok
+2026-12-04T00:30:20+01:00	boot	0	diag_boot
+2026-12-04T00:30:20+01:00	identity	0	engine_pid=2879509
+2026-12-04T00:38:57+01:00	run1	0	DIV1
+2026-12-04T00:52:15+01:00	run2	0	DIV2
+2026-12-04T01:00:44+01:00	run3	0	DIV3
+2026-12-04T01:09:26+01:00	run4	0	DIV4
+2026-12-04T01:09:45+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-analysis.txt
+2026-12-04T01:09:45+01:00	dump-size	0	5.0G /home/srcds/strata-window-dumps/DC-DC1-logits.bin
+2026-12-04T01:10:12+01:00	stop	0	diag_stop
