@@ -718,3 +718,35 @@ THE BOARD NOW: the prep set APPROVED end to end (engine c10130e5, runner flags, 
 config, the pin pair); W6 the parser still in flight; THE WINDOW BLOCKED ONLY ON W6 + THE
 OPERATOR'S PROD-DOWN AUTHORIZATION (the ~54-min ask as presented).
 
+
+## W6 THE IDS PARSER PARENT-VERIFIED (2026-12-04, ~16:2x) - ALL FOUR SYNTHETIC CASES REPRODUCED
+
+The W6 lane delivered parse_and_compare_ids.py (520 lines, commit 9a2065d439) + the synthetic
+fixtures with the deterministic generator (7195f18d54), both on fixer/castagna-p1-p5-20261202,
+unpushed until now. PARENT-VERIFIED - ALL FOUR CASES RE-RUN BY THE PARENT with the
+generator-documented shapes (48 layers, 2 chunks, sends 2/4/2/2):
+- CASE (a) MATCH: rc=0, "pair s1-s2: identical (all 48 layers x 2 chunks)", 96 keys identical,
+  "RESULT: OK - clean parse".
+- CASE (b) DIVERGE (sends=4 + the ab9_driver-shaped leg records): rc=0 - the first-divergence
+  walk reports exactly the seeded mutations: s4 ids at CHUNK 1 LAYER 17 (pairs s1-s4/s2-s4/
+  s3-s4), s2 weights-only at CHUNK 2 LAYER 33 (pairs s1-s2/s2-s3); the grouping line (95 keys
+  identical, 1 split) + the reply shas read BESIDE the ids result.
+- CASE (c) TORN MIDDLE: rc=2, "TORN: layer 12: record at byte 10272 pos=999 breaks the chain
+  ... mid-file gap" - exactly the seeded torn record; refused, not tolerated.
+- CASE (d) TRUNCATED TAIL: rc=0 - the missing final record (.0: layer 29 send 2 has 1/2 chunks)
+  AND the truncated partial (.30: short by 236 bytes at layer 47 pos 3 T 5) both TOLERATED +
+  REPORTED, the counts OK, no TORN.
+- THE .0/.30 GLOB verified in the stage-discovery lines: ".0 -> layers 0-29 (feat.bin.0);
+  .30 -> layers 30-47 (feat.bin.30)" - the W1 stage-suffix reality, not .0/.1.
+LESSON (the parent's own first re-run): the parser's count assertion defaults to the REAL
+window shape (48 x 8 x 8), so running the SMALL fixtures needs their documented flags
+(--chunks 2 --sends N); my defaults-based first run correctly REFUSED rc=3 with per-layer
+count mismatches - which incidentally exercises the count-mismatch reporting path. The
+generator's docstring documents every case shape + the expected parser result.
+The lane's ambiguity resolutions stand as reported (48 asserted TOTAL, per-stage from the
+suffixes; a single one-chunk tail deficit tolerated-and-reported, any other deficit a count
+mismatch; has_router_input=1 refused unless --router-input-elems N; send order from the driver
+records sorted by (ts, file, request-index)).
+Both commits pushed to fork by the parent. THE ORACLE REVIEW of the parser follows - the last
+open prep artifact.
+
