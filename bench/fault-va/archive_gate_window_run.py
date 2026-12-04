@@ -138,6 +138,46 @@ class Report:
 
 
 # --------------------------------------------------------------------------- runner liveness
+def _touches_window(pid: int, argv: list[str], win: Path) -> bool | None:
+    """Does this process's command line reach into this window?
+
+    Tokens are resolved as paths: absolute ones as given, relative ones against the process's
+    own /proc/<pid>/cwd. That is what makes the answer precise. The runner is launched as
+    "bash bench/fault-va/out/<window>/gate_legs.sh", a RELATIVE path, so a plain substring test
+    on the absolute window would miss it, while a test on the bare window NAME would match any
+    same-named directory anywhere (a copy, or a test fixture) and refuse for the wrong reason.
+
+    Returns True/False, or None when the process's cwd cannot be read and every token that
+    looked like a runner script is relative - the caller then falls back to the name check, which
+    can only ever refuse more, never less.
+    """
+    try:
+        target = win.resolve()
+    except OSError:
+        target = win
+    try:
+        cwd = Path(os.readlink(f"/proc/{pid}/cwd"))
+    except OSError:
+        cwd = None
+    undecidable = False
+    for tok in argv:
+        if not tok or tok.startswith("-"):
+            continue
+        p = Path(tok)
+        if not p.is_absolute():
+            if cwd is None:
+                undecidable = True
+                continue
+            p = cwd / p
+        try:
+            rp = p.resolve()
+        except OSError:
+            continue
+        if rp == target or target in rp.parents:
+            return True
+    return None if undecidable else False
+
+
 def live_runners(win: Path, extra_pids: tuple[int, ...] = ()) -> list[tuple[int, str]]:
     """Processes that would still be writing THIS window's artifacts.
 
@@ -173,12 +213,17 @@ def live_runners(win: Path, extra_pids: tuple[int, ...] = ()) -> list[tuple[int,
         if not any(os.path.basename(a) in needles for a in argv):
             continue
         joined = " ".join(argv)
-        if window_name not in joined and str(win) not in joined:
+        hit = _touches_window(pid, argv, win)
+        if hit is None:
+            # cwd unreadable and the script is relative: fall back to the name, which can only
+            # refuse more often, never less.
+            hit = window_name in joined
+        if not hit:
             continue                      # a runner for some other window: not our writer
         found.append((pid, joined[:180]))
         seen.add(pid)
     for pid in extra_pids:
-        if pid in seen:
+        if pid in seen or pid == me:
             continue
         if Path(f"/proc/{pid}").exists():
             try:
@@ -674,6 +719,50 @@ def verify_archive(dest: Path) -> list[str]:
     return problems
 
 
+def verified_window(dest: Path, repo: Path,
+                    cli_window: Path | None = None) -> tuple[Path | None, list[str]]:
+    """The window a verified archive was taken from, validated before it may gate liveness.
+
+    The path comes from the archive's own VERIFIED.json (written at archive time by
+    build_archive), never from a caller-supplied path alone: a liveness guard keyed on an
+    arbitrary path is no guard, because a caller could point it at an idle directory and let
+    --apply overwrite a window that is still being written.
+
+    It must be absolute, free of '..', exist as a directory, and resolve inside this
+    repository's bench/fault-va/out tree. If --window was also given it must name the same
+    window; disagreeing sources are refused rather than silently preferring one.
+    """
+    p = dest / "VERIFIED.json"
+    if not p.is_file():
+        return None, [f"no VERIFIED.json in {dest}, so the window it came from is unknown"]
+    try:
+        meta = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as e:                                      # noqa: BLE001
+        return None, [f"VERIFIED.json is not readable: {e}"]
+    raw = meta.get("window")
+    if not isinstance(raw, str) or not raw.strip():
+        return None, ["VERIFIED.json records no window path"]
+    win = Path(raw)
+    if not win.is_absolute():
+        return None, [f"the archived window path is not absolute: {raw}"]
+    if ".." in win.parts:
+        return None, [f"the archived window path contains '..': {raw}"]
+    if not win.is_dir():
+        return None, [f"the archived window is no longer a directory: {win}"]
+    out_root = repo / "bench/fault-va/out"
+    if not _is_within(win, out_root):
+        return None, [f"the archived window is not inside {out_root}: {win}"]
+    if cli_window is not None:
+        try:
+            same = cli_window.resolve() == win.resolve()
+        except OSError:
+            same = False
+        if not same:
+            return None, [f"--window names {cli_window} but the archive names {win}; "
+                          f"refusing to guess which window to check"]
+    return win.resolve(), []
+
+
 # --------------------------------------------------------------------------- restore
 def allow_list(repo: Path, allow_file: Path | None, n2_commit: str) -> list[str]:
     if allow_file is not None:
@@ -707,7 +796,8 @@ def cmd_print_allow_list(repo: Path, allow_file: Path | None, n2_commit: str) ->
 
 
 def cmd_restore(dest: Path, repo: Path, apply: bool, allow_file: Path | None,
-                n2_commit: str) -> int:
+                n2_commit: str, cli_window: Path | None = None,
+                runner_pids: tuple[int, ...] = ()) -> int:
     problems = verify_archive(dest)
     if problems:
         print("REFUSING: the archive is not verified, so a restore could not be undone",
@@ -715,6 +805,34 @@ def cmd_restore(dest: Path, repo: Path, apply: bool, allow_file: Path | None,
         for p in problems[:20]:
             print(f"  {p}", file=sys.stderr)
         return 2
+
+    # The liveness guard, and it comes first among the restore's gates. --verify and --archive
+    # already refuse while a runner is alive; without the same check here,
+    # --restore-originals --apply could rewrite the window's files underneath a run that is still
+    # writing them, destroying the very evidence being archived.
+    #
+    # It is enforced for the DRY RUN too, not only for --apply: a dry run that reports "ready"
+    # while a runner is live would invite exactly that --apply.
+    #
+    # The window path comes from the archive's own VERIFIED.json, validated by verified_window(),
+    # never from a caller-supplied path alone - a guard keyed on an arbitrary path is no guard,
+    # since a caller could point it at an idle directory and unlock the overwrite.
+    win, win_problems = verified_window(dest, repo, cli_window)
+    if win_problems:
+        print("REFUSING: cannot establish which window this archive covers, so liveness cannot be "
+              "checked", file=sys.stderr)
+        for p in win_problems[:10]:
+            print(f"  {p}", file=sys.stderr)
+        return 2
+    live = live_runners(win, runner_pids)
+    if live:
+        print(f"REFUSING: a runner is still active ({len(live)} process(es)); restoring now would "
+              f"overwrite artifacts that are still being written", file=sys.stderr)
+        for pid, cmd in live:
+            print(f"  pid {pid}: {cmd}", file=sys.stderr)
+        print("  nothing was restored", file=sys.stderr)
+        return 2
+    print(f"liveness: no runner is active for {win}")
 
     try:
         paths = allow_list(repo, allow_file, n2_commit)
@@ -808,7 +926,10 @@ def main() -> int:
             print("REFUSING: --restore-originals needs --archive-dir pointing at the verified archive",
                   file=sys.stderr)
             return 2
-        return cmd_restore(a.archive_dir, a.repo, a.apply, a.allow_list_file, a.n2_commit)
+        # --window is only compared against the archive's own record, never trusted on its own.
+        cli_window = a.window if a.window != WINDOW else None
+        return cmd_restore(a.archive_dir, a.repo, a.apply, a.allow_list_file, a.n2_commit,
+                           cli_window=cli_window, runner_pids=tuple(a.runner_pid))
 
     # the committed n=2 ledger: read from git unless the caller supplied it
     n2_ledger = a.n2_ledger

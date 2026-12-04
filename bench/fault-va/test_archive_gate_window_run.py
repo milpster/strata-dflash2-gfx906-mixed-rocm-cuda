@@ -29,6 +29,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 SCRIPT = Path("/mnt/srcds/Strata/bench/fault-va/archive_gate_window_run.py")
@@ -363,14 +364,16 @@ def git(repo, *args, check_rc=True):
     return r
 
 
-def make_verified_archive(dest: Path, payload: Path) -> None:
+def make_verified_archive(dest: Path, payload: Path, window: Path | None = None) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     shutil.copy2(payload, dest / payload.name)
     digest = mod.sha256_file(dest / payload.name)
     manifest = f"{digest}  {payload.name}\n"
     (dest / "MANIFEST.sha256").write_text(manifest)
-    (dest / "VERIFIED.json").write_text(json.dumps(
-        {"manifest_sha256": mod.sha256_bytes(manifest.encode())}))
+    meta = {"manifest_sha256": mod.sha256_bytes(manifest.encode())}
+    if window is not None:
+        meta["window"] = str(window)
+    (dest / "VERIFIED.json").write_text(json.dumps(meta))
 
 
 def test_restore():
@@ -408,6 +411,10 @@ def test_restore():
         payload = root / "payload.txt"
         payload.write_text("archived\n")
         archive = root / "archive"
+        # the window this fixture's paths belong to: a real directory inside the repo's out tree,
+        # which is what a restore now demands before it will check liveness against it.
+        win_dir = repo / "bench/fault-va/out/divergence-withinboot-20261203"
+        check("restore fixture: the fixture window directory exists", win_dir.is_dir(), win_dir)
 
         # (a) no archive at all -> refuse
         rc, out = run(["--restore-originals", "--archive-dir", str(archive), "--repo", str(repo),
@@ -415,7 +422,7 @@ def test_restore():
         check("restore refuses when no verified archive exists", rc == 2, (rc, out[-300:]))
 
         # (b) archive present but its manifest was tampered with -> refuse
-        make_verified_archive(archive, payload)
+        make_verified_archive(archive, payload, win_dir)
         (archive / "MANIFEST.sha256").write_text("0" * 64 + "  payload.txt\n")
         rc, out = run(["--restore-originals", "--archive-dir", str(archive), "--repo", str(repo),
                        "--n2-commit", commit])
@@ -424,7 +431,7 @@ def test_restore():
               out[-300:])
 
         # (c) a good archive but a mismatched allow-list -> exit 3, nothing restored
-        make_verified_archive(archive, payload)
+        make_verified_archive(archive, payload, win_dir)
         bad = root / "bad-list.txt"
         bad.write_text("only/one/path\n")
         rc, out = run(["--restore-originals", "--archive-dir", str(archive), "--repo", str(repo),
@@ -433,13 +440,15 @@ def test_restore():
         check("restore with a bad allow-list restored nothing",
               (repo / paths[0]).read_text() == "n4 overwrite\n")
 
-        # (d) dry run: prints the plan, changes nothing
+        # (d) dry run: prints the plan, changes nothing. It must first prove no runner is live.
         rc, out = run(["--restore-originals", "--archive-dir", str(archive), "--repo", str(repo),
                        "--n2-commit", commit])
         check("restore dry run exits 0", rc == 0, (rc, out[-300:]))
         check("restore dry run says nothing was changed", "DRY RUN" in out, out[-200:])
         check("restore dry run restored nothing",
               (repo / paths[0]).read_text() == "n4 overwrite\n")
+        check("restore dry run reports the liveness check", "liveness: no runner is active" in out,
+              out[-300:])
 
         # (e) --apply: exactly the 57 paths go back, the unrelated modification is untouched
         rc, out = run(["--restore-originals", "--archive-dir", str(archive), "--repo", str(repo),
@@ -457,6 +466,167 @@ def test_restore():
         check("restore --apply touches nothing outside the allow-list",
               all_status == [" M unrelated.txt"], all_status[:5])
 
+
+# --------------------------------------------------------------------- 7. restore liveness
+def make_liveness_repo(root: Path, paths):
+    """A fixture repository shaped like the real one: base commit, then the 57 n=2 paths."""
+    repo = root / "liveness-repo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    (repo / "base.txt").write_text("base\n")
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "base")
+    for rel in paths:
+        p = repo / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("n2 original\n")
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "n2")
+    commit = git(repo, "rev-parse", "HEAD").stdout.strip()
+    for rel in paths:                       # the n=4 run overwrote them, uncommitted
+        (repo / rel).write_text("n4 overwrite\n")
+    return repo, commit
+
+
+def fake_runner(repo: Path, win_dir: Path, relative: bool = True, name: str = "gate_legs.sh"):
+    """A live process that looks exactly like the real runner to a liveness check.
+
+    Launched the way gate_legs.sh really is: a RELATIVE path, with the repository root as cwd.
+    That is the case a substring test on the absolute window path would miss.
+    """
+    script = win_dir / name
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text("while :; do sleep 1; done\n")
+    argv = ["bash", str(script.relative_to(repo)) if relative else str(script)]
+    proc = subprocess.Popen(argv, cwd=str(repo), stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, start_new_session=True)
+    # wait until /proc/<pid>/cwd is readable, so the path resolution is deterministic
+    for _ in range(200):
+        if Path(f"/proc/{proc.pid}/cwd").exists():
+            try:
+                os.readlink(f"/proc/{proc.pid}/cwd")
+                break
+            except OSError:
+                pass
+        time.sleep(0.01)
+    return proc
+
+
+def stop(proc):
+    try:
+        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=10)
+
+
+def snap(paths, repo):
+    return {rel: mod.sha256_file(repo / rel) for rel in paths}
+
+
+def test_restore_liveness():
+    paths = mod.allow_list(REPO, None, mod.N2_COMMIT)
+
+    with tempfile.TemporaryDirectory(dir="/tmp/opencode") as td:
+        root = Path(td)
+        repo, commit = make_liveness_repo(root, paths)
+        win_dir = repo / "bench/fault-va/out/divergence-withinboot-20261203"
+        win_dir.mkdir(parents=True, exist_ok=True)
+        payload = root / "payload.txt"
+        payload.write_text("archived\n")
+        archive = root / "archive"
+        make_verified_archive(archive, payload, win_dir)
+
+        base_args = ["--restore-originals", "--archive-dir", str(archive), "--repo", str(repo),
+                     "--n2-commit", commit]
+        before = snap(paths, repo)
+
+        # ---- an ACTIVE runner naming this window must refuse BOTH paths, and write nothing.
+        proc = fake_runner(repo, win_dir)
+        try:
+            rc, out = run(base_args)
+            check("restore liveness: DRY RUN refuses while a runner is active (exit 2)", rc == 2,
+                  (rc, out[-400:]))
+            check("restore liveness: the dry-run refusal names the live pid", str(proc.pid) in out,
+                  out[-400:])
+            check("restore liveness: the dry-run refusal says nothing was restored",
+                  "nothing was restored" in out, out[-300:])
+
+            rc, out = run(base_args + ["--apply"])
+            check("restore liveness: --apply refuses while a runner is active (exit 2)", rc == 2,
+                  (rc, out[-400:]))
+            check("restore liveness: --apply wrote nothing at all", snap(paths, repo) == before,
+                  [k for k in before if before[k] != snap(paths, repo).get(k)][:4])
+            check("restore liveness: --apply left every path reading the n=4 overwrite",
+                  all((repo / p).read_text() == "n4 overwrite\n" for p in paths))
+            check("restore liveness: --apply did not run git restore",
+                  "restored 57 paths" not in out, out[-200:])
+
+            # an explicit --runner-pid must also be honoured
+            other = fake_runner(repo, root / "elsewhere", relative=False)
+            try:
+                rc, out = run(base_args + ["--runner-pid", str(other.pid)])
+                check("restore liveness: an explicit --runner-pid is honoured", rc == 2,
+                      (rc, out[-300:]))
+                check("restore liveness: the explicit pid appears in the refusal",
+                      str(other.pid) in out, out[-300:])
+            finally:
+                stop(other)
+        finally:
+            stop(proc)
+
+        # ---- a same-named runner for a DIFFERENT window must NOT block: the check is path-exact.
+        other_win = repo / "bench/fault-va/out/divergence-withinboot-20261203-copy"
+        other_win.mkdir(parents=True, exist_ok=True)
+        impostor = fake_runner(repo, other_win)
+        try:
+            rc, out = run(base_args)
+            check("restore liveness: a same-named runner in another window does not block",
+                  rc == 0, (rc, out[-400:]))
+            check("restore liveness: ... and it still reports a liveness check",
+                  "liveness: no runner is active" in out, out[-300:])
+        finally:
+            stop(impostor)
+
+        # ---- metadata that cannot name a window must refuse: a guard needs a real target.
+        for label, meta_window in (
+            ("no window in VERIFIED.json", None),
+            ("a window outside the repo's out tree", str(root / "somewhere-else")),
+            ("a relative window path", "bench/fault-va/out/divergence-withinboot-20261203"),
+            ("a window path containing '..'", str(win_dir) + "/../../.."),
+        ):
+            broken = root / f"archive-{abs(hash(label))}"
+            if meta_window is None:
+                make_verified_archive(broken, payload)
+            else:
+                make_verified_archive(broken, payload, Path(meta_window))
+            rc, out = run(["--restore-originals", "--archive-dir", str(broken), "--repo", str(repo),
+                           "--n2-commit", commit, "--apply"])
+            check(f"restore liveness: refuses {label} (exit 2)", rc == 2, (rc, out[-300:]))
+            check(f"restore liveness: refuses {label} and writes nothing",
+                  snap(paths, repo) == before, label)
+
+        # ---- a --window that disagrees with the archive is refused, not silently preferred.
+        rc, out = run(base_args + ["--window", str(other_win)])
+        check("restore liveness: refuses a --window that disagrees with the archive", rc == 2,
+              (rc, out[-300:]))
+        check("restore liveness: the disagreement refusal says which two paths differ",
+              "refusing to guess" in out, out[-300:])
+
+        # ---- idle: both paths now succeed, and exactly the 57 come back.
+        rc, out = run(base_args)
+        check("restore liveness: idle fixture dry run succeeds (exit 0)", rc == 0, (rc, out[-300:]))
+        check("restore liveness: idle dry run restored nothing", snap(paths, repo) == before)
+
+        rc, out = run(base_args + ["--apply"])
+        check("restore liveness: idle fixture --apply succeeds (exit 0)", rc == 0, (rc, out[-400:]))
+        restored = [p for p in paths if (repo / p).read_text() == "n2 original\n"]
+        check("restore liveness: idle --apply restored all 57 paths", len(restored) == 57,
+              f"{len(restored)}/57")
 
 # --------------------------------------------------------------------- 6. old helper logs
 def test_old_helper_logs():
@@ -495,6 +665,7 @@ def main() -> int:
     test_archive_fixture()
     test_archive_refusals()
     test_restore()
+    test_restore_liveness()
     test_old_helper_logs()
     print()
     if FAILS:
