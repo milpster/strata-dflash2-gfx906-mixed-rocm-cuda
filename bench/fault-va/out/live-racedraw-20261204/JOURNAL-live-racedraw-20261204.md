@@ -949,3 +949,35 @@ WHAT HAPPENED AT THE THIRD REBOOT (boot time 19:37:37, uptime-confirmed):
 - THE F4 LANE: resumed by the host once health went 200, its calls ride the fourth boot;
   its conversation prompt has grown to ~226k tokens (turn latency grows with it).
 
+
+## THE FIFTH-BOOT BRING-UP + THE F4 RE-DISPATCH (2026-12-04, 20:15-20:17) - PROD RESTORED, THE LANE HAS ITS JOB BACK
+
+OBSERVED FAILURE FACTS (the operator's directive: ignore the hangs, no forensics; recorded
+as facts only, causation unknown):
+- GEN 1 of the fourth boot EXITED at ~19:56 mid-lane-turn (the 223k prompt read had passed
+  108k; the supervisor console printed "engine exited; restart/refill in 2s"; no fault line
+  found in the elog). The F4 lane died on it (ECONNREFUSED, round failed).
+- GEN 2 (19:56:45) HUNG IN "still starting" for 828+ s (a normal load is ~75-80 s), then a
+  KeyboardInterrupt traceback in server.py request_stop (the SIGTERM path). At 20:13 the
+  engine + helper + supervisor were all gone; no dmesg faults, no OOM, 54 GiB free, no swap
+  used. The sampler (126896) died with it.
+- The F4 lane's banked work SURVIVED on disk: the parser edit UNCOMMITTED (+13/-10, the
+  complete_keys threading into first_divergences + ids_grouping, parent-verified via git
+  diff - correct as far as it goes); the complete_keys computation, the section-4 print
+  form, the L12 hole fixture and the case re-runs are still owed.
+
+THE FIFTH BOOT (20:15:09): the BARE champion invocation (fill override only). HEALTH 200
+AT 75 s. IDENTITY VERIFIED: /proc exe sha 6e2b48f4... EXACT (engine pid 76673); the helper
+fill signature EXACT (filled 3934 slots = 7.32 GiB, fill stopped fill-mib, free 67 MiB).
+A REAL COMPLETION PROBE PASSED (no lane contention this time): 59 prompt tokens in
+1223 ms, the reply carried, finish_reason length at max_tokens 16 - identical behavior to
+the verified first-boot probe. The passive sampler re-armed (pid 106799, attached to 76673,
+FLUSH lines flowing).
+
+THE F4 LANE RE-DISPATCHED to the SAME session (ses_dbe873...): the banked-diff summary, the
+remaining scope (complete_keys computation + threading, the "identical over k of K keys
+(n missing a send)" print, the L12 whole-send-loss hole fixture -> rc=3 + the incomplete-keys
+form, all six existing cases unchanged, every case re-run with exact commands + exit codes),
+the fixer-lane constraints, and the INCREMENTAL-COMMIT directive (two rounds were lost to
+prod-down interrupts; commit after every completed sub-step). Confirmed RUNNING post-dispatch.
+
