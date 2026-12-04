@@ -186,3 +186,22 @@ citation errors early matters). ALL CHECKS PASS:
   is still pending in the lane's report - that answer arrives with its wake.
 No conflicts with the recon's engine-side findings; the two lanes agree.
 
+
+## THE BUILD-LANE READINESS RE-VERIFIED + THE NOTE LANDED (2026-12-04, ~14:2x; the original note from ~13:1x was interrupted before its commit landed)
+
+Re-verified now for the parked build + validation window (the next step once the oracle approves
+the design):
+- The fixer worktree /mnt/srcds/Strata-wt-helper-ipc: branch helper-ipc-diet, tip 05c7817339
+  (IDENTICAL to the recon pin 321023f602 in the counter regions, per the recon addendum).
+- Both build dirs exist: build-906 and build-mixed-gpu (incremental builds viable).
+- The ROCm 6.1.0 userspace verified present: /opt/rocm-6.1.0/lib/libhipblas.so.2 +
+  libamdhip64.so.6, and the custom xnack rocBLAS /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4
+  (the MACHINE FACTS ldd expectation; never /opt/rocm 7.x).
+- DISK: 9.2G free of 938G (was ~11G at the earlier check) - workable for an INCREMENTAL build,
+  tight for a from-scratch one; the build window must check df first and clean stale build
+  artifacts if needed.
+Configure per MACHINE FACTS: PATH=/opt/rocm-6.1.0/bin:$PATH cmake -S . -B build-906 -G Ninja
+-DSTRATA_HIP_GFX906=ON -DCMAKE_HIP_ARCHITECTURES=gfx906
+-DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++ -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0
+(plus the DFLASH2 pair for the serve/layer-split runtime this box runs).
+
