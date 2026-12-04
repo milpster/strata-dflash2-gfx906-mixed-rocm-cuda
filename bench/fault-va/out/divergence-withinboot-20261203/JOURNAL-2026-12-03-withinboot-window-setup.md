@@ -1006,3 +1006,24 @@ review + the archive + the two unnumbered items + no new errors in the rewritten
 APPROVED wake closes the report lineage; the decision package finalizes then (the facts are
 settled - only the report's citation status changes).
 
+
+## THE n=4 REPORT LINEAGE CLOSED - THE WINDOW'S RESULT STANDS (85b731c822, pushed)
+
+The round-2 re-review: APPROVED. All nine defects confirmed fixed at the oracle's named
+requirement (D1's arithmetic present: 0.4375, ~44%, B0-L1 0ea5d1a6 across windows,
+(6/8)^4=0.3164->0.32; D2 re-checked against 7fcf722a4a; D3-D9 all at requirement); both
+unnumbered items landed; the rewritten s5b re-checked against the records; the 12 per-leg
+rows and the verdict block untouched; the manifest 237 OK with README outside it; all cited
+commits exist. NO NEW ERROR. Three cosmetic notes only (the journal's "~0.32 per pair"
+wording - the per-pair figure is 0.4375, 0.32 is the four-leg clause probability; the report's
+:195 "every draw staying equal" looseness; a docstring line citation) - none blocks the report
+standing; recorded here in lieu of a further edit round (the oracle marked them optional).
+THE WINDOW'S FULL EVIDENCE CHAIN NOW: the divergence study (approved) -> the double-cold
+measurement (b9cbfdf18a APPROVE, limits 1-10) -> the n=4 window (12/12 rc=0; F1 speed +9.19%
+but sha FAIL -> does not pass; F2 +11.09% the cost bound) -> the archive (8b3de30a8a, verified)
+-> the n=2 restore (e56dbf5d4a) -> the report (3a9334ba26 -> the repair 6ae81fc359) -> the
+review 3ddf022864 -> the re-review 85b731c822 APPROVED. The decision package is FINAL
+(operator-decision-gate-n4-2026-12-04.md) and goes to the operator now: the promotion/fix-path
+decision (A pursue the deterministic prefill group-split / B accept-and-document / C both) -
+the agent promotes nothing; prod verified 6e2b48f4 throughout (last check 06:32).
+
