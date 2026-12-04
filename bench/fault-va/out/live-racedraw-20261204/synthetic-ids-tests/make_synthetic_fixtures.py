@@ -43,6 +43,11 @@ explicitly because the fixtures are WRITTEN at 16):
   case_router    feat.bin --sends 2 --chunks 2 --topk 16                  rc=4 (USAGE)
   case_hole      feat.bin --sends 2 --chunks 2 --topk 16                  rc=3
   case_kmismatch feat.bin --sends 2 --chunks 2 --topk 16                  rc=2 (TORN - written at K=10)
+  case_retry     feat.bin --sends 2 --chunks 2 --topk 16                  rc=0 (retry recognized)
+  case_retry_twice feat.bin --sends 2 --chunks 2 --topk 16                rc=3
+  case_retry_partial feat.bin --sends 2 --chunks 2 --topk 16              rc=3
+  case_retry_mixed feat.bin --sends 2 --chunks 2 --topk 16                rc=3
+  case_retry_one_stage feat.bin --sends 2 --chunks 2 --topk 16            rc=3
 
 Cases (shape per case: 48 layers; chunks/sends on the parser command line):
   case_match        sends=2 byte-identical pair -> clean, exit 0
@@ -69,6 +74,26 @@ Cases (shape per case: 48 layers; chunks/sends on the parser command line):
                     --topk 16 -> the stride is wrong and the parse MUST fail loud
                     (rc=2 TORN). Proves the suite can catch a K mismatch, which
                     every self-agreeing case cannot.
+
+  THE RETRY PASS FAMILY (oracle ruling 2026-12-04, journal f7bd18d66f). A retry is
+  the engine RE-RUNNING a send whose pass 1 produced NON-FINITE LOGITS; the hook
+  dumps that re-prefill as ONE EXTRA TRAILING group. posl never resets, so pos stays
+  monotonic across it and the chain cannot see it - the parser counts groups. Only a
+  TRAILING group is detectable from the dump; a mid-insert is a wall of divergences,
+  not a clean signal (the cross-check is the elog). The term is "retry", never "wrap".
+  case_retry       2 sends + ONE trailing complete retry group, uniform in every
+                    layer of every stage, retry ids DIFFER from s2 (mutate byte 7)
+                    -> rc 0, "3 groups/layer = 2 sends + 1 retry pass (recognized)",
+                    section [4b] shows the retry diverging while section 4 keeps
+                    s2 as pass 1.
+  case_retry_twice TWO trailing retry groups -> rc 3 (only ONE retry is legitimate).
+  case_retry_partial the retry group is short its LAST chunk -> rc 3. A partial retry
+                    is NOT a tolerable tail: the tolerance covers only the file's
+                    final buffered record of a COMPLETE group.
+  case_retry_mixed the retry group in every layer but L5 of .0 -> rc 3 "retry group
+                    not present in every layer".
+  case_retry_one_stage the retry in .0 but not .30 -> rc 3 "present in some stage
+                    files but not others" (the hook runs in every stage of one boot).
 """
 
 import hashlib
@@ -99,7 +124,8 @@ def mutate(buf, idx):
 
 
 def build_stage(path, stage_layers, sends, mutations=None, torn=None,
-                chunk_t=CHUNK_T, router_elems=0, router_muts=None, drop=None, k=None):
+                chunk_t=CHUNK_T, router_elems=0, router_muts=None, drop=None, k=None,
+                retry=0, retry_layers=None, retry_drop=None, retry_mut=None):
     """Engine-accurate writer.
 
     pos is the per-layer RUNNING offset posl[l & 63]: it advances by T with
@@ -117,30 +143,45 @@ def build_stage(path, stage_layers, sends, mutations=None, torn=None,
     mutations = mutations or set()
     router_muts = router_muts or set()
     drop = drop or set()
+    retry_layers = set(stage_layers) if retry_layers is None else set(retry_layers)
+    retry_drop = retry_drop or set()
     posl = {}
+
+    def write_group(f, s, layers, tag):
+        """One group = every layer once, chunk-major (the engine's write order)."""
+        for ci, t in enumerate(chunk_t):
+            for l in layers:
+                pos = posl.get(l, 0)
+                if torn and (s, ci, l) == torn:
+                    pos += 999                      # skip rows: mid-file gap
+                posl[l] = pos + t                   # the engine's posl[l] += T
+                if (s, l, ci) in drop or (tag == "retry" and ci in retry_drop):
+                    continue                        # lost record: bytes never on disk
+                ids = u16_bytes("ids-%d-%d" % (l, ci), t * k)
+                wt = u16_bytes("wt-%d-%d" % (l, ci), t * k)
+                if (s, l, ci, "ids") in mutations:
+                    ids = mutate(ids, 3)
+                if (s, l, ci, "weights") in mutations:
+                    wt = mutate(wt, 5)
+                if tag == "retry" and retry_mut:
+                    ids = mutate(ids, 7)            # the retry pass routes differently
+                rec = struct.pack("<4i", l, pos, t, 1 if router_elems else 0) + ids + wt
+                if router_elems:
+                    ri = u16_bytes("ri-%d-%d" % (l, ci), t * router_elems)
+                    if (s, l, ci) in router_muts:
+                        ri = mutate(ri, 1)          # router bytes only
+                    rec += ri
+                f.write(rec)
+
     with open(path, "wb") as f:
         for s in range(sends):
-            for ci, t in enumerate(chunk_t):
-                for l in stage_layers:
-                    pos = posl.get(l, 0)
-                    if torn and (s, ci, l) == torn:
-                        pos += 999                      # skip rows: mid-file gap
-                    posl[l] = pos + t                   # the engine's posl[l] += T
-                    if (s, l, ci) in drop:
-                        continue                        # lost record: bytes never on disk
-                    ids = u16_bytes("ids-%d-%d" % (l, ci), t * k)
-                    wt = u16_bytes("wt-%d-%d" % (l, ci), t * k)
-                    if (s, l, ci, "ids") in mutations:
-                        ids = mutate(ids, 3)
-                    if (s, l, ci, "weights") in mutations:
-                        wt = mutate(wt, 5)
-                    rec = struct.pack("<4i", l, pos, t, 1 if router_elems else 0) + ids + wt
-                    if router_elems:
-                        ri = u16_bytes("ri-%d-%d" % (l, ci), t * router_elems)
-                        if (s, l, ci) in router_muts:
-                            ri = mutate(ri, 1)          # router bytes only
-                        rec += ri
-                    f.write(rec)
+            write_group(f, s, stage_layers, "send")
+        # THE RETRY PASS(ES): the engine re-runs a send's prefill when pass 1 produced
+        # non-finite logits, and the hook dumps the re-prefill as a TRAILING group. posl
+        # keeps advancing (nothing resets it), so the chain stays monotonic across it -
+        # which is exactly why the parser cannot see it in the chain and counts instead.
+        for ri in range(retry):
+            write_group(f, sends + ri, [l for l in stage_layers if l in retry_layers], "retry")
 
 
 def last_record_size(chunk_t, router_elems=0, k=None):
@@ -227,6 +268,46 @@ def main():
     d = case("case_kmismatch")
     for lb, layers in STAGES:
         build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, k=10)
+
+    # (i) THE RETRY PASS family (oracle ruling 2026-12-04, journal f7bd18d66f). A retry is
+    # the engine's re-run of a send whose pass 1 produced non-finite logits; the hook dumps
+    # it as ONE TRAILING group. posl never resets, so the chain cannot see it - the parser
+    # counts groups instead.
+    #
+    # case_retry: 2 sends + ONE trailing complete retry group, uniform in every layer of
+    # every stage, and the retry ids DIFFER from s2 (mutate at byte 7) -> rc 0, the
+    # "2 sends + 1 retry pass (recognized)" note printed, and section [4b] shows the retry
+    # diverging from s2 while section 4 still reports s2 as pass 1.
+    d = case("case_retry")
+    for lb, layers in STAGES:
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, retry=1, retry_mut=True)
+
+    # case_retry_twice: TWO trailing retry groups -> rc 3 (only ONE retry is legitimate).
+    d = case("case_retry_twice")
+    for lb, layers in STAGES:
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, retry=2)
+
+    # case_retry_partial: the retry group is SHORT one chunk (the last chunk of the retry
+    # never reaches disk) -> rc 3. A partial retry is not a tolerable tail: the tail
+    # tolerance only covers the file's FINAL buffered record of a complete group.
+    d = case("case_retry_partial")
+    for lb, layers in STAGES:
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, retry=1,
+                    retry_drop={len(CHUNK_T) - 1})
+
+    # case_retry_mixed: the retry group exists in SOME layers only (all but layer 5 of .0)
+    # -> rc 3 "retry group not present in every layer".
+    d = case("case_retry_mixed")
+    for lb, layers in STAGES:
+        rl = layers if lb != 0 else [l for l in layers if l != 5]
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, retry=1, retry_layers=rl)
+
+    # case_retry_one_stage: the retry group in .0 but NOT in .30 -> rc 3 "present in some
+    # stage files but not others" (the hook runs in every stage of one boot).
+    d = case("case_retry_one_stage")
+    for lb, layers in STAGES:
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2,
+                    retry=1 if lb == 0 else 0)
 
     for root, _dirs, files in os.walk(OUT):
         for name in sorted(files):
