@@ -654,3 +654,33 @@ any window. The helper sha is UNCHANGED (2204741d...).
 cff60cf1fd pushed to fork by the parent. THE ORACLE RE-REVIEW of the repair set (engine F1+F2 +
 runner F3+F4+F5 together) follows the engine lane's wake.
 
+
+## THE ENGINE REPAIRS F1+F2 VERIFIED + PUSHED (2026-12-04, ~16:1x) - THE FINAL ENGINE SHA c10130e5
+
+The engine repair lane delivered 2bc3112b16 "[Engine] STRATA_DBG_FEAT: say so when the routing
+dump cannot be opened" (parent 59899f7668, ONE file ONE hunk +10/-1, src/prefill/prefill.cpp
+ONLY, worktree src/ clean after). PARENT-VERIFIED:
+- THE F2 HUNK INSIDE THE GATED BLOCK (:5034): env unset -> block never entered, no
+  find/fopen/fprintf/fwrite/fflush/allocation, the same untaken branch; lm_prepare refuses at
+  :7681. The fprintf fires ONCE per stage on a failed open, naming the path + stage.
+- THE SELF-CAUGHT DEFECT FIX IS REAL AND CORRECT: the first draft keyed on ff == nullptr, but
+  m.feat_files[stage_lb_] INSERTS the entry (operator[]), so a failed open would have retried
+  fopen and re-printed on every MoE layer of every chunk; the landed version keys on entry
+  ABSENCE (feat_new = find() == end()) - one attempt, one line per stage. The interim binary
+  ddc1dc36 is SUPERSEDED (marked so in the pin README); the ddc1dc36-vs-c10130e5 observation
+  from the runner lane is thereby ADJUDICATED: the pin's final engine is c10130e5.
+- THE BUILD exit 0 ([3/3] Linking HIP executable strata); ldd under the runtime env EXACT per
+  MACHINE FACTS (hipblas.so.2 + amdhip64.so.6 -> /opt/rocm-6.1.0/lib, rocblas.so.4 ->
+  rocm-gfx906-xnack/lib, not-found 0) - parent re-run on the PINNED binary.
+- THE PIN UPDATED IN PLACE (run/castagna-ab-pin-20261204-s2): engine c10130e5254db89c913069d
+  ee6e9d7ca7ce88d87a00034153d824855003729e8 in BOTH rpcw-hip/strata AND strata-engine; helper
+  2204741d UNCHANGED; sha256sum -c SHA256SUMS rc=0 all four OK (parent re-run, stderr visible -
+  an earlier quiet check had hidden nothing but printed nothing and was re-run properly); the
+  F1 constraint note at README :60-66 (one window = one boot, no prompt-path rebuild between
+  sends; wb reopen truncates; not armed in RACEIDS1); the old pin untouched (28c31860 verified).
+- GATE B RE-VERIFIED WITH THE FINAL SHA by the parent (scratch copy, quiet check neutralized):
+  --pin the s2 dir --want-sha c10130e5... --want-helper-sha 2204741d... -> rc=0, ONE driver
+  call, pin engine + helper shas printed, the helper MATCH line shown.
+2bc3112b16 PUSHED to fork/helper-ipc-diet by the parent. THE COMBINED ORACLE RE-REVIEW of the
+repair set (F1+F2 + F3+F4+F5) is dispatched now; W6 still in flight.
+
