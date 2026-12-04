@@ -587,3 +587,45 @@ W3 pushed to fork by the parent. THE ORACLE REVIEW FOLDS W3 IN (the same session
 flight). The prep set is now COMPLETE pending W6: everything the window needs except the parser
 waits only on the operator's prod-down authorization.
 
+
+## THE ORACLE PREP-SET REVIEW LANDED (2026-12-04, ~16:2x) - 5 LOW FINDINGS, NONE BLOCKS THE WINDOW
+
+VERDICTS (the oracle session, all four artifacts, parent-verified against the code):
+- W1 THE ENGINE CHANGE 59899f7668: APPROVE-WITH-CHANGES. The default-path proof ruled AIRTIGHT
+  (every insertion inside the :5034 gate or an empty-map walk; the flush lambda a reference-capture
+  closure; error paths fall back to the destructor fclose). Record format byte-identical; the
+  stage_lb_ keying right for the DC shape (generate.cpp:7347). TWO LOW findings:
+  F1: the fopen at :5042 opens wb and release() clears the map - a prompt-path rebuild between
+      sends (sp.reset at generate.cpp:12862/19737/19773) would TRUNCATE earlier sends' records;
+      not armed in this window (RACEIDS1.json carries no --prefill-head-alias; a 1-send rehearsal
+      cannot catch it). Required: a README constraint note, or ab-mode after a window-start
+      truncation. ROUTED: the README note (the oracle's minimal option) -> the engine lane.
+  F2: a failed fopen at :5042-5043 leaves ff null SILENTLY - a 42-min window could write nothing
+      with the engine log quiet. Required: one fprintf(stderr) on failure. ROUTED: the engine
+      lane (code change -> REBUILD -> the armed pin's engine sha CHANGES; W3's --want-sha at
+      window time uses the NEW sha; the parent re-verifies Gate B with it).
+- W2 THE BUILD + RE-PIN: APPROVE. The oracle verified on disk: the engine sha = build-906/strata
+  byte-for-byte, the helper present + executable, SHA256SUMS consistent, the old pin untouched,
+  ldd reproducing the machine rules exactly; the .0/.30 discovery correctly propagated everywhere
+  (the only .0/.1 occurrence left is the erratum naming the corrected error). NO findings.
+- W4+W5 THE RUNNER EDITS 021f011ac6: APPROVE-WITH-CHANGES. Gate A ruled CREDIBLE (the oracle
+  re-ran the comparison itself, byte-for-byte, real 4-driver outputs); the analyzer flags safe to
+  drop (analyze_withinboot.py:885-886 needs only --elog/--run); RACEIDS1.json faithful (the jq
+  diff shows EXACTLY two added keys, PREFILL_TIMING carried). ONE LOW finding:
+  F3: the FLAGLESS default (A1.json, no --arm-config) was never dry-run-diffed. Required: the
+      one-command diff. ROUTED: the runner lane.
+- W3 THE PIN RE-POINT bf81376c35: APPROVE-WITH-CHANGES. No bypass (only the two *_DEFAULT
+  literals at :97-98; every site reads the resolved values), the pair rule holds under override,
+  the post-boot re-identity checks the NEW engine. TWO LOW findings:
+  F4: --gate refuses --pin/--want-sha but SILENTLY DROPS --sends/--aux-dumps/--key/--arm-config -
+      the stated principle must apply uniformly. Required: extend the refusal or name them
+      deliberately ignored. ROUTED: the runner lane (extend the refusal).
+  F5: the helper sha is printed (:307) but NEVER ASSERTED - a stale helper copy passes the pair
+      rule silently. Pre-existing, but under --pin it is the one identity the operator cannot
+      check from the script. Required: accept an expected helper sha, or a package note that the
+      helper is verified from SHA256SUMS. ROUTED: the runner lane (an optional --want-helper-sha
+      assert + the help note; the window invocation gains it).
+REPAIRS: engine lane (F1+F2, a rebuild + an in-place armed-pin update, the NEW sha reported) +
+runner lane (F3+F4+F5), then parent verify -> push -> the oracle re-review of the repairs. W6
+the parser still in flight. THE WINDOW remains blocked on the operator's authorization.
+
