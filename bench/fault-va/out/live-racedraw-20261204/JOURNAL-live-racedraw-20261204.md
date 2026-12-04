@@ -800,3 +800,46 @@ torn/gap check of step 1. The erratum is marked in the package line itself; the 
 semantics at the pin before writing it; the W6 repair lane implements exactly this rule (its re-review
 arbitrates the landed parser).
 
+
+## THE WINDOW RUNBOOK (2026-12-04, ~17:1x) - THE EXACT PARENT-RUN SEQUENCE, ARMED AND WAITING
+
+Preconditions: the W6 repair round's oracle approval + THE OPERATOR'S PROD-DOWN AUTHORIZATION.
+Nothing below runs before the operator says so. All paths REPO-ROOT-RELATIVE (the runner cds to
+ROOT at :81). Commands:
+
+1. STOP PROD (a separate invocation, the on-disk stop script only - never an inline kill):
+   the established stop-prod.sh path, then verify :8009 answers health code 000 (the runner's
+   own quiet check enforces this and refuses otherwise).
+2. PREPARE THE DUMP DIR: mkdir -p /home/srcds/strata-window-dumps (the config's
+   STRATA_DBG_FEAT path lives there; the engine's failed-open now SAYS so in the log - F2).
+3. THE 1-SEND REHEARSAL (~12 min):
+   bash bench/fault-va/out/divergence-withinboot-20261203/run_withinboot_repeat.sh
+     --key RACEIDS1
+     --arm-config bench/fault-va/out/divergence-withinboot-20261203/configs/RACEIDS1.json
+     --sends 1
+     --pin run/castagna-ab-pin-20261204-s2
+     --want-sha c10130e5254db89c913069dee6e9d7ca7ce88d87a00034153d824855003729e8
+     --want-helper-sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+   (one driver call = 2 bodies; the memory fields recorded per leg automatically.)
+4. THE PARSE GATE (parseability + pos-chain on the rehearsal dump - if this fails, prod comes
+   straight back up and nothing else runs):
+   python3 bench/fault-va/out/divergence-withinboot-20261203/parse_and_compare_ids.py
+     /home/srcds/strata-window-dumps/RACEIDS1-feat.bin
+     --records bench/fault-va/out/divergence-withinboot-20261203/records/RACEIDS1
+     --sends 1
+   (the rehearsal is one send; the 48 x 8 defaults hold; exit 0 required.)
+5. THE 8-SEND WINDOW (~42 min): the SAME runner invocation WITHOUT --sends (the default
+   4 driver calls = 8 sends) - identical otherwise.
+6. THE READ: the parser with the SAME invocation minus --sends (defaults 48/8/8) on the window
+   dump + the reply shas BESIDE the ids grouping (never instead); the decision tree per the
+   package section 6 (chunk-1 first-routed-layer / chunk-1 later-layer-L / weights-only /
+   chunk-2-first -> the four readings).
+7. RESTORE PROD: the standing prod launcher path (boot separate from stop), health 200, and
+   leave it serving; the operator's verification probe as established.
+CONFOUNDS TO NAME IN THE WINDOW REPORT: the per-layer cudaStreamSynchronize perturbation the
+dump hook adds (a null under the dump is WEAKER than one without it; a positive STANDS); the
+rebuilt-binary identity (comparisons WITHIN the boot only, never against DC-DC1's records);
+the boot state at window time (swap residue, page cache, the game) as measured per the
+established discipline; the wb-open truncation constraint (no prompt-path rebuild mid-window -
+not armed in RACEIDS1, the F1 README note).
+
