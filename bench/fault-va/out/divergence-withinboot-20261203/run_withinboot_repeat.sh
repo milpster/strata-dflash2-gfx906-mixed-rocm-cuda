@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # run_withinboot_repeat.sh [--dry-run] [--arm-config PATH] [--key NAME] [--sends N] [--aux-dumps on|off|auto]
+#                           [--pin DIR] [--want-sha SHA]
 #
 # THE DIVERGENCE LANE'S WITHIN-BOOT REPEAT - ONE pinned boot, EIGHT identical sends, greedy temp 0.
 # The unit of the open defect is the REQUEST, not the boot: records/TESTPREFAULT holds one boot,
@@ -52,6 +53,13 @@
 #              auto (the default) turns them OFF when the arm config already carries
 #              STRATA_DBG_FEAT (the ids-dump window reads none of them: ~5 GB per window saved)
 #              and ON otherwise, so every existing arm keeps all four. on/off force either way.
+#   --pin DIR  re-point the pin this boot uses; --want-sha SHA is its expected engine sha256.
+#              BOTH must be given together (one alone is refused: a pin without its sha is a half
+#              identity). They override the PIN/WANT_SHA constants, which stay the old pin, so
+#              the default invocation is byte-identical. Every pin-checked step follows them: the
+#              pre-boot engine sha, the pair-rule helper check, the strings checks, the boot
+#              config's .exe, the diag_boot positional args, and the post-boot /proc/<pid>/exe
+#              re-identity. Relative DIR is resolved against the repo root (this script cds there).
 #
 # THE QUIET CHECK: this script refuses unless :8009 answers health code 000 (nothing listening).
 # The PARENT stops prod before invoking it; this script never stops or starts anything except
@@ -82,9 +90,17 @@ cd "$ROOT" || exit 1
 
 W=bench/fault-va/out/divergence-withinboot-20261203
 ABS_W=/mnt/srcds/Strata/$W
-PIN=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1
+# THE PIN: the engine + helper pair this boot runs, and the engine sha every identity check
+# asserts. PIN_DEFAULT/WANT_SHA_DEFAULT are the constants every existing window used, and they
+# stay the defaults so a no-flag invocation is byte-identical. --pin/--want-sha re-point them
+# together (the S2 rebuild gets a new pin dir and a new engine sha; the pair rule still holds).
+PIN_DEFAULT=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1
+WANT_SHA_DEFAULT=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+PIN=$PIN_DEFAULT
+WANT_SHA=$WANT_SHA_DEFAULT
+PIN_GIVEN=0
+WANT_SHA_GIVEN=0
 EXE=$PIN/rpcw-hip/strata
-WANT_SHA=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
 # the arm config: A1.json unless --arm-config says otherwise. ARM_CONFIG_DEFAULT is the diff
 # basis for the override check, so it is a constant even when the override is used.
 ARM_CONFIG_DEFAULT=bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A1.json
@@ -147,7 +163,7 @@ BASE_R1=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r1
 BASE_R2=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r2
 
 usage(){
-  sed -n '2,67p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,85p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say(){ echo "[$(date -Is)] $*"; }
@@ -179,8 +195,18 @@ while (($#)); do
       AUX_DUMPS=$2; AUX_GIVEN=1; shift 2 ;;
     --aux-dumps=*)
       AUX_DUMPS=${1#*=}; AUX_GIVEN=1; shift ;;
+    --pin)
+      (($# >= 2)) || die "--pin needs a pin directory"
+      PIN=$2; PIN_GIVEN=1; shift 2 ;;
+    --pin=*)
+      PIN=${1#*=}; PIN_GIVEN=1; shift ;;
+    --want-sha)
+      (($# >= 2)) || die "--want-sha needs a 64-character sha256"
+      WANT_SHA=$2; WANT_SHA_GIVEN=1; shift 2 ;;
+    --want-sha=*)
+      WANT_SHA=${1#*=}; WANT_SHA_GIVEN=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) die "unknown argument '$1' (this runner knows --dry-run, --arm-config PATH, --key NAME, --sends N, --aux-dumps on|off|auto and --gate)" ;;
+    *) die "unknown argument '$1' (this runner knows --dry-run, --arm-config PATH, --key NAME, --sends N, --aux-dumps on|off|auto, --pin DIR, --want-sha SHA and --gate)" ;;
   esac
 done
 
@@ -197,6 +223,21 @@ if ((AUX_GIVEN)); then
     *) die "--aux-dumps takes on, off or auto; got '$AUX_DUMPS'" ;;
   esac
 fi
+# ---- --pin/--want-sha: a PIN AND ITS SHA ARE ONE IDENTITY, so they move together. One alone is
+#      a half identity (the old sha against a new engine, or a new sha nobody checked) and is
+#      refused before any check runs. The sha must be 64 lowercase hex, the same shape diag_boot
+#      enforces; a relative DIR is resolved against the repo root, which is the cwd here, so the
+#      boot config's .exe and the diag_boot positional are always absolute.
+if ((PIN_GIVEN != WANT_SHA_GIVEN)); then
+  die "--pin DIR and --want-sha SHA must be given together (a pin without its sha is a half identity)"
+fi
+if ((PIN_GIVEN)); then
+  [[ -n $PIN ]] || die "--pin needs a non-empty directory"
+  [[ $WANT_SHA =~ ^[0-9a-f]{64}$ ]] || die "--want-sha must be 64 lowercase hex characters; got '$WANT_SHA'"
+  case "$PIN" in /*) ;; *) PIN="$ROOT/$PIN" ;; esac
+  PIN=${PIN%/}
+  EXE=$PIN/rpcw-hip/strata
+fi
 
 # ---- --gate: the oracle's gate-leg window (B0/F1/F2 x 2 legs, SIX boots) -------------------
 # It is a different experiment from this runner's (eight identical sends in one boot), so it
@@ -204,6 +245,10 @@ fi
 # so the default invocation is byte-identical; --dry-run is passed through so the six-leg
 # rehearsal is one command.
 if ((GATE)); then
+  # --gate is a different experiment (six boots, its own pin handling). An explicit --pin/--want-sha
+  # here would be silently dropped, so it is refused instead: a flag this path cannot honour is a
+  # caller mistake, never a no-op.
+  ((PIN_GIVEN)) && die "--pin/--want-sha are not used by --gate (its six legs carry their own pin); drop them"
   gate_args=()
   ((DRY)) && gate_args+=(--dry-run)
   # STRATA_GATE_SCRIPT is a TEST SEAM only: the CPU self-test points it at a copy whose quiet
