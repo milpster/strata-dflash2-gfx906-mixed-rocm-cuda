@@ -91,8 +91,12 @@ then T*K u16 weights (`prefill.cpp:5061-5064`); with `LAYERS=-1` there is no rou
 1. **per-stage files first** (`<feat_path>.{stage_lb_}` under W1's fix — the split_at values, so `.0` and `.30` on this window's shape; W2's build verified, erratum 2026-12-04: an earlier draft said `.0`/`.1`). Parse each stage's file alone. A record that
    fails to chain `pos -> pos + T` within its layer, or a file whose last record is short, is a **torn file**: the
    rehearsal fails and nothing else is measured (this is the check that catches a naive suffix-only patch).
-2. **chunk index per layer**: sort each layer's records by `pos`; the 8 chunks of one send are consecutive; send
-   boundaries are where a later chunk's `pos` returns below the previous one within the same layer. Assert exactly
+2. **send segmentation per layer** (erratum 2026-12-04, engine-verified): the engine's `posl[64]` is a running
+   function-static (`prefill.cpp:5060`; `posl[l&63] += T` at `:5078-5079`; reset by nothing — `Prefill::reset()`
+   rebuilds `Impl` but `posl` lives outside it), so `pos` within a layer is MONOTONIC across all sends: a send
+   boundary is NOT a pos regression (the original draft's rule was wrong). Segment per layer by consecutive
+   groups of the `chunks` records in FILE ORDER (stride); `pos -> pos + T` stays solely the torn/gap check of
+   step 1. Assert exactly
    48 layers x 8 chunks x 8 sends records per stage (layers are split 0-29 / 30-47 across stages,
    `DC-DC1-engine.log:72`); a count mismatch is reported, never silently skipped.
 3. **sha per (layer, chunk) per send** over the ids bytes, and separately over the weights bytes (two digests, so

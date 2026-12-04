@@ -788,3 +788,15 @@ ALSO PENDING: the package section 5 step 2 asserts the pos-regression rule - the
 lands an erratum after the repair lands (the text must match the landed parser behavior).
 THE REHEARSAL + WINDOW stay blocked on the operator + this repair round.
 
+
+## THE PACKAGE SECTION-5 STEP-2 ERRATUM (2026-12-04, ~16:5x)
+
+Corrected in place (the oracle's F1 required it): step 2 said send boundaries are where a later chunk's pos
+returns below the previous one within a layer - WRONG. The engine's posl[64] is a running function-static
+(prefill.cpp:5060; posl[l & 63] += T at :5078-5079; reset by nothing - Prefill::reset() rebuilds Impl but posl
+lives outside it), so pos within a layer is MONOTONIC ACROSS ALL SENDS. The corrected procedure: segment per
+layer by consecutive groups of the chunks records in FILE ORDER (stride); pos -> pos + T stays solely the
+torn/gap check of step 1. The erratum is marked in the package line itself; the parent verified the engine
+semantics at the pin before writing it; the W6 repair lane implements exactly this rule (its re-review
+arbitrates the landed parser).
+
