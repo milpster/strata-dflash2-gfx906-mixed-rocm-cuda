@@ -275,3 +275,29 @@ the speed cost routed to operator sign-off, no window scheduled by the agent, no
 REPAIRS go through the SAME design lane; round 2 to the oracle after. The prod window-package lane
 received the package-affecting findings (1,3,4,5,6,13 + the row-1 decision fix) mid-flight.
 
+
+## THE DESIGN-DOC REPAIRS VERIFIED + PUSHED (2026-12-04, ~14:5x)
+
+The design lane repaired candidate-fix-design-2026-12-04.md per the 13 oracle findings (commit
+5814b28dc3, 358->461 lines, +152/-48). PARENT-VERIFIED:
+- THE BLOCKER DECISION POINT (doc :138-151, :427-428): option (b) THE REBUILD WITH THE
+  .{stage_lb_} SUFFIX (mirroring the DUMP_R fix at prefill.cpp:7305-7311) RECOMMENDED - it keeps
+  the measured 2-stage DC shape; the change sits inside the block gated at prefill.cpp:5022 so
+  the DEFAULT PATH STAYS BYTE-IDENTICAL BY CONSTRUCTION; option (c) the 1-send rehearsal is its
+  GATE, not a standalone; option (a) single-stage named with its split-specific cost.
+- THE DECISION-TABLE FIX (doc :208-209): candidate 3 confirms ONLY at the FIRST routed layer;
+  a non-first layer L keeps L-1's expert GEMM (candidate 1) live - consistent internally now.
+- THE 8-SEND RULE (doc :212-218): the honest 2.3% all-agree chance vs 15.3% at 4 sends; the
+  measured 41.7-min window span; the harness budget (the sends flag at run_withinboot_repeat.sh:458,
+  the ids parser) named as window work.
+- THE CONFOUND + THE SCOPE (doc :168, :299, :403): the per-layer cudaStreamSynchronize perturbation
+  named; the atomics-mode cost is WHOLE-PROMPT (per-handle, every prefill GEMM).
+- FINDING-12 ADJUDICATED IN THE LANE'S FAVOR: the oracle said select_prompt_rows is in
+  expert_helper_candidates.cpp; the pin grep says it is at src/core/expert_helper_socket.cpp:214
+  (declared include/strata/core/expert_helper_socket.hpp:65) - the lane cited where it ACTUALLY
+  is; the parent confirmed by git grep at the pin. The lane also self-corrected several
+  off-by-one line refs it had written (:5062-5064, :7305-7311, :7649, :458, :46, gemm.cu:680).
+- SECTION 1's code chain, the experiment order, and the operator-constraint compliance UNCHANGED
+  (the oracle had approved those).
+The repaired doc is committed 5814b28dc3 and PUSHED by the parent; ORACLE ROUND 2 dispatched.
+
