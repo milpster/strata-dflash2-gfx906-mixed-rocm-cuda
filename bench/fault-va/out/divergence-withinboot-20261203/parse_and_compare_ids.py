@@ -286,9 +286,9 @@ def count_report(seg, expected_layers, chunks, sends_n, tag, lines):
     as a retry: per layer a stage must hold either sends_n groups (no retry) or
     sends_n + 1 (the last send retried once), and the extra group must be present
     in EVERY expected layer or in NONE. Anything else - a count outside that pair,
-    a retry in some layers only - is a MISMATCH. The retry is POSITIONAL: it is the
-    trailing group of the layer, because a mid-layer insertion would break the step
-    1 pos chain and already be TORN.
+    a retry in some layers only - is a MISMATCH. The retry is POSITIONAL only by
+    assumption: a mid-file extra group also keeps pos monotonic and also lands in
+    the count window, so the dump cannot tell the two apart - the elog arbitrates.
 
     Composition, exactly: the step 1 chain walk is per-layer file order, so any
     MID-file record loss is a pos gap -> TORN -> exit 2 before counts run. The
@@ -691,7 +691,11 @@ def main(argv=None):
         print("comparison over the first %d groups per layer; the trailing retry group is excluded"
               % args.sends)
     n_sends = args.sends
-    assert n_sends == args.sends, "n_sends must equal --sends (no silent shrink)"
+    # NO ASSERTION HERE (oracle follow-up, nit): `assert n_sends == args.sends` was vacuous - n_sends
+    # was assigned args.sends on the line above, so it could never fire. A stage holding FEWER groups
+    # is already reported as a count MISMATCH above (exit 3); an AssertionError would instead escape
+    # as rc 1, outside the documented 0/2/3/4 set. The declared count stays the authority: a short
+    # stage is COUNTED, never silently absorbed.
     send_counts = {f: max((len(s) for s in seg.values()), default=0) for f, seg in segments.items()}
     short = {f: c for f, c in send_counts.items() if c < n_sends}
     if short:
@@ -773,6 +777,12 @@ def main(argv=None):
     # s1..s7 answers the question the section-4 cone cannot: does the pass that actually replied
     # diverge from the clean sends, and by how much. Without this section the next window would
     # again read a cone that did not produce the reply (2026-12-04, journal f7bd18d66f).
+    #
+    # ATTRIBUTION CROSS-CHECK (oracle follow-up D4): this attribution to the LAST send is
+    # POSITIONAL - the dump alone cannot say WHICH send retried, only that the trailing group is
+    # one extra pass. analyze_withinboot.py names the retried send from the driver counters. IF
+    # THE TWO NAMES DISAGREE THE WINDOW IS VOID: the retry then sat mid-file, which neither tool
+    # can detect on its own. Compare the two before trusting a window.
     retry_split = []
     if retry:
         print("\n== [4b] RETRY PASS (the trailing group of each layer; the pass that produced the reply) ==")
@@ -847,6 +857,10 @@ def main(argv=None):
         print("%-6s %-10s %-6s %s" % ("send", "arm", "body", "reply_sha256"))
         for i, (arm, leg, idx, sha) in enumerate(replies):
             print("s%-5d %-10s %-6s %s" % (i + 1, arm, idx, sha))
+        # ATTRIBUTION CROSS-CHECK (oracle follow-up D4): this NOTE names the LAST send, because the
+        # dump's retry group is POSITIONAL - it cannot say which send retried. analyze_withinboot.py
+        # names the send it saw retry from the driver counters. IF THE TWO NAMES DISAGREE THE WINDOW
+        # IS VOID: the retry then sat mid-file, which neither tool can detect on its own.
         if retry:
             print("NOTE: s%d has 2 passes - the driver's reply sha is the LAST pass's, i.e. the "
                   "RETRY pass, whose ids cone is section [4b]; the section [4] cone above is the "
