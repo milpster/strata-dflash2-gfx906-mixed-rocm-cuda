@@ -1063,3 +1063,14 @@ experiments) was RESUMED in the retained session and is the one active lane. The
 candidate-fix design and the build+validation window stay parked behind it; the agent still
 promotes nothing.
 
+
+## BUILD-LANE READINESS VERIFIED (2026-12-04 13:21, parent, read-only)
+
+The fixer worktree /mnt/srcds/Strata-wt-helper-ipc is on helper-ipc-diet (tip 05c7817339) - the
+lane the engine fix commits will go on (the parent pushes, per the lane rules). The pinned build
+dirs exist in the main checkout (build-906, build-mixed-gpu); the ROCm 6.1.0 userspace
+(/opt/rocm-6.1.0/lib) and the xnack tree (/home/srcds/rocm-gfx906-xnack/lib) are both present -
+the only valid link targets per MACHINE FACTS (/opt/rocm 7.x stays a syntax-check host only).
+Disk: 11G free on /mnt/srcds - workable for the incremental build, tight for a from-scratch one;
+noted as a constraint if the candidate fix touches many TUs.
+
