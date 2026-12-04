@@ -225,3 +225,53 @@ recon: the per-expert FP16 GEMM path). The serve-side and engine-side lanes now 
 emission (engine stderr) -> tee (serve/server.py:1271,1303) -> naming (bench analyzer).
 The prod lane session is DONE; prod continues occupied by the next main-work lane.
 
+
+## THE ORACLE VERDICT ON THE DESIGN DOC: APPROVE-WITH-CHANGES (2026-12-04, ~14:4x; all 13 findings routed)
+
+The oracle reviewed candidate-fix-design-2026-12-04.md: THE CODE CHAIN IS SOUND - every load-bearing
+citation in section 1 re-read at the pin and confirmed (f16_inplace gemm.cu:1324-1336, the f16_io gate
+:1187, prompt_f16 :588-611, the handle site :676, no atomics call anywhere, the #else shim
+cublas_v2.h:42-63, the tuning gates rocblas_tuning.hpp:34/52/72/105, -Werror CMakeLists.txt:421-426,
+the hipblas.h claims :583-590/846-848, -1 selecting no layers prefill.cpp:5031, lm_prepare refusing on
+STRATA_DBG_FEAT :7649-7652, the override reader :5036-5048). The experiment ORDER is right.
+THE FIRST WINDOW AS SPECIFIED IS NOT RUNNABLE AND NOT PARSEABLE - the BLOCKER (finding 1).
+
+PARENT-VERIFIED NEW CLAIMS (the oracle's, checked at the pin / on the box):
+- THE BLOCKER IS REAL: prefill.cpp:5026 is a FUNCTION-STATIC std::FILE* ff (shared by BOTH stage
+  threads on the DC two-stage layer split); each record is THREE UNSYNCHRONIZED fwrites (:5062-5066);
+  no per-stage suffix, no lock. The repo ALREADY FIXED THIS EXACT BUG CLASS for STRATA_PREFILL_DUMP_R
+  (:7303-7311 - one file per stage {dump}.{stage_lb_}, the W6 report section 4). VERIFIED: :5022-5027,
+  :5060-5067, :7303-7311 all read at the pin. "No rebuild" + "two-stage parseable" are INCOMPATIBLE.
+- FINDING 8 CLOSED WITH EVIDENCE: objdump of /opt/rocm-6.1.0/lib/libhipblas.so shows
+  hipblasSetAtomicsMode directly calls rocblas_set_atomics_mode@plt (VERIFIED: 1 hit). Residual kept
+  honest: NOT_ALLOWED only EXCLUDES atomic solutions - no bit-reproducibility guarantee on gfx906; the
+  sha gate decides.
+- FINDING 4 REAL: analyze_withinboot.py:886 --run action=append required=True; the runner hardcodes
+  the driver calls (3 ab9_driver refs); NO feat/DBG_FEAT parser exists. The harness work (a sends
+  flag + an ids parser) must be budgeted IN the window.
+- FINDING 13 REAL: STRATA_ROUTE_STATS is NOT in DC-adapt0-promptcache0.json (jq false - the runner
+  injects it); the runner ALWAYS injects the ~5 GB logits dump - the ids window does not need it.
+
+THE 13 FINDINGS ROUTED: (1) BLOCKER the first-window rewrite (single-stage vs rebuild-for-suffix/mutex
+vs a 1-send rehearsal - an explicit options decision); (2) HIGH the decision-table fix (a differing
+chunk-1 layer L LOCALIZES THE ENTRY LAYER; candidate 3 only if L is the FIRST routed layer; else
+L-1's expert GEMM stays live); (3) HIGH 8 sends not 4 (P(all agree) 15.3% vs 2.3%; the measured
+window-progress 41.7 min makes 8 the right trade; the counters return as a free primary detector);
+(4) HIGH the harness budget; (5) MEDIUM the keys go in a DERIVED ARM CONFIG (the runner env-leak
+check), not shell env; (6) MEDIUM the per-layer cudaStreamSynchronize (:5054) perturbation named a
+confound (a null under the dump is weaker; a positive stands); (7) MEDIUM hipblasSetAtomicsMode is
+PER-HANDLE and the handle serves EVERY prefill GEMM (router bf16_proj, dense projections, attention)
+- the speed cost is WHOLE-PROMPT, the A/B measures the whole prompt; (8) MEDIUM the forwarding item
+closed (objdump), the honest residual kept; (9) LOW the BF16X2 reason fixed (bf16x2_mode returns
+f16_io ? 0 : v; STRATA_PREFILL_BF16X2 unset in DC -> stays off; the F16=0 arm stays valid within-arm);
+(10) LOW the tuner claim reworded (tools/hip/tune_rocblas.cpp IS in the tree; absent is the compiled
+target + STRATA_ROCBLAS_AVAILABLE - not in the shipped BINARY); (11) LOW the gemm.cu:747 test-path
+handle is the parity tools' - pinning atomics there moves their cuBLAS reference bits; leave alone or
+state the implication; (12) LOW the citation fixes (expert_helper_socket.cpp is src/core/ not
+src/prefill/; select_prompt_rows is in expert_helper_candidates.cpp; the finish() lines check out);
+(13) LOW the runner-injection facts.
+OPERATOR CONSTRAINTS: the oracle held them all - env-gated fixes, the default path byte-identical,
+the speed cost routed to operator sign-off, no window scheduled by the agent, nothing promoted.
+REPAIRS go through the SAME design lane; round 2 to the oracle after. The prod window-package lane
+received the package-affecting findings (1,3,4,5,6,13 + the row-1 decision fix) mid-flight.
+
