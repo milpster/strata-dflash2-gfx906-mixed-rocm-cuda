@@ -346,3 +346,33 @@ REPAIRS round 2 go to the SAME design lane; oracle round 3 after. The prod windo
 receives the package-affecting deltas (the new pin sha + harness re-point + the within-boot
 comparability caveat; the build->rehearsal->window ordering).
 
+
+## THE ROUND-2 REPAIRS VERIFIED + PUSHED (2026-12-04, ~15:2x)
+
+The design lane applied all six oracle round-2 findings (commit 8d92920bc6, 481->501 lines,
++70/-30; none blocked or applied differently). PARENT-VERIFIED at the repaired doc's lines:
+- THE S2-MUST-ACTUALLY-CHANGE BLOCK (doc :153-157): a suffix alone is NOT the fix - the file
+  object is a function-static (prefill.cpp:5025), initialized once by whichever stage thread
+  wins; the real fix is per-stage storage (a member or a map keyed by stage_lb_, opened on first
+  use per stage); the layer-offset array may stay static; the pos chain requirement named (:220).
+- THE EXPLICIT ORDERING (doc :161-164): RECOMMENDATION S2, ordered BUILD -> 1-send rehearsal ON
+  THE REBUILT BINARY -> the 8-send window; a rehearsal BEFORE the rebuild (S3) is the NEGATIVE
+  CONTROL that proves the blocker exists, not a step in the sequence; the post-build rehearsal
+  checks parseability + the pos chain.
+- THE ENGINE-IDENTITY STATEMENT (doc :171-175, :465-469, :489): a rebuild produces a NEW PIN SHA;
+  the runner refuses any other engine (PIN/WANT_SHA constants, run_withinboot_repeat.sh:71-73,
+  the pre-boot check dies on mismatch); the harness must be re-pointed (in the cost table :243,
+  :456); the ids window then runs a DIFFERENT ENGINE from DC-DC1 - counters/shas comparable
+  WITHIN THAT BOOT ONLY, never against DC.
+- THE OPTION RENAME (doc :149-151, :456-457): S1 single-stage / S2 rebuild / S3 rehearsal -
+  de-collided from the section-2 experiment arms.
+- THE GEMM::INIT RELABEL (doc :89, :329): NOT test-only - it is the Qwen3.6 engine's prompt GEMM
+  handle (gemm.cu:744, create at :747, called by src/qwen35/q36_engine.cu:1410); left unpinned
+  (still right for this box - the served family takes init_external), the q36 prompt path named
+  KNOWINGLY atomics-allowed and out of scope.
+- THE FLUSH + THE TRUNCATED TAIL (doc :223-225): the hook never flushes/closes - a short final
+  record can be lost when the window stops; S2's rebuild is the natural place for a flush at
+  chunk exit; until then the parser tolerates a truncated tail. The dangling s0/s4 refs fixed.
+Round-1 approved content untouched. The repaired doc committed 8d92920bc6 and PUSHED by the
+parent; ORACLE ROUND 3 dispatched on the same oracle session.
+
