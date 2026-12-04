@@ -8,10 +8,98 @@ FX=$REPO/bench/fault-va/out/live-racedraw-20261204/synthetic-ids-tests
 PARSER=$W/parse_and_compare_ids.py
 fails=0
 
+# ---- D3: THE VALIDATION DUMP PASS CHECK (oracle follow-up, 2026-12-05) -----------------------
+# The oracle's point: rc alone proves nothing, because the analyzer's main() ends with return 0
+# whatever it finds - the VERDICT lives only in its printed lines. So the pass check for a coming
+# window asserts on TEXT: the parser must print rc 0 and ZERO "retry pass (recognized)" lines, and
+# the analyzer must print "PASS SIGNAL: no retry".
+#
+# THIS IS NOT THE RACEIDS1W EVIDENCE DUMP. That window HAS exactly one recognized retry (the
+# section below asserts it), so a "zero retries" assertion cannot apply to it - it is the RACEIDS2
+# VALIDATION window's check. The RACEIDS1W section is unchanged and still asserts its one retry.
+#
+# Defaults point at the RACEIDS2 artifacts; --validation-* overrides them. While the window has
+# not booted the section SKIPs (never fails), so this gate stays green before the boot.
+ONLY_VALIDATION=0
+VD_DUMP=/home/srcds/strata-window-dumps/RACEIDS2-feat.bin
+VD_ELOG=$W/logs/RACEIDS2-engine.log
+VD_RECORDS=$W/records/RACEIDS2
+VD_SENDS=8
+VD_TOPK=10
+while (( $# )); do
+  case $1 in
+    --only-validation)   ONLY_VALIDATION=1; shift ;;
+    --validation-dump)   VD_DUMP=$2; shift 2 ;;
+    --validation-elog)   VD_ELOG=$2; shift 2 ;;
+    --validation-records) VD_RECORDS=$2; shift 2 ;;
+    --validation-sends)  VD_SENDS=$2; shift 2 ;;
+    --validation-topk)   VD_TOPK=$2; shift 2 ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+
 check_rc() {  # name expected actual
   if [[ $2 == "$3" ]]; then printf 'PASS  %-34s rc=%s (expected %s)\n' "$1" "$3" "$2"
   else printf 'FAIL  %-34s rc=%s (expected %s)\n' "$1" "$3" "$2"; fails=$((fails+1)); fi
 }
+
+check_eq() {  # name expected actual
+  if [[ $2 == "$3" ]]; then printf 'PASS  %-34s %s (expected %s)\n' "$1" "$3" "$2"
+  else printf 'FAIL  %-34s %s (expected %s)\n' "$1" "$3" "$2"; fails=$((fails+1)); fi
+}
+
+# The dump may be a single file OR the stage siblings "<dump>.0", "<dump>.30" (the engine writes
+# one file per layer-split stage and the parser discovers them by glob, so the bare path is often
+# absent on disk). Check both, or the gate would SKIP a dump that is really there.
+dump_present() {  # base-path
+  [[ -f $1 ]] && return 0
+  local s
+  for s in "$1".*; do [[ -f $s ]] && return 0; done
+  return 1
+}
+
+run_validation_gate() {
+  echo
+  echo '== VALIDATION dump: the pass check (rc alone proves nothing - the analyzer exits 0 always) =='
+  if ! dump_present "$VD_DUMP"; then
+    printf 'SKIP  %-34s no dump at %s (nor %s.*; the window has not booted yet)\n' 'validation dump' "$VD_DUMP" "$VD_DUMP"
+    return 0
+  fi
+  local parse_args=(--sends "$VD_SENDS" --topk "$VD_TOPK")
+  [[ -d $VD_RECORDS ]] && parse_args+=(--records "$VD_RECORDS")
+  python3 "$PARSER" "$VD_DUMP" "${parse_args[@]}" >/tmp/opencode/v_validation_parse.txt 2>&1
+  check_rc 'validation dump parse' 0 $?
+  local n_retry
+  n_retry=$(grep -c 'retry pass (recognized)' /tmp/opencode/v_validation_parse.txt || true)
+  check_eq 'validation retry passes' 0 "$n_retry"
+
+  local run_args=() d
+  for d in "$VD_RECORDS"/run*; do [[ -d $d ]] && run_args+=(--run "$d"); done
+  if (( ${#run_args[@]} == 0 )); then
+    printf 'SKIP  %-34s no %s/run* dirs\n' 'validation analyzer' "$VD_RECORDS"
+    return 0
+  fi
+  if [[ ! -f $VD_ELOG ]]; then
+    printf 'SKIP  %-34s no elog at %s\n' 'validation analyzer' "$VD_ELOG"
+    return 0
+  fi
+  python3 "$W/analyze_withinboot.py" --elog "$VD_ELOG" "${run_args[@]}" --aux-off \
+    >/tmp/opencode/v_validation_analysis.txt 2>&1
+  check_rc 'validation analyzer' 0 $?
+  if grep -q 'PASS SIGNAL: no retry' /tmp/opencode/v_validation_analysis.txt; then
+    printf 'PASS  %-34s %s\n' 'validation pass signal' "PASS SIGNAL: no retry present"
+  else
+    printf 'FAIL  %-34s %s\n' 'validation pass signal' "PASS SIGNAL: no retry ABSENT"
+    fails=$((fails+1))
+  fi
+}
+
+if (( ONLY_VALIDATION )); then
+  run_validation_gate
+  echo
+  echo "TOTAL FAILURES: $fails"
+  exit $(( fails > 0 ))
+fi
 
 echo '== syntax'
 python3 -m py_compile "$PARSER"; check_rc 'py_compile parser' 0 $?
@@ -70,6 +158,13 @@ python3 "$W/analyze_withinboot.py" --elog "$W/logs/RACEIDS1W-engine.log" \
   --run "$W/records/RACEIDS1W/run3" --run "$W/records/RACEIDS1W/run4" \
   --aux-off >/tmp/opencode/v_analysis.txt 2>&1
 check_rc 'analyzer real window' 0 $?
+# D2 requires both cause lines to be printed ALWAYS: the retry count and the decode count are
+# different questions and the window must never show one without the other. Asserted on TEXT,
+# because the analyzer exits 0 whatever it finds (D3's own point).
+grep -q '^RETRY COUNT ' /tmp/opencode/v_analysis.txt && rc=0 || rc=1
+check_rc 'analyzer prints RETRY COUNT' 0 $rc
+grep -q '^DECODE NON-FINITE ' /tmp/opencode/v_analysis.txt && rc=0 || rc=1
+check_rc 'analyzer prints DECODE NON-FINITE' 0 $rc
 
 echo
 echo '== the analyzer unit tests'
@@ -82,6 +177,10 @@ cfg=$(sha256sum "$W/configs/RACEIDS1.json" | cut -d' ' -f1)
 if [[ $cfg == be77f2657a50669d8ea23ca4e9db6366872eb91ca22463510e0408936c86ae6a ]]; then
   printf 'PASS  %-34s %s\n' 'arm config sha256' "$cfg"
 else printf 'FAIL  %-34s %s\n' 'arm config sha256' "$cfg"; fails=$((fails+1)); fi
+
+# D3: the VALIDATION dump pass check. SKIPs while the window has not booted; the RACEIDS1W
+# sections above are unchanged and still assert their one recognized retry.
+run_validation_gate
 
 echo
 echo "TOTAL FAILURES: $fails"
