@@ -37,3 +37,24 @@ The clean cold race sampling needs the DC-style dedicated boot (--prompt-cache 0
 STRATA_ROUTE_STATS=1) - a PROD-DOWN WINDOW, the operator's decision alone. Until then the recon
 agent stays the one prod-riding lane; the parent runs NO further sends against :8009.
 
+
+## MODEL-ROUTING CORRECTED + THE PROD LANE PROPERLY OCCUPIED (2026-12-04, ~13:5x, the operator)
+
+The operator corrected a repeated parent error: SURPLUS AND DEEPSEEK RUN REMOTE - they do NOT
+ride prod. Consequences, now on record:
+- The recon lane (surplus/deepseek-v4.1-flash#high) is a REMOTE lane; every earlier claim of
+  the recon "riding prod" was WRONG, and the small 64-token requests in the engine log were
+  WRONGLY attributed to it (their origin is not the recon; no attribution without evidence).
+- The one-subagent-on-prod slot was EMPTY, not occupied.
+- The PROD lane in opencode is the llamacpp provider (llamacpp/swift-1.5-iq3_xxs,
+  llamacpp/ud-iq3_xxs - the swift-1.5 the :8009 health reports). Dispatched on it:
+  ses_dbee9e6a3ffeoSSKrFZWBgxR2N, an explorer running the serve/-LAYER COUNTER TRACE - a main-work
+  slice disjoint from the remote recon's C++-engine scope (where the counter lines are emitted
+  from serve/, the engine->serve/ handoff, whether serve/ itself can interleave identical
+  requests, which layer produces the DC dump line shape). Its report file is
+  out/live-racedraw-20261204/prod-lane-serve-counter-trace-2026-12-04.md and it appends after
+  EVERY step (the prod lane is content-unusable - the on-disk file is the deliverable, so the
+  value survives a no-content wake).
+Current lanes: the remote recon (C++ side) + the prod lane (serve/ side), disjoint scopes; the
+parent sends nothing further to :8009; the candidate-fix design stays parked on the recon's wake.
+
