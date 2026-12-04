@@ -754,3 +754,42 @@ promotion by the agent.
    request-level tps as before, decidable against the noise floor. This window runs AFTER
    the double-cold; the agent promotes nothing, as standing.
 
+
+## THE DOUBLE-COLD MEASUREMENT RAN - THE SOURCE ACTS PER PREFILL (a7d40e0d7e)
+
+One boot, 8 cold sends (the runner's full DIV sequence under --prompt-cache 0), pin 28c31860,
+static-placement F2 arm (A1 + adapt-every 0 + prompt-cache 0, config sha 8310ebb0), 00:28-01:10,
+prod stopped -> restored + verified (health 200, engine 6e2b48f4, real completion ok). Confound:
+server restarts interrupted only the parent's monitoring loops - the nohup'd runner was untouched
+(verified alive after both).
+
+D1 CONFIRMED: every send's prompt line is reused=0 read=119919 - all 8 are true cold prefills.
+D2 both halves measured (prefill counters AND completion sha). D3 static-placement boot. D4 helper
+log captured (fill 3599 slots, 6.70 GiB; identity block in the run log).
+
+VERDICT per the oracle's outcome table: cold prefills INSIDE ONE BOOT DISAGREE ->
+the source ACTS PER PREFILL (a race in the prefill path; a runtime fix could in principle remove
+it), NOT fixed at load (load/fill/helper/page-cache would make ALL sends identical).
+
+The disagreement is INTERMITTENT with structure:
+- shas: bf97972348ad748f x5 (sends 1,2,3,6,7), c814f46b (send 4), d0d31761 (send 5),
+  b6d9c861 (send 8) - 4 distinct in 8 cold sends.
+- prefill counters (request-0 pass-0, 16 keys each): s1-vs-s2, s1-vs-s3, s6-vs-s7 IDENTICAL
+  (0 differing keys); s1-vs-s4 14 keys, first at chunk 2 gpu 0 (groups_gu/dn 8408->8411,
+  ngx_gu/dn); s5-vs-s8/s6-vs-s8/s7-vs-s8 13-14 keys; s5-vs-s7 11 keys.
+- the diverging sends also differ in completion length (496 tokens on the identical five vs
+  513+146-wrap on send 4, 482 on send 5, 527 on send 8); send 4 is the anomalous one (wall 526s,
+  a thinking wrap-up re-read).
+- the counter signature is the per-(chunk,gpu) groups_gu/groups_dn/ngx_gu/ngx_dn split counts -
+  the prefill's expert group split itself wobbles.
+
+CONSEQUENCE: the within-boot and cross-boot drift are the SAME axis - a per-prefill race - not
+a boot-level branch. The gate window's F1 (tier on, no swaps) was byte-identical WITHIN pairs of
+identical sends because its 2-send legs sampled the race 2x; the DIV window's 8-send legs sampled
+it 8x. Cross-boot sha inequality is the same race re-sampled per cold prefill (each leg's cold
+send is one draw). The cross-boot "attractor set" reading and the B4 consequence stand unchanged.
+
+NEXT: the report (writer lane) + oracle review; then the n=4 gate window (the operator's choice)
+- which the race verdict re-frames: the gate's sha clause is unsatisfiable cross-boot BY THE RACE,
+so the n=4 window's within-arm repeat shas are themselves the race-frequency measurement.
+
