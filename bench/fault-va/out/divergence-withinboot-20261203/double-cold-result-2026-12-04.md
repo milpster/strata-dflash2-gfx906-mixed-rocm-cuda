@@ -1,8 +1,11 @@
 # Double-cold result - the same-boot separating measurement, DC-DC1 (2026-12-04 00:28-01:10)
 
 Scope: the measurement the noise report proposed and three reviews kept open - two (here, eight) cold
-prefills of the SAME prompt INSIDE ONE BOOT, with MMQ prefill counters and completion shas both
-recorded. Read-only over the artifacts; documents only.
+prefills of the SAME prompt INSIDE ONE BOOT, with expert-group split counters and completion shas
+both recorded. The counters are the FP16 expert-group path: MMQ is frozen OFF in this pin and set to
+0 in both the arm and boot configs (s1). Read-only over the artifacts; documents only.
+
+Revised against oracle-review-double-cold-result-2026-12-04.md (commit 5cf6d9a9aa, R1-R10).
 
 **Verdict in one line: the cold prefills inside one boot DISAGREE - 4 distinct replies in 8 cold
 sends, and the prefill counters differ in exactly the pairs whose replies differ. The source ACTS
@@ -28,6 +31,9 @@ PER PREFILL: a race in the prefill path, not state fixed at load.**
 | prod | stopped before, restored + verified after: health 200, engine 6e2b48f4, real completion ok | JOURNAL-2026-12-03-withinboot-window-setup.md, "THE DOUBLE-COLD MEASUREMENT RAN" entry |
 | cache | /home/srcds/strata-window-caches/DC-DC1, cleared before the boot; dump to /home, 102 GB free | DC-DC1-run.log (cache/dump/free-space lines) |
 | static placement confirmed | every decode-timing line reads "adapt wait 0.00 ... 0.0 swaps/window"; engine warns "conversation caching is disabled by --prompt-cache 0" | logs/DC-DC1-engine.log:156, 211, 265, 319, 373, 427, 481, 535, 589; :9 |
+| MMQ | frozen OFF in the pin (tools/mixed_gpu/golden/rpcw-hip.cmake:164) and set to 0 in both configs; the env var is the runtime switch, so this boot ran the FP16 expert-group path | configs/DC-adapt0-promptcache0.json:105; configs/DC-DC1.json:105; oracle review s7 item 4 |
+| unrecorded but non-neutral env | `STRATA_ROUTE_STATS=1` in the boot config but NOT in the arm config; read at src/core/verify.cpp:1148, gated at :2272, printed in the bench-only block src/program/generate.cpp:25193. An extra per-window GPU kernel ran in this boot and in the DIV boots, and not in the six gate legs | configs/DC-DC1.json:124; configs/DC-adapt0-promptcache0.json (absent); oracle review s7 item 5 |
+| env-leak warning | DC-DC1-run.log:16-17 lists STRATA_DEV_TREE / STRATA_DFLASH2_DIR / STRATA_HELPER_WT / STRATA_PROD_TREE / STRATA_ROCM_ROOT as present in the shell but not the config. Zero reads found in src, include, metal, sycl - inert for values, but unrecorded state (L4) | logs/DC-DC1-run.log:16-17; grep over src/ include/ metal/ sycl/ |
 
 Confounds: two opencode host restarts interrupted only the parent's monitoring loops. The runner ran
 under nohup and survived both; the parent verified it alive after each (JOURNAL, same entry). No
@@ -46,7 +52,7 @@ The four requirements are the oracle's (oracle-review-gate-result-2026-12-03.md 
 | D1 | name the bypass, so both sends are true cold prefills | `--prompt-cache 0` in the arm config (the oracle's named alternative to `--conversation-cache-slots 0`). Every send's prompt line reads **reused=0 read=119919**: 8 of 8 true cold prefills. The analysis's own note reads "cold sends with request-0 pass-0 counters: 8 of 8; warm sends without: 0 of 0" | configs/DC-adapt0-promptcache0.json (.args); DC-DC1-analysis.txt, prompt-lines table and notes; DC-DC1-engine.log:9 |
 | D2 | measure BOTH halves (counters and completion) | counters: all 8 sends print a request-0 pass-0 set (16 keys each). completion: a sha per send, 4 distinct. Both are compared, and the counter grouping and the sha grouping agree on all 28 pairs (s4) | DC-DC1-analysis.txt, requests table + prompt lines + counter comparison + response shas |
 | D3 | host it in a static-placement boot (F1/F2, never B0) | `--adapt-every 0`; "0.0 swaps/window" and "adapt wait 0.00" on every decode-timing line | DC-DC1-engine.log:156-589 |
-| D4 | capture the helper | helper sha, live-match, log path and the three fill lines are all in the identity block of the run log | DC-DC1-run.log (identity block) |
+| D4 | capture the helper | helper sha, live-match, log path and the three fill lines are in the identity block. The hlog slice itself is empty because the driver's offset was stale (1310/1310), but the engine's own per-send helper counters are complete: `helper=reqs=... timeouts=0 fallbacks=0` on all eight prompt lines plus the wrap, summing to the helper log's own "40988 windows served" | DC-DC1-run.log (identity block); DC-DC1-engine.log:158, 213, 267, 321, 375, 429, 483, 537, 591; helper log tail; oracle review s5 |
 
 One D1 detail worth keeping: the bypass covers the wrap-up read too. Send 4's second prompt line is
 `total=120449 reused=0 read=120449` - a full cold re-read, not a cache hit
@@ -75,15 +81,30 @@ Send 4 is anomalous and is the one row that is not a plain cold send. Its wall i
 a 253.5-272.3 s band, and its elog window is 65124..99119 - about twice the others. It produced two
 prompt lines: the cold 119919-token prefill (513 generated) and a thinking wrap-up re-read of 120449
 tokens (146 generated). That wrap is why it carries 16 wrap-request keys (16w) in addition to its
-request-0 pass-0 set. The wrap counters are reported, never compared against a cold send's pass 0
-(DC-DC1-analysis.txt, requests and prompt lines; the wrap section is empty because only one send has
-a wrap).
+request-0 pass-0 set. Its 525.984 s wall and doubled elog window are consistent with two cold
+prefills, so its counter set is one sample of a different object (L7). The wrap counters are
+reported, never compared against a cold send's pass 0 (DC-DC1-analysis.txt, requests and prompt
+lines; the wrap section is empty because only one send has a wrap).
 
 The first-token logits corroborate the sha grouping exactly. Nine first-logits dumps exist (the
 ninth is send 4's wrap). The five sends whose reply is bf97972 all dump sha **db9b5dd77462b7cd**;
 send 4 dumps 8d5349263e294e9f, send 5 c09dc0d5ae89b72f, send 8 3ddb30ddcab0628b
 (DC-DC1-analysis.txt, first-logits dumps and pairwise table). So the divergence is already present in
-the first window's forward pass of the diverging sends, exactly as in the DIV window.
+the first window's forward pass of the diverging sends.
+
+**The wrap is the sharpest single datum in the window.** Its own first-logits dump is bf79561818114c02,
+and its argmax is **40** against **760** for every cold first window: ARGMAX DIFFERS on all eight
+wrap-vs-cold pairs, five of them against group A's windows (.0-.4, .1-.4, .2-.4, .4-.6, .4-.7) and
+three more against .3, .5 and .8. A second cold prefill of the same request service flipping the
+argmax outright shows how far the per-prefill state can move in one boot
+(DC-DC1-analysis.txt, first-logits dumps and pairwise table).
+
+On the DIV control: the earlier version of this section cited the DIV window without naming which
+boot, and that was too loose. DIV-A1-AD0 returned
+**8/8 identical** first logits (sha 8b2eb9b4) and 1 distinct reply; only DIV-A1-LG showed the
+distinct-per-send pattern (8 distinct replies, 10 dumps). The DIV window cited for the 10-distinct
+behaviour is LG, and AD0 is its contrasting control
+(logs/DIV-A1-LG-analysis.txt:91-101; logs/DIV-A1-AD0-analysis.txt:82-90; oracle review s7 item 1).
 
 ## 4. The counter comparisons
 
@@ -99,9 +120,17 @@ the first window's forward pass of the diverging sends, exactly as in the DIV wi
 | 5 vs {6,7}: s5-s6, s5-s7 | 2 | 11 | chunk 3 gpu 1 |
 | s5-s8, s6-s8, s7-s8 | 3 | 14, 13, 13 | chunk 2 gpu 0 |
 
-Counter equality and reply equality agree on all 28 pairs. The 10 identical pairs are exactly the
-pairs inside the group {1,2,3,6,7}; every pair that crosses into {4}, {5} or {8} differs. That is
-10 pairs identical / 18 differing, matching the sha grouping without exception.
+**These 28 pairs are not 28 independent tests.** Group A has five copies, so the 10 identical pairs
+are C(5,2) comparisons of one reply, and "18 of 28 pairs differ" describes the pair set, not 18
+independent trials. What the counters establish is a **group-level** statement: every copy of A
+agrees with every other copy, and no copy agrees with a send outside A. The counter grouping and the
+sha grouping agree on all 28 pairs without exception.
+
+**Chunk shapes are identical across all eight sends.** There is no `chunk shape` row anywhere inside
+the 28-pair block; the only two such rows in the analysis file are in the A1-r2 baseline block
+(tokens 5230 vs 5226). So this is a routing-count difference on identical token sets, and the
+chunk-composition confound that muddied the A1-r2 baseline is absent here
+(DC-DC1-analysis.txt, 28-pair block vs baseline block; oracle review s2 item 2).
 
 The signature is the per-(chunk,gpu) expert group split. Four counts move together and in the same
 direction - `groups_gu`, `groups_dn`, `ngx_gu`, `ngx_dn` - so the prefill's expert group split
@@ -137,13 +166,15 @@ verbatim:
 | two cold prefills agree | the source is fixed before any request (load, fill, page cache, helper) - the fix is in the load path, and no serving-side knob can remove it |
 
 **The data selects the first row.** Eight cold prefills of one prompt inside one boot produce 4
-distinct completions and 18 of 28 pairs with differing prefill counters. The second row is excluded
-by construction: the load, the helper fill (3599 slots, once, before the first send) and the helper
-process are boot-level and identical for all eight sends, so no fixed pre-request state can produce
-four different replies from one prompt. Page-cache state is the one candidate that is not pinned
-per send (L4); it too would be a per-prefill variable, so it cannot move the verdict to the second
-row - it is a competing account of *which* per-prefill input varies, not of *whether* the source
-acts per prefill.
+distinct completions and a counter grouping that matches the sha grouping group-for-group. The second
+row is excluded on **load and fill**: the load and the helper fill (3599 slots, once, before the
+first send) are boot-level and identical for all eight sends, so no fixed load-or-fill state can
+produce four different replies from one prompt. The engine's per-send helper counters also account
+for every helper window with zero timeouts and zero fallbacks (L3), so helper-request variability is
+not supported either; helper-internal state between requests remains unmeasured. Page-cache state is
+the one candidate not pinned per send (L4) - it too would be a per-prefill variable, so it cannot
+move the verdict to the second row; it is a competing account of *which* per-prefill input varies,
+not of *whether* the source acts per prefill.
 
 So the source **acts per prefill**. It is a race in the prefill path, and a runtime fix could in
 principle remove it. Which component inside prefill is the next question, not this report's claim.
@@ -169,48 +200,62 @@ structure is a description, not a rate law.
 
 The diverging sends also differ in completion length: 496 tokens on all five identical sends, against
 513 + 146 wrap, 482 and 527 on the three that diverge. The first committed-id split lands at spec
-round 20 (send 4), round 8 (send 5) and round 29 (send 8) - the same rounds the DIV window saw
-(DC-DC1-analysis.txt, spec trace). So a prefill-level difference surfaces as a decode-level
-difference at the same near-tie positions.
+round 20 (send 4), round 8 (send 5) and round 29 (send 8) - **recurring round numbers, not
+near-ties.** Those are the same round numbers the DIV window split at, but at different sends, and
+every one of the three sits above the 0.48 near-tie ceiling (margins as printed by the G4 block:
+0.7748 / 2.3952 / 0.6898). The round numbers come from the aligned spec trace and the margins from
+the G4 block, whose record indexing is off by two (L6); the offset shifts which record is read, not
+whether the printed margin clears 0.48. So the split is not margin-driven: a
+prefill-level difference surfaces as a decode-level difference at rounds where the margin is large
+(DC-DC1-analysis.txt, spec trace and G4 read; oracle review s7 item 2).
 
 ## 7. The consequence
 
-The within-boot drift and the cross-boot drift are the same axis: a per-prefill race, re-sampled
-every time the engine prefills.
+Per-prefill variation inside one boot is now measured. It is **sufficient** to explain the cross-boot
+inequality. It is not shown to be the only source, and the report no longer claims it is.
 
-1. **Within a boot this is now measured, not inferred.** Eight draws inside one process give 4
-   outcomes (s5, s6 above). Nothing boots between them.
-2. **A boot-level branch is no longer needed to explain the drift.** The earlier caution - that a
-   per-boot source "not requiring adapt events" might exist (oracle-review-gate-result s6, B1/B2) -
-   was untested. It is now testable and it is not needed: per-prefill variation inside one boot
-   already produces exactly the between-send sha inequality that was attributed to boots.
-3. **Cross-boot sha inequality is the same race re-sampled.** Each leg's cold send is one draw from
-   this distribution. Two tier-off boots make the point directly: the two-boot window's boot 2 gave
-   the single reply 2c7ecaac, and this boot gives bf97972 - both tier-off, this arm adding
-   `--prompt-cache 0` on top, different cold reply (window-result-twoboot-2026-12-03.md s2.1;
-   DC-DC1-analysis.txt). B4 of the oracle's
-   review therefore stands and is strengthened: cross-boot sha equality is **unsatisfiable** by any
-   arm on this mechanism, because equality is not a property any arm can hold across draws.
-4. **The gate window's byte-identical F1 legs were 2-draw samples.** A 2-send leg that came back
-   identical was two draws landing in the same basin, not evidence of determinism. The DIV window's
-   8-send legs sampled the same distribution 8 times.
+1. **Within a boot this is measured, not inferred.** Eight draws inside one process give 4 outcomes
+   (s6). Nothing boots between them.
+2. **Per-prefill variation is sufficient, not exclusive.** A boot-level source "not requiring adapt
+   events" (oracle-review-gate-result s6, B1/B2) is not *needed* to explain the between-boot sha
+   inequality, because per-prefill variation already produces inequality between sends inside one
+   boot. It is not *excluded* either: a boot-level source and a per-prefill source can coexist, and
+   this run does not measure boot-level variation.
+3. **A single cross-boot sha pair carries no information about the mechanism.** With p =
+   (5,1,1,1)/8, two independent draws land equal with probability sum(p^2) = 28/64 = **0.4375**, so
+   cross-boot equality is expected in ~44% of pairs - unremarkable. It is also observed: B0's cold
+   reply 0ea5d1a6 came back in 3 of 4 boots of the 12-04 re-run (B0-L1/L3/L4; B0-L2 gave ee4cebc0),
+   and in the 12-03 n=2 legs F1-L1 and F2-L2 both returned 2c7ecaac (the F1-L1 figure is from commit
+   7fcf722a4a - its working-tree record now holds 12-04 data, s9). Equality and inequality are both
+   expected, so neither supports nor refutes a per-boot source. The two-boot pair
+   (2c7ecaac vs this boot's bf97972) is not usable evidence either: it differs by an arm argument
+   (`--prompt-cache 0`) as well as by a draw.
+4. **The gate legs are one cold draw each.** Each F1/F2 leg's second send is a 5-token warm cache
+   read (F1-L1: "0 reused + 119919 read", then "119914 reused + 5 read"), so a two-send leg
+   contributes one cold prefill, not two. A leg whose two sends agree is one draw, not evidence of
+   determinism; with equality at ~44% per pair, agreement is the common case.
 
-What this report does NOT localize: which component inside prefill races. The measured signature is
-the per-(chunk,gpu) group-split counts (s4), i.e. the split of routed rows into expert groups, which
-puts the next question at the group-split step rather than at the router's selection (the router
-kernel is deterministic given its input - oracle-redesign-window-knob-2026-12-03.md s2.2). That is
-the fix-path question if a fix is pursued.
+What this report does **not** localize: which component inside prefill races. The measured signature
+is the per-(chunk,gpu) group-split count, and chunk shapes are identical across all eight sends
+(s4). The router kernel is deterministic given its input (oracle-redesign-window-knob-2026-12-03.md
+s2.2: exact fmax tree, one serial ascending double sum on lane 0, total-order argmax with
+lowest-index ties, no atomics and no order-dependent reduction). A deterministic function of an
+identical input cannot return a differing group count, so the differing `groups_*`/`ngx_*` counts
+imply the routed ids differed, and **the next question is upstream of the router's input** - the
+activation, or its quantisation, that feeds the router - not the group-split step. That is a
+hypothesis from identical chunk shapes plus router determinism, not a measurement, and it is what s9
+asks for next.
 
 ## 8. Limits
 
 | # | limit | consequence |
 |---|---|---|
-| L1 | one boot, one arm | the race is demonstrated inside one boot on the F2 static-placement arm. Its behaviour under B0's adaptive tier is not measured here and is inferred from the DIV/boot-2 evidence |
+| L1 | one boot, one arm | the race is demonstrated inside one boot on the F2 static-placement arm. Its behaviour under B0's adaptive tier is not measured here |
 | L2 | n=8 cold sends | 3/8 has a 95% interval of 13.7%-69.4%. Treat it as an existence proof with a rough frequency, not a rate |
-| L3 | the helper is captured at fill only | the identity block and fill lines are recorded, and hlog_start == hlog_end in the records, so per-send helper activity is NOT exonerated; only the fill state is. A per-request helper race is not excluded by this run |
-| L4 | page-cache state is uncontrolled | no artifact pins the page-cache state per send. The cold prefills read the same files eight times, which changes cache warmth between send 1 and send 8 |
+| L3 | the helper's per-request activity is accounted for at the engine, not in the helper log | the hlog slice is empty because the driver's offset was stale (hlog_start == hlog_end == 1310 in all 8 records), not because the helper was idle. The engine's per-send counters are complete: 4996x5 + 4105 + 4856 + 5600 + wrap 1447 = **40988**, equal to the helper log's own "40988 windows served", with **timeouts=0 fallbacks=0** on all nine lines, and they track the sha grouping exactly (all five identical sends carry 4996 / 31290 / 320409600). A helper-request race is therefore not supported; helper-internal state *between* requests remains unmeasured |
+| L4 | unrecorded state is not fully pinned | page-cache state is uncontrolled - the cold prefills read the same files eight times, so warmth changes between send 1 and send 8. `STRATA_ROUTE_STATS=1` ran an extra per-window GPU kernel in this boot and in the DIV boots, and not in the gate legs. Five env-leak vars (STRATA_DEV_TREE, STRATA_DFLASH2_DIR, STRATA_HELPER_WT, STRATA_PROD_TREE, STRATA_ROCM_ROOT) reached the engine with zero reads found in src, include, metal, sycl |
 | L5 | walls are not the comparable metric | prefill walls range 253.5-272.3 s except send 4's 525.984 s. The shas are the metric; no tps claim is made here |
-| L6 | this analysis file's G3/G4 blocks use the unshifted record mapping | the dump carries two read-tail records per request, so generation round k = record (segment+2+k); the G3 block and the G4 margins here are therefore off by two records and are not used in this report. The reply shas, counters and first-logits dump shas are unaffected (oracle-review-window-result-2026-12-03.md s2) |
+| L6 | this analysis file's G3/G4 blocks use the unshifted record mapping | the dump carries two read-tail records per request, so generation round k = record (segment+2+k); the G3 block and the G4 record indices are therefore off by two and are not used for record-level localization. The G4 margin magnitudes are used only as an above/below-0.48-ceiling check (s6), which the offset does not change. The reply shas, counters, spec-trace rounds and first-logits dump shas are unaffected (oracle-review-window-result-2026-12-03.md s2) |
 | L7 | send 4 is a mixed send | it carries a wrap-up re-read, so it is one sample of "cold prefill + a second cold prefill in the same request service". Its 16w counters are reported separately and never compared against a pass-0 set |
 | L8 | the 5.0G logits dump (5322027024 bytes) is kept as primary evidence | the dump is on /home, not in git; the report's first-logits claims rest on its per-record shas as printed in the analysis file |
 
@@ -218,14 +263,28 @@ the fix-path question if a fix is pursued.
 
 | # | item | owner / note |
 |---|---|---|
-| 1 | the n=4 gate window (12 boots) re-framed | the operator's choice. The sha clause cannot be satisfied cross-boot by this mechanism (s7 item 3), so the window's **within-arm repeat shas are the race-frequency measurement** across arms. The agent promotes nothing |
-| 2 | the fix-path proposal (make the prefill group-split deterministic) | goes to the operator after this report is oracle-approved. The measured signature points at the group-split step (s4, s7) |
+| 1 | the n=4 gate window | the operator's choice. Four legs per arm **improves the sample size** over two, but it does not by itself make the gate decidable: the interpretation stays subject to the confidence interval. A single cross-boot sha pair is not a pass/fail test (s7 item 3); the within-arm repeat shas are the race-frequency measurement across arms. The agent promotes nothing |
+| 2 | the fix-path proposal | goes to the operator after this report is signed off. The measured signature plus router determinism puts the next question **upstream of the router's input** (s7), not at the group-split step |
 | 3 | the G3/G4 alignment repair in analyze_withinboot.py | fixer lane, CPU only: add the +2 record offset and make the G3 check a hard gate (already required by oracle-review-window-result s7) |
+
+**Records status (temporary working-tree collision, not a loss).** The live n=4 gate runner writes
+the same L1/L2 record paths the 12-03 n=2 legs used. In the working tree that is exactly 16 modified
+tracked files in four directories - B0-L1, B0-L2, F1-L1, F1-L2 - with no deletions; B0-L3 and B0-L4
+are new directories from the n=4 run that do not exist in HEAD, and F2-L1/F2-L2 still hold the
+12-03 records (d02d3f77 / 2c7ecaac). The 12-03 originals are intact and recoverable from frozen
+commit 7fcf722a4a: B0-L2's cold sha there is 317b5816, where the 12-04 re-run gives ee4cebc0, and
+F1-L1 there is 2c7ecaac, where the working tree now holds a949bae8. The parent will archive the n=4 records separately and
+restore the tracked n=2 originals from that commit once the runner exits. Some uncommitted boot
+sidecars of the 12-04 run were lost in the same collision; no committed record was. The 3-of-4 B0
+figure above rests on the 12-04 working-tree records and is temporary until that restore
+(records/gate/; git status over records/gate; git show 7fcf722a4a:.../records/gate/B0-L2/B0-L2-tg120k.json;
+gate-progress.tsv).
 
 Every number above is from the files named beside it: logs/DC-DC1-analysis.txt (per-send table,
 prompt lines, counter pairs, first-logits, spec trace), logs/DC-DC1-run.log (identity, config sha,
-sends attempted), logs/DC-DC1-engine.log (placement and adapt lines), configs/DC-adapt0-promptcache0.json
-and records/DC-DC1/run1..run4 (shas re-verified here), window-progress.tsv (steps, dump size), and the
-two oracle documents named in place.
+sends attempted), logs/DC-DC1-engine.log (placement, adapt and helper-counter lines),
+configs/DC-adapt0-promptcache0.json and records/DC-DC1/run1..run4 (shas re-verified here),
+window-progress.tsv (steps, dump size), records/gate/ and commit 7fcf722a4a (gate records), and the
+oracle documents named in place.
 
-STATUS: pending oracle review.
+STATUS: pending oracle re-review.
