@@ -446,6 +446,24 @@ class ReissueContract(unittest.TestCase):
         self.assertEqual([c["function"]["name"] for c in b["choices"][0]["message"]["tool_calls"]], ["execute"])
         self.assertEqual(self.metric("strata:tool_markup_retries_total"), 0)
 
+    def test_a_real_call_then_dead_markup_is_not_retried(self):
+        """A real tool call followed by dead markup in the SAME pass: the guard fires, nothing is retried or run.
+
+        The no-retry-after-real-tool-activity guard is hold.calls: once a real call came out of the reply, the server
+        does not write the reply's end again (a second generation would duplicate or contradict the call it just made).
+        The dead <function=tools.write> after it is therefore neither executed nor retried: one pass, no marker."""
+        first = THINK + "Saving.\n" + call("execute", code="print(1)") + "\n" + bare(TOOLS_WRITE, path="a.md", content="x")
+        self.start([first])
+        b = self.chat()
+        msg = b["choices"][0]["message"]
+        self.assertEqual(len(self.engine.prompts), 1, "a real call came out: never a retry")   # the guard's consequence
+        self.assertNotIn("strata_tool_markup_retry", b)                                        # no marker
+        self.assertEqual([c["function"]["name"] for c in msg["tool_calls"]], ["execute"])      # only the real call ran
+        self.assertEqual(len(msg["tool_calls"]), 1)
+        self.assertFalse([c for c in msg["tool_calls"] if c["function"]["name"] in (TOOLS_WRITE, "write")],
+                         "the dead markup was never executed as a call")
+        self.assertEqual(self.metric("strata:tool_markup_retries_total"), 0)
+
     def test_anthropic_carries_the_marker(self):
         """The same terminal marker on Anthropic (in server.py, so inside the two-file deploy surface).
 
