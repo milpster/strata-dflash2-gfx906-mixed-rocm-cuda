@@ -5,7 +5,8 @@ prefills of the SAME prompt INSIDE ONE BOOT, with expert-group split counters an
 both recorded. The counters are the FP16 expert-group path: MMQ is frozen OFF in this pin and set to
 0 in both the arm and boot configs (s1). Read-only over the artifacts; documents only.
 
-Revised against oracle-review-double-cold-result-2026-12-04.md (commit 5cf6d9a9aa, R1-R10).
+Revised against oracle-review-double-cold-result-2026-12-04.md: R1-R10 (commit 5cf6d9a9aa) and the
+amendment s10.1-10.6 (commit e2832523cd, which withdraws R10 and leaves D1-D3).
 
 **Verdict in one line: the cold prefills inside one boot DISAGREE - 4 distinct replies in 8 cold
 sends, and the prefill counters differ in exactly the pairs whose replies differ. The source ACTS
@@ -92,12 +93,16 @@ send 4 dumps 8d5349263e294e9f, send 5 c09dc0d5ae89b72f, send 8 3ddb30ddcab0628b
 (DC-DC1-analysis.txt, first-logits dumps and pairwise table). So the divergence is already present in
 the first window's forward pass of the diverging sends.
 
-**The wrap is the sharpest single datum in the window.** Its own first-logits dump is bf79561818114c02,
-and its argmax is **40** against **760** for every cold first window: ARGMAX DIFFERS on all eight
-wrap-vs-cold pairs, five of them against group A's windows (.0-.4, .1-.4, .2-.4, .4-.6, .4-.7) and
-three more against .3, .5 and .8. A second cold prefill of the same request service flipping the
-argmax outright shows how far the per-prefill state can move in one boot
-(DC-DC1-analysis.txt, first-logits dumps and pairwise table).
+**The wrap's first window is a different prompt, not a per-prefill replicate.** Its dump is
+bf79561818114c02 with argmax 40, against 760 for every cold first window - eight wrap-vs-cold pairs
+show ARGMAX DIFFERS. That comparison does **not** measure state movement on identical input: the wrap
+first window sits at **position 120448 of a 120449-token prompt**, while a cold first window sits at
+**position 119918 of a 119919-token prompt**. The wrap prompt is the cold prompt plus 513 generated
+tokens plus 17 wrap-instruction tokens - **530 tokens of different input**. An argmax difference
+between the last positions of two different prompts is the expected consequence of that different
+input. The eight pairs are therefore not per-prefill replicates and are not counted as evidence of
+per-prefill state movement; the verdict rests on the shas and counters above
+(DC-DC1-analysis.txt, first-logits dumps and pairwise table; oracle amendment s10.3).
 
 On the DIV control: the earlier version of this section cited the DIV window without naming which
 boot, and that was too loose. DIV-A1-AD0 returned
@@ -200,14 +205,22 @@ structure is a description, not a rate law.
 
 The diverging sends also differ in completion length: 496 tokens on all five identical sends, against
 513 + 146 wrap, 482 and 527 on the three that diverge. The first committed-id split lands at spec
-round 20 (send 4), round 8 (send 5) and round 29 (send 8) - **recurring round numbers, not
-near-ties.** Those are the same round numbers the DIV window split at, but at different sends, and
-every one of the three sits above the 0.48 near-tie ceiling (margins as printed by the G4 block:
-0.7748 / 2.3952 / 0.6898). The round numbers come from the aligned spec trace and the margins from
-the G4 block, whose record indexing is off by two (L6); the offset shifts which record is read, not
-whether the printed margin clears 0.48. So the split is not margin-driven: a
-prefill-level difference surfaces as a decode-level difference at rounds where the margin is large
-(DC-DC1-analysis.txt, spec trace and G4 read; oracle review s7 item 2).
+round 20 (send 4), round 8 (send 5) and round 29 (send 8) - recurring round numbers, and the same
+round numbers the DIV window split at, though at different sends. That decode-level observation is
+what survives unchanged.
+
+The margin at those rounds is **not** settled, because the dump alignment is open (L6, s9 item 3):
+
+| send | split round | G4 block g[k] as printed | L6-correct g[k+2] |
+|---|---|---|---|
+| s4 | 20 | 0.7748 (above) | 0.5579 (above) |
+| s5 | 8 | 2.3952 (above) | **0.3538 (below 0.48)** |
+| s8 | 29 | 0.6898 (above) | 0.7325 (above) |
+
+At the block's own index all three clear 0.48; at the L6-correct index s5's margin falls to 0.3538,
+below the ceiling. Which alignment is physically right is exactly the open item in s9 item 3, so this
+report does not claim the split is margin-driven - nor that it is margin-independent. Only the rounds
+and the split are asserted (DC-DC1-analysis.txt, spec trace and G4 read; oracle amendment s10.4).
 
 ## 7. The consequence
 
@@ -255,7 +268,7 @@ asks for next.
 | L3 | the helper's per-request activity is accounted for at the engine, not in the helper log | the hlog slice is empty because the driver's offset was stale (hlog_start == hlog_end == 1310 in all 8 records), not because the helper was idle. The engine's per-send counters are complete: 4996x5 + 4105 + 4856 + 5600 + wrap 1447 = **40988**, equal to the helper log's own "40988 windows served", with **timeouts=0 fallbacks=0** on all nine lines, and they track the sha grouping exactly (all five identical sends carry 4996 / 31290 / 320409600). A helper-request race is therefore not supported; helper-internal state *between* requests remains unmeasured |
 | L4 | unrecorded state is not fully pinned | page-cache state is uncontrolled - the cold prefills read the same files eight times, so warmth changes between send 1 and send 8. `STRATA_ROUTE_STATS=1` ran an extra per-window GPU kernel in this boot and in the DIV boots, and not in the gate legs. Five env-leak vars (STRATA_DEV_TREE, STRATA_DFLASH2_DIR, STRATA_HELPER_WT, STRATA_PROD_TREE, STRATA_ROCM_ROOT) reached the engine with zero reads found in src, include, metal, sycl |
 | L5 | walls are not the comparable metric | prefill walls range 253.5-272.3 s except send 4's 525.984 s. The shas are the metric; no tps claim is made here |
-| L6 | this analysis file's G3/G4 blocks use the unshifted record mapping | the dump carries two read-tail records per request, so generation round k = record (segment+2+k); the G3 block and the G4 record indices are therefore off by two and are not used for record-level localization. The G4 margin magnitudes are used only as an above/below-0.48-ceiling check (s6), which the offset does not change. The reply shas, counters, spec-trace rounds and first-logits dump shas are unaffected (oracle-review-window-result-2026-12-03.md s2) |
+| L6 | this analysis file's G3/G4 blocks use the unshifted record mapping | the dump carries two read-tail records per request, so generation round k = record (segment+2+k); the G3 block and the G4 record indices are therefore off by two and are not used for record-level localization. The offset **is** verdict-relevant for the near-tie check: at the block's index s4/s5/s8 print 0.7748 / 2.3952 / 0.6898 (all above 0.48), and at the L6-correct index they are 0.5579 / **0.3538** / 0.7325 - s5 below the ceiling. Which alignment is physically right is open (s9 item 3), so s6 asserts neither margin-driven nor margin-independent. The reply shas, counters, spec-trace rounds and first-logits dump shas are unaffected (oracle-review-window-result-2026-12-03.md s2; oracle amendment s10.4) |
 | L7 | send 4 is a mixed send | it carries a wrap-up re-read, so it is one sample of "cold prefill + a second cold prefill in the same request service". Its 16w counters are reported separately and never compared against a pass-0 set |
 | L8 | the 5.0G logits dump (5322027024 bytes) is kept as primary evidence | the dump is on /home, not in git; the report's first-logits claims rest on its per-record shas as printed in the analysis file |
 
@@ -263,7 +276,7 @@ asks for next.
 
 | # | item | owner / note |
 |---|---|---|
-| 1 | the n=4 gate window | the operator's choice. Four legs per arm **improves the sample size** over two, but it does not by itself make the gate decidable: the interpretation stays subject to the confidence interval. A single cross-boot sha pair is not a pass/fail test (s7 item 3); the within-arm repeat shas are the race-frequency measurement across arms. The agent promotes nothing |
+| 1 | the n=4 gate window | the operator's choice. Four legs per arm **improves the sample size** over two, but it is **not decisive** for the +2% bar. With per-leg SD s on tps, a 4-leg arm mean has 95% half-width 1.96\*s/2 = **0.98\*s**, and resolving a 2% difference needs n >= 9604\*s^2 legs per arm. The per-leg spread measured on byte-identical work on this box was 6.8-13.7%, i.e. s ~ 3-7%, so n=4 gives a half-width of roughly **3-7%** and **9-47 legs per arm** would be needed for the 2% bar (a two-arm difference may need more). n=4 doubles n and leaves the bar an order of magnitude away. A single cross-boot sha pair is not a pass/fail test (s7 item 3); the within-arm repeat shas are the race-frequency measurement across arms. Nothing here is a fresh speed claim or a gate approval. The agent promotes nothing |
 | 2 | the fix-path proposal | goes to the operator after this report is signed off. The measured signature plus router determinism puts the next question **upstream of the router's input** (s7), not at the group-split step |
 | 3 | the G3/G4 alignment repair in analyze_withinboot.py | fixer lane, CPU only: add the +2 record offset and make the G3 check a hard gate (already required by oracle-review-window-result s7) |
 
@@ -287,4 +300,4 @@ configs/DC-adapt0-promptcache0.json and records/DC-DC1/run1..run4 (shas re-verif
 window-progress.tsv (steps, dump size), records/gate/ and commit 7fcf722a4a (gate records), and the
 oracle documents named in place.
 
-STATUS: pending oracle re-review.
+STATUS: pending final oracle sign-off.
