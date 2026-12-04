@@ -1028,3 +1028,33 @@ NEXT: the oracle confirm round (the F4 closure + the trunc_tail delta ruling); o
 the prep set is COMPLETE END TO END and the window waits only on the operator's
 prod-down authorization.
 
+
+## THE ORACLE CONFIRM: F4 APPROVED - THE PREP SET IS COMPLETE END TO END (2026-12-04, ~21:1x)
+
+VERDICT (ses_dbed0..., the oracle lineage session): F4 closure APPROVE; the trunc_tail delta
+RULED CORRECT-BY-DESIGN; two LOW residuals recorded, NEITHER gates the window.
+- THE F4 REPAIR VERIFIED IN FULL (e3f2738bc3 read independently; the oracle also independently
+  regenerated the fixtures and confirmed byte-identical, confirming the parent's porcelain check).
+- THE TRUNC_TAIL DELTA: FORCED, not cosmetic - the tolerated tail record IS key (29,c2)'s and
+  (47,c2)'s send-2 entry, so those keys are genuinely incomplete and the honest count must
+  exclude them; keeping 'identical (all 48 x 2)' there would be exactly the false statement
+  F4 removed. The two forms stay SEPARABLE (tail note + rc=0 = the tolerated tail, benign;
+  no tail note + rc=3 = a real hole), the counts print adjacent (2 and 2) - checkable at a
+  glance. No adjustment required.
+- R1 (LOW, known): complete_keys covers PARTIAL keys, not ABSENT ones - a layer with every
+  record gone still prints the old 'identical (all...)' in section 4 while section 3 says 94
+  keys; section 2 names the layer + rc=3 fire, so it is LOUD, misleading only if section 4 is
+  quoted alone. Revisit only if the window's real output ever shows an absent layer.
+- R2 (LOW, known): the n_sends downgrade path (min across stages) can reach x 1 sends and
+  print a vacuous grouping; the NOTE + rc=3 both fire, no silent pass. Revisit only if the
+  window's real output ever shows 'x 1 sends'.
+- BOTH are the PRE-EXISTING downgrade path, not introduced by the repair; per the oracle:
+  DO NOT GATE THE WINDOW ON THEM.
+- THE ORACLE'S CAUTION STANDS: the 1-send rehearsal cannot exercise the stride or F4 - the
+  fixtures were the only venue for them, and they are all green.
+
+STATE: F1/F2/F3/F4 ALL CLOSED. THE S2 IDS-DUMP PREP SET IS COMPLETE END TO END (engine change
++ pin, runner + gates, parser + fixtures, runbook, both errata, the F4 repair). THE ONLY
+REMAINING GATE IS THE OPERATOR'S PROD-DOWN AUTHORIZATION for the rehearsal (~12 min) + the
+8-send window (~42 min), per the runbook b72cac1085. The agent promotes nothing.
+
