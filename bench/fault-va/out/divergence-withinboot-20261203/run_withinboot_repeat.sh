@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run_withinboot_repeat.sh [--dry-run] [--arm-config PATH] [--key NAME]
+# run_withinboot_repeat.sh [--dry-run] [--arm-config PATH] [--key NAME] [--sends N] [--aux-dumps on|off|auto]
 #
 # THE DIVERGENCE LANE'S WITHIN-BOOT REPEAT - ONE pinned boot, EIGHT identical sends, greedy temp 0.
 # The unit of the open defect is the REQUEST, not the boot: records/TESTPREFAULT holds one boot,
@@ -22,8 +22,9 @@
 # so "does the first decode step already differ" is answered without a text diff.
 #
 # usage: bash run_withinboot_repeat.sh [--dry-run] [--arm-config PATH] [--key NAME]
+#        [--sends N] [--aux-dumps on|off|auto]
 #   --dry-run  print the full command sequence (trace clear, config rewrite, boot, identity reads,
-#              four driver calls, the analysis, the stop) and exit; nothing is created, cleared,
+#              the driver calls, the analysis, the stop) and exit; nothing is created, cleared,
 #              started or stopped. The read-only probes DO run: the :8009 quiet check, the pin
 #              sha256, the strings check, the env-leak check and the config/prompt digests - a dry
 #              run that could not pass them is not a rehearsal.
@@ -42,6 +43,15 @@
 #              (configs/NAME.json) and the records dir (records/NAME/run1..4). This is what makes
 #              the two-boot window (boot 1 DIV-A1, boot 2 with --arm-config) safe: neither boot
 #              clears or overwrites the other's records, traces or dumps.
+#   --sends N  how many DRIVER CALLS the send loop makes; N=4 is the default (the eight-send
+#              window) and with no flag the printed call list and the run are byte-identical to
+#              before. One call sends two identical bodies (ab9_driver.py:352,:364), so N=1 is the
+#              shortest boot the driver can do (the 1-send rehearsal: two bodies). Allowed 1-8.
+#   --aux-dumps on|off|auto  whether the four runner-injected aux env keys (STRATA_LOGITS_DUMP,
+#              STRATA_SPEC_TRACE, STRATA_DUMP_FIRST_LOGITS, STRATA_ROUTE_STATS=1) are injected.
+#              auto (the default) turns them OFF when the arm config already carries
+#              STRATA_DBG_FEAT (the ids-dump window reads none of them: ~5 GB per window saved)
+#              and ON otherwise, so every existing arm keeps all four. on/off force either way.
 #
 # THE QUIET CHECK: this script refuses unless :8009 answers health code 000 (nothing listening).
 # The PARENT stops prod before invoking it; this script never stops or starts anything except
@@ -52,12 +62,16 @@
 #   run1 = send 1 (cold, full prefill) + send 2 (warm)
 #   run2 = send 3 + send 4    run3 = send 5 + send 6    run4 = send 7 + send 8
 # The arms are DIV1..DIV4 only so the persisted texts name cleanly; the request body is identical.
+# --sends N runs N calls instead (N=4 is the default; the rehearsal uses 1, i.e. two bodies, the
+# minimum the driver can send), and --aux-dumps off drops the four aux env keys this boot does not
+# read. Neither flag changes anything when absent.
 #
 # THE TRACE ARTIFACTS ARE CLEARED BEFORE THE BOOT: the engine opens STRATA_SPEC_TRACE with
 # fopen(tf, "a") (generate.cpp:21500), so a re-run of the same KEY would append a second boot's
 # rounds to the first boot's file and nothing would say so. The logits dumps are <path>.<n>,
 # overwritten from n=0 per process, and are removed for the same reason (a stale .N from a longer
-# previous boot would be mapped to a send it does not belong to).
+# previous boot would be mapped to a send it does not belong to). With the aux dumps off none of
+# these files is written, so the clear is skipped and the progress row says so.
 #
 # set -uo pipefail and NOT -e: a failed driver call skips the remaining sends but the analysis
 # still runs on whatever records exist, and the stop always runs.
@@ -99,6 +113,19 @@ SHAPE=tg120k
 KEY_DEFAULT=DIV-A1
 KEY=$KEY_DEFAULT
 KEY_GIVEN=0
+# THE SEND COUNT: driver CALLS, two identical bodies each (ab9_driver.py:352,:364). Four calls =
+# the eight-send window and is the default, so with no --sends the loop, the printed call list and
+# every artifact name are exactly what they were before. --sends 1 is the rehearsal (two bodies,
+# the shortest boot the driver can do).
+SENDS_DEFAULT=4
+SENDS=$SENDS_DEFAULT
+SENDS_GIVEN=0
+# THE AUX DUMPS: the four env keys this runner injects on top of the arm config. The ids-dump
+# window (STRATA_DBG_FEAT in the config) reads none of them and they cost ~5 GB per window, so
+# 'auto' turns them off for that arm only. Every other arm keeps all four (the default path).
+AUX_DUMPS=auto
+AUX_GIVEN=0
+AUX_INJECT=1   # resolved after the flags and the arm config: 1 = inject the four keys
 RECORDS=$W/records
 BOOTCFG=$W/configs/$KEY.json
 ELOG=$ABS_W/logs/$KEY-engine.log
@@ -120,7 +147,7 @@ BASE_R1=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r1
 BASE_R2=bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r2
 
 usage(){
-  sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,67p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say(){ echo "[$(date -Is)] $*"; }
@@ -142,10 +169,34 @@ while (($#)); do
       KEY=$2; KEY_GIVEN=1; shift 2 ;;
     --key=*)
       KEY=${1#*=}; KEY_GIVEN=1; shift ;;
+    --sends)
+      (($# >= 2)) || die "--sends needs a number of driver calls"
+      SENDS=$2; SENDS_GIVEN=1; shift 2 ;;
+    --sends=*)
+      SENDS=${1#*=}; SENDS_GIVEN=1; shift ;;
+    --aux-dumps)
+      (($# >= 2)) || die "--aux-dumps needs on, off or auto"
+      AUX_DUMPS=$2; AUX_GIVEN=1; shift 2 ;;
+    --aux-dumps=*)
+      AUX_DUMPS=${1#*=}; AUX_GIVEN=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) die "unknown argument '$1' (this runner knows --dry-run, --arm-config PATH, --key NAME and --gate)" ;;
+    *) die "unknown argument '$1' (this runner knows --dry-run, --arm-config PATH, --key NAME, --sends N, --aux-dumps on|off|auto and --gate)" ;;
   esac
 done
+
+# ---- the two new flags are validated before anything is read or printed, so a bad value
+#      never reaches a boot. --sends is DRIVER CALLS (two bodies each); 1-8 keeps the arms' names
+#      and the artifact layout unchanged (DIV1..DIVn, run1..runn).
+if ((SENDS_GIVEN)); then
+  [[ $SENDS =~ ^[0-9]+$ ]] || die "--sends needs a whole number of driver calls; got '$SENDS'"
+  ((SENDS >= 1 && SENDS <= 8)) || die "--sends must be 1..8 driver calls (two bodies each); got $SENDS"
+fi
+if ((AUX_GIVEN)); then
+  case "$AUX_DUMPS" in
+    on|off|auto) ;;
+    *) die "--aux-dumps takes on, off or auto; got '$AUX_DUMPS'" ;;
+  esac
+fi
 
 # ---- --gate: the oracle's gate-leg window (B0/F1/F2 x 2 legs, SIX boots) -------------------
 # It is a different experiment from this runner's (eight identical sends in one boot), so it
@@ -213,7 +264,13 @@ say "pin helper sha256=$helper_sha"
 # preconditions A1/A4: /mnt is full, so the 24 GiB conversation-cache park and the ~5 GB dump go to
 # /home. Printed before anything is created so the operator sees both paths and the free space.
 say "cache dir  $CACHE   (/home, not /mnt: /mnt had ~8 GB free and A1 asks a 24 GiB disk park)"
-say "logits dump $LOGITS_DUMP   (expect ~0.5-0.8 GB per send, ~5 GB per window)"
+# the dump path is named only when the four aux keys are injected; with them off (the ids arm)
+# the only big artifact is the config's own STRATA_DBG_FEAT file.
+if ((AUX_INJECT)); then
+  say "logits dump $LOGITS_DUMP   (expect ~0.5-0.8 GB per send, ~5 GB per window)"
+else
+  say "logits dump: none (aux dumps off); the ids dump is the config's STRATA_DBG_FEAT=$(jq -r '.env.STRATA_DBG_FEAT // "unset"' "$ARM_CONFIG")"
+fi
 say "free space: /home $(df -h --output=avail /home 2>/dev/null | tail -1 | tr -d ' ') available; /mnt $(df -h --output=avail /mnt 2>/dev/null | tail -1 | tr -d ' ') available"
 
 # ---- 2b. the arm-config override (only with --arm-config; the default path prints nothing new).
@@ -263,17 +320,53 @@ else
   want_prefill=1
 fi
 
+# ---- 2c. the aux-dump decision. The runner injects four env keys on top of the arm config:
+# STRATA_LOGITS_DUMP, STRATA_SPEC_TRACE, STRATA_DUMP_FIRST_LOGITS and STRATA_ROUTE_STATS=1. The
+# ids-dump window reads NONE of them (its evidence is STRATA_DBG_FEAT, which the arm config
+# carries) and they cost ~5 GB per window, so 'auto' turns them off exactly for an arm config
+# that already names STRATA_DBG_FEAT. Every other arm - A1.json, DC-DC1, all the rest - keeps all
+# four, which is the unchanged default path.
+if [[ $AUX_DUMPS == auto ]]; then
+  if jq -e '.env | has("STRATA_DBG_FEAT")' "$ARM_CONFIG" >/dev/null 2>&1; then
+    AUX_INJECT=0
+  else
+    AUX_INJECT=1
+  fi
+elif [[ $AUX_DUMPS == off ]]; then
+  AUX_INJECT=0
+else
+  AUX_INJECT=1
+fi
+# With no flag on an ordinary arm the decision is ON and NOTHING is printed: that path is
+# byte-identical to before. The narration exists only where the behaviour differs.
+if ((AUX_INJECT)); then
+  if ((AUX_GIVEN)); then
+    say "aux dumps: ON (--aux-dumps $AUX_DUMPS) - the four runner keys are injected (LOGITS_DUMP, SPEC_TRACE, DUMP_FIRST_LOGITS, ROUTE_STATS=1)"
+    if jq -e '.env | has("STRATA_DBG_FEAT")' "$ARM_CONFIG" >/dev/null 2>&1; then
+      say "WARNING: --aux-dumps on with an ids-dump arm (STRATA_DBG_FEAT set): the four aux keys are injected (~5 GB) and this window reads none of them"
+    fi
+  fi
+else
+  say "aux dumps: OFF (--aux-dumps $AUX_DUMPS$(jq -e '.env | has("STRATA_DBG_FEAT")' "$ARM_CONFIG" >/dev/null 2>&1 && printf ', the arm config carries STRATA_DBG_FEAT')) - none of the four runner keys is injected; the ids dump comes from the config"
+fi
+
 # ---- 3. the two env names must exist in the binary; the oracle read them from strings.
 # Absent = WARN, not refuse: the counter detector (PREFILL_TIMING) does not depend on them.
-present=$(strings "$PIN/rpcw-hip/strata" | grep -xF -e STRATA_SPEC_TRACE -e STRATA_DUMP_FIRST_LOGITS \
-  -e STRATA_LOGITS_DUMP -e STRATA_ROUTE_STATS || true)
-for sym in STRATA_SPEC_TRACE STRATA_DUMP_FIRST_LOGITS STRATA_LOGITS_DUMP STRATA_ROUTE_STATS; do
-  if grep -qxF "$sym" <<<"$present"; then
-    say "strings: $sym PRESENT in the pinned engine"
-  else
-    say "WARNING: strings: $sym ABSENT from the pinned engine (its file will be empty/absent; the counter detector is unaffected)"
-  fi
-done
+# Skipped entirely when the aux keys are not injected (the ids arm): checking names this boot
+# never sets would only print four irrelevant warnings.
+if ((AUX_INJECT)); then
+  present=$(strings "$PIN/rpcw-hip/strata" | grep -xF -e STRATA_SPEC_TRACE -e STRATA_DUMP_FIRST_LOGITS \
+    -e STRATA_LOGITS_DUMP -e STRATA_ROUTE_STATS || true)
+  for sym in STRATA_SPEC_TRACE STRATA_DUMP_FIRST_LOGITS STRATA_LOGITS_DUMP STRATA_ROUTE_STATS; do
+    if grep -qxF "$sym" <<<"$present"; then
+      say "strings: $sym PRESENT in the pinned engine"
+    else
+      say "WARNING: strings: $sym ABSENT from the pinned engine (its file will be empty/absent; the counter detector is unaffected)"
+    fi
+  done
+else
+  say "strings: aux keys not injected, so their presence is not checked; the arm config's own keys were checked in 2b"
+fi
 
 # ---- 4. env leak: child_env (serve/server.py) copies os.environ and then applies the config's
 # .env, so any STRATA_* variable this shell exports and the config does not name reaches the
@@ -300,40 +393,62 @@ fi
 
 # ---- the dry run: print the whole sequence, then exit before the first side effect.
 if ((DRY)); then
-  say "DRY RUN: one boot $KEY, EIGHT identical sends (DIV1..DIV4), pin=$PIN sha=$WANT_SHA"
+  if ((SENDS == SENDS_DEFAULT)); then
+    say "DRY RUN: one boot $KEY, EIGHT identical sends (DIV1..DIV4), pin=$PIN sha=$WANT_SHA"
+  else
+    say "DRY RUN: one boot $KEY, $((SENDS * 2)) sends (DIV1..DIV$SENDS; --sends $SENDS driver calls of two bodies), pin=$PIN sha=$WANT_SHA"
+  fi
   if ((ARM_CONFIG_GIVEN)); then
     printf 'DRY # arm config override: %s sha256=%s | basis %s; differ keys present in the binary: %s\n' \
       "$ARM_CONFIG" "$ARM_CONFIG_SHA" "$ARM_CONFIG_DEFAULT" "${ARM_DIFFER_KEYS[*]:-none}"
     printf 'DRY step armconfig 0 "path=%s sha256=%s"   # window-progress.tsv: first row of the boot\n' \
       "$ARM_CONFIG" "$ARM_CONFIG_SHA"
   fi
-  printf "DRY jq --arg log %q --arg cache %q --arg exe %q --arg spectrace %q --arg firstlogits %q --arg logitsdump %q '%s' %q > %q\n" \
-    "$ELOG" "$CACHE" "$PIN/rpcw-hip/strata" "$SPEC_TRACE" "$FIRST_LOGITS" "$LOGITS_DUMP" \
-    '.log=$log | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache | .exe=$exe | .env.STRATA_SPEC_TRACE=$spectrace | .env.STRATA_DUMP_FIRST_LOGITS=$firstlogits | .env.STRATA_LOGITS_DUMP=$logitsdump | .env.STRATA_ROUTE_STATS="1"' \
-    "$ARM_CONFIG" "$BOOTCFG"
+  if ((AUX_INJECT)); then
+    printf "DRY jq --arg log %q --arg cache %q --arg exe %q --arg spectrace %q --arg firstlogits %q --arg logitsdump %q '%s' %q > %q\n" \
+      "$ELOG" "$CACHE" "$PIN/rpcw-hip/strata" "$SPEC_TRACE" "$FIRST_LOGITS" "$LOGITS_DUMP" \
+      '.log=$log | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache | .exe=$exe | .env.STRATA_SPEC_TRACE=$spectrace | .env.STRATA_DUMP_FIRST_LOGITS=$firstlogits | .env.STRATA_LOGITS_DUMP=$logitsdump | .env.STRATA_ROUTE_STATS="1"' \
+      "$ARM_CONFIG" "$BOOTCFG"
+  else
+    printf "DRY jq --arg log %q --arg cache %q --arg exe %q '%s' %q > %q   # aux dumps OFF: none of the four runner keys is injected\n" \
+      "$ELOG" "$CACHE" "$PIN/rpcw-hip/strata" \
+      '.log=$log | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache | .exe=$exe' \
+      "$ARM_CONFIG" "$BOOTCFG"
+  fi
   printf 'DRY mkdir -p %q %q %q %q   # /home: the 24 GiB cache park and the ~5 GB dump cannot live on /mnt\n' \
     "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$CACHE"
   if ((KEY_GIVEN)); then
     printf 'DRY mkdir -p %q   # this boot own records dir; a %s run keeps %q/run1..4\n' \
       "$RECORDS" "$KEY_DEFAULT" "$W/records"
   fi
-  printf 'DRY mkdir -p %q %q\n' "$CACHE_BASE" "$DUMP_BASE"
-  printf 'DRY rm -f %q %q %q   # the trace is O_APPEND and the dump is opened wb once per process; stale files would mix boots\n' \
-    "$SPEC_TRACE" "$FIRST_LOGITS.*" "$LOGITS_DUMP"
+  if ((AUX_INJECT)); then
+    printf 'DRY mkdir -p %q %q\n' "$CACHE_BASE" "$DUMP_BASE"
+    printf 'DRY rm -f %q %q %q   # the trace is O_APPEND and the dump is opened wb once per process; stale files would mix boots\n' \
+      "$SPEC_TRACE" "$FIRST_LOGITS.*" "$LOGITS_DUMP"
+  fi
   printf 'DRY DIAG_W=%s bash %s --dry-run %q %q %q %q\n' "$W" "$DIAG_BOOT" "$KEY" "$BOOTCFG" "$PIN" "$WANT_SHA"
   printf 'DRY DIAG_W=%s bash %s %q %q %q %q\n' "$W" "$DIAG_BOOT" "$KEY" "$BOOTCFG" "$PIN" "$WANT_SHA"
   printf 'DRY EPID=$(jq -r ".engine_pid // empty" %s); HLOG=$(jq -r ".helper_log // empty" %s)\n' "$S" "$S"
   printf 'DRY test "$(sha256sum /proc/$EPID/exe | cut -d" " -f1)" = %q   # abort via diag_stop on mismatch\n' "$WANT_SHA"
-  for pair in "DIV1 run1" "DIV2 run2" "DIV3 run3" "DIV4 run4"; do
-    set -- $pair
+  for ((c = 1; c <= SENDS; c++)); do
     printf 'DRY %q %q --arm %q --leg %q --kind tg --ctx %q --max-tokens %q --prompt-file %q --prompt-sha256 %q --out %q --texts-dir %q --elog %q --hlog "$HLOG" --engine-pid "$EPID" --request-template %q --request-template-sha256 %q | tee %q\n' \
-      "$PY" "$DRIVER" "$1" "$SHAPE" "$CTX" "$MAXTOK" "$PROMPT" "$PROMPT_SHA256" \
-      "$RECORDS/$2" "$RECORDS/$2" "$ELOG" "$TEMPLATE" "$want_template_sha" "$ABS_W/logs/$KEY-$2-driver.log"
+      "$PY" "$DRIVER" "DIV$c" "$SHAPE" "$CTX" "$MAXTOK" "$PROMPT" "$PROMPT_SHA256" \
+      "$RECORDS/run$c" "$RECORDS/run$c" "$ELOG" "$TEMPLATE" "$want_template_sha" "$ABS_W/logs/$KEY-run$c-driver.log"
   done
-  printf 'DRY %q %q --elog %q --run %q --run %q --run %q --run %q --spec-trace %q --first-logits %q --logits-dump %q --baseline-run %q --baseline-run %q | tee %q\n' \
-    "$PY" "$ANALYZER" "$ELOG" "$RECORDS/run1" "$RECORDS/run2" "$RECORDS/run3" "$RECORDS/run4" \
-    "$SPEC_TRACE" "$FIRST_LOGITS" "$LOGITS_DUMP" "$BASE_R1" "$BASE_R2" "$ABS_W/logs/$KEY-analysis.txt"
-  printf 'DRY du -sh %q %q   # the dump cost, reported after the analysis; nothing is deleted\n' "$DUMP_BASE" "$LOGITS_DUMP"
+  # the --run list, one pair per driver call, built as text so the printed line reads exactly as
+  # the old hardcoded one when SENDS is the default 4
+  run_str=
+  for ((c = 1; c <= SENDS; c++)); do run_str+=" --run $(printf '%q' "$RECORDS/run$c")"; done
+  if ((AUX_INJECT)); then
+    printf 'DRY %q %q --elog %q%s --spec-trace %q --first-logits %q --logits-dump %q --baseline-run %q --baseline-run %q | tee %q\n' \
+      "$PY" "$ANALYZER" "$ELOG" "$run_str" \
+      "$SPEC_TRACE" "$FIRST_LOGITS" "$LOGITS_DUMP" "$BASE_R1" "$BASE_R2" "$ABS_W/logs/$KEY-analysis.txt"
+    printf 'DRY du -sh %q %q   # the dump cost, reported after the analysis; nothing is deleted\n' "$DUMP_BASE" "$LOGITS_DUMP"
+  else
+    printf 'DRY %q %q --elog %q%s --baseline-run %q --baseline-run %q | tee %q   # aux dumps OFF: no spec-trace, first-logits or logits-dump flags\n' \
+      "$PY" "$ANALYZER" "$ELOG" "$run_str" \
+      "$BASE_R1" "$BASE_R2" "$ABS_W/logs/$KEY-analysis.txt"
+  fi
   printf 'DRY bash %s %q\n' "$DIAG_STOP" "$KEY"
   say "DRY RUN complete: nothing was created, cleared, started or stopped"
   exit 0
@@ -341,8 +456,10 @@ fi
 
 # ---- real run ------------------------------------------------------------------------------
 mkdir -p "$ABS_W/configs" "$ABS_W/logs" "$ABS_W/records" "$RECORDS" "$ABS_W/cache"
-# the cache and the dump live on /home (A1: /mnt is full; A2: the dump is ~5 GB)
-mkdir -p "$CACHE" "$DUMP_BASE" || die "cannot create $CACHE or $DUMP_BASE"
+# the cache and the dump live on /home (A1: /mnt is full; A2: the dump is ~5 GB). With the aux
+# dumps off there is no dump dir to make, and the cache is the only big path.
+mkdir -p "$CACHE" || die "cannot create $CACHE"
+((AUX_INJECT)) && { mkdir -p "$DUMP_BASE" || die "cannot create $DUMP_BASE"; }
 # the progress file and its writer come FIRST: every later step() call appends to it, including
 # the trace clear below (a function is only callable after its definition has been read).
 [[ -f $PROGRESS ]] || printf 'ts\tstep\trc\tnotes\n' > "$PROGRESS"
@@ -357,25 +474,35 @@ if ((ARM_CONFIG_GIVEN)); then
   step armconfig 0 "path=$ARM_CONFIG sha256=$ARM_CONFIG_SHA"
 fi
 # A3: the dump is opened "wb" once per process (verify.cpp:3678, static FILE*), so a stale file
-# from an earlier boot would be read as this boot's records. Removed with the traces.
-rm -f "$SPEC_TRACE" "$FIRST_LOGITS".* "$LOGITS_DUMP"
-say "cleared trace artifacts: $SPEC_TRACE $FIRST_LOGITS.* $LOGITS_DUMP"
-step traces 0 "cleared"
+# from an earlier boot would be read as this boot's records. Removed with the traces. With the aux
+# dumps off nothing of this kind is written, so there is nothing to clear (and the ids dump is
+# cleared by the W6 parser's own rules, not here: it is evidence, not a runner artifact).
+if ((AUX_INJECT)); then
+  rm -f "$SPEC_TRACE" "$FIRST_LOGITS".* "$LOGITS_DUMP"
+  say "cleared trace artifacts: $SPEC_TRACE $FIRST_LOGITS.* $LOGITS_DUMP"
+  step traces 0 "cleared"
+else
+  step traces 0 "skipped: aux dumps off"
+fi
 
 rc_all=0
 say "window start: key=$KEY pin=$PIN sha=$WANT_SHA shape=$SHAPE max_tokens=$MAXTOK"
 
-# --- 5. the boot config: A1.json with .log, the cache dir, .exe and the two env keys changed.
-if jq --arg log "$ELOG" --arg cache "$CACHE" --arg exe "$EXE" \
-      --arg spectrace "$SPEC_TRACE" --arg firstlogits "$FIRST_LOGITS" \
-      --arg logitsdump "$LOGITS_DUMP" \
-      '.log=$log
+# --- 5. the boot config: the arm config with .log, the cache dir, .exe and (aux dumps on) the
+#        four runner env keys changed. With the aux dumps off exactly the same rewrite runs minus
+#        those four keys, so the arm config's own env (STRATA_DBG_FEAT etc.) is untouched.
+rewrite='.log=$log
        | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache
-       | .exe=$exe
-       | .env.STRATA_SPEC_TRACE=$spectrace
+       | .exe=$exe'
+if ((AUX_INJECT)); then
+  rewrite+=' | .env.STRATA_SPEC_TRACE=$spectrace
        | .env.STRATA_DUMP_FIRST_LOGITS=$firstlogits
        | .env.STRATA_LOGITS_DUMP=$logitsdump
-       | .env.STRATA_ROUTE_STATS="1"' \
+       | .env.STRATA_ROUTE_STATS="1"'
+fi
+if jq --arg log "$ELOG" --arg cache "$CACHE" --arg exe "$EXE" \
+      --arg spectrace "$SPEC_TRACE" --arg firstlogits "$FIRST_LOGITS" \
+      --arg logitsdump "$LOGITS_DUMP" "$rewrite" \
       "$ARM_CONFIG" > "$BOOTCFG"; then
   :
 else
@@ -383,16 +510,24 @@ else
   die "could not write $BOOTCFG from $ARM_CONFIG"
 fi
 # the boot config proof: nothing else moved (PREFILL_TIMING is the primary detector and stays 1)
-if jq -e --arg cache "$CACHE" --arg exe "$EXE" --arg log "$ELOG" --arg pt "$want_prefill" \
-      --arg logitsdump "$LOGITS_DUMP" '
-      ((.env.STRATA_PREFILL_TIMING // "") == $pt)
-      and (.env.STRATA_SPEC_TRACE != null) and (.env.STRATA_DUMP_FIRST_LOGITS != null)
-      and (.env.STRATA_LOGITS_DUMP == $logitsdump) and (.env.STRATA_ROUTE_STATS == "1")
+proof='((.env.STRATA_PREFILL_TIMING // "") == $pt)
       and (.exe == $exe) and (.log == $log)
-      and (.args[(.args|index("--conversation-cache-dir"))+1] == $cache)' "$BOOTCFG" >/dev/null; then
+      and (.args[(.args|index("--conversation-cache-dir"))+1] == $cache)'
+if ((AUX_INJECT)); then
+  proof+=' and (.env.STRATA_SPEC_TRACE != null) and (.env.STRATA_DUMP_FIRST_LOGITS != null)
+      and (.env.STRATA_LOGITS_DUMP == $logitsdump) and (.env.STRATA_ROUTE_STATS == "1")'
+else
+  proof+=' and (([.env.STRATA_SPEC_TRACE, .env.STRATA_DUMP_FIRST_LOGITS, .env.STRATA_LOGITS_DUMP, .env.STRATA_ROUTE_STATS] | map(select(. != null)) | length) == 0)'
+fi
+if jq -e --arg cache "$CACHE" --arg exe "$EXE" --arg log "$ELOG" --arg pt "$want_prefill" \
+      --arg logitsdump "$LOGITS_DUMP" "$proof" "$BOOTCFG" >/dev/null; then
   say "boot config $BOOTCFG: log=$ELOG cache=$CACHE exe=$EXE"
-  say "boot config env: PREFILL_TIMING=$(jq -r '.env.STRATA_PREFILL_TIMING' "$BOOTCFG") SPEC_TRACE=$(jq -r '.env.STRATA_SPEC_TRACE' "$BOOTCFG") FIRST_LOGITS=$(jq -r '.env.STRATA_DUMP_FIRST_LOGITS' "$BOOTCFG")"
-  say "boot config env: LOGITS_DUMP=$(jq -r '.env.STRATA_LOGITS_DUMP' "$BOOTCFG") ROUTE_STATS=$(jq -r '.env.STRATA_ROUTE_STATS' "$BOOTCFG")"
+  if ((AUX_INJECT)); then
+    say "boot config env: PREFILL_TIMING=$(jq -r '.env.STRATA_PREFILL_TIMING' "$BOOTCFG") SPEC_TRACE=$(jq -r '.env.STRATA_SPEC_TRACE' "$BOOTCFG") FIRST_LOGITS=$(jq -r '.env.STRATA_DUMP_FIRST_LOGITS' "$BOOTCFG")"
+    say "boot config env: LOGITS_DUMP=$(jq -r '.env.STRATA_LOGITS_DUMP' "$BOOTCFG") ROUTE_STATS=$(jq -r '.env.STRATA_ROUTE_STATS' "$BOOTCFG")"
+  else
+    say "boot config env: PREFILL_TIMING=$(jq -r '.env.STRATA_PREFILL_TIMING' "$BOOTCFG") and none of the four aux keys (SPEC_TRACE, DUMP_FIRST_LOGITS, LOGITS_DUMP, ROUTE_STATS); DBG_FEAT=$(jq -r '.env.STRATA_DBG_FEAT // "unset"' "$BOOTCFG")"
+  fi
   step config 0 "ok"
 else
   step config 1 "proof failed"
@@ -455,42 +590,59 @@ run_driver(){  # run_driver ARM RUNNAME
 
 sends_ok=0
 sends_attempted=0
-for i in 1 2 3 4; do
+for ((i = 1; i <= SENDS; i++)); do
   run_driver "DIV$i" "run$i"
   rc=$?
   step "run$i" "$rc" "DIV$i"
   sends_attempted=$((sends_attempted + 1))
   if ((rc != 0)); then
     say "driver run$i returned $rc; remaining calls skipped, the analysis still runs on what exists"
-    for j in $(seq $((i + 1)) 4); do step "run$j" SKIP "run$i failed"; done
+    for ((j = i + 1; j <= SENDS; j++)); do step "run$j" SKIP "run$i failed"; done
     break
   fi
-  if ((i == 4)); then sends_ok=1; fi
+  if ((i == SENDS)); then sends_ok=1; fi
 done
-say "sends attempted: $sends_attempted of 4 driver calls (8 requests)"
+say "sends attempted: $sends_attempted of $SENDS driver calls ($((SENDS * 2)) requests)"
 
 # --- 9. the analysis: the primary detector (per-chunk prefill counters) and the sha grouping.
 #        Always runs, even after a failed send, so a partial window still yields its evidence.
-"$PY" "$ANALYZER" \
-  --elog "$ELOG" \
-  --run "$RECORDS/run1" --run "$RECORDS/run2" --run "$RECORDS/run3" --run "$RECORDS/run4" \
-  --spec-trace "$SPEC_TRACE" --first-logits "$FIRST_LOGITS" \
-  --logits-dump "$LOGITS_DUMP" \
-  --baseline-run "$BASE_R1" --baseline-run "$BASE_R2" \
+#        The run list follows --sends; the aux inputs (spec trace, first-logits, logits dump) are
+#        passed only when they were injected, so an ids window is analysed on its counters and
+#        reply shas alone (its routing evidence is the STRATA_DBG_FEAT dump, read by W6).
+analysis_args=(--elog "$ELOG")
+for ((i = 1; i <= SENDS; i++)); do analysis_args+=(--run "$RECORDS/run$i"); done
+if ((AUX_INJECT)); then
+  analysis_args+=(--spec-trace "$SPEC_TRACE" --first-logits "$FIRST_LOGITS" --logits-dump "$LOGITS_DUMP")
+fi
+analysis_args+=(--baseline-run "$BASE_R1" --baseline-run "$BASE_R2")
+"$PY" "$ANALYZER" "${analysis_args[@]}" \
   2>&1 | tee "$ABS_W/logs/$KEY-analysis.txt"
 arc=${PIPESTATUS[0]}
 step analysis "$arc" "see $ABS_W/logs/$KEY-analysis.txt"
 ((arc == 0)) || rc_all=1
 
 # --- 9b. the dump size report (B4): the operator sees what the window cost and where. Nothing is
-#         deleted here - a dump is evidence until the operator says otherwise.
-if [[ -e $LOGITS_DUMP ]]; then
-  say "dump size: $(du -h "$LOGITS_DUMP" 2>/dev/null | cut -f1) ($LOGITS_DUMP); $DUMP_BASE total $(du -sh "$DUMP_BASE" 2>/dev/null | cut -f1)"
-  say "free space after: /home $(df -h --output=avail /home 2>/dev/null | tail -1 | tr -d ' ') available"
-  step dump-size 0 "$(du -h "$LOGITS_DUMP" 2>/dev/null | cut -f1) $LOGITS_DUMP"
+#         deleted here - a dump is evidence until the operator says otherwise. With the aux dumps
+#         off there is no logits dump to size; the ids dump (config STRATA_DBG_FEAT) is sized.
+if ((AUX_INJECT)); then
+  if [[ -e $LOGITS_DUMP ]]; then
+    say "dump size: $(du -h "$LOGITS_DUMP" 2>/dev/null | cut -f1) ($LOGITS_DUMP); $DUMP_BASE total $(du -sh "$DUMP_BASE" 2>/dev/null | cut -f1)"
+    say "free space after: /home $(df -h --output=avail /home 2>/dev/null | tail -1 | tr -d ' ') available"
+    step dump-size 0 "$(du -h "$LOGITS_DUMP" 2>/dev/null | cut -f1) $LOGITS_DUMP"
+  else
+    say "dump size: no $LOGITS_DUMP was written (STRATA_LOGITS_DUMP may not have been read; see the elog)"
+    step dump-size 1 "absent"
+  fi
 else
-  say "dump size: no $LOGITS_DUMP was written (STRATA_LOGITS_DUMP may not have been read; see the elog)"
-  step dump-size 1 "absent"
+  feat=$(jq -r '.env.STRATA_DBG_FEAT // empty' "$BOOTCFG")
+  if [[ -n $feat ]] && compgen -G "$feat*" >/dev/null; then
+    say "dump size (ids, STRATA_DBG_FEAT): $(du -ch "$feat"* 2>/dev/null | tail -1 | cut -f1) across $(compgen -G "$feat*" | wc -l) file(s) $feat*"
+    say "free space after: /home $(df -h --output=avail /home 2>/dev/null | tail -1 | tr -d ' ') available"
+    step dump-size 0 "ids $feat*"
+  else
+    say "dump size: no ids dump at '$feat'* (STRATA_DBG_FEAT may not have been read; see the elog)"
+    step dump-size 1 "absent"
+  fi
 fi
 
 # --- 10. the stop (its own invocation): sampler stop file -> stop-all.sh -> check-quiet.sh.
