@@ -1047,3 +1047,19 @@ the documentation to follow the fix. The plan this authorizes:
    memory fields beside speed).
 The agent still promotes nothing; the operator decides every promotion and prod-down window.
 
+
+## LANE DISCIPLINE CORRECTED (2026-12-04, ~13:2x, the operator's directive)
+
+The operator ordered "cancel one lane and occupy prod!!!" -> the evidence-recon explorer was
+cancelled, and I misread the second half as "keep :8009 warm with anything useful": a
+fixed-prompt temp-0 sha-watch occupier (one small completion every ~45s). The operator
+rejected it: "why are you filling prod with non-main-workhorse related activity?" - the watch
+was CANCELLED after 1 send (a single-row tsv left as harmless residue).
+THE DIRECTIVE, RECORDED: prod is THE MAIN WORKHORSE - occupancy means MAIN-WORK lanes only
+(the fix-path investigation and its successors), never filler probes or synthetic load.
+The main-work recon (the group-split race: the ROUTE_STATS/groups_gu/groups_dn/ngx_gu/ngx_dn
+emission site, the ranked same-process variation sources, the top-3 discriminating
+experiments) was RESUMED in the retained session and is the one active lane. The
+candidate-fix design and the build+validation window stay parked behind it; the agent still
+promotes nothing.
+
