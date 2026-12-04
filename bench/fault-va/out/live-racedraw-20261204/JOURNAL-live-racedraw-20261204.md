@@ -98,3 +98,20 @@ THE RANKED CANDIDATES (the recon's, parent-checked against the pin):
 PIN FACT recorded: the counters do NOT exist in the main checkout's src/prefill/prefill.cpp -
 all source claims are pinned to helper-ipc-diet @ 321023f602; verification must use that tree.
 
+
+## THE RECON ADDENDUM - THE SESSION CLOSED (cross-tree verification, 2026-12-04)
+
+The recon's terminal addendum: the counter line citations are STABLE ACROSS EVERY TREE THAT
+HAS THE CODE - the pin (helper-ipc-diet @ 321023f602), the worktree HEAD 05c78173 (IDENTICAL
+to the pin), and /mnt/srcds/Strata-flake-ab @ 1ef4da78 (IDENTICAL regions); the counters are
+genuinely absent only from the plain /mnt/srcds/Strata checkout (that tree is not the pin).
+Process note the recon self-reported: one earlier parallel sed-diff pair produced a spurious
+52-line diff (the second read before the first wrote); re-run sequentially the pin and the
+worktree are identical - the bogus output was its instrumentation, not a code difference.
+NOTHING MOVES IN THE RANKING: candidate 1 (the non-bit-reproducible cublasGemmEx ->
+rocblas_gemm_ex(algo_standard) in the per-expert FP16 arm, gemm.cu:1324-1335 +
+hip_compat/cublas_v2.h:38-40, no atomics-mode call anywhere in src/include) remains the best
+fit; the STRATA_HIP_PROMPT_F16=0 8-send re-run remains its discriminator. The recon lane is
+CLOSED; the design lane (drafting the discriminating sequence + the fix designs) and the prod
+serve-trace lane remain in flight.
+
