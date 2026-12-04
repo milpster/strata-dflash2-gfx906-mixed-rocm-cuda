@@ -1027,3 +1027,23 @@ review 3ddf022864 -> the re-review 85b731c822 APPROVED. The decision package is 
 decision (A pursue the deterministic prefill group-split / B accept-and-document / C both) -
 the agent promotes nothing; prod verified 6e2b48f4 throughout (last check 06:32).
 
+
+## THE OPERATOR DECISION: PURSUE THE FIX NOW (2026-12-04, ~06:4x)
+
+The operator answered the decision package (operator-decision-gate-n4-2026-12-04.md, FINAL
+through 650b8cce38): **A - pursue the fix now** - the deterministic prefill group-split, with
+the documentation to follow the fix. The plan this authorizes:
+1. EVIDENCE-RECON (read-only): locate the group-split counter emission + the code path that
+   computes the expert group split at prefill; enumerate and rank every input that can vary
+   between IDENTICAL cold prefills in one boot, against the DC evidence (per-(chunk,gpu)
+   granularity; the 8408->8411-class small deltas; the first divergence at chunk 2 gpu 0;
+   identical inputs, same process, full prefills apart; F2 with adaptation off).
+2. THE CODE-PATH INVESTIGATION -> the candidate fix design (deterministic ordering / race
+   removal), oracle-reviewed before any build.
+3. THE BUILD (gfx906 per MACHINE FACTS: ROCm 6.1.0 userspace, never /opt/rocm 7.x) in the
+   fixer worktree on helper-ipc-diet; the parent pushes.
+4. THE VALIDATION WINDOW (parent-run, the operator informed of the prod-down span): temp-0
+   sha equality as the pass signal, the same regime (greedy temp 0, template 1367e0c0, :8009,
+   memory fields beside speed).
+The agent still promotes nothing; the operator decides every promotion and prod-down window.
+
