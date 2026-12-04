@@ -1,0 +1,423 @@
+[2026-12-04T00:28:29+01:00] template sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd (temperature 0)
+[2026-12-04T00:28:29+01:00] greedy from the request TEMPLATE (temperature 0); the config's .sampling.temperature is 1.0 and is not what a request carries
+[2026-12-04T00:28:29+01:00] prompt   bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/tg120k.ctx663838.bin ctx=663838 sha256=c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36
+[2026-12-04T00:28:29+01:00] quiet check: :8009 health code 000 (nothing listening)
+[2026-12-04T00:28:29+01:00] pin engine /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 MATCHES
+[2026-12-04T00:28:29+01:00] pin helper sha256=2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+[2026-12-04T00:28:29+01:00] cache dir  /home/srcds/strata-window-caches/DC-DC1   (/home, not /mnt: /mnt had ~8 GB free and A1 asks a 24 GiB disk park)
+[2026-12-04T00:28:29+01:00] logits dump /home/srcds/strata-window-dumps/DC-DC1-logits.bin   (expect ~0.5-0.8 GB per send, ~5 GB per window)
+[2026-12-04T00:28:29+01:00] free space: /home 102G available; /mnt 11G available
+[2026-12-04T00:28:29+01:00] arm config bench/fault-va/out/divergence-withinboot-20261203/configs/DC-adapt0-promptcache0.json sha256=8310ebb03c0bd0a1433f47e0471a977064936433290a34a7291e2a0e011f1183 (default A1.json sha256=f470e80e5c36e8d6942e144e259201c7ce8c778381f43349b8124909787e85c5; 0 env key(s) differ)
+[2026-12-04T00:28:29+01:00] arm config differs from A1.json in no env key; the strings check has nothing to add
+[2026-12-04T00:28:29+01:00] strings: STRATA_SPEC_TRACE PRESENT in the pinned engine
+[2026-12-04T00:28:29+01:00] strings: STRATA_DUMP_FIRST_LOGITS PRESENT in the pinned engine
+[2026-12-04T00:28:29+01:00] strings: STRATA_LOGITS_DUMP PRESENT in the pinned engine
+[2026-12-04T00:28:29+01:00] strings: STRATA_ROUTE_STATS PRESENT in the pinned engine
+[2026-12-04T00:28:29+01:00] WARNING: env leak - these STRATA_* vars are in this shell but NOT in the config, so they reach the engine: STRATA_DEV_TREE STRATA_DFLASH2_DIR STRATA_HELPER_WT STRATA_PROD_TREE STRATA_ROCM_ROOT
+[2026-12-04T00:28:29+01:00] WARNING: unset them before the boot unless they are intended (config-named keys are safe: cfg env is applied last)
+[2026-12-04T00:28:29+01:00] window key DC-DC1 (default DIV-A1): own cache /home/srcds/strata-window-caches/DC-DC1, dump /home/srcds/strata-window-dumps/DC-DC1-logits.bin, traces, elog, boot config bench/fault-va/out/divergence-withinboot-20261203/configs/DC-DC1.json, records bench/fault-va/out/divergence-withinboot-20261203/records/DC-DC1; a DIV-A1 run's artifacts are untouched
+[2026-12-04T00:28:29+01:00] cleared trace artifacts: /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-spectrace.txt /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-firstlogits.txt.* /home/srcds/strata-window-dumps/DC-DC1-logits.bin
+[2026-12-04T00:28:29+01:00] window start: key=DC-DC1 pin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 shape=tg120k max_tokens=1024
+[2026-12-04T00:28:29+01:00] boot config bench/fault-va/out/divergence-withinboot-20261203/configs/DC-DC1.json: log=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-engine.log cache=/home/srcds/strata-window-caches/DC-DC1 exe=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata
+[2026-12-04T00:28:29+01:00] boot config env: PREFILL_TIMING=1 SPEC_TRACE=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-spectrace.txt FIRST_LOGITS=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-firstlogits.txt
+[2026-12-04T00:28:29+01:00] boot config env: LOGITS_DUMP=/home/srcds/strata-window-dumps/DC-DC1-logits.bin ROUTE_STATS=1
+[2026-12-04T00:28:29+01:00] cache cleared: /home/srcds/strata-window-caches/DC-DC1
+boot_key=DC-DC1
+config=/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/configs/DC-DC1.json
+config_sha256=8b90bced667c91ce2bea8ee14e608abdbc5f6f7a2a4da8a87f96843e5aaa3123
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1 want_sha=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=1.18 1.75 3.44 2/1913 2876172
+mem_available_mib=51480
+gen_before=1
+[2026-12-04T00:28:29+01:00] sampler pid 2876177 -> bench/fault-va/out/divergence-withinboot-20261203/samples/DC-DC1.jsonl
+[2026-12-04T00:28:29+01:00] launcher pid 2876179
+[2026-12-04T00:30:19+01:00] healthy after ~120s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-04T00:30:19+01:00] engine_pid=2879509 helper_pid=2876192 engine sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4
+[2026-12-04T00:30:20+01:00] helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+=== DC-DC1 identity 2026-12-04T00:30:20+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-cuda/strata-expert-helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper identity check: pin sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1 vs live sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261204-002829-2876185-helper.log
+--- knob proof from /proc/2879509/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+[2026-12-04T00:30:20+01:00] identity: engine_pid=2879509 sha256=28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261204-002829-2876185-helper.log
+[2026-12-04T00:30:20+01:00] sends for run1 (arm DIV1): two identical bodies, kind=tg
+{"arm": "DIV1", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796341137.318, "walls": [261.859, 255.286], "wall_s": 517.151, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 261.859, "content_from": "content", "response_sha256": "bf97972348ad748f5173e1ee5fa93eff4f54fd2bb4d804cb0534e9bdac218009", "elog_start": 12149, "elog_end": 30819, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 255.286, "content_from": "content", "response_sha256": "bf97972348ad748f5173e1ee5fa93eff4f54fd2bb4d804cb0534e9bdac218009", "elog_start": 30819, "elog_end": 48124, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "bf97972348ad748f5173e1ee5fa93eff4f54fd2bb4d804cb0534e9bdac218009", "elog": "/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-engine.log", "elog_start": 12149, "elog_end": 48124, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261204-002829-2876185-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 2879509, "cached_start_mib": 12384, "cached_end_mib": 5321, "max_rss_mib": 36389, "min_avail_mib": 9025, "max_swap_used_mib": 10260, "max_vram_mib": {"card3": 15615, "card4": 464, "card2": 16082, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-04T00:38:57+01:00] sends for run2 (arm DIV2): two identical bodies, kind=tg
+{"arm": "DIV2", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796341935.765, "walls": [272.294, 525.984], "wall_s": 798.282, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 272.294, "content_from": "content", "response_sha256": "bf97972348ad748f5173e1ee5fa93eff4f54fd2bb4d804cb0534e9bdac218009", "elog_start": 48124, "elog_end": 65124, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 525.984, "content_from": "content", "response_sha256": "c814f46b003c3b969645ff897754e0b637f06a1f1990acfdd4a3765be5c3d359", "elog_start": 65124, "elog_end": 99119, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "c814f46b003c3b969645ff897754e0b637f06a1f1990acfdd4a3765be5c3d359", "elog": "/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-engine.log", "elog_start": 48124, "elog_end": 99119, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261204-002829-2876185-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 2879509, "cached_start_mib": 5348, "cached_end_mib": 9475, "max_rss_mib": 36439, "min_avail_mib": 7154, "max_swap_used_mib": 10259, "max_vram_mib": {"card3": 15615, "card4": 464, "card2": 16082, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-04T00:52:15+01:00] sends for run3 (arm DIV3): two identical bodies, kind=tg
+{"arm": "DIV3", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796342444.286, "walls": [254.727, 253.511], "wall_s": 508.243, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 254.727, "content_from": "content", "response_sha256": "d0d31761b6b08dc81e7b5d7c2af46f6b18712849dfba57e54aea4a5928f70cd5", "elog_start": 99119, "elog_end": 116119, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 253.511, "content_from": "content", "response_sha256": "bf97972348ad748f5173e1ee5fa93eff4f54fd2bb4d804cb0534e9bdac218009", "elog_start": 116119, "elog_end": 133120, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "bf97972348ad748f5173e1ee5fa93eff4f54fd2bb4d804cb0534e9bdac218009", "elog": "/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-engine.log", "elog_start": 99119, "elog_end": 133120, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261204-002829-2876185-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 2879509, "cached_start_mib": 9509, "cached_end_mib": 7136, "max_rss_mib": 36436, "min_avail_mib": 9059, "max_swap_used_mib": 4404, "max_vram_mib": {"card3": 15615, "card4": 464, "card2": 16082, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-04T01:00:44+01:00] sends for run4 (arm DIV4): two identical bodies, kind=tg
+{"arm": "DIV4", "leg": "tg120k", "kind": "tg", "ctx": 663838, "max_tokens": 1024, "ts": 1796342966.483, "walls": [254.445, 267.58], "wall_s": 522.03, "content_from": "content", "prompt_bytes": 663838, "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36", "requests": [{"index": 0, "wall_s": 254.445, "content_from": "content", "response_sha256": "bf97972348ad748f5173e1ee5fa93eff4f54fd2bb4d804cb0534e9bdac218009", "elog_start": 133120, "elog_end": 150123, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}, {"index": 1, "wall_s": 267.58, "content_from": "content", "response_sha256": "b6d9c861b687acabbdf8e35046fc5eeb86ad0ced833cd9e1b0f1a65f12fade7b", "elog_start": 150123, "elog_end": 167122, "hlog_start": 1310, "hlog_end": 1310, "model": "swift-1.5-ud-iq3xxs-managed"}], "sha256": "b6d9c861b687acabbdf8e35046fc5eeb86ad0ced833cd9e1b0f1a65f12fade7b", "elog": "/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-engine.log", "elog_start": 133120, "elog_end": 167122, "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261204-002829-2876185-helper.log", "hlog_start": 1310, "hlog_end": 1310, "mem": {"engine_pid": 2879509, "cached_start_mib": 7169, "cached_end_mib": 7839, "max_rss_mib": 36437, "min_avail_mib": 10046, "max_swap_used_mib": 4404, "max_vram_mib": {"card3": 15615, "card4": 464, "card2": 16082, "nvidia0": 7145}}, "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata", "engine_sha256": "28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4", "engine_identity_reason": null, "request": {"template_path": "bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json", "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd", "settings": {"enable_thinking": false, "reasoning_effort": "low", "stream": false, "temperature": 0, "messages": [{"role": "user", "content_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36"}], "max_tokens": 1024}, "settings_sha256": "05fab826c15a0323f55dab86a75056e31607032d851324da045555dd3587c178", "url": "http://127.0.0.1:8009/v1/chat/completions"}}
+[2026-12-04T01:09:26+01:00] sends attempted: 4 of 4 driver calls (8 requests)
+=== within-boot repeat analysis
+elog      /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-engine.log (167122 bytes)
+run dirs  bench/fault-va/out/divergence-withinboot-20261203/records/DC-DC1/run1, bench/fault-va/out/divergence-withinboot-20261203/records/DC-DC1/run2, bench/fault-va/out/divergence-withinboot-20261203/records/DC-DC1/run3, bench/fault-va/out/divergence-withinboot-20261203/records/DC-DC1/run4
+requests  8
+keying    (request, pass, relative chunk, gpu) - C8: the chunk number is boot-wide, so
+          a wrap-up read's counters are request >= 1, never request-0 pass 0
+
+-- requests
+send label                    kind    wall_s sha16             elog window        counters   cache
+1    run1/DIV1/req0           cold   261.859 bf97972348ad748f  12149..30819       16+0+0w    -
+2    run1/DIV1/req1           cold   255.286 bf97972348ad748f  30819..48124       16+0+0w    -
+3    run2/DIV2/req0           cold   272.294 bf97972348ad748f  48124..65124       16+0+0w    -
+4    run2/DIV2/req1           cold   525.984 c814f46b003c3b96  65124..99119       16+0+16w   -
+5    run3/DIV3/req0           cold   254.727 d0d31761b6b08dc8  99119..116119      16+0+0w    -
+6    run3/DIV3/req1           cold   253.511 bf97972348ad748f  116119..133120     16+0+0w    -
+7    run4/DIV4/req0           cold   254.445 bf97972348ad748f  133120..150123     16+0+0w    -
+8    run4/DIV4/req1           cold    267.58 b6d9c861b687acab  150123..167122     16+0+0w    -
+(counters = request-0 pass-0 keys + request-0 later-pass keys + wrap-request keys)
+
+-- prompt lines per send (one per engine request; a thinking wrap-up adds one)
+1    run1/DIV1/req0           prompt total=119919 reused=0 read=119919 generated=496
+2    run1/DIV1/req1           prompt total=119919 reused=0 read=119919 generated=496
+3    run2/DIV2/req0           prompt total=119919 reused=0 read=119919 generated=496
+4    run2/DIV2/req1           prompt total=119919 reused=0 read=119919 generated=513
+4    run2/DIV2/req1           wrap   total=120449 reused=0 read=120449 generated=146
+5    run3/DIV3/req0           prompt total=119919 reused=0 read=119919 generated=482
+6    run3/DIV3/req1           prompt total=119919 reused=0 read=119919 generated=496
+7    run4/DIV4/req0           prompt total=119919 reused=0 read=119919 generated=496
+8    run4/DIV4/req1           prompt total=119919 reused=0 read=119919 generated=527
+
+-- prefill counter comparison, REQUEST 0 PASS 0 only (primary detector; key = chunk, gpu)
+pair                          keys differing first differing          detail
+s1 vs s2                        16         0 -                        identical
+s1 vs s3                        16         0 -                        identical
+s1 vs s4                        16        14 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8408->8411; groups_dn 8408->8411; maxr_gu 4907580->4907520; maxr_dn 4907580->4907520; ngx_gu 8408->8411; ngx_dn 8408->8411; helper_pairs 220->216
+                                             chunk 2 gpu 1            groups_gu 5799->5694; groups_dn 5799->5694; ngx_gu 5799->5694; ngx_dn 5799->5694
+                                             chunk 3 gpu 0            groups_gu 8770->8787; groups_dn 8770->8787; maxr_gu 4907609->4907610; maxr_dn 4907609->4907610; ngx_gu 8770->8787; ngx_dn 8770->8787; helper_pairs 210->213
+                                             chunk 3 gpu 1            groups_gu 5780->5777; groups_dn 5780->5777; ngx_gu 5780->5777; ngx_dn 5780->5777
+                                             chunk 4 gpu 0            groups_gu 9025->9060; groups_dn 9025->9060; ngx_gu 9025->9060; ngx_dn 9025->9060
+                                                                      ... 9 more
+s1 vs s5                        16        11 chunk 3 gpu 1            chunk 3 gpu 1: groups_gu 5780->5776; groups_dn 5780->5776; ngx_gu 5780->5776; ngx_dn 5780->5776
+                                             chunk 4 gpu 0            groups_gu 9025->9030; groups_dn 9025->9030; ngx_gu 9025->9030; ngx_dn 9025->9030; helper_pairs 205->202
+                                             chunk 4 gpu 1            groups_gu 5850->5858; groups_dn 5850->5858; ngx_gu 5850->5858; ngx_dn 5850->5858
+                                             chunk 5 gpu 0            groups_gu 9210->9191; groups_dn 9210->9191; ngx_gu 9210->9191; ngx_dn 9210->9191; helper_pairs 198->205
+                                             chunk 5 gpu 1            groups_gu 5826->5777; groups_dn 5826->5777; ngx_gu 5826->5777; ngx_dn 5826->5777
+                                                                      ... 6 more
+s1 vs s6                        16         0 -                        identical
+s1 vs s7                        16         0 -                        identical
+s1 vs s8                        16        13 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8408->8402; groups_dn 8408->8402; ngx_gu 8408->8402; ngx_dn 8408->8402; helper_pairs 220->223
+                                             chunk 2 gpu 1            groups_gu 5799->5778; groups_dn 5799->5778; ngx_gu 5799->5778; ngx_dn 5799->5778
+                                             chunk 3 gpu 0            groups_gu 8770->8763; groups_dn 8770->8763; ngx_gu 8770->8763; ngx_dn 8770->8763; helper_pairs 210->211
+                                             chunk 3 gpu 1            groups_gu 5780->5817; groups_dn 5780->5817; ngx_gu 5780->5817; ngx_dn 5780->5817
+                                             chunk 4 gpu 0            groups_gu 9025->9028; groups_dn 9025->9028; ngx_gu 9025->9028; ngx_dn 9025->9028; helper_pairs 205->200
+                                                                      ... 8 more
+s2 vs s3                        16         0 -                        identical
+s2 vs s4                        16        14 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8408->8411; groups_dn 8408->8411; maxr_gu 4907580->4907520; maxr_dn 4907580->4907520; ngx_gu 8408->8411; ngx_dn 8408->8411; helper_pairs 220->216
+                                             chunk 2 gpu 1            groups_gu 5799->5694; groups_dn 5799->5694; ngx_gu 5799->5694; ngx_dn 5799->5694
+                                             chunk 3 gpu 0            groups_gu 8770->8787; groups_dn 8770->8787; maxr_gu 4907609->4907610; maxr_dn 4907609->4907610; ngx_gu 8770->8787; ngx_dn 8770->8787; helper_pairs 210->213
+                                             chunk 3 gpu 1            groups_gu 5780->5777; groups_dn 5780->5777; ngx_gu 5780->5777; ngx_dn 5780->5777
+                                             chunk 4 gpu 0            groups_gu 9025->9060; groups_dn 9025->9060; ngx_gu 9025->9060; ngx_dn 9025->9060
+                                                                      ... 9 more
+s2 vs s5                        16        11 chunk 3 gpu 1            chunk 3 gpu 1: groups_gu 5780->5776; groups_dn 5780->5776; ngx_gu 5780->5776; ngx_dn 5780->5776
+                                             chunk 4 gpu 0            groups_gu 9025->9030; groups_dn 9025->9030; ngx_gu 9025->9030; ngx_dn 9025->9030; helper_pairs 205->202
+                                             chunk 4 gpu 1            groups_gu 5850->5858; groups_dn 5850->5858; ngx_gu 5850->5858; ngx_dn 5850->5858
+                                             chunk 5 gpu 0            groups_gu 9210->9191; groups_dn 9210->9191; ngx_gu 9210->9191; ngx_dn 9210->9191; helper_pairs 198->205
+                                             chunk 5 gpu 1            groups_gu 5826->5777; groups_dn 5826->5777; ngx_gu 5826->5777; ngx_dn 5826->5777
+                                                                      ... 6 more
+s2 vs s6                        16         0 -                        identical
+s2 vs s7                        16         0 -                        identical
+s2 vs s8                        16        13 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8408->8402; groups_dn 8408->8402; ngx_gu 8408->8402; ngx_dn 8408->8402; helper_pairs 220->223
+                                             chunk 2 gpu 1            groups_gu 5799->5778; groups_dn 5799->5778; ngx_gu 5799->5778; ngx_dn 5799->5778
+                                             chunk 3 gpu 0            groups_gu 8770->8763; groups_dn 8770->8763; ngx_gu 8770->8763; ngx_dn 8770->8763; helper_pairs 210->211
+                                             chunk 3 gpu 1            groups_gu 5780->5817; groups_dn 5780->5817; ngx_gu 5780->5817; ngx_dn 5780->5817
+                                             chunk 4 gpu 0            groups_gu 9025->9028; groups_dn 9025->9028; ngx_gu 9025->9028; ngx_dn 9025->9028; helper_pairs 205->200
+                                                                      ... 8 more
+s3 vs s4                        16        14 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8408->8411; groups_dn 8408->8411; maxr_gu 4907580->4907520; maxr_dn 4907580->4907520; ngx_gu 8408->8411; ngx_dn 8408->8411; helper_pairs 220->216
+                                             chunk 2 gpu 1            groups_gu 5799->5694; groups_dn 5799->5694; ngx_gu 5799->5694; ngx_dn 5799->5694
+                                             chunk 3 gpu 0            groups_gu 8770->8787; groups_dn 8770->8787; maxr_gu 4907609->4907610; maxr_dn 4907609->4907610; ngx_gu 8770->8787; ngx_dn 8770->8787; helper_pairs 210->213
+                                             chunk 3 gpu 1            groups_gu 5780->5777; groups_dn 5780->5777; ngx_gu 5780->5777; ngx_dn 5780->5777
+                                             chunk 4 gpu 0            groups_gu 9025->9060; groups_dn 9025->9060; ngx_gu 9025->9060; ngx_dn 9025->9060
+                                                                      ... 9 more
+s3 vs s5                        16        11 chunk 3 gpu 1            chunk 3 gpu 1: groups_gu 5780->5776; groups_dn 5780->5776; ngx_gu 5780->5776; ngx_dn 5780->5776
+                                             chunk 4 gpu 0            groups_gu 9025->9030; groups_dn 9025->9030; ngx_gu 9025->9030; ngx_dn 9025->9030; helper_pairs 205->202
+                                             chunk 4 gpu 1            groups_gu 5850->5858; groups_dn 5850->5858; ngx_gu 5850->5858; ngx_dn 5850->5858
+                                             chunk 5 gpu 0            groups_gu 9210->9191; groups_dn 9210->9191; ngx_gu 9210->9191; ngx_dn 9210->9191; helper_pairs 198->205
+                                             chunk 5 gpu 1            groups_gu 5826->5777; groups_dn 5826->5777; ngx_gu 5826->5777; ngx_dn 5826->5777
+                                                                      ... 6 more
+s3 vs s6                        16         0 -                        identical
+s3 vs s7                        16         0 -                        identical
+s3 vs s8                        16        13 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8408->8402; groups_dn 8408->8402; ngx_gu 8408->8402; ngx_dn 8408->8402; helper_pairs 220->223
+                                             chunk 2 gpu 1            groups_gu 5799->5778; groups_dn 5799->5778; ngx_gu 5799->5778; ngx_dn 5799->5778
+                                             chunk 3 gpu 0            groups_gu 8770->8763; groups_dn 8770->8763; ngx_gu 8770->8763; ngx_dn 8770->8763; helper_pairs 210->211
+                                             chunk 3 gpu 1            groups_gu 5780->5817; groups_dn 5780->5817; ngx_gu 5780->5817; ngx_dn 5780->5817
+                                             chunk 4 gpu 0            groups_gu 9025->9028; groups_dn 9025->9028; ngx_gu 9025->9028; ngx_dn 9025->9028; helper_pairs 205->200
+                                                                      ... 8 more
+s4 vs s5                        16        14 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8411->8408; groups_dn 8411->8408; maxr_gu 4907520->4907580; maxr_dn 4907520->4907580; ngx_gu 8411->8408; ngx_dn 8411->8408; helper_pairs 216->220
+                                             chunk 2 gpu 1            groups_gu 5694->5799; groups_dn 5694->5799; ngx_gu 5694->5799; ngx_dn 5694->5799
+                                             chunk 3 gpu 0            groups_gu 8787->8770; groups_dn 8787->8770; maxr_gu 4907610->4907609; maxr_dn 4907610->4907609; ngx_gu 8787->8770; ngx_dn 8787->8770; helper_pairs 213->210
+                                             chunk 3 gpu 1            groups_gu 5777->5776; groups_dn 5777->5776; ngx_gu 5777->5776; ngx_dn 5777->5776
+                                             chunk 4 gpu 0            groups_gu 9060->9030; groups_dn 9060->9030; ngx_gu 9060->9030; ngx_dn 9060->9030; helper_pairs 205->202
+                                                                      ... 9 more
+s4 vs s6                        16        14 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8411->8408; groups_dn 8411->8408; maxr_gu 4907520->4907580; maxr_dn 4907520->4907580; ngx_gu 8411->8408; ngx_dn 8411->8408; helper_pairs 216->220
+                                             chunk 2 gpu 1            groups_gu 5694->5799; groups_dn 5694->5799; ngx_gu 5694->5799; ngx_dn 5694->5799
+                                             chunk 3 gpu 0            groups_gu 8787->8770; groups_dn 8787->8770; maxr_gu 4907610->4907609; maxr_dn 4907610->4907609; ngx_gu 8787->8770; ngx_dn 8787->8770; helper_pairs 213->210
+                                             chunk 3 gpu 1            groups_gu 5777->5780; groups_dn 5777->5780; ngx_gu 5777->5780; ngx_dn 5777->5780
+                                             chunk 4 gpu 0            groups_gu 9060->9025; groups_dn 9060->9025; ngx_gu 9060->9025; ngx_dn 9060->9025
+                                                                      ... 9 more
+s4 vs s7                        16        14 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8411->8408; groups_dn 8411->8408; maxr_gu 4907520->4907580; maxr_dn 4907520->4907580; ngx_gu 8411->8408; ngx_dn 8411->8408; helper_pairs 216->220
+                                             chunk 2 gpu 1            groups_gu 5694->5799; groups_dn 5694->5799; ngx_gu 5694->5799; ngx_dn 5694->5799
+                                             chunk 3 gpu 0            groups_gu 8787->8770; groups_dn 8787->8770; maxr_gu 4907610->4907609; maxr_dn 4907610->4907609; ngx_gu 8787->8770; ngx_dn 8787->8770; helper_pairs 213->210
+                                             chunk 3 gpu 1            groups_gu 5777->5780; groups_dn 5777->5780; ngx_gu 5777->5780; ngx_dn 5777->5780
+                                             chunk 4 gpu 0            groups_gu 9060->9025; groups_dn 9060->9025; ngx_gu 9060->9025; ngx_dn 9060->9025
+                                                                      ... 9 more
+s4 vs s8                        16        14 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8411->8402; groups_dn 8411->8402; maxr_gu 4907520->4907580; maxr_dn 4907520->4907580; ngx_gu 8411->8402; ngx_dn 8411->8402; helper_pairs 216->223
+                                             chunk 2 gpu 1            groups_gu 5694->5778; groups_dn 5694->5778; ngx_gu 5694->5778; ngx_dn 5694->5778
+                                             chunk 3 gpu 0            groups_gu 8787->8763; groups_dn 8787->8763; maxr_gu 4907610->4907609; maxr_dn 4907610->4907609; ngx_gu 8787->8763; ngx_dn 8787->8763; helper_pairs 213->211
+                                             chunk 3 gpu 1            groups_gu 5777->5817; groups_dn 5777->5817; ngx_gu 5777->5817; ngx_dn 5777->5817
+                                             chunk 4 gpu 0            groups_gu 9060->9028; groups_dn 9060->9028; ngx_gu 9060->9028; ngx_dn 9060->9028; helper_pairs 205->200
+                                                                      ... 9 more
+s5 vs s6                        16        11 chunk 3 gpu 1            chunk 3 gpu 1: groups_gu 5776->5780; groups_dn 5776->5780; ngx_gu 5776->5780; ngx_dn 5776->5780
+                                             chunk 4 gpu 0            groups_gu 9030->9025; groups_dn 9030->9025; ngx_gu 9030->9025; ngx_dn 9030->9025; helper_pairs 202->205
+                                             chunk 4 gpu 1            groups_gu 5858->5850; groups_dn 5858->5850; ngx_gu 5858->5850; ngx_dn 5858->5850
+                                             chunk 5 gpu 0            groups_gu 9191->9210; groups_dn 9191->9210; ngx_gu 9191->9210; ngx_dn 9191->9210; helper_pairs 205->198
+                                             chunk 5 gpu 1            groups_gu 5777->5826; groups_dn 5777->5826; ngx_gu 5777->5826; ngx_dn 5777->5826
+                                                                      ... 6 more
+s5 vs s7                        16        11 chunk 3 gpu 1            chunk 3 gpu 1: groups_gu 5776->5780; groups_dn 5776->5780; ngx_gu 5776->5780; ngx_dn 5776->5780
+                                             chunk 4 gpu 0            groups_gu 9030->9025; groups_dn 9030->9025; ngx_gu 9030->9025; ngx_dn 9030->9025; helper_pairs 202->205
+                                             chunk 4 gpu 1            groups_gu 5858->5850; groups_dn 5858->5850; ngx_gu 5858->5850; ngx_dn 5858->5850
+                                             chunk 5 gpu 0            groups_gu 9191->9210; groups_dn 9191->9210; ngx_gu 9191->9210; ngx_dn 9191->9210; helper_pairs 205->198
+                                             chunk 5 gpu 1            groups_gu 5777->5826; groups_dn 5777->5826; ngx_gu 5777->5826; ngx_dn 5777->5826
+                                                                      ... 6 more
+s5 vs s8                        16        14 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8408->8402; groups_dn 8408->8402; ngx_gu 8408->8402; ngx_dn 8408->8402; helper_pairs 220->223
+                                             chunk 2 gpu 1            groups_gu 5799->5778; groups_dn 5799->5778; ngx_gu 5799->5778; ngx_dn 5799->5778
+                                             chunk 3 gpu 0            groups_gu 8770->8763; groups_dn 8770->8763; ngx_gu 8770->8763; ngx_dn 8770->8763; helper_pairs 210->211
+                                             chunk 3 gpu 1            groups_gu 5776->5817; groups_dn 5776->5817; ngx_gu 5776->5817; ngx_dn 5776->5817
+                                             chunk 4 gpu 0            groups_gu 9030->9028; groups_dn 9030->9028; ngx_gu 9030->9028; ngx_dn 9030->9028; helper_pairs 202->200
+                                                                      ... 9 more
+s6 vs s7                        16         0 -                        identical
+s6 vs s8                        16        13 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8408->8402; groups_dn 8408->8402; ngx_gu 8408->8402; ngx_dn 8408->8402; helper_pairs 220->223
+                                             chunk 2 gpu 1            groups_gu 5799->5778; groups_dn 5799->5778; ngx_gu 5799->5778; ngx_dn 5799->5778
+                                             chunk 3 gpu 0            groups_gu 8770->8763; groups_dn 8770->8763; ngx_gu 8770->8763; ngx_dn 8770->8763; helper_pairs 210->211
+                                             chunk 3 gpu 1            groups_gu 5780->5817; groups_dn 5780->5817; ngx_gu 5780->5817; ngx_dn 5780->5817
+                                             chunk 4 gpu 0            groups_gu 9025->9028; groups_dn 9025->9028; ngx_gu 9025->9028; ngx_dn 9025->9028; helper_pairs 205->200
+                                                                      ... 8 more
+s7 vs s8                        16        13 chunk 2 gpu 0            chunk 2 gpu 0: groups_gu 8408->8402; groups_dn 8408->8402; ngx_gu 8408->8402; ngx_dn 8408->8402; helper_pairs 220->223
+                                             chunk 2 gpu 1            groups_gu 5799->5778; groups_dn 5799->5778; ngx_gu 5799->5778; ngx_dn 5799->5778
+                                             chunk 3 gpu 0            groups_gu 8770->8763; groups_dn 8770->8763; ngx_gu 8770->8763; ngx_dn 8770->8763; helper_pairs 210->211
+                                             chunk 3 gpu 1            groups_gu 5780->5817; groups_dn 5780->5817; ngx_gu 5780->5817; ngx_dn 5780->5817
+                                             chunk 4 gpu 0            groups_gu 9025->9028; groups_dn 9025->9028; ngx_gu 9025->9028; ngx_dn 9025->9028; helper_pairs 205->200
+                                                                      ... 8 more
+
+-- request-0 later passes (wrap-up re-reads; compared only where BOTH sends have the pass)
+(no pass >= 1 in two sends of this window; nothing to compare here)
+
+-- wrap-up request counters (request >= 1; a different prompt, reported, never pass 0)
+(no wrap-up request printed counters in two sends of this window; nothing to compare)
+
+-- cold send vs baselines (cold-vs-cold, same arm/pin/prompt; REQUEST 0 PASS 0 only)
+window cold send: s1 run1/DIV1/req0 sha bf97972348ad748f
+baseline                      keys differing first differing          detail
+  (baseline A1-r1/A1: sha 0ea5d1a684a4997c, elog A1-r1-engine.log)
+A1-r1/A1                        16         0 -                        identical routing; 2 chunk-shape key(s) not counted
+  (baseline A1-r2/A1: sha 02beed9361ef4720, elog A1-r2-engine.log)
+A1-r2/A1                        16         6 chunk 5 gpu 0            chunk 5 gpu 0: groups_gu 9210->9212; groups_dn 9210->9212; ngx_gu 9210->9212; ngx_dn 9210->9212; helper_pairs 198->195
+                                             chunk 5 gpu 1            groups_gu 5826->5828; groups_dn 5826->5828; ngx_gu 5826->5828; ngx_dn 5826->5828
+                                             chunk 6 gpu 0            helper_pairs 203->202
+                                             chunk 6 gpu 1            groups_gu 5931->5956; groups_dn 5931->5956; ngx_gu 5931->5956; ngx_dn 5931->5956
+                                             chunk 7 gpu 0            groups_gu 9507->9510; groups_dn 9507->9510; ngx_gu 9507->9510; ngx_dn 9507->9510; helper_pairs 197->196
+                                                                      ... 1 more
+                                             chunk 8 gpu 0            chunk shape: tokens 5230 vs 5226 (not counted as a routing difference)
+                                             chunk 8 gpu 1            chunk shape: tokens 5230 vs 5226 (not counted as a routing difference)
+
+-- response shas
+bf97972348ad748f   5  s1 (run1/DIV1/req0), s2 (run1/DIV1/req1), s3 (run2/DIV2/req0), s6 (run3/DIV3/req1), s7 (run4/DIV4/req0)
+b6d9c861b687acab   1  s8 (run4/DIV4/req1)
+c814f46b003c3b96   1  s4 (run2/DIV2/req1)
+d0d31761b6b08dc8   1  s5 (run3/DIV3/req0)
+verdict: 8 sends -> 4 distinct replies: DIVERGENT
+
+-- first-logits dumps (/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-firstlogits.txt.<n>, one per first window)
+mapping: mapped by prompt-line count (9 dumps = 9 prompt lines)
+  .0   first  s1 run1/DIV1/req0                 993280 bytes  248320 floats  sha db9b5dd77462b7cd
+  .1   first  s2 run1/DIV1/req1                 993280 bytes  248320 floats  sha db9b5dd77462b7cd
+  .2   first  s3 run2/DIV2/req0                 993280 bytes  248320 floats  sha db9b5dd77462b7cd
+  .3   first  s4 run2/DIV2/req1                 993280 bytes  248320 floats  sha 8d5349263e294e9f
+  .4   wrap   s4 run2/DIV2/req1                 993280 bytes  248320 floats  sha bf79561818114c02
+  .5   first  s5 run3/DIV3/req0                 993280 bytes  248320 floats  sha c09dc0d5ae89b72f
+  .6   first  s6 run3/DIV3/req1                 993280 bytes  248320 floats  sha db9b5dd77462b7cd
+  .7   first  s7 run4/DIV4/req0                 993280 bytes  248320 floats  sha db9b5dd77462b7cd
+  .8   first  s8 run4/DIV4/req1                 993280 bytes  248320 floats  sha 3ddb30ddcab0628b
+
+pair         kind       eq    max|delta|     top5|d| argmax    top5   marginA  marginB  marginD  d@argmax verdict
+.0 vs .1     cold-cold  yes            0           0 same (760) 5/5     5.8006   5.8006  +0.0000   +0.0000 margin>delta: argmax stable by margin
+.0 vs .2     cold-cold  yes            0           0 same (760) 5/5     5.8006   5.8006  +0.0000   +0.0000 margin>delta: argmax stable by margin
+.0 vs .3     cold-cold  no      0.707728    0.610154 same (760) 4/5     5.8006   5.5761  +0.2245   -0.3252 margin>delta: argmax stable by margin
+.0 vs .4     wrap       no       11.8311     9.47102 760 vs 40 1/5     5.8006   0.5813  +5.2192   +9.4223 ARGMAX DIFFERS
+.0 vs .5     cold-cold  no      0.811932    0.634193 same (760) 5/5     5.8006   5.6659  +0.1347   -0.4415 margin>delta: argmax stable by margin
+.0 vs .6     cold-cold  yes            0           0 same (760) 5/5     5.8006   5.8006  +0.0000   +0.0000 margin>delta: argmax stable by margin
+.0 vs .7     cold-cold  yes            0           0 same (760) 5/5     5.8006   5.8006  +0.0000   +0.0000 margin>delta: argmax stable by margin
+.0 vs .8     cold-cold  no      0.775367     0.51461 same (760) 5/5     5.8006   5.4319  +0.3687   -0.0878 margin>delta: argmax stable by margin
+.1 vs .2     cold-cold  yes            0           0 same (760) 5/5     5.8006   5.8006  +0.0000   +0.0000 margin>delta: argmax stable by margin
+.1 vs .3     cold-cold  no      0.707728    0.610154 same (760) 4/5     5.8006   5.5761  +0.2245   -0.3252 margin>delta: argmax stable by margin
+.1 vs .4     wrap       no       11.8311     9.47102 760 vs 40 1/5     5.8006   0.5813  +5.2192   +9.4223 ARGMAX DIFFERS
+.1 vs .5     cold-cold  no      0.811932    0.634193 same (760) 5/5     5.8006   5.6659  +0.1347   -0.4415 margin>delta: argmax stable by margin
+.1 vs .6     cold-cold  yes            0           0 same (760) 5/5     5.8006   5.8006  +0.0000   +0.0000 margin>delta: argmax stable by margin
+.1 vs .7     cold-cold  yes            0           0 same (760) 5/5     5.8006   5.8006  +0.0000   +0.0000 margin>delta: argmax stable by margin
+.1 vs .8     cold-cold  no      0.775367     0.51461 same (760) 5/5     5.8006   5.4319  +0.3687   -0.0878 margin>delta: argmax stable by margin
+.2 vs .3     cold-cold  no      0.707728    0.610154 same (760) 4/5     5.8006   5.5761  +0.2245   -0.3252 margin>delta: argmax stable by margin
+.2 vs .4     wrap       no       11.8311     9.47102 760 vs 40 1/5     5.8006   0.5813  +5.2192   +9.4223 ARGMAX DIFFERS
+.2 vs .5     cold-cold  no      0.811932    0.634193 same (760) 5/5     5.8006   5.6659  +0.1347   -0.4415 margin>delta: argmax stable by margin
+.2 vs .6     cold-cold  yes            0           0 same (760) 5/5     5.8006   5.8006  +0.0000   +0.0000 margin>delta: argmax stable by margin
+.2 vs .7     cold-cold  yes            0           0 same (760) 5/5     5.8006   5.8006  +0.0000   +0.0000 margin>delta: argmax stable by margin
+.2 vs .8     cold-cold  no      0.775367     0.51461 same (760) 5/5     5.8006   5.4319  +0.3687   -0.0878 margin>delta: argmax stable by margin
+.3 vs .4     wrap       no       12.0014     9.75785 760 vs 40 2/5     5.5761   0.5813  +4.9947   +9.7475 ARGMAX DIFFERS
+.3 vs .5     cold-cold  no      0.774515    0.495192 same (760) 4/5     5.5761   5.6659  -0.0899   -0.1163 margin>delta: argmax stable by margin
+.3 vs .6     cold-cold  no      0.707728    0.610154 same (760) 4/5     5.5761   5.8006  -0.2245   +0.3252 margin>delta: argmax stable by margin
+.3 vs .7     cold-cold  no      0.707728    0.610154 same (760) 4/5     5.5761   5.8006  -0.2245   +0.3252 margin>delta: argmax stable by margin
+.3 vs .8     cold-cold  no      0.839214    0.327812 same (760) 4/5     5.5761   5.4319  +0.1442   +0.2374 margin>delta: argmax stable by margin
+.4 vs .5     wrap       no       12.0208     9.86381 40 vs 760 1/5     0.5813   5.6659  -5.0846   +1.7637 ARGMAX DIFFERS
+.4 vs .6     wrap       no       11.8311     9.47102 40 vs 760 1/5     0.5813   5.8006  -5.2192   +2.3614 ARGMAX DIFFERS
+.4 vs .7     wrap       no       11.8311     9.47102 40 vs 760 1/5     0.5813   5.8006  -5.2192   +2.3614 ARGMAX DIFFERS
+.4 vs .8     wrap       no       11.7736     9.87209 40 vs 760 1/5     0.5813   5.4319  -4.8505   +2.0746 ARGMAX DIFFERS
+.5 vs .6     cold-cold  no      0.811932    0.634193 same (760) 5/5     5.6659   5.8006  -0.1347   +0.4415 margin>delta: argmax stable by margin
+.5 vs .7     cold-cold  no      0.811932    0.634193 same (760) 5/5     5.6659   5.8006  -0.1347   +0.4415 margin>delta: argmax stable by margin
+.5 vs .8     cold-cold  no       0.84152    0.353649 same (760) 5/5     5.6659   5.4319  +0.2341   +0.3536 margin>delta: argmax stable by margin
+.6 vs .7     cold-cold  yes            0           0 same (760) 5/5     5.8006   5.8006  +0.0000   +0.0000 margin>delta: argmax stable by margin
+.6 vs .8     cold-cold  no      0.775367     0.51461 same (760) 5/5     5.8006   5.4319  +0.3687   -0.0878 margin>delta: argmax stable by margin
+.7 vs .8     cold-cold  no      0.775367     0.51461 same (760) 5/5     5.8006   5.4319  +0.3687   -0.0878 margin>delta: argmax stable by margin
+(top5|d| = max|delta| restricted to the top-5 of either vector; margin = top-1 logit
+ minus runner-up per dump; marginD = marginA - marginB; d@argmax = delta at A's
+ argmax. margin>delta means the surviving argmax could not have flipped.)
+(the first window's forward pass is not bit-for-bit reproducible; the dump is taken
+ after every MoE layer, so it cannot place the noise before or at the router)
+
+-- spec trace (/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-spectrace.txt)
+159744 bytes, 9 request block(s)
+  s1 run1/DIV1/req0        1 block(s): prompt 119919 df2 0 spec 5 rounds 166
+  s2 run1/DIV1/req1        1 block(s): prompt 119919 df2 0 spec 5 rounds 166
+  s3 run2/DIV2/req0        1 block(s): prompt 119919 df2 0 spec 5 rounds 166
+  s4 run2/DIV2/req1        2 block(s): prompt 119919 df2 0 spec 5 rounds 130; prompt 120449 df2 0 spec 5 rounds 48
+  s5 run3/DIV3/req0        1 block(s): prompt 119919 df2 0 spec 5 rounds 163
+  s6 run3/DIV3/req1        1 block(s): prompt 119919 df2 0 spec 5 rounds 166
+  s7 run4/DIV4/req0        1 block(s): prompt 119919 df2 0 spec 5 rounds 166
+  s8 run4/DIV4/req1        1 block(s): prompt 119919 df2 0 spec 5 rounds 159
+
+reference: s1 first round commits [1156, 682, 3766]
+send                     rounds first diff     ids at that round
+run1/DIV1/req0              166 -              same as s1 in all 166 rounds
+run1/DIV1/req1              166 -              same as s1 in all 166 rounds
+run2/DIV2/req0              166 -              same as s1 in all 166 rounds
+run2/DIV2/req1              130 round 20       [487, 328, 7611] (ref [487, 328, 29554])
+run3/DIV3/req0              163 round 8        [10968] (ref [24297])
+run3/DIV3/req1              166 -              same as s1 in all 166 rounds
+run4/DIV4/req0              166 -              same as s1 in all 166 rounds
+run4/DIV4/req1              159 round 29       [487, 328, 1938] (ref [487, 328, 8298])
+(rounds are traced from the second window on; the FIRST generated token is only in the logits dump)
+
+-- logits dump (/home/srcds/strata-window-dumps/DC-DC1-logits.bin)
+   5322027024 bytes (4.96 GiB); record = {int32 magic 0x53474F4C, T, n_vocab, record, int64 position} then T x n_vocab f32 (verify.cpp:3673 at 321023f602)
+   NOTE: UNCERTAIN: 8 pos0 group(s), 1366 record(s), 8 send(s), 9 prompt line(s); using the pos0 groups
+   1366 record(s), 8 send group(s); n_vocab 248320; T range 1..5
+
+   -- per send: records, rows, G4 rows whose top-1 margin < 0.48 (predicted flip sites), first such record, smallest margin
+   send label                      recs    rows   near< first near rec smallest margin        last-row margins (first recs)
+   1    s1 run1/DIV1/req0           167     654      74 r1 (1 row(s))  0.0081 (r49 row4)      r0 T=1 m=5.801; r1 T=5 m=0.134; r2 T=5 m=0.491; r3 T=1 m=2.651
+   2    s2 run1/DIV1/req1           167     654      74 r1 (1 row(s))  0.0081 (r49 row4)      r0 T=1 m=5.801; r1 T=5 m=0.134; r2 T=5 m=0.491; r3 T=1 m=2.651
+   3    s3 run2/DIV2/req0           167     654      74 r1 (1 row(s))  0.0081 (r49 row4)      r0 T=1 m=5.801; r1 T=5 m=0.134; r2 T=5 m=0.491; r3 T=1 m=2.651
+   4    s4 run2/DIV2/req1           180     742      54 r1 (1 row(s))  0.0028 (r9 row3)       r0 T=1 m=5.576; r1 T=5 m=0.260; r2 T=2 m=0.051; r3 T=1 m=2.643
+   5    s5 run3/DIV3/req0           164     618      65 r1 (1 row(s))  0.0026 (r154 row0)     r0 T=1 m=5.666; r1 T=5 m=0.005; r2 T=4 m=2.582; r3 T=1 m=2.553
+   6    s6 run3/DIV3/req1           167     654      74 r1 (1 row(s))  0.0081 (r49 row4)      r0 T=1 m=5.801; r1 T=5 m=0.134; r2 T=5 m=0.491; r3 T=1 m=2.651
+   7    s7 run4/DIV4/req0           167     654      74 r1 (1 row(s))  0.0081 (r49 row4)      r0 T=1 m=5.801; r1 T=5 m=0.134; r2 T=5 m=0.491; r3 T=1 m=2.651
+   8    s8 run4/DIV4/req1           187     728      80 r1 (1 row(s))  0.0007 (r130 row2)     r0 T=1 m=5.432; r1 T=5 m=0.002; r2 T=5 m=0.751; r3 T=1 m=2.671
+   (near = rows whose top-1 margin is below the DIV-A1 top-5-restricted delta ceiling 0.48; per record the LAST row decides that round's token)
+
+   -- G1/G2: same-record byte equality across sends (aligned by record index within the send; record 0 = the 5-token read)
+   pair              cmp  equal rec0       first differing (rec,row,col)  verdict
+   (G1: if EVERY warm pair were byte-identical at every record, the per-window host copy and fflush would have suppressed the race - that is 'deterministic under per-window sync', never 'deterministic')
+
+   -- G3: dump last-row argmax vs the spec trace's committed ids (best effort: records are verify windows, trace lines are timed rounds)
+   send                        cmp  agree first disagreement
+   s1 run1/DIV1/req0           166     13 r0 dump 760 vs trace 3766
+   s2 run1/DIV1/req1           166     13 r0 dump 760 vs trace 3766
+   s3 run2/DIV2/req0           166     13 r0 dump 760 vs trace 3766
+   s4 run2/DIV2/req1           130      4 r0 dump 760 vs trace 3766
+   s5 run3/DIV3/req0           163     12 r0 dump 760 vs trace 3766
+   s6 run3/DIV3/req1           166     13 r0 dump 760 vs trace 3766
+   s7 run4/DIV4/req0           166     13 r0 dump 760 vs trace 3766
+   s8 run4/DIV4/req1           159     12 r0 dump 760 vs trace 3766
+   (agreement is expected only where the trace's round k is the dump's record k; a systematic offset voids G2, not the dump)
+
+   -- G4 read: the first committed-id split per send against the near-tie rows
+   send                     first split      last-row margin at that record
+   s1 run1/DIV1/req0        -                no split over 166 round(s)
+   s2 run1/DIV1/req1        -                no split over 166 round(s)
+   s3 run2/DIV2/req0        -                no split over 166 round(s)
+   s4 run2/DIV2/req1        round 20         record 20 last-row margin 0.7748 (above) the 0.48 ceiling
+   s5 run3/DIV3/req0        round 8          record 8 last-row margin 2.3952 (above) the 0.48 ceiling
+   s6 run3/DIV3/req1        -                no split over 166 round(s)
+   s7 run4/DIV4/req0        -                no split over 166 round(s)
+   s8 run4/DIV4/req1        round 29         record 29 last-row margin 0.6898 (above) the 0.48 ceiling
+
+-- notes
+cold sends with request-0 pass-0 counters: 8 of 8; warm sends without: 0 of 0
+C8: a wrap-up read > --short-read (64) prints counters in request >= 1; those keys are
+reported in the wrap section only and never counted against a cold send's pass 0.
+[2026-12-04T01:09:45+01:00] dump size: 5.0G (/home/srcds/strata-window-dumps/DC-DC1-logits.bin); /home/srcds/strata-window-dumps total 20G
+[2026-12-04T01:09:45+01:00] free space after: /home 94G available
+stop-all.sh: line 51: /proc/1455392/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/1455393/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-04T01:10:10+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+[2026-12-04T01:10:12+01:00] window complete: boot + eight sends + analysis + stop, all clean
+ts                         step       rc  notes
+2026-12-03T19:27:39+01:00  traces     0   cleared
+2026-12-03T19:27:39+01:00  config     0   ok
+2026-12-03T19:29:09+01:00  boot       0   diag_boot
+2026-12-03T19:29:09+01:00  identity   0   engine_pid=3683151
+2026-12-03T19:33:56+01:00  run1       0   DIV1
+2026-12-03T19:34:33+01:00  run2       0   DIV2
+2026-12-03T19:35:26+01:00  run3       0   DIV3
+2026-12-03T19:36:05+01:00  run4       0   DIV4
+2026-12-03T19:36:09+01:00  analysis   0   see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-analysis.txt
+2026-12-03T19:36:34+01:00  stop       0   diag_stop
+2026-12-03T20:43:42+01:00  traces     0   cleared
+2026-12-03T20:43:42+01:00  config     0   ok
+2026-12-03T20:45:02+01:00  boot       0   diag_boot
+2026-12-03T20:45:02+01:00  identity   0   engine_pid=356287
+2026-12-03T20:49:55+01:00  run1       0   DIV1
+2026-12-03T20:50:46+01:00  run2       0   DIV2
+2026-12-03T20:51:58+01:00  run3       0   DIV3
+2026-12-03T20:53:09+01:00  run4       0   DIV4
+2026-12-03T20:53:28+01:00  analysis   0   see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-LG-analysis.txt
+2026-12-03T20:53:28+01:00  dump-size  0   6.8G /home/srcds/strata-window-dumps/DIV-A1-LG-logits.bin
+2026-12-03T20:53:55+01:00  stop       0   diag_stop
+2026-12-03T20:54:38+01:00  armconfig  0   path=bench/fault-va/out/divergence-withinboot-20261203/configs/A1-adapt0.json sha256=1a7921cb9c3ed8f53b3fcfc0031f20e994c671bd44a95beb836b373600b724fc
+2026-12-03T20:54:38+01:00  traces     0   cleared
+2026-12-03T20:54:38+01:00  config     0   ok
+2026-12-03T20:55:58+01:00  boot       0   diag_boot
+2026-12-03T20:55:58+01:00  identity   0   engine_pid=1081509
+2026-12-03T21:00:51+01:00  run1       0   DIV1
+2026-12-03T21:01:43+01:00  run2       0   DIV2
+2026-12-03T21:02:37+01:00  run3       0   DIV3
+2026-12-03T21:03:29+01:00  run4       0   DIV4
+2026-12-03T21:04:34+01:00  analysis   0   see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-AD0-analysis.txt
+2026-12-03T21:04:35+01:00  dump-size  0   8.2G /home/srcds/strata-window-dumps/DIV-A1-AD0-logits.bin
+2026-12-03T21:05:01+01:00  stop       0   diag_stop
+2026-12-04T00:28:29+01:00  armconfig  0   path=bench/fault-va/out/divergence-withinboot-20261203/configs/DC-adapt0-promptcache0.json sha256=8310ebb03c0bd0a1433f47e0471a977064936433290a34a7291e2a0e011f1183
+2026-12-04T00:28:29+01:00  traces     0   cleared
+2026-12-04T00:28:29+01:00  config     0   ok
+2026-12-04T00:30:20+01:00  boot       0   diag_boot
+2026-12-04T00:30:20+01:00  identity   0   engine_pid=2879509
+2026-12-04T00:38:57+01:00  run1       0   DIV1
+2026-12-04T00:52:15+01:00  run2       0   DIV2
+2026-12-04T01:00:44+01:00  run3       0   DIV3
+2026-12-04T01:09:26+01:00  run4       0   DIV4
+2026-12-04T01:09:45+01:00  analysis   0   see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-analysis.txt
+2026-12-04T01:09:45+01:00  dump-size  0   5.0G /home/srcds/strata-window-dumps/DC-DC1-logits.bin
+2026-12-04T01:10:12+01:00  stop       0   diag_stop
