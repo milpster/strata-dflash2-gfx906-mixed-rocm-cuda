@@ -1210,6 +1210,11 @@ struct Prefill::Impl {
     int32_t *ids = nullptr, *slot_dev = nullptr, *src_dev = nullptr;
     uint16_t *Xs = nullptr, *Hh = nullptr, *sh_h = nullptr;
     float* Xr = nullptr;   // APR: Hadamard-rotated copy of `mixed` for the MMQ path
+    // STRATA_DBG_FEAT (141-research, opt-in): the routing dump's files, one PER STAGE ({path}.{stage_lb_}),
+    // each opened on first use.  A function-static handle was one file shared by both stage threads of a layer
+    // split, and its three unsynchronized fwrites interleaved - the bug STRATA_PREFILL_DUMP_R fixed the same way
+    // (one file per stage, prefill.cpp:7305-7311).  Empty unless the hook is on.
+    std::map<int64_t, std::FILE*> feat_files;
     // step 2b (MMQ): the activations quantized per layer, H in FP32 and its group's quantized rows, the identity
     // row map, the group bounds, the group buffers of gathered experts
     void *Xq = nullptr, *Hq = nullptr;
@@ -1544,6 +1549,11 @@ void Prefill::release() {
     for (cudaEvent_t e : impl_->cpu_wall)
         if (e) cudaEventDestroy(e);
     for (void* p : impl_->owned) cudaFree(p);
+    // STRATA_DBG_FEAT: the per-stage routing dumps, closed here so nothing is lost on teardown.  Empty when the
+    // hook is off.
+    for (auto& kv : impl_->feat_files)
+        if (kv.second != nullptr) std::fclose(kv.second);
+    impl_->feat_files.clear();
 }
 
 namespace {
@@ -5022,7 +5032,14 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         static const char* feat_path = std::getenv("STRATA_DBG_FEAT");
                         static const char* ovr_path = std::getenv("STRATA_DBG_ROUTE_OVERRIDE");
                         if (feat_path != nullptr || ovr_path != nullptr) {
-                            static std::FILE* ff = feat_path ? std::fopen(feat_path, "wb") : nullptr;
+                            // One file PER STAGE ({feat_path}.{stage_lb_}), opened on first use by this stage's own
+                            // Prefill - not a function-static, which is initialized once by whichever stage thread
+                            // reaches it first and is then shared by both.  Same shape as STRATA_PREFILL_DUMP_R.
+                            std::FILE*& ff = m.feat_files[stage_lb_];
+                            if (feat_path != nullptr && ff == nullptr) {
+                                const std::string feat_file = std::string(feat_path) + "." + std::to_string((long long) stage_lb_);
+                                ff = std::fopen(feat_file.c_str(), "wb");
+                            }
                             static std::vector<bool> featl = [] {
                                 std::vector<bool> r(64, false);
                                 const char* e = std::getenv("STRATA_DBG_FEAT_LAYERS");
@@ -7229,6 +7246,13 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                          pt.ms[kPfDequant] - pf_g_dq, pt.ms[kPfHostGroup] - pf_g_hg);
             std::fprintf(stderr, "\n");
         };
+        // STRATA_DBG_FEAT: flush the routing dump at every chunk exit.  The hook never flushed, so the last
+        // record(s) could stay in the buffer and be lost when the window stopped (oracle round-2 finding 6).
+        // With the hook off no handle exists: an empty map walk.
+        auto feat_flush = [&] {
+            for (auto& kv : m.feat_files)
+                if (kv.second != nullptr) std::fflush(kv.second);
+        };
         if (next_ == nullptr) emit_chunk();   // L5: the last stage's chunk ends here (its own tail)
         if (next_ != nullptr) {
             // The current hand-off slot was used two chunks ago.
@@ -7300,6 +7324,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
             pf_csync = std::chrono::duration<double, std::milli>(pf_h1 - pf_h0).count();   // stage-1 U1
             pf_cafter = std::chrono::duration<double, std::milli>(pf_s1 - pf_h1).count();  // stage-1 U1
             pf_print_chunk();   // stage-1 U1: the split strand's chunk line, printed at its exit
+            feat_flush();       // STRATA_DBG_FEAT: this chunk's routing records reach the file
             continue;   // the last stage reports the chunk (on_chunk)
         }
         if (const char* dump = std::getenv("STRATA_PREFILL_DUMP_R")) {   // debug: the final residuals, every 64th
@@ -7363,6 +7388,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
             pf_cafter = ms_since(toc2);                                                  // stage-1 U1: the callbacks after it
         }
         pf_print_chunk();   // stage-1 U1: the last stage's chunk line, printed at its exit
+        feat_flush();       // STRATA_DBG_FEAT: this chunk's routing records reach the file
     }
     // Do not drain the successor here. This is the overlap: an intermediate
     // stage can return while later GPUs are still processing the previous chunk.
