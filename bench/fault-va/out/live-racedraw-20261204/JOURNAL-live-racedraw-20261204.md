@@ -144,3 +144,45 @@ The design's recommended first window: the STRATA_DBG_FEAT ids dump (4 sends, en
 diagnostic boot on the pinned binary, ~26 prod-down min) - localizes the first differing
 layer and splits all three candidates in ONE window.
 
+
+## THE PROD LANE SPOT-VERIFIED MID-FLIGHT (2026-12-04, ~14:15)
+
+The prod serve-trace lane's banked report (prod-lane-serve-counter-trace-2026-12-04.md, 33 lines
+at the read) was parent spot-verified BEFORE its wake (the lane is content-unusable; catching
+citation errors early matters). ALL CHECKS PASS:
+- serve/server.py:1271 (self.log = open(log,"a")) - VERIFIED.
+- serve/server.py:1302-1303 (the engine popen, stderr=self.log) - VERIFIED: serve/ is a passive
+  stderr tee for the engine's counter lines.
+- serve/server.py:1258-1261 + 1679-1681 + serve/split.py:480 (the ONLY stdout protocol stat
+  parsing: PP/RESUME/DCACHE progress, drafts_accepted/offered/reused, hits/lookups) - VERIFIED;
+  none are the expert group-split counters.
+- THE CENTRAL CLAIM VERIFIED: grep of groups_gu|groups_dn|ngx_gu|ngx_dn|ROUTE_STATS|prefill
+  timing over serve/ -> ZERO HITS. serve/ never mentions, parses, or serves the counters.
+- Its line-shape attribution (STEP 4, partial): the engine emits; serve/ tees the file; the
+  'groups_gu 8408->8411' key/value vocabulary is the BENCH ANALYZER's, not serve/'s and not the
+  engine's - consistent with the recon (the counters are engine-side) and confirmatory of it.
+- STEP 3 (whether serve/ itself can interleave identical requests before the engine sees them)
+  is still pending in the lane's report - that answer arrives with its wake.
+No conflicts with the recon's engine-side findings; the two lanes agree.
+
+
+## THE PROD LANE SPOT-VERIFIED MID-FLIGHT (2026-12-04, ~14:15)
+
+The prod serve-trace lane's banked report (prod-lane-serve-counter-trace-2026-12-04.md, 33 lines
+at the read) was parent spot-verified BEFORE its wake (the lane is content-unusable; catching
+citation errors early matters). ALL CHECKS PASS:
+- serve/server.py:1271 (self.log = open(log,"a")) - VERIFIED.
+- serve/server.py:1302-1303 (the engine popen, stderr=self.log) - VERIFIED: serve/ is a passive
+  stderr tee for the engine's counter lines.
+- serve/server.py:1258-1261 + 1679-1681 + serve/split.py:480 (the ONLY stdout protocol stat
+  parsing: PP/RESUME/DCACHE progress, drafts_accepted/offered/reused, hits/lookups) - VERIFIED;
+  none are the expert group-split counters.
+- THE CENTRAL CLAIM VERIFIED: grep of groups_gu|groups_dn|ngx_gu|ngx_dn|ROUTE_STATS|prefill
+  timing over serve/ -> ZERO HITS. serve/ never mentions, parses, or serves the counters.
+- Its line-shape attribution (STEP 4, partial): the engine emits; serve/ tees the file; the
+  'groups_gu 8408->8411' key/value vocabulary is the BENCH ANALYZER vocabulary, not serve/ and
+  not the engine - consistent with the recon (the counters are engine-side) and confirmatory of it.
+- STEP 3 (whether serve/ itself can interleave identical requests before the engine sees them)
+  is still pending in the lane's report - that answer arrives with its wake.
+No conflicts with the recon's engine-side findings; the two lanes agree.
+
