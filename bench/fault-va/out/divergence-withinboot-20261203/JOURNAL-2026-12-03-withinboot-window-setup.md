@@ -981,3 +981,28 @@ The repair round is in flight in the SAME writer session (D1-D9, the footer flip
 push -> the approval round in the same oracle session. The decision package stays DRAFT until
 that approval (its facts do not change; only the report's citation status does).
 
+
+## THE n=4 REPORT REPAIR COMPLETE - THE APPROVAL ROUND IN FLIGHT (6ae81fc359, pushed)
+
+The same writer session fixed all nine defects in one commit; parent-verified before pushing:
+- D1: the s5b unsatisfiability claim WITHDRAWN, replaced with the review's arithmetic (no arm
+  satisfied the clause AT n=4; sum(p^2)=0.4375; B0-L1 identical across windows 0ea5d1a6; the
+  clause ~0.32 by chance per pair; FAIL is weak evidence about F1). The word "unsatisfiable"
+  appears nowhere in the report (grep-verified).
+- D2: B0-L1 to the identical list (with F2-L2); the differing legs now B0-L2, F1-L1, F1-L2, F2-L1.
+- D3: 24 lost sidecar files (four per reused key, six keys) in both places.
+- D4: loadavg 1.43 1.77 3.02 cited to the run log. D5: the req1-column clarification + the
+  gate_summarize.py:128 req0-coding note. D6: the req1 dfbc3bf4 3/4 recurrence + B0's two-value
+  req0 reference set. D7: re-cited the across-leg block. D8: the 9d839680d1 erratum citation.
+- D9: the restore APPLIED AND VERIFIED at all spots (the live tree = the n=2 originals; the
+  n=4 evidence in the archive; the README note 0d0f507402) + the revised-status footer.
+- The 12 per-leg table rows and the verdict block BYTE-INTACT (diff-verified: zero table or
+  verdict lines moved). The writer also landed the two unnumbered review items: L4's tps/walls
+  wording, and a JOURNAL ERRATUM correcting this journal's own "unsatisfiable-by-this-mechanism
+  at any n" line - parent-inspected: a proper correction, both halves named wrong, the
+  0ea5d1a6/dfbc3bf4 cross-window equality cited; the pattern of the earlier errata.
+The approval round is in flight in the same oracle session (D1-D9 re-verified against its own
+review + the archive + the two unnumbered items + no new errors in the rewritten s5b). Its
+APPROVED wake closes the report lineage; the decision package finalizes then (the facts are
+settled - only the report's citation status changes).
+
