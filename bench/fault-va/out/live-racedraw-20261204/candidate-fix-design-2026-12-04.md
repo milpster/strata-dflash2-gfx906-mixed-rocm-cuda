@@ -86,7 +86,7 @@ call layer differs from the earlier note; the exposure does not.
 | `Gemm::init_external` | `src/prefill/gemm.cu:673` |
 | **`cublasCreate` (the handle that serves every expert GEMM)** | **`src/prefill/gemm.cu:676`** |
 | stream, workspace, math mode | `gemm.cu:683`, `:685`, `:686` |
-| test-only path: `Gemm::init` | `gemm.cu:744`, create at `:747` |
+| the other live path: `Gemm::init` (the Qwen3.6 engine's prompt GEMM handle) | `gemm.cu:744`, create at `:747`; called by `src/qwen35/q36_engine.cu:1410` |
 
 There is **no atomics-mode call anywhere** in `src` or `include` at the pin (grep for
 `rocblas_set_atomics_mode|hipblasSetAtomicsMode|atomics_not_allowed|ATOMICS_NOT_ALLOWED`: no hits). The handle is
@@ -146,15 +146,35 @@ So "no rebuild" and "two-stage parseable" are incompatible. The operator chooses
 
 | option | cost | keeps | gives up |
 |---|---|---|---|
-| (a) single-stage ids window | one boot on one card | no rebuild | the two-stage shape. The DC boot was 2-GPU with the split at 30 (`DC-DC1-engine.log:72`), and the first differing counter key was per-gpu (chunk 2 gpu 0, s0). Single-stage removes the hand-off and the second card, so the race may not reproduce; and 48 layers on one card may not fit at all |
-| (b) rebuild: add `.{stage_lb_}` to the dump path, mirroring DUMP_R | a build of the engine, then a 1-send rehearsal | the exact measured shape, and one file per stage that parses | nothing on the default path: the suffix would live inside a block already gated by `STRATA_DBG_FEAT` (`prefill.cpp:5022`), which the default boot never sets |
-| (c) 1-send rehearsal first | one send and a boot | no rebuild | it cannot make a two-stage dump parseable, so it is a gate, not a fix |
+| **S1** single-stage ids window | one boot on one card | no rebuild | the two-stage shape. The DC boot was 2-GPU with the split at 30 (`DC-DC1-engine.log:72`), and the first differing counter key was per-gpu (chunk 2 gpu 0, `DC-DC1-analysis.txt`). Single-stage removes the hand-off and the second card, so the race may not reproduce; and 48 layers on one card may not fit at all |
+| **S2** rebuild: per-stage dump storage, mirroring DUMP_R | a build of the engine, then a 1-send rehearsal, then the window | the exact measured shape, and one parseable file per stage | nothing on the default path: the change sits inside a block already gated by `STRATA_DBG_FEAT` (`prefill.cpp:5022`), which the default boot never sets |
+| **S3** 1-send rehearsal on the current binary | one send and a boot | no rebuild | it cannot make a two-stage dump parseable. On the **current** binary it is the negative control that proves the blocker exists; on the **rebuilt** binary it is S2's gate |
 
-**Recommendation: (b), with (c) as its gate.** (a) changes the object being measured at the one place the race may
-live, and it may not boot. (c) alone answers nothing about interleaving on the real window. (b) is the only option
-that keeps the DC shape and yields a parseable file, and it is a change inside an already opt-in research hook, so
-the default path stays byte-identical by construction rather than by argument. It is a code change and follows the
-operator's rule as such: env-gated, default unchanged, and the change says how it checked that.
+**What S2 must actually change.** A suffix alone is not the fix. The file object is a function-static
+(`prefill.cpp:5025`), initialized once by whichever stage thread reaches it first, so appending `.{stage_lb_}` to that
+initializer still yields **one** file that both stages write, named for the first stage to win. `STRATA_PREFILL_DUMP_R`
+works because its `fopen` is **per call** (`prefill.cpp:7311`), not static. So the static must be replaced by
+per-stage storage: a member, or a map keyed by `stage_lb_`, opened on first use per stage. The layer-offset array
+`posl[64]` (`prefill.cpp:5034`) **may stay static**: the stages' layer sets are disjoint and `l` is the global layer
+index, so the per-layer `pos -> pos + T` chain still holds across both stages' records.
+
+**Recommendation: S2, ordered build -> 1-send rehearsal on the rebuilt binary -> the 8-send window.** S1 changes the
+object being measured at the one place the race may live, and it may not boot. A rehearsal **before** the rebuild (S3
+on the current binary) cannot gate the fix; it only re-demonstrates the blocker, so it is worth at most one cheap run
+and is not a step in the sequence. The gate that matters is the rehearsal **after** the build: it checks two things
+at once, that each stage's file parses and that the `pos` chain is intact, and it is what catches a naive
+suffix-only patch. S2 is the only option that keeps the DC shape and yields a parseable file, and it is a change
+inside an already opt-in research hook, so the default path stays byte-identical by construction rather than by
+argument. It is a code change and follows the operator's rule as such: env-gated, default unchanged, and the change
+says how it checked that.
+
+**S2 also changes the engine identity of the window.** A rebuild produces a **new pin sha**, and the runner refuses
+any other engine: `PIN` and `WANT_SHA` are constants (`run_withinboot_repeat.sh:71-73`), the pin check dies on a
+mismatch (`:206-207`), and the running process is re-checked after boot (`:424-425`); `diag_boot.sh:92-94` asserts
+the same. So S2 costs a harness edit as well as a build. The consequence for the evidence: the ids window then runs a
+**different engine from DC-DC1**, so its counters and shas are comparable **within that boot only**, never against
+DC-DC1's records. That is sufficient for the question the window asks (does send A differ from send B in the same
+boot), but it does not extend DC's 8-send result.
 
 #### The hook, line by line
 
@@ -200,12 +220,17 @@ The parser must detect interleaving rather than silently mis-attribute. Records 
 (`{layer, pos, T, has_router_input}`, `prefill.cpp:5061`), so in a per-stage file the `pos` values must chain
 `pos -> pos + T` within each layer; a file that breaks the chain is torn, not a result.
 
+The parser must also tolerate a **truncated tail**. The hook never flushes or closes the file: there is no `fflush`
+and no `fclose` anywhere in the block (`prefill.cpp:5056-5070`), so the last buffered record can be lost when the
+window stops. S2's rebuild is the natural place to add a flush at chunk exit; until then a short final record is
+expected, not evidence.
+
 Decision rule. The dump has three observables per (layer, chunk): **ids**, **weights**, and optionally the router
 input. Compare send A against send B, chunk 1 first, all 48 layers:
 
 | outcome | reading | consequence |
 |---|---|---|
-| chunk-1 ids differ at layer L, and L is the **first routed layer** | nothing upstream of L ran an expert GEMM | **candidate 3 confirms** at the entry layer; the next step is the embedding and the first block's attention (s4) |
+| chunk-1 ids differ at layer L, and L is the **first routed layer** | nothing upstream of L ran an expert GEMM | **candidate 3 confirms** at the entry layer; the next step is the embedding and the first block's attention, the recon target named in s3.2 |
 | chunk-1 ids differ at layer L, and L is **not** the first routed layer | L's router read L-1's expert output through attention, so a difference at L is inherited, not originated | this **localizes the ENTRY LAYER to L**; candidate 1 stays live at L-1, and the row is read exactly as the chunk-2 row below is |
 | chunk-1 ids identical, weights differ | the router's own logits differ (the `bf16_proj` gate GEMM, `prefill.cpp:5015`), not the expert GEMMs | a **fourth** candidate: non-determinism in the BF16 router projection; still a GEMM, a different one |
 | chunk-1 ids and weights identical, first ids difference at chunk 2 layer L | chunk 1's own routing was stable, the values it wrote were not | **candidate 1 strengthens**, and the dump brackets the first routing boundary crossed |
@@ -215,9 +240,11 @@ Limit to state up front: weights are stored as bf16 truncation of the float (`pr
 below bf16 resolution is invisible in this dump. A tie in "weights" is therefore a coarse tie, not a bit-exact one.
 
 Cost: 8 sends in one boot, measured at 41.7 min wall including boot and teardown (`window-progress.tsv:35`, `:46`),
-plus the harness work above and, under option (b), a build and a 1-send rehearsal. 8 sends is the size because the
-event is 3/8: 4 sends agree by chance 15.3%, 8 sends 2.3% (double-cold-result s7.3). It also restores the
-counter grouping as a free second detector, so the ids window is compared exactly as DC was.
+plus the harness work above and, under S2, a build, a 1-send rehearsal on the rebuilt binary, and a harness edit to
+the pin sha (s5). 8 sends is the size because the event is 3/8: 4 sends agree by chance 15.3%, 8 sends 2.3%
+(double-cold-result s7.3). It also restores the counter grouping as a free second detector, so the ids window is
+compared exactly as DC was **within its own boot**. Under S2 that boot runs a rebuilt engine, so its counters and
+shas are not comparable against DC-DC1's records (s5).
 
 ### (b) `STRATA_HIP_PROMPT_F16=0`, same window shape. No rebuild. NOT a cross-arm comparison. Not affected by the blocker.
 
@@ -275,12 +302,14 @@ Cost: ~42 min, and it also removes the helper's speed contribution, so its walls
 
 | # | boot | prod-down | why here |
 |---|---|---|---|
-| 1 | (a) DBG_FEAT, 8 sends | ~42 min + the rebuild under option (b) | the only test that localizes a layer and splits all candidates; blocked on the stage-file decision (s5) |
-| 2 | (b) F16=0, 8 sends | ~42 min | decisive on candidate 1 vs everything else, no rebuild, no blocker |
-| 3 | (c) helper=0, 8 sends | ~42 min | closes the weakest candidate cheaply |
+| 1 | arm (a) DBG_FEAT, 8 sends | ~42 min + the S2 build and harness edit | the only test that localizes a layer and splits all candidates; blocked on the stage-file decision (s5) |
+| 2 | arm (b) F16=0, 8 sends | ~42 min | decisive on candidate 1 vs everything else, no rebuild, no blocker |
+| 3 | arm (c) helper=0, 8 sends | ~42 min | closes the weakest candidate cheaply |
 
-If the operator takes option (a) or (c) in s5 — no rebuild — then the no-rebuild arms (b) and (c) can run first
-while the dump decision is settled, and none of their results depend on the dump.
+The experiment arms above are (a)/(b)/(c); the stage-file options in s5 are S1/S2/S3. They are separate sets.
+
+If the operator takes S1 or S3 in s5 — no rebuild — then the no-rebuild arms (b) and (c) can run first while the
+dump decision is settled, and none of their results depend on the dump.
 
 ---
 
@@ -297,7 +326,7 @@ Three options, in the order to try them. Option (i) is the design; (ii) and (iii
 | call site | immediately after `cublasCreate` in `Gemm::init_external`, i.e. after `src/prefill/gemm.cu:676` |
 | scope of the pin | the handle is **per-prompt, not per-expert**: it is the one `handle_` (`gemm.cu:680`) used by the router `bf16_proj`, the dense projections (`cublasSgemm`, `gemm.cu:1024`, `:1125`, `:1217`), attention, and the expert GEMMs (`cublasGemmEx`, `:1164`, `:1231`, `:1250`, `:1332`) |
 | why the cost is whole-prompt | atomics mode is a property of the handle, so the opt-in A/B must measure the **whole prompt**, not the expert GEMMs alone |
-| parity tools left alone | `Gemm::init` (`gemm.cu:744`, handle at `:747`) is what the parity tools call (`tests/hip/gemm_f16_io_parity.cpp`, `tests/hip/prefill_gemm.cpp`, `tests/hip/prefill_hcd_exact_parity.cpp`); pinning atomics there would move their cuBLAS reference bits, so the test path stays as it is |
+| `Gemm::init` left unpinned | `Gemm::init` (`gemm.cu:744`, handle at `:747`) is **not** test-only: it is the Qwen3.6 engine's prompt GEMM handle (`src/qwen35/q36_engine.cu:1410`) as well as what the parity tools call (`tests/hip/gemm_f16_io_parity.cpp`, `tests/hip/prefill_gemm.cpp`, `tests/hip/prefill_hcd_exact_parity.cpp`). Leaving it unpinned is right for this box, because the served family takes `init_external`; the consequence is stated: the Qwen3.6 prompt path stays atomics-allowed and is knowingly out of scope. Pinning it would also move the parity tools' cuBLAS reference bits |
 | the API to call | `hipblasSetAtomicsMode(handle, HIPBLAS_ATOMICS_NOT_ALLOWED)` |
 | declaration | `/opt/rocm-6.1.0/include/hipblas/hipblas.h:847-848` |
 | the enum | `HIPBLAS_ATOMICS_NOT_ALLOWED = 0`, `hipblas.h:588` |
@@ -423,14 +452,22 @@ this hook. So **"no rebuild" and "two-stage parseable" cannot both hold.**
 
 | option | prod-down cost | shape kept | rebuild |
 |---|---|---|---|
-| (a) single-stage ids window | ~1 boot + 8 sends | one card, no hand-off; the race may be split-specific, and 48 layers may not fit | no |
-| (b) rebuild with `.{stage_lb_}` suffix (or a mutex), then the window | a build + a 1-send rehearsal + ~42 min | the exact DC shape, one parseable file per stage | yes |
-| (c) 1-send rehearsal only | one send | a gate on parseability, not a fix | no |
+| **S1** single-stage ids window | ~1 boot + 8 sends | one card, no hand-off; the race may be split-specific, and 48 layers may not fit | no |
+| **S2** rebuild with per-stage dump storage, then the window | a build + a 1-send rehearsal + a harness edit to the pin sha + ~42 min | the exact DC shape, one parseable file per stage | yes |
+| **S3** 1-send rehearsal on the current binary | one send | the negative control that proves the blocker exists; not a fix | no |
 
-**Recommended: (b).** It is the only option that keeps the two-stage shape in which the race was measured, and its
-code change sits inside a block the default boot never enters (`prefill.cpp:5022` gates on `STRATA_DBG_FEAT`), so the
-default path stays byte-identical by construction. (a) changes the object under measurement exactly where the
-divergence may live; (c) cannot make a two-stage dump parseable on its own.
+**Recommended: S2, ordered build -> 1-send rehearsal on the rebuilt binary -> the 8-send window.** Section 2(a)
+carries the full argument and the exact code change required. It is the only option that keeps the two-stage shape in which the race
+was measured, and its change sits inside a block the default boot never enters (`prefill.cpp:5022` gates on
+`STRATA_DBG_FEAT`), so the default path stays byte-identical by construction. S1 changes the object under
+measurement exactly where the divergence may live; S3 alone cannot make a two-stage dump parseable.
+
+**S2 changes the window's engine identity.** A rebuild produces a new pin sha, and the runner refuses any other
+engine: `PIN` and `WANT_SHA` are constants (`run_withinboot_repeat.sh:71-73`), the pre-boot check dies on a mismatch
+(`:206-207`), and the running process is re-checked after boot (`:424-425`); `diag_boot.sh:92-94` asserts the same.
+So the window's own runner must be re-pointed at the new binary before it will boot. The evidence consequence: the
+ids window then runs a different engine from DC-DC1, so its counters and shas are comparable within that boot only,
+never against DC's records.
 
 ### Why this window is still first
 
@@ -442,13 +479,16 @@ anything, and the helper probe is aimed at the candidate the existing evidence a
 
 8 sends, not 4: the event is 3/8, so 4 sends agree by chance 15.3% and 8 sends 2.3% (double-cold-result s7.3), and
 the measured 8-send window is 41.7 min (`window-progress.tsv:35`, `:46`). 8 sends also restores the counter grouping
-as a free primary detector, comparing the ids window exactly as DC was compared.
+as a free primary detector, so the ids window is compared the way DC was compared — within one boot. Under S2 that
+boot runs a rebuilt engine, so nothing in it is compared against DC-DC1's records.
 
 ### Cost, stated fully
 
 | item | cost |
 |---|---|
-| the rebuild under (b), if chosen | one build of the engine |
+| the rebuild under S2, if chosen | one build of the engine, producing a new pin sha |
+| harness: re-point `PIN` and `WANT_SHA` at the rebuilt binary (`run_withinboot_repeat.sh:71-73`; the gates at `:206-207`, `:424-425`; `diag_boot.sh:92-94`) | script edit, or the window refuses to boot |
+| the 1-send rehearsal on the rebuilt binary | one send; checks per-stage parseability and the `pos` chain |
 | harness: a `--sends` flag in `run_withinboot_repeat.sh` (today hardcoded at `:458`, `:440`) | script work |
 | harness: an ids parser (no `feat` reader exists; `analyze_withinboot.py:886` takes `--run` only) | new code, must detect torn records |
 | harness: drop the always-injected logits dump (`run_withinboot_repeat.sh:112`, `:173`, `:312`; ~5 GB per window at `:216`) | script work; the ids window does not read it |
