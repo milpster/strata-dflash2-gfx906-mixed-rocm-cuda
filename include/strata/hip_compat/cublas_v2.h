@@ -30,10 +30,11 @@ inline rocblas_status cublasSetMathMode(rocblas_handle h, int mode) {
     return mode == CUBLAS_DEFAULT_MATH ? rocblas_status_success : rocblas_status_invalid_value;
 }
 // STRATA_PREFILL_ATOMICS: hipBLAS 0.54 has no usable atomics API here - rocblas_set_atomics_mode is deprecated
-// (ROCBLAS_DEPRECATED_MSG, rocblas-auxiliary.h:85-88), so a STRATA_WERROR build would reject it.  Accepted and
-// ignored, i.e. the library default (atomics allowed).
+// (ROCBLAS_DEPRECATED_MSG, rocblas-auxiliary.h:85-88), so a STRATA_WERROR build would reject it.  It reports
+// NOT_IMPLEMENTED, never success: a silent success would make the engine log print "the pin took" when nothing
+// was pinned (oracle F2).  note() then reports it honestly and the library default (atomics allowed) stands.
 #define CUBLAS_ATOMICS_NOT_ALLOWED 0
-#define cublasSetAtomicsMode(handle, mode) rocblas_status_success
+#define cublasSetAtomicsMode(handle, mode) rocblas_status_not_implemented
 inline rocblas_status cublasGemmEx(rocblas_handle h, rocblas_operation trans_a,
     rocblas_operation trans_b, int m, int n, int k, const void* alpha,
     const void* a, rocblas_datatype a_type, int lda,
@@ -65,4 +66,9 @@ inline rocblas_status cublasGemmEx(rocblas_handle h, rocblas_operation trans_a,
 #define cublasSetStream hipblasSetStream
 #define cublasSetWorkspace hipblasSetWorkspace
 #define cublasStatus_t hipblasStatus_t
+// STRATA_PREFILL_ATOMICS: hipBLAS >= 1 (2.1 on the ROCm 6.1.0 box) has the atomics API; forward it.  The mode
+// reaches the rocBLAS handle hipBLAS holds (libhipblas.so's hipblasSetAtomicsMode calls rocblas_set_atomics_mode
+// directly), so the pin applies to the GEMMs actually run.
+#define CUBLAS_ATOMICS_NOT_ALLOWED HIPBLAS_ATOMICS_NOT_ALLOWED
+#define cublasSetAtomicsMode hipblasSetAtomicsMode
 #endif
