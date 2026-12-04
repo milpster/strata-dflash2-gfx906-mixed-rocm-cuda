@@ -1,0 +1,17 @@
+{
+ "index": 1,
+ "arm": "LIVE-L2",
+ "leg": "L2",
+ "content_from": "content",
+ "chars": 865,
+ "response_sha256": "60d4be3f18a9ab8a3d245df10cc3b7971898ee50e9b91809a50566be782c9439",
+ "finish_reason": "stop",
+ "usage": {
+  "prompt_tokens": 119919,
+  "completion_tokens": 559,
+  "total_tokens": 120478,
+  "prompt_tokens_details": {
+   "cached_tokens": 119914
+  }
+ }
+}

@@ -16,3 +16,24 @@ free warning at request start). This leg is ONE race draw on the live boot; more
 (fresh keys) to sample the race on the serving engine. The recon explorer rides prod between
 its turns (its small requests visible in the engine log).
 
+
+## THE LIVE-DRAW SERIES CORRECTED + STOPPED (2026-12-04, ~13:35, the operator's challenge)
+
+The operator called out the collision: the recon agent's turns AND the parent's driver legs were
+interleaved on the same prod engine. Own faults, both:
+1. THE INTERLEAVING IS A CONFOUND ON BOTH LEGS: the agent's 64-token requests appear between the
+   legs' prefill chunks (the engine log shows them); the legs' walls carry agent-turn interference
+   and the agent's turns were slowed by the legs. The clean windows never had concurrent load;
+   LIVE-L1's 255.4s/40.6s walls are therefore NOT comparable to the gate legs' walls (confound
+   named; the shas remain observed draws on the live boot, with concurrent-load as a further
+   named caveat - the group-split race could itself be load-sensitive).
+2. LIVE-L2 WAS NOT A COLD DRAW: its "req0" wall was 45.0s - the engine's CONTENT-KEYED prompt
+   cache reused ~119914 tokens from LIVE-L1's sends (the DC window used --prompt-cache 0 exactly
+   because of this; the parent should have foreseen it). LIVE-L2's two shas (528fc0e1/60d4be3f)
+   are warm-read observations, NOT race draws. On the live boot (prompt cache on, the default)
+   there is ONE true cold draw per prompt per boot: LIVE-L1 (d230cbea).
+CONSEQUENCES: the live-boot draw series is STOPPED (no LIVE-L3; the parent launched L2 in error).
+The clean cold race sampling needs the DC-style dedicated boot (--prompt-cache 0,
+STRATA_ROUTE_STATS=1) - a PROD-DOWN WINDOW, the operator's decision alone. Until then the recon
+agent stays the one prod-riding lane; the parent runs NO further sends against :8009.
+
