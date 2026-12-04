@@ -850,3 +850,25 @@ keys) are permanently lost - they were never committed. The n=2 -> n=1 restore (
 from 7fcf722a4a, the 57-path allow-list) is GATED on the oracle review of the fixer's
 archive script (in flight).
 
+
+## THE COMPLETION PHASE RECORD (through 480c5f2118)
+
+- The n=4 archive COMMITTED to git (8b3de30a8a, 240 files) - the evidence is durable regardless
+  of the restore outcome. The restore (--restore-originals, the 57-path allow-list from
+  7fcf722a4a) is GATED on the oracle review of the fixer's archive script (in flight, confirmed
+  running via task_status after its wake was late; the session died once before on a stream
+  error, so the health check was warranted).
+- The n=4 REPORT landed (writer lane 3a9334ba26, gate-n4-result-2026-12-04.md, 238 lines,
+  parent-verified against the pinned per-request sha reference: all per-arm req0 sets match;
+  the verdict block, the power note, the two-axes race reading, the provenance note all
+  record-backed from the immutable archive). Its oracle review is queued behind the
+  archive-script review in the same oracle session.
+- The writer caught a PARENT error: my journal's 12-03 swap range 7100-7169 was wrong (the
+  ledger's values are 7169/7125/7119/7115/7112/7285 -> 7112-7285). Erratum committed
+  (9d839680d1); the report cites the ledger values.
+- The stale "six boots" strings in gate_legs.sh FIXED (480c5f2118): all count references now
+  twelve/L1-L4; the design note keeps its authority (one boot per leg, the castagna regime)
+  with the count history named; bash -n clean. The n=4 window's say-lines were the journal's
+  named cosmetic defect.
+- Prod supervised clean throughout (6e2b48f4, health 200, the 3-process set; 05:51).
+
