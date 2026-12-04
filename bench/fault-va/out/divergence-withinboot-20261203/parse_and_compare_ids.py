@@ -1,0 +1,520 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+parse_and_compare_ids.py - W6: the STRATA_DBG_FEAT ids-dump parser + comparison.
+
+Implements the COMPARISON PROCEDURE of
+bench/fault-va/out/live-racedraw-20261204/ids-dump-window-package-2026-12-04.md
+section 5, steps 1-5, with the W1 CORRECTION applied: the per-stage dump files
+are named {feat_path}.{stage_lb_} - the suffix is the stage's FIRST LAYER INDEX,
+so the ids window's shape (48 layers, layer_split 30) yields RACEIDS1-feat.bin.0
+and RACEIDS1-feat.bin.30, NOT .0/.1 as section 5 assumed (package erratum; the
+engine code is the truth). Stage files are therefore DISCOVERED by globbing
+^{feat_path}.[0-9]+$ and a stage's layer range is derived from the suffixes: a
+file suffixed .N holds layers N..(next suffix - 1), the last stage to layers-1.
+
+Record format (candidate-fix-design-2026-12-04.md, "The hook, line by line",
+citing prefill.cpp:5061-5064 at the pin): 4 x int32 header {layer, pos, T,
+has_router_input}, then T*K u16 ids, then T*K u16 weights (bf16 bits), all
+little-endian; K = route topk (default 16). A has_router_input=1 record
+additionally carries T*N bf16 router-input elements after the weights; with
+STRATA_DBG_FEAT_LAYERS=-1 the window writes none, but the flag being set is
+tolerated when --router-input-elems N is given (the payload is skipped and is
+not part of either digest).
+
+Checks, one output section each:
+  1 PARSE      each stage file alone. Within a layer records must chain
+               pos -> pos + T. A truncated LAST record is tolerated (the tail
+               tolerance: the engine never flushes); a broken chain mid-file is
+               a TORN file (this catches a naive suffix-only stage patch).
+               TORN / corrupt record exits 2.
+  2 SEGMENT    a send boundary within a layer is where a later record's pos
+               returns below the previous one. Assert layers x chunks x sends
+               counts (defaults 48 total layers, 8 chunks, 8 sends; the stage
+               layer ranges come from the file suffixes, e.g. .0 = 0-29 and
+               .30 = 30-47). A count mismatch is REPORTED, never silently
+               skipped; exits 3.
+  3 DIGESTS    two sha256 per (send, layer, chunk): one over the ids bytes, one
+               over the weights bytes, so "ids differ" and "only weights differ"
+               separate cleanly. Optional --digest-out TSV manifest.
+  4 DIVERGENCE first (send-pair, chunk, layer, ids-or-weights) difference,
+               walking chunk 1 layer by layer (layer 0 first), then chunk 2,
+               ...; plus the grouping of sends' ids digests per (layer, chunk).
+               Divergence is a RESULT, not an error: exit stays 0.
+  5 REPLY SHAS the ab9_driver.py records (--records DIR, repeatable) are read
+               and each send's reply sha256 printed beside its ids grouping -
+               the ids result is read BESIDE the reply shas, never instead.
+
+Exit codes: 0 clean parse (divergences allowed); 2 parse failure (torn file,
+corrupt record, missing stage file, router-input flag without --router-input-elems);
+3 expected-count mismatch. stdlib only.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import struct
+import sys
+
+HEADER = struct.Struct("<4i")          # {layer, pos, T, has_router_input}
+EXIT_OK = 0
+EXIT_PARSE = 2                          # torn file / corrupt record / missing stage file
+EXIT_COUNT = 3                          # asserted count mismatch
+
+
+class ParseError(Exception):
+    pass
+
+
+class Record(object):
+    __slots__ = ("layer", "pos", "t", "ids_sha", "weights_sha", "offset")
+
+    def __init__(self, layer, pos, t, ids, weights, offset):
+        self.layer = layer
+        self.pos = pos
+        self.t = t
+        self.ids_sha = hashlib.sha256(ids).hexdigest()
+        self.weights_sha = hashlib.sha256(weights).hexdigest()
+        self.offset = offset
+
+
+def discover_stage_files(feat, stages_arg):
+    """Return [(first_layer, path), ...] sorted by first_layer.
+
+    Default: every file named exactly ^{feat}.<digits>$ (the engine's
+    {feat_path}.{stage_lb_} naming). --stages 0,30 supplies the suffixes
+    explicitly (for testing) and bypasses the glob."""
+    if stages_arg is not None:
+        out = []
+        for s in stages_arg.split(","):
+            s = s.strip()
+            if not re.fullmatch(r"\d+", s):
+                raise ParseError("--stages: bad suffix %r (digits only, comma-separated)" % s)
+            out.append((int(s), feat + "." + s))
+        return sorted(out)
+    directory = os.path.dirname(feat) or "."
+    pattern = re.compile(re.escape(os.path.basename(feat)) + r"\.(\d+)$")
+    found = []
+    for name in sorted(os.listdir(directory)):
+        m = pattern.fullmatch(name)
+        if m:
+            found.append((int(m.group(1)), os.path.join(directory, name)))
+    if not found:
+        raise ParseError("no stage files matching %s.<N> in %s" % (feat, os.path.abspath(directory)))
+    return sorted(found)
+
+
+def parse_stage_file(path, args):
+    """Read one stage file alone. Returns (records, tail_note) or raises ParseError.
+
+    tail_note is None, or a string describing a tolerated truncated tail."""
+    with open(path, "rb") as fh:
+        buf = fh.read()
+    recs = []
+    off = 0
+    tail_note = None
+    k = args.topk
+    while off < len(buf):
+        if off + HEADER.size > len(buf):
+            tail_note = ("tolerated truncated tail: %d stray byte(s) after the last complete record"
+                         % (len(buf) - off))
+            break
+        layer, pos, t, has_router_input = HEADER.unpack_from(buf, off)
+        if layer < 0 or layer >= args.layers:
+            raise ParseError("%s: corrupt header at byte %d: layer %d outside [0,%d)"
+                             % (path, off, layer, args.layers))
+        if t <= 0 or t > args.max_t:
+            raise ParseError("%s: corrupt header at byte %d: implausible T=%d" % (path, off, t))
+        if pos < 0:
+            raise ParseError("%s: corrupt header at byte %d: negative pos=%d" % (path, off, pos))
+        need = HEADER.size + t * k * 2 * 2
+        if has_router_input:
+            if args.router_input_elems <= 0:
+                raise ParseError("%s: record at byte %d has has_router_input=1 (layer %d); the window "
+                                 "runs STRATA_DBG_FEAT_LAYERS=-1 so this is unexpected - pass "
+                                 "--router-input-elems N to parse and skip the T*N router-input payload"
+                                 % (path, off, layer))
+            need += t * args.router_input_elems * 2
+        if off + need > len(buf):
+            tail_note = ("tolerated truncated tail: LAST record at byte %d (layer %d pos %d T %d) "
+                         "short by %d byte(s) - expected (the hook never flushes)"
+                         % (off, layer, pos, t, off + need - len(buf)))
+            break
+        ids_off = off + HEADER.size
+        wt_off = ids_off + t * k * 2
+        recs.append(Record(layer, pos, t, buf[ids_off:wt_off], buf[wt_off:off + need], off))
+        off += need
+    return recs, tail_note
+
+
+def chain_check(records):
+    """Step 1 chain + step 2 send segmentation in one pass.
+
+    Walk each layer's records in FILE ORDER. Within a layer a record continues
+    the current send iff pos == prev.pos + prev.t; a record with pos < prev.pos
+    starts a new send (send boundary); anything else is a broken chain
+    mid-file -> torn. Returns ({layer: [ [rec, ...chunks ascending...], ... one
+    list per send ]}, [torn reasons])."""
+    per_layer = {}
+    for r in records:
+        per_layer.setdefault(r.layer, []).append(r)
+    torn = []
+    seg = {}
+    for layer in sorted(per_layer):
+        sends = []
+        cur = []
+        prev = None
+        for r in per_layer[layer]:
+            if prev is None:
+                cur.append(r)
+            elif r.pos == prev.pos + prev.t:
+                cur.append(r)                       # chain continues: pos -> pos + T
+            elif r.pos < prev.pos:
+                sends.append(cur)                    # pos returned below: send boundary
+                cur = [r]
+            else:
+                torn.append("layer %d: record at byte %d pos=%d breaks the chain (previous pos=%d "
+                            "T=%d -> expected %d, or a send boundary below %d): mid-file gap"
+                            % (layer, r.offset, r.pos, prev.pos, prev.t, prev.pos + prev.t, prev.pos))
+                cur.append(r)                        # keep walking for a full report
+            prev = r
+        if cur:
+            sends.append(cur)
+        for s in sends:
+            s.sort(key=lambda r: r.pos)              # chunks ascending within a send
+        seg[layer] = sends
+    return seg, torn
+
+
+def compact_layers(layers):
+    layers = sorted(layers)
+    if not layers:
+        return "-"
+    out = []
+    start = prev = layers[0]
+    for x in layers[1:]:
+        if x == prev + 1:
+            prev = x
+            continue
+        out.append(str(start) if start == prev else "%d-%d" % (start, prev))
+        start = prev = x
+    out.append(str(start) if start == prev else "%d-%d" % (start, prev))
+    return ",".join(out)
+
+
+def count_report(seg, expected_layers, chunks, sends_n, tag, lines):
+    """Step 2 count assertions, composed with the step 1 tail tolerance.
+
+    Composition, exactly: the step 1 chain walk is per-layer file order, so any
+    MID-file record loss is a pos gap -> TORN -> exit 2 before counts run. The
+    only deficit that can survive to here is a lost/partial FINAL buffered
+    record (the engine never flushes). That is tolerated iff: all expected
+    layers present, no extras, every send count exact, and EXACTLY ONE slot is
+    short - the LAST send of one layer, by exactly one chunk, every other slot
+    exact. Such a slot is necessarily the file tail: a loss anywhere else broke
+    its own layer's chain mid-file and already exited 2. Every other deficit
+    pattern is a count MISMATCH, reported. Returns (mismatches, tail_tolerated)."""
+    problems = 0
+    tolerated = 0
+    got = set(seg.keys())
+    missing = sorted(expected_layers - got)
+    extra = sorted(got - expected_layers)
+    if missing:
+        problems += 1
+        lines.append("%s: MISMATCH layers missing: %s" % (tag, compact_layers(missing)))
+    if extra:
+        problems += 1
+        lines.append("%s: MISMATCH layers present but not expected here: %s "
+                     "(a two-stage interleaved file would look like this)" % (tag, compact_layers(extra)))
+    deficits = []
+    for layer in sorted(got):
+        got_sends = len(seg[layer])
+        if got_sends != sends_n:
+            problems += 1
+            lines.append("%s: MISMATCH layer %d: %d sends, expected %d" % (tag, layer, got_sends, sends_n))
+        for si, s in enumerate(seg[layer]):
+            if len(s) != chunks:
+                deficits.append((layer, si, len(s), got_sends))
+    # the victim of the never-flushed tail is the record the engine writes LAST in the file:
+    # the final chunk of the final send of the stage's last layer (prefill runs layers ascending
+    # inside each chunk, chunks sequential within a send). Key the tolerance on that per-stage
+    # chain tail; any other single-slot deficit is a mid-file hole and stays a MISMATCH.
+    tail_layer = max(expected_layers)
+    if (not missing and not extra and problems == 0 and len(deficits) == 1
+            and deficits[0][0] == tail_layer
+            and deficits[0][1] == sends_n - 1 and deficits[0][2] == chunks - 1):
+        tolerated = 1
+        lines.append("%s: TOLERATED tail: layer %d send %d has %d/%d chunks - final buffered record "
+                     "lost or partial at the file tail (the engine never flushes); reported, not "
+                     "a count failure" % (tag, deficits[0][0], deficits[0][1] + 1, deficits[0][2], chunks))
+    else:
+        for layer, si, ln, _gs in deficits:
+            problems += 1
+            lines.append("%s: MISMATCH layer %d send %d: %d chunks, expected %d"
+                         % (tag, layer, si + 1, ln, chunks))
+    return problems, tolerated
+
+
+def digest_table(segments_by_stage, n_sends):
+    """Step 3. {(layer, chunk0): {send0: (ids_sha, weights_sha)}} merged across stages."""
+    table = {}
+    for seg in segments_by_stage:
+        for layer, sends in seg.items():
+            for si in range(min(n_sends, len(sends))):
+                for ci, r in enumerate(sends[si]):
+                    table.setdefault((layer, ci), {})[si] = (r.ids_sha, r.weights_sha)
+    return table
+
+
+def first_divergences(table, n_sends, chunks, layers):
+    """Step 4a. Per send pair, chunk-major walk (chunk 1 layer by layer, then
+    chunk 2 ...): first (chunk0, layer, field) difference or None."""
+    pairs = []
+    for a in range(n_sends):
+        for b in range(a + 1, n_sends):
+            first = None
+            for ci in range(chunks):
+                for layer in layers:
+                    ent = table.get((layer, ci))
+                    if not ent or a not in ent or b not in ent:
+                        continue
+                    if ent[a][0] != ent[b][0]:
+                        first = (ci, layer, "ids")
+                        break
+                    if ent[a][1] != ent[b][1]:
+                        first = (ci, layer, "weights")
+                        break
+                if first:
+                    break
+            pairs.append(((a, b), first))
+    return pairs
+
+
+def ids_grouping(table, n_sends, chunks, layers):
+    """Step 4b. Per (layer, chunk) cluster sends by ids digest. Returns the split
+    keys [(layer, chunk0, [groups of send0, ...], weights_also_split)] in walk
+    order, plus the count of keys where all sends' ids are identical."""
+    split_keys = []
+    identical = 0
+    for ci in range(chunks):
+        for layer in layers:
+            ent = table.get((layer, ci))
+            if not ent:
+                continue
+            groups = {}
+            wgroups = {}
+            for si in range(n_sends):
+                if si in ent:
+                    groups.setdefault(ent[si][0], []).append(si)
+                    wgroups.setdefault(ent[si][1], []).append(si)
+            if len(groups) > 1:
+                split_keys.append((layer, ci, sorted(groups.values(), key=lambda g: g[0]),
+                                   len(wgroups) > 1))
+            else:
+                identical += 1
+    return split_keys, identical
+
+
+def load_reply_shas(records_dirs):
+    """Step 5. Read ab9_driver.py leg records (<arm>-<leg>.json; each carries the
+    request bodies in requests[] with per-body response_sha256 - one driver call
+    = two identical bodies). Chronological order (ts, file, request index) ==
+    send order. Returns ([(arm, leg, index, sha)], warnings)."""
+    warnings = []
+    entries = []
+    for d in records_dirs:
+        if not os.path.isdir(d):
+            warnings.append("records dir missing: %s" % d)
+            continue
+        for name in sorted(os.listdir(d)):
+            if not name.endswith(".json") or name.endswith(".meta.json"):
+                continue
+            path = os.path.join(d, name)
+            try:
+                with open(path) as fh:
+                    rec = json.load(fh)
+            except (ValueError, OSError) as exc:
+                warnings.append("unreadable record %s: %s" % (path, exc))
+                continue
+            if not isinstance(rec, dict) or "requests" not in rec:
+                continue                              # sidecar or non-leg JSON
+            for req in sorted(rec.get("requests", []), key=lambda r: r.get("index", 0)):
+                entries.append((rec.get("ts", 0), path, rec.get("arm", "?"), rec.get("leg", "?"),
+                                req.get("index", 0), req.get("response_sha256")))
+    entries.sort(key=lambda e: (e[0], e[1], e[4]))
+    return [(arm, leg, idx, sha) for (_ts, _p, arm, leg, idx, sha) in entries], warnings
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="W6 ids-dump parser + comparison "
+                                             "(window package s5 steps 1-5; .{stage_lb_} naming)")
+    ap.add_argument("feat", help="the STRATA_DBG_FEAT path; stage files are {feat}.<first-layer> "
+                                 "(discovered by glob, e.g. .0 and .30)")
+    ap.add_argument("--layers", type=int, default=48, help="total MoE layers (default 48)")
+    ap.add_argument("--chunks", type=int, default=8, help="chunks per send per layer (default 8)")
+    ap.add_argument("--sends", type=int, default=8, help="sends per stage file (default 8)")
+    ap.add_argument("--topk", type=int, default=16, help="route topk K (default 16)")
+    ap.add_argument("--router-input-elems", type=int, default=0, metavar="N",
+                    help="elements per router-input row (bf16): needed only if a record has "
+                         "has_router_input=1; the payload is skipped, not digested (default 0 = refuse)")
+    ap.add_argument("--max-t", type=int, default=1 << 24, help="plausibility cap on record T")
+    ap.add_argument("--stages", metavar="0,30",
+                    help="explicit comma-separated stage suffixes (bypasses the glob; for testing)")
+    ap.add_argument("--records", action="append", default=[], metavar="DIR",
+                    help="dir of ab9_driver.py leg records for the reply shas (repeatable)")
+    ap.add_argument("--digest-out", metavar="PATH", help="optional TSV manifest of every digest")
+    args = ap.parse_args(argv)
+
+    print("== ids-dump parse + comparison ==")
+    print("feat path : %s" % args.feat)
+    print("shape     : layers=%d chunks=%d sends=%d topk=%d" % (args.layers, args.chunks, args.sends, args.topk))
+
+    rc = EXIT_OK
+    try:
+        stage_files = discover_stage_files(args.feat, args.stages)
+    except ParseError as exc:
+        print("PARSE FAILURE: %s" % exc)
+        print("\nRESULT: TORN (no stage files)")
+        return EXIT_PARSE
+
+    # derived stage layer ranges: .N holds N..(next suffix - 1), last holds ..layers-1
+    stage_ranges = {}
+    for i, (first, path) in enumerate(stage_files):
+        hi = (stage_files[i + 1][0] if i + 1 < len(stage_files) else args.layers) - 1
+        stage_ranges[first] = (first, hi)
+    print("stages    : " + "; ".join(".%d -> layers %d-%d (%s)"
+                                     % (f, lo, hi, os.path.basename(p))
+                                     for (f, p), (lo, hi) in zip(stage_files,
+                                                                 (stage_ranges[f] for f, _ in stage_files))))
+
+    segments = {}          # first_layer -> seg
+    # ---- SECTION 1: PARSE (per-stage files first; chain check) ----
+    print("\n== [1] PARSE (each stage file alone; pos chain pos -> pos + T; truncated LAST "
+          "record tolerated, broken chain mid-file = TORN) ==")
+    for first, path in stage_files:
+        if not os.path.exists(path):
+            print("stage .%d (%s): MISSING -> TORN" % (first, path))
+            print("\nRESULT: TORN (missing stage file)")
+            return EXIT_PARSE
+        try:
+            recs, tail = parse_stage_file(path, args)
+        except ParseError as exc:
+            print("stage .%d: %s -> TORN" % (first, exc))
+            print("\nRESULT: TORN")
+            return EXIT_PARSE
+        seg, torn = chain_check(recs)
+        print("stage .%d (%s): %d records parsed, %d bytes: %s"
+              % (first, path, len(recs), os.path.getsize(path),
+                 "torn" if torn else "CHAIN OK"))
+        if tail:
+            print("stage .%d: %s" % (first, tail))
+        if torn:
+            for t in torn[:16]:
+                print("stage .%d: TORN: %s" % (first, t))
+            if len(torn) > 16:
+                print("stage .%d: ... %d more broken chains" % (first, len(torn) - 16))
+            print("\nRESULT: TORN (broken chain mid-file)")
+            return EXIT_PARSE
+        segments[first] = seg
+
+    # ---- SECTION 2: SEGMENT (counts; mismatches REPORTED, never skipped) ----
+    print("\n== [2] SEGMENT (send boundaries = pos returns below previous within a layer; "
+          "expected counts asserted) ==")
+    mismatches = 0
+    tail_tolerated_total = 0
+    for first, _path in stage_files:
+        lo, hi = stage_ranges[first]
+        expected = set(range(lo, hi + 1))
+        lines = []
+        m, tol = count_report(segments[first], expected, args.chunks, args.sends,
+                              "stage .%d" % first, lines)
+        for line in lines:
+            print(line)
+        got = sum(len(c) for s in segments[first].values() for c in s)
+        want = len(expected) * args.chunks * args.sends
+        print("stage .%d: layers %d records %d (expected %d = %d x %d chunks x %d sends%s): %s"
+              % (first, len(expected), got, want, len(expected), args.chunks, args.sends,
+                 ", %d tolerated tail" % tol if tol else "",
+                 "OK" if got + tol == want and m == 0 else "MISMATCH (%d finding(s))" % m))
+        mismatches += m
+        tail_tolerated_total += tol
+    if mismatches:
+        rc = max(rc, EXIT_COUNT)
+
+    send_counts = {f: max((len(s) for s in seg.values()), default=0) for f, seg in segments.items()}
+    if len(set(send_counts.values())) > 1:
+        print("NOTE: send counts differ across stages %s; comparing the minimum" % send_counts)
+    n_sends = min(args.sends, min(send_counts.values())) if send_counts else 0
+    all_layers = list(range(args.layers))
+
+    # ---- SECTION 3: DIGESTS ----
+    print("\n== [3] DIGESTS (sha256 of ids bytes + sha256 of weights bytes per send/layer/chunk) ==")
+    table = digest_table(segments.values(), n_sends)
+    print("digest pairs computed: %d (layer,chunk) keys x %d sends = %d ids + %d weights digests"
+          % (len(table), n_sends, len(table) * n_sends, len(table) * n_sends))
+    if tail_tolerated_total:
+        print("note: %d tolerated tail record(s) are absent from the digests and from the comparison "
+              "(the engine never flushes the last record)" % tail_tolerated_total)
+    if args.digest_out:
+        with open(args.digest_out, "w") as fh:
+            fh.write("layer\tchunk\tsend\tids_sha256\tweights_sha256\n")
+            for (layer, ci) in sorted(table):
+                for si in sorted(table[(layer, ci)]):
+                    i, w = table[(layer, ci)][si]
+                    fh.write("%d\t%d\t%d\t%s\t%s\n" % (layer, ci + 1, si + 1, i, w))
+        print("digest manifest written: %s" % args.digest_out)
+
+    # ---- SECTION 4: DIVERGENCE (divergence is a RESULT, not an error) ----
+    print("\n== [4] FIRST DIVERGENCE (per send-pair; walk chunk 1 layer by layer, then chunk 2; "
+          "then ids grouping) ==")
+    pairs = first_divergences(table, n_sends, args.chunks, all_layers)
+    for (a, b), first in pairs:
+        if first:
+            ci, layer, field = first
+            print("pair s%d-s%d: first difference at chunk %d layer %d : %s"
+                  % (a + 1, b + 1, ci + 1, layer, field))
+        else:
+            print("pair s%d-s%d: identical (all %d layers x %d chunks)"
+                  % (a + 1, b + 1, args.layers, args.chunks))
+    split_keys, identical = ids_grouping(table, n_sends, args.chunks, all_layers)
+    print("ids grouping per (layer, chunk): %d keys identical across all %d sends, %d keys split:"
+          % (identical, n_sends, len(split_keys)))
+    for layer, ci, groups, wsplit in split_keys[:64]:
+        gs = " | ".join("{" + ",".join("s%d" % (si + 1) for si in g) + "}" for g in groups)
+        print("  chunk %d layer %2d ids -> %s   (weights: %s)"
+              % (ci + 1, layer, gs, "also split" if wsplit else "all sends equal"))
+    if len(split_keys) > 64:
+        print("  ... %d more split keys suppressed" % (len(split_keys) - 64))
+
+    # ---- SECTION 5: REPLY SHAS beside the ids result ----
+    print("\n== [5] REPLY SHAS beside the ids result (never instead of them) ==")
+    if not args.records:
+        print("no --records dir given: reply shas NOT read (the ids result must not stand alone)")
+    else:
+        replies, warns = load_reply_shas(args.records)
+        for w in warns:
+            print("WARN: %s" % w)
+        if len(replies) != n_sends:
+            print("NOTE: %d reply shas in the driver records vs %d sends in the dump (reported, not skipped)"
+                  % (len(replies), n_sends))
+        print("%-6s %-10s %-6s %s" % ("send", "arm", "body", "reply_sha256"))
+        for i, (arm, leg, idx, sha) in enumerate(replies):
+            print("s%-5d %-10s %-6s %s" % (i + 1, arm, idx, sha))
+        if split_keys and replies:
+            layer0, ci0, groups0, _ = split_keys[0]
+            print("first split key (chunk %d layer %d) - ids groups with the reply sha beside each send:"
+                  % (ci0 + 1, layer0))
+            for gi, g in enumerate(groups0):
+                for si in g:
+                    sha = replies[si][3] if si < len(replies) else "(no record)"
+                    print("  group %d: s%-2d reply %s" % (gi + 1, si + 1, sha))
+
+    print("\nRESULT: %s (exit %d)"
+          % ("OK - clean parse" if rc == EXIT_OK else "clean parse WITH expected-count mismatch(es)", rc))
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
