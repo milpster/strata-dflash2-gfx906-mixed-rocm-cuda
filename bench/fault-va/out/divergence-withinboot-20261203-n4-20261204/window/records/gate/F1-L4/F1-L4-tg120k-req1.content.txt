@@ -1,0 +1,13 @@
+I've received your input — a very large sequence (~796K tokens) of GPU/ML-inference-related terms (engine, stream, kernel, tensor, cache, prefill, expert, block, row, token, claim, copy, transfer, policy, hidden, device, socket, table, buffer, slot, frame, page, lock, queue, ring, vector, pinned, eviction, window, tier, begin, finish, reply, prompt, helper, layer, arena).
+
+This appears to be a **context window stress test** (the header `ctx=796618` confirms ~796K tokens of context).
+
+**What would you like me to do with this?** For example:
+
+- **Summarize** the word frequency distribution
+- **Identify patterns** or structure in the sequence
+- **Answer a question** about the content
+- **Confirm** that I can reference specific positions within the text
+- **Something else entirely**
+
+Let me know how I can help.

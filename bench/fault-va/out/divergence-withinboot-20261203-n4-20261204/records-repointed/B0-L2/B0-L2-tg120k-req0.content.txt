@@ -1,0 +1,12 @@
+I've received your input — a large block of 8-word lines drawn from a fixed vocabulary of ~35 computing/GPU-related terms (engine, stream, kernel, tensor, cache, prefill, expert, block, row, token, claim, copy, transfer, hidden, policy, slot, table, buffer, device, socket, page, frame, lock, queue, ring, vector, tier, window, pinned, eviction, begin, finish, reply, prompt, helper, layer, arena).
+
+The header reads: `[champs work=dec144k pair=0 ctx=796618]`
+
+**What would you like me to do with this?** For example:
+
+- **Analyze** word frequency or transition patterns?
+- **Identify** if this encodes something (a cipher, a state machine trace, a benchmark log)?
+- **Summarize** the distribution of terms?
+- **Something else** entirely?
+
+Let me know the goal and I'll dig in.

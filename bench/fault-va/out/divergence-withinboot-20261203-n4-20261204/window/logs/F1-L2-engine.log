@@ -1,0 +1,4346 @@
+load_hparams: Qwen-VL models require at minimum 1024 image tokens to function correctly on grounding tasks
+load_hparams: if you encounter problems with accuracy, try adding --image-min-tokens 1024
+load_hparams: more info: https://github.com/ggml-org/llama.cpp/issues/16842
+
+strata-vision: on the CPU, 8 threads, no warm-up
+[strata] 2026-12-03 22:56:27 engine started: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata --serve --gpu 0,1 --pack /mnt/srcds/ai/iq3xxs-ud --native /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00003-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00004-of-00004.gguf --ple-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf --expert-profile /mnt/srcds/Strata/data/expert-profile.bin --expert-cache auto --prefill 16384 --spec 5 --spec-min-p 0.5 --max-context 262144 --kv int8 --vram-reserve-mib 512 --vram-reserve-later-mib 818 --kv-resident 262144 --pcie-frac 0 --expert-cache-cpu-order --prompt-cache-spread --conversation-cache-mib 4096 --conversation-cache-min-tokens 2048 --conversation-cache-park-gain 4096 --vision --dflash /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf --dflash-block 7 --suffix-draft 0 --expert-helper-slots 4600 --expert-helper-ram-relief --conversation-cache-dir /home/srcds/strata-window-caches/gate-F1-L2 --conversation-cache-disk-mib 24576 --conversation-cache-disk-ram-mib 64 --conversation-cache-disk-idle-save --conversation-cache-ram-mib 512 --kv-resident-mib 4096 --conversation-cache-evict-page-cache --expert-helper-ram-relief-packs --expert-helper-relief-hot-mib 2048 --expert-helper-relief-arena-cap-mib 4096 --adapt-every 100000 --layer-split 30 --expert-helper-socket /mnt/srcds/Strata/run/trial-spill40.sock --expert-helper-socket2 /mnt/srcds/Strata/run/trial-spill40-2.sock --expert-helper-timeout-ms 10000
+strata: a model with K-quant experts (Unsloth UD-Q4/Q5/Q6_K_XL) reads its prompt on llama.cpp's MMQ kernels (STRATA_MMQ_KQ=0 or STRATA_NV_KQ_DEFAULT=0 turns it off)
+strata generate: memory guard: limit 62.2 GiB (source: meminfo), current 12.5 GiB, reclaimable cache credited 0.0 GiB; available 49.7 GiB (MemAvailable 49.7 GiB), floor 2560 MiB
+strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)
+strata generate: this CPU has no AVX-512: the expert kernels run on AVX-2 (multi-token for the i-quant gate/up rows)
+strata generate: --kv-resident-mib 4096: 12864 bytes per resident KV cell over 12 QSA layers -> resident 262144 of 262144 asked cells (3.1 GiB resident of the 262144-token context, the rest streams; --kv-resident 262144)
+strata generate: native pack: /mnt/srcds/ai/iq3xxs-ud experts (largest blob 2.66 MB), token embedding Q6_K in mapped host memory (497 MiB, 0.3 s)
+strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only
+strata generate: 893 MiB of weights loaded from /mnt/srcds/ai/iq3xxs-ud in 1.0 s (591 canonical tensors skipped: served natively)
+strata generate: 188 native projection matrices, 1474.17 MiB of weights, in 1.4 s
+strata generate: PLE direct read probe: 72611 rows/s (fine)
+strata generate: the SSD is kept awake while rows are read: one page of the table after 100 ms without a read, until 60 s after the last request (STRATA_SSD_KEEPALIVE=0 turns it off)
+strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only
+strata generate: layer split: CUDA1 holds its weights; 14.29 GiB free (its session follows the split search)
+strata generate: profile /mnt/srcds/Strata/data/expert-profile.bin: 24576 ranked pairs, built for 24576 slots
+strata generate: PLE on, table 320001536 rows of /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf
+strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 12.25 GiB free
+dflash: /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf: 5 layers, hidden 2560, 32Q/8KV x 128, MLP 7680, taps [5,15,25,35,45], trained block 8, pass K=4, mask 248077, rope theta 1e+04, 521.4 MiB of weights
+dflash: prompt-lookup drafting follows --suffix-draft
+dflash: cross-GPU tap collection serial on CUDA1: boundary 6<-CUDA0 boundary 16<-CUDA0 boundary 26<-CUDA0 boundary 36<-CUDA1 boundary 46<-CUDA1 (HC stream mean capture); planes 400.4 MiB on CUDA1, pinned staging 480.5 MiB defer=0 async_d2h=0
+dflash: 580.6 MiB of VRAM held (weights, pools, scratch)
+strata generate: STRATA_RAM_BUDGET_MIB=36864: outside_owned=4294967296 pool_bytes=34359738368 store open
+strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=23998464 usable_bytes=34335739904 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0 read_window=8
+strata generate: GPU 0: AMD Radeon VII, compute capability 9.0
+strata generate: experts via mmap (--mmap-experts; the A/B arm of R2.1)
+strata generate: file tier (experts.bin): io prefetch stays off by default here: the page cache has room for 35% of the experts (it helps from 55%: 32 GB-class RAM, decode +20..34% measured); STRATA_IO_PREFETCH=1 turns it on anyway
+strata generate: GPU host-callback thread started before host-core pinning
+strata generate: CPU pool tasks/phase: 24 (automatic), participating threads: 8
+strata generate: CPU pool: 7 workers by default (8 physical cores, 16 logical processors; bounded by every physical core but the host's)
+strata generate: 7 pool workers on logical processors 2,4,6,8,10,12,14, the host thread on 0 (draining too) (--host-core first)
+strata generate: CPU workers on logical processors 2,4,...,14 (7 workers, one per physical core; host on 0)
+strata aux cpus: threads that are neither pool workers nor the host go to CPUs 3,5,7,9,11,13,15 (on; 18 threads placed so far)
+strata prefill: HIP device 0 gfx906:sramecc+:xnack- - STRATA_HIP_PROMPT_F16=1: the prompt's 16-bit GEMMs run FP16 in and out (rocBLAS is tuned only for that on gfx103x; not bit-identical to the default)
+strata generate: expert cache auto: 11.14 GiB free, 512 MiB reserved (+0 MiB for the draft head, +256 MiB for what is allocated after the cache) -> 4190 slots
+strata generate: expert cache 5604 slots, 10.39 GiB of VRAM; policy is
+strata generate: the GPU computes the experts in the cache; it rounds differently from the CPU,
+                 so a reply can differ slightly from a run without the cache (same quality:
+                 bench/results/2026-09-27-cache-parity).
+                 PROFILE, ranked by routing frequency, no eviction.
+strata generate: pre-filled 5604 of 5604 slots from the profile in 11.9 s (935 MB/s); slot 0 verified
+strata generate: layer split, CUDA1: 11.28 GiB free of 15.98, room for experts 10.14 GiB
+strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5099 slots (10.14 GiB), 5099 of its 9216 profiled pairs; slot 0 verified
+strata generate: layer split: CUDA0 runs layers 0-29
+strata generate: expert-helper: 13873 of 24576 ranked pairs eligible in layers 0..47 (10703 held by a cache, 0 outside the window, 0 outside the geometry, 0 repeated, 0 Hadamard-folded)
+strata generate: expert-helper: asking 4600 slots = 9200281600 B aligned of 13873 eligible (no byte cap: AUTO, bounded by --expert-helper-slots); the helper's own free-VRAM budget decides the fill and its report is authoritative
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: 3599 rows on /mnt/srcds/Strata/run/trial-spill40.sock (mirrored 3599/4600 slots, 6.70 GiB, device free at hello 7557 MiB)
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: two channels on /mnt/srcds/Strata/run/trial-spill40.sock + /mnt/srcds/Strata/run/trial-spill40-2.sock: the window tier (and the drafter lane) on the first, the prompt tier on the second - each channel fails on its own, the other keeps serving
+strata generate: expert-helper proxy: 3599 experts on /mnt/srcds/Strata/run/trial-spill40.sock, 6.70 GiB (fill report)
+strata generate: --expert-helper-ram-relief: nothing dropped: this run's expert source is not the arena (--mmap-experts / --resident-experts read the files and keep no arena copy)
+strata generate: routing-aware prefetch off (the routers are not BF16 in the arena)
+strata generate: R4 hit path ON - resident experts are computed on the GPU
+strata generate: 7 expert-pool workers + the host thread
+strata generate: session is up (engine 0.1.57)
+strata generate: token graph hit path: 10703 resident experts, decided on the device
+strata prefill: HIP device 1 gfx906:sramecc+:xnack- - STRATA_HIP_PROMPT_F16=1: the prompt's 16-bit GEMMs run FP16 in and out (rocBLAS is tuned only for that on gfx103x; not bit-identical to the default)
+strata serve: the prompt path borrows 4023 CUDA0 cache slots (7.44 GiB)
+strata serve:   CUDA1 prompt path borrows 3748 of its 5099 slots (7.45 GiB)
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+strata hc: CUDA1: the hyper-connection read runs as staged (the norm per token and stream, the down projection's activations staged ahead by cp.async); checked bit for bit against the plain read on this card (STRATA_HC_SPLIT=1 or 0 for the earlier ones)
+strata verify: window up to 5 tokens, 70.2 MiB of device buffers
+strata serve: layer split: layers 0-29 (CUDA0), 30-47 (CUDA1), one hand-off per window
+strata hc: CUDA0: the hyper-connection read runs as staged (the norm per token and stream, the down projection's activations staged ahead by cp.async); checked bit for bit against the plain read on this card (STRATA_HC_SPLIT=1 or 0 for the earlier ones)
+strata verify: window up to 5 tokens, 70.2 MiB of device buffers
+strata serve: conversation cache: RAM ceiling 512 MiB (parked snapshots plus the retained K/V); a snapshot over it parks to disk only, and over it the least recently active conversations the disk tier published drop to disk (the active conversation is never dropped)
+strata serve: conversation cache: file page-cache release ON (park writes, restore reads and ring sidecars hand their cached pages back after their flush; the parked file's page-cache footprint stays ~0)
+strata serve: conversation cache: disk tier ON at /home/srcds/strata-window-caches/gate-F1-L2 (direct I/O, budget 24576 MiB): generations=0 bytes=0 sidecars=0 orphan temps=0 orphan sidecars=0 corrupt=0 foreign=0
+strata serve: foresight swap: 2 slots per layer on 2 card(s), up to 32 copies per card and window, admit after 2 miss(es), reuse after 4 windows
+strata serve: STRATA_ROUTE_TAIL_SKIP=7 is ON (default): a missed expert that every token of a verify window routes at rank 7 or lower is skipped (+10..20% decode on 12-16 GB cards that miss experts, answers differ slightly from 0.1.41); STRATA_ROUTE_TAIL_SKIP=0 turns it off
+strata serve: adaptive overlap: off: not on a layer split
+strata generate: STRATA_COLD_FILL=3: streamed set 10274 pairs (10703 VRAM-, 3599 helper-resident excluded), cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7903 pairs = 14.86 GiB in 12.4 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)
+strata serve: 538 MiB of VRAM free with everything loaded
+strata serve: CUDA1: 986 MiB of VRAM free with everything loaded
+INFO logit_bias=1 context=262144 kv=int8 kv_resident=0 expert_slots=10703 expert_cache_mib=21018 expert_slots_primary=5604 expert_cache_primary_mib=10638 spec=5 mtp_max=0 lookup=0 vram_free_mib=538 cvec=0 arena_mib=47962 pool_workers=7 pcie_frac=0.00 spec_min_p=0.50 dflash_block=4 dflash_max=4 conversation_cache_mib=4096 conversation_cache_slots=4 conversation_cache_min_free_mib=2560 conversation_cache_min_tokens=2048 tail_role_token=-1 vram_elastic=0 prefill_cap=16384 prefill_stages=2 stream_all_min=3072 prefill_pipe=0 engine=0.1.57
+READY 262144 stop keep
+RESUME 0
+strata prefill: QSA layers: norm + rope in one pass on, attention gate in the attention epilogue off
+strata prefill timing: chunk 1 tokens 16384 wall 20680 ms gpu=0 | experts_host 11829, PLE 1, host setup 32, host sync 457, host after 32
+strata prefill timing: chunk 1 gpu=0 MMQ groups gate/up 10239 down 10239 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 10239 down 10239 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 14692966400 miss 12763827200 | helper-held 248 pairs (468.4 MiB, not pool-counted) this chunk | gpu ms: wait-copy 117 gemm-gu 5053 gemm-dn 2216 dequant 755 grouping 198
+PP 16384 119919 43744 374.5
+strata serve: conversation cache: checkpoint at 16384 is target-only (no legal pair boundary at 16384 (confirmed end 0, horizon 0))
+strata prefill timing: chunk 1 tokens 16384 wall 24422 ms gpu=1 | experts_host 22392, PLE 0, host setup 4, host sync 311, host after 1428
+strata prefill timing: chunk 1 gpu=1 MMQ groups gate/up 6420 down 6420 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 6420 down 6420 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 24308352000 miss 19397043200 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5936 gemm-gu 3984 gemm-dn 2614 dequant 1232 grouping 104
+strata prefill timing: 16384 tokens, GPU timeline 22995 ms, wall 24425 ms, host staging 22392 ms: embed+steps 952 (4.1%) hc read 6 (0.0%) gdn 997 (4.3%) qsa proj 477 (2.1%) qsa indexer 1 (0.0%) qsa select 164 (0.7%) qsa attn 2405 (10.5%) router+shared 240 (1.0%) host grouping 109 (0.5%) gather 36 (0.2%) wait copy 6301 (27.4%) dequant 1282 (5.6%) gemm gate/up 4180 (18.2%) gemm down 2726 (11.9%) combine 63 (0.3%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 711 (3.1%) gdn out proj 380 (1.7%) hc write 103 (0.4%) hc read: down+silu 1306 (5.7%) hc read: up 280 (1.2%) hc read: inject 113 (0.5%) hc read: mix 80 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 4 ms, waiting for each chunk 311 ms, after each chunk (the draft layer, progress) 1428 ms, PLE 0 ms
+strata prefill timing: chunk 2 tokens 16384 wall 24426 ms gpu=0 | experts_host 12627, PLE 0, host setup 2, host sync 274, host after 32
+strata prefill timing: chunk 2 gpu=0 MMQ groups gate/up 8408 down 8408 | sum(maxr) gate/up 4907580 down 4907580 | sum(ngx) gate/up 8408 down 8408 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 24308352000 miss 19397043200 | helper-held 220 pairs (416.7 MiB, not pool-counted) this chunk | gpu ms: wait-copy 255 gemm-gu 4856 gemm-dn 2773 dequant 683 grouping 285
+PP 32768 119919 68098 481.2
+strata serve: conversation cache: checkpoint at 32768 is target-only (no legal pair boundary at 32768 (confirmed end 16384, horizon 16384))
+strata prefill timing: chunk 2 tokens 16384 wall 24332 ms gpu=1 | experts_host 22624, PLE 0, host setup 4, host sync 288, host after 1419
+strata prefill timing: chunk 2 gpu=1 MMQ groups gate/up 5799 down 5799 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5799 down 5799 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 6855 gemm-gu 3725 gemm-dn 2686 dequant 1107 grouping 100
+strata prefill timing: 16384 tokens, GPU timeline 22916 ms, wall 24337 ms, host staging 45016 ms: embed+steps 833 (3.6%) hc read 7 (0.0%) gdn 997 (4.4%) qsa proj 478 (2.1%) qsa indexer 1 (0.0%) qsa select 507 (2.2%) qsa attn 2566 (11.2%) router+shared 239 (1.0%) host grouping 105 (0.5%) gather 36 (0.2%) wait copy 7188 (31.4%) dequant 1136 (5.0%) gemm gate/up 3872 (16.9%) gemm down 2779 (12.1%) combine 64 (0.3%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 716 (3.1%) gdn out proj 380 (1.7%) hc write 102 (0.4%) hc read: down+silu 356 (1.6%) hc read: up 280 (1.2%) hc read: inject 113 (0.5%) hc read: mix 80 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 4 ms, waiting for each chunk 288 ms, after each chunk (the draft layer, progress) 1419 ms, PLE 0 ms
+strata prefill timing: chunk 3 tokens 16384 wall 24335 ms gpu=0 | experts_host 16799, PLE 0, host setup 2, host sync 275, host after 31
+strata prefill timing: chunk 3 gpu=0 MMQ groups gate/up 8770 down 8770 | sum(maxr) gate/up 4907609 down 4907609 | sum(ngx) gate/up 8770 down 8770 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 210 pairs (398.5 MiB, not pool-counted) this chunk | gpu ms: wait-copy 386 gemm-gu 4666 gemm-dn 3173 dequant 640 grouping 243
+PP 49152 119919 93466 525.9
+strata serve: conversation cache: checkpoint at 49152 is target-only (no legal pair boundary at 49152 (confirmed end 32768, horizon 32768))
+strata prefill timing: chunk 3 tokens 16384 wall 25364 ms gpu=1 | experts_host 23744, PLE 0, host setup 1, host sync 201, host after 1417
+strata prefill timing: chunk 3 gpu=1 MMQ groups gate/up 5780 down 5780 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5780 down 5780 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 6833 gemm-gu 3749 gemm-dn 3271 dequant 1109 grouping 98
+strata prefill timing: 16384 tokens, GPU timeline 23947 ms, wall 25369 ms, host staging 68760 ms: embed+steps 830 (3.5%) hc read 6 (0.0%) gdn 997 (4.2%) qsa proj 477 (2.0%) qsa indexer 1 (0.0%) qsa select 719 (3.0%) qsa attn 2571 (10.7%) router+shared 239 (1.0%) host grouping 103 (0.4%) gather 36 (0.1%) wait copy 7165 (29.9%) dequant 1136 (4.7%) gemm gate/up 3896 (16.3%) gemm down 3364 (14.0%) combine 59 (0.2%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 711 (3.0%) gdn out proj 380 (1.6%) hc write 102 (0.4%) hc read: down+silu 592 (2.5%) hc read: up 287 (1.2%) hc read: inject 113 (0.5%) hc read: mix 79 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 1 ms, waiting for each chunk 201 ms, after each chunk (the draft layer, progress) 1417 ms, PLE 0 ms
+strata prefill timing: chunk 4 tokens 16384 wall 25371 ms gpu=0 | experts_host 17551, PLE 0, host setup 1, host sync 272, host after 36
+strata prefill timing: chunk 4 gpu=0 MMQ groups gate/up 9025 down 9025 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 9025 down 9025 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 205 pairs (387.9 MiB, not pool-counted) this chunk | gpu ms: wait-copy 364 gemm-gu 4719 gemm-dn 3707 dequant 657 grouping 278
+PP 65536 119919 119147 550.0
+strata serve: conversation cache: checkpoint at 65536 is target-only (no legal pair boundary at 65536 (confirmed end 49152, horizon 49152))
+strata prefill timing: chunk 4 tokens 16384 wall 25670 ms gpu=1 | experts_host 23981, PLE 0, host setup 5, host sync 262, host after 1419
+strata prefill timing: chunk 4 gpu=1 MMQ groups gate/up 5850 down 5850 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5850 down 5850 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 6905 gemm-gu 3755 gemm-dn 3459 dequant 1087 grouping 99
+strata prefill timing: 16384 tokens, GPU timeline 24253 ms, wall 25676 ms, host staging 92741 ms: embed+steps 833 (3.4%) hc read 6 (0.0%) gdn 997 (4.1%) qsa proj 477 (2.0%) qsa indexer 1 (0.0%) qsa select 1045 (4.3%) qsa attn 2562 (10.6%) router+shared 239 (1.0%) host grouping 104 (0.4%) gather 36 (0.1%) wait copy 7211 (29.7%) dequant 1116 (4.6%) gemm gate/up 3907 (16.1%) gemm down 3551 (14.6%) combine 60 (0.2%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 711 (2.9%) gdn out proj 380 (1.6%) hc write 102 (0.4%) hc read: down+silu 358 (1.5%) hc read: up 279 (1.2%) hc read: inject 113 (0.5%) hc read: mix 79 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 5 ms, waiting for each chunk 262 ms, after each chunk (the draft layer, progress) 1419 ms, PLE 0 ms
+strata prefill timing: chunk 5 tokens 16384 wall 25676 ms gpu=0 | experts_host 18569, PLE 0, host setup 2, host sync 273, host after 31
+strata prefill timing: chunk 5 gpu=0 MMQ groups gate/up 9200 down 9200 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 9200 down 9200 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 197 pairs (374.1 MiB, not pool-counted) this chunk | gpu ms: wait-copy 411 gemm-gu 4755 gemm-dn 4126 dequant 670 grouping 286
+PP 81920 119919 145222 564.1
+strata serve: conversation cache: checkpoint at 81920 is target-only (no legal pair boundary at 81920 (confirmed end 65536, horizon 65536))
+strata prefill timing: chunk 5 tokens 16384 wall 26063 ms gpu=1 | experts_host 24224, PLE 0, host setup 5, host sync 332, host after 1424
+strata prefill timing: chunk 5 gpu=1 MMQ groups gate/up 5777 down 5777 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5777 down 5777 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 6808 gemm-gu 3676 gemm-dn 3750 dequant 1045 grouping 101
+strata prefill timing: 16384 tokens, GPU timeline 24643 ms, wall 26071 ms, host staging 116965 ms: embed+steps 833 (3.4%) hc read 7 (0.0%) gdn 998 (4.0%) qsa proj 478 (1.9%) qsa indexer 1 (0.0%) qsa select 1368 (5.6%) qsa attn 2586 (10.5%) router+shared 239 (1.0%) host grouping 106 (0.4%) gather 36 (0.1%) wait copy 7103 (28.8%) dequant 1067 (4.3%) gemm gate/up 3816 (15.5%) gemm down 3833 (15.6%) combine 64 (0.3%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 715 (2.9%) gdn out proj 381 (1.5%) hc write 102 (0.4%) hc read: down+silu 357 (1.4%) hc read: up 280 (1.1%) hc read: inject 113 (0.5%) hc read: mix 79 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 5 ms, waiting for each chunk 332 ms, after each chunk (the draft layer, progress) 1424 ms, PLE 0 ms
+strata prefill timing: chunk 6 tokens 16384 wall 26069 ms gpu=0 | experts_host 18781, PLE 0, host setup 5, host sync 275, host after 34
+strata prefill timing: chunk 6 gpu=0 MMQ groups gate/up 9347 down 9347 | sum(maxr) gate/up 4907539 down 4907539 | sum(ngx) gate/up 9347 down 9347 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 207 pairs (395.4 MiB, not pool-counted) this chunk | gpu ms: wait-copy 439 gemm-gu 4803 gemm-dn 4576 dequant 680 grouping 277
+PP 98304 119919 172689 569.3
+strata serve: conversation cache: checkpoint at 98304 is target-only (no legal pair boundary at 98304 (confirmed end 81920, horizon 81920))
+strata prefill timing: chunk 6 tokens 16384 wall 27456 ms gpu=1 | experts_host 25495, PLE 0, host setup 3, host sync 331, host after 1420
+strata prefill timing: chunk 6 gpu=1 MMQ groups gate/up 6003 down 6003 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 6003 down 6003 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 6475 gemm-gu 3726 gemm-dn 3876 dequant 1073 grouping 99
+strata prefill timing: 16384 tokens, GPU timeline 26038 ms, wall 27463 ms, host staging 142461 ms: embed+steps 2162 (8.3%) hc read 6 (0.0%) gdn 998 (3.8%) qsa proj 477 (1.8%) qsa indexer 1 (0.0%) qsa select 1600 (6.1%) qsa attn 2585 (9.9%) router+shared 238 (0.9%) host grouping 104 (0.4%) gather 35 (0.1%) wait copy 6757 (25.9%) dequant 1088 (4.2%) gemm gate/up 3866 (14.8%) gemm down 3951 (15.2%) combine 62 (0.2%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 714 (2.7%) gdn out proj 380 (1.5%) hc write 102 (0.4%) hc read: down+silu 356 (1.4%) hc read: up 280 (1.1%) hc read: inject 113 (0.4%) hc read: mix 80 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 3 ms, waiting for each chunk 331 ms, after each chunk (the draft layer, progress) 1420 ms, PLE 0 ms
+strata prefill timing: chunk 7 tokens 16384 wall 27462 ms gpu=0 | experts_host 20107, PLE 0, host setup 2, host sync 276, host after 32
+strata prefill timing: chunk 7 gpu=0 MMQ groups gate/up 9496 down 9496 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 9496 down 9496 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 199 pairs (377.4 MiB, not pool-counted) this chunk | gpu ms: wait-copy 424 gemm-gu 6177 gemm-dn 4954 dequant 690 grouping 292
+PP 114688 119919 199289 575.5
+strata serve: conversation cache: checkpoint at 114688 is target-only (no legal pair boundary at 114688 (confirmed end 98304, horizon 98304))
+strata prefill timing: chunk 7 tokens 16384 wall 26593 ms gpu=1 | experts_host 24680, PLE 0, host setup 15, host sync 320, host after 1424
+strata prefill timing: chunk 7 gpu=1 MMQ groups gate/up 5835 down 5835 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5835 down 5835 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 6747 gemm-gu 3690 gemm-dn 3829 dequant 1056 grouping 100
+strata prefill timing: 16384 tokens, GPU timeline 25176 ms, wall 26603 ms, host staging 167141 ms: embed+steps 840 (3.3%) hc read 6 (0.0%) gdn 998 (4.0%) qsa proj 477 (1.9%) qsa indexer 1 (0.0%) qsa select 1809 (7.2%) qsa attn 2657 (10.6%) router+shared 238 (0.9%) host grouping 105 (0.4%) gather 36 (0.1%) wait copy 7046 (28.0%) dequant 1073 (4.3%) gemm gate/up 3826 (15.2%) gemm down 3908 (15.5%) combine 59 (0.2%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 707 (2.8%) gdn out proj 379 (1.5%) hc write 102 (0.4%) hc read: down+silu 355 (1.4%) hc read: up 279 (1.1%) hc read: inject 113 (0.5%) hc read: mix 79 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 15 ms, waiting for each chunk 320 ms, after each chunk (the draft layer, progress) 1424 ms, PLE 0 ms
+strata prefill timing: chunk 8 tokens 5226 wall 26594 ms gpu=0 | experts_host 19451, PLE 0, host setup 9, host sync 120, host after 0
+strata prefill timing: chunk 8 gpu=0 MMQ groups gate/up 8484 down 8484 | sum(maxr) gate/up 1560120 down 1560120 | sum(ngx) gate/up 8484 down 8484 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 199 pairs (377.3 MiB, not pool-counted) this chunk | gpu ms: wait-copy 2030 gemm-gu 3215 gemm-dn 8630 dequant 688 grouping 215
+strata prefill timing: 119914 tokens, GPU timeline 193566 ms, wall 200654 ms, host staging 135714 ms: embed+steps 27318 (14.1%) hc read 33 (0.0%) gdn 12460 (6.4%) qsa proj 4645 (2.4%) qsa indexer 3 (0.0%) qsa select 9807 (5.1%) qsa attn 22723 (11.7%) router+shared 2736 (1.4%) host grouping 2091 (1.1%) gather 386 (0.2%) wait copy 4503 (2.3%) dequant 5486 (2.8%) gemm gate/up 38356 (19.8%) gemm down 34612 (17.9%) combine 528 (0.3%) ple 875 (0.5%) gdn conv+gates 458 (0.2%) gdn recurrence 8520 (4.4%) gdn out proj 5057 (2.6%) hc write 1102 (0.6%) hc read: down+silu 6267 (3.2%) hc read: up 3086 (1.6%) hc read: inject 1299 (0.7%) hc read: mix 823 (0.4%) qsa: indexer gemms 160 (0.1%) qsa: norm/rope/kv append/q prep 232 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 56 ms, waiting for each chunk 0 ms, after each chunk (the draft layer, progress) 0 ms, PLE 2 ms
+PP 119914 119919 222027 540.1
+strata prefill timing: chunk 8 tokens 5226 wall 21866 ms gpu=1 | experts_host 21026, PLE 0, host setup 3, host sync 335, host after 504
+strata prefill timing: chunk 8 gpu=1 MMQ groups gate/up 4934 down 4934 | sum(maxr) gate/up 940680 down 940680 | sum(ngx) gate/up 4934 down 4934 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 10684902400 miss 6099865600 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 11818 gemm-gu 2556 gemm-dn 1542 dequant 984 grouping 42
+strata prefill timing: 5226 tokens, GPU timeline 21364 ms, wall 21871 ms, host staging 188168 ms: embed+steps 266 (1.2%) hc read 4 (0.0%) gdn 453 (2.1%) qsa proj 216 (1.0%) qsa indexer 1 (0.0%) qsa select 628 (2.9%) qsa attn 831 (3.9%) router+shared 133 (0.6%) host grouping 45 (0.2%) gather 13 (0.1%) wait copy 12663 (59.3%) dequant 1007 (4.7%) gemm gate/up 2624 (12.3%) gemm down 1598 (7.5%) combine 41 (0.2%) ple 0 (0.0%) gdn conv+gates 14 (0.1%) gdn recurrence 215 (1.0%) gdn out proj 227 (1.1%) hc write 39 (0.2%) hc read: down+silu 139 (0.7%) hc read: up 99 (0.5%) hc read: inject 62 (0.3%) hc read: mix 28 (0.1%) qsa: indexer gemms 10 (0.0%) qsa: norm/rope/kv append/q prep 9 (0.0%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 3 ms, waiting for each chunk 335 ms, after each chunk (the draft layer, progress) 504 ms, PLE 0 ms
+strata verify: capturing the 4-token window (378 MiB of VRAM free)
+native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=1 rg=8 grid_stride=0 gy=0
+strata verify: captured the 4-token window (upload no error, sync no error) in 49.1 ms
+strata verify: capturing the 4-token window (814 MiB of VRAM free)
+strata verify: captured the 4-token window (upload no error, sync no error) in 15.9 ms
+PP 119918 119919 242735 494.0
+REUSED 0
+strata verify: capturing the 1-token window (340 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 6.6 ms
+strata verify: capturing the 1-token window (796 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 4.4 ms
+T 760
+strata verify: capturing the 5-token window (325 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 5.7 ms
+strata verify: capturing the 5-token window (794 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 4.3 ms
+T 1156
+T 682
+T 3766
+T 264
+T 10632
+T 2424
+T 314
+T 1414
+T 421
+T 7701
+T 310
+strata verify: capturing the 3-token window (325 MiB of VRAM free)
+strata verify: captured the 3-token window (upload no error, sync no error) in 15.6 ms
+strata verify: capturing the 3-token window (794 MiB of VRAM free)
+strata verify: captured the 3-token window (upload no error, sync no error) in 8.5 ms
+T 381
+T 264
+T 8240
+strata verify: capturing the 2-token window (325 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 11.1 ms
+strata verify: capturing the 2-token window (794 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 5.7 ms
+T 314
+T 4105
+T 5265
+T 310
+T 21966
+T 24297
+T 611
+T 286
+T 54731
+T 318
+T 4650
+T 328
+T 8251
+T 487
+T 328
+T 3892
+T 487
+T 328
+T 22524
+T 487
+T 328
+T 44572
+T 487
+T 328
+T 9082
+T 487
+T 328
+T 4425
+T 487
+T 328
+T 10027
+T 487
+T 328
+T 5658
+T 487
+T 328
+T 29554
+T 473
+T 487
+T 328
+T 20390
+T 487
+T 328
+T 7611
+T 487
+T 328
+T 5920
+T 487
+T 328
+T 9273
+T 487
+T 328
+T 7333
+T 487
+T 328
+T 2799
+T 487
+T 328
+T 633
+T 487
+T 328
+T 20877
+T 487
+T 328
+T 8298
+T 487
+T 328
+T 23429
+T 487
+T 328
+T 6066
+T 487
+T 328
+T 71376
+T 487
+T 328
+T 33639
+T 487
+T 328
+T 4435
+T 487
+T 328
+T 12277
+T 487
+T 328
+T 6550
+T 487
+T 328
+T 1938
+T 487
+T 328
+T 3112
+T 487
+T 328
+T 988
+T 487
+T 328
+T 79
+T 19936
+T 487
+T 328
+T 4958
+T 2399
+T 487
+T 328
+T 5334
+T 487
+T 328
+T 7038
+T 487
+T 328
+T 29166
+T 487
+T 328
+T 18199
+T 487
+T 328
+T 47676
+T 487
+T 328
+T 29531
+T 487
+T 328
+T 39242
+T 487
+T 328
+T 4425
+T 1764
+T 271
+T 1597
+T 279
+T 1844
+T 1017
+T 579
+T 264
+T 4108
+T 25
+T 74988
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 63
+T 271
+T 1919
+T 5686
+T 1040
+T 424
+T 1362
+T 381
+T 25
+T 198
+T 16
+T 13
+T 357
+T 1228
+T 314
+T 821
+T 2193
+T 3136
+T 8390
+T 198
+T 17
+T 13
+T 4188
+T 2993
+T 314
+T 19873
+T 1876
+T 198
+T 18
+T 13
+T 357
+T 4055
+T 3299
+T 8240
+T 198
+T 19
+T 13
+T 357
+T 27502
+T 1228
+T 271
+T 760
+T 4108
+T 32726
+T 328
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 1
+T 864
+T 12846
+T 411
+T 369
+T 264
+T 2193
+T 3136
+T 1228
+T 440
+T 220
+T 22
+T 24
+T 21
+T 11
+T 21
+T 16
+T 23
+T 10885
+T 314
+T 2193
+T 13
+T 271
+T 21765
+T 506
+T 279
+T 2144
+T 777
+T 15060
+T 11
+T 1439
+T 513
+T 660
+T 21966
+T 10968
+T 30263
+T 14
+T 3950
+T 44
+T 42903
+T 5265
+T 3665
+T 13
+T 561
+T 8240
+T 7701
+T 4055
+T 471
+T 1017
+T 579
+T 874
+T 7783
+T 5215
+T 466
+T 7920
+T 1876
+T 421
+T 353
+T 628
+T 10817
+T 13
+T 271
+T 9764
+T 728
+T 1683
+T 883
+T 1092
+T 279
+T 1156
+T 2493
+T 1318
+T 728
+T 310
+T 635
+T 440
+T 411
+T 13
+T 2302
+T 8719
+T 914
+T 4439
+T 264
+T 3296
+T 13
+T 2302
+T 2908
+T 1066
+T 3162
+T 290
+T 411
+T 10632
+T 2424
+T 314
+T 1414
+T 13
+T 4558
+T 63020
+T 55657
+T 25
+T 198
+T 16
+T 13
+T 2302
+T 1318
+T 728
+T 310
+T 23868
+T 11955
+T 424
+T 198
+T 17
+T 13
+T 2302
+T 1318
+T 728
+T 310
+T 22903
+T 424
+T 198
+T 18
+T 13
+T 2302
+T 1318
+T 728
+T 310
+T 1423
+T 264
+T 5215
+T 198
+T 19
+T 13
+T 2302
+T 2224
+T 7262
+T 821
+T 2193
+T 3136
+T 198
+T 20
+T 13
+T 2302
+T 1318
+T 728
+T 310
+T 59987
+T 424
+T 198
+T 21
+T 13
+T 2302
+T 1318
+T 728
+T 310
+T 10229
+T 1092
+T 424
+T 369
+T 271
+T 12189
+T 1017
+T 579
+T 874
+T 11135
+T 3296
+T 11
+T 353
+T 1220
+T 23868
+T 1092
+T 353
+T 2908
+T 3816
+T 321
+T 2915
+T 310
+T 1438
+T 440
+T 8554
+T 781
+T 1144
+T 8559
+T 411
+T 2144
+T 13
+T 353
+T 3172
+T 5020
+T 1092
+T 424
+T 7701
+T 310
+T 381
+T 321
+T 2466
+T 1092
+T 781
+T 4035
+T 1040
+T 728
+T 310
+T 635
+T 440
+T 424
+T 13
+T 271
+T 50821
+T 11
+T 3221
+T 777
+T 15060
+T 506
+T 279
+T 4108
+T 74988
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 63
+T 471
+T 411
+T 4816
+T 1040
+T 264
+T 27502
+T 12333
+T 31338
+T 4108
+T 13
+T 328
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 1
+T 2493
+T 8042
+T 310
+T 264
+T 220
+T 16
+T 19
+T 19
+T 74
+T 16401
+T 1228
+T 11
+T 328
+T 12306
+T 28
+T 15
+T 1
+T 2493
+T 381
+T 264
+T 6505
+T 1857
+strata decode timing: 181 windows, avg T 3.64, 2.84 tokens/window, 82.06 ms/window = adapt wait 0.00 + verify 72.17 (GPU-reach wait 20.31 + per-layer host 11.83 [plan 3.26 actq 0.15 jobs 6.14 CPU 10.84] + stage 0.07) + commit/emit 1.18 + draft 8.70 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 1.67 (2.38 entries), VRAM hits 30.57, PCIe 0.00; 0.0 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+DCACHE write 0 2482251396
+DCACHE write 16777216 2482251396
+DCACHE write 33554432 2482251396
+DCACHE write 50331648 2482251396
+DCACHE write 67108864 2482251396
+DCACHE write 83886080 2482251396
+DCACHE write 100663296 2482251396
+DCACHE write 117440512 2482251396
+DCACHE write 134217728 2482251396
+DCACHE write 150994944 2482251396
+DCACHE write 167772160 2482251396
+DCACHE write 184549376 2482251396
+DCACHE write 201326592 2482251396
+DCACHE write 218103808 2482251396
+DCACHE write 234881024 2482251396
+DCACHE write 251658240 2482251396
+DCACHE write 268435456 2482251396
+DCACHE write 285212672 2482251396
+DCACHE write 301989888 2482251396
+DCACHE write 318767104 2482251396
+DCACHE write 335544320 2482251396
+DCACHE write 352321536 2482251396
+DCACHE write 369098752 2482251396
+DCACHE write 385875968 2482251396
+DCACHE write 402653184 2482251396
+DCACHE write 419430400 2482251396
+DCACHE write 436207616 2482251396
+DCACHE write 452984832 2482251396
+DCACHE write 469762048 2482251396
+DCACHE write 486539264 2482251396
+DCACHE write 503316480 2482251396
+DCACHE write 520093696 2482251396
+DCACHE write 536870912 2482251396
+DCACHE write 553648128 2482251396
+DCACHE write 570425344 2482251396
+DCACHE write 587202560 2482251396
+DCACHE write 603979776 2482251396
+DCACHE write 620756992 2482251396
+DCACHE write 637534208 2482251396
+DCACHE write 654311424 2482251396
+DCACHE write 671088640 2482251396
+DCACHE write 687865856 2482251396
+DCACHE write 704643072 2482251396
+DCACHE write 721420288 2482251396
+DCACHE write 738197504 2482251396
+DCACHE write 754974720 2482251396
+DCACHE write 771751936 2482251396
+DCACHE write 788529152 2482251396
+DCACHE write 805306368 2482251396
+DCACHE write 822083584 2482251396
+DCACHE write 838860800 2482251396
+DCACHE write 855638016 2482251396
+DCACHE write 872415232 2482251396
+DCACHE write 889192448 2482251396
+DCACHE write 905969664 2482251396
+DCACHE write 922746880 2482251396
+DCACHE write 939524096 2482251396
+DCACHE write 956301312 2482251396
+DCACHE write 973078528 2482251396
+DCACHE write 989855744 2482251396
+DCACHE write 1006632960 2482251396
+DCACHE write 1023410176 2482251396
+DCACHE write 1040187392 2482251396
+DCACHE write 1056964608 2482251396
+DCACHE write 1073741824 2482251396
+DCACHE write 1090519040 2482251396
+DCACHE write 1107296256 2482251396
+DCACHE write 1124073472 2482251396
+DCACHE write 1140850688 2482251396
+DCACHE write 1157627904 2482251396
+DCACHE write 1174405120 2482251396
+DCACHE write 1191182336 2482251396
+DCACHE write 1207959552 2482251396
+DCACHE write 1224736768 2482251396
+DCACHE write 1241513984 2482251396
+DCACHE write 1258291200 2482251396
+DCACHE write 1275068416 2482251396
+DCACHE write 1291845632 2482251396
+DCACHE write 1308622848 2482251396
+DCACHE write 1325400064 2482251396
+DCACHE write 1342177280 2482251396
+DCACHE write 1358954496 2482251396
+DCACHE write 1375731712 2482251396
+DCACHE write 1392508928 2482251396
+DCACHE write 1409286144 2482251396
+DCACHE write 1426063360 2482251396
+DCACHE write 1442840576 2482251396
+DCACHE write 1459617792 2482251396
+DCACHE write 1476395008 2482251396
+DCACHE write 1493172224 2482251396
+DCACHE write 1509949440 2482251396
+DCACHE write 1526726656 2482251396
+DCACHE write 1543503872 2482251396
+DCACHE write 1560281088 2482251396
+DCACHE write 1577058304 2482251396
+DCACHE write 1593835520 2482251396
+DCACHE write 1610612736 2482251396
+DCACHE write 1627389952 2482251396
+DCACHE write 1644167168 2482251396
+DCACHE write 1660944384 2482251396
+DCACHE write 1677721600 2482251396
+DCACHE write 1694498816 2482251396
+DCACHE write 1711276032 2482251396
+DCACHE write 1728053248 2482251396
+DCACHE write 1744830464 2482251396
+DCACHE write 1761607680 2482251396
+DCACHE write 1778384896 2482251396
+DCACHE write 1795162112 2482251396
+DCACHE write 1811939328 2482251396
+DCACHE write 1828716544 2482251396
+DCACHE write 1845493760 2482251396
+DCACHE write 1862270976 2482251396
+DCACHE write 1879048192 2482251396
+DCACHE write 1895825408 2482251396
+DCACHE write 1912602624 2482251396
+DCACHE write 1929379840 2482251396
+DCACHE write 1946157056 2482251396
+DCACHE write 1962934272 2482251396
+DCACHE write 1979711488 2482251396
+DCACHE write 1996488704 2482251396
+DCACHE write 2013265920 2482251396
+DCACHE write 2030043136 2482251396
+DCACHE write 2046820352 2482251396
+DCACHE write 2063597568 2482251396
+DCACHE write 2080374784 2482251396
+DCACHE write 2097152000 2482251396
+DCACHE write 2113929216 2482251396
+DCACHE write 2130706432 2482251396
+DCACHE write 2147483648 2482251396
+DCACHE write 2164260864 2482251396
+DCACHE write 2181038080 2482251396
+DCACHE write 2197815296 2482251396
+DCACHE write 2214592512 2482251396
+DCACHE write 2231369728 2482251396
+DCACHE write 2248146944 2482251396
+DCACHE write 2264924160 2482251396
+DCACHE write 2281701376 2482251396
+DCACHE write 2298478592 2482251396
+DCACHE write 2315255808 2482251396
+DCACHE write 2332033024 2482251396
+DCACHE write 2348810240 2482251396
+DCACHE write 2365587456 2482251396
+DCACHE write 2382364672 2482251396
+DCACHE write 2399141888 2482251396
+DCACHE write 2415919104 2482251396
+DCACHE write 2432696320 2482251396
+DCACHE write 2449473536 2482251396
+DCACHE write 2466250752 2482251396
+DCACHE write 2482251396 2482251396
+DCACHE flush 2482251396 2482251396
+DCACHE publish 2482251396 2482251396
+strata serve: conversation cache: disk park streamed 120432 tokens idle to /home/srcds/strata-window-caches/gate-F1-L2/conv-1.sess in 4412.8 ms; generations=1 bytes=2407 evicted=0 superseded=0 sidecars=0 anchor=119914 pair=119914 tail-draft=1 pages-released=2 (2407 MiB released)
+strata serve: prompt 119919 tokens = 0 reused + 119919 read in 242735 ms (494.0 tok/s), 514 generated in 14853 ms (34.6 tok/s), drafts accepted 333 of 478, 6 checkpoints helper=reqs=5259 rows=30032 bytes=307527680 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 92.8% (265599 hits / 286288 lookups); 30032 more read by the GPU over PCIe or from another GPU (9.5% of all 316320 routed)
+DCACHE done 2482251396 2482251396 4.4
+DONE 514 119919 242735.3 14853.0 cancel 333 478 0 265599 286288 0 0 0.0 119919 30032 chunk=16384 experts_streamed=173152 helper=reqs=5259 rows=30032 bytes=307527680 timeouts=0 fallbacks=0
+strata serve: WARNING: only 325 MiB of VRAM free at the start of this request (below 512 MiB): when the card is this full the driver can page GPU memory to system RAM, decode falls to a few tok/s and a window may never finish (#2065). Add --vram-reserve-mib 704 to the config's args, or lower --max-context / --batch
+strata serve: conversation cache: disk park skipped (park-gain: advanced 0 of 4096 tokens past the published 120432; the published file stays)
+strata serve: conversation cache: parked to disk only (120432 tokens, snapshot 2467 MiB over the 512 MiB RAM ceiling; the published generation serves the next restore; parked=0 bytes=0)
+strata serve: conversation cache: the draft ring for the rewind to 119914 restored from its pair (captured at 119914 tokens)
+RESUME 119914
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 7680 (chunk-relative)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 7680 (chunk-relative)
+strata prefill timing: chunk 9 tokens 534 wall 4901 ms gpu=0 | experts_host 726, PLE 0, host setup 4, host sync 117, host after 0
+strata prefill timing: chunk 9 gpu=0 MMQ groups gate/up 6555 down 6555 | sum(maxr) gate/up 135891 down 135891 | sum(ngx) gate/up 6555 down 6555 | experts 1718 blobs 3404748800 (3247.0 MiB) | pool hit 3404748800 miss 0 | helper-held 2321 pairs (4404.7 MiB, not pool-counted) this chunk | gpu ms: wait-copy 31 gemm-gu 1968 gemm-dn 660 dequant 405 grouping 162
+strata prefill timing: 534 tokens, GPU timeline 4896 ms, wall 4912 ms, host staging 136440 ms: embed+steps 5 (0.1%) hc read 1 (0.0%) gdn 261 (5.3%) qsa proj 81 (1.6%) qsa indexer 0 (0.0%) qsa select 80 (1.6%) qsa attn 101 (2.1%) router+shared 54 (1.1%) host grouping 168 (3.4%) gather 653 (13.3%) wait copy 35 (0.7%) dequant 421 (8.6%) gemm gate/up 2045 (41.8%) gemm down 686 (14.0%) combine 3 (0.1%) ple 6 (0.1%) gdn conv+gates 3 (0.1%) gdn recurrence 35 (0.7%) gdn out proj 112 (2.3%) hc write 7 (0.1%) hc read: down+silu 62 (1.3%) hc read: up 26 (0.5%) hc read: inject 43 (0.9%) hc read: mix 5 (0.1%) qsa: indexer gemms 3 (0.1%) qsa: norm/rope/kv append/q prep 1 (0.0%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 4 ms, waiting for each chunk 0 ms, after each chunk (the draft layer, progress) 0 ms, PLE 2 ms
+PP 120448 120449 9600 55.6
+strata prefill timing: chunk 9 tokens 534 wall 4583 ms gpu=1 | experts_host 563, PLE 0, host setup 10, host sync 259, host after 46
+strata prefill timing: chunk 9 gpu=1 MMQ groups gate/up 4685 down 4685 | sum(maxr) gate/up 96120 down 96120 | sum(ngx) gate/up 4685 down 4685 | experts 873 blobs 1880064000 (1793.0 MiB) | pool hit 1713920000 miss 166144000 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 86 gemm-gu 1728 gemm-dn 721 dequant 507 grouping 76
+strata prefill timing: 534 tokens, GPU timeline 4548 ms, wall 4596 ms, host staging 188731 ms: embed+steps 38 (0.8%) hc read 0 (0.0%) gdn 179 (3.9%) qsa proj 64 (1.4%) qsa indexer 0 (0.0%) qsa select 62 (1.4%) qsa attn 77 (1.7%) router+shared 36 (0.8%) host grouping 84 (1.8%) gather 507 (11.2%) wait copy 107 (2.3%) dequant 557 (12.2%) gemm gate/up 1864 (41.0%) gemm down 784 (17.2%) combine 2 (0.0%) ple 0 (0.0%) gdn conv+gates 2 (0.0%) gdn recurrence 21 (0.5%) gdn out proj 72 (1.6%) hc write 4 (0.1%) hc read: down+silu 39 (0.9%) hc read: up 17 (0.4%) hc read: inject 27 (0.6%) hc read: mix 3 (0.1%) qsa: indexer gemms 2 (0.1%) qsa: norm/rope/kv append/q prep 1 (0.0%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 10 ms, waiting for each chunk 259 ms, after each chunk (the draft layer, progress) 46 ms, PLE 0 ms
+REUSED 119914
+T 40
+T 2908
+T 3816
+T 279
+T 2400
+T 2424
+T 314
+T 1414
+T 13
+T 5514
+T 579
+T 1092
+T 353
+T 22270
+T 25
+T 271
+T 332
+T 3911
+T 64700
+T 74988
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 63
+T 271
+T 332
+T 2674
+T 64700
+T 357
+T 1546
+T 1248
+T 8240
+T 29752
+T 22
+T 24
+T 21
+T 42
+T 10885
+T 8
+T 22687
+T 314
+T 11173
+T 21966
+T 14
+T 3950
+T 44
+T 3309
+T 2133
+T 33761
+T 3665
+T 11
+T 2583
+T 25
+T 271
+T 91
+T 9757
+T 735
+T 24508
+T 735
+T 198
+T 91
+T 14894
+T 91
+T 14894
+T 91
+T 198
+T 91
+T 21902
+T 735
+T 1510
+T 8251
+T 7561
+T 1510
+T 22524
+T 7561
+T 1510
+T 3892
+T 7561
+T 1510
+T 44572
+T 7561
+T 1510
+T 5920
+T 63
+T 735
+T 198
+T 91
+T 13453
+T 735
+T 1510
+T 9082
+T 7561
+T 1510
+T 7333
+T 7561
+T 1510
+T 2799
+T 7561
+T 1510
+T 20877
+T 7561
+T 1510
+T 79
+T 19936
+T 7561
+T 1510
+T 29531
+T 7561
+T 1510
+T 47676
+T 63
+T 735
+T 198
+T 91
+T 326
+T 42884
+T 735
+T 1510
+T 4435
+T 7561
+T 1510
+T 4425
+T 7561
+T 1510
+T 12277
+T 7561
+T 1510
+T 988
+T 7561
+T 1510
+T 7611
+T 7561
+T 1510
+T 23429
+T 7561
+T 1510
+T 8298
+T 63
+T 735
+T 198
+T 91
+T 733
+T 2133
+T 735
+T 1510
+T 29554
+T 473
+T 7561
+T 1510
+T 20390
+T 7561
+T 1510
+T 5658
+T 7561
+T 1510
+T 39242
+T 7561
+T 1510
+T 6066
+T 7561
+T 1510
+T 71376
+T 7561
+T 1510
+T 33639
+T 7561
+T 1510
+T 10027
+T 63
+T 735
+T 198
+T 91
+T 353
+T 17011
+T 735
+T 1510
+T 9273
+T 7561
+T 1510
+T 6550
+T 7561
+T 1510
+T 5334
+T 7561
+T 1510
+T 633
+T 7561
+T 1510
+T 1938
+T 7561
+T 1510
+T 3112
+T 63
+T 735
+T 198
+T 91
+T 71861
+T 735
+T 1510
+T 7038
+T 7561
+T 1510
+T 29166
+T 7561
+T 1510
+T 18199
+T 7561
+T 1510
+T 4958
+T 2399
+T 63
+T 735
+T 271
+T 332
+T 5439
+T 22664
+T 64700
+T 561
+T 3299
+T 8240
+T 7701
+T 310
+T 381
+T 2972
+T 11134
+T 391
+T 47241
+T 332
+T 494
+T 411
+T 33761
+T 7087
+T 1892
+T 1017
+T 579
+T 874
+T 40171
+T 1196
+T 40355
+T 5759
+T 11
+T 7920
+T 1876
+T 11
+T 466
+T 38495
+T 5215
+T 7551
+T 279
+T 27534
+T 11304
+T 314
+T 3714
+T 3665
+T 13
+T 271
+T 332
+T 69551
+T 943
+T 7193
+T 64700
+T 1061
+T 369
+T 264
+T 2972
+T 2078
+T 40387
+T 8204
+T 1228
+T 332
+T 318
+T 1719
+T 4108
+T 40988
+T 1510
+T 3645
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 63
+T 681
+T 66532
+T 421
+T 264
+T 1558
+T 628
+T 85231
+T 321
+T 13657
+T 264
+T 1546
+T 3349
+T 1879
+T 13
+T 271
+T 4277
+T 271
+T 332
+T 3710
+T 1000
+T 488
+T 1040
+T 728
+T 310
+T 635
+T 440
+T 411
+T 170286
+T 1690
+T 3010
+T 25
+T 198
+T 12
+T 4356
+T 3299
+T 32655
+T 198
+T 12
+T 4109
+T 364
+T 866
+T 7920
+T 5215
+T 466
+T 10845
+T 198
+T 12
+T 7860
+T 5437
+T 537
+T 279
+T 33761
+T 7731
+T 198
+T 12
+T 21134
+T 264
+T 3296
+T 421
+T 13402
+T 383
+T 2144
+T 5365
+T 2785
+T 279
+T 2193
+T 198
+T 12
+T 23879
+T 745
+T 11040
+T 248046
+strata decode timing: 120 windows, avg T 4.05, 3.12 tokens/window, 84.64 ms/window = adapt wait 0.00 + verify 74.78 (GPU-reach wait 21.86 + per-layer host 14.02 [plan 3.41 actq 0.17 jobs 4.14 CPU 13.28] + stage 0.06) + commit/emit 1.22 + draft 8.64 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 2.42 (3.56 entries), VRAM hits 32.82, PCIe 0.00; 0.0 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+DCACHE write 0 2487352732
+DCACHE write 16777216 2487352732
+DCACHE write 33554432 2487352732
+DCACHE write 50331648 2487352732
+DCACHE write 67108864 2487352732
+DCACHE write 83886080 2487352732
+DCACHE write 100663296 2487352732
+DCACHE write 117440512 2487352732
+DCACHE write 134217728 2487352732
+DCACHE write 150994944 2487352732
+DCACHE write 167772160 2487352732
+DCACHE write 184549376 2487352732
+DCACHE write 201326592 2487352732
+DCACHE write 218103808 2487352732
+DCACHE write 234881024 2487352732
+DCACHE write 251658240 2487352732
+DCACHE write 268435456 2487352732
+DCACHE write 285212672 2487352732
+DCACHE write 301989888 2487352732
+DCACHE write 318767104 2487352732
+DCACHE write 335544320 2487352732
+DCACHE write 352321536 2487352732
+DCACHE write 369098752 2487352732
+DCACHE write 385875968 2487352732
+DCACHE write 402653184 2487352732
+DCACHE write 419430400 2487352732
+DCACHE write 436207616 2487352732
+DCACHE write 452984832 2487352732
+DCACHE write 469762048 2487352732
+DCACHE write 486539264 2487352732
+DCACHE write 503316480 2487352732
+DCACHE write 520093696 2487352732
+DCACHE write 536870912 2487352732
+DCACHE write 553648128 2487352732
+DCACHE write 570425344 2487352732
+DCACHE write 587202560 2487352732
+DCACHE write 603979776 2487352732
+DCACHE write 620756992 2487352732
+DCACHE write 637534208 2487352732
+DCACHE write 654311424 2487352732
+DCACHE write 671088640 2487352732
+DCACHE write 687865856 2487352732
+DCACHE write 704643072 2487352732
+DCACHE write 721420288 2487352732
+DCACHE write 738197504 2487352732
+DCACHE write 754974720 2487352732
+DCACHE write 771751936 2487352732
+DCACHE write 788529152 2487352732
+DCACHE write 805306368 2487352732
+DCACHE write 822083584 2487352732
+DCACHE write 838860800 2487352732
+DCACHE write 855638016 2487352732
+DCACHE write 872415232 2487352732
+DCACHE write 889192448 2487352732
+DCACHE write 905969664 2487352732
+DCACHE write 922746880 2487352732
+DCACHE write 939524096 2487352732
+DCACHE write 956301312 2487352732
+DCACHE write 973078528 2487352732
+DCACHE write 989855744 2487352732
+DCACHE write 1006632960 2487352732
+DCACHE write 1023410176 2487352732
+DCACHE write 1040187392 2487352732
+DCACHE write 1056964608 2487352732
+DCACHE write 1073741824 2487352732
+DCACHE write 1090519040 2487352732
+DCACHE write 1107296256 2487352732
+DCACHE write 1124073472 2487352732
+DCACHE write 1140850688 2487352732
+DCACHE write 1157627904 2487352732
+DCACHE write 1174405120 2487352732
+DCACHE write 1191182336 2487352732
+DCACHE write 1207959552 2487352732
+DCACHE write 1224736768 2487352732
+DCACHE write 1241513984 2487352732
+DCACHE write 1258291200 2487352732
+DCACHE write 1275068416 2487352732
+DCACHE write 1291845632 2487352732
+DCACHE write 1308622848 2487352732
+DCACHE write 1325400064 2487352732
+DCACHE write 1342177280 2487352732
+DCACHE write 1358954496 2487352732
+DCACHE write 1375731712 2487352732
+DCACHE write 1392508928 2487352732
+DCACHE write 1409286144 2487352732
+DCACHE write 1426063360 2487352732
+DCACHE write 1442840576 2487352732
+DCACHE write 1459617792 2487352732
+DCACHE write 1476395008 2487352732
+DCACHE write 1493172224 2487352732
+DCACHE write 1509949440 2487352732
+DCACHE write 1526726656 2487352732
+DCACHE write 1543503872 2487352732
+DCACHE write 1560281088 2487352732
+DCACHE write 1577058304 2487352732
+DCACHE write 1593835520 2487352732
+DCACHE write 1610612736 2487352732
+DCACHE write 1627389952 2487352732
+DCACHE write 1644167168 2487352732
+DCACHE write 1660944384 2487352732
+DCACHE write 1677721600 2487352732
+DCACHE write 1694498816 2487352732
+DCACHE write 1711276032 2487352732
+DCACHE write 1728053248 2487352732
+DCACHE write 1744830464 2487352732
+DCACHE write 1761607680 2487352732
+DCACHE write 1778384896 2487352732
+DCACHE write 1795162112 2487352732
+DCACHE write 1811939328 2487352732
+DCACHE write 1828716544 2487352732
+DCACHE write 1845493760 2487352732
+DCACHE write 1862270976 2487352732
+DCACHE write 1879048192 2487352732
+DCACHE write 1895825408 2487352732
+DCACHE write 1912602624 2487352732
+DCACHE write 1929379840 2487352732
+DCACHE write 1946157056 2487352732
+DCACHE write 1962934272 2487352732
+DCACHE write 1979711488 2487352732
+DCACHE write 1996488704 2487352732
+DCACHE write 2013265920 2487352732
+DCACHE write 2030043136 2487352732
+DCACHE write 2046820352 2487352732
+DCACHE write 2063597568 2487352732
+DCACHE write 2080374784 2487352732
+DCACHE write 2097152000 2487352732
+DCACHE write 2113929216 2487352732
+DCACHE write 2130706432 2487352732
+DCACHE write 2147483648 2487352732
+DCACHE write 2164260864 2487352732
+DCACHE write 2181038080 2487352732
+DCACHE write 2197815296 2487352732
+DCACHE write 2214592512 2487352732
+DCACHE write 2231369728 2487352732
+DCACHE write 2248146944 2487352732
+DCACHE write 2264924160 2487352732
+DCACHE write 2281701376 2487352732
+DCACHE write 2298478592 2487352732
+DCACHE write 2315255808 2487352732
+DCACHE write 2332033024 2487352732
+DCACHE write 2348810240 2487352732
+DCACHE write 2365587456 2487352732
+DCACHE write 2382364672 2487352732
+DCACHE write 2399141888 2487352732
+DCACHE write 2415919104 2487352732
+DCACHE write 2432696320 2487352732
+DCACHE write 2449473536 2487352732
+DCACHE write 2466250752 2487352732
+DCACHE write 2483027968 2487352732
+DCACHE write 2487352732 2487352732
+DCACHE flush 2487352732 2487352732
+DCACHE publish 2487352732 2487352732
+DCACHE done 2487352732 2487352732 4.6
+strata serve: conversation cache: disk park streamed 120822 tokens idle to /home/srcds/strata-window-caches/gate-F1-L2/conv-2.sess in 4726.3 ms; generations=2 bytes=4779 evicted=0 superseded=0 sidecars=0 anchor=119914 pair=119914 tail-draft=1 pages-released=3 (4779 MiB released)
+strata serve: prompt 120449 tokens = 119914 reused + 535 read in 10475 ms (51.1 tok/s), 374 generated in 10157 ms (36.8 tok/s), drafts accepted 254 of 366, 6 checkpoints helper=reqs=3557 rows=23726 bytes=242954240 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 90.2% (189041 hits / 209554 lookups); 23726 more read by the GPU over PCIe or from another GPU (10.2% of all 233280 routed)
+DONE 374 120449 10474.9 10156.6 stop 254 366 119914 189041 209554 0 0 0.0 535 23726 chunk=534 experts_streamed=2591 helper=reqs=3557 rows=23726 bytes=242954240 timeouts=0 fallbacks=0
+strata serve: conversation cache: disk park skipped (park-gain: advanced 0 of 4096 tokens past the published 120822; the published file stays)
+strata serve: conversation cache: parked to disk only (120822 tokens, snapshot 2472 MiB over the 512 MiB RAM ceiling; the published generation serves the next restore; parked=0 bytes=0)
+strata serve: conversation cache: the draft ring for the rewind to 119914 restored from its pair (captured at 119914 tokens)
+RESUME 119914
+PP 119918 119919 209 19.1
+REUSED 119914
+T 760
+T 1156
+T 682
+T 3766
+T 264
+T 10632
+T 2424
+T 314
+T 1414
+T 421
+T 7701
+T 310
+T 381
+T 264
+T 8240
+T 314
+T 4105
+T 5265
+T 310
+T 21966
+T 24297
+T 611
+T 286
+T 54731
+T 318
+T 4650
+T 328
+T 8251
+T 487
+T 328
+T 3892
+T 487
+T 328
+T 22524
+T 487
+T 328
+T 44572
+T 487
+T 328
+T 9082
+T 487
+T 328
+T 4425
+T 487
+T 328
+T 10027
+T 487
+T 328
+T 5658
+T 487
+T 328
+T 29554
+T 473
+T 487
+T 328
+T 20390
+T 487
+T 328
+T 7611
+T 487
+T 328
+T 5920
+T 487
+T 328
+T 9273
+T 487
+T 328
+T 7333
+T 487
+T 328
+T 2799
+T 487
+T 328
+T 633
+T 487
+T 328
+T 20877
+T 487
+T 328
+T 8298
+T 487
+T 328
+T 23429
+T 487
+T 328
+T 6066
+T 487
+T 328
+T 71376
+T 487
+T 328
+T 33639
+T 487
+T 328
+T 4435
+T 487
+T 328
+T 12277
+T 487
+T 328
+T 6550
+T 487
+T 328
+T 1938
+T 487
+T 328
+T 3112
+T 487
+T 328
+T 988
+T 487
+T 328
+T 79
+T 19936
+T 487
+T 328
+T 4958
+T 2399
+T 487
+T 328
+T 5334
+T 487
+T 328
+T 7038
+T 487
+T 328
+T 29166
+T 487
+T 328
+T 18199
+T 487
+T 328
+T 47676
+T 487
+T 328
+T 29531
+T 487
+T 328
+T 39242
+T 487
+T 328
+T 4425
+T 1764
+T 271
+T 1597
+T 279
+T 1844
+T 1017
+T 579
+T 264
+T 4108
+T 25
+T 74988
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 63
+T 271
+T 1919
+T 5686
+T 1040
+T 424
+T 1362
+T 381
+T 25
+T 198
+T 16
+T 13
+T 357
+T 1228
+T 314
+T 821
+T 2193
+T 3136
+T 8390
+T 198
+T 17
+T 13
+T 4188
+T 2993
+T 314
+T 19873
+T 1876
+T 198
+T 18
+T 13
+T 357
+T 4055
+T 3299
+T 8240
+T 198
+T 19
+T 13
+T 357
+T 27502
+T 1228
+T 271
+T 760
+T 4108
+T 32726
+T 328
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 1
+T 864
+T 12846
+T 411
+T 369
+T 264
+T 2193
+T 3136
+T 1228
+T 440
+T 220
+T 22
+T 24
+T 21
+T 11
+T 21
+T 16
+T 23
+T 10885
+T 314
+T 2193
+T 13
+T 271
+T 21765
+T 506
+T 279
+T 2144
+T 777
+T 15060
+T 11
+T 1439
+T 513
+T 660
+T 21966
+T 10968
+T 30263
+T 14
+T 3950
+T 44
+T 42903
+T 5265
+T 3665
+T 13
+T 561
+T 8240
+T 7701
+T 4055
+T 471
+T 1017
+T 579
+T 874
+T 7783
+T 5215
+T 466
+T 7920
+T 1876
+T 421
+T 353
+T 628
+T 10817
+T 13
+T 271
+T 9764
+T 728
+T 1683
+T 883
+T 1092
+T 279
+T 1156
+T 2493
+T 1318
+T 728
+T 310
+T 635
+T 440
+T 411
+T 13
+T 2302
+T 8719
+T 914
+T 4439
+T 264
+T 3296
+T 13
+T 2302
+T 2908
+T 1066
+T 3162
+T 290
+T 411
+T 10632
+T 2424
+T 314
+T 1414
+T 13
+T 4558
+T 63020
+T 55657
+T 25
+T 198
+T 16
+T 13
+T 2302
+T 1318
+T 728
+T 310
+T 23868
+T 11955
+T 424
+T 198
+T 17
+T 13
+T 2302
+T 1318
+T 728
+T 310
+T 22903
+T 424
+T 198
+T 18
+T 13
+T 2302
+T 1318
+T 728
+T 310
+T 1423
+T 264
+T 5215
+T 198
+T 19
+T 13
+T 2302
+T 2224
+T 7262
+T 821
+T 2193
+T 3136
+T 198
+T 20
+T 13
+T 2302
+T 1318
+T 728
+T 310
+T 59987
+T 424
+T 198
+T 21
+T 13
+T 2302
+T 1318
+T 728
+T 310
+T 10229
+T 1092
+T 424
+T 369
+T 271
+T 12189
+T 1017
+T 579
+T 874
+T 11135
+T 3296
+T 11
+T 353
+T 1220
+T 23868
+T 1092
+T 353
+T 2908
+T 3816
+T 321
+T 2915
+T 310
+T 1438
+T 440
+T 8554
+T 781
+T 1144
+T 8559
+T 411
+T 2144
+T 13
+T 353
+T 3172
+T 5020
+T 1092
+T 424
+T 7701
+T 310
+T 381
+T 321
+T 2466
+T 1092
+T 781
+T 4035
+T 1040
+T 728
+T 310
+T 635
+T 440
+T 424
+T 13
+T 271
+T 50821
+T 11
+T 3221
+T 777
+T 15060
+T 506
+T 279
+T 4108
+T 74988
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 63
+T 471
+T 411
+T 4816
+T 1040
+T 264
+T 27502
+T 12333
+T 31338
+T 4108
+T 13
+T 328
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 1
+T 2493
+T 8042
+T 310
+T 264
+T 220
+T 16
+T 19
+T 19
+T 74
+T 16401
+T 1228
+T 11
+T 328
+T 12306
+T 28
+T 15
+T 1
+T 2493
+T 381
+T 264
+T 6505
+T 1857
+strata decode timing: 181 windows, avg T 3.64, 2.84 tokens/window, 75.61 ms/window = adapt wait 0.00 + verify 65.76 (GPU-reach wait 20.44 + per-layer host 11.56 [plan 3.07 actq 0.15 jobs 0.30 CPU 10.78] + stage 0.02) + commit/emit 1.17 + draft 8.68 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 1.67 (2.38 entries), VRAM hits 30.57, PCIe 0.00; 0.0 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: idle save skipped (park-gain: advanced 0 of 4096 tokens past the published 120432; the published file stays)
+strata serve: prompt 119919 tokens = 119914 reused + 5 read in 210 ms (23.9 tok/s), 514 generated in 13686 ms (37.6 tok/s), drafts accepted 333 of 478, 6 checkpoints helper=reqs=5259 rows=30032 bytes=307527680 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 92.8% (265599 hits / 286288 lookups); 30032 more read by the GPU over PCIe or from another GPU (9.5% of all 316320 routed)
+DONE 514 119919 209.5 13685.6 cancel 333 478 119914 265599 286288 0 0 0.0 5 30032 chunk=0 experts_streamed=0 helper=reqs=5259 rows=30032 bytes=307527680 timeouts=0 fallbacks=0
+strata serve: conversation cache: disk park skipped (park-gain: advanced 0 of 4096 tokens past the published 120432; the published file stays)
+strata serve: conversation cache: parked to disk only (120432 tokens, snapshot 2467 MiB over the 512 MiB RAM ceiling; the published generation serves the next restore; parked=0 bytes=0)
+strata serve: conversation cache: the draft ring for the rewind to 119914 restored from its pair (captured at 119914 tokens)
+RESUME 119914
+strata prefill timing: chunk 10 tokens 534 wall 4896 ms gpu=0 | experts_host 727, PLE 0, host setup 2, host sync 117, host after 0
+strata prefill timing: chunk 10 gpu=0 MMQ groups gate/up 6555 down 6555 | sum(maxr) gate/up 135891 down 135891 | sum(ngx) gate/up 6555 down 6555 | experts 1718 blobs 3404748800 (3247.0 MiB) | pool hit 3404748800 miss 0 | helper-held 2321 pairs (4404.7 MiB, not pool-counted) this chunk | gpu ms: wait-copy 33 gemm-gu 1966 gemm-dn 660 dequant 405 grouping 159
+strata prefill timing: 534 tokens, GPU timeline 4889 ms, wall 4902 ms, host staging 137167 ms: embed+steps 3 (0.1%) hc read 1 (0.0%) gdn 261 (5.3%) qsa proj 81 (1.7%) qsa indexer 0 (0.0%) qsa select 80 (1.6%) qsa attn 101 (2.1%) router+shared 53 (1.1%) host grouping 165 (3.4%) gather 654 (13.4%) wait copy 35 (0.7%) dequant 420 (8.6%) gemm gate/up 2043 (41.8%) gemm down 686 (14.0%) combine 3 (0.1%) ple 7 (0.1%) gdn conv+gates 3 (0.1%) gdn recurrence 35 (0.7%) gdn out proj 110 (2.2%) hc write 7 (0.1%) hc read: down+silu 62 (1.3%) hc read: up 26 (0.5%) hc read: inject 43 (0.9%) hc read: mix 5 (0.1%) qsa: indexer gemms 3 (0.1%) qsa: norm/rope/kv append/q prep 1 (0.0%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 2 ms, waiting for each chunk 0 ms, after each chunk (the draft layer, progress) 0 ms, PLE 3 ms
+PP 120448 120449 9385 56.9
+strata prefill timing: chunk 10 tokens 534 wall 4326 ms gpu=1 | experts_host 327, PLE 0, host setup 4, host sync 260, host after 45
+strata prefill timing: chunk 10 gpu=1 MMQ groups gate/up 4685 down 4685 | sum(maxr) gate/up 96120 down 96120 | sum(ngx) gate/up 4685 down 4685 | experts 873 blobs 1880064000 (1793.0 MiB) | pool hit 1880064000 miss 0 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 89 gemm-gu 1719 gemm-dn 718 dequant 507 grouping 63
+strata prefill timing: 534 tokens, GPU timeline 4285 ms, wall 4333 ms, host staging 189058 ms: embed+steps 30 (0.7%) hc read 0 (0.0%) gdn 180 (4.2%) qsa proj 64 (1.5%) qsa indexer 0 (0.0%) qsa select 62 (1.5%) qsa attn 77 (1.8%) router+shared 34 (0.8%) host grouping 70 (1.6%) gather 274 (6.4%) wait copy 111 (2.6%) dequant 557 (13.0%) gemm gate/up 1855 (43.3%) gemm down 781 (18.2%) combine 2 (0.0%) ple 0 (0.0%) gdn conv+gates 2 (0.0%) gdn recurrence 21 (0.5%) gdn out proj 71 (1.7%) hc write 4 (0.1%) hc read: down+silu 39 (0.9%) hc read: up 17 (0.4%) hc read: inject 27 (0.6%) hc read: mix 3 (0.1%) qsa: indexer gemms 2 (0.1%) qsa: norm/rope/kv append/q prep 1 (0.0%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 4 ms, waiting for each chunk 260 ms, after each chunk (the draft layer, progress) 45 ms, PLE 0 ms
+REUSED 119914
+T 40
+T 2908
+T 3816
+T 279
+T 2400
+T 2424
+T 314
+T 1414
+T 13
+T 5514
+T 579
+T 1092
+T 353
+T 22270
+T 25
+T 271
+T 332
+T 3911
+T 64700
+T 74988
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 63
+T 271
+T 332
+T 2674
+T 64700
+T 357
+T 1546
+T 1248
+T 8240
+T 29752
+T 22
+T 24
+T 21
+T 42
+T 10885
+T 8
+T 22687
+T 314
+T 11173
+T 21966
+T 14
+T 3950
+T 44
+T 3309
+T 2133
+T 33761
+T 3665
+T 11
+T 2583
+T 25
+T 271
+T 91
+T 9757
+T 735
+T 24508
+T 735
+T 198
+T 91
+T 14894
+T 91
+T 14894
+T 91
+T 198
+T 91
+T 21902
+T 735
+T 1510
+T 8251
+T 7561
+T 1510
+T 22524
+T 7561
+T 1510
+T 3892
+T 7561
+T 1510
+T 44572
+T 7561
+T 1510
+T 5920
+T 63
+T 735
+T 198
+T 91
+T 13453
+T 735
+T 1510
+T 9082
+T 7561
+T 1510
+T 7333
+T 7561
+T 1510
+T 2799
+T 7561
+T 1510
+T 20877
+T 7561
+T 1510
+T 79
+T 19936
+T 7561
+T 1510
+T 29531
+T 7561
+T 1510
+T 47676
+T 63
+T 735
+T 198
+T 91
+T 326
+T 42884
+T 735
+T 1510
+T 4435
+T 7561
+T 1510
+T 4425
+T 7561
+T 1510
+T 12277
+T 7561
+T 1510
+T 988
+T 7561
+T 1510
+T 7611
+T 7561
+T 1510
+T 23429
+T 7561
+T 1510
+T 8298
+T 63
+T 735
+T 198
+T 91
+T 733
+T 2133
+T 735
+T 1510
+T 29554
+T 473
+T 7561
+T 1510
+T 20390
+T 7561
+T 1510
+T 5658
+T 7561
+T 1510
+T 39242
+T 7561
+T 1510
+T 6066
+T 7561
+T 1510
+T 71376
+T 7561
+T 1510
+T 33639
+T 7561
+T 1510
+T 10027
+T 63
+T 735
+T 198
+T 91
+T 353
+T 17011
+T 735
+T 1510
+T 9273
+T 7561
+T 1510
+T 6550
+T 7561
+T 1510
+T 5334
+T 7561
+T 1510
+T 633
+T 7561
+T 1510
+T 1938
+T 7561
+T 1510
+T 3112
+T 63
+T 735
+T 198
+T 91
+T 71861
+T 735
+T 1510
+T 7038
+T 7561
+T 1510
+T 29166
+T 7561
+T 1510
+T 18199
+T 7561
+T 1510
+T 4958
+T 2399
+T 63
+T 735
+T 271
+T 332
+T 5439
+T 22664
+T 64700
+T 561
+T 3299
+T 8240
+T 7701
+T 310
+T 381
+T 2972
+T 11134
+T 391
+T 47241
+T 332
+T 494
+T 411
+T 33761
+T 7087
+T 1892
+T 1017
+T 579
+T 874
+T 40171
+T 1196
+T 40355
+T 5759
+T 11
+T 7920
+T 1876
+T 11
+T 466
+T 38495
+T 5215
+T 7551
+T 279
+T 27534
+T 11304
+T 314
+T 3714
+T 3665
+T 13
+T 271
+T 332
+T 69551
+T 943
+T 7193
+T 64700
+T 1061
+T 369
+T 264
+T 2972
+T 2078
+T 40387
+T 8204
+T 1228
+T 332
+T 318
+T 1719
+T 4108
+T 40988
+T 1510
+T 3645
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 63
+T 681
+T 66532
+T 421
+T 264
+T 1558
+T 628
+T 85231
+T 321
+T 13657
+T 264
+T 1546
+T 3349
+T 1879
+T 13
+T 271
+T 4277
+T 271
+T 332
+T 3710
+T 1000
+T 488
+T 1040
+T 728
+T 310
+T 635
+T 440
+T 411
+T 170286
+T 1690
+T 3010
+T 25
+T 198
+T 12
+T 4356
+T 3299
+T 32655
+T 198
+T 12
+T 4109
+T 364
+T 866
+T 7920
+T 5215
+T 466
+T 10845
+T 198
+T 12
+T 7860
+T 5437
+T 537
+T 279
+T 33761
+T 7731
+T 198
+T 12
+T 21134
+T 264
+T 3296
+T 421
+T 13402
+T 383
+T 2144
+T 5365
+T 2785
+T 279
+T 2193
+T 198
+T 12
+T 23879
+T 745
+T 11040
+T 248046
+strata decode timing: 120 windows, avg T 4.05, 3.12 tokens/window, 80.07 ms/window = adapt wait 0.00 + verify 70.28 (GPU-reach wait 21.49 + per-layer host 13.85 [plan 3.28 actq 0.17 jobs 0.36 CPU 13.19] + stage 0.02) + commit/emit 1.16 + draft 8.63 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 2.42 (3.56 entries), VRAM hits 32.82, PCIe 0.00; 0.0 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: idle save skipped (park-gain: advanced 0 of 4096 tokens past the published 120822; the published file stays)
+strata serve: prompt 120449 tokens = 119914 reused + 535 read in 10259 ms (52.1 tok/s), 374 generated in 9608 ms (38.9 tok/s), drafts accepted 254 of 366, 6 checkpoints helper=reqs=3557 rows=23726 bytes=242954240 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 90.2% (189041 hits / 209554 lookups); 23726 more read by the GPU over PCIe or from another GPU (10.2% of all 233280 routed)
+DONE 374 120449 10259.3 9608.3 stop 254 366 119914 189041 209554 0 0 0.0 535 23726 chunk=534 experts_streamed=2591 helper=reqs=3557 rows=23726 bytes=242954240 timeouts=0 fallbacks=0
+strata generate: expert-helper: channel closed after 17690 requests / 108130 rows (timeouts 0, CPU fallbacks 0)
+strata generate: expert-helper: the prompt tier's channel (/mnt/srcds/Strata/run/trial-spill40-2.sock) closed after 300 prompt requests / 109890 prompt rows
+load_hparams: Qwen-VL models require at minimum 1024 image tokens to function correctly on grounding tasks
+load_hparams: if you encounter problems with accuracy, try adding --image-min-tokens 1024
+load_hparams: more info: https://github.com/ggml-org/llama.cpp/issues/16842
+
+strata-vision: on the CPU, 8 threads, no warm-up
+[strata] 2026-12-04 02:28:44 engine started: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata --serve --gpu 0,1 --pack /mnt/srcds/ai/iq3xxs-ud --native /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00003-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00004-of-00004.gguf --ple-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf --expert-profile /mnt/srcds/Strata/data/expert-profile.bin --expert-cache auto --prefill 16384 --spec 5 --spec-min-p 0.5 --max-context 262144 --kv int8 --vram-reserve-mib 512 --vram-reserve-later-mib 818 --kv-resident 262144 --pcie-frac 0 --expert-cache-cpu-order --prompt-cache-spread --conversation-cache-mib 4096 --conversation-cache-min-tokens 2048 --conversation-cache-park-gain 4096 --vision --dflash /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf --dflash-block 7 --suffix-draft 0 --expert-helper-slots 4600 --expert-helper-ram-relief --conversation-cache-dir /home/srcds/strata-window-caches/gate-F1-L2 --conversation-cache-disk-mib 24576 --conversation-cache-disk-ram-mib 64 --conversation-cache-disk-idle-save --conversation-cache-ram-mib 512 --kv-resident-mib 4096 --conversation-cache-evict-page-cache --expert-helper-ram-relief-packs --expert-helper-relief-hot-mib 2048 --expert-helper-relief-arena-cap-mib 4096 --adapt-every 100000 --layer-split 30 --expert-helper-socket /mnt/srcds/Strata/run/trial-spill40.sock --expert-helper-socket2 /mnt/srcds/Strata/run/trial-spill40-2.sock --expert-helper-timeout-ms 10000
+strata: a model with K-quant experts (Unsloth UD-Q4/Q5/Q6_K_XL) reads its prompt on llama.cpp's MMQ kernels (STRATA_MMQ_KQ=0 or STRATA_NV_KQ_DEFAULT=0 turns it off)
+strata generate: memory guard: limit 62.2 GiB (source: meminfo), current 10.9 GiB, reclaimable cache credited 0.0 GiB; available 51.2 GiB (MemAvailable 51.2 GiB), floor 2560 MiB
+strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)
+strata generate: this CPU has no AVX-512: the expert kernels run on AVX-2 (multi-token for the i-quant gate/up rows)
+strata generate: --kv-resident-mib 4096: 12864 bytes per resident KV cell over 12 QSA layers -> resident 262144 of 262144 asked cells (3.1 GiB resident of the 262144-token context, the rest streams; --kv-resident 262144)
+strata generate: native pack: /mnt/srcds/ai/iq3xxs-ud experts (largest blob 2.66 MB), token embedding Q6_K in mapped host memory (497 MiB, 0.3 s)
+strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only
+strata generate: 893 MiB of weights loaded from /mnt/srcds/ai/iq3xxs-ud in 1.2 s (591 canonical tensors skipped: served natively)
+strata generate: 188 native projection matrices, 1474.17 MiB of weights, in 1.6 s
+strata generate: PLE direct read probe: 72844 rows/s (fine)
+strata generate: the SSD is kept awake while rows are read: one page of the table after 100 ms without a read, until 60 s after the last request (STRATA_SSD_KEEPALIVE=0 turns it off)
+strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only
+strata generate: layer split: CUDA1 holds its weights; 14.29 GiB free (its session follows the split search)
+strata generate: profile /mnt/srcds/Strata/data/expert-profile.bin: 24576 ranked pairs, built for 24576 slots
+strata generate: PLE on, table 320001536 rows of /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf
+strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 12.25 GiB free
+dflash: /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf: 5 layers, hidden 2560, 32Q/8KV x 128, MLP 7680, taps [5,15,25,35,45], trained block 8, pass K=4, mask 248077, rope theta 1e+04, 521.4 MiB of weights
+dflash: prompt-lookup drafting follows --suffix-draft
+dflash: cross-GPU tap collection serial on CUDA1: boundary 6<-CUDA0 boundary 16<-CUDA0 boundary 26<-CUDA0 boundary 36<-CUDA1 boundary 46<-CUDA1 (HC stream mean capture); planes 400.4 MiB on CUDA1, pinned staging 480.5 MiB defer=0 async_d2h=0
+dflash: 580.6 MiB of VRAM held (weights, pools, scratch)
+strata generate: STRATA_RAM_BUDGET_MIB=36864: outside_owned=4294967296 pool_bytes=34359738368 store open
+strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=23998464 usable_bytes=34335739904 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0 read_window=8
+strata generate: GPU 0: AMD Radeon VII, compute capability 9.0
+strata generate: experts via mmap (--mmap-experts; the A/B arm of R2.1)
+strata generate: file tier (experts.bin): io prefetch stays off by default here: the page cache has room for 38% of the experts (it helps from 55%: 32 GB-class RAM, decode +20..34% measured); STRATA_IO_PREFETCH=1 turns it on anyway
+strata generate: GPU host-callback thread started before host-core pinning
+strata generate: CPU pool tasks/phase: 24 (automatic), participating threads: 8
+strata generate: CPU pool: 7 workers by default (8 physical cores, 16 logical processors; bounded by every physical core but the host's)
+strata generate: 7 pool workers on logical processors 2,4,6,8,10,12,14, the host thread on 0 (draining too) (--host-core first)
+strata generate: CPU workers on logical processors 2,4,...,14 (7 workers, one per physical core; host on 0)
+strata aux cpus: threads that are neither pool workers nor the host go to CPUs 3,5,7,9,11,13,15 (on; 18 threads placed so far)
+strata prefill: HIP device 0 gfx906:sramecc+:xnack- - STRATA_HIP_PROMPT_F16=1: the prompt's 16-bit GEMMs run FP16 in and out (rocBLAS is tuned only for that on gfx103x; not bit-identical to the default)
+strata generate: expert cache auto: 11.14 GiB free, 512 MiB reserved (+0 MiB for the draft head, +256 MiB for what is allocated after the cache) -> 4190 slots
+strata generate: expert cache 5604 slots, 10.39 GiB of VRAM; policy is
+strata generate: the GPU computes the experts in the cache; it rounds differently from the CPU,
+                 so a reply can differ slightly from a run without the cache (same quality:
+                 bench/results/2026-09-27-cache-parity).
+                 PROFILE, ranked by routing frequency, no eviction.
+strata generate: pre-filled 5604 of 5604 slots from the profile in 11.3 s (986 MB/s); slot 0 verified
+strata generate: layer split, CUDA1: 11.28 GiB free of 15.98, room for experts 10.14 GiB
+strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5099 slots (10.14 GiB), 5099 of its 9216 profiled pairs; slot 0 verified
+strata generate: layer split: CUDA0 runs layers 0-29
+strata generate: expert-helper: 13873 of 24576 ranked pairs eligible in layers 0..47 (10703 held by a cache, 0 outside the window, 0 outside the geometry, 0 repeated, 0 Hadamard-folded)
+strata generate: expert-helper: asking 4600 slots = 9200281600 B aligned of 13873 eligible (no byte cap: AUTO, bounded by --expert-helper-slots); the helper's own free-VRAM budget decides the fill and its report is authoritative
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: 3599 rows on /mnt/srcds/Strata/run/trial-spill40.sock (mirrored 3599/4600 slots, 6.70 GiB, device free at hello 7557 MiB)
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: two channels on /mnt/srcds/Strata/run/trial-spill40.sock + /mnt/srcds/Strata/run/trial-spill40-2.sock: the window tier (and the drafter lane) on the first, the prompt tier on the second - each channel fails on its own, the other keeps serving
+strata generate: expert-helper proxy: 3599 experts on /mnt/srcds/Strata/run/trial-spill40.sock, 6.70 GiB (fill report)
+strata generate: --expert-helper-ram-relief: nothing dropped: this run's expert source is not the arena (--mmap-experts / --resident-experts read the files and keep no arena copy)
+strata generate: routing-aware prefetch off (the routers are not BF16 in the arena)
+strata generate: R4 hit path ON - resident experts are computed on the GPU
+strata generate: 7 expert-pool workers + the host thread
+strata generate: session is up (engine 0.1.57)
+strata generate: token graph hit path: 10703 resident experts, decided on the device
+strata prefill: HIP device 1 gfx906:sramecc+:xnack- - STRATA_HIP_PROMPT_F16=1: the prompt's 16-bit GEMMs run FP16 in and out (rocBLAS is tuned only for that on gfx103x; not bit-identical to the default)
+strata serve: the prompt path borrows 4023 CUDA0 cache slots (7.44 GiB)
+strata serve:   CUDA1 prompt path borrows 3748 of its 5099 slots (7.45 GiB)
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+strata hc: CUDA1: the hyper-connection read runs as staged (the norm per token and stream, the down projection's activations staged ahead by cp.async); checked bit for bit against the plain read on this card (STRATA_HC_SPLIT=1 or 0 for the earlier ones)
+strata verify: window up to 5 tokens, 70.2 MiB of device buffers
+strata serve: layer split: layers 0-29 (CUDA0), 30-47 (CUDA1), one hand-off per window
+strata hc: CUDA0: the hyper-connection read runs as staged (the norm per token and stream, the down projection's activations staged ahead by cp.async); checked bit for bit against the plain read on this card (STRATA_HC_SPLIT=1 or 0 for the earlier ones)
+strata verify: window up to 5 tokens, 70.2 MiB of device buffers
+strata serve: conversation cache: RAM ceiling 512 MiB (parked snapshots plus the retained K/V); a snapshot over it parks to disk only, and over it the least recently active conversations the disk tier published drop to disk (the active conversation is never dropped)
+strata serve: conversation cache: file page-cache release ON (park writes, restore reads and ring sidecars hand their cached pages back after their flush; the parked file's page-cache footprint stays ~0)
+strata serve: conversation cache: disk tier ON at /home/srcds/strata-window-caches/gate-F1-L2 (direct I/O, budget 24576 MiB): generations=0 bytes=0 sidecars=0 orphan temps=0 orphan sidecars=0 corrupt=0 foreign=0
+strata serve: foresight swap: 2 slots per layer on 2 card(s), up to 32 copies per card and window, admit after 2 miss(es), reuse after 4 windows
+strata serve: STRATA_ROUTE_TAIL_SKIP=7 is ON (default): a missed expert that every token of a verify window routes at rank 7 or lower is skipped (+10..20% decode on 12-16 GB cards that miss experts, answers differ slightly from 0.1.41); STRATA_ROUTE_TAIL_SKIP=0 turns it off
+strata serve: adaptive overlap: off: not on a layer split
+strata generate: STRATA_COLD_FILL=3: streamed set 10274 pairs (10703 VRAM-, 3599 helper-resident excluded), cap 14.86 of 31.98 GiB usable (lent 14.89 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7903 pairs = 14.86 GiB in 10.3 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)
+strata serve: 538 MiB of VRAM free with everything loaded
+strata serve: CUDA1: 986 MiB of VRAM free with everything loaded
+INFO logit_bias=1 context=262144 kv=int8 kv_resident=0 expert_slots=10703 expert_cache_mib=21018 expert_slots_primary=5604 expert_cache_primary_mib=10638 spec=5 mtp_max=0 lookup=0 vram_free_mib=538 cvec=0 arena_mib=47962 pool_workers=7 pcie_frac=0.00 spec_min_p=0.50 dflash_block=4 dflash_max=4 conversation_cache_mib=4096 conversation_cache_slots=4 conversation_cache_min_free_mib=2560 conversation_cache_min_tokens=2048 tail_role_token=-1 vram_elastic=0 prefill_cap=16384 prefill_stages=2 stream_all_min=3072 prefill_pipe=0 engine=0.1.57
+READY 262144 stop keep
+RESUME 0
+strata prefill: QSA layers: norm + rope in one pass on, attention gate in the attention epilogue off
+strata prefill timing: chunk 1 tokens 16384 wall 19720 ms gpu=0 | experts_host 11030, PLE 1, host setup 25, host sync 477, host after 31
+strata prefill timing: chunk 1 gpu=0 MMQ groups gate/up 10239 down 10239 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 10239 down 10239 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 14690995200 miss 12765798400 | helper-held 248 pairs (468.4 MiB, not pool-counted) this chunk | gpu ms: wait-copy 121 gemm-gu 5057 gemm-dn 2223 dequant 763 grouping 186
+PP 16384 119919 43257 378.8
+strata serve: conversation cache: checkpoint at 16384 is target-only (no legal pair boundary at 16384 (confirmed end 0, horizon 0))
+strata prefill timing: chunk 1 tokens 16384 wall 24979 ms gpu=1 | experts_host 22512, PLE 0, host setup 4, host sync 319, host after 1512
+strata prefill timing: chunk 1 gpu=1 MMQ groups gate/up 6420 down 6420 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 6420 down 6420 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 24432384000 miss 19273011200 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5738 gemm-gu 4228 gemm-dn 2211 dequant 1235 grouping 96
+strata prefill timing: 16384 tokens, GPU timeline 23467 ms, wall 24981 ms, host staging 22512 ms: embed+steps 1573 (6.7%) hc read 6 (0.0%) gdn 997 (4.2%) qsa proj 477 (2.0%) qsa indexer 1 (0.0%) qsa select 164 (0.7%) qsa attn 2410 (10.3%) router+shared 239 (1.0%) host grouping 102 (0.4%) gather 35 (0.2%) wait copy 6132 (26.1%) dequant 1281 (5.5%) gemm gate/up 4421 (18.8%) gemm down 2318 (9.9%) combine 60 (0.3%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 711 (3.0%) gdn out proj 379 (1.6%) hc write 103 (0.4%) hc read: down+silu 1503 (6.4%) hc read: up 280 (1.2%) hc read: inject 113 (0.5%) hc read: mix 80 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 4 ms, waiting for each chunk 319 ms, after each chunk (the draft layer, progress) 1512 ms, PLE 0 ms
+strata prefill timing: chunk 2 tokens 16384 wall 24983 ms gpu=0 | experts_host 12315, PLE 0, host setup 1, host sync 271, host after 31
+strata prefill timing: chunk 2 gpu=0 MMQ groups gate/up 8408 down 8408 | sum(maxr) gate/up 4907580 down 4907580 | sum(ngx) gate/up 8408 down 8408 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 24432384000 miss 19273011200 | helper-held 220 pairs (416.7 MiB, not pool-counted) this chunk | gpu ms: wait-copy 183 gemm-gu 4626 gemm-dn 2230 dequant 648 grouping 273
+PP 32768 119919 67146 488.0
+strata serve: conversation cache: checkpoint at 32768 is target-only (no legal pair boundary at 32768 (confirmed end 16384, horizon 16384))
+strata prefill timing: chunk 2 tokens 16384 wall 23856 ms gpu=1 | experts_host 22078, PLE 0, host setup 1, host sync 290, host after 1488
+strata prefill timing: chunk 2 gpu=1 MMQ groups gate/up 5799 down 5799 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5799 down 5799 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 6899 gemm-gu 3692 gemm-dn 2148 dequant 1091 grouping 100
+strata prefill timing: 16384 tokens, GPU timeline 22369 ms, wall 23859 ms, host staging 44590 ms: embed+steps 831 (3.7%) hc read 6 (0.0%) gdn 996 (4.5%) qsa proj 477 (2.1%) qsa indexer 1 (0.0%) qsa select 506 (2.3%) qsa attn 2573 (11.5%) router+shared 239 (1.1%) host grouping 105 (0.5%) gather 36 (0.2%) wait copy 7232 (32.3%) dequant 1120 (5.0%) gemm gate/up 3839 (17.2%) gemm down 2241 (10.0%) combine 61 (0.3%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 710 (3.2%) gdn out proj 380 (1.7%) hc write 102 (0.5%) hc read: down+silu 356 (1.6%) hc read: up 280 (1.3%) hc read: inject 113 (0.5%) hc read: mix 80 (0.4%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 1 ms, waiting for each chunk 290 ms, after each chunk (the draft layer, progress) 1488 ms, PLE 0 ms
+strata prefill timing: chunk 3 tokens 16384 wall 23860 ms gpu=0 | experts_host 14953, PLE 0, host setup 1, host sync 274, host after 44
+strata prefill timing: chunk 3 gpu=0 MMQ groups gate/up 8770 down 8770 | sum(maxr) gate/up 4907609 down 4907609 | sum(ngx) gate/up 8770 down 8770 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 210 pairs (398.5 MiB, not pool-counted) this chunk | gpu ms: wait-copy 237 gemm-gu 4662 gemm-dn 2630 dequant 644 grouping 241
+PP 49152 119919 91086 539.6
+strata serve: conversation cache: checkpoint at 49152 is target-only (no legal pair boundary at 49152 (confirmed end 32768, horizon 32768))
+strata prefill timing: chunk 3 tokens 16384 wall 23939 ms gpu=1 | experts_host 22150, PLE 0, host setup 1, host sync 291, host after 1495
+strata prefill timing: chunk 3 gpu=1 MMQ groups gate/up 5780 down 5780 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5780 down 5780 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 6573 gemm-gu 3726 gemm-dn 2316 dequant 1099 grouping 95
+strata prefill timing: 16384 tokens, GPU timeline 22445 ms, wall 23943 ms, host staging 66741 ms: embed+steps 839 (3.7%) hc read 7 (0.0%) gdn 997 (4.4%) qsa proj 478 (2.1%) qsa indexer 1 (0.0%) qsa select 721 (3.2%) qsa attn 2577 (11.5%) router+shared 239 (1.1%) host grouping 100 (0.4%) gather 36 (0.2%) wait copy 6876 (30.6%) dequant 1125 (5.0%) gemm gate/up 3871 (17.2%) gemm down 2407 (10.7%) combine 60 (0.3%) ple 0 (0.0%) gdn conv+gates 41 (0.2%) gdn recurrence 714 (3.2%) gdn out proj 381 (1.7%) hc write 103 (0.5%) hc read: down+silu 359 (1.6%) hc read: up 280 (1.2%) hc read: inject 113 (0.5%) hc read: mix 80 (0.4%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 1 ms, waiting for each chunk 291 ms, after each chunk (the draft layer, progress) 1495 ms, PLE 0 ms
+strata prefill timing: chunk 4 tokens 16384 wall 23945 ms gpu=0 | experts_host 15606, PLE 0, host setup 2, host sync 273, host after 42
+strata prefill timing: chunk 4 gpu=0 MMQ groups gate/up 9025 down 9025 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 9025 down 9025 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 205 pairs (387.9 MiB, not pool-counted) this chunk | gpu ms: wait-copy 252 gemm-gu 4715 gemm-dn 2604 dequant 655 grouping 307
+PP 65536 119919 115049 569.6
+strata serve: conversation cache: checkpoint at 65536 is target-only (no legal pair boundary at 65536 (confirmed end 49152, horizon 49152))
+strata prefill timing: chunk 4 tokens 16384 wall 23935 ms gpu=1 | experts_host 22032, PLE 0, host setup 3, host sync 341, host after 1470
+strata prefill timing: chunk 4 gpu=1 MMQ groups gate/up 5845 down 5845 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5845 down 5845 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 6184 gemm-gu 3771 gemm-dn 2353 dequant 1119 grouping 98
+strata prefill timing: 16384 tokens, GPU timeline 22467 ms, wall 23940 ms, host staging 88773 ms: embed+steps 832 (3.7%) hc read 6 (0.0%) gdn 998 (4.4%) qsa proj 477 (2.1%) qsa indexer 1 (0.0%) qsa select 1046 (4.7%) qsa attn 2582 (11.5%) router+shared 239 (1.1%) host grouping 103 (0.5%) gather 36 (0.2%) wait copy 6478 (28.8%) dequant 1143 (5.1%) gemm gate/up 3919 (17.4%) gemm down 2438 (10.9%) combine 63 (0.3%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 716 (3.2%) gdn out proj 380 (1.7%) hc write 102 (0.5%) hc read: down+silu 356 (1.6%) hc read: up 280 (1.2%) hc read: inject 113 (0.5%) hc read: mix 79 (0.4%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 3 ms, waiting for each chunk 341 ms, after each chunk (the draft layer, progress) 1470 ms, PLE 0 ms
+strata prefill timing: chunk 5 tokens 16384 wall 23940 ms gpu=0 | experts_host 15853, PLE 0, host setup 2, host sync 276, host after 44
+strata prefill timing: chunk 5 gpu=0 MMQ groups gate/up 9210 down 9210 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 9210 down 9210 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 198 pairs (376.6 MiB, not pool-counted) this chunk | gpu ms: wait-copy 313 gemm-gu 4741 gemm-dn 2900 dequant 666 grouping 271
+PP 81920 119919 139229 588.4
+strata serve: conversation cache: checkpoint at 81920 is target-only (no legal pair boundary at 81920 (confirmed end 65536, horizon 65536))
+strata prefill timing: chunk 5 tokens 16384 wall 24120 ms gpu=1 | experts_host 22227, PLE 0, host setup 1, host sync 276, host after 1416
+strata prefill timing: chunk 5 gpu=1 MMQ groups gate/up 5821 down 5821 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5821 down 5821 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 6200 gemm-gu 3719 gemm-dn 2397 dequant 1104 grouping 97
+strata prefill timing: 16384 tokens, GPU timeline 22704 ms, wall 24123 ms, host staging 110999 ms: embed+steps 831 (3.7%) hc read 7 (0.0%) gdn 997 (4.4%) qsa proj 478 (2.1%) qsa indexer 1 (0.0%) qsa select 1369 (6.0%) qsa attn 2579 (11.4%) router+shared 239 (1.1%) host grouping 102 (0.4%) gather 36 (0.2%) wait copy 6358 (28.0%) dequant 1131 (5.0%) gemm gate/up 3864 (17.0%) gemm down 2488 (11.0%) combine 63 (0.3%) ple 0 (0.0%) gdn conv+gates 94 (0.4%) gdn recurrence 719 (3.2%) gdn out proj 379 (1.7%) hc write 102 (0.4%) hc read: down+silu 356 (1.6%) hc read: up 279 (1.2%) hc read: inject 113 (0.5%) hc read: mix 80 (0.4%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 1 ms, waiting for each chunk 276 ms, after each chunk (the draft layer, progress) 1416 ms, PLE 0 ms
+strata prefill timing: chunk 6 tokens 16384 wall 24125 ms gpu=0 | experts_host 15519, PLE 0, host setup 2, host sync 274, host after 34
+strata prefill timing: chunk 6 gpu=0 MMQ groups gate/up 9345 down 9345 | sum(maxr) gate/up 4907544 down 4907544 | sum(ngx) gate/up 9345 down 9345 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 201 pairs (384.2 MiB, not pool-counted) this chunk | gpu ms: wait-copy 259 gemm-gu 4778 gemm-dn 2757 dequant 680 grouping 240
+PP 98304 119919 164359 598.1
+strata serve: conversation cache: checkpoint at 98304 is target-only (no legal pair boundary at 98304 (confirmed end 81920, horizon 81920))
+strata prefill timing: chunk 6 tokens 16384 wall 25123 ms gpu=1 | experts_host 23003, PLE 0, host setup 1, host sync 288, host after 1417
+strata prefill timing: chunk 6 gpu=1 MMQ groups gate/up 5937 down 5937 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5937 down 5937 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 6075 gemm-gu 3780 gemm-dn 3291 dequant 1126 grouping 98
+strata prefill timing: 16384 tokens, GPU timeline 23707 ms, wall 25127 ms, host staging 134002 ms: embed+steps 830 (3.5%) hc read 6 (0.0%) gdn 998 (4.2%) qsa proj 478 (2.0%) qsa indexer 1 (0.0%) qsa select 1601 (6.8%) qsa attn 2580 (10.9%) router+shared 240 (1.0%) host grouping 102 (0.4%) gather 36 (0.2%) wait copy 6207 (26.2%) dequant 1152 (4.9%) gemm gate/up 3927 (16.6%) gemm down 3384 (14.3%) combine 58 (0.2%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 712 (3.0%) gdn out proj 381 (1.6%) hc write 102 (0.4%) hc read: down+silu 357 (1.5%) hc read: up 280 (1.2%) hc read: inject 112 (0.5%) hc read: mix 80 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 1 ms, waiting for each chunk 288 ms, after each chunk (the draft layer, progress) 1417 ms, PLE 0 ms
+strata prefill timing: chunk 7 tokens 16384 wall 25128 ms gpu=0 | experts_host 15850, PLE 0, host setup 1, host sync 285, host after 32
+strata prefill timing: chunk 7 gpu=0 MMQ groups gate/up 9507 down 9507 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 9507 down 9507 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 196 pairs (371.3 MiB, not pool-counted) this chunk | gpu ms: wait-copy 266 gemm-gu 4825 gemm-dn 2840 dequant 685 grouping 314
+PP 114688 119919 188561 608.2
+strata serve: conversation cache: checkpoint at 114688 is target-only (no legal pair boundary at 114688 (confirmed end 98304, horizon 98304))
+strata prefill timing: chunk 7 tokens 16384 wall 24202 ms gpu=1 | experts_host 21837, PLE 0, host setup 2, host sync 272, host after 1423
+strata prefill timing: chunk 7 gpu=1 MMQ groups gate/up 5833 down 5833 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5833 down 5833 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5908 gemm-gu 3868 gemm-dn 2309 dequant 1103 grouping 92
+strata prefill timing: 16384 tokens, GPU timeline 22780 ms, wall 24207 ms, host staging 155839 ms: embed+steps 831 (3.6%) hc read 6 (0.0%) gdn 999 (4.4%) qsa proj 477 (2.1%) qsa indexer 1 (0.0%) qsa select 1810 (7.9%) qsa attn 2591 (11.4%) router+shared 238 (1.0%) host grouping 97 (0.4%) gather 36 (0.2%) wait copy 5993 (26.3%) dequant 1126 (4.9%) gemm gate/up 4009 (17.6%) gemm down 2400 (10.5%) combine 62 (0.3%) ple 0 (0.0%) gdn conv+gates 40 (0.2%) gdn recurrence 713 (3.1%) gdn out proj 379 (1.7%) hc write 102 (0.4%) hc read: down+silu 358 (1.6%) hc read: up 279 (1.2%) hc read: inject 112 (0.5%) hc read: mix 79 (0.3%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 2 ms, waiting for each chunk 272 ms, after each chunk (the draft layer, progress) 1423 ms, PLE 0 ms
+strata prefill timing: chunk 8 tokens 5226 wall 24207 ms gpu=0 | experts_host 15936, PLE 0, host setup 2, host sync 120, host after 0
+strata prefill timing: chunk 8 gpu=0 MMQ groups gate/up 8491 down 8491 | sum(maxr) gate/up 1560120 down 1560120 | sum(ngx) gate/up 8491 down 8491 | experts 13779 blobs 27456793600 (26184.8 MiB) | pool hit 15817190400 miss 27888204800 | helper-held 200 pairs (380.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 1658 gemm-gu 3191 gemm-dn 5519 dequant 678 grouping 277
+strata prefill timing: 119914 tokens, GPU timeline 181786 ms, wall 189926 ms, host staging 117062 ms: embed+steps 28153 (15.5%) hc read 33 (0.0%) gdn 13042 (7.2%) qsa proj 4640 (2.6%) qsa indexer 3 (0.0%) qsa select 9878 (5.4%) qsa attn 22718 (12.5%) router+shared 2736 (1.5%) host grouping 2114 (1.2%) gather 534 (0.3%) wait copy 3362 (1.8%) dequant 5442 (3.0%) gemm gate/up 36708 (20.2%) gemm down 23981 (13.2%) combine 500 (0.3%) ple 873 (0.5%) gdn conv+gates 459 (0.3%) gdn recurrence 8508 (4.7%) gdn out proj 5850 (3.2%) hc write 1098 (0.6%) hc read: down+silu 5555 (3.1%) hc read: up 3087 (1.7%) hc read: inject 1297 (0.7%) hc read: mix 823 (0.5%) qsa: indexer gemms 160 (0.1%) qsa: norm/rope/kv append/q prep 232 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 37 ms, waiting for each chunk 0 ms, after each chunk (the draft layer, progress) 0 ms, PLE 2 ms
+PP 119914 119919 211095 568.1
+strata prefill timing: chunk 8 tokens 5226 wall 21663 ms gpu=1 | experts_host 20821, PLE 0, host setup 2, host sync 337, host after 504
+strata prefill timing: chunk 8 gpu=1 MMQ groups gate/up 4939 down 4939 | sum(maxr) gate/up 940680 down 940680 | sum(ngx) gate/up 4939 down 4939 | experts 7865 blobs 16784768000 (16007.2 MiB) | pool hit 11781248000 miss 5003520000 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 11781 gemm-gu 2489 gemm-dn 1450 dequant 970 grouping 44
+strata prefill timing: 5226 tokens, GPU timeline 21160 ms, wall 21668 ms, host staging 176660 ms: embed+steps 266 (1.3%) hc read 4 (0.0%) gdn 453 (2.1%) qsa proj 215 (1.0%) qsa indexer 1 (0.0%) qsa select 628 (3.0%) qsa attn 830 (3.9%) router+shared 133 (0.6%) host grouping 46 (0.2%) gather 14 (0.1%) wait copy 12624 (59.7%) dequant 993 (4.7%) gemm gate/up 2559 (12.1%) gemm down 1506 (7.1%) combine 42 (0.2%) ple 0 (0.0%) gdn conv+gates 14 (0.1%) gdn recurrence 215 (1.0%) gdn out proj 229 (1.1%) hc write 41 (0.2%) hc read: down+silu 140 (0.7%) hc read: up 99 (0.5%) hc read: inject 62 (0.3%) hc read: mix 28 (0.1%) qsa: indexer gemms 10 (0.0%) qsa: norm/rope/kv append/q prep 9 (0.0%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 2 ms, waiting for each chunk 337 ms, after each chunk (the draft layer, progress) 504 ms, PLE 0 ms
+strata verify: capturing the 4-token window (378 MiB of VRAM free)
+native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=1 rg=8 grid_stride=0 gy=0
+strata verify: captured the 4-token window (upload no error, sync no error) in 47.1 ms
+strata verify: capturing the 4-token window (814 MiB of VRAM free)
+strata verify: captured the 4-token window (upload no error, sync no error) in 14.4 ms
+PP 119918 119919 229628 522.2
+REUSED 0
+strata verify: capturing the 1-token window (340 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 6.4 ms
+strata verify: capturing the 1-token window (796 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 4.3 ms
+T 760
+strata verify: capturing the 5-token window (325 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 5.6 ms
+strata verify: capturing the 5-token window (794 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 4.2 ms
+T 1156
+T 682
+T 3766
+T 264
+T 10632
+T 2424
+T 314
+T 1414
+T 421
+T 7701
+T 310
+strata verify: capturing the 3-token window (325 MiB of VRAM free)
+strata verify: captured the 3-token window (upload no error, sync no error) in 6.3 ms
+strata verify: capturing the 3-token window (794 MiB of VRAM free)
+strata verify: captured the 3-token window (upload no error, sync no error) in 5.1 ms
+T 381
+T 264
+T 8240
+strata verify: capturing the 2-token window (325 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 6.9 ms
+strata verify: capturing the 2-token window (794 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 4.2 ms
+T 314
+T 4105
+T 5265
+T 310
+T 21966
+T 24297
+T 611
+T 286
+T 54731
+T 318
+T 4650
+T 328
+T 8251
+T 487
+T 328
+T 3892
+T 487
+T 328
+T 22524
+T 487
+T 328
+T 44572
+T 487
+T 328
+T 9082
+T 487
+T 328
+T 4425
+T 487
+T 328
+T 10027
+T 487
+T 328
+T 5658
+T 487
+T 328
+T 39242
+T 487
+T 328
+T 29554
+T 473
+T 487
+T 328
+T 20390
+T 487
+T 328
+T 7611
+T 487
+T 328
+T 8298
+T 487
+T 328
+T 23429
+T 487
+T 328
+T 5920
+T 487
+T 328
+T 9273
+T 487
+T 328
+T 7333
+T 487
+T 328
+T 2799
+T 487
+T 328
+T 20877
+T 487
+T 328
+T 633
+T 487
+T 328
+T 3112
+T 487
+T 328
+T 1938
+T 487
+T 328
+T 47676
+T 487
+T 328
+T 33639
+T 487
+T 328
+T 6066
+T 487
+T 328
+T 71376
+T 487
+T 328
+T 6550
+T 487
+T 328
+T 5334
+T 487
+T 328
+T 79
+T 19936
+T 487
+T 328
+T 4958
+T 2399
+T 487
+T 328
+T 4435
+T 487
+T 328
+T 988
+T 487
+T 328
+T 7038
+T 487
+T 328
+T 29166
+T 487
+T 328
+T 12277
+T 487
+T 328
+T 29531
+T 487
+T 328
+T 18199
+T 1764
+T 271
+T 1597
+T 279
+T 1844
+T 1017
+T 579
+T 264
+T 4108
+T 25
+T 74988
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 63
+T 271
+T 1919
+T 5686
+T 1040
+T 424
+T 1362
+T 381
+T 25
+T 198
+T 16
+T 13
+T 357
+T 1228
+T 314
+T 1010
+T 2993
+T 314
+T 5215
+T 17310
+T 198
+T 17
+T 13
+T 357
+T 795
+T 9970
+T 494
+T 1010
+T 1785
+T 198
+T 18
+T 13
+T 357
+T 1622
+T 310
+T 22903
+T 466
+T 16401
+T 2414
+T 198
+T 19
+T 13
+T 4450
+T 264
+T 3349
+T 2424
+T 314
+T 1414
+T 440
+T 874
+T 2708
+T 3296
+T 271
+T 760
+T 1156
+T 12134
+T 914
+T 3404
+T 4439
+T 728
+T 264
+T 3296
+T 13
+T 2302
+T 2908
+T 1066
+T 3162
+T 290
+T 411
+T 10632
+T 2424
+T 314
+T 1414
+T 13
+T 6558
+T 728
+T 1683
+T 883
+T 1092
+T 781
+T 2493
+T 1318
+T 1076
+T 271
+T 21765
+T 506
+T 279
+T 4108
+T 74988
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 7561
+T 411
+T 4816
+T 1040
+T 10836
+T 494
+T 1010
+T 2993
+T 314
+T 27502
+T 466
+T 1785
+T 1433
+T 13
+T 328
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 1
+T 2493
+T 8042
+T 310
+T 264
+T 220
+T 16
+T 19
+T 19
+T 74
+T 2193
+T 3136
+T 11
+T 328
+T 12306
+T 28
+T 15
+T 1
+T 2493
+T 381
+T 264
+T 6505
+T 1857
+T 11
+T 321
+T 328
+T 3645
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 1
+T 2493
+T 381
+T 264
+T 2193
+T 1331
+T 466
+T 3817
+T 1698
+T 13
+T 271
+T 760
+T 4105
+T 5402
+T 2714
+T 310
+T 381
+T 494
+T 264
+T 33761
+T 314
+T 21966
+T 14
+T 2581
+T 1785
+T 3665
+T 13
+T 2302
+T 4833
+T 25766
+T 4098
+T 471
+T 1017
+T 579
+T 874
+T 7783
+T 5215
+T 466
+T 1876
+T 19873
+T 303
+T 1070
+T 13
+T 271
+T 12189
+T 1017
+T 579
+T 874
+T 11135
+T 3296
+T 11
+T 353
+T 1220
+T 2466
+T 279
+T 1156
+T 1092
+T 781
+T 4035
+T 1040
+T 728
+T 310
+T 635
+T 440
+T 411
+T 795
+T 11
+T 466
+T 3300
+T 449
+T 6157
+T 314
+T 1092
+T 353
+T 22270
+T 13
+T 271
+T 9764
+T 728
+T 1698
+T 279
+T 4105
+T 321
+T 1436
+T 413
+T 1017
+T 579
+T 866
+T 5759
+T 1076
+T 271
+T 50821
+T 11
+T 3221
+T 777
+T 15060
+T 11
+T 411
+T 7701
+T 310
+T 381
+T 264
+T 1546
+T 1248
+T 8240
+T 314
+T 10885
+T 494
+T 1010
+T 2993
+T 314
+T 1785
+T 1433
+T 466
+T 27502
+T 2468
+T 13
+T 561
+T 4105
+T 513
+T 660
+T 494
+T 264
+T 8097
+T 33761
+T 314
+T 883
+T 220
+T 19
+T 15
+T 12
+T 20
+T 15
+T 3665
+T 5265
+T 310
+T 21966
+T 23470
+T 11
+T 4779
+T 6044
+T 11
+T 321
+T 436
+T 10673
+T 42903
+T 13
+T 271
+T 40
+T 3172
+T 3300
+T 264
+T 9522
+T 6157
+T 321
+T 2466
+T 1092
+T 781
+T 1144
+T 13
+T 198
+T 248069
+T 271
+T 2523
+T 2908
+T 3162
+T 290
+T 264
+T 3349
+T 2424
+T 314
+T 1414
+T 440
+T 279
+T 4108
+T 25
+T 271
+T 71093
+T 198
+T 55824
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 198
+T 71093
+T 271
+T 1919
+T 7701
+T 310
+T 381
+T 264
+T 8240
+T 314
+T 3835
+T 22
+T 24
+T 21
+T 11
+T 21
+T 16
+T 23
+T 10885
+T 14336
+T 494
+T 264
+T 8097
+T 33761
+T 314
+T 3835
+T 19
+T 20
+T 21966
+T 14
+T 2581
+T 35435
+T 3665
+T 318
+T 68
+T 1257
+T 2487
+T 1510
+T 8251
+T 7561
+T 1510
+T 3892
+T 7561
+T 1510
+T 22524
+T 7561
+T 1510
+T 44572
+T 7561
+T 1510
+T 9082
+T 7561
+T 1510
+T 4425
+T 7561
+T 1510
+T 10027
+T 7561
+T 1510
+T 5658
+T 7561
+T 1510
+T 39242
+T 7561
+T 1510
+T 29554
+T 473
+T 7561
+T 1510
+T 20390
+T 7561
+T 1510
+T 7611
+T 7561
+T 1510
+T 8298
+T 7561
+T 1510
+T 23429
+T 7561
+T 1510
+T 5920
+T 7561
+T 1510
+T 9273
+T 7561
+T 1510
+T 7333
+T 7561
+T 1510
+T 2799
+T 7561
+T 1510
+T 20877
+T 7561
+T 1510
+T 633
+T 7561
+T 1510
+T 3112
+T 7561
+T 1510
+T 1938
+T 7561
+T 1510
+T 47676
+T 7561
+T 1510
+T 33639
+T 7561
+T 1510
+T 6066
+T 7561
+T 1510
+T 71376
+T 7561
+T 1510
+T 6550
+T 7561
+T 1510
+T 5334
+T 7561
+T 1510
+T 79
+T 19936
+T 7561
+T 1510
+T 4958
+T 2399
+T 7561
+T 1510
+T 4435
+T 7561
+T 1510
+T 988
+T 7561
+T 1510
+T 7038
+T 7561
+T 1510
+T 29166
+T 7561
+T 1510
+T 12277
+T 7561
+T 1510
+T 29531
+T 7561
+T 1510
+T 18199
+T 57208
+T 271
+T 332
+T 3710
+T 353
+T 22270
+T 64700
+T 198
+T 12
+T 561
+T 10885
+T 4833
+T 310
+T 381
+T 2972
+T 37079
+T 391
+T 76709
+T 391
+T 47241
+T 332
+T 494
+T 279
+T 33761
+T 1892
+T 874
+T 7783
+T 19873
+T 1876
+T 11
+T 5215
+T 11
+T 466
+T 5759
+T 13
+T 198
+T 12
+T 561
+T 4108
+T 12846
+T 411
+T 369
+T 10836
+T 494
+T 264
+T 2972
+T 76471
+T 31338
+T 332
+T 318
+T 51343
+T 7262
+T 1248
+T 61485
+T 11256
+T 506
+T 3835
+T 16
+T 19
+T 19
+T 74
+T 466
+T 3835
+T 22
+T 24
+T 21
+T 74
+T 10885
+T 553
+T 198
+T 12
+T 1061
+T 5686
+T 1040
+T 264
+T 2972
+T 90939
+T 1228
+T 466
+T 2193
+T 40387
+T 21059
+T 332
+T 1892
+T 24199
+T 264
+T 1558
+T 264
+T 10632
+T 2424
+T 314
+T 5067
+T 78157
+T 54051
+T 694
+T 21730
+T 2586
+T 47675
+T 10885
+T 310
+T 1436
+T 1204
+T 424
+T 13081
+T 279
+T 1879
+T 13
+T 271
+T 332
+T 3710
+T 1000
+T 488
+T 1040
+T 728
+T 310
+T 635
+T 440
+T 411
+T 170286
+T 1690
+T 3010
+T 25
+T 198
+T 12
+T 4356
+T 3299
+T 32655
+T 30
+T 198
+T 12
+T 4109
+T 364
+T 7920
+T 12261
+T 466
+T 352
+T 15293
+T 5518
+T 30
+T 198
+T 12
+T 7860
+T 5437
+T 537
+T 466
+T 23835
+T 424
+T 30
+T 198
+T 12
+T 23879
+T 745
+T 11040
+T 30
+T 248046
+strata decode timing: 296 windows, avg T 3.70, 2.84 tokens/window, 77.92 ms/window = adapt wait 0.00 + verify 68.17 (GPU-reach wait 20.98 + per-layer host 9.94 [plan 2.37 actq 0.12 jobs 4.46 CPU 9.81] + stage 0.06) + commit/emit 1.10 + draft 8.65 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 1.91 (2.75 entries), VRAM hits 30.57, PCIe 0.00; 0.0 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+DCACHE write 0 2486518940
+DCACHE write 16777216 2486518940
+DCACHE write 33554432 2486518940
+DCACHE write 50331648 2486518940
+DCACHE write 67108864 2486518940
+DCACHE write 83886080 2486518940
+DCACHE write 100663296 2486518940
+DCACHE write 117440512 2486518940
+DCACHE write 134217728 2486518940
+DCACHE write 150994944 2486518940
+DCACHE write 167772160 2486518940
+DCACHE write 184549376 2486518940
+DCACHE write 201326592 2486518940
+DCACHE write 218103808 2486518940
+DCACHE write 234881024 2486518940
+DCACHE write 251658240 2486518940
+DCACHE write 268435456 2486518940
+DCACHE write 285212672 2486518940
+DCACHE write 301989888 2486518940
+DCACHE write 318767104 2486518940
+DCACHE write 335544320 2486518940
+DCACHE write 352321536 2486518940
+DCACHE write 369098752 2486518940
+DCACHE write 385875968 2486518940
+DCACHE write 402653184 2486518940
+DCACHE write 419430400 2486518940
+DCACHE write 436207616 2486518940
+DCACHE write 452984832 2486518940
+DCACHE write 469762048 2486518940
+DCACHE write 486539264 2486518940
+DCACHE write 503316480 2486518940
+DCACHE write 520093696 2486518940
+DCACHE write 536870912 2486518940
+DCACHE write 553648128 2486518940
+DCACHE write 570425344 2486518940
+DCACHE write 587202560 2486518940
+DCACHE write 603979776 2486518940
+DCACHE write 620756992 2486518940
+DCACHE write 637534208 2486518940
+DCACHE write 654311424 2486518940
+DCACHE write 671088640 2486518940
+DCACHE write 687865856 2486518940
+DCACHE write 704643072 2486518940
+DCACHE write 721420288 2486518940
+DCACHE write 738197504 2486518940
+DCACHE write 754974720 2486518940
+DCACHE write 771751936 2486518940
+DCACHE write 788529152 2486518940
+DCACHE write 805306368 2486518940
+DCACHE write 822083584 2486518940
+DCACHE write 838860800 2486518940
+DCACHE write 855638016 2486518940
+DCACHE write 872415232 2486518940
+DCACHE write 889192448 2486518940
+DCACHE write 905969664 2486518940
+DCACHE write 922746880 2486518940
+DCACHE write 939524096 2486518940
+DCACHE write 956301312 2486518940
+DCACHE write 973078528 2486518940
+DCACHE write 989855744 2486518940
+DCACHE write 1006632960 2486518940
+DCACHE write 1023410176 2486518940
+DCACHE write 1040187392 2486518940
+DCACHE write 1056964608 2486518940
+DCACHE write 1073741824 2486518940
+DCACHE write 1090519040 2486518940
+DCACHE write 1107296256 2486518940
+DCACHE write 1124073472 2486518940
+DCACHE write 1140850688 2486518940
+DCACHE write 1157627904 2486518940
+DCACHE write 1174405120 2486518940
+DCACHE write 1191182336 2486518940
+DCACHE write 1207959552 2486518940
+DCACHE write 1224736768 2486518940
+DCACHE write 1241513984 2486518940
+DCACHE write 1258291200 2486518940
+DCACHE write 1275068416 2486518940
+DCACHE write 1291845632 2486518940
+DCACHE write 1308622848 2486518940
+DCACHE write 1325400064 2486518940
+DCACHE write 1342177280 2486518940
+DCACHE write 1358954496 2486518940
+DCACHE write 1375731712 2486518940
+DCACHE write 1392508928 2486518940
+DCACHE write 1409286144 2486518940
+DCACHE write 1426063360 2486518940
+DCACHE write 1442840576 2486518940
+DCACHE write 1459617792 2486518940
+DCACHE write 1476395008 2486518940
+DCACHE write 1493172224 2486518940
+DCACHE write 1509949440 2486518940
+DCACHE write 1526726656 2486518940
+DCACHE write 1543503872 2486518940
+DCACHE write 1560281088 2486518940
+DCACHE write 1577058304 2486518940
+DCACHE write 1593835520 2486518940
+DCACHE write 1610612736 2486518940
+DCACHE write 1627389952 2486518940
+DCACHE write 1644167168 2486518940
+DCACHE write 1660944384 2486518940
+DCACHE write 1677721600 2486518940
+DCACHE write 1694498816 2486518940
+DCACHE write 1711276032 2486518940
+DCACHE write 1728053248 2486518940
+DCACHE write 1744830464 2486518940
+DCACHE write 1761607680 2486518940
+DCACHE write 1778384896 2486518940
+DCACHE write 1795162112 2486518940
+DCACHE write 1811939328 2486518940
+DCACHE write 1828716544 2486518940
+DCACHE write 1845493760 2486518940
+DCACHE write 1862270976 2486518940
+DCACHE write 1879048192 2486518940
+DCACHE write 1895825408 2486518940
+DCACHE write 1912602624 2486518940
+DCACHE write 1929379840 2486518940
+DCACHE write 1946157056 2486518940
+DCACHE write 1962934272 2486518940
+DCACHE write 1979711488 2486518940
+DCACHE write 1996488704 2486518940
+DCACHE write 2013265920 2486518940
+DCACHE write 2030043136 2486518940
+DCACHE write 2046820352 2486518940
+DCACHE write 2063597568 2486518940
+DCACHE write 2080374784 2486518940
+DCACHE write 2097152000 2486518940
+DCACHE write 2113929216 2486518940
+DCACHE write 2130706432 2486518940
+DCACHE write 2147483648 2486518940
+DCACHE write 2164260864 2486518940
+DCACHE write 2181038080 2486518940
+DCACHE write 2197815296 2486518940
+DCACHE write 2214592512 2486518940
+DCACHE write 2231369728 2486518940
+DCACHE write 2248146944 2486518940
+DCACHE write 2264924160 2486518940
+DCACHE write 2281701376 2486518940
+DCACHE write 2298478592 2486518940
+DCACHE write 2315255808 2486518940
+DCACHE write 2332033024 2486518940
+DCACHE write 2348810240 2486518940
+DCACHE write 2365587456 2486518940
+DCACHE write 2382364672 2486518940
+DCACHE write 2399141888 2486518940
+DCACHE write 2415919104 2486518940
+DCACHE write 2432696320 2486518940
+DCACHE write 2449473536 2486518940
+DCACHE write 2466250752 2486518940
+DCACHE write 2483027968 2486518940
+DCACHE write 2486518940 2486518940
+DCACHE flush 2486518940 2486518940
+DCACHE publish 2486518940 2486518940
+strata serve: conversation cache: disk park streamed 120758 tokens idle to /home/srcds/strata-window-caches/gate-F1-L2/conv-1.sess in 4381.2 ms; generations=1 bytes=2411 evicted=0 superseded=0 sidecars=0 anchor=119914 pair=119914 tail-draft=1 pages-released=2 (2411 MiB released)
+DCACHE done 2486518940 2486518940 4.3
+strata serve: prompt 119919 tokens = 0 reused + 119919 read in 229628 ms (522.2 tok/s), 840 generated in 23065 ms (36.4 tok/s), drafts accepted 544 of 800, 6 checkpoints helper=reqs=8663 rows=52733 bytes=539985920 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 91.8% (434326 hits / 473347 lookups); 52733 more read by the GPU over PCIe or from another GPU (10.0% of all 526080 routed)
+DONE 840 119919 229627.9 23065.2 stop 544 800 0 434326 473347 0 0 0.0 119919 52733 chunk=16384 experts_streamed=173152 helper=reqs=8663 rows=52733 bytes=539985920 timeouts=0 fallbacks=0
+strata serve: WARNING: only 325 MiB of VRAM free at the start of this request (below 512 MiB): when the card is this full the driver can page GPU memory to system RAM, decode falls to a few tok/s and a window may never finish (#2065). Add --vram-reserve-mib 704 to the config's args, or lower --max-context / --batch
+strata serve: conversation cache: disk park skipped (park-gain: advanced 0 of 4096 tokens past the published 120758; the published file stays)
+strata serve: conversation cache: parked to disk only (120758 tokens, snapshot 2471 MiB over the 512 MiB RAM ceiling; the published generation serves the next restore; parked=0 bytes=0)
+strata serve: conversation cache: the draft ring for the rewind to 119914 restored from its pair (captured at 119914 tokens)
+RESUME 119914
+PP 119918 119919 219 18.2
+REUSED 119914
+T 760
+T 1156
+T 682
+T 3766
+T 264
+T 10632
+T 2424
+T 314
+T 1414
+T 421
+T 7701
+T 310
+T 381
+T 264
+T 8240
+T 314
+T 4105
+T 5265
+T 310
+T 21966
+T 24297
+T 611
+T 286
+T 54731
+T 318
+T 4650
+T 328
+T 8251
+T 487
+T 328
+T 3892
+T 487
+T 328
+T 22524
+T 487
+T 328
+T 44572
+T 487
+T 328
+T 9082
+T 487
+T 328
+T 4425
+T 487
+T 328
+T 10027
+T 487
+T 328
+T 5658
+T 487
+T 328
+T 39242
+T 487
+T 328
+T 29554
+T 473
+T 487
+T 328
+T 20390
+T 487
+T 328
+T 7611
+T 487
+T 328
+T 8298
+T 487
+T 328
+T 23429
+T 487
+T 328
+T 5920
+T 487
+T 328
+T 9273
+T 487
+T 328
+T 7333
+T 487
+T 328
+T 2799
+T 487
+T 328
+T 20877
+T 487
+T 328
+T 633
+T 487
+T 328
+T 3112
+T 487
+T 328
+T 1938
+T 487
+T 328
+T 47676
+T 487
+T 328
+T 33639
+T 487
+T 328
+T 6066
+T 487
+T 328
+T 71376
+T 487
+T 328
+T 6550
+T 487
+T 328
+T 5334
+T 487
+T 328
+T 79
+T 19936
+T 487
+T 328
+T 4958
+T 2399
+T 487
+T 328
+T 4435
+T 487
+T 328
+T 988
+T 487
+T 328
+T 7038
+T 487
+T 328
+T 29166
+T 487
+T 328
+T 12277
+T 487
+T 328
+T 29531
+T 487
+T 328
+T 18199
+T 1764
+T 271
+T 1597
+T 279
+T 1844
+T 1017
+T 579
+T 264
+T 4108
+T 25
+T 74988
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 63
+T 271
+T 1919
+T 5686
+T 1040
+T 424
+T 1362
+T 381
+T 25
+T 198
+T 16
+T 13
+T 357
+T 1228
+T 314
+T 1010
+T 2993
+T 314
+T 5215
+T 17310
+T 198
+T 17
+T 13
+T 357
+T 795
+T 9970
+T 494
+T 1010
+T 1785
+T 198
+T 18
+T 13
+T 357
+T 1622
+T 310
+T 22903
+T 466
+T 16401
+T 2414
+T 198
+T 19
+T 13
+T 4450
+T 264
+T 3349
+T 2424
+T 314
+T 1414
+T 440
+T 874
+T 2708
+T 3296
+T 271
+T 760
+T 1156
+T 12134
+T 914
+T 3404
+T 4439
+T 728
+T 264
+T 3296
+T 13
+T 2302
+T 2908
+T 1066
+T 3162
+T 290
+T 411
+T 10632
+T 2424
+T 314
+T 1414
+T 13
+T 6558
+T 728
+T 1683
+T 883
+T 1092
+T 781
+T 2493
+T 1318
+T 1076
+T 271
+T 21765
+T 506
+T 279
+T 4108
+T 74988
+T 329
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 7561
+T 411
+T 4816
+T 1040
+T 10836
+T 494
+T 1010
+T 2993
+T 314
+T 27502
+T 466
+T 1785
+T 1433
+T 13
+T 328
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 1
+T 2493
+T 8042
+T 310
+T 264
+T 220
+T 16
+T 19
+T 19
+T 74
+T 2193
+T 3136
+T 11
+T 328
+T 12306
+T 28
+T 15
+T 1
+T 2493
+T 381
+T 264
+T 6505
+T 1857
+T 11
+T 321
+T 328
+T 3645
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 1
+T 2493
+T 381
+T 264
+T 2193
+T 1331
+T 466
+T 3817
+T 1698
+T 13
+T 271
+T 760
+T 4105
+T 5402
+T 2714
+T 310
+T 381
+T 494
+T 264
+T 33761
+T 314
+T 21966
+T 14
+T 2581
+T 1785
+T 3665
+T 13
+T 2302
+T 4833
+T 25766
+T 4098
+T 471
+T 1017
+T 579
+T 874
+T 7783
+T 5215
+T 466
+T 1876
+T 19873
+T 303
+T 1070
+T 13
+T 271
+T 12189
+T 1017
+T 579
+T 874
+T 11135
+T 3296
+T 11
+T 353
+T 1220
+T 2466
+T 279
+T 1156
+T 1092
+T 781
+T 4035
+T 1040
+T 728
+T 310
+T 635
+T 440
+T 411
+T 795
+T 11
+T 466
+T 3300
+T 449
+T 6157
+T 314
+T 1092
+T 353
+T 22270
+T 13
+T 271
+T 9764
+T 728
+T 1698
+T 279
+T 4105
+T 321
+T 1436
+T 413
+T 1017
+T 579
+T 866
+T 5759
+T 1076
+T 271
+T 50821
+T 11
+T 3221
+T 777
+T 15060
+T 11
+T 411
+T 7701
+T 310
+T 381
+T 264
+T 1546
+T 1248
+T 8240
+T 314
+T 10885
+T 494
+T 1010
+T 2993
+T 314
+T 1785
+T 1433
+T 466
+T 27502
+T 2468
+T 13
+T 561
+T 4105
+T 513
+T 660
+T 494
+T 264
+T 8097
+T 33761
+T 314
+T 883
+T 220
+T 19
+T 15
+T 12
+T 20
+T 15
+T 3665
+T 5265
+T 310
+T 21966
+T 23470
+T 11
+T 4779
+T 6044
+T 11
+T 321
+T 436
+T 10673
+T 42903
+T 13
+T 271
+T 40
+T 3172
+T 3300
+T 264
+T 9522
+T 6157
+T 321
+T 2466
+T 1092
+T 781
+T 1144
+T 13
+T 198
+T 248069
+T 271
+T 2523
+T 2908
+T 3162
+T 290
+T 264
+T 3349
+T 2424
+T 314
+T 1414
+T 440
+T 279
+T 4108
+T 25
+T 271
+T 71093
+T 198
+T 55824
+T 14226
+T 944
+T 28
+T 7912
+T 16
+T 19
+T 19
+T 74
+T 6505
+T 28
+T 15
+T 5458
+T 28
+T 22
+T 24
+T 21
+T 21
+T 16
+T 23
+T 60
+T 198
+T 71093
+T 271
+T 1919
+T 7701
+T 310
+T 381
+T 264
+T 8240
+T 314
+T 3835
+T 22
+T 24
+T 21
+T 11
+T 21
+T 16
+T 23
+T 10885
+T 14336
+T 494
+T 264
+T 8097
+T 33761
+T 314
+T 3835
+T 19
+T 20
+T 21966
+T 14
+T 2581
+T 35435
+T 3665
+T 318
+T 68
+T 1257
+T 2487
+T 1510
+T 8251
+T 7561
+T 1510
+T 3892
+T 7561
+T 1510
+T 22524
+T 7561
+T 1510
+T 44572
+T 7561
+T 1510
+T 9082
+T 7561
+T 1510
+T 4425
+T 7561
+T 1510
+T 10027
+T 7561
+T 1510
+T 5658
+T 7561
+T 1510
+T 39242
+T 7561
+T 1510
+T 29554
+T 473
+T 7561
+T 1510
+T 20390
+T 7561
+T 1510
+T 7611
+T 7561
+T 1510
+T 8298
+T 7561
+T 1510
+T 23429
+T 7561
+T 1510
+T 5920
+T 7561
+T 1510
+T 9273
+T 7561
+T 1510
+T 7333
+T 7561
+T 1510
+T 2799
+T 7561
+T 1510
+T 20877
+T 7561
+T 1510
+T 633
+T 7561
+T 1510
+T 3112
+T 7561
+T 1510
+T 1938
+T 7561
+T 1510
+T 47676
+T 7561
+T 1510
+T 33639
+T 7561
+T 1510
+T 6066
+T 7561
+T 1510
+T 71376
+T 7561
+T 1510
+T 6550
+T 7561
+T 1510
+T 5334
+T 7561
+T 1510
+T 79
+T 19936
+T 7561
+T 1510
+T 4958
+T 2399
+T 7561
+T 1510
+T 4435
+T 7561
+T 1510
+T 988
+T 7561
+T 1510
+T 7038
+T 7561
+T 1510
+T 29166
+T 7561
+T 1510
+T 12277
+T 7561
+T 1510
+T 29531
+T 7561
+T 1510
+T 18199
+T 57208
+T 271
+T 332
+T 3710
+T 353
+T 22270
+T 64700
+T 198
+T 12
+T 561
+T 10885
+T 4833
+T 310
+T 381
+T 2972
+T 37079
+T 391
+T 76709
+T 391
+T 47241
+T 332
+T 494
+T 279
+T 33761
+T 1892
+T 874
+T 7783
+T 19873
+T 1876
+T 11
+T 5215
+T 11
+T 466
+T 5759
+T 13
+T 198
+T 12
+T 561
+T 4108
+T 12846
+T 411
+T 369
+T 10836
+T 494
+T 264
+T 2972
+T 76471
+T 31338
+T 332
+T 318
+T 51343
+T 7262
+T 1248
+T 61485
+T 11256
+T 506
+T 3835
+T 16
+T 19
+T 19
+T 74
+T 466
+T 3835
+T 22
+T 24
+T 21
+T 74
+T 10885
+T 553
+T 198
+T 12
+T 1061
+T 5686
+T 1040
+T 264
+T 2972
+T 90939
+T 1228
+T 466
+T 2193
+T 40387
+T 21059
+T 332
+T 1892
+T 24199
+T 264
+T 1558
+T 264
+T 10632
+T 2424
+T 314
+T 5067
+T 78157
+T 54051
+T 694
+T 21730
+T 2586
+T 47675
+T 10885
+T 310
+T 1436
+T 1204
+T 424
+T 13081
+T 279
+T 1879
+T 13
+T 271
+T 332
+T 3710
+T 1000
+T 488
+T 1040
+T 728
+T 310
+T 635
+T 440
+T 411
+T 170286
+T 1690
+T 3010
+T 25
+T 198
+T 12
+T 4356
+T 3299
+T 32655
+T 30
+T 198
+T 12
+T 4109
+T 364
+T 7920
+T 12261
+T 466
+T 352
+T 15293
+T 5518
+T 30
+T 198
+T 12
+T 7860
+T 5437
+T 537
+T 466
+T 23835
+T 424
+T 30
+T 198
+T 12
+T 23879
+T 745
+T 11040
+T 30
+T 248046
+strata decode timing: 296 windows, avg T 3.70, 2.84 tokens/window, 73.59 ms/window = adapt wait 0.00 + verify 63.88 (GPU-reach wait 20.98 + per-layer host 9.97 [plan 2.38 actq 0.12 jobs 0.23 CPU 9.86] + stage 0.02) + commit/emit 1.07 + draft 8.63 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 1.91 (2.75 entries), VRAM hits 30.57, PCIe 0.00; 0.0 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: idle save skipped (park-gain: advanced 0 of 4096 tokens past the published 120758; the published file stays)
+strata serve: prompt 119919 tokens = 119914 reused + 5 read in 219 ms (22.8 tok/s), 840 generated in 21782 ms (38.6 tok/s), drafts accepted 544 of 800, 6 checkpoints helper=reqs=8663 rows=52733 bytes=539985920 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 91.8% (434326 hits / 473347 lookups); 52733 more read by the GPU over PCIe or from another GPU (10.0% of all 526080 routed)
+DONE 840 119919 219.5 21781.6 stop 544 800 119914 434326 473347 0 0 0.0 5 52733 chunk=0 experts_streamed=0 helper=reqs=8663 rows=52733 bytes=539985920 timeouts=0 fallbacks=0
+strata generate: expert-helper: channel closed after 17384 requests / 106072 rows (timeouts 0, CPU fallbacks 0)
+strata generate: expert-helper: the prompt tier's channel (/mnt/srcds/Strata/run/trial-spill40-2.sock) closed after 240 prompt requests / 61267 prompt rows
