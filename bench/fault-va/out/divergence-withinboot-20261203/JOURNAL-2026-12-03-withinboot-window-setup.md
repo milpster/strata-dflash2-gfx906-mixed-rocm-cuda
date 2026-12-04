@@ -793,3 +793,18 @@ NEXT: the report (writer lane) + oracle review; then the n=4 gate window (the op
 - which the race verdict re-frames: the gate's sha clause is unsatisfiable cross-boot BY THE RACE,
 so the n=4 window's within-arm repeat shas are themselves the race-frequency measurement.
 
+
+## THE n=4 GATE PREP (9cb2239dba)
+
+The operator's gate-redesign choice (n=4 legs/arm) prepped, parent-direct (a one-line LEGS
+extension in gate_legs.sh; the fixer lane idle, the change mechanical, context held):
+LEGS=(L1 L2 L3 L4) -> 12 boots total (B0/F1/F2 x L1-L4, fresh keys; the spent L1/L2 caches
+were cleared 2026-12-03). Dry-run verified with prod live: pin 28c31860 + template 1367e0c0 +
+all three arm guards pass (B0 identical to the f470e80e basis; F1 +adapt-every 100000, F2
++adapt-every 0, both strings-proven), the trial-serve + stdout-fix dry lines print, and the
+port guard still REFUSES while prod answers :8009 (the designed safety).
+The reframing stands per the double-cold verdict: the within-arm repeat shas double as the
+per-prefill race-frequency measurement. THE WINDOW ITSELF fires only after the double-cold
+report is oracle-approved (in flight): the review's (b) adjudication (SAME-axis vs an
+additional boot-level component) decides whether the 12 boots need a cross-boot addition.
+
