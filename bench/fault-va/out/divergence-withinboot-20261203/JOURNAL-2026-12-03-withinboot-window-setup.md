@@ -879,3 +879,30 @@ archive script (in flight).
   named cosmetic defect.
 - Prod supervised clean throughout (6e2b48f4, health 200, the 3-process set; 05:51).
 
+
+## THE n=2 RESTORE APPLIED (parent, 2026-12-04 ~06:1x)
+
+The archive-script ORACLE REVIEW landed: APPROVE-WITH-CHANGES (ff87579883, pushed) - allow-list
+exact (57 paths, digest 8f05e2ea..., all inside the window prefix), copy/repoint sound (237/237
+digests re-verified; 159 archived window files byte-identical to live; only elog/hlog differ in
+the repointed records), verify_archive sufficient. TODAY'S RESTORE SAFE AS VERIFIED - the three
+named defects are latent/unreachable today (detached writers invisible to the needles;
+verified_window proves where not which; n2_commit never cross-checked). The three changes are
+required BEFORE REUSE as a gate, not for this restore; they go through the same fixer session.
+
+THE RESTORE (dry run -> apply, the verified script eb1e4fe206, --archive-dir anchored):
+restoring 57 paths from commit 7fcf722a4a -> git restore --source 7fcf722a4a --worktree --
+liveness guard passed (no runner active). Verified after: all 57 allow-list paths match
+7fcf722a4a (the script's own check); the ledger is the n=2 form (7 lines, zero 2026-12-04 rows;
+the summary header back to the n=2 wording); the archive re-verifies 7 ok / 2 refuse / 0
+mismatch (the refuses are the live-vs-archive window checks after the restore - expected);
+unrelated live telemetry untouched (K3.jsonl, fault-maps-passive, ramplus2 log - pre-existing
+churn). Post-7fcf722a4a additions (the DC window artifacts, the journal, the reports) stay
+live - they are outside the allow-list by design. THE n=4 EVIDENCE IS IN THE ARCHIVE
+(8b3de30a8a, MANIFEST fa139d2e) - analysis reads records-repointed/, never the live tree.
+
+REVIEW NOTE (e), recorded here because the archive is manifest-pinned: the /home dump (5.0 GB)
+is omitted from the archive AND unmentioned in its README - a completeness gap the review
+named. The dump exists outside the repo; it was not destroyed. The six uncommitted n=2 boot
+sidecars remain permanently lost (never committed - stated correctly in the README).
+
