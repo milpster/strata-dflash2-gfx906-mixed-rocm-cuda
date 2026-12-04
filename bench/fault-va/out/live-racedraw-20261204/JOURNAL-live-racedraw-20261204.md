@@ -843,3 +843,32 @@ the boot state at window time (swap residue, page cache, the game) as measured p
 established discipline; the wb-open truncation constraint (no prompt-path rebuild mid-window -
 not armed in RACEIDS1, the F1 README note).
 
+
+## THE W6 REPAIR ROUND PARENT-VERIFIED (2026-12-04, ~17:3x) - ALL THREE ORACLE FINDINGS CLOSED
+
+The W6 repair lane delivered d7a7d62ef4 (the parser repair, 1 file, +56/-43, 533 lines) +
+c645f0deab (the generator on engine-accurate running pos + ALL fixtures regenerated + TWO NEW
+cases), both unpushed until now. PARENT-VERIFIED, INDEPENDENT RE-RUN OF EVERY CASE:
+- F1 THE BLOCKER (the stride segmentation): the generator now writes the running per-layer
+  offset (posl[l & 63] += T, never reset) - PROVEN in the regenerated fixture (layer-0 pos
+  sequence 0,3,8,11, monotonic True); the parser segments per layer by consecutive groups of
+  chunks records in file order, pos -> pos + T kept solely as the torn/gap check. THE BLOCKER
+  PROBE NOW PASSES: the NEW case_monotonic (4 UNEQUAL chunks T=3,5,2,7, sends=2) -> rc=0, the
+  stride gives the correct send counts, a clean compare (192 keys identical). The four
+  regenerated cases behave: match rc=0 identical; diverge rc=0 with the exact seeded walk
+  (chunk 1 layer 17 : ids; chunk 2 layer 33 : weights; the grouping + reply shas); torn rc=2
+  (the regenerated torn record at pos=1010, mid-file gap, tail intact); trunc-tail rc=0 with
+  TOLERATED reported on BOTH stages and the counts OK - the tolerance composes UNCHANGED under
+  the stride segmentation.
+- F2 THE MEDIUM (the weights digest): verified IN THE SOURCE (:159-162: the slice is exactly
+  buf[wt_off:wt_off + t * k * 2]) - the router-input payload is excluded. PROOF: the NEW
+  case_router (has_router_input=1, send-2 router bytes differ at L17/C2, ids+weights
+  identical) parses with --router-input-elems 8 -> rc=0, the pair IDENTICAL (before the repair
+  this would have reported a weights divergence).
+- F3 THE LOW (the usage error): the same case_router WITHOUT the flag -> rc=4, "RESULT: USAGE
+  (router-input records present: STRATA_DBG_FEAT_LAYERS mis-set, expected -1; this is NOT a
+  torn dump)" - a usage error is never conflated with exit 2 TORN.
+Both commits pushed to fork by the parent. THE ORACLE RE-REVIEW of the repair round is
+dispatched (the same session, its accumulated review context); on its APPROVE the prep set is
+COMPLETE END TO END and the window waits only on the operator.
+
