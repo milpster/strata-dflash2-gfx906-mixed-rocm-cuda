@@ -101,13 +101,14 @@ created with the library default, which is atomics-allowed (`hipblas.h:582-584`;
 | table file format and loader | `src/prefill/rocblas_tuning.hpp:41-80` |
 | `closest(n,k,ldy,t)` picks the nearest token bucket | `src/prefill/rocblas_tuning.hpp:113-125` |
 | the solution-index call | `src/prefill/gemm.cu:563` |
-| compile gate | `cmake/hip_backend.cmake:85-87` (`TARGET roc::rocblas`) |
+| compile gate | `cmake/hip_backend.cmake:84-87` (`if(TARGET roc::rocblas)` sets `STRATA_ROCBLAS_AVAILABLE`) |
 
 The shipped pin was built **without** `STRATA_ROCBLAS_AVAILABLE`. Measured on the pin binary
 (`run/castagna-ab-pin-20261203-fix1/strata-engine`, sha256 `28c31860...79db4`):
 `STRATA_ROCBLAS_TUNING` 0 occurrences, "rocBLAS tuning enabled" 0, "rocBLAS solution" 0, "hipBLASLt" 0. Compare
-`STRATA_DBG_FEAT` 1, `STRATA_HIP_PROMPT_F16` 1. So option 1.4(ii) below **needs a rebuild**, and the tuner
-(`tools/hip/tune_rocblas.cpp`, a CMake target at `CMakeLists.txt:1316`) is not in the shipped tree either.
+`STRATA_DBG_FEAT` 1, `STRATA_HIP_PROMPT_F16` 1. So option 3.1(ii) below **needs a rebuild**. The tuner source IS at
+the pin (`tools/hip/tune_rocblas.cpp`, a CMake target at `CMakeLists.txt:1316`); what is absent is the compiled
+target and `STRATA_ROCBLAS_AVAILABLE` in the shipped binary.
 
 ---
 
@@ -120,11 +121,42 @@ sends by `bench/ab-v0210/rpcprof/ab9_driver.py` (one call = two identical bodies
 `analyze_withinboot.py`. Fixed tuple: template `1367e0c0...`, prompt `c773f0e4...`, ctx 663838, max_tokens 1024,
 port 8009, greedy temp 0.
 
-**Cost baseline (measured):** DC-DC1's 8 cold sends spanned 00:28:29-01:09:26, about 41 min
-(double-cold-result s1, "order" row). That is ~5.1 min per send. Boot and teardown add an estimated ~5 min
-(not measured separately).
+**Cost baseline (measured):** the DC-DC1 window did 8 cold sends in 41.7 min end to end, 00:28:29 (armconfig) to
+01:10:12 (stop), including boot and teardown (`window-progress.tsv:35`, `:46`). 8 sends therefore fit one window
+of that size, and 8 is the sample size every arm below uses.
 
-### (a) `STRATA_DBG_FEAT` ids dump. No rebuild. The only test that localizes a layer.
+### (a) `STRATA_DBG_FEAT` ids dump. The only test that localizes a layer. Not runnable on the two-stage split as it stands.
+
+**Blocker: the dump file cannot be parsed on a two-stage boot.**
+
+| item | site |
+|---|---|
+| the file object is a function-static `std::FILE*`, opened once from `STRATA_DBG_FEAT` | `prefill.cpp:5022`, `:5025` |
+| one path for the whole process, no stage suffix | `prefill.cpp:5025` |
+| three `fwrite` calls per record, no lock, no `flockfile` | `prefill.cpp:5062-5064` |
+| both stage threads run this block | `configs/DC-adapt0-promptcache0.json` sets `layer_split: 30` and `gpu: [0,1]`; `logs/DC-DC1-engine.log:72` (layers 0-29 / 30-47, one hand-off per window) |
+| the repo already fixed this exact bug class, for `STRATA_PREFILL_DUMP_R` | `prefill.cpp:7305-7311`: one file per stage, `{dump}.{stage_lb_}` |
+
+The DUMP_R comment gives the reason in the repo's own words: a layer split runs two stage threads that used to
+fopen the same path, so the dump "interleaved both stages' rows and could not be checked (W6 report §4)"
+(`prefill.cpp:7307-7310`). The DBG_FEAT hook never received that fix. On the DC shape both stages' records land in
+one file, interleaved at `fwrite` granularity, and a parser cannot attribute a record to a stage.
+
+So "no rebuild" and "two-stage parseable" are incompatible. The operator chooses:
+
+| option | cost | keeps | gives up |
+|---|---|---|---|
+| (a) single-stage ids window | one boot on one card | no rebuild | the two-stage shape. The DC boot was 2-GPU with the split at 30 (`DC-DC1-engine.log:72`), and the first differing counter key was per-gpu (chunk 2 gpu 0, s0). Single-stage removes the hand-off and the second card, so the race may not reproduce; and 48 layers on one card may not fit at all |
+| (b) rebuild: add `.{stage_lb_}` to the dump path, mirroring DUMP_R | a build of the engine, then a 1-send rehearsal | the exact measured shape, and one file per stage that parses | nothing on the default path: the suffix would live inside a block already gated by `STRATA_DBG_FEAT` (`prefill.cpp:5022`), which the default boot never sets |
+| (c) 1-send rehearsal first | one send and a boot | no rebuild | it cannot make a two-stage dump parseable, so it is a gate, not a fix |
+
+**Recommendation: (b), with (c) as its gate.** (a) changes the object being measured at the one place the race may
+live, and it may not boot. (c) alone answers nothing about interleaving on the real window. (b) is the only option
+that keeps the DC shape and yields a parseable file, and it is a change inside an already opt-in research hook, so
+the default path stays byte-identical by construction rather than by argument. It is a code change and follows the
+operator's rule as such: env-gated, default unchanged, and the change says how it checked that.
+
+#### The hook, line by line
 
 | item | detail |
 |---|---|
@@ -132,9 +164,9 @@ port 8009, greedy temp 0.
 | record | 4 x int32 header `{layer, pos, T, has_router_input}`, then `T*K` ids, then `T*K` bf16 weights (`prefill.cpp:5061-5064`) |
 | `pos` | per-layer running row offset, `posl[l & 63] += T` (`prefill.cpp:5052-5053`) |
 | layer filter | `STRATA_DBG_FEAT_LAYERS`, default `3,4,15,16,27,28,39,40` (`prefill.cpp:5028-5032`) |
-| router-input rows | only for a selected layer: extra `T*N` bf16 (`prefill.cpp:5065-5070`) |
-| side effect | a `cudaStreamSynchronize` per layer per chunk (`prefill.cpp:5054`); walls get longer, shas do not change |
-| path preserved | `lm_prepare` refuses when `STRATA_DBG_FEAT` is set (`prefill.cpp:7650-7653`), so the boot stays on `run_impl` (`:3604`), the same path the counters live in |
+| router-input rows | only for a selected layer: extra `T*N` bf16 (`prefill.cpp:5065-5069`) |
+| side effect | a `cudaStreamSynchronize` per layer per chunk (`prefill.cpp:5054`), inside the very path whose race is timing-sensitive; see R7 |
+| path preserved | `lm_prepare` refuses when `STRATA_DBG_FEAT` is set (`prefill.cpp:7649`), so the boot stays on `run_impl` (`:3604`), the same path the counters live in |
 
 Size control: with `STRATA_DBG_FEAT_LAYERS=-1` (selects nothing; `prefill.cpp:5031` accepts 0..63 only) the dump is
 ids and weights only, about 640 KiB per layer per chunk: 48 layers x 8 chunks = ~246 MB per send. With the default
@@ -143,29 +175,51 @@ ids and weights only, about 640 KiB per layer per chunk: 48 layers x 8 chunks = 
 Boot shape:
 
 ```
-run_withinboot_repeat.sh --key RACEIDS1 --arm-config <DC arm config>
-  + env STRATA_DBG_FEAT=/home/srcds/strata-window-dumps/RACEIDS1-feat.bin
-  + env STRATA_DBG_FEAT_LAYERS=-1
-  sends: 4 (two driver calls), not 8
+run_withinboot_repeat.sh --key RACEIDS1 --arm-config configs/RACEIDS1.json
+  configs/RACEIDS1.json = DC-adapt0-promptcache0.json plus two .env keys:
+    STRATA_DBG_FEAT        = /home/srcds/strata-window-dumps/RACEIDS1-feat.bin
+    STRATA_DBG_FEAT_LAYERS = "-1"
+  sends: 8 (four driver calls) -- needs the sends flag below
 ```
+
+Both keys go in the derived config, not the shell. The runner derives the boot config from the arm config and then
+warns that any `STRATA_*` variable present in the shell but absent from the config reaches the engine unrecorded
+(`run_withinboot_repeat.sh:278-291`). The window's identity proof is that config's digest (`:35`), so a shell
+export would leave the dump's two keys outside the proof of what ran.
+
+**Harness work this window needs, before any boot.**
+
+| work | site | why it does not exist yet |
+|---|---|---|
+| a sends flag | `run_withinboot_repeat.sh:458` (`for i in 1 2 3 4`) | the loop is hardcoded to four driver calls, 8 sends (`:440`); there is no `--sends` |
+| an ids parser | `analyze_withinboot.py` | `--run` is `action="append", required=True` (`:886`), and the file contains zero occurrences of "feat": no `STRATA_DBG_FEAT` reader exists |
+| a record reader | new | the dump is binary: 4 x int32 header, then `T*K` u16 ids, then `T*K` u16 weights (`prefill.cpp:5061-5069`) |
+| drop the logits dump | `run_withinboot_repeat.sh:112`, `:173`, `:312` | the runner always injects `STRATA_LOGITS_DUMP` (~0.5-0.8 GB per send, ~5 GB per window, `:216`); the ids window does not read it |
+
+The parser must detect interleaving rather than silently mis-attribute. Records are self-describing
+(`{layer, pos, T, has_router_input}`, `prefill.cpp:5061`), so in a per-stage file the `pos` values must chain
+`pos -> pos + T` within each layer; a file that breaks the chain is torn, not a result.
 
 Decision rule. The dump has three observables per (layer, chunk): **ids**, **weights**, and optionally the router
 input. Compare send A against send B, chunk 1 first, all 48 layers:
 
 | outcome | reading | consequence |
 |---|---|---|
-| chunk-1 ids differ for some layer L | the divergence is already upstream of the router in chunk 1 | **candidate 3 confirms**; L is the first layer to differ, and the next step is one layer upstream (s4) |
+| chunk-1 ids differ at layer L, and L is the **first routed layer** | nothing upstream of L ran an expert GEMM | **candidate 3 confirms** at the entry layer; the next step is the embedding and the first block's attention (s4) |
+| chunk-1 ids differ at layer L, and L is **not** the first routed layer | L's router read L-1's expert output through attention, so a difference at L is inherited, not originated | this **localizes the ENTRY LAYER to L**; candidate 1 stays live at L-1, and the row is read exactly as the chunk-2 row below is |
 | chunk-1 ids identical, weights differ | the router's own logits differ (the `bf16_proj` gate GEMM, `prefill.cpp:5015`), not the expert GEMMs | a **fourth** candidate: non-determinism in the BF16 router projection; still a GEMM, a different one |
 | chunk-1 ids and weights identical, first ids difference at chunk 2 layer L | chunk 1's own routing was stable, the values it wrote were not | **candidate 1 strengthens**, and the dump brackets the first routing boundary crossed |
-| all 4 sends identical | no divergence drawn | inconclusive; repeat. With p = (5,1,1,1)/8, 4 sends agree by chance ~15% of the time (double-cold-result s7.3) |
+| all 8 sends identical | no divergence drawn | inconclusive; repeat. With p = (5,1,1,1)/8, 8 sends agree by chance 2.3% (double-cold-result s7.3) |
 
 Limit to state up front: weights are stored as bf16 truncation of the float (`prefill.cpp:5060`), so a difference
 below bf16 resolution is invisible in this dump. A tie in "weights" is therefore a coarse tie, not a bit-exact one.
 
-Cost: 4 sends ~21 min + boot ~5 min = **~26 min prod-down** (2 sends would be ~16 min but agree by chance 44% of
-the time).
+Cost: 8 sends in one boot, measured at 41.7 min wall including boot and teardown (`window-progress.tsv:35`, `:46`),
+plus the harness work above and, under option (b), a build and a 1-send rehearsal. 8 sends is the size because the
+event is 3/8: 4 sends agree by chance 15.3%, 8 sends 2.3% (double-cold-result s7.3). It also restores the
+counter grouping as a free second detector, so the ids window is compared exactly as DC was.
 
-### (b) `STRATA_HIP_PROMPT_F16=0`, same window shape. No rebuild. NOT a cross-arm comparison.
+### (b) `STRATA_HIP_PROMPT_F16=0`, same window shape. No rebuild. NOT a cross-arm comparison. Not affected by the blocker.
 
 What the env actually gates, at the pin:
 
@@ -176,7 +230,7 @@ What the env actually gates, at the pin:
 | the expert GEMM falls to the FP32-out `cublasGemmEx` | `gemm.cu:1250-1253` |
 | `bf16()` leaves its `f16_io_` branch | `gemm.cu:1059` |
 | the activation image becomes BF16, not FP16 | `prefill.cpp:2189`, `kernels.cu:2761` |
-| BF16X2's low part comes back on | `prefill.cpp:466-473` |
+| BF16X2 stays **off**: `bf16x2_mode(bool f16_io)` returns `f16_io ? 0 : v`, `v` defaults to 0, and `STRATA_PREFILL_BF16X2` is unset in the DC config | `prefill.cpp:466-473`; `configs/DC-adapt0-promptcache0.json` `.env` |
 
 **Is the test clean?** No, not as a value comparison: it changes the router's own input dtype (BF16 instead of the
 FP16 image), so the ids legitimately differ from the F16=1 arm. **It is clean as a within-arm repeatability test.**
@@ -192,18 +246,18 @@ Expected speed cost: **unmeasured on gfx906.** The documented 2x prompt gain is 
 (`docs/AMD_HIP.md:515,780`; the engine's own tip prints only for `gfx103*`, `gemm.cu:604-607`). On this box the cost
 is a number the validation window has to produce, not a claim this document can make.
 
-Cost: same shape as (a), ~26 min for 4 sends.
+Cost: same shape as (a) but with no dump, so no stage-file blocker: 8 sends, ~42 min measured (`window-progress.tsv:35`, `:46`).
 
 ### (c) `STRATA_PREFILL_HELPER=0`. Candidate 2.
 
 | item | site |
 |---|---|
 | the prompt tier is armed only when the env is 1 | `src/program/generate.cpp:12902-12909` |
-| the value-return path | `expert_helper_socket.cpp:642-687` |
-| row validation (the only value check) | `expert_helper_socket.cpp:60-101` |
-| quantisation acceptance rules the helper's rows must meet | `expert_helper_socket.cpp:108-171` |
+| the value-return path | `src/core/expert_helper_socket.cpp:642-687` |
+| row validation (the only value check) | `src/core/expert_helper_socket.cpp:60-101` |
+| quantisation acceptance rules the helper's rows must meet | `src/core/expert_helper_socket.cpp:108-171` |
 
-Boot: the same 4-send window with `STRATA_PREFILL_HELPER=0` (and drop `STRATA_PREFILL_HELPER_PIPE`). Decision:
+Boot: the same 8-send window with `STRATA_PREFILL_HELPER=0` (and drop `STRATA_PREFILL_HELPER_PIPE`). No dump, so no blocker. Decision:
 
 | outcome | reading |
 |---|---|
@@ -215,15 +269,18 @@ matching sends), and every helper window is accounted with zero timeouts and zer
 (double-cold-result L3, D4). Treat (c) as the cheapest confirmation of a weak candidate, and run it **after** (a),
 not before.
 
-Cost: ~26 min, but it also removes the helper's speed contribution, so its walls are not comparable.
+Cost: ~42 min, and it also removes the helper's speed contribution, so its walls are not comparable.
 
 ### Recommended order
 
 | # | boot | prod-down | why here |
 |---|---|---|---|
-| 1 | (a) DBG_FEAT, 4 sends | ~26 min | only test that localizes a layer, no rebuild, splits all candidates |
-| 2 | (b) F16=0, 4 sends | ~26 min | decisive on candidate 1 vs everything else, no rebuild |
-| 3 | (c) helper=0, 4 sends | ~26 min | closes the weakest candidate cheaply |
+| 1 | (a) DBG_FEAT, 8 sends | ~42 min + the rebuild under option (b) | the only test that localizes a layer and splits all candidates; blocked on the stage-file decision (s5) |
+| 2 | (b) F16=0, 8 sends | ~42 min | decisive on candidate 1 vs everything else, no rebuild, no blocker |
+| 3 | (c) helper=0, 8 sends | ~42 min | closes the weakest candidate cheaply |
+
+If the operator takes option (a) or (c) in s5 — no rebuild — then the no-rebuild arms (b) and (c) can run first
+while the dump decision is settled, and none of their results depend on the dump.
 
 ---
 
@@ -237,7 +294,10 @@ Three options, in the order to try them. Option (i) is the design; (ii) and (iii
 
 | item | detail |
 |---|---|
-| call site | immediately after `cublasCreate` in `Gemm::init_external`, i.e. after `src/prefill/gemm.cu:676`; and the same after `gemm.cu:747` for the test path |
+| call site | immediately after `cublasCreate` in `Gemm::init_external`, i.e. after `src/prefill/gemm.cu:676` |
+| scope of the pin | the handle is **per-prompt, not per-expert**: it is the one `handle_` (`gemm.cu:680`) used by the router `bf16_proj`, the dense projections (`cublasSgemm`, `gemm.cu:1024`, `:1125`, `:1217`), attention, and the expert GEMMs (`cublasGemmEx`, `:1164`, `:1231`, `:1250`, `:1332`) |
+| why the cost is whole-prompt | atomics mode is a property of the handle, so the opt-in A/B must measure the **whole prompt**, not the expert GEMMs alone |
+| parity tools left alone | `Gemm::init` (`gemm.cu:744`, handle at `:747`) is what the parity tools call (`tests/hip/gemm_f16_io_parity.cpp`, `tests/hip/prefill_gemm.cpp`, `tests/hip/prefill_hcd_exact_parity.cpp`); pinning atomics there would move their cuBLAS reference bits, so the test path stays as it is |
 | the API to call | `hipblasSetAtomicsMode(handle, HIPBLAS_ATOMICS_NOT_ALLOWED)` |
 | declaration | `/opt/rocm-6.1.0/include/hipblas/hipblas.h:847-848` |
 | the enum | `HIPBLAS_ATOMICS_NOT_ALLOWED = 0`, `hipblas.h:588` |
@@ -258,9 +318,14 @@ Shape of the change, to respect the repo's "new feature is opt-in, default path 
    `STRATA_PREFILL_ATOMICS=not_allowed` (default: unchanged, atomics allowed).
 3. Report the effective mode once in the engine log, so the boot proves what it ran.
 
-Open item to verify at implementation, not assumable here: whether hipBLAS 2.1 forwards the atomics mode to the
-rocBLAS handle it holds. The hipBLAS source is not on this box. If it does not, the fallback is a direct
-`rocblas_set_atomics_mode` with a cast, wrapped so the deprecation attribute does not meet `-Werror`.
+**Forwarding is settled, and it is not the hard part.** `objdump -d /opt/rocm-6.1.0/lib/libhipblas.so` shows
+`hipblasSetAtomicsMode` calling `rocblas_set_atomics_mode@plt` directly (`57a3f`, one hit), so hipBLAS 2.1 forwards
+the mode to the rocBLAS handle it holds. No cast or deprecated direct call is needed.
+
+**The honest residual:** `HIPBLAS_ATOMICS_NOT_ALLOWED` only excludes solutions that use atomics. It does **not**
+promise bit-reproducibility on gfx906 — the library may still pick different non-atomic solutions, and gfx906's own
+kernels are not covered by the promise. **The sha gate decides, not the header:** the pin is accepted only when
+temp-0 sends match.
 
 **(ii) Pin the solution via `STRATA_ROCBLAS_TUNING`.** Complementary, and it **needs a rebuild** (s1.5).
 
@@ -310,14 +375,14 @@ work, no build.
 
 ### 3.3 If candidate 2 (the helper's returned rows differ)
 
-The value path is `ExpertHelperClient::finish` (`expert_helper_socket.cpp:642`) ->
+The value path is `ExpertHelperClient::finish` (`src/core/expert_helper_socket.cpp:642`) ->
 `window_reply_take` (`:669`) -> `validate_rows_payload` (`:60-101`). The protocol already pins the pairing
 (stage-4 window slots, `:653-668`) and the length exactly (`:69`). Where non-determinism could still enter:
 
 | place | note |
 |---|---|
-| the helper's own quantise/dequantise of the activation | the acceptance rules at `expert_helper_socket.cpp:108-171` define what "same input, same bits" means |
-| the helper's row set for a claim set | `select_prompt_rows` (`:214-280`) is a host scan; deterministic given `cnt` |
+| the helper's own quantise/dequantise of the activation | the acceptance rules at `src/core/expert_helper_socket.cpp:108-171` define what "same input, same bits" means |
+| the helper's row set for a claim set | `select_prompt_rows` (`src/core/expert_helper_socket.cpp:214`, declared in `include/strata/core/expert_helper_socket.hpp:65`) is a host scan; deterministic given `cnt` |
 | the helper's GPU GEMM | the same class of exposure as 3.1, on the 3080 |
 
 The pin would be the same kind of handle-level pin on the helper side, plus a per-row sha dump of the reply for
@@ -335,8 +400,8 @@ identical claims (new code). Do not build this until (c) shows divergence persis
 | R4 | the atomics pin may cost speed | measured in the same window; no speed claim without its memory cost |
 | R5 | the F16=0 cost is unmeasured on gfx906 | the documented 2x is gfx103x only (`docs/AMD_HIP.md:515,780`) |
 | R6 | the dump's weights are bf16-truncated (`prefill.cpp:5060`) | a sub-bf16 difference is invisible; a "weights equal" tie is coarse |
-| R7 | the dump syncs per layer per chunk (`prefill.cpp:5054`) | walls are inflated; shas and ids are unaffected |
-| R8 | a 4-send window agrees by chance ~15% | an identical outcome is inconclusive, not a negative |
+| R7 | the dump inserts a `cudaStreamSynchronize` per layer per chunk (`prefill.cpp:5054`) into the very path whose race is timing-sensitive — a **confound**, not a cost | a **null** result (all sends identical) under the dump is **weaker** than one without it: the sync may have hidden the interleaving. A **positive** result (sends still differ) stands |
+| R8 | an 8-send window agrees by chance 2.3% | an identical outcome is inconclusive, not a negative; 4 sends (15.3%) is not used |
 | R9 | the pin binary has no `STRATA_ROCBLAS_AVAILABLE` (s1.5) | option 3.1(ii) costs a rebuild, not an env flip |
 | R10 | the helper's internal state between requests is unmeasured | candidate 2 can be excluded, not fully explained, by (c) alone |
 
@@ -344,15 +409,54 @@ identical claims (new code). Do not build this until (c) shows divergence persis
 
 ## 5. The recommended first window
 
-One boot: **the `STRATA_DBG_FEAT` ids window, 4 sends, `STRATA_DBG_FEAT_LAYERS=-1`, on the DC arm config**
-(`--prompt-cache 0`, `--adapt-every 0`, `STRATA_ROUTE_STATS=1`, `STRATA_PREFILL_HELPER=1`), through
-`run_withinboot_repeat.sh --key RACEIDS1`, about 26 prod-down minutes. It is first because it is the only test
-that needs no rebuild, keeps the exact measured path (`lm_prepare` refuses, so `run_impl` runs, `prefill.cpp:7650`),
-and returns a three-way answer from one boot: chunk-1 ids differing localizes candidate 3 to a layer, weights
-differing with ids equal names the router's own projection as a fourth candidate, and ids equal with the first
-difference at chunk 2 confirms candidate 1 and brackets the boundary it crossed. The two alternatives each cost
-the same window and answer less: F16=0 needs a second boot to localize anything, and the helper probe is aimed at
-the candidate the existing evidence already disfavours. Highest information per prod-down minute.
+One boot: **the `STRATA_DBG_FEAT` ids window, 8 sends, `STRATA_DBG_FEAT_LAYERS=-1`**, on a derived config
+(`configs/RACEIDS1.json` = `DC-adapt0-promptcache0.json` plus the two dump keys in `.env`), through
+`run_withinboot_repeat.sh --key RACEIDS1`, about 42 prod-down minutes measured for 8 sends.
+
+### The decision the operator must take first
+
+The window cannot run as originally specified. The dump is one function-static `std::FILE*` shared by both stage
+threads, written with three unsynchronized `fwrite` calls and no stage suffix (`prefill.cpp:5025`, `:5062-5064`),
+while the DC boot ran two stage threads (`layer_split: 30`, `gpu: [0,1]`; `DC-DC1-engine.log:72`). The repo fixed
+this exact bug class once already, for `STRATA_PREFILL_DUMP_R` (`prefill.cpp:7305-7311`), and the fix did not reach
+this hook. So **"no rebuild" and "two-stage parseable" cannot both hold.**
+
+| option | prod-down cost | shape kept | rebuild |
+|---|---|---|---|
+| (a) single-stage ids window | ~1 boot + 8 sends | one card, no hand-off; the race may be split-specific, and 48 layers may not fit | no |
+| (b) rebuild with `.{stage_lb_}` suffix (or a mutex), then the window | a build + a 1-send rehearsal + ~42 min | the exact DC shape, one parseable file per stage | yes |
+| (c) 1-send rehearsal only | one send | a gate on parseability, not a fix | no |
+
+**Recommended: (b).** It is the only option that keeps the two-stage shape in which the race was measured, and its
+code change sits inside a block the default boot never enters (`prefill.cpp:5022` gates on `STRATA_DBG_FEAT`), so the
+default path stays byte-identical by construction. (a) changes the object under measurement exactly where the
+divergence may live; (c) cannot make a two-stage dump parseable on its own.
+
+### Why this window is still first
+
+It is the only test that localizes a layer, and one boot returns a three-way answer: a first chunk-1 ids difference
+at a non-entry layer localizes the entry layer while leaving candidate 1 live at L-1; ids equal with a weights
+difference names the router's own `bf16_proj` projection as a fourth candidate; ids equal with the first difference
+at chunk 2 confirms candidate 1 and brackets the boundary it crossed. F16=0 needs a second boot to localize
+anything, and the helper probe is aimed at the candidate the existing evidence already disfavours.
+
+8 sends, not 4: the event is 3/8, so 4 sends agree by chance 15.3% and 8 sends 2.3% (double-cold-result s7.3), and
+the measured 8-send window is 41.7 min (`window-progress.tsv:35`, `:46`). 8 sends also restores the counter grouping
+as a free primary detector, comparing the ids window exactly as DC was compared.
+
+### Cost, stated fully
+
+| item | cost |
+|---|---|
+| the rebuild under (b), if chosen | one build of the engine |
+| harness: a `--sends` flag in `run_withinboot_repeat.sh` (today hardcoded at `:458`, `:440`) | script work |
+| harness: an ids parser (no `feat` reader exists; `analyze_withinboot.py:886` takes `--run` only) | new code, must detect torn records |
+| harness: drop the always-injected logits dump (`run_withinboot_repeat.sh:112`, `:173`, `:312`; ~5 GB per window at `:216`) | script work; the ids window does not read it |
+| the boot itself | ~42 min measured for 8 sends including boot and teardown |
+
+`STRATA_ROUTE_STATS` is not in `DC-adapt0-promptcache0.json`; the runner injects it (`run_withinboot_repeat.sh:312`).
+The two dump keys go in the derived config for the same reason the runner injects the rest: so the config digest
+that proves the window's identity carries every key the engine saw.
 
 Every number in this document is from the file named beside it, read at the pin or from the DC-DC1 artifacts.
 No measurement was taken for this document.
