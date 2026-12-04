@@ -408,3 +408,21 @@ TWO REMAINING DEFECTS (both one-line; the oracle states neither reopens the desi
 The oracle explicitly notes the S2 identity paragraph appearing verbatim twice is deliberate
 reinforcement, not drift. The design lane receives the two touch-ups; oracle round 4 after.
 
+
+## THE ROUND-3 TOUCH-UPS VERIFIED + PUSHED (2026-12-04, ~15:2x)
+
+The design lane applied both oracle round-3 fixes (commit 5c8edc2c32, +11/-5). PARENT-VERIFIED
+at the doc lines:
+- THE PAIR RULE (doc :176, :472, :496): PIN is a directory and the new pin dir must also contain
+  rpcw-cuda/strata-expert-helper (the pair rule, run_withinboot_repeat.sh:208-211) or the runner
+  still refuses - now in the engine-identity paragraphs AND the :490-area cost row.
+- THE DIAG_BOOT CITATION (doc :174, :471): diag_boot.sh:164-166 cited as the live refusal,
+  with the explicit note that the :92-94 lines sit in the dry-run branch (:86) and only print -
+  they never refuse. The lane confirmed the live-refusal lines by re-reading diag_boot.sh
+  ([ "$GOT" = "$WANT" ] || { say "REFUSING: engine sha $GOT != $WANT"; exit 1; }).
+- Both S2 identity paragraphs kept verbatim as reinforcement; nothing else changed
+  (the diff touches only the two fix sites).
+The doc committed 5c8edc2c32 and PUSHED by the parent; ORACLE ROUND 4 dispatched - the final
+convergence check (13 -> 6 -> 2 -> 0 findings expected; the oracle stated neither remaining
+defect reopens the design).
+
