@@ -750,3 +750,41 @@ records sorted by (ts, file, request-index)).
 Both commits pushed to fork by the parent. THE ORACLE REVIEW of the parser follows - the last
 open prep artifact.
 
+
+## THE ORACLE REVIEW OF W6: APPROVE-WITH-CHANGES - ONE BLOCKER, THE SEGMENTATION PREMISE IS WRONG (2026-12-04, ~16:4x)
+
+VERDICT: the design, the record format, the digests and the walk order are RIGHT, but the send
+segmentation is built on a premise the engine does not satisfy - DO NOT BOOT THE 8-SEND WINDOW
+until it is fixed. THE PARENT VERIFIED THE PREMISE AT THE PIN (worktree tip 2bc3112b16, checked
+myself, not from the message): posl[64] is a FUNCTION-STATIC at :5060, the record pos =
+posl[l & 63] then posl[l & 63] += T at :5078-5079, and NOTHING in the whole file resets it
+(the only touch is the declaration; Prefill::reset() at :1493-1496 rebuilds Impl but posl
+lives OUTSIDE Impl). POS IS MONOTONIC WITHIN A LAYER ACROSS ALL SENDS - a send boundary is NOT
+pos returning below previous.
+- F1 BLOCKER: the parser's elif r.pos < prev.pos (:174) never fires on real dumps; the
+  oracle's engine-accurate probe gives "MISMATCH layer N: 1 sends, expected 2" per layer,
+  exit 3, then a VACUOUS "identical across all 1 sends". The fixtures were generated on the
+  same fiction (make_synthetic_fixtures.py:64 resets pos per send) so all four cases passed
+  on a fiction; the 1-send rehearsal CANNOT catch it - the 8-send window would fail only
+  after the prod-down minutes. REQUIRED: stride segmentation (per layer, consecutive groups
+  of chunks records in file order), pos -> pos + T kept SOLELY as the torn/gap check, the
+  generator fixed to running pos, ALL fixtures regenerated + a new monotonic-pos case.
+  ROUTED: the W6 lane, dispatched.
+- F2 MEDIUM: the weights digest buf[wt_off:off + need] (:147) includes the router-input
+  payload when has_router_input=1 - contradicts the docstring and would report "weights
+  differ" for a router-input-only change (the exact discrimination the window exists to
+  make). REQUIRED: slice to wt_off + t*k*2. ROUTED: the W6 lane.
+- F3 LOW: has_router_input=1 without --router-input-elems surfaces as RESULT: TORN / exit 2
+  (:137-141/:505) - a mis-set LAYERS env read as dump corruption. REQUIRED: its own message
+  + a distinct exit code. ROUTED: the W6 lane.
+VERIFIED SOUND BY THE ORACLE (keep, do not regress): the record framing + the ids digest
+byte-exactness; the first-divergence walk (chunk-major then layer ascending - "first routed
+layer" stays identifiable); the per-stage single-writer safety (the async hand-off runs a
+DIFFERENT Prefill, hence a different feat_files map - the unsynchronized fwrites safe); the
+exit 0/2/3 contract; the reply shas BESIDE the ids grouping; the stage glob + suffix-derived
+layer ranges; the tail-tolerance composition (only the last send of the stage's last layer,
+one chunk short, everything else exact; a mid-file loss breaks the chain first).
+ALSO PENDING: the package section 5 step 2 asserts the pos-regression rule - the PARENT
+lands an erratum after the repair lands (the text must match the landed parser behavior).
+THE REHEARSAL + WINDOW stay blocked on the operator + this repair round.
+
