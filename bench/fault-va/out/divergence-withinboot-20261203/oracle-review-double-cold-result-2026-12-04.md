@@ -280,3 +280,56 @@ a different prompt; not the sharpest datum, not a per-prefill replicate) and **D
 :258 (the offset is not verdict-neutral; under L6's own +2 rule s5's margin is 0.3538, below 0.48). One
 addition: the n=4 power range in s9 item 1 (s10.5). These three edits only; no measurement changes are
 required and none are permitted.
+
+## 11. Final sign-off (report revision 37b8e31718, 303 lines)
+
+Scope: exactly the three changes my s10 required, plus the R1-R9 integrity check. Documents only; no
+GPU, no boot, nothing on :8009, no process or live n=4 artifact touched. I did not edit the report.
+
+`git diff 939cdaedfc 37b8e31718` on the report is +31/-18 and contains nothing else: the header
+attribution line, the D1 restatement, the D2 table plus the L6 rewrite, the n=4 power paragraph, and
+the STATUS line.
+
+| required | verdict |
+|---|---|
+| D1 (s10.3) - wrap is a different prompt | **met.** :96-105 now states position 120448 of 120449 tokens against 119918 of 119919, names the 530 tokens of different input, and says the eight wrap-vs-cold pairs are not per-prefill replicates and are not counted as evidence of state movement |
+| D2 (s10.4) - offset is verdict-relevant | **met.** :212-223 gives the both-alignment table (s4 0.7748/0.5579, s5 2.3952/**0.3538**, s8 0.6898/0.7325), and L6 :271 now says the offset **is** verdict-relevant for the near-tie check. The report asserts neither margin-driven nor margin-independent |
+| n=4 power (s10.5) | **met.** :279 gives 0.98*s half-width, n >= 9604*s^2, 9-47 legs per arm, 3-7% half-width, and "not decisive for the +2% bar". I recomputed it: s=3% gives 8.6 legs and 2.94%, s=7% gives 47.1 legs and 6.86% - the quoted range is right |
+
+R1-R9 are intact in the revision: no "unsatisfiable", "same axis", "no longer needed" or "2-draw"
+remains; sum(p^2) = 28/64 = 0.4375 at :238; the 40988 accounting at :56 and L3 :268; "load and fill"
+at :175-176; the AD0/LG split at :108-112; identical chunk shapes at :134; the fix path upstream of
+the router's input at :257 and :280; STRATA_PREFILL_MMQ scoped to the FP16 path at :5 and :35;
+ROUTE_STATS=1 and the five env-leak vars at :36-37 and L4 :269.
+
+The eight-send table is byte-identical to the prior revision (diff over the table block is empty, 12
+lines), so no measurement, sha, wall or counter moved.
+
+R10 stays withdrawn. All six 12-03 n=2 legs are recoverable from 7fcf722a4a, verified leg by leg:
+B0-L1 0ea5d1a6, B0-L2 317b5816, F1-L1 2c7ecaac, F1-L2 8f725dce, F2-L1 d02d3f77, F2-L2 2c7ecaac.
+
+### Remaining limits, exactly as they stand
+
+1. **Existence proof, not a rate.** 3 of 8 cold sends diverge, Wilson 95% 13.7%-69.4% (L2). The
+   finding is that the source acts per prefill; the frequency is rough.
+2. **One boot, one arm.** Measured on F2 (static placement) with `--prompt-cache 0`; B0's adaptive
+   tier is not measured here (L1), and the gate legs run without `--prompt-cache 0`.
+3. **The dump alignment is unresolved** (L6, s9 item 3). The three split margins are 0.77/2.40/0.69
+   at the block index and 0.56/0.35/0.73 at the L6-correct index; whether the splits are margin-driven
+   is therefore **not determined**. Only the rounds (20/8/29) and the split are asserted.
+4. **The wrap is not evidence of per-prefill movement.** It is a different prompt (530 extra tokens).
+5. **Page-cache warmth is uncontrolled** across the eight sends (L4). It is a per-prefill variable, so
+   it cannot move the verdict to the second row, but it is an unpinned input.
+6. **`STRATA_ROUTE_STATS=1` was set in this boot and the DIV boots and not in the six gate legs** - an
+   extra per-window GPU kernel. This boot is therefore not env-identical to the gate legs (:36).
+7. **Helper-internal state between requests is unmeasured** (L3). Helper-request variability is
+   excluded (40988 windows, zero timeouts, zero fallbacks); per-request helper internals are not.
+8. **Walls are not the comparable metric** (L5). No tps claim is made anywhere in this report.
+9. **The logits dump is not in git** (L8). I re-opened it for s10 and it reproduces the analysis's
+   per-send record counts exactly, but the artifact lives on /home only.
+10. **n=4 does not make the +2% gate decidable**: 9-47 legs per arm are needed at this box's spread.
+
+**APPROVE.** The measurement stands as described and the three required edits are correctly applied
+with no change to any number. The verdict that the source acts per prefill, and that the second row of
+the outcome table is excluded on load and fill, is approved. Limits 1-10 above are the exact scope of
+what this report may be cited for.
