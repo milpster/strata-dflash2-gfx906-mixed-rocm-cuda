@@ -158,3 +158,125 @@ claims rest on the per-record shas printed in DC-DC1-analysis.txt (L8 already sa
 counterpart is text-only. Whether the pre-router activation is the true upstream variable is a
 hypothesis from identical chunk shapes plus router determinism, not a measurement - it is what s9
 should ask for next, not what this report may claim.
+
+## 10. Amendment - re-review of the revised report (939cdaedfc, 290 lines)
+
+Re-read the revised double-cold-result-2026-12-04.md against R1-R10 and re-verified the claims the
+revision newly asserts. Read-only: no GPU, no boot, nothing on :8009, no process touched. I also
+re-opened the 5.0 GB dump this time, so the L8 uncertainty in s9 above is now discharged for the
+numbers below.
+
+### 10.1 R10 is withdrawn - it was my error
+
+My R10 said the 12-03 B0-L2 sha 317b5816 was "no longer reproducible". That is wrong; it is intact in
+frozen commit 7fcf722a4a.
+
+| artifact | frozen 7fcf722a4a | working tree now |
+|---|---|---|
+| records/gate/B0-L2/B0-L2-tg120k.json | 317b5816 | ee4cebc0 (12-04 n=4) |
+| records/gate/F1-L1/F1-L1-tg120k.json | 2c7ecaac | a949bae8 (12-04 n=4) |
+| records/gate/F1-L2/F1-L2-tg120k.json | 8f725dce | 4d057a8e (12-04 n=4) |
+| records/gate/F2-L1, F2-L2 | d02d3f77, 2c7ecaac | unchanged |
+
+`git show 7fcf722a4a:.../records/gate/B0-L2/B0-L2-tg120k.json` returns 317b5816 directly; the same
+sha appears at logs/gate-legs-run.log:108 and logs/gate-summary.txt:12 of that commit. The 12-03
+records are recoverable, not lost. I verified the report's s9 collision counts independently: 16
+modified tracked files, **0 deletions**, split 1/5/5/5 across B0-L1 / B0-L2 / F1-L1 / F1-L2, with
+B0-L3 and B0-L4 absent from HEAD. That block (:270-281) is accurate and better than my R10 was. Drop
+R10.
+
+Scope note, so the parent's figure is not double-counted: I confirmed the six leg record sets (30
+tracked files) and the leg logs (48) in 7fcf722a4a, and 46 modified tracked files across the whole
+window directory in the working tree. The "57 tracked artifacts" total is the parent's accounting; I
+did not reproduce that exact number and do not dispute it, since my per-subtree counts differ only in
+scope.
+
+### 10.2 R1-R9 are applied
+
+Checked one by one, no leftovers: "unsatisfiable", "same axis", "no longer needed" and "2-draw" are
+gone; s7 item 3 carries sum(p^2) = 28/64 = 0.4375 (:224-226); L3 carries the
+40988 = 4996x5 + 4105 + 4856 + 5600 + wrap 1447 accounting with timeouts=0 fallbacks=0 (:255); "no
+fixed pre-request state" is narrowed to load and fill (:170-174); the DIV control is split into AD0
+(8/8 identical 8b2eb9b4) and LG (10 dumps) (:102-107); chunk shapes are promoted into s4 (:129-133);
+the fix path moves upstream of the router's input (:238-247); MMQ is scoped to the FP16 path (:4-6,
+:34) and both configs do carry STRATA_PREFILL_MMQ=0 (checked); ROUTE_STATS=1 and the five env-leak
+vars are recorded (:35-36, :256).
+
+Caution, not a defect: the engine still labels the group-split counters `MMQ groups gate/up ...` when
+MMQ is off (logs/DC-DC1-engine.log: "prefill timing: chunk 1 gpu=0 MMQ groups gate/up 10239"). The
+report's rename to "expert-group split counters" is correct and should be kept; the label is stale in
+the engine, not wrong in the report.
+
+### 10.3 Remaining defect D1 - the wrap comparison is between two different prompts (:95-100)
+
+The revision promotes the wrap to "**the sharpest single datum in the window**". It is not a
+per-prefill comparison. From the dump, segmented the way the analysis does (group sizes
+167,167,167,180,164,167,167,187 = 1366 records, reproducing the analysis exactly):
+
+| dump | send | position | T | argmax | margin |
+|---|---|---|---|---|---|
+| .0 | s1 cold first window | 119918 | 1 | 760 | 5.8006 |
+| .4 | s4 **wrap** first window | **120448** | 1 | **40** | 0.5813 |
+
+The cold prompt is 119919 tokens (positions 0..119918); the wrap prompt is 120449 tokens (positions
+0..120448). The wrap prompt is the cold prompt plus 513 generated tokens plus 17 wrap-instruction
+tokens - 530 tokens of different input. The two "first windows" are the last positions of two
+different prompts, so an argmax difference between them is the expected consequence of different
+input, not evidence that per-prefill state moved.
+
+Required: drop the claim, or restate it as "the wrap's first window sits at position 120448 of a
+120449-token prompt, so it is not comparable to a cold first window at 119918 of 119919 tokens; it
+measures a different prompt". The eight wrap-vs-cold pairs must not be counted as per-prefill
+replicates, and "shows how far the per-prefill state can move" must go. This does not weaken the
+verdict - the divergence rests on shas and counters - but it must not stand as the strongest datum.
+
+### 10.4 Remaining defect D2 - L6's own offset does change the above/below-0.48 verdict (:203-210, L6 :258)
+
+The report asserts the offset "shifts which record is read, not whether the printed margin clears
+0.48". Tested against the dump, using the report's own L6 rule (generation round k = record k+2),
+that is false for one of the three sends:
+
+| send | split round | G4 block g[k] (as printed) | L6-correct g[k+2] |
+|---|---|---|---|
+| s4 | 20 | 0.7748 above | 0.5579 above |
+| s5 | 8 | 2.3952 above | **0.3538 BELOW 0.48** |
+| s8 | 29 | 0.6898 above | 0.7325 above |
+
+I reproduced the block's printed values exactly (g[20] 0.7748, g[8] 2.3952, g[29] 0.6898), so the
+mapping g[round] = block index is confirmed, and applying L6's own +2 shifts s5's margin from 2.3952
+to 0.3538 - under the ceiling. The sentence "the offset ... [does not change] whether the printed
+margin clears 0.48" is therefore falsified by the dump at the alignment the report itself declares
+correct.
+
+Required: delete the verdict-neutral claim. State the margins at both alignments and the consequence:
+"at the block's index all three clear 0.48 (0.77/2.40/0.69); at the L6-correct index s5's is 0.3538,
+below the ceiling. The alignment is the open item in s9 item 3, so the report does not claim the
+split is margin-driven - nor margin-independent". The decode-level observation that survives
+unchanged is the one that matters: the first committed-id split lands at rounds 20/8/29 and recurs
+across sends.
+
+Uncertainty: which alignment is physically right is exactly s9 item 3, so I do not pick one. What is
+certain is that the report's neutrality claim cannot hold while L6 and the s6 conclusion coexist.
+
+### 10.5 Note on s9 item 1 - what n=4 can and cannot buy
+
+The revision correctly refuses to claim n=4 makes the gate decidable (:266). Put the number on it.
+With per-leg SD s on tps, a 4-leg arm mean has 95% half-width 1.96·s/2 = 0.98·s, and detecting a 2%
+difference needs n >= 9604·s^2 legs per arm. On this box the per-leg spread on byte-identical work was
+6.8-13.7% (s9 above), i.e. s ~ 3-7%: n=4 then gives a half-width of roughly 3-7%, and 9-47 legs per
+arm would be needed for a 2% bar. n=4 doubles n but leaves the bar an order of magnitude away.
+Recommend s9 item 1 carry that range, so the operator does not expect n=4 to settle the +2% clause.
+
+### 10.6 Amendment verdict
+
+**APPROVE-WITH-CHANGES (final).** The measurement is approved and the verdict stands: one boot, eight
+true cold prefills of one prompt, four replies, counter grouping equal to the sha grouping on all 28
+pairs, chunk shapes identical throughout; the first row of the outcome table is correctly selected and
+the second correctly excluded on load and fill. R1-R9 are applied; R10 is withdrawn as my error - the
+12-03 records are recoverable from 7fcf722a4a.
+
+Two concrete defects remain, both textual and both outside the verdict: **D1** at :95-100 (the wrap is
+a different prompt; not the sharpest datum, not a per-prefill replicate) and **D2** at :203-210 and L6
+:258 (the offset is not verdict-neutral; under L6's own +2 rule s5's margin is 0.3538, below 0.48). One
+addition: the n=4 power range in s9 item 1 (s10.5). These three edits only; no measurement changes are
+required and none are permitted.
