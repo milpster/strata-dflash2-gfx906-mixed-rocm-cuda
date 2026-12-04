@@ -698,6 +698,10 @@ bool Gemm::init_external(void* stream, uint16_t* scratch, int64_t scratch_elems,
         std::fprintf(stderr, "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with "
                              "atomics disallowed (%s)\n",
                      s == CUBLAS_STATUS_SUCCESS ? "the pin took" : "the pin FAILED, the library default stands");
+    } else if (am != nullptr) {
+        // Set but not the expected value (a typo, or =1): say so, or a whole window is disarmed invisibly.
+        // UNSET stays silent - the default path writes nothing.
+        std::fprintf(stderr, "strata prefill gemm: STRATA_PREFILL_ATOMICS='%s' is not 'not_allowed': the pin is OFF\n", am);
     }
 #endif
     scratch_ = scratch;
