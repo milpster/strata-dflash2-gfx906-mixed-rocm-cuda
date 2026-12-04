@@ -205,3 +205,23 @@ Configure per MACHINE FACTS: PATH=/opt/rocm-6.1.0/bin:$PATH cmake -S . -B build-
 -DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++ -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0
 (plus the DFLASH2 pair for the serve/layer-split runtime this box runs).
 
+
+## THE PROD SERVE-TRACE LANE COMPLETED + PARENT-VERIFIED (2026-12-04, ~14:2x)
+
+The prod lane (llamacpp/swift-1.5, the one prod-riding lane) finished its serve/-layer trace
+(46 lines, steps 1-4). ALL FINAL CITATIONS PARENT-VERIFIED:
+- STEP 3 (the remaining one): SOLO MODE SERIALIZES REQUESTS AT THE ENGINE PIPE - the ctl mutex
+  (serve/server.py:1471, threading.Lock, one admission or solo request at a time), _take_control
+  (:2188), FIFO default with an optional short-first admit (_admit_next :2313); OVERLAP EXISTS
+  ONLY IN --batch/--multi MODES (:2851-2862). VERIFIED.
+- TEMPERATURE=0 IS NOT FORWARDED (the engine is greedy); the seed is forwarded only when a client
+  passes an int > 0 (:1791-1793); uuids/timestamps never enter engine stdin; rid only in
+  multi/batch. VERIFIED at :1789-1794.
+- The bench vocabulary confirmed: analyze_withinboot.py:83-88 (COUNTER_RE) + :97 (FIELDS) -
+  groups_gu/ngx_gu are the BENCH ANALYZER names over engine stderr lines. VERIFIED.
+VERDICT: SERVE/ IS EXONERATED as the wobble source - for sequential temp-0 identical sends,
+serve/ writes byte-identical GEN lines; the nondeterminism is IN THE ENGINE (consistent with the
+recon: the per-expert FP16 GEMM path). The serve-side and engine-side lanes now AGREE END TO END:
+emission (engine stderr) -> tee (serve/server.py:1271,1303) -> naming (bench analyzer).
+The prod lane session is DONE; prod continues occupied by the next main-work lane.
+
