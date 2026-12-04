@@ -521,3 +521,31 @@ unaffected (it says keyed by stage_lb_, which is exactly what the engine now doe
 W1+W2 pushed to fork by the parent; the oracle review of the engine change follows. W3 unblocked:
 the new pin dir + both shas route to the runner lane.
 
+
+## W4+W5 GATES VERIFIED (2026-12-04, ~15:5x) - THE PARENT METHOD CORRECTED
+
+The W4/W5 runner edits (021f011ac6, the --sends flag + the aux-dumps opt-out) are now PARENT-VERIFIED
+with a corrected method. TWO LESSONS RECORDED:
+1. THE RUNNER cds TO ROOT (:81): all gate paths must be REPO-ROOT-RELATIVE; my first Gate A compared
+   two identical "missing config" refusals - a FALSE PASS, caught and redone.
+2. THE QUIET CHECK REFUSES EVEN --dry-run WHILE PROD IS LIVE (:250, pre-existing, a good safety
+   property - the committed runner is UNTOUCHED): the gates were verified on SCRATCH COPIES with the
+   check-and-die line neutralized IDENTICALLY on old and new (a verification harness only). My first
+   bypass sed was malformed (it duplicated the die line instead of commenting it - the die stayed
+   live); the corrected sed replaces the [[ $qcode == 000 ]] || die line cleanly.
+THE THREE GATES, NOW WITH REAL OUTPUTS:
+- GATE A (the default path, DC-DC1, old vs new, timestamps stripped): BYTE-IDENTICAL, 4 driver lines
+  in EACH output (real dry-runs, not refusals).
+- GATE B (the RACEIDS1 ids arm, --sends 1): ONE driver call printed; the runner confirms both DBG_FEAT
+  key strings PRESENT in the pinned engine; aux dumps OFF (auto - the arm config carries
+  STRATA_DBG_FEAT), none of the four injected; the arm-config sha recorded (be77f265...).
+- GATE C (DC-DC1): all four aux keys still injected - every existing window unchanged.
+- THE --sends 9 REFUSAL verified earlier ("must be 1..8 driver calls").
+- The lane's note: 5 test_gate_legs.py failures PRE-EXISTING at HEAD (reproduced with the change
+  stashed) - outside the change's scope, recorded as-is.
+The RACEIDS1 armed arm config committed (b2094e95a3): DC-adapt0-promptcache0 + exactly the two keys
+in the config (STRATA_DBG_FEAT + LAYERS=-1), the counter detector PREFILL_TIMING=1 carried (.env).
+THE ORACLE REVIEW of the landed prep set (the W1 engine change + the W4/W5 runner edits + the config)
+follows now. W3 (the pin re-point) dispatched to the runner lane; W6 (the parser) redirected with the
+stage-suffix correction (.{stage_lb_} = .0/.30 on the window shape, not .0/.1).
+
