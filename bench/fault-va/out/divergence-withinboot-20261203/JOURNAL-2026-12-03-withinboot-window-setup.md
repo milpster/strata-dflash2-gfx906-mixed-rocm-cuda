@@ -815,7 +815,7 @@ Twelve boots, twelve legs (B0/F1/F2 x L1-L4, fresh keys), all rc=0, 01:54-03:14 
 pin 28c31860, template 1367e0c0, greedy temp 0, tg120k ctx 663838, :8009. Prod stopped ~01:52
 -> restored + verified 05:43 (health 200, engine 6e2b48f4, real completion ok). Confounds:
 quiet box, sequential boots; swap residue notably LOWER than the 12-03 gate window
-(4062-4300 MiB vs 7100-7169 - a boot-state difference between the two windows); a prod-down gap
+(4062-4300 MiB vs 7112-7285 - a boot-state difference between the two windows; ERRATUM 2026-12-04: the earlier 7100-7169 was wrong, the ledger's 12-03 values are 7169/7125/7119/7115/7112/7285); a prod-down gap
 03:14-05:43 (the runner exited at 03:14; the parent's session gap delayed the restore - named);
 the runner's own say line still reads "six boots, six legs" (a stale cosmetic string in
 gate_legs.sh; the actual run was 12/12 and the ledger proves it).
