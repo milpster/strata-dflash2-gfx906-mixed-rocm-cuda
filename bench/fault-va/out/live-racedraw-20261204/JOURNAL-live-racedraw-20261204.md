@@ -898,3 +898,30 @@ residual - the parser must be RIGHT before the window, which is why F4 gets fixe
 accepted. OVERALL: APPROVE-WITH-CHANGES - one cheap repair from closing the prep set end to
 end.
 
+
+## THE POST-REBOOT BRING-UP (2026-12-04, ~19:0x) - PROD RESTORED ON THE CHAMPION, VERIFIED
+
+The operator ordered prod back on the latest champion after a box reboot. WHAT HAPPENED:
+- THE FIRST BOOT CRASH-LOOPED (13 generations in ~4 min, server.py FileNotFoundError on
+  'prod-config-champion-20261201-ports.json'). ROOT CAUSE (parent-diagnosed from the gen logs):
+  I passed STRATA_PROD_CONFIG as a RELATIVE path (copied from the champion record's env pattern);
+  the supervisor starts server.py in the CONFIG's cwd (/mnt/srcds/Strata/v0215 per the config's
+  "cwd" key, pair_supervisor.py:291-295), so the relative read failed. LESSON: the champion
+  record's env block shows the variable NAMES - the launcher's own DEFAULTS already carry the
+  2026-12-03 operator-order champion (BIN + CONFIG absolute); pass the bare invocation unless
+  a real override is needed, and any STRATA_PROD_CONFIG override must be ABSOLUTE.
+- THE LOOP WAS STOPPED CLEANLY (stop-prod.sh, its own invocation: supervisor TERM'd, 0 prod
+  processes, :8009 health 000 twice).
+- THE SECOND BOOT: THE BARE CHAMPION INVOCATION (only STRATA_PROD_HELPER_FILL_MIB=7500 as in
+  the champion boot line). HEALTH 200 AT 70 s. IDENTITY VERIFIED: /proc/<pid>/exe sha
+  6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c EXACT (the Dec-1
+  upstream-ports champion, engine pid 242106); the helper fill matches the champion record
+  EXACTLY (fill preflight free 7569 of 7842 MiB, budget 7553.2; filled 3934 slots = 7.32 GiB;
+  fill stopped: fill-mib, free 67 MiB); both sockets listening.
+- A REAL COMPLETION PROBE PASSED (not a health check): HTTP 200, 59 prompt tokens read in
+  1189 ms, 8 tokens predicted, the reply carried in reasoning_content with finish_reason
+  length at max_tokens 16 (the reasoning effort high per the champion config). Prod is fit for
+  a swift lane.
+THE F4 LANE (dispatched pre-reboot, rides prod) presumed dead mid-flight - its state is
+checked and the remainder re-dispatched if needed (its work is banked by incremental commits).
+
