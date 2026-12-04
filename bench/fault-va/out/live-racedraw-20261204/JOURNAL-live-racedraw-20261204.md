@@ -1226,3 +1226,52 @@ CONSEQUENCES:
   after the harness fix + the oracle review the window can run on the EXISTING pin (c10130e5
   engine + 2204741d helper - no rebuild, no re-pin; the arm is correct end to end).
 
+
+## THE HARNESS/PARAMETER CORRECTION CYCLE CLOSED (2026-12-04) - THE ORACLE APPROVED; ALL SIX
+COMMITS PUSHED; THE 8-SEND WINDOW AWAITS THE OPERATOR'S FRESH PROD-DOWN AUTHORIZATION
+
+THE TWO-ROUND LANE (the same fixer session throughout):
+- ROUND 1: 15a7d9c249 (the --topk help names the K source + the additive load_reply_shas
+  meta.json walk with dedupe), 87372c6d43 (both runbook gates gain --topk 10 with the
+  engine-truth erratum), 05fbc857e1 (the docs K definitions + the fixture-gap caveat).
+- THE ORACLE ROUND 1: APPROVE-WITH-CHANGES - F1 MEDIUM (argparse usage errors exited 2 =
+  the TORN rc, the same false-TORN class one level up; a typo'd runbook line would burn a
+  window), RULING 1 (the --topk default changes to 10; the fixtures' documented invocations
+  gain --topk 16), RULING 2 (the generator parameterized + a closed-loop-breaker case), the
+  four flagged extras accepted.
+- ROUND 2: c9049804df (the Parser error() -> EXIT_USAGE 4 subclass + --topk <= 0 rejected +
+  default 16 -> 10 + the F2 dedupe/ordering docstring note + the F3 corrupt-header --topk
+  hint), ba75c71594 (build_stage/last_record_size k parameter, default 16 = committed fixture
+  bytes identical + case_kmismatch), 98e7edf30d (the erratum amendments to post-change truth,
+  the original erratum text kept under ERRATUM AMENDED).
+- THE PARENT verified both rounds independently: the real dump at the new default rc=0
+  (topk=10, 480/288 CHAIN OK, 2 reply shas both ebbe2bfc identical), the usage-exit class
+  (--bogus-flag / --topk abc / --topk 0 all rc=4), case_kmismatch both directions (@16 rc=2
+  TORN, @10 rc=0 - the TORN comes from the flag, not the bytes), regeneration byte-identity
+  (git status empty), the arm config be77f265 unchanged.
+- THE ORACLE FINAL ROUND re-ran every claim independently (incl. the runbook invocation
+  verbatim, --topk -3, the missing-positional case, the clean-copy generator regeneration,
+  and a grep proving no automation invokes the parser without --topk): APPROVED. ALL SIX
+  COMMITS PUSHED (fork 9f68591ce1 -> 98e7edf30d).
+
+THE ORACLE'S RESIDUAL FINDINGS (NONE GATING, recorded for follow-up):
+- R1 LOW, PRE-EXISTING: a nonexistent dump path raises FileNotFoundError -> rc=1 with a
+  traceback (discover_stage_files), outside the documented 0/2/3/4 set; the 9f68591ce1
+  version behaves identically so nothing regressed; the 3-line follow-up = narrow the
+  docstring or wrap discover_stage_files in except OSError -> UsageError.
+- R2 INFO: Parser.error prints no RESULT line (stderr carries 'usage error, exit 4 - NOT a
+  torn dump', so the reading stays distinct). Cosmetic.
+- R3 INFO: at the new default 10 the fixture suite without flags flips every case except
+  case_kmismatch to rc=2 - fail-loud, the generator docstring's invocation table is the
+  guard, no automation affected.
+
+THE STANDING CAUTION (the oracle's): the fixtures are the only venue that exercises stride,
+F4 and the K mismatch; the 1-send rehearsal proves nothing about any of them - the 8-send
+window is where the real dump meets the corrected gate.
+
+THE 8-SEND IDS WINDOW: CLEAR TO RUN on the EXISTING pin (engine c10130e5, helper 2204741d -
+no rebuild, no re-pin; the dump arm correct end to end). The window procedure is the
+runbook's (stop prod -> verify the pin -> the 8-send legs -> the parse gate, now correct at
+the default 10 -> restore prod -> the failure path on any gate failure). IT RUNS ONLY ON
+THE OPERATOR'S FRESH PROD-DOWN AUTHORIZATION - the parent asks, never assumes.
+
