@@ -301,3 +301,48 @@ The design lane repaired candidate-fix-design-2026-12-04.md per the 13 oracle fi
   (the oracle had approved those).
 The repaired doc is committed 5814b28dc3 and PUSHED by the parent; ORACLE ROUND 2 dispatched.
 
+
+## THE ORACLE ROUND 2: APPROVE-WITH-CHANGES - 6 NEW FINDINGS ROUTED (2026-12-04, ~15:0x)
+
+The oracle re-reviewed the repaired design (5814b28dc3) and VERIFIED ALL 13 ROUND-1 FINDINGS
+APPLIED - the repaired citations checked (the blocker :128-156, the decision table :208-209, the
+8-send arithmetic, the harness gap, the arm-config keys, the confound, the whole-prompt scope,
+the forwarding closure, the BF16X2 fix, the tuner wording, the ROUTE_STATS/logits facts) - and
+FORMALLY ACCEPTED the finding-12 correction (its own round-1 citation was wrong; select_prompt_rows
+is at src/core/expert_helper_socket.cpp:214). Section 1's code chain byte-for-byte unchanged; the
+experiment order, R1-R3, and the sign-off line unchanged; the operator constraints all hold.
+The oracle also RULED THE CORE ARGUMENTS SOUND: the default-byte-identical argument HOLDS (the
+change sits inside the block gated at prefill.cpp:5024, which the default boot never enters);
+the 41.7-min figure is a fair, slightly conservative basis (measured end-to-end at
+window-progress.tsv:35->:46, including a 526s anomalous send).
+
+6 NEW FINDINGS IN THE NEW MATERIAL (all load-bearing claims PARENT-VERIFIED):
+1. MEDIUM-HIGH: option (b) is a REBUILD and the rebuilt binary CANNOT BOOT THROUGH THE NAMED
+   HARNESS - run_withinboot_repeat.sh:71-73 hardcodes PIN=castagna-ab-pin-20261203-fix1 and
+   WANT_SHA=28c31860...79db4, :205-208 dies on any other engine sha; diag_boot.sh asserts the
+   same. VERIFIED. The doc must state: (b) produces a NEW PIN SHA; PIN and WANT_SHA must be
+   re-pointed (a missing harness edit); the ids window then runs a DIFFERENT ENGINE from DC-DC1 -
+   its counters/shas comparable only WITHIN that boot, not against DC; :445 must be qualified.
+2. MEDIUM: the naive suffix DOES NOT WORK - the FILE is a function-static (prefill.cpp:5025,
+   initialized once by whichever stage thread wins); appending the suffix still yields ONE file
+   with the first stage's name. DUMP_R works because its fopen is PER-CALL (:7311 - VERIFIED).
+   The fix must replace the static with per-stage storage (a member or a map keyed by stage_lb_);
+   the 1-send rehearsal is the gate that catches a naive suffix. posl[64] (:5034) may stay static
+   (layers are disjoint per stage; l is the global index).
+3. MEDIUM: the rehearsal ordering read literally is self-defeating - run BEFORE the rebuild,
+   (c) cannot gate the fix, it only re-demonstrates the blocker. The order must be explicit:
+   BUILD -> 1-send rehearsal ON THE REBUILT BINARY (parseability + the pos chain) -> the 8-send
+   window; (c)-before-(b) is the NEGATIVE CONTROL that proves the blocker exists.
+4. LOW-MEDIUM: option letters collide (section 5's S-stage options a/b/c vs section 2's
+   experiment arms a/b/c) - rename one set (S1/S2/S3).
+5. LOW: Gemm::init is NOT test-only - src/qwen35/q36_engine.cu:1410 uses it as the Qwen3.6
+   engine's PROMPT GEMM HANDLE (production code; VERIFIED at the pin). Leaving it unpinned is
+   still right for this box (the served family takes init_external) but the doc must correct the
+   label and name the q36 prompt path as knowingly atomics-allowed/out of scope.
+6. LOW: the dump hook never fflushes/fcloses (VERIFIED: 0 hits in the region) - the final
+   buffered record can be lost on diag_stop; the rebuild is the natural place to add a flush and
+   the parser must tolerate a truncated tail; two dangling section refs (:149, :208).
+REPAIRS round 2 go to the SAME design lane; oracle round 3 after. The prod window-package lane
+receives the package-affecting deltas (the new pin sha + harness re-point + the within-boot
+comparability caveat; the build->rehearsal->window ordering).
+
