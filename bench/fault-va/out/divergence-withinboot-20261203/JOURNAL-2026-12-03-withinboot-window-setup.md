@@ -906,3 +906,30 @@ is omitted from the archive AND unmentioned in its README - a completeness gap t
 named. The dump exists outside the repo; it was not destroyed. The six uncommitted n=2 boot
 sidecars remain permanently lost (never committed - stated correctly in the README).
 
+
+## THE GUARD-HARDENING LANDED (a998095883, pushed; the confirm round in flight)
+
+The oracle's three required-before-reuse changes + the README fix applied by the SAME fixer
+session, parent-verified and pushed (fork tip a998095883):
+(1) live_runners names the three real writers (sep_clk_sampler.py, sep-trial-launcher.sh,
+ab9_driver.py) + a /proc fd scan with write intent - the fd target resolves inside the window
+BEFORE any fdinfo read (cheap: no blind fdinfo reads); read-only fds never block; stops at
+first match. Catches the setsid-detached engine the argv scan cannot see.
+(2) the allow-list is bound under the archive's own VERIFIED.json window - a second valid
+archive of an idle window refuses at exit 2 before any git restore.
+(3) VERIFIED.json n2_commit cross-checked against --n2-commit (exit 2 on disagreement; an
+explicit "not possible" line when the archive records none).
+(4) the archive-time README template states the ~5 GB /home dump is NOT archived and the six
+n=2 sidecars are permanently lost; the PINNED COMMITTED ARCHIVE untouched by the commit
+(verified: zero archive paths in its diff).
+Parent verification: scope exactly the two files (+324/-9); MY OWN run of the test suite
+ALL PASS (116 checks); py_compile clean; the fork tip matches local HEAD.
+A confirm round is in flight in the same oracle session that prescribed the changes; its
+wake closes (or routes back through the fixer) the archive-script lineage.
+
+RESTORE-NUANCE recorded: the n=2 restore committed NOTHING - correctly: the 57 n=2
+originals were already the committed content at HEAD (the n=4 L1/L2 overwrite lived only in
+the working tree), so the git restore returned the tree TO HEAD; the e56dbf5d4a journal
+commit is the restore's only commit. Prod supervised throughout (6e2b48f4, health 200,
+06:17).
+
