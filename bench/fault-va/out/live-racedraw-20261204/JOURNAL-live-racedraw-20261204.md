@@ -115,3 +115,32 @@ fit; the STRATA_HIP_PROMPT_F16=0 8-send re-run remains its discriminator. The re
 CLOSED; the design lane (drafting the discriminating sequence + the fix designs) and the prod
 serve-trace lane remain in flight.
 
+
+## THE CANDIDATE-FIX DESIGN DELIVERED + PARENT-VERIFIED (2026-12-04, ~14:1x)
+
+The design lane (remote fixer) delivered candidate-fix-design-2026-12-04.md (358 lines, commit
+02fdad2c5d on this branch, not pushed until now). Its three corrections to the recon brief are
+ALL PARENT-VERIFIED:
+1. THE SHIM TAKES THE #else BRANCH: hipBLAS 2.1 -> cublasGemmEx maps to hipblasGemmEx
+   (include/strata/hip_compat/cublas_v2.h:40-56 at the pin - VERIFIED: the #else block maps
+   cublasGemmEx -> hipblasGemmEx, CUBLAS_GEMM_DEFAULT -> HIPBLAS_GEMM_DEFAULT).
+2. ATOMICS ARE ALLOWED BY DEFAULT ON THE ROCBLAS BACKEND: the ROCm 6.1.0 header says it
+   outright - /opt/rocm-6.1.0/include/hipblas/hipblas.h:583 "Not allowing atomic operations
+   may generally improve determinism and repeatability of results at a cost of performance";
+   :584 "By default, the rocBLAS backend WILL ALLOW atomic operations while the cuBLAS backend
+   will disallow"; enum :588-589 (HIPBLAS_ATOMICS_NOT_ALLOWED=0, HIPBLAS_ATOMICS_ALLOWED=1);
+   the setter takes hipblasAtomicsMode_t (:848). VERIFIED.
+3. THE FIX CALL IS hipblasSetAtomicsMode, NOT rocblas_set_atomics_mode: the rocBLAS one is
+   deprecated and the tree builds -Werror (CMakeLists.txt:422-426 at the pin - VERIFIED), so
+   the deprecated call would fail the build. hipblasSetAtomicsMode(handle,
+   HIPBLAS_ATOMICS_NOT_ALLOWED) at the handle-creation site gemm.cu:676 (cublasCreate ->
+   hipblasCreate - VERIFIED) is the candidate-1 fix.
+4. THE TUNING TABLE IS NOT IN THE PINNED BINARY: strings -> 0 hits STRATA_ROCBLAS_TUNING
+   (built without STRATA_ROCBLAS_AVAILABLE - VERIFIED); STRATA_DBG_FEAT present (2 hits) so
+   the ids-dump discriminator IS available in the pinned binary, no rebuild.
+5. CANDIDATE 1'S PRECONDITION HOLDS IN THE DC EVIDENCE: configs/DC-DC1.json has
+   STRATA_HIP_PROMPT_F16=1 - the f16_inplace path DID run in DC-DC1 (VERIFIED).
+The design's recommended first window: the STRATA_DBG_FEAT ids dump (4 sends, env-only
+diagnostic boot on the pinned binary, ~26 prod-down min) - localizes the first differing
+layer and splits all three candidates in ONE window.
+
