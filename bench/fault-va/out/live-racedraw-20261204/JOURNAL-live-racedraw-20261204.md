@@ -1275,3 +1275,64 @@ runbook's (stop prod -> verify the pin -> the 8-send legs -> the parse gate, now
 the default 10 -> restore prod -> the failure path on any gate failure). IT RUNS ONLY ON
 THE OPERATOR'S FRESH PROD-DOWN AUTHORIZATION - the parent asks, never assumes.
 
+
+## THE 8-SEND IDS WINDOW RAN AND PRODUCED THE RACE EVIDENCE (2026-12-04, 22:24-23:12,
+OPERATOR-AUTHORIZED GO AT ~22:14)
+
+TIMELINE (the runner exit 0, every step rc=0): prod stopped 22:24:44 (000, stop-prod.sh, 0
+processes); the runner launched 22:24:59 (env -u the four leak vars, key RACEIDS1W, the pin
+c10130e5/2204741d MATCHED); healthy 22:26:39 (~110s); fill 3605 slots/6.71 GiB (budget stop, as
+the rehearsal); DIV1-DIV4 22:26-23:02 (8 COLD sends, walls ~240-245s per body; s8 req1 471s);
+analysis 23:03:02; stop 23:03:28 (QUIET verified); prod restored 23:07 (health 200 at 60s, the
+engine /proc exe sha 6e2b48f4 EXACT, the helper 9d16742d champion + fill 3934 slots/7.32 GiB
+fill-mib EXACT, a real completion probe passed, the sampler re-armed 1518507). PROD DOWN
+22:24-23:07, ~43 min. THE MEMORY beside the speed (the standing directive): max_rss 36512-36970
+MiB, min_avail 12684-13137, swap 325-326, VRAM card2 16077 / card3 15610 / nvidia0 7143 / card4
+399 (constant across the 4 runs).
+
+THE HEADLINE - THE RACE EVIDENCE IS IN:
+- 8 SENDS -> 2 DISTINCT REPLIES: DIVERGENT (the runner's verdict). s1-s7 =
+  ebbe2bfc1dc6302e... identical; s8 (run4/DIV4/req1) = 5d5220c0369bf22f... The 1/8 flip
+  rate matches the measured 1/8-2/8 (the oracle's HIGH '8 sends not 4' vindicated).
+- THE IDS DUMP (the parse gate, topk 10): both stages CHAIN OK; 2160/1296 records = EXACTLY 9
+  groups/layer = the 8 cold sends + s8 req1's wrap-up FULL re-read (the elog: s8 req1 pass 1
+  'generated=0' then the wrap 'total=119919 reused=0 read=119919 generated=489' - the reply's
+  tokens came from the wrap pass; hence wall 471s). rc=3 'clean parse WITH expected-count
+  mismatch(es)' - the 9th group is REAL and explained, NOT a torn chain.
+- THE DIGESTS: every pair among s1-s7 IDENTICAL (all 48 layers x 8 chunks); EVERY pair vs s8
+  first differs at CHUNK 3 LAYER 24 (ids; the weights split from that key on); 240 of 384
+  (layer,chunk) keys identical across all 8 sends, 144 split; EVERY split = {s1..s7}|{s8};
+  the printed leading edge chunk 3 L24-47, chunk 4 L24-47, chunk 5 L24-39+ (64 of 144 printed;
+  the full list in the gate output /tmp/opencode/window8-parse-gate.out).
+- THE REPLY-SHA CORRELATION: the ids-split grouping EXACTLY matches the reply-sha grouping -
+  the divergent routing and the divergent reply are the SAME EVENT.
+- THE ELOG COUNTERS (the runner's primary detector, fresh): s8 vs s1-s7 differs in 12 of 16
+  (chunk,gpu) keys, first at chunk 3 gpu 0: groups_gu 8783->7525, ngx_gu 8783->7525,
+  helper_pairs 222->345; chunk 4 gpu 1 groups 5800->180 - THE GROUP-SPLIT SIGNATURE. The
+  cross-boot baselines (A1-r1/r2, 14 keys) differ as always - cross-boot never comparable.
+- CONFINED TO THE PREFILL: the dump is prefill-only, so the divergence at chunk 3 layer 24
+  PREDATES any decode. THE PER-PREFILL EXPERT GROUP-SPLIT RACE IS CONFIRMED as the temp-0
+  divergence source: within one boot, the same prompt, greedy temp 0, 7 of 8 identical cold
+  prefills and the 8th diverging IN THE ROUTING IDS at chunk 3 layer 24, its reply differing.
+
+EVIDENCE SCOPE - A HARNESS WART FOUND: the window's aux dumps were OFF (the arm config carries
+STRATA_DBG_FEAT; none of the four runner keys injected), so the analysis's FIRST-LOGITS and
+SPEC-TRACE sections silently read the STALE Dec-3 DIV-A1 artifacts (DIV-A1-firstlogits.txt.*,
+DIV-A1-spectrace.txt - hence '10 dumps vs 9 prompt lines', 'UNCERTAIN mapping'). THOSE SECTIONS
+ARE NOT EVIDENCE FOR THIS WINDOW. The fresh evidence: the reply shas, the elog counters, the ids
+dump. Follow-up: the analysis must skip/clear those sections when the aux keys were not injected.
+
+CONFOUNDS: the dump hook's per-record cudaStreamSynchronize present in ALL sends (a positive
+stands, a null weaker); same-boot comparisons only; the box's evening instability (4 reboots
+before 20:23) - uptime_since 20:23:41 UNCHANGED through the window, no reboot inside it; the
+dump 2.0G across 2 files, /home 54G free after.
+
+THE FOLLOW-UPS (recorded, none gating the evidence): (1) THE ORACLE F4 'x 1 sends' REVISIT
+CONDITION FIRED (the 9th group): the parser needs wrap-group semantics (a trailing re-read
+group belongs to a send's wrap pass, not a 9th send) - route with the R1 item to the harness
+fixer session; (2) the stale-aux-read wart above; (3) THE CASTAGNA FIX NOW HAS ITS JUSTIFICATION
+EVIDENCE - its implementation + gfx906 build dispatch to the engine fixer lane (no boots, no
+GPU, nothing on :8009), then the oracle review, then THE VALIDATION WINDOW (temp-0 sha equality
+as the pass signal, the same regime) AWAITS THE OPERATOR'S AUTHORIZATION. The agent promotes
+nothing.
+
