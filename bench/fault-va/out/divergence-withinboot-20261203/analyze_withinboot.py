@@ -38,11 +38,15 @@ of every run directory, and the two trace artifacts the engine writes, and repor
   d. the same request-0 pass-0 comparison against --baseline-run records (cold-vs-cold, s3.3);
   e. the response shas grouped: identical vs divergent, all sends and warm sends separately, AND
      THE RETRY COUNT. A retry is the engine RE-RUNNING a prefill that produced non-finite logits
-     (the elog prints "non-finite logits (#879) in a ... window"): the race firing. ANY retry is a
-     window FAIL on its own, whatever the shas say (oracle ruling 2026-12-04, journal f7bd18d66f).
-     The pass that produced a reply is the LAST pass of its send, never the failed first pass. A
-     retry re-reads the SAME prompt, so it is told apart from a thinking wrap-up read (a different,
-     longer prompt) by comparing the two prompt-line token totals;
+     in a PROMPT window (the elog prints "non-finite logits (#879) in a prompt window"): the race
+     firing. ANY retry is a window FAIL on its own, whatever the shas say (oracle ruling
+     2026-12-04, journal f7bd18d66f). The pass that produced a reply is the LAST pass of its send,
+     never the failed first pass. A retry re-reads the SAME prompt, so it is told apart from a
+     thinking wrap-up read (a different, longer prompt) by comparing the two prompt-line totals;
+     f2. DECODE NON-FINITE, a SEPARATE count, printed ALWAYS. nonfinite_hit is also called from the
+     decode paths (generate.cpp:22111 "decode", :22676 "first decode"), and a decode non-finite is
+     NOT a retry: counting it as one would record a FALSE CAUSE. It still FAILS the window, and the
+     elog line says so, but no prompt-window retry is claimed for it;
   f. the first-logits dumps: the engine writes <path>.<n>, one per first window, so a send with a
      thinking wrap-up produces two. Each dump is listed with its size, and every pair is compared
      by max |delta|, the TOP-5-RESTRICTED max |delta|, argmax agreement, top-5 overlap, and the
@@ -104,10 +108,20 @@ HELPER_RE = re.compile(r"\| helper-held (\d+) pairs")
 PROMPT_RE = re.compile(r"strata serve: prompt (\d+) tokens = (\d+) reused \+ (\d+) read")
 GEN_RE = re.compile(r"(\d+) generated in")
 # THE RETRY MARKER (oracle ruling 2026-12-04, journal f7bd18d66f): the engine prints this when a
-# prefill produced NON-FINITE LOGITS. The request then ends emitting nothing and the engine RE-RUNS
+# PREFILL produced NON-FINITE LOGITS. The request then ends emitting nothing and the engine RE-RUNS
 # the prefill; that retry pass generates the reply. So a marker in a send's window means a retry,
 # and ANY retry is a window FAIL (the race fired) - never mind equal shas.
-RETRY_RE = re.compile(r"non-finite logits \(#879\) in a ")
+#
+# NARROWED TO "prompt window" (oracle follow-up D2): nonfinite_hit is ALSO called from the DECODE
+# paths (generate.cpp:22111 "decode", :22676 "first decode"; the oracle cited :22935/:23510, which
+# are unrelated lines in this tree - the CALL SITES above are the verified ones). A decode
+# non-finite is NOT a retry
+# and must never be given a retry's cause: counting it as one would record a FALSE CAUSE for a real
+# failure. The FAIL direction is unchanged - a decode non-finite still fails the window (see
+# DECODE_NF_RE below) - but the recorded cause is now true.
+RETRY_RE = re.compile(r"non-finite logits \(#879\) in a prompt window")
+# A non-finite in a DECODE window: a window FAIL that is NOT a retry (no re-prefill, no second pass).
+DECODE_NF_RE = re.compile(r"non-finite logits \(#879\) in a (first )?decode window")
 # THE BOOT MARKER: an engine log can span two boots (the 2026-12-04 ids window did: 11 prompt
 # lines total, 9 in boot 2). Prompt lines are counted from the LAST one or the count is wrong.
 BOOT_RE = re.compile(r"engine started")
@@ -334,7 +348,16 @@ def collect(run_dirs, raw: bytes):
                 # to the failed pass 1. ANY retry means the race fired: the window FAILS, equal
                 # shas or not.
                 retries = len(RETRY_RE.findall(seg))
+                # a DECODE non-finite is a window FAIL but NOT a retry: no re-prefill follows it,
+                # so it must never be counted as a retry pass (oracle follow-up D2)
+                decode_nf = len(DECODE_NF_RE.findall(seg))
                 reply_pass = max(len(prompts) - 1, 0)
+                # THE CROSS-CHECK THAT MAKES A WINDOW VALID (oracle follow-up D4): the PARSER
+                # attributes the retry group to the LAST send of the dump (it is positional - it
+                # cannot see which send retried), while THIS analyzer names the send it saw retry
+                # from the driver counters. If the two names DISAGREE, the retry was NOT the
+                # trailing one: it sits MID-FILE, and the window is VOID. Neither tool can detect
+                # a mid-file retry on its own; this name comparison is the detector.
                 sends.append({
                     "n": n,
                     "label": "run%d/%s/req%s" % (ri + 1, rec.get("arm"), q.get("index")),
@@ -350,6 +373,7 @@ def collect(run_dirs, raw: bytes):
                     "cache": parse_cache_events(seg),
                     "cold": cold,
                     "retries": retries,
+                    "decode_nf": decode_nf,
                     "reply_pass": reply_pass,
                 })
     return sends
@@ -1146,9 +1170,37 @@ def main(argv=None) -> int:
         if len(s["prompts"]) >= 2 and s["prompts"][0]["total"] == s["prompts"][-1]["total"]:
             print("       (its request 1 re-reads the same %d-token prompt: a RETRY, not a"
                   " thinking wrap-up read)" % s["prompts"][0]["total"])
-    if retry_sends:
-        print("PASS SIGNAL: FAIL - %d retry pass(es) in this window (any retry fails the window,"
-              " whatever the shas say)" % total_retries)
+    # A DECODE non-finite is a window FAIL that is NOT a retry (oracle follow-up D2): nonfinite_hit
+    # is also called from the decode paths (generate.cpp:22111, :22676), and a decode non-finite has
+    # no re-prefill behind it. Printed ALWAYS so the two causes can never be confused: the FAIL
+    # direction is unchanged, but the recorded cause must be true.
+    total_decode_nf = sum(s["decode_nf"] for s in sends)
+    decode_nf_sends = [s for s in sends if s["decode_nf"]]
+    print("DECODE NON-FINITE %d (not a retry; the window still fails)" % total_decode_nf)
+    for s in decode_nf_sends:
+        print("  s%d %s: %d non-finite decode window(s)"
+              % (s["n"], s["label"], s["decode_nf"]))
+        # A decode non-finite is not ITSELF a retry, but the engine may still re-prefill after it.
+        # Saying "no retry pass" here would be false for exactly the window that has both: record
+        # what the send's prompt lines show instead of asserting the absence.
+        if len(s["prompts"]) >= 2:
+            print("       a re-prefill FOLLOWED it (%d prompt lines, same %d-token prompt): the"
+                  " dump counts that as the retry pass, but its recorded trigger is a DECODE"
+                  " non-finite, not a prompt-window one"
+                  % (len(s["prompts"]), s["prompts"][0]["total"]))
+        else:
+            print("       no re-prefill followed it in this send: a window FAIL with NO retry pass")
+    # CAUSE and PASS are different questions and must never be merged silently: the parser counts a
+    # positional trailing GROUP (a re-prefill, whatever triggered it), while the two counts above
+    # name the CAUSE. A decode non-finite followed by a re-prefill is therefore RETRY COUNT 0 here
+    # and still a trailing retry group there - by design, not a disagreement about the window.
+    if total_decode_nf and any(len(s["prompts"]) >= 2 for s in decode_nf_sends):
+        print("  (the parser's positional retry group counts RE-PREFILLS: this window still shows"
+              " one there. Cause != pass - the window FAILS either way.)")
+    if retry_sends or decode_nf_sends:
+        print("PASS SIGNAL: FAIL - %d prompt-window retry pass(es) + %d decode non-finite(s) in"
+              " this window (any of either fails the window, whatever the shas say)"
+              % (total_retries, total_decode_nf))
     else:
         print("PASS SIGNAL: no retry in this window (a retry would mean a prefill produced"
               " non-finite logits)")
