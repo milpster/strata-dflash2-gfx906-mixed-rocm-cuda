@@ -994,3 +994,37 @@ established client). The lane's flowing generation is itself the real-completion
 The lane banked no new commits before this reboot (its diff remains the +13/-10
 complete_keys threading, uncommitted); the host resumed it in place - no re-dispatch needed.
 
+
+## THE F4 REPAIR PARENT-VERIFIED (2026-12-04, ~20:5x) - THE W6 LANE ROUND 2 CLOSED
+
+The F4 lane delivered (commits e3f2738bc3 + 6bf3dc3440, on the branch, parent-reviewed via
+git show): the parser complete_keys fix (sections 3-4 speak only about (layer,chunk) keys
+where every declared send is present; the incomplete-keys forms print only when a send is
+missing, the old forms kept otherwise) + the case_hole fixture (whole-send loss: send 2 of
+layer 12, both chunks, drop-param in the generator, posl still advances).
+
+PARENT VERIFICATION (all eight runs re-run by the parent, exact commands + exit codes):
+  case_match --sends 2 --chunks 2            rc=0  (old form kept: identical (all 48 x 2))
+  case_diverge --sends 4 --chunks 2 --records records/  rc=0 (first differences correct)
+  case_torn --sends 2 --chunks 2             rc=2  (TORN)
+  case_trunc_tail --sends 2 --chunks 2       rc=0  (the ONE intended delta, see below)
+  case_monotonic --sends 2 --chunks 4        rc=0  (the stride proof, old form kept)
+  case_router --sends 2 --chunks 2 --router-input-elems 8   rc=0
+  case_router --sends 2 --chunks 2 (no flag) rc=4  (USAGE)
+  case_hole --sends 2 --chunks 2             rc=3  (the count MISMATCH + the F4 forms)
+THE HOLE PROOF: 'stage .0: MISMATCH layer 12: 1 sends, expected 2' + '118 records (expected
+120)' + sections 3-4 print 'digest pairs computed: 94 complete keys ... 2 keys incomplete
+(missing a send), excluded from the comparison below' + 'pair s1-s2: identical over 94 of
+96 keys (2 missing a send)' + the grouping line likewise annotated - an incomplete key is
+never read as identical, and the old 'identical (all N)' form never appears.
+THE TRUNC_TAIL INTENDED DELTA (the lane flagged it honestly): its tolerated tail record IS
+a missing key, so the F4 honest count applies - it now prints 'identical over 94 of 96 keys
+(2 missing a send)' (was 'identical (all 48 x 2)'), exit STILL 0, the tolerated-tail note
+STILL prints (2 tolerated tail records named). The premise 'all existing cases unchanged'
+did not hold for this one case; routed to the oracle confirm for the ruling.
+FIXTURE REGENERATION: parent re-ran make_synthetic_fixtures.py; git porcelain on the
+synthetic-ids-tests dir EMPTY - every committed fixture regenerates byte-identical.
+NEXT: the oracle confirm round (the F4 closure + the trunc_tail delta ruling); on APPROVE
+the prep set is COMPLETE END TO END and the window waits only on the operator's
+prod-down authorization.
+
