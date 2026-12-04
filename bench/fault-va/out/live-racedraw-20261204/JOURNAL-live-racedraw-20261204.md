@@ -559,3 +559,31 @@ The erratum is marked in the package line itself; the W6 parser lane was redirec
 .{stage_lb_} before this landed; the design doc is unaffected (it says keyed by stage_lb_, which
 is exactly what the engine implements at 59899f7668).
 
+
+## W3 THE PIN RE-POINT VERIFIED + PUSHED (2026-12-04, ~16:1x)
+
+The W3 lane delivered bf81376c35 (1 file, +49/-4, run_withinboot_repeat.sh ONLY - diag_boot.sh
+NEEDED NO EDIT: the runner invokes bench/fault-va/out/diagnostic-2026-11-28/diag_boot.sh, which
+takes BIN_DIR WANT_SHA as positionals 3/4 and derives both binaries from BIN_DIR - proven by its
+own dry run against BOTH pins, new MATCHES + old MATCHES; the 79 KB bench/fault-va/diag_boot.sh
+is never invoked by this runner). PARENT-VERIFIED, ALL GATES:
+- THE COMMITTED QUIET CHECK CONTENT-IDENTICAL (only the line number shifted 250 -> 295; the
+  qcode check-and-die line byte-same); gates ran on scratch copies with the line neutralized
+  identically, as before.
+- GATE A (the default path, DC-DC1, no flags, old vs new, timestamps stripped): BYTE-IDENTICAL,
+  4 real driver lines in EACH output.
+- GATE B (the RACEIDS1 ids arm, --sends 1, --pin castagna-ab-pin-20261204-s2 --want-sha
+  0f205a64...): ONE driver call; the pin engine + helper shas printed and MATCH; the new sha
+  appears 5x in the boot identity incl. both diag_boot lines; aux dumps OFF; both DBG_FEAT key
+  strings PRESENT in the new binary.
+- GATE C (a correctly-formatted WRONG sha, built programmatically as the real sha with its first
+  hex flipped to b): script rc=2, REFUSING pin engine sha256 0f205a64... != bf205a64..., NO
+  config written, NO records dir (refusal before any side effect). LESSON: my first two Gate C
+  re-runs used hand-built wrong shas of 63 and 66 chars - they tripped the FORMAT check, not the
+  value check; always build wrong-sha fixtures programmatically.
+- THE HALF-IDENTITY REFUSAL (--pin without --want-sha) and THE --gate COLLISION REFUSAL both fire.
+- bash -n clean; the lane's 5 test_gate_legs.py failures re-confirmed PRE-EXISTING at HEAD.
+W3 pushed to fork by the parent. THE ORACLE REVIEW FOLDS W3 IN (the same session, still in
+flight). The prep set is now COMPLETE pending W6: everything the window needs except the parser
+waits only on the operator's prod-down authorization.
+
