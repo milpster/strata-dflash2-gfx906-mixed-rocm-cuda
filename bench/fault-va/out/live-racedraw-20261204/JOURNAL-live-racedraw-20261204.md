@@ -1122,3 +1122,55 @@ prod-down window. The doc debt grows: the runbook's key/config collision + its -
 premise (the driver call is 2 cold sends) + the leaked-STRATA_*-vars note for every future
 parent launch of the runner.
 
+
+## THE DIAGNOSIS CLOSED (2026-12-04, 21:37-21:46) - THE DUMP IS CLEAN; THE FALSE TORN WAS THE
+PARSER'S K=16 DEFAULT VS THE ENGINE'S TOPK=10; THE REHEARSAL GATE PASSES RETROACTIVELY
+
+THE DIAGNOSIS LANE (the explorer on prod) FAILED TO DELIVER TWICE (both rounds ended with
+phantom file writes - the scanner announced, nothing on disk, no report; its READS worked).
+The parent carried the remainder: wrote + ran the forensic scan itself, then read the engine's
+dump block directly. THE LANE'S ONLY SURVIVING CONTRIBUTION: the interim observation that the
+break-point bytes read as bf16-weight continuation.
+
+THE EVIDENCE (the parent's scan, bench/fault-va/out/diag-idsdump-corrupt-20261204/):
+- The plausible-header census found 479 candidates in stage .0 - approximately the expected
+  480 records (2 bodies x 30 layers x 8 chunks) - at shifted positions, none passing a
+  shift-blind cross-check.
+- THE SHIFT HISTOGRAM IS DECISIVE: consecutive record headers sit exactly 655,376 bytes apart
+  = 16 + 16384x40, i.e. payload = T x K x 4 with K=10, NOT the assumed K=16 (declared stride
+  16 + 16384x64 = 1,048,592). The chunk-boundary shift -125,520 = 5,230 x (40-64) confirms it
+  exactly. The "corrupt header at byte 1,048,592" was record 2's WEIGHTS region - a K=16
+  stride lands mid-record. The layer walk (0,1,2,... pos=0, T=16384, hri=0) is a CLEAN stream.
+- THE ENGINE WRITES PER-RECORD HEADERS CORRECTLY (the worktree dump block, src/prefill/prefill.cpp
+  :5028ff: header {layer, pos, T, hri} + T*K u16 ids + T*K u16 bf16 weights per layer per
+  chunk; STRATA_DBG_FEAT_LAYERS=-1 in the arm config = no router bytes, all hri=0).
+- THE RE-PARSE WITH THE TRUE PARAMETERS: parse_and_compare_ids.py RACEIDS1-feat.bin
+  --records records/RACEIDS1W --sends 2 --topk 10 -> RC=0: stage .0 480 records CHAIN OK
+  (287,810,880 bytes), stage .30 288 records CHAIN OK (172,686,528 bytes), counts exact
+  (30x8x2, 18x8x2), 'pair s1-s2: identical (all 48 layers x 8 chunks)', 'ids grouping: 384
+  keys identical across all 2 sends, 0 keys split', RESULT: OK - clean parse (exit 0).
+  THE REHEARSAL GATE PASSES.
+
+ROOT CAUSE: A CLOSED-LOOP PARAMETER MISMATCH. The parser's --topk default (16), the fixture
+generator's K=16 and the design doc's 'K=16' claim were never validated against the engine -
+the engine routes TOPK=10 for this model, and every synthetic fixture self-agrees at 16, so
+all W6 case tests passed while the real dump's K was misassumed. UNCONFIRMED-STATIC-ANALYSIS
+MARKER: the topk=10 value is proven by the byte arithmetic + the clean re-parse, not yet by
+reading the model-config constant (the K definition in the block was not isolated this round).
+
+CONSEQUENCES:
+- THE ENGINE REPAIR CYCLE IS CANCELLED - no engine defect, no new pin, no new build. The pin
+  c10130e5 and the dump arm are correct end to end.
+- THE HARNESS/DOC REPAIR (small, routes to a fixer lane + oracle): the runbook's parse-gate
+  invocation needs '--topk 10 --sends 2'; the parser docstring + the package/design docs'
+  K=16 claims need the engine-truth correction (K=10 for this model) + the closed-loop
+  fixture-gap caveat; consider whether the parser default changes or every invocation passes
+  --topk 10 explicitly (the oracle rules).
+- THE REHEARSAL'S PARSE NOTE (a check item for the window read): '0 reply shas in the driver
+  records vs 2 sends in the dump' - the runner's records/RACEIDS1W/run1 JSONs did not carry
+  readable reply shas at the parser's expected key; non-fatal for the gate, must be resolved
+  before the 8-send window's read step (the shas ride BESIDE the ids grouping).
+- THE 8-SEND WINDOW: ready to run on the existing pin + the corrected parameters, blocked ONLY
+  on the operator's fresh prod-down authorization (the failure path restored prod when the
+  gate falsely failed; the original window was closed per the runbook).
+
