@@ -872,3 +872,29 @@ Both commits pushed to fork by the parent. THE ORACLE RE-REVIEW of the repair ro
 dispatched (the same session, its accumulated review context); on its APPROVE the prep set is
 COMPLETE END TO END and the window waits only on the operator.
 
+
+## THE ORACLE RE-REVIEW OF THE W6 REPAIR: F1/F2/F3 ALL APPROVE - ONE NEW CHEAP LOW (2026-12-04, ~18:5x)
+
+VERDICT: F1 (the stride segmentation) APPROVE - the seg slicing at :194-197 verified, the chain
+walk checks EVERY consecutive pair incl. send boundaries (:191-194), case_monotonic rc=0 with
+384 digests 0 split, case_torn rc=2, AND the oracle's own hole probes: a WHOLE-SEND loss
+(L12 send 1, both chunks removed) -> MISMATCH layer 12: 1 sends, rc=3; a single mid-file
+record loss -> TORN rc=2; the generator models the engine truth (:83-91). F2 (the digest
+slice) APPROVE - :159-162 exact, the case_router proof confirmed (ids + weights shas equal
+across sends with --router-input-elems 8). F3 (the usage error) APPROVE - EXIT_USAGE=4 (:71),
+raised only from parse_stage_file, caught before the ParseError handler, exits 2/3 untouched,
+the module header documents 0/2/3/4.
+ONE NEW FINDING (introduced by the repair, NON-BLOCKING):
+- F4 LOW: sections 3-4 can print "identical (all N layers)" over keys where a whole send is
+  ABSENT (n_sends = min(args.sends, min(send_counts.values())) at :449; send_counts max per
+  file at :446; first_divergences skips absent sends at :289-290) - so a single-layer
+  whole-send loss prints "pair s1-s2: identical (all 48 layers x 2 chunks)" + "96 keys
+  identical" BESIDE the true MISMATCH. The EXIT CODE IS STILL 3 - nothing passes silently;
+  the risk is a reader quoting section 4 alone. REQUIRED (cheap, before the window): sections
+  3-4 count only keys where all args.sends entries exist, and print "identical over k of K
+  keys (n missing a send)". ROUTED: the W6 lane, round 2.
+THE ORACLE'S CAUTION STANDS: the 1-send rehearsal cannot exercise either the stride or this
+residual - the parser must be RIGHT before the window, which is why F4 gets fixed, not
+accepted. OVERALL: APPROVE-WITH-CHANGES - one cheap repair from closing the prep set end to
+end.
+
