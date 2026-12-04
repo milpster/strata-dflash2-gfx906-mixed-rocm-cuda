@@ -1692,3 +1692,36 @@ THE PASS PROCEDURE NOW: the boot gate (2 armed / 0 FAILED / 0 OFF) + 8/8 identic
 8/8 identical ids digests + the parser ZERO recognized-retry lines + the analyzer 'PASS SIGNAL:
 no retry' + the D4 void rule (the parser's and the analyzer's retry-send names must agree).
 
+
+
+## THE D1-D4 FOLLOW-UPS LANDED + VERIFIED + PUSHED; THE D2 DISCOVERY; THE RELAUNCH FIRED (2026-12-05, ~00:55)
+
+THE FIXER LANDED the oracle's four pre-boot follow-ups (commits 04d4698743 + 3d4f38c822 +
+8d9b70aca2; three files only; the forbidden paths untouched; the arm configs be77f265 +
+794e60257229df73 unchanged): D1 the FALSE TORN claim deleted (the exact oracle wording in -
+the elog arbitrates), the vacuous assert dropped; D2 RETRY_RE narrowed to the prompt window
+(:122) + DECODE_NF_RE (:124) with the always-printed DECODE NON-FINITE line; D4 the attribution
+cross-check comments at all sites; D3 the gate's VALIDATION mode (--validation-dump/-elog/
+-records, the defaults pointing at the RACEIDS2 artifacts, the evidence section unchanged, the
+pre-boot SKIP on the absent dump, the negative test vs RACEIDS1W fires rc 1).
+
+THE PARENT VERIFIED with its own re-runs: the parse rc 0 + '8 sends + 1 retry pass
+(recognized)' both stages + the [4b] 62-key cone; the analyzer 'RETRY COUNT 0' + 'DECODE
+NON-FINITE 1' + 'PASS SIGNAL: FAIL'; the full gate 27 PASS 1 SKIP TOTAL FAILURES 0; the elog
+probes 0 prompt-window / 1 first-decode markers, parent-counted. PUSHED - the fork carries
+8d9b70aca2.
+
+THE D2 DISCOVERY (MATERIAL, THE CAUSE CORRECTED): the evidence window's retry trigger was a
+FIRST-DECODE non-finite (position 119918, the first decode step after s8's pass-1 prefill of
+the 119919-token prompt), NOT a prompt-window one. The analyzer's recorded cause is now true
+(that was D2's purpose); the parser still sees the positional retry group (the re-prefill
+happened; the [4b] reply cone unchanged); the window still FAILS. A FRESH ORACLE CONFIRM
+ROUND DISPATCHED (fidelity + the narrative impact + the pass bar + the corrected generate.cpp
+citations :22111/:22676, not :22935/:23510), RUNNING IN PARALLEL WITH THE WINDOW - the pass
+verdict is computed only after the sends.
+
+THE RELAUNCH FIRED ~00:54 via the on-disk script (the corrected invocation: RACEIDS2A.json +
+key RACEIDS2 + the seven env -u vars + the fresh r2 log; the refusal's log kept as the
+collision evidence). THE WINDOW IS RUNNING; the parent monitors actively (blocking reads; the
+boot gate greps + the send progress).
+
