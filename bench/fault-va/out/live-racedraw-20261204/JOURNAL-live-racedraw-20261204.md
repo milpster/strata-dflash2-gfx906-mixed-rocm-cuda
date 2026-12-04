@@ -1600,3 +1600,26 @@ THE PARENT EXECUTED THE APPROVED SEQUENCE:
   COUNT 0; the boot count is the operator's call: 1 pass = p~0.34, 2 = ~0.12, 3 = ~0.04). The
   agent promotes nothing.
 
+
+
+## THE WRAPPER LANE CLOSED: THE FOLLOW-UP LANDED + THE BRANCH PUSHED (2026-12-05, 00:16)
+
+- THE FOLLOW-UP (ses_dbce16108, commits 8ab51db760 + 4426fc3437 on fixer/wrapper-toolmarkup-20261204):
+  the C3 row reworded to the truth (the retry happens on every route and the done dict carries
+  tool_markup_retry on every route, but serve/responses.py does not copy it onto the response object -
+  a Responses client sees the retry with NO marker; the ~4-line fix beside live responses.py:851 is
+  DEFERRED, the operator decides) + the missing guard-consequence test
+  (test_a_real_call_then_dead_markup_is_not_retried: a real call then dead markup in the same pass ->
+  len(prompts)==1, no marker, tool_calls==[execute], retries_total 0; the harness 23 -> 24). The
+  Anthropic streaming-path test SKIPPED (not trivially the same shape as the non-streaming assertion
+  - the lane said so per the instruction, recorded not forced).
+- THE PARENT VERIFIED: the two commits' scope exact (the doc 1 line changed; the harness +18 lines);
+  the parent's own re-run of the full 24-test harness against the ported union in the scratch root
+  copy: rc 0, 'Ran 24 tests in 11.2s OK'; the live tree untouched (server.py cbc17be71d57, mtime
+  2026-12-01 23:09:12 unchanged, :8009 listening).
+- THE PARENT PUSHED THE BRANCH: fixer/wrapper-toolmarkup-20261204 -> fork (a new branch, tip
+  4426fc3437, base eea0fbfa7c, six commits). THE LANE IS CLOSED: the oracle APPROVED the port, the
+  harness covers the spec's regression set including the guard's consequence, the promotion
+  (deploying 7ace1e62a5f7 to the live pair) IS THE OPERATOR'S WORD ALONE - the agent promotes
+  nothing. THE DEFERRED TICKET stands for the operator: the responses.py marker copy (a Responses
+  client currently sees the retry prose with no terminal marker).
