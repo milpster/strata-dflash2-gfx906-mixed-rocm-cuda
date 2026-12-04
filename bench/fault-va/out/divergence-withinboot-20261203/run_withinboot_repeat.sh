@@ -63,11 +63,15 @@
 #   --want-helper-sha SHA  the expected sha256 of the pin's rpcw-cuda/strata-expert-helper, and
 #              the one pin check the runner otherwise only PRINTS. Optional, and only with
 #              --pin/--want-sha (a helper sha without its pin is a half identity, refused). When
-#              it is absent the helper is trusted from the pin's own SHA256SUMS: the pin dir is
-#              written with a SHA256SUMS that lists rpcw-cuda/strata-expert-helper, and the
-#              runner prints the observed helper sha next to the engine sha so a report can check
-#              it by hand. With it given, a stale helper copy in an override pin is refused
-#              before any side effect instead of passing the pair rule silently.
+#              it is absent the helper's build is NOT verified by this script: only the pair rule
+#              runs (the file exists and is executable) and the observed helper sha is printed
+#              next to the engine sha so a report can check it by hand. Pins built to the s2
+#              layout also ship a SHA256SUMS listing rpcw-cuda/strata-expert-helper for that hand
+#              check, but the runner NEVER reads it, and pins built to the older layout list
+#              other names (castagna-ab-pin-20261203-fix1 lists path-prefixed strata-engine and
+#              strata-expert-helper-patient, no rpcw-cuda/ entry), so the fallback is a MANUAL
+#              comparison, not a verification. With it given, a stale helper copy in an override
+#              pin is refused before any side effect instead of passing the pair rule silently.
 #
 # THE QUIET CHECK: this script refuses unless :8009 answers health code 000 (nothing listening).
 # The PARENT stops prod before invoking it; this script never stops or starts anything except
@@ -109,11 +113,13 @@ WANT_SHA=$WANT_SHA_DEFAULT
 PIN_GIVEN=0
 WANT_SHA_GIVEN=0
 # THE HELPER SHA is the one pin identity the runner only PRINTS (the pair rule proves the helper
-# EXISTS and is executable, not that it is the right build). It is optional: absent, the helper is
-# trusted from the pin's own SHA256SUMS (every pin dir ships one listing
-# rpcw-cuda/strata-expert-helper) and the observed sha is printed for a report to check. Given, it
-# is asserted before any side effect, so a stale helper copy in an override pin is refused rather
-# than passing the pair rule silently.
+# EXISTS and is executable, not that it is the right build). It is optional: absent, nothing about
+# the helper's build is checked and the observed sha is printed for a report to compare by hand.
+# A SHA256SUMS in the pin dir is a MANUAL aid only - this script never reads it, and the layout
+# differs between pins (the s2 pin lists rpcw-cuda/strata-expert-helper; the old default pin lists
+# path-prefixed strata-engine and strata-expert-helper-patient). Given, it is asserted before any
+# side effect, so a stale helper copy in an override pin is refused rather than passing the pair
+# rule silently.
 WANT_HELPER_SHA=
 WANT_HELPER_SHA_GIVEN=0
 EXE=$PIN/rpcw-hip/strata
@@ -293,10 +299,10 @@ fi
 # so the default invocation is byte-identical; --dry-run is passed through so the six-leg
 # rehearsal is one command.
 if ((GATE)); then
-  # --gate is a different experiment (six boots, its own pin handling). An explicit --pin/--want-sha
-  # here would be silently dropped, so it is refused instead: a flag this path cannot honour is a
-  # caller mistake, never a no-op.
-  ((PIN_GIVEN)) && die "--pin/--want-sha are not used by --gate (its six legs carry their own pin); drop them"
+  # --gate is a different experiment (six boots, its own pin handling), so an explicit --pin/--want-sha
+  # here would be silently dropped. That refusal is NOT repeated here: the flagless-gate block above
+  # already dies on --pin/--want-sha (and every other droppable flag) before this point is reached,
+  # so no unreachable dead branch lives here.
   gate_args=()
   ((DRY)) && gate_args+=(--dry-run)
   # STRATA_GATE_SCRIPT is a TEST SEAM only: the CPU self-test points it at a copy whose quiet
@@ -357,7 +363,8 @@ say "pin helper sha256=$helper_sha"
 # THE HELPER SHA ASSERT: the pair rule above proves the helper EXISTS and is executable, not that
 # it is the build the pin intends. --want-helper-sha closes that here, before any side effect. With
 # no flag this block prints NOTHING (the two lines above are the old output, unchanged) and the
-# helper is trusted from the pin's own SHA256SUMS, which lists rpcw-cuda/strata-expert-helper.
+# helper's build is left to the printed sha (a report checks it by hand against the pin's
+# SHA256SUMS, which this script never reads).
 if ((WANT_HELPER_SHA_GIVEN)); then
   [[ $helper_sha == "$WANT_HELPER_SHA" ]] \
     || die "pin helper sha256 $helper_sha != --want-helper-sha $WANT_HELPER_SHA ($PIN/rpcw-cuda/strata-expert-helper is not the helper this pin intends)"
