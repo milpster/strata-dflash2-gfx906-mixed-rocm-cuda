@@ -837,11 +837,16 @@ the first rehearsal launch). Shown on the rehearsal below; step 5 inherits it. C
 4. THE PARSE GATE (parseability + pos-chain on the rehearsal dump - if this fails, prod comes
    straight back up and nothing else runs; ERRATUM 2026-12-04: --records follows the KEY, so
    records/RACEIDS1W, and --sends 2 because one driver call is TWO bodies; ERRATUM 2026-12-04
-   (second, post-diagnosis): --topk 10 IS REQUIRED - the record layout is T*K ids + T*K bf16
-   weights where K = the engine's n_expert_used (src/program/generate.cpp:5585 'int64_t K =
-   g.n_expert_used'; this model routes 10, proven by the byte arithmetic: stride 655,376 =
-   16 + 16384x40). The parser's default 16 is an unvalidated assumption and shifts every record
-   stride, producing a FALSE TORN at record 2 - exactly what the first rehearsal's gate hit):
+   (second, post-diagnosis): the record layout is T*K ids + T*K bf16 weights where K = the
+   engine's n_expert_used (src/program/generate.cpp:5585 'int64_t K = g.n_expert_used'; this
+   model routes 10, proven by the byte arithmetic: stride 655,376 = 16 + 16384x40), so --topk 10
+   is REQUIRED. A K=16 stride (1,048,592 bytes) shifts every record and produces a FALSE TORN at
+   record 2 - exactly what the first rehearsal's gate hit.
+   ERRATUM AMENDED 2026-12-04 (oracle ruling, after the harness fix landed): the parser's --topk
+   DEFAULT IS NOW 10 (it was 16), so the flag below is belt-and-braces rather than load-bearing -
+   keep it, an explicit value survives a future default change. The earlier text of this erratum
+   said the default 16 was "an unvalidated assumption"; that was true when written and is now
+   superseded, not deleted - the trail stays):
    python3 bench/fault-va/out/divergence-withinboot-20261203/parse_and_compare_ids.py
      /home/srcds/strata-window-dumps/RACEIDS1-feat.bin
      --records bench/fault-va/out/divergence-withinboot-20261203/records/RACEIDS1W
@@ -856,8 +861,10 @@ the first rehearsal launch). Shown on the rehearsal below; step 5 inherits it. C
    4 driver calls = 8 sends) - identical otherwise.
 6. THE READ (the 8-send window's parse gate): the parser with the SAME invocation minus --sends
    (defaults 48/8/8) on the window dump, and --topk 10 KEPT (ERRATUM 2026-12-04, same engine
-   truth as step 4: K = the engine's n_expert_used, generate.cpp:5585, 10 for this model - the
-   default 16 shifts the stride and reads a clean dump as TORN). The read:
+   truth as step 4: K = the engine's n_expert_used, generate.cpp:5585, 10 for this model; a
+   K=16 stride shifts every record and reads a clean dump as TORN. ERRATUM AMENDED 2026-12-04:
+   the parser's --topk default is now 10, so this flag is belt-and-braces - kept explicit so a
+   future default change cannot silently break the gate). The read:
    python3 bench/fault-va/out/divergence-withinboot-20261203/parse_and_compare_ids.py
      /home/srcds/strata-window-dumps/RACEIDS1-feat.bin
      --records bench/fault-va/out/divergence-withinboot-20261203/records/RACEIDS1W
