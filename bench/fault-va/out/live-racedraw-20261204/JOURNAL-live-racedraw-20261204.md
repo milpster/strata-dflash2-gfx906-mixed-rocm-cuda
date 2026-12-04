@@ -629,3 +629,28 @@ REPAIRS: engine lane (F1+F2, a rebuild + an in-place armed-pin update, the NEW s
 runner lane (F3+F4+F5), then parent verify -> push -> the oracle re-review of the repairs. W6
 the parser still in flight. THE WINDOW remains blocked on the operator's authorization.
 
+
+## THE RUNNER REPAIRS F3+F4+F5 VERIFIED + PUSHED (2026-12-04, ~16:1x)
+
+The runner repair lane delivered cff60cf1fd (1 file, +60/-3, run_withinboot_repeat.sh ONLY;
+diag_boot.sh untouched; the committed quiet check CONTENT-IDENTICAL). PARENT-VERIFIED, ALL FIVE
+GATES RE-RUN on scratch copies (quiet check neutralized identically, as established):
+- GATE (a) THE FLAGLESS DEFAULT (A1.json, no --key/--arm-config): BYTE-IDENTICAL old vs new,
+  4 real driver lines in each (the oracle's F3 closed by measurement, not argument).
+- GATE (b) THE DC-DC1 DEFAULT after the F4/F5 edits: BYTE-IDENTICAL.
+- GATE (c) PLAIN --gate: BYTE-IDENTICAL old vs new; --gate + --sends 2 --key DC-DC1 refuses
+  rc=2 naming the dropped flags (the oracle's F4 uniform principle applied).
+- GATE (d) THE HELPER-SHA ASSERT (the oracle's F5): with --pin + the new engine sha + the real
+  helper 2204741d... -> rc=0, the pin engine + helper shas printed, the helper MATCH line shown;
+  with the first hex flipped (built programmatically) -> rc=2 REFUSING pre-side-effect.
+- GATE (e) --want-helper-sha ALONE: rc=2 half identity.
+The no-hardcoded-engine-sha property proven in practice: gate (d) ran against the CURRENT pin
+engine sha and needed no runner change.
+SHA RECONCILIATION NOTE: the runner lane observed the armed pin's engine sha as ddc1dc36 mid-run;
+the pin NOW reads c10130e5254db89c913069dee6e9d7ca7ce88d87a00034153d824855003729e8 - the engine
+repair lane (still to wake) has updated the pin IN PLACE more than once or rebuilt again; its
+formal report arbitrates the final sha and the parent cross-checks it against c10130e5 before
+any window. The helper sha is UNCHANGED (2204741d...).
+cff60cf1fd pushed to fork by the parent. THE ORACLE RE-REVIEW of the repair set (engine F1+F2 +
+runner F3+F4+F5 together) follows the engine lane's wake.
+
