@@ -88,7 +88,7 @@ rule is already enforced by the driver. Reply shas come from the same records.
 The dump is binary, self-describing records: 4 x int32 header {layer, pos, T, has_router_input}, then T*K u16 ids,
 then T*K u16 weights (`prefill.cpp:5061-5064`); with `LAYERS=-1` there is no router-input payload. The procedure:
 
-1. **per-stage files first** (`<feat-path>.0`, `.1` under W1's fix). Parse each stage's file alone. A record that
+1. **per-stage files first** (`<feat_path>.{stage_lb_}` under W1's fix — the split_at values, so `.0` and `.30` on this window's shape; W2's build verified, erratum 2026-12-04: an earlier draft said `.0`/`.1`). Parse each stage's file alone. A record that
    fails to chain `pos -> pos + T` within its layer, or a file whose last record is short, is a **torn file**: the
    rehearsal fails and nothing else is measured (this is the check that catches a naive suffix-only patch).
 2. **chunk index per layer**: sort each layer's records by `pos`; the 8 chunks of one send are consecutive; send

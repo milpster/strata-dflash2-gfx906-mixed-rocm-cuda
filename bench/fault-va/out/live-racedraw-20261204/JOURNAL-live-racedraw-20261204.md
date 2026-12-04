@@ -549,3 +549,13 @@ THE ORACLE REVIEW of the landed prep set (the W1 engine change + the W4/W5 runne
 follows now. W3 (the pin re-point) dispatched to the runner lane; W6 (the parser) redirected with the
 stage-suffix correction (.{stage_lb_} = .0/.30 on the window shape, not .0/.1).
 
+
+## THE PACKAGE SECTION-5 ERRATUM (2026-12-04, ~16:2x)
+
+Corrected in place: the comparison procedure's step 1 said the per-stage files are "<feat-path>.0, .1"
+- the W2 build proved the suffix is {stage_lb_} = the split_at values, so the two files on this
+window's shape (48 layers, layer_split 30) are RACEIDS1-feat.bin.0 and RACEIDS1-feat.bin.30.
+The erratum is marked in the package line itself; the W6 parser lane was redirected to glob
+.{stage_lb_} before this landed; the design doc is unaffected (it says keyed by stage_lb_, which
+is exactly what the engine implements at 59899f7668).
+
