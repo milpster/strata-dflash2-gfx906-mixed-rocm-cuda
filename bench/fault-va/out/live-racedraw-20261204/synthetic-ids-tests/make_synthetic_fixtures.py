@@ -4,27 +4,41 @@
 make_synthetic_fixtures.py - synthetic STRATA_DBG_FEAT ids-dump fixtures for
 parse_and_compare_ids.py (W6). Deterministic, no engine, no GPU.
 
-The files use the REALISTIC per-stage naming {feat_path}.{stage_lb_} (the W1
-correction): on the 48-layer / layer_split-30 shape the stage files are
-feat.bin.0 (layers 0-29) and feat.bin.30 (layers 30-47) - exactly what the
-glob ^{feat}.[0-9]+$ must find on the window's files.
+Per-stage naming is the REALISTIC {feat_path}.{stage_lb_}: on the 48-layer /
+layer_split-30 shape the stage files are feat.bin.0 (layers 0-29) and
+feat.bin.30 (layers 30-47).
+
+POS SEMANTICS (oracle repair round, engine-accurate): posl[64] is a
+function-static (prefill.cpp:5060), posl[l & 63] += T runs at :5078-5079 and
+NOTHING ever resets it - pos is a PER-LAYER RUNNING OFFSET, MONOTONIC across
+sends AND chunks for the whole file. The generator mirrors that: within a layer
+the chain pos -> pos + T holds continuously across the whole file and a send
+boundary is NOT visible in pos (the parser segments by stride instead).
+Write order per stage file: send, chunk, layer ascending (same file order the
+engine produces).
 
 Record layout per candidate-fix-design-2026-12-04.md (prefill.cpp:5061-5064):
 4 x int32 little-endian header {layer, pos, T, has_router_input}, then T*K u16
-ids, then T*K u16 weights; K = 16. Write order per stage file: send, chunk,
-layer ascending (chunks sequential within a send, layers ascending within a
-chunk) - the same file order the engine produces, so the per-layer pos chain
-pos -> pos + T is what the parser must see.
+ids, then T*K u16 weights; K = 16; when has_router_input=1 additionally T*N u16
+router-input elements after the weights (N = --router-input-elems at parse).
 
-Cases (shape: 48 layers, 2 chunks T=[3,5], sends per case):
-  case_match      sends=2, byte-identical pair -> parser: clean, exit 0, no divergence
-  case_diverge    sends=4: s4 ids differ at (chunk 1, layer 17); s2 weights-only differ
-                  at (chunk 2, layer 33); records/ holds the ab9_driver-shaped leg JSONs
-                  with the four reply shas -> parser: clean, exit 0, divergences+grouping
-  case_torn       sends=2: layer 12 send 1 chunk 2 written with pos=999 (mid-file gap,
-                  NOT a tail) -> parser: TORN, exit 2
-  case_trunc_tail sends=2: feat.bin.0 final record MISSING entirely, feat.bin.30 final
-                  record TRUNCATED mid-payload -> parser: tail tolerated, exit 0
+Cases (shape per case: 48 layers; chunks/sends on the parser command line):
+  case_match        sends=2 byte-identical pair -> clean, exit 0
+  case_diverge      sends=4: s4 ids differ (chunk 1, L17); s2 weights-only differ
+                    (chunk 2, L33); records/ = ab9_driver-shaped leg JSONs with
+                    the four reply shas -> clean, exit 0
+  case_torn         (chunk 2, L12) of send 1 written 999 rows past its chain
+                    (mid-file gap, tail intact) -> TORN, exit 2
+  case_trunc_tail   feat.bin.0 final record MISSING, feat.bin.30 final record
+                    TRUNCATED mid-payload -> tail tolerated, exit 0
+  case_monotonic    engine-accurate running pos, 4 chunks T=[3,5,2,7], sends=2,
+                    matching pair - proves the STRIDE segmentation gives correct
+                    send counts while pos never returns -> clean, exit 0
+  case_router       has_router_input=1 (N=8); s2's router-input bytes differ at
+                    (chunk 2, L17) while ids+weights are IDENTICAL -> with
+                    --router-input-elems 8 digests must still match (weights
+                    digest must not be contaminated by the router payload),
+                    clean, exit 0; WITHOUT the flag the parser must exit 4 USAGE.
 """
 
 import hashlib
@@ -54,34 +68,45 @@ def mutate(buf, idx):
     return bytes(b)
 
 
-def build_stage(path, stage_layers, sends, mutations, torn):
-    """mutations: {(send, layer, chunk0, field)}: field in ('ids','weights').
-    torn: (send, layer) or None - that layer's chunk-2 record gets pos=999 (a
-    mid-file chain break; the tail stays intact)."""
+def build_stage(path, stage_layers, sends, mutations=None, torn=None,
+                chunk_t=CHUNK_T, router_elems=0, router_muts=None):
+    """Engine-accurate writer.
+
+    pos is the per-layer RUNNING offset posl[l & 63]: it advances by T with
+    every record of that layer and is NEVER reset - monotonic across sends and
+    chunks for the whole file. torn=(send, chunk, layer): that one record is
+    written 999 rows past its chain (a mid-file gap; posl continues from the
+    written value so exactly ONE chain break fires). mutations:
+    {(send, layer, chunk, 'ids'|'weights')}; router_muts: {(send, layer, chunk)}."""
+    mutations = mutations or set()
+    router_muts = router_muts or set()
+    posl = {}
     with open(path, "wb") as f:
         for s in range(sends):
-            for ci, t in enumerate(CHUNK_T):
-                pos = sum(CHUNK_T[:ci])
-                if torn and s == torn[0] and ci == 1:
-                    torn_layer = torn[1]
-                else:
-                    torn_layer = None
+            for ci, t in enumerate(chunk_t):
                 for l in stage_layers:
-                    if l == torn_layer:
-                        continue_pos = 999          # break THIS layer's chain only
-                    else:
-                        continue_pos = pos
+                    pos = posl.get(l, 0)
+                    if torn and (s, ci, l) == torn:
+                        pos += 999                      # skip rows: mid-file gap
+                    posl[l] = pos + t                   # the engine's posl[l] += T
                     ids = u16_bytes("ids-%d-%d" % (l, ci), t * K)
                     wt = u16_bytes("wt-%d-%d" % (l, ci), t * K)
                     if (s, l, ci, "ids") in mutations:
                         ids = mutate(ids, 3)
                     if (s, l, ci, "weights") in mutations:
                         wt = mutate(wt, 5)
-                    f.write(struct.pack("<4i", l, continue_pos, t, 0) + ids + wt)
+                    rec = struct.pack("<4i", l, pos, t, 1 if router_elems else 0) + ids + wt
+                    if router_elems:
+                        ri = u16_bytes("ri-%d-%d" % (l, ci), t * router_elems)
+                        if (s, l, ci) in router_muts:
+                            ri = mutate(ri, 1)          # router bytes only
+                        rec += ri
+                    f.write(rec)
 
 
-def last_record_size():
-    return 16 + CHUNK_T[-1] * K * 2 * 2
+def last_record_size(chunk_t, router_elems=0):
+    t = chunk_t[-1]
+    return 16 + t * K * 2 * 2 + (t * router_elems * 2 if router_elems else 0)
 
 
 def write_records(dirname, shas):
@@ -111,31 +136,43 @@ def main():
     # (a) matching pair of sends
     d = case("case_match")
     for lb, layers in STAGES:
-        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, set(), None)
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2)
 
-    # (b) diverging pair(s): ids at (chunk1, L17) for s4; weights-only at (chunk2, L33) for s2
+    # (b) diverging pair(s): ids at (chunk 1, L17) for s4; weights-only at (chunk 2, L33) for s2
     d = case("case_diverge")
     mut = {(3, 17, 0, "ids"), (1, 33, 1, "weights")}
     for lb, layers in STAGES:
-        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 4, mut, None)
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 4, mutations=mut)
     a, b, c = sha_str("reply-A"), sha_str("reply-B"), sha_str("reply-C")
     write_records(os.path.join(d, "records"), [[a, b], [a, c]])  # send order s1,s2,s3,s4
 
-    # (c) torn middle chain: gap at layer 12 send 1, mid-file
+    # (c) torn middle chain: send 1 chunk 2 of layer 12 written 999 rows past its chain
     d = case("case_torn")
     for lb, layers in STAGES:
-        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, set(),
-                    None if lb != 0 else (0, 12))
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2,
+                    torn=None if lb != 0 else (1, 1, 12))
 
     # (d) truncated tail: .0 final record missing, .30 final record partial
     d = case("case_trunc_tail")
     for lb, layers in STAGES:
         p = os.path.join(d, "feat.bin.%d" % lb)
-        build_stage(p, layers, 2, set(), None)
+        build_stage(p, layers, 2)
         size = os.path.getsize(p)
-        cut = last_record_size() if lb == 0 else last_record_size() - 100  # .0: whole record gone; .30: partial
+        cut = last_record_size(CHUNK_T) if lb == 0 else last_record_size(CHUNK_T) - 100
         with open(p, "r+b") as f:
             f.truncate(size - cut)
+
+    # (e) monotonic running pos, 4 unequal chunks, matching pair - the stride proof
+    d = case("case_monotonic")
+    mono_t = [3, 5, 2, 7]
+    for lb, layers in STAGES:
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, chunk_t=mono_t)
+
+    # (f) router-input present and DIFFERENT between sends; ids+weights identical
+    d = case("case_router")
+    for lb, layers in STAGES:
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, router_elems=8,
+                    router_muts={(1, 17, 1)})
 
     for root, _dirs, files in os.walk(OUT):
         for name in sorted(files):
