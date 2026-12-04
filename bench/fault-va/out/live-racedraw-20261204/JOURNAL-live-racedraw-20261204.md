@@ -460,3 +460,36 @@ package on its wake) - the window is a PROD-DOWN span the operator alone authori
 agent promotes nothing; the fix design itself (the hipblasSetAtomicsMode option) remains
 behind the window's evidence.
 
+
+## THE WINDOW PACKAGE VERIFIED (2026-12-04, ~15:5x) - THE DECISION MEMO FOLLOWS
+
+The prod window-package lane completed (ids-dump-window-package-2026-12-04.md, 163 lines,
+banked section-by-section; the file landed at 15:14 and was parent-read in full). PARENT-VERIFIED:
+- ALL THREE ROUND-2 CORRECTIONS IN FORCE: the harness re-point costed as its own line (W3), the
+  within-boot-only comparability stated, the order build -> rehearsal-on-rebuilt -> window, the
+  S2 change described as per-stage storage + a flush (not a suffix).
+- THE COST TABLE, MEASURED: W1/W2/W3 all NO prod-down (engine change / build + re-pin / harness
+  edits); the 1-SEND REHEARSAL ~12 MIN PROD-DOWN (boot 1m51s + the first two-send leg 8m37s +
+  stop 26s - window-progress.tsv:35/:38/:40/:46, verified against the tsv itself); the 8-SEND
+  WINDOW ~42 MIN (DC-DC1 end-to-end 41.7 min, 00:28:29->01:10:12, verified). TOTAL PROD-DOWN
+  ASK: ~54 min.
+- THE MEMORY RULE ALREADY ENFORCED: the driver records per-leg max_rss/min_avail/max_swap/per-card
+  VRAM automatically (ab9_driver.py:248-289, :407-411 - verified) - no flag needed.
+- THE STRINGS/DISK CLAIMS: DBG_FEAT keys present in the pinned binary (2 hits, verified);
+  56G free for the ~2G dump (verified).
+- THE W6 COMPARISON PROCEDURE (sections 5): per-stage files parsed alone; the pos-chain proof
+  (a record failing pos -> pos+T within its layer = a torn file = the rehearsal fails, catching
+  a naive suffix patch); the count assertion 48 layers x 8 chunks x 8 sends per stage (the split
+  0-29/30-47, DC-DC1-engine.log:72); TWO SEPARATE DIGESTS (ids vs weights) so "ids differ" and
+  "only weights differ" separate cleanly; the first-divergence walk reproducing DC's grouping at
+  layer resolution; the reply shas + counters read BESIDE the ids result, never instead of it.
+- THE DECISION TREE (section 7): as oracle-approved - the entry-layer localization (candidate 3
+  only at the FIRST routed layer; a later layer L keeps L-1's expert GEMM live), the fourth
+  candidate (chunk-1 ids identical + weights differ -> the router's own bf16_proj gate GEMM,
+  prefill.cpp:5015), chunk-2-first-difference -> candidate 1 strengthens -> the F16=0 confirmatory
+  window + the atomics pin as the candidate fix.
+The package is the operator memo's content. The off-prod prep (W1/W2/W3/W4/W5/W6) starts NOW as
+armed files (the operator's decision A - pursue the fix now; nothing promoted, nothing booted,
+prod untouched); the PROD-DOWN steps (the rehearsal + the window, ~54 min) remain the operator's
+authorization alone.
+
