@@ -1336,3 +1336,55 @@ GPU, nothing on :8009), then the oracle review, then THE VALIDATION WINDOW (temp
 as the pass signal, the same regime) AWAITS THE OPERATOR'S AUTHORIZATION. The agent promotes
 nothing.
 
+
+## THE HARNESS FOLLOW-UP BUNDLE LANDED + THE CASTAGNA FIX BUILT (2026-12-04, 23:2x)
+
+THE HARNESS BUNDLE (22da785251 + ca72c621f1, PARENT-VERIFIED + PUSHED, fork tip ca72c621f1):
+- R1 CLOSED COMPLETELY: the parser wraps discover_stage_files' OSError -> 'RESULT: USAGE
+  (unreadable dump path; this is NOT a torn dump)' exit 4; the lane found + closed TWO MORE
+  escapes of the same class (an unreadable stage FILE PermissionError -> exit 4; a getsize
+  stat race -> nbytes=-1 with the parse result kept) so 'exit 4 covers every invocation
+  error' is now literally true; the ParseError path (no stage siblings) deliberately still
+  exits 2 TORN (a missing stage set IS a dump fault).
+- THE STALE-AUX READ ROOT-CAUSED TO THE ANALYZER, NOT THE RUNNER: analyze_withinboot.py
+  HARDCODED DIV-A1-spectrace.txt / DIV-A1-firstlogits.txt as the defaults, so an aux-OFF
+  window silently read the Dec-3 artifacts as its own. THE FIX (two defences): the defaults
+  are KEY-derived (<KEY>-spectrace.txt / -firstlogits.txt, KEY from the --elog basename)
+  + --aux-off makes the analyzer SKIP both sections and say why; the runner passes --aux-off
+  whenever AUX_INJECT=0. The Dec-3 artifacts untouched (11 files on disk).
+- THE PARENT'S OWN RE-RUNS (the correct --run x4 shape): --aux-off -> 'verdict: 8 sends ->
+  2 distinct replies: DIVERGENT' + the two SKIPPED lines; without the flag -> 0 DIV-A1
+  mentions, honest ABSENT lines; the real dump re-parse rc=3 BYTE-IDENTICAL to the window
+  gate (2160/1296 CHAIN OK, the 8 reply shas); the nonexistent path rc=4 RESULT: USAGE with
+  0 tracebacks; the arm config be77f265 unchanged.
+- THE LANE'S FLAG FOR THE ORACLE: R1's literal scope was narrower than its stated claim
+  (3 escapes, not 1); the extra two hunks are separable if the oracle prefers the minimal
+  wrap. UNVERIFIED (marked): the runner's end-to-end dry-run (its first act probes :8009,
+  outside the lane) + the gate inside a live window (needs the next window).
+
+THE CASTAGNA FIX BUILT (engine commit bac4098227 on helper-ipc-diet, UNPUSHED pending the
+oracle review):
+- THE IMPLEMENTATION per design s3.1(i): the STRATA_PREFILL_ATOMICS=not_allowed OPT-IN pin
+  in Gemm::init_external beside cublasSetMathMode (gemm.cu:687-702; the ONLY SetAtomicsMode
+  site in src/), Gemm::init deliberately UNPINNED (the whole-prompt scope - the shared
+  handle covers the router bf16_proj, the dense projections, attention and the expert GEMMs),
+  the shims in both hip_compat headers (the platform one live for gfx906, the doc-named one
+  a documented no-op), the effective mode logged once; UNSET = no call, no log, no behavior
+  change. The honest residual in the code comment: this only excludes atomic solutions, it
+  does not promise bit-reproducibility on gfx906 - the temp-0 sha gate decides.
+- THE BUILD (the MACHINE-FACTS recipe, /opt/rocm 7.x never linked): cmake exit 0 + ninja
+  [29/29] exit 0 + the comment-fix rebuild clean; THE LDD ARBITER-PASS: libhipblas.so.2 +
+  libamdhip64.so.6 -> /opt/rocm-6.1.0/lib, librocblas.so.4 -> /home/srcds/rocm-gfx906-xnack/lib,
+  0 not-found; nm -D: U hipblasSetAtomicsMode (really linked); binary 5cd667bd...31cb
+  (50310056 B). The API facts verified from the installed ROCm 6.1.0 (hipblas.h:847,
+  HIPBLAS_ATOMICS_NOT_ALLOWED=0 at :588, the libhipblas forwarding via objdump).
+- THE PARENT VERIFIED the diff independently (the one call site, the exact-match gate, the
+  untouched Gemm::init) + the binary/ldd/nm under the runtime env.
+- THE NEXT: the oracle review IN FLIGHT (it also rules the pin pairing: the new pin needs
+  the engine 5cd667bd + which helper; the arm config adds STRATA_PREFILL_ATOMICS=not_allowed
+  beside STRATA_DBG_FEAT); on APPROVE the parent pushes helper-ipc-diet, prepares the pin,
+  and asks the operator for the validation window (temp-0 sha equality, the same regime).
+- PROD NOTE: another supervisor respawn at 23:18 (the 23:07 boot died; the box's uptime
+  UNCHANGED - the process pair died, not the box); the new boot fully verified (6e2b48f4
+  EXACT, the helper 9d16742d + fill 3934, a real probe passed, the sampler 2052222 armed).
+
