@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# gate_legs.sh [--dry-run] - the oracle's gate-leg window: B0/F1/F2 x 2 legs, SIX boots.
+# gate_legs.sh [--dry-run] - the oracle's gate-leg window: B0/F1/F2 x 4 legs, TWELVE boots
+# (n=4 since 2026-12-04, the operator's gate redesign; commit 9cb2239dba).
 #
 # Authority: bench/fault-va/out/divergence-withinboot-20261203/oracle-review-window-result-2026-12-03.md
 # section 5 (the arm table, the per-leg fields, the reading rule) and section 8 (the <=10 line
@@ -11,14 +12,15 @@
 #    the cost bound."
 #   "Per leg: gen_tps, ttft, completion sha, and the memory fields the operator requires
 #    (max_rss_mib, min_avail_mib, max_swap_used_mib, per-card max_vram_mib) beside every rate;
-#    two legs per arm so the within-arm repeat sha is itself a measurement. No logits dump in
-#    this leg. Capture engine stdout."
+#    repeat legs per arm so the within-arm repeat sha is itself a measurement (two at the
+#    original n=2, four since the operator's 2026-12-04 redesign). No logits dump in this leg.
+#    Capture engine stdout."
 #
-# SIX BOOTS, NOT ONE: the regime the castagna window set (window-record-2026-12-03.md section 1,
+# ONE BOOT PER LEG, NOT ONE BOOT PER WINDOW: the regime the castagna window set (window-record-2026-12-03.md section 1,
 # ab_window_runner.sh run_arm_round) is one boot per leg, its own key, its own conversation-cache
 # dir (diag_boot clears that dir's .sess files before the boot), so every leg's request 0 is a
 # true cold prefill and no leg resumes another leg's parked cache. This script follows that
-# regime exactly: a leg is <ARM>-L<k>, k in 1 2.
+# regime exactly: a leg is <ARM>-L<k>, k in 1..4 (six boots at n=2, twelve since 9cb2239dba).
 #
 # WHAT IS DELIBERATELY ABSENT (section 8 items 9 and 10, and the G5 finding):
 #   no STRATA_LOGITS_DUMP, no STRATA_SPEC_TRACE, no STRATA_DUMP_FIRST_LOGITS (the dump costs the
@@ -36,7 +38,7 @@
 # copy (STRATA_PROD_WORK). The pinned prod tree is read only and its sha is re-asserted.
 #
 # usage: bash gate_legs.sh [--dry-run]
-#   --dry-run  print, for each of the six legs, the exact boot command and every step, then exit.
+#   --dry-run  print, for each of the twelve legs, the exact boot command and every step, then exit.
 #              The read-only preflight still runs (pin sha, prompt and template digests, the
 #              :8009 quiet check, the strings and args proofs) - a dry run that could not pass
 #              them is not a rehearsal. Nothing is created, cleared, started or stopped.
@@ -239,9 +241,9 @@ leg_cache(){ echo "/home/srcds/strata-window-caches/gate-$1"; }
 leg_rec(){   echo "$W/records/gate/$1"; }
 leg_drvlog(){ echo "$ABS_W/logs/$1-driver.log"; }
 
-# ---- the dry run: the six legs, exactly as they would run --------------------------------
+# ---- the dry run: the twelve legs, exactly as they would run -----------------------------
 if ((DRY)); then
-  say "DRY RUN: SIX separate boots (B0/F1/F2 x L1/L2), pin=$PIN sha=$WANT_SHA"
+  say "DRY RUN: TWELVE separate boots (B0/F1/F2 x L1-L4), pin=$PIN sha=$WANT_SHA"
   say "DRY RUN: one boot per leg, its own key, its own cold cache - the castagna window's regime"
   for arm in "${ARMS[@]}"; do
     case "$arm" in B0) cfg=$ARM_B0 ;; F1) cfg=$ARM_F1 ;; F2) cfg=$ARM_F2 ;; esac
@@ -274,7 +276,7 @@ if ((DRY)); then
       printf 'DRY bash %s %q\n' "$DIAG_STOP" "$key"
     done
   done
-  printf '\n=== DRY summary (after the six legs)\n'
+  printf '\n=== DRY summary (after the twelve legs)\n'
   for arm in "${ARMS[@]}"; do for l in "${LEGS[@]}"; do
     key="$arm-$l"; printf 'DRY %q %q --record %q/%s-%s.json\n' "$PY" "$SUMMARIZE" "$(leg_rec "$key")" "$key" "$LEG"
   done; done
@@ -291,7 +293,7 @@ step(){ printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
   "$(date -Is)" "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" >> "$PROGRESS"; }
 
 rc_all=0
-say "gate window start: six boots B0/F1/F2 x L1/L2, pin=$PIN sha=$WANT_SHA shape=$LEG ctx=$CTX max_tokens=$MAXTOK"
+say "gate window start: twelve boots B0/F1/F2 x L1-L4, pin=$PIN sha=$WANT_SHA shape=$LEG ctx=$CTX max_tokens=$MAXTOK"
 
 for arm in "${ARMS[@]}"; do
   case "$arm" in B0) cfg=$ARM_B0 ;; F1) cfg=$ARM_F1 ;; F2) cfg=$ARM_F2 ;; esac
@@ -392,7 +394,7 @@ for arm in "${ARMS[@]}"; do
 done
 
 # ---- the gate table ---------------------------------------------------------------------
-say "=== gate summary (the six legs)"
+say "=== gate summary (the twelve legs)"
 records=()
 for arm in "${ARMS[@]}"; do for l in "${LEGS[@]}"; do
   key="$arm-$l"; f=$(leg_rec "$key")/$key-$LEG.json
@@ -407,7 +409,7 @@ sum_rc=${PIPESTATUS[0]}
 ((sum_rc == 0)) || rc_all=1
 
 if ((rc_all == 0)); then
-  say "gate window complete: six boots, six legs, summary in $ABS_W/logs/gate-summary.txt"
+  say "gate window complete: twelve boots, twelve legs, summary in $ABS_W/logs/gate-summary.txt"
 else
   say "gate window finished with failures; rows in $PROGRESS"
 fi
