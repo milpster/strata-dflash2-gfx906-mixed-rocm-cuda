@@ -77,7 +77,10 @@ ARM_F2=$W/configs/A1-adapt0.json
 declare -A ARM_EXTRA_FLAG=( [B0]="" [F1]="--adapt-every" [F2]="--adapt-every" )
 declare -A ARM_EXTRA_VALUE=( [B0]="" [F1]="100000" [F2]="0" )
 ARMS=(B0 F1 F2)
-LEGS=(L1 L2)
+# 2026-12-04: the operator chose n=4 legs/arm (the gate redesign; the +2.0% bar is below
+# the 6.8-13.7% noise floor at n=2). 12 boots total. The within-arm repeat shas double as the
+# per-prefill race-frequency measurement (double-cold verdict, journal c25337bbb9).
+LEGS=(L1 L2 L3 L4)
 
 PATCH=$W/patch_trial_engine_stdout.py
 TRIAL_SERVE=$ABS_W/trial-serve
