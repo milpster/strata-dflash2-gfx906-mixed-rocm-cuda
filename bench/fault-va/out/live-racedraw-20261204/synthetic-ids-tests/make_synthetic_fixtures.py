@@ -22,13 +22,27 @@ Record layout per candidate-fix-design-2026-12-04.md (prefill.cpp:5061-5064):
 ids, then T*K u16 weights; when has_router_input=1 additionally T*N u16
 router-input elements after the weights (N = --router-input-elems at parse).
 
-CAVEAT - K HERE IS THE FIXTURE'S PARAMETER, NOT ENGINE TRUTH. This generator
-hardcodes K = 16 and the parser's --topk default is 16, so every fixture
-self-agrees at 16 BY CONSTRUCTION: a K mismatch is invisible in this suite,
-which is why all seven cases passed while the real dump (the engine's routing
-topk = n_expert_used = 10 for this model, generate.cpp:5585) was misassumed at
-16 and read as a false TORN at record 2 (2026-12-04). Do not read a green
-fixture run as K validation; every real dump parse passes --topk 10.
+K HERE IS THE FIXTURE'S PARAMETER, NOT ENGINE TRUTH. The generator defaults to
+K = 16 (keeping the committed fixtures byte-identical) and the parser's --topk
+default is now 10 (the engine's routing topk = n_expert_used for this model,
+generate.cpp:5585). Every case except case_kmismatch is written at the K it is
+parsed at, so it self-agrees BY CONSTRUCTION and can never catch a K mismatch -
+which is why all seven original cases passed while the real dump was misassumed
+at 16 and read as a false TORN at record 2 (2026-12-04). case_kmismatch is the
+one closed-loop breaker: written at K=10, parsed at --topk 16, it MUST fail loud
+(exit 2 TORN). Do not read a green fixture run as K validation of a real dump.
+
+Documented invocations (run from the case dir; every one passes --topk 16
+explicitly because the fixtures are WRITTEN at 16):
+  case_match     feat.bin --sends 2 --chunks 2 --topk 16                  rc=0
+  case_diverge   feat.bin --sends 4 --chunks 2 --records records/ --topk 16 rc=0
+  case_torn      feat.bin --sends 2 --chunks 2 --topk 16                  rc=2
+  case_trunc_tail feat.bin --sends 2 --chunks 2 --topk 16                 rc=0
+  case_monotonic feat.bin --sends 2 --chunks 4 --topk 16                  rc=0
+  case_router    feat.bin --sends 2 --chunks 2 --router-input-elems 8 --topk 16 rc=0
+  case_router    feat.bin --sends 2 --chunks 2 --topk 16                  rc=4 (USAGE)
+  case_hole      feat.bin --sends 2 --chunks 2 --topk 16                  rc=3
+  case_kmismatch feat.bin --sends 2 --chunks 2 --topk 16                  rc=2 (TORN - written at K=10)
 
 Cases (shape per case: 48 layers; chunks/sends on the parser command line):
   case_match        sends=2 byte-identical pair -> clean, exit 0
@@ -51,6 +65,10 @@ Cases (shape per case: 48 layers; chunks/sends on the parser command line):
                     12 missing BOTH chunks -> count MISMATCH exit 3, and sections
                     3-4 must print the incomplete-keys form (oracle F4), never
                     "identical (all N layers x C chunks)".
+  case_kmismatch    THE CLOSED-LOOP BREAKER: written at K=10 (k=10), parsed with
+                    --topk 16 -> the stride is wrong and the parse MUST fail loud
+                    (rc=2 TORN). Proves the suite can catch a K mismatch, which
+                    every self-agreeing case cannot.
 """
 
 import hashlib
@@ -58,7 +76,7 @@ import json
 import os
 import struct
 
-K = 16
+K = 16          # the DEFAULT fixture K: every committed fixture is written at 16
 CHUNK_T = [3, 5]
 STAGES = [(0, list(range(0, 30))), (30, list(range(30, 48)))]
 OUT = os.path.dirname(os.path.abspath(__file__))
@@ -81,7 +99,7 @@ def mutate(buf, idx):
 
 
 def build_stage(path, stage_layers, sends, mutations=None, torn=None,
-                chunk_t=CHUNK_T, router_elems=0, router_muts=None, drop=None):
+                chunk_t=CHUNK_T, router_elems=0, router_muts=None, drop=None, k=None):
     """Engine-accurate writer.
 
     pos is the per-layer RUNNING offset posl[l & 63]: it advances by T with
@@ -91,7 +109,11 @@ def build_stage(path, stage_layers, sends, mutations=None, torn=None,
     written value so exactly ONE chain break fires). mutations:
     {(send, layer, chunk, 'ids'|'weights')}; router_muts: {(send, layer, chunk)};
     drop: {(send, layer, chunk)} records whose BYTES never reach disk (a
-    whole-send loss - posl still advances exactly as the engine's would)."""
+    whole-send loss - posl still advances exactly as the engine's would).
+    k: the routing topk this file is WRITTEN at (default K=16, which keeps every
+    committed fixture byte-identical). A case written at a k the parser is NOT
+    given must fail loud - see case_kmismatch."""
+    k = K if k is None else k
     mutations = mutations or set()
     router_muts = router_muts or set()
     drop = drop or set()
@@ -106,8 +128,8 @@ def build_stage(path, stage_layers, sends, mutations=None, torn=None,
                     posl[l] = pos + t                   # the engine's posl[l] += T
                     if (s, l, ci) in drop:
                         continue                        # lost record: bytes never on disk
-                    ids = u16_bytes("ids-%d-%d" % (l, ci), t * K)
-                    wt = u16_bytes("wt-%d-%d" % (l, ci), t * K)
+                    ids = u16_bytes("ids-%d-%d" % (l, ci), t * k)
+                    wt = u16_bytes("wt-%d-%d" % (l, ci), t * k)
                     if (s, l, ci, "ids") in mutations:
                         ids = mutate(ids, 3)
                     if (s, l, ci, "weights") in mutations:
@@ -121,9 +143,10 @@ def build_stage(path, stage_layers, sends, mutations=None, torn=None,
                     f.write(rec)
 
 
-def last_record_size(chunk_t, router_elems=0):
+def last_record_size(chunk_t, router_elems=0, k=None):
     t = chunk_t[-1]
-    return 16 + t * K * 2 * 2 + (t * router_elems * 2 if router_elems else 0)
+    k = K if k is None else k
+    return 16 + t * k * 2 * 2 + (t * router_elems * 2 if router_elems else 0)
 
 
 def write_records(dirname, shas):
@@ -196,6 +219,14 @@ def main():
     for lb, layers in STAGES:
         build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, router_elems=8,
                     router_muts={(1, 17, 1)})
+
+    # (h) THE CLOSED-LOOP BREAKER: a file WRITTEN at K=10 and PARSED at --topk 16
+    # must fail loud (exit 2 TORN). Every other case is written at the K it is
+    # parsed at, so it self-agrees by construction and can never catch a K
+    # mismatch - this is the one case that crosses the two.
+    d = case("case_kmismatch")
+    for lb, layers in STAGES:
+        build_stage(os.path.join(d, "feat.bin.%d" % lb), layers, 2, k=10)
 
     for root, _dirs, files in os.walk(OUT):
         for name in sorted(files):
