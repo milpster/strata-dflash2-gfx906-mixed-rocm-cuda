@@ -933,3 +933,23 @@ the working tree), so the git restore returned the tree TO HEAD; the e56dbf5d4a 
 commit is the restore's only commit. Prod supervised throughout (6e2b48f4, health 200,
 06:17).
 
+
+## THE ARCHIVE-SCRIPT LINEAGE CLOSED (the confirm round SATISFIED)
+
+The same oracle session that prescribed the changes confirmed a998095883: all four correctly
+implemented, read-only CPU verification + direct code probes. Highlights: the fd scan measures
+~327 ms per full /proc pass on this box and runs only when the argv pass found nothing; the
+inherited-append-fd probe (the engine's exact shape, start_new_session) is CAUGHT via the
+[fd -> ... (flags ...)] line; the allow-list binding runs before the dry-run print and the git
+restore, and --window can only add constraint, never move the target; sibling-prefix escapes
+(-other, -030) refuse; the n2_commit cross-check exits 2 before the allow-list is even computed.
+Residual escape surfaces (named, none present here): unreadable /proc/<pid>/fd (pidns/hidepid),
+O_PATH/read-only fds (cannot write), and " (deleted)" targets (benign - the restore recreates
+the path).
+One docs-only note applied by the parent (0d0f507402, pushed): the committed archive's README
+predated the new template and lacked the /home-dump and sidecars sentences; README.md is OUTSIDE
+MANIFEST.sha256 (parent-verified before the edit), and the archive re-verifies 0 mismatch after.
+The lineage: script f6a399b7d1 -> guard eb1e4fe206 -> review ff87579883 (APPROVE-WITH-CHANGES,
+the restore safe today) -> the restore applied + verified -> hardening a998095883 -> confirm
+SATISFIED. CLOSED.
+

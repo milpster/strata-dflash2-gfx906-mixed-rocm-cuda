@@ -1,8 +1,9 @@
 # OPERATOR DECISION - the n=4 gate verdict, the fix path, and what is not decided
 
-DRAFT (pending two in-flight reviews: the n=4 report's oracle review; the three archive-script
-guard changes for future reuse). The facts below are settled and cited; nothing here changes on
-either review outcome.
+DRAFT (pending one in-flight review: the n=4 report's oracle review. CLOSED 2026-12-04: the
+three archive-script guard changes + the README fix - oracle confirm round SATISFIED, commit
+a998095883 pushed; the archive README completeness note 0d0f507402.) The facts below are
+settled and cited; nothing here changes on the remaining review's outcome.
 
 ## What the measurements say
 
