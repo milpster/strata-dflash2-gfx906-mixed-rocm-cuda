@@ -19,10 +19,12 @@ has_router_input}, then T*K u16 ids, then T*K u16 weights (bf16 bits), all
 little-endian; K = the engine's routing topk, i.e. the served model's
 n_expert_used (src/program/generate.cpp:5585 'int64_t K = g.n_expert_used'; 10
 for this model - proven by byte arithmetic + a clean re-parse, 2026-12-04).
---topk's default 16 is an UNVALIDATED ASSUMPTION: it must match the served
-model's n_expert_used, a mismatch shifts every record stride and produces a
-false TORN at record 2 (this happened). Every window invocation passes
---topk 10 explicitly. A has_router_input=1 record
+--topk DEFAULTS TO 10 to match that engine truth (oracle ruling 2026-12-04:
+the default must be right for the production path; the earlier default of 16
+was an unvalidated assumption that shifted every record stride and read a clean
+dump as a false TORN at record 2 - it happened on the 2026-12-04 rehearsal). A
+served model with a different n_expert_used needs --topk N. The synthetic
+fixtures are written at K=16 and therefore pass --topk 16. A has_router_input=1 record
 additionally carries T*N bf16 router-input elements after the weights; with
 STRATA_DBG_FEAT_LAYERS=-1 the window writes none, but the flag being set is
 tolerated when --router-input-elems N is given (the payload is skipped and is
@@ -59,9 +61,13 @@ Checks, one output section each:
                the reply shas, never instead.
 
 Exit codes: 0 clean parse (divergences allowed); 2 parse failure (torn file,
-corrupt record, missing stage file); 3 expected-count mismatch; 4 usage error
-(router-input records present but --router-input-elems not given - a mis-set
-STRATA_DBG_FEAT_LAYERS, never read as dump corruption). stdlib only.
+corrupt record, missing stage file); 3 expected-count mismatch; 4 usage error.
+Exit 4 covers every way the INVOCATION can be wrong rather than the dump: an
+unknown flag or an unparsable value (argparse is subclassed so its own errors
+exit 4, never 2 - a typo'd command line must not read as a torn dump), a
+non-positive --topk, and router-input records present without
+--router-input-elems N (a mis-set STRATA_DBG_FEAT_LAYERS). A usage error is
+never exit 2. stdlib only.
 """
 
 import argparse
@@ -84,9 +90,22 @@ class ParseError(Exception):
 
 
 class UsageError(Exception):
-    """The dump looks like it was written with STRATA_DBG_FEAT_LAYERS mis-set
-    (router-input records present). That is a window mis-configuration, NOT a
-    corrupted dump - its own exit code 4 keeps the two readings apart."""
+    """The INVOCATION or the window configuration is wrong, not the dump: a
+    non-positive --topk, or router-input records present with no
+    --router-input-elems N (STRATA_DBG_FEAT_LAYERS mis-set). Its own exit code 4
+    keeps a usage error apart from a corrupted dump (exit 2)."""
+
+class Parser(argparse.ArgumentParser):
+    """argparse's own error() exits 2, which is EXIT_PARSE - a typo'd flag or an
+    unparsable value would then report as TORN, the same false-failure class the
+    K correction fixes, one layer up (oracle F1, 2026-12-04). Every command-line
+    error is a USAGE error and exits 4."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        sys.stderr.write("%s: error: %s (usage error, exit %d - NOT a torn dump)\n"
+                         % (self.prog, message, EXIT_USAGE))
+        raise SystemExit(EXIT_USAGE)
 
 
 class Record(object):
@@ -144,8 +163,9 @@ def parse_stage_file(path, args):
             break
         layer, pos, t, has_router_input = HEADER.unpack_from(buf, off)
         if layer < 0 or layer >= args.layers:
-            raise ParseError("%s: corrupt header at byte %d: layer %d outside [0,%d)"
-                             % (path, off, layer, args.layers))
+            raise ParseError("%s: corrupt header at byte %d: layer %d outside [0,%d); if the "
+                             "first record fails at a fixed stride, check --topk (K = the model's "
+                             "n_expert_used)" % (path, off, layer, args.layers))
         if t <= 0 or t > args.max_t:
             raise ParseError("%s: corrupt header at byte %d: implausible T=%d" % (path, off, t))
         if pos < 0:
@@ -358,7 +378,17 @@ def load_reply_shas(records_dirs, source_counts=None):
     A file with no response_sha256, or one that will not parse, is a WARNING -
     never a crash. source_counts, when given, is filled in place with
     {'leg-json': n, 'meta-json': n} for the count line.
-    Returns ([(arm, leg, index, sha)], warnings) - the shape is unchanged."""
+    Returns ([(arm, leg, index, sha)], warnings) - the shape is unchanged.
+
+    ASSUMPTIONS (oracle F2, 2026-12-04; stated, not enforced): the dedupe key
+    (arm, leg, index, sha) collapses two sends that agree on all four fields -
+    so identical sends are counted ONCE when the same arm name recurs across
+    --records dirs (different arms or a differing sha survive as separate
+    entries, and a count that mismatches the dump's sends still prints its NOTE).
+    Ordering is (ts, path, index): path dominates index, valid because the
+    window runner's per-run directories (run1/, run2/) sort req0 < req1 within
+    each dir and run1/ < run2/ across dirs; a layout that interleaves request
+    bodies across dirs would need the ts to separate them."""
     warnings = []
     entries = []          # (ts, path, arm, leg, index, sha, source)
     counts = {"leg-json": 0, "meta-json": 0}
@@ -435,19 +465,19 @@ def load_reply_shas(records_dirs, source_counts=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="W6 ids-dump parser + comparison "
-                                             "(window package s5 steps 1-5; .{stage_lb_} naming)")
+    ap = Parser(description="W6 ids-dump parser + comparison "
+                            "(window package s5 steps 1-5; .{stage_lb_} naming)")
     ap.add_argument("feat", help="the STRATA_DBG_FEAT path; stage files are {feat}.<first-layer> "
                                  "(discovered by glob, e.g. .0 and .30)")
     ap.add_argument("--layers", type=int, default=48, help="total MoE layers (default 48)")
     ap.add_argument("--chunks", type=int, default=8, help="chunks per send per layer (default 8)")
     ap.add_argument("--sends", type=int, default=8, help="sends per stage file (default 8)")
-    ap.add_argument("--topk", type=int, default=16,
+    ap.add_argument("--topk", type=int, default=10,
                     help="route topk K = the served model's n_expert_used (engine truth: "
                          "src/program/generate.cpp:5585 'int64_t K = g.n_expert_used'; 10 for "
-                         "this model). The default 16 is an UNVALIDATED ASSUMPTION kept only "
-                         "for the synthetic fixtures: pass --topk 10 explicitly on every real "
-                         "dump, or the stride shifts and a clean dump reads as TORN at record 2")
+                         "this model, so the default 10 matches the production path). A wrong K "
+                         "shifts every record stride and reads a clean dump as TORN at record 2; "
+                         "the synthetic fixtures are written at K=16 and pass --topk 16")
     ap.add_argument("--router-input-elems", type=int, default=0, metavar="N",
                     help="elements per router-input row (bf16): needed only if a record has "
                          "has_router_input=1; the payload is skipped, not digested (default 0 = refuse)")
@@ -458,6 +488,13 @@ def main(argv=None):
                     help="dir of ab9_driver.py leg records for the reply shas (repeatable)")
     ap.add_argument("--digest-out", metavar="PATH", help="optional TSV manifest of every digest")
     args = ap.parse_args(argv)
+    if args.topk <= 0:
+        print("--topk %d is not a route topk: K must be positive (K = the served model's "
+              "n_expert_used, 10 for this model). A non-positive K would make the stride negative "
+              "or zero and read a clean dump as a corrupt header - a usage error, NOT a torn dump."
+              % args.topk)
+        print("\nRESULT: USAGE (bad --topk; this is NOT a torn dump)")
+        return EXIT_USAGE
 
     print("== ids-dump parse + comparison ==")
     print("feat path : %s" % args.feat)
