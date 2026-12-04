@@ -981,3 +981,16 @@ form, all six existing cases unchanged, every case re-run with exact commands + 
 the fixer-lane constraints, and the INCREMENTAL-COMMIT directive (two rounds were lost to
 prod-down interrupts; commit after every completed sub-step). Confirmed RUNNING post-dispatch.
 
+
+## THE SIXTH-BOOT BRING-UP (2026-12-04, 20:27-20:32) - PROD + THE F4 LANE RESTORED
+
+The box rebooted again (boot time 20:23:41). The BARE champion invocation booted prod
+(20:27:32): HEALTH 200 AT 70 s, /proc exe sha 6e2b48f4... EXACT (engine pid 39752), the
+helper fill signature EXACT (3934 slots = 7.32 GiB, fill stopped fill-mib, free 67 MiB).
+The passive sampler re-armed (pid 135246, attached, FLUSH flowing). The parent probe's 000 =
+the known CONTENTION signature: the host had AUTO-RESUMED the errored F4 lane the moment
+health went 200, and its turn held the engine (231,039-token prompt read flowing, one
+established client). The lane's flowing generation is itself the real-completion proof.
+The lane banked no new commits before this reboot (its diff remains the +13/-10
+complete_keys threading, uncommitted); the host resumed it in place - no re-dispatch needed.
+
