@@ -251,6 +251,22 @@ def primary(counters: dict) -> dict:
     return {k[2:]: v for k, v in counters.items() if k[0] == 0 and k[1] == 0}
 
 
+def reply_counters(send: dict) -> dict:
+    """(relative chunk, gpu) -> tuple for the pass that PRODUCED the reply.
+
+    Normally that is request 0 pass 0. For a RETRIED send it is the LAST pass: the engine re-ran a
+    prefill that produced non-finite logits, and the RETRY - not the failed first pass - generated
+    the reply (oracle ruling 2026-12-04, journal f7bd18d66f). Comparing a retried send on pass 0
+    would therefore compare the FAILED pass and call it the reply.
+    """
+    if not send.get("retries"):
+        return primary(send["counters"])
+    reqs = [k[0] for k in send["counters"]]
+    if not reqs:
+        return {}
+    last = max(reqs)
+    return {k[2:]: v for k, v in send["counters"].items() if k[0] == last and k[1] == 0}
+
 def later_passes(counters: dict) -> dict:
     """pass index (>=1) of request 0 -> {(relative chunk, gpu): tuple}."""
     out: dict = {}
@@ -1022,13 +1038,15 @@ def main(argv=None) -> int:
                 p["total"], p["reused"], p["read"], p["generated"]))
 
     print()
-    print("-- prefill counter comparison, REQUEST 0 PASS 0 only (primary detector; key = chunk, gpu)")
+    print("-- prefill counter comparison, THE PASS THAT PRODUCED THE REPLY (primary detector;")
+    print("   normally request 0 pass 0; for a RETRIED send its LAST pass, never the failed one;")
+    print("   key = chunk, gpu)")
     print("%-28s %5s %9s %-24s %s" % ("pair", "keys", "differing", "first differing", "detail"))
     for i in range(len(sends)):
         for j in range(i + 1, len(sends)):
             sa, sb = sends[i], sends[j]
             compare_counters("s%d vs s%d" % (sa["n"], sb["n"]),
-                             primary(sa["counters"]), primary(sb["counters"]),
+                             reply_counters(sa), reply_counters(sb),
                              sa["label"], sb["label"])
 
     print()
@@ -1092,7 +1110,7 @@ def main(argv=None) -> int:
                     bmap = primary(parse_counters(seg))
                     print("  (baseline %s: sha %s, elog %s)" % (
                         label, (q.get("response_sha256") or "NA")[:16], os.path.basename(elog)))
-                    compare_counters(label, primary(cold["counters"]), bmap,
+                    compare_counters(label, reply_counters(cold), bmap,
                                      cold["label"], label)
 
     print()
