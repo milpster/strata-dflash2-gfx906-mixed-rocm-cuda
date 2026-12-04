@@ -58,3 +58,43 @@ ride prod. Consequences, now on record:
 Current lanes: the remote recon (C++ side) + the prod lane (serve/ side), disjoint scopes; the
 parent sends nothing further to :8009; the candidate-fix design stays parked on the recon's wake.
 
+
+## THE RECON FINDINGS (the remote recon's report, parent-verified against the pin; 2026-12-04)
+
+THE COUNTERS ARE ENGINE-SIDE, NOT serve/: printed at src/prefill/prefill.cpp:7215-7222
+(pf_print_chunk), accumulated :6744-6761 in the PER-EXPERT FP16 ARM (m.gemm.f16 -> ++
+pfx_gu_groups etc.; the MMQ sites did not run - STRATA_PREFILL_MMQ=0; the "MMQ groups" label
+is a misnomer here). PARENT-VERIFIED at the pin (helper-ipc-diet @ 321023f602, the
+castagna-ab-pin-20261203-fix1 README): the print lines, the accumulation lines, and
+git grep rocblas_set_atomics_mode -> NO HITS anywhere in src or include (the claim verified).
+
+WHAT THE COUNTERS COUNT: groups_* = gemm.f16 launches = experts with cnt>0 per chunk/gpu;
+ngx_* = experts-per-launch (always 1 - per-expert launches); maxr_* = rows. TAIL-SENSITIVE:
+one token flipping to a cnt==0 expert moves groups +-1 with maxr flat (8408->8411,
+maxr 4907580->4907520 - the 254-row gap the helper took). groups ~= 280 experts/layer of 512.
+
+THE CHAIN: groups -> m.cnt -> ids_h -> m.ids -> route_kernel<16> (kernels.cu:3159, body :2218).
+A differing groups = a differing ids = A DIFFERING ROUTER INPUT. The router itself is
+DETERMINISTIC (warp max/sum, total-order argmax, no atomics) - a victim, not the source.
+CPU share EXCLUDED BY CODE (cpu_maybe requires !stream_all; every chunk 16384 >= 1024).
+groups_gu == ngx_gu on all 144 lines => per-expert launches => the routed-expert SET changes,
+never a grouping-order effect. Chunk shapes identical across the 8 sends.
+
+THE RANKED CANDIDATES (the recon's, parent-checked against the pin):
+1. (BEST FIT) THE FP16 EXPERT GEMM IS NOT BIT-REPRODUCIBLE: gemm.f16 -> f16_inplace ->
+   cublasGemmEx(..., CUBLAS_GEMM_DEFAULT) -> the hip shim maps to rocblas_gemm_ex(algo,
+   solution 0, flags 0) (include/strata/hip_compat/cublas_v2.h:36-42 - VERIFIED); no
+   rocblas_set_atomics_mode anywhere (VERIFIED) - rocBLAS may pick atomics-carrying split-k
+   or solution variants per call. Explains: chunk 1 identical in all 28 pairs, first divergence
+   at chunk 2 - the wobble enters chunk 1 AFTER its router (in the expert GEMMs) and only
+   crosses a routing boundary by chunk 2; the +-1-expert maxr-flat deltas.
+   DISCRIMINATOR: STRATA_HIP_PROMPT_F16=0 on the same 8-send window, or pin one rocBLAS
+   solution with atomics disallowed.
+2. (WEAK) HELPER-SIDE COMPUTE: helper counters FOLLOW the routing (identical on the 5
+   matching sends), they do not lead it. DISCRIMINATOR: STRATA_PREFILL_HELPER=0 single-leg.
+3. (POSSIBLE) CHUNK 1 ALREADY DIFFERS BUT THE COUNTERS ALIAS IT (equal counts over unequal
+   ids). DISCRIMINATOR: a STRATA_DBG_FEAT ids dump per layer, chunk 1 vs 2 - the strings are
+   confirmed in the PINNED BINARY, so NO REBUILD IS NEEDED, an env-only diagnostic boot.
+PIN FACT recorded: the counters do NOT exist in the main checkout's src/prefill/prefill.cpp -
+all source claims are pinned to helper-ipc-diet @ 321023f602; verification must use that tree.
+
