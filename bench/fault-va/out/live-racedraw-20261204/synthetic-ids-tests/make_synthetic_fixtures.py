@@ -19,8 +19,16 @@ engine produces).
 
 Record layout per candidate-fix-design-2026-12-04.md (prefill.cpp:5061-5064):
 4 x int32 little-endian header {layer, pos, T, has_router_input}, then T*K u16
-ids, then T*K u16 weights; K = 16; when has_router_input=1 additionally T*N u16
+ids, then T*K u16 weights; when has_router_input=1 additionally T*N u16
 router-input elements after the weights (N = --router-input-elems at parse).
+
+CAVEAT - K HERE IS THE FIXTURE'S PARAMETER, NOT ENGINE TRUTH. This generator
+hardcodes K = 16 and the parser's --topk default is 16, so every fixture
+self-agrees at 16 BY CONSTRUCTION: a K mismatch is invisible in this suite,
+which is why all seven cases passed while the real dump (the engine's routing
+topk = n_expert_used = 10 for this model, generate.cpp:5585) was misassumed at
+16 and read as a false TORN at record 2 (2026-12-04). Do not read a green
+fixture run as K validation; every real dump parse passes --topk 10.
 
 Cases (shape per case: 48 layers; chunks/sends on the parser command line):
   case_match        sends=2 byte-identical pair -> clean, exit 0

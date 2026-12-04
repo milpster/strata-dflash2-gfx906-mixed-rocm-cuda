@@ -185,6 +185,7 @@ boot), but it does not extend DC's 8-send result.
 |---|---|
 | gate | `prefill.cpp:5022` reads `STRATA_DBG_FEAT`; strings present in the pin binary (1 occurrence) |
 | record | 4 x int32 header `{layer, pos, T, has_router_input}`, then `T*K` ids, then `T*K` bf16 weights (`prefill.cpp:5061-5064`) |
+| `K` | the engine's routing topk = the served model's `n_expert_used` (`src/program/generate.cpp:5585` `int64_t K = g.n_expert_used`): **10 for this model**. 16 was an unvalidated assumption: a K=16 stride reads record 2 of a clean dump as a corrupt header (false TORN, 2026-12-04; the real stride is 16 + 16384x40 = 655,376 bytes) |
 | `pos` | per-layer running row offset, `posl[l & 63] += T` (`prefill.cpp:5052-5053`) |
 | layer filter | `STRATA_DBG_FEAT_LAYERS`, default `3,4,15,16,27,28,39,40` (`prefill.cpp:5028-5032`) |
 | router-input rows | only for a selected layer: extra `T*N` bf16 (`prefill.cpp:5065-5069`) |
@@ -216,7 +217,7 @@ export would leave the dump's two keys outside the proof of what ran.
 |---|---|---|
 | a sends flag | `run_withinboot_repeat.sh:458` (`for i in 1 2 3 4`) | the loop is hardcoded to four driver calls, 8 sends (`:440`); there is no `--sends` |
 | an ids parser | `analyze_withinboot.py` | `--run` is `action="append", required=True` (`:886`), and the file contains zero occurrences of "feat": no `STRATA_DBG_FEAT` reader exists |
-| a record reader | new | the dump is binary: 4 x int32 header, then `T*K` u16 ids, then `T*K` u16 weights (`prefill.cpp:5061-5069`) |
+| a record reader | new | the dump is binary: 4 x int32 header, then `T*K` u16 ids, then `T*K` u16 weights (`prefill.cpp:5061-5069`), where K = the engine's `n_expert_used` (`generate.cpp:5585`, 10 for this model - 16 is an unvalidated assumption) |
 | drop the logits dump | `run_withinboot_repeat.sh:112`, `:173`, `:312` | the runner always injects `STRATA_LOGITS_DUMP` (~0.5-0.8 GB per send, ~5 GB per window, `:216`); the ids window does not read it |
 
 The parser must detect interleaving rather than silently mis-attribute. Records are self-describing

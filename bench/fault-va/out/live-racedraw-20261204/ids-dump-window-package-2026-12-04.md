@@ -50,6 +50,13 @@ aliasing / the expert GEMM values / the router's own logits), which the reply-sh
 | W5 | **drop the logits dump**: the runner always injects `STRATA_LOGITS_DUMP` (~0.5-0.8 GB per send, ~5 GB per window, `run_withinboot_repeat.sh:112,`:173,`:312,`:216`) plus `STRATA_SPEC_TRACE`, `STRATA_DUMP_FIRST_LOGITS` and `STRATA_ROUTE_STATS=1`. The ids window does not read any of them; they are removed from the injection block for this key | runner edit, opt-out flag | dry-run boot config shows none of the four keys |
 | W6 | **ids parser + comparison** (new script): read the per-stage binary dump, segment, sha per (layer, chunk), compare across the 8 sends | new file under `divergence-withinboot-20261203/` | runs on the rehearsal's files and prints the pos-chain proof |
 
+**Fixture-gap caveat (2026-12-04, closed loop).** The W6 case suite is synthetic: `make_synthetic_fixtures.py`
+hardcodes `K = 16` and generates the ids+weights it then parses, so every fixture self-agrees at K=16 **by
+construction** - a K mismatch cannot show up in a fixture. That is why all seven W6 cases passed while the real
+dump's K was misassumed: the suite validated the parser against its own writer, not against the engine. Until a
+fixture at the engine's actual K exists (an open oracle question), every real parse must pass `--topk 10`
+explicitly (the 2026-12-04 errata).
+
 ## 3. THE BOOT (exact shape; the operator runs it, the agent never does)
 
 | item | value | source |
@@ -86,7 +93,13 @@ rule is already enforced by the driver. Reply shas come from the same records.
 ## 5. COMPARISON PROCEDURE (new script W6; the analysis that decides the window)
 
 The dump is binary, self-describing records: 4 x int32 header {layer, pos, T, has_router_input}, then T*K u16 ids,
-then T*K u16 weights (`prefill.cpp:5061-5064`); with `LAYERS=-1` there is no router-input payload. The procedure:
+then T*K u16 weights (`prefill.cpp:5061-5064`); with `LAYERS=-1` there is no router-input payload.
+
+**K is the engine's routing topk, i.e. the served model's `n_expert_used` (`src/program/generate.cpp:5585`
+`int64_t K = g.n_expert_used`), which is 10 for this model.** 16 was an unvalidated assumption, and a K=16
+stride (16 + 16384x64 = 1,048,592 bytes) reads record 2 of a clean dump as a corrupt header - a false TORN,
+which is exactly what the 2026-12-04 rehearsal's first parse gate hit. The true stride is 16 + 16384x40 =
+655,376 bytes. Every parse invocation passes `--topk 10` explicitly (erratum 2026-12-04). The procedure:
 
 1. **per-stage files first** (`<feat_path>.{stage_lb_}` under W1's fix — the split_at values, so `.0` and `.30` on this window's shape; W2's build verified, erratum 2026-12-04: an earlier draft said `.0`/`.1`). Parse each stage's file alone. A record that
    fails to chain `pos -> pos + T` within its layer, or a file whose last record is short, is a **torn file**: the
