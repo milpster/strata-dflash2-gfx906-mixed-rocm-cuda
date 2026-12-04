@@ -1439,3 +1439,100 @@ gfx1100 build as the F1 proof, the error captured before the fix) DISPATCHED thi
 S2 engine session; on its wake: parent verify -> the oracle confirm -> push helper-ipc-diet ->
 the pin prep -> the operator for the window.
 
+
+## THE WRAP-GROUP RULINGS + THE F1-F3 FIXES + THE WRAPPER LANE ALL LANDED (2026-12-04, ~23:58)
+
+THE C1 MATERIAL CORRECTION (the oracle re-derived from the artifacts, not recalled):
+- THE 9TH GROUP IS A RETRY PASS, NOT A 'WRAP-UP RE-READ': s8's pass-1 prefill produced NON-FINITE
+  LOGITS (the elog L749 'non-finite logits (#879) ... DONE nonfinite', gen=0 at L752); the engine
+  re-ran the prefill and the RETRY generated the 489 tokens (L807) - THE REPLY SHA 5d5220c0 CAME
+  FROM THE RETRY PASS (group 9), whose ids split cone is CHUNK 7 LAYER 17 (62 keys, chunks 7-8 x
+  layers 17-47), NOT the printed chunk 3 layer 24 cone (144 keys) - that cone is the FAILED PASS 1
+  (group 8). g8 vs g9 differ on 158/384 keys - the retry is NOT a replay. The earlier journal
+  pairing (the chunk-3 cone beside the reply sha) is corrected here.
+- THE CONCLUSION STANDS, STRENGTHENED: two independent prefills of the SAME prompt in one boot
+  produced two DIFFERENT single-point divergence cones (chunk 3 L24, chunk 7 L17), both gpu0,
+  both the groups_gu <-> helper_pairs trade - a retry pass is itself a race sighting, and the race
+  firing produced non-finite logits in pass 1. s1-s7: 384/384 identical, the bipartition untouched.
+  THE ELOG SPANS TWO BOOTS (the engine-started lines 21:09:43 + 22:25:02; 11 prompt lines total,
+  9 in boot 2) - the analysis gate must slice prompt lines from the LAST 'engine started' or it
+  counts 11 vs 9.
+
+THE PARSER RULINGS (1-4; the implementation dispatched to the harness fixer session): one trailing
+extra group per stage = the LAST send's RETRY PASS (positional, trailing, complete, uniform across
+every layer and every stage - else MISMATCH); the term 'wrap' is REJECTED in code and docs, use
+'retry'; the chain cannot see a retry (pos stays monotonic) - detection lives in count_report
+(sends_n vs sends_n+1 per layer; mixed layers -> MISMATCH; the tail tolerance keys on groups_n-1);
+THE COMPARISON NEEDS NO CHANGE (the digest table already takes the first 8 groups) but THREE
+REPORTING CHANGES: 3a state the exclusion + assert n_sends == args.sends; 3b '9 groups/layer =
+8 sends + 1 retry pass (recognized)' with rc 0 (a legitimate window must not read rc 3); 3c MARK
+THE PASS THAT PRODUCED THE REPLY (label the printed split 'pass 1' / add the retry-pass section)
+- without it the next window would again present a cone that did not produce the reply. rc 0 = one
+trailing complete uniform retry; rc 3 = two retries / partial / mixed-layer / one-stage-only;
+rc 2 unchanged. FIVE fixtures (case_retry, case_retry_twice, case_retry_partial, case_retry_mixed,
+case_retry_one_stage); case_hole stays rc 3 with the retry check BEFORE deficit accounting (a lost
+whole send must never absorb as a retry). THE HONEST LIMIT into the docstring: a NON-trailing
+extra group is undetectable from the dump alone (the cross-check is the elog, sliced from the
+last engine-started).
+
+THE R1 VERDICT: keep all three closures + close the LAST TWO escapes of the class (--digest-out
+open :625, --records os.listdir :402 - both reproduce today, ~3 lines each) - then 'exit 4 covers
+every invocation error' is literally true; the ParseError -> rc 2 TORN stays as ruled.
+
+THE RACEIDS2 PASS SIGNAL UPDATED (the oracle's consequence ruling): 8/8 identical reply shas +
+8/8 identical ids digests + RETRY COUNT 0 - a retry means a prefill produced non-finite logits
+(the race firing): ANY RETRY = WINDOW FAIL regardless of sha equality; the per-send pass
+selection becomes 'the last pass'.
+
+THE F1-F3 FIX ROUND LANDED + PARENT-VERIFIED (ses_dbe87301e; commits 04d99625a1 + c1b754e9c2 on
+helper-ipc-diet, UNPUSHED): F1 the two defines on the LIVE #else branch (cublas_v2.h:72-73:
+CUBLAS_ATOMICS_NOT_ALLOWED -> HIPBLAS_ATOMICS_NOT_ALLOWED, cublasSetAtomicsMode ->
+hipblasSetAtomicsMode; the parent read the live file - confirmed); the PRE-F1 error captured
+verbatim BOTH isolated (a TU calling only the pin: 'use of undeclared identifier
+CUBLAS_ATOMICS_NOT_ALLOWED') and in-tree (gemm.cu:696 through the generic include path); F1
+proven post-fix against hipBLAS 2.1.0 AND 3.6 headers (-fsyntax-only, exit 0 both, never linked
+against 7.x). F2 the 0.54 no-op now returns rocblas_status_not_implemented (:37). F3 the
+set-but-wrong value logs 'the pin is OFF' (gemm.cu:702-705; UNSET stays silent - the parent read
+the live gate + the else-if). THE GFX906 REBUILD GREEN: the MACHINE-FACTS recipe, ninja [29/29],
+0 errors; THE NEW BINARY SHA 7908b99240bb1411...072c (50310056 B) REPLACES 5cd667bd - THE PIN
+PREP NEEDS 7908b992; the parent re-verified: ldd ARBITER-PASS (libhipblas.so.2 +
+libamdhip64.so.6 -> /opt/rocm-6.1.0/lib, librocblas.so.4 -> rocm-gfx906-xnack, 0 not-found),
+nm U hipblasSetAtomicsMode, strings 3 STRATA_PREFILL_ATOMICS hits (armed + F3), the tracked tree
+clean. THE GENERIC-HIP F1-PROOF BUILD PARTIAL, honestly reported: the first configure silently
+pulled /opt/rocm 7.x via find_package (caught, excluded with CMAKE_IGNORE_PREFIX_PATH, the
+compile line carries ONLY /opt/rocm-6.1.0/include); the gemm.cu object then fails with 6
+PRE-EXISTING errors (3x hipblasSetWorkspace undeclared in ROCm 6.1.0 hipBLAS + 3x hipblasGemmEx
+signature mismatch), proven IDENTICAL on the parent gemm.cu with the identical command (20 vs 20,
+the error-set diff empty) - the atomics code contributes nothing; the tree build-hip-generic/
+(709 MB, untracked) left for inspection. THE BOOT-GATE SHAPE CONFIRMED: init_external has exactly
+one call site (prefill.cpp:2192); the DC 2-stage shape calls it twice -> EXACTLY 2 pin lines per
+boot (a --prefill-head-alias rebuild or a chunk step-down retry would add calls, neither in the
+DC path). No boots, no GPU, nothing on :8009; the pins' mtimes unchanged; prod health 200.
+
+THE WRAPPER LANE DELIVERED + PARENT-VERIFIED (worktree /mnt/srcds/Strata-wt-toolmarkup-20261204,
+branch fixer/wrapper-toolmarkup-20261204, base eea0fbfa7c, four commits, UNPUSHED pending the
+oracle review): the port 572ffdf225 (union-server.py cbc17be71d57 -> 7ace1e62a5f7, +241/-5), the
+harness cb99a9f8e6 (+463, the 23 reissue-contract tests), the A/B evidence 50afc6788d, the lane
+report 5899914752. THE PARENT'S OWN A/B REPLICATION (a scratch copy of the whole live deployment
+root, only serve/server.py swapped; the live tree never touched, its sha cbc17be71d57 re-verified
+after every run): ARM A (the deployed wrapper) = rc 1, ImportError 'cannot import name
+ToolMarkupHold' (the Dec 1 swap's omission, the defect confirmed on the parent's own run); ARM B
+(the ported union) = rc 0, 'Ran 23 tests in 10.7s OK'. The parent's static checks: the marker
+strata_tool_markup_retry (6 hits: the streamed delta + the non-streaming out), ToolMarkupHold (2),
+strata_rejected_tool_calls KEPT (10), the union defines all seven harness symbols, the worktree
+clean, the live serve pair byte-identical. THE C3 BOUNDARY RULED (the spec names Chat Completions
+only): the harness asserts Chat Completions + Anthropic; /v1/responses would need serve/
+responses.py as a THIRD deploy file - OUT OF SCOPE this lane, flagged to the operator. C4-C7
+recorded in the lane's report doc. THE ORACLE REVIEW DISPATCHED to a fresh oracle session; on
+APPROVE the parent pushes the branch.
+
+PROD: the pair respawned again ~23:30 (the third this evening) - re-verified: the engine
+6e2b48f4 EXACT, the helper 9d16742d (the champion; the 2204741d pairing is the window pin's only)
++ fill 3934 slots/7.32 GiB EXACT, health 200, the sampler 2052222 alive.
+
+THE NEXT: the oracle confirm round (the F1-F3 fixes vs its prescription + the generic-HIP partial
+ruling + the 7908b992 pin sha) + the retry-pass implementation (the harness fixer) + the wrapper
+oracle review, all dispatched this turn; on the confirms: the parent pushes helper-ipc-diet +
+the wrapper branch, prepares the NEW PIN (engine 7908b992 + helper 2204741d, dir
+castagna-ab-pin-20261204-atomics1), and asks the operator for the validation window.
+
