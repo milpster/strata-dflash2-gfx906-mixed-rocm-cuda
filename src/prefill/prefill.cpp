@@ -5035,10 +5035,19 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             // One file PER STAGE ({feat_path}.{stage_lb_}), opened on first use by this stage's own
                             // Prefill - not a function-static, which is initialized once by whichever stage thread
                             // reaches it first and is then shared by both.  Same shape as STRATA_PREFILL_DUMP_R.
+                            // The open is attempted once per stage: the map entry records the attempt, so a failed
+                            // open is not retried on every layer (a null entry is a stage that has already tried).
+                            const bool feat_new = m.feat_files.find(stage_lb_) == m.feat_files.end();
                             std::FILE*& ff = m.feat_files[stage_lb_];
-                            if (feat_path != nullptr && ff == nullptr) {
+                            if (feat_path != nullptr && feat_new) {
                                 const std::string feat_file = std::string(feat_path) + "." + std::to_string((long long) stage_lb_);
                                 ff = std::fopen(feat_file.c_str(), "wb");
+                                // A dump the window cannot open must say so once, in the engine log: otherwise the
+                                // window runs its full wall and writes nothing, silently (oracle F2).
+                                if (ff == nullptr)
+                                    std::fprintf(stderr, "STRATA_DBG_FEAT: cannot open the routing dump '%s' for stage %lld: "
+                                                         "the ids window will record nothing\n",
+                                                 feat_file.c_str(), (long long) stage_lb_);
                             }
                             static std::vector<bool> featl = [] {
                                 std::vector<bool> r(64, false);
