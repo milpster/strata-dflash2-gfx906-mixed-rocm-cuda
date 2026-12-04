@@ -23,13 +23,18 @@ tolerated when --router-input-elems N is given (the payload is skipped and is
 not part of either digest).
 
 Checks, one output section each:
-  1 PARSE      each stage file alone. Within a layer records must chain
-               pos -> pos + T. A truncated LAST record is tolerated (the tail
-               tolerance: the engine never flushes); a broken chain mid-file is
-               a TORN file (this catches a naive suffix-only stage patch).
-               TORN / corrupt record exits 2.
-  2 SEGMENT    a send boundary within a layer is where a later record's pos
-               returns below the previous one. Assert layers x chunks x sends
+  1 PARSE      each stage file alone. posl[64] is a function-static and is
+               NEVER reset (prefill.cpp:5060, posl[l & 63] += T at :5078-5079,
+               Prefill::reset :1493 does not touch it - parent-verified at the
+               pin), so pos is MONOTONIC within a layer across ALL sends and
+               chunks and the chain pos -> pos + T must hold between EVERY
+               consecutive pair of a layer's records in file order, send
+               boundaries included. A broken chain is a TORN file (this catches
+               a naive suffix-only stage patch); a truncated/missing LAST record
+               is tolerated (the engine never flushes). TORN/corrupt exits 2.
+  2 SEGMENT    a send boundary is NOT visible in pos (it never returns - see 1),
+               so sends are STRIDE groups: consecutive groups of `chunks`
+               records per layer in file order. Assert layers x chunks x sends
                counts (defaults 48 total layers, 8 chunks, 8 sends; the stage
                layer ranges come from the file suffixes, e.g. .0 = 0-29 and
                .30 = 30-47). A count mismatch is REPORTED, never silently
@@ -46,8 +51,9 @@ Checks, one output section each:
                the ids result is read BESIDE the reply shas, never instead.
 
 Exit codes: 0 clean parse (divergences allowed); 2 parse failure (torn file,
-corrupt record, missing stage file, router-input flag without --router-input-elems);
-3 expected-count mismatch. stdlib only.
+corrupt record, missing stage file); 3 expected-count mismatch; 4 usage error
+(router-input records present but --router-input-elems not given - a mis-set
+STRATA_DBG_FEAT_LAYERS, never read as dump corruption). stdlib only.
 """
 
 import argparse
@@ -62,10 +68,17 @@ HEADER = struct.Struct("<4i")          # {layer, pos, T, has_router_input}
 EXIT_OK = 0
 EXIT_PARSE = 2                          # torn file / corrupt record / missing stage file
 EXIT_COUNT = 3                          # asserted count mismatch
+EXIT_USAGE = 4                          # router-input records without --router-input-elems
 
 
 class ParseError(Exception):
     pass
+
+
+class UsageError(Exception):
+    """The dump looks like it was written with STRATA_DBG_FEAT_LAYERS mis-set
+    (router-input records present). That is a window mis-configuration, NOT a
+    corrupted dump - its own exit code 4 keeps the two readings apart."""
 
 
 class Record(object):
@@ -132,7 +145,7 @@ def parse_stage_file(path, args):
         need = HEADER.size + t * k * 2 * 2
         if has_router_input:
             if args.router_input_elems <= 0:
-                raise ParseError("%s: record at byte %d has has_router_input=1 (layer %d); the window "
+                raise UsageError("%s: record at byte %d has has_router_input=1 (layer %d); the window "
                                  "runs STRATA_DBG_FEAT_LAYERS=-1 so this is unexpected - pass "
                                  "--router-input-elems N to parse and skip the T*N router-input payload"
                                  % (path, off, layer))
@@ -144,47 +157,42 @@ def parse_stage_file(path, args):
             break
         ids_off = off + HEADER.size
         wt_off = ids_off + t * k * 2
-        recs.append(Record(layer, pos, t, buf[ids_off:wt_off], buf[wt_off:off + need], off))
+        # the weights digest covers EXACTLY the T*K u16 weights: slicing to off + need would
+        # fold the T*N router-input payload into weights_sha and destroy the ids-vs-weights split
+        recs.append(Record(layer, pos, t, buf[ids_off:wt_off], buf[wt_off:wt_off + t * k * 2], off))
         off += need
     return recs, tail_note
 
 
-def chain_check(records):
-    """Step 1 chain + step 2 send segmentation in one pass.
+def chain_check(records, chunks):
+    """Step 1 torn check + step 2 STRIDE segmentation, one pass per layer.
 
-    Walk each layer's records in FILE ORDER. Within a layer a record continues
-    the current send iff pos == prev.pos + prev.t; a record with pos < prev.pos
-    starts a new send (send boundary); anything else is a broken chain
-    mid-file -> torn. Returns ({layer: [ [rec, ...chunks ascending...], ... one
-    list per send ]}, [torn reasons])."""
+    Engine truth at the pin (parent-verified): posl[l & 63] is a function-static
+    that NOTHING ever resets (prefill.cpp:5060, += T at :5078-5079;
+    Prefill::reset :1493 does not touch it), so pos is MONOTONIC within a layer
+    across ALL sends and chunks - a send boundary is NOT a pos return.
+    Segmentation is therefore a STRIDE: within a layer, a send is the next
+    consecutive group of `chunks` records in file order (the hook dumps a
+    send's chunks sequentially). The pos -> pos + T chain is ONLY the torn/gap
+    check: every consecutive pair of a layer's file-order records must chain,
+    ACROSS send boundaries included - any mid-file hole shows as a pos gap and
+    exits 2. The lost/partial FINAL record is invisible to the chain (it simply
+    is not there); the count step tolerates exactly that one slot, at the last
+    group of the stage's last layer.
+    Returns ({layer: [[rec, ...], one group per send]}, [torn reasons])."""
     per_layer = {}
     for r in records:
         per_layer.setdefault(r.layer, []).append(r)
     torn = []
     seg = {}
     for layer in sorted(per_layer):
-        sends = []
-        cur = []
-        prev = None
-        for r in per_layer[layer]:
-            if prev is None:
-                cur.append(r)
-            elif r.pos == prev.pos + prev.t:
-                cur.append(r)                       # chain continues: pos -> pos + T
-            elif r.pos < prev.pos:
-                sends.append(cur)                    # pos returned below: send boundary
-                cur = [r]
-            else:
+        rs = per_layer[layer]
+        for prev, r in zip(rs, rs[1:]):
+            if r.pos != prev.pos + prev.t:
                 torn.append("layer %d: record at byte %d pos=%d breaks the chain (previous pos=%d "
-                            "T=%d -> expected %d, or a send boundary below %d): mid-file gap"
-                            % (layer, r.offset, r.pos, prev.pos, prev.t, prev.pos + prev.t, prev.pos))
-                cur.append(r)                        # keep walking for a full report
-            prev = r
-        if cur:
-            sends.append(cur)
-        for s in sends:
-            s.sort(key=lambda r: r.pos)              # chunks ascending within a send
-        seg[layer] = sends
+                            "T=%d -> expected %d): mid-file gap"
+                            % (layer, r.offset, r.pos, prev.pos, prev.t, prev.pos + prev.t))
+        seg[layer] = [rs[i:i + chunks] for i in range(0, len(rs), chunks)]
     return seg, torn
 
 
@@ -400,11 +408,16 @@ def main(argv=None):
             return EXIT_PARSE
         try:
             recs, tail = parse_stage_file(path, args)
+        except UsageError as exc:
+            print("stage .%d: %s" % (first, exc))
+            print("\nRESULT: USAGE (router-input records present: STRATA_DBG_FEAT_LAYERS mis-set, "
+                  "expected -1; this is NOT a torn dump)")
+            return EXIT_USAGE
         except ParseError as exc:
             print("stage .%d: %s -> TORN" % (first, exc))
             print("\nRESULT: TORN")
             return EXIT_PARSE
-        seg, torn = chain_check(recs)
+        seg, torn = chain_check(recs, args.chunks)
         print("stage .%d (%s): %d records parsed, %d bytes: %s"
               % (first, path, len(recs), os.path.getsize(path),
                  "torn" if torn else "CHAIN OK"))
@@ -420,8 +433,8 @@ def main(argv=None):
         segments[first] = seg
 
     # ---- SECTION 2: SEGMENT (counts; mismatches REPORTED, never skipped) ----
-    print("\n== [2] SEGMENT (send boundaries = pos returns below previous within a layer; "
-          "expected counts asserted) ==")
+    print("\n== [2] SEGMENT (sends = consecutive stride groups of chunks records per layer in file "
+          "order, pos monotonic - posl never resets; expected counts asserted) ==")
     mismatches = 0
     tail_tolerated_total = 0
     for first, _path in stage_files:
