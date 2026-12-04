@@ -493,3 +493,31 @@ armed files (the operator's decision A - pursue the fix now; nothing promoted, n
 prod untouched); the PROD-DOWN steps (the rehearsal + the window, ~54 min) remain the operator's
 authorization alone.
 
+
+## W1+W2 VERIFIED + PUSHED; THE STAGE-SUFFIX DISCOVERY (2026-12-04, ~16:0x)
+
+The S2 lane delivered W1+W2 (commit 59899f7668 on helper-ipc-diet, +27/-1, src/prefill/prefill.cpp
+ONLY). PARENT-VERIFIED:
+- THE ENGINE CHANGE, ALL SIX REGIONS: the Impl member map feat_files (:1213-1217), the release()
+  close loop (:1552-1556), the gated-block change (static FILE* -> per-stage map entry, path
+  {feat_path}.{stage_lb_} opened on first use, :5032-5044), the chunk-exit flush (the lambda +
+  both call sites :7246-7253/:7327/:7391). posl[64] left static (per oracle). Record format
+  unchanged (4xint32 header {l,pos,T,has_router_input}, T*K u16 ids, T*K u16 bf16 weights).
+- THE DEFAULT-PATH PROOF: every hunk inside the block gated at :5022 or an empty-map walk; with
+  neither env set - no fopen/fwrite/fflush/allocation, the branch untaken; lm_prepare refuses when
+  DBG_FEAT is set (:7649) so the DEFAULT BOOT NEVER ENTERS THE BLOCK. Accepted.
+- THE BUILD: exit 0, [39/39] Linking HIP executable strata, the ROCm 6.1.0 recipe + DFLASH2 pair.
+- THE NEW PIN run/castagna-ab-pin-20261204-s2/: engine sha 0f205a64f1bb296f... (VERIFIED by
+  sha256sum), helper 2204741d... (VERIFIED = the old pin's helper, REUSED per the pair rule),
+  README + SHA256SUMS (sha256sum -c ok per the lane); the OLD PIN UNTOUCHED (28c31860 verified).
+- THE LDD EXPECTATION EXACT (runtime env): libhipblas.so.2 + libamdhip64.so.6 ->
+  /opt/rocm-6.1.0/lib, librocblas.so.4 -> /home/srcds/rocm-gfx906-xnack/lib. MACHINE FACTS met.
+THE STAGE-SUFFIX DISCOVERY (the lane's README note, parent-checked): the per-stage dump suffix is
+{stage_lb_} = the SPLIT_AT values (src/program/generate.cpp:4668/:4689 - layer_split populates
+split_at), so on the DC shape (layer_split 30, 48 layers) the files are RACEIDS1-feat.bin.0 and
+RACEIDS1-feat.bin.30 - NOT .0/.1 as the package section 5 assumed. CONSEQUENCES: W6 must glob
+.{stage_lb_} (the redirect sent); the package section 5 gets an erratum; the design doc is
+unaffected (it says keyed by stage_lb_, which is exactly what the engine now does).
+W1+W2 pushed to fork by the parent; the oracle review of the engine change follows. W3 unblocked:
+the new pin dir + both shas route to the runner lane.
+
