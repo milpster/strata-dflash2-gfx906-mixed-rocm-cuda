@@ -426,3 +426,37 @@ The doc committed 5c8edc2c32 and PUSHED by the parent; ORACLE ROUND 4 dispatched
 convergence check (13 -> 6 -> 2 -> 0 findings expected; the oracle stated neither remaining
 defect reopens the design).
 
+
+## THE ORACLE ROUND 4: APPROVE - THE DESIGN LINEAGE CLOSES (2026-12-04, ~15:4x)
+
+The oracle's final convergence check returned APPROVE with NO findings: both round-3 touch-ups
+faithfully applied (:176/:472/:496 the pair rule - run_withinboot_repeat.sh:208-209 the exact
+[[ -x ...strata-expert-helper ]] || die block, stated in both identity paragraphs AND the cost
+row; :174/:471/:496 the diag_boot live refusal :164-166 vs the print-only dry-run :92-94,
+the characterisation accurate), the diff 8d92920bc6..5c8edc2c32 confined to exactly the three
+fix sites (:170-176, :467-474, :496), the remaining 507 lines untouched - so ALL previously
+approved material stands: section 0, section 1's code chain, R1-R10, the S1/S2/S3 sequence,
+the 41.7-min and 2.3% figures, the default-byte-identical argument; the S2 identity paragraphs
+verbatim twins (reinforcement, not drift).
+
+THE FINDING TRAJECTORY ACROSS THE LINEAGE: round 1: 13 (1 BLOCKER) -> round 2: 6 -> round 3: 2
+-> round 4: 0 - APPROVE. Commits: 02fdad2c5d (the draft) -> 5814b28dc3 (repairs 1) ->
+8d92920bc6 (repairs 2) -> 5c8edc2c32 (touch-ups); every round parent-verified before push;
+journaled 1187902e93 / 560adb01b0 / 2a90c4f001 / faf8eed274 / 8fe56b133c along the way.
+
+THE APPROVED DESIGN IN ONE PARAGRAPH: the first diagnostic window is the STRATA_DBG_FEAT ids
+dump, run under S2 - the rebuild that replaces the function-static dump FILE with per-stage
+storage (env-gated inside the block at prefill.cpp:5022, the default path byte-identical by
+construction) + a flush at chunk exit - ordered BUILD -> 1-send rehearsal ON THE REBUILT BINARY
+(parseability + the pos chain) -> the 8-send window (~42 min, the counters return as a free
+primary detector); the harness work (a sends flag + an ids parser) + the harness re-point
+(PIN/WANT_SHA + the new pin dir carrying rpcw-cuda/strata-expert-helper) budgeted in; the
+decision tree: a chunk-1 ids difference at layer L localizes the entry layer - candidate 3 only
+if L is the FIRST routed layer, else L-1's expert GEMM (candidate 1) stays live; comparability
+WITHIN THAT BOOT ONLY, never against DC-DC1; the confounds named (the per-layer sync
+perturbation; a null under the dump weaker, a positive stands).
+NEXT: the operator decision memo for the first window (folded with the prod lane's window
+package on its wake) - the window is a PROD-DOWN span the operator alone authorizes; the
+agent promotes nothing; the fix design itself (the hipblasSetAtomicsMode option) remains
+behind the window's evidence.
+
