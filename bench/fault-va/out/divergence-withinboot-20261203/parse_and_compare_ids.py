@@ -779,31 +779,46 @@ def main(argv=None):
         rt = digest_table(segments.values(), n_sends + 1)
         # only keys where the retry group is COMPLETE in every stage that holds them
         rt_complete = {k for k, ent in rt.items() if all(si in ent for si in range(n_sends + 1))}
-        # the retry group is send index n_sends; compare it with every regular send
+        # THE RETRY GROUP IS SEND INDEX n_sends; the send that was retried is index n_sends-1 and
+        # its group 1 is the FAILED pass. Those two comparisons answer DIFFERENT questions and must
+        # not be merged into one number:
+        #   retry vs the CLEAN sends (0..n_sends-2) = the cone that produced the reply, comparable
+        #     to the section-4 cone because both sides are a single prefill of the same prompt;
+        #   retry vs the FAILED pass (n_sends-1) = two INDEPENDENT prefill draws of one prompt, so
+        #     its key count is a race-reproducibility figure, not the reply's divergence cone.
+        # Printing the union (the first cut of this section) reported 158 keys here where the reply
+        # cone is 62, and listed the FAILED pass's chunk 3 layer 24 keys first - the exact misread
+        # the oracle corrected (journal f7bd18d66f).
+        retry_failed_split = []
+        clean_n = max(n_sends - 1, 0)
         for ci in range(args.chunks):
             for layer in all_layers:
                 if (layer, ci) not in rt_complete:
                     continue
                 ent = rt[(layer, ci)]
                 retry_sha = ent[n_sends][0]
-                groups = {}
-                for si in range(n_sends):
-                    groups.setdefault(ent[si][0], []).append(si)
-                differs = [si for si in range(n_sends) if ent[si][0] != retry_sha]
+                differs = [si for si in range(clean_n) if ent[si][0] != retry_sha]
                 if differs:
                     retry_split.append((layer, ci, differs))
+                if n_sends >= 1 and ent[n_sends - 1][0] != retry_sha:
+                    retry_failed_split.append((layer, ci))
         if retry_split:
-            print("the retry pass DIFFERS from %d of %d regular sends on %d (layer,chunk) key(s)"
-                  % (len({si for _l, _c, d in retry_split for si in d}), n_sends, len(retry_split)))
+            print("the retry pass DIFFERS from %d of %d clean send(s) on %d (layer,chunk) key(s)"
+                  % (len({si for _l, _c, d in retry_split for si in d}), clean_n, len(retry_split)))
             print("  (this is the cone that produced the reply; section 4's cone above is the FAILED pass 1)")
             for layer, ci, differs in retry_split[:16]:
                 print("  chunk %d layer %2d retry != %s"
                       % (ci + 1, layer, ",".join("s%d" % (si + 1) for si in differs)))
             if len(retry_split) > 16:
-                print("  ... %d more retry-split keys suppressed" % (len(retry_split) - 16))
-        else:
-            print("the retry pass is ids-IDENTICAL to all %d regular sends on every complete key" % n_sends)
+                print("  ... %d more retry-cone keys suppressed" % (len(retry_split) - 16))
+        elif clean_n:
+            print("the retry pass is ids-IDENTICAL to all %d clean send(s) on every complete key"
+                  % clean_n)
             print("  (a retry with identical ids means the non-finite logits did not come from routing)")
+        if n_sends >= 1:
+            print("  retry vs s%d's FAILED pass 1: %d key(s) differ - two INDEPENDENT prefill draws"
+                  " of the same prompt, so this is a race-reproducibility figure, NOT the reply cone"
+                  % (n_sends, len(retry_failed_split)))
 
     # ---- SECTION 5: REPLY SHAS beside the ids result ----
     print("\n== [5] REPLY SHAS beside the ids result (never instead of them) ==")
