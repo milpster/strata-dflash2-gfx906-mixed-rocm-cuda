@@ -684,3 +684,37 @@ ONLY, worktree src/ clean after). PARENT-VERIFIED:
 2bc3112b16 PUSHED to fork/helper-ipc-diet by the parent. THE COMBINED ORACLE RE-REVIEW of the
 repair set (F1+F2 + F3+F4+F5) is dispatched now; W6 still in flight.
 
+
+## THE ORACLE RE-REVIEW OF THE REPAIR SET: APPROVE - THE PREP SET IS FULLY CLEARED (2026-12-04, ~16:2x)
+
+VERDICT: F1 APPROVE, F2 APPROVE, F3 APPROVE, F4 APPROVE, F5 APPROVE - OVERALL APPROVE FOR THE
+PREP SET; the window package is CLEARED TO RUN.
+- F2 VERIFIED IN THE SOURCE, not the message: feat_new = find() == end() (:5040) is evaluated
+  BEFORE the operator[] reference binding (:5041), so the insert cannot mask the first attempt
+  (first layer: one attempt + one fprintf on failure; every later layer: feat_new false, no
+  retry, no reprint). The ROUTE_OVERRIDE-only path harmless (feat_path null short-circuits the
+  if; the entry created null; writes behind ff != nullptr; flush/close loops skip nulls).
+- F4 verified: refuses all seven droppable flags by name BEFORE the format checks; --dry-run
+  correctly stays permitted. F5 verified: half-identity refusal :272-276, format check :283-284,
+  value compare :358-364, all PRE-side-effect; absent, it prints nothing new.
+- The pin re-verified on disk by the oracle itself: engine c10130e5 identical in rpcw-hip/strata
+  AND strata-engine AND build-906/strata; helper 2204741d unchanged; sha256sum -c all four OK;
+  the old pin still 28c31860; 0f205a64 and ddc1dc36 marked superseded.
+THREE NEW LOW ITEMS - DOCUMENTATION/CLEANUP DEBT, SCOPED BY THE ORACLE TO AFTER THIS WINDOW
+("fix them before the next window that relies on the fallback, not before this one"; the planned
+invocation passes --pin/--want-sha/--want-helper-sha explicitly so the finding-1 fallback is
+never exercised):
+- DEBT-1: run_withinboot_repeat.sh :66-67/:113 claim every pin dir ships a runnable
+  SHA256SUMS - FALSE for the OLD default pin (path-prefixed names, the -patient binary); the
+  claim must be scoped to pins built to the new layout.
+- DEBT-2: the old --gate --pin refusal branch :295-305 is now UNREACHABLE dead code (the :240
+  block dies first) - delete the branch, keep the comment.
+- DEBT-3: the s2 pin README :67-69 says W3 is "not done here" and cites the old :84-86
+  constants - W3 landed (bf81376c35, PIN_DEFAULT/WANT_SHA_DEFAULT at :103-107 + overrides);
+  rewrite the note to name the actual invocation.
+NONE of the three changes what the window executes. The approved state is FROZEN for the
+window; the debt items route to the runner lane + the pin README after the window closes.
+THE BOARD NOW: the prep set APPROVED end to end (engine c10130e5, runner flags, RACEIDS1
+config, the pin pair); W6 the parser still in flight; THE WINDOW BLOCKED ONLY ON W6 + THE
+OPERATOR'S PROD-DOWN AUTHORIZATION (the ~54-min ask as presented).
+
