@@ -2,8 +2,15 @@
 """analyze_withinboot.py - read-only analyzer for the within-boot repeat window.
 
 usage: analyze_withinboot.py --elog PATH --run DIR [--run DIR ...]
-                             [--spec-trace PATH] [--first-logits PATH]
+                             [--spec-trace PATH] [--first-logits PATH] [--aux-off]
                              [--baseline-run DIR [--baseline-elog PATH]] ...
+
+--aux-off says the runner injected none of the aux env keys (--aux-dumps off): the
+first-logits and spec-trace sections are then SKIPPED and say so. Never read a file
+just because one sits at a default path - that is how the 2026-12-04 ids window
+printed the 2026-12-03 DIV-A1 artifacts as its own (journal eea0fbfa7c). The default
+paths themselves are <window>/logs/<KEY>-spectrace.txt / -firstlogits.txt, KEY taken
+from the --elog basename, so they always belong to this boot.
 
 Reads the engine log (null bytes stripped inside each request's byte window), the driver records
 of every run directory, and the two trace artifacts the engine writes, and reports:
@@ -885,8 +892,14 @@ def main(argv=None) -> int:
     ap.add_argument("--elog", required=True, help="the engine log the requests were measured in")
     ap.add_argument("--run", action="append", required=True, metavar="DIR",
                     help="a driver record directory (repeat for run1, run2, ...)")
-    ap.add_argument("--spec-trace", help="STRATA_SPEC_TRACE file (default: <window>/logs/DIV-A1-spectrace.txt)")
-    ap.add_argument("--first-logits", help="STRATA_DUMP_FIRST_LOGITS base path (default: <window>/logs/DIV-A1-firstlogits.txt)")
+    ap.add_argument("--spec-trace", help="STRATA_SPEC_TRACE file (default: <window>/logs/<KEY>-spectrace.txt, "
+                                        "KEY read from the --elog name - never another window's file)")
+    ap.add_argument("--first-logits", help="STRATA_DUMP_FIRST_LOGITS base path (default: "
+                                           "<window>/logs/<KEY>-firstlogits.txt, KEY read from the --elog name)")
+    ap.add_argument("--aux-off", action="store_true",
+                    help="the runner injected no aux keys (--aux-dumps off): SKIP the first-logits and "
+                         "spec-trace sections and say so, instead of reading whatever file sits at the "
+                         "default path (which would be an earlier window's artifacts)")
     ap.add_argument("--baseline-run", action="append", default=[], metavar="DIR",
                     help="a record directory to compare the window's cold send against "
                          "(repeatable; the elog comes from the record unless --baseline-elog)")
@@ -909,8 +922,15 @@ def main(argv=None) -> int:
         return 2
     raw = read_elog(a.elog)
     win = os.path.dirname(os.path.dirname(os.path.abspath(a.elog)))
-    spec_trace = a.spec_trace or os.path.join(win, "logs", "DIV-A1-spectrace.txt")
-    first_logits = a.first_logits or os.path.join(win, "logs", "DIV-A1-firstlogits.txt")
+    # THE AUX ARTIFACTS BELONG TO THIS BOOT'S OWN KEY, NEVER A HARDCODED ONE. The engine log is
+    # <win>/logs/<KEY>-engine.log, so this boot's trace files are <KEY>-spectrace.txt and
+    # <KEY>-firstlogits.txt. Hardcoding DIV-A1 here made an aux-OFF window (no aux flags passed)
+    # read the 2026-12-03 window's artifacts and print them as its own comparisons - the stale-aux
+    # read in the 2026-12-04 ids window (journal eea0fbfa7c). With --aux-off nothing is read at all.
+    _elog_base = os.path.basename(os.path.abspath(a.elog))
+    _key = _elog_base[:-len("-engine.log")] if _elog_base.endswith("-engine.log") else _elog_base
+    spec_trace = None if a.aux_off else (a.spec_trace or os.path.join(win, "logs", _key + "-spectrace.txt"))
+    first_logits = None if a.aux_off else (a.first_logits or os.path.join(win, "logs", _key + "-firstlogits.txt"))
 
     sends = collect(a.run, raw)
 
@@ -1052,9 +1072,16 @@ def main(argv=None) -> int:
 
     # --- first logits -------------------------------------------------------------------
     print()
-    print("-- first-logits dumps (%s.<n>, one per first window)" % first_logits)
-    dumps = find_dumps(first_logits)
-    if not dumps:
+    if a.aux_off:
+        print("-- first-logits dumps SKIPPED: --aux-off, this boot injected no STRATA_DUMP_FIRST_LOGITS")
+        print("   (no file is read; a file left at a default path would be an earlier window's)")
+        first_logits = None
+    else:
+        print("-- first-logits dumps (%s.<n>, one per first window)" % first_logits)
+    dumps = find_dumps(first_logits) if first_logits else []
+    if a.aux_off:
+        pass                      # the SKIPPED line above already said why; no ABSENT line
+    elif not dumps:
         print("ABSENT: no %s.<n> file. Either the dump was not enabled for this boot, or the "
               "engine could not write it (see the elog for 'cannot write')." % first_logits)
     else:
@@ -1111,11 +1138,15 @@ def main(argv=None) -> int:
     # --- spec trace ---------------------------------------------------------------------
     prim = {}      # send n -> its first trace block (the committed-id reference for G3)
     print()
-    print("-- spec trace (%s)" % spec_trace)
-    if not os.path.isfile(spec_trace):
+    if a.aux_off:
+        print("-- spec trace SKIPPED: --aux-off, this boot injected no STRATA_SPEC_TRACE")
+        print("   (no file is read; a file left at a default path would be an earlier window's)")
+    elif not os.path.isfile(spec_trace):
+        print("-- spec trace (%s)" % spec_trace)
         print("ABSENT: no %s. Either the trace was not enabled for this boot, or nothing timed ran."
               % spec_trace)
     else:
+        print("-- spec trace (%s)" % spec_trace)
         blocks = parse_trace(spec_trace)
         print("%d bytes, %d request block(s)" % (os.path.getsize(spec_trace), len(blocks)))
         assign, note = map_blocks(blocks, sends)

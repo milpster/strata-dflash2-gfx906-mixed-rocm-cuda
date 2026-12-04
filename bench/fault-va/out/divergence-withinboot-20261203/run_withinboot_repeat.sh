@@ -554,7 +554,7 @@ if ((DRY)); then
       "$SPEC_TRACE" "$FIRST_LOGITS" "$LOGITS_DUMP" "$BASE_R1" "$BASE_R2" "$ABS_W/logs/$KEY-analysis.txt"
     printf 'DRY du -sh %q %q   # the dump cost, reported after the analysis; nothing is deleted\n' "$DUMP_BASE" "$LOGITS_DUMP"
   else
-    printf 'DRY %q %q --elog %q%s --baseline-run %q --baseline-run %q | tee %q   # aux dumps OFF: no spec-trace, first-logits or logits-dump flags\n' \
+    printf 'DRY %q %q --elog %q%s --aux-off --baseline-run %q --baseline-run %q | tee %q   # aux dumps OFF: no spec-trace, first-logits or logits-dump flags, and --aux-off makes the analysis SKIP those sections (never read a stale file)\n' \
       "$PY" "$ANALYZER" "$ELOG" "$run_str" \
       "$BASE_R1" "$BASE_R2" "$ABS_W/logs/$KEY-analysis.txt"
   fi
@@ -722,6 +722,12 @@ analysis_args=(--elog "$ELOG")
 for ((i = 1; i <= SENDS; i++)); do analysis_args+=(--run "$RECORDS/run$i"); done
 if ((AUX_INJECT)); then
   analysis_args+=(--spec-trace "$SPEC_TRACE" --first-logits "$FIRST_LOGITS" --logits-dump "$LOGITS_DUMP")
+else
+  # --aux-off TELLS THE ANALYZER THE KEYS WERE NOT INJECTED, so it SKIPS the first-logits and
+  # spec-trace sections instead of falling back to a path and reading an EARLIER window's files.
+  # Without this the 2026-12-04 ids window printed the 2026-12-03 DIV-A1 artifacts as its own
+  # ("10 dumps vs 9 prompt lines", journal eea0fbfa7c). Nothing is deleted; those files stay.
+  analysis_args+=(--aux-off)
 fi
 analysis_args+=(--baseline-run "$BASE_R1" --baseline-run "$BASE_R2")
 "$PY" "$ANALYZER" "${analysis_args[@]}" \
