@@ -1536,3 +1536,67 @@ oracle review, all dispatched this turn; on the confirms: the parent pushes help
 the wrapper branch, prepares the NEW PIN (engine 7908b992 + helper 2204741d, dir
 castagna-ab-pin-20261204-atomics1), and asks the operator for the validation window.
 
+
+## THE ORACLE CONFIRMED THE CASTAGNA FIX: APPROVED; THE PIN + THE ARM CONFIG PREPARED (2026-12-05, 00:15)
+
+THE CONFIRM ROUND (ses_dbed0eb9effe, read-only, every claim re-derived from the worktree, the
+installed headers and the binary):
+- FIDELITY EXACT, NO DRIFT on all three fixes (F1 cublas_v2.h:72-73, the symbol values verified
+  against the installed headers; F2 :37, the enumerator compiled clean; F3 gemm.cu:702-705).
+- TWO CONFIRMATIONS BEYOND THE PRESCRIPTION: (1) THE MECHANISM CHAIN IS REAL, end to end:
+  hipblas.h:847 exports hipblasSetAtomicsMode; libhipblas.so.2 calls rocblas_set_atomics_mode@plt
+  (objdump, imported UND); the runtime rocm-gfx906-xnack/librocblas.so.4 exports and implements it
+  (:4716ff0) - THE PIN IS NOT DECORATIVE ON THIS BOX. (2) F1 AND F2 ARE PROVABLY INERT for the
+  shipped gfx906 binary (build-906's include path carries include/strata/platform/hip_compat,
+  never the generic shim; F2's branch is dead at hipBLAS 2.1) - SO THE WHOLE BEHAVIORAL DELTA
+  BETWEEN THE EVIDENCE ENGINE c10130e5 AND THE NEW 7908b992 IS: THE PIN CALL + THE F3 LINE. A
+  clean single variable for the window.
+- THE F1 PROOF ACCEPTED, STRONGER THAN CLAIMED, WITH THE CLAIM CORRECTED: the oracle re-derived
+  the in-tree attribution itself - the generic build's real command with ONLY cublas_v2.h shadowed
+  to the pre-F1 version (2bc3112b16's): PRE = 7 errors (L685/L722/L780 hipblasSetWorkspace,
+  L1184/L1270/L1352 hipblasGemmEx, L696 the atomics identifier); HEAD = the same 6, no L696 -
+  THE DELTA IS EXACTLY ONE ERROR AND IT IS F1's. RECORD THE 7-VS-6 DELTA, NEVER the 20-vs-20
+  count (compiler cascades). The oracle owned that its 'build a generic-HIP config' wording was
+  over-specified for this box: no header mix completes the TU at all (6.1.0's hipBLAS declares
+  hipblasSetWorkspace nowhere; the 7.x device headers do not compile under the 6.1.0 clang) - a
+  one-variable delta at the exact site, by the exact compiler, on the exact TU, is the STRONGER
+  proof. DO NOT CLAIM 'generic-HIP builds green'.
+- THE PIN SHA CONFIRMED: 7908b99240bb1411...072c, 50310056 B, mtime 23:52:54 - after both commits
+  (23:43) and gemm.cu (23:42), so genuinely rebuilt post-F3; all three log literals present once
+  each; nm -D U hipblasSetAtomicsMode; the ldd arbiter clean under the runtime env (a bare ldd
+  shows /opt/rocm 6.4.4 - a false alarm, as the s2 README warns); the helper 2204741d unchanged
+  (the pair rule holds).
+- THE BOOT GATE, mechanically checkable (one tr -d '\0' pass over the elog):
+  'STRATA_PREFILL_ATOMICS=not_allowed:' EXACTLY 2 (one per init_prompt_paths call); 'the pin
+  FAILED' 0 - match THIS string, not the note() 'status 2' line; 'the pin is OFF' 0; the armed
+  line at 4 or 6 is NOT a pass (a --prefill-head-alias rebuild or a chunk step-down retry
+  re-entered init - void, and say why).
+- THE FINAL VERDICT: APPROVED, no engine change required. FOUR README CONDITIONS (all
+  documentation, all inside the pin prep): C1 the 7-vs-6 delta, C2 the honest residual (the
+  generic-HIP backend cannot compile gemm.cu on this box at all), C3 the mechanism chain as the
+  third identity leg, C4 the effective-delta line. TWO INFO NOTES: the macro-shape difference
+  between the shims is correct (the #else branch aliases the handle types at :64); untracked
+  debris must not ride along (build*/ is gitignored; the /mnt/srcds/Strata/argparse 140 KB
+  ImageMagick file at the main root is PRE-EXISTING - never git add -A in the main tree).
+
+THE PARENT EXECUTED THE APPROVED SEQUENCE:
+- PUSHED helper-ipc-diet to the fork: 2bc3112b16..c1b754e9c2 (tip c1b754e9c2).
+- THE NEW PIN run/castagna-ab-pin-20261204-atomics1/: the engine 7908b992 (copied from the
+  worktree's build-906/strata) + the helper 2204741d (copied from the s2 pin - the pair rule, the
+  helper reused not rebuilt), the s2 layout (the flat copies + rpcw-hip/ + rpcw-cuda/), SHA256SUMS
+  -c ALL OK, the ldd ARBITER-PASS (the exact three + 0 not-found), nm 1 hit, strings 3 hits,
+  README.md carrying C1-C4 + the boot gate + the pass signal. Tracked like s2: README + SHA256SUMS
+  only (the binaries stay out of git).
+- THE RACEIDS2 ARM CONFIG (sha16 d11601c4cfab9832): RACEIDS1.json + env
+  STRATA_PREFILL_ATOMICS=not_allowed + STRATA_DBG_FEAT re-pointed to RACEIDS2-feat.bin + the
+  trial_note; the jq -S diff vs RACEIDS1 is EXACTLY the 3 fields. THE DEVIATION from the ruling's
+  'ONLY the env var' wording (flagged, necessary): the dump path MUST move - the engine's fopen is
+  append-mode and RACEIDS1-feat.bin is the 8-send EVIDENCE dump; a byte-identical copy would
+  append a second boot into it.
+- THE WINDOW IS NOW FULLY ARMED: --arm-config configs/RACEIDS2.json --key RACEIDS2 --sends 4
+  --aux-dumps off --pin run/castagna-ab-pin-20261204-atomics1 --want-sha 7908b992...072c
+  --want-helper-sha 2204741d...168d1. IT AWAITS THE OPERATOR'S PROD-DOWN AUTHORIZATION (~95-100
+  min per boot; the pass signal: 8/8 identical reply shas + 8/8 identical ids digests + RETRY
+  COUNT 0; the boot count is the operator's call: 1 pass = p~0.34, 2 = ~0.12, 3 = ~0.04). The
+  agent promotes nothing.
+
