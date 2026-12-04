@@ -1388,3 +1388,54 @@ oracle review):
   UNCHANGED - the process pair died, not the box); the new boot fully verified (6e2b48f4
   EXACT, the helper 9d16742d + fill 3934, a real probe passed, the sampler 2052222 armed).
 
+
+## THE ORACLE REVIEWED THE CASTAGNA FIX: APPROVE-WITH-CHANGES + THE PIN/WINDOW RULING (2026-12-04, 23:38)
+
+THE VERDICT: faithful to design s3.1(i) where it matters (the site gemm.cu:687-702 in
+init_external beside cublasSetMathMode, the whole-prompt scope with Gemm::init unpinned, the
+exact-match gate, the one-shot log - expect EXACTLY 2 pin-took lines per DC boot, one per
+stage, the cleanest boot gate); the gfx906 path correct and proven linked. THREE CHANGES
+REQUIRED (all small, one review round):
+- F1 BLOCKER (parent spot-checked against the source): include/strata/hip_compat/cublas_v2.h -
+  the atomics defines (:35-36) sit inside the #if hipblasVersionMajor == 0 branch (:5-46); this
+  box's hipBLAS is 2.1.0 (hipblas-version.h:30), so the live #else (:47-68) defines NEITHER
+  symbol -> gemm.cu:696 fails to compile on EVERY generic-HIP config (the oracle verified by
+  -fsyntax-only; a real config exists: build-cast-hip, gfx1100, STRATA_ENABLE_HIP=ON). FIX: the
+  two defines into the #else branch (CUBLAS_ATOMICS_NOT_ALLOWED -> HIPBLAS_ATOMICS_NOT_ALLOWED,
+  cublasSetAtomicsMode -> hipblasSetAtomicsMode, hipblas.h:847-848).
+- F2: the 0.54-branch no-op must return rocblas_status_not_implemented, NOT silent success
+  (else the one-shot log would print 'the pin took' when nothing was pinned).
+- F3: a set-but-not-'not_allowed' value (a typo, =1) must log ONE 'the pin is OFF' line; unset
+  stays silent. F3 touches gemm.cu, so the post-fix rebuild's sha REPLACES 5cd667bd.
+CONFIRMED SOUND (not to change): the __HIPCC__ guard, the both-files shim placement, the -Werror
+wording, the note+fprintf duplication, rebind/set_dequant_side not recreating the handle, the
+default-off behavior-identical claim, the residual scope (+ the pin covers only the HIP-side
+GEMMs on the prompt handle: decode, the 3080 helper's kernels, and Qwen3.6's Gemm::init are out
+of scope). The pin reaches the FP16 expert GEMMs (MMQ compiled out; one gemm.f16 hipBLAS launch
+per expert on the shared handle - the split-K/atomics candidates).
+
+THE Q4 PIN/WINDOW RULING (the parent prepares after the fixes land + the confirm + the push):
+helper 2204741d (NOT the champion 9d16742d - the engine is the only changed variable; the
+evidence window ran 2204741d, the runner asserts it via --want-helper-sha); NEW pin dir
+run/castagna-ab-pin-20261204-atomics1 (never update s2 in place - its sha is the evidence
+window's identity), the same layout + SHA256SUMS + a README carrying the commit, the recipe, the
+ldd arbiter, and the identity-strings check; the arm config = RACEIDS1.json's be77f265 +
+STRATA_PREFILL_ATOMICS=not_allowed ONLY, a NEW key (RACEIDS2), STRATA_DBG_FEAT stays ON (the ids
+localization is the point if it still diverges); THE BOOT GATE = the pin-took line exactly 2x,
+any FAILED = the window is void, zero lines = the arm config did not land; THE PASS SIGNAL =
+8/8 identical reply shas + 8/8 identical ids digests, one boot, the same regime; THE HONESTY
+LIMIT: one 8-send boot passes with p~=0.34 at the observed 1/8 per-send rate (a 2nd boot ~=0.12,
+a 3rd ~=0.04) - the boot count is the operator's call; THE COST ~=95-100 min/boot (measured
+715s/call x 8 + boot), prod down; A FAIL NARROWS (non-atomic rocBLAS solution variance or a
+non-GEMM source), it does not refute the design. STILL HOLDING: one window = one boot (no
+prompt-path rebuild between sends), the analyzer --aux-off, disk fine (~2 GB per dump pair).
+
+THE WRAP-GROUP RULING WAS LOST (the castagna-review round joined the same oracle run; only the
+review's result surfaced) - RE-ASKED this turn as its own round, bundled with the harness lane's
+R1-scope flag (it closed all 3 OSError escapes, not just R1's 1; the extra hunks separable if
+the oracle prefers the minimal wrap; the commits 22da785251 + ca72c621f1 are already pushed).
+THE F1-F3 FIXES + BOTH BUILDS (build-906 rebuild with the NEW sha + a worktree generic-HIP
+gfx1100 build as the F1 proof, the error captured before the fix) DISPATCHED this turn to the
+S2 engine session; on its wake: parent verify -> the oracle confirm -> push helper-ipc-diet ->
+the pin prep -> the operator for the window.
+
