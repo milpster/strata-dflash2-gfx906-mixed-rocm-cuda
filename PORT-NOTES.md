@@ -255,8 +255,22 @@ Run:
   them the acceptance test for porting `generate.cpp`: `expert_helper_candidates_test`'s 12 and
   `dflash_refusal_test`'s 16 are the count of what that file still owes. **They went green when the file
   was merged (2026-11-22, same day) - that is the closure of this item, not a still-open count.**
-* The server's own tests (`terminal/serve`): 94 passed, 6 failed; the same 6 fail on clean upstream
-  (`test_dflash_engine_args.py` mocks a name that no longer exists upstream), so the port adds no failure.
+* The server's own tests (`terminal/serve`): **the "94 passed, 6 failed" pair this line used to carry is not
+  reproducible and only half of it holds.** The 6 is real: `test_dflash_engine_args.py`'s six tests fail on
+  every tree because they mock `server.drafting.suggest`, a name no tree defines. The 94 is not:
+  `terminal/serve` collected **2218** tests at this note's own commit
+  (`43ff7f30bd`) and collects **2198/186 files** today, so 94 cannot be a count of the directory. Nor is it a
+  count of the three modules the 2026-12-04 journal attributes to "server tests"
+  (`test_server.py` + `test_gpu_roles_server.py` + `test_server_script_mode.py`): those collect 456 and pass
+  **456/456** on both the pre-merge baseline and the merged tree today. No invocation on record reproduces
+  94 + 6 = 100. Treated as unverified until a log shows the command.
+* Measured today, the same command on both trees (`cd terminal && python3 -m pytest serve/`, pytest 9.0.2,
+  `--tb=no`): merged **14 failed, 2161 passed, 23 skipped**; pre-merge baseline `db5bc3ab10` **55 failed,
+  2157 passed, 23 skipped** (needs `--ignore=serve/test_ds4_restore_points.py`, which no longer imports at
+  baseline). Read the two headlines apart: the baseline's 55 = **38 distinct test ids** plus **17 SUBFAILED
+  entries**, every one of the 17 in `test_dsv41.py` (a module the merge removed). Every one of the merged tree's
+  14 failures is one of the baseline's 38, so the merge drops **24** baseline test ids and introduces **none**.
+  The 14 are all pre-existing: `test_ds_parallel.py` 7, `test_dflash_engine_args.py` 6, `test_telemetry_adl.py` 1.
 * Not run: any boot, any model, any GPU work, any bench. Those are the operator's windows. Two lane
   programs (`dflash_tap_collect_test`, `dflash_owned_kv_test`) would run on a device if one were visible;
   under `HIP_VISIBLE_DEVICES=-1` they exit with the fork's own skip code 77, which is why they are recorded
@@ -767,15 +781,31 @@ sh tools-port/configure-cuda-helper.sh build-0220-helper
 Cache confirms `ENABLE_DFLASH2=ON`, `HAVE_DFLASH2=OFF`, `HIP_GFX906=ON`, `ENABLE_HIP=OFF`, 0 `dsv41` in
 `build.ninja`, `ptr_guard.cpp` wired (3).
 
+**That cache line is true of the build, not of the directory as it stands now. Read this before rebuilding.**
+The shipped `build-0220-dflash/strata` was built with the pair above, and was **not relinked afterwards**. The
+lane-test default run **reconfigured this same directory to the resting pair** (`STRATA_ENABLE_DFLASH2=OFF`,
+`STRATA_HAVE_DFLASH2=ON`) at 14:03 on 2026-12-05 (the directory's `strata` keeps its 13:59 build time and its
+`ee39d518…` sha, so it was not rebuilt). **A rebuild in that directory therefore yields a different binary**,
+with the dflash2 selector path compiled out — `engine/src/core/dflash_runtime.cpp:1515` sits under
+`#ifdef STRATA_ENABLE_DFLASH2`, so a `HAVE_DFLASH2=ON` rebuild drops it. **The only boot source is the pinned
+`run/port-0220-pin-20261205/rpcw-hip/strata`, sha256 `ee39d5182b126be73f331d5d3382ffab14f0ac8f9abec426e08393af22aa573d`**
+(the helper directory `build-0220-helper` was **not** reconfigured — its cache still reads
+`ENABLE_DFLASH2=ON`/`HAVE_DFLASH2=OFF` and its binary is unchanged at `fb123098…`, built 13:05). To rebuild
+the engine on purpose, reconfigure back to `ENABLE=ON/HAVE=OFF` into a fresh directory first, never into this one.
+
 ### Build
 
 Two engine builds, because the oracle ruling changed the tree after the first one:
 
 | Build | When | Result |
 | --- | --- | --- |
-| engine `build-0220-dflash` | first pass, before the oracle fix | **129/129, 0 FAILED, 0 errors** — 32,932,944 bytes |
-| engine `build-0220-dflash` | after M1-M7, the shipped binary | **190/190, 0 FAILED, 0 errors** — 32,934,928 bytes |
-| helper `build-0220-helper` | unchanged by the fix, not rebuilt | **168/168, 0 FAILED, 0 errors** — 62,134,480 bytes |
+| engine `build-0220-dflash` | first pass, before the oracle fix | **unverified** — the target count that was written here (129/129) survives in no log: the newest build log in `logs-port/` ends `[107/107]`. Do not cite a pass count for this build until a log is found. Sizes: 32,932,944 bytes |
+| engine `build-0220-dflash` | after M1-M7, the shipped binary | **unverified** — same: no surviving log carries 190/190 (newest build log ends `[107/107]`). What *is* measured: 32,934,928 bytes, sha `ee39d518…` below, and the strings/link evidence in the next sections |
+| helper `build-0220-helper` | unchanged by the fix, not rebuilt | 168/168, 0 FAILED, 0 errors — 62,134,480 bytes |
+
+The two engine pass counts are marked **unverified**, not retracted-and-replaced: nobody can recount them, because
+no pre-fix build directory survives. The shipped binary's identity is solid regardless: its sha, its size, its `ldd`
+trio, its `DT_NEEDED` set and the M2 string probe are all measured on the file itself (next sections).
 
 ```
 5fd68f2ce121d0da305bfd552b039f6e2add284be8f05eb123b216a61ec59820  build-0220-dflash/strata   (stale: pre-oracle-fix)
@@ -819,10 +849,21 @@ surface is `STRATA_PTR_GUARD`, `_ABORT`, `_CEILING`, `STRATA_REFILL_RING`, `STRA
 
 ### Device-free suite collection
 
-`ctest --test-dir build-0220-dflash -N` collects **434** tests after M7 (408 before it: the oracle fix added
-`expert_cache_ring_pick_test` and the build picked up the rest of the lane targets). The four targets that used to
+`ctest --test-dir build-0220-dflash -N` collects **434** tests after M7. The four targets that used to
 fail the link (`strata-load`, `strata-concurrent`, `strata-overlap`, `pinned_shared_test`) all exist now, and
 `build-0220-dflash/expert_cache_ring_pick_test` is built (14,624 bytes).
+
+**434 is the count for the pinned configuration and is correct — do not "correct" it.** It counts the tree with
+`ENABLE_DFLASH2=ON`, which is the configuration the shipped binary came from. A collection run in this directory
+today has four fewer names, because the directory was since reconfigured to the resting pair
+(`ENABLE=OFF/HAVE=ON`, see §"Configure" above) and those four are exactly the `ENABLE`-gated lane tests. So a
+count taken today is not a correction of 434: it is a count of a different configuration, and 434 stands on the
+pinned collection itself.
+
+The "**408 before it**" half of that sentence is **unverified**: no pre-fix build directory survives, so nothing
+can be recounted, and no log carries the number. What is verified is the *after* state (434 collected, the four
+former link failures present, `expert_cache_ring_pick_test` built at 14,624 bytes). Treat 408 as a figure
+somebody wrote down at the time, not as a measurement on record.
 
 ### Never run here
 
