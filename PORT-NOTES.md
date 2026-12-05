@@ -614,3 +614,174 @@ it does not read the launcher's `WORK` at all. A single guarded change covers bo
 Note for the port tree itself: it does **not** carry `tools/mixed_gpu/` (only `engine/tools/mixed_gpu/{sidecar,p2_measure}`,
 which are the helper's own sources). Any launcher variant pointed at the worktree with `STRATA_PAIR_RECORD` set must
 still read `pair_supervisor.py` from the main checkout's `tools/`, which is what line 146 already does.
+
+## The v0.2.20 port: guard re-apply, DSV41 drop, build and static verification (2026-12-05, fixer lane, no device touched)
+
+Branch `port-0220` in `/mnt/srcds/Strata-wt-0218`. Merge of upstream `v0.2.20` (`a34979fc94`) onto
+`port-0218` @ `db5bc3ab10`. No boot, no GPU work, no process on `:8009` touched. Nothing pushed.
+
+| Commit | What |
+| --- | --- |
+| `8acce7a252` | merge upstream v0.2.20 (540 modified, 230 added, 10 UU) + two merge-defect fixes |
+| `2b6bd2f9f7` | PORT-NOTES: the rename's three call-sites, the launcher edit the parent must apply |
+| `27af4629ed` | re-apply the XDMA pool-staging guard (oracle §4, option b) |
+| `e1765101b0` | drop DeepSeek-V4.1 (DSV41) |
+| `52704aa187` | configure-906.sh: default to the serving lane's DFlash2 pair |
+| `62e328ccb1` | the four build defects the merge left (first compile of the merged tree) |
+
+### The 10 conflicts
+
+All resolved keeping both stacks. `strata_gpu_engine.cmake` (fork DFlash2 sources + upstream `if(STRATA_ENABLE_HIP)`
+block, shared `endif()` emitted twice); `expert_source.hpp` (fork swap/read-once + upstream `direct_sector_`);
+`native_head.{hpp,cpp}` (`load()` gained `allow_bf16` + `peer_device`, `run()` keeps the bf16 branch then
+`is_split()` then type 13); `expert_source.cpp` x3 (fork swap/read-once + upstream `set_unbuffered(force)`,
+upstream's paced `reg_step` with the fork's `arena_mlock_span`, fork `STRATA_FS_SLOTS` + upstream
+`STRATA_VERIFY_DEVICE_HITS`); `verify.cpp` (`std::max(kGpuProgressTimeout, verify_timeout)` keeps the 40 s floor
+and adopts #5718); `native_mmvq.cu`; `qsa_decode_attn.cu` (upstream body/wrapper split carrying the fork's 4th
+template param); `generate.cpp` x6; `terminal/serve/server.py` (`expert_helper_args` + `conversation_cache_min_tokens_args`).
+
+### XDMA pool-staging guard (oracle §4, option b: re-applied, not skipped)
+
+The port tree had **none** of the mechanism, so the whole of it was ported, not only `ptr_guard_in_pool`:
+`ptr_guard.{hpp,cpp}` verbatim from champion `dcc35064f4`; in `expert_cache` the queued staging ring
+(ensure/take/record/poison/release + `queued_ring_pick`), `refill_stage_all_on()`, `queued_ring_depth()`,
+`dma_from_host()`, and `fill_slot_queued` now taking a 5th `void* stream` (D5) plus `fill_slot_queued_parts`;
+in `pool_expert_store` `host_range()` and the `ptr_guard_set_pool_range` publication at `open()`; in
+`generate.cpp` `adapt_copy_h2d_pool_safe()` and the three seams (async adaptive copy-in `a_in_one`, serve batch
+exclusion, generate-side refill). CMake adds `ptr_guard.cpp` to `strata_core` and the two lane test targets.
+
+Two edits the port needed beyond the champion text:
+
+- **The staging guards test `STRATA_USE_HIP || STRATA_HIP_GFX906`.** Not cosmetic: `build-906/build.ninja`
+  defines only `STRATA_HIP_GFX906` and has **0** occurrences of `STRATA_USE_HIP`, so the port's
+  `blocking_staging_` was dead code on this rig.
+- **`#define cudaErrorInvalidValue hipErrorInvalidValue`** in the port's hip_compat shim (the champion has it,
+  the port lacked it).
+
+Verified in the built binary (`nm -C`): `ptr_guard_in_pool`, `ptr_guard_check_copy`,
+`ptr_guard_set_pool_range`, `queued_ring_depth`, `dma_from_host`, `host_range`, `fill_slot_queued` all present;
+`STRATA_PTR_GUARD`/`_ABORT`/`_CEILING` present in `ptr_guard.cpp` exactly as the champion has them (6 there,
+0 in `expert_cache.cpp`). `refill_stage_all_on` is an `inline` header function, so it appears inlined into
+`dma_from_host`'s `static ...::stage_all` guard variable, not as its own symbol.
+
+### Two merge defects fixed inside the merge commit
+
+Both were in `8acce7a252` and only surfaced at the first compile; neither is from the guard work.
+
+- `generate.cpp` `vram_command`: one spurious `}` closed the lambda early, stranding `relend(); res_upload(); ...
+  return true;` outside it. **759 compile errors**; removing that one brace took it to 1.
+- `generate.cpp` `STRATA_WINDOW_POPULATE` (fork-only block): the no-arg `adapt()` met the merged
+  `adapt(const std::vector<float>&)` signature. Now passes `drive.d.usage`, exactly what the fork's own
+  `adapt()` read.
+
+### DSV41 dropped entirely
+
+Upstream removed DeepSeek-V4.1 at v0.2.14; all 84 files are fork-manifest additions and this rig never built it
+(`STRATA_BUILD_DSV41` OFF and `NOT STRATA_HIP_GFX906`). `e1765101b0`: 89 files, +2/-48,613 — `engine/src/dsv41/`,
+`engine/include/strata/dsv41/`, `engine/tests/dsv41/`, `third_party/project-maya`, `third_party/antirez-ds4`,
+`tools/trellis/tqenc.{cpp,hpp}`, `terminal/serve/{ds_pictures,dsml,test_dsv41,test_ds_pictures}.py` and its
+fixtures, `PORT-MANIFEST-DSV41.txt`, and `terminal/serve/test_ds4_restore_points.py` (fork-only, already orphaned:
+it imports the deleted `serve.test_dsv41`, and `deepseek_restore_points` exists nowhere in the tree, not at
+`port-0218` tip either). The whole DSV41 block is gone from `strata_gpu_engine.cmake` (if/endif 91/91, was 109/109).
+
+**Kept on purpose:** `terminal/tools/trellis/` (upstream's own tqenc + build.sh), `terminal/tools/tqenc.py`,
+`tq_cpu.{hpp,cpp}` (upstream, the Gyro CPU lane), `toolformat.py`'s `dsml` format name, `retired.py`, the frozen
+`dsv41` feed member in `tools/packaging/feed_tool.py`, and `terminal/tests/terminal/test_feed_carry_dsv41.py`
+(upstream ships it). Checked: no code reference to a deleted path, no import of a deleted module, no
+`STRATA_BUILD_DSV41` left, `py_compile` clean over `terminal/serve/*.py`.
+
+### GEMM guard verdict: it does NOT activate on ROCm 6.1.0
+
+`engine/src/prefill/gemm.cu:441` (`HIPBLASLT_VERSION_MAJOR * 100000 + ... >= 100500`, the `getKernelNameFromAlgo`
+"V2 expected kernel" check) cannot compile here, for two independent reasons either of which suffices:
+
+1. It sits inside `:189 #if defined(__HIPCC__) && defined(STRATA_HIPBLASLT_AVAILABLE)` (closes at `:540`).
+   `STRATA_HIPBLASLT_AVAILABLE` is set only by `strata_gpu_engine.cmake:562-563` under
+   `(STRATA_ENABLE_HIP AND STRATA_HIPBLASLT_AVAILABLE)`; the gfx906 cache has `STRATA_ENABLE_HIP:BOOL=OFF` and
+   `build-906/build.ninja` has 0 occurrences. The block is preprocessed away.
+2. hipBLASLt is not installed under `/opt/rocm-6.1.0` at all (no `lib/cmake/hipblaslt`, no `include/hipblaslt`,
+   no `libhipblaslt*`), so `find_package(hipblaslt CONFIG QUIET)` cannot set `roc::hipblaslt`.
+
+The `:441` text is byte-identical to upstream v0.2.20's (diff of 430-455 empty), so the merge changed nothing there.
+Note `/opt/rocm` 7.x **does** ship hipblaslt — which is exactly why this rig must not build against it.
+
+### Four build defects the merge left (`62e328ccb1`)
+
+Enumerated in one pass with `ninja -k 0` rather than one build at a time.
+
+| Target | Defect |
+| --- | --- |
+| `pinned.cu:1358` (ReserveOnly ctor) | called `reserve()` with 7 args; the merge took upstream's 8-arg signature (new `numa_placeable`). The Deferred ctor at `:1304` got its 8th arg during the merge, this one was missed. Passed `false`: this ctor takes no bounds, runs no slice placement, is not a shared file, so `false` reproduces the fork's pre-merge behaviour exactly |
+| `peer_experts.cpp:64` | upstream's CUDA-only P2P probe guarded by `#if !defined(STRATA_USE_HIP)`; gfx906 defines `STRATA_HIP_GFX906` only, so the CUDA branch compiled and `cudaDeviceGetP2PAttribute`/`cudaDevP2PAttrNativeAtomicSupported`/`cudaDeviceGetPCIBusId` (none hip_compat-mapped) failed. Now tests both macros, the convention `prefill.cpp`, `mtp.cpp`, `verify.cpp` already use |
+| `strata-load`, `strata-concurrent`, `strata-overlap`, `pinned_shared_test` | link `strata_core` alone, but upstream's NUMA slice placement in `pinned.cu` calls `strata::kernels::cpu::expert_layout()` (a `strata_kernels_cpu` source) → `undefined symbol: expert_layout()`. Added `strata_kernels_cpu` to those four link lines only; **not** a `strata_core` PUBLIC dependency, which would drag ggml into every consumer |
+| `inkling2` CUDA plug-in | `STRATA_HIP_GFX906` force-sets `STRATA_ENABLE_CUDA=ON`, so the NVIDIA-only inkling CUDA plug-in configured under nvcc. `ink_moe_fp4_sm120.cu` includes `<cuda_fp4.h>`/`<cuda_fp8.h>` (no hip_compat mapping) → `cuda_runtime.h` → compat layer redirects to `<hip/hip_runtime.h>` → `<hip/nvidia_detail/nvidia_hip_runtime.h>` missing. Both CUDA blocks now carry `AND NOT STRATA_HIP_GFX906`, the exclusion the tree already applies to its other NVIDIA-only blocks |
+
+`pinned_alias_test` linked fine because its body is `VirtualAlloc`-gated (Windows content, stub on Linux), so it
+never pulls `pinned.cu.o`.
+
+### Configure
+
+`tools-port/configure-906.sh` default flipped to `-DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF`
+(`52704aa187`): the pair the serving lane runs, and the two are mutually exclusive (`engine/CMakeLists.txt:122-125`
+refuses both). The old default rested on the opposite pair and built the engine **without** the drafter the prod
+launcher drives. New build dirs, never clobbering `build-906`/`build-lane`:
+
+```
+sh tools-port/configure-906.sh build-0220-dflash -- -DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF
+sh tools-port/configure-cuda-helper.sh build-0220-helper
+```
+
+Cache confirms `ENABLE_DFLASH2=ON`, `HAVE_DFLASH2=OFF`, `HIP_GFX906=ON`, `ENABLE_HIP=OFF`, 0 `dsv41` in
+`build.ninja`, `ptr_guard.cpp` wired (3).
+
+### Build
+
+| Build | Result |
+| --- | --- |
+| engine `build-0220-dflash` | **129/129, 0 FAILED, 0 errors** — `strata`, 32,932,944 bytes |
+| helper `build-0220-helper` | **168/168, 0 FAILED, 0 errors** — `strata-expert-helper`, 62,134,480 bytes |
+
+```
+5fd68f2ce121d0da305bfd552b039f6e2add284be8f05eb123b216a61ec59820  build-0220-dflash/strata
+fb123098516225d5c2f1cb9eabd53c1a64881562ccadc3e701c876668dda432e  build-0220-helper/strata-expert-helper
+```
+
+### ldd: read this before judging the binary
+
+A bare `ldd` on this box resolves the trio to `/opt/rocm-6.4.4/lib` (ldconfig's entry), **not** 6.1.0 — and the
+known-good `build-906` binary does the same. Neither binary carries a RUNPATH (0 for both), so resolution is
+entirely the runtime environment's job. Under the documented env both resolve exactly as required:
+
+```
+LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib ldd build-0220-dflash/strata
+  libhipblas.so.2 => /opt/rocm-6.1.0/lib/libhipblas.so.2
+  libamdhip64.so.6 => /opt/rocm-6.1.0/lib/libamdhip64.so.6
+  librocblas.so.4 => /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4
+```
+
+`readelf -d` shows the port's `DT_NEEDED` sonames are **byte-identical** to `build-906`'s (`libhipblas.so.2`,
+`libamdhip64.so.6`), so this is the lane's established shape, not a misbuild. The launcher must set the env; a bare
+`ldd` is not the check.
+
+### Strings keep-set
+
+| Probe | Result |
+| --- | --- |
+| dflash markers | present (`dflash2` 38, `STRATA_DFLASH` 13, `dflash_inco` 1) |
+| `STRATA_PREFILL_ATOMICS` | **absent** (0) — that pin belongs to `helper-ipc-diet`, not this port |
+| ptr_guard markers | present (`STRATA_PTR_GUARD` 4, `ptr_guard` 14, `ptr_guard_set_pool_range` 1) |
+
+`STRATA_XDMA` reads 0, but it was never a real marker: the champion has 0 occurrences too. The guard's actual env
+surface is `STRATA_PTR_GUARD`, `_ABORT`, `_CEILING`, `STRATA_REFILL_RING`, `STRATA_REFILL_STAGE_ALL`,
+`STRATA_REFILL_FALLBACK` — all present.
+
+### Device-free suite collection
+
+`ctest --test-dir build-0220-dflash -N` collects **408** tests. The four targets that used to fail the link
+(`strata-load`, `strata-concurrent`, `strata-overlap`, `pinned_shared_test`) all exist now.
+
+### Never run here
+
+No test was executed (collection only), no boot, no GPU work, no process on `:8009` touched, no A/B arm run.
+Speed, memory and correctness on the card are entirely unmeasured in this note; the validation ladder is the
+parent's. The prod launcher's two-line `WORK` edit (PORT-NOTES §"The v0.2.20 rename") is still unapplied by design.
