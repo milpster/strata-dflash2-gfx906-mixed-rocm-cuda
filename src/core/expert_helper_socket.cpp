@@ -78,7 +78,7 @@ int validate_rows_payload(const uint8_t* payload, size_t n, int64_t n_embd,
     std::sort(sorted.begin(), sorted.end());
     std::vector<uint8_t> seen(sorted.size(), 0);
     // Validate EVERYTHING first: one bad index, one duplicate, one missing claim, one non-finite
-    // value, and no row is applied - the dispatch's CPU recompute owns the whole claimed set then.
+    // value, and no row is applied - the caller then fails the walk (nothing recomputes the set).
     for (int32_t i = 0; i < h.n_rows; ++i) {
         int32_t idx = 0;
         std::memcpy(&idx, p + (size_t) i * row_bytes, 4);
@@ -698,8 +698,9 @@ int ExpertHelperClient::prompt_buffer_ensure(int64_t n_embd) {
         return expert_helper::kErrGeometry;   // the tier never changes its activation geometry
     }
     // Page-locked host memory: MAP_LOCKED where the limit allows it, otherwise mmap + mlock.  Pinned
-    // or refused - a tier that cannot pin its rows does not run (the design's allocation-failure
-    // policy: tier disabled for the request, printed notice, full local compute; P2 owns the print).
+    // or refused - a tier that cannot pin its rows does not run.  A caller that asked for the prompt
+    // tier makes this a HARD failure (Prefill::set_prompt_helper turns the status into err), never a
+    // quiet switch to full local compute: the helper is integral.
     void* p = ::mmap(nullptr, cap, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_LOCKED, -1, 0);
     if (p == MAP_FAILED) {
         p = ::mmap(nullptr, cap, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -955,7 +956,7 @@ int ExpertHelperClient::finish_prompt(float* out, int64_t n_embd, const std::vec
     if (rc == expert_helper::kErrTimeout) {
         ++timeouts_;
         std::fprintf(stderr, "expert-helper: the prompt row reply missed its %lld ms deadline "
-                             "(timeouts now %lld); closing the channel - the tier falls back for this request\n",
+                             "(timeouts now %lld); closing the channel - the prompt walk FAILS (no CPU fallback)\n",
                      (long long) timeout_ms, (long long) timeouts_);
         s.release(); close(); return rc;
     }
@@ -1067,8 +1068,8 @@ int ExpertHelperClient::finish_prompt_batch(float* out, int64_t n_embd, const st
         if (rc == kErrTimeout) {
             ++timeouts_;
             std::fprintf(stderr, "expert-helper: the prompt batch reply (%lld parts) missed its %lld ms "
-                                 "deadline (timeouts now %lld); closing the channel - the tier falls back "
-                                 "for this request\n", (long long) parts, (long long) timeout_ms,
+                                 "deadline (timeouts now %lld); closing the channel - the prompt walk FAILS "
+                                 "(no CPU fallback)\n", (long long) parts, (long long) timeout_ms,
                          (long long) timeouts_);
             s.release(); close(); return rc;
         }

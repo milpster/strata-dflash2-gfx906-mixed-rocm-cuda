@@ -22,8 +22,10 @@ class ExpertHelperClient;
 
 /// W1 (--expert-helper-ram-relief): the in-process notice that a PROXY tier's mirrored residency was
 /// released - the channel closed, the helper died, the peer is gone.  A source that dropped the
-/// helper's pairs out of the arena re-reads them from the pack files on this, so a mid-run helper
-/// loss degrades exactly as a run with no helper does today (the CPU serves the rows from the arena).
+/// helper's pairs out of the arena re-reads them from the pack files on this, so the arena's own
+/// bookkeeping stays truthful after the loss.  It does NOT make the run continue: a helper loss is
+/// fatal (operator ruling 2026-12-05, the helper is integral), the re-read only keeps the shutdown
+/// path and the DONE line's accounting consistent.
 /// Only a source with dropped pairs registers one, and it clears its own in its close().  With nothing
 /// registered - every run that does not use the flag - the notice costs one empty check on a path
 /// that already only runs when a helper channel fails.
@@ -64,8 +66,8 @@ public:
     /// during a 78k prefill a bounded draft wait timed out twice).  Channel B's own hello carries the
     /// same geometry and the same caps - a caps mismatch is the client's named hello refusal, and
     /// then the prompt tier stays on channel A with a printed note, never a failed open.  Each
-    /// channel latches INDEPENDENTLY: B dying falls the prompt tier back to local recompute while
-    /// the window tier keeps serving (and the other way round).  `path2` empty = one channel,
+    /// channel latches INDEPENDENTLY: B dying FAILS the prompt walk (no local recompute - the helper
+    /// is integral) while the window tier keeps serving (and the other way round).  `path2` empty = one channel,
     /// today's behaviour, byte for byte.
     bool open_socket(const std::string& path, int64_t slots, int64_t layers, int64_t experts,
                      int64_t n_embd, int64_t n_ff, int64_t layer_lo, int64_t layer_hi,
@@ -79,8 +81,8 @@ public:
     /// rest of that request).  Returns true when the helper is usable for the coming request.
     bool note_request_start();
     /// The dispatch's mid-request rule: a tier whose finish failed (or whose begin send failed) is
-    /// disabled for the REST of the request; the dispatch recomputes exactly the claimed rows on the
-    /// CPU and calls this.  Re-armed at the next request's note_request_start().
+    /// disabled for the REST of the request.  There is no CPU recompute of the claimed rows - the
+    /// failure propagates and fails the request.  Re-armed at the next request's note_request_start().
     void note_failure() { if (proxy_) disabled_ = true; }
     void note_fallback();   ///< counts one CPU fallback for the DONE line (the client's stat)
     bool helper_usable() const { return proxy_ && healthy_ && !disabled_; }
@@ -132,9 +134,9 @@ public:
     bool begin(int64_t layer, const float* x, const int32_t* ids, int64_t n_tok,
                int64_t k, const int32_t* kind, const int32_t* primary_res,
                std::string& err);
-    /// `claimed_out`/`n_claimed_out` (R2): the (token,k) entries THIS begin took, so the dispatch
-    /// can recompute exactly those rows on the CPU if the helper's finish fails.  In-process tiers
-    /// answer through owns(); the proxy records its claims here as it sends them.
+    /// `claimed_out` (R2): the (token,k) entries THIS begin took, so the dispatch marks exactly those
+    /// rows as the helper's (a failed finish then fails the request instead of recomputing them).
+    /// In-process tiers answer through owns(); the proxy records its claims here as it sends them.
     bool begin(int64_t layer, const float* x, const int32_t* ids, int64_t n_tok,
                int64_t k, const int32_t* kind, const int32_t* primary_res, std::string& err,
                std::vector<int32_t>& claimed_out);
@@ -236,15 +238,15 @@ public:
         return ch != nullptr && ch->prompt_batch_supported() ? ch->claim_batch() : 1;
     }
     /// Send one layer's selected-token rows.  A send failure latches the tier out for the rest of
-    /// the request (the decode rule, proxy_begin) and returns the named status; the caller's
-    /// fallback is same-layer local recompute of the plan's rows.  An UNUSABLE tier refuses by name
+    /// the request (the decode rule, proxy_begin) and returns the named status; the caller FAILS the
+    /// walk - there is no local recompute of the plan's rows.  An UNUSABLE tier refuses by name
     /// (kErrUnhealthy), never "claims zero and succeeds": the dispatch stages real rows into the
-    /// tier's buffer BEFORE the send, so the same fallback arm must run - the claim gate checks
+    /// tier's buffer BEFORE the send, so the same hard stop must run - the claim gate checks
     /// usability first, so this only fires on a mid-request latch.
     int begin_prompt(int32_t layer, const ExpertHelperPromptPlan& plan, const int32_t* host_res,
                      int64_t deadline_ms);
     /// Read the layer's rows and scatter them at the pair indices.  A violation applies NOTHING and
-    /// latches the tier; the caller recomputes EXACTLY the claimed rows locally (the tiled fallback).
+    /// latches the tier; the caller FAILS the walk - the claimed rows are never recomputed locally.
     int finish_prompt(float* out, int64_t n_embd, const std::vector<int32_t>& claims,
                       int64_t timeout_ms, int32_t& rows);
     /// The prompt tier's own counters, kept SEPARATE from the decode window's (row-conservation

@@ -514,8 +514,8 @@ bool RemoteExperts::note_request_start() {
     // whole request: prefill stages its rows into THAT channel's pinned buffer before it sends, so a
     // channel that dies mid-request makes the send fail by name (and the request fails with it -
     // runs) and never sends frames built for the other channel.  Channel B dies -> the next request
-    // pins A and the window tier never notices; A dies -> the window tier falls back and the prompt
-    // tier keeps serving on B.
+    // pins A and the window tier never notices; A dies -> the window tier FAILS (no CPU fallback:
+    // the helper is integral) and the prompt tier keeps serving on B.
     prompt_chan2_ = helper2_ != nullptr && healthy2_;
     return helper_usable();
 }
@@ -682,7 +682,7 @@ bool RemoteExperts::proxy_finish(float* out, std::string& err) {
         if (proxy_residency_live()) fire_helper_residency_release();   // W1
         healthy_ = false;
         disabled_ = true;
-        tls_proxy_claims().clear();   // the dispatch recomputes EXACTLY these rows on the CPU
+        tls_proxy_claims().clear();   // nothing recomputes them: the dispatch fails the request
         err = std::string("expert-helper: finish failed: ") + expert_helper::status_name(rc);
         return false;
     }
@@ -695,7 +695,7 @@ bool RemoteExperts::proxy_finish(float* out, std::string& err) {
 // ================= M2 (worker prefill dispatch, docs/work/MIXED_BACKEND_RPC_PLAN.md): the prompt tier's
 // PROXY passthroughs.  The decode wrappers above return "claims zero and SUCCEEDS" for an unusable
 // tier; these do NOT: the prefill dispatch stages real rows into the tier's buffer BEFORE the send,
-// so an unusable tier must refuse by NAME and run the same fallback arm a failed send does. =================
+// so an unusable tier must refuse by NAME and fail the walk exactly as a failed send does. =================
 int RemoteExperts::begin_prompt(int32_t layer, const ExpertHelperPromptPlan& plan, const int32_t* host_res,
                                 int64_t deadline_ms) {
     ExpertHelperClient* ch = prompt_chan();
@@ -777,11 +777,12 @@ bool RemoteExperts::begin(int64_t layer, const float* x, const int32_t* ids, int
                           int64_t k, const int32_t* kind, const int32_t* primary_res,
                           std::string& err) {
     if (proxy_) {
-        // The proxy's window claims are the whole contract of a proxy begin: the dispatch recomputes
-        // exactly the claimed rows if the helper's finish fails, and a begin that reported success
-        // with no claim list would hand the caller a window nothing is accountable for.  There is no
-        // production caller of this overload on a proxy (the 8-argument form above is the one the
-        // dispatch uses), so it refuses by name instead of pretending to succeed.
+        // The proxy's window claims are the whole contract of a proxy begin: the dispatch marks
+        // exactly the claimed rows as the helper's, so a failed finish fails the request rather than
+        // recomputing anything, and a begin that reported success with no claim list would hand the
+        // caller a window nothing is accountable for.  There is no production caller of this
+        // overload on a proxy (the 8-argument form above is the one the dispatch uses), so it
+        // refuses by name instead of pretending to succeed.
         err = "expert-helper: the no-claim-list begin has no meaning for a proxy tier";
         return false;
     }
