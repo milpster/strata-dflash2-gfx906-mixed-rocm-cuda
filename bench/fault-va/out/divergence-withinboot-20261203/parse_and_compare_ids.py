@@ -49,9 +49,11 @@ Checks, one output section each:
                skipped; exits 3.
 
                RETRY PASS: a send whose prefill produced NON-FINITE LOGITS is
-               re-run, and the hook dumps the re-prefill as ONE EXTRA TRAILING
-               group per layer. It is called a RETRY pass, never a "wrap": the
-               engine retried a failed prefill, it did not wrap anything up.
+               sent again, and the hook dumps the re-prefill as ONE EXTRA
+               TRAILING group per layer. It is called a RETRY pass, never a
+               "wrap": the serve layer re-sends the request once
+               (serve/server.py:6706-6716), which re-prefills from token 0; it
+               did not wrap anything up.
                The chain cannot see it (pos stays monotonic), so detection is
                here: per layer a stage holds sends_n or sends_n + 1 groups, and
                the extra group must be in EVERY expected layer and in EVERY
@@ -277,8 +279,9 @@ def compact_layers(layers):
 def count_report(seg, expected_layers, chunks, sends_n, tag, lines):
     """Step 2 count assertions, composed with the step 1 tail tolerance.
 
-    RETRY PASS (oracle ruling 2026-12-04, journal f7bd18d66f). The engine re-runs
-    a send's prefill when the first pass produced NON-FINITE LOGITS, and the hook
+    RETRY PASS (oracle ruling 2026-12-04, journal f7bd18d66f). When a send's
+    prefill produced NON-FINITE LOGITS the serve layer re-sends the request once
+    (serve/server.py:6706-6716), which re-prefills from token 0, and the hook
     dumps that re-prefill as ONE EXTRA TRAILING group of `chunks` records in every
     layer. The step 1 chain CANNOT see it (posl is never reset, so pos stays
     monotonic straight across the retry), which is why detection lives here. It
