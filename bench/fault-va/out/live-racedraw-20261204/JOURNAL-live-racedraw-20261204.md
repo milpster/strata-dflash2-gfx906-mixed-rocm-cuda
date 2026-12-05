@@ -2346,16 +2346,27 @@ VERDICT: the pin (the castagna fix's protective configuration) has NO measurable
 killer144k class. Same binary, same day, one variable.
 TG tok/s: ON 39.6/34.3/37.5; OFF 41.3/41.0/35.9 - no consistent direction (OFF wins a+b, ON wins c);
 generation lengths are run-unique (588/274/326 vs 569/161/377), so TG is length-confounded; no pin
-cost visible. Warm legs: PP 143.3 vs 146.0, TG 27.6 vs 27.8 (3061-token prompt) - identical.
+cost visible; it is also PASS-confounded - ON-a's 39.6 is the #879 retry pass and OFF-b's 41.0 the
+continuation pass - so the TG triples are not like-for-like. No pin cost is visible in the prefill
+metric, which is what is claimed. Warm legs: PP 143.3 vs 146.0, TG 27.6 vs 27.8 (3061-token prompt) - identical.
 Memory per leg (the standing rule, MiB): ON max_rss 36316/36878/36877, min_avail 9961/9381/7396, swap
 321/385/507, card2 16077, card3 15629, nvidia0 7143. OFF max_rss 36376/37020/37001, min_avail
-9998/9336/9316, swap 507/512/748, card2 16080, card3 15632, nvidia0 7143. Identical within noise.
+9998/9336/9316, swap 507/512/748, card2 16080, card3 15632, nvidia0 7143. max_rss/swap/VRAM are identical within noise; min_avail is
+NOT - ON's worst is 7396 MiB (leg c) vs OFF's 9316, a 1.9 GiB gap - with no effect on PP.
 Confound record (window start 02:42:09): uptime 6:18, loadavg 1.69, swap 321 MiB used, mem available
 13124 MiB, prod up at capture (VII VRAM full, 3080 7775 MiB), no game process in top rss (only
 strata-host/bun/hindsight-api/python). Boot order: ON first (the known records.py boot-order confound;
-both arms cold cache, cleared per boot). The ~515 s walls hit exactly one killer leg per arm (ON a
-512.2, OFF b 515.2): each arm's first killer cache write hit the disk tier; every leg's prefill read
-was ~248-250 s in the judge lines, so rd_tps is unaffected. Walls are not the comparable metric.
+both arms cold cache: each arm's cache dir was born empty at boot and every prompt line reads
+"0 reused"). The two ~515 s legs are TWO FULL PREFILL PASSES, not slow cache writes: wall_s equals
+sum(read_ms)+sum(dec_ms) to within 0.12 s on all 8 legs, and each long leg carries two 142k prompt
+lines. ON a (512.2) is the #879 non-finite retry (serve log: "sending the request again once"; first
+pass 571.8 at gen 0, retry pass 572.0 at gen 588). OFF b (515.2) re-sent with the first pass's 530
+thinking tokens appended (prompt 142662 = 142132 + 530; no #879 on this leg). Every leg's prefill read
+was 248-250 s, so rd_tps is unaffected. Walls are not the comparable metric.
+ONE decode non-finite occurred: ON leg a (#879 at position 142131), retried once and answered; OFF
+had zero. It is decode, not prefill, and both ON-a passes agree on PP (571.8/572.0), so it does not
+bias the delta. Recorded because a numerics event under the pin belongs in the promotion record:
+n=1, not attributable; RACEIDS2 on the same pin had 0 decode-nf in 8 sends.
 records.py consolidated (verbatim):
 leg                   arm                 wall_s   rd_tps gen_tps   maxRSS minAvail  sha        dir
 killer144k-tg1024-a   ATOMICS-PIN-OFF      261.9    573.2    41.3    35.5G    9.8G  7eb120e123ce ab9-atomics-pin-speed-20261205
@@ -2372,5 +2383,75 @@ helper 9d16742d, health 200, fill 3934 slots 7.32 GiB, a real completion answere
 (the operator's item 4) now has both prerequisites in hand: the RACEIDS2 determinism PASS + zero
 measured speed cost. Evidence on disk: bench/ab-v0210/rpcprof/out/ab9-atomics-pin-speed-20261205/
 (leg jsons, elogs, bootcfg, samples); the arm configs + phase driver in-repo at 48de695b04.
+
+=== 2026-12-05 03:32-04:35 THE CLEAN TG WINDOW (ab9-atomics-pin-tg-20261205) ===
+Operator-ordered ("get me a clean tg number"), run autonomously. ONE variable, same pinned pair
+(7908b992 + 2204741d). The clean protocol: SHARED PROMPT FILES both arms (the driver's own seeded
+filler, fixed tag arm=ATOMICS-TG-SHARED, digests pinned in the phase driver; made by
+make-tg-shared-prompts.py), the driver's --kind tg (2 HTTP requests per leg; each request shows TWO
+engine passes in the elog - the raw prompt, then the prompt+274-token continuation, both 0 reused,
+the serve layer's conversation handling), the panel-tg shapes: warm 512 B/mt 64, tg16k 88400 B,
+tg64k 354000 B, tg180k 995000 B, all mt 512. Boot gates held exactly (ON took=2/0/0, OFF 0/0/0;
+/proc shas + health 200 per boot; trial fill 3605 slots both arms). Stage commit 27223994d3.
+THE CLEAN TG NUMBER (gen tok/s, PAIRED PER PASS - identical prompt bytes both arms, so KV and draft
+acceptance are paired by construction; temp 0):
+  16k KV:  ON 41.7/39.0/41.3/38.6    OFF 41.8/39.0/41.2/38.5    (deltas <= 0.1)
+  64k KV:  ON 39.9/38.9/38.9        OFF 39.7/39.1/39.5         (deltas <= 0.6)
+           [the 4th pass pair excluded: content diverged - ON 41.5 @ 172 gen vs OFF 38.6 @ 174 gen]
+  180k KV: ON 36.7/36.4 (301 gen)   OFF 36.6 (301 gen)         (deltas <= 0.3)
+           [OFF's first send was the #879 event leg: abort pass 0 gen, retry 257 gen, continuation
+            9 gen; the retry answer 6b9fa8cf != the same arm's later clean answer 7ac45185 on the
+            SAME prompt: the UNPINNED arm did not reproduce itself under the retry. The PINNED arm
+            answered 7ac45185 identically on both its sends.]
+  warm:    ON 35.8   OFF 34.8 (14 gen)
+VERDICT: ZERO pin cost on decode at every paired pass (deltas < 1%), as the mechanism predicts - the
+pin lives in the prefill GEMM; decode never runs it.
+THE #879 ACCOUNTING (the serve logs, four window boots): ON-speed 1, OFF-speed 0, ON-TG 0, OFF-TG 1
+(verbatim: "the engine's logits became non-finite before the first token (#879); it dropped its
+cached state: sending the request again once"). One per window, opposite arms - n=1 each, NOT
+attributable to the pin. RACEIDS2 (pinned, 8 sends): 0.
+The cross-arm reply-sha gate (tg-window-quality-check.py, committed): 7 comparisons, 5 MATCH (warm,
+tg16k both requests, tg64k first, tg180k ON's both + OFF's clean), 2 MISMATCH both explained (the
+#879 event leg; the content-diverged continuation pass - cross-arm numerics, not a determinism
+failure: temp-0 determinism binds an arm to ITSELF, and the pinned arm reproduced itself everywhere).
+Memory per leg: near-identical (max_rss 35.6-36.5G both arms; per-card VRAM the same; swap 742-745).
+Confound record: boot order ON first (03:33 vs 03:59); each arm cold cache (cleared per boot); the
+OFF tg180k event leg's wall 906 s = 3 prefill passes; walls not comparable, tps is.
+Prod restored + verified 04:34-04:35 (the champion bare invocation: shas 6e2b48f4 + 9d16742d,
+health 200). Evidence: bench/ab-v0210/rpcprof/out/ab9-atomics-pin-tg-20261205/ (leg jsons, elogs,
+bootcfg, samples, the shared prompt files); the phase driver + generator at 27223994d3; the quality
+script in this commit.
+
+=== 2026-12-05 04:35-04:50 THE QUALITY-GATE RE-CHECK (operator-ordered: "do the quality gates hold?") ===
+(1) THE RACEIDS2 OFFICIAL VALIDATION GATE, re-run bare (validate_retry_ruling.sh --only-validation,
+its own dump/records/elog defaults): TOTAL FAILURES: 0 - dump parse PASS, retry passes 0 PASS,
+BOOT GATE armed 2 / FAILED 0 / OFF 0 / started 1 (PASS x3 + INFO), analyzer rc 0 PASS, PASS SIGNAL
+"no retry present" PASS. THE OFFICIAL GATES HOLD.
+(2) THE BOOT-GATE PATTERN (the same anchored greps, computed over the four window elogs):
+  ATOMICS-PIN-ON-engine.log:     armed 2 / FAILED 0 / OFF 0 / started 1  (PASS shape)
+  ATOMICS-PIN-ON-TG-engine.log:  armed 2 / FAILED 0 / OFF 0 / started 1  (PASS shape)
+  ATOMICS-PIN-OFF-engine.log:    armed 0 / FAILED 0 / OFF 0 / started 1  (n_pin=0: the
+  ATOMICS-PIN-OFF-TG-engine.log: armed 0 / FAILED 0 / OFF 0 / started 1  invisible-disarm refusal
+  BY DESIGN - the OFF arms are disarmed controls; their exactly-0 pin lines were asserted by the
+  phase drivers' own boot gates at boot time; the official gate refuses a zero-pin elog by design)
+(3) The within-boot ids/parser gate CANNOT run over the speed/TG windows (no STRATA_DBG_FEAT dumps -
+dropped symmetrically at staging for speed windows; the gate's dump_present check SKIPs). The
+ids-digest layer was never exercised in these windows; it was exercised in RACEIDS2 (passes, (1)).
+(4) The retry + non-finite accounting and the cross-arm sha gate: the TG entry above.
+VERDICT: the gates hold; the residuals are structural (the ids gate needs feat dumps; the OFF-arm
+boot-gate refusals are the control arms by design).
+THE REMEASURE TRIAGE (operator-ordered "weren't there also other changes from castagna we wanted to
+remeasure?"; the explorer's research, sources in the lane reports):
+  - THE P1 NATIVE-MOE RE-SCOPE A/B (2026-12-03, INVALIDATED - 7/10 legs diverged at temp 0): the code
+    IS at the helper-ipc-diet tip (src/kernels/cuda/iq_kernels.cu:6060-6344) -> the fixer is building
+    the arms + configs + run plan (every arm boots WITH the pin so the numbers are valid); the parent
+    runs the window when it lands.
+  - S0/DSpine readout: STRATA_SPEC_COST / STRATA_VERIFY_PROFILE are ABSENT from the pinned binary
+    (0 string hits) -> needs a build; not a free readout on this pin; deferred.
+  - The VRAM-reserve patch (256->512 / 192->818 MiB) was applied to all 7 arms of the old A/B and
+    never isolated -> a config-only memory A/B is possible; deferred (an operator-visible option).
+  - Stage-3 s3 (PIPE=1): PARKED pending the operator. Stage-4 windows-2: defect-blocked (stalls decode
+    5/5 arms). P1/ds4: needs a V4.1 boot (a different model family). P5: closed by the power analysis.
+    P2-P4/P6-P8: planned only, no code ever written.
 
 
