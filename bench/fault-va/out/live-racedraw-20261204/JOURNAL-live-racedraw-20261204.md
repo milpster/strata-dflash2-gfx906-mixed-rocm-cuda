@@ -2544,4 +2544,30 @@ analyze_native_moe_remeasure.py does NOT dedup - it loads 28 records (n=8/arm). 
 are per-arm over the 4 sends and are unaffected; the script must be fixed before it is re-run.
 (FIXED in this same commit: the script now dedups by (arm, ts, wall_s) and loads 14 records.)
 
+=== 2026-12-05 10:27-10:35 THE WS2 PREP: THE PORT A/B HARNESS + THE STRAY-LEG INCIDENT ===
+- THE HARNESS bench/ab-v0210/rpcprof/run-ws2-port-ab-window.sh (the plan's WS2 validation item 7):
+  derived from the WS0 v2 per-leg-cold driver. Arm A = the champion pin (exactly the WS0 arms, so
+  the WS0 floor applies to arm A directly); arm B = the PORT-0220 tuple injected per run
+  (PORT_BIN + PORT_SHA + PORT_HELPER_SHA; refused without them; the diag PAIR RULE enforced - a
+  pin without its own rpcw-cuda helper is refused). Arm labels CHAMP-A / PORT-B; the same frozen
+  corpora + shas, the machine-asserted cold gate, boot/stop separate invocations, env -u SEVEN
+  leak vars, restore-prod guarded on the CHAMPION constants only.
+- THE STRAY-LEG INCIDENT (10:31, honest record): the first refusal test invoked 'leg pp8k B'
+  BEFORE an identity gate existed - run_leg had NO binding to the booted arm, so the leg RAN
+  against LIVE PROD (52 s, real 44257 B prefill + 512 gen, answered by the champion engine,
+  record MISLABELED PORT-B). Prod was never stopped; health 200 + both champion /proc shas
+  verified after; the stray parked one ~44k-token conversation in prod's cache (prod max_rss
+  35828 MiB, within the normal band) - a NAMED CONFOUND for any near-term prod measurement.
+  The stray record is quarantined: out/ws2-port-ab -> out/ws2-port-ab-discarded-stray-leg-20261205.
+- THE FIX: the ARM IDENTITY GATE in run_leg - the leg phase now refuses unless the trial state's
+  LIVE engine + helper pids match the requested arm's expected shas exactly. Tested: arm B
+  without PORT_* env REFUSES; arm A with no live trial boot REFUSES (stale trial pids dead);
+  prod untouched, health 200 after.
+- THE MERGE LANE STATE: the fixer merge round died on a malformed model stream event mid-merge
+  (10:33) - the worktree on port-0220 @ db5bc3ab10 had 780 index entries staged (540 M + 230 A)
+  with 10 UU conflicts and NO commit. Resumed through the SAME session (10:35); the parent
+  verified the worktree state from outside before the resume.
+- In parallel: the WS0 lane (baseline + freeze) went to oracle review before WS2's gates are
+  judged against it.
+
 
