@@ -806,18 +806,35 @@ arbitrates the landed parser).
 Preconditions: the W6 repair round's oracle approval + THE OPERATOR'S PROD-DOWN AUTHORIZATION.
 Nothing below runs before the operator says so. All paths REPO-ROOT-RELATIVE (the runner cds to
 ROOT at :81).
-ERRATUM 2026-12-04 (post-rehearsal, corrected in place): EVERY parent launch of the runner runs
-under 'env -u STRATA_AI_DIR -u STRATA_DATA_DIR -u STRATA_DEV_TREE -u STRATA_DFLASH2_DIR' - those
-four vars otherwise reach the engine from the parent shell (the runner's env-leak warning fired on
-the first rehearsal launch). Shown on the rehearsal below; step 5 inherits it. Commands:
+ERRATUM 2026-12-04 (post-rehearsal, corrected in place; AMENDED 2026-12-05): the env-leak check named
+SEVEN STRATA_* vars on the first rehearsal launch - STRATA_AI_DIR, STRATA_DATA_DIR, STRATA_DEV_TREE,
+STRATA_DFLASH2_DIR, STRATA_HELPER_WT, STRATA_PROD_TREE, STRATA_ROCM_ROOT. EVERY parent launch should
+unset all seven; step 3's command below now does. The three that survived into the RACEIDS1W window and
+the 00:35:16 RACEIDS2 launch were HELPER_WT, PROD_TREE and ROCM_ROOT (the warning named exactly those
+three on the RACEIDS1W run). The window's tuple is unchanged, and here is why per var:
+  - HELPER_WT: no reader anywhere on the boot path (sep-trial-launcher.sh, diag_boot.sh,
+    run_withinboot_repeat.sh, v0215/serve/server.py) - inert.
+  - PROD_TREE (launcher:37 -> ROOT) and ROCM_ROOT (launcher:161 -> LD_LIBRARY_PATH): both ARE read,
+    and both resolved to the launcher's own defaults byte for byte (/mnt/srcds/Strata,
+    /home/srcds/rocm-gfx906-xnack), so ROOT, BIN, WORK, LOG and the engine's library search were
+    identical to a clean shell.
+  - AI_DIR (launcher:134 -> helper --pack) and DFLASH2_DIR (launcher:104 -> preflight -f), named at the
+    21:06 launch, also equaled their defaults.
+The engine itself reads none of the seven (src/, include/: 0 files; the pinned binary contains none of
+the seven names, while STRATA_PLE_BATCH and STRATA_DBG_FEAT are present - detector control). The vars
+are unset for hygiene, and because a future non-default value would be live - not because this window
+is in doubt. The elog's resolved --pack and --dflash paths confirm the defaults were in force. Commands:
 
 1. STOP PROD (a separate invocation, the on-disk stop script only - never an inline kill):
    the established stop-prod.sh path, then verify :8009 answers health code 000 (the runner's
    own quiet check enforces this and refuses otherwise).
 2. PREPARE THE DUMP DIR: mkdir -p /home/srcds/strata-window-dumps (the config's
    STRATA_DBG_FEAT path lives there; the engine's failed-open now SAYS so in the log - F2).
-3. THE 1-SEND REHEARSAL (~12 min; ERRATUM 2026-12-04 - the key is RACEIDS1W, not RACEIDS1):
+3. THE ONE-DRIVER-CALL REHEARSAL (~12 min; ERRATUM 2026-12-04 - the key is RACEIDS1W, not
+   RACEIDS1. ONE DRIVER CALL = TWO IDENTICAL BODIES = TWO COLD SENDS; the name says "one driver
+   call" so no reader mistakes it for one send - the parse gate below counts 2):
    env -u STRATA_AI_DIR -u STRATA_DATA_DIR -u STRATA_DEV_TREE -u STRATA_DFLASH2_DIR \
+     -u STRATA_HELPER_WT -u STRATA_PROD_TREE -u STRATA_ROCM_ROOT \
    bash bench/fault-va/out/divergence-withinboot-20261203/run_withinboot_repeat.sh
      --key RACEIDS1W
      --arm-config bench/fault-va/out/divergence-withinboot-20261203/configs/RACEIDS1.json
@@ -825,11 +842,19 @@ the first rehearsal launch). Shown on the rehearsal below; step 5 inherits it. C
      --pin run/castagna-ab-pin-20261204-s2
      --want-sha c10130e5254db89c913069dee6e9d7ca7ce88d87a00034153d824855003729e8
      --want-helper-sha 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
-   WHY RACEIDS1W (the collision that actually fired, 5502 -> 0 bytes): the runner derives
-   BOOTCFG=$W/configs/$KEY.json, so --key RACEIDS1 makes BOOTCFG the arm config's OWN path and the
-   'jq ... > $BOOTCFG' redirect truncates the committed arm config before jq reads it (the proof
-   then refuses: "does not carry the required rewrite"). RACEIDS1W names no committed file. The
-   DUMP path is CONFIG-FIXED (STRATA_DBG_FEAT in RACEIDS1.json) and stays RACEIDS1-feat.bin
+   THE KEY RULE (3a, restated 2026-12-05): the runner writes its boot config to
+   BOOTCFG=configs/<KEY>.json, so --key MUST NEVER EQUAL AN ARM CONFIG'S BASENAME. When it does, the
+   'jq ... > $BOOTCFG' redirect truncates the committed arm config BEFORE jq reads it, the rewrite
+   produces an empty boot config, and the proof refuses ("does not carry the required rewrite").
+   TWO INCIDENTS, same pattern: RACEIDS1 (2026-12-04 21:06, the arm config went 5502 -> 0 bytes) and
+   RACEIDS2 (2026-12-05 00:35:16, the same refusal at launch). "RACEIDS1W names no committed file" is
+   therefore a fact about ONE KEY, not the rule - the rule is the basename inequality, and it is what
+   the RACEIDS2 relaunch obeys (arm config RACEIDS2A.json, key RACEIDS2).
+   THE RUNNER GUARD IS COMING (E4: [[ $ARM_CONFIG -ef $BOOTCFG ]] && die, so the collision is refused
+   by the script instead of by a proof message). It is DEFERRED: a validation window is running
+   run_withinboot_repeat.sh right now and bash reads the file lazily, so the guard lands in a later
+   round after that window completes. Until then the rule is on the operator, as above.
+   The DUMP path is CONFIG-FIXED (STRATA_DBG_FEAT in RACEIDS1.json) and stays RACEIDS1-feat.bin
    whatever the key; only the boot config, elog, cache and RECORDS dir follow the key. This is the
    key the rehearsal actually ran clean under.
    (one driver call = 2 identical bodies = 2 cold sends; the memory fields recorded per leg
