@@ -334,6 +334,13 @@ for d in "$BASE_R1" "$BASE_R2"; do
 done
 [[ -x $PY ]] || die "missing python $PY"
 [[ $PORT == 8009 ]] || die "the engine serves on :8009 only; got PORT=$PORT"
+# ---- THE KEY/ARM-CONFIG COLLISION GUARD: a --key equal to an arm config's basename makes
+#      BOOTCFG=configs/<KEY>.json the SAME FILE as the arm config, and section 5's jq redirect then
+#      truncates it to 0 bytes before jq reads it. -ef compares the files themselves (symlinks and
+#      relative/absolute spellings alike); it is false when BOOTCFG does not exist yet (the normal
+#      case), so the default path is untouched. Pre-flight, so before the write it protects.
+#      Incidents: RACEIDS1 2026-12-04 21:06 (5502 -> 0 bytes); RACEIDS2 2026-12-05 00:35:16 (same refusal).
+[[ $ARM_CONFIG -ef $BOOTCFG ]] && die "--key collides with the arm config: the arm config $ARM_CONFIG and the boot config $BOOTCFG are the same file (the key equals the arm config's basename), so the jq rewrite would truncate it to 0 bytes before reading it. Choose a --key that is not an arm config's basename."
 
 want_template_sha=$(sha256sum "$TEMPLATE" | cut -d' ' -f1)
 want_prompt_sha=$(sha256sum "$PROMPT" | cut -d' ' -f1)
