@@ -147,9 +147,11 @@ neighbour (a cancel is not a failure), and the unread marker is gated on the ret
 
 The round-2 fix sourced the old field from markup_retried["names"], which is the TRAILING dead
 block's names (markup_names(hold.text)), not the first pass's refused names. The parser holds the
-full list in unread_names (capped at 5 by frontend.py:2781-2782). A compound reply - a mid-answer
-<function=tools.write> then a trailing <function=tools.edit> - therefore lost the mid-answer
-refusal: the deployed wrapper answers [tools.write, tools.edit], round 2 answered [tools.edit].
+full list in unread_names (capped at 5 by frontend.py:2781-2782 in the live tree, which is what deploys,
+and :1816-1817 in the worktree tree - the same code, different line numbers because the two trees have
+drifted). A compound reply - a mid-answer <function=tools.write> then a trailing
+<function=tools.edit> - therefore lost the mid-answer refusal: the deployed wrapper answers
+[tools.write, tools.edit], round 2 answered [tools.edit].
 The skip-known set was near-inert too, because after the retry the final parser holds only the
 retry's names.
 
@@ -179,7 +181,7 @@ port is STRONGER than the deployed wrapper. Corrected in the test.
 
 | limit | status |
 |---|---|
-| stream propagation of strata_rejected_tool_calls on a failed retry | CLOSED EMPIRICALLY BY THE ORACLE. openai_collect (:7847) is built from openai_chunks (:9295, :7975), so the streaming path and the non-streaming body share one builder; its probe saw the old field on the LAST chunk only (chunk 45 of 46, the finish chunk with finish_reason set, one carrier, no streamed tool_calls, 2 prompts). Not re-measured here; recorded as the oracle's result. |
+| stream propagation of strata_rejected_tool_calls on a failed retry | CLOSED EMPIRICALLY BY THE ORACLE. openai_collect (def union:7858) is built from openai_chunks (def union:7758, called at union:9301), and openai_collect is what both paths use: the non-streaming return at union:9306 and the buffered path at union:7986. The streaming path and the non-streaming body therefore share one builder, so the streaming test covers the body path. Its probe saw the old field on the LAST chunk only (chunk 45 of 46, the finish chunk with finish_reason set, one carrier, no streamed tool_calls, 2 prompts). Not re-measured here; recorded as the oracle's result. |
 | /v1/responses carries no marker | OPEN (C3): serve/responses.py is not ported, so the route retries without the marker. Operator's follow-up ticket. |
 | Anthropic streaming path | NOT TESTED, non-gating; the oracle ruled it stays as is. |
 | hold_end / HOLD_KEY dead code | PRE-EXISTING in the base union, its own ticket; not touched. |
