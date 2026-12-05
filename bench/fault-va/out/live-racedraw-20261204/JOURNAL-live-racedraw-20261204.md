@@ -1960,3 +1960,32 @@ THE HARNESS IS COMPLETE FOR FUTURE VALIDATION WINDOWS (the oracle's ruling): the
 catch-all + the PASS SIGNAL text) + the gate's D3 mode (post-boot absences FAIL; the only SKIP
 is pre-boot) + the E4 collision guard. THE LANE IS CLEAN ONCE E2 LANDS.
 
+
+
+## THE E2 EXACT-REPLACEMENT ROUND LANDED + PARENT-VERIFIED + PUSHED (2026-12-05, ~02:20)
+
+THE ONLY GATING ITEM of the oracle batch confirm CLOSED (a0446ec6d3, PUSHED on 663a302d3e): the
+doc-debt lane applied the oracle's EXACT replacement verbatim to
+run/castagna-ab-pin-20261204-s2/README.md (+8/-8, lines 10-18, ONE file; the four protected
+scripts untouched). THE LANE RE-DERIVED ALL FOUR EVIDENCE LINES FIRST: the identity txt line 1
+attests the SECOND boot (2026-12-04T22:26:39, confirming D1); grep -c MATCH on it = 0 (no
+literal token); rehearsal-raceids1w-20261204.log:5 carries the sha256=c10130e5... MATCHES line;
+RACEIDS1W-engine.log:6 (null-stripped) is the 21:09:43 engine-started line naming the s2 pin.
+The lane also checked the oracle's other citations (rehearsal log :52 the identity line; commit
+c305a8c6a7 at 21:34:22) - all hold.
+
+THE PARENT VERIFIED: the placeholder GONE (grep -c 'MARKED FOR THE ORACLE' = 0); the diff scope
+ONE file; the protected scripts empty in the diff; the replacement's load-bearing lines present
+(the FIRST BOOT 21:09:43 cited to engine.log:6 + the rehearsal log :5; the 24 min 12 s gap; the
+'it had never been booted' FALSE correction present); the lane's byte-verbatim check (sha256
+fca60c54 identical on expected vs actual).
+
+THE TWO COSMETIC NON-BLOCKERS remain declined with reasons (the '4 known follow-on shapes'
+wording counts shapes while the regex carries 3 patterns; the generate.cpp citations
+main-tree-anchored - the emitter strings byte-identical in both trees). FIGURE GUIDANCE
+standing: never cite the unreproducible 1069; the true invariant 1937 = 1937 repo-wide.
+
+THE LANE IS NOW CLEAN against the oracle batch confirm - the harness COMPLETE + E2 closed. The
+doc-debt lane (ses_dbd42cb23ffevSeRPSDqwE6OkG) is CLOSED for this round. The wrapper round-2 oracle
+confirm still rides.
+
