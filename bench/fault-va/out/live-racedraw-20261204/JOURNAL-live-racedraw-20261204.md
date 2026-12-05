@@ -2357,7 +2357,7 @@ Confound record (window start 02:42:09): uptime 6:18, loadavg 1.69, swap 321 MiB
 13124 MiB, prod up at capture (VII VRAM full, 3080 7775 MiB), no game process in top rss (only
 strata-host/bun/hindsight-api/python). Boot order: ON first (the known records.py boot-order confound;
 both arms cold cache: each arm's cache dir was born empty at boot and every prompt line reads
-"0 reused"). The two ~515 s legs are TWO FULL PREFILL PASSES, not slow cache writes: wall_s equals
+"0 reused". The two ~515 s legs are TWO FULL PREFILL PASSES, not slow cache writes: wall_s equals
 sum(read_ms)+sum(dec_ms) to within 0.12 s on all 8 legs, and each long leg carries two 142k prompt
 lines. ON a (512.2) is the #879 non-finite retry (serve log: "sending the request again once"; first
 pass 571.8 at gen 0, retry pass 572.0 at gen 588). OFF b (515.2) re-sent with the first pass's 530
@@ -2389,32 +2389,47 @@ Operator-ordered ("get me a clean tg number"), run autonomously. ONE variable, s
 (7908b992 + 2204741d). The clean protocol: SHARED PROMPT FILES both arms (the driver's own seeded
 filler, fixed tag arm=ATOMICS-TG-SHARED, digests pinned in the phase driver; made by
 make-tg-shared-prompts.py), the driver's --kind tg (2 HTTP requests per leg; each request shows TWO
-engine passes in the elog - the raw prompt, then the prompt+274-token continuation, both 0 reused,
-the serve layer's conversation handling), the panel-tg shapes: warm 512 B/mt 64, tg16k 88400 B,
+engine passes in the elog - the raw prompt, then the prompt+274-token continuation, both 0 reused;
+that continuation is the thinking-budget wrap-up (thinking capped at 256 of max_tokens 512, budget
+60000), not conversation handling - the driver asked for thinking off and the serve layer ran it on,
+identically in both arms, so the number is the THINKING-path decode rate and the A/B stays valid),
+the panel-tg shapes: warm 512 B/mt 64, tg16k 88400 B,
 tg64k 354000 B, tg180k 995000 B, all mt 512. Boot gates held exactly (ON took=2/0/0, OFF 0/0/0;
 /proc shas + health 200 per boot; trial fill 3605 slots both arms). Stage commit 27223994d3.
 THE CLEAN TG NUMBER (gen tok/s, PAIRED PER PASS - identical prompt bytes both arms, so KV and draft
 acceptance are paired by construction; temp 0):
   16k KV:  ON 41.7/39.0/41.3/38.6    OFF 41.8/39.0/41.2/38.5    (deltas <= 0.1)
   64k KV:  ON 39.9/38.9/38.9        OFF 39.7/39.1/39.5         (deltas <= 0.6)
-           [the 4th pass pair excluded: content diverged - ON 41.5 @ 172 gen vs OFF 38.6 @ 174 gen]
+           [the 4th pass pair excluded: NOT like-for-like - the pinned arm's second send diverged from
+            its own first (ac79a465 -> 2fde2a68), so ON r1p2 41.5 @ 172 gen is not paired with OFF
+            r1p2 38.6 @ 174 gen; see the sha paragraph]
   180k KV: ON 36.7/36.4 (301 gen)   OFF 36.6 (301 gen)         (deltas <= 0.3)
            [OFF's first send was the #879 event leg: abort pass 0 gen, retry 257 gen, continuation
             9 gen; the retry answer 6b9fa8cf != the same arm's later clean answer 7ac45185 on the
             SAME prompt: the UNPINNED arm did not reproduce itself under the retry. The PINNED arm
-            answered 7ac45185 identically on both its sends.]
+            answered 7ac45185 identically on both its sends. NOTE: the OFF 180k figure is n=1 (one
+            clean send) against ON's n=2 - unbalanced.]
   warm:    ON 35.8   OFF 34.8 (14 gen)
-VERDICT: ZERO pin cost on decode at every paired pass (deltas < 1%), as the mechanism predicts - the
-pin lives in the prefill GEMM; decode never runs it.
+VERDICT: no measurable pin cost on decode at any PAIRED, like-for-like pass - the largest included
+delta is 0.6 tok/s (tg64k req1 pass1, -1.5%); the 64k median pair is within 0.5%. This is NOT "every
+pair < 1%": tg64k r1p1 is -1.5% and warm p2 is +2.9% (on 14 generated tokens), and the widest pair is
+excluded below. As the mechanism predicts, the pin lives in the prefill GEMM; decode never runs it.
 THE #879 ACCOUNTING (the serve logs, four window boots): ON-speed 1, OFF-speed 0, ON-TG 0, OFF-TG 1
 (verbatim: "the engine's logits became non-finite before the first token (#879); it dropped its
 cached state: sending the request again once"). One per window, opposite arms - n=1 each, NOT
 attributable to the pin. RACEIDS2 (pinned, 8 sends): 0.
 The cross-arm reply-sha gate (tg-window-quality-check.py, committed): 7 comparisons, 5 MATCH (warm,
-tg16k both requests, tg64k first, tg180k ON's both + OFF's clean), 2 MISMATCH both explained (the
-#879 event leg; the content-diverged continuation pass - cross-arm numerics, not a determinism
-failure: temp-0 determinism binds an arm to ITSELF, and the pinned arm reproduced itself everywhere).
-Memory per leg: near-identical (max_rss 35.6-36.5G both arms; per-card VRAM the same; swap 742-745).
+tg16k both requests, tg64k req0, tg180k req1). 2 MISMATCH, NOT both "cross-arm numerics":
+ (a) tg180k req0 - the OFF arm was inside its #879 retry (abort pass, retry 6b9fa8cf @ 38.7, 9-gen
+     continuation); its later clean send returned 7ac45185, the answer ON gave on both sends.
+ (b) tg64k req1 - the PINNED arm did not reproduce ITSELF: two identical greedy sends of the same
+     shared 63993-token prompt returned ac79a465 (req0) and 2fde2a68 (req1), drafts 160/216 vs
+     160/230. The UNPINNED arm returned ac79a465 on both. This is a pinned-arm SELF-divergence on the
+     decode side, where the pin does not run - not an arm-to-arm numerics difference.
+The principle stands (temp-0 binds an arm to itself; the pin may change prefill summation order, so
+arms need not match). "The pinned arm reproduced itself everywhere" is FALSE; cause unestablished, n=1.
+Memory per leg: near-identical (max_rss 34.95-35.67 GiB both arms; per-card VRAM the same; swap
+741-745 MiB; min_avail 10026-11381 MiB).
 Confound record: boot order ON first (03:33 vs 03:59); each arm cold cache (cleared per boot); the
 OFF tg180k event leg's wall 906 s = 3 prefill passes; walls not comparable, tps is.
 Prod restored + verified 04:34-04:35 (the champion bare invocation: shas 6e2b48f4 + 9d16742d,
@@ -2453,5 +2468,50 @@ remeasure?"; the explorer's research, sources in the lane reports):
   - Stage-3 s3 (PIPE=1): PARKED pending the operator. Stage-4 windows-2: defect-blocked (stalls decode
     5/5 arms). P1/ds4: needs a V4.1 boot (a different model family). P5: closed by the power analysis.
     P2-P4/P6-P8: planned only, no code ever written.
+
+=== 2026-12-05 04:57-07:15 THE P1 NATIVE-MOE REMEASURE WINDOW (castagna-native-moe-remeasure-20261205) ===
+Operator-ordered ("weren't there also other changes from castagna we wanted to remeasure? do those
+too"). The 2026-12-03 A/B of the native re-scope arms was INVALIDATED (7/10 legs diverged at temp 0);
+this window re-measures the same seven arms under the prefill-atomics pin (every arm boots
+STRATA_PREFILL_ATOMICS=not_allowed, the validity condition).
+Staged by the fixer (commits 8b15e2b8ce + 3a863ed312 + 6ca510b9f2 on helper-ipc-diet, pushed by the
+parent): ONE gfx906 engine from the helper-ipc-diet tip + -DSTRATA_NATIVE_MOE_EXP=ON (engine
+0b0d0cc0b191a7b8..., helper 2204741d reused unchanged; ldd sonames verified; the pin + all four
+native knobs in the strings). The fixer caught TWO traps: a leftover STRATA_NATIVE_MOE_LPR=1 in the
+base config (A0 would silently have been A1 - stripped, asserted) and no per-boot pin assertion
+(pin_guard.sh added, wired into the runner, a failed pin discards the leg).
+Protocol: 14 boots (7 arms x 2 rounds, A0 first every round), tg120k (ctx 663838, the frozen corpus
+c773f0e4...), temp 0 via the frozen template 1367e0c0..., mt 1024, 2 requests a leg, the runner
+wrapped env -u SEVEN leak vars; boot/knob/leg/stop separate invocations; :8009 only; prod stopped
+before (04:57) and restored + sha-verified after (07:15, the champion tuple, health 200).
+ALL 14 BOOT GATES PASS: pin_guard (pin line exactly 2, FAILED 0, OFF 0, /proc env PRESENT) x14; the
+engine /proc sha exact on every boot; every leg rc 0. THE #879 ACCOUNTING: ZERO non-finite lines
+across all 14 serve logs. The one multi-pass event (A5-r1 req0) is a +530-style continuation (515
+gen, then prompt 120449 = 119919 + 530, 280 gen), NOT a #879 (no non-finite line).
+THE RESULTS (gen tok/s, mean over the leg's requests; self-stability across all 4 sends):
+  A0 (control, gates unset):   STABLE 4/4, sha ebbe2bfc1dc6302e (the RACEIDS2 canonical answer,
+      REPRODUCED ON A DIFFERENT BINARY), tg 38.95 (38.9-39.0)
+  A1 (LPR=1):                  STABLE 4/4, sha == A0, tg 39.00 (+0.13%) -> DROP (gate needs >= +2.0%)
+  A2 (RG=4):                   DIVERGED 1-of-4 (9925a8cf @ 788 gen vs ebbe2bfc @ 575), tg 38.55
+                                (-1.03%) -> REVERT
+  A3 (GRID_STRIDE=1):          DIVERGED 1-of-4 (b8b2af3f @ 638 gen), tg 38.85 (-0.26%) -> REVERT
+  A4 (GRID_STRIDE=1 + GY=8):   DIVERGED 1-of-4 (59aec2f1 @ 534 gen), tg 38.60 (-0.90%) -> REVERT
+  A5 (all four on):            DIVERGED 1-of-4 (c454ae74 @ 280 gen), tg 36.15 (-7.19%; replicates the
+                                old -8.05%) -> REVERT
+  A6 (HIP_SWIGLU_FUSED=1, context arm): DIVERGED 1-of-4 (efc169f5 @ 670 gen), tg 39.35 (+1.03%) ->
+                                REVERT
+Memory per arm (the standing rule): max_rss 36469-37078 MiB (A5-r1 the high leg - the event leg),
+min_avail 9706-10372, swap 730-737; per-card VRAM the same across arms.
+VERDICT: NO ADOPTABLE ARM - nothing reaches +2.0%, and every native-knob arm (A2..A6) failed
+self-stability at least once in 4 temp-0 sends WHILE THE PIN WAS ARMED. The pin held the control
+perfectly (A0 stable 4/4, and ebbe2bfc reproduced cross-binary), so the divergence is NOT the
+prefill race the pin kills: the generated-token-count divergence follows the native_moe knobs
+(the DECODE path, where the pin does not run). The gfx906 native_moe DEFECT REPORT STAYS OPEN and
+the re-scope arms stay REJECTED; the 2026-12-03 invalidation stands, now with clean evidence -
+under pin protection the release path is deterministic and the native knobs are what move.
+Evidence: bench/fault-va/out/castagna-native-moe-remeasure-20261205/ (window-progress.tsv,
+records/A?-r?/, logs/, samples/); the analysis script analyze_native_moe_remeasure.py in the window
+dir; the pin run/castagna-ab-pin-20261205-nativemoe1/. NOTE: the runner writes each leg record twice
+(the window root json + the records/<key>/ copy); the analyzer dedups by (arm, ts).
 
 
