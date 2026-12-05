@@ -143,6 +143,47 @@ contradicts the field. The unread metric keeps counting.
 Two recommended items, both taken: the failure marker now has the same cancel guard as its
 neighbour (a cancel is not a failure), and the unread marker is gated on the retry switch (above).
 
+## Review round 3 (2026-12-05): the names came from the wrong place
+
+The round-2 fix sourced the old field from markup_retried["names"], which is the TRAILING dead
+block's names (markup_names(hold.text)), not the first pass's refused names. The parser holds the
+full list in unread_names (capped at 5 by frontend.py:2781-2782). A compound reply - a mid-answer
+<function=tools.write> then a trailing <function=tools.edit> - therefore lost the mid-answer
+refusal: the deployed wrapper answers [tools.write, tools.edit], round 2 answered [tools.edit].
+The skip-known set was near-inert too, because after the retry the final parser holds only the
+retry's names.
+
+Fixed: the first parser's refusal list is recorded at union:7104-7105, BEFORE the retry replaces
+the parser at :7117, as markup_retried["refused"]; finalize iterates that list (capped at 5, the
+parser's own cap), keeps the trailing-block names as the fallback for a parser without
+unread_names, recomputes closest_declared per name and skips names already present. The marker's
+own names stay the trailing block's, which is what the marker always meant.
+
+3-row A/B, both wrappers in scratch roots, scripted engine, port 0, same input (probe:
+ab_old_field_3row.py):
+
+| row | input | deployed cbc17be7 | ported round 2 | ported round 3 |
+|---|---|---|---|---|
+| 1 | bare trailing tools.write | old field null, no marker, 1 prompt | [tools.write], marker, metric 1 | [tools.write], marker, metric 1 |
+| 2 | wrapped trailing tools.write | [tools.write], no marker, 1 prompt | [tools.write], marker, metric 1 | [tools.write], marker, metric 1 |
+| 3 | wrapped MID tools.write + trailing tools.edit | [tools.write, tools.edit] | [tools.edit] (the loss) | [tools.write, tools.edit] |
+
+Row 3's marker names stay ["tools.edit"] (trailing block only) while the old field carries both.
+
+The docstring of the old-field test said the deployed wrapper answers "this exact text" with the
+field; that is true of the WRAPPED form only. The test sends the BARE form, which the deployed
+wrapper answers with null (its parser records only a wrapped block as unread), so on that form the
+port is STRONGER than the deployed wrapper. Corrected in the test.
+
+## Known limits
+
+| limit | status |
+|---|---|
+| stream propagation of strata_rejected_tool_calls on a failed retry | CLOSED EMPIRICALLY BY THE ORACLE. openai_collect (:7847) is built from openai_chunks (:9295, :7975), so the streaming path and the non-streaming body share one builder; its probe saw the old field on the LAST chunk only (chunk 45 of 46, the finish chunk with finish_reason set, one carrier, no streamed tool_calls, 2 prompts). Not re-measured here; recorded as the oracle's result. |
+| /v1/responses carries no marker | OPEN (C3): serve/responses.py is not ported, so the route retries without the marker. Operator's follow-up ticket. |
+| Anthropic streaming path | NOT TESTED, non-gating; the oracle ruled it stays as is. |
+| hold_end / HOLD_KEY dead code | PRE-EXISTING in the base union, its own ticket; not touched. |
+
 ## Integrity
 
 | check | result |
