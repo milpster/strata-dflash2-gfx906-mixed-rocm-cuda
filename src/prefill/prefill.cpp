@@ -1171,6 +1171,14 @@ struct Prefill::Impl {
     core::ExpertSource* src = nullptr;
     const core::ExpertCache* cache = nullptr;
     const int32_t* host_res = nullptr;
+    // Round 2 (claim determinism): the claim path's residency view, FROZEN once per walk at a defined
+    // point (run_impl's entry, before any chunk).  select_prompt_rows AND begin_prompt both read THIS
+    // table, on the walk thread and on the PIPE worker alike, so the plan and the helper's kBeginP
+    // bitmap are built from one and the same bytes.  Empty/pointer-to-host_res when no prompt-capable
+    // helper is expected, so a run without the tier reads exactly what it read before.
+    std::vector<int32_t> hp_res_frozen;
+    const int32_t* hp_res_view = nullptr;
+    std::vector<uint8_t> hp_hold_frozen, hp_stable_frozen;   // (LE-LB) x n_expert, same freeze point
     int64_t T = 0, T_max = 0;
     bool tap_hc_mean_ = false;
     int tap_layers_[8] = {};
@@ -3622,6 +3630,31 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
     const bool forced_single = force_single_, forced_planned = force_planned_;
     Impl& m = *impl_;
     const core::OnDevice on_device(m.device);
+    // Round 2 (oracle guard 5): a claim PUBLISHED to the PIPE worker but not yet consumed is an async
+    // write window - the worker is still in begin_prompt/finish_prompt and will later memcpy the reply
+    // into m.hp_stage and H2D it into m.Dm on m.hp_cs.  Any early return between the publish and the
+    // consume (a CPU expert with no blob, a failed source read, ...) must DRAIN that claim before the
+    // caller refills the borrowed expert slots, or a late H2D lands in refilled memory.  The guard runs
+    // on every exit path and is inert unless a claim was published and not consumed (the normal consume
+    // clears the flag).  outstanding is set only AFTER the worker is notified, so the wait cannot hang
+    // on a claim that was never handed over.
+    struct HpClaimDrain {
+        Impl* m;
+        bool* outstanding;
+        ~HpClaimDrain() {
+            if (m == nullptr || outstanding == nullptr || !*outstanding) return;
+            {
+                std::unique_lock<std::mutex> lk(m->hp_lane_mtx);
+                m->hp_lane_cv_done.wait(lk, [&] { return m->hp_lane.done; });
+                m->hp_lane.done = false;
+                m->hp_lane.live = false;
+            }
+            if (m->hp_cs != nullptr) cudaStreamSynchronize(m->hp_cs);
+            *outstanding = false;
+        }
+    };
+    bool hp_claim_outstanding = false;
+    HpClaimDrain hp_claim_drain{&m, &hp_claim_outstanding};
     // L5 (STRATA_ENGINE_SPANS=1): the engine-side spans' gate, read once per run.  Off: no clock is
     // read and no line is written.  It covers EVERY walked layer - the claim=0 lines name the layers
     // that never claim (the peer-served half of a layer split), each tagged with its attention class
@@ -3635,18 +3668,18 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
     core::SessionState& ss = *m.ss;
     const auto t_start = Clock::now();
     const int64_t LB = stage_lb_, LE = stage_le_;
-    // M6 (plan §11): PIPE mode's walk-entry settle. The M5 det evidence: the helper's
-    // connect/hello lands asynchronously, so which early chunks claim depends on hello timing
-    // (two cold runs, same request: 386 vs 348 claim events, layers 0-2 claimed in one and not
-    // the other, zero fallbacks). PIPE resolves attach ONCE here - a bounded 250 ms settle,
-    // then the walk proceeds; a mid-walk death still flips prompt_usable() off at the gate.
-    // Legacy ON keeps today's behavior byte for byte.
+    // M6 (plan §11) / round 2 (claim determinism): the walk-entry settle is GONE.  The helper's
+    // connect+hello is SYNCHRONOUS - open_socket() runs it straight-line at startup, before the
+    // engine serves its first request - so there is no attach window to wait out.  The old 250 ms
+    // time-based settle made the first chunks' claims depend on wall-clock timing (the M5 M6
+    // evidence: 386 vs 348 claim events on two cold runs of one request); a bounded sleep is the
+    // nondeterminism this round removes.  The hello's outcome is read ONCE below, at a defined
+    // point, and a prompt-capable tier that is not usable there has already lost its channel.
     const bool hp_pipe = [] { const char* v = std::getenv("STRATA_PREFILL_HELPER_PIPE");
                               return v ? std::atoi(v) != 0 : false; }();
-    if (hp_pipe && m.hp != nullptr && !m.hp->prompt_usable()) {
-        for (int i = 0; i < 25 && !m.hp->prompt_usable(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+    // Round 2 instrument-first: the per-layer claim-trace gate.  Off = no clock read, no line.
+    static const bool claim_trace = [] { const char* v = std::getenv("STRATA_PREFILL_CLAIM_TRACE");
+                                         return v != nullptr && std::atoi(v) != 0; }();
     // helper-ipc-diet (operator ruling 2026-12-05): "nothing should ever fall back to cpu if the
     // helper doesnt answer.  the helper is an integral part and cannot just fail without all of the
     // engine failing."  A tier that ADVERTISED the prompt feature and is expected to serve this
@@ -3655,6 +3688,50 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
     // that never advertised prompt rows (decode-only) - for both, hp_expected is false and the gate
     // below is never armed.
     const bool hp_expected = m.hp != nullptr && m.hp->prompt_capable();
+    // Round 2 (claim determinism): freeze the claim path's TWO live inputs ONCE, here, at the walk's
+    // defined point - after the hello is settled and before any chunk runs.  select_prompt_rows (the
+    // plan) and begin_prompt (the helper's kBeginP primary bitmap) then read these bytes and nothing
+    // else, on the walk thread and on the PIPE worker alike, so the plan this walk builds and the
+    // bitmap the helper screens against cannot disagree - and a mid-walk adaptive refill (which lands
+    // BETWEEN chunks) cannot change which layers claim.  Round 1's divergence was exactly this: the
+    // same prompt, chunk 6, layer 23, A 255 rows vs B 256, both helper, zero fallbacks, byte-identical
+    // fill - one residency table read at two different moments.
+    //
+    // The two inputs, and why frozen together: host_res is the primary's slot table (>= 0 = resident,
+    // the plan's screen); hold/stable are the helper's hold-set (static after open) and the source's
+    // blob stability (a transient pair answers "the host has these bytes" without a borrow; a
+    // non-transient one probes blob_stable, which for an arena/mapping takes no lease - lends() is
+    // false).  A run with no prompt-capable helper freezes nothing and hp_res_view stays m.host_res,
+    // so the no-helper and decode-only paths read exactly what they read before.
+    m.hp_res_frozen.clear();
+    m.hp_hold_frozen.clear();
+    m.hp_stable_frozen.clear();
+    m.hp_res_view = m.host_res;
+    if (hp_expected && m.host_res != nullptr && m.src != nullptr && cpu_pool_ != nullptr) {
+        const int64_t n_layers = g.n_layers, n_exp = g.n_expert, span = LE - LB;
+        m.hp_res_frozen.assign(m.host_res, m.host_res + (size_t) (n_layers * n_exp));
+        m.hp_res_view = m.hp_res_frozen.data();
+        m.hp_hold_frozen.assign((size_t) (span * n_exp), 0);
+        m.hp_stable_frozen.assign((size_t) (span * n_exp), 0);
+        const auto& hp_lay = strata::kernels::cpu::expert_layout();
+        for (int64_t l = LB; l < LE; ++l) {
+            // Probe ONLY the layers that can claim - the layer block's own hp_l predicate (native
+            // pack, no APR fold, a CPU pool).  A layer that fails it never reaches the claim, so
+            // probing its blob_stable here would change file_read_bytes_ and touch mappings the
+            // live path never touches.  Its frozen row stays zero and is never read.
+            if (!hp_lay.native || hp_lay.fmt[(size_t) l].had_gu || hp_lay.fmt[(size_t) l].had_d) continue;
+            uint8_t* hrow = m.hp_hold_frozen.data() + (size_t) ((l - LB) * n_exp);
+            uint8_t* srow = m.hp_stable_frozen.data() + (size_t) ((l - LB) * n_exp);
+            for (int32_t e = 0; e < n_exp; ++e) {
+                hrow[(size_t) e] = m.hp->holds(l, e) ? 1 : 0;
+                srow[(size_t) e] = (m.hp_ram_relief && hrow[(size_t) e])
+                                       ? 1
+                                       : (m.src->transient(l, e)
+                                              ? 1
+                                              : (m.src->blob_stable(l, e) != nullptr ? 1 : 0));
+            }
+        }
+    }
     // STRATA_KVA: the approximate-prefix plan of this run, if it qualifies (a cold read of one long prompt, one
     // stage, no capture).  Positions [0, kva_frontier) are approximated in the layers at and after the split.
     const KvaConfig& kva = kva_config();
@@ -5495,27 +5572,40 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 for (int64_t i = 0; i < T * K; ++i) toks[(size_t) hp_cur[(size_t) ids_h[(size_t) i]]++] = (int32_t) (i / K);
                             }
                             std::vector<uint8_t> hp_holds((size_t) m.g->n_expert), hp_stable((size_t) m.g->n_expert);
-                            for (int32_t e = 0; e < m.g->n_expert; ++e) {
-                                hp_holds[(size_t) e] = m.hp->holds(l, e) ? 1 : 0;
-                                // W1 (--expert-helper-ram-relief): a held pair has no host blob to be stable - its
-                                // arena pages were given back, and the host copy is the whole point of the flag.  It
-                                // is prompt-eligible by the hold-set (the same holds[] select_prompt_rows screens),
-                                // and its rows come from the helper.  A pair the helper does not hold keeps today's
-                                // rule (its arena bytes are there, stable, as they always were).
-                                // CS-T: a transient pair is never LENT for the whole layer sweep - the source
-                                // copies it on demand, so the eligibility answer is "the host has these
-                                // bytes", not "blob_stable lent them".  Probing blob_stable here anyway (this
-                                // line did, for every expert of every layer with the helper on) takes one pool
-                                // borrower per pair from the managed store: 512 experts x 48 layers of ~2 MiB
-                                // exhaust the 36 GiB pool before a long prompt's last chunk is read, and the
-                                // lent-slot refill after the prompt then fails with "No buffer space available"
-                                // (2026-11-20, the 80k prefill).  Non-transient sources keep the probe exactly
-                                // as it was - byte-identical for every source that does not set transient().
-                                hp_stable[(size_t) e] = (m.hp_ram_relief && hp_holds[(size_t) e])
-                                                            ? 1
-                                                            : (m.src->transient(l, e)
-                                                                   ? 1
-                                                                   : (m.src->blob_stable(l, e) != nullptr ? 1 : 0));
+                            if (!m.hp_hold_frozen.empty()) {
+                                // Round 2 (claim determinism): the walk-entry snapshot (see run_impl's entry).
+                                // The plan and the helper's kBeginP bitmap both read THESE bytes - the same
+                                // bytes, for every chunk - so a refill between chunks cannot move one and not
+                                // the other, and two runs of one prompt claim the same rows.
+                                const size_t hrow = (size_t) ((l - LB) * m.g->n_expert);
+                                std::memcpy(hp_holds.data(), m.hp_hold_frozen.data() + hrow, (size_t) m.g->n_expert);
+                                std::memcpy(hp_stable.data(), m.hp_stable_frozen.data() + hrow, (size_t) m.g->n_expert);
+                            } else {
+                                for (int32_t e = 0; e < m.g->n_expert; ++e) {
+                                    hp_holds[(size_t) e] = m.hp->holds(l, e) ? 1 : 0;
+                                    // W1 (--expert-helper-ram-relief): a held pair has no host blob to be stable - its
+                                    // arena pages were given back, and the host copy is the whole point of the flag.  It
+                                    // is prompt-eligible by the hold-set (the same holds[] select_prompt_rows screens),
+                                    // and its rows come from the helper.  A pair the helper does not hold keeps today's
+                                    // rule (its arena bytes are there, stable, as they always were).
+                                    // CS-T: a transient pair is never LENT for the whole layer sweep - the source
+                                    // copies it on demand, so the eligibility answer is "the host has these
+                                    // bytes", not "blob_stable lent them".  Probing blob_stable here anyway (this
+                                    // line did, for every expert of every layer with the helper on) takes one pool
+                                    // borrower per pair from the managed store: 512 experts x 48 layers of ~2 MiB
+                                    // exhaust the 36 GiB pool before a long prompt's last chunk is read, and the
+                                    // lent-slot refill after the prompt then fails with "No buffer space available"
+                                    // (2026-11-20, the 80k prefill).  Non-transient sources keep the probe exactly
+                                    // as it was - byte-identical for every source that does not set transient().
+                                    // (This branch runs only when no prompt-capable helper was expected at walk
+                                    // entry - a no-helper or decode-only run - so the freeze above is the helper
+                                    // path and this is today's path byte for byte.)
+                                    hp_stable[(size_t) e] = (m.hp_ram_relief && hp_holds[(size_t) e])
+                                                                ? 1
+                                                                : (m.src->transient(l, e)
+                                                                       ? 1
+                                                                       : (m.src->blob_stable(l, e) != nullptr ? 1 : 0));
+                                }
                             }
                             // M4c (a): the size-adaptive claim. The M4b re-measure found the crossover -
                             // deep claims WON at small chunks (+19.8% at 222 tok) and LOST above (-22.7% at
@@ -5529,7 +5619,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             const int64_t hp_cap_e = hp_deep ? core::expert_helper::kMaxRowsPerExpert : 64;
                             const int64_t hp_cap_l = hp_deep ? core::expert_helper::kMaxRowsPerLayer : 256;
                             const int64_t hp_cap_s = hp_deep ? core::expert_helper::kMaxSelTok : 256;
-                            const int hp_rc = core::select_prompt_rows(m.cnt.data(), toks.data(), m.host_res, l,
+                            const int hp_rc = core::select_prompt_rows(m.cnt.data(), toks.data(), m.hp_res_view, l,
                                                                        hp_holds.data(), hp_stable.data(), m.g->n_expert, K,
                                                                        hp_cap_e,
                                                                        hp_cap_l,
@@ -5540,6 +5630,36 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                 for (int64_t p = 0; p < rows_helper; ++p) on_helper[(size_t) hp_plan.pair_expert[(size_t) p]] = 1;
                             } else {
                                 hp_plan.clear();   // a refusal means "no claim": the layer stays with the other three
+                            }
+                            // Round 2 instrument-first (STRATA_PREFILL_CLAIM_TRACE=1): the layer's cand list
+                            // with the exact bits the plan and the helper's kBeginP bitmap are built from -
+                            // cnt / primary-resident / held / stable / claimed, per routed expert.  It runs
+                            // BEFORE the PIPE/sync split, so one run logs the same shape on both arms: a
+                            // future validation diffs A against B line by line with no rebuild.  Off by
+                            // default: no string work, no line.
+                            if (claim_trace) {
+                                std::string tr = "strata claim-trace: layer=" + std::to_string((long long) l) +
+                                                 " tok=" + std::to_string((long long) T) +
+                                                 " pairs=" + std::to_string((long long) (T * K)) +
+                                                 " rows=" + std::to_string((long long) rows_helper) +
+                                                 " sel=" + std::to_string((long long) hp_plan.n_sel_tok()) +
+                                                 " cand=[";
+                                bool first = true;
+                                for (int32_t e = 0; e < m.g->n_expert; ++e) {
+                                    if (m.cnt[(size_t) e] == 0) continue;
+                                    const int res = (m.hp_res_view != nullptr &&
+                                                     m.hp_res_view[(size_t) l * m.g->n_expert + e] >= 0) ? 1 : 0;
+                                    if (!first) tr += ',';
+                                    first = false;
+                                    tr += std::to_string((long long) e) +
+                                          "/c" + std::to_string((long long) m.cnt[(size_t) e]) +
+                                          "/r" + std::to_string(res) +
+                                          "/h" + std::to_string((int) hp_holds[(size_t) e]) +
+                                          "/s" + std::to_string((int) hp_stable[(size_t) e]) +
+                                          "/x" + std::to_string((!on_helper.empty() && on_helper[(size_t) e]) ? 1 : 0);
+                                }
+                                tr += ']';
+                                std::fprintf(stderr, "%s%c", tr.c_str(), 10);
                             }
                         }
                         // STRATA_PREFILL_ROUTED_STREAM: this layer's routing to the issuer (it drops the unrouted entries
@@ -5739,7 +5859,9 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                                 bool sent = false, okr = false;
                                                 std::string fail;   // helper-ipc-diet: non-empty fails the walk
                                                 if (cudaStreamSynchronize(m.hp_cs) == cudaSuccess) {
-                                                    const int rc_b = m.hp->begin_prompt(c.layer, c.plan, m.host_res, 3000);
+                                                    // Round 2: the frozen walk-entry view, never m.host_res - the
+                                                    // bitmap the helper screens against must be the plan's own bytes.
+                                                    const int rc_b = m.hp->begin_prompt(c.layer, c.plan, m.hp_res_view, 3000);
                                                     sent = rc_b == core::expert_helper::kOk;
                                                     if (!sent)
                                                         fail = std::string("prefill: the helper did not take a claimed layer's prompt (send failed: ") +
@@ -5793,6 +5915,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                         m.hp_lane.claims = hp_claims;
                                     }
                                     m.hp_lane_cv_work.notify_one();
+                                    hp_claim_outstanding = true;   // guard 5: drain this claim on any early return
                                     if (es_on) es.sent = Clock::now();   // L4: PIPE publishes; the worker owns send->apply
                                 } else {
                                     // L3 (STRATA_RPC_PROFILE=1): d2h = the image download wait (incl. the m.cs backlog the hp_ev gate rode)
@@ -5804,7 +5927,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                         std::chrono::steady_clock::now() - hp_t0).count() : 0;
                                     const auto hp_t1 = hp_prof ? std::chrono::steady_clock::now()
                                                                : std::chrono::steady_clock::time_point{};
-                                    const int rc_b = m.hp->begin_prompt((int32_t) l, hp_plan, m.host_res, 3000);
+                                    const int rc_b = m.hp->begin_prompt((int32_t) l, hp_plan, m.hp_res_view, 3000);
                                     hp_begin_us = hp_prof ? (int64_t) std::chrono::duration_cast<std::chrono::microseconds>(
                                         std::chrono::steady_clock::now() - hp_t1).count() : 0;
                                     hp_sent = rc_b == core::expert_helper::kOk;
@@ -6938,6 +7061,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             std::string lane_fail = m.hp_lane.fail;
                             m.hp_lane.fail.clear();
                             m.hp_lane.done = false;   // the slot is idle for the next publish
+                            hp_claim_outstanding = false;   // guard 5: consumed; nothing left to drain
                             if (!lane_fail.empty()) {   // helper-ipc-diet: the helper is integral - the walk fails
                                 err = lane_fail;
                                 return false;

@@ -1,0 +1,109 @@
+[Engine] helper-ipc-diet: the prompt claim is selected from one frozen snapshot, not live state
+
+PROBLEM
+Round 1 located the divergence: one sha-pinned prompt, two runs, same chunk (6),
+same layer (23), A claimed 255 rows and B 256, both served by the helper, zero
+fallbacks, byte-identical fill. Nothing raced on the wire. What differed was WHEN
+the claim path read its inputs: select_prompt_rows (the plan) and begin_prompt (the
+helper's kBeginP primary bitmap) each read live residency tables, so a refill that
+landed between two chunks changed which experts were eligible in the middle of one
+prompt, and two runs of one prompt claimed different rows.
+
+The claim path reads TWO live tables, not one:
+  host_res      the primary's slot table (>= 0 = resident, the plan's screen)
+  holds/stable  the helper's hold-set (static after open_socket) and the source's
+                blob stability (transient => no borrow; otherwise blob_stable())
+
+CHANGE
+Freeze both, together, ONCE per walk at a defined point: run_impl's entry, after
+the hello is known and before any chunk runs (prefill.cpp:3693-3734).  The plan and
+the bitmap then read the frozen bytes and nothing else, on the walk thread and on
+the PIPE worker alike, so the plan this walk builds and the bitmap the helper
+screens against cannot disagree, and a refill between chunks cannot move one
+without the other.
+
+  Impl members  hp_res_frozen, hp_res_view, hp_hold_frozen, hp_stable_frozen
+                (prefill.cpp:1173-1181)
+  freeze        prefill.cpp:3706-3734 (host_res copied whole; hold/stable sized
+                (LE-LB) x n_expert)
+  plan reads    select_prompt_rows(m.hp_res_view, ...)            prefill.cpp:5622
+  bitmap reads  begin_prompt(..., m.hp_res_view, ...)             prefill.cpp:5864
+                (PIPE worker) and prefill.cpp:5930 (sync arm)
+  frozen rows   memcpy'd per layer at prefill.cpp:5575-5583
+
+The freeze is gated to the layers that can actually claim - the layer block's own
+hp_l predicate (native pack, no APR fold, a CPU pool).  Probing blob_stable for a
+layer that never claims would change file_read_bytes_ and touch mappings the live
+path never touches, so those rows stay zero and are never read.
+
+No helper, or a decode-only helper: hp_res_view stays m.host_res and no table is
+copied, so those runs read exactly what they read before.
+
+Also in this commit, from the round-1 oracle verdict:
+  - the 250 ms walk-entry settle is gone (prefill.cpp:3668-3679).  The helper's
+    connect+hello is synchronous - open_socket() runs straight-line at startup - so
+    there is no attach window to sleep through.  The old bounded sleep made the
+    first chunks' claims depend on wall-clock timing (M5 M6 evidence: 386 vs 348
+    claim events on two cold runs of one request).  The hello's outcome is read once,
+    at the defined point.
+  - STRATA_PREFILL_CLAIM_TRACE=1 (prefill.cpp:5634-5658): one line per claiming
+    layer with tok / pairs / rows / sel and, per routed expert,
+    e/c<cnt>/r<primary-resident>/h<held>/s<stable>/x<claimed>.  It sits BEFORE the
+    PIPE/sync split, so one run logs the same shape on both arms and a future A/B
+    diff needs no rebuild.  Off by default: no string work, no line.
+  - guard 5 (prefill.cpp:3633-3657, 5918, 7064): a claim published to the PIPE
+    worker but not yet consumed is an async write window - the worker will still
+    memcpy the reply into m.hp_stage and H2D it into m.Dm on m.hp_cs.  Any early
+    return between publish and consume now drains that claim (wait for done, sync
+    hp_cs) instead of leaving a late H2D to land in refilled expert slots.  Inert
+    unless a claim is outstanding; the normal consume clears the flag before its own
+    failure return, so the guard cannot wait on an already-collected outcome.
+
+REJECTED ALTERNATIVES
+  - A mutex around the tables.  The reads are not a data race: in_prompt_read
+    (generate.cpp:17836) quiesces the adapt thread and rewrites land BETWEEN
+    chunks.  Serializing them would not make two runs agree; the value would still
+    be "whatever the refill decided by then".  Wrong tool.
+  - Waiting longer at walk entry (a bigger settle).  Turns a 250 ms coin flip into
+    a 2 s coin flip and adds startup latency.  The hello is synchronous; there is
+    nothing to wait for.
+  - Freezing only host_res.  The oracle's second table (hp_stable) is read by the
+    same select_prompt_rows call and decides eligibility independently, so freezing
+    one of two would leave the divergence reachable.
+  - Snapshotting per layer at claim time.  Cheap and wrong: the point is that every
+    chunk of one prompt sees one state, not that each layer sees a consistent one.
+
+DELIBERATE DECISION, NOT A BUG: hp_expected is over-armed
+  hp_expected = hp != nullptr && hp->prompt_capable() (prefill.cpp:3687) is broader
+  than the claim's own gate hp_l, which additionally requires prompt_usable().  A
+  prompt-capable helper whose channel latched therefore fails the walk
+  (prefill.cpp:5524-5529) even in a run that could never have claimed (a non-native
+  pack, an APR-folded layer).  That over-arm is intentional and is NOT relaxed here:
+  the operator asked for the helper, so a helper that is configured and dead must
+  fail the run loudly rather than quietly serve it on the CPU.  Narrowing it would
+  reintroduce exactly the silent fallback the round-1 law forbids.
+
+VALIDATION (build only; no boot, no GPU work, nothing touching :8009)
+  - ninja strata in build-906: exit 0.  Binary sha256
+    1d7f1821e88888efe9bab8b2013c241a39c2983b85f53f5c8c5987479e1cd77a
+  - ldd trio under the machine-facts env (LD_LIBRARY_PATH=rocm-gfx906-xnack:6.1.0):
+    libhipblas.so.2 and libamdhip64.so.6 -> /opt/rocm-6.1.0/lib,
+    librocblas.so.4 -> /home/srcds/rocm-gfx906-xnack/lib.  As expected.
+  - round-1 guard strings all still present (8 of 8 checked).
+  - expert_helper_{fallback,socket,candidates,ownership,arena_cap,reserve}_test
+    build and link; NOT executed.
+  - NOT run: any prompt, any determinism A/B.  The proof is the next validation
+    window, not this commit.
+
+LIMITS
+  - The sync arm (STRATA_PREFILL_HELPER_PIPE=0) keeps its structure - blocking, in
+    thread, no worker, no drain - but its claim SELECTION now reads the frozen view
+    too.  It has to: the stated goal is byte-identical output with PIPE 0 or 1 and
+    across repeats, and live selection in one arm would keep that impossible.
+    Whether the round-1 6/6 WS0 output baseline still matches is a claim for the
+    validation window; it is not asserted here.
+  - Freezing holds/stability at entry means a pair whose blob was given back later
+    in the same prompt is still claimed (the helper serves from its own copy, so no
+    host read is needed) and a pair that becomes stable later is not.  Both are
+    conservative in the same direction: the helper does the work, the local path
+    skips the claimed experts through on_helper.
