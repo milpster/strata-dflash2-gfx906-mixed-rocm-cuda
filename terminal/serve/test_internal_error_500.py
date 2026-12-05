@@ -11,7 +11,10 @@ import serve.server as server
 
 
 def handler(raise_this, answer_started=False):
-    svc = SimpleNamespace(begin_request=lambda path, req: None, drop_embeddings=lambda: None, reserve_inference=lambda: True, release_inference=lambda: None)
+    # check_model is upstream's #6621 seam in _post (server.py:7597): the fake must answer it.  None = "the name is
+    # fine", which is all these tests need - they are about the error paths, not model-name validation.
+    svc = SimpleNamespace(begin_request=lambda path, req: None, drop_embeddings=lambda: None, reserve_inference=lambda: True, release_inference=lambda: None,
+                          check_model=lambda req: None)
     H = server.make_handler(svc)
     h = H.__new__(H)
     h.path = "/v1/chat/completions"
