@@ -129,9 +129,18 @@ def cold_of(leg: dict):
 
 
 def load_legs(dirs):
+    """Legs from each path. A directory contributes its *.json legs; a FILE path
+    contributes just that leg, so the window can gate ONE leg the instant it is
+    written instead of re-reading the whole arm."""
     legs = []
     for d in dirs:
-        for jf in sorted(d.glob("*.json")):
+        if d.is_file():
+            candidates = [d]
+        elif d.is_dir():
+            candidates = sorted(d.glob("*.json"))
+        else:
+            continue
+        for jf in candidates:
             name = jf.name
             if name.startswith("conf-"):
                 continue
@@ -142,7 +151,8 @@ def load_legs(dirs):
             if "leg" not in rec or "wall_s" not in rec:
                 continue
             legs.append({
-                "dir": d.name, "arm": rec.get("arm", "?"), "leg": rec["leg"],
+                "dir": d.name if d.is_dir() else d.parent.name,
+                "arm": rec.get("arm", "?"), "leg": rec["leg"],
                 "kind": rec.get("kind", "?"), "rec": rec,
                 "walls": rec.get("walls", []), "wall_s": rec["wall_s"],
                 "sha": rec.get("sha256", "?")[:12],
@@ -202,11 +212,18 @@ def print_cold_ab(legs):
             bad = [x["arm"] for x, c in ((a, ca), (b, cb)) if c is None]
             rows.append(f"{leg:<11}  NOT COMPARED: no cold pass for {', '.join(bad)}")
             continue
+        # A leg that fails the pass-count check carries a foreign pass. Its cold passes may
+        # still be real, but the leg is VOID, so the row is shown for the record and marked -
+        # a reader must not take a delta off a leg the gate voided.
+        void = [x["arm"] for x in (a, b)
+                if expected_passes(x["rec"]) != len(x["passes"])]
         drd = (cb["read_tps"] - ca["read_tps"]) / ca["read_tps"] * 100
         dgn = (cb["gen_tps"] - ca["gen_tps"]) / ca["gen_tps"] * 100
+        mark = (f"   [VOID: foreign pass in {', '.join(void)} - not a cell]"
+                if void else "")
         rows.append(f"{leg:<11}  cold {a['arm']}: {ca['read_tps']:7.1f} rd / {ca['gen_tps']:6.1f} gen"
                     f"   cold {b['arm']}: {cb['read_tps']:7.1f} rd / {cb['gen_tps']:6.1f} gen"
-                    f"   d({b['arm']}-{a['arm']}) {drd:+6.2f} % rd {dgn:+6.2f} % gen")
+                    f"   d({b['arm']}-{a['arm']}) {drd:+6.2f} % rd {dgn:+6.2f} % gen{mark}")
     if rows:
         print("\n--- cold-pass A/B (same phase only; warm passes are never paired):")
         for r in rows:
