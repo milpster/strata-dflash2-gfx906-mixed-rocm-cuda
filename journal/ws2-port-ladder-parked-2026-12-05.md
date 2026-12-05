@@ -34,6 +34,14 @@ REMAINING WHEN RESUMED (in order):
    re-apply step EMPTY - the plan's claim is stale for this tree).
 5. WS7 (records) - then the operator's adoption decision.
 
+ORACLE ROUND-6 CONFIRMATION (post-park, 14:4x): APPROVED-WITH-CHANGES - M1-M8 approved,
+the pin ee39d518 BOOT-CLEARED (the 14:04 rung-1 live boot proved it). HARD RULE for the
+resume: the pin path is the ONLY boot source; NEVER rebuild from build-0220-dflash (it was
+reconfigured to the resting pair at 14:03; a rebuild there compiles out the dflash2 selector).
+The 434 test count is correct (430 + 4 ENABLE-gated = 434); PORT-NOTES carries a stale
+build-pair line + three unverified counters (fixer round 7 is landing those doc fixes). The
+R1-R4 residual diagnostic hunks (inert without STRATA_PTR_GUARD) are resume-queue items.
+
 RUNBOOK: journal/ws2-port-ladder-2026-12-05.md (all rungs pinned, alternating order +
 re-run rule inside). Baseline: journal/ws0-baseline-2026-12-05.md.
 
