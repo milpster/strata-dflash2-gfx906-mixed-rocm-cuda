@@ -1801,3 +1801,64 @@ README was written; the text self-corrects the moved-mtime trap by saying so). T
 '1-send rehearsal' wordings in the historical entries left as history (the append-only
 trail); the live runbook says one driver call throughout.
 
+
+
+## THE RACEIDS2 VALIDATION WINDOW: PASS; PROD RESTORED; THE HARNESS CLOSED (2026-12-05, ~01:40)
+
+THE VERDICT (one boot 00:54->01:29:15, all 4 runs rc 0): 8 sends -> ONE distinct reply sha
+ebbe2bfc1dc6302e... - the runner's line '8 sends -> 1 distinct reply: IDENTICAL'. THE TEMP-0
+SHA RE-MEASUREMENT PASSED: the evidence window's 2-distinct-replies failure mode is GONE
+under the atomics pin.
+
+THE FULL PASS SIGNAL, every leg: the parser rc 0 CHAIN OK (1920 + 1152 records), ALL digest
+pairs identical (48 layers x 8 chunks, 3072+3072 digests), ZERO retry-pass lines; the prefill
+counter comparison all 28 pairs identical (16/16 keys, first differing 0); RETRY COUNT 0 +
+DECODE NON-FINITE 0 (ZERO #879 markers in the whole elog, parent-grepped live through the
+window); the boot gate held EXACTLY (armed 2 / FAILED 0 / OFF 0 / started 1, through all 8
+sends - no respawn ever re-entered init); every send a COLD prefill (119919 tokens, 0 reused,
+generated 575; walls 242.9-257.7s).
+
+THE OFFICIAL VALIDATION GATE (the D3 mode, the parent's own re-run at the settled HEAD): PASS
+validation dump parse / PASS validation retry passes 0 / PASS validation analyzer / PASS
+validation pass signal - TOTAL FAILURES 0, rc 0; the analyzer standalone rc 0 with 'PASS
+SIGNAL: no retry in this window'. The 01:31 mid-edit caveat (the parent ran the analyzer
+while the fixer was editing it - rc 1, incomplete output) is CLOSED: the settled-HEAD re-runs
+are the official artifact.
+
+PROD RESTORED: booted via the champion launcher's BARE invocation at 01:32 (a separate
+invocation after the 01:29:15 diag_stop); VERIFIED: the port bound, health 200, THE ENGINE
+6e2b48f4 + THE HELPER 9d16742d (the champion tuple, /proc exe sha), the helper fill 3934
+slots (the champion count), the supervisor state fresh (01:33). THE WINDOW'S ATOMICS ENGINE
+(7908b992) WAS NEVER PROMOTED - the agent promotes nothing; promotion is the operator's word.
+
+THE D2/D3 RESIDUAL ROUND (ses_dbd2f1f57ffeGfZmig7mmAF28b; db871979a3 + 56b61a45e2 + 26f3254567 +
+78f6397def, PUSHED WITH THIS ENTRY): the ANY_NF catch-all implemented FAIL-CLOSED with two
+measured corrections to the oracle's prescription (the lines-minus-follow-ons accounting -
+  one RACEIDS1W event emits 3 #879 lines, so the literal findall equality would print
+UNCLASSIFIED 2; the fail-open whitelist of the first version replaced by the subtraction,
+proven on injected shapes incl. an invented 'speculative window' -> UNCLASSIFIED + FAIL);
+the tail-retry emitters corrected (:21355/:21366/:21373, not :21350/:21372/:21386); the D3
+SKIP->FAIL both branches (proven: missing records rc 1, missing elog rc 1, the pre-boot
+absent-dump SKIP preserved); the actor corrections (the parser :51-52/:280 per the oracle
+wording + the analyzer :111/:365 out-of-prescription - flagged for the oracle's veto). The
+fixer honestly reported a mid-run red gate (its D3 fix correctly refusing the live-mid-write
+dump at 01:21) and a clobbered verification read it re-verified. The full gate now: 31 PASS
+0 FAIL 0 SKIP.
+
+THE E4 ROUND (ses_dbd42cb23ffevSeRPSDqwE6OkG; ab44f1b452, PUSHED WITH THIS ENTRY): the collision
+guard at :343 in the STATIC PRE-FLIGHT (before any side effect - the trace clear :597, the
+quiet check :355, the jq write :622), the -ef semantics proven incl. the missing-BOOTCFG
+DIFFER (the normal invocation unaffected), both real pairs dry-checked ok; the .gitignore
+hygiene (8 binary paths scoped to the two castagna pins; the README+SHA256SUMS stay tracked;
+no tracked file newly ignored; the 414 MB no longer git add -A-able).
+
+THE HONEST LIMITS (the operator's question answered in the report): one boot = SUPPORTING,
+NOT DECISIVE (p~0.34 by luck); the pin's SPEED COST is UNMEASURED (the walls 245-258s look
+comparable to the evidence window's ~240s+ but that is anecdote, not the same-day A/B the
+regime requires); the scope is THIS tuple on THIS box with the pin ARMED via
+STRATA_PREFILL_ATOMICS (the default remains OFF) - every new build re-runs the temp-0 sha
+gate as its regression check (the harness's validation mode now automates it).
+
+THE ORACLE BATCH CONFIRM DISPATCHED (the D2/D3 corrections + E4 + the E2 wording + a
+read-only pass over the verdict artifacts), riding while the operator decides.
+
