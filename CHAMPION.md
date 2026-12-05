@@ -64,8 +64,17 @@ returns**):
 
 ```sh
 cd /mnt/srcds/Strata
-STRATA_PROD_BIN=run/champion-pin-20261130-poolfix STRATA_PROD_CONFIG=prod-config-champion-20261130-poolfix.json STRATA_PROD_HELPER_FILL_MIB=7500 setsid nohup ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh >> logs/rollback-boot.log 2>&1 &
+STRATA_PROD_BIN=/mnt/srcds/Strata/run/champion-pin-20261130-poolfix STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261130-poolfix.json STRATA_PROD_HELPER_FILL_MIB=7500 setsid nohup ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh >> logs/rollback-boot.log 2>&1 &
 ```
+
+**ABSOLUTE PATHS REQUIRED** (found live 2026-12-05, WS0 step 2 of the adoption plan): the mixed
+launcher's server runs from `run/port0218-server`, not the repo root, so a RELATIVE
+`STRATA_PROD_CONFIG` fails with `FileNotFoundError` and the pair respawns forever — the relative
+form recorded here before this note was BROKEN AS WRITTEN. **Rollback TESTED LIVE 2026-12-05
+08:42-08:43:** the poolfix tuple booted one-boot via the command above — health 200 after ~60 s,
+engine `b118f63c450853f2` + helper `9d16742d5f30e9c1` verified from `/proc`, one real completion
+answered — then stopped and the champion restored and re-verified (`6e2b48f4` + `9d16742d`, health
+200, no pipe env).
 
 **Standing watchdog:** the passive sampler stays armed (pid 333724); it re-attaches to each
 generation by itself. Leave it running.
@@ -88,9 +97,9 @@ and never handed to the copy engine; non-pool sources take the unchanged raw `cu
 symlinked) + config `prod-config-champion-20261130-poolfix.json` (= the seam config with **only the
 `exe` path and `trial_note` changed**). Boot via
 `launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` with
-`STRATA_PROD_BIN=run/champion-pin-20261130-poolfix`,
-`STRATA_PROD_CONFIG=prod-config-champion-20261130-poolfix.json`,
-`STRATA_PROD_HELPER_FILL_MIB=7500`.
+`STRATA_PROD_BIN=/mnt/srcds/Strata/run/champion-pin-20261130-poolfix`,
+`STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261130-poolfix.json`,
+`STRATA_PROD_HELPER_FILL_MIB=7500` (all ABSOLUTE — see the rollback note above; relative paths fail).
 
 **The fault this closes.** The XDMA read-after-unmap fault took the previous champion down 8 times
 (02:10 through 19:13 on 2026-11-30). Fault #8, captured live by the passive sampler at 19:13:08
