@@ -8,14 +8,14 @@ word alone. Made by the fixer lane for W2 of the operator-approved ids-dump wind
 - engine: strata-engine = /mnt/srcds/Strata-wt-helper-ipc/build-906/strata, sha256
   c10130e5254db89c913069dee6e9d7ca7ce88d87a00034153d824855003729e8, sha16 c10130e5254db89c, 50309840 B
   (this pin was UPDATED IN PLACE on 2026-12-04 after the oracle's F2 repair. Its FIRST BOOT was
-  2026-12-04 21:09:43 (RACEIDS1W-engine.log:6, "engine started" naming this rpcw-hip/strata, sha
-  c10130e5... MATCH in RACEIDS1W-identity.txt) - the rehearsal, 24 min 12 s before this README was
-  first written (boot 21:09:43, README written 21:33:55; the mtime is later now, this line was
-  corrected 2026-12-05). The binary mtime is 16:06:38, so the file was never re-built after that
-  boot and the booted bytes ARE these bytes. An earlier version of this
-  line said "it had never been booted"; that was FALSE. [MARKED FOR THE ORACLE: the E2 replacement
-  wording was not recoverable in the doc-debt lane's context, so this claim is written from the
-  re-derived timestamps and needs the oracle's confirm.]
+  2026-12-04 21:09:43 - RACEIDS1W-engine.log:6, "engine started" naming this rpcw-hip/strata, and
+  rehearsal-raceids1w-20261204.log:5 verified the sha (sha256=c10130e5... MATCHES) with :52's
+  identity line. That is 24 min 12 s before this README was first written (21:33:55; commit
+  c305a8c6a7 at 21:34:22); the mtime is later now because this line was corrected 2026-12-05. The
+  binary's mtime (16:06:38) predates that boot and its sha still matches, so the booted bytes are
+  these bytes. An earlier version of this line said "it had never been booted"; that was FALSE.
+  NOTE logs/RACEIDS1W-identity.txt is overwritten per boot and holds the SECOND boot's identity
+  (2026-12-04T22:26:39) - cite the rehearsal log for the first.)
   Two earlier engines it held are SUPERSEDED and no window may use them:
     0f205a64f1bb296f93b500d2641d51055db50a4e3d24bf192cd541925b752f3c  (W1 only, before F2)
     ddc1dc36adc3f751159b2a689c27d6e55c9ee0449b0b45ad8603d1b457f7b2d5  (F2 before the once-per-stage
