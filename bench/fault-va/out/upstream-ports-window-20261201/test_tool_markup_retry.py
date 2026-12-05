@@ -434,9 +434,13 @@ class ReissueContract(unittest.TestCase):
 
         The retry replaces the parser, so the first pass's refusal is not in the final parser and
         strata_rejected_tool_calls would come out empty: a client that knows only the old field would read a clean
-        prose answer with no signal at all.  The deployed wrapper answers this exact text with
-        [{"name": "tools.write", "reason": "undeclared"}], so a failed retry carries it too.  On a successful retry
-        the visible call contradicts it, so it is absent."""
+        prose answer with no signal at all.
+
+        Measured by the oracle's A/B (both wrappers, scripted engine, port 0): the deployed wrapper (cbc17be7)
+        answers the WRAPPED form with [{"name": "tools.write", "reason": "undeclared"}]; for the BARE
+        <function=tools.write> form this test sends it answers null, because its parser records only a wrapped block
+        as unread.  So on the bare form the port is STRONGER than the deployed wrapper, and on the wrapped form it
+        matches it.  On a successful retry the visible call contradicts the field, so it is absent."""
         first = THINK + "Let me save that.\n" + bare(TOOLS_WRITE, path="a.md", content="x")
         want = [{"name": TOOLS_WRITE, "reason": "undeclared"}]
         with self.subTest(case="prose-only retry keeps the old field"):
@@ -446,6 +450,19 @@ class ReissueContract(unittest.TestCase):
             self.assertEqual(b["strata_rejected_tool_calls"], want)                  # the deployed field survives
             self.assertEqual(b["strata_tool_markup_retry"], {"outcome": "failed", "names": [TOOLS_WRITE]})
             self.assertNotIn("tool_calls", b["choices"][0]["message"])
+        with self.subTest(case="compound refusal keeps every name, in order"):
+            # A mid-answer refused block AND a trailing one.  The trailing block's names are all the retry holds
+            # (markup_names(hold.text)), so sourcing the field from them loses the mid-answer refusal: the parser's
+            # unread_names carries both, and the deployed wrapper answers both.
+            compound = (THINK + "Let me save that.\n" + call(TOOLS_WRITE, path="a.md", content="x")
+                        + "\nAnd the other file.\n" + call("tools.edit", path="a.md", old="x"))
+            self.start([compound, "I cannot write files here."])
+            b = self.chat()
+            self.assertEqual(len(self.engine.prompts), 2)
+            self.assertEqual(b["strata_rejected_tool_calls"],
+                             [{"name": TOOLS_WRITE, "reason": "undeclared"},
+                              {"name": "tools.edit", "reason": "undeclared"}])      # both, in the reply's order
+            self.assertEqual(b["strata_tool_markup_retry"]["names"], ["tools.edit"])  # the marker: trailing block only
         with self.subTest(case="successful retry omits the old field"):
             good = call("execute", code="open('a.md','w').write('x')")
             self.start([first, good])
