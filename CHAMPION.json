@@ -1,5 +1,6 @@
 {
   "updated": "2026-12-05",
+  "ws0_frozen": "2026-12-05 10:25: the champion config is FROZEN (sha256 e984da2a5eda191a90f1c77079c83756ffb02e3606172b108759c1cf928c7fb6); all further changes land on branches (port-0220/dashboard-web/profile-save from port-0218 db5bc3ab10); see journal/ws0-baseline-2026-12-05.md",
   "note": "Machine-readable champion pointer. New windows, trials, baselines and fixes derive from these. See CHAMPION.md.",
   "prod_launcher": "launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
   "prod_config": "prod-config-champion-20261201-ports.json",

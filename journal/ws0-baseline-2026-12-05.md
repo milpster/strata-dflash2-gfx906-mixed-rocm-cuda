@@ -75,3 +75,21 @@ f3a16f6135. The rollback tuple + the live-tested rollback command: CHAMPION.md/C
 Operator acceptance items (the plan's WS0 row): baseline table committed here; identical-arm
 variance recorded (the floor above); the rollback command tested live (on :8009 - the box
 rules retire the scratch-port idea; a real one-boot test with /proc verification, CHAMPION.md).
+
+## Step 4 - the freeze (10:25)
+
+THE FROZEN CONFIG (no further direct edits; all changes on branches from here):
+  prod-config-champion-20261201-ports.json  sha256 e984da2a5eda191a90f1c77079c83756ffb02e3606172b108759c1cf928c7fb6
+  prod-config-champion-20261130-poolfix.json sha256 2fb1af0779e8ecdaf0c91597313ae256fd0e8059df3d2257675de6375a81409b
+Branches created from port-0218's tip db5bc3ab10 and pushed to the fork: port-0220,
+dashboard-web, profile-save.
+THE G0-PORTS FINDING: the plan's `g0-ports (already live, keep it)` branch does NOT exist
+locally or on the fork - the name is stale. The G0 ports content is the promoted champion
+lineage itself: `fixer/upstream-ports-20261130` @ dcc35064f4 ("rollup of the G0 phase-1 port
+campaign onto carrier 7f68dd9db7"), the exact engine commit CHAMPION.json pins. Nothing to
+recreate; the port campaign ledger continues from port-0218 (the 0.2.18 port lineage, tip
+db5bc3ab10 - NOT a descendant of dcc35064f4; the two lineages are parallel, the A/B compares
+BINARIES not git ancestry).
+THE ROLLBACK-TEST BRANCH: not created - the rollback-test work is DONE live (the 08:42-08:43
+one-boot test, CHAMPION.md @ bf0f8777b5 + 88d948ae0f); its history lives on the working
+branch; a separate branch would only isolate already-landed history.
