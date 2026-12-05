@@ -31,9 +31,22 @@ W=$RPC/out/s1s3-ab-20261205
 DIAG=$ROOT/bench/fault-va/out/diagnostic-2026-11-28
 DIAG_BOOT=$DIAG/diag_boot.sh
 DIAG_STOP=$DIAG/diag_stop.sh
-PIN=$ROOT/run/candidate-pin-20261201-upstream-ports
-WANT_SHA=6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c
-WANT_HELPER_SHA=9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+# PIN IDENTITY IS PARAMETERIZABLE (driver-gap fix 2026-12-05) so a later window can retarget the
+# binary without editing this file. UNSET = today's champion pin, byte-identical behaviour.
+#   WINDOW_PIN         the launcher's BIN DIR. The launcher and diag_boot.sh append
+#                      rpcw-hip/strata and rpcw-cuda/strata-expert-helper to it, so it is a
+#                      directory, not the engine binary. A value that names the engine binary
+#                      itself is accepted and normalised to its bin dir, because that is how a
+#                      pin gets pasted; the resolved dir is printed at boot so the operator
+#                      cannot be left guessing which tree was used.
+#   WINDOW_ENGINE_SHA  the engine sha256 that pin's rpcw-hip/strata must digest to.
+#   WINDOW_HELPER_SHA  the sha256 that pin's rpcw-cuda/strata-expert-helper must digest to.
+#                      A retargeted pin ships its OWN helper, so this has to travel with it:
+#                      left hardcoded, the boot dies at the helper sha assert, not at boot.
+PIN=${WINDOW_PIN:-$ROOT/run/candidate-pin-20261201-upstream-ports}
+case $PIN in */rpcw-hip/strata) PIN=${PIN%/rpcw-hip/strata};; esac
+WANT_SHA=${WINDOW_ENGINE_SHA:-6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c}
+WANT_HELPER_SHA=${WINDOW_HELPER_SHA:-9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2}
 PY=$ROOT/.venv/bin/python
 URL=http://127.0.0.1:8009/v1/chat/completions
 STATE=$ROOT/run/trial-spill40-supervisor.json
@@ -113,6 +126,19 @@ boot_arm(){ # boot_arm KEY ARMSEL  (ARMSEL A -> S1 PIPE=0; B -> S3 PIPE=1)
   fi
   # Pre-boot cache disk check (defect fix 2026-12-05): refuse BEFORE the boot, not after the log.
   cache_disk_floor "$CACHE"
+  # THE TRACE LEVER (round-3 follow-up 2026-12-05). A trace arm exports STRATA_PREFILL_CLAIM_TRACE
+  # before invoking this script; the driver writes it into the boot config's .env - the SAME
+  # mechanism that carries the PIPE lever, which the ENV ARM GATE below proves reaches the live
+  # engine environ. UNSET means the field is NEVER WRITTEN: an unset run produces a boot config
+  # byte-identical to today's and the engine never sees the variable at all.
+  if [[ -n ${STRATA_PREFILL_CLAIM_TRACE:-} ]]; then
+    jq --arg v "$STRATA_PREFILL_CLAIM_TRACE" '.env.STRATA_PREFILL_CLAIM_TRACE=$v' "$BOOTCFG" > "$BOOTCFG.trace" \
+      && mv "$BOOTCFG.trace" "$BOOTCFG"
+    jq -e --arg v "$STRATA_PREFILL_CLAIM_TRACE" '.env.STRATA_PREFILL_CLAIM_TRACE==$v' "$BOOTCFG" >/dev/null \
+      || die "boot config lost STRATA_PREFILL_CLAIM_TRACE=$STRATA_PREFILL_CLAIM_TRACE"
+    say "$KEY trace lever: STRATA_PREFILL_CLAIM_TRACE=$STRATA_PREFILL_CLAIM_TRACE written into the boot config .env"
+  fi
+  say "$KEY pin: $PIN (engine ${WANT_SHA:0:16}, helper ${WANT_HELPER_SHA:0:16})$([[ -n ${WINDOW_PIN:-} ]] && echo ' <- WINDOW_PIN override; helper must ship inside the pin or diag_boot refuses')"
   say "booting $KEY ($([[ $ARMSEL == B ]] && echo 'arm B: the S3 PIPE tuple' || echo 'arm A: the S1 champion tuple'); fresh cache, ONE leg to come) via diag_boot; the fill takes ~2 min"
   env -u STRATA_AI_DIR -u STRATA_DATA_DIR -u STRATA_DEV_TREE -u STRATA_DFLASH2_DIR \
       -u STRATA_HELPER_WT -u STRATA_PROD_TREE -u STRATA_ROCM_ROOT \
