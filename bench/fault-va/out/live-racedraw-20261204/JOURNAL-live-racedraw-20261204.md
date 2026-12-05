@@ -2031,3 +2031,30 @@ its own A/B re-derivation incl. the compound case) -> PUSH -> the oracle re-conf
 APPROVED. THE PROMOTION REMAINS THE OPERATOR'S WORD ALONE; the branch tip stays 8dd0cb4fe6 until
 round 3 lands.
 
+
+
+## THE WRAPPER ROUND 3: THE NAMES-SOURCE FIX LANDED + PARENT-VERIFIED + PUSHED (2026-12-05, ~02:00)
+
+THE ORACLE'S MUST-FIX CORRECTION LANDED (the wrapper lane ses_dbce16108; commits b6503921b2 +
+efab7d2fa4 + 67710f9d23, tip 67710f9d23, PUSHED 8dd0cb4fe6..67710f9d23): the old field's names
+now come from the FIRST PARSER'S full refusal list - markup_retried["refused"] =
+list(parser.unread_names) captured at :7105 BEFORE the retry replaces the parser (the comment
+explains exactly why: unread_names is read there because the replacement would lose them);
+finalize at :7361 iterates (refused or names_failed)[:5] with the strip, the known-dedupe and
+closest_declared recomputed; the marker's "names" stays the trailing block's (as intended).
+THE COMPOUND TEST ADDED (the third subTest): the old field [tools.write, tools.edit] in order +
+the marker ["tools.edit"] only - the assertion that would have caught the round-2 bug. THE
+DOCSTRING corrected: wrapped form matches deployed, bare form the port is stronger (no
+unverified claim, per CONTRIBUTING). THE 3-ROW A/B re-derived with the on-disk probe
+(ab_old_field_3row.py): row3 compound deployed [tools.write, tools.edit] -> ported
+[tools.write, tools.edit] (round 2 gave [tools.edit] - the loss is closed).
+
+THE PARENT VERIFIED: its own scratch-root-copy harness re-run exit 0 'Ran 25 tests in 12.780s
+OK'; the compound test green by name (1.557s); the :7105 capture site + the :7361 iteration
+with the [:5] cap read in the file; the live serve/server.py still cbc17be71d57...; :8009
+listening; THE WRAPPER'S NEW SHA256 2d6f2f6bcbb38272a95926b93c2693193a1ff62bfd22dd88a818731a5
+3b5a7f1; THE BRANCH PUSHED.
+
+THE ORACLE RE-CONFIRM DISPATCHED (the same oracle session, riding). THE PROMOTION REMAINS THE
+OPERATOR'S WORD ALONE.
+
