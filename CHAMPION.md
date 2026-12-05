@@ -74,8 +74,9 @@ launcher's server runs from `run/port0218-server`, not the repo root, so a RELAT
 form recorded here before this note was BROKEN AS WRITTEN. **Rollback TESTED LIVE 2026-12-05
 08:42-08:43:** the poolfix tuple booted one-boot via the command above — health 200 after ~60 s,
 engine `b118f63c450853f2` + helper `9d16742d5f30e9c1` verified from `/proc`, one real completion
-answered — then stopped and the champion restored and re-verified (`6e2b48f4` + `9d16742d`, health
-200, no pipe env).
+completed — `done: 4 tokens`, `finish_reason=length`; it reached max_tokens while still thinking,
+so it has no answer text (oracle-verified against the 08:42 log, 2026-12-05) — then stopped and the
+champion restored and re-verified (`6e2b48f4` + `9d16742d`, health 200, no pipe env).
 
 **Standing watchdog:** the passive sampler stays armed (pid 333724); it re-attaches to each
 generation by itself. Leave it running.
