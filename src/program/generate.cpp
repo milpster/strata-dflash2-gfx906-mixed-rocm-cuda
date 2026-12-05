@@ -10047,8 +10047,10 @@ int main(int argc, char** argv) {
 
     // ---- R2 (opt-in, --expert-helper-socket): the out-of-process CUDA expert helper.  NO device
     // call happens here: the proxy opener connects the channel, handshakes, and takes the helper's
-    // authoritative fill report.  Absent helper = a warning and the CPU path, never a fatal error
-    // (the helper is optional by design; the engine starts the same with it or without it).
+    // authoritative fill report.  helper-ipc-diet (operator ruling 2026-12-05): the helper is an
+    // INTEGRAL part of the engine - a run that was GIVEN --expert-helper-socket and cannot reach the
+    // helper refuses to start.  It never quietly serves the helper's rows on the CPU for the run.
+    // A run WITHOUT the flag allocates and prints nothing here, byte for byte as before.
     //
     // M1 (capacity-first-design.md §2) changes WHICH PAIRS may be filled and HOW MANY are asked for,
     // and nothing else: every layer is eligible (the last-stage fence is gone), the candidates come
@@ -10144,10 +10146,17 @@ int main(int argc, char** argv) {
                                              strata::kernels::cpu::FF, hlo, hhi,
                                              o.expert_helper_reserve_mib, o.expert_helper_timeout_ms, hranked,
                                              howned, err, o.expert_helper_socket2)) {
+                    // helper-ipc-diet (operator ruling 2026-12-05): the helper is an INTEGRAL part of the
+                    // engine.  A run that was ASKED for a helper and cannot reach it does not quietly serve
+                    // every helper row on the CPU for the whole run: it stops here, by name.  Start
+                    // strata-expert-helper BEFORE the engine (docs/MIXED_GPU_HELPER.md), or drop the flag.
                     std::fprintf(stderr, "strata generate: %s\n", err.c_str());
-                    std::fprintf(stderr, "strata generate: the expert helper is absent; the CPU path serves its rows for "
-                                         "the whole run (start strata-expert-helper BEFORE the engine: docs/MIXED_GPU_HELPER.md)\n");
-                } else {
+                    std::fprintf(stderr, "strata generate: the expert helper was requested (--expert-helper-socket) but "
+                                         "could not be reached; refusing to run without it.  Start strata-expert-helper "
+                                         "BEFORE the engine (docs/MIXED_GPU_HELPER.md), or omit the flag to run CPU-only.\n");
+                    return 1;   // main()'s failure code: the run must not start without the helper it was given
+                }
+                {
                     helper_tier_p = &helper_tier;
                     std::fprintf(stderr, "strata generate: expert-helper proxy: %lld experts on %s, %.2f GiB (fill report)\n",
                                  (long long) helper_tier.resident(), o.expert_helper_socket.c_str(), helper_tier.gib());

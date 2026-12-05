@@ -1374,6 +1374,9 @@ struct Prefill::Impl {
         bool done = false;      // the worker finished; sent/ok_rows below are final
         bool sent = false;      // begin_prompt succeeded
         bool ok_rows = false;   // reply whole: gathered, H2D enqueued on hp_cs, E2 recorded
+        std::string fail;       // helper-ipc-diet: the worker's hard failure (empty = the reply is whole).
+                                // The helper is an integral part of the engine (operator ruling 2026-12-05):
+                                // a claim it cannot answer fails the walk, it never recomputes on the CPU.
         int32_t layer = 0;
         int64_t rows = 0;
         int64_t r0h = 0;
@@ -3643,6 +3646,14 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         for (int i = 0; i < 25 && !m.hp->prompt_usable(); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
+    // helper-ipc-diet (operator ruling 2026-12-05): "nothing should ever fall back to cpu if the
+    // helper doesnt answer.  the helper is an integral part and cannot just fail without all of the
+    // engine failing."  A tier that ADVERTISED the prompt feature and is expected to serve this
+    // walk must keep answering for the whole walk; when it stops, the walk fails instead of quietly
+    // computing its layers locally.  Two runs stay byte-identical: no helper at all, and a helper
+    // that never advertised prompt rows (decode-only) - for both, hp_expected is false and the gate
+    // below is never armed.
+    const bool hp_expected = m.hp != nullptr && m.hp->prompt_capable();
     // STRATA_KVA: the approximate-prefix plan of this run, if it qualifies (a cold read of one long prompt, one
     // stage, no capture).  Positions [0, kva_frontier) are approximated in the layers at and after the split.
     const KvaConfig& kva = kva_config();
@@ -5433,6 +5444,17 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         rows_helper = 0;
                         hp_plan.clear();
                         hp_sent = false;
+                        // helper-ipc-diet (operator ruling 2026-12-05): a helper that advertised the prompt
+                        // tier and then stopped answering FAILS the walk.  Without this, the gate below would
+                        // simply stop claiming and this layer - and every layer after it - would quietly be
+                        // computed on the CPU: exactly the silent fallback the ruling forbids.  hp_expected is
+                        // false for a run with no helper and for a decode-only helper, so those stay identical.
+                        if (hp_expected && !m.hp->prompt_usable()) {
+                            err = "prefill: the expert helper advertised prompt rows but stopped answering (layer " +
+                                  std::to_string((long long) l) +
+                                  "); the helper is integral, so the walk cannot fall back to the CPU";
+                            return false;
+                        }
                         const bool hp_l = m.hp != nullptr && m.hp->prompt_usable() && m.host_res != nullptr &&
                                           cpu_pool_ != nullptr && lay.native &&
                                           !lay.fmt[(size_t) l].had_gu && !lay.fmt[(size_t) l].had_d;
@@ -5714,14 +5736,15 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                                     m.hp_lane.live = false;
                                                 }
                                                 bool sent = false, okr = false;
+                                                std::string fail;   // helper-ipc-diet: non-empty fails the walk
                                                 if (cudaStreamSynchronize(m.hp_cs) == cudaSuccess) {
                                                     const int rc_b = m.hp->begin_prompt(c.layer, c.plan, m.host_res, 3000);
                                                     sent = rc_b == core::expert_helper::kOk;
                                                     if (!sent)
-                                                        std::fprintf(stderr, "strata: prefill helper: send failed (%s); the claimed rows fall back to the CPU\n",
-                                                                     core::expert_helper::status_name(rc_b));
+                                                        fail = std::string("prefill: the helper did not take a claimed layer's prompt (send failed: ") +
+                                                               core::expert_helper::status_name(rc_b) + ")";
                                                 } else {
-                                                    std::fprintf(stderr, "strata: prefill helper: activation download failed; the claimed rows fall back to the CPU\n");
+                                                    fail = "prefill: the helper's activation download failed";
                                                 }
                                                 if (sent) {
                                                     static const int64_t lane_to = [] { const char* v = std::getenv("STRATA_PREFILL_HELPER_TIMEOUT_MS");
@@ -5730,7 +5753,10 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                                     const int rc_f = m.hp->finish_prompt(m.hp_rows, c.n_embd, c.claims, lane_to, got);
                                                     okr = rc_f == core::expert_helper::kOk && got == (int32_t) c.rows;
                                                     if (!okr)
-                                                        std::fprintf(stderr, "strata: prefill helper: the rows did not come back whole; the claimed rows fall back to the CPU\n");
+                                                        fail = std::string("prefill: the helper did not return a claimed layer's rows whole (") +
+                                                               core::expert_helper::status_name(rc_f) + ", got " +
+                                                               std::to_string((long long) got) + " of " +
+                                                               std::to_string((long long) c.rows) + ")";
                                                     if (okr) {   // pair-indexed reply -> block-ordered staging (the M3 -r0h law)
                                                         for (int64_t p = 0; p < c.rows; ++p)
                                                             std::memcpy(m.hp_stage + (size_t) (c.pos[(size_t) p] - c.r0h) * (size_t) c.n_embd,
@@ -5746,6 +5772,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                                     std::unique_lock<std::mutex> lk(m.hp_lane_mtx);
                                                     m.hp_lane.sent = sent;
                                                     m.hp_lane.ok_rows = okr;
+                                                    m.hp_lane.fail = fail;
                                                     m.hp_lane.done = true;
                                                 }
                                                 m.hp_lane_cv_done.notify_one();
@@ -5781,12 +5808,15 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                                         std::chrono::steady_clock::now() - hp_t1).count() : 0;
                                     hp_sent = rc_b == core::expert_helper::kOk;
                                     if (es_on) es.sent = Clock::now();   // L4: the frame is on the wire
-                                    if (!hp_sent)   // the tier latched itself: the claimed rows recompute at the combine
-                                        std::fprintf(stderr, "strata: prefill helper: send failed (%s); the claimed rows fall back to the CPU\n",
-                                                     core::expert_helper::status_name(rc_b));
+                                    if (!hp_sent) {   // helper-ipc-diet: the tier latched itself; the WALK fails
+                                        err = std::string("prefill: the helper did not take a claimed layer's prompt (send failed: ") +
+                                              core::expert_helper::status_name(rc_b) + ")";
+                                        return false;
+                                    }
                                 }
                             } else {
-                                std::fprintf(stderr, "strata: prefill helper: no activation buffer; the claimed rows fall back to the CPU\n");
+                                err = "prefill: the helper has no activation buffer for a claimed layer's prompt";
+                                return false;
                             }
                         }
 #ifdef STRATA_P2_DIAGNOSTICS
@@ -6904,7 +6934,13 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             if (es_on) es.fin1 = Clock::now();   // L4: the reply is in hand (worker ran send->gather)
                             hp_sent = m.hp_lane.sent;
                             ok_rows = m.hp_lane.ok_rows;
+                            std::string lane_fail = m.hp_lane.fail;
+                            m.hp_lane.fail.clear();
                             m.hp_lane.done = false;   // the slot is idle for the next publish
+                            if (!lane_fail.empty()) {   // helper-ipc-diet: the helper is integral - the walk fails
+                                err = lane_fail;
+                                return false;
+                            }
                         } else if (hp_sent) {
                             // L3 (STRATA_RPC_PROFILE=1): reply span = finish_prompt (helper queue+compute+transfer); pairs
                             // with the helper-side 'rpcprofile: serve tier=p' line of the same claim.
@@ -6915,8 +6951,13 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             const int rc_f = m.hp->finish_prompt(m.hp_rows, N, hp_claims, hp_to, hp_got);
                             if (es_on) es.fin1 = Clock::now();   // L4: ... to the reply validated and scattered
                             ok_rows = rc_f == core::expert_helper::kOk && hp_got == (int32_t) rows_helper;
-                            if (!ok_rows)
-                                std::fprintf(stderr, "strata: prefill helper: the rows did not come back whole; the claimed rows fall back to the CPU\n");
+                            if (!ok_rows) {   // helper-ipc-diet: the helper is integral - the walk fails
+                                err = std::string("prefill: the helper did not return a claimed layer's rows whole (") +
+                                      core::expert_helper::status_name(rc_f) + ", got " +
+                                      std::to_string((long long) hp_got) + " of " +
+                                      std::to_string((long long) rows_helper) + ")";
+                                return false;
+                            }
                             if (hp_prof2)   // L3: one line per claim, sync path only (PIPE stays on the worker)
                                 std::fprintf(stderr, "rpcprofile: claim layer=%lld rows=%lld sel=%lld d2h_us=%lld begin_us=%lld "
                                                      "reply_us=%lld img_kb=%lld reply_kb=%lld fallback=%d img_fmt=%d\n",
@@ -6950,92 +6991,14 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                             for (int64_t p = 0; p < rows_helper; ++p)
                                 std::memcpy(m.hp_stage + (size_t) (hp_pos[(size_t) p] - r0h) * N,
                                             m.hp_rows + (size_t) p * N, (size_t) N * sizeof(float));
-                        } else {   // EXACTLY the claimed experts' rows, quantized from the tier's own ext_x buffer
-                            const strata::kernels::cpu::NativeFmt& cf = lay.fmt[(size_t) l];
-                            constexpr size_t AB = strata::kernels::cpu::kNativeActBytes;
-                            const bool q2 = strata::kernels::cpu::q2_native_kernels(cf.gu_type);
-                            const float* hx = m.hp->prompt_buffer_data();
-                            const int64_t nsel = hp_plan.n_sel_tok();
-                            if (q2) { if (m.hp_actq.size() < (size_t) nsel) m.hp_actq.resize((size_t) nsel); }
-                            else { if (m.hp_nact.size() < (size_t) (nsel * (int64_t) AB)) m.hp_nact.resize((size_t) (nsel * (int64_t) AB)); }
-                            for (int64_t r = 0; r < nsel; ++r)
-                                if (q2) strata::kernels::cpu::act_quant_any(hx + (size_t) r * N, (int) N, m.hp_actq[(size_t) r]);
-                                else strata::kernels::cpu::native_quant_act(cf, hx + (size_t) r * N,
-                                                                             m.hp_nact.data() + (size_t) r * AB);
-                            std::vector<std::vector<int32_t>> pairs_of((size_t) m.g->n_expert);
-                            for (int64_t p = 0; p < rows_helper; ++p)
-                                pairs_of[(size_t) hp_plan.pair_expert[(size_t) p]].push_back((int32_t) p);
-                            m.hp_jobs.clear();
-                            // THE POOL'S PER-JOB CAP: ExpertJobMulti's act/out/nact and the pool's SplitBufMulti
-                            // are [MAXT]=8 (the verify-window contract), and run_split_multi_native iterates
-                            // t < nt straight into them.  The M5 fault window crashed here (silent SIGSEGV,
-                            // exit -11): a 256-row claim gives experts up to 64 pairs, and one job per expert
-                            // overran the 8-entry arrays.  Chunk every expert's pairs into MAXT-sized jobs.
-                            constexpr int hp_chunk = (int) strata::kernels::cpu::MAXT;
-                            // THE BLOB OF EACH CLAIMED EXPERT - the shape every other prefill site uses:
-                            // transient() first (:3094, :4816, :4834), and the source assembles a transient
-                            // pair's bytes into the caller's buffer (copy_blob: the stager's own route for
-                            // CS-T pairs, and for pairs a helper's VRAM cache holds).  blob_stable answers
-                            // nullptr for a transient pair when the stage pool has no slot and its own
-                            // assembly fails (staged_blob, expert_source.cpp:2063-2092) - the claim screened
-                            // at :4029 on an assembly that the pool had recycled by here, so this call's
-                            // null failed the request: a helper channel loss with stage-pool pressure
-                            // returned HTTP 400 in the 2026-11-05 benching.  A non-transient pair with no
-                            // blob is the real loss and fails as it did.
-                            // The ring holds 4 assembled blobs - the stager's shape, sized small: the pool
-                            // call is flushable, so a slot is free again once the jobs reading it have run.
-                            constexpr int hp_ring = 4;
-                            int hp_slot = 0;
-                            for (int32_t e = 0; e < m.g->n_expert; ++e) {
-                                const std::vector<int32_t>& ps = pairs_of[(size_t) e];
-                                if (ps.empty()) continue;
-                                const uint8_t* blob = nullptr;
-                                if (m.src->transient(l, e)) {
-                                    const size_t bb = (size_t) lay.blob_bytes(l);
-                                    if (m.hp_blob_n < bb * (size_t) hp_ring) {
-                                        if (m.hp_blob) cudaFreeHost(m.hp_blob);
-                                        m.hp_blob = nullptr;
-                                        m.hp_blob_n = 0;
-                                        if (cudaHostAlloc((void**) &m.hp_blob, bb * (size_t) hp_ring,
-                                                          cudaHostAllocDefault) != cudaSuccess) {
-                                            err = "prefill: cannot allocate the helper fallback's blob ring";
-                                            return false;
-                                        }
-                                        m.hp_blob_n = bb * (size_t) hp_ring;
-                                    }
-                                    if (hp_slot == hp_ring) {   // full: run what is built, every slot is free
-                                        cpu_pool_->run_split_multi_native(cf, m.hp_jobs.data(), (int) m.hp_jobs.size());
-                                        m.hp_jobs.clear();
-                                        hp_slot = 0;
-                                    }
-                                    uint8_t* dst = m.hp_blob + (size_t) hp_slot * bb;
-                                    if (!m.src->copy_blob(l, e, dst)) {
-                                        err = "prefill: the helper fallback could not assemble a blob";
-                                        return false;
-                                    }
-                                    blob = dst;
-                                    ++hp_slot;
-                                } else {
-                                    blob = m.src->blob_stable(l, e);
-                                    if (blob == nullptr) { err = "prefill: the helper fallback lost a blob"; return false; }
-                                }
-                                for (size_t b = 0; b < ps.size(); b += (size_t) hp_chunk) {
-                                    const size_t bend = std::min(b + (size_t) hp_chunk, ps.size());
-                                    strata::kernels::cpu::ExpertJobMulti j;
-                                    j.blob = blob;
-                                    j.nt = (int32_t) (bend - b);
-                                    for (size_t r = b; r < bend; ++r) {
-                                        const int32_t p = ps[r];
-                                        const int32_t ir = hp_plan.image_row(hp_plan.pair_token[(size_t) p]);
-                                        if (q2) j.act[r - b] = &m.hp_actq[(size_t) ir];
-                                        else j.nact[r - b] = m.hp_nact.data() + (size_t) ir * AB;
-                                        j.out[r - b] = m.hp_stage + (size_t) (hp_pos[(size_t) p] - r0h) * N;
-                                    }
-                                    m.hp_jobs.push_back(j);
-                                }
-                            }
-                            if (!m.hp_jobs.empty())
-                                cpu_pool_->run_split_multi_native(cf, m.hp_jobs.data(), (int) m.hp_jobs.size());
+                        } else {   // helper-ipc-diet: UNREACHABLE.  Every !ok_rows path above now returns false:
+                            // the PIPE lane's failure (m.hp_lane.fail) and the sync reply's (the !hp_sent and
+                            // !ok_rows returns at the publish and the combine).  The CPU recompute of the helper's
+                            // claimed rows that used to live here is GONE by operator ruling 2026-12-05: the
+                            // helper is an integral part of the engine and cannot fail without the engine failing.
+                            // Kept as a hard stop so a later edit cannot quietly reintroduce a CPU fallback.
+                            err = "prefill: the helper did not answer a claimed layer's prompt and the walk did not fail";
+                            return false;
                         }
                         if (!(hp_pipe && ok_rows))   // M6: the worker's hp_cs copy replaced this in PIPE mode
                             cudaMemcpyAsync(m.Dm + (size_t) r0h * N, m.hp_stage, (size_t) rows_helper * N * sizeof(float),

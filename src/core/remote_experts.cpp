@@ -559,10 +559,17 @@ bool RemoteExperts::proxy_begin(int64_t layer, const float* x, const int32_t* id
         err = "expert-helper: invalid layer, routing width or window size";
         return false;
     }
-    // An unhealthy or request-disabled tier claims ZERO rows and SUCCEEDS: the dispatch's plan
-    // already classifies every entry, so the CPU computes what the helper would have taken -
-    // the request keeps its exact semantics with no helper.
-    if (!helper_usable()) return true;
+    // helper-ipc-diet (operator ruling 2026-12-05): "nothing should ever fall back to cpu if the
+    // helper doesnt answer.  the helper is an integral part and cannot just fail without all of the
+    // engine failing."  This is reached ONLY for a proxy tier (begin() dispatches here on proxy_),
+    // so a false here can only mean the channel died or the tier latched after a failure: the
+    // window is NOT quietly handed to the CPU, the request fails.  A run with no helper never
+    // enters this function, and stays byte-identical.
+    if (!helper_usable()) {
+        err = "expert-helper: the helper tier is configured but not answering (channel down or latched); "
+              "the helper is integral, so this window cannot be served on the CPU";
+        return false;
+    }
     // The claims: entries the plan left to the helper (the dispatch classifies helper candidates as
     // kind -1 and passes the primary residency; the primary's own kind >= 0 entries never reach a
     // helper's begin at all - see src/core/expert_source.cpp:4907), routed to an expert the
@@ -611,14 +618,16 @@ bool RemoteExperts::proxy_begin(int64_t layer, const float* x, const int32_t* id
                     return true;
                 }
                 if (rc != expert_helper::kOk) {
-                    // The begin-time fallback, verbatim: the window is fully CPU-served, the tier
-                    // re-arms at the next request, and nothing failed.
+                    // helper-ipc-diet (operator ruling 2026-12-05): the helper is an INTEGRAL part of the
+                    // engine.  An ACTIVE helper that does not take the window fails the request - it is
+                    // never CPU-served behind the operator's back.  The tier still latches (its VRAM is
+                    // released) so nothing is left half-open.
                     if (proxy_residency_live()) fire_helper_residency_release();   // W1
                     healthy_ = false;
                     disabled_ = true;
                     claims.clear();
                     err = std::string("expert-helper: begin_q8k send failed: ") + expert_helper::status_name(rc);
-                    return true;
+                    return false;
                 }
                 claimed_out = claims;
                 computed_ += (int64_t) claims.size();
@@ -640,16 +649,15 @@ bool RemoteExperts::proxy_begin(int64_t layer, const float* x, const int32_t* id
         return true;
     }
     if (rc != expert_helper::kOk) {
-        // The channel is closed by the client; the tier is out for this request.  Claimed_out
-        // stays EMPTY for the caller's begin contract: the dispatch's kind[] keeps these entries
-        // CPU-served, so the CPU computes them right here in the same window (the begin-time
-        // fallback), and the tier re-arms at the next request.
+        // helper-ipc-diet (operator ruling 2026-12-05): the helper is an INTEGRAL part of the engine.
+        // An ACTIVE helper that does not take the window fails the request: the dispatch sets
+        // d.failed from this false and the run stops.  There is no begin-time CPU fallback any more.
         if (proxy_residency_live()) fire_helper_residency_release();   // W1
         healthy_ = false;
         disabled_ = true;
         claims.clear();
         err = std::string("expert-helper: begin send failed: ") + expert_helper::status_name(rc);
-        return true;   // the window is fully CPU-served; nothing failed
+        return false;
     }
     claimed_out = claims;
     computed_ += (int64_t) claims.size();

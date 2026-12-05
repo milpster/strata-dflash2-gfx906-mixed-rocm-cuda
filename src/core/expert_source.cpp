@@ -4988,22 +4988,10 @@ void expert_pool_dispatch(void* user, const float* x_f, const int32_t* ids, cons
         static thread_local std::string remote_error;
         for (int r = 0; r < d.remote_count; ++r)
             if (!d.remote[r]->finish(out, remote_error)) {
-                // R2 (opt-in CUDA helper): a proxy finish that FAILED left its claimed rows
-                // unwritten (the CPU skipped them as remote-owned above, like an in-process tier's
-                // owns()).  Recompute EXACTLY those rows on the CPU (the activation is the shared
-                // d.act quantized at the top: this path has no native pack), disable the tier for
-                // the rest of the request, continue.  In-process tiers keep the historical path.
-                if (d.remote[r]->is_proxy() && !helper_claims.empty()) {
-                    std::vector<int32_t> ids1(k);
-                    for (int64_t i = 0; i < k; ++i) ids1[(size_t) i] = ids[i];
-                    if (expert_helper_recompute_claimed(d, x_f, ids1.data(), 1, k, helper_claims.data(),
-                                                        (int64_t) helper_claims.size(), false, d.layers, out)) {
-                        d.remote[r]->note_failure();
-                        d.remote[r]->note_fallback();
-                        helper_claims.clear();
-                        continue;
-                    }
-                }
+                // helper-ipc-diet (operator ruling 2026-12-05): the helper is an INTEGRAL part of the
+                // engine, so a proxy finish that FAILED fails the request.  The CPU recompute of the
+                // helper's claimed rows that used to live here is gone: no silent CPU fallback when the
+                // helper does not answer.  In-process tiers keep the historical path.
                 d.failed = true; d.fail = remote_error.c_str(); d.fail_layer = d.layers; return;
             }
     }
@@ -5039,10 +5027,6 @@ void set_tail_skip_rank(int r) { g_tail_skip_rank.store(r > 0 && r < 10 ? r : 0,
 void expert_pool_dispatch_multi(ExpertDispatch& d, const float* x_f, const int32_t* ids, int64_t n_tok, int64_t k,
                                 float* out, strata::kernels::cpu::NativeArithmetic arithmetic) {
     using namespace strata::kernels::cpu;
-    // R2 (opt-in CUDA helper): the (token,k) rows the proxy tiers claimed THIS layer, read by the
-    // begin seam (which marks them kind 2) and by the finish seam (which recomputes exactly them
-    // when a proxy finish failed).  In-process tiers never fill it.
-    static thread_local std::vector<int32_t> helper_claims;
     if (d.failed) return;
     // As in expert_pool_dispatch: a blob() from a reference-counted source (the managed pool) is a lease, and
     // the CPU batches below read it on THIS thread, so every borrow of this call is given back as the call
@@ -5264,17 +5248,16 @@ void expert_pool_dispatch_multi(ExpertDispatch& d, const float* x_f, const int32
     }
     if (d.remote_count > 0) {
         static thread_local std::string remote_error;
-        // R2 (opt-in CUDA helper): the proxy tier records the (token,k) rows it claimed; a failed
-        // helper finish recomputes EXACTLY those rows on the CPU below.  In-process tiers leave
-        // this list empty and keep answering through owns(), exactly as before.
-        helper_claims.clear();
+        // helper-ipc-diet: a proxy begin that FAILED now returns false (the helper is integral), so the
+        // dispatch fails here.  The claim list is still read to mark the claimed rows kind 2 (the CPU
+        // must not compute them: the helper owns them), but nothing recomputes them any more.
         for (int r = 0; r < d.remote_count; ++r) {
             std::vector<int32_t> claimed_rows;
             if (!d.remote[r]->begin(d.layers, x_f, ids, n_tok, k, kind, d.host_res, remote_error, claimed_rows)) {
                 d.failed = true; d.fail = remote_error.c_str(); d.fail_layer = d.layers; return;
             }
             for (int64_t i = 0; i < n; ++i) if (d.remote[r]->owns(i)) kind[i] = 2;
-            for (const int32_t i : claimed_rows) { if (i >= 0 && i < n) kind[i] = 2; helper_claims.push_back(i); }
+            for (const int32_t i : claimed_rows) if (i >= 0 && i < n) kind[i] = 2;
         }
     }
     static const bool dec_batch = [] { const char* v = std::getenv("STRATA_DEC_BATCH"); return v == nullptr || std::atoi(v) != 0; }();
@@ -5499,23 +5482,10 @@ void expert_pool_dispatch_multi(ExpertDispatch& d, const float* x_f, const int32
             // mid-request failure.  With one tier the two tests are the same test.
             if (d.remote[r]->is_proxy() && d.layers == 0) d.remote[r]->note_request_start();
             if (!d.remote[r]->finish(out, remote_error)) {
-                // R2 (opt-in CUDA helper): a proxy finish that FAILED left the rows it claimed
-                // unwritten.  Recompute EXACTLY those (token,expert) rows on the CPU through the
-                // same job assembly the CPU misses use (no new dispatch semantics: the same
-                // quantizer choice, the same pool call), disable the tier for the rest of the
-                // request, and continue.  A source failure inside the recompute keeps the
-                // dispatch's own latching failure path (`d.failed`) - the request stops as it
-                // always did.  In-process tiers keep the historical behavior unchanged.
-                if (d.remote[r]->is_proxy() && !helper_claims.empty()) {
-                    const int64_t nc = (int64_t) helper_claims.size();
-                    if (expert_helper_recompute_claimed(d, x_f, ids, n_tok, k, helper_claims.data(), nc,
-                                                        native, d.layers, out)) {
-                        d.remote[r]->note_failure();
-                        d.remote[r]->note_fallback();
-                        helper_claims.clear();
-                        continue;
-                    }
-                }
+                // helper-ipc-diet (operator ruling 2026-12-05): the helper is an INTEGRAL part of the
+                // engine, so a proxy finish that FAILED fails the request.  The CPU recompute of the
+                // rows it claimed that used to live here is gone: no silent CPU fallback when the
+                // helper does not answer.  In-process tiers keep the historical behavior unchanged.
                 d.failed = true; d.fail = remote_error.c_str(); d.fail_layer = d.layers; return;
             }
         }
