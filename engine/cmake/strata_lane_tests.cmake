@@ -19,8 +19,8 @@
 #     dflash_inco_parity) - they compile the lane's device-side tap kernels (src/kernels/cuda/
 #     dflash_inco.cu), and this tree compiles that only under STRATA_ENABLE_DFLASH2, which is OFF here
 #     because the serve path that drives it lives in the two un-carried files (PORT-NOTES.md, item 1);
-#   * the ds4_* rule tests - the fork keeps them inside the STRATA_BUILD_DSV41 guard, and a gfx906
-#     build of this port keeps that guard off, exactly as the fork's build on this card does;
+#   * the ds4_* rule tests - DROPPED with the rest of DeepSeek-V4.1 (engine/src/dsv41, its tests and
+#     its two vendored trees): this rig never built that path, so it is no longer carried here;
 #   * the CUDA MMQ tests (tests/cuda/prefill_mmq_*.cpp, tests/hip/prefill_mmq_parity.cpp) - they test
 #     the MMQ libraries this port does not wire (PORT-NOTES.md, item 4);
 #   * the conversation snapshot / validation / transfer tests - upstream v0.2.18 wires all three

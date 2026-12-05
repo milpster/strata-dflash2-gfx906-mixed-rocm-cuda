@@ -33,17 +33,5 @@ tests/cuda/prefill_mmq_scatter_test.cpp	engine/tests/cuda/prefill_mmq_scatter_te
 tests/cuda/prefill_mmq_v31_test.cpp	engine/tests/cuda/prefill_mmq_v31_test.cpp
 tests/cuda/prefill_swiglu_quant_test.cpp	engine/tests/cuda/prefill_swiglu_quant_test.cpp
 tests/cuda/prefill_ws_parity_test.cpp	engine/tests/cuda/prefill_ws_parity_test.cpp
-tests/dsv41/dq_dense_test.cpp	engine/tests/dsv41/dq_dense_test.cpp
-tests/dsv41/ds4_lane_bench.cpp	engine/tests/dsv41/ds4_lane_bench.cpp
-tests/dsv41/evt_test.cpp	engine/tests/dsv41/evt_test.cpp
-tests/dsv41/experts_rule_test.cpp	engine/tests/dsv41/experts_rule_test.cpp
-tests/dsv41/gg_dot_bench.cpp	engine/tests/dsv41/gg_dot_bench.cpp
-tests/dsv41/iq_expert_test.cpp	engine/tests/dsv41/iq_expert_test.cpp
-tests/dsv41/marks_test.cpp	engine/tests/dsv41/marks_test.cpp
-tests/dsv41/path_policy_test.cpp	engine/tests/dsv41/path_policy_test.cpp
-tests/dsv41/pick_rule_test.cpp	engine/tests/dsv41/pick_rule_test.cpp
-tests/dsv41/ring_link_test.cpp	engine/tests/dsv41/ring_link_test.cpp
-tests/dsv41/slot_test.cpp	engine/tests/dsv41/slot_test.cpp
-tests/dsv41/tq_expert_test.cpp	engine/tests/dsv41/tq_expert_test.cpp
 tests/hip/prefill_mmq_parity.cpp	engine/tests/hip/prefill_mmq_parity.cpp
 tests/prefill/pipeline_chunks_test.cpp	engine/tests/prefill/pipeline_chunks_test.cpp
