@@ -755,7 +755,12 @@ void expert_pool_dispatch_multi(ExpertDispatch& d, const float* x_f, const int32
                                 float* out, strata::kernels::cpu::NativeArithmetic arithmetic = strata::kernels::cpu::NativeArithmetic::Default);
 
 /// R2 (opt-in, the out-of-process CUDA expert helper; src/core/expert_helper_fallback.cpp): recompute
-/// EXACTLY the claimed (token,k) rows on the CPU after the helper's finish failed.  `claimed` lists
+/// EXACTLY the claimed (token,k) rows on the CPU after the helper's finish failed.
+///
+/// NOT CALLED BY THE ENGINE any more (operator ruling 2026-12-05: the helper is an integral part and
+/// cannot fail without the engine failing - see the seams in expert_source.cpp).  It survives only as
+/// the library path the fallback test exercises; nothing in src/ calls it.
+/// `claimed` lists
 /// routing indices in (0, n_tok*k); `x_f` is the window's (n_tok, n_embd) activation the dispatch
 /// already holds.  The quantizer choice and the pool call are the dispatch's own (act_quant_any /
 /// native_quant_act / act_quant_q8_1 + run_split_multi[_native]) - no new semantics: a recomputed row
@@ -796,10 +801,10 @@ struct ExpertHelperPromptFallback {
 ///   * `dst[c]` is the destination row of `claims[c]` (the Dm row for that entry).  The tile writes
 ///     into the library's own stage; each row is then copied out to its own `dst[c]` - one row, once.
 ///   * Budget: a tile that would breach `max_rows_per_layer` (rows_layer) or `max_rows_total`
-///     (rows_total) is NOT run: returns false with `budget_exceeded = true` and `d.failed` NOT set -
-///     the request keeps its local compute and the caller disables the tier for the rest of the
-///     request (the design's notice policy; P2's call site prints it).  Rows already written stay:
-///     complete, correct, CPU-served rows.
+///     (rows_total) is NOT run: returns false with `budget_exceeded = true` and `d.failed` NOT set.
+///     NOT CALLED BY THE ENGINE (operator ruling 2026-12-05): with no CPU fallback there is no
+///     deficit to tile, so this budget path is unreachable in the engine and the tier is never
+///     disabled by it.  It survives only for the fallback test.
 ///   * A blob the source cannot produce is the shipped function's own failure (d.failed with the
 ///     source's message, exactly the CPU share's `err` at the combine join): never a silent zero,
 ///     never a partial block.

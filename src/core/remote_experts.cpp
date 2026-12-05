@@ -398,7 +398,7 @@ bool RemoteExperts::open_socket(const std::string& path, int64_t slots, int64_t 
     int rc = helper_->connect(path, proxy_connect_ms_);
     if (rc != expert_helper::kOk) {
         err = std::string(tag) + ": connect to " + path + " failed: " + expert_helper::status_name(rc) +
-              " (start the helper before the engine; the CPU path stays in use)";
+              " (start the helper before the engine; the run will not start without it)";
         close();
         return false;
     }
@@ -444,7 +444,7 @@ bool RemoteExperts::open_socket(const std::string& path, int64_t slots, int64_t 
     disabled_ = false;
     n_expert_ = experts;
     if (mirrored == 0) {
-        err = std::string(tag) + ": the helper filled nothing (its VRAM budget left no slot); the CPU path stays in use";
+        err = std::string(tag) + ": the helper filled nothing (its VRAM budget left no slot); the run will not start without it";
         close();
         return false;
     }
@@ -512,7 +512,7 @@ bool RemoteExperts::note_request_start() {
     disabled2_ = false;  // the prompt tier's channel re-arms on its own
     // The prompt tier's channel is resolved ONCE, here at the request boundary, and pinned for the
     // whole request: prefill stages its rows into THAT channel's pinned buffer before it sends, so a
-    // channel that dies mid-request makes the send fail by name (the caller's same-layer fallback
+    // channel that dies mid-request makes the send fail by name (and the request fails with it -
     // runs) and never sends frames built for the other channel.  Channel B dies -> the next request
     // pins A and the window tier never notices; A dies -> the window tier falls back and the prompt
     // tier keeps serving on B.
@@ -776,7 +776,7 @@ bool RemoteExperts::begin(int64_t layer, const float* x, const int32_t* ids, int
 bool RemoteExperts::begin(int64_t layer, const float* x, const int32_t* ids, int64_t n_tok,
                           int64_t k, const int32_t* kind, const int32_t* primary_res,
                           std::string& err) {
-    if (proxy_) {   // no claim list: the tier claims ZERO rows, the CPU serves the window
+    if (proxy_) {   // no claim list: legacy overload, no production caller - the CPU serves the window
         tls_proxy_claims().clear();
         return true;
     }

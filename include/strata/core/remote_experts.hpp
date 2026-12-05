@@ -96,12 +96,12 @@ public:
     // ================= The PROMPT tier's own usability (two-channel split) =================
     // Single channel: the prompt tier shares channel A, so `prompt_usable()` is exactly today's gate
     // (`helper_usable() && prompt_capable()`) and every call site keeps its behaviour.
-    // Two channels: the prompt tier lives on channel B with its OWN latch.  B's death falls the
-    // prompt tier back to local recompute and leaves the window tier serving; A's death does the
-    // reverse.  The tier's channel is resolved ONCE per request (note_request_start) and pinned for
-    // the request: prefill stages its rows into the pinned channel's buffer before it sends, so the
-    // rows staged and the frame sent always belong to one channel - a channel that dies mid-request
-    // makes the send fail by name, and the caller's same-layer fallback runs.
+    // Two channels: the prompt tier lives on channel B with its OWN latch.  B's death fails the
+    // prompt walk and leaves the window tier serving; A's death does the reverse.  The tier's channel
+    // is resolved ONCE per request (note_request_start) and pinned for the request: prefill stages its
+    // rows into the pinned channel's buffer before it sends, so the rows staged and the frame sent
+    // always belong to one channel - a channel that dies mid-request makes the send fail by name, and
+    // the walk fails (operator ruling 2026-12-05: the helper is integral, there is no CPU fallback).
     bool prompt_usable() const {
         if (!proxy_) return false;
         const ExpertHelperClient* ch = prompt_chan();   // the pinned channel (resolved at the boundary)
@@ -324,7 +324,7 @@ private:
     /// to channel A, and both channels serve rows out of that one filled state.
     ExpertHelperClient* helper2_ = nullptr;
     bool proxy_ = false;
-    bool healthy_ = false;                   ///< false after a channel failure: begin claims ZERO rows
+    bool healthy_ = false;                   ///< false after a channel failure: begin FAILS (no CPU fallback)
     bool disabled_ = false;                  ///< a failed tier stays out for the rest of the request
     bool healthy2_ = false;                  ///< channel B (the prompt tier) is open
     bool disabled2_ = false;                 ///< channel B's own mid-request latch

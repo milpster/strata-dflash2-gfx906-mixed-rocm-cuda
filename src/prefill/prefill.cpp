@@ -5434,7 +5434,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         }
                         // ================= M2 (STRATA_PREFILL_HELPER): the helper's prompt claim - the FOURTH claimant =================
                         // Whole experts the out-of-process helper HOLDS (the M1 mirror), the primary does not hold
-                        // resident, routed this window, with stable blobs (the same-layer fallback's own precondition)
+                        // resident, routed this window, with stable blobs (a precondition of any CPU recompute)
                         // and inside the protocol caps - P1's tested rule.  APR-folded layers and non-native packs
                         // never claim: serve_prompt refuses exactly those, and unrotated `mixed` is what the helper
                         // must see.  The claim runs BEFORE the CPU share, so the helper takes precedence over host
