@@ -108,8 +108,9 @@ HELPER_RE = re.compile(r"\| helper-held (\d+) pairs")
 PROMPT_RE = re.compile(r"strata serve: prompt (\d+) tokens = (\d+) reused \+ (\d+) read")
 GEN_RE = re.compile(r"(\d+) generated in")
 # THE RETRY MARKER (oracle ruling 2026-12-04, journal f7bd18d66f): the engine prints this when a
-# PREFILL produced NON-FINITE LOGITS. The request then ends emitting nothing and the engine RE-RUNS
-# the prefill; that retry pass generates the reply. So a marker in a send's window means a retry,
+# PREFILL produced NON-FINITE LOGITS. The request then ends emitting nothing and the SERVE LAYER
+# re-sends the request once (serve/server.py:6706-6716), which re-prefills from token 0; that
+# retry pass generates the reply. So a marker in a send's window means a retry,
 # and ANY retry is a window FAIL (the race fired) - never mind equal shas.
 #
 # NARROWED TO "prompt window" (oracle follow-up D2): nonfinite_hit is ALSO called from the DECODE
@@ -122,6 +123,25 @@ GEN_RE = re.compile(r"(\d+) generated in")
 RETRY_RE = re.compile(r"non-finite logits \(#879\) in a prompt window")
 # A non-finite in a DECODE window: a window FAIL that is NOT a retry (no re-prefill, no second pass).
 DECODE_NF_RE = re.compile(r"non-finite logits \(#879\) in a (first )?decode window")
+# THE CATCH-ALL (oracle follow-up D2 residual). RETRY_RE and DECODE_NF_RE together classify only the
+# SERVE window emitters. Two more (#879) emitters match NEITHER: the BATCH path ("strata batch:
+# non-finite logits (#879) in slot %d", generate.cpp:17647/:17949/:18096) and the opt-in TAIL RETRY
+# ("... (#879) tail retry: ...", :21355/:21366/:21373 - the oracle cited :21350/:21372/:21386, which
+# are the gate flag, a bool and a cast in this tree). Both are INERT in this arm (no batch, no
+# --prompt-window-retry), but without a catch-all flipping --prompt-window-retry or running a batch
+# window would silently print "PASS SIGNAL: no retry" over a real non-finite failure. So EVERY event
+# must be classified, and an unclassified one takes the FAIL branch.
+#
+# COUNT EVENTS, NOT LINES (measured on RACEIDS1W, 2026-12-05): ONE non-finite event prints THREE
+# "(#879)" lines - the detection line ("in a <name> window at position", "in slot N at position",
+# "tail retry: N tokens from"), a "context:" line and an "after non-finite logits (#879)" line
+# (generate.cpp:15202, :15207, :19222). The elog holds 3 such lines for its 1 event, so a raw
+# ANY_NF_RE.findall would read 3 against 1 classified and report 2 PHANTOM unclassified events.
+# NF_EVENT_RE matches the DETECTION line of each emitter shape only: one match per event.
+ANY_NF_RE = re.compile(r"non-finite logits \(#879\)")
+NF_EVENT_RE = re.compile(
+    r"non-finite logits \(#879\) (?:in a [a-z ]+? window at position"
+    r"|in slot \d+ at position|tail retry: \d+ tokens from)")
 # THE BOOT MARKER: an engine log can span two boots (the 2026-12-04 ids window did: 11 prompt
 # lines total, 9 in boot 2). Prompt lines are counted from the LAST one or the count is wrong.
 BOOT_RE = re.compile(r"engine started")
@@ -343,7 +363,8 @@ def collect(run_dirs, raw: bytes):
                 else:
                     cold = bool(primary(counters))
                 # THE RETRY COUNT (oracle ruling 2026-12-04, journal f7bd18d66f): a non-finite
-                # marker means a prefill produced non-finite logits and the engine RE-RAN it. The
+                # marker means a prefill produced non-finite logits and the serve layer re-sent
+                # the request once (serve/server.py:6706-6716), re-prefilling from token 0. The
                 # retry pass is the LAST pass of the send, so the reply sha belongs to it and not
                 # to the failed pass 1. ANY retry means the race fired: the window FAILS, equal
                 # shas or not.
@@ -1197,10 +1218,28 @@ def main(argv=None) -> int:
     if total_decode_nf and any(len(s["prompts"]) >= 2 for s in decode_nf_sends):
         print("  (the parser's positional retry group counts RE-PREFILLS: this window still shows"
               " one there. Cause != pass - the window FAILS either way.)")
-    if retry_sends or decode_nf_sends:
-        print("PASS SIGNAL: FAIL - %d prompt-window retry pass(es) + %d decode non-finite(s) in"
-              " this window (any of either fails the window, whatever the shas say)"
-              % (total_retries, total_decode_nf))
+    # EVERY (#879) EVENT MUST BE CLASSIFIED (oracle follow-up D2 residual). The two counts above
+    # cover only the SERVE window emitters. A BATCH non-finite ("in slot N at position") and the
+    # opt-in TAIL RETRY ("tail retry: N tokens from") match NEITHER pattern, so without this check
+    # a batch window or a --prompt-window-retry arm would print "PASS SIGNAL: no retry" over a
+    # real non-finite failure - the pass line would not be durable. ANY unclassified event takes
+    # the FAIL branch.
+    #
+    # EVENTS vs EVENTS, never lines vs events: one event prints THREE "(#879)" lines (detection,
+    # "context:", "after non-finite logits"), so NF_EVENT_RE counts the DETECTION line only. A raw
+    # ANY_NF_RE.findall would read 3 for RACEIDS1W's single event and invent 2 phantom misses.
+    # The scan is the WHOLE elog, so an event outside every send window still fails the window.
+    any_nf_events = len(NF_EVENT_RE.findall(_plain))
+    unclassified_nf = any_nf_events - (total_retries + total_decode_nf)
+    if unclassified_nf != 0:
+        print("UNCLASSIFIED NON-FINITE %d (a batch non-finite or a tail retry: matched neither the"
+              " prompt-window nor the decode pattern, so no cause was recorded; the window FAILS)"
+              % unclassified_nf)
+    if retry_sends or decode_nf_sends or unclassified_nf != 0:
+        print("PASS SIGNAL: FAIL - %d prompt-window retry pass(es) + %d decode non-finite(s) + %d"
+              " unclassified non-finite(s) in this window (any of them fails the window, whatever"
+              " the shas say)"
+              % (total_retries, total_decode_nf, unclassified_nf))
     else:
         print("PASS SIGNAL: no retry in this window (a retry would mean a prefill produced"
               " non-finite logits)")
