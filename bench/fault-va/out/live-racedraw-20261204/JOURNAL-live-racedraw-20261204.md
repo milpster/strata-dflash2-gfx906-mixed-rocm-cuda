@@ -1862,3 +1862,49 @@ gate as its regression check (the harness's validation mode now automates it).
 THE ORACLE BATCH CONFIRM DISPATCHED (the D2/D3 corrections + E4 + the E2 wording + a
 read-only pass over the verdict artifacts), riding while the operator decides.
 
+
+
+## THE WRAPPER ROUND 2: THE OPERATOR'S MUST-FIX LANDED + VERIFIED + PUSHED (2026-12-05, ~01:48)
+
+THE OPERATOR'S INDEPENDENT REVIEW found the regression: a prose-only FAILED retry emitted only
+strata_tool_markup_retry - the old strata_rejected_tool_calls DISAPPEARED (the retry replaces the
+parser at :7112-7116 before finalize, so the rejected list :7307-7337 was empty). A client
+knowing only the old field would see a clean prose answer - the silent failure of 2026-12-04 in
+its exact form. The deployed cbc17be7 wrapper answers the incident text with {"name":
+"tools.write", "reason": "undeclared"} on the last chunk and in the body.
+
+THE FIX (the wrapper lane ses_dbce16108; commits 3028e17398 + c1e07cbe8b + 8dd0cb4fe6, tip
+8dd0cb4fe6, PUSHED): a failed retry now emits the old field beside the new marker (the first
+pass's refused names from markup_retried set at :7100, consumed at :7343; reason 'undeclared';
+closest_declared recomputed; skipping names the final parser already produced); NEVER on a
+successful retry; the unread metric keeps counting. BOTH recommended items TAKEN: the cancel
+guard on the failure marker (:7338 now requires finish != 'cancel' and not cancel.is_set(),
+matching :7353); strata_unread_tool_markup gated on the retry switch (the lane verified the
+shape change was real first: 0 hits of the field in the deployed cbc17be71d57 AND the base
+eea0fbfa7c, strata_rejected_tool_calls pre-existing at 9 sites in both) - the rollback restores
+the old SHAPE, not just the old text. The lane report gains 'what the port ships' (two
+separable behaviours) + 'review round 2' + the standing responses.py note.
+
+THE TESTS: ReissueContract.test_a_failed_retry_keeps_the_old_rejected_field ADDED (the
+prose-only failed retry carries [{"name": "tools.write", "reason": "undeclared"}] beside the
+marker; the successful retry carries NEITHER field - the first assertions of
+strata_rejected_tool_calls in the harness at all); ServerRetry.test_the_rollback_switch_sends_
+the_text_as_before CHANGED (asserts the unread field's ABSENCE under STRATA_TOOL_MARKUP_RETRY=0);
+the harness 24 -> 25.
+
+THE PARENT VERIFIED: its own scratch-root-copy re-run: exit 0, 'Ran 25 tests in 11.783s OK';
+both decisive tests green by name; the wrapper's NEW sha256
+61007d57a23d83d17957104324fcc9fcc65fbeab1637e27423027b4dce337ff3; the live tree untouched
+(server.py cbc17be71d57..., :8009 listening); THE BRANCH PUSHED (4426fc3437..8dd0cb4fe6).
+
+NOT CHANGED (the lane's reasons): the Anthropic streaming-path test (needs the SSE chunk parse
+against a different route - not trivially the same shape, non-gating); the responses.py marker
+copy (the operator's C3 follow-up ticket); the hold_end/HOLD_KEY dead code (pre-existing in the
+base union, its own ticket). KNOWN LIMIT (flagged, static reading): the old field's STREAMED
+propagation has no direct test - it rides the existing done->last-chunk mapping (:7797-7798) the
+deployed field already used. THE ORACLE CONFIRM RIDES on this round (the wrapper-review oracle;
+verdict to be journaled on its wake).
+
+THE PROMOTION (deploying 61007d57 to the live pair) IS THE OPERATOR'S WORD ALONE - the agent
+promotes nothing.
+
