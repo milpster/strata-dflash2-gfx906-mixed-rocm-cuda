@@ -20,9 +20,20 @@ DONE AND STANDING:
   fork's test fakes). FIXER ROUND 7 IN FLIGHT on this (ses_dba78f5b1ffeUL1RdpfhvMWiJo).
 - ORACLE round-6 confirmation IN FLIGHT (read-only; the M1-M8 faithfulness verdict).
 
+RUNG 4 CLOSED (15:03, round 7 + the parent spot-check): the honest gate was "no failures
+beyond the baseline's 14" and the merged tree MEETS IT EXACTLY - merged 14 failed / 2161
+passed vs baseline 55 failed (38 ids + 17 SUBFAILED from the deleted DSV41 tests) / 2157
+passed, same command (python3 -m pytest serve/ -q); merged failures are a STRICT SUBSET of
+the baseline's; 24 baseline ids fixed by the merge. Only 6 of the original 20 were port
+regressions (both #6621 check_model fakes, fixed in da9dfa8681: test_internal_error_500 6/6,
+test_hy4_serve_e2e 14/14, parent-verified 20/20); the other 14 are inherited (dflash
+drafting.suggest mock x6, ds_parallel fake-engine rid= x7, telemetry_adl box-dependent x1 -
+all fail identically on db5bc3ab10). The old "94/6" record is UNREPRODUCIBLE (2218 collected
+at its own commit; the 6 is verifiable, the 94 is not) - recorded unverified in PORT-NOTES
+(66627394ca, pushed). No server runtime behavior changed (server.py untouched).
+
 REMAINING WHEN RESUMED (in order):
-1. Land round 7 (the serve fix) + the oracle verdict; re-run rung 4 (full suite, merged vs
-   baseline delta).
+1. ~~Land round 7 + re-run rung 4~~ DONE (rung 4 closed above).
 2. Rung 5: the quality KL window - REF (champion engine, config
    bench/ab-v0210/rpcprof/out/ws2-quality-20261205/quality-ref-champion.json) + RUN (same
    config, exe -> the port pin), tools/quant_quality.py compare, gate KL 0.00000 bitwise.
