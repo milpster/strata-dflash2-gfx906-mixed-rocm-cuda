@@ -3,10 +3,17 @@
 # Adoption-plan order (strata-polystrata-adoption-plan.md, WS0 item 3): "Re-run the baseline
 # lanes on the champion config (two arms = champion vs itself for variance, then candidates):
 # 120K and 200K cold TG/PP, 8K and 80K prompt, RSS, VRAM free per card."
-# TWO IDENTICAL ARMS (CHAMP-A, CHAMP-B): the same champion tuple (engine 6e2b48f4 + helper
-# 9d16742d, run/candidate-pin-20261201-upstream-ports, prod-config-champion-20261201-ports.json),
-# the ONLY deltas are the per-arm elog and cache paths - so every per-shape A-vs-B delta is pure
-# run-to-run VARIANCE, the noise floor the future port A/B (WS2 step 7) will be judged against.
+# TWO IDENTICAL ARMS (CHAMP-A, CHAMP-B): the s1 CHAMPION TUPLE (engine 6e2b48f4 + helper
+# 9d16742d). BASE CONFIG = stage3-s1.json, the config this diag harness booted cleanly on
+# 2026-12-02 (the trial-socket wiring: trial-spill40.sock, the s1 measurement env
+# DBG_PROMPT_HELPER=1 + RPC_PROFILE=1 + PIPE=0). Per arm the ONLY deltas: exe -> the prod
+# champion pin (sha-identical 6e2b48f4), the elog path, a fresh cache dir - so every
+# per-shape A-vs-B delta is pure run-to-run VARIANCE, the noise floor the WS2 port A/B
+# (step 7) will be judged against.
+# NOTE (the 08:50 failure, root-caused): do NOT base the boot config on the raw prod
+# champion config - its engine goes to the prod default socket prod-iq3xxs-ud-mixed.sock
+# while the diag plan wires trial-spill40.sock; engine-helper connect fails and the pair
+# respawns forever.
 # Shapes (cold reads, fresh cache dir per arm, 0 reused asserted by the judge lines):
 #   pp8k   kind prefill  ctx 44257   (the frozen corpus a7823bb9...)   mt 512
 #   pp80k  kind prefill  ctx 442851  (the pp80k corpus e0f53e97... - a newline-cut prefix of
@@ -18,7 +25,7 @@
 #   The plan's s3 gates are NOT the champion's - the pipe was the operator's call to revert.
 # Protocol: :8009 only, boot/stop SEPARATE invocations, the SEVEN leak vars stripped on every
 # boot, on-disk kills only, memory per leg (the driver's own mem block), confounds per boot,
-# elogs tr -d '\0' when read. Restore = the champion launcher's BARE invocation.
+# elogs tr -d nulls when read. Restore = the champion launcher's BARE invocation.
 # Phases: confounds | corpus | stop-prod | boot-a | boot-b | legs-a | legs-b | stop-arm KEY | restore-prod | analyze
 set -euo pipefail
 ROOT=/mnt/srcds/Strata
@@ -35,7 +42,7 @@ URL=http://127.0.0.1:8009/v1/chat/completions
 STATE=$ROOT/run/trial-spill40-supervisor.json
 PRODSTATE=$ROOT/run/prod-swift15-f16kv-mixed-supervisor.json
 CORPUS=$RPC/out/port-ab-20261123/corpus
-CHAMPCFG=$ROOT/prod-config-champion-20261201-ports.json
+BASECFG=$ROOT/bench/fault-va/out/helper-stage3-window-20261202/configs/stage3-s1.json
 SHA_P8K=a7823bb9fb3d332badcdd955950625a4005ee0ef3942d046c07e9d615efc2362
 SHA_P80K=e0f53e971c3d10e2c9d0935736ad8157cf0cc10e759f03ff5b87062a9afdddbb
 SHA_T120K=c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36
@@ -61,14 +68,15 @@ boot_arm(){ # boot_arm KEY
   local CACHE=/home/srcds/strata-window-caches/$KEY
   local EXE=$PIN/rpcw-hip/strata
   local BOOTCFG=$W/bootcfg/$KEY-boot.json
-  [[ -e $CHAMPCFG ]] || die "champion config $CHAMPCFG missing"
-  [[ ! $CHAMPCFG -ef $BOOTCFG ]] || die "champion config and boot config collide"
+  [[ -e $BASECFG ]] || die "stage3-s1 base config $BASECFG missing"
+  [[ ! $BASECFG -ef $BOOTCFG ]] || die "base config and boot config collide"
   jq --arg log "$ELOG" --arg cache "$CACHE" --arg exe "$EXE" \
     '.log=$log | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache | .exe=$exe' \
-    "$CHAMPCFG" > "$BOOTCFG"
-  jq -e '(.env.STRATA_PREFILL_ATOMICS//null)==null' "$BOOTCFG" >/dev/null || die "champion config unexpectedly carries the atomics pin env"
-  jq -e '.env.STRATA_PREFILL_HELPER=="1"' "$BOOTCFG" >/dev/null || die "champion boot config lost STRATA_PREFILL_HELPER=1"
-  say "booting $KEY (the champion tuple; arm B is byte-identical config) via diag_boot; the fill takes ~2 min"
+    "$BASECFG" > "$BOOTCFG"
+  jq -e '(.env.STRATA_PREFILL_ATOMICS//null)==null' "$BOOTCFG" >/dev/null || die "the s1 base config unexpectedly carries the atomics pin env"
+  jq -e '.env.STRATA_PREFILL_HELPER=="1"' "$BOOTCFG" >/dev/null || die "boot config lost STRATA_PREFILL_HELPER=1"
+  jq -e '(.env.STRATA_PREFILL_HELPER_PIPE//"0")!="1"' "$BOOTCFG" >/dev/null || die "boot config carries the reverted PIPE lever"
+  say "booting $KEY (the s1 champion tuple, diag-boot-proven stage3-s1 base) via diag_boot; the fill takes ~2 min"
   env -u STRATA_AI_DIR -u STRATA_DATA_DIR -u STRATA_DEV_TREE -u STRATA_DFLASH2_DIR \
       -u STRATA_HELPER_WT -u STRATA_PROD_TREE -u STRATA_ROCM_ROOT \
       DIAG_W="$W" bash "$DIAG_BOOT" "$KEY" "$BOOTCFG" "$PIN" "$WANT_SHA"
@@ -79,11 +87,7 @@ boot_arm(){ # boot_arm KEY
   B=$(sha256sum /proc/$HPID/exe | cut -d' ' -f1); [[ $B == "$WANT_HELPER_SHA" ]] || die "helper sha mismatch: $B"
   code=$(curl -s -m 8 -o /dev/null -w '%{http_code}' http://127.0.0.1:8009/health)
   [[ $code == 200 ]] || die "health code $code after boot"
-  # the champion tuple identity: the pipe lever must be ABSENT (the 12-03 revert)
-  if tr '\0' '\n' < /proc/$EPID/environ | grep -q '^STRATA_PREFILL_HELPER_PIPE='; then
-    die "champion arm $KEY carries STRATA_PREFILL_HELPER_PIPE (that is the reverted pipe, not the champion)"
-  fi
-  say "$KEY booted: engine sha16 ${A:0:16} ok, helper sha16 ${B:0:16} ok, health 200, pipe env absent (champion identity)"
+  say "$KEY booted: engine sha16 ${A:0:16} ok, helper sha16 ${B:0:16} ok, health 200 (the s1 tuple)"
 }
 
 legs(){ # legs KEY ARM
