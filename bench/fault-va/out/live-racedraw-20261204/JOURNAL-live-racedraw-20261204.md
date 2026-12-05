@@ -2130,3 +2130,43 @@ sha 2d6f2f6bcbb38272a95926b93c2693193a1ff62bfd22dd88a818731a53b5a7f1, oracle-APP
 the riding doc commit landed. THE PROMOTION (deploying 2d6f2f6b to the live pair) IS THE
 OPERATOR'S WORD ALONE.
 
+
+
+## THE BOOT-GATE-TRIPLE DURABILITY ROUND LANDED + PARENT-VERIFIED + PUSHED (2026-12-05, ~02:10)
+
+THE ORACLE'S PROVENANCE NOTE MADE DURABLE (efe12f4f5b, PUSHED a7d1556818..efe12f4f5b): the gate's
+validation mode now COMPUTES + PRINTS the boot-gate counters from the window elog - the one
+thing in the RACEIDS2 verdict that was still parent-grepped prose is now a machine-printed
+line. THE PARENT'S OWN RE-RUN (rc 0): 'BOOT GATE: armed 2 / FAILED 0 / OFF 0 / started 1'
+matching the journaled values exactly, all prior verdict lines unchanged (dump parse / retry
+passes 0 / analyzer / pass signal, TOTAL FAILURES 0). THE FULL GATE: 34 PASS / 0 FAIL / 1 INFO,
+no regression.
+
+THE LINE SHAPES ARE THE BINARY'S, NOT INVENTED (derived by READING the real elog first, null
+bytes stripped to a scratch copy; the real elog only read - sha b0e21cc8dce9d9b2862b verified
+identical before/after the negative checks): ARMED = the per-device 'atomics disallowed (the
+pin took)' lines (2, elog :67/:70); OFF = anchored on 'the pin is OFF' because the ARMED line
+itself CONTAINS 'not_allowed' - a naive not_allowed grep would count armed lines, never
+refusals; started = 'engine started' (1, :6). FAILED = THE RESIDUAL (pin lines - armed - OFF)
+because NO FAILED-shaped emitter exists in the pinned binary (checked in
+run/castagna-ab-pin-20261204-atomics1/rpcw-hip/strata, not assumed) - and the residual makes it
+FAIL-CLOSED: an unenumerated pin outcome lands in FAILED and fails the gate (the same
+philosophy the oracle ruled acceptable for the ANY_NF catch-all).
+
+FAIL-CLOSE on FAILED>0 / OFF>0 / started!=1 (each a FAIL line + rc 1); armed PRINTED AS INFO,
+record-only, never asserted (the device count varies by arm config). THE NEGATIVE CHECKS on
+elog COPIES: the FAILED-shaped injection -> rc 1 (armed 2 / FAILED 1); the second engine-started
+-> rc 1 (started 2, expected exactly 1); the OFF line -> rc 1 (OFF 1, the pin did not take).
+THE PRE-BOOT SKIP INTACT (dump absent -> SKIP + rc 0, NO BOOT GATE line - the branch returns
+before any elog parsing). THE DIFF SCOPE: ONE file, +51, no deletions; the four protected files
+untouched.
+
+THE HONEST MARKS (the lane's own): the FAILED residual path is proven only with a SYNTHETIC
+line (no real FAILED emitter exists in the current build - inherent to the build, not a gap in
+the check); armed is never asserted (a window that armed 0 devices would still pass; the INFO
+line keeps the record complete). BOTH dispatched to the oracle for ruling with the confirm
+(riding).
+
+THE ORACLE CONFIRM DISPATCHED (the same oracle session that noted the provenance gap). THE
+PROMOTION DECISIONS UNCHANGED - the operator's word alone.
+
