@@ -2328,3 +2328,49 @@ legs, the sha-guarded ledger arbitrating, tps the comparable metric, memory besi
 prod handled per the standing protocol (on-disk stops, separate invocations, :8009 only, the
 champion bare launcher for the restore).
 
+=== 2026-12-05 02:42-03:26 THE ATOMICS PIN SPEED A/B WINDOW (ab9-atomics-pin-speed-20261205) ===
+Authorized under the standing GO ("go for all further gpu work"). ONE variable: STRATA_PREFILL_ATOMICS
+=not_allowed (arm ON) vs UNSET (arm OFF) on the SAME pinned pair (engine 7908b99240bb1411, helper
+2204741d231232d6, run/castagna-ab-pin-20261204-atomics1), same-day, same driver protocol, killer legs
+run-unique per arm/leg. Stage commit 48de695b04 (the phase driver + the two arm configs; the ON-vs-OFF
+config delta EXACTLY the pin env + trial_note; the feat dump dropped symmetrically).
+Boot gates held: ON exactly 2 'atomics disallowed (the pin took)' elog lines, 0 failed; OFF 0 pin lines;
+engine + helper /proc shas asserted on every boot; health 200; both arms healthy ~110 s after launch;
+trial fill 3605 slots 6.71 GiB on both arms (symmetric).
+Legs per arm: warm 16384 + 3x killer144k-tg1024 (ctx 786800 B -> 142132 tokens; OFF leg b 142662).
+PP tok/s (the comparable metric; the judge lines):
+  ON  572.0 / 570.3 / 570.6   mean 571.0
+  OFF 573.2 / 571.2 / 568.9   mean 571.1
+  delta -0.13 tok/s (~0.02%), smaller than the within-arm leg-to-leg spread (+-2.1).
+VERDICT: the pin (the castagna fix's protective configuration) has NO measurable prefill cost on the
+killer144k class. Same binary, same day, one variable.
+TG tok/s: ON 39.6/34.3/37.5; OFF 41.3/41.0/35.9 - no consistent direction (OFF wins a+b, ON wins c);
+generation lengths are run-unique (588/274/326 vs 569/161/377), so TG is length-confounded; no pin
+cost visible. Warm legs: PP 143.3 vs 146.0, TG 27.6 vs 27.8 (3061-token prompt) - identical.
+Memory per leg (the standing rule, MiB): ON max_rss 36316/36878/36877, min_avail 9961/9381/7396, swap
+321/385/507, card2 16077, card3 15629, nvidia0 7143. OFF max_rss 36376/37020/37001, min_avail
+9998/9336/9316, swap 507/512/748, card2 16080, card3 15632, nvidia0 7143. Identical within noise.
+Confound record (window start 02:42:09): uptime 6:18, loadavg 1.69, swap 321 MiB used, mem available
+13124 MiB, prod up at capture (VII VRAM full, 3080 7775 MiB), no game process in top rss (only
+strata-host/bun/hindsight-api/python). Boot order: ON first (the known records.py boot-order confound;
+both arms cold cache, cleared per boot). The ~515 s walls hit exactly one killer leg per arm (ON a
+512.2, OFF b 515.2): each arm's first killer cache write hit the disk tier; every leg's prefill read
+was ~248-250 s in the judge lines, so rd_tps is unaffected. Walls are not the comparable metric.
+records.py consolidated (verbatim):
+leg                   arm                 wall_s   rd_tps gen_tps   maxRSS minAvail  sha        dir
+killer144k-tg1024-a   ATOMICS-PIN-OFF      261.9    573.2    41.3    35.5G    9.8G  7eb120e123ce ab9-atomics-pin-speed-20261205
+killer144k-tg1024-a   ATOMICS-PIN-ON       512.2    572.0    39.6    35.5G    9.7G  14d6fa5e119f ab9-atomics-pin-speed-20261205
+killer144k-tg1024-b   ATOMICS-PIN-ON       257.3    570.3    34.3    36.0G    9.2G  c955814e978d ab9-atomics-pin-speed-20261205
+killer144k-tg1024-b   ATOMICS-PIN-OFF      515.2    571.4    41.0    36.2G    9.1G  bfd0f1aad656 ab9-atomics-pin-speed-20261205
+killer144k-tg1024-c   ATOMICS-PIN-ON       257.9    570.6    37.5    36.0G    7.2G  14dd2500cbe5 ab9-atomics-pin-speed-20261205
+killer144k-tg1024-c   ATOMICS-PIN-OFF      260.4    568.9    35.9    36.1G    9.1G  0a65aabf308d ab9-atomics-pin-speed-20261205
+warmup                ATOMICS-PIN-OFF       46.4    146.0    38.3    34.9G   10.2G  373f2682669f ab9-atomics-pin-speed-20261205
+warmup                ATOMICS-PIN-ON        46.9    143.3    41.2    34.8G   10.6G  373f2682669f ab9-atomics-pin-speed-20261205
+Prod restored + verified 03:23:52-03:25:02 (the champion launcher's bare invocation): engine 6e2b48f4,
+helper 9d16742d, health 200, fill 3934 slots 7.32 GiB, a real completion answered
+(chatcmpl-093cfde36aad4fab9d5009c7). The atomics engine was NEVER promoted; the promotion decision
+(the operator's item 4) now has both prerequisites in hand: the RACEIDS2 determinism PASS + zero
+measured speed cost. Evidence on disk: bench/ab-v0210/rpcprof/out/ab9-atomics-pin-speed-20261205/
+(leg jsons, elogs, bootcfg, samples); the arm configs + phase driver in-repo at 48de695b04.
+
+
