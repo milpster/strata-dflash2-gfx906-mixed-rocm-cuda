@@ -14,8 +14,8 @@ no GPU or model traffic.
 | base | eea0fbfa7c70981a5d1046c572b20629f365de0f |
 | promotable target | bench/fault-va/out/upstream-ports-window-20261201/union-server.py |
 | target before | sha256 cbc17be71d57693b35ee7be2c7129dbeb748886c3e884375abe9e38ce6446332 (= the live serve/server.py, the r5b deploy source) |
-| target after | sha256 7ace1e62a5f7608089e800fa286a598a9a85163767a701f5aade68e76cbd27f4 |
-| diff size | 241 insertions, 5 deletions |
+| target after | sha256 61007d57a23d83d17957104324fcc9fcc65fbeab1637e27423027b4dce337ff3 (review round 2; 7ace1e62a5f7 was the first port) |
+| diff size | 266 insertions, 10 deletions (vs base) |
 
 Commits:
 
@@ -24,6 +24,10 @@ Commits:
 | 572ffdf225dfc7bc3deaa4dd3327e62a82c06246 | [Bench] wrapper: port the one-shot ToolMarkupHold/reissue path into the folded union |
 | cb99a9f8e6879b2df8b3a80c42e1e0862bdb2dfa | [Bench] wrapper test: extend the scripted-engine harness with the reissue contract |
 | 50afc6788d9bf49d882f6e8ffe33af98851d37cf | [Bench] wrapper regression evidence: the reissue contract A/B against the deployed wrapper |
+| 8ab51db760 | [Bench] wrapper report: reword C3 to what the Responses route actually does |
+| 4426fc3437 | [Bench] wrapper test: cover the no-retry-after-real-tool-activity guard's consequence |
+| 3028e17398 | [Bench] wrapper: a failed retry keeps the old field, and the unread marker follows the switch |
+| c1e07cbe8b | [Bench] wrapper test: pin the old field on a failed retry, and the unread field's absence on rollback |
 | (this file) | [Bench] wrapper lane report |
 
 ## What was ported
@@ -100,6 +104,44 @@ needs the </think> prefix or the reply is still reasoning and the guard correctl
 | C5 | Declaring write in the harness tool list made tools.write a valid alias (frontend.py #4751), i.e. the valid-call path instead of the rejected one. | RESOLVED - the harness omits write deliberately. |
 | C6 | serve/test_server.py shows 445 tests, 14F/17E on BOTH arms; the r5b record says 372 tests / 0 failures. | RESOLVED as pre-existing drift: the 372 figure is the older pre-drift tree. The 28 unique failing names are set-identical across the two arms (missing engine/config fixtures: KeyError 'max_model_len', stream-usage chunk shape, alias order), so none is a port regression. |
 | C7 | serve/test_ready_deadline.py and serve/test_setup_amd.py named in the r5b G1 list are absent from this tree (the latter lives at tools/test_setup_amd.py). | RECORDED - the gate set run here is the four present serve units plus test_server; the absent two were not substituted. |
+
+## What the port ships, and the deploy surface
+
+The port ships **two behaviours**, not one, and they are separable:
+
+| behaviour | field | where it lives |
+|---|---|---|
+| the one-shot retry | the retry itself, strata_tool_markup_retry on failure | server.py (inside the two-file deploy) |
+| the unread marker | strata_unread_tool_markup | server.py (inside the two-file deploy) |
+
+Both fields are **new against the deployed wrapper**: grep of the live server.py (cbc17be71d57)
+and of the pre-port base union (eea0fbfa7c) gives 0 occurrences of unread_tool_markup and 0 of
+ToolMarkupHold in each; strata_rejected_tool_calls is pre-existing (9 hits in both). So the
+rollback switch has to restore the old response shape, not only the old text: with
+STRATA_TOOL_MARKUP_RETRY=0 the unread marker is now not emitted at all (the block is gated on
+the switch), and the rollback test asserts its absence.
+
+serve/responses.py is **not** ported (see C3), so the /v1/responses route retries but carries no
+marker: a Responses client sees the retry with no strata_tool_markup_retry. This is the one
+place where the port's behaviour and its signalling disagree, and it is why C3 stays open.
+
+## Review round 2 (2026-12-05): the old field on a failed retry
+
+The independent review found one must-fix: the retry replaces the parser (union-server.py
+:7112-7116), so the first pass's refusal is not in the final parser and finalize's rejected list
+(:7307-7337) is empty on a prose-only retry. The old field therefore disappeared exactly when it
+was needed, and a client that knows only strata_rejected_tool_calls would have read a clean prose
+answer with no signal at all - the 2026-12-04 silent failure in its exact form. The pre-deploy
+reference behaves the same way, so it was inherited, but it is a regression against the deployed
+file, and the deploy order was the only thing hiding it.
+
+Fixed: on a failed retry the first pass's refused names are written beside the new marker, with
+reason "undeclared" and closest_declared recomputed for the field's old shape, never duplicating
+an entry the final parser already produced. Never on a successful retry, where the visible call
+contradicts the field. The unread metric keeps counting.
+
+Two recommended items, both taken: the failure marker now has the same cancel guard as its
+neighbour (a cancel is not a failure), and the unread marker is gated on the retry switch (above).
 
 ## Integrity
 
