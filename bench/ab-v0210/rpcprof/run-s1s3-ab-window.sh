@@ -44,10 +44,30 @@ SHA_P8K=a7823bb9fb3d332badcdd955950625a4005ee0ef3942d046c07e9d615efc2362
 SHA_P80K=e0f53e971c3d10e2c9d0935736ad8157cf0cc10e759f03ff5b87062a9afdddbb
 SHA_T120K=c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36
 SHA_T200K=5d0f4edd1ac27e469d5ca87a4f666c0cd3df3e2b8e280524f3bbe361f8b5682f
+# CACHE DISK FLOOR (defect fix 2026-12-05). The contaminated tg200k-B boot ran the engine's
+# idle-save into a full cache filesystem: "idle save skipped (disk cache: free-space refusal
+# (6781 MiB plus a floor of 4096 MiB needed, 8100 MiB free))". The leg then served a foreign
+# request while the cache could not park. The re-run must refuse to boot into that state
+# instead of discovering it in the log afterwards. FLOOR is the engine's own 4096 MiB floor
+# plus the leg's park need; override with WINDOW_DISK_FLOOR_MIB when a leg needs more.
+WINDOW_DISK_FLOOR_MIB=${WINDOW_DISK_FLOOR_MIB:-16384}
 mkdir -p "$W/logs" "$W/bootcfg"
 
 say(){ printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 die(){ printf 'REFUSING: %s\n' "$*" >&2; exit 1; }
+
+cache_disk_floor(){ # cache_disk_floor CACHE_DIR -> refuse to boot when the cache FS is too full
+  local dir=$1 avail
+  [[ -n $dir ]] || die "cache disk floor: no cache dir resolved; cannot check free space"
+  mkdir -p "$dir"
+  # df -Pm: POSIX output, MiB, one line per filesystem. Available is field 4.
+  avail=$(df -Pm "$dir" | awk 'NR==2 {print $4}')
+  [[ $avail =~ ^[0-9]+$ ]] || die "cache disk floor: could not read free MiB for $dir (df gave '$avail')"
+  say "cache disk: $avail MiB free on the filesystem holding $dir (floor $WINDOW_DISK_FLOOR_MIB MiB)"
+  if (( avail < WINDOW_DISK_FLOOR_MIB )); then
+    die "CACHE DISK FLOOR FAILED for $dir: $avail MiB free < $WINDOW_DISK_FLOOR_MIB MiB floor. The 2026-12-05 tg200k-B leg hit 'idle save skipped (disk cache: free-space refusal (6781 MiB plus a floor of 4096 MiB needed, 8100 MiB free))' and then served a foreign request; this boot is refused rather than measured into that state. Free space under /home/srcds/strata-window-caches or lower WINDOW_DISK_FLOOR_MIB."
+  fi
+}
 
 shape_vars(){ # shape_vars SHAPE -> echoes CTX MAXT KIND SHA SIZE
   case $1 in
@@ -91,6 +111,8 @@ boot_arm(){ # boot_arm KEY ARMSEL  (ARMSEL A -> S1 PIPE=0; B -> S3 PIPE=1)
     jq -e '(.env.STRATA_PREFILL_HELPER_PIPE//"0")!="1"' "$BOOTCFG" >/dev/null || die "S1 boot config carries the PIPE lever"
     WANTPIPE=0
   fi
+  # Pre-boot cache disk check (defect fix 2026-12-05): refuse BEFORE the boot, not after the log.
+  cache_disk_floor "$CACHE"
   say "booting $KEY ($([[ $ARMSEL == B ]] && echo 'arm B: the S3 PIPE tuple' || echo 'arm A: the S1 champion tuple'); fresh cache, ONE leg to come) via diag_boot; the fill takes ~2 min"
   env -u STRATA_AI_DIR -u STRATA_DATA_DIR -u STRATA_DEV_TREE -u STRATA_DFLASH2_DIR \
       -u STRATA_HELPER_WT -u STRATA_PROD_TREE -u STRATA_ROCM_ROOT \
@@ -121,9 +143,25 @@ run_leg(){ # run_leg SHAPE ARMSEL
   HLOG=$(jq -r '.helper_log // empty' "$STATE"); [[ -n $HLOG ]] || die "no helper log in $STATE"
   check_corpus "$FILE" "$PSHA" "$SIZE" "$SHAPE"
   say "leg $SHAPE ($ARM): cold $CTX B, kind $KIND, mt $MAXT (its own boot, fresh cache)"
+  # --texts-dir keeps every reply on disk (defect fix 2026-12-05b): the leg record keeps only
+  # the digest, and a digest cannot name the first token two arms disagree on. Written per
+  # request under $W/texts/<KEY>/ so a divergence can be diffed instead of guessed at.
   $PY $RPC/ab9_driver.py --arm "$ARM" --leg "$SHAPE" --kind "$KIND" --ctx "$CTX" --max-tokens "$MAXT" \
       --prompt-file "$FILE" --prompt-sha256 "$PSHA" \
-      --out "$W" --elog "$ELOG" --hlog "$HLOG" --url "$URL"
+      --out "$W" --elog "$ELOG" --hlog "$HLOG" --url "$URL" \
+      --texts-dir "$W/texts/$KEY"
+  # FOREIGN-TRAFFIC GATE (defect fix 2026-12-05a). The driver's own request loop accounts for
+  # exactly N serve passes in this leg's elog byte window (one per request, plus the engine's
+  # in-request replay on a prefill leg). A pass beyond that is a request this harness did NOT
+  # send that landed on :8009 inside the window - the 2026-12-05 tg200k-B third pass (prompt
+  # 202807 = 202272 reused + 535 read, 180 generated, origin unknown). Such a leg is VOID:
+  # name it, keep the evidence, and stop the window. Never score it, never continue silently.
+  local REC=$W/$ARM-$SHAPE.json
+  [[ -f $REC ]] || die "FOREIGN-TRAFFIC GATE: no leg record at $REC (the driver did not write one)"
+  if ! $PY $RPC/records.py --assert-passes "$REC"; then
+    die "FOREIGN-TRAFFIC GATE FAILED - LEG $KEY IS VOID: the elog window holds more serve passes than the driver's request loop accounts for, so a foreign request was served inside this leg. Evidence kept: $REC and $ELOG. The window stops here; this leg is not scored."
+  fi
+  say "FOREIGN-TRAFFIC GATE PASS ($KEY): the elog window holds exactly the passes this leg's request loop accounts for"
   # THE COLD GATE: the FIRST pass of this leg must be a genuinely cold read (0 reused).
   local FIRST
   FIRST=$(tr -d '\0' < "$ELOG" | grep -aE 'prompt [0-9]+ tokens = ' | tail -1)
