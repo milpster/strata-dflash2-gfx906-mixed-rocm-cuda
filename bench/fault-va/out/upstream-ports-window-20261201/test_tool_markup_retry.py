@@ -259,13 +259,19 @@ class ServerRetry(unittest.TestCase):
                         self.assertEqual(text[len(text) - got["chars"]:].strip(), text[text.index("<tool_call>"):].strip())
 
     def test_the_rollback_switch_sends_the_text_as_before(self):
+        """STRATA_TOOL_MARKUP_RETRY=0: the deployed wrapper's shape, which never carried strata_unread_tool_markup.
+
+        The unread marker is part of the (a) feature, so with the switch off it is not emitted at all: the reply is
+        the text as written, no retry, no unread marker (the rollback restores the old response shape, not just the
+        old text)."""
         dead = "<tool_call>\n<=>\n</function>\n</tool_call>"
         self.start(["</think>\n\nOne moment.\n" + dead, call("pwsh", command="ls")],
                    env={"STRATA_TOOL_MARKUP_RETRY": "0"})
         b = self.chat()
         self.assertEqual(len(self.engine.prompts), 1)
         self.assertEqual(b["choices"][0]["message"]["content"], "One moment.\n" + dead)
-        self.assertEqual(b["strata_unread_tool_markup"], {"reason": "unreadable", "chars": len(dead)})
+        self.assertNotIn("strata_unread_tool_markup", b)          # gated on the switch: the deployed shape
+        self.assertNotIn("strata_tool_markup_retry", b)
         self.assertEqual(self.metric("strata:tool_markup_retries_total"), 0)
 
     def test_no_room_left_no_retry(self):
@@ -422,6 +428,32 @@ class ReissueContract(unittest.TestCase):
         text = (b["choices"][0]["message"].get("content") or "").strip()
         self.assertIn("I cannot write files here.", text)      # the retry's prose is the reply's answer
         self.assertIn("Let me save that.", text)               # the first pass's preface is preserved, per spec
+
+    def test_a_failed_retry_keeps_the_old_rejected_field(self):
+        """The old field must not disappear on a failed retry, and must not appear on a successful one.
+
+        The retry replaces the parser, so the first pass's refusal is not in the final parser and
+        strata_rejected_tool_calls would come out empty: a client that knows only the old field would read a clean
+        prose answer with no signal at all.  The deployed wrapper answers this exact text with
+        [{"name": "tools.write", "reason": "undeclared"}], so a failed retry carries it too.  On a successful retry
+        the visible call contradicts it, so it is absent."""
+        first = THINK + "Let me save that.\n" + bare(TOOLS_WRITE, path="a.md", content="x")
+        want = [{"name": TOOLS_WRITE, "reason": "undeclared"}]
+        with self.subTest(case="prose-only retry keeps the old field"):
+            self.start([first, "I cannot write files here."])
+            b = self.chat()
+            self.assertEqual(len(self.engine.prompts), 2)
+            self.assertEqual(b["strata_rejected_tool_calls"], want)                  # the deployed field survives
+            self.assertEqual(b["strata_tool_markup_retry"], {"outcome": "failed", "names": [TOOLS_WRITE]})
+            self.assertNotIn("tool_calls", b["choices"][0]["message"])
+        with self.subTest(case="successful retry omits the old field"):
+            good = call("execute", code="open('a.md','w').write('x')")
+            self.start([first, good])
+            b = self.chat()
+            self.assertEqual(len(self.engine.prompts), 2)
+            self.assertNotIn("strata_rejected_tool_calls", b)                        # the visible call contradicts it
+            self.assertNotIn("strata_tool_markup_retry", b)
+            self.assertEqual([c["function"]["name"] for c in b["choices"][0]["message"]["tool_calls"]], ["execute"])
 
     def test_an_unnamed_failure_has_empty_names(self):
         """A cut-off block names no tool: the marker's names list is empty."""
