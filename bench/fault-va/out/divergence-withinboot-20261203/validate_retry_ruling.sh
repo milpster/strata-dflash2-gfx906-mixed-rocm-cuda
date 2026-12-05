@@ -91,6 +91,57 @@ run_validation_gate() {
     fails=$((fails+1))
     return 0
   fi
+
+  # ---- BOOT GATE: the armed / FAILED / OFF / started triple (oracle durability note) ----------
+  # This triple used to exist only as prose in the journal. It is COMPUTED here from the elog this
+  # section already validates and printed as ONE machine line, so a later reader greps the record
+  # instead of trusting a note.
+  #
+  # THE LINE SHAPES ARE THE BINARY'S, NOT INVENTED. The pinned engine carries exactly TWO
+  # STRATA_PREFILL_ATOMICS messages (string table of
+  # run/castagna-ab-pin-20261204-atomics1/rpcw-hip/strata):
+  #   ARMED: "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: ... atomics disallowed (the pin took)"
+  #   OFF:   "strata prefill gemm: STRATA_PREFILL_ATOMICS='<v>' is not 'not_allowed': the pin is OFF"
+  # THERE IS NO FAILED-SHAPED EMITTER in this build, so FAILED is the RESIDUAL - pin lines that are
+  # neither ARMED nor OFF - and that makes the check FAIL-CLOSED: a pin outcome nobody enumerated
+  # lands in FAILED and fails the gate instead of being silently ignored.
+  #
+  # A NAIVE `grep not_allowed` WOULD BE WRONG: the ARMED line CONTAINS the word not_allowed, so it
+  # counts armed lines (2 in RACEIDS2), never refusals. Engine elogs also carry NULL BYTES, so the
+  # elog is stripped to a scratch copy before counting - never grepped raw, and the real elog is
+  # only ever READ.
+  local elog_plain=/tmp/opencode/v_validation_elog.txt
+  tr -d '\0' < "$VD_ELOG" > "$elog_plain"
+  local n_pin n_armed n_off n_failed n_started
+  n_pin=$(grep -c 'STRATA_PREFILL_ATOMICS' "$elog_plain" || true)
+  n_armed=$(grep -cF 'atomics disallowed (the pin took)' "$elog_plain" || true)
+  n_off=$(grep -cF 'the pin is OFF' "$elog_plain" || true)
+  n_failed=$(( n_pin - n_armed - n_off ))
+  n_started=$(grep -c 'engine started' "$elog_plain" || true)
+  printf 'BOOT GATE: armed %d / FAILED %d / OFF %d / started %d\n' \
+    "$n_armed" "$n_failed" "$n_off" "$n_started"
+  # armed is PRINTED FOR THE RECORD ONLY: its value is the device count and varies by arm config,
+  # so it never fails the gate. FAILED > 0, OFF > 0 or started != 1 are pathological and do.
+  printf 'INFO  %-34s %s\n' 'boot gate armed' "armed $n_armed (record only: the device count varies by arm)"
+  if (( n_failed > 0 )); then
+    printf 'FAIL  %-34s %s\n' 'boot gate FAILED' "FAILED $n_failed pin line(s) that neither took nor reported OFF"
+    fails=$((fails+1))
+  else
+    printf 'PASS  %-34s %s\n' 'boot gate FAILED' "FAILED 0"
+  fi
+  if (( n_off > 0 )); then
+    printf 'FAIL  %-34s %s\n' 'boot gate OFF' "OFF $n_off (the pin did not take)"
+    fails=$((fails+1))
+  else
+    printf 'PASS  %-34s %s\n' 'boot gate OFF' "OFF 0"
+  fi
+  if (( n_started != 1 )); then
+    printf 'FAIL  %-34s %s\n' 'boot gate started' "started $n_started (expected exactly 1)"
+    fails=$((fails+1))
+  else
+    printf 'PASS  %-34s %s\n' 'boot gate started' "started 1"
+  fi
+
   python3 "$W/analyze_withinboot.py" --elog "$VD_ELOG" "${run_args[@]}" --aux-off \
     >/tmp/opencode/v_validation_analysis.txt 2>&1
   check_rc 'validation analyzer' 0 $?
