@@ -2255,3 +2255,42 @@ exercised a genuine library-call failure); armed is still not asserted against a
 THE ORACLE RE-CONFIRM DISPATCHED (the same session; its round-1 completeness bar: 'landing E1
 completes the validation gate for future windows' - the completeness ruling rides).
 
+
+
+## THE BOOT-GATE ROUND-2 ORACLE RE-CONFIRM: APPROVED - THE HARNESS COMPLETE (2026-12-05, ~02:45)
+
+THE VERDICT (ses_dbed0eb9effe, every case re-derived on copies, never the real elog - its sha
+b0e21cc8dce9d9b2862b unchanged): E1/E2/E2b LANDED VERBATIM, ALL CONFIRMED. THE HARNESS IS
+COMPLETE FOR FUTURE VALIDATION WINDOWS (the oracle's round-1 bar met): the validation gate now
+FAILS on retry passes > 0, missing records, missing elog, missing PASS SIGNAL, FAILED > 0,
+OFF > 0, started != 1, AND zero pin lines (the invisible disarm) - the last being the one that
+made record-only armed unsafe. THE FULL FAILURE MATRIX re-proved: baseline rc 0; zero-pin rc 1;
+the real FAILED-branch string rc 1 (armed 2 of 3, FAILED 1); OFF rc 1; started-2 rc 1; the stray
+echo rc 0 (the E2b anchor proven the right way - the bare name without the message prefix cannot
+inflate the residual); the pre-boot SKIP rc 0 with NO BOOT GATE line; the full gate 34 PASS /
+0 FAIL / 1 INFO / 0 SKIP. THE ZERO-PIN CASE prints the triple AND a separate FAIL - good
+separation of record value from verdict.
+
+THE ORACLE OWNED ITS OWN UNDER-SPECIFICATION: its round-1 gemm.cu citations lacked the
+tree/commit qualifier - they do NOT resolve at 2bc3112b16 (the pin's PRIOR source; its :698 is
+Gemm::rebind) and do not resolve in the main checkout; the atomics patch is
+bac4098227 + 04d99625a1 + c1b754e9c2 and only the tip carries those lines. The correct anchor is
+helper-ipc-diet AT c1b754e9c2. The lane's binary-anchored comment (strings idx 1113) is TRUE and
+ACCEPTABLE - but the strings index is a 1-based line that moves with every rebuild: E3
+(comment-only, RECOMMENDED not blocking) DISPATCHED to the D2/D3 lane with the oracle's exact
+replacement text (worktree+commit-anchored).
+
+MARK (a) STANDS (inherent): the FAILED branch has never fired from a genuine
+cublasSetAtomicsMode failure - injection proves the DETECTOR, not the EMITTER. MARK (b)
+CORRECTED BY MEASUREMENT: the lane's statement "a 1-of-2 window would pass with armed 1 of 2"
+is WRONG - the oracle TESTED it: converting the 2nd ARMED to the FAILED branch gives rc 1
+(FAILED 1, caught by the residual). THE TRUE RESIDUAL: FEWER STAGES INITIALIZED THAN THE
+CONFIG EXPECTS - a 2-GPU config that only ever initialized one stage emits 'armed 1 of 1' and
+passes green (rc 0, oracle-tested). E1b (assert n_armed == (.gpu|length)) is the exact fix and
+REMAINS NOT REQUIRED (the oracle's ruling stands: such a window would have to lose a stage AND
+still produce a clean 8/8 identical-dump result, which the parser independently refuses). The
+mark is recorded here as the precise residual.
+
+THE E3 COMMENT-ONLY ROUND DISPATCHED (the same lane); on its wake: parent verify -> push -> THE
+BOOT-GATE LANE CLOSED. The promotion decisions remain the operator's word alone.
+
