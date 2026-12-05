@@ -7097,7 +7097,12 @@ class Service:
                                 if max_new - n - len(extra) >= TOOL_RETRY_MIN_ROOM:
                                     dropped = hold.drop()
                                     hold.armed = False          # one retry: its own reply goes out as it is written
-                                    markup_retried = {"reason": kind, "chars": len(dropped), "names": names[:5]}
+                                    # The trailing dead block's names are not the whole story: the parser also
+                                    # refused blocks earlier in the answer (a mid-answer <function=tools.write> then a
+                                    # trailing <function=tools.edit>).  unread_names holds those, and it is read HERE
+                                    # because the retry replaces the parser below and they would be lost.
+                                    markup_retried = {"reason": kind, "chars": len(dropped), "names": names[:5],
+                                                      "refused": list(getattr(parser, "unread_names", None) or [])}
                                     with self.status_lock:
                                         t = self.totals
                                         t["tool_markup_retries"] = t.get("tool_markup_retries", 0) + 1
@@ -7349,9 +7354,15 @@ class Service:
             # successful retry, where the visible call contradicts them.
             known = {e["name"] for e in (done.get("rejected_tool_calls") or [])}
             refused = list(done.get("rejected_tool_calls") or [])
-            for nm in names_failed:
-                if nm in known:
+            # The names are the first pass's refused ones (unread_names, capped at 5 by the parser itself); the
+            # trailing block's names are only the fallback for a parser that does not record them.  Iterating
+            # names_failed here would lose every refusal before the trailing block, which is the compound case the
+            # deployed wrapper answers in full.
+            for nm in (markup_retried.get("refused") or names_failed)[:5]:
+                nm = str(nm).strip()
+                if not nm or nm in known:
                     continue
+                known.add(nm)
                 entry = {"name": nm, "reason": "undeclared"}
                 near = closest_declared(nm, declared)
                 if near:
