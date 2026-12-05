@@ -894,7 +894,7 @@ bool ExpertCache::open(int64_t n_slots, int64_t n_layers, int64_t n_expert, int6
     n_layers_ = n_layers;
     n_expert_ = n_expert;
     blob_ = blob_bytes;
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     if (!ensure_blocking_staging((std::size_t) blob_, err)) {
         close();
         return false;
@@ -932,7 +932,7 @@ bool ExpertCache::open_sized(const std::vector<int64_t>& slot_bytes, int64_t n_l
     blob_ = mx;
     off_ = std::move(off);
     guard_ = guard_req_;
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     if (!ensure_blocking_staging((std::size_t) blob_, err)) {
         close();
         return false;
@@ -950,10 +950,13 @@ bool ExpertCache::open_sized(const std::vector<int64_t>& slot_bytes, int64_t n_l
 }
 
 void ExpertCache::close() {
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     if (blocking_staging_) (void) cudaFreeHost(blocking_staging_);
     blocking_staging_ = nullptr;
     blocking_staging_bytes_ = 0;
+    // The queued staging ring's host slots are pinned and owned by the cache: release them with it
+    // (champion expert_cache.cpp:873), or a reopened cache leaks the whole ring.
+    queued_ring_release();
 #endif
     off_.clear();
     guard_ = 0;
@@ -1061,14 +1064,19 @@ bool ExpertCache::fill_slot(int32_t slot, const uint8_t* host_blob, void* stream
         err = "ExpertCache::fill_slot: the host blob is null";
         return false;
     }
-    cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice,
-                                    (cudaStream_t) stream);
-    if (e == cudaSuccess && n < cap) {
-        e = cudaMemsetAsync(dst + n, 0, std::min<size_t>(512, cap - n), (cudaStream_t) stream);
-    }
-    if (e != cudaSuccess) {
-        err = std::string("ExpertCache::fill_slot: ") + cudaGetErrorString(e);
+    // Memory-fault fix (STRATA_REFILL_STAGE_ALL, default off): the hit-admit fill's source can be the pool's
+    // registered-movable arena; dma_from_host keeps its bare copy by default and stages it through the pinned
+    // ring when the gate is on (champion expert_cache.cpp:961-968).  A raw cudaMemcpyAsync here would hand the
+    // copy engine a pool pointer and reintroduce the pool XDMA read-after-unmap fault on the admit path.
+    std::string derr;
+    if (!dma_from_host(dst, host_blob, n, stream, derr)) {
+        err = std::string("ExpertCache::fill_slot: ") + derr;
         return false;
+    }
+    // The port's own pad tail is kept (the champion has no cap here): the slot's unused bytes must read zero.
+    if (n < cap) {
+        const cudaError_t e = cudaMemsetAsync(dst + n, 0, std::min<size_t>(512, cap - n), (cudaStream_t) stream);
+        if (e != cudaSuccess) { err = std::string("ExpertCache::fill_slot: ") + cudaGetErrorString(e); return false; }
     }
     ++fills_;
     return true;
@@ -1087,7 +1095,7 @@ bool ExpertCache::fill_slot_blocking(int32_t slot, const uint8_t* host_blob, std
         err = "ExpertCache::fill_slot_blocking: the host blob is null";
         return false;
     }
-#if defined(STRATA_USE_HIP)
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     // Bound HIP's pageable-source staging to one expert instead of repeatedly
     // registering regions of the mmap. The blocking copy completes before reuse.
     if (!blocking_staging_ || n > blocking_staging_bytes_) {
