@@ -11,6 +11,16 @@
   "helper_path": "run/candidate-pin-20261201-upstream-ports/rpcw-cuda/strata-expert-helper",
   "helper_sha256": "9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2",
   "winner_pin_dir": "run/winner-pin-38g",
+  "rollback": {
+    "previous_config": "/mnt/srcds/Strata/prod-config-champion-20261130-poolfix.json",
+    "previous_pin_dir": "/mnt/srcds/Strata/run/champion-pin-20261130-poolfix",
+    "engine_sha256": "b118f63c450853f29ab4ec32b2011bfecafab573285e498c36ef3e9b1a0d988e",
+    "helper_sha256": "9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2",
+    "helper_fill_mib": 7500,
+    "helper_pack_shard": "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf",
+    "tested_live": "2026-12-05 08:42-08:43 (WS0 step 2, adoption plan): one boot, health 200, /proc shas exact, one real completion; champion then restored + re-verified",
+    "note": "ABSOLUTE paths required - the mixed launcher's server runs from run/port0218-server, relative STRATA_PROD_CONFIG fails with FileNotFoundError"
+  },
   "pack": "/mnt/srcds/ai/iq3xxs-ud",
   "helper_experts": "../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf",
   "ram_budget_mib": 36864,

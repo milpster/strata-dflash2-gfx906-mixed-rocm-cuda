@@ -27,9 +27,10 @@ NOT applied. **src/ is byte-identical to the poolfix champion's** — G3's run-m
 are byte-identical, sha d6d875bc both arms) + helper `9d16742d5f30e9c1…` (unchanged, symlinked)
 + config `prod-config-champion-20261201-ports.json` (`e984da2a…` = the poolfix prod config with
 exe, trial_note and the reasoning settings changed). Boot via
-`launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` with
-`STRATA_PROD_BIN=run/candidate-pin-20261201-upstream-ports`,
-`STRATA_PROD_CONFIG=prod-config-champion-20261201-ports.json`,
+`launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` — the BARE invocation is the primary form
+(the launcher defaults point here since the 2026-12-03 operator order); an explicit env form needs
+ABSOLUTE paths (the server runs from `run/port0218-server`): `STRATA_PROD_BIN=/mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports`,
+`STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261201-ports.json`,
 `STRATA_PROD_HELPER_FILL_MIB=7500`.
 
 **What this promotes.** The server/terminal layer joins upstream: 7 robustness/behavior ports on
