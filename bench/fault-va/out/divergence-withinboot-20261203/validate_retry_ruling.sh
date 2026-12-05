@@ -104,10 +104,13 @@ run_validation_gate() {
   #   OFF:   "strata prefill gemm: STRATA_PREFILL_ATOMICS='<v>' is not 'not_allowed': the pin is OFF"
   # THERE ARE TWO MESSAGE FORMATS, and the ARMED one is a TWO-BRANCH %s: it prints
   # "...atomics disallowed (the pin took)" on success or "...atomics disallowed (the pin FAILED, the
-  # library default stands)" when the library call fails - the latter string IS in the pinned binary
-  # (strings idx 1113). The oracle's gemm.cu:698-700 line refs do NOT resolve in this checkout (the
-  # pin code is not in src/prefill/gemm.cu here, whose :699 is Gemm::rebind), so the binary's string
-  # table is the anchor used instead.
+  # library default stands)" when the library call fails - the latter string IS in the pinned binary.
+  # SOURCE ANCHOR: helper-ipc-diet at c1b754e9c2 (the atomics1 pin's source, per its README),
+  # src/prefill/gemm.cu - :695 the getenv/strcmp gate, :698-700 the two-branch %s, :703 "UNSET stays
+  # silent". A bare path resolves in NEITHER other tree: the main checkout has no
+  # STRATA_PREFILL_ATOMICS in src/prefill/gemm.cu (its :699 is Gemm::rebind), and the pin's PRIOR
+  # commit 2bc3112b16 predates the atomics patch (bac4098227 + 04d99625a1 + c1b754e9c2). Qualify the
+  # commit, not the strings index (a 1-based `strings` line number moves with every rebuild).
   # FAILED is the RESIDUAL (pin lines that are neither ARMED nor OFF) so BOTH the real FAILED branch
   # and any unenumerated outcome land there and fail the gate; verified by injecting that exact line.
   #
