@@ -2294,3 +2294,37 @@ mark is recorded here as the precise residual.
 THE E3 COMMENT-ONLY ROUND DISPATCHED (the same lane); on its wake: parent verify -> push -> THE
 BOOT-GATE LANE CLOSED. The promotion decisions remain the operator's word alone.
 
+
+
+## THE E3 COMMENT ROUND LANDED + PARENT-VERIFIED + PUSHED - THE BOOT-GATE LANE CLOSED (2026-12-05, ~02:35)
+
+E3 VERBATIM (c3a1bbecea, PUSHED 5b46e15e48..c3a1bbecea; ONE file,
+validate_retry_ruling.sh, +7/-4, COMMENT-ONLY - every changed line a comment, proven by the diff
+filter; the validation-mode output BYTE-IDENTICAL in the parent's own re-run, rc 0): the
+citation anchor replaced - worktree+commit-qualified (helper-ipc-diet AT c1b754e9c2,
+src/prefill/gemm.cu :695 the getenv/strcmp gate, :698-700 the two-branch %s, :703 'UNSET stays
+silent'); the strings-index anchor retired (a 1-based strings line moves with every rebuild);
+the bare-path non-resolution stated (the main checkout has no STRATA_PREFILL_ATOMICS in
+gemm.cu - its :699 is Gemm::rebind; the pin's PRIOR commit 2bc3112b16 predates the atomics
+patch bac4098227 + 04d99625a1 + c1b754e9c2).
+
+THE LANE PRE-VERIFIED the citation before encoding (after two rounds of citation errors, no
+trust): all six claims resolve at c1b754e9c2; the patch decomposition verified (bac... +16
+lines in gemm.cu; 04d... +9/-3 in hip_compat/cublas_v2.h - the atomics shim; c1b... +4); the
+main checkout 0 hits; 2bc3112b16 0 hits. THE MARK-(b) SWEEP EMPTY: no '1-of-2 passes' statement
+exists in the script (the only armed rationale is the factual INFO string 'record: the device
+count varies by arm'); the oracle's corrected framing (the 1-of-2 case IS caught by the
+residual; the precise residual is FEWER STAGES THAN THE CONFIG EXPECTS - 'armed 1 of 1'
+passes; E1b the exact fix, NOT REQUIRED) is preserved in the commit message.
+
+UNVERIFIED, as stated in the comment itself: the gemm.cu line numbers hold AT c1b754e9c2 only -
+the intended qualification, not a gap. THE BOOT-GATE LANE IS CLOSED: three rounds (the triple
+machine-printed; the invisible-disarm hole closed; the anchor durable) + the harness ORACLE-RULED
+COMPLETE for future validation windows.
+
+NEXT, OPERATOR-AUTHORIZED ('go for all further gpu work'): THE ATOMICS SPEED A/B (the pin ON vs
+OFF on the SAME pinned binary 7908b992 - the single variable isolated), same-day comparable
+legs, the sha-guarded ledger arbitrating, tps the comparable metric, memory beside every number;
+prod handled per the standing protocol (on-disk stops, separate invocations, :8009 only, the
+champion bare launcher for the restore).
+
