@@ -642,27 +642,60 @@ template param); `generate.cpp` x6; `terminal/serve/server.py` (`expert_helper_a
 
 ### XDMA pool-staging guard (oracle §4, option b: re-applied, not skipped)
 
-The port tree had **none** of the mechanism, so the whole of it was ported, not only `ptr_guard_in_pool`:
-`ptr_guard.{hpp,cpp}` verbatim from champion `dcc35064f4`; in `expert_cache` the queued staging ring
-(ensure/take/record/poison/release + `queued_ring_pick`), `refill_stage_all_on()`, `queued_ring_depth()`,
-`dma_from_host()`, and `fill_slot_queued` now taking a 5th `void* stream` (D5) plus `fill_slot_queued_parts`;
-in `pool_expert_store` `host_range()` and the `ptr_guard_set_pool_range` publication at `open()`; in
-`generate.cpp` `adapt_copy_h2d_pool_safe()` and the three seams (async adaptive copy-in `a_in_one`, serve batch
-exclusion, generate-side refill). CMake adds `ptr_guard.cpp` to `strata_core` and the two lane test targets.
+**Correction (oracle ruling on `27af4629ed`).** The first re-apply claimed completeness. It was not complete:
+the mechanism was present, but the paths that actually hand a pool pointer to a copy engine were not all routed,
+and four of its guards could not compile in on this rig. The honest split follows.
+
+**Ported by `27af4629ed` (verified, and still what the tree has):** `ptr_guard.{hpp,cpp}` verbatim from
+champion `dcc35064f4`; in `expert_cache` the queued staging ring (ensure/take/record/poison/release +
+`queued_ring_pick`), `refill_stage_all_on()`, `queued_ring_depth()`, `dma_from_host()`, and
+`fill_slot_queued` taking a 5th `void* stream` (D5) plus `fill_slot_queued_parts`; in `pool_expert_store`
+`host_range()` and the `ptr_guard_set_pool_range` publication at `open()`; in `generate.cpp`
+`adapt_copy_h2d_pool_safe()` and its three seams (async adaptive copy-in `a_in_one`, serve batch exclusion,
+generate-side refill). CMake adds `ptr_guard.cpp` to `strata_core` and the two lane test targets.
+
+**Not ported by `27af4629ed`, fixed afterwards (commits `b74fbed5ff` M1-M3, `4b46d0e2dc` M4-M7):**
+
+| Seam | State before the fix | Now |
+| --- | --- | --- |
+| `ExpertCache::fill_slot` (the **hit-admit** path, every admit on the prod tuple) | raw `cudaMemcpyAsync` from a pool lease — a copy engine source in the pool | `dma_from_host` (M1) |
+| the four guards: `open`, `open_sized`, `close`, `fill_slot_blocking` | bare `#if defined(STRATA_USE_HIP)` — **dead** on this rig | `|| defined(STRATA_HIP_GFX906)` (M2) |
+| `close()` | never released the ring's pinned host slots | `queued_ring_release()` (M3) |
+| `generate.cpp` `ptr_guard_check_fill` seams | **zero** `ptr_guard_check` calls in the file | vram_refill, refill, lent_refill + adapt device_alias (M4) |
+| `peer_experts` swap fill | raw `cudaMemcpyAsync` from `src_->blob()` | `cache_.dma_from_host` + `open.fill`/`swap.fill` seams (M5) |
+| `kvg_trim` (the elastic K/V's refill, every long decode) | raw `cudaMemcpyAsync` | `xcache.dma_from_host` (M6) |
+| `tests/core/expert_cache_ring_pick_test.cpp` | absent | added verbatim, wired (M7) |
+
+Consequence, stated once: **the pool-source fault seam is closed on the refill, batch and adaptive paths, and —
+after this fix — on the hit-admit path too.**
+
+Caveat on which refill path is live: `refill_blocking()` is **false** on the prod tuple
+(`STRATA_REFILL_BLOCKING` is unset there), so `fill_slot_queued_staged` is the refill path that runs, not
+`fill_slot_blocking`.
 
 Two edits the port needed beyond the champion text:
 
 - **The staging guards test `STRATA_USE_HIP || STRATA_HIP_GFX906`.** Not cosmetic: `build-906/build.ninja`
   defines only `STRATA_HIP_GFX906` and has **0** occurrences of `STRATA_USE_HIP`, so the port's
-  `blocking_staging_` was dead code on this rig.
+  `blocking_staging_` was dead code on this rig. `27af4629ed` applied this to five of the nine sites and
+  missed the four listed above; `b74fbed5ff` completes it (no bare `STRATA_USE_HIP` guard remains in
+  `expert_cache.cpp`).
 - **`#define cudaErrorInvalidValue hipErrorInvalidValue`** in the port's hip_compat shim (the champion has it,
   the port lacked it).
 
-Verified in the built binary (`nm -C`): `ptr_guard_in_pool`, `ptr_guard_check_copy`,
-`ptr_guard_set_pool_range`, `queued_ring_depth`, `dma_from_host`, `host_range`, `fill_slot_queued` all present;
-`STRATA_PTR_GUARD`/`_ABORT`/`_CEILING` present in `ptr_guard.cpp` exactly as the champion has them (6 there,
-0 in `expert_cache.cpp`). `refill_stage_all_on` is an `inline` header function, so it appears inlined into
-`dma_from_host`'s `static ...::stage_all` guard variable, not as its own symbol.
+Verified in the built binary (`nm -C`), after the fix: `ptr_guard_in_pool`, `ptr_guard_check_copy`,
+`ptr_guard_check`, `ptr_guard_check_fill`, `ptr_guard_set_pool_range`, `queued_ring_depth`,
+`queued_ring_release`, `dma_from_host`, `host_range`, `fill_slot_queued` all present; the string
+"HIP staging buffer is too small" is in the binary (proof the M2 guards compiled in), and `fill_slot`'s
+disassembly calls `dma_from_host` with no `hipMemcpyAsync` left in its body. `STRATA_PTR_GUARD`/`_ABORT`/
+`_CEILING` present in `ptr_guard.cpp` exactly as the champion has them (6 there, 0 in `expert_cache.cpp`).
+`refill_stage_all_on` is an `inline` header function, so it appears inlined into `dma_from_host`'s
+`static ...::stage_all` guard variable, not as its own symbol.
+
+One deliberate divergence (**M8, benign, not a defect**): the port's `fill_slot` sizes its copy with
+`cap = slot_capacity(slot)`, the champion with `blob_`. On a sized cache the port's form is the more correct
+one (a per-slot capacity, not one blob size for every slot), so it was kept rather than replaced; the pad-tail
+memset follows from it and is kept too.
 
 ### Two merge defects fixed inside the merge commit
 
@@ -736,15 +769,23 @@ Cache confirms `ENABLE_DFLASH2=ON`, `HAVE_DFLASH2=OFF`, `HIP_GFX906=ON`, `ENABLE
 
 ### Build
 
-| Build | Result |
-| --- | --- |
-| engine `build-0220-dflash` | **129/129, 0 FAILED, 0 errors** — `strata`, 32,932,944 bytes |
-| helper `build-0220-helper` | **168/168, 0 FAILED, 0 errors** — `strata-expert-helper`, 62,134,480 bytes |
+Two engine builds, because the oracle ruling changed the tree after the first one:
+
+| Build | When | Result |
+| --- | --- | --- |
+| engine `build-0220-dflash` | first pass, before the oracle fix | **129/129, 0 FAILED, 0 errors** — 32,932,944 bytes |
+| engine `build-0220-dflash` | after M1-M7, the shipped binary | **190/190, 0 FAILED, 0 errors** — 32,934,928 bytes |
+| helper `build-0220-helper` | unchanged by the fix, not rebuilt | **168/168, 0 FAILED, 0 errors** — 62,134,480 bytes |
 
 ```
-5fd68f2ce121d0da305bfd552b039f6e2add284be8f05eb123b216a61ec59820  build-0220-dflash/strata
-fb123098516225d5c2f1cb9eabd53c1a64881562ccadc3e701c876668dda432e  build-0220-helper/strata-expert-helper
+5fd68f2ce121d0da305bfd552b039f6e2add284be8f05eb123b216a61ec59820  build-0220-dflash/strata   (stale: pre-oracle-fix)
+ee39d5182b126be73f331d5d3382ffab14f0ac8f9abec426e08393af22aa573d  build-0220-dflash/strata   (shipped)
+fb123098516225d5c2f1cb9eabd53c1a64881562ccadc3e701c876668dda432e  build-0220-helper/strata-expert-helper   (unchanged)
 ```
+
+The helper's sha is unchanged by the fix, as expected: M1-M7 touch only `expert_cache.cpp`, `peer_experts.cpp`,
+`generate.cpp`, one test and one CMake file, none of which the helper links. The engine grew by 1,984 bytes, the
+four new test/target lines and the six new call sites.
 
 ### ldd: read this before judging the binary
 
@@ -770,6 +811,7 @@ LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib ldd build-
 | dflash markers | present (`dflash2` 38, `STRATA_DFLASH` 13, `dflash_inco` 1) |
 | `STRATA_PREFILL_ATOMICS` | **absent** (0) — that pin belongs to `helper-ipc-diet`, not this port |
 | ptr_guard markers | present (`STRATA_PTR_GUARD` 4, `ptr_guard` 14, `ptr_guard_set_pool_range` 1) |
+| **"HIP staging buffer is too small"** | **present** — the M2 proof: before the fix the four guards preprocessed away and the string was absent |
 
 `STRATA_XDMA` reads 0, but it was never a real marker: the champion has 0 occurrences too. The guard's actual env
 surface is `STRATA_PTR_GUARD`, `_ABORT`, `_CEILING`, `STRATA_REFILL_RING`, `STRATA_REFILL_STAGE_ALL`,
@@ -777,8 +819,10 @@ surface is `STRATA_PTR_GUARD`, `_ABORT`, `_CEILING`, `STRATA_REFILL_RING`, `STRA
 
 ### Device-free suite collection
 
-`ctest --test-dir build-0220-dflash -N` collects **408** tests. The four targets that used to fail the link
-(`strata-load`, `strata-concurrent`, `strata-overlap`, `pinned_shared_test`) all exist now.
+`ctest --test-dir build-0220-dflash -N` collects **434** tests after M7 (408 before it: the oracle fix added
+`expert_cache_ring_pick_test` and the build picked up the rest of the lane targets). The four targets that used to
+fail the link (`strata-load`, `strata-concurrent`, `strata-overlap`, `pinned_shared_test`) all exist now, and
+`build-0220-dflash/expert_cache_ring_pick_test` is built (14,624 bytes).
 
 ### Never run here
 
