@@ -126,3 +126,12 @@ results.sysinfo.txt
 
 # disk conversation cache (live tier on this box, 7.6 GiB of runtime data)
 /data/conversation-cache/
+
+# The native-MoE re-measure pin binaries: ~104 MB of local build output, never committed (a pin's
+# identity lives in its tracked SHA256SUMS, and the engine is reproducible from the build recipe in
+# the README). Scoped to this pin on purpose - a broad run/*/rpcw-* pattern would silently swallow a
+# future one. README.md + SHA256SUMS stay tracked.
+run/castagna-ab-pin-20261205-nativemoe1/strata-engine
+run/castagna-ab-pin-20261205-nativemoe1/strata-expert-helper-patient
+run/castagna-ab-pin-20261205-nativemoe1/rpcw-hip/strata
+run/castagna-ab-pin-20261205-nativemoe1/rpcw-cuda/strata-expert-helper
