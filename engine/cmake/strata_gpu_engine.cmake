@@ -13,7 +13,10 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
                                # experts, the O_DIRECT reader that streams into it, and the slot store and
                                # source adapter on top of it (docs/EXPERT_POOL.md).
                                src/core/ram_pool.cpp src/core/pool_expert_cache.cpp src/platform/bounded_direct_reader.cpp
-                               src/core/pool_expert_store.cpp src/core/pool_expert_source_adapter.cpp)
+                               src/core/pool_expert_store.cpp src/core/pool_expert_source_adapter.cpp
+                               # the opt-in pointer guard: the pool's host range is published here, and the H2D
+                               # seams test pool membership (the XDMA pool-staging fault fix, see PORT-NOTES)
+                               src/core/ptr_guard.cpp)
   target_include_directories(strata_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
   # the DFlash2 drafter (src/core/dflash2.cpp, src/kernels/cuda/dflash2.cu) exists in the CUDA and HIP builds; the Metal and SYCL builds compile without it.
   # It is an option (STRATA_HAVE_DFLASH2), default ON exactly as v0.2.18 compiled it, so the build can be made to carry exactly ONE tap producer: this

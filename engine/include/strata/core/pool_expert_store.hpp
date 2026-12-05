@@ -121,6 +121,11 @@ public:
         uint64_t misses = 0;
         uint64_t evictions = 0;
     };
+    /// (base, size) of the pool mapping this store allocates from.  Reuses the
+    /// Pool's own base()/capacity() - no duplicated mapping state - and is safe
+    /// from any thread (both are immutable after Pool::create()).  False when
+    /// this store has no pool.
+    bool host_range(const void** base, uint64_t* bytes) const noexcept;
     Stats stats() const noexcept;
 
 private:

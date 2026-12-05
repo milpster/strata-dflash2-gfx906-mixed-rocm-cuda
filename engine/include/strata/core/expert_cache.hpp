@@ -24,7 +24,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -82,6 +84,13 @@ size_t device_free_bytes();
 
 /// One piece of an expert blob that lives contiguously in a source's own memory: `n` bytes at `p`, to land `at` bytes into the blob.
 struct BlobPart { const uint8_t* p; uint64_t n; uint64_t at; };
+
+/// STRATA_REFILL_STAGE_ALL (the memory-fault fix's gate, default OFF): unset, empty, "0" and garbage leave
+/// the copies outside the refill paths exactly as they were (a bare cudaMemcpyAsync from the pool); any truthy
+/// integer routes them through the pinned queued staging ring.  Pure so a CPU test can walk the knob matrix.
+inline bool refill_stage_all_on(const char* env) {
+    return env != nullptr && env[0] != '\0' && std::atoi(env) != 0;
+}
 
 class ExpertCache {
 public:
@@ -210,7 +219,12 @@ public:
     bool fill_slot_blocking(int32_t slot, const uint8_t* host_blob, std::string& err, int64_t bytes = 0);
     /// perf-review D-4: `fill_slot_blocking`'s copy on the same (legacy) stream, but queued: many slots are refilled
     /// with one `sync_queued` at the end instead of a wait per slot. Same ordering against earlier work, same bytes.
-    bool fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::string& err, int64_t bytes = 0);
+    /// D5: `stream` (nullptr = the legacy stream, the historical behaviour) lets the hit-admit fill run on the
+    /// caller's own stream, as `fill_slot` does.  The staging ring records each slot's event on that stream, so
+    /// its reuse rule holds either way; a caller that passes a stream must drain it itself (`sync_queued` drains
+    /// only the legacy stream).
+    bool fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::string& err, int64_t bytes = 0,
+                          void* stream = nullptr);
     /// helper-ipc-diet round 8: `fill_slot_queued` that refuses to be fatal.  A queued copy whose source
     /// pointer the runtime rejects (the round-7 rerank-arm fatal: 'invalid argument' on a lent-slot refill
     /// after the re-rank's unregister/re-register churn - an enqueue-time refusal, the context stays
@@ -223,6 +237,14 @@ public:
     /// of the slot (the pieces tile the blob).  Same queue, same `sync_queued`.
     bool fill_slot_queued_parts(int32_t slot, const BlobPart* parts, int n, std::string& err);
     bool sync_queued(std::string& err);
+
+    /// The H2D seam for the copies OUTSIDE the refill paths (the memory-fault fix's STRATA_REFILL_STAGE_ALL):
+    /// gate off, an ordinary async copy from `host_src`; gate on, the bytes are staged through the pinned queued
+    /// ring and the DMA is queued from pinned memory, its completion event recorded on `stream` so the ring's
+    /// slot is never reused under a live copy.  The pool arena can also be a registered-movable KFD range, and a
+    /// copy from it outliving a page reclaim is the XDMA fault class this closes.  A source inside the managed
+    /// pool is staged ALWAYS, whatever the gate says.
+    bool dma_from_host(uint8_t* dev_dst, const uint8_t* host_src, size_t n, void* stream, std::string& err);
 
     /// Reads `slot` back to the host and compares it to `host_blob`, byte for byte.  **THE ONLY THING THAT SAYS
     /// THE CACHE HOLDS THE EXPERT IT CLAIMS TO.**  A slot table that is right about indices and wrong about
@@ -256,11 +278,71 @@ public:
         return slot_room(s) >= blob + need ? base_ + slot_offset(s) + blob : nullptr;
     }
 
+    /// Ring slot states (queued_ring_state_): 0 free, 1 RESERVED by a take that has not recorded yet, 2 IN FLIGHT
+    /// (recorded; the slot's event must complete before it can be staged into again).
+    static constexpr uint8_t kRingFree = 0, kRingReserved = 1, kRingInFlight = 2;
+    /// Device-free ring-slot policy: the first slot from `next` that is neither poisoned nor RESERVED by another
+    /// take, or -1 when none is.  A slot in flight (state 2) is pickable: its caller waits on the event.  The
+    /// reservation is what stops two takes from sharing one staging buffer (a free-looking slot with only an older,
+    /// completed event is exactly the case a reservation must exclude).  Public and inline so
+    /// tests/core/expert_cache_ring_pick_test.cpp can walk the rule without a GPU.
+    static int queued_ring_pick(std::size_t next, std::size_t depth, const std::vector<uint8_t>& poison,
+                                const std::vector<uint8_t>& state) noexcept {
+        if (depth == 0) return -1;
+        std::size_t i = next % depth;
+        for (std::size_t tried = 0; tried < depth; ++tried, i = (i + 1) % depth) {
+            if (i < poison.size() && poison[i] != 0) continue;
+            if (i < state.size() && state[i] == kRingReserved) continue;
+            return static_cast<int>(i);
+        }
+        return -1;
+    }
+    /// The two-state form (free / in flight) kept for the ring's older callers: a slot with state 1 is treated as
+    /// reserved when `state` is passed; without it, nothing is reserved.
+    static int queued_ring_pick(std::size_t next, std::size_t depth, const std::vector<uint8_t>& poison) noexcept {
+        return queued_ring_pick(next, depth, poison, std::vector<uint8_t>{});
+    }
+
 private:
-#if defined(STRATA_USE_HIP)
+    // gfx906 defines STRATA_HIP_GFX906 and NOT STRATA_USE_HIP (see engine/cmake/hip_backend.cmake): the widened
+    // guard is the champion's, and it is what makes the staging buffers exist on this rig at all.
+#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
     bool ensure_blocking_staging(std::size_t bytes, std::string& err);
     uint8_t* blocking_staging_ = nullptr;
     std::size_t blocking_staging_bytes_ = 0;
+    /// The queued path's staging ring: every queued fill copies the source blob
+    /// into one of these pinned host slots before the async H2D copy, so the GPU
+    /// never reads the source mapping (the pool) directly.  One blob per slot;
+    /// allocated once, lazily, on the first queued fill.  A slot is reused only
+    /// after the event recorded for its previous copy has completed.
+    bool ensure_queued_ring(std::size_t bytes, std::string& err);
+    /// Returns the ring slot index to stage into (waits for the oldest slot when
+    /// all are busy).  -1 on allocation failure (err set).
+    int queued_ring_take(std::string& err);
+    /// Records the completion event for ring slot index on stream (nullptr =
+    /// the legacy stream).  FALSE when the record failed: the slot is then
+    /// POISONED for the life of the cache (the GPU may still be reading it) and
+    /// the caller must report the failure - a later take never reuses it.
+    bool queued_ring_record(int index, void* stream = nullptr);
+    /// Marks a ring slot permanently unusable.
+    void queued_ring_poison(int index);
+    void queued_ring_release();
+    // the lock-free bodies, called with queued_ring_mu_ already held (record/ensure/release wrappers)
+    void queued_ring_poison_unlocked(int index);
+    void queued_ring_release_unlocked();
+    std::vector<uint8_t*> queued_ring_;
+    std::vector<void*> queued_ring_ev_;   ///< cudaEvent_t per slot, void* to keep cuda out of this header
+    std::vector<uint8_t> queued_ring_state_;    ///< 0 free, 1 reserved by a take, 2 in flight (event recorded)
+    std::vector<uint8_t> queued_ring_poison_;   ///< 1 = the GPU may still read it; never reused
+    std::size_t queued_ring_bytes_ = 0;   ///< per-slot bytes
+    std::size_t queued_ring_next_ = 0;
+    /// STRATA_REFILL_STAGE_ALL adds the token thread (fill_slot via expert_hit_run) beside the generate-thread
+    /// callers.  queued_ring_take RESERVES its slot under this lock (used_[i] = 1 before it returns), then waits on
+    /// the slot's previous event with the lock RELEASED, then re-validates and re-picks if the ring changed (a
+    /// failed record can poison the slot meanwhile).  record is record-only (the take owns the reservation), and
+    /// poison/release/ensure run under the same lock.  The staging memcpy and the DMA happen between take and
+    /// record, outside the lock, on a slot no other take can select.
+    std::mutex queued_ring_mu_;
 #endif
     int64_t slot_end(int64_t n) const { return off_.empty() ? n * blob_ : (int64_t) off_[(size_t) n]; }
     bool open_segmented(uint64_t want, std::string& err);

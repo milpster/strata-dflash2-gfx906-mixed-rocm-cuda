@@ -203,6 +203,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(pool_expert_store_test
                    tests/core/pool_expert_store_test.cpp
                    src/core/pool_expert_store.cpp
+                   src/core/ptr_guard.cpp
                    src/core/pool_expert_cache.cpp
                    src/platform/bounded_direct_reader.cpp
                    src/core/ram_pool.cpp)
@@ -222,6 +223,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                    tests/core/pool_expert_source_adapter_test.cpp
                    src/core/pool_expert_source_adapter.cpp
                    src/core/pool_expert_store.cpp
+                   src/core/ptr_guard.cpp
                    src/core/pool_expert_cache.cpp
                    src/platform/bounded_direct_reader.cpp
                    src/core/ram_pool.cpp)
