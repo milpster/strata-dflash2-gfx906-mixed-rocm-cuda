@@ -2212,3 +2212,46 @@ push -> the oracle re-confirm until APPROVED. HARNESS COMPLETINESS (the oracle):
 COMPLETE - armed record-only left the invisible-disarm path green; landing E1 completes the
 validation gate for future windows.
 
+
+
+## THE BOOT-GATE ROUND 2 LANDED + PARENT-VERIFIED + PUSHED - THE INVISIBLE-DISARM HOLE CLOSED (2026-12-05, ~02:25)
+
+E1 + E2 + E2b LANDED (e50d028977, PUSHED 4b9f666382..e50d028977; ONE file,
+validate_retry_ruling.sh, +21/-7): E1 the n_pin==0 case now FAILS (the oracle's exact block - a
+window that NEVER SET STRATA_PREFILL_ATOMICS emitted zero pin lines and passed record-only armed
+GREEN; it now fails with '0 pin lines: STRATA_PREFILL_ATOMICS never reached the engine
+(disarmed; UNSET is silent)'); E2 the comment truth restored (the two-formats/two-branch-%s
+text; the FAILED string IS in the binary; the residual catches both the real branch and
+unenumerated outcomes); E2b n_pin anchored to 'strata prefill gemm: STRATA_PREFILL_ATOMICS' so a
+stray echo of the variable name cannot inflate the residual. E1b LEFT OUT (the oracle's
+not-required ruling; E1 closes the case; the reason recorded).
+
+THE LANE'S VALIDATION (all read-only, elog copies for injections, the real elog sha
+b0e21cc8dce9d9b2862b identical before/after): the validation mode rc 0 (the triple unchanged +
+the new INFO 'armed 2 of 2 pin line(s)'); the ZERO-PIN copy rc 1 (the new decisive line); the
+real FAILED-branch string injected rc 1 (FAILED 1); OFF rc 1; started-2 rc 1; the pre-boot SKIP
+intact (no BOOT GATE line); the full gate 34 PASS / 0 FAIL / 1 INFO / 0 SKIP identical; the EXTRA
+stray-echo case rc 0 (the E2b anchor proven - no false FAILED).
+
+THE PARENT VERIFIED: its own validation-mode re-run rc 0 with the triple + INFO armed 2 of 2;
+the diff scope ONE file; the protected files untouched; bash -n rc 0; THE BRANCH PUSHED.
+
+THE CITATION DISCREPANCY RESOLVED IN THE ORACLE'S FAVOR: the lane flagged that the oracle's
+gemm.cu:698-700/:703 refs do not resolve in the MAIN checkout - because the atomics patch lives
+in the HELPER-IPC-DIET WORKTREE. The parent verified directly:
+/mnt/srcds/Strata-wt-helper-ipc/src/prefill/gemm.cu :687 the opt-in comment, :695 the
+getenv+strcmp gate, :698 the fprintf, :700 the two-branch %s ('the pin took' / 'the pin FAILED,
+the library default stands'), :703 'UNSET stays silent - the default path writes nothing.' The
+oracle's line numbers were CORRECT against the worktree tree; the lane's code comment anchors on
+the binary string table (strings idx 1113) with the discrepancy stated inline - the wording
+ruling rides with the re-confirm.
+
+MARK (a) RETIRED: the prior round's 'no FAILED-shaped emitter exists' claim is gone from the
+code (it was false); the residual design needed NO code change - it already caught the real
+branch. THE HONEST REMAINDERS: the FAILED branch is proven by injection only (no real window has
+exercised a genuine library-call failure); armed is still not asserted against a device count
+(a 1-of-2 window passes with 'armed 1 of 2' - the oracle's E1b not-required ruling rides).
+
+THE ORACLE RE-CONFIRM DISPATCHED (the same session; its round-1 completeness bar: 'landing E1
+completes the validation gate for future windows' - the completeness ruling rides).
+
