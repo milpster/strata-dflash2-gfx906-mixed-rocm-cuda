@@ -10107,8 +10107,14 @@ int main(int argc, char** argv) {
         if (hstats.hadamard > 0)            std::fprintf(stderr, "strata generate: expert-helper: %lld ranked pairs skipped (Hadamard-folded "
                                  "layers, out of the helper's scope)\n", (long long) hstats.hadamard);
         if (hcand != strata::core::expert_helper::kOk) {
-            std::fprintf(stderr, "strata generate: expert-helper: %s; the helper is not started\n", hwhy.c_str());
-        } else {
+            // helper-ipc-diet (operator ruling 2026-12-05): the helper is an INTEGRAL part of the engine.
+            // A run that was GIVEN --expert-helper-socket and cannot even rank a fill refuses to start;
+            // it never quietly serves every helper row on the CPU for the whole run.
+            std::fprintf(stderr, "strata generate: expert-helper: %s; the helper cannot be planned, so the run "
+                                 "cannot start without it (drop --expert-helper-socket to run CPU-only)\n", hwhy.c_str());
+            return 1;
+        }
+        {
             std::fprintf(stderr, "strata generate: expert-helper: %lld of %lld ranked pairs eligible in layers "
                                  "%lld..%lld (%lld held by a cache, %lld outside the window, %lld outside the "
                                  "geometry, %lld repeated, %lld Hadamard-folded)\n",
@@ -10124,14 +10130,24 @@ int main(int argc, char** argv) {
                                                                         strata::core::expert_helper::kMaxPairs,
                                                                         hplan, hwhy);
             if (hplan_rc != strata::core::expert_helper::kOk) {
-                std::fprintf(stderr, "strata generate: expert-helper: %s; the helper is not started\n", hwhy.c_str());
+                // helper-ipc-diet (operator ruling 2026-12-05): a fill that cannot be planned is a helper
+                // that cannot run.  The run was given a helper, so it refuses to start instead of quietly
+                // computing the helper's rows on the CPU.
+                std::fprintf(stderr, "strata generate: expert-helper: %s; the helper's fill cannot be planned, so "
+                                     "the run cannot start without it (drop --expert-helper-socket to run CPU-only)\n",
+                             hwhy.c_str());
+                return 1;
             } else if (hplan.slots <= 0) {
-                std::fprintf(stderr, "strata generate: expert-helper: %s; the helper is not started and the CPU "
-                                     "path keeps serving its rows\n", hwhy.c_str());
+                // helper-ipc-diet (operator ruling 2026-12-05): nothing to fill means the helper would never
+                // serve a row, i.e. the whole run would silently be CPU-only behind the flag.  Refuse.
+                std::fprintf(stderr, "strata generate: expert-helper: %s; the fill plan asks for no slot, so the "
+                                     "run cannot start without it (drop --expert-helper-socket to run CPU-only)\n",
+                             hwhy.c_str());
                 if (hranked.empty())
                     std::fprintf(stderr, "strata generate: expert-helper: the profile names no pair in layers "
-                                         "%lld..%lld outside the caches; the helper is not started\n",
+                                         "%lld..%lld outside the caches\n",
                                  (long long) hlo, (long long) hhi);
+                return 1;
             } else {
                 std::fprintf(stderr, "strata generate: expert-helper: asking %lld slots = %lld B aligned of %lld "
                                      "eligible (%s%s%s); the helper's own free-VRAM budget decides the fill and "
