@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-01",
+  "updated": "2026-12-05",
   "note": "Machine-readable champion pointer. New windows, trials, baselines and fixes derive from these. See CHAMPION.md.",
   "prod_launcher": "launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
   "prod_config": "prod-config-champion-20261201-ports.json",
@@ -36,7 +36,7 @@
   "engine_commit": "dcc35064f4 (worktree helper-ipc, branch fixer/upstream-ports-20261130: the poolfix champion 7f68dd9db7 + 7 upstream serve/setup ports - P0 seam server.py f16b07b3cd, 99b1 9d86385127, 89ef 65979ff786, cb275 547469c031, 33cf 7d2b228192, 3b835 d4d2d2f301, rollup dcc35064f4; 6520 041d636a64 verified-equivalent NOT applied; src/ byte-identical to the champion; built build-ports with the DFlash2 flags)",
   "engine_note": "the ports touch only serve/ + setup.py + tools/ - no engine compute code; G3 run-mode logprob TSVs byte-identical (sha d6d875bc, KL 0.00000, 4995 positions); the gate ladder G0-G7 PASS; ~13.1 h continuous serving, 0 XDMA-class faults",
   "vram_reserve_mib_note": "provisional: raised 384->640 on 2026-11-21 on the belief that 'refilling a lent slot failed: No buffer space available' was VRAM. It is ENOBUFS from the RAM pool, so no margin step was ever justified by it. 640 is what is serving and what two clean legs passed on; a measurement back down (512, 448) is queued for the operator",
-  "state": "prod serving the 2026-12-01 upstream-ports tuple since 18:04 (operator order Promote now; the full gate ladder G0-G7 PASS; the 17:06 SIGBUS+GPU-reset incident recorded - a new class, not the fixed one, gen-2 auto-respawn; the passive sampler stays armed)",
+  "state": "prod serving the 2026-12-01 upstream-ports tuple since 18:04 (operator order Promote now; the full gate ladder G0-G7 PASS; the 17:06 SIGBUS+GPU-reset incident recorded - a new class, not the fixed one, gen-2 auto-respawn; the passive sampler stays armed). 2026-12-02 the stage-3 PIPE promotion (prod-config-champion-20261202-pipe.json, +STRATA_PREFILL_HELPER_PIPE=1) was promoted, then REVERTED by the 2026-12-03 operator order - the launcher defaults point back here; verified live 2026-12-05 (engine 6e2b48f4 + helper 9d16742d on :8009, no pipe env). The pipe config is superseded, kept as the one-boot forward path.",
   "tuples": {
     "A_240k_proven": {
       "engine_path": "run/trial-managed-bin/rpcw-hip/strata",

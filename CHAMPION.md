@@ -1,5 +1,14 @@
 # Champion configuration
 
+## SUPERSESSION NOTE (2026-12-05, WS0 verification)
+
+The 2026-12-02 stage-3 PIPE promotion (`prod-config-champion-20261202-pipe.json`, exactly one env
+addition: `STRATA_PREFILL_HELPER_PIPE=1`) was **reverted by the 2026-12-03 operator order**. The
+launcher defaults (lines 36-39), `CHAMPION.json` and live prod all serve the **2026-12-01
+upstream-ports tuple** below. Verified live 2026-12-05: engine `6e2b48f4` + helper `9d16742d`
+from `/proc` on :8009, health 200, and no `STRATA_PREFILL_HELPER_PIPE` in the engine environ.
+The pipe config is superseded and kept only as the one-boot forward path.
+
 Everything new starts here. A window, a trial, a baseline or a fix is derived from this
 configuration; nothing starts from an older build, an older pack or an older launcher.
 If a lane needs a different setting, it changes one thing on top of this and says so.
