@@ -150,7 +150,14 @@ if(COMMAND strata_utf8_manifest)
 endif()
 
 # Optional GPU backend plug-ins (automatically wired when backend lane lands its subfolder!)
-if(STRATA_ENABLE_CUDA)
+# NOT on the gfx906 lane: STRATA_HIP_GFX906 force-sets STRATA_ENABLE_CUDA=ON (engine/CMakeLists.txt:97-103)
+# so that every CUDA-shaped .cu of the ENGINE compiles as HIP through the wave64 compat layer, but these
+# inkling plug-ins are NVIDIA-only by construction: ink_moe_fp4_sm120.cu includes <cuda_fp4.h>/<cuda_fp8.h>
+# (CUDA 12.8+ Blackwell headers, no hip_compat mapping), which drag in cuda_runtime.h, which the compat
+# layer redirects to <hip/hip_runtime.h>, whose own <hip/nvidia_detail/nvidia_hip_runtime.h> does not exist
+# on ROCm.  Same exclusion the tree already applies to its other NVIDIA-only blocks
+# (backends/cuda.cmake:299, strata_gpu_engine.cmake:382/537/933/964, CMakeLists.txt:192).
+if(STRATA_ENABLE_CUDA AND NOT STRATA_HIP_GFX906)
   if(MSVC AND NOT DEFINED CMAKE_CUDA_RUNTIME_LIBRARY)
     set(CMAKE_CUDA_RUNTIME_LIBRARY Shared)
   endif()
@@ -194,7 +201,7 @@ if(STRATA_ENABLE_CUDA)
   target_link_libraries(strata-inkling PRIVATE strata_inkling_ep_cuda)
   target_compile_definitions(strata-inkling PRIVATE INKLING_ENABLE_EP_CUDA=1)
 endif()
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cuda/CMakeLists.txt" AND STRATA_ENABLE_CUDA)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cuda/CMakeLists.txt" AND STRATA_ENABLE_CUDA AND NOT STRATA_HIP_GFX906)
   add_subdirectory(cuda)
 endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/hip/CMakeLists.txt" AND STRATA_ENABLE_HIP)

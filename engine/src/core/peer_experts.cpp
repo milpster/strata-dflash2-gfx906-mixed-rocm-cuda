@@ -61,7 +61,11 @@ struct On {
 /// or stall at ~98 ms per copy. Skipping P2P upfront avoids poisoning the device and uses fast portable host staging.
 bool p2p_topology_safe(int dev0, int dev1) {
     if (const char* np = std::getenv("STRATA_PEER_NO_P2P"); np != nullptr && np[0] != '\0' && std::atoi(np) == 0) return true;
-#if !defined(STRATA_USE_HIP)
+    // The probe below is CUDA-only (cudaDeviceGetP2PAttribute / cudaDeviceGetPCIBusId have no hip_compat mapping).
+    // STRATA_HIP_GFX906 must be named too: the gfx906 build defines THAT macro and not STRATA_USE_HIP, so a bare
+    // !defined(STRATA_USE_HIP) compiles this CUDA branch on this rig (same convention as prefill.cpp, mtp.cpp,
+    // verify.cpp).  On HIP the function keeps its previous answer: true.
+#if !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
     int atomic_ok = 0;
     if (cudaDeviceGetP2PAttribute(&atomic_ok, cudaDevP2PAttrNativeAtomicSupported, dev0, dev1) == cudaSuccess && atomic_ok) {
         return true;   // NVLink or true hardware P2P switch with native atomics

@@ -1353,7 +1353,10 @@ void PinnedArena::register_slices(std::atomic<int>& ready) {
 PinnedArena::PinnedArena(uint64_t bytes, ReserveOnly) : capacity(bytes) {
     by_need = true;
     if (bytes == 0) return;
-    base = reserve(bytes, backing, note, std::string{}, 0, mapping_base, mapping_bytes);
+    // numa_placeable=false: this constructor takes no bounds and runs no slice placement, and it is not a shared
+    // file.  The fork's reserve() had no such parameter, so the large-page path stays exactly as it was.
+    base = reserve(bytes, backing, note, std::string{}, 0, mapping_base, mapping_bytes,
+                   /*numa_placeable=*/false);
     if (base != nullptr && mapping_base == nullptr) {
         mapping_base = base;
         mapping_bytes = bytes;
