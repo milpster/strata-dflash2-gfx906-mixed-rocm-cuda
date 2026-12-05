@@ -7335,15 +7335,35 @@ class Service:
             done["stop_sequence"] = stops.hit
         if rejected:
             done["rejected_tool_calls"] = rejected
-        if markup_retried is not None and not hold.finished:
+        if markup_retried is not None and not hold.finished and finish != "cancel" and not cancel.is_set():
             # the one server retry ran and produced no declared structured tool call: a terminal marker, so the client
             # can report the failure instead of attempting a retry of its own.  The names are the original reply's
             # endpoint-rejected ones (capped at five; empty when it ended in unnamed markup).  No marker on success.
-            done["tool_markup_retry"] = {"outcome": "failed",
-                                         "names": [n for n in markup_retried["names"] if isinstance(n, str)][:5]}
-        if declared:
+            # A cancel is not a failure: the client abandoned the reply, so it gets no marker (as its neighbour below).
+            names_failed = [n for n in markup_retried["names"] if isinstance(n, str)][:5]
+            done["tool_markup_retry"] = {"outcome": "failed", "names": names_failed}
+            # The old field must not disappear on a failed retry.  The retry replaces the parser, so the first pass's
+            # refusal is not in it and strata_rejected_tool_calls would be empty: a client that knows only that field
+            # would read a clean prose answer and see no signal at all (the 2026-12-04 silent failure in its exact
+            # form).  The first pass's refused names therefore go out as they would have without the retry.  Never on a
+            # successful retry, where the visible call contradicts them.
+            known = {e["name"] for e in (done.get("rejected_tool_calls") or [])}
+            refused = list(done.get("rejected_tool_calls") or [])
+            for nm in names_failed:
+                if nm in known:
+                    continue
+                entry = {"name": nm, "reason": "undeclared"}
+                near = closest_declared(nm, declared)
+                if near:
+                    entry["closest_declared"] = near
+                refused.append(entry)
+            if refused:
+                done["rejected_tool_calls"] = refused
+        if declared and self.tool_markup_retry:
             # strata_unread_tool_markup (GUI-C-1116 reads it): the reply the client got ends in tool-call markup that is
-            # no call and is not one of strata_rejected_tool_calls' (a declared name's block that does not read, a cut one)
+            # no call and is not one of strata_rejected_tool_calls' (a declared name's block that does not read, a cut one).
+            # Part of the (a) feature: with the switch off (STRATA_TOOL_MARKUP_RETRY=0) the response is the deployed
+            # wrapper's shape, which never carried this field.
             text = hold.reply_text()
             tail_markup = dead_markup_tail(text)
             if tail_markup is not None:
