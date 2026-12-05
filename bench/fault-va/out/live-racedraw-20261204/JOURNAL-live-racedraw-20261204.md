@@ -2097,3 +2097,36 @@ both to avoid confusion.
 INTEGRITY: the live serve/server.py cbc17be71d57 unchanged; :8009 listening; the worktree clean
 at 67710f9d23; the branch pushed. THE PROMOTION REMAINS THE OPERATOR'S WORD ALONE.
 
+
+
+## THE WRAPPER DOC ROUND LANDED + PARENT-VERIFIED + PUSHED - THE WRAPPER LANE CLOSED (2026-12-05, ~02:05)
+
+THE TWO NON-GATING DOC DEFECTS CLOSED (773ff198d9, PUSHED 67710f9d23..773ff198d9): N1 the
+Known-limits citations re-derived from the committed union at HEAD, ALL MEASURED (openai_collect
+def :7858; openai_chunks def :7758; the openai_chunks CALL SITE :9301; the openai_collect call
+sites :9306 non-streaming + :7986 buffered; the stale old numbers confirmed as exactly what the
+lane said - :7847 'raise lost', :7975 a docstring, :9295 'cancel = threading.Event()'); the row
+now states BOTH paths go through openai_collect - the actual reason the streaming test covers
+the non-streaming body path. N2 cited BOTH trees (live frontend.py:2781-2782 - what deploys,
+the r5b script ships only union-server.py + expert_heat.py; worktree :1816-1817, the same
+cap-check lines drifted).
+
+THE CONFLICT RESOLVED IN THE LANE'S FAVOR: the dispatch brief (carrying the oracle's round-3
+verdict numbers) named :9306 as the openai_chunks call site; the lane MEASURED :9306 as the
+openai_collect call and :9301 as the openai_chunks call - and the PARENT'S OWN re-derivation
+from the committed file CONFIRMS THE LANE (grep: def openai_collect :7858, def openai_chunks
+:7758, openai_chunks(...) at :9301, openai_collect(...) at :7986 and :9306). The oracle's
+round-3 verdict citation itself was slightly off; the lane wrote the measured numbers, per the
+rules. Non-gating, doc-only.
+
+THE PARENT VERIFIED: the diff scope EXACTLY ONE file (the report, +6/-4); the N2 ground truth
+read in both trees (the identical unread_names cap-check lines); the wrapper untouched this
+round (2d6f2f6bcbb3...); the live serve/server.py cbc17be71d57 unchanged; :8009 listening;
+THE BRANCH PUSHED.
+
+THE WRAPPER LANE IS CLOSED: five rounds landed (the port, the must-fix, the names-source fix,
+the oracle APPROVED on the code, the doc citations) - the branch tip 773ff198d9, the wrapper
+sha 2d6f2f6bcbb38272a95926b93c2693193a1ff62bfd22dd88a818731a53b5a7f1, oracle-APPROVED code +
+the riding doc commit landed. THE PROMOTION (deploying 2d6f2f6b to the live pair) IS THE
+OPERATOR'S WORD ALONE.
+
