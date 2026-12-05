@@ -102,9 +102,14 @@ run_validation_gate() {
   # run/castagna-ab-pin-20261204-atomics1/rpcw-hip/strata):
   #   ARMED: "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: ... atomics disallowed (the pin took)"
   #   OFF:   "strata prefill gemm: STRATA_PREFILL_ATOMICS='<v>' is not 'not_allowed': the pin is OFF"
-  # THERE IS NO FAILED-SHAPED EMITTER in this build, so FAILED is the RESIDUAL - pin lines that are
-  # neither ARMED nor OFF - and that makes the check FAIL-CLOSED: a pin outcome nobody enumerated
-  # lands in FAILED and fails the gate instead of being silently ignored.
+  # THERE ARE TWO MESSAGE FORMATS, and the ARMED one is a TWO-BRANCH %s: it prints
+  # "...atomics disallowed (the pin took)" on success or "...atomics disallowed (the pin FAILED, the
+  # library default stands)" when the library call fails - the latter string IS in the pinned binary
+  # (strings idx 1113). The oracle's gemm.cu:698-700 line refs do NOT resolve in this checkout (the
+  # pin code is not in src/prefill/gemm.cu here, whose :699 is Gemm::rebind), so the binary's string
+  # table is the anchor used instead.
+  # FAILED is the RESIDUAL (pin lines that are neither ARMED nor OFF) so BOTH the real FAILED branch
+  # and any unenumerated outcome land there and fail the gate; verified by injecting that exact line.
   #
   # A NAIVE `grep not_allowed` WOULD BE WRONG: the ARMED line CONTAINS the word not_allowed, so it
   # counts armed lines (2 in RACEIDS2), never refusals. Engine elogs also carry NULL BYTES, so the
@@ -113,16 +118,25 @@ run_validation_gate() {
   local elog_plain=/tmp/opencode/v_validation_elog.txt
   tr -d '\0' < "$VD_ELOG" > "$elog_plain"
   local n_pin n_armed n_off n_failed n_started
-  n_pin=$(grep -c 'STRATA_PREFILL_ATOMICS' "$elog_plain" || true)
+  # anchored to the message prefix, not the bare variable name: a future echo of the variable
+  # elsewhere in the elog would otherwise inflate n_pin and turn the residual into a false FAIL.
+  # BOTH formats begin with this prefix, so armed and OFF are still both counted.
+  n_pin=$(grep -cF 'strata prefill gemm: STRATA_PREFILL_ATOMICS' "$elog_plain" || true)
   n_armed=$(grep -cF 'atomics disallowed (the pin took)' "$elog_plain" || true)
   n_off=$(grep -cF 'the pin is OFF' "$elog_plain" || true)
   n_failed=$(( n_pin - n_armed - n_off ))
   n_started=$(grep -c 'engine started' "$elog_plain" || true)
   printf 'BOOT GATE: armed %d / FAILED %d / OFF %d / started %d\n' \
     "$n_armed" "$n_failed" "$n_off" "$n_started"
-  # armed is PRINTED FOR THE RECORD ONLY: its value is the device count and varies by arm config,
-  # so it never fails the gate. FAILED > 0, OFF > 0 or started != 1 are pathological and do.
-  printf 'INFO  %-34s %s\n' 'boot gate armed' "armed $n_armed (record only: the device count varies by arm)"
+  # armed is NOT record-only any more: UNSET is SILENT in the pin code ("the default path writes
+  # nothing"), so a window that never set STRATA_PREFILL_ATOMICS emits NO pin line and would pass
+  # a record-only armed as "armed 0". Zero pin lines is the invisible-disarm case and must FAIL.
+  if (( n_pin == 0 )); then
+    printf 'FAIL  %-34s %s\n' 'boot gate armed' "0 pin lines: STRATA_PREFILL_ATOMICS never reached the engine (disarmed; UNSET is silent)"
+    fails=$((fails+1))
+  else
+    printf 'INFO  %-34s %s\n' 'boot gate armed' "armed $n_armed of $n_pin pin line(s) (record: the device count varies by arm)"
+  fi
   if (( n_failed > 0 )); then
     printf 'FAIL  %-34s %s\n' 'boot gate FAILED' "FAILED $n_failed pin line(s) that neither took nor reported OFF"
     fails=$((fails+1))
