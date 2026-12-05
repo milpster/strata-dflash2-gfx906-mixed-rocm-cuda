@@ -572,3 +572,45 @@ first window, scored all 5 segments - and the full quality gate passed (top-1 10
 3.924=3.924 vs the fork over 4,995 positions). The managed_budget_mib key in the JSONs is dead (no runner
 reads it); the fork arm qq0218F.json carries the working env value. Re-validation path for any port boot:
 the engine must print "store open" and must NOT print register-last / strata pin lines.
+
+## The v0.2.20 rename: the three call-sites (2026-12-05, fixer lane, no device touched)
+
+Merge `8acce7a252` took upstream `v0.2.20` (`a34979fc94`) onto `port-0218` @ `db5bc3ab10`. Upstream had
+already moved `src/`→`engine/src`, `include/`→`engine/include`, `serve/`→`terminal/serve` at v0.2.18, so the
+0.2.20 merge adds no new rename; what it does is move the `serve` tree once more in the launcher's terms. The three
+call-sites the plan names, each checked against the merged tree:
+
+| Call-site | Where | Outcome |
+| --- | --- | --- |
+| Static root | `terminal/serve/server.py:67` `ROOT = Path(__file__).resolve().parents[1]`, then `ROOT / "serve" / "web"` (:7102, :7134, :7377) | **No edit needed.** `parents[1]` of `terminal/serve/server.py` is `terminal/`, and `terminal/serve/web` exists with `index.html`. Upstream's own v0.2.20 file has the same `parents[1]` + `ROOT/"serve"/"web"` pair, so this is upstream's design and it resolves correctly. Verified by resolving every ROOT-relative path: `tools`→`terminal/tools` (exists), `serve/web`→`terminal/serve/web` (exists), `serve/chat_template.jinja` (exists); `pack/full/tokenizer` is absent in this worktree in both layouts (no `pack/` here at all), and `tmp` is created on demand. |
+| Build/config scripts | `tools-port/configure-906.sh` (`-S "$PORT/engine"`), `tools-port/configure-cuda-helper.sh` (`-S "$PORT/engine"`, `-B "$PORT/$BUILD"`), `tools-port/lane-tests.sh` (`ninja -C "$PORT/$BUILD"`) | **No edit needed**; all three already target `engine/` and a build dir at the tree root. `terminal/setup.py:82` `ROOT = Path(__file__).resolve().parent` makes `ROOT/"serve"/"server.py"` (:8489, :9123) resolve to `terminal/serve/server.py`; `terminal/strata_cli/cli.py:1854` passes `serve_dir=parents[1]` = `terminal/`. |
+| Prod launcher | `/mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` | **Main checkout — reported, not edited** (see below). |
+
+### The prod launcher edit (for the parent / operator, NOT applied here)
+
+The launcher resolves the server from `WORK`, a *pinned copy*, not from a source tree:
+
+```
+line 21:  WORK=${STRATA_PROD_WORK:-"$ROOT/run/port0218-server"}   # the ported 0.2.18 server (pinned copy)
+line 82:  [[ -f "$WORK/serve/server.py" && -f .../inco-dflash2-q4_0.gguf ]]
+line 142: "$PY" "$WORK/serve/server.py" --engine strata --config "$CONFIG" --port 8009
+```
+
+`run/port0218-server` is a 0.2.18-layout copy (`serve/` at its root, no `terminal/`), so lines 82 and 142 are
+**correct today** and must not be changed while that pin is in place. The edit is needed only when `WORK` is
+re-pointed at the v0.2.20 tree, and then it is exactly:
+
+| Line | Now | When `WORK` is a v0.2.20 tree |
+| --- | --- | --- |
+| 82 | `"$WORK/serve/server.py"` | `"$WORK/terminal/serve/server.py"` |
+| 142 | `"$PY" "$WORK/serve/server.py"` | `"$PY" "$WORK/terminal/serve/server.py"` |
+
+Two things that do **not** need the edit: line 146 `"$ROOT/tools/mixed_gpu/pair_supervisor.py"` uses `ROOT` (the
+main checkout, where `tools/mixed_gpu/pair_supervisor.py` exists), not `WORK`; and the A/B harness
+`bench/ab-v0210/rpcprof/run-ws2-port-ab-window.sh` boots arm B through `diag_boot` with `PORT_BIN` as the pin, so
+it does not read the launcher's `WORK` at all. A single guarded change covers both layouts if wanted:
+`WORK_SRV="$WORK/terminal/serve/server.py"; [ -f "$WORK_SRV" ] || WORK_SRV="$WORK/serve/server.py"`.
+
+Note for the port tree itself: it does **not** carry `tools/mixed_gpu/` (only `engine/tools/mixed_gpu/{sidecar,p2_measure}`,
+which are the helper's own sources). Any launcher variant pointed at the worktree with `STRATA_PAIR_RECORD` set must
+still read `pair_supervisor.py` from the main checkout's `tools/`, which is what line 146 already does.
