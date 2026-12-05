@@ -640,6 +640,10 @@ cudaError_t adapt_copy_h2d(void* dst, const void* src, size_t bytes, cudaStream_
     if (kernel && bytes % 16 == 0 && ((uintptr_t) src & 15) == 0 && ((uintptr_t) dst & 15) == 0) {
         void* dsrc = nullptr;
         if (cudaHostGetDevicePointer(&dsrc, const_cast<void*>(src), 0) == cudaSuccess && dsrc != nullptr) {
+            // Ptr guard: dsrc is the DEVICE address the copy_from_mapped kernel reads.
+            // LOSSLESS: a pool-range value here is never a legitimate host registration.
+            strata::core::ptr_guard_check(dsrc, "generate:adapt_copy_h2d.device_alias",
+                                          "cudaHostGetDevicePointer -> copy_from_mapped");
             strata::kernels::copy_from_mapped((float*) dst, (const float*) dsrc, (int64_t) (bytes / 4), (void*) st);
             return cudaGetLastError();
         }
@@ -13198,8 +13202,14 @@ int main(int argc, char** argv) {
                 const uint8_t* b = srcp->blob_stable(l, e);
                 if (b == nullptr) continue;
                 nib::guard_raw(l, "the elastic K/V's refill (kvg_trim)");
-                cudaMemcpyAsync(xcache.device_slot((int32_t) s), b, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice,
-                                nullptr);
+                // Memory-fault fix (STRATA_REFILL_STAGE_ALL, default off): the bare copy stays the default; the gate
+                // stages this refill through the cache's pinned ring, so the pool is never a copy-engine source
+                // (champion generate.cpp:11642-11648).
+                std::string derr;
+                if (!xcache.dma_from_host(xcache.device_slot((int32_t) s), b, (size_t) lay.blob_bytes(l), nullptr, derr)) {
+                    std::fprintf(stderr, "strata: the elastic K/V's refill copy failed: %s\n", derr.c_str());
+                    return false;
+                }
                 filled.emplace_back(i, (int32_t) s);
                 ++pi;
                 break;
@@ -20223,6 +20233,10 @@ int main(int argc, char** argv) {
                                 return false;
                             }
                             const int64_t nb = (int64_t) strata::kernels::cpu::expert_layout().blob_bytes(layer);
+                            // Ptr guard, fill boundary: lease -> queued H2D VRAM refill. UNEXPECTED seam.
+                            strata::core::ptr_guard_check_fill(
+                                lease.data(), "generate:vram_refill.lease_fill", layer, expert, slot,
+                                "queued_staged", (uint64_t) nb);
                             if (lease.data() == nullptr ||
                                 !cd.c->fill_slot_queued_staged(slot, (const uint8_t*) lease.data(), ferr, nb)) {
                                 if (!leases.empty()) (void) cudaDeviceSynchronize();
@@ -24487,6 +24501,11 @@ int main(int argc, char** argv) {
                             return false;
                         }
                         const int64_t nb = (int64_t) strata::kernels::cpu::expert_layout().blob_bytes(layer);
+                        // Ptr guard, fill boundary (C1): the lease pointer is about to
+                        // become a queued/staged H2D copy's source.  UNEXPECTED seam.
+                        strata::core::ptr_guard_check_fill(
+                            lease.data(), "generate:refill.lease_fill", layer, expert, slot,
+                            refill_blocking() ? "blocking" : "queued_staged", (uint64_t) nb);
                         if (lease.data() == nullptr ||
                             !(refill_blocking() ? p.cache->fill_slot_blocking(slot, (const uint8_t*) lease.data(), e, nb)
                                                 : p.cache->fill_slot_queued_staged(slot, (const uint8_t*) lease.data(), e, nb))) {
@@ -28848,6 +28867,10 @@ int main(int argc, char** argv) {
                         break;
                     }
                     const int64_t nb = (int64_t) strata::kernels::cpu::expert_layout().blob_bytes(layer);
+                    // Ptr guard, fill boundary: lease -> lent-slot refill. UNEXPECTED seam.
+                    strata::core::ptr_guard_check_fill(
+                        lease.data(), "generate:lent_refill.lease_fill", layer, expert, slot,
+                        refill_blocking() ? "blocking" : "queued_staged", (uint64_t) nb);
                     if (lease.data() == nullptr || !(refill_blocking() ? xcache.fill_slot_blocking(slot, (const uint8_t*)lease.data(), err, nb)
                                                                         : xcache.fill_slot_queued_staged(slot, (const uint8_t*)lease.data(), err, nb))) {
                         ok = false;

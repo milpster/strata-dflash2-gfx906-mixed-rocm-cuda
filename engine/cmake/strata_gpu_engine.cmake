@@ -499,6 +499,12 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
     target_link_libraries(expert_cache_slot_guard_test PRIVATE strata_engine)
     add_test(NAME expert_cache_slot_guard_test COMMAND expert_cache_slot_guard_test)
     set_tests_properties(expert_cache_slot_guard_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+    # STRATA_REFILL_STAGE_ALL: the queued staging ring's device-free pick rule (queued_ring_pick, three-state
+    # form) and the gate's knob matrix.  No GPU; the async ring itself is not covered here.
+    add_executable(expert_cache_ring_pick_test tests/core/expert_cache_ring_pick_test.cpp)
+    target_link_libraries(expert_cache_ring_pick_test PRIVATE strata_engine)
+    add_test(NAME expert_cache_ring_pick_test COMMAND expert_cache_ring_pick_test)
+    set_tests_properties(expert_cache_ring_pick_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
   endif()
   if(STRATA_BUILD_CONVERSATION_TESTS)
     add_executable(conversation_snapshot_test src/core/conversation_snapshot_test.cpp)
