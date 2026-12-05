@@ -2058,3 +2058,42 @@ listening; THE WRAPPER'S NEW SHA256 2d6f2f6bcbb38272a95926b93c2693193a1ff62bfd22
 THE ORACLE RE-CONFIRM DISPATCHED (the same oracle session, riding). THE PROMOTION REMAINS THE
 OPERATOR'S WORD ALONE.
 
+
+
+## THE WRAPPER ROUND-3 ORACLE RE-CONFIRM: APPROVED (2026-12-05, ~02:20)
+
+THE VERDICT (ses_dbcb6dded, everything re-derived - it ran a FRESH three-arm A/B incl. the
+round-2 arm REBUILT FROM GIT in a scratch root): APPROVED FOR THE OPERATOR'S PROMOTION DECISION.
+
+ALL THREE EDITS CONFIRMED: EDIT 1 the refused capture is genuinely PRE-replacement (:7105 vs
+the parser replacement at :7117 - 12 lines of headroom, no path between them rebinds parser);
+the fallback chain correct (getattr(..., None) or [] is falsy so names_failed takes over for a
+parser without unread_names); the [:5] cap at :7361 matches the parser's own (frontend:1816
+worktree / :2781 live); the known-dedupe ordering CORRECT (known built from done's existing
+entries BEFORE the loop, known.add after the continue - no first-pass name wrongly skipped, the
+loop cannot re-add its own); closest_declared recomputed at :7367-7369; the marker names stay
+the trailing block's (:7342) as intended. THE COMPOUND TEST IS A REAL REGRESSION TEST, PROVEN:
+the oracle ran the round-3 test file against the ROUND-2 ARM (61007d57, rebuilt from git) - it
+FAILS exactly at the defect ([tools.edit] vs the expected both-names). THE DOCSTRING claims all
+reproduced (deployed null on bare - parser unread=0; deployed [tools.write] on wrapped - the
+port matches wrapped, is stronger on bare). THE 3-ROW A/B reproduced on all three arms
+(deployed cbc17be7 / round-2 61007d57 / round-3 2d6f2f6b): row3 compound [tools.write,
+tools.edit] on deployed AND round-3, [tools.edit] only on round-2 - the loss closed; the marker
+stays [tools.edit]. The harness 25 tests exit 0 (12.768s, fresh scratch root). The lane's
+ab_old_field_3row.py ruled a sound artifact.
+
+NUANCE RECORDED (non-gating): "the port is stronger on the bare form" is true for the TRAILING
+bare form the test sends; a MID-ANSWER bare block is lost on BOTH wrappers (parser parity, not
+a regression - the parser never records a mid-answer bare block as unread on either). Fine as
+written since the docstring is scoped to "this test sends".
+
+TWO NON-GATING DOC DEFECTS DISPATCHED to the wrapper lane (the oracle: "fix in a follow-up doc
+commit; no code re-review needed"): N1 the report's Known-limits row (:182) carries STALE line
+citations from the round-2 file (openai_collect :7847 -> actually :7858; openai_chunks :9295/:7975
+-> def :7758, call site :9306 - invalidated by the +14-line growth); N2 the frontend.py:2781-2782
+citation at report :150 is correct for the LIVE file but the worktree file has it at :1816 - cite
+both to avoid confusion.
+
+INTEGRITY: the live serve/server.py cbc17be71d57 unchanged; :8009 listening; the worktree clean
+at 67710f9d23; the branch pushed. THE PROMOTION REMAINS THE OPERATOR'S WORD ALONE.
+
