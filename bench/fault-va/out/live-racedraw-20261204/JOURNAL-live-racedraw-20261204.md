@@ -1989,3 +1989,45 @@ THE LANE IS NOW CLEAN against the oracle batch confirm - the harness COMPLETE + 
 doc-debt lane (ses_dbd42cb23ffevSeRPSDqwE6OkG) is CLOSED for this round. The wrapper round-2 oracle
 confirm still rides.
 
+
+
+## THE WRAPPER ROUND-2 ORACLE CONFIRM: CHANGES REQUIRED - THE NAMES-SOURCE DEFECT (2026-12-05, ~02:35)
+
+THE VERDICT (ses_dbcb6dded, everything verified by running BOTH wrappers on the same scripted
+input, scratch roots, port 0, no GPU): the operator's must-fix is CORRECT IN DIAGNOSIS AND
+CORRECTLY GATED - the failure-only gate (:7338), the cancel guard, the reason/closest_declared
+shape, the unread-metric preservation, the switch-gating of the unread field and the 0-hits/9-sites
+shape claim ALL CONFIRMED; the test coverage confirmed BOTH-SIDES-pinned and the rollback text
+not traded away. THE STREAM-PROPAGATION LIMIT IS CLOSED EMPIRICALLY: openai_collect (:7847) is
+built from openai_chunks (:9295/:7975) so the streaming test covers the body path; the oracle's
+probe shows the old field on the LAST chunk only (45 of 46, the finish chunk, one carrier, no
+tool_calls streamed, 2 prompts) - ACCEPTABLE TO SHIP, no test needed.
+
+THE DEFECT (one line, real, invisible to the round-2 test): markup_retried["names"] is the
+TRAILING DEAD BLOCK's names (markup_names(hold.text), :7093-7100), NOT the first pass's refused
+names. The parser records the full list (unread_names = ['tools.write', 'tools.edit'] on a
+mid+trailing refusal); the deployed cbc17be7 answers that compound case with BOTH names in the
+old field, the round-2 port answers [tools.edit] only - a LOSS, exactly what the must-fix set
+out to prevent. The skip-known set is near-inert (the final parser after the retry holds only
+the retry's names, so it can only skip a name the RETRY refused). The comment at :7345-7349
+describes intent the code does not implement. The oracle's 3-row A/B: bare trailing (deployed
+null / ported [tools.write]); wrapped trailing (both [tools.write]); MID+TRAILING (deployed
+[tools.write, tools.edit] / round-2 port [tools.edit] - the loss).
+
+THE THREE EDITS DISPATCHED to the wrapper lane (round 3, ses_dbce16108): EDIT 1 (THE MUST)
+record the first parser's full refusal list at :7100 as markup_retried["refused"] = the
+pre-replacement parser's unread_names, iterate it at :7352 with names_failed as the fallback,
+closest_declared recomputed as now, the loop CAPPED AT 5 (unread_names' own cap, frontend:1816);
+EDIT 2 (THE TEST) the compound subTest - mid tools.write + trailing tools.edit -> BOTH names in
+the old field in order + the trailing name only in the retry marker (the oracle verified the
+parser yields both names, so a real assertion); EDIT 3 (THE DOCSTRING :437) the "deployed answers
+this exact text" claim is FALSE for the BARE form (deployed answers null - it only records a
+wrapped block; the port is STRONGER on the bare form) - fix the wording, CONTRIBUTING forbids
+unverified claims. THE NOT-CHANGED RULINGS STAND (the Anthropic streaming test, the responses.py
+marker copy, the hold_end/HOLD_KEY dead code).
+
+THE FLOW: the lane lands the three edits -> the parent re-verifies (the scratch-root harness +
+its own A/B re-derivation incl. the compound case) -> PUSH -> the oracle re-confirm until
+APPROVED. THE PROMOTION REMAINS THE OPERATOR'S WORD ALONE; the branch tip stays 8dd0cb4fe6 until
+round 3 lands.
+
