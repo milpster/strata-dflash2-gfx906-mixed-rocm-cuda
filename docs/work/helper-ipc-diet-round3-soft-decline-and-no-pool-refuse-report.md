@@ -24,7 +24,7 @@ left m.hp null, made hp_expected false (prefill.cpp:3720), and disarmed the walk
 gate at prefill.cpp:5560. Every helper-held pair then goes to the CPU for the life of the
 process while the arena's copy is already dropped.
 
-Diff applied (prefill.cpp:2805-2829):
+Diff applied (prefill.cpp:2805-2825):
   -2810  if (!helper->prompt_capable())                SOFT, kept   (decode-only helper)
   -2821  if (!helper->prompt_usable())                 FATAL, new   err + return false
 New err text: "prefill helper: the helper advertised prompt rows but its channel is not
@@ -66,7 +66,7 @@ Ordering verified - pool set before the helper is armed, at all three call sites
   generate.cpp:12803 set_cpu_pool       -> :12952 arm_prompt_helpers
   generate.cpp:19807 head-alias re-arm  -> Prefill::reset() (prefill.cpp:1504-1508) rebuilds
                                            impl_ only; cpu_pool_ is a Prefill member
-                                           (prefill.cpp:360), so it survives the reset.
+                                           (include/strata/prefill/prefill.hpp:360), so it survives the reset.
 Prod cannot regress: the champion config carries no --no-pool.
 
 Finding 3: the stray tracked file
@@ -101,3 +101,22 @@ What I could not do
   - The finding-2 refuse is reasoned from the source, not exercised on hardware.
   - No unit test covers set_prompt_helper's fatal branches (no test target links
     strata_prefill); adding one is a follow-up, not done here.
+
+FOLLOW-UPS (round-3 re-review, deferred rulings - recorded here so the record is complete)
+----------------------------------------------------------------------------------------
+1. F2 error-text wording. The re-review suggests the no-pool refusal should also name the
+   multi-GPU CLI case beside --no-pool. DEFERRED until after the validation window, and
+   deliberately not done now: the message is a source string in set_prompt_helper, so
+   editing it rebuilds libstrata_prefill and the engine, which invalidates the measured pin
+   e4c71500e1a103223eb808db42ff397bde292a55b4ecec4a030cf30afcca7176. The window must
+   measure the binary this report pins; a cosmetic wording change waits for the next
+   rebuild cycle. No behaviour change is involved.
+
+2. A seam-based unit test for the two new fatal branches. set_prompt_helper lives in
+   strata_prefill, and (verified with ninja -t query across every test target) no test
+   target links that library without a GPU, so there is no harness to assert on the two
+   returns today. The re-review ruled a unit test is NOT required before the window; the
+   follow-up is to introduce a seam that lets the branches be exercised without the engine,
+   then pin the three outcomes: decode-only soft decline, not-usable fatal, no-pool fatal.
+
+Both are post-window work. Neither touches src/, include/ or any test in this pass.
