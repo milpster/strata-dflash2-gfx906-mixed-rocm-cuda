@@ -1750,3 +1750,54 @@ key RACEIDS2 + the seven env -u vars + the fresh r2 log; the refusal's log kept 
 collision evidence). THE WINDOW IS RUNNING; the parent monitors actively (blocking reads; the
 boot gate greps + the send progress).
 
+
+
+## THE FRESH-ORACLE CONFIRM OF THE D1-D4 ROUND: TWO RESIDUALS + THE ACTOR RE-LABEL (2026-12-05, ~01:15)
+
+THE VERDICTS: D1 APPROVED (the exact wording in, the TORN claim gone); D4 APPROVED (both parser
+attribution sites carry the void rule); the nit APPROVED; 62/158 RESOLVED-CONFIRMED (the oracle
+re-ran the parser read-only, re-derived from records/RACEIDS1W, not echoed); dump_present
+CONFIRMED harmless (more permissive than the parser's glob, so a stale sibling yields a parser
+ParseError rc 2 - a LOUD FAIL, never a false pass). D2 CHANGES-REQUIRED (minor) + D3
+CHANGES-REQUIRED (medium) - DISPATCHED to the fixer lane:
+- D2: the regex pair leaves the BATCH emitter (generate.cpp :17647/:17949/:18096) and the
+  TAIL-RETRY emitter (:21350/:21372/:21386) unclassified - both INERT in this arm but not
+  durable. THE FIX: ANY_NF_RE = 'non-finite logits (#879)' + the pass block requires
+  total_retries + total_decode_nf == the ANY_NF count over the whole elog, else
+  'UNCLASSIFIED NON-FINITE n' + the FAIL branch.
+- D3: the gate's SKIP branches (:78-85) let a FAILED window read green - post-boot absence of
+  records/elog while the dump exists is a FAILURE (the analyzer is the ONLY decode-nf
+  detector; a silent skip = 8 groups -> parser PASS, analyzer SKIP -> TOTAL FAILURES 0).
+  Both SKIPs -> FAIL + fails++.
+
+THE NARRATIVE RULING (a): STRENGTHENS the mechanism, RE-LABELS the actor, one honest limit.
+THE ACTOR: the second prefill is NOT an engine-internal re-run - it is the SERVE LAYER
+re-sending the same request once (serve/server.py:6706-6716: on nonfinite with n == 0 and not
+nf_retried it continues, the same request once more, unseen by the client). Corroborated in
+the elog: the non-finite at position 119918 -> 'dropped the live session ... reading this
+prompt from token 0' -> a fresh COLD prefill '119919 tokens = 0 reused + 119919 read', all
+inside run4/req1 (wall 471.1s ~ 2 x 240s). STRENGTHENS: a non-finite at position 119918 row
+0 - the FIRST sampled position after a 119918-token prefill - means pass 1's prefill output
+was already garbage, not decode drift; it pairs cleanly with the 158/384 routing divergence
+between the two passes. THE HONEST LIMIT: the dump cannot distinguish a serve-level re-send
+from a 9th driver send - both append a trailing group; D4 does NOT catch this (both tools say
+s8) - it must be stated, never inferred. THE PARSER DOCSTRING actor error (:51-52, :280 'The
+engine re-runs a send's prefill') - the same error class D1 fixed; the serve-layer wording
+dispatched with the residuals.
+
+THE PASS BAR (b) CONFIRMED: any retry = FAIL regardless of sha equality; a decode-nf
+re-prefill IS a second prefill of the same prompt; the bar is only enforced while the
+analyzer actually runs - hence the D3 fix. THE CITATIONS (c) CONFIRMED: :22111 'decode',
+:22676 'first decode'; :22935/:23510 unrelated (static reading).
+
+THE DOC-DEBT CORRECTIONS LANDED (c8449cab2e, PUSHED WITH THIS ENTRY): E1' verbatim (sha
+0e8bad23 == the oracle text; one erratum block, not two; the single added word 'Commands:'
+outside the quoted text to keep the following list readable); E3 the rule restated (both
+incidents named, E4 recorded as deferred while a window runs the script); E2 written from
+the re-derived timestamps and MARKED for the oracle (the original wording not recoverable;
+the re-derivation: the binary mtime 16:06:38, the first boot 21:09:43 RACEIDS1W-engine.log:6
+sha MATCH, the README first written 21:33:55 - the pin was booted ~24 min 12 s BEFORE its
+README was written; the text self-corrects the moved-mtime trap by saying so). The stale
+'1-send rehearsal' wordings in the historical entries left as history (the append-only
+trail); the live runbook says one driver call throughout.
+
