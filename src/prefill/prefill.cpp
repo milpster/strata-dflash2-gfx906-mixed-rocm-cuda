@@ -2802,14 +2802,44 @@ bool Prefill::set_prompt_helper(core::RemoteExperts* helper, std::string& err) {
     Impl& m = *impl_;
     m.hp = nullptr;
     if (helper == nullptr) return true;   // the plain clear: nothing claimed, nothing changed
-    if (!helper->prompt_usable() || !helper->prompt_capable()) {
-        // A proxy whose helper never advertised the prompt tier (an R2 binary), or one that is not
-        // usable at all: the prompt path stays exactly as it was.  `prompt_usable()` is the prompt
-        // tier's OWN gate - with the second channel (the engine's --expert-helper-socket2) it is
-        // channel B's state, so a window-channel failure never stops the prompt tier and a
-        // prompt-channel failure never stops the window tier.
-        std::fprintf(stderr, "strata: prefill helper: the helper cannot serve prompt rows; prefill stays local\n");
+    // Two DIFFERENT questions, and only one of them may decline softly.  `prompt_capable()` is the
+    // hello's STATIC flag - "this binary advertised the prompt tier".  `prompt_usable()` is the
+    // channel's state NOW: healthy_ AND not latched.  A helper that never advertised the tier (an R2
+    // binary) is a decode-only helper whose experts ARE in the local arena, so the prompt path stays
+    // exactly as it was - that is not a fallback, there is nothing to fall back FROM.
+    if (!helper->prompt_capable()) {
+        std::fprintf(stderr, "strata: prefill helper: the helper never advertised prompt rows (decode-only); "
+                             "the prompt path stays local\n");
         return true;
+    }
+    // Advertised, asked for by env, and NOT usable right now.  This is FATAL, and it is the branch the
+    // round-2 review caught: note_request_start() re-arms disabled_ but never healthy_, so after ONE
+    // prompt-channel failure healthy_ stays false for the rest of the process.  A soft decline here
+    // would set m.hp = nullptr, which makes hp_expected false and disarms the walk's own hard gate -
+    // every helper-held pair would then be served on the CPU for the life of the process, with the
+    // arena's copy of those pairs already dropped.  Exactly the silent fallback the ruling forbids.
+    if (!helper->prompt_usable()) {
+        err = "prefill helper: the helper advertised prompt rows but its channel is not usable; "
+              "the helper is integral, so this run cannot continue";
+        return false;
+    }
+    // Round 3 (F2): a prompt-capable helper with NO CPU pool can never claim - the layer block's own
+    // gate is `cpu_pool_ != nullptr && lay.native && ...` (prefill.cpp:5566), and the walk-entry freeze
+    // uses the same predicate (:3740).  The run would therefore be "helper expected" while every layer
+    // declines, and with --expert-helper-ram-relief the arena copies of the helper-held pairs are
+    // already dropped - so those pairs would be streamed back from the pack files for the life of the
+    // process while the helper sat idle.  That is not a crash; it is the tier silently not existing.
+    // Refuse by name, in the same family as the round-1 refusals.  Placed HERE and not in the option
+    // block: only at this point is prompt_capable() known, so a DECODE-ONLY helper beside --no-pool
+    // (whose experts are in the arena and which never claims) keeps working exactly as it does today.
+    // All three call sites set the pool before this call (generate.cpp:24684, :12803, and the
+    // head-alias re-arm, where Prefill::reset() leaves cpu_pool_ - an Impl-independent member - intact).
+    if (cpu_pool_ == nullptr) {
+        err = "prefill helper: the helper advertised prompt rows but this run has no CPU expert pool "
+              "(--no-pool); the prompt tier claims through the pool and can never serve a layer without "
+              "it, so the helper would idle while its pairs stream from the pack files.  Drop --no-pool "
+              "to use the helper's prompt tier";
+        return false;
     }
     const int rc = helper->prompt_buffer_ensure((int64_t) N);
     if (rc != core::expert_helper::kOk) {
