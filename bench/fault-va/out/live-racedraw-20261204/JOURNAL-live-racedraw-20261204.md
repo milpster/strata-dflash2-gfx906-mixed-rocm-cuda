@@ -2486,32 +2486,62 @@ wrapped env -u SEVEN leak vars; boot/knob/leg/stop separate invocations; :8009 o
 before (04:57) and restored + sha-verified after (07:15, the champion tuple, health 200).
 ALL 14 BOOT GATES PASS: pin_guard (pin line exactly 2, FAILED 0, OFF 0, /proc env PRESENT) x14; the
 engine /proc sha exact on every boot; every leg rc 0. THE #879 ACCOUNTING: ZERO non-finite lines
-across all 14 serve logs. The one multi-pass event (A5-r1 req0) is a +530-style continuation (515
-gen, then prompt 120449 = 119919 + 530, 280 gen), NOT a #879 (no non-finite line).
+across all 14 elogs and all 14 serve logs. The one multi-pass event (A5-r1 req0) is a +530
+continuation (515 gen, then prompt 120449 = 119919 + 530, 280 gen) preceded by a 326 MiB VRAM
+warning - memory pressure, NOT a #879.
 THE RESULTS (gen tok/s, mean over the leg's requests; self-stability across all 4 sends):
   A0 (control, gates unset):   STABLE 4/4, sha ebbe2bfc1dc6302e (the RACEIDS2 canonical answer,
-      REPRODUCED ON A DIFFERENT BINARY), tg 38.95 (38.9-39.0)
-  A1 (LPR=1):                  STABLE 4/4, sha == A0, tg 39.00 (+0.13%) -> DROP (gate needs >= +2.0%)
+      REPRODUCED ON A DIFFERENT PINNED BUILD: engine 0b0d0cc0 here vs 7908b992 in RACEIDS2, same
+      cold 119919-token prompt, 0 reused, 575 gen). SCOPE: the two PINNED builds agree; the
+      UNPINNED 12-03 build 28c31860 returned a different answer on the same prompt (0ea5d1a6,
+      526 gen), so this is a pin-consistency result, not universal determinism, n=1 pair), tg 38.95
+      (38.9-39.0)
+REGIME, corrected: the requests were GREEDY (temperature 0 from the frozen template), but THINKING
+RAN on every request despite the template's enable_thinking:false - the [OI] chat path reads only
+chat_template_kwargs (serve/server.py:5746-5749), so the config's reasoning_effort=high applied;
+every serve log shows "thinking capped at 512 of max_tokens 1024" and A0's completion_tokens=575
+against ~208 tokens of visible content. The regime is "greedy, thinking on", not "temp 0, thinking
+off". Same in the 12-03 window.
+  A1 (LPR=1):                  STABLE 4/4, sha == A0, tg 39.00 (+0.13%) -> DROP (gate needs >= +2.0%;
+                                the NULL-RESULT CONTROL: arming the native path with LPR=1 alone is
+                                byte- and speed-neutral)
   A2 (RG=4):                   DIVERGED 1-of-4 (9925a8cf @ 788 gen vs ebbe2bfc @ 575), tg 38.55
                                 (-1.03%) -> REVERT
   A3 (GRID_STRIDE=1):          DIVERGED 1-of-4 (b8b2af3f @ 638 gen), tg 38.85 (-0.26%) -> REVERT
   A4 (GRID_STRIDE=1 + GY=8):   DIVERGED 1-of-4 (59aec2f1 @ 534 gen), tg 38.60 (-0.90%) -> REVERT
-  A5 (all four on):            DIVERGED 1-of-4 (c454ae74 @ 280 gen), tg 36.15 (-7.19%; replicates the
-                                old -8.05%) -> REVERT
+  A5 (all four on):            DIVERGED 1-of-4 (c454ae74 @ 810 gen total; the 2-pass send split
+                               119919->120449 = +530 after a 326 MiB VRAM warning), tg 36.15
+                               (-7.19%; the OLD window's -8.05% is a similar magnitude on a
+                               DIFFERENT measurement - old A5 req0 was a 512-token prompt and its
+                               req1 reused 119914 cached tokens, this window's sends are 0 reused)
   A6 (HIP_SWIGLU_FUSED=1, context arm): DIVERGED 1-of-4 (efc169f5 @ 670 gen), tg 39.35 (+1.03%) ->
                                 REVERT
-Memory per arm (the standing rule): max_rss 36469-37078 MiB (A5-r1 the high leg - the event leg),
-min_avail 9706-10372, swap 730-737; per-card VRAM the same across arms.
-VERDICT: NO ADOPTABLE ARM - nothing reaches +2.0%, and every native-knob arm (A2..A6) failed
-self-stability at least once in 4 temp-0 sends WHILE THE PIN WAS ARMED. The pin held the control
-perfectly (A0 stable 4/4, and ebbe2bfc reproduced cross-binary), so the divergence is NOT the
-prefill race the pin kills: the generated-token-count divergence follows the native_moe knobs
-(the DECODE path, where the pin does not run). The gfx906 native_moe DEFECT REPORT STAYS OPEN and
-the re-scope arms stay REJECTED; the 2026-12-03 invalidation stands, now with clean evidence -
-under pin protection the release path is deterministic and the native knobs are what move.
+Memory per arm (the standing rule): max_rss 36469-37078 MiB (A5-r1 the high leg and the VRAM-
+pressure leg - 326 MiB free at its first send), min_avail 9706-10372, swap 730-737; per-card VRAM
+identical across arms. A5-r1 is also the only leg where the flip coincides with a memory event.
+VERDICT: NO ADOPTABLE ARM - nothing reaches +2.0%, and every native-gate arm A2..A5 failed
+self-stability once in 4 greedy sends WHILE THE PIN WAS ARMED. A6 (HIP_SWIGLU_FUSED) is NOT a
+native_moe knob - it is a precision-changing fusion that the 12-03 record already marks "diverges
+by design" - so it cannot pass a sha gate and is not evidence for the native-MoE defect. A1 (LPR=1)
+DOES arm the native kernel (gates_off() false -> native_moe_gu_lds_kernel<T,1,8>) and stayed
+byte-equal to A0 and stable 4/4: arming the native path with LPR=1 alone is byte- and speed-neutral.
+So the divergence is not "the native_moe path": it is a per-send nondeterminism (5 of 28 sends,
+17.9%) seen on RG=4 / GRID_STRIDE=1 / GY=8, and A1 diverged once in the OLD window, so LPR=1 is a
+rate, not a safe switch. Every flip is INTRA-BOOT (the partner send in the same process returned
+ebbe2bfc), so it is not boot order (Fisher p=0.22) and not cache (all sends 0 reused).
+The gfx906 native_moe DEFECT REPORT STAYS OPEN and the re-scope arms stay REJECTED; the 2026-12-03
+invalidation stands. Per the oracle: this window is EVIDENCE FOR THE OPEN DEFECT, not its closure -
+a temp-0 reproducibility failure where reproducibility was expected is a bug to investigate before
+any further remeasure. The diverged replies are genuine mid-stream divergences (differ at char
+0/1/14, LONGER than the stable replies, finish_reason stop - not truncations); all 5 flips carry
+off-baseline decode-expert PCIe counts (32289-49310 vs exactly 37199 on all 23 non-flips) - an
+EFFECT of different tokens/routing, not a mechanism.
 Evidence: bench/fault-va/out/castagna-native-moe-remeasure-20261205/ (window-progress.tsv,
 records/A?-r?/, logs/, samples/); the analysis script analyze_native_moe_remeasure.py in the window
 dir; the pin run/castagna-ab-pin-20261205-nativemoe1/. NOTE: the runner writes each leg record twice
-(the window root json + the records/<key>/ copy); the analyzer dedups by (arm, ts).
+(the window root json + the records/<key>/ copy); the two copies are semantically identical but
+analyze_native_moe_remeasure.py does NOT dedup - it loads 28 records (n=8/arm). The verdicts below
+are per-arm over the 4 sends and are unaffected; the script must be fixed before it is re-run.
+(FIXED in this same commit: the script now dedups by (arm, ts, wall_s) and loads 14 records.)
 
 
