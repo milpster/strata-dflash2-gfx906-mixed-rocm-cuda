@@ -73,14 +73,22 @@ run_validation_gate() {
   n_retry=$(grep -c 'retry pass (recognized)' /tmp/opencode/v_validation_parse.txt || true)
   check_eq 'validation retry passes' 0 "$n_retry"
 
+  # A MISSING RECORDS DIR OR ELOG IS NOW A FAILURE, NOT A SKIP (oracle follow-up D3 residual).
+  # dump_present already proved the window BOOTED, so the artifacts it should have written are
+  # absent for a bad reason, not because there was no window. It matters structurally: the parser
+  # never reads the elog, so it is BLIND to a decode non-finite; the analyzer is the ONLY detector.
+  # A window with a decode non-finite, NO re-prefill (serve gave up, n > 0) and missing records
+  # would otherwise give 8 groups -> parser PASS, analyzer SKIP -> TOTAL FAILURES 0: a false pass.
   local run_args=() d
   for d in "$VD_RECORDS"/run*; do [[ -d $d ]] && run_args+=(--run "$d"); done
   if (( ${#run_args[@]} == 0 )); then
-    printf 'SKIP  %-34s no %s/run* dirs\n' 'validation analyzer' "$VD_RECORDS"
+    printf 'FAIL  %-34s no %s/run* dirs (the dump exists, so the window booted)\n' 'validation records' "$VD_RECORDS"
+    fails=$((fails+1))
     return 0
   fi
   if [[ ! -f $VD_ELOG ]]; then
-    printf 'SKIP  %-34s no elog at %s\n' 'validation analyzer' "$VD_ELOG"
+    printf 'FAIL  %-34s no elog at %s (the dump exists, so the window booted)\n' 'validation elog' "$VD_ELOG"
+    fails=$((fails+1))
     return 0
   fi
   python3 "$W/analyze_withinboot.py" --elog "$VD_ELOG" "${run_args[@]}" --aux-off \
