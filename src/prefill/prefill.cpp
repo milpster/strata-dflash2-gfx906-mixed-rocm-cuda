@@ -2791,7 +2791,6 @@ void Prefill::set_tap_layers(const int* layers, int n, bool hc_mean) {
 void Prefill::set_helper_ram_relief(bool on) { impl_->hp_ram_relief = on; }
 
 bool Prefill::set_prompt_helper(core::RemoteExperts* helper, std::string& err) {
-    (void) err;   // every decline below is a NOTICE, never a failed start: the default path must not change
     Impl& m = *impl_;
     m.hp = nullptr;
     if (helper == nullptr) return true;   // the plain clear: nothing claimed, nothing changed
@@ -2806,11 +2805,13 @@ bool Prefill::set_prompt_helper(core::RemoteExperts* helper, std::string& err) {
     }
     const int rc = helper->prompt_buffer_ensure((int64_t) N);
     if (rc != core::expert_helper::kOk) {
-        // the client's own documented policy: a tier that cannot map its buffer is disabled with a
-        // notice and full local compute
-        std::fprintf(stderr, "strata: prefill helper: the tier's pinned buffer could not be mapped (%s); prefill stays local\n",
-                     core::expert_helper::status_name(rc));
-        return true;
+        // A prompt-capable helper is integral to this run: it was asked for by env and it advertised
+        // the prompt tier, so a tier whose pinned buffer cannot be mapped is a HARD failure, never a
+        // silent fall back to local compute.  The helper's experts are not in the local arena, so a
+        // quiet decline here would serve rows from a source that does not hold them.
+        err = "prefill helper: the tier's pinned buffer could not be mapped (" +
+              std::string(core::expert_helper::status_name(rc)) + ")";
+        return false;
     }
     m.hp = helper;
     return true;

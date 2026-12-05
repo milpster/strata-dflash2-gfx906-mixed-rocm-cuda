@@ -12910,8 +12910,9 @@ int main(int argc, char** argv) {
         uma_refuse_chunk_if_full(o.prefill_chunk, borrow != nullptr, xcache.gib());
         // The peer's streaming and a split's helpers live INSIDE the layout (`set_peer` / `set_stage_helper` build
         // them in the path's own Impl), so a path that is laid out again - the prompt room, below - has to be armed
-        // again.  Both calls start by dropping what they built before, and both leave `err` clear on a decline.
-        auto arm_prompt_helpers = [&]() {
+        // again.  All three start by dropping what they built before.  The peer and the stage helper leave `err`
+        // clear on a decline; a prompt-capable helper's tier instead returns false with `err` set (fatal).
+        auto arm_prompt_helpers = [&]() -> bool {   // false: a prompt-capable helper's tier could not be armed
             if (peer.valid() && o.peer_prefill_rows != 0) {
                 const int64_t rows = o.peer_prefill_rows > 0 ? o.peer_prefill_rows : o.prefill_chunk * K / 2;
                 if (!sp.set_peer(&peer, rows, err)) {
@@ -12922,19 +12923,17 @@ int main(int argc, char** argv) {
             }
             // M2 (STRATA_PREFILL_HELPER=1, opt-in, default OFF - docs/work/MIXED_BACKEND_RPC_PLAN.md): the
             // out-of-process helper's prompt tier on the serve path's prompt reader.  No env, no injection:
-            // the prompt path stays as it was.  set_prompt_helper itself soft-declines (a notice, never a
-            // failed start) when the helper cannot serve prompt rows.
+            // the prompt path stays as it was.  A helper that does not advertise the prompt tier is a notice
+            // and the path stays local; a prompt-capable helper whose pinned buffer cannot be mapped is a
+            // HARD failure (its experts are not in the local arena, so falling back would serve rows from a
+            // source that does not hold them).
             if (const char* const hp_env = std::getenv("STRATA_PREFILL_HELPER");
                 hp_env != nullptr && std::atoi(hp_env) == 1 && helper_tier.prompt_capable()) {
                 // W1: with the arena's copy of the helper's pairs dropped, a helper-held expert has no host
                 // blob, so the prompt claim screens it by the hold-set.  The env gate above is unchanged: this
                 // flag never turns the prompt tier on by itself.
                 sp.set_helper_ram_relief(o.expert_helper_ram_relief);
-                if (!sp.set_prompt_helper(&helper_tier, err)) {
-                    std::fprintf(stderr, "strata serve: %s - the prompt path stays on the primary GPU\n", err.c_str());
-                    err.clear();
-                    (void) cudaGetLastError();   // (as above)
-                }
+                if (!sp.set_prompt_helper(&helper_tier, err)) return false;
             }
             // a layer split: a one-chunk prompt runs the stages one after the other, so each stage's prompt path gets the
             // next stage's GPU (the last one the first's) to stream and compute a share of its experts meanwhile
@@ -12950,7 +12949,10 @@ int main(int argc, char** argv) {
                 }
             }
         };
-        arm_prompt_helpers();
+        if (!arm_prompt_helpers()) {   // a prompt-capable helper's tier is integral: no quiet fall back
+            std::fprintf(stderr, "strata serve: %s\n", err.c_str());
+            return 1;
+        }
         mem_mark("the head and the prompt path");
         // #340: STRATA_SPLIT_SMALL_OWN=S (tokens): on a layer split, every stage that borrows keeps the slots for an
         // S-token chunk's buffers for the whole session (0.1.29's own buffers, carved from the tail of its cache):
@@ -19800,7 +19802,12 @@ int main(int argc, char** argv) {
                     std::printf("ERR rebuilding the head-alias prompt path failed: %s\n", err.c_str());
                     return 1;
                 }
-                arm_prompt_helpers();   // the rebuild above dropped them (they live inside the layout)
+                // the rebuild above dropped them (they live inside the layout); a prompt-capable
+                // helper's tier is integral, so a tier that cannot be armed again is fatal here too
+                if (!arm_prompt_helpers()) {
+                    std::printf("ERR re-arming the prompt helper after the head-alias rebuild failed: %s\n", err.c_str());
+                    return 1;
+                }
                 std::fprintf(stderr, "strata serve: --prefill-head-alias: prompt workspace rebuilt in %.1f ms\n",
                              std::chrono::duration<double, std::milli>(Clock::now() - head_t0).count());
             }
@@ -24678,7 +24685,12 @@ int main(int argc, char** argv) {
         if (const char* const hp_env = std::getenv("STRATA_PREFILL_HELPER");   // M2: the same opt-in on the CLI path
             hp_env != nullptr && std::atoi(hp_env) == 1 && helper_tier.prompt_capable()) {
             prefill.set_helper_ram_relief(o.expert_helper_ram_relief);   // W1: claim a held pair by the hold-set
-            prefill.set_prompt_helper(&helper_tier, err);   // soft-declines inside: a notice, never a failed run
+            // a helper that does not advertise the prompt tier is a notice (the path stays local); one that
+            // IS prompt-capable but cannot map its pinned buffer is fatal - its experts are not in the arena
+            if (!prefill.set_prompt_helper(&helper_tier, err)) {
+                std::fprintf(stderr, "strata generate: %s\n", err.c_str());
+                return 1;
+            }
         }
         std::function<bool(const uint16_t*, int, int64_t, int64_t, std::string&)> df_on_taps;
         if (use_dflash && std::getenv("STRATA_DF_NOPF") == nullptr) {

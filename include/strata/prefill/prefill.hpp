@@ -222,9 +222,10 @@ public:
     /// out-of-process CUDA helper computes WHOLE experts' routed rows for every prompt chunk on its
     /// own card, over the proxy's prompt channel (the P1 tier: begin_prompt / finish_prompt).  The
     /// claim rule is P1's select_prompt_rows (helper-held, primary-non-resident, stable blobs,
-    /// protocol caps); a failed send or reply runs the same-layer CPU fallback for EXACTLY the
-    /// claimed rows.  A null or non-prompt-capable helper changes nothing: the prompt path stays
-    /// as it was.  Needs the CPU pool set (the fallback's arm).
+    /// protocol caps); a failed send or reply FAILS the walk - there is no CPU fallback.  A null
+    /// or non-prompt-capable helper changes nothing: the prompt path stays as it was.  A helper
+    /// that IS prompt-capable but whose pinned buffer cannot be mapped is a hard failure (false
+    /// with err set), never a quiet local fallback.
     bool set_prompt_helper(core::RemoteExperts* helper, std::string& err);
 
     /// W1 (--expert-helper-ram-relief): the arena dropped the helper's pairs, so a helper-held expert has no
