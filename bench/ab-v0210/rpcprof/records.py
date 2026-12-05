@@ -278,6 +278,9 @@ def main():
     legs = load_legs(dirs)
 
     if gate:
+        if not legs:
+            print(f"REFUSING: --assert-passes loaded no leg record from {[str(d) for d in dirs]}", file=sys.stderr)
+            raise SystemExit(2)
         raise SystemExit(assert_passes(legs, override))
 
     print_table(legs)

@@ -11,6 +11,10 @@ Covers:
 
 Both run the SHIPPED code: the shell function is extracted out of the script and
 the Python gate is imported, so an edit is exercised rather than a stale copy.
+
+Run from bench/ab-v0210/rpcprof (this tests/ dir has NO __init__.py, so the dotted
+"python3 -m unittest tests.test_x" form does NOT work here):
+  python3 -m unittest discover -s tests -p 'test_window_gates_cpu.py'
 """
 from __future__ import annotations
 
@@ -133,6 +137,78 @@ class ForeignTrafficGateTest(unittest.TestCase):
         proc = self.gate(p)
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("VOID", proc.stdout)
+
+
+class VacuousGateTest(unittest.TestCase):
+    """R1 (oracle, 2026-12-05): the gate must never pass when it loaded NOTHING.
+
+    A leg json truncated by a disk-full json.dump - the exact 2026-12-05 window
+    failure mode - loads as nothing, and the per-leg loop then runs zero times,
+    so bad stays 0 and the gate exited 0. "Nothing to check" is NOT "everything
+    checked": it exits 2, distinct from 1 = a leg failed the assertion.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(dir=str(RPC / "out"))
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = pathlib.Path(self.tmp.name)
+
+    def gate(self, *paths):
+        argv = [sys.executable, str(RPC / "records.py"), "--assert-passes", *map(str, paths)]
+        return subprocess.run(argv, capture_output=True, text=True)
+
+    def test_empty_file_refuses(self):
+        p = self.dir / "S1-A-leg.json"
+        p.write_text("")
+        proc = self.gate(p)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("REFUSING", proc.stderr)
+        self.assertIn("no leg record", proc.stderr)
+        self.assertEqual(proc.stdout, "", "a refused gate prints no verdict table")
+
+    def test_truncated_json_refuses(self):
+        # A partial json.dump: disk-full mid-write, the case the window actually hit.
+        p = self.dir / "S1-A-leg.json"
+        p.write_text('{"arm": "S1-A", "leg": "leg", "wall_s": 1.0, "req')
+        proc = self.gate(p)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("REFUSING", proc.stderr)
+
+    def test_conf_file_argument_refuses(self):
+        # conf-* is a config record, not a leg; asking the gate to check one means
+        # the caller aimed at the wrong file, so silence would be a false pass.
+        p = self.dir / "conf-leg.json"
+        p.write_text(json.dumps({"arm": "S1-A", "leg": "leg", "wall_s": 1.0,
+                                 "requests": [], "elog": "", "elog_start": 0,
+                                 "elog_end": 0, "kind": "tg"}))
+        proc = self.gate(p)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("REFUSING", proc.stderr)
+
+    def test_empty_dir_refuses(self):
+        empty = self.dir / "no-legs-here"
+        empty.mkdir()
+        proc = self.gate(empty)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("REFUSING", proc.stderr)
+
+    def test_positive_control_clean_leg_still_exits_zero(self):
+        # The R1 guard must not disturb the path that already worked.
+        p = self.dir / "S1-A-leg.json"
+        elog = self.dir / "S1-A-leg-engine.log"
+        body = "boot noise\n" + "\n".join(
+            JUDGE.format(p=100, r=r, read=max(1, 100 - r), g=10) for r in (0, 5)) + "\n"
+        elog.write_text(body)
+        p.write_text(json.dumps({
+            "arm": "S1-A", "leg": "leg", "kind": "tg", "ctx": 100, "max_tokens": 10,
+            "wall_s": 1.0, "walls": [1.0, 1.0],
+            "requests": [{"index": 0}, {"index": 1}], "sha256": "0" * 64,
+            "elog": str(elog), "elog_start": body.index("strata serve"),
+            "elog_end": len(body)}))
+        proc = self.gate(p)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("ok", proc.stdout)
+        self.assertNotIn("REFUSING", proc.stderr)
 
 
 if __name__ == "__main__":

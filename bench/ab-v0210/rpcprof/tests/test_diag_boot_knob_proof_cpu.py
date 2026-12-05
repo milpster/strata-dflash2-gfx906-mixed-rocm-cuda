@@ -8,6 +8,10 @@ the 12-05 window was bitten again, so the test runs the SHIPPED function rather 
 copy of it: it extracts knob_proof() out of diag_boot.sh and exercises it on fixtures.
 
 If someone edits the function, this test runs the edited text. That is the point.
+
+Run from bench/ab-v0210/rpcprof (this tests/ dir has NO __init__.py, so the dotted
+"python3 -m unittest tests.test_x" form does NOT work here):
+  python3 -m unittest discover -s tests -p 'test_diag_boot_knob_proof_cpu.py'
 """
 from __future__ import annotations
 
