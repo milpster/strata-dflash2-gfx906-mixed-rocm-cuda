@@ -36,9 +36,13 @@
 # leg; confounds per boot; elogs tr -d nulls.
 # Phases: confounds | corpus | stop-prod | boot SHAPE A|B | leg SHAPE A|B |
 #          stop-arm KEY | restore-prod | analyze
-#   boot/leg are invoked per shape and arm: for S in pp8k pp80k tg120k tg200k; for ARM in A B:
+#   boot/leg are invoked per shape and arm, ALTERNATING the order across shapes (the oracle's
+#   WS0 ruling: the WS0 window booted A first every shape and confounded arm with time - do
+#   not repeat): pp8k A,B; pp80k A,B; tg120k B,A; tg200k B,A:
 #     run-ws2-port-ab-window.sh boot $S $ARM; run-ws2-port-ab-window.sh leg $S $ARM;
 #     run-ws2-port-ab-window.sh stop-arm $S-$ARM
+#   THE RE-RUN RULE: any cell inside 1.5x its own per-shape floor (pp8k 1.10% / pp80k 0.22% /
+#   tg120k 0.22% / tg200k 0.08% PP, 0.6% TG) is NOT a verdict - re-run it before calling it.
 set -euo pipefail
 ROOT=/mnt/srcds/Strata
 RPC=$ROOT/bench/ab-v0210/rpcprof

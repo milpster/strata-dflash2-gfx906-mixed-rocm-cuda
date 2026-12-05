@@ -65,12 +65,25 @@ PORT_HELPER_SHA (helper sha256).
 - Per shape (pp8k pp80k tg120k tg200k) per arm (A champion, B port): boot, leg, stop-arm -
   each its own invocation, fresh cache per boot, env -u SEVEN leak vars, cold gate
   machine-asserted (0 reused).
+- BOOT ORDER (the oracle's WS0 ruling, adopted): ALTERNATING - A,B on the first two shapes,
+  B,A on the last two (the WS0 window booted A first every shape, confounding arm with
+  time-of-day; do not repeat that design). Concretely: pp8k A,B; pp80k A,B; tg120k B,A;
+  tg200k B,A.
+- THE RE-RUN RULE (the oracle's): the floor is an OBSERVED MAX on n=1 pair per shape, NOT a
+  bound (per-shape: pp8k 1.10%, pp80k 0.22%, tg120k 0.22%, tg200k 0.08%; dTG <= 0.6%). Any
+  cell whose |delta| lands inside 1.5x its own per-shape floor is NOT a win or a loss - re-run
+  that cell (both arms, fresh boots) before calling it. Only cells outside 1.5x (or cells
+  that repeat on re-run) are verdicts.
 - Analyze: .venv/bin/python bench/ab-v0210/rpcprof/compare-ws2-port-ab.py
   (the A/B table vs the floor dPP >= -1.1% / dTG >= -0.6%, the promote rule: neither axis
   more than the floor BELOW baseline; DFlash2 acceptance; cross-arm shas REPORTED; memory
   beside speed).
 - Confounds recorded before the window (the driver's confounds phase) + named per boot.
 - restore-prod after every window; verify the champion pair shas (the harness asserts).
+- REGIME DISCLOSURE (the oracle's B3, carried): the A/B protocol's requests are greedy but
+  the server runs thinking anyway (the [OI] chat path, serve/server.py:5746-5749) - every
+  report from this window labels the regime 'greedy, thinking on', not 'temp 0, thinking
+  off'; the comparison is valid (both arms share the regime), the label must be honest.
 
 ## Verdicts and records
 
