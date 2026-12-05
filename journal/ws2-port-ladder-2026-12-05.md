@@ -45,9 +45,14 @@ PORT_HELPER_SHA (helper sha256).
 
 ## Rung 4 - the server tests (the ported tree's terminal/serve)
 
-- The same invocation the 0.2.18 port used; target 94 passed / 6 failed with THE SAME 6
-  (they fail on clean upstream - test_dflash_engine_args.py mocks a gone name). A NEW
-  failure = a port regression, stop and inspect.
+- The pinned invocation (the committed CI runner, tools/check: step_pytest("py-serve",
+  ["terminal/serve"], cwd=TERMINAL); the 0.2.18 port's PORT-NOTES 94/6 came from this):
+  run from the worktree, .venv/bin/python -m pytest terminal/serve/
+  (cwd = the worktree's terminal/ dir; the docstring form is python -m unittest
+  serve.test_server -v, but the suite-level run is pytest, matching the CI matrix).
+- Target 94 passed / 6 failed with THE SAME 6 (they fail on clean upstream -
+  test_dflash_engine_args.py mocks a gone name). A NEW failure = a port regression, stop
+  and inspect. CI timeout for the job: 1800 s (the local run should be far under).
 
 ## Rung 5 - the quality KL gate (both runs fresh, prod-down, :8009)
 
