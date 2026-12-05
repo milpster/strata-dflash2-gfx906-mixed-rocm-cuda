@@ -39,7 +39,12 @@ done
 ROCM=/opt/rocm-6.1.0
 GCCDIR=/usr/lib/gcc/x86_64-linux-gnu/15
 
-[ -n "$EXTRA" ] || EXTRA="-DSTRATA_ENABLE_DFLASH2=OFF -DSTRATA_HAVE_DFLASH2=ON"
+# The port pair runs the SERVING LANE's DFlash2 drafter runtime, so this lane takes
+# STRATA_ENABLE_DFLASH2=ON with STRATA_HAVE_DFLASH2=OFF.  The two are mutually exclusive
+# (engine/CMakeLists.txt:117-121): HAVE is upstream's in-verify tap producer, ENABLE is the
+# lane's own drafter.  This default used to rest on the opposite pair, which built the
+# engine WITHOUT the drafter the prod launcher drives.
+[ -n "$EXTRA" ] || EXTRA="-DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF"
 
 echo "configuring $PORT/engine -> $BUILD"
 PATH="$ROCM/bin:$PATH" exec cmake -S "$PORT/engine" -B "$BUILD" -G Ninja \
