@@ -1908,3 +1908,55 @@ verdict to be journaled on its wake).
 THE PROMOTION (deploying 61007d57 to the live pair) IS THE OPERATOR'S WORD ALONE - the agent
 promotes nothing.
 
+
+
+## THE ORACLE BATCH CONFIRM: APPROVED-WITH-CHANGES - 8 OF 9 HOLD; THE HARNESS COMPLETE (2026-12-05, ~02:05)
+
+THE VERDICT (ses_dbed0eb9effe, everything re-derived from the tree, not from the reports): the
+D2/D3 residual round CONFIRMED IN FULL - the oracle OWNED that its literal findall prescription
+was wrong (one RACEIDS1W event emits 3 #879 lines: the detection + the context line + the after
+line; the lines-minus-follow-ons correction is right; re-derived on the real elog: ANY 3, FOLL
+2, RETRY 0, DECODE 1 -> 0 unclassified); the fail-closed subtraction CONFIRMED with the oracle's
+own injection matrix (the invented 'speculative window', the batch 'in slot', the tail-retry
+shapes all FAIL; the bare context line produces no phantom; the new-follow-on-shape false-FAIL
+residual is acceptable - 'the failure mode you want: a human looks'); the corrected tail-retry
+citations CONFIRMED (:21350 a gate flag, :21372 a bool, :21386 a cast; :21355/:21366/:21373 the
+emitters); the D3 SKIP->FAIL CONFIRMED by direct execution (missing records rc 1, missing elog
+rc 1, the pre-boot dump-absent SKIP the only legitimate one; the full gate 31 PASS 0 FAIL
+0 SKIP); the out-of-prescription analyzer actor corrections KEPT (no veto - the oracle nearly
+mis-called the citation against v0215's drifted copy, then confirmed the canonical
+serve/server.py:6706-6716 is the re-send; the booted port0218 copy carries it at :6996-7010).
+
+E4 CONFIRMED (the guard :343 inside the static pre-flight, no side effect precedes it, BOOTCFG
+set before it, the -ef semantics incl. the missing-DIFFER row, both real pairs unaffected, the
+self-collision fires, the 8 ignore paths literal with 0 tracked matches, the README+SHA256SUMS
+stay tracked, the other pins untouched). ONE FIGURE GUIDANCE, standing: the '1069 = 1069' claim
+is UNREPRODUCIBLE - the oracle measured the true invariant as 1937 = 1937 repo-wide (no tracked
+file became ignored, which is what matters); NEVER CITE THE 1069 FIGURE.
+
+THE RACEIDS2 VERDICT FULLY RE-DERIVED AND HOLDS (the oracle's own read-only runs): the parser
+rc 0 RESULT OK; 28 digest pairs all identical; 384 keys with 0 split; 8/8 reply shas
+ebbe2bfc1dc6302e; 0 retry-pass lines; the analyzer RETRY 0 / DECODE NON-FINITE 0 / 'PASS
+SIGNAL: no retry'; the catch-all 0 raw #879 lines in the elog; the D4 name-agreement vacuous
+(retry_sends empty); the boot gate engine-started 1 + the pin took 2 (one per device) + 0
+failure-shaped lines. PROVENANCE NUANCE (the oracle's honest note): the armed-2/FAILED-0/OFF-0/
+started-1 triple exists as the parent's live elog greps + journal prose, not as a
+machine-printed gate line - every component was re-derived by the oracle and holds; a future
+round can make the gate script print the triple for durability.
+
+E2 CHANGES REQUIRED (THE ONLY GATING ITEM) - DISPATCHED to the doc-debt lane with the oracle's
+exact replacement text: D1 the cited identity txt attests the SECOND boot (22:26:39; written
+per boot by diag_boot.sh:180, and it carries NO MATCH token - the MATCHES lives in the
+rehearsal log :5); D2 the oracle placeholder still in the committed text. THE TWO COSMETIC
+NON-BLOCKERS DECLINED, reasons recorded (the '4 known follow-on shapes' comment counts shapes
+while the regex carries 3 patterns - the two tail-retry outcome lines share a prefix; and the
+generate.cpp citations are main-tree-anchored while the pin's source tree sits the emitters
+~1000 lines earlier - the emitter strings are byte-identical in both trees; both wording-level,
+the arithmetic and semantics correct; left for a future round rather than more churn on green
+files).
+
+THE HARNESS IS COMPLETE FOR FUTURE VALIDATION WINDOWS (the oracle's ruling): the parser
+(event-counted retries + the fail-closed catch-all) + the analyzer (the counts + the whole-elog
+catch-all + the PASS SIGNAL text) + the gate's D3 mode (post-boot absences FAIL; the only SKIP
+is pre-boot) + the E4 collision guard. THE LANE IS CLEAN ONCE E2 LANDS.
+
