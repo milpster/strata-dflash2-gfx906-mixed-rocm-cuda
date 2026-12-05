@@ -137,11 +137,21 @@ DECODE_NF_RE = re.compile(r"non-finite logits \(#879\) in a (first )?decode wind
 # "tail retry: N tokens from"), a "context:" line and an "after non-finite logits (#879)" line
 # (generate.cpp:15202, :15207, :19222). The elog holds 3 such lines for its 1 event, so a raw
 # ANY_NF_RE.findall would read 3 against 1 classified and report 2 PHANTOM unclassified events.
-# NF_EVENT_RE matches the DETECTION line of each emitter shape only: one match per event.
+#
+# SO THE ACCOUNTING IS LINES MINUS FOLLOW-ONS (fail-closed): every "(#879)" line is either a known
+# FOLLOW-ON of an already-detected event (NF_FOLLOWON_RE) or it must stand for a classified event.
+# unclassified = raw_lines - followon_lines - (retries + decode_nf).
+# An emitter shape nobody enumerated lands in `unclassified` and FAILS the window - it can never
+# slip through as 0 == 0 the way a whitelist of known shapes would (that is the whole point of the
+# catch-all: a NEW shape must fail loudly, not silently pass).
 ANY_NF_RE = re.compile(r"non-finite logits \(#879\)")
-NF_EVENT_RE = re.compile(
-    r"non-finite logits \(#879\) (?:in a [a-z ]+? window at position"
-    r"|in slot \d+ at position|tail retry: \d+ tokens from)")
+# The lines an event emits AFTER its detection line: the pressure "context:", the post-abort
+# "after non-finite logits (#879): ..." and the two tail-retry outcome lines ("the batched tail
+# read came through" / "met non-finite logits too"). Disjoint from the detection shapes.
+NF_FOLLOWON_RE = re.compile(
+    r"non-finite logits \(#879\) context:"
+    r"|after non-finite logits \(#879\)"
+    r"|non-finite logits \(#879\) tail retry: the batched tail read")
 # THE BOOT MARKER: an engine log can span two boots (the 2026-12-04 ids window did: 11 prompt
 # lines total, 9 in boot 2). Prompt lines are counted from the LAST one or the count is wrong.
 BOOT_RE = re.compile(r"engine started")
@@ -1218,19 +1228,24 @@ def main(argv=None) -> int:
     if total_decode_nf and any(len(s["prompts"]) >= 2 for s in decode_nf_sends):
         print("  (the parser's positional retry group counts RE-PREFILLS: this window still shows"
               " one there. Cause != pass - the window FAILS either way.)")
-    # EVERY (#879) EVENT MUST BE CLASSIFIED (oracle follow-up D2 residual). The two counts above
+    # EVERY (#879) LINE MUST BE ACCOUNTED FOR (oracle follow-up D2 residual). The two counts above
     # cover only the SERVE window emitters. A BATCH non-finite ("in slot N at position") and the
     # opt-in TAIL RETRY ("tail retry: N tokens from") match NEITHER pattern, so without this check
     # a batch window or a --prompt-window-retry arm would print "PASS SIGNAL: no retry" over a
-    # real non-finite failure - the pass line would not be durable. ANY unclassified event takes
-    # the FAIL branch.
+    # real non-finite failure - the pass line would not be durable. ANY unaccounted line takes the
+    # FAIL branch.
     #
-    # EVENTS vs EVENTS, never lines vs events: one event prints THREE "(#879)" lines (detection,
-    # "context:", "after non-finite logits"), so NF_EVENT_RE counts the DETECTION line only. A raw
-    # ANY_NF_RE.findall would read 3 for RACEIDS1W's single event and invent 2 phantom misses.
+    # LINES MINUS FOLLOW-ONS, never a whitelist of event shapes: one event prints THREE "(#879)"
+    # lines (detection, "context:", "after non-finite logits"), so a raw ANY_NF_RE count reads 3
+    # for RACEIDS1W's single event. Subtracting the KNOWN follow-on lines leaves exactly the
+    # detection lines, and anything left over is an event no pattern claimed. This is deliberately
+    # fail-CLOSED: an emitter shape nobody enumerated lands here and FAILS the window, where a
+    # whitelist of known shapes would match neither and quietly compute 0 - 0 = 0.
     # The scan is the WHOLE elog, so an event outside every send window still fails the window.
-    any_nf_events = len(NF_EVENT_RE.findall(_plain))
-    unclassified_nf = any_nf_events - (total_retries + total_decode_nf)
+    nf_lines = len(ANY_NF_RE.findall(_plain))
+    nf_followons = len(NF_FOLLOWON_RE.findall(_plain))
+    nf_detections = nf_lines - nf_followons
+    unclassified_nf = nf_detections - (total_retries + total_decode_nf)
     if unclassified_nf != 0:
         print("UNCLASSIFIED NON-FINITE %d (a batch non-finite or a tail retry: matched neither the"
               " prompt-window nor the decode pattern, so no cause was recorded; the window FAILS)"
