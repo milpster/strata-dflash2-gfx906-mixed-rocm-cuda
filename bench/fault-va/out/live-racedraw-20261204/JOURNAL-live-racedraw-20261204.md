@@ -2170,3 +2170,45 @@ line keeps the record complete). BOTH dispatched to the oracle for ruling with t
 THE ORACLE CONFIRM DISPATCHED (the same oracle session that noted the provenance gap). THE
 PROMOTION DECISIONS UNCHANGED - the operator's word alone.
 
+
+
+## THE BOOT-GATE-TRIPLE ORACLE CONFIRM: CHANGES REQUIRED - THE INVISIBLE-DISARM HOLE (2026-12-05, ~02:25)
+
+THE VERDICT (ses_dbed0eb9effe, everything re-derived incl. INJECTIONS on elog copies; the real
+elog sha b0e21cc8dce9d9b2862b verified untouched): the counter derivations CONFIRMED (trap 1
+real: a naive not_allowed grep returns the 2 ARMED lines, never a refusal; the -F anchors right);
+the residual-FAILED design APPROVED - AND STRONGER THAN CLAIMED; the fail-closed paths CONFIRMED
+(all three rc 1); the pre-boot SKIP CONFIRMED (the branch returns before any elog parsing, no
+phantom triple); the full-gate no-regression CONFIRMED (34 PASS / 0 FAIL / 1 INFO); the diff
+scope re-derived ONE file +51/-0.
+
+TRAP 2 REFUTED (the lane's not-fully-verified mark (a) RETIRED, not carried): the claim "no
+FAILED-shaped emitter exists in the pinned binary" is FALSE - the ARMED format is a TWO-BRANCH
+%s (gemm.cu:698-700): "the pin took" on success or "the pin FAILED, the library default stands"
+when the library call fails; the FAILED string IS in the binary (strings idx 1113). The oracle
+INJECTED the exact real line into a copy and the residual caught it (FAILED 1, rc 1) - the code
+was correct, only the justification was wrong. The real shape is knowable from source; the
+mark is replaced by the real-shape proof.
+
+MARK (b) IS A REAL HOLE (THE ONE BLOCKING DEFECT): because gemm.cu:703 says "UNSET stays silent
+- the default path writes nothing", a window that NEVER SET STRATA_PREFILL_ATOMICS emits ZERO
+pin lines, no OFF line - and the record-only armed PASSES THE GATE GREEN ("armed 0", rc 0). That
+is precisely the invisible-disarm failure the pin exists to prevent (the source comment itself
+warns of it). ARMED CANNOT STAY RECORD-ONLY. The oracle also verified an exact count is SAFE
+today (one Gemm::init_external call site, prefill.cpp:2192; one Prefill per stage; stage_count()
+= the device count; the elog shows 2 GPUs + 2 ARMED lines; no window config uses --parallel
+across all 24) - but ruled the --validation-config exactness check NOT REQUIRED this round.
+
+THE EDITS DISPATCHED to the D2/D3 lane (round 2): E1 (BLOCKING) the n_pin==0 case FAILS (the
+oracle's exact replacement block - the invisible-disarm must not pass); E2 (REQUIRED) the
+comment truth restored (the oracle's exact text - two formats, the two-branch %s, the FAILED
+string IS in the binary, the residual catches both the real branch and unenumerated outcomes);
+E2b (TAKEN) n_pin anchored to 'strata prefill gemm: STRATA_PREFILL_ATOMICS' so a future echo of
+the variable name cannot inflate the residual into a false FAIL; E1b (LEFT OUT, with reason: the
+oracle marked it not-required and E1 closes the invisible-disarm case; a config-path dependency
+not asked for). THE FLOW: the lane lands the edits -> the parent re-verifies (the zero-pin
+negative case MUST FAIL rc 1; the real FAILED shape rc 1; the SKIP intact; the full gate) ->
+push -> the oracle re-confirm until APPROVED. HARNESS COMPLETINESS (the oracle): NOT YET
+COMPLETE - armed record-only left the invisible-disarm path green; landing E1 completes the
+validation gate for future windows.
+
