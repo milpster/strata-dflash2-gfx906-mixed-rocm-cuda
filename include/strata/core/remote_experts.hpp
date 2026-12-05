@@ -83,6 +83,14 @@ public:
     /// The dispatch's mid-request rule: a tier whose finish failed (or whose begin send failed) is
     /// disabled for the REST of the request.  There is no CPU recompute of the claimed rows - the
     /// failure propagates and fails the request.  Re-armed at the next request's note_request_start().
+    ///
+    /// KEPT although src/ has no caller left (round-1 verdict, correction 4).  Round 1 removed the
+    /// last production caller - proxy_begin and proxy_finish latch `disabled_` themselves on their
+    /// failure paths - so this is now the test seam for the residency lifecycle:
+    /// tests/core/expert_helper_ownership_test.cpp:146 drives STATE 2 (mid-request disable) through
+    /// it and asserts that dispatch stops while proxy_residency_live() stays true.  Deleting it
+    /// would delete that assertion's only way to reach the state without a live helper; the
+    /// alternative (make the test latch by hand) would reach into private state from the test.
     void note_failure() { if (proxy_) disabled_ = true; }
     void note_fallback();   ///< counts one CPU fallback for the DONE line (the client's stat)
     bool helper_usable() const { return proxy_ && healthy_ && !disabled_; }
