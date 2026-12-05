@@ -8,9 +8,23 @@ and flags NEW RECORD / REGRESSION vs it. Deterministic prompts mean legs are
 comparable across arms/windows ONLY when their sha256 matches — mismatches
 are surfaced, never silently compared.
 
+PER-PASS RULE (2026-12-05, harness defect 1 of the s1-vs-s3 ruling). A leg's
+elog byte window can hold more than one serve pass. The FIRST pass is the COLD
+pass: its judge line reads "0 reused", because the leg booted on a fresh cache
+and had to read the whole prompt. Every later pass is WARM. This file used to
+take max() of tok/s over every pass in the window, which paired S1's WARM
+tg200k pass (42.0 tok/s) against S3's COLD one (42.6) and manufactured a
+"+1.43 %" cell that neither arm's same-phase pass supported. It now reports one
+row per pass, names the phase on every row, and compares like phase with like:
+the cold-pass block at the end is the only place two arms sit side by side.
+
 Usage:
-  records.py [dirs ...]            # consolidated table (default: all out/*)
-  records.py --update [dirs ...]   # also refresh records.json + verdicts
+  records.py [dirs ...]                  # per-pass table + cold-pass A/B
+  records.py --update [dirs ...]         # also refresh records.json + verdicts
+  records.py --assert-passes [dirs ...]  # gate: every leg's window must hold
+                                         # exactly the passes its request loop
+                                         # implies; exit 1 (VOID) on mismatch
+
 Comparability note: boot-order/disk-tier state is a known confound (the 80k
 leg measured 56–244 tps across boots of identical config). The table keeps
 per-arm rows so readers see the spread, not just the best.
@@ -29,26 +43,89 @@ JUDGE = re.compile(
     r"(\d+) ms \(([\d.]+) tok/s\), (\d+) generated in (\d+) ms \(([\d.]+) tok/s\)"
 )
 
+# A prefill leg sends ONE request, but the engine replays the finished
+# conversation once inside that same request (measured 2026-12-05: pp8k-A req0
+# wall 51.9 s = pass0 38.0 s + 6.9 s read/gen + pass1 0.3 s + 5.8 s, both passes
+# inside req0's byte range). So its window carries one more pass than it has
+# requests. Every tg leg carries exactly one pass per request. Both land on 2
+# for the s1s3 window's shapes; the arithmetic is derived from the loop, never
+# hardcoded to 2, so a shape with a different request count still checks out.
+PREFILL_ENGINE_REPLAYS = 1
 
-def leg_metrics(rec: dict) -> dict:
-    """Parse judge line(s) from the leg's elog byte range."""
+
+def read_window(rec: dict):
+    """The leg's elog byte slice, NULs stripped, decoded. None if unreadable."""
     elog = Path(rec["elog"])
     if not elog.exists():
-        return {}
+        return None
     with elog.open("rb") as f:
         f.seek(rec["elog_start"])
-        blob = f.read(rec["elog_end"] - rec["elog_start"]).replace(b"\0", b"").decode("utf-8", "replace")
-    out = {}
-    for m in JUDGE.finditer(blob):
+        blob = f.read(rec["elog_end"] - rec["elog_start"])
+    return blob.replace(b"\0", b"").decode("utf-8", "replace")
+
+
+def leg_passes(rec: dict) -> list:
+    """Every serve pass in the leg's elog byte window, in log order, phase-labelled.
+
+    A pass is one judge line. The COLD pass is the first one and it must read
+    "0 reused": the leg booted on a fresh cache, so it had to read the whole
+    prompt. Everything after it is WARM. If the first pass is NOT 0-reused the
+    leg was not cold and its first row says so (phase "NOT-COLD") instead of
+    quietly labelling a warm read as cold.
+
+    "offset" is the character offset of the judge line inside the decoded,
+    NUL-stripped window — enough to point a reader at the line in the elog.
+    """
+    blob = read_window(rec)
+    if blob is None:
+        return []
+    passes = []
+    for i, m in enumerate(JUDGE.finditer(blob)):
         g = m.groups()
-        row = {
-            "prompt_tok": int(g[0]), "reused": int(g[1]), "read": int(g[2]),
+        reused = int(g[1])
+        if i == 0:
+            phase = "cold" if reused == 0 else "NOT-COLD"
+        else:
+            phase = "warm"
+        passes.append({
+            "index": i, "offset": m.start(),
+            "prompt_tok": int(g[0]), "reused": reused, "read": int(g[2]),
             "read_ms": int(g[4]), "read_tps": float(g[5]),
             "gen_tok": int(g[6]), "gen_ms": int(g[7]), "gen_tps": float(g[8]),
+            "phase": phase, "cold": phase == "cold",
+        })
+    return passes
+
+
+def leg_metrics(rec: dict) -> dict:
+    """Judge rows from the leg's elog window, grouped by generation count.
+
+    KEPT FOR CALLERS, NOT FOR SCORING (port_ab_legs.py imports it and reads
+    judge[0] / judge[1] positionally). Output shape is unchanged from before the
+    per-pass rewrite: {f"{gen_tok}gen": [row, ...]}, rows in log order with the
+    original seven fields and no phase label.
+
+    It deliberately does NOT choose a phase. Anything that picks a number to
+    report must use leg_passes()/cold_of(), which label cold vs warm, so a warm
+    pass can never be silently paired with a cold one.
+    """
+    out = {}
+    for p in leg_passes(rec):
+        row = {
+            "prompt_tok": p["prompt_tok"], "reused": p["reused"], "read": p["read"],
+            "read_ms": p["read_ms"], "read_tps": p["read_tps"],
+            "gen_tok": p["gen_tok"], "gen_ms": p["gen_ms"], "gen_tps": p["gen_tps"],
         }
-        key = f"{int(g[6])}gen" if int(g[6]) > 0 else "0gen"
-        out.setdefault(key, []).append(row)
+        out.setdefault(f"{p['gen_tok']}gen", []).append(row)
     return out
+
+
+def cold_of(leg: dict):
+    """The leg's cold pass, or None when the first pass was not a cold read."""
+    for p in leg["passes"]:
+        if p["cold"]:
+            return p
+    return None
 
 
 def load_legs(dirs):
@@ -66,53 +143,153 @@ def load_legs(dirs):
                 continue
             legs.append({
                 "dir": d.name, "arm": rec.get("arm", "?"), "leg": rec["leg"],
+                "kind": rec.get("kind", "?"), "rec": rec,
                 "walls": rec.get("walls", []), "wall_s": rec["wall_s"],
-                "sha": rec.get("sha256", "?")[:12], "judge": leg_metrics(rec),
+                "sha": rec.get("sha256", "?")[:12],
+                "passes": leg_passes(rec),
                 "mem": rec.get("mem") or {},
             })
     return legs
 
 
-def best_judge(judge: dict, key: str, field: str):
-    rows = judge.get(key)
-    if not rows:
-        return None
-    return max(r[field] for r in rows) if field.endswith("tps") else None
+def expected_passes(rec: dict, override=None):
+    """How many serve passes this leg's own request loop accounts for.
+
+    Derived, not assumed: one pass per request, plus the engine's in-request
+    replay on a prefill leg. --expect-passes overrides it for a shape whose
+    loop differs (a future kind that replays twice, say).
+    """
+    if override is not None:
+        return override
+    n = len(rec.get("requests") or [])
+    return n + (PREFILL_ENGINE_REPLAYS if rec.get("kind") == "prefill" else 0)
+
+
+def print_table(legs):
+    print(f"{'leg':<11}{'pass':<5}{'arm':<7}{'prompt_tok':>11}{'reused':>9}"
+          f"{'rd_tps':>9}{'gen_tps':>9}{'wall_s':>8}  {'sha':<13} dir")
+    for lg in sorted(legs, key=lambda x: (x["leg"], x["arm"], 0)):
+        if not lg["passes"]:
+            print(f"{lg['leg']:<11}{'-':<5}{lg['arm']:<7}{'':>11}{'':>9}"
+                  f"{'':>9}{'':>9}{lg['wall_s']:>8.1f}  {lg['sha']:<13} {lg['dir']}"
+                  f"   (no judge line in the elog window)")
+            continue
+        for p in lg["passes"]:
+            print(f"{lg['leg']:<11}{p['index']:<5}{lg['arm']:<7}"
+                  f"{p['prompt_tok']:>11}{p['reused']:>9}"
+                  f"{p['read_tps']:>9.1f}{p['gen_tps']:>9.1f}"
+                  f"{lg['wall_s']:>8.1f}  {lg['sha']:<13} {lg['dir']}")
+
+
+def print_cold_ab(legs):
+    """The only place two arms are compared: cold pass against cold pass.
+
+    Two arms that did not both produce a cold pass are not compared at all.
+    A warm pass is never paired with a cold one — that pairing is the defect
+    this block exists to make impossible.
+    """
+    by_leg = {}
+    for lg in legs:
+        by_leg.setdefault(lg["leg"], []).append(lg)
+    rows = []
+    for leg, group in sorted(by_leg.items()):
+        group = sorted(group, key=lambda x: x["arm"])
+        if len(group) != 2:
+            continue
+        a, b = group
+        ca, cb = cold_of(a), cold_of(b)
+        if ca is None or cb is None:
+            bad = [x["arm"] for x, c in ((a, ca), (b, cb)) if c is None]
+            rows.append(f"{leg:<11}  NOT COMPARED: no cold pass for {', '.join(bad)}")
+            continue
+        drd = (cb["read_tps"] - ca["read_tps"]) / ca["read_tps"] * 100
+        dgn = (cb["gen_tps"] - ca["gen_tps"]) / ca["gen_tps"] * 100
+        rows.append(f"{leg:<11}  cold {a['arm']}: {ca['read_tps']:7.1f} rd / {ca['gen_tps']:6.1f} gen"
+                    f"   cold {b['arm']}: {cb['read_tps']:7.1f} rd / {cb['gen_tps']:6.1f} gen"
+                    f"   d({b['arm']}-{a['arm']}) {drd:+6.2f} % rd {dgn:+6.2f} % gen")
+    if rows:
+        print("\n--- cold-pass A/B (same phase only; warm passes are never paired):")
+        for r in rows:
+            print(" ", r)
+
+
+def assert_passes(legs, override=None) -> int:
+    """Foreign-traffic gate: exactly the passes the request loop accounts for.
+
+    A third pass in a two-request leg means a request this harness did not send
+    arrived on the port inside the leg's byte window (2026-12-05 tg200k-B:
+    prompt 202807 = 202272 reused + 535 read, 180 generated, origin unknown).
+    That contaminates the leg, so the leg is VOID: the extra passes are named
+    and the exit code is 1, which stops the window instead of scoring it.
+    """
+    bad = 0
+    print(f"{'leg':<11}{'arm':<7}{'expected':>9}{'observed':>9}  verdict")
+    for lg in sorted(legs, key=lambda x: (x["leg"], x["arm"])):
+        want = expected_passes(lg["rec"], override)
+        got = len(lg["passes"])
+        if want == got:
+            print(f"{lg['leg']:<11}{lg['arm']:<7}{want:>9}{got:>9}  ok")
+            continue
+        bad += 1
+        print(f"{lg['leg']:<11}{lg['arm']:<7}{want:>9}{got:>9}  VOID: "
+              f"{got - want:+d} pass(es) the driver's loop does not account for")
+        for p in lg["passes"]:
+            print(f"      pass {p['index']} ({p['phase']}): prompt {p['prompt_tok']} tokens"
+                  f" = {p['reused']} reused + {p['read']} read, {p['gen_tok']} generated"
+                  f" ({p['gen_tps']:.1f} tok/s) at window offset {p['offset']}")
+    return 1 if bad else 0
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("-")]
-    update = "--update" in sys.argv
+    argv = sys.argv[1:]
+    update = "--update" in argv
+    gate = "--assert-passes" in argv
+    override = None
+    for i, a in enumerate(argv):
+        if a == "--expect-passes" and i + 1 < len(argv):
+            override = int(argv[i + 1])
+    skip = {"--update", "--assert-passes", "--expect-passes"}
+    args = []
+    for i, a in enumerate(argv):
+        if a in skip:
+            continue
+        if i > 0 and argv[i - 1] == "--expect-passes":
+            continue
+        if not a.startswith("-"):
+            args.append(a)
     dirs = [Path(a) for a in args] or sorted(p for p in OUT_ROOT.iterdir() if p.is_dir())
     legs = load_legs(dirs)
-    old = json.loads(RECORDS.read_text()) if RECORDS.exists() else {}
-    records = dict(old) if update else old
-    verdicts = []
 
-    print(f"{'leg':<22}{'arm':<18}{'wall_s':>8}  {'rd_tps':>7}{'gen_tps':>8}  {'maxRSS':>7}{'minAvail':>9}  sha        dir")
+    if gate:
+        raise SystemExit(assert_passes(legs, override))
+
+    print_table(legs)
+    print_cold_ab(legs)
+
+    if not update:
+        return
+    old = json.loads(RECORDS.read_text()) if RECORDS.exists() else {}
+    records = dict(old)
+    verdicts = []
     for lg in sorted(legs, key=lambda x: (x["leg"], x["wall_s"])):
-        rd = best_judge(lg["judge"], next(iter(lg["judge"]), ""), "read_tps") if lg["judge"] else None
-        rd = max((best_judge(lg["judge"], k, "read_tps") or 0 for k in lg["judge"]), default=None)
-        gen = max((best_judge(lg["judge"], k, "gen_tps") or 0 for k in lg["judge"]), default=None)
+        cold = cold_of(lg)
         mem = lg["mem"]
         rss = mem.get("max_rss_mib")
         avl = mem.get("min_avail_mib")
-        print(f"{lg['leg']:<22}{lg['arm']:<18}{lg['wall_s']:>8.1f}  "
-              f"{(f'{rd:7.1f}' if rd else '      -')}{(f'{gen:8.1f}' if gen else '       -')}  "
-              f"{(f'{rss/1024:6.1f}G' if rss else '      -')}{(f'{avl/1024:7.1f}G' if avl else '        -')}  "
-              f"{lg['sha']:<10} {lg['dir']}")
-
-        if not update:
-            continue
-        for field, agg, better in (("wall_s", "min", "lower"), ("read_tps", "max", "higher"), ("gen_tps", "max", "higher"),
-                                   ("max_rss_mib", "min", "lower"), ("min_avail_mib", "max", "higher")):
-            val = {"wall_s": lg["wall_s"], "read_tps": rd, "gen_tps": gen,
-                   "max_rss_mib": rss, "min_avail_mib": avl}[field]
+        # Leg-level metrics are phase-free and keep their existing keys.
+        # Pass metrics come from the COLD pass only and live in a "cold:" key
+        # namespace, so a legacy max()-across-passes holding is never compared
+        # against a same-phase number: they are different measurements.
+        pairs = [("wall_s", lg["wall_s"], "min", "lower", ""),
+                 ("max_rss_mib", rss, "min", "lower", ""),
+                 ("min_avail_mib", avl, "max", "higher", "")]
+        if cold is not None:
+            pairs += [("read_tps", cold["read_tps"], "max", "higher", "cold:"),
+                      ("gen_tps", cold["gen_tps"], "max", "higher", "cold:")]
+        for field, val, agg, better, ns in pairs:
             if val is None:
                 continue
-            # records are sha-guarded classes: same leg name with a different
-            # prompt sha is a different measurement class, never compared
-            key = f"{lg['leg']}[{lg['sha']}]:{field}"
+            key = f"{lg['leg']}[{lg['sha']}]:{ns}{field}"
             cur = records.get(key)
             if not cur:
                 records[key] = {"value": val, "arm": lg["arm"], "dir": lg["dir"], "sha": lg["sha"]}
@@ -124,13 +301,12 @@ def main():
                     verdicts.append(f"NEW RECORD {key}: {cur['value']:.1f} ({cur['arm']}/{cur['dir']}) -> {val:.1f} ({lg['arm']}/{lg['dir']})")
                     records[key] = {"value": val, "arm": lg["arm"], "dir": lg["dir"], "sha": lg["sha"]}
                 elif better == "lower" and val > cur["value"] * 1.15:
-                    verdicts.append(f"REGRESSION {key}: best {cur['value']:.1f} ({cur['arm']}/{lg['dir']}), this {val:.1f} ({lg['arm']})")
+                    verdicts.append(f"REGRESSION {key}: best {cur['value']:.1f} ({cur['arm']}/{cur['dir']}), this {val:.1f} ({lg['arm']})")
 
-    if update:
-        RECORDS.write_text(json.dumps(records, indent=1, sort_keys=True))
-        print("\n--- verdicts (3% guard band, sha-guarded):")
-        for v in verdicts or ["(none this run — holdings unchanged)"]:
-            print(" ", v)
+    RECORDS.write_text(json.dumps(records, indent=1, sort_keys=True))
+    print("\n--- verdicts (3% guard band, sha-guarded, pass metrics on the COLD pass):")
+    for v in verdicts or ["(none this run — holdings unchanged)"]:
+        print(" ", v)
 
 
 if __name__ == "__main__":
