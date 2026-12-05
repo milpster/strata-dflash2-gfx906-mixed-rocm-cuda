@@ -51,6 +51,19 @@ constexpr int64_t kLayers = 48, kExperts = 512, kH = 2560, kFF = 640;   // the p
 // residency is live; skip it only when a proxy's channel closed.
 bool gate_consults(const RemoteExperts& t) { return !t.is_proxy() || t.proxy_residency_live(); }
 
+// THE REFUSAL LAW (operator ruling 2026-12-05, src/core/remote_experts.cpp): an ACTIVE helper that
+// is not answering REFUSES the window BY NAME - "nothing should ever fall back to cpu if the helper
+// doesnt answer. the helper is an integral part and cannot just fail without all of the engine
+// failing."  There is no CPU fallback any more, so begin() fails instead of claiming zero rows.
+// Two arms, one law: the tier refuses by name because it is already latched/down (the gate below
+// helper_usable(), src/core/remote_experts.cpp:569), OR the send itself meets the dead channel
+// ("begin send failed", :659) - the latter is how a peer that died unnoticed is first discovered.
+constexpr const char* kRefusalMarker = "the helper tier is configured but not answering";
+constexpr const char* kSendRefusalMarker = "expert-helper: begin send failed:";
+bool refuses_by_name(const std::string& err) {
+    return err.find(kRefusalMarker) != std::string::npos || err.find(kSendRefusalMarker) != std::string::npos;
+}
+
 /// THE FAKE HELPER: bind the path, accept the engine, answer kHello with kHelloAck and kFill with
 /// kFillReport (`filled` pairs).  It answers NOTHING after the fill: the first kBegin is read and
 /// met with SILENCE (the channel closes on it) - the window's REQUEST goes out, its REPLY meets
@@ -151,8 +164,10 @@ void run_registered_lifecycle() {
     std::vector<int32_t> claims;
     std::vector<float> x((size_t) kH, 0.0f);
     int32_t ids[10] = { 10, 1, 2, 4, 1, 2, 4, 1, 2, 4 };   // entry 0 routes to helper-owned (3,10)
+    err.clear();
     bool ok = t.begin(3, x.data(), ids, 1, 10, nullptr, nullptr, err, claims);
-    check(ok && claims.empty(), "STATE 2: the disabled tier claims ZERO rows (dispatch off, residency on)");
+    check(!ok && claims.empty() && refuses_by_name(err),
+          "STATE 2: the disabled tier REFUSES by name (no CPU fallback), and claims nothing");
 
     // STATE 3: the request boundary re-arms dispatch.  Residency was never dropped in between.
     const bool rearmed = t.note_request_start();
@@ -231,8 +246,9 @@ void run_empty_fill() {
 //
 //   (D) the PROMPT channel dies mid-run: the prompt tier refuses by name and re-arms on the primary
 //       channel at the next request, and the window tier serves every window in between;
-//   (E) the WINDOW channel dies: the window tier claims zero rows and the promotion gate stops
-//       consulting it (residency released), while the prompt tier keeps serving on its own channel.
+//   (E) the WINDOW channel dies: the window tier REFUSES every window BY NAME (there is no CPU
+//       fallback), and the promotion gate stops consulting it (residency released), while the prompt
+//       tier keeps serving on its own channel.
 constexpr int32_t kFillPairs[3][2] = { { 3, 10 }, { 7, 20 }, { 41, 5 } };
 constexpr int64_t kFillN = 3;
 
@@ -361,18 +377,23 @@ constexpr int64_t kWinLayer = 3;
 float x_win[kWinTok * kH];
 float out_win[kWinTok * 10 * kH];
 
+/// One window on the tier.  expect_rows true: the tier TAKES the window and answers kWinClaims rows.
+/// expect_rows false: the tier is configured but NOT answering, so it must REFUSE the window by name
+/// (the refusal law above) - begin fails, names the reason and claims nothing; nothing reaches finish.
 bool serve_window(RemoteExperts& t, std::string& err, bool expect_rows = true) {
     std::vector<int32_t> claims;
     std::vector<int32_t> primary((size_t) kLayers * kExperts, -1);   // no primary residency anywhere
     for (int64_t i = 0; i < kWinTok * kH; ++i) x_win[i] = (float) (i % 97) * 0.5f;
-    if (!t.begin(kWinLayer, x_win, win_ids, kWinTok, 10, nullptr, primary.data(), err, claims)) return false;
-    // The tier's own rule: an unusable tier claims ZERO rows and SUCCEEDS (the dispatch's plan keeps
-    // the entries CPU-served), so the dead-channel arm asserts the EMPTY claim list, not rows.
-    if (expect_rows && (int64_t) claims.size() != kWinClaims) return false;
-    if (!expect_rows && !claims.empty()) return false;
+    err.clear();
+    const bool began = t.begin(kWinLayer, x_win, win_ids, kWinTok, 10, nullptr, primary.data(), err, claims);
+    if (!expect_rows) {
+        // The refusal arm: refused BY NAME, and the claim list stays empty (the tier took nothing).
+        return !began && claims.empty() && refuses_by_name(err);
+    }
+    if (!began) return false;
+    if ((int64_t) claims.size() != kWinClaims) return false;
     for (int64_t i = 0; i < kWinTok * 10 * kH; ++i) out_win[i] = -1.0f;
     if (!t.finish(out_win, err)) return false;
-    if (!expect_rows) return true;
     for (int64_t i = 0; i < kWinClaims; ++i)
         if (out_win[(size_t) i * kH + 3] != (float) (i * 7 + 3) * 0.25f) return false;
     return true;
@@ -505,9 +526,9 @@ void run_window_channel_dies() {
     int32_t r2 = -1;
     check(serve_prompt(t, 4000, r2) == expert_helper::kOk && r2 == 4 && pB == 2,
           "the prompt tier keeps serving on its own channel, request after request");
-    // The window tier's own rule: an unusable tier claims ZERO rows and SUCCEEDS (the CPU computes
-    // them), and its residency is released - the promotion gate must stop consulting it.
-    check(serve_window(t, err, false), "window tier: a dead channel claims zero rows and the window stays served locally");
+    // The refusal law (ruling 2026-12-05): a dead window channel REFUSES the window BY NAME - the
+    // window is never handed to the CPU - and its residency is released, so the gate stops consulting it.
+    check(serve_window(t, err, false), "window tier: a dead channel REFUSES the window by name (no CPU fallback)");
     check(!t.helper_usable(), "the window tier latched - and only the window tier");
     check(!t.proxy_residency_live(), "the gate stops consulting the dead window channel (residency released)");
     check(t.prompt_usable(), "the prompt tier is STILL usable after the window channel closed");
