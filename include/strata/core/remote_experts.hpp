@@ -126,6 +126,9 @@ public:
 
     /// `kind` is the primary verifier's classification (-1 = CPU candidate),
     /// or null on the one-token path. Entries already served on CUDA0 are excluded.
+    /// A PROXY tier REFUSES this overload by name (false with err set): a proxy begin's contract
+    /// is its claim list, and this form cannot carry one - use the form below.  In-process tiers
+    /// answer as before.
     bool begin(int64_t layer, const float* x, const int32_t* ids, int64_t n_tok,
                int64_t k, const int32_t* kind, const int32_t* primary_res,
                std::string& err);

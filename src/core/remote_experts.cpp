@@ -776,9 +776,14 @@ bool RemoteExperts::begin(int64_t layer, const float* x, const int32_t* ids, int
 bool RemoteExperts::begin(int64_t layer, const float* x, const int32_t* ids, int64_t n_tok,
                           int64_t k, const int32_t* kind, const int32_t* primary_res,
                           std::string& err) {
-    if (proxy_) {   // no claim list: legacy overload, no production caller - the CPU serves the window
-        tls_proxy_claims().clear();
-        return true;
+    if (proxy_) {
+        // The proxy's window claims are the whole contract of a proxy begin: the dispatch recomputes
+        // exactly the claimed rows if the helper's finish fails, and a begin that reported success
+        // with no claim list would hand the caller a window nothing is accountable for.  There is no
+        // production caller of this overload on a proxy (the 8-argument form above is the one the
+        // dispatch uses), so it refuses by name instead of pretending to succeed.
+        err = "expert-helper: the no-claim-list begin has no meaning for a proxy tier";
+        return false;
     }
     // cumulative host time in here (staging and launches), reported per request by the driver
     struct Timer { double& acc; std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
