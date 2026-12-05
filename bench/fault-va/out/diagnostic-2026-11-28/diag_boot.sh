@@ -167,17 +167,56 @@ say "engine_pid=$EPID helper_pid=$HPID engine sha256=$GOT"
 PIN_HELPER_SHA=$(sha256sum "$HELPER_BIN" | cut -d' ' -f1)
 LIVE_HELPER_SHA=$(sha256sum "/proc/$HPID/exe" 2>/dev/null | cut -d' ' -f1)
 say "helper identity check: pin sha $PIN_HELPER_SHA vs live sha ${LIVE_HELPER_SHA:-<unreadable>}"
-{ echo "=== $KEY identity $(date -Is) ==="
+# KNOB PROOF (defect fix 2026-12-05 - this is the THIRD occurrence of the same bug; the 12-02
+# addendum recorded the first). Two ways the old loop lied:
+#   * BOOTENV empty -> "for kv in "${BOOTENV[@]:-}"" ran ONCE with an empty token, so it grepped
+#     '^=' and printed "  : ABSENT". A vacuous ABSENT reads as a FAILED proof when in truth NO
+#     knob was requested. An empty list must say so in words.
+#   * a knob that WAS requested but is missing from /proc/<pid>/environ printed a bare "ABSENT"
+#     buried in a log file, and the boot carried on as if the arm's env had been proven. A
+#     requested knob is a claim the boot makes; when the engine does not hold it the claim is
+#     false, so the boot must fail loudly instead of leaving a quiet note.
+# The proof is a function of (the requested list, an environ file) so it can be exercised on a
+# fixture without a GPU: tests/test_diag_boot_knob_proof_cpu.py extracts this very function out
+# of this file and runs it. Return 0 = every requested knob proven or none requested; 1 = a
+# requested knob is absent.
+knob_proof() {  # knob_proof ENVIRON_PATH [K=V ...] -> prints proof lines, returns 1 on a miss
+  local envpath=$1; shift
+  local kv k line rc=0
+  if (( $# == 0 )); then
+    echo "  (no knobs requested: the boot argv carried no K=V tokens, so there is nothing to prove here - this is NOT a failed proof)"
+    return 0
+  fi
+  for kv in "$@"; do
+    k="${kv%%=*}"
+    if line=$(tr '\0' '\n' < "$envpath" 2>/dev/null | grep -a -m1 "^$k="); then
+      echo "  $k: $line"
+    else
+      echo "  $k: ABSENT - REQUESTED KNOB IS MISSING FROM THE ENGINE ENVIRONMENT (FAIL, not a proof)"
+      echo "  $k: was requested as '$kv' on this boot's argv; the engine is running without it"
+      rc=1
+    fi
+  done
+  return "$rc"
+}
+knob_fail=0
+{
+  echo "=== $KEY identity $(date -Is) ==="
   echo "gen: $(jq -r .generation $S) state: $(jq -r .state $S)"
   echo "engine exe: $(readlink -f "/proc/$EPID/exe") sha256: $GOT (want $WANT)"
   echo "helper exe: $(readlink -f "/proc/$HPID/exe" 2>/dev/null) sha256: ${LIVE_HELPER_SHA:-<unreadable>}"
   echo "helper identity check: pin sha $PIN_HELPER_SHA vs live sha ${LIVE_HELPER_SHA:-<unreadable>}"
   echo "helper log: $HLOG"
   echo "--- knob proof from /proc/$EPID/environ ---"
-  for kv in "${BOOTENV[@]:-}"; do k="${kv%%=*}"; echo "  $k: $(tr '\0' '\n' < "/proc/$EPID/environ" | grep -a -m1 "^$k=" || echo ABSENT)"; done
+  knob_proof "/proc/$EPID/environ" "${BOOTENV[@]}" || knob_fail=1
   echo "--- helper fill lines ---"
   tr -d '\0' < "$HLOG" | grep -aE 'fill preflight|filled [0-9]+ slots|fill stopped' | tail -3
-} | tee "$W/logs/$KEY-identity.txt"
+} > "$W/logs/$KEY-identity.txt" 2>&1
+cat "$W/logs/$KEY-identity.txt"
+if (( knob_fail != 0 )); then
+  say "REFUSING: a knob requested on this boot's argv is absent from /proc/$EPID/environ; the identity proof FAILED (see $W/logs/$KEY-identity.txt). The engine is left running for the caller; exit 1 so the arm cannot be scored as if its env had been proven."
+  exit 1
+fi
 # The pair was asserted against the pin after the boot too (see PAIR RULE above): an unreadable
 # or different helper sha means the engine ran a helper $BIN did not ship - the LIVE PROD one -
 # and this arm's records describe a pair nobody pinned. The engine is left running for the
