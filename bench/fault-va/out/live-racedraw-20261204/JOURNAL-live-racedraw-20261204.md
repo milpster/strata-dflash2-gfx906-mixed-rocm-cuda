@@ -2564,10 +2564,622 @@ are per-arm over the 4 sends and are unaffected; the script must be fixed before
   without PORT_* env REFUSES; arm A with no live trial boot REFUSES (stale trial pids dead);
   prod untouched, health 200 after.
 - THE MERGE LANE STATE: the fixer merge round died on a malformed model stream event mid-merge
-  (10:33) - the worktree on port-0220 @ db5bc3ab10 had 780 index entries staged (540 M + 230 A)
-  with 10 UU conflicts and NO commit. Resumed through the SAME session (10:35); the parent
-  verified the worktree state from outside before the resume.
+  (10:33) - the worktree on port-0218-wt on port-0220 @ db5bc3ab10 had 780 index entries staged
+  (540 M + 230 A) with 10 UU conflicts and NO commit. Resumed through the SAME session (10:35);
+  the parent verified the worktree state from outside before the resume.
 - In parallel: the WS0 lane (baseline + freeze) went to oracle review before WS2's gates are
   judged against it.
+- THE WS2 VALIDATION-LADDER TOOLING INVENTORY (the parent's items 2-7, verified on disk):
+  - item 2 (boot+READY+smoke): diag_boot.sh (trial sockets, PAIR RULE, sha guards, health 200)
+    + diag_stop.sh, same as every window this session.
+  - item 3 (DFlash2 acceptance): the elog evidence pattern is the per-request summary line
+    "drafts accepted N of M, 6 checkpoints" - e.g. tg120k-A fresh 328/493 (66.5%) + warm
+    326/499 (65.3%), tg200k-A fresh 335/477 (70.2%) + warm 412/540 (76.3%). The port boot's
+    acceptance must land in the same band; a collapsed or absent line = a failed drafter.
+  - item 4 (device-free suites): tools-port/lane-tests.sh PAIR=lane 47/47 (5 exit-77 device
+    skips) + the default pair 43/43 (2 skips) - PORT-NOTES records both.
+  - item 5 (server tests 94/6): the ported tree's terminal/serve/test_server.py +
+    test_gpu_roles_server.py + test_server_script_mode.py; PORT-NOTES:258 - "94 passed,
+    6 failed; the same 6 fail on clean upstream", so the port adds no failure.
+  - item 6 (quality KL): tools/quant_quality.py (main checkout; NOT in the 0218 worktree -
+    the port tree carries upstream tools/, check the rename after the merge lands): ids/run/
+    compare - REF = a Q8_0 run, KL(REF||RUN) per segment, gate = 0.00000 where bitwise,
+    intent-to-differ documented for own-MMQ.
+  - item 7 (two-arm A/B): run-ws2-port-ab-window.sh (committed b1358668c1) - arm A the
+    champion pin, arm B the PORT-0220 pair via PORT_BIN/PORT_SHA/PORT_HELPER_SHA, gates =
+    the WS0 variance floor + the plan's promote rule.
+  - PLUS the known elog-read lesson: elogs contain null bytes, always tr -d '\0'.
+- LADDER ITEM 6 RESOLVED (11:06): the merged port tree carries the quality SET at
+  terminal/data/quant_quality/v1/ (same five texts + set.ids.json) but NOT the tool - the
+  tool runs from the MAIN checkout (tools/quant_quality.py; the engine comes from --config's
+  exe field, so a main-checkout invocation drives the PORT binary cleanly). REF = a Q8_0 run
+  of the same set; no prior REF exists on this box for this model (the 2026-09-27-esp run is
+  a different lane/model), so the ladder's item 6 needs BOTH runs fresh: REF (Q8_0) + RUN
+  (the port engine), compared with quant_quality.py compare.
+  VERIFIED: set.ids.json is byte-identical across the main checkout and the merged tree
+  (sha256 414634dda432... on both sides) - the positions score comparably.
+  CORRECTED (11:18): the REF for the PORT quality gate is the CHAMPION ENGINE (6e2b48f4)
+  quant_quality run, not a Q8_0 model - the plan's wording is "quality gate vs v0.2.20
+  reference: KL 0.00000 where bitwise; document intent-to-differ for own-MMQ", i.e. wherever
+  the port's kernels are unchanged from the champion's, outputs must match bitwise. The
+  PLE-Q8_0.gguf on disk is only the champion config's --ple-gguf PART, not a standalone REF
+  model; the earlier note ("REF = a Q8_0 run") conflated the yardstick's original quant use
+  (docs/NVFP4.md: "against Unsloth's Q8_0") with the port gate. Item 6 therefore needs BOTH
+  quality boots fresh with NO new model input: REF (the champion engine) + RUN (the port
+  engine), identical configs except exe, compared with quant_quality.py compare.
+  THE REF CONFIG IS ASSEMBLED + VALIDATED (11:20): bench/ab-v0210/rpcprof/out/
+  ws2-quality-20261205/quality-ref-champion.json - the champion exe + the model cluster
+  (--gpu 0,1 + the IQ3_XXS-UD pack/native/dense/PLE-Q8_0 paths + --expert-profile) + the
+  champion env + lib_dirs verbatim, NO helper/dflash/conversation-cache args (the tool's
+  FIXED knobs own those). Validated by importing the tool and running engine_args() on it
+  (no engine booted): exe leads, --serve/--short-read/--kv present, 38 args, ZERO
+  helper/dflash/cache args. The RUN config = the same file with exe swapped to the port
+  build (assembled at ladder time, when the fixer reports the build path).
+- WS1 RECON (11:10, read-only via git show on 8acce7a252 - the lane dispatches after WS2's
+  gates): the merged tree carries ALL the WS1 targets (terminal/serve/web, expert_heat.py,
+  telemetry.py, prometheus.py, index.html; i18n.js already carries the RTL/he handling
+  #6060). Our tree has serve/web (i18n.js + locales de/en/es/fr/ja, no he.json) and
+  telemetry.py + prometheus.py but NO expert_heat.py. The fork's only web delta to re-apply
+  is the KaTeX macro alias (\Game -> \Hostapp); the exact line is a WS1-time lookup (the
+  simple grep found only the vendored katex.min.js, so the alias lives in a patch/hook).
+  CORRECTED (11:30, math-adapter.js read in full): our web tree carries NO such alias -
+  the renderer (serve/web/math-adapter.js, PR #2974) renders with macros: {} and defines
+  zero custom macros; no \Game and no \Hostapp anywhere outside the vendored bundle. The
+  plan's 'the fork's only web delta: the KaTeX macro alias' claim is STALE for this tree.
+  WS1b's re-apply step is therefore EMPTY as specified; the actual fork-vs-upstream web
+  delta will be measured by diff at WS1 dispatch time (plan line: 'take upstream
+  terminal/serve/web wholesale, then re-apply the fork's only web delta'). Flag to the
+  operator in the final report: the plan's WS1 row needs this correction.
+  he.json itself is ABSENT from the merged tree path I probed - WS1 must take it from the
+  upstream tag, not the port merge, or it is part of the web take's own layout.
+- THE A/B ANALYSIS STEP (11:15, committed on the working branch): bench/ab-v0210/rpcprof/
+  compare-ws2-port-ab.py - the WS0 extractor's elog regexes extended with the drafts-accepted
+  groups; per-shape CHAMP-A vs PORT-B cold-pass table judged against the WS0 floor (dPP >=
+  -1.1%, dTG >= -0.6%, the plan's promote rule: neither axis more than the floor BELOW
+  baseline); the DFlash2 acceptance check (a missing or < 20% acceptance line FAILS the boot);
+  cross-arm reply shas REPORTED not gated (the quality gate arbitrates port divergence);
+  the per-leg memory block beside speed. Parse-tested against the WS0 window's real 8-leg
+  data before commit: all legs, acceptance pairs (e.g. tg120k 328/493 cold, 326/499 cached)
+  and the gate table render correctly.
+- LADDER ITEM 6, THE REF INPUT (11:14): the Q8_0 model IS on disk -
+  /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf (51.9 GB, single file) - so the REF run is
+  runnable on this box. The tool needs a serve config with exe + args; the quality run's
+  fixed knobs (CPU experts, no drafts, FP16 KV, --short-read, STRATA_LOGPOS=64) are the
+  tool's own; a minimal REF config (Q8_0 pack, one VRAM slot, --expert-profile) is a
+  ladder-time assembly from the champion config's shape. BOTH quality boots (REF + the port
+  RUN) run in the validation window, prod-down, :8009 - same as every window this session.
+- THE MERGE COMMIT LANDED (11:03 verification): round 2 of the fixer lane died on the SAME
+  malformed-stream error, but only AFTER committing 8acce7a252 ("[Engine] merge upstream
+  v0.2.20 (a34979fc94) into the port-0220 line") on db5bc3ab10 - tree clean, 0 UU, the 10
+  conflicts resolved. The session recovered through the same child each time (two deaths,
+  two recoveries, zero lost work). The parent pushed port-0220 to the fork right after
+  (protects the 780-file resolved merge from infra churn). Remaining in the lane: the three
+  call-site fixes, the DSV41 drop, the gemm-guard verify, the DFlash2 ON/OFF build + the
+  helper, PORT-NOTES.
+- A THIRD stream death (11:22) + a third same-child recovery, again zero lost work: round 3
+  had landed 2b6bd2f9f7 ("[Docs] PORT-NOTES: the v0.2.20 rename's three call-sites, and the
+  launcher edit the parent should make") on top of the merge before dying. Pushed by the
+  parent (port-0220 now at 2b6bd2f9f7). Round 4 resumed with the remaining items (the
+  call-site code if uncommitted, the DSV41 drop, the gemm-guard verdict, the DFlash2 ON/OFF
+  build + the helper in a NEW build dir - build-lane is the OLD 0.2.18 one, never clobbered).
+- THE CALL-SITE RESOLUTION (2b6bd2f9f7's PORT-NOTES, read by the parent 11:26): NO launcher
+  edit is needed today. Static root (server.py:67 + ROOT/serve/web) resolves correctly after
+  the rename; the build/config scripts all follow it; the prod launcher's lines 82/142
+  point at run/port0218-server, a 0.2.18-layout PINNED COPY, and are correct while that pin
+  is in place. The exact two-line edit (serve/server.py -> terminal/serve/server.py on lines
+  82+142) applies only when WORK is re-pointed at a v0.2.20 tree; a guarded variant covers
+  both layouts. The A/B harness never reads WORK (diag_boot + PORT_BIN), and line 146's
+  pair_supervisor.py already reads from the main checkout's tools/ (the port tree does not
+  carry tools/mixed_gpu/).
+- THE ORACLE WS0 RULING RECEIVED + APPLIED (11:38, commit on the working branch):
+  APPROVED-WITH-CHANGES. THE NUMBERS STAND (all 16 re-derived exactly; 8/8 cold + boot
+  gates, 6/6 shas, memory exact). THE EXPLANATIONS DID NOT: B1 the rollback-test 'one real
+  completion answered' was FALSE (done: 4 tokens, finish_reason=length, no answer text -
+  fixed in CHAMPION.md); B2 the SI_SECRET redaction claim was FACTUALLY INVERTED (no
+  redaction in the elog; both v1 TG fresh passes were dirty - 65,536 AND 114,688 reused);
+  B3 'temp 0' misdescribed the regime (thinking ran: level high, budget 60000, capped
+  256/512 + 512/1024, finish_reason=length on pp8k - a pinned-regime baseline, not prod's);
+  B4 two undisclosed boot loops (the 19-boot relative-path respawn loop 08:30-08:39, the
+  15-boot v0215 crash loop 08:50-09:06). R1-R10 applied: the floor is an OBSERVED MAX on
+  n=1 pair per shape, NOT a bound; the boots were SEQUENTIAL (A first every shape - arm and
+  time confounded); per-shape maxima pp8k 1.10 / pp80k 0.22 / tg120k 0.22 / tg200k 0.08;
+  the cwd confound (v0215's server, b6463e7b, not prod's cbc17be7 - the ENGINE PIN was
+  measured); the 12-02 s1 reference ran a DIFFERENT engine (3efc369b) with zero thinking
+  markers (+3.8% PP = engine + day; TG 42.8 -> 37.4 is regime, not regression - 42.8 is not
+  a target); records/ EMPTY (reply text never archived); analyze_passes.py v1-only;
+  fork/port-0218 pushed (R8).
+  WS2 CONSEQUENCES ADOPTED: the A/B uses ALTERNATING boot order (A,B,B,A) and re-runs any
+  cell landing inside 1.5x its own floor; the regime disclosure carries into every report.
+  THE §4 GUARD FINDING (the hard pre-build condition): the port-0218/0220 tree does NOT
+  carry the champion's ptr_guard_in_pool pool-staging fault fix (champion: expert_cache.cpp
+  x4, ptr_guard.cpp x1, generate.cpp x4; port tree: 0 files, nib::guard_raw without the pool
+  test) - an A/B of champion vs port would compare a fault-fixed engine against a
+  fault-prone one. THE WRITTEN DECISION (autonomy mandate, the keep-set rule already
+  demanded it): option (b) - the guard hunks are RE-APPLIED to the port tree from the
+  champion lineage and the resulting PORT_SHA recorded before the window; the A/B then
+  compares like-for-like. The fixer's round-5 brief carries this as the FIRST item.
+- RUNG 4 CLOSED (15:03, fixer round 7 verified + pushed 66627394ca): only 6 of the 20
+  serve failures were PORT REGRESSIONS (both #6621 check_model fakes; fixed in da9dfa8681;
+  parent spot-check 20/20); 14 inherited (identical failures on the db5bc3ab10 baseline;
+  dflash drafting.suggest mock x6 + ds_parallel rid= fake x7 + telemetry_adl box-dependent
+  x1). The same-command tables: merged 14 failed / 2161 passed vs baseline 55 failed (incl.
+  17 DSV41 SUBFAILEDs the merge removed) / 2157 passed - a STRICT SUBSET, zero regressions,
+  24 baseline ids fixed. The 94/6 record UNREPRODUCIBLE (2218 collected at its own commit) -
+  now marked unverified in PORT-NOTES; the build-dir hazard + three unverified counters
+  recorded; 434 defended. No server runtime change. THE ADOPTION LADDER IS NOW FULLY
+  PARKED WITH RUNGS 0/1/2/3/4 CLOSED GREEN ON the fixed pin ee39d518; rungs 5-6 + WS1 + WS7
+  remain parked for the operator.
+- THE P2/P3/P4/P8 WORK PACKAGES MAPPED (the recon ses_db906be1fffezC45ucSIm5QuRe, 17:0x, read-
+  only): NO castagna checkout exists on this box - the plan briefs are the only spec. P2 =
+  first MEASURE the existing IL small-batch path on gfx906 (its arch table has no key 90, so
+  it never runs here; the i-quant bitwise guard iq_multi_parity is already built); P3 = the
+  smallest seam (layer.cpp:417-421, the router parity test exists, exact-integer, DPP is
+  native to this arch); P4 = a RETUNE of the already-shipped GCN MMQ tile table (upstream
+  c8edceb06/PR27841; the plan's named guard is NOT built on gfx906 - a new one is needed);
+  P8 = BLOCKED on three missing preconditions (the persistent kernel refuses wave64 - it
+  has never run on these cards; the abort-path test does not force an abort; no progress-
+  asserting soak probe exists). Order P2->P3->P4->P8. All default OFF + one STRATA_* gate each
+  (all 8 names collision-free). Implementation = follow-up rounds on the fixer lane after
+  the pipe-defect fix lands.
+- THE PIPE-DEFECT FIX ROUND 1 COMPLETE + PARENT-VERIFIED + PUSHED (18:15; 53dbd99, 2ad4962,
+  bc76fd3a86 on helper-ipc-diet): THE NO-FALLBACK LAW IS IN - 17 silent-CPU-fallback sites
+  converted to hard failure through the existing error propagation, the 88-line CPU-recompute
+  arm deleted, helper-off runs byte-identical (hp_expected/prompt_capable gating spot-checked);
+  binary 70e2045460532e31 (guard strings x5, ldd trio exact). ROOT CAUSE (the fixer's,
+  evidence-confirmed): NONDETERMINISTIC CLAIM SELECTION, not a data race (the D2H-race
+  hypothesis REFUTED with code proof - the consume barrier orders the download before the
+  overwrite), not a fallback (zero warnings, byte-identical fill). The arms disagreed about
+  which rows the helper HELD: host_res is read by the PIPE worker while generate's refill
+  paths rewrite it, + attach timing decides which layers claim. First divergence: claim line
+  174, chunk 6 layer 23, 255 vs 256 rows. ROUND 2 DISPATCHED (same child): the determinism
+  fix (freeze the residency snapshot / single-writer discipline / a decided attach window -
+  claim selection a pure function of input + state at a defined point; content byte-identical
+  cross-arm and cross-repeat; the SYNC path unchanged). THE ORACLE REVIEW OF ROUND 1
+  DISPATCHED (remote; prod occupied by the verdict review). The pipe re-measure (the first
+  fair speed test) queues behind both.
+- THE VERDICT REVIEW LANDED (the prod oracle, 18:4x): the s1s3 verdict STANDS and is now BETTER
+  SUPPORTED - zero adoptable speedups from the s3 PIPE lever. The record corrected + pushed
+  (fc3cbc0f7b): (1) CONTAMINATION - tg200k-B carried a THIRD serve pass (prompt 202807 =
+  202272 reused + 535 read, 180 gen) not producible by the driver, origin unknown (a local
+  process on :8009); the ARM-EFFECT attribution is RETRACTED (attribution OPEN; temp-0
+  regime so the sha-mismatch rule applies - investigate, never accept); (2) the tg200k TG
+  cell is VOID (records.py max() paired S1's warm vs S3's cold pass); (3) the 12-02 baseline
+  misquote fixed (+10.4%, not +8.2%); (4) the /proc knob-proof line is a known no-op -
+  bootcfg-on-disk is the proof; (5) a mandatory tg200k pair re-run is owed, fired with the
+  pp8k + tg120k pairs, the foreign-traffic gate, texts-dir and the disk-floor check - it
+  folds into the pipe re-measure window. The harness gates for that window dispatched to
+  a fresh fixer lane (records.py pass labeling + no max-across-passes, the diag_boot
+  BOOTENV guard, the driver's serve-pass-count gate). Prod re-occupied per the standing
+  rule (the corrected-record verification on the local model).
+- THE ROUND-1 ORACLE REVIEW LANDED (remote, 18:5x): APPROVED - the no-fallback code is
+  correct (all 17 conversions re-derived from the diff, the 88-line CPU arm PROVEN
+  unreachable, no new hard-fail reachable in a no-helper run, the D2H refutation sound,
+  sha/ldd/guards independently re-verified, no scope creep). Round 1 NOT final until 5
+  corrections land (routed to the round-2 fixer, joining its run): (1) a LIVE silent-
+  fallback hole - set_prompt_helper's buffer-map soft-decline (prefill.cpp ~:2806-2812)
+  must be fatal; (2) the 7-arg begin proxy return-true (remote_experts.cpp ~:779) - the
+  exact forbidden pattern; (3) 8 stale fallback-doc lines; (4) note_failure() dead code;
+  (5) dflash_head_bf16_test's cause UNVERIFIED - reproduce on clean 6ca510b9f2 before
+  recording pre-existing. ROUND-2 DESIGN RULINGS: freeze host_res AND hp_stable
+  (blob_stable) TOGETHER (both live inputs to selection); NO mutex (not a race -
+  in_prompt_read quiesces the adapt thread; a lock would look deterministic and still
+  diverge); the attach window explains only early chunks - unconditional hello wait;
+  INSTRUMENT per-layer cand bits before fixing (STRATA_PREFILL_CLAIM_TRACE); add a
+  drain-on-error guard for the publish-to-consume window (pre-existing, not round 1's).
+- THE HARNESS GATES COMPLETE + PARENT-VERIFIED + PUSHED (18:43; d40ba68, c692548, 2706685,
+  7b7a9cb97b on fixer/castagna-p1-p5-20261202): records.py now emits per-pass cold/warm rows
+  and takes NO max() across passes (the cross-phase +1.43% artifact is structurally
+  impossible; --assert-passes gates each leg record the instant it is written); the diag_boot
+  knob proof FAILS LOUD on a requested-but-absent knob (empty BOOTENV says so, not a vacuous
+  ABSENT); the window driver carries the FOREIGN-TRAFFIC pass-count gate (parent-verified:
+  it fires on the tg200k-B third pass - exit 1, the leg VOID, all 3 passes named, evidence
+  kept - and passes the 7 clean legs), --texts-dir per leg, and a 16384 MiB pre-boot disk
+  floor. PARENT NOTE: a first verification pass reported the window artifacts missing - that
+  was MY path typo (s1s3-ab-2026-12-05 vs s1s3-ab-20261205); the raw evidence is INTACT and
+  the gate reproduces exactly on it. MATERIAL FLAG for the re-run window: /home holds only
+  7.9 GiB free vs the 16 GiB floor - the window will refuse to boot until the operator
+  frees space or sets WINDOW_DISK_FLOOR_MIB (the engine needs 6781+4096).
+- THE DISK BLOCK CLEARED (18:47, parent): the re-run windows' precondition resolved without an
+  operator call - the regenerable uv package cache (/home/srcds/.cache/uv, download/build
+  artifacts only, re-downloadable, never evidence, never operator data) pruned (42.0 GiB)
+  then cleared; /home went 7.9 GiB -> 28.4 GiB free, above the 16384 MiB window floor. Side
+  benefit: the 100%-full /home (the class behind the contaminated leg's idle-save
+  free-space refusal at 8100 MiB) is no longer a live hazard for any window or prod.
+- THE CORRECTED-RECORD VERIFICATION PASSED ON PROD (ses_db8be4de0, 19:0x): all 9 oracle
+  corrections PRESENT and faithful in journal/s1s3-ab-2026-12-05.md (fc3cbc0f7b), all 5
+  spot-checks PASS against the raw artifacts (the tg200k-B third pass at raw byte 61351
+  with exact numbers, 7 other legs 2 passes, the result-table shas, the tg200k walls/PP/TG
+  phases, the alternating leg order) - nothing in the record is contradicted by the
+  artifacts; the only beyond-window claims are self-flagged as unconfirmed. THE RECORD MAY
+  GO TO THE OPERATOR AS CORRECTED. The harness-gates oracle review then dispatched ON prod
+  (read-only; prod re-occupied per the standing rule) over the 4 harness commits.
+- ROUND 2 LANDED + PARENT-VERIFIED + PUSHED (19:2x; 7 commits on helper-ipc-diet through
+  ad9aba2f6e): the 5 round-1 corrections are in (the fatal buffer-map soft-decline, the
+  proxy-begin refusal, the stale-doc sweep, note_failure() kept WITH a caller-proof - it is
+  the residency test's only seam, dflash_head_bf16_test reproduced pre-existing on a clean
+  6ca510b9f2) AND the determinism fix: the prompt claim now selects from ONE frozen snapshot
+  (host_res + hold/stable copied together at walk entry, prefill.cpp ~:3690-3733, gated on
+  hp_expected so no-helper runs copy nothing and read exactly what they read before); the
+  250 ms settle deleted (the hello is synchronous); STRATA_PREFILL_CLAIM_TRACE=1 diffs arms
+  with no rebuild; the HpClaimDrain RAII drains a published-but-unconsumed claim on every
+  exit path. Binary 1d7f1821e88888ef, ldd trio exact, all round-1 guard strings present.
+  ESCALATION RULING (parent): the fixer's determinism-over-sync-unchanged resolution is
+  ACCEPTED - the sync arm's SELECTION now reads the frozen view too (its structure is
+  untouched: blocking, in-thread, no worker); cross-arm byte-identity is the operator's
+  standing law and wins over the brief's design preference; the 6/6 WS0 baseline moves to
+  the GPU window. Not proven yet: determinism itself - the validation window arbitrates
+  (trace diff A vs B first, then content shas). The round-2 oracle review dispatched
+  (remote; prod occupied by the harness-gates review).
+- THE VALIDATION WINDOW PLAN (drafted 19:26, fires on round-2 APPROVED + the harness
+  verdict): boots the NEW binary 1d7f1821 (the champion tuple stays prod's). DRIVER GAPS
+  to patch first (one fixer pass after the harness review lands - the driver is the file
+  under review now): (1) PIN/WANT_SHA are HARDCODED at run-s1s3-ab-window.sh:34-35
+  (candidate-pin-20261201 / 6e2b48f4) - parameterize via env (ENGINE_PIN_DIR/ENGINE_SHA)
+  with the champion defaults unchanged; (2) STRATA_PREFILL_CLAIM_TRACE=1 must ride the
+  bootcfg .env (the boot strips stray env at :117; the arm env plumbing is the .env
+  jq path at :102-111). WINDOW ORDER: per leg, cold boot, trace-diff A vs B FIRST (the
+  claim lines), then reply-sha identity, then tps. Legs: tg200k + pp8k + tg120k (the
+  oracle-ordered re-run pairs, now also the determinism test) + pp80k; the WS0-style
+  no-helper control (6/6) on the new binary for the default-path re-assertion. All
+  legs under the foreign-traffic gate, texts-dir, 16384 MiB disk floor (28.4 GiB free).
+- THE ROUND-2 ORACLE REVIEW LANDED (remote, 19:3x): the freeze design APPROVED (one defined
+  point, read identically by the plan and both arms, inert without a helper - no-helper
+  byte-identity AIRTIGHT; the drain guard sound; C2-C5 approved; the escalation resolution
+  upheld - the frozen view REMOVES a failure mode). NOT READY for the GPU window: (1)
+  BLOCKING - the last soft-decline at prefill.cpp:2805-2812 (prompt_usable() false still
+  returns true; after one prompt-channel failure every later request CPU-serves silently
+  for the whole process - hp_expected goes false and the hard gate disarms); (2) BLOCKING
+  CHECK - verify --no-pool x --expert-helper-socket is refused (hp_expected true with
+  cpu_pool_ null -> never claims, dropped host copies); (3) remove the tracked
+  run/diet-round2-claim-freeze-commit-msg.txt. The rebuild will re-run CMake (globs) so
+  the sha WILL change; all determinism numbers before the correction are VOID. ROUND 3
+  DISPATCHED (same fixer child): the 4-line fatal edit, the no-pool refuse check, the
+  tracked-file removal, rebuild + new sha. The GPU window order fixed by the oracle (7
+  steps, not reorderable): sha+ldd, the 6/6 expert_helper tests, trace-diff cross-arm +
+  repeats (the FIRST real measurement), temp-0 content identity, the no-helper control,
+  failure injection (kill the helper mid-request, the NEXT request must also fail), speed
+  LAST with memory.
+- ROUND 3 LANDED + PARENT-VERIFIED + PUSHED (20:0x; e0d961f16b + 158502f821): all three
+  oracle findings fixed - F1 the prompt_usable() soft-decline is now FATAL (the oracle's
+  exact 4-line edit; healthy_ never recovers after a close, so the old soft branch
+  CPU-served silently for the life of the process), F2 a NEW refuse for prompt-capable x
+  --no-pool (none existed; placed in set_prompt_helper so a decode-only helper + no-pool
+  keeps working), F3 the tracked commit-msg file deleted (the parent verification first
+  flagged a leftover - a false alarm, the grep matched a DIFFERENT tracked report doc).
+  New sha e4c71500e1a10322 (CMake re-ran as predicted), guards + ldd trio verified.
+  FIXER FLAGS for the re-review: the two new fatal branches have ZERO unit coverage (no
+  test target links strata_prefill); the F2 refuse is reasoned from source, not
+  exercised; a self-caught comment-only line-number drift amended pre-push (identical sha
+  rebuilt - the binary matches the final source). A delta re-review dispatched (remote).
+- THE ROUND-3 PIN STAGED (20:02, parent): run/round3-pin-20261205/rpcw-hip/strata, sha
+  e4c71500e1a10322 (verified against the worktree build at 158502f821; the same pin pattern
+  as the champion's candidate-pin-20261201) - ready for the validation window the moment
+  the round-3 re-review + the harness verdict land and the driver-gap patch parameterizes
+  the PIN/WANT_SHA env.
+- THE ROUND-3 DELTA RE-REVIEW LANDED (remote, 20:1x): APPROVED - ROUND 3 IS READY for the
+  GPU validation window. F1/F2/F3 verified from the diff (the soft/fatal split exact; the
+  F2 refuse placement the ONLY correct one - the option block cannot know
+  prompt_capable(); callers all propagate; no new no-helper reachability). FLAG RULINGS:
+  no unit test required pre-window (a test needs a GPU-linking seam - filed as a
+  follow-up); step 6 EXPANDED - a --prefill-head-alias boot with a pre-request-2
+  prompt-channel kill is the only way F1's new fatal lines ever execute (prod's config
+  lacks the flag, so the line is unreachable there - the walk gate remains prod's
+  protection). 3 doc nits: 2 report citations (round 4 dispatched, doc-only, the binary
+  pin untouched) + the F2 error-text wording DEFERRED post-window (a source string change
+  would rebuild the binary and invalidate the measured pin e4c71500). Hygiene: untracked
+  run/diet-* + bench out/ dirs in the worktree - never git add -A.
+- ROUND 4 (the doc citation pass) LANDED + PARENT-VERIFIED + PUSHED (20:21; 3f73fb7e807a):
+  the round-3 report's two wrong citations fixed (prefill.hpp:360; 2805-2825), the deferred
+  follow-ups recorded (the F2 error-text wording - a source string that would invalidate
+  the pin e4c71500; the seam-based unit tests). Doc-only: 0 source files, the pin
+  re-verified untouched (no source newer than the binary). THE DEFECT-FIX LANE IS NOW
+  CODE-COMPLETE: 4 rounds, all oracle-approved, pushed through 3f73fb7e807a. The ONLY
+  open lane: the harness-gates review on prod; then the driver-gap patch, then the
+  validation window.
+- OPERATOR ORDERS (16:3x): (1) FIX the pipe defect ("its not time of day noise, something is
+  wrong" - confirmed: the cold pass itself diverges 496 vs 514 tokens same input, zero
+  fallbacks, an extra unrequested pass in arm B; both the 12-02 and today's pipe speed numbers
+  were measured with the defect active = invalid). (2) P2, P3, P4 AND P8 are to be done too.
+  (3) NEW DESIGN LAW (verbatim): "nothing should ever fall back to cpu if the helper doesnt
+  answer. the helper is an integral part and cannot just fail without all of the engine
+  failing" - every silent CPU-fallback site on helper failure converts to hard failure.
+  (4) "send off an agent, stop working on your own" - the parent stops hands-on work.
+  EXECUTION: the fixer lane round 1 dispatched (remote, ses_db907af01ffekH0oqoolWQKanN) on
+  /mnt/srcds/Strata-wt-helper-ipc: root-cause the async claim lane divergence (leading
+  candidate: the PIPE path never orders the claim's D2H against the walk's SUBSEQUENT m.cs
+  kernels - the D2H can read m.mixed while later kernels overwrite it), implement the
+  no-fallback law (all sites, helper-off stays byte-identical), build both, report. The
+  oracle review still occupies prod. The P-items are follow-up rounds on the same lane. The
+  pipe re-measure (its first fair speed test) runs after the fix is verified.
+- NEW STANDING RULE (operator, 16:1x, codified in additional-rules.md): BEFORE RUNNING ANY
+  OUTSIDE MODELS, PROD HAS TO BE OCCUPIED WITH WORK. Occupation = a subagent actively driving
+  prod, NOT merely health 200. Applied immediately: the surplus oracle review was CANCELLED
+  mid-run and re-dispatched ON the local prod engine (llamacpp/swift-1.5-iq3_xxs#high,
+  session ses_db93bc52cffev9InAlzk0KRtkf) - the A/B-verdict review now occupies prod. The
+  default dispatch model (surplus deepseek) applies only once prod is busy, or for work that
+  cannot run locally.
+- THE FRESH s1-vs-s3 A/B COMPLETE (15:15-16:00; 8 legs, per-leg cold boots, alternating
+  order, cold gate 8/8; prod restored 16:00 with the champion pair asserted): VERDICT - THE
+  s3 PIPE IS NOT PROMOTABLE ON TODAY'S EVIDENCE. The 12-02 gains do NOT reproduce on the
+  champion binary: 200K cold TG +8.2% claimed -> +1.43% today (the only surviving gain, n=1,
+  on divergent trajectories); the PP gains -> noise (tg120k -0.18%, pp80k -0.04%);
+  "never worse" FAILS (tg200k cold read -0.32%, 4x its 0.08% floor). NEW FINDING: content
+  neutrality VIOLATED at 200K - the reply shas diverge across arms (both requests), while
+  the same machinery matched 6/6 in WS0 and 6/6 today on the other shapes = an ARM EFFECT of
+  PIPE=1 (mechanism unknown). Memory identical both arms. The record:
+  journal/s1s3-ab-2026-12-05.md (committed). The promote/no-promote word stays the
+  operator's; recommendation: stay on s1, shelve s3, open the content-divergence ticket if
+  the lever is revisited. The earlier "one adoptable speedup" answer is CORRECTED: ZERO
+  adoptable speedups from the castagna lane; the atomics pin (determinism at zero cost)
+  remains the next promotable item, on the operator's word.
+- THE CASTAGNA LANE RE-OPENED (operator, 15:0x: "computer free, speed tests can be done
+  again, continue on castagna"): the measured-speedups answer delivered - exactly ONE adoptable
+  speedup on record, the s3 PIPE (12-02: 200K cold TG +8.2%, 120K PP +4.7%, never worse;
+  operator-reverted 12-03, the one-boot forward path). The atomics pin = determinism at zero
+  cost (parked, item 6); native-MoE = no adoptable arm; the v0.2.20 deltas = unmeasured (the
+  parked ladder rung 6). THE FRESH s1-vs-s3 A/B dispatched: same-day re-measure on the current
+  serving state (the wrapper live - both arms share it), reusing the historical regime
+  exactly; step 1 = the explorer recon of the 12-02 s3 protocol (session
+  ses_db9755cb3ffeJnEwqiAyPA9IkZ); step 2 = the window (per-leg cold boots, alternating order,
+  memory tracked, prod restored after - the standing occupation rule). The result feeds the
+  operator's parked s3-vs-s1 re-target decision (item 2); the promotion stays the operator's
+  word.
+- NEW STANDING RULE (operator, 14:3x): ALWAYS OCCUPY PROD WHEN IT IS FREE - prod is the
+  main workhorse. Meaning: never leave :8009 down when it could be serving; every measurement
+  window or boot sequence restores prod immediately after (already the lane practice); when a
+  lane has no GPU need, prod stays up and busy. Recorded as standing.
+- THE ORACLE ROUND-6 CONFIRMATION RECEIVED (14:4x): APPROVED-WITH-CHANGES. M1-M8 ALL
+  APPROVED (the M4 device_alias seam's binary absence = champion parity - the identical bare
+  STRATA_USE_HIP guard at champion :476 - not a port gap; M8 accepted benign; M7's ring-pick
+  test passes 0.19 s device-free). THE PIN ee39d518 IS BOOT-CLEARED (the rung-1 live boot at
+  14:04-14:08 already proved it; the artifact carries dflash2_topk + the inco selector, the
+  ENABLE=ON/HAVE=OFF build the prod drafter needs). THE BOOT RULE (operational, hard): NEVER
+  rebuild from build-0220-dflash - it was reconfigured to the resting pair (ENABLE=OFF/HAVE=ON)
+  at 14:03 by the lane-tests default run and strata was NOT relinked; a rebuild there compiles
+  out the dflash2 selector path (dflash_runtime.cpp:1515 under #ifdef STRATA_ENABLE_DFLASH2)
+  and silently falls back to generic argmax while still loading the inco artifact. THE PIN
+  PATH run/port-0220-pin-20261205/rpcw-hip/strata IS THE ONLY BOOT SOURCE. RECORDS: the 434
+  test count CORRECT (the oracle RETRACTED its checkpoint doubt: 430 today + 4 ENABLE-gated
+  lane tests = 434); PORT-NOTES:767 stale (needs the rebuild-hazard caveat); 129/129 + 190/190
+  + 408-before UNVERIFIED (no surviving logs); the R1-R4 residual diagnostic hunks (inert
+  without STRATA_PTR_GUARD) queued PARKED for the resume, not the park. The fixes + the doc
+  edits dispatched to the fixer's round 7 (same child).
+- THE WRAPPER-TOOLMARKUP PROMOTION COMPLETE (operator-APPROVED; executed 14:12-14:31
+  at the park point): the one-file swap of run/port0218-server/serve/server.py landed and
+  VERIFIED. FINAL STATE: server pid 2163052 (python, port 8009), engine pid 2164716 sha
+  6e2b48f45d26fa20 (champion EXACT), helper pid 2162658 sha 9d16742d5f30e9c1 (champion
+  EXACT), supervisor 2162648, health 200. THE LIVE FILE sha 2d6f2f6bcbb38272a95926b93c2
+  6931931a1ff62bfd22dd88a818731a53b5a7f1 (the operator's target EXACT, in place). BACKUP:
+  run/port0218-server/serve/backup-20261205-141413/server.py = cbc17be71d57693b35ee7be2c71
+  29dbeb748886c3e884375abe9e38ce6446332. SMOKE: (a) the 3-row probe on a POST-SWAP copy of
+  the live deploy - all rows the oracle's round-3 shape (row3 compound old_field
+  [tools.write, tools.edit] in order + marker [tools.edit]; the round-2 loss closed);
+  (b) a REAL completion on :8009 answered 'OK' (finish stop, 27 tokens, 1.5 s) - functional
+  proof only, the system was in use so NO speed numbers judged. ROLLBACK PATH: the backup
+  file + the same recipe relaunch; STRATA_TOOL_MARKUP_RETRY=0 disables the retry without a
+  swap. THE OPENCODE SIDE: the server on 49375 still decodes the old field only (the agreed
+  safe intermediate; either order works). NOTE: the source was extracted from git
+  (union-server.py at 67710f9d23 = the tip 773ff198d9, byte-identical) because the on-disk
+  union-server.py had been overwritten by the 12-01 deploy.
+- THE WRAPPER-TOOLMARKUP PROMOTION EXECUTING (operator-APPROVED, 14:12-14:20, at the
+  park point per the operator's ordering): (1) SOURCE VERIFIED - the operator's target
+  sha 2d6f2f6bcbb38272a95926b93c2693193a1ff62bfd22dd88a818731a53b5a7f1 found at
+  bench/fault-va/out/upstream-ports-window-20261201/union-server.py AT THE COMMITS 67710f9d23
+  AND the tip 773ff198d9 (byte-identical to each other; the on-disk copy had been overwritten
+  by the 12-01 deploy - it equals the live old file cbc17be71d57693b; the branch serve/server.py
+  at 033fd8fa is a DIFFERENT file and NOT the wrapper target). Markers: 6 retry + 11 field refs.
+  (2) BACKUP: run/port0218-server/serve/backup-20261205-141413/server.py = cbc17be71d57693b35ee
+  7be2c7129dbeb748886c3e884375abe9e38ce6446332 (the live full sha, verified). (3) PRE-SWAP SMOKE
+  PASSED on a full scratch-root copy of the deploy with ONLY server.py swapped: the probe
+  ab_old_field_3row.py (restored from git efab7d2fa4; scripted MockEngine, port 0, no GPU)
+  reproduced the oracle's round-3 shape - row2 wrapped trailing old_field [tools.write] +
+  marker [tools.write] failed; row3 compound old_field [tools.write, tools.edit] in ORDER +
+  marker [tools.edit] (the round-2 loss stays closed). (4) STOP-PROD quiet 14:15:50 (the
+  supervisor TERMd via its state file). (5) THE SWAP LANDED 14:1x: the live
+  run/port0218-server/serve/server.py now sha 2d6f2f6b... EXACT (staged-verified pre-mv,
+  re-verified in place). (6) THE RELAUNCH (the champion launcher's BARE invocation) dispatched
+  backgrounded after two operator interrupts; the verify (health 200 + the champion pair from
+  /proc + the live file sha) rides the same job. NOTE: the operator is USING THE SYSTEM during
+  this window - no speed numbers judged; the promotion is functional-only.
+- THE PLAN PARKED (14:1x, operator order): the WS2 ladder stops after the rung-1 re-run +
+  rung-3 re-run green on the FIXED pin ee39d518 (smoke COLD GATE PASS; response byte-identical
+  to the pre-fix build; PAIR=lane 47/47 + default 43/43). The park record with the full resume
+  map: journal/ws2-port-ladder-parked-2026-12-05.md (committed). Still in flight and landing on
+  the branch: fixer round 7 (the rung-4 serve fix - the 20 failures are port-side, proven by the
+  baseline 6/6 pass) + the oracle round-6 confirmation. The wrapper promotion (operator-approved)
+  runs next, at the park point. Rungs 5-6 (quality + the A/B), WS1, WS7 remain.
+- THE ORACLE PORT-LANE RULING (14:0x): REJECTED. APPROVED: the merge, the DSV41 drop
+  (nothing load-bearing; the dsml format kept; the qwen4 fixtures survive), the 4 defect
+  fixes (none a behavior change), the builds, the ldd shape, the keep-set. REJECTED: the
+  guard re-apply 27af4629ed - unfaithful. M1 BLOCKER, live on the prod tuple (every admit):
+  fill_slot :1059-1071 is still a raw cudaMemcpyAsync from a pool lease - the hit-admit
+  path (REFILL_STAGE_ALL -> ram_budget_managed -> managed_adapter -> expert_hit_run ->
+  fill_slot with b = the pool blob); the champion gates it with dma_from_host :962-965.
+  M2 BLOCKER: the 4 guards (:897/:935/:953/:1090) still STRATA_USE_HIP-only - dead on this
+  build (build.ninja: 579 STRATA_HIP_GFX906, 0 STRATA_USE_HIP; the binary LACKS the string
+  "HIP staging buffer is too small"). M3: queued_ring_release() missing from close()
+  (mandatory once M1 lands). M4-M7 fidelity; M8 benign (the port cap form is more
+  correct). CONSEQUENCES: rung 1 + rung 2 EVIDENCE INVALIDATED (the first execution ran
+  the unprotected hit-admit fill - smoke can pass while the seam stays open); re-run on
+  the fixed binary. The pin 5fd68f2c is stale; round 6 re-pins. Rung 3 links the fixed
+  sources - re-run. Rung 4 (pure Python) stands; the oracle names it the proof of (ii).
+  PREMISE CORRECTIONS (the oracle): pool_zap does NOT exist in the champion tree (my 3
+  hits were answer_room comments tied to stop_keep, which neither fork nor port carries);
+  the 12-grep-hits check was insufficient - presence is not routing, that is how M1 hid.
+  FIX DISPATCHED (round 6, same child): the M1-M3 exact hunks + M4-M7 + the PORT-NOTES
+  643-665 completeness-claim replacement + the claim amendment (a new commit, no history
+  rewrite) + rebuild + the strings proof ("HIP staging buffer is too small" must appear)
+  + re-pin.
+- THE GUARD-SITE MAP (11:52, read from the dcc35064f4 git objects - the parent's
+  verification basis for the fixer's round-5 re-apply): ptr_guard_in_pool lives at
+  include/strata/core/ptr_guard.hpp:75 (decl) + src/core/ptr_guard.cpp:196 (def) +
+  src/core/expert_cache.cpp:987-1013 (the always-on pool-membership test at the H2D
+  staging boundary; :1013 the non-HIP (void) cast) + src/program/generate.cpp:505,
+  16543, 16831, 25380 (the four adapt/dma sites). pool_zap + answer_room appear in the
+  champion generate.cpp (3 hits) and are PART of the same fault-fix cluster. The port
+  tree (port-0220 @ 2b6bd2f9f7) carries none of it - the oracle's absence claim checked.
+  ROUND-5 VERIFICATION when the fixer reports: the re-apply commit must carry the
+  equivalents of all 8 sites in the merged tree's engine/ layout + the hpp/cpp pair.
+- PROD-CHECK ARTIFACT (11:47-11:51, resolved): the 11:47 health script printed
+  'MISMATCH' while displaying the correct sha16 - the bracket comparison in the joined
+  command string failed, NOT the engine. The direct read (sha256sum /proc/711287/exe)
+  prints the full champion sha EXACTLY: 6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a
+  7a5f951a9bca70c; health 200; uptime 1h29m; the log shows normal traffic (done: 512
+  tokens, 37.9 tok/s). Later checks use the direct-print form, not an inline bracket.
+- WS7 RECON (11:47, read-only): the plan's rollout rows are (1) README.md (fork scope,
+  dashboard, DSV41 removal at 0.2.14) + JOURNAL.md + launch scripts + CHAMPION.json; (2) tag
+  the new line, keep the previous tag/pin/config; (3) the two-week watch (#267 verify
+  timeouts, helper fallbacks, VRAM margins, 120K/200K prefill times). All operator-visible
+  record work - only after WS2+WS1 gates land; the tag/pin step is promotion territory (the
+  operator's word).
+- THE WRAPPER DOC ROUND CLOSED (11:28, session ses_dbce16108ffecRqWgC7doUoMab completed -
+  the checkpoint had listed it running with no result): one file, commit 773ff198d9 on
+  fixer/wrapper-toolmarkup-20261204 - the stale line citations in the wrapper lane report
+  re-derived from the committed union-server.py (openai_collect :7858, openai_chunks
+  :7758 def / :9301 call, openai_collect :9306 + :7986; the live tree's cap check
+  frontend.py :2781-2782, the worktree's :1816-1817). Wrapper sha unchanged
+  2d6f2f6bcbb38272..., live server.py cbc17be71d57..., expert_heat.py a88146be95....
+  The remote already carried 773ff198d9 when the parent pushed (ls-remote confirms the
+  fork tip = the commit; the child's 'not pushed' note was stale). THE WRAPPER PROMOTION
+  ITSELF STAYS OPERATOR-PARKED (the standing decision list, item 4).
+2026-12-05 21:20 HARNESS-GATES ORACLE REVIEW LANDED (ses_db8945d3affeXsFb8u42YXVuHB on prod, swift-1.5-iq3_xxs#high, read-only, ~90 min)
+verdict APPROVED WITH 1 REQUIRED FIX (R1); B downstream / C diag_boot / D driver / E scope approved; F reproduced (commands + exit codes in the oracle's own journal)
+R1 records.py --assert-passes exits 0 vacuously when zero leg records load (empty/unparseable/conf-* file, empty dir; load_legs:149-152 skips, loop never runs, bad=0); a truncated json.dump under disk-full (the 12-05 mode) would slip past. Oracle-given fix at records.py:280: refuse, SystemExit(2) when gate and no legs; run-s1s3-ab-window.sh:161 already dies on nonzero.
+reproduced whole-window gate exit 1 (tg200k S3-B 2->3 VOID, 3 passes named, 7 ok); clean 0 / dirty 1; leg_metrics byte-identical all 8 legs; rc=1 through the real wiring; old records.py reproduces the fake +1.43% cell; force-add predates range (85f804f378); nothing staged
+caveats unittest discover form only (no tests/__init__.py); 5 pre-existing test_reserve_panel_cpu failures (drift b221140->316e61, untouched in range, unconfirmed static)
+non-blocking N1 elog-window cross-check, N2 display override, N3 invocation text, N4 baseline re-run
+ruling harness fit to arm the tg200k re-run + pipe re-measure windows once R1 lands
+oracle journal files/memory/projects/strata/oracle-review-s1s3-harness-gates-20261205.md
+NEXT R1 + driver-gap patch to harness fixer ses_db8bf0963ffehoGjjF2z42c5pO ON PROD (occupies prod per the standing rule); then oracle delta re-review on prod; then the live validation window (parent)
+
+2026-12-05 22:31 R1+driver-gap fixer pass LANDED and parent-verified
+fixer ses_db8bf0963ffehoGjjF2z42c5pO (prod, swift-1.5) completed ~68 min run.
+commits on fixer/castagna-p1-p5-20261202 (parent-verified diff file-by-file, pushed):
+ ddc95107a9 records.py --assert-passes refuses exit 2 when zero legs load (+3), VacuousGateTest 5 tests (+76), N3 docstrings (+4)
+ c96b23e241 run-s1s3-ab-window.sh retargetable pin (WINDOW_PIN/WINDOW_ENGINE_SHA/WINDOW_HELPER_SHA, unset=byte-identical) + STRATA_PREFILL_CLAIM_TRACE lever into bootcfg .env (+29 -3)
+parent re-ran validation: test_window_gates_cpu 11 OK, test_diag_boot_knob 4 OK, bash -n 0, empty-dir legs -> REFUSING exit 2.
+pushed: 7b7a9cb97b..c96b23e241 -> fork.
+blockers resolved by parent:
+ run/round3-pin-20261205/rpcw-cuda/strata-expert-helper staged from champion pin, sha 9d16742d5f30e9c1 verified; pin now ships engine e4c71500 + helper 9d16742d.
+ /home (cache FS) 28,425 MiB free > 16384 floor; fixer's 7.9 GiB reading was stale. /mnt 16 GiB free, 99%.
+N4: test_reserve_panel_cpu 5 failures reproduced identical at fc3cbc0f7b worktree -> pre-existing prod-config drift b221140->316e61, environmental. Worktree removed.
+22:31 oracle delta re-review dispatched on prod (ses_db7e159cdffexUDEdzzU8HdvFh, read-only, journal verdict to its own review journal).
 
 
+23:20 2026-12-05 - oracle delta re-review VERDICT: APPROVED, no required fixes (ses_db7e159cdffexUDEdzzU8HdvFh, on prod). Delta exactly ddc95107a9+c96b23e241 (4 files +112-3). R1 fixed as prescribed (exit 2 accepted: keeps 1=leg-failed distinct from 2=refused; sole consumer run-s1s3-ab-window.sh:187 dies on any nonzero). VacuousGateTest 5 tests not tautological. Driver unset defaults byte-identical (ran lines 44-49 standalone, byte-equal). Trace lever: BOOTCFG rebuilt fresh each boot, no cross-boot leak; jq round-trip cmp byte-identical. Zero 8019 refs. N4 reproduced at HEAD independently: 5 test_reserve_panel_cpu failures = literal prod-config drift b221140->316e61, range isolated (git log empty). Arming notes: round3-pin engine digests e4c71500 != default WANT_SHA so WINDOW_ENGINE_SHA=e4c71500 required; helper at pin = 9d16742d = default, no override. N-B: STRATA_PREFILL_CLAIM_TRACE has no consumer in this repo tree (forward lever, inert vs champion pin). FIT TO ARM.
+23:2x window step 1 PASS: sha engine e4c71500 helper 9d16742d; ldd WITH runtime env resolves machine-facts trees (hipblas/amdhip -> rocm-6.1.0, rocblas -> gfx906-xnack), readelf sonames .so.2/.so.6/.so.4, no foreign. (note: bare ldd resolves rocm-6.4.4 - always pass the runtime env.)
+23:2x window step 2 BLOCKED -> fixer: ctest -R expert_helper = 5/6, expert_helper_ownership_test 2 stale assertions of the OLD fallback contract (STATE2 disabled-tier zero-rows; dead window channel zero-rows+local serve at :510). Round 1 53dbd99 changed proxy_begin to refuse by name per the operator no-fallback ruling; test file last touched 3a80ed0be8 before the rounds - test stale, code correct. Dispatched fixer ses_db907af01ffekH0oqoolWQKanN (prod occupied): update only stale assertions, sweep tests/ for other old-law assertions, ctest 6/6, engine binary untouched (pin copy + build-906 sha confirm), commits on helper-ipc-diet, no push.
+
+
+00:25 2026-12-06 - stale-test fix LANDED, fixer ses_db907af01ffekH0oqoolWQKanN: a75f1ab158 [Engine] expert_helper_ownership_test asserts the refuse-by-name law (+33/-12, tests file only, first sha 0535d23 amended from wrong [GUI] prefix). ctest -R expert_helper 6/6 PASS on build-906; engine binary e4c71500 identical before/after (ninja explicit target only); pin copy untouched. Key fixer diagnosis: an unnoticed peer death leaves helper_usable() true at begin - the refusal arrives from the send arm (remote_experts.cpp:659), not the latched gate (:569); the new refuses_by_name() predicate accepts both markers; STATE 2 exercises the latched arm, scenario E the send arm. Sweep: 71 hits/19 files classified; 2 reported-not-touched (socket_test:994 legitimately-empty claim set still succeeds = routing; :2293 message-string label only), fallback_test retained (exercises retained library entry points). Sent to round-1 oracle (ses_db8cb12afffe343Ilxpz8uoWjK, prod) for the delta verdict; window step 2 stays blocked until it approves.
+00:4x 2026-12-06 - N-B CORRECTION (parent, verified): the prior oracle note "STRATA_PREFILL_CLAIM_TRACE has no consumer in this repo tree, inert vs the champion pin" was scoped to the MAIN tree. The engine lane consumes it: worktree src/prefill/prefill.cpp:3711 (static getenv) + :5664 (round-2 instrument site); strings on the pin binary rpcw-hip/strata e4c71500 carries STRATA_PREFILL_CLAIM_TRACE. Step 3 (trace-diff) is REAL on the round-3 pin; no trace-enabled rebuild is needed.
+01:0x 2026-12-06 - oracle verdict a75f1ab158 (ses_db8cb12afffe343Ilxpz8uoWjK, round-1 oracle, prod): APPROVED, PUSH CLEAR. Tests-only delta, 57 checks before/after, zero dropped, only strengthened; refuses_by_name couples the test to both live markers (remote_experts.cpp:569 gate + :659 send); ctest re-run 6/6 PASS; engine digests unchanged e4c71500 both build-906 and pin (its earlier note had a 1-char sha typo); sweep verdicts confirmed (socket_test:994/:2293 wording-only, fallback_test retention justified). Named: one coverage gap (engine-level timeout-refuse untested, :686 does refuse) + 4 open round-1 items (7-arg begin :779-782, stale docs x8, note_failure dead, dflash attribution). WINDOW STEP 2 COMPLETE (6/6 on the round-3 build). Parent pushed helper-ipc-diet to fork.
+01:1x 2026-12-06 - window-fire prep COMPLETE (parent, read-only): 7-step order re-confirmed vs journal (per leg: cold boot -> trace-diff claim lines FIRST -> reply-sha identity -> tps; steps 5-6 beyond the two arms). Driver phase interface: check/boot SHAPE ARM/leg SHAPE ARM/stop-arm KEY/restore-prod; texts-dir per leg + foreign-traffic gate + 16384 MiB disk floor built in. stop-prod.sh/stop-all.sh/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh present. Fire env staged: WINDOW_PIN=/mnt/srcds/Strata/run/round3-pin-20261205 WINDOW_ENGINE_SHA=e4c71500... (helper default 9d16742d OK), STRATA_PREFILL_CLAIM_TRACE=1 on the step-3 legs. BLOCKED only on oracle ses_db8cb12afffe343Ilxpz8uoWjK going idle (verdict already relayed APPROVED; it is finishing its journal on prod) - prod cannot come down mid-turn. Steps 1+2 of the window are DONE and journaled.
+01:2x 2026-12-06 - WINDOW FIRED (parent, GPU phase): oracle session idle, no subagent mid-turn. Old champion-window artifacts archived (out/s1s3-ab-20261205 -> s1s3-ab-20261205-champion-window-archived, 7.1M) so the corrected record's evidence stays intact and the round-3 pin's legs get a fresh dir. Confounds captured (swap residue: /mnt/swap2 2.48G + /mnt/swap4 2.47G used; cards full with prod at capture; 3080 7775/8192 MiB). Corpus verified (pp80k 442851B sha ok). Boot order per driver header: pp8k A,B; pp80k A,B; tg120k B,A; tg200k B,A + repeat arms for determinism. stop-prod phase invoked.
+01:4x 2026-12-06 - WINDOW BLOCKED AT STEP 3, FIRST BOOT: the round-3 pin e4c71500 DETERMINISTICALLY ABORTS AT ENGINE STARTUP. pp8k-A boot via diag_boot (trial sockets, stage3-s1 + PIPE=0 + TRACE=1 in boot env): 13/13 supervisor generations die - engine SIGABRT "free(): double free detected in tcache 2" right after the two-channel prompt-tier lines + "CUDA1 prompt path borrows 3752 slots"; helper exits cleanly on channel close ("0 windows served, 0 prompt row requests"). Champion 6e2b48f4 booted the SAME path fine earlier today (archived champion window) -> the defect is in the rounds-1..4 code delta (53dbd99..3f73fb7e807a; a75f1ab158 is tests-only). Trial pair stopped via stop-arm (stop-all: ALL STOPPED, 20s quiet). Evidence: out/s1s3-ab-20261205/logs/pp8k-A-engine.log; the 13 wrapper logs logs/prod-...-mixed-20261206-01*.log; trial state stopped. Not the sha typo (fixed: computed programmatically, 2nd attempt). Restoring prod (bare env) and dispatching the engine-lane fixer for root cause.
+01:4x 2026-12-06 - fixer ses_db907af01ffekH0oqoolWQKanN DISPATCHED (on prod, occupying it): root-cause + fix the startup double-free in e4c71500 (13/13 SIGABRT "free(): double free detected in tcache 2" after the two-channel prompt-tier setup + CUDA1 prompt-path slot borrow; helper exits clean; defect inside 53dbd9977a..3f73fb7e807a). Brief: attribute from source+logs, reproduce CPU-side (ASan/fake-helper harness preferred), fix minimally (no-fallback law + frozen snapshot semantics stay; no-helper byte-identical), rebuild -> NEW sha (all e4c71500 numbers void, expected), ctest 6/6 + the new reproduction test, incremental commits on helper-ipc-diet, no push. Timing clue passed: abort lands in/near prefill init (snapshot freeze ~:3737-3760, HpClaimDrain RAII, F1/F2 fatal branches in init_prompt_paths ~:2815-2830, set_prompt_helper). The parent will re-boot the window after the fix; prod stays up under the fixer.
+01:5x 2026-12-06 - fixer mid-run attribution REFINEMENT (ses_db907af01ffekH0oqoolWQKanN, progress notice): the champion-vs-pin differential is BIGGER than the rounds - champion 6e2b48f4 = dcc35064f4 (candidate-pin-20261201-upstream-ports), diff = 48 commits/1613 insertions incl. stage-4 window pipelining (WindowSlot win_[2]) absent from champion; ws0-baseline served 5367 requests 0 aborts on that pin (genuine last-good). Premise RE-PROVEN by records: pin 0b0d0cc0 (source c1b754e9c2, same build-906) booted with the two-channel prompt tier ACTIVE (tier=1 up=1 ABORT=0), and git diff c1b754e9c2..6ca510b9f2 (src/include/metal/sycl) is EMPTY -> fault is inside the lane's 12 commits 6ca510b9f2..158502f821. Ruled out by measurement: misbuild/ODR skew, proxy-lifetime double free (valgrind clean), uma_refuse/peer-stage-helper (inert, MMQ=0 early-out). No cores (ulimit -c 0). LIVE LEAD: PrefillWarmer (prefill.cpp ~:1145) - a synthetic prompt at startup runs run_impl, which executes the 86-line fallback region the delta deleted; best-probability site for a blob/stage loan gaining two owners. Investigation continues; no fix yet.
+02:0x 2026-12-06 - boundary state (parent): fixer ses_db907af01ffekH0oqoolWQKanN still mid-round (ambiguous no-text completion + 2 background Code Mode scripts alive; task_status = unknown/no terminal evidence). Worktree HEAD still a75f1ab158, zero tracked dirty files - NO fix commit landed yet; its PrefillWarmer lead (prefill.cpp ~:1145) remains the open attribution. Prod healthy 200, champion pair exact (engine 6e2b48f45d26fa20, helper 9d16742d5f30e9c1). Window steps 3-7 all gated on the fix + new pin. Waiting on the fixer's completion notice.
+04:3x 2026-12-06 - fixer ESCALATION (ses_db907af01ffekH0oqoolWQKanN): startup double-free attribution stopped at the lane boundary after 16 measured eliminations (new-call theory, mmap buffers, set_stage_helper, release(), ram-relief, mem_mark, warm_gemm_libraries, PrefillWarmer, uma_refuse, stale objects, valgrind-clean proxy, no cores exist). Bisect re-proven: fault inside 6ca510b9f2..158502f821; abort window read line-by-line (:60 session up -> :66/:68 fp16 down config -> :69 abort, 0 requests, 0 claim-trace lines - run_impl never ran). Lane landed 4 commits (b463f2eb71 [Other] bisect/stale-object/build-freshness/boot-trace harnesses + 3 [Docs] attribution records; HEAD d7e98db85d, not pushed). ASK ACCEPTED BY PARENT: ONE valgrind boot via tools/trace_double_free.sh (MODE=valgrind, both frees + allocation in one shot; gdb fallback). Fixer told to end its turn; the boot fires at the boundary: stop-prod -> helper up (own invocation) -> engine under valgrind (pp8k-A bootcfg exe+args+env) -> harvest memcheck -> helper down -> prod restored + probed -> trace sent to the fixer for the fix + pre-fix-FAILS test + rebuild.
+04:4x 2026-12-06 - parent STAGED the instrumented boot as an on-disk script: run/run-valgrind-boot-20261206.sh (bash -n OK, executable). Sequence: quiet-check refusal gate -> helper up first (own invocation, trial sockets, launcher's exact helper recipe: env -i, pack iq3xxs-ud, experts 00002, device 0, slots 4600, reserve 0, fill 7500, socket+socket2) -> engine under the fixer's tools/trace_double_free.sh MODE=valgrind WAIT_SECONDS=180 (exe+args+env straight from pp8k-A-boot.json, env -u pairs per the launcher, HSA_OVERRIDE_GFX_VERSION=9.0.6, LD_LIBRARY_PATH=machine-facts trio) -> helper down by pid -> memcheck verdict grep (both frees + allocation). Output dir: out/s1s3-ab-20261205/vg-boot. Blocked only on the fixer ses_db907af01ffekH0oqoolWQKanN ending its turn (told to go idle; still running at last check).
+06:2x 2026-12-06 - INSTRUMENTED BOOT DONE (parent, fixer's ask fulfilled): valgrind mode cannot reach the abort (engine dies early 'mmap failed' under valgrind's address-space accounting - wrong death, memcheck useless). GDB MODE TRAPPED THE REAL ABORT (run/run-valgrind-boot-20261206.sh TRACE_MODE=gdb; dblfree-20261206-062026.gdblog, 1407 lines): SIGABRT 'free(): double free detected in tcache 2', faulting-thread frame #9 = main::{lambda()#49}::operator()() [clone .isra.0] [clone .cold] at 0x247add9, frame #10 = main 0x24c9ce9 - the double free is a MAIN-SCOPE LAMBDA's cold/error path, not the prefill Stager threads (those are parked on their condvar in Stager::work()). Abort lands right after the second 'strata prefill fp16 down config' line, 0 requests, run_impl never ran. Boot repro: helper up first (trial sockets), engine argv VERBATIM from the pp8k-A elog, bootcfg .env + launcher env -u pairs + machine-facts LD_LIBRARY_PATH. Two script defects fixed en route (literal '--' separator dropped; double-exe argv). Helper stopped by pid; box quiet. Next: addr2line the two addresses on build-906 (identical binary), restore prod, hand the trace to the fixer.
+06:2x 2026-12-06 - TRACE DELIVERED, fixer re-dispatched (ses_db907af01ffekH0oqoolWQKanN, on prod, occupying it): the gdblog's faulting frames handed over verbatim (frame #9 = main lambda #49 cold clone 0x247add9, addr2line generate.cpp no line; frame #10 = main+85161; Stager threads all parked in cond_wait - NOT the fault). Brief: resolve the lambda to its generate.cpp source site (mangled _ZZ4mainENKUlvE47_clEv + objdump cold-path strings), name both frees + the ownership path, reproduce CPU-side if possible, fix minimally (no-fallback law + frozen snapshot semantics stay; no-helper byte-identical), pre-fix-FAILS test, rebuild -> new sha, ctest 6/6, incremental commits on helper-ipc-diet, no push. Valgrind CLOSED as a path on this box (mmap failure kills the engine early under its address-space accounting). Prod restored + probe-verified BEFORE the dispatch (health 200, champion pair exact). Window step 3 remains blocked on the fix + new pin.
+06:3x 2026-12-06 - parent VERIFIED the fixer's 4 attribution-round commits (3f73fb7e80..d7e98db85d, read-only): delta = 6 files +410/-12 - tools/bisect_helper_boots.sh + check_build_freshness.py + stale_headers.py + trace_double_free.sh (410-line harness set), docs/work/...double-free-attribution-20261206.md (100 lines), and the already-oracle-APPROVED test file a75f1ab158. Zero src/include/metal/sycl touch; zero pkill/pgrep -f/pipe-kill hazards in the added lines; token rule + no-pattern-kill design confirmed in trace_double_free.sh by direct read earlier. Commits well-formed ([Other]/[Docs] areas). The fix round (lambda #49 resolution + fix + rebuild) continues under the same session on prod.
+06:5x 2026-12-06 - DOUBLE-FREE FIX LANDED + PARENT-VERIFIED (fixer ses_db907af01ffekH0oqoolWQKanN, 3 commits 1a142882e6 + 2badd71eaf + 254600d468, unpushed): ROOT CAUSE (compiler-proven): arm_prompt_helpers (generate.cpp:12915) became -> bool in rounds 2/3 but ONLY the false path returned; every success path fell off the end of a value-returning lambda (-Wreturn-type, count 1 -> 0 after the fix). The UB let gcc merge the paths vector's block-scope delete[] into the epilogue a SECOND time: FREE 1 unguarded 0x247adad, FREE 2 guarded 0x247add4, same begin/end pair - the 13/13 startup abort. Why only round 3: last-good built the same lambda returning void (one delete, no .isra clone). FIX: ONE line, generate.cpp:12957 'return true;' + 8 comment lines. Parent verification re-run: codegen gate on archived pin e4c71500 exit 1 DOUBLED DELETE / on build-906 exit 0 clean; ctest -R expert_helper 6/6 (25.17s, my own run); git diff HEAD -- src include empty; worktree clean. NEW binary sha 0bdfbdf1bfdf832e740fff87cadd47bb3e3d2c9747048052f504c857e81abc9c. All e4c71500 numbers void (never measured any - the window never booted it past abort). No-fallback law, frozen snapshot, both fatal branches, paths wiring, helper-off byte-identity: untouched. No CPU runtime repro possible (needs the multi-stage CUDA path); the codegen gate + -Wreturn-type stand as pre-fix/post-fix evidence. NEXT: oracle review of the delta, then push + new pin staging + window step 3 resume.
+07:0x 2026-12-06 - oracle review DISPATCHED for the double-free fix delta (ses_db8cb12afffe343Ilxpz8uoWjK, on prod, occupying it; prod probe-verified 200 + real completion first): d7e98db85d..254600d468 (3 commits). Brief: verify the one-line fix shape + untouched semantics (no-fallback law, frozen snapshot, F1/F2, paths wiring, helper-off byte-identity), the root-cause soundness from the pre-fix source, the codegen gate's non-tautology (run it on the archived pin exit 1 + build-906 exit 0), the [Other]/[Docs] commits' hygiene, ctest 6/6. APPROVED gates: push -> new pin staging (engine 0bdfbdf1 + helper 9d16742d) -> window step 3 resume with the live boot as the fix's final confirmation.
+07:1x 2026-12-06 - ROUND-4 PIN STAGED (parent, pre-verified while the oracle review runs): run/round4-pin-20261206 - engine rpcw-hip/strata 0bdfbdf1bfdf832e740fff87cadd47bb3e3d2c9747048052f504c857e81abc9c (the fixed build-906 binary), helper rpcw-cuda/strata-expert-helper 9d16742d5f30e9c1... (champion helper carried from the round-3 pin), PIN-SHA.txt written. Runtime-env ldd resolves the machine-facts trio (hipblas/amdhip -> rocm-6.1.0, rocblas -> gfx906-xnack), zero foreign sonames. Window fire env when the oracle approves: WINDOW_PIN=run/round4-pin-20261206 WINDOW_ENGINE_SHA=0bdfbdf1... (helper default 9d16742d correct). Everything now gated on the oracle verdict (ses_db8cb12afffe343Ilxpz8uoWjK, running on prod).
+07:3x 2026-12-06 - ORACLE VERDICT on the double-free fix: APPROVED - push clear, live boot clear to fire (ses_db8cb12afffe343Ilxpz8uoWjK round 3 section, 52 lines). Independently reproduced the root cause (pre-fix source shape + -Wreturn-type 12951:9 byte-exact, count 149->148 = exactly one removed, nothing new); gate non-tautological (discriminator = repeated operand pair + guarded repeat; 3 deletes on all shapes, only e4c71500 fails; last-good 0b0d0cc0 clean = no false positive; wider sweep exit 1 on 1 of 8 archived binaries); ctest 6/6 re-run; 0 -Wreturn-type hits across the 5 branch-touched TUs (no sibling bug class); why it shipped: STRATA_WERROR=OFF gates -Werror at CMakeLists.txt:422-427 while -Wall -Wextra are on. Method warning recorded: -fsyntax-only does NOT emit -Wreturn-type - only a real -c compile proves it. Push carries 7 commits (a75f1ab158..254600d468), all verified (tools/docs + the one-line engine fix; zero kill-pattern hits). RESIDUALS: R1 boot = the only true confirmation (accepted, fire); R2 gate is a tripwire not proof; R3 DOC NIT (non-blocking): the doc's helper-off justification is FALSE - the lambda call at generate.cpp:12961 is unconditional in serve mode, only the helper block :12930 is env-gated, so pre-fix the default helper-off path ALSO read a garbage bool (not byte-identical); garbage->true is a strict improvement; doc reword is a follow-up. R4 follow-up: add -Werror=return-type only (measured free), never flip STRATA_WERROR (321+148 warnings). Parent pushed to fork; round-4 pin staged (run/round4-pin-20261206, engine 0bdfbdf1 + helper 9d16742d); window step 3 FIRES NEXT.
+10:2x 2026-12-06 - WINDOW STEP 3 trace-diff DONE: claim traces IDENTICAL arm A (PIPE=0) vs arm B (PIPE=1) on all four shapes (pp8k 30 lines/190667 B, pp80k 150/945110, tg120k 240/1511360, tg200k 390/2601612) - the frozen snapshot held; the pipe delta never touched claim selection. Cross-arm temp-0 response shas identical on all shapes (pp8k bacc7560, pp80k ad834eb0, tg120k 3b61a095+9838fd34, tg200k b31d4f15+244d7b31). All 8 primary legs passed foreign-traffic + cold gates with full memory blocks. Traces extracted to out/s1s3-ab-20261205/tracediff/. Repeat arms firing next (pp8k A,B re-run; traces must reproduce byte-identically).
+10:3x 2026-12-06 - WINDOW STEP 4 DONE (temp-0 content identity): all 8 texts-dir content artifacts byte-identical arm A vs arm B (pp8k req0 875B; pp80k req0 801B; tg120k req0 571B + req1 613B; tg200k req0 745B + req1 701B). Combined with the response-sha identity across arms AND the pp8k repeat runs (sha bacc7560 x4, traces byte-identical), temp-0 content identity holds everywhere measured. Step 5 (no-helper control) next.
+11:0x 2026-12-06 - WINDOW STEP 5 (no-helper control) mostly done, ONE OPEN FINDING. pp8k: helper-off sha b975a386 IDENTICAL on the fixed binary (0bdfbdf1) and the champion (6e2b48f4) - the default path is byte-identical, gates all PASS (foreign-traffic, cold, zero fatal markers). pp80k: fixed run1 sha 7b88e2bb, fixed run2 sha 05f91674, champion run1+run2 both 05f91674. The two fixed runs diverge at the FIRST reply token (texts diff: 'I see' vs 'I can'; 614B vs 579B) - a bit-level prefill logits difference at 442k context, not a late-decode race. Champion held 2/2; helper-on arms were stable everywhere; pp8k helper-off stable everywhere. Treated as a temp-0 reproducibility bug per the standing rule: characterizing the frequency (more fixed-binary samples) before deciding regression-vs-environmental (STRATA_PREFILL_CPU_SHARE=auto and the adaptive decode path are timing-sensitive; both are pre-existing). Control script: bench/ab-v0210/rpcprof/run-s1s3-nohelper-control.sh (on-disk; env-gate grep fixed to exact-key after TIMEOUT_MS false-positive; gate-4 reframed to the actual law: helper-off NEW == helper-off LAST RELEASE via HELPER_OFF_REF_SHA).
+11:4x 2026-12-06 - WINDOW STEP 5 DONE (no-helper control): PASS. pp8k helper-off: fixed 0bdfbdf1 sha b975a386 == champion 6e2b48f4 sha b975a386 (byte-identical, all gates). pp80k helper-off: deterministic mode (CONTROL_CPU_SHARE=0, the '0.1.40.3 bytes') fixed 05f91674 x2 == champion 05f91674 - bit-stable AND cross-binary identical. The one auto-mode outlier (7b88e2bb, 1 of 4 clean auto legs) is ROOT-CAUSED to the measured timing-adaptive CPU share (prefill.cpp:276-288: running means g/(c+g), doc mean KL ~0.004; timing jitter changes the split -> prefill logits differ from the first token) - mechanics make it the norm, not a bug per the temp-0 rule. Separate engine behavior observed twice: a CLEAN leg's first pass self-cancels 5 tokens from the end (80061/80066 read, 0 generated, checkpoints cancelled) and the turn re-serves; the foreign-traffic gate correctly marks those legs VOID. That cancel-then-reserve is recorded as a follow-up observation, not window-blocking (2 occurrences in 7 pp80k helper-off legs, helper-on legs never showed it). Script: run-s1s3-nohelper-control.sh committed to the branch (env-gate exact-key fix, real fatal markers, HELPER_OFF_REF_SHA + CONTROL_CPU_SHARE levers). Window step 6 (failure injection) next.
+2026-12-06 12:05 WINDOW step 6 ARM 1 (mid-request helper kill; pp8k-B PIPE=1, round-4 pin 0bdfbdf1, cold boot 12:01:55):
+attempt 1 (11:54) INVALID as a test: the script TERMed the supervisor first = graceful PAIR shutdown (engine "[strata] stopping", 200-empty residue, walk gate never ran). Script fixed (run-s1s3-failinject.sh): freeze-supervisor (SIGSTOP, no respawn/teardown) + helper-only kill BY PID.
+attempt 2 (12:02) VALID: supervisor 1513996 frozen, helper 1514009 TERMed 8 s into a fresh-tagged pp8k probe (engine alive at kill).
+- mid-request probe: http 400 in 9.9 s, BY NAME: "prefill: the helper did not return a claimed layer's rows whole (helper channel closed, got 0 of 256)"; elog: "the engine reported an error", "done: 0 tokens (error, cancel=False)" - no CPU serve, 0 tokens.
+- engine EXITED (code 1) right after - "all of the engine failing" per the ruling; server.py auto-restart tried 3x, every boot REFUSED (helper socket dead: integral at boot too).
+- next-request probe: http 503 after 151.7 s (the 3 restart tries); never a silent CPU serve.
+ARM 1 VERDICT: PASS. Note: the fatal text that fired is finish_prompt's whole-rows rule, not the walk-gate "stopped answering (layer N)" variant - same law family; FATALPAT extended to cover it.
+2026-12-06 13:02 WINDOW step 6 ARM 2 (head-alias) + ARM 2(c) (pre-request kill) - CLOSED:
+assembly lessons (boots 1-2 refused): (a) single GPU needs BOTH the .args pair and cfg .gpu=[0] + del(.layer_split) - server.py layer_split_of() keys on len(gpu_list(cfg))>1, an args-only edit leaves --layer-split appended and conversation parking refuses "a layer split on one GPU"; (b) head-alias needs --mtp, exclusive with --dflash (generate.cpp:987) - stage4-a1's MTP pair (--mtp /mnt/srcds/ai/mtp/rt --mtp-draft-vocab data/draft_vocab.bin) transplanted, --dflash/--dflash-block deleted.
+ARM 2 healthy-serve precondition: DEFECT on round-4 pin 0bdfbdf1 (first head-alias boot recorded on this box). Deterministic, three profiles:
+ 1. champion env (STRATA_COLD_FILL=3): 400 "refilling a lent slot failed: No buffer space available" at the final lent-slot refill. Pool at refusal: usable 32746, pinned 25595-27388, lent 4.9-6.7, ring 21, free ~450, largest_free 3 MiB. Prompt-size INDEPENDENT (short 129-B prompt fails too, 14 s). --vram-reserve-mib 256->2048: NO effect (the pool fill cap is untouched by the reserve).
+ 2. STRATA_COLD_FILL_MAX_MIB=22000 (generate.cpp ~:17248, the purpose-built cap): ENOBUFS gone (cap landed, 21.48 GiB fill) but the head reload-address safety gate fires after ONE successful restore (187.4 ms) + rebuild (17.9 ms) cycle: "--prefill-head-alias: the output head was reloaded at another address, so the captured verify graphs would read freed memory" (generate.cpp:19780-19784).
+ 3. lazy pool (COLD_FILL env dropped entirely): same address-mismatch refusal.
+ => the head-alias re-arm's reload-address stability is broken on this pin: FIXER-LANE ITEM (post-window).
+ARM 2(c) pre-request-1 helper kill (supervisor FROZEN, helper TERM by PID, engine alive, health 200): PASS for the law - http 400 in 1.27 s BY NAME: "prefill: the helper did not take a claimed layer's prompt (send failed: helper channel closed)"; zero CPU fallback.
+F1's exact set_prompt_helper line never fires live: the walk's send gate fires first, and the engine EXITS on the first channel fatal (the ruling's "all of the engine failing"), so no later re-arm with a latched-dead channel ever runs. F1's branch stays covered by code review + the planned post-window seam unit tests (todo exists).
+STEP 6 VERDICT: PASS. ARM 1 (mid-request kill) + ARM 2(c) (pre-request kill); the law holds on both tuples and both kill timings; three distinct by-name gates observed live (whole-rows rule, prompt-send rule, head-address rule); every restart with a dead helper REFUSED at boot (integral at boot too); zero silent CPU serves anywhere in the window. F1 live-coverage gap recorded honestly.
+2026-12-06 13:50 WINDOW step 7 (speed LAST) DONE - 8/8 legs PASS, all gates green (foreign-traffic, cold, pass accounting), per-leg memory blocks, alternating order (pp8k A,B; pp80k A,B; tg120k B,A; tg200k B,A), per-cell cold boots, round-4 pin 0bdfbdf1, prod down throughout.
+Identity anchors all held: pp8k bacc7560, pp80k ad834eb0, tg120k 3b61a095/9838fd34, tg200k b31d4f15/244d7b31 - identical across arms.
+Cold-pass A/B (rd = the comparable read/prefill metric; gen = decode):
+  pp8k   S1 209.6 / S3 204.9 rd  d -2.24% (B faster; floor 1.10, outside 1.5x = verdict)
+  pp80k  S1 511.5 / S3 514.5 rd  d +0.59% (B slower; floor 0.22, verdict)
+  tg120k S1 551.4 / S3 545.9 rd  d -1.00% (B faster; floor 0.22, verdict)
+  tg200k S1 598.0 / S3 601.2 rd  d +0.54% (B slower; floor 0.08, verdict)
+  decode (gen): all within +/-0.27% - equal.
+  Memory: identical cost across arms (max_rss 36.3-36.7 GiB, VRAM per card equal, swap 4178 MiB, min_avail ~13 GiB).
+VERDICT: the s3 PIPE speed promise does NOT reproduce on the fixed binary 0bdfbdf1 - deltas are small and SIGN-MIXED (two shapes B faster on read, two B slower), far from the 12-02 recorded +8.2% tg200k TG / +4.7% tg120k PP. No consistent speedup AND no consistent regression; decode is equal; memory cost is equal. This is the evidence for the operator's s3-vs-s1 re-target decision: the promotion case is not supported by this window.
+WINDOW COMPLETE: 7/7 steps done. Next: restore prod (parent only), commit the two window scripts, then the post-window follow-up lanes (R3 doc, R4 warning, head-alias defect, seam tests, ORDER 2).
+2026-12-06 13:55 WINDOW CLOSED: prod restored 13:50 (health 200, champion pair engine 6e2b48f45d26fa20 / helper 9d16742d5f30e9c1, the standing occupation rule). Window scripts committed 8929c6e1a7 [Benchmark] on fixer/castagna-p1-p5-20261202 (main checkout, explicit adds) and pushed to fork c96b23e241..8929c6e1a7. Next: oracle review of the window verdicts (step-6 by-name gates, head-alias defect, step-7 sign-mixed speed), then the post-window follow-ups (R3 doc, R4 warning, head-alias fixer lane, seam tests) and ORDER 2.
+2026-12-06 14:0x doc-debt lane (RACEIDS1W README E2, commit a0446ec6d3) parent-verified: one file (run/castagna-ab-pin-20261204-s2/README.md +8/-8), D1 (first boot evidenced from rehearsal log, identity file named as the SECOND boot's overwrite) and D2 (oracle placeholder gone, grep 0) applied verbatim, commit already contained in fork/fixer/castagna-p1-p5-20261202 (ancestor of the 8929c6e1a7 push). The RACEIDS1W-identity/engine log files were rotated out of the pin dir after that window; the fixer's re-derived citations stand on its recorded evidence.
+2026-12-06 14:1x ORACLE VERDICT on the window (session ses_db495d5a3): CHANGES - conclusions hold, three BLOCKING record defects (G1-G3) + G4-G6. All were defects of MY RECORD, not of the window's execution; the raw numbers were faithful. Corrections, superseding the affected entries above:
+G1 (BLOCKING): the 13:50 step-7 entry's faster/slower parentheticals were INVERTED on all four cells (rd is tok/s, higher = faster). CORRECT: pp8k 209.6/204.9 = B SLOWER (-2.24%); pp80k 511.5/514.5 = B FASTER (+0.59%); tg120k 551.4/545.9 = B SLOWER (-1.00%); tg200k 598.0/601.2 = B FASTER (+0.54%). The summary (two faster / two slower, sign-mixed, no consistent effect) remains true; the conclusion is unchanged.
+G2 (BLOCKING): the 13:50 entry quoted the RETRACTED +8.2% tg200k TG baseline. The committed corrected record (journal/s1s3-ab-2026-12-05.md:5,8) says +10.4% (35.6 vs 32.9, the addendum itself flags s3's 31.9-39.2 spread as noise) and states +8.2% appears in NEITHER 12-02 document. The 12-02 window was itself defective (arm-BLOCKED order, engine 3efc369b not the champion). The step-7 conclusion (promise does not reproduce on 0bdfbdf1) is unchanged.
+G3 (BLOCKING): the step-5 root-cause claim for the auto-mode sha drift is WITHDRAWN as unsupported by the code: cpu_maybe requires !stream_all (prefill.cpp:5421) and stream_all is true for T >= stream_all_min() (1024) with a staged ring (prefill.cpp:4218) - every pp80k main chunk is 16384 tokens, so the CPU-share split cannot act on them; only a sub-1024 tail chunk could carry it. 3 of 4 auto legs matched the deterministic sha. The 1-of-4 outlier is UNEXPLAINED; the temp-0 bug-investigation obligation is NOT discharged -> new fixer-lane todo. The step-5 LAW verdict stands (pp8k b975a386 helper-off fixed==champion; pp80k cs0 05f91674 cross-binary bit-stable).
+G4: the cs0 control is 3 samples, 1 VOID (run2 13d855fc, wall 316.95 s, VRAM 84 MiB free, first pass self-cancelled then re-served; correctly excluded but unstated). "1 of 4 clean auto legs" is not re-derivable from disk (only one non-cs0 fixed record, 7b88e2bb, survives).
+G5: "three distinct by-name gates" OVERCOUNTS - the head-address refusal (generate.cpp:19780) is an engine-defect safety gate, not a helper-failure gate. Live helper evidence = TWO gates (whole-rows, prompt-send). ARM 2(c) is sound by name (1.27 s << the 41.5 s address gate) but ran on a tuple that cannot serve a request at all; the window gives the head-alias re-arm path ZERO live coverage.
+G6: every records/<key>/ dir is EMPTY (12 dirs, 0 files) - the two-copy convention is broken; leg records exist only at the window root; elogs are append-shared across steps with no per-leg regime scoping.
+Oracle answers: Q1 F1 coverage sound (set_prompt_helper has exactly two call sites, both init: generate.cpp:12936 serve + :24699 CLI; the head-alias re-arm does NOT re-call it - :12780-12820 is sp.init only; F1's branch is reachable only in a startup race); seam tests required before the NEXT window touching the prompt tier, incl. the kErrTimeout path (remote_experts.cpp:686). Q2 conclusion sound in direction, overstated in resolution (WS0 floor is an observed max on n=1, step 7 is n=1 per arm; state "no arm effect beyond noise" and keep the floor arithmetic as appendix; pool the repeat draws on disk before publishing). Q3 no contamination (no head-alias in any scored bootcfg). R3/R4 remain open non-blocking (fixer running).
+2026-12-06 14:3x Q2 POOLING (per the oracle round-1 ruling, before any publication of the step-7 speed claim): the repeat draws that survive on disk with walls are the same-configuration (helper-off) pairs, not the speed arms - the step-3 repeat legs' walls were OVERWRITTEN by the step-7 records (same filenames; their identity survives as sha bacc7560 x4 + byte-identical traces, their walls do not). Pooled from the records.py table:
+- Same-config repeat noise (cold rd): nohelper-pp8k S0-E pair 214.6/214.8 = +0.09%; nohelper-pp80k 4 clean draws (05f91674) 534.6/536.1/536.6/534.6 = mean 535.5, sd 1.03 (0.19%), range 2.0 (0.37%).
+- The drifted auto leg (7b88e2bb) drew rd 534.3 - WITHIN that spread: the temp-0 sha drift is wall-invisible, i.e. a content defect, not a perf event (feeds the G3 investigation).
+- Cross-arm deltas (n=1 per arm, cold rd): pp8k -2.24%, pp80k +0.59%, tg120k -1.00%, tg200k +0.54%; decode within +/-0.27%.
+POOLED STATEMENT (supersedes the per-cell verdict framing): no arm effect beyond noise. The four deltas are sign-mixed (two each direction); the largest (pp8k -2.24%) is unpaired - no repeat walls exist for the speed arms, so it cannot be separated from a boot-order effect at n=1 - and the shapes where repeat noise is measurable show 0.09-0.37%. The WS0 floor arithmetic (1.5x observed-max-on-n=1) moves to appendix status: it was never a bound. Conclusion unchanged: the s3 PIPE speed promise does not reproduce on 0bdfbdf1; no consistent speedup, no consistent regression, decode equal, memory equal.
+2026-12-06 14:4x ORACLE ROUND-2 VERDICT: APPROVED - the record now supports the operator's s3-vs-s1 decision. G1-G6 all verified faithful against the artifacts (raw elogs, the corrected 12-05 record, the code lines, the records/ copies: 8/8 leg copies byte-identical to root, 43 files).
+ORACLE SELF-CORRECTION to its round-1 Q2 instruction: DO NOT pool the on-disk repeat draws - they are CROSS-BOOT draws, not per-leg repeats (pp8k-A's elog holds ~19 boots with 3 cold draws; the record window covers draw #3 only; the window lacks per-leg elog scoping by design). The 14:3x entry's pooled speed estimate is therefore SUPERSEDED - drop the pooling basis; the same-config helper-off repeat noise (0.09-0.37%) remains a valid noise-scale reference only. The reword stands unchanged: "no arm effect beyond noise", WS0 floor arithmetic as appendix. Fragility datum recorded: the unscoped cross-boot draws give pp8k A mean 208.70 vs B 210.53 (+0.88% B FASTER) - the OPPOSITE sign to the scored -2.24% - which is exactly why n=1 per arm cannot carry a direction claim. Any pooled speed estimate requires a re-run with per-leg elog scoping.
+NITS recorded (non-blocking): (a) the records/ fix is 11 dirs, not 12 (my count was wrong; 43 files, all non-empty, 8/8 leg copies byte-identical); (b) journal :3095 and :3113-3119 still read inverted/root-caused in place - superseded per the journal's standing convention (the 14:1x entry names them); (c) the retracted +8.2% survives at :2904 and :2917 (the 12-05 section) - same defect class as G2, hygiene only, superseded by the G2 correction; the decision rests on the 12-06 sign-mixed deltas.
+G3 ACCEPTANCE CRITERION (oracle condition, binding): the auto-mode outlier investigation is NOT closable by silence - the testable criterion is to reproduce 7b88e2bb vs 05f91674 on binary 0bdfbdf1 with the SAME prompt under auto, and either attribute the difference or retire the tuple. The temp-0 bug-investigation obligation stays explicitly OPEN (the step-5 PASS does not close it).
+WINDOW RECORD CLOSED at oracle APPROVED. Standing open (non-blocking): R3 doc reword + R4 -Werror=return-type (fixer running), head-alias defect (fixer lane), G3 outlier (explorer running; acceptance criterion above), seam tests (before the next prompt-tier window).
+2026-12-06 14:5x G3 OUTLIER INVESTIGATION, static phase (explorer ses ses_db4836e06ffeWiaHtpUHmT5M5Q, read-only; findings are code analysis, the live probes decide):
+- The drifted leg is pinned: S0-E-nohelper-pp80k.0bdfbdf1.json, sha 7b88e2bb, elog bytes 12232-27667 of logs/nohelper-pp80k-engine.log (the 10:42 boot). The drifted completion text is LOST (texts/ holds only 05f91674); the drifted boot's env file was overwritten by the 11:39 boot - auto is inferred from script order, not re-derivable from disk. "1 of 4" is 1 of 2 re-derivable.
+- H2 (CPU share) REFUTED BY CODE, twice: stream_all true for every pp80k chunk (T >= 1024; prefill.cpp:4218, :5421), and the prompt is 4x16384 + 14525 - no sub-1024 tail exists, so the tail-chunk escape hatch is closed too; arm_cpu_share default-arming is #else'd out on gfx906 (prefill.cpp:3279-3297). The share is numerically inert on this leg - which also explains why 3 of 4 auto legs matched cs0.
+- H1 (rocBLAS/HIP GEMM reduction nondeterminism, atomics allowed) PRIME SUSPECT - named in the engine's own words at gemm.cu:687-693 ("it does not promise bit-reproducibility on gfx906"); the pin STRATA_PREFILL_ATOMICS=not_allowed (gemm.cu:695) is ABSENT from all 12 boot configs of this window. cs0 pins the CPU share only, never the arithmetic - the "deterministic mode" label in run-s1s3-nohelper-control.sh:84-95 is misleading (fixer-lane doc nit).
+- Elog diff (drift vs deterministic, same binary): chunk/gpu counters diverge at chunk 4 only (chunks 1-3 bit-identical); sum(maxr) identical - the divergence is WHICH experts entered the groups, not tile shape. Champion differs from run1 at chunks 1-3 yet yields the same sha - residency differences alone do not change output; the chunk-4 divergence is a symptom (a flipped router top-k from earlier-layer jitter). No self-cancel/retry/#879 lines in the drifted window (that is the VOID run2 only). The 80322-vs-80321 reused boundary is downstream (pass 1 emitted 257 not 256 tokens).
+- PROBE PLAN (parent GPU lane, the oracle's acceptance criterion): P1 8-10 identical-condition auto repeats + cs0 repeats, dump first-token logits, pairwise max|delta| (reuse bench/fault-va/out/divergence-withinboot-20261203/firstlogit_noise_stats.py); P2 third arm with STRATA_PREFILL_ATOMICS=not_allowed (H1 direct); P3 per-chunk routed expert-id dump (splits routing flip from residency); P4 --vram-reserve-mib 704 (separates VRAM-pressure solution selection); P5 stock rocblas (kernel attribution, lowest priority). Do NOT re-run the CPU-share A/B as a drift probe.
+- TEMP-0 OBLIGATION remains OPEN (oracle condition): attribute 7b88e2bb vs 05f91674 or retire the tuple; not closable by silence. The step-5 PASS does not close it.
+2026-12-06 14:6x script-nit fix landed: run-s1s3-nohelper-control.sh's "deterministic mode" label for CONTROL_CPU_SHARE=0 withdrawn (comment block corrected + committed); G3 static phase complete; live probes P1-P5 queued as the parent GPU lane behind the R3/R4 fixer's prod turn.
+2026-12-06 14:7x G3 LIVE-PHASE RUNBOOK (fire-ready; the window opens when the R3/R4 fixer's prod turn ends, parent alone stops prod between subagent turns): reuse run-s1s3-nohelper-control.sh boot/leg/stop-arm on the round-4 pin (0bdfbdf1bfdf832e740fff87cadd47bb3e3d2c9747048052f504c857e81abc9c, helper 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2) with the two new levers committed: CONTROL_ATOMICS=not_allowed (P2, the H1 lever) and CONTROL_LOGITS_DUMP=<abs path under the window out dir> (P1, first-window logit dumps ~0.5-0.8 GB per send). Arms: (1) auto x8-10 legs (CONTROL_CPU_SHARE unset), (2) cs0 x8-10, (3) auto+atomics x8-10. Each leg = own boot, fresh cache, pp80k corpus (prompt sha e0f53e97). Analysis: per-leg response shas (drift rate per arm) + pairwise max|delta| over the first-token logit dumps, reusing firstlogit_noise_stats.py's method (bench/fault-va/out/divergence-withinboot-20261203/, adapted to the new dump paths; NVOCAB 248320). Acceptance: if cs0 drifts at the same rate as auto the share is dead and prefill arithmetic is the carrier (H1); if the atomics arm's drift rate goes to ~0 H1 is confirmed; attribute 7b88e2bb vs 05f91674 or retire the tuple. Do NOT re-run the CPU-share A/B as a drift probe. Commit 14:7x: [Benchmark] levers committed + pushed.
+2026-12-06 14:8x G3 RUNBOOK CORRECTION (pre-flight caught it before any boot): the 14:7x runbook named the dump lever STRATA_LOGITS_DUMP - that name exists NOWHERE in the pin's tree (the 12-03 window that used it ran a different engine). The pin's real serve-path lever is STRATA_DUMP_FIRST_LOGITS (generate.cpp:23496): writes each request's first-window vocab logits as float32 to <path>.<n>, n counting up per request. The control script's CONTROL_LOGITS_DUMP lever was corrected to write the real key (commit + push, [Benchmark]). Lesson re-confirmed: a lever name cited from a different window's binary is exactly the inert-flip trap the 12-03 runner's design warns against - always grep the PIN's own tree. The P2 atomics lever (STRATA_PREFILL_ATOMICS, gemm.cu:695) was already verified against the pin's source.
+2026-12-06 14:9x ORDER 2 RECON (explorer ses_db471ad1ef, read-only; static analysis): plan of record = bench/fault-va/out/castagna-adoption-plan-2026-12-02.md (P1-P8, falsifiers F1-F9); the journal :2712-2721 mapping is a faithful condensation. Corrections and briefs:
+P2 CORRECTION: the MMVQ-IL family is COMPILED OUT on HIP, not un-tuned - native_mmvq.cu:3666-4091 sits inside #if !defined(__HIPCC__), :4075-4088 returns false/forwards; adding {90,...} to kIlArch changes nothing. "Measure the existing IL path" splits: P2a = the FREE baseline (native_mmvq_multi at ncols 2-8, harnesses already built and ctest'd: mmvq_multi_parity, iq_multi_parity --bench; no code, no champion path); P2b = the HIP port (un-guard the family + wave64 review - IL kernels are written against WARP=32 constexpr :64, gfx906 is wave64, no safety comment either way). P2a's numbers gate P2b (plan F5 closes P2 on a flat result). Prior IL records: sm_60/61/86/89/120 only, none on this box.
+P3: the seam is layer.cpp:417-423 (project_bf16 router logits + router_top10; bf16_gemv measured 0.2711 ms, ~65x memory-bound floor at :411-416). native_router_enabled() is FALSE by default (native_router.cu:33) - the champion runs the GENERIC router_top10 at :423, so the fused kernel must beat and match the generic path bitwise. Pack IS 512 experts (native_experts.txt). Guard exists (router_top10_parity, ids+weights bitwise; plan F4 abandoned-not-bounded). Build CUDA+HIP. CONFLICT: the call site abuts the :424-450 doorbell block ORDER-1 just changed - sequence P3 after the helper-ipc round settles; STRATA_ROUTER_FUSED gate default 0.
+P4: the GCN MMQ table is ALREADY LIVE on gfx906 (common.cuh:95 IS_GCN, VEGA20=0x906<CDNA1=0x908; 250 CASE lines; covers IQ2_S/IQ3_XXS/IQ4_NL). Retune = a STRATA_MMQ_GCN_TILE wrapper in src/prefill/moe_mmq.cu (name free; grep-confirmed unused), NOT a vendored-file patch (moe_mmq_tab.cuh:23-25 CMake sha256 gate over mmq.cuh's mirrored region). HIP only. Needs a parent-owned prefill leg window; do not share a window with a G3 atomics probe (both prompt-path). Upstream c8edceb06/PR27841 attribution UNVERIFIED on disk (AMD_HIP.md has zero hits). Guard exists: tests/cuda/prefill_mmq_tab_test.cu.
+P8: all three preconditions are real work: (1) fused_gr.cu:3637-3641 warpSize!=32 refusal at init (gfx906 = 64 lanes; STRATA_HC_PERSIST never ran here) - needs a wave64 barrier/reduction rewrite, a kernel change not a flag; (2) forced-abort test design available from code (grid_sync timeout :3386-3398, abort word bar[48] :3327, read back :3716-3718; force via tiny timeout_ticks, assert fallback + finite outputs); (3) progress-asserting soak: closest pattern tools/conv_cache_diet_soak.py asserts RATE not progress - the plan's failure mode (:267 health OK, no tokens) needs per-window monotone progress asserts; NOTE CONV-CACHE-DIET-SOAK.md:80-87 is stale (says 8019; retired - every arm serves :8009, parent owns prod-down). Plan :265: keep fused_gr's generation barrier, do NOT port hc-persist's cumulative 32-bit counter.
+SEQUENCING (re-sliced, all on helper-ipc-diet, pathspec-only commits): P2a first (free, parent GPU lane - queued after G3 live phase since both need exclusive GPU), P2b gated on P2a; P3 second (after helper-ipc settles); P4 third (wrapper + parent window); P8 last. Cross-lane: head-alias fix (generate.cpp:8304-8317, prefill.cpp:2836) NO overlap with any P-lane; G3 atomics no overlap with P2/P3/P8, adjacent to P4.
+2026-12-06 15:0x doc fix landed (ORDER-2 recon finding): tools/CONV-CACHE-DIET-SOAK.md retired port 8019 -> every arm serves :8009, parent owns the prod-down window, stop/boot separate invocations. Committed + pushed [Other].
+2026-12-06 15:1x R3/R4 parent PRE-verification (read-only, ahead of the fixer's completion notice): scope exactly two files (CMakeLists.txt +8/-1, docs/work/helper-ipc-diet-double-free-attribution-20261206.md +10/-2, 254600d468..a70767991a). R4 a70767991a: -Werror=return-type fatal for CXX-non-MSVC and HIP, UNGATED by STRATA_WERROR (the right shape: return-type is UB, blanket werror stays off at 321+148 measured warnings); build.ninja FLAGS verified carrying the flag; the build COMPLETED 14:32 (fresh build-906/strata, sha16 b424fb121daa0e41 - expected drift, the pin copy run/round4-pin-20261206 stays 0bdfbdf1 untouched); a completed fatal-flag build IS the zero-hits proof. R3 d7a2f5a746: the helper-off wording now matches generate.cpp:12062/:12961/:12930-12936 mechanics (call unconditional in serve mode, only the helper block env-gated, garbage->true is a strict improvement not byte-identity) and is honestly marked "static reading of the source; no helper-off boot was measured". Final pass (push to fork + fixer report) on the completion notice.
+2026-12-06 15:2x R3/R4 fixer progress (ses ses_db495d5a1ffel1JwiYeb3v5GX3, mid-turn): configure exit 0; ninja strata exit 0 (the served binary; new sha16 b424fb121daa0e41, pin copy untouched); FULL ninja exit 1 - 4 FAILED objects, all dflash targets (dflash_head_bf16_test, dflash_tap_collect_test, dflash_load_test 2 legs). PROVEN pre-existing, not flag-caused: the same commands with -Werror=return-type STRIPPED reproduce identical errors (cudaStream_t/cudaEvent_t/cudaGetDeviceCount undeclared in an HIP-only host compile; 24 errors on the stripped dflash.cpp.o leg); the failed obj dirs never built in build-906. This closes the oracle open item "dflash_head_bf16_test pre-existing failure attribution unverified". ZERO return-type diagnostics in all build logs - R4's zero-hits claim holds for every object that compiled, and the dflash failures are unrelated undeclared-identifier errors that predate the flag. The G3 dump-size figure was also corrected in the control script (one ~0.97 MB vocab row per request, not the 12-03 full-dump 0.5-0.8 GB) - committed + pushed.
+2026-12-06 15:3x G3 fire-readiness COMPLETE: CONTROL_KEY_SUFFIX added to the control script (both boot_arm and run_leg; the runbook's x8-10 repeated legs per arm get unique records/elogs/caches/texts and per-boot dump bases - the engine's fl_n counter restarts at 0 every boot, so the STRATA_DUMP_FIRST_LOGITS base MUST be per-key). Committed + pushed [Benchmark]. The .env transport was verified from live evidence (every window boot carried PIPE=1 in /proc/<engine>/environ from a bootcfg .env write - generic key transport, no allowlist). The G3 live phase now fires the moment the R3/R4 fixer's prod turn ends: all levers (CONTROL_CPU_SHARE, CONTROL_ATOMICS, CONTROL_LOGITS_DUMP, CONTROL_KEY_SUFFIX) verified against the pin's source, analysis script ready, disk budget honest.
+2026-12-06 15:4x R3/R4 LANE CLOSED (fixer ses ses_db495d5a1ffel1JwiYeb3v5GX3, oracle residuals R3+R4 from the no-fallback review): commits d7a2f5a746 (R3 doc reword - the helper-off mechanics corrected: the arm_prompt_helpers call is unconditional in serve mode, only the helper block env-gated, garbage->true is a strict improvement not byte-identity, honestly marked static reading) + a70767991a (R4 -Werror=return-type fatal for CXX-non-MSVC and HIP, UNGATED by STRATA_WERROR; blanket werror stays off at the measured 321+148 warnings). Parent-verified: scope exactly two files; build.ninja FLAGS carry the flag; ninja strata exit 0 (build-906/strata sha16 b424fb121daa0e41, expected drift - pin copy untouched at 0bdfbdf1); configure exit 0; zero return-type diagnostics in all three build logs. Full ninja exit 1 = 4 dflash test objects failing on undeclared CUDA API in HIP-only host compile - PROVEN pre-existing (identical errors with the flag stripped; obj dirs never built in build-906; the diff touches only docs+CMakeLists) - this CLOSES the oracle open item "dflash_head_b16_test pre-existing failure attribution unverified"; fixing the dflash test targets is scheduled as a separate fixer-lane todo. Pushed to fork.
+2026-12-06 15:0x HEAD-ALIAS STATIC VERDICT (explorer ses_db477fcd8, read-only, unconfirmed static analysis): both defects REAL with high confidence. A) reload-address mismatch: NativeHead::unload/load (native_head.cpp:22-31, :69) frees and re-allocs via plain cudaMalloc with NO VA pinning and NO graph invalidation - verify graphs embed capture-time pointers (verify.cpp:2644,2647) and are never invalidated (verify.cpp:2780-2781); the generate.cpp:19781 gate compares to the FIRST restore's address, not the capture address, so a mismatch surfaces one cycle LATE (exactly as observed: one successful restore+rebuild then refusal); sp.reset()+init_prompt_paths() between unload and load re-carves the heap (H2 trigger). B) pool ENOBUFS: Pool::alloc is first-fit contiguous (ram_pool.cpp:297-355); the COLD_FILL=3 cap arithmetic (generate.cpp:17262-17265) subtracts a budget, not the largest-CONTIGUOUS-free need - hard pins fragment the tail (25.6-27.4 GiB pinned, largest_free 3 MiB) while total free ~450 MiB; --vram-reserve-mib never touches Pool (zero grep hits in core/prefill - E2 confirmed, explains the no-effect observation). Fix brief: A = pin the head VA once OR re-capture graphs after restore OR invalidate exec_[] on address change (pick one; gate the first two on o.prefill_head_alias), invariant = weights()==latched==graph-capture address; B = reserve the final refill's contiguous bytes in reserved_bytes or add compaction, invariant = largest_free >= final blob_max under hard pins. Both defects need separate fixes (profile 1 does not become moot). Probes: two consecutive head-alias requests (the G5 zero-coverage probe), COLD_FILL=3+MAX_MIB=22000, budget-vs-reserve boundary, 4-request latch stability. Scored-tuple contamination: head-alias is single-GPU-only (generate.cpp:8306-8314) - structurally disjoint from the scored path EXCEPT the df2_offer_head shared-view containment risk (generate.cpp:8273-8282), settle with a two-GPU --mtp + --dflash probe before calling the paths fully disjoint.
+2026-12-06 15:3x G3 window conditions: the operator is using the computer during this window (game-class load) - RECORDED as a boot-state condition; this window measures temp-0 CONTENT determinism (shas + first-token logits), not speed, so the load does not invalidate the measurement. Invocation off-by-one caught and fixed: bash -c shifts the first arg to $0, so cycles meant for legs 6-8 re-ran legs 5-7; leg 5's re-run matched its first run (05f91674 - a free consistency check). AUTO ARM (7 legs so far): 05f91674 x5, 8a267a52 (leg 2), 4d6a6c14 (leg 4) - the drift reproduces at ~2/7 and is MULTI-VALUED (two distinct drifted shas), consistent with nondeterministic arithmetic, not a two-state switch.
+2026-12-06 17:1x G3 LIVE PHASE DONE (24 legs, 3 arms x 8, per-leg cold boots, round-4 pin 0bdfbdf1, pp80k corpus e0f53e97, operator using the computer from ~15:35 - recorded; content measurement unaffected):
+DRIFT TABLE (response sha per leg):
+- auto (share default): 05f91674 x5; DRIFTS leg2=8a267a52, leg4=4d6a6c14, leg8=f938fb7c -> 3/8, three UNIQUE values
+- cs0 (share pinned 0): 05f91674 x8 -> 0/8
+- auto+atomics (STRATA_PREFILL_ATOMICS=not_allowed): 05f91674 x7; DRIFT at2=8a10328c -> 1/8
+- All drifted values across ALL history are UNIQUE (7b88e2bb original + 4 new): the drift is a DISTRIBUTION of outcomes, not a recurring branch.
+FIRST-WINDOW LOGITS (STRATA_DUMP_FIRST_LOGITS, 24 dumps, pairwise via g3_firstlogit_pairwise.py):
+- Every deterministic leg is BITWISE identical across all three arms (max|delta|=0.000000 vs auto1 ref, argmax 760, identical top5) - the system is BIMODAL: exact or globally perturbed.
+- Every drifted leg's first-window logits are whole-vocab perturbed: max 0.66-1.09 (worst pair auto8-vs-at2 1.22), 100% of 248320 logits nonzero, 96% > 0.01, mean ~0.17; argmax id 760 stable in ALL 24 legs; auto2's 5th top5 entry flips (1596->77264). Drift-vs-drift deltas 0.68-1.22: each drift event is a DIFFERENT perturbation.
+=> THE DIVERGENCE ORIGINATES IN PREFILL (the first decode window already carries it) - not decode, not sampling.
+ATTRIBUTION (oracle criterion - attribute or retire): PARTIAL.
+- H2 (CPU share) NOT closed: the static refutation assumed the staged ring (stream_all true for every chunk); cs0's clean 0/8 vs auto's 3/8 is a real tension (P(0/8|p=3/8)~0.023) - whether the ring is STAGED in helper-off boots was never verified, and if not, cpu_maybe CAN act. Re-open with a per-chunk trace probe (cpu_maybe/stream_all logging) rather than more blind legs.
+- H1 (rocBLAS atomics) NOT confirmed as sole carrier: the pin reduces the observed rate (3/8 -> 1/8) but does NOT eliminate the drift - gemm.cu:687-693's own "honest residual: this does not promise bit-reproducibility on gfx906" stands; other reduction-order sources remain (non-atomic kernels, hipBLAS heuristic selection per boot).
+VERDICT: reproduced, prefill-origin, multi-valued; NOT fully attributed. The temp-0 sha gate on pp80k helper-off legs is not currently a valid pass/fail gate on this engine+hardware (the no-helper DEFAULT path itself is nondeterministic at ~1/4 rate). OPERATOR DECISION: retire the pp80k temp-0 sha tuple (or redefine the gate: pp8k-shape sha, which is stable, or a first-logit tolerance), or fund one more attribution window (per-chunk share-engagement traces). Not closable by silence; oracle review of this verdict dispatched.
+2026-12-06 17:3x DISPATCH STATE (correction for honesty): the 17:2x turn announced the dflash fixer and head-alias oracle but ended before firing them - only the G3 verdict oracle (ses_db495d5a3, remote surplus model) was actually dispatched at 17:2x. The two lanes went out at 17:3x: dflash test-target HIP-compile fixer (ses db3e08c48, LOCAL prod swift-1.5 - which also occupies prod per the standing rule while outside models run; brief: fix the 4 failing test objects, test-tree scope only, engine sha must stay b424fb12, no boots/GPU/8009-touching, [Engine] commit on helper-ipc-diet, parent pushes) and head-alias fix-brief oracle review (ses db8cb12aff, remote surplus, continuing the harness-gates oracle session; adversarial verification of the explorer's Defect A/B root causes, fix options, and probe list). All three lanes now genuinely in flight; parent holds the queue: G3 operator decision on the oracle verdict, head-alias fixer on its oracle verdict + local slot, self-cancel investigation on the local slot, P2a on exclusive GPU (prod stays up for the dflash fixer - never down mid-subagent-turn).
+2026-12-06 17:4x HEAD-ALIAS FIX-BRIEF ORACLE VERDICT: CHANGES (ses db8cb12aff, remote). Mechanism mostly CONFIRMED (A1-A4, A6, B1-B4, B6, C1-C3 exact; verify.cpp path is src/core not src/prefill; no exec_[..]=nullptr exists anywhere in src+include). CORRECTIONS: (1) B's root cause probably SIMPLER than fragmentation - g_prompt_lent_bytes is assigned at generate.cpp:12653/12657 inside if(any_loan) BEFORE the later for(;;) at 16999 whose cold fill (17218) consumes it; if the fill runs before the loan is computed the term is 0, reserved_bytes under-counts the whole loan, cap too large, fill over-commits, ENOBUFS later - fixer must PRINT g_prompt_lent_bytes/ring_bytes/blob_bytes_max/cap/st.largest_free_range at the fill (stat exists, pool_expert_store.cpp:400) before changing anything; make 3-MiB-largest_free a MEASURED number. (2) B5 WRONG: pool_expert_store.cpp:158 is a closing brace in open(), not an eviction skip. (3) A's real hole: the latch records where the head CAME BACK, not where the graphs EMBEDDED it; restore #1 unchecked is not the defect (head unloaded at 8324; pre-restore windows capture the head-free lm_head branch 2631/2633, nothing to invalidate yet). Prescribed fix: graphs_head_at_ latch written IN capture() (where head_->weights() is embedded, verify.cpp:2644/2647), compared in head_restore; on mismatch DESTROY AND RE-CAPTURE, do not refuse. (4) C3: mapped-host fallback (native_head.cpp:72-87 cudaHostAlloc + cudaHostGetDevicePointer, or STRATA_HEAD_HOST=1) yields a NEW host VA + NEW device alias EVERY reload by construction - matches one-success-then-refusal BETTER than heap carving; the brief must state which mode the failing window ran (attribution otherwise unfalsifiable). (5) Reject compaction for B (PoolLease hands out stable raw pointers; moving live data invalidates leases) - use the contiguous gate: stop fill when pool->largest_free_bytes() < blob_bytes_max + transient_floor (ram_pool.cpp:154). (6) A fix choice: invalidate-on-address-change (option 3), NOT VA pinning (breaks mapped-host fallback), NOT unconditional re-capture (per-request cost+OOM); invalidation must cover exec_bm_ and commit_exec_ too, not just exec_/exec_nr_ (verify.hpp:664-665). (7) Test seam: do NOT extract the 20-line lambda (~15 captured locals) - extract a tiny GraphCache/HeadGraphGuard with note_capture(head) / on_head_address(addr)->bool drop, unit-testable without GPU; for B a pure fill_gate(usable, reserved, largest_free, blob_max). RANKING: B OUTRANKS A (A unreachable on scored legs by construction 8306-8315; B's STRATA_COLD_FILL=3 is a managed-RAM knob with no single-GPU restriction). --vram-reserve-mib null result was a CATEGORY ERROR (VRAM knob vs RAM pool), not a discovery. PROBES 1-4 kept, ADDED 5-9 in order: alias+--lookup-max-t>0 (graph_fits 20968 = the only capture site before head_restore 22316), alias+--draft dflash2 (gate has no df2 term), decode-window-size==prompt-window-size (exec_ keyed [sel_long_][T] only - head-loaded-ness NOT in the key: a decode window can replay a prompt-captured lm_head graph - a candidate explanation the explorer MISSED), request aborted between restore and decode (the 19806 already-loaded guard), log largest_free_range at the ENOBUFS instant. NOT VERIFIED by the oracle (both one command for the fixer, both verdict-changing if wrong): exhaustive grep for other native_head.load( sites; whether the cold fill precedes loan computation at runtime.
+2026-12-06 17:5x C3 RESOLVED (parent, read-only): the failing head-alias window ran the DEVICE cudaMalloc path for the output head - boot-headalias-fi.env carries NO STRATA_HEAD_HOST and the fallback's unmistakable stderr marker (native_head.cpp fprintf "short of GPU memory: the output head ... stays in pinned host memory") appears ZERO times in headalias-fi-engine.log. The oracle's mapped-host theory (new host VA + new device alias EVERY reload by construction) is REFUTED for this window; heap re-carving (sp.reset + init_prompt_paths between unload and load) remains the operative address-instability mechanism. The 40 "head.*host" elog hits were the token-embedding Q6_K mapped-host line, a different allocation. The corrected, dispatch-ready fixer brief is at bench/fault-va/out/headalias-fix-brief-20261206.md (oracle CHANGES folded in: B outranks A, B-first measurement step, contiguous gate not compaction, graphs_head_at_ latch in capture() with destroy-and-re-capture on mismatch covering exec_bm_/commit_exec_, GraphCache/HeadGraphGuard test seam, probes 1-9, the oracle's two not-verified one-command items). Lane still blocked on the local slot (dflash fixer).
+2026-12-06 17:6x DISPATCH CORRECTION (same pattern as 17:3x, recorded for honesty): the 17:5x turn's round-2 head-alias oracle dispatch ended before firing - it went out this turn (17:6x, same oracle session db8cb12aff): re-review of the corrected on-disk brief bench/fault-va/out/headalias-fix-brief-20261206.md for the APPROVED verdict, with the C3 device-path evidence stated for its soundness check. Lanes genuinely in flight now: G3 verdict oracle (17:2x), dflash fixer (17:3x, mid-turn background work), head-alias round-2 oracle (17:6x). No lane actions available to the parent until a notice lands: all pending items are blocked on these three (local slot / oracle verdicts / exclusive GPU).
+2026-12-06 17:7x G3 DECISION PREP: the operator decision material was written to bench/fault-va/out/g3-tuple-decision-20261206.md while the oracle verdict is in flight - three options (retire / redefine [pp8k-shape gate with n=1 stability caveat + 25-37 min verification, or first-logit tolerance with epsilon chosen from the on-disk 24-dump dataset] / fund a ~50-75 min per-chunk trace attribution window), all costs from the measured ~6.1 min/leg cadence, and an explicit "none makes pp80k bit-reproducible" scope note. Presented to the operator when the oracle verdict lands.
