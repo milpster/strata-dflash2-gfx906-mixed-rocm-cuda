@@ -112,7 +112,8 @@ boot_arm(){ # boot_arm SHAPE - the no-helper boot (env keys DELETED, not zeroed)
   # first draft wrote STRATA_LOGITS_DUMP, which the pin's engine never reads - an inert flip):
   # writes .env.STRATA_DUMP_FIRST_LOGITS=<path> - the engine's serve-path lever (generate.cpp:23496)
   # writes each request's first-window vocab logits as float32 to <path>.<n>, n counting up per
-  # request (~0.5-0.8 GB per send at vocab 248320 - budget the disk floor). Absolute path under
+  # request (~0.97 MB per dump at vocab 248320 - disk is a non-issue; the 12-03 window's
+  # ~0.5-0.8 GB figure was the FULL logits dump, a different lever). Absolute path under
   # the window out dir, never /tmp. Unset = no dump, untouched.
   if [[ -n ${CONTROL_LOGITS_DUMP:-} ]]; then
     [[ $CONTROL_LOGITS_DUMP == /* ]] || die "CONTROL_LOGITS_DUMP must be an absolute path"
