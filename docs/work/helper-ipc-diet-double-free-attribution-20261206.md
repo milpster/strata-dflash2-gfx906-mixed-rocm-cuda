@@ -59,3 +59,18 @@ given. Stop the pair supervisor through its run/*-supervisor.json state file fir
 
 LANE
 CPU only, no boots, no GPU, prod :8009 untouched.
+
+ADDED 2026-12-06 (later same session), two further eliminations
+10 new-call theory REFUTED: the causal contribution was hypothesized to be a NEW startup call into a
+   pre-existing owner. It is not new. prompt_buffer_ensure is already called at round-1 parent
+   6ca510b9f2:src/prefill/prefill.cpp:2804, and arm_prompt_helpers exists there at generate.cpp:12889,
+   :12928 and :19778. My delta only turned its soft decline into a fatal branch (void -> bool), so the
+   arm and the pinned-buffer ensure already ran at startup in the LAST-GOOD build.
+11 prompt buffer cannot be the double-freed chunk: prompt_buffer_ensure is mmap(MAP_LOCKED) with an
+   mmap+mlock fallback (expert_helper_socket.cpp:704-717) and release_prompt_buffer is munmap plus
+   null-out (:721-728). glibc never owns that mapping, so freeing it twice cannot raise a tcache abort.
+   The destructor path is idempotent: ~ExpertHelperClient = close() + release_prompt_buffer() (:295),
+   both null out.
+
+STATE: eleven eliminations, no candidate site left in the delta. A fix would be a guess and is not written.
+The two chunks need one instrumented boot (MODE=valgrind tools/trace_double_free.sh). See NEXT STEP above.
