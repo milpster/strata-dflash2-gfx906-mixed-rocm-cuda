@@ -175,7 +175,11 @@ run_leg(){ # run_leg SHAPE - leg + all four gates
       --prompt-file "$FILE" --prompt-sha256 "$PSHA" \
       --out "$W" --elog "$ELOG" --hlog "$HLOG" --url "$URL" \
       --texts-dir "$W/texts/$KEY"
-  local REC=$W/$ARM-nohelper-$SHAPE.json
+  # REC must name the file ab9_driver actually wrote: <arm>-<leg>.json with --leg = $KEY.
+  # 17f3b8e3be made --leg carry $KEY (suffixed) but LEFT this line unsuffixed, so every
+  # suffixed leg's gates read the previous unsuffixed record (B8). KEY already carries the
+  # nohelper- prefix (:74/:159), so $ARM-$KEY == S0-E-nohelper-$SHAPE$CONTROL_KEY_SUFFIX.
+  local REC=$W/$ARM-$KEY.json
   [[ -f $REC ]] || die "no leg record at $REC (the driver did not write one)"
   # GATE 1: foreign traffic (same rule as the window driver)
   if ! $PY $RPC/records.py --assert-passes "$REC"; then
