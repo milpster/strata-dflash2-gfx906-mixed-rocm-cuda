@@ -101,8 +101,14 @@ check_corpus(){ # check_corpus FILE WANT_SHA WANT_SIZE NAME
   [[ $n == "$size" ]] || die "corpus $name size $n != size $size"
 }
 
-boot_arm(){ # boot_arm KEY ARMSEL  (ARMSEL A -> S1 PIPE=0; B -> S3 PIPE=1)
-  local KEY=$1 ARMSEL=$2
+boot_arm(){ # boot_arm SHAPE ARMSEL  (ARMSEL A -> S1 PIPE=0; B -> S3 PIPE=1)
+  local SHAPE=$1 ARMSEL=$2
+  # CONTROL_KEY_SUFFIX (G3 phase-1 A/A control 2026-12-06): appended to the key so repeated
+  # legs of one shape/arm never overwrite each other - the record, elog, bootcfg, window
+  # cache, texts dir and the STRATA_DUMP_FIRST_LOGITS base all derive from this KEY (the
+  # engine's dump counter fl_n restarts at 0 every boot, so the dump base MUST be per-boot
+  # = per-key). Unset = byte-identical behaviour (the one-leg-per-shape protocol).
+  local KEY="$SHAPE-$ARMSEL${CONTROL_KEY_SUFFIX:-}"
   local ELOG=$W/logs/$KEY-engine.log
   local CACHE=/home/srcds/strata-window-caches/$KEY
   local EXE=$PIN/rpcw-hip/strata
@@ -138,6 +144,21 @@ boot_arm(){ # boot_arm KEY ARMSEL  (ARMSEL A -> S1 PIPE=0; B -> S3 PIPE=1)
       || die "boot config lost STRATA_PREFILL_CLAIM_TRACE=$STRATA_PREFILL_CLAIM_TRACE"
     say "$KEY trace lever: STRATA_PREFILL_CLAIM_TRACE=$STRATA_PREFILL_CLAIM_TRACE written into the boot config .env"
   fi
+  # THE LOGITS-DUMP LEVER (G3 phase-1 A/A control 2026-12-06; pattern: the nohelper control's
+  # CONTROL_LOGITS_DUMP block). Writes .env.STRATA_DUMP_FIRST_LOGITS=<base> - the engine's
+  # serve-path lever writes each request's first-window logits to <base>.<n>, n counting up
+  # per request. The base MUST be ABSOLUTE and PER-KEY: fl_n restarts at 0 every boot, so a
+  # base shared across legs silently overwrites the previous leg's dumps, and a base built
+  # from a script-internal variable (the driver's $W) expands in the parent shell to a bare
+  # path the == /* guard passes but the engine silently fails to write. UNSET = NEVER WRITTEN.
+  if [[ -n ${CONTROL_LOGITS_DUMP:-} ]]; then
+    [[ $CONTROL_LOGITS_DUMP == /* ]] || die "CONTROL_LOGITS_DUMP must be an absolute path (got '$CONTROL_LOGITS_DUMP')"
+    jq --arg v "$CONTROL_LOGITS_DUMP" '.env.STRATA_DUMP_FIRST_LOGITS=$v' "$BOOTCFG" > "$BOOTCFG.ld" \
+      && mv "$BOOTCFG.ld" "$BOOTCFG"
+    jq -e --arg v "$CONTROL_LOGITS_DUMP" '.env.STRATA_DUMP_FIRST_LOGITS==$v' "$BOOTCFG" >/dev/null \
+      || die "boot config lost STRATA_DUMP_FIRST_LOGITS=$CONTROL_LOGITS_DUMP"
+    say "$KEY logits-dump lever: STRATA_DUMP_FIRST_LOGITS=$CONTROL_LOGITS_DUMP written into the boot config .env (G3 A/A control)"
+  fi
   say "$KEY pin: $PIN (engine ${WANT_SHA:0:16}, helper ${WANT_HELPER_SHA:0:16})$([[ -n ${WINDOW_PIN:-} ]] && echo ' <- WINDOW_PIN override; helper must ship inside the pin or diag_boot refuses')"
   say "booting $KEY ($([[ $ARMSEL == B ]] && echo 'arm B: the S3 PIPE tuple' || echo 'arm A: the S1 champion tuple'); fresh cache, ONE leg to come) via diag_boot; the fill takes ~2 min"
   env -u STRATA_AI_DIR -u STRATA_DATA_DIR -u STRATA_DEV_TREE -u STRATA_DFLASH2_DIR \
@@ -153,12 +174,21 @@ boot_arm(){ # boot_arm KEY ARMSEL  (ARMSEL A -> S1 PIPE=0; B -> S3 PIPE=1)
   # THE ENV ARM GATE: the live engine environ must carry the arm's PIPE value (not just the json).
   tr '\0' '\n' < "/proc/$EPID/environ" | grep -a -q "^STRATA_PREFILL_HELPER_PIPE=$WANTPIPE$" \
     || die "ENV ARM GATE FAILED for $KEY: /proc environ lacks STRATA_PREFILL_HELPER_PIPE=$WANTPIPE"
-  say "$KEY booted: engine sha16 ${A:0:16} ok, helper sha16 ${B:0:16} ok, health 200, /proc PIPE=$WANTPIPE (the arm's tuple)"
+  # THE LIVE HELPER GATE (G3 phase-1 A/A control 2026-12-06): the bootcfg HELPER assert above
+  # checks the JSON and the health check above only proves a server is listening - neither
+  # proves STRATA_PREFILL_HELPER=1 reached the live engine process. The PIPE gate above is the
+  # pattern; the exact-key match (^...=1$) keeps STRATA_PREFILL_HELPER_TIMEOUT_MS from passing
+  # it (the control script's 2026-12-06 environ lesson).
+  tr '\0' '\n' < "/proc/$EPID/environ" | grep -a -q '^STRATA_PREFILL_HELPER=1$' \
+    || die "LIVE HELPER GATE FAILED for $KEY: /proc/$EPID/environ lacks STRATA_PREFILL_HELPER=1 - the live engine is not helper-ON"
+  say "$KEY booted: engine sha16 ${A:0:16} ok, helper sha16 ${B:0:16} ok, health 200, /proc PIPE=$WANTPIPE HELPER=1 (the arm's tuple, live in the process)"
 }
 
 run_leg(){ # run_leg SHAPE ARMSEL
   local SHAPE=$1 ARMSEL=$2
-  local KEY="$SHAPE-$ARMSEL"
+  # The SAME CONTROL_KEY_SUFFIX rule as boot_arm (G3 phase-1 2026-12-06): the leg must key
+  # onto its own boot's files - the elog, the record below and the texts dir derive from KEY.
+  local KEY="$SHAPE-$ARMSEL${CONTROL_KEY_SUFFIX:-}"
   local ARM="S$( [[ $ARMSEL == B ]] && echo 3 || echo 1 )-$ARMSEL"
   local ELOG=$W/logs/$KEY-engine.log
   local HLOG
@@ -172,7 +202,9 @@ run_leg(){ # run_leg SHAPE ARMSEL
   # --texts-dir keeps every reply on disk (defect fix 2026-12-05b): the leg record keeps only
   # the digest, and a digest cannot name the first token two arms disagree on. Written per
   # request under $W/texts/<KEY>/ so a divergence can be diffed instead of guessed at.
-  $PY $RPC/ab9_driver.py --arm "$ARM" --leg "$SHAPE" --kind "$KIND" --ctx "$CTX" --max-tokens "$MAXT" \
+  # --leg carries $KEY (with CONTROL_KEY_SUFFIX) so each repeated leg's record is its own
+  # file; the bare-shape form overwrote the previous leg's record (the D1/D4 overwrite class).
+  $PY $RPC/ab9_driver.py --arm "$ARM" --leg "$KEY" --kind "$KIND" --ctx "$CTX" --max-tokens "$MAXT" \
       --prompt-file "$FILE" --prompt-sha256 "$PSHA" \
       --out "$W" --elog "$ELOG" --hlog "$HLOG" --url "$URL" \
       --texts-dir "$W/texts/$KEY"
@@ -182,7 +214,7 @@ run_leg(){ # run_leg SHAPE ARMSEL
   # send that landed on :8009 inside the window - the 2026-12-05 tg200k-B third pass (prompt
   # 202807 = 202272 reused + 535 read, 180 generated, origin unknown). Such a leg is VOID:
   # name it, keep the evidence, and stop the window. Never score it, never continue silently.
-  local REC=$W/$ARM-$SHAPE.json
+  local REC=$W/$ARM-$KEY.json
   [[ -f $REC ]] || die "FOREIGN-TRAFFIC GATE: no leg record at $REC (the driver did not write one)"
   if ! $PY $RPC/records.py --assert-passes "$REC"; then
     die "FOREIGN-TRAFFIC GATE FAILED - LEG $KEY IS VOID: the elog window holds more serve passes than the driver's request loop accounts for, so a foreign request was served inside this leg. Evidence kept: $REC and $ELOG. The window stops here; this leg is not scored."
@@ -235,7 +267,7 @@ PYEOF
   boot)
     SHAPE=${2:?need SHAPE}; ARMSEL=${3:?need A|B}
     [[ $ARMSEL == A || $ARMSEL == B ]] || die "arm selector must be A or B"
-    boot_arm "$SHAPE-$ARMSEL" "$ARMSEL"
+    boot_arm "$SHAPE" "$ARMSEL"
     ;;
   leg)
     SHAPE=${2:?need SHAPE}; ARMSEL=${3:?need A|B}
