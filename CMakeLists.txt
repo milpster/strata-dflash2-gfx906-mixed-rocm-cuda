@@ -507,6 +507,13 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(decode_timing_test PRIVATE include)
   add_test(NAME decode_timing_test COMMAND decode_timing_test)
 
+  # the STRATA_COLD_FILL reserve, cap and cap==0 clamp (head-alias defect B, cold_fill_reserve.hpp):
+  # header-only host arithmetic, no GPU - it pins the k=2 loan term, the 330.08 MiB spare identity and
+  # the arm-1 (fill-nothing) vs arm-2/3 (store NO CAP) asymmetry the clamp closes.
+  add_executable(cold_fill_reserve_test tests/core/cold_fill_reserve_test.cpp)
+  target_include_directories(cold_fill_reserve_test PRIVATE include)
+  add_test(NAME cold_fill_reserve_test COMMAND cold_fill_reserve_test)
+
   # P4a's row caps and the STRATA_PF_DM_GROUP_F16 gate's truth table: header-only, no GPU
   add_executable(caps_test tests/prefill/caps_test.cpp)
   target_include_directories(caps_test PRIVATE include)

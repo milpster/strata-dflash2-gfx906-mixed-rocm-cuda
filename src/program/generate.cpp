@@ -49,6 +49,7 @@
 #include "strata/core/coupled_draft.hpp"
 #include "strata/core/expert_source.hpp"
 #include "strata/core/pool_expert_store.hpp"   // GPU-free; opt-in managed-lent-slot seam (nullptr default)
+#include "strata/core/cold_fill_reserve.hpp"    // the cold-fill reserve, cap and cap==0 clamp (pure host arithmetic)
 #include "strata/core/pool_expert_source_adapter.hpp"  // Task 2: managed-mode ExpertSource adapter (default OFF)
 #include "strata/core/ram_pool.hpp"            // managed pre-locked RAM pool core (pool_capacity_bytes, Pool::create)
 #include "strata/core/foresight_swap.hpp"
@@ -17256,8 +17257,7 @@ int main(int argc, char** argv) {
                 // STRATA_COLD_FILL_MAX_MIB still reserve/cap further, and the stager's transient floor
                 // (kCopyLeaseWindow 4 leases x 32 threads) is still the minimum below all of them.
                 const strata::core::PoolExpertStore::Stats st = managed_store->stats();
-                const uint64_t transient_floor_mib =
-                    (uint64_t) ((4 * 32 * st.blob_bytes_max + (1u << 20) - 1) >> 20);
+                const uint64_t transient_floor_mib = strata::core::cold_fill_reserve::transient_floor_mib(st.blob_bytes_max);
                 const uint64_t requested_slack_mib =
                     (uint64_t) std::max<int64_t>(0, cfill_env("STRATA_COLD_FILL_SLACK_MIB", 0));
                 const uint64_t slack_mib = std::max(requested_slack_mib, transient_floor_mib);
@@ -17285,17 +17285,32 @@ int main(int argc, char** argv) {
                 // (-25.9% resident experts) on the measured shape: fewer resident experts means more decode
                 // misses.  That is a trade, not a free win, and per CONTRIBUTING.md it is gated on a measured
                 // TPS leg before the default stands.
-                const uint64_t reserved_bytes = 2 * g_prompt_lent_bytes + ring_bytes + st.blob_bytes_max;
-                uint64_t cap = st.usable_bytes > reserved_bytes ? st.usable_bytes - reserved_bytes : 0;
-                if (cap > (slack_mib << 20)) cap -= (slack_mib << 20); else cap = 0;
-                if (max_mib > 0) cap = std::min(cap, max_mib << 20);
+                const uint64_t reserved_bytes =
+                    strata::core::cold_fill_reserve::reserved_bytes(g_prompt_lent_bytes, ring_bytes, st.blob_bytes_max);
+                uint64_t cap = strata::core::cold_fill_reserve::fill_cap_bytes(st.usable_bytes, reserved_bytes,
+                                                                               slack_mib, max_mib);
                 const auto cf_t0 = Clock::now();
                 strata::core::PoolExpertStore::PreloadStats ps;
+                // THE cap == 0 CLAMP.  A 0 cap means two OPPOSITE things to the two fillers, and a 0 was
+                // always reachable (reserved >= usable, or the slack subtraction): PoolExpertStore::preload
+                // reads max_bytes == 0 as NO CAP AT ALL (`max_bytes != 0 && ...`, pool_expert_store.cpp:267), so
+                // arms 2/3 would fill until the pool REFUSES, while the arm-1 loop below reads the same 0 as
+                // fill NOTHING (its first `pinned + blob > cap` breaks at once - that arm needs no clamp).
+                // Before the 2 * lent term a 0 needed lent >= 31.96 GiB, never seen here; 2 * lent halves the
+                // threshold to 15.98 GiB, still above the observed 4.89 / 6.64 GiB, so it stays LATENT - but
+                // an aggravated latent hazard is still the wrong failure.  The clamp: a 0 cap means nothing
+                // fits, on every arm, so 0 is never handed to the store.  This gates nothing else - the
+                // refusal path stays terminal and dump_pool_at_refusal still prints the requested size.
                 if (cfill >= 2) {
                     // 2: evictable pins (the fix).  3: hard pins (the old F2 arm, kept to price the pin).
-                    (void) managed_store->preload(fl.data(), fe.data(), fl.size(), cap, cfill < 3, ps);
+                    if (strata::core::cold_fill_reserve::fill_may_run(cap)) {
+                        (void) managed_store->preload(fl.data(), fe.data(), fl.size(), cap, cfill < 3, ps);
+                    } else {
+                        ps.skipped = fl.size();   // not one pair fits: the whole set is skipped, none refused
+                    }
                 } else {
                     // arm 1: fill, no pin - the leases go back at once, so the following chunk sweeps them.
+                    // cap == 0 needs no clamp here: the first `pinned + blob > cap` breaks at once.
                     for (size_t i = 0; i < fl.size(); ++i) {
                         if (ps.pinned_bytes + managed_store->blob_bytes(fl[i]) > cap) { ++ps.skipped; break; }
                         strata::core::PoolLease lease;
