@@ -417,7 +417,13 @@ target_compile_options(strata_warnings INTERFACE
   $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-Wextra>
   $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CXX_COMPILER_ID:MSVC>>:-Xcompiler=/W4>
   $<$<COMPILE_LANGUAGE:HIP>:-Wall>
-  $<$<COMPILE_LANGUAGE:HIP>:-Wextra>)
+  $<$<COMPILE_LANGUAGE:HIP>:-Wextra>
+  # Fatal on their own, NOT tied to STRATA_WERROR: returning nothing from a non-void function is UB.
+  # A whole-project -Werror cannot be turned on today (321 warnings in prefill.cpp, 148 in
+  # generate.cpp, measured 2026-12-06), so only this one class is made an error. Measured free: 0
+  # return-type hits on this tree, so the default build path is unchanged for clean code.
+  $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-Werror=return-type>
+  $<$<COMPILE_LANGUAGE:HIP>:-Werror=return-type>)
 if(STRATA_WERROR)
   target_compile_options(strata_warnings INTERFACE
     $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:MSVC>>:/WX>
