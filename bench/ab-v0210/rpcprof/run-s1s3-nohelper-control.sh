@@ -108,17 +108,19 @@ boot_arm(){ # boot_arm SHAPE - the no-helper boot (env keys DELETED, not zeroed)
       || die "boot config lost STRATA_PREFILL_ATOMICS=$CONTROL_ATOMICS"
     say "$KEY atomics lever: STRATA_PREFILL_ATOMICS=$CONTROL_ATOMICS written into the boot config .env (G3 probe P2)"
   fi
-  # CONTROL_LOGITS_DUMP (G3 probe, 2026-12-06): writes .env.STRATA_LOGITS_DUMP=<path> - the
-  # engine writes the first-window vocab logits to <path>.<n> per send (generate.cpp:23452-23466,
-  # the 12-03 withinboot mechanism; ~0.5-0.8 GB per send - budget the disk floor). Absolute
-  # path under the window out dir, never /tmp. Unset = no dump, untouched.
+  # CONTROL_LOGITS_DUMP (G3 probe, 2026-12-06; lever name CORRECTED 2026-12-06 14:8x: the
+  # first draft wrote STRATA_LOGITS_DUMP, which the pin's engine never reads - an inert flip):
+  # writes .env.STRATA_DUMP_FIRST_LOGITS=<path> - the engine's serve-path lever (generate.cpp:23496)
+  # writes each request's first-window vocab logits as float32 to <path>.<n>, n counting up per
+  # request (~0.5-0.8 GB per send at vocab 248320 - budget the disk floor). Absolute path under
+  # the window out dir, never /tmp. Unset = no dump, untouched.
   if [[ -n ${CONTROL_LOGITS_DUMP:-} ]]; then
     [[ $CONTROL_LOGITS_DUMP == /* ]] || die "CONTROL_LOGITS_DUMP must be an absolute path"
-    jq --arg v "$CONTROL_LOGITS_DUMP" '.env.STRATA_LOGITS_DUMP=$v' "$BOOTCFG" > "$BOOTCFG.ld" \
+    jq --arg v "$CONTROL_LOGITS_DUMP" '.env.STRATA_DUMP_FIRST_LOGITS=$v' "$BOOTCFG" > "$BOOTCFG.ld" \
       && mv "$BOOTCFG.ld" "$BOOTCFG"
-    jq -e --arg v "$CONTROL_LOGITS_DUMP" '.env.STRATA_LOGITS_DUMP==$v' "$BOOTCFG" >/dev/null \
-      || die "boot config lost STRATA_LOGITS_DUMP"
-    say "$KEY logits-dump lever: STRATA_LOGITS_DUMP=$CONTROL_LOGITS_DUMP written into the boot config .env (G3 probe P1)"
+    jq -e --arg v "$CONTROL_LOGITS_DUMP" '.env.STRATA_DUMP_FIRST_LOGITS==$v' "$BOOTCFG" >/dev/null \
+      || die "boot config lost STRATA_DUMP_FIRST_LOGITS"
+    say "$KEY logits-dump lever: STRATA_DUMP_FIRST_LOGITS=$CONTROL_LOGITS_DUMP written into the boot config .env (G3 probe P1)"
   fi
   cache_disk_floor "$CACHE"
   say "booting $KEY (NO-HELPER CONTROL: STRATA_PREFILL_HELPER deleted - the library-default path; the pin's helper still boots as the pair, the engine just never arms it)"
