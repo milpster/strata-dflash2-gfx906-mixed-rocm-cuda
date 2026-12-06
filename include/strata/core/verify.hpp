@@ -658,12 +658,73 @@ private:
     cudaStream_t df_side_[2] = {};
     cudaEvent_t df_fork_ = nullptr;
     cudaEvent_t df_join_[2] = {};
-    // [sel_long_][T]: 1 is the long-context QSA select (STRATA_SELECT_LONG=1: multi-CTA top-k, shuffle-free decode
-    // scores; see run()); without it only [0] is ever captured
-    // (per window size T = 1..kVerifyLongT: a solo window is at most 8 rows (16 with --lookup-max-t), but a merge window of a wide batch is not)
-    cudaGraphExec_t exec_[2][strata::kernels::kVerifyLongT + 1] = {};
-    cudaGraphExec_t exec_nr_[2][strata::kernels::kVerifyLongT + 1] = {};   // #871: the doorbell variant of a stage that is all-resident otherwise
-    bool launched_[2][strata::kernels::kVerifyLongT + 1] = {}, launched_nr_[2][strata::kernels::kVerifyLongT + 1] = {};   ///< this graph has been launched once (early_ple_flag: a cold first launch raises the PLE flag first)
+    /// The captured window graphs of this verifier, in ONE structure keyed by every state that changes what a
+    /// capture CONTAINS: [head][ar_off][sel_long][T].  T = 1..kVerifyLongT (a solo window is at most
+    /// kVerifyNarrowT rows, 16 with --lookup-max-t, but a merge window of a wide batch is not); sel_long 1 is
+    /// the long-context QSA select (STRATA_SELECT_LONG=1: multi-CTA top-k, shuffle-free decode scores; see
+    /// run()) and without it only [0] is ever captured; ar_off picks the doorbell bank (exec_nr_, #871) from
+    /// the zero-doorbell one (exec_); head 1 is a graph that READS the native output head, 0 a graph captured
+    /// while the head was unloaded.
+    ///
+    /// THE head DIMENSION IS THE FIX (defect A, the head-alias brief of 2026-12-06).  The key used to be
+    /// [sel_long][T] only.  --prefill-head-alias unloads the output head for the prompt pass
+    /// (generate.cpp:8324) and restores it before decode (the head_restore lambda at :19771), while
+    /// record_window records the head's own kernels only under `head_ != nullptr && head_->loaded()`
+    /// (verify.cpp:2572, :2631, :2638).  So a prompt window captured a HEAD-FREE graph and the first same-T
+    /// decode window after the restore launched it: capture() early-returns on a non-null slot
+    /// (verify.cpp:2780-2781), so the head was never captured into that slot and the logits were silently
+    /// wrong.  An address change was already refused (:19781 / :19781's reload check); this closes the
+    /// loaded/free case.  Without the alias the key never moves - 1 for the stage holding a loaded head, 0 for
+    /// a stage without one - so every bank is static and nothing is recaptured.
+    ///
+    /// WHY A STRUCTURE AND NOT JUST AN EXTRA DIMENSION ON THE OLD ARRAYS.  Moving the four arrays into a type
+    /// whose arrays are PRIVATE is what ENFORCES the key: the accessors below are the only readers, so a missed
+    /// site does not compile.  Widening the dimensions alone catches only 8 of the 11 readers - at 4420, 4589
+    /// and 5247 `exec_[sl][T]` yields a `cudaGraphExec_t[kVerifyLongT + 1]` that DECAYS TO A POINTER, so
+    /// `!= nullptr` is trivially true and `== nullptr` trivially false, silently on g++ 15.2 (only the
+    /// non-fatal -Waddress; STRATA_WERROR is off, CMakeLists.txt:425 makes just -Werror=return-type fatal) and
+    /// with no diagnostic at all on ROCm clang++ 17.  Making the arrays public instead would void the
+    /// only-readers guarantee (a bypass like `v.banks_.exec[..]` compiles).  And a per-bank copy of ar_off is a
+    /// SILENT WRONG-BANK BUG: after a flip the non-current bank holds a stale value, so a window that should
+    /// read the doorbell bank launches a residency-assuming graph while experts are lent - the same silent
+    /// class this fixes.  ar_off_ therefore stays ONE member with ONE writer (refresh_ar(), verify.cpp:2762,
+    /// flips at :2771) and is passed to the banks as the ARGUMENT it is.
+    struct GraphBanks {
+        /// ar_off as an argument, never as a stored copy: 0 the zero-doorbell graph, 1 the doorbell variant.
+        cudaGraphExec_t& exec(int head, int ar_off, int sel_long, int T) {
+            return ar_off ? exec_nr_[head][sel_long][T] : exec_[head][sel_long][T];
+        }
+        bool& launched(int head, int ar_off, int sel_long, int T) {
+            return ar_off ? launched_nr_[head][sel_long][T] : launched_[head][sel_long][T];
+        }
+        /// The teardown sweep: EVERY head, BOTH banks (ar_off 0 and 1), both sel_long values and every T this
+        /// BUILD declares - the extents come from the arrays themselves, so the count cannot drift with the
+        /// build (2 x 2 x 2 x (kVerifyLongT + 1) graph slots: 136 at the default kVerifyLongT = 17 for N=17,
+        /// 104 at -DSTRATA_WINDOW_MAX_T=12).  It must NOT be narrowed to the live ar_off_: ~Verifier runs at
+        /// process TEARDOWN, not per rebuild (the GpuStage's Verifier at generate.cpp:1808 is filled once per
+        /// device at :6604-6605 and never cleared - the stages.clear() at :15416 is ConversationKvReuse's,
+        /// another type; the standalone Verifier locals at :13021/:13045/:13063/:25173 are one-shot before the
+        /// request loop at :18945), so a live-ar_off_ sweep would destroy only half of a stage that flipped.
+        void destroy_all();
+
+      private:
+        cudaGraphExec_t exec_[2][2][strata::kernels::kVerifyLongT + 1] = {};
+        cudaGraphExec_t exec_nr_[2][2][strata::kernels::kVerifyLongT + 1] = {};   // #871: the doorbell variant of a stage that is all-resident otherwise
+        bool launched_[2][2][strata::kernels::kVerifyLongT + 1] = {},
+            launched_nr_[2][2][strata::kernels::kVerifyLongT + 1] = {};   ///< this graph has been launched once (early_ple_flag: a cold first launch raises the PLE flag first)
+    };
+    GraphBanks banks_;
+    /// The bank's head dimension, from the SAME predicate the capture path uses to decide whether to record the
+    /// head's kernels (verify.cpp:2572, :2631, :2638), so the key cannot drift from what the graph holds.
+    /// Out of line because NativeHead is incomplete in this header.
+    int head_key() const;
+    cudaGraphExec_t& bank(int T) { return banks_.exec(head_key(), ar_off_ ? 1 : 0, sel_long_, T); }
+    bool& bank_launched(int T) { return banks_.launched(head_key(), ar_off_ ? 1 : 0, sel_long_, T); }
+    /// N5: pl_launch reads the NON-doorbell bank unconditionally today (it has no ar_off_ branch at all), so it
+    /// keeps ar_off = 0 by name here - routing it through bank() would be a silent behavior change.  The two
+    /// sites are unreachable today (generate.cpp:8310 refuses --pipeline-windows under the alias), which is
+    /// exactly why the rewrite must not quietly change them either.
+    cudaGraphExec_t& bank_pl(int T, int sel_long) { return banks_.exec(head_key(), 0, sel_long, T); }
     int sel_long_ = 0;
     // fork 34a35db (STRATA_SIDE_MIXER=1): the GDN gates and the QSA indexer on a branch of the window's graph beside the
     // mixer's projections, joined before the recurrence / the attention

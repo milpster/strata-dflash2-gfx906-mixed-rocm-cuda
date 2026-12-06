@@ -703,6 +703,34 @@ void Verifier::diag(std::FILE* f) const {
 }
 
 
+/// The teardown sweep of the graph banks.  It walks the arrays by their OWN extents, so it covers every head
+/// bank, both ar_off banks (exec_ = 0, exec_nr_ = 1), both sel_long values and every window size this BUILD
+/// declares: the count is never written as a literal (2 x 2 x 2 x (kVerifyLongT + 1): 136 slots at the default
+/// kVerifyLongT = 17, 104 at -DSTRATA_WINDOW_MAX_T=12), and it is NEVER narrowed to the live ar_off_.  The
+/// reason is the brief's A5: ~Verifier runs at process TEARDOWN, not per rebuild - the GpuStage's Verifier
+/// (generate.cpp:1808) is filled once per device (:6604-6605) and never cleared (the stages.clear() at :15416
+/// is ConversationKvReuse::stages, another type), and the standalone Verifier locals (:13021/:13045/:13063/
+/// :25173) are one-shot before the request loop (:18945) - so a stage that flipped ar_off during its life owns
+/// graphs in BOTH banks, and sweeping only the live one would destroy half of them.
+void Verifier::GraphBanks::destroy_all() {
+    const auto sweep = [](auto& banks) {
+        for (auto& head : banks)
+            for (auto& sel : head)
+                for (auto& e : sel)
+                    if (e) {
+                        cudaGraphExecDestroy(e);
+                        e = nullptr;
+                    }
+    };
+    sweep(exec_);     // ar_off 0: the zero-doorbell graph
+    sweep(exec_nr_);  // ar_off 1: the doorbell variant of an otherwise all-resident stage (#871)
+}
+
+/// The bank's head dimension: the SAME predicate record_window uses to decide whether the head's kernels go
+/// into the graph (:2572, :2631, :2638), so the key cannot drift from what the captured graph actually holds.
+/// 0 while --prefill-head-alias has the head unloaded for the prompt pass, 1 once head_restore brings it back.
+int Verifier::head_key() const { return head_ != nullptr && head_->loaded() ? 1 : 0; }
+
 Verifier::~Verifier() {
 #if defined(STRATA_GPU_METAL)
     strata::metal_engine::window_destroy(metal_);
@@ -716,12 +744,7 @@ Verifier::~Verifier() {
     }
     if (cs_) cudaStreamSynchronize(cs_);
     if (sh_cs_) cudaStreamSynchronize(sh_cs_);
-    for (auto& row : exec_)
-        for (auto& e : row)
-            if (e) cudaGraphExecDestroy(e);
-    for (auto& row : exec_nr_)
-        for (auto& e : row)
-            if (e) cudaGraphExecDestroy(e);
+    banks_.destroy_all();   // BOTH heads, BOTH ar_off banks, every T of this build - dimension-based, see above
     if (commit_exec_) cudaGraphExecDestroy(commit_exec_);
     for (auto& kv : exec_bm_)
         if (kv.second) cudaGraphExecDestroy(kv.second);
@@ -2777,7 +2800,7 @@ void Verifier::refresh_ar() {
 
 bool Verifier::capture(int T, std::string& err) {
     const auto cap_t0 = std::chrono::steady_clock::now();
-    cudaGraphExec_t& exec_t = ar_off_ ? exec_nr_[sel_long_][T] : exec_[sel_long_][T];
+    cudaGraphExec_t& exec_t = bank(T);   // [head][ar_off_][sel_long_][T]: the ONLY way in (GraphBanks' arrays are private)
     if (exec_t != nullptr) return true;
     {   // said before the capture: a process that exits inside it (#1275: Windows, 313 MiB free) leaves this line as the trace
         size_t free_b = 0, total_b = 0;
@@ -3223,7 +3246,7 @@ bool Verifier::prelaunch(int T, const int32_t* tokens, int64_t pos0, std::string
     const OnDevice on_device(device_);
     prelaunched_ = 0;
     sel_long_ = select_long_on() && pos0 + T >= select_long_at() ? 1 : 0;   // the variant the previous stage captured
-    cudaGraphExec_t exec_t = ar_off_ ? exec_nr_[sel_long_][T] : exec_[sel_long_][T];   // #871: the variant the previous stage refreshed
+    cudaGraphExec_t exec_t = bank(T);   // #871: the variant the previous stage refreshed (by value, as before)
     if (T < 1 || T > max_t_ || exec_t == nullptr) { err = "verify: prelaunch before the window was captured"; return false; }
     if (released_.load()) { err = "verify: an earlier window never finished on the GPU (#267); restart the engine"; return false; }
     if (pos0 + T > ss_->qsa_states[ss_->qsa_primary()].max_cells) { err = "verify: the window runs past the context"; return false; }
@@ -3325,7 +3348,7 @@ bool Verifier::run(int T, const int32_t* tokens, int64_t pos0, PoolMultiFn pool,
 #endif
     const bool test_stall = g_test_stall > 0 && windows + 1 == g_test_stall;   // #267 test hook (off: false)
     bool flag_raised = false;   // the PLE flag went up before the launch (early_ple_flag_mode)
-    bool& graph_launched = ar_off_ ? launched_nr_[sel_long_][T] : launched_[sel_long_][T];
+    bool& graph_launched = bank_launched(T);   // the PLE-suppression flag of THIS bank's graph (#871)
     if (!pre && ar_on() && !test_stall && (early_ple_flag_mode() == 1 || (early_ple_flag_mode() == 2 && !graph_launched))) {
         if (do_ple) {
             const Clock::time_point tp = Clock::now();
@@ -3384,7 +3407,7 @@ bool Verifier::run(int T, const int32_t* tokens, int64_t pos0, PoolMultiFn pool,
                 }
             });
         }
-        launch_o.emplace(ar_off_ ? exec_nr_[sel_long_][T] : exec_[sel_long_][T], cs_, device_, threaded_launch,
+        launch_o.emplace(bank(T), cs_, device_, threaded_launch,
                          [this] { (void) release_gpu_waits(5000); });
         const cudaError_t le = launch_o->status();
         if (probe_this) {
@@ -3396,7 +3419,7 @@ bool Verifier::run(int T, const int32_t* tokens, int64_t pos0, PoolMultiFn pool,
         }
 #else
         strata::dispatch::Stats::get().graph_launch(T, ar_on() ? 0 : 1);
-        const cudaError_t le = cudaGraphLaunch(ar_off_ ? exec_nr_[sel_long_][T] : exec_[sel_long_][T], cs_);
+        const cudaError_t le = cudaGraphLaunch(bank(T), cs_);
 #endif
         trace_ev("LAUNCHED", -1, -1, (int64_t) le);
         graph_launched = true;
@@ -4417,17 +4440,17 @@ bool Verifier::evict_window_graph(int keep_t, bool& evicted, std::string& err) {
     if (no_window_eviction_ || keep_t < 1) return true;
     bool have[strata::kernels::kWindowMaxT + 1] = {};
     const int top = std::min<int>(max_t_, strata::kernels::kWindowMaxT);
-    for (int t = 1; t <= top; ++t) have[t] = (ar_off_ ? exec_nr_[sel_long_][t] : exec_[sel_long_][t]) != nullptr;
+    for (int t = 1; t <= top; ++t) have[t] = bank(t) != nullptr;
     const int victim = strata::core::pick_window_victim(have, top, keep_t, prelaunched_);
     if (victim == 0) return true;
     if (cudaStreamSynchronize(cs_) != cudaSuccess) {
         err = "verify: synchronizing before window graph eviction failed";
         return false;
     }
-    cudaGraphExec_t& e = ar_off_ ? exec_nr_[sel_long_][victim] : exec_[sel_long_][victim];
+    cudaGraphExec_t& e = bank(victim);
     cudaGraphExecDestroy(e);
     e = nullptr;
-    (ar_off_ ? launched_nr_ : launched_)[sel_long_][victim] = false;   // the next graph of that size is a cold first launch again
+    bank_launched(victim) = false;   // the next graph of that size is a cold first launch again
     evicted = true;
     return true;
 }
@@ -4586,7 +4609,7 @@ bool Verifier::prepare(int T, bool& no_vram, std::string& err) {
     if (next_ != nullptr || lb_ > 0) return true;
     const OnDevice on_device(device_);
     refresh_ar();
-    if ((ar_off_ ? exec_nr_[sel_long_][T] : exec_[sel_long_][T]) != nullptr) return true;
+    if (bank(T) != nullptr) return true;
     capture_oom_ = false;
     if (capture(T, err)) return true;
     no_vram = capture_oom_;
@@ -5244,7 +5267,9 @@ bool Verifier::pl_launch(int T, const int32_t* tokens, int64_t pos0, std::string
     SessionState& ss = *ss_;
     if (pos0 + T > ss.qsa_states[ss.qsa_primary()].max_cells) { err = "verify: the window runs past the context"; return false; }
     const int sl = select_long_on() && pos0 + T >= select_long_at() ? 1 : 0;   // the variant this window's context pays off with
-    if (exec_[sl][T] == nullptr || commit_exec_ == nullptr || ev_done_ == nullptr || pl_ple_rows_.empty()) {
+    if (bank_pl(T, sl) == nullptr || commit_exec_ == nullptr || ev_done_ == nullptr || pl_ple_rows_.empty()) {
+        // bank_pl = ar_off 0 (the non-doorbell bank), N5: pl_launch has no ar_off_ branch today and must not
+        // gain one; unreachable while --pipeline-windows is refused under the alias (generate.cpp:8310).
         err = "verify: pipelined window not prepared (capture_all)";
         return false;
     }
@@ -5267,7 +5292,7 @@ bool Verifier::pl_launch(int T, const int32_t* tokens, int64_t pos0, std::string
     trace_ev("WINDOW (pipelined)", -1, -1, pos0 * 16 + T);
     ms_host += ms_since(t0);
     strata::dispatch::Stats::get().graph_launch(T, ar_on() ? 0 : 1);
-    const cudaError_t le = cudaGraphLaunch(exec_[sl][T], cs_);
+    const cudaError_t le = cudaGraphLaunch(bank_pl(T, sl), cs_);   // N5: the non-doorbell bank, unchanged
     trace_ev("LAUNCHED", -1, -1, (int64_t) le);
     if (le != cudaSuccess) { err = std::string("verify: launch: ") + cudaGetErrorString(le); return false; }
     if (fl_prof_) cudaMemcpyAsync(prof_pin_, prof_, prof_h_.size() * 8, cudaMemcpyDeviceToHost, cs_);
