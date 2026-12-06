@@ -28,6 +28,16 @@ Usage:
 Comparability note: boot-order/disk-tier state is a known confound (the 80k
 leg measured 56–244 tps across boots of identical config). The table keeps
 per-arm rows so readers see the spread, not just the best.
+
+Known issue (2026-12-06, G3 phase-1 verdict): M2-OFF/R2-ON legs (the
+"nohelper" arms) drift at temperature 0 — the 2026-12-05 live phase measured
+3/8 unique completion shas on STRATA_PREFILL_CPU_SHARE=auto, 1/8 with
+CONTROL_ATOMICS=1, and 0/8 deterministic (cs0). Helper-ON legs are clean: the
+2026-12-06 phase-1 A/A window re-measured 13/13 byte-identical
+(P(0.625^13) = 0.22% — the drift is confined to the M2-off path). So a sha
+mismatch on a helper-off leg is the KNOWN M2-off drift, not a harness defect:
+annotate it as such and never hold a helper-off leg to a helper-on sha
+expectation.
 """
 import json
 import re
