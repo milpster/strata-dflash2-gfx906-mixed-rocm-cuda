@@ -77,13 +77,14 @@ decode), 142k fresh read 648.8 tok/s, wall class ~234 s.
 
 Soak `--rss-budget-gib 40 --avail-floor-gib 15 --tg-floor 34 --ram-ceiling-mib 512`.
 
-## Soak procedure (operator; boots its own engine, never :8009)
+## Soak procedure (operator; every arm serves on :8009 — port 8019 is retired; the
+parent owns the prod-down window, stop and boot are separate on-disk invocations)
 
 1. `bash tools/conv_cache_diet_boot.sh` — writes the soak config (prod config + the three diet
-   flags + its own cache dir/port 8019, `RAM_MIB=512`) and prints the serve command and the boot
-   lines to grep.
-2. Boot the soak engine on port 8019 against the pinned round-6 pair, serve stderr to `--elog`.
-3. `python3 tools/conv_cache_diet_soak.py --url http://127.0.0.1:8019/v1/chat/completions \
+   flags + its own cache dir, `RAM_MIB=512` — the port is always 8009) and prints the serve command
+   and the boot lines to grep.
+2. Boot the soak engine on :8009 against the pinned round-6 pair, serve stderr to `--elog`.
+3. `python3 tools/conv_cache_diet_soak.py --url http://127.0.0.1:8009/v1/chat/completions \
    --elog <serve stderr log> --cache-dir <soak cache dir> --ram-ceiling-mib 512`
 
 Phases: (a) grow one conversation past 120k tokens in ~12×~9k-token deltas; (b) 10 idle→request
