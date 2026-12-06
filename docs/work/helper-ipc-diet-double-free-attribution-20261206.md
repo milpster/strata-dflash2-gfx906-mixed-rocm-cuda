@@ -74,3 +74,27 @@ ADDED 2026-12-06 (later same session), two further eliminations
 
 STATE: eleven eliminations, no candidate site left in the delta. A fix would be a guess and is not written.
 The two chunks need one instrumented boot (MODE=valgrind tools/trace_double_free.sh). See NEXT STEP above.
+
+ADDED 2026-12-06 (third round): the window is now read line by line; four more eliminations
+Log facts from bench/ab-v0210/rpcprof/out/s1s3-ab-20261205/logs/pp8k-A-engine.log, identical in 13/13:
+  line 60 'session is up', line 66 and 68 'strata prefill fp16 down config' (twice: CUDA0 and the CUDA1 stage),
+  line 69 the abort. request markers 0, claim-trace lines 0. So the crash is after BOTH stages' carve() and
+  before the next print the champion reaches (generate.cpp:12981); no request was ever served.
+12 set_stage_helper (prefill.cpp:2678) is dead in this arm: it returns true at :2683 on !mmq_plan().any
+   (STRATA_PREFILL_MMQ=0). It is safe by construction anyway: m.help_pp.reset() first, m.help_pp is a
+   unique_ptr, helper_ is a raw back-pointer owning nothing, and my delta does not touch the wiring at
+   generate.cpp:12940-12950 (diff empty). The cyclic paths[i] -> paths[i+1] wiring predates the fault.
+13 Prefill::set_helper_ram_relief (prefill.cpp:2799) is one assignment: impl_->hp_ram_relief = on.
+14 mem_mark (generate.cpp:2254) returns at once: STRATA_TRACE is not set in this arm.
+15 warm_gemm_libraries (prefill.cpp:1932) is guarded by a mutex plus a per-device done_mask (:1954-1959) so
+   it cannot run twice for one card; its only frees are cudaFree and cudaStreamDestroy, its heap members are
+   RAII (Gemm gm, std::string err), and the delta never touched it or g_warm_thr.
+16 STRATA_FS_HELPER_SHADOW cannot start a thread here: the flag appears ZERO times in this source tree.
+   The foresight shadow stack lives in the champion line, not in helper-ipc-diet: the env line of the boot
+   config is inert for this binary.
+
+STATE after reading every line that executes between the last print and the abort: no double-free candidate
+exists in that window. The binary at HEAD is still the pin e4c71500, no fix written.
+Needed to close this: ONE instrumented boot naming both chunks -
+  MODE=valgrind tools/trace_double_free.sh --token --token -- <launcher command>   (WAIT_SECONDS=180)
+
