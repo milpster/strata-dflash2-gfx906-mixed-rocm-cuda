@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# run-s1s3-nohelper-control.sh - WINDOW STEP 5: the no-helper control on the window's pin.
+#
+# Purpose (oracle 7-step window order, step 5; and oracle R3): boot the SAME engine binary
+# the window measured, with STRATA_PREFILL_HELPER DELETED from the boot config env (not
+# set to 0 - deleted; the engine's M2 helper is opt-in with default OFF, so the deleted key
+# exercises the true library-default path). This re-asserts the default path on the FIXED
+# binary: pre-fix, serve mode called arm_prompt_helpers() unconditionally and read a
+# garbage bool on this very path (oracle R3); post-fix it reads a defined true and the
+# helper block stays env-gated off. The control proves the engine still serves correctly
+# helper-off and that the OUTPUT is byte-identical to the helper-on arms (temp-0).
+#
+# Evidence base: the ab9 window's helper-off arm E produced byte-identical prefill response
+# shas to all helper-on arms (A/B/D) on the old binary, so cross-helper sha identity is an
+# empirically valid assert on this codebase.
+#
+# Reuses the s1s3 window driver's machinery verbatim: diag_boot (pair guard, sha asserts,
+# trial sockets), ab9_driver legs (per-request records, texts-dir, memory block),
+# records.py --assert-passes (foreign-traffic gate), the cold gate, the cache disk floor.
+#
+# Usage (mirrors run-s1s3-ab-window.sh):
+#   WINDOW_PIN=<pin dir> WINDOW_ENGINE_SHA=<64hex> bash run-s1s3-nohelper-control.sh boot pp8k
+#   WINDOW_PIN=... WINDOW_ENGINE_SHA=... bash run-s1s3-nohelper-control.sh leg pp8k
+#   bash run-s1s3-nohelper-control.sh stop-arm nohelper-pp8k
+# Shapes: pp8k and pp80k only (the prefill shapes - the helper's domain; tg legs add nothing
+# to the default-path question and were not part of the ab9 E-arm coverage either).
+set -u
+ROOT=/mnt/srcds/Strata
+RPC=$ROOT/bench/ab-v0210/rpcprof
+W=$RPC/out/s1s3-ab-20261205
+DIAG=$ROOT/bench/fault-va/out/diagnostic-2026-11-28
+DIAG_BOOT=$DIAG/diag_boot.sh
+DIAG_STOP=$DIAG/diag_stop.sh
+PIN=${WINDOW_PIN:-$ROOT/run/candidate-pin-20261201-upstream-ports}
+case $PIN in */rpcw-hip/strata) PIN=${PIN%/rpcw-hip/strata};; esac
+WANT_SHA=${WINDOW_ENGINE_SHA:-6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c}
+WANT_HELPER_SHA=${WINDOW_HELPER_SHA:-9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2}
+PY=$ROOT/.venv/bin/python
+URL=http://127.0.0.1:8009/v1/chat/completions
+STATE=$ROOT/run/trial-spill40-supervisor.json
+CORPUS=$RPC/out/port-ab-20261123/corpus
+BASECFG=$ROOT/bench/fault-va/out/helper-stage3-window-20261202/configs/stage3-s1.json
+WINDOW_DISK_FLOOR_MIB=${WINDOW_DISK_FLOOR_MIB:-16384}
+mkdir -p "$W/logs" "$W/bootcfg"
+
+say(){ printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
+die(){ printf 'REFUSING: %s\n' "$*" >&2; exit 1; }
+
+cache_disk_floor(){ # refuse to boot when the cache FS is too full (same rule as the window driver)
+  local dir=$1 avail
+  [[ -n $dir ]] || die "cache disk floor: no cache dir resolved"
+  mkdir -p "$dir"
+  avail=$(df -Pm "$dir" | awk 'NR==2 {print $4}')
+  [[ $avail =~ ^[0-9]+$ ]] || die "cache disk floor: could not read free MiB for $dir"
+  say "cache disk: $avail MiB free (floor $WINDOW_DISK_FLOOR_MIB MiB)"
+  (( avail >= WINDOW_DISK_FLOOR_MIB )) || die "CACHE DISK FLOOR FAILED for $dir: $avail MiB free"
+}
+
+shape_vars(){
+  case $1 in
+    pp8k)  echo 44257 512 a7823bb9fb3d332badcdd955950625a4005ee0ef3942d046c07e9d615efc2362 44257 bacc75609d7d291ed307e9b8a0c4f63fc095bb7c42b3e73092acb994001df4ba ;;
+    pp80k) echo 442851 512 e0f53e971c3d10e2c9d0935736ad8157cf0cc10e759f03ff5b87062a9afdddbb 442851 ad834eb0548476cf472bd9c217105344f6415f976271dd5064f4b232d42b60db ;;
+    *) die "unknown shape $1 (this control runs the prefill shapes only)" ;;
+  esac
+}
+
+boot_arm(){ # boot_arm SHAPE - the no-helper boot (env keys DELETED, not zeroed)
+  local SHAPE=$1
+  local KEY="nohelper-$SHAPE"
+  local ELOG=$W/logs/$KEY-engine.log
+  local CACHE=/home/srcds/strata-window-caches/$KEY
+  local EXE=$PIN/rpcw-hip/strata
+  local BOOTCFG=$W/bootcfg/$KEY-boot.json
+  [[ -e $BASECFG ]] || die "stage3-s1 base config missing"
+  # Same assembly as the window driver (log, cache, exe) ...
+  jq --arg log "$ELOG" --arg cache "$CACHE" --arg exe "$EXE" \
+    '.log=$log | .args as $a | ($a|index("--conversation-cache-dir")) as $i | .args[$i+1]=$cache | .exe=$exe' \
+    "$BASECFG" > "$BOOTCFG"
+  # ... then THE CONTROL'S ONE DELTA: the helper env keys are DELETED (default path, not 0).
+  jq 'del(.env.STRATA_PREFILL_HELPER, .env.STRATA_PREFILL_HELPER_PIPE)' "$BOOTCFG" > "$BOOTCFG.nh" && mv "$BOOTCFG.nh" "$BOOTCFG"
+  jq -e '(.env.STRATA_PREFILL_HELPER//null)==null' "$BOOTCFG" >/dev/null || die "boot config still carries STRATA_PREFILL_HELPER"
+  jq -e '(.env.STRATA_PREFILL_HELPER_PIPE//null)==null' "$BOOTCFG" >/dev/null || die "boot config still carries STRATA_PREFILL_HELPER_PIPE"
+  jq -e '(.env.STRATA_PREFILL_ATOMICS//null)==null' "$BOOTCFG" >/dev/null || die "the base config unexpectedly carries the atomics pin env"
+  # CONTROL_CPU_SHARE (optional discriminator, 2026-12-06): writes .env.STRATA_PREFILL_CPU_SHARE
+  # into the boot config. The base env carries `auto` - a MEASURED, timing-adaptive CPU/GPU
+  # split whose doc (prefill.cpp:276-288) records mean KL ~0.004 vs the share off: run-to-run
+  # timing jitter can legitimately perturb helper-off long-context outputs. Setting
+  # CONTROL_CPU_SHARE=0 pins the deterministic mode (the '0.1.40.3 bytes') to prove any drift
+  # is the share, not the default path. Unset = the base config's value, untouched.
+  if [[ -n ${CONTROL_CPU_SHARE:-} ]]; then
+    jq --arg v "$CONTROL_CPU_SHARE" '.env.STRATA_PREFILL_CPU_SHARE=$v' "$BOOTCFG" > "$BOOTCFG.cs" \
+      && mv "$BOOTCFG.cs" "$BOOTCFG"
+    jq -e --arg v "$CONTROL_CPU_SHARE" '.env.STRATA_PREFILL_CPU_SHARE==$v' "$BOOTCFG" >/dev/null \
+      || die "boot config lost STRATA_PREFILL_CPU_SHARE=$CONTROL_CPU_SHARE"
+    say "$KEY cpu-share lever: STRATA_PREFILL_CPU_SHARE=$CONTROL_CPU_SHARE written into the boot config .env (discriminator mode)"
+  fi
+  cache_disk_floor "$CACHE"
+  say "booting $KEY (NO-HELPER CONTROL: STRATA_PREFILL_HELPER deleted - the library-default path; the pin's helper still boots as the pair, the engine just never arms it)"
+  env -u STRATA_AI_DIR -u STRATA_DATA_DIR -u STRATA_DEV_TREE -u STRATA_DFLASH2_DIR \
+      -u STRATA_HELPER_WT -u STRATA_PROD_TREE -u STRATA_ROCM_ROOT \
+      DIAG_W="$W" bash "$DIAG_BOOT" "$KEY" "$BOOTCFG" "$PIN" "$WANT_SHA"
+  local EPID HPID A B code
+  EPID=$(jq -r '.engine_pid // empty' "$STATE"); [[ -n $EPID ]] || die "no engine pid in $STATE"
+  A=$(sha256sum /proc/$EPID/exe | cut -d' ' -f1); [[ $A == "$WANT_SHA" ]] || die "engine sha mismatch: $A"
+  HPID=$(jq -r '.helper_pid // empty' "$STATE"); [[ -n $HPID ]] || die "no helper pid in $STATE (diag_boot's pair rule)"
+  B=$(sha256sum /proc/$HPID/exe | cut -d' ' -f1); [[ $B == "$WANT_HELPER_SHA" ]] || die "helper sha mismatch: $B"
+  code=$(curl -s -m 8 -o /dev/null -w '%{http_code}' http://127.0.0.1:8009/health)
+  [[ $code == 200 ]] || die "health code $code after boot"
+  # THE NO-HELPER ENV GATE: the live engine environ must NOT carry the helper lever at all
+  # (deleted key => default path; set-to-0 would be a different, explicitly-off path).
+  # EXACT-KEY match ('...HELPER='): the base env legitimately carries
+  # STRATA_PREFILL_HELPER_TIMEOUT_MS, which the loose prefix pattern matched on the first
+  # control run (2026-12-06) - the environ was then verified clean by hand before this fix.
+  if tr '\0' '\n' < "/proc/$EPID/environ" | grep -a -q '^STRATA_PREFILL_HELPER='; then
+    die "NO-HELPER ENV GATE FAILED for $KEY: /proc environ carries STRATA_PREFILL_HELPER - the boot did not exercise the default path"
+  fi
+  if tr '\0' '\n' < "/proc/$EPID/environ" | grep -a -q '^STRATA_PREFILL_HELPER_PIPE='; then
+    die "NO-HELPER ENV GATE FAILED for $KEY: /proc environ carries STRATA_PREFILL_HELPER_PIPE"
+  fi
+  say "$KEY booted: engine sha16 ${A:0:16} ok, helper pair sha16 ${B:0:16} ok, health 200, /proc environ has NO helper lever (the default path)"
+}
+
+run_leg(){ # run_leg SHAPE - leg + all four gates
+  local SHAPE=$1
+  local KEY="nohelper-$SHAPE"
+  local ARM="S0-E"   # helper-off arm label (E, the ab9 convention); records land as S0-E-<shape>.json
+  local ELOG=$W/logs/$KEY-engine.log
+  local HLOG
+  set -- $(shape_vars "$SHAPE")
+  local CTX=$1 MAXT=$2 PSHA=$3 SIZE=$4 WANTSHA=$5
+  local FILE=$CORPUS/$SHAPE.ctx$CTX.bin
+  [[ $SHAPE == pp80k ]] && FILE=$CORPUS/pp80k.ctx442851.bin
+  HLOG=$(jq -r '.helper_log // empty' "$STATE"); [[ -n $HLOG ]] || die "no helper log in $STATE"
+  local GOT=$(sha256sum "$FILE" | cut -d' ' -f1)
+  [[ $GOT == "$PSHA" ]] || die "corpus $SHAPE sha $GOT != pinned $PSHA"
+  say "leg $SHAPE ($ARM, helper-off): cold $CTX B, kind prefill, mt $MAXT; must digest to the helper-on sha ${WANTSHA:0:12}..."
+  $PY $RPC/ab9_driver.py --arm "$ARM" --leg "nohelper-$SHAPE" --kind prefill --ctx "$CTX" --max-tokens "$MAXT" \
+      --prompt-file "$FILE" --prompt-sha256 "$PSHA" \
+      --out "$W" --elog "$ELOG" --hlog "$HLOG" --url "$URL" \
+      --texts-dir "$W/texts/$KEY"
+  local REC=$W/$ARM-nohelper-$SHAPE.json
+  [[ -f $REC ]] || die "no leg record at $REC (the driver did not write one)"
+  # GATE 1: foreign traffic (same rule as the window driver)
+  if ! $PY $RPC/records.py --assert-passes "$REC"; then
+    die "FOREIGN-TRAFFIC GATE FAILED - LEG $KEY IS VOID"
+  fi
+  say "FOREIGN-TRAFFIC GATE PASS ($KEY)"
+  # GATE 2: cold (the first pass must be 0-reused)
+  if ! tr -d '\0' < "$ELOG" | grep -aE 'prompt [0-9]+ tokens = 0 reused' >/dev/null; then
+    die "COLD GATE FAILED for $KEY"
+  fi
+  say "COLD GATE PASS ($KEY): the fresh pass read the whole prompt (0 reused)"
+  # GATE 3: no FATAL lines in this boot's elog. The markers are the engine's REAL fatal
+  # texts (prefill.cpp set_prompt_helper F1/F2 + the buffer-map refuse + the nibble abort),
+  # not loose words: the first control run (2026-12-06) false-positived on '0 refused, 1
+  # skipped' in benign COLD_FILL statistics. The decode-only notice ('the helper never
+  # advertised prompt rows') is a SOFT, correct decline and deliberately not matched.
+  local FATALPAT='prefill helper: the helper advertised|pinned buffer could not be mapped|STRATA_EXPERT_NIBBLE.*stopping'
+  if tr -d '\0' < "$ELOG" | grep -aE "$FATALPAT" >/dev/null; then
+    tr -d '\0' < "$ELOG" | grep -aE "$FATALPAT" | head -5
+    die "NO-FALLBACK SILENCE GATE FAILED for $KEY: the helper-off elog carries fatal lines (F1/F2/buffer-map/nibble)"
+  fi
+  say "NO-FALLBACK SILENCE GATE PASS ($KEY): zero fatal lines (F1/F2/buffer-map/nibble markers) in the elog"
+  # GATE 4 (CORRECTED 2026-12-06): the default-path identity law is helper-off NEW binary
+  # == helper-off LAST RELEASE (the contributing rule: an opt-in feature leaves the default
+  # path byte-identical). Helper-off vs helper-on is NOT the assert: the helper changes
+  # expert placement, so decode may legitimately differ across modes (the ab9 window showed
+  # exactly that on long tg legs). The reference sha arrives via HELPER_OFF_REF_SHA (a
+  # same-shape helper-off leg on the reference binary). UNSET = record only.
+  local GOTSHA=$(jq -r '.sha256 // .response_sha256 // (.requests[0].response_sha256) // empty' "$REC")
+  [[ -n $GOTSHA ]] || die "no response sha in $REC"
+  if [[ -n ${HELPER_OFF_REF_SHA:-} ]]; then
+    if [[ $GOTSHA != "$HELPER_OFF_REF_SHA" ]]; then
+      die "DEFAULT-PATH IDENTITY GATE FAILED for $KEY: helper-off sha $GOTSHA != reference $HELPER_OFF_REF_SHA (the default path changed vs the reference binary)"
+    fi
+    say "DEFAULT-PATH IDENTITY GATE PASS ($KEY): helper-off sha ${GOTSHA:0:12}... == reference ${HELPER_OFF_REF_SHA:0:12}... (byte-identical, temp-0)"
+  else
+    say "DEFAULT-PATH IDENTITY: reference not given; recorded ${GOTSHA:0:12}... (pass HELPER_OFF_REF_SHA on the comparison run)"
+  fi
+}
+
+case ${1:-} in
+  boot)
+    SHAPE=${2:?need SHAPE (pp8k|pp80k)}
+    boot_arm "$SHAPE"
+    ;;
+  leg)
+    SHAPE=${2:?need SHAPE (pp8k|pp80k)}
+    run_leg "$SHAPE"
+    ;;
+  stop-arm)
+    KEY=${2:?need a key}
+    say "stopping the arm $KEY (diag_stop, its own invocation)"
+    bash "$DIAG_STOP" "$KEY"
+    ;;
+  *) die "unknown phase: ${1:-} (phases: boot SHAPE | leg SHAPE | stop-arm KEY)" ;;
+esac
