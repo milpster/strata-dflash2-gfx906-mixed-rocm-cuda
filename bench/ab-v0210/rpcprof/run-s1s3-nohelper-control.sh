@@ -66,7 +66,12 @@ shape_vars(){
 
 boot_arm(){ # boot_arm SHAPE - the no-helper boot (env keys DELETED, not zeroed)
   local SHAPE=$1
-  local KEY="nohelper-$SHAPE"
+  # CONTROL_KEY_SUFFIX (G3 probe, 2026-12-06): appended to the key so repeated legs
+  # (x8-10 per arm) never overwrite each other - records, elogs, bootcfgs, caches, texts
+  # and the STRATA_DUMP_FIRST_LOGITS base all derive from KEY (the engine's dump counter
+  # fl_n restarts at 0 every boot, so the dump base MUST be per-boot = per-key).
+  # Unset = byte-identical behavior (the single-leg control).
+  local KEY="nohelper-$SHAPE${CONTROL_KEY_SUFFIX:-}"
   local ELOG=$W/logs/$KEY-engine.log
   local CACHE=/home/srcds/strata-window-caches/$KEY
   local EXE=$PIN/rpcw-hip/strata
@@ -151,7 +156,7 @@ boot_arm(){ # boot_arm SHAPE - the no-helper boot (env keys DELETED, not zeroed)
 
 run_leg(){ # run_leg SHAPE - leg + all four gates
   local SHAPE=$1
-  local KEY="nohelper-$SHAPE"
+  local KEY="nohelper-$SHAPE${CONTROL_KEY_SUFFIX:-}"
   local ARM="S0-E"   # helper-off arm label (E, the ab9 convention); records land as S0-E-<shape>.json
   local ELOG=$W/logs/$KEY-engine.log
   local HLOG
