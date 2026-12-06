@@ -175,6 +175,79 @@ def expected_passes(rec: dict, override=None):
     return n + (PREFILL_ENGINE_REPLAYS if rec.get("kind") == "prefill" else 0)
 
 
+# A pass that extends an earlier pass's prompt (the conversation the leg
+# itself produced) exceeds it only by the reply's chat-template framing:
+# measured 15-18 tokens across every recorded leg with a replay pass
+# (80340-80066-256=18, 1107-577-512=18, 342-292-34=16). 64 keeps headroom
+# and stays orders below any real prefix mismatch (thousands of tokens).
+REPLAY_SLACK_TOKENS = 64
+
+
+def foreign_passes(passes: list) -> list:
+    """Passes whose prompt prefix is not this leg's own traffic.
+
+    A pass belongs to this leg if its prompt_tok duplicates another pass's
+    (the same request re-read: a warm repeat, or the server-side retry of a
+    poisoned tail) or extends it by no more than that pass's generated reply
+    plus REPLAY_SLACK_TOKENS (the prefill replay of the finished
+    conversation). A pass matching NEITHER rule carries a prefix this leg
+    never sent - traffic from another client that landed inside the leg's
+    byte window. Only those passes earn the "foreign" label.
+
+    The FIRST pass anchors the leg's own prefix: the harness opens the byte
+    window when it sends its request, so the earliest pass is the leg's cold
+    read, and a lone 2-pass window (warm repeat of one prompt) must not flag
+    the cold pass for having no earlier pass to match. When the order or the
+    size of the window makes a pass ambiguous, the NEUTRAL label wins - the
+    split exists to stop calling legitimate retry/replay traffic foreign,
+    and the leg is VOID (exit 1) under either label anyway.
+    """
+    if len(passes) < 2:
+        return []
+    foreign = []
+    for p in passes:
+        if p is passes[0]:
+            continue  # the first pass anchors the leg's own prefix (see below)
+        own = False
+        for q in passes:
+            if q is p:
+                continue
+            if p["prompt_tok"] == q["prompt_tok"]:
+                own = True  # same request re-read (retry of the leg's own prompt)
+                break
+            if (q["prompt_tok"] < p["prompt_tok"]
+                    <= q["prompt_tok"] + q["gen_tok"] + REPLAY_SLACK_TOKENS):
+                own = True  # replay of a conversation this leg itself produced
+                break
+        if not own:
+            foreign.append(p)
+    return foreign
+
+
+def pass_mismatch(rec: dict, passes: list) -> str:
+    """Short label for a window whose pass count the loop does not account for.
+
+    The self-cancel #879 brief (2026-12-06, R3) split the semantics:
+      "unexpected extra passes" is the NEUTRAL label for ANY leg whose window
+        carries more passes than the protocol expects - it includes the
+        legitimate server-side retry + replay of a poisoned tail (the
+        cs0-fixed-run2 shape: every extra pass re-reads the leg's OWN prompt).
+      "foreign pass" is reserved for a pass whose prompt matches no prefix
+        of this leg at all (foreign_passes).
+      "missing pass(es)" names a short window; it is never "foreign".
+    """
+    want, got = expected_passes(rec), len(passes)
+    if got > want:
+        fr = foreign_passes(passes)
+        if fr:
+            return ("foreign pass in pass "
+                    + "+".join(str(p["index"]) for p in fr)
+                    + " (prompt " + "/".join(str(p["prompt_tok"]) for p in fr)
+                    + " matches no prefix this leg sent)")
+        return f"unexpected extra passes ({got - want:+d})"
+    return f"missing pass(es) ({got - want:+d})"
+
+
 def print_table(legs):
     print(f"{'leg':<11}{'pass':<5}{'arm':<7}{'prompt_tok':>11}{'reused':>9}"
           f"{'rd_tps':>9}{'gen_tps':>9}{'wall_s':>8}  {'sha':<13} dir")
@@ -212,14 +285,19 @@ def print_cold_ab(legs):
             bad = [x["arm"] for x, c in ((a, ca), (b, cb)) if c is None]
             rows.append(f"{leg:<11}  NOT COMPARED: no cold pass for {', '.join(bad)}")
             continue
-        # A leg that fails the pass-count check carries a foreign pass. Its cold passes may
-        # still be real, but the leg is VOID, so the row is shown for the record and marked -
-        # a reader must not take a delta off a leg the gate voided.
-        void = [x["arm"] for x in (a, b)
+        # A leg that fails the pass-count check carries passes the loop does not
+        # account for - labelled by kind (#879 brief R3): the neutral "unexpected
+        # extra passes" (a server-side retry + replay has this shape), "foreign
+        # pass" only for a prefix mismatch, "missing pass(es)" for a short window.
+        # Its cold passes may still be real, but the leg is VOID, so the row is
+        # shown for the record and marked - a reader must not take a delta off a
+        # leg the gate voided.
+        void = [x for x in (a, b)
                 if expected_passes(x["rec"]) != len(x["passes"])]
         drd = (cb["read_tps"] - ca["read_tps"]) / ca["read_tps"] * 100
         dgn = (cb["gen_tps"] - ca["gen_tps"]) / ca["gen_tps"] * 100
-        mark = (f"   [VOID: foreign pass in {', '.join(void)} - not a cell]"
+        reasons = "; ".join(sorted({pass_mismatch(x["rec"], x["passes"]) for x in void}))
+        mark = (f"   [VOID: {reasons} in {', '.join(x['arm'] for x in void)} - not a cell]"
                 if void else "")
         rows.append(f"{leg:<11}  cold {a['arm']}: {ca['read_tps']:7.1f} rd / {ca['gen_tps']:6.1f} gen"
                     f"   cold {b['arm']}: {cb['read_tps']:7.1f} rd / {cb['gen_tps']:6.1f} gen"
@@ -231,13 +309,22 @@ def print_cold_ab(legs):
 
 
 def assert_passes(legs, override=None) -> int:
-    """Foreign-traffic gate: exactly the passes the request loop accounts for.
+    """Pass-count gate: exactly the passes the request loop accounts for.
 
-    A third pass in a two-request leg means a request this harness did not send
-    arrived on the port inside the leg's byte window (2026-12-05 tg200k-B:
-    prompt 202807 = 202272 reused + 535 read, 180 generated, origin unknown).
-    That contaminates the leg, so the leg is VOID: the extra passes are named
-    and the exit code is 1, which stops the window instead of scoring it.
+    A third pass in a two-request leg is VOID - but WHICH label it gets was
+    imprecise before the self-cancel #879 brief (2026-12-06, R3):
+      "unexpected extra passes" is the NEUTRAL label for any leg whose window
+        carries more passes than the protocol expects. A server-side retry +
+        replay of a poisoned non-finite tail (the #879 record: pass0 poisoned
+        -> pass1 re-read -> pass2 replay; cs0-fixed-run2, "+1 pass") has this
+        shape and is NOT foreign traffic.
+      "foreign pass" is reserved for a pass whose prompt matches no prefix
+        this leg sent - a request this harness did not send arriving on the
+        port inside the leg's byte window (2026-12-05 tg200k-B: prompt
+        202807 = 202272 reused + 535 read, 180 generated, origin unknown).
+    Both stay VOID: the extra passes are named and the exit code is 1, which
+    stops the window instead of scoring it. The fix is labeling precision,
+    not a loosening.
     """
     bad = 0
     print(f"{'leg':<11}{'arm':<7}{'expected':>9}{'observed':>9}  verdict")
@@ -248,8 +335,15 @@ def assert_passes(legs, override=None) -> int:
             print(f"{lg['leg']:<11}{lg['arm']:<7}{want:>9}{got:>9}  ok")
             continue
         bad += 1
-        print(f"{lg['leg']:<11}{lg['arm']:<7}{want:>9}{got:>9}  VOID: "
-              f"{got - want:+d} pass(es) the driver's loop does not account for")
+        if got > want and not foreign_passes(lg["passes"]):
+            detail = (f"{got - want:+d} unexpected extra pass(es) the driver's loop "
+                      f"does not account for (neutral label: may be a legitimate "
+                      f"server-side retry + replay of a poisoned tail)")
+        elif got > want:
+            detail = pass_mismatch(lg["rec"], lg["passes"])
+        else:
+            detail = f"{got - want:+d} pass(es) the driver's loop expected but did not see"
+        print(f"{lg['leg']:<11}{lg['arm']:<7}{want:>9}{got:>9}  VOID: {detail}")
         for p in lg["passes"]:
             print(f"      pass {p['index']} ({p['phase']}): prompt {p['prompt_tok']} tokens"
                   f" = {p['reused']} reused + {p['read']} read, {p['gen_tok']} generated"

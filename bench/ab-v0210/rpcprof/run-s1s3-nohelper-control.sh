@@ -10,13 +10,25 @@
 # helper block stays env-gated off. The control proves the engine still serves correctly
 # helper-off and that the OUTPUT is byte-identical to the helper-on arms (temp-0).
 #
+# HELPER IDENTITY (oracle R4, self-cancel #879 brief 2026-12-06) - READ THIS BEFORE THE LABELS:
+# deleting STRATA_PREFILL_HELPER (and STRATA_PREFILL_HELPER_PIPE) disables ONLY the M2
+# PROMPT helper - the env keys the boot deletes below. The R2 EXPERT helper is attached by
+# --expert-helper-slots in the BASE CONFIG ARGS (stage3-s1.json args[53]), which this
+# script never touches, so the R2 expert helper stays ATTACHED on every boot here (the
+# helper pair boots and serves; only the prompt tier's channel closes, "0 prompt requests
+# / 0 prompt rows"). So this script's "nohelper" label means M2-OFF / R2-ON, NOT "no
+# helpers at all", and gate 4's identity comparisons are R2-ON vs R2-ON - never report
+# them as helper-off identity for R2. Same correction as the s1s3 window's "helper-off"
+# arms: they were M2-OFF / R2-ON too (3934 experts, 7.32 GiB, 1665 reqs, rows=9604).
+#
 # Evidence base: the ab9 window's helper-off arm E produced byte-identical prefill response
 # shas to all helper-on arms (A/B/D) on the old binary, so cross-helper sha identity is an
 # empirically valid assert on this codebase.
 #
 # Reuses the s1s3 window driver's machinery verbatim: diag_boot (pair guard, sha asserts,
 # trial sockets), ab9_driver legs (per-request records, texts-dir, memory block),
-# records.py --assert-passes (foreign-traffic gate), the cold gate, the cache disk floor.
+# records.py --assert-passes (pass-count gate: neutral "unexpected extra passes" unless a
+# prefix mismatch proves foreign traffic - #879 brief R3), the cold gate, the cache floor.
 #
 # Usage (mirrors run-s1s3-ab-window.sh):
 #   WINDOW_PIN=<pin dir> WINDOW_ENGINE_SHA=<64hex> bash run-s1s3-nohelper-control.sh boot pp8k
@@ -129,7 +141,7 @@ boot_arm(){ # boot_arm SHAPE - the no-helper boot (env keys DELETED, not zeroed)
     say "$KEY logits-dump lever: STRATA_DUMP_FIRST_LOGITS=$CONTROL_LOGITS_DUMP written into the boot config .env (G3 probe P1)"
   fi
   cache_disk_floor "$CACHE"
-  say "booting $KEY (NO-HELPER CONTROL: STRATA_PREFILL_HELPER deleted - the library-default path; the pin's helper still boots as the pair, the engine just never arms it)"
+  say "booting $KEY (NO-HELPER CONTROL: STRATA_PREFILL_HELPER deleted - the library-default path for the M2 PROMPT helper only; the pin's helper boots as the pair and the R2 EXPERT helper stays attached (--expert-helper-slots in the base config args); the engine just never arms the prompt tier (M2-OFF / R2-ON))"
   env -u STRATA_AI_DIR -u STRATA_DATA_DIR -u STRATA_DEV_TREE -u STRATA_DFLASH2_DIR \
       -u STRATA_HELPER_WT -u STRATA_PROD_TREE -u STRATA_ROCM_ROOT \
       DIAG_W="$W" bash "$DIAG_BOOT" "$KEY" "$BOOTCFG" "$PIN" "$WANT_SHA"
@@ -157,7 +169,7 @@ boot_arm(){ # boot_arm SHAPE - the no-helper boot (env keys DELETED, not zeroed)
 run_leg(){ # run_leg SHAPE - leg + all four gates
   local SHAPE=$1
   local KEY="nohelper-$SHAPE${CONTROL_KEY_SUFFIX:-}"
-  local ARM="S0-E"   # helper-off arm label (E, the ab9 convention); records land as S0-E-<shape>.json
+  local ARM="S0-E"   # M2-prompt-helper-off arm label (E, the ab9 convention); R2 expert helper ON; records land as S0-E-<shape>.json
   local ELOG=$W/logs/$KEY-engine.log
   local HLOG
   set -- $(shape_vars "$SHAPE")
@@ -167,7 +179,7 @@ run_leg(){ # run_leg SHAPE - leg + all four gates
   HLOG=$(jq -r '.helper_log // empty' "$STATE"); [[ -n $HLOG ]] || die "no helper log in $STATE"
   local GOT=$(sha256sum "$FILE" | cut -d' ' -f1)
   [[ $GOT == "$PSHA" ]] || die "corpus $SHAPE sha $GOT != pinned $PSHA"
-  say "leg $SHAPE ($ARM, helper-off): cold $CTX B, kind prefill, mt $MAXT; must digest to the helper-on sha ${WANTSHA:0:12}..."
+  say "leg $SHAPE ($ARM, M2-off/R2-on): cold $CTX B, kind prefill, mt $MAXT; must digest to the M2-on sha ${WANTSHA:0:12}..."
   # --leg carries $KEY (with CONTROL_KEY_SUFFIX) so each repeated leg's record is its own
   # file; the bare-shape form overwrote S0-E-nohelper-pp80k.json on every leg (caught at
   # G3 legs 4-5, 2026-12-06: the per-leg shas survived only in gate lines + texts).
@@ -181,11 +193,14 @@ run_leg(){ # run_leg SHAPE - leg + all four gates
   # nohelper- prefix (:74/:159), so $ARM-$KEY == S0-E-nohelper-$SHAPE$CONTROL_KEY_SUFFIX.
   local REC=$W/$ARM-$KEY.json
   [[ -f $REC ]] || die "no leg record at $REC (the driver did not write one)"
-  # GATE 1: foreign traffic (same rule as the window driver)
+  # GATE 1: pass count (same rule as the window driver). #879 brief R3 label split: an
+  # over-count is "unexpected extra passes" (a server-side retry + replay of a poisoned
+  # tail has this shape); "foreign pass" only when a pass prefix matches no request of
+  # this leg. Either way the leg is VOID and this gate fails.
   if ! $PY $RPC/records.py --assert-passes "$REC"; then
-    die "FOREIGN-TRAFFIC GATE FAILED - LEG $KEY IS VOID"
+    die "PASS-COUNT GATE FAILED - LEG $KEY IS VOID"
   fi
-  say "FOREIGN-TRAFFIC GATE PASS ($KEY)"
+  say "PASS-COUNT GATE PASS ($KEY)"
   # GATE 2: cold (the first pass must be 0-reused)
   if ! tr -d '\0' < "$ELOG" | grep -aE 'prompt [0-9]+ tokens = 0 reused' >/dev/null; then
     die "COLD GATE FAILED for $KEY"
@@ -202,19 +217,23 @@ run_leg(){ # run_leg SHAPE - leg + all four gates
     die "NO-FALLBACK SILENCE GATE FAILED for $KEY: the helper-off elog carries fatal lines (F1/F2/buffer-map/nibble)"
   fi
   say "NO-FALLBACK SILENCE GATE PASS ($KEY): zero fatal lines (F1/F2/buffer-map/nibble markers) in the elog"
-  # GATE 4 (CORRECTED 2026-12-06): the default-path identity law is helper-off NEW binary
-  # == helper-off LAST RELEASE (the contributing rule: an opt-in feature leaves the default
-  # path byte-identical). Helper-off vs helper-on is NOT the assert: the helper changes
+  # GATE 4 (CORRECTED 2026-12-06): the default-path identity law is M2-off NEW binary
+  # == M2-off LAST RELEASE (the contributing rule: an opt-in feature leaves the default
+  # path byte-identical). M2-off vs M2-on is NOT the assert: the prompt helper changes
   # expert placement, so decode may legitimately differ across modes (the ab9 window showed
   # exactly that on long tg legs). The reference sha arrives via HELPER_OFF_REF_SHA (a
-  # same-shape helper-off leg on the reference binary). UNSET = record only.
+  # same-shape M2-off leg on the reference binary). UNSET = record only.
+  # IDENTITY SCOPE (#879 brief R4): BOTH sides of this comparison carry the R2 expert
+  # helper (--expert-helper-slots lives in the base config args, never deleted here), so
+  # gate 4 is an R2-ON vs R2-ON comparison of the M2 default path. Never report it as
+  # helper-off identity for R2.
   local GOTSHA=$(jq -r '.sha256 // .response_sha256 // (.requests[0].response_sha256) // empty' "$REC")
   [[ -n $GOTSHA ]] || die "no response sha in $REC"
   if [[ -n ${HELPER_OFF_REF_SHA:-} ]]; then
     if [[ $GOTSHA != "$HELPER_OFF_REF_SHA" ]]; then
-      die "DEFAULT-PATH IDENTITY GATE FAILED for $KEY: helper-off sha $GOTSHA != reference $HELPER_OFF_REF_SHA (the default path changed vs the reference binary)"
+      die "DEFAULT-PATH IDENTITY GATE FAILED for $KEY: M2-off/R2-on sha $GOTSHA != reference $HELPER_OFF_REF_SHA (the M2 default path changed vs the reference binary; both sides carry the R2 expert helper)"
     fi
-    say "DEFAULT-PATH IDENTITY GATE PASS ($KEY): helper-off sha ${GOTSHA:0:12}... == reference ${HELPER_OFF_REF_SHA:0:12}... (byte-identical, temp-0)"
+    say "DEFAULT-PATH IDENTITY GATE PASS ($KEY): M2-off/R2-on sha ${GOTSHA:0:12}... == reference ${HELPER_OFF_REF_SHA:0:12}... (byte-identical, temp-0; R2-ON vs R2-ON)"
   else
     say "DEFAULT-PATH IDENTITY: reference not given; recorded ${GOTSHA:0:12}... (pass HELPER_OFF_REF_SHA on the comparison run)"
   fi
