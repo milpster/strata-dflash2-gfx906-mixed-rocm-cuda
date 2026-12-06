@@ -2688,6 +2688,171 @@ class NonFiniteLogits(unittest.TestCase):
         self.assertNotIn("STOP", eng.proc.stdin.getvalue())   # the DONE was read: nothing to stop or drain
 
 
+class TailRetryEngine(MockEngine):
+    """The engine's prompt-window mechanics per generate.cpp (main checkout), for the server's request loop - no
+    GPU, no pack, as every engine in this file.  The #879 tail story, told the way the engine tells it:
+
+      * the prompt's windows commit up to pp_reached; the LAST window - the tail, at most --short-read tokens
+        (the brief's <=64; the #879 record: 4 tokens + the final one) - is where a poisoned read meets
+        non-finite logits (the STRATA_NAN_INJECT seam, verify.cpp:5163-5196, poisons the windows it names);
+      * without --prompt-window-retry the request aborts there (DONE nonfinite -> EngineNonFinite,
+        generate.cpp:21394); the state drops and the next request reads the prompt from token 0;
+      * with the flag (o.prompt_window_retry, generate.cpp:1113, parsed :4174) the engine re-reads ONLY the
+        tail through the batched path - read_part from pp_reached, the same request, the committed prefix
+        kept (generate.cpp:21350-21364) - one retry per request;
+      * the batched path carries NO non-finite guard (the brief's B1: generate.cpp:21335-21410 shows none),
+        so an injection that survives the re-read surfaces at the FIRST post-retry DECODE window's guard
+        (nonfinite_hit "first decode", generate.cpp:22676) - the boundary moves, it does not vanish.
+
+    reads records (path, from, to) per engine read: "windows" the windowed path, "batched" the tail re-read;
+    hits records each nonfinite_hit label; lasts records each call's final DONE figures (reused = pp_reached:
+    a whole pass reuses the prompt but the last token, as NonFiniteEngine above documents)."""
+
+    def __init__(self, *a, pw_retry=False, inject=(), tail=4, **kw):
+        super().__init__(*a, **kw)
+        self.pw_retry, self.inject, self.tail = bool(pw_retry), set(inject), tail
+        self.reads, self.calls, self.hits, self.lasts = [], [], [], []
+        self.dropped, self.last = False, None      # dropped: the state fell away on an abort without a retry
+
+    @property
+    def batched(self):
+        """The tail re-reads: (from, to) spans of the batched path - the engine's tail-retry passes."""
+        return [(f, t) for p, f, t in self.reads if p == "batched"]
+
+    def generate(self, ids, max_new, sampling, cancel, embeddings=None):
+        self.calls.append(list(ids))
+        P, pp = len(ids), len(ids) - self.tail
+        dropped, self.dropped = self.dropped, False               # read here: a closed pass runs nothing after its loop
+        # (the figures BEFORE the tokens, as NonFiniteEngine above notes: the Service closes a pass at its
+        # end-of-turn token, before any code after the loop; an abort rewrites THIS pass's finish)
+        self.last = {"prompt_tokens": P, "reused": 0 if dropped else pp, "finish": "stop"}
+        self.lasts.append(self.last)
+        if dropped:                                               # the state is gone: the prompt reads from token 0
+            self.reads.append(("windows", 0, P))                  # the WHOLE prompt again (the server's resend pays)
+        else:
+            self.reads.append(("windows", 0, pp))                 # the prefix's windows: committed at pp_reached
+            self.reads.append(("windows", pp, P))                 # the tail window: where #879 poisons
+        if "tail" in self.inject:
+            self.inject = self.inject - {"tail"}                  # the seam consumed the window it poisoned
+            if not self.pw_retry:
+                self.last["finish"] = "nonfinite"                 # this pass's DONE: the engine's #879 finish
+                self.hits.append("prompt")                        # the #879 guard: the poisoned tail window
+                self.dropped = True                               # the state drops; the next pass reads from 0
+                raise EngineNonFinite("the engine's logits became non-finite (#879)")
+            self.reads.append(("batched", pp, P))                 # the tail retry: ONLY the tail, from pp_reached
+        for i, t in enumerate(super().generate(ids, max_new, sampling, cancel, embeddings)):
+            if "first_decode" in self.inject and i == 0:          # none of the window's tokens goes out (:22676)
+                self.inject = self.inject - {"first_decode"}
+                self.last["finish"] = "nonfinite"                 # this pass's DONE: the engine's #879 finish
+                self.hits.append("first decode")
+                self.dropped = True
+                raise EngineNonFinite("the engine's logits became non-finite (#879)")
+            yield t
+
+
+class PromptWindowRetry(unittest.TestCase):
+    """#879-tail: the --prompt-window-retry invariant (self-cancel #879 brief, 2026-12-06): on a non-finite tail
+    the request costs AT MOST THE TAIL - the <=64-token tail re-read batched from pp_reached, the committed
+    prefix NEVER re-read.  Asserted as TOKEN COUNTS and READ SPANS, never as sha equality: the batched tail
+    changes the reply by construction (clean cs0-fixed-run1/run3 = 05f91674, 2 passes, vs the #879
+    cs0-fixed-run2 = 13d855fc, 3 passes, even the replay count differs 148 vs 150) - no test here may compare
+    a retry run's bytes against any other path.  The flag and the injection seam reach the engine through the
+    config surface (args / env), which the first test pins; the mechanics run against TailRetryEngine."""
+
+    TAIL = 4                                     # the #879 prompt tail: the 4-token verify window
+    SCRIPT = "hello"                             # one token per byte with the ByteTokenizer
+
+    def run_reply(self, pw_retry=False, inject=(), tail=TAIL, text="hi"):
+        tok = ByteTokenizer()
+        eng = TailRetryEngine(tok, self.SCRIPT, max_context=CTX, pw_retry=pw_retry, inject=inject, tail=tail)
+        svc = Service(eng, tok, ChatTemplate(ROOT / "serve/chat_template.jinja"))
+        ids = tok.encode(text)
+        events, done, error = [], None, None
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            try:
+                for kind, x in svc.run(ids, False, None, 100, {}, threading.Event()):
+                    if kind == "done":
+                        done = x
+                    elif kind == "event":
+                        events.append(x)
+            except EngineNonFinite as e:
+                error = e
+        text = "".join(ev.text or "" for ev in events if ev.kind == "content")
+        return eng, svc, ids, done, error, text, out.getvalue()
+
+    def test_flag_and_inject_env_pass_through_the_config(self):
+        """The surface both levers use: the flag rides the config's args to the engine (serve/server.py never
+        references it - it is the engine's, generate.cpp:1113/:4174), and STRATA_NAN_INJECT rides cfg["env"]
+        into the engine's environment (child_env) - what a server-layer test can honestly pin about a lever
+        that lives in the guard/kernel layer (verify.cpp:5163-5196)."""
+        cfg = {"args": ["--native", "x", "--prompt-window-retry"]}
+        self.assertIn("--prompt-window-retry", engine_args(dict(cfg), announce=False))
+        self.assertNotIn("--prompt-window-retry", engine_args({"args": ["--native", "x"]}, announce=False))
+        from serve.server import child_env
+        self.assertEqual(child_env({"args": ["--native", "x"], "env": {"STRATA_NAN_INJECT": "1"}})["STRATA_NAN_INJECT"], "1")
+
+    def test_the_tail_retry_costs_at_most_the_tail(self):
+        """(a) TOKEN COUNT: with the flag the poisoned tail re-reads inside the SAME request - the reply is the
+        batched-tail reply, whole, with the expected token count; the request never pays for the prefix again
+        (the prompt is counted once; the only extra read is the tail span).  NOT a byte-identity claim."""
+        eng, svc, ids, done, error, text, log = self.run_reply(pw_retry=True, inject=("tail",))
+        P = len(eng.calls[0])                                       # the prompt as the engine saw it
+        self.assertIsNone(error)                                    # the engine fixed it internally: no abort
+        self.assertEqual(len(eng.calls), 1)                         # one request; no server-side resend needed
+        self.assertEqual(done["finish"], "stop")
+        self.assertEqual(text, self.SCRIPT)                         # the batched-tail reply, whole
+        clean = self.run_reply()                                    # same script, no injection: the clean path
+        self.assertEqual(done["completion_tokens"], clean[3]["completion_tokens"])   # the EXPECTED count
+        self.assertEqual(svc.metrics()["requests"][0]["prompt_tokens"], P)           # the prompt counted once
+        # the cost bound: the only read beyond the prompt's own reads is the batched tail - at most 64 tokens
+        self.assertEqual(eng.batched, [(P - self.TAIL, P)])
+        self.assertLessEqual(sum(t - f for f, t in eng.batched), 64)
+
+    def test_prefix_never_reread(self):
+        """(b) NO PREFIX RE-READ: the tail retry is read_part from pp_reached - it starts exactly where the
+        windows committed and covers ONLY the tail (<= 64 tokens); no re-read ever touches the prefix, and the
+        DONE figures keep the prefix reused."""
+        eng, svc, ids, done, error, text, log = self.run_reply(pw_retry=True, inject=("tail",), tail=64,
+                                                               text="q" * 200)   # P > 64: a real prefix to keep
+        P = len(eng.calls[0])
+        self.assertGreater(P, 64)
+        self.assertEqual(len(eng.calls), 1)
+        self.assertEqual(eng.batched, [(P - 64, P)])               # from pp_reached, the tail only
+        self.assertLessEqual(eng.batched[0][1] - eng.batched[0][0], 64)
+        prefix_rereads = [(f, t) for p, f, t in eng.reads if p == "batched" and f < P - eng.tail]
+        self.assertEqual(prefix_rereads, [])                       # the prefix was NEVER re-read
+        self.assertEqual(eng.lasts[-1]["finish"], "stop")
+        self.assertEqual(eng.lasts[-1]["reused"], P - 64)          # the committed prefix: reused, not rebuilt
+
+    def test_first_decode_window_guard_still_fires(self):
+        """(c) FIRST-DECODE-WINDOW GUARD: an injected non-finite that survives the batched tail re-read (the
+        batched path has no guard - B1) is caught by the FIRST post-retry decode window's guard
+        (nonfinite_hit "first decode", generate.cpp:22676): the retry routed the tail AROUND the #879 prompt
+        guard; the boundary moved to the first decode window and the guard STILL fires."""
+        eng, svc, ids, done, error, text, log = self.run_reply(pw_retry=True, inject=("tail", "first_decode"))
+        self.assertEqual(eng.batched, [(len(eng.calls[0]) - self.TAIL, len(eng.calls[0]))])  # the tail retried
+        self.assertEqual(eng.hits, ["first decode"])               # the boundary: the first DECODE window caught it
+        self.assertEqual(eng.lasts[0]["finish"], "nonfinite")      # and it was a real abort, not silence
+        # the guard fired before ANY decode token went out, so the server sent the request once more (its
+        # pre-existing #879 nothing-emitted path); the second pass is clean and the reply completes:
+        self.assertEqual(len(eng.calls), 2)
+        self.assertIsNone(error)
+        self.assertEqual((done["finish"], text), ("stop", self.SCRIPT))
+        self.assertIn("non-finite before the first token", log)
+
+    def test_without_the_flag_the_abort_is_observed(self):
+        """(d) WITHOUT the flag: the poisoned tail window aborts (finish=nonfinite observed) and NO engine
+        tail-retry pass appears; the server's own nothing-emitted resend is the server's pre-existing path,
+        not the engine's --prompt-window-retry."""
+        eng, svc, ids, done, error, text, log = self.run_reply(pw_retry=False, inject=("tail",))
+        self.assertEqual(eng.batched, [])                          # no retry pass inside the engine
+        self.assertEqual(eng.hits, ["prompt"])                     # the #879 guard: the tail window itself
+        self.assertEqual(eng.lasts[0]["finish"], "nonfinite")      # the abort path, as the #879 record shows
+        self.assertEqual(len(eng.calls), 2)                        # the server resent once (pre-existing #879)
+        self.assertEqual((done["finish"], text), ("stop", self.SCRIPT))
+        self.assertIn("non-finite before the first token", log)
+
+
 class LayerSplit(unittest.TestCase):
     """#644: "layer_split" is the first layer of each later GPU; a list is accepted, counts per card are not."""
 
