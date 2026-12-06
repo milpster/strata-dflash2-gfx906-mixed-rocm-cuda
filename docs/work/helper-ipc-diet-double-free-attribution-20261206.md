@@ -123,8 +123,16 @@ ruled out; the defect was never in prefill.cpp.
 
 FIX (src/program/generate.cpp, +9 lines, one line of code): "return true;" at the end of
 arm_prompt_helpers, with a comment naming the trap. Untouched: no-fallback law, frozen claim
-snapshot, both fatal branches, the paths wiring, and the helper-off path (the lambda body is not
-even entered when STRATA_PREFILL_HELPER is unset, so helper-off runs stay byte-identical).
+snapshot, both fatal branches, the paths wiring. The helper-off wording of this paragraph was
+wrong when written, corrected after the oracle review of 2026-12-06. The lambda body IS entered
+on helper-off runs: the call "if (!arm_prompt_helpers())" at generate.cpp:12961 is unconditional
+in serve mode (inside "if (o.serve)" at :12062). Only the helper block INSIDE the lambda is
+gated on STRATA_PREFILL_HELPER (:12930, its false return at :12936); the peer block and the
+stage block depend on the run's own config, not on that env. A helper-off boot therefore runs
+the peer wiring, the stage wiring and the paths teardown anyway, and did so before the fix. So
+the pre-fix fall-off-the-end read a garbage return on the default helper-off path as well: the
+fix changes that path from garbage to true - strictly an improvement, not byte-identity. Static
+reading of the source; no helper-off boot was measured.
 
 VALIDATION (CPU only; no boot, no GPU, nothing near :8009 - the parent owns that window)
 - pre-fix FAILS / post-fix PASSES gate: tools/check_double_free_codegen.py
