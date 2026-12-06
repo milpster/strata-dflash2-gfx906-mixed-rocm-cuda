@@ -82,11 +82,13 @@ boot_arm(){ # boot_arm SHAPE - the no-helper boot (env keys DELETED, not zeroed)
   jq -e '(.env.STRATA_PREFILL_HELPER_PIPE//null)==null' "$BOOTCFG" >/dev/null || die "boot config still carries STRATA_PREFILL_HELPER_PIPE"
   jq -e '(.env.STRATA_PREFILL_ATOMICS//null)==null' "$BOOTCFG" >/dev/null || die "the base config unexpectedly carries the atomics pin env"
   # CONTROL_CPU_SHARE (optional discriminator, 2026-12-06): writes .env.STRATA_PREFILL_CPU_SHARE
-  # into the boot config. The base env carries `auto` - a MEASURED, timing-adaptive CPU/GPU
-  # split whose doc (prefill.cpp:276-288) records mean KL ~0.004 vs the share off: run-to-run
-  # timing jitter can legitimately perturb helper-off long-context outputs. Setting
-  # CONTROL_CPU_SHARE=0 pins the deterministic mode (the '0.1.40.3 bytes') to prove any drift
-  # is the share, not the default path. Unset = the base config's value, untouched.
+  # into the boot config. The base env carries `auto`. G3 FINDING 2026-12-06 (explorer,
+  # journal 14:5x): =0 pins ONLY the CPU-share split - it is NOT a temp-0 determinism pin
+  # for the arithmetic. On pp80k the share is numerically inert (stream_all holds for every
+  # chunk: T >= 1024 and no sub-1024 tail exists; prefill.cpp:4218,:5421), so drift under
+  # cs0 must be attributed to prefill GEMM reduction nondeterminism (gemm.cu:687-695,
+  # STRATA_PREFILL_ATOMICS absent), never to the share. The old 'deterministic mode' label
+  # misattributed and is withdrawn. Unset = the base config's value, untouched.
   if [[ -n ${CONTROL_CPU_SHARE:-} ]]; then
     jq --arg v "$CONTROL_CPU_SHARE" '.env.STRATA_PREFILL_CPU_SHARE=$v' "$BOOTCFG" > "$BOOTCFG.cs" \
       && mv "$BOOTCFG.cs" "$BOOTCFG"
