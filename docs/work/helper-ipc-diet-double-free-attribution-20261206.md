@@ -98,3 +98,48 @@ exists in that window. The binary at HEAD is still the pin e4c71500, no fix writ
 Needed to close this: ONE instrumented boot naming both chunks -
   MODE=valgrind tools/trace_double_free.sh --token --token -- <launcher command>   (WAIT_SECONDS=180)
 
+
+RESOLVED the same day. ROOT CAUSE, compiler-proven, not inferred:
+arm_prompt_helpers (src/program/generate.cpp:12915) became [&]() -> bool in round 2/3 so an
+un-armable prompt helper could be fatal (the no-fallback law), but only the FALSE path ever got a
+return (:12936). Every arming-success path fell off the end of a value-returning lambda.
+gcc says it outright at the closing brace:
+  generate.cpp:12951:9: warning: control reaches end of non-void function [-Wreturn-type]
+That UB let gcc rebuild the epilogue so the paths vector buffer (declared :12941,
+std::vector<std::pair<Prefill*,int>>) is operator delete[]'d twice inside one function:
+  0x247adad  FREE 1, unguarded, sized delete[](begin=0x8(%rsp), end=0x10(%rsp))
+  (hipSetDevice restore of the OnDevice guard at :12944)
+  0x247add4  FREE 2, same begin/end pair, guarded only by cmpq $0x0,0x8(%rsp) - a slot FREE 1
+             freed and never nulled, so the guard always passes
+gdb frame #9 return address 0x247add9 is the return from FREE 2. _Unwind_Resume (0x247adec) is
+reachable only from landing pad 0x247ae17, so the double free is on the NORMAL return path, not
+an exception path. Ownership: paths is the sole owner of that buffer; nothing else frees it.
+
+WHY ONLY ROUND 3 CRASHED: the last-good 0b0d0cc0 built this same lambda (symbol #47) returning
+void - one epilogue delete, no .isra.0 clone, no __throw_length_error. My delta's only body change
+here was the return type plus the "if (!arm_prompt_helpers())" fatal branches, exactly what pushed
+codegen into the duplicated teardown. Every other candidate the 16 eliminations ruled out stayed
+ruled out; the defect was never in prefill.cpp.
+
+FIX (src/program/generate.cpp, +9 lines, one line of code): "return true;" at the end of
+arm_prompt_helpers, with a comment naming the trap. Untouched: no-fallback law, frozen claim
+snapshot, both fatal branches, the paths wiring, and the helper-off path (the lambda body is not
+even entered when STRATA_PREFILL_HELPER is unset, so helper-off runs stay byte-identical).
+
+VALIDATION (CPU only; no boot, no GPU, nothing near :8009 - the parent owns that window)
+- pre-fix FAILS / post-fix PASSES gate: tools/check_double_free_codegen.py
+    archived pin e4c71500 (run/round3-pin-20261205/rpcw-hip/strata) -> exit 1, DOUBLED DELETE
+    last-good 0b0d0cc0 (same config booted, ABORT=0)                 -> exit 0 clean
+    fixed build                                                      -> exit 0 clean
+- rebuild: ninja strata in build-906 with PATH=/opt/rocm-6.1.0/bin (no configure, no new dir)
+  NEW sha 0bdfbdf1bfdf832e740fff87cadd47bb3e3d2c9747048052f504c857e81abc9c (was e4c71500e1a1...)
+- the -Wreturn-type warning count went 1 -> 0
+- ctest -R expert_helper: 6/6 passed (#51 socket, #52 fallback, #54 candidates, #58 arena_cap,
+  #62 reserve, #63 ownership), 25.55 s
+- NOT RUN: any engine boot. Startup confirmation still belongs to the parent.
+
+GATE CORRECTION worth keeping: my predicted discriminator (delete count 3 -> 2, .cold gone) was
+wrong. Measured: the count stays 3 legitimately (buffer dies at vector reallocation, at the
+epilogue, and on the .cold path) and .cold exists in the good build too. The real signature is the
+operand pair plus the guard - the pin frees the SAME stack slot (0x8/0x10(%rsp)) three times with
+the last one guarded; good and fixed use %r12 and guard none.
