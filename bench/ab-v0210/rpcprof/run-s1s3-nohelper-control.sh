@@ -168,7 +168,10 @@ run_leg(){ # run_leg SHAPE - leg + all four gates
   local GOT=$(sha256sum "$FILE" | cut -d' ' -f1)
   [[ $GOT == "$PSHA" ]] || die "corpus $SHAPE sha $GOT != pinned $PSHA"
   say "leg $SHAPE ($ARM, helper-off): cold $CTX B, kind prefill, mt $MAXT; must digest to the helper-on sha ${WANTSHA:0:12}..."
-  $PY $RPC/ab9_driver.py --arm "$ARM" --leg "nohelper-$SHAPE" --kind prefill --ctx "$CTX" --max-tokens "$MAXT" \
+  # --leg carries $KEY (with CONTROL_KEY_SUFFIX) so each repeated leg's record is its own
+  # file; the bare-shape form overwrote S0-E-nohelper-pp80k.json on every leg (caught at
+  # G3 legs 4-5, 2026-12-06: the per-leg shas survived only in gate lines + texts).
+  $PY $RPC/ab9_driver.py --arm "$ARM" --leg "$KEY" --kind prefill --ctx "$CTX" --max-tokens "$MAXT" \
       --prompt-file "$FILE" --prompt-sha256 "$PSHA" \
       --out "$W" --elog "$ELOG" --hlog "$HLOG" --url "$URL" \
       --texts-dir "$W/texts/$KEY"
