@@ -12948,6 +12948,15 @@ int main(int argc, char** argv) {
                     }
                 }
             }
+            // The success return is MANDATORY, not a formality.  Round 2/3 gave this lambda its bool
+            // (a prompt-capable helper's tier that cannot be armed is fatal), but only added the FALSE
+            // return: every path that armed cleanly fell off the end of a value-returning lambda.
+            // That is undefined behaviour, and gcc repaired it by merging the block-scope teardown of
+            // `paths` into the epilogue a second time - the startup 'free(): double free detected in
+            // tcache 2' of pin e4c71500 (13/13 bench, 1/1 prod), faulting on the SECOND
+            // operator delete[] of that buffer.  -Wreturn-type names it: "control reaches end of
+            // non-void function".  Compile with an explicit true and the epilogue frees once.
+            return true;
         };
         if (!arm_prompt_helpers()) {   // a prompt-capable helper's tier is integral: no quiet fall back
             std::fprintf(stderr, "strata serve: %s\n", err.c_str());
