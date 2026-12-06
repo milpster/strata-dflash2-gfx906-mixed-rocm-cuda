@@ -17238,12 +17238,20 @@ int main(int argc, char** argv) {
                         fl.push_back((int32_t) l);
                         fe.push_back((int32_t) e);
                     }
-                // SIZING (review 2026-11-29 §3): the fill may spend what the request path can never need:
-                //   usable - lent_set - ring - blob_max
+                // SIZING (review 2026-11-29 §3; the refill's re-acquire added 2026-12-06): the fill may spend
+                // what the request path can never need:
+                //   usable - 2 * lent_set - ring - blob_max
                 // lent_set is every lending stage's whole loan (the prompt's own buffers - the F2 death was
                 // the post-prompt refill asking for exactly this back with the pin holding the pool), ring is
                 // one ring per lending stage (the next chunk's staging must fit beside the loan), and blob_max
-                // is the one allocation a first post-fill miss needs before eviction can free anything.
+                // is the one allocation a first post-fill miss needs before eviction can free anything.  The
+                // loan is counted TWICE because lending an expert slot to the prompt destroys the resident copy
+                // in it: the refill is a MISS that re-acquires the whole lent set from the pool, and one loan
+                // in the reserve paid for the lend but never for the re-acquire.  Measured at the refusal
+                // (2026-12-05, the head-alias boot's final refill): 25595 pinned + 6667 lent + 21 ring + 484
+                // free = 32767 of the 32746 usable - the refill needed 6667 back with 484 free, so ~6.04 GiB of
+                // TOTAL space was short (the pool held ONE free tail of ~7 GiB at fill end, so no 2.53 MiB
+                // contiguity story holds: the shortfall is total, not contiguous).
                 // STRATA_COLD_FILL_SLACK_MIB (default 0 now - the terms above are the headroom) and
                 // STRATA_COLD_FILL_MAX_MIB still reserve/cap further, and the stager's transient floor
                 // (kCopyLeaseWindow 4 leases x 32 threads) is still the minimum below all of them.
@@ -17259,7 +17267,25 @@ int main(int argc, char** argv) {
                                                 ? (uint64_t) g_prompt_ring_slots * st.blob_bytes_max *
                                                       (uint64_t) std::max(1, g_prompt_lend_parts)
                                                 : 0;
-                const uint64_t reserved_bytes = g_prompt_lent_bytes + ring_bytes + st.blob_bytes_max;
+                // WHY EXACTLY 2 * lent (the k=2 derivation, so the formula and its identity cannot diverge):
+                // with reserve R = k * lent + ring + blob_max, the fill pins (usable - R - floor - blob_max) and
+                // the refill's peak is that pinned set plus the outstanding loan plus its re-acquire:
+                //   pinned = usable - R - floor - blob_max
+                //   peak   = pinned + 2 * lent + ring = usable - (k - 2) * lent - 2 * blob_max - floor
+                //   spare  = (k - 2) * lent + 2 * blob_max + floor
+                // The spare is INDEPENDENT of the loan size only for k = 2, where it is 2 * blob_max + floor =
+                // 5.08 + 325 = 330.08 MiB on the measured shape (lent swept 1 GiB to 16.3 GiB: the peak stays
+                // 32416 MiB and every case FITS).  k = 1 is the defect (spare = -lent + 330.08: any loan over
+                // 330 MiB refuses); k = 3 does not break the fill (spare = lent + 330.08) but is an
+                // over-reserve that cuts residency again for nothing, so the coefficient is 2, not "as much as
+                // fits".  The 325 MiB stager floor is UNTOUCHED and stays a floor: the reserve is ADDED to it,
+                // never replaces it - replacing it would leave spare = 2 * blob_max = 5.08 MiB against a stager
+                // that needs 325 MiB, and the fill would still refuse.
+                // The 2 * lent term is the DEFAULT cold-fill arithmetic and it cuts the cap 25730 -> 19063 MiB
+                // (-25.9% resident experts) on the measured shape: fewer resident experts means more decode
+                // misses.  That is a trade, not a free win, and per CONTRIBUTING.md it is gated on a measured
+                // TPS leg before the default stands.
+                const uint64_t reserved_bytes = 2 * g_prompt_lent_bytes + ring_bytes + st.blob_bytes_max;
                 uint64_t cap = st.usable_bytes > reserved_bytes ? st.usable_bytes - reserved_bytes : 0;
                 if (cap > (slack_mib << 20)) cap -= (slack_mib << 20); else cap = 0;
                 if (max_mib > 0) cap = std::min(cap, max_mib << 20);
@@ -17283,12 +17309,12 @@ int main(int argc, char** argv) {
                 const double cf_s = std::chrono::duration<double>(Clock::now() - cf_t0).count();
                 std::fprintf(stderr,
                              "strata generate: STRATA_COLD_FILL=%lld: streamed set %zu pairs (%lld VRAM-, %lld "
-                             "helper-resident excluded), cap %.2f of %.2f GiB usable (lent %.2f + ring %.2f + blob "
-                             "%.2f GiB reserved, slack %llu MiB, requested %llu, floor %llu); filled %zu pairs = "
+                             "helper-resident excluded), cap %.2f of %.2f GiB usable (2 x lent %.2f + ring %.2f + "
+                             "blob %.2f GiB reserved, slack %llu MiB, requested %llu, floor %llu); filled %zu pairs = "
                              "%.2f GiB in %.1f s (%zu refused, %zu skipped)%s\n",
                              (long long) cfill, fl.size(), (long long) vid, (long long) hid,
                              (double) cap / 1073741824.0, (double) st.usable_bytes / 1073741824.0,
-                             (double) g_prompt_lent_bytes / 1073741824.0, (double) ring_bytes / 1073741824.0,
+                             2.0 * (double) g_prompt_lent_bytes / 1073741824.0, (double) ring_bytes / 1073741824.0,
                              (double) st.blob_bytes_max / 1073741824.0,
                              (unsigned long long) slack_mib, (unsigned long long) requested_slack_mib,
                              (unsigned long long) transient_floor_mib, ps.pinned,
