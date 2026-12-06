@@ -1,0 +1,61 @@
+helper-ipc-diet: startup double free, attribution state 2026-12-06
+
+HEAD a75f1ab158. No fix authored: the two frees are not yet named, and a fix on a guess is refused.
+Crash binary unchanged on purpose: build-906/strata = e4c71500e1a103223eb808db42ff397bde292a55b4ecec4a030cf30afcca7176,
+sha256-identical to run/round3-pin-20261205/rpcw-hip/strata. src/ and include/ clean at HEAD.
+
+CRASH
+free(): double free detected in tcache 2, SIGABRT at engine startup, 13/13 bench generations and 1/1 prod.
+Config: 2x Radeon VII engine + CUDA expert helper, two channels, prompt tier on (tier=1), STRATA_PREFILL_MMQ=0.
+tcache 2 means glibc saw the same small chunk freed twice: both frees are on the glibc malloc heap, not cudaFreeHost.
+
+BISECT BY RECORDS ALONE (no boot, no GPU). Table: build-906/vg-out/bisect.txt, tool tools/bisect_helper_boots.sh
+last good  0b0d0cc0b191a7b8 from source c1b754e9c2, same build-906: tier=1, up=1, ABORT=0 across arms A0-A6 r1/r2
+crashing   e4c71500 (pin of 158502f821): same config, ABORT=13/13
+link: git diff --stat c1b754e9c2 6ca510b9f2 -- src include metal sycl is EMPTY
+so the fault lies inside my 12 commits 6ca510b9f2..158502f821. Proven from records, not assumed.
+
+ABORT WINDOW (fixed code position, so not stray corruption)
+last line my binary prints: strata prefill fp16 down config = src/prefill/prefill.cpp:2389, inside Prefill::carve().
+champion 6e2b48f45d26fa20 continues with strata hc: CUDA1 at that point.
+window = carve tail, then init tail (warm_gemm_libraries), then generate.cpp:12873-12952
+(init_prompt_paths -> uma_refuse_chunk_if_full -> arm_prompt_helpers).
+
+ELIMINATED, each by measurement, not opinion
+1 pin is faithful: its sha reproduces and every object is newer than its delta source; no misbuild of the delta files.
+2 header skew / ODR: build-906 carries no depfiles (*.d=0, compiler_depend.*=0) yet tools/stale_headers.py finds 0
+  stale objects for all 4 delta headers, and all 5 delta sources are fresher than their objects. The 3 delta headers
+  are comment-only, so they cannot change any layout. No memcpy/memset over Impl or HpLane exists.
+3 Prefill::release() (prefill.cpp:1510-1568): every free is cudaFreeHost, cudaFree or cudaEventDestroy. Not glibc.
+  It cannot raise the observed message. Double invocation is guarded by if (!impl_) return.
+4 valgrind 3.26 over all 6 expert_helper tests: 0 double-free / invalid-read / invalid-write hits
+  (fallback test timed out under valgrind, 0 hits). The fault is not reachable from the CPU tests.
+5 peer and stage-helper machinery inert: STRATA_PREFILL_MMQ=0 makes mmq_plan().any false, early-out
+  prefill.cpp:2683 and :2865.
+6 uma_refuse_chunk_if_full (generate.cpp:2234) returns at once because borrows is true (the run borrows KV).
+7 PrefillWarmer: constructed only when src->warms() (prefill.cpp:2118, opt-in STRATA_PREFILL_WARM=1); the failing
+  env does not set it. Its thread only calls src->warm(); all 6 submit() sites sit in run_impl, which never runs:
+  no claim-trace line was printed and the helper served 0 rows before the abort.
+8 HpLane cross-thread handoff is c = std::move(m.hp_lane) (prefill.cpp:5886): a valid move, and in run_impl.
+9 vector and string members of Impl and HpLane are freed only at teardown or reset, both after startup.
+
+WHAT DOES RUN AT THE ABORT POINT (complete list)
+arm_prompt_helpers() (generate.cpp:12915) returned true: no refusal print appeared. It then runs
+set_helper_ram_relief() and set_prompt_helper() (prefill.cpp:2801-2856), the only delta functions executing.
+Those two do: prompt_buffer_ensure (mmap only, idempotent, expert_helper_socket.cpp:693), stderr prints, and
+m.hp = helper. They perform no glibc allocation and no glibc free.
+
+CONCLUSION
+The delta is proven causal by 1 and the bisect, yet no delta line at the abort point frees anything. Static
+attribution is exhausted, so the two chunks must be named by a tracer on one real boot. Nothing further will
+be changed on a guess.
+
+NEXT STEP FOR THE WINDOW OWNER
+MODE=valgrind tools/trace_double_free.sh --token --token -- <exact launcher command>   (WAIT_SECONDS=180)
+gives both frees at once: the invalid or double free, the line that freed it before, and the allocation site.
+MODE=gdb instead gives the faulting stack and the pointer value. The harness refuses to run without two
+--token flags, never types a process pattern on a command line, and does no teardown unless STOP_SCRIPT is
+given. Stop the pair supervisor through its run/*-supervisor.json state file first, or it respawns the engine.
+
+LANE
+CPU only, no boots, no GPU, prod :8009 untouched.
