@@ -113,10 +113,11 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
 ## In flight (host-notified)
 - The P2a harness-env fixer (the ENVIRONMENT_MODIFICATION registration + the fail-fast
   ldd fixture; the engine binary pinned at f2d6d2369b).
-- Evidence packs for the three remaining ORDER-2 items: P3 (the fused router+top-k
-  kernel - premise-corrected: the GEMV split the order text suggests is ALREADY the
-  default; the real item is the single fused kernel), P4 (the GCN MMQ tile geometry), P8
-  (the fused_gr wave64 rewrite's three preconditions).
+- The ORDER-2 evidence arc LANDED: P3's and P8's fix briefs are each under oracle review
+  (P3: the castagna ruling below; P8: the token-mapping and forced-abort-seam rulings),
+  P4's verdict is in (as specced it is EMPTY - see the decision above), and P2b's
+  evidence pack is in flight (prep so the go decision is instant once the P2a window's
+  baseline numbers land).
 - The 106 no-reuse production turns' classification (eviction churn vs identity
   mismatch) - the last open question in the app-side ticket's evidence.
 - The conv-copy CPU-guard lane's oracle round (the C1/C2/C3 ruling + its fixer spec) - the
