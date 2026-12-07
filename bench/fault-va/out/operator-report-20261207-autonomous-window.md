@@ -149,11 +149,15 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   is touched at all; the original brief's header-guard analysis was aimed one file too
   high - the real blocker is conversation_file.cpp's own CUDA calls). The lane is queued
   behind the P2a fixer and fires the moment it lands.
-- The F1/F2 post-window lane's oracle round: the seam-based unit tests for the
-  helper-ipc-diet lane's two fatal branches (incl. a timeout-exhausted helper path) + the
-  F2 error-text reword. Its old deferral (protecting a measured pin) is void - the pins
-  moved on; the reword costs only a rebuild + a new recorded sha. Every queue item now
-  has its prep landed or in flight.
+- The F1/F2 post-window lane is RULED and SPEC'D (its oracle round landed): the tests
+  become a small verdict table extracted into the existing CPU testable header (the
+  timeout hop was already green in the socket tests - the review found only one real
+  gap), plus the F2 reword and a consistency fix to the third refusal string. One
+  correction the review made to my framing: the rebuild moves the engine sha, which FOUR
+  armed documents name as a hard precondition - the fixer lands the change, rebuilds
+  once, and updates all four in the same push (a stale reference would stop the P2a
+  window for nothing). The lane is serialized behind the P2a fixer and the conv-copy
+  lane, and its verification script is pre-staged.
 
 ## Queued behind those
 - The C2 turn-boundary publish/pin candidate (ONLY if K justifies it; constraints priced
