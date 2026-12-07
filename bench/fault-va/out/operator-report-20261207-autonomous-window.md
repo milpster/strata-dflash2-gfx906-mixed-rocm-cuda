@@ -129,12 +129,19 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   window - it will likely REFUTE the item (the arithmetic ceiling is ~+0.25-0.5% against
   the +1.0% gate) before any fixer lane is spent. P8's brief is under oracle review (the
   token-mapping and forced-abort-seam rulings). P4's verdict is in (as specced it is
-  EMPTY - see the decision above). P2b's evidence pack is in flight (prep so the go
-  decision is instant once the P2a window's baseline numbers land).
+  EMPTY - see the decision above). P2b's brief is WRITTEN and gated: its go decision is a
+  threshold comparison (>=5% n4/n8 on the S0 spine, the plan's own falsifier) once the
+  P2a window's baseline numbers land; the port carries exactly one real hazard (an
+  unshimmed PTX load family) and one hard rule - the quantizer lands WITH the kernels or
+  the port does not land (without it, every 2-4 column request would throw).
 - The 106 no-reuse production turns' classification (eviction churn vs identity
   mismatch) - the last open question in the app-side ticket's evidence.
-- The conv-copy CPU-guard lane's oracle round (the C1/C2/C3 ruling + its fixer spec) - the
-  lane is queued behind the P2a fixer on the same branch and fires the moment it lands.
+- The conv-copy CPU-guard lane is RULED and SPEC'D (its oracle round landed): the fix is
+  a TEST-ONLY shim extension - the house precedent already on disk from the dflash lane -
+  plus five include-dir lines, with ZERO engine delta by construction (no production file
+  is touched at all; the original brief's header-guard analysis was aimed one file too
+  high - the real blocker is conversation_file.cpp's own CUDA calls). The lane is queued
+  behind the P2a fixer and fires the moment it lands.
 - The F1/F2 post-window lane's oracle round: the seam-based unit tests for the
   helper-ipc-diet lane's two fatal branches (incl. a timeout-exhausted helper path) + the
   F2 error-text reword. Its old deferral (protecting a measured pin) is void - the pins
