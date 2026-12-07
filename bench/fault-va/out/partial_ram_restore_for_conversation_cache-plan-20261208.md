@@ -91,7 +91,13 @@ The composite (only when a partial RAM head exists AND the disk generation is de
   U = the disk lookup's selected prefix (the anchor fix's DiskBestMatch::selected), or T.
   H = the RAM head length. Both H and U are checkpoint prefixes of the same chain.
 
-  case H >= U  (the useful case)  [REWRITTEN PER THE ROUND-1 REVIEW: the composite is a
+  the composite case (shared >= T, ANY H < T)  [ROUND-3 FIX: the old "H >= U useful /
+    H < U drop the head" case split was the last leftover of the checkpoint-mount design -
+    with the whole-T mount U bounds nothing, and a head shallower than the disk's selected
+    checkpoint is still a valid, useful prefix of the same conversation (both match the
+    prompt, so they agree on [0,H)); dropping it would forfeit the head's whole benefit.
+    REWRITTEN PER THE ROUND-1 REVIEW: the composite is a
+
     WHOLE-SESSION MOUNT AT T, not a checkpoint mount at U plus a tail - the anchor fix
     deliberately does NOT write the file's running state when U < T (worktree
     generate.cpp:15054-15061, early return 15067-15068), so a checkpoint-mount-at-U
@@ -130,9 +136,9 @@ The composite (only when a partial RAM head exists AND the disk generation is de
 
 
 
-  case H < U  (the head is useless: a whole-T mount supersedes it - round-2 rewording,
-    there is no checkpoint mount in the composite)
-    drop the partial entry (it is superseded) and run today's disk mount unchanged.
+  [ROUND-3 FIX: the old "case H < U: drop the head" is DELETED - the single composite rule
+    above takes ANY H < T; U bounds nothing in the whole-T design.]
+
 
 
   case no disk generation  (RAM only)  [ROUND-1 NOTE: with disk_on() kept in the ceiling gate
@@ -144,7 +150,8 @@ The composite (only when a partial RAM head exists AND the disk generation is de
 
 
 The mount floor is unchanged and must stay unchanged: a restore must leave at least one token to read. RAM best() requires n < prompt.size() (conversation_cache.hpp conversation_prefix), the disk lookup requires p < n and p <= shared (conversation_disk_cache.hpp:157-173 - round-2 cite fix; and the worktree's eligible() with the same bounds)
-. A composite restore therefore may not mount at T == n; U and H inherit p < n exactly.
+. A composite restore therefore may not mount at T == n; H inherits p < n exactly (round-3 fix: U is no longer a mount point in the whole-T design).
+
 
 Target+draft across the split: of the draft's two pieces, only the DFlash ring is NOT linear in tokens (a bounded physical ring image, dflash_ring.hpp; a "head" of a ring image is meaningless); the MTP draft layer IS linear and prefix-able (round-1 correction of the brief's self-contradiction), but still comes from the disk leg - the RAM head carries no draft bytes. The MTP region needs the same tail treatment as the K/V in the disk leg (worktree generate.cpp:15089-15098; round-1 fix).
  The ring's horizon must agree with the mounted session or the drafter proposes from stale rows. The code already has the precedent and the answer: a rewind the ring cannot serve mounts target-only with a cold drafter (generate.cpp:19858-19880). Recommendation for the composite: the RAM head carries NO draft bytes at all; the draft layer and the ring come from the disk generation in the same read that supplies [H,T), so the ring horizon lands at T as it does today, and the pair is the disk generation's own. This keeps the RAM image simple, keeps the RAM cost down, and needs no ring arithmetic.
@@ -158,7 +165,8 @@ The fix in the worktree is a header-level change to the disk lookup plus its con
 - The consumer: disk_restore gains `target_prefix`, computes U = min(target_prefix, T), requires a manifest checkpoint at U ("A restore to a checkpoint is only possible AT a checkpoint"), and clips every K/V block at U. Critically, the file "is still read and checksummed complete" (worktree src/program/generate.cpp:14643-14647).
 
 How the two compose: without any new mechanism.
-- The anchor fix supplies exactly the candidate list the composite needs to choose H (ckpt_prefixes) and the disk floor U (selected). Both features are "mount at a checkpoint prefix", so they meet on the same lattice.
+- The lattice is shared because H and the disk's candidates are both chain checkpoints (round-3 fix: since round 2 the composite mounts at T, and H comes from the RAM chain's own checkpoints - ckpt_prefixes/selected are the DISK side's candidates, not the head's).
+
 - The anchor fix's clip is the head clip; the composite needs the tail clip (skip below H). Same arithmetic, one more helper (disk_prefix_skip(keep_from, offset, n)) next to disk_prefix_clip.
 - No-regression requirement, both ways:
   * anchor fix alone, no RAM head: unchanged - RAM tier takes the whole image when it fits, the disk leg is untouched.
@@ -173,19 +181,14 @@ How the two compose: without any new mechanism.
 |---|---|---|
 | head must be a checkpoint | the running state is a recurrence; H cannot be arbitrary | H = deepest chain checkpoint <= byte budget; the anchor fix densifies the lattice |
 | the checksum contract | the disk read is TWO passes (round-1 correction): pass 1 streams and checksums EVERY region's full bytes into per-region sums AND a global payload hash (conversation_file.cpp:2092-2119, checked at 2155); pass 2 re-streams the same full regions into the sink with NO checksum (2159-2165). Regions are per layer/part over the FULL extent at T (conversation_file.hpp:299-306), so NO K/V region is "wholly below H" - a region-level skip predicate is a no-op | 6a = the write clip PLUS the pass-2 read skip (contract-preserving: all checksums live in pass 1; saves the second read AND the H2D copy - the brief's original 6a saved only the H2D copy because pass 2 reads the bytes before the write lambda drops them). 6b = the pass-1 read skip, the actual disk saving, and it REQUIRES deciding the global checksum's coverage: skip + a new "verified extent" contract, or per-range checksums in the file format - an oracle-reviewed contract change either way |
-
 | payoff may be validation-bound | 13.7 s for ~1.5 GiB is ~110 MiB/s, far below H2D speed - the wall is HYPOTHESIZED to be disk read + checksum rather than the copy (from one measured number; round-2: the hypothesis step 5 tests) |
  do not promise a payoff from a write-side clip alone; the apply window must measure with the DCACHE validate/transfer lines (generate.cpp:13703-13710) |
 | budget sharing | the head budget is room = min(the cache budget, the ram ceiling) - conversations.bytes() - held (round-1 fix: ConversationCache enforces --conversation-cache-mib as budget_ in put()/make_room(), conversation_cache.hpp:320-322/436-437, and ram-mib is a SEPARATE cap applied afterwards, generate.cpp:13368-13370/13496-13519 - a ceiling-sized H is refused by put() and lost when cache-mib < ram-mib). Within that budget, N interleaved conversations divide it: 1 -> ~80k tokens of head, 2 -> ~40k each, 4 -> ~20k each | state it in the log line; eviction order is unchanged (drop() walks at() in LRU order) |
-
 | eviction of partial copies | drop_superseded's second rule drops an entry whose whole live state is a prefix of the outgoing conversation (conversation_cache.hpp, outgrew_live; the test is at conversation_cache_test.cpp:778-787). A head-only entry is exactly that shape, so a park of the same conversation would delete the head it is about to rebuild. WORSE (round-1 finding): the ceiling pass's drop test - parked_prefix_tokens(e->live.ids) >= e->live.ids.size(), generate.cpp:13505-13506 - only matches generations whose tokens are a PREFIX of the ids (conversation_disk_cache.cpp:283-292 skips longer generations), and a head's ids are SHORTER than its generation, so it scores 0 and is IMMORTAL: one full head can hold bytes() > ceiling forever, room <= 0, and no other conversation can ever get a head | the inverse rule: a head covered by a published generation of the same conversation IS droppable (step 8) + tests for both rules and the wedge case |
-
 | crash semantics | a partial RAM image is not crash insurance | disk publish unchanged at generate.cpp:14930; nothing in this feature touches it |
 | VRAM staging | two writes into the same pools must be ordered; restore_prefix refreshes residency at H, the disk finish refreshes at T | one order: RAM head, disk stream with the file's live state at T, finish at T (round-2: no checkpoint mount exists in the composite) |
-
 | layer split (prod shape) | prod runs --layer-split (e.g. run/port-pair-240k.sh:25), so the image is per-stage stage_images; conversation_snapshot_restore_prefix refuses stage images (conversation_state.cpp:874-878) | the park must build a head per stage (each stage's own prefix extents), and the restore needs a per-stage prefix path. This is real extra work and must be in step 3 of the plan |
 | DFlash ring | a ring image has no linear head | carry no draft in the head; take the draft + ring from the disk leg (1.4) |
-
 Existing tests that cover the territory (and would cover this):
 
 | test | file:line | relevance |
@@ -194,14 +197,13 @@ Existing tests that cover the territory (and would cover this):
 | ceiling walks at()/drop(), refuses pinned and guarded | src/core/conversation_cache_test.cpp:789-833 | the ceiling's accounting and eviction |
 | evict_oldest / make_room / can_fit budget rules | src/core/conversation_cache_test.cpp:110-225 | the split's admission math |
 | drop_superseded rules | src/core/conversation_cache_test.cpp:778-787 (round-2 cite fix; 466-471 is the borrows test) | the head-eviction risk above |
-
 | disk lookup best()/parked_prefix_tokens | tests/core/conversation_disk_cache_test.cpp:240-310 (205 checks overall) | the candidate list the composite consumes |
 | split-stage failure modes | src/core/conversation_split_failure_test.cpp | the per-stage contract |
 | validation refusals | src/core/conversation_validation_test.cpp | the "never half-restore" contract |
-
 Build wiring already exists: CMakeLists.txt:249-251 (conversation_cache_test) and 294-300 (conversation_disk_cache_test), so `cmake --build` + `ctest -R conversation` covers all of it.
 
-New coverage required: (1) head plan picks the deepest checkpoint <= budget, and refuses when none fits; (2) head park + prefix restore + checkpoint mount == whole park + prefix restore; (3) composite with a fake disk floor U <= H produces exactly the same pools as a whole restore (reuse the snapshot test's compare pattern); (4) H < U drops the head; (5) head eviction under drop_superseded; (6) a layer split head per stage.
+New coverage required: (1) head plan picks the deepest checkpoint <= budget, and refuses when none fits; (2) head park + prefix restore + checkpoint mount == whole park + prefix restore; (3) composite reproduces exactly the same pools as a whole restore BOTH at H >= U and at H < U (round-3 fix: U bounds nothing in the whole-T design - a shallower head is still a valid, useful prefix; reuse the snapshot test's compare pattern); (4) no head (H == T, or none parked) falls back to today's mount (round-3 fix: the old "H < U drops the head" tested the deleted case); (5) head eviction under drop_superseded; (6) a layer split head per stage.
+
 
 SECTION 2 - IMPLEMENTATION PLAN FOR THE FIXER LANE (parked behind castagna)
 
@@ -272,7 +274,8 @@ Fraction of each measured conversation's restore served from RAM (bytes, hence w
 | 68.4k | 1,710 MiB | 29.9% | 100% (fits whole) | 100% |
 | 113.9k | 2,848 MiB | 18.0% | 71.9% (800 MiB stays on disk) | 100% |
 
-Checkpoint-rounded (no anchor near the byte bound; 16,384 lattice): 2048 -> 65,536 = 57.5% for the 113.9k case; 4096 unchanged at 100%; 512 is SCALE-DEPENDENT - at the measured 31.7 tok/MiB it fits no 16,384 checkpoint at all (H = 0), at 36.8 it holds 16,384 tokens = 56.5 / 36.7 / 35.5 / 24.0 / 14.4 % (round-1 correction).
+Checkpoint-rounded (on a 16,384 modeling grid; round-3 fixes: the real lattice is irregular - see the note above - and the 65,536 head is 36.8-density only): 2048 -> 65,536 (57.5%) at 36.8, or 49,152 (43.2%) at the measured 31.7, for the 113.9k case; 4096 unchanged at 100%; 512 is SCALE-DEPENDENT - at the measured 31.7 tok/MiB it fits no 16,384 checkpoint at all (H = 0), at 36.8 it holds 16,384 tokens = 56.5 / 36.7 / 35.5 / 24.0 / 14.4 % (round-1 correction).
+
 
 
 Wall effect (model, proportional to bytes still read from disk):
@@ -280,12 +283,9 @@ Wall effect (model, proportional to bytes still read from disk):
 | case | today | with partial head | saving |
 |---|---|---|---|
 | 113.9k @2048 | 16.5-22 s (0.145-0.195 ms/token; the 144k measurement scaled down) | [MODELED, round-2 correction, density-qualified] @31.7 tok/MiB the floor column rules out the 65,536 head (2,067 MiB > 2,048) and the head is 49,152 tokens = 43.2% of bytes: disk 56.8% -> 9.4-12.5 s + RAM ~1.0-2.0 s = 10.4-14.6 s | 34-37% @31.7 (head 49,152); 45-50% @36.8 (head 65,536, wall 8.3-12.1 s); ~55-62% @40 (head 81,920) |
-
-
 | 113.9k @512 | same | disk 82% -> 13.5-18 s + RAM 0.6 s | 1-4 s (only 10-20%) |
 | 68.4k and below @2048 | 12-16 s (disk) | not this feature: the whole image already fits the 2048 tier, so today's all-or-nothing serves it (RAM wall ~1.5 s) | n/a to partial |
 | 58k @2048 | 12.2-13.7 s measured | fits whole today; RAM ~1.3 s | n/a to partial |
-
 The decision-relevant reading for 2048 MiB:
 - Partial restore's only MODELED beneficiary among the five conversations is the 113.9k outlier (no partial restore has ever run - nothing here is measured). The saving is DENSITY-QUALIFIED (round-2 correction: at the measured 31.7 tok/MiB the 65,536-token head is 2,067 MiB - 19 MiB OVER the 2048 tier - so the head there is the 49,152 floor): 34-37% (wall 16.5-22 s -> 10.4-14.6 s) at 31.7; 45-50% (8.3-12.1 s) at 36.8; ~55-62% at 40. The other four are already served at RAM speed by the 2048 tier alone.
 
