@@ -272,3 +272,36 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   identified - no CMake install target, no git commit, no script in the
   window touches that path. Forensic passes continue; treat the path as
   watched.
+
+## 2026-12-07 (evening) - the "ISA defect" was device visibility, and it is FIXED
+
+- THE BLOCKER THAT STOPPED THE GPU WINDOWS IS ROOT-CAUSED AND CLOSED. The
+  build-906 test binaries were never misbuilt: plain-gfx906 code objects are
+  spec-compatible with the gfx906:sramecc+:xnack- agent name (a build-906
+  engine has launched kernels from the same family while printing exactly
+  that agent name). The real cause: with no device-visibility filter, the
+  HIP runtime enumerates every node on the box - including the renoir iGPU -
+  and the first kernel launch fails with "invalid device function". The
+  engine never hit it because every boot carries --gpu 0,1 with the
+  visibility variables set. A four-probe set proved it live: the failing
+  binary PASSES with HIP_VISIBLE_DEVICES=0,1 (and without the HSA override),
+  and fails again the moment the filter is removed.
+- THE FIX LANDED (commit d8c4832ef8, helper-ipc-diet, pushed): the ctest
+  registration now sets HIP_VISIBLE_DEVICES=0,1 and CUDA_VISIBLE_DEVICES=0,1
+  on the same 167 kernel-launching tests that already get the ROCm
+  library-path prepend, behind a cache variable (empty = no restriction,
+  for other machines). Nothing else changed; the engine pin is unmoved.
+- WHAT THIS UNBLOCKED, ALREADY RUN AND GREEN: mmvq_multi_parity PASSES
+  through ctest (it failed its first launch at the window);
+  iq_multi_parity --bench passes with 0 failures - its recorded baseline is
+  the P2b gate input (the new decode-once kernels are 32.8% faster
+  whole-round on that microbench, 43/48 per-column wins);
+  gdn_chunk_parity skips on its own hardware gate (shared memory below the
+  kkt stage's need - benign, exit 0). The P8 parity gate, the off control,
+  the forced-abort contract and the oracle's N1 residue check ALL PASS -
+  the P8 lane's functional contract is fully green ahead of its window.
+- STILL NEEDS THE QUIET WINDOW (opens when the running measurement lane
+  returns): the P3 chain-bench pre-check legs (the bench OOMs against the
+  live engine), the P8-3 bench + A/B legs, then restore-prod through the
+  named anchor-armed launcher. The 6-hour soak stays a separate operator
+  decision.
