@@ -12,9 +12,16 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
    churn, non-deterministic history. QUANTIFIED (the 1746-park tuple table, frozen snapshot,
    parent-verified): 98.2% of consumable turns reuse less than the anchor (avg gap 12852
    tokens; avg R/n 0.785); 106 turns reuse nothing; the worst-5 gaps are FULL misses at
-   ~200k-token conversations (R=0 with n=A+5 - eviction-churn and identity-mismatch are the
-   candidates, separable with the new STRATA_DISK_BEST_TRACE). Final ticket:
-   bench/fault-va/out/prod-app-history-rewrite-ticket-20261207.md
+   ~200k-token conversations (R=0 with n=A+5). CLASSIFIED 2026-12-07 (frozen-snapshot
+   forensics, the classifier lane): ALL 106 R=0 turns are LIVE WAKES reading 0 against an
+   INTACT published disk generation - no restore fired on the turn; restart/conversation-switch/
+   full-rewrite are all REFUTED (park and consumer ADJACENT, n-anchor in {5,7}, prefix intact);
+   eviction is the elimination survivor but NOT proven the trigger (conv-185: evicted=0 yet R=0;
+   park-line counters near-identical to reuse turns). 38/106 were followed by a restorable
+   checkpoint; cost 4.21 GPU-hours; candidate cures = a per-conversation pin + the live wake
+   consulting a matching published .sess. Full table: files/docs/2026-12-07_prod_app_no_reuse_
+   turns_classification.md (106 rows). Final ticket: bench/fault-va/out/prod-app-history-
+   rewrite-ticket-20261207.md
 4. The engine is NOT exonerated on the disk path: the live soak proved the IN-SESSION
    chain reuses the turn boundary (99.8% reuse, -91% wall for a faithful client), but
    ZERO disk restores occurred in the soak - the disk-path turn-boundary question is

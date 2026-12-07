@@ -62,3 +62,21 @@ on the observed turn. Also the parks churn the 24576 MiB conversation-cache disk
   traffic, with the decoded tokens at K).
 - Guards: the park->restore->park nested-vector regression test + the turn-boundary
   invariant test (in the anchor lane's fixer scope, oracle-reviewed).
+
+## The 106 R=0 turns - CLASSIFIED (2026-12-17 frozen-snapshot forensics; full table + method in
+## files/docs/2026-12-07_prod_app_no_reuse_turns_classification.md, 106 rows)
+VERDICT: 106/106 = the LIVE WAKE reads 0 against an INTACT PUBLISHED DISK GENERATION - no restore
+fired on the turn. Classes b/c/d are REFUTED (no boot in the gap - park and consumer are ADJACENT
+lines, 106/106; n-anchor is {5,7} - same conversation, a 5/7-token turn; prefix intact). The
+"eviction" label is BY ELIMINATION + the circumstantial over-512MiB disk-only signature (89/106);
+there is NO per-turn eviction marker, and park-line counters are near-identical between R=0 and
+reuse turns (disk-only 88/101 vs 1358/1624) - a reuse turn ALSO parks to disk-only and still
+reuses. COUNTER-EVIDENCE: conv-185 has evicted=0 sidecars=36 yet R=0 -> eviction is NOT the
+trigger; conv-244's checkpoint restore fires one turn late at 43419 -> the copy IS restorable.
+38/106 wakes are followed within 60 lines by a restorable checkpoint of the same kind. The disk-
+consuming path is the checkpoint-mount; these 106 took the live path and never consulted the
+published .sess. COST: 4.21 GPU-hours of cold host reads; 0 engine errors, 0 timeouts/fallbacks
+on any consumer line. CANDIDATE REMEDIATIONS (unimplemented): a per-conversation pin of the
+just-published generation against the generations=4 LRU until the same conversation's next turn;
+the live wake consulting a matching published .sess when the prompt anchor matches a published
+generation. A bigger generations count is NOT supported by the evidence.
