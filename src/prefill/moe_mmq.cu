@@ -473,11 +473,19 @@ void Context::run(const Product& p, void* stream) {
     if (p.n <= 0 || p.max_rows <= 0) return;
     const ggml_type t = (ggml_type) p.type;
     const int64_t qk = type_blck((int) t), bpr = p.w_cols / qk;
+    // STRATA_MMQ_IQ3XXS_TILE_J (opt-in build, CMake): ggml's mul_mat_q_switch_J picks the column tile J against
+    // mmq_args.ncols_opt (the launch grid uses ncols_max, so every column is still covered; the tile width only
+    // regroups the same K tiles, so the output is bitwise the same).  At our prefill shapes the uncapped choice for
+    // IQ3_XXS is J=64, the widest config the type has; capping ncols_opt makes it take the given J instead.
+    int64_t ncols_opt = p.max_rows;
+#if defined(STRATA_MMQ_IQ3XXS_TILE_J)
+    if (t == GGML_TYPE_IQ3_XXS) ncols_opt = std::min<int64_t>(ncols_opt, (int64_t) STRATA_MMQ_IQ3XXS_TILE_J);
+#endif
     const mmq_args a = {(const char*) p.w, t, (const int*) p.xq, p.ids, p.bounds, p.dst, p.y_scale,
                         p.w_cols, p.w_rows, p.total_rows, bpr, p.total_rows, p.ld_dst,
                         p.n, p.n, p.tab ? 0 : (int64_t) (p.expert_bytes / type_bytes((int) t)), 0, 0,
                         1, 1, 0, 0, 0,
-                        p.max_rows, p.max_rows};
+                        p.max_rows, ncols_opt};
     auto& ctx = *(ggml_backend_cuda_context*) ctx_;
     const cudaStream_t s = (cudaStream_t) stream;
     if (p.tab) {

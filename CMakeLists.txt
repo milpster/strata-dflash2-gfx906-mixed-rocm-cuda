@@ -209,6 +209,12 @@ option(STRATA_ORCA_Q4KS_MMQ "Build the GGML Q5_0 MMQ instance for OrcaRouter Q4_
 # only (not HIP, not gfx906); switched off at configure time when the llama.cpp tree's mmq.cuh is not one the copy
 # was verified against.
 option(STRATA_MMQ_TAB "Build the pointer-table prompt MMQ for STRATA_MMQ_DIRECT=1 (CUDA; ~37 MiB VRAM per GPU)" OFF)
+# Opt-in tile-geometry A/B for the gfx906 prefill's IQ3_XXS product (the P4 speed question).  ggml's
+# mul_mat_q_switch_J picks the widest tile whose config exists, so our prefill shapes run J=64.  This caps the
+# tile-optimisation column count (mmq_args.ncols_opt) for IQ3_XXS only, so switch_J picks the given J; the launch
+# grid still uses ncols_max, every column is covered, and the tile width only regroups the same K tiles, so the
+# output is bitwise the same.  0 = upstream's choice (the default; the shipped bytes do not change).
+set(STRATA_MMQ_IQ3XXS_TILE_J 0 CACHE STRING "gfx906 IQ3_XXS prefill MMQ column tile J to force (8..64); 0 = upstream")
 if(STRATA_PREFILL_MMQ AND NOT STRATA_ENABLE_HIP AND NOT STRATA_HIP_GFX906)
   message(FATAL_ERROR "STRATA_PREFILL_MMQ requires STRATA_ENABLE_HIP=ON")
 endif()
@@ -3150,6 +3156,13 @@ if(STRATA_NATIVE_EXPERTS)
     endif()
     if(_strata_mmq_tqp)
       target_compile_definitions(strata_mmq PRIVATE STRATA_MMQ_TQP=1)
+    endif()
+    if(STRATA_MMQ_IQ3XXS_TILE_J)
+      if(NOT STRATA_MMQ_IQ3XXS_TILE_J MATCHES "^(8|16|24|32|40|48|64)$")
+        message(FATAL_ERROR "STRATA_MMQ_IQ3XXS_TILE_J=${STRATA_MMQ_IQ3XXS_TILE_J}: 0 (upstream) or one of 8 16 24 32 40 48 64")
+      endif()
+      target_compile_definitions(strata_mmq PRIVATE STRATA_MMQ_IQ3XXS_TILE_J=${STRATA_MMQ_IQ3XXS_TILE_J})
+      message(STATUS "STRATA_MMQ_IQ3XXS_TILE_J=${STRATA_MMQ_IQ3XXS_TILE_J}: IQ3_XXS prefill MMQ tile A/B build")
     endif()
     target_link_libraries(strata_prefill PUBLIC strata_mmq)
     target_compile_definitions(strata_prefill PUBLIC STRATA_PREFILL_MMQ=1 STRATA_PREFILL_FUSED=1)
