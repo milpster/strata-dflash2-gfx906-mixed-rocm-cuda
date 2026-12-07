@@ -42,7 +42,7 @@ build-conv-tests with -I/usr/local/cuda/include + -lcudart as a workaround).
   thing that is stale since 11-20).
 - The anchor lane's guards still pass in build-conv-tests (31/31) AND in the repaired
   build-cpu-tests.
-- GPU path byte-identity: build-906/strata sha unchanged (the CURRENT pin 7acf5f248ea92819, moved 2026-12-07 by the F1/F2 reword lane; was f2d6d2369b8fb983 at that lane - the
+- GPU path byte-identity: build-906/strata sha unchanged (the CURRENT pin 37963ec2d8584560, moved 2026-12-07 by the F1/F2 reword lane, then again by the P8 wave64 lane; was f2d6d2369b8fb983 at that lane - the
   header is compiled into the engine; C1's guard must not alter the CUDA build's bytes).
 - ctest -N lists the CPU conversation tests in build-cpu-tests.
 
@@ -70,7 +70,7 @@ build-conv-tests with -I/usr/local/cuda/include + -lcudart as a workaround).
   symbols and links libcudart; the stale 11-19 build-cpu-tests .o has 0 (it predates
   2998f9be26). Configure is FINE (CMakeCache 12-07 04:20); the COMPILE fails at
   conversation_file.cpp.o.
-- The engine pin (f2d6d2369b at that lane; 7acf5f248ea92819 since 2026-12-07, moved by the F1/F2 reword lane) is WORKTREE-SCOPED and P2a-OWNED (the main checkout's
+- The engine pin (f2d6d2369b at that lane; 37963ec2d8584560 since 2026-12-07, moved by the F1/F2 reword lane then the P8 wave64 lane) is WORKTREE-SCOPED and P2a-OWNED (the main checkout's
   build-906 is a different binary) - it is NOT this lane's gate.
 
 ### THE RULING: C4 - extend the existing, house-sanctioned test-only shim
@@ -100,7 +100,7 @@ build-conv-tests with -I/usr/local/cuda/include + -lcudart as a workaround).
   lane's 58034069bb fixed exactly that - do not reintroduce it).
 
 ### Sequencing
-- P2a lands FIRST (it owns build-906 and the engine pin - 7acf5f248ea92819 since 2026-12-07, was f2d6d2369b at that lane); this lane REBASES onto it.
+- P2a lands FIRST (it owns build-906 and the engine pin - 37963ec2d8584560 since 2026-12-07, was f2d6d2369b at that lane); this lane REBASES onto it.
 - HARD CONSTRAINT: this lane never invokes cmake in build-906.
 
 ### THE FIXER SPEC

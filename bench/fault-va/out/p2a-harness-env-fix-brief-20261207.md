@@ -122,3 +122,5 @@ env -i or an explicit preexec scrub. AMD_LOG_LEVEL=1 on the failing arms only.
 - CPU-side validation only in the fixer lane: ctest -N lists the new properties; the F4
   fixture fails fast on a doctored resolution; NO GPU executions (the 3-arm confirm is the
   parent's window).
+
+- Pin note (2026-12-07): the worktree engine pin has since moved to 37963ec2d8584560 (the P8 wave64 lane, the third move); the historical 'was at' above refers to the F1/F2-era build this lane verified against.

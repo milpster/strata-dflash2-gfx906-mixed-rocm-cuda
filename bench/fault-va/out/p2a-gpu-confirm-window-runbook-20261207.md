@@ -6,7 +6,8 @@ the deferred P2a legs. A GPU window: stop-prod -> arms -> legs -> restore-prod.
 ## Preconditions
 - The P2a fixer landed + parent-verified + oracle-approved (the ENVIRONMENT_MODIFICATION
   registration + the F4 fixture); no subagent mid-turn anywhere (the standing rule).
-- Engine binary pinned: build-906/strata sha256 7acf5f248ea92819... (moved 2026-12-07 by the F1/F2 reword lane; was f2d6d2369b8fb983); must still match; if the
+- Engine binary pinned: build-906/strata sha256 37963ec2d8584560... (moved 2026-12-07 by the F1/F2 reword lane; was f2d6d2369b8fb983); must still match; if the
+  - Pin provenance (2026-12-07): now 37963ec2d8584560 - moved by the P8 wave64 lane (commits 8ed6dc50b9/9ce2ed4d66/23a8f82968); chain f2d6d2369b8fb983 -> 7acf5f248ea92819 -> 37963ec2d8584560.
   fixer's rebuild changed it, STOP and re-verify before anything else).
 - stop-prod.sh first (the only legal kill path; TERM the supervisor via its state file).
 
@@ -78,7 +79,7 @@ additive at :3968-3969, 26 ENVIRONMENT carriers with 25 both - the 26th q2_bitpl
 DT_NEEDED and is correctly absent; configure-derived :3710-3727, no hardcoded machine paths; NO HSA_OVERRIDE
 anywhere; the pin f2d6d2369b held; commit hygiene clean - exactly CMakeLists.txt + the guard tool).
 THE WINDOW DISCIPLINE (the oracle's 7-point checklist - MANDATORY):
-1. stop-prod.sh first (the only legal kill path); re-assert build-906/strata = 7acf5f248ea92819 (moved 2026-12-07 by the F1/F2 reword lane; was f2d6d2369b8fb983).
+1. stop-prod.sh first (the only legal kill path); re-assert build-906/strata = 37963ec2d8584560 (moved 2026-12-07 by the F1/F2 reword lane; was f2d6d2369b8fb983).
 2. THE THREE ARMS RUN AS DIRECT BINARY INVOCATIONS, NEVER THROUGH CTEST (H2+H3: the property
    defeats the fail arm - prepend + .bashrc:160 path resolves hsa 6.1.0; the guard's ctest-time
    provenance can never document arm 1). Per arm record: the launching command, the effective

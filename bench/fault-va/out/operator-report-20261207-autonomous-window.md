@@ -91,8 +91,10 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
   rewords, byte-exact 208/208; the review approved the substance and caught two
   documentation defects - a wrong test citation and two stale pin references -
   both fixed in place, the amended pair re-verified 8/8 gates, the engine pin
-  moved to 7acf5f248ea92819). The P8 fixer (the wave64 gate + the silent-abort
-  production bug) is now running as the next serialized lane, and P2b (RULED PREP-READY: the review found a fourth compile guard, a second
+  moved to 7acf5f248ea92819 (the F1/F2 lane's move), and the P8 wave64 lane
+  moved it a third time to 37963ec2d8584560). The P8 fixer DELIVERED its three
+  commits - parent-verified (10/10 gates, the new pin recorded); the GPU window
+  legs (parity -> abort -> bench -> A/B -> the 6h soak) are the parent's next step, and P2b (RULED PREP-READY: the review found a fourth compile guard, a second
   raw-PTX hazard, and that the IL family's real per-shape baseline harness does not even
   build on this config - all recorded as the fixer spec; the lane stays gated on P2a's
   window numbers, where a new one-boot "before" measurement now rides). P4's verdict is

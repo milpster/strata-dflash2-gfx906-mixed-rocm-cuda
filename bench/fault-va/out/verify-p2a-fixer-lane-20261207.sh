@@ -22,8 +22,8 @@ TM=$(git diff HEAD --name-only; git diff --cached --name-only)
 [ -z "$TM" ] && say "PASS: zero tracked modifications" || { say "FAIL: tracked modified:"; echo "$TM"; fail=1; }
 git status --porcelain | grep -v '^??' | head -5
 
-say "gate 2: the engine binary still PINNED (7acf5f248ea92819; moved 2026-12-07 by the F1/F2 reword lane, was f2d6d2369b8fb983)"
-sha256sum build-906/strata | cut -c1-16 | grep -q '^7acf5f248ea92819' \
+say "gate 2: the engine binary still PINNED (37963ec2d8584560; moved 2026-12-07 by the F1/F2 reword lane, was f2d6d2369b8fb983)"
+sha256sum build-906/strata | cut -c1-16 | grep -q '^37963ec2d8584560' \
   && say "PASS: engine binary unchanged" || { say "FAIL: engine binary changed"; fail=1; }
 
 say "gate 3: the new commits"
