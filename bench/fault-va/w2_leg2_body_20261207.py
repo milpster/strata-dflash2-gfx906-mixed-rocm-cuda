@@ -27,7 +27,19 @@ def load_reply(path: str) -> str:
     except ValueError:
         return blob
     if isinstance(doc, dict) and isinstance(doc.get("requests"), list) and doc["requests"]:
-        return doc["requests"][0]
+        first = doc["requests"][0]
+        # the driver's --text-out format: requests[0] = {"chars", "content_from",
+        # "index", "response_sha256", "text"} - a dict, not the bare text (live-proven
+        # 2026-12-08: the bare-dict read fed the assistant turn a stringified record
+        # and the request missed the parked conversation).
+        if isinstance(first, dict):
+            if not isinstance(first.get("text"), str) or not first["text"]:
+                raise SystemExit(f"reply file's requests[0] has no usable 'text' string: {path}")
+            return first["text"]
+        if isinstance(first, str):
+            return first
+        raise SystemExit(f"reply file's requests[0] is neither the text nor the driver's "
+                         f"--text-out record shape: {path}")
     raise SystemExit(f"reply file is JSON but not the driver's --text-out shape "
                      f"(no non-empty 'requests' list): {path}")
 
@@ -44,5 +56,14 @@ body = {
         {"role": "user", "content": question},
     ],
     "max_tokens": max_tokens,
+    # The parity fields, key-for-key with ab9_driver's build_body(template=None)
+    # parity body.  Live-proven 2026-12-08: without them the server renders the
+    # config-default xhigh effort line, the render head diverges from leg 1's
+    # low-effort render at token 9, and the engine's disk lookup refuses every
+    # parked conversation (shared=9) - no mount, the leg is void.
+    "temperature": 0,
+    "enable_thinking": False,
+    "reasoning_effort": "low",
+    "stream": False,
 }
 print(json.dumps(body))
