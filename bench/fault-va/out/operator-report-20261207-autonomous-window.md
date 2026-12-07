@@ -222,3 +222,30 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
 - The C2 turn-boundary publish/pin candidate (ONLY if K justifies it; constraints priced
   in the brief); the W2 parity window (scripts verified present); the F1/F2 seam tests +
   error-text fix (serialized on the same branch); P2b/P3/P4/P8 per their gates.
+
+## 2026-12-07 evening - three new facts
+
+- P8 lane ORACLE APPROVED (0 blockers, 5 notes). The width-32 wrapper edit
+  was R3-specced all along; the earlier "unreported deviation" framing was
+  my error. Remaining lane work is GPU-only: parity -> abort -> bench -> A/B
+  -> 6h soak, plus two cheap hardenings the oracle suggested (N1: clear all
+  64 barrier words; N5: one header-comment line). BLOCKED: see below.
+- P2a GPU confirm window STOPPED on its escalation condition and found a
+  SECOND, DEEPER DEFECT: every build-906 test binary (including the fresh
+  P8-built ones) embeds only plain `gfx906` code objects, while the runtime
+  requests `gfx906:sramecc+:xnack-` - "invalid device function" on first
+  kernel launch. The env layer is real (arm 1 reproduced exactly, hsa
+  9b7286c0), but a fatbin/ISA-matching defect sits beneath it in the test
+  binaries. The engine binary itself runs kernels fine - the
+  engine-vs-tests asymmetry is the core mystery. This blocks P2a's
+  remaining legs, P2b's gate, P3's pre-check, AND the P8 GPU legs (all
+  launch kernels through build-906 test binaries). A new explorer lane is
+  dispatched to root-cause it.
+- A parent-caused prod restore incident, recovered within the window: the
+  P2a teardown fired a STALE launcher (its own header says STALE 2026-11-21)
+  pinning v0219, which crash-looped at weight-load. Record corrected: v0219
+  is NOT the champion. Prod was restored through the anchor-armed champion
+  launcher (engine 6e2b48f4 = candidate-pin-20261201, helper 9d16742d,
+  anchor env live, health 200 + completion probe verified). Lesson learned:
+  verify the restore launcher against the champion log's LAST boot line
+  before firing.
