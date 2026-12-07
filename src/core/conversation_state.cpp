@@ -1,4 +1,5 @@
 #include "strata/core/conversation_snapshot.hpp"
+#include "strata/core/on_device.hpp"
 #include "conversation_checked.hpp"
 #include "conversation_copy.hpp"
 #include <chrono>
@@ -970,6 +971,66 @@ ConversationRestore conversation_snapshot_restore_prefix(const SavedConversation
             return ConversationRestore::transfer_failed;
     if (draft && !conversation_kv_restore_prefix(image.kv.back(), *draft, g, captured, upto, false, error))
         return ConversationRestore::transfer_failed;
+    return ConversationRestore::restored;
+}
+
+ConversationRestore conversation_snapshot_restore_prefix(const SavedConversation& image, int64_t upto,
+                                                          SessionState& ss, const ModelGeometry& g,
+                                                          const QsaState* draft,
+                                                          const std::vector<SessionState*>& stages,
+                                                          const std::vector<int>& devices, std::string& error) {
+    // every GDN body first: a parked image's checkpoint copy may still be in flight (STRATA_CKPT_ASYNC)
+    conversation_checkpoint_join(image.live.gdn.data());
+    for (const auto& c : image.checkpoints) conversation_checkpoint_join(c.gdn.data());
+    conversation_park_join_for(image);   // (STRATA_PARK_VRAM_MIB: no wait when the K/V comes from its slot)
+    for (const auto& part : image.stage_images) {
+        conversation_checkpoint_join(part.live.gdn.data());
+        for (const auto& c : part.checkpoints) conversation_checkpoint_join(c.gdn.data());
+        conversation_park_join_for(part);
+    }
+    if (stages.size() != image.stage_images.size()) {
+        fail(error, "a layer split's image restored with a different number of stages");
+        return ConversationRestore::invalid;
+    }
+    if (!devices.empty() && devices.size() != stages.size()) {
+        fail(error, "a layer split's image restored without one device per stage");
+        return ConversationRestore::invalid;
+    }
+    // validate EVERY image before the first write: a stage that does not fit its session refuses the whole
+    // composite (never a half-applied split)
+    if (!conversation_snapshot_validate(image, ss, g, draft, error)) return ConversationRestore::invalid;
+    const int64_t captured = (int64_t) image.live.ids.size();
+    if (upto < 1 || upto > captured) {
+        fail(error, "the borrowed prefix is not inside the parked conversation");
+        return ConversationRestore::invalid;
+    }
+    for (size_t k = 0; k < stages.size(); ++k) {
+        const auto& part = image.stage_images[k];
+        if (!conversation_snapshot_validate(part, *stages[k], g, nullptr, error)) return ConversationRestore::invalid;
+        if ((int64_t) part.live.ids.size() != captured) {
+            fail(error, "a layer split's stage image covers a different token stream");
+            return ConversationRestore::invalid;
+        }
+    }
+    auto restore_into = [&](const SavedConversation& img, SessionState& session, const QsaState* d) {
+        if (!sync(error)) return ConversationRestore::transfer_failed;
+        for (size_t j = 0; j < owned_qsa(session); ++j)
+            if (!conversation_kv_restore_prefix(img.kv[j], owned(session, j), g, captured, upto, true, error))
+                return ConversationRestore::transfer_failed;
+        if (d && !conversation_kv_restore_prefix(img.kv.back(), *d, g, captured, upto, false, error))
+            return ConversationRestore::transfer_failed;
+        return ConversationRestore::restored;
+    };
+    // the root image is stage 0 (the one that owns the draft head, if any); each stage image is a later stage,
+    // restored into its own session on its own card.  A head carries no draft K/V, so a head restores with
+    // draft == nullptr for every stage.
+    const ConversationRestore root = restore_into(image, ss, draft);
+    if (root != ConversationRestore::restored) return root;
+    for (size_t k = 0; k < stages.size(); ++k) {
+        const OnDevice on(devices.empty() ? -1 : devices[k]);
+        const ConversationRestore r = restore_into(image.stage_images[k], *stages[k], nullptr);
+        if (r != ConversationRestore::restored) return r;
+    }
     return ConversationRestore::restored;
 }
 } // namespace strata::core

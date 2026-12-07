@@ -376,6 +376,44 @@ void full_session(int fmt, int mode, int experts) {
         split_image.stage_images.push_back(stage);
         check(!conversation_snapshot_validate(split_image,ss,g,draft.state,err),
               "a layer split's image is refused by the whole-session form");
+        // B2 (oracle review): a layer split's PREFIX restore walks the stage images into their own sessions
+        // ("extend, do not replace").  The root goes into `ss`, every stage image into its own carved session, in
+        // stage order; a stage that does not fit refuses the whole composite before the first write.
+        {
+            Fixture other(fmt,mode);
+            SessionState ss2;
+            ss2.max_cells=ss.max_cells; ss2.qsa_states=&other.state;
+            ss2.layer_lo=ss.layer_lo; ss2.layer_hi=ss.layer_hi;
+            ss2.gdn_alloc=ss.gdn_alloc; ss2.qsa_alloc=ss.qsa_alloc;
+            other.alloc(ss2.gdn_state,sizes.gdn); other.alloc(ss2.ple_hist,sizes.ple);
+            other.alloc(other.state.idx_tail,sizes.tail); other.alloc(other.state.idx_dead,sizes.dead);
+            other.alloc(other.state.idx_block_pos,sizes.block_pos);
+            other.fill(7);
+            const int64_t at2=(int64_t)a.checkpoints[0].ids.size();
+            // references: each stage's image restored singly into a session of the same carve
+            ConversationKv want_ss,want_ss2,got_ss,got_ss2;
+            check(conversation_snapshot_restore_prefix(stage,at2,ss,g,nullptr,err)==ConversationRestore::restored &&
+                  conversation_kv_save(want_ss,main.state,g,at2,true,err),"single-stage prefix reference, stage 0");
+            check(conversation_snapshot_restore_prefix(stage,at2,ss2,g,nullptr,err)==ConversationRestore::restored &&
+                  conversation_kv_save(want_ss2,other.state,g,at2,true,err),"single-stage prefix reference, stage 1");
+            fill(201); other.fill(201);
+            std::vector<SessionState*> one{&ss2};
+            std::vector<int> no_devices, wrong_devices{0,1};
+            check(conversation_snapshot_restore_prefix(split_image,at2,ss,g,nullptr,
+                      std::vector<SessionState*>{},no_devices,err)==ConversationRestore::invalid,
+                  "a split image restored with no stage sessions is refused");
+            check(conversation_snapshot_restore_prefix(split_image,at2,ss,g,nullptr,
+                      one,wrong_devices,err)==ConversationRestore::invalid,
+                  "a split image restored with a device list of the wrong length is refused");
+            check(conversation_snapshot_restore_prefix(split_image,at2,ss,g,nullptr,one,no_devices,err)==
+                      ConversationRestore::restored,"composite prefix restore walks the stage image");
+            check(conversation_kv_save(got_ss,main.state,g,at2,true,err) &&
+                  conversation_kv_save(got_ss2,other.state,g,at2,true,err),"capture the composite restore");
+            check(equal(got_ss,want_ss) && equal(got_ss2,want_ss2),
+                  "each stage's session holds that stage image's prefix, not the other's");
+            check(conversation_snapshot_restore_prefix(split_image,at2,ss,g,nullptr,one,no_devices,err)==
+                      ConversationRestore::restored,"composite is repeatable");
+        }
         ConversationKvReuse wrong{a.kv,65,65,{}};
         check(!conversation_snapshot_capture_bytes(wrong,view,ss,g,nullptr,peak,err),"a draft image's K/V is not a stage's reuse");
     }

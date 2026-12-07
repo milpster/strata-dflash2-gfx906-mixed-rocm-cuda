@@ -190,6 +190,18 @@ ConversationRestore conversation_snapshot_restore(const SavedConversation& image
 ConversationRestore conversation_snapshot_restore_prefix(const SavedConversation& image, int64_t upto,
                                                           SessionState& session, const ModelGeometry& g,
                                                           const QsaState& draft, std::string& error);
+// The LAYER SPLIT form (plan step 3, "extend, do not replace"): the root image's prefix into `session`, then each
+// `image.stage_images[k]`'s prefix into `stages[k]` - one session per stage, in stage order (`stages.size()` must
+// equal `image.stage_images.size()`).  Every stage image restores with draft == nullptr: a head carries no draft K/V
+// (the drafter's comes from the disk leg).  Every image is validated before the first write, so a stage that does
+// not fit its session refuses the whole composite (never a half-applied split).  `devices` (optional: empty, or one
+// per stage) is the card each stage's pools live on, switched to for its copies.  Transfer failure may leave partial
+// state: the caller MUST NOT continue inference.
+ConversationRestore conversation_snapshot_restore_prefix(const SavedConversation& image, int64_t upto,
+                                                          SessionState& session, const ModelGeometry& g,
+                                                          const QsaState* draft,
+                                                          const std::vector<SessionState*>& stages,
+                                                          const std::vector<int>& devices, std::string& error);
 
 // The same with `draft == nullptr`: an image WITHOUT the draft layer's K/V (kv holds the session's own QSA layers
 // only).  A layer split's later stages park this way; the draft ring is saved once, with the first stage's image.
