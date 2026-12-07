@@ -54,3 +54,28 @@ carries STATE_HASH.
   boot, one window can carry both measurements).
 - Prod window discipline: stop-prod -> W2 legs -> restore-prod (the runbook's standing
   order; the machine stays untouched mid-window).
+
+## Residual hazards + leg protocol requirements (the --set-arg oracle Q5, dispositioned 2026-12-07)
+- H1 (high): the RE-BOOT (boot 2) goes through port_ab_boot.sh --pair-child DIRECTLY - diag_boot's
+  preflight refuses the non-empty cache the leg REQUIRES - so boot 2 gets NO arming proof, NO
+  /proc/environ check, NO SANCTIONED gate, NO argv proof from the harness. THE LEG PROTOCOL MUST
+  RUN THEM MANUALLY on boot 2: (a) the /proc/<pid>/environ check (the four route-C keys present
+  in the engine process), (b) the /proc/<pid>/cmdline argv proof (--adapt-swaps 0 present
+  exactly once in the tail), (c) the P_CONFIG sha verified against the plan file (child mode
+  never checks it - port_ab_boot.sh:34-41 checks existence only; a stale config would boot
+  silently).
+- H3 (medium): the VERDICT LINE is the DISK restore line (generate.cpp:20637), NOT the RAM park
+  (:20592). STRATA_CKPT_REREAD changes the RAM-checkpoint mount path (:20714-20722 - reads
+  again INSTEAD of restoring); it is safe as a SYMMETRIC instrument, set identically in both
+  arms.
+- H4 (medium): the guard/fault counters are WHOLE-FILE on the append-only log - boot 1's fault
+  must not stop boot 2. Segment the evidence on the LAST "engine started:" line.
+- H5 (medium): the SAME-L gate is EXPLICIT and MANUAL - assert L_mount == L_reread before the
+  hash comparison (nothing in the harness pins L; the round-2 rule, else the comparison is
+  vacuous).
+- H8 (low): the GUARD setting must be IDENTICAL in both arms (guard on by default costs ~1/3
+  of read time + ~100k log lines per read; --guard off is defensible IFF both arms match).
+- H2 (high): the W2 legs run under --adapt-swaps 0 - the adaptive tier is FROZEN and the
+  residency trajectory differs from prod's 96 (window_pair.py:170-178). W2's tps numbers are
+  NEVER presented as the 2*lent verdict (that verdict has its own prod-shaped measurement:
+  +4.24% slower, identity-matched, journaled 03:2x).
