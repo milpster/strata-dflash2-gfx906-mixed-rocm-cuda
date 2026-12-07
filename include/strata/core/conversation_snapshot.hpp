@@ -195,11 +195,17 @@ ConversationRestore conversation_snapshot_restore_prefix(const SavedConversation
 // only).  A layer split's later stages park this way; the draft ring is saved once, with the first stage's image.
 // An image is validated and restored with the same kind of call it was saved with (a K/V layer count mismatch is
 // rejected as invalid).
+//
+// `head_upto` (partial_ram_restore_for_conversation_cache): save/measure a HEAD image - the running state and K/V of
+// the view's first `head_upto` tokens, `head_upto` a checkpoint prefix in the view (0 = the whole view, today's
+// behaviour).  A head's live state is that checkpoint's OWN body, adopted rather than re-captured from the device
+// (which sits at view.ids.size(); a capture there stored under H's ids is undetectable, round-1 fix).  The head keeps
+// only the checkpoints shallower than `head_upto` and writes no draft K/V, so restore it with draft == nullptr.
 bool conversation_snapshot_bytes(const ConversationView& view, const SessionState& session, const ModelGeometry& g,
-                                 const QsaState* draft, size_t& bytes, std::string& error);
+                                 const QsaState* draft, size_t& bytes, std::string& error, int64_t head_upto = 0);
 bool conversation_snapshot_capture_bytes(const ConversationKvReuse& reuse, const ConversationView& view,
                                          const SessionState& session, const ModelGeometry& g, const QsaState* draft,
-                                         size_t& bytes, std::string& error);
+                                         size_t& bytes, std::string& error, int64_t head_upto = 0);
 // `storage` (optional, STRATA_CKPT_POOL): dropped checkpoints whose vectors the image's running state and checkpoint
 // copies go into (their pages are in: no fresh pages to fault); the ones not used are left in it.
 // `moved` (optional): checkpoints the caller drops after this, moved into the image after the copies of the view's
@@ -208,7 +214,7 @@ bool conversation_snapshot_save(SavedConversation& image, const ConversationView
                                 const ModelGeometry& g, const QsaState* draft, std::string& error,
                                 ConversationKvReuse reuse = {}, size_t* reused_bytes = nullptr,
                                 std::vector<ConversationCheckpoint>* storage = nullptr,
-                                std::vector<ConversationCheckpoint>* moved = nullptr);
+                                std::vector<ConversationCheckpoint>* moved = nullptr, int64_t head_upto = 0);
 bool conversation_snapshot_validate(const SavedConversation& image, const SessionState& session,
                                     const ModelGeometry& g, const QsaState* draft, std::string& error);
 ConversationRestore conversation_snapshot_restore(const SavedConversation& image, SessionState& session,

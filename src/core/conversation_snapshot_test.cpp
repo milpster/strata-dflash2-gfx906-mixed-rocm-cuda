@@ -256,6 +256,38 @@ void full_session(int fmt, int mode, int experts) {
         check(untouched.live.ids==a.live.ids && equal(untouched.kv[0],a.kv[0]) && equal(untouched.kv[1],a.kv[1]),
               "the parked image is unchanged");
     }
+    {
+        // partial-RAM HEAD (partial_ram_restore_for_conversation_cache, step 2): saving at a checkpoint prefix
+        // adopts that checkpoint's OWN running state (not a device capture at T), keeps the shallower checkpoints,
+        // and writes the K/V prefix only - no draft layer.  Restored with draft == nullptr.
+        const int64_t at = (int64_t) a.checkpoints[0].ids.size();
+        check(conversation_snapshot_restore(a,ss,g,draft.state,err)==ConversationRestore::restored,"restore A for the head save");
+        SavedConversation head;
+        check(conversation_snapshot_save(head,view,ss,g,nullptr,err,{},nullptr,nullptr,nullptr,at),
+              "save a head at the checkpoint prefix");
+        check(head.live.ids==a.checkpoints[0].ids,"head live ids are the checkpoint's own");
+        check(head.live.gdn==a.checkpoints[0].gdn && head.live.ple==a.checkpoints[0].ple &&
+              head.live.tails==a.checkpoints[0].tails && head.live.dead==a.checkpoints[0].dead &&
+              head.live.block_pos==a.checkpoints[0].block_pos,
+              "head live state is the checkpoint's own body, not a capture at T");
+        check(head.kv.size()==(size_t)g.n_qsa_layers(),"head writes no draft K/V");
+        ConversationKv want;
+        check(conversation_kv_save(want,main.state,g,at,true,err),"capture the K/V prefix for comparison");
+        check(equal(head.kv[0],want),"head K/V equals the whole save's prefix");
+        size_t hb=0;
+        check(conversation_snapshot_bytes(view,ss,g,nullptr,hb,err,at) && hb>0,"head byte estimate");
+        check(!conversation_snapshot_bytes(view,ss,g,nullptr,hb,err,at+1),"a non-checkpoint head prefix is refused");
+        fill(201);
+        check(conversation_snapshot_restore(head,ss,g,nullptr,err)==ConversationRestore::restored,
+              "restore the head without a draft");
+        ConversationKv got; ConversationCheckpoint got_state; got_state.ids=head.live.ids;
+        check(conversation_kv_save(got,main.state,g,at,true,err) && ckpt_save(got_state,ss,g,err),
+              "capture the head restore");
+        check(equal(got,want),"head-restored K/V equals the whole restore's prefix");
+        check(got_state.gdn==a.checkpoints[0].gdn && got_state.dead==a.checkpoints[0].dead,
+              "head-restored state is the checkpoint's own");
+        check(conversation_snapshot_restore(a,ss,g,draft.state,err)==ConversationRestore::restored,"A is back after the head test");
+    }
     for (int64_t dirty : {65, 3, 0}) {
         check(conversation_snapshot_restore(a,ss,g,draft.state,err)==ConversationRestore::restored,"restore growth fixture base");
         ConversationKvReuse reuse{a.kv,65,dirty};

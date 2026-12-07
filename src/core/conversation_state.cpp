@@ -489,7 +489,22 @@ bool conversation_checkpoint_copy(const SessionState& from, SessionState& to, co
 }
 
 bool conversation_snapshot_bytes(const ConversationView& view, const SessionState& ss,
-                                 const ModelGeometry& g, const QsaState* draft, size_t& bytes, std::string& error) {
+                                 const ModelGeometry& g, const QsaState* draft, size_t& bytes, std::string& error,
+                                 int64_t head_upto) {
+    if (head_upto > 0) {
+        // A HEAD: the image saved at the checkpoint prefix head_upto.  Its live body is that checkpoint's own
+        // (adopted - the device sits at view.ids.size(), see the header note), its checkpoints are the shallower
+        // ones, and it has no draft layer.
+        const ConversationCheckpoint* h = nullptr;
+        std::vector<ConversationCheckpoint> shallow;
+        for (const auto& c : view.checkpoints) {
+            if ((int64_t) c.ids.size() == head_upto) h = &c;
+            else if ((int64_t) c.ids.size() < head_upto) shallow.push_back(c);
+        }
+        if (!h) return fail(error, "head prefix is not a checkpoint");
+        const ConversationView head{h->ids, h->imgs, shallow, view.cvec};
+        return conversation_snapshot_bytes(head, ss, g, nullptr, bytes, error, 0);
+    }
     bytes = 0;
     if (!view_validate(view, ss, g, error)) return false;
     ConversationStateSizes z;
@@ -517,7 +532,11 @@ bool conversation_snapshot_bytes(const ConversationView& view, const SessionStat
 
 bool conversation_snapshot_capture_bytes(const ConversationKvReuse& reuse, const ConversationView& view,
                                          const SessionState& ss, const ModelGeometry& g,
-                                         const QsaState* draft, size_t& bytes, std::string& error) {
+                                         const QsaState* draft, size_t& bytes, std::string& error, int64_t head_upto) {
+    if (head_upto > 0) {
+        if (!reuse.kv.empty()) return fail(error, "a head image carries no retained K/V");
+        return conversation_snapshot_bytes(view, ss, g, draft, bytes, error, head_upto);
+    }
     if (!conversation_snapshot_bytes(view, ss, g, draft, bytes, error)) return false;
     if (reuse.kv.empty()) return true;
     const size_t layers = owned_qsa(ss) + (draft ? 1 : 0);
@@ -543,12 +562,44 @@ bool conversation_snapshot_capture_bytes(const ConversationKvReuse& reuse, const
 // (conversation_snapshot.cpp) STRATA_PARK_TRACE: conversation_kv_save's time since the park's begin, by part (ms)
 void conversation_kv_save_trace(double& attrs_ms, double& resize_ms, double& copy_ms);
 
+namespace {
+// (partial_ram_restore_for_conversation_cache): the head image - the running state and K/V of the view's first
+// `upto` (checkpoint-prefix) tokens.  The live body is that checkpoint's own, adopted not re-captured: the device
+// sits at view.ids.size(), so a device capture stored under H's ids would pass validation while holding the state
+// at T (round-1 fix).  Shallower checkpoints are kept; no draft K/V is written (restore with draft == nullptr).
+bool snapshot_save_head(SavedConversation& image, const ConversationView& view, const SessionState& ss,
+                        const ModelGeometry& g, int64_t upto, std::string& error) {
+    const ConversationCheckpoint* h = nullptr;
+    for (const auto& c : view.checkpoints)
+        if ((int64_t) c.ids.size() == upto) h = &c;   // the (last, beating) checkpoint at the split point
+    if (!h) return fail(error, "head prefix is not a checkpoint");
+    conversation_checkpoint_join(h->gdn.data());      // its GDN copy, if STRATA_CKPT_ASYNC staged it
+    conversation_park_join();
+    if (!view_validate(view, ss, g, error) || !sync(error)) return false;
+    SavedConversation captured;
+    captured.geometry = geometry_key(g);
+    captured.layer_lo = ss.layer_lo; captured.layer_hi = ss.layer_hi;
+    captured.cvec = view.cvec;
+    captured.live = *h;                                // the running state AT upto (fixed-size copy, no K/V)
+    captured.live.stage_parts.clear();
+    for (const auto& c : view.checkpoints)
+        if ((int64_t) c.ids.size() < upto) captured.checkpoints.push_back(c);
+    const size_t layers = owned_qsa(ss);
+    captured.kv.resize(layers);                        // no draft layer
+    for (size_t j = 0; j < layers; ++j)
+        if (!conversation_kv_save(captured.kv[j], owned(ss, j), g, upto, true, error)) return false;
+    image = std::move(captured);
+    return true;
+}
+} // namespace
+
 bool conversation_snapshot_save(SavedConversation& image, const ConversationView& view,
                                 const SessionState& ss, const ModelGeometry& g,
                                 const QsaState* draft, std::string& error,
                                 ConversationKvReuse reuse, size_t* reused_bytes,
                                 std::vector<ConversationCheckpoint>* storage,
-                                std::vector<ConversationCheckpoint>* moved) {
+                                std::vector<ConversationCheckpoint>* moved, int64_t head_upto) {
+    if (head_upto > 0) return snapshot_save_head(image, view, ss, g, head_upto, error);
     static const bool ptr = std::getenv("STRATA_PARK_TRACE") != nullptr;
     auto now = [] { return std::chrono::steady_clock::now(); };
     auto ms = [](std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) {

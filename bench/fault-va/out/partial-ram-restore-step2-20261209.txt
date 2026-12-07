@@ -1,0 +1,18 @@
+partial_ram_restore step 2 (2026-12-09, fixer; static analysis + compile, no boot/GPU)
+
+The head image (partial-RAM tier): conversation_snapshot_save/bytes/capture_bytes take head_upto (0 = whole view,
+today's behaviour).  When head_upto>0:
+  - the live body is the checkpoint AT head_upto, adopted (copy), NOT a device capture: the device sits at
+    view.ids.size() and a capture stored under H's ids is undetectable (round-1 fix).
+  - only checkpoints strictly shallower than head_upto are kept.
+  - the K/V extent is head_upto and NO draft K/V is written (kv.size()==owned_qsa); restore with draft==nullptr.
+  - a non-checkpoint head_upto is refused (a scalar select that is not a manifest checkpoint is unsafe).
+
+Compile: cmake reconfigure EXIT=0; ninja -C build-906 conversation_snapshot_test NINJA_EXIT=0 (strata_engine.a +
+test linked; only pre-existing -Wmissing-field-initializers test warnings).
+Run: conversation_snapshot_test returns 77 (skip) with CUDA_VISIBLE_DEVICES=-1/HIP_VISIBLE_DEVICES=-1 - it needs a
+real device (main(): cudaGetDeviceCount==0 -> 77).  Running it is the validation window's job (fixer lane: no GPU).
+
+Test added (conversation_snapshot_test.cpp): head at the checkpoint prefix adopts that checkpoint's own gdn/ple/
+tails/dead/block_pos, keeps no draft, K/V == the whole save's prefix; restore(head, draft=nullptr) reproduces the
+prefix K/V and state; a non-checkpoint prefix is refused.
