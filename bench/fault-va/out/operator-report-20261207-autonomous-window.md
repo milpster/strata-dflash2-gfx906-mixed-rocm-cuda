@@ -554,9 +554,9 @@ You asked for speeds on three items - the 2*lent reserve, the P2b/F5 spec window
 
 **The firing vehicle is built and validated** (bench/fault-va/speed_window_20261208.sh, pushed and journaled): six arms, each a one-command boot-leg-stop-verdict sequence -
 - **spec4 / spec8** (the P2b gate input): the real serving engine booted at draft-window width 4 and 8, generating a full 512-token answer on the 80k-token benchmark prompt, with the engine's own per-round trace switch recording every window round. This is exactly the measurement the old broken vehicle could never produce (it only ever ran width-1 windows).
-- **lent2 / lent1** (the 2*lent A/B): the exact proven tps-leg shape that produced the +4.24% number, now as a same-build pair - the current default reserve (k=2) against a k=1 variant build now being compiled.
-- **tile64 / tile32** (the P4 A/B): our current MMQ tile geometry against a J=32 variant, also being compiled.
-The build lane is producing the two variant binaries (CPU work only); each pair then needs one boot per arm on the same day, same protocol.
+- **lent2 / lent1** (the 2*lent A/B): the exact proven tps-leg shape that produced the +4.24% number, now as a same-build pair - the current default reserve (k=2) against a k=1 variant (BUILT and parent-verified: engine commit f237b1573d on helper-ipc-diet, pushed; the k coefficient is now a build-time option, default 2 keeps today's arithmetic exactly).
+- **tile64 / tile32** (the P4 A/B): our current MMQ tile geometry against a J=32 variant (BUILT and parent-verified: engine commit f948c57b04, pushed; the J choice is now a build-time option with the default emitting no define, and the switch needs no patch to the vendored ggml tree - the J=32 row already exists upstream, output bitwise-same).
+Both variant binaries passed the canonical link checks; all six arms are prep-validated. Each pair then needs one boot per arm on the same day, same protocol.
 
 **What each leg feeds:** the n4/n8 trace numbers decide the P2b port go/no-go (its gate was never measurable before); the lent pair decides the 2*lent default (currently blocked on the closed parity record + your call, with the +4.24% cross-day reference); the tile pair decides whether P4 closes as "no speed left" or a tile switch is worth it.
 
