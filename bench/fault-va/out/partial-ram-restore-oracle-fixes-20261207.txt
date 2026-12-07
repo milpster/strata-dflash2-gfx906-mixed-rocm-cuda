@@ -1,0 +1,53 @@
+partial_ram_restore step 1-4: oracle-review blockers B1/B2/B3 fixed (2026-12-07, fixer; compile + CPU tests only, no boot/GPU)
+
+Branch helper-ipc-diet, worktree /mnt/srcds/Strata-wt-helper-ipc. Not pushed (parent pushes to fork).
+  c7ca0784f3 B1 head save joins a kept shallow checkpoint's staged GDN before copying it
+  5737d5a44d B2 prefix restore for a layer split: one session per stage image (extend, not replace)
+  53ef526a5d B3 the head park is legal only when disk_park actually published the tail
+
+B1 src/core/conversation_state.cpp snapshot_save_head: the loop that keeps checkpoints < H copied them without
+joining; under STRATA_CKPT_ASYNC a kept checkpoint's GDN body could still be in flight, and a size-only validation
+accepts the torn copy. Each kept checkpoint is now joined (conversation_checkpoint_join(c.gdn.data()), the
+conversation_copy.hpp pattern) before the copy. Test: conversation_snapshot_test stages a shallow checkpoint
+(conversation_checkpoint_save directly, no join), then head-saves over it and requires the kept checkpoint's gdn to
+equal a joined reference body.
+
+B2 src/core/conversation_state.cpp + include/strata/core/conversation_snapshot.hpp: new overload
+conversation_snapshot_restore_prefix(image, upto, ss, g, draft, stages, devices, error). Root image (stage 0) into
+ss; each image.stage_images[k] into stages[k], in stage order, each under OnDevice(devices[k]); every image (and the
+upto range, and the same token-stream length) validated before the first write, so a stage that does not fit refuses
+the whole composite. The single-session overload still refuses a split image. No deferral. Test: prints nothing on
+refusal, composite restore equals each stage's single-image prefix, shape refusals (no sessions, wrong device count)
+are invalid. Not wired into the serve path: the composite restore call site is step 5/7 work, out of this scope;
+enablement posture is unchanged (restore lookup still does not find heads, borrows() still refuses them).
+
+B3 src/program/generate.cpp park_source: disk_on() alone gated the over-ceiling head branch, so a debounced,
+gain-gated, quota-refused or failed disk park still built a RAM head and the stderr claimed a published generation
+existed. disk_park now reports the file it published (out-param, null default); the branch is gated by
+conv_cache::head_park_legal(published, cache_ceiling, estimate) (new, include/strata/program/conv_cache.hpp); the
+H==0, capture-failure, budget-skip and success lines name the published file. A failed park falls through to the
+whole-image path, which the ceiling refuses: nothing is kept, and no line claims a disk generation. CPU test: six
+truth-table checks in tests/core/conv_cache_knobs_test.cpp.
+
+Compile (blocking, live):
+  cd build-906 && ninja CMakeFiles/strata_engine.dir/src/core/conversation_state.cpp.o \
+      CMakeFiles/strata.dir/src/program/generate.cpp.o conv_cache_knobs_test   EXIT=0 (pre-existing warnings only)
+  cd build-906 && ninja conversation_snapshot_test                          EXIT=0 (HIP exe linked)
+  cd build-cputest && ninja conversation_cache_test conversation_disk_cache_test conversation_split_failure_test \
+      conversation_memory_test conversation_file_test conversation_stream_state_test session_save_reclaim_test EXIT=0
+
+CPU tests run (each from build-cputest, output captured):
+  conversation_cache_test           EXIT=0  4871 checks passed
+  conversation_disk_cache_test      EXIT=0  365 checks passed
+  conversation_split_failure_test   EXIT=0  stages 2: 12 / stages 3: 16 cases preserved
+  conversation_memory_test          EXIT=0  31 checks
+  conversation_file_test            EXIT=0  201 checks
+  conversation_stream_state_test    EXIT=0  279 checks
+  session_save_reclaim_test         EXIT=0  119 checks
+  build-906/conv_cache_knobs_test   EXIT=0  all checks passed (6 new)
+Not run (fixer lane, no GPU work): conversation_snapshot_test and its _ckpt_async/_vram_slots variants. Compiled;
+the parent's window runs them (GPU-free they skip 77).
+
+Over-ceiling behaviour stays a change without an opt-in flag (as directed); flag for upstream CONTRIBUTING compliance.
+Step 5 (measurement gate) untouched and deferred to the parent's window.
+Untracked run/ scratch (patches, logs) left uncommitted.
