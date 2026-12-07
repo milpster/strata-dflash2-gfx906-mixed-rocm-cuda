@@ -26,11 +26,21 @@ reply boundary; worthless if K lands deep in the prompt body).
   the live path only (best() is not called there) and is VOID; rerun with a real restart.
 
 ## The protocol (one window)
-1. Preconditions: anchor oracle round 3 APPROVED (no pending M1 repairs); a fresh
-   helper-ipc-diet build at >= 0e9eef7152 - the current build-906 binary (31b40ec3, built
-   02:05) PREDATES the M1 trace. Record the fresh binary's sha. Expect the champion's ldd
-   shape (libhipblas.so.2 + libamdhip64.so.6 -> /opt/rocm-6.1.0/lib; librocblas.so.4 ->
-   /home/srcds/rocm-gfx906-xnack/lib) - anything else is a misbuild.
+1. Preconditions (oracle round 3, 06:5x): APPROVED - no pending M1 repairs. A fresh
+   helper-ipc-diet engine build at >= 0e9eef7152 - oracle P1: M1 is in NO engine binary
+   (grep 'disk-best' = 0 in build-906/strata, the .a, stage1/stage3/fixadmit, the pinned prod
+   engine; positive control 2 in the CPU test binary). The fresh build is DONE by the parent
+   (see the journal's 06:5x-07:xx entries); record the fresh binary's sha + grep count.
+   Expect the champion's ldd shape (libhipblas.so.2 + libamdhip64.so.6 -> /opt/rocm-6.1.0/lib;
+   librocblas.so.4 -> /home/srcds/rocm-gfx906-xnack/lib) - anything else is a misbuild.
+   ARMING (oracle P2): the launcher's env -u list does NOT strip STRATA_DISK_BEST_TRACE and
+   child_env (serve/server.py:4522-4536) starts from os.environ - so arming is ONE EXPORT
+   (STRATA_DISK_BEST_TRACE=1 ./launch-prod-...-anchor-armed.sh), no config edit; rollback =
+   unset the export. (=0 or unset is the control.)
+   COLD RE-OPEN NOTE (oracle Q2): guard 3 proves the FILE nests but not that a cold re-open
+   rebuilds the same rung from the folder (conversation_disk_cache.cpp:145 directory scan) -
+   matters only for a server RESTART; if the K window uses a restart, expect the re-scan
+   behavior and record it.
 2. stop-prod.sh (the only legal kill path; TERM the supervisor via its state file first -
    stop-all.sh does this and verifies 20 s of quiet).
 3. The diagnostic pair-boot with the trace armed (a =0 control boot is recommended first:
