@@ -50,6 +50,7 @@
 #include "strata/core/expert_source.hpp"
 #include "strata/core/pool_expert_store.hpp"   // GPU-free; opt-in managed-lent-slot seam (nullptr default)
 #include "strata/core/cold_fill_reserve.hpp"    // the cold-fill reserve, cap and cap==0 clamp (pure host arithmetic)
+#include "strata/core/helper_prompt_gate.hpp"  // the socket-keyed gate for the helper's prompt tier (pure host logic)
 #include "strata/core/pool_expert_source_adapter.hpp"  // Task 2: managed-mode ExpertSource adapter (default OFF)
 #include "strata/core/ram_pool.hpp"            // managed pre-locked RAM pool core (pool_capacity_bytes, Pool::create)
 #include "strata/core/foresight_swap.hpp"
@@ -12924,15 +12925,41 @@ int main(int argc, char** argv) {
             }
             // M2 (STRATA_PREFILL_HELPER=1, opt-in, default OFF - docs/work/MIXED_BACKEND_RPC_PLAN.md): the
             // out-of-process helper's prompt tier on the serve path's prompt reader.  No env, no injection:
-            // the prompt path stays as it was.  A helper that does not advertise the prompt tier is a notice
-            // and the path stays local; a prompt-capable helper whose pinned buffer cannot be mapped is a
-            // HARD failure (its experts are not in the local arena, so falling back would serve rows from a
-            // source that does not hold them).
-            if (const char* const hp_env = std::getenv("STRATA_PREFILL_HELPER");
-                hp_env != nullptr && std::atoi(hp_env) == 1 && helper_tier.prompt_capable()) {
+            // the prompt path stays as it was.
+            //
+            // THE GATE IS KEYED ON THE SOCKET, NOT ON THE FLAG AND NOT ON CAPABILITY (helper mandatory at
+            // boot, operator ruling 2026-12-06: "the helper is a vital main part of the engine and the
+            // engine shouldnt even run without it").  helper_tier_p is set ONLY on a successful open_socket
+            // (:10177), so `helper_tier_p != nullptr` is the same "a run that was GIVEN --expert-helper-
+            // socket" the R2 refusals already use (:10050-10053, :10162-10175).  A FLAG-only gate would
+            // break the helper-OFF control arm that gates any future default flip: helper_ab.py:181-190
+            // builds OFF as ON minus both socket keys while KEEPING STRATA_PREFILL_HELPER=1, and
+            // performance_window.py:392 REQUIRES exactly that shape.  That arm must stay INERT here.
+            //
+            // prompt_capable() deliberately left this predicate.  While it was here, a flag set beside a
+            // live DECODE-ONLY helper skipped the block in silence and printed NOTHING - the only notice
+            // lives inside Prefill::set_prompt_helper (prefill.cpp:2810-2813), which the gate never reached.
+            // Capability is therefore required BELOW, fatally, so a decode-only helper beside a socket is
+            // EXIT 1 instead of a silent skip.  The decision itself is the header's, so the test pins what
+            // runs (include/strata/core/helper_prompt_gate.hpp; the cold_fill_reserve.hpp pattern).
+            if (strata::core::helper_prompt_gate::gate_opens(std::getenv("STRATA_PREFILL_HELPER"),
+                                                             helper_tier_p != nullptr)) {
+                // The capability gate comes BEFORE set_prompt_helper, and the ordering is not cosmetic:
+                // that call answers a helper that never advertised prompt rows with a NOTICE and `return
+                // true` (prefill.cpp:2810-2813), so checking it afterwards would arm nothing, print
+                // nothing and let the run continue serving helper-held rows on the CPU.  Same family and
+                // the same `prefill helper:` prefix as the fatals in set_prompt_helper itself.
+                if (!helper_tier.prompt_capable()) {
+                    err = "prefill helper: a helper was given (--expert-helper-socket) and the prompt tier was"
+                          " asked for (STRATA_PREFILL_HELPER=1), but this helper never advertised prompt rows"
+                          " (decode-only); the helper is integral, so this run cannot continue.  Start a"
+                          " strata-expert-helper that advertises the prompt tier (docs/MIXED_GPU_HELPER.md),"
+                          " or omit --expert-helper-socket to run without the helper";
+                    return false;   // no quiet fall back; the caller prints err and exits 1
+                }
                 // W1: with the arena's copy of the helper's pairs dropped, a helper-held expert has no host
-                // blob, so the prompt claim screens it by the hold-set.  The env gate above is unchanged: this
-                // flag never turns the prompt tier on by itself.
+                // blob, so the prompt claim screens it by the hold-set.  The gate above is unchanged in this
+                // respect: this flag never turns the prompt tier on by itself.
                 sp.set_helper_ram_relief(o.expert_helper_ram_relief);
                 if (!sp.set_prompt_helper(&helper_tier, err)) return false;
             }
@@ -24732,11 +24759,30 @@ int main(int argc, char** argv) {
         if (borrow == nullptr)
             std::fprintf(stderr, "strata generate: prompt path allocates its own buffers (no cache slots to borrow)\n");
         if (!multi_gpu && !o.no_pool) prefill.set_cpu_pool(&pool);
-        if (const char* const hp_env = std::getenv("STRATA_PREFILL_HELPER");   // M2: the same opt-in on the CLI path
-            hp_env != nullptr && std::atoi(hp_env) == 1 && helper_tier.prompt_capable()) {
+        // M2: the same opt-in on the CLI path, with the same SOCKET-KEYED predicate as the serve gate
+        // (helper mandatory at boot, 2026-12-06).  DEFENSIVENESS ONLY, and it is UNREACHABLE with a socket:
+        // a socket needs --serve (refused by name with return 2 in the --expert-helper-socket scope check),
+        // and the serve branch returns before this point - so on this path helper_tier_p is always null and
+        // the gate never opens.  It also never opened before: prompt_capable() is the hello flag, only set
+        // by a successful handshake, and a handshake needs the socket.  The live law therefore has exactly
+        // ONE enforcement point, the serve gate (consistent with the helper-OFF control arm being serve
+        // mode: server.py always injects --serve).  Kept in step so the two gates cannot drift apart.
+        if (strata::core::helper_prompt_gate::gate_opens(std::getenv("STRATA_PREFILL_HELPER"),
+                                                         helper_tier_p != nullptr)) {
             prefill.set_helper_ram_relief(o.expert_helper_ram_relief);   // W1: claim a held pair by the hold-set
-            // a helper that does not advertise the prompt tier is a notice (the path stays local); one that
-            // IS prompt-capable but cannot map its pinned buffer is fatal - its experts are not in the arena
+            // The capability check mirrors the serve gate and stays BEFORE the call, for the same reason
+            // (set_prompt_helper answers a decode-only helper with a notice and `return true`).
+            if (!helper_tier.prompt_capable()) {
+                err = "prefill helper: a helper was given (--expert-helper-socket) and the prompt tier was"
+                      " asked for (STRATA_PREFILL_HELPER=1), but this helper never advertised prompt rows"
+                      " (decode-only); the helper is integral, so this run cannot continue.  Start a"
+                      " strata-expert-helper that advertises the prompt tier (docs/MIXED_GPU_HELPER.md),"
+                      " or omit --expert-helper-socket to run without the helper";
+                std::fprintf(stderr, "strata generate: %s\n", err.c_str());
+                return 1;
+            }
+            // one that IS prompt-capable but cannot map its pinned buffer is fatal - its experts are not in
+            // the arena, so falling back would serve rows from a source that does not hold them
             if (!prefill.set_prompt_helper(&helper_tier, err)) {
                 std::fprintf(stderr, "strata generate: %s\n", err.c_str());
                 return 1;
