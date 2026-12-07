@@ -606,7 +606,7 @@ You asked what exactly the cost between turns is now, and whether we park/unpark
 | Case | What fires | Measured cost |
 |---|---|---|
 | Same conversation, no other rider | No park/unpark - live K/V reused (80,322 reused + 18 read, the speed legs). Only the idle-save write, any turn advancing >=4,096 tokens | ~1.4-1.5 s median, max 4.1 s, ~2 GiB per snapshot - fired on 167 of 174 requests in the region |
-| Switch-back (your regular case) | The write, plus a disk restore, plus the re-read tail above the 16,384-token floor | Restore ~13.7 s at 58k tokens (W2); re-read tail 718,206 tokens over 83 continuations (avg ~8.6k tokens, ~17 s at ~513 tok/s prefill) |
+| Switch-back (your regular case) | The write, plus a disk restore, plus the re-read tail above the 16,384-token floor | Restore SCALES with conversation size: 12.2-13.7 s at 58k tokens (W2, measured), 20.8-21.6 s at 144k tokens (prod log, measured), ~35-40 s at the full 262k context (extrapolated, not measured); re-read tail 844,200 tokens to the generation end over 83 continuations (the fix's addressable share) |
 
 The no-RAM path you asked for is exactly the two changes in flight: the 60k publish gate removes the per-turn write (writes fire once per ~60k tokens of advance - most turns then pay zero write wait and near-zero disk churn), and the anchor-mount fix removes the re-read tail on switch-backs (mount at the newest published anchor). The RAM tier stays 512 MiB per your decision, so the one cost that remains is the ~13.7 s disk restore wall on each switch-back - no existing knob removes that; it would be new engine work if ever wanted.## 2026-12-08 (night, cont.) - two mechanics you probed, answered
 
