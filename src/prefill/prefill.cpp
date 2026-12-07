@@ -2830,10 +2830,19 @@ bool Prefill::set_prompt_helper(core::RemoteExperts* helper, std::string& err) {
     // already dropped - so those pairs would be streamed back from the pack files for the life of the
     // process while the helper sat idle.  That is not a crash; it is the tier silently not existing.
     // Refuse by name, in the same family as the round-1 refusals.  Placed HERE and not in the option
-    // block: only at this point is prompt_capable() known, so a DECODE-ONLY helper beside --no-pool
-    // (whose experts are in the arena and which never claims) keeps working exactly as it does today.
-    // All three call sites set the pool before this call (generate.cpp:24684, :12803, and the
-    // head-alias re-arm, where Prefill::reset() leaves cpu_pool_ - an Impl-independent member - intact).
+    // block: only at this point is prompt_capable() known.
+    //
+    // WHICH SHAPE THIS LEAVES WORKING (helper mandatory at boot, 2026-12-06 - the comment said "a
+    // DECODE-ONLY helper beside --no-pool keeps working exactly as it does today", and that is no longer
+    // true where a socket was given).  A DECODE-ONLY helper beside a socket now exits 1 in the CALLER:
+    // the serve gate requires the prompt tier fatally before it reaches this function, so this check is
+    // not what stops it.  What keeps working UNCHANGED is a --no-pool run that never gets here at all -
+    // no socket (the helper-off control arm, where STRATA_PREFILL_HELPER stays inert by design) or the
+    // env flag unset.  For those, the experts are in the arena and the helper never claims.
+    //
+    // Every caller that DOES reach here sets the pool first: the serve path's arm_prompt_helpers (its
+    // head-alias re-arm keeps cpu_pool_ - an Impl-independent member - across Prefill::reset()), and the
+    // CLI prompt path.
     if (cpu_pool_ == nullptr) {
         err = "prefill helper: the helper advertised prompt rows but this run has no CPU expert pool "
               "(--no-pool); the prompt tier claims through the pool and can never serve a layer without "
