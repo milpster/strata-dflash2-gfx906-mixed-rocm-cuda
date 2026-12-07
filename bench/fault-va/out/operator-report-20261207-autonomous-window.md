@@ -503,3 +503,19 @@ your promotion decision is the only remaining one.
 
 Only ONE gate remains before the window may open: the diag_boot --set-arg
 hardening oracle verdict.
+
+## 2026-12-08 (midday) - the diag_boot oracle verdict: APPROVED - the window opens
+
+The diag_boot --set-arg hardening re-review returned APPROVED with no
+blockers: the value-check holes measured closed (accepts 0/96/1024; refuses
+1025/08/001024/0x400/empty/+1), the collision class closed twice, the argv
+proof fail-closed in all three failure modes, the --set-arg= form
+injection-free, the test coverage honest (both failures pre-existing). The
+four deviations were each judged correct - one of them fixes an error in the
+oracle's own earlier proposed literal. Four advisory notes dispositioned
+no-action and journaled.
+
+With B1+B2 APPROVED, the comparator done, and this verdict, ALL THREE GATES
+ARE CLEAR: the consolidated prod-down window is now opening per the
+window-order doc - the readiness manifest is the first command, then the
+legs in order, then prod restores through the anchor-armed launcher.
