@@ -3682,3 +3682,296 @@ option(STRATA_BUILD_SPLIT "Build strata-split: sFNX's split-every-layer engine, 
 if(STRATA_BUILD_SPLIT)
   add_subdirectory(src/split)
 endif()
+
+# ---- P2a (2026-12-07): the kernel-launching GPU tests load the ROCm the build linked --------------
+# WHY.  ctest registered these tests with no loader environment, so they inherited whatever the shell
+# carried.  This box's interactive .bashrc puts /opt/rocm/lib (ROCm 7.15) on LD_LIBRARY_PATH, and the
+# 7.15 libhsa-runtime64 (1.21.0) under this build's 6.1/6.4 HIP stack rejects the bare-gfx906 code
+# objects at the first kernel launch ("Cannot find CO in the bundle for ISA gfx906").  The binaries and
+# their code objects are fine: the engine serves the same bytes.  The fix is TEST REGISTRATION ONLY.
+#
+# ENVIRONMENT_MODIFICATION, not ENVIRONMENT: a second ENVIRONMENT property REPLACES the first, and 15
+# of these tests already carry feature knobs (STRATA_KQ_SPLIT, STRATA_MMVQ_WAVE, ...).  The
+# path_list_prepend form is additive and compositional (cmake >= 3.24; precedent at the oracle PATH
+# prepend above), so those knobs survive untouched.
+#
+# The directory is derived at CONFIGURE time from the HIP package the build actually linked
+# (hip::amdhip64's imported location, i.e. hip_DIR), never a hardcoded path and never the
+# machine-specific xnack tree.  On a CUDA build hip::amdhip64 does not exist, the block is skipped,
+# and nothing changes.
+#
+# THE LIST.  Every test whose executable loads libamdhip64, enumerated two ways and unioned:
+#   (a) ldd over build-906/CTestTestfile.cmake -> 165 tests on this gfx906 build;
+#   (b) static resolution of add_test -> target -> LINK_LIBRARIES reachability in this file, which
+#       also catches the tests gated to other configurations (NVIDIA-only parity, HIP wave32).
+# if(TEST) skips the ones this configuration did not register, so one list serves every build.
+# tools/check_gpu_test_loader_env.py re-derives the set from ctest itself and fails when a test that
+# launches kernels is missing the property, so the list cannot silently drift.
+if(STRATA_BUILD_TESTS AND (STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP OR STRATA_HIP_GFX906))
+  set(_strata_rocm_lib_dir "")
+  if(TARGET hip::amdhip64)
+    get_target_property(_strata_hip_cfgs hip::amdhip64 IMPORTED_CONFIGURATIONS)
+    foreach(_strata_cfg IN LISTS _strata_hip_cfgs)
+      string(TOUPPER "${_strata_cfg}" _STRATA_CFG)
+      get_target_property(_strata_hip_loc hip::amdhip64 IMPORTED_LOCATION_${_STRATA_CFG})
+      if(_strata_hip_loc)
+        get_filename_component(_strata_rocm_lib_dir "${_strata_hip_loc}" DIRECTORY)
+        break()
+      endif()
+    endforeach()
+    if(NOT _strata_rocm_lib_dir)
+      get_target_property(_strata_hip_loc hip::amdhip64 IMPORTED_LOCATION)
+      if(_strata_hip_loc)
+        get_filename_component(_strata_rocm_lib_dir "${_strata_hip_loc}" DIRECTORY)
+      endif()
+    endif()
+  endif()
+  set(_strata_kernel_launching_tests
+    batch_rows_parity
+    bf16_gemv_parity
+    conversation_copy_streams_test
+    conversation_snapshot_test
+    conversation_snapshot_test_ckpt_async
+    conversation_snapshot_test_ckpt_vram_slots
+    conversation_transfer_test
+    conversation_validation_test
+    cuda_device_selftest
+    cvec_parity
+    decode_cluster_parity
+    dequant_s2_parity
+    dequant_wide_parity
+    dflash_head_bf16_test
+    dflash_inco_parity
+    dflash_load_test
+    dflash_owned_kv_test
+    dflash_rope_parity
+    dflash_tap_collect_test
+    dflash_tap_slot_test
+    dflash_taps_test
+    dma_batch_parity
+    dma_batch_registered_parity
+    elementwise_parity
+    expert_cache_per_layer_test
+    expert_cache_segmented_test
+    expert_cache_slot_guard_test
+    expert_helper_ownership_test
+    expert_layout_test
+    expert_profile_save_test
+    expert_profile_version_test
+    file_expert_source_test
+    fusions_parity
+    gdn_chunk_parity
+    gdn_harness_smoke
+    gdn_parity
+    gdn_parity_split
+    gdn_rec_parity
+    gdn_rec_parity_selftest_frag
+    gemm_bf16_parity
+    gemm_dequant_side_parity
+    gemm_w16_parity
+    gfx906_gdn_rec_head
+    gr_multi_parity
+    gr_parity
+    gr_upmix_parity
+    graph_registry_test
+    hc_persist_default_off
+    hc_persist_parity
+    hc_q8_stream
+    hip_expert_cache_staging
+    hip_gdn_chunked
+    hip_gdn_chunked_default
+    hip_gdn_chunked_off
+    hip_gdn_rec_head
+    hip_gemm_f16_io_parity
+    hip_handoff
+    hip_intrinsics
+    hip_mapped_alias
+    hip_native_qsa_score
+    hip_pf_cover_test
+    hip_prefill_fused_iq
+    hip_prefill_fused_iq_f16
+    hip_prefill_fused_moe
+    hip_prefill_gemm
+    hip_prefill_hcd_exact_parity
+    hip_prefill_hipblaslt_gemm
+    hip_prefill_mmq_parity
+    hip_prefill_native_batch
+    hip_prefill_rocblas_gemm
+    hip_prefill_wmma_gemm_parity
+    hip_prompt_attn_wmma
+    hip_q2_zero
+    hip_qsa_nr_parity
+    hip_router_fast
+    host_graph_launch_test
+    iq_multi_parity
+    iq_multi_parity_kq_nosub16
+    iq_multi_parity_kq_nov2k
+    iq_multi_parity_kq_swiglu
+    iq_nibble_parity_header
+    iq_nibble_parity_synthetic
+    iq_parity
+    kv_hybrid_parity
+    kv_q4_parity
+    kv_q8_parity
+    kv_steps_parity
+    kv_stream_parity
+    kv_window_parity
+    lm_kernels_parity
+    mmvf_rows_parity
+    mmvq_il_parity
+    mmvq_il_parity_89table
+    mmvq_il_parity_pf
+    mmvq_multi_parity
+    mmvq_multi_parity_cuda_layout
+    native_dense_parity
+    native_dense_ple_key_test
+    native_dense_types_parity
+    native_expert_parity_bf16_embd
+    native_expert_parity_new_iq1_m_iq4_nl
+    native_expert_parity_new_iq1_m_q2_0
+    native_expert_parity_new_iq1_m_q5_0
+    native_expert_parity_new_iq1_m_q8_0
+    native_expert_parity_new_iq2_s_iq4_nl
+    native_expert_parity_new_iq2_s_q2_0
+    native_expert_parity_new_iq2_s_q5_0
+    native_expert_parity_new_iq2_s_q8_0
+    native_expert_parity_new_iq2_xs_iq4_nl
+    native_expert_parity_new_iq2_xs_q2_0
+    native_expert_parity_new_iq2_xs_q5_0
+    native_expert_parity_new_iq2_xs_q8_0
+    native_expert_parity_new_iq2_xxs_iq4_nl
+    native_expert_parity_new_iq2_xxs_q2_0
+    native_expert_parity_new_iq2_xxs_q5_0
+    native_expert_parity_new_iq2_xxs_q8_0
+    native_expert_parity_new_iq3_xxs_iq4_nl
+    native_expert_parity_new_iq3_xxs_q2_0
+    native_expert_parity_new_iq3_xxs_q5_0
+    native_expert_parity_new_iq3_xxs_q8_0
+    native_expert_parity_new_iq4_xs_iq4_nl
+    native_expert_parity_new_iq4_xs_q2_0
+    native_expert_parity_new_iq4_xs_q5_0
+    native_expert_parity_new_iq4_xs_q8_0
+    native_expert_parity_new_q2_0_iq4_nl
+    native_expert_parity_new_q2_0_q2_0
+    native_expert_parity_new_q2_0_q5_0
+    native_expert_parity_new_q2_0_q8_0
+    native_expert_parity_q4_0_q4_0
+    native_expert_parity_q4_0_q4_1
+    native_expert_parity_q4_K_q5_0
+    native_expert_parity_q4_K_q5_1
+    native_expert_parity_q4_K_q8_0
+    native_expert_parity_q5_0_q8_0
+    native_expert_parity_q5_1_min
+    native_expert_parity_q5_K_q8_0
+    native_expert_parity_q6_K_q8_0
+    native_expert_parity_q8_0_q8_0
+    native_expert_parity_refuses_q6_K
+    native_expert_parity_v31_iq1_m_iq4_nl
+    native_expert_parity_v31_iq1_m_q2_0
+    native_expert_parity_v31_iq1_m_q5_0
+    native_expert_parity_v31_iq1_m_q8_0
+    native_expert_parity_v31_iq2_s_iq4_nl
+    native_expert_parity_v31_iq2_s_q2_0
+    native_expert_parity_v31_iq2_s_q5_0
+    native_expert_parity_v31_iq2_s_q8_0
+    native_expert_parity_v31_iq2_xs_iq4_nl
+    native_expert_parity_v31_iq2_xs_q2_0
+    native_expert_parity_v31_iq2_xs_q5_0
+    native_expert_parity_v31_iq2_xs_q8_0
+    native_expert_parity_v31_iq2_xxs_iq4_nl
+    native_expert_parity_v31_iq2_xxs_q2_0
+    native_expert_parity_v31_iq2_xxs_q5_0
+    native_expert_parity_v31_iq2_xxs_q8_0
+    native_expert_parity_v31_iq3_xxs_iq4_nl
+    native_expert_parity_v31_iq3_xxs_q2_0
+    native_expert_parity_v31_iq3_xxs_q5_0
+    native_expert_parity_v31_iq3_xxs_q8_0
+    native_expert_parity_v31_iq4_xs_iq4_nl
+    native_expert_parity_v31_iq4_xs_q2_0
+    native_expert_parity_v31_iq4_xs_q5_0
+    native_expert_parity_v31_iq4_xs_q8_0
+    native_grouped_fused_parity
+    native_grouped_parity
+    native_mmvq_multi
+    native_moe_decode_parity
+    native_multi_parity
+    pdl_parity
+    pf_wmma_parity
+    pin_budget_test
+    pinned_alias_test
+    pinned_capture
+    pinned_shared_test
+    pinned_shared_win_test
+    platform_memory_test
+    ple_iq4nl_dequant_test
+    ple_parity
+    ple_reader_selftest
+    ple_reader_stress
+    prefill_fused_iq_test
+    prefill_fused_iq_test_f16
+    prefill_fused_iq_test_nt256
+    prefill_fused_iq_test_q2n
+    prefill_fused_iq_test_ws
+    prefill_fused_moe_test
+    prefill_mmq_kquant_test
+    prefill_mmq_scatter_test
+    prefill_mmq_tab_test
+    prefill_mmq_v31_test
+    prefill_swiglu_quant_test
+    prefill_ws_parity_test
+    qsa_merge_daily_parity_daily
+    qsa_merge_daily_parity_default
+    qsa_parity
+    qsa_pattn_parity
+    qsa_scores_gfx1100_parity
+    qsa_scores_parity
+    qsa_select_bench
+    qsa_select_bench_fp32_tiled
+    qsa_select_long_parity
+    qsa_select_long_parity_n3
+    qsa_slots_parity
+    qsa_slots_parity_lanecell
+    qsa_topk_active_parity
+    qsa_topk_parity
+    qsa_topk_parity_reg_always
+    quantize_act_parity
+    resident_plan_parity
+    rope_parity
+    route_resident_parity
+    route_window_parity
+    router_top10_parity
+    s2_expert_grouped_parity
+    s2_gemv_parity
+    s2_gemv_q8_parity
+    s_gemv_parity
+    s_gemv_q8k_parity
+    sampler_parity
+    sampler_parity_old
+    sampler_parity_one_block
+    shared_expert_parity
+    spec_proposal_parity
+    spec_verify_parity
+    split_lend_complement_test
+    tq_pascal_bench
+    verify_batch_parity
+    verify_parity
+    vmm_test
+  )
+  if(_strata_rocm_lib_dir)
+    set(_strata_kernel_launching_registered "")
+    foreach(_strata_t IN LISTS _strata_kernel_launching_tests)
+      if(TEST ${_strata_t})
+        list(APPEND _strata_kernel_launching_registered ${_strata_t})
+      endif()
+    endforeach()
+    if(_strata_kernel_launching_registered)
+      set_tests_properties(${_strata_kernel_launching_registered} PROPERTIES
+        ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:${_strata_rocm_lib_dir}")
+      list(LENGTH _strata_kernel_launching_registered _strata_n)
+      message(STATUS "Strata: ${_strata_n} kernel-launching tests prepend ${_strata_rocm_lib_dir} to LD_LIBRARY_PATH")
+    endif()
+  else()
+    message(STATUS "Strata: no HIP package in this build - the kernel-launching tests get no loader "
+                   "environment (a CUDA build resolves its own runtime)")
+  endif()
+endif()
