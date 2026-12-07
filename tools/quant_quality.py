@@ -181,7 +181,10 @@ def cmd_run(a) -> int:
         p.wait(timeout=600)
     except subprocess.TimeoutExpired:
         p.kill()
+        p.wait()
     errf.close()
+    # same drain as the prompt path: the end-of-run summary rides stdout after QUIT
+    pathlib.Path(str(out) + ".summary.txt").write_text(p.stdout.read())
     err = pathlib.Path(str(out) + ".stderr.txt").read_text(errors="replace")
     cache = [l for l in err.splitlines() if "expert cache" in l][:3]
     pathlib.Path(str(out) + ".seg.json").write_text(json.dumps({"segments": segs, "config": a.config,
@@ -254,7 +257,11 @@ def cmd_prompt(a) -> int:
         p.wait(timeout=600)
     except subprocess.TimeoutExpired:
         p.kill()
+        p.wait()
     errf.close()
+    # the engine's end-of-run summary (window sizes, the per-T cost table) goes to stdout after
+    # QUIT (generate.cpp:26160-, on the serve path too) - drain the pipe or the lines are lost
+    pathlib.Path(out / "summary.txt").write_text(p.stdout.read())
     (out / "index.json").write_text(json.dumps({"requests": index, "args": args, "env": a.env or []}, indent=1))
     print(f"{len(index)} prompts")
     return 0
