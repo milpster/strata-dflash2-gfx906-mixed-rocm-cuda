@@ -344,3 +344,36 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   region is two conversations (one anchored, one below the gate by design),
   not comparable to the 12.08% baseline's traffic mix. The effect verdict
   needs a comparable-mix day; the parser is on disk for the next read.
+
+## 2026-12-07 (evening, cont.) - the oracle verdicts + what they changed
+
+- THE diag_boot --set-arg REVIEW (the W2 parity tuple's injection): APPROVED on
+  the commit itself (the append-only chain verified end-to-end by the oracle),
+  but it BLOCKED the W2 control arm as planned - the control leg with no env
+  keys would print no state hash at all, so the parity comparison would have
+  nothing to compare. FIXED in the W2 runbook: the treatment variable is the
+  anchor flag ONLY; the three measurement instruments (state hash, checkpoint
+  re-read, disk-best trace) run IDENTICALLY in both arms. The oracle's
+  residual-hazard list (eight items, the largest: the re-boot bypasses every
+  harness proof, so the manual post-boot checks are now written into the leg
+  protocol) landed as leg requirements.
+- THE W2 leg-2 vehicle, corrected and verified live: the benchmark driver
+  provably cannot send the faithful multi-turn request its leg needs (its own
+  template guard refuses it), so a small body builder was written; the live
+  server accepted the bare three-turn body (HTTP 200, real generation). The
+  leg-1 corpus is the proven pinned pp239k file (~81k tokens, ~5x over the
+  anchor gate).
+- THE "ISA DEFECT" REVIEW: CHANGES REQUIRED - the root-cause call stands
+  (device visibility, not the code-object ISA; the probe differential was
+  decisive), but two surgical defects in my registration fix are being fixed
+  now: it silently overrode one test's intentional CPU-only isolation, and its
+  default baked this box's two-GPU topology into every downstream build (the
+  fix: default empty, this box sets it explicitly). The oracle also recomputed
+  the P2b baseline claim - the "32.8% faster whole-round" was the decode
+  section only; the MoE/grouped section regressed 5.3%; all sections combined
+  11.4% (corrected above and in the record).
+- A CONSOLIDATED WINDOW-ORDER DOC now exists: one document carrying the full
+  leg order (stop-prod -> P3 chain-bench -> P8 legs + the P2b spine numbers ->
+  the W2 parity arms -> the restore through the named launcher), the open
+  conditions, and the decisions it feeds. The window opens when the two fixer
+  lanes and their oracle re-reviews clear.
