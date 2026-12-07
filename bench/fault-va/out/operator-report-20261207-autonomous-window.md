@@ -519,3 +519,22 @@ With B1+B2 APPROVED, the comparator done, and this verdict, ALL THREE GATES
 ARE CLEAR: the consolidated prod-down window is now opening per the
 window-order doc - the readiness manifest is the first command, then the
 legs in order, then prod restores through the anchor-armed launcher.
+## 2026-12-08 (afternoon) - THE WINDOW RAN: W2 FIRED END-TO-END, THE VERDICT IS IN, PROD RESTORED
+
+The consolidated window's machine legs are DONE. Everything below is journaled and pushed (commits ab2cb331fb, cb66892194, 442516da91, 6782925d69, b72e366a02 on fixer/castagna-p1-p5-20261202).
+
+**W2 route-C, both arms, valid legs.** Arm A (anchor ON) and arm B (control, anchor OFF) each ran boot 1 -> a 58k-token prefill leg -> stop -> boot 2 (conversation cache preserved) -> a restart leg that must MOUNT the parked conversation from disk. Both arms' restart legs hit the same checkpoint on disk and mounted the SAME 58,418 tokens - the gate the runbook demands fired in both windows, and the same-length rule (mounted L == re-read L) passed in both.
+
+**The verdict at the mount boundary (same 58,418 tokens, both arms).** The fields that hash the restored K/V state itself (pooled, kv, mtp, stale, pooled_full) are byte-identical across anchor ON/OFF. The fields that hash the anchor's own pair/bookkeeping (gdn, ple, tail, dead, ple_prev) differ - the anchor arm captured a restore pair at the checkpoint, the control arm parked "target-only" and found no pair. After generation, both arms' end states are byte-identical and BOTH arms' replies are byte-identical (same sha). Read plainly: the anchor does not change the mounted K/V state or the generated output; it only adds its own bookkeeping. Per the runbook's own rule ("divergence = a defect, escalated to the oracle before any default flip") the formal verdict line is divergent, so it went to the oracle: **the oracle review is in flight right now** (a second, independent on-box verification lane is re-checking the raw evidence at the same time). The disposition lands in the journal the moment it returns.
+
+**Two request-builder defects were found and fixed before the valid restart leg** (both in the leg's request builder - NOT engine defects; the first attempt was voided by them and its artifacts are preserved): the saved leg-1 reply was loaded as a record dict instead of its text, and the body omitted the benchmark driver's parity fields, which made the server render the prompt at the wrong thinking-effort level - the prompt then diverged from the parked conversation at token 9 and the disk lookup refused it. With both fixed, the engine's disk-restore mechanism was proven live exactly as designed.
+
+**The gdn_rec_head test's earlier failure is closed: environmental.** Re-run with prod down and RAM free: PASS (the loader guard + the test, exit 0). The 2026-12-07 failure was host-RAM malloc exhaustion, not a code defect; no change needed.
+
+**Prod is restored and verified.** The champion pair came back through the sanctioned launcher: engine 6e2b48f4, helper 9d16742d, the anchor env armed (STRATA_GEN_ANCHOR=1, min 16384 tokens), the supervisor pair attached, and real completions verified through the server. The stale swift15 launcher trap was respected (never fired).
+
+**Your decisions, now with the W2 evidence attached (none made by the agent):**
+- The 2*lent reserve default flip (conv_cache.hpp:135): still double-gated - the W2 K/V parity reads clean, the oracle disposition is pending, and the flip is yours regardless. The prod-shaped cost measurement stands: +4.24% slower prefill, identity exact.
+- P2b go/no-go: still blocked on your F5 re-plan (the pinned vehicle cannot produce the n4/n8 window numbers; salvage routes are journaled).
+- The remaining operator list is unchanged: the anchor-fix verdict, M3 K-window, P4 close, the libamdhip64.so.7 link-flag cure, promotions (none made), the pin-binary incident, oracle dispositions.
+
