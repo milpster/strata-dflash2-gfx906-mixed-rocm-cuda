@@ -1,5 +1,55 @@
 # Champion configuration
 
+## PROMOTED 2026-12-09 ~19:37Z (operator pre-decision 2026-12-09, "already mark lent1 for
+promotion to champion/prod"; executed on the PASS verification battery): the anchorfix-k1
+engine serves prod
+
+Engine **76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba**
+(`run/candidate-pin-20261209-anchorfix-k1/rpcw-hip/strata`; source: the helper-ipc-diet
+worktree @ **f237b1573d**, built `build-906-k1` with the canonical gfx906 configure +
+`-DSTRATA_COLD_FILL_LEND_K=1` — **one binary carrying both** the anchor-mount fix
+(`dd59c56630` the best() lookup over ckpt_prefixes + both fill sites, `d36df99886` the
+restore-side consumer, `5fe335ff68` the gated trace) and the k=1 cold-fill lend flip) +
+helper **9d16742d5f30e9c1…** (byte-identical copy; both shas in the pin's PIN-SHAS.txt) +
+config `prod-config-20261208-park-gain-60000-ram-2048-armed.json` (THREE diffs vs the
+2026-12-01 champion config: park-gain 4096→60000, conversation-ram-mib 512→2048, exe → the
+pin engine; its env block carries STRATA_GEN_ANCHOR=1 + STRATA_GEN_ANCHOR_MIN_TOKENS=16384).
+The window booted through the sha-guarded clone
+`launch-prod-anchorfix-k1-parkgain60k-ram2048-armed-20261209.sh`; at promotion the standing
+launcher's BIN/CONFIG defaults were repointed to this pin + config, so a bare boot lands on
+this tuple.
+
+**Verified.** Boot identity exact (engine /proc exe sha 76fdc2f4, the park-gain 60000 +
+ram-mib 2048 cmdline, the machine-facts ldd, the RAM-ceiling 2048 echo, the gen-anchor echo,
+the k=1 cold-fill arithmetic cap 14.86 == filled 14.86 GiB — impossible under the k=2
+reserve; the "2 x lent 29.78" boot-line label is stale text from the k commit, the arithmetic
+is the proof); real completions round-trip; the verification battery **5a-5f PASS**
+(`bench/fault-va/out/apply-window-20261209-battery/`: the 60k write gate live, every
+continuation mounts at a deep published pair — never the 16384 lattice floor — the switch
+case mounts at its own newest anchor 206315-of-206447, anchor-less restores keep the old
+rule, the all-or-nothing RAM ceiling holds, the RAM park proven `parked=1`); the fix's own
+oracle review **APPROVED** (the p≥n residual closed: the anchor mounts in both prompt
+shapes; no regression). k=1 speed carries on the frozen oracle-approved record (+2.5%
+prefill, +9/+11.4% TG, byte-identical temp-0 replies) — NOT re-measured this window per the
+plan.
+
+**Honest open items.** The from-RAM restore wall was not exercised this window (no
+RAM-parked conversation was evicted from the live KV pool; the old champion's 198.5 ms at
+6646 tokens stands on record); the 24.6k-token leg parked disk-only vs the plan's ≤~80k
+RAM expectation (a bytes-field discrepancy, ~124 vs ~15 KiB/token, flagged to the
+partial_ram_restore lane — the next work, parked plan
+`bench/fault-va/out/partial_ram_restore_for_conversation_cache-plan-20261208.md`).
+
+**Rollback** (one boot to the 2026-12-01 upstream-ports champion; ABSOLUTE paths required):
+
+```sh
+cd /mnt/srcds/Strata && ./stop-prod.sh
+STRATA_PROD_BIN=/mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports \
+STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261201-ports.json \
+STRATA_PROD_HELPER_FILL_MIB=7500 setsid nohup ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh >> logs/rollback-boot.log 2>&1 &
+```
+
+
 ## SUPERSESSION NOTE (2026-12-05, WS0 verification)
 
 The 2026-12-02 stage-3 PIPE promotion (`prod-config-champion-20261202-pipe.json`, exactly one env

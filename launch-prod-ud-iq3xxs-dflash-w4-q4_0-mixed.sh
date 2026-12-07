@@ -33,10 +33,18 @@ WORK=${STRATA_PROD_WORK:-"$ROOT/run/port0218-server"}   # 2026-11-23: the ported
 # -> 38 GiB pool + 4 GiB outside area, CUDA0 VRAM margin 256 (one +64 step after the
 # 40 GiB run exhausted the card at 7 MiB free), CUDA1 192, helper reserve 0 (the component
 # clamps it to 64), fill 7400 MiB, relief hot 2048 / arena cap 4096.
-BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261201-upstream-ports"}   # 2026-12-03 (operator order): the fault fix is now the DEFAULT. The Dec-1 upstream-ports champion engine 6e2b48f4 (source: poolfix champion 7f68dd9db7 - the staged-ring seam fixes + the two fault-fix gates) + helper 9d16742d; 0 XDMA faults over Dec 1-2 (~13.1 h + 69 min sustained, CHAMPION.md). Every promotion since Nov 24 lived only in STRATA_PROD_BIN env overrides, so the bare invocation on 2026-12-03 06:23 silently reverted prod to the Nov-24 pre-fix pin (port0218-nohuge, 15d330ea) and the fault storm returned (32 faults that day). Previous default: 2026-11-24 port0218-nohuge.
+# 2026-12-09 (operator pre-decision, executed on the PASS battery): the castagna
+# apply-window champion - anchorfix-k1 engine 76fdc2f4 (the anchor-mount fix +
+# STRATA_COLD_FILL_LEND_K=1, ONE binary) + helper 9d16742d; park-gain 60000 +
+# conversation-ram-mib 2048 + STRATA_GEN_ANCHOR=1 (config env block). Previous
+# default: the 2026-12-01 upstream-ports champion 6e2b48f4 (rollback: env triple,
+# absolute paths, see CHAMPION.md).
+BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261209-anchorfix-k1"}   # 2026-12-03 (operator order): the fault fix is now the DEFAULT. The Dec-1 upstream-ports champion engine 6e2b48f4 (source: poolfix champion 7f68dd9db7 - the staged-ring seam fixes + the two fault-fix gates) + helper 9d16742d; 0 XDMA faults over Dec 1-2 (~13.1 h + 69 min sustained, CHAMPION.md). Every promotion since Nov 24 lived only in STRATA_PROD_BIN env overrides, so the bare invocation on 2026-12-03 06:23 silently reverted prod to the Nov-24 pre-fix pin (port0218-nohuge, 15d330ea) and the fault storm returned (32 faults that day). Previous default: 2026-11-24 port0218-nohuge.
 export STRATA_RAM_BUDGET_MIB=${STRATA_RAM_BUDGET_MIB:-43008}
 PY="$ROOT/.venv/bin/python"
-CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-champion-20261201-ports.json"}   # 2026-12-03 (operator order): the Dec-1 champion config (e984da2a - the poolfix prod config with exe, trial_note and the reasoning settings changed; carries STRATA_POOL_NOHUGEPAGE=1 + HSA_USERPTR_FOR_PAGED_MEM=0 from the 2026-11-25 tuple). Previous default: prod-config-port0218-userptr0.json.
+# 2026-12-09: the promoted castagna window config (park-gain 60000, ram-mib 2048,
+# exe -> the pin engine, env STRATA_GEN_ANCHOR=1 + STRATA_GEN_ANCHOR_MIN_TOKENS=16384).
+CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-20261208-park-gain-60000-ram-2048-armed.json"}   # 2026-12-03 (operator order): the Dec-1 champion config (e984da2a - the poolfix prod config with exe, trial_note and the reasoning settings changed; carries STRATA_POOL_NOHUGEPAGE=1 + HSA_USERPTR_FOR_PAGED_MEM=0 from the 2026-11-25 tuple). Previous default: prod-config-port0218-userptr0.json.
 SOCKET="$ROOT/run/prod-iq3xxs-ud-mixed.sock"
 SOCKET2="$ROOT/run/prod-iq3xxs-ud-mixed2.sock"
 HELPER="$BIN/rpcw-cuda/strata-expert-helper"   # 2026-11-23: the port helper build (58c3ae02)
