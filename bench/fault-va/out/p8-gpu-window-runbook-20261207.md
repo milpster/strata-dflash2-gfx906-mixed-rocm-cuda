@@ -54,7 +54,11 @@ Leg P8-3 - the bench (read-variant comparison + the wave-size line):
 Leg P8-4 - the A/B legs (same-day, comparable only; the sha-guarded ledger arbitrates;
     the memory trail on every leg - max_rss_mib, min_avail_mib, max_swap_used_mib,
     per-card max_vram_mib):
-    arm A: the settled build, STRATA_HC_PERSIST=1, the armed boot via the launcher route;
+    arm A: the settled build, STRATA_HC_PERSIST=1, booted via the PROVEN TPS-LEG ROUTE
+    (pinned 2026-12-07 19:8x from the 2*lent leg's own run): the candidate-pin + own-boot
+    pattern - a fresh engine-pin dir (run/candidate-pin-<date>-<sha> class) holding the fresh
+    build 37963ec2d8584560, own boot (not the prod launcher), identity asserted from /proc,
+    ab9_driver protocol, response-sha exact match; arm B: the same boot with the knob unset;
     arm B: the same build, the knob unset. Same driver protocol as the 2*lent window
     (ab9_driver.py; killer legs embed run-unique prompts - tps is the comparable metric).
     MEASURE the commit-1 abort-check sync cost from leg P8-3's bench numbers: if the

@@ -32,7 +32,11 @@ w2-parity-window-runbook-20261207.md (the corrected control-arm shape + the H1-H
    fire).
 5. W2 ROUTE-C LEGS (the corrected shape): arm 1 = GEN_ANCHOR=1 + STATE_HASH=1 + CKPT_REREAD=1 +
    DISK_BEST_TRACE=1 + --set-arg=--adapt-swaps=0; arm 2 (control) = GEN_ANCHOR=0 + the SAME
-   three instruments + the SAME --set-arg. THE VERDICT LINE IS THE DISK RESTORE LINE (not the
+   three instruments + the SAME --set-arg. THE VEHICLES: leg 1 = ab9_driver --prompt-file
+   <pp239k corpus, sha 210b16b3...> --text-out <reply> (a single user message - correct for
+   leg 1); leg 2 (after the re-boot) = bench/fault-va/w2_leg2_body_20261207.py <corpus>
+   <leg-1 --text-out reply> | curl POST /v1/chat/completions -d @- (the FAITHFUL multi-turn
+   body - the driver cannot send it; verified live HTTP 200). THE VERDICT LINE IS THE DISK RESTORE LINE (not the
    RAM park); the same-L gate is explicit and manual; evidence segmented on "engine started:";
    the re-boot goes through port_ab_boot.sh --pair-child with the H1 MANUAL post-boot checks
    (the /proc environ keys + the /proc cmdline argv proof + the P_CONFIG sha). The W2 tps
