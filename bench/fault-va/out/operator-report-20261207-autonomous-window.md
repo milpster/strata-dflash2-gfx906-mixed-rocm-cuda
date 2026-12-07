@@ -94,6 +94,17 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
   window numbers, where a new one-boot "before" measurement now rides). P4's verdict is
   in your decisions below.
 
+## Two pre-existing defects found during the reviews (no action needed now; their fix lanes own them)
+- Setting STRATA_QIL=1 on this gfx906 build with 2-4 expert columns hits a "CUDA only" stub throw
+  today and it is swallowed as a verify-layer failure - the guard macro is scoped to one file
+  (dflash2.cpp) and never defined for the verify path. The queued MMVQ-IL port fixes the pairing
+  as part of its spec (it is a small compile-time guard, not a production hazard: the default is off).
+- A never-built real-CUDA configure directory (build-cuda-check) still has its dflash test targets
+  resolve the test-only CUDA stub instead of the real toolkit headers - the earlier fix covered the
+  HIP path only. Static finding, nothing built there, recorded as a follow-up note.
+- A third, already in your decisions: the two test binaries loading both libamdhip64 .so.6 and .so.7
+  (undefined behaviour; the link-flag cure is your call).
+
 ## A decision waiting for you: P4 as specced is EMPTY (the tile table is already ours)
 Parent-verified: mmq-config-gcn.cuh is NOT castagna's file - it is upstream llama.cpp
 (commit c8edceb06, #27841), already in our pinned ggml, and the host+device dispatch
