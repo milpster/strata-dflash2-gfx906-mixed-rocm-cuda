@@ -3308,9 +3308,9 @@ namespace hcp {
 template <typename T>
 __device__ __forceinline__ T shfl_xor_persist(T v, int mask) {
 #if defined(__HIPCC__)
-    return __shfl_xor(v, mask);
+    return __shfl_xor(v, mask, 32);   // width 32 explicit: a logical 32-lane half of a 64-lane wavefront (strata_hip.h:7-12)
 #else
-    return __shfl_xor_sync(0xffffffffu, v, mask);
+    return __shfl_xor_sync(0xffffffffu, v, mask, 32);
 #endif
 }
 // Measured on gfx1030 (bench/results/2026-10-12-hc-persist-gfx1030): the gain over the three-kernel read is (1) the down
@@ -3634,7 +3634,12 @@ void fused_gr_persist_init() {
     st.tried = true;
     cudaDeviceProp prop{};
     cudaGetDeviceProperties(&prop, dev);
-    if (prop.warpSize != 32) {
+    // The kernel body is written for 32-lane logical warps and the compat header enforces it on wave64
+    // (strata_hip.h:7-12: every shuffle defaults to width 32, so a CUDA warp is one 32-lane half of a wavefront).
+    // With T tokens each logical warp k = tid/32 is one token's phase A, so a 64-lane wave carries TWO tokens
+    // (one token per wave would make SL/4 = 64 and a different reduction tree - another summation order).
+    // CUDA always reports 32, so this gate never fires there: the CUDA path stays byte-identical by construction.
+    if (prop.warpSize != 32 && prop.warpSize != 64) {
         std::fprintf(stderr, "strata hc: CUDA%d: STRATA_HC_PERSIST=1 is off here: the kernel is written for 32-lane waves "
                              "(this card runs %d)\n", dev, prop.warpSize);
         return;
@@ -3777,11 +3782,47 @@ bool fused_gr_read_persist(const FusedGrArgs* a, int n_tok, void* stream) {
     for (int t = 0; t < n_tok; ++t)
         if (a[t].q8_mixed != nullptr) return false;                         // STRATA_QFUSE: the default read
     hcp::launch(a, n_tok, st, (cudaStream_t) stream, hcp::kTicksRun);
-    return true;
+    // F3: the kernel reports a barrier abort through bar[48] (a timeout: the 80 blocks were not all resident, or
+    // another block aborted) and then leaves the outputs only partially written.  Read the word back on the same
+    // stream, so the copy is ordered behind the launch, and report the abort to the caller, which then runs the
+    // default read.  The word is CLEARED when it fires: only persist_init did that before, so after one abort every
+    // later read aborted at its first barrier and still reported success - the verifier consumed partial output for
+    // the rest of the process.
+    unsigned abort_word = 0;
+    if (cudaMemcpyAsync(&abort_word, st.bar + 48, sizeof abort_word, cudaMemcpyDeviceToHost, (cudaStream_t) stream) != cudaSuccess) {
+        cudaGetLastError();   // the read's result cannot be trusted: let the caller fall back
+        return false;
+    }
+    if (cudaStreamSynchronize((cudaStream_t) stream) != cudaSuccess) {
+        cudaGetLastError();
+        return false;
+    }
+    const bool aborted = abort_word != 0u;
+    if (aborted) {
+        cudaMemsetAsync(st.bar + 48, 0, sizeof(unsigned), (cudaStream_t) stream);
+        cudaStreamSynchronize((cudaStream_t) stream);
+    }
+    return !aborted;
+}
+
+bool fused_gr_persist_force_abort() {
+    // Test only (hc_persist_parity --abort): pre-set the abort word so the abort path is driven deterministically.
+    // Every block's thread 0 sees bar[48] != 0 at the end of its first wait and leaves at that grid_sync, without
+    // depending on a timeout or on which block arrives last.
+    int dev = 0;
+    cudaGetDevice(&dev);
+    if (dev < 0 || dev >= 64) return false;
+    const hcp::DevState& st = hcp::g_dev[dev];
+    if (st.bar == nullptr || st.max_t <= 0) return false;   // the persistent read is not armed on this card
+    const unsigned one = 1u;
+    const bool set = cudaMemcpy(st.bar + 48, &one, sizeof one, cudaMemcpyHostToDevice) == cudaSuccess;
+    if (!set) cudaGetLastError();
+    return set;
 }
 #else
 void fused_gr_persist_init() {}
 bool fused_gr_read_persist(const FusedGrArgs*, int, void*) { return false; }
+bool fused_gr_persist_force_abort() { return false; }
 #endif
 
 }  // namespace strata::kernels

@@ -102,4 +102,9 @@ int fused_gr_variant();
 void fused_gr_persist_init();
 bool fused_gr_read_persist(const FusedGrArgs* a, int n_tok, void* stream);
 
+/// Test only (`hc_persist_parity --abort`): pre-set the kernel's abort word (bar[48]) so the next read aborts at its
+/// first grid barrier, deterministically and without a timeout.  Returns false when the persistent read is not armed
+/// on the current card.  The read itself clears the word when it honors it (fused_gr_read_persist returns false).
+bool fused_gr_persist_force_abort();
+
 }  // namespace strata::kernels
