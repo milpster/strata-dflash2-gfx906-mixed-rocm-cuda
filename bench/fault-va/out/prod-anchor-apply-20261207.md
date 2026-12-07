@@ -196,6 +196,14 @@ If a sub-16k request shows a decode collapse (the 80-111 → 29-44 signature), t
 low — raise `STRATA_GEN_ANCHOR_MIN_TOKENS` in the armed config and re-arm. That is a config edit, no
 rebuild.
 
+REGIME NOTE (2026-12-07, from the first measured AFTER-state): the 80-111 band is the
+2026-11-11 warm-TG retest regime (journal/serving-tg-reeval-split-retest-2026-11-11.md round 15),
+NOT this prod log's own band. On THIS log the pre-fix sub-16k decode band is 13.3-47.7 tok/s
+(median 34.2) - so the correct check is against the LOG'S OWN pre-fix band, and a bare 29-44
+range check would FALSE-POSITIVE on normal ~34 tok/s traffic (34 sits inside both bands). The
+first AFTER-state measured identical-to-baseline (median 34.2 both) - no regression - and the
+comparator to keep using is the same-file pre-fix band.
+
 ### 6.6 Rollback (one boot, no files to restore)
 
 ```sh
