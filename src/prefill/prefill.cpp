@@ -64,6 +64,7 @@
 #include "strata/prefill/routed_stream.hpp"
 #include "strata/core/peer_experts.hpp"
 #include "strata/core/remote_experts.hpp"   // M2: the prompt tier's proxy handle (set_prompt_helper)
+#include "strata/core/helper_prompt_gate.hpp"   // the prompt-tier refusal VERDICT (F1/F2/buffer-map), pure host logic
 #include "strata/core/expert_nibble.hpp"
 #include "strata/core/sm120_series.hpp"
 
@@ -2802,27 +2803,40 @@ bool Prefill::set_prompt_helper(core::RemoteExperts* helper, std::string& err) {
     Impl& m = *impl_;
     m.hp = nullptr;
     if (helper == nullptr) return true;   // the plain clear: nothing claimed, nothing changed
+    // THE VERDICT IS THE HEADER'S (include/strata/core/helper_prompt_gate.hpp, prompt_arm): one table of
+    // five arms, pinned by a CPU test, so what this function decides is the code the test runs.  This
+    // function only turns an arm into its stderr text / err string, unchanged from before.
+    //
     // Two DIFFERENT questions, and only one of them may decline softly.  `prompt_capable()` is the
     // hello's STATIC flag - "this binary advertised the prompt tier".  `prompt_usable()` is the
     // channel's state NOW: healthy_ AND not latched.  A helper that never advertised the tier (an R2
     // binary) is a decode-only helper whose experts ARE in the local arena, so the prompt path stays
     // exactly as it was - that is not a fallback, there is nothing to fall back FROM.
-    if (!helper->prompt_capable()) {
+    const bool capable = helper->prompt_capable();
+    const bool usable = capable && helper->prompt_usable();
+    const bool has_pool = cpu_pool_ != nullptr;
+    // The pinned buffer is asked for ONLY where the engine would claim through it: the first three arms
+    // are decided on flags alone, and mapping a buffer for a run that refuses is work with no reader.
+    // (Call order is therefore unchanged: capable -> usable -> pool -> buffer, exactly as before.)
+    const int rc = (capable && usable && has_pool) ? helper->prompt_buffer_ensure((int64_t) N)
+                                                   : core::expert_helper::kOk;
+    switch (strata::core::helper_prompt_gate::prompt_arm(capable, usable, has_pool, rc)) {
+    case strata::core::helper_prompt_gate::kNoticeDecodeOnly:
         std::fprintf(stderr, "strata: prefill helper: the helper never advertised prompt rows (decode-only); "
                              "the prompt path stays local\n");
         return true;
-    }
-    // Advertised, asked for by env, and NOT usable right now.  This is FATAL, and it is the branch the
-    // round-2 review caught: note_request_start() re-arms disabled_ but never healthy_, so after ONE
-    // prompt-channel failure healthy_ stays false for the rest of the process.  A soft decline here
-    // would set m.hp = nullptr, which makes hp_expected false and disarms the walk's own hard gate -
-    // every helper-held pair would then be served on the CPU for the life of the process, with the
-    // arena's copy of those pairs already dropped.  Exactly the silent fallback the ruling forbids.
-    if (!helper->prompt_usable()) {
+    case strata::core::helper_prompt_gate::kFatalUnusable:
+        // Advertised, asked for by env, and NOT usable right now.  This is FATAL, and it is the branch
+        // the round-2 review caught: note_request_start() re-arms disabled_ but never healthy_, so after
+        // ONE prompt-channel failure healthy_ stays false for the rest of the process.  A soft decline
+        // here would set m.hp = nullptr, which makes hp_expected false and disarms the walk's own hard
+        // gate - every helper-held pair would then be served on the CPU for the life of the process,
+        // with the arena's copy of those pairs already dropped.  Exactly the silent fallback the ruling
+        // forbids.  (The kErrTimeout producer of this state is the socket test's stalled-tier case,
+        // tests/core/expert_helper_socket_test.cpp:1779, the block :1764-1786.)
         err = "prefill helper: the helper advertised prompt rows but its channel is not usable; "
               "the helper is integral, so this run cannot continue";
         return false;
-    }
     // Round 3 (F2): a prompt-capable helper with NO CPU pool can never claim - the layer block's own
     // gate is `cpu_pool_ != nullptr && lay.native && ...` (prefill.cpp:5566), and the walk-entry freeze
     // uses the same predicate (:3740).  The run would therefore be "helper expected" while every layer
@@ -2843,22 +2857,22 @@ bool Prefill::set_prompt_helper(core::RemoteExperts* helper, std::string& err) {
     // Every caller that DOES reach here sets the pool first: the serve path's arm_prompt_helpers (its
     // head-alias re-arm keeps cpu_pool_ - an Impl-independent member - across Prefill::reset()), and the
     // CLI prompt path.
-    if (cpu_pool_ == nullptr) {
-        err = "prefill helper: the helper advertised prompt rows but this run has no CPU expert pool "
-              "(--no-pool); the prompt tier claims through the pool and can never serve a layer without "
-              "it, so the helper would idle while its pairs stream from the pack files.  Drop --no-pool "
-              "to use the helper's prompt tier";
+    case strata::core::helper_prompt_gate::kFatalNoPool:
+        err = "prefill helper: the helper advertised prompt rows but --no-pool leaves no CPU expert pool "
+              "to claim through; the helper is integral, so this run cannot continue.  Drop --no-pool to "
+              "use the helper's prompt tier";
         return false;
-    }
-    const int rc = helper->prompt_buffer_ensure((int64_t) N);
-    if (rc != core::expert_helper::kOk) {
+    case strata::core::helper_prompt_gate::kFatalBufferMap:
         // A prompt-capable helper is integral to this run: it was asked for by env and it advertised
         // the prompt tier, so a tier whose pinned buffer cannot be mapped is a HARD failure, never a
         // silent fall back to local compute.  The helper's experts are not in the local arena, so a
         // quiet decline here would serve rows from a source that does not hold them.
         err = "prefill helper: the tier's pinned buffer could not be mapped (" +
-              std::string(core::expert_helper::status_name(rc)) + ")";
+              std::string(core::expert_helper::status_name(rc)) +
+              "); the helper is integral, so this run cannot continue";
         return false;
+    case strata::core::helper_prompt_gate::kArm:
+        break;
     }
     m.hp = helper;
     return true;

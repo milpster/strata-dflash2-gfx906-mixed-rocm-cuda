@@ -22,7 +22,7 @@
 // WHY prompt_capable() IS NOT IN THIS PREDICATE.  It used to be, and that is what made the gate
 // capability-keyed: with the flag set and a live DECODE-ONLY helper the block was silently skipped and
 // NOTHING printed - the executable notice lives inside Prefill::set_prompt_helper
-// (src/prefill/prefill.cpp:2810-2813), which is UNREACHABLE from the gate because the gate never
+// (src/prefill/prefill.cpp:2825-2826), which is UNREACHABLE from the gate because the gate never
 // entered.  Dropping prompt_capable() ALONE would leave the gate flag-keyed: flag=1 + no socket would
 // enter, the notice would print "prefill helper: ... decode-only ... stays local" and the run would
 // continue - the inertness criterion and the byte-identical OFF-arm contract both broken.  So capability
@@ -54,6 +54,65 @@ inline bool gate_opens(const char* const env_value, const bool socket_given) {
 /// the test pins the acceptance criterion by name, not by the absence of a match.
 inline bool stays_inert(const char* const env_value, const bool socket_given) {
     return flag_requested(env_value) && !socket_given;
+}
+
+// ================= the refusal decision (F1/F2 + the buffer-map fatal) =================
+//
+// WHAT THIS IS.  Once the gate above has OPENED, the caller has a helper that advertised the prompt tier
+// and is about to make it the prompt claimant (Prefill::set_prompt_helper, src/prefill/prefill.cpp).
+// That function's whole job is this verdict: either claim the helper (kArm), print a notice and stay
+// local (kNoticeDecodeOnly), or REFUSE the run by name (the three kFatal* arms).  The decision lives
+// here - pure host inputs, no device, no links - so a CPU test can pin the table the engine runs; the
+// direct Prefill-level test cannot link without a GPU runtime (prefill.cpp and remote_experts.hpp pull
+// <cuda_runtime.h>).
+//
+// THE ORDER IS THE LAW.  Each arm is decided on its own input, in the order below, because the engine's
+// answers genuinely differ per shape:
+//   capable == false            -> kNoticeDecodeOnly   an R2/decode-only helper's experts ARE in the
+//                                  local arena: nothing to fall back FROM, so the prompt path stays
+//                                  local and the run continues (a NOTICE, never a refusal).
+//   usable  == false            -> kFatalUnusable      advertised the tier but the channel is not
+//                                  healthy/unlatched NOW.  A soft decline would set the handle null,
+//                                  which disarms the walk's own hard gate, and the helper-held pairs
+//                                  were already dropped from the arena: the silent CPU fallback the
+//                                  no-fallback law forbids.
+//   has_pool == false           -> kFatalNoPool        the prompt tier claims THROUGH the CPU expert
+//                                  pool (the layer block's gate is `cpu_pool_ != nullptr && lay.native`);
+//                                  without it every layer declines while the helper sits idle and its
+//                                  pairs stream back from the pack files for the life of the process.
+//   buffer_rc != kBufferOk      -> kFatalBufferMap     the helper's pinned prompt buffer could not be
+//                                  mapped.  The helper's experts are not in the local arena, so a quiet
+//                                  decline would serve rows from a source that does not hold them.
+//   otherwise                   -> kArm                 the helper claims the prompt tier.
+//
+// kArm is the "nothing to report" umbrella value the caller treats as the happy path; it is NOT a
+// refusal and never prints.
+enum PromptArm {
+    kArm,              // claim the helper; no message
+    kNoticeDecodeOnly, // notice: decode-only helper, the prompt path stays local; continue
+    kFatalUnusable,    // refuse: advertised the prompt tier but the channel is not usable
+    kFatalNoPool,      // refuse: advertised the prompt tier but this run has no CPU expert pool
+    kFatalBufferMap,   // refuse: the tier's pinned buffer could not be mapped
+};
+
+/// core::expert_helper::kOk (include/strata/core/expert_helper_protocol.hpp:419) - spelled here so this
+/// header stays dependency-free; the test pins the two together, so a protocol renumber cannot drift it.
+constexpr int kBufferOk = 0;
+
+/// The verdict.  `buffer_rc` is the value `RemoteExperts::prompt_buffer_ensure` returned (only read
+/// when the three earlier arms all pass, exactly as the engine evaluates it).
+inline PromptArm prompt_arm(const bool capable, const bool usable, const bool has_pool, const int buffer_rc) {
+    if (!capable) return kNoticeDecodeOnly;
+    if (!usable) return kFatalUnusable;
+    if (!has_pool) return kFatalNoPool;
+    if (buffer_rc != kBufferOk) return kFatalBufferMap;
+    return kArm;
+}
+
+/// The two ways a verdict can end the run, named so the caller's if/switch and the test agree on which
+/// arms are refusals (kArm and kNoticeDecodeOnly both continue).
+inline bool arm_is_fatal(const PromptArm arm) {
+    return arm == kFatalUnusable || arm == kFatalNoPool || arm == kFatalBufferMap;
 }
 
 }  // namespace strata::core::helper_prompt_gate
