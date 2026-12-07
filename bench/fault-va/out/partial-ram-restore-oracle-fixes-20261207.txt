@@ -94,3 +94,33 @@ park's split point is joined at :577 and only one staging copy can be pending at
 a test belongs with the step-7 wiring.  C3: the composite test proves the stage count/validation/device walk and the
 per-session writes, not session-to-image identity.  C4: the composite restores K/V prefixes only by design; the
 draft-ring-carrying non-head split is a step-7 decision.
+
+
+--- round-3 correction E1 (2026-12-08, fixer; compile + CPU tests only) ---
+  538a7ec687 test: every truth-table label survives -O3 (asm barrier; the E1 remedy)
+
+E1 report: the round-3 line "conv_cache_knobs_test: all checks passed (12 cache-gate checks now: 6 head, 6 B4)"
+was said to be unbacked - build-906/.../conv_cache_knobs_test.cpp.o was md5 c738a06a8c2902e59e4ac6205e725caf,
+byte-identical to build-ports (2026-12-01 00:18) and build-poolfix (2026-11-30 19:45), with neither label set.
+FINDING: the object was NOT stale.  mtime 2026-12-07 23:49:06 (and 2026-12-08 00:10:20 after rm+ninja), compiled
+from the worktree source (md5 1b04deae, 17186 B) by the exact ninja command.  The md5 equality is expected: every
+round-2/3 check is a compile-time TRUE (the expected truth-table outcome), and GCC 15's IPA constprop clone of
+check(ok=true) erases the check and its label at -O3, so the additions leave no code and no strings.  Proof: the
+pre-B4 revision (85256a4f2a^) and the round-3 source compile at -O3 to the same c738a06a (same basename); the
+round-3 source at -O0 contains "over the ceiling, nothing published: disk only, no RAM park (B4)".  noinline alone
+did not help (nm showed check(bool, char const*) [clone .constprop.0]).
+REMEDY (538a7ec687): check() reads the label through an asm barrier, so no IPA pass can drop it.
+  rm -f build-906/CMakeFiles/conv_cache_knobs_test.dir/tests/core/conv_cache_knobs_test.cpp.o build-906/conv_cache_knobs_test
+  ninja -C build-906 conv_cache_knobs_test && ./build-906/conv_cache_knobs_test
+REAL OUTPUT: conv_cache_knobs_test: all checks passed    (exit 0)
+New object d08c7c614caf160aa0721b0fd29c9ede (19312 B, 2026-12-08 00:12:04); 11 ceiling/head label strings in the
+object and in the binary (0ef8c4477597979c94ee55f9e3d85769), e.g. "no publication: the head path is refused, over
+the ceiling" and "over the ceiling, nothing published: disk only, no RAM park (B4)".
+CORRECTED round-3 line: the test carries 12 new cache-gate checks (6 head_park_legal, 6 over_ceiling_disk_only);
+the artifact evidence is the asm-barrier build above, not the pre-correction c738a06a object.
+
+Other round-3 artifacts are fresh (md5, mtime, literal/symbol):
+  conversation_snapshot_test.cpp.o 0e92e0d47038328ae9a52723d9440d58 2026-12-07 23:49:11 "B1 async coverage SKIPPED" present
+  strata/.../generate.cpp.o        44daef3f6dfac700ce84787efd05c7a5 2026-12-07 23:50:34 "skipped the RAM park" present
+  strata_engine/.../conversation_state.cpp.o 909ba9fba2196daa743685e53f123109 2026-12-07 23:49:11 T strata::core::conversation_checkpoint_async_on
+  (This correction supersedes the round-3 test-evidence sentence; no earlier text is edited.)
