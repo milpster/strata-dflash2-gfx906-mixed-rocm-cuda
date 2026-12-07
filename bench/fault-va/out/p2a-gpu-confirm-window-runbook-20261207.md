@@ -41,7 +41,9 @@ false-negative passes: that is the trap G4 exists to catch.)
   so any ctest invocation of a registered kernel-launching test runs the guard first and
   FAILS FAST if the resolution drifted. It also writes the G4 provenance record itself:
   <build>/gpu_test_loader_env_provenance.json (shell provenance, effective
-  LD_LIBRARY_PATH, hsa path+sha256) - attach that file to the window journal.
+  LD_LIBRARY_PATH, hsa path+sha256) - attach it for the LEGS' env only; it can NEVER
+  document arm 1 (the guard runs under ctest WITH the property applied - the oracle's
+  round-2 H2: citing it as fail-arm evidence is a category error).
 - ctest mmvq_multi_parity (+ the other kernel-launching tests under the new registration;
   305 tests total in build-906 now).
 - KNOWN EXCEPTIONS (do not misread as failures): fusions_parity + route_resident_parity
@@ -69,3 +71,39 @@ mode bits: 1 mmvf, 2 route, 3 mmvf+route, 8 the empty-node floor - all GPU-side,
   numbers (a speed claim is never reported apart from its memory cost).
 Both legs run BEFORE restore-prod, after the P2a legs. The pre-check needs no boot of its
 own - the build-906 bench binary runs against the already-confirmed env.
+
+## ORACLE ROUND 2 - APPROVED, WINDOW DISCIPLINE (12:6x; the implementation verdict; every point measured on disk, none blocking)
+The implementation is APPROVED - the ruling met on every load-bearing point (ENVIRONMENT_MODIFICATION
+additive at :3968-3969, 26 ENVIRONMENT carriers with 25 both - the 26th q2_bitplane_parity has zero ROCm
+DT_NEEDED and is correctly absent; configure-derived :3710-3727, no hardcoded machine paths; NO HSA_OVERRIDE
+anywhere; the pin f2d6d2369b held; commit hygiene clean - exactly CMakeLists.txt + the guard tool).
+THE WINDOW DISCIPLINE (the oracle's 7-point checklist - MANDATORY):
+1. stop-prod.sh first (the only legal kill path); re-assert build-906/strata = f2d6d2369b8fb983.
+2. THE THREE ARMS RUN AS DIRECT BINARY INVOCATIONS, NEVER THROUGH CTEST (H2+H3: the property
+   defeats the fail arm - prepend + .bashrc:160 path resolves hsa 6.1.0; the guard's ctest-time
+   provenance can never document arm 1). Per arm record: the launching command, the effective
+   LD_LIBRARY_PATH, the hsa path+SHA, the amdhip64 path. ARM 1 IS VALID ONLY IF IT SHOWS
+   hsa 1.21.0 sha 9b7286c03391f0be... (measured-true); arm 3's coherent premise is byte-confirmed
+   (hsa 240cb706... + amdhip64 b1b098b5... identical at 6.4.4 and 6.1.0).
+3. NEVER cite interactive_shell from the provenance (H4: os.isatty(0) under ctest is unreliable);
+   THE SHA IS THE GATE.
+4. Run the guard AS ITS OWN LEG before ctest (H5: FIXTURES_REQUIRED fires only under ctest):
+   python3 tools/check_gpu_test_loader_env.py build-906 --prefix /opt/rocm-6.1.0/lib
+5. NEW MEASURED LEG: ctest -R '^gdn_chunk_parity$' - journal pass/fail (H1: the ONLY way the
+   rocblas shadowing can regress a green test).
+6. JOURNAL H1 EXPLICITLY: the 3 libhipblas-linked tests (gdn_chunk_parity, gfx906_gdn_rec_head,
+   prefill_mmq_v31_test) resolve librocblas.so.4 from stock /opt/rocm-6.1.0/lib under the
+   property, NOT prod's xnack build - ctest is NOT prod-equivalent for those three. NOT a
+   confirm-set problem (mmvq_multi_parity + iq_multi_parity link ZERO rocblas - measured).
+   Stock 6.1.0 ships 71 gfx906-xnack-*.hsaco so it will likely work - UNMEASURED. If the
+   gdn_chunk_parity leg FAILS: the property needs a rocblas exemption - STOP and escalate.
+7. IN WRITING: fusions_parity + route_resident_parity NEVER enter a confirm set. THE .so.7
+   DEFECT SCOPE CORRECTED (the guard's own record): FOUR outside libs per binary (libamdhip64.so.7,
+   libcomgr.so.3, librocm_sysdeps_z.so.1, librocm_sysdeps_zstd.so.1 - all under /opt/rocm/lib); a
+   binary loading BOTH libamdhip64.so.6 and .so.7 is UNDEFINED BEHAVIOR, not cosmetic. FILE AS ITS
+   OWN DEFECT LANE (operator-gated, like the link-flag cure it belongs to).
+POST-WINDOW P2 FOLLOW-UPS (not blockers): file the dual-libamdhip64 defect; narrow the guard's
+KNOWN_OUTSIDE to the measured (lib, dir) pairs (a name-keyed entry swallows any NEW outside lib
+in those two tests); stop skipping tests whose binary is missing (:205-208); commit a fixture
+test for the guard itself (the two-direction demo is not repo-reproducible). The worktree's
+untracked junk (a--.d, Testing/, run/*, adapter_fixture_20261120.bin) stays OUT of every push.
