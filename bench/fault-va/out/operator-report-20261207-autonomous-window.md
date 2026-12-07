@@ -548,7 +548,7 @@ The five fields that did not match are explained and are NOT a defect: four are 
 What the window therefore did NOT measure: the live in-memory state right after a restore (the instrument itself prevents it). If you want a W2 that can be formally closed, it needs one extra fingerprint line after the install (or one arm pair without the re-read instrument) and both arms' restart leg as the first request after a cold boot - a small harness change, **your call**.
 
 The 2*lent default flip stays blocked on three independent grounds: the code's own "opt-in until the parity window passes" note, the unmeasured live state, and the measured +4.24% prefill cost. Nothing is broken; nothing was promoted; the anchor stays live and opt-in on prod exactly as you left it.
-## 2026-12-08 (afternoon, cont.) - the speed measurements you directed: armed and paused for your go
+## 2026-12-08 (afternoon) - the speed measurements armed (SUPERSEDED - the results landed the same evening, see the next section)
 
 You asked for speeds on three items - the 2*lent reserve, the P2b/F5 spec windows, and the P4 tiles. All three are now armed end-to-end, and every leg is PAUSED until you say go (you are using the computer; nothing boots or measures without your word).
 
@@ -561,3 +561,19 @@ Both variant binaries passed the canonical link checks; all six arms are prep-va
 **What each leg feeds:** the n4/n8 trace numbers decide the P2b port go/no-go (its gate was never measurable before); the lent pair decides the 2*lent default (currently blocked on the closed parity record + your call, with the +4.24% cross-day reference); the tile pair decides whether P4 closes as "no speed left" or a tile switch is worth it.
 
 **Quality gates restated:** every work item rides the oracle-approval loop (the harness review is in flight on the local model right now, per your cost directive), and no measurement fires before your explicit go.
+## 2026-12-08 (evening) - the speed measurements are IN: all three answers, one window
+
+The window ran your go: six legs, same day, same protocol (the oracle-approved runner, the 80k-token benchmark prompt, real 512-token generation, full memory trail on every leg, zero swap on every leg). One leg (spec 8) had to be measured twice - the engine died silently on the first try and the box was restarted; nothing from the dead run counts. Prod was restored through the armed launcher and verified with a real completion. The engine writes every decision in its own words; here are the results:
+
+**1. Widening the draft window from 4 to 8 (the P2b question): a clear loss.**
+At 80k tokens of context, width 4 generates 30.3 tokens/s (34.9 with a warm cache); width 8 generates 21.2 (24.2 warm) - about 30% slower. The reason is in the acceptance numbers: at width 4 the model accepts 58-69% of drafted tokens; at width 8 only 29-31%. The wider window drafts 2x more tokens per round and accepts fewer of them. Prefill speed is unchanged (507 vs 513 tokens/s). Your prod currently runs width 5 - untested today, but the direction of the curve says wider is worse on this engine.
+**Your decision input: keep the current width; do not widen.**
+
+**2. The 2*lent reserve (k=2 today) vs a 1*lent build: the smaller reserve is faster everywhere.**
+Same-source builds differing only by the reserve coefficient: the 1*lent build prefills 2.5% faster (537.2 vs 524.0 tokens/s) and generates 9-11% faster (35.2/38.1 vs 32.3/34.2 tokens/s). The replies are byte-identical and acceptance is identical - the coefficient only changes memory budgeting, never the computation. This confirms, same-build, the earlier +4.24% cross-day reference: the 2*lent reserve costs speed.
+**Your decision input: the 2*lent flip's speed case is now measured in its cleanest form. The parity record (closed, oracle-approved) proved the outputs identical; the speed cost is real. Whether the crash-survival headroom is worth ~9% generation speed is your call - that trade was the whole point of the reserve.**
+
+**3. The MMQ tile geometry (P4): nothing to gain, closed.**
+The J=32 tile variant is 1% slower at prefill and identical at generation, with byte-identical replies. The default geometry stays. P4 closes as "no speed left on this axis".
+
+**Where the numbers live:** every leg's record, log and trace is committed (bench/fault-va/out/speed-window-20261208/ - records, logs, spec traces with per-round window rows). The per-round width traces (181 rows at width 4, 167 at width 8) are the raw evidence behind the acceptance numbers, if you ever want the round-by-round picture. The oracle review of the whole window (the numbers, the two engine commits that built the variants, the disk-write investigation) is running on the local model now; the journal carries every step.
