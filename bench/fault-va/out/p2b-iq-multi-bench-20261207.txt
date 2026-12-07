@@ -1,0 +1,79 @@
+IQ2_XXS  type 16     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 3.13e-05)
+IQ2_XXS  type 16      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 3.53e-05)
+IQ2_XS   type 17     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 3.66e-05)
+IQ2_XS   type 17      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 3.56e-05)
+IQ3_XXS  type 18     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 9.59e-06)
+IQ3_XXS  type 18      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 9.44e-06)
+IQ4_NL   type 20     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 7.89e-08)
+IQ4_NL   type 20      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 7.65e-08)
+IQ3_S    type 21     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 6.84e-08)
+IQ3_S    type 21      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 5.04e-08)
+IQ2_S    type 22     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 3.21e-05)
+IQ2_S    type 22      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 5.66e-05)
+IQ4_XS   type 23     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 6.98e-08)
+IQ4_XS   type 23      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 1.63e-07)
+IQ1_M    type 29     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 6.77e-08)
+IQ1_M    type 29      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 6.65e-08)
+Q2_0     type 42     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 7.04e-08)
+Q2_0     type 42      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 8.68e-08)
+Q4_K     type 12     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 8.29e-08)
+Q4_K     type 12      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 1.31e-07)
+Q5_K     type 13     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 7.47e-08)
+Q5_K     type 13      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 9.11e-08)
+Q5_1     type  7     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 1.08e-07)
+Q5_1     type  7      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 6.34e-08)
+Q8_0     type  8     67 x  2560  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 8.92e-08)
+Q8_0     type  8      5 x  1024  iq_mmvq ncols 1..8, 11: bitwise equal to the old kernel (ref rel <= 2.79e-07)
+IQ2_XXS /IQ4_NL   2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ2_XXS /Q2_0     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ2_XXS /IQ4_XS   1024 x  512  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ2_XS  /IQ4_NL   2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ2_XS  /Q2_0     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ2_XS  /IQ4_XS   1024 x  512  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ3_XXS /IQ4_NL   2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ3_XXS /Q2_0     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ3_XXS /IQ4_XS   1024 x  512  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ3_S   /IQ4_NL   2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ3_S   /Q2_0     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ3_S   /IQstrata expdec: CUDA0 gate/up type 12 (n_embd 2560, n_ff 640) not covered: the default kernel runs
+strata expdec: CUDA0 down type 7 (n_embd 2560, n_ff 640) not covered: the default kernel runs
+strata expdec: CUDA0 down type 8 (n_embd 2560, n_ff 640) not covered: the default kernel runs
+strata expdec: CUDA0 gate/up type 13 (n_embd 2560, n_ff 640) not covered: the default kernel runs
+strata expdec: CUDA0 down type 13 (n_embd 2048, n_ff 512) not covered: the default kernel runs
+4_XS   1024 x  512  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ2_S   /IQ4_NL   2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ2_S   /Q2_0     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ2_S   /IQ4_XS   1024 x  512  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ4_XS  /IQ4_NL   2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ4_XS  /Q2_0     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ4_XS  /IQ4_XS   1024 x  512  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ1_M   /IQ4_NL   2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ1_M   /Q2_0     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+IQ1_M   /IQ4_XS   1024 x  512  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+Q2_0    /IQ4_NL   2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+Q2_0    /Q2_0     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+Q2_0    /IQ4_XS   1024 x  512  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+Q4_K    /Q5_1     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+Q4_K    /Q8_0     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+Q5_K    /Q5_1     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+Q5_K    /Q8_0     2560 x  640  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+Q4_K    /Q5_K     2048 x  512  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+Q5_K    /Q5_K     2048 x  512  native_expert_grouped, 9 groups, 35 entries: bitwise equal to the old kernels
+q8_1 finite (quantize_q8_1_rows): 237 finite blocks as before, 3 overflowed blocks clamped finite
+q8_1 finite (native_quantize_q8_1): 237 finite blocks as before, 3 overflowed blocks clamped finite
+q8_1 finite (native_swiglu_quantize_q8_1): 237 finite blocks as before, 3 overflowed blocks clamped finite
+
+--bench: microseconds per call, old (per-column decode) / new (decode once), idle GPU assumed
+IQ2_XXS  iq_mmvq 8192 x 2560:  1: 147.0/135.6  2: 174.2/154.6  3: 199.5/171.1  4: 232.4/247.2  5: 379.2/86.6  6: 229.3/98.9  7: 277.0/204.9  8: 320.0/206.2
+IQ2_XS   iq_mmvq 8192 x 2560:  1: 160.4/71.3  2: 158.4/164.4  3: 217.2/400.0  4: 189.1/68.1  5: 217.1/178.4  6: 268.1/184.1  7: 303.0/198.3  8: 348.2/214.9
+IQ3_XXS  iq_mmvq 8192 x 2560:  1: 153.7/128.7  2: 372.8/51.3  3: 129.8/63.6  4: 172.7/187.2  5: 240.7/188.0  6: 272.6/192.5  7: 306.6/197.1  8: 351.8/211.3
+IQ3_S    iq_mmvq 8192 x 2560:  1: 348.3/309.0  2: 240.2/53.2  3: 140.3/61.4  4: 208.7/175.3  5: 254.3/187.0  6: 297.9/187.6  7: 339.8/205.0  8: 379.8/215.0
+IQ2_S    iq_mmvq 8192 x 2560:  1: 338.9/45.8  2: 81.7/48.3  3: 118.7/57.4  4: 215.4/184.5  5: 230.2/181.8  6: 258.1/185.8  7: 281.4/199.5  8: 323.1/215.0
+IQ1_M    iq_mmvq 8192 x 2560:  1: 247.7/50.8  2: 55.3/40.4  3: 82.2/47.1  4: 109.1/128.5  5: 215.8/193.4  6: 214.9/188.3  7: 218.6/197.9  8: 245.9/211.0
+IQ2_XXS /Q2_0 grouped, 16 groups of m entries:  m=1: 211.3/192.3  m=2: 609.1/641.6  m=3: 564.0/620.2  m=4: 1499.2/1335.5  m=8: 1127.4/1275.2
+IQ2_XS  /Q2_0 grouped, 16 groups of m entries:  m=1: 223.6/538.1  m=2: 642.0/1482.8  m=3: 638.9/640.5  m=4: 596.1/646.0  m=8: 1272.4/1304.2
+IQ3_XXS /Q2_0 grouped, 16 groups of m entries:  m=1: 158.3/139.9  m=2: 505.9/492.2  m=3: 449.1/413.7  m=4: 273.2/259.5  m=8: 519.8/488.4
+IQ3_S   /Q2_0 grouped, 16 groups of m entries:  m=1: 162.1/147.4  m=2: 197.2/174.0  m=3: 271.5/238.5  m=4: 298.7/265.1  m=8: 534.7/503.8
+IQ2_S   /Q2_0 grouped, 16 groups of m entries:  m=1: 155.2/142.8  m=2: 190.2/167.1  m=3: 273.0/240.2  m=4: 285.6/252.0  m=8: 507.9/475.5
+IQ1_M   /Q2_0 grouped, 16 groups of m entries:  m=1: 201.9/172.6  m=2: 293.4/258.3  m=3: 396.8/364.9  m=4: 486.4/458.4  m=8: 879.0/851.3
+iq_multi_parity: 0 failures
