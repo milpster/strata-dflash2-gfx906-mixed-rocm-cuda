@@ -415,3 +415,32 @@ The window opens when the three remaining lanes clear: the diag_boot oracle
 re-review, the registration-fix (B1+B2) lane, and the family comparator riding
 prod. The order, gates and restore route stay exactly as the consolidated
 window-order document carries them.
+
+## 2026-12-08 (night, cont.) - what is in flight RIGHT NOW (replaces the old In-flight list)
+
+Three things are out, all host-notified; everything else is done and pushed:
+
+- THE B1+B2 REGISTRATION FIX LANDED and is parent-verified and pushed
+  (helper-ipc-diet at 00fb5e2b25): a test's own device visibility is never
+  overridden (the one test that sets CPU-only isolation keeps it - verified
+  line by line in the generated test file), the two-GPU default became
+  opt-in (this box's cache sets it; every downstream build is
+  byte-identical), and the guard now refuses any conflict before it can
+  ship. Its oracle re-review is out.
+- THE diag_boot HARDENING LANDED and is parent-verified (the value-check
+  holes closed and live-tested, the argv proof, the test coverage); its
+  one missing evidence artifact was the test suite's own fixture wipe -
+  recreated, verified 4/4, and now also tracked at a path the suite cannot
+  delete. Its oracle re-review is out.
+- THE FAMILY COMPARATOR still rides prod (the anchor fix's effect read at
+  family level). Prod stays up until it finishes.
+
+Also fully armed since the last section: the two P8 A/B boot configs (the
+knob is the ONLY difference between the arms), the F5 arm configs with
+their exact boot command simulated end-to-end, and the go/no-go readiness
+script the window opener runs first (21 artifacts + 3 digests + prod
+health; exits 0 only on all-green).
+
+The window opens the moment the two oracle verdicts return APPROVED and
+the comparator finishes - the order and every leg's exact shape are in the
+consolidated window-order document.
