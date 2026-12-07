@@ -31,11 +31,18 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
 - Steps 0/0b: PASSED - the 2*lent reserve live (cap 0, 0 refusals), the cap==0 clamp
   held (fill-nothing, not fill-until-refuse), both legs byte-identical output.
 - The tps leg: identity MATCH (ad834eb05... exact), speed -4.24% (above).
-- P2a parity legs: DEFERRED - a harness defect, NOT an engine defect: every
-  kernel-launching test binary fails at first launch ('Cannot find CO in the bundle for
-  ISA gfx906:sramecc+:xnack-') while the ENGINE from the same build runs fine; the only
-  green record of these harnesses was a different machine's CUDA build - they were never
-  proven on this box. Root-cause explorer in flight.
+- P2a parity legs: DEFERRED - a harness defect, NOT an engine defect, now ROOT-CAUSED
+  (explorer verdict parent-verified on every claim): the GPU test binaries are fine (their
+  code objects are byte-identical to the engine's) - ctest registers them with NO
+  ENVIRONMENT property, so they inherit the shell and load a MIXED runtime stack (ROCm
+  7.15's libhsa-runtime 1.21 under HIP 6.1's libamdhip64), which rejects the bare-gfx906
+  code objects at first kernel launch. This box already root-caused the same symptom
+  (docs/work/MIXED_P2_REFERENCE.md:216). There was never a green build-906 engine run to
+  explain - prod serves the 2026-12-01 pin (6e2b48f4), and the build-906 engine bytes
+  (31b40ec36e) DID serve cleanly under the canonical env in this window's boots. Fix brief
+  with candidates F1-F4 written (bench/fault-va/out/p2a-harness-env-fix-brief-20261207.md);
+  oracle round 1 in flight; the fixer is serialized behind the anchor fixer (same branch);
+  the 3-arm GPU env confirm + the P2a legs re-run in a parent-owned window after.
 - Prod: restored on the champion pair (engine 6e2b48f4 / helper 9d16742d), anchor env
   armed, verified serving with real completions.
 
@@ -50,8 +57,8 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
 - The anchor fixer lane: the best() trace (M1) + the diag_boot allowlist (M2) + the
   park->restore->park nested guard + the turn-boundary pair guard - the K-measurement
   vehicle; then oracle review.
-- The P2a harness-defect explorer (read-only): why the harness fatbin COs fail while the
-  engine's identical-format fatbin works.
+- The P2a harness-env fix: oracle round 1 (the fix spec), then the fixer lane; the GPU
+  3-arm confirm + the P2a legs re-run in a parent-owned window after.
 - The champion-log tuple extractor: the park->restore table for the app-side ticket.
 
 ## Queued behind those
