@@ -87,6 +87,10 @@ case "$cmd" in
   prep)
     mkdir -p "$BASE/bootcfg" "$BASE/run" "$BASE/logs" "$BASE/cache" "$RECORDS" "$WORK" "$(dirname "$CONVCACHE")"
     rm -rf "$CONVCACHE"   # oracle note: a re-fire must be COLD - the arm's conversation cache never survives a re-prep
+    # the pair-child boot requires $P_WORK/serve/server.py; bind the v0215 release
+    # serve tree exactly like the proven p8ab/w2 windows did (NOT the repo serve/ -
+    # its server.py sha differs from what the proven legs ran)
+    ln -sfn /mnt/srcds/Strata/v0215/serve "$WORK/serve"
     sha256sum -c "$PIN/SHA256SUMS" >/dev/null || { say "PIN DIGEST MISMATCH"; exit 2; }
     actual=$(sha256sum "$CORPUS" | awk '{print $1}')
     [ "$actual" = "$CORPUS_SHA" ] || { say "CORPUS SHA MISMATCH ($actual)"; exit 2; }
@@ -103,11 +107,17 @@ c["log"] = elog
 c["exe"] = engine   # the pair-child route boots P_ENGINE, but the config must not carry a stale cloned engine
 c["expert_helper_socket"] = sock
 c["expert_helper_socket2"] = sock2
+a = c["args"]
+# the engine reads the args entries - rewrite them too (a stale prod socket
+# in args is what killed the first spec4 boot)
+if "--expert-helper-socket" in a:
+    a[a.index("--expert-helper-socket") + 1] = sock
+if "--expert-helper-socket2" in a:
+    a[a.index("--expert-helper-socket2") + 1] = sock2
 e = c.setdefault("env", {})
 # the refuted quant_quality instruments do not ride the tps legs
 e.pop("STRATA_SPEC_COST", None); e.pop("STRATA_VERIFY_PROFILE", None)
 e["STRATA_SPEC_TRACE"] = tracefile if spec else ""   # the engine fopen()s it; the leg rotates it per request
-a = c["args"]
 if spec:
     a[a.index("--spec") + 1] = spec
     a[a.index("--spec-min-p") + 1] = "0"
