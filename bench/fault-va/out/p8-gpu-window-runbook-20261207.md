@@ -11,11 +11,18 @@
 4. A fresh worktree build at the settled branch; grep 'disk-best' >= 1 preserved.
 5. The classifier subagent is NOT riding prod (one local-backend subagent at a time);
    the window takes :8009 down - it needs a quiet lane.
-6. BLOCKED (2026-12-07 17:5x): the build-906 test-binary ISA defect - every build-906
-   test binary fails its FIRST kernel launch ("invalid device function"; the runtime
-   wants gfx906:sramecc+:xnack-, the fatbins embed plain gfx906). hc_persist_parity
-   itself failed at first launch in the P2a window. Root-cause lane in flight; this
-   window opens only after that defect is fixed and leg P8-0 passes.
+6. RESOLVED (2026-12-07 08:3x, was BLOCKED 17:5x): the "ISA defect" was ROOT-CAUSED AS
+   DEVICE VISIBILITY, not an ISA/CO defect - with no visibility filter the HIP runtime
+   enumerates every KFD node (incl. the renoir iGPU) and the first kernel launch fails
+   ("invalid device function"); plain-gfx906 COs are spec-compatible with the suffixed
+   agent name (a build-906 engine launched kernels while printing it - W2on log). FIXED in
+   the test registration (commit d8c4832ef8, helper-ipc-diet: HIP_VISIBLE_DEVICES=set:0,1
+   + CUDA_VISIBLE_DEVICES=set:0,1 on the 167 kernel-launching tests; probed live P1-P4:
+   canonical + visibility -> PASS, minus visibility -> the exact failure). The P2a
+   deferred legs ran green under the fix (mmvq_multi_parity PASS via ctest;
+   iq_multi_parity --bench PASS 0 failures) and leg P8-0 PASSED (with P8-1, P8-2 and the
+   N1 check - all green, journaled 83f45ea606). The remaining legs P8-3/4/5 are ready to
+   fire in the prod-down window.
 
 ## The stop (on-disk scripts only - never inline pattern-kills)
 - TERM the pair supervisor via its state file FIRST (run/prod-swift15-f16kv-mixed-
