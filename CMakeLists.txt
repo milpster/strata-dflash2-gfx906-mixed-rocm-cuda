@@ -240,6 +240,14 @@ endif()
 
 if(STRATA_BUILD_CONVERSATION_TESTS)
   enable_testing()
+  # These targets are CPU-only (no GPU runtime linked) but the source they compile is not: src/core/conversation_copy.hpp
+  # includes <cuda_runtime.h> unconditionally (7799b8cd39, 2026-10-09) and src/core/conversation_file.cpp calls the
+  # runtime directly at ~25 sites (:1770-1944, odr-using conversation_detail::thread_copy_handles() at :1893; 2998f9be26,
+  # 2026-11-28 - the CPU-path onset).  Without a toolkit the configure still succeeds and the compile of
+  # conversation_file.cpp.o fails on an unknown <cuda_runtime.h>.  The test-only shim tests/core/cuda_runtime.h (the
+  # dflash lane's, see the native_mlock_test note below) carries the declarations these TUs parse; it goes on the
+  # include path of these five targets ONLY and BEFORE include.  Never globally: on a GPU build the shim would shadow
+  # the hip_compat headers through the -I/-isystem precedence the shim's own header documents.  build-906 is untouched.
   # conversation_file.cpp streams with a reader thread (RegionStream's read-ahead); link it where the platform
   # needs an explicit one (older libcs keep std::thread in libpthread)
   find_package(Threads QUIET)
@@ -253,14 +261,14 @@ if(STRATA_BUILD_CONVERSATION_TESTS)
   target_include_directories(conversation_memory_test PRIVATE include)
   add_test(NAME conversation_memory_test COMMAND conversation_memory_test)
   add_executable(conversation_file_test src/core/conversation_file_test.cpp src/core/conversation_file.cpp)
-  target_include_directories(conversation_file_test PRIVATE include)
+  target_include_directories(conversation_file_test BEFORE PRIVATE tests/core include)
   if(Threads_FOUND)
     target_link_libraries(conversation_file_test PRIVATE Threads::Threads)
   endif()
   add_test(NAME conversation_file_test COMMAND conversation_file_test)
   # format v2: split-aware streaming with its own fixtures, so the golden v1 test above stays byte-identical
   add_executable(conversation_file_v2_test src/core/conversation_file_v2_test.cpp src/core/conversation_file.cpp)
-  target_include_directories(conversation_file_v2_test PRIVATE include)
+  target_include_directories(conversation_file_v2_test BEFORE PRIVATE tests/core include)
   if(Threads_FOUND)
     target_link_libraries(conversation_file_v2_test PRIVATE Threads::Threads)
   endif()
@@ -268,13 +276,13 @@ if(STRATA_BUILD_CONVERSATION_TESTS)
   # the caller-side streaming layer of v2: the region list, the sources and the sink dispatcher
   add_executable(conversation_stream_state_test src/core/conversation_stream_state_test.cpp
                src/core/conversation_stream_state.cpp src/core/conversation_file.cpp)
-  target_include_directories(conversation_stream_state_test PRIVATE include)
+  target_include_directories(conversation_stream_state_test BEFORE PRIVATE tests/core include)
   if(Threads_FOUND)
     target_link_libraries(conversation_stream_state_test PRIVATE Threads::Threads)
   endif()
   add_test(NAME conversation_stream_state_test COMMAND conversation_stream_state_test)
   add_executable(session_save_reclaim_test src/core/session_save_reclaim_test.cpp src/core/conversation_file.cpp)
-  target_include_directories(session_save_reclaim_test PRIVATE include)
+  target_include_directories(session_save_reclaim_test BEFORE PRIVATE tests/core include)
   if(Threads_FOUND)
     target_link_libraries(session_save_reclaim_test PRIVATE Threads::Threads)
   endif()
@@ -290,7 +298,7 @@ if(STRATA_BUILD_CONVERSATION_TESTS)
   # restart inventory - on real files in a temporary folder, with injected IO faults.
   add_executable(conversation_disk_cache_test tests/core/conversation_disk_cache_test.cpp
                src/core/conversation_disk_cache.cpp src/core/conversation_file.cpp)
-  target_include_directories(conversation_disk_cache_test PRIVATE include)
+  target_include_directories(conversation_disk_cache_test BEFORE PRIVATE tests/core include)
   if(Threads_FOUND)
     target_link_libraries(conversation_disk_cache_test PRIVATE Threads::Threads)
   endif()
