@@ -9,12 +9,12 @@ carries STATE_HASH.
 ## Route (the journal's own ruling: C is the only route that works today)
 - NOT route A/B (a new window id or WINDOW_ENV re-pinning moves the frozen W2 manifest
   pins - completed evidence - and port_ab_boot_plan.py refuses).
-- ROUTE C: the diagnostic boot, diag_boot.sh --set-env STRATA_GEN_ANCHOR=1
-  (already allowlisted at :124, shapes 0|1 only), plus the two keys that are NOT yet in
-  SETENV_ALLOWED: STRATA_CKPT_REREAD and STRATA_STATE_HASH. Each allowlist key is a
-  harness-owner decision - the fixer lane (M2) adds STRATA_DISK_BEST_TRACE with the same
-  pattern; the two parity keys go in the SAME lane style (or the parent, with the oracle's
-  sign-off) before any W2 boot.
+- ROUTE C: the diagnostic boot, diag_boot.sh --set-env. ALL FOUR keys are now LANDED
+  (2026-12-07): STRATA_GEN_ANCHOR (0|1, atoi-truthy), STRATA_DISK_BEST_TRACE (0|1,
+  atoi-truthy, 05:4x), STRATA_STATE_HASH and STRATA_CKPT_REREAD (07:2x - PRESENCE-parsed in
+  the engine: getenv(...) != nullptr at generate.cpp :23226/:19857, so any set value
+  including 0 ARMS them; the arm accepts ONLY 1, the control leg is to NOT set them).
+  Route C is FULLY ARMED - no harness work remains before a W2 boot.
 - Boot shape: the proven diag_boot pair-boot (champion-helper pin class), port 8009,
   trial sockets; the parity leg = a prompt leg long enough for a gen-end anchor
   (>=16384 + generation), then a RESTART-style restore (a second request after the park,
