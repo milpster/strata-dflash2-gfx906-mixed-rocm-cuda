@@ -638,3 +638,33 @@ The payoff at your decided 2048 MiB:
 Two honest caveats. First, 2048 is the whole tier's ceiling, so interleaved conversations divide it: parent + one subagent means a realistic ~1 GiB head (~36% of that outlier's restore); four resident conversations quarter it (~18%). A 228,966-token park is on the record, so conversations past ~80k are routine - the broader value is the wall stops being "conversation size decides everything." Second, one open measurement gates the biggest share of the win: the observed wall is disk read + checksum (~110 MiB/s), not the copy into VRAM. The disk read is two passes (checksum pass, then transfer pass): skipping the below-head bytes in the transfer pass is contract-free, but skipping them in the checksum pass - where the disk time lives if it dominates - breaks the file's global payload hash and needs a real contract decision (a "verified extent" or per-range checksums); the plan measures the pass split BEFORE choosing (a gate step, not an assumption).
 
 Status: the brief's oracle review is in flight; the implementation stays parked until the castagna plan completes, per your sequencing. After castagna: the fixer implements the 10-step plan in the same worktree, then a later apply window measures the real walls.
+## 2026-12-09 (evening) - THE BATTERY PASSED, THE PRE-MARKED PROMOTION IS EXECUTED
+
+Your 2026-12-09 pre-decision ("already mark lent1 for promotion to champion/prod") fired exactly as pre-decided: the apply-window verification battery finished, every behavioral gate passed, and the lent1 tuple is now the champion, serving prod at this moment.
+
+The battery (bench/fault-va/out/apply-window-20261209-battery/, ~22 min, three legs: A ~145k/206k tokens, B 24.6k, C 2.4k):
+
+| Gate | Question | Verdict | Decisive evidence |
+|---|---|---|---|
+| 5a | the 60k park-gain write gate is live | PASS | skips "advanced 25/52/30/35/36 of 60000"; park1 145462 -> park2 206447 (60985 advance); zero boundary writes |
+| 5b | continuations mount at deep published pairs | PASS | mounts at 145330/145857/24534-of-24667, never the 16384 lattice floor |
+| 5c | displaced long conversation restores from disk at its own anchor | PASS | A4 restored 206315 tokens from disk in 27998.6 ms, mounting at its own newest pair |
+| 5d | anchor-less restores keep the old rule | PASS | C restored at full pair 2368 |
+| 5e | RAM ceiling + RAM park hold | PASS | 2048 MiB ceiling holds; RAM park proven ("parked 2536 tokens in 208.1 ms; parked=1") |
+| 5f | identity/k=1 live | PASS (pre-verified) | engine sha 76fdc2f4, park-gain 60000 + ram-mib 2048 cmdline, cold-fill arithmetic cap 14.86 == filled 14.86 GiB |
+
+The fix's own oracle review returned APPROVED in parallel (the p>=n residual closed: the anchor mounts in both prompt shapes; no regression).
+
+The promotion (commit 8ecde5d9 + the comment trim ad12260, both pushed):
+- Engine 76fdc2f4 (ONE binary: the anchor-mount fix + STRATA_COLD_FILL_LEND_K=1), pin run/candidate-pin-20261209-anchorfix-k1; helper 9d16742d (byte-identical copy).
+- Config prod-config-20261208-park-gain-60000-ram-2048-armed.json: park-gain 4096->60000, conversation-ram-mib 512->2048, exe -> the pin engine; env STRATA_GEN_ANCHOR=1 + MIN_TOKENS 16384.
+- CHAMPION.md new top section + CHAMPION.json repointed; the standing launcher's BIN/CONFIG defaults repointed (the 2026-12-03 lesson applied: bare boots must land on the promotion, not silently revert).
+- The live pair was NOT restarted (it already serves the promoted tuple through the sha-guarded armed launcher; identity verified at boot).
+- Rollback, one boot to the 2026-12-01 ports champion: stop-prod.sh then the env triple (absolute paths) - recorded verbatim in CHAMPION.md.
+- k=1's speed carries on the frozen oracle-approved record (+2.5% prefill, +9/+11.4% TG, byte-identical temp-0 replies); not re-measured this window, per the plan.
+
+Two honest measurement gaps, both flagged to the partial_ram_restore lane (the next work), neither a failure:
+1. The from-RAM restore wall was not exercised this window (no RAM-parked conversation got evicted from the live KV pool; the old champion's 198.5 ms at 6646 tokens stands on record).
+2. The 24.6k-token leg parked disk-only, vs the plan's <=~80k-to-RAM expectation - the bytes field implies ~124 KiB/token vs the old champion's ~15 KiB/token (discrepancy unresolved; the parked plan measures it).
+
+A post-promotion soak is riding prod now (swift-1.5, the only model allowed there), verifying sustained serving on the promoted tuple; its report lands when it finishes.
