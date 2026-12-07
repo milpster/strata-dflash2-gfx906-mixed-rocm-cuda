@@ -46,3 +46,16 @@ false-negative passes: that is the trap G4 exists to catch.)
   /proc/<pid>/exe; anchor env live; one real completion probe).
 - Journal: per arm - shell provenance, the resolved shas, exit status; per leg - the
   command + status; the P2b-gating numbers; push.
+
+## P3 pre-check legs (added 09:2x - the oracle round-1 gate; ride THIS window, no extra down-period)
+The P3 fused-router lane does not open until these are recorded (router_chain_bench's
+mode bits: 1 mmvf, 2 route, 3 mmvf+route, 8 the empty-node floor - all GPU-side, minutes):
+- leg P3-A: router_chain_bench mode 1, mode 2, mode 3, mode 8 (one invocation, all four
+  numbers, us/layer recorded).
+- leg P3-B: the bracket = (mode3 - mode1 - mode2) vs the mode-8 floor. If the bracket is
+  AT the floor, P3 is REFUTED (the +1.0% gate is arithmetically unreachable: the ceiling
+  is +0.25-0.5% at the 39.8 ms token time) - journal the refutation and close the item.
+- leg P3-C (only if the bracket is above the floor): record the memory trail with the
+  numbers (a speed claim is never reported apart from its memory cost).
+Both legs run BEFORE restore-prod, after the P2a legs. The pre-check needs no boot of its
+own - the build-906 bench binary runs against the already-confirmed env.
