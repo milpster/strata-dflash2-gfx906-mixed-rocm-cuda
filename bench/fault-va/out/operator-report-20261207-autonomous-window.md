@@ -120,8 +120,18 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   P4 decision above - the tile table is already upstream ours).
 
 ## In flight (host-notified)
-- The P2a harness-env fixer (the ENVIRONMENT_MODIFICATION registration + the fail-fast
-  ldd fixture; the engine binary pinned at f2d6d2369b).
+- The P2a harness-env fixer LANDED and is parent-verified (2 commits pushed on
+  helper-ipc-diet): every kernel-launching GPU test now registers the loader env of the
+  ROCm the build actually linked (166 tests, none missing; additive - no existing test
+  env was replaced), plus a fail-fast ctest guard that records shell provenance every
+  run. The engine binary did not move (a test-property change needs no relink). A NEW
+  small decision for you, found by the fixer and verified by me: two test binaries
+  (fusions_parity, route_resident_parity) link BOTH the 6.1.0 amdhip64 AND a stray
+  distro libamdhip64.so.7 - a pre-existing link-flag issue from 2026-12-06, neither in
+  the P2a confirm set; the cure is a link-flag change (your call; harmless to defer -
+  the guard documents them as loud exceptions rather than silently waving them through).
+- The conv-copy CPU-guard fixer is now running (the C4 test-only shim; zero engine
+  delta by construction), and the P2a implementation's oracle review is in flight.
 - The ORDER-2 evidence arc LANDED. P3's oracle round 1 returned CHANGES and the ruling
   is applied: PATH B primary (our own kernel's written-down normalisation order is the
   contract), the measured path corrected to the spec-5 verify window, and a FREE
