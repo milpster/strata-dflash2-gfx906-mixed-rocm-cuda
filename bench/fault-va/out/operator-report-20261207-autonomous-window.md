@@ -377,3 +377,39 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   the W2 parity arms -> the restore through the named launcher), the open
   conditions, and the decisions it feeds. The window opens when the two fixer
   lanes and their oracle re-reviews clear.
+
+## 2026-12-07 (night) - window readiness: everything armed, three lanes still out
+
+The window-prep is now complete in the fullest sense. Nothing in the window plan
+is left vague: every leg's input, command, vehicle, interface, boot artifact and
+digest is pinned and verified before the window opens.
+
+- A one-pass READINESS MANIFEST ran green: 18 of 18 artifacts present, all three
+  digest gates matched (engine 37963ec2, helper 9d16742d, corpus 210b16b3), prod
+  healthy throughout. Any future run re-checks the same list in one pass.
+- The P2b DECISION LEG (F5, the S0-spine numbers) is fully armed: the acceptance
+  set is the committed quality-gate set (5 segments x 4 prompt lengths = 20
+  prompts, pre-tokenized, no tokenizer dependency at window time); the firing
+  route is the proven campaign route (its own engine session, the 20 prompts as
+  raw-id lines, the per-window-width cost readout printed at session end); and
+  the three arm configs (window 1, 4, 8) are authored, validated and committed -
+  derived from the live champion tuple, one flag pair each, binaries pointed at
+  the digest-frozen pin copy so the in-flight registration fix cannot move them.
+- THE P8 A/B BOOT PIN was created and digest-verified ahead of the window (the
+  fresh build plus the champion helper, the proven pin-dir structure) - the
+  window opener skips creation and only re-verifies the digests.
+- THE diag_boot HARDENING LANE came back and passed parent verification (both
+  commits in exact scope; the 52/2 selftest with both failures proven
+  pre-existing; the value-check holes closed and live-tested). Its one missing
+  evidence artifact was the test suite's own doing: the suite wipes its fixture
+  root on every run, which had deleted the artifact after it was produced. It
+  was recreated, passes 4/4, and now also lives at a tracked path the suite
+  cannot wipe. Its oracle re-review is in flight.
+- One self-correction: an earlier note called the F5 boots "non-serving". They
+  are serve-mode sessions that speak stdin only and bind no port. The rule that
+  the engine serves on 8009 is not implicated.
+
+The window opens when the three remaining lanes clear: the diag_boot oracle
+re-review, the registration-fix (B1+B2) lane, and the family comparator riding
+prod. The order, gates and restore route stay exactly as the consolidated
+window-order document carries them.
