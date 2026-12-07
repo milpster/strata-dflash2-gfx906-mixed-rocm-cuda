@@ -1,0 +1,29 @@
+SOAK NOTES - anchorfix-k1 castagna champion - 2026-12-09
+subagent: POST-PROMOTION SOAK rider, read-only toward prod
+engine pid 276221, pin run/candidate-pin-20261209-anchorfix-k1, sha 76fdc2f4
+prod: http://127.0.0.1:8009 model swift-1.5-ud-iq3xxs-managed no api key
+
+IDENTITY CHECK
+health 200: status ok, model swift-1.5-ud-iq3xxs-managed, api_key false, loaded true, max_context 262144
+identity completion: 204 prompt tok, 64 completion tok, finish=length, 14075 ms, content coherent
+
+elog baseline size at soak start: 15444443 bytes (/mnt/srcds/Strata/logs/engine-prod-champion-20261129.log)
+BATCH 1
+A1: 18242ms status=200 pt=152 ct=192 cached=0 finish=length
+B1: 14042ms status=200 pt=105 ct=192 cached=0 finish=length
+F1: 14524ms status=200 pt=94 ct=244 cached=0 finish=stop
+BATCH 2
+A2: 19062ms status=200 pt=378 ct=192 cached=0 finish=length
+B2: 16187ms status=200 pt=280 ct=192 cached=0 finish=length
+F2: 16214ms status=200 pt=152 ct=256 cached=0 finish=length
+BATCH 3
+A3: 22357ms status=200 pt=632 ct=192 cached=0 finish=length
+B3: 18179ms status=200 pt=486 ct=192 cached=0 finish=length
+F3: 16639ms status=200 pt=167 ct=256 cached=0 finish=length
+BATCH 4
+A4: 21701ms status=200 pt=863 ct=192 cached=0 finish=length
+B4: 18746ms status=200 pt=669 ct=192 cached=0 finish=length
+F4: 12705ms status=200 pt=76 ct=192 cached=0 finish=length
+BATCH 5
+A5: 22209ms status=200 pt=1030 ct=192 cached=0 finish=length
+B5: 19556ms status=200 pt=825 ct=192 cached=0 finish=length
