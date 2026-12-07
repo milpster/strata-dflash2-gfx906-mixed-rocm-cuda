@@ -3976,10 +3976,26 @@ if(STRATA_BUILD_TESTS AND (STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP OR STRATA_HIP
       endif()
     endforeach()
     if(_strata_kernel_launching_registered)
+      # 2026-12-07: device visibility, the second registration gap (probed live, P1-P4):
+      # with no filter the HIP runtime enumerates every KFD node - this box includes the
+      # renoir iGPU - and the first kernel launch fails with "invalid device function"
+      # even under the canonical loader env (probes: canonical + HIP_VISIBLE_DEVICES=0,1
+      # -> mmvq_multi_parity PASS 258,048 outputs 0 differ + hc_persist_parity PASS; minus
+      # the visibility vars -> the exact failure; HSA_OVERRIDE_GFX_VERSION not required).
+      # The engine never hit this: every boot carries --gpu 0,1 + CUDA_VISIBLE_DEVICES=0,1.
+      # Overridable for other boxes; empty = no restriction.
+      set(STRATA_GPU_TEST_VISIBLE_DEVICES "0,1" CACHE STRING
+          "HIP_VISIBLE_DEVICES/CUDA_VISIBLE_DEVICES for the registered GPU tests (empty = no restriction)")
+      set(_strata_env_mods "LD_LIBRARY_PATH=path_list_prepend:${_strata_rocm_lib_dir}")
+      if(NOT STRATA_GPU_TEST_VISIBLE_DEVICES STREQUAL "")
+        list(APPEND _strata_env_mods
+             "HIP_VISIBLE_DEVICES=set:${STRATA_GPU_TEST_VISIBLE_DEVICES}"
+             "CUDA_VISIBLE_DEVICES=set:${STRATA_GPU_TEST_VISIBLE_DEVICES}")
+      endif()
       set_tests_properties(${_strata_kernel_launching_registered} PROPERTIES
-        ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:${_strata_rocm_lib_dir}")
+        ENVIRONMENT_MODIFICATION "${_strata_env_mods}")
       list(LENGTH _strata_kernel_launching_registered _strata_n)
-      message(STATUS "Strata: ${_strata_n} kernel-launching tests prepend ${_strata_rocm_lib_dir} to LD_LIBRARY_PATH")
+      message(STATUS "Strata: ${_strata_n} kernel-launching tests prepend ${_strata_rocm_lib_dir} to LD_LIBRARY_PATH and set device visibility to ${STRATA_GPU_TEST_VISIBLE_DEVICES}")
 
       # The fail-fast half (P2a F4): a CPU-only guard that runs BEFORE the GPU tests as a ctest
       # fixture and refuses when a kernel-launching test is missing the property, or when a binary
