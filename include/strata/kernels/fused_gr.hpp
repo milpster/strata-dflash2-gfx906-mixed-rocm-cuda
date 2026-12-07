@@ -107,4 +107,17 @@ bool fused_gr_read_persist(const FusedGrArgs* a, int n_tok, void* stream);
 /// on the current card.  The read itself clears the word when it honors it (fused_gr_read_persist returns false).
 bool fused_gr_persist_force_abort();
 
+/// Test only: the kernel's abort word (bar[48]) as it stands now, 0 when the persistent read is not armed here.  The
+/// forced-abort test asserts the read cleared it.
+unsigned fused_gr_persist_abort_word();
+
+/// The readout the parity test and the bench print: this card's wave size, whether the persistent read is armed here
+/// (STRATA_HC_PERSIST set and the start-up check passed) and the largest token count it runs.
+struct FusedGrPersistStatus {
+    int warp_size = 0;   ///< the card's wavefront size (32 on NVIDIA, 64 on gfx906)
+    bool armed = false;  ///< the persistent read runs here
+    int max_t = 0;       ///< the largest token count it runs (0 when it is not armed)
+};
+FusedGrPersistStatus fused_gr_persist_status();
+
 }  // namespace strata::kernels

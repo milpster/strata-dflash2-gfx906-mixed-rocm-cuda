@@ -7,6 +7,12 @@
 // magnitude, and two runs of the persistent read must agree bit for bit. Where the card does not hold the 80 blocks at
 // once (or on CUDA, where the read is not built) the read reports that it did not run and the test passes as a skip.
 // `--off`: with STRATA_HC_PERSIST unset the persistent read must never run (the default path is untouched).
+// `--abort`: the forced-abort contract.  The abort word (bar[48]) is pre-set on the host before the launch, so every
+// block leaves at its first grid barrier without a timeout or a race.  The test asserts the abort is HONEST:
+// (a) the read reports it did not run (false), (b) bar[48] is cleared afterwards, (c) the caller's fallback (the
+// default read) produces the same outputs as a clean default read - the partial output is not served.  Before the
+// fix the read returned true unconditionally and left bar[48] set, so this leg fails there: that is its purpose.
+// Every mode prints the wave-size line (warpSize, armed or not, max_t).
 // GPU, synthetic, no model.
 #include "strata/kernels/fused_gr.hpp"
 
@@ -57,10 +63,15 @@ T* dev(size_t n) {
 
 int main(int argc, char** argv) {
     const bool off = argc > 1 && std::strcmp(argv[1], "--off") == 0;
+    const bool abort_leg = argc > 1 && std::strcmp(argv[1], "--abort") == 0;
     if (off) unsetenv("STRATA_HC_PERSIST");
     else setenv("STRATA_HC_PERSIST", "1", 1);
     k::fused_gr_check();
     k::fused_gr_persist_init();
+    {   // the wave-size line: what this card runs and whether the persistent read is armed here
+        const k::FusedGrPersistStatus ps = k::fused_gr_persist_status();
+        std::printf("warpSize %d | persistent read %s | max_t %d\n", ps.warp_size, ps.armed ? "armed" : "not armed", ps.max_t);
+    }
 
     std::mt19937 rng(7);
     std::normal_distribution<float> nd(0.f, 1.f);
@@ -85,6 +96,77 @@ int main(int argc, char** argv) {
     float* drs = dev<float>((size_t) TM * HC);
     float* dio = dev<float>((size_t) TM * HC);
     float* dmix = dev<float>((size_t) TM * N);
+
+    if (abort_leg) {
+        // The forced-abort contract (the ruling's R2): pre-set bar[48] on the host, launch, and assert the abort is
+        // HONEST - the read reports that it did not run, the word is cleared, and the caller's fallback (the default
+        // read, exactly as verify.cpp takes it) produces the same output a clean default read does.  A read that
+        // reported success here, or a word left set, would mean the verifier silently consumes partial output.
+        const k::FusedGrPersistStatus ps = k::fused_gr_persist_status();
+        if (!ps.armed) {
+            std::printf("SKIP: the persistent read is not armed on this card\n");
+            return 0;
+        }
+        int bad_abort = 0, ran_abort = 0;
+        for (int T = 1; T <= TM; ++T) {
+            if (T > ps.max_t) {
+                std::printf("T=%d: above max_t %d on this card (not checked)\n", T, ps.max_t);
+                continue;
+            }
+            k::FusedGrArgs a[TM];
+            for (int t = 0; t < T; ++t) {
+                a[t] = k::FusedGrArgs{};
+                a[t].R = dR + (size_t) t * D;
+                a[t].R_out = dR + (size_t) t * D;
+                a[t].apply = true;
+                a[t].bo_prev = dbo + (size_t) t * N;
+                a[t].inj_prev = dinj + (size_t) t * HC;
+                a[t].w_norm = dwn;
+                a[t].w_down = dwd;
+                a[t].w_up = dwu;
+                a[t].w_inject = dwi;
+                a[t].eps = 1e-6f;
+                a[t].lo = dlo + (size_t) t * LR;
+                a[t].rs = drs + (size_t) t * HC;
+                a[t].inject_out = dio + (size_t) t * HC;
+                a[t].mixed = dmix + (size_t) t * N;
+            }
+            // the reference: the default read on clean inputs, each output mixed | inject | R
+            auto clean_read = [&](std::vector<float>& o) {
+                ck(cudaMemcpy(dR, R.data(), R.size() * 4, cudaMemcpyHostToDevice), "R");
+                ck(cudaMemset(dmix, 0xff, (size_t) TM * N * 4), "mix");
+                ck(cudaMemset(dio, 0xff, (size_t) TM * HC * 4), "io");
+                ck(cudaDeviceSynchronize(), "sync");
+                k::fused_gr_read_multi(a, T, dxn, nullptr);
+                ck(cudaDeviceSynchronize(), "read");
+                o.resize((size_t) T * (N + HC + D));
+                ck(cudaMemcpy(o.data(), dmix, (size_t) T * N * 4, cudaMemcpyDeviceToHost), "d2h mix");
+                ck(cudaMemcpy(o.data() + (size_t) T * N, dio, (size_t) T * HC * 4, cudaMemcpyDeviceToHost), "d2h io");
+                ck(cudaMemcpy(o.data() + (size_t) T * (N + HC), dR, (size_t) T * D * 4, cudaMemcpyDeviceToHost), "d2h R");
+            };
+            std::vector<float> ref, got;
+            clean_read(ref);
+            if (!k::fused_gr_persist_force_abort()) {
+                std::printf("T=%d: could not pre-set bar[48]  FAIL\n", T);
+                ++bad_abort;
+                continue;
+            }
+            const bool used = k::fused_gr_read_persist(a, T, nullptr);
+            ck(cudaDeviceSynchronize(), "aborted read");
+            const unsigned word = k::fused_gr_persist_abort_word();
+            clean_read(got);   // the caller's fallback after the read reports false
+            const bool equal = std::memcmp(ref.data(), got.data(), ref.size() * 4) == 0;
+            const bool ok = !used && word == 0u && equal;
+            std::printf("T=%d: forced abort | read %s | bar[48] %s | fallback %s  %s\n", T,
+                        used ? "RAN (FAIL: the abort was ignored)" : "did not run",
+                        word == 0u ? "cleared" : "STILL SET",
+                        equal ? "equals the default read" : "DIFFERS", ok ? "ok" : "FAIL");
+            ++ran_abort;
+            if (!ok) ++bad_abort;
+        }
+        std::printf("%s: %d token counts forced aborted\n", bad_abort ? "FAIL" : "PASS", ran_abort);
+        return bad_abort ? 1 : 0;
+    }
 
     int bad = 0, ran = 0;
     for (int T = 1; T <= TM; ++T) {

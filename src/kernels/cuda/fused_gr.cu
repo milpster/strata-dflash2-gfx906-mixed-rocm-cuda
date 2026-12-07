@@ -3819,10 +3819,44 @@ bool fused_gr_persist_force_abort() {
     if (!set) cudaGetLastError();
     return set;
 }
+
+unsigned fused_gr_persist_abort_word() {
+    // Test only (hc_persist_parity --abort): bar[48] as the kernel left it, so the test can assert the read cleared it.
+    // 0 when the persistent read is not armed on this card.
+    int dev = 0;
+    cudaGetDevice(&dev);
+    if (dev < 0 || dev >= 64) return 0u;
+    const hcp::DevState& st = hcp::g_dev[dev];
+    if (st.bar == nullptr || st.max_t <= 0) return 0u;
+    unsigned w = 0u;
+    if (cudaMemcpy(&w, st.bar + 48, sizeof w, cudaMemcpyDeviceToHost) != cudaSuccess) {
+        cudaGetLastError();
+        return 0u;
+    }
+    return w;
+}
+
+FusedGrPersistStatus fused_gr_persist_status() {
+    // The readout the parity test and the bench print: warp size, armed or not, max_t.  It reads the state the start-up
+    // check left behind, so it must be called after fused_gr_persist_init.
+    FusedGrPersistStatus s;
+    int dev = 0;
+    cudaGetDevice(&dev);
+    if (dev < 0 || dev >= 64) return s;
+    cudaDeviceProp prop{};
+    cudaGetDeviceProperties(&prop, dev);
+    s.warp_size = prop.warpSize;
+    const hcp::DevState& st = hcp::g_dev[dev];
+    s.max_t = st.max_t;
+    s.armed = hcp::env_on() && st.max_t > 0;
+    return s;
+}
 #else
 void fused_gr_persist_init() {}
 bool fused_gr_read_persist(const FusedGrArgs*, int, void*) { return false; }
 bool fused_gr_persist_force_abort() { return false; }
+unsigned fused_gr_persist_abort_word() { return 0u; }
+FusedGrPersistStatus fused_gr_persist_status() { return FusedGrPersistStatus{}; }
 #endif
 
 }  // namespace strata::kernels
