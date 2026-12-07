@@ -1,0 +1,27 @@
+anchor-mount fix verification (2026-12-09, fixer; static analysis + CPU tests, no boot/GPU)
+
+FINDING: the gen-end anchors are ALREADY selected by DiskCache::best() in worktree HEAD f237b1573d.
+  - both fill sites set anchor == max(ckpt_prefixes) and push EVERY checkpoint prefix into ckpt_prefixes:
+    scan   src/core/conversation_disk_cache.cpp:198-204
+    park   src/program/generate.cpp:14518-14523
+  - best() iterates ckpt_prefixes as candidates: include/strata/core/conversation_disk_cache.hpp:252-253
+  - dd59c56630 ("Index every checkpoint ... deepest mountable prefix") landed this and
+    test_best_deep_prompt_inside_generation pins the exact prod shape (16148-token generation, paired anchor at
+    16015, prompt 16133 -> selected 16015; the pre-fix re-read all 16133).
+  - a blind "consult the anchor/pair scalars" edit is either dead code (anchor already in the list) or unsafe:
+    selecting a scalar that is NOT a manifest checkpoint makes the restore refuse at generate.cpp:14714, wasting
+    a deeper select that a shallower valid checkpoint could have mounted. So NO behaviour change was made to best().
+
+DELIVERABLE: test_best_gen_end_anchor added to tests/core/conversation_disk_cache_test.cpp (existing harness,
+not a new one). Pins at prod scale:
+  (a) 65000-token generation, paired gen-end anchor at 63007 over the 16384/32768/49152 lattice; a switch-back
+      prompt of 63020 mounts 63007 (the anchor), NOT the 49152 lattice floor; a prompt of the file's own length
+      also mounts 63007; the selected anchor carries its pair id.
+  (b) the same shape with NO gen-end anchor mounts the 49152 lattice floor - the no-anchor path is unchanged.
+  (c) two published anchors at one depth: the newest (higher serial/use) answers; use() moves the tie.
+
+TESTS (CPU, GPU-free, separate build-cputest dir; build-906 untouched):
+  baseline HEAD : conversation_disk_cache_test 350 checks pass (exit 0); conversation_cache_test 4861 checks pass.
+  with new test : conversation_disk_cache_test 365 checks pass (exit 0), no failures.
+  configure: cmake -S . -B build-cputest -G Ninja -DSTRATA_BUILD_CONVERSATION_TESTS=ON  (EXIT=0)
+  build    : ninja -C build-cputest conversation_disk_cache_test conversation_cache_test  (NINJA_EXIT=0)

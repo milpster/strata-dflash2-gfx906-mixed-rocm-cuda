@@ -1327,6 +1327,75 @@ void test_turn_boundary_prefix_and_pair() {
     check(is_prefix_of(std::vector<int32_t>(got.tokens.begin(), got.tokens.begin() + 500), rewritten),
           "turnboundary: the restored 500-token prefix is a genuine prefix of the rewritten prompt");
 }
+
+// ============ the gen-end anchor: the newest published paired anchor is the mount ============
+// The production shape of the STRATA_GEN_ANCHOR path: a conversation parked well past the 16384 prompt-cache
+// lattice whose DEEPEST checkpoint is a gen-end anchor carrying its pair (anchor == pair_prefix at the anchor),
+// published at a ~60k advance (park-gain), so it is stale by design and must still be selected.  Before the
+// checkpoint list landed (commit dd59c56630) best() answered only with a generation's full length, so a switch-
+// back shorter than the file re-mounted at the lattice floor and re-read every token above it.  This pins the
+// anchor as the mount at the measured scale; the sibling with no anchor keeps the old lattice floor (the
+// no-anchor path is byte-for-byte today's), and between two published anchors at one depth the newest answers.
+void test_best_gen_end_anchor() {
+    std::string why;
+    // (a) a parked generation at 65000 tokens on the 16384 lattice with a PAIRED gen-end anchor at 63007:
+    // the deepest checkpoint, deeper than the lattice's 49152.  A switch-back prompt of 63020 tokens - shorter
+    // than the file, so the full length is refused by p>=n - must mount the paired anchor, not the lattice.
+    {
+        const fs::path d = dir("ganchor");
+        DiskCache c(opts(d, 256u << 20));
+        check(open(c, why), "ganchor: open");
+        const Spec a{65000, 31, {}, true, true, false, 1u << 13, 1, false, 0, {16384, 32768, 49152, 63007}, {3}};
+        Parked pa;
+        check(park(c, a, why, &pa), "ganchor: publish the lattice + a paired gen-end anchor");
+        const DiskGeneration* g = c.find(pa.serial);
+        check(g != nullptr && g->anchor == 63007 && g->pair_prefix == 63007,
+              "ganchor: the gen-end anchor is the deepest and paired (anchor == pair_prefix)");
+        check(g != nullptr && g->ckpt_prefixes == std::vector<int64_t>({16384, 32768, 49152, 63007}),
+              "ganchor: the anchor is indexed as a candidate checkpoint");
+        const std::vector<int32_t> toks = tokens_of(a);
+        const std::vector<int32_t> back(toks.begin(), toks.begin() + 63020);   // inside the file, above the lattice
+        const DiskBestMatch m = c.best(back, {}, true);
+        check(m.gen != nullptr && m.selected == 63007,
+              "ganchor: the switch-back mounts the newest published anchor, not the 49152 lattice floor");
+        check(c.best(toks, {}, true).selected == 63007,
+              "ganchor: a prompt of the file's own length mounts the anchor (full length refused by p>=n)");
+        check(m.gen != nullptr && !m.gen->ring_ids.empty(), "ganchor: the selected anchor carries its pair");
+    }
+    // (b) the SAME shape but NO gen-end anchor: the deepest checkpoint is the 49152 lattice.  A switch-back
+    // shorter than the file falls to that floor - the old path, exactly what a conversation without anchors does.
+    {
+        const fs::path e = dir("ganchor-none");
+        DiskCache c(opts(e, 256u << 20));
+        check(open(c, why), "ganchor-none: open");
+        const Spec b{65000, 91, {}, true, true, false, 1u << 13, 1, false, 0, {16384, 32768, 49152}, {2}};
+        Parked pb;
+        check(park(c, b, why, &pb), "ganchor-none: publish the lattice with no anchor past it");
+        const std::vector<int32_t> toks = tokens_of(b);
+        const std::vector<int32_t> back(toks.begin(), toks.begin() + 63020);
+        check(c.best(back, {}, true).selected == 49152,
+              "ganchor-none: with no anchor the lattice floor answers - the no-anchor path is unchanged");
+    }
+    // (c) two published anchors at the same depth: the newest (higher use stamp/serial) answers, and use() moves it.
+    {
+        const fs::path f = dir("ganchor-newest");
+        DiskCache c(opts(f, 256u << 20));
+        check(open(c, why), "ganchor-newest: open");
+        const Spec g1{70000, 51, {}, true, true, false, 1u << 13, 1, false, 0, {16384, 60000}, {1}};
+        const Spec g2{70000, 51, {}, true, true, false, 1u << 13, 2, false, 0, {16384, 60000}, {1}};
+        Parked p1, p2;
+        check(park(c, g1, why, &p1), "ganchor-newest: publish the older anchor");
+        check(park(c, g2, why, &p2), "ganchor-newest: publish the newer anchor over the same tokens");
+        const std::vector<int32_t> toks = tokens_of(g1);
+        const std::vector<int32_t> back(toks.begin(), toks.begin() + 60010);
+        const DiskBestMatch m = c.best(back, {}, true);
+        check(m.selected == 60000 && m.gen != nullptr && m.gen->serial == p2.serial,
+              "ganchor-newest: the newest published anchor answers the tie");
+        c.use(p1.serial);
+        check(c.best(back, {}, true).gen->serial == p1.serial,
+              "ganchor-newest: a freshly mounted older anchor moves the tie");
+    }
+}
 }   // namespace
 
 int main() {
@@ -1341,6 +1410,7 @@ int main() {
     test_best_image_horizon();
     test_best_tie_and_depth();
     test_best_survives_the_restart();
+    test_best_gen_end_anchor();
     test_prefix_clip_blocks();
     test_best_trace();
     test_park_restore_park_is_nested();
