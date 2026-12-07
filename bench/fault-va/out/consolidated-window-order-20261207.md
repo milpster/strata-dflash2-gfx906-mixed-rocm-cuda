@@ -15,7 +15,7 @@ w2-parity-window-runbook-20261207.md (the corrected control-arm shape + the H1-H
   operator-authorized.
 - THE GO/NO-GO CHECK, immediately before stopping prod: run
   bash bench/fault-va/window-readiness-manifest-20261207.sh
-  (persisted 2026-12-07 23:5x-23:6x; 19 artifacts + the 3 digest gates + prod health; it exits 0
+  (persisted 2026-12-07 23:5x-23:6x; 21 artifacts + the 3 digest gates + prod health; it exits 0
   only when everything is green - it must print VERDICT: READY before the stop scripts run).
 
 ## THE ORDER
@@ -74,15 +74,11 @@ helper. The engine source IS the worktree binary (digest-verified this evening):
   /mnt/srcds/Strata-wt-helper-ipc/build-906/strata          sha256 37963ec2d8584560... (the fresh build)
   /mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-cuda/strata-expert-helper
                                                              sha256 9d16742d5f30e9c1... (the champion helper)
-Create BEFORE the window (CPU-only, no boot):
-  PIN=run/candidate-pin-20261207-p8ab
-  mkdir -p "$PIN/rpcw-hip" "$PIN/rpcw-cuda"
-  cp /mnt/srcds/Strata-wt-helper-ipc/build-906/strata "$PIN/rpcw-hip/strata"
-  cp run/candidate-pin-20261201-upstream-ports/rpcw-cuda/strata-expert-helper "$PIN/rpcw-cuda/"
-  sha256sum "$PIN/rpcw-hip/strata" "$PIN/rpcw-cuda/strata-expert-helper" > "$PIN/SHA256SUMS"
-  # + a README.md naming the build (helper-ipc-diet @ the current pushed head), the source
-  # paths, and "NOT a promotion - the P8 A/B arms only" (the proven pin-dir structure:
-  # candidate-pin-20261201-upstream-ports).
+ALREADY CREATED (2026-12-07 22:4x, CPU-only, journaled b25d8f9836): run/candidate-pin-20261207-p8ab
+exists with both binaries + SHA256SUMS + a NOT-a-promotion README - THE OPENER SKIPS CREATION and
+goes straight to the verify. (The recipe, for a future re-creation: mkdir rpcw-hip + rpcw-cuda,
+copy the two binaries, sha256sum into SHA256SUMS, a NOT-a-promotion README - the proven
+candidate-pin-20261201-upstream-ports structure.)
 VERIFY at window time (before either arm boots): the digests in SHA256SUMS re-read 37963ec2...
 and 9d16742d...; THEN boot each arm through the proven tps-leg route (own boot, /proc identity
 assertion, response-sha exact match) - never the prod launcher.
