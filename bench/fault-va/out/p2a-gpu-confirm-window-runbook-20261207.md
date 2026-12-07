@@ -35,10 +35,20 @@ false-negative passes: that is the trap G4 exists to catch.)
   arm's G4 record attached. Any other pattern: STOP, journal the pattern, escalate to the
   oracle before touching the registration again.
 
-## The legs (the original P2a goal, after the confirm passes)
-- ctest mmvq_multi_parity (+ the other kernel-launching tests under the new registration).
+## The legs (the original P2a goal, after the confirm passes) [reconciled 12:5x with what LANDED]
+- The F4 fixture runs FIRST AND AUTOMATICALLY: it landed as gpu_test_loader_env_guard
+  (ctest test #305) and all 166 registered tests declare FIXTURES_REQUIRED gpu_loader_env,
+  so any ctest invocation of a registered kernel-launching test runs the guard first and
+  FAILS FAST if the resolution drifted. It also writes the G4 provenance record itself:
+  <build>/gpu_test_loader_env_provenance.json (shell provenance, effective
+  LD_LIBRARY_PATH, hsa path+sha256) - attach that file to the window journal.
+- ctest mmvq_multi_parity (+ the other kernel-launching tests under the new registration;
+  305 tests total in build-906 now).
+- KNOWN EXCEPTIONS (do not misread as failures): fusions_parity + route_resident_parity
+  link a stray distro libamdhip64.so.7 alongside the correct .so.6 - PRE-EXISTING
+  (2026-12-06), documented as loud known_exceptions by the guard, NOT this defect, not in
+  the confirm set. The link-flag cure is an operator decision (journal them, move on).
 - iq_multi_parity --bench (the IL family's free baseline numbers - the P2b gate).
-- The F4 fixture must pass first (it asserts the registration's own resolution).
 - All under the same window; record every exit status.
 
 ## Teardown
