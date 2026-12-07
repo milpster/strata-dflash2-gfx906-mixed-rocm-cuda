@@ -3976,26 +3976,49 @@ if(STRATA_BUILD_TESTS AND (STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP OR STRATA_HIP
       endif()
     endforeach()
     if(_strata_kernel_launching_registered)
-      # 2026-12-07: device visibility, the second registration gap (probed live, P1-P4):
-      # with no filter the HIP runtime enumerates every KFD node - this box includes the
-      # renoir iGPU - and the first kernel launch fails with "invalid device function"
-      # even under the canonical loader env (probes: canonical + HIP_VISIBLE_DEVICES=0,1
-      # -> mmvq_multi_parity PASS 258,048 outputs 0 differ + hc_persist_parity PASS; minus
-      # the visibility vars -> the exact failure; HSA_OVERRIDE_GFX_VERSION not required).
+      # 2026-12-07: device visibility, the second registration gap.  What was observed on this
+      # box, probed live on 2026-12-07 (P3/P4), and nothing beyond it:
+      #   no visibility filter    -> the first kernel launch fails with "invalid device function"
+      #   HIP_VISIBLE_DEVICES=0,1 -> all kernel-launching tests pass
+      # Which device the runtime selects first, and why that one fails, is NOT confirmed.
+      # HSA_OVERRIDE_GFX_VERSION was not required in either arm.
       # The engine never hit this: every boot carries --gpu 0,1 + CUDA_VISIBLE_DEVICES=0,1.
-      # Overridable for other boxes; empty = no restriction.
-      set(STRATA_GPU_TEST_VISIBLE_DEVICES "0,1" CACHE STRING
+      # The default is EMPTY (no restriction), so the default path stays byte-identical to the
+      # release; a box that needs a filter passes -DSTRATA_GPU_TEST_VISIBLE_DEVICES=...
+      set(STRATA_GPU_TEST_VISIBLE_DEVICES "" CACHE STRING
           "HIP_VISIBLE_DEVICES/CUDA_VISIBLE_DEVICES for the registered GPU tests (empty = no restriction)")
-      set(_strata_env_mods "LD_LIBRARY_PATH=path_list_prepend:${_strata_rocm_lib_dir}")
-      if(NOT STRATA_GPU_TEST_VISIBLE_DEVICES STREQUAL "")
-        list(APPEND _strata_env_mods
-             "HIP_VISIBLE_DEVICES=set:${STRATA_GPU_TEST_VISIBLE_DEVICES}"
-             "CUDA_VISIBLE_DEVICES=set:${STRATA_GPU_TEST_VISIBLE_DEVICES}")
-      endif()
+      # The loader-env half is unchanged and applies to every registered test.
       set_tests_properties(${_strata_kernel_launching_registered} PROPERTIES
-        ENVIRONMENT_MODIFICATION "${_strata_env_mods}")
+        ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:${_strata_rocm_lib_dir}")
+      # The visibility half is opt-in AND never overrides a test that filters devices itself:
+      # CMake applies ENVIRONMENT_MODIFICATION after ENVIRONMENT, so a "set:" op would silently
+      # replace the test's own choice.  split_lend_complement_test asks for
+      # CUDA_VISIBLE_DEVICES=-1 (CPU only) and keeps it.
+      set(_strata_visibility_targets "")
+      if(NOT STRATA_GPU_TEST_VISIBLE_DEVICES STREQUAL "")
+        foreach(_strata_t IN LISTS _strata_kernel_launching_registered)
+          get_property(_strata_t_env TEST ${_strata_t} PROPERTY ENVIRONMENT)
+          set(_strata_t_own_visibility FALSE)
+          foreach(_strata_t_entry IN LISTS _strata_t_env)
+            if(_strata_t_entry MATCHES "^(HIP_VISIBLE_DEVICES|CUDA_VISIBLE_DEVICES)=")
+              set(_strata_t_own_visibility TRUE)
+            endif()
+          endforeach()
+          if(_strata_t_own_visibility)
+            message(STATUS "Strata: ${_strata_t} sets its own device visibility in ENVIRONMENT - its value stands, no visibility modification added")
+          else()
+            list(APPEND _strata_visibility_targets ${_strata_t})
+          endif()
+        endforeach()
+      endif()
+      if(_strata_visibility_targets)
+        set_property(TEST ${_strata_visibility_targets} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+          "HIP_VISIBLE_DEVICES=set:${STRATA_GPU_TEST_VISIBLE_DEVICES}"
+          "CUDA_VISIBLE_DEVICES=set:${STRATA_GPU_TEST_VISIBLE_DEVICES}")
+      endif()
       list(LENGTH _strata_kernel_launching_registered _strata_n)
-      message(STATUS "Strata: ${_strata_n} kernel-launching tests prepend ${_strata_rocm_lib_dir} to LD_LIBRARY_PATH and set device visibility to ${STRATA_GPU_TEST_VISIBLE_DEVICES}")
+      list(LENGTH _strata_visibility_targets _strata_n_visibility)
+      message(STATUS "Strata: ${_strata_n} kernel-launching tests prepend ${_strata_rocm_lib_dir} to LD_LIBRARY_PATH; ${_strata_n_visibility} of them also set HIP/CUDA_VISIBLE_DEVICES to '${STRATA_GPU_TEST_VISIBLE_DEVICES}' (empty = no restriction)")
 
       # The fail-fast half (P2a F4): a CPU-only guard that runs BEFORE the GPU tests as a ctest
       # fixture and refuses when a kernel-launching test is missing the property, or when a binary
