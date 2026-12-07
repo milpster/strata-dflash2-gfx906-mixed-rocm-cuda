@@ -16,7 +16,12 @@ bare-gfx906 code objects.  CMakeLists.txt now gives every such test
 This guard is the fail-fast half of that fix.  It is cheap and CPU-only, it runs
 before the GPU tests as a ctest fixture, and it refuses when
   (a) a test whose binary loads libamdhip64 is MISSING that property (drift), or
-  (b) any ROCm library the binary needs resolves OUTSIDE the build's ROCm prefix.
+  (b) any ROCm library the binary needs resolves OUTSIDE the build's ROCm prefix, or
+  (c) a test sets its own HIP_VISIBLE_DEVICES/CUDA_VISIBLE_DEVICES in ENVIRONMENT and
+      is ALSO given one through ENVIRONMENT_MODIFICATION.  CMake applies the
+      modification after ENVIRONMENT, so the "set:" op silently replaces the test's
+      own value: a CPU-only test that asks for CUDA_VISIBLE_DEVICES=-1 would be handed
+      real devices.  Nothing else in the build reports that, so it is checked here.
 
 It derives both facts from ctest itself, so the registration list in
 CMakeLists.txt cannot drift away from reality without this failing.
@@ -95,6 +100,32 @@ def prop(test, name):
         if p["name"] == name:
             return p.get("value")
     return None
+
+# The two variables a test can use to filter devices.  A test that sets one itself in
+# ENVIRONMENT owns that decision; a "set:" op in ENVIRONMENT_MODIFICATION would replace
+# it, because CMake applies the modification after ENVIRONMENT.
+VISIBILITY_VARS = ("HIP_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES")
+
+def own_visibility(test):
+    """{var: value} for every visibility var the test sets in its own ENVIRONMENT."""
+    env = prop(test, "ENVIRONMENT")
+    own = {}
+    for entry in (env or []):
+        for var in VISIBILITY_VARS:
+            if str(entry).startswith(var + "="):
+                own[var] = str(entry).split("=", 1)[1]
+    return own
+
+def modified_visibility(test):
+    """{var: op} for every visibility var ENVIRONMENT_MODIFICATION touches."""
+    mods = prop(test, "ENVIRONMENT_MODIFICATION")
+    touched = {}
+    for entry in (mods or []):
+        text = str(entry)
+        for var in VISIBILITY_VARS:
+            if text.startswith(var + "="):
+                touched[var] = text.split("=", 1)[1].split(":", 1)[0]
+    return touched
 
 
 def dt_needed(path):
@@ -251,6 +282,18 @@ def main(argv):
     # (a) drift: every kernel-launching test must carry the property
     missing = [n for n in kernel_tests if n not in prefix_dirs]
 
+    # (c) conflict: a test that filters devices itself must not also be given a filter.
+    # Checked over every test ctest knows about, not just the ones detected above: a
+    # CPU-only test with wrapped device calls may not link libamdhip64 at all, and that
+    # is exactly the shape that would lose its guard rail unnoticed.
+    conflicts = {}
+    for t in data["tests"]:
+        own = own_visibility(t)
+        touched = modified_visibility(t)
+        both = {v: (own[v], touched[v]) for v in own if v in touched}
+        if both:
+            conflicts[t["name"]] = both
+
     # (b) resolution: every ROCm library inside the prefix
     outside, exceptions, unresolved = {}, {}, {}
     for name in kernel_tests:
@@ -274,10 +317,14 @@ def main(argv):
         "shell": prov,
         "kernel_launching_tests": len(kernel_tests),
         "missing_property": missing,
+        "visibility_conflicts": {k: {var: {"environment": pair[0],
+                                           "modification": pair[1]}
+                                     for var, pair in v.items()}
+                                 for k, v in conflicts.items()},
         "outside_prefix": {k: v for k, v in outside.items()},
         "known_exceptions": {k: v for k, v in exceptions.items()},
         "unresolved": unresolved,
-        "passed": not missing and not outside and not unresolved,
+        "passed": not missing and not conflicts and not outside and not unresolved,
     }
     out_path = os.path.join(build, "gpu_test_loader_env_provenance.json")
     try:
@@ -292,6 +339,15 @@ def main(argv):
         rc = fail("%d kernel-launching test(s) carry no LD_LIBRARY_PATH prepend "
                   "property - the GPU tests would inherit the shell again:\n  %s"
                   % (len(missing), "\n  ".join(sorted(missing))))
+    if conflicts:
+        rc = fail("%d test(s) set their own device visibility AND are given one through "
+                  "ENVIRONMENT_MODIFICATION - CMake applies the modification after "
+                  "ENVIRONMENT, so the test's own value is silently replaced:\n%s"
+                  % (len(conflicts),
+                     "\n".join("  %s: ENVIRONMENT %s=%s vs modification %s=set:..."
+                                % (name, var, pair[0], var)
+                                for name, items in sorted(conflicts.items())
+                                for var, pair in items.items())))
     if outside:
         rc = fail("%d test binary/binaries load a ROCm library from outside %s:\n%s"
                   % (len(outside), rocm_prefix,
