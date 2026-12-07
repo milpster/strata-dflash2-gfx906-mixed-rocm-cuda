@@ -14,8 +14,9 @@
 # What it does, in order:
 #   1. derive the W8/<arm>/pp/r0 config with port_ab_configs.py's own CLI into out/diag,
 #      then patch ONLY exe -> the worktree binary, env += STRATA_PTR_GUARD=1 (every existing
-#      env entry kept) and trial_note -> a DIAGNOSTIC marker. The patch asserts that nothing
-#      else moved and prints a unified diff.
+#      env entry kept), args += the allowlisted --set-arg appends (append-only, never
+#      replaces; an arg already in the tuple's argv is refused) and trial_note -> a
+#      DIAGNOSTIC marker. The patch asserts that nothing else moved and prints a unified diff.
 #   2. write the shell-sourceable plan with port_ab_boot_plan.plan_text from a hand-built
 #      plan dict: P_CONFIG, P_CACHE, P_SOCK/P_SOCK2, P_ELOG, P_HLOG, P_BLOG, P_WORK all under
 #      out/diag, P_ENGINE = the worktree binary. The plan builder refuses any written path
@@ -122,6 +123,10 @@ SELFTEST=0
 HEALTH_TIMEOUT=1800
 SETENV=()
 SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_REFILL_BLOCKING STRATA_PREFILL_TIMING STRATA_ENGINE_SPANS STRATA_GEN_ANCHOR STRATA_DISK_BEST_TRACE STRATA_STATE_HASH STRATA_CKPT_REREAD"
+# --set-arg: the engine ARGV override, the same narrow auditable discipline as --set-env
+# (append-only; the W2 parity tuple needs --adapt-swaps=0, the engine default is 96).
+SETARG=()
+SETARG_ALLOWED="--adapt-swaps"
 # Every engine knob this harness may set.  The launch strips ALL of them, so the caller's
 # environment can never supply one; the config's env (what --set-env writes) is the only route.
 KNOB_LIST="STRATA_REFILL_BLOCKING AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_RAM_BUDGET_MIB STRATA_POOL_NOHUGEPAGE STRATA_GEN_ANCHOR STRATA_DISK_BEST_TRACE STRATA_STATE_HASH STRATA_CKPT_REREAD"
@@ -198,8 +203,14 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
                        CKPT_REREAD are presence-parsed in the engine - the arm accepts
                        only 1, a set 0 binds silently ON; the control leg does NOT set
                        them). Recorded in trial_note. (Usage text synced to the enforced
-                       SETENV_ALLOWlist at :124, which commits efc8065dc7/75a36f4b97
+                       SETENV_ALLOWED list at :124, which commits efc8065dc7/75a36f4b97
                        extended; stale text fixed 2026-12-07.)
+  --set-arg KEY=VALUE  allowlisted engine ARGV override, APPENDED to the derived tuple's
+                       args (append-only: an arg already present is refused, so a boot
+                       never silently differs from the tuple). Allowlist: --adapt-swaps
+                       (integer 0..1024). The W2 parity tuple needs --adapt-swaps=0: the
+                       engine default is 96 (generate.cpp:1048) and the derived tuple
+                       carries no such flag. Recorded in trial_note.
   --guard on|off       default on. off = no STRATA_PTR_GUARD in the config or the boot env, no
                        arming proof, kernel faults only (validation runs: the guard writes
                        ~100k lines per read and costs about a third of the read time).
@@ -254,6 +265,9 @@ while (($#)); do
     --set-env)
       (($# >= 2)) || { printf '%s\n' '--set-env needs KEY=VALUE' >&2; exit 2; }
       SETENV+=("$2"); shift 2 ;;
+    --set-arg)
+      (($# >= 2)) || { printf '%s\n' '--set-arg needs KEY=VALUE' >&2; exit 2; }
+      SETARG+=("$2"); shift 2 ;;
     --variant)
       (($# >= 2)) || { printf '%s\n' '--variant needs a name from port_ab_configs.VARIANTS' >&2; exit 2; }
       VARIANT=$2; shift 2 ;;
@@ -366,6 +380,33 @@ for kv in "${SETENV[@]}"; do
 done
 if ((${#SETENV[@]})); then
   say "env overrides (--set-env): ${SETENV[*]}"
+fi
+
+# --set-arg is the same narrow, auditable knob for the engine's COMMAND LINE, not env:
+# an explicit allowlist and a value shape, refused with the allowlist named. The override
+# is APPEND-ONLY (the patcher refuses an arg already in the tuple's argv). The W2 parity
+# tuple needs --adapt-swaps=0: the derived tuple carries no --adapt-swaps flag and the
+# engine default is 96 (generate.cpp:1048) - both arms MUST append it or neither boot
+# is the tuple's shape.
+for kv in "${SETARG[@]}"; do
+  [[ $kv == *=* ]] || {
+    printf 'REFUSING: --set-arg %s is not KEY=VALUE. Allowlist: %s\n' "$kv" "$SETARG_ALLOWED" >&2
+    exit 2; }
+  skey=${kv%%=*}
+  sval=${kv#*=}
+  case $skey in
+    --adapt-swaps)
+      if ! [[ $sval =~ ^[0-9]+$ ]] || (( sval > 1024 )); then
+        printf 'REFUSING: --set-arg %s=%s needs an integer 0..1024 (the W2 parity tuple uses 0; the engine default is 96)\n' "$skey" "$sval" >&2
+        exit 2
+      fi ;;
+    *)
+      printf 'REFUSING: --set-arg %s is not allowlisted. Allowlist: %s\n' "$skey" "$SETARG_ALLOWED" >&2
+      exit 2 ;;
+  esac
+done
+if ((${#SETARG[@]})); then
+  say "engine-arg overrides (--set-arg): ${SETARG[*]}"
 fi
 
 # A selftest is a fixture: it must never write into the live diag tree (whose logs/ holds the
@@ -544,6 +585,7 @@ def cmd_patch(a):
     overrides = parse_set_env(a.set_env)
     if "STRATA_PTR_GUARD" in overrides or "STRATA_PTR_GUARD_ABORT" in overrides:
         raise SystemExit("REFUSING: the guard and the abort are not --set-env knobs")
+    arg_overrides = parse_set_env(a.set_arg)
 
     new["exe"] = a.engine
     env = dict(new.get("env") or {})
@@ -553,6 +595,14 @@ def cmd_patch(a):
         env.pop("STRATA_PTR_GUARD", None)   # a '--guard off' run must not inherit the switch
     env.update(overrides)
     new["env"] = env
+    # --set-arg: APPEND-ONLY. An arg already in the tuple's argv is refused: a replace
+    # would differ from the frozen tuple invisibly (the same discipline the env patch keeps).
+    base_args = list(base.get("args") or [])
+    for k in arg_overrides:
+        if k in base_args:
+            raise SystemExit("REFUSING: --set-arg " + k + " is already in the derived "
+                             "config's argv; the override is append-only")
+    new["args"] = base_args + [item for k in sorted(arg_overrides) for item in (k, arg_overrides[k])]
     note = str(base.get("trial_note") or "")
     guard_note = ("; STRATA_PTR_GUARD=1 (guard armed)" if a.guard == "on" else
                   "; GUARD OFF (diagnostic): the guard is not set; only kernel fault lines "
@@ -567,7 +617,12 @@ def cmd_patch(a):
                               % (exp[2], exp[2] / (1 << 20), exp[1]))
     decode_note = ("; DECODE (--max-tokens %d): up to %d generated tokens per read on the same "
                    "prefill, for TG pricing" % (a.max_tokens, a.max_tokens))
-    new["trial_note"] = NOTE + guard_note + decode_note + override_note + ("; " + note if note else "")
+    arg_note = ""
+    if arg_overrides:
+        shown_args = ", ".join(k + "=" + arg_overrides[k] for k in sorted(arg_overrides))
+        arg_note = ("; ARG OVERRIDE (diagnostic, --set-arg, APPENDED to the derived tuple's "
+                    "argv): " + shown_args)
+    new["trial_note"] = NOTE + guard_note + decode_note + override_note + arg_note + ("; " + note if note else "")
 
     changed = sorted(k for k in set(base) | set(new) if base.get(k) != new.get(k))
     # env is in the diff only when it actually moved: a --guard off run with no --set-env changes
@@ -575,6 +630,8 @@ def cmd_patch(a):
     expected = ["exe", "trial_note"]
     if new.get("env") != (base.get("env") or {}):
         expected = ["env", "exe", "trial_note"]
+    if new.get("args") != base.get("args"):
+        expected = sorted(expected + ["args"])
     if changed != expected:
         raise SystemExit("REFUSING: the patch moved fields " + repr(changed)
                          + ", not exactly " + repr(expected))
@@ -591,7 +648,11 @@ def cmd_patch(a):
     baseline = {k: v for k, v in ebase.items() if k not in overrides}
     if unchanged != baseline:
         raise SystemExit("REFUSING: the patch dropped or rewrote an existing env entry")
-    if new["args"] != base["args"]:
+    if arg_overrides:
+        appended = [item for k in sorted(arg_overrides) for item in (k, arg_overrides[k])]
+        if new["args"] != list(base.get("args") or []) + appended:
+            raise SystemExit("REFUSING: the patch moved the engine arguments beyond --set-arg")
+    elif new["args"] != base["args"]:
         raise SystemExit("REFUSING: the patch moved the engine arguments")
     # STRATA_PTR_GUARD_ABORT=1 ends the process at the first in-range VA, which on this box can be a
     # coincidental device address; the abort line would then be read as a caught leak.  The config's
@@ -617,9 +678,12 @@ def cmd_patch(a):
           + ("+ STRATA_PTR_GUARD=1" if a.guard == "on" else "guard OFF (no STRATA_PTR_GUARD)")
           + (", --set-env " + ", ".join(sorted(overrides)) if overrides else "")
           + ", " + str(len(ebase)) + " existing entries kept")
-    print("check_field args              -> unchanged")
+    print("check_field args              -> "
+          + ("appended " + ", ".join(k + " " + arg_overrides[k] for k in sorted(arg_overrides))
+             if arg_overrides else "unchanged"))
     print("check_field trial_note        -> DIAGNOSTIC marker"
-          + (" + ENV OVERRIDE" if overrides else "") + " + the derived note kept")
+          + (" + ENV OVERRIDE" if overrides else "")
+          + (" + ARG OVERRIDE" if arg_overrides else "") + " + the derived note kept")
     exp = pool_expectation(new)
     if exp is None:
         print("pool_bytes expected           -> n/a (no integer STRATA_RAM_BUDGET_MIB in env)")
@@ -711,6 +775,8 @@ def main():
     p.add_argument("--show-diff", action="store_true")
     p.add_argument("--set-env", action="append", default=[], metavar="KEY=VALUE",
                    help="allowlisted environment override for the engine (repeatable)")
+    p.add_argument("--set-arg", action="append", default=[], metavar="KEY=VALUE",
+                   help="allowlisted engine-argv override, appended to the tuple's args (repeatable)")
     p.add_argument("--guard", choices=["on", "off"], default="on")
     p.add_argument("--max-tokens", type=int, default=16)
     p.set_defaults(func=cmd_patch)
@@ -1498,6 +1564,8 @@ say "config diff (derived -> patched):"
 patch_args=(--derived "$DERIVED" --out "$CFG" --engine "$ENGINE" --show-diff --guard "$GUARD"
   --max-tokens "$MAXTOK")
 for kv in "${SETENV[@]}"; do patch_args+=(--set-env "$kv"); done
+# the = form: argparse refuses a VALUE token starting with - in the space form
+for kv in "${SETARG[@]}"; do patch_args+=("--set-arg=$kv"); done
 show_cmd "$PY" "$PLAN_PY" patch "${patch_args[@]}"
 "$PY" "$PLAN_PY" patch "${patch_args[@]}" \
   || die 1 "config patch failed"
