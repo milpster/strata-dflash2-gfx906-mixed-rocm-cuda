@@ -39,7 +39,10 @@ w2-parity-window-runbook-20261207.md (the corrected control-arm shape + the H1-H
    <pp239k corpus, sha 210b16b3...> --text-out <reply> (a single user message - correct for
    leg 1); leg 2 (after the re-boot) = bench/fault-va/w2_leg2_body_20261207.py <corpus>
    <leg-1 --text-out reply> | curl POST /v1/chat/completions -d @- (the FAITHFUL multi-turn
-   body - the driver cannot send it; verified live HTTP 200). THE VERDICT LINE IS THE DISK RESTORE LINE (not the
+   body - the driver cannot send it; verified live HTTP 200). THE ROUTE-C CONFIG IS PINNED: arm 1 IS
+   the on-disk bench/fault-va/out/diag/configs/W8-A-pp-r0.json (verified by JSON read: all four env
+   keys =1 + the args tail --adapt-swaps 0); arm 2 = the SAME diag_boot route with
+   --set-env STRATA_GEN_ANCHOR=0 (only the treatment value differs). THE VERDICT LINE IS THE DISK RESTORE LINE (not the
    RAM park); the same-L gate is explicit and manual; evidence segmented on "engine started:";
    the re-boot goes through port_ab_boot.sh --pair-child with the H1 MANUAL post-boot checks
    (the /proc environ keys + the /proc cmdline argv proof + the P_CONFIG sha). The W2 tps
