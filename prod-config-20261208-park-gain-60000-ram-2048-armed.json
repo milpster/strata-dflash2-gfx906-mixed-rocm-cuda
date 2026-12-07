@@ -64,7 +64,7 @@
   "64",
   "--conversation-cache-disk-idle-save",
   "--conversation-cache-ram-mib",
-  "512",
+  "2048",
   "--kv-resident-mib",
   "4096",
   "--conversation-cache-evict-page-cache",
