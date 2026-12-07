@@ -13,10 +13,13 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <iterator>
 #include <string>
 #include <vector>
 
 #ifndef _WIN32
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -1059,6 +1062,122 @@ void test_prefix_clip_blocks() {
     }
 }
 
+// ============ the opt-in lookup trace (STRATA_DISK_BEST_TRACE): off by default, one line per candidate ========
+// best() is the DISK restore path's lookup, so a trace here is the only place a production app's rejected
+// generations can be seen (the live path never calls best()).  The DEFAULT PATH MUST NOT CHANGE: with the knob
+// unset, every answer below is the same as before the trace existed, and nothing is written.  With it armed,
+// best() prints one stderr line per candidate generation: T, n, shared, K with both token ids at K, and the bound
+// that rejected the candidate (p>=n / p>shared / p>T / image) - without the bound the trace cannot separate
+// "anchor too long" from "divergence below", which is the whole question it exists to answer.
+namespace {
+// everything `f` writes to stderr, captured through a real redirect (the trace is a plain stdio fprintf)
+std::string capture_stderr(const std::function<void()>& f, const fs::path& path) {
+    std::fflush(nullptr);
+#ifndef _WIN32
+    const int saved = ::dup(2);
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    check(saved >= 0 && fd >= 0, "trace: stderr can be redirected");
+    ::dup2(fd, 2);
+    f();
+    std::fflush(nullptr);
+    ::dup2(saved, 2);
+    ::close(fd);
+    ::close(saved);
+#else
+    f();
+#endif
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+size_t count_lines(const std::string& s, const char* needle) {
+    size_t n = 0, at = 0;
+    while ((at = s.find(needle, at)) != std::string::npos) { ++n; at += std::strlen(needle); }
+    return n;
+}
+}   // namespace
+
+void test_best_trace() {
+    const fs::path d = dir("besttrace");
+    const fs::path cap = g_tmp / "trace.stderr";
+    std::string why;
+    DiskCache c(opts(d, 256u << 20));
+    check(open(c, why), "trace: open");
+    // The anchor shape the production evidence is about: 1000 tokens published, checkpoints at 500 and 1000, and a
+    // next prompt SHORTER than T (739 tokens) that diverges in its body at 700.  Full length fails p>=n; the 500
+    // checkpoint is a genuine prefix and answers.
+    const Spec a{1000, 21, {}, true, false, false, 0, 1, false, 0, {500, 1000}};
+    Parked pa;
+    check(park(c, a, why, &pa), "trace: publish 1000 tokens with checkpoints at 500 and 1000");
+    const std::vector<int32_t> toks = tokens_of(a);
+    std::vector<int32_t> short_prompt(toks.begin(), toks.begin() + 739);
+    short_prompt[700] = 999;   // a prompt-body divergence at K = 700, above the 500 checkpoint
+
+    // ---- OFF (the default): the same answers as an untraced build, and not one byte on stderr
+    ::unsetenv("STRATA_DISK_BEST_TRACE");
+    DiskBestMatch off;
+    const std::string quiet = capture_stderr([&] { off = c.best(short_prompt, {}, true); }, cap);
+    check(quiet.empty(), "trace: the knob unset writes nothing to stderr");
+    check(off.gen != nullptr && off.selected == 500 && off.gen->serial == pa.serial,
+          "trace: off, the 500 checkpoint answers the shorter prompt (the plan is unchanged)");
+    // the serial, not the pointer: `off.gen` points INTO gens_, and a later park may reallocate that vector
+    const uint64_t off_serial = off.gen != nullptr ? off.gen->serial : 0;
+    const int64_t off_selected = off.selected;
+    // and the park plan itself is untouched: what this conversation would supersede, and whether a publish is worth it
+    check(c.parked_prefix_tokens(tokens_of(a), {}, true) == 1000,
+          "trace: off, the parked prefix is the published length");
+    check(c.publish_worth(tokens_of(Spec{1200, 21, {}, true, false, false, 0, 2, false}), {}, true, 4096) == false,
+          "trace: off, the park-gain gate answers as before (advanced 200 of 4096 - publish nothing)");
+
+    // ---- ON: one line per candidate generation, naming the bound; the ANSWER is still the off answer
+    ::setenv("STRATA_DISK_BEST_TRACE", "1", 1);
+    DiskBestMatch on;
+    const std::string loud = capture_stderr([&] { on = c.best(short_prompt, {}, true); }, cap);
+    check(on.gen != nullptr && on.gen->serial == off_serial && on.selected == off_selected,
+          "trace: on, the answer is identical to the untraced one");
+    check(count_lines(loud, "[disk-best]") == 1, "trace: one line per candidate generation");
+    check(loud.find("T=1000") != std::string::npos && loud.find("n=739") != std::string::npos,
+          "trace: the line carries T and n");
+    check(loud.find("shared=700") != std::string::npos && loud.find("K=700") != std::string::npos,
+          "trace: the line carries the shared prefix and K");
+    // both ids at K: the published token and the prompt's own, so the diverging region can be classified
+    check(loud.find("a=" + std::to_string((long long) toks[700])) != std::string::npos,
+          "trace: the line carries the generation's token at K");
+    check(loud.find("b=999") != std::string::npos, "trace: the line carries the prompt's token at K");
+    check(loud.find("full=p>=n") != std::string::npos,
+          "trace: the full length's rejection names p>=n (the anchor-too-long case)");
+    check(loud.find("ckpt=ok") != std::string::npos, "trace: the checkpoint's verdict names ok");
+    check(loud.find("selected=500") != std::string::npos, "trace: the line names what the generation contributed");
+
+    // ---- a prompt that diverges BELOW every checkpoint: the bound is p>shared, and nothing is selected
+    std::vector<int32_t> deep_divergence(toks.begin(), toks.begin() + 739);
+    deep_divergence[100] = 7;
+    DiskBestMatch none;
+    const std::string below = capture_stderr([&] { none = c.best(deep_divergence, {}, true); }, cap);
+    check(none.gen == nullptr, "trace: a prompt diverging below every checkpoint mounts nothing");
+    check(below.find("full=p>=n") != std::string::npos && below.find("ckpt=p>shared") != std::string::npos,
+          "trace: the rejection names p>shared for the checkpoint (divergence below, not anchor too long)");
+    check(below.find("selected=0") != std::string::npos, "trace: nothing contributed is reported as selected=0");
+
+    // ---- the picture horizon: a re-encoded picture above the checkpoint is an "image" rejection at that prefix
+    const Spec pic{400, 22, {{300, 0x1111ull}}, true, false, false, 0, 1, false, 0, {100, 200}};
+    Parked pp;
+    check(park(c, pic, why, &pp), "trace: publish a generation with a picture above its checkpoints");
+    std::vector<int32_t> pic_prompt = prompt_of(pic);
+    const std::string img = capture_stderr([&] { c.best(pic_prompt, {{300, 0x2222ull}}, true); }, cap);
+    check(img.find("full=image") != std::string::npos,
+          "trace: the full length's rejection names the picture horizon");
+    // two generations in the folder: two candidate lines, one per generation
+    const std::string two = capture_stderr([&] { c.best(short_prompt, {}, true); }, cap);
+    check(count_lines(two, "[disk-best]") == 2, "trace: one line per candidate generation, two generations = two lines");
+
+    // ---- and OFF again: silence, and the same answers (the knob is read per call, never latched)
+    ::unsetenv("STRATA_DISK_BEST_TRACE");
+    DiskBestMatch again;
+    const std::string silent = capture_stderr([&] { again = c.best(short_prompt, {}, true); }, cap);
+    check(silent.empty(), "trace: disarming the knob silences the trace again");
+    check(again.gen != nullptr && again.gen->serial == off_serial && again.selected == off_selected,
+          "trace: off again, the answer is the same");
+}
 }   // namespace
 
 int main() {
@@ -1074,6 +1193,7 @@ int main() {
     test_best_tie_and_depth();
     test_best_survives_the_restart();
     test_prefix_clip_blocks();
+    test_best_trace();
     test_park_gain();
     test_owner_lock();
     test_quota_and_protections();

@@ -30,6 +30,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <string>
 #include <vector>
@@ -75,6 +77,19 @@ struct DiskBestMatch {
 
 // The index's bound for one entry: its vectors' bytes, its path, and the fixed cost of the entry itself.
 uint64_t disk_generation_index_bytes(const DiskGeneration& g);
+
+// ---- the opt-in lookup trace (the K measurement vehicle) ----
+// STRATA_DISK_BEST_TRACE, OFF by default and allocation-free when off.  best() is the DISK restore path's lookup,
+// so a trace there is the only way to see WHY a production app's generations are rejected (the live path never
+// calls best()).  When it is on, best() prints ONE stderr line per candidate generation: the stored token count T,
+// the prompt's n, the shared prefix, the first differing index K with the two token ids at K (so the region can be
+// classified: reply boundary, prompt-body rewrite, system-prompt churn), and WHICH BOUND rejected the generation -
+// without the failed bound the trace cannot separate "anchor too long" (p>=n) from "divergence below" (p>shared).
+// The value is read per call (getenv, no allocation) so a test can arm and disarm it inside one process.
+inline bool disk_best_trace_on() {
+    const char* e = std::getenv("STRATA_DISK_BEST_TRACE");
+    return e != nullptr && e[0] != '\0' && std::atoi(e) != 0;
+}
 
 // What the startup scan found.  `corrupt`/`foreign` generations are counted and removed: they can never be read
 // back, and leaving them charged to the quota would evict usable generations for nothing.
@@ -209,6 +224,7 @@ public:
                        bool cvec) const {
         DiskBestMatch out;
         const int64_t n = (int64_t) prompt.size();
+        const bool trace = disk_best_trace_on();   // OFF by default: the loop below is unchanged when it is
         for (const auto& g : gens_) {
             if (g.cvec != cvec) continue;
             const int64_t T = (int64_t) g.tokens.size();
@@ -235,6 +251,36 @@ public:
             if (eligible(T)) L = T;
             for (const int64_t p : g.ckpt_prefixes)
                 if (eligible(p)) L = p;
+            if (trace) {
+                // The measurement vehicle, off the default path: ONE stderr line per candidate generation, no
+                // allocation.  K is the first index the two vectors disagree at (== shared) with both token ids
+                // there, so the caller can classify the region (reply boundary / prompt-body rewrite / system-prompt
+                // churn).  The bound is judged on the full-length candidate - the anchor case that fails "p>=n" for
+                // any next prompt shorter than T - and on the deepest checkpoint, WITHOUT the search's monotonic
+                // "p > L" guard, which is not a rejection.  `selected` is what the generation contributed (0: none).
+                const auto verdict = [&](int64_t p) -> const char* {
+                    if (p < 1) return "p<1";
+                    if (p > T) return "p>T";
+                    if (p >= n) return "p>=n";
+                    if (p > shared) return "p>shared";
+                    if (!disk_images_below_equal(g.images, images, p)) return "image";
+                    return "ok";
+                };
+                // the deepest CHECKPOINT strictly below the generation's own length: a checkpoint AT T is the full
+                // length again and would repeat its verdict, so it is not a second candidate
+                int64_t deepest = 0;
+                for (const int64_t cp : g.ckpt_prefixes)
+                    if (cp < T) deepest = std::max(deepest, cp);
+                std::fprintf(stderr,
+                             "[disk-best] serial=%llu T=%lld n=%lld shared=%lld K=%lld a=%lld b=%lld ckpts=%zu "
+                             "deepest_ckpt=%lld full=%s ckpt=%s selected=%lld\n",
+                             (unsigned long long) g.serial, (long long) T, (long long) n, (long long) shared,
+                             (long long) shared,
+                             shared < T ? (long long) g.tokens[(size_t) shared] : (long long) -1,
+                             shared < n ? (long long) prompt[(size_t) shared] : (long long) -1,
+                             g.ckpt_prefixes.size(), (long long) deepest,
+                             verdict(T), deepest > 0 ? verdict(deepest) : "-", (long long) L);
+            }
             if (L == 0) continue;
             if (out.gen == nullptr || L > out.selected ||
                 (L == out.selected && (g.used > out.gen->used ||
