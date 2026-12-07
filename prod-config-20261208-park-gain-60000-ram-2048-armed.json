@@ -115,7 +115,7 @@
   "STRATA_DECODE_TIMING": "1"
  },
  "env_to_user": true,
- "exe": "/mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata",
+ "exe": "/mnt/srcds/Strata/run/candidate-pin-20261209-anchorfix-k1/rpcw-hip/strata",
  "expert_helper_slots": 4600,
  "expert_helper_socket": "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock",
  "expert_helper_socket2": "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock",
