@@ -3,7 +3,7 @@
 # Verifies every pinned artifact the consolidated prod-down window needs (consolidated-window-order-20261207.md):
 # existence + the three digest gates + prod health. Read-only; boots nothing; touches nothing.
 set -u
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 ok=0; bad=0
 chk(){ if [ -e "$2" ]; then ok=$((ok+1)); echo "  OK  $1"; else bad=$((bad+1)); echo "  MISS $1 -> $2"; fi; }
