@@ -534,7 +534,7 @@ The consolidated window's machine legs are DONE. Everything below is journaled a
 **Prod is restored and verified.** The champion pair came back through the sanctioned launcher: engine 6e2b48f4, helper 9d16742d, the anchor env armed (STRATA_GEN_ANCHOR=1, min 16384 tokens), the supervisor pair attached, and real completions verified through the server. The stale swift15 launcher trap was respected (never fired).
 
 **Your decisions, now with the W2 evidence attached (none made by the agent):**
-- The 2*lent reserve default flip (conv_cache.hpp:135): still double-gated - the W2 K/V parity reads clean, the oracle disposition is pending, and the flip is yours regardless. The prod-shaped cost measurement stands: +4.24% slower prefill, identity exact.
+- The 2*lent reserve default flip (conv_cache.hpp:135): still double-gated - the W2 K/V parity is confirmed, the oracle disposition has landed (the flip stays blocked on the unmeasured running state and the +4.24% cost), and the flip is yours regardless. The prod-shaped cost measurement stands: +4.24% slower prefill, identity exact.
 - P2b go/no-go: still blocked on your F5 re-plan (the pinned vehicle cannot produce the n4/n8 window numbers; salvage routes are journaled).
 - The remaining operator list is unchanged: the anchor-fix verdict, M3 K-window, P4 close, the libamdhip64.so.7 link-flag cure, promotions (none made), the pin-binary incident, oracle dispositions.
 
@@ -543,7 +543,7 @@ The consolidated window's machine legs are DONE. Everything below is journaled a
 
 The oracle re-verified every claim on disk and ruled: **the K/V parity result is confirmed** - at the same 58,418-token point, the anchor arm and the control arm stored byte-identical conversation bytes, produced byte-identical end states and byte-identical replies. The anchor changes nothing about what is saved or computed.
 
-The four fields that differed are now explained and are NOT a defect: the fingerprint line prints BEFORE the saved state is installed, and the re-read instrument (used in both arms, identically) skips the install - so those four fields showed leftover memory from whatever the engine did just before. Arm A had a voided first attempt (the request-builder defect, journaled) that left residue; arm B's valid leg was the first request after its reboot. That is the whole difference.
+The five fields that did not match are explained and are NOT a defect: four are pre-install residue - the fingerprint line prints BEFORE the saved state is installed, and the re-read instrument (used in both arms, identically) skips the install, so those four fields showed leftover memory from whatever the engine did just before (arm A had a voided first attempt, journaled, that left residue; arm B's valid leg was the first request after its reboot). The fifth (ple_prev) is host bookkeeping and not a checkpoint field at all.
 
 What the window therefore did NOT measure: the live in-memory state right after a restore (the instrument itself prevents it). If you want a W2 that can be formally closed, it needs one extra fingerprint line after the install (or one arm pair without the re-read instrument) and both arms' restart leg as the first request after a cold boot - a small harness change, **your call**.
 
