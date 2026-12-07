@@ -60,3 +60,38 @@ change), but the ctest suite must pass identically.
 - SERIALIZED behind the P2a fixer + the conv-copy guard lane on helper-ipc-diet (same
   write scope); [Engine] prefix; incremental commits; the parent pushes; one problem per
   PR (the seam tests are one commit, the text fix another).
+
+## ROUND 1 RULING (oracle, 10:4x - CHANGES; all load-bearing claims parent-verified IN THE WORKTREE; THIS SECTION GOVERNS THE FIXER SPEC - WORK FROM BRANCH LINE NUMBERS, NOT THE MAIN CHECKOUT'S)
+
+### Q1 - the deferral is void, BUT f2d6d2369b is load-bearing for FOUR artifacts
+- e4c71500 was a STAGED candidate only, never a live window (run/round3-pin-20261205/PIN-SHA.txt); prod runs 6e2b48f4. The original deferral reason is VOID. BUT the worktree's fresh build f2d6d2369b is a hard precondition named by FOUR armed artifacts: p2a-gpu-confirm-window-runbook-20261207.md:9, p2a-harness-env-fix-brief-20261207.md:118, conv-copy-cpu-guard-fix-brief-20261207.md (:45/:73/:103), verify-p2a-fixer-lane-20261207.sh gate 2. prefill.cpp links the engine (strata_prefill -> the engine target), so ANY edit there - text-only included - moves build-906/strata's sha and trips all four.
+- M3 is NOT affected (sha-agnostic: "a fresh build >= 0e9eef7152 ... record the sha + grep count", provided grep 'disk-best' >= 1 survives).
+- RULE: land the fix, rebuild ONCE, then update the four references IN THE SAME PUSH. Do not leave them naming a stale sha - the gate would STOP the P2a window (working as designed, but a wasted stop-prod window).
+
+### Q2 - the kErrTimeout chain is TWO HOPS; hop one is ALREADY TESTED
+- The enum (expert_helper_protocol.hpp:557) and the five handlers verify - on the BRANCH they sit at :490/:956/:1068/:1278/:1392 (the brief's main-checkout numbers were a stale base). NO handler calls a fatal: each does ++timeouts_; fprintf; s.release(); close(); return rc. The fatal is one hop later: poll deadline -> close() -> healthy_ = false (remote_experts.cpp:904-913) -> prompt_usable() false -> EITHER the walk gate (prefill.cpp:5570, "stopped answering") OR set_prompt_helper's !prompt_usable() fatal (:2822).
+- EXISTING COVERAGE (verified): timeout -> kErrTimeout -> channel closed -> kErrUnhealthy is ALREADY GREEN (expert_helper_socket_test.cpp:1800-1810, "a stalled prompt tier costs the named timeout"); latch -> prompt_usable() false -> re-arm is covered (expert_helper_ownership_test.cpp:451-483). THE GAP is only: latch -> set_prompt_helper's fatal.
+- The direct Prefill-level test CANNOT link on CPU (prefill.cpp:102 and remote_experts.hpp:8 pull <cuda_runtime.h>) - the original "needs a GPU-linking seam" constraint HOLDS. The escape is EXTRACTION, not a new harness.
+
+### Q3 - the test set: a VERDICT TABLE, not a Prefill-level test
+- (a) F1 unusable -> fatal: KEEP, as a verdict-table row. (b) F2 no-pool -> refuse: KEEP, same table. (c) the kErrTimeout variant: DROP AS SPECCED (not achievable in one CPU test; both hops already covered) - restate as ONE table row (prompt_usable == false) plus a comment citing socket test :1800-1810 as the producer of that state, DOCUMENTED not executed. (d) the helper-mandatory extension: SKIP (8aeee47040 pins the gate predicate; a caller-text check is low value). (e) ADD the buffer-map fatal (f124fc78b1's arm) - same function, same seam, one extra row, zero new files; omitting it leaves the THIRD fatal untested while testing the other two.
+- FILE: extend include/strata/core/helper_prompt_gate.hpp (the 8aeee47040 precedent; the target is already registered at CMakeLists.txt:521-523 - ZERO new CMake lines = zero conflict with the P2a and conv-copy lanes) + tests/core/helper_prompt_gate_test.cpp. set_prompt_helper then CALLS the verdict function, so the test pins the code the engine runs.
+- enum PromptArm { kArm, kNoticeDecodeOnly, kFatalUnusable, kFatalNoPool, kFatalBufferMap };
+  PromptArm prompt_arm(bool capable, bool usable, bool has_pool, int buffer_rc);
+
+### Q4 - the two rewords (verbatim; both verified safe - no guard matches either string)
+- F2 (branch prefill.cpp:2847-2850): "prefill helper: the helper advertised prompt rows but --no-pool leaves no CPU expert pool to claim through; the helper is integral, so this run cannot continue.  Drop --no-pool to use the helper's prompt tier" (40 words; mirrors F1's consequence clause; keeps the prefix).
+- The pinned-buffer fatal (:2859-2860): append "; the helper is integral, so this run cannot continue" (it currently has no consequence clause, inconsistent with its two neighbours).
+- DO NOT TOUCH: the :2811 decode-only notice (a VERBATIM test tuple in tests/terminal/test_performance_window.py:1015-1019, added by c35a247af3) and the :2822 F1 fatal (the FATALPAT grep anchor in bench/ab-v0210/rpcprof/run-s1s3-failinject.sh:70). The brief's prefix-only warning was INCOMPLETE - the guards also match verbatim strings.
+
+### Q5 - the commit shape: TWO [Engine] commits, zero CMake footprint
+- Commit 1: extract the verdict fn into helper_prompt_gate.hpp; extend helper_prompt_gate_test.cpp with the 5 rows (arm / notice / unusable / no-pool / buffer-map) - header + test ONLY, no CMake.
+- Commit 2: reword F2 + the buffer-map strings; set_prompt_helper calls the verdict fn - prefill.cpp only.
+- CPU ctest is SUFFICIENT (the reworded strings print only on refusals no scored arm can hit - the prod config carries no --no-pool). The rebuild is the real cost, and its consequence is the four pin references (Q1).
+- Serialization: behind the P2a fixer + the conv-copy lane; zero CMake footprint means it commits the moment the branch frees without touching either lane's build state.
+
+### THE FIXER SPEC (dispatch when the branch frees; no GPU, no boots, nothing on :8009; BRANCH line numbers)
+- Files: include/strata/core/helper_prompt_gate.hpp (the enum + prompt_arm); tests/core/helper_prompt_gate_test.cpp (the 5-row table + the decode-only notice row + the documented-not-executed comment naming socket test :1800-1810); src/prefill/prefill.cpp (set_prompt_helper :2801 calls prompt_arm; reword :2847 and :2859; do NOT touch :2811/:2822/:5570).
+- Validation: cmake --build build-906 --target helper_prompt_gate_test expert_helper_socket_test expert_helper_ownership_test dflash_refusal_test; ctest -R 'helper_prompt_gate_test|expert_helper_socket_test|expert_helper_ownership_test' --output-on-failure; ninja strata (the rebuild - record the NEW sha256); grep -c 'disk-best' build-906/strata (must be >= 1 - M3's precondition).
+- THEN update f2d6d2369b -> the new sha in the FOUR artifacts: p2a-gpu-confirm-window-runbook-20261207.md:9, p2a-harness-env-fix-brief-20261207.md:118, conv-copy-cpu-guard-fix-brief-20261207.md, verify-p2a-fixer-lane-20261207.sh. (The parent does the doc updates if the fixer cannot - the fixer reports the new sha either way.)
+- Commit messages: "[Engine] helper-ipc-diet: the prompt-tier refusal decision, pinned in a CPU test" / "[Engine] helper-ipc-diet: the F2 and buffer-map refusals say what happens and why".
