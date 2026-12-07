@@ -3969,6 +3969,28 @@ if(STRATA_BUILD_TESTS AND (STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP OR STRATA_HIP
         ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:${_strata_rocm_lib_dir}")
       list(LENGTH _strata_kernel_launching_registered _strata_n)
       message(STATUS "Strata: ${_strata_n} kernel-launching tests prepend ${_strata_rocm_lib_dir} to LD_LIBRARY_PATH")
+
+      # The fail-fast half (P2a F4): a CPU-only guard that runs BEFORE the GPU tests as a ctest
+      # fixture and refuses when a kernel-launching test is missing the property, or when a binary
+      # would load a ROCm library from outside the prefix above.  It derives both facts from ctest
+      # itself, so the list above cannot drift without this failing; it also records the shell
+      # provenance (interactive or not, the resolved libhsa-runtime64 path and sha256) that a GPU
+      # confirm has to state before a leg counts, because a non-interactive shell resolves the
+      # coherent stack and can pass for the wrong reason.
+      find_package(Python3 QUIET COMPONENTS Interpreter)
+      if(Python3_Interpreter_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_gpu_test_loader_env.py")
+        add_test(NAME gpu_test_loader_env_guard
+                 COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_gpu_test_loader_env.py"
+                         "${CMAKE_CURRENT_BINARY_DIR}" --prefix "${_strata_rocm_lib_dir}")
+        # 77: no test binary loads libamdhip64 (not a ROCm build) - a skip, not a failure
+        set_tests_properties(gpu_test_loader_env_guard PROPERTIES
+          FIXTURES_SETUP gpu_loader_env SKIP_RETURN_CODE 77 TIMEOUT 600)
+        set_property(TEST ${_strata_kernel_launching_registered} APPEND PROPERTY
+          FIXTURES_REQUIRED gpu_loader_env)
+      else()
+        message(STATUS "Strata: no python3 - the gpu_test_loader_env_guard fixture is NOT registered "
+                       "(the loader-env property above still applies)")
+      endif()
     endif()
   else()
     message(STATUS "Strata: no HIP package in this build - the kernel-launching tests get no loader "
