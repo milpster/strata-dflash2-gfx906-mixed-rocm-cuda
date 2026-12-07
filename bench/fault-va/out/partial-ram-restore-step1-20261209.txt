@@ -1,0 +1,9 @@
+partial_ram_restore step 1 (2026-12-09, fixer; static analysis + CPU test, no boot/GPU)
+
+conversation_head_prefix(fits, budget) in conversation_cache.hpp: the DEEPEST checkpoint prefix whose priced
+image fits the budget, else 0.  Split points are the checkpoint prefixes because the running state is a
+recurrence and cannot be reconstructed at an arbitrary length (round-4 plan section 1.3).  Cost-agnostic: the
+caller prices each ConversationHeadFit.bytes via conversation_snapshot_bytes() at that prefix.
+Total: no allocation, never returns a prefix outside the fits list, ignores prefix<1, scans all (costs not monotone).
+
+Tests: conversation_cache_test +10 checks (4871 pass, exit 0), build-cputest ninja exit 0.

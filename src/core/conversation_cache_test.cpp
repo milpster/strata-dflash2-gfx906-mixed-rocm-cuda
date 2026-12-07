@@ -829,5 +829,21 @@ int main() {
               cache.bytes() == image({7, 7, 7}).bytes() && cache.evictions() == 1,
               "unguarded, the donor's bytes go back to the host");
     }
-    std::printf("conversation_cache_test: %d checks passed\n", checks);
+    {
+        // Step 1 (partial-RAM head): the deepest checkpoint prefix whose image fits the byte budget, else 0.
+        using F = ConversationHeadFit;
+        const std::vector<F> fits = {{16384, 500}, {32768, 900}, {49152, 1400}, {63007, 1800}};
+        check(conversation_head_prefix(fits, 1800) == 63007, "head: the deepest prefix that fits exactly is chosen");
+        check(conversation_head_prefix(fits, 1799) == 49152, "head: one byte short of the deepest falls to the next prefix");
+        check(conversation_head_prefix(fits, 1400) == 49152, "head: a budget landing on an intermediate prefix");
+        check(conversation_head_prefix(fits, 500) == 16384, "head: a budget that fits only the shallowest head");
+        check(conversation_head_prefix(fits, 499) == 0, "head: below the shallowest cost, no head");
+        check(conversation_head_prefix(fits, 0) == 0, "head: a zero budget has no head");
+        check(conversation_head_prefix({}, 1u << 20) == 0, "head: an empty checkpoint chain has no head");
+        // costs are not assumed monotone: the deepest prefix can be the cheapest, an intermediate one over budget
+        const std::vector<F> odd = {{100, 1000}, {200, 5000}, {300, 800}};
+        check(conversation_head_prefix(odd, 900) == 300, "head: the deepest fitting prefix wins with non-monotone costs");
+        check(conversation_head_prefix(odd, 600) == 0, "head: no prefix fits when every cost is over the budget");
+        check(conversation_head_prefix({{0, 10}, {10, 20}}, 100) == 10, "head: a zero prefix is skipped");
+    }    std::printf("conversation_cache_test: %d checks passed\n", checks);
 }

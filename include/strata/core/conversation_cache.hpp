@@ -257,6 +257,32 @@ int64_t conversation_prefix(const ConversationCheckpoint& c, const std::vector<T
     return (int64_t) n;
 }
 
+// ---- the partial-RAM head split point (partial_ram_restore_for_conversation_cache, step 1) ----
+// When a conversation's whole snapshot exceeds the RAM tier, the tier keeps the earliest-token HEAD of the K/V and
+// composes it with the disk generation on restore.  A head is only legal at a CHECKPOINT prefix: the running state
+// is a recurrence over the token stream and cannot be reconstructed at an arbitrary length, so the split points are
+// exactly the conversation's checkpoint prefixes (the prompt-cache cadence plus the gen-end anchors).  This is one
+// such split point with the byte cost of the image saved at it; the caller prices `bytes` with
+// conversation_snapshot_bytes() at that prefix (Section 1.3 of the round-4 plan).
+struct ConversationHeadFit {
+    int64_t prefix = 0;   // a checkpoint prefix (a legal running-state position), > 0
+    size_t bytes = 0;     // the whole image's byte cost when saved at this prefix
+};
+
+// The DEEPEST checkpoint prefix whose image fits `budget`, or 0 when none does (also 0 for an empty list or a zero
+// budget).  A head is a warm-start accelerator only - the disk publish stays the durable copy - so this picks the
+// deepest fit and is total: no allocation, no throw, and it never returns a prefix outside `fits`.  Costs need not
+// be monotone in the prefix, so it scans every entry.
+inline int64_t conversation_head_prefix(const std::vector<ConversationHeadFit>& fits, size_t budget) {
+    if (budget == 0) return 0;
+    int64_t best = 0;
+    for (const auto& f : fits) {
+        if (f.prefix < 1) continue;                                 // no running state at 0: not a head
+        if (f.bytes <= budget && f.prefix > best) best = f.prefix;  // deepest fitting prefix wins
+    }
+    return best;
+}
+
 class ConversationCache {
 public:
     struct Match {
