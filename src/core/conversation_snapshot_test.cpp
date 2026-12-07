@@ -277,6 +277,28 @@ void full_session(int fmt, int mode, int experts) {
         size_t hb=0;
         check(conversation_snapshot_bytes(view,ss,g,nullptr,hb,err,at) && hb>0,"head byte estimate");
         check(!conversation_snapshot_bytes(view,ss,g,nullptr,hb,err,at+1),"a non-checkpoint head prefix is refused");
+        // B1 (oracle review): a retained SHALLOW checkpoint's GDN body can still be in flight under
+        // STRATA_CKPT_ASYNC (the head only joins its own split checkpoint).  The head save joins each kept
+        // checkpoint before copying it, so the image never holds a torn body that a size check would accept.
+        {
+            ConversationCheckpoint shallow;
+            shallow.ids.assign(a.checkpoints[0].ids.begin(),a.checkpoints[0].ids.begin()+2);
+            shallow.imgs = a.checkpoints[0].imgs;
+            ConversationCheckpoint want;
+            want.ids = shallow.ids; want.imgs = shallow.imgs;
+            check(ckpt_save(want,ss,g,err),"join a reference shallow checkpoint");
+            check(conversation_checkpoint_save(shallow,ss,g,err),"stage a shallow checkpoint asynchronously");
+            std::vector<ConversationCheckpoint> cps;
+            cps.push_back(std::move(shallow));
+            cps.push_back(a.checkpoints[0]);
+            const ConversationView hv{ids,images,cps,true};
+            SavedConversation hd;
+            check(conversation_snapshot_save(hd,hv,ss,g,nullptr,err,{},nullptr,nullptr,nullptr,at),
+                  "save a head over a staged shallow checkpoint");
+            check(hd.checkpoints.size()==1 && hd.checkpoints[0].ids==want.ids &&
+                  hd.checkpoints[0].gdn==want.gdn,
+                  "the head's kept checkpoint is its complete joined body, never a torn copy");
+        }
         fill(201);
         check(conversation_snapshot_restore(head,ss,g,nullptr,err)==ConversationRestore::restored,
               "restore the head without a draft");

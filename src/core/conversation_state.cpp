@@ -583,7 +583,10 @@ bool snapshot_save_head(SavedConversation& image, const ConversationView& view, 
     captured.live = *h;                                // the running state AT upto (fixed-size copy, no K/V)
     captured.live.stage_parts.clear();
     for (const auto& c : view.checkpoints)
-        if ((int64_t) c.ids.size() < upto) captured.checkpoints.push_back(c);
+        if ((int64_t) c.ids.size() < upto) {
+            conversation_checkpoint_join(c.gdn.data());   // its own GDN copy, if STRATA_CKPT_ASYNC staged it
+            captured.checkpoints.push_back(c);
+        }
     const size_t layers = owned_qsa(ss);
     captured.kv.resize(layers);                        // no draft layer
     for (size_t j = 0; j < layers; ++j)
