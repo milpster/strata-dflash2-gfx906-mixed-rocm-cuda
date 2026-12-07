@@ -182,3 +182,6 @@ read-variant comparison, wave size. Validation (compile only, the parent owns ev
 leg): the gfx906 configure per AGENTS.md, cmake --build build-906 --target
 hc_persist_parity fused_gr_bench, the canonical ldd shape. The GPU window order is the
 falsifier ordering above.
+
+## Line-base correction (2026-12-07 14:5x; parent-verified archaeology; read this BEFORE editing)
+The ruling's fused_gr.cu anchors are MAIN-CHECKOUT coordinates. The WORKTREE (this lane's write scope) lacks the main checkout's 3 HC_Q8-tune commits (ea6b6aa903, 457a7e95d8, 81e023bfa0) - 230 lines - so every anchor shifts. Map (main -> worktree at d05009fd7a): the warpSize gate :3867-3870 -> :3637-3639; fused_gr_read_persist's definition -> :3769 (the file ends at :3790); the partial-output comment :3564 -> :3334; the bar[48] sites -> :3334-3397. gr_down_split_kernel :1908-1946 is UNCHANGED. RULE: do not trust ANY line number in this brief over the worktree's own file - locate every site by its content (the grep anchors in verify-p8-fixer-lane-20261207.sh are content-based and definition-anchored; use them). If the F1/F2 lane lands first, only prefill.cpp/helper_prompt_gate move - fused_gr.cu is untouched, but re-derive anyway.
