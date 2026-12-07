@@ -127,8 +127,15 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   contract), the measured path corrected to the spec-5 verify window, and a FREE
   cost-ceiling pre-check (the chain-bench mode-1/2/3/8 bracket) now rides the P2a GPU
   window - it will likely REFUTE the item (the arithmetic ceiling is ~+0.25-0.5% against
-  the +1.0% gate) before any fixer lane is spent. P8's brief is under oracle review (the
-  token-mapping and forced-abort-seam rulings). P4's verdict is in (as specced it is
+  the +1.0% gate) before any fixer lane is spent. P8's oracle ruling LANDED and reshaped the
+  item: NO wave64 body rewrite is needed at all (the gfx906 compat header already maps
+  every shuffle to a 32-lane contract - the tree's own header says wave64 rewrites are
+  "separate, measured changes"), the change is one gate line, and the review FOUND A
+  PRODUCTION BUG the plan never mentioned: the persistent read's abort path returns
+  success unconditionally and never clears its abort word - one abort poisons every
+  later read, silently serving partial output for the rest of the process. The fix
+  ships with the gate change, and a forced-abort test (which fails today, proving the
+  bug) is mandatory before any soak. P4's verdict is in (as specced it is
   EMPTY - see the decision above). P2b's brief is WRITTEN and gated: its go decision is a
   threshold comparison (>=5% n4/n8 on the S0 spine, the plan's own falsifier) once the
   P2a window's baseline numbers land; the port carries exactly one real hazard (an
