@@ -112,8 +112,12 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
 - PATH B: the agents re-derive the guards from our OWN measured behavior (P3: our
   two-launch accumulation + normalisation order, verified bitwise fused-vs-two-launch;
   P4: the tile geometry as a measured A/B, not a transplant). Castagna becomes
-  inspiration (the gfx906 DPP idea), not spec. The P3 oracle round in flight rules on
-  whether PATH B alone is sound; if it is, nothing blocks on you.
+  inspiration (the gfx906 DPP idea), not spec. UPDATE (the P3 oracle round 1, landed
+  09:2x): PATH B was ruled SOUND and PRIMARY - the normalisation order is written down
+  in our own kernel (native_router.cu:89-91), so nothing in the contract is
+  un-derivable. NOTHING BLOCKS ON YOU: PATH A is now optional, worth it only if you
+  want castagna's DPP idea as a reference. P4 no longer cites castagna at all (see the
+  P4 decision above - the tile table is already upstream ours).
 
 ## In flight (host-notified)
 - The P2a harness-env fixer (the ENVIRONMENT_MODIFICATION registration + the fail-fast
