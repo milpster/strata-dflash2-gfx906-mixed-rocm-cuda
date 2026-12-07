@@ -487,3 +487,19 @@ readiness manifest re-verified READY after both doc edits.
 
 State unchanged otherwise: only the two oracle re-reviews remain out; the
 window opens the moment both return APPROVED.
+
+## 2026-12-08 (night, cont.) - the B1+B2 oracle verdict: APPROVED
+
+The B1+B2 registration-fix re-review returned APPROVED with no blockers. The
+oracle re-verified every claim on disk itself: the per-test configure-time
+skip (CMakeLists:3998-4017), the 166/167 count, the empty default restoring
+the pre-regression path byte-for-byte (this box's 0,1 lives only in its own
+cache - not a release-default change; opt-in per CONTRIBUTING), the guard's
+coverage with live provenance (passed, 0 conflicts), the clean 3-file scope
+at HEAD == fork/helper-ipc-diet == 00fb5e2b25, the negative proof, and both
+fixer flags. Five non-blocking notes dispositioned and journaled; the
+negative-proof script is committed as durable evidence. The lane is closed -
+your promotion decision is the only remaining one.
+
+Only ONE gate remains before the window may open: the diag_boot --set-arg
+hardening oracle verdict.
