@@ -37,6 +37,21 @@ carries STATE_HASH.
   (>=16384 + generation), then a RESTART-style restore (a second request after the park,
   on the SAME conversation) so the DISK mount-boundary path actually runs - the round-2
   lesson: the soak proved in-session only; W2 must force the disk restore.
+- THE LEG-2 VEHICLE (PINNED 2026-12-07 21:1x - the journal's earlier "leg-2 fires ab9_driver
+  --prompt-file directly" is WRONG for leg 2 and superseded): ab9_driver CANNOT send the
+  faithful multi-turn shape - its --request-template guard REFUSES any template carrying
+  "messages" (ab9_driver.py:472-476) and --prompt-file sends a single user message; a single
+  concatenated message is the content-only rewrite the conv-copy guards proved mounts a LOWER
+  rung. THEREFORE: LEG 1 rides ab9_driver --prompt-file <corpus> --text-out <reply-file> (a
+  single user message - the correct shape for leg 1 - with the generated text saved). LEG 2,
+  after the re-boot, rides bench/fault-va/w2_leg2_body_20261207.py <corpus> <reply-file> |
+  curl -sS -X POST http://127.0.0.1:8009/v1/chat/completions -H 'Content-Type: application/json'
+  -d @- (the FAITHFUL [user, assistant, user] array; the engine's prefix match then mounts the
+  parked conversation from disk). The leg gate is unchanged and observable: the DISK_RESTORE
+  line ("conversation cache: restored N tokens from disk") fires in the leg window or the leg
+  is VOID and rerun (server.py:897). Verify at window time that the server accepts the bare
+  body (no driver parity pins) - it is the same /v1/chat/completions endpoint with server-side
+  defaults; if it refuses a field, mirror the driver's legacy parity body pins.
 - Compare: the mount-boundary hash line at the SAME L on both arms (anchor on/off),
   --adapt-swaps 0 in both, same corpus, same boot protocol.
 
