@@ -326,3 +326,21 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   continuations after an anchor re-read only their ~2,400-2,500-token
   deltas (reusing 26,903 tokens - more than the anchor itself holds).
   A re-measurement after a fuller traffic day is queued.
+
+## 2026-12-07 (evening, cont.) - the anchor fix's second measured read (13 h)
+
+- The re-measure (the same validated parser on the live region): 38 requests
+  now (27 at the first read), 34 continuations. The anchors stay perfectly
+  clean - 27/27 pair-captured, zero new since the first read (the added
+  traffic was continuations of already-anchored conversations), flat ~176 ms
+  per anchor, constant 40 MiB sidecar, zero below the 16,384 gate, and the
+  sub-16k decode band unchanged.
+- The structural finding that matters: every continuation of the anchored
+  conversation reuses exactly the anchor pair's 26,903 tokens and re-reads
+  only its post-anchor delta. The in-RAM cache does not hold the conversation
+  tail between sparse requests - the anchor pair IS the restore path. Without
+  it those requests would re-read everything.
+- The whole-round savings number is still not honestly measurable: the
+  region is two conversations (one anchored, one below the gate by design),
+  not comparable to the 12.08% baseline's traffic mix. The effect verdict
+  needs a comparable-mix day; the parser is on disk for the next read.
