@@ -1,0 +1,87 @@
+{
+ "title": "W2 route-C same-L verdict (anchor ON vs OFF, build 37963ec2, L=58418)",
+ "h5": {
+  "A": "PASS (mount 58418 == reread 58418)",
+  "B": "PASS (mount 58418 == reread 58418)"
+ },
+ "gate_disk_restore": {
+  "A": "restored 58418 tokens from disk (checkpoint) in 13725.6 ms (mount at 58418 of 58865)",
+  "B": "restored 58418 tokens from disk (checkpoint) in 12154.6 ms (mount at 58418 of 58865)"
+ },
+ "mount_boundary_comparison_at_L_58418": {
+  "gdn": {
+   "A": "aa7ac49cc9922fcb",
+   "B": "c2bded1ff8828383",
+   "match": false
+  },
+  "ple": {
+   "A": "fb16e7aeedfcf8ac",
+   "B": "0b6b00a4dd808383",
+   "match": false
+  },
+  "tail": {
+   "A": "d47243ec39bf13fc",
+   "B": "bafbbdf72b68fb83",
+   "match": false
+  },
+  "pooled": {
+   "A": "2d4be22da1b1462f",
+   "B": "2d4be22da1b1462f",
+   "match": true
+  },
+  "kv": {
+   "A": "c357845f4ad2ee08",
+   "B": "c357845f4ad2ee08",
+   "match": true
+  },
+  "mtp": {
+   "A": "14650fb0739d0383",
+   "B": "14650fb0739d0383",
+   "match": true
+  },
+  "stale": {
+   "A": "b45918e46181cc85",
+   "B": "b45918e46181cc85",
+   "match": true
+  },
+  "dead": {
+   "A": "9d35852138459a90",
+   "B": "329695a9f6cbab83",
+   "match": false
+  },
+  "pooled_full": {
+   "A": "a82ae7ca4a3cb2b0",
+   "B": "a82ae7ca4a3cb2b0",
+   "match": true
+  },
+  "ple_prev": {
+   "A": "9559,5128",
+   "B": "-1,-1",
+   "match": false
+  }
+ },
+ "kv_fields_match": true,
+ "bookkeeping_fields_diverge": [
+  "gdn",
+  "ple",
+  "tail",
+  "dead",
+  "ple_prev"
+ ],
+ "at_end_convergence": "L=58738 and L=58865 at=end lines FULLY IDENTICAL across arms (all 9 hash fields, byte-compared)",
+ "reply": {
+  "A_sha": "9d854b0ddbe1607eda9260ca5d7ce7f640ab737893165d471b195e103afa0a98",
+  "B_sha": "9d854b0ddbe1607eda9260ca5d7ce7f640ab737893165d471b195e103afa0a98",
+  "identical": true,
+  "len": 414
+ },
+ "runbook_rule": "divergence = a defect, escalated to the oracle before any default flip",
+ "formal_verdict": "DIVERGENT HASH LINE (partial): K/V state identical, anchor/pair bookkeeping (gdn/ple/tail/dead/ple_prev) differs at the mount boundary; end states and replies converge byte-identical. Escalated to the oracle.",
+ "arm_B_pair_note": "arm B log: 'the pair of the checkpoint at 58418 tokens is lost (ring sidecar ring-1.dring captured 58605): parked target-only' - arm A captured the pair (ple_prev=9559,5128), arm B parked target-only (ple_prev=-1,-1)",
+ "walls_s": {
+  "A_leg2": 203.39,
+  "B_leg2": 189.76,
+  "A_leg1": 316.36,
+  "B_leg1": 316.87
+ }
+}

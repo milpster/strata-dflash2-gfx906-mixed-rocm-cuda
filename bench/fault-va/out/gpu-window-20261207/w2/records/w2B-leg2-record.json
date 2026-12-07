@@ -1,0 +1,23 @@
+{
+ "arm": "B",
+ "leg": 2,
+ "http": 200,
+ "wall_s": 189.76,
+ "gate": "DISK_RESTORE FIRED: restored 58418 tokens from disk (checkpoint) in 12154.6 ms (mount at 58418 of 58865)",
+ "h5_same_L": "PASS (L_mount=58418 == L_reread=58418)",
+ "state_hash_at_mount": {
+  "gdn": "c2bded1ff8828383",
+  "ple": "0b6b00a4dd808383",
+  "tail": "bafbbdf72b68fb83",
+  "pooled": "2d4be22da1b1462f",
+  "kv": "c357845f4ad2ee08",
+  "mtp": "14650fb0739d0383",
+  "stale": "b45918e46181cc85",
+  "dead": "329695a9f6cbab83",
+  "pooled_full": "a82ae7ca4a3cb2b0",
+  "ple_prev": "-1,-1"
+ },
+ "reply_sha256": "9d854b0ddbe1607eda9260ca5d7ce7f640ab737893165d471b195e103afa0a98",
+ "reply_len": 414,
+ "finish": "length"
+}
