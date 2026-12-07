@@ -84,6 +84,17 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
   cuda_runtime.h include in conversation_copy.hpp since 2026-10-09; binaries stale since
   11-20) - queued behind the P2a fixer on the same branch.
 
+## A decision waiting for you: P4 as specced is EMPTY (the tile table is already ours)
+Parent-verified: mmq-config-gcn.cuh is NOT castagna's file - it is upstream llama.cpp
+(commit c8edceb06, #27841), already in our pinned ggml, and the host+device dispatch
+ALREADY routes gfx906 to it (mmq.cuh:230-233; common.cuh:95; vendors/hip.h:183-192).
+The adoption plan's two quoted rows are IDENTICAL to ours, and the row our prefill legs
+actually run (IQ3_XXS J=64: 512/2/128/64) is exactly what a STRATA_MMQ_GCN_TILE knob
+would "switch" to - the delta is ZERO. Routes: (a) close P4 as "already upstream,
+nothing to port" (recommended; the evidence pack is on disk:
+files/docs/2026-12-07_p4_gcn_mmq_tile_evidence_pack.md) or (b) re-scope it to OUR OWN
+IQ3_XXS tile tuning at J=32/64 - a new measured A/B, no longer castagna-derived.
+
 ## A decision waiting for you: the castagna source is not on this box
 Parent-verified (08:0x): NO castagna checkout exists here - no directory, and the symbols
 its plan rows name (router1_topk_bf16, router1_dpp, GGML_CUDA_ROUTER1) appear ONLY in the
