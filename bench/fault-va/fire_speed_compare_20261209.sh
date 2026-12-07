@@ -13,7 +13,7 @@ BASE=bench/fault-va/out/speed-compare-20261209
 
 prod_up() {
   for i in $(seq 1 60); do
-    curl -fsS -m 3 http://127.0.0.1:8009/health 2>/dev/null | head -c 12 | grep -q ok && return 0
+    curl -fsS -m 3 http://127.0.0.1:8009/health 2>/dev/null | grep -q '"status": *"ok"' && return 0
     sleep 5
   done
   return 1

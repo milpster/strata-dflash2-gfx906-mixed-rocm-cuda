@@ -668,3 +668,22 @@ Two honest measurement gaps, both flagged to the partial_ram_restore lane (the n
 2. The 24.6k-token leg parked disk-only, vs the plan's <=~80k-to-RAM expectation - the bytes field implies ~124 KiB/token vs the old champion's ~15 KiB/token (discrepancy unresolved; the parked plan measures it).
 
 A post-promotion soak is riding prod now (swift-1.5, the only model allowed there), verifying sustained serving on the promoted tuple; its report lands when it finishes.
+
+
+## 2026-12-09 speed compare: new champion vs previous prod (operator-ordered window)
+
+Window: 4 interleaved COLD cycles (prev, champ, prev, champ) 22:19-22:37 on :8009; identical tps2lent-pp80k config (bootcfg diff = engine exe + paths only); helper 9d16742d both arms; corpus e0f53e97.
+
+| Judge metric (like-phase) | prev prod 6e2b48f4 | champ 76fdc2f4 | delta |
+|---|---|---|---|
+| Cold 80k prefill (tok/s) | 530.7 / 530.1 | 532.6 / 531.6 | +0.3% |
+| TG, 257 tokens (tok/s) | 32.3 / 32.2 | 32.2 / 32.1 | ~0% |
+| Warm-mount wall (s) | 22.9 / 23.0 | 23.5 / 22.6 | ~0% |
+| max_rss (MiB) | 37062-37078 | 35766-37074 | parity |
+| max_swap (MiB) | 1756-1762 | 1756-1759 | parity |
+
+Verdict: AT PAR - the promotion costs no speed. Temp-0 gate PASSED: all 8 legs byte-identical, including cross-arm (cold replies 3a34f9597250, warm 3da8d0392874).
+
+Reading: the 12-08 frozen record's +2.5% PP / +9% TG was k=1 vs k=2 on the same-source pair, same day - NOT new-prod vs old-prod. Tonight's full-lineage compare shows both binaries boot with the identical warm VRAM state (cold fill 14.86 GiB each: the Dec-1 champion predates the 2x-lent-reserve commit, the k=1 flip removes it), so identical speed is the expected result. lent1's 35.2 TG was the same binary bytes + same config measured on 12-08; tonight both arms measured ~32.2 with identical draft acceptance (161 of 243) - day/boot-state drift, which is why the regime only compares same-day pairs. The promotion's wins are the anchor-mount fix (deep conversations restore at the newest pair instead of re-prefilling ~190k tokens), the conversation-cache config, and byte-identical outputs - no regression.
+
+Prod restored via the trap at 22:42 (engine 76fdc2f4, park-gain 60000, health ok, verified). The 22:42 PROD NEVER CAME UP line was a prod_up grep bug (head -c 12 cut the ok off the health body); fixed in the fire script.
