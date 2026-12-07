@@ -1,0 +1,12 @@
+anchor-after-20261207 measurement (subagent, read-only log analysis)
+region: last 'engine started' 2026-12-07 07:39:54, NUL-stripped grep -b offset 14015544, file size 14159826, tail keep 149282 raw bytes, awk-cut at boot line, 1 engine-started in region
+post-boot: 27 requests, prompt 491186, read 232865, read fraction 47.41% (pre-window same-file 12.23%, documented baseline 12.08%)
+continuations (reused>0): 23, mean gap 8069 (pre-window same-file 7838, documented 7758), median 6454, min 2504, max 18014 - NO collapse to per-turn delta yet
+5 smallest gaps: 2504 (prompt 29407 = 26903 reused), 3092, 3977, 4292, 4406; four of five are the repeated 10519-prefix conversation family
+6.5 gate: 12 sub-16384 requests; STRATA_GEN_ANCHOR anchor lines: 16, all >= 16696, ZERO sub-16384 anchors - gate held
+sub-16k decode: 26.8-47.2 tok/s; 12288-16384 bucket med 34.2 / mean 34.0 == pre-fix same-bucket med 34.2 / mean 34.1 -> no decode regression in window (note: this file's pre-fix sub-16k decode was ~34 med, not 80-111)
+5 anchor summary: 16 fired, 16 pair captured, 0 not-legal-target-only, 0 skipped; mean cost 176.0 ms (172.6-181.2); sidecar 40 MiB constant
+consumption evidence: 'draft ring ... restored from its pair' x6 at 10519 (conv-cache path); disk-park lines carry anchor=pair=<park len> + tail-draft=1 on every park
+consumption of a >=16384 anchor: only 1 post-anchor continuation so far (29407 = 26903 reused + 2504 read; anchor was at 26369, conversation-cache prefix carried deeper than the anchor)
+thin data: n=27, ~2 h; verdict on gap collapse not decidable yet
+files: bench/fault-va/out/{newregion-20261207.txt, anchor-splits-after-20261207.txt, anchor-lines-after-20261207.txt, anchor-splits-ALL-20261207.txt, anchor-splits-PRE-20261207.txt, anchor_stats_after_20261207.py, anchor_stats_pre_20261207.py}

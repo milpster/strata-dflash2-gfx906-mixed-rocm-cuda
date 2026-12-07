@@ -305,3 +305,20 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   live engine), the P8-3 bench + A/B legs, then restore-prod through the
   named anchor-armed launcher. The 6-hour soak stays a separate operator
   decision.
+
+## 2026-12-07 (evening, cont.) - the anchor fix's first measured AFTER-state
+
+- THE FIX FIRES CLEANLY AND COSTS NOTHING ON THE SMALL PATH. In the first
+  hour after the anchor-armed boot: every anchor pair-captured (16 at the
+  measurement read, 27 minutes later at the parent re-read - the ratios
+  identical), a flat ~176 ms per anchor, a constant 40 MiB sidecar, zero
+  anchors below the 16,384 gate, and the sub-16k decode rate is
+  byte-for-byte the pre-fix band (median 34.2 tok/s on both) - no
+  regression signature.
+- THE SAVINGS EFFECT NEEDS MORE TRAFFIC TO MEASURE. The honest read: one
+  hour of data is dominated by a single long conversation and small
+  requests; the whole-round read-fraction shift is not interpretable yet.
+  The early signature is present and pointed the right way: the first
+  continuations after an anchor re-read only their ~2,400-2,500-token
+  deltas (reusing 26,903 tokens - more than the anchor itself holds).
+  A re-measurement after a fuller traffic day is queued.
