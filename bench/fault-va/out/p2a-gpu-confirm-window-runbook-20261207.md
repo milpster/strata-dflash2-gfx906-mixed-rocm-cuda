@@ -110,6 +110,15 @@ THE WINDOW DISCIPLINE (the oracle's 7-point checklist - MANDATORY):
    confirm-set problem (mmvq_multi_parity + iq_multi_parity link ZERO rocblas - measured).
    Stock 6.1.0 ships 71 gfx906-xnack-*.hsaco so it will likely work - UNMEASURED. If the
    gdn_chunk_parity leg FAILS: the property needs a rocblas exemption - STOP and escalate.
+7. MEASURED (2026-12-07, parent legs, journaled 6c9dc606a4): gdn_chunk_parity SKIP-BENIGN (its
+   own hardware gate: the shared-memory opt-in 65536 B is below the kkt stage's 66048 B
+   need, exit 0); prefill_mmq_v31_test PASS under ctest (53.9 s, its first ctest green);
+   gfx906_gdn_rec_head's ctest failure is NOT rocblas and NOT the registration - all kernels
+   launched under the registration, all 24 parity lines PASS, true exit 2 from the line-1
+   "malloc: out of memory" = the KNOWN host-RAM malloc class (2026-11-11 journal :2437, with
+   dequant_wide_parity + kv_stream_parity). WINDOW LEG: re-run gdn_rec_head once with prod
+   down (RAM free) as the benign-confirm. The stock-vs-xnack rocblas differential PASSED
+   under both on this test (the ctest non-equivalence does not affect its parity).
 7. IN WRITING: fusions_parity + route_resident_parity NEVER enter a confirm set. THE .so.7
    DEFECT SCOPE CORRECTED (the guard's own record): FOUR outside libs per binary (libamdhip64.so.7,
    libcomgr.so.3, librocm_sysdeps_z.so.1, librocm_sysdeps_zstd.so.1 - all under /opt/rocm/lib); a

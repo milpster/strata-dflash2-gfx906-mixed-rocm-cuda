@@ -15,6 +15,13 @@ carries STATE_HASH.
   the engine: getenv(...) != nullptr at generate.cpp :23226/:19857, so any set value
   including 0 ARMS them; the arm accepts ONLY 1, the control leg is to NOT set them).
   Route C is FULLY ARMED - no harness work remains before a W2 boot.
+- THE --adapt-swaps 0 INJECTION (the gap found + closed 2026-12-07, commit 28d3918490): the
+  engine default is 96 (generate.cpp:1048) and the derived tuple carries no flag, so route C
+  had NO path to the W2 tuple until diag_boot gained --set-arg. USAGE: the argparse '=' form
+  is REQUIRED for values starting with '-' (--set-arg=--adapt-swaps=0; the bare form
+  mis-parses); APPEND-ONLY in the patcher; allowlisted (only --adapt-swaps, 0..1024); the
+  ARG OVERRIDE is recorded in trial_note. Dry-run verified: args tail [..., "--adapt-swaps",
+  "0"].
 - Boot shape: the proven diag_boot pair-boot (champion-helper pin class), port 8009,
   trial sockets; the parity leg = a prompt leg long enough for a gen-end anchor
   (>=16384 + generation), then a RESTART-style restore (a second request after the park,
