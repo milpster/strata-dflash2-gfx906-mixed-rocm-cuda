@@ -107,3 +107,6 @@ KNOWN_OUTSIDE to the measured (lib, dir) pairs (a name-keyed entry swallows any 
 in those two tests); stop skipping tests whose binary is missing (:205-208); commit a fixture
 test for the guard itself (the two-direction demo is not repo-reproducible). The worktree's
 untracked junk (a--.d, Testing/, run/*, adapter_fixture_20261120.bin) stays OUT of every push.
+
+## The P2b pre-port control boot (added 14:2x per the P2b Round 1 Ruling section 4; PARENT-OWNED)
+Runs INSIDE this window - no separate prod-down window: one boot of the fresh pre-port engine (the P2b port has not landed; the gate is absent/off), the P2b plan's 20-prompt set, STRATA_SPEC_COST=1 STRATA_VERIFY_PROFILE=1 as env-only additions; record the n1/n4/n8 round cost + the dense-projection stage row (the "before" for the IL family's per-stage attribution; without it a <5% round result cannot be attributed and P2 risks closing for the wrong reason). Fire AFTER the P2a legs, BEFORE restore-prod. Full spec: the P2b brief's Round 1 ruling.

@@ -151,8 +151,7 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   dir it retires). I also chased the one thing the gate script under-checked - whether
   the richer shim could shadow the real GPU header in the GPU build tree - and closed
   it: the new stubs sit only in the CPU branch of the existing guard; the GPU path is
-  byte-identical to the last green build. Its oracle review is in flight; the F1/F2
-  lane fires behind its approval.
+  byte-identical to the last green build. Its oracle review returned APPROVED (no code change; three record corrections - the fix's runtime surface is compile-and-link only, which is correct for a build fix, and the shadow closure holds for every future reconfigure by the build dependency graph). The F1/F2 fixer now fires as the next serialized lane.
 - The ORDER-2 evidence arc LANDED. P3's oracle round 1 returned CHANGES and the ruling
   is applied: PATH B primary (our own kernel's written-down normalisation order is the
   contract), the measured path corrected to the spec-5 verify window, and a FREE
