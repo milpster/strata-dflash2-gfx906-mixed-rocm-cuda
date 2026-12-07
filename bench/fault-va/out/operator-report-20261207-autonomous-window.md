@@ -9,7 +9,11 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
 3. The production app DIVERGES inside the prompt body (two independent published
    generations fail the token test at the same floor; conv-808's own 73947 checkpoint
    rejected BELOW 73947). Candidate causes: history compaction, system-prompt/tool-list
-   churn, non-deterministic history. App-side ticket drafted:
+   churn, non-deterministic history. QUANTIFIED (the 1746-park tuple table, frozen snapshot,
+   parent-verified): 98.2% of consumable turns reuse less than the anchor (avg gap 12852
+   tokens; avg R/n 0.785); 106 turns reuse nothing; the worst-5 gaps are FULL misses at
+   ~200k-token conversations (R=0 with n=A+5 - eviction-churn and identity-mismatch are the
+   candidates, separable with the new STRATA_DISK_BEST_TRACE). Final ticket:
    bench/fault-va/out/prod-app-history-rewrite-ticket-20261207.md
 4. The engine is NOT exonerated on the disk path: the live soak proved the IN-SESSION
    chain reuses the turn boundary (99.8% reuse, -91% wall for a faithful client), but

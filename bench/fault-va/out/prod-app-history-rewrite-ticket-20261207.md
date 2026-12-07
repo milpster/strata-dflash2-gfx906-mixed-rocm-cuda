@@ -1,6 +1,29 @@
 # [App] The production app rewrites conversation history in the prompt body (anchor/cache reuse floor)
 
-FOR THE OPERATOR - draft (2026-12-07); the tuple table lands when the log extraction finishes.
+FOR THE OPERATOR - final (2026-12-07). The tuple table landed and was parent-verified:
+/home/srcds/.local/share/opencode/files/docs/2026-12-07_prod_app_park_restore_tuples.md
+(246717 bytes, md5 c033dd58; the full 1746-row table). Method: the source log is LIVE, so all
+numbers come from one frozen NUL-stripped snapshot (engine-prod-champion-20261129_snapshot.log,
+58583 lines, md5 b1af0ccd); every line number refers to that snapshot.
+
+## The measured picture (1746 parks, every one consumed by a following request)
+- 58 parks structurally unconsumable (anchor >= n). 1688 consumable turns (A < n).
+- 1657 of 1688 consumable turns (98.2%) reused LESS than the anchor depth: avg gap 12852
+  tokens/turn; avg reuse fraction R/n = 0.785; 106 turns reused NOTHING (R=0).
+- Only 89 of 1688 turns (5.3%) mounted a disk checkpoint (the restore path); 1657 ran the live
+  path. 80 turns show the LADDER GAP (checkpoint mount L far below the parked anchor A,
+  shortfall >= 1000 tokens; worst ~21.5k tokens, e.g. A=179731 mounted L=158203,
+  snapshot lines 44713/44732).
+- THE WORST gaps are NOT the ladder: the top-5 (gaps 206687..231034 tokens, snapshot lines
+  40585/39283/39171/43414/47006) are FULL cache misses (R=0) at ~200k-token conversations
+  where the anchor sits JUST BELOW n (n = A+5). Two candidate mechanisms, distinguishable
+  with the engine's new STRATA_DISK_BEST_TRACE (=1) in a diagnostic boot: (a) the
+  conversation evicted itself (generations=4 churn; a 200k-token .sess is ~5 GB class) before
+  the next turn arrived; (b) an identity mismatch between the parked vector and the next
+  prompt. The trace prints which bound rejected each generation - it will name the bucket.
+- The previously-proven cases stand: the prompt-body divergence (conv-808's 73947 checkpoint
+  rejected below 73947; two generations failing at the same 59696 floor) and the 16k ladder
+  gap (the 14256 re-read on the observed turn, ~71 s at the measured rate).
 
 ## Finding (every fact verified on-disk this session)
 The engine's conversation-cache reuse on prod tops out at the 16k-ladder rung (e.g. prompt
