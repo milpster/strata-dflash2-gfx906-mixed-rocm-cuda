@@ -18,7 +18,11 @@
 using namespace strata::program::conv_cache;
 
 static int failures = 0;
+// The label is read by an asm barrier: at -O3 a constant-true check inlines to nothing and GCC's
+// constprop clone erases the check AND its string from the object (oracle E1).  The barrier keeps every
+// truth-table label reachable from the compiled artifact, not only from the source.
 static void check(bool ok, const char* what) {
+    __asm__ __volatile__("" : : "r"(what) : "memory");
     if (!ok) {
         std::printf("FAIL: %s\n", what);
         ++failures;
