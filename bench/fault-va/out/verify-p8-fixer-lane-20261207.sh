@@ -39,7 +39,7 @@ say "gate 4: the F3 fix - the read DETECTS the abort, returns FALSE, clears bar[
 grep -n 'fused_gr_read_persist' src/kernels/cuda/fused_gr.cu include/strata/kernels/fused_gr.hpp | head -4
 RDEF=$(grep -n 'bool fused_gr_read_persist(const FusedGrArgs\* a' src/kernels/cuda/fused_gr.cu | cut -d: -f1)
 RDEF=${RDEF:-0}
-say "  fused_gr_read_persist definition at line: $RDEF (the read region runs to EOF - line bases are WORKTREE coordinates, 3790 lines at the lane base, NOT the main checkout's 4020)""
+say "  fused_gr_read_persist definition at line: $RDEF (the read region runs to EOF - line bases are WORKTREE coordinates, 3790 lines at the lane base, NOT the main checkout's 4020)"
 awk -v d="$RDEF" 'NR > d && /return true/ {print NR": "$0}' src/kernels/cuda/fused_gr.cu | head -3
 say "  (any 'return true' AFTER the definition line FAILS - manual review; the definition-anchored window replaces the stale hardcoded 3990-4030 main-checkout base)"
 grep -n 'force_abort' src/kernels/cuda/fused_gr.cu include/strata/kernels/fused_gr.hpp | head -3
