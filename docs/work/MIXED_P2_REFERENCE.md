@@ -221,6 +221,20 @@ the CUDA arm's 32/32 (same down-input integers, same down kernel); the hidden
 rows differ backend-to-backend only in summation order (0/32 bitwise, all within
 2.2e-7 of the CPU reference).
 
+CORRECTION (2026-12-07, the fault-VA lane's clean re-probe, journaled): the
+attribution above is refuted for this symptom - the first-launch `invalid device
+function` failure is driven by the missing DEVICE VISIBILITY filter, not the
+missing override. Probed live on the same box (the P1-P4 differential,
+2026-12-07): with `HIP_VISIBLE_DEVICES=0,1` + `CUDA_VISIBLE_DEVICES=0,1` and
+`env -i` supplying NOTHING (no `HSA_OVERRIDE_GFX_VERSION` at all - note
+`~/.profile:32` exports it into every login shell, which confounded earlier
+"minus the override" probes), `mmvq_multi_parity` PASSES (258,048 outputs, 0
+differ bitwise, raw exit 0); with no visibility filter the same binary fails
+with the exact `invalid device function` error. The canonical env above worked
+because the real runs also carried the visibility filter (the engine derives
+`HIP_VISIBLE_DEVICES` from `--gpu`, generate.cpp:3878-3893; every boot carries
+`--gpu 0,1`); the override itself is not what the launch failure keyed on.
+
 Evidence: `build-mixed-gpu/repro-q8k-evidence3/q8k3-cuda.{json,log}` and
 `build-mixed-gpu/repro-q8k-evidence4/q8k4-hip.{json,log}`,
 `q8k3-hip*.log` (the failed attempts, retained), `q8k3-reports.sha256`,
