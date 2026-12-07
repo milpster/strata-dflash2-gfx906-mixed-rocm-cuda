@@ -687,3 +687,16 @@ Verdict: AT PAR - the promotion costs no speed. Temp-0 gate PASSED: all 8 legs b
 Reading: the 12-08 frozen record's +2.5% PP / +9% TG was k=1 vs k=2 on the same-source pair, same day - NOT new-prod vs old-prod. Tonight's full-lineage compare shows both binaries boot with the identical warm VRAM state (cold fill 14.86 GiB each: the Dec-1 champion predates the 2x-lent-reserve commit, the k=1 flip removes it), so identical speed is the expected result. lent1's 35.2 TG was the same binary bytes + same config measured on 12-08; tonight both arms measured ~32.2 with identical draft acceptance (161 of 243) - day/boot-state drift, which is why the regime only compares same-day pairs. The promotion's wins are the anchor-mount fix (deep conversations restore at the newest pair instead of re-prefilling ~190k tokens), the conversation-cache config, and byte-identical outputs - no regression.
 
 Prod restored via the trap at 22:42 (engine 76fdc2f4, park-gain 60000, health ok, verified). The 22:42 PROD NEVER CAME UP line was a prod_up grep bug (head -c 12 cut the ok off the health body); fixed in the fire script.
+
+
+## 2026-12-09 post-promotion soak: PASS
+
+The soak rider (paused mid-run for the speed window, resumed after prod restore) completed its final report: 14/14 completion legs clean (A1-A5/B1-B5/F1-F4, 0 non-200 responses, growing conversations to 1030/825 prompt tokens, finish reasons all length except one stop). Batches 1-4 rode the pre-window engine pid 276221, batch 5 the restored engine 4021143 - identity re-verified on resume (engine sha 76fdc2f4, helper 9d16742d, park-gain 60000); conversation continuity is client-side history, so the restart does not invalidate the legs.
+
+Elog fault watch from the soak baseline: 194,370 bytes / 791 lines of logs/engine-prod-champion-20261129.log (NUL-stripped) - zero genuine faults (no error/fail/abort/watchdog-kill/assert/segv/panic/corrupt; disk tier corrupt=0; every serve line timeouts=0 fallbacks=0). Only the two standing low-VRAM warnings (282/362 MiB, present on every boot since 2026-11-29 including pre-promotion boots - not a restoration defect).
+
+Anomalies, all classified and non-prod-affecting: F4 is absent from the runner's state bookkeeping (the request itself returned 200 - client-side only); one external 19-token continuation probe from another client rode :8009 during the final batch (noted for window-confound hygiene); the client-vs-engine token accounting convention differs (all finishes correct).
+
+With this, the promotion evidence set is complete: battery PASS (5a-5f), promotion landed, speed compare AT PAR with byte-identical outputs, soak PASS fault-free. The promoted tuple (engine 76fdc2f4 + park-gain 60000 + RAM tier 2048 + gen-anchor) is serving on :8009 and is the standing production configuration.
+
+Records: run/soak-anchorfix-k1-20261209-{notes.txt,state.json,prompts.json,runner.mjs}; journal entry + records pushed at 8ee54bd.
