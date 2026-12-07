@@ -538,3 +538,13 @@ The consolidated window's machine legs are DONE. Everything below is journaled a
 - P2b go/no-go: still blocked on your F5 re-plan (the pinned vehicle cannot produce the n4/n8 window numbers; salvage routes are journaled).
 - The remaining operator list is unchanged: the anchor-fix verdict, M3 K-window, P4 close, the libamdhip64.so.7 link-flag cure, promotions (none made), the pin-binary incident, oracle dispositions.
 
+
+## 2026-12-08 (afternoon, cont.) - the oracle verdict on W2: the anchor is CLEAN, the half-match is explained, the default flip stays blocked
+
+The oracle re-verified every claim on disk and ruled: **the K/V parity result is confirmed** - at the same 58,418-token point, the anchor arm and the control arm stored byte-identical conversation bytes, produced byte-identical end states and byte-identical replies. The anchor changes nothing about what is saved or computed.
+
+The four fields that differed are now explained and are NOT a defect: the fingerprint line prints BEFORE the saved state is installed, and the re-read instrument (used in both arms, identically) skips the install - so those four fields showed leftover memory from whatever the engine did just before. Arm A had a voided first attempt (the request-builder defect, journaled) that left residue; arm B's valid leg was the first request after its reboot. That is the whole difference.
+
+What the window therefore did NOT measure: the live in-memory state right after a restore (the instrument itself prevents it). If you want a W2 that can be formally closed, it needs one extra fingerprint line after the install (or one arm pair without the re-read instrument) and both arms' restart leg as the first request after a cold boot - a small harness change, **your call**.
+
+The 2*lent default flip stays blocked on three independent grounds: the code's own "opt-in until the parity window passes" note, the unmeasured live state, and the measured +4.24% prefill cost. Nothing is broken; nothing was promoted; the anchor stays live and opt-in on prod exactly as you left it.

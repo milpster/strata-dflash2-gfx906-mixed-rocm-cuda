@@ -12,17 +12,20 @@
   "gdn": {
    "A": "aa7ac49cc9922fcb",
    "B": "c2bded1ff8828383",
-   "match": false
+   "match": false,
+   "note": "pre-install residue, not compared state"
   },
   "ple": {
    "A": "fb16e7aeedfcf8ac",
    "B": "0b6b00a4dd808383",
-   "match": false
+   "match": false,
+   "note": "pre-install residue, not compared state"
   },
   "tail": {
    "A": "d47243ec39bf13fc",
    "B": "bafbbdf72b68fb83",
-   "match": false
+   "match": false,
+   "note": "pre-install residue, not compared state"
   },
   "pooled": {
    "A": "2d4be22da1b1462f",
@@ -47,7 +50,8 @@
   "dead": {
    "A": "9d35852138459a90",
    "B": "329695a9f6cbab83",
-   "match": false
+   "match": false,
+   "note": "pre-install residue, not compared state"
   },
   "pooled_full": {
    "A": "a82ae7ca4a3cb2b0",
@@ -57,7 +61,8 @@
   "ple_prev": {
    "A": "9559,5128",
    "B": "-1,-1",
-   "match": false
+   "match": false,
+   "note": "host bookkeeping (session.hpp:75-78), not a checkpoint field"
   }
  },
  "kv_fields_match": true,
@@ -76,12 +81,15 @@
   "len": 414
  },
  "runbook_rule": "divergence = a defect, escalated to the oracle before any default flip",
- "formal_verdict": "DIVERGENT HASH LINE (partial): K/V state identical, anchor/pair bookkeeping (gdn/ple/tail/dead/ple_prev) differs at the mount boundary; end states and replies converge byte-identical. Escalated to the oracle.",
+ "formal_verdict": "CORRECTED per oracle 2026-12-08: K/V PARITY HOLDS at L=58418 (pooled/kv/mtp/stale/pooled_full byte-identical; end states + replies byte-identical). The gdn/ple/tail/dead/ple_prev divergence is INVALID COMPARISON (pre-install residue, print precedes install + CKPT_REREAD skips it) - not a defect, not anchor bookkeeping. Running-state parity at the mount was NEVER MEASURED; no full parity pass is certifiable. Default flip stays blocked.",
  "arm_B_pair_note": "arm B log: 'the pair of the checkpoint at 58418 tokens is lost (ring sidecar ring-1.dring captured 58605): parked target-only' - arm A captured the pair (ple_prev=9559,5128), arm B parked target-only (ple_prev=-1,-1)",
  "walls_s": {
   "A_leg2": 203.39,
   "B_leg2": 189.76,
   "A_leg1": 316.36,
   "B_leg1": 316.87
- }
+ },
+ "oracle_disposition_20261208": "CHANGES REQUIRED -> corrected: K/V parity HOLDS (5 pool fields byte-identical at L=58418, H5 PASS both arms, end states + replies byte-identical). The divergent fields (gdn/ple/tail/dead/ple_prev) are PRE-INSTALL RESIDUE, not anchor bookkeeping and not a defect: the mount print (generate.cpp:20637) precedes the running-state install (:20765) and CKPT_REREAD skips the install entirely (:20755-:20763); arm A residue = its voided first leg-2 fire (its at=mount matches its own at=end L=58623), arm B = fresh process. ple_prev is host bookkeeping (session.hpp:75-78), not a checkpoint field. The running-state comparison is INVALID, not failed. The real anchor deltas are the manifest own (ckpts=5 vs 4, anchor= lines) - by design, inert. 2*lent default flip STAYS BLOCKED (conv_cache.hpp:129-134 doc + unmeasured running state + the +4.24% prod-shaped regression). A closable W2 needs: an at=postmount print after checkpoint_restore (or one CKPT_REREAD-off arm pair) + leg 2 as boot 2 FIRST request in both arms - operator-gated.",
+ "mechanism_correction": "the earlier \"anchor/pair bookkeeping fields\" label was wrong; see oracle_disposition_20261208",
+ "bookkeeping_fields_diverge_note": "label corrected: pre-install residue / host bookkeeping, not anchor bookkeeping"
 }
