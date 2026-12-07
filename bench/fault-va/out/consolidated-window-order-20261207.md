@@ -56,3 +56,22 @@ w2-parity-window-runbook-20261207.md (the corrected control-arm shape + the H1-H
 - P3 refutation-or-open (the mode-0 bracket).
 - P8 A/B verdict vs the +1.5% TG bar (the 6h soak is a separate operator decision).
 - The W2 parity verdict (identical mount-boundary hash at the same L on both arms).
+
+## THE P8-4 CANDIDATE-PIN RECIPE (pinned 2026-12-07 22:3x; the window opener runs these)
+The two P8-4 arms boot from a fresh candidate-pin dir holding the fresh build + the champion
+helper. The engine source IS the worktree binary (digest-verified this evening):
+  /mnt/srcds/Strata-wt-helper-ipc/build-906/strata          sha256 37963ec2d8584560... (the fresh build)
+  /mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-cuda/strata-expert-helper
+                                                             sha256 9d16742d5f30e9c1... (the champion helper)
+Create BEFORE the window (CPU-only, no boot):
+  PIN=run/candidate-pin-20261207-p8ab
+  mkdir -p "$PIN/rpcw-hip" "$PIN/rpcw-cuda"
+  cp /mnt/srcds/Strata-wt-helper-ipc/build-906/strata "$PIN/rpcw-hip/strata"
+  cp run/candidate-pin-20261201-upstream-ports/rpcw-cuda/strata-expert-helper "$PIN/rpcw-cuda/"
+  sha256sum "$PIN/rpcw-hip/strata" "$PIN/rpcw-cuda/strata-expert-helper" > "$PIN/SHA256SUMS"
+  # + a README.md naming the build (helper-ipc-diet @ the current pushed head), the source
+  # paths, and "NOT a promotion - the P8 A/B arms only" (the proven pin-dir structure:
+  # candidate-pin-20261201-upstream-ports).
+VERIFY at window time (before either arm boots): the digests in SHA256SUMS re-read 37963ec2...
+and 9d16742d...; THEN boot each arm through the proven tps-leg route (own boot, /proc identity
+assertion, response-sha exact match) - never the prod launcher.
