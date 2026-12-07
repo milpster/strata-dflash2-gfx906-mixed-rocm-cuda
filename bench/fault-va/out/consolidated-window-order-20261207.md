@@ -40,7 +40,18 @@ w2-parity-window-runbook-20261207.md (the corrected control-arm shape + the H1-H
    fire). THE FIRING MECHANISM: quant_quality.py prompt mode (the proven campaign route) - per arm a config derived from the prod tuple + the arm flags (--spec N --spec-min-p 0 --draft-conf 0 + the two env vars), n=3 boots, the 20 pre-tokenized prompts as raw-id GEN stdin lines, QUIT -> the end-of-run summary prints the per-T readout (window cost ms/round + GPU stages per window width + the spec cost table); READOUT CAPTURE FIXED 2026-12-08: that summary rides STDOUT and the driver used to DISCARD it at QUIT (p.wait() on an undrained pipe) - tools/quant_quality.py now drains after QUIT and writes <out>/summary.txt per arm (fake-engine smoke-verified: all three line classes captured); the boot is a --serve STDIN-RESIDENT session (engine_args() itself adds --serve, tools/quant_quality.py:99; no --port rides the args so NO port binds - the 8009 rule governs ports and is not implicated; the GEN/DONE/QUIT protocol rides the serve stdin path). THE 20-PROMPT SET IS PINNED: data/quant_quality/v1/ (5 segments code/docs/english/
    multilingual/agent x 4 lengths 256/512/768/1000 = 20; the pre-tokenized set.ids.json is
    committed with the set - no tokenizer dependency at window time; tools/quant_quality.py
-   :197 PROMPT_LENS (post the 2026-12-08 capture patch); the materialized precedent: quality/out/prompt-0218-F/first.0..19).
+   :197 PROMPT_LENS (post the 2026-12-08 capture patch); the materialized precedent: quality/out/prompt-0218-F/first.0..19). THE EXACT INVOCATION (one per boot - DISTINCT out dirs per boot, or each boot's
+   summary.txt OVERWRITES the last and the driver unlinks first.* on re-entry into the same dir):
+     for N in 1 4 8; do for B in 1 2 3; do
+       python3 tools/quant_quality.py prompt \
+         --config bench/fault-va/out/f5-s0spine-configs/f5-arm-spec$N.json \
+         --out bench/fault-va/out/f5-s0spine-arms/spec$N/boot$B \
+         --ids data/quant_quality/v1/set.ids.json
+     done; done
+   (NO --env needed: STRATA_SPEC_COST=1 + STRATA_VERIFY_PROFILE=1 already ride the configs' env
+   blocks - JSON-verified 2026-12-08; --lens defaults to all four lengths = the 20 prompts; each
+   boot's readout lands in its own summary.txt with stderr.txt + index.json beside it; --min-free-gb
+   keeps its 16 default - prod is down at this point).
 5. W2 ROUTE-C LEGS (the corrected shape): arm 1 = GEN_ANCHOR=1 + STATE_HASH=1 + CKPT_REREAD=1 +
    DISK_BEST_TRACE=1 + --set-arg=--adapt-swaps=0; arm 2 (control) = GEN_ANCHOR=0 + the SAME
    three instruments + the SAME --set-arg. THE VEHICLES: leg 1 = ab9_driver --prompt-file
