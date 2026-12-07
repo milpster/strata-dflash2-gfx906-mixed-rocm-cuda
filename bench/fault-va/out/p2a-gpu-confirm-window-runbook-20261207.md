@@ -57,6 +57,13 @@ false-negative passes: that is the trap G4 exists to catch.)
 ## Teardown
 - restore-prod via the anchored launcher (setsid; health 200; engine sha via
   /proc/<pid>/exe; anchor env live; one real completion probe).
+- THE LAUNCHER IS NAMED (incident 2026-12-07 17:5x: this runbook's unnamed "anchored
+  launcher" got mis-fired as the STALE swift15 launcher, whose config pins v0219,
+  which crash-loops at weight-load): launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed-anchor-armed.sh
+  (engine 6e2b48f4 at run/candidate-pin-20261201-upstream-ports). Verify the fired launcher
+  against the champion log's LAST 'engine started' boot line AND the pin sha BEFORE
+  detaching; NEVER launch-prod-swift15-f16kv-dflash-w4-q4_0-mixed.sh (its own header says
+  STALE 2026-11-21). Re-check the pin path sha after the window (the 07:57 intruder incident).
 - Journal: per arm - shell provenance, the resolved shas, exit status; per leg - the
   command + status; the P2b-gating numbers; push.
 
