@@ -74,6 +74,57 @@ int main() {
     check(!legacy_capability_keyed("1", false, false) && !socket_keyed("1", false),
           "flag + no socket: inert on BOTH forms (the OFF arm never saw this block before or now)");
 
+    // 6. THE REFUSAL VERDICT TABLE (F1/F2 + the buffer-map fatal).  prompt_arm is the exact function
+    //    Prefill::set_prompt_helper now switches on (src/prefill/prefill.cpp:2823), so these rows pin the
+    //    code the engine runs, not a copy of it.  Order matters: capable -> usable -> pool -> buffer.
+    //
+    //    The kErrTimeout path into kFatalUnusable is TWO HOPS and is NOT executed here, on purpose:
+    //    poll deadline -> kErrTimeout (the five socket handlers) -> channel close -> healthy_ false ->
+    //    prompt_usable() false -> this row.  Hop one is already green in
+    //    tests/core/expert_helper_socket_test.cpp:1779 ("a stalled prompt tier costs the named
+    //    timeout"); the latch -> prompt_usable() false -> re-arm hop is
+    //    tests/core/expert_helper_ownership_test.cpp:451-483.  What this row adds is the verdict that
+    //    state produces, which no existing test reaches.  Documented, not re-driven.
+    check(prompt_arm(/*capable=*/false, /*usable=*/false, /*has_pool=*/true, kBufferOk) == kNoticeDecodeOnly,
+          "ROW 1 decode-only: not capable => NOTICE, run continues (nothing to fall back from)");
+    check(!arm_is_fatal(kNoticeDecodeOnly), "the decode-only notice is not a refusal");
+    // A decode-only helper never gets as far as usability/pool/buffer: capability is the first arm.
+    check(prompt_arm(false, true, false, /*buffer_rc=*/6) == kNoticeDecodeOnly,
+          "ROW 1b decode-only wins over every later arm (order is the law)");
+
+    check(prompt_arm(/*capable=*/true, /*usable=*/false, /*has_pool=*/true, kBufferOk) == kFatalUnusable,
+          "ROW 2 F1 unusable: advertised the tier, channel not usable => FATAL (never a silent CPU fallback)");
+    check(arm_is_fatal(kFatalUnusable), "the unusable arm is a refusal");
+    // The kErrTimeout-produced state (documented above): same row, the producer is the socket test.
+    check(prompt_arm(true, /*usable=*/false, true, kBufferOk) == kFatalUnusable,
+          "ROW 2b kErrTimeout-latched state (prompt_usable() false) lands on the same fatal arm");
+
+    check(prompt_arm(/*capable=*/true, /*usable=*/true, /*has_pool=*/false, kBufferOk) == kFatalNoPool,
+          "ROW 3 F2 no-pool: advertised and usable but no CPU pool to claim through => FATAL");
+    check(arm_is_fatal(kFatalNoPool), "the no-pool arm is a refusal");
+    // Usability is decided BEFORE the pool: an unusable helper with no pool reports the channel, not the pool.
+    check(prompt_arm(true, false, false, kBufferOk) == kFatalUnusable,
+          "ROW 3b unusable + no pool reports the CHANNEL (usable precedes pool)");
+
+    check(prompt_arm(/*capable=*/true, /*usable=*/true, /*has_pool=*/true, /*buffer_rc=*/6) == kFatalBufferMap,
+          "ROW 4 buffer-map: the tier's pinned buffer could not be mapped => FATAL");
+    check(arm_is_fatal(kFatalBufferMap), "the buffer-map arm is a refusal");
+    check(prompt_arm(true, true, true, /*buffer_rc=*/1) == kFatalBufferMap,
+          "ROW 4b any non-kOk buffer status is the same fatal (kErrConnect is not special)");
+    // The pool is decided BEFORE the buffer: a no-pool run never reports a buffer failure.
+    check(prompt_arm(true, true, false, /*buffer_rc=*/6) == kFatalNoPool,
+          "ROW 4c no pool + a bad buffer reports the POOL (pool precedes buffer)");
+
+    check(prompt_arm(/*capable=*/true, /*usable=*/true, /*has_pool=*/true, kBufferOk) == kArm,
+          "ROW 5 the happy path: claim the helper (kArm), no message");
+    check(!arm_is_fatal(kArm), "kArm is not a refusal");
+
+    // 7. kBufferOk is the transport's kOk.  This header deliberately does not include
+    //    expert_helper_protocol.hpp, so the constant is spelled here; if the protocol ever renumbers kOk
+    //    the engine's `rc != kOk` check and this table would silently disagree.  The literal is pinned
+    //    against the protocol's own declaration by hand (expert_helper_protocol.hpp:419 "kOk = 0").
+    check(kBufferOk == 0, "kBufferOk is the transport's kOk == 0 (expert_helper_protocol.hpp:419)");
+
     if (failures == 0) {
         std::printf("helper_prompt_gate_test: all checks passed\n");
         return 0;
