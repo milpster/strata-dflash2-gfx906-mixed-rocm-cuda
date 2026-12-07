@@ -192,7 +192,14 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
   --set-env KEY=VALUE  allowlisted engine env override for the config, repeatable. Allowlist:
                        STRATA_RAM_BUDGET_MIB (integer MiB), AMD_SERIALIZE_KERNEL and
                        AMD_SERIALIZE_COPY (0..3), STRATA_REFILL_BLOCKING (only 1: the engine
-                       reads it by presence). Recorded in trial_note.
+                       reads it by presence), STRATA_PREFILL_TIMING, STRATA_ENGINE_SPANS,
+                       STRATA_GEN_ANCHOR / STRATA_DISK_BEST_TRACE / STRATA_STATE_HASH /
+                       STRATA_CKPT_REREAD (the W2 route-C parity keys; STATE_HASH and
+                       CKPT_REREAD are presence-parsed in the engine - the arm accepts
+                       only 1, a set 0 binds silently ON; the control leg does NOT set
+                       them). Recorded in trial_note. (Usage text synced to the enforced
+                       SETENV_ALLOWlist at :124, which commits efc8065dc7/75a36f4b97
+                       extended; stale text fixed 2026-12-07.)
   --guard on|off       default on. off = no STRATA_PTR_GUARD in the config or the boot env, no
                        arming proof, kernel faults only (validation runs: the guard writes
                        ~100k lines per read and costs about a third of the read time).
