@@ -89,11 +89,12 @@ case "$cmd" in
       a=$(sha256sum "$ENG" | awk '{print $1}')
       [ "$a" = "$ESHA" ] || { say "VARIANT SHA MISMATCH ($a vs $ESHA)"; exit 2; }
     fi
-    "$PY" - "$SRC_CFG" "$CFG" "$ARM" "$ELOG" "$SOCK" "$SOCK2" "$CONVCACHE" "$SPEC" "$TRACEFILE" <<'PYEOF'
+    "$PY" - "$SRC_CFG" "$CFG" "$ARM" "$ELOG" "$SOCK" "$SOCK2" "$CONVCACHE" "$SPEC" "$TRACEFILE" "$ENG" <<'PYEOF'
 import json, sys
-src, dst, arm, elog, sock, sock2, convcache, spec, tracefile = sys.argv[1:10]
+src, dst, arm, elog, sock, sock2, convcache, spec, tracefile, engine = sys.argv[1:11]
 c = json.load(open(src))
 c["log"] = elog
+c["exe"] = engine   # the pair-child route boots P_ENGINE, but the config must not carry a stale cloned engine
 c["expert_helper_socket"] = sock
 c["expert_helper_socket2"] = sock2
 e = c.setdefault("env", {})
