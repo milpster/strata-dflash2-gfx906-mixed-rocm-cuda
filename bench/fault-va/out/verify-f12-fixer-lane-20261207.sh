@@ -29,8 +29,16 @@ grep -n 'prompt_arm' include/strata/core/helper_prompt_gate.hpp | head -2
 
 say "gate 4: set_prompt_helper CALLS the verdict fn + the two rewords landed + the two do-not-touch strings INTACT"
 grep -n 'prompt_arm' src/prefill/prefill.cpp | head -2
-grep -q 'no CPU expert pool to claim through; the helper is integral, so this run cannot continue' src/prefill/prefill.cpp \
-  && say "  PASS: the F2 reword landed" || { say "FAIL: F2 reword not found"; fail=1; }
+# script repair 2026-12-07: the reword is assembled from adjacent C string literals - a
+# contiguous grep can never see it; compare the compiler-concatenated bytes instead
+python3 - <<'PYV' && say "  PASS: the F2 reword landed (literal-concat byte-exact)" || { say "  FAIL: F2 reword not found"; fail=1; }
+import re
+src = open("src/prefill/prefill.cpp").read()
+m = re.search(r"case strata::core::helper_prompt_gate::kFatalNoPool.*?return false;", src, re.S)
+got = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(0))) if m else None
+want = "prefill helper: the helper advertised prompt rows but --no-pool leaves no CPU expert pool to claim through; the helper is integral, so this run cannot continue.  Drop --no-pool to use the helper's prompt tier"
+raise SystemExit(0 if got == want else 1)
+PYV
 grep -q "the tier's pinned buffer could not be mapped" src/prefill/prefill.cpp \
   && say "  PASS: the buffer-map site present" || { say "FAIL: buffer-map site gone"; fail=1; }
 grep -q 'the helper never advertised prompt rows (decode-only)' src/prefill/prefill.cpp \

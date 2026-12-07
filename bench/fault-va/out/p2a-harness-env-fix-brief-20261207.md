@@ -115,7 +115,7 @@ env -i or an explicit preexec scrub. AMD_LOG_LEVEL=1 on the failing arms only.
 ### Scope discipline (unchanged, now with the binary pin)
 - The kernel-launching GPU tests get the property - enumerate them ALL from the CTestTestfile
   (the ones whose binaries load libamdhip64). Test registration ONLY: the engine target's
-  bytes must stay IDENTICAL - the fresh build-906/strata is at sha256 f2d6d2369b8fb983... and
+  bytes must stay IDENTICAL - the fresh build-906/strata was at sha256 f2d6d2369b8fb983 at that lane and is 7acf5f248ea92819 since the F1/F2 reword lane (2026-12-07)... and
   must read the same AFTER the lane's builds (verify; the lane may rebuild test targets but
   the engine target's bytes must not change - if a reconfigure relinks it, the sha must still
   match, else STOP and report).

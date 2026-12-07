@@ -70,7 +70,7 @@ build-conv-tests with -I/usr/local/cuda/include + -lcudart as a workaround).
   symbols and links libcudart; the stale 11-19 build-cpu-tests .o has 0 (it predates
   2998f9be26). Configure is FINE (CMakeCache 12-07 04:20); the COMPILE fails at
   conversation_file.cpp.o.
-- The engine pin f2d6d2369b is WORKTREE-SCOPED and P2a-OWNED (the main checkout's
+- The engine pin (f2d6d2369b at that lane; 7acf5f248ea92819 since 2026-12-07, moved by the F1/F2 reword lane) is WORKTREE-SCOPED and P2a-OWNED (the main checkout's
   build-906 is a different binary) - it is NOT this lane's gate.
 
 ### THE RULING: C4 - extend the existing, house-sanctioned test-only shim
