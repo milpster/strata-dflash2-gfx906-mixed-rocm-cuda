@@ -287,7 +287,18 @@ void full_session(int fmt, int mode, int experts) {
             ConversationCheckpoint want;
             want.ids = shallow.ids; want.imgs = shallow.imgs;
             check(ckpt_save(want,ss,g,err),"join a reference shallow checkpoint");
-            check(conversation_checkpoint_save(shallow,ss,g,err),"stage a shallow checkpoint asynchronously");
+            bool staged=false;
+            check(conversation_checkpoint_save(shallow,ss,g,err,&staged),
+                  "stage a shallow checkpoint asynchronously");
+            // M2: prove the asynchronous path was actually taken, so a future threshold change cannot make this
+            // test silently synchronous.  The staged path exists on CUDA builds only (STRATA_CKPT_ASYNC=1) and
+            // needs a GDN body at or over the 1 MiB staging threshold.
+            const bool want_async=conversation_checkpoint_async_on() && shallow.gdn.size()>=((size_t)1<<20);
+            if (want_async)
+                check(staged,"the async checkpoint path was actually taken (B1 coverage)");
+            else
+                std::fprintf(stderr,"strata test: B1 async coverage SKIPPED (needs STRATA_CKPT_ASYNC=1 on a CUDA "
+                                    "build and a GDN body >= 1 MiB; this save was synchronous)\n");
             std::vector<ConversationCheckpoint> cps;
             cps.push_back(std::move(shallow));
             cps.push_back(a.checkpoints[0]);

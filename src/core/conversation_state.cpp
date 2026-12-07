@@ -406,10 +406,14 @@ bool checkpoint_save(ConversationCheckpoint& c, const SessionState& ss, const Mo
 }  // namespace
 
 bool conversation_checkpoint_save(ConversationCheckpoint& c, const SessionState& ss,
-                                  const ModelGeometry& g, std::string& error) {
-    bool staged = false;
-    return checkpoint_save(c, ss, g, error, staged);
+                                  const ModelGeometry& g, std::string& error, bool* staged) {
+    bool did_stage = false;
+    const bool ok = checkpoint_save(c, ss, g, error, did_stage);
+    if (staged != nullptr) *staged = did_stage;
+    return ok;
 }
+
+bool conversation_checkpoint_async_on() { return ckpt_async_on(); }
 
 bool conversation_checkpoint_restore(const ConversationCheckpoint& c, SessionState& ss,
                                      const ModelGeometry& g, std::string& error) {

@@ -101,8 +101,14 @@ bool conversation_session_sizes(const ModelGeometry& g, const SessionState& sess
                                 std::string& error);
 bool conversation_checkpoint_validate(const ConversationCheckpoint& checkpoint, const SessionState& session,
                                       const ModelGeometry& g, std::string& error);
+/// `staged` (optional): true when the GDN bytes were queued on the background path (STRATA_CKPT_ASYNC=1 on
+/// a CUDA build and a GDN body >= the staging threshold), so the caller knows a join is needed before reading
+/// them.  The test asserts this so a future threshold change cannot silently make the save synchronous.
 bool conversation_checkpoint_save(ConversationCheckpoint& checkpoint, const SessionState& session,
-                                  const ModelGeometry& g, std::string& error);
+                                  const ModelGeometry& g, std::string& error, bool* staged = nullptr);
+/// Whether the staged (background) checkpoint copy is available in this build and enabled by the environment:
+/// false on HIP and Metal builds, where conversation_checkpoint_save always copies synchronously.
+bool conversation_checkpoint_async_on();
 /// STRATA_CKPT_ASYNC=1 (CUDA, opt-in): conversation_checkpoint_save copies the GDN state into a device staging buffer
 /// and moves it into the checkpoint's host vector on a background thread (the PCIe copy overlaps what follows: the
 /// rest of the prompt, the reply).  This waits for that copy; every reader of a checkpoint's bytes calls it first
