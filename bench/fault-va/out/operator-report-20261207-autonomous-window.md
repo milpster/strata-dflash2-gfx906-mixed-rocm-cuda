@@ -128,10 +128,22 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   small decision for you, found by the fixer and verified by me: two test binaries
   (fusions_parity, route_resident_parity) link BOTH the 6.1.0 amdhip64 AND a stray
   distro libamdhip64.so.7 - a pre-existing link-flag issue from 2026-12-06, neither in
-  the P2a confirm set; the cure is a link-flag change (your call; harmless to defer -
-  the guard documents them as loud exceptions rather than silently waving them through).
+  the P2a confirm set. SCOPE CORRECTED by the oracle review (measured from the guard's
+  own record): each of the two carries FOUR outside libs from /opt/rocm/lib (amdhip64
+  .so.7, comgr .so.3, two sysdeps), and loading .so.6 and .so.7 together is UNDEFINED
+  BEHAVIOR, not cosmetic. They are now barred from every confirm set in writing, and the
+  defect is filed as its own lane; the cure is a link-flag change (your call; harmless
+  to defer - the guard documents them as loud exceptions, never silent waivers).
+- The P2a implementation's oracle review returned APPROVED - the lane is fully closed
+  (brief -> fixer -> parent-verified -> oracle-approved) and the GPU confirm window is
+  fully prepped, waiting only for the prod-riding classifier to finish (prod never comes
+  down mid-subagent). The review added two measured window disciplines: the three env
+  arms must run as direct binary invocations (the new test env would defeat the
+  reproduce-the-defect arm), and one extra sentinel leg (a single ctest) watches the one
+  real hazard the fix introduces for three non-confirm tests that resolve the stock
+  rocblas instead of prod's custom build.
 - The conv-copy CPU-guard fixer is now running (the C4 test-only shim; zero engine
-  delta by construction), and the P2a implementation's oracle review is in flight.
+  delta by construction).
 - The ORDER-2 evidence arc LANDED. P3's oracle round 1 returned CHANGES and the ruling
   is applied: PATH B primary (our own kernel's written-down normalisation order is the
   contract), the measured path corrected to the spec-5 verify window, and a FREE
