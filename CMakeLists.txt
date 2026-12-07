@@ -3785,6 +3785,7 @@ if(STRATA_BUILD_TESTS AND (STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP OR STRATA_HIP
     gr_upmix_parity
     graph_registry_test
     hc_persist_default_off
+    hc_persist_forced_abort
     hc_persist_parity
     hc_q8_stream
     hip_expert_cache_staging
