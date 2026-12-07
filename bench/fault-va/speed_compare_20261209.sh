@@ -10,13 +10,13 @@
 # discipline: fire cycles as prev,champ,prev,champ; every cycle wipes the
 # arm's conversation cache first (a re-fire must be COLD).
 #
-# usage: speed_compare_20261209.sh prep|boot|leg|cycle|stop|verdict <arm: prev champ> [pass]
+# usage: speed_compare_20261209.sh prep|wipe|boot|leg|cycle|stop|verdict <arm: prev champ> [pass]
 set -uo pipefail
 cd /mnt/srcds/Strata || exit 1
 ROOT=/mnt/srcds/Strata
 PY="$ROOT/.venv/bin/python"
 RPC="$ROOT/bench/ab-v0210/rpcprof"
-BASE="$ROOT/bench/fault-va/out/speed-compare-20261209"
+BASE="${SCBASE:-$ROOT/bench/fault-va/out/speed-compare-20261209}"
 HELPER="$ROOT/run/fsclamp-bin/rpcw-cuda/strata-expert-helper-patient"
 WORK="$BASE/work"
 CORPUS="$RPC/out/port-ab-20261123/corpus/pp80k.ctx442851.bin"
@@ -36,7 +36,7 @@ enginepid() {
   return 1
 }
 
-cmd=${1:?usage: prep|boot|leg|cycle|stop|verdict <arm: prev champ> [pass]}
+cmd=${1:?usage: prep|wipe|boot|leg|cycle|stop|verdict <arm: prev champ> [pass]}
 ARM=${2:?arm required: prev champ}
 PASS=${3:-1}
 case "$ARM" in
@@ -56,10 +56,13 @@ BLOG="$BASE/logs/cmp-$ARM-boot.log"
 CHILDLOG="$BASE/logs/cmp-$ARM-child.log"
 CACHE="$BASE/cache/cmp-$ARM"
 RECORDS="$BASE/records"
-CONVCACHE="$ROOT/run/speed-compare-cache-20261209/$ARM"
+CONVCACHE="${SCCACHE_ROOT:-$ROOT/run/speed-compare-cache-20261209}/$ARM"
 TRACEFILE="$WORK/spectrace-$ARM.txt"
 
 case "$cmd" in
+  wipe)
+    rm -rf "$CONVCACHE"; say "conv cache wiped: $CONVCACHE"
+    ;;
   prep)
     mkdir -p "$BASE/bootcfg" "$BASE/run" "$BASE/logs" "$BASE/cache" "$RECORDS" "$WORK" "$(dirname "$CONVCACHE")"
     rm -rf "$CONVCACHE"   # a re-fire must be COLD
