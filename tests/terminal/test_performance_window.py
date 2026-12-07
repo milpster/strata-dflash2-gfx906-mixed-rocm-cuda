@@ -1015,6 +1015,11 @@ def test_helper_off_startup_report_proofs(tmp_path, monkeypatch):
      "expert-helper client"),
     (None, lambda s: s + "strata generate: expert-helper: 13727 of 24576 ranked pairs "
                        "eligible in layers 0..47\n", "expert-helper client"),
+    # helper mandatory at boot (2026-12-06): the decode-only notice the OFF arm would leak if the
+    # serve gate regressed to the old FLAG-keyed form.  Its text is verbatim from prefill.cpp:2811 and
+    # carries NO "expert-helper" substring, which is why the guard matches "prefill helper:" too.
+    (None, lambda s: s + "strata: prefill helper: the helper never advertised prompt rows (decode-only); "
+                       "the prompt path stays local\n", "prefill-helper line"),
     (None, lambda s: s.replace("CUDA1 runs layers 32-47", "CUDA1 runs layers 30-47")
                       .replace("CUDA0 runs layers 0-31", "CUDA0 runs layers 0-29"), "layer-split"),
     (None, lambda s: "".join(line + "\n" for line in s.splitlines()

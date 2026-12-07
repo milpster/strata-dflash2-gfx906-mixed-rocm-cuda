@@ -392,13 +392,22 @@ def helper_off_startup_report(config, state):
             or cfg.get("env", {}).get("STRATA_PREFILL_HELPER") != "1"):
         raise RuntimeError("Helper-off arm is not the validated OFF derivation of the mixed product")
     if [line for line in log.splitlines()
-            if "expert-helper" in line and "engine started:" not in line]:
+            if ("expert-helper" in line or "prefill helper:" in line)
+            and "engine started:" not in line]:
         # The "[strata] … engine started:" banner is exempt: it echoes the argv, which
         # keeps the inert --expert-helper-slots pair by design (iso2 evidence: that
         # banner was the ONLY expert-helper match in a clean OFF arm - config carried
         # no socket key, helper_pid 0, no client ever formed). Any other expert-helper
         # line (eligible pairs, mirrored/fill, two channels, proxy) needs the client.
-        raise RuntimeError("Helper-off arm formed an expert-helper client")
+        #
+        # "prefill helper:" is matched TOO (helper mandatory at boot, 2026-12-06): if the
+        # serve gate ever regressed to the old FLAG-keyed form, the OFF arm (which keeps
+        # STRATA_PREFILL_HELPER=1 by design) would enter the block and print the decode-only
+        # notice "strata: prefill helper: the helper never advertised prompt rows", which
+        # carries NO "expert-helper" substring - so the original guard would MISS the exact
+        # leak this arm exists to catch.
+        raise RuntimeError("Helper-off arm formed an expert-helper client or leaked a "
+                           "prefill-helper line")
     later = re.search(r"CUDA1 runs layers (\d+)-(\d+), expert cache (\d+) slots", log)
     first = re.search(r"strata generate: expert cache (\d+) slots", log)
     if (not later or tuple(map(int, later.group(1, 2))) != (split, 47)
