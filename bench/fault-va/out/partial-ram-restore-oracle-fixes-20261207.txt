@@ -51,3 +51,46 @@ the parent's window runs them (GPU-free they skip 77).
 Over-ceiling behaviour stays a change without an opt-in flag (as directed); flag for upstream CONTRIBUTING compliance.
 Step 5 (measurement gate) untouched and deferred to the parent's window.
 Untracked run/ scratch (patches, logs) left uncommitted.
+
+
+--- round 3 (oracle re-review), 2026-12-07, fixer; compile + CPU tests only, no boot/GPU ---
+  85256a4f2a B4 over-ceiling park keeps its disk-only return when nothing was published (M1 comment fix inside)
+  4ee898739a M2 checkpoint save reports whether it staged; the B1 test asserts the async path was taken
+
+B4 (blocker): head_park_legal false skipped the head, then make_room(estimate, held) was checked against
+conversations.budget() (NOT the ceiling): --conversation-cache-mib 4096 vs --conversation-cache-ram-mib 512 on
+this box admits and builds a 512 MiB-4 GiB image, and apply_cache_ceiling cannot drop it while no generation at T
+is published. The over-ceiling return is now independent of publication (conv_cache::over_ceiling_disk_only:
+disk_on && !published && ceiling > 0 && estimate > ceiling) and returns true disk-only, exactly as b005e85d6f^.
+The published case still hands over to the head path. Line: "skipped the RAM park (... this park published nothing,
+so no RAM copy is kept; the last published generation serves the next restore ...)".
+M1: the H==0 comment now says the behaviour is kept and the line text names the published file (not byte-identical).
+M2: conversation_checkpoint_save(..., bool* staged = nullptr) + conversation_checkpoint_async_on(); the B1 test
+checks the staged flag when the async path is expected (CUDA + STRATA_CKPT_ASYNC=1 + GDN >= 1 MiB) and prints a
+loud SKIPPED line otherwise.
+
+Compile: build-906 ninja conversation_state.cpp.o generate.cpp.o conv_cache_knobs_test conversation_snapshot_test
+EXIT=0 (pre-existing warnings only). conv_cache_knobs_test: all checks passed (12 cache-gate checks now: 6 head, 6 B4).
+CPU suites (build-cputest, ninja: no work to do, then run): conversation_cache_test 4871 EXIT=0;
+conversation_disk_cache_test 365 EXIT=0; conversation_split_failure_test 12/16 preserved EXIT=0;
+conversation_memory_test 31 EXIT=0; conversation_file_test 201 EXIT=0; conversation_stream_state_test 279 EXIT=0;
+session_save_reclaim_test 119 EXIT=0.
+Not run: conversation_snapshot_test (+ _ckpt_async, _vram_slots) - GPU, parent's window (C1).
+
+C1-C4 recorded by the oracle for the step-7/window lane, verbatim, NOT fixed in round 3:
+C1 the B1 async coverage only exists under STRATA_TEST_BIG_GDN=1 + STRATA_CKPT_ASYNC=1 (CMakeLists.txt:1299-1306) so
+   the parent must run all three snapshot ctest variants
+C2 the loop at conversation_state.cpp:586-590 does not join stage_parts[*] bodies (safe today only because only one
+   staging copy can be pending, :299, and the split point h is joined at :577) - needs a test or a step-7 note
+C3 the composite test's two stage images are byte-identical so session-mixup cannot be detected (:374-415) - needs a
+   real two-stage fixture at step 7
+C4 the composite is K/V-prefix only, mounts no running state, and will refuse a non-head split whose last stage
+   carries the draft ring (generate.cpp:20304-20307) - step-7 wiring note
+
+Note on C1: on HIP/Metal builds conversation_checkpoint_async_on() is false (the staged path is CUDA-only,
+conversation_state.cpp:218-225), so _ckpt_async must run on the CUDA build; on HIP the B1 test prints its SKIPPED
+line instead of asserting.  C2: the kept checkpoints' stage_parts are not produced at this split point today (the
+park's split point is joined at :577 and only one staging copy can be pending at a time), so the join loop is safe;
+a test belongs with the step-7 wiring.  C3: the composite test proves the stage count/validation/device walk and the
+per-session writes, not session-to-image identity.  C4: the composite restores K/V prefixes only by design; the
+draft-ring-carrying non-head split is a step-7 decision.
