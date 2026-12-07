@@ -57,13 +57,42 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
   elog; engine stderr vs elog confusion burned grep time twice.
 - The parent shell's empty CUDA_VISIBLE_DEVICES hides all GPUs (always env -u).
 
+## Landed since the draft (all oracle-reviewed, all pushed)
+- THE ANCHOR LANE IS CLOSED - APPROVED: the fixer delivered 4 commits on helper-ipc-diet
+  (the opt-in best() trace M1 + the diag_boot allowlist M2 + two regression guards: the
+  park->restore->park nesting and the turn-boundary pair); the oracle's round 3 approved
+  every item as FINAL (344 insertions, 0 deletions; guard 3's rung-nesting form ruled
+  stronger than the literal one). What remains of the anchor lane is the K measurement
+  (M3) - an operator-fired window whose runbook is armed:
+  bench/fault-va/out/m3-disk-restore-trace-protocol-20261207.md. The fresh engine build
+  carrying the trace exists (build-906/strata sha f2d6d2369b..., the champion ldd shape
+  under the canonical env); arming the trace at boot is one export. The lane reopens only
+  if K shows the boundary rung is indexed and rejected - that would make C2 (the
+  turn-boundary publish/pin) the next build.
+- THE P2a HARNESS-ENV FIX: the oracle's round 1 landed as a tightened spec - the fix is
+  ENVIRONMENT_MODIFICATION (additive; a second ENVIRONMENT property would replace the 15
+  existing ones), the root cause refined to the 7.15 hsa-runtime under the 6.1/6.4 HIP
+  stack (the 6.4.4 libs are byte-identical to 6.1.0's; HSA_OVERRIDE was present in every
+  failing run and is not the cause), and the fixer is implementing it now. After it: the
+  parent-owned GPU window (the 3-arm env confirm with shell-provenance recording, then the
+  deferred P2a legs).
+- THE W2 PARITY WINDOW'S ROUTE C IS FULLY ARMED: all four diag_boot keys are allowlisted
+  (GEN_ANCHOR, DISK_BEST_TRACE, STATE_HASH, CKPT_REREAD) - the last two are presence-parsed
+  in the engine, so the arm accepts only 1 (a set 0 would bind silently on). The window
+  fires when the branch and lanes settle.
+- A NEW DEFECT LANE WAS RULED: the CPU test target silently rots (an unconditional
+  cuda_runtime.h include in conversation_copy.hpp since 2026-10-09; binaries stale since
+  11-20) - queued behind the P2a fixer on the same branch.
+
 ## In flight (host-notified)
-- The anchor fixer lane: the best() trace (M1) + the diag_boot allowlist (M2) + the
-  park->restore->park nested guard + the turn-boundary pair guard - the K-measurement
-  vehicle; then oracle review.
-- The P2a harness-env fix: oracle round 1 (the fix spec), then the fixer lane; the GPU
-  3-arm confirm + the P2a legs re-run in a parent-owned window after.
-- The champion-log tuple extractor: the park->restore table for the app-side ticket.
+- The P2a harness-env fixer (the ENVIRONMENT_MODIFICATION registration + the fail-fast
+  ldd fixture; the engine binary pinned at f2d6d2369b).
+- Evidence packs for the three remaining ORDER-2 items: P3 (the fused router+top-k
+  kernel - premise-corrected: the GEMV split the order text suggests is ALREADY the
+  default; the real item is the single fused kernel), P4 (the GCN MMQ tile geometry), P8
+  (the fused_gr wave64 rewrite's three preconditions).
+- The 106 no-reuse production turns' classification (eviction churn vs identity
+  mismatch) - the last open question in the app-side ticket's evidence.
 
 ## Queued behind those
 - The C2 turn-boundary publish/pin candidate (ONLY if K justifies it; constraints priced
