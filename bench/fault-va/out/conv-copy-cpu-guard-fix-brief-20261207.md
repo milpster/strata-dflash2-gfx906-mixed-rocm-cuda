@@ -42,7 +42,7 @@ build-conv-tests with -I/usr/local/cuda/include + -lcudart as a workaround).
   thing that is stale since 11-20).
 - The anchor lane's guards still pass in build-conv-tests (31/31) AND in the repaired
   build-cpu-tests.
-- GPU path byte-identity: build-906/strata sha unchanged (pinned f2d6d2369b8fb983... - the
+- GPU path byte-identity: build-906/strata sha unchanged (the CURRENT pin 7acf5f248ea92819, moved 2026-12-07 by the F1/F2 reword lane; was f2d6d2369b8fb983 at that lane - the
   header is compiled into the engine; C1's guard must not alter the CUDA build's bytes).
 - ctest -N lists the CPU conversation tests in build-cpu-tests.
 
@@ -100,7 +100,7 @@ build-conv-tests with -I/usr/local/cuda/include + -lcudart as a workaround).
   lane's 58034069bb fixed exactly that - do not reintroduce it).
 
 ### Sequencing
-- P2a lands FIRST (it owns build-906 and the f2d6d2369b pin); this lane REBASES onto it.
+- P2a lands FIRST (it owns build-906 and the engine pin - 7acf5f248ea92819 since 2026-12-07, was f2d6d2369b at that lane); this lane REBASES onto it.
 - HARD CONSTRAINT: this lane never invokes cmake in build-906.
 
 ### THE FIXER SPEC
