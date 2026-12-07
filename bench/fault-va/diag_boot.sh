@@ -121,10 +121,10 @@ GUARD=on
 SELFTEST=0
 HEALTH_TIMEOUT=1800
 SETENV=()
-SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_REFILL_BLOCKING STRATA_PREFILL_TIMING STRATA_ENGINE_SPANS STRATA_GEN_ANCHOR STRATA_DISK_BEST_TRACE"
+SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_REFILL_BLOCKING STRATA_PREFILL_TIMING STRATA_ENGINE_SPANS STRATA_GEN_ANCHOR STRATA_DISK_BEST_TRACE STRATA_STATE_HASH STRATA_CKPT_REREAD"
 # Every engine knob this harness may set.  The launch strips ALL of them, so the caller's
 # environment can never supply one; the config's env (what --set-env writes) is the only route.
-KNOB_LIST="STRATA_REFILL_BLOCKING AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_RAM_BUDGET_MIB STRATA_POOL_NOHUGEPAGE STRATA_GEN_ANCHOR STRATA_DISK_BEST_TRACE"
+KNOB_LIST="STRATA_REFILL_BLOCKING AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_RAM_BUDGET_MIB STRATA_POOL_NOHUGEPAGE STRATA_GEN_ANCHOR STRATA_DISK_BEST_TRACE STRATA_STATE_HASH STRATA_CKPT_REREAD"
 SANCTIONED=""
 CHECK_LOGS=0
 FIXTURE_EXIT=''
@@ -330,6 +330,18 @@ for kv in "${SETENV[@]}"; do
     # STRATA_DISK_BEST_TRACE shares that shape exactly: DiskCache::best() reads it with atoi() != 0
     # (include/strata/core/conversation_disk_cache.hpp disk_best_trace_on), so unset/empty/0 is off and
     # any truthy value is on - 1 arms the trace, 0 is the control leg.
+    # STRATA_STATE_HASH and STRATA_CKPT_REREAD are PRESENCE-parsed, not atoi-truthy:
+    # generate.cpp reads getenv(...) != nullptr (state_hash at :23226, reread at :19857),
+    # so ANY set value - including 0 - ARMS them. The control leg is to NOT set them at all
+    # (the launch strips them from the caller env), so the only accepted value is 1; a set 0
+    # is refused because it would bind silently ON - the exact hazard this harness prevents.
+    STRATA_STATE_HASH|STRATA_CKPT_REREAD)
+      if [[ $sval != 1 ]]; then
+        printf 'REFUSING: --set-env %s=%s is not accepted: the knob is presence-parsed (generate.cpp reads getenv(...) != nullptr), so any set value - including 0 - turns it ON; use exactly 1 (on) or do not set it (the control leg).
+' "$skey" "$sval" >&2
+        exit 2
+      fi
+      ;;
     STRATA_GEN_ANCHOR|STRATA_DISK_BEST_TRACE)
       if [[ $sval != 0 && $sval != 1 ]]; then
         printf 'REFUSING: --set-env %s=%s is not accepted: the knob is truthy-only (unset/empty/0 off, any truthy value on), so use exactly 1 (anchor on) or 0 (anchor off as the control), never a word.\n' "$skey" "$sval" >&2
