@@ -83,6 +83,11 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
 - A NEW DEFECT LANE WAS RULED: the CPU test target silently rots (an unconditional
   cuda_runtime.h include in conversation_copy.hpp since 2026-10-09; binaries stale since
   11-20) - queued behind the P2a fixer on the same branch.
+- THE FULL ORDER-2 PREP ARC LANDED: every item now has a verified evidence pack or a
+  brief under oracle review - P2b's pack in flight (prep for the gated go decision), the
+  P3/P8/conv-copy/F1-F2 briefs each in oracle review, P4's verdict in your decisions
+  below. The F1/F2 lane's old deferral (protecting a measured pin) is void - the pins
+  moved on; its fixer costs only a rebuild + a new recorded sha.
 
 ## A decision waiting for you: P4 as specced is EMPTY (the tile table is already ours)
 Parent-verified: mmq-config-gcn.cuh is NOT castagna's file - it is upstream llama.cpp
