@@ -6369,7 +6369,13 @@ class Service:
         if s.get("first_token") is None:
             pr = getattr(self.engine, "progress", None)   # (position reached, prompt tokens): a reused prefix counts
             done = f"{pr[0]:,} of {pr[1]:,}" if pr and pr[1] else f"{s.get('prompt_tokens', 0):,}"   # as read (#29)
-            print(f"[strata] reading the prompt: {done} tokens, {el:.0f} s so far", flush=True)
+            # The two numbers are POSITIONS in the conversation, not tokens read: a reused prefix means the read
+            # starts past it. Read without the split this line said "reading the prompt: 147,245 of 147,250 tokens"
+            # for a request that read 5 tokens and reused 141,616 (2026-12-07). The split keeps the shape
+            # "N of M tokens" that pair_supervisor's READ_TICK parses for its stall check.
+            total = pr[1] if pr and pr[1] else (s.get("prompt_tokens") or 0)
+            split = f", {self.reused:,} reused, {max(0, total - self.reused):,} to read" if self.reused else ""
+            print(f"[strata] reading the prompt: {done} tokens{split}, {el:.0f} s so far", flush=True)
         else:
             rate = s["generated"] / max(RATE_MIN_SPAN_S, now - s["first_token"])
             # #984: while a thinking budget applies, the thinking line shows it, not the request's max_tokens
