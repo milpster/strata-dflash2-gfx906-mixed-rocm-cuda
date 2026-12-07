@@ -87,8 +87,12 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
   oracle ROUND 1 RULING, all parent-verified on disk - P3 (the free chain-bench pre-check
   rides the P2a window and will likely refute the item before any fixer is spent), P8
   (gate-only change + the F3 production abort bug), conv-copy (LANDED, oracle-APPROVED,
-  pushed), F1/F2 (DELIVERED and parent-verified: the verdict-table extraction + the two
-  rewords, byte-exact; its oracle review is in flight), and P2b (RULED PREP-READY: the review found a fourth compile guard, a second
+  pushed), F1/F2 (LANDED AND ORACLE-APPROVED: the verdict-table extraction + the two
+  rewords, byte-exact 208/208; the review approved the substance and caught two
+  documentation defects - a wrong test citation and two stale pin references -
+  both fixed in place, the amended pair re-verified 8/8 gates, the engine pin
+  moved to 7acf5f248ea92819). The P8 fixer (the wave64 gate + the silent-abort
+  production bug) is now running as the next serialized lane, and P2b (RULED PREP-READY: the review found a fourth compile guard, a second
   raw-PTX hazard, and that the IL family's real per-shape baseline harness does not even
   build on this config - all recorded as the fixer spec; the lane stays gated on P2a's
   window numbers, where a new one-boot "before" measurement now rides). P4's verdict is
