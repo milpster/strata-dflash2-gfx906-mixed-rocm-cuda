@@ -83,11 +83,16 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
 - A NEW DEFECT LANE WAS RULED: the CPU test target silently rots (an unconditional
   cuda_runtime.h include in conversation_copy.hpp since 2026-10-09; binaries stale since
   11-20) - queued behind the P2a fixer on the same branch.
-- THE FULL ORDER-2 PREP ARC LANDED: every item now has a verified evidence pack or a
-  brief under oracle review - P2b's pack in flight (prep for the gated go decision), the
-  P3/P8/conv-copy/F1-F2 briefs each in oracle review, P4's verdict in your decisions
-  below. The F1/F2 lane's old deferral (protecting a measured pin) is void - the pins
-  moved on; its fixer costs only a rebuild + a new recorded sha.
+- THE FULL ORDER-2 PREP ARC LANDED AND RULED: every item's brief now carries its
+  oracle ROUND 1 RULING, all parent-verified on disk - P3 (the free chain-bench pre-check
+  rides the P2a window and will likely refute the item before any fixer is spent), P8
+  (gate-only change + the F3 production abort bug), conv-copy (LANDED, oracle-APPROVED,
+  pushed), F1/F2 (its fixer is NOW RUNNING - the verdict-table extraction + the two
+  rewords), and P2b (RULED PREP-READY: the review found a fourth compile guard, a second
+  raw-PTX hazard, and that the IL family's real per-shape baseline harness does not even
+  build on this config - all recorded as the fixer spec; the lane stays gated on P2a's
+  window numbers, where a new one-boot "before" measurement now rides). P4's verdict is
+  in your decisions below.
 
 ## A decision waiting for you: P4 as specced is EMPTY (the tile table is already ours)
 Parent-verified: mmq-config-gcn.cuh is NOT castagna's file - it is upstream llama.cpp
