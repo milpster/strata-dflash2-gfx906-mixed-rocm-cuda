@@ -294,8 +294,12 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
 - WHAT THIS UNBLOCKED, ALREADY RUN AND GREEN: mmvq_multi_parity PASSES
   through ctest (it failed its first launch at the window);
   iq_multi_parity --bench passes with 0 failures - its recorded baseline is
-  the P2b gate input (the new decode-once kernels are 32.8% faster
-  whole-round on that microbench, 43/48 per-column wins);
+  the P2b gate input (CORRECTED 20:1x, oracle-recomputed from the bench
+  table: the 32.8% is the DECODE SECTION ONLY, 11,267.1 -> 7,573.3 us, 43/48
+  per-column wins; the grouped/MoE section REGRESSED 5.3% (14,423.9 ->
+  15,182.0 us, 22/30 wins); all sections combined 11.4%; three IQ2_XS rows
+  regress >25% - the earlier '32.8% whole-round' phrasing here was an
+  over-claim);
   gdn_chunk_parity skips on its own hardware gate (shared memory below the
   kkt stage's need - benign, exit 0). The P8 parity gate, the off control,
   the forced-abort contract and the oracle's N1 residue check ALL PASS -
