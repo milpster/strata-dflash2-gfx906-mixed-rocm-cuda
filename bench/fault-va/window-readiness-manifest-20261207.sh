@@ -18,6 +18,8 @@ chk "the fused_gr bench binary" /mnt/srcds/Strata-wt-helper-ipc/build-906/fused_
 chk "the p8ab pin dir (engine)" run/candidate-pin-20261207-p8ab/rpcw-hip/strata
 chk "the p8ab pin dir (helper)" run/candidate-pin-20261207-p8ab/rpcw-cuda/strata-expert-helper
 chk "the P8-5 soak script" bench/fault-va/out/p8-hc-persist-soak-20261207.py
+chk "the P8-4 arm bootcfg (on)" bench/fault-va/out/gpu-window-20261207/bootcfg/p8ab-hc-persist-on-boot.json
+chk "the P8-4 arm bootcfg (off)" bench/fault-va/out/gpu-window-20261207/bootcfg/p8ab-hc-persist-off-boot.json
 # P3 leg
 chk "the router_chain_bench binary" /mnt/srcds/Strata-wt-helper-ipc/build-906/router_chain_bench
 # W2 legs

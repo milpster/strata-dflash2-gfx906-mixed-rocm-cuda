@@ -29,8 +29,12 @@ w2-parity-window-runbook-20261207.md (the corrected control-arm shape + the H1-H
 3. P8-3: the fused_gr bench + the N4 same-reference check (pre-verified from code: on HIP the
    default resolves to the fast kernels - confirm at window time per the runbook).
 4. P8-4 A/B via the proven tps-leg candidate-pin + own-boot pattern (fresh build 37963ec2d8584560;
-   arm A STRATA_HC_PERSIST=1, arm B unset; same bootcfg shape, same driver protocol) + the
-   abort-check sync-cost falsifier. F5 S0-SPINE NUMBERS ride this boot: env-only
+   same driver protocol) + the abort-check sync-cost falsifier. THE TWO ARM BOOTCFGS ARE AUTHORED:
+   bench/fault-va/out/gpu-window-20261207/bootcfg/p8ab-hc-persist-on-boot.json (arm A, env
+   STRATA_HC_PERSIST=1) and p8ab-hc-persist-off-boot.json (arm B, the knob ABSENT) - validated to
+   differ by EXACTLY one env key, exe = the digest-frozen p8ab pin engine, --serve/--port absent
+   from the args (diag_boot adds them); the knob is NOT on the --set-env allowlist so the config
+   env is the only route (presence+truthy parse, fused_gr.cu:3622). F5 S0-SPINE NUMBERS ride this boot: env-only
    STRATA_SPEC_COST=1 STRATA_VERIFY_PROFILE=1, the 20-prompt set - the n4/n8 per-round numbers
    are the P2b go/no-go input (NOT the microbench; B6: whole-round thresholds can spuriously
    fire). THE FIRING MECHANISM: quant_quality.py prompt mode (the proven campaign route) - per arm a config derived from the prod tuple + the arm flags (--spec N --spec-min-p 0 --draft-conf 0 + the two env vars), n=3 boots, the 20 pre-tokenized prompts as raw-id GEN stdin lines, QUIT -> the end-of-run summary prints the per-T readout (window cost ms/round + GPU stages per window width + the spec cost table); the boot is a --serve STDIN-RESIDENT session (engine_args() itself adds --serve, tools/quant_quality.py:91; no --port rides the args so NO port binds - the 8009 rule governs ports and is not implicated; the GEN/DONE/QUIT protocol rides the serve stdin path). THE 20-PROMPT SET IS PINNED: data/quant_quality/v1/ (5 segments code/docs/english/
