@@ -105,6 +105,8 @@ bool fused_gr_read_persist(const FusedGrArgs* a, int n_tok, void* stream);
 /// Test only (`hc_persist_parity --abort`): pre-set the kernel's abort word (bar[48]) so the next read aborts at its
 /// first grid barrier, deterministically and without a timeout.  Returns false when the persistent read is not armed
 /// on the current card.  The read itself clears the word when it honors it (fused_gr_read_persist returns false).
+/// NOT safe against a concurrent in-flight read (it writes the abort word the read also clears); test-only and
+/// single-threaded today - oracle N5, 2026-12-07.
 bool fused_gr_persist_force_abort();
 
 /// Test only: the kernel's abort word (bar[48]) as it stands now, 0 when the persistent read is not armed here.  The
