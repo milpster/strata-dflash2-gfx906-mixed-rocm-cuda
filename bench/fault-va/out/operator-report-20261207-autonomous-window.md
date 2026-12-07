@@ -548,3 +548,16 @@ The five fields that did not match are explained and are NOT a defect: four are 
 What the window therefore did NOT measure: the live in-memory state right after a restore (the instrument itself prevents it). If you want a W2 that can be formally closed, it needs one extra fingerprint line after the install (or one arm pair without the re-read instrument) and both arms' restart leg as the first request after a cold boot - a small harness change, **your call**.
 
 The 2*lent default flip stays blocked on three independent grounds: the code's own "opt-in until the parity window passes" note, the unmeasured live state, and the measured +4.24% prefill cost. Nothing is broken; nothing was promoted; the anchor stays live and opt-in on prod exactly as you left it.
+## 2026-12-08 (afternoon, cont.) - the speed measurements you directed: armed and paused for your go
+
+You asked for speeds on three items - the 2*lent reserve, the P2b/F5 spec windows, and the P4 tiles. All three are now armed end-to-end, and every leg is PAUSED until you say go (you are using the computer; nothing boots or measures without your word).
+
+**The firing vehicle is built and validated** (bench/fault-va/speed_window_20261208.sh, pushed and journaled): six arms, each a one-command boot-leg-stop-verdict sequence -
+- **spec4 / spec8** (the P2b gate input): the real serving engine booted at draft-window width 4 and 8, generating a full 512-token answer on the 80k-token benchmark prompt, with the engine's own per-round trace switch recording every window round. This is exactly the measurement the old broken vehicle could never produce (it only ever ran width-1 windows).
+- **lent2 / lent1** (the 2*lent A/B): the exact proven tps-leg shape that produced the +4.24% number, now as a same-build pair - the current default reserve (k=2) against a k=1 variant build now being compiled.
+- **tile64 / tile32** (the P4 A/B): our current MMQ tile geometry against a J=32 variant, also being compiled.
+The build lane is producing the two variant binaries (CPU work only); each pair then needs one boot per arm on the same day, same protocol.
+
+**What each leg feeds:** the n4/n8 trace numbers decide the P2b port go/no-go (its gate was never measurable before); the lent pair decides the 2*lent default (currently blocked on the closed parity record + your call, with the +4.24% cross-day reference); the tile pair decides whether P4 closes as "no speed left" or a tile switch is worth it.
+
+**Quality gates restated:** every work item rides the oracle-approval loop (the harness review is in flight on the local model right now, per your cost directive), and no measurement fires before your explicit go.
