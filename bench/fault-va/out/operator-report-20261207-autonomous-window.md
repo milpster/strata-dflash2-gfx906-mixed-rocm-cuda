@@ -84,6 +84,21 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
   cuda_runtime.h include in conversation_copy.hpp since 2026-10-09; binaries stale since
   11-20) - queued behind the P2a fixer on the same branch.
 
+## A decision waiting for you: the castagna source is not on this box
+Parent-verified (08:0x): NO castagna checkout exists here - no directory, and the symbols
+its plan rows name (router1_topk_bf16, router1_dpp, GGML_CUDA_ROUTER1) appear ONLY in the
+adoption-plan document itself, never in any source file. Two ORDER-2 items pin acceptance
+criteria to that source: P3 (the fused router's bitwise normalisation-order match) and
+possibly P4 (the MMQ tile table's exact rows). The plan text is a SUMMARY, not a
+transcription - pinning bitwise contracts to a paraphrase is unsound, so the lanes do not.
+- PATH A: you obtain the castagna source (an external fetch - a provenance/licensing
+  question only you can settle). Unblocks the plan-as-written criteria.
+- PATH B: the agents re-derive the guards from our OWN measured behavior (P3: our
+  two-launch accumulation + normalisation order, verified bitwise fused-vs-two-launch;
+  P4: the tile geometry as a measured A/B, not a transplant). Castagna becomes
+  inspiration (the gfx906 DPP idea), not spec. The P3 oracle round in flight rules on
+  whether PATH B alone is sound; if it is, nothing blocks on you.
+
 ## In flight (host-notified)
 - The P2a harness-env fixer (the ENVIRONMENT_MODIFICATION registration + the fail-fast
   ldd fixture; the engine binary pinned at f2d6d2369b).
@@ -93,6 +108,8 @@ NO as an "anchor-consume" fix - and the reason is now proven, not guessed:
   (the fused_gr wave64 rewrite's three preconditions).
 - The 106 no-reuse production turns' classification (eviction churn vs identity
   mismatch) - the last open question in the app-side ticket's evidence.
+- The conv-copy CPU-guard lane's oracle round (the C1/C2/C3 ruling + its fixer spec) - the
+  lane is queued behind the P2a fixer on the same branch and fires the moment it lands.
 
 ## Queued behind those
 - The C2 turn-boundary publish/pin candidate (ONLY if K justifies it; constraints priced
