@@ -472,3 +472,18 @@ below-gate regression anywhere.
 
 The comparator no longer rides prod. Only the two oracle verdicts remain out;
 the window opens the moment both return APPROVED.
+
+## 2026-12-08 (night, cont.) - a leg-voiding driver defect caught before the window
+
+Final pre-window pass caught and fixed a readout defect that would have silently
+voided every F5 S0-spine leg: the engine prints its end-of-run summary (window
+sizes + the per-T cost table - exactly the F5 measurement) to STDOUT after QUIT,
+but tools/quant_quality.py discarded it (p.wait() on an undrained pipe). Fix
+landed and smoke-verified (fake engine through the real prompt path; all three
+line classes captured into <out>/summary.txt): commit 3a046541ad. The
+window-order doc now carries the F5 leg's exact invocation (distinct out dirs
+per boot, or each boot's summary overwrites the last): ae27eb886c. The
+readiness manifest re-verified READY after both doc edits.
+
+State unchanged otherwise: only the two oracle re-reviews remain out; the
+window opens the moment both return APPROVED.
