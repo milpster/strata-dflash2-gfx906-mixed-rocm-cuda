@@ -1,0 +1,25 @@
+JOB1 combined binary record (2026-12-09, fixer; build + ldd only, no boot/GPU, :8009 untouched)
+
+TWO binaries are now pinned.  The castagna apply window boots the CLEAN one (anchor fix + k=1, NO partial_ram):
+  clean apply-window : build-906/strata.anchor-k1  sha256 2956c3a019e23068b3a66eb5b960f8d66b62b35e6450faaeaac59c4ffba5573b
+                       built from adef149067 sources (== f237b1573d engine: the anchor fix dd59c56630 + the k) then
+                       restored; size 50321656 bytes.
+  branch HEAD        : build-906/strata             sha256 0d3c02b11a755aa514731e8e41ac64552c30472781e91ad568f410015e0c8e26
+                       built from 9579226e6b (anchor fix + k + the partial_ram steps 1-4 head-park, UNVALIDATED).
+                       NOT for the apply window: the head-park changes the 'parked to disk only' path when the
+                       image is over the RAM ceiling, which would contaminate an anchor+k measurement.
+
+k=1 define confirmed in the compile flags: build-906/build.ninja:4658  DEFINES = -DSTRATA_COLD_FILL_LEND_K=1 ...
+  (CMakeLists:1391-1395 emits the define only when STRATA_COLD_FILL_LEND_K != 2; configure line used:
+   cmake -S . -B build-906 -G Ninja -DSTRATA_HIP_GFX906=ON -DCMAKE_HIP_ARCHITECTURES=gfx906
+   -DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++ -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0
+   -DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF -DSTRATA_COLD_FILL_LEND_K=1 -DSTRATA_BUILD_CONVERSATION_TESTS=ON)
+
+ldd (LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib), BOTH binaries:
+  libhipblas.so.2 => /opt/rocm-6.1.0/lib/libhipblas.so.2
+  libamdhip64.so.6 => /opt/rocm-6.1.0/lib/libamdhip64.so.6
+  librocblas.so.4 => /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4
+  (correct per the box's machine facts; libamd_comgr.so.2 -> /opt/rocm-6.1.0/lib as expected).
+
+Ninja: clean apply build NINJA_EXIT=0; HEAD rebuild NINJA_EXIT=0; both link 'strata'.  Working tree clean on the
+four engine sources after restore (git checkout HEAD).
