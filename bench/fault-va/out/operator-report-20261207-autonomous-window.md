@@ -444,3 +444,31 @@ health; exits 0 only on all-green).
 The window opens the moment the two oracle verdicts return APPROVED and
 the comparator finishes - the order and every leg's exact shape are in the
 consolidated window-order document.
+
+## 2026-12-08 (night, cont.) - the anchor fix's first FAMILY-LEVEL read
+
+The family comparator finished (read-only; its script and the full table are
+committed). Grouping the measurement by conversation family sharpens the
+effect verdict:
+
+- The evening window holds only TWO families (34 continuations), so its
+  42.13% whole-population re-read figure is a two-family mix - it was never
+  an effect number, and the report below never treated it as one.
+- THE CONTROL FAMILY (no anchor) is stable era over era: its gap sits inside
+  its own pre-fix band. Era mix alone does not move the anchor - so any drop
+  on the anchored family is attributable to the fix.
+- THE ANCHORED FAMILY re-reads FEWER tokens than its same-shape pre-fix
+  comparison (-5989 on the mean gap), with the expected by-design growth on
+  long prompts (the gap grows with prompt size because every continuation
+  reuses exactly the anchor pair) and ZERO below-gate rows.
+- The verdict stays DIRECTIONAL (n=8, one conversation). The confirm venue is
+  the next-day comparable-mix read, whose recipe (family-grouped,
+  prompt-banded, matched-size comparison, with the confirm/refute conditions)
+  is written into the committed table.
+
+Bottom line unchanged, now with family-level support: the fix fires cleanly,
+the anchored conversations re-read the smallest delta, and there is no
+below-gate regression anywhere.
+
+The comparator no longer rides prod. Only the two oracle verdicts remain out;
+the window opens the moment both return APPROVED.
