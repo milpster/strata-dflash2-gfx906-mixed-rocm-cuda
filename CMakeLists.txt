@@ -514,6 +514,14 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(cold_fill_reserve_test PRIVATE include)
   add_test(NAME cold_fill_reserve_test COMMAND cold_fill_reserve_test)
 
+  # the socket-keyed gate for the helper's prompt tier (helper mandatory at boot, helper_prompt_gate.hpp):
+  # header-only host logic, no GPU - it pins the OFF control arm's inertness (flag set + no socket stays
+  # INERT), that flag + socket opens the gate, and the one divergence from the old capability-keyed form
+  # (a decode-only helper beside a socket now ENTERS, so the caller's fatal can fire).
+  add_executable(helper_prompt_gate_test tests/core/helper_prompt_gate_test.cpp)
+  target_include_directories(helper_prompt_gate_test PRIVATE include)
+  add_test(NAME helper_prompt_gate_test COMMAND helper_prompt_gate_test)
+
   # P4a's row caps and the STRATA_PF_DM_GROUP_F16 gate's truth table: header-only, no GPU
   add_executable(caps_test tests/prefill/caps_test.cpp)
   target_include_directories(caps_test PRIVATE include)
