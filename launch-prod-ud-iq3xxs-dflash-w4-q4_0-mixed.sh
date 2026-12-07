@@ -39,12 +39,12 @@ WORK=${STRATA_PROD_WORK:-"$ROOT/run/port0218-server"}   # 2026-11-23: the ported
 # conversation-ram-mib 2048 + STRATA_GEN_ANCHOR=1 (config env block). Previous
 # default: the 2026-12-01 upstream-ports champion 6e2b48f4 (rollback: env triple,
 # absolute paths, see CHAMPION.md).
-BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261209-anchorfix-k1"}   # 2026-12-03 (operator order): the fault fix is now the DEFAULT. The Dec-1 upstream-ports champion engine 6e2b48f4 (source: poolfix champion 7f68dd9db7 - the staged-ring seam fixes + the two fault-fix gates) + helper 9d16742d; 0 XDMA faults over Dec 1-2 (~13.1 h + 69 min sustained, CHAMPION.md). Every promotion since Nov 24 lived only in STRATA_PROD_BIN env overrides, so the bare invocation on 2026-12-03 06:23 silently reverted prod to the Nov-24 pre-fix pin (port0218-nohuge, 15d330ea) and the fault storm returned (32 faults that day). Previous default: 2026-11-24 port0218-nohuge.
+BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261209-anchorfix-k1"}   # 2026-12-09: the castagna champion (context above). History: 2026-12-03 -> the Dec-1 ports champion 6e2b48f4; 2026-11-24 -> port0218-nohuge. The 2026-12-03 lesson (bare-invocation defaults must track the promotion) is why this line was repointed at promotion.
 export STRATA_RAM_BUDGET_MIB=${STRATA_RAM_BUDGET_MIB:-43008}
 PY="$ROOT/.venv/bin/python"
 # 2026-12-09: the promoted castagna window config (park-gain 60000, ram-mib 2048,
 # exe -> the pin engine, env STRATA_GEN_ANCHOR=1 + STRATA_GEN_ANCHOR_MIN_TOKENS=16384).
-CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-20261208-park-gain-60000-ram-2048-armed.json"}   # 2026-12-03 (operator order): the Dec-1 champion config (e984da2a - the poolfix prod config with exe, trial_note and the reasoning settings changed; carries STRATA_POOL_NOHUGEPAGE=1 + HSA_USERPTR_FOR_PAGED_MEM=0 from the 2026-11-25 tuple). Previous default: prod-config-port0218-userptr0.json.
+CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-20261208-park-gain-60000-ram-2048-armed.json"}   # 2026-12-09: the castagna window config (context above). History: 2026-12-03 -> e984da2a the Dec-1 ports champion config.
 SOCKET="$ROOT/run/prod-iq3xxs-ud-mixed.sock"
 SOCKET2="$ROOT/run/prod-iq3xxs-ud-mixed2.sock"
 HELPER="$BIN/rpcw-cuda/strata-expert-helper"   # 2026-11-23: the port helper build (58c3ae02)
