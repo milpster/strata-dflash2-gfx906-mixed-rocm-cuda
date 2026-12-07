@@ -1,17 +1,17 @@
 {
  "default": {
-  "path": "/mnt/srcds/Strata-wt-helper-ipc/build-906/strata",
+  "path": "/mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/rpcw-hip/strata",
   "sha256": "643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c",
-  "note": "the same-source default (worktree HEAD 00fb5e2b25 + f948c57b04 + f237b1573d, no defines): the A/B control for lent2/tile64 - re-point the runner after the in-flight oracle round"
+  "note": "the same-source default, FROZEN in the speedvariants pin (oracle ruling: the pairs must differ only by the define; the p8ab pin 37963ec2 is pre-commit source - a confound)"
  },
  "lent1": {
-  "path": "/mnt/srcds/Strata-wt-helper-ipc/build-906-k1/strata",
+  "path": "/mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/k1/strata",
   "sha256": "76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba",
-  "note": "STRATA_COLD_FILL_LEND_K=1 (commit f237b1573d): differs from default ONLY by the define"
+  "note": "STRATA_COLD_FILL_LEND_K=1, frozen in the speedvariants pin"
  },
  "tile32": {
-  "path": "/mnt/srcds/Strata-wt-helper-ipc/build-906-iq3j32/strata",
+  "path": "/mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/iq3j32/strata",
   "sha256": "af6bb8a02d9b138aa0507ae33e38eeb37f8f8b3cee3d3b939f258e486d322966",
-  "note": "STRATA_MMQ_IQ3XXS_TILE_J=32 (commit f948c57b04): differs from default ONLY by the define"
+  "note": "STRATA_MMQ_IQ3XXS_TILE_J=32, frozen in the speedvariants pin"
  }
 }

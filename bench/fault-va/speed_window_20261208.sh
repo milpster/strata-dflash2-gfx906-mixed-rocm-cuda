@@ -22,6 +22,8 @@ PY="$ROOT/.venv/bin/python"
 RPC="$ROOT/bench/ab-v0210/rpcprof"
 BASE="$ROOT/bench/fault-va/out/speed-window-20261208"
 PIN="$ROOT/run/candidate-pin-20261207-p8ab"
+DEFPIN="$ROOT/run/candidate-pin-20261208-speedvariants"
+DEF_SHA=643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c
 ENGINE="$PIN/rpcw-hip/strata"
 HELPER="$ROOT/run/fsclamp-bin/rpcw-cuda/strata-expert-helper-patient"
 WORK="$BASE/work"
@@ -68,8 +70,11 @@ TRACEFILE="$WORK/spectrace-$ARM.txt"
 case "$ARM" in
   spec4) SRC_CFG="$F5CFG/f5-arm-spec4.json"; SPEC=4;  TRACE=1; ENG="$ENGINE"; ESHA="$ENGINE_SHA" ;;
   spec8) SRC_CFG="$F5CFG/f5-arm-spec8.json"; SPEC=8;  TRACE=1; ENG="$ENGINE"; ESHA="$ENGINE_SHA" ;;
-  lent2) SRC_CFG="$TPSCFG"; SPEC=""; TRACE=0; ENG="$ENGINE"; ESHA="$ENGINE_SHA" ;;
-  tile64) SRC_CFG="$TPSCFG"; SPEC=""; TRACE=0; ENG="$ENGINE"; ESHA="$ENGINE_SHA" ;;
+  # oracle round-1 ruling: the A/B control arms ride the SAME-SOURCE default (the
+  # worktree build frozen in the speedvariants pin), NOT the p8ab pin (pre-commit
+  # source - a confound). spec4/spec8 stay on the p8ab pin (not variant pairs).
+  lent2) SRC_CFG="$TPSCFG"; SPEC=""; TRACE=0; ENG="$DEFPIN/rpcw-hip/strata"; ESHA="$DEF_SHA" ;;
+  tile64) SRC_CFG="$TPSCFG"; SPEC=""; TRACE=0; ENG="$DEFPIN/rpcw-hip/strata"; ESHA="$DEF_SHA" ;;
   lent1|tile32)
     SRC_CFG="$TPSCFG"; SPEC=""; TRACE=0
     ENG=$("$PY" -c "import json;print(json.load(open('$BASE/variants.json'))['$ARM']['path'])" 2>/dev/null) || true
@@ -81,6 +86,7 @@ esac
 case "$cmd" in
   prep)
     mkdir -p "$BASE/bootcfg" "$BASE/run" "$BASE/logs" "$BASE/cache" "$RECORDS" "$WORK" "$(dirname "$CONVCACHE")"
+    rm -rf "$CONVCACHE"   # oracle note: a re-fire must be COLD - the arm's conversation cache never survives a re-prep
     sha256sum -c "$PIN/SHA256SUMS" >/dev/null || { say "PIN DIGEST MISMATCH"; exit 2; }
     actual=$(sha256sum "$CORPUS" | awk '{print $1}')
     [ "$actual" = "$CORPUS_SHA" ] || { say "CORPUS SHA MISMATCH ($actual)"; exit 2; }
@@ -180,7 +186,9 @@ PLANEOF
         --ctx 11064 --prompt-file "$WARM" --max-tokens 16 \
         --out "$RECORDS" --elog "$ELOG" --hlog "$HLOG" \
         --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID" || say "warm leg rc $? (continuing)"
-    [ -f "$TRACEFILE" ] && mv -- "$TRACEFILE" "$TRACEFILE.warm"   # the trace file is opened append-mode: rotate so the prefill leg's rows are its own
+    # NOTE (oracle round-1): no mv-rotation - the serve-side trace handle is process-static
+    # append (generate.cpp ~:21500) and keeps writing to the renamed inode; the single file
+    # is the WHOLE BOOT's trace (the warm leg's 16 tokens contribute ~no rows)
     timeout 3600 "$PY" "$RPC/ab9_driver.py" --arm "speed-$ARM" --leg "$KEY" --kind prefill \
         --ctx 442851 --prompt-file "$CORPUS" --max-tokens 512 \
         --out "$RECORDS" --elog "$ELOG" --hlog "$HLOG" \
