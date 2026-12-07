@@ -51,3 +51,67 @@ build-conv-tests with -I/usr/local/cuda/include + -lcudart as a workaround).
   incremental commits; the parent pushes; no GPU, no boots.
 - One problem per PR: this lane touches ONLY the CPU-build rot, nothing else riding those
   files.
+
+## ROUND 1 RULING (oracle, 10:0x - CHANGES; parent-verified IN THE WORKTREE /mnt/srcds/Strata-wt-helper-ipc - the lane's write scope; the main checkout predates 2998f9be26, so its tree cannot arbitrate this lane. THIS SECTION GOVERNS THE FIXER SPEC)
+
+### The corrected surface (the brief's analysis was one file too high)
+- THE REAL BLOCKER is src/core/conversation_file.cpp: it includes conversation_copy.hpp
+  at :3 and ITSELF calls CUDA directly at ~25 sites (:1770-1944; 38 cuda* mentions
+  parent-verified; odr-uses thread_copy_handles() at :1893). Guarding the HEADER alone
+  leaves the .cpp uncompilable - C1 is insufficient BY CONSTRUCTION.
+- The public-header propagation is FICTION: conv_cache.hpp includes only <cstddef>
+  <cstdint> <cstdlib> (:27-29); conversation_copy.hpp appears only in comments (:82/:84).
+  C2 is dead (its sole justification does not exist). 4 real includers (snapshot :4,
+  file :3, copy_streams_test :4, state :3), not 6 (validation_test is a comment :27).
+- TWO commits, not one: 7799b8cd39 (2026-10-09, the header's include) +
+  2998f9be26 (2026-11-28, the CPU-path onset: added the include AND the ~25 CUDA calls
+  to conversation_file.cpp). The defect report names BOTH.
+- The link-level proof: build-conv-tests' conversation_file.cpp.o has 9 undefined cuda*
+  symbols and links libcudart; the stale 11-19 build-cpu-tests .o has 0 (it predates
+  2998f9be26). Configure is FINE (CMakeCache 12-07 04:20); the COMPILE fails at
+  conversation_file.cpp.o.
+- The engine pin f2d6d2369b is WORKTREE-SCOPED and P2a-OWNED (the main checkout's
+  build-906 is a different binary) - it is NOT this lane's gate.
+
+### THE RULING: C4 - extend the existing, house-sanctioned test-only shim
+- The precedent is ON DISK: tests/core/cuda_runtime.h (the dflash lane's shim, landed
+  58034069bb) + its CMakeLists documentation (:555-563): "pin_budget.hpp includes
+  <cuda_runtime.h> unconditionally, so a minimal test-only shim lives in tests/core and
+  is provided on this target's include path; production builds use the real headers."
+- The fix: extend the shim to the ~26 symbols the header PARSES + conversation_file.cpp's
+  direct set, and add tests/core BEFORE include on the 5 CPU targets (CMakeLists :255,
+  :262, :269, :276, :291). NO production file, NO header, NO engine file - the GPU build
+  is untouched BY CONSTRUCTION (zero byte delta, no rebuild, the pin holds trivially).
+- C3 rejected (it is the build-conv-tests workaround already - 113 /usr/local/cuda hits
+  in its build.ninja; it preserves the rot). C1-plus-25-guards rejected (it touches the
+  hot production TU).
+
+### Validation (run + record; never cite)
+- rm -rf build-cpu-tests && cmake -S . -B build-cpu-tests -G Ninja
+  -DSTRATA_BUILD_CONVERSATION_TESTS=ON; ninja green.
+- grep -c /usr/local/cuda build-cpu-tests/build.ninja MUST BE 0 (the rot's signature).
+- ctest --output-on-failure in BOTH build-cpu-tests and build-conv-tests - MEASURE the
+  counts (the 31/31 claim is unverifiable from disk: no LastTest.log; do not cite it).
+- THE PIN GATE for this lane: git diff --name-only touches ONLY CMakeLists.txt +
+  tests/core/cuda_runtime.h (no src/, no include/ => the engine bytes cannot move; do
+  NOT rebuild or sha build-906).
+- THE SHIM-SHADOWING GATE: tests/core goes on -I for the CPU targets ONLY, never global
+  (the shim's own header documents the shadowing hazard for GPU targets; the dflash
+  lane's 58034069bb fixed exactly that - do not reintroduce it).
+
+### Sequencing
+- P2a lands FIRST (it owns build-906 and the f2d6d2369b pin); this lane REBASES onto it.
+- HARD CONSTRAINT: this lane never invokes cmake in build-906.
+
+### THE FIXER SPEC
+- ONE commit: "[Engine] build: a CPU-only CUDA shim so the conversation test targets
+  build without the toolkit" - the shim extension (the ~26-symbol list: cudaError_t,
+  cudaSuccess, cudaErrorMemoryAllocation, cudaStream_t, cudaEvent_t, cudaGetDevice,
+  cudaStreamCreateWithFlags, cudaStreamNonBlocking, cudaMemcpyAsync, cudaMemcpyDefault,
+  cudaStreamSynchronize, cudaMemGetInfo, cudaEventCreateWithFlags,
+  cudaEventDisableTiming, cudaEventRecord, cudaStreamWaitEvent + conversation_file's
+  direct set: cudaSetDevice, cudaGetLastError, cudaEventSynchronize, cudaEventDestroy,
+  cudaHostRegister, cudaHostRegisterPortable, cudaHostUnregister) + the 5 include-dir
+  lines + a comment at CMakeLists :241 naming the defect and the 2998f9be26/7799b8cd39
+  pair. Do NOT touch conversation_copy.hpp, conversation_file.cpp, conv_cache.hpp, or
+  build-906.
