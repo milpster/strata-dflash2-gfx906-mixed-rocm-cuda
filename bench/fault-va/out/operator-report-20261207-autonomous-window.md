@@ -599,4 +599,13 @@ ONE MISMATCH with "exactly one at a time, including subagents": from 09:39:48 to
 
 THE VALUE LEDGER (the anchor-mount fix's measured case): re-read total 1,020,870 of 3,386,631 prompt tokens (30.1%); continuation headroom the fix addresses 718,206 tokens (83/83 continuations); session-start re-read 66,743 (not fix-addressable - cross-session prefix sharing does NOT happen, reuse=0 at every session start; the earlier "working as designed" claim is corrected); worst single event: a subagent lost its whole 107,834-token chain at 10:00:05 while the two oracles held the slots.
 
-The 60k gate remains the write-side win. Remaining gates before the apply window: the fixer's build + parent verification, the fix's oracle review, and the attribution report's oracle review.
+The 60k gate remains the write-side win. Remaining gates before the apply window: the fixer's build + parent verification, the fix's oracle review, and the attribution report's oracle review.## 2026-12-08 (night, cont.) - what a turn costs today, and what changes
+
+You asked what exactly the cost between turns is now, and whether we park/unpark after every turn. Measured answer: you are NOT unparking every turn - only actual switch-backs restore. But you ARE writing on essentially every advancing turn:
+
+| Case | What fires | Measured cost |
+|---|---|---|
+| Same conversation, no other rider | No park/unpark - live K/V reused (80,322 reused + 18 read, the speed legs). Only the idle-save write, any turn advancing >=4,096 tokens | ~1.4-1.5 s median, max 4.1 s, ~2 GiB per snapshot - fired on 167 of 174 requests in the region |
+| Switch-back (your regular case) | The write, plus a disk restore, plus the re-read tail above the 16,384-token floor | Restore ~13.7 s at 58k tokens (W2); re-read tail 718,206 tokens over 83 continuations (avg ~8.6k tokens, ~17 s at ~513 tok/s prefill) |
+
+The no-RAM path you asked for is exactly the two changes in flight: the 60k publish gate removes the per-turn write (writes fire once per ~60k tokens of advance - most turns then pay zero write wait and near-zero disk churn), and the anchor-mount fix removes the re-read tail on switch-backs (mount at the newest published anchor). The RAM tier stays 512 MiB per your decision, so the one cost that remains is the ~13.7 s disk restore wall on each switch-back - no existing knob removes that; it would be new engine work if ever wanted.
