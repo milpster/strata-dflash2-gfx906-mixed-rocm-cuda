@@ -13,6 +13,10 @@ w2-parity-window-runbook-20261207.md (the corrected control-arm shape + the H1-H
 - Operator promotion rule: nothing here promotes anything - every result lands as journaled
   measurements; the operator decides every promotion and the prod-down window itself was
   operator-authorized.
+- THE GO/NO-GO CHECK, immediately before stopping prod: run
+  bash bench/fault-va/window-readiness-manifest-20261207.sh
+  (persisted 2026-12-07 23:5x-23:6x; 19 artifacts + the 3 digest gates + prod health; it exits 0
+  only when everything is green - it must print VERDICT: READY before the stop scripts run).
 
 ## THE ORDER
 0. PRE-WINDOW: journal a boot-state confound note (swap residue, page cache, game running).
