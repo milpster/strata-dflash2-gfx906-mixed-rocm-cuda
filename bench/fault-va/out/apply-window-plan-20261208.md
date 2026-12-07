@@ -3,7 +3,7 @@
 Precondition gates, ALL required before the window opens:
 1. The fixer's report received and PARENT-VERIFIED on disk: the commits on helper-ipc-diet, the ninja build exit 0, the ldd set (hipblas.so.2 + amdhip64.so.6 -> /opt/rocm-6.1.0/lib, rocblas.so.4 -> /home/srcds/rocm-gfx906-xnack/lib), the binary sha256 recorded here: <FIXER_SHA256_PLACEHOLDER>.
 2. The fix's own oracle review: APPROVED.
-3. The attribution verdict landed and journaled: the value case it states is <ATTRIBUTION_VERDICT_PLACEHOLDER> (the verification below targets that case specifically).
+3. The attribution verdict LANDED (DB-correlated): SWITCH-DRIVEN - 1,020,870 of 3,386,631 prompt tokens re-read (30.1%), of which 718,206 are continuation headroom the gen-end anchor addresses (83/83 continuations); 66,743 session-start re-read is a separate, currently-absent feature (cross-session prefix sharing, reuse=0 at starts); zero compaction. Oracle review of the attribution report: gate 2 lane, in flight.
 4. NO subagent rides prod (both lanes complete; the parent is the only prod operator at window time).
 5. THE OPERATOR'S GO for the prod-down window. Nothing in this plan self-executes.
 
@@ -15,6 +15,6 @@ Step 4 - verified serving: a real completion round-trips before anything is call
 Step 5 - verification (all greps on NUL-stripped logs, tr -d '\0', cut lines recorded):
   a. Write cadence: consecutive "disk park streamed" lines for one conversation are spaced by >=60000 tokens of advance; short-advance boundaries show "idle save skipped (park-gain: advanced X of 60000)". PASS = no per-boundary whole-snapshot writes on a single active conversation.
   b. Anchor mounts: "checkpoint mount at T of N tokens" lines where T equals a published anchor/pair position (the anchor=T pair=T values in the park lines) for CONTINUING conversations - not the 16384 lattice floor. PASS = continuing conversations resume at the newest published anchor.
-  c. The attribution verdict's case: <ATTRIBUTION_VERDICT_PLACEHOLDER> - probe exactly the scenario it names (continuation after restart / after displacement), same driver protocol as the settled measurements.
+  c. The attribution verdict's case: SWITCH-DRIVEN CONTINUATIONS - probe a continuation after displacement (a subagent conversation displaced by another rider, then continuing: its next turn should mount at its newest published anchor, not the 16384 lattice floor), same driver protocol as the settled measurements.
   d. No regression: anchor-less conversations (fresh sessions) keep the exact current selection path - their first mounts land where they do today.
 Step 6 - report to the operator: the verified numbers (write walls before/after, mount positions vs floors, restore walls) with cut lines. PROMOTION IS THE OPERATOR'S: the armed launcher + armed config stay armed until the operator says promote; the original launcher remains the restore path (stop-prod.sh + launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed-anchor-armed.sh) at any point.
