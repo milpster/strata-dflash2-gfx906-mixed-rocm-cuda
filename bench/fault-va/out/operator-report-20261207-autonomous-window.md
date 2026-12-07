@@ -110,6 +110,11 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   mismatch) - the last open question in the app-side ticket's evidence.
 - The conv-copy CPU-guard lane's oracle round (the C1/C2/C3 ruling + its fixer spec) - the
   lane is queued behind the P2a fixer on the same branch and fires the moment it lands.
+- The F1/F2 post-window lane's oracle round: the seam-based unit tests for the
+  helper-ipc-diet lane's two fatal branches (incl. a timeout-exhausted helper path) + the
+  F2 error-text reword. Its old deferral (protecting a measured pin) is void - the pins
+  moved on; the reword costs only a rebuild + a new recorded sha. Every queue item now
+  has its prep landed or in flight.
 
 ## Queued behind those
 - The C2 turn-boundary publish/pin candidate (ONLY if K justifies it; constraints priced
