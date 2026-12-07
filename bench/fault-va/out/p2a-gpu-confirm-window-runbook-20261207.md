@@ -69,9 +69,14 @@ false-negative passes: that is the trap G4 exists to catch.)
 
 ## P3 pre-check legs (added 09:2x - the oracle round-1 gate; ride THIS window, no extra down-period)
 The P3 fused-router lane does not open until these are recorded (router_chain_bench's
-mode bits: 1 mmvf, 2 route, 3 mmvf+route, 8 the empty-node floor - all GPU-side, minutes):
-- leg P3-A: router_chain_bench mode 1, mode 2, mode 3, mode 8 (one invocation, all four
-  numbers, us/layer recorded).
+mode bits: 1 mmvf, 2 route, 3 mmvf+route, 0 the empty-node floor - all GPU-side, minutes).
+INTERFACE CORRECTION (2026-12-07, from the source): the bench takes POSITIONAL args
+[T] [reps] (defaults 2 and 20) - NOT --mode flags - and the mode loop is INTERNAL: one
+invocation prints a us/layer row for EVERY mode 0..7 (mode 0 = the empty-node floor,
+the gpu_stamp row named "empty node"; the loop is mode < 8, so a mode-8 row NEVER
+prints - do not wait for one):
+- leg P3-A: ./build-906/router_chain_bench 2 20 (one invocation) - record the rows for
+  mode 1 (mmvf), mode 2 (route), mode 3 (mmvf+route) and mode 0 (the empty-node floor).
 - leg P3-B: the bracket = (mode3 - mode1 - mode2) vs the mode-8 floor. If the bracket is
   AT the floor, P3 is REFUTED (the +1.0% gate is arithmetically unreachable: the ceiling
   is +0.25-0.5% at the 39.8 ms token time) - journal the refutation and close the item.
