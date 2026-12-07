@@ -29,7 +29,10 @@ w2-parity-window-runbook-20261207.md (the corrected control-arm shape + the H1-H
    abort-check sync-cost falsifier. F5 S0-SPINE NUMBERS ride this boot: env-only
    STRATA_SPEC_COST=1 STRATA_VERIFY_PROFILE=1, the 20-prompt set - the n4/n8 per-round numbers
    are the P2b go/no-go input (NOT the microbench; B6: whole-round thresholds can spuriously
-   fire).
+   fire). THE 20-PROMPT SET IS PINNED: data/quant_quality/v1/ (5 segments code/docs/english/
+   multilingual/agent x 4 lengths 256/512/768/1000 = 20; the pre-tokenized set.ids.json is
+   committed with the set - no tokenizer dependency at window time; tools/quant_quality.py
+   :194 PROMPT_LENS; the materialized precedent: quality/out/prompt-0218-F/first.0..19).
 5. W2 ROUTE-C LEGS (the corrected shape): arm 1 = GEN_ANCHOR=1 + STATE_HASH=1 + CKPT_REREAD=1 +
    DISK_BEST_TRACE=1 + --set-arg=--adapt-swaps=0; arm 2 (control) = GEN_ANCHOR=0 + the SAME
    three instruments + the SAME --set-arg. THE VEHICLES: leg 1 = ab9_driver --prompt-file
