@@ -43,7 +43,8 @@ BLD=$?
 [ $CFG -eq 0 ] && [ $BLD -eq 0 ] && say "PASS: clean configure + build green" || { say "FAIL: cfg=$CFG build=$BLD (logs: /tmp/cc_cfg.log /tmp/cc_build.log)"; fail=1; }
 
 say "gate 6: the rot's signature is GONE (zero /usr/local/cuda in build-cpu-tests)"
-HITS=$(grep -c '/usr/local/cuda' build-cpu-tests/build.ninja 2>/dev/null || echo 0)
+grep -c '/usr/local/cuda' build-cpu-tests/build.ninja > /tmp/cc_hits.txt 2>/dev/null || true
+HITS=$(cat /tmp/cc_hits.txt 2>/dev/null || echo 0)
 say "/usr/local/cuda hits: $HITS (build-conv-tests has 113 - the workaround this lane retires)"
 [ "$HITS" = "0" ] || { say "FAIL: still toolkit-dependent"; fail=1; }
 

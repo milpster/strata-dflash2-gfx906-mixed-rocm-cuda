@@ -45,8 +45,10 @@ git diff --name-only HEAD~2..HEAD | grep -v 'helper_prompt_gate\|prefill.cpp' | 
 say "(empty above = only the specced files touched)"
 
 say "gate 6: ctest green (the CPU seam)"
-ctest --test-dir build-906 -R 'helper_prompt_gate_test|expert_helper_socket_test|expert_helper_ownership_test' --output-on-failure 2>&1 | tail -5
-[ $? -eq 0 ] || { say "FAIL: ctest"; fail=1; }
+ctest --test-dir build-906 -R 'helper_prompt_gate_test|expert_helper_socket_test|expert_helper_ownership_test' --output-on-failure > /tmp/f12_ctest.log 2>&1
+CST=$?
+tail -5 /tmp/f12_ctest.log
+[ $CST -eq 0 ] || { say "FAIL: ctest (exit $CST, full log /tmp/f12_ctest.log)"; fail=1; }
 
 say "gate 7: the rebuild + the new sha recorded + the four references updated"
 NEWSHA=$(sha256sum build-906/strata | cut -c1-16)
