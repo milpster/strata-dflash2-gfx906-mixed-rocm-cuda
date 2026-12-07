@@ -70,3 +70,55 @@ or compiler-flag change.
 
 ## Open note (not the cause, track separately)
 59 native_gu_amd_kernel<TG=16,17> stubs have no matching code object (1143/1202 match).
+
+## ROUND 1 RULING (oracle, 06:5x - CHANGES; all four load-bearing facts parent-verified on-disk; THIS SECTION GOVERNS THE FIXER SPEC)
+
+### The verdict tightens (measured facts)
+- libhsa-runtime64.so.1.13.60100 is BYTE-IDENTICAL at /opt/rocm-6.4.4/lib and /opt/rocm-6.1.0/lib
+  (sha256 240cb7064b5c004e...): coherent-6.4.4 == coherent-6.1.0. ONLY hsa 1.21.0 (/opt/rocm/lib,
+  ROCm 7.15, sha 9b7286c03391f0be...) differs. The defect is precisely: the 7.15 hsa-runtime
+  under the 6.1/6.4 HIP stack.
+- HSA_OVERRIDE_GFX_VERSION=9.0.6 is ALREADY exported by /home/srcds/.profile:32 - it was present
+  in EVERY failing run. It is NOT the cause; the fix must NOT rest on it.
+- .bashrc:160 exports LD_LIBRARY_PATH=/opt/rocm/lib:... in INTERACTIVE shells - so a ctest
+  launched from a non-interactive shell resolves the coherent stack and could FALSE-NEGATIVE
+  PASS the "bare" arm. => GATE G4 (below) is MANDATORY for the confirm window.
+
+### The fix spec (F1 revised; F2/F3 REJECTED)
+- F1 IMPLEMENTED AS set_tests_properties(... ENVIRONMENT_MODIFICATION ...), NOT ENVIRONMENT.
+  Reason (verified): 15 of 77 GPU tests already carry ENVIRONMENT (CMakeLists.txt :857, :886,
+  :887, :912, :920, :922, :929, :949, :959, :1288, :1291, :1853, :1867, :1889, :1903, :1907);
+  a second ENVIRONMENT property REPLACES the first - it would silently drop STRATA_KQ_SPLIT
+  and friends. ENVIRONMENT_MODIFICATION is additive and compositional (cmake >= 3.24; this
+  box runs 4.2.1; the repo precedent is CMakeLists.txt:1011 PATH=path_list_prepend:...).
+  Use: ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:<the build's ROCm lib dir>"
+  where <the build's ROCm lib dir> derives at CONFIGURE time from the build's own variables
+  (the HIP runtime dir the build linked against / CMAKE_PREFIX_PATH) - NEVER a hardcoded
+  /opt/rocm-6.1.0 and NEVER the machine-specific /home/srcds/rocm-gfx906-xnack tree. Do NOT
+  add HSA_OVERRIDE_GFX_VERSION (it is already in every login shell; adding it to the test
+  property would rest the fix on a non-cause).
+- F2 REJECTED: libamdhip64 carries RUNPATH $ORIGIN (readelf-verified) and the loader takes
+  LD_LIBRARY_PATH FIRST - an RPATH on test targets cannot win without --disable-new-dtags,
+  a link-flag change this brief forbids.
+- F3 REJECTED: the wrapper adds an indirection layer with no advantage over F1.
+- F4 (the fail-fast ldd fixture) STANDS as a companion commit: a CPU-side ctest fixture that
+  runs ldd on each kernel-launching test binary and refuses when any ROCm library resolves
+  outside the build's prefix. It must handle the G4 fact itself: assert the resolution under
+  the property's own env, and record which shell launched it.
+
+### G4 (the confirm-window gate - PARENT-OWNED, the fixer does not run it)
+Every arm of the 3-arm GPU confirm must record its shell provenance (interactive vs not) and
+its resolved libhsa-runtime64 path+sha before the leg counts. Arm 1 (bare) is only a valid
+FAIL-arm if it actually resolves /opt/rocm's 1.21.0; otherwise the leg is void and reruns with
+env -i or an explicit preexec scrub. AMD_LOG_LEVEL=1 on the failing arms only.
+
+### Scope discipline (unchanged, now with the binary pin)
+- The kernel-launching GPU tests get the property - enumerate them ALL from the CTestTestfile
+  (the ones whose binaries load libamdhip64). Test registration ONLY: the engine target's
+  bytes must stay IDENTICAL - the fresh build-906/strata is at sha256 f2d6d2369b8fb983... and
+  must read the same AFTER the lane's builds (verify; the lane may rebuild test targets but
+  the engine target's bytes must not change - if a reconfigure relinks it, the sha must still
+  match, else STOP and report).
+- CPU-side validation only in the fixer lane: ctest -N lists the new properties; the F4
+  fixture fails fast on a doctored resolution; NO GPU executions (the 3-arm confirm is the
+  parent's window).
