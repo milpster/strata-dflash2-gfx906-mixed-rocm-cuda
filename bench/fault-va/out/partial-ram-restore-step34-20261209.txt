@@ -1,0 +1,30 @@
+partial_ram_restore step 3+4 (2026-12-09, fixer; static analysis + compile, no boot/GPU)
+
+Step 4 (ceiling split) in the park path, replacing the 'parked to disk only' return when the whole image is over the
+RAM ceiling (--conversation-cache-ram-mib):
+  - room = min(conversations.budget(), cache_ceiling) - conversations.bytes() - held.
+  - candidates: every checkpoint prefix of the stage-0 view; each is priced across ALL stages (stage 0 + each
+    stage_session) with conversation_snapshot_bytes(..., head_upto=H); a prefix any stage cannot price (no checkpoint
+    at H there) is not a fit.
+  - H = conversation_head_prefix(fits, room) (step 1).
+  - H == 0: today's exact 'parked to disk only' line and return true (byte-identical).
+  - H > 0: build the head(s) via the step-2 path (stage 0 from src.session, later stages from their stage_session at
+    their own device, no draft), make_room(head_bytes) + put(); one stderr line names H, head MiB, room MiB and that
+    the disk generation (published by the disk park above) covers the tail to T.
+  - disk_on() stays in the gate; a head capture failure or a make_room/put refusal falls back to disk-only.
+Step 3 (layer split) is folded in: each stage's part is a head at the same H, with its own session/device/extents;
+cs.stage0 / cs.parts[k] are the per-stage parts (checks moved into cs at 15418).
+
+Compile: ninja -C build-906 CMakeFiles/strata.dir/src/program/generate.cpp.o EXIT=0 (only pre-existing warnings).
+
+PARK-LINE BYTES DISCREPANCY (owned): conversation_snapshot_bytes prices the K/V at the USED extent
+(cells=ceil(upto/page)*page); a fresh capture allocates exactly its payload (segment_capacity returns count when not
+growing, conversation_buffer.hpp:150) - so neither max_cells nor 16 MiB segment rounding inflates it.  The
+estimate is dominated by the per-checkpoint running-state bodies: it adds metadata_bytes(c) for EVERY checkpoint
+(each a full gdn+ple+tails+dead+block_pos copy, conversation_state.cpp:507-508/112-118) plus the live state.  That is
+what makes a 24.6k leg read ~124 KiB/token while its K/V is ~15 KiB/token.  The head is the lever: it keeps only
+checkpoints < H, so its price drops the bodies at/above the split.
+
+UNVALIDATED AT RUNTIME (fixer lane: no GPU).  Storing a head before step 7 (the composite restore, beyond the gate)
+means best() can mount at H and re-prefill [H,T) instead of streaming the disk generation at T - that comparison is
+exactly the step-5 gate the operator runs in the measurement window.

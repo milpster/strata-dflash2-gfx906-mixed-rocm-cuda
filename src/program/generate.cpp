@@ -15514,11 +15514,75 @@ int main(int argc, char** argv) {
             // Skipping it costs the RAM copy alone, which the ceiling was going to take away anyway.
             const size_t cache_ceiling = (size_t) std::max<int64_t>(o.conversation_cache_ram_mib, 0) << 20;
             if (cache_ceiling > 0 && disk_on() && estimate > cache_ceiling) {
-                std::fprintf(stderr, "strata serve: conversation cache: parked to disk only (%zu tokens, snapshot "
-                                     "%zu MiB over the %lld MiB RAM ceiling; the published generation serves the "
-                                     "next restore; parked=%zu bytes=%zu)\n",
-                             src.ids.size(), estimate >> 20, (long long) o.conversation_cache_ram_mib,
-                             conversations.size(), conversations.bytes());
+                // partial-RAM head (partial_ram_restore_for_conversation_cache, step 4): the whole image is over
+                // the ceiling, so keep the deepest checkpoint-prefix HEAD whose image fits
+                // room = min(cache budget, ram ceiling) - bytes held - held.  The disk park above already
+                // published the generation that covers the tail.  H == 0 keeps today's line and behaviour byte
+                // for byte; disk_on() stays in the gate.
+                const size_t cap = std::min(conversations.budget(), cache_ceiling);
+                const size_t used = conversations.bytes() + held;
+                const size_t room = cap > used ? cap - used : 0;
+                auto head_price = [&](int64_t H, size_t& total) -> bool {
+                    total = 0; size_t b = 0;
+                    if (!strata::core::conversation_snapshot_bytes(view, src.session, g, nullptr, b, err, H)) return false;
+                    total = b;
+                    for (size_t k = 0; k < n_st; ++k) {
+                        const strata::core::ConversationView vk{src.ids, src.imgs, cs.parts[k], src.cvec};
+                        if (!strata::core::conversation_snapshot_bytes(vk, *src.stage_sessions[k], g, nullptr, b, err, H))
+                            return false;
+                        total += b;
+                    }
+                    return true;
+                };
+                std::vector<strata::core::ConversationHeadFit> fits;
+                for (const auto& c : view.checkpoints) {
+                    const int64_t H = (int64_t) c.ids.size();
+                    if (H < 1 || H >= (int64_t) src.ids.size()) continue;
+                    size_t b = 0;
+                    if (head_price(H, b)) fits.push_back({H, b});
+                    err.clear();
+                }
+                const int64_t H = strata::core::conversation_head_prefix(fits, room);
+                if (H == 0) {
+                    std::fprintf(stderr, "strata serve: conversation cache: parked to disk only (%zu tokens, snapshot "
+                                         "%zu MiB over the %lld MiB RAM ceiling; the published generation serves the "
+                                         "next restore; parked=%zu bytes=%zu)\n",
+                                 src.ids.size(), estimate >> 20, (long long) o.conversation_cache_ram_mib,
+                                 conversations.size(), conversations.bytes());
+                    return true;
+                }
+                // build the head(s) at H: stage 0 from the main session, the later stages from their own sessions
+                strata::core::SavedConversation head;
+                size_t head_reused = 0;
+                bool built = strata::core::conversation_snapshot_save(head, view, src.session, g, nullptr, err, {},
+                                    &head_reused, nullptr, nullptr, H);
+                for (size_t k = 0; built && k < n_st; ++k) {
+                    auto& st = stages[k];
+                    const strata::core::OnDevice on(st->dev);
+                    if (cudaDeviceSynchronize() != cudaSuccess) { built = false; break; }
+                    const strata::core::ConversationView vk{src.ids, src.imgs, cs.parts[k], src.cvec};
+                    strata::core::SavedConversation part;
+                    size_t pr = 0;
+                    if (!strata::core::conversation_snapshot_save(part, vk, *src.stage_sessions[k], g, nullptr, err, {},
+                            &pr, nullptr, nullptr, H)) { built = false; break; }
+                    head.stage_images.push_back(std::move(part));
+                }
+                if (!built) {
+                    std::fprintf(stderr, "strata serve: conversation cache: head capture at %lld tokens failed (%s); disk only\n",
+                                 (long long) H, err.c_str());
+                    err.clear();
+                    return true;
+                }
+                const size_t head_bytes = head.bytes();
+                if (!conversations.make_room(head_bytes, held) || !conversations.put(std::move(head), held)) {
+                    std::fprintf(stderr, "strata serve: conversation cache: skip parking (head %zu MiB exceeds available budget)\n",
+                                 head_bytes >> 20);
+                    return true;
+                }
+                apply_cache_ceiling();
+                std::fprintf(stderr, "strata serve: conversation cache: parked a %lld-token head in RAM (%zu MiB, room "
+                                     "%zu MiB; the disk generation covers the tail to %zu tokens)\n",
+                             (long long) H, head_bytes >> 20, room >> 20, src.ids.size());
                 return true;
             }
             if (!conversations.make_room(estimate, held)) {
