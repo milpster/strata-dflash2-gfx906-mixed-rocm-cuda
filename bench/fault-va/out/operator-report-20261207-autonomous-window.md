@@ -142,8 +142,17 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   reproduce-the-defect arm), and one extra sentinel leg (a single ctest) watches the one
   real hazard the fix introduces for three non-confirm tests that resolve the stock
   rocblas instead of prod's custom build.
-- The conv-copy CPU-guard fixer is now running (the C4 test-only shim; zero engine
-  delta by construction).
+- The conv-copy CPU-guard fix LANDED and is parent-verified + pushed (helper-ipc-diet
+  at d05009fd7a): one commit, exactly the test-only shim + the 5 CPU test include dirs,
+  zero engine delta by construction and by measurement (the engine pin held). My own
+  9-gate verification re-ran the full clean rebuild: every CPU conversation test now
+  builds and passes with NO CUDA toolkit on the machine (32/32 and 31/31 tests green;
+  zero /usr/local/cuda references in the new build tree vs 113 in the old workaround
+  dir it retires). I also chased the one thing the gate script under-checked - whether
+  the richer shim could shadow the real GPU header in the GPU build tree - and closed
+  it: the new stubs sit only in the CPU branch of the existing guard; the GPU path is
+  byte-identical to the last green build. Its oracle review is in flight; the F1/F2
+  lane fires behind its approval.
 - The ORDER-2 evidence arc LANDED. P3's oracle round 1 returned CHANGES and the ruling
   is applied: PATH B primary (our own kernel's written-down normalisation order is the
   contract), the measured path corrected to the spec-5 verify window, and a FREE
