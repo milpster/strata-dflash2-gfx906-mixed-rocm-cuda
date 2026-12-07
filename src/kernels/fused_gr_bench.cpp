@@ -62,6 +62,10 @@ int main(int argc, char** argv) {
     if (std::getenv("STRATA_GR_V3") == nullptr) setenv("STRATA_GR_V3", "0", 1);
 #endif
     setvbuf(stdout, nullptr, _IONBF, 0);
+    // arm the persistent read the way the engine does (Verifier::init calls this once per card): it is a no-op unless
+    // STRATA_HC_PERSIST is set, and with it set it runs the residency/agreement check and fills max_t.  Without this
+    // call the read-variant block below could never arm.
+    K::fused_gr_persist_init();
     const int iters = argc > 1 ? std::atoi(argv[1]) : 500;
     const int t_lo = argc > 2 ? std::atoi(argv[2]) : 1, t_hi = argc > 3 ? std::atoi(argv[3]) : 6;
     const int cold_sets = argc > 4 ? std::atoi(argv[4]) : 0;
@@ -152,6 +156,79 @@ int main(int argc, char** argv) {
                             us[0], us[1], same ? "bitwise equal" : "DIFFERS", h);
                 if (!same) ++failures;
             }
+    {   // the read-variant comparison (P8): the default multi read against the persistent read, per token count, plus
+        // the wave-size line.  The persistent time INCLUDES the abort-word readback the F3 contract needs (the read must
+        // know whether the kernel aborted before it reports success), so the number the A/B legs use is the real cost.
+        const K::FusedGrPersistStatus ps = K::fused_gr_persist_status();
+        std::printf("wave | warpSize %d | persistent read %s | max_t %d\n", ps.warp_size, ps.armed ? "armed" : "not armed", ps.max_t);
+        if (ps.armed) {
+            K::fused_gr_set_fast(1);   // the engine's default read is the fast kernels
+            for (int T = t_lo; T <= t_hi && T <= ps.max_t; ++T) {
+                K::FusedGrArgs a[TM];
+                for (int t = 0; t < T; ++t) {
+                    a[t].R = dR + (size_t) t * D; a[t].R_out = dR + (size_t) t * D; a[t].apply = 1;
+                    a[t].bo_prev = dbo + (size_t) t * N; a[t].inj_prev = dinj + (size_t) t * HC;
+                    a[t].w_norm = dwn; a[t].w_down = dwd; a[t].w_up = dwu; a[t].w_inject = dwi;
+                    a[t].lo = dlo + (size_t) t * LR; a[t].rs = drs + (size_t) t * HC;
+                    a[t].inject_out = dio + (size_t) t * HC; a[t].mixed = dmix + (size_t) t * N;
+                }
+                // the agreement: the persistent read sums in another order, so bounded (1e-4), not bitwise
+                std::vector<float> o[2];
+                bool persist_ran = true;
+                for (int v = 0; v < 2; ++v) {
+                    cudaMemcpy(dR, R.data(), R.size() * 4, cudaMemcpyHostToDevice);
+                    cudaMemset(dlo, 0xff, (size_t) TM * LR * 4);
+                    cudaMemset(drs, 0xff, (size_t) TM * HC * 4);
+                    cudaMemset(dio, 0xff, (size_t) TM * HC * 4);
+                    cudaMemset(dmix, 0xff, (size_t) TM * N * 4);
+                    if (v == 0) K::fused_gr_read_multi(a, T, dxn, s);
+                    else persist_ran = K::fused_gr_read_persist(a, T, s);
+                    cudaStreamSynchronize(s);
+                    auto& r = o[v];
+                    r.resize((size_t) T * (D + LR + HC + HC + N));
+                    float* p = r.data();
+                    cudaMemcpy(p, dR, (size_t) T * D * 4, cudaMemcpyDeviceToHost); p += (size_t) T * D;
+                    cudaMemcpy(p, dlo, (size_t) T * LR * 4, cudaMemcpyDeviceToHost); p += (size_t) T * LR;
+                    cudaMemcpy(p, drs, (size_t) T * HC * 4, cudaMemcpyDeviceToHost); p += (size_t) T * HC;
+                    cudaMemcpy(p, dio, (size_t) T * HC * 4, cudaMemcpyDeviceToHost); p += (size_t) T * HC;
+                    cudaMemcpy(p, dmix, (size_t) T * N * 4, cudaMemcpyDeviceToHost);
+                    if (v == 1 && !persist_ran) break;
+                }
+                if (!persist_ran) {
+                    std::printf("PERSIST T %d: the persistent read did not run on this card (skip)\n", T);
+                    continue;
+                }
+                double mref = 0.0, md = 0.0;
+                bool finite = true;
+                for (size_t i = 0; i < o[0].size(); ++i) {
+                    finite = finite && std::isfinite(o[1][i]);
+                    mref = std::fmax(mref, std::fabs((double) o[0][i]));
+                    md = std::fmax(md, std::fabs((double) o[1][i] - o[0][i]));
+                }
+                const double rel = md / (mref > 0 ? mref : 1.0);
+                double us[2] = {1e30, 1e30};
+                for (int round = 0; round < 3; ++round)
+                    for (int v = 0; v < 2; ++v) {
+                        for (int i = 0; i < 20; ++i) {
+                            if (v == 0) K::fused_gr_read_multi(a, T, dxn, s); else K::fused_gr_read_persist(a, T, s);
+                        }
+                        cudaEventRecord(e0, s);
+                        for (int i = 0; i < iters; ++i) {
+                            if (v == 0) K::fused_gr_read_multi(a, T, dxn, s); else K::fused_gr_read_persist(a, T, s);
+                        }
+                        cudaEventRecord(e1, s);
+                        cudaEventSynchronize(e1);
+                        float ms = 0;
+                        cudaEventElapsedTime(&ms, e0, e1);
+                        us[v] = std::fmin(us[v], 1e3 * ms / iters);
+                    }
+                unsigned long long h = 1469598103934665603ull;   // FNV-1a of the persistent read's outputs
+                for (size_t b = 0; b < o[1].size() * 4; ++b) h = (h ^ ((const unsigned char*) o[1].data())[b]) * 1099511628211ull;
+                std::printf("PERSIST T %d | default %6.1f us  persist %6.1f us | max relative difference %.3g, %s | hash %016llx\n",
+                            T, us[0], us[1], rel, finite && rel < 1e-4 ? "within 1e-4" : "OUT OF BOUND", h);
+            }
+        }
+    }
     {   // the Q8_0 read against the bf16 read: relative RMS error of lo / mixed / R / inject, and the q8_1 image against mixed
         const std::vector<uint8_t> qd = q8_0_of_bf16(wd, D), qu = q8_0_of_bf16(wu, LR);
         uint8_t *dqd, *dqu, *dqm; unsigned* dcnt;
