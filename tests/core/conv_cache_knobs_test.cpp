@@ -183,6 +183,22 @@ int main() {
     check(!head_park_legal(true, 0, 8192 * mib), "ceiling off (0 MiB): the head path is off, published or not");
     check(!head_park_legal(false, 0, 8192 * mib), "ceiling off and nothing published: off");
 
+    // 7c. The over-ceiling disk-only return (oracle review B4): an image over the ceiling keeps nothing in
+    //     RAM even when THIS park published nothing.  Gating that return on publication alone let a failed
+    //     park fall through to the whole-image RAM park, which the cache BUDGET (not the ceiling) admits.
+    check(over_ceiling_disk_only(true, false, 4096 * mib, 8192 * mib),
+          "over the ceiling, nothing published: disk only, no RAM park (B4)");
+    check(!over_ceiling_disk_only(true, true, 4096 * mib, 8192 * mib),
+          "over the ceiling, published: the head path decides, not the disk-only return");
+    check(!over_ceiling_disk_only(true, false, 4096 * mib, 1024 * mib),
+          "under the ceiling, nothing published: the ordinary RAM admission stays");
+    check(!over_ceiling_disk_only(true, false, 4096 * mib, 4096 * mib),
+          "exactly at the ceiling, nothing published: not over it, no early return");
+    check(!over_ceiling_disk_only(false, false, 4096 * mib, 8192 * mib),
+          "disk tier off: the pre-feature budget admission stays, no disk-only return");
+    check(!over_ceiling_disk_only(true, false, 0, 8192 * mib),
+          "ceiling off: no over-ceiling return");
+
     // 8. STRATA_SESSION_RESTORE_PINNED (the memory-fault fix's restore gate): unset, empty, "0" and garbage
     //    are OFF (today's pageable, event-free path); any truthy integer is ON (pinned blocks + event-ordered
     //    reuse).  The pinning and the event ordering themselves need a device (conversation_copy_streams_test is

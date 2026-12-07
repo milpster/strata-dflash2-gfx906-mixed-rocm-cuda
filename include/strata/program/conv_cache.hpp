@@ -197,4 +197,16 @@ inline bool head_park_legal(bool disk_published, size_t cache_ceiling_bytes, siz
     return disk_published && cache_ceiling_bytes > 0 && estimate_bytes > cache_ceiling_bytes;
 }
 
+/// The over-ceiling disk-only return (oracle review B4).  An image over the RAM ceiling is the disk tier's
+/// job whether or not THIS park published: before the head work the return did not depend on the park's
+/// outcome, and gating it on `disk_published` alone let a failed park fall through to the whole-image RAM
+/// park, which the cache BUDGET (not the ceiling) admits - a 512 MiB-4 GiB image built and resident over the
+/// operator's ceiling, which apply_cache_ceiling cannot drop while no generation at T is published.  True
+/// means: log and return without keeping anything in RAM.  With a publication the head path decides instead
+/// (head_park_legal), and with the disk tier off the ordinary budget admission stays as it was.
+inline bool over_ceiling_disk_only(bool disk_on, bool disk_published, size_t cache_ceiling_bytes,
+                                   size_t estimate_bytes) {
+    return disk_on && !disk_published && cache_ceiling_bytes > 0 && estimate_bytes > cache_ceiling_bytes;
+}
+
 }  // namespace strata::program::conv_cache

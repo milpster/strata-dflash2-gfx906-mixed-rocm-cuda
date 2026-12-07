@@ -15521,15 +15521,32 @@ int main(int argc, char** argv) {
             // of snapshot pages in and handing the whole image back a moment later when the ceiling dropped it.
             // Skipping it costs the RAM copy alone, which the ceiling was going to take away anyway.
             const size_t cache_ceiling = (size_t) std::max<int64_t>(o.conversation_cache_ram_mib, 0) << 20;
+            // Oracle review B4: the over-ceiling return is independent of publication.  Pre-feature
+            // (b005e85d6f^) an over-ceiling image returned before any RAM work whether or not the disk park
+            // had succeeded; gating that return on `published` let a failed park fall through to the
+            // whole-image RAM park, which the cache BUDGET (not the ceiling) admits - a 512 MiB-4 GiB image
+            // built and resident over the operator's ceiling, and apply_cache_ceiling cannot drop it while no
+            // generation at T is published.  Nothing in RAM can hold the image inside the ceiling, so the
+            // unpublished case keeps today's disk-only return.
+            if (strata::program::conv_cache::over_ceiling_disk_only(disk_on(), published, cache_ceiling, estimate)) {
+                std::fprintf(stderr, "strata serve: conversation cache: skipped the RAM park (%zu tokens, snapshot "
+                                     "%zu MiB over the %lld MiB RAM ceiling; this park published nothing, so no RAM "
+                                     "copy is kept; the last published generation serves the next restore; "
+                                     "parked=%zu bytes=%zu)\n",
+                             src.ids.size(), estimate >> 20, (long long) o.conversation_cache_ram_mib,
+                             conversations.size(), conversations.bytes());
+                return true;
+            }
             if (strata::program::conv_cache::head_park_legal(published, cache_ceiling, estimate)) {
                 // partial-RAM head (partial_ram_restore_for_conversation_cache, step 4): the whole image is over
                 // the ceiling, so keep the deepest checkpoint-prefix HEAD whose image fits
                 // room = min(cache budget, ram ceiling) - bytes held - held.  The disk park above published the
                 // generation that covers the tail (published holds that outcome): a head is a warm start and is
                 // only legal when the tail it composes with really is on disk.  A park that was debounced,
-                // gain-gated, refused or failed leaves published false, and the whole-image path below decides
-                // on its own (the ceiling normally refuses it) - never a head whose tail was never written.
-                // H == 0 keeps today's line and behaviour byte for byte.
+                // gain-gated, refused or failed left published false, and the over-ceiling return above already
+                // kept nothing in RAM - never a head whose tail was never written.
+                // H == 0 keeps today's behaviour (the disk-only return); its line text now names the published
+                // file (B3), so it is not byte-identical to the pre-feature text.
                 const size_t cap = std::min(conversations.budget(), cache_ceiling);
                 const size_t used = conversations.bytes() + held;
                 const size_t room = cap > used ? cap - used : 0;
