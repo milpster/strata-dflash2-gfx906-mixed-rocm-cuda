@@ -33,7 +33,7 @@
   "--vram-reserve-mib",
   "256",
   "--vram-reserve-later-mib",
-  "192",
+  "1024",
   "--kv-resident",
   "262144",
   "--pcie-frac",
@@ -74,7 +74,15 @@
   "--expert-helper-relief-arena-cap-mib",
   "4096",
   "--draft-conf",
-  "0"
+  "0",
+  "--layer-split",
+  "30",
+  "--expert-helper-socket",
+  "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock",
+  "--expert-helper-socket2",
+  "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock",
+  "--expert-helper-timeout-ms",
+  "10000"
  ],
  "backend": "hip",
  "cwd": "/mnt/srcds/Strata/v0215",
@@ -111,7 +119,6 @@
   "STRATA_REFILL_STAGE_ALL": "1",
   "STRATA_SESSION_RESTORE_PINNED": "1",
   "STRATA_STAGE_TRIM": "1",
-  "STRATA_COLD_FILL": "3",
   "STRATA_POOL_READ_WINDOW": "8",
   "STRATA_PREFILL_TIMING": "1",
   "STRATA_DECODE_TIMING": "1",
@@ -161,5 +168,5 @@
  "trial_note": "CHAMPION PROMOTION 2026-12-01 ~14:0x (operator grant 13:5x Promote now): the upstream-ports tuple \u2014 engine 6e2b48f4 (the port branch fixer/upstream-ports-20261130 @ dcc35064f4 = the poolfix champion 7f68dd9db7 + 7 serve/setup ports), G0-G7 all PASS; ~10 h continuous serving, 0 faults; rollback = one boot to the poolfix champion pin (STRATA_PROD_BIN=run/champion-pin-20261130-poolfix STRATA_PROD_CONFIG=prod-config-champion-20261130-poolfix.json)",
  "managed_budget_mib": 36864,
  "derived_from": "prod-config-champion-20261201-ports-anchor-armed.json",
- "derived_note": "F5/S0-spine arm: --spec 4 (the champion's 5 replaced) + the champion's --spec-min-p 0.5 set to 0 (exactly one pair - the first authoring appended a duplicate; caught by validation) + --draft-conf 0 appended (absent in the champion) + STRATA_SPEC_COST=1 + STRATA_VERIFY_PROFILE=1; exe = the digest-frozen pin-dir copy run/candidate-pin-20261207-p8ab (sha 37963ec2, default-path-identical to the champion); every other field byte-carried from the champion (the armed prod tuple, anchor env included)."
+ "derived_note": "F5/S0-spine arm: --spec 4 (the champion's 5 replaced) + the champion's --spec-min-p 0.5 set to 0 (exactly one pair - the first authoring appended a duplicate; caught by validation) + --draft-conf 0 appended (absent in the champion) + STRATA_SPEC_COST=1 + STRATA_VERIFY_PROFILE=1; exe = the digest-frozen pin-dir copy run/candidate-pin-20261207-p8ab (sha 37963ec2, default-path-identical to the champion); every other field byte-carried from the champion (the armed prod tuple, anchor env included). | WINDOW FIX 2026-12-08: the server-translated tail flags (--layer-split 30 + the champion helper sockets + timeout 10000) appended to args - quant_quality.py passes cfg args only and does not translate the top-level keys the way serve/server.py:3982-3996 does; without them the engine refuses at --expert-helper-ram-relief (exit 2). The effective argv now matches the server route. | WINDOW FIX 2 2026-12-08: STRATA_COLD_FILL=3 removed - at the driver's small boot context (1512 tokens) the lent+ring reserves collapse to 0 and the fill pins 27 GiB HARD, leaving CUDA1 at 24 MiB; the foresight 73 MiB alloc fails and the dflash tap producer plane stays NULL (the L15 guard refuses - spec4 boot1 evidence). Boot-time VRAM occupancy policy, not part of the measured seam; the champion env carries it only because its 262k context keeps the lent reserves intact. | WINDOW FIX 3 2026-12-08: --vram-reserve-later-mib 192->1024 (the engine stderr's own recommendation; proven by diag test C: rc 0, 20 prompts, 0 refusals, CUDA1 782 MiB at serve vs the 24 MiB that starved the first-use window-graph/tap-plane captures). Same value across all arms - the gate is the same-shape n4/n8 delta."
 }

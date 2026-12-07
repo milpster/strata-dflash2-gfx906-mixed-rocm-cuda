@@ -1,0 +1,171 @@
+{
+ "requests": [
+  {
+   "segment": "code",
+   "tokens": 256
+  },
+  {
+   "segment": "code",
+   "tokens": 512
+  },
+  {
+   "segment": "code",
+   "tokens": 768
+  },
+  {
+   "segment": "code",
+   "tokens": 1000
+  },
+  {
+   "segment": "docs",
+   "tokens": 256
+  },
+  {
+   "segment": "docs",
+   "tokens": 512
+  },
+  {
+   "segment": "docs",
+   "tokens": 768
+  },
+  {
+   "segment": "docs",
+   "tokens": 1000
+  },
+  {
+   "segment": "english",
+   "tokens": 256
+  },
+  {
+   "segment": "english",
+   "tokens": 512
+  },
+  {
+   "segment": "english",
+   "tokens": 768
+  },
+  {
+   "segment": "english",
+   "tokens": 1000
+  },
+  {
+   "segment": "multilingual",
+   "tokens": 256
+  },
+  {
+   "segment": "multilingual",
+   "tokens": 512
+  },
+  {
+   "segment": "multilingual",
+   "tokens": 768
+  },
+  {
+   "segment": "multilingual",
+   "tokens": 1000
+  },
+  {
+   "segment": "agent",
+   "tokens": 256
+  },
+  {
+   "segment": "agent",
+   "tokens": 512
+  },
+  {
+   "segment": "agent",
+   "tokens": 768
+  },
+  {
+   "segment": "agent",
+   "tokens": 1000
+  }
+ ],
+ "args": [
+  "/mnt/srcds/Strata/run/candidate-pin-20261207-p8ab/rpcw-hip/strata",
+  "--serve",
+  "--gpu",
+  "0,1",
+  "--pack",
+  "/mnt/srcds/ai/iq3xxs-ud",
+  "--native",
+  "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf",
+  "--native-dense-gguf",
+  "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf",
+  "--native-dense-gguf",
+  "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf",
+  "--native-dense-gguf",
+  "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00003-of-00004.gguf",
+  "--native-dense-gguf",
+  "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00004-of-00004.gguf",
+  "--ple-gguf",
+  "/mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf",
+  "--expert-profile",
+  "/mnt/srcds/Strata/data/expert-profile.bin",
+  "--spec",
+  "4",
+  "--spec-min-p",
+  "0",
+  "--vram-reserve-mib",
+  "256",
+  "--vram-reserve-later-mib",
+  "1024",
+  "--expert-cache-cpu-order",
+  "--prompt-cache-spread",
+  "--conversation-cache-min-tokens",
+  "2048",
+  "--conversation-cache-park-gain",
+  "4096",
+  "--dflash",
+  "/mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf",
+  "--dflash-block",
+  "7",
+  "--expert-helper-slots",
+  "4600",
+  "--expert-helper-ram-relief",
+  "--conversation-cache-dir",
+  "/mnt/srcds/Strata/run/prod-staged-fix-cache",
+  "--conversation-cache-disk-mib",
+  "24576",
+  "--conversation-cache-disk-ram-mib",
+  "64",
+  "--conversation-cache-disk-idle-save",
+  "--conversation-cache-ram-mib",
+  "512",
+  "--kv-resident-mib",
+  "4096",
+  "--conversation-cache-evict-page-cache",
+  "--expert-helper-ram-relief-packs",
+  "--expert-helper-relief-hot-mib",
+  "2048",
+  "--expert-helper-relief-arena-cap-mib",
+  "4096",
+  "--draft-conf",
+  "0",
+  "--layer-split",
+  "30",
+  "--expert-helper-socket",
+  "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock",
+  "--expert-helper-socket2",
+  "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock",
+  "--expert-helper-timeout-ms",
+  "10000",
+  "--expert-cache",
+  "1",
+  "--adapt-every",
+  "100000",
+  "--pcie-frac",
+  "0",
+  "--suffix-draft",
+  "0",
+  "--prompt-cache",
+  "0",
+  "--kv",
+  "fp16",
+  "--max-context",
+  "1512",
+  "--prefill",
+  "auto"
+ ],
+ "env": []
+}
