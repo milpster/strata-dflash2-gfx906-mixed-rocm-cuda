@@ -42,6 +42,9 @@
 #      a clean result. With --guard off the proof is skipped (and a stray guard is refused);
 #      a requested STRATA_REFILL_BLOCKING must be present or the run stops. Every diagnostic
 #      variable the engine holds is printed by name, and requested-but-absent ones are named.
+#      A --set-arg override is proven the same way, from /proc/<engine>/cmdline: the appended
+#      pair must appear exactly once, at the tail of the config's arg block (a boot with no
+#      --set-arg skips that assertion).
 #   7. fire N cold reads (default 4) through ab9_driver.py --kind prefill --ctx 323200
 #      (an opt-in --corpus-dir/--corpus-name selects a long-response corpus per read seed; the
 #      default is the frozen alt58k corpus and nothing else moves)
@@ -206,11 +209,12 @@ usage: diag_boot.sh [--dry-run|--run] [--arm A|B] [--engine PATH] [--reads N]
                        SETENV_ALLOWED list at :124, which commits efc8065dc7/75a36f4b97
                        extended; stale text fixed 2026-12-07.)
   --set-arg KEY=VALUE  allowlisted engine ARGV override, APPENDED to the derived tuple's
-                       args (append-only: an arg already present is refused, so a boot
-                       never silently differs from the tuple). Allowlist: --adapt-swaps
-                       (integer 0..1024). The W2 parity tuple needs --adapt-swaps=0: the
-                       engine default is 96 (generate.cpp:1048) and the derived tuple
-                       carries no such flag. Recorded in trial_note.
+                       args (append-only: an arg already present, or the same flag twice, is
+                       refused, so a boot never silently differs from the tuple). Allowlist:
+                       --adapt-swaps (integer 0..1024, no leading zero). The W2 parity tuple
+                       needs --adapt-swaps=0: the engine default is 96 (generate.cpp:1048)
+                       and the derived tuple carries no such flag. Recorded in trial_note,
+                       and proven after the boot from /proc/<engine>/cmdline.
   --guard on|off       default on. off = no STRATA_PTR_GUARD in the config or the boot env, no
                        arming proof, kernel faults only (validation runs: the guard writes
                        ~100k lines per read and costs about a third of the read time).
@@ -268,6 +272,9 @@ while (($#)); do
     --set-arg)
       (($# >= 2)) || { printf '%s\n' '--set-arg needs KEY=VALUE' >&2; exit 2; }
       SETARG+=("$2"); shift 2 ;;
+    --set-arg=*)
+      # the = form, for callers that already hold the pair as one token; same append path
+      SETARG+=("${1#--set-arg=}"); shift ;;
     --variant)
       (($# >= 2)) || { printf '%s\n' '--variant needs a name from port_ab_configs.VARIANTS' >&2; exit 2; }
       VARIANT=$2; shift 2 ;;
@@ -388,16 +395,29 @@ fi
 # tuple needs --adapt-swaps=0: the derived tuple carries no --adapt-swaps flag and the
 # engine default is 96 (generate.cpp:1048) - both arms MUST append it or neither boot
 # is the tuple's shape.
+# The value is checked as a STRING first and only then as a number. Bash arithmetic on a raw
+# string has two holes the oracle measured: "08" is read as octal (bash prints "value too great
+# for base" and the old test still passed), and a value past 2^64 wraps (18446744073709551617
+# becomes 1), so the literal would reach std::atoi as undefined behaviour.  The shape gate admits
+# only 0 or 1..4 digits with no leading zero, so 10# has nothing to misread and nothing to wrap.
+SETARG_SEEN=' '
 for kv in "${SETARG[@]}"; do
   [[ $kv == *=* ]] || {
     printf 'REFUSING: --set-arg %s is not KEY=VALUE. Allowlist: %s\n' "$kv" "$SETARG_ALLOWED" >&2
     exit 2; }
   skey=${kv%%=*}
   sval=${kv#*=}
+  # Append-only means ONCE: two identical --set-arg pairs would put the flag in argv twice, and
+  # a reader of that argv could not tell which value the engine took.
+  case "$SETARG_SEEN" in
+    *" $skey "*) printf 'REFUSING: --set-arg %s is given twice; the override is append-only and may be given once\n' "$skey" >&2
+                 exit 2 ;;
+  esac
+  SETARG_SEEN="$SETARG_SEEN$skey "
   case $skey in
     --adapt-swaps)
-      if ! [[ $sval =~ ^[0-9]+$ ]] || (( sval > 1024 )); then
-        printf 'REFUSING: --set-arg %s=%s needs an integer 0..1024 (the W2 parity tuple uses 0; the engine default is 96)\n' "$skey" "$sval" >&2
+      if ! [[ $sval =~ ^(0|[1-9][0-9]{0,3})$ ]] || (( 10#$sval > 1024 )); then
+        printf 'REFUSING: --set-arg %s=%s needs an integer 0..1024 with no leading zero (the W2 parity tuple uses 0; the engine default is 96)\n' "$skey" "$sval" >&2
         exit 2
       fi ;;
     *)
@@ -546,15 +566,18 @@ def arg_value(args, flag):
         return None
 
 
-def parse_set_env(pairs):
-    """--set-env KEY=VALUE, already allowlisted and shape-checked by the caller."""
+def parse_set_env(pairs, flag="--set-env"):
+    """KEY=VALUE pairs, already allowlisted and shape-checked by the caller.
+
+    flag names the option the pairs came from, so a refusal says --set-arg when that is what the
+    caller typed; reusing --set-env's wording made the message point at the wrong knob."""
     out = {}
     for pair in pairs or []:
         if "=" not in pair:
-            raise SystemExit("REFUSING: --set-env " + repr(pair) + " is not KEY=VALUE")
+            raise SystemExit("REFUSING: " + flag + " " + repr(pair) + " is not KEY=VALUE")
         key, value = pair.split("=", 1)
         if key in out and out[key] != value:
-            raise SystemExit("REFUSING: --set-env " + key + " given twice with different values")
+            raise SystemExit("REFUSING: " + flag + " " + key + " given twice with different values")
         out[key] = value
     return out
 
@@ -585,7 +608,7 @@ def cmd_patch(a):
     overrides = parse_set_env(a.set_env)
     if "STRATA_PTR_GUARD" in overrides or "STRATA_PTR_GUARD_ABORT" in overrides:
         raise SystemExit("REFUSING: the guard and the abort are not --set-env knobs")
-    arg_overrides = parse_set_env(a.set_arg)
+    arg_overrides = parse_set_env(a.set_arg, flag="--set-arg")
 
     new["exe"] = a.engine
     env = dict(new.get("env") or {})
@@ -1076,6 +1099,57 @@ describe_env() {  # prints every diagnostic variable the engine holds, then requ
     if ! printf '%s\n' "$environ" | grep -q "^$k="; then
       say "  ABSENT: $k was requested via --set-env but is not in the engine environment"
     fi
+  done
+  return 0
+}
+
+# --set-arg is proven from the engine's OWN argv, never from trial_note alone: the appended pair
+# IS the override, and the harness's own rule is that a proof printed to a terminal cannot be
+# analysed after the fact.  The engine's cmdline is [exe, --serve, <the config's args>, <the flags
+# serve/server.py appends>] (serve/server.py:1302, expert_helper_args/layer_split), so the pair is
+# the tail of the CONFIG's arg block, not of the whole cmdline: a literal "last two elements of
+# /proc/<pid>/cmdline" test would fail on this very tuple, whose --layer-split and
+# --expert-helper-socket* come after it.  Proven here: the pair appears EXACTLY ONCE in argv, it
+# follows the config's last original argument, and the patched config itself ends with it.
+prove_engine_argv() {  # 0 ok, 1 the appended pair is missing, duplicated or misplaced
+  local i n count key val before
+  local -a argv=() cfg_args=()
+  ((${#SETARG[@]})) || { say "  argv proof skipped: this boot used no --set-arg"; return 0; }
+  mapfile -d '' -t argv < "/proc/$EP/cmdline" 2>/dev/null || true
+  if ((${#argv[@]} == 0)); then
+    say "ABORT: /proc/$EP/cmdline is empty, so the --set-arg pair cannot be proven in the argv"
+    return 1
+  fi
+  mapfile -t cfg_args < <(jq -r '.args[]' "$CFG" 2>/dev/null || true)
+  if ((${#cfg_args[@]} < 3)); then
+    say "ABORT: the patched config $CFG has no readable args, so the argv proof cannot be made"
+    return 1
+  fi
+  for kv in "${SETARG[@]}"; do
+    key=${kv%%=*}
+    val=${kv#*=}
+    count=0
+    n=-1
+    for ((i = 0; i + 1 < ${#argv[@]}; i++)); do
+      if [[ ${argv[i]} == "$key" && ${argv[i+1]} == "$val" ]]; then
+        count=$((count + 1))
+        n=$i
+      fi
+    done
+    if ((count != 1)); then
+      say "ABORT: '$key $val' appears $count time(s) in /proc/$EP/cmdline; --set-arg appends it exactly once"
+      return 1
+    fi
+    before=${cfg_args[-3]}
+    if [[ ${argv[n-1]} != "$before" ]]; then
+      say "ABORT: '$key $val' is not at the tail of the config's arg block: it follows '${argv[n-1]}', not the config's last original arg '$before'"
+      return 1
+    fi
+    if [[ ${cfg_args[-2]} != "$key" || ${cfg_args[-1]} != "$val" ]]; then
+      say "ABORT: the patched config's args do not end with '$key $val' (they end with '${cfg_args[-2]} ${cfg_args[-1]}')"
+      return 1
+    fi
+    say "  argv proof: '$key $val' at argv[$n] of ${#argv[@]}, exactly once, at the config block tail (after '${argv[n-1]}'; read from /proc/$EP/cmdline)"
   done
   return 0
 }
@@ -1696,6 +1770,10 @@ if [[ $MODE == dry ]]; then
     --snapshot "$DIAG/run/affinity-<engine>.json"
   printf '+ tr %s %s < /proc/<engine>/environ   # arming proof (guard on only)\n' \
     "'\0'" "'\n'"
+  if ((${#SETARG[@]})); then
+    printf '+ tr %s %s < /proc/<engine>/cmdline   # --set-arg proof: the pair, exactly once, at the config block tail\n' \
+      "'\0'" "'\n'"
+  fi
   for ((i = 1; i <= READS; i++)); do
     seed=$(seed_for "$i")
     show_cmd "$PY" "$DRIVER" --arm "$ARM" --leg "cold$i-$STAMP" --kind prefill --ctx "$CORPUS_CTX" \
@@ -1815,6 +1893,17 @@ if [[ -n $abort_line ]]; then
 fi
 say "  STRATA_PTR_GUARD_ABORT is not in the engine environment (abort off, as required)"
 
+# The --set-arg proof: the pair must be in the engine's OWN argv, not only in trial_note.  Skipped
+# when this boot used no --set-arg, so existing boots behave exactly as before.
+argv_rc=0
+prove_engine_argv || argv_rc=$?
+if ((argv_rc != 0)); then
+  say "       the --set-arg override is not proven in the engine argv; no read was fired"
+  collect_logs
+  STOPPED=1
+  stop_all || true
+  exit 1
+fi
 
 # Every knob is now decided: sanctioned ones (--set-env or the config) must be present, the rest
 # must be absent.  A requested-but-absent knob is not a boot failure (exit 1): the boot worked and
