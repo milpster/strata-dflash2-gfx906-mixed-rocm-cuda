@@ -82,7 +82,7 @@
  },
  "runbook_rule": "divergence = a defect, escalated to the oracle before any default flip",
  "formal_verdict": "CORRECTED per oracle 2026-12-08: K/V PARITY HOLDS at L=58418 (pooled/kv/mtp/stale/pooled_full byte-identical; end states + replies byte-identical). The gdn/ple/tail/dead/ple_prev divergence is INVALID COMPARISON (pre-install residue, print precedes install + CKPT_REREAD skips it) - not a defect, not anchor bookkeeping. Running-state parity at the mount was NEVER MEASURED; no full parity pass is certifiable. Default flip stays blocked.",
- "arm_B_pair_note": "arm B log: 'the pair of the checkpoint at 58418 tokens is lost (ring sidecar ring-1.dring captured 58605): parked target-only' - arm A captured the pair (ple_prev=9559,5128), arm B parked target-only (ple_prev=-1,-1)",
+ "arm_B_pair_note": "CORRECTED per oracle round 2: BOTH arms mounted conv-2 checkpoint 58418 WITH its pair (\"target+draft: the mounted checkpoint's own pair\" at w2-A.engine.log:178 / w2-B.engine.log:86). The \"pair ... is lost ... parked target-only\" line fires later, in the second leg-2 round re-park of the 58738/58865 generation (sidecar captured 58440/58605, past the 58418 checkpoint) - it describes that new generation, not the mount. ple_prev is host last-two-token bookkeeping (session.hpp:75-78), not the pair and not a checkpoint field: arm A 9559,5128 = void-fire residue, arm B -1,-1 = fresh process.",
  "walls_s": {
   "A_leg2": 203.39,
   "B_leg2": 189.76,
