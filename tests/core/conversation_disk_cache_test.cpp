@@ -1260,6 +1260,73 @@ void test_park_restore_park_is_nested() {
           "nested: a 950-token prompt mounts the deepest rung the newest generation publishes");
     check(m3.selected >= m2.selected, "nested: the mount depth never fell below the rung it was restored from");
 }
+// ============ guard 4: the turn-boundary invariant, and the boundary checkpoint's PAIR ============
+// A client that rewrites only the CONTENT of its recent turns (an assistant reply edited, a tool result
+// re-serialised) still preserves everything up to the end of the user-prompt region - the turn boundary.  That is
+// the deepest checkpoint such a rewrite can mount, and it is worth nothing unless the checkpoint's PAIR is
+// published and restored with it: the live evidence is the 80073-token turn-boundary checkpoint that carried the
+// 58093 pair (champion log 58093), which is what made the faithful client's 99.8% reuse possible.
+void test_turn_boundary_prefix_and_pair() {
+    const fs::path d = dir("turnboundary");
+    std::string why;
+    DiskCache c(opts(d, 256u << 20));
+    check(open(c, why), "turnboundary: open");
+    // 1000 tokens: the user-prompt region ends at 500 (the turn boundary), the assistant reply runs 500..1000.
+    // Checkpoints at 200, 500 and 900 - the 900 one sits INSIDE the reply, deeper than the boundary, and it carries
+    // no pair.  The PAIR is at the boundary (500), captured AT its own prefix, as the live 80073 checkpoint's was.
+    const Spec a{1000, 41, {}, true, true, false, 1u << 13, 1, false, 0, {200, 500, 900}, {1}};
+    Parked pa;
+    check(park(c, a, why, &pa), "turnboundary: park with a paired turn-boundary checkpoint at 500");
+    const DiskGeneration* g = c.find(pa.serial);
+    check(g != nullptr && g->ckpt_prefixes == std::vector<int64_t>({200, 500, 900}),
+          "turnboundary: every checkpoint is indexed, the reply-interior one deepest");
+    check(g != nullptr && g->anchor == 900 && g->pair_prefix == 500,
+          "turnboundary: the deepest checkpoint is 900, but the PAIR belongs to the 500 boundary");
+    check(g != nullptr && g->ring_ids.size() == 1 && g->ring_ids[0] == 0xC0FFEE,
+          "turnboundary: the boundary checkpoint's pair id is published with the generation");
+
+    const std::vector<int32_t> faithful = tokens_of(a);
+    // A FAITHFUL continuation of 950 tokens (inside the generation): the deepest mountable checkpoint is 900.
+    const std::vector<int32_t> faith950(faithful.begin(), faithful.begin() + 950);
+    const DiskBestMatch mf = c.best(faith950, {}, true);
+    check(mf.gen != nullptr && mf.selected == 900,
+          "turnboundary: a faithful 950-token prompt mounts the reply-interior 900 checkpoint");
+
+    // A CONTENT-ONLY rewrite: the client re-sends the same history with the reply's content changed.  Every token
+    // below the turn boundary is identical; everything above it differs.  The deepest thing it can mount is 500.
+    std::vector<int32_t> rewritten = faithful;
+    for (size_t i = 500; i < rewritten.size(); ++i) rewritten[i] = 424242 + (int32_t) i;
+    check(std::equal(rewritten.begin(), rewritten.begin() + 500, faithful.begin()),
+          "turnboundary: the rewrite really preserves the prompt region below the boundary");
+    const DiskBestMatch mr = c.best(rewritten, {}, true);
+    check(mr.gen != nullptr && mr.selected == 500,
+          "turnboundary: the deepest checkpoint a content-only rewrite can use is the turn boundary, not the 900 above it");
+    check(mr.selected != 900, "turnboundary: the reply-interior checkpoint is unreachable once the reply is rewritten");
+    check(mr.gen != nullptr && mr.gen->ring_ids.size() == 1 && mr.gen->ring_ids[0] == 0xC0FFEE,
+          "turnboundary: best() answers with the generation that carries the boundary pair");
+
+    // RESTORE: read the published file back.  The boundary checkpoint's PAIR must come back with it - id, captured
+    // extent and a real pair region - or the mount is target-only and the boundary reuse is worth nothing.
+    SessionManifestV2 got;
+    size_t bytes = 0;
+    std::string rwhy;
+    check(session_file_read_v2(pa.path, kId, want(), got, bytes, rwhy), "turnboundary: the generation restores");
+    const SessionCheckpointMeta* at500 = nullptr;
+    for (const auto& cm : got.checkpoints)
+        if (cm.prefix == 500) at500 = &cm;
+    check(at500 != nullptr, "turnboundary: the boundary checkpoint is in the restored manifest");
+    check(at500 != nullptr && at500->ring_id == 0xC0FFEE,
+          "turnboundary: the boundary checkpoint's PAIR id survived park -> best() -> restore");
+    check(at500 != nullptr && at500->ring_committed_end == 500,
+          "turnboundary: the pair was captured AT the boundary (committed_end == prefix), never normalized onto it");
+    size_t pair_regions = 0;
+    for (const auto& r : got.regions)
+        if (r.kind == int32_t(SessionRegionKind::dflash_pair)) ++pair_regions;
+    check(pair_regions == 1, "turnboundary: the pair's body is a real region of the published file");
+    // the restored vector is still the conversation's own, so the mount is at a genuine prefix of the rewrite
+    check(is_prefix_of(std::vector<int32_t>(got.tokens.begin(), got.tokens.begin() + 500), rewritten),
+          "turnboundary: the restored 500-token prefix is a genuine prefix of the rewritten prompt");
+}
 }   // namespace
 
 int main() {
@@ -1277,6 +1344,7 @@ int main() {
     test_prefix_clip_blocks();
     test_best_trace();
     test_park_restore_park_is_nested();
+    test_turn_boundary_prefix_and_pair();
     test_park_gain();
     test_owner_lock();
     test_quota_and_protections();
