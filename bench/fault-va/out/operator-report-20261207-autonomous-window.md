@@ -249,3 +249,26 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
   anchor env live, health 200 + completion probe verified). Lesson learned:
   verify the restore launcher against the champion log's LAST boot line
   before firing.
+
+## 2026-12-07 (later) - the anchor fix verified live + a contained hazard
+
+- THE PROMPT-RE-READ FIX (STRATA_GEN_ANCHOR=1) IS VERIFIED LIVE AND WORKING:
+  a deliberate 21,153-token probe fired the anchor line ("anchor at 21168
+  tokens ... 20 tail tokens a continuation re-reads no more; pair captured"),
+  and 132/132 anchor firings on live traffic all pair-captured, zero below
+  the 16,384 gate, zero RAM-floor refusals. The engine's identity was
+  verified via /proc (6e2b48f4, the champion pin) with the anchor env live.
+  A measurement lane is now computing the reused-fraction shift against the
+  12.08% baseline; the early continuation lines already show reused counts
+  at the rung ladder (10,519) and the anchors remove the generated-tail
+  re-read. This closes the apply doc's last open verification step.
+- A PROD-FILE HAZARD WAS FOUND AND CONTAINED: the launcher's boot-path
+  binary (run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata) was
+  silently replaced at 07:57 with an unknown build (sha f22a05f8, matching
+  NOTHING on the box) while the running engine kept serving the champion.
+  A restart would have booted the unverified binary. The champion was
+  restored from the running process's own /proc/<pid>/exe (sha verified
+  6e2b48f4), the intruder preserved for forensics. The writer is not
+  identified - no CMake install target, no git commit, no script in the
+  window touches that path. Forensic passes continue; treat the path as
+  watched.
