@@ -1,0 +1,58 @@
+21:01:02 === battery start; elog baseline 15325813 bytes; engine pid [] ===
+21:01:02 RESULT # The apply-window verification battery (2026-12-07 21:01:02)
+21:01:02 RESULT engine pid []; elog baseline 15325813 bytes; max_tokens 256; memory side: memory.csv (the sampler)
+21:01:02 RESULT 5f (k=1): parent-verified PRE-WINDOW - the configure line STRATA_COLD_FILL_LEND_K=1, binary sha 76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba, the live boot cold-fill arithmetic cap 14.86 == filled 14.86 GiB (impossible under the k=2 reserve). The window does NOT re-measure the speed arms (the frozen oracle-approved record: +2.5%% prefill, +9/+11.4%% TG, byte-identical replies). See boot-identity.txt.
+21:01:26 turn CAL: wall 23.8s prompt=1053 cached=0 gen=161 finish=stop content_len=26
+21:01:26 calibration: 700 words -> 1053 tokens (1.504 tokens/word)
+21:01:26 LEG A: building the ~150000-token seed (99723 words)...
+21:05:39 turn A1: wall 252.5s prompt=145335 cached=0 gen=153 finish=stop content_len=34
+21:05:39 RESULT 
+## LEG A (~145335 prompt tokens; expected DISK-only park over the 2048 MiB ceiling)
+21:05:39 RESULT A1: prompt=145335 cached=0 wall=252.5s
+21:05:39 RESULT A1 park (waited 0s): \`disk park streamed 145462 tokens idle to /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-132.sess\`
+21:06:03 turn A2: wall 24.6s prompt=145862 cached=145330 gen=180 finish=stop content_len=98
+21:06:03 RESULT A2: prompt=145862 cached=145330 wall=24.6s
+21:07:33 WAIT TIMEOUT 90 s: A2 disk restore (5b)
+21:07:33 RESULT A2 restore: NO disk restore line matched (live-continue or miss) - see battery-elog-lines.txt
+21:07:33 RESULT A2 skip (waited 0s): \`disk park skipped (park-gain: advanced 25 of 60000 tokens past the published 145462\`
+21:07:33 RESULT 5a gate check: advanced 25 of 60000 past published 145462 (gate must be 60000; advance < 60000)
+21:10:00 turn A3: wall 146.9s prompt=206320 cached=145857 gen=158 finish=stop content_len=56
+21:10:00 RESULT A3: prompt=206320 cached=145857 wall=146.9s
+21:14:00 WAIT TIMEOUT 240 s: A3 park (the >=60000 advance)
+21:14:00 RESULT A3 park: NOT FOUND (the >=60000 advance did not re-publish?)
+21:14:00 LEG B: building the ~26000-token seed...
+21:15:27 turn B1: wall 87.3s prompt=24539 cached=0 gen=167 finish=stop content_len=43
+21:15:27 RESULT 
+## LEG B (~24539 prompt tokens; expected RAM-tier park (silent) + anchor publish)
+21:15:27 RESULT B1 gen-end anchor line: \`STRATA_GEN_ANCHOR: anchor at 24667 tokens\`
+21:15:27 B1 idle wait 95 s (the RAM park is silent)...
+21:17:02 RESULT B disk-park check (none expected at 26k; the RAM tier holds it): ['disk park streamed 24667 tokens idle to /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-135.sess']
+21:17:56 turn A4: wall 53.9s prompt=206852 cached=206315 gen=157 finish=stop content_len=60
+21:17:56 RESULT A4: prompt=206852 cached=206315 wall=53.9s
+21:17:56 RESULT A4 restore (switch case): \`conversation cache: restored 206315 tokens from disk (checkpoint) in 27998.6 ms: checkpoint mount at 206315 of 206447 tokens (target+draft: the mounted checkpoint's own pair)\`
+21:17:56 RESULT 5c check: mount 206315 - A's own newest published anchor None (not B's ~26k, not the 16384 floor); disk-restore wall 27999 ms
+21:18:22 turn B2: wall 26.0s prompt=24964 cached=24534 gen=163 finish=stop content_len=36
+21:18:22 RESULT B2: prompt=24964 cached=24534 wall=26.0s
+21:18:22 RESULT B2 restore: \`conversation cache: restored 24534 tokens from disk (checkpoint) in 7133.2 ms: checkpoint mount at 24534 of 24667 tokens (target+draft: the mounted checkpoint's own pair)\`
+21:18:22 RESULT 5e RAM-restore wall at ~24706 tokens: 7133 ms (from RAM: False)
+21:18:52 turn C1: wall 30.0s prompt=2373 cached=0 gen=164 finish=stop content_len=42
+21:18:52 RESULT 
+## LEG C (~2373 prompt tokens; anchor-less - expected full-snapshot restore, the old rule)
+21:18:52 C1 idle wait 95 s...
+21:20:43 turn C2: wall 15.5s prompt=2708 cached=2368 gen=109 finish=stop content_len=32
+21:22:13 WAIT TIMEOUT 90 s: C2 restore (anchor-less, 5d)
+21:22:13 RESULT C2 restore: no line matched - see battery-elog-lines.txt
+21:22:13 RESULT 5e all-or-nothing ceiling: over-ceiling conversations restored from disk only; RAM restores >100k tokens: none (the ceiling holds)
+21:22:13 trailing wait 60 s for any last park/skip lines...
+21:23:13 RESULT 
+## SUMMARY (21:23:13)
+21:23:13 RESULT - 5a-cadence: UNRESOLVED
+21:23:13 RESULT - 5a-skip: PASS
+21:23:13 RESULT - 5b: UNRESOLVED
+21:23:13 RESULT - 5c: PASS
+21:23:13 RESULT - 5d: UNRESOLVED
+21:23:13 RESULT - 5e-ceiling: PASS
+21:23:13 RESULT - 5e-ram: UNEXPECTED: conversation cache: restored 24534 tokens from disk (checkpoint) in 7133.2 ms: checkpoint mount at 24534 of 24667 tokens (target+draft: the mounted checkpoint's own pair)
+21:23:13 RESULT All restore lines seen this battery (incl. live traffic): 5 - full set in battery-elog-lines.txt
+21:23:13 RESULT BATTERY COMPLETE. The final judgment is the parent's, from these lines + battery-elog-lines.txt.
+21:23:13 === BATTERY COMPLETE ===

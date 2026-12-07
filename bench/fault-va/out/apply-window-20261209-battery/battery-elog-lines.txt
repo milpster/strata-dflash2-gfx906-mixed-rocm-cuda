@@ -1,0 +1,72 @@
+21:05:39 strata serve: conversation cache: skip parking (69 tokens, below the 2048 minimum; parked=0)
+21:05:39 strata serve: prompt 1053 tokens = 0 reused + 1053 read in 18991 ms (55.4 tok/s), 128 generated in 4168 ms (30.7 tok/s), drafts accepted 77 of 104, 1 checkpoints helper=reqs=1494 rows=9092 bytes=93102080 timeouts=0 fallbacks=0
+21:05:39 strata serve: prompt 1199 tokens = 1180 reused + 19 read in 283 ms (67.2 tok/s), 15 generated in 390 ms (38.5 tok/s), drafts accepted 10 of 12, 1 checkpoints helper=reqs=149 rows=1361 bytes=13936640 timeouts=0 fallbacks=0
+21:05:39 strata serve: conversation cache: skip parking (1213 tokens, below the 2048 minimum; parked=0)
+21:05:39 strata serve: conversation cache: checkpoint at 16384 is target-only (no legal pair boundary at 16384 (confirmed end 1213, horizon 1215))
+21:05:39 strata serve: conversation cache: checkpoint at 32768 is target-only (no legal pair boundary at 32768 (confirmed end 16384, horizon 16384))
+21:05:39 strata serve: conversation cache: checkpoint at 49152 is target-only (no legal pair boundary at 49152 (confirmed end 32768, horizon 32768))
+21:05:39 strata serve: conversation cache: checkpoint at 65536 is target-only (no legal pair boundary at 65536 (confirmed end 49152, horizon 49152))
+21:05:39 strata serve: conversation cache: checkpoint at 81920 is target-only (no legal pair boundary at 81920 (confirmed end 65536, horizon 65536))
+21:05:39 strata serve: conversation cache: checkpoint at 98304 is target-only (no legal pair boundary at 98304 (confirmed end 81920, horizon 81920))
+21:05:39 strata serve: conversation cache: checkpoint at 114688 is target-only (no legal pair boundary at 114688 (confirmed end 98304, horizon 98304))
+21:05:39 strata serve: conversation cache: checkpoint at 131072 is target-only (no legal pair boundary at 131072 (confirmed end 114688, horizon 114688))
+21:05:39 strata serve: STRATA_GEN_ANCHOR: anchor at 145462 tokens (deepest was 145330: 132 tail tokens a continuation re-reads no more; pair captured) in 192.0 ms, sidecar 40 MiB
+21:05:39 strata serve: conversation cache: disk park streamed 145462 tokens idle to /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-132.sess in 3364.1 ms; generations=4 bytes=12559 evicted=1 superseded=0 sidecars=4 anchor=145462 pair=145462 tail-draft=1 pages-released=5 (2820 MiB released)
+21:05:39 strata serve: prompt 145335 tokens = 0 reused + 145335 read in 243074 ms (597.9 tok/s), 128 generated in 4921 ms (26.0 tok/s), drafts accepted 68 of 106, 6 checkpoints helper=reqs=1671 rows=8723 bytes=89323520 timeouts=0 fallbacks=0
+21:05:39 strata serve: STRATA_GEN_ANCHOR: anchor at 145487 tokens (deepest was 145330: 157 tail tokens a continuation re-reads no more; pair captured) in 194.2 ms, sidecar 40 MiB
+21:05:39 strata serve: conversation cache: idle save skipped (park-gain: advanced 25 of 60000 tokens past the published 145462; the published file stays)
+21:05:39 strata serve: prompt 145481 tokens = 145462 reused + 19 read in 362 ms (52.5 tok/s), 7 generated in 249 ms (28.1 tok/s), drafts accepted 4 of 8, 6 checkpoints helper=reqs=86 rows=403 bytes=4126720 timeouts=0 fallbacks=0
+21:06:03 strata serve: conversation cache: disk park skipped (park-gain: advanced 25 of 60000 tokens past the published 145462; the published file stays)
+21:06:03 strata serve: conversation cache: skip parking (stage CUDA1: conversation snapshot: checkpoint is not a live token prefix)
+21:06:03 strata serve: conversation cache: the draft ring for the rewind to 145330 restored from its pair (captured at 145330 tokens)
+21:06:03 strata serve: STRATA_GEN_ANCHOR: anchor at 145989 tokens (deepest was 145857: 132 tail tokens a continuation re-reads no more; pair captured) in 179.0 ms, sidecar 40 MiB
+21:06:03 strata serve: conversation cache: disk park streamed 145989 tokens idle to /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-133.sess in 3412.3 ms; generations=4 bytes=12176 evicted=1 superseded=0 sidecars=3 anchor=145989 pair=145989 tail-draft=1 pages-released=9 (5705 MiB released)
+21:06:03 strata serve: prompt 145862 tokens = 145330 reused + 532 read in 15154 ms (35.1 tok/s), 128 generated in 3938 ms (32.5 tok/s), drafts accepted 77 of 110, 6 checkpoints helper=reqs=1427 rows=8709 bytes=89180160 timeouts=0 fallbacks=0
+21:06:03 strata serve: STRATA_GEN_ANCHOR: anchor at 146041 tokens (deepest was 145857: 184 tail tokens a continuation re-reads no more; pair captured) in 202.8 ms, sidecar 40 MiB
+21:06:03 strata serve: conversation cache: idle save skipped (park-gain: advanced 52 of 60000 tokens past the published 145989; the published file stays)
+21:06:03 strata serve: prompt 146008 tokens = 145989 reused + 19 read in 306 ms (62.0 tok/s), 34 generated in 1261 ms (27.0 tok/s), drafts accepted 19 of 28, 6 checkpoints helper=reqs=437 rows=2794 bytes=28610560 timeouts=0 fallbacks=0
+21:10:00 strata serve: conversation cache: disk park skipped (park-gain: advanced 52 of 60000 tokens past the published 145989; the published file stays)
+21:10:00 strata serve: conversation cache: the draft ring for the rewind to 145857 restored from its pair (captured at 145857 tokens)
+21:10:00 strata serve: conversation cache: checkpoint at 162241 is target-only (no legal pair boundary at 162241 (confirmed end 145857, horizon 145857))
+21:10:00 strata serve: conversation cache: checkpoint at 178625 is target-only (no legal pair boundary at 178625 (confirmed end 162241, horizon 162241))
+21:10:00 strata serve: conversation cache: checkpoint at 195009 is target-only (no legal pair boundary at 195009 (confirmed end 178625, horizon 178625))
+21:10:00 strata serve: STRATA_GEN_ANCHOR: anchor at 206447 tokens (deepest was 206315: 132 tail tokens a continuation re-reads no more; pair captured) in 178.1 ms, sidecar 40 MiB
+21:10:00 strata serve: conversation cache: disk park streamed 206447 tokens idle to /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-134.sess in 4388.5 ms; generations=4 bytes=12491 evicted=1 superseded=0 sidecars=3 anchor=206447 pair=206447 tail-draft=1 pages-released=13 (9302 MiB released)
+21:10:00 strata serve: prompt 206320 tokens = 145857 reused + 60463 read in 135600 ms (445.9 tok/s), 128 generated in 5417 ms (23.6 tok/s), drafts accepted 52 of 102, 6 checkpoints helper=reqs=1995 rows=8006 bytes=81981440 timeouts=0 fallbacks=0
+21:10:00 strata serve: STRATA_GEN_ANCHOR: anchor at 206477 tokens (deepest was 206315: 162 tail tokens a continuation re-reads no more; pair captured) in 175.3 ms, sidecar 40 MiB
+21:10:00 strata serve: conversation cache: idle save skipped (park-gain: advanced 30 of 60000 tokens past the published 206447; the published file stays)
+21:10:00 strata serve: prompt 206466 tokens = 206447 reused + 19 read in 347 ms (54.8 tok/s), 12 generated in 573 ms (20.9 tok/s), drafts accepted 5 of 14, 6 checkpoints helper=reqs=197 rows=1040 bytes=10649600 timeouts=0 fallbacks=0
+21:15:27 strata serve: conversation cache: disk park skipped (park-gain: advanced 30 of 60000 tokens past the published 206447; the published file stays)
+21:15:27 strata serve: conversation cache: checkpoint at 16384 is target-only (no legal pair boundary at 16384 (confirmed end 206477, horizon 206479))
+21:15:27 strata serve: STRATA_GEN_ANCHOR: anchor at 24667 tokens (deepest was 24534: 133 tail tokens a continuation re-reads no more; pair captured) in 175.8 ms, sidecar 40 MiB
+21:15:27 strata serve: conversation cache: disk park streamed 24667 tokens idle to /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-135.sess in 1101.8 ms; generations=4 bytes=10159 evicted=1 superseded=0 sidecars=4 anchor=24667 pair=24667 tail-draft=1 pages-released=17 (10301 MiB released)
+21:15:27 strata serve: prompt 24539 tokens = 0 reused + 24539 read in 80228 ms (305.9 tok/s), 129 generated in 4572 ms (28.2 tok/s), drafts accepted 72 of 132, 3 checkpoints helper=reqs=1662 rows=10734 bytes=109916160 timeouts=0 fallbacks=0
+21:15:27 strata serve: STRATA_GEN_ANCHOR: anchor at 24706 tokens (deepest was 24534: 172 tail tokens a continuation re-reads no more; pair captured) in 213.2 ms, sidecar 40 MiB
+21:15:27 strata serve: conversation cache: idle save skipped (park-gain: advanced 39 of 60000 tokens past the published 24667; the published file stays)
+21:15:27 strata serve: prompt 24686 tokens = 24667 reused + 19 read in 352 ms (53.9 tok/s), 21 generated in 619 ms (33.9 tok/s), drafts accepted 15 of 20, 3 checkpoints helper=reqs=190 rows=1882 bytes=19271680 timeouts=0 fallbacks=0
+21:17:56 strata serve: conversation cache: disk park skipped (park-gain: advanced 39 of 60000 tokens past the published 24667; the published file stays)
+21:17:56 strata serve: conversation cache: restored 206315 tokens from disk (checkpoint) in 27998.6 ms: checkpoint mount at 206315 of 206447 tokens (target+draft: the mounted checkpoint's own pair)
+21:17:56 strata serve: STRATA_GEN_ANCHOR: anchor at 206979 tokens (deepest was 206847: 132 tail tokens a continuation re-reads no more; pair captured) in 176.0 ms, sidecar 40 MiB
+21:17:56 strata serve: conversation cache: disk park streamed 206979 tokens idle to /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-136.sess in 4445.3 ms; generations=4 bytes=11004 evicted=1 superseded=0 sidecars=2 anchor=206979 pair=206979 tail-draft=1 pages-released=22 (17421 MiB released)
+21:17:56 strata serve: prompt 206852 tokens = 206315 reused + 537 read in 44106 ms (12.2 tok/s), 128 generated in 3953 ms (32.4 tok/s), drafts accepted 77 of 102, 6 checkpoints helper=reqs=1432 rows=8786 bytes=89968640 timeouts=0 fallbacks=0
+21:17:56 strata serve: STRATA_GEN_ANCHOR: anchor at 207008 tokens (deepest was 206847: 161 tail tokens a continuation re-reads no more; pair captured) in 194.6 ms, sidecar 40 MiB
+21:17:56 strata serve: conversation cache: idle save skipped (park-gain: advanced 29 of 60000 tokens past the published 206979; the published file stays)
+21:17:56 strata serve: prompt 206998 tokens = 206979 reused + 19 read in 342 ms (55.6 tok/s), 11 generated in 480 ms (22.9 tok/s), drafts accepted 4 of 13, 6 checkpoints helper=reqs=196 rows=1063 bytes=10885120 timeouts=0 fallbacks=0
+21:18:22 strata serve: conversation cache: disk park skipped (park-gain: advanced 29 of 60000 tokens past the published 206979; the published file stays)
+21:18:22 strata serve: conversation cache: restored 24534 tokens from disk (checkpoint) in 7133.2 ms: checkpoint mount at 24534 of 24667 tokens (target+draft: the mounted checkpoint's own pair)
+21:18:22 strata serve: STRATA_GEN_ANCHOR: anchor at 25095 tokens (deepest was 24959: 136 tail tokens a continuation re-reads no more; pair captured) in 174.7 ms, sidecar 40 MiB
+21:18:22 strata serve: conversation cache: disk park streamed 25095 tokens idle to /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-137.sess in 1203.9 ms; generations=4 bytes=9236 evicted=1 superseded=0 sidecars=4 anchor=25095 pair=25095 tail-draft=1 pages-released=27 (19457 MiB released)
+21:18:22 strata serve: prompt 24964 tokens = 24534 reused + 430 read in 19811 ms (21.7 tok/s), 132 generated in 3992 ms (33.1 tok/s), drafts accepted 74 of 128, 4 checkpoints helper=reqs=1611 rows=9376 bytes=96010240 timeouts=0 fallbacks=0
+21:18:22 strata serve: STRATA_GEN_ANCHOR: anchor at 25130 tokens (deepest was 24959: 171 tail tokens a continuation re-reads no more; pair captured) in 179.7 ms, sidecar 40 MiB
+21:18:22 strata serve: conversation cache: idle save skipped (park-gain: advanced 35 of 60000 tokens past the published 25095; the published file stays)
+21:18:22 strata serve: prompt 25114 tokens = 25095 reused + 19 read in 280 ms (67.8 tok/s), 17 generated in 373 ms (45.5 tok/s), drafts accepted 12 of 15, 4 checkpoints helper=reqs=154 rows=1400 bytes=14336000 timeouts=0 fallbacks=0
+21:20:43 strata serve: conversation cache: disk park skipped (park-gain: advanced 35 of 60000 tokens past the published 25095; the published file stays)
+21:20:43 strata serve: conversation cache: disk park streamed 2500 tokens idle to /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-138.sess in 665.4 ms; generations=4 bytes=6097 evicted=1 superseded=0 sidecars=2 anchor=2368 pair=2368 tail-draft=1 pages-released=30 (19875 MiB released)
+21:20:43 strata serve: prompt 2373 tokens = 0 reused + 2373 read in 24677 ms (96.2 tok/s), 128 generated in 3908 ms (32.8 tok/s), drafts accepted 67 of 110, 1 checkpoints helper=reqs=1712 rows=9980 bytes=102195200 timeouts=0 fallbacks=0
+21:20:43 strata serve: conversation cache: idle save skipped (park-gain: advanced 36 of 60000 tokens past the published 2500; the published file stays)
+21:20:43 strata serve: prompt 2519 tokens = 2500 reused + 19 read in 271 ms (70.1 tok/s), 18 generated in 467 ms (38.6 tok/s), drafts accepted 11 of 16, 1 checkpoints helper=reqs=206 rows=1480 bytes=15155200 timeouts=0 fallbacks=0
+21:20:43 strata serve: conversation cache: disk park skipped (park-gain: advanced 36 of 60000 tokens past the published 2500; the published file stays)
+21:20:43 strata serve: conversation cache: parked 2536 tokens in 208.1 ms; parked=1 bytes=315053824 evictions=0 snapshot_bytes=315053824 reused_kv_bytes=0
+21:20:43 strata serve: conversation cache: the draft ring for the rewind to 2368 restored from its pair (captured at 2368 tokens)
+21:20:43 strata serve: conversation cache: disk park streamed 2816 tokens idle to /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-139.sess in 597.3 ms; generations=4 bytes=2988 evicted=1 superseded=0 sidecars=3 anchor=2703 pair=2703 tail-draft=1 pages-released=32 (20409 MiB released)
+21:20:43 strata serve: prompt 2708 tokens = 2368 reused + 340 read in 12075 ms (28.2 tok/s), 109 generated in 2803 ms (38.9 tok/s), drafts accepted 69 of 89, 2 checkpoints helper=reqs=1179 rows=7572 bytes=77537280 timeouts=0 fallbacks=0
