@@ -1178,6 +1178,88 @@ void test_best_trace() {
     check(again.gen != nullptr && again.gen->serial == off_serial && again.selected == off_selected,
           "trace: off again, the answer is the same");
 }
+// ============ guard 3: park -> restore -> park must stay NESTED (the chain-truncation ratchet class) ==========
+// The mount path takes the first U = selected tokens as live and, for a prefix mount, cuts the rebuilt vector at
+// target_ckpt+1 (generate.cpp:15315 `built.resize((size_t) target_ckpt + 1)`).  A park from a restored point
+// therefore republishes a vector that must still CONTAIN the restored prefix: if a cycle ever published a vector
+// that did not start with what was restored, every later mount would sit on a shorter and shorter rung - the
+// ratchet this test pins.  Real files, read back off the disk with session_file_read_v2.
+std::vector<int32_t> tokens_on_disk(const std::string& path, const char* label) {
+    SessionManifestV2 got;
+    size_t bytes = 0;
+    std::string why;
+    check(session_file_read_v2(path, kId, want(), got, bytes, why), label);
+    return got.tokens;
+}
+bool is_prefix_of(const std::vector<int32_t>& a, const std::vector<int32_t>& b) {
+    return a.size() <= b.size() && std::equal(a.begin(), a.end(), b.begin());
+}
+
+void test_park_restore_park_is_nested() {
+    const fs::path d = dir("nested");
+    std::string why;
+    DiskCache c(opts(d, 256u << 20));
+    check(open(c, why), "nested: open");
+    // the brief's shape: a 1000-token conversation, checkpoints at 500 and 1000.  The conversation's tokens are
+    // deterministic in their tag (tokens_of), so a LONGER Spec of the same tag is exactly "the same history, more
+    // tokens": every publication below is a genuine continuation of the one before it.
+    const Spec first{1000, 31, {}, true, false, false, 0, 1, false, 0, {500, 1000}};
+    Parked p1;
+    check(park(c, first, why, &p1), "nested: park the 1000-token generation with a 500 checkpoint");
+    const std::vector<int32_t> gen1 = tokens_on_disk(p1.path, "nested: the first generation reads back");
+    check(gen1 == tokens_of(first), "nested: the published vector is the conversation's own");
+    check(is_prefix_of(gen1, tokens_of(Spec{2000, 31, {}, true, false, false, 0, 1, false})),
+          "nested: the fixture's longer history really does extend it (the nesting below is not vacuous)");
+
+    // ---- cycle 1: a 700-token prompt mounts the 500 checkpoint; the restored live prefix is 500 tokens and the
+    // turn appends 300 more, so the re-park publishes 800.
+    const DiskBestMatch m1 = c.best(tokens_of(Spec{700, 31, {}, true, false, false, 0, 1, false}), {}, true);
+    check(m1.gen != nullptr && m1.selected == 500, "nested: the 700-token prompt mounts the 500 checkpoint");
+    const std::vector<int32_t> live1(gen1.begin(), gen1.begin() + (size_t) m1.selected);
+    check(live1.size() == 500 && is_prefix_of(live1, gen1),
+          "nested: the mounted prefix is exactly the file's own leading 500 tokens");
+    Spec second = first;
+    second.n = 800;   // the restored 500 plus 300 generated tokens
+    second.used = 2;
+    second.ckpts = {500, 800};
+    Parked p2;
+    check(park(c, second, why, &p2), "nested: park again from the restored point");
+    const std::vector<int32_t> gen2 = tokens_on_disk(p2.path, "nested: the second generation reads back");
+    // THE PIN: the mount's rebuilt vector is cut at target_ckpt+1 (generate.cpp:15315).  A publish that took that
+    // cut as its token count would land 501 tokens, not 800 - the truncation this asserts against.
+    check(gen2.size() == 800, "nested: the re-park published the restored 500 plus the 300 new tokens, uncut");
+    check(is_prefix_of(live1, gen2), "nested: the new vector STARTS WITH the restored prefix (no chain truncation)");
+    // the RUNG, not the whole old file: a shorter prompt legitimately republishes a shorter vector, so the invariant
+    // is that everything below the mounted prefix still agrees with the generation it was restored from - a rung
+    // that moved would rewrite history below the mount.
+    check(std::equal(live1.begin(), live1.end(), gen2.begin()),
+          "nested: every token below the mount is unchanged from the generation it was restored from");
+    check(gen2.size() > live1.size(), "nested: the re-park extends the restored prefix with the new tokens");
+
+    // ---- cycle 2: the rung must not ratchet DOWN.  A 750-token prompt still mounts 500 (the 800 checkpoint is
+    // deeper than the prompt, so it is not eligible), appends 150, and republishes 900 - still on the 500 rung.
+    const DiskBestMatch m2 = c.best(tokens_of(Spec{750, 31, {}, true, false, false, 0, 1, false}), {}, true);
+    check(m2.gen != nullptr && m2.selected == 500, "nested: the second cycle mounts the same 500 rung");
+    const std::vector<int32_t> live2(gen2.begin(), gen2.begin() + (size_t) m2.selected);
+    Spec third = first;
+    third.n = 900;
+    third.used = 3;
+    third.ckpts = {500, 900};
+    Parked p3;
+    check(park(c, third, why, &p3), "nested: park the third cycle");
+    const std::vector<int32_t> gen3 = tokens_on_disk(p3.path, "nested: the third generation reads back");
+    check(gen3.size() == 900, "nested: the third cycle published 500 restored plus 400 new tokens");
+    check(is_prefix_of(live2, gen3) && is_prefix_of(live1, gen3),
+          "nested: the restored prefix survived BOTH cycles (the rung did not ratchet down)");
+    check(gen3.size() > gen2.size(), "nested: the chain grew, it did not shrink");
+
+    // ---- and the tier still answers from the chain it just published: the deepest eligible rung of the newest
+    // generation is what a 950-token prompt mounts, never a rung below what was restored.
+    const DiskBestMatch m3 = c.best(tokens_of(Spec{950, 31, {}, true, false, false, 0, 1, false}), {}, true);
+    check(m3.gen != nullptr && m3.selected == 900,
+          "nested: a 950-token prompt mounts the deepest rung the newest generation publishes");
+    check(m3.selected >= m2.selected, "nested: the mount depth never fell below the rung it was restored from");
+}
 }   // namespace
 
 int main() {
@@ -1194,6 +1276,7 @@ int main() {
     test_best_survives_the_restart();
     test_prefix_clip_blocks();
     test_best_trace();
+    test_park_restore_park_is_nested();
     test_park_gain();
     test_owner_lock();
     test_quota_and_protections();
