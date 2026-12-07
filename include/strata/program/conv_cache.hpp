@@ -187,4 +187,14 @@ inline bool park_debounced(int64_t debounce_ms, int64_t now_ms, int64_t last_par
     return debounce_ms > 0 && last_park_ms >= 0 && now_ms - last_park_ms < debounce_ms;
 }
 
+/// The partial-RAM head gate (partial_ram_restore_for_conversation_cache, step 4).  A head is a warm
+/// start that composes with the disk generation covering the tail, so keeping one is legal only when
+/// THIS park published that generation: `disk_published` is disk_park's own return value.  A park
+/// that was debounced, gain-gated, quota-refused or failed published nothing, and a head then would
+/// restore into a hole.  `cache_ceiling_bytes` <= 0: the head path is off (today's behaviour).  A
+/// whole image exactly at the ceiling is not over it: the head path stays off.
+inline bool head_park_legal(bool disk_published, size_t cache_ceiling_bytes, size_t estimate_bytes) {
+    return disk_published && cache_ceiling_bytes > 0 && estimate_bytes > cache_ceiling_bytes;
+}
+
 }  // namespace strata::program::conv_cache

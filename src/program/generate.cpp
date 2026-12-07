@@ -14475,8 +14475,12 @@ int main(int argc, char** argv) {
             return (int64_t) std::chrono::duration_cast<std::chrono::milliseconds>(
                        Clock::now().time_since_epoch()).count();
         };
+        // `published_path` (optional): the file this park published, so the caller's RAM lines can name the disk
+        // generation that actually covers the tail (partial_ram_restore_for_conversation_cache step 4).  The park
+        // succeeded only when this returns true: a debounced, gain-gated, quota-refused or failed write
+        // published nothing, and the caller must not claim otherwise.
         auto disk_park = [&](const ParkSource& src, const strata::core::ConversationCheckpointSplit& cs,
-                             std::string& why) -> bool {
+                             std::string& why, std::string* published_path = nullptr) -> bool {
             const int64_t T = (int64_t) src.ids.size();
             if (park_debounce > 0) {
                 const int64_t now = park_now_ms();
@@ -14610,6 +14614,7 @@ int main(int argc, char** argv) {
             uint64_t freed = 0;
             const size_t sidecars = dc.reclaim_sidecars(
                 [&](uint64_t rid) { return std::binary_search(live_refs.begin(), live_refs.end(), rid); }, freed);
+            if (published_path != nullptr) *published_path = res.path;
             std::fprintf(stderr, "strata serve: conversation cache: disk park streamed %zu tokens%s to %s in "
                                  "%.1f ms; generations=%zu bytes=%zu evicted=%zu superseded=%zu sidecars=%zu "
                                  "anchor=%lld pair=%lld tail-draft=%d pages-released=%llu (%llu MiB released)\n",
@@ -15423,9 +15428,12 @@ int main(int argc, char** argv) {
             // The disk tier streams FIRST: its bytes leave the pools straight into the file, so the park pays no
             // host copy of the K/V, and its outcome never touches the RAM cache's capacity, admission or copies.
             // A failure here skips the disk copy alone; the RAM park below runs as it always did.
+            bool published = false;              // this park actually published a disk generation covering the tail
+            std::string published_path;          // ... and the file it published
             if (disk_on()) {
                 std::string dwhy;
-                if (!disk_park(src, cs, dwhy))
+                published = disk_park(src, cs, dwhy, &published_path);
+                if (!published)
                     std::fprintf(stderr, "strata serve: conversation cache: disk park skipped (%s)\n", dwhy.c_str());
             }
             if (!conversations.enabled()) return true;   // the RAM cache is off: the disk tier above was the whole park
@@ -15513,12 +15521,15 @@ int main(int argc, char** argv) {
             // of snapshot pages in and handing the whole image back a moment later when the ceiling dropped it.
             // Skipping it costs the RAM copy alone, which the ceiling was going to take away anyway.
             const size_t cache_ceiling = (size_t) std::max<int64_t>(o.conversation_cache_ram_mib, 0) << 20;
-            if (cache_ceiling > 0 && disk_on() && estimate > cache_ceiling) {
+            if (strata::program::conv_cache::head_park_legal(published, cache_ceiling, estimate)) {
                 // partial-RAM head (partial_ram_restore_for_conversation_cache, step 4): the whole image is over
                 // the ceiling, so keep the deepest checkpoint-prefix HEAD whose image fits
-                // room = min(cache budget, ram ceiling) - bytes held - held.  The disk park above already
-                // published the generation that covers the tail.  H == 0 keeps today's line and behaviour byte
-                // for byte; disk_on() stays in the gate.
+                // room = min(cache budget, ram ceiling) - bytes held - held.  The disk park above published the
+                // generation that covers the tail (published holds that outcome): a head is a warm start and is
+                // only legal when the tail it composes with really is on disk.  A park that was debounced,
+                // gain-gated, refused or failed leaves published false, and the whole-image path below decides
+                // on its own (the ceiling normally refuses it) - never a head whose tail was never written.
+                // H == 0 keeps today's line and behaviour byte for byte.
                 const size_t cap = std::min(conversations.budget(), cache_ceiling);
                 const size_t used = conversations.bytes() + held;
                 const size_t room = cap > used ? cap - used : 0;
@@ -15545,10 +15556,10 @@ int main(int argc, char** argv) {
                 const int64_t H = strata::core::conversation_head_prefix(fits, room);
                 if (H == 0) {
                     std::fprintf(stderr, "strata serve: conversation cache: parked to disk only (%zu tokens, snapshot "
-                                         "%zu MiB over the %lld MiB RAM ceiling; the published generation serves the "
-                                         "next restore; parked=%zu bytes=%zu)\n",
+                                         "%zu MiB over the %lld MiB RAM ceiling; the published generation in %s serves "
+                                         "the next restore; parked=%zu bytes=%zu)\n",
                                  src.ids.size(), estimate >> 20, (long long) o.conversation_cache_ram_mib,
-                                 conversations.size(), conversations.bytes());
+                                 published_path.c_str(), conversations.size(), conversations.bytes());
                     return true;
                 }
                 // build the head(s) at H: stage 0 from the main session, the later stages from their own sessions
@@ -15568,21 +15579,23 @@ int main(int argc, char** argv) {
                     head.stage_images.push_back(std::move(part));
                 }
                 if (!built) {
-                    std::fprintf(stderr, "strata serve: conversation cache: head capture at %lld tokens failed (%s); disk only\n",
-                                 (long long) H, err.c_str());
+                    std::fprintf(stderr, "strata serve: conversation cache: head capture at %lld tokens failed (%s); "
+                                         "disk only (the published generation in %s covers the tail to %zu tokens)\n",
+                                 (long long) H, err.c_str(), published_path.c_str(), src.ids.size());
                     err.clear();
                     return true;
                 }
                 const size_t head_bytes = head.bytes();
                 if (!conversations.make_room(head_bytes, held) || !conversations.put(std::move(head), held)) {
-                    std::fprintf(stderr, "strata serve: conversation cache: skip parking (head %zu MiB exceeds available budget)\n",
-                                 head_bytes >> 20);
+                    std::fprintf(stderr, "strata serve: conversation cache: skip parking (head %zu MiB exceeds available "
+                                         "budget; the published generation in %s covers the tail to %zu tokens)\n",
+                                 head_bytes >> 20, published_path.c_str(), src.ids.size());
                     return true;
                 }
                 apply_cache_ceiling();
                 std::fprintf(stderr, "strata serve: conversation cache: parked a %lld-token head in RAM (%zu MiB, room "
-                                     "%zu MiB; the disk generation covers the tail to %zu tokens)\n",
-                             (long long) H, head_bytes >> 20, room >> 20, src.ids.size());
+                                     "%zu MiB; the published generation in %s covers the tail to %zu tokens)\n",
+                             (long long) H, head_bytes >> 20, room >> 20, published_path.c_str(), src.ids.size());
                 return true;
             }
             if (!conversations.make_room(estimate, held)) {

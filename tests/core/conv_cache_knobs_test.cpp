@@ -171,6 +171,18 @@ int main() {
     check(park_debounced(1500, 7000, 7000), "0 ms since the write (same clock sample): inside the window");
     check(park_debounced(1500, 7001, 7000), "1 ms after a park: skipped (the mid-burst case)");
 
+    // 7b. The partial-RAM head gate (partial_ram_restore_for_conversation_cache, step 4): a head is kept
+    //     only when THIS park published the disk generation that covers its tail.  disk_park's own return
+    //     value is the published flag - a debounced, gain-gated, quota-refused or failed write publishes
+    //     nothing, and a head without its tail on disk would restore into a hole (oracle review B3).
+    const size_t mib = (size_t) 1 << 20;
+    check(!head_park_legal(false, 4096 * mib, 8192 * mib), "no publication: the head path is refused, over the ceiling");
+    check(head_park_legal(true, 4096 * mib, 8192 * mib), "published: a whole image over the ceiling keeps a head");
+    check(!head_park_legal(true, 4096 * mib, 4096 * mib), "exactly at the ceiling: not over it, no head");
+    check(!head_park_legal(true, 4096 * mib, 1024 * mib), "under the ceiling: the whole image is admitted, no head");
+    check(!head_park_legal(true, 0, 8192 * mib), "ceiling off (0 MiB): the head path is off, published or not");
+    check(!head_park_legal(false, 0, 8192 * mib), "ceiling off and nothing published: off");
+
     // 8. STRATA_SESSION_RESTORE_PINNED (the memory-fault fix's restore gate): unset, empty, "0" and garbage
     //    are OFF (today's pageable, event-free path); any truthy integer is ON (pinned blocks + event-ordered
     //    reuse).  The pinning and the event ordering themselves need a device (conversation_copy_streams_test is
