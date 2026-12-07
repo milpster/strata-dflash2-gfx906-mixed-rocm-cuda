@@ -215,6 +215,9 @@ option(STRATA_MMQ_TAB "Build the pointer-table prompt MMQ for STRATA_MMQ_DIRECT=
 # grid still uses ncols_max, every column is covered, and the tile width only regroups the same K tiles, so the
 # output is bitwise the same.  0 = upstream's choice (the default; the shipped bytes do not change).
 set(STRATA_MMQ_IQ3XXS_TILE_J 0 CACHE STRING "gfx906 IQ3_XXS prefill MMQ column tile J to force (8..64); 0 = upstream")
+# Opt-in coefficient A/B for the cold-fill reserve (2 * lent - the refill's re-acquire - is the default and the
+# shipped arithmetic; 1 = the one-loan term this replaced).  See include/strata/core/cold_fill_reserve.hpp.
+set(STRATA_COLD_FILL_LEND_K 2 CACHE STRING "STRATA_COLD_FILL reserve: the lent multiplier k (2 = shipped; 1 = one loan)")
 if(STRATA_PREFILL_MMQ AND NOT STRATA_ENABLE_HIP AND NOT STRATA_HIP_GFX906)
   message(FATAL_ERROR "STRATA_PREFILL_MMQ requires STRATA_ENABLE_HIP=ON")
 endif()
@@ -1385,6 +1388,13 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
   endif()
 
   add_executable(strata src/program/generate.cpp)
+  if(NOT STRATA_COLD_FILL_LEND_K STREQUAL "2")   # 2 is the source default: no define, the shipped TU is unchanged
+    if(NOT STRATA_COLD_FILL_LEND_K MATCHES "^[123]$")
+      message(FATAL_ERROR "STRATA_COLD_FILL_LEND_K=${STRATA_COLD_FILL_LEND_K}: the coefficient is 2 (shipped) or the A/B arms 1 and 3")
+    endif()
+    target_compile_definitions(strata PRIVATE STRATA_COLD_FILL_LEND_K=${STRATA_COLD_FILL_LEND_K})
+    message(STATUS "STRATA_COLD_FILL_LEND_K=${STRATA_COLD_FILL_LEND_K}: cold-fill reserve lent multiplier (A/B build)")
+  endif()
   strata_utf8_manifest(strata)
   target_include_directories(strata PRIVATE ${_strata_gpu_include_directories})
   target_link_libraries(strata PRIVATE strata_engine strata_prefill strata_spec ${_strata_gpu_runtime_target})

@@ -17312,8 +17312,11 @@ int main(int argc, char** argv) {
                 // (-25.9% resident experts) on the measured shape: fewer resident experts means more decode
                 // misses.  That is a trade, not a free win, and per CONTRIBUTING.md it is gated on a measured
                 // TPS leg before the default stands.
-                const uint64_t reserved_bytes =
-                    strata::core::cold_fill_reserve::reserved_bytes(g_prompt_lent_bytes, ring_bytes, st.blob_bytes_max);
+#ifndef STRATA_COLD_FILL_LEND_K
+#define STRATA_COLD_FILL_LEND_K 2
+#endif
+                const uint64_t reserved_bytes = strata::core::cold_fill_reserve::reserved_bytes(
+                    g_prompt_lent_bytes, ring_bytes, st.blob_bytes_max, STRATA_COLD_FILL_LEND_K);
                 uint64_t cap = strata::core::cold_fill_reserve::fill_cap_bytes(st.usable_bytes, reserved_bytes,
                                                                                slack_mib, max_mib);
                 const auto cf_t0 = Clock::now();

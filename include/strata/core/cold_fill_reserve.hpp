@@ -54,10 +54,13 @@ inline constexpr uint64_t transient_floor_mib(uint64_t blob_bytes_max) {
     return (uint64_t)((4 * 32 * blob_bytes_max + ((uint64_t) 1 << 20) - 1) >> 20);
 }
 
-/// The reserve: the loan TWICE (out + re-acquired), one ring per lending stage, and the one blob a
-/// first post-fill miss needs before eviction can free anything.
-inline constexpr uint64_t reserved_bytes(uint64_t lent_bytes, uint64_t ring_bytes, uint64_t blob_bytes_max) {
-    return 2 * lent_bytes + ring_bytes + blob_bytes_max;
+/// The reserve: the loan k times (k = 2, the shipped coefficient: out + re-acquired), one ring per
+/// lending stage, and the one blob a first post-fill miss needs before eviction can free anything.
+/// k is a parameter for the A/B arms only (STRATA_COLD_FILL_LEND_K, a build-time option); the default
+/// keeps every shipped call site's arithmetic byte for byte.
+inline constexpr uint64_t reserved_bytes(uint64_t lent_bytes, uint64_t ring_bytes, uint64_t blob_bytes_max,
+                                         uint64_t k = 2) {
+    return k * lent_bytes + ring_bytes + blob_bytes_max;
 }
 
 /// The fill cap in bytes: usable - reserved - slack (saturating at 0), then capped by max_mib
