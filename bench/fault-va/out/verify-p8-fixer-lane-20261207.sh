@@ -37,8 +37,11 @@ say "  (the static_assert must be UNCHANGED - 256 threads)"
 
 say "gate 4: the F3 fix - the read DETECTS the abort, returns FALSE, clears bar[48]"
 grep -n 'fused_gr_read_persist' src/kernels/cuda/fused_gr.cu include/strata/kernels/fused_gr.hpp | head -4
-grep -n 'return true' src/kernels/cuda/fused_gr.cu | awk -F: '$1 > 3990 && $1 < 4030' | head -3
-say "  (any 'return true' left in the read_persist region FAILS - manual review)"
+RDEF=$(grep -n 'bool fused_gr_read_persist(const FusedGrArgs\* a' src/kernels/cuda/fused_gr.cu | cut -d: -f1)
+RDEF=${RDEF:-0}
+say "  fused_gr_read_persist definition at line: $RDEF (the read region runs to EOF - line bases are WORKTREE coordinates, 3790 lines at the lane base, NOT the main checkout's 4020)""
+awk -v d="$RDEF" 'NR > d && /return true/ {print NR": "$0}' src/kernels/cuda/fused_gr.cu | head -3
+say "  (any 'return true' AFTER the definition line FAILS - manual review; the definition-anchored window replaces the stale hardcoded 3990-4030 main-checkout base)"
 grep -n 'force_abort' src/kernels/cuda/fused_gr.cu include/strata/kernels/fused_gr.hpp | head -3
 grep -n 'STRATA_SHFL_W(32)\|, 32)' src/kernels/cuda/fused_gr.cu | grep -i 'shfl_xor' | head -2
 say "  (shfl_xor_persist gains an explicit width-32 - hardening)"
