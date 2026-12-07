@@ -118,11 +118,15 @@ transcription - pinning bitwise contracts to a paraphrase is unsound, so the lan
 ## In flight (host-notified)
 - The P2a harness-env fixer (the ENVIRONMENT_MODIFICATION registration + the fail-fast
   ldd fixture; the engine binary pinned at f2d6d2369b).
-- The ORDER-2 evidence arc LANDED: P3's and P8's fix briefs are each under oracle review
-  (P3: the castagna ruling below; P8: the token-mapping and forced-abort-seam rulings),
-  P4's verdict is in (as specced it is EMPTY - see the decision above), and P2b's
-  evidence pack is in flight (prep so the go decision is instant once the P2a window's
-  baseline numbers land).
+- The ORDER-2 evidence arc LANDED. P3's oracle round 1 returned CHANGES and the ruling
+  is applied: PATH B primary (our own kernel's written-down normalisation order is the
+  contract), the measured path corrected to the spec-5 verify window, and a FREE
+  cost-ceiling pre-check (the chain-bench mode-1/2/3/8 bracket) now rides the P2a GPU
+  window - it will likely REFUTE the item (the arithmetic ceiling is ~+0.25-0.5% against
+  the +1.0% gate) before any fixer lane is spent. P8's brief is under oracle review (the
+  token-mapping and forced-abort-seam rulings). P4's verdict is in (as specced it is
+  EMPTY - see the decision above). P2b's evidence pack is in flight (prep so the go
+  decision is instant once the P2a window's baseline numbers land).
 - The 106 no-reuse production turns' classification (eviction churn vs identity
   mismatch) - the last open question in the app-side ticket's evidence.
 - The conv-copy CPU-guard lane's oracle round (the C1/C2/C3 ruling + its fixer spec) - the
