@@ -700,3 +700,16 @@ Anomalies, all classified and non-prod-affecting: F4 is absent from the runner's
 With this, the promotion evidence set is complete: battery PASS (5a-5f), promotion landed, speed compare AT PAR with byte-identical outputs, soak PASS fault-free. The promoted tuple (engine 76fdc2f4 + park-gain 60000 + RAM tier 2048 + gen-anchor) is serving on :8009 and is the standing production configuration.
 
 Records: run/soak-anchorfix-k1-20261209-{notes.txt,state.json,prompts.json,runner.mjs}; journal entry + records pushed at 8ee54bd.
+
+
+## 2026-12-08 correction: the "35 -> 32" changepoint does NOT exist (oracle audit, NOT APPROVED verdict on the first analysis)
+
+The paragraph above that attributes the missing 35.2 tok/s to "day/boot-state drift (swap residue)" is SUPERSEDED. Re-verified from disk by an oracle audit (all citations reproduce; no fabrication):
+
+1. No step happened between 17:36 and 22:23. The 35.2 leg (17:36) is ONE outlier at 76.00 ms/window, bracketed by 32-class legs five minutes either side: 17:31 = 32.3 (83.01 ms/win), 17:41 = 32.1 (83.34), 17:46 = 32.4 (82.57). Today's legs sit ~32.1-32.4 ALL day - tonight did not fall from 35, it WAS 32.
+2. Swap is REFUTED as the cause: max_swap_used_mib = 0 on both the 35.2 leg AND the bracketing 32.x legs; Dec 6 measured 41.2 tok/s at swap 4180 MiB. Swap 0 already produces both classes.
+3. The real, confirmed degradation is older and binary-independent: the 41-class (Dec 5-6: 3.10 tokens/window, 174/212 accepted, ~75-77 ms/window) vs the 32-class (today: 2.68 tokens/window, 161/243, 82.6-83.4 ms/window). The SAME binary 6e2b48f4 measured 41.2 on Dec 5 and 32.3 today. All four today's engine shas (6e2b48f4, 76fdc2f4, 643e8ef1, af6bb8a0) land in one population - the promotion is NOT implicated; the AT PAR verdict stands (the speed-compare table above compares two same-day, same-population legs; its temp-0 byte-identity gate stands).
+4. Two terms moved between epochs: draft ACCEPTANCE 3.10 -> 2.68 tokens/window (rate 82.1% -> 66.3%) - the solid one - and per-window host cost ~75-77 -> ~83 ms, which is NOT resolvable: ms/window drifts 76.5 -> 131.7 within a single Dec 6 boot at identical work (72% spread).
+5. BUG SIGNAL per the operator's temp-0 rule: identical prompt + temp 0 produced response sha ad834eb0 (Dec 5/6) vs 3a34f959 (every Dec 7 leg). Reproducibility holds WITHIN a box-state epoch and fails ACROSS epochs - investigation dispatched (read-only, surplus); per the standing rule this is investigated before any speed remeasurement.
+6. The proposed "swap 0 vs induced swap" A/A is cancelled - not decisive (swap=0 yields both outcomes; leaves the -13.5% acceptance term uncontrolled). Replacement candidate (operator decision, needs a prod-down window): N>=6 identical pp80k legs in ONE boot to measure the ms/window drift band + a same-boot interleave 6e2b48f4 vs 76fdc2f4 to settle the binary question.
+7. Housekeeping: folder names lie - speed-window-20261208 and speed-compare-20261209 BOTH ran local 2026-12-07 (epochs 17:31-17:46 and 22:19-22:37). Journal epochs: see JOURNAL-live-racedraw-20261204.md entries df4a891 (first analysis, superseded) and cb5877d (audit correction, authoritative).
