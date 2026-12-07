@@ -384,9 +384,11 @@ The window-prep is now complete in the fullest sense. Nothing in the window plan
 is left vague: every leg's input, command, vehicle, interface, boot artifact and
 digest is pinned and verified before the window opens.
 
-- A one-pass READINESS MANIFEST ran green: 18 of 18 artifacts present, all three
-  digest gates matched (engine 37963ec2, helper 9d16742d, corpus 210b16b3), prod
-  healthy throughout. Any future run re-checks the same list in one pass.
+- A one-pass READINESS MANIFEST ran green and is now persisted as a script
+  (bench/fault-va/window-readiness-manifest-20261207.sh): 19 of 19 artifacts
+  present, all three digest gates matched (engine 37963ec2, helper 9d16742d,
+  corpus 210b16b3), prod healthy throughout. The window opener re-runs exactly
+  this script before opening (it exits 0 only when everything is green).
 - The P2b DECISION LEG (F5, the S0-spine numbers) is fully armed: the acceptance
   set is the committed quality-gate set (5 segments x 4 prompt lengths = 20
   prompts, pre-tokenized, no tokenizer dependency at window time); the firing
