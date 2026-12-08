@@ -463,7 +463,10 @@ engine_identity() {
   say "engine pid $EPID | /proc/$EPID/exe -> $(readlink -f /proc/$EPID/exe)"
   es=$(sha256sum "$(readlink -f /proc/$EPID/exe)" | awk '{print $1}')
   if [ "$es" != "$ENG_SHA" ]; then say "LIVE ENGINE SHA MISMATCH: $es"; return 1; fi
-  anchor_read || true
+  # D4 fail-closed (round 4): a failed anchor probe is an IDENTITY failure -
+  # the leg cannot be labelled, so the boot path aborts like any other identity
+  # miss. Banked mode never probes and is unaffected.
+  anchor_read || { say "ANCHOR PROBE FAILED - identity failure for this boot, aborting the leg"; return 1; }
   n=$(proc_environ_count "$EPID" STRATA_VERIFY_PROFILE)
   if [ "$mode" = absent ]; then
     if [ "$n" != 0 ]; then
@@ -596,7 +599,10 @@ judge_lines() {
 # input because profiling disables fusions.
 # anchor: 1|0 from /proc (LEG_ANCHOR); tag names the leg for the print.
 class_gate() {
-  local rec=$1 elog=$2 mode=$3 anchor=${4:-${LEG_ANCHOR:-1}} tag=${5:-A1} req_anchor=${6:-}
+  # D4 fix (round 4): UNSET-only default with an EMPTY final fallback. The ':-'
+  # form collapsed an empty 4th argument to 1 and made the -z guard dead code;
+  # an unknown anchor must never default to ON (oracle expansion proof).
+  local rec=$1 elog=$2 mode=$3 anchor=${4-${LEG_ANCHOR-}} tag=${5:-A1} req_anchor=${6:-}
   local sha line total foreign stats exp match alab
   sha=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1])).get('sha256',''))" "$rec" 2>/dev/null)
   line=$(tr -d '\0' < "$elog" | grep -a 'prompt 80066 tokens' | tail -1 | cut -c1-300)
@@ -1000,8 +1006,22 @@ def residency_of(text):
     'strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-,
      3934 helper-resident excluded), cap ...' (a1-clean engine log, verbatim).
     Phase-C gate rule: every class line carries fill-mib AND residency."""
-    ms = re.findall(r"\((\d+) helper-resident", text)
+    # N2 (round 4): the real line is "... (11149 VRAM-, 3934 helper-resident
+    # excluded)", so the '(' precedes the VRAM count - anchoring on it never
+    # matched. The field itself is "<N> helper-resident".
+    ms = re.findall(r"(\d+) helper-resident", text)
     return ms[-1] if ms else "n/a"
+
+
+def residency_of_file(path, text):
+    """Residency from the leg text, else from the WHOLE log file. The cold-fill
+    line is emitted at boot, BEFORE the leg record's elog_start slice, so the
+    slice alone returns n/a for a banked leg (N1/N2 round 4: the fallback must
+    reach the file, not just the slice)."""
+    r = residency_of(text)
+    if r == "n/a" and path and os.path.exists(path):
+        r = residency_of(open(path, "rb").read().decode("utf-8", "replace"))
+    return r
 
 
 def cold_judge(text):
@@ -1049,12 +1069,18 @@ A1j = cold_judge(A1_text)
 A1_sha = (A1_rec or {}).get("sha256", "")
 A1_foreign = foreign_pass_count(A1_rec)
 # Anchor for A1. Live: the shell probed /proc (A1_ANCHOR). Banked: no /proc -
-# the banked engine was booted by the promoted launcher, which exports
-# STRATA_GEN_ANCHOR=1 (launcher:69-71), so the anchor is ON by launcher export
+# the banked engine ran under the prod CONFIG env, which carries
+# STRATA_GEN_ANCHOR=1 (overlaid at serve/server.py:4751 + 4760-4761 of the
+# live run/port0218-server copy; the launcher export at anchorfix:69-71 is only
+# the value the config overrides), so the anchor is ON by that carrier
 # (recorded, not probed). Never crash on the missing probe.
 A1_ANCHOR = str(a1_anchor_s) if str(a1_anchor_s) in ("0", "1") else "1"
 A1_EXP = ANCHOR_SHA if A1_ANCHOR == "1" else AD834_SHA
-A1_RES = a1_res if str(a1_res) not in ("", "SKIPPED") else residency_of(A1_text)
+# N1 (round 4): the shell passes "BANKED" for a banked leg (it has no live
+# probe value), which must fall back to the engine log like ""/"SKIPPED" -
+# otherwise an unparsed epoch silently classes the leg 0.
+A1_RES = (a1_res if str(a1_res) not in ("", "SKIPPED", "BANKED")
+          else residency_of_file(a1_elog_path, A1_text))
 if a1_banked:
     # RUN_A1=0: the shell skipped the class gate, so recompute the strict class
     # from the BANKED record + engine log with the same foreign rule and the
@@ -1152,7 +1178,9 @@ if A1_ms is not None:
 # as SKIPPED from the shell).
 A0_present = (str(a0_fill) != "SKIPPED" and bool(a0_rec_path)
               and os.path.exists(a0_rec_path))
-A0_ANCHOR = str(a0_anchor_s) if str(a0_anchor_s) in ("0", "1") else "0"
+# N3 (round 4): keep an EMPTY probe empty - normalizing it to "0" would
+# present a probe failure as a valid anchor-off control.
+A0_ANCHOR = str(a0_anchor_s) if str(a0_anchor_s) in ("0", "1", "") else "0"
 A0_rec = None
 A0_sha = ""
 A0_ms = None
@@ -1163,7 +1191,8 @@ if A0_present:
     A0f = A0R[0][0] if A0R else None
     A0j = cold_judge(A0_text)
     A0_ms = A0f["ms"] if (A0f and A0f["ms"] is not None) else None
-    A0_RES = a0_res if str(a0_res) not in ("", "SKIPPED") else residency_of(A0_text)
+    A0_RES = (a0_res if str(a0_res) not in ("", "SKIPPED")
+              else residency_of_file(a0_elog_path, A0_text))
     A0_EXP = AD834_SHA if A0_ANCHOR == "0" else ANCHOR_SHA
     print()
     print("======================================================================")
@@ -1176,7 +1205,12 @@ if A0_present:
     if A0j:
         print("  judge: %s generated in %s ms (%s tok/s), drafts accepted %s of %s" % (
             A0j.group(4), A0j.group(5), A0j.group(6), A0j.group(7), A0j.group(8)))
-    if A0_ANCHOR != "0":
+    if A0_ANCHOR == "":
+        # N3 (round 4): an EMPTY probe result is a PROBE failure, not a carrier
+        # failure - CARRIER-FAILED is reserved for a probe that read anchor ON.
+        print("  class (STRICT, A0): ANCHOR-PROBE-FAIL (anchor unreadable - control not certified) | observed %s | fill-mib %s resident %s | leg rc %s" % (
+            A0_sha[:8] if A0_sha else "MISSING", a0_fill, A0_RES, a0_leg_rc))
+    elif A0_ANCHOR != "0":
         # D2 in the analyzer: an A0 leg whose probe still says anchor ON is a
         # duplicate A1, never a control, whatever its sha says.
         print("  class (STRICT, A0): anchor %s | CARRIER-FAILED (duplicate A1, not a control) | observed %s | fill-mib %s resident %s | leg rc %s" % (
@@ -1284,7 +1318,8 @@ if A2j:
 if run_a2:
     A2_ANCHOR = str(a2_anchor_s) if str(a2_anchor_s) in ("0", "1") else "1"
     A2_EXP = ANCHOR_SHA if A2_ANCHOR == "1" else AD834_SHA
-    A2_RES = a2_res if str(a2_res) not in ("", "SKIPPED") else residency_of(A2_text)
+    A2_RES = (a2_res if str(a2_res) not in ("", "SKIPPED")
+              else residency_of_file(a2_elog_path, A2_text))
     print("  OBSERVER CLASS LINE: anchor %s | expected %s | observed %s | %s | fill-mib %s resident %s | leg rc %s" % (
         "ON" if A2_ANCHOR == "1" else "OFF", A2_EXP[:8],
         A2_sha[:8] if A2_sha else "MISSING",
@@ -1366,9 +1401,11 @@ elif (A1_ANCHOR == "1" and A1_sha == ANCHOR_SHA
       and A0_ANCHOR == "0" and A0_sha == AD834_SHA):
     knob = "KNOB-PROVEN (same box/binary/prompt, output class flips with GEN_ANCHOR)"
 else:
+    # N3 polish: an EMPTY A0 probe is UNKNOWN, not "OFF" (round 4).
     knob = ("KNOB-INCOMPLETE A1 anchor %s sha %s / A0 anchor %s sha %s"
             % ("ON" if A1_ANCHOR == "1" else "OFF", A1_sha[:8] or "MISSING",
-               "ON" if A0_ANCHOR == "1" else "OFF", (A0_sha or "MISSING")[:8]))
+               "ON" if A0_ANCHOR == "1" else ("OFF" if A0_ANCHOR == "0" else "UNKNOWN"),
+               (A0_sha or "MISSING")[:8]))
 print("  (iv)  ANCHOR KNOB: %s" % knob)
 print()
 print("  OBSERVER-EFFECT NOTE: A2's total ms/win is inflated by the disabled fusions")
