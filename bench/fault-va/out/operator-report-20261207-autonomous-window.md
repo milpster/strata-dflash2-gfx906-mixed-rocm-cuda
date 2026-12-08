@@ -838,3 +838,13 @@ This section corrects wording earlier in this report; nothing above is rewritten
 **What the boot does and does not prove.** It proves the fixed supervisor **code is loaded**: the patched script's mtime 21:06:46 precedes supervisor 9240's start 21:45:40, and all five pids (9240/9271/10223/11750/9334) are alive with start times 21:45:40-43 and were never replaced. It does **not** prove the stall is **cured**: the failure shape - a 192k-context generation - was never re-exercised, and the three short requests all printed "done:". The decisive live proof (generation number and all three pids unchanged past 600 s after a killer-shape request) is **UNRUN** because the operator took prod.
 
 Source: oracle audit `run/a1-audit-20261208/AUDIT-prod-boot-supervisor-fix-20261208.md`, verdict line **PROD BOOT EVIDENCE: PARTLY CONFIRMED** - every reported value reproduced; the "checksum gate" does not exist; the fix's effect on the stall is not demonstrated by this boot. Recorded in the journal at `bench/fault-va/out/live-racedraw-20261204/JOURNAL-live-racedraw-20261204.md` (entry 2026-12-08 22:3x).
+
+### QUALIFIERS to the two correction sections above (2026-12-08 23:0x, after audit RECORD CORRECTIONS: REJECTED)
+
+Three wordings above were too strong or too narrow. They are qualified here; the text above is left as written so the record shows what was claimed and when.
+
+| wording above | correct reading |
+|---|---|
+| "all five pids ... are still alive ... and were never replaced" | true **at audit time 22:14** only. The audited pids 9240/9271/10223/11750/9334 are **gone**: the pair was replaced by later prod runs and the current state file holds generation 1, supervisor 3089408, engine 3091676, server 3090165, helper 3089415 (attached 22:54). Nothing about those five pids is live today. |
+| "its only refusals are port 8009 and an existing socket" | too narrow. The launcher performs **no checksum check at all**; its exits are port/socket/config guards at `:72` (unowned pair child), `:81` (usage), `:88` (missing executable), `:136` (helper readiness), `:142` (second-channel socket), plus the port and socket refusals at `:84-86`. Verified against the current file, not quoted. |
+| "`--stall-timeout 600`" listed as a confirmed value | correct as a value, but **600 predates the fix**: the launcher is unchanged since 2026-12-07 21:34 and the pre-fix 19:49:47 stall already fired at 600 s. The flag therefore proves **nothing** about the cure; only the disarming logic is new. |
