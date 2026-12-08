@@ -256,6 +256,96 @@ def main():
               g.returncode == 2 and "REFUSING" in (g.stdout + g.stderr),
               (g.stdout + g.stderr).strip().splitlines()[-1] if (g.stdout + g.stderr).strip() else "")
 
+    # (xii) R4: malformed 'requests' types are INVALID (never CLEAN, never a traceback)
+    for tag, bad in (("string", "abc"), ("dict", {"a": 1, "b": 2, "c": 3}), ("int", 3)):
+        p = fresh(rec, "schema-" + tag)
+        d = json.load(open(p))
+        d["requests"] = bad
+        json.dump(d, open(p, "w"))
+        g = run_gate(p, BLOG, bs, be)
+        blob = g.stdout + g.stderr
+        check("(xii) requests as %s INVALID (rc 6 + marker, no traceback)" % tag,
+              g.returncode == 6 and os.path.exists(p + ".INVALID")
+              and "Traceback" not in blob and "INVALID" in blob, blob.strip().splitlines()[-1])
+
+    # (xiii) R1: a stat-able but unreadable boot log -> rc 5 + marker, no traceback
+    unreadable = os.path.join(PROOF, "unreadable.log")
+    with open(unreadable, "wb") as f:
+        f.write(raw[:be])
+    os.chmod(unreadable, 0o000)
+    try:
+        p = fresh(rec, "unreadable-blog")
+        g = run_gate(p, unreadable, bs, be)
+        blob = g.stdout + g.stderr
+        check("(xiii) unreadable boot log -> rc 5 + marker, no traceback",
+              g.returncode == 5 and os.path.exists(p + ".INVALID")
+              and "Traceback" not in blob, blob.strip().splitlines()[-1])
+    finally:
+        os.chmod(unreadable, 0o600)
+
+    # (xiv) R2: a fire_* fallback cannot reach an invalidated flat record
+    r2 = os.path.join(CASES, "r2")
+    shutil.rmtree(r2, ignore_errors=True)
+    os.makedirs(os.path.join(r2, "records"))
+    flat = os.path.join(r2, "records", "cmp-prev-p1-pp80k.json")
+    shutil.copyfile(rec, flat)
+    open(flat + ".INVALID", "w").write('{"verdict": "FOREIGN-TRAFFIC"}')
+    sh = subprocess.run(
+        ["bash", "-c",
+         '. "$1/bench/fault-va/leg_record_resolve.sh";'
+         'if rec=$(leg_record_resolve "$2" "cmp-prev-p1-pp80k.json"); then echo "RESOLVED=$rec";'
+         'else echo "REFUSED"; fi', "_", ROOT, os.path.join(r2, "records")],
+        capture_output=True, text=True)
+    check("(xiv) resolver refuses an invalidated-only flat record",
+          "REFUSED" in sh.stdout and "RESOLVED=" not in sh.stdout, sh.stdout.strip())
+    fallbacks = ('|| rec="$', '|| r="$', '|| RECA="$', '|| RECB="$', "printf '%s' \"$1/records")
+    hits = []
+    for f in (os.path.join(ROOT, "bench/fault-va/fire_boxspeed_costshift_window_20261208.sh"),
+              os.path.join(ROOT, "bench/fault-va/fire_pristine_leg_window_20261208.sh"),
+              os.path.join(ROOT, "bench/fault-va/fire_pristine_and_cuda_tests_window_20261208.sh"),
+              os.path.join(ROOT, "bench/fault-va/fire_gpu_stage_profile_window_20261208.sh")):
+        body = open(f).read()
+        for fb in fallbacks:
+            if fb in body:
+                hits.append("%s: %s" % (os.path.basename(f), fb))
+    check("(xiv) no fire_* carries a flat-record fallback", not hits, "; ".join(hits))
+
+    # (xv) R3: regress-table and a legacy flat-json analyzer reject an invalidated leg
+    import pathlib
+    spec = importlib.util.spec_from_file_location(
+        "regress_table", os.path.join(ROOT, "bench/ab-v0210/rpcprof/regress-table.py"))
+    rt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rt)
+    rt_out = pathlib.Path(CASES) / "regress"
+    shutil.rmtree(rt_out, ignore_errors=True)
+    (rt_out / "records").mkdir(parents=True)
+    warm = rt_out / "records" / "cmp-warm-p1-pp80k-warm.json"
+    warm.write_text(json.dumps({"wall_s": 1.0, "walls": [1.0],
+                                "mem": {"max_rss_mib": 1, "min_avail_mib": 1,
+                                        "max_swap_used_mib": 0}}))
+    (rt_out / "records" / (warm.name + ".INVALID")).write_text("{}")
+    check("(xv) regress-table ignores an invalidated warm leg", rt.panel_warm(rt_out) is None)
+    os.remove(rt_out / "records" / (warm.name + ".INVALID"))
+    check("(xv) regress-table still reads a valid warm leg", rt.panel_warm(rt_out) is not None)
+
+    ej_dir = os.path.join(CASES, "extract_judge")
+    shutil.rmtree(ej_dir, ignore_errors=True)
+    os.makedirs(ej_dir)
+    elog = os.path.join(ej_dir, "e.log")
+    line = (b"prompt 80000 tokens = 0 reused + 80000 read in 1000 ms (80.0 tok/s), "
+            b"16 generated in 100 ms (160.0 tok/s)\n")
+    open(elog, "wb").write(line)
+    recj = {"kind": "prefill", "wall_s": 1.0, "elog": elog,
+            "elog_start": 0, "elog_end": len(line)}
+    for name in ("CHAMP-80000.json", "PORT-80000.json"):
+        open(os.path.join(ej_dir, name), "w").write(json.dumps(recj))
+    open(os.path.join(ej_dir, "PORT-80000.json.INVALID"), "w").write("{}")
+    ej = subprocess.run([sys.executable,
+                         os.path.join(ROOT, "bench/ab-v0210/rpcprof/extract_judge.py"), ej_dir],
+                        capture_output=True, text=True)
+    check("(xv) legacy analyzer reports the valid leg, not the invalidated one",
+          "CHAMP-80000" in ej.stdout and "PORT-80000" not in ej.stdout, ej.stdout.strip())
+
     print()
     if FAILED:
         print("PROOF FAILED: %d case(s): %s" % (len(FAILED), ", ".join(FAILED)))
