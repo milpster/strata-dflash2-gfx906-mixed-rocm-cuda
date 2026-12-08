@@ -36,14 +36,14 @@ export STRATA_PROD_HELPER_FILL_MIB=7000
 
 # START gate (hard), evaluated ENGINE-DOWN (once per round, and again before each arm
 # after the previous stop): a tripwire on the start reading, set above the one bad
-# captured start. The only recorded boot-state capture is the 19:03:19 preflight in
-# logs/fire-speed-lent-ab-20261208.out: [free -h] "available 11Gi" (~11,264 MiB), which
-# preceded the day's fastest prefill 417.823 s and its 424.994 s partner; that log
-# carries no gate print. The earlier "11,000 MiB" figure was a rounding of that same
-# 11Gi capture, not a second measurement. The 8,200 / 17,057 / 20,291 MiB figures are
-# NOT ESTABLISHED by any traceable record and are not used as evidence here. This gate
-# runs only in a state the legs never occupy (engine down) and is never applied to a
-# leg's own memory.
+# captured start. logs/fire-speed-lent-ab-20261208.out holds both recorded boot-state
+# captures (no gate print): 19:03:19 "available 11Gi" (~11,264 MiB), before a window
+# ~2.5x slower than the day's fastest prefill (legs 417.823 / 424.994 s against a best
+# of 161.899 s, pristine-20261208/records/cmp-prev-p1-pp80k.json) - which is why the
+# gate sits above that reading and not above a fast one - and 23:45:06 "available 17Gi"
+# (swap 2.5Gi, 0 steam, load 2.36). Nothing is derived from either capture; "11,000 MiB"
+# was a rounding of the same 11Gi capture; 8,200 / 17,057 / 20,291 MiB are NOT
+# ESTABLISHED and unused. This gate runs only engine-down, never on a leg's own memory.
 MEMAVAIL_START_MIN_MIB=13312   # 13 GiB = 13312 MiB
 # Leg memory has NO threshold and NO verdict. min_avail and swap are printed and stored
 # as measured numbers only; nothing compares them and nothing can invalidate a leg.
