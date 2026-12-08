@@ -11,13 +11,14 @@
 #
 # R1: the START gate (MemAvailable >= 13,312 MiB) re-runs at the ENGINE-DOWN moment
 #     before each arm (after the previous stop), not once before the first leg.
-# R2: after each leg its RECORD min_avail is compared to the LEG floor 11,264 MiB.
-#     Default: RECORD AND FLAG - write a `contamination` field (min_avail, swap
-#     occupancy at start/end, the swap delta, pswpin/pswpout delta) and print it; do
-#     NOT abort and do NOT write .INVALID. One switch, LENT_AB_ENFORCE_LEG_INVALID
-#     (default 0), hard-invalidates a min_avail < 11,264 leg (.INVALID + fail); SWAP
-#     has NO hard path ever. 11,264..13,312 is the normal clean band: admitted, unflagged.
-#     The verdict prints each leg's flag and the two pair deltas (leg1-vs-leg2, leg3-vs-leg4).
+# Leg memory is RECORDED, never judged: after each leg the record's own min_avail and
+# max_swap_used_mib are printed, and the swap occupancy at start/end plus the per-leg
+# swap and pswpin/pswpout deltas are stored in the record. No threshold, no comparison,
+# no verdict, and NO path from any memory number to the invalid marker. (Ruling 2026-12-08 dropped
+# the 11,264 flag floor: fast legs 9,575-14,518 and slow legs 10,587-13,276 overlap by
+# 2.7 GiB, so in the pp80k class min_avail does not discriminate rate.)
+# The verdict prints each leg's wall time, both pair deltas (leg1-vs-leg2, leg3-vs-leg4)
+# and the agreement line.
 # R3: DRY_RUN=1 exits non-zero when the box gate would refuse the round, so a scripted
 #     ready-check cannot read "printed the sequence" as "ready". It still touches nothing.
 set -uo pipefail
@@ -36,23 +37,14 @@ export STRATA_PROD_HELPER_FILL_MIB=7000
 # after the previous stop). Derivation (banked): bad round starts read 11,000 MiB
 # (19:03 preflight) and 8,200 MiB (17:3x open); measured pass readings 17,057 and
 # 20,291 MiB. 13,312 excludes both bad starts by >=2.3 GiB and sits 3.7 GiB under the
-# lowest pass. NEVER apply this at leg time: it would refuse 5 of 6 clean arms
-# (spec4 12,829, spec8 13,137, tile32 12,764, tile64 12,818, lent2 12,767).
-MEMAVAIL_MIN_MIB=13312   # 13 GiB = 13312 MiB
-#
-# LEG floor (flag), evaluated from the leg RECORD (engine resident). Derivation (banked):
-# worst clean leg min_avail 12,764 (leaves 1,500 MiB margin); best degraded banked leg
-# 10,799 (margin 465); hunt legs 10,100/10,228. Every banked leg is on the correct side.
-# A leg in 11,264..13,312 is the NORMAL clean band: admitted, unflagged, banked.
-MEMAVAIL_FLAG_MIB=11264  # 11 GiB = 11264 MiB
-#
-# ONE switch, AVAILABLE-MEMORY FLOOR ONLY: 0 = record-and-flag (default, no abort, no
-# marker); 1 = a leg whose record min_avail < MEMAVAIL_FLAG_MIB is hard-invalidated
-# (.INVALID) and the round fails. SWAP has NO hard-invalidation path, ever: no banked
-# pair shows swap occupancy affects rate, and ~1.45 GiB of desktop residue is normal.
-LEG_ENFORCE_INVALID=${LENT_AB_ENFORCE_LEG_INVALID:-0}
+# lowest pass. This gate only ever runs in a state the measured legs never occupy
+# (engine down); it is never applied to a leg's own memory.
+MEMAVAIL_START_MIN_MIB=13312   # 13 GiB = 13312 MiB
+# Leg memory has NO threshold and NO verdict. min_avail and swap are printed and stored
+# as measured numbers only; nothing compares them and nothing can invalidate a leg.
 # Swap is RECORDED, never gated: occupancy at leg start/end + the per-leg delta (plus
-# pswpin/pswpout delta). Occupancy is history; only the delta answers "was this leg swapping".
+# pswpin/pswpout delta). Occupancy max cannot separate 2460 -> 2460 from a +2 GiB climb,
+# so the deltas are what get stored.
 # The four-leg sequence: k2,k1,k2,k1 - same arms, same order, repeated TWICE.
 LEG_LIST="lent2 lent1 lent2 lent1"
 ROOT=/mnt/srcds/Strata
@@ -112,9 +104,9 @@ box_state_gate() {
   ma_mib=$(( ma_kb / 1024 ))
   sw_mib=$(( (sw_total - sw_free) / 1024 ))
   echo "box state: MemAvailable ${ma_mib} MiB ($(( ma_mib / 1024 )) GiB) | swap in use ${sw_mib} MiB of $(( sw_total / 1024 )) MiB"
-  if [ "$ma_mib" -lt "$MEMAVAIL_MIN_MIB" ]; then
-    short_mib=$(( MEMAVAIL_MIN_MIB - ma_mib ))
-    echo "ABORT: box-state gate failed: MemAvailable ${ma_mib} MiB < ${MEMAVAIL_MIN_MIB} MiB required (${short_mib} MiB short) - round must not start"
+  if [ "$ma_mib" -lt "$MEMAVAIL_START_MIN_MIB" ]; then
+    short_mib=$(( MEMAVAIL_START_MIN_MIB - ma_mib ))
+    echo "ABORT: box-state gate: MemAvailable ${ma_mib} MiB < ${MEMAVAIL_START_MIN_MIB} MiB required - round must not start (no leg was run)"
     return 1
   fi
   # Swap is printed (recorded) but NOT gated: occupancy is history, and ~1.45 GiB of
@@ -138,40 +130,41 @@ mem_snapshot() {
   echo "$(( (${st:-0} - ${sf:-0}) / 1024 )) ${psin:-0} ${psout:-0}"
 }
 
-# contamination_note: R2. Read the leg record's measured min_avail, compare it to the
-# LEG floor (MEMAVAIL_FLAG_MIB). ALWAYS record the swap occupancy at leg start/end + the
-# delta and pswpin/pswpout delta into the record's own `contamination` field (never a
-# second marker format, never .INVALID by default). With LEG_ENFORCE_INVALID=1 a leg
-# whose min_avail < MEMAVAIL_FLAG_MIB is hard-invalidated (.INVALID) and the round fails;
-# SWAP has no hard path. The record's measured numbers are never deleted or rewritten.
-contamination_note() {  # contamination_note <arm> <record> <swap_start> <psin_start> <psout_start> [note_log]
+# leg_mem_record: RECORD ONLY. Print the leg record's own min_avail and max_swap with
+# "(recorded, no verdict)", and store the swap occupancy at leg start/end plus the per-leg
+# swap and pswpin/pswpout deltas under `leg_swap`. No threshold, no comparison, no
+# adjective, and no path from any memory number to the invalid marker (ruling 2026-12-08 dropped
+# the memory flag floor: min_avail does not discriminate rate in the pp80k class).
+# The record's measured numbers are never deleted or rewritten.
+leg_mem_record() {  # leg_mem_record <arm> <record> <swap_start> <psin_start> <psout_start> [note_log]
   local arm=$1 rec=$2 sw_start=${3:-0} psin_start=${4:-0} psout_start=${5:-0} note_log=${6:-$LOG}
-  local avail sw_end psin_end psout_end swap_delta psin_delta psout_delta flagged=0 verdict
+  local avail maxswap sw_end psin_end psout_end swap_delta psin_delta psout_delta
   if [ -z "$rec" ] || [ ! -f "$rec" ]; then
-    say "R2 leg $arm: no record to assess (MISSING) - nothing to record"
+    say "leg $arm: no record to annotate (MISSING) - nothing recorded"
     return 0
   fi
-  read -r avail < <("$PY" -c "import json,sys;d=json.load(open(sys.argv[1]));m=d.get('mem') or {};print(m.get('min_avail_mib','NA'))" "$rec" 2>/dev/null) || true
-  if [ -z "${avail:-}" ] || [ "$avail" = "NA" ]; then
-    say "R2 leg $arm: record has no min_avail_mib - not assessable"
+  read -r avail maxswap < <("$PY" -c "
+import json, sys
+d = json.load(open(sys.argv[1])); m = d.get('mem') or {}
+print(m.get('min_avail_mib', 'NA'), m.get('max_swap_used_mib', 'NA'))
+" "$rec" 2>/dev/null) || true
+  if [ -z "${avail:-}" ] || [ "$avail" = "NA" ] || [ "${maxswap:-}" = "NA" ]; then
+    say "leg $arm: record has no measured mem (min_avail/max_swap) - nothing recorded"
     return 0
   fi
   read -r sw_end psin_end psout_end < <(mem_snapshot)
   swap_delta=$(( sw_end - sw_start ))
   psin_delta=$(( psin_end - psin_start ))
   psout_delta=$(( psout_end - psout_start ))
-  if [ "$avail" -lt "$MEMAVAIL_FLAG_MIB" ]; then
-    flagged=1; verdict="FLAGGED (min_avail < ${MEMAVAIL_FLAG_MIB})"
-  else
-    verdict="clean (min_avail >= ${MEMAVAIL_FLAG_MIB})"
-  fi
-  local note="R2 leg $arm: min_avail ${avail} MiB | swap start ${sw_start} end ${sw_end} delta ${swap_delta} MiB | pswpin d${psin_delta} pswpout d${psout_delta} -> ${verdict}"
-  say "$note"
-  printf '%s\n' "[$(date +%H:%M:%S)] CONTAMINATION NOTE: $note" >> "$note_log" 2>/dev/null || true
-  "$PY" - "$rec" "$avail" "$MEMAVAIL_FLAG_MIB" "$flagged" "$sw_start" "$sw_end" "$swap_delta" "$psin_delta" "$psout_delta" <<'PY'
+  local memline="mem: min_avail ${avail} MiB | max_swap ${maxswap} MiB (recorded, no verdict)"
+  local swapline="swap: start ${sw_start} end ${sw_end} delta ${swap_delta} MiB | pswpin d${psin_delta} pswpout d${psout_delta} (recorded, no threshold)"
+  say "$memline"
+  say "$swapline"
+  printf '%s\n%s\n' "[$(date +%H:%M:%S)] $memline" "[$(date +%H:%M:%S)] $swapline" >> "$note_log" 2>/dev/null || true
+  "$PY" - "$rec" "$sw_start" "$sw_end" "$swap_delta" "$psin_delta" "$psout_delta" <<'PY'
 import json, sys
 p = sys.argv[1]
-avail, floorv, flagged, sws, swe, swd, psin, psout = sys.argv[2:10]
+sws, swe, swd, psin, psout = sys.argv[2:7]
 def mi(v):
     try: return int(v)
     except Exception: return None
@@ -179,41 +172,22 @@ try:
     d = json.load(open(p))
 except Exception:
     d = {}
-d["contamination"] = {
-    "min_avail_mib": mi(avail),
-    "memavail_flag_mib": mi(floorv),
-    "flagged": flagged == "1",
-    "swap_at_start_mib": mi(sws),
-    "swap_at_end_mib": mi(swe),
-    "swap_delta_mib": mi(swd),
+d["leg_swap"] = {
+    "at_start_mib": mi(sws),
+    "at_end_mib": mi(swe),
+    "delta_mib": mi(swd),
     "pswpin_delta": mi(psin),
     "pswpout_delta": mi(psout),
 }
 json.dump(d, open(p, "w"), indent=1)
 PY
-  if [ "$flagged" = "1" ] && [ "$LEG_ENFORCE_INVALID" = "1" ]; then
-    "$PY" - "$rec" <<'PYEOF'
-import json, sys
-sys.path.insert(0, '/mnt/srcds/Strata/bench/fault-va')
-from speed_window_leg_gate import write_invalid
-p = sys.argv[1]
-try:
-    d = json.load(open(p))
-except Exception:
-    d = {}
-n = len(d.get('requests')) if isinstance(d.get('requests'), list) else 0
-write_invalid(p, d, 'leg-min-avail-floor', 'INVALID', n, 0, '<leg-record mem>', 0, 0)
-print('marked INVALID:', p + '.INVALID')
-PYEOF
-    say "R2 leg $arm: ENFORCE ON (avail floor) - marked INVALID, round fails"
-    return 1
-  fi
   return 0
 }
 
-# round_verdict: print each leg's flag and the TWO leg-pair deltas (leg1-vs-leg2 and
-# leg3-vs-leg4), so drift confounded with the k2,k1,k2,k1 order shows as the two deltas
-# disagreeing. Metric is the measured wall_s (lower = faster); delta = k1(b) - k2(a).
+# round_verdict: print each leg's wall time and its recorded memory numbers (no verdict),
+# then the TWO leg-pair deltas (leg1-vs-leg2 and leg3-vs-leg4), so drift confounded with
+# the k2,k1,k2,k1 order shows as the two deltas disagreeing. Metric is the measured wall_s
+# (lower = faster); delta = k1(b) - k2(a).
 round_verdict() {  # round_verdict <rec1> <rec2> <rec3> <rec4> [log]
   local r1=$1 r2=$2 r3=$3 r4=$4
   say "===== ROUND VERDICT (k2,k1,k2,k1; pairs split) ====="
@@ -224,11 +198,12 @@ def load(p):
     except Exception: return {}
 rows = []
 for i, p in enumerate(sys.argv[1:5], 1):
-    d = load(p); c = d.get("contamination") or {}
+    d = load(p); m = d.get("mem") or {}; sw = d.get("leg_swap") or {}
     rows.append((i, d.get("arm", "?"), d.get("wall_s"),
-                 c.get("min_avail_mib"), c.get("swap_delta_mib"), bool(c.get("flagged"))))
-for i, arm, w, av, sd, flag in rows:
-    print("  leg%d %-6s wall_s=%s min_avail=%s swap_delta=%s flagged=%s" % (i, arm, w, av, sd, flag))
+                 m.get("min_avail_mib"), m.get("max_swap_used_mib"), sw.get("delta_mib")))
+for i, arm, w, av, mx, sd in rows:
+    print("  leg%d %-6s wall_s=%s  mem: min_avail %s MiB | max_swap %s MiB | swap_delta %s MiB (recorded, no verdict)"
+          % (i, arm, w, av, mx, sd))
 def pair(name, a, b):
     if a[2] is None or b[2] is None:
         print("  %s: insufficient data" % name); return None
@@ -285,7 +260,7 @@ for arm in $LEG_LIST; do
   LEG=$(( LEG + 1 ))
   say "===== ARM $arm (leg $LEG) ====="
   # R1: START gate (MemAvailable >= 13,312) at the ENGINE-DOWN moment before each arm
-  # (the previous arm's engine is already stopped). Never the leg-time floor here.
+  # (the previous arm's engine is already stopped). This gate never sees a leg's memory.
   if ! box_state_gate; then
     say "ABORT: box degraded before leg $LEG ($arm) - round stopped, no leg banked"
     exit 1
@@ -295,12 +270,8 @@ for arm in $LEG_LIST; do
   if step "$arm" prep && step "$arm" boot && step "$arm" leg && step "$arm" stop && step "$arm" verdict; then
     say "===== ARM $arm OK (leg $LEG) ====="
     LEG_REC[$LEG]=$(newest_rec "$arm")
-    # R2: record the leg's measured memory + swap delta; flag min_avail < 11,264.
-    if ! contamination_note "$arm" "${LEG_REC[$LEG]}" "$sw_start" "$psin_start" "$psout_start" "$LOG"; then
-      say "===== ARM $arm FLAGGED + ENFORCE ON (leg $LEG) - round failed ====="
-      restore_prod
-      exit 1
-    fi
+    # Record the leg's measured memory + swap deltas. No verdict, no pass/fail here.
+    leg_mem_record "$arm" "${LEG_REC[$LEG]}" "$sw_start" "$psin_start" "$psout_start" "$LOG"
     continue
   fi
   say "===== ARM $arm FAILED - retry once from prep (cold re-fire, leg $LEG) ====="
@@ -309,11 +280,7 @@ for arm in $LEG_LIST; do
   if step "$arm" prep && step "$arm" boot && step "$arm" leg && step "$arm" stop && step "$arm" verdict; then
     say "===== ARM $arm OK on retry (leg $LEG) ====="
     LEG_REC[$LEG]=$(newest_rec "$arm")
-    if ! contamination_note "$arm" "${LEG_REC[$LEG]}" "$sw_start" "$psin_start" "$psout_start" "$LOG"; then
-      say "===== ARM $arm FLAGGED + ENFORCE ON on retry (leg $LEG) - round failed ====="
-      restore_prod
-      exit 1
-    fi
+    leg_mem_record "$arm" "${LEG_REC[$LEG]}" "$sw_start" "$psin_start" "$psout_start" "$LOG"
     continue
   fi
   say "===== ARM $arm FAILED TWICE - aborting window (leg $LEG) ====="
