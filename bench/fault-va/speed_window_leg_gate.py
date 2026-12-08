@@ -106,26 +106,48 @@ def main() -> int:
     except (OSError, json.JSONDecodeError) as e:
         print(f"LEG GATE: cannot read record {a.record}: {e} (cannot be banked)", flush=True)
         return 4
-    expected = len(rec.get("requests") or [])
     name = f"{rec.get('arm', '?')}/{rec.get('leg', '?')}"
 
-    if expected <= 0:
-        inv = write_invalid(a.record, rec, "no-requests", "INVALID", expected, 0,
+    def schema_invalid(reason: str, detail: str) -> int:
+        inv = write_invalid(a.record, rec, reason, "INVALID", 0, 0,
                             a.blog, a.bs, a.be if a.be is not None else a.bs)
-        print(f"LEG GATE {name}: record carries 0 requests - nothing to grade. Leg INVALID "
-              f"({os.path.basename(inv)}); not banked.", flush=True)
+        print(f"LEG GATE {name}: {detail} Leg INVALID ({os.path.basename(inv)}); "
+              f"not banked.", flush=True)
         return 6
+
+    # R4: the record schema is validated, not coerced. 'requests' must be a non-empty
+    # list of request objects (ab9_driver always writes dicts). A string, dict, int or
+    # any other type is INVALID - do NOT widen accepted input (a string/dict of the
+    # matching length used to read as CLEAN, an int traced back with rc 1).
+    reqs = rec.get("requests")
+    if reqs is None:
+        return schema_invalid("no-requests", "record carries no 'requests' field.")
+    if not isinstance(reqs, list):
+        return schema_invalid("malformed-requests",
+                              f"record 'requests' is {type(reqs).__name__}, not a list.")
+    if not reqs:
+        return schema_invalid("no-requests", "record carries 0 requests - nothing to grade.")
+    if not all(isinstance(r, dict) for r in reqs):
+        return schema_invalid("malformed-requests",
+                              "record 'requests' is not a list of request objects.")
+    expected = len(reqs)
+
+    def unreadable(e: OSError) -> int:
+        # R1: every read/stat failure of the boot log is caught here and becomes the
+        # defined unreadable code (5) WITH a .INVALID sibling - never a traceback that
+        # leaves the record unmarked for a later reader.
+        inv = write_invalid(a.record, rec, "unreadable-blog", "INVALID", expected, 0,
+                            a.blog, a.bs, a.bs)
+        print(f"LEG GATE {name}: cannot read boot log {a.blog}: {e} -> Leg INVALID "
+              f"({os.path.basename(inv)}); not banked.", flush=True)
+        return 5
 
     # A leg slice is only evidence when the boot log can be read and the slice is not
     # shorter than the bytes the boot actually appended. Unreadable -> INVALID, not pass.
     try:
         size = os.path.getsize(a.blog)
     except OSError as e:
-        inv = write_invalid(a.record, rec, "unreadable-blog", "INVALID", expected, 0,
-                            a.blog, a.bs, a.bs)
-        print(f"LEG GATE {name}: cannot read boot log {a.blog}: {e} -> Leg INVALID "
-              f"({os.path.basename(inv)}); not banked.", flush=True)
-        return 5
+        return unreadable(e)
 
     if a.be is None:
         # Deterministic flush: poll the appended region until the expected number of
@@ -133,9 +155,13 @@ def main() -> int:
         deadline = time.monotonic() + max(a.wait_seconds, 0.0)
         be = size
         while True:
-            if os.path.getsize(a.blog) >= a.bs:
-                be = os.path.getsize(a.blog)
-            done = count_done(a.blog, a.bs, be)
+            try:
+                cur = os.path.getsize(a.blog)
+                if cur >= a.bs:
+                    be = cur
+                done = count_done(a.blog, a.bs, be)
+            except OSError as e:
+                return unreadable(e)
             if done >= expected:
                 break
             if time.monotonic() >= deadline:
@@ -149,7 +175,10 @@ def main() -> int:
     # In poll mode the slice is whatever grew, so refresh the size the slice is checked
     # against (a growing log must not read as truncated against a stale size).
     if a.be is None:
-        size = os.path.getsize(a.blog)
+        try:
+            size = os.path.getsize(a.blog)
+        except OSError as e:
+            return unreadable(e)
     if be > size:
         inv = write_invalid(a.record, rec, "truncated-slice", "INVALID", expected, 0,
                             a.blog, a.bs, be)
@@ -163,7 +192,10 @@ def main() -> int:
               f"Leg INVALID ({os.path.basename(inv)}); not banked.", flush=True)
         return 6
 
-    done = count_done(a.blog, a.bs, be)
+    try:
+        done = count_done(a.blog, a.bs, be)
+    except OSError as e:
+        return unreadable(e)
     rng = f"{a.bs}..{be}"
     if done > expected:
         inv = write_invalid(a.record, rec, "foreign-traffic", "FOREIGN-TRAFFIC", expected,
