@@ -54,10 +54,15 @@ RECROOT=bench/fault-va/out/speed-window-20261208/records
 
 say() { echo "[$(date +%H:%M:%S)] $*"; }
 
-step() {  # step <arm> <prep|boot|leg|stop|verdict> - runner output appended to the window log
-  local arm=$1 cmd=$2 rc
+step() {  # step <arm> <prep|boot|leg|stop|verdict> [run_id] - runner output appended to the window log
+  local arm=$1 cmd=$2 rid=${3:-} rc
   say "--- runner $cmd $arm ---"
-  bash "$RUNNER" "$cmd" "$arm" 2>&1 | tee -a "$LOG"
+  if [ -n "$rid" ]; then
+    # the driver pins the leg's RUN_ID so the record path is known exactly afterwards
+    RUN_ID="$rid" bash "$RUNNER" "$cmd" "$arm" 2>&1 | tee -a "$LOG"
+  else
+    bash "$RUNNER" "$cmd" "$arm" 2>&1 | tee -a "$LOG"
+  fi
   rc=${PIPESTATUS[0]}
   say "--- runner $cmd $arm rc=$rc ---"
   return $rc
@@ -103,7 +108,7 @@ box_state_gate() {
   fi
   ma_mib=$(( ma_kb / 1024 ))
   sw_mib=$(( (sw_total - sw_free) / 1024 ))
-  echo "box state: MemAvailable ${ma_mib} MiB ($(( ma_mib / 1024 )) GiB) | swap in use ${sw_mib} MiB of $(( sw_total / 1024 )) MiB"
+  echo "box state [source ${mi}]: MemAvailable ${ma_mib} MiB ($(( ma_mib / 1024 )) GiB) | swap in use ${sw_mib} MiB of $(( sw_total / 1024 )) MiB"
   if [ "$ma_mib" -lt "$MEMAVAIL_START_MIN_MIB" ]; then
     short_mib=$(( MEMAVAIL_START_MIN_MIB - ma_mib ))
     echo "ABORT: box-state gate: MemAvailable ${ma_mib} MiB < ${MEMAVAIL_START_MIN_MIB} MiB required - round must not start (no leg was run)"
@@ -115,10 +120,14 @@ box_state_gate() {
   return 0
 }
 
-# --- C2. R2 post-leg memory note + the one switch --------------------------------
-# newest_rec: the measured record the just-finished leg wrote, under records/<RUN_ID>/.
-newest_rec() {  # newest_rec <arm> -> path of the newest speed-<arm>-pp80k.json, or empty
-  ls -t "$RECROOT"/*/"speed-$1-pp80k.json" 2>/dev/null | head -1
+# --- C2. post-leg memory record (numbers only, no verdict) ----------------------
+# leg_record: this leg attempt's own record. The driver pins the runner's RUN_ID per
+# attempt, so the path is exact and an older run's record can never be picked up
+# (audit 2026-12-08: a cross-run glob silently credited leg 1's record to leg 3).
+leg_record() {  # leg_record <arm> <run_id> -> that attempt's speed-<arm>-pp80k.json, or empty
+  local arm=$1 rid=$2
+  [ -n "$rid" ] || return 0
+  [ -f "$RECROOT/$rid/speed-$arm-pp80k.json" ] && echo "$RECROOT/$rid/speed-$arm-pp80k.json"
 }
 
 # mem_snapshot: "<swap_mib> <pswpin> <pswpout>". Swap occupancy from the (seamable)
@@ -135,7 +144,8 @@ mem_snapshot() {
 # swap and pswpin/pswpout deltas under `leg_swap`. No threshold, no comparison, no
 # adjective, and no path from any memory number to the invalid marker (ruling 2026-12-08 dropped
 # the memory flag floor: min_avail does not discriminate rate in the pp80k class).
-# The record's measured numbers are never deleted or rewritten.
+# Only this leg's own record gains the `leg_swap` annotation; its measured numbers are
+# never deleted or rewritten.
 leg_mem_record() {  # leg_mem_record <arm> <record> <swap_start> <psin_start> <psout_start> [note_log]
   local arm=$1 rec=$2 sw_start=${3:-0} psin_start=${4:-0} psout_start=${5:-0} note_log=${6:-$LOG}
   local avail maxswap sw_end psin_end psout_end swap_delta psin_delta psout_delta
@@ -156,7 +166,7 @@ print(m.get('min_avail_mib', 'NA'), m.get('max_swap_used_mib', 'NA'))
   swap_delta=$(( sw_end - sw_start ))
   psin_delta=$(( psin_end - psin_start ))
   psout_delta=$(( psout_end - psout_start ))
-  local memline="mem: min_avail ${avail} MiB | max_swap ${maxswap} MiB (recorded, no verdict)"
+  local memline="mem: min_avail ${avail} MiB | max_swap ${maxswap} MiB (recorded, no verdict) | record ${rec}"
   local swapline="swap: start ${sw_start} end ${sw_end} delta ${swap_delta} MiB | pswpin d${psin_delta} pswpout d${psout_delta} (recorded, no threshold)"
   say "$memline"
   say "$swapline"
@@ -200,10 +210,10 @@ rows = []
 for i, p in enumerate(sys.argv[1:5], 1):
     d = load(p); m = d.get("mem") or {}; sw = d.get("leg_swap") or {}
     rows.append((i, d.get("arm", "?"), d.get("wall_s"),
-                 m.get("min_avail_mib"), m.get("max_swap_used_mib"), sw.get("delta_mib")))
-for i, arm, w, av, mx, sd in rows:
-    print("  leg%d %-6s wall_s=%s  mem: min_avail %s MiB | max_swap %s MiB | swap_delta %s MiB (recorded, no verdict)"
-          % (i, arm, w, av, mx, sd))
+                 m.get("min_avail_mib"), m.get("max_swap_used_mib"), sw.get("delta_mib"), p))
+for i, arm, w, av, mx, sd, p in rows:
+    print("  leg%d %-6s wall_s=%s  mem: min_avail %s MiB | max_swap %s MiB | swap_delta %s MiB (recorded, no verdict) | record %s"
+          % (i, arm, w, av, mx, sd, p))
 def pair(name, a, b):
     if a[2] is None or b[2] is None:
         print("  %s: insufficient data" % name); return None
@@ -238,7 +248,7 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
     i=$(( i + 1 ))
     # would-be only: the runner mints its own RUN_ID=$(date +%Y%m%dT%H%M%S)-$$ fresh per leg
     # invocation; the driver never sets RUN_ID, so these four are preview-distinct by design.
-    echo "  leg $i: arm $arm -> would-be RUN_ID $(date +%Y%m%dT%H%M%S)-${i} (runner mints date+PID per invocation)"
+    echo "  leg $i: arm $arm -> would-be RUN_ID $(date +%Y%m%dT%H%M%S)-$$-leg${i}-a1 (driver pins it; runner honours RUN_ID)"
   done
   echo "--- end of dry run ---"
   # R3: a dry run must not report success when the gate would refuse the round.
@@ -267,19 +277,24 @@ for arm in $LEG_LIST; do
   fi
   # swap snapshot at leg start (engine down) for the per-leg delta
   read -r sw_start psin_start psout_start < <(mem_snapshot)
-  if step "$arm" prep && step "$arm" boot && step "$arm" leg && step "$arm" stop && step "$arm" verdict; then
+  LEG_RID="$(date +%Y%m%dT%H%M%S)-$$-leg${LEG}-a1"
+  if step "$arm" prep && step "$arm" boot && step "$arm" leg "$LEG_RID" && step "$arm" stop && step "$arm" verdict; then
     say "===== ARM $arm OK (leg $LEG) ====="
-    LEG_REC[$LEG]=$(newest_rec "$arm")
+    LEG_REC[$LEG]=$(leg_record "$arm" "$LEG_RID")
     # Record the leg's measured memory + swap deltas. No verdict, no pass/fail here.
     leg_mem_record "$arm" "${LEG_REC[$LEG]}" "$sw_start" "$psin_start" "$psout_start" "$LOG"
     continue
   fi
   say "===== ARM $arm FAILED - retry once from prep (cold re-fire, leg $LEG) ====="
   step "$arm" stop || true
+  # R1 at the retry re-boot: a failed arm is exactly when the box may have degraded.
+  # Same gate, same wording, same exit code as the round-start and per-arm sites.
+  box_state_gate || exit $?
   read -r sw_start psin_start psout_start < <(mem_snapshot)
-  if step "$arm" prep && step "$arm" boot && step "$arm" leg && step "$arm" stop && step "$arm" verdict; then
+  LEG_RID="$(date +%Y%m%dT%H%M%S)-$$-leg${LEG}-a2"
+  if step "$arm" prep && step "$arm" boot && step "$arm" leg "$LEG_RID" && step "$arm" stop && step "$arm" verdict; then
     say "===== ARM $arm OK on retry (leg $LEG) ====="
-    LEG_REC[$LEG]=$(newest_rec "$arm")
+    LEG_REC[$LEG]=$(leg_record "$arm" "$LEG_RID")
     leg_mem_record "$arm" "${LEG_REC[$LEG]}" "$sw_start" "$psin_start" "$psout_start" "$LOG"
     continue
   fi

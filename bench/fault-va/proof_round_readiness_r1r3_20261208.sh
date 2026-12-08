@@ -63,7 +63,7 @@ if bash -n "$DRIVER" && bash -n "$0"; then pass "bash -n driver + harness"; else
 out=$( ( export LENT_AB_MEMINFO="$FIX/meminfo_clean"; . "$DRIVER"; leg_mem_record speed-lent2 "$FIX/rec_11000.json" 0 0 0 "$FIX/note_11000.log" ) 2>&1 ); rc=$?
 bad=$(echo "$out" | grep -Ec 'SUSPECT|DEGRADED|CONTAMINATED|FLAG|BAD' || true)
 haskey=$("$PY" -c "import json;d=json.load(open('$FIX/rec_11000.json'));print('flagged' in (d.get('contamination') or {}) or 'flagged' in d)" 2>/dev/null)
-ck "11,000 leg: no marker, no flag, rc0, neutral print" "$([ "$rc" -eq 0 ] && [ ! -e "$FIX/rec_11000.json.INVALID" ] && [ "$bad" = 0 ] && [ "$haskey" = "False" ] && echo "$out" | grep -q 'mem: min_avail 11000 MiB | max_swap 2012 MiB (recorded, no verdict)' && echo 1 || echo 0)" "rc=$rc badwords=$bad flaggedkey=$haskey :: $(echo "$out" | head -1)"
+ck "11,000 leg: no marker, no flag, rc0, neutral print" "$([ "$rc" -eq 0 ] && [ ! -e "$FIX/rec_11000.json.INVALID" ] && [ "$bad" = 0 ] && [ "$haskey" = "False" ] && echo "$out" | grep -q "mem: min_avail 11000 MiB | max_swap 2012 MiB (recorded, no verdict) | record $FIX/rec_11000.json" && echo 1 || echo 0)" "rc=$rc badwords=$bad flaggedkey=$haskey :: $(echo "$out" | head -1)"
 
 # 2. a leg at 12,900 still banks clean, rc 0
 out=$( ( export LENT_AB_MEMINFO="$FIX/meminfo_clean"; . "$DRIVER"; leg_mem_record speed-lent2 "$FIX/rec_12900.json" 0 0 0 "$FIX/note_12900.log" ) 2>&1 ); rc=$?
@@ -79,20 +79,44 @@ out=$(LENT_AB_MEMINFO="$FIX/meminfo_low" DRY_RUN=1 bash "$DRIVER" 2>&1); rc=$?
 ck "DRY_RUN fixture under 13,312 -> non-zero + NOT READY" "$([ "$rc" -ne 0 ] && echo "$out" | grep -q 'NOT READY' && echo 1 || echo 0)" "rc=$rc :: $(echo "$out" | grep -E 'ABORT|NOT READY' | tr '\n' ' ')"
 
 # 5. real DRY_RUN today exits zero with READY (today's box passes the start gate)
-out=$(DRY_RUN=1 bash "$DRIVER" 2>&1); rc=$?
-ck "real DRY_RUN today -> zero + READY" "$([ "$rc" -eq 0 ] && echo "$out" | grep -q 'would admit the round - READY' && echo 1 || echo 0)" "rc=$rc :: $(echo "$out" | grep -E 'box state:|READY' | tr '\n' ' ')"
+out=$(env -u LENT_AB_MEMINFO DRY_RUN=1 bash "$DRIVER" 2>&1); rc=$?
+avail=$(echo "$out" | sed -n 's/^box state \[source \/proc\/meminfo\]: MemAvailable \([0-9]*\) MiB.*/\1/p' | head -1)
+if [ "${avail:-0}" -ge 13312 ]; then want=1; else want=0; fi
+got=$([ "$rc" -eq 0 ] && echo 1 || echo 0)
+ck "real DRY_RUN: /proc/meminfo (stale export cleared), verdict matches the real reading" "$(echo "$out" | grep -q 'box state \[source /proc/meminfo\]' && [ "$got" = "$want" ] && echo 1 || echo 0)" "rc=$rc avail=${avail:-?} MiB :: $(echo "$out" | grep -E 'box state|READY' | tr '\n' ' ')"
 
 # 6. verdict prints both pair deltas, the agreement line, and neutral memory numbers
 out=$( ( . "$DRIVER"; round_verdict "$FIX/rec_v1.json" "$FIX/rec_v2.json" "$FIX/rec_v3.json" "$FIX/rec_v4.json" "$FIX/note_verdict.log" ) 2>&1 ); rc=$?
-ck "verdict: pair A, pair B, agreement, neutral mem line" "$( echo "$out" | grep -q 'pair A (leg1 k2 vs leg2 k1)' && echo "$out" | grep -q 'pair B (leg3 k2 vs leg4 k1)' && echo "$out" | grep -q 'pair agreement: AGREE' && echo "$out" | grep -q '(recorded, no verdict)' && echo "$out" | grep -q 'swap_delta 512 MiB' && echo 1 || echo 0)" "$(echo "$out" | tr '\n' '|')"
+ck "verdict: pair A, pair B, agreement, neutral mem line" "$( echo "$out" | grep -q 'pair A (leg1 k2 vs leg2 k1)' && echo "$out" | grep -q 'pair B (leg3 k2 vs leg4 k1)' && echo "$out" | grep -q 'pair agreement: AGREE' && echo "$out" | grep -q '(recorded, no verdict)' && echo "$out" | grep -q 'swap_delta 512 MiB' && echo "$out" | grep -q '| record ' && echo 1 || echo 0)" "$(echo "$out" | tr '\n' '|')"
 
 # 7. grep proof: the deleted names are gone and no memory value can write a marker
 t_flag="MEMAVAIL_""FLAG_MIB"
 t_sw="LEG_ENFORCE_""INVALID"
-inv="."">INVALID"
 hits=$(grep -n "$t_flag\|$t_sw" "$DRIVER" "$0" 2>/dev/null | wc -l)
-winv=$(grep -n "$inv\|write_""invalid" "$DRIVER" 2>/dev/null | wc -l)
+winv=$(grep -nE '\.INVALID|write_invalid' "$DRIVER" 2>/dev/null | wc -l)
 ck "grep: deleted names absent from driver+harness; no .INVALID write path" "$([ "$hits" -eq 0 ] && [ "$winv" -eq 0 ] && echo 1 || echo 0)" "name_hits=$hits invalid_write_hits=$winv"
+
+# 8. the leg record is pinned to the driver-chosen RUN_ID; an older run is never picked
+mkdir -p "$FIX/records/20260101T000000-1-leg9-a1" "$FIX/records/older-run"
+cp "$FIX/rec_12900.json" "$FIX/records/20260101T000000-1-leg9-a1/speed-lent2-pp80k.json"
+cp "$FIX/rec_11000.json" "$FIX/records/older-run/speed-lent2-pp80k.json"
+pinned=$( ( . "$DRIVER"; RECROOT="$FIX/records"; leg_record lent2 20260101T000000-1-leg9-a1 ) 2>/dev/null )
+none=$( ( . "$DRIVER"; RECROOT="$FIX/records"; leg_record lent2 20260101T000000-1-leg9-a9 ) 2>/dev/null )
+ck "leg record pinned to RUN_ID; older run never substituted" "$([ "$pinned" = "$FIX/records/20260101T000000-1-leg9-a1/speed-lent2-pp80k.json" ] && [ -z "$none" ] && echo 1 || echo 0)" "pinned=$pinned none='$none'"
+
+# 9. the retry re-boot is gated: same gate call, after the failed stop, before prep
+adj=$("$PY" - "$DRIVER" <<'PY'
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+i = next(i for i, l in enumerate(lines) if 'retry once from prep' in l)
+j = next(j for j in range(i, len(lines)) if 'step "$arm" prep' in lines[j])
+seg = lines[i:j]
+gate = [k for k, l in enumerate(seg) if l.strip() == 'box_state_gate || exit $?']
+stop = [k for k, l in enumerate(seg) if 'step "$arm" stop || true' in l]
+print("ok=%s stop_at=%s gate_at=%s lines=%s" % (bool(gate and stop and stop[0] < gate[0]), stop, gate, j - i))
+PY
+)
+ck "retry re-boot is gated with the same call, after stop, before prep" "$(echo "$adj" | grep -q '^ok=True' && echo 1 || echo 0)" "$adj"
 
 echo
 if [ "${#FAILED[@]}" -ne 0 ]; then echo "PROOF FAILED:"; printf '  - %s\n' "${FAILED[@]}"; echo "PROOF_RC=1"; exit 1; fi
