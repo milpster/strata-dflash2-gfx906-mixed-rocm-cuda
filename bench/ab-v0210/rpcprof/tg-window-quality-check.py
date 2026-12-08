@@ -8,9 +8,14 @@
 #            line, or a sha mismatch).
 # usage: tg-window-quality-check.py <window-dir>
 import json, pathlib, sys
+# R3: skip legs the gate invalidated (sibling .INVALID); reuse the existing selector.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "fault-va"))
+from leg_records import is_invalidated  # noqa: E402
 W = pathlib.Path(sys.argv[1])
 legs = {}
 for p in sorted(W.glob("*.json")):
+    if is_invalidated(str(p)):
+        continue
     try:
         d = json.loads(p.read_text())
     except Exception:

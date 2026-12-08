@@ -34,6 +34,9 @@ import re
 import statistics
 import subprocess
 import sys
+# R3: skip legs the gate invalidated (sibling .INVALID); reuse the existing selector.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "fault-va"))
+from leg_records import is_invalidated  # noqa: E402
 
 JUDGE = re.compile(r"prompt (\d+) tokens = (\d+) reused \+ (\d+) read in ([\d.]+) ms \(([\d.]+) tok/s\)")
 CLAIM = re.compile(r"rpcprofile: claim layer=(\d+) rows=(\d+) sel=(\d+) d2h_us=(\d+) begin_us=(\d+) "
@@ -91,6 +94,8 @@ def git(*args: str) -> str:
 def collect(dirpath: pathlib.Path) -> dict:
     legs = []
     for f in sorted(dirpath.glob("*.json")):
+        if is_invalidated(str(f)):
+            continue
         rec = json.loads(f.read_text())
         if rec.get("kind") == "warm":
             warm = rec | {"elog_slice": read_slice(rec["elog"], rec["elog_start"], rec["elog_end"]),

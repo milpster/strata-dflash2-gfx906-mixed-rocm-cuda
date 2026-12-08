@@ -14,6 +14,11 @@ import re
 import sys
 from pathlib import Path
 
+# R3: an invalidated leg (sibling .INVALID written by speed_window_leg_gate.py) must not be
+# reported as evidence; reuse the existing selector instead of re-implementing the check.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "fault-va"))
+from leg_records import is_invalidated  # noqa: E402
+
 LOGS = Path("/mnt/srcds/Strata/logs")
 OUT = Path("/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out")
 
@@ -46,6 +51,8 @@ def panel_warm(out_dir: Path):
     """Best-effort: newest warm-leg record json in an out dir."""
     best = None
     for rec in sorted(out_dir.rglob("*warm*.json"), key=lambda p: p.stat().st_mtime):
+        if is_invalidated(str(rec)):
+            continue
         try:
             d = json.loads(rec.read_text())
         except Exception:
@@ -76,6 +83,8 @@ def main():
         if not out_dir.is_dir():
             continue
         for rec in sorted(out_dir.rglob("*warm*.json"), key=lambda p: p.stat().st_mtime):
+            if is_invalidated(str(rec)):
+                continue
             try:
                 d = json.loads(rec.read_text())
             except Exception:

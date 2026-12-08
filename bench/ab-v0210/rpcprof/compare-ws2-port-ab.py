@@ -9,6 +9,9 @@
 #   default WINDOW_DIR = bench/ab-v0210/rpcprof/out/ws2-port-ab (the run-ws2-port-ab-window.sh dir)
 #   the WS0 window also parses (CHAMP-A/CHAMP-B, identical arms) - the parse test path.
 import json, re, pathlib, sys
+# R3: skip legs the gate invalidated (sibling .INVALID); reuse the existing selector.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "fault-va"))
+from leg_records import is_invalidated  # noqa: E402
 
 RPC = pathlib.Path("/mnt/srcds/Strata/bench/ab-v0210/rpcprof")
 W = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else RPC / "out/ws2-port-ab"
@@ -24,6 +27,8 @@ acc_re = re.compile(r"drafts accepted (\d+) of (\d+)")
 
 legs = []
 for p in sorted(W.glob("*.json")):
+    if is_invalidated(str(p)):
+        continue
     try:
         d = json.loads(p.read_text())
     except Exception:
