@@ -63,6 +63,13 @@
 #       block (box state / attribution / ctest progress).
 #   The EXIT/INT/TERM trap restores prod on every un-flagged exit path.
 #
+#   RUN_A1=0 (PHASE-B re-fire): the A1 clean leg is ALREADY BANKED in
+#   bench/fault-va/out/gpu-stage-profile-20261208/a1-clean from the 15:03
+#   window. Then the A1 boot/leg/class gate are skipped, P0b stop+settle still
+#   runs, A2 is the first boot, and the analyzer reads the banked A1 record +
+#   engine log and labels that table "A1 TABLE FROM BANKED 15:03 WINDOW".
+#   Everything else (ctest phase, restore, verdict) is unchanged.
+#
 # WHERE STRATA_VERIFY_PROFILE COMES FROM (read from the code, round 1):
 #   - verify.cpp:1147  prof_on_ = std::getenv("STRATA_VERIFY_PROFILE") != nullptr
 #   - serve/server.py:4751  child_env(): env = dict(os.environ), then cfg["env"]
@@ -71,6 +78,12 @@
 #   - the launcher's for-loop (line 112) forwards the variable to the HELPER;
 #     the engine inherits it through server.py. Hence the per-leg /proc environ
 #     proof below is the authority, not the shell export.
+#   - AUTHORITATIVE carrier for these window legs = the config JSON env block:
+#     the server overlays cfg["env"] as str(v) onto dict(os.environ)
+#     (run/port0218-server/serve/server.py:4760-4761), so prep_config writes
+#     env["STRATA_VERIFY_PROFILE"]="1" for A2 and pops it for A1. The launcher's
+#     scrub loop (:94) never touches the key; the shell export is kept only as
+#     documentation of intent.
 #   - engine stderr (where profile lines print) is the config "log"
 #     (serve/server.py:1441 `stderr=self.log`; StrataEngine log=cfg["log"]),
 #     which is why each leg gets its own window config with the log redirected
@@ -116,6 +129,11 @@ W=$ROOT/bench/fault-va/speed_compare_20261209.sh
 RPC=$ROOT/bench/ab-v0210/rpcprof
 PY=$ROOT/.venv/bin/python
 OUT=$ROOT/bench/fault-va/out/gpu-stage-profile-20261208
+# PHASE-B re-fire switch: RUN_A1=0 skips the A1 clean boot (its evidence is
+# banked in $OUT/a1-clean from the 15:03 window) and makes A2 the first boot;
+# every other phase, including the analyzer, is unchanged. RUN_A1=1 behaves
+# exactly as before this switch existed (default).
+RUN_A1=${RUN_A1:-1}
 A1=$OUT/a1-clean
 A2=$OUT/a2-profile
 CTEST_OUT=$OUT/ctest
@@ -253,40 +271,65 @@ settle() {
   say "SETTLE[$tag]: swap used now $(awk '/^SwapTotal:/{t=$2} /^SwapFree:/{f=$2} END{printf "%d MiB", (t-f)/1024}' /proc/meminfo)"
 }
 
-# Window config: the prod config byte-for-byte except "log" (into the leg dir)
-# and "trial_note". A diff guard rejects any other difference. Sets WCFG.
+# Window config: the prod config byte-for-byte except "log" (into the leg dir),
+# "trial_note" and, in mode a2 only, env["STRATA_VERIFY_PROFILE"]="1".
+# mode=a1: the config env MUST NOT name STRATA_VERIFY_PROFILE (popped).
+# mode=a2: the config env is the AUTHORITATIVE carrier of the profiler flag
+# (serve/server.py:4760-4761 overlays cfg["env"] onto dict(os.environ)).
+# A diff guard rejects any other key or env delta. Sets WCFG and WCFG_VERIFY.
 prep_config() {
-  local base=$1 cfg=$1/bootcfg/prod-window-config.json elog=$1/logs/cmp-$ARM.engine.log
+  local base=$1 mode=$2 cfg=$1/bootcfg/prod-window-config.json elog=$1/logs/cmp-$ARM.engine.log
   mkdir -p "$1/bootcfg" "$1/logs" "$1/records" "$1/run"
   if [ -f "$elog" ]; then mv "$elog" "$elog.prev-$(date +%Y%m%d-%H%M%S)"; fi
-  "$PY" - "$PROD_CFG" "$cfg" "$elog" "$base" <<'PYEOF'
+  "$PY" - "$PROD_CFG" "$cfg" "$elog" "$base" "$mode" <<'PYEOF'
 import json, sys
-src, dst, elog, base = sys.argv[1:5]
+src, dst, elog, base, mode = sys.argv[1:6]
 base_cfg = json.load(open(src))
 win = json.loads(json.dumps(base_cfg))
 win["log"] = elog
-e = win.setdefault("env", {})
-e.pop("STRATA_VERIFY_PROFILE", None)
+if mode == "a2":
+    e = win.setdefault("env", {})
+    e["STRATA_VERIFY_PROFILE"] = "1"
+elif isinstance(win.get("env"), dict):
+    win["env"].pop("STRATA_VERIFY_PROFILE", None)
 win["trial_note"] = (win.get("trial_note", "") +
     " | GPU STAGE-PROFILE ONE-PROD-DOWN WINDOW 2026-12-08: prod tuple as-is except this "
     "engine log path; leg dir " + base + ". A1 runs without the profiler, A2 with "
     "STRATA_VERIFY_PROFILE=1 (observer mode: fusions off), A3 is the CUDA ctest micro-run.")
-allowed = {"log", "trial_note"}
+allowed = {"log", "trial_note", "env"} if mode == "a2" else {"log", "trial_note"}
 diff = sorted(k for k in set(base_cfg) | set(win) if base_cfg.get(k) != win.get(k))
 extra = [k for k in diff if k not in allowed]
 if extra:
     print("CONFIG PREP ABORT: unexpected keys differ:", extra)
     sys.exit(2)
+# env guard: the ONLY permitted env delta is the A2 STRATA_VERIFY_PROFILE=1
+b_env = dict(base_cfg.get("env") or {})
+w_env = dict(win.get("env") or {})
+b_env.pop("STRATA_VERIFY_PROFILE", None)
+if mode == "a2":
+    if w_env.get("STRATA_VERIFY_PROFILE") != "1":
+        print("CONFIG PREP ABORT: A2 env did not get STRATA_VERIFY_PROFILE=1")
+        sys.exit(2)
+    w_env.pop("STRATA_VERIFY_PROFILE", None)
+elif "STRATA_VERIFY_PROFILE" in w_env:
+    print("CONFIG PREP ABORT: A1 env still names STRATA_VERIFY_PROFILE")
+    sys.exit(2)
+if b_env != w_env:
+    print("CONFIG PREP ABORT: unexpected env delta beyond STRATA_VERIFY_PROFILE")
+    sys.exit(2)
 json.dump(win, open(dst, "w"), indent=1)
-print("window config:", dst)
+print("window config:", dst, "| mode:", mode)
 print("changed keys vs prod config:", diff)
 print("prod cfg env names STRATA_VERIFY_PROFILE:", "STRATA_VERIFY_PROFILE" in (base_cfg.get("env") or {}))
+print("VERIFY in config env:", "STRATA_VERIFY_PROFILE" in (win.get("env") or {}))
+print("config env STRATA_VERIFY_PROFILE value:", (win.get("env") or {}).get("STRATA_VERIFY_PROFILE", "<absent>"))
 print("engine exe:", win.get("exe"))
 print("layer_split:", win.get("layer_split"), "| port:", win.get("port"), "| log:", win["log"])
 PYEOF
   [ "$?" = 0 ] || { say "WINDOW CONFIG PREP FAILED for $base"; return 1; }
   WCFG=$cfg
-  say "leg config $base: $cfg (sha256 $(sha256sum "$cfg" | awk '{print $1}'))"
+  WCFG_VERIFY=$("$PY" -c 'import json,sys;print("True" if "STRATA_VERIFY_PROFILE" in (json.load(open(sys.argv[1])).get("env") or {}) else "False")' "$cfg") || return 1
+  say "leg config $base ($mode): $cfg (sha256 $(sha256sum "$cfg" | awk '{print $1}')) | VERIFY in config env: $WCFG_VERIFY"
   return 0
 }
 
@@ -308,6 +351,16 @@ boot_window() {
   return 1
 }
 
+# Count "NAME=" entries in a pid's environ. /proc/<pid>/environ is a single
+# NUL-SEPARATED block: split on NUL first, then grep the anchored name.
+# 2026-12-08 15:09 false abort: a leading `tr -d '\0'` deleted the separators,
+# collapsed the whole block into one line, and the anchored grep then matched
+# ONLY the first environ entry - a false zero on a correct A2 boot.
+proc_environ_count() {
+  local pid=$1 name=$2
+  tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -c "^$name=" || true
+}
+
 # Boot identity proof: live exe sha + the per-phase STRATA_VERIFY_PROFILE
 # environ assertion. mode=absent for A1, mode=present for A2. Abort on failure.
 EPID=""
@@ -317,7 +370,7 @@ engine_identity() {
   say "engine pid $EPID | /proc/$EPID/exe -> $(readlink -f /proc/$EPID/exe)"
   es=$(sha256sum "$(readlink -f /proc/$EPID/exe)" | awk '{print $1}')
   if [ "$es" != "$ENG_SHA" ]; then say "LIVE ENGINE SHA MISMATCH: $es"; return 1; fi
-  n=$(tr -d '\0' < /proc/$EPID/environ | tr '\0' '\n' | grep -c '^STRATA_VERIFY_PROFILE=' || true)
+  n=$(proc_environ_count "$EPID" STRATA_VERIFY_PROFILE)
   if [ "$mode" = absent ]; then
     if [ "$n" != 0 ]; then
       say "STRATA_VERIFY_PROFILE PRESENT in the CLEAN boot's engine env ($n occurrence(s)) - abort"
@@ -400,8 +453,16 @@ class_gate() {
   local rec=$1 elog=$2 mode=$3 sha line total foreign
   sha=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1])).get('sha256',''))" "$rec" 2>/dev/null)
   line=$(tr -d '\0' < "$elog" | grep -a 'prompt 80066 tokens' | tail -1 | cut -c1-300)
-  total=$(tr -d '\0' < "$elog" | grep -aoE 'prompt [0-9]+ tokens = ' | wc -l)
-  foreign=$(tr -d '\0' < "$elog" | grep -aoE 'prompt [0-9]+ tokens = ' | awk '$2 != 80066 {n++} END{print n+0}')
+  # FOREIGN RULE (parent-decided 2026-12-08; oracle audit may amend): a foreign
+  # request is a prompt line with "= 0 reused" AND tokens != 80066. The compare
+  # driver's own continuation pass (tokens ~80341, "80322 reused", reused>0) is
+  # part of THIS leg and must NOT count; stray cold traffic (= 0 reused, wrong
+  # tokens) MUST count. The 15:08 A1 log evidence is exactly two lines -
+  # "80066 tokens = 0 reused" plus "80341 tokens = 80322 reused" - and the old
+  # "tokens != 80066" rule wrongly reported foreign=1.
+  total=$(tr -d '\0' < "$elog" | grep -aoE 'prompt [0-9]+ tokens = [0-9]+ reused' | wc -l)
+  foreign=$(tr -d '\0' < "$elog" | grep -aoE 'prompt [0-9]+ tokens = [0-9]+ reused' \
+    | awk '{tok=$2; reused=$5} tok != 80066 && reused == 0 {n++} END{print n+0}')
   if [ "$mode" = strict ]; then
     say "CLASS STRICT (A1 clean leg): sha=${sha:0:12} | requests ${total} (${foreign} foreign) | $line"
     if [ "$sha" = "$AD834E_SHA" ] && printf '%s' "$line" | grep -q 'drafts accepted 174 of 212' && [ "$foreign" = 0 ]; then
@@ -498,38 +559,56 @@ settle 30 a1-pre-boot
 snapshot a1-pre-boot-settled
 
 # ------------------------------------------------------------------ PHASE A1
-say "===== PHASE A1: CLEAN boot (NO profiler) - the Dec-5-class replay leg ====="
-prep_config "$A1" || { say "A1 config prep failed - abort"; exit 2; }
-A1CFG=$WCFG
-# The clean boot must have no profiler flag in its environment. Unset it here
-# AND prove absence in the live engine env after boot (engine_identity absent).
-unset STRATA_VERIFY_PROFILE
-if [ "${STRATA_VERIFY_PROFILE+x}" = x ]; then
-  say "ABORT: STRATA_VERIFY_PROFILE still set in the A1 phase environment"
-  exit 2
+A1_BANKED=0
+if [ "$RUN_A1" = 1 ]; then
+  say "===== PHASE A1: CLEAN boot (NO profiler) - the Dec-5-class replay leg ====="
+  prep_config "$A1" a1 || { say "A1 config prep failed - abort"; exit 2; }
+  A1CFG=$WCFG; A1CFG_VERIFY=$WCFG_VERIFY
+  # The clean boot must have no profiler flag in its environment. Unset it here
+  # AND prove absence in the live engine env after boot (engine_identity absent).
+  unset STRATA_VERIFY_PROFILE
+  if [ "${STRATA_VERIFY_PROFILE+x}" = x ]; then
+    say "ABORT: STRATA_VERIFY_PROFILE still set in the A1 phase environment"
+    exit 2
+  fi
+  export STRATA_PROD_CONFIG="$A1CFG"
+  export STRATA_PROD_HELPER_FILL_MIB=7500
+  say "A1 boot env: STRATA_VERIFY_PROFILE unset/absent | VERIFY in config env: $A1CFG_VERIFY | fill 7500 | config $A1CFG"
+  boot_window "$A1/logs/window-launcher.log" || exit 2
+  engine_identity absent || exit 2
+  fill_read; A1_FILL=$FILL
+  link_helper_log "$A1"
+  run_leg "$A1"; A1_LEG_RC=$LEG_RC
+  judge_lines "$A1/logs/cmp-$ARM.engine.log"
+  if class_gate "$A1/records/cmp-$ARM-p1-pp80k.json" "$A1/logs/cmp-$ARM.engine.log" strict; then A1_CLASS=1; else A1_CLASS=0; fi
+  stop_window A1
+else
+  # PHASE-B re-fire: the clean leg is already banked from the 15:03 window; do
+  # not boot, do not run the leg, do not run the class gate. The analyzer reads
+  # the banked record + engine log and prints the banked table.
+  A1_BANKED=1
+  A1_FILL=BANKED
+  A1_LEG_RC=BANKED
+  A1_CLASS=BANKED
+  say "A1 SKIPPED (RUN_A1=0) - banked evidence in $A1 from the 15:03 window"
+  say "  banked record:     $A1/records/cmp-$ARM-p1-pp80k.json"
+  say "  banked engine log: $A1/logs/cmp-$ARM.engine.log"
+  [ -f "$A1/records/cmp-$ARM-p1-pp80k.json" ] || { say "A1 BANKED RECORD MISSING - abort (no A1 table possible)"; exit 2; }
+  [ -f "$A1/logs/cmp-$ARM.engine.log" ] || { say "A1 BANKED ENGINE LOG MISSING - abort (no A1 table possible)"; exit 2; }
 fi
-export STRATA_PROD_CONFIG="$A1CFG"
-export STRATA_PROD_HELPER_FILL_MIB=7500
-say "A1 boot env: STRATA_VERIFY_PROFILE unset/absent | fill 7500 | config $A1CFG"
-boot_window "$A1/logs/window-launcher.log" || exit 2
-engine_identity absent || exit 2
-fill_read; A1_FILL=$FILL
-link_helper_log "$A1"
-run_leg "$A1"; A1_LEG_RC=$LEG_RC
-judge_lines "$A1/logs/cmp-$ARM.engine.log"
-if class_gate "$A1/records/cmp-$ARM-p1-pp80k.json" "$A1/logs/cmp-$ARM.engine.log" strict; then A1_CLASS=1; else A1_CLASS=0; fi
-stop_window A1
 settle 30 a2-pre-boot
 snapshot a2-pre-boot
 
 # ------------------------------------------------------------------ PHASE A2
 say "===== PHASE A2: PROFILE boot (STRATA_VERIFY_PROFILE=1) - the stage decomposition leg ====="
-prep_config "$A2" || { say "A2 config prep failed - abort"; exit 2; }
-A2CFG=$WCFG
+prep_config "$A2" a2 || { say "A2 config prep failed - abort"; exit 2; }
+A2CFG=$WCFG; A2CFG_VERIFY=$WCFG_VERIFY
+# The shell export is kept as documentation of intent; the config env block is
+# the authoritative carrier (server.py:4760-4761 overlays it on os.environ).
 export STRATA_VERIFY_PROFILE=1
 export STRATA_PROD_CONFIG="$A2CFG"
 export STRATA_PROD_HELPER_FILL_MIB=7500
-say "A2 boot env: STRATA_VERIFY_PROFILE=1 exported (expect PRESENT in the engine env proof) | fill 7500 | config $A2CFG"
+say "A2 boot env: STRATA_VERIFY_PROFILE=1 exported (expect PRESENT in the engine env proof) | VERIFY in config env: $A2CFG_VERIFY | fill 7500 | config $A2CFG"
 boot_window "$A2/logs/window-launcher.log" || exit 2
 engine_identity present || exit 2
 fill_read; A2_FILL=$FILL
@@ -556,12 +635,13 @@ say "ANALYZER 2: A1 replay table + A2 decomposition + observer class line + ctes
 "$PY" - "$A1/records/cmp-$ARM-p1-pp80k.json" "$A1/logs/cmp-$ARM.engine.log" \
         "$A2/records/cmp-$ARM-p1-pp80k.json" "$A2/logs/cmp-$ARM.engine.log" \
         "$TSV" "$A1_CLASS" "$A1_FILL" "$A2_FILL" "$A1_LEG_RC" "$A2_LEG_RC" \
-        "$CTEST_STATUS" "$CTEST_OUT/rc.tsv" "$CTEST_OUT" "$RESTORED" <<'PYEOF'
+        "$CTEST_STATUS" "$CTEST_OUT/rc.tsv" "$CTEST_OUT" "$RESTORED" "${A1_BANKED:-0}" <<'PYEOF'
 import json, os, re, sys
 
 (a1_rec_path, a1_elog_path, a2_rec_path, a2_elog_path, tsv, a1_class,
  a1_fill, a2_fill, a1_leg_rc, a2_leg_rc, ctest_status, ctest_rc_tsv,
- ctest_out, restored) = sys.argv[1:16]
+ ctest_out, restored) = sys.argv[1:15]
+a1_banked = (len(sys.argv) > 15 and sys.argv[15] == "1")
 
 DEC5 = dict(total=75.22, verify=57.68, reach=20.11, host=8.21, stage=0.04, rem=29.32)
 DEC5_BAND = (75.2, 76.6)
@@ -653,6 +733,16 @@ def cold_judge(text):
     return js[-1] if js else None
 
 
+REQ = re.compile(r"prompt (\d+) tokens = (\d+) reused")
+
+
+def foreign_count(text):
+    # Same rule as the shell class_gate: a foreign request is "= 0 reused" with
+    # tokens != 80066. The driver's own continuation pass (reused > 0) is ours.
+    return sum(1 for m in REQ.finditer(text)
+               if int(m.group(1)) != 80066 and int(m.group(2)) == 0)
+
+
 def mem_line(rec):
     if not rec:
         return "  MEMORY: leg record MISSING"
@@ -669,10 +759,20 @@ A1R = pass_rows(A1_text)
 A1f = A1R[-1][0] if A1R else None
 A1j = cold_judge(A1_text)
 A1_sha = (A1_rec or {}).get("sha256", "")
+A1_foreign = foreign_count(A1_text)
+if a1_banked:
+    # RUN_A1=0: the shell skipped the class gate, so recompute the strict class
+    # from the BANKED record + engine log with the same foreign rule.
+    a1_class = ("1" if (A1_sha == "ad834eb0548476cf472bd9c217105344f6415f976271dd5064f4b232d42b60db"
+                        and "drafts accepted 174 of 212" in A1_text
+                        and A1_foreign == 0) else "0")
+    A1_scope = "BANKED 15:03 window (" + A1_scope + ")"
 
 print()
 print("======================================================================")
 print("  LEG A1 - CLEAN boot, no profiler (the Dec-5-class replay)")
+if a1_banked:
+    print("  A1 TABLE FROM BANKED 15:03 WINDOW")
 print("  scope: %s | record: %s" % (A1_scope, "present" if A1_rec else "MISSING"))
 print("======================================================================")
 if A1f:
@@ -686,9 +786,14 @@ else:
 if A1j:
     print("  judge: %s generated in %s ms (%s tok/s), drafts accepted %s of %s" % (
         A1j.group(4), A1j.group(5), A1j.group(6), A1j.group(7), A1j.group(8)))
-print("  class (STRICT): %s | sha %s | leg rc %s | fill %s" % (
-    "OK" if a1_class == "1" else "MISS",
-    A1_sha[:12] if A1_sha else "MISSING", a1_leg_rc, a1_fill))
+if a1_banked:
+    print("  class (STRICT, BANKED): %s | sha %s | leg rc %s | fill %s | foreign %d" % (
+        "OK" if a1_class == "1" else "MISS",
+        A1_sha[:12] if A1_sha else "MISSING", a1_leg_rc, a1_fill, A1_foreign))
+else:
+    print("  class (STRICT): %s | sha %s | leg rc %s | fill %s" % (
+        "OK" if a1_class == "1" else "MISS",
+        A1_sha[:12] if A1_sha else "MISSING", a1_leg_rc, a1_fill))
 print(mem_line(A1_rec))
 
 A1_ms = A1f["ms"] if (A1f and A1f["ms"] is not None) else None
