@@ -95,13 +95,13 @@ ck "switch ON + swap delta only: NO .INVALID, rc0 (swap has NO hard path)" "$([ 
 "$PY" - "$FIX" <<'PY'
 import json, os, sys
 fix=sys.argv[1]
-for n,flag in (("rec_v1.json",False),("rec_v2.json",True),("rec_v3.json",False),("rec_v4.json",False)):
+for n,flag,sd in (("rec_v1.json",False,0),("rec_v2.json",True,512),("rec_v3.json",False,0),("rec_v4.json",False,0)):
     p=os.path.join(fix,n); d=json.load(open(p))
-    d["contamination"]={"min_avail_mib":d["mem"]["min_avail_mib"],"flagged":flag,"swap_delta_mib":0}
+    d["contamination"]={"min_avail_mib":d["mem"]["min_avail_mib"],"flagged":flag,"swap_delta_mib":sd}
     json.dump(d,open(p,"w"),indent=1)
 PY
 out=$( ( . "$DRIVER"; round_verdict "$FIX/rec_v1.json" "$FIX/rec_v2.json" "$FIX/rec_v3.json" "$FIX/rec_v4.json" "$FIX/note_verdict.log" ) 2>&1 ); rc=$?
-ck "verdict prints leg flags + pair A and pair B deltas" "$( echo "$out"|grep -q 'pair A (leg1 k2 vs leg2 k1)' && echo "$out"|grep -q 'pair B (leg3 k2 vs leg4 k1)' && echo "$out"|grep -q 'flagged=True' && echo 1 || echo 0)" "$(echo "$out"|tr '\n' '|')"
+ck "verdict prints leg flags, both pair deltas, and a positive swap delta" "$( echo "$out"|grep -q 'pair A (leg1 k2 vs leg2 k1)' && echo "$out"|grep -q 'pair B (leg3 k2 vs leg4 k1)' && echo "$out"|grep -q 'flagged=True' && echo "$out"|grep -q 'swap_delta=512' && echo 1 || echo 0)" "$(echo "$out"|tr '\n' '|')"
 
 echo
 if [ "${#FAILED[@]}" -ne 0 ]; then echo "PROOF FAILED:"; printf '  - %s\n' "${FAILED[@]}"; echo "PROOF_RC=1"; exit 1; fi
