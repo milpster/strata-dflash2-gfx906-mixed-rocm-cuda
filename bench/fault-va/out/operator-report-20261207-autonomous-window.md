@@ -812,7 +812,7 @@ The operator GOed one window; it ran and came back **inconclusive**, so the cast
 
 **Prod:** restored through the md5-gated launcher; generation 1 verified serving and identity-correct (76fdc2f4…), then **stalled ('prompt read stalled at 53 of 58 tokens for 600s without progress') and the supervisor auto-restarted it**; generation 2 attached ~19:49, engine_pid 691283, exe 76fdc2f4…, and a real completion returns HTTP 200. That stall is a separate prod-health item, not part of the A/B verdict.
 
-## 2026-12-08 2x - supervisor false-positive kill: **root cause found, fix in flight (P0)**
+## 2026-12-08 21:0x - supervisor false-positive kill: **root cause found, fix in flight (P0)**
 
 **What broke:** at ~19:49 the mixed-pair supervisor SIGTERMed a **healthy** generation and rebuilt the pair - `generation 1: prompt read stalled at 53 of 58 tokens for 600s without progress; restart/refill in 2s`. That request had already finished: the same engine log carries `[strata] done: 4 tokens in 2 s (37.4 tok/s) (length, cancel=False)`.
 
