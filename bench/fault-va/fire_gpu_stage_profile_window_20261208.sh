@@ -168,8 +168,10 @@ CORPUS_SHA=e0f53e971c3d10e2c9d0935736ad8157cf0cc10e759f03ff5b87062a9afdddbb
 # bench/ab-v0210/rpcprof/out/ws0-baseline-20261205/CHAMP-A-pp80k.json ("sha256").
 # GEN_ANCHOR=0 class. Never truncated in this script.
 AD834E_SHA=ad834eb0548476cf472bd9c217105344f6415f976271dd5064f4b232d42b60db
-# The GEN_ANCHOR=1 variant of the same class (phase-C: deterministic, prod's
-# launcher exports STRATA_GEN_ANCHOR=1, so prod's cold completion is this sha).
+# The GEN_ANCHOR=1 variant of the same class. The prod CONFIG env carries
+# STRATA_GEN_ANCHOR=1 (prod-config-20261208-park-gain-60000-ram-2048-armed.json),
+# overlaid by serve/server.py:4751 + 4760-4761 (run/port0218-server copy), so
+# prod's cold completion is this sha.
 ANCHOR_SHA=1f2fa2674c760b00544380e9f0ab70ff8e0835041e3ec32de97e3e9ab1a375aa
 CUDA_BUILD=/mnt/srcds/Strata-wt-helper-ipc/build-cuda-check
 CUDA_BIN=$CUDA_BUILD/conversation_snapshot_test
@@ -335,10 +337,10 @@ if mode == "a2":
     e = win.setdefault("env", {})
     e["STRATA_VERIFY_PROFILE"] = "1"
 elif mode == "a0":
-    # Anchor-off control: the config env block is the carrier that OVERRIDES
-    # the launcher's exported STRATA_GEN_ANCHOR=1 (serve/server.py:4751 starts
-    # from dict(os.environ), :4760-4761 then assigns cfg["env"] over it; the
-    # prod launcher's own comment says the same at lines 69-71).
+    # Anchor-off control. STRATA_GEN_ANCHOR is carried by the CONFIG env block;
+    # the launcher export (anchorfix:69-71) is only the value the config
+    # overrides. serve/server.py:4751 starts from dict(os.environ) and
+    # :4760-4761 assigns cfg["env"] over it, so this "0" wins.
     e = win.setdefault("env", {})
     e.pop("STRATA_VERIFY_PROFILE", None)
     e["STRATA_GEN_ANCHOR"] = "0"
@@ -430,17 +432,26 @@ proc_environ_value() {
     | sed -n "s/^$name=//p" | tail -1
 }
 
-# Anchor detection. STRATA_GEN_ANCHOR is exported by the prod launcher
-# (launch-prod-anchorfix-k1-parkgain60k-ram2048-armed-20261209.sh:69-71:
-# "export STRATA_GEN_ANCHOR=1") and the window config env block overrides it
-# where a phase asks to (serve/server.py:4751 + 4760-4761). /proc/<pid>/environ
-# is therefore the ground truth for what the ENGINE actually runs with.
+# Anchor detection. STRATA_GEN_ANCHOR is carried by the CONFIG env block
+# (prod-config-20261208-park-gain-60000-ram-2048-armed.json sets it to 1) and
+# overlaid by serve/server.py:4751 + 4760-4761 (run/port0218-server copy);
+# the launcher export (anchorfix:69-71) is only the value the config overrides.
+# /proc/<pid>/environ is therefore the ground truth for what the ENGINE runs.
+# An EMPTY read is a probe FAILURE (unreadable or absent environ), never a
+# silent anchor-off: a false 0 would turn an A1 probe failure into a false
+# CLASS-MISS. A present value of "0" is a valid anchor-off probe.
 LEG_ANCHOR=""
 anchor_read() {
   local v
   v=$(proc_environ_value "$EPID" STRATA_GEN_ANCHOR)
+  if [ -z "$v" ]; then
+    LEG_ANCHOR=""
+    say "ANCHOR-PROBE-FAIL: STRATA_GEN_ANCHOR unreadable/absent in /proc/${EPID:-?}/environ - anchor UNKNOWN (not anchor-off)"
+    return 1
+  fi
   if [ "$v" = 1 ]; then LEG_ANCHOR=1; else LEG_ANCHOR=0; fi
-  say "anchor proof: STRATA_GEN_ANCHOR='${v:-<absent>}' in /proc/$EPID/environ -> LEG_ANCHOR=$LEG_ANCHOR"
+  say "anchor proof: STRATA_GEN_ANCHOR='$v' in /proc/$EPID/environ -> LEG_ANCHOR=$LEG_ANCHOR"
+  return 0
 }
 
 # Boot identity proof: live exe sha + the per-phase STRATA_VERIFY_PROFILE
@@ -546,6 +557,18 @@ run_leg() {
         --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID" \
         --texts-dir "$legdir/texts"
     LEG_RC=$?
+    # D5: the direct call is not the compare driver, so repeat its record
+    # landed check (speed_compare_20261209.sh prints the record summary; a
+    # missing record there means the leg produced nothing usable).
+    if [ -f "$legdir/records/cmp-$ARM-p1-pp80k.json" ]; then
+      "$PY" -c "
+import json
+d = json.load(open('$legdir/records/cmp-$ARM-p1-pp80k.json'))
+print('  wall_s:', d.get('wall_s'), '| sha256:', str(d.get('sha256'))[:16], '| max_swap:', d.get('mem', {}).get('max_swap_used_mib'))
+" || true
+    else
+      say "  WARNING leg record MISSING: $legdir/records/cmp-$ARM-p1-pp80k.json"
+    fi
   else
     SC_LEG_MODE=first SCBASE="$legdir" SCCACHE_ROOT="$legdir/cache-root" bash "$W" leg "$ARM" 1
     LEG_RC=$?
@@ -573,7 +596,7 @@ judge_lines() {
 # input because profiling disables fusions.
 # anchor: 1|0 from /proc (LEG_ANCHOR); tag names the leg for the print.
 class_gate() {
-  local rec=$1 elog=$2 mode=$3 anchor=${4:-${LEG_ANCHOR:-1}} tag=${5:-A1}
+  local rec=$1 elog=$2 mode=$3 anchor=${4:-${LEG_ANCHOR:-1}} tag=${5:-A1} req_anchor=${6:-}
   local sha line total foreign stats exp match alab
   sha=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1])).get('sha256',''))" "$rec" 2>/dev/null)
   line=$(tr -d '\0' < "$elog" | grep -a 'prompt 80066 tokens' | tail -1 | cut -c1-300)
@@ -600,16 +623,37 @@ PYEOF
   [ "$?" = 0 ] || { say "CLASS STATS FAILED for $rec (record or elog unreadable)"; return 1; }
   IFS=$'\t' read -r total foreign <<< "$stats"
   if [ "$mode" = strict ]; then
+    # D4: no probed anchor is NOT anchor-off. Refuse to certify rather than
+    # let a probe failure read as the anchor-off class.
+    if [ -z "$anchor" ]; then
+      say "!!!!!!!! $tag ANCHOR-PROBE-FAIL: no probed anchor (unreadable environ) - class NOT certified"
+      return 1
+    fi
+    # D2: a control leg must be PROVEN anchor-off; if the carrier failed the
+    # leg is a duplicate A1 and certifying it would launder a broken knob.
+    if [ -n "$req_anchor" ] && [ "$anchor" != "$req_anchor" ]; then
+      say "!!!!!!!! A0 GATE FAIL: anchor still ON (carrier failed) - leg is a duplicate A1, not a control"
+      return 1
+    fi
     if [ "$anchor" = 0 ]; then exp=$AD834E_SHA; alab=OFF; else exp=$ANCHOR_SHA; alab=ON; fi
     if [ "$sha" = "$exp" ]; then match=MATCH; else match=UNEXPECTED; fi
     say "CLASS STRICT ($tag): anchor $alab | expected ${exp:0:8} | observed ${sha:0:8} | $match | fill-mib $FILL resident $RES"
     say "  requests ${total} (${foreign} foreign) | $line"
+    # D1: 174 of 212 and the sha are both fill-epoch predicates - valid at
+    # fill-mib 7500 / resident 3934; the fill-3683 repeat window gives 161 of
+    # 243 on the same 80066 request. A drifted or unreadable residency is its
+    # own verdict, never a plain CLASS-MISS ("box state").
+    if [ "$RES" != 3934 ]; then
+      say "!!!!!!!! $tag CLASS-MISS-FILL (fill epoch drifted: resident $RES, acceptance/sha not evaluated as class)"
+      say "!!!!!!!!   expected fill-mib 7500 -> resident 3934; observed fill-mib $FILL resident $RES. Recorded and continuing."
+      return 1
+    fi
     if [ "$match" = MATCH ] && printf '%s' "$line" | grep -q 'drafts accepted 174 of 212' && [ "$foreign" = 0 ]; then
       say "CLASS OK (STRICT, anchor $alab: ${exp:0:8} / 174 of 212 / foreign=0 | fill-mib $FILL resident $RES)"
       return 0
     fi
-    say "!!!!!!!! $tag CLASS-MISS (STRICT): the clean boot did NOT reproduce ${exp:0:8} (anchor $alab) / 174 of 212 / foreign=0"
-    say "!!!!!!!!   sha ${sha:0:12}, foreign=$foreign, fill-mib $FILL resident $RES. Recorded and continuing."
+    say "!!!!!!!! $tag CLASS-MISS (STRICT): the clean boot did NOT reproduce ${exp:0:8} (anchor $alab) / 174 of 212 / foreign=0 at fill-mib $FILL resident 3934"
+    say "!!!!!!!!   sha ${sha:0:12}, foreign=$foreign. Recorded and continuing."
     return 1
   fi
   if [ "$anchor" = 0 ]; then exp=$AD834E_SHA; alab=OFF; else exp=$ANCHOR_SHA; alab=ON; fi
@@ -730,10 +774,12 @@ else
   A1_RES=BANKED
   A1_LEG_RC=BANKED
   A1_CLASS=BANKED
-  # No /proc for a banked leg. The banked engine was booted by the promoted
-  # launcher, which exports STRATA_GEN_ANCHOR=1 (launcher:69-71), and its sha
-  # is 1f2fa267 = the anchor-on class: treat the anchor as ON (recorded, not
-  # probed). Live boots always probe /proc and store the probe result.
+  # No /proc for a banked leg. The banked engine was booted under the prod
+  # CONFIG env, which carries STRATA_GEN_ANCHOR=1 (overlaid at
+  # serve/server.py:4751 + 4760-4761; the launcher export at anchorfix:69-71
+  # is only the value the config overrides), and its sha is 1f2fa267 = the
+  # anchor-on class: treat the anchor as ON (recorded, not probed). Live boots
+  # always probe /proc and store the probe result.
   A1_ANCHOR=1
   say "A1 SKIPPED (RUN_A1=0) - banked evidence in $A1 from the 15:03 window"
   say "  banked record:     $A1/records/cmp-$ARM-p1-pp80k.json"
@@ -772,7 +818,8 @@ if [ "$RUN_A0" = 1 ]; then
   link_helper_log "$A0"
   run_leg "$A0"; A0_LEG_RC=$LEG_RC
   judge_lines "$A0/logs/cmp-$ARM.engine.log"
-  if class_gate "$A0/records/cmp-$ARM-p1-pp80k.json" "$A0/logs/cmp-$ARM.engine.log" strict "$A0_ANCHOR" A0; then A0_CLASS=1; else A0_CLASS=0; fi
+  # req_anchor=0 (D2): the A0 label is only valid if the probe PROVES anchor off.
+  if class_gate "$A0/records/cmp-$ARM-p1-pp80k.json" "$A0/logs/cmp-$ARM.engine.log" strict "$A0_ANCHOR" A0 0; then A0_CLASS=1; else A0_CLASS=0; fi
   stop_window A0
   snapshot a0-post-stop
 else
@@ -1012,9 +1059,12 @@ if a1_banked:
     # RUN_A1=0: the shell skipped the class gate, so recompute the strict class
     # from the BANKED record + engine log with the same foreign rule and the
     # anchor-aware expectation.
+    # D1 applies here too: sha + 174 of 212 are fill-epoch predicates
+    # (7500 -> 3934; the 3683 epoch gives 161 of 243 on the same request).
     a1_class = ("1" if (A1_sha == A1_EXP
                         and "drafts accepted 174 of 212" in A1_text
-                        and A1_foreign == 0) else "0")
+                        and A1_foreign == 0
+                        and str(A1_RES) == "3934") else "0")
     A1_scope = "BANKED 15:03 window (" + A1_scope + ")"
 
 print()
@@ -1126,10 +1176,16 @@ if A0_present:
     if A0j:
         print("  judge: %s generated in %s ms (%s tok/s), drafts accepted %s of %s" % (
             A0j.group(4), A0j.group(5), A0j.group(6), A0j.group(7), A0j.group(8)))
-    print("  class (STRICT, A0): anchor %s | expected %s | observed %s | %s | fill-mib %s resident %s | leg rc %s" % (
-        "ON" if A0_ANCHOR == "1" else "OFF", A0_EXP[:8],
-        A0_sha[:8] if A0_sha else "MISSING",
-        "MATCH" if A0_sha == A0_EXP else "UNEXPECTED", a0_fill, A0_RES, a0_leg_rc))
+    if A0_ANCHOR != "0":
+        # D2 in the analyzer: an A0 leg whose probe still says anchor ON is a
+        # duplicate A1, never a control, whatever its sha says.
+        print("  class (STRICT, A0): anchor %s | CARRIER-FAILED (duplicate A1, not a control) | observed %s | fill-mib %s resident %s | leg rc %s" % (
+            "ON" if A0_ANCHOR == "1" else A0_ANCHOR,
+            A0_sha[:8] if A0_sha else "MISSING", a0_fill, A0_RES, a0_leg_rc))
+    else:
+        print("  class (STRICT, A0): anchor OFF | expected %s | observed %s | %s | fill-mib %s resident %s | leg rc %s" % (
+            A0_EXP[:8], A0_sha[:8] if A0_sha else "MISSING",
+            "MATCH" if A0_sha == A0_EXP else "UNEXPECTED", a0_fill, A0_RES, a0_leg_rc))
     print(mem_line(A0_rec))
 
 # ------------------------------------------------------------------ LEG A2
