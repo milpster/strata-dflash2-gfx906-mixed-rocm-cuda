@@ -17,6 +17,13 @@ ROOT=/mnt/srcds/Strata
 PY="$ROOT/.venv/bin/python"
 RPC="$ROOT/bench/ab-v0210/rpcprof"
 BASE="${SCBASE:-$ROOT/bench/fault-va/out/speed-compare-20261209}"
+# LEG_MODE selects the shape of the leg subcommand. Unset/full is the
+# established regime and MUST stay byte-for-byte in behaviour: warm gate-2
+# warmup, then the cold 80066-token pp80k pass. first fires the pp80k pass
+# ALONE, so it is the boot's first request (the 2026-12-08 pristine-first-request
+# test: the Dec-5 41-class 174/212 record was such a first request, every leg
+# since has been a warm follow-up).
+LEG_MODE="${SC_LEG_MODE:-full}"
 HELPER="$ROOT/run/fsclamp-bin/rpcw-cuda/strata-expert-helper-patient"
 WORK="$BASE/work"
 CORPUS="$RPC/out/port-ab-20261123/corpus/pp80k.ctx442851.bin"
@@ -165,10 +172,15 @@ PLANEOF
     EPID=$(enginepid "$ENG") || { say "engine not running"; exit 1; }
     KEY="cmp-$ARM-p$PASS-pp80k"
     say "firing compare arm $ARM pass $PASS (warm + pp80k prefill, max_tokens 512)"
-    timeout 600 "$PY" "$RPC/ab9_driver.py" --arm "cmp-$ARM" --leg "p$PASS-pp80k-warm" --kind warm \
-        --ctx 11064 --prompt-file "$WARM" --max-tokens 16 \
-        --out "$RECORDS" --elog "$ELOG" --hlog "$HLOG" \
-        --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID" || say "warm leg rc $? (continuing)"
+    if [ "$LEG_MODE" = full ]; then
+      # Default regime: the warm gate-2 request(s) ahead of the cold pp80k pass.
+      timeout 600 "$PY" "$RPC/ab9_driver.py" --arm "cmp-$ARM" --leg "p$PASS-pp80k-warm" --kind warm \
+          --ctx 11064 --prompt-file "$WARM" --max-tokens 16 \
+          --out "$RECORDS" --elog "$ELOG" --hlog "$HLOG" \
+          --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID" || say "warm leg rc $? (continuing)"
+    else
+      say "LEG_MODE=$LEG_MODE: warm gate-2 skipped - the pp80k pass is this boot's FIRST request"
+    fi
     timeout 3600 "$PY" "$RPC/ab9_driver.py" --arm "cmp-$ARM" --leg "p$PASS-pp80k" --kind prefill \
         --ctx 442851 --prompt-file "$CORPUS" --max-tokens 512 \
         --out "$RECORDS" --elog "$ELOG" --hlog "$HLOG" \

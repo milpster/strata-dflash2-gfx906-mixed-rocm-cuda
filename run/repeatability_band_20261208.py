@@ -17,7 +17,10 @@ import json, glob, os, re, sys
 # reader can see what landed in the window. Semantics follow
 # bench/ab-v0210/rpcprof/records.py leg_passes(), whose per-pass rule retired
 # the same max()-across-passes defect on 2026-12-05.
-BASE = "/mnt/srcds/Strata/bench/fault-va/out/repeatability-20261208/records"
+# The default stays the 2026-12-08 repeatability records; RBASE points the same
+# analyzer at another window's records dir (e.g. the pristine-first-request
+# window: RBASE=.../out/pristine-20261208/records).
+BASE = os.environ.get("RBASE", "/mnt/srcds/Strata/bench/fault-va/out/repeatability-20261208/records")
 
 # The judge line, shared with records.py when that module is importable, so
 # the two analyzers cannot drift apart on the log format.
