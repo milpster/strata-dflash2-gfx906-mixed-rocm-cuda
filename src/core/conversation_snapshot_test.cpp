@@ -310,13 +310,25 @@ void full_session(int fmt, int mode, int experts) {
                   hd.checkpoints[0].gdn==want.gdn,
                   "the head's kept checkpoint is its complete joined body, never a torn copy");
         }
+        // The head restore mounts its checkpoint, and mounting rewinds the indexer's spare pooled row:
+        // conversation_checkpoint_restore writes idx_pooled[ids.size()/4] = checkpoint.dead
+        // (conversation_state.cpp:451-455).  The K/V extent is page-rounded (conversation_snapshot.cpp:41,
+        // page = 4), so at the checkpoint prefix (at == 3) the pooled extent is one row (3/4 == 0) and the rewind
+        // overwrites the only row a plain whole-image capture at `at` would hold.  The head restore is correct;
+        // its baseline must include the same rewind: whole restore of the same image plus its checkpoint mount,
+        // the borrowed-prefix oracle above.
+        ConversationKv want_head;
+        check(conversation_snapshot_restore(a,ss,g,draft.state,err)==ConversationRestore::restored &&
+              conversation_checkpoint_restore(a.checkpoints[0],ss,g,err) &&
+              conversation_kv_save(want_head,main.state,g,at,true,err),
+              "head baseline = whole restore plus its rewind");
         fill(201);
         check(conversation_snapshot_restore(head,ss,g,nullptr,err)==ConversationRestore::restored,
               "restore the head without a draft");
         ConversationKv got; ConversationCheckpoint got_state; got_state.ids=head.live.ids;
         check(conversation_kv_save(got,main.state,g,at,true,err) && ckpt_save(got_state,ss,g,err),
               "capture the head restore");
-        check(equal(got,want),"head-restored K/V equals the whole restore's prefix");
+        check(equal(got,want_head),"head-restored K/V equals the whole restore plus its checkpoint rewind");
         check(got_state.gdn==a.checkpoints[0].gdn && got_state.dead==a.checkpoints[0].dead,
               "head-restored state is the checkpoint's own");
         check(conversation_snapshot_restore(a,ss,g,draft.state,err)==ConversationRestore::restored,"A is back after the head test");
