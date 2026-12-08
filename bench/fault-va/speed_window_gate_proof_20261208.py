@@ -19,6 +19,10 @@ Cases
   (ix)   RUN_ID "", ".", "..", "a/b", "a b" rejected by speed_window, speed_compare & fillcheck
   (x)    warm-leg failure fails the arm (shared leg_require_ok rule + runner wiring)
   (xi)   speed_compare & fillcheck refuse an existing record before touching the engine
+  (xii)  a malformed 'requests' field (string, dict, int) -> rc 6 + .INVALID, no traceback
+  (xiii) a stat-able but unreadable boot log -> rc 5 + .INVALID, no traceback
+  (xiv)  no fire_* fallback and no resolver path reaches an invalidated flat record
+  (xv)   regress-table and the legacy flat-json analyzer reject an invalidated leg
   (xvi)  a record whose JSON is a scalar, list or null -> rc 6 + .INVALID, no traceback
   (xix)  a valid JSON object with a list of request dicts still CLEANs
   (xx)   the marker is one-way: a repaired-in-place record with an existing .INVALID is
@@ -28,6 +32,15 @@ Cases
          no traceback
   (xxiii) record nesting deeper than the decoder's recursion limit -> rc 6 + well-formed
          .INVALID, resolver refuses, no traceback
+  (xxiv) truncated record in a READ-ONLY directory: the marker write itself fails ->
+         one "CANNOT WRITE MARKER" line, rc 6 still, no traceback, no marker
+  (xxv)  foreign traffic in a READ-ONLY directory: same failure, rc 2 still (not 6)
+  (xxvi) 0-byte record in a READ-ONLY directory: same failure, rc 6 still
+         xxiv-xxvi each carry a writable positive control: the same record still gets
+         its normal rc and a well-formed marker
+
+Labels (xvii) and (xviii) are unused: no case was ever given either label and no case was
+removed - audit reports cite labels, so the numbering is not renumbered.
 
 Run from the repo root: python3 bench/fault-va/speed_window_gate_proof_20261208.py
 """
@@ -455,6 +468,69 @@ def main():
                  (marker_payload or {}).get("verdict", "-"),
                  "REFUSED" if refused else "RESOLVED",
                  "yes" if "Traceback" in blob else "no"))
+
+    # ---- xxiv/xxv/xxvi: the marker WRITE itself fails (read-only record dir) ------
+    # Pre-existing hole: write_invalid's open() was unguarded, so every INVALID path -
+    # foreign traffic included - raised PermissionError (rc 1, traceback, no message,
+    # no marker) when the record's directory was not writable. write_invalid now prints
+    # ONE line naming the record it could not mark and the gate keeps the exit code it
+    # would have used, so the leg is still refused on the rc alone.
+    ro_dir = os.path.join(CASES, "readonly-records")
+    rw_dir = os.path.join(CASES, "writable-records")
+    for d in (ro_dir, rw_dir):
+        shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(d)
+    plan = (
+        ("xxiv", "truncated-json", good_bytes[:len(good_bytes) // 2], BLOG, be, 6,
+         "INVALID"),
+        ("xxv", "foreign-traffic", good_bytes, synth, be + len(junk), 2,
+         "FOREIGN-TRAFFIC"),
+        ("xxvi", "zero-byte-record", b"", BLOG, be, 6, "INVALID"),
+    )
+    for cid, tag, payload, blog, sbe, want, want_verdict in plan:
+        ro_p = os.path.join(ro_dir, tag + ".json")
+        rw_p = os.path.join(rw_dir, tag + ".json")
+        for q in (ro_p, rw_p):
+            for s in ("", ".INVALID"):
+                try:
+                    os.remove(q + s)
+                except FileNotFoundError:
+                    pass
+        for q in (ro_p, rw_p):
+            with open(q, "wb") as f:
+                f.write(payload)
+        os.chmod(ro_dir, 0o500)
+        try:
+            g = run_gate(ro_p, blog, bs, sbe)
+            ro_marker = os.path.exists(ro_p + ".INVALID")
+        finally:
+            os.chmod(ro_dir, 0o700)
+        blob = g.stdout + g.stderr
+        lines = [ln for ln in g.stdout.splitlines() if "CANNOT WRITE MARKER" in ln]
+        check("(%s) read-only dir, %s -> rc %d, one marker-failure line, no traceback"
+              % (cid, tag, want),
+              g.returncode == want and len(lines) == 1 and "Traceback" not in blob
+              and not ro_marker,
+              "rc=%d line=%r" % (g.returncode, (lines[0] if lines else "")[:200]))
+        g2 = run_gate(rw_p, blog, bs, sbe)
+        m = rw_p + ".INVALID"
+        mp = None
+        if os.path.exists(m):
+            try:
+                mp = json.load(open(m))
+            except (OSError, ValueError):
+                mp = None
+        okm = (isinstance(mp, dict) and mp.get("verdict") == want_verdict
+               and mp.get("record") == os.path.abspath(rw_p))
+        check("(%s) writable control, %s -> rc %d + well-formed marker"
+              % (cid, tag, want),
+              g2.returncode == want and okm
+              and "CANNOT WRITE MARKER" not in (g2.stdout + g2.stderr),
+              "rc=%d verdict=%s" % (g2.returncode, (mp or {}).get("verdict", "-")))
+        print("     %s %s: readonly rc=%d marker=%s line=%s | writable rc=%d marker=%s"
+              % (cid, tag, g.returncode, "written" if ro_marker else "absent",
+                 "yes" if lines else "no", g2.returncode,
+                 "written" if os.path.exists(m) else "absent"))
 
     print()
     if FAILED:

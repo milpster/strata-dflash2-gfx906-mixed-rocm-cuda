@@ -60,7 +60,10 @@ used to escape the parse site (a truncated record exited 4 with no marker, inval
 and decoder nesting overflow each exited 1 with a traceback and no marker): the parse
 except is now (OSError, ValueError, RecursionError) - ValueError covers both
 json.JSONDecodeError and UnicodeDecodeError, and RecursionError is neither - so no
-unparseable record can leave the gate unmarked or crash it.
+unparseable record can crash the gate. If the record's directory is not writable the
+marker cannot exist: write_invalid then prints one line naming the record and returns,
+and the gate still exits with the code it chose (6 malformed, 2 foreign, ...), so the leg
+is refused on the exit code alone.
 """
 import argparse
 import json
@@ -106,8 +109,20 @@ def write_invalid(record: str, rec: dict, reason: str, verdict: str,
         "blog_range": [bs, be],
         "verdict": verdict,
     }
-    with open(invalid, "w") as f:
-        json.dump(payload, f, indent=1)
+    # The marker is the refusal signal, but the write itself can fail: a read-only
+    # record directory raises EACCES on open(). That must never reach the console as a
+    # traceback with no message and no marker (it did, on every INVALID path). Print ONE
+    # unmissable line naming the record that could not be marked - the channel the
+    # driver captures - and return. The caller's exit code is unchanged, so the leg is
+    # still refused on the rc alone when no marker can exist.
+    try:
+        with open(invalid, "w") as f:
+            json.dump(payload, f, indent=1)
+    except OSError as e:
+        print(f"LEG GATE: CANNOT WRITE MARKER - marker NOT written for "
+              f"{os.path.abspath(record)}: {e} (no traceback; the leg is still refused "
+              f"by the gate's non-zero exit code)", flush=True)
+        return invalid
     return invalid
 
 
