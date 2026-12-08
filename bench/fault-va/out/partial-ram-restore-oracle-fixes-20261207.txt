@@ -124,3 +124,24 @@ Other round-3 artifacts are fresh (md5, mtime, literal/symbol):
   strata/.../generate.cpp.o        44daef3f6dfac700ce84787efd05c7a5 2026-12-07 23:50:34 "skipped the RAM park" present
   strata_engine/.../conversation_state.cpp.o 909ba9fba2196daa743685e53f123109 2026-12-07 23:49:11 T strata::core::conversation_checkpoint_async_on
   (This correction supersedes the round-3 test-evidence sentence; no earlier text is edited.)
+
+
+--- step-7 window pre-build (2026-12-08, fixer; CPU compile only, no test run/GPU/boot) ---
+Build dir: /mnt/srcds/Strata-wt-helper-ipc/build-cuda-check (reused; CUDA, sm_86, Release, Ninja; nvcc 13.1,
+GCC 15.2 host; STRATA_ENABLE_CUDA=ON, STRATA_ENABLE_HIP=OFF, STRATA_ENABLE_DFLASH2=ON/STRATA_HAVE_DFLASH2=OFF),
+reconfigured with -DSTRATA_BUILD_CONVERSATION_TESTS=ON at helper-ipc-diet b59fc18044 (no code change needed).
+Binary: build-cuda-check/conversation_snapshot_test, 49,337,944 B, md5 74a1ab87d224f28f1e88d09cccbce987,
+2026-12-08 05:36:50. ldd: libcudart.so.13 (/usr/local/cuda/lib64), no HIP libraries.
+ctest -N: #21 conversation_snapshot_test (120 s); #22 conversation_snapshot_test_ckpt_async
+(STRATA_TEST_BIG_GDN=1;STRATA_CKPT_ASYNC=1, 300 s); #23 conversation_snapshot_test_ckpt_vram_slots
+(+STRATA_CKPT_VRAM_SLOTS=3, 300 s). All three run the same executable. Nothing executed by this lane.
+CUDA async branch: no STRATA_USE_HIP/STRATA_HIP_GFX906/STRATA_GPU_METAL defines; the engine object carries the
+getenv("STRATA_CKPT_ASYNC") lookup (2 occurrences, vs 1 in the HIP object = the join's error line only).
+Window commands (operator):
+  cd /mnt/srcds/Strata-wt-helper-ipc/build-cuda-check
+  CUDA_VISIBLE_DEVICES=0 ctest -R '^conversation_snapshot_test$' --output-on-failure
+  CUDA_VISIBLE_DEVICES=0 ctest -R '^conversation_snapshot_test_ckpt_async$' --output-on-failure
+  CUDA_VISIBLE_DEVICES=0 ctest -R '^conversation_snapshot_test_ckpt_vram_slots$' --output-on-failure
+No LD_LIBRARY_PATH needed for this binary (cudart resolves absolutely); the ROCm LD_LIBRARY_PATH/HSA_OVERRIDE
+vars apply to the HIP build only. CUDA_VISIBLE_DEVICES=0 = the RTX 3080 (the only CUDA device).
+df: 88G avail before, 83G avail after (938G /mnt, 91%).
