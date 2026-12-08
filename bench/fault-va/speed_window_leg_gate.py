@@ -1,50 +1,87 @@
 #!/usr/bin/env python3
-"""speed_window_leg_gate.py - the per-leg FOREIGN-TRAFFIC gate for speed_window_20261208.sh.
+"""speed_window_leg_gate.py - the per-leg FOREIGN-TRAFFIC + completeness gate for the
+speed-window / speed-compare / fillcheck leg runners.
 
 WHY: a speed-window leg is only evidence if the engine served exactly the requests the
-driver sent. If somebody else hit :8009 during the leg, the leg's numbers are contaminated
-but the record still gets banked - silently. This gate counts the engine's own
-request-completion lines over the leg's byte range and fails the leg when more completions
-appear than the driver fired.
+driver sent. If somebody else hit :8009 during the leg, the leg's numbers are
+contaminated but the record still gets banked - silently. If the leg's own completion
+lines are missing or the log slice is empty/truncated, the same is true in the other
+direction. This gate counts the engine's own request-completion lines over the leg's
+byte range and FAILS CLOSED: only "done == expected over a non-empty slice" passes.
 
 WHERE THE MARKER LIVES (measured 2026-12-08, this boot route): the marker
-`^[strata] done: ` is printed by the SERVER (serve/server.py:6900) to the server's stdout.
-Under the pair-child boot route (bench/ab-v0210/rpcprof/port_ab_boot.sh:74-75) the server
-stdout is redirected to the BOOT log ($P_BLOG), NOT the engine log ($P_ELOG). The engine
-log carries the C++ engine's own lines and contains ZERO `[strata] done: ` lines. The
-pair supervisor parses the same marker from the boot log (tools/mixed_gpu/pair_supervisor.py:45).
-So the byte range is the BOOT log's, captured by the runner immediately before/after the
-driver call. (Offsets are raw bytes; NULs are stripped AFTER slicing, so they never shift
-the offsets - engine/boot logs contain NUL padding.)
+`^[strata] done: ` is printed by the SERVER to its stdout. Under the pair-child boot
+route (bench/ab-v0210/rpcprof/port_ab_boot.sh:74-75) the server stdout is redirected to
+the BOOT log ($P_BLOG), NOT the engine log ($P_ELOG); the engine log carries the C++
+engine's own lines and contains ZERO `[strata] done: ` lines. The served tree is
+$WORK/serve -> v0215/serve, whose print site is v0215/serve/server.py:6876 (the REPO
+tree's serve/server.py:6900 is the same literal but is not the tree that is served).
+The pair supervisor parses the same marker from the boot log
+(tools/mixed_gpu/pair_supervisor.py:45). So the byte range is the BOOT log's, captured
+by the runner immediately before/after the driver call. (Offsets are raw bytes; NULs are
+stripped AFTER slicing, so they never shift the offsets - engine/boot logs contain NUL
+padding.)
 
 USAGE
-  speed_window_leg_gate.py --record R.json --blog B.log --bs N --be N
+  # deterministic mode (what the runners use): poll the boot log until the expected
+  # completion lines have flushed, bounded by --wait-seconds; a timeout INVALIDs the leg.
+  speed_window_leg_gate.py --record R.json --blog B.log --bs N [--wait-seconds 30]
+  # fixed slice (proof / replay): evaluate exactly B.log[bs:be].
+  speed_window_leg_gate.py --record R.json --blog B.log --bs N --be M
 
   expected = len(record["requests"])   (the number of requests the driver fired)
-  done     = count of `^[strata] done: ` lines in B.log[bs:be]
+  done     = count of `^[strata] done: ` lines in the (grown) B.log[bs:be]
 
-  done > expected  -> FOREIGN-TRAFFIC: write <record>.INVALID and exit 2
-  done == expected -> CLEAN, exit 0
-  done <  expected -> SHORT-COUNT warning (the leg did not log every completion), exit 0
+  IMPOSSIBLE (record missing)          -> exit 4   (no record to grade)
+  BLOG unreadable                      -> exit 5 -> INVALID
+  empty or truncated byte slice        -> exit 6 -> INVALID
+  done <  expected  (missing completes)-> exit 3 -> INVALID (missing completions)
+  done >  expected  (outside traffic)  -> exit 2 -> INVALID (FOREIGN-TRAFFIC)
+  done == expected, non-empty slice    -> exit 0 -> CLEAN
 
-The record itself is never modified - its measured numbers are left exactly as written.
+Every INVALID outcome writes the <record>.INVALID sibling so the invalidation can be
+consumed (readers refuse a record whose sibling exists). The record itself is never
+modified - its measured numbers are left exactly as written.
 """
 import argparse
 import json
 import os
 import re
 import sys
+import time
 
 DONE_LINE = re.compile(rb"(?m)^\[strata\] done: ")
 
 
-def count_done(blog: str, bs: int, be: int) -> int:
+def read_slice(blog: str, bs: int, be: int) -> bytes:
     with open(blog, "rb") as f:
         f.seek(bs)
         raw = f.read(max(be - bs, 0))
     # strip NULs only now: the offsets above were taken on the raw stream
-    raw = raw.replace(b"\x00", b"")
-    return len(DONE_LINE.findall(raw))
+    return raw.replace(b"\x00", b"")
+
+
+def count_done(blog: str, bs: int, be: int) -> int:
+    return len(DONE_LINE.findall(read_slice(blog, bs, be)))
+
+
+def write_invalid(record: str, rec: dict, reason: str, verdict: str,
+                  expected: int, done: int, blog: str, bs: int, be: int) -> str:
+    invalid = record + ".INVALID"
+    payload = {
+        "record": os.path.abspath(record),
+        "arm": rec.get("arm"),
+        "leg": rec.get("leg"),
+        "reason": reason,
+        "requests": expected,
+        "done_lines": done,
+        "blog": os.path.abspath(blog),
+        "blog_range": [bs, be],
+        "verdict": verdict,
+    }
+    with open(invalid, "w") as f:
+        json.dump(payload, f, indent=1)
+    return invalid
 
 
 def main() -> int:
@@ -52,49 +89,99 @@ def main() -> int:
     ap.add_argument("--record", required=True, help="the leg record JSON the driver wrote")
     ap.add_argument("--blog", required=True, help="the boot log (server stdout) for this boot")
     ap.add_argument("--bs", type=int, required=True, help="boot-log byte offset before the call")
-    ap.add_argument("--be", type=int, required=True, help="boot-log byte offset after the call")
+    ap.add_argument("--be", type=int, default=None,
+                    help="boot-log byte offset after the call; omit to poll until the "
+                         "expected completions have flushed (bounded by --wait-seconds)")
+    ap.add_argument("--wait-seconds", type=float, default=30.0,
+                    help="bounded poll for the completions when --be is omitted (default 30)")
     a = ap.parse_args()
 
     if not os.path.exists(a.record):
         print(f"LEG GATE: {os.path.basename(a.record)} MISSING - the driver wrote no record "
               f"(a failed leg cannot be banked)", flush=True)
         return 4
-    with open(a.record) as f:
-        rec = json.load(f)
+    try:
+        with open(a.record) as f:
+            rec = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"LEG GATE: cannot read record {a.record}: {e} (cannot be banked)", flush=True)
+        return 4
     expected = len(rec.get("requests") or [])
     name = f"{rec.get('arm', '?')}/{rec.get('leg', '?')}"
+
+    if expected <= 0:
+        inv = write_invalid(a.record, rec, "no-requests", "INVALID", expected, 0,
+                            a.blog, a.bs, a.be if a.be is not None else a.bs)
+        print(f"LEG GATE {name}: record carries 0 requests - nothing to grade. Leg INVALID "
+              f"({os.path.basename(inv)}); not banked.", flush=True)
+        return 6
+
+    # A leg slice is only evidence when the boot log can be read and the slice is not
+    # shorter than the bytes the boot actually appended. Unreadable -> INVALID, not pass.
     try:
-        done = count_done(a.blog, a.bs, a.be)
+        size = os.path.getsize(a.blog)
     except OSError as e:
-        print(f"LEG GATE {name}: cannot read boot log {a.blog}: {e}", flush=True)
+        inv = write_invalid(a.record, rec, "unreadable-blog", "INVALID", expected, 0,
+                            a.blog, a.bs, a.bs)
+        print(f"LEG GATE {name}: cannot read boot log {a.blog}: {e} -> Leg INVALID "
+              f"({os.path.basename(inv)}); not banked.", flush=True)
         return 5
 
-    rng = f"{a.bs}..{a.be}"
+    if a.be is None:
+        # Deterministic flush: poll the appended region until the expected number of
+        # completion lines has landed, or the bounded timeout expires. No fixed sleep.
+        deadline = time.monotonic() + max(a.wait_seconds, 0.0)
+        be = size
+        while True:
+            if os.path.getsize(a.blog) >= a.bs:
+                be = os.path.getsize(a.blog)
+            done = count_done(a.blog, a.bs, be)
+            if done >= expected:
+                break
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.05)
+    else:
+        be = a.be
+
+    # Truncated: the slice asks for bytes the log does not (yet) hold. This is exactly
+    # the "wrong --blog path" / short-file case that used to read as an empty pass.
+    # In poll mode the slice is whatever grew, so refresh the size the slice is checked
+    # against (a growing log must not read as truncated against a stale size).
+    if a.be is None:
+        size = os.path.getsize(a.blog)
+    if be > size:
+        inv = write_invalid(a.record, rec, "truncated-slice", "INVALID", expected, 0,
+                            a.blog, a.bs, be)
+        print(f"LEG GATE {name}: slice {a.bs}..{be} runs past the boot log end ({size}) -> "
+              f"TRUNCATED. Leg INVALID ({os.path.basename(inv)}); not banked.", flush=True)
+        return 6
+    if be <= a.bs:
+        inv = write_invalid(a.record, rec, "empty-slice", "INVALID", expected, 0,
+                            a.blog, a.bs, be)
+        print(f"LEG GATE {name}: slice {a.bs}..{be} is EMPTY (no bytes appended) -> "
+              f"Leg INVALID ({os.path.basename(inv)}); not banked.", flush=True)
+        return 6
+
+    done = count_done(a.blog, a.bs, be)
+    rng = f"{a.bs}..{be}"
     if done > expected:
-        verdict = {
-            "record": os.path.abspath(a.record),
-            "arm": rec.get("arm"),
-            "leg": rec.get("leg"),
-            "reason": "foreign-traffic",
-            "requests": expected,
-            "done_lines": done,
-            "blog": os.path.abspath(a.blog),
-            "blog_range": [a.bs, a.be],
-            "verdict": "FOREIGN-TRAFFIC",
-        }
-        invalid = a.record + ".INVALID"
-        with open(invalid, "w") as f:
-            json.dump(verdict, f, indent=1)
+        inv = write_invalid(a.record, rec, "foreign-traffic", "FOREIGN-TRAFFIC", expected,
+                            done, a.blog, a.bs, be)
         print(f"LEG GATE {name}: requests={expected} done={done} range={rng} -> "
               f"FOREIGN-TRAFFIC: {done - expected} completion(s) the driver did NOT send "
-              f"inside the leg. Leg INVALID ({os.path.basename(invalid)}); not banked.",
+              f"inside the leg. Leg INVALID ({os.path.basename(inv)}); not banked.",
               flush=True)
         return 2
     if done < expected:
+        inv = write_invalid(a.record, rec, "missing-completions", "INVALID", expected,
+                            done, a.blog, a.bs, be)
         print(f"LEG GATE {name}: requests={expected} done={done} range={rng} -> "
-              f"SHORT-COUNT (warning): fewer completions logged than requests fired; the leg "
-              f"did not log every completion - check the engine/server log.", flush=True)
-        return 0
+              f"MISSING-COMPLETIONS: {expected - done} completion(s) never landed in the "
+              f"leg slice (wrong --blog, truncated run, or a lost flush). Leg INVALID "
+              f"({os.path.basename(inv)}); not banked.", flush=True)
+        return 3
+
     print(f"LEG GATE {name}: requests={expected} done={done} range={rng} -> CLEAN", flush=True)
     return 0
 
