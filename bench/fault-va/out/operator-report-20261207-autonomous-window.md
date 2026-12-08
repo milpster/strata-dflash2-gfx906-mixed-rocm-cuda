@@ -749,3 +749,6 @@ The oracle full-chain audit of the epoch-hunt answer refuted two of its load-bea
 | **Step-7 GPU validation (fixer chain)** | **GATE FAILED:** all three CUDA snapshot ctests assert-fail identically ("head-restored K/V equals the whole restore's prefix"), ~0.4 s fast fail. Static diagnosis running; a ~3 min ctest re-run micro-window needs your sign-off after the fix |
 
 **State:** prod healthy on the promoted champion (pid 2418848). All harness/records/journal on fork.
+## Step-7 status update (Dec-08 ~12:00, supersedes the step-7 row above)
+
+The three CUDA snapshot-test failures were a **test-side defect** (the assert compared a restore against a baseline that skipped a rewind the restore legitimately performs - no engine bug; static diagnosis + independent oracle review both confirmed). Fix = test-only, two commits (`8d788e6454` correct baseline, `a30bf1bede` comments + a guard so the check can never silently degrade); compiled clean, oracle verdict **SAFE TO FIRE**. The re-run window is **armed**: `bench/fault-va/fire_cuda_ctest_micro_window_20261208.sh` - **~2-3 min prod-down**, md5-gates the fixed binary *before* prod is touched (a gate miss never stops prod), runs the three ctests while the 3080 is free, restores prod via the standard launcher with health verify. **One word from you fires it.**
