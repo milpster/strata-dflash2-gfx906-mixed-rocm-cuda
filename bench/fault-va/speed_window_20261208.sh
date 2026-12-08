@@ -48,6 +48,29 @@ enginepid() {  # $1 = the engine binary this arm booted
   return 1
 }
 
+variant_manifest_check() {  # <defpin_dir> <binary> - the arm's binary must match the pin manifest
+  local defpin=$1 bin=$2 droot real rel want got
+  droot=$(readlink -f "$defpin" 2>/dev/null) || droot=""
+  real=$(readlink -f "$bin" 2>/dev/null) || real=""
+  [ -n "$droot" ] && [ -n "$real" ] && [ -f "$real" ] || { say "ARM BINARY MISSING: $bin"; return 2; }
+  case "$real" in
+    "$droot"/*) rel=${real#"$droot"/} ;;
+    *) say "ARM BINARY NOT COVERED BY $defpin/SHA256SUMS: $real"; return 2 ;;
+  esac
+  want=$(awk -v r="$rel" '$2 == r {print $1; exit}' "$defpin/SHA256SUMS" 2>/dev/null)
+  [ -n "$want" ] || { say "ARM BINARY NOT IN $defpin/SHA256SUMS: $rel"; return 2; }
+  got=$(sha256sum "$real" | awk '{print $1}')
+  [ "$got" = "$want" ] || { say "VARIANT MANIFEST MISMATCH: $rel $got != $want"; return 2; }
+  say "variant manifest OK: $rel $got"
+  return 0
+}
+
+# proof seam: when SOURCED (the runner-group proof), stop after the function definitions
+# so the harness can drive variant_manifest_check without running prep/boot/leg.
+if [ "${BASH_SOURCE[0]}" != "${0}" ]; then
+  return 0
+fi
+
 cmd=${1:?usage: prep|boot|leg|stop|verdict <arm: spec4 spec8 lent2 lent1 tile64 tile32>}
 shift || true
 ARM=${1:?arm required}
@@ -93,7 +116,14 @@ case "$cmd" in
     # serve tree exactly like the proven p8ab/w2 windows did (NOT the repo serve/ -
     # its server.py sha differs from what the proven legs ran)
     ln -sfn /mnt/srcds/Strata/v0215/serve "$WORK/serve"
-    sha256sum -c "$PIN/SHA256SUMS" >/dev/null || { say "PIN DIGEST MISMATCH"; exit 2; }
+    sha256sum -c "$PIN/SHA256SUMS" >/dev/null || { say "P8AB PIN DIGEST MISMATCH: $PIN/SHA256SUMS (p8ab engine/helper, the spec4/spec8 baseline) - no boot"; exit 2; }
+    # (e) the arm's own binary must match the speedvariants manifest. The p8ab check above
+    # covers the spec4/spec8 baseline; the arms that boot a speedvariants binary (lent2,
+    # lent1, tile64, tile32) are anchored by DEFPIN/SHA256SUMS, not by the editable
+    # variants.json. Fail closed before anything boots.
+    if [ "$ENG" != "$ENGINE" ]; then
+      variant_manifest_check "$DEFPIN" "$ENG" || exit 2
+    fi
     actual=$(sha256sum "$CORPUS" | awk '{print $1}')
     [ "$actual" = "$CORPUS_SHA" ] || { say "CORPUS SHA MISMATCH ($actual)"; exit 2; }
     if [ "$ENG" != "$ENGINE" ]; then

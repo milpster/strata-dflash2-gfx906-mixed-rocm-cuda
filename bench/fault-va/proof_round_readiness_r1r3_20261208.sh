@@ -8,7 +8,10 @@ set -uo pipefail
 ROOT=/mnt/srcds/Strata
 cd "$ROOT" || exit 1
 DRIVER=bench/fault-va/out/run_lent_ab_driver_20261208.sh
+RUNNER=bench/fault-va/speed_window_20261208.sh
+PREFLIGHT=bench/fault-va/out/lent_ab_preflight_20261208.sh
 FIX="$ROOT/bench/fault-va/out/round-readiness-proof-20261208"
+MK="$ROOT/bench/fault-va/out/speed-window-20261208/.gate-proof/runner-group-proof-20261208"
 PY="$ROOT/.venv/bin/python"
 mkdir -p "$FIX"
 FAILED=()
@@ -117,6 +120,64 @@ print("ok=%s stop_at=%s gate_at=%s lines=%s" % (bool(gate and stop and stop[0] <
 PY
 )
 ck "retry re-boot is gated with the same call, after stop, before prep" "$(echo "$adj" | grep -q '^ok=True' && echo 1 || echo 0)" "$adj"
+
+# 10. a launcher md5 mismatch refuses the round (same file, same constant, before any stop)
+printf '#!/bin/sh\nexit 0\n' > "$FIX/fake-launcher.sh"
+out=$( ( . "$DRIVER"; LAUNCHER="$FIX/fake-launcher.sh"; launcher_md5_check ) 2>&1 ); rc=$?
+ck "launcher mismatch refuses (rc2) before any prod step" "$([ "$rc" -eq 2 ] && echo "$out" | grep -q 'launcher md5 mismatch' && echo 1 || echo 0)" "$(echo "$out" | tail -1)"
+
+# 11. the real launcher matches the pin
+out=$( ( . "$DRIVER"; launcher_md5_check ) 2>&1 ); rc=$?
+ck "real launcher md5 matches the pin (rc0)" "$([ "$rc" -eq 0 ] && echo "$out" | grep -q 'launcher md5 OK' && echo 1 || echo 0)"
+
+# 12. the launcher check is wired before the box gate and before the first stop
+ord=$("$PY" - "$DRIVER" <<'PY'
+import sys
+L = open(sys.argv[1]).read().splitlines()
+checks = [i for i, l in enumerate(L) if l.strip() == 'launcher_md5_check || exit $?']
+stop = [i for i, l in enumerate(L) if 'step "$arm" stop' in l]
+gate = [i for i, l in enumerate(L) if l.strip() == 'box_state_gate || exit $?']
+print("n=%s before_stop=%s beside_gate=%s" % (len(checks) == 2, bool(checks and stop and checks[-1] < stop[0]), bool(checks and gate and checks[-1] < gate[-1])))
+PY
+)
+ck "launcher check runs before the first stop (both call sites)" "$(echo "$ord" | grep -q 'n=True before_stop=True beside_gate=True' && echo 1 || echo 0)" "$ord"
+
+# 13-16. the arm binary is anchored to DEFPIN/SHA256SUMS (the function prep calls)
+mkdir -p "$MK/pin/sub"
+printf 'payload-a' > "$MK/pin/sub/bin-a"
+sha=$(sha256sum "$MK/pin/sub/bin-a" | awk '{print $1}')
+printf '%s  sub/bin-a\n' "$sha" > "$MK/pin/SHA256SUMS"
+out=$( ( . "$RUNNER"; variant_manifest_check "$MK/pin" "$MK/pin/sub/bin-a" ) 2>&1 ); rc=$?
+ck "manifest: matching binary passes (rc0)" "$([ "$rc" -eq 0 ] && echo "$out" | grep -q 'variant manifest OK' && echo 1 || echo 0)" "$(echo "$out" | tail -1)"
+printf 'payload-b' > "$MK/pin/sub/bin-a"
+out=$( ( . "$RUNNER"; variant_manifest_check "$MK/pin" "$MK/pin/sub/bin-a" ) 2>&1 ); rc=$?
+ck "manifest: tampered binary refused (rc2)" "$([ "$rc" -eq 2 ] && echo "$out" | grep -q 'VARIANT MANIFEST MISMATCH' && echo 1 || echo 0)" "$(echo "$out" | tail -1)"
+printf 'payload-c' > "$MK/pin/sub/bin-c"
+out=$( ( . "$RUNNER"; variant_manifest_check "$MK/pin" "$MK/pin/sub/bin-c" ) 2>&1 ); rc=$?
+ck "manifest: binary absent from the manifest refused (rc2)" "$([ "$rc" -eq 2 ] && echo "$out" | grep -q 'NOT IN' && echo 1 || echo 0)" "$(echo "$out" | tail -1)"
+printf 'payload-d' > "$MK/outside-bin"
+out=$( ( . "$RUNNER"; variant_manifest_check "$MK/pin" "$MK/outside-bin" ) 2>&1 ); rc=$?
+ck "manifest: binary outside the pin refused (rc2)" "$([ "$rc" -eq 2 ] && echo "$out" | grep -q 'NOT COVERED' && echo 1 || echo 0)" "$(echo "$out" | tail -1)"
+
+# 17. prep order: p8ab check -> manifest check -> boot
+ord=$("$PY" - "$RUNNER" <<'PY'
+import sys
+L = open(sys.argv[1]).read().splitlines()
+prep = next(i for i, l in enumerate(L) if l.strip() == 'prep)')
+boot = next(i for i, l in enumerate(L) if l.strip() == 'boot)')
+p8 = next(i for i, l in enumerate(L) if 'sha256sum -c "$PIN/SHA256SUMS"' in l)
+man = next(i for i, l in enumerate(L) if 'variant_manifest_check "$DEFPIN" "$ENG"' in l)
+print("prep_lt_p8=%s p8_lt_man=%s man_lt_boot=%s" % (prep < p8, p8 < man, man < boot))
+PY
+)
+ck "prep runs the p8ab check, then the manifest check, then boot" "$(echo "$ord" | grep -q 'prep_lt_p8=True p8_lt_man=True man_lt_boot=True' && echo 1 || echo 0)" "$ord"
+
+# 18-19. the live pins name the runner file
+want=$(sed -n 's/^RUNNER_MD5=//p' "$DRIVER" | head -1)
+got=$(md5sum "$RUNNER" | awk '{print $1}')
+ck "driver RUNNER_MD5 equals the runner file" "$([ -n "$want" ] && [ "$want" = "$got" ] && echo 1 || echo 0)" "want=$want got=$got"
+pw=$(sed -n 's/^WANT=\([a-f0-9]*\).*/\1/p' "$PREFLIGHT" | head -1)
+ck "preflight WANT equals the runner file" "$([ -n "$pw" ] && [ "$pw" = "$got" ] && echo 1 || echo 0)" "want=$pw got=$got"
 
 echo
 if [ "${#FAILED[@]}" -ne 0 ]; then echo "PROOF FAILED:"; printf '  - %s\n' "${FAILED[@]}"; echo "PROOF_RC=1"; exit 1; fi

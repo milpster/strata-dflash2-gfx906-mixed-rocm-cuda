@@ -25,9 +25,10 @@ set -uo pipefail
 cd /mnt/srcds/Strata || exit 1
 
 RUNNER=bench/fault-va/speed_window_20261208.sh
-# Pins the round's vehicle: the fail-closed gate + warm-leg fail-hard + RUN_ID guard
-# build of speed_window_20261208.sh. Verified below before anything touches prod.
-RUNNER_MD5=5842b68d8d2ba922735f138f4af766b4
+# Pins the round's vehicle: the fail-closed gate + warm-leg fail-hard + RUN_ID guard +
+# speedvariants manifest check build of speed_window_20261208.sh.
+# Verified below before anything touches prod.
+RUNNER_MD5=2570d9331ab44a48ce704a65abbcb20e
 LOG=logs/fire-speed-lent-ab-20261208.out
 LAUNCHER=./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
 LAUNCHER_MD5=2671f06abe4f7d7dbf997f50055838d9
@@ -92,6 +93,21 @@ runner_md5_check() {
     return 2
   fi
   echo "runner md5 OK"
+  return 0
+}
+
+# --- B2. launcher fingerprint (fail closed, BEFORE any prod-touching step) ---
+# restore_prod re-checks the launcher at the moment it would relaunch prod; this check
+# refuses the round up front, so a double failure can never leave prod unrestorable.
+launcher_md5_check() {
+  local got
+  got=$(md5sum "$LAUNCHER" | awk '{print $1}')
+  echo "launcher md5: $got (want $LAUNCHER_MD5)"
+  if [ "$got" != "$LAUNCHER_MD5" ]; then
+    echo "ABORT: launcher md5 mismatch: expected $LAUNCHER_MD5, actual $got - round must not start (no boot/stop was run)"
+    return 2
+  fi
+  echo "launcher md5 OK"
   return 0
 }
 
@@ -240,6 +256,7 @@ fi
 if [ "${DRY_RUN:-0}" = "1" ]; then
   say "===== DRY RUN (no prep/boot/leg/stop, no prod command) ====="
   runner_md5_check || exit $?
+  launcher_md5_check || exit $?
   gate_rc=0
   box_state_gate || gate_rc=$?
   echo "--- resolved arm/leg sequence (would-be RUN_ID per leg) ---"
@@ -261,6 +278,8 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
 fi
 
 runner_md5_check || exit $?
+# launcher pin BEFORE any prod-touching step (restore_prod re-checks it at relaunch)
+launcher_md5_check || exit $?
 # START gate once per round (engine-down start).
 box_state_gate || exit $?
 
