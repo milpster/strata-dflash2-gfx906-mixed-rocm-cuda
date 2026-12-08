@@ -409,18 +409,19 @@ workloads, because today's measurements split them:
 | Part | Path | Identity |
 |---|---|---|
 | Prod launcher | `launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` | supervisor boot, 127.0.0.1:8009; `STRATA_PROD_BIN`, `STRATA_PROD_CONFIG`, `STRATA_PROD_HELPER_RESERVE_MIB`, `STRATA_PROD_HELPER_FILL_MIB` override the tuple without editing it |
-| Prod config | `prod-config-ud-iq3xxs-dflash-w4-q4_0-mixed.json` | tuple B (engine `5a699be1`, budget 36,864) |
-
-NOTE 2026-12-08: the table above is the **2026-11-21 17:15 snapshot**, not current prod. The row is
-accurate for that date - the file it names still has `exe` = `run/pool-admit-bin/rpcw-hip/strata`
-(sha256 `5a699be1...`, verified on disk 2026-12-08). Current prod (see the PROMOTED 2026-12-09
-header at the top) runs the anchorfix-k1 engine `76fdc2f4...` with config
-`prod-config-20261208-park-gain-60000-ram-2048-armed.json`; the standing launcher's CONFIG default
-points there, not at the file in this row. Do not read this table as a description of today.
+| Prod config | `prod-config-ud-iq3xxs-dflash-w4-q4_0-mixed.json` | tuple B (engine `5a699be1`, budget 36,864) - **2026-11-21 snapshot value, superseded; see the note below this table** |
 | 240k test config | `bench/ab-v0210/rpcprof/champion38g-prod-test.json` | tuple A on the prod port and sockets |
 | Bisect point | `bench/ab-v0210/rpcprof/pool-a506-prod-test.json` | engine `a506e62008ba...` (end of the pool-admission suite), no verdict |
 | Pack | `/mnt/srcds/ai/iq3xxs-ud` | UD, 48 layers x 512 experts, `native_experts.txt` v4 (gu 22 / d 20) |
 | Helper shard | `--experts ../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf` | the shard verified byte-equal to the UD `experts.bin` planes |
+
+NOTE 2026-12-08: the whole "What is serving" table above is the **2026-11-21 17:15 snapshot**, not
+current prod. Its "Prod config" row is accurate for that date - the file it names still has `exe` =
+`run/pool-admit-bin/rpcw-hip/strata` (sha256 `5a699be1...`, verified on disk 2026-12-08). Current
+prod (see the PROMOTED 2026-12-09 header at the top) runs the anchorfix-k1 engine `76fdc2f4...`
+with config `prod-config-20261208-park-gain-60000-ram-2048-armed.json`; the standing launcher's
+CONFIG default points there, not at the file in that row. Do not read that table as a description
+of today.
 
 ## 2026-11-21: the 240k regression (open, blocks promoting tuple B for long prompts)
 
