@@ -1,0 +1,84 @@
+MNT CACHE CLEANUP REPORT - DRY RUN BEFORE DELETION
+Host GUAM, generated 2026-12-08T00:01Z (host tz +0100). 48h cutoff = 2026-12-06T01:01+0100.
+Scope: /mnt/srcds (only filesystem under /mnt is /dev/nvme0n1p2 -> /mnt).
+Producer: fixer subagent. No process was touched; live :8009 repeatability window untouched.
+
+BEFORE df -h
+/dev/nvme0n1p2  938G  875G   16G  99% /mnt
+/dev/sda2       1.8T  908G  832G  53% /
+/dev/sdb        938G  873G   18G  98% /home
+
+SIZE ATTRIBUTION (du, 2026-12-08)
+/mnt/srcds/Strata total           117G
+  run/                             51G  (conv/window caches, all <48h except repeatability which is LIVE)
+  .git/                            19G  (forbidden)
+  bench/                           14G  (of which bench/fault-va/out 5.7G)
+  .slim/                          5.1G  (not a conv cache, untouched)
+  v0225/ v0224/                   3.9G each (version trees, untouched)
+  build-qa2 3.4G / build-qa 3.3G / build-* ~0.8G each (build dirs, untouched)
+
+CLASSIFICATION (KEEP/DELETE, one line each)
+path | size | last mtime | verdict | reason
+run/w2-parity-cache-20261208                             | 11G    | 2026-12-07 13:38 | KEEP   | conv cache but 10.5h old (<48h)
+run/speed-window-cache-20261208                          | 17G    | 2026-12-07 17:42 | KEEP   | conv cache but 6.5h old (<48h)
+run/speed-compare-cache-20261209                         | 4.9G   | 2026-12-07 22:33 | KEEP   | conv cache for this round's speed-compare evidence, 1.5h old
+run/prod-staged-fix-cache                                | 15G    | 2026-12-08 00:49 | KEEP   | 12 min old, staging for the running window
+run/repeatability-cache-20261208                         | 4.0K   | 2026-12-08 00:51 | KEEP   | FORBIDDEN: live repeatability window
+run/__pycache__                                          | 16K    | 2026-12-02 05:03 | KEEP   | python bytecode, not a conv cache
+run/split38-primary-cache-line.txt                       | 4.0K   | 2026-11-10 21:29 | KEEP   | plain note file, not a cache dir
+bench/ab-v0210/rpcprof/out/port-ab-20261123/cache        | 6.1G   | 2026-12-03 06:43 | DELETE | conv-cache only (2x2.5G conv-*.sess + ring-*.dring), 5 days old, no open handles; window records/legs/logs stay
+bench/ab-v0210/rpcprof/out/managed-ram-pool-20261120/trial-window-pool30/run1-cache-dir | 42M | 2026-11-21 01:21 | DELETE | runtime ring cache (ring-*.dring) of a finished, 17-day-old window
+bench/ab-v0210/rpcprof/cache_W9-A-pp-r1                  | 0      | 2026-11-24 17:17 | KEEP   | empty dir, 0 bytes to gain, leave tree intact
+bench/fault-va/out/readknob-2026-11-29/cache             | 161M   | 2026-11-29 06:01 | DELETE | engine ring cache (4x ring-1.dring), 9 days old
+bench/fault-va/out/coldfill-2026-11-29/cache             | 42M    | 2026-11-29 09:30 | DELETE | engine ring cache (ring-*.dring), 9 days old
+bench/fault-va/out/coldfill-round2-2026-11-29/cache      | 42M    | 2026-11-29 11:46 | DELETE | engine ring cache (ring-*.dring), 9 days old
+bench/fault-va/out/divergence-withinboot-20261203/cache  | 41M    | 2026-12-03 19:28 | DELETE | per-boot engine cache (DIV-A1), 4 days old; window records kept
+bench/fault-va/out/castagna-native-moe-remeasure-20261205/cache | 40K | 2026-12-05 04:52 | KEEP | empty arm dirs, 0 bytes to gain, conservative
+bench/fault-va/out/gate55-2026-11-29/cache               | 20K    | 2026-11-29 04:14 | KEEP   | empty subdirs, 0 bytes to gain, conservative
+bench/fault-va/out/gpu-window-20261207/{p8ab,w2}/cache   | 24K    | 2026-12-07 11:44/13:45 | KEEP | <48h
+bench/fault-va/out/speed-window-20261208/cache           | 28K    | 2026-12-07 17:41 | KEEP   | <48h
+bench/fault-va/out/speed-compare-20261209/cache          | 12K    | 2026-12-07 22:32 | KEEP   | FORBIDDEN: this round's evidence
+bench/fault-va/out/repeatability-20261208/cache          | 8.0K   | 2026-12-08 00:49 | KEEP   | FORBIDDEN: live window
+bench/fault-va/out/apply-window-20261209-battery/__pycache__ | 36K | 2026-12-07 21:00 | KEEP | <48h + python bytecode
+bench/fault-va/out/diag-fixtures/selftest/selftest/fresh/cache | 8.0K | 2026-12-07 09:39 | KEEP | test fixture, <48h
+bench/fault-va/out/diag-selftest/selftest/fresh/cache   | 8.0K   | 2026-11-27 01:24 | KEEP   | test fixture, unclear ownership -> keep
+bench/fault-va/out/fixture-faultcatch/ab/cache          | 8.0K   | 2026-11-26 17:13 | KEEP   | test fixture
+bench/fault-va/out/review-tg-ab/.../fresh/cache (6 dirs) | 48K    | 2026-11-27       | KEEP   | test fixtures
+bench/fault-va/out/review-tg-ab/... boots/*/cache (4)   | 16K    | 2026-11-27       | KEEP   | test fixtures
+bench/fault-va/out/test-tg-ab/... boots/*/cache (4)     | 16K    | 2026-11-27       | KEEP   | test fixtures
+bench/results/*cache* (2026-09-27-cache-parity etc.)      | 0.3M   | 2026-11-06       | KEEP   | historical result dirs, evidence
+all bench/**/__pycache__                                 | 0.2M   | mixed            | KEEP   | python bytecode, not conv caches
+
+PLANNED DELETE SET (exact paths, rm -rf)
+bench/ab-v0210/rpcprof/out/port-ab-20261123/cache
+bench/ab-v0210/rpcprof/out/managed-ram-pool-20261120/trial-window-pool30/run1-cache-dir
+bench/fault-va/out/readknob-2026-11-29/cache
+bench/fault-va/out/coldfill-2026-11-29/cache
+bench/fault-va/out/coldfill-round2-2026-11-29/cache
+bench/fault-va/out/divergence-withinboot-20261203/cache
+planned total ~6.42G
+
+FLAGGED BUT KEPT (suspicious, not caches / not authorised)
+bench/fault-va/out/seam-isolation-20261130/  4.1G, of which logs/ 2.1G and samples/ 2.0G (2026-11-30, 8 days old). Evidence, logs must not be deleted; operator decision if this old window can go.
+/mnt/srcds/Strata/.git 19G and .slim 5.1G - untouched, out of scope.
+/mnt/srcds/Strata-wt-*/ worktrees - forbidden, untouched.
+run/ still holds 48G of conv caches all younger than 48h (w2-parity, speed-window, speed-compare, prod-staged-fix). These become deletable in later rounds once their windows are closed.
+
+
+=== EXECUTION RESULT (2026-12-08) ===
+Deleted (exact paths, rm -rf, script run/cleanup_mnt_caches_20261208.sh):
+  bench/ab-v0210/rpcprof/out/port-ab-20261123/cache                     6207 MiB
+  bench/ab-v0210/rpcprof/out/managed-ram-pool-20261120/trial-window-pool30/run1-cache-dir   41 MiB
+  bench/fault-va/out/readknob-2026-11-29/cache                           160 MiB
+  bench/fault-va/out/coldfill-2026-11-29/cache                            41 MiB
+  bench/fault-va/out/coldfill-round2-2026-11-29/cache                     41 MiB
+  bench/fault-va/out/divergence-withinboot-20261203/cache                 40 MiB
+FREED TOTAL: 6531 MiB (~6.4 GiB) - df used /mnt 895251 MiB -> 888719 MiB (delta 6531 MiB, exact match with du).
+Nothing else was touched: no process, no :8009, no records/logs/json, no worktree, no model pack.
+
+AFTER df -h
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2  938G  868G   23G  98% /mnt
+/dev/sdb        938G  873G   18G  98% /home
+/dev/sda2       1.8T  908G  832G  53% /
+910048772

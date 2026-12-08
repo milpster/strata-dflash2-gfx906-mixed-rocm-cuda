@@ -47,7 +47,7 @@ case "$cmd" in
         --experts ../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf \
         --device 0 --slots 4600 --reserve-mib 0 \
         --timeout 63115200000 --begin-timeout 63115200000 \
-        --socket "$SOCK" --fill-mib 7500 --socket2 "$SOCK2" \
+        --socket "$SOCK" --fill-mib "${STRATA_PROD_HELPER_FILL_MIB:-7500}" --socket2 "$SOCK2" \
         >> "$HLOG" 2>&1 < /dev/null &
     for i in $(seq 1 120); do
       grep -q 'expert-helper: listening on' "$HLOG" 2>/dev/null && { say "helper listening (~$((i))s)"; break; }
