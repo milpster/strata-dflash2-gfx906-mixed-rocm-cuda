@@ -263,8 +263,8 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
   i=0
   for arm in $LEG_LIST; do
     i=$(( i + 1 ))
-    # would-be only: the runner mints its own RUN_ID=$(date +%Y%m%dT%H%M%S)-$$ fresh per leg
-    # invocation; the driver never sets RUN_ID, so these four are preview-distinct by design.
+    # would-be preview only: the driver mints and pins RUN_ID=<date>-<pid>-leg<N>-a<M>
+    # per attempt and passes it to the runner's leg step; the dry run never invokes the runner.
     echo "  leg $i: arm $arm -> would-be RUN_ID $(date +%Y%m%dT%H%M%S)-$$-leg${i}-a1 (driver pins it; runner honours RUN_ID)"
   done
   echo "--- end of dry run ---"
@@ -290,9 +290,10 @@ for arm in $LEG_LIST; do
   say "===== ARM $arm (leg $LEG) ====="
   # R1: START gate (MemAvailable >= 13,312) at the ENGINE-DOWN moment before each arm
   # (the previous arm's engine is already stopped). This gate never sees a leg's memory.
-  if ! box_state_gate; then
+  box_state_gate; brc=$?
+  if [ "$brc" -ne 0 ]; then
     say "ABORT: box degraded before leg $LEG ($arm) - round stopped, no leg banked"
-    exit 1
+    exit "$brc"
   fi
   # swap snapshot at leg start (engine down) for the per-leg delta
   read -r sw_start psin_start psout_start < <(mem_snapshot)

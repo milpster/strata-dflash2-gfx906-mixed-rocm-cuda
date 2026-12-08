@@ -19,6 +19,35 @@ pass(){ echo "PASS $*"; }
 failp(){ echo "FAIL $*"; FAILED+=("$*"); }
 ck(){ local n=$1 c=$2 d=${3:-}; if [ "$c" = 1 ]; then pass "$n${d:+ :: $d}"; else failp "$n${d:+ :: $d}"; fi; }
 
+# real_state_verdict <rc> <output>: the verdict for one DRY_RUN reading.
+# Prints "PASS ..." / "FAIL ..." and returns 0/1. The memory line MUST parse to a
+# number, or this is a loud FAIL - never a silent 0 that any failure could satisfy.
+real_state_verdict() {
+  local rc=$1 out=$2 avail
+  avail=$(printf '%s\n' "$out" | sed -n 's/^box state \[source \/proc\/meminfo\]: MemAvailable \([0-9]*\) MiB.*/\1/p' | head -1)
+  if [ -z "$avail" ] || ! printf '%s' "$avail" | grep -Eq '^[0-9]+$'; then
+    echo "FAIL memory line did not parse (no numeric MemAvailable) - refusing to derive a verdict"
+    return 1
+  fi
+  if [ "$avail" -ge 13312 ]; then
+    if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q 'DRY RUN: box gate would admit the round - READY'; then
+      echo "PASS above floor avail=${avail} MiB: rc 0 + READY admission"
+      return 0
+    fi
+    echo "FAIL above floor avail=${avail} MiB: expected rc 0 + READY admission, got rc=${rc}"
+    return 1
+  fi
+  if [ "$rc" -eq 1 ] \
+     && printf '%s\n' "$out" | grep -q 'ABORT: box-state gate: MemAvailable' \
+     && printf '%s\n' "$out" | grep -q '< 13312 MiB required - round must not start' \
+     && printf '%s\n' "$out" | grep -q 'NOT READY'; then
+    echo "PASS below floor avail=${avail} MiB: rc 1 + refusal wording + NOT READY"
+    return 0
+  fi
+  echo "FAIL below floor avail=${avail} MiB: expected rc 1 + refusal wording + NOT READY, got rc=${rc}"
+  return 1
+}
+
 cat > "$FIX/meminfo_clean" <<EOF
 MemTotal:       65800000 kB
 MemAvailable:   20000000 kB
@@ -81,12 +110,36 @@ ck "swap delta 512 recorded + printed, occupancy max untouched, no marker, rc0" 
 out=$(LENT_AB_MEMINFO="$FIX/meminfo_low" DRY_RUN=1 bash "$DRIVER" 2>&1); rc=$?
 ck "DRY_RUN fixture under 13,312 -> non-zero + NOT READY" "$([ "$rc" -ne 0 ] && echo "$out" | grep -q 'NOT READY' && echo 1 || echo 0)" "rc=$rc :: $(echo "$out" | grep -E 'ABORT|NOT READY' | tr '\n' ' ')"
 
-# 5. real DRY_RUN today exits zero with READY (today's box passes the start gate)
+# 5. real DRY_RUN reads /proc/meminfo (stale export cleared) and takes whichever branch the
+# measured state requires: below the floor it must refuse (rc 1 + the gate's refusal wording
+# + NOT READY), at or above the floor it must admit (rc 0 + READY). An unparsed memory line
+# is a loud FAIL, never a derived verdict.
 out=$(env -u LENT_AB_MEMINFO DRY_RUN=1 bash "$DRIVER" 2>&1); rc=$?
-avail=$(echo "$out" | sed -n 's/^box state \[source \/proc\/meminfo\]: MemAvailable \([0-9]*\) MiB.*/\1/p' | head -1)
-if [ "${avail:-0}" -ge 13312 ]; then want=1; else want=0; fi
-got=$([ "$rc" -eq 0 ] && echo 1 || echo 0)
-ck "real DRY_RUN: /proc/meminfo (stale export cleared), verdict matches the real reading" "$(echo "$out" | grep -q 'box state \[source /proc/meminfo\]' && [ "$got" = "$want" ] && echo 1 || echo 0)" "rc=$rc avail=${avail:-?} MiB :: $(echo "$out" | grep -E 'box state|READY' | tr '\n' ' ')"
+res=$(real_state_verdict "$rc" "$out"); vrc=$?
+ck "real DRY_RUN: /proc/meminfo reading takes its consistent branch" "$([ "$vrc" -eq 0 ] && echo 1 || echo 0)" "$res :: $(echo "$out" | grep -E 'box state|READY' | tr '\n' ' ')"
+
+# 5a. FIX 1 negative: a line the sed cannot parse is a loud FAIL, not a silent pass
+res=$(real_state_verdict 1 $'box state reworded - MemAvailable 20000 MiB (19 GiB) | swap 0 MiB'); vrc=$?
+ck "unparsed memory line is a loud FAIL" "$([ "$vrc" -ne 0 ] && echo 1 || echo 0)" "$res"
+
+# 5b. FIX 2 positive: the exact below-floor refusal shape passes
+below=$'box state [source /proc/meminfo]: MemAvailable 11000 MiB (10 GiB) | swap in use 0 MiB of 0 MiB\nABORT: box-state gate: MemAvailable 11000 MiB < 13312 MiB required - round must not start (no leg was run)\nDRY RUN: box gate would REFUSE the round (rc 1) - NOT READY'
+res=$(real_state_verdict 1 "$below"); vrc=$?
+ck "below-floor fixture: rc 1 + refusal wording + NOT READY" "$([ "$vrc" -eq 0 ] && echo 1 || echo 0)" "$res"
+
+# 5c. FIX 2 negative: the same shape with the wrong required value FAILS
+wrong=${below/'< 13312 MiB required'/'< 13000 MiB required'}
+res=$(real_state_verdict 1 "$wrong"); vrc=$?
+ck "below-floor with wrong required value FAILS" "$([ "$vrc" -ne 0 ] && echo 1 || echo 0)" "$res"
+
+# 5d. FIX 2 positive: the above-floor admission shape passes
+above=$'box state [source /proc/meminfo]: MemAvailable 20000 MiB (19 GiB) | swap in use 0 MiB of 0 MiB\nDRY RUN: box gate would admit the round - READY'
+res=$(real_state_verdict 0 "$above"); vrc=$?
+ck "above-floor fixture: rc 0 + READY admission" "$([ "$vrc" -eq 0 ] && echo 1 || echo 0)" "$res"
+
+# 5e. FIX 2 negative: the above-floor shape with rc 1 FAILS
+res=$(real_state_verdict 1 "$above"); vrc=$?
+ck "above-floor with rc 1 FAILS" "$([ "$vrc" -ne 0 ] && echo 1 || echo 0)" "$res"
 
 # 6. verdict prints both pair deltas, the agreement line, and neutral memory numbers
 out=$( ( . "$DRIVER"; round_verdict "$FIX/rec_v1.json" "$FIX/rec_v2.json" "$FIX/rec_v3.json" "$FIX/rec_v4.json" "$FIX/note_verdict.log" ) 2>&1 ); rc=$?
