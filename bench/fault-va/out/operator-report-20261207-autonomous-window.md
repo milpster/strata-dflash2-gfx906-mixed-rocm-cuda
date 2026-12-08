@@ -735,3 +735,17 @@ The read-only hunt found why the fill test failed to resurrect the old signature
 ## Audit correction to the epoch answer (Dec-08 ~06:05): two mechanism claims DEAD; one clean decider left
 
 The oracle full-chain audit of the epoch-hunt answer refuted two of its load-bearing claims: the route-tail-skip mechanism (that skip path is **inert** - its env switch was never set in either epoch), and the drafter mount-state story (restored-ring vs cold-mount boots give **byte-identical** results). What survived and what is new: the acceptance class tracks **what ran earlier in the same boot** - 0.82 on a first-request leg (only ever measured pre-reboot), 0.76-0.78 after a big 80k prefill preceded it (tonight's contaminated legs), 0.65-0.66 after warm-up only - mechanism unknown; the reboot/kernel change remains a weakened candidate. The single clean missing cell: **a pp80k leg as the boot's very FIRST request on the current kernel** (fill 7500). That window is now ARMED and audited-clean in git (d7f6bc55): boot, wipe, one leg, prev then champ, prod auto-restore, ~15 min, parent silent. **Your word to fire decides the next step: ad834eb0 returns -> epoch is boot-traffic state, no real loss; it does not -> exact Dec-5 replay, then the reboot-to-7.3.7 decision moves to you.**
+## FINAL AUDITED ANSWER (Dec-08 ~09:45, oracle round 3, run/epoch3-audit-20261208/AUDIT-round3.md)
+
+**Question: did the promotion lose decode speed? No — and now proven two ways.**
+
+| Result | Evidence |
+|---|---|
+| **The old "41" output signature is back on the current box, on BOTH binaries** | A pristine window (boot, wipe, corpus leg as the boot's FIRST request, fill 7500, kernel 7.3.8) produced the exact Dec-5 signature (full sha `ad834eb0…60db`, acceptance 174/212) on prev AND promoted binary |
+| **What actually changed on Dec 7** | **Nothing in the engine.** The signature class tracks request order: first-request legs land at 0.82 acceptance; ANY earlier request in the same boot (even a tiny warm-up) moves it to 0.65-0.78 and to the other output class. Correlation is exact; mechanism not measured. Kernel/reboot hypothesis: dead |
+| **Promotion numerics** | The two binaries produced a **byte-identical delivered temp-0 completion** (full 64-hex match) on this corpus and protocol (one pair per arm). The promotion did not change outputs |
+| **Promotion speed** | **AT PAR ±2%** (earlier 4-cycle ledger), unchanged; tonight's single pair (+4.1% gen for promoted) is n=1, not a claim |
+| **Still open, and NOT an engine matter** | The same binary that did 41.2 tok/s on Dec 5 does 36.8 in the identical output class tonight (~11% slower per window). This is box state (page-cache/swap/what-not since the Dec-7 reboot), not code. Optional follow-up: hunt it with a pristine re-run in a cleaner box state (~15 min prod-down window) |
+| **Step-7 GPU validation (fixer chain)** | **GATE FAILED:** all three CUDA snapshot ctests assert-fail identically ("head-restored K/V equals the whole restore's prefix"), ~0.4 s fast fail. Static diagnosis running; a ~3 min ctest re-run micro-window needs your sign-off after the fix |
+
+**State:** prod healthy on the promoted champion (pid 2418848). All harness/records/journal on fork.
