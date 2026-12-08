@@ -248,7 +248,30 @@ restore_prod() {
   say "prod verified healthy on :8009 across the 20 s quiet check (engine pid ${epid:-unknown}; RESTORED=1)"
   return 0
 }
-trap restore_prod EXIT INT TERM
+# Trap discipline (oracle 2026-12-08 C3, two flaws fixed):
+#   - a TERM used to run restore_prod and then RETURN into the remaining phases
+#     with prod up; now INT/TERM restore and stop the window with exit 130.
+#   - the fire-runner cannot see the script's $? through setsid nohup; the EXIT
+#     trap now writes it to $OUT/exit.code and prints "WINDOW EXIT <rc>" last.
+# restore_prod is idempotent (RESTORED=1), so the EXIT trap never double-restores.
+on_signal() {
+  say "SIGNAL $1 - restoring prod, then stopping the window (exit 130)"
+  restore_prod
+  exit 130
+}
+on_exit() {
+  local rc=$?
+  if [ "$RESTORED" != 1 ]; then
+    say "EXIT trap: prod not restored yet - safety restore"
+    restore_prod
+  fi
+  printf '%s\n' "$rc" > "$OUT/exit.code"
+  say "WINDOW EXIT $rc"
+  return "$rc"
+}
+trap on_exit EXIT
+trap 'on_signal INT' INT
+trap 'on_signal TERM' TERM
 
 # Boot-state snapshot and idle settle, cloned from the hunt script.
 snapshot() {
@@ -450,19 +473,31 @@ judge_lines() {
 # NOT fatal. mode=observer (A2): record sha/acceptance only; the class CANNOT
 # be a verdict input because profiling disables fusions.
 class_gate() {
-  local rec=$1 elog=$2 mode=$3 sha line total foreign
+  local rec=$1 elog=$2 mode=$3 sha line total foreign stats
   sha=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1])).get('sha256',''))" "$rec" 2>/dev/null)
   line=$(tr -d '\0' < "$elog" | grep -a 'prompt 80066 tokens' | tail -1 | cut -c1-300)
-  # FOREIGN RULE (parent-decided 2026-12-08; oracle audit may amend): a foreign
-  # request is a prompt line with "= 0 reused" AND tokens != 80066. The compare
-  # driver's own continuation pass (tokens ~80341, "80322 reused", reused>0) is
-  # part of THIS leg and must NOT count; stray cold traffic (= 0 reused, wrong
-  # tokens) MUST count. The 15:08 A1 log evidence is exactly two lines -
-  # "80066 tokens = 0 reused" plus "80341 tokens = 80322 reused" - and the old
-  # "tokens != 80066" rule wrongly reported foreign=1.
-  total=$(tr -d '\0' < "$elog" | grep -aoE 'prompt [0-9]+ tokens = [0-9]+ reused' | wc -l)
-  foreign=$(tr -d '\0' < "$elog" | grep -aoE 'prompt [0-9]+ tokens = [0-9]+ reused' \
-    | awk '{tok=$2; reused=$5} tok != 80066 && reused == 0 {n++} END{print n+0}')
+  # REQUESTS + FOREIGN come from the RECORD JSON and the harness's own rule,
+  # bench/ab-v0210/rpcprof/records.py:196-234 foreign_passes (oracle 2026-12-08
+  # C2e) - NOT from counting raw prompt lines. One request here produces TWO
+  # serve passes (the 80066 cold read plus the server's 80341 continuation), so
+  # prompt lines are not requests. The rule: the first pass anchors the leg; a
+  # pass is OWN if it repeats a prompt or satisfies prev_prompt < p <=
+  # prev_prompt + prev_gen + REPLAY_SLACK_TOKENS (64). The band analyzer adds
+  # that a reused==0 pass is never absorbed, so a cold stray stays foreign.
+  stats=$("$PY" - "$RPC" "$rec" <<'PYEOF'
+import json, sys
+rpc, rec_path = sys.argv[1:3]
+sys.path.insert(0, rpc)
+import records
+rec = json.load(open(rec_path))
+passes = records.leg_passes(rec)
+foreign = {p["index"] for p in records.foreign_passes(passes)}
+foreign |= {p["index"] for p in passes[1:] if p["reused"] == 0}
+print("%d\t%d" % (len(rec.get("requests") or []), len(foreign)))
+PYEOF
+)
+  [ "$?" = 0 ] || { say "CLASS STATS FAILED for $rec (record or elog unreadable)"; return 1; }
+  IFS=$'\t' read -r total foreign <<< "$stats"
   if [ "$mode" = strict ]; then
     say "CLASS STRICT (A1 clean leg): sha=${sha:0:12} | requests ${total} (${foreign} foreign) | $line"
     if [ "$sha" = "$AD834E_SHA" ] && printf '%s' "$line" | grep -q 'drafts accepted 174 of 212' && [ "$foreign" = 0 ]; then
@@ -635,13 +670,15 @@ say "ANALYZER 2: A1 replay table + A2 decomposition + observer class line + ctes
 "$PY" - "$A1/records/cmp-$ARM-p1-pp80k.json" "$A1/logs/cmp-$ARM.engine.log" \
         "$A2/records/cmp-$ARM-p1-pp80k.json" "$A2/logs/cmp-$ARM.engine.log" \
         "$TSV" "$A1_CLASS" "$A1_FILL" "$A2_FILL" "$A1_LEG_RC" "$A2_LEG_RC" \
-        "$CTEST_STATUS" "$CTEST_OUT/rc.tsv" "$CTEST_OUT" "$RESTORED" "${A1_BANKED:-0}" <<'PYEOF'
+        "$CTEST_STATUS" "$CTEST_OUT/rc.tsv" "$CTEST_OUT" "$RESTORED" "${A1_BANKED:-0}" "$RPC" <<'PYEOF'
 import json, os, re, sys
 
 (a1_rec_path, a1_elog_path, a2_rec_path, a2_elog_path, tsv, a1_class,
  a1_fill, a2_fill, a1_leg_rc, a2_leg_rc, ctest_status, ctest_rc_tsv,
  ctest_out, restored) = sys.argv[1:15]
 a1_banked = (len(sys.argv) > 15 and sys.argv[15] == "1")
+sys.path.insert(0, sys.argv[16])
+import records  # bench/ab-v0210/rpcprof/records.py: authoritative pass rule
 
 DEC5 = dict(total=75.22, verify=57.68, reach=20.11, host=8.21, stage=0.04, rem=29.32)
 DEC5_BAND = (75.2, 76.6)
@@ -685,6 +722,9 @@ def parse_profile(rest):
 
 
 def timing_fields(line):
+    # Oracle 2026-12-08 C1: the printed "[plan actq jobs CPU]" bracket is NOT a
+    # partition of per-layer host (it sums 13.03 vs 8.09 on the same leg, and the
+    # same mismatch holds on all four legs). Never sum or reconcile it here.
     out = dict(verify=None, reach=None, host=None, stage=None, windows=None,
                tokens_window=None, ms=None)
     m = TIMING.search(line)
@@ -733,14 +773,19 @@ def cold_judge(text):
     return js[-1] if js else None
 
 
-REQ = re.compile(r"prompt (\d+) tokens = (\d+) reused")
-
-
-def foreign_count(text):
-    # Same rule as the shell class_gate: a foreign request is "= 0 reused" with
-    # tokens != 80066. The driver's own continuation pass (reused > 0) is ours.
-    return sum(1 for m in REQ.finditer(text)
-               if int(m.group(1)) != 80066 and int(m.group(2)) == 0)
+def foreign_pass_count(rec):
+    """Foreign serves by the harness rule (records.py:196-234 foreign_passes):
+    the first pass anchors; a pass is OWN if it repeats a prompt or extends one
+    by <= prev_gen + REPLAY_SLACK_TOKENS(64). Oracle 2026-12-08 C2e adds the
+    band-analyzer clause: a reused==0 pass is never absorbed (cold stray stays
+    foreign). Request count comes from the RECORD JSON, not from prompt lines.
+    """
+    if not rec:
+        return 0
+    passes = records.leg_passes(rec)
+    idx = {p["index"] for p in records.foreign_passes(passes)}
+    idx |= {p["index"] for p in passes[1:] if p["reused"] == 0}
+    return len(idx)
 
 
 def mem_line(rec):
@@ -756,10 +801,17 @@ def mem_line(rec):
 # ------------------------------------------------------------------ LEG A1
 A1_rec, A1_text, A1_scope = load_leg(a1_rec_path, a1_elog_path)
 A1R = pass_rows(A1_text)
-A1f = A1R[-1][0] if A1R else None
+# COLD pass, not tail -1: the leg's FIRST decode-timing line belongs to the
+# cold request; later passes are the serve continuation (warm). Evidence in the
+# banked a1-clean log: line 141 = 83 windows / 74.60 ms/win (cold), line 147 =
+# its "prompt 80066 tokens = 0 reused" judge line, line 150 = the 70-window /
+# 69.78 ms warm continuation. The timing line therefore PRECEDES its own judge
+# line, so "first timing after the judge" would pick the warm pass. Same
+# selector for live and banked mode.
+A1f = A1R[0][0] if A1R else None
 A1j = cold_judge(A1_text)
 A1_sha = (A1_rec or {}).get("sha256", "")
-A1_foreign = foreign_count(A1_text)
+A1_foreign = foreign_pass_count(A1_rec)
 if a1_banked:
     # RUN_A1=0: the shell skipped the class gate, so recompute the strict class
     # from the BANKED record + engine log with the same foreign rule.
@@ -803,21 +855,36 @@ print("    Dec-5 cold pp80k band: %.1f-%.1f ms/win | Dec-5 verify %.2f | Dec-5 u
     DEC5_BAND[0], DEC5_BAND[1], DEC5["verify"], DEC5["rem"]))
 print("    2026-12-08 hunt: A %.2f | B %.2f ms/win | tonight champ control %.2f" % (
     HUNT[0], HUNT[1], CTRL_CHAMP))
+# ORACLE 2026-12-08: speed and class are two INDEPENDENT facts, reported side
+# by side with no added interpretation. The banked leg (74.60 ms/win, sha
+# 1f2fa267) proved the speed axis recovered while the class changed; never
+# collapse a class change into "not a box-state answer".
 if A1_ms is None:
-    box_verdict = "INCONCLUSIVE (A1 produced no ms/win)"
-    why = "no decode-timing line in the A1 leg"
-elif a1_class != "1":
-    box_verdict = "CLASS-VOID (not a box-state answer)"
-    why = "the CLEAN boot left the ad834eb0 / 174-212 class; ms/win is not like-for-like"
-elif A1_ms <= DEC5_CEIL:
-    box_verdict = "RECOVERED (clean replay)"
-    why = "%.2f ms/win is within the 75.2-76.6 Dec-5 band +2%%" % A1_ms
-elif A1_ms < CTRL_FLOOR:
-    box_verdict = "PARTIAL"
-    why = "%.2f ms/win sits between the Dec-5 band and tonight's %.2f champ control" % (A1_ms, CTRL_CHAMP)
+    speed_fact = "SPEED-UNKNOWN"
+elif abs(A1_ms - DEC5["total"]) <= 0.02 * DEC5["total"]:
+    speed_fact = "SPEED-AT-DEC5"
+elif A1_ms < DEC5["total"] * 0.98:
+    speed_fact = "SPEED-BELOW-BAND"
 else:
-    box_verdict = "NOT-RECOVERED"
-    why = "%.2f ms/win is at/above tonight's %.2f champ control" % (A1_ms, CTRL_CHAMP)
+    speed_fact = "SPEED-ABOVE-BAND"
+if not A1_sha:
+    class_fact = "CLASS UNKNOWN (no sha)"
+    class_tag = "CLASS-UNKNOWN"
+elif A1_sha == "ad834eb0548476cf472bd9c217105344f6415f976271dd5064f4b232d42b60db":
+    class_fact = "CLASS MATCH ad834eb0"
+    class_tag = "CLASS-MATCH"
+else:
+    class_fact = ("CLASS CHANGED (third signature - oracle-audited real box-state "
+                  "finding, journal 15:5x)")
+    class_tag = "CLASS-CHANGED"
+box_verdict = speed_fact + " + " + class_tag
+if A1_ms is None:
+    why = "no decode-timing line in the A1 leg"
+else:
+    why = ("%.2f ms/win | Dec-5 %.2f +/-2%% = %.2f-%.2f | hunt A %.2f / B %.2f | "
+           "champ control %.2f" % (
+               A1_ms, DEC5["total"], DEC5["total"] * 0.98, DEC5["total"] * 1.02,
+               HUNT[0], HUNT[1], CTRL_CHAMP))
 if A1_ms is not None:
     print("    A1 - Dec-5 midpoint %.2f: %+.2f ms (%+.1f%%) | - hunt A %.2f: %+.2f" % (
         (DEC5_BAND[0] + DEC5_BAND[1]) / 2,
@@ -956,7 +1023,8 @@ print("======================================================================")
 print("  OVERALL VERDICT (one prod-down event)")
 print("======================================================================")
 print("  (i)   box state / clean Dec-5 replay (A1): %s" % box_verdict)
-print("        %s" % why)
+print("        SPEED: %s | %s" % (speed_fact, why))
+print("        CLASS: %s | sha %s" % (class_fact, A1_sha[:12] if A1_sha else "MISSING"))
 print("  (ii)  remainder attribution (A2, observer mode): %s" % (A2_verdict or "NO VERDICT (missing stage profiles)"))
 if A2_rem is not None:
     print("        remainder %.2f ms/win vs Dec-5 %.2f (%+.2f) | vs tonight band %.1f-%.1f" % (
