@@ -109,11 +109,21 @@ follow it whether a person or an agent writes the text. The short version:
 - **Configure (from JOURNAL-2026-10-24-strata-merge-prep.md, verified 2026-11-08):**
   `PATH=/opt/rocm-6.1.0/bin:$PATH cmake -S . -B build-906 -G Ninja -DSTRATA_HIP_GFX906=ON
   -DCMAKE_HIP_ARCHITECTURES=gfx906 -DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++
-  -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0` (+ `-DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF`
+  -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0
+  -DCMAKE_HIP_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 -isystem /opt/rocm-6.1.0/include"` (+ `-DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF`
   for the serve/layer-split DFlash runtime this box runs).
+- **`-DCMAKE_HIP_FLAGS` is mandatory, not optional.** Without the gcc-15 pin clang picks
+  the installed gcc-16 libstdc++ and fails with `member access into incomplete type
+  '__normal_iterator'`; without the include it picks `/usr/include/hip` (ROCm 7.1) and fails
+  with `use of undeclared identifier '__builtin_amdgcn_wavefrontsize'`. The build-directory
+  path is also embedded in the binary, so a different `-B` path yields a different sha256.
 - **Expected `ldd` of the engine:** `libhipblas.so.2` and `libamdhip64.so.6` →
   `/opt/rocm-6.1.0/lib`; `librocblas.so.4` → `/home/srcds/rocm-gfx906-xnack/lib` (custom xnack
   build with gfx906 Tensile kernels). Anything else is a misbuild.
+- **Validate under the production library path, not bare `ldd`:** bare `ldd` resolves
+  `/opt/rocm-6.4.4/lib` via ldconfig because that directory ships the same sonames; under
+  `LD_LIBRARY_PATH` it must show `/opt/rocm-6.1.0/lib/libamdhip64.so.6` and the xnack rocblas
+  from `/home/srcds/rocm-gfx906-xnack/lib`.
 - **Runtime env:** `LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib` and
   `HSA_OVERRIDE_GFX_VERSION=9.0.6` (see `launch-prod-*.sh`, prod config `lib_dirs`).
 - `/home/user/rocm-gfx906-xnack` in old journals does not exist here; the real tree is
