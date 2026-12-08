@@ -183,8 +183,23 @@ print('  wall_s:', d.get('wall_s'), '| sha256:', str(d.get('sha256'))[:16], '| c
 run_leg() {
   local tag=$1 base=$2 fill
   SCBASE=$base bash $W prep "$ARM" || { say "prep $tag FAILED"; return 1; }
-  fill=$(grep -o -- '--fill-mib [0-9]*' "$base/run/cmp-$ARM.env" | awk '{print $2}')
-  [ "$fill" = 7500 ] || say "WARNING $tag helper fill-mib=$fill (Dec-5 class needs 7500)"
+  # Fill-mib guard. READ the value the boot WILL use: the plan prep just wrote
+  # ($base/run/cmp-$ARM.env, line P_HELPER_ARGV). port_ab_boot.sh sources exactly
+  # this plan (PORT_AB_PLAN) and execs its P_HELPER_ARGV, so it is authoritative.
+  # prep writes the value QUOTED (P_HELPER_ARGV line: --fill-mib "7500"), so
+  # the old '--fill-mib [0-9]*' read matched ZERO digits and printed
+  # an empty value (the 2026-12-08 blind warning: fill-mib=). Parse the quoted
+  # form, then fall back to a bare form, then to the env default; if none is
+  # present say READ-UNAVAILABLE explicitly instead of an empty equality.
+  fill=$(sed -n 's/.*--fill-mib "\([0-9]\{1,\}\)".*/\1/p;s/.*--fill-mib \([0-9]\{1,\}\).*/\1/p' "$base/run/cmp-$ARM.env" 2>/dev/null | head -1)
+  [ -n "$fill" ] || fill="${STRATA_PROD_HELPER_FILL_MIB:-}"
+  if [ -z "$fill" ]; then
+    say "WARNING $tag helper fill-mib=READ-UNAVAILABLE (no --fill-mib in $base/run/cmp-$ARM.env P_HELPER_ARGV; check that plan line and STRATA_PROD_HELPER_FILL_MIB)"
+  elif [ "$fill" != 7500 ]; then
+    say "WARNING $tag helper fill-mib=$fill (Dec-5 class needs 7500)"
+  else
+    say "$tag helper fill-mib=$fill (Dec-5 class OK; read from $base/run/cmp-$ARM.env)"
+  fi
   SCBASE=$base bash $W boot "$ARM" || { say "boot $tag FAILED"; return 1; }
   SCBASE=$base bash $W wipe "$ARM"
   say "$tag leg p1 (LEG_MODE=$SC_LEG_MODE): the pp80k pass is this boot's FIRST request"
