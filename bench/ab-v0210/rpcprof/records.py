@@ -147,12 +147,16 @@ def load_legs(dirs):
         if d.is_file():
             candidates = [d]
         elif d.is_dir():
-            candidates = sorted(d.glob("*.json"))
+            # flat records/*.json (legacy) plus per-run records/<RUN_ID>/*.json
+            candidates = sorted(d.glob("*.json")) + sorted(d.glob("*/*.json"))
         else:
             continue
         for jf in candidates:
             name = jf.name
             if name.startswith("conf-"):
+                continue
+            # a leg the gate invalidated must never be consumed (sibling .INVALID exists)
+            if (jf.parent / (jf.name + ".INVALID")).exists():
                 continue
             try:
                 rec = json.loads(jf.read_text())

@@ -49,6 +49,8 @@ ROOT=/mnt/srcds/Strata
 W=$ROOT/bench/fault-va/speed_compare_20261209.sh
 RPC=$ROOT/bench/ab-v0210/rpcprof
 PY=$ROOT/.venv/bin/python
+# resolve leg records across per-run + flat layouts, refusing .INVALID records
+. "$ROOT/bench/fault-va/leg_record_resolve.sh"
 CUDA_BUILD=/mnt/srcds/Strata-wt-helper-ipc/build-cuda-check
 CUDA_BIN=$CUDA_BUILD/conversation_snapshot_test
 CUDA_BIN_MD5=08baaff0618ba5fd605efe75ba689c65  # engine estimate fix 94a15195ea (falsifier 972 green), 2026-12-08
@@ -93,7 +95,8 @@ bash $W prep champ || exit 1
 # Per-arm judge evidence: acceptance fraction, the drafter ring/mount lines that
 # tell a restored ring from a fresh one, and the leg record.
 judge_arm() {
-  local arm=$1 elog=$SCBASE/logs/cmp-$1.engine.log rec=$SCBASE/records/cmp-$1-p1-pp80k.json
+  local arm=$1 elog=$SCBASE/logs/cmp-$1.engine.log
+  local rec; rec=$(leg_record_resolve "$SCBASE/records" "cmp-$1-p1-pp80k.json") || rec="$SCBASE/records/cmp-$1-p1-pp80k.json"
   say "----- arm $arm judge evidence (elog NUL-stripped) -----"
   tr -d '\0' < "$elog" | grep -a 'drafts accepted' | tail -5 | cut -c1-200
   say "----- arm $arm drafter ring / mount lines -----"

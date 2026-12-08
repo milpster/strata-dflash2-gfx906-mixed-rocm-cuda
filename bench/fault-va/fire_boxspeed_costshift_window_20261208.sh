@@ -82,6 +82,8 @@ ROOT=/mnt/srcds/Strata
 W=$ROOT/bench/fault-va/speed_compare_20261209.sh
 RPC=$ROOT/bench/ab-v0210/rpcprof
 PY=$ROOT/.venv/bin/python
+# resolve leg records across per-run + flat layouts, refusing .INVALID records
+. "$ROOT/bench/fault-va/leg_record_resolve.sh"
 OUT=$ROOT/bench/fault-va/out/boxspeed-20261208
 LEGA=$OUT/ctrl-bootA
 LEGB=$OUT/clean-bootB
@@ -159,7 +161,8 @@ class_guard() {
 }
 
 judge_arm() {
-  local arm=$1 base=$2 elog=$2/logs/cmp-$1.engine.log rec=$2/records/cmp-$1-p1-pp80k.json
+  local arm=$1 base=$2 elog=$2/logs/cmp-$1.engine.log
+  local rec; rec=$(leg_record_resolve "$2/records" "cmp-$1-p1-pp80k.json") || rec="$2/records/cmp-$1-p1-pp80k.json"
   say "----- arm $arm judge: drafts accepted (elog NUL-stripped) -----"
   tr -d '\0' < "$elog" | grep -a 'drafts accepted' | tail -5 | cut -c1-240
   say "----- arm $arm judge: decode timing lines -----"
@@ -205,7 +208,8 @@ run_leg() {
   say "$tag leg p1 (LEG_MODE=$SC_LEG_MODE): the pp80k pass is this boot's FIRST request"
   SCBASE=$base bash $W leg "$ARM" 1 || say "leg $tag FAILED - continuing"
   judge_arm "$ARM" "$base"
-  class_guard "$tag" "$base/records/cmp-$ARM-p1-pp80k.json" "$base/logs/cmp-$ARM.engine.log"
+  local r; r=$(leg_record_resolve "$base/records" "cmp-$ARM-p1-pp80k.json") || r="$base/records/cmp-$ARM-p1-pp80k.json"
+  class_guard "$tag" "$r" "$base/logs/cmp-$ARM.engine.log"
 }
 
 say "===== box-state speed-cost hunt (operator-signed) ====="
@@ -300,7 +304,9 @@ $PY "$RPC/records.py" "$LEGA/records" 2>&1 | tail -15 || true
 $PY "$RPC/records.py" "$LEGB/records" 2>&1 | tail -15 || true
 
 say "===== ANALYZER 3: side by side + deltas + verdict ====="
-"$PY" - "$LEGA/records/cmp-$ARM-p1-pp80k.json" "$LEGB/records/cmp-$ARM-p1-pp80k.json" \
+RECA=$(leg_record_resolve "$LEGA/records" "cmp-$ARM-p1-pp80k.json") || RECA="$LEGA/records/cmp-$ARM-p1-pp80k.json"
+RECB=$(leg_record_resolve "$LEGB/records" "cmp-$ARM-p1-pp80k.json") || RECB="$LEGB/records/cmp-$ARM-p1-pp80k.json"
+"$PY" - "$RECA" "$RECB" \
         "$TSV" "$CLASS_A" "$CLASS_B" "$STATE_CHANGED" <<'PYEOF'
 import json, re, sys
 

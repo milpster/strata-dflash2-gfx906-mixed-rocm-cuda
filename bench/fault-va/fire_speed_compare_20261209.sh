@@ -49,8 +49,9 @@ for ARM in prev champ; do
 done
 
 echo "[$(date +%H:%M:%S)] ===== LEG RECORD SUMMARY ====="
-for f in $BASE/records/cmp-*.json; do
+for f in $BASE/records/*/cmp-*.json $BASE/records/cmp-*.json; do
   [ -f "$f" ] || continue
+  [ -e "$f.INVALID" ] && { echo "SKIP INVALID $f"; continue; }
   $PY - "$f" <<'PYEOF'
 import json, sys
 d = json.load(open(sys.argv[1]))

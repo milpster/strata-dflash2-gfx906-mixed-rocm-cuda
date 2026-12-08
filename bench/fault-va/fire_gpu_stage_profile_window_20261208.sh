@@ -133,6 +133,9 @@ ROOT=/mnt/srcds/Strata
 W=$ROOT/bench/fault-va/speed_compare_20261209.sh
 RPC=$ROOT/bench/ab-v0210/rpcprof
 PY=$ROOT/.venv/bin/python
+# resolve leg records across per-run + flat layouts, refusing .INVALID records
+. "$ROOT/bench/fault-va/leg_record_resolve.sh"
+rec_of() { leg_record_resolve "$1/records" "cmp-$ARM-p1-pp80k.json" || printf '%s' "$1/records/cmp-$ARM-p1-pp80k.json"; }
 OUT=$ROOT/bench/fault-va/out/gpu-stage-profile-20261208
 # PHASE-B re-fire switch: RUN_A1=0 skips the A1 clean boot (its evidence is
 # banked in $OUT/a1-clean from the 15:03 window) and makes A2 the first boot;
@@ -563,10 +566,10 @@ run_leg() {
     # D5: the direct call is not the compare driver, so repeat its record
     # landed check (speed_compare_20261209.sh prints the record summary; a
     # missing record there means the leg produced nothing usable).
-    if [ -f "$legdir/records/cmp-$ARM-p1-pp80k.json" ]; then
+    if [ -f "$(rec_of "$legdir")" ]; then
       "$PY" -c "
 import json
-d = json.load(open('$legdir/records/cmp-$ARM-p1-pp80k.json'))
+d = json.load(open('$(rec_of "$legdir")'))
 print('  wall_s:', d.get('wall_s'), '| sha256:', str(d.get('sha256'))[:16], '| max_swap:', d.get('mem', {}).get('max_swap_used_mib'))
 " || true
     else
@@ -769,7 +772,7 @@ if [ "$RUN_A1" = 1 ]; then
   link_helper_log "$A1"
   run_leg "$A1"; A1_LEG_RC=$LEG_RC
   judge_lines "$A1/logs/cmp-$ARM.engine.log"
-  if class_gate "$A1/records/cmp-$ARM-p1-pp80k.json" "$A1/logs/cmp-$ARM.engine.log" strict "$A1_ANCHOR" A1; then A1_CLASS=1; else A1_CLASS=0; fi
+  if class_gate "$(rec_of "$A1")" "$A1/logs/cmp-$ARM.engine.log" strict "$A1_ANCHOR" A1; then A1_CLASS=1; else A1_CLASS=0; fi
   stop_window A1
 else
   # PHASE-B re-fire: the clean leg is already banked from the 15:03 window; do
@@ -790,7 +793,7 @@ else
   say "A1 SKIPPED (RUN_A1=0) - banked evidence in $A1 from the 15:03 window"
   say "  banked record:     $A1/records/cmp-$ARM-p1-pp80k.json"
   say "  banked engine log: $A1/logs/cmp-$ARM.engine.log"
-  [ -f "$A1/records/cmp-$ARM-p1-pp80k.json" ] || { say "A1 BANKED RECORD MISSING - abort (no A1 table possible)"; exit 2; }
+  [ -f "$(rec_of "$A1")" ] || { say "A1 BANKED RECORD MISSING - abort (no A1 table possible)"; exit 2; }
   [ -f "$A1/logs/cmp-$ARM.engine.log" ] || { say "A1 BANKED ENGINE LOG MISSING - abort (no A1 table possible)"; exit 2; }
 fi
 
@@ -825,7 +828,7 @@ if [ "$RUN_A0" = 1 ]; then
   run_leg "$A0"; A0_LEG_RC=$LEG_RC
   judge_lines "$A0/logs/cmp-$ARM.engine.log"
   # req_anchor=0 (D2): the A0 label is only valid if the probe PROVES anchor off.
-  if class_gate "$A0/records/cmp-$ARM-p1-pp80k.json" "$A0/logs/cmp-$ARM.engine.log" strict "$A0_ANCHOR" A0 0; then A0_CLASS=1; else A0_CLASS=0; fi
+  if class_gate "$(rec_of "$A0")" "$A0/logs/cmp-$ARM.engine.log" strict "$A0_ANCHOR" A0 0; then A0_CLASS=1; else A0_CLASS=0; fi
   stop_window A0
   snapshot a0-post-stop
 else
@@ -853,7 +856,7 @@ if [ "$RUN_A2" = 1 ]; then
   link_helper_log "$A2"
   run_leg "$A2"; A2_LEG_RC=$LEG_RC
   judge_lines "$A2/logs/cmp-$ARM.engine.log"
-  class_gate "$A2/records/cmp-$ARM-p1-pp80k.json" "$A2/logs/cmp-$ARM.engine.log" observer "$A2_ANCHOR" A2
+  class_gate "$(rec_of "$A2")" "$A2/logs/cmp-$ARM.engine.log" observer "$A2_ANCHOR" A2
   stop_window A2
 else
   say "A2 SKIPPED (RUN_A2=0) - no profile decomposition this window"
@@ -882,11 +885,11 @@ LEGDIRS=("$A1/records")
 "$PY" "$RPC/records.py" "${LEGDIRS[@]}" 2>&1 | tail -20 || true
 
 say "ANALYZER 2: A1 replay table + A0 anchor control + A2 decomposition + class lines + ctest table + overall verdict"
-"$PY" - "$A1/records/cmp-$ARM-p1-pp80k.json" "$A1/logs/cmp-$ARM.engine.log" \
-        "$A2/records/cmp-$ARM-p1-pp80k.json" "$A2/logs/cmp-$ARM.engine.log" \
+"$PY" - "$(rec_of "$A1")" "$A1/logs/cmp-$ARM.engine.log" \
+        "$(rec_of "$A2")" "$A2/logs/cmp-$ARM.engine.log" \
         "$TSV" "$A1_CLASS" "$A1_FILL" "$A2_FILL" "$A1_LEG_RC" "$A2_LEG_RC" \
         "$CTEST_STATUS" "$CTEST_OUT/rc.tsv" "$CTEST_OUT" "$RESTORED" "${A1_BANKED:-0}" "$RPC" \
-        "$A0/records/cmp-$ARM-p1-pp80k.json" "$A0/logs/cmp-$ARM.engine.log" \
+        "$(rec_of "$A0")" "$A0/logs/cmp-$ARM.engine.log" \
         "$A1_ANCHOR" "$A0_ANCHOR" "$A0_FILL" "$A0_RES" "$A0_LEG_RC" \
         "$RUN_A2" "$RUN_CTEST" "$TEXTS_DIR" "$A1_RES" "$A2_RES" "$A2_ANCHOR" <<'PYEOF'
 import json, os, re, sys

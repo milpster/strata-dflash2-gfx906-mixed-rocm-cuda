@@ -148,7 +148,14 @@ def judge_passes_sanity(name, leg):
 
 
 rows = {}
-for f in sorted(glob.glob(BASE + "/cmp-*-pp80k.json")):
+# A record whose <record>.INVALID sibling exists was invalidated by the leg gate; skip it
+# rather than reporting a contaminated pass. Also read the per-run records/<RUN_ID>/ layout.
+_files = sorted(glob.glob(BASE + "/cmp-*-pp80k.json")) + \
+         sorted(glob.glob(BASE + "/*/cmp-*-pp80k.json"))
+for f in _files:
+    if os.path.exists(f + ".INVALID"):
+        print("SKIP INVALID %s" % os.path.basename(f), file=sys.stderr)
+        continue
     d = json.load(open(f))
     name = os.path.basename(f).replace(".json", "")
     passes = parse_passes(d)
