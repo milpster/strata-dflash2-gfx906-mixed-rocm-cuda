@@ -738,6 +738,22 @@ class StartupDeadlineTests(ScratchTest):
         self.assertEqual(self.launchers[0].kills, 1)
 
 
+# The production launchers the glob must match, sorted (the expected count is the list
+# length). The 8th, launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed-anchor-armed.sh, was added
+# by 43a0aa36a8 (2026-12-07, "prod: arm the prompt-re-read"); the old ==7 assertion predates
+# it (83a8000c5c, 2026-11-23, when exactly 7 launchers existed).
+PROD_LAUNCHERS = [
+    "launch-prod-swift-iq3_s-dflash-w4-q4_0-mixed.sh",
+    "launch-prod-swift-iq3s-f16kv-dflash-w4-q4_0-mixed.sh",
+    "launch-prod-swift15-dflash-w4-q4_0-mixed.sh",
+    "launch-prod-swift15-f16kv-dflash-w4-q4_0-mixed-radeonvision.sh",
+    "launch-prod-swift15-f16kv-dflash-w4-q4_0-mixed.sh",
+    "launch-prod-swift15-iq3s-int8kv-dflash-w4-mixed.sh",
+    "launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed-anchor-armed.sh",
+    "launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+]
+
+
 class LauncherTests(ScratchTest):
     def test_shell_syntax(self):
         scripts = [*ROOT.glob("launch-prod-*-mixed*.sh"), ROOT / "tools/xxs-i8kv-cutover-test.sh", GUARD]
@@ -748,7 +764,7 @@ class LauncherTests(ScratchTest):
 
     def test_real_launchers_supervise_by_default_and_single_run_is_explicit(self):
         launchers = sorted(ROOT.glob("launch-prod-*-mixed*.sh"))
-        self.assertEqual(len(launchers), 7)
+        self.assertEqual([p.name for p in launchers], PROD_LAUNCHERS)
         for launcher in launchers:
             for mode in ((), ("--recover",)):
                 with self.subTest(launcher=launcher.name, mode=mode):
