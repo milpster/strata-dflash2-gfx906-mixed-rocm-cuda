@@ -35,11 +35,15 @@ LAUNCHER_MD5=2671f06abe4f7d7dbf997f50055838d9
 export STRATA_PROD_HELPER_FILL_MIB=7000
 
 # START gate (hard), evaluated ENGINE-DOWN (once per round, and again before each arm
-# after the previous stop). Derivation (banked): bad round starts read 11,000 MiB
-# (19:03 preflight) and 8,200 MiB (17:3x open); measured pass readings 17,057 and
-# 20,291 MiB. 13,312 excludes both bad starts by >=2.3 GiB and sits 3.7 GiB under the
-# lowest pass. This gate only ever runs in a state the measured legs never occupy
-# (engine down); it is never applied to a leg's own memory.
+# after the previous stop): a tripwire on the start reading, set above the one bad
+# captured start. The only recorded boot-state capture is the 19:03:19 preflight in
+# logs/fire-speed-lent-ab-20261208.out: [free -h] "available 11Gi" (~11,264 MiB), which
+# preceded the day's fastest prefill 417.823 s and its 424.994 s partner; that log
+# carries no gate print. The earlier "11,000 MiB" figure was a rounding of that same
+# 11Gi capture, not a second measurement. The 8,200 / 17,057 / 20,291 MiB figures are
+# NOT ESTABLISHED by any traceable record and are not used as evidence here. This gate
+# runs only in a state the legs never occupy (engine down) and is never applied to a
+# leg's own memory.
 MEMAVAIL_START_MIN_MIB=13312   # 13 GiB = 13312 MiB
 # Leg memory has NO threshold and NO verdict. min_avail and swap are printed and stored
 # as measured numbers only; nothing compares them and nothing can invalidate a leg.
