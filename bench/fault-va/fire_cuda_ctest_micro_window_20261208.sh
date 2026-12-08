@@ -3,7 +3,7 @@
 # for ONE job: the post-fix re-run of the three CUDA conversation-snapshot ctests.
 #
 # PURPOSE: this is the re-run of the step-7 CUDA gate after the test-side fixes
-# (8d788e6454 + a30bf1bede; binary md5 d9ef1edb69e7517dc8d98033ffb59206). It
+# (8d788e6454 + a30bf1bede; binary md5 08baaff0618ba5fd605efe75ba689c65). It
 # does NOT redo the two pristine legs - those were the long combined job in
 # fire_pristine_and_cuda_tests_window_20261208.sh (~9 min, two boots + two legs).
 # Here the only reason prod must go down is that the prod helper occupies ~all
@@ -46,7 +46,7 @@ LOGDIR=$ROOT/bench/fault-va/out/cuda-micro-20261208
 CTEST_OUT=$LOGDIR/cuda-tests
 CUDA_BUILD=/mnt/srcds/Strata-wt-helper-ipc/build-cuda-check
 CUDA_BIN=$CUDA_BUILD/conversation_snapshot_test
-CUDA_BIN_MD5=d9ef1edb69e7517dc8d98033ffb59206  # test-side fix 8d788e6454 + guard round a30bf1bede, 2026-12-08
+CUDA_BIN_MD5=08baaff0618ba5fd605efe75ba689c65  # engine estimate fix 94a15195ea (falsifier 972 green), 2026-12-08
 say() { echo "[$(date +%H:%M:%S)] $*"; }
 
 # Idempotent prod restore: the explicit Phase-3 restore sets RESTORED=1, after
