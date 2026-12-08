@@ -15,6 +15,8 @@ set -uo pipefail
 cd /mnt/srcds/Strata || exit 1
 ROOT=/mnt/srcds/Strata
 PY="$ROOT/.venv/bin/python"
+# one leg-outcome rule shared with speed_window/speed_compare: a failed warm leg fails the arm
+. "$ROOT/bench/fault-va/leg_gate_outcome.sh"
 RPC="$ROOT/bench/ab-v0210/rpcprof"
 BASE="${SCBASE:-$ROOT/bench/fault-va/out/speed-compare-20261209}"
 HELPER="$ROOT/run/fsclamp-bin/rpcw-cuda/strata-expert-helper-patient"
@@ -161,25 +163,56 @@ PLANEOF
     ;;
 
   leg)
-    EPID=$(enginepid "$ENG") || { say "engine not running"; exit 1; }
+    # RUN_ID validated BEFORE the engine probe (bad id fails fast, no engine needed to test).
+    RUN_ID=${RUN_ID-$(date +%Y%m%dT%H%M%S)-$$}
+    case "$RUN_ID" in
+      ""|"."|"..") say "invalid RUN_ID '$RUN_ID' (must be one path component; not empty, not . or ..)"; exit 2 ;;
+      */*|*\\*|*[[:space:]]*) say "invalid RUN_ID '$RUN_ID' (no path separators or whitespace)"; exit 2 ;;
+    esac
     KEY="cmp-$ARM-p$PASS-pp80k"
-    say "firing compare arm $ARM pass $PASS (warm + pp80k prefill, max_tokens 512)"
+    # PER-RUN ISOLATION + refuse-to-overwrite + FOREIGN-TRAFFIC gate: the same treatment as
+    # speed_window_20261208.sh, so a re-fire can never overwrite a banked record and a
+    # contaminated leg is marked INVALID instead of being banked. The refuse pre-check runs
+    # BEFORE the engine probe, so an existing target always fails closed.
+    RUNDIR="$RECORDS/$RUN_ID"
+    mkdir -p "$RUNDIR"
+    GATE="$ROOT/bench/fault-va/speed_window_leg_gate.py"
+    [ -f "$BLOG" ] || { say "missing boot log $BLOG - boot the arm first"; exit 1; }
+    for t in "$RUNDIR/$KEY-warm.json" "$RUNDIR/$KEY.json"; do
+      [ -e "$t" ] && { say "REFUSING: record already exists: $t (a re-fire must use a new RUN_ID)"; exit 2; }
+    done
+    EPID=$(enginepid "$ENG") || { say "engine not running"; exit 1; }
+    say "firing compare arm $ARM pass $PASS into run $RUN_ID (warm + pp80k prefill, max_tokens 512)"
+    BS=$(stat -c %s "$BLOG")
+    wrc=0
     timeout 600 "$PY" "$RPC/ab9_driver.py" --arm "cmp-$ARM" --leg "p$PASS-pp80k-warm" --kind warm \
         --ctx 11064 --prompt-file "$WARM" --max-tokens 16 \
-        --out "$RECORDS" --elog "$ELOG" --hlog "$HLOG" \
-        --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID" || say "warm leg rc $? (continuing)"
+        --out "$RUNDIR" --elog "$ELOG" --hlog "$HLOG" --refuse-existing \
+        --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID" || wrc=$?
+    # deterministic flush: poll the boot log for the warm completions (bounded); a wrong
+    # --blog or an empty/short slice is INVALID, never a silent pass.
+    wgate_rc=0
+    "$PY" "$GATE" --record "$RUNDIR/$KEY-warm.json" --blog "$BLOG" --bs "$BS" --wait-seconds 60 \
+        || wgate_rc=$?
+    leg_require_ok "warm $ARM pass $PASS" "$wrc" "$wgate_rc" || exit $?
+    BS=$(stat -c %s "$BLOG")
     timeout 3600 "$PY" "$RPC/ab9_driver.py" --arm "cmp-$ARM" --leg "p$PASS-pp80k" --kind prefill \
         --ctx 442851 --prompt-file "$CORPUS" --max-tokens 512 \
-        --out "$RECORDS" --elog "$ELOG" --hlog "$HLOG" \
+        --out "$RUNDIR" --elog "$ELOG" --hlog "$HLOG" --refuse-existing \
         --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID"
     rc=$?
-    say "leg rc $rc"
-    [ -f "$RECORDS/$KEY.json" ] && "$PY" -c "
+    # deterministic flush (no fixed sleep): poll for the measured leg's completions, bounded.
+    gate_rc=0
+    "$PY" "$GATE" --record "$RUNDIR/$KEY.json" --blog "$BLOG" --bs "$BS" --wait-seconds 120 \
+        || gate_rc=$?
+    say "leg rc $rc | foreign-traffic gate rc $gate_rc"
+    [ -f "$RUNDIR/$KEY.json" ] && "$PY" -c "
 import json
-d = json.load(open('$RECORDS/$KEY.json'))
+d = json.load(open('$RUNDIR/$KEY.json'))
 print('  wall_s:', d.get('wall_s'), '| sha256:', str(d.get('sha256'))[:16], '| max_swap:', d.get('mem', {}).get('max_swap_used_mib'))
 " || true
-    exit $rc
+    leg_require_ok "leg $ARM pass $PASS" "$rc" "$gate_rc" || exit $?
+    exit 0
     ;;
 
   cycle)
