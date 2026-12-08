@@ -27,9 +27,9 @@ WORK=${STRATA_PROD_WORK:-"$ROOT/run/port0218-server"}   # 2026-11-23: the ported
 # Measured vs v0227 split pin (R3A lean panel): 180k warm TG 18.8-23.8 -> 29.0-31.5;
 # PP 64k 359.9 -> 521.5; PP 180k 529.5 -> 578.7.
 # 2026-11-21: pinned to the managed-host-pool build that set the UD-only series and the
-# 230k-token window (engine rpcw-hip/strata sha256 d534e72a7369..., helper
-# rpcw-cuda/strata-expert-helper-patient sha256 553f3bf48219...; both symlinks into the
-# helper-ipc-diet worktree build-906 and v0233). Pool config: STRATA_RAM_BUDGET_MIB 43008
+# 230k-token window; 2026-12-09 CORRECTION: prod runs run/candidate-pin-20261209-anchorfix-k1,
+# engine rpcw-hip/strata sha256 76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba (the 2026-11-21 pin was
+# d534e72a7369... / helper 553f3bf48219..., symlinks into the helper-ipc-diet worktree build-906 and v0233). Pool config: STRATA_RAM_BUDGET_MIB 43008
 # -> 38 GiB pool + 4 GiB outside area, CUDA0 VRAM margin 256 (one +64 step after the
 # 40 GiB run exhausted the card at 7 MiB free), CUDA1 192, helper reserve 0 (the component
 # clamps it to 64), fill 7400 MiB, relief hot 2048 / arena cap 4096.

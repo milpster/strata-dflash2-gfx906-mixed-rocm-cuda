@@ -10,7 +10,7 @@ cd /mnt/srcds/Strata || exit 1
 RUNNER=bench/fault-va/speed_window_20261208.sh
 LOG=logs/fire-speed-lent-ab-20261208.out
 LAUNCHER=./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
-LAUNCHER_MD5=47fd88c5e854a06e71952d408479c6b1
+LAUNCHER_MD5=2671f06abe4f7d7dbf997f50055838d9
 export STRATA_PROD_HELPER_FILL_MIB=7000
 
 say() { echo "[$(date +%H:%M:%S)] $*"; }
