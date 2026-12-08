@@ -271,6 +271,49 @@ class RecoveryTests(ScratchTest):
         self.wait_state(lambda state: state["state"] == "backoff"
                         and "stalled at 0 of 50" in state.get("reason", ""))
 
+    def test_short_request_completion_disarms_the_read_stall_tracker(self):
+        # 2026-12-08 production false positive: generation 1 was killed with
+        # "stalled at 53 of 58" while its request had already ended. The engine's
+        # done line (serve/server.py:6900) is the only boundary such a request
+        # writes; its "strata serve: prompt ..." summary is not printed for it.
+        self.start_pair(extra_args=("--stall-timeout", "0.3"))
+        before = self.attached()
+        with (self.root / "server.log").open("a") as log:
+            log.write("[strata] reading the prompt: 53 of 58 tokens, 1 s so far\n")
+            log.write("[strata] done: 4 tokens in 2 s (37.4 tok/s) (length, cancel=False), "
+                      "expert cache 84.4% hit (+11.7% of the routed experts over PCIe)\n")
+        time.sleep(0.6)  # Idle past the deadline after a finished request is not a stall.
+        state = json.loads(self.state.read_text())
+        self.assertIsNone(self.process.poll())
+        self.assertEqual((state["generation"], state["state"]), (1, "attached"))
+        for name in ("helper", "server", "engine"):
+            self.assertEqual(state[f"{name}_pid"], before[f"{name}_pid"])
+
+    def test_capped_thinking_preamble_disarms_the_read_stall_tracker(self):
+        self.start_pair(extra_args=("--stall-timeout", "0.3"))
+        before = self.attached()
+        with (self.root / "server.log").open("a") as log:
+            log.write("[strata] reading the prompt: 53 of 58 tokens, 1 s so far\n")
+            log.write("[strata] thinking capped at 4 of max_tokens 8 to leave room for the answer "
+                      "(budget 60000)\n")
+        time.sleep(0.6)
+        state = json.loads(self.state.read_text())
+        self.assertIsNone(self.process.poll())
+        self.assertEqual((state["generation"], state["state"]), (1, "attached"))
+        for name in ("helper", "server", "engine"):
+            self.assertEqual(state[f"{name}_pid"], before[f"{name}_pid"])
+
+    def test_thinking_limited_preamble_disarms_the_read_stall_tracker(self):
+        self.start_pair(extra_args=("--stall-timeout", "0.3"))
+        self.attached()
+        with (self.root / "server.log").open("a") as log:
+            log.write("[strata] reading the prompt: 53 of 58 tokens, 1 s so far\n")
+            log.write("[strata] thinking limited to 8192 of max_tokens 16384 so the answer has room "
+                      "(\"answer_room\": false in the config turns this off)\n")
+        time.sleep(0.6)
+        state = json.loads(self.state.read_text())
+        self.assertEqual((state["generation"], state["state"]), (1, "attached"))
+
     def test_generation_disarms_the_read_stall_tracker(self):
         self.start_pair(extra_args=("--stall-timeout", "0.3"))
         before = self.attached()
