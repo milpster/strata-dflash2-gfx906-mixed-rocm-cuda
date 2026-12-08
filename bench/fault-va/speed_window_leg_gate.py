@@ -33,6 +33,7 @@ USAGE
   done     = count of `^[strata] done: ` lines in the (grown) B.log[bs:be]
 
   IMPOSSIBLE (record missing)          -> exit 4   (no record to grade)
+  record exists but cannot be parsed   -> exit 6 -> INVALID (malformed record, not missing)
   BLOG unreadable                      -> exit 5 -> INVALID
   empty or truncated byte slice        -> exit 6 -> INVALID
   done <  expected  (missing completes)-> exit 3 -> INVALID (missing completions)
@@ -49,6 +50,17 @@ fire_boxspeed_costshift_window_20261208.sh) additionally exit non-zero on proces
 service failures that carry no record; their process exit status is by design not
 record-based. That is deliberate and out of scope for this gate - do not "unify" the
 two exit vocabularies.
+
+WHY AN UNPARSEABLE RECORD IS CODE 6 AND NOT CODE 4. Code 4 is documented as IMPOSSIBLE:
+the record is missing, so there is nothing to grade and nothing to mark. A record that
+EXISTS but cannot be parsed is a different condition: an input the gate was asked to
+grade and refused. It is a malformed record, the same family as a JSON value that is not
+an object (also code 6), so it writes its .INVALID sibling and returns 6. Three inputs
+used to escape the parse site (a truncated record exited 4 with no marker, invalid UTF-8
+and decoder nesting overflow each exited 1 with a traceback and no marker): the parse
+except is now (OSError, ValueError, RecursionError) - ValueError covers both
+json.JSONDecodeError and UnicodeDecodeError, and RecursionError is neither - so no
+unparseable record can leave the gate unmarked or crash it.
 """
 import argparse
 import json
@@ -118,9 +130,20 @@ def main() -> int:
     try:
         with open(a.record) as f:
             rec = json.load(f)
-    except (OSError, json.JSONDecodeError) as e:
-        print(f"LEG GATE: cannot read record {a.record}: {e} (cannot be banked)", flush=True)
-        return 4
+    except (OSError, ValueError, RecursionError) as e:
+        # The record EXISTS but cannot be parsed: truncated JSON, invalid UTF-8, or
+        # nesting deep enough to overflow the decoder's recursion limit. That is not
+        # IMPOSSIBLE (code 4 = no record to grade), because there is a record and it
+        # was asked to be graded. It is a malformed record, like the non-object case
+        # below, so it takes code 6 and writes the .INVALID sibling. ValueError covers
+        # json.JSONDecodeError and UnicodeDecodeError; RecursionError is neither, hence
+        # its own arm. Nothing here may escape as a traceback with the record unmarked.
+        inv = write_invalid(a.record, None, "unparseable-record", "INVALID", 0, 0,
+                            a.blog, a.bs, a.be if a.be is not None else a.bs)
+        print(f"LEG GATE {os.path.basename(a.record)}: record exists but cannot be parsed "
+              f"({type(e).__name__}: {e}) -> Leg INVALID "
+              f"({os.path.basename(inv)}); not banked.", flush=True)
+        return 6
     # R5: the record must be a JSON object. A scalar, list or null has no schema to
     # grade; reject it explicitly as malformed (code 6) with a .INVALID sibling and a
     # one-line message naming the actual JSON type - never an AttributeError/rc 1 that

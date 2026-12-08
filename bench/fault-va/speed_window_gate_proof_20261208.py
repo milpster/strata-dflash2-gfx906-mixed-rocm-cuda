@@ -19,6 +19,15 @@ Cases
   (ix)   RUN_ID "", ".", "..", "a/b", "a b" rejected by speed_window, speed_compare & fillcheck
   (x)    warm-leg failure fails the arm (shared leg_require_ok rule + runner wiring)
   (xi)   speed_compare & fillcheck refuse an existing record before touching the engine
+  (xvi)  a record whose JSON is a scalar, list or null -> rc 6 + .INVALID, no traceback
+  (xix)  a valid JSON object with a list of request dicts still CLEANs
+  (xx)   the marker is one-way: a repaired-in-place record with an existing .INVALID is
+         still refused by the resolver
+  (xxi)  truncated record JSON -> rc 6 + well-formed .INVALID, resolver refuses, no traceback
+  (xxii) invalid UTF-8 in the record -> rc 6 + well-formed .INVALID, resolver refuses,
+         no traceback
+  (xxiii) record nesting deeper than the decoder's recursion limit -> rc 6 + well-formed
+         .INVALID, resolver refuses, no traceback
 
 Run from the repo root: python3 bench/fault-va/speed_window_gate_proof_20261208.py
 """
@@ -394,6 +403,58 @@ def main():
           and "RESOLVED=" not in sh.stdout,
           "gate_rc=%d marker=%s resolver=%s" % (g.returncode, still_marked,
                                                 sh.stdout.strip()))
+
+    # ---- xxi/xxii/xxiii: the record EXISTS but cannot be parsed -------------------
+    # Truncated JSON used to exit 4 with no marker; invalid UTF-8 and decoder nesting
+    # overflow used to traceback (rc 1) with no marker. All three are malformed records
+    # (rc 6) with a well-formed .INVALID sibling the resolver refuses - never a crash
+    # and never a silent pass. Code 4 stays reserved for a record that does not exist.
+    good_bytes = open(rec, "rb").read()
+    for cid, tag, payload in (
+            ("xxi", "truncated-json", good_bytes[:len(good_bytes) // 2]),
+            ("xxii", "invalid-utf8", good_bytes[:10] + b"\xff" + good_bytes[10:]),
+            ("xxiii", "deep-nesting", b"[" * 2000 + b"]" * 2000)):
+        p = os.path.join(CASES, "unparseable-" + tag + ".json")
+        for s in ("", ".INVALID"):
+            try:
+                os.remove(p + s)
+            except FileNotFoundError:
+                pass
+        with open(p, "wb") as f:
+            f.write(payload)
+        g = run_gate(p, BLOG, bs, be)
+        blob = g.stdout + g.stderr
+        marked = os.path.exists(p + ".INVALID")
+        marker_payload = None
+        if marked:
+            try:
+                marker_payload = json.load(open(p + ".INVALID"))
+            except (OSError, ValueError):
+                marker_payload = None
+        wellformed = (isinstance(marker_payload, dict)
+                      and marker_payload.get("verdict") == "INVALID"
+                      and marker_payload.get("reason") == "unparseable-record"
+                      and marker_payload.get("record") == os.path.abspath(p))
+        sh = subprocess.run(
+            ["bash", "-c",
+             '. "$1/bench/fault-va/leg_record_resolve.sh";'
+             'if r=$(leg_record_resolve "$2" "$(basename "$3")"); then echo "RESOLVED=$r";'
+             'else echo "REFUSED"; fi', "_", ROOT, os.path.dirname(p), p],
+            capture_output=True, text=True)
+        refused = "REFUSED" in sh.stdout and "RESOLVED=" not in sh.stdout
+        check("(%s) %s -> rc 6 + no traceback" % (cid, tag),
+              g.returncode == 6 and "Traceback" not in blob
+              and "cannot be parsed" in blob,
+              "rc=%d stderr=%r" % (g.returncode, g.stderr.strip()[:160]))
+        check("(%s) %s -> .INVALID written and well-formed" % (cid, tag),
+              marked and wellformed, "marker=%s" % (marked,))
+        check("(%s) %s -> resolver refuses the marked record" % (cid, tag), refused,
+              sh.stdout.strip() or sh.stderr.strip())
+        print("     %s %s: rc=%d marker=%s verdict=%s resolver=%s traceback=%s"
+              % (cid, tag, g.returncode, "written" if marked else "absent",
+                 (marker_payload or {}).get("verdict", "-"),
+                 "REFUSED" if refused else "RESOLVED",
+                 "yes" if "Traceback" in blob else "no"))
 
     print()
     if FAILED:
