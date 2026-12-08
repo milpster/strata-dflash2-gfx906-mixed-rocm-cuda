@@ -103,6 +103,7 @@ json.dump(c, open(dst, "w"), indent=1)
 print("wrote", dst, "| exe:", engine)
 PYEOF
     CFG_SHA=$(sha256sum "$CFG" | awk '{print $1}')
+    # NOTE: the fill line below lands in P_HELPER_ARGV inside this unquoted heredoc; expansion is write-time, so the value is frozen at prep; re-run prep after changing STRATA_PROD_HELPER_FILL_MIB.
     cat > "$PLAN" <<PLANEOF
 P_BOOT_ID=cmp-$ARM
 P_CONFIG=$CFG
@@ -119,7 +120,7 @@ P_PORT=8009
 P_CONFIG_SHA=$CFG_SHA
 P_ENGINE_SHA=$ESHA
 P_HELPER_SHA=$HELPER_SHA
-P_HELPER_ARGV=($HELPER --pack /mnt/srcds/ai/iq3xxs-ud --experts ../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf --device 0 --slots 4600 --reserve-mib 0 --timeout 63115200000 --begin-timeout 63115200000 --socket $SOCK --fill-mib 7000 --socket2 $SOCK2)
+P_HELPER_ARGV=($HELPER --pack /mnt/srcds/ai/iq3xxs-ud --experts ../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf --device 0 --slots 4600 --reserve-mib 0 --timeout 63115200000 --begin-timeout 63115200000 --socket $SOCK --fill-mib "${STRATA_PROD_HELPER_FILL_MIB:-7500}" --socket2 $SOCK2)
 P_HELPER_ENV=(STRATA_HELPER_REPLY_TIMEOUT_MS=600000 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/sbin:/usr/bin:/bin HOME=/home/srcds TERM=dumb)
 PLANEOF
     say "plan written: $PLAN (config sha $CFG_SHA; engine $ESHA)"

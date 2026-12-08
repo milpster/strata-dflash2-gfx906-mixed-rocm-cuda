@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fv_boot.sh - boot one FAULT-VALIDATION arm. Boot only; stopping is a separate invocation.
-#   usage: bash bench/fault-va/fv_boot.sh <KEY> <ON|OFF|PIN> [--clear-cache]
+#   usage: bash bench/fault-va/fv_boot.sh <KEY> <ON|OFF|ON-G1|ON-G2|PIN> [--clear-cache]
 # Runbook: bench/fault-va/out/fault-validation-runbook-2026-11-28.md Phase 2a/2b.
 set -u
 KEY="${1:?KEY}"; ARM="${2:?arm ON|OFF|PIN}"
@@ -27,7 +27,11 @@ case "$ARM" in
   *) echo "bad arm $ARM" >&2; exit 2 ;;
 esac
 
-CACHE=$(jq -r '.args as $a | $a[($a|index("--conversation-cache-dir"))+1]' "$CFG")
+CACHE=$(jq -r '.args as $a | ($a|index("--conversation-cache-dir")) as $i | if $i then $a[$i+1] else "" end' "$CFG")
+if [ "${3:-}" = "--clear-cache" ] && [ -z "$CACHE" ]; then
+  echo "[$(date -Is)] ERROR: no --conversation-cache-dir in $CFG; refusing --clear-cache" >&2
+  exit 2
+fi
 if [ "${3:-}" = "--clear-cache" ]; then
   rm -rf "$CACHE" && mkdir -p "$CACHE"
   echo "[$(date -Is)] cache cleared+recreated empty: $CACHE"
