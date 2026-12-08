@@ -22,7 +22,10 @@
 # R3: DRY_RUN=1 exits non-zero when the box gate would refuse the round, so a scripted
 #     ready-check cannot read "printed the sequence" as "ready". It still touches nothing.
 set -uo pipefail
-cd /mnt/srcds/Strata || exit 1
+# Working tree: the production path unless LENT_AB_ROOT is set. A proof run in a
+# throwaway worktree sets it; the default path is unchanged and the runner still fires
+# with the same arguments.
+cd "${LENT_AB_ROOT:-/mnt/srcds/Strata}" || exit 1
 
 RUNNER=bench/fault-va/speed_window_20261208.sh
 # Pins the round's vehicle: the fail-closed gate + warm-leg fail-hard + RUN_ID guard +
@@ -54,7 +57,10 @@ MEMAVAIL_START_MIN_MIB=13312   # 13 GiB = 13312 MiB
 LEG_LIST="lent2 lent1 lent2 lent1"
 ROOT=/mnt/srcds/Strata
 PY="$ROOT/.venv/bin/python"
-# the runner writes records/<RUN_ID>/speed-<arm>-pp80k.json under this base
+# Record names: ab9_driver.py writes <out>/f"{arm}-{leg}.json" (ab9_driver.py:449), and
+# the runner passes --arm "speed-<arm>" with --leg "speed-<arm>-pp80k", so the real file
+# carries the arm TWICE: records/<RUN_ID>/speed-<arm>-speed-<arm>-pp80k.json. Do not
+# "simplify" the double arm; the single-arm name never exists.
 RECROOT=bench/fault-va/out/speed-window-20261208/records
 
 say() { echo "[$(date +%H:%M:%S)] $*"; }
@@ -144,10 +150,13 @@ box_state_gate() {
 # leg_record: this leg attempt's own record. The driver pins the runner's RUN_ID per
 # attempt, so the path is exact and an older run's record can never be picked up
 # (audit 2026-12-08: a cross-run glob silently credited leg 1's record to leg 3).
-leg_record() {  # leg_record <arm> <run_id> -> that attempt's speed-<arm>-pp80k.json, or empty
+# The name is speed-<arm>-speed-<arm>-pp80k.json: <arm>-<leg>.json with --arm "speed-<arm>"
+# and --leg "speed-<arm>-pp80k" (ab9_driver.py:449). The arm appears twice by construction.
+leg_record() {  # leg_record <arm> <run_id> -> that attempt's speed-<arm>-speed-<arm>-pp80k.json, or empty
   local arm=$1 rid=$2
   [ -n "$rid" ] || return 0
-  [ -f "$RECROOT/$rid/speed-$arm-pp80k.json" ] && echo "$RECROOT/$rid/speed-$arm-pp80k.json"
+  [ -f "$RECROOT/$rid/speed-$arm-speed-$arm-pp80k.json" ] \
+    && echo "$RECROOT/$rid/speed-$arm-speed-$arm-pp80k.json"
 }
 
 # mem_snapshot: "<swap_mib> <pswpin> <pswpout>". Swap occupancy from the (seamable)

@@ -5,15 +5,16 @@
 # Never runs the driver window: DRY_RUN plus the sourced functions only.
 # No GPU, no boot, no :8009, no signal. Fixtures live under out/ (gitignored).
 set -uo pipefail
-ROOT=/mnt/srcds/Strata
+ROOT=${STRATA_PROOF_ROOT:-/mnt/srcds/Strata}
 cd "$ROOT" || exit 1
-DRIVER=bench/fault-va/out/run_lent_ab_driver_20261208.sh
+export LENT_AB_ROOT="$ROOT"
+DRIVER=${STRATA_PROOF_DRIVER:-bench/fault-va/out/run_lent_ab_driver_20261208.sh}
 RUNNER=bench/fault-va/speed_window_20261208.sh
 PREFLIGHT=bench/fault-va/out/lent_ab_preflight_20261208.sh
 FIX="$ROOT/bench/fault-va/out/round-readiness-proof-20261208"
 MK="$ROOT/bench/fault-va/out/speed-window-20261208/.gate-proof/runner-group-proof-20261208"
 RC_CHECK=bench/fault-va/record_name_contract_check_20261208.py
-PY="$ROOT/.venv/bin/python"
+PY=${STRATA_PROOF_PY:-$ROOT/.venv/bin/python}
 mkdir -p "$FIX"
 FAILED=()
 pass(){ echo "PASS $*"; }
@@ -153,13 +154,19 @@ hits=$(grep -n "$t_flag\|$t_sw" "$DRIVER" "$0" 2>/dev/null | wc -l)
 winv=$(grep -nE '\.INVALID|write_invalid' "$DRIVER" 2>/dev/null | wc -l)
 ck "grep: deleted names absent from driver+harness; no .INVALID write path" "$([ "$hits" -eq 0 ] && [ "$winv" -eq 0 ] && echo 1 || echo 0)" "name_hits=$hits invalid_write_hits=$winv"
 
-# 8. the leg record is pinned to the driver-chosen RUN_ID; an older run is never picked
+# 8. the leg record is the REAL doubled name, pinned to the driver-chosen RUN_ID
 mkdir -p "$FIX/records/20260101T000000-1-leg9-a1" "$FIX/records/older-run"
-cp "$FIX/rec_12900.json" "$FIX/records/20260101T000000-1-leg9-a1/speed-lent2-pp80k.json"
-cp "$FIX/rec_11000.json" "$FIX/records/older-run/speed-lent2-pp80k.json"
+cp "$FIX/rec_12900.json" "$FIX/records/20260101T000000-1-leg9-a1/speed-lent2-speed-lent2-pp80k.json"
+cp "$FIX/rec_11000.json" "$FIX/records/older-run/speed-lent2-speed-lent2-pp80k.json"
 pinned=$( ( . "$DRIVER"; RECROOT="$FIX/records"; leg_record lent2 20260101T000000-1-leg9-a1 ) 2>/dev/null )
 none=$( ( . "$DRIVER"; RECROOT="$FIX/records"; leg_record lent2 20260101T000000-1-leg9-a9 ) 2>/dev/null )
-ck "leg record pinned to RUN_ID; older run never substituted" "$([ "$pinned" = "$FIX/records/20260101T000000-1-leg9-a1/speed-lent2-pp80k.json" ] && [ -z "$none" ] && echo 1 || echo 0)" "pinned=$pinned none='$none'"
+ck "leg record pinned to RUN_ID; older run never substituted" "$([ "$pinned" = "$FIX/records/20260101T000000-1-leg9-a1/speed-lent2-speed-lent2-pp80k.json" ] && [ -z "$none" ] && echo 1 || echo 0)" "pinned=$pinned none='$none'"
+
+# 8b. negative: a record with only the pre-fix single-arm name must NOT be returned
+mkdir -p "$FIX/records/20260101T000000-1-leg9-decoy"
+cp "$FIX/rec_11000.json" "$FIX/records/20260101T000000-1-leg9-decoy/speed-lent2-pp80k.json"
+stale=$( ( . "$DRIVER"; RECROOT="$FIX/records"; leg_record lent2 20260101T000000-1-leg9-decoy ) 2>/dev/null )
+ck "pre-fix single-arm name is not returned by leg_record" "$([ -z "$stale" ] && echo 1 || echo 0)" "got='$stale'"
 
 # 9. the retry re-boot is gated: same gate call, after the failed stop, before prep
 adj=$("$PY" - "$DRIVER" <<'PY'
@@ -227,8 +234,8 @@ PY
 ck "prep runs the p8ab check, then the manifest check, then boot" "$(echo "$ord" | grep -q 'prep_lt_p8=True p8_lt_man=True man_lt_boot=True' && echo 1 || echo 0)" "$ord"
 
 # 18. record-name contract: the path the gate is handed is the file ab9_driver.py writes
-out=$("$PY" "$RC_CHECK" "$RUNNER" 2>&1); rc=$?
-ck "record-name contract: gate path == driver's arm-leg.json (warm + measured)" \
+out=$("$PY" "$RC_CHECK" "$RUNNER" --driver "$DRIVER" 2>&1); rc=$?
+ck "record-name contract: runner gate path and driver reader agree (warm + measured)" \
    "$([ "$rc" -eq 0 ] && echo "$out" | grep -q '^CONTRACT OK' && echo 1 || echo 0)" \
    "$(echo "$out" | grep -E 'MISMATCH|VIOLATION|CONTRACT' | head -3 | tr '\n' ' ')"
 
