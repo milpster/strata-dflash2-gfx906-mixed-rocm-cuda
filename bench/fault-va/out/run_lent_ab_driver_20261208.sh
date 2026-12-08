@@ -28,7 +28,7 @@ RUNNER=bench/fault-va/speed_window_20261208.sh
 # Pins the round's vehicle: the fail-closed gate + warm-leg fail-hard + RUN_ID guard +
 # speedvariants manifest check build of speed_window_20261208.sh.
 # Verified below before anything touches prod.
-RUNNER_MD5=2570d9331ab44a48ce704a65abbcb20e
+RUNNER_MD5=6dfccdf4a80e0d758016609f8e99004c
 LOG=logs/fire-speed-lent-ab-20261208.out
 LAUNCHER=./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
 LAUNCHER_MD5=2671f06abe4f7d7dbf997f50055838d9

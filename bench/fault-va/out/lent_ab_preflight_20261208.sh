@@ -6,7 +6,7 @@ cd /mnt/srcds/Strata || exit 1
 LOG=logs/fire-speed-lent-ab-20261208.out
 POST_BODY=logs/fire-speed-lent-ab-preflight-post.json
 RUNNER=bench/fault-va/speed_window_20261208.sh
-WANT=2570d9331ab44a48ce704a65abbcb20e   # re-pinned 2026-12-08: + speedvariants manifest check in prep (p8ab message named)
+WANT=6dfccdf4a80e0d758016609f8e99004c   # re-pinned 2026-12-08: + record paths derived from ab9_driver's arm-leg name
 mkdir -p logs
 exec >>"$LOG" 2>&1
 echo "===== PREFLIGHT $(date -Is) ====="

@@ -12,6 +12,7 @@ RUNNER=bench/fault-va/speed_window_20261208.sh
 PREFLIGHT=bench/fault-va/out/lent_ab_preflight_20261208.sh
 FIX="$ROOT/bench/fault-va/out/round-readiness-proof-20261208"
 MK="$ROOT/bench/fault-va/out/speed-window-20261208/.gate-proof/runner-group-proof-20261208"
+RC_CHECK=bench/fault-va/record_name_contract_check_20261208.py
 PY="$ROOT/.venv/bin/python"
 mkdir -p "$FIX"
 FAILED=()
@@ -225,7 +226,29 @@ PY
 )
 ck "prep runs the p8ab check, then the manifest check, then boot" "$(echo "$ord" | grep -q 'prep_lt_p8=True p8_lt_man=True man_lt_boot=True' && echo 1 || echo 0)" "$ord"
 
-# 18-19. the live pins name the runner file
+# 18. record-name contract: the path the gate is handed is the file ab9_driver.py writes
+out=$("$PY" "$RC_CHECK" "$RUNNER" 2>&1); rc=$?
+ck "record-name contract: gate path == driver's arm-leg.json (warm + measured)" \
+   "$([ "$rc" -eq 0 ] && echo "$out" | grep -q '^CONTRACT OK' && echo 1 || echo 0)" \
+   "$(echo "$out" | grep -E 'MISMATCH|VIOLATION|CONTRACT' | head -3 | tr '\n' ' ')"
+
+# 18b. negative: the pre-fix hand-built "$RUNDIR/$KEY-warm.json" form MUST be caught
+cat > "$MK/old-form-runner.sh" <<'EOF'
+KEY="speed-$ARM-pp80k"
+"$PY" "$RPC/ab9_driver.py" --arm "speed-$ARM" --leg "$KEY-warm" --kind warm \
+    --out "$RUNDIR"
+"$PY" "$GATE" --record "$RUNDIR/$KEY-warm.json" --blog "$BLOG" --bs "$BS" --wait-seconds 60
+"$PY" "$RPC/ab9_driver.py" --arm "speed-$ARM" --leg "$KEY" --kind prefill \
+    --out "$RUNDIR"
+"$PY" "$GATE" --record "$RUNDIR/$KEY.json" --blog "$BLOG" --bs "$BS" --wait-seconds 120
+[ -f "$RUNDIR/$KEY.json" ]
+EOF
+out=$("$PY" "$RC_CHECK" "$MK/old-form-runner.sh" 2>&1); rc=$?
+ck "record-name contract FAILS on the pre-fix hand-built path" \
+   "$([ "$rc" -eq 1 ] && echo "$out" | grep -q 'CONTRACT VIOLATION' && echo 1 || echo 0)" \
+   "$(echo "$out" | grep 'CONTRACT VIOLATION' | head -1)"
+
+# 19-20. the live pins name the runner file
 want=$(sed -n 's/^RUNNER_MD5=//p' "$DRIVER" | head -1)
 got=$(md5sum "$RUNNER" | awk '{print $1}')
 ck "driver RUNNER_MD5 equals the runner file" "$([ -n "$want" ] && [ "$want" = "$got" ] && echo 1 || echo 0)" "want=$want got=$got"

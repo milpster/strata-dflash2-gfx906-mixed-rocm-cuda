@@ -238,9 +238,21 @@ PLANEOF
     RUNDIR="$RECORDS/$RUN_ID"
     mkdir -p "$RUNDIR"
     GATE="$ROOT/bench/fault-va/speed_window_leg_gate.py"
+    # RECORD NAMES: ab9_driver.py writes <out>/f"{arm}-{leg}.json" (ab9_driver.py:449), and this
+    # runner passes --arm "speed-$ARM" with --leg "$KEY" / "$KEY-warm" where KEY already carries
+    # the arm, so the real name carries the arm TWICE:
+    #   speed-<ARM>-speed-<ARM>-pp80k.json  /  speed-<ARM>-speed-<ARM>-pp80k-warm.json
+    # Derive that path once here and hand the SAME value to the refusal loop, both gate
+    # --record arguments and the post-leg read. A hand-built "$RUNDIR/$KEY-warm.json" can
+    # never exist (the round aborted on exactly that on 2026-12-08).
+    REC="$RUNDIR/speed-$ARM-$KEY"
+    RECM="$REC.json"
+    RECW="$REC-warm.json"
+    [ -n "$RECM" ] && [ -n "$RECW" ] && [ "$RECM" != "$RECW" ] \
+      || { say "bad record paths: '$RECM' vs '$RECW' (must be non-empty and distinct)"; exit 2; }
     [ -f "$BLOG" ] || { say "missing boot log $BLOG - boot the arm first"; exit 1; }
     # never overwrite a banked record: both targets must be absent BEFORE either fires
-    for t in "$RUNDIR/$KEY-warm.json" "$RUNDIR/$KEY.json"; do
+    for t in "$RECW" "$RECM"; do
       [ -e "$t" ] && { say "REFUSING: record already exists: $t (a re-fire must use a new RUN_ID)"; exit 2; }
     done
     say "firing speed arm $ARM LEG into run $RUN_ID (warm + pp80k prefill, max_tokens 512)"
@@ -256,7 +268,7 @@ PLANEOF
     # deterministic flush (no fixed sleep): the gate polls the boot log for the warm
     # completions, bounded; a wrong --blog or an empty slice is INVALID, not a pass.
     wgate_rc=0
-    "$PY" "$GATE" --record "$RUNDIR/$KEY-warm.json" --blog "$BLOG" --bs "$BS" --wait-seconds 60 \
+    "$PY" "$GATE" --record "$RECW" --blog "$BLOG" --bs "$BS" --wait-seconds 60 \
         || wgate_rc=$?
     # BITE 4: a failed warm leg fails the arm like a failed measured leg. A foreign client
     # present during the warm leg is likely still there during the measured one.
@@ -274,12 +286,12 @@ PLANEOF
     # leg's completions have landed, bounded; a timeout / short / empty / truncated slice is
     # INVALID, never a silent pass.
     gate_rc=0
-    "$PY" "$GATE" --record "$RUNDIR/$KEY.json" --blog "$BLOG" --bs "$BS" --wait-seconds 120 \
+    "$PY" "$GATE" --record "$RECM" --blog "$BLOG" --bs "$BS" --wait-seconds 120 \
         || gate_rc=$?
     say "leg rc $rc | foreign-traffic gate rc $gate_rc"
-    [ -f "$RUNDIR/$KEY.json" ] && "$PY" -c "
+    [ -f "$RECM" ] && "$PY" -c "
 import json
-d = json.load(open('$RUNDIR/$KEY.json'))
+d = json.load(open('$RECM'))
 print('  wall_s:', d.get('wall_s'), '| sha256:', str(d.get('sha256'))[:16], '| max_swap:', d.get('mem', {}).get('max_swap_used_mib'))
 " || true
     leg_require_ok "leg $ARM" "$rc" "$gate_rc" || exit $?
