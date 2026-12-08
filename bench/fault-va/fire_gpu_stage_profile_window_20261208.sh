@@ -16,6 +16,10 @@
 # pp80k: 75.22 ms/win, verify 57.68 - (GPU-reach 20.11 + host 8.21 + stage
 # 0.04) = 29.32 unaccounted. Tonight's same-shape legs: ~34.9-35.5
 # unaccounted; GPU-reach itself is FLAT ~20 ms/win across both eras.
+# NOTE (oracle phase-C, run/a1-audit-20261208/AUDIT-phaseC.md 8): phase-C
+# SUPERSEDED both framings - verify is fully covered by the stage profile (the
+# "remainder" is per-layer GPU compute, not unattributed) and the "third class"
+# is the GEN_ANCHOR=1 variant of ad834eb0. Kept as the record of the question.
 #
 # WHY TWO BOOTS (the round-1 observer caveat made load-bearing):
 #   STRATA_VERIFY_PROFILE=1 makes Verifier::profile_report() measure, but it
@@ -28,7 +32,8 @@
 #                      (compared with Dec-5 75.2-76.6 and hunt 81.64/83.04).
 #     A2 "profile"   - the same tuple + STRATA_VERIFY_PROFILE=1; only the
 #                      stage0/stage1 decomposition and the remainder verdict
-#                      are read from it. Its class line is recorded but is
+#                      are read from it (phase-C: the verdict is
+#                      PROFILE-COVERS-VERIFY). Its class line is recorded but is
 #                      NEVER a verdict input (fusions are off, so acceptance
 #                      can differ by construction).
 #   Everything else (tuple, corpus, fill, first-request protocol, class gate
@@ -134,6 +139,16 @@ OUT=$ROOT/bench/fault-va/out/gpu-stage-profile-20261208
 # every other phase, including the analyzer, is unchanged. RUN_A1=1 behaves
 # exactly as before this switch existed (default).
 RUN_A1=${RUN_A1:-1}
+# PHASE-C switches (2026-12-08, oracle AUDIT-phaseC.md): RUN_A0=1 adds the
+# anchor-off control boot; RUN_A2=0 / RUN_CTEST=0 skip the profile and ctest
+# phases; TEXTS_DIR=<any non-empty value> switches ab9_driver's --texts-dir on
+# (bench/ab-v0210/rpcprof/ab9_driver.py:343) and texts land in <legdir>/texts.
+# Defaults reproduce the pre-phase-C behaviour byte-for-byte.
+RUN_A0=${RUN_A0:-0}
+RUN_A2=${RUN_A2:-1}
+RUN_CTEST=${RUN_CTEST:-1}
+TEXTS_DIR=${TEXTS_DIR:-}
+A0=$OUT/a0-anchoroff
 A1=$OUT/a1-clean
 A2=$OUT/a2-profile
 CTEST_OUT=$OUT/ctest
@@ -149,7 +164,13 @@ HELPER=$ROOT/run/candidate-pin-20261209-anchorfix-k1/rpcw-cuda/strata-expert-hel
 RESTORE_LOG=$ROOT/logs/prod-post-gpu-stage-profile-20261208.log
 CORPUS=$RPC/out/port-ab-20261123/corpus/pp80k.ctx442851.bin
 CORPUS_SHA=e0f53e971c3d10e2c9d0935736ad8157cf0cc10e759f03ff5b87062a9afdddbb
+# Era-A reference sha, full 64 hex, read from an on-disk era-A record:
+# bench/ab-v0210/rpcprof/out/ws0-baseline-20261205/CHAMP-A-pp80k.json ("sha256").
+# GEN_ANCHOR=0 class. Never truncated in this script.
 AD834E_SHA=ad834eb0548476cf472bd9c217105344f6415f976271dd5064f4b232d42b60db
+# The GEN_ANCHOR=1 variant of the same class (phase-C: deterministic, prod's
+# launcher exports STRATA_GEN_ANCHOR=1, so prod's cold completion is this sha).
+ANCHOR_SHA=1f2fa2674c760b00544380e9f0ab70ff8e0835041e3ec32de97e3e9ab1a375aa
 CUDA_BUILD=/mnt/srcds/Strata-wt-helper-ipc/build-cuda-check
 CUDA_BIN=$CUDA_BUILD/conversation_snapshot_test
 CUDA_BIN_MD5=08baaff0618ba5fd605efe75ba689c65
@@ -206,7 +227,7 @@ gate_identity() {
   say "GATE OK: engine $ENG_SHA (pin) | launcher md5 $LAUNCHER_MD5 | corpus ${CORPUS_SHA:0:12}"
 }
 gate_identity
-mkdir -p "$OUT" "$A1" "$A2" "$CTEST_OUT" "$WINRUN"
+mkdir -p "$OUT" "$A1" "$A2" "$A0" "$CTEST_OUT" "$WINRUN"
 [ -f "$TSV" ] || printf 'tag\tts\tmemfree_mib\tmemavail_mib\tcached_mib\tbuffers_mib\tshmem_mib\tshmem_plus_buffers_mib\tswap_used_mib\tmemtotal_mib\n' > "$TSV"
 
 # --------------------------------------------------------------- RESTORE PATH
@@ -313,32 +334,47 @@ win["log"] = elog
 if mode == "a2":
     e = win.setdefault("env", {})
     e["STRATA_VERIFY_PROFILE"] = "1"
+elif mode == "a0":
+    # Anchor-off control: the config env block is the carrier that OVERRIDES
+    # the launcher's exported STRATA_GEN_ANCHOR=1 (serve/server.py:4751 starts
+    # from dict(os.environ), :4760-4761 then assigns cfg["env"] over it; the
+    # prod launcher's own comment says the same at lines 69-71).
+    e = win.setdefault("env", {})
+    e.pop("STRATA_VERIFY_PROFILE", None)
+    e["STRATA_GEN_ANCHOR"] = "0"
 elif isinstance(win.get("env"), dict):
     win["env"].pop("STRATA_VERIFY_PROFILE", None)
 win["trial_note"] = (win.get("trial_note", "") +
     " | GPU STAGE-PROFILE ONE-PROD-DOWN WINDOW 2026-12-08: prod tuple as-is except this "
     "engine log path; leg dir " + base + ". A1 runs without the profiler, A2 with "
     "STRATA_VERIFY_PROFILE=1 (observer mode: fusions off), A3 is the CUDA ctest micro-run.")
-allowed = {"log", "trial_note", "env"} if mode == "a2" else {"log", "trial_note"}
+allowed = {"log", "trial_note", "env"} if mode in ("a2", "a0") else {"log", "trial_note"}
 diff = sorted(k for k in set(base_cfg) | set(win) if base_cfg.get(k) != win.get(k))
 extra = [k for k in diff if k not in allowed]
 if extra:
     print("CONFIG PREP ABORT: unexpected keys differ:", extra)
     sys.exit(2)
-# env guard: the ONLY permitted env delta is the A2 STRATA_VERIFY_PROFILE=1
+# env guard: the ONLY permitted env deltas are the A2 STRATA_VERIFY_PROFILE=1
+# and the A0 STRATA_GEN_ANCHOR=0 carriers.
 b_env = dict(base_cfg.get("env") or {})
 w_env = dict(win.get("env") or {})
 b_env.pop("STRATA_VERIFY_PROFILE", None)
+b_env.pop("STRATA_GEN_ANCHOR", None)
 if mode == "a2":
     if w_env.get("STRATA_VERIFY_PROFILE") != "1":
         print("CONFIG PREP ABORT: A2 env did not get STRATA_VERIFY_PROFILE=1")
         sys.exit(2)
-    w_env.pop("STRATA_VERIFY_PROFILE", None)
+elif mode == "a0":
+    if w_env.get("STRATA_GEN_ANCHOR") != "0":
+        print("CONFIG PREP ABORT: A0 env did not get STRATA_GEN_ANCHOR=0")
+        sys.exit(2)
 elif "STRATA_VERIFY_PROFILE" in w_env:
     print("CONFIG PREP ABORT: A1 env still names STRATA_VERIFY_PROFILE")
     sys.exit(2)
+w_env.pop("STRATA_VERIFY_PROFILE", None)
+w_env.pop("STRATA_GEN_ANCHOR", None)
 if b_env != w_env:
-    print("CONFIG PREP ABORT: unexpected env delta beyond STRATA_VERIFY_PROFILE")
+    print("CONFIG PREP ABORT: unexpected env delta beyond STRATA_VERIFY_PROFILE/STRATA_GEN_ANCHOR")
     sys.exit(2)
 json.dump(win, open(dst, "w"), indent=1)
 print("window config:", dst, "| mode:", mode)
@@ -346,13 +382,15 @@ print("changed keys vs prod config:", diff)
 print("prod cfg env names STRATA_VERIFY_PROFILE:", "STRATA_VERIFY_PROFILE" in (base_cfg.get("env") or {}))
 print("VERIFY in config env:", "STRATA_VERIFY_PROFILE" in (win.get("env") or {}))
 print("config env STRATA_VERIFY_PROFILE value:", (win.get("env") or {}).get("STRATA_VERIFY_PROFILE", "<absent>"))
+print("config env STRATA_GEN_ANCHOR value:", (win.get("env") or {}).get("STRATA_GEN_ANCHOR", "<absent>"))
 print("engine exe:", win.get("exe"))
 print("layer_split:", win.get("layer_split"), "| port:", win.get("port"), "| log:", win["log"])
 PYEOF
   [ "$?" = 0 ] || { say "WINDOW CONFIG PREP FAILED for $base"; return 1; }
   WCFG=$cfg
   WCFG_VERIFY=$("$PY" -c 'import json,sys;print("True" if "STRATA_VERIFY_PROFILE" in (json.load(open(sys.argv[1])).get("env") or {}) else "False")' "$cfg") || return 1
-  say "leg config $base ($mode): $cfg (sha256 $(sha256sum "$cfg" | awk '{print $1}')) | VERIFY in config env: $WCFG_VERIFY"
+  WCFG_ANCHOR=$("$PY" -c 'import json,sys;print((json.load(open(sys.argv[1])).get("env") or {}).get("STRATA_GEN_ANCHOR","<absent>"))' "$cfg") || return 1
+  say "leg config $base ($mode): $cfg (sha256 $(sha256sum "$cfg" | awk '{print $1}')) | VERIFY in config env: $WCFG_VERIFY | GEN_ANCHOR in config env: $WCFG_ANCHOR"
   return 0
 }
 
@@ -384,6 +422,27 @@ proc_environ_count() {
   tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -c "^$name=" || true
 }
 
+# The VALUE of one environ entry, same NUL-split rule (never tr -d: that
+# collapses the block and matches only the first entry - the 15:09 lesson).
+proc_environ_value() {
+  local pid=$1 name=$2
+  tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null \
+    | sed -n "s/^$name=//p" | tail -1
+}
+
+# Anchor detection. STRATA_GEN_ANCHOR is exported by the prod launcher
+# (launch-prod-anchorfix-k1-parkgain60k-ram2048-armed-20261209.sh:69-71:
+# "export STRATA_GEN_ANCHOR=1") and the window config env block overrides it
+# where a phase asks to (serve/server.py:4751 + 4760-4761). /proc/<pid>/environ
+# is therefore the ground truth for what the ENGINE actually runs with.
+LEG_ANCHOR=""
+anchor_read() {
+  local v
+  v=$(proc_environ_value "$EPID" STRATA_GEN_ANCHOR)
+  if [ "$v" = 1 ]; then LEG_ANCHOR=1; else LEG_ANCHOR=0; fi
+  say "anchor proof: STRATA_GEN_ANCHOR='${v:-<absent>}' in /proc/$EPID/environ -> LEG_ANCHOR=$LEG_ANCHOR"
+}
+
 # Boot identity proof: live exe sha + the per-phase STRATA_VERIFY_PROFILE
 # environ assertion. mode=absent for A1, mode=present for A2. Abort on failure.
 EPID=""
@@ -393,6 +452,7 @@ engine_identity() {
   say "engine pid $EPID | /proc/$EPID/exe -> $(readlink -f /proc/$EPID/exe)"
   es=$(sha256sum "$(readlink -f /proc/$EPID/exe)" | awk '{print $1}')
   if [ "$es" != "$ENG_SHA" ]; then say "LIVE ENGINE SHA MISMATCH: $es"; return 1; fi
+  anchor_read || true
   n=$(proc_environ_count "$EPID" STRATA_VERIFY_PROFILE)
   if [ "$mode" = absent ]; then
     if [ "$n" != 0 ]; then
@@ -435,6 +495,23 @@ fill_read() {
   fi
 }
 
+# Helper residency for the class line (phase-C gate rule: every class line
+# carries fill-mib AND residency beside the sha). The engine's cold-fill line
+# prints the field verbatim, e.g.
+#   strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-,
+#   3934 helper-resident excluded), cap ...
+# (verbatim from a1-clean/logs/cmp-champ.engine.log; era split 7500 -> 3934,
+# 7000 -> 3683). It lives in the ENGINE log, not the helper log.
+RES=""
+residency_read() {
+  local elog=$1 v
+  v=$(tr -d '\0' < "$elog" 2>/dev/null | grep -a 'helper-resident' | tail -1 \
+      | sed -n 's/.*(\([0-9]\{1,\}\) helper-resident.*/\1/p')
+  [ -n "$v" ] || v="n/a"
+  RES=$v
+  say "helper residency: resident=$RES (engine log $elog; field '<N> helper-resident excluded')"
+}
+
 # ab9_driver requires an hlog path; link the launcher's own helper log so the
 # leg's helper-side timing lands in the same byte window.
 link_helper_log() {
@@ -449,11 +526,30 @@ link_helper_log() {
 }
 
 # One pp80k leg as the boot's FIRST request, through the established driver.
+# Default (TEXTS_DIR empty): the compare driver exactly as before - the same call
+# the pre-phase-C windows made. With TEXTS_DIR set, ab9_driver is called
+# directly with the identical argument set the compare driver uses for
+# LEG_MODE=first (speed_compare_20261209.sh leg branch: --arm cmp-$ARM --leg
+# p1-pp80k --kind prefill --ctx 442851 --max-tokens 512) PLUS --texts-dir
+# (bench/ab-v0210/rpcprof/ab9_driver.py:343), writing into <legdir>/texts.
+# The flag lives in ab9_driver only; the compare driver does not forward one.
 LEG_RC=0
 run_leg() {
   local legdir=$1
-  SC_LEG_MODE=first SCBASE="$legdir" SCCACHE_ROOT="$legdir/cache-root" bash "$W" leg "$ARM" 1
-  LEG_RC=$?
+  if [ -n "$TEXTS_DIR" ]; then
+    mkdir -p "$legdir/texts"
+    say "texts ON: --texts-dir $legdir/texts (ab9_driver.py:343; TEXTS_DIR='$TEXTS_DIR' is the switch)"
+    timeout 3600 "$PY" "$RPC/ab9_driver.py" --arm "cmp-$ARM" --leg "p1-pp80k" --kind prefill \
+        --ctx 442851 --prompt-file "$CORPUS" --max-tokens 512 \
+        --out "$legdir/records" --elog "$legdir/logs/cmp-$ARM.engine.log" \
+        --hlog "$legdir/logs/cmp-$ARM-helper.log" \
+        --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID" \
+        --texts-dir "$legdir/texts"
+    LEG_RC=$?
+  else
+    SC_LEG_MODE=first SCBASE="$legdir" SCCACHE_ROOT="$legdir/cache-root" bash "$W" leg "$ARM" 1
+    LEG_RC=$?
+  fi
   say "leg rc $LEG_RC"
   return $LEG_RC
 }
@@ -468,12 +564,17 @@ judge_lines() {
   tr -d '\0' < "$elog" | grep -a 'strata decode GPU stages' | tail -6 | cut -c1-400
 }
 
-# Class gate. mode=strict (A1): the Dec-5 class is required - sha ad834eb0...,
-# 174 of 212, foreign=0; a miss is a real box-state finding, printed loudly and
-# NOT fatal. mode=observer (A2): record sha/acceptance only; the class CANNOT
-# be a verdict input because profiling disables fusions.
+# Class gate. mode=strict (A1 and the A0 anchor-off control): the expected sha
+# is ANCHOR-AWARE (phase-C, AUDIT-phaseC.md section 7.3): GEN_ANCHOR=1 ->
+# 1f2fa267 (prod's launcher exports it), GEN_ANCHOR=0 -> ad834eb0 (era A). The
+# expected sha, 174 of 212 and foreign=0 are required; a miss is a real
+# box-state finding, printed loudly and NOT fatal.
+# mode=observer (A2): record sha/acceptance only; the class CANNOT be a verdict
+# input because profiling disables fusions.
+# anchor: 1|0 from /proc (LEG_ANCHOR); tag names the leg for the print.
 class_gate() {
-  local rec=$1 elog=$2 mode=$3 sha line total foreign stats
+  local rec=$1 elog=$2 mode=$3 anchor=${4:-${LEG_ANCHOR:-1}} tag=${5:-A1}
+  local sha line total foreign stats exp match alab
   sha=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1])).get('sha256',''))" "$rec" 2>/dev/null)
   line=$(tr -d '\0' < "$elog" | grep -a 'prompt 80066 tokens' | tail -1 | cut -c1-300)
   # REQUESTS + FOREIGN come from the RECORD JSON and the harness's own rule,
@@ -499,22 +600,23 @@ PYEOF
   [ "$?" = 0 ] || { say "CLASS STATS FAILED for $rec (record or elog unreadable)"; return 1; }
   IFS=$'\t' read -r total foreign <<< "$stats"
   if [ "$mode" = strict ]; then
-    say "CLASS STRICT (A1 clean leg): sha=${sha:0:12} | requests ${total} (${foreign} foreign) | $line"
-    if [ "$sha" = "$AD834E_SHA" ] && printf '%s' "$line" | grep -q 'drafts accepted 174 of 212' && [ "$foreign" = 0 ]; then
-      say "CLASS OK (STRICT: ad834eb0 / 174 of 212 / foreign=0)"
+    if [ "$anchor" = 0 ]; then exp=$AD834E_SHA; alab=OFF; else exp=$ANCHOR_SHA; alab=ON; fi
+    if [ "$sha" = "$exp" ]; then match=MATCH; else match=UNEXPECTED; fi
+    say "CLASS STRICT ($tag): anchor $alab | expected ${exp:0:8} | observed ${sha:0:8} | $match | fill-mib $FILL resident $RES"
+    say "  requests ${total} (${foreign} foreign) | $line"
+    if [ "$match" = MATCH ] && printf '%s' "$line" | grep -q 'drafts accepted 174 of 212' && [ "$foreign" = 0 ]; then
+      say "CLASS OK (STRICT, anchor $alab: ${exp:0:8} / 174 of 212 / foreign=0 | fill-mib $FILL resident $RES)"
       return 0
     fi
-    say "!!!!!!!! A1 CLASS-MISS (STRICT): the clean boot did NOT reproduce ad834eb0 / 174 of 212 / foreign=0"
-    say "!!!!!!!!   sha ${sha:0:12}, foreign=$foreign. This is a REAL box-state finding; recording it and continuing."
+    say "!!!!!!!! $tag CLASS-MISS (STRICT): the clean boot did NOT reproduce ${exp:0:8} (anchor $alab) / 174 of 212 / foreign=0"
+    say "!!!!!!!!   sha ${sha:0:12}, foreign=$foreign, fill-mib $FILL resident $RES. Recorded and continuing."
     return 1
   fi
-  say "CLASS-OBSERVER-FLAGGED (A2 profile leg): sha=${sha:0:12} | requests ${total} (${foreign} foreign) | $line"
+  if [ "$anchor" = 0 ]; then exp=$AD834E_SHA; alab=OFF; else exp=$ANCHOR_SHA; alab=ON; fi
+  if [ "$sha" = "$exp" ]; then match=MATCH; else match=UNEXPECTED; fi
+  say "CLASS-OBSERVER-FLAGGED ($tag profile leg): anchor $alab | expected ${exp:0:8} | observed ${sha:0:8} | $match | fill-mib $FILL resident $RES"
+  say "  requests ${total} (${foreign} foreign) | $line"
   say "  (observer leg: sha/acceptance recorded for the record ONLY - NEVER a verdict input)"
-  if [ "$sha" = "$AD834E_SHA" ]; then
-    say "  observer class matches ad834eb0 (informational only)"
-  else
-    say "  observer class differs from ad834eb0 (informational only, no verdict impact)"
-  fi
   return 0
 }
 
@@ -611,11 +713,13 @@ if [ "$RUN_A1" = 1 ]; then
   say "A1 boot env: STRATA_VERIFY_PROFILE unset/absent | VERIFY in config env: $A1CFG_VERIFY | fill 7500 | config $A1CFG"
   boot_window "$A1/logs/window-launcher.log" || exit 2
   engine_identity absent || exit 2
+  A1_ANCHOR=$LEG_ANCHOR
   fill_read; A1_FILL=$FILL
+  residency_read "$A1/logs/cmp-$ARM.engine.log"; A1_RES=$RES
   link_helper_log "$A1"
   run_leg "$A1"; A1_LEG_RC=$LEG_RC
   judge_lines "$A1/logs/cmp-$ARM.engine.log"
-  if class_gate "$A1/records/cmp-$ARM-p1-pp80k.json" "$A1/logs/cmp-$ARM.engine.log" strict; then A1_CLASS=1; else A1_CLASS=0; fi
+  if class_gate "$A1/records/cmp-$ARM-p1-pp80k.json" "$A1/logs/cmp-$ARM.engine.log" strict "$A1_ANCHOR" A1; then A1_CLASS=1; else A1_CLASS=0; fi
   stop_window A1
 else
   # PHASE-B re-fire: the clean leg is already banked from the 15:03 window; do
@@ -623,39 +727,94 @@ else
   # the banked record + engine log and prints the banked table.
   A1_BANKED=1
   A1_FILL=BANKED
+  A1_RES=BANKED
   A1_LEG_RC=BANKED
   A1_CLASS=BANKED
+  # No /proc for a banked leg. The banked engine was booted by the promoted
+  # launcher, which exports STRATA_GEN_ANCHOR=1 (launcher:69-71), and its sha
+  # is 1f2fa267 = the anchor-on class: treat the anchor as ON (recorded, not
+  # probed). Live boots always probe /proc and store the probe result.
+  A1_ANCHOR=1
   say "A1 SKIPPED (RUN_A1=0) - banked evidence in $A1 from the 15:03 window"
   say "  banked record:     $A1/records/cmp-$ARM-p1-pp80k.json"
   say "  banked engine log: $A1/logs/cmp-$ARM.engine.log"
   [ -f "$A1/records/cmp-$ARM-p1-pp80k.json" ] || { say "A1 BANKED RECORD MISSING - abort (no A1 table possible)"; exit 2; }
   [ -f "$A1/logs/cmp-$ARM.engine.log" ] || { say "A1 BANKED ENGINE LOG MISSING - abort (no A1 table possible)"; exit 2; }
 fi
-settle 30 a2-pre-boot
-snapshot a2-pre-boot
+
+# ------------------------------------------------------------------ PHASE A0
+# ANCHOR-OFF control (phase-C): the same tuple, the same first-request pp80k
+# leg, with STRATA_GEN_ANCHOR=0 in the config env. Purpose: prove the knob by
+# measurement - anchor ON -> 1f2fa267, anchor OFF -> ad834eb0 on one box.
+# Precedence: the launcher exports STRATA_GEN_ANCHOR=1 (launcher:69-71), but
+# serve/server.py child_env builds env = dict(os.environ) (:4751) and then
+# assigns every cfg["env"] item over it (:4760-4761), so the config wins. The
+# /proc anchor proof below is the authority, not the export.
+A0_CLASS=SKIPPED; A0_ANCHOR=SKIPPED; A0_FILL=SKIPPED; A0_RES=SKIPPED; A0_LEG_RC=SKIPPED
+if [ "$RUN_A0" = 1 ]; then
+  say "===== PHASE A0: ANCHOR-OFF control boot (STRATA_GEN_ANCHOR=0 in the config env) ====="
+  settle 30 a0-pre-boot
+  snapshot a0-pre-boot
+  prep_config "$A0" a0 || { say "A0 config prep failed - abort"; exit 2; }
+  A0CFG=$WCFG; A0CFG_VERIFY=$WCFG_VERIFY; A0CFG_ANCHOR=$WCFG_ANCHOR
+  unset STRATA_VERIFY_PROFILE
+  export STRATA_PROD_CONFIG="$A0CFG"
+  export STRATA_PROD_HELPER_FILL_MIB=7500
+  say "A0 boot env: launcher export STRATA_GEN_ANCHOR=1 OVERRIDDEN by config env STRATA_GEN_ANCHOR=$A0CFG_ANCHOR (serve/server.py:4751 + 4760-4761) | VERIFY in config env: $A0CFG_VERIFY | fill 7500"
+  boot_window "$A0/logs/window-launcher.log" || exit 2
+  engine_identity absent || exit 2
+  A0_ANCHOR=$LEG_ANCHOR
+  if [ "$A0_ANCHOR" != 0 ]; then
+    say "!!!!!!!! A0 ANCHOR NOT APPLIED: /proc shows STRATA_GEN_ANCHOR still ON - this leg would measure the anchor-ON tuple; recorded, the analyzer will say KNOB-INCOMPLETE"
+  fi
+  fill_read; A0_FILL=$FILL
+  residency_read "$A0/logs/cmp-$ARM.engine.log"; A0_RES=$RES
+  link_helper_log "$A0"
+  run_leg "$A0"; A0_LEG_RC=$LEG_RC
+  judge_lines "$A0/logs/cmp-$ARM.engine.log"
+  if class_gate "$A0/records/cmp-$ARM-p1-pp80k.json" "$A0/logs/cmp-$ARM.engine.log" strict "$A0_ANCHOR" A0; then A0_CLASS=1; else A0_CLASS=0; fi
+  stop_window A0
+  snapshot a0-post-stop
+else
+  say "A0 SKIPPED (RUN_A0=0) - no anchor-off control this window"
+fi
 
 # ------------------------------------------------------------------ PHASE A2
-say "===== PHASE A2: PROFILE boot (STRATA_VERIFY_PROFILE=1) - the stage decomposition leg ====="
-prep_config "$A2" a2 || { say "A2 config prep failed - abort"; exit 2; }
-A2CFG=$WCFG; A2CFG_VERIFY=$WCFG_VERIFY
-# The shell export is kept as documentation of intent; the config env block is
-# the authoritative carrier (server.py:4760-4761 overlays it on os.environ).
-export STRATA_VERIFY_PROFILE=1
-export STRATA_PROD_CONFIG="$A2CFG"
-export STRATA_PROD_HELPER_FILL_MIB=7500
-say "A2 boot env: STRATA_VERIFY_PROFILE=1 exported (expect PRESENT in the engine env proof) | VERIFY in config env: $A2CFG_VERIFY | fill 7500 | config $A2CFG"
-boot_window "$A2/logs/window-launcher.log" || exit 2
-engine_identity present || exit 2
-fill_read; A2_FILL=$FILL
-link_helper_log "$A2"
-run_leg "$A2"; A2_LEG_RC=$LEG_RC
-judge_lines "$A2/logs/cmp-$ARM.engine.log"
-class_gate "$A2/records/cmp-$ARM-p1-pp80k.json" "$A2/logs/cmp-$ARM.engine.log" observer
-stop_window A2
+if [ "$RUN_A2" = 1 ]; then
+  settle 30 a2-pre-boot
+  snapshot a2-pre-boot
+  say "===== PHASE A2: PROFILE boot (STRATA_VERIFY_PROFILE=1) - the stage decomposition leg ====="
+  prep_config "$A2" a2 || { say "A2 config prep failed - abort"; exit 2; }
+  A2CFG=$WCFG; A2CFG_VERIFY=$WCFG_VERIFY
+  # The shell export is kept as documentation of intent; the config env block is
+  # the authoritative carrier (server.py:4760-4761 overlays it on os.environ).
+  export STRATA_VERIFY_PROFILE=1
+  export STRATA_PROD_CONFIG="$A2CFG"
+  export STRATA_PROD_HELPER_FILL_MIB=7500
+  say "A2 boot env: STRATA_VERIFY_PROFILE=1 exported (expect PRESENT in the engine env proof) | VERIFY in config env: $A2CFG_VERIFY | fill 7500 | config $A2CFG"
+  boot_window "$A2/logs/window-launcher.log" || exit 2
+  engine_identity present || exit 2
+  A2_ANCHOR=$LEG_ANCHOR
+  fill_read; A2_FILL=$FILL
+  residency_read "$A2/logs/cmp-$ARM.engine.log"; A2_RES=$RES
+  link_helper_log "$A2"
+  run_leg "$A2"; A2_LEG_RC=$LEG_RC
+  judge_lines "$A2/logs/cmp-$ARM.engine.log"
+  class_gate "$A2/records/cmp-$ARM-p1-pp80k.json" "$A2/logs/cmp-$ARM.engine.log" observer "$A2_ANCHOR" A2
+  stop_window A2
+else
+  say "A2 SKIPPED (RUN_A2=0) - no profile decomposition this window"
+  A2_FILL=SKIPPED; A2_RES=SKIPPED; A2_LEG_RC=SKIPPED; A2_ANCHOR=SKIPPED
+fi
 
 # ------------------------------------------------------------------ PHASE A3
-say "===== PHASE A3: CUDA conversation-snapshot ctest micro-run (3080 free; prod stopped after A2) ====="
-ctest_phase
+if [ "$RUN_CTEST" = 1 ]; then
+  say "===== PHASE A3: CUDA conversation-snapshot ctest micro-run (3080 free; prod stopped) ====="
+  ctest_phase
+else
+  CTEST_STATUS="SKIPPED (RUN_CTEST=0)"
+  say "A3 SKIPPED (RUN_CTEST=0)"
+fi
 say "ctest phase status: $CTEST_STATUS"
 
 # ------------------------------------------------------------------ PHASE A4
@@ -663,14 +822,20 @@ say "PHASE A4: explicit prod restore + health + 20 s quiet, BEFORE the analyzer"
 restore_prod || say "RESTORE FAILED - manual attention required"
 [ "$RESTORED" = 1 ] && say "prod verified healthy on :8009 (RESTORED=1; EXIT trap will no-op)"
 
-say "ANALYZER 1: records.py leg table (both legs)"
-"$PY" "$RPC/records.py" "$A1/records" "$A2/records" 2>&1 | tail -20 || true
+say "ANALYZER 1: records.py leg table (legs that ran this window)"
+LEGDIRS=("$A1/records")
+[ "$RUN_A0" = 1 ] && LEGDIRS+=("$A0/records")
+[ "$RUN_A2" = 1 ] && LEGDIRS+=("$A2/records")
+"$PY" "$RPC/records.py" "${LEGDIRS[@]}" 2>&1 | tail -20 || true
 
-say "ANALYZER 2: A1 replay table + A2 decomposition + observer class line + ctest table + overall verdict"
+say "ANALYZER 2: A1 replay table + A0 anchor control + A2 decomposition + class lines + ctest table + overall verdict"
 "$PY" - "$A1/records/cmp-$ARM-p1-pp80k.json" "$A1/logs/cmp-$ARM.engine.log" \
         "$A2/records/cmp-$ARM-p1-pp80k.json" "$A2/logs/cmp-$ARM.engine.log" \
         "$TSV" "$A1_CLASS" "$A1_FILL" "$A2_FILL" "$A1_LEG_RC" "$A2_LEG_RC" \
-        "$CTEST_STATUS" "$CTEST_OUT/rc.tsv" "$CTEST_OUT" "$RESTORED" "${A1_BANKED:-0}" "$RPC" <<'PYEOF'
+        "$CTEST_STATUS" "$CTEST_OUT/rc.tsv" "$CTEST_OUT" "$RESTORED" "${A1_BANKED:-0}" "$RPC" \
+        "$A0/records/cmp-$ARM-p1-pp80k.json" "$A0/logs/cmp-$ARM.engine.log" \
+        "$A1_ANCHOR" "$A0_ANCHOR" "$A0_FILL" "$A0_RES" "$A0_LEG_RC" \
+        "$RUN_A2" "$RUN_CTEST" "$TEXTS_DIR" "$A1_RES" "$A2_RES" "$A2_ANCHOR" <<'PYEOF'
 import json, os, re, sys
 
 (a1_rec_path, a1_elog_path, a2_rec_path, a2_elog_path, tsv, a1_class,
@@ -678,6 +843,13 @@ import json, os, re, sys
  ctest_out, restored) = sys.argv[1:15]
 a1_banked = (len(sys.argv) > 15 and sys.argv[15] == "1")
 sys.path.insert(0, sys.argv[16])
+# phase-C additions (all optional so an old call shape still parses):
+(a0_rec_path, a0_elog_path, a1_anchor_s, a0_anchor_s, a0_fill, a0_res,
+ a0_leg_rc, run_a2_s, run_ctest_s, texts_dir, a1_res, a2_res, a2_anchor_s) = (
+    (sys.argv[17:30] + ["", "", "1", "0", "SKIPPED", "SKIPPED", "SKIPPED",
+                        "1", "1", "", "n/a", "n/a", "1"])[:13])
+run_a2 = str(run_a2_s) == "1"
+run_ctest = str(run_ctest_s) == "1"
 import records  # bench/ab-v0210/rpcprof/records.py: authoritative pass rule
 
 DEC5 = dict(total=75.22, verify=57.68, reach=20.11, host=8.21, stage=0.04, rem=29.32)
@@ -690,6 +862,9 @@ TON = (34.9, 35.5)
 PRIOR_CTEST_RC = "prior window 2026-12-08: 3/3 FAILED"
 PRIOR_FAIL = "an incremental stage capture reuses pages and equals a full one"
 TONIGHT_REACH = 20.0
+# Phase-C class model (AUDIT-phaseC.md 6/7): one class, two GEN_ANCHOR variants.
+AD834_SHA = "ad834eb0548476cf472bd9c217105344f6415f976271dd5064f4b232d42b60db"
+ANCHOR_SHA = "1f2fa2674c760b00544380e9f0ab70ff8e0835041e3ec32de97e3e9ab1a375aa"
 
 NAMES = ["hc-read0", "q8+qkv/q-idx gemv", "conv", "ab", "z", "rec", "q8+kv-idx",
          "k/v+norm-rope", "kv+idx append", "q+q-idx", "scores+topk", "kv-resolve",
@@ -773,6 +948,15 @@ def pass_rows(text):
     return out
 
 
+def residency_of(text):
+    """Helper residency from the engine's cold-fill line, e.g.
+    'strata generate: STRATA_COLD_FILL=3: streamed set 9493 pairs (11149 VRAM-,
+     3934 helper-resident excluded), cap ...' (a1-clean engine log, verbatim).
+    Phase-C gate rule: every class line carries fill-mib AND residency."""
+    ms = re.findall(r"\((\d+) helper-resident", text)
+    return ms[-1] if ms else "n/a"
+
+
 def cold_judge(text):
     js = [m for m in JUDGE.finditer(text) if int(m.group(1)) == 80066 and int(m.group(2)) == 0]
     return js[-1] if js else None
@@ -817,10 +1001,18 @@ A1f = A1R[0][0] if A1R else None
 A1j = cold_judge(A1_text)
 A1_sha = (A1_rec or {}).get("sha256", "")
 A1_foreign = foreign_pass_count(A1_rec)
+# Anchor for A1. Live: the shell probed /proc (A1_ANCHOR). Banked: no /proc -
+# the banked engine was booted by the promoted launcher, which exports
+# STRATA_GEN_ANCHOR=1 (launcher:69-71), so the anchor is ON by launcher export
+# (recorded, not probed). Never crash on the missing probe.
+A1_ANCHOR = str(a1_anchor_s) if str(a1_anchor_s) in ("0", "1") else "1"
+A1_EXP = ANCHOR_SHA if A1_ANCHOR == "1" else AD834_SHA
+A1_RES = a1_res if str(a1_res) not in ("", "SKIPPED") else residency_of(A1_text)
 if a1_banked:
     # RUN_A1=0: the shell skipped the class gate, so recompute the strict class
-    # from the BANKED record + engine log with the same foreign rule.
-    a1_class = ("1" if (A1_sha == "ad834eb0548476cf472bd9c217105344f6415f976271dd5064f4b232d42b60db"
+    # from the BANKED record + engine log with the same foreign rule and the
+    # anchor-aware expectation.
+    a1_class = ("1" if (A1_sha == A1_EXP
                         and "drafts accepted 174 of 212" in A1_text
                         and A1_foreign == 0) else "0")
     A1_scope = "BANKED 15:03 window (" + A1_scope + ")"
@@ -843,14 +1035,12 @@ else:
 if A1j:
     print("  judge: %s generated in %s ms (%s tok/s), drafts accepted %s of %s" % (
         A1j.group(4), A1j.group(5), A1j.group(6), A1j.group(7), A1j.group(8)))
-if a1_banked:
-    print("  class (STRICT, BANKED): %s | sha %s | leg rc %s | fill %s | foreign %d" % (
-        "OK" if a1_class == "1" else "MISS",
-        A1_sha[:12] if A1_sha else "MISSING", a1_leg_rc, a1_fill, A1_foreign))
-else:
-    print("  class (STRICT): %s | sha %s | leg rc %s | fill %s" % (
-        "OK" if a1_class == "1" else "MISS",
-        A1_sha[:12] if A1_sha else "MISSING", a1_leg_rc, a1_fill))
+print("  class (STRICT%s): %s | anchor %s | expected %s | observed %s | %s | fill-mib %s resident %s | foreign %d | leg rc %s" % (
+    ", BANKED" if a1_banked else "",
+    "OK" if a1_class == "1" else "MISS",
+    "ON" if A1_ANCHOR == "1" else "OFF", A1_EXP[:8],
+    A1_sha[:8] if A1_sha else "MISSING",
+    "MATCH" if A1_sha == A1_EXP else "UNEXPECTED", a1_fill, A1_RES, A1_foreign, a1_leg_rc))
 print(mem_line(A1_rec))
 
 A1_ms = A1f["ms"] if (A1f and A1f["ms"] is not None) else None
@@ -872,16 +1062,25 @@ elif A1_ms < DEC5["total"] * 0.98:
     speed_fact = "SPEED-BELOW-BAND"
 else:
     speed_fact = "SPEED-ABOVE-BAND"
+# PHASE-C CLASS MODEL (AUDIT-phaseC.md 6/7): one class, two GEN_ANCHOR
+# variants. 1f2fa267 is the deterministic GEN_ANCHOR=1 variant of ad834eb0 -
+# NOT a third class, NOT a box-state finding. Only a sha outside the pair is
+# unexpected. No interpretation beyond this model.
 if not A1_sha:
     class_fact = "CLASS UNKNOWN (no sha)"
     class_tag = "CLASS-UNKNOWN"
-elif A1_sha == "ad834eb0548476cf472bd9c217105344f6415f976271dd5064f4b232d42b60db":
-    class_fact = "CLASS MATCH ad834eb0"
-    class_tag = "CLASS-MATCH"
+elif A1_ANCHOR == "1" and A1_sha == ANCHOR_SHA:
+    class_fact = ("ANCHOR-VARIANT AS PREDICTED (1f2fa267 = GEN_ANCHOR=1 "
+                  "deterministic variant - oracle phase-C)")
+    class_tag = "ANCHOR-VARIANT-AS-PREDICTED"
+elif A1_ANCHOR == "0" and A1_sha == AD834_SHA:
+    class_fact = "ANCHOR-CLASS AS PREDICTED (ad834eb0, anchor off)"
+    class_tag = "ANCHOR-CLASS-AS-PREDICTED"
 else:
-    class_fact = ("CLASS CHANGED (third signature - oracle-audited real box-state "
-                  "finding, journal 15:5x)")
-    class_tag = "CLASS-CHANGED"
+    class_fact = ("CLASS-UNEXPECTED (outside anchor model: anchor %s, sha %s)"
+                  % ("ON" if A1_ANCHOR == "1" else "OFF",
+                     A1_sha[:8] if A1_sha else "MISSING"))
+    class_tag = "CLASS-UNEXPECTED"
 box_verdict = speed_fact + " + " + class_tag
 if A1_ms is None:
     why = "no decode-timing line in the A1 leg"
@@ -897,21 +1096,61 @@ if A1_ms is not None:
         100.0 * (A1_ms - (DEC5_BAND[0] + DEC5_BAND[1]) / 2) / ((DEC5_BAND[0] + DEC5_BAND[1]) / 2),
         HUNT[0], A1_ms - HUNT[0]))
 
+# ------------------------------------------------------------------ LEG A0
+# Anchor-off control (phase-C). Present only when the shell ran it (RUN_A0=1);
+# the stale dir from an earlier window is otherwise ignored (fill comes through
+# as SKIPPED from the shell).
+A0_present = (str(a0_fill) != "SKIPPED" and bool(a0_rec_path)
+              and os.path.exists(a0_rec_path))
+A0_ANCHOR = str(a0_anchor_s) if str(a0_anchor_s) in ("0", "1") else "0"
+A0_rec = None
+A0_sha = ""
+A0_ms = None
+if A0_present:
+    A0_rec, A0_text, A0_scope = load_leg(a0_rec_path, a0_elog_path)
+    A0_sha = (A0_rec or {}).get("sha256", "")
+    A0R = pass_rows(A0_text)
+    A0f = A0R[0][0] if A0R else None
+    A0j = cold_judge(A0_text)
+    A0_ms = A0f["ms"] if (A0f and A0f["ms"] is not None) else None
+    A0_RES = a0_res if str(a0_res) not in ("", "SKIPPED") else residency_of(A0_text)
+    A0_EXP = AD834_SHA if A0_ANCHOR == "0" else ANCHOR_SHA
+    print()
+    print("======================================================================")
+    print("  LEG A0 - ANCHOR-OFF control boot (STRATA_GEN_ANCHOR=0 in the config env)")
+    print("  scope: %s | record: present" % A0_scope)
+    print("======================================================================")
+    if A0f:
+        print("  TIMING: %d windows, %.2f tokens/window, total %.2f ms/win" % (
+            A0f["windows"] or 0, A0f["tokens_window"] or 0.0, A0_ms or 0.0))
+    if A0j:
+        print("  judge: %s generated in %s ms (%s tok/s), drafts accepted %s of %s" % (
+            A0j.group(4), A0j.group(5), A0j.group(6), A0j.group(7), A0j.group(8)))
+    print("  class (STRICT, A0): anchor %s | expected %s | observed %s | %s | fill-mib %s resident %s | leg rc %s" % (
+        "ON" if A0_ANCHOR == "1" else "OFF", A0_EXP[:8],
+        A0_sha[:8] if A0_sha else "MISSING",
+        "MATCH" if A0_sha == A0_EXP else "UNEXPECTED", a0_fill, A0_RES, a0_leg_rc))
+    print(mem_line(A0_rec))
+
 # ------------------------------------------------------------------ LEG A2
-A2_rec, A2_text, A2_scope = load_leg(a2_rec_path, a2_elog_path)
-A2R = pass_rows(A2_text)
-A2j = cold_judge(A2_text)
+A2_rec, A2_text, A2_scope = (load_leg(a2_rec_path, a2_elog_path) if run_a2
+                             else (None, "", "SKIPPED (RUN_A2=0)"))
+A2R = pass_rows(A2_text) if run_a2 else []
+A2j = cold_judge(A2_text) if run_a2 else None
 A2_sha = (A2_rec or {}).get("sha256", "")
 
 print()
 print("======================================================================")
 print("  LEG A2 - PROFILE boot (STRATA_VERIFY_PROFILE=1, observer mode)")
-print("  scope: %s | record: %s" % (A2_scope, "present" if A2_rec else "MISSING"))
+if run_a2:
+    print("  scope: %s | record: %s" % (A2_scope, "present" if A2_rec else "MISSING"))
+else:
+    print("  A2 SKIPPED (RUN_A2=0) - no profile decomposition this window")
 print("======================================================================")
 A2_rem = None
 A2_verdict = None
 A2_rem_era = None
-if not A2R:
+if run_a2 and not A2R:
     print("  TIMING: MISSING (no decode-timing line in the A2 leg window)")
 for idx, (f, stages) in enumerate(A2R):
     print()
@@ -986,12 +1225,16 @@ if A2j:
     print()
     print("  judge: %s generated in %s ms (%s tok/s), drafts accepted %s of %s" % (
         A2j.group(4), A2j.group(5), A2j.group(6), A2j.group(7), A2j.group(8)))
-print("  OBSERVER CLASS LINE: sha %s | class %s | leg rc %s | fill %s" % (
-    A2_sha[:12] if A2_sha else "MISSING",
-    "matches ad834eb0" if A2_sha == "ad834eb0548476cf472bd9c217105344f6415f976271dd5064f4b232d42b60db" else "differs from ad834eb0",
-    a2_leg_rc, a2_fill))
-print("  (observer class is RECORDED ONLY and is never a verdict input - fusions are off in this leg)")
-print(mem_line(A2_rec))
+if run_a2:
+    A2_ANCHOR = str(a2_anchor_s) if str(a2_anchor_s) in ("0", "1") else "1"
+    A2_EXP = ANCHOR_SHA if A2_ANCHOR == "1" else AD834_SHA
+    A2_RES = a2_res if str(a2_res) not in ("", "SKIPPED") else residency_of(A2_text)
+    print("  OBSERVER CLASS LINE: anchor %s | expected %s | observed %s | %s | fill-mib %s resident %s | leg rc %s" % (
+        "ON" if A2_ANCHOR == "1" else "OFF", A2_EXP[:8],
+        A2_sha[:8] if A2_sha else "MISSING",
+        "MATCH" if A2_sha == A2_EXP else "UNEXPECTED", a2_fill, A2_RES, a2_leg_rc))
+    print("  (observer class is RECORDED ONLY and is never a verdict input - fusions are off in this leg)")
+    print(mem_line(A2_rec))
 print("  reference: Dec-5 unaccounted %.2f | tonight same-shape %.1f-%.1f | tonight GPU-reach ~%.0f" % (
     DEC5["rem"], TON[0], TON[1], TONIGHT_REACH))
 
@@ -1012,7 +1255,7 @@ if os.path.exists(ctest_rc_tsv):
                 pass
 if ctest_status != "RAN":
     print("  ctest status: %s (phase skipped; no progress data this window)" % ctest_status)
-    ctest_verdict = "SKIPPED (%s)" % ctest_status
+    ctest_verdict = ctest_status   # already carries the reason, e.g. SKIPPED (RUN_CTEST=0)
 else:
     greens = 0
     gone = 0
@@ -1046,7 +1289,10 @@ print("======================================================================")
 print("  (i)   box state / clean Dec-5 replay (A1): %s" % box_verdict)
 print("        SPEED: %s | %s" % (speed_fact, why))
 print("        CLASS: %s | sha %s" % (class_fact, A1_sha[:12] if A1_sha else "MISSING"))
-print("  (ii)  profile attribution (A2, observer mode): %s" % (A2_verdict or "NO VERDICT (missing stage profiles)"))
+if not run_a2:
+    print("  (ii)  profile attribution (A2, observer mode): A2 SKIPPED (RUN_A2=0)")
+else:
+    print("  (ii)  profile attribution (A2, observer mode): %s" % (A2_verdict or "NO VERDICT (missing stage profiles)"))
 if A2_rem is not None:
     print("        per-layer GPU compute %.2f ms/win (profile remainder; fully attributed)" % A2_rem)
 if A2_rem_era is not None:
@@ -1055,12 +1301,27 @@ if A2_rem_era is not None:
     print("        era remainder (verify - reach - host - stage) %.2f vs Dec-5 %.2f (%+.2f) | vs tonight band %.1f-%.1f" % (
         A2_rem_era, DEC5["rem"], A2_rem_era - DEC5["rem"], TON[0], TON[1]))
 print("  (iii) ctest progress: %s" % ctest_verdict)
+# (iv) ANCHOR KNOB (phase-C): the A0 control is the only measurement that
+# separates "output class" from "box state" - same box, same binary, same
+# prompt, one env key. Report exactly what was observed, no more.
+if not A0_present:
+    knob = "KNOB-TEST-SKIPPED (RUN_A0=0)"
+elif (A1_ANCHOR == "1" and A1_sha == ANCHOR_SHA
+      and A0_ANCHOR == "0" and A0_sha == AD834_SHA):
+    knob = "KNOB-PROVEN (same box/binary/prompt, output class flips with GEN_ANCHOR)"
+else:
+    knob = ("KNOB-INCOMPLETE A1 anchor %s sha %s / A0 anchor %s sha %s"
+            % ("ON" if A1_ANCHOR == "1" else "OFF", A1_sha[:8] or "MISSING",
+               "ON" if A0_ANCHOR == "1" else "OFF", (A0_sha or "MISSING")[:8]))
+print("  (iv)  ANCHOR KNOB: %s" % knob)
 print()
 print("  OBSERVER-EFFECT NOTE: A2's total ms/win is inflated by the disabled fusions")
 print("  (verify.cpp:1409,1734,2215,2422,2455,2475); only A2's stage split and")
 print("  remainder are read, and A2's class sha is NOT a verdict input. A1 carries")
-print("  the replay number. leg rc A1/A2: %s/%s | fill A1/A2: %s/%s | prod restored: %s" % (
-    a1_leg_rc, a2_leg_rc, a1_fill, a2_fill, "1" if restored == "1" else "0"))
+print("  the replay number. leg rc A1/A0/A2: %s/%s/%s | fill A1/A0/A2: %s/%s/%s | texts: %s | prod restored: %s" % (
+    a1_leg_rc, a0_leg_rc if A0_present else "SKIPPED", a2_leg_rc,
+    a1_fill, a0_fill, a2_fill, "ON" if str(texts_dir) else "off",
+    "1" if restored == "1" else "0"))
 PYEOF
 
 say "one-prod-down window done"
