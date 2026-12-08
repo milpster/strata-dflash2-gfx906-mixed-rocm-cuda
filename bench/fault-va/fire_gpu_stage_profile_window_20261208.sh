@@ -135,7 +135,7 @@ RPC=$ROOT/bench/ab-v0210/rpcprof
 PY=$ROOT/.venv/bin/python
 # resolve leg records across per-run + flat layouts, refusing .INVALID records
 . "$ROOT/bench/fault-va/leg_record_resolve.sh"
-rec_of() { leg_record_resolve "$1/records" "cmp-$ARM-p1-pp80k.json" || printf '%s' "$1/records/cmp-$ARM-p1-pp80k.json"; }
+rec_of() { leg_record_resolve "$1/records" "cmp-$ARM-p1-pp80k.json"; }   # R2: no flat fallback (empty = INVALID/MISSING)
 OUT=$ROOT/bench/fault-va/out/gpu-stage-profile-20261208
 # PHASE-B re-fire switch: RUN_A1=0 skips the A1 clean boot (its evidence is
 # banked in $OUT/a1-clean from the 15:03 window) and makes A2 the first boot;
@@ -566,14 +566,15 @@ run_leg() {
     # D5: the direct call is not the compare driver, so repeat its record
     # landed check (speed_compare_20261209.sh prints the record summary; a
     # missing record there means the leg produced nothing usable).
-    if [ -f "$(rec_of "$legdir")" ]; then
+    if _rec=$(rec_of "$legdir"); then
       "$PY" -c "
 import json
-d = json.load(open('$(rec_of "$legdir")'))
+d = json.load(open('$_rec'))
 print('  wall_s:', d.get('wall_s'), '| sha256:', str(d.get('sha256'))[:16], '| max_swap:', d.get('mem', {}).get('max_swap_used_mib'))
 " || true
     else
-      say "  WARNING leg record MISSING: $legdir/records/cmp-$ARM-p1-pp80k.json"
+      say "  FAIL: leg record INVALID or MISSING: $legdir/records/cmp-$ARM-p1-pp80k.json"
+      LEG_RC=1
     fi
   else
     SC_LEG_MODE=first SCBASE="$legdir" SCCACHE_ROOT="$legdir/cache-root" bash "$W" leg "$ARM" 1

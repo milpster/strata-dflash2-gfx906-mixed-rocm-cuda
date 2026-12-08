@@ -69,7 +69,10 @@ bash $W prep champ || exit 1
 # tell a restored ring from a fresh one, and the leg sha.
 judge_arm() {
   local arm=$1 elog=$SCBASE/logs/cmp-$1.engine.log
-  local rec; rec=$(leg_record_resolve "$SCBASE/records" "cmp-$1-p1-pp80k.json") || rec="$SCBASE/records/cmp-$1-p1-pp80k.json"
+  # R2: never fall back to a flat path - the selector already refuses an invalidated
+  # record, and a flat fallback would resurrect the very record it refused.
+  local want="$SCBASE/records/cmp-$1-p1-pp80k.json" rec
+  rec=$(leg_record_resolve "$SCBASE/records" "cmp-$1-p1-pp80k.json") || rec=""
   say "----- arm $arm judge evidence (elog NUL-stripped) -----"
   tr -d '\0' < "$elog" | grep -a 'drafts accepted' | tail -5 | cut -c1-200
   say "----- arm $arm drafter ring / mount lines -----"
@@ -82,7 +85,7 @@ d = json.load(open('$rec'))
 print('  wall_s:', d.get('wall_s'), '| sha256:', str(d.get('sha256'))[:16], '| max_swap:', d.get('mem', {}).get('max_swap_used_mib'))
 "
   else
-    say "  MISSING leg record $rec"
+    say "  MISSING or INVALID leg record $want"
   fi
 }
 
