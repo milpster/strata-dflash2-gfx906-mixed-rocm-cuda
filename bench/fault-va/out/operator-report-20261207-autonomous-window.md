@@ -786,3 +786,28 @@ The three CUDA snapshot-test failures were a **test-side defect** (the assert co
 **The old-era instability was real - and worse than we reported, now with a lead.** Corrected count: **14 cold legs gave 11 distinct outputs** (warm separately: 4 distinct; the old "15 of 28" conflated warm into cold). The discriminator the oracle found: **helper fill residency** - fill 7000 puts 3683 tokens resident, fill 7500 puts 3934, and each output family maps 1:1 to a residency. New gate rule going forward: **every temp-0 sha is recorded with fill-mib + residency beside it, and every leg stores the response texts** (`--texts-dir`) - otherwise the words are unrecoverable.
 
 **Decisions waiting for your GO (nothing runs until then):** **P0** - promote the 40B engine fix (rebuild + re-pin + ~2-3 min prod-down; **0 min GPU needed for the decision itself**). **D1 (oracle-recommended, ~6 min)** - one boot proving the anchor knob deterministically flips `ad834eb0` -> `1f2fa267`, with texts stored. Everything speed-related stays frozen until you say GO.
+## 2026-12-08 20:3x - k1-vs-k2 (2*lent) re-fire: **VOID - the window did not reproduce and could not**
+
+The operator GOed one window; it ran and came back **inconclusive**, so the castagna-era k1 speedup is **still not re-established** (and still not refuted). Nothing about the Dec-07/08 frozen record has been retired by it.
+
+| | lent2 = 2\*lent CONTROL | lent1 = k=1 TREATMENT | frozen record (Dec-08, clean box) |
+| --- | --- | --- | --- |
+| engine sha (from the record) | 643e8ef1 | 76fdc2f4 | same pair |
+| prefill tok/s (80066 read) | **479.0** (167166 ms) | **535.0** (149650 ms) | 524.0 / 537.2 |
+| decode fresh tok/s | 27.5 (258 gen) | 29.1 (259 gen) | 32.3 / 35.2 |
+| decode cached tok/s | 29.0 (162 gen) | 30.1 (171 gen) | 34.2 / 38.1 |
+| drafts accepted | 174/234, 106/154 | 177/227, 108/173 | 161/243 **both** |
+| reply sha | c055ff51 | d3ad1091 | 3a34f959 **both** |
+| max_swap_used_mib | **3027** | **3027** | **0** |
+| min_avail_mib | 10587 | 10799 | 12700-13300 |
+| leg wall_s | 424.995 | 417.825 | 170 / 165 |
+
+**Mechanics were clean; the box was not.** Runner unedited (md5 8993f796… before and after), both arms identity-verified, every step rc=0, zero retries, zero kills. But at preflight the box already had 50/62 GiB RAM used, 11 GiB available and **4.2 GiB swap already in use** with 2 steam instances running; during the legs the engine warned **'only 282 MiB' / '125 MiB of VRAM free at the start of this request'**, the arm elogs logged 9.2 / 16.4 swap events, and **four foreign serve lines landed inside the two leg byte-ranges** (72046 tokens/1008 gen and 73208/1653 — the driver issues exactly one request per leg, so that traffic is not ours).
+
+**Three gates went RED, all decisive:** reply byte-identity (the two arms differ from each other *and* from the frozen sha), acceptance identity, and max_swap = 0. Per standing rule a temp-0 mismatch is a bug-class result, never noise — and here the mechanism is visible: per-layer compute and eviction/offload were both shifting underneath the A/B.
+
+**The shape says it:** the entire apparent +11.7% prefill "win" is the **control collapsing** (−8.6% vs frozen) while the treatment sat at its frozen level (−0.4%). A control degrading 2.4× more than the treatment is a box constraint, not an engine coefficient. Lead (not a claim): the 2\*lent reserve is the thing that costs RAM the box did not have.
+
+**To settle it** (needs a new GO): precondition-gated window — zero swap in use, min_avail ≥ ~13 GiB, no steam, no foreign traffic on :8009, same-boot interleaved arms, n ≥ 2.
+
+**Prod:** restored through the md5-gated launcher; generation 1 verified serving and identity-correct (76fdc2f4…), then **stalled ('prompt read stalled at 53 of 58 tokens for 600s without progress') and the supervisor auto-restarted it**; generation 2 attached ~19:49, engine_pid 691283, exe 76fdc2f4…, and a real completion returns HTTP 200. That stall is a separate prod-health item, not part of the A/B verdict.
