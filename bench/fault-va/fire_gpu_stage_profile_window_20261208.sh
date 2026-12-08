@@ -754,6 +754,11 @@ def load_leg(rec_path, elog_path):
 
 
 def pass_rows(text):
+    # KNOWN window-counter off-by-N (oracle V2/V3): the stage lines print "over
+    # 84 (cold) / 74 (warm) windows" while the decode-timing line prints 83 / 70
+    # - the profile's counter runs slightly ahead. Both values are already
+    # per-window (ms/win), so the reconciliation uses them as printed; this is
+    # the source of the +-0.9 ms/window band and is NOT an engine defect to fix.
     tid = [m for m in TIMING.finditer(text) if int(m.group(1)) > 0]
     out = []
     for i, t in enumerate(tid):
@@ -905,6 +910,7 @@ print("  scope: %s | record: %s" % (A2_scope, "present" if A2_rec else "MISSING"
 print("======================================================================")
 A2_rem = None
 A2_verdict = None
+A2_rem_era = None
 if not A2R:
     print("  TIMING: MISSING (no decode-timing line in the A2 leg window)")
 for idx, (f, stages) in enumerate(A2R):
@@ -935,29 +941,44 @@ for idx, (f, stages) in enumerate(A2R):
         v1, t1, _ = stages[1]
         w0, w1 = sum(v0[k] for k in WAITS), sum(v1[k] for k in WAITS)
         x0, x1 = sum(v0[k] for k in XFER), sum(v1[k] for k in XFER)
+        # ORACLE 2026-12-08 V3 (authority: run/a1-audit-20261208/AUDIT-phaseB.md):
+        # the old "UNATTRIBUTED-REMAINS" label was WRONG. profile_report()
+        # accumulates its printed total over EVERY printed component
+        # (verify.cpp:2747-2749), so verify is covered by the two stage totals
+        # plus the printed stage line, and what the wait/xfer subtraction leaves
+        # is the per-layer GPU COMPUTE block - fully attributed, not missing.
+        # The only anomaly test is the reconciliation delta D between the
+        # profile's window domain and the decode-timing window domain.
         rem = (f["verify"] or 0.0) - (w0 + x0 + w1 + x1 + (f["stage"] or 0.0))
+        ver = f["verify"] or 0.0
+        D = (ver - ((t0 or 0.0) + (t1 or 0.0)) - (f["stage"] or 0.0)
+             if (t0 is not None and t1 is not None) else None)
+        Dpct = (100.0 * abs(D) / ver) if (D is not None and ver > 0) else None
+        # era-comparable remainder (the Dec-5/hunt formula: verify minus the
+        # printed reach + host + stage). Kept ONLY for the era comparison; it is
+        # not the profile's remainder.
+        rem_era = ver - ((f["reach"] or 0.0) + (f["host"] or 0.0) + (f["stage"] or 0.0))
         print()
         print("    ACCOUNTING (A2):")
         print("      stage0 wait %.2f + xfer %.2f | stage1 wait %.2f + xfer %.2f | printed stage %.2f | verify %.2f" % (
-            w0, x0, w1, x1, f["stage"] or 0.0, f["verify"] or 0.0))
-        print("      remainder = verify - (s0 wait+xfer + s1 wait+xfer + printed stage) = %.2f ms/win" % rem)
-        print("      cross-check: verify - (stage0 printed total + stage1 printed total) - stage = %.2f ms/win" % (
-            (f["verify"] or 0.0) - ((t0 or 0.0) + (t1 or 0.0)) - (f["stage"] or 0.0)))
-        if rem <= 0:
-            verdict = "REMAINDER-NONPOSITIVE"
-            rwhy = "stage waits+xfer already cover the unprinted verify window (observer mode or double counting)"
-        elif w1 >= 0.6 * rem:
-            verdict = "STAGE1-DOMINANT"
-            rwhy = "stage1 wait %.2f >= 60%% of the %.2f ms/win remainder" % (w1, rem)
-        elif w1 >= 0.25 * rem:
-            verdict = "ATTRIBUTION-PARTIAL"
-            rwhy = "stage1 wait %.2f is 25-60%% of the %.2f ms/win remainder" % (w1, rem)
+            w0, x0, w1, x1, f["stage"] or 0.0, ver))
+        print("      per-layer GPU compute = verify - (s0 wait+xfer + s1 wait+xfer + printed stage) = %.2f ms/win" % rem)
+        if D is None:
+            verdict = "NO-VERDICT (stage total missing)"
+            print("      REMAINDER VERDICT: %s | remainder = per-layer GPU compute %.2f ms/win | reconciliation ? ms/win (?)" % (
+                verdict, rem))
         else:
-            verdict = "UNATTRIBUTED-REMAINS"
-            rwhy = "stage1 wait %.2f < 25%% of the %.2f ms/win remainder" % (w1, rem)
-        print("      stage1 wait share of remainder: %.0f%%" % (100.0 * w1 / rem if rem > 0 else float("nan")))
-        print("      REMAINDER VERDICT: %s - %s" % (verdict, rwhy))
-        A2_rem, A2_verdict = rem, verdict
+            verdict = "PROFILE-COVERS-VERIFY"
+            if Dpct is not None and Dpct > 3.0:
+                verdict = "VERDICT-RECONCILIATION-HIGH"
+            print("      REMAINDER VERDICT: %s | remainder = per-layer GPU compute %.2f ms/win | reconciliation %+.2f ms/win (%.1f%% of verify)" % (
+                verdict, rem, D, Dpct if Dpct is not None else float("nan")))
+        # INFO ONLY (oracle V3: the stage-1-wait theory is dead - 8.8% of verify
+        # and inside the compute bracket). Never a verdict input.
+        print("      INFO stage1 wait %.2f = %.1f%% of verify, %.1f%% of the compute block (never a verdict input)" % (
+            w1, 100.0 * w1 / ver if ver > 0 else float("nan"),
+            100.0 * w1 / rem if rem > 0 else float("nan")))
+        A2_rem, A2_verdict, A2_rem_era = rem, verdict, rem_era
     elif stages:
         print("      verdict needs BOTH stage 0 and stage 1 profile lines; got stages %s - no verdict" % sorted(stages))
 
@@ -1025,10 +1046,14 @@ print("======================================================================")
 print("  (i)   box state / clean Dec-5 replay (A1): %s" % box_verdict)
 print("        SPEED: %s | %s" % (speed_fact, why))
 print("        CLASS: %s | sha %s" % (class_fact, A1_sha[:12] if A1_sha else "MISSING"))
-print("  (ii)  remainder attribution (A2, observer mode): %s" % (A2_verdict or "NO VERDICT (missing stage profiles)"))
+print("  (ii)  profile attribution (A2, observer mode): %s" % (A2_verdict or "NO VERDICT (missing stage profiles)"))
 if A2_rem is not None:
-    print("        remainder %.2f ms/win vs Dec-5 %.2f (%+.2f) | vs tonight band %.1f-%.1f" % (
-        A2_rem, DEC5["rem"], A2_rem - DEC5["rem"], TON[0], TON[1]))
+    print("        per-layer GPU compute %.2f ms/win (profile remainder; fully attributed)" % A2_rem)
+if A2_rem_era is not None:
+    # era comparison keeps the Dec-5/hunt formula (verify - reach - host - stage);
+    # the profile's own remainder is the compute block above, a different quantity.
+    print("        era remainder (verify - reach - host - stage) %.2f vs Dec-5 %.2f (%+.2f) | vs tonight band %.1f-%.1f" % (
+        A2_rem_era, DEC5["rem"], A2_rem_era - DEC5["rem"], TON[0], TON[1]))
 print("  (iii) ctest progress: %s" % ctest_verdict)
 print()
 print("  OBSERVER-EFFECT NOTE: A2's total ms/win is inflated by the disabled fusions")
