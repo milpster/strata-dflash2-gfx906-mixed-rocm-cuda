@@ -811,3 +811,20 @@ The operator GOed one window; it ran and came back **inconclusive**, so the cast
 **To settle it** (needs a new GO): precondition-gated window — zero swap in use, min_avail ≥ ~13 GiB, no steam, no foreign traffic on :8009, same-boot interleaved arms, n ≥ 2.
 
 **Prod:** restored through the md5-gated launcher; generation 1 verified serving and identity-correct (76fdc2f4…), then **stalled ('prompt read stalled at 53 of 58 tokens for 600s without progress') and the supervisor auto-restarted it**; generation 2 attached ~19:49, engine_pid 691283, exe 76fdc2f4…, and a real completion returns HTTP 200. That stall is a separate prod-health item, not part of the A/B verdict.
+
+## 2026-12-08 2x - supervisor false-positive kill: **root cause found, fix in flight (P0)**
+
+**What broke:** at ~19:49 the mixed-pair supervisor SIGTERMed a **healthy** generation and rebuilt the pair - `generation 1: prompt read stalled at 53 of 58 tokens for 600s without progress; restart/refill in 2s`. That request had already finished: the same engine log carries `[strata] done: 4 tokens in 2 s (37.4 tok/s) (length, cancel=False)`.
+
+**Cause (tools/mixed_gpu/pair_supervisor.py):** the read-stall watchdog arms on a read-tick and disarms on only two patterns; **both are unreachable for a small or capped generation**:
+
+| pattern | what it wants | what the engine really prints | state |
+| --- | --- | --- | --- |
+| `REQUEST_DONE` :39 | `strata serve: prompt N tokens` | scanned **only in the helper log** (:400) - grep of the live engine log: **0 matches** | **dead code** |
+| `GENERATION_TICK` :41 | `[strata] label: N of budget\|max ` | `[strata] thinking capped at 4 of max_tokens 8 ...` (server.py:6437) and the end-of-request `[strata] done: N tokens in T s` (server.py:6900) | **no match** |
+
+So a tiny request (60-token prompt, `max_tokens 8`) leaves the tracker armed **forever**, and 600 s of healthy idle looks exactly like a wedged read. Long generations survive by accident - they print `thinking: 217 of budget 49152 (max 65536) tokens`, which does match. Prod runs `--stall-timeout 600` (launcher :79), so **generation 2 carries the same landmine until this is deployed**.
+
+**Fix (fixer lane, CPU-only):** disarm **only on positive evidence** - never on tick absence, because a frozen counter *is* the wedge the watchdog exists for. Match `^[strata] done: ` on the engine stream, repair the misplaced `REQUEST_DONE` scan site, broaden the generation pattern to the real `of max_tokens N` / capped / limited wordings. New regression tests replay tonight's exact log sequence (read tick → done must **not** restart; capped line must disarm) while `test_frozen_read_ticker_restarts_the_pair` stays green.
+
+**Needs your word:** the fix only takes effect on the next prod boot - **~2-3 min prod-down** whenever you say GO. Until then prod can self-kill ~10 min after any small request.
