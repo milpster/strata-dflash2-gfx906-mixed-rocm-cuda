@@ -42,6 +42,13 @@ USAGE
 Every INVALID outcome writes the <record>.INVALID sibling so the invalidation can be
 consumed (readers refuse a record whose sibling exists). The record itself is never
 modified - its measured numbers are left exactly as written.
+
+THE EXIT CODES ARE ONLY MEANINGFUL FOR A RECORD. The legacy window runners
+(fire_pristine_leg_window_20261208.sh, fire_gpu_stage_profile_window_20261208.sh,
+fire_boxspeed_costshift_window_20261208.sh) additionally exit non-zero on process or
+service failures that carry no record; their process exit status is by design not
+record-based. That is deliberate and out of scope for this gate - do not "unify" the
+two exit vocabularies.
 """
 import argparse
 import json
@@ -67,11 +74,19 @@ def count_done(blog: str, bs: int, be: int) -> int:
 
 def write_invalid(record: str, rec: dict, reason: str, verdict: str,
                   expected: int, done: int, blog: str, bs: int, be: int) -> str:
+    # The marker is one-way ON PURPOSE: this gate writes a .INVALID sibling and never
+    # removes one. A later run that grades the same record CLEAN therefore leaves any
+    # existing marker in place, so an invalidated record can never be resurrected as
+    # evidence by re-running the gate. The safe direction is to keep the refusal; clear
+    # a marker only by hand after re-measuring the leg. Do NOT "fix" this by deleting
+    # the sibling on a CLEAN result.
     invalid = record + ".INVALID"
     payload = {
         "record": os.path.abspath(record),
-        "arm": rec.get("arm"),
-        "leg": rec.get("leg"),
+        # R5: a non-object record (scalar/list/null) still gets a marker; there is no
+        # arm/leg to name, but the .INVALID sibling is what the readers refuse on.
+        "arm": rec.get("arm") if isinstance(rec, dict) else None,
+        "leg": rec.get("leg") if isinstance(rec, dict) else None,
         "reason": reason,
         "requests": expected,
         "done_lines": done,
@@ -106,6 +121,18 @@ def main() -> int:
     except (OSError, json.JSONDecodeError) as e:
         print(f"LEG GATE: cannot read record {a.record}: {e} (cannot be banked)", flush=True)
         return 4
+    # R5: the record must be a JSON object. A scalar, list or null has no schema to
+    # grade; reject it explicitly as malformed (code 6) with a .INVALID sibling and a
+    # one-line message naming the actual JSON type - never an AttributeError/rc 1 that
+    # leaves the record unmarked.
+    if not isinstance(rec, dict):
+        inv = write_invalid(a.record, rec, "malformed-record", "INVALID", 0, 0,
+                            a.blog, a.bs, a.be if a.be is not None else a.bs)
+        print(f"LEG GATE {os.path.basename(a.record)}: record JSON is "
+              f"{type(rec).__name__}, not an object -> Leg INVALID "
+              f"({os.path.basename(inv)}); not banked.", flush=True)
+        return 6
+
     name = f"{rec.get('arm', '?')}/{rec.get('leg', '?')}"
 
     def schema_invalid(reason: str, detail: str) -> int:
@@ -214,6 +241,10 @@ def main() -> int:
               f"({os.path.basename(inv)}); not banked.", flush=True)
         return 3
 
+    # Deliberate: a CLEAN grade does NOT remove an existing <record>.INVALID sibling
+    # (see write_invalid). The stale marker keeps the record refused by every reader;
+    # it is the safe direction and is never a resurrection path. Removing it is a
+    # manual operator action after a fresh measurement.
     print(f"LEG GATE {name}: requests={expected} done={done} range={rng} -> CLEAN", flush=True)
     return 0
 

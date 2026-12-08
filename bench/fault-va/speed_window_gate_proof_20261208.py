@@ -346,6 +346,55 @@ def main():
     check("(xv) legacy analyzer reports the valid leg, not the invalidated one",
           "CHAMP-80000" in ej.stdout and "PORT-80000" not in ej.stdout, ej.stdout.strip())
 
+    # ---- R5: the record must be a JSON object ------------------------------------
+    # A scalar, list or null record used to raise AttributeError (rec.get) and exit
+    # rc 1 with no marker. Each is now malformed code 6 + a .INVALID sibling, with a
+    # one-line message naming the actual JSON type and no traceback.
+    for tag, payload, want_type in (
+            ("scalar", json.dumps("just-a-string"), "str"),
+            ("list", json.dumps([1, 2, 3]), "list"),
+            ("null", json.dumps(None), "NoneType")):
+        p = os.path.join(CASES, "record-" + tag + ".json")
+        for s in ("", ".INVALID"):
+            try:
+                os.remove(p + s)
+            except FileNotFoundError:
+                pass
+        with open(p, "w") as f:
+            f.write(payload)
+        g = run_gate(p, BLOG, bs, be)
+        blob = g.stdout + g.stderr
+        check("(xvi) record JSON as %s -> rc 6 + .INVALID, no traceback" % tag,
+              g.returncode == 6 and os.path.exists(p + ".INVALID")
+              and "Traceback" not in blob and want_type in blob
+              and "not an object" in blob,
+              blob.strip().splitlines()[-1] if blob.strip() else "")
+
+    # (xix) a valid JSON object with a list of dicts in 'requests' still CLEANs
+    p = fresh(rec, "valid-object")
+    g = run_gate(p, BLOG, bs, be)
+    check("(xix) valid object still CLEANs", g.returncode == 0 and "CLEAN" in g.stdout
+          and not os.path.exists(p + ".INVALID"), g.stdout.strip())
+
+    # (xx) the marker is one-way: a repaired-in-place record carrying an existing
+    # .INVALID is still refused. The gate grades it CLEAN but deliberately leaves the
+    # sibling in place, so the selector/resolver keep refusing it.
+    p = fresh(rec, "stale-invalid")
+    open(p + ".INVALID", "w").write('{"verdict": "TRUNCATED"}')
+    g = run_gate(p, BLOG, bs, be)
+    still_marked = os.path.exists(p + ".INVALID")
+    sh = subprocess.run(
+        ["bash", "-c",
+         '. "$1/bench/fault-va/leg_record_resolve.sh";'
+         'if r=$(leg_record_resolve "$2" "$(basename "$3")"); then echo "RESOLVED=$r";'
+         'else echo "REFUSED"; fi', "_", ROOT, os.path.dirname(p), p],
+        capture_output=True, text=True)
+    check("(xx) repaired-in-place record with an existing .INVALID is still refused",
+          g.returncode == 0 and still_marked and "REFUSED" in sh.stdout
+          and "RESOLVED=" not in sh.stdout,
+          "gate_rc=%d marker=%s resolver=%s" % (g.returncode, still_marked,
+                                                sh.stdout.strip()))
+
     print()
     if FAILED:
         print("PROOF FAILED: %d case(s): %s" % (len(FAILED), ", ".join(FAILED)))
