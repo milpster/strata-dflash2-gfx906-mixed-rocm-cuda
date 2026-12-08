@@ -19,6 +19,8 @@ set -uo pipefail
 cd /mnt/srcds/Strata || exit 1
 ROOT=/mnt/srcds/Strata
 PY="$ROOT/.venv/bin/python"
+# one leg-outcome rule shared with speed_compare/fillcheck: a failed warm leg fails the arm
+. "$ROOT/bench/fault-va/leg_gate_outcome.sh"
 RPC="$ROOT/bench/ab-v0210/rpcprof"
 BASE="$ROOT/bench/fault-va/out/speed-window-20261208"
 PIN="$ROOT/run/candidate-pin-20261207-p8ab"
@@ -189,12 +191,20 @@ PLANEOF
     ;;
 
   leg)
+    # RUN_ID must be a single path component under records/: ".", "..", empty, slashes or
+    # whitespace would target the legacy flat names (or escape records/) and reintroduce the
+    # destroy-evidence bug inside this runner. Validate BEFORE anything (incl. the engine
+    # probe) so a bad id fails fast and is unit-testable with no engine.
+    RUN_ID=${RUN_ID-$(date +%Y%m%dT%H%M%S)-$$}
+    case "$RUN_ID" in
+      ""|"."|"..") say "invalid RUN_ID '$RUN_ID' (must be one path component; not empty, not . or ..)"; exit 2 ;;
+      */*|*\\*|*[[:space:]]*) say "invalid RUN_ID '$RUN_ID' (no path separators or whitespace)"; exit 2 ;;
+    esac
     EPID=$(enginepid "$ENG") || { say "engine not running"; exit 1; }
     KEY="speed-$ARM-pp80k"
     # PER-RUN ISOLATION (evidence must survive a re-fire): one timestamp+pid run id per
     # firing, so every record lands in records/<RUN_ID>/ and an older run's record is never
     # the write target. RUN_ID may be pinned (RUN_ID=<id>) to reproduce a target collision.
-    RUN_ID=${RUN_ID:-$(date +%Y%m%dT%H%M%S)-$$}
     RUNDIR="$RECORDS/$RUN_ID"
     mkdir -p "$RUNDIR"
     GATE="$ROOT/bench/fault-va/speed_window_leg_gate.py"
@@ -208,14 +218,19 @@ PLANEOF
     # goes to P_BLOG (port_ab_boot.sh:74-75), not the engine log (the supervisor reads the
     # same marker from the boot log: pair_supervisor.py:45). The slice is captured here.
     BS=$(stat -c %s "$BLOG")
+    wrc=0
     timeout 600 "$PY" "$RPC/ab9_driver.py" --arm "speed-$ARM" --leg "$KEY-warm" --kind warm \
         --ctx 11064 --prompt-file "$WARM" --max-tokens 16 \
         --out "$RUNDIR" --elog "$ELOG" --hlog "$HLOG" --refuse-existing \
-        --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID" || say "warm leg rc $? (continuing)"
-    sleep 1   # let the server flush its done line before the slice is closed
-    BE=$(stat -c %s "$BLOG")
-    "$PY" "$GATE" --record "$RUNDIR/$KEY-warm.json" --blog "$BLOG" --bs "$BS" --be "$BE" \
-        || say "warm leg gate FAILED (continuing to the measured leg)"
+        --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID" || wrc=$?
+    # deterministic flush (no fixed sleep): the gate polls the boot log for the warm
+    # completions, bounded; a wrong --blog or an empty slice is INVALID, not a pass.
+    wgate_rc=0
+    "$PY" "$GATE" --record "$RUNDIR/$KEY-warm.json" --blog "$BLOG" --bs "$BS" --wait-seconds 60 \
+        || wgate_rc=$?
+    # BITE 4: a failed warm leg fails the arm like a failed measured leg. A foreign client
+    # present during the warm leg is likely still there during the measured one.
+    leg_require_ok "warm $ARM" "$wrc" "$wgate_rc" || exit $?
     # NOTE (oracle round-1): no mv-rotation - the serve-side trace handle is process-static
     # append (generate.cpp ~:21500) and keeps writing to the renamed inode; the single file
     # is the WHOLE BOOT's trace (the warm leg's 16 tokens contribute ~no rows)
@@ -225,18 +240,20 @@ PLANEOF
         --out "$RUNDIR" --elog "$ELOG" --hlog "$HLOG" --refuse-existing \
         --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID"
     rc=$?
-    sleep 1   # flush window for the done line
-    BE=$(stat -c %s "$BLOG")
+    # deterministic flush (no fixed sleep): the gate polls the boot log until the measured
+    # leg's completions have landed, bounded; a timeout / short / empty / truncated slice is
+    # INVALID, never a silent pass.
     gate_rc=0
-    "$PY" "$GATE" --record "$RUNDIR/$KEY.json" --blog "$BLOG" --bs "$BS" --be "$BE" || gate_rc=$?
+    "$PY" "$GATE" --record "$RUNDIR/$KEY.json" --blog "$BLOG" --bs "$BS" --wait-seconds 120 \
+        || gate_rc=$?
     say "leg rc $rc | foreign-traffic gate rc $gate_rc"
     [ -f "$RUNDIR/$KEY.json" ] && "$PY" -c "
 import json
 d = json.load(open('$RUNDIR/$KEY.json'))
 print('  wall_s:', d.get('wall_s'), '| sha256:', str(d.get('sha256'))[:16], '| max_swap:', d.get('mem', {}).get('max_swap_used_mib'))
 " || true
-    if [ "$gate_rc" -ne 0 ]; then say "FOREIGN-TRAFFIC: leg $ARM marked INVALID - not banked"; exit "$gate_rc"; fi
-    exit $rc
+    leg_require_ok "leg $ARM" "$rc" "$gate_rc" || exit $?
+    exit 0
     ;;
 
   stop)
