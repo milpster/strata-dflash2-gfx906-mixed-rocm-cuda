@@ -312,17 +312,25 @@ void full_session(int fmt, int mode, int experts) {
         }
         // The head restore mounts its checkpoint, and mounting rewinds the indexer's spare pooled row:
         // conversation_checkpoint_restore writes idx_pooled[ids.size()/4] = checkpoint.dead
-        // (conversation_state.cpp:451-455).  The K/V extent is page-rounded (conversation_snapshot.cpp:41,
-        // page = 4), so at the checkpoint prefix (at == 3) the pooled extent is one row (3/4 == 0) and the rewind
-        // overwrites the only row a plain whole-image capture at `at` would hold.  The head restore is correct;
-        // its baseline must include the same rewind: whole restore of the same image plus its checkpoint mount,
-        // the borrowed-prefix oracle above.
+        // (conversation_state.cpp:451-455).  Two shape facts decide the extent: the K/V extent is page-rounded
+        // (conversation_snapshot.cpp:47), and the pooled row count is upto/idx_block + 1 (conversation_snapshot.cpp:52).
+        // The page is 4 cells (include/strata/kernels/qsa.hpp:115) and idx_block is 4 (qsa.hpp:112), so at the
+        // checkpoint prefix (at == 3) the pooled extent is one row (3/4 == 0) and the rewind overwrites the only row
+        // a plain whole-image capture at `at` would hold.  The head restore is correct; its baseline must include the
+        // same rewind: whole restore of the same image plus its checkpoint mount, the borrowed-prefix oracle above.
         ConversationKv want_head;
         check(conversation_snapshot_restore(a,ss,g,draft.state,err)==ConversationRestore::restored &&
               conversation_checkpoint_restore(a.checkpoints[0],ss,g,err) &&
               conversation_kv_save(want_head,main.state,g,at,true,err),
               "head baseline = whole restore plus its rewind");
         fill(201);
+        // A no-op guard, the fixture guard's shape above: the pooled-row power of the assert below rests on the
+        // fill's spare row differing from the checkpoint's.  Were a fixture change to make them equal, that assert
+        // would silently degrade to the plain-restore comparison it is meant to extend.
+        ConversationKv pre;
+        check(conversation_kv_save(pre,main.state,g,at,true,err),"capture the filled state for the no-op guard");
+        check(!equal(pre,want_head),
+              "the head restore must actually change something: pre-fill state differs from the head baseline");
         check(conversation_snapshot_restore(head,ss,g,nullptr,err)==ConversationRestore::restored,
               "restore the head without a draft");
         ConversationKv got; ConversationCheckpoint got_state; got_state.ids=head.live.ids;
