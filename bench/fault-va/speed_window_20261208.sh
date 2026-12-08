@@ -191,25 +191,51 @@ PLANEOF
   leg)
     EPID=$(enginepid "$ENG") || { say "engine not running"; exit 1; }
     KEY="speed-$ARM-pp80k"
-    say "firing speed arm $ARM LEG (warm + pp80k prefill, max_tokens 512 - real multi-token generation)"
+    # PER-RUN ISOLATION (evidence must survive a re-fire): one timestamp+pid run id per
+    # firing, so every record lands in records/<RUN_ID>/ and an older run's record is never
+    # the write target. RUN_ID may be pinned (RUN_ID=<id>) to reproduce a target collision.
+    RUN_ID=${RUN_ID:-$(date +%Y%m%dT%H%M%S)-$$}
+    RUNDIR="$RECORDS/$RUN_ID"
+    mkdir -p "$RUNDIR"
+    GATE="$ROOT/bench/fault-va/speed_window_leg_gate.py"
+    [ -f "$BLOG" ] || { say "missing boot log $BLOG - boot the arm first"; exit 1; }
+    # never overwrite a banked record: both targets must be absent BEFORE either fires
+    for t in "$RUNDIR/$KEY-warm.json" "$RUNDIR/$KEY.json"; do
+      [ -e "$t" ] && { say "REFUSING: record already exists: $t (a re-fire must use a new RUN_ID)"; exit 2; }
+    done
+    say "firing speed arm $ARM LEG into run $RUN_ID (warm + pp80k prefill, max_tokens 512)"
+    # the FOREIGN-TRAFFIC gate slices the BOOT log: [strata] done: is the SERVER's line and
+    # goes to P_BLOG (port_ab_boot.sh:74-75), not the engine log (the supervisor reads the
+    # same marker from the boot log: pair_supervisor.py:45). The slice is captured here.
+    BS=$(stat -c %s "$BLOG")
     timeout 600 "$PY" "$RPC/ab9_driver.py" --arm "speed-$ARM" --leg "$KEY-warm" --kind warm \
         --ctx 11064 --prompt-file "$WARM" --max-tokens 16 \
-        --out "$RECORDS" --elog "$ELOG" --hlog "$HLOG" \
+        --out "$RUNDIR" --elog "$ELOG" --hlog "$HLOG" --refuse-existing \
         --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID" || say "warm leg rc $? (continuing)"
+    sleep 1   # let the server flush its done line before the slice is closed
+    BE=$(stat -c %s "$BLOG")
+    "$PY" "$GATE" --record "$RUNDIR/$KEY-warm.json" --blog "$BLOG" --bs "$BS" --be "$BE" \
+        || say "warm leg gate FAILED (continuing to the measured leg)"
     # NOTE (oracle round-1): no mv-rotation - the serve-side trace handle is process-static
     # append (generate.cpp ~:21500) and keeps writing to the renamed inode; the single file
     # is the WHOLE BOOT's trace (the warm leg's 16 tokens contribute ~no rows)
+    BS=$(stat -c %s "$BLOG")
     timeout 3600 "$PY" "$RPC/ab9_driver.py" --arm "speed-$ARM" --leg "$KEY" --kind prefill \
         --ctx 442851 --prompt-file "$CORPUS" --max-tokens 512 \
-        --out "$RECORDS" --elog "$ELOG" --hlog "$HLOG" \
+        --out "$RUNDIR" --elog "$ELOG" --hlog "$HLOG" --refuse-existing \
         --url http://127.0.0.1:8009/v1/chat/completions --engine-pid "$EPID"
     rc=$?
-    say "leg rc $rc"
-    [ -f "$RECORDS/$KEY.json" ] && "$PY" -c "
+    sleep 1   # flush window for the done line
+    BE=$(stat -c %s "$BLOG")
+    gate_rc=0
+    "$PY" "$GATE" --record "$RUNDIR/$KEY.json" --blog "$BLOG" --bs "$BS" --be "$BE" || gate_rc=$?
+    say "leg rc $rc | foreign-traffic gate rc $gate_rc"
+    [ -f "$RUNDIR/$KEY.json" ] && "$PY" -c "
 import json
-d = json.load(open('$RECORDS/$KEY.json'))
+d = json.load(open('$RUNDIR/$KEY.json'))
 print('  wall_s:', d.get('wall_s'), '| sha256:', str(d.get('sha256'))[:16], '| max_swap:', d.get('mem', {}).get('max_swap_used_mib'))
 " || true
+    if [ "$gate_rc" -ne 0 ]; then say "FOREIGN-TRAFFIC: leg $ARM marked INVALID - not banked"; exit "$gate_rc"; fi
     exit $rc
     ;;
 

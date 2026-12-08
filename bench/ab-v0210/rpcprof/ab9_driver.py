@@ -344,6 +344,10 @@ def main() -> int:
                     help="also persist every request's completion text in this directory, one "
                          "<arm>-<leg>-req<i>.content.txt per request plus a sibling .meta.json "
                          "with finish_reason and raw usage. The leg record is unchanged.")
+    ap.add_argument("--refuse-existing", action="store_true",
+                    help="create the leg record exclusively: if the target already exists, fail "
+                         "loudly instead of overwriting it. Default keeps the old overwrite "
+                         "behavior for every other caller.")
     a = ap.parse_args()
 
     prompt, prompt_sha = load_prompt(a)
@@ -443,10 +447,30 @@ def main() -> int:
             json.dump({"arm": a.arm, "leg": a.leg, "requests": texts}, f, indent=1)
     os.makedirs(a.out, exist_ok=True)
     path = os.path.join(a.out, f"{a.arm}-{a.leg}.json")
-    with open(path, "w") as f:
-        json.dump(rec, f, indent=1)
+    write_leg_record(path, rec, refuse_existing=a.refuse_existing)
     print(json.dumps(rec))
     return 0
+
+
+def write_leg_record(path: str, rec: dict, refuse_existing: bool = False) -> None:
+    """Write one leg record, never silently destroying a previous run's evidence.
+
+    With refuse_existing the target is created exclusively ("x" mode): an existing record
+    makes the run fail loudly instead of overwriting it. Default (False) keeps the old
+    overwrite behavior byte-for-byte, so every other caller is unchanged.
+    """
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    if refuse_existing:
+        try:
+            f = open(path, "x")
+        except FileExistsError:
+            raise SystemExit(f"refusing to overwrite existing record: {path} "
+                             f"(a re-fire must write to a new run directory)")
+        with f:
+            json.dump(rec, f, indent=1)
+        return
+    with open(path, "w") as f:
+        json.dump(rec, f, indent=1)
 
 
 def load_template(a) -> tuple[dict | None, str]:

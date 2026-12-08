@@ -6,7 +6,7 @@ cd /mnt/srcds/Strata || exit 1
 LOG=logs/fire-speed-lent-ab-20261208.out
 POST_BODY=logs/fire-speed-lent-ab-preflight-post.json
 RUNNER=bench/fault-va/speed_window_20261208.sh
-WANT=8993f796f8b127ed7b6ce5fdd16449aa
+WANT=ef4bb2cebb9489adde5d1e45e6285d85
 mkdir -p logs
 exec >>"$LOG" 2>&1
 echo "===== PREFLIGHT $(date -Is) ====="
