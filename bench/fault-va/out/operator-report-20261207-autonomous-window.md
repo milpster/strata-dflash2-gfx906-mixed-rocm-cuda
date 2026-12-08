@@ -828,3 +828,13 @@ So a tiny request (60-token prompt, `max_tokens 8`) leaves the tracker armed **f
 **Fix (fixer lane, CPU-only):** disarm **only on positive evidence** - never on tick absence, because a frozen counter *is* the wedge the watchdog exists for. Match `^[strata] done: ` on the engine stream, repair the misplaced `REQUEST_DONE` scan site, broaden the generation pattern to the real `of max_tokens N` / capped / limited wordings. New regression tests replay tonight's exact log sequence (read tick → done must **not** restart; capped line must disarm) while `test_frozen_read_ticker_restarts_the_pair` stays green.
 
 **Needs your word:** the fix only takes effect on the next prod boot - **~2-3 min prod-down** whenever you say GO. Until then prod can self-kill ~10 min after any small request.
+
+## 2026-12-08 22:3x - CORRECTION to "restored through the md5-gated launcher" (oracle verdict: PROD BOOT EVIDENCE: PARTLY CONFIRMED)
+
+This section corrects wording earlier in this report; nothing above is rewritten or removed.
+
+**The launcher does not enforce the launcher md5.** It has no checksum gate at all - its only refusals are "port 8009 occupied" and "existing socket" (launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh:84-86). The 239-byte boot log carries no gate output. So phrases above like "md5-gated launcher" and the earlier "launcher checksum gate matched" describe an **external pre-check that I ran myself**, which **passed**; they do not describe anything the boot performs. Right value, wrong mechanism.
+
+**What the boot does and does not prove.** It proves the fixed supervisor **code is loaded**: the patched script's mtime 21:06:46 precedes supervisor 9240's start 21:45:40, and all five pids (9240/9271/10223/11750/9334) are alive with start times 21:45:40-43 and were never replaced. It does **not** prove the stall is **cured**: the failure shape - a 192k-context generation - was never re-exercised, and the three short requests all printed "done:". The decisive live proof (generation number and all three pids unchanged past 600 s after a killer-shape request) is **UNRUN** because the operator took prod.
+
+Source: oracle audit `run/a1-audit-20261208/AUDIT-prod-boot-supervisor-fix-20261208.md`, verdict line **PROD BOOT EVIDENCE: PARTLY CONFIRMED** - every reported value reproduced; the "checksum gate" does not exist; the fix's effect on the stall is not demonstrated by this boot. Recorded in the journal at `bench/fault-va/out/live-racedraw-20261204/JOURNAL-live-racedraw-20261204.md` (entry 2026-12-08 22:3x).
