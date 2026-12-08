@@ -77,7 +77,13 @@ trap restore_prod EXIT INT TERM
 say "===== PHASE 0: stopping prod (on-disk stop-prod.sh; stop and boot are separate paths) ====="
 ./stop-prod.sh 2>&1 | tail -3
 sleep 5
-ss -ltn "sport = :8009" | grep -q 8009 && { say "port 8009 still occupied - ABORT"; exit 2; }
+if ss -ltn "sport = :8009" | grep -q 8009; then
+  say "port 8009 still occupied - ABORT"
+  # RESTORED=1 BEFORE exit so the EXIT trap does NOT boot a second prod over a possibly-live
+  # engine (fire_cuda_ctest_micro_window_20261208.sh pattern); a half-stopped prod is MANUAL CHECK.
+  RESTORED=1
+  exit 2
+fi
 say "port 8009 free - window open"
 
 say "===== PHASE 1: prep both arms (sha guards) ====="
