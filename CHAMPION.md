@@ -450,9 +450,11 @@ workloads, because today's measurements split them:
 NOTE 2026-12-08: the whole "What is serving" table above is the **2026-11-21 17:15 snapshot**, not
 current prod. Its "Prod config" row is accurate for that date - the file it names still has `exe` =
 `run/pool-admit-bin/rpcw-hip/strata` (sha256 `5a699be1...`, verified on disk 2026-12-08). Current
-prod (see the PROMOTED 2026-12-09 header at the top) runs the anchorfix-k1 engine `76fdc2f4...`
-with config `prod-config-20261208-park-gain-60000-ram-2048-armed.json`; the standing launcher's
-CONFIG default points there, not at the file in that row. Do not read that table as a description
+prod (see the PROMOTED 2026-12-09 22:27 header at the top) runs the re-read fix engine
+`5248d7cf...` with config `prod-config-20261209-convfix-k1.json`; the standing launcher's CONFIG
+default points there, not at the file in that row. The anchorfix-k1 engine `76fdc2f4...` with
+config `prod-config-20261208-park-gain-60000-ram-2048-armed.json` is the rollback. Do not read that
+table as a description
 of today.
 
 ## 2026-11-21: the 240k regression (open, blocks promoting tuple B for long prompts)
