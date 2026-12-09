@@ -816,7 +816,21 @@ bool DFlashDrafter::add_context(const uint16_t* taps, int n_taps, int64_t stride
     if (!ring_state_.append_allowed(pos0, rows)) {
         err = "dflash: context append leaves a gap past the confirmed draft context"; return false;
     }
-    for (int64_t r0 = 0; r0 < rows; r0 += 8) {
+    // STRATA_DF_ELIDE: a measurement switch only - it lets one build produce both arms of a
+    // physical-pool A/B under STRATA_DF_PARITY (0 = never elide, 1 = force, unset/other = default).
+    static const strata::core::DFlashElidePolicy elide_policy = [] {
+        const char* v = std::getenv("STRATA_DF_ELIDE");
+        if (v && v[0] == '0' && v[1] == '\0') return strata::core::DFlashElidePolicy::Disabled;
+        if (v && v[0] == '1' && v[1] == '\0') return strata::core::DFlashElidePolicy::Force;
+        return strata::core::DFlashElidePolicy::Default;
+    }();
+    // The physical ring size is exactly the pool sizing's expression. The skip is only the leading
+    // whole batches whose cells the surviving suffix [skip, rows) rewrites (>= phys rows): the
+    // logical range [pos0, pos0+rows) and note_append below are unchanged.
+    const int64_t phys = ring_state_.ring ? std::min(cap_, ring_state_.ring) : cap_;
+    const bool diag_off = !std::getenv("STRATA_DF_DBG") && !(cycle_ == 0 && parity_dir_[0]) && !df_timing().on;
+    const int64_t skip = strata::core::dflash_append_skip(rows, ring_state_.ring, phys, diag_off, elide_policy);
+    for (int64_t r0 = skip; r0 < rows; r0 += 8) {
         const int nr = (int) std::min<int64_t>(8, rows - r0);
         {
         DFlashSection section("prompt.tap_gather");

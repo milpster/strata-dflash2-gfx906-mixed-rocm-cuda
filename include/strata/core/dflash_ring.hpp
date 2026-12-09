@@ -64,6 +64,25 @@ inline bool dflash_ring_retained(int64_t pos, int64_t rows, int64_t window, int6
     return first >= appended_through - ring;
 }
 
+/// Leading prompt-append rows a bounded ring overwrites again inside the SAME append. With
+/// `phys == ring` physical cells, the suffix [rows - phys, rows) of one append is a full physical
+/// rotation, so every row before that suffix lands on a cell a surviving batch rewrites; the
+/// leading whole batches need not be fused at all. Returns the number of rows to skip (0 = run the
+/// full loop). `phys` is the pool's physical cell count (`ring ? min(capacity, ring) : capacity`),
+/// `diagnostics_off` keeps the full loop under STRATA_DF_DBG / the parity dump / per-batch events,
+/// and `policy` is the STRATA_DF_ELIDE measurement switch (see DFlashElidePolicy).
+enum class DFlashElidePolicy { Default, Force, Disabled };  // measurement switch; never a product feature
+
+inline int64_t dflash_append_skip(int64_t rows, int64_t ring, int64_t phys,
+                                  bool diagnostics_off, DFlashElidePolicy policy) {
+    if (policy == DFlashElidePolicy::Disabled) return 0;   // STRATA_DF_ELIDE=0: never elide
+    if (ring <= 0 || phys != ring) return 0;               // legacy pools / a short physical ring
+    if (rows - phys < 8) return 0;                          // not one whole batch of overwritten rows
+    if (!diagnostics_off && policy != DFlashElidePolicy::Force) return 0;   // dumps/timings see the full loop
+    const int64_t skip = 8 * ((rows - phys) / 8);           // floor to whole 8-row batches
+    return rows - skip >= phys ? skip : 0;                  // the surviving suffix keeps one full rotation
+}
+
 /// A snapshot carries the physical ring image (slot order), never the logical length: the transfer
 /// extent clamps to the pool's physical cells.
 inline int64_t dflash_snapshot_extent(int64_t live_cells, int64_t physical_cells) {

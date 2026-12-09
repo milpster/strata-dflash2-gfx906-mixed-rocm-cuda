@@ -262,6 +262,58 @@ int main() {
     const uint64_t pools4096 = 5ull * (uint64_t) dflash_ring_capacity(4096, ROWS, P) * 8ull * 128ull * 2ull * 2ull;
     check(pools4096 == 85196800ull, "five FP16 pools at 4160 cells are exactly 85,196,800 bytes (~81 MiB, the mult-2 point)");
 
+    // ---- Prompt-append elision (dflash_append_skip): with phys == ring the suffix
+    // [rows - phys, rows) of one append is a full physical rotation, so the leading whole batches are
+    // fused over cells a surviving batch rewrites.  skip stays 0 unless geometry, diagnostics and
+    // the STRATA_DF_ELIDE override all agree.
+    {
+        using P = DFlashElidePolicy;
+        const int64_t PHYS = 2056;   // stock physical ring under the 2048 window (514 x 4-cell pages)
+        const bool DIAG_OFF = true, DIAG_ON = false;
+        // rows - phys thresholds.
+        check(dflash_append_skip(PHYS, PHYS, PHYS, DIAG_OFF, P::Default) == 0, "rows-phys == 0: no elision");
+        check(dflash_append_skip(PHYS + 4, PHYS, PHYS, DIAG_OFF, P::Default) == 0, "rows-phys == 4: below one batch");
+        check(dflash_append_skip(PHYS + 8, PHYS, PHYS, DIAG_OFF, P::Default) == 8,
+              "rows-phys == 8 skips exactly one batch (the named boundary)");
+        for (int64_t extra = 9; extra <= 15; ++extra)
+            check(dflash_append_skip(PHYS + extra, PHYS, PHYS, DIAG_OFF, P::Default) == 8,
+                  "rows-phys 9..15 floors to the same 8-row batch");
+        // Production-sized prompt appends.
+        check(dflash_append_skip(16384, PHYS, PHYS, DIAG_OFF, P::Default) == 14328, "16384 rows skip 14,328");
+        check(dflash_append_skip(14525, PHYS, PHYS, DIAG_OFF, P::Default) == 12464, "14525 rows skip 12,464");
+        check(dflash_append_skip(80061, PHYS, PHYS, DIAG_OFF, P::Default) == 78000,
+              "80061 rows skip 78,000 (suffix 2061 >= phys)");
+        // Multi-append sum sanity: each chunk of one prompt elides a whole-batch suffix or nothing.
+        for (int64_t off = 0; off < 80061; off += 8192) {
+            const int64_t chunk = std::min<int64_t>(8192, 80061 - off);
+            const int64_t s = dflash_append_skip(chunk, PHYS, PHYS, DIAG_OFF, P::Default);
+            check(s % 8 == 0 && (s == 0 || chunk - s >= PHYS), "chunked append keeps a whole-batch suffix");
+        }
+        // Invariant loop over many rows: whole batches, inside rows, and any skip leaves one full
+        // physical rotation.
+        for (int64_t rows = 1; rows <= 40000; ++rows) {
+            const int64_t s = dflash_append_skip(rows, PHYS, PHYS, DIAG_OFF, P::Default);
+            check(s % 8 == 0 && s <= rows, "skip is a batch multiple inside rows");
+            check(s == 0 || rows - s >= PHYS, "an elided suffix keeps one full physical rotation");
+            check(rows >= PHYS + 8 || s == 0, "no elision below the first whole overwritten batch");
+        }
+        // Geometry gates: legacy (ring 0), and a capacity smaller than the ring (phys != ring).
+        check(dflash_append_skip(16384, 0, PHYS, DIAG_OFF, P::Default) == 0, "ring <= 0 (legacy) never elides");
+        check(dflash_append_skip(16384, 2112, 2056, DIAG_OFF, P::Default) == 0,
+              "phys != ring (cap_ < ring) never elides");
+        // STRATA_DF_ELIDE precedence, exactly as the runtime reads it.
+        check(dflash_append_skip(16384, PHYS, PHYS, DIAG_OFF, P::Disabled) == 0, "override 0 never elides");
+        check(dflash_append_skip(16384, PHYS, PHYS, DIAG_ON, P::Default) == 0,
+              "default policy keeps the full loop when diagnostics are on");
+        check(dflash_append_skip(16384, PHYS, PHYS, DIAG_ON, P::Force) == 14328,
+              "override 1 forces the geometric skip even with diagnostics on");
+        check(dflash_append_skip(16384, PHYS, PHYS, DIAG_OFF, P::Force) == 14328,
+              "override 1 forces the geometric skip with diagnostics off too");
+        check(dflash_append_skip(16384, 0, PHYS, DIAG_ON, P::Force) == 0, "override 1 never bypasses ring <= 0");
+        check(dflash_append_skip(16384, 2112, 2056, DIAG_ON, P::Force) == 0,
+              "override 1 never bypasses phys != ring");
+    }
+
     if (failures) {
         std::printf("dflash_ring_test: %d FAILURES\n", failures);
         return 1;
