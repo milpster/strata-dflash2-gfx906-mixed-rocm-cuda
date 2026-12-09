@@ -3733,3 +3733,22 @@ CORRECTION to bench/fault-va/out/live-racedraw-20261204/JOURNAL-live-racedraw-20
 CORRECTION to bench/fault-va/out/live-racedraw-20261204/JOURNAL-live-racedraw-20261204.md:3697: "it now states the 19:03 capture preceded a window ~2.58x slower than the day's best prefill 161.899 s" is superseded - the driver comment reads "~2.5x slower than the day's fastest prefill", not ~2.58x (line 41 in the fc989168 driver, line 44 in the 0967cfed driver after 4fd3ba1776 inserted three comment lines). The 2.58x figure is the computed ratio 417.823 / 161.899, not the comment's wording. Nothing else in that entry is retracted and no line of it was edited.
 CORRECTION to bench/fault-va/out/live-racedraw-20261204/JOURNAL-live-racedraw-20261204.md:3730: "The earlier 26/16 figure reproduces only by including four records that are not 2026-12-08 prefill - the four 2026-12-09 round legs, or the campaign's four warm records." is superseded - the enumeration is not exhaustive. Three four-record sets each turn 22/12 into 26/16: the four 2026-12-09 prefill legs (166.730 / 168.414 / 178.664 / 180.225 s), the four 2026-12-08 warm records (23.716 / 25.871 / 27.846 / 28.916 s), and the four 2026-12-09 warm records (26.893 / 24.994 / 25.681 / 22.800 s). Two of the four 2026-12-08 warms, 23.716 and 25.871 s, belong to the voided 19:03 pair. Nothing else in that entry is retracted and no line of it was edited.
 CORRECTION to bench/fault-va/out/live-racedraw-20261204/JOURNAL-live-racedraw-20261204.md:3732: "the corrected comment appears from build fc989168 (commits 12312ea036 and b558796fc1) onwards, including the cf50d821d7 generation (driver 0967cfed)" is superseded - fc989168 is the driver's md5, not a commit; the commits are 12312ea036 and b558796fc1, and the same corrected comment is present at 4fd3ba1776 and cf50d821d7 (driver 0967cfed). The operator-branch driver at 5452364f9a is md5 f2917505 and still carries the stale 417.823 s wording. Nothing else in that entry is retracted and no line of it was edited.
+CORRECTION to bench/fault-va/out/live-racedraw-20261204/JOURNAL-live-racedraw-20261204.md:3734: "the four 2026-12-08 warm records (23.716 / 25.871 / 27.846 / 28.916 s)" is superseded - 18 warm records carry the 2026-12-08 date, so the four named values are the four warm legs of the speed-window campaign, not all 2026-12-08 warm records. The 26/16 arithmetic is unaffected: the operative requirement is four records that are not 2026-12-08 prefill, and warm legs qualify whatever their date. Nothing else in that entry is retracted and no line of it was edited.
+CORRECTION to bench/fault-va/out/live-racedraw-20261204/JOURNAL-live-racedraw-20261204.md:3700: "history is not amended, rebased or rewritten" is superseded for the branch, not for the journal file - the branch was rebased onto 5452364f9a after this entry was written, which rewrote commit hashes. The journal file's own content was not amended: its blob is b37f975c through line 3,735 and the first 3,690 lines remain a18e89f2. The commit hashes cited in the appended blocks are pre-rebase and now dangling; the mapping is recorded in the block that follows. No line of any entry was edited.
+REBASE MAPPING: 804514cacf -> 847a469772
+REBASE MAPPING: c0c9d8083c -> 2477f83e4b
+REBASE MAPPING: f93ad2be6a -> 5d95c8f7dc
+REBASE MAPPING: 63788edda8 -> fe11f2d52c
+REBASE MAPPING: 58c409364d -> 40c37d7795
+REBASE MAPPING: acc5fb09fc -> 0fc764f940
+REBASE MAPPING: ee0036fad9 -> 39c9d5d1f0
+REBASE MAPPING: de0a8e677e -> 5945b20671
+REBASE MAPPING: cf50d821d7 -> ff91e7336f
+REBASE MAPPING: 93abaab56b -> 2e4a2ffdbb
+REBASE MAPPING: 4fd3ba1776 -> 42d5e9c056
+REBASE MAPPING: b558796fc1 -> c5c5584430
+REBASE MAPPING: 12312ea036 -> cd65ee8064
+REBASE MAPPING: 958eb4ce78 -> 3db3f80b26
+REBASE MAPPING: 0b0f2e8133 -> 52ebb6c588
+REBASE SKIP: b93a49808f and f54399c7b6 were auto-skipped as patch-identical to commits already on the base (5452364f9a itself and fbb2433ba8); their content is present at the tip, with an empty old-tip versus new-tip diff over their files.
+BASIS NOTE for the walls quoted at line 3734: the figures are the records' walls[] values except 25.871, which is that record's wall_s (walls[] 25.870); the largest wall_s minus walls[] difference among the quoted figures is 2 ms (178.664 against 178.666), and no count changes.
