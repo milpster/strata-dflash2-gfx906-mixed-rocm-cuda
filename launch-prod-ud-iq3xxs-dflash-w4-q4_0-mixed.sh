@@ -39,12 +39,12 @@ WORK=${STRATA_PROD_WORK:-"$ROOT/run/port0218-server"}   # 2026-11-23: the ported
 # conversation-ram-mib 2048 + STRATA_GEN_ANCHOR=1 (config env block). Previous
 # default: the 2026-12-01 upstream-ports champion 6e2b48f4 (rollback: env triple,
 # absolute paths, see CHAMPION.md).
-BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261209-anchorfix-k1"}   # 2026-12-09: the castagna champion (context above). History: 2026-12-03 -> the Dec-1 ports champion 6e2b48f4; 2026-11-24 -> port0218-nohuge. The 2026-12-03 lesson (bare-invocation defaults must track the promotion) is why this line was repointed at promotion.
+BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261209-convfix-k1"}   # 2026-12-09 promotion: the re-read fix, engine sha256 5248d7cf8b61a05804ff03a16da829eae8e2af6853f4289affd6c2a70a00cb06 + helper 9d16742d. Previous default is the rollback: run/candidate-pin-20261209-anchorfix-k1 (the castagna champion, context above). History: 2026-12-09 earlier -> the castagna champion; 2026-12-03 -> the Dec-1 ports champion 6e2b48f4; 2026-11-24 -> port0218-nohuge. The 2026-12-03 lesson (bare-invocation defaults must track the promotion) is why this line was repointed at promotion.
 export STRATA_RAM_BUDGET_MIB=${STRATA_RAM_BUDGET_MIB:-43008}
 PY="$ROOT/.venv/bin/python"
 # 2026-12-09: the promoted castagna window config (park-gain 60000, ram-mib 2048,
 # exe -> the pin engine, env STRATA_GEN_ANCHOR=1 + STRATA_GEN_ANCHOR_MIN_TOKENS=16384).
-CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-20261208-park-gain-60000-ram-2048-armed.json"}   # 2026-12-09: the castagna window config (context above). History: 2026-12-03 -> e984da2a the Dec-1 ports champion config.
+CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-20261209-convfix-k1.json"}   # 2026-12-09 promotion: the re-read fix config, sha256 87d9d79bbe7fec0181139dc578cb61b2b61a9a6c18398411b6a71efd3423f100 (differs from the armed config in the exe field only; cache dir stays run/prod-staged-fix-cache). Previous default is the rollback: prod-config-20261208-park-gain-60000-ram-2048-armed.json (the castagna window config, context above). History: 2026-12-03 -> e984da2a the Dec-1 ports champion config.
 SOCKET="$ROOT/run/prod-iq3xxs-ud-mixed.sock"
 SOCKET2="$ROOT/run/prod-iq3xxs-ud-mixed2.sock"
 HELPER="$BIN/rpcw-cuda/strata-expert-helper"   # 2026-11-23: the port helper build (58c3ae02)
