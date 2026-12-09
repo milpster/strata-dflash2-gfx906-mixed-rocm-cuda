@@ -65,6 +65,27 @@ If a lane needs a different setting, it changes one thing on top of this and say
 
 Last updated 2026-12-01. Supersedes every earlier "winner", "champion" or launcher default.
 
+## PROMOTED 2026-12-09 ~22:27 (orchestrator, under the operator's "finish on your own" mandate and the oracle's promotion ruling): the re-read fix engine serves prod
+
+Engine `run/candidate-pin-20261209-convfix-k1/rpcw-hip/strata` = **`5248d7cf8b61a058`** (sha256 `5248d7cf8b61a05804ff03a16da829eae8e2af6853f4289affd6c2a70a00cb06`), expert helper **`9d16742d5f30e9c1`** (unchanged from the anchorfix pin), config `prod-config-20261209-convfix-k1.json` (sha256 `87d9d79bbe7fec01...`; the armed park-gain-60000 / ram-2048 config with **only** `exe` changed), conversation cache dir `run/prod-staged-fix-cache`.
+
+What it fixes: when a parked conversation was mounted from the disk cache, the engine re-read the whole prompt instead of reusing the mounted prefix. The fix makes a regenerate reuse the checkpoint.
+
+Window evidence (`out/window-promo-20261209-convfix-k1`, one run, window arm on 5248d7cf with defaults, no adapt flag):
+
+| Leg | Prompt | Reused | Fresh | Wall | Limit |
+|---|---|---|---|---|---|
+| A0 fresh | 75,961 | 0 | 75,961 | 163.8 s | <= 171.4 |
+| R2-1 | 75,961 | 75,954 | 7 | 8.0 s | <= 12.7 |
+| R2-2 | 75,961 | 75,954 | 7 | 4.6 s | <= 12.7 |
+| R2b edited | 76,070 | 0 | 76,070 | 160.4 s, HTTP 200, no stall | <= 200 |
+
+Temperature-0 parity was **false** in that window (two answer shas, 35-token delta). That is the documented adaptive-tier non-determinism, not a regression of this fix: `include/strata/core/adapt_async_default.hpp:11` and `generate.cpp:16748-16750` say a swapped-in expert can be computed on the GPU or the CPU depending on when its copy lands, and `generate.cpp:20814-20816` guarantees token-for-token equality only with `--adapt-swaps 0`. That pinned boot passed separately: A0 and both reuse legs returned answer sha `9d3addbb...`, 558 chars, 217 tokens. Reuse itself worked in both window runs. Because the runbook's STEP 5 is skipped whenever parity fails, no champion arm or cross-build comparison was produced; the oracle ruled it unattainable by design on this engine under default flags.
+
+Live proof on the promoted prod: one 39,822-token prompt sent twice. First call 0 reused + 39,822 read in 104,555 ms; second call **39,817 reused + 5 read in 215 ms**; no `reading the prompt again` line follows the second request.
+
+Launcher defaults repointed so a bare invocation tracks this promotion: `launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` line 42 BIN and line 47 CONFIG, commit `0903a66556`. Rollback: `STRATA_PROD_BIN=run/candidate-pin-20261209-anchorfix-k1` and `STRATA_PROD_CONFIG=prod-config-20261208-park-gain-60000-ram-2048-armed.json`, same stop and boot sequence.
+
 ## PROMOTED 2026-12-01 ~18:04 (operator order, "Promote now"): the upstream-ports engine serves prod
 
 Engine **6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c**
@@ -396,9 +417,20 @@ can.
 
 ## What is serving
 
+**Live as of 2026-12-09 22:27Z** (this supersedes the 2026-11-21 text below, which is kept as history): prod serves the re-read fix engine.
+
 | Part | Path | Identity |
 |---|---|---|
-**Nothing is serving as of 2026-11-21 17:15** — prod was stopped, and no tuple is crowned for both
+| Engine | `run/candidate-pin-20261209-convfix-k1/rpcw-hip/strata` | **`5248d7cf8b61a058`** |
+| Expert helper | `run/candidate-pin-20261209-convfix-k1/rpcw-cuda/strata-expert-helper` | **`9d16742d5f30e9c1`** |
+| Config | `prod-config-20261209-convfix-k1.json` | armed config, `exe` only changed |
+| Launcher defaults | `launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh` | BIN line 42, CONFIG line 47 |
+| Conversation cache | `run/prod-staged-fix-cache` | park-gain 60000, ram 2048, no adapt flags |
+| Health | `http://127.0.0.1:8009/health` | 200, `loaded: true`, model `swift-1.5-ud-iq3xxs-managed` |
+
+| Part | Path | Identity |
+|---|---|---|
+**Historical (2026-11-21):** nothing was serving as of 2026-11-21 17:15 — prod was stopped, and no tuple is crowned for both
 workloads, because today's measurements split them:
 
 | Tuple | Engine | Helper | Budget | Proven on |
