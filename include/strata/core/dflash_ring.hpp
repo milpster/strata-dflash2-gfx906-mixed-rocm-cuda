@@ -80,7 +80,7 @@ inline int64_t dflash_append_skip(int64_t rows, int64_t ring, int64_t phys,
     if (rows - phys < 8) return 0;                          // not one whole batch of overwritten rows
     if (!diagnostics_off && policy != DFlashElidePolicy::Force) return 0;   // dumps/timings see the full loop
     const int64_t skip = 8 * ((rows - phys) / 8);           // floor to whole 8-row batches
-    return rows - skip >= phys ? skip : 0;                  // the surviving suffix keeps one full rotation
+    return rows - skip >= phys ? skip : 0;                  // invariant: the floor guarantees skip <= rows-phys, so this cannot trip
 }
 
 /// A snapshot carries the physical ring image (slot order), never the logical length: the transfer

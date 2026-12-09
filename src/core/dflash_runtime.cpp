@@ -830,6 +830,12 @@ bool DFlashDrafter::add_context(const uint16_t* taps, int n_taps, int64_t stride
     const int64_t phys = ring_state_.ring ? std::min(cap_, ring_state_.ring) : cap_;
     const bool diag_off = !std::getenv("STRATA_DF_DBG") && !(cycle_ == 0 && parity_dir_[0]) && !df_timing().on;
     const int64_t skip = strata::core::dflash_append_skip(rows, ring_state_.ring, phys, diag_off, elide_policy);
+    // The perf arm sets STRATA_DF_ELIDE=1, which behaves identically to the default when diagnostics
+    // are off, so those runs carry per-append skip counts; unset (production default) prints nothing,
+    // so there is no new log noise and no new environment variable.
+    if (elide_policy != strata::core::DFlashElidePolicy::Default)
+        std::fprintf(stderr, "dflash elide: pos0=%lld rows=%lld skip=%lld phys=%lld\n",
+                     (long long) pos0, (long long) rows, (long long) skip, (long long) phys);
     for (int64_t r0 = skip; r0 < rows; r0 += 8) {
         const int nr = (int) std::min<int64_t>(8, rows - r0);
         {
