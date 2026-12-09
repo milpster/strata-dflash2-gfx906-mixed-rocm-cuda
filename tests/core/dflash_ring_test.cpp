@@ -317,6 +317,61 @@ int main() {
               "override 1 never bypasses phys != ring");
     }
 
+    // ---- Elision boundary rows: the skip rule at every edge of its gate.  The GPU differential
+    // exercised one geometry only (ring 2056, appends 16384/16384/16384/14886), so these pin the
+    // exact boundaries the rule turns on, on pure CPU.
+    {
+        using Policy = DFlashElidePolicy;
+        const int64_t PHYS = dflash_ring_capacity(2048, ROWS, 4);
+        const bool DIAG_OFF = true;
+        check(dflash_append_skip(1000, PHYS, PHYS, DIAG_OFF, Policy::Default) == 0,
+              "boundary: rows far below phys (1000 < 2056) never elides");
+        check(dflash_append_skip(PHYS, PHYS, PHYS, DIAG_OFF, Policy::Default) == 0,
+              "boundary: rows == phys rewrites nothing twice, skip 0");
+        check(dflash_append_skip(PHYS + 7, PHYS, PHYS, DIAG_OFF, Policy::Default) == 0,
+              "boundary: rows = phys+7 is one row short of a whole batch, skip 0");
+        check(dflash_append_skip(PHYS + 8, PHYS, PHYS, DIAG_OFF, Policy::Default) == 8,
+              "boundary: rows = phys+8 is the smallest eliding append, skip exactly 8");
+        check(dflash_append_skip(PHYS + 12, PHYS, PHYS, DIAG_OFF, Policy::Default) == 8,
+              "boundary: rows = phys+12 floors to 8 rows skipped (not 12, not 4)");
+        check(dflash_append_skip(80061, 0, PHYS, DIAG_OFF, Policy::Default) == 0,
+              "boundary: a legacy ring 0 pool never elides, however large the append");
+        check(dflash_append_skip(PHYS + 1000, PHYS, PHYS, DIAG_OFF, Policy::Disabled) == 0,
+              "boundary: STRATA_DF_ELIDE=0 disables elision at rows = phys+1000");
+        // The property the change rests on: across a contiguous rows sweep through the first eliding
+        // batch and past it, no skip ever eats into the surviving physical rotation.  Below phys
+        // there is nothing to elide, so skip must stay 0 (rows - phys is negative there).
+        int64_t sweep_min_skip = -1, sweep_max_skip = -1;
+        for (int64_t rows = PHYS - 16; rows <= PHYS + 256; ++rows) {
+            const int64_t s = dflash_append_skip(rows, PHYS, PHYS, DIAG_OFF, Policy::Default);
+            check(s >= 0 && s % 8 == 0, "sweep: any skip is a whole non-negative batch count");
+            if (rows < PHYS) check(s == 0, "sweep: rows below phys clamp the skip to 0");
+            else {
+                check(s <= rows - PHYS, "sweep: skip never exceeds the overwritten rows (rows - phys)");
+                check(rows - s >= PHYS, "sweep: the surviving suffix always keeps one full physical rotation");
+            }
+            if (s > 0) {
+                if (sweep_min_skip < 0) sweep_min_skip = s;
+                sweep_max_skip = s;
+            }
+        }
+        check(sweep_min_skip == 8 && sweep_max_skip == 256,
+              "sweep: the first skip is one batch and the last is 256 rows (phys+256)");
+        // phys == 8 IS reachable from legal arguments with the production 4-cell page granule:
+        // window 5 with a 1-row block has union 5, which rounds up to one 8-cell page.  Check the
+        // rule at its floor, where one elided batch is the whole rotation.
+        const int64_t PHYS8 = dflash_ring_capacity(5, 1, 4);
+        check(PHYS8 == 8, "phys 8 is reachable: window 5 + 1 row rounds up to one 8-cell page");
+        check(dflash_append_skip(8, 8, 8, DIAG_OFF, Policy::Default) == 0,
+              "phys-8 boundary: rows == phys == 8 never elides");
+        check(dflash_append_skip(15, 8, 8, DIAG_OFF, Policy::Default) == 0,
+              "phys-8 boundary: rows = phys+7 is still below one whole batch");
+        check(dflash_append_skip(16, 8, 8, DIAG_OFF, Policy::Default) == 8,
+              "phys-8 boundary: rows = 16 elides 8 and keeps exactly the whole 8-cell rotation");
+        check(dflash_append_skip(20, 8, 8, DIAG_OFF, Policy::Default) == 8,
+              "phys-8 boundary: rows = 20 floors 12 down to 8");
+    }
+
     if (failures) {
         std::printf("dflash_ring_test: %d FAILURES\n", failures);
         return 1;
