@@ -10,8 +10,8 @@ and loads this same untracked tree). server.py is 703,689 bytes, mtime
 2026-12-05 14:16, sha256 2d6f2f6bcbb38272a95926b93c2693193a1ff62bfd22dd88a818731a53b5a7f1.
 
 The snapshot holds the contents of the served serve/ directory at the same
-relative paths, flat: server.py at this directory's root and web/ below it.
-It has 43 files: 37 Python/data files and 6 web files (plus this README).
+relative paths, flat: server.py at this directory's root, web/ and fixtures/ below it.
+It has 44 files: 38 Python/data files and 6 web files (plus this README).
 
 FINGERPRINT OF THE LIVE SERVED TREE (authoritative, 295 files):
 server-tree b032ddb2bb3adb9bb0e7ba0a1de40a8f7e3a9aea  (run/port0218-server/serve, 295 files, git blob-sha1 list; served by pid 3282279 at the 02:01:17 restart and by pid 126231 from 02:18:48, on :8009)
@@ -26,15 +26,15 @@ sha256sum. The 295-file basis reproduces the recon count exactly; note that the
 path form is repo-relative with the serve/ prefix (the bare-path and ./path
 forms give different values).
 
-FINGERPRINT OF THIS SNAPSHOT (43 copied files, separate from the live value):
-server-tree 6d2d813427fa56d1a1ca875cf977eaa315e6f11f  (serve-prod-snapshot-20261205, 43 files, git blob-sha1 list; same method, paths "serve-prod-snapshot-20261205/<path>")
-This covers only the 43 files copied here; it is not the live served-tree
+FINGERPRINT OF THIS SNAPSHOT (44 copied files, separate from the live value):
+server-tree a2f3159a747fee269da0bc7a79c48d8b3541b413  (serve-prod-snapshot-20261205, 44 files, git blob-sha1 list; same method, paths "serve-prod-snapshot-20261205/<path>")
+This covers only the 44 files copied here; it is not the live served-tree
 fingerprint and must not be substituted for it.
 
 SECONDARY SNAPSHOT RECORD (sha256 list hash, original brief):
-23836f69fac30e21bb5d73c42e2b1a617b01601860fcb98003a1b4939ffc7df1
+6714a64b0bef111b1434f1ae0d18ca8dfc07e989e9b6465b3a7db76ae046ef81
 This is sha256 over the LC_ALL=C-sorted lines "<path> <sha256>" for the same
-43 files with paths relative to this directory, newline-terminated (3,388
+44 files with paths relative to this directory, newline-terminated (3,493
 bytes). It is a content record for the snapshot, not the live fingerprint.
 
 PIN-SHAS: no PIN-SHAS.txt is tracked (git ls-files run/candidate-pin-* shows
@@ -50,9 +50,10 @@ chat_template.jinja: read by server.py:11065 and used as the fallback at
 fixtures/deepseek41/chat_template.jinja: read by dsml.pick_template
 (dsml.py:223 and :242-243), called from server.py:11068 when arch is
 deepseek41 and the pack template is missing or spells the call block
-differently. NOT INCLUDED: the task excludes fixtures. The code therefore has
-one runtime read this snapshot cannot satisfy; whether to track that fallback
-template is an operator decision.
+differently. INCLUDED here, sha256
+06cada875e3a04665f9cf47deae9ef32e16ede2c6511205a4031c8b48140d01b, 17,672
+bytes, byte-identical to the live file. This is the V4.1 fallback the earlier
+snapshot left out; it is now covered.
 
 serve/web/: read by server.py:8454 (fonts), :8486 (flat css/js/svg), :8729
 (index.html, monitor.html), and webfiles.py:27-33 (locales, vendor/katex). NOT
@@ -76,17 +77,18 @@ server; it is present because the original copy list asked for it.
 Model and engine files (pack tokenizer/vocab/merges, BUILD.json) are outside
 the serve tree and are not part of this snapshot.
 
-RESTART COMPLETENESS: the snapshot is now restart-complete for the server's
-inference-time chat-template read, because chat_template.jinja is present. It
-is not fully restart-complete for every runtime read: the DeepSeek V4.1
-fallback under fixtures/ is excluded by instruction, and the browser web
-assets remain the curated subset listed above.
+RESTART COMPLETENESS: the snapshot is restart-complete for both runtime
+chat-template reads: the pack fallback chat_template.jinja and the DeepSeek
+V4.1 fallback fixtures/deepseek41/chat_template.jinja are present. It is not
+fully restart-complete for every runtime read: the browser web assets remain
+the curated subset listed above.
 
 Not copied on purpose: serve/server_parts/ (dead copy), serve/backup-*,
 __pycache__, .pytest_cache, tests and test helpers (including
-mcp_fake_server.py), .tldr, logs, sockets, chat_golden.json and fixtures/.
-tool_parser_golden.json is test-only but present because the original copy
-list asked for it.
+mcp_fake_server.py), .tldr, logs, sockets, chat_golden.json and the remaining
+fixtures/ entries; only fixtures/deepseek41/chat_template.jinja is kept,
+because the server reads it at runtime. tool_parser_golden.json is test-only
+but present because the original copy list asked for it.
 
 Per-file sha256 (path sha256):
 
@@ -99,6 +101,7 @@ cpu_affinity.py 51d4b777173824e7cfd715d3baf11424d37912094a4c4ae00cba64c4c12781c2
 ds_pictures.py 6ca33d871cdc39bb17daf6340df3c0f347523467956953960e3827b5f71f58a8
 dsml.py 27717ea9099dcdff1f61203d5104c9cab1a3e3b45962edcfa02d5586e723255d
 expert_heat.py a88146be9533806ec17848c179d1df53e3021c99e8e1917af8704814b306399c
+fixtures/deepseek41/chat_template.jinja 06cada875e3a04665f9cf47deae9ef32e16ede2c6511205a4031c8b48140d01b
 frontend.py 15ffd776ff22f077ba9c9c6df0e4b020654a17ad79c0df4dfb17916108ec8423
 hy4_dialect.py 51e9e2d27fef2bf7819127fd6a6f9fc6f3ebc8f48ec75e6522de4dfa8cca4263
 hy4_kind.py 1e36782f5590b633101f068d409388c09a97ed0f992cdc70dff93c29e94d1f71
