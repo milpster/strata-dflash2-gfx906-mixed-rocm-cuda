@@ -9,6 +9,16 @@ Clock rows are read from the plan (section 8.4) at run time; no second copy of t
 schedule is kept here.  The arm start, hard end, last-start and the 12 h budget are
 enforced before every item and as the per-request timeout cap.
 
+Guards added after Oracle review of 7862f05b42:
+  GAP 1: frozen Part A prompt file and per-item prompts, and the Part B vendor
+         hashes and per-item messages, are verified against FREEZE.json.
+  GAP 2: a real run refuses freeze_complete false unless --allow-incomplete-freeze.
+  GAP 3: every record carries provenance; the ledger is append-only; resume must
+         match engine, freeze, plan and window args; the out dir is flocked; a
+         trailing partial sample line is repaired only when its record exists.
+  GAP 4: --paired-set writes the intersection of both arms with drop reasons and
+         filtered Part B samples for grading.
+
 Reuse (file:line):
   strata_cli/bench_standard.py  Target/payload_of/stream_chat (150-182): the served
       streaming chat path, sampling 1.0/0.95/20, reasoning_effort xhigh, budget 0.
@@ -27,10 +37,12 @@ Usage:
   python run_quality_arm.py --arm incumbent --dry-run
   python run_quality_arm.py --selftest
   python run_quality_arm.py --fill-freeze
+  python run_quality_arm.py --paired-set
 """
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -78,6 +90,8 @@ REQUEST_TIMEOUT_S = 4500.0
 MIN_REQUEST_S = 60.0
 WINDOW_BUDGET_S = 12 * 3600
 SAMPLING = {"temperature": 1.0, "top_p": 0.95, "top_k": 20}
+DEFAULT_SEED = 20261210
+FREEZE_SEED_SOURCE = "Oracle recommended 20261210; no operator or plan value published"
 
 ARM_SPECS = {
     "incumbent": {
@@ -126,6 +140,10 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def canonical_json(obj) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
 def utc_iso(epoch: float | None = None) -> str:
     return datetime.fromtimestamp(epoch if epoch is not None else time.time(), timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%SZ")
@@ -142,9 +160,37 @@ def write_json(path: Path, obj: dict) -> None:
     os.replace(tmp, path)
 
 
+def append_jsonl(path: Path, row: dict) -> None:
+    """Append one ledger row and fsync before the writer moves on."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
 def section_8_3_text(plan: Path = PLAN) -> str:
     lines = plan.read_text(encoding="utf-8").splitlines()
     return "\n".join(lines[SECTION_8_3_LINES[0] - 1:SECTION_8_3_LINES[1]]) + "\n"
+
+
+def load_freeze(required: bool = False) -> dict | None:
+    if not FREEZE.exists():
+        if required:
+            raise SystemExit(f"FREEZE.json missing at {FREEZE}; run --fill-freeze")
+        return None
+    return json.loads(FREEZE.read_text(encoding="utf-8"))
+
+
+def freeze_values(freeze: dict | None) -> dict:
+    if not freeze:
+        return {}
+    return {e["name"]: e.get("value") for e in freeze.get("entries") or []}
+
+
+def resolve_artifact(value) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else WINDOW / path
 
 
 # --------------------------------------------------------------------------- plan clock
@@ -310,7 +356,8 @@ def load_part_b() -> list[dict]:
                                    starter_code=row.get("starter_code") or "")
         items.append({"part": "b", "index": index, "task_id": qid, "system": system,
                       "prompt": build(question), "official_row": item.get("official_row"),
-                      "frozen_position": item.get("frozen_position")})
+                      "frozen_position": item.get("frozen_position"),
+                      "her_tokens": item.get("her_tokens")})
     return items
 
 
@@ -321,6 +368,14 @@ def load_items(parts: str) -> dict[str, list[dict]]:
     if "b" in parts:
         items["b"] = load_part_b()
     return items
+
+
+def load_order() -> dict[str, list[str]]:
+    """The frozen order only; no prompt building (used by --paired-set)."""
+    a = [json.loads(line)["task_id"] for line in PART_A_FILE.read_text(encoding="utf-8").splitlines()
+         if line.strip()]
+    b = [item["question_id"] for item in json.loads(PART_B_ORDERED.read_text(encoding="utf-8"))["items"]]
+    return {"a": a, "b": b}
 
 
 def messages_of(item: dict) -> list[dict]:
@@ -335,6 +390,81 @@ def extract_completion(answer: str) -> str:
     """Section 8.3 extraction: first fenced block, else the whole answer."""
     m = FENCE.search(answer)
     return m.group(1) if m else answer
+
+
+# --------------------------------------------------------------------------- freeze guards (GAP 1)
+def verify_frozen_prompts(items: dict[str, list[dict]], freeze: dict | None, allow: bool) -> None:
+    """Refuse when a built prompt or a vendor file does not match the freeze."""
+    if freeze is None:
+        if not allow:
+            raise SystemExit("cannot verify prompts: FREEZE.json is missing")
+        print("[freeze] WARNING: no FREEZE.json; prompt and vendor verification skipped", flush=True)
+        return
+    values = freeze_values(freeze)
+    for part, entry_name in (("a", "part_a_prompt_texts"), ("b", "part_b_prompt_texts")):
+        if part not in items:
+            continue
+        entry = values.get(entry_name)
+        if not entry:
+            if allow:
+                print(f"[freeze] WARNING: {entry_name} is null; verification skipped", flush=True)
+                continue
+            raise SystemExit(f"freeze field {entry_name} is null; cannot verify Part {part.upper()} prompts")
+        path = resolve_artifact(entry["path"])
+        if not path.is_file():
+            raise SystemExit(f"frozen prompt artifact missing: {path}")
+        actual = sha256_file(path)
+        if actual != entry["sha256"]:
+            raise SystemExit(f"frozen prompt file sha mismatch: {path} {actual} != {entry['sha256']}")
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        if len(rows) != entry.get("count", len(rows)):
+            raise SystemExit(f"frozen prompt file {path} has {len(rows)} rows, freeze says {entry.get('count')}")
+        by_id = {(r.get("task_id") or r.get("question_id")): r for r in rows}
+        for item in items[part]:
+            tid = item["task_id"]
+            row = by_id.get(tid)
+            if row is None:
+                raise SystemExit(f"frozen prompt file {path} has no row for {tid}")
+            prompt_sha = sha256_text(item["prompt"])
+            if prompt_sha != row.get("prompt_sha256"):
+                raise SystemExit(f"Part {part.upper()} prompt mismatch for {tid}: built {prompt_sha} "
+                                 f"!= frozen {row.get('prompt_sha256')}")
+            if part == "b":
+                msg_sha = sha256_text(canonical_json(messages_of(item)))
+                if msg_sha != row.get("messages_sha256"):
+                    raise SystemExit(f"Part B messages mismatch for {tid}: built {msg_sha} "
+                                     f"!= frozen {row.get('messages_sha256')}")
+    lcb = values.get("livecodebench_revision") or {}
+    frozen_files = lcb.get("file_sha256") or {}
+    for rel, expected in frozen_files.items():
+        path = LCB_VENDOR / rel
+        if not path.is_file():
+            raise SystemExit(f"frozen LiveCodeBench file missing: {path}")
+        actual = sha256_file(path)
+        if actual != expected:
+            raise SystemExit(f"LiveCodeBench file mismatch {rel}: {actual} != frozen {expected}")
+
+
+def require_complete_freeze(freeze: dict | None, allow: bool, seed: int) -> None:
+    """GAP 2: a real run needs freeze_complete true, or an explicit override."""
+    if freeze is None:
+        if not allow:
+            raise SystemExit("FREEZE.json is missing; run --fill-freeze or pass --allow-incomplete-freeze")
+        print("[freeze] WARNING: no FREEZE.json; accepted under --allow-incomplete-freeze", flush=True)
+        return
+    values = freeze_values(freeze)
+    frozen_seed = values.get("request_seed")
+    if frozen_seed is not None and seed != frozen_seed:
+        raise SystemExit(f"seed {seed} != frozen request_seed {frozen_seed}; one constant seed is required")
+    if freeze.get("freeze_complete") is True:
+        return
+    if not allow:
+        raise SystemExit("FREEZE.json has freeze_complete false; sign the freeze or pass "
+                         "--allow-incomplete-freeze")
+    empty = [e["name"] for e in freeze.get("entries") or []
+             if e.get("value") in (None, "", [], {})]
+    print(f"[freeze] WARNING: freeze_complete is false; running with --allow-incomplete-freeze. "
+          f"Accepted null/empty fields: {', '.join(empty) if empty else '(none)'}", flush=True)
 
 
 # --------------------------------------------------------------------------- pins / server
@@ -396,25 +526,90 @@ def bench_client():
     if str(STRATA) not in sys.path:
         sys.path.insert(0, str(STRATA))
     from strata_cli.bench_standard import SAMPLING as MODULE_SAMPLING  # noqa: PLC0415
-    from strata_cli.bench_standard import TEMPLATE_KWARGS, Target, stream_chat  # noqa: PLC0415
+    from strata_cli.bench_standard import (TEMPLATE_KWARGS, Target, payload_of,  # noqa: PLC0415
+                                           stream_chat)
     got = {k: MODULE_SAMPLING.get(k) for k in SAMPLING}
     if got != SAMPLING or MODULE_SAMPLING.get("reasoning_effort") != REASONING_EFFORT:
         raise SystemExit(f"bench_standard sampling block changed: {MODULE_SAMPLING}")
-    return stream_chat, Target, dict(MODULE_SAMPLING), dict(TEMPLATE_KWARGS)
+    return stream_chat, Target, payload_of, dict(MODULE_SAMPLING), dict(TEMPLATE_KWARGS)
 
 
-# --------------------------------------------------------------------------- arm run
-def read_done(samples: Path) -> set[str]:
+# --------------------------------------------------------------------------- samples, ledger, records
+def safe_name(task_id: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", task_id)
+
+
+def record_path(out: Path, part: str, item: dict) -> Path:
+    return out / "records" / f"part-{part}" / f"{item['index']:03d}_{safe_name(item['task_id'])}.json"
+
+
+def record_for(out: Path, part: str, task_id: str, index: int | None = None) -> Path | None:
+    if index is not None:
+        path = record_path(out, part, {"index": index, "task_id": task_id})
+        return path if path.exists() else None
+    folder = out / "records" / f"part-{part}"
+    matches = sorted(folder.glob(f"*_{safe_name(task_id)}.json")) if folder.is_dir() else []
+    if len(matches) > 1:
+        raise SystemExit(f"more than one record matches {part}/{task_id}: {matches}")
+    return matches[0] if matches else None
+
+
+def load_samples(samples: Path, out: Path, part: str) -> list[dict]:
+    """Read sample rows; repair only an unterminated tail that has a record."""
     if not samples.exists():
-        return set()
-    done = set()
-    for line in samples.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            row = json.loads(line)
-            if set(row) != {"task_id", "completion"}:
-                raise SystemExit(f"existing sample row is not the frozen shape: {samples}")
-            done.add(row["task_id"])
-    return done
+        return []
+    data = samples.read_bytes()
+    if not data:
+        return []
+    chunks = data.split(b"\n")
+    tail = chunks.pop()
+    if tail:
+        text = tail.decode("utf-8", "replace")
+        try:
+            parsed = json.loads(tail)
+            valid = isinstance(parsed, dict) and set(parsed) == {"task_id", "completion"}
+        except ValueError:
+            parsed = None
+            valid = False
+        task_id = parsed.get("task_id") if valid else None
+        if task_id is None:
+            m = re.search(r'"task_id"\s*:\s*"([^"]+)"', text)
+            task_id = m.group(1) if m else None
+        record = record_for(out, part, task_id) if task_id else None
+        if record is None:
+            raise SystemExit(f"partial or corrupt tail in {samples} with no record for "
+                             f"task_id {task_id!r}; tail_sha256 {sha256_text(text)}; refusing to truncate")
+        if valid:
+            chunks.append(tail)
+            with samples.open("ab") as f:
+                f.write(b"\n")
+                f.flush()
+                os.fsync(f.fileno())
+            print(f"[repair] {samples}: terminated complete tail row {task_id}", flush=True)
+        else:
+            with samples.open("wb") as f:
+                f.write(b"\n".join(chunks) + (b"\n" if chunks else b""))
+                f.flush()
+                os.fsync(f.fileno())
+            print(f"[repair] {samples}: removed partial tail for {task_id}", flush=True)
+    rows = []
+    seen = set()
+    for chunk in chunks:
+        if not chunk.strip():
+            continue
+        try:
+            row = json.loads(chunk)
+        except ValueError as e:
+            raise SystemExit(f"corrupt sample line in {samples}: {e}")
+        if not isinstance(row, dict) or set(row) != {"task_id", "completion"}:
+            raise SystemExit(f"sample row in {samples} is not the frozen shape")
+        if row["task_id"] in seen:
+            raise SystemExit(f"duplicate sample task_id {row['task_id']} in {samples}")
+        seen.add(row["task_id"])
+        rows.append(row)
+    if len(rows) != len(seen):
+        raise SystemExit(f"sample rows != unique task_ids in {samples}")
+    return rows
 
 
 def append_sample(samples: Path, task_id: str, completion: str) -> None:
@@ -428,169 +623,430 @@ def append_sample(samples: Path, task_id: str, completion: str) -> None:
         os.fsync(f.fileno())
 
 
-def safe_name(task_id: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_.-]+", "_", task_id)
+def ledger_read(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    rows = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except ValueError as e:
+            raise SystemExit(f"ledger {path} line {number} is not JSON: {e}")
+    return rows
 
 
-def record_path(out: Path, part: str, item: dict) -> Path:
-    return out / "records" / f"part-{part}" / f"{item['index']:03d}_{safe_name(item['task_id'])}.json"
+def lock_out(out: Path):
+    """One writer per arm out dir (GAP 3)."""
+    out.mkdir(parents=True, exist_ok=True)
+    handle = (out / ".lock").open("a+")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise SystemExit(f"out dir {out} is locked by another run")
+    return handle
 
 
+# --------------------------------------------------------------------------- provenance (GAP 3)
+def request_spec(item: dict, seed: int) -> dict:
+    return {"id": item["task_id"], "messages": messages_of(item),
+            "max_output_tokens": MAX_OUTPUT_TOKENS, "seed": seed, "concurrency": 1}
+
+
+def expected_provenance(item: dict, seed: int, live: dict, schedule: dict, spec: dict,
+                        payload_of, freeze_sha: str) -> dict:
+    body = payload_of(request_spec(item, seed), None)
+    window_args = list((spec or {}).get("window_args") or [])
+    return {
+        "messages_sha256": sha256_text(canonical_json(messages_of(item))),
+        "request_sha256": sha256_text(canonical_json(body)),
+        "engine_sha256": (live or {}).get("verified_sha256", ""),
+        "freeze_file_sha256": freeze_sha,
+        "plan_sha256": schedule["plan_sha256"],
+        "window_args": window_args,
+        "window_args_sha256": sha256_text(canonical_json(window_args)),
+    }
+
+
+def verify_resume(out: Path, part: str, done: set[str], expected: dict[str, dict]) -> None:
+    for task_id in sorted(done):
+        record = record_for(out, part, task_id)
+        if record is None:
+            raise SystemExit(f"resume: sample {part}/{task_id} has no record; cannot prove provenance")
+        row = json.loads(record.read_text(encoding="utf-8"))
+        exp = expected[task_id]
+        for field in ("messages_sha256", "request_sha256", "engine_sha256",
+                      "freeze_file_sha256", "plan_sha256"):
+            if row.get(field) != exp[field]:
+                raise SystemExit(f"resume provenance mismatch {part}/{task_id} {field}: "
+                                 f"record {row.get(field)!r} != current {exp[field]!r}")
+        if list(row.get("window_args") or []) != exp["window_args"]:
+            raise SystemExit(f"resume provenance mismatch {part}/{task_id} window_args: "
+                             f"record {row.get('window_args')!r} != current {exp['window_args']!r}")
+
+
+def completed_ids(out: Path, items: dict[str, list[dict]]) -> tuple[list[dict], dict[str, set[str]]]:
+    """Ledger and samples must agree exactly; no unproven sample may be adopted."""
+    ledger = ledger_read(out / "ledger.jsonl")
+    from_ledger: dict[str, set[str]] = {}
+    for row in ledger:
+        if row.get("type") == "item":
+            from_ledger.setdefault(row["part"], set()).add(row["task_id"])
+    done = {}
+    for part in items:
+        rows = load_samples(out / f"samples-part-{part}.jsonl", out, part)
+        ids = {row["task_id"] for row in rows}
+        extra = ids - from_ledger.get(part, set())
+        missing = from_ledger.get(part, set()) - ids
+        if extra or missing:
+            raise SystemExit(f"inconsistent {part} samples and ledger: "
+                             f"samples without ledger rows {sorted(extra)[:5]}, "
+                             f"ledger rows without samples {sorted(missing)[:5]}")
+        done[part] = ids
+    return ledger, done
+
+
+# --------------------------------------------------------------------------- prefix expectation
+def prefix_expectation(schedule: dict, arm: str, items: dict[str, list[dict]]) -> dict:
+    span = schedule["arms"][arm]["hard_end_epoch"] - schedule["arms"][arm]["start_epoch"]
+    part_a_tokens = 106246.0
+    part_b = items.get("b") or []
+    part_b_tokens = sum((it.get("her_tokens") or 26265) for it in part_b)
+
+    def fits(rate: float) -> dict:
+        remaining = max(0.0, span - part_a_tokens / rate)
+        cumulative = 0
+        count = 0
+        for item in part_b:
+            cumulative += item.get("her_tokens") or 26265
+            if cumulative / rate <= remaining:
+                count += 1
+            else:
+                break
+        return {"rate_tok_s": rate, "part_a_seconds": round(part_a_tokens / rate, 1),
+                "part_b_prefix_items": count,
+                "part_b_prefix_tokens": cumulative if count else 0}
+
+    return {"part_a": {"items": 164, "tokens": int(part_a_tokens),
+                       "seconds_at_20_tok_s": round(part_a_tokens / 20.0, 1)},
+            "part_b": {"items": len(part_b), "tokens": part_b_tokens},
+            "arm_span_seconds": span,
+            "at_20_tok_s": fits(20.0),
+            "at_31_5_tok_s": fits(31.5),
+            "note": "Part B is a prefix of the frozen list in her order"}
+
+
+# --------------------------------------------------------------------------- arm run
 def run_arm(arm: str, items: dict[str, list[dict]], schedule: dict, *, base_url: str,
-            seed: int | None, out: Path, verify_pin_hashes: bool = True, no_wait: bool = False,
-            spec: dict | None = None, live: dict | None = None) -> dict:
+            seed: int, out: Path, spec: dict | None = None, live: dict | None = None,
+            no_wait: bool = False, verify_pin_hashes: bool = True,
+            freeze_sha: str | None = None) -> dict:
     """Send every not-yet-done item until the arm's last-start, hard end or budget."""
     out = out.resolve()
     if any(str(out).startswith(str(root)) for root in FORBIDDEN_OUT_ROOTS):
         raise SystemExit(f"refusing to write under a protected production/loop directory: {out}")
-    out.mkdir(parents=True, exist_ok=True)
-    arm_clock = schedule["arms"][arm]
-    started = time.time()
-    pin = verify_pin(spec) if verify_pin_hashes and spec else {}
-    engine = {"expected_sha256": (spec or {}).get("engine_sha", ""),
-              "verified_sha256": pin.get("engine_sha256", ""), "pid": None, "exe": None,
-              "helper_expected_sha256": (spec or {}).get("helper_sha256", ""),
-              "helper_verified_sha256": pin.get("helper_sha256", "")}
-    if live:
-        engine.update(live)
+    lock = lock_out(out)
+    try:
+        arm_clock = schedule["arms"][arm]
+        started = time.time()
+        pin = verify_pin(spec) if verify_pin_hashes and spec else {}
+        engine = {"expected_sha256": (spec or {}).get("engine_sha", ""),
+                  "verified_sha256": pin.get("engine_sha256", ""), "pid": None, "exe": None,
+                  "helper_expected_sha256": (spec or {}).get("helper_sha256", ""),
+                  "helper_verified_sha256": pin.get("helper_sha256", "")}
+        if live:
+            engine.update(live)
+        freeze_hash = freeze_sha if freeze_sha is not None else (
+            sha256_file(FREEZE) if FREEZE.exists() else "")
 
-    manifest = {
-        "schema": "strata-quality-arm/1",
-        "arm": arm,
-        "engine": engine,
-        "loop_args": (spec or {}).get("window_args", []),
-        "request": {"base_url": base_url, "sampling": SAMPLING, "reasoning_effort": REASONING_EFFORT,
-                    "reasoning_budget_tokens": REASONING_BUDGET_TOKENS,
-                    "max_output_tokens": MAX_OUTPUT_TOKENS, "timeout_s": REQUEST_TIMEOUT_S,
-                    "concurrency": 1, "stream": True, "seed": seed},
-        "clock": {"plan_path": schedule["plan_path"], "plan_sha256": schedule["plan_sha256"],
-                  "window_zero_utc": schedule["window_zero_utc"],
-                  "window_end_utc": schedule["window_end_utc"],
-                  **{k: arm_clock[k] for k in ("start_utc", "last_start_utc", "hard_end_utc")}},
-        "started_utc": utc_iso(started), "started_epoch": started,
-        "ended_utc": None, "elapsed_seconds": None,
-        "truncated": False, "truncated_reason": None,
-        "counts": {}, "tokens": {}, "samples": {}, "items": [], "not_run": [],
-    }
+        stream_chat = target_cls = payload_of = None
+        if items:
+            stream_chat, target_cls, payload_of, _sampling, _template = bench_client()
+        target = target_cls(base_url, None) if target_cls else None
 
-    if not no_wait and time.time() < arm_clock["start_epoch"]:
-        print(f"[wait] arm {arm} starts {arm_clock['start_utc']}; waiting", flush=True)
-        while time.time() < arm_clock["start_epoch"]:
-            left = arm_clock["start_epoch"] - time.time()
-            print(f"[wait] {left/60:.1f} min to start", flush=True)
-            time.sleep(min(30.0, max(1.0, left)))
+        ledger_path = out / "ledger.jsonl"
+        ledger, done = completed_ids(out, items)
+        expected = {
+            part: {item["task_id"]: expected_provenance(item, seed, engine, schedule, spec,
+                                                               payload_of, freeze_hash)
+                   for item in part_items}
+            for part, part_items in items.items()
+        }
+        for part in done:
+            verify_resume(out, part, done[part], expected[part])
 
-    if time.time() >= arm_clock["last_start_epoch"]:
-        manifest["truncated"] = True
-        manifest["truncated_reason"] = "started after the plan's last-start"
-        manifest["ended_utc"] = utc_iso()
-        manifest["elapsed_seconds"] = round(time.time() - started, 3)
-        write_json(out / "manifest.json", manifest)
-        print(f"[arm] {arm} TRUNCATED: {manifest['truncated_reason']}", flush=True)
+        run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + f"-{os.getpid()}"
+        run_start = {
+            "type": "run_start", "run_id": run_id, "arm": arm,
+            "started_utc": utc_iso(started), "started_epoch": started,
+            "engine": engine, "loop_args": (spec or {}).get("window_args") or [],
+            "request": {"base_url": base_url, "sampling": SAMPLING,
+                        "reasoning_effort": REASONING_EFFORT,
+                        "reasoning_budget_tokens": REASONING_BUDGET_TOKENS,
+                        "max_output_tokens": MAX_OUTPUT_TOKENS, "timeout_s": REQUEST_TIMEOUT_S,
+                        "concurrency": 1, "stream": True, "seed": seed},
+            "clock": {"plan_path": schedule["plan_path"], "plan_sha256": schedule["plan_sha256"],
+                      "window_zero_utc": schedule["window_zero_utc"],
+                      "window_end_utc": schedule["window_end_utc"],
+                      **{k: arm_clock[k] for k in ("start_utc", "last_start_utc", "hard_end_utc")}},
+            "prefix_expectation": prefix_expectation(schedule, arm, items),
+            "skipped_existing": {part: len(ids) for part, ids in done.items()},
+        }
+        append_jsonl(ledger_path, run_start)
+
+        stop_reason = None
+        if not no_wait and time.time() < arm_clock["start_epoch"]:
+            print(f"[wait] arm {arm} starts {arm_clock['start_utc']}; waiting", flush=True)
+            while time.time() < arm_clock["start_epoch"]:
+                left = arm_clock["start_epoch"] - time.time()
+                print(f"[wait] {left/60:.1f} min to start", flush=True)
+                time.sleep(min(30.0, max(1.0, left)))
+
+        if time.time() >= arm_clock["last_start_epoch"]:
+            stop_reason = "started after the plan's last-start"
+        else:
+            for part, part_items in items.items():
+                print(f"[arm] {arm} part {part}: {len(part_items)} items, "
+                      f"{len(done.get(part, set()))} already done", flush=True)
+                for item in part_items:
+                    if item["task_id"] in done.get(part, set()):
+                        continue
+                    now = time.time()
+                    if now >= arm_clock["last_start_epoch"]:
+                        stop_reason = "plan last-start reached (fewer than 30 minutes remain)"
+                        break
+                    if now >= arm_clock["hard_end_epoch"]:
+                        stop_reason = "arm hard end reached"
+                        break
+                    remaining = arm_clock["hard_end_epoch"] - now
+                    timeout = min(REQUEST_TIMEOUT_S, remaining)
+                    if timeout < MIN_REQUEST_S:
+                        stop_reason = f"hard end leaves only {timeout:.0f}s"
+                        break
+                    item_started = time.time()
+                    spec_req = request_spec(item, seed)
+                    print(f"[item] {arm} {part} {item['index']:3d} {item['task_id']} "
+                          f"timeout {timeout:.0f}s", flush=True)
+                    raw = stream_chat(target, spec_req, None, timeout_s=timeout)
+                    seconds = round(time.time() - item_started, 3)
+                    answer = "".join(raw.get("content") or [])
+                    reasoning = "".join(raw.get("reasoning") or [])
+                    usage = raw.get("usage") or {}
+                    completion = extract_completion(answer)
+                    prov = expected[part][item["task_id"]]
+                    record = {
+                        "arm": arm, "part": part, "task_id": item["task_id"], "index": item["index"],
+                        "started_utc": utc_iso(item_started), "seconds": seconds,
+                        "http_status": raw.get("http_status"), "finish_reason": raw.get("finish_reason"),
+                        "error": raw.get("error"), "timed_out": bool(raw.get("timed_out")),
+                        "usage": usage,
+                        "completion_tokens": usage.get("completion_tokens"),
+                        "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get(
+                            "reasoning_tokens"),
+                        "prompt_tokens": usage.get("prompt_tokens"),
+                        "answer_chars": len(answer), "reasoning_chars": len(reasoning),
+                        "answer_sha256": sha256_text(answer),
+                        "completion_sha256": sha256_text(completion),
+                        "completion": completion, "answer": answer,
+                        **prov,
+                    }
+                    path = record_path(out, part, item)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    write_json(path, record)
+                    if raw.get("error") or not raw.get("done"):
+                        append_jsonl(ledger_path, {
+                            "type": "item_failed", "run_id": run_id, "part": part,
+                            "task_id": item["task_id"], "index": item["index"],
+                            "seconds": seconds, "timed_out": bool(raw.get("timed_out")),
+                            "error": raw.get("error"),
+                            "request_sha256": prov["request_sha256"],
+                            "messages_sha256": prov["messages_sha256"]})
+                        stop_reason = f"request failed: {raw.get('error')}"
+                        write_json(out / "runs" / f"{run_id}.json",
+                                   snapshot_run(out, run_id, arm, items, schedule, run_start))
+                        print(f"[item] {arm} {part} {item['task_id']} FAILED: {raw.get('error')}",
+                              flush=True)
+                        break
+                    append_sample(out / f"samples-part-{part}.jsonl", item["task_id"], completion)
+                    done.setdefault(part, set()).add(item["task_id"])
+                    append_jsonl(ledger_path, {
+                        "type": "item", "run_id": run_id, "part": part,
+                        "task_id": item["task_id"], "index": item["index"],
+                        "seconds": seconds,
+                        "completion_tokens": usage.get("completion_tokens"),
+                        "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get(
+                            "reasoning_tokens"),
+                        "request_sha256": prov["request_sha256"],
+                        "messages_sha256": prov["messages_sha256"]})
+                    write_json(out / "runs" / f"{run_id}.json",
+                               snapshot_run(out, run_id, arm, items, schedule, run_start))
+                    derive_manifest(out, arm, items, schedule)
+                    print(f"[item] {arm} {part} {item['task_id']} {seconds:.1f}s "
+                          f"{usage.get('completion_tokens')} tok", flush=True)
+                if stop_reason:
+                    break
+
+        ended = time.time()
+        append_jsonl(ledger_path, {
+            "type": "run_end", "run_id": run_id, "ended_utc": utc_iso(ended),
+            "ended_epoch": ended, "elapsed_seconds": round(ended - started, 3),
+            "truncated": bool(stop_reason), "reason": stop_reason})
+        manifest = derive_manifest(out, arm, items, schedule)
+        write_json(out / "runs" / f"{run_id}.json",
+                   snapshot_run(out, run_id, arm, items, schedule, run_start))
+        print(f"[arm] {arm} done: truncated={manifest['truncated']} "
+              f"reason={manifest.get('truncated_reason')} "
+              f"elapsed={manifest.get('elapsed_seconds')}s", flush=True)
         return manifest
+    finally:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+        finally:
+            lock.close()
 
-    stream_chat = target_cls = None
-    if items:
-        stream_chat, target_cls, _module_sampling, _template = bench_client()
-    target = target_cls(base_url, None) if target_cls else None
 
-    stop_reason = None
+def snapshot_run(out: Path, run_id: str, arm: str, items: dict[str, list[dict]],
+                 schedule: dict, run_start: dict) -> dict:
+    ledger = [row for row in ledger_read(out / "ledger.jsonl")
+              if row.get("run_id") == run_id]
+    item_rows = [row for row in ledger if row.get("type") in ("item", "item_failed")]
+    end = next((row for row in ledger if row.get("type") == "run_end"), None)
+    return {"schema": "strata-quality-arm-run/1", "run_id": run_id, "arm": arm,
+            "plan_sha256": schedule["plan_sha256"], "run_start": run_start,
+            "run_end": end, "items": item_rows}
+
+
+def derive_manifest(out: Path, arm: str, items: dict[str, list[dict]], schedule: dict) -> dict:
+    """Derived view; the first start and every run stay in the append-only ledger."""
+    ledger = ledger_read(out / "ledger.jsonl")
+    starts = [row for row in ledger if row.get("type") == "run_start"]
+    ends = [row for row in ledger if row.get("type") == "run_end"]
+    if not starts:
+        raise SystemExit("ledger has no run_start")
+    first = min(starts, key=lambda row: row["started_epoch"])
+    last_start = max(starts, key=lambda row: row["started_epoch"])
+    end_by_run = {row["run_id"]: row for row in ends}
+    done: dict[str, set[str]] = {}
+    tokens: dict[str, int] = {}
+    item_rows = []
+    for row in ledger:
+        if row.get("type") in ("item", "item_failed"):
+            item_rows.append(row)
+        if row.get("type") == "item":
+            done.setdefault(row["part"], set()).add(row["task_id"])
+            tokens[f"part_{row['part']}_total"] = tokens.get(f"part_{row['part']}_total", 0) + (
+                row.get("completion_tokens") or 0)
+    counts = {}
+    samples = {}
     for part, part_items in items.items():
-        samples = out / f"samples-part-{part}.jsonl"
-        done = read_done(samples)
-        part_manifest = manifest["counts"].setdefault(
-            f"part_{part}", {"total": len(part_items), "completed": 0, "skipped_existing": 0, "not_run": 0})
-        part_manifest["skipped_existing"] = sum(1 for it in part_items if it["task_id"] in done)
-        for it in part_items:
-            if it["task_id"] in done and record_path(out, part, it).exists():
-                rec = json.loads(record_path(out, part, it).read_text(encoding="utf-8"))
-                manifest["tokens"][f"part_{part}_total"] = manifest["tokens"].get(
-                    f"part_{part}_total", 0) + (rec.get("completion_tokens") or 0)
-        print(f"[arm] {arm} part {part}: {len(part_items)} items, {part_manifest['skipped_existing']} already done",
-              flush=True)
-        for item in part_items:
-            if item["task_id"] in done:
-                continue
-            now = time.time()
-            if now >= arm_clock["last_start_epoch"]:
-                stop_reason = "plan last-start reached (fewer than 30 minutes remain)"
-                break
-            if now >= arm_clock["hard_end_epoch"]:
-                stop_reason = "arm hard end reached"
-                break
-            remaining = arm_clock["hard_end_epoch"] - now
-            timeout = min(REQUEST_TIMEOUT_S, remaining)
-            if timeout < MIN_REQUEST_S:
-                stop_reason = f"hard end leaves only {timeout:.0f}s"
-                break
-            item_started = time.time()
-            spec_req = {"id": item["task_id"], "messages": messages_of(item),
-                        "max_output_tokens": MAX_OUTPUT_TOKENS, "seed": seed, "concurrency": 1}
-            print(f"[item] {arm} {part} {item['index']:3d} {item['task_id']} timeout {timeout:.0f}s", flush=True)
-            raw = stream_chat(target, spec_req, None, timeout_s=timeout)
-            seconds = round(time.time() - item_started, 3)
-            answer = "".join(raw.get("content") or [])
-            reasoning = "".join(raw.get("reasoning") or [])
-            usage = raw.get("usage") or {}
-            completion = extract_completion(answer)
-            record = {
-                "arm": arm, "part": part, "task_id": item["task_id"], "index": item["index"],
-                "started_utc": utc_iso(item_started), "seconds": seconds,
-                "http_status": raw.get("http_status"), "finish_reason": raw.get("finish_reason"),
-                "error": raw.get("error"), "timed_out": bool(raw.get("timed_out")),
-                "usage": usage,
-                "completion_tokens": usage.get("completion_tokens"),
-                "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
-                "prompt_tokens": usage.get("prompt_tokens"),
-                "answer_chars": len(answer), "reasoning_chars": len(reasoning),
-                "answer_sha256": sha256_text(answer), "completion_sha256": sha256_text(completion),
-                "completion": completion, "answer": answer,
-            }
-            out_path = record_path(out, part, item)
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            write_json(out_path, record)
-            manifest["items"].append({k: record[k] for k in
-                                      ("part", "task_id", "index", "seconds", "completion_tokens",
-                                       "reasoning_tokens", "finish_reason", "error", "timed_out")})
-            if raw.get("error") or not raw.get("done"):
-                manifest["not_run"].append({"part": part, "task_id": item["task_id"],
-                                            "error": raw.get("error")})
-                stop_reason = f"request failed: {raw.get('error')}"
-                write_json(out / "manifest.json", manifest)
-                print(f"[item] {arm} {part} {item['task_id']} FAILED: {raw.get('error')}", flush=True)
-                break
-            append_sample(samples, item["task_id"], completion)
-            done.add(item["task_id"])
-            part_manifest["completed"] += 1
-            manifest["tokens"][f"part_{part}_total"] = manifest["tokens"].get(f"part_{part}_total", 0) + (
-                usage.get("completion_tokens") or 0)
-            manifest["samples"][f"part_{part}"] = {"path": str(samples), "rows": len(done)}
-            write_json(out / "manifest.json", manifest)
-            print(f"[item] {arm} {part} {item['task_id']} {seconds:.1f}s "
-                  f"{usage.get('completion_tokens')} tok", flush=True)
-        if stop_reason:
-            break
-
-    for part, part_items in items.items():
-        samples = out / f"samples-part-{part}.jsonl"
-        done = read_done(samples)
-        entry = manifest["counts"].setdefault(
-            f"part_{part}", {"total": len(part_items), "completed": 0, "skipped_existing": 0, "not_run": 0})
-        entry["completed"] = len(done)
-        entry["not_run"] = len(part_items) - len(done)
-        manifest["samples"][f"part_{part}"] = {"path": str(samples), "rows": len(done),
-                                               "sha256": sha256_file(samples) if samples.exists() else None}
-    if stop_reason:
-        manifest["truncated"] = True
-        manifest["truncated_reason"] = stop_reason
-    manifest["ended_utc"] = utc_iso()
-    manifest["ended_epoch"] = time.time()
-    manifest["elapsed_seconds"] = round(manifest["ended_epoch"] - started, 3)
-    manifest["tokens"]["all_total"] = sum(v for k, v in manifest["tokens"].items() if k.endswith("_total"))
+        path = out / f"samples-part-{part}.jsonl"
+        completed = done.get(part, set())
+        counts[f"part_{part}"] = {
+            "total": len(part_items), "completed": len(completed),
+            "skipped_existing": (last_start.get("skipped_existing") or {}).get(part, 0),
+            "not_run": len(part_items) - len(completed)}
+        samples[f"part_{part}"] = {"path": str(path), "rows": len(completed),
+                                   "sha256": sha256_file(path) if path.exists() else None}
+    tokens["all_total"] = sum(v for k, v in tokens.items() if k.endswith("_total"))
+    runs = []
+    for start in sorted(starts, key=lambda row: row["started_epoch"]):
+        end = end_by_run.get(start["run_id"]) or {}
+        run_items = [row for row in item_rows if row.get("run_id") == start["run_id"]]
+        runs.append({"run_id": start["run_id"], "started_utc": start["started_utc"],
+                     "ended_utc": end.get("ended_utc"),
+                     "elapsed_seconds": end.get("elapsed_seconds"),
+                     "truncated": end.get("truncated"), "reason": end.get("reason"),
+                     "items": len(run_items),
+                     "tokens": sum((row.get("completion_tokens") or 0) for row in run_items
+                                   if row.get("type") == "item")})
+    last_end = ends[-1] if ends else {}
+    manifest = {
+        "schema": "strata-quality-arm/1", "arm": arm,
+        "engine": last_start.get("engine"), "loop_args": last_start.get("loop_args"),
+        "request": last_start.get("request"), "clock": last_start.get("clock"),
+        "prefix_expectation": last_start.get("prefix_expectation"),
+        "first_started_utc": first["started_utc"], "first_started_epoch": first["started_epoch"],
+        "last_started_utc": last_start["started_utc"],
+        "ended_utc": last_end.get("ended_utc"),
+        "elapsed_seconds": round(sum((run["elapsed_seconds"] or 0) for run in runs), 3),
+        "truncated": bool(last_end.get("truncated")),
+        "truncated_reason": last_end.get("reason"),
+        "counts": counts, "tokens": tokens, "samples": samples,
+        "items": item_rows,
+        "not_run": [row for row in item_rows if row.get("type") == "item_failed"],
+        "runs": runs,
+        "ledger": str(out / "ledger.jsonl"),
+    }
     write_json(out / "manifest.json", manifest)
-    print(f"[arm] {arm} done: truncated={manifest['truncated']} "
-          f"reason={manifest['truncated_reason']} elapsed={manifest['elapsed_seconds']:.0f}s", flush=True)
     return manifest
+
+
+# --------------------------------------------------------------------------- paired set (GAP 4)
+def drop_reason(out: Path, part: str, task_id: str) -> str:
+    record = record_for(out, part, task_id)
+    if record is None:
+        return "not run (clock, budget, or freeze refusal)"
+    row = json.loads(record.read_text(encoding="utf-8"))
+    if row.get("error"):
+        err = row["error"]
+        return f"failed: {err.get('kind')}: {str(err.get('message'))[:120]}"
+    if row.get("timed_out"):
+        return "timed out"
+    return "record without sample row (interrupted before append)"
+
+
+def write_paired_set(incumbent_out: Path, candidate_out: Path, dest: Path,
+                     order_by_part: dict[str, list[str]]) -> dict:
+    arms = {"incumbent": incumbent_out, "candidate": candidate_out}
+    data = {arm: {part: load_samples(out / f"samples-part-{part}.jsonl", out, part)
+                  for part in order_by_part}
+            for arm, out in arms.items()}
+    ids = {arm: {part: {row["task_id"] for row in rows} for part, rows in parts.items()}
+           for arm, parts in data.items()}
+    for arm, parts in ids.items():
+        for part, got in parts.items():
+            unknown = got - set(order_by_part[part])
+            if unknown:
+                raise SystemExit(f"{arm} {part} has sample ids outside the frozen order: "
+                                 f"{sorted(unknown)[:5]}")
+    artifact = {"schema": "strata-quality-paired-set/1",
+                "generated_utc": utc_iso(),
+                "incumbent": str(incumbent_out), "candidate": str(candidate_out),
+                "grading": {"note": "grade only these paired sample files, never the full arm samples",
+                            "files": {}}}
+    filtered_dir = dest.parent / "paired"
+    filtered_dir.mkdir(parents=True, exist_ok=True)
+    for part, order in order_by_part.items():
+        paired = [tid for tid in order
+                  if tid in ids["incumbent"][part] and tid in ids["candidate"][part]]
+        drops = {}
+        for arm, out in arms.items():
+            drops[arm] = [{"task_id": tid, "reason": drop_reason(out, part, tid)}
+                          for tid in order if tid not in ids[arm][part]]
+        artifact[f"part_{part}"] = {
+            "paired": paired, "count": len(paired),
+            "incumbent_completed": len(ids["incumbent"][part]),
+            "candidate_completed": len(ids["candidate"][part]),
+            "drops": drops}
+        for arm, out in arms.items():
+            rows = {row["task_id"]: row for row in data[arm][part]}
+            path = filtered_dir / f"{arm}-samples-part-{part}.jsonl"
+            with path.open("w", encoding="utf-8") as f:
+                for tid in paired:
+                    f.write(json.dumps(rows[tid], ensure_ascii=False) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            artifact["grading"]["files"][f"part_{part}_{arm}"] = str(path)
+        if part == "a" and len(paired) != len(order):
+            artifact["part_a"]["warning"] = ("Part A grader needs all 164 task_ids; the paired set is "
+                                             "incomplete, so Part A is not gradable as paired")
+    write_json(dest, artifact)
+    summary = ", ".join(f"part_{part} {artifact[f'part_{part}']['count']}/{len(order)}"
+                        for part, order in order_by_part.items())
+    print(f"[paired] {dest}: {summary}", flush=True)
+    return artifact
 
 
 # --------------------------------------------------------------------------- boot / restore reuse
@@ -616,13 +1072,12 @@ def projected_cost() -> dict:
     # Plan 8.4 measured: median 31.5 tok/s, min 14.9; HE+ one-pass 106,246 tokens.
     # Adapter author's mean 26,265 tokens per LiveCodeBench problem.
     part_a_tokens = 106246 / 164
-    part_b_tokens = 26265
     floor = 20.0
     return {"part_a_tokens_per_item": round(part_a_tokens, 1),
-            "part_b_tokens_per_item": part_b_tokens,
+            "part_b_tokens_per_item": 26265,
             "assumed_tok_s": floor,
             "part_a_seconds_per_item": round(part_a_tokens / floor, 1),
-            "part_b_seconds_per_item": round(part_b_tokens / floor, 1),
+            "part_b_seconds_per_item": round(26265 / floor, 1),
             "part_a_total_seconds": round(106246 / floor, 1),
             "source": "plan 8.4 measured 31.5 tok/s median / 14.9 minimum; 20 tok/s floor assumed"}
 
@@ -631,9 +1086,13 @@ def dry_run(args) -> int:
     t0 = parse_window_start(args.window_start)
     schedule = build_schedule(t0, Path(args.plan))
     items = load_items(args.parts)
+    freeze = load_freeze(required=False)
+    verify_frozen_prompts(items, freeze, allow=True)
     spec = resolve_arm_spec(args)
     pin = verify_pin(spec)
+    prefix = prefix_expectation(schedule, args.arm, items)
     print("QUALITY ARM DRY RUN", flush=True)
+    print(f"seed {args.seed} (one constant for every item and both arms)", flush=True)
     print(f"plan {args.plan} sha256 {schedule['plan_sha256']}", flush=True)
     print(f"section 8.3 sha256 {schedule['section_8_3_sha256_recomputed']} (matches freeze)", flush=True)
     print(f"window zero {schedule['window_zero_utc']}  end {schedule['window_end_utc']}", flush=True)
@@ -646,12 +1105,16 @@ def dry_run(args) -> int:
     for part, part_items in items.items():
         print(f"part {part}: {len(part_items)} items; first {part_items[0]['task_id']} "
               f"prompt_sha {sha256_text(part_items[0]['prompt'])[:16]}", flush=True)
-    cost = projected_cost()
-    print(f"cost assumption: {cost}", flush=True)
+    print(f"cost assumption: {projected_cost()}", flush=True)
+    print(f"[prefix] part A: {prefix['part_a']['items']}/164 items, {prefix['part_a']['tokens']} tokens, "
+          f"{prefix['part_a']['seconds_at_20_tok_s']/60:.1f} min at 20 tok/s", flush=True)
+    print(f"[prefix] part B: {prefix['part_b']['items']} items, {prefix['part_b']['tokens']} tokens in "
+          f"frozen order; prefix inside the arm span: "
+          f"{prefix['at_20_tok_s']['part_b_prefix_items']} at 20 tok/s, "
+          f"{prefix['at_31_5_tok_s']['part_b_prefix_items']} at 31.5 tok/s", flush=True)
     d = schedule["arms"][args.arm]
     span = d["hard_end_epoch"] - d["start_epoch"]
-    print(f"arm span {span/3600:.2f} h; part A at floor {cost['part_a_total_seconds']/60:.1f} min; "
-          f"remaining {max(0, span - cost['part_a_total_seconds'])/3600:.2f} h", flush=True)
+    print(f"arm span {span/3600:.2f} h", flush=True)
     status, body = http_health(args.base_url)
     print(f"/health {status} {body[:80]!r}" if status else f"/health down: {body}", flush=True)
     out = Path(args.out) if args.out else WINDOW / "arms" / args.arm
@@ -724,20 +1187,30 @@ def selftest() -> int:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
-    try:
+
+    def clock(offset_start: float = -60, last_start: float = 3600, hard_end: float = 7200) -> dict:
         now = time.time()
-        schedule = {"plan_path": "selftest", "plan_sha256": "selftest",
-                    "window_zero_utc": "selftest", "window_end_utc": "selftest",
-                    "arms": {"incumbent": {"start_epoch": now - 60, "start_utc": utc_iso(now - 60),
-                                           "last_start_epoch": now + 3600, "last_start_utc": utc_iso(now + 3600),
-                                           "hard_end_epoch": now + 7200, "hard_end_utc": utc_iso(now + 7200)}}}
-        items = {"a": [
-            {"part": "a", "index": 0, "task_id": "Fake/0", "system": None, "prompt": "p0"},
-            {"part": "a", "index": 1, "task_id": "Fake/1", "system": None, "prompt": "p1"},
-        ]}
+        arm = {"start_epoch": now + offset_start, "start_utc": utc_iso(now + offset_start),
+               "last_start_epoch": now + last_start, "last_start_utc": utc_iso(now + last_start),
+               "hard_end_epoch": now + hard_end, "hard_end_utc": utc_iso(now + hard_end)}
+        return {"plan_path": "selftest", "plan_sha256": "selftest",
+                "window_zero_utc": "selftest", "window_end_utc": "selftest",
+                "arms": {"incumbent": dict(arm), "candidate": dict(arm)}}
+
+    def fake_spec(window_args=None, pin="fake") -> dict:
+        return {"pin": Path(pin), "engine_sha": "", "helper_sha": "",
+                "window_args": list(window_args or [])}
+
+    live = {"verified_sha256": "fake-engine", "pid": 1, "exe": "fake"}
+    items = {"a": [
+        {"part": "a", "index": 0, "task_id": "Fake/0", "system": None, "prompt": "p0"},
+        {"part": "a", "index": 1, "task_id": "Fake/1", "system": None, "prompt": "p1"},
+    ]}
+    try:
         out = root / "arm"
-        manifest = run_arm("incumbent", items, schedule, base_url=base, seed=7, out=out,
-                           verify_pin_hashes=False, spec=None)
+        manifest = run_arm("incumbent", items, clock(), base_url=base, seed=7, out=out,
+                           spec=fake_spec(), live=live, verify_pin_hashes=False,
+                           freeze_sha="selftest")
         samples = out / "samples-part-a.jsonl"
         rows = [json.loads(l) for l in samples.read_text(encoding="utf-8").splitlines() if l.strip()]
         check(len(rows) == 2, "two sample rows written", str(rows))
@@ -746,33 +1219,79 @@ def selftest() -> int:
         check(manifest["counts"]["part_a"]["completed"] == 2, "manifest counts two completed")
         check(manifest["tokens"]["all_total"] == 14, "completion tokens recorded", str(manifest["tokens"]))
 
-        manifest2 = run_arm("incumbent", items, schedule, base_url=base, seed=7, out=out,
-                            verify_pin_hashes=False, spec=None)
+        record = json.loads(record_for(out, "a", "Fake/0").read_text(encoding="utf-8"))
+        check(all(record.get(k) for k in ("request_sha256", "messages_sha256", "engine_sha256",
+                                          "freeze_file_sha256", "plan_sha256")) and
+              record.get("window_args") == [], "record carries provenance")
+
+        manifest2 = run_arm("incumbent", items, clock(), base_url=base, seed=7, out=out,
+                            spec=fake_spec(), live=live, verify_pin_hashes=False,
+                            freeze_sha="selftest")
         rows2 = [json.loads(l) for l in samples.read_text(encoding="utf-8").splitlines() if l.strip()]
         check(len(rows2) == 2, "restart appended nothing", f"rows={len(rows2)}")
         check(manifest2["counts"]["part_a"]["skipped_existing"] == 2, "restart skipped both items")
+        check(manifest2["first_started_utc"] == manifest["first_started_utc"] and
+              len(manifest2["runs"]) == 2, "ledger preserves first start and both runs")
 
-        late = {"plan_path": "selftest", "plan_sha256": "selftest",
-                "window_zero_utc": "selftest", "window_end_utc": "selftest",
-                "arms": {"incumbent": {"start_epoch": now - 60, "start_utc": utc_iso(now - 60),
-                                       "last_start_epoch": now - 1, "last_start_utc": utc_iso(now - 1),
-                                       "hard_end_epoch": now + 600, "hard_end_utc": utc_iso(now + 600)}}}
+        try:
+            run_arm("incumbent", items, clock(), base_url=base, seed=7, out=out,
+                    spec=fake_spec(["--loop-passes", "3"]), live=live, verify_pin_hashes=False,
+                    freeze_sha="selftest")
+            mismatch_refused = False
+        except SystemExit as e:
+            mismatch_refused = "window_args" in str(e)
+        check(mismatch_refused, "resume refuses changed window args")
+
+        late = clock(last_start=-1, hard_end=600)
         out3 = root / "late"
         manifest3 = run_arm("incumbent", items, late, base_url=base, seed=7, out=out3,
-                            verify_pin_hashes=False, spec=None)
+                            spec=fake_spec(), live=live, verify_pin_hashes=False, freeze_sha="selftest")
         check(manifest3["truncated"] is True, "deadline cutoff marks the arm truncated")
         check(not (out3 / "samples-part-a.jsonl").exists(), "deadline cutoff writes no sample row")
 
+        dup = root / "dup"
+        run_arm("incumbent", items, clock(), base_url=base, seed=7, out=dup,
+                spec=fake_spec(), live=live, verify_pin_hashes=False, freeze_sha="selftest")
+        with (dup / "samples-part-a.jsonl").open("a", encoding="utf-8") as f:
+            f.write((dup / "samples-part-a.jsonl").read_text(encoding="utf-8").splitlines()[0] + "\n")
+        try:
+            load_samples(dup / "samples-part-a.jsonl", dup, "a")
+            duplicate_refused = False
+        except SystemExit as e:
+            duplicate_refused = "duplicate" in str(e)
+        check(duplicate_refused, "duplicate sample rows refused")
+
+        repair = root / "repair"
+        run_arm("incumbent", items, clock(), base_url=base, seed=7, out=repair,
+                spec=fake_spec(), live=live, verify_pin_hashes=False, freeze_sha="selftest")
+        with (repair / "samples-part-a.jsonl").open("ab") as f:
+            f.write(b'{"task_id": "Fake/0", "completion": "x"')
+        repaired = load_samples(repair / "samples-part-a.jsonl", repair, "a")
+        check(len(repaired) == 2 and (repair / "samples-part-a.jsonl").read_bytes().endswith(b"\n"),
+              "partial tail repaired only with record")
+
+        ghost = root / "ghost"
+        ghost.mkdir()
+        (ghost / "samples-part-a.jsonl").write_bytes(b'{"task_id": "Ghost/9", "completion": "x"')
+        try:
+            load_samples(ghost / "samples-part-a.jsonl", ghost, "a")
+            ghost_refused = False
+        except SystemExit as e:
+            ghost_refused = "no record" in str(e)
+        check(ghost_refused, "partial tail without record refused")
+
         FakeServer.delay = 2.0
         out4 = root / "timeout"
-        timeout_items = {"a": [{"part": "a", "index": 0, "task_id": "Fake/slow", "system": None, "prompt": "slow"}]}
+        timeout_items = {"a": [{"part": "a", "index": 0, "task_id": "Fake/slow",
+                                "system": None, "prompt": "slow"}]}
         orig_timeout = globals()["REQUEST_TIMEOUT_S"]
         orig_min = globals()["MIN_REQUEST_S"]
         globals()["REQUEST_TIMEOUT_S"] = 0.5
         globals()["MIN_REQUEST_S"] = 0.0
         try:
-            manifest4 = run_arm("incumbent", timeout_items, schedule, base_url=base, seed=7, out=out4,
-                                verify_pin_hashes=False, spec=None)
+            manifest4 = run_arm("incumbent", timeout_items, clock(), base_url=base, seed=7, out=out4,
+                                spec=fake_spec(), live=live, verify_pin_hashes=False,
+                                freeze_sha="selftest")
         finally:
             globals()["REQUEST_TIMEOUT_S"] = orig_timeout
             globals()["MIN_REQUEST_S"] = orig_min
@@ -780,6 +1299,80 @@ def selftest() -> int:
         check(manifest4["truncated"] is True and manifest4["items"][0]["timed_out"] is True,
               "open stream cut at the deadline", str(manifest4.get("truncated_reason")))
         check(not (out4 / "samples-part-a.jsonl").exists(), "timed-out item leaves no sample row")
+
+        # GAP 1: frozen prompt and vendor hash refusals
+        gap1 = root / "gap1"
+        gap1.mkdir()
+        prompt_path = gap1 / "prompts.jsonl"
+        prompt_path.write_text(json.dumps({"task_id": "X/0", "prompt": "hello",
+                                           "prompt_sha256": sha256_text("hello")}) + "\n",
+                               encoding="utf-8")
+        gap1_items = {"a": [{"part": "a", "index": 0, "task_id": "X/0",
+                             "system": None, "prompt": "hello"}]}
+        gap1_freeze = {"freeze_complete": True, "entries": [
+            {"name": "part_a_prompt_texts", "value": {"path": str(prompt_path),
+             "sha256": sha256_file(prompt_path), "count": 1}},
+            {"name": "livecodebench_revision", "value": {"file_sha256": {}}}]}
+        verify_frozen_prompts(gap1_items, gap1_freeze, allow=False)
+        gap1_items["a"][0]["prompt"] = "HELLO"
+        try:
+            verify_frozen_prompts(gap1_items, gap1_freeze, allow=False)
+            prompt_refused = False
+        except SystemExit as e:
+            prompt_refused = "prompt mismatch" in str(e)
+        check(prompt_refused, "frozen prompt mismatch refused")
+
+        bad_freeze = json.loads(json.dumps(gap1_freeze))
+        bad_freeze["entries"][0]["value"]["sha256"] = "0" * 64
+        try:
+            verify_frozen_prompts({"a": [{"part": "a", "index": 0, "task_id": "X/0",
+                                          "system": None, "prompt": "hello"}]}, bad_freeze, allow=False)
+            file_refused = False
+        except SystemExit as e:
+            file_refused = "frozen prompt file sha mismatch" in str(e)
+        check(file_refused, "frozen prompt file sha mismatch refused")
+
+        vendor_freeze = json.loads(json.dumps(gap1_freeze))
+        vendor_freeze["entries"][1]["value"]["file_sha256"] = {"missing.py": "0" * 64}
+        try:
+            verify_frozen_prompts({"a": [{"part": "a", "index": 0, "task_id": "X/0",
+                                          "system": None, "prompt": "hello"}]}, vendor_freeze, allow=False)
+            vendor_refused = False
+        except SystemExit as e:
+            vendor_refused = "LiveCodeBench file missing" in str(e)
+        check(vendor_refused, "vendor file mismatch refused")
+
+        # GAP 2: freeze gate
+        incomplete = {"freeze_complete": False, "entries": [{"name": "window_times", "value": None}]}
+        try:
+            require_complete_freeze(incomplete, False, DEFAULT_SEED)
+            freeze_refused = False
+        except SystemExit as e:
+            freeze_refused = "freeze_complete false" in str(e)
+        check(freeze_refused, "incomplete freeze refused")
+        require_complete_freeze(incomplete, True, DEFAULT_SEED)
+        check(True, "incomplete freeze accepted only with the override")
+        seeded = {"freeze_complete": True, "entries": [{"name": "request_seed", "value": 1}]}
+        try:
+            require_complete_freeze(seeded, True, 2)
+            seed_refused = False
+        except SystemExit as e:
+            seed_refused = "request_seed" in str(e)
+        check(seed_refused, "seed mismatch refused")
+
+        pair_a = root / "pair-a"
+        pair_b = root / "pair-b"
+        run_arm("incumbent", items, clock(), base_url=base, seed=7, out=pair_a,
+                spec=fake_spec(), live=live, verify_pin_hashes=False, freeze_sha="selftest")
+        run_arm("candidate", {"a": items["a"][:1]}, clock(), base_url=base, seed=7, out=pair_b,
+                spec=fake_spec(), live=live, verify_pin_hashes=False, freeze_sha="selftest")
+        paired = write_paired_set(pair_a, pair_b, root / "paired-set.json",
+                                  {"a": ["Fake/0", "Fake/1"]})
+        check(paired["part_a"]["paired"] == ["Fake/0"] and paired["part_a"]["count"] == 1,
+              "paired set is the intersection")
+        drop = paired["part_a"]["drops"]["candidate"]
+        check(len(drop) == 1 and drop[0]["task_id"] == "Fake/1" and bool(drop[0]["reason"]),
+              "paired set records drop reasons", str(drop))
     finally:
         server.shutdown()
         server.server_close()
@@ -812,7 +1405,7 @@ def fill_freeze() -> int:
                                 "system": item["system"], "prompt": item["prompt"],
                                 "system_sha256": sha256_text(item["system"]),
                                 "prompt_sha256": sha256_text(item["prompt"]),
-                                "messages_sha256": sha256_text(json.dumps(messages_of(item), ensure_ascii=False))},
+                                "messages_sha256": sha256_text(canonical_json(messages_of(item)))},
                                ensure_ascii=False) + "\n")
 
     ev = VENV / "lib/python3.11/site-packages/evalplus"
@@ -885,7 +1478,7 @@ def fill_freeze() -> int:
         "production_reservation": None,
         "cache_counters": None,
         "preclock_evidence": None,
-        "request_seed": None,
+        "request_seed": DEFAULT_SEED,
     }
     for name, value in values.items():
         if name not in entries:
@@ -893,6 +1486,7 @@ def fill_freeze() -> int:
                              "instruction": None}
         entries[name]["value"] = value
         entries[name]["state"] = "fixed" if value is not None else entries[name].get("state", "run-time")
+    entries["request_seed"]["source"] = FREEZE_SEED_SOURCE
     entries["arm_definitions"] = {
         "name": "arm_definitions", "state": "fixed", "source": "operator regime 2026-12-10",
         "value": {"incumbent": {"pin": str(ARM_SPECS["incumbent"]["pin"]),
@@ -928,12 +1522,13 @@ def fill_freeze() -> int:
     out["freeze_file_sha256"] = sha256_text(json.dumps(out, sort_keys=True, separators=(",", ":"),
                                                         ensure_ascii=False))
     write_json(FREEZE, out)
-    nulls = [e["name"] for e in out["entries"] if e["value"] is None]
+    nulls = [e["name"] for e in out["entries"] if e["value"] in (None, "", [], {})]
     print(f"[freeze] wrote {FREEZE}", flush=True)
     print(f"[freeze] prompt artifacts {a_path} ({len(part_a)}) and {b_path} ({len(part_b)})", flush=True)
     print(f"[freeze] section 8.3 {section} verified", flush=True)
+    print(f"[freeze] request_seed {DEFAULT_SEED} ({FREEZE_SEED_SOURCE})", flush=True)
     print(f"[freeze] entries_sha256 {out['entries_sha256']}", flush=True)
-    print(f"[freeze] still null ({len(nulls)}): {', '.join(nulls)}", flush=True)
+    print(f"[freeze] still null/empty ({len(nulls)}): {', '.join(nulls)}", flush=True)
     return 0
 
 
@@ -951,6 +1546,12 @@ def resolve_arm_spec(args) -> dict:
     return spec
 
 
+def paired_set_cli(args) -> int:
+    order = load_order()
+    write_paired_set(Path(args.incumbent_out), Path(args.candidate_out), Path(args.paired_out), order)
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Quality arm driver for the 2026-12-10 window")
     ap.add_argument("--arm", choices=sorted(ARM_SPECS), default="incumbent")
@@ -961,7 +1562,9 @@ def main() -> int:
                     help="window 0:00 as ISO UTC, epoch seconds, or 'now'")
     ap.add_argument("--plan", default=str(PLAN))
     ap.add_argument("--runner", default=str(RUNNER))
-    ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    ap.add_argument("--allow-incomplete-freeze", action="store_true",
+                    help="permit a real run while FREEZE.json says freeze_complete false")
     ap.add_argument("--pin", default="")
     ap.add_argument("--engine-sha", default="")
     ap.add_argument("--helper-sha", default="")
@@ -974,23 +1577,31 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--fill-freeze", action="store_true")
+    ap.add_argument("--paired-set", action="store_true",
+                    help="write the intersection of both arms and the filtered grading samples")
+    ap.add_argument("--incumbent-out", default=str(WINDOW / "arms" / "incumbent"))
+    ap.add_argument("--candidate-out", default=str(WINDOW / "arms" / "candidate"))
+    ap.add_argument("--paired-out", default=str(WINDOW / "paired-set.json"))
     args = ap.parse_args()
 
     if args.selftest:
         return selftest()
     if args.fill_freeze:
         return fill_freeze()
+    if args.paired_set:
+        return paired_set_cli(args)
     if args.dry_run:
         return dry_run(args)
 
-    if args.seed is None:
-        raise SystemExit("--seed is required for a real run (the freeze does not fix one yet)")
+    freeze = load_freeze(required=False)
+    require_complete_freeze(freeze, args.allow_incomplete_freeze, args.seed)
     spec = resolve_arm_spec(args)
     out = Path(args.out) if args.out else WINDOW / "arms" / args.arm
     if any(str(out.resolve()).startswith(str(root)) for root in FORBIDDEN_OUT_ROOTS):
         raise SystemExit(f"refusing to write under a protected production/loop directory: {out}")
     schedule = build_schedule(parse_window_start(args.window_start), Path(args.plan))
     items = load_items(args.parts)
+    verify_frozen_prompts(items, freeze, allow=args.allow_incomplete_freeze)
     run = None
     restore_needed = False
     try:
@@ -1022,7 +1633,7 @@ def main() -> int:
             live = {"pid": pid, "exe": exe, "verified_sha256": live_sha}
             print(f"[attach] serving engine pid {pid} exe {exe} sha {live_sha}", flush=True)
         manifest = run_arm(args.arm, items, schedule, base_url=args.base_url, seed=args.seed, out=out,
-                           spec=spec, verify_pin_hashes=True, no_wait=args.no_wait, live=live)
+                           spec=spec, live=live, verify_pin_hashes=True, no_wait=args.no_wait)
     finally:
         if restore_needed and run is not None:
             print("[restore] restoring production to the incumbent boot", flush=True)
@@ -1032,6 +1643,15 @@ def main() -> int:
             except Exception as exc:  # noqa: BLE001
                 print(f"[restore] FAILED: {exc}", flush=True)
                 raise
+    inc = WINDOW / "arms" / "incumbent"
+    cand = WINDOW / "arms" / "candidate"
+    if (inc / "samples-part-b.jsonl").exists() and (cand / "samples-part-b.jsonl").exists():
+        write_paired_set(inc, cand, WINDOW / "paired-set.json",
+                         {part: [item["task_id"] for item in part_items]
+                          for part, part_items in items.items()})
+    else:
+        print("[paired] both arms do not have Part B samples yet; run --paired-set when they do",
+              flush=True)
     return 0 if not manifest.get("truncated") else 3
 
 

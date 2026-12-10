@@ -5,7 +5,7 @@
  "freeze_complete": false,
  "freeze_signed_by": null,
  "freeze_signed_at_utc": null,
- "filled_utc": "2026-12-10T09:54:43Z",
+ "filled_utc": "2026-12-10T13:40:07Z",
  "section_8_3_line_range": "131-144",
  "section_8_3_sha256": "6f0e14baaaf2b64ee3fa45889b15bb1a233a663dddf9524647a3bbcc8d15d2a8",
  "section_8_3_sha256_command": "sed -n '131,144p' /home/srcds/.opencode/plan/20261209_strata_looped_flash_next_backport.md | sha256sum",
@@ -253,7 +253,7 @@
    "source": "pinned LiveCodeBench v6 prompt builder at pre-clock install",
    "value": {
     "path": "freeze/part_b_prompts.jsonl",
-    "sha256": "d08f43b28723c49f94f92d9ac392bfc56baed58b82a5ce8380c0031f12653559",
+    "sha256": "10ab0c9363ee77c71776893ffc399562fdb81df7b12fa03be622004fcd4b79fd",
     "count": 175,
     "format": "position,question_id,system,prompt"
    },
@@ -268,7 +268,7 @@
     "source": "grading/README.txt (vendored from source commit)",
     "vendor_dir": "/mnt/srcds/Strata/run/quality-window-20261210/grader/livecodebench_vendor",
     "git_rev_parse_head": null,
-    "enclosing_repo_head": "9d036c3744ca2c060e2733b2eb6ee3b8c4ef3d1b",
+    "enclosing_repo_head": "7862f05b42daa13f6f0c53fc3de7ea02b4694ce6",
     "note": "the vendor copy is not an LCB git checkout; git HEAD is the enclosing Strata repo",
     "file_sha256": {
      "lcb_runner/evaluation/compute_code_generation_metrics.py": "073f388cc78bf0eb0ad35eaeb8bb509c0a3664963e5305d2be13d6b6eb6f3d21",
@@ -337,9 +337,9 @@
   },
   {
    "name": "request_seed",
-   "state": "run-time",
-   "source": "plan section 8.3 line 139 (a fixed seed; value not stated)",
-   "value": null,
+   "state": "fixed",
+   "source": "Oracle recommended 20261210; no operator or plan value published",
+   "value": 20261210,
    "instruction": "choose one seed before the first request, freeze it here, and send it in every request; no value is published in the plan"
   },
   {
@@ -512,6 +512,6 @@
    "instruction": null
   }
  ],
- "entries_sha256": "104bf3fb416880c7b499ab4745d840a87b246f0dd90ef4e7565183417a6daa29",
- "freeze_file_sha256": "3a258f197e5c4a2ae195f4f0c9a12255f1720242122308310214d8db69823889"
+ "entries_sha256": "d2bf057f3c34dfaa3de70c643ce2754030b6f52be3afa6b33bd0a33cf28c1c77",
+ "freeze_file_sha256": "5e984c1e1c824fd2dc1d6c438779c6e8010e64cbbb1023cf500d25735ddd263d"
 }
