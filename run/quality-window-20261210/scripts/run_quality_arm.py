@@ -174,12 +174,36 @@ def section_8_3_text(plan: Path = PLAN) -> str:
     return "\n".join(lines[SECTION_8_3_LINES[0] - 1:SECTION_8_3_LINES[1]]) + "\n"
 
 
+def freeze_integrity_body(freeze: dict) -> dict:
+    """The exact object fill_freeze hashed: everything except freeze_file_sha256."""
+    return {k: v for k, v in freeze.items() if k != "freeze_file_sha256"}
+
+
+def verify_freeze_integrity(freeze: dict) -> None:
+    """Recompute both stored hashes exactly as fill_freeze writes them."""
+    canonical = json.dumps(freeze.get("entries") or [], sort_keys=True, separators=(",", ":"),
+                           ensure_ascii=False)
+    entries_actual = sha256_text(canonical)
+    if freeze.get("entries_sha256") != entries_actual:
+        raise SystemExit(f"FREEZE.json entries_sha256 mismatch: stored "
+                         f"{freeze.get('entries_sha256')!r} != recomputed {entries_actual}; "
+                         "an entry was changed after the freeze was filled")
+    file_actual = sha256_text(json.dumps(freeze_integrity_body(freeze), sort_keys=True,
+                                         separators=(",", ":"), ensure_ascii=False))
+    if freeze.get("freeze_file_sha256") != file_actual:
+        raise SystemExit(f"FREEZE.json freeze_file_sha256 mismatch: stored "
+                         f"{freeze.get('freeze_file_sha256')!r} != recomputed {file_actual}; "
+                         "the freeze file was changed after it was filled")
+
+
 def load_freeze(required: bool = False) -> dict | None:
     if not FREEZE.exists():
         if required:
             raise SystemExit(f"FREEZE.json missing at {FREEZE}; run --fill-freeze")
         return None
-    return json.loads(FREEZE.read_text(encoding="utf-8"))
+    freeze = json.loads(FREEZE.read_text(encoding="utf-8"))
+    verify_freeze_integrity(freeze)
+    return freeze
 
 
 def freeze_values(freeze: dict | None) -> dict:
@@ -663,6 +687,9 @@ def expected_provenance(item: dict, seed: int, live: dict, schedule: dict, spec:
         "messages_sha256": sha256_text(canonical_json(messages_of(item))),
         "request_sha256": sha256_text(canonical_json(body)),
         "engine_sha256": (live or {}).get("verified_sha256", ""),
+        # The helper digest is the pinned file hash verified on disk, not a
+        # runtime peer attestation; it is compared so a changed pin cannot resume.
+        "helper_sha256": (live or {}).get("helper_verified_sha256", ""),
         "freeze_file_sha256": freeze_sha,
         "plan_sha256": schedule["plan_sha256"],
         "window_args": window_args,
@@ -677,7 +704,7 @@ def verify_resume(out: Path, part: str, done: set[str], expected: dict[str, dict
             raise SystemExit(f"resume: sample {part}/{task_id} has no record; cannot prove provenance")
         row = json.loads(record.read_text(encoding="utf-8"))
         exp = expected[task_id]
-        for field in ("messages_sha256", "request_sha256", "engine_sha256",
+        for field in ("messages_sha256", "request_sha256", "engine_sha256", "helper_sha256",
                       "freeze_file_sha256", "plan_sha256"):
             if row.get(field) != exp[field]:
                 raise SystemExit(f"resume provenance mismatch {part}/{task_id} {field}: "
@@ -687,24 +714,79 @@ def verify_resume(out: Path, part: str, done: set[str], expected: dict[str, dict
                              f"record {row.get('window_args')!r} != current {exp['window_args']!r}")
 
 
+def validate_part_records(out: Path, part: str, order: list[str]) -> dict[str, dict]:
+    """The one completion check shared by resume and pairing.
+
+    A completed item needs three agreeing facts: a ledger item row, a
+    task_id/completion sample row, and the frozen-index item record whose
+    completion and digest match the sample.  Any disagreement is a hard failure,
+    so neither resume nor pairing may adopt or score it.
+    """
+    index_of = {tid: index for index, tid in enumerate(order)}
+    ledger_items: dict[str, dict] = {}
+    for row in ledger_read(out / "ledger.jsonl"):
+        if row.get("type") == "item" and row.get("part") == part:
+            ledger_items[row["task_id"]] = row
+    samples = {row["task_id"]: row for row in
+               load_samples(out / f"samples-part-{part}.jsonl", out, part)}
+    for tid in [*samples, *ledger_items]:
+        if tid not in index_of:
+            raise SystemExit(f"{part} item {tid} is not in the frozen order")
+    extra = sorted(set(samples) - set(ledger_items))
+    missing = sorted(set(ledger_items) - set(samples))
+    if extra or missing:
+        raise SystemExit(f"inconsistent {part} samples and ledger: "
+                         f"samples without ledger rows {extra[:5]}, "
+                         f"ledger rows without samples {missing[:5]}")
+    validated: dict[str, dict] = {}
+    for tid, sample in samples.items():
+        index = index_of[tid]
+        path = record_path(out, part, {"index": index, "task_id": tid})
+        if not path.is_file():
+            raise SystemExit(f"{part}/{tid} has a sample and ledger row but no frozen-index record {path}")
+        rec = json.loads(path.read_text(encoding="utf-8"))
+        if rec.get("part") != part or rec.get("task_id") != tid or rec.get("index") != index:
+            raise SystemExit(f"{part}/{tid} record identity does not match the frozen item: "
+                             f"part={rec.get('part')!r} task_id={rec.get('task_id')!r} "
+                             f"index={rec.get('index')!r}, expected index {index}")
+        if rec.get("error") or rec.get("timed_out"):
+            raise SystemExit(f"{part}/{tid} has an error/timed-out record but a sample row; "
+                             "refusing to score it")
+        if rec.get("completion") != sample["completion"]:
+            raise SystemExit(f"{part}/{tid} sample completion differs from its record")
+        if rec.get("completion_sha256") != sha256_text(sample["completion"]):
+            raise SystemExit(f"{part}/{tid} sample completion digest differs from its record: "
+                             f"record {rec.get('completion_sha256')!r} != "
+                             f"sample {sha256_text(sample['completion'])!r}")
+        validated[tid] = rec
+    return validated
+
+
+def verify_schedule(ledger: list[dict], arm: str, schedule: dict) -> None:
+    """A resume may not append under a different effective T0."""
+    starts = [row for row in ledger if row.get("type") == "run_start"]
+    if not starts:
+        return
+    first = min(starts, key=lambda row: row["started_epoch"])
+    if first.get("arm") != arm:
+        raise SystemExit(f"resume arm mismatch: first ledger run {first.get('arm')!r} != {arm!r}")
+    old = first.get("clock") or {}
+    arm_clock = schedule["arms"][arm]
+    current = {"plan_sha256": schedule["plan_sha256"],
+               "window_zero_utc": schedule["window_zero_utc"],
+               "window_end_utc": schedule["window_end_utc"],
+               **{k: arm_clock[k] for k in ("start_utc", "last_start_utc", "hard_end_utc")}}
+    for key, value in current.items():
+        if old.get(key) != value:
+            raise SystemExit(f"resume schedule mismatch {key}: ledger {old.get(key)!r} != "
+                             f"current {value!r}; re-run with the original window start")
+
+
 def completed_ids(out: Path, items: dict[str, list[dict]]) -> tuple[list[dict], dict[str, set[str]]]:
-    """Ledger and samples must agree exactly; no unproven sample may be adopted."""
+    """Ledger, samples and records must agree exactly; nothing unproven is adopted."""
     ledger = ledger_read(out / "ledger.jsonl")
-    from_ledger: dict[str, set[str]] = {}
-    for row in ledger:
-        if row.get("type") == "item":
-            from_ledger.setdefault(row["part"], set()).add(row["task_id"])
-    done = {}
-    for part in items:
-        rows = load_samples(out / f"samples-part-{part}.jsonl", out, part)
-        ids = {row["task_id"] for row in rows}
-        extra = ids - from_ledger.get(part, set())
-        missing = from_ledger.get(part, set()) - ids
-        if extra or missing:
-            raise SystemExit(f"inconsistent {part} samples and ledger: "
-                             f"samples without ledger rows {sorted(extra)[:5]}, "
-                             f"ledger rows without samples {sorted(missing)[:5]}")
-        done[part] = ids
+    done = {part: set(validate_part_records(out, part, [it["task_id"] for it in part_items]))
+            for part, part_items in items.items()}
     return ledger, done
 
 
@@ -776,6 +858,7 @@ def run_arm(arm: str, items: dict[str, list[dict]], schedule: dict, *, base_url:
         }
         for part in done:
             verify_resume(out, part, done[part], expected[part])
+        verify_schedule(ledger, arm, schedule)
 
         run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + f"-{os.getpid()}"
         run_start = {
@@ -1000,17 +1083,12 @@ def drop_reason(out: Path, part: str, task_id: str) -> str:
 def write_paired_set(incumbent_out: Path, candidate_out: Path, dest: Path,
                      order_by_part: dict[str, list[str]]) -> dict:
     arms = {"incumbent": incumbent_out, "candidate": candidate_out}
-    data = {arm: {part: load_samples(out / f"samples-part-{part}.jsonl", out, part)
-                  for part in order_by_part}
-            for arm, out in arms.items()}
-    ids = {arm: {part: {row["task_id"] for row in rows} for part, rows in parts.items()}
-           for arm, parts in data.items()}
-    for arm, parts in ids.items():
-        for part, got in parts.items():
-            unknown = got - set(order_by_part[part])
-            if unknown:
-                raise SystemExit(f"{arm} {part} has sample ids outside the frozen order: "
-                                 f"{sorted(unknown)[:5]}")
+    # Same completion check as resume: ledger item row + sample row + the
+    # frozen-index record whose completion and digest agree.  Inconsistent data
+    # fails closed here, before any grading input is written.
+    validated = {arm: {part: validate_part_records(out, part, order)
+                       for part, order in order_by_part.items()}
+                 for arm, out in arms.items()}
     artifact = {"schema": "strata-quality-paired-set/1",
                 "generated_utc": utc_iso(),
                 "incumbent": str(incumbent_out), "candidate": str(candidate_out),
@@ -1020,22 +1098,22 @@ def write_paired_set(incumbent_out: Path, candidate_out: Path, dest: Path,
     filtered_dir.mkdir(parents=True, exist_ok=True)
     for part, order in order_by_part.items():
         paired = [tid for tid in order
-                  if tid in ids["incumbent"][part] and tid in ids["candidate"][part]]
+                  if tid in validated["incumbent"][part] and tid in validated["candidate"][part]]
         drops = {}
         for arm, out in arms.items():
             drops[arm] = [{"task_id": tid, "reason": drop_reason(out, part, tid)}
-                          for tid in order if tid not in ids[arm][part]]
+                          for tid in order if tid not in validated[arm][part]]
         artifact[f"part_{part}"] = {
             "paired": paired, "count": len(paired),
-            "incumbent_completed": len(ids["incumbent"][part]),
-            "candidate_completed": len(ids["candidate"][part]),
+            "incumbent_completed": len(validated["incumbent"][part]),
+            "candidate_completed": len(validated["candidate"][part]),
             "drops": drops}
         for arm, out in arms.items():
-            rows = {row["task_id"]: row for row in data[arm][part]}
+            got = validated[arm][part]
             path = filtered_dir / f"{arm}-samples-part-{part}.jsonl"
             with path.open("w", encoding="utf-8") as f:
                 for tid in paired:
-                    f.write(json.dumps(rows[tid], ensure_ascii=False) + "\n")
+                    f.write(json.dumps({"task_id": tid, "completion": got[tid]["completion"]}, ensure_ascii=False) + "\n")
                 f.flush()
                 os.fsync(f.fileno())
             artifact["grading"]["files"][f"part_{part}_{arm}"] = str(path)
@@ -1207,8 +1285,9 @@ def selftest() -> int:
         {"part": "a", "index": 1, "task_id": "Fake/1", "system": None, "prompt": "p1"},
     ]}
     try:
+        arm_clock = clock()
         out = root / "arm"
-        manifest = run_arm("incumbent", items, clock(), base_url=base, seed=7, out=out,
+        manifest = run_arm("incumbent", items, arm_clock, base_url=base, seed=7, out=out,
                            spec=fake_spec(), live=live, verify_pin_hashes=False,
                            freeze_sha="selftest")
         samples = out / "samples-part-a.jsonl"
@@ -1224,7 +1303,7 @@ def selftest() -> int:
                                           "freeze_file_sha256", "plan_sha256")) and
               record.get("window_args") == [], "record carries provenance")
 
-        manifest2 = run_arm("incumbent", items, clock(), base_url=base, seed=7, out=out,
+        manifest2 = run_arm("incumbent", items, arm_clock, base_url=base, seed=7, out=out,
                             spec=fake_spec(), live=live, verify_pin_hashes=False,
                             freeze_sha="selftest")
         rows2 = [json.loads(l) for l in samples.read_text(encoding="utf-8").splitlines() if l.strip()]
@@ -1234,7 +1313,7 @@ def selftest() -> int:
               len(manifest2["runs"]) == 2, "ledger preserves first start and both runs")
 
         try:
-            run_arm("incumbent", items, clock(), base_url=base, seed=7, out=out,
+            run_arm("incumbent", items, arm_clock, base_url=base, seed=7, out=out,
                     spec=fake_spec(["--loop-passes", "3"]), live=live, verify_pin_hashes=False,
                     freeze_sha="selftest")
             mismatch_refused = False
@@ -1359,6 +1438,88 @@ def selftest() -> int:
         except SystemExit as e:
             seed_refused = "request_seed" in str(e)
         check(seed_refused, "seed mismatch refused")
+
+        # Freeze integrity: a changed signed field must not bypass the stored hashes.
+        freeze_entries = [{"name": "request_seed", "state": "fixed", "value": DEFAULT_SEED}]
+        freeze_doc = {"freeze_complete": True, "entries": freeze_entries, "filled_utc": "x"}
+        freeze_doc["entries_sha256"] = sha256_text(json.dumps(
+            freeze_entries, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+        freeze_doc["freeze_file_sha256"] = sha256_text(json.dumps(
+            freeze_integrity_body(freeze_doc), sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False))
+        verify_freeze_integrity(freeze_doc)
+        freeze_doc["entries"][0]["value"] = DEFAULT_SEED + 1
+        try:
+            verify_freeze_integrity(freeze_doc)
+            integrity_refused = False
+        except SystemExit as e:
+            integrity_refused = "entries_sha256" in str(e)
+        check(integrity_refused, "freeze entry tamper refused on load")
+
+        # Resume provenance: helper pin digest and effective window start.
+        helper_out = root / "helper"
+        run_arm("incumbent", items, arm_clock, base_url=base, seed=7, out=helper_out,
+                spec=fake_spec(), live={**live, "helper_verified_sha256": "h1"},
+                verify_pin_hashes=False, freeze_sha="selftest")
+        try:
+            run_arm("incumbent", items, arm_clock, base_url=base, seed=7, out=helper_out,
+                    spec=fake_spec(), live={**live, "helper_verified_sha256": "h2"},
+                    verify_pin_hashes=False, freeze_sha="selftest")
+            helper_refused = False
+        except SystemExit as e:
+            helper_refused = "helper_sha256" in str(e)
+        check(helper_refused, "resume refuses a changed helper pin digest")
+
+        try:
+            run_arm("incumbent", items, clock(offset_start=-90), base_url=base, seed=7, out=out,
+                    spec=fake_spec(), live=live, verify_pin_hashes=False, freeze_sha="selftest")
+            t0_refused = False
+        except SystemExit as e:
+            t0_refused = "schedule mismatch" in str(e)
+        check(t0_refused, "resume refuses a different effective window start")
+
+        # Pairing uses the same completion check as resume.
+        def fabricate(out: Path, tid: str, index: int, completion: str, *,
+                      ledger: bool = True, sample: str | None = None) -> None:
+            rec = {"arm": "incumbent", "part": "a", "task_id": tid, "index": index,
+                   "error": None, "timed_out": False,
+                   "completion": completion, "completion_sha256": sha256_text(completion),
+                   "request_sha256": "r", "messages_sha256": "m", "engine_sha256": "e",
+                   "helper_sha256": "h", "freeze_file_sha256": "f", "plan_sha256": "p",
+                   "window_args": []}
+            path = record_path(out, "a", {"index": index, "task_id": tid})
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_json(path, rec)
+            append_sample(out / "samples-part-a.jsonl", tid,
+                          completion if sample is None else sample)
+            if ledger:
+                append_jsonl(out / "ledger.jsonl", {"type": "item", "run_id": "fabricated",
+                                                    "part": "a", "task_id": tid, "index": index})
+
+        good = root / "pair-good"
+        fabricate(good, "Fake/0", 0, "c0")
+        fabricate(good, "Fake/1", 1, "c1")
+        orphan = root / "pair-orphan"
+        fabricate(orphan, "Fake/0", 0, "c0")
+        fabricate(orphan, "Fake/1", 1, "c1", ledger=False)
+        try:
+            write_paired_set(good, orphan, root / "orphan-set.json",
+                             {"a": ["Fake/0", "Fake/1"]})
+            orphan_refused = False
+        except SystemExit as e:
+            orphan_refused = "samples without ledger" in str(e)
+        check(orphan_refused, "pairing refuses an orphan sample with no ledger row")
+
+        changed = root / "pair-changed"
+        fabricate(changed, "Fake/0", 0, "c0")
+        fabricate(changed, "Fake/1", 1, "c1", sample="tampered")
+        try:
+            write_paired_set(good, changed, root / "changed-set.json",
+                             {"a": ["Fake/0", "Fake/1"]})
+            changed_refused = False
+        except SystemExit as e:
+            changed_refused = "completion" in str(e) and "differs" in str(e)
+        check(changed_refused, "pairing refuses a sample whose completion changed")
 
         pair_a = root / "pair-a"
         pair_b = root / "pair-b"
