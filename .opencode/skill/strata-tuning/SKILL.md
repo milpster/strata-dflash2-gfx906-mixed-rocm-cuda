@@ -152,3 +152,7 @@ Evidence, 2026-12-12: a window lane dispatched with no model named could not man
 analyst lanes were cancelled for running during a window; prod must never be left in a state
 where the only lane that could restart it depends on it being up.
 
+Prod is never idle: it is either running a measurement leg or doing agent work. Windows pack
+their legs back to back, prod returns to work the moment a window ends, and nothing GPU-side may
+be left idle waiting on a decision.
+
