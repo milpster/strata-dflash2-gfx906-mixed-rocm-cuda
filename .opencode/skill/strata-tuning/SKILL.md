@@ -128,3 +128,27 @@ convenience, the rule wins. Numbers come from the engine's own lines, never from
   gitignored and never committed.
 - The pinned winner binaries live in `run/winner-pin-38g/` with `SHA256SUMS`; restore them before
   trusting a rebuilt engine.
+
+## 8. Agent lanes and test windows (standing order)
+
+Set by the operator on 2026-12-12. These are hard rules, not preferences.
+
+- Prod is the main workhorse. When prod is not being used for a test, subagent lanes run on
+  the local prod model `llamacpp/swift-1.5-iq3_xxs#high`.
+- At most one agent may run on this machine at any time. Never two, and never any lane at all
+  while a GPU test leg is running.
+- Prod management runs on the surplus model `surplus/deepseek-v4.1-flash-1017#high`, never on
+  the local prod model. A prod-model lane cannot verify, stop or restore the server it is
+  itself running on; that is a circular dependency, not a preference.
+- The surplus-model agent is what stops prod for a test window, and what restores it afterwards.
+  Prod never takes itself down. Stop it through its own supervisor with SIGTERM, never kill -9.
+- Benchmarks run only inside a declared test window. Agent work and benchmark legs never
+  overlap, because the prompt chunk is host-staging bound and GPU1 is host paced.
+- Name the model explicitly on every dispatch. Leaving it out silently lands the lane on the
+  default model, which is how a window lane was produced that could not manage the prod server
+  it was told to restart.
+
+Evidence, 2026-12-12: a window lane dispatched with no model named could not manage prod; two
+analyst lanes were cancelled for running during a window; prod must never be left in a state
+where the only lane that could restart it depends on it being up.
+
