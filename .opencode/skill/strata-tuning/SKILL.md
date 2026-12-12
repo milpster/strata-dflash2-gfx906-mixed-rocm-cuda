@@ -85,13 +85,16 @@ convenience, the rule wins. Numbers come from the engine's own lines, never from
 
 ## 4. Lanes: which model runs a subagent
 
-- **One active subagent at a time.** Never two.
-- Work that can run while prod serves (code, tests, builds, docs) goes to **swift**
-  (`llamacpp/swift-1.5-iq3_xxs`), which the engine on `:8009` serves.
-- Work that needs prod down (stop, swap, boot, probe, rollback) goes to **deepseek**
-  (`tokenharbor/deepseek-v4.1-flash-1017`). A swift lane dies with the engine it thinks on.
-- Only the parent stops or starts prod, and only between subagent turns. A lane never
-  restarts the pair; if a step would take prod down it stops and reports.
+- **At most two active subagents, one per place.** Never two in one place, never a third.
+  Section 8 is the standing order; this section is its short form.
+- Work that can run while prod serves (code, tests, builds, docs) goes to the local prod model
+  **swift** (`llamacpp/swift-1.5-iq3_xxs#high`), which the engine on `:8009` serves.
+- Prod management (verification, stop, restore, GPU benchmark windows) goes to **GLM 5.4**
+  (`surplus/glm-5.4#high`), never to the local prod model. A swift lane dies with the engine it
+  thinks on, so it cannot verify, stop or restore the server it runs on.
+- During a GPU test window there are zero agents on local prod. Dispatch a swift lane only
+  once prod is serving again.
+- Occupy the prod place first, before any outside-model subagent is dispatched (Rule 56).
 - Before spawning a swift lane, probe prod with a real completion, not a health check.
 
 ## 5. Measure so the claim survives
