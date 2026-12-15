@@ -464,11 +464,11 @@ if SCOPE in ("B", ""):
                "proc_before": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
                "proc_after": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}}
     cov_ident = {"engine": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
-                 "pin_scan": dict(PIN_FULL)}
+                 "pin_scan": dict(PIN_FULL), "started_lines": ["strata --serve --gpu 0"]}
     mod.STEP2_TRACE_COVERAGE = True
     expected_ids = mod.step2_expected_trace_layers()
 
-    def cov_gates(lines_by_leg):
+    def cov_gates(lines_by_leg, identity=cov_ident, variant="helper_mt_min_cpu0"):
         rec_dir = cov_dir / "records"
         rec_dir.mkdir(parents=True, exist_ok=True)
         for leg, lines in lines_by_leg.items():
@@ -477,16 +477,17 @@ if SCOPE in ("B", ""):
                 p.unlink(missing_ok=True)
             else:
                 p.write_text("".join(lines))
-        return mod.boundary_leg_gates(cov_dir, "helper_mt_min_cpu0",
+        return mod.boundary_leg_gates(cov_dir, variant,
                                       [dict(cov_rec, leg=leg) for leg in lines_by_leg],
-                                      cov_ident, {})
+                                      identity, {})
 
     full_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids]}
     g_full, c_full = cov_gates(full_set)
     check("B13_coverage_complete_set_passes",
-          g_full["warmup"]["step2_trace_layers_complete"] is True
+          g_full["warmup"]["step2_claim_range_known"] is True
+          and g_full["warmup"]["step2_trace_layers_complete"] is True
           and c_full["warmup_claim_trace_missing_layers"] == []
-          and len(c_full["warmup_claim_trace_expected_layers"]) == len(expected_ids))
+          and c_full["warmup_claim_trace_expected_layers"] == list(expected_ids))
 
     miss_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids[:-1]]}
     g_miss, c_miss = cov_gates(miss_set)
@@ -536,6 +537,96 @@ if SCOPE in ("B", ""):
         [dict(cov_rec, leg="warmup")], cov_ident, {})
     check("B13_coverage_helper_off_never_gets_coverage_gate",
           "step2_trace_layers_complete" not in g_ho_cov["warmup"])
+
+    # Attempt 1 (sequence _2/helper_mt_min_cpu0_retry): verbatim split lines
+    # and one candidate from its first trace, replayed in the observed order.
+    across = "strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)"
+    dense = "strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only"
+    secondary = "strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only"
+    started = "strata --serve --gpu 0,1 --layer-split 30"
+    engine_log = cov_dir / "logs/engine.log"
+    engine_log.parent.mkdir()
+    engine_log.write_text(f"{across}\n{dense}\n{secondary}\n")
+    split_pin = {**mod.pin_scan(engine_log), **PIN_FULL}
+    split_ident = dict(cov_ident, pin_scan=split_pin, started_lines=[started])
+
+    def split_trace(layer):
+        return (f"strata claim-trace: layer={layer} tok=16384 pairs=163840 rows=253 sel=199 "
+                "cand=[0/c897/r0/h0/s1/x0]\n")
+
+    chunk = [split_trace(x) for x in [*range(30), *range(16, 30)]]
+    leg_lines = chunk * 10
+    g_split, c_split = cov_gates({"warmup": leg_lines, "warm_repeat_1": leg_lines,
+                                 "warm_repeat_2": leg_lines + chunk}, split_ident)
+    check("B13_split_real_pattern_passes_and_visit_counts_do_not_gate",
+          all(g["step2_claim_range_known"] and g["step2_trace_layers_complete"] for g in g_split.values())
+          and c_split["warmup_claim_trace_lines"] == 440
+          and c_split["warmup_claim_trace_expected_layers"] == list(range(30))
+          and c_split["warmup_claim_trace_split_range"]["source"] == [across, dense]
+          and c_split["warmup_claim_trace_visit_counts"] == {x: 10 if x < 16 else 20 for x in range(30)}
+          and c_split["warm_repeat_2_claim_trace_visit_counts"][16] == 22)
+    g_split_miss, c_split_miss = cov_gates(
+        {"warmup": [ln for ln in leg_lines if ln != split_trace(29)]}, split_ident)
+    check("B13_split_missing_first_stage_layer_fails",
+          not g_split_miss["warmup"]["step2_trace_layers_complete"]
+          and c_split_miss["warmup_claim_trace_missing_layers"] == [29])
+    g_split_extra, c_split_extra = cov_gates({"warmup": leg_lines + [split_trace(31)]}, split_ident)
+    check("B13_split_second_stage_layer_fails",
+          not g_split_extra["warmup"]["step2_trace_layers_complete"]
+          and c_split_extra["warmup_claim_trace_unexpected_layers"] == [31])
+    g_single, c_single = cov_gates({"warmup": [split_trace(x) for x in expected_ids]})
+    check("B13_no_split_single_gpu_uses_whole_table",
+          g_single["warmup"]["step2_claim_range_known"]
+          and g_single["warmup"]["step2_trace_layers_complete"]
+          and c_single["warmup_claim_trace_expected_layers"] == list(expected_ids))
+    g_split_malformed, _ = cov_gates({"warmup": leg_lines + ["strata claim-trace: torn line\n"]}, split_ident)
+    check("B13_split_malformed_trace_marker_fails", not g_split_malformed["warmup"]["step2_trace_layers_complete"])
+    g_split_off, _ = cov_gates({"warmup": [], "warm_repeat_1": leg_lines}, split_ident,
+                               "prefill_helper_off_mt_min_cpu0")
+    check("B13_split_helper_off_still_requires_zero_traces",
+          g_split_off["warmup"]["claim_trace_absent_helper_off"]
+          and not g_split_off["warm_repeat_1"]["claim_trace_absent_helper_off"]
+          and all("step2_claim_range_known" not in g for g in g_split_off.values()))
+    g_split_unknown, _ = cov_gates({"warmup": leg_lines}, dict(split_ident, started_lines=[]))
+    check("B13_split_unknown_range_fails_coverage_gate",
+          not g_split_unknown["warmup"]["step2_claim_range_known"])
+    check("B13_split_missing_unreadable_or_disagreeing_boot_lines_are_unknown",
+          all(not mod.step2_claim_range(dict(split_pin, split_dense_lines=lines), [started])["known"]
+              for lines in ([secondary], [dense.replace("0-29", "bad"), secondary],
+                            [dense.replace("0-29", "0-28"), secondary]))
+          and not mod.step2_claim_range(split_pin, ["strata --serve"])["known"])
+
+    boot_mod = load(RUNNERS[r], "b13_split_boot")
+    boot_mod.STEP2_SEQUENCE = True
+    boot_mod.wait_health = lambda timeout: (timeout == 900, "offline stub")
+    boot_mod.engine_pid = lambda: BOUNDARY_PID
+    boot_mod.server_pid = lambda: None
+    boot_mod.proc_sha_and_ticks = lambda pid: {"sha256": boot_mod.ENGINE_SHA,
+                                               "exe": str(boot_mod.ENGINE.resolve())}
+    boot_mod.open = lambda path, *args: (
+        io.BytesIO(b"STRATA_POOL_SCAN_RESIST=0\0STRATA_PREFILL_ATOMICS=not_allowed\0"
+                   b"HSA_OVERRIDE_GFX_VERSION=9.0.6\0STRATA_LOG_TOKENS=stub\0"
+                   b"LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib")
+        if str(path) == f"/proc/{BOUNDARY_PID}/environ"
+        else io.StringIO(str(boot_mod.ROCBLAS.parent)) if str(path) == f"/proc/{BOUNDARY_PID}/maps"
+        else open(path, *args))
+    boot_mod.sha256_file = lambda path: boot_mod.HELPER_SHA
+    boot_mod.variant_gates = lambda *args: []
+    boot_mod.http_get = lambda *args: (200, "offline stub")
+    boot_mod.pin_scan = lambda path: {**mod.pin_scan(path), **PIN_FULL}
+    boot_mod.log = lambda *args: None
+    boot_mod.subprocess.DEVNULL = None
+    boot_mod.subprocess.run = lambda *args, **kwargs: types.SimpleNamespace(
+        stdout=f"[strata] engine started: {started.replace('split 30', 'split 31')}\n")
+    boot_error = None
+    try:
+        boot_mod.boot(cov_dir, "helper_mt_min_cpu0")
+    except boot_mod.BootFailed as e:
+        boot_error = str(e)
+    boot_identity = json.loads((cov_dir / "records/boot_identity.json").read_text())
+    check("B13_split_boot_refuses_started_arg_disagreement",
+          boot_error == "step-2 claim range unknown: split 30 disagrees with started --layer-split ['31']"
+          and not boot_identity["step2_claim_range"]["known"])
     mod.STEP2_TRACE_COVERAGE = False
 
     # B14: opt-in step-2 sequence driver, driven by an injected adjudicator

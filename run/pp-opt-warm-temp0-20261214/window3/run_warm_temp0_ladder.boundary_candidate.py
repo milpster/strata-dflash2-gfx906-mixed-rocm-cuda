@@ -93,11 +93,10 @@ EVIDENCE_LIMITATIONS = (
 )
 HELPER = ENGINE.parents[1] / HELPER_REL
 PACK_DIR = Path("/mnt/srcds/ai/iq3xxs-ud")
-# Opt-in step-2 trace-coverage gate (default off; no CLI wiring yet).  When
-# enabled, a helper-on capture leg is admissible only if every native MoE
-# layer listed by the pack produced at least one well-formed claim-trace
-# record.  A runtime omission is incomplete evidence and fails closed; it is
-# never read as zero.  Legitimate repeats across chunk/pass visits are kept.
+# Opt-in step-2 trace-coverage gate (default off). The prompt helper is armed
+# only on the primary prompt path, so coverage requires a well-formed trace
+# for each native MoE layer in the boot's first-stage range, and no others.
+# Repeated visits are legitimate; a missing layer is incomplete evidence.
 STEP2_TRACE_COVERAGE = False
 STEP2_TRACE_LINE_RE = re.compile(
     r"^strata claim-trace: layer=(\d+) tok=\d+ pairs=\d+ rows=\d+ sel=\d+ cand=\[([^\]]*)\]$")
@@ -124,6 +123,36 @@ def step2_expected_trace_layers() -> tuple:
             continue
         ids.append(int(ln.split()[0]))
     return tuple(sorted(set(ids)))
+
+
+STEP2_SPLIT_RE = re.compile(r"strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 \(split ([0-9]+)\)")
+STEP2_DENSE_RE = re.compile(r"strata generate: layer split: CUDA0 loads the dense weights of layers ([0-9]+)-([0-9]+) only")
+
+
+def step2_claim_range(pin: dict, started_lines: list) -> dict:
+    across = pin.get("split_across_lines", [])
+    dense = pin.get("split_dense_lines", [])
+    result = {"known": False, "lo": None, "hi": None, "source": across + dense}
+    if not started_lines:
+        return {**result, "reason": "engine started line missing"}
+    tokens = started_lines[-1].split()
+    split_args = [tokens[i + 1] if i + 1 < len(tokens) else ""
+                  for i, token in enumerate(tokens) if token == "--layer-split"]
+    if not across and not dense and not split_args:
+        return {**result, "known": True, "reason": "no split: whole pack table"}
+    primary = [ln for ln in dense if not ln.startswith("strata generate: layer split: CUDA1 ")]
+    split = STEP2_SPLIT_RE.fullmatch(across[0]) if len(across) == 1 else None
+    weights = STEP2_DENSE_RE.fullmatch(primary[0]) if len(primary) == 1 else None
+    if split is None or weights is None:
+        return {**result, "reason": "missing, duplicate or unreadable first-stage split lines"}
+    size = int(split[1])
+    lo, hi = map(int, weights.groups())
+    if size < 1 or (lo, hi) != (0, size - 1):
+        return {**result, "reason": f"split {size} disagrees with CUDA0 layers {lo}-{hi}"}
+    if split_args != [str(size)]:
+        return {**result, "reason": f"split {size} disagrees with started --layer-split {split_args!r}"}
+    return {**result, "known": True, "lo": lo, "hi": hi,
+            "source": across + primary, "reason": "boot split lines agree with started --layer-split"}
 
 
 OUT = LADDER
@@ -706,6 +735,8 @@ def pin_scan(log_path: Path) -> dict:
         "on_readback_mtmin_one": bool(mtmin_one),
         "claim_batch_1": [ln for ln in lines if CLAIM_BATCH_OK in ln],
         "refusal_lines": [ln for ln in lines if any(s in ln for s in REFUSAL_SNIPPETS)],
+        "split_across_lines": [ln for ln in lines if "layer split across" in ln],
+        "split_dense_lines": [ln for ln in lines if "strata generate: layer split:" in ln],
     }
 
 
@@ -731,10 +762,8 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
     # from the "(the pin took)" prefill line of this boot (boot or post-leg scan),
     # never from the loop_adapter line.  Claim traces: any trace line rejects the
     # helper-off arm; helper-on arms retain the per-leg layer list as evidence.
-    # By default no coverage verdict is derived (the walked-layer denominator is
-    # runtime state); under the opt-in step2 coverage flag the pack's native
-    # expert table is the expected set and a complete well-formed observed set
-    # is required (see the STEP2_TRACE_COVERAGE block below).
+    # Under the opt-in step-2 coverage flag, the expected set is the pack's
+    # native expert table restricted to the boot's first-stage layer range.
     gates = {}
     counts = {}
     boot_engine = identity.get("engine", {})
@@ -782,17 +811,18 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
             # gate passes only on a successful read with no trace line in it.
             g["claim_trace_absent_helper_off"] = leg_log_readable and not trace_lines
         elif STEP2_TRACE_COVERAGE:
-            # Opt-in step-2 observed-coverage gate: every native MoE layer the
-            # pack lists must have produced at least one well-formed claim
-            # record.  Count, contiguity and cross-leg comparison prove
-            # nothing; repeats across chunk/pass visits are legitimate.  A
-            # malformed record, an unexpected layer id or a missing id means
-            # incomplete evidence and fails closed (never read as zero).
-            expected = step2_expected_trace_layers()
-            seen = set()
+            claim_range = step2_claim_range(boot_pin, identity.get("started_lines", []))
+            lo, hi = claim_range["lo"], claim_range["hi"]
+            expected = tuple(x for x in step2_expected_trace_layers()
+                             if claim_range["known"] and (lo is None or lo <= x <= hi))
+            g["step2_claim_range_known"] = claim_range["known"]
+            counts[f"{name}_claim_trace_split_range"] = claim_range
+            visits = {}
             malformed = []
             unexpected = []
-            for ln in trace_lines:
+            for ln in leg_text.splitlines():
+                if "strata claim-trace:" not in ln:
+                    continue
                 m = STEP2_TRACE_LINE_RE.match(ln.strip())
                 if not m:
                     malformed.append(ln.strip()[:120])
@@ -806,8 +836,10 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
                 if cand_bad:
                     malformed.append(ln.strip()[:120])
                     continue
-                seen.add(layer)
-            missing = [x for x in expected if x not in seen]
+                visits[layer] = visits.get(layer, 0) + 1
+            missing = [x for x in expected if x not in visits]
+            # Visit counts need not agree between legs.
+            counts[f"{name}_claim_trace_visit_counts"] = visits
             counts[f"{name}_claim_trace_expected_layers"] = list(expected)
             counts[f"{name}_claim_trace_missing_layers"] = missing
             counts[f"{name}_claim_trace_unexpected_layers"] = unexpected
@@ -967,6 +999,11 @@ def boot(adir: Path, variant: str) -> dict:
     if not pin["claim_batch_1"]:
         problems.append("engine log lacks the claim batch read-back 1 line (line 10416); "
                         "any other claim-batch value exits 2 before serving: boot failure")
+    if STEP2_SEQUENCE and BOUNDARY_CONTROL_OVERRIDES.get(variant) != ("STRATA_PREFILL_HELPER", "0"):
+        claim_range = step2_claim_range(pin, identity["started_lines"])
+        identity["step2_claim_range"] = claim_range
+        if not claim_range["known"]:
+            problems.append(f"step-2 claim range unknown: {claim_range['reason']}")
     st, body = http_get(HEALTH)
     identity["health"] = {"status": st, "body": body}
     identity["problems"] = problems
