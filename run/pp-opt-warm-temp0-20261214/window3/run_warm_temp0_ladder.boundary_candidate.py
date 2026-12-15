@@ -1328,7 +1328,12 @@ def cleanup_sess(adir: Path) -> None:
         log(f".sess cleanup in {adir.name}: {len(gone)} removed")
 
 
-def restore() -> None:
+def restore(*, drain: bool | None = None) -> None:
+    if drain is False:
+        (OUT / "records").mkdir(parents=True, exist_ok=True)
+        (OUT / "records/restore.json").write_text(json.dumps(
+            {"drain": False, "status": "refused_undrained"}, indent=1))
+        raise RuntimeError("restore refused: Step 2 stack did not drain")
     log("restore: booting production via sanctioned launcher --recover")
     cmd = (f"env -u STRATA_PROD_WORK -u STRATA_LOG_TOKENS -u STRATA_PROD_BIN"
            f" -u STRATA_PROD_CONFIG -u STRATA_DISK_BEST_TRACE"
@@ -1365,6 +1370,8 @@ def restore() -> None:
     res = {"health_probes": probes, "engine": info,
            "engine_sha_ok": bool(info and info["sha256"] == PROD_ENGINE_SHA),
            "helper_sockets": socks}
+    if drain is not None:
+        res["drain"] = drain
     (OUT / "records").mkdir(parents=True, exist_ok=True)
     (OUT / "records/restore.json").write_text(json.dumps(res, indent=1))
     log(f"restore: engine_sha_ok={res['engine_sha_ok']} socks={socks} "
@@ -1805,7 +1812,7 @@ def run_step2_sequence(args, adjudicate) -> dict:
         persist()
         return summary
     finally:
-        restore()
+        restore(drain=drain_ok() or ensure_drained())
 
 
 def run_ladder(args) -> None:

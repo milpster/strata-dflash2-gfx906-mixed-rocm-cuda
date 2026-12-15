@@ -632,7 +632,7 @@ if SCOPE in ("B", ""):
     # B14: opt-in step-2 sequence driver, driven by an injected adjudicator
     # (no analyzer API assumed).  run_variant and restore are stubs; the
     # in-process CLI/lifecycle tripwires from load() still forbid real ops.
-    def b14_module():
+    def b14_module(stub_restore=True):
         m = load(RUNNERS[r], "b14_seq")
         m.OUT = scratch("b14_seq")
         m.BOUNDARY_CAPTURE = True
@@ -640,7 +640,9 @@ if SCOPE in ("B", ""):
         m.STEP2_TRACE_COVERAGE = False
         m.BOUNDARY_VARIANT = "helper_mt_min_cpu0"
         restores = []
-        m.restore = lambda: restores.append(1)
+        m.drain_ok = lambda: True
+        if stub_restore:
+            m.restore = lambda **kwargs: restores.append(kwargs)
         return m, restores
 
     def b14_run(m, outcomes, classify):
@@ -747,6 +749,44 @@ if SCOPE in ("B", ""):
     m14running.run_step2_sequence(Namespace(lost_reruns=1), lambda oc: "identical")
     check("B14_sequence_running_status_persisted_before_first_arm",
           observed_running == [{"step2": True, "arms": [], "status": "running"}])
+
+    for already_drained in (True, False):
+        m14drain, restores = b14_module()
+        drain_calls = []
+        m14drain.drain_ok = lambda: drain_calls.append("check") or already_drained
+        m14drain.ensure_drained = lambda: drain_calls.append("ensure") or True
+        b14_run(m14drain, chain, lambda oc: "identical")
+        check(f"B14_sequence_restore_drain_already_{already_drained}",
+              drain_calls == (["check"] if already_drained else ["check", "ensure"])
+              and restores == [{"drain": True}])
+
+    m14fail, _ = b14_module(stub_restore=False)
+    m14fail.drain_ok = lambda: False
+    m14fail.ensure_drained = lambda: False
+    drain_error = ""
+    try:
+        b14_run(m14fail, chain, lambda oc: "identical")
+    except RuntimeError as e:
+        drain_error = str(e)
+    restore_path = m14fail.OUT / "records/restore.json"
+    check("B14_failed_drain_records_refusal_without_launch",
+          drain_error == "restore refused: Step 2 stack did not drain"
+          and json.loads(restore_path.read_text()) == {"drain": False, "status": "refused_undrained"})
+
+    m14restore, _ = b14_module(stub_restore=False)
+    m14restore.ROOT = m14restore.OUT
+    m14restore.wait_health = lambda timeout: (False, "offline stub")
+    m14restore.engine_pid = lambda *args: None
+    restore_calls = []
+    m14restore.subprocess.DEVNULL = None
+    m14restore.subprocess.run = lambda *args, **kwargs: restore_calls.append(1)
+    restore_path = m14restore.OUT / "records/restore.json"
+    m14restore.restore()
+    manual_restore = json.loads(restore_path.read_text())
+    m14restore.restore(drain=True)
+    checked_restore = json.loads(restore_path.read_text())
+    check("B14_restore_records_drain_only_when_supplied",
+          "drain" not in manual_restore and checked_restore["drain"] is True and len(restore_calls) == 2)
 
     m14f, res14f = b14_module()
     m14f.OUT = scratch("b14_persist_chain")
@@ -973,7 +1013,8 @@ if SCOPE in ("B", ""):
     m15f.BOUNDARY_CAPTURE = True
     m15f.DRAFTING = "on"
     restores15f = []
-    m15f.restore = lambda: restores15f.append(1)
+    m15f.drain_ok = lambda: True
+    m15f.restore = lambda **kwargs: restores15f.append(kwargs)
     chain15f = {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d0", "step2_class": "mismatch"},
                 "prefill_helper_off_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d1", "step2_class": "mismatch"},
                 "ple_per_token_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d2", "step2_class": "identical"}}
@@ -989,7 +1030,8 @@ if SCOPE in ("B", ""):
     m15g.BOUNDARY_CAPTURE = True
     m15g.DRAFTING = "on"
     restores15g = []
-    m15g.restore = lambda: restores15g.append(1)
+    m15g.drain_ok = lambda: True
+    m15g.restore = lambda **kwargs: restores15g.append(kwargs)
     m15g.run_variant = lambda variant, lr, d: {
         "status": "diagnostic_complete", "dir": "d0", "step2_class": "ambiguous"}
     s15g = m15g.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), m15g.step2_adjudicate)
@@ -1003,7 +1045,8 @@ if SCOPE in ("B", ""):
         m15x.BOUNDARY_CAPTURE = True
         m15x.DRAFTING = "on"
         m15x.restores = []
-        m15x.restore = lambda: m15x.restores.append(1)
+        m15x.drain_ok = lambda: True
+        m15x.restore = lambda **kwargs: m15x.restores.append(kwargs)
         return m15x
 
     m15h = b15_seq_module("b15h_seq")
