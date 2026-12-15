@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import inspect
+import io
 import json
 import shutil
 import struct
@@ -20,6 +22,17 @@ RUNNERS = {
 PRE = W / "retry_spec_pre_snapshots"
 VOCAB = 8
 ROW = struct.pack("<6q", VOCAB, 1, 0, 0, 0, 42) + struct.pack("<8f", *([0.5] * VOCAB))
+SCOPE = sys.argv[1] if len(sys.argv) > 1 else ""
+BOUNDARY_PID = 424242
+BOUNDARY_TICKS = 777
+PIN_FULL = {"on_readback": ["--warm-repeat-determinism ON:"],
+            "on_readback_share_zero": True, "on_readback_mtmin_one": True,
+            "prefill_pin_took": ["strata prefill gemm ... (the pin took)"],
+            "loop_pin_took": ["strata loop_adapter ... (the pin took)"],
+            "claim_batch_1": ["claim batch read-back 1"],
+            "tuned_solution_lines": ["tuned handle ... (the pin took)"],
+            "pin_failed": [], "refusal_lines": []}
+V_RUNNERS = ("boundary",) if SCOPE == "Vb" else ("boundary", "draft_on", "part3d")
 
 results = []
 
@@ -33,9 +46,20 @@ def load(path: Path, tag: str) -> types.ModuleType:
     spec.loader.exec_module(mod)
     mod.time = types.SimpleNamespace(sleep=lambda s: None, time=time.time,
                                      strftime=time.strftime)
+    class _StubTimeoutExpired(Exception):
+        pass
+
     mod.subprocess = types.SimpleNamespace(
         run=lambda *a, **k: (_ for _ in ()).throw(
-            AssertionError(f"forbidden subprocess call: {a}")))
+            AssertionError(f"forbidden subprocess call: {a}")),
+        TimeoutExpired=_StubTimeoutExpired)
+    mod.urllib = types.SimpleNamespace(
+        request=types.SimpleNamespace(
+            urlopen=lambda *a, **k: (_ for _ in ()).throw(
+                AssertionError(f"forbidden urllib.urlopen call: {a}")),
+            Request=lambda *a, **k: (_ for _ in ()).throw(
+                AssertionError(f"forbidden urllib.Request call: {a}"))),
+        error=types.SimpleNamespace(HTTPError=OSError))
     return mod
 
 def scratch(tag: str) -> Path:
@@ -86,6 +110,9 @@ def install(mod: types.ModuleType, sc: dict, out: Path, counters: dict) -> None:
         counters["boot_i"] += 1
         if sc.get("clean_capture"):
             write_capture(adir)
+        if sc.get("drop_leg_logs"):
+            for leg in ("warmup", "warm_repeat_1", "warm_repeat_2"):
+                (adir / "records" / f"leg_{leg}.engine-log.txt").unlink(missing_ok=True)
         if b == "port":
             raise mod.PortOccupied("something already serves :8009 before the window boot")
         if b.startswith("bootfail:"):
@@ -105,7 +132,14 @@ def install(mod: types.ModuleType, sc: dict, out: Path, counters: dict) -> None:
             (adir / "records").mkdir(parents=True, exist_ok=True)
             for r in recs:
                 (adir / f"records/leg_{r['leg']}.engine-log.txt").write_text(
-                    "strata serve: prompt 1 tokens = 0\n")
+                    sc.get("leg_log_text", "strata serve: prompt 1 tokens = 0\n"))
+        if sc.get("leg_log_map"):
+            (adir / "records").mkdir(parents=True, exist_ok=True)
+            for leg, txt in sc["leg_log_map"].items():
+                if txt is None:
+                    (adir / "records" / f"leg_{leg}.engine-log.txt").unlink(missing_ok=True)
+                else:
+                    (adir / "records" / f"leg_{leg}.engine-log.txt").write_text(txt)
         return [dict(r) for r in recs]
 
     def judge(records, adir):
@@ -121,6 +155,41 @@ def install(mod: types.ModuleType, sc: dict, out: Path, counters: dict) -> None:
     mod.boot = boot
     mod.run_legs = run_legs
     mod.judge = judge
+    if sc.get("capture"):
+        capture_stubs(mod, sc)
+
+def capture_stubs(mod: types.ModuleType, sc: dict) -> None:
+    # Make the checkpoint-2 common per-leg gates coherent under the harness
+    # stubs: boot identity, proc-bound leg records, readable proc-env, full
+    # pin scan.  sc["proc_env"] / sc["leg_log_map"] let a case corrupt one
+    # gate on purpose.
+    mod.BOUNDARY_CAPTURE = True
+    mod.BOUNDARY_VARIANT = sc.get("boundary_variant", "helper_mt_min_cpu0")
+    mod.DRAFTING = sc.get("drafting", "on")
+    mod.read_proc_environ = lambda pid: dict(sc.get("proc_env", {
+        "STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_CLAIM_TRACE": "1"}))
+    real_boot = mod.boot
+
+    def boot_with_identity(adir, variant):
+        ident = real_boot(adir, variant)
+        ident["pin_scan"] = dict(sc.get("pin_scan_after", PIN_FULL))
+        ident.setdefault("engine", {"pid": BOUNDARY_PID,
+                                     "stat_start_ticks": BOUNDARY_TICKS})
+        return ident
+
+    mod.boot = boot_with_identity
+    real_run_legs = mod.run_legs
+
+    def run_legs_bound(adir):
+        recs = real_run_legs(adir)
+        for r in recs:
+            r["proc_before"] = {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}
+            r["proc_after"] = {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}
+            r.setdefault("same_process", True)
+        return recs
+
+    mod.run_legs = run_legs_bound
+    mod.pin_scan = lambda p: dict(sc.get("pin_scan_after", PIN_FULL))
 
 def run_case(runner: str, tag: str, sc: dict, lost_reruns: int = 1) -> tuple[dict, dict]:
     mod = load(RUNNERS[runner], f"{tag}_{runner}")
@@ -129,11 +198,13 @@ def run_case(runner: str, tag: str, sc: dict, lost_reruns: int = 1) -> tuple[dic
     out = scratch(f"{tag}_{runner}")
     install(mod, sc, out, counters)
     if runner == "boundary":
+        drafting = sc.get("drafting", "on")
+        variant = sc.get("variant", "helper_mt_min_cpu0")
         mod.BOUNDARY_CAPTURE = bool(sc.get("capture"))
-        mod.BOUNDARY_VARIANT = "helper_mt_min_cpu0" if sc.get("capture") else None
-        mod.DRAFTING = "on"
-        args = Namespace(drafting="on", lost_reruns=lost_reruns,
-                         variants="helper_mt_min_cpu0")
+        mod.BOUNDARY_VARIANT = variant if sc.get("capture") else None
+        mod.DRAFTING = drafting
+        args = Namespace(drafting=drafting, lost_reruns=lost_reruns,
+                         variants=variant)
     else:
         args = Namespace(lost_reruns=lost_reruns)
     mod.run_ladder(args)
@@ -172,7 +243,701 @@ def strip_known(d: dict) -> dict:
             a.pop(k, None)
     return d
 
-for runner in ("boundary", "draft_on", "part3d"):
+# B-cases: permanent synthetic coverage of the boundary capture gates
+# (checkpoint 1+2 behavior), selectable with `python3 test_window_runner_transient_retry.py B`.
+if SCOPE in ("B", ""):
+    r = "boundary"
+
+    cfg_dir = scratch("b1_cfg")
+    (cfg_dir / "records").mkdir(parents=True, exist_ok=True)
+    mod = load(RUNNERS[r], "b1_env")
+    mod.OUT = cfg_dir
+    mod.BOUNDARY_CAPTURE = True
+    mod.BOUNDARY_VARIANT = "ple_per_token_mt_min_cpu0"
+    ctrl = mod.variant_config("ple_per_token_mt_min_cpu0", "on", cfg_dir)["env"]
+    mod.BOUNDARY_VARIANT = "helper_mt_min_cpu0"
+    base = mod.variant_config("helper_mt_min_cpu0", "on", cfg_dir / "records")["env"]
+    expected = dict(base)
+    expected.update(mod.boundary_env(cfg_dir))
+    expected["STRATA_PLE_BATCH"] = "0"
+    check("B1_env_control_copy_plus_one_key",
+          ctrl == expected and ctrl.get("STRATA_PLE_BATCH") == "0"
+          and ctrl.get("STRATA_PREFILL_CLAIM_TRACE") == "1")
+
+    off_dir = scratch("b2_cfg")
+    (off_dir / "records").mkdir(parents=True, exist_ok=True)
+    mod.BOUNDARY_VARIANT = "prefill_helper_off_mt_min_cpu0"
+    offc = mod.variant_config("prefill_helper_off_mt_min_cpu0", "on", off_dir)["env"]
+    expected_off = dict(base)
+    expected_off.update(mod.boundary_env(off_dir))
+    expected_off["STRATA_PREFILL_HELPER"] = "0"
+    check("B2_env_helper_off_copy_plus_one_key",
+          offc == expected_off and offc.get("STRATA_PREFILL_HELPER") == "0")
+
+    def cli(argv):
+        cli_mod = load(RUNNERS[r], "boundary_cli")
+
+        def forbidden(*args, **kwargs):
+            raise AssertionError("CLI fixture reached a live operation")
+
+        def prepare_fixture(args):
+            assert argv[-1] == "prepare", "CLI admitted a run that should be refused"
+            cfg_dir = cli_mod.OUT / "configs"
+            cfg_dir.mkdir()
+            for variant in args.variants.split(","):
+                adir = cli_mod.attempt_dir(variant, 0)
+                (adir / "logs").mkdir(parents=True)
+                (adir / "records").mkdir()
+                cfg = cli_mod.variant_config(variant, args.drafting, adir)
+                (cfg_dir / f"{variant}.json").write_text(json.dumps(cfg))
+
+        cli_mod.prepare = prepare_fixture
+        for name in ("run_ladder", "boot", "restore", "run_legs", "run_variant",
+                     "http_post_chat", "http_get", "wait_health", "stop_stack"):
+            setattr(cli_mod, name, forbidden)
+        output = io.StringIO()
+        saved_argv = sys.argv
+        try:
+            sys.argv = [str(RUNNERS[r]), *argv]
+            with contextlib.redirect_stdout(output):
+                try:
+                    cli_mod.main()
+                    status = 0
+                except SystemExit as exc:
+                    status = exc.code
+        finally:
+            sys.argv = saved_argv
+        return types.SimpleNamespace(returncode=status, stdout=output.getvalue(), mod=cli_mod)
+
+    def fresh_cli_dir(tag):
+        d = scratch(tag)
+        (d / "run_console.log").touch()
+        return d
+
+    d1 = fresh_cli_dir("b3_cli1")
+    r1 = cli(["--out", str(d1), "--variants", "ple_per_token_mt_min_cpu0",
+              "--drafting", "on", "prepare"])
+    d2 = fresh_cli_dir("b3_cli2")
+    r2 = cli(["--out", str(d2), "--variants", "prefill_helper_off_mt_min_cpu0",
+              "--drafting", "off", "run"])
+    check("B3_cli_timed_refuses_boundary_controls",
+          r1.returncode == 2 and "REFUSING boundary study controls" in r1.stdout
+          and r2.returncode == 2 and "REFUSING boundary study controls" in r2.stdout)
+
+    d3 = fresh_cli_dir("b4_cli1")
+    r3 = cli(["--untimed-boundary-capture", "--out", str(d3),
+              "--variants", "ple_per_token_mt_min_cpu0", "--drafting", "on", "prepare"])
+    cfg3 = json.loads((d3 / "configs" / "ple_per_token_mt_min_cpu0.json").read_text()) \
+        if r3.returncode == 0 else {}
+    d4 = fresh_cli_dir("b4_cli2")
+    r4 = cli(["--untimed-boundary-capture", "--out", str(d4),
+              "--variants", "prefill_helper_off_mt_min_cpu0", "--drafting", "on", "prepare"])
+    cfg4 = json.loads((d4 / "configs" / "prefill_helper_off_mt_min_cpu0.json").read_text()) \
+        if r4.returncode == 0 else {}
+    check("B4_cli_boundary_accepts_controls_draft_on",
+          r3.returncode == 0 and cfg3.get("env", {}).get("STRATA_PLE_BATCH") == "0"
+          and r4.returncode == 0 and cfg4.get("env", {}).get("STRATA_PREFILL_HELPER") == "0")
+
+    d5 = fresh_cli_dir("b5_cli")
+    r5 = cli(["--untimed-boundary-capture", "--out", str(d5),
+              "--variants", "ple_per_token_mt_min_cpu0", "--drafting", "off", "prepare"])
+    d6 = fresh_cli_dir("b5_cli2")
+    r6 = cli(["--out", str(d6), "--variants", "helper_no_spec_mt_min",
+              "--drafting", "off", "prepare"])
+    check("B5_cli_old_shapes_preserved",
+          r5.returncode == 2 and "one eligible variant only" in r5.stdout
+          and r6.returncode == 0 and (d6 / "configs" / "helper_no_spec_mt_min.json").exists())
+
+    mod = load(RUNNERS[r], "b6_gates")
+    mod.OUT = scratch("b6_gates")
+    mod.BOUNDARY_CAPTURE = True
+    mod.BOUNDARY_VARIANT = "helper_mt_min_cpu0"
+    mod.DRAFTING = "on"
+    mod.read_proc_environ = lambda pid: {"STRATA_PREFILL_HELPER": "1",
+                                         "STRATA_PREFILL_CLAIM_TRACE": "1"}
+    gdir = scratch("b6_legdir")
+    (gdir / "records").mkdir(parents=True, exist_ok=True)
+    rec = {"leg": "warmup", "same_process": True,
+           "proc_before": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+           "proc_after": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}}
+    ident = {"engine": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+             "pin_scan": dict(PIN_FULL)}
+    (gdir / "records" / "leg_warmup.engine-log.txt").write_text("clean\n")
+    g_ok, _ = mod.boundary_leg_gates(gdir, "helper_mt_min_cpu0", [dict(rec)], ident, {})
+    check("B6_gate_binding_env_readbacks_pin",
+          g_ok["warmup"]["leg_bound_to_boot"]
+          and g_ok["warmup"]["proc_env_strata_prefill_helper"]
+          and g_ok["warmup"]["proc_env_strata_prefill_claim_trace"]
+          and g_ok["warmup"]["warm_on_share_zero"]
+          and g_ok["warmup"]["warm_on_mtmin_one"]
+          and g_ok["warmup"]["prompt_gemm_pin_took"])
+
+    rec_bad = dict(rec)
+    rec_bad["proc_before"] = {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS + 1}
+    rec_bad["proc_after"] = rec_bad["proc_before"]
+    g_tick, _ = mod.boundary_leg_gates(gdir, "helper_mt_min_cpu0", [rec_bad], ident, {})
+    ident_loop_only = {"engine": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+                       "pin_scan": {"on_readback": ["--warm-repeat-determinism ON:"],
+                                    "on_readback_share_zero": True,
+                                    "on_readback_mtmin_one": True,
+                                    "prefill_pin_took": [],
+                                    "loop_pin_took": ["strata loop_adapter ... (the pin took)"],
+                                    "claim_batch_1": ["claim batch read-back 1"],
+                                    "pin_failed": [], "refusal_lines": []}}
+    g_pin, _ = mod.boundary_leg_gates(gdir, "helper_mt_min_cpu0", [dict(rec)], ident_loop_only, {})
+    check("B7_gate_negatives_tick_and_loop_pin",
+          not g_tick["warmup"]["leg_bound_to_boot"]
+          and not g_pin["warmup"]["prompt_gemm_pin_took"])
+
+    mod.BOUNDARY_VARIANT = "prefill_helper_off_mt_min_cpu0"
+    mod.read_proc_environ = lambda pid: {"STRATA_PREFILL_HELPER": "0",
+                                         "STRATA_PREFILL_CLAIM_TRACE": "1"}
+    (gdir / "records" / "leg_warmup.engine-log.txt").write_text(
+        "strata claim-trace: layer=0\n")
+    g_tr, _ = mod.boundary_leg_gates(gdir, "prefill_helper_off_mt_min_cpu0",
+                                     [dict(rec)], ident, {})
+    (gdir / "records" / "leg_warmup.engine-log.txt").unlink()
+    g_unread, _ = mod.boundary_leg_gates(gdir, "prefill_helper_off_mt_min_cpu0",
+                                         [dict(rec)], ident, {})
+    check("B8_helper_off_fail_closed",
+          not g_tr["warmup"]["claim_trace_absent_helper_off"]
+          and not g_unread["warmup"]["leg_log_readable"]
+          and not g_unread["warmup"]["claim_trace_absent_helper_off"])
+
+    sc_miss = dict(scenario_v1(), capture=True, clean_capture=True,
+                   leg_log_map={"warmup": None, "warm_repeat_1": None,
+                                "warm_repeat_2": None})
+    summary_miss, c_miss = run_case(r, "b9", sc_miss)
+    v_miss = vout(summary_miss)
+    att_miss = att_summary(v_miss)
+    check("B9_draft_on_missing_leg_logs_fresh_attempt",
+          v_miss["status"] == "lost"
+          and att_miss[0]["fail_class"] == "invalid_evidence"
+          and att_miss[1]["retry_of"] == {"attempt": 0, "fail_class": "invalid_evidence"}
+          and att_miss[1]["real_attempt"] is True
+          and c_miss["boot"] == 2 and c_miss["legs"] == 2)
+
+    serve_line = "strata serve: prompt 154734 tokens = 699 reused + 0 read, drafts accepted 0 of 0\n"
+    sc_off = dict(scenario_v1(), capture=True, clean_capture=True,
+                  drafting="off", variant="helper_no_spec_mt_min",
+                  leg_log_map={"warmup": serve_line, "warm_repeat_1": serve_line,
+                               "warm_repeat_2": serve_line},
+                  legs=[[make_leg(n) for n in ("warmup", "warm_repeat_1", "warm_repeat_2")]])
+    summary_off, c_off = run_case(r, "b10", sc_off)
+    v_off = vout(summary_off)
+    att_off = v_off["attempts"][-1]
+    check("B10_draft_off_capture_common_gate_clean_pass",
+          v_off["status"] == "pass" and att_off.get("status") == "pass"
+          and att_off["boundary_leg_gates"]["warmup"]["leg_bound_to_boot"] is True
+          and att_off["boundary_leg_gates"]["warmup"]["leg_log_readable"] is True
+          and "pin_evidence_gates" not in att_off and "capture_evidence_gates" not in att_off)
+
+    sc_timed = dict(scenario_v1(), gate=False)
+    summary_timed, c_timed = run_case(r, "b11", sc_timed)
+    v_timed = vout(summary_timed)
+    att_timed = v_timed["attempts"][-1]
+    check("B11_timed_routing_unaffected_mismatch",
+          v_timed["status"] == "completed_mismatch"
+          and att_timed.get("status") == "mismatch"
+          and "boundary_leg_gates" not in att_timed
+          and "pin_scan_after" not in att_timed)
+
+    mod = load(RUNNERS[r], "b12_seq")
+    check("B12_step2_next_arm_transitions",
+          mod.step2_next_arm("mismatch", "helper_mt_min_cpu0") == "prefill_helper_off_mt_min_cpu0"
+          and mod.step2_next_arm("mismatch", "prefill_helper_off_mt_min_cpu0") == "ple_per_token_mt_min_cpu0"
+          and mod.step2_next_arm("mismatch", "ple_per_token_mt_min_cpu0") is None
+          and mod.step2_next_arm("identical", "helper_mt_min_cpu0") is None
+          and mod.step2_next_arm("invalid", "prefill_helper_off_mt_min_cpu0") is None
+          and mod.step2_next_arm("ambiguous", "helper_mt_min_cpu0") is None
+          and mod.step2_next_arm("cut", "ple_per_token_mt_min_cpu0") is None
+          and mod.step2_next_arm("unknown", "helper_mt_min_cpu0") is None
+          and mod.step2_next_arm("mismatch", None) is None
+          and not hasattr(mod, "step2_arm_class"))
+
+    def trace_line(layer):
+        return (f"strata claim-trace: layer={layer} tok=154734 pairs=614480 rows=100 sel=40 "
+                "cand=[0/c9/r1/h1/s1/x1,3/c4/r0/h0/s1/x0]")
+
+    cov_dir = scratch("b13_cov")
+    cov_rec = {"leg": "warmup", "same_process": True,
+               "proc_before": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+               "proc_after": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}}
+    cov_ident = {"engine": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+                 "pin_scan": dict(PIN_FULL)}
+    mod.STEP2_TRACE_COVERAGE = True
+    expected_ids = mod.step2_expected_trace_layers()
+
+    def cov_gates(lines_by_leg):
+        rec_dir = cov_dir / "records"
+        rec_dir.mkdir(parents=True, exist_ok=True)
+        for leg, lines in lines_by_leg.items():
+            p = rec_dir / f"leg_{leg}.engine-log.txt"
+            if lines is None:
+                p.unlink(missing_ok=True)
+            else:
+                p.write_text("".join(lines))
+        return mod.boundary_leg_gates(cov_dir, "helper_mt_min_cpu0",
+                                      [dict(cov_rec, leg=leg) for leg in lines_by_leg],
+                                      cov_ident, {})
+
+    full_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids]}
+    g_full, c_full = cov_gates(full_set)
+    check("B13_coverage_complete_set_passes",
+          g_full["warmup"]["step2_trace_layers_complete"] is True
+          and c_full["warmup_claim_trace_missing_layers"] == []
+          and len(c_full["warmup_claim_trace_expected_layers"]) == len(expected_ids))
+
+    miss_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids[:-1]]}
+    g_miss, c_miss = cov_gates(miss_set)
+    check("B13_coverage_missing_layer_fails_closed",
+          g_miss["warmup"]["step2_trace_layers_complete"] is False
+          and c_miss["warmup_claim_trace_missing_layers"] == [expected_ids[-1]])
+
+    bad_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids] + ["strata claim-trace: layer=garbage\n"]}
+    g_bad, c_bad = cov_gates(bad_set)
+    check("B13_coverage_malformed_line_fails_closed",
+          g_bad["warmup"]["step2_trace_layers_complete"] is False
+          and len(c_bad["warmup_claim_trace_malformed_lines"]) == 1
+          and c_bad["warmup_claim_trace_malformed_lines"][0].startswith("strata claim-trace: layer=garbage"))
+
+    unk_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids] + [trace_line(9999) + "\n"]}
+    g_unk, c_unk = cov_gates(unk_set)
+    check("B13_coverage_unexpected_layer_fails_closed",
+          g_unk["warmup"]["step2_trace_layers_complete"] is False
+          and c_unk["warmup_claim_trace_unexpected_layers"] == [9999])
+
+    bad_cand = {"warmup": [trace_line(0).replace("/r1/", "/r9/") + "\n"
+                           + "".join(trace_line(x) + "\n" for x in expected_ids[1:])]}
+    g_cand, c_cand = cov_gates(bad_cand)
+    check("B13_coverage_malformed_cand_field_fails_closed",
+          g_cand["warmup"]["step2_trace_layers_complete"] is False
+          and c_cand["warmup_claim_trace_missing_layers"] == [0]
+          and len(c_cand["warmup_claim_trace_malformed_lines"]) == 1)
+
+    repeat_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids]
+                  + [trace_line(0) + "\n"]}
+    g_rep, _ = cov_gates(repeat_set)
+    check("B13_coverage_repeated_visits_legitimate",
+          g_rep["warmup"]["step2_trace_layers_complete"] is True)
+
+    mod.STEP2_TRACE_COVERAGE = False
+    g_off, _ = cov_gates({"warmup": [trace_line(0) + "\n"]})
+    check("B13_coverage_default_off_no_gate",
+          "step2_trace_layers_complete" not in g_off["warmup"])
+    g_off_helper, _ = mod.boundary_leg_gates(
+        cov_dir, "prefill_helper_off_mt_min_cpu0",
+        [dict(cov_rec, leg="warmup")], cov_ident, {})
+    check("B13_coverage_helper_off_absence_gate_unchanged",
+          g_off_helper["warmup"]["claim_trace_absent_helper_off"] is False)
+    mod.STEP2_TRACE_COVERAGE = True
+    g_ho_cov, _ = mod.boundary_leg_gates(
+        cov_dir, "prefill_helper_off_mt_min_cpu0",
+        [dict(cov_rec, leg="warmup")], cov_ident, {})
+    check("B13_coverage_helper_off_never_gets_coverage_gate",
+          "step2_trace_layers_complete" not in g_ho_cov["warmup"])
+    mod.STEP2_TRACE_COVERAGE = False
+
+    # B14: opt-in step-2 sequence driver, driven by an injected adjudicator
+    # (no analyzer API assumed).  run_variant and restore are stubs; the
+    # in-process CLI/lifecycle tripwires from load() still forbid real ops.
+    def b14_module():
+        m = load(RUNNERS[r], "b14_seq")
+        m.OUT = scratch("b14_seq")
+        m.BOUNDARY_CAPTURE = True
+        m.DRAFTING = "on"
+        m.STEP2_TRACE_COVERAGE = False
+        m.BOUNDARY_VARIANT = "helper_mt_min_cpu0"
+        restores = []
+        m.restore = lambda: restores.append(1)
+        return m, restores
+
+    def b14_run(m, outcomes, classify):
+        m.run_variant = lambda variant, lr, d: outcomes[variant]
+        return m.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), classify)
+
+    chain = {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d0"},
+             "prefill_helper_off_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d1"},
+             "ple_per_token_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d2"}}
+    m14, res14 = b14_module()
+    s14 = b14_run(m14, chain, lambda oc: "mismatch")
+    check("B14_sequence_full_chain_restore_once",
+          s14["status"] == "sequence_complete"
+          and [a["variant"] for a in s14["arms"]] == ["helper_mt_min_cpu0",
+                                                       "prefill_helper_off_mt_min_cpu0",
+                                                       "ple_per_token_mt_min_cpu0"]
+          and all(a["class"] == "mismatch" for a in s14["arms"])
+          and len(res14) == 1)
+
+    m14b, res14b = b14_module()
+    s14b = b14_run(m14b, {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d0"}},
+                   lambda oc: "identical")
+    check("B14_sequence_identical_stops_after_baseline",
+          s14b["status"] == "stopped_identical"
+          and len(s14b["arms"]) == 1 and s14b["arms"][0]["class"] == "identical"
+          and len(res14b) == 1)
+
+    m14c, res14c = b14_module()
+    def raise_stop(variant, lr, d):
+        raise m14c.StopRequested()
+    m14c.run_variant = raise_stop
+    s14c = m14c.run_step2_sequence(type("A", (), {"lost_reruns": 1})(),
+                                   lambda oc: "mismatch")
+    check("B14_sequence_stop_requested_records_and_restores",
+          s14c["status"] == "stopped"
+          and s14c["arms"] == [{"variant": "helper_mt_min_cpu0", "status": "stopped"}]
+          and len(res14c) == 1)
+
+    m14d, res14d = b14_module()
+    def raise_err(variant, lr, d):
+        raise RuntimeError("boom")
+    m14d.run_variant = raise_err
+    err14 = None
+    try:
+        m14d.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), lambda oc: "mismatch")
+    except RuntimeError as e:
+        err14 = str(e)
+    check("B14_sequence_exception_propagates_and_restores",
+          err14 == "boom" and len(res14d) == 1)
+
+    m14e, res14e = b14_module()
+    m14e.BOUNDARY_CAPTURE = False
+    guard14 = None
+    try:
+        m14e.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), lambda oc: "mismatch")
+    except RuntimeError as e:
+        guard14 = str(e)
+    check("B14_sequence_requires_capture_draft_on",
+          guard14 is not None and "requires untimed boundary capture" in guard14
+          and len(res14e) == 0)
+
+    def b14_status(out_dir):
+        return json.loads((out_dir / "ladder_status.json").read_text())
+
+    m14f, res14f = b14_module()
+    m14f.OUT = scratch("b14_persist_chain")
+    s14f = b14_run(m14f, chain, lambda oc: "mismatch")
+    st14f = b14_status(m14f.OUT)
+    check("B14_sequence_terminal_status_persisted_complete",
+          s14f["status"] == "sequence_complete" and st14f["status"] == "sequence_complete"
+          and len(st14f["arms"]) == 3 and len(res14f) == 1)
+
+    m14g, res14g = b14_module()
+    m14g.OUT = scratch("b14_persist_stop")
+    s14g = b14_run(m14g, {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d0"}},
+                   lambda oc: "identical")
+    st14g = b14_status(m14g.OUT)
+    check("B14_sequence_terminal_status_persisted_early_stop",
+          s14g["status"] == "stopped_identical" and st14g["status"] == "stopped_identical"
+          and len(st14g["arms"]) == 1 and len(res14g) == 1)
+
+    m14h, res14h = b14_module()
+    def never_adjudicate(oc):
+        raise AssertionError("callback reached for a non-admissible outcome")
+    s14h = b14_run(m14h, {"helper_mt_min_cpu0": {"status": "lost", "dir": None}},
+                   never_adjudicate)
+    check("B14_sequence_lost_stops_unclassified_no_callback",
+          s14h["status"] == "stopped_unknown"
+          and s14h["arms"][0]["status"] == "lost"
+          and s14h["arms"][0]["class"] == "unknown"
+          and len(res14h) == 1)
+
+    m14i, res14i = b14_module()
+    s14i = b14_run(m14i,
+                   {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": None}},
+                   lambda oc: "mismatch")
+    check("B14_sequence_envelope_requires_dir",
+          s14i["status"] == "stopped_unknown"
+          and s14i["arms"][0]["class"] == "unknown" and len(res14i) == 1)
+
+    m14j, res14j = b14_module()
+    s14j = b14_run(m14j, chain, lambda oc: None)
+    check("B14_sequence_none_callback_fails_closed",
+          s14j["status"] == "stopped_adjudication_unsupported"
+          and s14j["arms"][0]["class"] is None and len(res14j) == 1)
+
+    m14k, res14k = b14_module()
+    s14k = b14_run(m14k, chain, lambda oc: "banana")
+    check("B14_sequence_bogus_class_fails_closed",
+          s14k["status"] == "stopped_adjudication_unsupported"
+          and s14k["arms"][0]["class"] == "banana" and len(res14k) == 1)
+
+    # B15: step2 adapter (classify/adjudicate/CLI flag).  The pinned offline
+    # reader never really runs here: subprocess is a stub that fabricates the
+    # report.json the reader would write; the real reader file is read only
+    # for its sha256.
+    def b15_report(adir, row, issues=None):
+        rep = adir / "records/step2_analysis/report.json"
+        rep.parent.mkdir(parents=True, exist_ok=True)
+        rep.write_text(json.dumps({
+            "verdict": {"selected_row": row, "F": "match", "S": "match", "G": "match"},
+            "issues": ["reader note"] if issues is None else issues}))
+
+    def b15_subprocess(m, behaviors):
+        calls = {"n": 0, "cmds": []}
+        class _B15TimeoutExpired(Exception):
+            pass
+        def fake(cmd, capture_output=True, text=True, timeout=None):
+            i = calls["n"]
+            calls["n"] += 1
+            calls["cmds"].append(list(cmd))
+            adir = Path(cmd[cmd.index("--attempt-dir") + 1])
+            b = behaviors[min(i, len(behaviors) - 1)]
+            if b == "rc1":
+                return types.SimpleNamespace(returncode=1, stdout="", stderr="reader exploded")
+            if b == "noreport":
+                return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+            if b == "raw":
+                (adir / "records/step2_analysis").mkdir(parents=True, exist_ok=True)
+                (adir / "records/step2_analysis/report.json").write_text("{not json")
+                return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+            b15_report(adir, b)
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        m.subprocess = types.SimpleNamespace(run=fake, TimeoutExpired=_B15TimeoutExpired)
+        return calls
+
+    m15 = load(RUNNERS[r], "b15")
+    row_cls = {}
+    for row in (1, 2, 3, 4, 5, 6, 0, 7, -1, "x"):
+        d15r = scratch(f"b15_row_{row}")
+        (d15r / "records").mkdir(parents=True)
+        b15_subprocess(m15, [row])
+        row_cls[row] = m15.step2_classify(d15r)
+    check("B15_classify_row_mapping",
+          all(row_cls[k]["class"] == "mismatch" for k in (1, 2, 3))
+          and row_cls[4]["class"] == "ambiguous" and row_cls[5]["class"] == "ambiguous"
+          and row_cls[6]["class"] == "identical"
+          and all(row_cls[k]["class"] == "invalid" for k in (0, 7, -1, "x")))
+    check("B15_classify_row_detail_fields_recorded",
+          row_cls[2]["row"] == 2
+          and row_cls[2]["verdict"] == {"F": "match", "S": "match", "G": "match"}
+          and row_cls[2]["issues"] == ["reader note"]
+          and row_cls[4]["issues"] == ["reader note"])
+
+    real_layout_dir = scratch("b15_real_layout")
+    (real_layout_dir / "records").mkdir(parents=True)
+    for name15 in ("warmup", "warm_repeat_1", "warm_repeat_2"):
+        (real_layout_dir / "records" / f"leg_{name15}.engine-log.txt").write_text("")
+    real_report = {"verdict": {"selected_row": 6, "F": "match", "S": "match",
+                               "G": "match", "S_near_tie": False,
+                               "G_differ_kinds": [], "G_sublabels": [],
+                               "primary_pair": "warmup_vs_warm_repeat_1",
+                               "table": []},
+                   "issues": [], "record_count": 3,
+                   "split_record_files": [], "F": {}, "S": {}, "S_near_tie": {},
+                   "S_per_record": {}, "G": {}, "spec_trace": None,
+                   "inputs": {}}
+    (real_layout_dir / "records" / "step2_analysis").mkdir(parents=True)
+    (real_layout_dir / "records" / "step2_analysis" / "report.json").write_text(
+        json.dumps(real_report))
+    def real_layout_fake(cmd, capture_output=True, text=True, timeout=None):
+        assert timeout == 600
+        assert "--split-dir" in cmd and "--out" in cmd and "--attempt-dir" in cmd
+        for name in ("warmup", "warm_repeat_1", "warm_repeat_2"):
+            assert "--engine-log" in cmd
+            assert str(real_layout_dir / "records" / f"leg_{name}.engine-log.txt") in cmd
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+    m15rl = load(RUNNERS[r], "b15_real_layout")
+    m15rl.subprocess = types.SimpleNamespace(run=real_layout_fake)
+    res15rl = m15rl.step2_classify(real_layout_dir)
+    check("B15_classify_real_reader_layout_pinned",
+          res15rl["class"] == "identical" and res15rl["row"] == 6
+          and res15rl["verdict"] == {"F": "match", "S": "match", "G": "match"}
+          and res15rl["issues"] == [])
+
+    m15s = load(RUNNERS[r], "b15_sha")
+    m15s.STEP2_READER_SHA256 = "0" * 64
+    res15s = m15s.step2_classify(scratch("b15_sha_dir"))
+    check("B15_classify_wrong_sha_fails_closed",
+          res15s["class"] == "invalid" and res15s["row"] is None
+          and res15s["issues"][0].startswith("reader sha256 mismatch"))
+
+    b15_subprocess(m15, ["rc1"])
+    res15rc = m15.step2_classify(scratch("b15_rc"))
+    b15_subprocess(m15, ["noreport"])
+    res15nr = m15.step2_classify(scratch("b15_norep"))
+    b15_subprocess(m15, ["raw"])
+    res15rw = m15.step2_classify(scratch("b15_raw"))
+    check("B15_classify_reader_failure_missing_and_unreadable",
+          res15rc["class"] == "invalid" and "reader exit 1" in res15rc["issues"][0]
+          and res15nr["class"] == "invalid" and res15nr["issues"][0].startswith("report missing")
+          and res15rw["class"] == "invalid" and res15rw["issues"][0].startswith("report missing"))
+
+    check("B15_adjudicate_stored_or_unknown",
+          m15.step2_adjudicate({"step2_class": "mismatch"}) == "mismatch"
+          and m15.step2_adjudicate({"step2_class": "ambiguous"}) == "ambiguous"
+          and m15.step2_adjudicate({}) == "unknown")
+
+    def b15_run(tag, behaviors, pre=None):
+        sc15 = dict(scenario_v1(), capture=True, clean_capture=True)
+        m15r = load(RUNNERS[r], f"{tag}_run")
+        counters15 = {"boot": 0, "boot_i": 0, "legs": 0, "restore": 0, "stop": 0, "http": 0}
+        out15 = scratch(f"{tag}_run_out")
+        install(m15r, sc15, out15, counters15)
+        m15r.STEP2_SEQUENCE = True
+        if pre:
+            pre(m15r)
+        b15_subprocess(m15r, behaviors)
+        args15 = Namespace(drafting="on", lost_reruns=1, variants="helper_mt_min_cpu0")
+        m15r.run_ladder(args15)
+        vj15 = out15 / "ladder_verdict.json"
+        return (json.loads(vj15.read_text()) if vj15.exists() else {}), counters15
+
+    s15a, c15a = b15_run("b15a", ["rc1", 6])
+    v15a = vout(s15a)
+    a15a = v15a["attempts"]
+    check("B15_run_reader_failure_invalid_retry_never_mismatch",
+          a15a[0]["fail_class"] == "invalid_evidence"
+          and a15a[0].get("step2_class") is None
+          and a15a[1]["retry_of"] == {"attempt": 0, "fail_class": "invalid_evidence"}
+          and a15a[1].get("step2_class") == "identical"
+          and v15a["status"] == "diagnostic_complete"
+          and c15a["restore"] == 1)
+
+    s15b, c15b = b15_run("b15b", ["rc1", 6],
+                         pre=lambda m: setattr(m, "STEP2_READER_SHA256", "0" * 64))
+    v15b = vout(s15b)
+    a15b = v15b["attempts"]
+    check("B15_run_wrong_sha_invalid_path_no_mismatch",
+          v15b["status"] == "lost"
+          and all(a["fail_class"] == "invalid_evidence" for a in a15b)
+          and all(a.get("step2_class") is None for a in a15b)
+          and c15b["boot"] == 2)
+
+    s15c, c15c = b15_run("b15c", ["noreport", 6])
+    v15c = vout(s15c)
+    a15c = v15c["attempts"]
+    check("B15_run_missing_report_retry_then_identical",
+          a15c[0]["fail_class"] == "invalid_evidence"
+          and a15c[1].get("step2_class") == "identical"
+          and v15c["status"] == "diagnostic_complete"
+          and c15c["restore"] == 1)
+
+    s15d, c15d = b15_run("b15d", [4])
+    v15d = vout(s15d)
+    a15d = v15d["attempts"]
+    check("B15_run_ambiguous_stops_single_attempt",
+          v15d["status"] == "diagnostic_complete"
+          and len(a15d) == 1 and a15d[0].get("step2_class") == "ambiguous"
+          and c15d["boot"] == 1 and c15d["restore"] == 1)
+
+    s15e, c15e = b15_run("b15e", [1])
+    v15e = vout(s15e)
+    check("B15_run_mismatch_completes_restore_once",
+          v15e["status"] == "diagnostic_complete"
+          and v15e["attempts"][-1].get("step2_class") == "mismatch"
+          and c15e["boot"] == 1 and c15e["restore"] == 1)
+
+    m15f = load(RUNNERS[r], "b15f_seq")
+    m15f.OUT = scratch("b15f_seq")
+    m15f.BOUNDARY_CAPTURE = True
+    m15f.DRAFTING = "on"
+    restores15f = []
+    m15f.restore = lambda: restores15f.append(1)
+    chain15f = {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d0", "step2_class": "mismatch"},
+                "prefill_helper_off_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d1", "step2_class": "mismatch"},
+                "ple_per_token_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d2", "step2_class": "identical"}}
+    m15f.run_variant = lambda variant, lr, d: chain15f[variant]
+    s15f = m15f.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), m15f.step2_adjudicate)
+    check("B15_sequence_chain_via_adapter_restores_once",
+          s15f["status"] == "stopped_identical"
+          and [a["class"] for a in s15f["arms"]] == ["mismatch", "mismatch", "identical"]
+          and len(restores15f) == 1)
+
+    m15g = load(RUNNERS[r], "b15g_seq")
+    m15g.OUT = scratch("b15g_seq")
+    m15g.BOUNDARY_CAPTURE = True
+    m15g.DRAFTING = "on"
+    restores15g = []
+    m15g.restore = lambda: restores15g.append(1)
+    m15g.run_variant = lambda variant, lr, d: {
+        "status": "diagnostic_complete", "dir": "d0", "step2_class": "ambiguous"}
+    s15g = m15g.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), m15g.step2_adjudicate)
+    check("B15_sequence_ambiguous_stops_via_adapter",
+          s15g["status"] == "stopped_ambiguous"
+          and s15g["arms"][0]["class"] == "ambiguous" and len(restores15g) == 1)
+
+    def b15_seq_module(tag):
+        m15x = load(RUNNERS[r], tag)
+        m15x.OUT = scratch(tag)
+        m15x.BOUNDARY_CAPTURE = True
+        m15x.DRAFTING = "on"
+        m15x.restores = []
+        m15x.restore = lambda: m15x.restores.append(1)
+        return m15x
+
+    m15h = b15_seq_module("b15h_seq")
+    def boom_adjudicate(oc):
+        raise RuntimeError("adjudicator exploded")
+    m15h.run_variant = lambda variant, lr, d: {
+        "status": "diagnostic_complete", "dir": "d0"}
+    err15h = None
+    try:
+        m15h.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), boom_adjudicate)
+    except RuntimeError as e:
+        err15h = str(e)
+    st15h = json.loads((m15h.OUT / "ladder_status.json").read_text())
+    check("B15_sequence_adjudicate_error_persists_then_reraises",
+          err15h == "adjudicator exploded"
+          and st15h["status"] == "stopped_adjudication_error"
+          and len(st15h["arms"]) == 1
+          and st15h["arms"][0]["variant"] == "helper_mt_min_cpu0"
+          and st15h["arms"][0]["class"] == "unknown"
+          and "adjudicator exploded" in st15h["arms"][0]["adjudication_error"]
+          and len(m15h.restores) == 1)
+
+    m15i = b15_seq_module("b15i_seq")
+    def stop_adjudicate(oc):
+        raise m15i.StopRequested("stop during adjudication")
+    m15i.run_variant = lambda variant, lr, d: {
+        "status": "diagnostic_complete", "dir": "d0"}
+    err15i = None
+    try:
+        m15i.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), stop_adjudicate)
+    except m15i.StopRequested as e:
+        err15i = str(e)
+    st15i = json.loads((m15i.OUT / "ladder_status.json").read_text())
+    check("B15_sequence_adjudicate_stop_persists_then_reraises",
+          "stop during adjudication" in err15i
+          and st15i["status"] == "stopped_adjudication_error"
+          and len(st15i["arms"]) == 1
+          and "stop during adjudication" in st15i["arms"][0]["adjudication_error"]
+          and len(m15i.restores) == 1)
+
+    d15h = fresh_cli_dir("b15_cli_nocapture")
+    r15h = cli(["--step2-sequence", "--out", str(d15h), "--drafting", "on", "prepare"])
+    d15i = fresh_cli_dir("b15_cli_draftoff")
+    r15i = cli(["--untimed-boundary-capture", "--step2-sequence", "--out", str(d15i),
+                "--variants", "helper_mt_min_cpu0", "--drafting", "off", "prepare"])
+    d15j = fresh_cli_dir("b15_cli_ok")
+    r15j = cli(["--untimed-boundary-capture", "--step2-sequence", "--out", str(d15j),
+                "--variants", "helper_mt_min_cpu0", "--drafting", "on", "prepare"])
+    check("B15_cli_flag_legality",
+          r15h.returncode == 2 and "REFUSING --step2-sequence" in r15h.stdout
+          and r15i.returncode == 2 and "drafting off" in r15i.stdout
+          and r15j.returncode == 0 and r15j.mod.STEP2_SEQUENCE is True
+          and r15j.mod.STEP2_TRACE_COVERAGE is True
+          and (d15j / "configs" / "helper_mt_min_cpu0.json").exists())
+
+    m15z = load(RUNNERS[r], "b15_httpget")
+    raised15z = None
+    try:
+        m15z.urllib.request.urlopen("http://127.0.0.1:8009/health", timeout=5.0)
+    except AssertionError as e:
+        raised15z = str(e)
+    got15z = m15z.http_get("http://127.0.0.1:8009/health")
+    check("B15_harness_http_get_cannot_reach_port",
+          raised15z is not None and "forbidden urllib.urlopen call" in raised15z
+          and got15z[0] is None and "forbidden urllib.urlopen call" in got15z[1])
+
+    if SCOPE == "B":
+        for d in W.glob("scratch_retry_*"):
+            shutil.rmtree(d, ignore_errors=True)
+        print(f"TOTAL {len(results)} checks, {sum(1 for _, o in results if o)} passed, "
+              f"{sum(1 for _, o in results if not o)} failed")
+        sys.exit(0 if all(o for _, o in results) else 1)
+
+for runner in V_RUNNERS:
     r = runner
 
     summary, c = run_case(r, "v1", scenario_v1())
@@ -276,6 +1041,18 @@ for runner in ("boundary", "draft_on", "part3d"):
           and len(v["attempts"]) == 2 and c["boot"] == 0
           and v["lost_cause"]["fail_class"] == "port_occupied_burn")
 
+    sc = dict(scenario_v1(), boot_seq=["port", "ok", "port"], legs=[LEGS_CRASH])
+    summary, c = run_case(r, "v11b", sc)
+    v = vout(summary)
+    check(f"V11b_{r}_burn_real_failure_burn_lost", v["status"] == "lost"
+          and len(v["attempts"]) == 3
+          and att_summary(v)[0]["real_attempt"] is False
+          and att_summary(v)[1]["fail_class"] == "transient_engine_crash"
+          and att_summary(v)[2]["fail_class"] == "port_occupied_burn"
+          and v["lost_cause"]["fail_class"] == "port_occupied_burn"
+          and v["burns"] == 1 and v["retries_used"] == 1
+          and c["boot"] == 1 and c["restore"] == 1)
+
     sc = dict(scenario_v1(), capture=True, boot_seq=["port", "ok"],
               evidence_seq=[True, False], legs=[LEGS_CRASH, LEGS_OK, LEGS_OK])
     summary, c = run_case(r, "v12", sc, lost_reruns=0)
@@ -315,7 +1092,8 @@ for runner in ("boundary", "draft_on", "part3d"):
           and classes[2]["fail_class"] == "invalid_evidence"
           and v["lost_cause"]["fail_class"] == "invalid_evidence")
 
-for runner, path in RUNNERS.items():
+for runner in V_RUNNERS:
+    path = RUNNERS[runner]
     src = path.read_text()
     harness_src = Path(__file__).read_text()
     pat_a = "pge" + "rep"
@@ -324,7 +1102,7 @@ for runner, path in RUNNERS.items():
           pat_a not in src and pat_b not in src
           and pat_a not in harness_src and pat_b not in harness_src)
 
-for runner in ("boundary", "draft_on", "part3d"):
+for runner in V_RUNNERS:
     summary, c = run_case(runner, "v17", scenario_v1())
     patched_v = vout(summary)
     pre_path = PRE / RUNNERS[runner].name
@@ -343,6 +1121,22 @@ for runner in ("boundary", "draft_on", "part3d"):
     check(f"V17_{runner}_verdict_fields_identical",
           strip_known(patched_v) == strip_known(pre_v)
           and patched_v["status"] == pre_v["status"] == "pass")
+
+START_ANCHOR = "GPU_MARKERS = ("
+END_ANCHOR = "    write_failure_json(adir, att, records)\n    return True\n"
+
+def retry_helper_block(src: str) -> str:
+    start = src.index(START_ANCHOR)
+    end = src.index(END_ANCHOR, start) + len(END_ANCHOR)
+    return src[start:end]
+
+blocks = {name: retry_helper_block(RUNNERS[name].read_text())
+          for name in ("boundary", "draft_on", "part3d")}
+helper_block = (W / "retry_spec_helper_block.txt").read_text()
+check("V18_retry_helper_block_byte_identical_across_runners",
+      blocks["boundary"] == blocks["draft_on"] == blocks["part3d"]
+      and 'if outcome["burns"] > 0:' in blocks["boundary"]
+      and all(b == helper_block for b in blocks.values()))
 
 for d in W.glob("scratch_retry_*"):
     shutil.rmtree(d, ignore_errors=True)
