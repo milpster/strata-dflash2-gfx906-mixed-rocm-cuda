@@ -39,6 +39,11 @@ KNOWN_VARIANTS = ("helper_mt_min_frozen", "helper_mt_min_cpu0", "helper_mt_min_o
                   "helper_no_spec_mt_min",
                   "keep_helper_freeze", "keep_helper_freeze_no_borrow", "helper_off",
                   "freeze_adapt", "freeze_borrow", "no_spec_frozen")
+BOUNDARY_ONLY_VARIANTS = ("prefill_helper_off_mt_min_cpu0", "ple_per_token_mt_min_cpu0")
+BOUNDARY_CONTROL_OVERRIDES = {
+    "prefill_helper_off_mt_min_cpu0": ("STRATA_PREFILL_HELPER", "0"),
+    "ple_per_token_mt_min_cpu0": ("STRATA_PLE_BATCH", "0"),
+}
 MT_MIN_VARIANTS = ("helper_mt_min_only", "helper_mt_min_cpu0",
                    "helper_mt_min_frozen", "helper_no_spec_mt_min")
 MT_MIN_CPU0_VARIANTS = ("helper_mt_min_cpu0", "helper_mt_min_frozen", "helper_no_spec_mt_min")
@@ -87,6 +92,39 @@ EVIDENCE_LIMITATIONS = (
     "/proc environ cannot show values the engine sets at runtime with setenv",
 )
 HELPER = ENGINE.parents[1] / HELPER_REL
+PACK_DIR = Path("/mnt/srcds/ai/iq3xxs-ud")
+# Opt-in step-2 trace-coverage gate (default off; no CLI wiring yet).  When
+# enabled, a helper-on capture leg is admissible only if every native MoE
+# layer listed by the pack produced at least one well-formed claim-trace
+# record.  A runtime omission is incomplete evidence and fails closed; it is
+# never read as zero.  Legitimate repeats across chunk/pass visits are kept.
+STEP2_TRACE_COVERAGE = False
+STEP2_TRACE_LINE_RE = re.compile(
+    r"^strata claim-trace: layer=(\d+) tok=\d+ pairs=\d+ rows=\d+ sel=\d+ cand=\[([^\]]*)\]$")
+STEP2_TRACE_CAND_RE = re.compile(r"^\d+/c\d+/r[01]/h[01]/s[01]/x[01]$")
+# Step-2 in-window adjudication: the already-accepted offline reader is the
+# only verdict source.  Its file is pinned by sha256 and every mismatch fails
+# closed.  Rows 1-3 are demonstrated mismatches; row 6 is no-reproduction;
+# rows 4 (unproven) and 5 (only-implied) never advance; anything else
+# (-1, unknown rows, reader failures) is invalid evidence.
+STEP2_READER = Path(__file__).resolve().parent / "analyze_boundary_capture.py"
+STEP2_READER_SHA256 = "ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4"
+STEP2_CLASS_BY_ROW = {1: "mismatch", 2: "mismatch", 3: "mismatch",
+                      4: "ambiguous", 5: "ambiguous", 6: "identical"}
+STEP2_SEQUENCE = False
+
+
+def step2_expected_trace_layers() -> tuple:
+    # Native MoE layer ids from the pack's expert table (provenance: the
+    # file's own sha is recorded in the window reports, header line included
+    # in evidence receipts by the caller of this list).
+    ids = []
+    for ln in (PACK_DIR / "native_experts.txt").read_text().splitlines():
+        if not ln or ln.startswith("#"):
+            continue
+        ids.append(int(ln.split()[0]))
+    return tuple(sorted(set(ids)))
+
 
 OUT = LADDER
 BOUNDARY_CAPTURE = False
@@ -102,6 +140,7 @@ def boundary_env(adir: Path) -> dict:
         "STRATA_DF_TARGET_PROBE": "154734",
         "STRATA_DF_TARGET_LOGITS": str(adir / "records" / "second-token-logits.bin"),
         "STRATA_SPEC_TRACE": str(adir / "records" / "spec-trace.txt"),
+        "STRATA_PREFILL_CLAIM_TRACE": "1",
     }
 
 
@@ -116,7 +155,7 @@ def boundary_variant_for(args):
     if len(variants) != 1:
         return None
     v = variants[0]
-    if v == "helper_mt_min_cpu0" and args.drafting == "on":
+    if (v == "helper_mt_min_cpu0" or v in BOUNDARY_ONLY_VARIANTS) and args.drafting == "on":
         return v
     if v == "helper_no_spec_mt_min" and args.drafting == "off":
         return v
@@ -305,6 +344,9 @@ def may_retry(outcome: dict, att: dict, fail_class: str) -> bool:
     if bucket is None:
         prev = outcome["attempts"][-2] if len(outcome["attempts"]) >= 2 else None
         if prev is not None and prev.get("real_attempt") is False:
+            declare_lost(outcome, att, fail_class)
+            return False
+        if outcome["burns"] > 0:
             declare_lost(outcome, att, fail_class)
             return False
         outcome["burns"] += 1
@@ -523,6 +565,14 @@ def base_config() -> dict:
 
 
 def variant_config(variant: str, drafting: str, adir: Path) -> dict:
+    if variant in BOUNDARY_CONTROL_OVERRIDES:
+        cfg = variant_config("helper_mt_min_cpu0", drafting, adir)
+        if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
+            cfg["env"].update(boundary_env(adir))
+        key, val = BOUNDARY_CONTROL_OVERRIDES[variant]
+        cfg["env"][key] = val
+        (adir / "window-config.json").write_text(json.dumps(cfg, indent=1))
+        return cfg
     cfg = base_config()
     # The base config may carry an engine exe other than the pin: the server
     # starts the config's "exe" field, so the pinned engine must replace it
@@ -581,9 +631,13 @@ def attempt_dir(variant: str, i: int) -> Path:
 def variant_gates(variant: str, envr: dict, started_lines: list) -> list:
     problems = []
     joined = " \n ".join(started_lines)
-    if variant in HELPER_OFF_VARIANTS and envr.get("STRATA_PREFILL_HELPER") != "0":
+    if variant in BOUNDARY_CONTROL_OVERRIDES:
+        key, val = BOUNDARY_CONTROL_OVERRIDES[variant]
+        if envr.get(key) != val:
+            problems.append(f"{key}={envr.get(key)!r} expected {val!r} (boundary control override)")
+    if variant not in BOUNDARY_CONTROL_OVERRIDES and variant in HELPER_OFF_VARIANTS and envr.get("STRATA_PREFILL_HELPER") != "0":
         problems.append(f"STRATA_PREFILL_HELPER={envr.get('STRATA_PREFILL_HELPER')!r} expected 0")
-    if variant not in HELPER_OFF_VARIANTS and envr.get("STRATA_PREFILL_HELPER") != "1":
+    if variant not in BOUNDARY_CONTROL_OVERRIDES and variant not in HELPER_OFF_VARIANTS and envr.get("STRATA_PREFILL_HELPER") != "1":
         problems.append(f"STRATA_PREFILL_HELPER={envr.get('STRATA_PREFILL_HELPER')!r} expected 1")
     if variant in CPU_SHARE_OFF_VARIANTS and envr.get("STRATA_PREFILL_CPU_SHARE") != "0":
         problems.append(f"STRATA_PREFILL_CPU_SHARE={envr.get('STRATA_PREFILL_CPU_SHARE')!r} expected 0")
@@ -653,6 +707,117 @@ def pin_scan(log_path: Path) -> dict:
         "claim_batch_1": [ln for ln in lines if CLAIM_BATCH_OK in ln],
         "refusal_lines": [ln for ln in lines if any(s in ln for s in REFUSAL_SNIPPETS)],
     }
+
+
+def read_proc_environ(pid: int) -> dict:
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as f:
+            raw = f.read()
+    except OSError:
+        return {}
+    envr = {}
+    for kv in raw.split(b"\x00"):
+        if b"=" in kv:
+            k, v = kv.split(b"=", 1)
+            envr[k.decode()] = v.decode()
+    return envr
+
+
+def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
+                       after_pin: dict) -> tuple[dict, dict]:
+    # Per-leg capture condition checks.  A leg's evidence is admissible only when
+    # its observed process identity (pid + stat_start_ticks) binds it to the exact
+    # booted engine and every gate holds.  The prompt GEMM pin is accepted only
+    # from the "(the pin took)" prefill line of this boot (boot or post-leg scan),
+    # never from the loop_adapter line.  Claim traces: any trace line rejects the
+    # helper-off arm; helper-on arms retain the per-leg layer list as evidence.
+    # By default no coverage verdict is derived (the walked-layer denominator is
+    # runtime state); under the opt-in step2 coverage flag the pack's native
+    # expert table is the expected set and a complete well-formed observed set
+    # is required (see the STEP2_TRACE_COVERAGE block below).
+    gates = {}
+    counts = {}
+    boot_engine = identity.get("engine", {})
+    boot_pin = identity.get("pin_scan", {})
+    for r in records:
+        name = r["leg"]
+        g = {}
+        g["leg_bound_to_boot"] = bool(
+            r.get("same_process")
+            and (r.get("proc_before") or {}).get("pid") == boot_engine.get("pid")
+            and (r.get("proc_before") or {}).get("stat_start_ticks") == boot_engine.get("stat_start_ticks")
+            and (r.get("proc_after") or {}).get("pid") == boot_engine.get("pid")
+            and (r.get("proc_after") or {}).get("stat_start_ticks") == boot_engine.get("stat_start_ticks"))
+        env = read_proc_environ(boot_engine.get("pid", -1))
+        g["proc_env_strata_prefill_claim_trace"] = env.get("STRATA_PREFILL_CLAIM_TRACE") == "1"
+        helper_off_control = (variant in BOUNDARY_CONTROL_OVERRIDES
+                              and BOUNDARY_CONTROL_OVERRIDES[variant][0] == "STRATA_PREFILL_HELPER")
+        if helper_off_control:
+            g["proc_env_strata_prefill_helper"] = env.get("STRATA_PREFILL_HELPER") == "0"
+        else:
+            g["proc_env_strata_prefill_helper"] = env.get("STRATA_PREFILL_HELPER") == "1"
+        if variant in BOUNDARY_CONTROL_OVERRIDES and not helper_off_control:
+            key, val = BOUNDARY_CONTROL_OVERRIDES[variant]
+            g[f"proc_env_{key.lower()}"] = env.get(key) == val
+        g["warm_on_share_zero"] = bool(boot_pin.get("on_readback_share_zero"))
+        g["warm_on_mtmin_one"] = bool(boot_pin.get("on_readback_mtmin_one"))
+        g["prompt_gemm_pin_took"] = bool(boot_pin.get("prefill_pin_took") or after_pin.get("prefill_pin_took"))
+        try:
+            leg_text = (adir / f"records/leg_{name}.engine-log.txt").read_text()
+            leg_log_readable = True
+        except (OSError, ValueError):
+            leg_text = ""
+            leg_log_readable = False
+        g["leg_log_readable"] = leg_log_readable
+        trace_lines = [ln for ln in leg_text.splitlines() if "strata claim-trace: layer=" in ln]
+        layers = []
+        for ln in trace_lines:
+            m = re.search(r"strata claim-trace: layer=(\d+)", ln)
+            if m:
+                layers.append(int(m.group(1)))
+        counts[f"{name}_claim_trace_lines"] = len(trace_lines)
+        counts[f"{name}_claim_trace_layers"] = layers[:64]
+        if helper_off_control:
+            # A missing or unreadable leg log cannot prove zero trace: the absence
+            # gate passes only on a successful read with no trace line in it.
+            g["claim_trace_absent_helper_off"] = leg_log_readable and not trace_lines
+        elif STEP2_TRACE_COVERAGE:
+            # Opt-in step-2 observed-coverage gate: every native MoE layer the
+            # pack lists must have produced at least one well-formed claim
+            # record.  Count, contiguity and cross-leg comparison prove
+            # nothing; repeats across chunk/pass visits are legitimate.  A
+            # malformed record, an unexpected layer id or a missing id means
+            # incomplete evidence and fails closed (never read as zero).
+            expected = step2_expected_trace_layers()
+            seen = set()
+            malformed = []
+            unexpected = []
+            for ln in trace_lines:
+                m = STEP2_TRACE_LINE_RE.match(ln.strip())
+                if not m:
+                    malformed.append(ln.strip()[:120])
+                    continue
+                layer = int(m.group(1))
+                if layer not in expected:
+                    unexpected.append(layer)
+                    continue
+                cand_bad = [c for c in m.group(2).split(",")
+                            if c and not STEP2_TRACE_CAND_RE.match(c)]
+                if cand_bad:
+                    malformed.append(ln.strip()[:120])
+                    continue
+                seen.add(layer)
+            missing = [x for x in expected if x not in seen]
+            counts[f"{name}_claim_trace_expected_layers"] = list(expected)
+            counts[f"{name}_claim_trace_missing_layers"] = missing
+            counts[f"{name}_claim_trace_unexpected_layers"] = unexpected
+            counts[f"{name}_claim_trace_malformed_lines"] = malformed
+            g["step2_trace_layers_complete"] = bool(leg_log_readable
+                                                    and not missing
+                                                    and not unexpected
+                                                    and not malformed)
+        gates[name] = g
+    return gates, counts
 
 
 def draft_on_arg_gates(started_lines: list) -> list:
@@ -1177,7 +1342,7 @@ def prepare(args) -> None:
         shutil.copytree(FROZEN / "serve", serve_dst, symlinks=True)
         log(f"copied hooked server tree -> {serve_dst}")
     (OUT / "configs").mkdir(exist_ok=True)
-    for variant in KNOWN_VARIANTS:
+    for variant in KNOWN_VARIANTS + (BOUNDARY_ONLY_VARIANTS if BOUNDARY_CAPTURE else ()):
         adir = attempt_dir(variant, 0)
         (adir / "logs").mkdir(parents=True, exist_ok=True)
         (adir / "records").mkdir(parents=True, exist_ok=True)
@@ -1268,6 +1433,31 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                         continue
                     i += 1
                     continue
+            if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT and DRAFTING == "off":
+                # Draft-off capture runs the same common per-leg condition checks;
+                # the draft-on-only pin/capture evidence gates stay in their own block.
+                after_pin = pin_scan(adir / "logs/engine.log")
+                att["pin_scan_after"] = after_pin
+                (adir / "records/pin_scan_after.json").write_text(json.dumps(after_pin, indent=1))
+                leg_gates, leg_counts = boundary_leg_gates(adir, variant, records, identity, after_pin)
+                att["boundary_leg_gates"] = leg_gates
+                att["boundary_leg_counts"] = leg_counts
+                bad_leg_evidence = [f"leg:{leg}:{k}" for leg, gs in leg_gates.items()
+                                    for k, ok in gs.items() if not ok]
+                if bad_leg_evidence:
+                    att["status"] = "invalid_evidence"
+                    att["invalid_evidence"] = bad_leg_evidence
+                    (adir / "records/evidence.json").write_text(json.dumps(
+                        {"boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
+                         "bad": bad_leg_evidence, "limitations": EVIDENCE_LIMITATIONS}, indent=1))
+                    log(f"VARIANT {variant} attempt {i}: bad leg evidence ({len(bad_leg_evidence)} gates); "
+                        f"not a pass and not a completed mismatch; rerunning")
+                    if not retry_gate(outcome, att, adir, "invalid_evidence"):
+                        if outcome.get("status") == "lost":
+                            return outcome
+                        continue
+                    i += 1
+                    continue
             if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT and DRAFTING == "on":
                 after_pin = pin_scan(adir / "logs/engine.log")
                 att["pin_scan_after"] = after_pin
@@ -1282,6 +1472,11 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                 cap_gates, cap_counts = capture_evidence_gates(adir)
                 att["capture_evidence_gates"] = cap_gates
                 bad_evidence += [f"capture:{k}" for k, ok in cap_gates.items() if not ok]
+                leg_gates, leg_counts = boundary_leg_gates(adir, variant, records, identity, after_pin)
+                att["boundary_leg_gates"] = leg_gates
+                att["boundary_leg_counts"] = leg_counts
+                bad_evidence += [f"leg:{leg}:{k}" for leg, gs in leg_gates.items()
+                                 for k, ok in gs.items() if not ok]
                 att["evidence_limitations"] = list(EVIDENCE_LIMITATIONS)
                 if bad_evidence:
                     att["status"] = "invalid_evidence"
@@ -1289,6 +1484,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                     (adir / "records/evidence.json").write_text(json.dumps(
                         {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
                          "capture_gates": cap_gates, "capture_counts": cap_counts,
+                         "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
                          "bad": bad_evidence, "limitations": EVIDENCE_LIMITATIONS}, indent=1))
                     log(f"VARIANT {variant} attempt {i}: bad capture/evidence ({len(bad_evidence)} gates); "
                         f"not a pass and not a completed mismatch; rerunning")
@@ -1300,8 +1496,41 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                     continue
                 (adir / "records/evidence.json").write_text(json.dumps(
                     {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
-                     "capture_gates": cap_gates, "capture_counts": cap_counts, "bad": [],
+                     "capture_gates": cap_gates, "capture_counts": cap_counts,
+                     "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
+                     "bad": [],
                      "limitations": EVIDENCE_LIMITATIONS}, indent=1))
+                if STEP2_SEQUENCE:
+                    # In-window adjudication with the pinned offline reader.
+                    # An invalid class (reader failure, sha mismatch, missing
+                    # or unreadable report, unrecognized row) is evidence:
+                    # it joins bad_evidence and takes the invalid_evidence
+                    # fresh-attempt path.  Any other class is stored and the
+                    # attempt completes as diagnostic_complete.
+                    step2_res = step2_classify(adir)
+                    if step2_res["class"] == "invalid":
+                        step2_bad = [f"step2:{iss[:80]}" for iss in step2_res["issues"]]
+                        if not step2_bad:
+                            step2_bad = ["step2:classify_failed"]
+                        att["step2_analysis"] = step2_res
+                        (adir / "records/evidence.json").write_text(json.dumps(
+                            {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
+                             "capture_gates": cap_gates, "capture_counts": cap_counts,
+                             "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
+                             "bad": step2_bad, "step2_analysis": step2_res,
+                             "limitations": EVIDENCE_LIMITATIONS}, indent=1))
+                        log(f"VARIANT {variant} attempt {i}: step2 classify invalid "
+                            f"({len(step2_bad)} issues); fresh attempt")
+                        if not retry_gate(outcome, att, adir, "invalid_evidence"):
+                            if outcome.get("status") == "lost":
+                                return outcome
+                            continue
+                        i += 1
+                        continue
+                    att["step2_class"] = step2_res["class"]
+                    att["step2_class_detail"] = step2_res
+                    outcome["step2_class"] = step2_res["class"]
+                    outcome["step2_class_detail"] = step2_res
                 raw = {k: v for k, v in verdict["warm_gate_repeat1_vs_repeat2"].items() if k != "pass"}
                 att["status"] = "diagnostic_complete"
                 att["raw_comparison"] = raw
@@ -1380,6 +1609,152 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
     return outcome
 
 
+def step2_next_arm(prev_class: str, prev_variant: str | None) -> str | None:
+    # The step-2 sequence, driven ONLY by an already-adjudicated arm verdict
+    # class supplied by the caller (the runner derives no verdict class
+    # itself: a diagnostic pass or a completed timed run is not a boundary
+    # equivalence verdict).  "mismatch" advances; identical, invalid,
+    # ambiguous, cut and unknown all stop.  Baseline, then the
+    # prefill-helper-off control only on a valid baseline mismatch, then the
+    # PLE-per-token control only on a valid helper-off mismatch.
+    if prev_class != "mismatch":
+        return None
+    if prev_variant == "helper_mt_min_cpu0":
+        return "prefill_helper_off_mt_min_cpu0"
+    if prev_variant == "prefill_helper_off_mt_min_cpu0":
+        return "ple_per_token_mt_min_cpu0"
+    return None
+
+
+def step2_classify(adir: Path) -> dict:
+    # In-window go/no-go for one finished arm: run the pinned offline reader
+    # as a subprocess and map its verdict row to an arm class.  Fails closed
+    # on a reader sha mismatch, a non-zero exit, a timeout, a missing or
+    # unreadable report, or any unrecognized row; issues are recorded, never
+    # dropped.  No comparison across arms happens here.
+    res = {"class": "invalid", "row": None, "verdict": None, "issues": []}
+    h = hashlib.sha256(STEP2_READER.read_bytes()).hexdigest()
+    if h != STEP2_READER_SHA256:
+        res["issues"].append(f"reader sha256 mismatch: {h}")
+        return res
+    report = adir / "records/step2_analysis/report.json"
+    split = adir / "records/step2_analysis/split"
+    cmd = [sys.executable, str(STEP2_READER),
+           "--attempt-dir", str(adir),
+           "--split-dir", str(split),
+           "--out", str(report)]
+    for name in LEG_NAMES:
+        leg_log = adir / "records" / f"leg_{name}.engine-log.txt"
+        if leg_log.exists():
+            cmd += ["--engine-log", str(leg_log)]
+    try:
+        p = subprocess.run(
+            cmd,
+            capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        res["issues"].append("reader timed out after 600s")
+        return res
+    if p.returncode != 0:
+        res["issues"].append(f"reader exit {p.returncode}: "
+                             + (p.stderr or p.stdout).strip()[-300:])
+        return res
+    try:
+        doc = json.loads(report.read_text())
+    except (OSError, ValueError) as e:
+        res["issues"].append(f"report missing or unreadable: {e}")
+        return res
+    verdict = doc.get("verdict", {})
+    row = verdict.get("selected_row")
+    res["row"] = row
+    res["verdict"] = {k: verdict.get(k) for k in ("F", "S", "G")}
+    res["issues"] = list(doc.get("issues", []))
+    if row not in STEP2_CLASS_BY_ROW:
+        res["issues"].append(f"unrecognized selected_row {row!r}")
+        return res
+    res["class"] = STEP2_CLASS_BY_ROW[row]
+    return res
+
+
+def step2_adjudicate(outcome: dict) -> str:
+    # The adapter handed to run_step2_sequence: return the class the runner
+    # stored for this arm, or unknown when it is absent.
+    return outcome.get("step2_class", "unknown")
+
+
+def run_step2_sequence(args, adjudicate) -> dict:
+    # Opt-in step-2 sequence driver.  No CLI wiring yet: main() never reaches
+    # this until the analyzer contract is settled; existing single-capture and
+    # timed entry points are untouched.  Runs the baseline arm, then the
+    # helper-off control only after an admissible baseline mismatch, then the
+    # PLE control only after an admissible helper-off mismatch.  The injected
+    # adjudicate callback maps a finished arm outcome to a verdict class;
+    # this runner assumes no analyzer API and derives no class itself.
+    # Attempt-level retries stay inside run_variant; a genuine mismatch is
+    # data and is never retried here.  One restore owner: the single
+    # restore() below covers early exits, STOP and exceptions.  Only an
+    # admissible draft-on capture completion (diagnostic_complete with an
+    # evidence dir) reaches the callback; lost, cut, timed or unknown
+    # outcomes stop unclassified and can never be adjudicated into a
+    # mismatch.  Unsupported callback results fail closed.  The terminal
+    # status is persisted on every ordinary exit.
+    global BOUNDARY_VARIANT
+    if not (BOUNDARY_CAPTURE and DRAFTING == "on"):
+        raise RuntimeError("step2 sequence requires untimed boundary capture with drafting on")
+    summary = {"step2": True, "arms": [], "status": None}
+
+    def persist():
+        (OUT / "ladder_status.json").write_text(json.dumps(summary, indent=1))
+
+    try:
+        variant = "helper_mt_min_cpu0"
+        while variant is not None:
+            BOUNDARY_VARIANT = variant
+            try:
+                outcome = run_variant(variant, args.lost_reruns, "on")
+            except StopRequested:
+                summary["arms"].append({"variant": variant, "status": "stopped"})
+                summary["status"] = "stopped"
+                persist()
+                return summary
+            if outcome.get("status") != "diagnostic_complete" or not outcome.get("dir"):
+                summary["arms"].append({"variant": variant,
+                                        "status": outcome.get("status"),
+                                        "dir": outcome.get("dir"),
+                                        "class": "unknown"})
+                summary["status"] = "stopped_unknown"
+                persist()
+                return summary
+            try:
+                arm_class = adjudicate(outcome)
+            except Exception as e:
+                summary["arms"].append({"variant": variant,
+                                        "status": outcome.get("status"),
+                                        "dir": outcome.get("dir"),
+                                        "class": "unknown",
+                                        "adjudication_error": f"{type(e).__name__}: {e}"})
+                summary["status"] = "stopped_adjudication_error"
+                persist()
+                raise
+            arm = {"variant": variant, "status": outcome.get("status"),
+                   "dir": outcome.get("dir"), "class": arm_class}
+            summary["arms"].append(arm)
+            if arm["class"] not in ("mismatch", "identical", "invalid",
+                                    "ambiguous", "cut", "unknown"):
+                summary["status"] = "stopped_adjudication_unsupported"
+                persist()
+                return summary
+            if arm["class"] != "mismatch":
+                summary["status"] = "stopped_" + arm["class"]
+                persist()
+                return summary
+            variant = step2_next_arm(arm["class"], variant)
+        summary["status"] = "sequence_complete"
+        persist()
+        return summary
+    finally:
+        restore()
+
+
 def run_ladder(args) -> None:
     summary = {"drafting": args.drafting, "lost_reruns": args.lost_reruns,
                "variants_order": [v.strip() for v in args.variants.split(",") if v.strip()],
@@ -1389,7 +1764,7 @@ def run_ladder(args) -> None:
     stopped = False
     try:
         for variant in summary["variants_order"]:
-            if variant not in KNOWN_VARIANTS:
+            if variant not in KNOWN_VARIANTS and not (BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT):
                 log(f"REFUSING unknown variant {variant}")
                 sys.exit(2)
             try:
@@ -1416,24 +1791,35 @@ def run_ladder(args) -> None:
 
 
 def main() -> None:
-    global OUT, BOUNDARY_CAPTURE, BOUNDARY_VARIANT, DRAFTING
+    global OUT, BOUNDARY_CAPTURE, BOUNDARY_VARIANT, DRAFTING, STEP2_SEQUENCE, STEP2_TRACE_COVERAGE
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(LADDER))
     ap.add_argument("--drafting", choices=["on", "off"], default="on")
     ap.add_argument("--variants", default=DEFAULT_VARIANTS)
     ap.add_argument("--lost-reruns", type=int, default=1)
     ap.add_argument("--untimed-boundary-capture", action="store_true")
+    ap.add_argument("--step2-sequence", action="store_true")
     args, extra = ap.parse_known_args()
     OUT = Path(args.out).resolve()
     cmd = extra[0] if extra else (sys.argv[-1] if sys.argv[-1] in ("prepare", "run", "restore") else "")
     if args.untimed_boundary_capture and cmd not in ("prepare", "run"):
         print(f"REFUSING --untimed-boundary-capture with command {cmd!r}: only prepare or run")
         sys.exit(2)
+    if args.step2_sequence and not args.untimed_boundary_capture:
+        print("REFUSING --step2-sequence: it is legal only together with "
+              "--untimed-boundary-capture (drafting on)")
+        sys.exit(2)
+    if args.step2_sequence and args.drafting != "on":
+        print("REFUSING --step2-sequence with drafting off: the sequence runs "
+              "the boundary capture with drafting on")
+        sys.exit(2)
     if args.untimed_boundary_capture and cmd in ("prepare", "run"):
         selected = boundary_variant_for(args)
         if selected is None:
             print("REFUSING --untimed-boundary-capture: one eligible variant only "
-                  "(helper_mt_min_cpu0 --drafting on, or helper_no_spec_mt_min --drafting off)")
+                  "(helper_mt_min_cpu0, prefill_helper_off_mt_min_cpu0, or "
+                  "ple_per_token_mt_min_cpu0 --drafting on; or "
+                  "helper_no_spec_mt_min --drafting off)")
             sys.exit(2)
         if OUT.exists():
             bad = [str(x) for x in OUT.iterdir()
@@ -1444,16 +1830,31 @@ def main() -> None:
         BOUNDARY_CAPTURE = True
         BOUNDARY_VARIANT = selected
         DRAFTING = args.drafting
+        if args.step2_sequence:
+            STEP2_SEQUENCE = True
+            STEP2_TRACE_COVERAGE = True
+    if not args.untimed_boundary_capture and cmd in ("prepare", "run"):
+        requested = [v.strip() for v in args.variants.split(",") if v.strip()]
+        boundary_requested = [v for v in requested if v in BOUNDARY_ONLY_VARIANTS]
+        if boundary_requested:
+            print(f"REFUSING boundary study controls {boundary_requested}: they run only "
+                  "with --untimed-boundary-capture (drafting on)")
+            sys.exit(2)
     if cmd == "prepare":
         prepare(args)
     elif cmd == "run":
         prepare(args)
-        run_ladder(args)
+        if args.step2_sequence:
+            summary = run_step2_sequence(args, step2_adjudicate)
+            (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
+        else:
+            run_ladder(args)
     elif cmd == "restore":
         restore()
     else:
         print("usage: run_warm_temp0_ladder.py [--out DIR] [--drafting on|off] "
-              "[--variants LIST] [--lost-reruns N] [--untimed-boundary-capture] prepare|run|restore")
+              "[--variants LIST] [--lost-reruns N] [--untimed-boundary-capture] "
+              "[--step2-sequence] prepare|run|restore")
         print("touch <out>/STOP to end the ladder safely")
         sys.exit(2)
 

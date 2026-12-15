@@ -359,6 +359,9 @@ def may_retry(outcome: dict, att: dict, fail_class: str) -> bool:
         if prev is not None and prev.get("real_attempt") is False:
             declare_lost(outcome, att, fail_class)
             return False
+        if outcome["burns"] > 0:
+            declare_lost(outcome, att, fail_class)
+            return False
         outcome["burns"] += 1
         att["real_attempt"] = False
         log(f"VARIANT {outcome['variant']} attempt {att['attempt']}: burn ({fail_class}); free, once")
