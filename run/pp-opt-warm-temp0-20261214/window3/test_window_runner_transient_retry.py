@@ -702,6 +702,38 @@ if SCOPE in ("B", ""):
           guard14 is not None and "requires untimed boundary capture" in guard14
           and len(res14e) == 0)
 
+    for failure in ("unreadable", "wrong_sha"):
+        m14pin, res14pin = b14_module()
+        if failure == "unreadable":
+            m14pin.STEP2_READER = m14pin.OUT / "missing_reader.py"
+            message = "reader missing or unreadable:"
+        else:
+            m14pin.STEP2_READER_SHA256 = "0" * 64
+            message = "reader sha256 mismatch:"
+        pin_error = ""
+        try:
+            b14_run(m14pin, {}, lambda oc: "mismatch")
+        except RuntimeError as e:
+            pin_error = str(e)
+        check(f"B14_sequence_reader_{failure}_refused_before_first_arm",
+              pin_error.startswith(message) and not res14pin)
+
+    prep_pin = load(RUNNERS[r], "b14_prepare_pin")
+    prep_pin.KNOWN_VARIANTS = ()
+    prep_pin.shutil = types.SimpleNamespace(copytree=lambda *a, **k: None)
+    prep_pin.OUT = scratch("b14_prepare_pin")
+    for path, message in ((prep_pin.ENGINE, "window engine sha mismatch"),
+                          (prep_pin.ROCBLAS, "custom rocblas sha mismatch")):
+        def mismatched_sha(p):
+            return "0" * 64 if p == path else prep_pin.ENGINE_SHA
+        prep_pin.sha256_file = mismatched_sha
+        pin_error = ""
+        try:
+            prep_pin.prepare(Namespace(drafting="on"))
+        except RuntimeError as e:
+            pin_error = str(e)
+        check(f"B14_prepare_{path.name}_pin_is_explicit_error", pin_error == message)
+
     def b14_status(out_dir):
         return json.loads((out_dir / "ladder_status.json").read_text())
 
@@ -842,6 +874,12 @@ if SCOPE in ("B", ""):
     check("B15_classify_wrong_sha_fails_closed",
           res15s["class"] == "invalid" and res15s["row"] is None
           and res15s["issues"][0].startswith("reader sha256 mismatch"))
+
+    m15s.STEP2_READER = scratch("b15_unreadable_reader") / "missing_reader.py"
+    unreadable_reader = m15s.step2_classify(scratch("b15_unreadable_attempt"))
+    check("B15_classify_unreadable_reader_fails_closed",
+          unreadable_reader["class"] == "invalid" and unreadable_reader["row"] is None
+          and unreadable_reader["issues"][0].startswith("reader missing or unreadable:"))
 
     b15_subprocess(m15, ["rc1"])
     res15rc = m15.step2_classify(scratch("b15_rc"))

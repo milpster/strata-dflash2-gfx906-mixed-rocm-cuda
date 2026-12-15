@@ -1386,8 +1386,10 @@ def prepare(args) -> None:
         cfg = variant_config(variant, args.drafting, adir)
         (OUT / "configs" / f"{variant}.json").write_text(json.dumps(cfg, indent=1))
         log(f"config written: configs/{variant}.json ({len(cfg['args'])} args)")
-    assert sha256_file(ENGINE) == ENGINE_SHA, "window engine sha mismatch"
-    assert sha256_file(ROCBLAS) == ROCBLAS_SHA, "custom rocblas sha mismatch"
+    if sha256_file(ENGINE) != ENGINE_SHA:
+        raise RuntimeError("window engine sha mismatch")
+    if sha256_file(ROCBLAS) != ROCBLAS_SHA:
+        raise RuntimeError("custom rocblas sha mismatch")
     log("prepared: engine + rocblas pins verified")
 
 
@@ -1663,6 +1665,16 @@ def step2_next_arm(prev_class: str, prev_variant: str | None) -> str | None:
     return None
 
 
+def step2_reader_pin_issue() -> str | None:
+    try:
+        h = sha256_file(STEP2_READER)
+    except OSError as e:
+        return f"reader missing or unreadable: {e}"
+    if h != STEP2_READER_SHA256:
+        return f"reader sha256 mismatch: {h}"
+    return None
+
+
 def step2_classify(adir: Path) -> dict:
     # In-window go/no-go for one finished arm: run the pinned offline reader
     # as a subprocess and map its verdict row to an arm class.  Fails closed
@@ -1670,9 +1682,9 @@ def step2_classify(adir: Path) -> dict:
     # unreadable report, or any unrecognized row; issues are recorded, never
     # dropped.  No comparison across arms happens here.
     res = {"class": "invalid", "row": None, "verdict": None, "issues": []}
-    h = hashlib.sha256(STEP2_READER.read_bytes()).hexdigest()
-    if h != STEP2_READER_SHA256:
-        res["issues"].append(f"reader sha256 mismatch: {h}")
+    reader_issue = step2_reader_pin_issue()
+    if reader_issue is not None:
+        res["issues"].append(reader_issue)
         return res
     report = adir / "records/step2_analysis/report.json"
     split = adir / "records/step2_analysis/split"
@@ -1737,6 +1749,9 @@ def run_step2_sequence(args, adjudicate) -> dict:
     global BOUNDARY_VARIANT
     if not (BOUNDARY_CAPTURE and DRAFTING == "on"):
         raise RuntimeError("step2 sequence requires untimed boundary capture with drafting on")
+    reader_issue = step2_reader_pin_issue()
+    if reader_issue is not None:
+        raise RuntimeError(reader_issue)
     summary = {"step2": True, "arms": [], "status": None}
 
     def persist():
