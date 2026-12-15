@@ -93,8 +93,8 @@ EVIDENCE_LIMITATIONS = (
 )
 HELPER = ENGINE.parents[1] / HELPER_REL
 PACK_DIR = Path("/mnt/srcds/ai/iq3xxs-ud")
-# Opt-in step-2 trace-coverage gate (default off). The prompt helper is armed
-# only on the primary prompt path, so coverage requires a well-formed trace
+# Enabled by --step2-sequence. The prompt helper is armed only on the
+# primary prompt path, so coverage requires a well-formed trace
 # for each native MoE layer in the boot's first-stage range, and no others.
 # Repeated visits are legitimate; a missing layer is incomplete evidence.
 STEP2_TRACE_COVERAGE = False
@@ -1738,16 +1738,13 @@ def step2_adjudicate(outcome: dict) -> str:
 
 
 def run_step2_sequence(args, adjudicate) -> dict:
-    # Opt-in step-2 sequence driver.  No CLI wiring yet: main() never reaches
-    # this until the analyzer contract is settled; existing single-capture and
-    # timed entry points are untouched.  Runs the baseline arm, then the
-    # helper-off control only after an admissible baseline mismatch, then the
-    # PLE control only after an admissible helper-off mismatch.  The injected
-    # adjudicate callback maps a finished arm outcome to a verdict class;
-    # this runner assumes no analyzer API and derives no class itself.
+    # --step2-sequence runs the baseline arm, the helper-off control only
+    # after an admissible baseline mismatch, and the PLE control only after
+    # an admissible helper-off mismatch. The CLI adjudicator takes the
+    # pinned reader's classification stored in the finished arm outcome.
     # Attempt-level retries stay inside run_variant; a genuine mismatch is
-    # data and is never retried here.  One restore owner: the single
-    # restore() below covers early exits, STOP and exceptions.  Only an
+    # data and is never retried here. The sequence owns recovery after
+    # startup, including early exits, STOP and exceptions. Only an
     # admissible draft-on capture completion (diagnostic_complete with an
     # evidence dir) reaches the callback; lost, cut, timed or unknown
     # outcomes stop unclassified and can never be adjudicated into a
