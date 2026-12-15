@@ -1752,11 +1752,12 @@ def run_step2_sequence(args, adjudicate) -> dict:
     reader_issue = step2_reader_pin_issue()
     if reader_issue is not None:
         raise RuntimeError(reader_issue)
-    summary = {"step2": True, "arms": [], "status": None}
+    summary = {"step2": True, "arms": [], "status": "running"}
 
     def persist():
         (OUT / "ladder_status.json").write_text(json.dumps(summary, indent=1))
 
+    persist()
     try:
         variant = "helper_mt_min_cpu0"
         while variant is not None:

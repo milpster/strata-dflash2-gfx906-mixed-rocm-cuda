@@ -737,6 +737,17 @@ if SCOPE in ("B", ""):
     def b14_status(out_dir):
         return json.loads((out_dir / "ladder_status.json").read_text())
 
+    m14running, _ = b14_module()
+    observed_running = []
+    def observe_running(variant, lr, drafting):
+        observed_running.append(b14_status(m14running.OUT))
+        return chain[variant]
+
+    m14running.run_variant = observe_running
+    m14running.run_step2_sequence(Namespace(lost_reruns=1), lambda oc: "identical")
+    check("B14_sequence_running_status_persisted_before_first_arm",
+          observed_running == [{"step2": True, "arms": [], "status": "running"}])
+
     m14f, res14f = b14_module()
     m14f.OUT = scratch("b14_persist_chain")
     s14f = b14_run(m14f, chain, lambda oc: "mismatch")
