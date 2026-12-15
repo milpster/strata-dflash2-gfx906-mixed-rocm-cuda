@@ -1,0 +1,26 @@
+POSITIVE {
+ "class": "mismatch",
+ "row": 1,
+ "verdict": {
+  "F": "differ",
+  "S": "differ",
+  "G": "differ"
+ },
+ "issues": []
+}
+NEG_SHA {
+ "class": "invalid",
+ "row": null,
+ "verdict": null,
+ "issues": [
+  "reader sha256 mismatch: ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4"
+ ]
+}
+NEG_GONE {
+ "class": "invalid",
+ "row": null,
+ "verdict": null,
+ "issues": [
+  "report missing or unreadable: [Errno 2] No such file or directory: '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2-analyzer-check/attempt_copy/records/step2_analysis/report.json'"
+ ]
+}
