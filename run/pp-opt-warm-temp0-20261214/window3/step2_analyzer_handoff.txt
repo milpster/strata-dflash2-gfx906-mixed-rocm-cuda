@@ -1,0 +1,214 @@
+step2 analyzer handoff  (writer: Swift analyzer lane, 2026-12-15; supersedes nothing)
+
+file: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2_analyzer_handoff.txt
+scope: contract only for this lane; the runner and harness are written by another lane
+
+1. files and provenance
+    analyze_boundary_capture.py
+        reader used by the runner; sha256 ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4
+        byte-pinned by the runner; the runner calls it as a subprocess; a different sha makes
+        every arm invalid and loses the window; this lane NEVER edits it
+    analyze_step2_strict.py
+        NEW file in this directory; strict per-arm offline analysis; opt-in; NEVER reached
+        by the runner; imports the reader read-only (sys.dont_write_bytecode set first so no
+        __pycache__ is written next to the pinned reader)
+    step2_analyzer_handoff.txt
+        this file
+    saved evidence read by the checks (all read-only, never written)
+        boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/  (baseline arm, row 1)
+        fsfg_analysis_draft_on_2/fsfg_report.json                            (prior lane output)
+
+2. seam contract (as read on the runner at sha 0e6c3215... at 12:40; runner now 5285b0f3..., owned by the other lane)
+    run_step2_sequence(args, adjudicate) at runner line ~1585
+        adjudicate(outcome) -> str, called ONLY when outcome["status"] == "diagnostic_complete"
+        and outcome carries "dir"; every other outcome class stops the sequence unclassified
+        before the callback; an unsupported return string stops with "stopped_adjudication_unsupported"
+    outcome keys read by the callback
+        variant        str    arm variant name
+        dir            str    attempt dir (absolute path)
+        status         str    "diagnostic_complete" (guaranteed at the call site)
+        raw_comparison dict   runner's own warm_gate repeat1_vs_repeat2 fields (not parsed here)
+        step2_out      str    OPTIONAL; when present, absolute path where the callback must
+                              write its evidence JSON instead of the default location
+    evidence written by adjudicate()
+        default: <outcome.dir>/records/step2_adjudication.json  (a new file; nothing existing is touched)
+        redirect: outcome["step2_out"] = "<abs path>"  (used by offline validation)
+    return contract
+        exactly one of:  mismatch | identical | ambiguous | invalid | cut | unknown
+        sequence rule:  "mismatch" advances to the next arm; every other class stops the
+                        sequence (the runner marks it "stopped_<class>")
+        "cut" is reserved for the runner; adjudicate() never returns it
+        adjudicate() never raises; any internal error returns "unknown" and records the reason
+
+3. verdict classes and the rule for each  (per-arm, within-arm: warmup vs warm_repeat_1 vs warm_repeat_2)
+    mismatch
+        divergence demonstrated inside this arm:
+          F differ (first-logits rows pairwise not bitwise equal), or
+          S differ not near-tie (second-token rows pairwise not bitwise equal, not a documented tie), or
+          G differ on informative rows (GDN hash rows differ excluding zero-state pairs; see 5)
+    identical
+        F match AND S match AND G match on informative rows in all three pairs
+        (the arm did not reproduce the divergence)
+    ambiguous
+        complete evidence but no demonstrated upstream divergence:
+          near-tie S rows with G matching (row 4: tie-flip, upstream unproven), or
+          G differences only on rows that cannot be anchored to written state
+    invalid
+        evidence missing or malformed, fail closed:
+          missing artifact (exit 3: leg log, first-logits, logits bin, engine log),
+          malformed bin (exit 2), record_count != 3, no GDN lines,
+          G alignment gate failure (per-leg line counts differ, or hash-count sequence differs,
+          or a hash-count is not 34/14)
+    cut
+        reserved for the runner (interrupted arm); adjudicate() does not emit it
+    unknown
+        adjudicate() internal failure; reason recorded in the evidence file
+
+4. what this analyzer does NOT decide
+    the runner's claim-trace coverage gate: every expected native MoE ID per leg,
+      malformed / missing / unexpected handling, readable-zero helper-off  (runner-owned, do not duplicate)
+    cross-variant comparison (the step-2 reading table)  -> composed by the orchestrator from per-arm verdicts
+    retries, boot assertions, pin/capture evidence gates, promotion  -> runner / operator
+    per-leg coverage scheduling  -> runner owner
+    any live action: no GPU, ports, lifecycle, production probes
+
+5. inputs and anchors (verified, not guessed)
+    GDN_HASH lines  (reader GDN_RE: "strata prefill: GDN_HASH <hashes>...")
+        one line per prefill pass per session; saved baseline legs: exactly 40 lines per leg
+        hash-count sequence strictly (34,14) repeating in all three legs  -> stage map:
+          34 hashes = stage 0 (CUDA0, layers 0-29 carve), 14 hashes = stage 1 (CUDA1, layers 30-47 carve)
+        line position within a leg: chunk = ordinal // 4 + 1, pass position = ordinal % 4 + 1,
+          positions are LOGICAL labels from the strict alternation; origin per engine print is NOT
+          independently recoverable -> labels are marked derived-positional, never asserted as engine truth
+        anchor (validated at runtime per leg, rule 741/785):
+          the FIRST stage-0 line must show 23 non-8383 hashes (written base rows)
+          and 11 trailing "8383" hashes (never-written extra-range rows);
+          written_extra_rows = 0 on that line
+        stage-1 first print: known anomaly (partial or setup walk); its written counts are NOT
+          recoverable from these logs -> table records written counts "unknown" everywhere
+          except the validated first stage-0 line; no labels are invented
+    zero-state rows
+        a hash row equal to "8383" is a zero-state CANDIDATE: marked non-informative and excluded
+        from match counts (ruling 741,758); NOT asserted unwritten (rule 786: 8383 is a 16-bit value,
+        a written row can collide into it); one-sided 8383 pairs count as mismatch flagged
+        zero_state_collision_possible
+    claim trace  (new engine artifact; switch was OFF in every saved capture - zero claim lines
+        in saved legs, verified; the strict analyzer must therefore treat "claims absent" as normal)
+        exact print at engine 0e8782e2 (prefill.cpp:6206-6228): one bare stderr line per layer
+        visit inside the helper-usable branch:
+          strata claim-trace: layer=<l 0..47> tok=<T> pairs=<T*K> rows=<n> sel=<n> cand=[<e>/c<n>/r<r>/h<h>/s<s>/x<x>,...]
+        no chunk field in the line; chunk-1 attribution = FIRST log-order occurrence per layer
+        (decision D3: claims come from the stage-0 thread, GDN lines mix both stage threads, so
+        windowing claims between GDN lines is unsafe; tok cross-check is corroborating only)
+        denominator anchor: pack /mnt/srcds/ai/iq3xxs-ud/native_experts.txt, sha256
+        313b7a0e4adfdc49d5a3272a9a2c7bf3ac7aa7fa0fa7d055f3bd9b7fb2c5ee97, expert IDs 0..47 verified present
+    cut detection for the offline report
+        each leg log must carry the completion line "strata serve: prompt <N> tokens = ..."
+        (verified present once per leg in the saved capture); a missing completion line in a
+        leg log is reported as cut in the CLI report; adjudicate() still never returns "cut"
+    attempt dir layout read (standard capture layout, verified on disk)
+        logs/engine.log
+        records/second-token-logits.bin
+        records/first-logits.0 .1 .2
+        records/leg_warmup.engine-log.txt
+        records/leg_warm_repeat_1.engine-log.txt
+        records/leg_warm_repeat_2.engine-log.txt
+        records/spec-trace.txt
+        (also present but not required: boot_identity.json evidence.json pin_scan_after.json leg_*.json)
+
+6. decisions recorded (goal-first, per brief)
+    D1  strict classification uses informative-row G matching (zero-state pairs excluded),
+        while the reader's whole-line row is reported next to it for reference; a G "difference"
+        made only of 8383-pairs must not drive an arm to mismatch
+    D2  F/S/near-tie semantics are taken from the reader functions unchanged (single source of truth)
+    D3  chunk-1 claim anchor = first log occurrence per layer; not windowed by GDN lines
+        (stage-thread interleaving); tok consistency recorded as a cross-check
+    D4  exit codes of the strict CLI mirror the reader: 0 ran (mismatch is data), 2 malformed or
+        incomplete evidence, 3 missing evidence
+    D5  adjudicate(outcome) accepts an extra optional key step2_out for evidence redirect so the
+        runner seam stays single-argument
+    D6  no __pycache__ next to the pinned reader: sys.dont_write_bytecode set before import
+
+7. checks run so far, with results
+    reader integrity
+        sha256sum analyze_boundary_capture.py -> ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4  OK
+    seam read (runner sha 0e6c3215... at 12:40; read-only)
+        adjudicate(outcome) call site lines 1585-1637; accepted class tuple confirmed;
+        only diagnostic_complete reaches the callback; new_outcome keys line 315 confirmed
+    saved baseline capture layout and anchors (read-only)
+        records/ layout as in 5; leg logs each 40 GDN lines; zero claim-trace lines in every leg
+        (switch off in all saved captures - do not search again);
+        hash-counts first four per leg: 34 14 34 14 in all three legs;
+        "strata serve: prompt 154734 tokens = ..." present exactly once per leg log
+    prior verdict for this capture
+        fsfg_analysis_draft_on_2/fsfg_report.json verdict.selected_row = 1  (F differ) -> expect mismatch
+    source anchors at /mnt/srcds/Strata-wt-warm-repeat-determinism (exact commit 0e8782e2..., read-only)
+        GDN_HASH print src/prefill/prefill.cpp:8257; claim-trace print src/prefill/prefill.cpp:6206-6228;
+        format as quoted in 5; claim tok = chunk token count (no chunk field)
+
+8. analyze_step2_strict.py  (written; sha256 0615b557f18df5f0fab348c8b02999cd31c9f8bb4caaff1739d308c996e809bd)
+    CLI
+        python3 analyze_step2_strict.py --attempt-dir DIR [--out FILE]
+        prints the full report JSON on stdout; optional copy at --out
+        exit 0 analysis ran (mismatch and ambiguous are data), 2 malformed or incomplete
+        evidence (includes invalid with a reason), 3 missing artifacts
+    callable (the runner seam)
+        import analyze_step2_strict
+        analyze_step2_strict.adjudicate(outcome) -> str
+        never raises; returns exactly one of mismatch | identical | ambiguous | invalid | unknown
+        "cut" is never returned: a detected cut maps to invalid with reason walk_incomplete:<leg>
+        evidence payload written to outcome["step2_out"] when present, else
+        <outcome.dir>/records/step2_adjudication.json, else nowhere when the dir is absent
+        payload keys: variant, analyzer_sha256, reader_sha256, verdict (the full report)
+    what the report holds
+        class + reasons; cut flag; gdn_alignment gate (per-leg line counts, hash-count sequence);
+        alignment_table per leg line: ordinal, stage, logical chunk, logical pass_in_chunk,
+        hash_count, written_base_rows, written_extra_rows, zero_state_rows, first_stage0_anchor;
+        first_stage0_anchor_per_leg; gdn_pairwise_informative per pair (informative mismatch
+        count, zero_state non-informative pair count, collision flags, first mismatch with
+        ordinal, row, stage, chunk, pass and both hash values); claims block (status absent or
+        present, per-leg counts, malformed line counts, chunk1 field and cand diffs per pair,
+        tok cross-check); verdict (F, S, S_near_tie, G_informative_match, selected_row);
+        reader_reference row
+    fail-closed rules
+        pinned reader sha mismatch -> invalid, no analysis
+        missing artifact -> invalid exit 3; truncated bin / record_count != 3 / missing
+        completion line / alignment gate failure -> invalid exit 2
+        written counts are claimed ONLY on the validated first stage-0 line (23 base, 0 extra,
+        11 trailing zero-state candidates); every other line records them as null
+        zero-state (8383) rows are never asserted unwritten; both-8383 pairs are excluded
+        as non-informative; one-sided 8383 counts as mismatch flagged
+        zero_state_collision_possible
+        claims never influence the class
+9. validation run (read-only; saved evidence untouched)
+    saved baseline capture  boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry
+        strict class mismatch, exit 0, row 1 (F differ) - agrees with
+        fsfg_analysis_draft_on_2/fsfg_report.json selected_row 1
+        anchors validated in all three legs (23 base, 0 extra, 11 zero-state)
+        primary pair: 930 informative mismatches, 24 non-informative zero-state pairs excluded,
+        0 collision flags; first mismatch ordinal 0 row 1 (f292 vs bf2b, stage 0, chunk 1, pass 1)
+        claims: absent (switch was off in every saved capture)
+        saved records dir byte-identical after adjudicate() run (before == after listing;
+        no step2_adjudication.json created there; evidence went to step2_out)
+        saved leg log and logits bin shas recorded:
+        df39be1109f56a94664f004a969643ba9bcbd09c3307068cadeb98e041cdc16f leg_warmup.engine-log.txt
+        f130c92f4fad1d94210165d29e7321355860ca29982587ebe178ef88c51aa1a9 second-token-logits.bin
+    fixtures (window3/step2-analyzer-check-strict/fixtures, generated by fixtures_gen.py)
+        run_fixtures.py: 10 of 10 class and exit code as expected (identical, ambiguous,
+        mismatch x2 (one via one-sided zero-state collision), invalid x6, exit 3/2/2/2/2)
+        adjudicate_checks.py: 5 of 5 OK (saved mismatch, synthetic identical, ambiguous,
+        invalid, missing-dir invalid; no evidence written into the saved dir; no cwd records/)
+        claim comparison exercised: fx_claimdiff shows layer1 differs on fields sel and cand
+        (expert 9 only in one leg, expert 3 changed), layers 0 and 2 identical, tok cross-check
+        consistent at 16384
+    not run
+        no live arm, no GPU, no ports, no production; the strict file is never reachable from the runner
+    artifacts (step2-analyzer-check-strict/)
+        step2_strict_saved_baseline.json sha256 a68137e1551944354aa47f56cbc9213415eed7895d2255614ad092345a262791
+        stdout_saved_baseline.txt  stderr_saved_baseline.txt (empty)
+        report_fx_*.json  adjudicate_*.json  fixtures/  fixtures_gen.py  run_fixtures.py
+        adjudicate_checks.py
+    cleanliness
+        no __pycache__ was created by the strict analyzer or by its import of the pinned
+        reader (sys.dont_write_bytecode is set before that import); the __pycache__ dirs
+        that exist under window3 belong to the other lanes' own scripts and were left as found
