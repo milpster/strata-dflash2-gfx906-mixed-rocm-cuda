@@ -616,7 +616,13 @@ if SCOPE in ("B", ""):
           and c_split_off_marker["warm_repeat_1_claim_trace_marker_lines"] == 1)
     g_split_unknown, _ = cov_gates({"warmup": leg_lines}, dict(split_ident, started_lines=[]))
     check("B13_split_unknown_range_fails_coverage_gate",
-          not g_split_unknown["warmup"]["step2_claim_range_known"])
+          not g_split_unknown["warmup"]["step2_claim_range_known"]
+          and g_split_unknown["warmup"]["step2_trace_layers_complete"] is False)
+    g_split_unreadable, _ = cov_gates({"warmup": None}, split_ident)
+    check("B13_split_unreadable_leg_log_fails_coverage_gate",
+          g_split_unreadable["warmup"]["leg_log_readable"] is False
+          and g_split_unreadable["warmup"]["step2_claim_range_known"] is True
+          and g_split_unreadable["warmup"]["step2_trace_layers_complete"] is False)
     check("B13_split_missing_unreadable_or_disagreeing_boot_lines_are_unknown",
           all(not mod.step2_claim_range(dict(split_pin, split_dense_lines=lines), [started])["known"]
               for lines in ([secondary], [dense.replace("0-29", "bad"), secondary],
@@ -1516,6 +1522,18 @@ if SCOPE in ("B", ""):
               and [a["fail_class"] for a in outcome["attempts"]] == ["invalid_evidence"] * 2
               and all("leg:warm_repeat_2:step2_trace_layers_complete" in a["invalid_evidence"]
                       for a in outcome["attempts"]))
+
+    dup_ident = dict(split_ident,
+                     pin_scan=dict(split_pin, split_dense_lines=boot_excerpt[1:] + [runs_primary]))
+    _, summary, calls, _, _ = offline_single_arm(
+        "single_arm_coverage_duplicate_range_carrier", [coverage_option], proc_env=proc_on,
+        identity=dup_ident, leg_logs=full_logs)
+    outcome = vout(summary)
+    check("B17_single_arm_duplicate_range_carrier_takes_evidence_retry",
+          outcome["status"] == "lost" and calls["boot"] == 2
+          and [a["fail_class"] for a in outcome["attempts"]] == ["invalid_evidence"] * 2
+          and all(any(x.endswith(":step2_trace_layers_complete") for x in a["invalid_evidence"])
+                  for a in outcome["attempts"]))
 
     proc_off = dict(proc_on, STRATA_PREFILL_HELPER="0")
     no_trace_logs = dict.fromkeys(env_mod.LEG_NAMES, gdn_line)
