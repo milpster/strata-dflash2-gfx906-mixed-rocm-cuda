@@ -128,9 +128,17 @@ def step2_expected_trace_layers() -> tuple:
 
 STEP2_SPLIT_RE = re.compile(r"strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 \(split ([0-9]+)\)")
 STEP2_DENSE_RE = re.compile(r"strata generate: layer split: CUDA0 loads the dense weights of layers ([0-9]+)-([0-9]+) only")
+STEP2_CARRIER_RE = re.compile(
+    r"strata generate: layer split: CUDA([01]) "
+    r"(loads the dense weights of layers|runs layers) ([0-9]+)-([0-9]+)")
 
 
 def step2_claim_range(pin: dict, started_lines: list) -> dict:
+    # A real boot prints the split size on the "across" line, the first-stage
+    # range on the CUDA0 dense-weights line, and the same range again on the
+    # later "CUDA0 runs layers" line; the CUDA1 lines carry the remainder.
+    # The dense-weights line is the single range carrier, and every other
+    # carrier must agree with it, or the boot is unreadable.
     across = pin.get("split_across_lines", [])
     dense = pin.get("split_dense_lines", [])
     result = {"known": False, "lo": None, "hi": None, "source": across + dense}
@@ -141,19 +149,44 @@ def step2_claim_range(pin: dict, started_lines: list) -> dict:
                   for i, token in enumerate(tokens) if token == "--layer-split"]
     if not across and not dense and not split_args:
         return {**result, "known": True, "reason": "no split: whole pack table"}
-    primary = [ln for ln in dense if not ln.startswith("strata generate: layer split: CUDA1 ")]
-    split = STEP2_SPLIT_RE.fullmatch(across[0]) if len(across) == 1 else None
-    weights = STEP2_DENSE_RE.fullmatch(primary[0]) if len(primary) == 1 else None
-    if split is None or weights is None:
-        return {**result, "reason": "missing, duplicate or unreadable first-stage split lines"}
-    size = int(split[1])
-    lo, hi = map(int, weights.groups())
+    splits = []
+    for ln in across:
+        m = STEP2_SPLIT_RE.fullmatch(ln)
+        if m is None:
+            return {**result, "reason": "unreadable layer split across line"}
+        splits.append(int(m.group(1)))
+    if len(splits) != 1:
+        return {**result, "reason": f"{len(splits)} layer split across lines, expected exactly 1"}
+    size = splits[0]
+    carriers = []
+    for ln in dense:
+        m = STEP2_CARRIER_RE.match(ln)
+        if m is None:
+            continue
+        carriers.append((m.group(1), m.group(2), int(m.group(3)), int(m.group(4)), ln))
+    primary = [c for c in carriers if STEP2_DENSE_RE.fullmatch(c[4])]
+    if len(primary) != 1:
+        return {**result, "reason": f"{len(primary)} CUDA0 dense-weights lines, expected exactly 1"}
+    _, _, lo, hi, _ = primary[0]
     if size < 1 or (lo, hi) != (0, size - 1):
         return {**result, "reason": f"split {size} disagrees with CUDA0 layers {lo}-{hi}"}
+    seen = {}
+    for device, kind, x_lo, x_hi, _ in carriers:
+        if (device, kind) in seen:
+            return {**result, "reason": f"duplicate CUDA{device} '{kind}' line"}
+        seen[(device, kind)] = (x_lo, x_hi)
+        if device == "0" and (x_lo, x_hi) != (lo, hi):
+            return {**result, "reason": f"CUDA0 '{kind}' layers {x_lo}-{x_hi} disagrees with dense weights {lo}-{hi}"}
+        if device == "1" and x_lo != size:
+            return {**result, "reason": f"CUDA1 '{kind}' layers {x_lo}-{x_hi} disagrees with split {size}"}
+    remainder = {v for (device, _), v in seen.items() if device == "1"}
+    if len(remainder) > 1:
+        return {**result, "reason": f"CUDA1 range carriers disagree: {sorted(remainder)}"}
     if split_args != [str(size)]:
         return {**result, "reason": f"split {size} disagrees with started --layer-split {split_args!r}"}
     return {**result, "known": True, "lo": lo, "hi": hi,
-            "source": across + primary, "reason": "boot split lines agree with started --layer-split"}
+            "source": across + [c[4] for c in primary],
+            "reason": "boot split lines agree with started --layer-split"}
 
 
 OUT = LADDER
