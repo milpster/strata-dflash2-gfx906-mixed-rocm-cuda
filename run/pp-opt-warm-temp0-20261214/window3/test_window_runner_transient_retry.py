@@ -1495,6 +1495,34 @@ if SCOPE in ("B", ""):
           and env_calls["boot"] == 1 and dict(os.environ) == start_env
           and all(env_mod.os.environ[k] == "ambient" for k in raw_overrides))
 
+    # Each requested key says whether it changed the config or only restated an
+    # existing equal value; the coverage flag sits beside engine_env.
+    effect = env_evidence["engine_env_effect"]
+    status_doc = b14_status(env_mod.OUT)
+    check("B17_engine_env_effect_and_coverage_flag_recorded",
+          set(effect) == set(raw_overrides)
+          and all(v["changed"] is True and v["effect"] == "changed"
+                  and v["previous_value"] is None for v in effect.values())
+          and effect[workspace_key]["value"] == "33554432"
+          and effect[debug_key]["value"] == effective_overrides[debug_key]
+          and effect[debug_key]["requested"] == raw_overrides[debug_key]
+          and env_evidence["require_trace_coverage"] is False
+          and "require_trace_coverage" not in status_doc
+          and "require_trace_coverage" not in vout(env_result)
+          and status_doc["engine_env_effect"] == effect
+          and vout(env_result)["engine_env_effect"] == effect)
+
+    restate_mod, restate_out = load(RUNNERS[r], "b17_restate"), scratch("b17_restate")
+    restate_mod.ENGINE_ENV = {"STRATA_POOL_SCAN_RESIST": "0"}
+    restate_cfg = restate_mod.build_variant_config("helper_mt_min_cpu0", "on", restate_out)
+    restate_effect = restate_mod.engine_env_effect(
+        {"STRATA_POOL_SCAN_RESIST": "0"}, "helper_mt_min_cpu0", restate_out)
+    check("B17_engine_env_restating_an_existing_value_is_flagged",
+          restate_cfg["env"]["STRATA_POOL_SCAN_RESIST"] == "0"
+          and restate_effect["STRATA_POOL_SCAN_RESIST"]["effect"] == "restated"
+          and restate_effect["STRATA_POOL_SCAN_RESIST"]["changed"] is False
+          and restate_effect["STRATA_POOL_SCAN_RESIST"]["previous_value"] == "0")
+
     recovery_clean = (len(commands) == 1 and " --recover " in commands[0][0][-1]
                       and "env -u STRATA_PROD_WORK -u STRATA_LOG_TOKENS -u STRATA_PROD_BIN"
                       " -u STRATA_PROD_CONFIG -u STRATA_DISK_BEST_TRACE" in commands[0][0][-1]

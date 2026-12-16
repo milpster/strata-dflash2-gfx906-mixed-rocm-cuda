@@ -944,6 +944,28 @@ def validate_engine_env(pairs: dict, variant: str, adir: Path) -> None:
             raise RuntimeError(f"--engine-env {key} conflicts with an existing config value")
 
 
+def engine_env_effect(pairs: dict, variant: str, adir: Path) -> dict:
+    # Per requested key: did the override set something the config did not
+    # already carry ("changed"), or only restate an equal existing value
+    # ("restated")?  A conflict is refused earlier, so both are the only cases.
+    effective = resolve_engine_env(pairs, adir, adir)
+    cfg = build_variant_config(variant, "on", adir)
+    base_env = base_config().get("env", {})
+    out = {}
+    for key, value in effective.items():
+        previous = None
+        found = False
+        for env in (base_env, cfg.get("env") or {}):
+            if key in env:
+                previous = env[key]
+                found = True
+        out[key] = {"requested": pairs[key], "value": value,
+                    "effect": "restated" if found else "changed",
+                    "changed": not found,
+                    "previous_value": previous if found else None}
+    return out
+
+
 def variant_config(variant: str, drafting: str, adir: Path, *, engine_env: dict | None = None) -> dict:
     cfg = build_variant_config(variant, drafting, adir)
     if engine_env:
@@ -1881,6 +1903,18 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
         try:
             env_evidence = ({"engine_env": resolve_engine_env(ENGINE_ENV, adir, attempt_dir(variant, 0))}
                             if ENGINE_ENV else {})
+            # The per-leg gates take only `engine_env`; the records beside it
+            # additionally carry the coverage flag and, per requested key,
+            # whether the override changed the config or only restated it.
+            env_extras = {"require_trace_coverage": SINGLE_ARM_TRACE_COVERAGE}
+            if ENGINE_ENV:
+                env_extras["engine_env_effect"] = engine_env_effect(ENGINE_ENV, variant, adir)
+            # The verdict carries these only when they say something new, so a
+            # capture without them keeps its previous document byte for byte.
+            if SINGLE_ARM_TRACE_COVERAGE:
+                outcome["require_trace_coverage"] = True
+            if "engine_env_effect" in env_extras:
+                outcome["engine_env_effect"] = dict(env_extras["engine_env_effect"])
             variant_config(variant, drafting, adir, **env_evidence)
             (adir / "tokens.txt").touch()
             identity = boot(adir, variant)
@@ -1988,7 +2022,8 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                          "capture_gates": cap_gates, "capture_counts": cap_counts,
                          "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
                          "mem_peaks": mem_peaks, "binary_provenance": BINARY_PROVENANCE,
-                         "bad": bad_evidence, "limitations": EVIDENCE_LIMITATIONS, **env_evidence}, indent=1))
+                         "bad": bad_evidence, "limitations": EVIDENCE_LIMITATIONS,
+                         **env_evidence, **env_extras}, indent=1))
                     log(f"VARIANT {variant} attempt {i}: bad capture/evidence ({len(bad_evidence)} gates); "
                         f"not a pass and not a completed mismatch; rerunning")
                     if not retry_gate(outcome, att, adir, "invalid_evidence"):
@@ -2003,7 +2038,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                      "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
                      "mem_peaks": mem_peaks, "binary_provenance": BINARY_PROVENANCE,
                      "bad": [],
-                     "limitations": EVIDENCE_LIMITATIONS, **env_evidence}, indent=1))
+                     "limitations": EVIDENCE_LIMITATIONS, **env_evidence, **env_extras}, indent=1))
                 if STEP2_SEQUENCE:
                     # In-window adjudication with the pinned offline reader.
                     # An invalid class (reader failure, sha mismatch, missing
@@ -2285,6 +2320,10 @@ def run_ladder(args) -> None:
                "variants": []}
     if BOUNDARY_CAPTURE and BOUNDARY_VARIANT:
         summary["diagnostic"] = boundary_marker(BOUNDARY_VARIANT)
+        # Recorded only when the opt-in flag is set, so a capture without it
+        # keeps the same status and verdict documents as before.
+        if SINGLE_ARM_TRACE_COVERAGE:
+            summary["require_trace_coverage"] = True
         if ENGINE_ENV:
             summary["engine_env"] = dict(ENGINE_ENV)
     stopped = False
@@ -2301,6 +2340,8 @@ def run_ladder(args) -> None:
                 stopped = True
                 break
             summary["variants"].append(out)
+            if BOUNDARY_CAPTURE and out.get("engine_env_effect"):
+                summary["engine_env_effect"] = dict(out["engine_env_effect"])
             (OUT / "ladder_status.json").write_text(json.dumps(summary, indent=1))
             log(f"VARIANT {variant}: {out.get('status')}")
             if out.get("status") == "pass":
