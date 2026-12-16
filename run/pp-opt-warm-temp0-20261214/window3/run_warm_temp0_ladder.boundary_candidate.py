@@ -204,6 +204,13 @@ BOUNDARY_CAPTURE = False
 BOUNDARY_VARIANT = None
 DRAFTING = None
 ENGINE_ENV = {}
+# Names that --warm-repeat-determinism owns.  Source of the list: the engine
+# worktree /mnt/srcds/Strata-wt-warm-repeat-determinism at commit 0e8782e2,
+# file src/program/generate.cpp lines 4730-4812, which is the one place that
+# either refuses these names outright or sets them itself under the flag.  The
+# staged engine of this window is that build, so --engine-env must not touch
+# them: a value set here would be overwritten or rejected inside the engine and
+# the leg would no longer describe the tuple under test.
 ENGINE_ENV_PINNED = {
     "STRATA_ROCBLAS_TUNING", "STRATA_HIPBLASLT_TUNING", "STRATA_HIPBLASLT_TABLE",
     "STRATA_HELPER_PIPELINE_WINDOWS", "STRATA_IQ_MT_MIN", "STRATA_PREFILL_CPU_SHARE",
