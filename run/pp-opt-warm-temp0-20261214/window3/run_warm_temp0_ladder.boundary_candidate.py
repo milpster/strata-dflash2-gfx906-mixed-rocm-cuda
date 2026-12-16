@@ -1349,9 +1349,11 @@ def restore_port_free(evidence: dict) -> bool:
         if isinstance(e, subprocess.TimeoutExpired):
             evidence["ss"].update(command_output_tail(e))
         return False
-    free = r.returncode == 0 and not r.stdout.strip() and not r.stderr.strip()
+    free = r.returncode == 0 and not r.stdout.strip()
     if not free:
         evidence["ss"] = {"exit_code": r.returncode, **command_output_tail(r)}
+    elif r.stderr:
+        log(f"restore: ss warning: {command_output_tail(r)['stderr_tail']}")
     return free
 
 

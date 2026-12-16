@@ -797,7 +797,7 @@ if SCOPE in ("B", ""):
     check("B14_restore_records_drain_only_when_supplied",
           "drain" not in manual_restore and checked_restore["drain"] is True and len(restore_calls) == 2)
 
-    def restore_gate_case(sequence, stop_rc, port_returns, fault=None):
+    def restore_gate_case(sequence, stop_rc, port_returns, fault=None, port_rc=0, port_stderr=""):
         m, _ = b14_module(stub_restore=False, stub_drain_io=False)
         m.ROOT = m.OUT
         m.wait_health = lambda timeout: (False, "offline stub")
@@ -811,6 +811,8 @@ if SCOPE in ("B", ""):
 
         m.run_variant = fake_variant
         events = []
+        messages = []
+        m.log = messages.append
         port_samples = 0
 
         def fake_run(cmd, **kwargs):
@@ -823,8 +825,11 @@ if SCOPE in ("B", ""):
             if cmd == ["ss", "-H", "-ltn", "sport = :8009"]:
                 events.append("port")
                 port_samples += 1
+                if port_samples == 2:
+                    return types.SimpleNamespace(returncode=port_rc, stderr=port_stderr,
+                                                 stdout="LISTEN" if port_returns else "")
                 return types.SimpleNamespace(
-                    returncode=0, stderr="", stdout="LISTEN" if port_returns and port_samples == 2 else "")
+                    returncode=0, stderr="", stdout="")
             if cmd[:2] == ["bash", "-c"] and f"{m.LAUNCHER} --recover" in cmd[2]:
                 events.append("launch")
                 if fault == "launch":
@@ -869,12 +874,12 @@ if SCOPE in ("B", ""):
         doc = json.loads((m.OUT / "records/restore.json").read_text())
         if stop_rc:
             expected = ["stop", 30, "stop"]
-        elif port_returns:
+        elif port_returns or port_rc:
             failed = ["stop", "stack", "port", 1, "stack", "port"]
             expected = failed + [30] + failed
         else:
             expected = ["stop"] + ["stack", "port", 1] * 5 + ["stack", "port", "launch"]
-        refused = bool(stop_rc or port_returns)
+        refused = bool(stop_rc or port_returns or port_rc)
         expected_failures = []
         if refused:
             for attempt in range(2):
@@ -883,7 +888,8 @@ if SCOPE in ("B", ""):
                            "stop_all": {"stdout_tail": "x" * 1991 + "stop tail",
                                         "stderr_tail": "stop diagnostic"}}
                 if not stop_rc:
-                    failure.update(sample=1, ss={"exit_code": 0, "stdout_tail": "LISTEN", "stderr_tail": ""})
+                    failure.update(sample=1, ss={"exit_code": port_rc, "stderr_tail": port_stderr,
+                                                 "stdout_tail": "LISTEN" if port_returns else ""})
                 expected_failures.append(failure)
         terminal_ok = ((isinstance(error, m.RestoreRefused)
                         and verdict["status"] == "restore_refused"
@@ -894,6 +900,7 @@ if SCOPE in ("B", ""):
                 and doc["drain"] is not refused
                 and doc.get("failures", []) == expected_failures
                 and (doc.get("status") == "refused_undrained") is refused
+                and (not port_stderr or refused or f"restore: ss warning: {port_stderr}" in messages)
                 and terminal_ok and (not sequence or b14_status(m.OUT) == verdict))
 
     check("B14_both_untimed_restore_sites_require_successful_stop_and_quiet_port",
@@ -903,6 +910,9 @@ if SCOPE in ("B", ""):
     check("B14_untimed_terminal_files_preserve_cleanup_launch_and_arm_errors",
           all(restore_gate_case(sequence, 0, False, fault=fault)
               for sequence in (True, False) for fault in ("launch", "cleanup", "run")))
+    check("B14_port_check_stderr_is_recorded_but_only_rc_and_stdout_decide",
+          restore_gate_case(False, 0, False, port_stderr="advisory")
+          and restore_gate_case(False, 0, False, port_rc=1, port_stderr="command failed"))
 
     m14f, res14f = b14_module()
     m14f.OUT = scratch("b14_persist_chain")
