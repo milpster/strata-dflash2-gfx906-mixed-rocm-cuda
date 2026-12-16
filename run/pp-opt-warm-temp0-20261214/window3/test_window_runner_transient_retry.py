@@ -1519,7 +1519,7 @@ if SCOPE in ("B", ""):
                        "source_worktree_head": "0" * 40}
 
     def offline_single_arm(tag, options, *, variant="helper_mt_min_cpu0", proc_env=None,
-                           identity=None, leg_logs=None, provenance=None):
+                           identity=None, leg_logs=None, provenance=None, legs=None):
         m = load(RUNNERS[r], tag)
         out = fresh_cli_dir(tag)
         ambient_env = {**os.environ, "ROCBLAS_DEVICE_MEMORY_SIZE": "ambient",
@@ -1527,6 +1527,8 @@ if SCOPE in ("B", ""):
         m.os = types.SimpleNamespace(**{**vars(os), "environ": ambient_env})
         counters = dict.fromkeys(("boot", "boot_i", "legs", "restore", "stop", "http"), 0)
         sc = dict(scenario_v1(), capture=True, leg_log_map=leg_logs)
+        if legs is not None:
+            sc["legs"] = [legs]
         if proc_env is not None:
             sc["proc_env"] = proc_env
         real_restore = m.restore
@@ -1753,11 +1755,20 @@ if SCOPE in ("B", ""):
     check("B18_mem_peaks_numeric_on_healthy_leg",
           ok_gate["mem_sampler_ok"] and ok_gate["mem_sampler_bound_to_engine"]
           and ok_gate["mem_peak_rss_mib_numeric"] and ok_gate["mem_peak_min_avail_mib_numeric"]
-          and ok_gate["mem_peak_max_swap_used_mib_numeric"]
+          and ok_gate["mem_peak_max_swap_used_mib_numeric"] and ok_gate["mem_peak_max_swap_zero"]
           and ok_gate["mem_peak_max_vram_mib_present"]
           and ok_peaks["max_rss_mib"] == 19_000 and ok_peaks["min_avail_mib"] == 42_000
           and ok_peaks["max_swap_used_mib"] == 0
           and ok_peaks["max_vram_mib"] == {"card0": 15_000, "card1": 15_000})
+
+    swap_legs = [make_leg(name, mem_peaks=dict(healthy_peaks(), max_swap_used_mib=1 if name == "warm_repeat_2" else 0))
+                 for name in env_mod.LEG_NAMES]
+    _, swap_summary, _, _, _ = offline_single_arm("nonzero_swap_peak", [], legs=swap_legs)
+    swap_outcome = vout(swap_summary)
+    check("B18_nonzero_machine_swap_peak_is_invalid_evidence",
+          swap_outcome["status"] == "lost" and len(swap_outcome["attempts"]) == 2
+          and all(a["invalid_evidence"] == ["leg:warm_repeat_2:mem_peak_max_swap_zero"]
+                  for a in swap_outcome["attempts"]))
 
     unbound_gate, _ = mem_gates(dict(healthy_peaks(), bound={"pid": BOUNDARY_PID,
                                                              "stat_start_ticks": BOUNDARY_TICKS + 1}))
