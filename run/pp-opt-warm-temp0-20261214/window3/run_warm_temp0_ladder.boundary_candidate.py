@@ -33,7 +33,66 @@ MODEL = "swift-1.5-ud-iq3xxs-managed"
 FROZEN_PAYLOAD_SHA = "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581"
 FROZEN_TOKEN_SHA = "2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b"
 FROZEN_TOKEN_COUNT = 699
-LEG_NAMES = ("warmup", "warm_repeat_1", "warm_repeat_2")
+# A LEG NOW DECLARES WHY IT RUNS, AND THE PURPOSE FIXES ITS REQUIRED SAMPLING.
+# The operator's instruction of 2026-12-16 is "make sure to measure all speeds at
+# temp 1 and default sampling params".  There are therefore two legitimate leg
+# purposes with two different required temperatures, and two values only.  The
+# regime items that stay fixed are the 154734-token prompt, two loops and no
+# quality regression.
+# A leg's purpose is DECLARED where the leg is configured (LEG_PURPOSES_BY_NAME,
+# beside LEG_NAMES) and recorded in the leg record.  It is never inferred from the
+# temperature observed, so a leg that declares a purpose and then sends a different
+# temperature FAILS instead of being reinterpreted.  Both requirements are exact
+# equality checks against a named constant and both fail closed: a missing or
+# unparseable temperature is a failure, not a pass.  The zero constant below is
+# unchanged and is still the determinism requirement; the one constant is added
+# beside it, and neither is repurposed.  Oracle ruling, 2026-12-16.
+LEG_PURPOSE_SPEED = "speed"
+LEG_PURPOSE_DETERMINISM = "determinism"
+LEG_PURPOSES = (LEG_PURPOSE_SPEED, LEG_PURPOSE_DETERMINISM)
+REGIME_REQUEST_TEMPERATURE = 0.0
+REGIME_SPEED_REQUEST_TEMPERATURE = 1.0
+LEG_PURPOSE_REQUIRED_TEMPERATURE = {
+    LEG_PURPOSE_SPEED: REGIME_SPEED_REQUEST_TEMPERATURE,
+    LEG_PURPOSE_DETERMINISM: REGIME_REQUEST_TEMPERATURE,
+}
+# FIVE WARM LEGS, the same default as the plain runner.  The operator's
+# repetition rule is five warm legs reported individually beside the mean and the
+# spread, so warmup and the two existing repeats keep their names and two repeats
+# extend the tuple in the same convention.  warmup stays graded; nothing here is a
+# discarded warm-up, and a caller that needs fewer legs can still pass its own list
+# to run_legs and judge.
+LEG_NAMES = ("warmup", "warm_repeat_1", "warm_repeat_2", "warm_repeat_3",
+             "warm_repeat_4")
+# EACH LEG'S PURPOSE IS DECLARED HERE, WITH ITS NAME, before any request exists.
+# Every leg this window runs is a SPEED leg under the operator's instruction of
+# 2026-12-16; the DETERMINISM purpose stays declared as a value of its own because
+# the token-identity comparisons still require it, and the map accepts it per name.
+# Nothing reads a purpose off a temperature: a name missing from this map, or
+# carrying a value outside LEG_PURPOSES, is refused by leg_purpose_for before a
+# body is built, so a leg can never run without saying why it runs.
+# Declared name by name for all five legs, so this map and LEG_NAMES are two
+# independent statements that must agree; the harness compares them as sets and
+# fails if they ever disagree.  Each new leg carries the same purpose as the legs
+# that were already here, and warmup carries it too.
+LEG_PURPOSES_BY_NAME = {
+    "warmup": LEG_PURPOSE_SPEED,
+    "warm_repeat_1": LEG_PURPOSE_SPEED,
+    "warm_repeat_2": LEG_PURPOSE_SPEED,
+    "warm_repeat_3": LEG_PURPOSE_SPEED,
+    "warm_repeat_4": LEG_PURPOSE_SPEED,
+}
+
+
+def leg_purpose_for(name: str) -> str:
+    # Fail-closed lookup: an undeclared or misspelled purpose raises instead of
+    # defaulting, so a misconfigured window cannot be reinterpreted from what it
+    # happened to send.
+    purpose = LEG_PURPOSES_BY_NAME.get(name)
+    if purpose not in LEG_PURPOSES:
+        raise ValueError(
+            f"leg {name!r} declares purpose {purpose!r}; expected one of {LEG_PURPOSES}")
+    return purpose
 DEFAULT_VARIANTS = "helper_mt_min_frozen,helper_mt_min_cpu0,helper_no_spec_mt_min"
 KNOWN_VARIANTS = ("helper_mt_min_frozen", "helper_mt_min_cpu0", "helper_mt_min_only",
                   "helper_no_spec_mt_min",
@@ -63,31 +122,72 @@ PROMPT_RE = re.compile(r"prompt (\d+) tokens = (\d+) reused \+ (\d+) read")
 TOKEN_RE = re.compile(r"^T(?: \d+)? (\d+)$", re.M)
 STARTED_MARK = "engine started:"
 STARTED_RE = re.compile(r"engine started: (.*)")
+# THE SERVE LINE ALREADY PRINTS THE PER-LEG TIMINGS AND DRAFT COUNTS, so they are
+# read here rather than recomputed.  PROMPT_RE keeps its meaning and its group
+# numbering; this is a second, wider pattern over the same line, so no existing
+# reader changes and leg_evidence's existing gates still read PROMPT_RE.
+SERVE_TIMING_RE = re.compile(
+    r"prompt (\d+) tokens = (\d+) reused \+ (\d+) read in (\d+) ms \(([0-9.]+) tok/s\), "
+    r"(\d+) generated in (\d+) ms \(([0-9.]+) tok/s\), drafts accepted (\d+) of (\d+)")
+VERIFY_ROUNDS_SOURCE_NOTE = (
+    "no verify-round counter exists in the engine log: the decode timing line "
+    "reports windows and verify time, not a count of verification rounds")
+
+
+def serve_measurements(leg_text: str) -> dict:
+    # Per leg: prompt seconds, generated seconds, both printed rates, and the
+    # accepted and offered draft counts, taken from the one serve line.  A leg
+    # with no serve timing line, or more than one, records None with the reason
+    # instead of silently picking a line.  verify_rounds is always None with its
+    # reason: the log carries no such count, and inventing one from the window
+    # count would be a different number wearing this name.
+    lines = [ln for ln in leg_text.splitlines() if SERVE_TIMING_RE.search(ln)]
+    if len(lines) != 1:
+        reason = ("no serve timing line in the leg log" if not lines else
+                  "more than one serve timing line in the leg log; not picking one")
+        return {"prompt_tokens": None, "generated_tokens": None,
+                "prompt_seconds": None, "prompt_tokens_per_second": None,
+                "generated_seconds": None, "generated_tokens_per_second": None,
+                "drafts_accepted": None, "drafts_offered": None,
+                "verify_rounds": None, "source": reason,
+                "verify_rounds_source": VERIFY_ROUNDS_SOURCE_NOTE}
+    m = SERVE_TIMING_RE.search(lines[0])
+    return {"prompt_tokens": int(m.group(1)), "generated_tokens": int(m.group(6)),
+            "prompt_seconds": round(int(m.group(4)) / 1000.0, 3),
+            "prompt_tokens_per_second": float(m.group(5)),
+            "generated_seconds": round(int(m.group(7)) / 1000.0, 3),
+            "generated_tokens_per_second": float(m.group(8)),
+            "drafts_accepted": int(m.group(9)), "drafts_offered": int(m.group(10)),
+            "verify_rounds": None,
+            "source": "the leg's own serve timing line, recorded as printed",
+            "verify_rounds_source": VERIFY_ROUNDS_SOURCE_NOTE}
 RETRY_MARKERS_CI = ("non-finite", "retry")
 RETRY_MARKERS_CS = ("NaN", "-nan")
 USAGE_PROMPT_TOKENS = 154734
-# The test regime's required sampling for the request itself, frozen 2026-12-16.
-# The regime is the operator's (the "warm-temp0" in this window's name is the
-# temperature-zero requirement), so this dict is stated here and never derived
-# from the code that builds the request: if someone edits the request and not
-# this dict, the leg must fail as invalid evidence, not pass quietly.  Only the
-# fields the request actually carries are listed, and the captured dict is
-# compared by equality, so an added top_p/top_k/min_p/seed also fails.
-FROZEN_EXPECTED_REQUEST_SAMPLING = {
-    "temperature": 0.0,
-    "max_tokens": 3600,
-    "stream": False,
-}
-# The per-attempt window-config.json's "sampling" block, frozen 2026-12-16 from
-# the window's base run config (run/pp-opt-isolated-20261212, part3b_b_scan).
-# This is the DEFAULTS layer and it is expected to DIFFER from the request above:
-# the server merges model-card defaults, then this block, then the request, and
-# the request's own fields win (serve/server.py _run).  temperature 1.0 here is
-# therefore correct even though the request sends 0.0, and it is recorded and
-# gated as the defaults the window boots with, not as the request.  The config is
-# operator-editable data, so an edit to it is a regime change with no runner
-# change at all; this dict is what catches that.
-FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS = {
+
+# max_tokens is RECORDED, NOT GATED, and the reason has changed with the purposes.
+# For a DETERMINISM leg it still self-enforces through the frozen token count and
+# token sha, so a cap too small truncates and changes them.  For a SPEED leg it does
+# not: AT TEMPERATURE ONE A FIXED GENERATION CAP DOES NOT PRODUCE A FIXED TOKEN
+# COUNT, because sampling may stop earlier or later, so token-count equality across
+# legs is no longer a valid assertion for a speed leg.  Every assertion that legs
+# share a token count is therefore scoped to determinism legs only, in judge()
+# below.  If a count is still wanted to compare decode work between speed legs,
+# EQUIVALENT DECODE WORK MUST BE ESTABLISHED PER WINDOW: it is no longer a
+# constant, and no mechanism for it is invented here.
+REQUEST_MAX_TOKENS = 3600
+# The config's sampling block as this window is expected to carry it, from the
+# window's base run config (run/pp-opt-isolated-20261212, part3b_b_scan).  The dict
+# as a whole is still not an equality gate: the block is a DEFAULTS layer that the
+# server normalises before use (aliases folded, floats cast, nulls dropped), so the
+# raw file text is not what reaches the sampler, and an arm that spells an alias or
+# adds a neutral key must not be voided.  THREE OF ITS KEYS DO NOW GATE, for SPEED
+# legs only: top_p, top_k and min_p are compared with the server's NORMALISED echo
+# of this block (truncation_keys_match_recorded_defaults).  Oracle ruling of
+# 2026-12-16: recording them alone let a top_k of 1 or a top_p of 0.5 pass every
+# gate while the report still claimed default sampling, which is a false
+# certification of the operator's regime.
+RECORDED_EXPECTED_CONFIG_SAMPLING_DEFAULTS = {
     "min_p": 0.0,
     "presence_penalty": 0.0,
     "repetition_penalty": 1.0,
@@ -95,7 +195,40 @@ FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS = {
     "top_k": 20,
     "top_p": 0.95,
 }
-REQUEST_MAX_TOKENS = 3600
+# THE TRUNCATION KEYS GATED FOR SPEED LEGS, AND THE FIELDS THE REQUEST MAY NOT ADD.
+# At temperature zero truncation cannot remove rank 1 and so cannot change an
+# argmax, which is why a DETERMINISM leg is not gated on these keys.  At
+# temperature one the tail is what gets sampled, so a narrowed top_p, top_k or
+# min_p changes the measurement itself while the leg is still called "default
+# sampling"; that is what the speed-leg gate closes.  The second tuple restores, as
+# a KEY-SET test, the property the old exact-dictionary check gave: the body
+# builder emits only temperature, max_tokens, stream, chat_template_kwargs, model
+# and messages, so any of these arriving inside a request is an unexpected field
+# and fails closed.
+TRUNCATION_KEYS_GATED_FOR_SPEED = ("top_p", "top_k", "min_p")
+SENT_FIELDS_NOT_PERMITTED = ("top_p", "top_k", "min_p",
+                             "presence_penalty", "frequency_penalty")
+# THE WHOLE SET OF KEYS THE RUNNER INTENDS TO SEND.  build_chat_body emits these and
+# nothing else, so the field-set gate is a subset test against this tuple: any key
+# beyond it, including a seed, a truncation key or a penalty, fails closed.  This
+# runner judges RECORDS rather than the in-flight body, so run_legs records the
+# actual body's key set (request_body_fields) and this gate reads that; the
+# sampling-as-sent dict is only the fallback for a record that predates it.
+ALLOWED_REQUEST_BODY_FIELDS = ("model", "messages", "max_tokens", "temperature",
+                               "stream", "chat_template_kwargs")
+
+
+def truncation_keys_match_recorded_defaults(normalised_defaults: dict | None) -> bool:
+    # Compared against the server's normalised echo, never the raw config text, so
+    # an alias or a neutral extra key is not a void.  An absent or empty echo is
+    # not proof of a match and fails closed.
+    if not normalised_defaults:
+        return False
+    return all(normalised_defaults.get(k) == RECORDED_EXPECTED_CONFIG_SAMPLING_DEFAULTS.get(k)
+               for k in TRUNCATION_KEYS_GATED_FOR_SPEED)
+NEUTRAL_REPETITION_PENALTY = 1.0
+NEUTRAL_PRESENCE_PENALTY = 0.0
+NEUTRAL_FREQUENCY_PENALTY = 0.0
 SAMPLING_FIELDS_AS_SENT = ("temperature", "top_p", "top_k", "min_p", "seed",
                            "max_tokens", "stream")
 WARM_FLAG = "--warm-repeat-determinism"
@@ -589,13 +722,20 @@ def http_get(url: str, timeout: float = 5.0):
         return None, str(e)
 
 
-def build_chat_body(msgs: list, max_tokens: int) -> dict:
+def build_chat_body(msgs: list, max_tokens: int,
+                    purpose: str = LEG_PURPOSE_DETERMINISM) -> dict:
     # The ONE construction site of the chat request body.  Everything that needs
     # to know what was asked for reads this returned dict instead of restating
     # the values, so the record cannot drift from the request.
+    # The temperature comes from the DECLARED PURPOSE through the named-constant
+    # table, never from a per-call literal: a speed leg sends temperature one and
+    # a determinism leg sends temperature zero.  The default is the determinism
+    # value so that a caller written before legs had purposes keeps its exact old
+    # behaviour.  An unknown purpose raises here rather than sending anything.
+    temperature = LEG_PURPOSE_REQUIRED_TEMPERATURE[purpose]
     return {
         "model": MODEL, "messages": msgs, "max_tokens": max_tokens,
-        "temperature": 0.0, "stream": False,
+        "temperature": temperature, "stream": False,
         "chat_template_kwargs": {"enable_thinking": False},
     }
 
@@ -939,6 +1079,61 @@ def server_log_slice(path: Path, rng: tuple[int, int]) -> str:
         f.seek(rng[0])
         raw = f.read(rng[1] - rng[0])
     return raw.replace(b"\x00", b"").decode(errors="replace")
+
+
+def read_server_sampling_echo(log_path: Path) -> dict | None:
+    # The server prints its OWN normalised sampling defaults at startup:
+    # "[strata] sampling defaults from the config: k=v, k=v" (serve/server.py:10361-10364),
+    # AFTER sampling_defaults_from_config folded aliases, cast floats and dropped
+    # nulls.  Reading that line is what lets this runner judge what the server
+    # actually computed instead of the raw file text, so an arm that spells
+    # repeat_penalty instead of repetition_penalty is equivalent, not a void.
+    # None means the line was not found, which fails closed: no proof it loaded.
+    if log_path is None:
+        return None
+    try:
+        text = log_path.read_text(errors="replace")
+    except OSError:
+        return None
+    prefix = "[strata] sampling defaults from the config: "
+    found = None
+    for line in text.splitlines():
+        if prefix in line:
+            found = line.split(prefix, 1)[1]
+    if found is None:
+        return None
+    out = {}
+    for part in found.split(","):
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        try:
+            out[k.strip()] = float(v.strip())
+        except ValueError:
+            out[k.strip()] = v.strip()
+    return out
+
+
+def shared_settings_path_for(window_config: Path) -> Path:
+    # The server resolves the shared Chat settings from the config path it was
+    # given: str(Path(a.config).with_suffix("")) + ".shared-settings.json"
+    # (serve/server.py:10630), and loads them only when that file exists.
+    return Path(str(Path(window_config).with_suffix("")) + ".shared-settings.json")
+
+
+def shared_settings_nonempty(path: Path) -> bool:
+    # The layer spread LAST before the request (serve/server.py:6409-6412), so a
+    # value here can override a config penalty and move an argmax while every
+    # other gate stays green.  A file that cannot be read is not proof of empty.
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    if not isinstance(raw, dict):
+        return True
+    return any(v is not None and v != "" for v in raw.values())
 
 
 def strip_flag_value(args: list, flag: str) -> list:
@@ -1502,8 +1697,11 @@ def run_legs(adir: Path) -> list:
     payload_sha = hashlib.sha256(json.dumps(msgs, sort_keys=True).encode()).hexdigest()
     if payload_sha != FROZEN_PAYLOAD_SHA:
         raise LegInvalid(f"payload sha {payload_sha} != frozen {FROZEN_PAYLOAD_SHA}")
-    # The body that goes on the wire, built once, and the values read off that
-    # same object.  request_sampling_as_sent is the request AS SENT.
+    # The body that goes on the wire is built ONCE PER LEG, inside the loop below,
+    # from that leg's DECLARED PURPOSE, and the values recorded are read off that
+    # same object.  request_sampling_as_sent is the request AS SENT.  It can no
+    # longer be built once for the whole window: the two purposes require two
+    # different temperatures and the temperature is part of the body.
     # TWO ORIGINS FOR THE HASH, ON PURPOSE: payload_sha above hashes the
     # messages alone and is compared with FROZEN_PAYLOAD_SHA exactly as before,
     # because every past arm's recorded payload_sha256 was computed that way and
@@ -1512,9 +1710,8 @@ def run_legs(adir: Path) -> list:
     # temperature, max_tokens, stream and chat_template_kwargs and is recorded,
     # NOT YET GATED (no pinned reference exists; pinning one is the operator's
     # decision, not this runner's).
-    req_body = build_chat_body(msgs, REQUEST_MAX_TOKENS)
-    request_sampling = request_sampling_as_sent(req_body)
-    body_sha = hashlib.sha256(json.dumps(req_body, sort_keys=True).encode()).hexdigest()
+    # The per-leg body is hashed with the same whole-body origin as before, so the
+    # recorded body sha follows the leg's own purpose.
     # The per-attempt window-config.json THIS runner wrote, read back here.  No
     # RUNNER reads it after writing it; the launcher does pass it to the server,
     # which loads it as per-request defaults, so the file is read by the server,
@@ -1533,35 +1730,57 @@ def run_legs(adir: Path) -> list:
     except (OSError, ValueError):
         cfg_sampling = {}
         cfg_sampling_read = False
-    # THREE SOURCES ARE RECORDED, NOT ONE.  The request body carries only
-    # temperature (plus max_tokens and stream), while top_p, top_k and min_p come
-    # from the operator-editable config's defaults block, and those reach the
-    # sampler because the server merges them under the request.  So the record
-    # carries the request's own keys, the config's defaults, and a placeholder for
-    # the effective values.  The effective values are NOT computed here: the
-    # server's merge also folds in model-card sampling for the family and thinking
-    # state plus the shared settings set through POST /settings, neither of which
-    # this runner knows, so re-deriving the merge would be a guess dressed as a
-    # measurement.  The column is recorded and labelled not-yet-verified instead.
-    # WHAT THIS STILL CANNOT PROVE: whether the engine's greedy path (temperature
-    # at or below zero) applies top_k and top_p at all, and so whether truncation
-    # is bypassed for these arms.  That is not established in the arm's files and
-    # is not decided here.  If greedy bypasses truncation, a config edit to top_p
-    # or top_k is inert for these arms; if it does not, such an edit silently
-    # changes the regime.  Either way the gate below is what makes such an edit
-    # visible, and the engine-side echo of the effective values is the remaining
-    # half: it needs an engine change and a rebuild and is out of this pass's scope.
+    srv_log_for_echo = newest_server_log()
+    normalised_defaults = read_server_sampling_echo(srv_log_for_echo)
+    shared_path = shared_settings_path_for(adir / "window-config.json")
+    shared_nonempty = shared_settings_nonempty(shared_path)
+    # THE LAYERS ARE RECORDED SIDE BY SIDE, and what stays unknowable is named
+    # precisely.  The request body carries temperature only among the sampling
+    # fields; top_p, top_k and min_p come from the operator-editable config block;
+    # the shared Chat settings are spread last before the request.
+    # CORRECTION 2026-12-16 (oracle ruling four): an earlier version of this
+    # comment said an engine-side echo of the effective values "needs an engine
+    # change and a rebuild".  That claim is FALSE and is withdrawn.  The server
+    # already builds the per-request engine key (StrataEngine.sampling_keys,
+    # serve/server.py:1757, used at :2356 and :2874) and already prints the
+    # config's sampling block at startup (:10361-10364); this runner now reads that
+    # startup echo, so no engine change or rebuild is needed for either.  What is
+    # genuinely unknowable to this runner is the EFFECT of the shared settings
+    # layer, because re-deriving the server's merge would be a guess dressed as a
+    # measurement.  The closure chosen instead is the cheapest honest one: read the
+    # shared settings file the server reads and REFUSE the leg when it is
+    # non-empty.  That layer is the dangerous one because it is spread last and can
+    # override a config penalty and move an argmax while every other gate is green.
+    # STILL NOT ESTABLISHED HERE, recorded rather than asserted: whether the
+    # engine's greedy path applies top_k and top_p at all.  That is not in the
+    # arm's files and is not decided by this runner.
     effective_sampling = {
         "status": "not_yet_verified",
         "why": "assembled by the server from model-card defaults, the config "
-               "sampling block and shared settings, then the request; the runner "
-               "does not know the first and third layers and does not re-implement "
-               "the merge",
+               "sampling block and the shared settings, then the request; the "
+               "runner does not re-implement that merge",
         "merge_site": "serve/server.py:6409-6412 in /mnt/srcds/Strata",
         "key_builder": "serve/server.py:1757 StrataEngine.sampling_keys "
                        "(used at :2356 and :2874)",
-        "remaining_half": "engine-side echo of the effective values (needs an "
-                          "engine change and a rebuild; out of scope this pass)",
+        "server_defaults_echo": "serve/server.py:10361-10364",
+        "shared_settings_layer": {
+            "path": str(shared_path),
+            "nonempty": shared_nonempty,
+            "closure": "refused when non-empty, see shared_settings_absent_or_empty",
+        },
+        "remaining_gap": "the merge itself is not re-derived here",
+        "withdrawn_claim": "an earlier note said an engine-side echo needs an "
+                           "engine change and a rebuild; that was false at the "
+                           "time and is corrected here",
+        "naming_note": "the gate dict carries sampling properties only: stream was "
+                       "removed and max_tokens is recorded, so the gate name "
+                       "matches its contents",
+        "type_limitation": "values are compared, not types: temperature False "
+                           "compares equal to 0.0. Recorded, not gated.",
+        "staged_arm_gap": "the staged capture arm's leg records carry no sampling "
+                          "key and no request-level max_tokens, and its runner "
+                          "cannot be pinned to a commit; left as a recorded gap, "
+                          "not backfilled or inferred",
     }
     records = []
     try:
@@ -1579,10 +1798,18 @@ def run_legs(adir: Path) -> list:
             srv_log = newest_server_log()
             srv_before = srv_log.stat().st_size if srv_log else 0
             log(f"LEG {name} start: pid={pid} tok_offset={tok_before} log_offset={log_before}")
-            sampler_state = start_leg_sampler(pid, before_proc)
-            # The SAME body object that was captured above is the one sent, and
-            # its bytes are the ones hashed into request_body_sha256, so the
+            # THE LEG'S PURPOSE IS READ HERE, BEFORE THE BODY EXISTS, and it is the
+            # only thing that decides the temperature.  leg_purpose_for raises on an
+            # undeclared purpose, so no leg can reach the wire without a purpose,
+            # and the purpose is never inferred from a temperature.
+            purpose = leg_purpose_for(name)
+            # The SAME body object built here is the one sent, and its bytes are
+            # the ones hashed into request_body_sha256_unpinned_record, so the
             # record and the wire cannot disagree.
+            req_body = build_chat_body(msgs, REQUEST_MAX_TOKENS, purpose)
+            request_sampling = request_sampling_as_sent(req_body)
+            body_sha = hashlib.sha256(json.dumps(req_body, sort_keys=True).encode()).hexdigest()
+            sampler_state = start_leg_sampler(pid, before_proc)
             status, out, err, seconds = post_chat_body(req_body)
             peaks = stop_leg_sampler(sampler_state)
             tok_after = token_log.stat().st_size
@@ -1625,19 +1852,44 @@ def run_legs(adir: Path) -> list:
             rec = {
                 "leg": name, "engine_pid": pid, "proc_before": before_proc,
                 "proc_after": after_proc, "same_process": same_proc, "valid": valid,
-                # The three sources of effective sampling, plus the one hash that
-                # covers the whole body.  "effective" is recorded, not computed.
-                # The gates that judge these are in leg_evidence, beside
-                # usage_prompt_154734, so a wrong setting is invalid evidence.
+                # The DECLARED purpose, in the record, beside the gates that were
+                # judged against it.  It was declared before the body was built,
+                # so a leg that declared one purpose and sent another temperature
+                # shows up here as a failed gate rather than a reinterpretation.
+                "purpose": purpose,
+                "purpose_required_temperature": LEG_PURPOSE_REQUIRED_TEMPERATURE[purpose],
+                # The sampling layers as recorded, plus the one hash that covers
+                # the whole body.  "effective" is recorded, not computed.  The
+                # GATED view of the defaults is the server's normalised startup
+                # echo below, never the raw block here: the raw block differs by
+                # spelling (aliases) and by harmless extra keys, so gating the RAW
+                # BLOCK would void legitimate arms.  What does gate, for SPEED legs
+                # only, is three keys of that normalised echo.  The gates that
+                # judge these are in leg_evidence, beside usage_prompt_154734.
                 "sampling": {"request_as_sent": request_sampling,
+                             # The ACTUAL body's key set, recorded so the
+                             # field-set gate judges what was really sent rather
+                             # than the filtered sampling view, which would drop
+                             # exactly the field the gate must catch.
+                             "request_body_fields": sorted(req_body),
                              "config_defaults_as_read": cfg_sampling,
                              "config_defaults_read_ok": cfg_sampling_read,
+                             "server_defaults_echo_normalised": normalised_defaults,
+                             "shared_settings_path": str(shared_path),
+                             "shared_settings_nonempty": shared_nonempty,
                              "effective": dict(effective_sampling)},
-                "request_body_sha256": body_sha,
+                # Named so a reader cannot mistake it for the gated sha beside it.
+                "request_body_sha256_unpinned_record": body_sha,
+                "request_body_sha256_comparison": "none",
                 "payload_sha256": payload_sha, "http_status": status, "finish_reason": finish,
                 "usage": usage, "prompt_tokens": usage.get("prompt_tokens"),
                 "cached_tokens": cached, "completion_tokens": usage.get("completion_tokens"),
                 "seconds": seconds, "answer_sha256": hashlib.sha256(answer.encode()).hexdigest(),
+                # THE PER-LEG MEASUREMENTS, one place, read from this leg's own
+                # serve line: prompt and generated seconds, both printed rates,
+                # and the accepted and offered draft counts.  verify_rounds is
+                # None with its reason because the log prints no such count.
+                "measurements": serve_measurements(leg_text),
                 "token_count": len(ids), "token_ids_sha256": hashlib.sha256(
                     ",".join(map(str, ids)).encode()).hexdigest(),
                 "token_log_offsets": [tok_before, tok_after],
@@ -1686,23 +1938,77 @@ def leg_evidence(r: dict, adir: Path) -> dict:
     g["same_process"] = bool(r.get("same_process"))
     g["no_retry_markers"] = not (r.get("retry_markers") or [])
     g["usage_prompt_154734"] = r.get("prompt_tokens") == USAGE_PROMPT_TOKENS
-    # The sampling regime, beside the other per-request regime properties.  The
-    # leg record carries three sources: the request AS SENT (its own keys only),
-    # the config's defaults AS READ BACK, and an effective placeholder that is
-    # recorded but not judged because the runner cannot compute it without
-    # re-implementing the server's merge.  Equality in both directions, so a
-    # dropped field and an added top_p both fail.  A wrong setting is invalid
-    # evidence here, exactly like the usage and serve-line gates beside it.
+    # The sampling regime, beside the other per-request regime properties, judged
+    # on the NORMALISED defaults the server computed rather than on the raw file
+    # block: the server folds aliases, casts floats and drops nulls before use
+    # (sampling_defaults_from_config, serve/server.py:9637), so an arm that spells
+    # repeat_penalty, the documented alias, is equivalent and must not be voided.
+    # Penalties are gated because they add to the logits and can move an argmax,
+    # for both purposes.  max_tokens is recorded only and, for a DETERMINISM leg,
+    # self-enforces through the frozen token count and token sha.  stream is gone:
+    # it is transport.
+    # TRUNCATION (top_p, top_k, min_p) IS SCOPED BY PURPOSE.  The old rationale
+    # here -- that truncation cannot remove rank 1 and so cannot change an argmax --
+    # HOLDS ONLY AT TEMPERATURE ZERO, and it was written for DETERMINISM legs; it
+    # is scoped to them now, not deleted.  At temperature one the truncated tail is
+    # exactly what gets sampled, so a top_k of 1 or a top_p of 0.5 makes the leg
+    # effectively greedy at temperature one while every other gate stays green and
+    # the report still says default sampling.  SPEED legs are therefore covered by
+    # truncation_keys_match_recorded_defaults, applied below for that purpose
+    # only.  Oracle ruling of 2026-12-16, which voided the unscoped version.
     sent = (r.get("sampling") or {}).get("request_as_sent") or {}
-    cfg = (r.get("sampling") or {}).get("config_defaults_as_read") or {}
-    g["request_sampling_is_regime"] = sent == FROZEN_EXPECTED_REQUEST_SAMPLING
-    g["config_sampling_defaults_read"] = bool(
-        (r.get("sampling") or {}).get("config_defaults_read_ok"))
-    # The config is the DEFAULTS layer, so it is compared with the frozen
-    # expected DEFAULTS and never with the request: the server lets the request's
-    # own value win (merge site serve/server.py:6409-6412), so temperature 1.0 in
-    # the config beside a 0.0 request is the correct pairing, not a violation.
-    g["config_sampling_defaults_are_frozen"] = cfg == FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS
+    pen = (r.get("sampling") or {}).get("server_defaults_echo_normalised")
+    rep = (pen or {}).get("repetition_penalty")
+    pres = (pen or {}).get("presence_penalty")
+    freq = (pen or {}).get("frequency_penalty")
+    penalties_on = (rep not in (None, NEUTRAL_REPETITION_PENALTY)
+                    or pres not in (None, NEUTRAL_PRESENCE_PENALTY)
+                    or freq not in (None, NEUTRAL_FREQUENCY_PENALTY))
+    # THE REQUIRED TEMPERATURE IS PER PURPOSE, and the purpose is the one the leg
+    # DECLARED, read from the record rather than inferred from what was sent.  A
+    # SPEED leg requires request temperature exactly one; a DETERMINISM leg
+    # requires exactly zero, unchanged and not relaxed.  Both are exact equality
+    # against a named constant and both fail closed: a missing or unparseable
+    # temperature equals neither constant, so it fails rather than passing.
+    declared = r.get("purpose")
+    required_temperature = LEG_PURPOSE_REQUIRED_TEMPERATURE.get(declared)
+    g["leg_purpose_declared"] = declared in LEG_PURPOSES
+    g["request_temperature_matches_leg_purpose"] = (
+        required_temperature is not None
+        and sent.get("temperature") == required_temperature)
+    # None means the server's startup echo was not found, which fails closed: no
+    # proof the block was loaded at all.  The old "the file parsed" gate was
+    # vacuous because it passed on an empty dict and on a block never loaded.
+    # Empty counts as not parsed: an echo with no key=value pairs is no proof
+    # that a block was loaded, which was the vacuous-gate defect.
+    g["server_sampling_defaults_echo_parsed"] = bool(pen)
+    g["penalties_neutral"] = not penalties_on
+    g["penalty_last_n_absent_while_penalties_on"] = not (
+        penalties_on and (pen or {}).get("penalty_last_n") is not None)
+    # The shared settings layer is spread LAST before the request
+    # (serve/server.py:6409-6412), so it can override a config penalty and move an
+    # argmax while every other gate stays green.  Refused when non-empty.
+    g["shared_settings_absent_or_empty"] = not (
+        (r.get("sampling") or {}).get("shared_settings_nonempty"))
+    # THE KEY-SET TEST, for every purpose.  The body builder emits only
+    # temperature, max_tokens, stream, chat_template_kwargs, model and messages, so
+    # a truncation key, a penalty or any other field arriving inside the request is
+    # an unexpected field and fails closed.  This is the property the old
+    # exact-dictionary check gave, restored as a set test rather than a value test.
+    # It reads the RECORDED body key set when the record carries one, because the
+    # sampling-as-sent dict is filtered and would silently drop exactly the field
+    # this gate exists to catch; a record without it falls back to the filtered
+    # view and still fails closed on the five named fields.
+    sent_body_fields = (r.get("sampling") or {}).get("request_body_fields")
+    judged_fields = sent_body_fields if sent_body_fields is not None else sent
+    g["sent_fields_within_permitted_set"] = (
+        all(k in ALLOWED_REQUEST_BODY_FIELDS for k in judged_fields)
+        and not any(k in judged_fields for k in SENT_FIELDS_NOT_PERMITTED))
+    if declared == LEG_PURPOSE_SPEED:
+        # Truncation keys are gated for SPEED legs only; a DETERMINISM leg keeps
+        # its own rationale, scoped above.
+        g["truncation_keys_match_recorded_defaults"] = (
+            truncation_keys_match_recorded_defaults(pen))
     g["usage_cached_zero"] = (r.get("cached_tokens") or 0) == 0
     g["ids_nonempty"] = (r.get("token_count") or 0) > 0
     g["ids_match_completion"] = (r.get("token_count") is not None
@@ -1807,6 +2113,82 @@ def capture_evidence_gates(adir: Path) -> tuple[dict, dict]:
     gates["gdn_prefill_all_legs"] = all(v > 0 for v in gdn_prefill.values())
     return gates, counts
 
+REPEAT_RATE_FIELDS = ("prompt_tokens_per_second", "generated_tokens_per_second")
+
+
+def rate_mean_and_spread(values: list) -> dict:
+    # REPORTING ONLY.  The mean is the arithmetic mean of the values that are
+    # really numbers; the spread is stated both as max minus min and as the
+    # population standard deviation (n divisor), so neither reading is hidden.
+    # No bar, no threshold and no comparison is applied to any of it.
+    nums = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    if not nums:
+        return {"n": 0, "mean": None, "range_max_minus_min": None, "stdev": None,
+                "reason": "no numeric value for any repeat leg"}
+    n = len(nums)
+    mean = sum(nums) / n
+    var = sum((x - mean) ** 2 for x in nums) / n
+    return {"n": n, "mean": round(mean, 4),
+            "range_max_minus_min": round(max(nums) - min(nums), 4),
+            "stdev": round(var ** 0.5, 4)}
+
+
+def repeat_leg_grading(by: dict) -> dict:
+    # SET WIDE GRADING OVER THE REPEAT LEGS.  The operator's rule is five warm
+    # legs, each reported on its own beside the mean and the spread of both rates,
+    # and a statement of whether the best new leg beats the best baseline leg.
+    # So every leg gets its own row here; the mean and the spread are computed
+    # over the rows; and the best new leg is named.  There is deliberately no
+    # pass, no fail and no threshold, and nothing is gated on the spread: the
+    # window's decision is still the pair gate, untouched, above.  The baseline
+    # side stays explicit and empty because no baseline leg record is supplied to
+    # this window, and a comparison is never invented to fill that slot.
+    rows = []
+    for name in list(LEG_NAMES) + [n for n in by if n not in LEG_NAMES]:
+        r = by.get(name) or {}
+        m = r.get("measurements") or {}
+        rows.append({"leg": name,
+                     "purpose": r.get("purpose"),
+                     "prompt_tokens": m.get("prompt_tokens"),
+                     "generated_tokens": m.get("generated_tokens"),
+                     "prompt_seconds": m.get("prompt_seconds"),
+                     "prompt_tokens_per_second": m.get("prompt_tokens_per_second"),
+                     "generated_seconds": m.get("generated_seconds"),
+                     "generated_tokens_per_second": m.get("generated_tokens_per_second"),
+                     "drafts_accepted": m.get("drafts_accepted"),
+                     "drafts_offered": m.get("drafts_offered"),
+                     "verify_rounds": m.get("verify_rounds"),
+                     "source": m.get("source")
+                               or "leg record carries no measurements block",
+                     "verify_rounds_source": m.get("verify_rounds_source")
+                                             or VERIFY_ROUNDS_SOURCE_NOTE})
+    measurable = [row for row in rows
+                  if isinstance(row["generated_tokens_per_second"], (int, float))]
+    best = (max(measurable, key=lambda row: row["generated_tokens_per_second"])
+            if measurable else None)
+    return {
+        "scope": "set wide over the repeat legs; every leg reported individually",
+        "legs": rows,
+        "leg_count": len(rows),
+        "missing_legs": [n for n in LEG_NAMES if n not in by],
+        "rates": {f: rate_mean_and_spread([row[f] for row in rows])
+                  for f in REPEAT_RATE_FIELDS},
+        "best_new_leg": ({"leg": best["leg"],
+                          "generated_tokens_per_second":
+                              best["generated_tokens_per_second"]}
+                         if best else None),
+        "best_baseline_leg": {
+            "leg": None, "generated_tokens_per_second": None,
+            "reason": "no baseline leg record is supplied to this window, so no "
+                      "baseline value exists to compare against"},
+        "best_new_beats_best_baseline": {
+            "value": None,
+            "reason": "not evaluated: the baseline side is empty, and no "
+                      "comparison is invented to stand in for it"},
+        "threshold": "none: the mean and the spread are reported, never gated",
+    }
+
+
 def judge(records: list, adir: Path) -> dict:
     by = {r["leg"]: r for r in records}
 
@@ -1827,11 +2209,36 @@ def judge(records: list, adir: Path) -> dict:
         reused_ok = all(sum(int(p[1]) for p in r["prompt_lines"]) == 0 for r in (ra, rb))
         single = all(len(r["prompt_lines"]) == 1 and r["done_line_count"] <= 1 for r in (ra, rb))
         clean = all(not r["retry_markers"] for r in (ra, rb))
-        same = la == lb
+        # TOKEN IDENTITY IS A DETERMINISM ASSERTION, AND ONLY THAT.  At
+        # temperature one a fixed generation cap does not produce a fixed token
+        # count: sampling may stop earlier or later, so two speed legs of equal
+        # decode work legitimately differ in length and in ids.  The identity of
+        # the token ids across two legs is therefore required only when BOTH legs
+        # declared the DETERMINISM purpose, where it is the whole point.  For a
+        # SPEED pair the equality is not asserted and the two lengths are still
+        # recorded as measurements.  Whether the two speed legs did equivalent
+        # decode work is established per window; it is no longer a constant here.
+        token_ids_identical = la == lb
+        # The waiver is granted for ONE case only: a pair that DECLARED the speed
+        # purpose on both legs.  Every other case keeps the identity requirement,
+        # including a record whose purpose is missing or unreadable, so nothing is
+        # loosened by the absence of a declaration -- the old unconditional
+        # requirement is exactly what a pair without a declared speed purpose still
+        # gets.
+        token_identity_required = not all(
+            (by.get(n) or {}).get("purpose") == LEG_PURPOSE_SPEED
+            for n in (leg_a, leg_b))
+        # "same" is the scoped form the pass expression below reads: it holds when
+        # the ids really are identical, or when this pair is not required to be.
+        same = token_ids_identical or not token_identity_required
         d = None if same else diff(la, lb)
         return {"pass": bool(same and reused_ok and single and clean
                              and ra["same_process"] and rb["same_process"]),
-                "counts": [len(la), len(lb)], "byte_identical": same,
+                "counts": [len(la), len(lb)],
+                "byte_identical": token_ids_identical,
+                "token_identity_required": token_identity_required,
+                "token_identity_scope": ("determinism pair" if token_identity_required
+                                         else "speed pair: ids recorded, not required to match"),
                 "reused_zero": reused_ok, "single_generation_each": single,
                 "no_retry_markers": clean, "same_process": [ra["same_process"], rb["same_process"]],
                 "first_difference": d}
@@ -1845,6 +2252,13 @@ def judge(records: list, adir: Path) -> dict:
         ids_txt = (adir / f"records/leg_{name}.token-ids.txt").read_text()
         n = len([x for x in ids_txt.split(",") if x])
         vs_frozen[name] = {
+            # EMITTED REFERENCE ONLY, NEVER A GATE.  This compares against the
+            # frozen 699-token and 2e24229a reference, which a SPEED leg at
+            # temperature one will not match.  It stays emitted so the comparison
+            # is visible, it is labelled with the purpose it belongs to, and
+            # nothing reads it as a pass condition.
+            "purpose": r.get("purpose"),
+            "count_match_scope": "frozen reference, emitted only, never gated",
             "count_match": n == FROZEN_TOKEN_COUNT,
             "sha_match": r["token_ids_sha256"] == FROZEN_TOKEN_SHA,
             "payload_match": r["payload_sha256"] == FROZEN_PAYLOAD_SHA,
@@ -1878,6 +2292,10 @@ def judge(records: list, adir: Path) -> dict:
         "one_engine_process_all_legs": one,
         "evidence": evidence,
         "evidence_missing_legs": missing_evidence,
+        # THE SET WIDE GRADING, beside the pair gate and not instead of it: every
+        # leg on its own, the mean and the spread of both rates, and the named
+        # best new leg.  Reporting only, no threshold, nothing gated on it.
+        "repeat_leg_grading": repeat_leg_grading(by),
         "warmup_vs_repeat1": cmp("warmup", "warm_repeat_1"),
         "vs_frozen_699": vs_frozen,
         "frozen_reference": {"token_ids_sha256": FROZEN_TOKEN_SHA, "token_ids_count": FROZEN_TOKEN_COUNT},

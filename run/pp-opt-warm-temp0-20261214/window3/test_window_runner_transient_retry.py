@@ -24,6 +24,12 @@ PRE = W / "retry_spec_pre_snapshots"
 VOCAB = 8
 ROW = struct.pack("<6q", VOCAB, 1, 0, 0, 0, 42) + struct.pack("<8f", *([0.5] * VOCAB))
 SCOPE = sys.argv[1] if len(sys.argv) > 1 else ""
+# THE FIVE WARM LEGS, in one place, matching the runners' default LEG_NAMES.  The
+# fixtures and the file-writing stubs read this instead of repeating a literal
+# tuple, and T1 below fails if it stops matching a runner's tuple or that runner's
+# purpose map keys.
+HARNESS_LEGS = ("warmup", "warm_repeat_1", "warm_repeat_2", "warm_repeat_3",
+                "warm_repeat_4")
 BOUNDARY_PID = 424242
 BOUNDARY_TICKS = 777
 EXPECTED_VRAM_CARDS = frozenset({"card2", "card3", "card4", "nvidia0"})
@@ -94,7 +100,7 @@ def write_capture(adir: Path) -> None:
     (rec / "first-logits.2").write_bytes(b"b" * 64)
     (rec / "second-token-logits.bin").write_bytes(ROW * 3)
     (rec / "spec-trace.txt").write_text("trace\n")
-    for leg in ("warmup", "warm_repeat_1", "warm_repeat_2"):
+    for leg in HARNESS_LEGS:
         (rec / f"leg_{leg}.engine-log.txt").write_text("strata prefill: GDN_HASH d=1\n")
 
 def install(mod: types.ModuleType, sc: dict, out: Path, counters: dict) -> None:
@@ -123,7 +129,7 @@ def install(mod: types.ModuleType, sc: dict, out: Path, counters: dict) -> None:
         if sc.get("clean_capture"):
             write_capture(adir)
         if sc.get("drop_leg_logs"):
-            for leg in ("warmup", "warm_repeat_1", "warm_repeat_2"):
+            for leg in HARNESS_LEGS:
                 (adir / "records" / f"leg_{leg}.engine-log.txt").unlink(missing_ok=True)
         if b == "port":
             raise mod.PortOccupied("something already serves :8009 before the window boot")
@@ -233,14 +239,17 @@ def att_summary(variant_outcome: dict) -> list:
                                    "retry_of", "status")}
             for a in variant_outcome.get("attempts", [])]
 
-LEGS_OK = [make_leg(n) for n in ("warmup", "warm_repeat_1", "warm_repeat_2")]
+# FIVE LEGS, read from HARNESS_LEGS: the same count as the runners' default
+# LEG_NAMES, because judge() walks every leg name and a short fixture would fail
+# the one-engine-process gate for legs it never described.
+LEGS_OK = [make_leg(n) for n in HARNESS_LEGS]
 LEGS_CRASH = [make_leg("warmup", valid=False, status=503,
                        err="the engine stopped unexpectedly (exit code 139)",
                        same_process=False),
-              make_leg("warm_repeat_1"), make_leg("warm_repeat_2")]
+              *[make_leg(n) for n in HARNESS_LEGS[1:]]]
 LEGS_TIMEOUT60 = [make_leg("warmup", valid=False, status=None,
                            err="request timed out after 60 s"),
-                  make_leg("warm_repeat_1"), make_leg("warm_repeat_2")]
+                  *[make_leg(n) for n in HARNESS_LEGS[1:]]]
 
 def scenario_v1():
     return {"legs": [LEGS_OK], "gate": True, "evidence": True,
@@ -256,72 +265,343 @@ def strip_known(d: dict) -> dict:
             a.pop(k, None)
     return d
 
-# The plain runner's new sampling gate.  It is loaded by path because RUNNERS
-# names the window runners; the plain runner is a fourth file in the same tree.
-# The gate is exercised through the runner's own functions only: no runner change
-# was made to make this test easier.
+# The plain runner's sampling gates, exercised through the runner's own functions
+# only: no runner change was made to make this test easier.  Since the operator's
+# instruction of 2026-12-16 ("make sure to measure all speeds at temp 1 and default
+# sampling params") a leg DECLARES a purpose and the purpose fixes the required
+# temperature: speed is exactly 1.0, determinism is exactly 0.0.  Both are exact
+# equality against a named constant and both fail closed.  Penalties stay gated for
+# both purposes; top_p, top_k and min_p stay recorded only; max_tokens stays
+# recorded only; stream is gone from the gates as a transport property.  The
+# config's raw block is recorded for comparison but is NOT a gate, because the
+# server normalises it (aliases folded, floats cast, nulls dropped) before use.
 PLAIN = W / "run_warm_temp0_ladder.py"
 plain = load(PLAIN, "plain_sampling")
-plain_body = plain.build_chat_body([{"role": "user", "content": "x"}], plain.REQUEST_MAX_TOKENS)
-plain_sent = plain.request_sampling_as_sent(plain_body)
-
-# The regime request, captured from the body the runner would send, passes.
-check("S1_plain_request_as_sent_is_regime",
-      plain_sent == plain.FROZEN_EXPECTED_REQUEST_SAMPLING
-      and plain.leg_sampling_gates(plain_sent, plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS, True)
-      == {"request_sampling_is_regime": True, "config_sampling_defaults_read": True,
-          "config_sampling_defaults_are_frozen": True})
-
-# A nonzero temperature in the captured dict must fail, and it must fail the
-# leg: the runner ANDs the gates into the leg's valid flag, so a False gate here
-# is invalid evidence rather than a note.
-warm_request = dict(plain_sent, temperature=1.0)
-warm_gates = plain.leg_sampling_gates(warm_request, plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS, True)
-check("S2_plain_nonzero_temperature_fails_the_regime_gate",
-      warm_gates["request_sampling_is_regime"] is False
-      and not all(warm_gates.values())
-      and plain_sent != warm_request)
-
-# Adding a truncation field to the request fails too: equality, both directions,
-# because a request that starts carrying top_p is a regime change.
-check("S3_plain_added_top_p_fails_the_regime_gate",
-      plain.leg_sampling_gates(dict(plain_sent, top_p=0.95),
-                               plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS, True)
-      ["request_sampling_is_regime"] is False
-      and "top_p" not in plain_sent and "top_k" not in plain_sent
-      and "min_p" not in plain_sent and "seed" not in plain_sent)
-
-# The config side: the recorded defaults are a different dict from the request
-# on purpose, and a config edit is what the second gate catches.
-check("S4_plain_config_defaults_differ_from_request_and_are_gated",
-      plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS
-      != plain.FROZEN_EXPECTED_REQUEST_SAMPLING
-      and plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS["temperature"] == 1.0
-      and plain.leg_sampling_gates(plain_sent, dict(
-          plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS, top_k=40), True)
-      == {"request_sampling_is_regime": True, "config_sampling_defaults_read": True,
-          "config_sampling_defaults_are_frozen": False}
-      and plain.leg_sampling_gates(
-          plain_sent, plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS, False)
-      ["config_sampling_defaults_read"] is False)
-
-# The two-origin hash: the messages-only reference is unchanged and still what
-# judge() compares against, and the whole-body hash exists under its own name
-# with no pinned reference anywhere, so nothing silently gated it.
 plain_src = PLAIN.read_text()
-check("S5_plain_messages_sha_unchanged_and_body_sha_recorded_ungated",
+
+# The sampling block the server is expected to normalise to: temperature 1.0 as
+# the DEFAULTS layer, the three truncation keys as they are, and the penalties
+# neutral.  Used as the normalised echo in these checks.
+NEUTRAL_DEFAULTS = {"min_p": 0.0, "presence_penalty": 0.0, "repetition_penalty": 1.0,
+                    "temperature": 1.0, "top_k": 20, "top_p": 0.95}
+
+# Each leg's purpose is declared with its name and there are exactly two values.
+# The zero constant is untouched and the one constant is added beside it, neither
+# repurposed; the required-temperature table is what both purposes read.
+check("S1_plain_leg_purpose_declared_with_exactly_two_values",
+      plain.LEG_PURPOSES == (plain.LEG_PURPOSE_SPEED, plain.LEG_PURPOSE_DETERMINISM)
+      and len(plain.LEG_PURPOSES) == 2
+      and plain.REGIME_REQUEST_TEMPERATURE == 0.0
+      and plain.REGIME_SPEED_REQUEST_TEMPERATURE == 1.0
+      and plain.LEG_PURPOSE_REQUIRED_TEMPERATURE == {
+          plain.LEG_PURPOSE_SPEED: 1.0, plain.LEG_PURPOSE_DETERMINISM: 0.0}
+      and set(plain.LEG_PURPOSES_BY_NAME) == set(plain.LEG_NAMES)
+      and all(v in plain.LEG_PURPOSES for v in plain.LEG_PURPOSES_BY_NAME.values())
+      and all(plain.leg_purpose_for(n) == plain.LEG_PURPOSES_BY_NAME[n]
+              for n in plain.LEG_NAMES))
+
+# The body is built FROM the declared purpose, so temperature follows declaration
+# and not the reverse.  A speed leg passes at one, a determinism leg passes at
+# zero, and each FAILS when handed the other purpose's temperature: that is the
+# whole point of declaring the purpose instead of inferring it.
+plain_speed_sent = plain.request_sampling_as_sent(plain.build_chat_body(
+    [{"role": "user", "content": "x"}], plain.REQUEST_MAX_TOKENS, plain.LEG_PURPOSE_SPEED))
+plain_det_sent = plain.request_sampling_as_sent(plain.build_chat_body(
+    [{"role": "user", "content": "x"}], plain.REQUEST_MAX_TOKENS,
+    plain.LEG_PURPOSE_DETERMINISM))
+speed_ok = plain.leg_sampling_gates(plain_speed_sent, dict(NEUTRAL_DEFAULTS), False,
+                                    plain.LEG_PURPOSE_SPEED)
+det_ok = plain.leg_sampling_gates(plain_det_sent, dict(NEUTRAL_DEFAULTS), False,
+                                  plain.LEG_PURPOSE_DETERMINISM)
+speed_at_det_temp = plain.leg_sampling_gates(dict(plain_speed_sent, temperature=0.0),
+                                             dict(NEUTRAL_DEFAULTS), False,
+                                             plain.LEG_PURPOSE_SPEED)
+det_at_speed_temp = plain.leg_sampling_gates(dict(plain_det_sent, temperature=1.0),
+                                             dict(NEUTRAL_DEFAULTS), False,
+                                             plain.LEG_PURPOSE_DETERMINISM)
+check("S2_plain_speed_requires_one_and_determinism_requires_zero",
+      plain_speed_sent.get("temperature") == 1.0
+      and plain_det_sent.get("temperature") == 0.0
+      and all(speed_ok.values()) and all(det_ok.values())
+      and [k for k, ok in speed_at_det_temp.items() if not ok]
+      == ["request_temperature_matches_leg_purpose"]
+      and [k for k, ok in det_at_speed_temp.items() if not ok]
+      == ["request_temperature_matches_leg_purpose"])
+
+# Fail-closed on the three ways this can go wrong: a temperature the record does
+# not carry, one that will not compare as a number, and a purpose that was never
+# declared.  None of them may pass, and none may be coerced into a pass.
+def raises(fn, exc) -> bool:
+    try:
+        fn()
+    except exc:
+        return True
+    return False
+
+missing_temp = plain.leg_sampling_gates({"max_tokens": 3600}, dict(NEUTRAL_DEFAULTS),
+                                        False, plain.LEG_PURPOSE_SPEED)
+str_temp = plain.leg_sampling_gates({"temperature": "1.0"}, dict(NEUTRAL_DEFAULTS),
+                                    False, plain.LEG_PURPOSE_SPEED)
+check("S3_plain_missing_unparseable_temperature_and_undeclared_purpose_fail_closed",
+      missing_temp["request_temperature_matches_leg_purpose"] is False
+      and str_temp["request_temperature_matches_leg_purpose"] is False
+      and raises(lambda: plain.leg_sampling_gates(plain_speed_sent, dict(NEUTRAL_DEFAULTS),
+                                                  False, "measured"), ValueError)
+      and raises(lambda: plain.leg_purpose_for("no_such_leg"), ValueError)
+      and raises(lambda: plain.build_chat_body([], 10, "measured"), KeyError))
+
+# The operator asked for DEFAULT sampling params at temperature one, so a speed leg
+# additionally requires neutral penalties and no penalty_last_n set while penalties
+# are on.  The neutral-value tests are the ones already here, not a second notion of
+# neutral.  The request must still CARRY its temperature: that key is how the leg
+# declares its own temperature, so omitting it must fail rather than pass.
+speed_pen_on = plain.leg_sampling_gates(
+    plain_speed_sent, dict(NEUTRAL_DEFAULTS, repetition_penalty=1.2), False,
+    plain.LEG_PURPOSE_SPEED)
+speed_lastn_on = plain.leg_sampling_gates(
+    plain_speed_sent, dict(NEUTRAL_DEFAULTS, repetition_penalty=1.2, penalty_last_n=64),
+    False, plain.LEG_PURPOSE_SPEED)
+speed_lastn_neutral = plain.leg_sampling_gates(
+    plain_speed_sent, dict(NEUTRAL_DEFAULTS, penalty_last_n=64), False,
+    plain.LEG_PURPOSE_SPEED)
+check("S4_plain_speed_requires_default_sampling_parameters",
+      speed_pen_on["penalties_neutral"] is False
+      and [k for k, ok in speed_pen_on.items() if not ok] == ["penalties_neutral"]
+      and speed_lastn_on["penalty_last_n_absent_while_penalties_on"] is False
+      and speed_lastn_neutral["penalty_last_n_absent_while_penalties_on"] is True
+      and all(speed_lastn_neutral.values())
+      and plain.leg_sampling_gates({}, dict(NEUTRAL_DEFAULTS), False,
+                                   plain.LEG_PURPOSE_SPEED)
+      ["request_temperature_matches_leg_purpose"] is False
+      and plain_speed_sent.get("temperature") == 1.0)
+
+# A TRUNCATION KEY ADDED OR ALTERED IN THE CONFIG VOIDS A SPEED LEG.  This is the
+# property the pre-temp-1 runner had and the temp-1 fix dropped: recording top_p,
+# top_k and min_p alone let a top_k of 1 or a top_p of 0.5 pass every gate green
+# while the leg was effectively greedy at temperature one and the report still said
+# "default sampling params".  The gate compares the server's NORMALISED echo with
+# the recorded defaults, for SPEED legs only: at temperature zero truncation cannot
+# remove rank 1, so a DETERMINISM leg keeps its old reasoning and is still not gated
+# on these keys.  max_tokens stays recorded only for both purposes.
+plain_trunc_topk1 = plain.leg_sampling_gates(
+    plain_speed_sent, dict(NEUTRAL_DEFAULTS, top_k=1), False, plain.LEG_PURPOSE_SPEED)
+plain_trunc_topp = plain.leg_sampling_gates(
+    plain_speed_sent, dict(NEUTRAL_DEFAULTS, top_p=0.5), False, plain.LEG_PURPOSE_SPEED)
+plain_trunc_minp = plain.leg_sampling_gates(
+    plain_speed_sent, dict(NEUTRAL_DEFAULTS, min_p=0.05), False, plain.LEG_PURPOSE_SPEED)
+plain_trunc_all = plain.leg_sampling_gates(
+    plain_speed_sent, dict(NEUTRAL_DEFAULTS, top_p=0.5, top_k=40, min_p=0.05), False,
+    plain.LEG_PURPOSE_SPEED)
+plain_trunc_det = plain.leg_sampling_gates(
+    plain_det_sent, dict(NEUTRAL_DEFAULTS, top_k=1), False,
+    plain.LEG_PURPOSE_DETERMINISM)
+plain_trunc_noecho = plain.leg_sampling_gates(
+    plain_speed_sent, {}, False, plain.LEG_PURPOSE_SPEED)
+check("S5_plain_truncation_key_added_or_altered_in_the_config_voids_a_speed_leg",
+      [k for k, ok in plain_trunc_topk1.items() if not ok]
+      == ["truncation_keys_match_recorded_defaults"]
+      and [k for k, ok in plain_trunc_topp.items() if not ok]
+      == ["truncation_keys_match_recorded_defaults"]
+      and [k for k, ok in plain_trunc_minp.items() if not ok]
+      == ["truncation_keys_match_recorded_defaults"]
+      and [k for k, ok in plain_trunc_all.items() if not ok]
+      == ["truncation_keys_match_recorded_defaults"]
+      and plain_trunc_noecho["truncation_keys_match_recorded_defaults"] is False
+      and "truncation_keys_match_recorded_defaults" not in plain_trunc_det
+      and all(plain_trunc_det.values())
+      and all(plain.leg_sampling_gates(dict(plain_speed_sent, max_tokens=8192),
+                                       dict(NEUTRAL_DEFAULTS), False,
+                                       plain.LEG_PURPOSE_SPEED).values())
+      and all(plain.leg_sampling_gates(dict(plain_det_sent, max_tokens=8192),
+                                       dict(NEUTRAL_DEFAULTS), False,
+                                       plain.LEG_PURPOSE_DETERMINISM).values())
+      and plain_speed_sent.get("max_tokens") == plain.REQUEST_MAX_TOKENS
+      and "seed" not in plain_speed_sent
+      and plain.TRUNCATION_KEYS_GATED_FOR_SPEED == ("top_p", "top_k", "min_p")
+      and plain.truncation_keys_match_recorded_defaults(dict(NEUTRAL_DEFAULTS)) is True
+      and plain.truncation_keys_match_recorded_defaults(None) is False
+      and plain.truncation_keys_match_recorded_defaults({}) is False)
+
+# AN UNEXPECTED SENT FIELD VOIDS A LEG, for every purpose.  This restores, as a
+# KEY-SET test, what the old exact-dictionary check gave: the body builder emits
+# only temperature, max_tokens, stream, chat_template_kwargs, model and messages,
+# so a truncation key, a penalty, a seed or any other field arriving inside the
+# request is not a legitimate variation and fails closed.  It costs nothing on the
+# real request, which carries none of them.
+plain_extra_topk = plain.leg_sampling_gates(
+    dict(plain_speed_sent, top_k=20), dict(NEUTRAL_DEFAULTS), False,
+    plain.LEG_PURPOSE_SPEED)
+plain_extra_pres = plain.leg_sampling_gates(
+    dict(plain_speed_sent, presence_penalty=0.0), dict(NEUTRAL_DEFAULTS), False,
+    plain.LEG_PURPOSE_SPEED)
+plain_extra_freq = plain.leg_sampling_gates(
+    dict(plain_det_sent, frequency_penalty=0.0), dict(NEUTRAL_DEFAULTS), False,
+    plain.LEG_PURPOSE_DETERMINISM)
+plain_extra_seed = plain.leg_sampling_gates(
+    dict(plain_speed_sent, seed=0), dict(NEUTRAL_DEFAULTS), False,
+    plain.LEG_PURPOSE_SPEED)
+plain_body_keys = set(plain.build_chat_body([], plain.REQUEST_MAX_TOKENS,
+                                            plain.LEG_PURPOSE_SPEED))
+check("S13_plain_unexpected_sent_field_voids_a_leg",
+      [k for k, ok in plain_extra_topk.items() if not ok]
+      == ["sent_fields_within_permitted_set"]
+      and [k for k, ok in plain_extra_pres.items() if not ok]
+      == ["sent_fields_within_permitted_set"]
+      and [k for k, ok in plain_extra_freq.items() if not ok]
+      == ["sent_fields_within_permitted_set"]
+      # A seed is not in the intended set either, so it fails closed too: the test
+      # is a subset test against the whole allowed key set, not only against the
+      # five named sampling fields.
+      and [k for k, ok in plain_extra_seed.items() if not ok]
+      == ["sent_fields_within_permitted_set"]
+      and plain.SENT_FIELDS_NOT_PERMITTED
+      == ("top_p", "top_k", "min_p", "presence_penalty", "frequency_penalty")
+      and plain_body_keys
+      == {"model", "messages", "max_tokens", "temperature", "stream",
+          "chat_template_kwargs"}
+      and set(plain.ALLOWED_REQUEST_BODY_FIELDS) == plain_body_keys
+      and not (plain_body_keys & set(plain.SENT_FIELDS_NOT_PERMITTED))
+      and all(plain.leg_sampling_gates(plain_speed_sent, dict(NEUTRAL_DEFAULTS),
+                                       False, plain.LEG_PURPOSE_SPEED).values()))
+
+# A DETERMINISM leg's requirements are unchanged: penalties still gated, an absent
+# or empty server echo still fails CLOSED, and a non-empty shared-settings layer is
+# still refused.  Nothing here was relaxed to make room for the speed purpose.
+det_noecho = plain.leg_sampling_gates(plain_det_sent, {}, False,
+                                      plain.LEG_PURPOSE_DETERMINISM)
+det_shared = plain.leg_sampling_gates(plain_det_sent, dict(NEUTRAL_DEFAULTS), True,
+                                      plain.LEG_PURPOSE_DETERMINISM)
+det_pen = plain.leg_sampling_gates(plain_det_sent,
+                                   dict(NEUTRAL_DEFAULTS, presence_penalty=0.5), False,
+                                   plain.LEG_PURPOSE_DETERMINISM)
+check("S6_plain_determinism_penalties_echo_and_shared_settings_unchanged",
+      [k for k, ok in det_noecho.items() if not ok]
+      == ["server_sampling_defaults_echo_parsed"]
+      and [k for k, ok in det_shared.items() if not ok]
+      == ["shared_settings_absent_or_empty"]
+      and [k for k, ok in det_pen.items() if not ok] == ["penalties_neutral"]
+      and all(plain.leg_sampling_gates(plain_det_sent, {"repetition_penalty": 1.0},
+                                       False, plain.LEG_PURPOSE_DETERMINISM).values()))
+
+# THE CONSEQUENCE OF THE OPERATOR'S CHANGE, ASSERTED.  At temperature one a fixed
+# generation cap does not produce a fixed token count, so token-count equality
+# across legs is no longer a valid assertion for a speed leg and is scoped to
+# determinism legs only.  A speed pair with different ids and different lengths
+# still passes; a determinism pair with different ids still fails.
+S7_DIR = scratch("s7_plain_judge")
+(S7_DIR / "records").mkdir(parents=True, exist_ok=True)
+
+def plain_leg(name: str, purpose: str, ids: list) -> dict:
+    (S7_DIR / f"records/leg_{name}.token-ids.txt").write_text(",".join(map(str, ids)))
+    return {"leg": name, "purpose": purpose, "prompt_lines": [("p", "0", "1")],
+            "done_line_count": 1, "retry_markers": [], "same_process": True,
+            "proc_before": {"pid": 41, "stat_start_ticks": 7},
+            "proc_after": {"pid": 41, "stat_start_ticks": 7},
+            "token_count": len(ids), "completion_tokens": len(ids), "cached_tokens": 0,
+            "payload_sha256": plain.FROZEN_PAYLOAD_SHA, "token_ids_sha256": "t" * 64}
+
+def plain_judge(purpose: str, ids_a: list, ids_b: list) -> dict:
+    recs = [plain_leg("warmup", purpose, ids_a),
+            plain_leg("warm_repeat_1", purpose, ids_a),
+            plain_leg("warm_repeat_2", purpose, ids_b),
+            plain_leg("warm_repeat_3", purpose, ids_b),
+            plain_leg("warm_repeat_4", purpose, ids_b)]
+    return plain.judge(recs, S7_DIR)["warm_gate_repeat1_vs_repeat2"]
+
+speed_pair = plain_judge(plain.LEG_PURPOSE_SPEED, [1, 2, 3], [4, 5])
+det_pair = plain_judge(plain.LEG_PURPOSE_DETERMINISM, [1, 2, 3], [4, 5])
+det_same = plain_judge(plain.LEG_PURPOSE_DETERMINISM, [1, 2, 3], [1, 2, 3])
+check("S7_plain_token_count_equality_scoped_to_determinism_legs",
+      speed_pair["token_identity_required"] is False
+      and speed_pair["byte_identical"] is False
+      and speed_pair["counts"] == [3, 2]
+      and speed_pair["pass"] is True
+      and "speed pair" in speed_pair["token_identity_scope"]
+      and det_pair["token_identity_required"] is True
+      and det_pair["byte_identical"] is False
+      and det_pair["pass"] is False
+      and det_same["pass"] is True)
+
+# The messages-only payload sha guard and the token-id comparison are untouched, the
+# whole-body sha is still recorded under its unpinned name, and the frozen 699-token
+# / 2e24229a reference is still EMITTED and never enforced: a speed leg with one
+# token passes the warm gate while its count_match against the reference is False.
+plain_judge_ref = plain.judge([plain_leg(n, plain.LEG_PURPOSE_SPEED, [1])
+                               for n in HARNESS_LEGS],
+                              S7_DIR)
+check("S8_plain_payload_sha_guard_intact_and_frozen_token_reference_emitted_only",
       plain.FROZEN_PAYLOAD_SHA
       == "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581"
-      and 'json.dumps(msgs, sort_keys=True)' in plain_src
+      and plain.FROZEN_TOKEN_COUNT == 699
+      and plain.FROZEN_TOKEN_SHA.startswith("2e24229a")
       and 'r["payload_sha256"] == FROZEN_PAYLOAD_SHA' in plain_src
-      and '"request_body_sha256": body_sha' in plain_src
-      and "FROZEN_REQUEST_BODY_SHA" not in plain_src)
+      and 'json.dumps(msgs, sort_keys=True)' in plain_src
+      and "la == lb" in plain_src
+      and '"request_body_sha256_unpinned_record": body_sha' in plain_src
+      and '"request_body_sha256_comparison": "none"' in plain_src
+      and '"request_body_sha256": body_sha' not in plain_src
+      and plain_judge_ref["warm_gate_repeat1_vs_repeat2"]["pass"] is True
+      and plain_judge_ref["vs_frozen_699"]["warmup"]["count_match"] is False
+      and "emitted only" in plain_judge_ref["vs_frozen_699"]["warmup"]["count_match_scope"]
+      and "vs_frozen_699" not in json.dumps(
+          plain_judge_ref["warm_gate_repeat1_vs_repeat2"]))
 
-# The boundary runner's sampling gate lives inside leg_evidence, beside
-# usage_prompt_154734.  It is exercised through that function itself, with a leg
-# record of the shape run_legs writes; no runner change was made for this test.
+# Both runners declare the purpose before the body exists, record it in the leg
+# record beside the gates it was judged against, and take the temperature from the
+# purpose table rather than a literal.
+boundary_src = RUNNERS["boundary"].read_text()
+check("S9_purpose_declared_recorded_and_read_from_the_purpose_table",
+      "purpose = leg_purpose_for(name)" in plain_src
+      and "purpose = leg_purpose_for(name)" in boundary_src
+      and "LEG_PURPOSE_REQUIRED_TEMPERATURE[purpose]" in plain_src
+      and "LEG_PURPOSE_REQUIRED_TEMPERATURE[purpose]" in boundary_src
+      and '"purpose": purpose' in plain_src
+      and '"purpose": purpose' in boundary_src
+      and '"purpose_required_temperature"' in plain_src
+      and '"purpose_required_temperature"' in boundary_src
+      and '"temperature": 0.0, "stream": False' not in plain_src
+      and '"temperature": 0.0, "stream": False' not in boundary_src)
+
+# The boundary runner's sampling gates live inside leg_evidence, beside
+# usage_prompt_154734.  It is exercised through that function itself, with the leg
+# record shape run_legs writes.  Each purpose is judged against its declared
+# requirement, and an undeclared purpose is invalid evidence rather than a default.
 BOUNDARY_SAMPLING = load(RUNNERS["boundary"], "boundary_sampling")
-bs_dir = scratch("s6_boundary_sampling")
+# T1: THE LEG TUPLE AND THE PURPOSE MAP MUST AGREE IN EVERY RUNNER THAT HAS BOTH.
+# This is the check the two statements never had: it is not satisfied by a name
+# being present in one and absent from the other, by a leg with no purpose, by a
+# purpose that is not a declared value, or by a runner whose tuple drifted from the
+# five-warm-leg shape the operator's repetition rule needs.  It reads the runners
+# themselves, so a future edit to either statement alone fails here.
+PURPOSE_MAP_RUNNERS = {"plain": plain, "boundary": BOUNDARY_SAMPLING}
+def leg_purpose_disagreement(mod) -> list:
+    # Returns the reasons the tuple and the map disagree, so a failure prints the
+    # cause instead of a bare False.
+    reasons = []
+    names = list(getattr(mod, "LEG_NAMES", ()))
+    purposes = dict(getattr(mod, "LEG_PURPOSES_BY_NAME", {}))
+    if set(purposes) != set(names):
+        reasons.append(f"key set differs: missing={sorted(set(names) - set(purposes))} "
+                       f"extra={sorted(set(purposes) - set(names))}")
+    if len(set(names)) != len(names):
+        reasons.append("duplicate leg name in the tuple")
+    for n in names:
+        if n not in purposes:
+            reasons.append(f"leg {n!r} has no declared purpose")
+        elif purposes[n] not in getattr(mod, "LEG_PURPOSES", ()):
+            reasons.append(f"leg {n!r} declares unknown purpose {purposes[n]!r}")
+    if tuple(names) != HARNESS_LEGS:
+        reasons.append(f"tuple {tuple(names)!r} is not the five warm legs")
+    return reasons
+
+check("T1_leg_tuple_and_purpose_map_agree_in_every_runner",
+      all(not leg_purpose_disagreement(m) for m in PURPOSE_MAP_RUNNERS.values())
+      and all(len(m.LEG_NAMES) == 5 and m.LEG_NAMES[0] == "warmup"
+              for m in PURPOSE_MAP_RUNNERS.values())
+      and all(m.leg_purpose_for(n) == m.LEG_PURPOSE_SPEED
+              for m in PURPOSE_MAP_RUNNERS.values() for n in m.LEG_NAMES))
+
+bs_dir = scratch("s10_boundary_sampling")
 (bs_dir / "records").mkdir(parents=True, exist_ok=True)
 (bs_dir / "records/leg_warmup.token-ids.txt").write_text("1,2,3")
 bs_ids_sha = BOUNDARY_SAMPLING.sha256_file(bs_dir / "records/leg_warmup.token-ids.txt")
@@ -329,63 +609,155 @@ SERVE_LINE_OK = ("strata serve: prompt 154734 tokens = 0 reused + 154734 read "
                  "helper=reqs=3 rows=9 bytes=99 timeouts=0 fallbacks=0 "
                  " warm_repeat_determinism=1 helper_busy=0 drafts accepted 1 of 2")
 
-def boundary_leg(sent=None, cfg=None, cfg_read_ok=True) -> dict:
-    return {"leg": "warmup", "same_process": True, "retry_markers": [],
-            "prompt_tokens": 154734, "cached_tokens": 0, "token_count": 3,
-            "completion_tokens": 3, "token_ids_sha256": bs_ids_sha,
+def boundary_leg(purpose="speed", sent=None, echo=None, shared_nonempty=False,
+                 cfg=None) -> dict:
+    # The shape run_legs writes: the declared purpose, the request as sent, the
+    # server's normalised defaults echo (the gated view), the raw config block
+    # (recorded only), and the shared-settings state.  sent=None means the speed
+    # request at temperature one.
+    return {"leg": "warmup", "purpose": purpose, "same_process": True,
+            "retry_markers": [], "prompt_tokens": 154734, "cached_tokens": 0,
+            "token_count": 3, "completion_tokens": 3, "token_ids_sha256": bs_ids_sha,
             "completed_serve_lines": [SERVE_LINE_OK],
             "sampling": {
-                "request_as_sent": dict(
-                    BOUNDARY_SAMPLING.FROZEN_EXPECTED_REQUEST_SAMPLING if sent is None else sent),
+                "request_as_sent": dict({"temperature": 1.0, "max_tokens": 3600,
+                                         "stream": False} if sent is None else sent),
+                "server_defaults_echo_normalised":
+                    dict(NEUTRAL_DEFAULTS) if echo is None else echo,
                 "config_defaults_as_read": dict(
-                    BOUNDARY_SAMPLING.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS if cfg is None else cfg),
-                "config_defaults_read_ok": cfg_read_ok,
+                    NEUTRAL_DEFAULTS if cfg is None else cfg),
+                "config_defaults_read_ok": True,
+                "shared_settings_nonempty": shared_nonempty,
                 "effective": {"status": "not_yet_verified"}}}
 
-# On the regime values every gate passes, sampling included; the other gates are
-# asserted too so a passing leg here is a passing leg for the real reason.
-bs_ok = BOUNDARY_SAMPLING.leg_evidence(boundary_leg(), bs_dir)
-check("S6_boundary_regime_sampling_passes_leg_evidence",
-      bs_ok.get("request_sampling_is_regime") is True
-      and bs_ok.get("config_sampling_defaults_read") is True
-      and bs_ok.get("config_sampling_defaults_are_frozen") is True
-      and all(bs_ok.values()))
+bs_speed = BOUNDARY_SAMPLING.leg_evidence(boundary_leg(), bs_dir)
+bs_det = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(purpose="determinism", sent={"temperature": 0.0, "max_tokens": 3600}),
+    bs_dir)
+bs_speed_at_zero = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(sent={"temperature": 0.0, "max_tokens": 3600}), bs_dir)
+bs_det_at_one = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(purpose="determinism", sent={"temperature": 1.0, "max_tokens": 3600}),
+    bs_dir)
+bs_undeclared = BOUNDARY_SAMPLING.leg_evidence({**boundary_leg(), "purpose": None}, bs_dir)
+bs_missing_temp = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(sent={"max_tokens": 3600}), bs_dir)
+check("S10_boundary_temperature_required_per_declared_purpose",
+      all(bs_speed.values())
+      and bs_speed["leg_purpose_declared"] is True
+      and bs_speed["request_temperature_matches_leg_purpose"] is True
+      and all(bs_det.values())
+      and [k for k, ok in bs_speed_at_zero.items() if not ok]
+      == ["request_temperature_matches_leg_purpose"]
+      and [k for k, ok in bs_det_at_one.items() if not ok]
+      == ["request_temperature_matches_leg_purpose"]
+      and bs_undeclared["leg_purpose_declared"] is False
+      and bs_undeclared["request_temperature_matches_leg_purpose"] is False
+      and bs_missing_temp["request_temperature_matches_leg_purpose"] is False)
 
-# A nonzero temperature in the captured request must make the leg invalid
-# evidence: the gate turns False, which the runner's generic comprehension over
-# every gate key reads as invalid, not as a note.
-bs_warm = BOUNDARY_SAMPLING.leg_evidence(
-    boundary_leg(sent=dict(BOUNDARY_SAMPLING.FROZEN_EXPECTED_REQUEST_SAMPLING,
-                           temperature=1.0)), bs_dir)
-check("S7_boundary_nonzero_temperature_fails_leg_evidence",
-      bs_warm.get("request_sampling_is_regime") is False
-      and [k for k, ok in bs_warm.items() if not ok] == ["request_sampling_is_regime"]
-      and bs_ok != bs_warm)
+# What voids on a speed leg.  A penalty that is on voids, and so does
+# penalty_last_n beside a penalty that is on.  A TRUNCATION KEY ALTERED IN THE
+# CONFIG NOW VOIDS TOO, which is the change the oracle required: recording them
+# alone let top_k of 1 or top_p of 0.5 pass every gate while the report still said
+# default sampling.  A truncation key pushed INTO THE REQUEST voids through the
+# field-set gate instead, for every purpose.  An absent or empty echo still fails
+# CLOSED, and now also fails the truncation gate, because "no proof of the three
+# keys" is not a match.  A non-empty shared settings file voids.  A DETERMINISM leg
+# is still NOT gated on the truncation keys: at temperature zero truncation cannot
+# remove rank 1.
+bs_pen = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(echo=dict(NEUTRAL_DEFAULTS, repetition_penalty=1.2)), bs_dir)
+bs_lastn = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(echo=dict(NEUTRAL_DEFAULTS, repetition_penalty=1.2, penalty_last_n=64)),
+    bs_dir)
+bs_trunc_cfg = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(echo=dict(NEUTRAL_DEFAULTS, top_p=0.5), cfg=dict(NEUTRAL_DEFAULTS, top_p=0.5)),
+    bs_dir)
+bs_trunc_cfg_k1 = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(echo=dict(NEUTRAL_DEFAULTS, top_k=1), cfg=dict(NEUTRAL_DEFAULTS, top_k=1)),
+    bs_dir)
+bs_trunc_req = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(sent={"temperature": 1.0, "top_p": 0.9, "top_k": 40, "max_tokens": 8192}),
+    bs_dir)
+bs_det_trunc = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(purpose="determinism", sent={"temperature": 0.0, "max_tokens": 3600},
+                 echo=dict(NEUTRAL_DEFAULTS, top_k=1, top_p=0.5, min_p=0.05)), bs_dir)
+bs_noecho = BOUNDARY_SAMPLING.leg_evidence(boundary_leg(echo={}), bs_dir)
+bs_shared = BOUNDARY_SAMPLING.leg_evidence(boundary_leg(shared_nonempty=True), bs_dir)
+bs_alias = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(echo={"repetition_penalty": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0}),
+    bs_dir)
+check("S11_boundary_speed_penalty_and_truncation_void_echo_fails_closed",
+      bs_pen.get("penalties_neutral") is False
+      and [k for k, ok in bs_pen.items() if not ok] == ["penalties_neutral"]
+      and bs_lastn.get("penalty_last_n_absent_while_penalties_on") is False
+      and [k for k, ok in bs_trunc_cfg.items() if not ok]
+      == ["truncation_keys_match_recorded_defaults"]
+      and [k for k, ok in bs_trunc_cfg_k1.items() if not ok]
+      == ["truncation_keys_match_recorded_defaults"]
+      and [k for k, ok in bs_trunc_req.items() if not ok]
+      == ["sent_fields_within_permitted_set"]
+      and bs_trunc_req.get("truncation_keys_match_recorded_defaults") is True
+      and "truncation_keys_match_recorded_defaults" not in bs_det_trunc
+      and all(bs_det_trunc.values())
+      and bs_noecho.get("server_sampling_defaults_echo_parsed") is False
+      and [k for k, ok in bs_noecho.items() if not ok]
+      == ["server_sampling_defaults_echo_parsed",
+          "truncation_keys_match_recorded_defaults"]
+      and bs_shared.get("shared_settings_absent_or_empty") is False
+      and [k for k, ok in bs_shared.items() if not ok] == ["shared_settings_absent_or_empty"]
+      and all(bs_alias.values())
+      and BOUNDARY_SAMPLING.TRUNCATION_KEYS_GATED_FOR_SPEED == ("top_p", "top_k", "min_p")
+      and BOUNDARY_SAMPLING.RECORDED_EXPECTED_CONFIG_SAMPLING_DEFAULTS["temperature"] == 1.0)
 
-# The config side is a separate gate and a config edit alone must void the leg,
-# while the request gate stays True: the two layers are judged apart on purpose.
-bs_cfg = BOUNDARY_SAMPLING.leg_evidence(
-    boundary_leg(cfg=dict(BOUNDARY_SAMPLING.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS,
-                          top_p=0.5)), bs_dir)
-bs_unread = BOUNDARY_SAMPLING.leg_evidence(boundary_leg(cfg_read_ok=False), bs_dir)
-check("S8_boundary_config_defaults_edit_or_unread_voids_the_leg",
-      bs_cfg.get("request_sampling_is_regime") is True
-      and bs_cfg.get("config_sampling_defaults_are_frozen") is False
-      and bs_unread.get("config_sampling_defaults_read") is False
-      and BOUNDARY_SAMPLING.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS
-      != BOUNDARY_SAMPLING.FROZEN_EXPECTED_REQUEST_SAMPLING)
+# The boundary judge scopes token identity the same way, the invalidity is still
+# generic over every gate key, and the whole-body hash is still recorded under its
+# unpinned name beside the untouched payload-sha guard.
+def boundary_judge_leg(name: str, purpose: str, ids: list) -> dict:
+    (bs_dir / f"records/leg_{name}.token-ids.txt").write_text(",".join(map(str, ids)))
+    return {"leg": name, "purpose": purpose, "prompt_lines": [("p", "0", "1")],
+            "done_line_count": 1, "retry_markers": [], "same_process": True,
+            "proc_before": {"pid": 41, "stat_start_ticks": 7, "sha256": "s"},
+            "proc_after": {"pid": 41, "stat_start_ticks": 7, "sha256": "s"},
+            "token_count": len(ids), "completion_tokens": len(ids), "cached_tokens": 0,
+            "payload_sha256": BOUNDARY_SAMPLING.FROZEN_PAYLOAD_SHA,
+            "token_ids_sha256": "t" * 64, "completed_serve_lines": [SERVE_LINE_OK],
+            "mem_peaks": {}, "sampling": {"request_as_sent": {"temperature": 1.0},
+                                          "server_defaults_echo_normalised":
+                                              dict(NEUTRAL_DEFAULTS),
+                                          "shared_settings_nonempty": False}}
 
-# The invalidity really is generic over the gate keys, and the leg record really
-# carries all three sources plus the separate whole-body hash.
-boundary_src = RUNNERS["boundary"].read_text()
-check("S9_boundary_any_false_gate_is_invalid_evidence_and_sources_recorded",
-      'for leg, gates in verdict["evidence"].items()' in boundary_src
+def boundary_pair(purpose: str, ids_a: list, ids_b: list) -> dict:
+    recs = [boundary_judge_leg("warmup", purpose, ids_a),
+            boundary_judge_leg("warm_repeat_1", purpose, ids_a),
+            boundary_judge_leg("warm_repeat_2", purpose, ids_b),
+            boundary_judge_leg("warm_repeat_3", purpose, ids_b),
+            boundary_judge_leg("warm_repeat_4", purpose, ids_b)]
+    return BOUNDARY_SAMPLING.judge(recs, bs_dir)
+
+bs_speed_pair = boundary_pair("speed", [1, 2, 3], [4, 5])
+bs_det_pair = boundary_pair("determinism", [1, 2, 3], [4, 5])
+bs_ref = bs_speed_pair["vs_frozen_699"]["warmup"]
+check("S12_boundary_token_count_scoped_any_false_gate_invalid_and_sources_recorded",
+      bs_speed_pair["warm_gate_repeat1_vs_repeat2"]["token_identity_required"] is False
+      and bs_speed_pair["warm_gate_repeat1_vs_repeat2"]["byte_identical"] is False
+      and bs_speed_pair["warm_gate_repeat1_vs_repeat2"]["pass"] is True
+      and bs_det_pair["warm_gate_repeat1_vs_repeat2"]["pass"] is False
+      and bs_ref["count_match"] is False
+      and "emitted only" in bs_ref["count_match_scope"]
+      and "vs_frozen_699" not in json.dumps(
+          bs_speed_pair["warm_gate_repeat1_vs_repeat2"])
+      and 'for leg, gates in verdict["evidence"].items()' in boundary_src
       and 'for k, ok in gates.items() if not ok' in boundary_src
-      and '"request_body_sha256": body_sha' in boundary_src
-      and '"effective": dict(effective_sampling)' in boundary_src
-      and 'status": "not_yet_verified' in boundary_src
+      and "la == lb" in boundary_src
       and 'r["payload_sha256"] == FROZEN_PAYLOAD_SHA' in boundary_src
-      and "FROZEN_REQUEST_BODY_SHA" not in boundary_src)
+      and '"request_body_sha256_unpinned_record": body_sha' in boundary_src
+      and '"request_body_sha256_comparison": "none"' in boundary_src
+      and '"request_body_sha256": body_sha' not in boundary_src
+      and '"server_defaults_echo_normalised": normalised_defaults' in boundary_src
+      and '"shared_settings_nonempty": shared_nonempty' in boundary_src
+      and '"effective": dict(effective_sampling)' in boundary_src
+      and 'status": "not_yet_verified' in boundary_src)
 
 # B-cases: permanent synthetic coverage of the boundary capture gates
 # (checkpoint 1+2 behavior), selectable with `python3 test_window_runner_transient_retry.py B`.
@@ -550,8 +922,7 @@ if SCOPE in ("B", ""):
           and not g_unread["warmup"]["claim_trace_absent_helper_off"])
 
     sc_miss = dict(scenario_v1(), capture=True, clean_capture=True,
-                   leg_log_map={"warmup": None, "warm_repeat_1": None,
-                                "warm_repeat_2": None})
+                   leg_log_map=dict.fromkeys(HARNESS_LEGS, None))
     summary_miss, c_miss = run_case(r, "b9", sc_miss)
     v_miss = vout(summary_miss)
     att_miss = att_summary(v_miss)
@@ -565,9 +936,8 @@ if SCOPE in ("B", ""):
     serve_line = "strata serve: prompt 154734 tokens = 699 reused + 0 read, drafts accepted 0 of 0\n"
     sc_off = dict(scenario_v1(), capture=True, clean_capture=True,
                   drafting="off", variant="helper_no_spec_mt_min",
-                  leg_log_map={"warmup": serve_line, "warm_repeat_1": serve_line,
-                               "warm_repeat_2": serve_line},
-                  legs=[[make_leg(n) for n in ("warmup", "warm_repeat_1", "warm_repeat_2")]])
+                  leg_log_map=dict.fromkeys(HARNESS_LEGS, serve_line),
+                  legs=[[make_leg(n) for n in HARNESS_LEGS]])
     summary_off, c_off = run_case(r, "b10", sc_off)
     v_off = vout(summary_off)
     att_off = v_off["attempts"][-1]
@@ -1364,7 +1734,7 @@ if SCOPE in ("B", ""):
 
     real_layout_dir = scratch("b15_real_layout")
     (real_layout_dir / "records").mkdir(parents=True)
-    for name15 in ("warmup", "warm_repeat_1", "warm_repeat_2"):
+    for name15 in HARNESS_LEGS:
         (real_layout_dir / "records" / f"leg_{name15}.engine-log.txt").write_text("")
     real_report = {"verdict": {"selected_row": 6, "F": "match", "S": "match",
                                "G": "match", "S_near_tie": False,
@@ -1381,7 +1751,7 @@ if SCOPE in ("B", ""):
     def real_layout_fake(cmd, capture_output=True, text=True, timeout=None):
         assert timeout == 600
         assert "--split-dir" in cmd and "--out" in cmd and "--attempt-dir" in cmd
-        for name in ("warmup", "warm_repeat_1", "warm_repeat_2"):
+        for name in HARNESS_LEGS:
             assert "--engine-log" in cmd
             assert str(real_layout_dir / "records" / f"leg_{name}.engine-log.txt") in cmd
         return types.SimpleNamespace(returncode=0, stdout="", stderr="")
