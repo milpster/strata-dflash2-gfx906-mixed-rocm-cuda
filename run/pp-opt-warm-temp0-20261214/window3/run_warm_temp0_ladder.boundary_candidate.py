@@ -1620,7 +1620,7 @@ def capture_evidence_gates(adir: Path) -> tuple[dict, dict]:
         except OSError:
             lines = []
         gdn_serve[name] = sum(1 for ln in lines if "STATE_HASH_GDN" in ln)
-        gdn_prefill[name] = sum(1 for ln in lines if "GDN_HASH" in ln)
+        gdn_prefill[name] = sum(1 for ln in lines if ln.startswith("strata prefill: GDN_HASH "))
     counts["state_hash_gdn_serve_lines_per_leg"] = gdn_serve
     counts["state_hash_gdn_serve_lines_total"] = sum(gdn_serve.values())
     counts["gdn_prefill_lines_per_leg"] = gdn_prefill
@@ -1629,6 +1629,7 @@ def capture_evidence_gates(adir: Path) -> tuple[dict, dict]:
     counts["gdn_hash_state_hash_gdn_lines_per_leg"] = gdn_alt
     counts["gdn_hash_state_hash_gdn_lines_total"] = sum(gdn_alt.values())
     gates["state_hash_gdn_all_legs"] = all(v > 0 for v in gdn_alt.values())
+    gates["gdn_prefill_all_legs"] = all(v > 0 for v in gdn_prefill.values())
     return gates, counts
 
 def judge(records: list, adir: Path) -> dict:

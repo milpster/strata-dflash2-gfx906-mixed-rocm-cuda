@@ -1716,6 +1716,23 @@ if SCOPE in ("B", ""):
                           for g in outcome["attempts"][0]["boundary_leg_gates"].values()))
         check(f"B17_single_arm_helper_off_trace_{kind}", ok)
 
+    gdn_logs = dict.fromkeys(env_mod.LEG_NAMES, gdn_line * 40)
+    gdn_ok_mod, gdn_ok_summary, _, _, _ = offline_single_arm("gdn_prefill_all_legs", [], leg_logs=gdn_logs)
+    gdn_ok_ev = json.loads((gdn_ok_mod.OUT / "helper_mt_min_cpu0/records/evidence.json").read_text())
+    check("B17_gdn_real_shaped_prefill_passes_all_legs",
+          vout(gdn_ok_summary)["status"] == "diagnostic_complete"
+          and gdn_ok_ev["capture_gates"]["gdn_prefill_all_legs"]
+          and gdn_ok_ev["capture_counts"]["gdn_prefill_lines_per_leg"] == dict.fromkeys(gdn_logs, 40)
+          and gdn_ok_ev["capture_counts"]["state_hash_gdn_serve_lines_total"] == 0)
+    _, gdn_bad_summary, _, _, _ = offline_single_arm(
+        "gdn_state_only_leg", [], leg_logs=dict(gdn_logs, warm_repeat_2="strata serve: STATE_HASH_GDN d=1\n"))
+    gdn_bad_attempts = vout(gdn_bad_summary)["attempts"]
+    check("B17_gdn_state_only_leg_is_invalid_evidence",
+          vout(gdn_bad_summary)["status"] == "lost" and len(gdn_bad_attempts) == 2
+          and all(a["fail_class"] == "invalid_evidence"
+                  and a["invalid_evidence"] == ["capture:gdn_prefill_all_legs"]
+                  and a["capture_evidence_gates"]["state_hash_gdn_all_legs"] for a in gdn_bad_attempts))
+
     # B18: per-leg memory peaks from the shared ab9 sampler, fail closed.
     mem_dir = scratch("b18_mem")
     mem_rec = {"leg": "warmup", "same_process": True,
