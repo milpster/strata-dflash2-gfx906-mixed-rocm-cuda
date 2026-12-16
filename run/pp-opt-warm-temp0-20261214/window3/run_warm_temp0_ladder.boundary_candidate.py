@@ -1405,14 +1405,18 @@ class RestoreRefused(RuntimeError):
         self.failed_check = failed_check
 
 
+def write_restore_record(record: dict) -> None:
+    (OUT / "records").mkdir(parents=True, exist_ok=True)
+    (OUT / "records/restore.json").write_text(json.dumps(record, indent=1))
+
+
 def restore(*, drain: bool | None = None, stop_exit_code: int | None = None,
             failures: list | None = None) -> None:
     if drain is False:
         res = {"stop_exit_code": stop_exit_code, "drain": False, "status": "refused_undrained"}
         if failures is not None:
             res["failures"] = failures
-        (OUT / "records").mkdir(parents=True, exist_ok=True)
-        (OUT / "records/restore.json").write_text(json.dumps(res, indent=1))
+        write_restore_record(res)
         raise RestoreRefused(stop_exit_code, failures[-1]["failed_check"] if failures else None)
     log("restore: booting production via sanctioned launcher --recover")
     cmd = (f"env -u STRATA_PROD_WORK -u STRATA_LOG_TOKENS -u STRATA_PROD_BIN"
@@ -1454,8 +1458,7 @@ def restore(*, drain: bool | None = None, stop_exit_code: int | None = None,
         res["drain"] = drain
     if stop_exit_code is not None:
         res["stop_exit_code"] = stop_exit_code
-    (OUT / "records").mkdir(parents=True, exist_ok=True)
-    (OUT / "records/restore.json").write_text(json.dumps(res, indent=1))
+    write_restore_record(res)
     log(f"restore: engine_sha_ok={res['engine_sha_ok']} socks={socks} "
         f"probes_all_ok={all(p['ok'] for p in probes)}")
 
@@ -1471,6 +1474,10 @@ def restore_with_summary(summary: dict) -> None:
     except BaseException as e:
         summary["status"] = "restore_error"
         summary["restore"] = {"status": "restore_error", "error": f"{type(e).__name__}: {e}"}
+        try:
+            write_restore_record(summary["restore"])
+        except OSError as record_error:
+            log(f"restore: could not write error record: {record_error}")
         raise
 
 

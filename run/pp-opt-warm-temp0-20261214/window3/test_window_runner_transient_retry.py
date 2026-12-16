@@ -819,6 +819,7 @@ if SCOPE in ("B", ""):
         restore_kwargs = []
         before_recovery = []
         real_restore = m.restore
+        restore_path = m.OUT / "records/restore.json"
 
         def observe_restore(**kwargs):
             restore_kwargs.append(kwargs)
@@ -840,6 +841,9 @@ if SCOPE in ("B", ""):
             if cmd == ["bash", "-c", str(m.STOP_ALL)]:
                 before_recovery.append(b14_status(m.OUT))
                 events.append("stop")
+                if fault in ("cleanup", "launch"):
+                    restore_path.parent.mkdir(parents=True, exist_ok=True)
+                    restore_path.write_text(json.dumps({"drain": True, "stop_exit_code": 0}))
                 port_samples = 0
                 if stop_exception is not None:
                     raise stop_exception
@@ -918,8 +922,9 @@ if SCOPE in ("B", ""):
             expected_status = dict(measured, status="restore_error",
                                    restore={"status": "restore_error", "error": f"{error_type.__name__}: {message}"})
             return (type(error) is error_type and str(error) == message and prior_ok
-                    and verdict == expected_status and b14_status(m.OUT) == expected_status)
-        doc = json.loads((m.OUT / "records/restore.json").read_text())
+                    and verdict == expected_status and b14_status(m.OUT) == expected_status
+                    and json.loads(restore_path.read_text()) == expected_status["restore"])
+        doc = json.loads(restore_path.read_text())
         if timed:
             return (error is None and events == ["launch"] + [30] * 4 and restore_kwargs == [{}]
                     and "drain" not in doc and "stop_exit_code" not in doc)
