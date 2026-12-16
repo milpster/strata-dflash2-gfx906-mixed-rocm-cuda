@@ -256,6 +256,67 @@ def strip_known(d: dict) -> dict:
             a.pop(k, None)
     return d
 
+# The plain runner's new sampling gate.  It is loaded by path because RUNNERS
+# names the window runners; the plain runner is a fourth file in the same tree.
+# The gate is exercised through the runner's own functions only: no runner change
+# was made to make this test easier.
+PLAIN = W / "run_warm_temp0_ladder.py"
+plain = load(PLAIN, "plain_sampling")
+plain_body = plain.build_chat_body([{"role": "user", "content": "x"}], plain.REQUEST_MAX_TOKENS)
+plain_sent = plain.request_sampling_as_sent(plain_body)
+
+# The regime request, captured from the body the runner would send, passes.
+check("S1_plain_request_as_sent_is_regime",
+      plain_sent == plain.FROZEN_EXPECTED_REQUEST_SAMPLING
+      and plain.leg_sampling_gates(plain_sent, plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS, True)
+      == {"request_sampling_is_regime": True, "config_sampling_defaults_read": True,
+          "config_sampling_defaults_are_frozen": True})
+
+# A nonzero temperature in the captured dict must fail, and it must fail the
+# leg: the runner ANDs the gates into the leg's valid flag, so a False gate here
+# is invalid evidence rather than a note.
+warm_request = dict(plain_sent, temperature=1.0)
+warm_gates = plain.leg_sampling_gates(warm_request, plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS, True)
+check("S2_plain_nonzero_temperature_fails_the_regime_gate",
+      warm_gates["request_sampling_is_regime"] is False
+      and not all(warm_gates.values())
+      and plain_sent != warm_request)
+
+# Adding a truncation field to the request fails too: equality, both directions,
+# because a request that starts carrying top_p is a regime change.
+check("S3_plain_added_top_p_fails_the_regime_gate",
+      plain.leg_sampling_gates(dict(plain_sent, top_p=0.95),
+                               plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS, True)
+      ["request_sampling_is_regime"] is False
+      and "top_p" not in plain_sent and "top_k" not in plain_sent
+      and "min_p" not in plain_sent and "seed" not in plain_sent)
+
+# The config side: the recorded defaults are a different dict from the request
+# on purpose, and a config edit is what the second gate catches.
+check("S4_plain_config_defaults_differ_from_request_and_are_gated",
+      plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS
+      != plain.FROZEN_EXPECTED_REQUEST_SAMPLING
+      and plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS["temperature"] == 1.0
+      and plain.leg_sampling_gates(plain_sent, dict(
+          plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS, top_k=40), True)
+      == {"request_sampling_is_regime": True, "config_sampling_defaults_read": True,
+          "config_sampling_defaults_are_frozen": False}
+      and plain.leg_sampling_gates(
+          plain_sent, plain.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS, False)
+      ["config_sampling_defaults_read"] is False)
+
+# The two-origin hash: the messages-only reference is unchanged and still what
+# judge() compares against, and the whole-body hash exists under its own name
+# with no pinned reference anywhere, so nothing silently gated it.
+plain_src = PLAIN.read_text()
+check("S5_plain_messages_sha_unchanged_and_body_sha_recorded_ungated",
+      plain.FROZEN_PAYLOAD_SHA
+      == "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581"
+      and 'json.dumps(msgs, sort_keys=True)' in plain_src
+      and 'r["payload_sha256"] == FROZEN_PAYLOAD_SHA' in plain_src
+      and '"request_body_sha256": body_sha' in plain_src
+      and "FROZEN_REQUEST_BODY_SHA" not in plain_src)
+
 # B-cases: permanent synthetic coverage of the boundary capture gates
 # (checkpoint 1+2 behavior), selectable with `python3 test_window_runner_transient_retry.py B`.
 if SCOPE in ("B", ""):
