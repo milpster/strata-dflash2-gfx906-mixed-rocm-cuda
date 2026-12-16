@@ -630,6 +630,22 @@ def vram_snapshot() -> dict:
         return {"tool": "sysfs-mem_info_vram", "error": str(e)[-200:]}
 
 
+def expected_vram_cards(drm: Path = Path("/sys/class/drm")) -> set[str]:
+    # Match ab9's inventory sources and key names. Do not require a successful
+    # read of an AMD counter to expect that card's peak on every leg.
+    cards = {p.parent.parent.name for p in drm.glob("card*/device/mem_info_vram_used")}
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return cards
+    if result.returncode == 0:
+        rows = [line for line in result.stdout.splitlines() if line.strip()]
+        cards.update(f"nvidia{i}" for i in range(len(rows)))
+    return cards
+
+
 PIN_DIR = ENGINE.parent.parent
 PIN_SUMS = PIN_DIR / "SHA256SUMS"
 WORKTREE_RE = re.compile(rb"/[A-Za-z0-9._/-]*Strata-wt-[A-Za-z0-9._-]+")
@@ -1119,6 +1135,7 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
     counts = {}
     boot_engine = identity.get("engine", {})
     boot_pin = identity.get("pin_scan", {})
+    expected_cards = set(identity.get("expected_vram_cards", ()))
     for r in records:
         name = r["leg"]
         g = {}
@@ -1173,7 +1190,8 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
             and peaks["max_swap_used_mib"] >= 0
         # SwapTotal minus SwapFree is machine-wide, not attributed to the engine.
         g["mem_peak_max_swap_zero"] = peaks.get("max_swap_used_mib") == 0
-        g["mem_peak_max_vram_mib_present"] = bool(peaks.get("max_vram_mib"))
+        vram = peaks.get("max_vram_mib")
+        g["mem_peak_max_vram_mib_present"] = bool(vram) and set(vram) == expected_cards
         counts[f"{name}_mem_peaks"] = peaks
         g["leg_log_readable"] = leg_log_readable
         trace_marker_lines = [ln for ln in leg_text.splitlines() if "strata claim-trace:" in ln]
@@ -1399,6 +1417,8 @@ def boot(adir: Path, variant: str) -> dict:
             problems.append(f"step-2 claim range unknown: {claim_range['reason']}")
     st, body = http_get(HEALTH)
     identity["health"] = {"status": st, "body": body}
+    if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT and not problems:
+        identity["expected_vram_cards"] = sorted(expected_vram_cards())
     identity["problems"] = problems
     (adir / "records/boot_identity.json").write_text(json.dumps(identity, indent=1))
     log("boot identity: " + ("; ".join(problems) if problems else "ALL GATES PASS"))

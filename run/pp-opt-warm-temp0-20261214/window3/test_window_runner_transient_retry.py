@@ -26,6 +26,7 @@ ROW = struct.pack("<6q", VOCAB, 1, 0, 0, 0, 42) + struct.pack("<8f", *([0.5] * V
 SCOPE = sys.argv[1] if len(sys.argv) > 1 else ""
 BOUNDARY_PID = 424242
 BOUNDARY_TICKS = 777
+EXPECTED_VRAM_CARDS = frozenset({"card2", "card3", "card4", "nvidia0"})
 PIN_FULL = {"on_readback": ["--warm-repeat-determinism ON:"],
             "on_readback_share_zero": True, "on_readback_mtmin_one": True,
             "prefill_pin_took": ["strata prefill gemm ... (the pin took)"],
@@ -71,7 +72,7 @@ def scratch(tag: str) -> Path:
 
 def healthy_peaks() -> dict:
     return {"max_rss_mib": 19_000, "min_avail_mib": 42_000, "max_swap_used_mib": 0,
-            "max_vram_mib": {"card0": 15_000, "card1": 15_000},
+            "max_vram_mib": dict.fromkeys(sorted(EXPECTED_VRAM_CARDS), 15_000),
             "bound": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
             "error": None}
 
@@ -186,6 +187,7 @@ def capture_stubs(mod: types.ModuleType, sc: dict) -> None:
         ident["pin_scan"] = dict(sc.get("pin_scan_after", PIN_FULL))
         ident.setdefault("engine", {"pid": BOUNDARY_PID,
                                      "stat_start_ticks": BOUNDARY_TICKS})
+        ident["expected_vram_cards"] = sorted(EXPECTED_VRAM_CARDS)
         return ident
 
     mod.boot = boot_with_identity
@@ -1741,7 +1743,8 @@ if SCOPE in ("B", ""):
                "proc_before": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
                "proc_after": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}}
     mem_ident = {"engine": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
-                 "pin_scan": dict(PIN_FULL), "started_lines": ["strata --serve --gpu 0"]}
+                 "pin_scan": dict(PIN_FULL), "started_lines": ["strata --serve --gpu 0"],
+                 "expected_vram_cards": sorted(EXPECTED_VRAM_CARDS)}
     (mem_dir / "records").mkdir(parents=True, exist_ok=True)
     (mem_dir / "records/leg_warmup.engine-log.txt").write_text("strata serve: done\n")
     mem_mod = load(RUNNERS[r], "b18_mem")
@@ -1759,7 +1762,39 @@ if SCOPE in ("B", ""):
           and ok_gate["mem_peak_max_vram_mib_present"]
           and ok_peaks["max_rss_mib"] == 19_000 and ok_peaks["min_avail_mib"] == 42_000
           and ok_peaks["max_swap_used_mib"] == 0
-          and ok_peaks["max_vram_mib"] == {"card0": 15_000, "card1": 15_000})
+          and set(ok_peaks["max_vram_mib"]) == EXPECTED_VRAM_CARDS)
+
+    for missing_card in ("card3", "nvidia0"):
+        incomplete = healthy_peaks()
+        del incomplete["max_vram_mib"][missing_card]
+        legs = [make_leg(name, mem_peaks=incomplete if name == "warm_repeat_2" else None)
+                for name in env_mod.LEG_NAMES]
+        _, vram_summary, _, _, _ = offline_single_arm(f"missing_vram_{missing_card}", [], legs=legs)
+        vram_outcome = vout(vram_summary)
+        check(f"B18_missing_{missing_card}_vram_peak_is_invalid_evidence",
+              vram_outcome["status"] == "lost" and len(vram_outcome["attempts"]) == 2
+              and all(a["invalid_evidence"] == ["leg:warm_repeat_2:mem_peak_max_vram_mib_present"]
+                      for a in vram_outcome["attempts"]))
+
+    drm = mem_dir / "drm"
+    for card in sorted(EXPECTED_VRAM_CARDS - {"nvidia0"}):
+        counter = drm / card / "device/mem_info_vram_used"
+        counter.parent.mkdir(parents=True)
+        counter.write_text("unreadable counter value\n")
+    vram_probe = load(RUNNERS[r], "b18_vram_probe")
+    vram_commands = []
+
+    def fake_nvidia(cmd, **kwargs):
+        vram_commands.append(cmd)
+        return types.SimpleNamespace(returncode=0, stdout="15360\n")
+
+    vram_probe.subprocess.run = fake_nvidia
+    check("B18_boot_vram_inventory_matches_sampler_sources",
+          vram_probe.expected_vram_cards(drm) == EXPECTED_VRAM_CARDS
+          and vram_commands == [["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"]])
+    vram_probe.subprocess.run = lambda *a, **k: types.SimpleNamespace(returncode=1, stdout="error\n")
+    check("B18_boot_vram_inventory_excludes_failed_nvidia_query",
+          vram_probe.expected_vram_cards(drm) == EXPECTED_VRAM_CARDS - {"nvidia0"})
 
     swap_legs = [make_leg(name, mem_peaks=dict(healthy_peaks(), max_swap_used_mib=1 if name == "warm_repeat_2" else 0))
                  for name in env_mod.LEG_NAMES]
