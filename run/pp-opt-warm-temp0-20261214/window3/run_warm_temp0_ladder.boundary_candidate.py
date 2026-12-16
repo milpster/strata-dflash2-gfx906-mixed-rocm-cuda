@@ -1842,7 +1842,10 @@ def restore_with_summary(summary: dict) -> None:
         raise
     except BaseException as e:
         summary["status"] = "restore_error"
-        summary["restore"] = {"status": "restore_error", "error": f"{type(e).__name__}: {e}"}
+        # Same 2000-character bound as the output tails: a restore error can
+        # carry a whole launcher dump, and the record must stay readable.
+        message = f"{type(e).__name__}: {e}"
+        summary["restore"] = {"status": "restore_error", "error": message[:2000]}
         try:
             write_restore_record(summary["restore"])
         except OSError as record_error:

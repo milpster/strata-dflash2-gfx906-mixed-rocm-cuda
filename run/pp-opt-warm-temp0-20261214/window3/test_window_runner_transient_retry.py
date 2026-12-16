@@ -1785,6 +1785,27 @@ if SCOPE in ("B", ""):
           and vout(summary)["attempts"][0]["binary_provenance"]["source_worktree_head"] == "0" * 40
           and vout(summary)["status"] == "diagnostic_complete")
 
+    # A restore error keeps the same 2000-character bound as the output tails.
+    bound_mod = load(RUNNERS[r], "b20_restore_error")
+    bound_mod.OUT = scratch("b20_restore_error")
+
+    def long_restore_failure():
+        raise RuntimeError("x" * 5000)
+
+    bound_mod.restore_after_drain = long_restore_failure
+    bound_summary = {}
+    bound_error = None
+    try:
+        bound_mod.restore_with_summary(bound_summary)
+    except RuntimeError as e:
+        bound_error = e
+    check("B20_restore_error_bounded_to_2000_chars",
+          bound_error is not None
+          and bound_summary["status"] == "restore_error"
+          and len(bound_summary["restore"]["error"]) == 2000
+          and bound_summary["restore"]["error"].startswith("RuntimeError: ")
+          and "restore_ok" not in bound_summary)
+
     if SCOPE == "B":
         for d in W.glob("scratch_retry_*"):
             shutil.rmtree(d, ignore_errors=True)
