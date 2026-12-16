@@ -1407,6 +1407,13 @@ if SCOPE in ("B", ""):
             return reason in str(e)
         return False
 
+    def cli_mode_refusal(argv, option, reason):
+        # The engine-env and coverage guards refuse like every other mode
+        # guard: REFUSING on stdout, exit 2, and the failed condition named.
+        res = cli(argv)
+        return (res.returncode == 2 and f"REFUSING {option}:" in res.stdout
+                and reason in res.stdout)
+
     env_dir = fresh_cli_dir("engine_env_refusal")
     for tag, pairs, variant, reason in (
         ("malformed", ["MISSING_EQUALS"], "helper_mt_min_cpu0", "requires KEY=VALUE"),
@@ -1430,13 +1437,18 @@ if SCOPE in ("B", ""):
 
     env_arg = "--engine-env=ROCBLAS_DEVICE_MEMORY_SIZE=33554432"
     env_argv = single_arm_cli(env_dir, env_arg)
+    engine_env_option = "--engine-env"
     check("B16_engine_env_refuses_other_modes_before_prepare",
-          all(cli_refusal(argv, "one draft-on variant and no sequence") for argv in (
-              [a for a in env_argv if a != "--untimed-boundary-capture"],
-              env_argv[:-1] + ["prepare"], env_argv[:-1] + ["restore"],
-              env_argv[:-1] + ["--step2-sequence", "run"],
-              env_argv[:-1] + ["--drafting", "off", "--variants", "helper_no_spec_mt_min", "run"],
-              env_argv[:-1] + ["--variants", "helper_mt_min_cpu0,ple_per_token_mt_min_cpu0", "run"],
+          all(cli_mode_refusal(argv, engine_env_option, reason) for argv, reason in (
+              ([a for a in env_argv if a != "--untimed-boundary-capture"],
+               "needs --untimed-boundary-capture"),
+              (env_argv[:-1] + ["prepare"], "needs the run command, got 'prepare'"),
+              (env_argv[:-1] + ["restore"], "needs the run command, got 'restore'"),
+              (env_argv[:-1] + ["--step2-sequence", "run"], "not legal with --step2-sequence"),
+              (env_argv[:-1] + ["--drafting", "off", "--variants", "helper_no_spec_mt_min", "run"],
+               "needs --drafting on, got 'off'"),
+              (env_argv[:-1] + ["--variants", "helper_mt_min_cpu0,ple_per_token_mt_min_cpu0", "run"],
+               "needs exactly one draft-on capture variant"),
           )))
 
     STUB_PROVENANCE = {"ok": True, "engine_sha256": "e" * 64, "helper_sha256": "h" * 64,
@@ -1568,12 +1580,15 @@ if SCOPE in ("B", ""):
     coverage_option = "--require-trace-coverage"
     coverage_argv = single_arm_cli(env_dir, coverage_option)
     check("B17_single_arm_coverage_refuses_other_modes_before_prepare",
-          all(cli_refusal(argv, "one draft-on variant and no sequence") for argv in (
-              [a for a in coverage_argv if a != "--untimed-boundary-capture"],
-              coverage_argv[:-1] + ["prepare"],
-              coverage_argv[:-1] + ["--step2-sequence", "run"],
-              coverage_argv[:-1] + ["--drafting", "off", "--variants", "helper_no_spec_mt_min", "run"],
-              coverage_argv[:-1] + ["--variants", "helper_mt_min_cpu0,ple_per_token_mt_min_cpu0", "run"],
+          all(cli_mode_refusal(argv, coverage_option, reason) for argv, reason in (
+              ([a for a in coverage_argv if a != "--untimed-boundary-capture"],
+               "needs --untimed-boundary-capture"),
+              (coverage_argv[:-1] + ["prepare"], "needs the run command, got 'prepare'"),
+              (coverage_argv[:-1] + ["--step2-sequence", "run"], "not legal with --step2-sequence"),
+              (coverage_argv[:-1] + ["--drafting", "off", "--variants", "helper_no_spec_mt_min", "run"],
+               "needs --drafting on, got 'off'"),
+              (coverage_argv[:-1] + ["--variants", "helper_mt_min_cpu0,ple_per_token_mt_min_cpu0", "run"],
+               "needs exactly one draft-on capture variant"),
           )))
 
     first_stage = [x for x in expected_ids if 0 <= x < 30]

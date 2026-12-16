@@ -2412,10 +2412,24 @@ def main() -> None:
     cmd = extra[0] if extra else (sys.argv[-1] if sys.argv[-1] in ("prepare", "run", "restore") else "")
     for enabled, option in ((args.engine_env, "--engine-env"),
                             (args.require_trace_coverage, "--require-trace-coverage")):
-        if enabled and (not args.untimed_boundary_capture or extra != ["run"]
-                        or args.step2_sequence or args.drafting != "on"
-                        or boundary_variant_for(args) is None):
-            raise RuntimeError(f"{option} requires --untimed-boundary-capture run with one draft-on variant and no sequence")
+        if not enabled:
+            continue
+        # Refuse in the same voice as the other mode guards, and name the one
+        # condition that failed instead of a bare traceback.
+        if not args.untimed_boundary_capture:
+            why = "needs --untimed-boundary-capture"
+        elif extra != ["run"]:
+            why = f"needs the run command, got {cmd!r}"
+        elif args.step2_sequence:
+            why = "not legal with --step2-sequence"
+        elif args.drafting != "on":
+            why = f"needs --drafting on, got {args.drafting!r}"
+        elif boundary_variant_for(args) is None:
+            why = "needs exactly one draft-on capture variant"
+        else:
+            continue
+        print(f"REFUSING {option}: {why}")
+        sys.exit(2)
     if args.untimed_boundary_capture and cmd not in ("prepare", "run"):
         print(f"REFUSING --untimed-boundary-capture with command {cmd!r}: only prepare or run")
         sys.exit(2)
