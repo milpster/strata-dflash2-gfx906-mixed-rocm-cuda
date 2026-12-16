@@ -605,6 +605,15 @@ if SCOPE in ("B", ""):
           g_split_off["warmup"]["claim_trace_absent_helper_off"]
           and not g_split_off["warm_repeat_1"]["claim_trace_absent_helper_off"]
           and all("step2_claim_range_known" not in g for g in g_split_off.values()))
+    g_split_off_marker, c_split_off_marker = cov_gates(
+        {"warmup": ["strata claim-trace: torn line\n"],
+         "warm_repeat_1": ["strata claim-trace: layer=garbage\n"]},
+        split_ident, "prefill_helper_off_mt_min_cpu0")
+    check("B13_split_helper_off_counts_any_trace_marker",
+          not g_split_off_marker["warmup"]["claim_trace_absent_helper_off"]
+          and not g_split_off_marker["warm_repeat_1"]["claim_trace_absent_helper_off"]
+          and c_split_off_marker["warmup_claim_trace_marker_lines"] == 1
+          and c_split_off_marker["warm_repeat_1_claim_trace_marker_lines"] == 1)
     g_split_unknown, _ = cov_gates({"warmup": leg_lines}, dict(split_ident, started_lines=[]))
     check("B13_split_unknown_range_fails_coverage_gate",
           not g_split_unknown["warmup"]["step2_claim_range_known"])

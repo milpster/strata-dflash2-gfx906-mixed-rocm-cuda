@@ -921,7 +921,8 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
             leg_text = ""
             leg_log_readable = False
         g["leg_log_readable"] = leg_log_readable
-        trace_lines = [ln for ln in leg_text.splitlines() if "strata claim-trace: layer=" in ln]
+        trace_marker_lines = [ln for ln in leg_text.splitlines() if "strata claim-trace:" in ln]
+        trace_lines = [ln for ln in trace_marker_lines if "strata claim-trace: layer=" in ln]
         layers = []
         for ln in trace_lines:
             m = re.search(r"strata claim-trace: layer=(\d+)", ln)
@@ -931,10 +932,11 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
         counts[f"{name}_claim_trace_layers"] = layers[:64]
         if helper_off_control:
             # A missing or unreadable leg log cannot prove zero trace: the absence
-            # gate passes only on a successful read with no trace line in it.
-            g["claim_trace_absent_helper_off"] = (leg_log_readable and not trace_lines
-                                                  and not (SINGLE_ARM_TRACE_COVERAGE
-                                                           and "strata claim-trace:" in leg_text))
+            # gate passes only on a successful read with no claim-trace marker in
+            # it. Any marker counts, so a torn or malformed line fails closed just
+            # as the helper-on branch treats it.
+            g["claim_trace_absent_helper_off"] = leg_log_readable and not trace_marker_lines
+            counts[f"{name}_claim_trace_marker_lines"] = len(trace_marker_lines)
         elif STEP2_TRACE_COVERAGE or SINGLE_ARM_TRACE_COVERAGE:
             claim_range = step2_claim_range(boot_pin, identity.get("started_lines", []))
             lo, hi = claim_range["lo"], claim_range["hi"]
