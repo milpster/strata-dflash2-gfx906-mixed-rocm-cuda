@@ -1005,14 +1005,17 @@ if SCOPE in ("B", ""):
         measured = dict(verdict_data, status=measurement, measurement_status=measurement)
         prior_ok = bool(before_recovery) and all(snapshot == measured for snapshot in before_recovery)
         verdict_path = m.OUT / "ladder_verdict.json"
+        # An arm failure still ends in a successful restore, so its marker is
+        # present; a restore failure is where it must be absent.
         if sequence and fault == "run":
             return (not verdict_path.exists() and str(error) == "arm failed"
-                    and prior_ok and b14_status(m.OUT) == measured)
+                    and prior_ok and b14_status(m.OUT) == dict(measured, restore_ok=True))
         verdict = json.loads(verdict_path.read_text())
         if fault:
             if fault == "run":
-                return (str(error) == "arm failed" and prior_ok and b14_status(m.OUT) == measured
-                        and verdict == dict(verdict_data, status="run_error"))
+                return (str(error) == "arm failed" and prior_ok
+                        and b14_status(m.OUT) == dict(measured, restore_ok=True)
+                        and verdict == dict(verdict_data, status="run_error", restore_ok=True))
             error_type, message = {"launch": (OSError, "launcher failed"),
                                    "cleanup": (RuntimeError, "cleanup failed")}[fault]
             expected_status = dict(measured, status="restore_error",
@@ -1056,8 +1059,11 @@ if SCOPE in ("B", ""):
                             "failures": expected_failures}
             error_ok = isinstance(error, m.RestoreRefused)
         else:
-            expected_status = measured
-            expected_verdict = measured if sequence else verdict_data
+            # A successful restore leaves its positive marker in the status and
+            # in the verdict, beside the measurement status.
+            expected_status = dict(measured, restore_ok=True)
+            expected_verdict = (expected_status if sequence
+                                else dict(verdict_data, restore_ok=True))
             expected_doc = {"stop_exit_code": 0, "drain": True, "engine": None, "engine_sha_ok": False,
                             "health_probes": [{"i": i, "ok": True, "why": "offline stub", "at": "00:00:00"}
                                               for i in range(5)],

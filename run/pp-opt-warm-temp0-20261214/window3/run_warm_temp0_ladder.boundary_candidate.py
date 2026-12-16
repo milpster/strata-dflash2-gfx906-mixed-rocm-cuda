@@ -1848,6 +1848,9 @@ def restore_with_summary(summary: dict) -> None:
         except OSError as record_error:
             log(f"restore: could not write error record: {record_error}")
         raise
+    # Third-look note 1: a successful restore leaves a positive marker beside
+    # the measurement status, so a missing marker is never read as success.
+    summary["restore_ok"] = True
 
 
 def prepare(args) -> None:
@@ -2362,6 +2365,11 @@ def run_ladder(args) -> None:
             finally:
                 try:
                     restore_with_summary(summary)
+                    # The status was written before the restore; a successful
+                    # restore adds its marker, persisted here.
+                    status_path.write_text(json.dumps(
+                        dict(summary, status=measurement_status,
+                             measurement_status=measurement_status), indent=1))
                 except BaseException:
                     summary["measurement_status"] = measurement_status
                     status_path.write_text(json.dumps(summary, indent=1))
