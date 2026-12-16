@@ -2031,8 +2031,8 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                     i += 1
                     continue
             if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT and DRAFTING == "off":
-                # Draft-off capture runs the same common per-leg condition checks;
-                # the draft-on-only pin/capture evidence gates stay in their own block.
+                # Draft-off capture calls boundary_leg_gates only. The GDN
+                # prefill gate is in capture_evidence_gates, scoped to draft-on windows.
                 after_pin = pin_scan(adir / "logs/engine.log")
                 att["pin_scan_after"] = after_pin
                 (adir / "records/pin_scan_after.json").write_text(json.dumps(after_pin, indent=1))
