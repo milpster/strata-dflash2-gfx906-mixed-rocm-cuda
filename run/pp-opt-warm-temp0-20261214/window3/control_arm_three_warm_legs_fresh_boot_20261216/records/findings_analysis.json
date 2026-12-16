@@ -1,0 +1,119 @@
+{
+ "claim_trace_line_counts": {
+  "warmup": 440,
+  "warm_repeat_1": 440,
+  "warm_repeat_2": 440
+ },
+ "claim_trace_malformed": {
+  "warmup": 0,
+  "warm_repeat_1": 0,
+  "warm_repeat_2": 0
+ },
+ "malformed_samples": {
+  "warmup": [],
+  "warm_repeat_1": [],
+  "warm_repeat_2": []
+ },
+ "common_layer_tok_entries": 60,
+ "entry_count_by_leg": {
+  "warmup": 60,
+  "warm_repeat_1": 60,
+  "warm_repeat_2": 60
+ },
+ "layers_with_identical_routing_count": 60,
+ "field_difference_counts": {
+  "rows": 0,
+  "sel": 0,
+  "r": 0,
+  "h": 0,
+  "s": 0,
+  "x": 0,
+  "c": 0,
+  "cand_set": 0
+ },
+ "differing_entries_count": 0,
+ "differing_entries_first10": [],
+ "claim_trace_cand_identical_entries": 60,
+ "claim_trace_cand_differing_entries": 0,
+ "claim_trace_cand_differing_first10": [],
+ "non_finite_scan_per_leg": {
+  "warmup": {},
+  "warm_repeat_1": {},
+  "warm_repeat_2": {}
+ },
+ "non_finite_any_leg": false,
+ "non_finite_scan_boot_logs": {
+  "engine.log": {},
+  "boot-window.log": {}
+ },
+ "first_token_logits": {
+  "warmup": {
+   "bytes": 993280,
+   "sha256": "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5"
+  },
+  "warm_repeat_1": {
+   "bytes": 993280,
+   "sha256": "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5"
+  },
+  "warm_repeat_2": {
+   "bytes": 993280,
+   "sha256": "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5"
+  }
+ },
+ "first_token_logits_all_identical": true,
+ "first_token_logits_pairwise": {
+  "warmup_vs_warm_repeat_1": {
+   "byte_identical": true,
+   "bytes_differing": null,
+   "first_differing_byte": null,
+   "len": [
+    993280,
+    993280
+   ]
+  },
+  "warmup_vs_warm_repeat_2": {
+   "byte_identical": true,
+   "bytes_differing": null,
+   "first_differing_byte": null,
+   "len": [
+    993280,
+    993280
+   ]
+  },
+  "warm_repeat_1_vs_warm_repeat_2": {
+   "byte_identical": true,
+   "bytes_differing": null,
+   "first_differing_byte": null,
+   "len": [
+    993280,
+    993280
+   ]
+  }
+ },
+ "token_ids": {
+  "warmup": {
+   "count": 1078,
+   "sha256": "43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8"
+  },
+  "warm_repeat_1": {
+   "count": 1078,
+   "sha256": "43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8"
+  },
+  "warm_repeat_2": {
+   "count": 1078,
+   "sha256": "43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8"
+  }
+ },
+ "token_ids_all_identical": true,
+ "token_ids_prefix_pairs": {
+  "warmup_vs_warm_repeat_1": {
+   "first_difference": null
+  },
+  "warmup_vs_warm_repeat_2": {
+   "first_difference": null
+  },
+  "warm_repeat_1_vs_warm_repeat_2": {
+   "first_difference": null
+  }
+ }
+}

@@ -1,0 +1,3 @@
+2026-12-16 PASS CRITERION, written before any boot of this arm, judged by afterwards exactly as written
+the divergence reproduces if, in three consecutive warm legs on one process with the fixed prompt, the generated token-id lists are not all identical AND the first-token logit vectors differ pairwise.
+refutation: if all three legs produce byte-identical token ids and identical first-token logits, the divergence does not reproduce on this boot and that is a finding of the first order, not a failure of the run.

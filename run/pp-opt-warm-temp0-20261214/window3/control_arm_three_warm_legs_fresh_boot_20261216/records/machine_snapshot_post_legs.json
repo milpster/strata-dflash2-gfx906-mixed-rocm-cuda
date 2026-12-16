@@ -1,0 +1,14 @@
+{
+ "label": "post_legs",
+ "at_local": "2026-12-16T17:49:42+0100",
+ "epoch": 1797439782.0915859,
+ "loadavg": "9.13 9.38 10.62 11/2411 470583",
+ "MemAvailable_mib": 8909,
+ "MemTotal_mib": 63644,
+ "SwapTotal_mib": 98304,
+ "SwapFree_mib": 91930,
+ "SwapUsed_mib": 6374,
+ "swap_in_use": true,
+ "Cached_mib": 6171,
+ "note": "recorded only; no gate, no refusal, swap residue ignored per standing operator directive"
+}

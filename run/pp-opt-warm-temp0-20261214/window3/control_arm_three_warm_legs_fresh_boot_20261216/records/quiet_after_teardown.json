@@ -1,0 +1,9 @@
+{
+ "strata_processes": [],
+ "count": 0,
+ "port8009_listeners": 0,
+ "sockets": {
+  "prod-iq3xxs-ud-mixed.sock": false,
+  "prod-iq3xxs-ud-mixed2.sock": false
+ }
+}

@@ -1,0 +1,46 @@
+2026-12-16 control arm, three warm legs, fresh boot. Findings in priority order.
+
+FINDING 1, divergence reproduction: DID NOT REPRODUCE. Measured.
+  pass criterion as written before boot, verbatim:
+    "the divergence reproduces if, in three consecutive warm legs on one process with the fixed prompt, the generated token-id lists are not all identical AND the first-token logit vectors differ pairwise."
+  verdict: the refutation branch applies. All three legs produced byte-identical token ids
+  (1078 ids each, sha256 43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8)
+  and byte-identical first-token logit vectors
+  (993280 bytes each, sha256 2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5).
+  Per the brief this is a finding of the first order, not a failed run.
+  one process all three legs: pid 3683506, stat start ticks 2817994, engine sha 638131f9, all three legs.
+  Rule 55 note: this is a warm temp-0 reproducibility PASS on this boot for this engine and config.
+
+FINDING 2, claim-trace residency and claim fields: NO DIFFERENCE. Measured.
+  claim trace enabled (STRATA_PREFILL_CLAIM_TRACE=1 confirmed in /proc/<pid>/environ at boot).
+  440 claim-trace lines per leg, 0 malformed, all three legs same line count.
+  compared line by ordinal, all 440 lines: pairs 0 diffs, rows 0 diffs, sel 0 diffs,
+  layer 0 diffs, tok 0 diffs, cand field 0 raw diffs, identical lines 440 of 440.
+  the cand field carries the per-expert r, h, s and x bits; none differed.
+  reading: no second divergence channel is visible, which is consistent with there being no
+  divergence at all on this boot. It is not evidence that r/h/s/x are invariant under
+  divergence, because this boot had no divergence to observe. Not measured: the same fields
+  on a boot that does diverge. That contrast is the open question this arm could not supply.
+
+FINDING 3, non-finite events: NONE. Measured.
+  scanned all three per-leg engine logs plus the boot engine log and boot-window log for
+  non-finite, nonfinite, nan_flush, nf_hit, nf_prompt_windows, short_read_off_once, NaN, -nan,
+  nbFinite, not finite. Zero occurrences anywhere.
+  reading: the per-process latches were never armed on this boot, so the first-request versus
+  later-request asymmetry those latches create was not in play across the three legs.
+
+BOOT-STATE DIFFERENCE FROM THE REFERENCE ARM, named not gated.
+  this boot, pre_legs 17:15:14: loadavg 6.03, MemAvailable 11994 MiB, swap used 6535 MiB.
+  reference arm helper_mt_min_cpu0_retry, its warmup leg record host_before: MemAvailable 14990 MiB,
+  swap used 0 MiB. (carried from that arm's records/leg_warmup.json, which I read.)
+  so this boot ran with about 3 GiB less available RAM and with swap in use, while the reference
+  ran with no swap in use. Per the standing operator directive swap is recorded and never gated;
+  it is named here as a boot-state factor, not offered as a cause.
+
+TRAJECTORY DIFFERS FROM THE REFERENCE ARM, stated plainly.
+  reference arm legs produced 794, 1055 and 849 tokens with three different token shas
+  (567e8bdb, 82841484, 10ce7db5).
+  this boot produced 1078 tokens with one sha (43343afb) on all three legs.
+  so this boot is a fourth trajectory, internally reproducible, matching none of the reference
+  legs in length or in sha. A clean reproducible boot that does not diverge is the first
+  controlled contrast this campaign has; it does not by itself explain the reference arms.

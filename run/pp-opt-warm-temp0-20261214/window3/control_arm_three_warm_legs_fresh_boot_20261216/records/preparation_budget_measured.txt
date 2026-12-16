@@ -1,0 +1,15 @@
+2026-12-16 PREP 7 budget, measured not estimated
+source arms (both flag-on, engine 638131f9):
+  A run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry
+  B run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0
+six leg records read (records/leg_*.json, field "seconds"):
+  A warmup 503.07  warm_repeat_1 519.22  warm_repeat_2 511.17  legs total 1533.46 s = 25.56 min
+  B warmup 517.50  warm_repeat_1 529.66  warm_repeat_2 539.29  legs total 1586.45 s = 26.44 min
+inter-leg overhead from record mtimes minus leg seconds: 10.1 s per gap, both arms, both gaps
+boot: A boot_identity.json mtime 15:55:52, launcher log name stamp 15:55:02, first leg record mtime 16:04:16 minus its own 503.07 s => first leg start 15:55:53, so launcher start to first leg = 51 s
+boot to last leg end: A 1553.9 s, B 1606.9 s
+teardown: not timed inside these arms. stop-all.sh alone spent 20 s in its own quiet verification plus a 5 s sweep and up to 2 s KILL wait; allow 40 s.
+projected window for this arm: 51 + 1554 + 40 = 1645 s = 27.4 min (A-shape), 28.3 min (B-shape)
+ceiling retained: 45 min. measured expectation 27 to 29 min. margin 16 min.
+decision: three legs fit inside 45 min with margin. No leg is dropped.
+note on B: its warm_repeat_2 record carries prompt_tokens null (record defect, not a shorter leg); its 539.29 s wall still counts toward the budget.
