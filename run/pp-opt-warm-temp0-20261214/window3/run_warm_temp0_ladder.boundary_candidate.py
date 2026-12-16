@@ -697,6 +697,7 @@ def worktree_head(path: str) -> str | None:
 
 def declared_worktree(pin_dir: Path) -> str | None:
     # Only a metadata file can declare the source; the binaries are not a link.
+    max_metadata_bytes = 1 << 20
     try:
         entries = sorted(p for p in pin_dir.rglob("*") if p.is_file())
     except OSError:
@@ -705,9 +706,13 @@ def declared_worktree(pin_dir: Path) -> str | None:
         if p.name == "SHA256SUMS" or p in (ENGINE, ENGINE.parent.parent / HELPER_REL):
             continue
         try:
-            text = p.read_text(errors="replace")
+            with p.open("rb") as f:
+                raw = f.read(max_metadata_bytes + 1)
         except OSError:
             continue
+        if len(raw) > max_metadata_bytes:
+            continue
+        text = raw.decode(errors="replace")
         m = re.search(r"/[A-Za-z0-9._/-]*Strata-wt-[A-Za-z0-9._-]+", text)
         if m:
             return m.group(0)

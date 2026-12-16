@@ -1926,6 +1926,11 @@ if SCOPE in ("B", ""):
           nolink_prov["ok"] and nolink_prov["source_worktree"] is None
           and "records no worktree link" in nolink_prov["source_worktree_basis"])
 
+    oversized_metadata = prov_dir / "00-oversized.txt"
+    oversized_metadata.write_bytes(b"/mnt/srcds/Strata-wt-not-the-source\n" + b"x" * (1 << 20))
+    check("B19_worktree_discovery_skips_oversized_metadata",
+          prov_mod.declared_worktree(prov_dir) == "/mnt/srcds/Strata-wt-fake-window")
+
     # A pin mismatch must refuse before any prepare or boot, like other refusals.
     refuse_mod = load(RUNNERS[r], "b19_refuse")
     refuse_dir = fresh_cli_dir("b19_refuse")
