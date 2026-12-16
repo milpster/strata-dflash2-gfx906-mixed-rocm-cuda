@@ -98,6 +98,7 @@ PACK_DIR = Path("/mnt/srcds/ai/iq3xxs-ud")
 # for each native MoE layer in the boot's first-stage range, and no others.
 # Repeated visits are legitimate; a missing layer is incomplete evidence.
 STEP2_TRACE_COVERAGE = False
+SINGLE_ARM_TRACE_COVERAGE = False
 STEP2_TRACE_LINE_RE = re.compile(
     r"^strata claim-trace: layer=(\d+) tok=\d+ pairs=\d+ rows=\d+ sel=\d+ cand=\[([^\]]*)\]$")
 STEP2_TRACE_CAND_RE = re.compile(r"^\d+/c\d+/r[01]/h[01]/s[01]/x[01]$")
@@ -843,7 +844,7 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
     # from the "(the pin took)" prefill line of this boot (boot or post-leg scan),
     # never from the loop_adapter line.  Claim traces: any trace line rejects the
     # helper-off arm; helper-on arms retain the per-leg layer list as evidence.
-    # Under the opt-in step-2 coverage flag, the expected set is the pack's
+    # When trace coverage is required, the expected set is the pack's
     # native expert table restricted to the boot's first-stage layer range.
     gates = {}
     counts = {}
@@ -898,12 +899,20 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
         if helper_off_control:
             # A missing or unreadable leg log cannot prove zero trace: the absence
             # gate passes only on a successful read with no trace line in it.
-            g["claim_trace_absent_helper_off"] = leg_log_readable and not trace_lines
-        elif STEP2_TRACE_COVERAGE:
+            g["claim_trace_absent_helper_off"] = (leg_log_readable and not trace_lines
+                                                  and not (SINGLE_ARM_TRACE_COVERAGE
+                                                           and "strata claim-trace:" in leg_text))
+        elif STEP2_TRACE_COVERAGE or SINGLE_ARM_TRACE_COVERAGE:
             claim_range = step2_claim_range(boot_pin, identity.get("started_lines", []))
             lo, hi = claim_range["lo"], claim_range["hi"]
-            expected = tuple(x for x in step2_expected_trace_layers()
-                             if claim_range["known"] and (lo is None or lo <= x <= hi))
+            try:
+                expected = tuple(x for x in step2_expected_trace_layers()
+                                 if claim_range["known"] and (lo is None or lo <= x <= hi))
+            except (OSError, ValueError) as e:
+                if not SINGLE_ARM_TRACE_COVERAGE:
+                    raise
+                expected = ()
+                claim_range = {**claim_range, "known": False, "reason": f"unreadable native expert table: {e}"}
             g["step2_claim_range_known"] = claim_range["known"]
             counts[f"{name}_claim_trace_split_range"] = claim_range
             visits = {}
@@ -936,7 +945,8 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
             g["step2_trace_layers_complete"] = bool(leg_log_readable
                                                     and not missing
                                                     and not unexpected
-                                                    and not malformed)
+                                                    and not malformed
+                                                    and (not SINGLE_ARM_TRACE_COVERAGE or expected))
         gates[name] = g
     return gates, counts
 
@@ -2078,7 +2088,7 @@ def run_ladder(args) -> None:
 
 def main() -> None:
     global OUT, BOUNDARY_CAPTURE, BOUNDARY_VARIANT, DRAFTING, STEP2_SEQUENCE, STEP2_TRACE_COVERAGE
-    global ENGINE_ENV
+    global ENGINE_ENV, SINGLE_ARM_TRACE_COVERAGE
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(LADDER))
     ap.add_argument("--drafting", choices=["on", "off"], default="on")
@@ -2088,13 +2098,17 @@ def main() -> None:
     ap.add_argument("--step2-sequence", action="store_true")
     ap.add_argument("--engine-env", metavar="KEY=VALUE", action="append",
                     help="staged-engine setting for one draft-on capture arm; file paths are attempt-local")
+    ap.add_argument("--require-trace-coverage", action="store_true",
+                    help="require complete per-leg claim traces (none with the helper off)")
     args, extra = ap.parse_known_args()
     OUT = Path(args.out).resolve()
     cmd = extra[0] if extra else (sys.argv[-1] if sys.argv[-1] in ("prepare", "run", "restore") else "")
-    if args.engine_env and (not args.untimed_boundary_capture or extra != ["run"]
-                            or args.step2_sequence or args.drafting != "on"
-                            or boundary_variant_for(args) is None):
-        raise RuntimeError("--engine-env requires --untimed-boundary-capture run with one draft-on variant and no sequence")
+    for enabled, option in ((args.engine_env, "--engine-env"),
+                            (args.require_trace_coverage, "--require-trace-coverage")):
+        if enabled and (not args.untimed_boundary_capture or extra != ["run"]
+                        or args.step2_sequence or args.drafting != "on"
+                        or boundary_variant_for(args) is None):
+            raise RuntimeError(f"{option} requires --untimed-boundary-capture run with one draft-on variant and no sequence")
     if args.untimed_boundary_capture and cmd not in ("prepare", "run"):
         print(f"REFUSING --untimed-boundary-capture with command {cmd!r}: only prepare or run")
         sys.exit(2)
@@ -2123,6 +2137,7 @@ def main() -> None:
         BOUNDARY_CAPTURE = True
         BOUNDARY_VARIANT = selected
         DRAFTING = args.drafting
+        SINGLE_ARM_TRACE_COVERAGE = args.require_trace_coverage
         if args.engine_env:
             overrides = parse_engine_env(args.engine_env)
             validate_engine_env(overrides, selected, attempt_dir(selected, 0))
@@ -2151,7 +2166,7 @@ def main() -> None:
     else:
         print("usage: run_warm_temp0_ladder.py [--out DIR] [--drafting on|off] "
               "[--variants LIST] [--lost-reruns N] [--untimed-boundary-capture] "
-              "[--step2-sequence] [--engine-env KEY=VALUE] prepare|run|restore")
+              "[--step2-sequence] [--engine-env KEY=VALUE] [--require-trace-coverage] prepare|run|restore")
         print("touch <out>/STOP to end the ladder safely")
         sys.exit(2)
 

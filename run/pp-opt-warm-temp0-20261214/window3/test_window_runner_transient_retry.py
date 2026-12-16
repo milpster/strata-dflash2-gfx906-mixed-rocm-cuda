@@ -1431,6 +1431,68 @@ if SCOPE in ("B", ""):
                   == dict(raw_overrides, STRATA_DBG_FEAT=str(Path(a["dir"]) / "records/features"))
                   for a in vout(bad_env)["attempts"]))
 
+    coverage_option = "--require-trace-coverage"
+    coverage_argv = single_arm_cli(env_dir, coverage_option)
+    check("B17_single_arm_coverage_refuses_other_modes_before_prepare",
+          all(cli_refusal(argv, "one draft-on variant and no sequence") for argv in (
+              [a for a in coverage_argv if a != "--untimed-boundary-capture"],
+              coverage_argv[:-1] + ["prepare"],
+              coverage_argv[:-1] + ["--step2-sequence", "run"],
+              coverage_argv[:-1] + ["--drafting", "off", "--variants", "helper_no_spec_mt_min", "run"],
+              coverage_argv[:-1] + ["--variants", "helper_mt_min_cpu0,ple_per_token_mt_min_cpu0", "run"],
+          )))
+
+    first_stage = [x for x in expected_ids if 0 <= x < 30]
+    complete_trace = "".join(split_trace(x) for x in first_stage)
+    gdn_line = "strata prefill: GDN_HASH d=1\n"
+    full_logs = dict.fromkeys(env_mod.LEG_NAMES, gdn_line + complete_trace)
+    cov_mod, cov_summary, cov_calls, _, _ = offline_single_arm(
+        "single_arm_coverage_full", [env_arg, coverage_option], proc_env={**proc_on, workspace_key: "33554432"},
+        identity=split_ident, leg_logs=full_logs)
+    cov_receipt = json.loads((cov_mod.OUT / "helper_mt_min_cpu0/records/evidence.json").read_text())
+    check("B17_single_arm_helper_on_requires_full_boot_range_on_all_three_legs",
+          cov_mod.SINGLE_ARM_TRACE_COVERAGE and not cov_mod.STEP2_SEQUENCE and not cov_mod.STEP2_TRACE_COVERAGE
+          and cov_calls["boot"] == 1 and vout(cov_summary)["status"] == "diagnostic_complete"
+          and set(cov_receipt["boundary_leg_gates"]) == set(cov_mod.LEG_NAMES)
+          and all(g["step2_claim_range_known"] and g["step2_trace_layers_complete"]
+                  for g in cov_receipt["boundary_leg_gates"].values())
+          and all(cov_receipt["boundary_leg_counts"][f"{leg}_claim_trace_expected_layers"] == first_stage
+                  for leg in cov_mod.LEG_NAMES))
+
+    for kind, text, boot_identity in (
+        ("missing", "".join(split_trace(x) for x in first_stage[:-1]), split_ident),
+        ("extra", complete_trace + split_trace(31), split_ident),
+        ("malformed", complete_trace + "strata claim-trace: torn line\n", split_ident),
+        ("unknown_range", complete_trace, dict(split_ident, started_lines=[])),
+    ):
+        _, summary, calls, _, _ = offline_single_arm(
+            f"single_arm_coverage_{kind}", [coverage_option], proc_env=proc_on,
+            identity=boot_identity, leg_logs=dict(full_logs, warm_repeat_2=gdn_line + text))
+        outcome = vout(summary)
+        check(f"B17_single_arm_helper_on_{kind}_takes_evidence_retry",
+              outcome["status"] == "lost" and calls["boot"] == 2
+              and [a["fail_class"] for a in outcome["attempts"]] == ["invalid_evidence"] * 2
+              and all("leg:warm_repeat_2:step2_trace_layers_complete" in a["invalid_evidence"]
+                      for a in outcome["attempts"]))
+
+    proc_off = dict(proc_on, STRATA_PREFILL_HELPER="0")
+    no_trace_logs = dict.fromkeys(env_mod.LEG_NAMES, gdn_line)
+    for kind, line in (("absent", ""), ("present", split_trace(0)), ("malformed", "strata claim-trace: torn\n")):
+        _, summary, calls, _, _ = offline_single_arm(
+            f"single_arm_coverage_off_{kind}", [coverage_option], variant="prefill_helper_off_mt_min_cpu0",
+            proc_env=proc_off, leg_logs=dict(no_trace_logs, warm_repeat_2=gdn_line + line))
+        outcome = vout(summary)
+        if line:
+            ok = (outcome["status"] == "lost" and calls["boot"] == 2
+                  and [a["fail_class"] for a in outcome["attempts"]] == ["invalid_evidence"] * 2
+                  and all(a["invalid_evidence"] == ["leg:warm_repeat_2:claim_trace_absent_helper_off"]
+                          for a in outcome["attempts"]))
+        else:
+            ok = (outcome["status"] == "diagnostic_complete" and calls["boot"] == 1
+                  and all(g["claim_trace_absent_helper_off"]
+                          for g in outcome["attempts"][0]["boundary_leg_gates"].values()))
+        check(f"B17_single_arm_helper_off_trace_{kind}", ok)
+
     if SCOPE == "B":
         for d in W.glob("scratch_retry_*"):
             shutil.rmtree(d, ignore_errors=True)
