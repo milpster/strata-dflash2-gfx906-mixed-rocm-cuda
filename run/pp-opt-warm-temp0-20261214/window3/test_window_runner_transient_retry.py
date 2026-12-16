@@ -1304,35 +1304,46 @@ if SCOPE in ("B", ""):
         vj15 = out15 / "ladder_verdict.json"
         return (json.loads(vj15.read_text()) if vj15.exists() else {}), counters15
 
+    # The reader's class is report-only (2026-12-15 16:44 ruling, restated as
+    # gate-fix review note O6): a reader failure is recorded on the arm, never
+    # read as a mismatch and never spends a second boot on a retry.
     s15a, c15a = b15_run("b15a", ["rc1", 6])
     v15a = vout(s15a)
     a15a = v15a["attempts"]
-    check("B15_run_reader_failure_invalid_retry_never_mismatch",
-          a15a[0]["fail_class"] == "invalid_evidence"
-          and a15a[0].get("step2_class") is None
-          and a15a[1]["retry_of"] == {"attempt": 0, "fail_class": "invalid_evidence"}
-          and a15a[1].get("step2_class") == "identical"
+    ev15a = json.loads((Path(a15a[0]["dir"]) / "records/evidence.json").read_text())
+    check("B15_run_reader_failure_recorded_report_only_no_retry",
+          len(a15a) == 1
+          and a15a[0].get("step2_class") == "invalid"
+          and bool(a15a[0].get("step2_invalid"))
+          and a15a[0].get("fail_class") is None
+          and ev15a.get("step2_invalid") == a15a[0]["step2_invalid"]
           and v15a["status"] == "diagnostic_complete"
-          and c15a["restore"] == 1)
+          and c15a["boot"] == 1 and c15a["restore"] == 1)
 
+    # On the real sequence path a wrong reader sha is refused by the pin
+    # pre-flight before the first boot (B14_sequence_reader_wrong_sha_refused_
+    # before_first_arm).  Here, reaching the classifier, it is recorded as an
+    # invalid class on one attempt instead of costing a boot.
     s15b, c15b = b15_run("b15b", ["rc1", 6],
                          pre=lambda m: setattr(m, "STEP2_READER_SHA256", "0" * 64))
     v15b = vout(s15b)
     a15b = v15b["attempts"]
-    check("B15_run_wrong_sha_invalid_path_no_mismatch",
-          v15b["status"] == "lost"
-          and all(a["fail_class"] == "invalid_evidence" for a in a15b)
-          and all(a.get("step2_class") is None for a in a15b)
-          and c15b["boot"] == 2)
+    check("B15_run_wrong_sha_recorded_report_only_single_attempt",
+          len(a15b) == 1
+          and a15b[0].get("step2_class") == "invalid"
+          and any("sha256 mismatch" in x for x in (a15b[0].get("step2_invalid") or []))
+          and v15b["status"] == "diagnostic_complete"
+          and c15b["boot"] == 1)
 
     s15c, c15c = b15_run("b15c", ["noreport", 6])
     v15c = vout(s15c)
     a15c = v15c["attempts"]
-    check("B15_run_missing_report_retry_then_identical",
-          a15c[0]["fail_class"] == "invalid_evidence"
-          and a15c[1].get("step2_class") == "identical"
+    check("B15_run_missing_report_recorded_report_only_single_attempt",
+          len(a15c) == 1
+          and a15c[0].get("step2_class") == "invalid"
+          and any("report missing" in x for x in (a15c[0].get("step2_invalid") or []))
           and v15c["status"] == "diagnostic_complete"
-          and c15c["restore"] == 1)
+          and c15c["boot"] == 1 and c15c["restore"] == 1)
 
     s15d, c15d = b15_run("b15d", [4])
     v15d = vout(s15d)
@@ -1405,6 +1416,22 @@ if SCOPE in ("B", ""):
           and len(st15i["arms"]) == 1
           and "stop during adjudication" in st15i["arms"][0]["adjudication_error"]
           and len(restores15i) == 1)
+
+    # Report-only must not become advance: an invalid class stops the sequence
+    # unclassified after exactly one arm, even though "invalid" is a class the
+    # sequence understands.  Only an adjudicated mismatch advances.
+    m15j, restores15j = b14_module()
+    calls15j = []
+    m15j.run_variant = lambda variant, lr, d: (
+        calls15j.append(variant) or
+        {"status": "diagnostic_complete", "dir": "d0", "step2_class": "invalid"})
+    s15j = m15j.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), m15j.step2_adjudicate)
+    check("B15_sequence_invalid_stops_without_advancing",
+          s15j["status"] == "stopped_invalid"
+          and [a["class"] for a in s15j["arms"]] == ["invalid"]
+          and [a["variant"] for a in s15j["arms"]] == ["helper_mt_min_cpu0"]
+          and calls15j == ["helper_mt_min_cpu0"]
+          and len(restores15j) == 1)
 
     d15h = fresh_cli_dir("b15_cli_nocapture")
     r15h = cli(["--step2-sequence", "--out", str(d15h), "--drafting", "on", "prepare"])

@@ -2074,36 +2074,39 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                      "limitations": EVIDENCE_LIMITATIONS, **env_evidence, **env_extras}, indent=1))
                 if STEP2_SEQUENCE:
                     # In-window adjudication with the pinned offline reader.
-                    # An invalid class (reader failure, sha mismatch, missing
-                    # or unreadable report, unrecognized row) is evidence:
-                    # it joins bad_evidence and takes the invalid_evidence
-                    # fresh-attempt path.  Any other class is stored and the
-                    # attempt completes as diagnostic_complete.
+                    # The reader's class is recorded on every attempt and never
+                    # gates the attempt: the 2026-12-15 16:44 ruling makes it
+                    # report-only (gate-fix review note O6, which called the old
+                    # fresh-attempt routing stricter than that ruling).  The
+                    # advance rule is unchanged: run_step2_sequence moves on only
+                    # for an adjudicated mismatch, so an invalid class stops the
+                    # sequence unclassified instead of spending a boot on a
+                    # retry.  A reader that cannot run at all is still refused by
+                    # the pin pre-flight before the first boot, so an invalid
+                    # class here is data about the arm, not a lost verification.
                     step2_res = step2_classify(adir)
-                    if step2_res["class"] == "invalid":
-                        step2_bad = [f"step2:{iss[:80]}" for iss in step2_res["issues"]]
-                        if not step2_bad:
-                            step2_bad = ["step2:classify_failed"]
-                        att["step2_analysis"] = step2_res
-                        (adir / "records/evidence.json").write_text(json.dumps(
-                            {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
-                             "capture_gates": cap_gates, "capture_counts": cap_counts,
-                             "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
-                             "bad": step2_bad, "step2_analysis": step2_res,
-                             "binary_provenance": BINARY_PROVENANCE,
-                             "limitations": EVIDENCE_LIMITATIONS}, indent=1))
-                        log(f"VARIANT {variant} attempt {i}: step2 classify invalid "
-                            f"({len(step2_bad)} issues); fresh attempt")
-                        if not retry_gate(outcome, att, adir, "invalid_evidence"):
-                            if outcome.get("status") == "lost":
-                                return outcome
-                            continue
-                        i += 1
-                        continue
                     att["step2_class"] = step2_res["class"]
                     att["step2_class_detail"] = step2_res
                     outcome["step2_class"] = step2_res["class"]
                     outcome["step2_class_detail"] = step2_res
+                    if step2_res["class"] == "invalid":
+                        step2_bad = [f"step2:{iss[:80]}" for iss in step2_res["issues"]]
+                        if not step2_bad:
+                            step2_bad = ["step2:classify_failed"]
+                        att["step2_invalid"] = step2_bad
+                        outcome["step2_invalid"] = step2_bad
+                        (adir / "records/evidence.json").write_text(json.dumps(
+                            {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
+                             "capture_gates": cap_gates, "capture_counts": cap_counts,
+                             "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
+                             "mem_peaks": mem_peaks, "binary_provenance": BINARY_PROVENANCE,
+                             "bad": [], "step2_analysis": step2_res,
+                             "step2_invalid": step2_bad,
+                             "limitations": EVIDENCE_LIMITATIONS,
+                             **env_evidence, **env_extras}, indent=1))
+                        log(f"VARIANT {variant} attempt {i}: step2 classify invalid "
+                            f"({len(step2_bad)} issues); recorded, not retried "
+                            f"(the reader class is report-only)")
                 raw = {k: v for k, v in verdict["warm_gate_repeat1_vs_repeat2"].items() if k != "pass"}
                 att["status"] = "diagnostic_complete"
                 att["raw_comparison"] = raw
