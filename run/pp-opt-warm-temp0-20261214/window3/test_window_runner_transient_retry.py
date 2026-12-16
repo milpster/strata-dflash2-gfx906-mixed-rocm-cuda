@@ -795,12 +795,19 @@ if SCOPE in ("B", ""):
     check("B14_restore_records_drain_only_when_supplied",
           "drain" not in manual_restore and checked_restore["drain"] is True and len(restore_calls) == 2)
 
-    def restore_gate_case(sequence, stop_rc, port_returns):
+    def restore_gate_case(sequence, stop_rc, port_returns, fault=None):
         m, _ = b14_module(stub_restore=False, stub_drain_io=False)
         m.ROOT = m.OUT
         m.wait_health = lambda timeout: (False, "offline stub")
         m.engine_pid = lambda *args: None
-        m.run_variant = lambda variant, *args: dict(chain[variant], variant=variant)
+        m.prepare = lambda args: None
+
+        def fake_variant(variant, *args):
+            if fault == "run":
+                raise RuntimeError("arm failed")
+            return dict(chain[variant], variant=variant, step2_class="identical")
+
+        m.run_variant = fake_variant
         events = []
         port_samples = 0
 
@@ -817,22 +824,45 @@ if SCOPE in ("B", ""):
                     returncode=0, stderr="", stdout="LISTEN" if port_returns and port_samples == 2 else "")
             if cmd[:2] == ["bash", "-c"] and f"{m.LAUNCHER} --recover" in cmd[2]:
                 events.append("launch")
+                if fault == "launch":
+                    raise OSError("launcher failed")
                 return types.SimpleNamespace(returncode=0)
             raise AssertionError(f"unexpected restore command: {cmd}")
 
         m.subprocess.DEVNULL = None
         m.subprocess.run = fake_run
         m.time.sleep = lambda seconds: events.append(seconds)
-        m.drain_ok = lambda: events.append("stack") or True
-        args = Namespace(drafting="on", lost_reruns=1, variants="helper_mt_min_cpu0")
+
+        def fake_drain():
+            events.append("stack")
+            if fault == "cleanup":
+                raise RuntimeError("cleanup failed")
+            return True
+
+        m.drain_ok = fake_drain
+        saved_argv = sys.argv
+        sys.argv = [str(RUNNERS[r]), "--untimed-boundary-capture", "--out", str(m.OUT),
+                    "--variants", "helper_mt_min_cpu0", "run"]
+        if sequence:
+            sys.argv.insert(1, "--step2-sequence")
         error = None
         try:
-            if sequence:
-                m.run_step2_sequence(args, lambda oc: "identical")
-            else:
-                m.run_ladder(args)
-        except RuntimeError as e:
-            error = str(e)
+            m.main()
+        except (RuntimeError, OSError) as e:
+            error = e
+        finally:
+            sys.argv = saved_argv
+        verdict_path = m.OUT / "ladder_verdict.json"
+        if sequence and fault == "run":
+            return (not verdict_path.exists() and str(error) == "arm failed"
+                    and b14_status(m.OUT)["status"] == "run_error")
+        verdict = json.loads(verdict_path.read_text())
+        if fault:
+            label = "run_error" if fault == "run" else "restore_error"
+            expected_error = {"launch": "launcher failed", "cleanup": "cleanup failed",
+                              "run": "arm failed"}[fault]
+            return (str(error) == expected_error and verdict["status"] == label
+                    and (not sequence or b14_status(m.OUT) == verdict))
         doc = json.loads((m.OUT / "records/restore.json").read_text())
         if stop_rc:
             expected = ["stop", 30, "stop"]
@@ -842,15 +872,23 @@ if SCOPE in ("B", ""):
         else:
             expected = ["stop"] + ["stack", "port", 1] * 5 + ["stack", "port", "launch"]
         refused = bool(stop_rc or port_returns)
+        terminal_ok = ((isinstance(error, m.RestoreRefused)
+                        and verdict["status"] == "restore_refused"
+                        and verdict["restore"] == {"status": "restore_refused",
+                                                   "stop_exit_code": stop_rc, "drain": False})
+                       if refused else error is None)
         return (events == expected and doc["stop_exit_code"] == stop_rc
                 and doc["drain"] is not refused
                 and (doc.get("status") == "refused_undrained") is refused
-                and error == ("restore refused: window stack did not drain" if refused else None))
+                and terminal_ok and (not sequence or b14_status(m.OUT) == verdict))
 
     check("B14_both_untimed_restore_sites_require_successful_stop_and_quiet_port",
           all(restore_gate_case(sequence, stop_rc, port_returns)
               for sequence in (True, False)
               for stop_rc, port_returns in ((0, False), (23, False), (0, True))))
+    check("B14_untimed_terminal_files_preserve_cleanup_launch_and_arm_errors",
+          all(restore_gate_case(sequence, 0, False, fault=fault)
+              for sequence in (True, False) for fault in ("launch", "cleanup", "run")))
 
     m14f, res14f = b14_module()
     m14f.OUT = scratch("b14_persist_chain")

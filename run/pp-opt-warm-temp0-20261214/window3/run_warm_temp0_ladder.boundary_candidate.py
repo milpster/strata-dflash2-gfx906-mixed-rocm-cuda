@@ -1365,13 +1365,19 @@ def restore_after_drain() -> None:
     restore(drain=drained, stop_exit_code=stop_exit_code)
 
 
+class RestoreRefused(RuntimeError):
+    def __init__(self, stop_exit_code: int | None):
+        super().__init__("restore refused: window stack did not drain")
+        self.stop_exit_code = stop_exit_code
+
+
 def restore(*, drain: bool | None = None, stop_exit_code: int | None = None) -> None:
     if drain is False:
         (OUT / "records").mkdir(parents=True, exist_ok=True)
         (OUT / "records/restore.json").write_text(json.dumps(
             {"stop_exit_code": stop_exit_code, "drain": False,
              "status": "refused_undrained"}, indent=1))
-        raise RuntimeError("restore refused: window stack did not drain")
+        raise RestoreRefused(stop_exit_code)
     log("restore: booting production via sanctioned launcher --recover")
     cmd = (f"env -u STRATA_PROD_WORK -u STRATA_LOG_TOKENS -u STRATA_PROD_BIN"
            f" -u STRATA_PROD_CONFIG -u STRATA_DISK_BEST_TRACE"
@@ -1416,6 +1422,20 @@ def restore(*, drain: bool | None = None, stop_exit_code: int | None = None) -> 
     (OUT / "records/restore.json").write_text(json.dumps(res, indent=1))
     log(f"restore: engine_sha_ok={res['engine_sha_ok']} socks={socks} "
         f"probes_all_ok={all(p['ok'] for p in probes)}")
+
+
+def restore_with_summary(summary: dict) -> None:
+    try:
+        restore_after_drain()
+    except RestoreRefused as e:
+        summary["status"] = "restore_refused"
+        summary["restore"] = {"status": "restore_refused", "stop_exit_code": e.stop_exit_code,
+                              "drain": False}
+        raise
+    except BaseException as e:
+        summary["status"] = "restore_error"
+        summary["restore"] = {"status": "restore_error", "error": f"{type(e).__name__}: {e}"}
+        raise
 
 
 def prepare(args) -> None:
@@ -1788,8 +1808,8 @@ def run_step2_sequence(args, adjudicate) -> dict:
     # admissible draft-on capture completion (diagnostic_complete with an
     # evidence dir) reaches the callback; lost, cut, timed or unknown
     # outcomes stop unclassified and can never be adjudicated into a
-    # mismatch.  Unsupported callback results fail closed.  The terminal
-    # status is persisted on every ordinary exit.
+    # mismatch. Unsupported callback results fail closed. Persist terminal
+    # status after recovery so a refused restore cannot look successful.
     global BOUNDARY_VARIANT
     if not (BOUNDARY_CAPTURE and DRAFTING == "on"):
         raise RuntimeError("step2 sequence requires untimed boundary capture with drafting on")
@@ -1811,7 +1831,6 @@ def run_step2_sequence(args, adjudicate) -> dict:
             except StopRequested:
                 summary["arms"].append({"variant": variant, "status": "stopped"})
                 summary["status"] = "stopped"
-                persist()
                 return summary
             if outcome.get("status") != "diagnostic_complete" or not outcome.get("dir"):
                 summary["arms"].append({"variant": variant,
@@ -1819,7 +1838,6 @@ def run_step2_sequence(args, adjudicate) -> dict:
                                         "dir": outcome.get("dir"),
                                         "class": "unknown"})
                 summary["status"] = "stopped_unknown"
-                persist()
                 return summary
             try:
                 arm_class = adjudicate(outcome)
@@ -1830,7 +1848,6 @@ def run_step2_sequence(args, adjudicate) -> dict:
                                         "class": "unknown",
                                         "adjudication_error": f"{type(e).__name__}: {e}"})
                 summary["status"] = "stopped_adjudication_error"
-                persist()
                 raise
             arm = {"variant": variant, "status": outcome.get("status"),
                    "dir": outcome.get("dir"), "class": arm_class}
@@ -1838,18 +1855,25 @@ def run_step2_sequence(args, adjudicate) -> dict:
             if arm["class"] not in ("mismatch", "identical", "invalid",
                                     "ambiguous", "cut", "unknown"):
                 summary["status"] = "stopped_adjudication_unsupported"
-                persist()
                 return summary
             if arm["class"] != "mismatch":
                 summary["status"] = "stopped_" + arm["class"]
-                persist()
                 return summary
             variant = step2_next_arm(arm["class"], variant)
         summary["status"] = "sequence_complete"
-        persist()
         return summary
+    except BaseException:
+        if summary["status"] == "running":
+            summary["status"] = "run_error"
+        raise
     finally:
-        restore_after_drain()
+        try:
+            restore_with_summary(summary)
+        except BaseException:
+            (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
+            raise
+        finally:
+            persist()
 
 
 def run_ladder(args) -> None:
@@ -1876,17 +1900,28 @@ def run_ladder(args) -> None:
             log(f"VARIANT {variant}: {out.get('status')}")
             if out.get("status") == "pass":
                 break
+    except BaseException:
+        if BOUNDARY_CAPTURE:
+            summary["status"] = "run_error"
+        raise
     finally:
         if BOUNDARY_CAPTURE:
-            restore_after_drain()
+            if stopped:
+                summary["status"] = "stopped"
+            try:
+                restore_with_summary(summary)
+            finally:
+                (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
         else:
             restore()
     if stopped:
-        summary["status"] = "stopped"
-        (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
+        if not BOUNDARY_CAPTURE:
+            summary["status"] = "stopped"
+            (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
         log("LADDER STOPPED")
         return
-    (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
+    if not BOUNDARY_CAPTURE:
+        (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
     log("LADDER DONE: " + json.dumps({v["variant"]: v.get("status") for v in summary["variants"]}))
 
 
