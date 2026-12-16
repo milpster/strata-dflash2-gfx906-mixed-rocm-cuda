@@ -66,6 +66,38 @@ STARTED_RE = re.compile(r"engine started: (.*)")
 RETRY_MARKERS_CI = ("non-finite", "retry")
 RETRY_MARKERS_CS = ("NaN", "-nan")
 USAGE_PROMPT_TOKENS = 154734
+# The test regime's required sampling for the request itself, frozen 2026-12-16.
+# The regime is the operator's (the "warm-temp0" in this window's name is the
+# temperature-zero requirement), so this dict is stated here and never derived
+# from the code that builds the request: if someone edits the request and not
+# this dict, the leg must fail as invalid evidence, not pass quietly.  Only the
+# fields the request actually carries are listed, and the captured dict is
+# compared by equality, so an added top_p/top_k/min_p/seed also fails.
+FROZEN_EXPECTED_REQUEST_SAMPLING = {
+    "temperature": 0.0,
+    "max_tokens": 3600,
+    "stream": False,
+}
+# The per-attempt window-config.json's "sampling" block, frozen 2026-12-16 from
+# the window's base run config (run/pp-opt-isolated-20261212, part3b_b_scan).
+# This is the DEFAULTS layer and it is expected to DIFFER from the request above:
+# the server merges model-card defaults, then this block, then the request, and
+# the request's own fields win (serve/server.py _run).  temperature 1.0 here is
+# therefore correct even though the request sends 0.0, and it is recorded and
+# gated as the defaults the window boots with, not as the request.  The config is
+# operator-editable data, so an edit to it is a regime change with no runner
+# change at all; this dict is what catches that.
+FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS = {
+    "min_p": 0.0,
+    "presence_penalty": 0.0,
+    "repetition_penalty": 1.0,
+    "temperature": 1.0,
+    "top_k": 20,
+    "top_p": 0.95,
+}
+REQUEST_MAX_TOKENS = 3600
+SAMPLING_FIELDS_AS_SENT = ("temperature", "top_p", "top_k", "min_p", "seed",
+                           "max_tokens", "stream")
 WARM_FLAG = "--warm-repeat-determinism"
 SERVE_COMPLETED_RE = re.compile(r"strata serve: prompt \d+ tokens =")
 HELPER_RE = re.compile(r"helper=reqs=(\d+) rows=(\d+) bytes=(\d+) timeouts=(\d+) fallbacks=(\d+)")
@@ -557,14 +589,38 @@ def http_get(url: str, timeout: float = 5.0):
         return None, str(e)
 
 
-def http_post_chat(msgs: list, max_tokens: int, timeout: float = 1800.0):
-    body = json.dumps({
+def build_chat_body(msgs: list, max_tokens: int) -> dict:
+    # The ONE construction site of the chat request body.  Everything that needs
+    # to know what was asked for reads this returned dict instead of restating
+    # the values, so the record cannot drift from the request.
+    return {
         "model": MODEL, "messages": msgs, "max_tokens": max_tokens,
         "temperature": 0.0, "stream": False,
         "chat_template_kwargs": {"enable_thinking": False},
-    }).encode()
+    }
+
+
+def request_sampling_as_sent(body: dict) -> dict:
+    # The request AS SENT: the sampling fields taken out of the body object that
+    # goes on the wire.  Read from that object, never re-derived from constants
+    # at record time, so editing the request without editing this record is
+    # impossible by construction rather than by discipline.  Fields the body
+    # does not carry are absent here too, so nothing is invented.  The body
+    # carries temperature only: top_p, top_k and min_p come from the config's
+    # defaults block instead, and are recorded separately below.
+    return {k: body[k] for k in SAMPLING_FIELDS_AS_SENT if k in body}
+
+
+def http_post_chat(msgs: list, max_tokens: int, timeout: float = 1800.0):
+    # Kept for callers and tests that only have the messages; the body is still
+    # built at build_chat_body, so there is only ever one construction site.
+    return post_chat_body(build_chat_body(msgs, max_tokens), timeout)
+
+
+def post_chat_body(body: dict, timeout: float = 1800.0):
+    data = json.dumps(body).encode()
     req = urllib.request.Request(
-        "http://127.0.0.1:8009/v1/chat/completions", data=body,
+        "http://127.0.0.1:8009/v1/chat/completions", data=data,
         headers={"Content-Type": "application/json"}, method="POST")
     t0 = time.time()
     try:
@@ -1446,6 +1502,67 @@ def run_legs(adir: Path) -> list:
     payload_sha = hashlib.sha256(json.dumps(msgs, sort_keys=True).encode()).hexdigest()
     if payload_sha != FROZEN_PAYLOAD_SHA:
         raise LegInvalid(f"payload sha {payload_sha} != frozen {FROZEN_PAYLOAD_SHA}")
+    # The body that goes on the wire, built once, and the values read off that
+    # same object.  request_sampling_as_sent is the request AS SENT.
+    # TWO ORIGINS FOR THE HASH, ON PURPOSE: payload_sha above hashes the
+    # messages alone and is compared with FROZEN_PAYLOAD_SHA exactly as before,
+    # because every past arm's recorded payload_sha256 was computed that way and
+    # repointing the reference would make every historical record unverifiable.
+    # The whole-body hash below is a SEPARATE value under its own name; it covers
+    # temperature, max_tokens, stream and chat_template_kwargs and is recorded,
+    # NOT YET GATED (no pinned reference exists; pinning one is the operator's
+    # decision, not this runner's).
+    req_body = build_chat_body(msgs, REQUEST_MAX_TOKENS)
+    request_sampling = request_sampling_as_sent(req_body)
+    body_sha = hashlib.sha256(json.dumps(req_body, sort_keys=True).encode()).hexdigest()
+    # The per-attempt window-config.json THIS runner wrote, read back here.  No
+    # RUNNER reads it after writing it; the launcher does pass it to the server,
+    # which loads it as per-request defaults, so the file is read by the server,
+    # just never checked by the side that wrote it.
+    # Its "sampling" block is a DEFAULTS layer and is expected to DIFFER from the
+    # request: the server spreads model-card defaults, then this block, then the
+    # shared Chat settings, and then the request's own non-null fields win (merge
+    # site serve/server.py:6409-6412 in /mnt/srcds/Strata).  temperature 1.0 in
+    # the config beside a 0.0 request is therefore correct, and this runner
+    # compares the config against the frozen expected DEFAULTS, never against the
+    # request.  Forcing the two equal would change the regime, not enforce it.
+    try:
+        cfg_sampling = dict((json.loads((adir / "window-config.json").read_text())
+                             .get("sampling") or {}))
+        cfg_sampling_read = True
+    except (OSError, ValueError):
+        cfg_sampling = {}
+        cfg_sampling_read = False
+    # THREE SOURCES ARE RECORDED, NOT ONE.  The request body carries only
+    # temperature (plus max_tokens and stream), while top_p, top_k and min_p come
+    # from the operator-editable config's defaults block, and those reach the
+    # sampler because the server merges them under the request.  So the record
+    # carries the request's own keys, the config's defaults, and a placeholder for
+    # the effective values.  The effective values are NOT computed here: the
+    # server's merge also folds in model-card sampling for the family and thinking
+    # state plus the shared settings set through POST /settings, neither of which
+    # this runner knows, so re-deriving the merge would be a guess dressed as a
+    # measurement.  The column is recorded and labelled not-yet-verified instead.
+    # WHAT THIS STILL CANNOT PROVE: whether the engine's greedy path (temperature
+    # at or below zero) applies top_k and top_p at all, and so whether truncation
+    # is bypassed for these arms.  That is not established in the arm's files and
+    # is not decided here.  If greedy bypasses truncation, a config edit to top_p
+    # or top_k is inert for these arms; if it does not, such an edit silently
+    # changes the regime.  Either way the gate below is what makes such an edit
+    # visible, and the engine-side echo of the effective values is the remaining
+    # half: it needs an engine change and a rebuild and is out of this pass's scope.
+    effective_sampling = {
+        "status": "not_yet_verified",
+        "why": "assembled by the server from model-card defaults, the config "
+               "sampling block and shared settings, then the request; the runner "
+               "does not know the first and third layers and does not re-implement "
+               "the merge",
+        "merge_site": "serve/server.py:6409-6412 in /mnt/srcds/Strata",
+        "key_builder": "serve/server.py:1757 StrataEngine.sampling_keys "
+                       "(used at :2356 and :2874)",
+        "remaining_half": "engine-side echo of the effective values (needs an "
+                          "engine change and a rebuild; out of scope this pass)",
+    }
     records = []
     try:
         for name in LEG_NAMES:
@@ -1463,7 +1580,10 @@ def run_legs(adir: Path) -> list:
             srv_before = srv_log.stat().st_size if srv_log else 0
             log(f"LEG {name} start: pid={pid} tok_offset={tok_before} log_offset={log_before}")
             sampler_state = start_leg_sampler(pid, before_proc)
-            status, out, err, seconds = http_post_chat(msgs, 3600)
+            # The SAME body object that was captured above is the one sent, and
+            # its bytes are the ones hashed into request_body_sha256, so the
+            # record and the wire cannot disagree.
+            status, out, err, seconds = post_chat_body(req_body)
             peaks = stop_leg_sampler(sampler_state)
             tok_after = token_log.stat().st_size
             log_after = log_path.stat().st_size
@@ -1505,6 +1625,15 @@ def run_legs(adir: Path) -> list:
             rec = {
                 "leg": name, "engine_pid": pid, "proc_before": before_proc,
                 "proc_after": after_proc, "same_process": same_proc, "valid": valid,
+                # The three sources of effective sampling, plus the one hash that
+                # covers the whole body.  "effective" is recorded, not computed.
+                # The gates that judge these are in leg_evidence, beside
+                # usage_prompt_154734, so a wrong setting is invalid evidence.
+                "sampling": {"request_as_sent": request_sampling,
+                             "config_defaults_as_read": cfg_sampling,
+                             "config_defaults_read_ok": cfg_sampling_read,
+                             "effective": dict(effective_sampling)},
+                "request_body_sha256": body_sha,
                 "payload_sha256": payload_sha, "http_status": status, "finish_reason": finish,
                 "usage": usage, "prompt_tokens": usage.get("prompt_tokens"),
                 "cached_tokens": cached, "completion_tokens": usage.get("completion_tokens"),
@@ -1557,6 +1686,23 @@ def leg_evidence(r: dict, adir: Path) -> dict:
     g["same_process"] = bool(r.get("same_process"))
     g["no_retry_markers"] = not (r.get("retry_markers") or [])
     g["usage_prompt_154734"] = r.get("prompt_tokens") == USAGE_PROMPT_TOKENS
+    # The sampling regime, beside the other per-request regime properties.  The
+    # leg record carries three sources: the request AS SENT (its own keys only),
+    # the config's defaults AS READ BACK, and an effective placeholder that is
+    # recorded but not judged because the runner cannot compute it without
+    # re-implementing the server's merge.  Equality in both directions, so a
+    # dropped field and an added top_p both fail.  A wrong setting is invalid
+    # evidence here, exactly like the usage and serve-line gates beside it.
+    sent = (r.get("sampling") or {}).get("request_as_sent") or {}
+    cfg = (r.get("sampling") or {}).get("config_defaults_as_read") or {}
+    g["request_sampling_is_regime"] = sent == FROZEN_EXPECTED_REQUEST_SAMPLING
+    g["config_sampling_defaults_read"] = bool(
+        (r.get("sampling") or {}).get("config_defaults_read_ok"))
+    # The config is the DEFAULTS layer, so it is compared with the frozen
+    # expected DEFAULTS and never with the request: the server lets the request's
+    # own value win (merge site serve/server.py:6409-6412), so temperature 1.0 in
+    # the config beside a 0.0 request is the correct pairing, not a violation.
+    g["config_sampling_defaults_are_frozen"] = cfg == FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS
     g["usage_cached_zero"] = (r.get("cached_tokens") or 0) == 0
     g["ids_nonempty"] = (r.get("token_count") or 0) > 0
     g["ids_match_completion"] = (r.get("token_count") is not None

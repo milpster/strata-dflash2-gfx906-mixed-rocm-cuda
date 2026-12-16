@@ -317,6 +317,76 @@ check("S5_plain_messages_sha_unchanged_and_body_sha_recorded_ungated",
       and '"request_body_sha256": body_sha' in plain_src
       and "FROZEN_REQUEST_BODY_SHA" not in plain_src)
 
+# The boundary runner's sampling gate lives inside leg_evidence, beside
+# usage_prompt_154734.  It is exercised through that function itself, with a leg
+# record of the shape run_legs writes; no runner change was made for this test.
+BOUNDARY_SAMPLING = load(RUNNERS["boundary"], "boundary_sampling")
+bs_dir = scratch("s6_boundary_sampling")
+(bs_dir / "records").mkdir(parents=True, exist_ok=True)
+(bs_dir / "records/leg_warmup.token-ids.txt").write_text("1,2,3")
+bs_ids_sha = BOUNDARY_SAMPLING.sha256_file(bs_dir / "records/leg_warmup.token-ids.txt")
+SERVE_LINE_OK = ("strata serve: prompt 154734 tokens = 0 reused + 154734 read "
+                 "helper=reqs=3 rows=9 bytes=99 timeouts=0 fallbacks=0 "
+                 " warm_repeat_determinism=1 helper_busy=0 drafts accepted 1 of 2")
+
+def boundary_leg(sent=None, cfg=None, cfg_read_ok=True) -> dict:
+    return {"leg": "warmup", "same_process": True, "retry_markers": [],
+            "prompt_tokens": 154734, "cached_tokens": 0, "token_count": 3,
+            "completion_tokens": 3, "token_ids_sha256": bs_ids_sha,
+            "completed_serve_lines": [SERVE_LINE_OK],
+            "sampling": {
+                "request_as_sent": dict(
+                    BOUNDARY_SAMPLING.FROZEN_EXPECTED_REQUEST_SAMPLING if sent is None else sent),
+                "config_defaults_as_read": dict(
+                    BOUNDARY_SAMPLING.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS if cfg is None else cfg),
+                "config_defaults_read_ok": cfg_read_ok,
+                "effective": {"status": "not_yet_verified"}}}
+
+# On the regime values every gate passes, sampling included; the other gates are
+# asserted too so a passing leg here is a passing leg for the real reason.
+bs_ok = BOUNDARY_SAMPLING.leg_evidence(boundary_leg(), bs_dir)
+check("S6_boundary_regime_sampling_passes_leg_evidence",
+      bs_ok.get("request_sampling_is_regime") is True
+      and bs_ok.get("config_sampling_defaults_read") is True
+      and bs_ok.get("config_sampling_defaults_are_frozen") is True
+      and all(bs_ok.values()))
+
+# A nonzero temperature in the captured request must make the leg invalid
+# evidence: the gate turns False, which the runner's generic comprehension over
+# every gate key reads as invalid, not as a note.
+bs_warm = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(sent=dict(BOUNDARY_SAMPLING.FROZEN_EXPECTED_REQUEST_SAMPLING,
+                           temperature=1.0)), bs_dir)
+check("S7_boundary_nonzero_temperature_fails_leg_evidence",
+      bs_warm.get("request_sampling_is_regime") is False
+      and [k for k, ok in bs_warm.items() if not ok] == ["request_sampling_is_regime"]
+      and bs_ok != bs_warm)
+
+# The config side is a separate gate and a config edit alone must void the leg,
+# while the request gate stays True: the two layers are judged apart on purpose.
+bs_cfg = BOUNDARY_SAMPLING.leg_evidence(
+    boundary_leg(cfg=dict(BOUNDARY_SAMPLING.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS,
+                          top_p=0.5)), bs_dir)
+bs_unread = BOUNDARY_SAMPLING.leg_evidence(boundary_leg(cfg_read_ok=False), bs_dir)
+check("S8_boundary_config_defaults_edit_or_unread_voids_the_leg",
+      bs_cfg.get("request_sampling_is_regime") is True
+      and bs_cfg.get("config_sampling_defaults_are_frozen") is False
+      and bs_unread.get("config_sampling_defaults_read") is False
+      and BOUNDARY_SAMPLING.FROZEN_EXPECTED_CONFIG_SAMPLING_DEFAULTS
+      != BOUNDARY_SAMPLING.FROZEN_EXPECTED_REQUEST_SAMPLING)
+
+# The invalidity really is generic over the gate keys, and the leg record really
+# carries all three sources plus the separate whole-body hash.
+boundary_src = RUNNERS["boundary"].read_text()
+check("S9_boundary_any_false_gate_is_invalid_evidence_and_sources_recorded",
+      'for leg, gates in verdict["evidence"].items()' in boundary_src
+      and 'for k, ok in gates.items() if not ok' in boundary_src
+      and '"request_body_sha256": body_sha' in boundary_src
+      and '"effective": dict(effective_sampling)' in boundary_src
+      and 'status": "not_yet_verified' in boundary_src
+      and 'r["payload_sha256"] == FROZEN_PAYLOAD_SHA' in boundary_src
+      and "FROZEN_REQUEST_BODY_SHA" not in boundary_src)
+
 # B-cases: permanent synthetic coverage of the boundary capture gates
 # (checkpoint 1+2 behavior), selectable with `python3 test_window_runner_transient_retry.py B`.
 if SCOPE in ("B", ""):
