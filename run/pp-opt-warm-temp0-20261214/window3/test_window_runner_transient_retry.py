@@ -1842,6 +1842,36 @@ if SCOPE in ("B", ""):
     check("B18_mem_peak_absent_from_sampler_read_fails_closed",
           not read_gate["mem_sampler_ok"] and not read_gate["mem_peak_rss_mib_numeric"])
 
+    def rss_reset_receipt(allow_reset):
+        sampler = real_loader()(BOUNDARY_PID)
+        calls = []
+
+        def fake_clear_refs(path, mode):
+            calls.append((path, mode))
+            if not allow_reset:
+                raise PermissionError("offline fixture denied clear_refs")
+            return contextlib.nullcontext(types.SimpleNamespace(write=lambda value: calls.append(value)))
+
+        with contextlib.ExitStack() as cleanup:
+            namespace = sampler.run.__func__.__globals__
+            assert "open" not in namespace
+            namespace["open"] = fake_clear_refs
+            cleanup.callback(namespace.pop, "open")
+            sampler._poll = lambda: None
+            sampler.stop_evt.set()
+            sampler.run()
+        sampler.join = lambda timeout: None
+        result = mem_mod.stop_leg_sampler({"sampler": sampler})
+        return result, calls
+
+    reset_ok, reset_calls = rss_reset_receipt(True)
+    reset_failed, denied_calls = rss_reset_receipt(False)
+    reset_target = (f"/proc/{BOUNDARY_PID}/clear_refs", "w")
+    check("B18_rss_reset_receipt_distinguishes_per_leg_and_cumulative_peaks",
+          reset_ok["mem_peak_rss_reset_ok"] is True and reset_calls == [reset_target, "5"]
+          and reset_failed["mem_peak_rss_reset_ok"] is False and denied_calls == [reset_target]
+          and reset_failed["error"] is None and failed_peaks["mem_peak_rss_reset_ok"] is None)
+
     # B19: binary provenance from the staged files and the pin SHA256SUMS.
     def prov_fixture(tag, sums_engine, sums_helper, with_link=True, engine_bytes=b"engine-bin"):
         d = scratch(tag)

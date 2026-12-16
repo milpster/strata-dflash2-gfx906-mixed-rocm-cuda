@@ -816,11 +816,13 @@ def stop_leg_sampler(state: dict) -> dict:
     # Peaks are evidence, never optional: a sampler that failed to start or to
     # read leaves an error behind, and the per-leg gate then fails closed.
     peaks = dict.fromkeys(MEM_PEAK_KEYS)
+    rss_reset_ok = None
     sampler = state.get("sampler")
     if sampler is not None:
         try:
             sampler.stop_evt.set()
             sampler.join(10)
+            rss_reset_ok = sampler.rss_reset_ok
             peaks = {"max_rss_mib": int(sampler.max_rss_mib),
                      "min_avail_mib": (None if sampler.min_avail_mib == 1 << 30
                                        else int(sampler.min_avail_mib)),
@@ -830,7 +832,8 @@ def stop_leg_sampler(state: dict) -> dict:
             state["error"] = f"sampler read failed: {e}"[:400]
         if sampler.is_alive():
             state["error"] = state.get("error") or "sampler thread did not stop"
-    return {**peaks, "bound": state.get("bound"), "error": state.get("error")}
+    return {**peaks, "mem_peak_rss_reset_ok": rss_reset_ok,
+            "bound": state.get("bound"), "error": state.get("error")}
 
 
 def engine_log_clean_text(log_path: Path, rng: tuple[int, int]) -> str:

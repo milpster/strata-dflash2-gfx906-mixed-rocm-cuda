@@ -255,6 +255,7 @@ class MemSampler(threading.Thread):
         self.pid = pid
         self.stop_evt = threading.Event()
         self.max_rss_mib = 0
+        self.rss_reset_ok = None
         self.min_avail_mib = 1 << 30
         self.max_swap_used_mib = 0
         self.max_vram_mib = {}
@@ -300,7 +301,9 @@ class MemSampler(threading.Thread):
                 with open(f"/proc/{self.pid}/clear_refs", "w") as f:
                     f.write("5")
             except OSError:
-                pass
+                self.rss_reset_ok = False
+            else:
+                self.rss_reset_ok = True
         while not self.stop_evt.is_set():
             self._poll()
             self.stop_evt.wait(1.0)
