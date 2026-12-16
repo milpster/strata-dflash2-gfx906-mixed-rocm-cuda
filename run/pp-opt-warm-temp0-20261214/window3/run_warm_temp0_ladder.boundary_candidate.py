@@ -1843,8 +1843,8 @@ def run_step2_sequence(args, adjudicate) -> dict:
     # admissible draft-on capture completion (diagnostic_complete with an
     # evidence dir) reaches the callback; lost, cut, timed or unknown
     # outcomes stop unclassified and can never be adjudicated into a
-    # mismatch. Unsupported callback results fail closed. Persist terminal
-    # status after recovery so a refused restore cannot look successful.
+    # mismatch. Unsupported callback results fail closed. Save the
+    # measurement result before recovery and keep it if recovery fails.
     global BOUNDARY_VARIANT
     if not (BOUNDARY_CAPTURE and DRAFTING == "on"):
         raise RuntimeError("step2 sequence requires untimed boundary capture with drafting on")
@@ -1902,13 +1902,17 @@ def run_step2_sequence(args, adjudicate) -> dict:
             summary["status"] = "run_error"
         raise
     finally:
+        summary["measurement_status"] = summary["status"]
         try:
-            restore_with_summary(summary)
-        except BaseException:
-            (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
-            raise
-        finally:
             persist()
+        finally:
+            try:
+                restore_with_summary(summary)
+            except BaseException:
+                (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
+                raise
+            finally:
+                persist()
 
 
 def run_ladder(args) -> None:
@@ -1943,10 +1947,20 @@ def run_ladder(args) -> None:
         if BOUNDARY_CAPTURE:
             if stopped:
                 summary["status"] = "stopped"
+            measurement_status = summary.get("status", "measurement_complete")
+            status_path = OUT / "ladder_status.json"
             try:
-                restore_with_summary(summary)
+                status_path.write_text(json.dumps(dict(summary, status=measurement_status,
+                                                       measurement_status=measurement_status), indent=1))
             finally:
-                (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
+                try:
+                    restore_with_summary(summary)
+                except BaseException:
+                    summary["measurement_status"] = measurement_status
+                    status_path.write_text(json.dumps(summary, indent=1))
+                    raise
+                finally:
+                    (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
         else:
             restore()
     if stopped:

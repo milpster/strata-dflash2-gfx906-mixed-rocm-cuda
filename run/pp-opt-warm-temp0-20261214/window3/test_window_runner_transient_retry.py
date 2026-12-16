@@ -798,17 +798,18 @@ if SCOPE in ("B", ""):
           "drain" not in manual_restore and checked_restore["drain"] is True and len(restore_calls) == 2)
 
     def restore_gate_case(sequence, stop_rc, port_returns, fault=None, port_rc=0, port_stderr="",
-                          timed=False, stop_error=None):
+                          timed=False, stop_error=None, arm_class="identical"):
         m, _ = b14_module(stub_restore=False, stub_drain_io=False)
         m.ROOT = m.OUT
-        m.wait_health = lambda timeout: (False, "offline stub")
+        m.wait_health = lambda timeout: (True, "offline stub")
         m.engine_pid = lambda *args: None
         m.prepare = lambda args: None
+        m.time.strftime = lambda fmt: "00:00:00"
 
         def fake_variant(variant, *args):
             if fault == "run":
                 raise RuntimeError("arm failed")
-            return dict(chain[variant], variant=variant, step2_class="identical")
+            return dict(chain[variant], variant=variant, step2_class=arm_class)
 
         m.run_variant = fake_variant
         events = []
@@ -816,10 +817,13 @@ if SCOPE in ("B", ""):
         m.log = messages.append
         port_samples = 0
         restore_kwargs = []
+        before_recovery = []
         real_restore = m.restore
 
         def observe_restore(**kwargs):
             restore_kwargs.append(kwargs)
+            if not timed:
+                before_recovery.append(b14_status(m.OUT))
             return real_restore(**kwargs)
 
         m.restore = observe_restore
@@ -834,6 +838,7 @@ if SCOPE in ("B", ""):
         def fake_run(cmd, **kwargs):
             nonlocal port_samples
             if cmd == ["bash", "-c", str(m.STOP_ALL)]:
+                before_recovery.append(b14_status(m.OUT))
                 events.append("stop")
                 port_samples = 0
                 if stop_exception is not None:
@@ -881,20 +886,42 @@ if SCOPE in ("B", ""):
             error = e
         finally:
             sys.argv = saved_argv
+        baseline = "helper_mt_min_cpu0"
+        if sequence:
+            arms = [dict(chain[v], variant=v, **{"class": arm_class})
+                    for v in (chain if arm_class == "mismatch" else (baseline,))]
+            measurement = "sequence_complete" if arm_class == "mismatch" else f"stopped_{arm_class}"
+            verdict_data = {"step2": True, "arms": [] if fault == "run" else arms}
+        else:
+            measurement = "measurement_complete"
+            verdict_data = {"drafting": "on", "lost_reruns": 1, "variants_order": [baseline],
+                            "variants": [] if fault == "run" else [dict(chain[baseline], variant=baseline,
+                                                                         step2_class=arm_class)],
+                            "diagnostic": {"kind": "untimed_boundary_capture", "variant": baseline,
+                                           "eligible_for_gate": False, "eligible_for_speed": False,
+                                           "usable_as_gate": False, "usable_for_speed": False}}
+        if fault == "run":
+            measurement = "run_error"
+        measured = dict(verdict_data, status=measurement, measurement_status=measurement)
+        prior_ok = bool(before_recovery) and all(snapshot == measured for snapshot in before_recovery)
         verdict_path = m.OUT / "ladder_verdict.json"
         if sequence and fault == "run":
             return (not verdict_path.exists() and str(error) == "arm failed"
-                    and b14_status(m.OUT)["status"] == "run_error")
+                    and prior_ok and b14_status(m.OUT) == measured)
         verdict = json.loads(verdict_path.read_text())
         if fault:
-            label = "run_error" if fault == "run" else "restore_error"
-            expected_error = {"launch": "launcher failed", "cleanup": "cleanup failed",
-                              "run": "arm failed"}[fault]
-            return (str(error) == expected_error and verdict["status"] == label
-                    and (not sequence or b14_status(m.OUT) == verdict))
+            if fault == "run":
+                return (str(error) == "arm failed" and prior_ok and b14_status(m.OUT) == measured
+                        and verdict == dict(verdict_data, status="run_error"))
+            error_type, message = {"launch": (OSError, "launcher failed"),
+                                   "cleanup": (RuntimeError, "cleanup failed")}[fault]
+            expected_status = dict(measured, status="restore_error",
+                                   restore={"status": "restore_error", "error": f"{error_type.__name__}: {message}"})
+            return (type(error) is error_type and str(error) == message and prior_ok
+                    and verdict == expected_status and b14_status(m.OUT) == expected_status)
         doc = json.loads((m.OUT / "records/restore.json").read_text())
         if timed:
-            return (error is None and events == ["launch"] and restore_kwargs == [{}]
+            return (error is None and events == ["launch"] + [30] * 4 and restore_kwargs == [{}]
                     and "drain" not in doc and "stop_exit_code" not in doc)
         if stop_rc or stop_exception:
             expected = ["stop", 30, "stop"]
@@ -902,7 +929,7 @@ if SCOPE in ("B", ""):
             failed = ["stop", "stack", "port", 1, "stack", "port"]
             expected = failed + [30] + failed
         else:
-            expected = ["stop"] + ["stack", "port", 1] * 5 + ["stack", "port", "launch"]
+            expected = ["stop"] + ["stack", "port", 1] * 5 + ["stack", "port", "launch"] + [30] * 4
         refused = bool(stop_rc or stop_exception or port_returns or port_rc)
         expected_failures = []
         if refused:
@@ -919,17 +946,25 @@ if SCOPE in ("B", ""):
                     failure.update(sample=1, ss={"exit_code": port_rc, "stderr_tail": port_stderr,
                                                  "stdout_tail": "LISTEN" if port_returns else ""})
                 expected_failures.append(failure)
-        terminal_ok = ((isinstance(error, m.RestoreRefused)
-                        and verdict["status"] == "restore_refused"
-                        and verdict["restore"] == {"status": "restore_refused",
-                                                   "stop_exit_code": stop_rc, "drain": False})
-                       if refused else error is None)
-        return (events == expected and doc["stop_exit_code"] == stop_rc
-                and doc["drain"] is not refused
-                and doc.get("failures", []) == expected_failures
-                and (doc.get("status") == "refused_undrained") is refused
+        if refused:
+            expected_status = dict(measured, status="restore_refused",
+                                   restore={"status": "restore_refused", "stop_exit_code": stop_rc, "drain": False})
+            expected_verdict = expected_status
+            expected_doc = {"stop_exit_code": stop_rc, "drain": False, "status": "refused_undrained",
+                            "failures": expected_failures}
+            error_ok = isinstance(error, m.RestoreRefused)
+        else:
+            expected_status = measured
+            expected_verdict = measured if sequence else verdict_data
+            expected_doc = {"stop_exit_code": 0, "drain": True, "engine": None, "engine_sha_ok": False,
+                            "health_probes": [{"i": i, "ok": True, "why": "offline stub", "at": "00:00:00"}
+                                              for i in range(5)],
+                            "helper_sockets": {k: {"exists": False, "accepts": False} for k in
+                                               ("prod-iq3xxs-ud-mixed.sock", "prod-iq3xxs-ud-mixed2.sock")}}
+            error_ok = error is None
+        return (events == expected and doc == expected_doc and error_ok
                 and (not port_stderr or refused or f"restore: ss warning: {port_stderr}" in messages)
-                and terminal_ok and (not sequence or b14_status(m.OUT) == verdict))
+                and prior_ok and verdict == expected_verdict and b14_status(m.OUT) == expected_status)
 
     check("B14_both_untimed_restore_sites_require_successful_stop_and_quiet_port",
           all(restore_gate_case(sequence, stop_rc, port_returns)
@@ -938,6 +973,10 @@ if SCOPE in ("B", ""):
     check("B14_untimed_terminal_files_preserve_cleanup_launch_and_arm_errors",
           all(restore_gate_case(sequence, 0, False, fault=fault)
               for sequence in (True, False) for fault in ("launch", "cleanup", "run")))
+    check("B14_sequence_completion_is_on_disk_before_and_after_healthy_restore",
+          restore_gate_case(True, 0, False, arm_class="mismatch"))
+    check("B14_sequence_refusal_keeps_measurement_status_in_both_files",
+          restore_gate_case(True, 23, False, arm_class="ambiguous"))
     check("B14_port_check_stderr_is_recorded_but_only_rc_and_stdout_decide",
           restore_gate_case(False, 0, False, port_stderr="advisory")
           and restore_gate_case(False, 0, False, port_rc=1, port_stderr="command failed"))
