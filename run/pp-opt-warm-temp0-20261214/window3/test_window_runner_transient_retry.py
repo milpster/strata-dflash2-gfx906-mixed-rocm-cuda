@@ -1433,8 +1433,13 @@ if SCOPE in ("B", ""):
               env_argv[:-1] + ["--variants", "helper_mt_min_cpu0,ple_per_token_mt_min_cpu0", "run"],
           )))
 
+    STUB_PROVENANCE = {"ok": True, "engine_sha256": "e" * 64, "helper_sha256": "h" * 64,
+                       "pin_dir": "/pin", "pin_sums_sha256": "s" * 64,
+                       "source_worktree": "/mnt/srcds/Strata-wt-x",
+                       "source_worktree_head": "0" * 40}
+
     def offline_single_arm(tag, options, *, variant="helper_mt_min_cpu0", proc_env=None,
-                           identity=None, leg_logs=None):
+                           identity=None, leg_logs=None, provenance=None):
         m = load(RUNNERS[r], tag)
         out = fresh_cli_dir(tag)
         ambient_env = {**os.environ, "ROCBLAS_DEVICE_MEMORY_SIZE": "ambient",
@@ -1450,6 +1455,7 @@ if SCOPE in ("B", ""):
         fake_boot = m.boot
         m.boot = lambda adir, v: {**fake_boot(adir, v), **(identity or {})}
         m.prepare = lambda args: None
+        m.binary_provenance = lambda: dict(STUB_PROVENANCE if provenance is None else provenance)
         m.ROOT = out
         m.restore = real_restore
         m.wait_health = lambda _: (False, "offline stub")
@@ -1661,6 +1667,89 @@ if SCOPE in ("B", ""):
     read_gate, _ = mem_gates(read_peaks)
     check("B18_mem_peak_absent_from_sampler_read_fails_closed",
           not read_gate["mem_sampler_ok"] and not read_gate["mem_peak_rss_mib_numeric"])
+
+    # B19: binary provenance from the staged files and the pin SHA256SUMS.
+    def prov_fixture(tag, sums_engine, sums_helper, with_link=True, engine_bytes=b"engine-bin"):
+        d = scratch(tag)
+        (d / "rpcw-hip").mkdir(parents=True, exist_ok=True)
+        (d / "rpcw-cuda").mkdir(parents=True, exist_ok=True)
+        eng = d / "rpcw-hip/strata"
+        helper = d / "rpcw-cuda/strata-expert-helper"
+        eng.write_bytes(engine_bytes)
+        helper.write_bytes(b"helper-bin")
+        import hashlib as _h
+        real_eng = _h.sha256(eng.read_bytes()).hexdigest()
+        real_helper = _h.sha256(helper.read_bytes()).hexdigest()
+        (d / "SHA256SUMS").write_text(
+            f"{sums_engine or real_eng}  rpcw-hip/strata\n"
+            f"{sums_helper or real_helper}  rpcw-cuda/strata-expert-helper\n")
+        if with_link:
+            (d / "SOURCE.txt").write_text("/mnt/srcds/Strata-wt-fake-window\n")
+        m = load(RUNNERS[r], tag)
+        m.ENGINE = eng
+        m.ENGINE_SHA = real_eng
+        m.HELPER_SHA = real_helper
+        m.PIN_DIR = d
+        m.PIN_SUMS = d / "SHA256SUMS"
+        m.subprocess = types.SimpleNamespace(
+            run=lambda *a, **k: types.SimpleNamespace(returncode=1, stdout="", stderr=""),
+            DEVNULL=None, SubprocessError=OSError)
+        return m, d, real_eng, real_helper
+
+    prov_mod, prov_dir, prov_eng, prov_helper = prov_fixture("b19_provenance_ok", None, None)
+    prov = prov_mod.binary_provenance()
+    check("B19_binary_provenance_records_staged_and_pin_facts",
+          prov["ok"] and prov["engine_sha256"] == prov_eng
+          and prov["helper_sha256"] == prov_helper
+          and prov["engine_matches_pin_sums"] and prov["helper_matches_pin_sums"]
+          and prov["pin_dir"] == str(prov_dir)
+          and isinstance(prov["engine_mtime"], int) and isinstance(prov["helper_mtime"], int)
+          and prov["pin_sums_sha256"] == __import__("hashlib").sha256(
+              (prov_dir / "SHA256SUMS").read_bytes()).hexdigest()
+          and prov["source_worktree"] == "/mnt/srcds/Strata-wt-fake-window"
+          and prov["source_worktree_basis"] == "declared in the pin directory"
+          and prov["source_worktree_head"] is None)
+
+    bad_mod, _, _, _ = prov_fixture("b19_provenance_bad_sums", "0" * 64, None)
+    bad_prov = bad_mod.binary_provenance()
+    check("B19_binary_provenance_refuses_sha_mismatch",
+          not bad_prov["ok"] and bad_prov["engine_matches_pin_sums"] is False
+          and any("pin SHA256SUMS" in p for p in bad_prov["problems"]))
+
+    nolink_mod, _, _, _ = prov_fixture("b19_provenance_nolink", None, None, with_link=False)
+    nolink_prov = nolink_mod.binary_provenance()
+    check("B19_binary_provenance_says_so_without_worktree_link",
+          nolink_prov["ok"] and nolink_prov["source_worktree"] is None
+          and "records no worktree link" in nolink_prov["source_worktree_basis"])
+
+    # A pin mismatch must refuse before any prepare or boot, like other refusals.
+    refuse_mod = load(RUNNERS[r], "b19_refuse")
+    refuse_dir = fresh_cli_dir("b19_refuse")
+    tripwires = {"prepare": 0, "boot": 0}
+    refuse_mod.prepare = lambda args: tripwires.__setitem__("prepare", tripwires["prepare"] + 1)
+    refuse_mod.boot = lambda *a, **k: tripwires.__setitem__("boot", tripwires["boot"] + 1)
+    refuse_mod.binary_provenance = lambda: {"ok": False, "problems": ["staged engine deadbeef != pin SHA256SUMS entry cafe"]}
+    refuse = cli(single_arm_cli(refuse_dir, variant="helper_mt_min_cpu0"), module=refuse_mod)
+    check("B19_binary_provenance_refusal_precedes_prepare_and_boot",
+          refuse.returncode == 2 and tripwires == {"prepare": 0, "boot": 0}
+          and "REFUSING --untimed-boundary-capture" in refuse.stdout
+          and "pin SHA256SUMS" in refuse.stdout)
+
+    # The record reaches evidence.json on a completed capture attempt.
+    kept = env_mod.BINARY_PROVENANCE
+    env_mod.BINARY_PROVENANCE = {"ok": True, "engine_sha256": "e" * 64,
+                                 "helper_sha256": "h" * 64, "pin_dir": "/pin",
+                                 "source_worktree": "/mnt/srcds/Strata-wt-x",
+                                 "source_worktree_head": "0" * 40}
+    _, summary, _, _, _ = offline_single_arm(
+        "single_arm_provenance_record", [env_arg], proc_env={**proc_on, workspace_key: "33554432"})
+    ev = json.loads((env_mod.OUT / "helper_mt_min_cpu0/records/evidence.json").read_text())
+    env_mod.BINARY_PROVENANCE = kept
+    check("B19_binary_provenance_in_evidence_and_attempt",
+          ev["binary_provenance"]["engine_sha256"] == "e" * 64
+          and ev["binary_provenance"]["pin_dir"] == "/pin"
+          and vout(summary)["attempts"][0]["binary_provenance"]["source_worktree_head"] == "0" * 40
+          and vout(summary)["status"] == "diagnostic_complete")
 
     if SCOPE == "B":
         for d in W.glob("scratch_retry_*"):

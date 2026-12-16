@@ -612,6 +612,137 @@ def vram_snapshot() -> dict:
         return {"tool": "sysfs-mem_info_vram", "error": str(e)[-200:]}
 
 
+PIN_DIR = ENGINE.parent.parent
+PIN_SUMS = PIN_DIR / "SHA256SUMS"
+WORKTREE_RE = re.compile(rb"/[A-Za-z0-9._/-]*Strata-wt-[A-Za-z0-9._-]+")
+BINARY_PROVENANCE = None
+
+
+def parse_pin_sums(path: Path) -> dict:
+    out = {}
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) == 2:
+            out[parts[1].lstrip("*")] = parts[0].lower()
+    return out
+
+
+def embedded_worktree(path: Path) -> str | None:
+    # A worktree build embeds its build path in the binary (the same fact that
+    # makes the build directory part of the sha).  Read in bounded chunks.
+    try:
+        with open(path, "rb") as f:
+            tail = b""
+            while True:
+                chunk = f.read(4 << 20)
+                if not chunk:
+                    return None
+                m = WORKTREE_RE.search(tail + chunk)
+                if m:
+                    return m.group(0).decode(errors="replace")
+                tail = chunk[-160:]
+    except OSError:
+        return None
+
+
+def worktree_head(path: str) -> str | None:
+    try:
+        res = subprocess.run(["git", "-C", path, "rev-parse", "HEAD"],
+                             capture_output=True, text=True, timeout=15)
+        head = (res.stdout or "").strip()
+        ok = res.returncode == 0
+    except Exception:
+        # Provenance is recorded, never guessed: an unreadable worktree simply
+        # leaves the head empty and the basis says so.
+        return None
+    return head if ok and len(head) == 40 else None
+
+
+def declared_worktree(pin_dir: Path) -> str | None:
+    # Only a metadata file can declare the source; the binaries are not a link.
+    try:
+        entries = sorted(p for p in pin_dir.rglob("*") if p.is_file())
+    except OSError:
+        return None
+    for p in entries:
+        if p.name == "SHA256SUMS" or p in (ENGINE, ENGINE.parent.parent / HELPER_REL):
+            continue
+        try:
+            text = p.read_text(errors="replace")
+        except OSError:
+            continue
+        m = re.search(r"/[A-Za-z0-9._/-]*Strata-wt-[A-Za-z0-9._-]+", text)
+        if m:
+            return m.group(0)
+    return None
+
+
+def binary_provenance() -> dict:
+    # What the window record must carry: the sha256 of the staged binaries, the
+    # pin directory's own SHA256SUMS, the binary mtimes and the source worktree
+    # when the pin layout names one.  A mismatch with SHA256SUMS is a refusal
+    # before any boot, never a note.
+    prov = {"pin_dir": str(PIN_DIR), "engine_path": str(ENGINE),
+            "helper_path": str(ENGINE.parent.parent / HELPER_REL),
+            "engine_sha256": None, "helper_sha256": None,
+            "engine_sha256_pinned": ENGINE_SHA, "helper_sha256_pinned": HELPER_SHA,
+            "engine_mtime": None, "helper_mtime": None,
+            "pin_sums_path": str(PIN_SUMS), "pin_sums_sha256": None,
+            "pin_sums": None, "engine_matches_pin_sums": None,
+            "helper_matches_pin_sums": None,
+            "source_worktree": None, "source_worktree_head": None,
+            "source_worktree_basis": None, "ok": False, "problems": []}
+    problems = prov["problems"]
+    try:
+        prov["engine_sha256"] = sha256_file(ENGINE)
+        prov["engine_mtime"] = ENGINE.stat().st_mtime_ns
+    except OSError as e:
+        problems.append(f"staged engine unreadable: {e}")
+    try:
+        helper = ENGINE.parent.parent / HELPER_REL
+        prov["helper_sha256"] = sha256_file(helper)
+        prov["helper_mtime"] = helper.stat().st_mtime_ns
+    except OSError as e:
+        problems.append(f"staged helper unreadable: {e}")
+    try:
+        prov["pin_sums_sha256"] = sha256_file(PIN_SUMS)
+        sums = parse_pin_sums(PIN_SUMS)
+        prov["pin_sums"] = sums
+        prov["engine_matches_pin_sums"] = sums.get(f"{ENGINE.parent.name}/{ENGINE.name}") == prov["engine_sha256"]
+        prov["helper_matches_pin_sums"] = sums.get(HELPER_REL) == prov["helper_sha256"]
+        if not prov["engine_matches_pin_sums"]:
+            problems.append(f"staged engine {prov['engine_sha256']} != pin SHA256SUMS entry "
+                            f"{sums.get(f'{ENGINE.parent.name}/{ENGINE.name}')}")
+        if not prov["helper_matches_pin_sums"]:
+            problems.append(f"staged helper {prov['helper_sha256']} != pin SHA256SUMS entry "
+                            f"{sums.get(HELPER_REL)}")
+    except OSError as e:
+        problems.append(f"pin SHA256SUMS unreadable: {e}")
+    if prov["engine_sha256"] and prov["engine_sha256"] != ENGINE_SHA:
+        problems.append(f"staged engine {prov['engine_sha256']} != runner pin {ENGINE_SHA}")
+    if prov["helper_sha256"] and prov["helper_sha256"] != HELPER_SHA:
+        problems.append(f"staged helper {prov['helper_sha256']} != runner pin {HELPER_SHA}")
+    declared = declared_worktree(PIN_DIR)
+    embedded = embedded_worktree(ENGINE)
+    if declared:
+        prov["source_worktree"] = declared
+        prov["source_worktree_basis"] = "declared in the pin directory"
+    elif embedded:
+        prov["source_worktree"] = embedded
+        prov["source_worktree_basis"] = ("embedded build path inside the staged engine; "
+                                         "the pin directory records no worktree link")
+    else:
+        prov["source_worktree_basis"] = ("the pin directory records no worktree link and the "
+                                         "staged engine embeds no build path: on-disk facts only")
+    if prov["source_worktree"]:
+        prov["source_worktree_head"] = worktree_head(prov["source_worktree"])
+    prov["ok"] = not problems
+    return prov
+
+
 MEM_PEAK_KEYS = ("max_rss_mib", "min_avail_mib", "max_swap_used_mib", "max_vram_mib")
 
 
@@ -1744,6 +1875,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                "gpu_error_lines": [], "drain": None}
         if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
             att["diagnostic"] = boundary_marker(variant)
+            att["binary_provenance"] = BINARY_PROVENANCE
         outcome["attempts"].append(att)
         log(f"VARIANT {variant} attempt {i} -> {adir.name}")
         try:
@@ -1817,7 +1949,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                     att["invalid_evidence"] = bad_leg_evidence
                     (adir / "records/evidence.json").write_text(json.dumps(
                         {"boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
-                         "mem_peaks": mem_peaks,
+                         "mem_peaks": mem_peaks, "binary_provenance": BINARY_PROVENANCE,
                          "bad": bad_leg_evidence, "limitations": EVIDENCE_LIMITATIONS}, indent=1))
                     log(f"VARIANT {variant} attempt {i}: bad leg evidence ({len(bad_leg_evidence)} gates); "
                         f"not a pass and not a completed mismatch; rerunning")
@@ -1855,7 +1987,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                         {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
                          "capture_gates": cap_gates, "capture_counts": cap_counts,
                          "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
-                         "mem_peaks": mem_peaks,
+                         "mem_peaks": mem_peaks, "binary_provenance": BINARY_PROVENANCE,
                          "bad": bad_evidence, "limitations": EVIDENCE_LIMITATIONS, **env_evidence}, indent=1))
                     log(f"VARIANT {variant} attempt {i}: bad capture/evidence ({len(bad_evidence)} gates); "
                         f"not a pass and not a completed mismatch; rerunning")
@@ -1869,7 +2001,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                     {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
                      "capture_gates": cap_gates, "capture_counts": cap_counts,
                      "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
-                     "mem_peaks": mem_peaks,
+                     "mem_peaks": mem_peaks, "binary_provenance": BINARY_PROVENANCE,
                      "bad": [],
                      "limitations": EVIDENCE_LIMITATIONS, **env_evidence}, indent=1))
                 if STEP2_SEQUENCE:
@@ -1890,6 +2022,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                              "capture_gates": cap_gates, "capture_counts": cap_counts,
                              "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
                              "bad": step2_bad, "step2_analysis": step2_res,
+                             "binary_provenance": BINARY_PROVENANCE,
                              "limitations": EVIDENCE_LIMITATIONS}, indent=1))
                         log(f"VARIANT {variant} attempt {i}: step2 classify invalid "
                             f"({len(step2_bad)} issues); fresh attempt")
@@ -2209,6 +2342,7 @@ def run_ladder(args) -> None:
 
 def main() -> None:
     global OUT, BOUNDARY_CAPTURE, BOUNDARY_VARIANT, DRAFTING, STEP2_SEQUENCE, STEP2_TRACE_COVERAGE
+    global BINARY_PROVENANCE
     global ENGINE_ENV, SINGLE_ARM_TRACE_COVERAGE
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(LADDER))
@@ -2259,6 +2393,18 @@ def main() -> None:
         BOUNDARY_VARIANT = selected
         DRAFTING = args.drafting
         SINGLE_ARM_TRACE_COVERAGE = args.require_trace_coverage
+        BINARY_PROVENANCE = binary_provenance()
+        log("binary provenance: " + json.dumps({
+            "ok": BINARY_PROVENANCE.get("ok"),
+            "engine": BINARY_PROVENANCE.get("engine_sha256"),
+            "helper": BINARY_PROVENANCE.get("helper_sha256"),
+            "pin_sums": BINARY_PROVENANCE.get("pin_sums_sha256"),
+            "worktree": BINARY_PROVENANCE.get("source_worktree"),
+            "head": BINARY_PROVENANCE.get("source_worktree_head")}))
+        if not BINARY_PROVENANCE.get("ok"):
+            print("REFUSING --untimed-boundary-capture: the staged binaries do not match "
+                  "the pin: " + "; ".join(BINARY_PROVENANCE.get("problems") or []))
+            sys.exit(2)
         if args.engine_env:
             overrides = parse_engine_env(args.engine_env)
             validate_engine_env(overrides, selected, attempt_dir(selected, 0))
