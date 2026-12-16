@@ -576,6 +576,41 @@ if SCOPE in ("B", ""):
           excerpt_range["known"] and (excerpt_range["lo"], excerpt_range["hi"]) == (0, 29)
           and dense in excerpt_range["source"] and across in excerpt_range["source"])
 
+    # A supervisor respawn appends a second complete boot to the same engine log.
+    # The split scan reads the last boot only, so a valid second boot still
+    # resolves instead of refusing on a duplicate "layer split across" line.
+    # The log carries the full "[strata] ... engine started: <args>" line; the
+    # args alone are what step2_claim_range reads for the --layer-split value.
+    started_line = f"[strata] 2026-12-14 19:10:38 engine started: /x/strata {started}"
+
+    def scan_boots(tag, *boots):
+        p = cov_dir / f"logs/{tag}.log"
+        p.write_text("".join(ln + "\n" for ln in [x for b in boots for x in [started_line, *b]]))
+        return mod.step2_claim_range(mod.pin_scan(p), [started] * len(boots))
+
+    two_boots = scan_boots("two_complete_boots", boot_excerpt, boot_excerpt)
+    check("B13_split_two_complete_boots_resolve_last_boot_range",
+          two_boots["known"] and (two_boots["lo"], two_boots["hi"]) == (0, 29)
+          and dense in two_boots["source"] and across in two_boots["source"])
+
+    # The rule is "the last boot only", not "any boot will do": a last boot that
+    # lost its range carrier must still refuse rather than borrow the earlier one.
+    no_dense_last = scan_boots("last_boot_without_dense", boot_excerpt,
+                               [ln for ln in boot_excerpt if ln != dense])
+    check("B13_split_last_boot_without_dense_line_refuses",
+          not no_dense_last["known"]
+          and "dense-weights" in no_dense_last["reason"])
+
+    # Disagreement inside the last boot still refuses; a second boot never
+    # launders a broken first range carrier into an accepted one.
+    disagreeing_last = scan_boots("last_boot_disagrees", boot_excerpt,
+                                  [ln for ln in boot_excerpt if ln != runs_primary] + [
+                                      "strata generate: layer split: CUDA0 runs layers 0-28"])
+    check("B13_split_last_boot_disagreement_refuses",
+          not disagreeing_last["known"]
+          and ("disagrees" in disagreeing_last["reason"]
+               or "duplicate" in disagreeing_last["reason"]))
+
     def split_trace(layer):
         return (f"strata claim-trace: layer={layer} tok=16384 pairs=163840 rows=253 sel=199 "
                 "cand=[0/c897/r0/h0/s1/x0]\n")

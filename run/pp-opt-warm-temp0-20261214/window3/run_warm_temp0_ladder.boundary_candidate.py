@@ -61,6 +61,7 @@ CACHE_DROP = ("--conversation-cache-dir", "--conversation-cache-disk-mib",
               "--conversation-cache-min-tokens", "--conversation-cache-park-gain")
 PROMPT_RE = re.compile(r"prompt (\d+) tokens = (\d+) reused \+ (\d+) read")
 TOKEN_RE = re.compile(r"^T(?: \d+)? (\d+)$", re.M)
+STARTED_MARK = "engine started:"
 STARTED_RE = re.compile(r"engine started: (.*)")
 RETRY_MARKERS_CI = ("non-finite", "retry")
 RETRY_MARKERS_CS = ("NaN", "-nan")
@@ -1058,6 +1059,15 @@ def pin_scan(log_path: Path) -> dict:
         raw = f.read()
     text = raw.replace(b"\x00", b"").decode(errors="replace")
     lines = text.splitlines()
+    # Split lines belong to the last boot only.  A supervisor respawn inside one
+    # attempt appends a second complete boot to the same log, and a whole-log
+    # scan would then see two "layer split across" lines and refuse a valid
+    # boot.  Each boot prints its split lines after its own "engine started"
+    # line, so the segment after the last start line belongs to exactly one
+    # boot.  A log with no start line (the harness hands in a bare excerpt) is
+    # one uninterrupted segment and is scanned whole, as before.
+    start_indexes = [i for i, ln in enumerate(lines) if STARTED_MARK in ln]
+    boot_lines = lines[start_indexes[-1] + 1:] if start_indexes else lines
     on_lines = [ln for ln in lines if ON_READBACK_MARK in ln]
     share_zero = any(
         (m := SHARE_RB_RE.search(ln)) and float(m.group(1)) == 0.0
@@ -1076,8 +1086,8 @@ def pin_scan(log_path: Path) -> dict:
         "on_readback_mtmin_one": bool(mtmin_one),
         "claim_batch_1": [ln for ln in lines if CLAIM_BATCH_OK in ln],
         "refusal_lines": [ln for ln in lines if any(s in ln for s in REFUSAL_SNIPPETS)],
-        "split_across_lines": [ln for ln in lines if "layer split across" in ln],
-        "split_dense_lines": [ln for ln in lines if "strata generate: layer split:" in ln],
+        "split_across_lines": [ln for ln in boot_lines if "layer split across" in ln],
+        "split_dense_lines": [ln for ln in boot_lines if "strata generate: layer split:" in ln],
     }
 
 
