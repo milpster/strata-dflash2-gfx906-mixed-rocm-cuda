@@ -948,7 +948,8 @@ if SCOPE in ("B", ""):
                 expected_failures.append(failure)
         if refused:
             expected_status = dict(measured, status="restore_refused",
-                                   restore={"status": "restore_refused", "stop_exit_code": stop_rc, "drain": False})
+                                   restore={"status": "restore_refused", "stop_exit_code": stop_rc,
+                                            "drain": False, "failed_check": expected_failures[-1]["failed_check"]})
             expected_verdict = expected_status
             expected_doc = {"stop_exit_code": stop_rc, "drain": False, "status": "refused_undrained",
                             "failures": expected_failures}

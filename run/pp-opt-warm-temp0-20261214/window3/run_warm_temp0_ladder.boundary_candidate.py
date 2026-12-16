@@ -1399,9 +1399,10 @@ def restore_after_drain() -> None:
 
 
 class RestoreRefused(RuntimeError):
-    def __init__(self, stop_exit_code: int | None):
+    def __init__(self, stop_exit_code: int | None, failed_check: str | None):
         super().__init__("restore refused: window stack did not drain")
         self.stop_exit_code = stop_exit_code
+        self.failed_check = failed_check
 
 
 def restore(*, drain: bool | None = None, stop_exit_code: int | None = None,
@@ -1412,7 +1413,7 @@ def restore(*, drain: bool | None = None, stop_exit_code: int | None = None,
             res["failures"] = failures
         (OUT / "records").mkdir(parents=True, exist_ok=True)
         (OUT / "records/restore.json").write_text(json.dumps(res, indent=1))
-        raise RestoreRefused(stop_exit_code)
+        raise RestoreRefused(stop_exit_code, failures[-1]["failed_check"] if failures else None)
     log("restore: booting production via sanctioned launcher --recover")
     cmd = (f"env -u STRATA_PROD_WORK -u STRATA_LOG_TOKENS -u STRATA_PROD_BIN"
            f" -u STRATA_PROD_CONFIG -u STRATA_DISK_BEST_TRACE"
@@ -1465,7 +1466,7 @@ def restore_with_summary(summary: dict) -> None:
     except RestoreRefused as e:
         summary["status"] = "restore_refused"
         summary["restore"] = {"status": "restore_refused", "stop_exit_code": e.stop_exit_code,
-                              "drain": False}
+                              "drain": False, "failed_check": e.failed_check}
         raise
     except BaseException as e:
         summary["status"] = "restore_error"
