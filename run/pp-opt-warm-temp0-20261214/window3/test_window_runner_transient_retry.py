@@ -69,14 +69,22 @@ def scratch(tag: str) -> Path:
     d.mkdir(parents=True)
     return d
 
+def healthy_peaks() -> dict:
+    return {"max_rss_mib": 19_000, "min_avail_mib": 42_000, "max_swap_used_mib": 0,
+            "max_vram_mib": {"card0": 15_000, "card1": 15_000},
+            "bound": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+            "error": None}
+
+
 def make_leg(name: str, valid: bool = True, status=200, err: str = "",
-             same_process: bool = True) -> dict:
+             same_process: bool = True, mem_peaks=None) -> dict:
     return {"leg": name, "valid": valid, "http_status": status,
             "http_error": err, "same_process": same_process, "mem": {},
             "token_count": 10, "completion_tokens": 10, "cached_tokens": 0,
             "prompt_tokens": 154734, "retry_markers": [],
             "completed_serve_lines": [], "token_ids_sha256": "x" * 64,
-            "payload_sha256": "x" * 64, "prompt_lines": [], "proc_before": {}}
+            "payload_sha256": "x" * 64, "prompt_lines": [], "proc_before": {},
+            "mem_peaks": healthy_peaks() if mem_peaks is None else mem_peaks}
 
 def write_capture(adir: Path) -> None:
     rec = adir / "records"
@@ -1590,6 +1598,69 @@ if SCOPE in ("B", ""):
                   and all(g["claim_trace_absent_helper_off"]
                           for g in outcome["attempts"][0]["boundary_leg_gates"].values()))
         check(f"B17_single_arm_helper_off_trace_{kind}", ok)
+
+    # B18: per-leg memory peaks from the shared ab9 sampler, fail closed.
+    mem_dir = scratch("b18_mem")
+    mem_rec = {"leg": "warmup", "same_process": True,
+               "proc_before": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+               "proc_after": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}}
+    mem_ident = {"engine": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+                 "pin_scan": dict(PIN_FULL), "started_lines": ["strata --serve --gpu 0"]}
+    (mem_dir / "records").mkdir(parents=True, exist_ok=True)
+    (mem_dir / "records/leg_warmup.engine-log.txt").write_text("strata serve: done\n")
+    mem_mod = load(RUNNERS[r], "b18_mem")
+
+    def mem_gates(peaks):
+        gates, counts = mem_mod.boundary_leg_gates(
+            mem_dir, "helper_mt_min_cpu0", [dict(mem_rec, mem_peaks=peaks)], mem_ident, {})
+        return gates["warmup"], counts["warmup_mem_peaks"]
+
+    ok_gate, ok_peaks = mem_gates(healthy_peaks())
+    check("B18_mem_peaks_numeric_on_healthy_leg",
+          ok_gate["mem_sampler_ok"] and ok_gate["mem_sampler_bound_to_engine"]
+          and ok_gate["mem_peak_rss_mib_numeric"] and ok_gate["mem_peak_min_avail_mib_numeric"]
+          and ok_gate["mem_peak_max_swap_used_mib_numeric"]
+          and ok_gate["mem_peak_max_vram_mib_present"]
+          and ok_peaks["max_rss_mib"] == 19_000 and ok_peaks["min_avail_mib"] == 42_000
+          and ok_peaks["max_swap_used_mib"] == 0
+          and ok_peaks["max_vram_mib"] == {"card0": 15_000, "card1": 15_000})
+
+    unbound_gate, _ = mem_gates(dict(healthy_peaks(), bound={"pid": BOUNDARY_PID,
+                                                             "stat_start_ticks": BOUNDARY_TICKS + 1}))
+    check("B18_mem_peaks_must_bind_the_booted_engine",
+          unbound_gate["mem_sampler_ok"] and not unbound_gate["mem_sampler_bound_to_engine"])
+
+    # A sampler that raises leaves an error; start/stop must report it, not hide it.
+    real_loader = mem_mod.load_mem_sampler
+    mem_mod.load_mem_sampler = lambda: (_ for _ in ()).throw(RuntimeError("sampler unavailable"))
+    failed_state = mem_mod.start_leg_sampler(BOUNDARY_PID, mem_ident["engine"])
+    failed_peaks = mem_mod.stop_leg_sampler(failed_state)
+    mem_mod.load_mem_sampler = real_loader
+    failed_gate, _ = mem_gates(failed_peaks)
+    check("B18_mem_sampler_failure_is_invalid_evidence",
+          failed_peaks["max_rss_mib"] is None
+          and "sampler start failed" in (failed_peaks["error"] or "")
+          and not failed_gate["mem_sampler_ok"]
+          and not failed_gate["mem_peak_rss_mib_numeric"])
+
+    class ReadFails:
+        stop_evt = types.SimpleNamespace(set=lambda: None)
+
+        def __getattr__(self, name):
+            raise RuntimeError("proc status unreadable")
+
+        def join(self, timeout=None):
+            return None
+
+        def is_alive(self):
+            return False
+
+    read_state = {"sampler": ReadFails(), "error": None,
+                  "bound": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}}
+    read_peaks = mem_mod.stop_leg_sampler(read_state)
+    read_gate, _ = mem_gates(read_peaks)
+    check("B18_mem_peak_absent_from_sampler_read_fails_closed",
+          not read_gate["mem_sampler_ok"] and not read_gate["mem_peak_rss_mib_numeric"])
 
     if SCOPE == "B":
         for d in W.glob("scratch_retry_*"):

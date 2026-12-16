@@ -612,6 +612,62 @@ def vram_snapshot() -> dict:
         return {"tool": "sysfs-mem_info_vram", "error": str(e)[-200:]}
 
 
+MEM_PEAK_KEYS = ("max_rss_mib", "min_avail_mib", "max_swap_used_mib", "max_vram_mib")
+
+
+MEM_SAMPLER_CLASS = None
+
+
+def load_mem_sampler():
+    # Operator directive 2026-11-12 (speed claims are never read apart from
+    # their memory cost) already has one implementation: the per-leg peak
+    # sampler in bench/ab-v0210/rpcprof/ab9_driver.py.  Reuse that class; do
+    # not fork it, so both lanes measure the same way.
+    global MEM_SAMPLER_CLASS
+    if MEM_SAMPLER_CLASS is None:
+        path = ROOT / "bench/ab-v0210/rpcprof/ab9_driver.py"
+        spec = importlib.util.spec_from_file_location("ab9_mem_sampler", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        MEM_SAMPLER_CLASS = module.MemSampler
+    return MEM_SAMPLER_CLASS
+
+
+def start_leg_sampler(pid: int, bound: dict) -> dict:
+    # The sampler watches the engine this runner booted and is bound the same
+    # way the engine-env read-back binds it: pid plus stat_start_ticks.
+    state = {"sampler": None, "error": None,
+             "bound": {"pid": pid, "stat_start_ticks": bound.get("stat_start_ticks")}}
+    try:
+        sampler = load_mem_sampler()(pid)
+        sampler.start()
+        state["sampler"] = sampler
+    except Exception as e:
+        state["error"] = f"sampler start failed: {e}"[:400]
+    return state
+
+
+def stop_leg_sampler(state: dict) -> dict:
+    # Peaks are evidence, never optional: a sampler that failed to start or to
+    # read leaves an error behind, and the per-leg gate then fails closed.
+    peaks = dict.fromkeys(MEM_PEAK_KEYS)
+    sampler = state.get("sampler")
+    if sampler is not None:
+        try:
+            sampler.stop_evt.set()
+            sampler.join(10)
+            peaks = {"max_rss_mib": int(sampler.max_rss_mib),
+                     "min_avail_mib": (None if sampler.min_avail_mib == 1 << 30
+                                       else int(sampler.min_avail_mib)),
+                     "max_swap_used_mib": int(sampler.max_swap_used_mib),
+                     "max_vram_mib": dict(sampler.max_vram_mib)}
+        except Exception as e:
+            state["error"] = f"sampler read failed: {e}"[:400]
+        if sampler.is_alive():
+            state["error"] = state.get("error") or "sampler thread did not stop"
+    return {**peaks, "bound": state.get("bound"), "error": state.get("error")}
+
+
 def engine_log_clean_text(log_path: Path, rng: tuple[int, int]) -> str:
     with open(log_path, "rb") as f:
         f.seek(rng[0])
@@ -920,6 +976,23 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
         except (OSError, ValueError):
             leg_text = ""
             leg_log_readable = False
+        # Per-leg memory cost, from the shared ab9 sampler.  A sampler that
+        # failed to start or to read is invalid evidence, never a silent gap.
+        peaks = r.get("mem_peaks") or {}
+        bound = peaks.get("bound") or {}
+        g["mem_sampler_ok"] = not peaks.get("error")
+        g["mem_sampler_bound_to_engine"] = bool(
+            bound.get("pid") is not None
+            and bound.get("pid") == boot_engine.get("pid")
+            and bound.get("stat_start_ticks") == boot_engine.get("stat_start_ticks"))
+        g["mem_peak_rss_mib_numeric"] = isinstance(peaks.get("max_rss_mib"), int) \
+            and peaks["max_rss_mib"] > 0
+        g["mem_peak_min_avail_mib_numeric"] = isinstance(peaks.get("min_avail_mib"), int) \
+            and peaks["min_avail_mib"] > 0
+        g["mem_peak_max_swap_used_mib_numeric"] = isinstance(peaks.get("max_swap_used_mib"), int) \
+            and peaks["max_swap_used_mib"] >= 0
+        g["mem_peak_max_vram_mib_present"] = bool(peaks.get("max_vram_mib"))
+        counts[f"{name}_mem_peaks"] = peaks
         g["leg_log_readable"] = leg_log_readable
         trace_marker_lines = [ln for ln in leg_text.splitlines() if "strata claim-trace:" in ln]
         trace_lines = [ln for ln in trace_marker_lines if "strata claim-trace: layer=" in ln]
@@ -1180,7 +1253,9 @@ def run_legs(adir: Path) -> list:
             srv_log = newest_server_log()
             srv_before = srv_log.stat().st_size if srv_log else 0
             log(f"LEG {name} start: pid={pid} tok_offset={tok_before} log_offset={log_before}")
+            sampler_state = start_leg_sampler(pid, before_proc)
             status, out, err, seconds = http_post_chat(msgs, 3600)
+            peaks = stop_leg_sampler(sampler_state)
             tok_after = token_log.stat().st_size
             log_after = log_path.stat().st_size
             srv_after = srv_log.stat().st_size if srv_log else 0
@@ -1238,7 +1313,9 @@ def run_legs(adir: Path) -> list:
                 "server_done_lines": srv_done[:5],
                 "mem": {"before": before_mem, "after": after_mem,
                         "host_before": before_host, "host_after": after_host,
-                        "vram_before": before_vram, "vram_after": after_vram},
+                        "vram_before": before_vram, "vram_after": after_vram,
+                        "peaks": peaks},
+                "mem_peaks": peaks,
                 "http_error": err[-500:],
             }
             records.append(rec)
@@ -1730,6 +1807,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                 att["pin_scan_after"] = after_pin
                 (adir / "records/pin_scan_after.json").write_text(json.dumps(after_pin, indent=1))
                 leg_gates, leg_counts = boundary_leg_gates(adir, variant, records, identity, after_pin)
+                mem_peaks = {r["leg"]: r.get("mem_peaks") for r in records}
                 att["boundary_leg_gates"] = leg_gates
                 att["boundary_leg_counts"] = leg_counts
                 bad_leg_evidence = [f"leg:{leg}:{k}" for leg, gs in leg_gates.items()
@@ -1739,6 +1817,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                     att["invalid_evidence"] = bad_leg_evidence
                     (adir / "records/evidence.json").write_text(json.dumps(
                         {"boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
+                         "mem_peaks": mem_peaks,
                          "bad": bad_leg_evidence, "limitations": EVIDENCE_LIMITATIONS}, indent=1))
                     log(f"VARIANT {variant} attempt {i}: bad leg evidence ({len(bad_leg_evidence)} gates); "
                         f"not a pass and not a completed mismatch; rerunning")
@@ -1763,6 +1842,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                 att["capture_evidence_gates"] = cap_gates
                 bad_evidence += [f"capture:{k}" for k, ok in cap_gates.items() if not ok]
                 leg_gates, leg_counts = boundary_leg_gates(adir, variant, records, identity, after_pin, **env_evidence)
+                mem_peaks = {r["leg"]: r.get("mem_peaks") for r in records}
                 att["boundary_leg_gates"] = leg_gates
                 att["boundary_leg_counts"] = leg_counts
                 bad_evidence += [f"leg:{leg}:{k}" for leg, gs in leg_gates.items()
@@ -1775,6 +1855,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                         {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
                          "capture_gates": cap_gates, "capture_counts": cap_counts,
                          "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
+                         "mem_peaks": mem_peaks,
                          "bad": bad_evidence, "limitations": EVIDENCE_LIMITATIONS, **env_evidence}, indent=1))
                     log(f"VARIANT {variant} attempt {i}: bad capture/evidence ({len(bad_evidence)} gates); "
                         f"not a pass and not a completed mismatch; rerunning")
@@ -1788,6 +1869,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                     {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
                      "capture_gates": cap_gates, "capture_counts": cap_counts,
                      "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
+                     "mem_peaks": mem_peaks,
                      "bad": [],
                      "limitations": EVIDENCE_LIMITATIONS, **env_evidence}, indent=1))
                 if STEP2_SEQUENCE:
