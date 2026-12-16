@@ -105,6 +105,13 @@ def fx_zero_collision():
     write_bin(d, [(4, 1, R_OK)] * 3)
     write_first(d, R_OK)
 
+def fx_first_differ():
+    d = mk("fx_first_differ")
+    std_legs(d, claims_kwargs=lambda n: {})
+    write_bin(d, [(4, 1, R_OK)] * 3)
+    write_first(d, R_OK)
+    (d / "records/first-logits.2").write_bytes(struct.pack("<%df" % len(R_OK), 1.0, 0.5, 0.25, 0.0))
+
 def fx_claimdiff():
     d = mk("fx_claimdiff")
     std_legs(d, claims_kwargs=lambda n: dict(layer1_bad=(n == "warm_repeat_2")))
@@ -155,9 +162,10 @@ def fx_cut():
 EXPECT = {
     "fx_identical": ("identical", 0),
     "fx_ambiguous": ("ambiguous", 0),
-    "fx_collision_g": ("mismatch", 0),
+    "fx_collision_g": ("ambiguous", 0),
     "fx_claimdiff": ("identical", 0),
-    "fx_zero_collision": ("mismatch", 0),
+    "fx_zero_collision": ("ambiguous", 0),
+    "fx_first_differ": ("mismatch", 0),
     "fx_missing": ("invalid", 3),
     "fx_badbin": ("invalid", 2),
     "fx_record2": ("invalid", 2),
@@ -165,7 +173,7 @@ EXPECT = {
     "fx_cut": ("invalid", 2),
 }
 
-for f in (fx_identical, fx_ambiguous, fx_collision_g, fx_zero_collision, fx_claimdiff, fx_missing,
+for f in (fx_identical, fx_ambiguous, fx_collision_g, fx_zero_collision, fx_first_differ, fx_claimdiff, fx_missing,
           fx_badbin, fx_record2, fx_misaligned, fx_cut):
     f()
 print("fixtures:", sorted(p.name for p in FX.iterdir()))

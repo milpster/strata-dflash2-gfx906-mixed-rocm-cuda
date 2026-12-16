@@ -328,9 +328,9 @@ def analyze_arm(d: Path) -> dict:
                              selected_row=row)
     if row == 6:
         cls = "identical"
-    elif row in (1, 2, 3, 5):
+    elif row in (1, 2, 3):
         cls = "mismatch"
-    elif row == 4:
+    elif row in (4, 5):
         cls = "ambiguous"
     else:
         report["class"] = "invalid"

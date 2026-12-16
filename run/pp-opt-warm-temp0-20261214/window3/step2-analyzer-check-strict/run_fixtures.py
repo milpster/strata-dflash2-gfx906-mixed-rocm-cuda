@@ -9,9 +9,10 @@ FX = ROOT / "fixtures"
 EXPECT = {
     "fx_identical": ("identical", 0),
     "fx_ambiguous": ("ambiguous", 0),
-    "fx_collision_g": ("mismatch", 0),
+    "fx_collision_g": ("ambiguous", 0),
     "fx_claimdiff": ("identical", 0),
-    "fx_zero_collision": ("mismatch", 0),
+    "fx_zero_collision": ("ambiguous", 0),
+    "fx_first_differ": ("mismatch", 0),
     "fx_missing": ("invalid", 3),
     "fx_badbin": ("invalid", 2),
     "fx_record2": ("invalid", 2),
