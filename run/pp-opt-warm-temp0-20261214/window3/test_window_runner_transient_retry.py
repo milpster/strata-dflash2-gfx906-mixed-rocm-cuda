@@ -797,7 +797,8 @@ if SCOPE in ("B", ""):
     check("B14_restore_records_drain_only_when_supplied",
           "drain" not in manual_restore and checked_restore["drain"] is True and len(restore_calls) == 2)
 
-    def restore_gate_case(sequence, stop_rc, port_returns, fault=None, port_rc=0, port_stderr=""):
+    def restore_gate_case(sequence, stop_rc, port_returns, fault=None, port_rc=0, port_stderr="",
+                          timed=False, stop_error=None):
         m, _ = b14_module(stub_restore=False, stub_drain_io=False)
         m.ROOT = m.OUT
         m.wait_health = lambda timeout: (False, "offline stub")
@@ -814,12 +815,29 @@ if SCOPE in ("B", ""):
         messages = []
         m.log = messages.append
         port_samples = 0
+        restore_kwargs = []
+        real_restore = m.restore
+
+        def observe_restore(**kwargs):
+            restore_kwargs.append(kwargs)
+            return real_restore(**kwargs)
+
+        m.restore = observe_restore
+
+        class StopTimeout(m.subprocess.TimeoutExpired):
+            stdout = b"partial output"
+            stderr = b"partial error"
+
+        stop_exception = {"oserror": OSError("stop not runnable"),
+                          "timeout": StopTimeout("stop timed out")}.get(stop_error)
 
         def fake_run(cmd, **kwargs):
             nonlocal port_samples
             if cmd == ["bash", "-c", str(m.STOP_ALL)]:
                 events.append("stop")
                 port_samples = 0
+                if stop_exception is not None:
+                    raise stop_exception
                 return types.SimpleNamespace(returncode=stop_rc, stdout="x" * 2000 + "stop tail",
                                              stderr="stop diagnostic")
             if cmd == ["ss", "-H", "-ltn", "sport = :8009"]:
@@ -849,8 +867,11 @@ if SCOPE in ("B", ""):
 
         m.drain_ok = fake_drain
         saved_argv = sys.argv
-        sys.argv = [str(RUNNERS[r]), "--untimed-boundary-capture", "--out", str(m.OUT),
+        m.BOUNDARY_CAPTURE = not timed
+        sys.argv = [str(RUNNERS[r]), "--out", str(m.OUT),
                     "--variants", "helper_mt_min_cpu0", "run"]
+        if not timed:
+            sys.argv.insert(1, "--untimed-boundary-capture")
         if sequence:
             sys.argv.insert(1, "--step2-sequence")
         error = None
@@ -872,22 +893,29 @@ if SCOPE in ("B", ""):
             return (str(error) == expected_error and verdict["status"] == label
                     and (not sequence or b14_status(m.OUT) == verdict))
         doc = json.loads((m.OUT / "records/restore.json").read_text())
-        if stop_rc:
+        if timed:
+            return (error is None and events == ["launch"] and restore_kwargs == [{}]
+                    and "drain" not in doc and "stop_exit_code" not in doc)
+        if stop_rc or stop_exception:
             expected = ["stop", 30, "stop"]
         elif port_returns or port_rc:
             failed = ["stop", "stack", "port", 1, "stack", "port"]
             expected = failed + [30] + failed
         else:
             expected = ["stop"] + ["stack", "port", 1] * 5 + ["stack", "port", "launch"]
-        refused = bool(stop_rc or port_returns or port_rc)
+        refused = bool(stop_rc or stop_exception or port_returns or port_rc)
         expected_failures = []
         if refused:
             for attempt in range(2):
                 failure = {"attempt": attempt, "stop_exit_code": stop_rc,
-                           "failed_check": "stop_all" if stop_rc else "port",
+                           "failed_check": "stop_all" if stop_rc or stop_exception else "port",
                            "stop_all": {"stdout_tail": "x" * 1991 + "stop tail",
                                         "stderr_tail": "stop diagnostic"}}
-                if not stop_rc:
+                if stop_exception:
+                    failure["stop_all"] = {"error": f"{type(stop_exception).__name__}: {stop_exception}"}
+                    if stop_error == "timeout":
+                        failure["stop_all"].update(stdout_tail="partial output", stderr_tail="partial error")
+                elif not stop_rc:
                     failure.update(sample=1, ss={"exit_code": port_rc, "stderr_tail": port_stderr,
                                                  "stdout_tail": "LISTEN" if port_returns else ""})
                 expected_failures.append(failure)
@@ -913,6 +941,11 @@ if SCOPE in ("B", ""):
     check("B14_port_check_stderr_is_recorded_but_only_rc_and_stdout_decide",
           restore_gate_case(False, 0, False, port_stderr="advisory")
           and restore_gate_case(False, 0, False, port_rc=1, port_stderr="command failed"))
+    check("B14_timed_ladder_calls_plain_restore_without_drain",
+          restore_gate_case(False, 0, False, timed=True))
+    check("B14_unrunnable_stop_records_null_exit_and_refuses_before_launcher",
+          all(restore_gate_case(False, None, False, stop_error=error)
+              for error in ("oserror", "timeout")))
 
     m14f, res14f = b14_module()
     m14f.OUT = scratch("b14_persist_chain")
