@@ -1194,10 +1194,9 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
             and peaks["max_rss_mib"] > 0
         g["mem_peak_min_avail_mib_numeric"] = isinstance(peaks.get("min_avail_mib"), int) \
             and peaks["min_avail_mib"] > 0
+        # SwapTotal minus SwapFree is machine-wide, not attributed to the engine.
         g["mem_peak_max_swap_used_mib_numeric"] = isinstance(peaks.get("max_swap_used_mib"), int) \
             and peaks["max_swap_used_mib"] >= 0
-        # SwapTotal minus SwapFree is machine-wide, not attributed to the engine.
-        g["mem_peak_max_swap_zero"] = peaks.get("max_swap_used_mib") == 0
         vram = peaks.get("max_vram_mib")
         g["mem_peak_max_vram_mib_present"] = bool(vram) and set(vram) == expected_cards
         counts[f"{name}_mem_peaks"] = peaks

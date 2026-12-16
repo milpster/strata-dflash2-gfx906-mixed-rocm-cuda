@@ -1755,10 +1755,18 @@ if SCOPE in ("B", ""):
         return gates["warmup"], counts["warmup_mem_peaks"]
 
     ok_gate, ok_peaks = mem_gates(healthy_peaks())
+    # The swap magnitude gate mem_peak_max_swap_zero was removed by operator
+    # ruling on 2026-12-16 (operator_waivers_and_test_regime_deviations.txt
+    # entry 3) because SwapTotal minus SwapFree is machine-wide, not
+    # attributable to the engine. Asserting its absence turns the removal into
+    # a tested invariant, so a swap magnitude gate re-added without a ruling
+    # fails this check. The numeric presence gate for swap stays: the peak is
+    # still recorded, it is just no longer judged by magnitude.
     check("B18_mem_peaks_numeric_on_healthy_leg",
           ok_gate["mem_sampler_ok"] and ok_gate["mem_sampler_bound_to_engine"]
           and ok_gate["mem_peak_rss_mib_numeric"] and ok_gate["mem_peak_min_avail_mib_numeric"]
-          and ok_gate["mem_peak_max_swap_used_mib_numeric"] and ok_gate["mem_peak_max_swap_zero"]
+          and ok_gate["mem_peak_max_swap_used_mib_numeric"]
+          and "mem_peak_max_swap_zero" not in ok_gate
           and ok_gate["mem_peak_max_vram_mib_present"]
           and ok_peaks["max_rss_mib"] == 19_000 and ok_peaks["min_avail_mib"] == 42_000
           and ok_peaks["max_swap_used_mib"] == 0
@@ -1796,14 +1804,30 @@ if SCOPE in ("B", ""):
     check("B18_boot_vram_inventory_excludes_failed_nvidia_query",
           vram_probe.expected_vram_cards(drm) == EXPECTED_VRAM_CARDS - {"nvidia0"})
 
+    # A nonzero machine-wide swap peak is recorded but no longer voids a leg.
+    # The gate mem_peak_max_swap_zero was removed by operator ruling on
+    # 2026-12-16 (operator_waivers_and_test_regime_deviations.txt entry 3): the
+    # quantity is machine-wide and cannot be attributed to the engine, and it
+    # had voided a leg that produced bit-identical output. This leg keeps a
+    # 1 MiB swap peak to prove the peak still reaches the record and the leg
+    # still completes, and that the gate key is absent from its gate dict.
     swap_legs = [make_leg(name, mem_peaks=dict(healthy_peaks(), max_swap_used_mib=1 if name == "warm_repeat_2" else 0))
                  for name in env_mod.LEG_NAMES]
     _, swap_summary, _, _, _ = offline_single_arm("nonzero_swap_peak", [], legs=swap_legs)
     swap_outcome = vout(swap_summary)
-    check("B18_nonzero_machine_swap_peak_is_invalid_evidence",
-          swap_outcome["status"] == "lost" and len(swap_outcome["attempts"]) == 2
-          and all(a["invalid_evidence"] == ["leg:warm_repeat_2:mem_peak_max_swap_zero"]
-                  for a in swap_outcome["attempts"]))
+    swap_attempts = swap_outcome.get("attempts") or []
+    swap_attempt = swap_attempts[0] if swap_attempts else {}
+    swap_gate = (swap_attempt.get("boundary_leg_gates") or {}).get("warm_repeat_2") or {}
+    swap_counts = (swap_attempt.get("boundary_leg_counts") or {}).get("warm_repeat_2_mem_peaks") or {}
+    check("B18_nonzero_machine_swap_peak_is_recorded_not_gated",
+          swap_outcome["status"] == "diagnostic_complete"
+          and len(swap_attempts) == 1
+          and bool(swap_gate)
+          and not any(e.endswith(":mem_peak_max_swap_zero")
+                      for e in swap_attempt.get("invalid_evidence", []))
+          and "mem_peak_max_swap_zero" not in swap_gate
+          and swap_gate.get("mem_peak_max_swap_used_mib_numeric") is True
+          and swap_counts.get("max_swap_used_mib") == 1)
 
     unbound_gate, _ = mem_gates(dict(healthy_peaks(), bound={"pid": BOUNDARY_PID,
                                                              "stat_start_ticks": BOUNDARY_TICKS + 1}))
