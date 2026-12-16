@@ -977,7 +977,11 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
             counts[f"{name}_claim_trace_missing_layers"] = missing
             counts[f"{name}_claim_trace_unexpected_layers"] = unexpected
             counts[f"{name}_claim_trace_malformed_lines"] = malformed
+            # An unknown range fails closed under both flags. Without the
+            # known gate an unreadable split would empty the expected set and a
+            # leg with no trace line at all would count as complete.
             g["step2_trace_layers_complete"] = bool(leg_log_readable
+                                                    and claim_range["known"]
                                                     and not missing
                                                     and not unexpected
                                                     and not malformed

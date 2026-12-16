@@ -618,6 +618,27 @@ if SCOPE in ("B", ""):
     check("B13_split_unknown_range_fails_coverage_gate",
           not g_split_unknown["warmup"]["step2_claim_range_known"]
           and g_split_unknown["warmup"]["step2_trace_layers_complete"] is False)
+    # An unknown range must not pass on an empty leg log either: with no
+    # expected layers the missing list is empty, so only the range gate stops it.
+    g_unknown_empty, _ = cov_gates({"warmup": []}, dict(split_ident, started_lines=[]))
+    check("B13_split_unknown_range_fails_even_with_empty_leg_log",
+          not g_unknown_empty["warmup"]["step2_claim_range_known"]
+          and g_unknown_empty["warmup"]["step2_trace_layers_complete"] is False)
+    mod.STEP2_TRACE_COVERAGE = False
+    mod.SINGLE_ARM_TRACE_COVERAGE = True
+    g_single_known, c_single_known = cov_gates({"warmup": leg_lines}, split_ident)
+    g_single_unknown, _ = cov_gates({"warmup": leg_lines}, dict(split_ident, started_lines=[]))
+    g_single_unknown_empty, _ = cov_gates({"warmup": []}, dict(split_ident, started_lines=[]))
+    check("B13_split_single_arm_flag_unknown_range_fails_closed",
+          g_single_known["warmup"]["step2_claim_range_known"]
+          and (g_single_known["warmup"]["step2_claim_range_known"],
+               c_single_known["warmup_claim_trace_expected_layers"]) == (True, list(range(30)))
+          and g_single_known["warmup"]["step2_trace_layers_complete"] is True
+          and not g_single_unknown["warmup"]["step2_claim_range_known"]
+          and g_single_unknown["warmup"]["step2_trace_layers_complete"] is False
+          and g_single_unknown_empty["warmup"]["step2_trace_layers_complete"] is False)
+    mod.SINGLE_ARM_TRACE_COVERAGE = False
+    mod.STEP2_TRACE_COVERAGE = True
     g_split_unreadable, _ = cov_gates({"warmup": None}, split_ident)
     check("B13_split_unreadable_leg_log_fails_coverage_gate",
           g_split_unreadable["warmup"]["leg_log_readable"] is False
@@ -679,6 +700,23 @@ if SCOPE in ("B", ""):
     check("B13_split_boot_refuses_started_arg_disagreement",
           boot_error == "step-2 claim range unknown: split 30 disagrees with started --layer-split ['31']"
           and not boot_identity["step2_claim_range"]["known"])
+
+    # Sequence flag: an unreadable carrier set must refuse at boot, never reach
+    # the legs.  The failure comes from boot()'s range check (identity is
+    # written first, the refusal is raised afterwards).
+    boot_mod.subprocess.run = lambda *args, **kwargs: types.SimpleNamespace(
+        stdout=f"[strata] engine started: {started}\n")
+    boot_mod.pin_scan = lambda path: {**mod.pin_scan(path), **PIN_FULL,
+                                      "split_dense_lines": [dense.replace("0-29", "bad")]}
+    boot_error_unknown = None
+    try:
+        boot_mod.boot(cov_dir, "helper_mt_min_cpu0")
+    except boot_mod.BootFailed as e:
+        boot_error_unknown = str(e)
+    boot_identity_unknown = json.loads((cov_dir / "records/boot_identity.json").read_text())
+    check("B13_split_boot_refuses_unknown_range_under_sequence_flag",
+          boot_error_unknown == "step-2 claim range unknown: 0 CUDA0 dense-weights lines, expected exactly 1"
+          and not boot_identity_unknown["step2_claim_range"]["known"])
     mod.STEP2_TRACE_COVERAGE = False
 
     # B14: opt-in step-2 sequence driver, driven by an injected adjudicator
