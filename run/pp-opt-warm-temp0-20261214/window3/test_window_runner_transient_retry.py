@@ -542,17 +542,31 @@ if SCOPE in ("B", ""):
     check("B13_coverage_helper_off_never_gets_coverage_gate",
           "step2_trace_layers_complete" not in g_ho_cov["warmup"])
 
-    # Attempt 1 (sequence _2/helper_mt_min_cpu0_retry): verbatim split lines
-    # and one candidate from its first trace, replayed in the observed order.
+    # Boot excerpt copied byte for byte from the saved real boot log
+    # (sequence_20261215_2/helper_mt_min_cpu0_retry/logs/engine.log lines
+    # 11, 19, 24, 26, 29, 54, 55, null bytes stripped). Two CUDA0 lines carry
+    # the first-stage range, so a reader that demands one primary line fails.
     across = "strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)"
     dense = "strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only"
     secondary = "strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only"
+    holds_short = "strata generate: layer split: CUDA1 holds its weights; 13.98 GiB free (its session follows the split search)"
+    holds_session = "strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 11.65 GiB free"
+    runs_secondary = ("strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5102 slots "
+                      "(10.14 GiB), 5102 of its 9216 profiled pairs; slot 0 verified")
+    runs_primary = "strata generate: layer split: CUDA0 runs layers 0-29"
+    boot_excerpt = [across, dense, secondary, holds_short, holds_session,
+                    runs_secondary, runs_primary]
     started = "strata --serve --gpu 0,1 --layer-split 30"
     engine_log = cov_dir / "logs/engine.log"
     engine_log.parent.mkdir()
-    engine_log.write_text(f"{across}\n{dense}\n{secondary}\n")
+    engine_log.write_text("".join(ln + "\n" for ln in boot_excerpt))
     split_pin = {**mod.pin_scan(engine_log), **PIN_FULL}
     split_ident = dict(cov_ident, pin_scan=split_pin, started_lines=[started])
+
+    excerpt_range = mod.step2_claim_range(split_pin, [started])
+    check("B13_split_real_boot_excerpt_resolves_first_stage_range",
+          excerpt_range["known"] and (excerpt_range["lo"], excerpt_range["hi"]) == (0, 29)
+          and dense in excerpt_range["source"] and across in excerpt_range["source"])
 
     def split_trace(layer):
         return (f"strata claim-trace: layer={layer} tok=16384 pairs=163840 rows=253 sel=199 "
@@ -599,6 +613,25 @@ if SCOPE in ("B", ""):
               for lines in ([secondary], [dense.replace("0-29", "bad"), secondary],
                             [dense.replace("0-29", "0-28"), secondary]))
           and not mod.step2_claim_range(split_pin, ["strata --serve"])["known"])
+
+    def excerpt_range(*, dense_lines=None, across_lines=None, started_line=started):
+        return mod.step2_claim_range(
+            dict(split_pin,
+                 split_dense_lines=boot_excerpt[1:] if dense_lines is None else dense_lines,
+                 split_across_lines=[across] if across_lines is None else across_lines),
+            [started_line])
+
+    ok_range = excerpt_range()
+    check("B13_split_real_excerpt_range_carriers_must_agree",
+          ok_range["known"]
+          and ok_range["source"] == [across, dense]
+          and not excerpt_range(dense_lines=[dense, dense] + boot_excerpt[2:])["known"]
+          and not excerpt_range(dense_lines=boot_excerpt[1:] + [runs_primary])["known"]
+          and not excerpt_range(dense_lines=[dense, secondary.replace("30-47", "30-46")]
+                                + boot_excerpt[3:])["known"]
+          and not excerpt_range(across_lines=[across, across])["known"]
+          and not excerpt_range(across_lines=[])["known"]
+          and not excerpt_range(started_line="strata --serve --gpu 0,1 --layer-split 31")["known"])
 
     boot_mod = load(RUNNERS[r], "b13_split_boot")
     boot_mod.STEP2_SEQUENCE = True
