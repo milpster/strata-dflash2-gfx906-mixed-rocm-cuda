@@ -98,7 +98,9 @@ def install(mod: types.ModuleType, sc: dict, out: Path, counters: dict) -> None:
     mod.http_post_chat = lambda *a, **k: (counters.__setitem__("http", counters["http"] + 1)
                                           or (200, {}, "", 0.0))
     mod.engine_pid = lambda *a, **k: None
-    mod.restore = lambda: counters.__setitem__("restore", counters["restore"] + 1)
+    mod.restore = lambda **kw: counters.__setitem__("restore", counters["restore"] + 1)
+    if hasattr(mod, "restore_port_free"):
+        mod.restore_port_free = lambda: True
     mod.pin_scan = lambda p: dict(sc.get("pin_scan", {}))
     mod.pin_evidence_gates = lambda b, a: {"stub": True}
     mod.stop_stack = lambda: (counters.__setitem__("stop", counters["stop"] + 1)
@@ -632,7 +634,7 @@ if SCOPE in ("B", ""):
     # B14: opt-in step-2 sequence driver, driven by an injected adjudicator
     # (no analyzer API assumed).  run_variant and restore are stubs; the
     # in-process CLI/lifecycle tripwires from load() still forbid real ops.
-    def b14_module(stub_restore=True):
+    def b14_module(stub_restore=True, stub_drain_io=True):
         m = load(RUNNERS[r], "b14_seq")
         m.OUT = scratch("b14_seq")
         m.BOUNDARY_CAPTURE = True
@@ -641,6 +643,9 @@ if SCOPE in ("B", ""):
         m.BOUNDARY_VARIANT = "helper_mt_min_cpu0"
         restores = []
         m.drain_ok = lambda: True
+        if stub_drain_io:
+            m.restore_port_free = lambda: True
+            m.stop_stack = lambda: 0
         if stub_restore:
             m.restore = lambda **kwargs: restores.append(kwargs)
         return m, restores
@@ -753,16 +758,17 @@ if SCOPE in ("B", ""):
     for already_drained in (True, False):
         m14drain, restores = b14_module()
         drain_calls = []
-        m14drain.drain_ok = lambda: drain_calls.append("check") or already_drained
-        m14drain.ensure_drained = lambda: drain_calls.append("ensure") or True
+        m14drain.stop_stack = lambda: drain_calls.append("stop") or 0
+        m14drain.drain_ok = lambda: drain_calls.append("check") or (
+            already_drained or drain_calls.count("stop") == 2)
         b14_run(m14drain, chain, lambda oc: "identical")
         check(f"B14_sequence_restore_drain_already_{already_drained}",
-              drain_calls == (["check"] if already_drained else ["check", "ensure"])
-              and restores == [{"drain": True}])
+              drain_calls == (([] if already_drained else ["stop", "check"])
+                              + ["stop"] + ["check"] * 6)
+              and restores == [{"drain": True, "stop_exit_code": 0}])
 
     m14fail, _ = b14_module(stub_restore=False)
     m14fail.drain_ok = lambda: False
-    m14fail.ensure_drained = lambda: False
     drain_error = ""
     try:
         b14_run(m14fail, chain, lambda oc: "identical")
@@ -770,8 +776,9 @@ if SCOPE in ("B", ""):
         drain_error = str(e)
     restore_path = m14fail.OUT / "records/restore.json"
     check("B14_failed_drain_records_refusal_without_launch",
-          drain_error == "restore refused: Step 2 stack did not drain"
-          and json.loads(restore_path.read_text()) == {"drain": False, "status": "refused_undrained"})
+          drain_error == "restore refused: window stack did not drain"
+          and json.loads(restore_path.read_text()) == {
+              "stop_exit_code": 0, "drain": False, "status": "refused_undrained"})
 
     m14restore, _ = b14_module(stub_restore=False)
     m14restore.ROOT = m14restore.OUT
@@ -787,6 +794,63 @@ if SCOPE in ("B", ""):
     checked_restore = json.loads(restore_path.read_text())
     check("B14_restore_records_drain_only_when_supplied",
           "drain" not in manual_restore and checked_restore["drain"] is True and len(restore_calls) == 2)
+
+    def restore_gate_case(sequence, stop_rc, port_returns):
+        m, _ = b14_module(stub_restore=False, stub_drain_io=False)
+        m.ROOT = m.OUT
+        m.wait_health = lambda timeout: (False, "offline stub")
+        m.engine_pid = lambda *args: None
+        m.run_variant = lambda variant, *args: dict(chain[variant], variant=variant)
+        events = []
+        port_samples = 0
+
+        def fake_run(cmd, **kwargs):
+            nonlocal port_samples
+            if cmd == ["bash", "-c", str(m.STOP_ALL)]:
+                events.append("stop")
+                port_samples = 0
+                return types.SimpleNamespace(returncode=stop_rc)
+            if cmd == ["ss", "-H", "-ltn", "sport = :8009"]:
+                events.append("port")
+                port_samples += 1
+                return types.SimpleNamespace(
+                    returncode=0, stderr="", stdout="LISTEN" if port_returns and port_samples == 2 else "")
+            if cmd[:2] == ["bash", "-c"] and f"{m.LAUNCHER} --recover" in cmd[2]:
+                events.append("launch")
+                return types.SimpleNamespace(returncode=0)
+            raise AssertionError(f"unexpected restore command: {cmd}")
+
+        m.subprocess.DEVNULL = None
+        m.subprocess.run = fake_run
+        m.time.sleep = lambda seconds: events.append(seconds)
+        m.drain_ok = lambda: events.append("stack") or True
+        args = Namespace(drafting="on", lost_reruns=1, variants="helper_mt_min_cpu0")
+        error = None
+        try:
+            if sequence:
+                m.run_step2_sequence(args, lambda oc: "identical")
+            else:
+                m.run_ladder(args)
+        except RuntimeError as e:
+            error = str(e)
+        doc = json.loads((m.OUT / "records/restore.json").read_text())
+        if stop_rc:
+            expected = ["stop", 30, "stop"]
+        elif port_returns:
+            failed = ["stop", "stack", "port", 1, "stack", "port"]
+            expected = failed + [30] + failed
+        else:
+            expected = ["stop"] + ["stack", "port", 1] * 5 + ["stack", "port", "launch"]
+        refused = bool(stop_rc or port_returns)
+        return (events == expected and doc["stop_exit_code"] == stop_rc
+                and doc["drain"] is not refused
+                and (doc.get("status") == "refused_undrained") is refused
+                and error == ("restore refused: window stack did not drain" if refused else None))
+
+    check("B14_both_untimed_restore_sites_require_successful_stop_and_quiet_port",
+          all(restore_gate_case(sequence, stop_rc, port_returns)
+              for sequence in (True, False)
+              for stop_rc, port_returns in ((0, False), (23, False), (0, True))))
 
     m14f, res14f = b14_module()
     m14f.OUT = scratch("b14_persist_chain")
@@ -1008,13 +1072,7 @@ if SCOPE in ("B", ""):
           and v15e["attempts"][-1].get("step2_class") == "mismatch"
           and c15e["boot"] == 1 and c15e["restore"] == 1)
 
-    m15f = load(RUNNERS[r], "b15f_seq")
-    m15f.OUT = scratch("b15f_seq")
-    m15f.BOUNDARY_CAPTURE = True
-    m15f.DRAFTING = "on"
-    restores15f = []
-    m15f.drain_ok = lambda: True
-    m15f.restore = lambda **kwargs: restores15f.append(kwargs)
+    m15f, restores15f = b14_module()
     chain15f = {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d0", "step2_class": "mismatch"},
                 "prefill_helper_off_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d1", "step2_class": "mismatch"},
                 "ple_per_token_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d2", "step2_class": "identical"}}
@@ -1025,13 +1083,7 @@ if SCOPE in ("B", ""):
           and [a["class"] for a in s15f["arms"]] == ["mismatch", "mismatch", "identical"]
           and len(restores15f) == 1)
 
-    m15g = load(RUNNERS[r], "b15g_seq")
-    m15g.OUT = scratch("b15g_seq")
-    m15g.BOUNDARY_CAPTURE = True
-    m15g.DRAFTING = "on"
-    restores15g = []
-    m15g.drain_ok = lambda: True
-    m15g.restore = lambda **kwargs: restores15g.append(kwargs)
+    m15g, restores15g = b14_module()
     m15g.run_variant = lambda variant, lr, d: {
         "status": "diagnostic_complete", "dir": "d0", "step2_class": "ambiguous"}
     s15g = m15g.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), m15g.step2_adjudicate)
@@ -1039,17 +1091,7 @@ if SCOPE in ("B", ""):
           s15g["status"] == "stopped_ambiguous"
           and s15g["arms"][0]["class"] == "ambiguous" and len(restores15g) == 1)
 
-    def b15_seq_module(tag):
-        m15x = load(RUNNERS[r], tag)
-        m15x.OUT = scratch(tag)
-        m15x.BOUNDARY_CAPTURE = True
-        m15x.DRAFTING = "on"
-        m15x.restores = []
-        m15x.drain_ok = lambda: True
-        m15x.restore = lambda **kwargs: m15x.restores.append(kwargs)
-        return m15x
-
-    m15h = b15_seq_module("b15h_seq")
+    m15h, restores15h = b14_module()
     def boom_adjudicate(oc):
         raise RuntimeError("adjudicator exploded")
     m15h.run_variant = lambda variant, lr, d: {
@@ -1067,9 +1109,9 @@ if SCOPE in ("B", ""):
           and st15h["arms"][0]["variant"] == "helper_mt_min_cpu0"
           and st15h["arms"][0]["class"] == "unknown"
           and "adjudicator exploded" in st15h["arms"][0]["adjudication_error"]
-          and len(m15h.restores) == 1)
+          and len(restores15h) == 1)
 
-    m15i = b15_seq_module("b15i_seq")
+    m15i, restores15i = b14_module()
     def stop_adjudicate(oc):
         raise m15i.StopRequested("stop during adjudication")
     m15i.run_variant = lambda variant, lr, d: {
@@ -1085,7 +1127,7 @@ if SCOPE in ("B", ""):
           and st15i["status"] == "stopped_adjudication_error"
           and len(st15i["arms"]) == 1
           and "stop during adjudication" in st15i["arms"][0]["adjudication_error"]
-          and len(m15i.restores) == 1)
+          and len(restores15i) == 1)
 
     d15h = fresh_cli_dir("b15_cli_nocapture")
     r15h = cli(["--step2-sequence", "--out", str(d15h), "--drafting", "on", "prepare"])

@@ -1328,12 +1328,50 @@ def cleanup_sess(adir: Path) -> None:
         log(f".sess cleanup in {adir.name}: {len(gone)} removed")
 
 
-def restore(*, drain: bool | None = None) -> None:
+def restore_port_free() -> bool:
+    try:
+        r = subprocess.run(["ss", "-H", "-ltn", "sport = :8009"],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log(f"restore: cannot verify port 8009: {e}")
+        return False
+    return r.returncode == 0 and not r.stdout.strip() and not r.stderr.strip()
+
+
+def restore_drain_ok() -> bool:
+    # The stop script's quiet check cannot see every port holder or supervisor.
+    for sample in range(6):
+        if not (drain_ok() and restore_port_free()):
+            return False
+        if sample < 5:
+            time.sleep(1)
+    return True
+
+
+def restore_after_drain() -> None:
+    # Keep the bounded second stop used by Step 2 when the first drain fails.
+    for attempt in range(2):
+        if attempt:
+            time.sleep(30)
+        try:
+            stop_exit_code = stop_stack()
+        except OSError as e:
+            log(f"restore: could not run stop-all: {e}")
+            stop_exit_code = None
+        drained = stop_exit_code == 0 and restore_drain_ok()
+        log(f"restore: stop_exit_code={stop_exit_code} drain={drained}")
+        if drained:
+            break
+    restore(drain=drained, stop_exit_code=stop_exit_code)
+
+
+def restore(*, drain: bool | None = None, stop_exit_code: int | None = None) -> None:
     if drain is False:
         (OUT / "records").mkdir(parents=True, exist_ok=True)
         (OUT / "records/restore.json").write_text(json.dumps(
-            {"drain": False, "status": "refused_undrained"}, indent=1))
-        raise RuntimeError("restore refused: Step 2 stack did not drain")
+            {"stop_exit_code": stop_exit_code, "drain": False,
+             "status": "refused_undrained"}, indent=1))
+        raise RuntimeError("restore refused: window stack did not drain")
     log("restore: booting production via sanctioned launcher --recover")
     cmd = (f"env -u STRATA_PROD_WORK -u STRATA_LOG_TOKENS -u STRATA_PROD_BIN"
            f" -u STRATA_PROD_CONFIG -u STRATA_DISK_BEST_TRACE"
@@ -1372,6 +1410,8 @@ def restore(*, drain: bool | None = None) -> None:
            "helper_sockets": socks}
     if drain is not None:
         res["drain"] = drain
+    if stop_exit_code is not None:
+        res["stop_exit_code"] = stop_exit_code
     (OUT / "records").mkdir(parents=True, exist_ok=True)
     (OUT / "records/restore.json").write_text(json.dumps(res, indent=1))
     log(f"restore: engine_sha_ok={res['engine_sha_ok']} socks={socks} "
@@ -1809,7 +1849,7 @@ def run_step2_sequence(args, adjudicate) -> dict:
         persist()
         return summary
     finally:
-        restore(drain=drain_ok() or ensure_drained())
+        restore_after_drain()
 
 
 def run_ladder(args) -> None:
@@ -1837,7 +1877,10 @@ def run_ladder(args) -> None:
             if out.get("status") == "pass":
                 break
     finally:
-        restore()
+        if BOUNDARY_CAPTURE:
+            restore_after_drain()
+        else:
+            restore()
     if stopped:
         summary["status"] = "stopped"
         (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
