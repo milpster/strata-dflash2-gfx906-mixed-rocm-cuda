@@ -114,12 +114,22 @@ STEP2_CLASS_BY_ROW = {1: "mismatch", 2: "mismatch", 3: "mismatch",
 STEP2_SEQUENCE = False
 
 
+PACK_TABLE = PACK_DIR / "native_experts.txt"
+# Recorded sha of the pack's expert table, as step2_analyzer_handoff.txt
+# lines 103-104 record it.  The table decides which layers count as expected,
+# so a different file must fail closed rather than silently reshape the gate.
+PACK_TABLE_SHA256 = "313b7a0e4adfdc49d5a3272a9a2c7bf3ac7aa7fa0fa7d055f3bd9b7fb2c5ee97"
+
+
 def step2_expected_trace_layers() -> tuple:
-    # Native MoE layer ids from the pack's expert table (provenance: the
-    # file's own sha is recorded in the window reports, header line included
-    # in evidence receipts by the caller of this list).
+    # Native MoE layer ids from the pack's expert table, pinned by sha.  The
+    # pinned reader records the same anchor; a mismatch is a data problem and
+    # a ValueError so the caller's existing fail-closed handling applies.
+    actual = sha256_file(PACK_TABLE)
+    if actual != PACK_TABLE_SHA256:
+        raise ValueError(f"native expert table sha {actual} != pinned {PACK_TABLE_SHA256}")
     ids = []
-    for ln in (PACK_DIR / "native_experts.txt").read_text().splitlines():
+    for ln in PACK_TABLE.read_text().splitlines():
         if not ln or ln.startswith("#"):
             continue
         ids.append(int(ln.split()[0]))

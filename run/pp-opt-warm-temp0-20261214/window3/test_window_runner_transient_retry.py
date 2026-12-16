@@ -1800,6 +1800,35 @@ if SCOPE in ("B", ""):
           and vout(summary)["attempts"][0]["binary_provenance"]["source_worktree_head"] == "0" * 40
           and vout(summary)["status"] == "diagnostic_complete")
 
+    # B21: the pack table that decides the expected layers is pinned by sha.
+    pin_mod = load(RUNNERS[r], "b21_pack_pin")
+    real_table = pin_mod.PACK_TABLE
+    real_sha = pin_mod.PACK_TABLE_SHA256
+    pin_dir = scratch("b21_pack_pin")
+    fake_table = pin_dir / "native_experts.txt"
+    fake_table.write_text(real_table.read_text())
+    pin_mod.PACK_TABLE = fake_table
+    copied_ok = pin_mod.step2_expected_trace_layers() == load(
+        RUNNERS[r], "b21_pack_pin_ref").step2_expected_trace_layers()
+    fake_table.write_text(real_table.read_text() + "48\n")
+    wrong_error = None
+    try:
+        pin_mod.step2_expected_trace_layers()
+    except ValueError as e:
+        wrong_error = str(e)
+    missing_error = None
+    fake_table.unlink()
+    try:
+        pin_mod.step2_expected_trace_layers()
+    except (OSError, ValueError) as e:
+        missing_error = type(e).__name__
+    check("B21_pack_table_pinned_by_sha",
+          real_sha == "313b7a0e4adfdc49d5a3272a9a2c7bf3ac7aa7fa0fa7d055f3bd9b7fb2c5ee97"
+          and pin_mod.sha256_file(real_table) == real_sha
+          and copied_ok
+          and wrong_error is not None and "!= pinned" in wrong_error
+          and missing_error in ("FileNotFoundError", "ValueError"))
+
     # A restore error keeps the same 2000-character bound as the output tails.
     bound_mod = load(RUNNERS[r], "b20_restore_error")
     bound_mod.OUT = scratch("b20_restore_error")
