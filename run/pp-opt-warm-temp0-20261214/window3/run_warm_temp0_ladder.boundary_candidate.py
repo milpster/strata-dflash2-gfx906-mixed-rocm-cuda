@@ -159,6 +159,16 @@ OUT = LADDER
 BOUNDARY_CAPTURE = False
 BOUNDARY_VARIANT = None
 DRAFTING = None
+ENGINE_ENV = {}
+ENGINE_ENV_PINNED = {
+    "STRATA_ROCBLAS_TUNING", "STRATA_HIPBLASLT_TUNING", "STRATA_HIPBLASLT_TABLE",
+    "STRATA_HELPER_PIPELINE_WINDOWS", "STRATA_IQ_MT_MIN", "STRATA_PREFILL_CPU_SHARE",
+    "STRATA_ADAPT_ASYNC", "STRATA_PREFILL_ATOMICS", "STRATA_PREFILL_HELPER_PIPE",
+    "STRATA_CLAIM_BATCH", "STRATA_PREFILL_HELPER_TIMEOUT_MS",
+}
+ENGINE_ENV_STRIPPED = ("STRATA_DF_", "STRATA_DFLASH_", "STRATA_DUMP_", "STRATA_WINDOW_")
+ENGINE_ENV_PATH_KEYS = {"STRATA_DBG_FEAT", "STRATA_DBG_ROUTE_OVERRIDE",
+                        "STRATA_PREFILL_DUMP_R", "STRATA_PREFILL_DUMP_R_ALL"}
 
 
 def boundary_env(adir: Path) -> dict:
@@ -189,6 +199,60 @@ def boundary_variant_for(args):
     if v == "helper_no_spec_mt_min" and args.drafting == "off":
         return v
     return None
+
+
+def parse_engine_env(pairs: list[str]) -> dict:
+    result = {}
+    for pair in pairs:
+        key, sep, value = pair.partition("=")
+        if not sep or "\x00" in value:
+            raise RuntimeError("--engine-env requires KEY=VALUE without NUL bytes")
+        if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", key):
+            raise RuntimeError(f"--engine-env key {key!r} is not a plain upper-case environment name")
+        if key in ENGINE_ENV_PINNED:
+            raise RuntimeError(f"--engine-env {key} is reserved by --warm-repeat-determinism")
+        if key == "STRATA_PREFILL_HELPER" or key.startswith(ENGINE_ENV_STRIPPED):
+            raise RuntimeError(f"--engine-env {key} is stripped by the launcher")
+        if key.startswith(("LD_", "STRATA_PROD_")) or key in {
+            "PATH", "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "HSA_OVERRIDE_GFX_VERSION",
+            "STRATA_LOG_TOKENS", "STRATA_DISK_BEST_TRACE",
+        }:
+            raise RuntimeError(f"--engine-env {key} is reserved for the runtime")
+        if key in result and result[key] != value:
+            raise RuntimeError(f"--engine-env {key} was given conflicting values")
+        result[key] = value
+    return result
+
+
+def resolve_engine_env(pairs: dict, adir: Path, first: Path) -> dict:
+    # Relative filenames are attempt-local; an absolute filename inside the first
+    # attempt is rebased on retries so evidence is never overwritten by a retry.
+    resolved = {}
+    for key, value in pairs.items():
+        path_key = key in ENGINE_ENV_PATH_KEYS or re.search(r"(?:^|_)(?:PATH|FILE|DIR|PREFIX)(?:_|$)", key)
+        if path_key or "/" in value or value.startswith(("./", "../", "~")) or value in (".", ".."):
+            try:
+                if not value or value.startswith("~") or any(c in value for c in ":\\\n\r"):
+                    raise ValueError
+                if first.is_symlink() or adir.is_symlink():
+                    raise ValueError
+                dest = adir.resolve()
+                path = Path(value)
+                if path.is_absolute():
+                    path = path.relative_to(first.resolve())
+                target = (dest / path).resolve()
+                if target == dest or not target.is_relative_to(dest):
+                    raise ValueError
+            except (OSError, ValueError, RuntimeError) as e:
+                raise RuntimeError(f"--engine-env {key} must name a file inside the attempt output directory") from e
+            value = str(target)
+        resolved[key] = value
+    return resolved
+
+
+def without_engine_env(env) -> dict:
+    return {key: value for key, value in env.items() if key not in ENGINE_ENV}
+
 
 _spec = importlib.util.spec_from_file_location("phw", FROZEN / "phase0_window.py")
 phw = importlib.util.module_from_spec(_spec)
@@ -593,14 +657,13 @@ def base_config() -> dict:
     return cfg
 
 
-def variant_config(variant: str, drafting: str, adir: Path) -> dict:
+def build_variant_config(variant: str, drafting: str, adir: Path) -> dict:
     if variant in BOUNDARY_CONTROL_OVERRIDES:
-        cfg = variant_config("helper_mt_min_cpu0", drafting, adir)
+        cfg = build_variant_config("helper_mt_min_cpu0", drafting, adir)
         if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
             cfg["env"].update(boundary_env(adir))
         key, val = BOUNDARY_CONTROL_OVERRIDES[variant]
         cfg["env"][key] = val
-        (adir / "window-config.json").write_text(json.dumps(cfg, indent=1))
         return cfg
     cfg = base_config()
     # The base config may carry an engine exe other than the pin: the server
@@ -646,6 +709,24 @@ def variant_config(variant: str, drafting: str, adir: Path) -> dict:
         env.update(boundary_env(adir))
     cfg["args"] = args
     cfg["log"] = str(adir / "logs/engine.log")
+    return cfg
+
+
+def validate_engine_env(pairs: dict, variant: str, adir: Path) -> None:
+    effective = resolve_engine_env(pairs, adir, adir)
+    cfg = build_variant_config(variant, "on", adir)
+    base_env = base_config().get("env", {})
+    for key, value in effective.items():
+        if key in (cfg.get("env_unset") or []):
+            raise RuntimeError(f"--engine-env {key} conflicts with configured env_unset")
+        if any(key in env and str(env[key]) != value for env in (base_env, cfg["env"])):
+            raise RuntimeError(f"--engine-env {key} conflicts with an existing config value")
+
+
+def variant_config(variant: str, drafting: str, adir: Path, *, engine_env: dict | None = None) -> dict:
+    cfg = build_variant_config(variant, drafting, adir)
+    if engine_env:
+        cfg["env"].update(engine_env)
     (adir / "window-config.json").write_text(json.dumps(cfg, indent=1))
     return cfg
 
@@ -755,7 +836,7 @@ def read_proc_environ(pid: int) -> dict:
 
 
 def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
-                       after_pin: dict) -> tuple[dict, dict]:
+                       after_pin: dict, engine_env: dict | None = None) -> tuple[dict, dict]:
     # Per-leg capture condition checks.  A leg's evidence is admissible only when
     # its observed process identity (pid + stat_start_ticks) binds it to the exact
     # booted engine and every gate holds.  The prompt GEMM pin is accepted only
@@ -777,7 +858,15 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
             and (r.get("proc_before") or {}).get("stat_start_ticks") == boot_engine.get("stat_start_ticks")
             and (r.get("proc_after") or {}).get("pid") == boot_engine.get("pid")
             and (r.get("proc_after") or {}).get("stat_start_ticks") == boot_engine.get("stat_start_ticks"))
-        env = read_proc_environ(boot_engine.get("pid", -1))
+        try:
+            env = read_proc_environ(boot_engine.get("pid", -1))
+        except UnicodeError:
+            if not engine_env:
+                raise
+            env = {}
+        if engine_env:
+            for key, value in engine_env.items():
+                g[f"engine_env:{key}"] = env.get(key) == value
         g["proc_env_strata_prefill_claim_trace"] = env.get("STRATA_PREFILL_CLAIM_TRACE") == "1"
         helper_off_control = (variant in BOUNDARY_CONTROL_OVERRIDES
                               and BOUNDARY_CONTROL_OVERRIDES[variant][0] == "STRATA_PREFILL_HELPER")
@@ -890,7 +979,7 @@ def boot(adir: Path, variant: str) -> dict:
     ok, why = wait_health(5)
     if ok:
         raise PortOccupied("something already serves :8009 before the window boot")
-    env = {**os.environ,
+    env = {**(without_engine_env(os.environ) if ENGINE_ENV else os.environ),
            "STRATA_PROD_BIN": str(ENGINE.parents[1]),
            "STRATA_PROD_CONFIG": str(adir / "window-config.json"),
            "STRATA_PROD_WORK": str(OUT),
@@ -1424,7 +1513,8 @@ def restore(*, drain: bool | None = None, stop_exit_code: int | None = None,
            f" setsid nohup {LAUNCHER} --recover > {OUT / 'logs/boot-normal.log'} 2>&1 & echo $!")
     subprocess.run(["bash", "-c", cmd], stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
-                   cwd=str(ROOT), start_new_session=True)
+                   cwd=str(ROOT), start_new_session=True,
+                   **({"env": without_engine_env(os.environ)} if ENGINE_ENV else {}))
     (OUT / "logs").mkdir(parents=True, exist_ok=True)
     probes = []
     for i in range(5):
@@ -1531,7 +1621,9 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
         outcome["attempts"].append(att)
         log(f"VARIANT {variant} attempt {i} -> {adir.name}")
         try:
-            variant_config(variant, drafting, adir)
+            env_evidence = ({"engine_env": resolve_engine_env(ENGINE_ENV, adir, attempt_dir(variant, 0))}
+                            if ENGINE_ENV else {})
+            variant_config(variant, drafting, adir, **env_evidence)
             (adir / "tokens.txt").touch()
             identity = boot(adir, variant)
             records = run_legs(adir)
@@ -1621,7 +1713,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                 cap_gates, cap_counts = capture_evidence_gates(adir)
                 att["capture_evidence_gates"] = cap_gates
                 bad_evidence += [f"capture:{k}" for k, ok in cap_gates.items() if not ok]
-                leg_gates, leg_counts = boundary_leg_gates(adir, variant, records, identity, after_pin)
+                leg_gates, leg_counts = boundary_leg_gates(adir, variant, records, identity, after_pin, **env_evidence)
                 att["boundary_leg_gates"] = leg_gates
                 att["boundary_leg_counts"] = leg_counts
                 bad_evidence += [f"leg:{leg}:{k}" for leg, gs in leg_gates.items()
@@ -1634,7 +1726,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                         {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
                          "capture_gates": cap_gates, "capture_counts": cap_counts,
                          "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
-                         "bad": bad_evidence, "limitations": EVIDENCE_LIMITATIONS}, indent=1))
+                         "bad": bad_evidence, "limitations": EVIDENCE_LIMITATIONS, **env_evidence}, indent=1))
                     log(f"VARIANT {variant} attempt {i}: bad capture/evidence ({len(bad_evidence)} gates); "
                         f"not a pass and not a completed mismatch; rerunning")
                     if not retry_gate(outcome, att, adir, "invalid_evidence"):
@@ -1648,7 +1740,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                      "capture_gates": cap_gates, "capture_counts": cap_counts,
                      "boundary_leg_gates": leg_gates, "boundary_leg_counts": leg_counts,
                      "bad": [],
-                     "limitations": EVIDENCE_LIMITATIONS}, indent=1))
+                     "limitations": EVIDENCE_LIMITATIONS, **env_evidence}, indent=1))
                 if STEP2_SEQUENCE:
                     # In-window adjudication with the pinned offline reader.
                     # An invalid class (reader failure, sha mismatch, missing
@@ -1929,6 +2021,8 @@ def run_ladder(args) -> None:
                "variants": []}
     if BOUNDARY_CAPTURE and BOUNDARY_VARIANT:
         summary["diagnostic"] = boundary_marker(BOUNDARY_VARIANT)
+        if ENGINE_ENV:
+            summary["engine_env"] = dict(ENGINE_ENV)
     stopped = False
     try:
         for variant in summary["variants_order"]:
@@ -1984,6 +2078,7 @@ def run_ladder(args) -> None:
 
 def main() -> None:
     global OUT, BOUNDARY_CAPTURE, BOUNDARY_VARIANT, DRAFTING, STEP2_SEQUENCE, STEP2_TRACE_COVERAGE
+    global ENGINE_ENV
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(LADDER))
     ap.add_argument("--drafting", choices=["on", "off"], default="on")
@@ -1991,9 +2086,15 @@ def main() -> None:
     ap.add_argument("--lost-reruns", type=int, default=1)
     ap.add_argument("--untimed-boundary-capture", action="store_true")
     ap.add_argument("--step2-sequence", action="store_true")
+    ap.add_argument("--engine-env", metavar="KEY=VALUE", action="append",
+                    help="staged-engine setting for one draft-on capture arm; file paths are attempt-local")
     args, extra = ap.parse_known_args()
     OUT = Path(args.out).resolve()
     cmd = extra[0] if extra else (sys.argv[-1] if sys.argv[-1] in ("prepare", "run", "restore") else "")
+    if args.engine_env and (not args.untimed_boundary_capture or extra != ["run"]
+                            or args.step2_sequence or args.drafting != "on"
+                            or boundary_variant_for(args) is None):
+        raise RuntimeError("--engine-env requires --untimed-boundary-capture run with one draft-on variant and no sequence")
     if args.untimed_boundary_capture and cmd not in ("prepare", "run"):
         print(f"REFUSING --untimed-boundary-capture with command {cmd!r}: only prepare or run")
         sys.exit(2)
@@ -2022,6 +2123,10 @@ def main() -> None:
         BOUNDARY_CAPTURE = True
         BOUNDARY_VARIANT = selected
         DRAFTING = args.drafting
+        if args.engine_env:
+            overrides = parse_engine_env(args.engine_env)
+            validate_engine_env(overrides, selected, attempt_dir(selected, 0))
+            ENGINE_ENV = overrides
         if args.step2_sequence:
             STEP2_SEQUENCE = True
             STEP2_TRACE_COVERAGE = True
@@ -2046,7 +2151,7 @@ def main() -> None:
     else:
         print("usage: run_warm_temp0_ladder.py [--out DIR] [--drafting on|off] "
               "[--variants LIST] [--lost-reruns N] [--untimed-boundary-capture] "
-              "[--step2-sequence] prepare|run|restore")
+              "[--step2-sequence] [--engine-env KEY=VALUE] prepare|run|restore")
         print("touch <out>/STOP to end the ladder safely")
         sys.exit(2)
 

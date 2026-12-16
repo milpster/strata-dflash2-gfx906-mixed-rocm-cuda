@@ -5,6 +5,7 @@ import importlib.util
 import inspect
 import io
 import json
+import os
 import shutil
 import struct
 import sys
@@ -276,8 +277,8 @@ if SCOPE in ("B", ""):
     check("B2_env_helper_off_copy_plus_one_key",
           offc == expected_off and offc.get("STRATA_PREFILL_HELPER") == "0")
 
-    def cli(argv):
-        cli_mod = load(RUNNERS[r], "boundary_cli")
+    def cli(argv, *, module=None):
+        cli_mod = module if module is not None else load(RUNNERS[r], "boundary_cli")
 
         def forbidden(*args, **kwargs):
             raise AssertionError("CLI fixture reached a live operation")
@@ -293,10 +294,11 @@ if SCOPE in ("B", ""):
                 cfg = cli_mod.variant_config(variant, args.drafting, adir)
                 (cfg_dir / f"{variant}.json").write_text(json.dumps(cfg))
 
-        cli_mod.prepare = prepare_fixture
-        for name in ("run_ladder", "boot", "restore", "run_legs", "run_variant",
-                     "http_post_chat", "http_get", "wait_health", "stop_stack"):
-            setattr(cli_mod, name, forbidden)
+        if module is None:
+            cli_mod.prepare = prepare_fixture
+            for name in ("run_ladder", "boot", "restore", "run_legs", "run_variant",
+                         "http_post_chat", "http_get", "wait_health", "stop_stack"):
+                setattr(cli_mod, name, forbidden)
         output = io.StringIO()
         saved_argv = sys.argv
         try:
@@ -1294,6 +1296,140 @@ if SCOPE in ("B", ""):
     check("B15_harness_http_get_cannot_reach_port",
           raised15z is not None and "forbidden urllib.urlopen call" in raised15z
           and got15z[0] is None and "forbidden urllib.urlopen call" in got15z[1])
+
+    def single_arm_cli(out, *options, variant="helper_mt_min_cpu0"):
+        return ["--out", str(out), "--untimed-boundary-capture", "--variants", variant, *options, "run"]
+
+    def cli_refusal(argv, reason):
+        try:
+            cli(argv)
+        except RuntimeError as e:
+            return reason in str(e)
+        return False
+
+    env_dir = fresh_cli_dir("engine_env_refusal")
+    for tag, pairs, variant, reason in (
+        ("malformed", ["MISSING_EQUALS"], "helper_mt_min_cpu0", "requires KEY=VALUE"),
+        ("invalid_name", ["Mixed-Case=1"], "helper_mt_min_cpu0", "upper-case environment name"),
+        ("pinned", ["STRATA_CLAIM_BATCH=1"], "helper_mt_min_cpu0", "warm-repeat-determinism"),
+        ("tuning", ["STRATA_ROCBLAS_TUNING=1"], "helper_mt_min_cpu0", "warm-repeat-determinism"),
+        ("stripped", ["STRATA_DFLASH_DEBUG=1"], "helper_mt_min_cpu0", "stripped by the launcher"),
+        ("runtime", ["LD_PRELOAD=1"], "helper_mt_min_cpu0", "reserved for the runtime"),
+        ("base_conflict", ["STRATA_POOL_SCAN_RESIST=1"], "helper_mt_min_cpu0", "existing config value"),
+        ("variant_conflict", ["STRATA_PLE_BATCH=1"], "ple_per_token_mt_min_cpu0", "existing config value"),
+        ("capture_conflict", ["STRATA_PREFILL_CLAIM_TRACE=0"], "helper_mt_min_cpu0", "existing config value"),
+        ("env_unset", ["STRATA_LOOP_ALLOC_CD=1"], "helper_mt_min_cpu0", "configured env_unset"),
+        ("outside_absolute", [f"ROCBLAS_LOG_TRACE_PATH={env_dir / 'trace.txt'}"],
+         "helper_mt_min_cpu0", "inside the attempt output directory"),
+        ("outside_relative", ["STRATA_DBG_FEAT=../trace"], "helper_mt_min_cpu0", "inside the attempt output directory"),
+        ("duplicate", ["ROCBLAS_DEVICE_MEMORY_SIZE=1", "ROCBLAS_DEVICE_MEMORY_SIZE=2"],
+         "helper_mt_min_cpu0", "conflicting values"),
+    ):
+        check(f"B16_engine_env_refuses_{tag}_before_prepare",
+              cli_refusal(single_arm_cli(env_dir, *(f"--engine-env={p}" for p in pairs), variant=variant), reason))
+
+    env_arg = "--engine-env=ROCBLAS_DEVICE_MEMORY_SIZE=33554432"
+    env_argv = single_arm_cli(env_dir, env_arg)
+    check("B16_engine_env_refuses_other_modes_before_prepare",
+          all(cli_refusal(argv, "one draft-on variant and no sequence") for argv in (
+              [a for a in env_argv if a != "--untimed-boundary-capture"],
+              env_argv[:-1] + ["prepare"], env_argv[:-1] + ["restore"],
+              env_argv[:-1] + ["--step2-sequence", "run"],
+              env_argv[:-1] + ["--drafting", "off", "--variants", "helper_no_spec_mt_min", "run"],
+              env_argv[:-1] + ["--variants", "helper_mt_min_cpu0,ple_per_token_mt_min_cpu0", "run"],
+          )))
+
+    def offline_single_arm(tag, options, *, variant="helper_mt_min_cpu0", proc_env=None,
+                           identity=None, leg_logs=None):
+        m = load(RUNNERS[r], tag)
+        out = fresh_cli_dir(tag)
+        ambient_env = {**os.environ, "ROCBLAS_DEVICE_MEMORY_SIZE": "ambient",
+                       "STRATA_DBG_FEAT": "ambient", "STRATA_PREFILL_ISSUER": "ambient"}
+        m.os = types.SimpleNamespace(**{**vars(os), "environ": ambient_env})
+        counters = dict.fromkeys(("boot", "boot_i", "legs", "restore", "stop", "http"), 0)
+        sc = dict(scenario_v1(), capture=True, leg_log_map=leg_logs)
+        if proc_env is not None:
+            sc["proc_env"] = proc_env
+        real_restore = m.restore
+        real_boot = m.boot
+        install(m, sc, out, counters)
+        fake_boot = m.boot
+        m.boot = lambda adir, v: {**fake_boot(adir, v), **(identity or {})}
+        m.prepare = lambda args: None
+        m.ROOT = out
+        m.restore = real_restore
+        m.wait_health = lambda _: (False, "offline stub")
+        m.subprocess.DEVNULL = None
+        commands = []
+
+        def fake_spawn(cmd, **kwargs):
+            commands.append((cmd, kwargs))
+            return types.SimpleNamespace(returncode=0)
+
+        m.subprocess.run = fake_spawn
+        result = cli(single_arm_cli(out, *options, variant=variant), module=m)
+        assert result.returncode == 0, result.stdout
+        verdict = json.loads((out / "ladder_verdict.json").read_text())
+        return m, verdict, counters, commands, real_boot
+
+    workspace_key = "ROCBLAS_DEVICE_MEMORY_SIZE"
+    debug_key = "STRATA_DBG_FEAT"
+    issuer_key = "STRATA_PREFILL_ISSUER"
+    start_env = dict(os.environ)
+    raw_overrides = {workspace_key: "33554432", debug_key: "records/features", issuer_key: "0"}
+    env_options = [f"--engine-env={k}={v}" for k, v in raw_overrides.items()]
+    first_attempt = W / "scratch_retry_engine_env_valid" / "helper_mt_min_cpu0"
+    effective_overrides = dict(raw_overrides, STRATA_DBG_FEAT=str(first_attempt / "records/features"))
+    proc_on = {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_CLAIM_TRACE": "1"}
+    env_mod, env_result, env_calls, commands, real_boot = offline_single_arm(
+        "engine_env_valid", env_options, proc_env={**proc_on, **effective_overrides})
+    actual_config = json.loads((first_attempt / "window-config.json").read_text())
+    expected_config = env_mod.build_variant_config("helper_mt_min_cpu0", "on", first_attempt)
+    expected_config["env"].update(effective_overrides)
+    env_evidence = json.loads((first_attempt / "records/evidence.json").read_text())
+    check("B16_engine_env_config_evidence_and_summary_exact_values",
+          actual_config == expected_config and env_result["engine_env"] == raw_overrides
+          and b14_status(env_mod.OUT)["engine_env"] == raw_overrides
+          and env_evidence["engine_env"] == effective_overrides and env_evidence["bad"] == []
+          and vout(env_result)["status"] == "diagnostic_complete"
+          and env_calls["boot"] == 1 and dict(os.environ) == start_env
+          and all(env_mod.os.environ[k] == "ambient" for k in raw_overrides))
+
+    recovery_clean = (len(commands) == 1 and " --recover " in commands[0][0][-1]
+                      and "env -u STRATA_PROD_WORK -u STRATA_LOG_TOKENS -u STRATA_PROD_BIN"
+                      " -u STRATA_PROD_CONFIG -u STRATA_DISK_BEST_TRACE" in commands[0][0][-1]
+                      and not any(k in commands[0][0][-1] for k in raw_overrides)
+                      and commands[0][1]["env"] == {k: v for k, v in start_env.items() if k not in raw_overrides})
+
+    class BootIntercepted(Exception):
+        pass
+
+    def capture_boot_spawn(cmd, **kwargs):
+        commands.append((cmd, kwargs))
+        raise BootIntercepted
+
+    env_mod.subprocess.run = capture_boot_spawn
+    try:
+        real_boot(first_attempt, "helper_mt_min_cpu0")
+    except BootIntercepted:
+        pass
+    check("B16_engine_env_stays_out_of_both_launcher_environments",
+          recovery_clean and len(commands) == 2
+          and commands[1][1]["env"]["STRATA_PROD_CONFIG"] == str(first_attempt / "window-config.json")
+          and not raw_overrides.keys() & commands[1][1]["env"].keys() and dict(os.environ) == start_env
+          and all(env_mod.os.environ[k] == "ambient" for k in raw_overrides))
+
+    bad_mod, bad_env, bad_calls, _, _ = offline_single_arm(
+        "engine_env_readback", env_options, proc_env={**proc_on, workspace_key: "33554431", issuer_key: "0"})
+    check("B16_engine_env_missing_and_wrong_values_take_evidence_retry",
+          vout(bad_env)["status"] == "lost" and bad_calls["boot"] == 2
+          and [a["fail_class"] for a in vout(bad_env)["attempts"]] == ["invalid_evidence"] * 2
+          and all(set(a["invalid_evidence"]) == {f"leg:{leg}:engine_env:{key}"
+                                                for leg in bad_mod.LEG_NAMES for key in (workspace_key, debug_key)}
+                  for a in vout(bad_env)["attempts"])
+          and all(json.loads((Path(a["dir"]) / "records/evidence.json").read_text())["engine_env"]
+                  == dict(raw_overrides, STRATA_DBG_FEAT=str(Path(a["dir"]) / "records/features"))
+                  for a in vout(bad_env)["attempts"]))
 
     if SCOPE == "B":
         for d in W.glob("scratch_retry_*"):
