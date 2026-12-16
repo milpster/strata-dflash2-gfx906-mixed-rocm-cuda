@@ -100,10 +100,10 @@ def install(mod: types.ModuleType, sc: dict, out: Path, counters: dict) -> None:
     mod.engine_pid = lambda *a, **k: None
     mod.restore = lambda **kw: counters.__setitem__("restore", counters["restore"] + 1)
     if hasattr(mod, "restore_port_free"):
-        mod.restore_port_free = lambda: True
+        mod.restore_port_free = lambda evidence: True
     mod.pin_scan = lambda p: dict(sc.get("pin_scan", {}))
     mod.pin_evidence_gates = lambda b, a: {"stub": True}
-    mod.stop_stack = lambda: (counters.__setitem__("stop", counters["stop"] + 1)
+    mod.stop_stack = lambda **kw: (counters.__setitem__("stop", counters["stop"] + 1)
                               or sc.get("stop_stack_rc", 0))
 
     def boot(adir, variant):
@@ -644,8 +644,8 @@ if SCOPE in ("B", ""):
         restores = []
         m.drain_ok = lambda: True
         if stub_drain_io:
-            m.restore_port_free = lambda: True
-            m.stop_stack = lambda: 0
+            m.restore_port_free = lambda evidence: True
+            m.stop_stack = lambda **kw: 0
         if stub_restore:
             m.restore = lambda **kwargs: restores.append(kwargs)
         return m, restores
@@ -758,7 +758,7 @@ if SCOPE in ("B", ""):
     for already_drained in (True, False):
         m14drain, restores = b14_module()
         drain_calls = []
-        m14drain.stop_stack = lambda: drain_calls.append("stop") or 0
+        m14drain.stop_stack = lambda **kw: drain_calls.append("stop") or 0
         m14drain.drain_ok = lambda: drain_calls.append("check") or (
             already_drained or drain_calls.count("stop") == 2)
         b14_run(m14drain, chain, lambda oc: "identical")
@@ -778,7 +778,9 @@ if SCOPE in ("B", ""):
     check("B14_failed_drain_records_refusal_without_launch",
           drain_error == "restore refused: window stack did not drain"
           and json.loads(restore_path.read_text()) == {
-              "stop_exit_code": 0, "drain": False, "status": "refused_undrained"})
+              "stop_exit_code": 0, "drain": False, "status": "refused_undrained",
+              "failures": [{"attempt": i, "stop_exit_code": 0, "failed_check": "stack", "sample": 0}
+                           for i in range(2)]})
 
     m14restore, _ = b14_module(stub_restore=False)
     m14restore.ROOT = m14restore.OUT
@@ -816,7 +818,8 @@ if SCOPE in ("B", ""):
             if cmd == ["bash", "-c", str(m.STOP_ALL)]:
                 events.append("stop")
                 port_samples = 0
-                return types.SimpleNamespace(returncode=stop_rc)
+                return types.SimpleNamespace(returncode=stop_rc, stdout="x" * 2000 + "stop tail",
+                                             stderr="stop diagnostic")
             if cmd == ["ss", "-H", "-ltn", "sport = :8009"]:
                 events.append("port")
                 port_samples += 1
@@ -872,6 +875,16 @@ if SCOPE in ("B", ""):
         else:
             expected = ["stop"] + ["stack", "port", 1] * 5 + ["stack", "port", "launch"]
         refused = bool(stop_rc or port_returns)
+        expected_failures = []
+        if refused:
+            for attempt in range(2):
+                failure = {"attempt": attempt, "stop_exit_code": stop_rc,
+                           "failed_check": "stop_all" if stop_rc else "port",
+                           "stop_all": {"stdout_tail": "x" * 1991 + "stop tail",
+                                        "stderr_tail": "stop diagnostic"}}
+                if not stop_rc:
+                    failure.update(sample=1, ss={"exit_code": 0, "stdout_tail": "LISTEN", "stderr_tail": ""})
+                expected_failures.append(failure)
         terminal_ok = ((isinstance(error, m.RestoreRefused)
                         and verdict["status"] == "restore_refused"
                         and verdict["restore"] == {"status": "restore_refused",
@@ -879,6 +892,7 @@ if SCOPE in ("B", ""):
                        if refused else error is None)
         return (events == expected and doc["stop_exit_code"] == stop_rc
                 and doc["drain"] is not refused
+                and doc.get("failures", []) == expected_failures
                 and (doc.get("status") == "refused_undrained") is refused
                 and terminal_ok and (not sequence or b14_status(m.OUT) == verdict))
 

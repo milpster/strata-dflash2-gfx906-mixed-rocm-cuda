@@ -1313,9 +1313,20 @@ def judge(records: list, adir: Path) -> dict:
     }
 
 
-def stop_stack() -> int:
+def command_output_tail(result) -> dict:
+    def tail(output):
+        if isinstance(output, bytes):
+            output = output.decode(errors="replace")
+        return (output or "")[-2000:]
+
+    return {"stdout_tail": tail(result.stdout), "stderr_tail": tail(result.stderr)}
+
+
+def stop_stack(*, evidence: dict | None = None) -> int:
     log("stop-all: stopping the window stack")
     r = subprocess.run(["bash", "-c", str(STOP_ALL)], capture_output=True, text=True)
+    if evidence is not None:
+        evidence["stop_all"] = command_output_tail(r)
     return 0 if r.returncode == 0 else (r.returncode or 1)
 
 
@@ -1328,20 +1339,30 @@ def cleanup_sess(adir: Path) -> None:
         log(f".sess cleanup in {adir.name}: {len(gone)} removed")
 
 
-def restore_port_free() -> bool:
+def restore_port_free(evidence: dict) -> bool:
     try:
         r = subprocess.run(["ss", "-H", "-ltn", "sport = :8009"],
                            capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired) as e:
         log(f"restore: cannot verify port 8009: {e}")
+        evidence["ss"] = {"exit_code": None, "error": f"{type(e).__name__}: {e}"}
+        if isinstance(e, subprocess.TimeoutExpired):
+            evidence["ss"].update(command_output_tail(e))
         return False
-    return r.returncode == 0 and not r.stdout.strip() and not r.stderr.strip()
+    free = r.returncode == 0 and not r.stdout.strip() and not r.stderr.strip()
+    if not free:
+        evidence["ss"] = {"exit_code": r.returncode, **command_output_tail(r)}
+    return free
 
 
-def restore_drain_ok() -> bool:
+def restore_drain_ok(evidence: dict) -> bool:
     # The stop script's quiet check cannot see every port holder or supervisor.
     for sample in range(6):
-        if not (drain_ok() and restore_port_free()):
+        if not drain_ok():
+            evidence.update(failed_check="stack", sample=sample)
+            return False
+        if not restore_port_free(evidence):
+            evidence.update(failed_check="port", sample=sample)
             return False
         if sample < 5:
             time.sleep(1)
@@ -1350,19 +1371,29 @@ def restore_drain_ok() -> bool:
 
 def restore_after_drain() -> None:
     # Keep the bounded second stop used by Step 2 when the first drain fails.
+    failures = []
     for attempt in range(2):
         if attempt:
             time.sleep(30)
+        evidence = {"attempt": attempt}
         try:
-            stop_exit_code = stop_stack()
-        except OSError as e:
+            stop_exit_code = stop_stack(evidence=evidence)
+        except (OSError, subprocess.TimeoutExpired) as e:
             log(f"restore: could not run stop-all: {e}")
+            evidence["stop_all"] = {"error": f"{type(e).__name__}: {e}"}
+            if isinstance(e, subprocess.TimeoutExpired):
+                evidence["stop_all"].update(command_output_tail(e))
             stop_exit_code = None
-        drained = stop_exit_code == 0 and restore_drain_ok()
+        evidence["stop_exit_code"] = stop_exit_code
+        if stop_exit_code != 0:
+            evidence["failed_check"] = "stop_all"
+        drained = stop_exit_code == 0 and restore_drain_ok(evidence)
         log(f"restore: stop_exit_code={stop_exit_code} drain={drained}")
         if drained:
-            break
-    restore(drain=drained, stop_exit_code=stop_exit_code)
+            restore(drain=True, stop_exit_code=stop_exit_code)
+            return
+        failures.append(evidence)
+    restore(drain=False, stop_exit_code=stop_exit_code, failures=failures)
 
 
 class RestoreRefused(RuntimeError):
@@ -1371,12 +1402,14 @@ class RestoreRefused(RuntimeError):
         self.stop_exit_code = stop_exit_code
 
 
-def restore(*, drain: bool | None = None, stop_exit_code: int | None = None) -> None:
+def restore(*, drain: bool | None = None, stop_exit_code: int | None = None,
+            failures: list | None = None) -> None:
     if drain is False:
+        res = {"stop_exit_code": stop_exit_code, "drain": False, "status": "refused_undrained"}
+        if failures is not None:
+            res["failures"] = failures
         (OUT / "records").mkdir(parents=True, exist_ok=True)
-        (OUT / "records/restore.json").write_text(json.dumps(
-            {"stop_exit_code": stop_exit_code, "drain": False,
-             "status": "refused_undrained"}, indent=1))
+        (OUT / "records/restore.json").write_text(json.dumps(res, indent=1))
         raise RestoreRefused(stop_exit_code)
     log("restore: booting production via sanctioned launcher --recover")
     cmd = (f"env -u STRATA_PROD_WORK -u STRATA_LOG_TOKENS -u STRATA_PROD_BIN"
