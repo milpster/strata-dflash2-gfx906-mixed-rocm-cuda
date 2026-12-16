@@ -144,11 +144,15 @@ def align_gdn(per_leg: dict) -> dict:
 
 
 def g_pairwise(per_leg: dict) -> dict:
+    # Decision D1: a G difference made only of one-sided 8383 pairs is not
+    # informative and must not drive an arm to mismatch.  Such pairs are
+    # recorded on their own (a written row can collide into 8383, rule 786)
+    # and only keep the arm from being declared identical.
     out = {}
     for i, j in reader.PAIRS:
         a, b = per_leg[reader.LEG_NAMES[i]], per_leg[reader.LEG_NAMES[j]]
         mismatches = []
-        collision = 0
+        collisions = []
         zero_pairs = 0
         legacy_equal = a == b
         for ordinal, (la, lb) in enumerate(zip(a, b)):
@@ -157,18 +161,21 @@ def g_pairwise(per_leg: dict) -> dict:
                     if ha == ZERO_STATE:
                         zero_pairs += 1
                     continue
+                place = dict(ordinal=ordinal, row=k, a=ha, b=hb,
+                             stage=STAGE_BY_COUNT.get(len(la)),
+                             chunk=ordinal // LINES_PER_CHUNK + 1,
+                             pass_in_chunk=ordinal % LINES_PER_CHUNK + 1)
                 if ha == ZERO_STATE or hb == ZERO_STATE:
-                    collision += 1
-                mismatches.append(dict(ordinal=ordinal, row=k, a=ha, b=hb,
-                                       stage=STAGE_BY_COUNT.get(len(la)),
-                                       chunk=ordinal // LINES_PER_CHUNK + 1,
-                                       pass_in_chunk=ordinal % LINES_PER_CHUNK + 1,
-                                       zero_state_collision_possible=(ha == ZERO_STATE or hb == ZERO_STATE)))
+                    collisions.append({**place, "zero_state_collision_possible": True})
+                    continue
+                mismatches.append({**place, "zero_state_collision_possible": False})
         out[reader.pair_name(i, j)] = dict(
             bitwise_equal_lines=legacy_equal,
             informative_mismatch_count=len(mismatches),
             zero_state_noninformative_pairs=zero_pairs,
-            zero_state_collision_flagged=collision,
+            zero_state_collision_flagged=len(collisions),
+            zero_state_collision_pairs=collisions,
+            first_collision=collisions[0] if collisions else None,
             first_mismatch=mismatches[0] if mismatches else None)
     return out
 
@@ -301,10 +308,15 @@ def analyze_arm(d: Path) -> dict:
 
     gp = g_pairwise(per_leg_gdn)
     report["gdn_pairwise_informative"] = gp
-    g_match = gp[reader.PRIMARY]["informative_mismatch_count"] == 0
-    g_match_whole = all(v["bitwise_equal_lines"] for v in gp.values())
-    report["g_match_informative_primary"] = g_match
-    report["g_match_whole_lines_all_pairs"] = g_match_whole
+    # Row selection uses the reader's whole-line G equality, exactly as the
+    # pinned reader does, so any G difference lands on row 5.  Decision D1
+    # only decides whether that difference is informative: a one-sided 8383
+    # pair is recorded as a collision, never as an informative mismatch, and
+    # the arm then reads ambiguous rather than mismatch.
+    primary_g = gp[reader.PRIMARY]
+    g_match = bool(primary_g["bitwise_equal_lines"])
+    report["g_match_informative_primary"] = primary_g["informative_mismatch_count"] == 0
+    report["g_match_whole_lines_all_pairs"] = all(v["bitwise_equal_lines"] for v in gp.values())
 
     total_claims = sum(len(legs[n]["claims"]) for n in reader.LEG_NAMES)
     report["claims"] = dict(

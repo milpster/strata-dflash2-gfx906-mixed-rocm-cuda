@@ -32,6 +32,30 @@ for name, (cls, code) in EXPECT.items():
         bad += 1
     rows.append((name, cls, code, d["class"], r.returncode, "OK" if ok else "FAIL"))
 
+# Decision D1 lock: a G difference made only of one-sided 8383 pairs is a
+# collision, not an informative mismatch, so it cannot drive an arm to mismatch.
+def primary_pair(name):
+    d = json.loads((ROOT / ("report_%s.json" % name)).read_text())
+    return d, d["gdn_pairwise_informative"]["warm_repeat_1_vs_warm_repeat_2"]
+
+d_zero, gp_zero = primary_pair("fx_zero_collision")
+d_g, gp_g = primary_pair("fx_collision_g")
+d_ok, gp_ok = primary_pair("fx_identical")
+d1 = (d_zero["class"] == "ambiguous"
+      and d_zero["verdict"]["selected_row"] == 5
+      and gp_zero["informative_mismatch_count"] == 0
+      and gp_zero["zero_state_collision_flagged"] == 1
+      and (gp_zero["first_collision"] or {}).get("a") == "8383"
+      and d_g["class"] == "ambiguous"
+      and gp_g["informative_mismatch_count"] == 1
+      and gp_g["zero_state_collision_flagged"] == 0
+      and d_ok["class"] == "identical"
+      and gp_ok["informative_mismatch_count"] == 0
+      and gp_ok["zero_state_collision_flagged"] == 0)
+print("d1_zero_state_collision_not_informative", "OK" if d1 else "FAIL")
+if not d1:
+    bad += 1
+
 for row in rows:
     print("%-14s want=%-10s/%d got=%-10s/%d %s" % row)
 print("failures", bad)
