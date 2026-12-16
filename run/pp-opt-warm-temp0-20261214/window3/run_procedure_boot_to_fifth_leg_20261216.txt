@@ -1,0 +1,179 @@
+STRATA WINDOW THREE RUN PROCEDURE, BOOT TO FIFTH LEG
+file: run/pp-opt-warm-temp0-20261214/window3/run_procedure_boot_to_fifth_leg_20261216.txt
+Read-only drafting: nothing booted, stopped, built or contacted. Each command is quoted from the file and line named beside it;
+anything absent from disk reads NOT ESTABLISHED. This creates no file but itself and runs nothing.
+SCOPE. Paths are relative to /mnt/srcds/Strata. OUT is this run's fresh output directory, ADIR is OUT/helper_mt_min_cpu0, PID is a pid read
+from a record, HLOG is this boot's helper log. The runner is window3/run_warm_temp0_ladder.boundary_candidate.py, which I measured today at
+3132 lines, 158373 bytes, sha256 9fbd1da6. It is modified in the working tree and another process changed it twice while this was drafted
+(2991 lines 0fd4962f, then 3132 lines 69893c07, now 9fbd1da6), so re-read every line number below before acting on it.
+
+ONE. PRECONDITIONS
+1.1 No listener on 8009. command: ss -H -ltn 'sport = :8009' must print nothing. The launcher refuses a start when it prints
+    (launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh:84); boot() raises PortOccupied on the same test via wait_health(5) (runner:1559-1561).
+1.2 Both sockets absent, dangling links included. command: ls -l run/prod-iq3xxs-ud-mixed.sock run/prod-iq3xxs-ud-mixed2.sock must give two
+    No such file lines and no symlink (launcher:48-49, :85-86; stop-all.sh:68-71).
+1.3 Supervisor stopped. command: jq -r '.state' run/prod-swift15-f16kv-mixed-supervisor.json must read stopped (line 5 of that file);
+    stop-all.sh:24-31 terms one through that same state file before any sweep.
+1.4 Memory, command from window3/a1_window_brief.txt:62, whose form exits 2 and 1. Bar-free equivalent, in MiB from /proc/meminfo:
+    awk -F: '/^SwapTotal/{t=$2} /^SwapFree/{f=$2} /^MemAvailable/{m=$2} END{print "swap_used_mib",(t-f)/1024,"avail_mib",m/1024}' /proc/meminfo
+    Baseline, control_arm_three_warm_legs_fresh_boot_20261216/records/machine_snapshot_post_legs.json: MemAvailable 8909 MiB and SwapUsed
+    6374 MiB at 17:49:42+0100, against that same run's pre_stop 12598 and 10641 MiB at 17:10:21. They differ by 3.7 GiB, so say which one you
+    compare against. No figure here is a bar.
+1.5 Video memory, sysfs reads only. command: grep . /sys/class/drm/card2/device/mem_info_vram_used /sys/class/drm/card3/device/mem_info_vram_used
+    The runner samples the same files (MEM_PEAK_KEYS, :981); the expert card is queried once with
+    nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits (a1_window_brief.txt:77-80).
+1.6 Co-tenants, window3/a1_window_brief.txt:63: ps -eo pid,ppid,user,comm,pcpu,pmem,rss --sort=-rss names whatever is resident.
+    NOT ESTABLISHED: no recorded co-tenant baseline exists for this window, so this cannot show what changed.
+
+TWO. THE BOOT
+2.1 Boot is the launcher plus five variables: boot() sets STRATA_PROD_BIN (:1563), STRATA_PROD_CONFIG (:1564), STRATA_PROD_WORK (:1565),
+    STRATA_LOG_TOKENS (:1566) and STRATA_DISK_BEST_TRACE (:1567), then starts it as setsid nohup with output in ADIR/logs/boot-window.log
+    (:1568-1572). A recorded wrapper does the same by export and exec (control_arm_three_warm_legs_fresh_boot_20261216/
+    launch_arm_control_20261216.sh:3-9). The launcher reads WORK at :21, BIN at :42 and CONFIG at :47, and passes --port 8009 at :150.
+2.2 Refusals, launcher: :84 port occupied, :85-86 either socket, :87-89 tool not executable, :90 missing server or dflash artifact,
+    :91 config failing json.tool, :133-139 helper readiness and socket two.
+2.3 NOT ESTABLISHED: no launcher wrapper exists for this run's directory, since the control arm's wrapper hardcodes its ARM path at its line
+    3. A boot outside the runner needs a window-config.json that does not exist yet. Do not create it here.
+2.4 The config comes from the runner, which writes ADIR/window-config.json and points STRATA_PROD_CONFIG at it (:1564). The recorded config
+    for the engine the runner now pins is window3/window_config_fastest_looped_d995df88_20261216.json, which I read today: 77 args, an env
+    object of 43 keys, and derived_from run/loop-speed-readahead-20261212/arms/split-30/config.json. It and the earlier
+    reference_arm_config_on_fresh_boot_20261216/window-config.json carry the same sampling block verbatim, and its keys are: min_p 0.0,
+    presence_penalty 0.0, repetition_penalty 1.0, temperature 1.0, top_k 20, top_p 0.95.
+    Env keys include STRATA_PREFILL_HELPER, STRATA_PREFILL_CPU_SHARE, STRATA_LOOP_PLAN_AUDIT, STRATA_LOOP_CHUNK_TOK, STRATA_CACHE_SPILL,
+    STRATA_COLD_FILL, STRATA_DECODE_TIMING, STRATA_RAM_BUDGET_MIB, STRATA_WATCHDOG_S and LD_LIBRARY_PATH. Args include --gpu, --prefill,
+    --spec, --spec-min-p, --pcie-frac, --expert-helper-slots, --loop-passes, --prompt-cache-spread, --conversation-cache-mib,
+    --conversation-cache-dir pointing at window3/window_cache_fastest_looped_d995df88_20261216, and --warm-repeat-determinism. Read your own
+    ADIR/window-config.json rather than trusting this list.
+    Engine: /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata, sha256 d995df88 (ENGINE at :23, ENGINE_SHA at :24). That pin
+    block is labelled stack_s123_r2_engine with source_commit c0a5b11fda. The older candidate-pin-warm-repeat-0e8782e2 pin, engine 638131f9,
+    is no longer the runner's pin; the runner gates the constant ENGINE_SHA at :24 and :1615, so the constant decides.
+
+THREE. THE BOOT IDENTITY CHECK
+3.1 The runner's recording. command: jq -c '.engine' ADIR/records/boot_identity.json gives pid, exe, sha256 and stat_start_ticks, written at
+    :1681. The launcher log names neither binary nor config, hence this file.
+3.2 Proof of the binary itself, not the runner's claim. command: readlink /proc/PID/exe ; sha256sum /proc/PID/exe must give
+    /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata and sha256
+    d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2, the constant at :24. The runner refuses a mismatch at :1615 (engine
+    sha) and :1617 (engine exe). Confirm the same sha appears as engine_sha256_for_this_config in the config you booted.
+3.3 Proof of the running config. command: jq -r '.server_cmdline' ADIR/records/boot_identity.json must carry --config at this run's
+    window-config.json and --port 8009 (read from /proc at :1603). command: jq -c '{rocblas_mapped, rocblas_sha256}' ADIR/records/
+    boot_identity.json must give true and 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab, pinned at :29-30 and gated at
+    :1631. The runner also gates LD_LIBRARY_PATH as /home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib (:1627) and the helper's disk sha
+    against bd0e9971 (:1632-1633, the helper line of the pin's SHA256SUMS). verify_identity.py:5 fixes ARM to the control arm, so it fits this run only after an edit.
+3.4 The loop check at two passes, quoted from window3/gdn_state_row_difference_shape_measurement.txt:56:
+    verify: loop plan audit ok: stage [0,30) visits 2 passes {0,1} steps 44 gdn ord0 0 base 23
+    alloc 34 qsa ord0 0 base 7 alloc 10
+    with its peer at :57, stage [30,48) visits 2 passes {0,1} steps 20. --loop-passes sits on the started line; the audit line is the proof
+    the plan carries both passes. command: grep -a -o 'verify: loop plan audit ok: stage .0,30. visits 2 passes {0,1}' ADIR/logs/engine.log
+    must match. The log holds null bytes, so -a is needed, and boot() also saves a null-stripped, filtered tail to records/boot_log_markers.txt
+    (:1634-1640).
+3.5 The variable whose absence makes 3.4 impossible: STRATA_LOOP_PLAN_AUDIT, read at run/loop-helper-wait-diagnostic-20261210/src/src/core/
+    verify.cpp:1620, where the audit runs only when set and not 0. The window config sets it and boot() records the name (:1596). Unset, no
+    audit line prints and no loop proof exists.
+
+FOUR. THE HELPER CHECK
+4.1 Attached: the readiness string required at launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh:133 and :136, in the helper log, whose path is
+    the engine log path with -helper.log appended (:96-97). command: grep -a -c 'expert-helper: listening on' HLOG must be nonzero.
+4.2 Serving, from the run's own leg line, shape quoted from window3/harness_gate_census_and_sampling_regime_unenforced.txt:107:
+    0 checkpoints helper=reqs=28048 rows=234597 bytes=2402273280 timeouts=0 fallbacks=0 warm_repeat_determinism=1 helper_busy=0
+    command, after each leg: grep -a -c 'helper=reqs=' ADIR/records/leg_warmup.engine-log.txt . The runner gates the same four from that line:
+    helper_reqs_gt0 (:2034), helper_timeouts_zero (:2035), helper_fallbacks_zero (:2036), warm_flag_proof and helper_busy_zero (:2038-2039).
+4.3 Slots and sockets: --slots from STRATA_PROD_HELPER_SLOTS defaulting to 4600, --fill-mib defaulting to 7500, both --socket and --socket2
+    (:123, :125); the config passes --expert-helper-slots, on run/prod-iq3xxs-ud-mixed.sock and run/prod-iq3xxs-ud-mixed2.sock (:48-49).
+    command: jq -r '.args[]' ADIR/window-config.json . NOT ESTABLISHED: no pre-window baseline records slot occupancy for this window.
+
+FIVE. FIRING THE LEGS
+5.1 Entry point, parser usage quoted from :3124-3126 with its alternation separators read as the word or: usage: run_warm_temp0_ladder.py
+    [--out DIR] [--drafting on or off] [--variants LIST] [--lost-reruns N] [--untimed-boundary-capture] [--step2-sequence]
+    [--engine-env KEY=VALUE] [--require-trace-coverage] prepare or run or restore . Defaults: --out LADDER (:3024), --drafting on (:3025),
+    --lost-reruns 1 (:3027). The run subcommand calls prepare itself (:3113-3115), so prepare must not be run separately into that directory.
+5.2 The form the recorded windows used, quoted from window3/fix_qualification_window_brief.txt section 2:
+    /usr/bin/python3 APPROVED_RUNNER --untimed-boundary-capture --drafting on --variants helper_mt_min_cpu0 --lost-reruns 0 --out OUT run
+    The step-2 window added --step2-sequence (window3/step2_window_3_brief.txt section 3); a speed window is the first form. With this flag the
+    runner refuses a variant that is not exactly one drafting-on capture variant, and refuses a non-fresh --out, exiting 2 (:3043-3085); it
+    also refuses staged binaries that do not match the pin (:3086-3096).
+5.3 How many legs, and the discrepancy this file must not paper over. LEG_NAMES is a literal at :65-66 and on disk now reads warmup,
+    warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4, so the copy I measured runs five legs with no edit; run_legs iterates that
+    tuple (:1787) and the gate side does too (:2098, :2289). The plan requires five warm legs with the spread per leg
+    (next_window_instrumented_run_plan.txt sections 3 and 13.1). Stated plainly: the brief behind this file recorded that literal as three
+    legs and said five legs needs an edit nobody had made. It read three earlier today (2991 lines, sha 0fd4962f) and another process changed it
+    twice, to five, while this was drafted; I made no such edit. If :65 reads three when you run, five legs needs a reviewed change that must not
+    be made inside a window: stop and report. Never edit the tuple to match a remembered count.
+
+SIX. WHAT EACH LEG MUST RECORD
+6.1 Grading wants every leg individually beside the mean and the spread, no fixed bar (plan 13.1). Fields, and where each lives:
+    leg name, engine pid and ticks    leg, engine_pid, proc_before, proc_after, same_process (:1853-1854)
+    prompt, cached, completion        usage.prompt_tokens, cached_tokens, completion_tokens (:1885-1886)
+    wall seconds, finish reason       seconds (:1887), finish_reason (:1884)
+    prompt and generation rates       measurements.prompt_tokens_per_second (:158), generated_tokens_per_second (:160)
+    drafts accepted and offered       measurements.drafts_accepted, drafts_offered (:161)
+    peak VmHWM, minimum available     mem_peaks.max_rss_mib, min_avail_mib (:981, :1908)
+    maximum swap, peak VRAM           mem_peaks.max_swap_used_mib, max_vram_mib (:981, :1908)
+    temperature as sent               sampling.request_as_sent, sampling.request_body_fields (:1869, :1874)
+    declared purpose                  purpose, purpose_required_temperature (:1859-1860)
+    token ids sha256                  token_ids_sha256, token_count (:1893-1894)
+    first logits, state hashes        gates first_logits_N_nonempty (:2075), state_hash_gdn_all_legs (:2112)
+    NOT RECORDED, the operator adds it    the mean and spread over legs, each leg's chunk shape, the order the legs took
+    serve_measurements (:137-161) reads the rates off the leg's own serve line, recording None with a stated reason when there is no line or
+    more than one; the gates usage_cached_zero (:2012) and one_completed_serve_line (:2023) read that same line.
+6.2 Do not rebuild a rate by adding stage timers (10.2). Read the printed rates and say which leg they came from.
+
+SEVEN. THE TEMPERATURE RULE PER LEG
+7.1 Every leg declares the speed purpose: LEG_PURPOSES_BY_NAME (:78-84) maps all five names to LEG_PURPOSE_SPEED, and leg_purpose_for
+    (:87-95) raises on any name or value outside LEG_PURPOSES rather than defaulting. The purpose table gives speed
+    REGIME_SPEED_REQUEST_TEMPERATURE 1.0 (:54) and determinism 0.0 (:53), stated at :55-58. Each leg is therefore sent at temperature 1.0, from
+    the operator instruction of 2026-12-16 quoted in the plan at section 12: measure all speeds at temp 1 and default sampling params.
+7.2 What the body carries, built at one site only, build_chat_body (:725-740): model, messages, max_tokens 3600 (:178), temperature from the
+    declared purpose (:735), stream False, chat_template_kwargs with enable_thinking False, and nothing else per ALLOWED_REQUEST_BODY_FIELDS
+    (:217-218). Sampling defaults live in the config block, not the body: top_p, top_k and min_p are in SENT_FIELDS_NOT_PERMITTED (:209-210)
+    and the subset gate (:2004) fails closed on them.
+7.3 Verify the temperature sent. command: jq -c '.sampling.request_as_sent, .purpose, .purpose_required_temperature' ADIR/records/
+    leg_warmup.json must give temperature 1.0, request_temperature_matches_leg_purpose true (:1976), purpose speed, required 1.0. The record is
+    read off the body that goes on the wire (request_sampling_as_sent, :743, called at :1810), so the two cannot differ.
+7.4 Temperature is a request field, not a server default: the config block in 2.4 carries 1.0 while a determinism leg sends 0.0, and the merge
+    is request-wins. From serve/server.py:6407-6412, the model card's sampling for this thinking state, then the config's block, then the Chat
+    settings shared with apps; the request's own fields win over all of them, and an explicit 0 stays greedy.
+
+EIGHT. THE QUALITY GATE STEP
+8.1 Where: after NINE's teardown, once the legs and restore have finished and production is still down. It starts its own engine from its own
+    config (tools/quant_quality.py:122-160), so it cannot share the cards with the window stack, and it refuses to start below a free-memory
+    floor defaulting to 16 GB (:140-141, :387).
+8.2 Duration, previously measured and not promised: run/yard-v0211.sh:3 records a prod-down window of about 15 minutes for two arms plus the
+    comparison, on earlier binaries, so a planning lower bound only. NOT ESTABLISHED: no arm timing exists for this pin.
+8.3 The comparison prints a table and exits zero regardless, so read the table. tools/quant_quality.py:354-369 prints a reference line and one
+    row per run with positions, top-1 percent, KL, KL p99, PPL and PPL ref, then returns 0 at :369; run/qgate-0218port.sh:67 and :69 swallow a
+    nonzero status. The decision is tools/quant_quality_gate_check.py, returning 0 or 1 at its line 96.
+    command: .venv/bin/python tools/quant_quality.py compare REF.tsv RUN.tsv , then feed that output to the checker or read it by eye. A table
+    whose reference names the run itself is refused, not a pass (:61-62). The bars, per that checker's :1-5 and :11-14 from the operator decision
+    of 2026-11-22 copied at run/qgate-0218port.sh:6: perplexity delta 0.5 percent or less, KL mean 0.02 or less, KL p99 1.0 or less, top-1
+    agreement 99 percent or more.
+8.4 No historical figure is our baseline and no perplexity value is asserted here. Every historical gate run was helper-less:
+    run/qgate-0218port.sh:33-34 strips every expert-helper flag, and this window may not run helper-off at all
+    (operator_rulings_20261216_next_window_and_helper_policy.txt, ruling three). NOT ESTABLISHED: no helper-on quality reference exists on disk for this pin.
+
+NINE. TEARDOWN
+9.1 The stop, one invocation, never a pattern kill typed inline. command: /mnt/srcds/Strata/stop-all.sh must exit 0. It terms supervisors
+    through their state files first (:24-31), sweeps launchers, engines, helpers, wrappers and orphaned MCP children (:33-66), and removes the
+    eight socket paths (:68-71). The runner calls the same script through stop_stack (:22, :2314-2316).
+9.2 The quiet check, quoted from stop-all.sh:73-76, count_strata being the count defined at :73:
+    echo "stop-all: verifying 20s of quiet"
+    q1=$(count_strata); sleep 20; q2=$(count_strata)
+    then the echo on :76 reports before and after, ALL STOPPED when the second count is 0, else STILL ALIVE, RUN AGAIN. Require both counts 0, then repeat 1.1 and 1.2.
+9.3 Inside a live runner the only sanctioned stop is touch OUT/STOP, never a signal (stop_requested, :701-702, checked at :1788 before each
+    leg).
+
+TEN. WHAT MUST NOT HAPPEN
+10.1 Do not boot with the default launcher environment: a bare launch resolves to BIN run/candidate-pin-20261210-elide-devbuf and CONFIG
+     prod-config-20261210-elide-devbuf.json, engine 54af717a, a different tuple (launcher :42, :47; the runner's own PROD_ENGINE_SHA is at :28,
+     and production_launcher_default_drift_record.txt:53, :56 records the same drift).
+10.2 Do not sum overlapping stage timers: prompt_phase_timer_attribution_and_withdrawn_remainder_claim.txt:16-21 records that the stages run
+     concurrently on separate strands, that adding their intervals exceeds real time, and that the claim built on such a sum was withdrawn.
+10.3 Do not compare a temperature-zero figure with a temperature-one figure: plan section 12.3 states they are not conflatable and may never be
+     quoted against each other.
+10.4 Do not quote the unlooped 614.9 tokens-per-second production figure against any looped result. It is attributed at
+     speed_figure_614_9_verification_record.txt:16 to a 143893-token read on engine 54af717a, production's engine, not this window's, which is now
+     pinned to d995df88 (runner:23-24). A flag-name census is no substitute for that attribution: I counted warm-repeat-determinism in each
+     binary today and got 0 in 54af717a, 0 in the d995df88 pin and 54 in 638131f9, so absence alone does not establish what a binary can run.
+10.5 Do not treat a historical quality figure as our baseline, for the reason in 8.4.
+10.6 Do not promote, commit, or edit the runner, its leg literal, or any config outside a reviewed change; re-read the leg literal and the engine
+     pin each run (5.3, 2.4). This creates no file but itself and authorises no run.
