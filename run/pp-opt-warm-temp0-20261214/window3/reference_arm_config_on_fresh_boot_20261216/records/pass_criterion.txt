@@ -1,0 +1,33 @@
+PRE-REGISTERED READING. Written to disk before the first boot line of this arm.
+
+arm          reference_arm_config_on_fresh_boot_20261216
+engine       638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+pin          candidate-pin-warm-repeat-0e8782e2
+config       identical to reference arm helper_mt_min_cpu0_retry under step2_sequence_20261215_2,
+             the arm that DIVERGED in the same warm-repeat shape on this same engine sha
+conditions   fresh boot, three warm legs, one process, same 154734-token prompt,
+             per-request temperature 0, loop passes 2, helper ON, drafting ON
+the one deliberate difference from the reference arm: a fresh boot. Boot provenance is the variable.
+
+VALIDITY (all must hold, else the arm is VOID):
+  - three leg records exist, each http 200, non-empty answer, one completed serve line, and the
+    same process (pid and start ticks) as the boot engine
+  - prompt 154734 tokens and reused 0 on every leg
+  - payload sha 1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581 on every leg
+  - determinism marker warm_repeat_determinism=1 and helper_busy=0 on every DONE line
+  - retries 0, helper timeouts 0, helper fallbacks 0
+  - engine sha, linkage under the production library path, and determinism read-back gates pass
+A VOID arm is not a result. Partial data from a void arm is not read as a finding.
+
+OUTCOME 1  all three legs byte-identical in token ids AND in first-token logits.
+           Reads as: the reference configuration on a fresh boot does NOT reproduce the
+           divergence. Implicates boot provenance or intermittency rather than the arm
+           configuration. Strong result.
+
+OUTCOME 2  legs differ in token ids OR in first-token logits.
+           Reads as: the reference configuration DOES reproduce the divergence under a fresh
+           boot. Implicates the arm configuration itself, and makes the configuration the
+           thing to compare against the clean control arm's configuration.
+
+OUTCOME 3  anything else: an invalid leg, a timeout, a failed health probe, or fewer than three
+           valid legs. VOID arm, not a result. Reported as void; no partial data read as a finding.

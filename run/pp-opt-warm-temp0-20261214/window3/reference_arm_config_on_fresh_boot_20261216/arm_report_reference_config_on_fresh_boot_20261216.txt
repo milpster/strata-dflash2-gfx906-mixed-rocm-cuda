@@ -1,0 +1,193 @@
+reference_arm_config_on_fresh_boot_20261216 - arm report
+written 2026-12-16. one window, three warm legs, engine 638131f9.
+
+RESULT IN ONE LINE
+  OUTCOME 1 occurred: all three legs are byte-identical in token ids AND in first-token logits,
+  so the reference configuration on a fresh boot does NOT reproduce the divergence.
+
+PRE-REGISTERED READING, QUOTED VERBATIM FROM records/pass_criterion.txt
+  (written 2026-12-16 18:17:11, before the first boot line at 18:23:04)
+
+PRE-REGISTERED READING. Written to disk before the first boot line of this arm.
+
+arm          reference_arm_config_on_fresh_boot_20261216
+engine       638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+pin          candidate-pin-warm-repeat-0e8782e2
+config       identical to reference arm helper_mt_min_cpu0_retry under step2_sequence_20261215_2,
+             the arm that DIVERGED in the same warm-repeat shape on this same engine sha
+conditions   fresh boot, three warm legs, one process, same 154734-token prompt,
+             per-request temperature 0, loop passes 2, helper ON, drafting ON
+the one deliberate difference from the reference arm: a fresh boot. Boot provenance is the variable.
+
+VALIDITY (all must hold, else the arm is VOID):
+  - three leg records exist, each http 200, non-empty answer, one completed serve line, and the
+    same process (pid and start ticks) as the boot engine
+  - prompt 154734 tokens and reused 0 on every leg
+  - payload sha 1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581 on every leg
+  - determinism marker warm_repeat_determinism=1 and helper_busy=0 on every DONE line
+  - retries 0, helper timeouts 0, helper fallbacks 0
+  - engine sha, linkage under the production library path, and determinism read-back gates pass
+A VOID arm is not a result. Partial data from a void arm is not read as a finding.
+
+OUTCOME 1  all three legs byte-identical in token ids AND in first-token logits.
+           Reads as: the reference configuration on a fresh boot does NOT reproduce the
+           divergence. Implicates boot provenance or intermittency rather than the arm
+           configuration. Strong result.
+
+OUTCOME 2  legs differ in token ids OR in first-token logits.
+           Reads as: the reference configuration DOES reproduce the divergence under a fresh
+           boot. Implicates the arm configuration itself, and makes the configuration the
+           thing to compare against the clean control arm's configuration.
+
+OUTCOME 3  anything else: an invalid leg, a timeout, a failed health probe, or fewer than three
+           valid legs. VOID arm, not a result. Reported as void; no partial data read as a finding.
+
+END OF QUOTED CRITERION
+
+WHICH OUTCOME OCCURRED
+  OUTCOME 1. Three legs byte-identical in token ids AND in first-token logits. The reference
+  configuration did not reproduce the divergence on a fresh boot.
+
+  Strength note, stated plainly: these ids (sha 43343afb, 1078 tokens) and these first-token
+  logits (sha 2e30c023, 993280 bytes) are the SAME values the 2026-12-16 clean control window
+  recorded. Two independent fresh boots therefore produced the same trajectory and the same
+  first-token logits, while the reference arm's own boot produced three different ones
+  (794, 1055, 849 tokens; shas 567e8bdb, 82841484, 10ce7db5).
+
+PER-LEG FACTS
+  leg            prompt   gen  finish  payload_sha   token_id_sha  dets busy to fb  drafts    claim
+  warmup         154734  1078  stop    1f070796..    43343afb..     1    0   0  0   614/1125   440
+  warm_repeat_1  154734  1078  stop    1f070796..    43343afb..     1    0   0  0   614/1125   440
+  warm_repeat_2  154734  1078  stop    1f070796..    43343afb..     1    0   0  0   614/1125   440
+
+  payload sha 1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581 on every leg,
+  the frozen constant. reused 0 on every leg. token-id sha 43343afbdb740fcc4176d028a514196b
+  419189ee207caef84b4a105cbda7f7d8, 1078 tokens each. drafting was LIVE on every leg
+  (614 of 1125 drafts accepted, seen on each leg's own completed serve line), so no leg
+  silently lost its drafter. helper reqs identical (19867/166789 rows) on all three legs.
+
+  the determinism marker sits on the completed serve line, not on a separate DONE line:
+  "warm_repeat_determinism=1 helper_busy=0". The clean control window records the same shape
+  (done_line_count 0, one completed serve line holding the marker). Counted the same way here.
+  one process across all three legs: pid 1379667, start ticks 3240086, engine sha 638131f9,
+  identical on all three legs. Retries 0, helper timeouts 0, helper fallbacks 0 per window.
+
+FIRST-TOKEN LOGITS COMPARISON
+  leg            bytes    sha256
+  warmup         993280   2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5
+  warm_repeat_1  993280   2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5
+  warm_repeat_2  993280   2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5
+
+  pair                     bytes            byte_identical  first_differing_byte
+  warmup_vs_warm_repeat_1  993280/993280    yes             none
+  warmup_vs_warm_repeat_2  993280/993280    yes             none
+  warm_repeat_1_vs_repeat_2 993280/993280   yes             none
+
+CLAIM-TRACE COMPARISON, BY ORDINAL
+  Counting method: line i of leg A against line i of leg B, for every line. The composite
+  (layer,tok) key is reported only as coverage and is NOT used for the comparison, because it
+  collapses the repeats inside a leg (440 lines -> 60 distinct keys). That collapse was the
+  first-pass error in the earlier work and it is not repeated here.
+
+  leg            lines  malformed  ordinal-identical  ordinal-differing  trace_sha
+  warmup         440    0          440                0                  25197ccc..
+  warm_repeat_1  440    0          440                0                  25197ccc..
+  warm_repeat_2  440    0          440                0                  25197ccc..
+
+  Coverage, identical in all three legs: 30 layers (0..29); tok 16384 on 396 lines and
+  tok 7277 on 44 lines; 60 distinct (layer,tok) keys. All 440 ordinal positions identical
+  across the three legs, including pairs, rows, sel and the cand field carrying r/h/s/x.
+
+NON-FINITE SCAN
+  terms (ten): non-finite, nonfinite, nan_flush, nf_hit, nf_prompt_windows,
+               short_read_off_once, NaN, -nan, nbFinite, not finite
+  logs scanned (five): the three per-leg engine logs, records/../logs/engine.log (boot),
+               logs/boot-window.log
+  hits, per leg: warmup 0, warm_repeat_1 0, warm_repeat_2 0
+  hits, boot logs: engine.log 0, boot-window.log 0
+  total hit count 0. No scan term occurred anywhere, so the nf / nan_flush / short_read
+  latches were never armed on this boot.
+
+GATES
+  engine sha256          638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+                         verified against the pin at candidate-pin-warm-repeat-0e8782e2. PASS
+  linkage, under the production library path (LD_LIBRARY_PATH with the xnack rocblas and
+  rocm-6.1.0), never bare ldd:
+                         libhipblas.so.2  -> /opt/rocm-6.1.0/lib            PASS
+                         libamdhip64.so.6 -> /opt/rocm-6.1.0/lib            PASS
+                         librocblas.so.4  -> /home/srcds/rocm-gfx906-xnack/lib  PASS
+                         plus live confirmation rocblas_mapped=true at run time. PASS
+  helper disk sha256    bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b  PASS
+  rocblas disk sha256   2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab  PASS
+  determinism flag ON, read-back present:
+                         "prefill CPU share off (read-back 0.0)"  PASS
+                         "STRATA_IQ_MT_MIN=1 (read-back 1)"       PASS
+                         "claim batch 1 (read-back at helper open)" PRESENT
+                         prompt GEMM pin took (2 lines), loop BLAS pin took (2 lines)
+                         no refusal line, no "pin FAILED" line. PASS
+  determinism marker on every leg                                  warm_repeat_determinism=1  PASS
+  retries / swaps / helper-busy                                   0 / n/a / 0 per leg          PASS
+  one process all legs (pid and start ticks)                       1379667 / 3240086           PASS
+  STRATA_EXPERT_HELPER_Q8K                                         UNSET (absent from the
+                         engine's own /proc/<pid>/environ; the flag neither forces nor refuses it)
+  boot identity problems list                                      empty
+
+BOOT-STATE FACTS, RECORDED NOT GATED
+  fact                     this arm            clean control window    reference arm
+  MemAvailable before legs 10529 MiB           11994 MiB               14990 MiB
+  swap used before legs    5748 MiB            6535 MiB                0 MiB
+  load average (1 min)     4.02                6.03                    not recorded
+  engine process           fresh, tokens.txt   fresh                   had served a prior boot
+                           0 bytes at boot
+  expert cache INFO line   "expert cache auto: 9.89 GiB free, 256 MiB reserved (+0 MiB for the
+                           draft head, +256 MiB for what is allocated after the cache) -> 3786 slots"
+  helper fill target       "asking 4600 slots = 9198464000 B aligned of 14408 eligible (no byte
+                           cap: AUTO, bounded by --expert-helper-slots)"; helper reported
+                           "filled 3945 slots (7.32 GiB)"; fill stopped on the 7500 MiB fill-mib cap
+  helper disk sha          bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+  prefill slots            "pre-filled 5066 of 5066 slots from the profile in 11.9 s (846 MB/s)"
+  drafting lane            first helper channel, from the boot line: "the window tier (and the
+                           drafter lane) on the first, the prompt tier on the second"
+  No cause is attributed to any of these. Two of the three boots diverge from each other in
+  memory state and one of them diverges in trajectory; the numbers are recorded so a later
+  reader can compare them, and for no other purpose. Swap residue is not read as a cause.
+
+CONFIGURATION ACTUALLY RUN
+  window-config.json is the reference arm's window-config.json with exactly four values changed,
+  all of them this arm's own output paths (log, STRATA_DUMP_FIRST_LOGITS,
+  STRATA_DF_TARGET_LOGITS, STRATA_SPEC_TRACE) plus removal of the inert top-level "pack" field,
+  which the server never reads and which contradicted the --pack in the arm's own argv.
+  The 66-element argv is byte-identical to the reference arm (asserted in build_arm_config.py).
+  Same --layer-split 30, --prefill 16384, --loop-passes 2, --prompt-cache 0,
+  --warm-repeat-determinism, --dflash, helper slots 4600, both helper sockets.
+  helper ON (STRATA_PREFILL_HELPER=1) and drafting ON, both as production runs them.
+  Prompt 154734 tokens, per-request temperature 0.0, loop count 2, unchanged.
+
+WALL TIME AGAINST BUDGET
+  pre_stop snapshot 18:22:31 to quiet verified 18:59:46 = 2235.2 s = 37.25 min, ceiling 45 min,
+  inside it. Legs alone 573.77 + 583.26 + 610.05 = 1767.1 s = 29.45 min. Boot launcher to boot
+  identity ALL GATES PASS 18:23:08 to 18:24:24 (76 s). Teardown 18:58:57 to 18:59:46.
+
+OPERATIONAL CONFIRMATION
+  Contacted 8009 only (health probes and the chat completions; 0 listeners on 8019 at every
+  check). Stopped only through the on-disk script stop-all.sh, in a separate invocation from
+  the boot. Verified quiet afterwards: 0 strata processes, 0 listeners on 8009, all six lane
+  sockets absent, health refusing. Left prod DOWN; nothing restarted it. Did not touch engine
+  source and built nothing; ran the pinned binary as it is. Did not enter or match anything
+  inside window3/a1_issuer_inline_01, read no file whose name begins a1_issuer_inline, and
+  modified no sampling, elimination, claim-trace, verdict, per-request-state or
+  release-checklist record, and no brain file.
+
+TWO CAUTIONS, RECORDED AS ASKED
+  The legs did not diverge, so no first-difference index or token value exists to report.
+  Drafting was live on all three legs (614 of 1125 drafts accepted on each), so the draft-gate
+  busy latch did not fire on this boot; helper_busy=0 on every leg corroborates it.
+
+WHAT THIS ARM DOES AND DOES NOT ESTABLISH
+  establishes: on a fresh boot of this exact binary, with the reference arm's own configuration
+  and identity captured at boot, warm temperature-zero repeats are reproducible across three
+  consecutive requests in token ids and in first-token logits, with no non-finite event and no
+  claim-trace variation. Combined with the clean control window, two independent fresh boots of
+  this same tuple agree with each other exactly.
+  does not establish: why the reference arm diverged. Its boot provenance remains the only named
+  difference. This arm did not enter that boot and cannot say what state it carried.

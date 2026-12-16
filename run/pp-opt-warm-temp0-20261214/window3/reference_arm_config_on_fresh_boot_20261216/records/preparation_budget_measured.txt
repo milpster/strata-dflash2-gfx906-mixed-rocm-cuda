@@ -1,0 +1,16 @@
+2026-12-16 budget, measured not estimated
+source arms, both flag-on, engine 638131f9:
+  A run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry
+  B run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0
+reference figures carried from the control arm's own budget record (read, not re-derived):
+  A legs 1533.46 s = 25.56 min; B 1586.45 s = 26.44 min; inter-leg gap 10.1 s; boot to first leg 51 s;
+  teardown allowance 40 s; projected 27.4 to 28.3 min; ceiling 45 min.
+this arm, measured:
+  pre_stop snapshot to quiet verified 2235.2 s = 37.25 min. Ceiling 45 min, inside it.
+  legs alone 573.77 + 583.26 + 610.05 = 1767.1 s = 29.45 min.
+  boot launcher start 18:23:08 to boot identity ALL GATES PASS 18:24:24 = 76 s.
+  teardown stop-all start 18:58:57 to quiet verified 18:59:46 = 49 s.
+  actual minus legs = 468.1 s = 7.8 min of boot, snapshots, inter-leg gaps and teardown.
+  the legs ran 29.45 min against the 25.56 to 26.44 min measured on the reference arms; the arm
+  generated 1078 tokens per leg, the same as the control arm, which also ran slower than reference.
+decision: three legs ran inside the ceiling. No arm was voided for time, no leg was dropped.

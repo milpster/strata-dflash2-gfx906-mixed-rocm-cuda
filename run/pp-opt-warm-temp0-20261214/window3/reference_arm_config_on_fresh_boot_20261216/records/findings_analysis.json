@@ -1,0 +1,390 @@
+{
+ "token_ids": {
+  "warmup": {
+   "count": 1078,
+   "sha256": "43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8"
+  },
+  "warm_repeat_1": {
+   "count": 1078,
+   "sha256": "43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8"
+  },
+  "warm_repeat_2": {
+   "count": 1078,
+   "sha256": "43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8"
+  }
+ },
+ "token_ids_all_identical": true,
+ "token_ids_pairwise": {
+  "warmup_vs_warm_repeat_1": {
+   "len": [
+    1078,
+    1078
+   ],
+   "byte_identical": true,
+   "first_differing_position": null,
+   "token_at_position": null
+  },
+  "warmup_vs_warm_repeat_2": {
+   "len": [
+    1078,
+    1078
+   ],
+   "byte_identical": true,
+   "first_differing_position": null,
+   "token_at_position": null
+  },
+  "warm_repeat_1_vs_warm_repeat_2": {
+   "len": [
+    1078,
+    1078
+   ],
+   "byte_identical": true,
+   "first_differing_position": null,
+   "token_at_position": null
+  }
+ },
+ "first_token_logits": {
+  "warmup": {
+   "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/reference_arm_config_on_fresh_boot_20261216/records/first-logits.0",
+   "bytes": 993280,
+   "sha256": "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5"
+  },
+  "warm_repeat_1": {
+   "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/reference_arm_config_on_fresh_boot_20261216/records/first-logits.1",
+   "bytes": 993280,
+   "sha256": "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5"
+  },
+  "warm_repeat_2": {
+   "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/reference_arm_config_on_fresh_boot_20261216/records/first-logits.2",
+   "bytes": 993280,
+   "sha256": "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5"
+  }
+ },
+ "first_token_logits_all_identical": true,
+ "first_token_logits_pairwise": {
+  "warmup_vs_warm_repeat_1": {
+   "bytes": [
+    993280,
+    993280
+   ],
+   "sha256": [
+    "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5",
+    "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5"
+   ],
+   "byte_identical": true,
+   "bytes_differing": null,
+   "first_differing_byte": null
+  },
+  "warmup_vs_warm_repeat_2": {
+   "bytes": [
+    993280,
+    993280
+   ],
+   "sha256": [
+    "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5",
+    "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5"
+   ],
+   "byte_identical": true,
+   "bytes_differing": null,
+   "first_differing_byte": null
+  },
+  "warm_repeat_1_vs_warm_repeat_2": {
+   "bytes": [
+    993280,
+    993280
+   ],
+   "sha256": [
+    "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5",
+    "2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5"
+   ],
+   "byte_identical": true,
+   "bytes_differing": null,
+   "first_differing_byte": null
+  }
+ },
+ "claim_trace_line_counts": {
+  "warmup": 440,
+  "warm_repeat_1": 440,
+  "warm_repeat_2": 440
+ },
+ "claim_trace_counting_method": "by ORDINAL: line i of leg A against line i of leg B, for every line of the leg with the fewest lines; the composite (layer,tok) key is reported separately as coverage and is NOT used for the comparison, because it collapses repeats within a leg",
+ "claim_trace_malformed": {
+  "warmup": 0,
+  "warm_repeat_1": 0,
+  "warm_repeat_2": 0
+ },
+ "claim_trace_malformed_samples": {
+  "warmup": [],
+  "warm_repeat_1": [],
+  "warm_repeat_2": []
+ },
+ "claim_trace_ordinal_coverage": 440,
+ "claim_trace_ordinal_identical": 440,
+ "claim_trace_ordinal_differing": 0,
+ "claim_trace_ordinal_first_differences": [],
+ "claim_trace_all_lines_identical": true,
+ "claim_trace_sha_per_leg": {
+  "warmup": "25197ccc18373a45e23ae1c7054400ebc9268026897647f14d75fa0fa23b26d9",
+  "warm_repeat_1": "25197ccc18373a45e23ae1c7054400ebc9268026897647f14d75fa0fa23b26d9",
+  "warm_repeat_2": "25197ccc18373a45e23ae1c7054400ebc9268026897647f14d75fa0fa23b26d9"
+ },
+ "claim_trace_coverage_by_composite_key": {
+  "warmup": {
+   "lines": 440,
+   "distinct_layer_tok": 60,
+   "layers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
+   ],
+   "tok_values": [
+    7277,
+    16384
+   ]
+  },
+  "warm_repeat_1": {
+   "lines": 440,
+   "distinct_layer_tok": 60,
+   "layers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
+   ],
+   "tok_values": [
+    7277,
+    16384
+   ]
+  },
+  "warm_repeat_2": {
+   "lines": 440,
+   "distinct_layer_tok": 60,
+   "layers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
+   ],
+   "tok_values": [
+    7277,
+    16384
+   ]
+  }
+ },
+ "non_finite_scan_terms": [
+  "non-finite",
+  "nonfinite",
+  "nan_flush",
+  "nf_hit",
+  "nf_prompt_windows",
+  "short_read_off_once",
+  "NaN",
+  "-nan",
+  "nbFinite",
+  "not finite"
+ ],
+ "non_finite_scan_per_leg": {
+  "warmup": {},
+  "warm_repeat_1": {},
+  "warm_repeat_2": {}
+ },
+ "non_finite_scan_boot_logs": {
+  "engine.log": {},
+  "boot-window.log": {}
+ },
+ "non_finite_hit_total": 0,
+ "non_finite_any": false,
+ "legs": {
+  "warmup": {
+   "prompt_tokens": 154734,
+   "cached_tokens": 0,
+   "completion_tokens": 1078,
+   "finish_reason": "stop",
+   "valid": true,
+   "same_process": true,
+   "seconds": 573.77,
+   "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+   "token_count": 1078,
+   "token_ids_sha256": "43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8",
+   "retry_markers": [],
+   "done_line_count": 0,
+   "prompt_lines": [
+    [
+     "154734",
+     "0",
+     "154734"
+    ]
+   ],
+   "usage": {
+    "prompt_tokens": 154734,
+    "completion_tokens": 1078,
+    "total_tokens": 155812,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    }
+   },
+   "engine_pid": 1379667,
+   "start_ticks": 3240086,
+   "host_before": {
+    "MemAvailable_mib": 10519,
+    "SwapUsed_mib": 5747
+   }
+  },
+  "warm_repeat_1": {
+   "prompt_tokens": 154734,
+   "cached_tokens": 0,
+   "completion_tokens": 1078,
+   "finish_reason": "stop",
+   "valid": true,
+   "same_process": true,
+   "seconds": 583.26,
+   "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+   "token_count": 1078,
+   "token_ids_sha256": "43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8",
+   "retry_markers": [],
+   "done_line_count": 0,
+   "prompt_lines": [
+    [
+     "154734",
+     "0",
+     "154734"
+    ]
+   ],
+   "usage": {
+    "prompt_tokens": 154734,
+    "completion_tokens": 1078,
+    "total_tokens": 155812,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    }
+   },
+   "engine_pid": 1379667,
+   "start_ticks": 3240086,
+   "host_before": {
+    "MemAvailable_mib": 9462,
+    "SwapUsed_mib": 5726
+   }
+  },
+  "warm_repeat_2": {
+   "prompt_tokens": 154734,
+   "cached_tokens": 0,
+   "completion_tokens": 1078,
+   "finish_reason": "stop",
+   "valid": true,
+   "same_process": true,
+   "seconds": 610.05,
+   "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+   "token_count": 1078,
+   "token_ids_sha256": "43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8",
+   "retry_markers": [],
+   "done_line_count": 0,
+   "prompt_lines": [
+    [
+     "154734",
+     "0",
+     "154734"
+    ]
+   ],
+   "usage": {
+    "prompt_tokens": 154734,
+    "completion_tokens": 1078,
+    "total_tokens": 155812,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    }
+   },
+   "engine_pid": 1379667,
+   "start_ticks": 3240086,
+   "host_before": {
+    "MemAvailable_mib": 9646,
+    "SwapUsed_mib": 5714
+   }
+  }
+ },
+ "validity": {
+  "three_leg_records": true,
+  "all_valid": true,
+  "all_same_process": true,
+  "prompt_154734": true,
+  "cached_zero": true
+ }
+}

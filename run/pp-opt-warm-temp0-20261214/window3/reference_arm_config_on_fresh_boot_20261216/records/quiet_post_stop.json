@@ -1,0 +1,15 @@
+{
+ "strata_processes": [],
+ "count": 0,
+ "port8009_listeners": 0,
+ "port8019_listeners": 0,
+ "sockets": {
+  "prod-iq3xxs-ud-mixed.sock": false,
+  "prod-iq3xxs-ud-mixed2.sock": false,
+  "prod-swift15-f16kv-mixed.sock": false,
+  "prod-swift15-f16kv-mixed2.sock": false,
+  "trial-spill40.sock": false,
+  "trial-spill40-2.sock": false
+ },
+ "health_refusing": true
+}
