@@ -3806,3 +3806,58 @@ ops: stop-all.sh clean; boot warm-cache 95s; legs 12.2m/8.3m/8.7m (prompt 212->3
     no live role is claimed to exist. Registration and verification remain to be done.
     no runner digest is claimed to have passed review. Exact runner review and preflight still apply.
     teardown cannot proceed now, and the local turn boundary still applies.
+
+2026-12-17 provisional campaign comparison baseline, designated by the operator without a rerun
+
+  the record this note reads
+    run/pp-opt-warm-temp0-20261214/window3/speed_five_warm_legs_d995df88_3d95e7bd_fresh_20261217
+    one variant, fastest_looped_speed, one attempt, attempt 0, and that was the only attempt run.
+
+  what the window did, as recorded
+    the boot passed its startup checks. the saved boot record lists no problems.
+    five legs ran in one engine process, pid 413806, against one prompt of 154734 tokens with zero cached. Each leg answered http status 200 and was recorded valid.
+    the five legs are warmup, then warm_repeat_1, warm_repeat_2, warm_repeat_3 and warm_repeat_4.
+    the attempt then ended lost on invalid_evidence with zero retries. This variant runs with lost reruns set to zero, so one measurement is reported as it fell and is never replaced by a replay.
+    the two markers that failed the evidence gate are pin:prefill_pin_took_present and pin:loop_pin_took_present.
+    both are absence findings about a log line, so they say the pin-took line was not found. They do not say whether pinning took effect, and nothing here establishes that either way.
+    the output is preserved in that directory, including the five leg records, the engine logs and the failure record.
+
+  the restore, as recorded
+    stop exit code 0 and drain true.
+    the restore hashed the production engine it brought back and that hash matched the pin the runner expects, so the restore put the expected production binary back. That check covers the production engine only, not the staged engine the five legs ran on.
+    both helper sockets existed and accepted, and five health probes answered ok.
+
+  the repeats, and their figures
+    the four repeat legs average 389.625 prompt tokens per second and 20.65 generated tokens per second, as the mean of the four per-leg rates, n=4. The warmup leg is outside that figure.
+    the four repeats are not uniform: generated tokens ran 3600, 1333, 1018 and 2277, and the first repeat ended on the length cap while the other three ended on stop.
+
+  the operator decision recorded here, verbatim
+    ok just take that as a baseline then - i dont get the problem
+    read as: the measured set above is accepted as the provisional campaign comparison baseline, with no rerun and no replay of the lost attempt.
+    the original runner loss stays as recorded, unaltered, with its two unverified pin markers.
+    all five legs are kept.
+
+  what this baseline does not carry
+    it does not establish that pinning took effect.
+    it does not establish that a follow-up window runs under matching conditions. The recorded finish reasons and generated token counts already differ between these legs.
+    it does not establish that quality passed.
+    it relaxes no future integrity gate. The two pin markers stay failing, and a later window is judged by the gates it meets.
+
+  operator direction on follow-up windows, recorded as a queue item only
+    i want all followup windows to be ready to run by the time this window is done
+    and then immediately run
+    this is a direction to have follow-up windows prepared and then started. It is not evidence that any window was prepared, launched or completed, and this note records no such step as done.
+
+2026-12-17 campaign status after the archived baseline review
+
+  archived baseline and corrected candidate
+    the parent reports oracle ses_d7fa22db8ffevG2ntCjJ2iBNCi accepted the corrected wording for the archived boot_identity.json, which records problems: []. The original lost / invalid_evidence verdict, zero retries and provisional comparison stand unchanged.
+    the parent handoff reports offline acceptance of corrected adapter 851654fc...a1e and test 510701a6...c6ec, with 9/9 saved mocked tests.
+    the parent reports local Swift was verified running and both the parent and the same nonlocal Sol worker now load the coordinated ownership rules in AGENTS.md, Agents and prod.
+    corrected baseline: HOLD / NO STOP. The parent reports no denial, but no effective binding or evidence for that exact worker to perform the approved stop, quiet check, measurement, checked restore and one bounded Swift completion. No corrected legs ran and no new downtime approval was requested.
+
+  follow-up status from the parent handoff
+    3C: source corroboration for the pinned site only. 3D: tuned attribution and tuner work remain blocked.
+    3E: restore repair d73bf6a5 was accepted offline with 74/74 saved mocked tests. This is not serving qualification.
+    3F: diagnostic package only. The unmasked odd-tail barrier is a blocker, not an observed hang.
+    quality: capture metadata only, with 4,995 exact positions per arm. Scored execution evidence, helper evidence and a live score remain pending. The quality writer is preparing a separate offline draft. No completed patch or launch is reported.
