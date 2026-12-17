@@ -1,0 +1,14 @@
+--- live_1/orig_run_warm_temp0_ladder.py	2026-12-14 16:32:06.307590219 +0100
++++ run_warm_temp0_ladder.py	2026-12-14 16:32:22.565313061 +0100
+@@ -689,9 +689,9 @@
+     ap.add_argument("--drafting", choices=["on", "off"], default="on")
+     ap.add_argument("--variants", default=DEFAULT_VARIANTS)
+     ap.add_argument("--lost-reruns", type=int, default=1)
+-    args = ap.parse_args()
++    args, extra = ap.parse_known_args()
+     OUT = Path(args.out)
+-    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
++    cmd = extra[0] if extra else (sys.argv[-1] if sys.argv[-1] in ("prepare", "run", "restore") else "")
+     if cmd == "prepare":
+         prepare(args)
+     elif cmd == "run":

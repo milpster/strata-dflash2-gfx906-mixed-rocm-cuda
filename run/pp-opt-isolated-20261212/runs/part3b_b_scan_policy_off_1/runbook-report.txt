@@ -1,0 +1,25 @@
+PHASE 0 WINDOW RUNBOOK
+[runner] /mnt/srcds/Strata/run/pp-opt-isolated-20261212/run_phase0_window.py sha256 4410347a7a0b matches the pin
+[pins] 9 required files and 42 entries verified
+engine  /mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata
+        sha256 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126
+window  /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+        sha256 d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+config  /mnt/srcds/Strata/prod-config-20261210-elide-devbuf.json sha256 692deb815c5dd86ffdf4bc32ed959d116539eeee9c6f868056a8783eada4f7d3
+supervisor pid=95708 server pid=96103 engine pid=96847
+pack    /mnt/srcds/ai/iq3xxs-ud
+free    71.1 GiB under /mnt/srcds/Strata (capture floor 15 GiB; keep >=20 GiB before the window)
+[disk] one-run budget 69.25 GiB, free 71.0 GiB: 20 floor + park 8.46 + copy drift 3.14 + copy 6.6 + capture reserve 8.0
+[port] $ ss -H -ltn 'sport = :8009'
+[port] rc=0 stdout: LISTEN 0      256    127.0.0.1:8009 0.0.0.0:*
+[port] BUSY
+[legs] A1 -> A1
+[legs] filter validated by phase0_window.py --dry-run
+[window-cache] /mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_1/window-cache exists and has no *.sess
+
+STEP 0 byte-copy the current parked state BEFORE anything is stopped
+[park] cache dir /mnt/srcds/Strata/run/prod-staged-fix-cache; byte copies -> /mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_1/pre-window-park
+[park] copy conv-1718.sess inode=20848091 bytes=3268900028 nlink=1/1 sha256=46962b98e23d3334
+[park] copy conv-1717.sess inode=20856020 bytes=1230401700 nlink=1/1 sha256=c8e1648b4258ef66
+[park] copy conv-1716.sess inode=20856021 bytes=3367895284 nlink=1/1 sha256=d1f0d1d892ca56bb
+RUNBOOK FAILED (exit 2): cp --reflink=auto failed for /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-1715.sess: cp: cannot stat '/mnt/srcds/Strata/run/prod-staged-fix-cache/conv-1715.sess': No such file or directory

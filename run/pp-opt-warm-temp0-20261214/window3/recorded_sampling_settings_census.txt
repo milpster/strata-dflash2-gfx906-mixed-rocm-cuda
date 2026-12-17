@@ -1,0 +1,372 @@
+Mechanical file census of sampling settings recorded in window-config.json files. No interpretation, no conclusions, no causes.
+
+PER FILE
+
+boundary_capture_staged_engine_draft_on/freeze_adapt/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on/freeze_borrow/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 148 | top_p: 0.95 at line 150 | top_k: 20 at line 149 | min_p: 0.0 at line 145 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0_retry/window-config.json | temperature: 1.0 at line 148 | top_p: 0.95 at line 150 | top_k: 20 at line 149 | min_p: 0.0 at line 145 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on/helper_mt_min_frozen/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on/helper_mt_min_only/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on/helper_no_spec_mt_min/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on/helper_off/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on/keep_helper_freeze/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on/keep_helper_freeze_no_borrow/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on/no_spec_frozen/window-config.json | temperature: 1.0 at line 137 | top_p: 0.95 at line 139 | top_k: 20 at line 138 | min_p: 0.0 at line 134 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on_2/freeze_adapt/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on_2/freeze_borrow/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 148 | top_p: 0.95 at line 150 | top_k: 20 at line 149 | min_p: 0.0 at line 145 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/window-config.json | temperature: 1.0 at line 148 | top_p: 0.95 at line 150 | top_k: 20 at line 149 | min_p: 0.0 at line 145 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_frozen/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_only/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on_2/helper_no_spec_mt_min/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on_2/helper_off/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on_2/keep_helper_freeze/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on_2/keep_helper_freeze_no_borrow/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+boundary_capture_staged_engine_draft_on_2/no_spec_frozen/window-config.json | temperature: 1.0 at line 137 | top_p: 0.95 at line 139 | top_k: 20 at line 138 | min_p: 0.0 at line 134 | seed: ABSENT | present-in-args: no
+draft_on/helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+draft_on_2/helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+draft_on_2/helper_mt_min_cpu0_retry/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+freeze_adapt/window-config.json | temperature: 1.0 at line 144 | top_p: 0.95 at line 146 | top_k: 20 at line 145 | min_p: 0.0 at line 141 | seed: ABSENT | present-in-args: no
+freeze_borrow/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+helper_mt_min_frozen/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+helper_mt_min_only/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+helper_no_spec_mt_min/window-config.json | temperature: 1.0 at line 137 | top_p: 0.95 at line 139 | top_k: 20 at line 138 | min_p: 0.0 at line 134 | seed: ABSENT | present-in-args: no
+helper_off/window-config.json | temperature: 1.0 at line 140 | top_p: 0.95 at line 142 | top_k: 20 at line 141 | min_p: 0.0 at line 137 | seed: ABSENT | present-in-args: no
+keep_helper_freeze/window-config.json | temperature: 1.0 at line 144 | top_p: 0.95 at line 146 | top_k: 20 at line 145 | min_p: 0.0 at line 141 | seed: ABSENT | present-in-args: no
+keep_helper_freeze_no_borrow/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+live_1/freeze_adapt/window-config.json | temperature: 1.0 at line 144 | top_p: 0.95 at line 146 | top_k: 20 at line 145 | min_p: 0.0 at line 141 | seed: ABSENT | present-in-args: no
+live_1/freeze_adapt_retry/window-config.json | temperature: 1.0 at line 144 | top_p: 0.95 at line 146 | top_k: 20 at line 145 | min_p: 0.0 at line 141 | seed: ABSENT | present-in-args: no
+live_1/freeze_borrow/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+live_1/helper_off/window-config.json | temperature: 1.0 at line 140 | top_p: 0.95 at line 142 | top_k: 20 at line 141 | min_p: 0.0 at line 137 | seed: ABSENT | present-in-args: no
+live_1/keep_helper_freeze/window-config.json | temperature: 1.0 at line 144 | top_p: 0.95 at line 146 | top_k: 20 at line 145 | min_p: 0.0 at line 141 | seed: ABSENT | present-in-args: no
+live_1/keep_helper_freeze_no_borrow/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+live_1/keep_helper_freeze_retry/window-config.json | temperature: 1.0 at line 144 | top_p: 0.95 at line 146 | top_k: 20 at line 145 | min_p: 0.0 at line 141 | seed: ABSENT | present-in-args: no
+live_1/no_spec_frozen/window-config.json | temperature: 1.0 at line 136 | top_p: 0.95 at line 138 | top_k: 20 at line 137 | min_p: 0.0 at line 133 | seed: ABSENT | present-in-args: no
+live_2/freeze_adapt/window-config.json | temperature: 1.0 at line 144 | top_p: 0.95 at line 146 | top_k: 20 at line 145 | min_p: 0.0 at line 141 | seed: ABSENT | present-in-args: no
+live_2/freeze_borrow/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+live_2/helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+live_2/helper_mt_min_frozen/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+live_2/helper_mt_min_frozen_retry/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+live_2/helper_mt_min_only/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+live_2/helper_no_spec_mt_min/window-config.json | temperature: 1.0 at line 137 | top_p: 0.95 at line 139 | top_k: 20 at line 138 | min_p: 0.0 at line 134 | seed: ABSENT | present-in-args: no
+live_2/helper_off/window-config.json | temperature: 1.0 at line 140 | top_p: 0.95 at line 142 | top_k: 20 at line 141 | min_p: 0.0 at line 137 | seed: ABSENT | present-in-args: no
+live_2/keep_helper_freeze/window-config.json | temperature: 1.0 at line 144 | top_p: 0.95 at line 146 | top_k: 20 at line 145 | min_p: 0.0 at line 141 | seed: ABSENT | present-in-args: no
+live_2/keep_helper_freeze_no_borrow/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+live_2/no_spec_frozen/window-config.json | temperature: 1.0 at line 136 | top_p: 0.95 at line 138 | top_k: 20 at line 137 | min_p: 0.0 at line 133 | seed: ABSENT | present-in-args: no
+live_3/freeze_adapt/window-config.json | temperature: 1.0 at line 144 | top_p: 0.95 at line 146 | top_k: 20 at line 145 | min_p: 0.0 at line 141 | seed: ABSENT | present-in-args: no
+live_3/freeze_borrow/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+live_3/helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+live_3/helper_mt_min_frozen/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+live_3/helper_mt_min_only/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+live_3/helper_no_spec_mt_min/window-config.json | temperature: 1.0 at line 137 | top_p: 0.95 at line 139 | top_k: 20 at line 138 | min_p: 0.0 at line 134 | seed: ABSENT | present-in-args: no
+live_3/helper_off/window-config.json | temperature: 1.0 at line 140 | top_p: 0.95 at line 142 | top_k: 20 at line 141 | min_p: 0.0 at line 137 | seed: ABSENT | present-in-args: no
+live_3/keep_helper_freeze/window-config.json | temperature: 1.0 at line 144 | top_p: 0.95 at line 146 | top_k: 20 at line 145 | min_p: 0.0 at line 141 | seed: ABSENT | present-in-args: no
+live_3/keep_helper_freeze_no_borrow/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+live_3/no_spec_frozen/window-config.json | temperature: 1.0 at line 136 | top_p: 0.95 at line 138 | top_k: 20 at line 137 | min_p: 0.0 at line 133 | seed: ABSENT | present-in-args: no
+live_4/freeze_adapt/window-config.json | temperature: 1.0 at line 138 | top_p: 0.95 at line 140 | top_k: 20 at line 139 | min_p: 0.0 at line 135 | seed: ABSENT | present-in-args: no
+live_4/freeze_borrow/window-config.json | temperature: 1.0 at line 139 | top_p: 0.95 at line 141 | top_k: 20 at line 140 | min_p: 0.0 at line 136 | seed: ABSENT | present-in-args: no
+live_4/helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 135 | top_p: 0.95 at line 137 | top_k: 20 at line 136 | min_p: 0.0 at line 132 | seed: ABSENT | present-in-args: no
+live_4/helper_mt_min_frozen/window-config.json | temperature: 1.0 at line 139 | top_p: 0.95 at line 141 | top_k: 20 at line 140 | min_p: 0.0 at line 136 | seed: ABSENT | present-in-args: no
+live_4/helper_mt_min_only/window-config.json | temperature: 1.0 at line 135 | top_p: 0.95 at line 137 | top_k: 20 at line 136 | min_p: 0.0 at line 132 | seed: ABSENT | present-in-args: no
+live_4/helper_no_spec_mt_min/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+live_4/helper_no_spec_mt_min_retry/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+live_4/helper_off/window-config.json | temperature: 1.0 at line 134 | top_p: 0.95 at line 136 | top_k: 20 at line 135 | min_p: 0.0 at line 131 | seed: ABSENT | present-in-args: no
+live_4/keep_helper_freeze/window-config.json | temperature: 1.0 at line 138 | top_p: 0.95 at line 140 | top_k: 20 at line 139 | min_p: 0.0 at line 135 | seed: ABSENT | present-in-args: no
+live_4/keep_helper_freeze_no_borrow/window-config.json | temperature: 1.0 at line 139 | top_p: 0.95 at line 141 | top_k: 20 at line 140 | min_p: 0.0 at line 136 | seed: ABSENT | present-in-args: no
+live_4/no_spec_frozen/window-config.json | temperature: 1.0 at line 136 | top_p: 0.95 at line 138 | top_k: 20 at line 137 | min_p: 0.0 at line 133 | seed: ABSENT | present-in-args: no
+live_5/freeze_adapt/window-config.json | temperature: 1.0 at line 138 | top_p: 0.95 at line 140 | top_k: 20 at line 139 | min_p: 0.0 at line 135 | seed: ABSENT | present-in-args: no
+live_5/freeze_borrow/window-config.json | temperature: 1.0 at line 139 | top_p: 0.95 at line 141 | top_k: 20 at line 140 | min_p: 0.0 at line 136 | seed: ABSENT | present-in-args: no
+live_5/helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 135 | top_p: 0.95 at line 137 | top_k: 20 at line 136 | min_p: 0.0 at line 132 | seed: ABSENT | present-in-args: no
+live_5/helper_mt_min_frozen/window-config.json | temperature: 1.0 at line 139 | top_p: 0.95 at line 141 | top_k: 20 at line 140 | min_p: 0.0 at line 136 | seed: ABSENT | present-in-args: no
+live_5/helper_mt_min_only/window-config.json | temperature: 1.0 at line 135 | top_p: 0.95 at line 137 | top_k: 20 at line 136 | min_p: 0.0 at line 132 | seed: ABSENT | present-in-args: no
+live_5/helper_no_spec_mt_min/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+live_5/helper_off/window-config.json | temperature: 1.0 at line 134 | top_p: 0.95 at line 136 | top_k: 20 at line 135 | min_p: 0.0 at line 131 | seed: ABSENT | present-in-args: no
+live_5/keep_helper_freeze/window-config.json | temperature: 1.0 at line 138 | top_p: 0.95 at line 140 | top_k: 20 at line 139 | min_p: 0.0 at line 135 | seed: ABSENT | present-in-args: no
+live_5/keep_helper_freeze_no_borrow/window-config.json | temperature: 1.0 at line 139 | top_p: 0.95 at line 141 | top_k: 20 at line 140 | min_p: 0.0 at line 136 | seed: ABSENT | present-in-args: no
+live_5/no_spec_frozen/window-config.json | temperature: 1.0 at line 136 | top_p: 0.95 at line 138 | top_k: 20 at line 137 | min_p: 0.0 at line 133 | seed: ABSENT | present-in-args: no
+no_spec_frozen/window-config.json | temperature: 1.0 at line 136 | top_p: 0.95 at line 138 | top_k: 20 at line 137 | min_p: 0.0 at line 133 | seed: ABSENT | present-in-args: no
+step2-analyzer-check/attempt_copy/window-config.json | temperature: 1.0 at line 148 | top_p: 0.95 at line 150 | top_k: 20 at line 149 | min_p: 0.0 at line 145 | seed: ABSENT | present-in-args: no
+step2_check_scratch/base_probe/window-config.json | temperature: 1.0 at line 149 | top_p: 0.95 at line 151 | top_k: 20 at line 150 | min_p: 0.0 at line 146 | seed: ABSENT | present-in-args: no
+step2_check_scratch/helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 149 | top_p: 0.95 at line 151 | top_k: 20 at line 150 | min_p: 0.0 at line 146 | seed: ABSENT | present-in-args: no
+step2_check_scratch/helper_no_spec_mt_min/window-config.json | temperature: 1.0 at line 149 | top_p: 0.95 at line 151 | top_k: 20 at line 150 | min_p: 0.0 at line 146 | seed: ABSENT | present-in-args: no
+step2_check_scratch/identity_probe/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+step2_check_scratch/ple_per_token_mt_min_cpu0/window-config.json | temperature: 1.0 at line 150 | top_p: 0.95 at line 152 | top_k: 20 at line 151 | min_p: 0.0 at line 147 | seed: ABSENT | present-in-args: no
+step2_check_scratch/prefill_helper_off_mt_min_cpu0/window-config.json | temperature: 1.0 at line 149 | top_p: 0.95 at line 151 | top_k: 20 at line 150 | min_p: 0.0 at line 146 | seed: ABSENT | present-in-args: no
+step2_check_scratch/timed_probe/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/freeze_adapt/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/freeze_borrow/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 149 | top_p: 0.95 at line 151 | top_k: 20 at line 150 | min_p: 0.0 at line 146 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/helper_mt_min_frozen/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/helper_mt_min_only/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/helper_no_spec_mt_min/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/helper_off/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/keep_helper_freeze/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/keep_helper_freeze_no_borrow/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/no_spec_frozen/window-config.json | temperature: 1.0 at line 137 | top_p: 0.95 at line 139 | top_k: 20 at line 138 | min_p: 0.0 at line 134 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/ple_per_token_mt_min_cpu0/window-config.json | temperature: 1.0 at line 150 | top_p: 0.95 at line 152 | top_k: 20 at line 151 | min_p: 0.0 at line 147 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_1/prefill_helper_off_mt_min_cpu0/window-config.json | temperature: 1.0 at line 149 | top_p: 0.95 at line 151 | top_k: 20 at line 150 | min_p: 0.0 at line 146 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/freeze_adapt/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/freeze_borrow/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/helper_mt_min_cpu0/window-config.json | temperature: 1.0 at line 149 | top_p: 0.95 at line 151 | top_k: 20 at line 150 | min_p: 0.0 at line 146 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/helper_mt_min_cpu0_retry/window-config.json | temperature: 1.0 at line 149 | top_p: 0.95 at line 151 | top_k: 20 at line 150 | min_p: 0.0 at line 146 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/helper_mt_min_cpu0_retry2/window-config.json | temperature: 1.0 at line 149 | top_p: 0.95 at line 151 | top_k: 20 at line 150 | min_p: 0.0 at line 146 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/helper_mt_min_frozen/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/helper_mt_min_only/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/helper_no_spec_mt_min/window-config.json | temperature: 1.0 at line 142 | top_p: 0.95 at line 144 | top_k: 20 at line 143 | min_p: 0.0 at line 139 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/helper_off/window-config.json | temperature: 1.0 at line 141 | top_p: 0.95 at line 143 | top_k: 20 at line 142 | min_p: 0.0 at line 138 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/keep_helper_freeze/window-config.json | temperature: 1.0 at line 145 | top_p: 0.95 at line 147 | top_k: 20 at line 146 | min_p: 0.0 at line 142 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/keep_helper_freeze_no_borrow/window-config.json | temperature: 1.0 at line 146 | top_p: 0.95 at line 148 | top_k: 20 at line 147 | min_p: 0.0 at line 143 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/no_spec_frozen/window-config.json | temperature: 1.0 at line 137 | top_p: 0.95 at line 139 | top_k: 20 at line 138 | min_p: 0.0 at line 134 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/ple_per_token_mt_min_cpu0/window-config.json | temperature: 1.0 at line 150 | top_p: 0.95 at line 152 | top_k: 20 at line 151 | min_p: 0.0 at line 147 | seed: ABSENT | present-in-args: no
+step2_sequence_20261215_2/prefill_helper_off_mt_min_cpu0/window-config.json | temperature: 1.0 at line 149 | top_p: 0.95 at line 151 | top_k: 20 at line 150 | min_p: 0.0 at line 146 | seed: ABSENT | present-in-args: no
+
+TOTALS
+
+window-config.json files found: 119
+temperature exactly 0.0: 0
+temperature other than 0.0: 119
+temperature value 1.0 at boundary_capture_staged_engine_draft_on/freeze_adapt/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on/freeze_borrow/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0_retry/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on/helper_mt_min_frozen/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on/helper_mt_min_only/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on/helper_no_spec_mt_min/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on/helper_off/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on/keep_helper_freeze/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on/keep_helper_freeze_no_borrow/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on/no_spec_frozen/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on_2/freeze_adapt/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on_2/freeze_borrow/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on_2/helper_mt_min_frozen/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on_2/helper_mt_min_only/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on_2/helper_no_spec_mt_min/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on_2/helper_off/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on_2/keep_helper_freeze/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on_2/keep_helper_freeze_no_borrow/window-config.json
+temperature value 1.0 at boundary_capture_staged_engine_draft_on_2/no_spec_frozen/window-config.json
+temperature value 1.0 at draft_on/helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at draft_on_2/helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at draft_on_2/helper_mt_min_cpu0_retry/window-config.json
+temperature value 1.0 at freeze_adapt/window-config.json
+temperature value 1.0 at freeze_borrow/window-config.json
+temperature value 1.0 at helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at helper_mt_min_frozen/window-config.json
+temperature value 1.0 at helper_mt_min_only/window-config.json
+temperature value 1.0 at helper_no_spec_mt_min/window-config.json
+temperature value 1.0 at helper_off/window-config.json
+temperature value 1.0 at keep_helper_freeze/window-config.json
+temperature value 1.0 at keep_helper_freeze_no_borrow/window-config.json
+temperature value 1.0 at live_1/freeze_adapt/window-config.json
+temperature value 1.0 at live_1/freeze_adapt_retry/window-config.json
+temperature value 1.0 at live_1/freeze_borrow/window-config.json
+temperature value 1.0 at live_1/helper_off/window-config.json
+temperature value 1.0 at live_1/keep_helper_freeze/window-config.json
+temperature value 1.0 at live_1/keep_helper_freeze_no_borrow/window-config.json
+temperature value 1.0 at live_1/keep_helper_freeze_retry/window-config.json
+temperature value 1.0 at live_1/no_spec_frozen/window-config.json
+temperature value 1.0 at live_2/freeze_adapt/window-config.json
+temperature value 1.0 at live_2/freeze_borrow/window-config.json
+temperature value 1.0 at live_2/helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at live_2/helper_mt_min_frozen/window-config.json
+temperature value 1.0 at live_2/helper_mt_min_frozen_retry/window-config.json
+temperature value 1.0 at live_2/helper_mt_min_only/window-config.json
+temperature value 1.0 at live_2/helper_no_spec_mt_min/window-config.json
+temperature value 1.0 at live_2/helper_off/window-config.json
+temperature value 1.0 at live_2/keep_helper_freeze/window-config.json
+temperature value 1.0 at live_2/keep_helper_freeze_no_borrow/window-config.json
+temperature value 1.0 at live_2/no_spec_frozen/window-config.json
+temperature value 1.0 at live_3/freeze_adapt/window-config.json
+temperature value 1.0 at live_3/freeze_borrow/window-config.json
+temperature value 1.0 at live_3/helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at live_3/helper_mt_min_frozen/window-config.json
+temperature value 1.0 at live_3/helper_mt_min_only/window-config.json
+temperature value 1.0 at live_3/helper_no_spec_mt_min/window-config.json
+temperature value 1.0 at live_3/helper_off/window-config.json
+temperature value 1.0 at live_3/keep_helper_freeze/window-config.json
+temperature value 1.0 at live_3/keep_helper_freeze_no_borrow/window-config.json
+temperature value 1.0 at live_3/no_spec_frozen/window-config.json
+temperature value 1.0 at live_4/freeze_adapt/window-config.json
+temperature value 1.0 at live_4/freeze_borrow/window-config.json
+temperature value 1.0 at live_4/helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at live_4/helper_mt_min_frozen/window-config.json
+temperature value 1.0 at live_4/helper_mt_min_only/window-config.json
+temperature value 1.0 at live_4/helper_no_spec_mt_min/window-config.json
+temperature value 1.0 at live_4/helper_no_spec_mt_min_retry/window-config.json
+temperature value 1.0 at live_4/helper_off/window-config.json
+temperature value 1.0 at live_4/keep_helper_freeze/window-config.json
+temperature value 1.0 at live_4/keep_helper_freeze_no_borrow/window-config.json
+temperature value 1.0 at live_4/no_spec_frozen/window-config.json
+temperature value 1.0 at live_5/freeze_adapt/window-config.json
+temperature value 1.0 at live_5/freeze_borrow/window-config.json
+temperature value 1.0 at live_5/helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at live_5/helper_mt_min_frozen/window-config.json
+temperature value 1.0 at live_5/helper_mt_min_only/window-config.json
+temperature value 1.0 at live_5/helper_no_spec_mt_min/window-config.json
+temperature value 1.0 at live_5/helper_off/window-config.json
+temperature value 1.0 at live_5/keep_helper_freeze/window-config.json
+temperature value 1.0 at live_5/keep_helper_freeze_no_borrow/window-config.json
+temperature value 1.0 at live_5/no_spec_frozen/window-config.json
+temperature value 1.0 at no_spec_frozen/window-config.json
+temperature value 1.0 at step2-analyzer-check/attempt_copy/window-config.json
+temperature value 1.0 at step2_check_scratch/base_probe/window-config.json
+temperature value 1.0 at step2_check_scratch/helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at step2_check_scratch/helper_no_spec_mt_min/window-config.json
+temperature value 1.0 at step2_check_scratch/identity_probe/window-config.json
+temperature value 1.0 at step2_check_scratch/ple_per_token_mt_min_cpu0/window-config.json
+temperature value 1.0 at step2_check_scratch/prefill_helper_off_mt_min_cpu0/window-config.json
+temperature value 1.0 at step2_check_scratch/timed_probe/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/freeze_adapt/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/freeze_borrow/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/helper_mt_min_frozen/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/helper_mt_min_only/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/helper_no_spec_mt_min/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/helper_off/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/keep_helper_freeze/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/keep_helper_freeze_no_borrow/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/no_spec_frozen/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/ple_per_token_mt_min_cpu0/window-config.json
+temperature value 1.0 at step2_sequence_20261215_1/prefill_helper_off_mt_min_cpu0/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/freeze_adapt/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/freeze_borrow/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/helper_mt_min_cpu0/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/helper_mt_min_cpu0_retry/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/helper_mt_min_cpu0_retry2/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/helper_mt_min_frozen/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/helper_mt_min_only/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/helper_no_spec_mt_min/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/helper_off/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/keep_helper_freeze/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/keep_helper_freeze_no_borrow/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/no_spec_frozen/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/ple_per_token_mt_min_cpu0/window-config.json
+temperature value 1.0 at step2_sequence_20261215_2/prefill_helper_off_mt_min_cpu0/window-config.json
+temperature ABSENT: 0
+top_p exactly 0.0: 0
+top_p other than 0.0: 119
+top_p value 0.95 at boundary_capture_staged_engine_draft_on/freeze_adapt/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on/freeze_borrow/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0_retry/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on/helper_mt_min_frozen/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on/helper_mt_min_only/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on/helper_no_spec_mt_min/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on/helper_off/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on/keep_helper_freeze/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on/keep_helper_freeze_no_borrow/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on/no_spec_frozen/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on_2/freeze_adapt/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on_2/freeze_borrow/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on_2/helper_mt_min_frozen/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on_2/helper_mt_min_only/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on_2/helper_no_spec_mt_min/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on_2/helper_off/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on_2/keep_helper_freeze/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on_2/keep_helper_freeze_no_borrow/window-config.json
+top_p value 0.95 at boundary_capture_staged_engine_draft_on_2/no_spec_frozen/window-config.json
+top_p value 0.95 at draft_on/helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at draft_on_2/helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at draft_on_2/helper_mt_min_cpu0_retry/window-config.json
+top_p value 0.95 at freeze_adapt/window-config.json
+top_p value 0.95 at freeze_borrow/window-config.json
+top_p value 0.95 at helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at helper_mt_min_frozen/window-config.json
+top_p value 0.95 at helper_mt_min_only/window-config.json
+top_p value 0.95 at helper_no_spec_mt_min/window-config.json
+top_p value 0.95 at helper_off/window-config.json
+top_p value 0.95 at keep_helper_freeze/window-config.json
+top_p value 0.95 at keep_helper_freeze_no_borrow/window-config.json
+top_p value 0.95 at live_1/freeze_adapt/window-config.json
+top_p value 0.95 at live_1/freeze_adapt_retry/window-config.json
+top_p value 0.95 at live_1/freeze_borrow/window-config.json
+top_p value 0.95 at live_1/helper_off/window-config.json
+top_p value 0.95 at live_1/keep_helper_freeze/window-config.json
+top_p value 0.95 at live_1/keep_helper_freeze_no_borrow/window-config.json
+top_p value 0.95 at live_1/keep_helper_freeze_retry/window-config.json
+top_p value 0.95 at live_1/no_spec_frozen/window-config.json
+top_p value 0.95 at live_2/freeze_adapt/window-config.json
+top_p value 0.95 at live_2/freeze_borrow/window-config.json
+top_p value 0.95 at live_2/helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at live_2/helper_mt_min_frozen/window-config.json
+top_p value 0.95 at live_2/helper_mt_min_frozen_retry/window-config.json
+top_p value 0.95 at live_2/helper_mt_min_only/window-config.json
+top_p value 0.95 at live_2/helper_no_spec_mt_min/window-config.json
+top_p value 0.95 at live_2/helper_off/window-config.json
+top_p value 0.95 at live_2/keep_helper_freeze/window-config.json
+top_p value 0.95 at live_2/keep_helper_freeze_no_borrow/window-config.json
+top_p value 0.95 at live_2/no_spec_frozen/window-config.json
+top_p value 0.95 at live_3/freeze_adapt/window-config.json
+top_p value 0.95 at live_3/freeze_borrow/window-config.json
+top_p value 0.95 at live_3/helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at live_3/helper_mt_min_frozen/window-config.json
+top_p value 0.95 at live_3/helper_mt_min_only/window-config.json
+top_p value 0.95 at live_3/helper_no_spec_mt_min/window-config.json
+top_p value 0.95 at live_3/helper_off/window-config.json
+top_p value 0.95 at live_3/keep_helper_freeze/window-config.json
+top_p value 0.95 at live_3/keep_helper_freeze_no_borrow/window-config.json
+top_p value 0.95 at live_3/no_spec_frozen/window-config.json
+top_p value 0.95 at live_4/freeze_adapt/window-config.json
+top_p value 0.95 at live_4/freeze_borrow/window-config.json
+top_p value 0.95 at live_4/helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at live_4/helper_mt_min_frozen/window-config.json
+top_p value 0.95 at live_4/helper_mt_min_only/window-config.json
+top_p value 0.95 at live_4/helper_no_spec_mt_min/window-config.json
+top_p value 0.95 at live_4/helper_no_spec_mt_min_retry/window-config.json
+top_p value 0.95 at live_4/helper_off/window-config.json
+top_p value 0.95 at live_4/keep_helper_freeze/window-config.json
+top_p value 0.95 at live_4/keep_helper_freeze_no_borrow/window-config.json
+top_p value 0.95 at live_4/no_spec_frozen/window-config.json
+top_p value 0.95 at live_5/freeze_adapt/window-config.json
+top_p value 0.95 at live_5/freeze_borrow/window-config.json
+top_p value 0.95 at live_5/helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at live_5/helper_mt_min_frozen/window-config.json
+top_p value 0.95 at live_5/helper_mt_min_only/window-config.json
+top_p value 0.95 at live_5/helper_no_spec_mt_min/window-config.json
+top_p value 0.95 at live_5/helper_off/window-config.json
+top_p value 0.95 at live_5/keep_helper_freeze/window-config.json
+top_p value 0.95 at live_5/keep_helper_freeze_no_borrow/window-config.json
+top_p value 0.95 at live_5/no_spec_frozen/window-config.json
+top_p value 0.95 at no_spec_frozen/window-config.json
+top_p value 0.95 at step2-analyzer-check/attempt_copy/window-config.json
+top_p value 0.95 at step2_check_scratch/base_probe/window-config.json
+top_p value 0.95 at step2_check_scratch/helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at step2_check_scratch/helper_no_spec_mt_min/window-config.json
+top_p value 0.95 at step2_check_scratch/identity_probe/window-config.json
+top_p value 0.95 at step2_check_scratch/ple_per_token_mt_min_cpu0/window-config.json
+top_p value 0.95 at step2_check_scratch/prefill_helper_off_mt_min_cpu0/window-config.json
+top_p value 0.95 at step2_check_scratch/timed_probe/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/freeze_adapt/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/freeze_borrow/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/helper_mt_min_frozen/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/helper_mt_min_only/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/helper_no_spec_mt_min/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/helper_off/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/keep_helper_freeze/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/keep_helper_freeze_no_borrow/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/no_spec_frozen/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/ple_per_token_mt_min_cpu0/window-config.json
+top_p value 0.95 at step2_sequence_20261215_1/prefill_helper_off_mt_min_cpu0/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/freeze_adapt/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/freeze_borrow/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/helper_mt_min_cpu0/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/helper_mt_min_cpu0_retry/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/helper_mt_min_cpu0_retry2/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/helper_mt_min_frozen/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/helper_mt_min_only/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/helper_no_spec_mt_min/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/helper_off/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/keep_helper_freeze/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/keep_helper_freeze_no_borrow/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/no_spec_frozen/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/ple_per_token_mt_min_cpu0/window-config.json
+top_p value 0.95 at step2_sequence_20261215_2/prefill_helper_off_mt_min_cpu0/window-config.json
+top_p ABSENT: 0
+lines dropped containing the excluded directory name: 0

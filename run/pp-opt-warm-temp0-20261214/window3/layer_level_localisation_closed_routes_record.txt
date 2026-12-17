@@ -1,0 +1,213 @@
+layer-level localisation: closed routes, and the evidence that closes them
+Written 2026-12-16. Read this before planning any of the three routes below.
+Verified against the trees named in each section, not copied from a caller.
+
+Line numbers differ between the two engine trees this campaign uses. Each citation
+says which tree it is in:
+  ARM TREE   /mnt/srcds/Strata-wt-warm-repeat-determinism, HEAD 0e8782e2b5,
+             binary sha256 638131f9...d8522016d. This is what the current arms boot.
+  OLD TREE   /mnt/srcds/Strata-wt-stack-s123-r2, HEAD c0a5b11fda,
+             binary sha256 d995df88...a9aa8c2. This is the frozen reference binary.
+When only one tree is named, the claim was checked there only.
+
+================================================================================
+ROUTE ONE: THE RESIDUAL DUMPS (--dump-final-r, --dump-layers, --dump-halves)
+================================================================================
+
+What the route was.
+Use the engine's three existing residual dumps to see, per position, where a
+divergence first appears: the final residual per token, the residual after every
+layer, and both halves of every layer. All three switches are compiled into both
+binaries and are accepted at parse time. Presence is not the blocker.
+
+Why it is closed.
+Every one of the three dumps is written inside the plain per-token decode loop in
+src/program/generate.cpp. For a native IQ pack that loop exits on its first
+iteration, before any dump can run. The arms load a native pack, so the dumps
+cannot fire for this configuration. It is structural, not a flag or a config.
+
+Evidence, ARM TREE.
+  --dump-layers    field  generate.cpp:740
+                   parse  generate.cpp:4022
+                   write  generate.cpp:25544  (fwrite of layer_stage, layer_floats floats)
+                   size   generate.cpp:10985  layer_floats = (n_layers+1) * hc * n_embd
+  --dump-halves    field  generate.cpp:744
+                   parse  generate.cpp:4023
+                   write  generate.cpp:25546  (fwrite of n_layers * half_stride floats)
+                   size   generate.cpp:6298   half_stride = 2*n_embd + 2*hc
+                                              + n_head*head_dim + 5*n_head_kv*head_dim + 8
+  --dump-final-r   field  generate.cpp:969
+                   parse  generate.cpp:4207
+                   write  generate.cpp:25525-25529  (16-byte {pos,tok} header, then hc*n_embd floats)
+
+The loop exit, ARM TREE generate.cpp:25447-25448, comment verbatim:
+  // plan v0.3 P6: a native pack's last prompt token is the first verify window (T = 1)
+  if (native_pack) { spec_pos = pos; break; }
+The break happens before the first position's work, so the dump writes at
+25525-25546 are never reached. The identical exit is at OLD TREE generate.cpp:25295.
+
+CORRECTION to the coordinate this record was asked to check. "generate.cpp around
+25295" is the old tree's line. In the arm tree the exit is at 25448, and 25295 in the
+arm tree is an unrelated prompt-buffer STRATA_TRACE line. Use 25448 for the arm tree.
+
+That these arms use a native pack, checked twice.
+  Source: ARM TREE generate.cpp:5431
+    const bool native_pack = strata::kernels::cpu::expert_layout().native;
+  and --native parses at ARM TREE generate.cpp:4052.
+  Arm config run/.../first_cold_request_trace_20261216/arm_config_cold_first_request_trace.json,
+  "args" list carries --native
+    /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf
+  and --pack
+    /mnt/srcds/ai/iq3xxs-ud
+  So the native branch is taken and the dumps are dead for this arm.
+  One discrepancy to note, not resolved here: the same config also has a top-level
+  "pack" key of /mnt/srcds/ai/iq3s. The operative value is the one in "args"
+  (--pack /mnt/srcds/ai/iq3xxs-ud), which is what the engine receives.
+
+Sizes, which make the route unattractive even where it would run.
+Geometry from include/strata/core/geometry.hpp, identical in both trees:
+  n_embd  = 2560   line 24
+  n_layers = 48    line 25
+  hc      = 4      line 49
+There is no engine log to confirm these for this arm: the arm's logs/ directory
+exists but is empty. The arm config does not state the shape. The only shape
+reference in the arm brief is the derived n_gdn_layers formula (arm brief line 396),
+which does not restate 2560/4/48. So the geometry above is source-verified only.
+
+Per-position cost for the 154734-token prompt, in the arm brief (line 40, 306, 691),
+reconstructed here from the arithmetic rather than copied:
+  final_r : 16 + 4*2560*4           =    40,976 bytes/position
+            40,976 * 154,734        = 6,340,380,384 bytes = 6.34 GB
+  layers  : (48+1)*4*2560*4         = 2,007,040 bytes/position
+            2,007,040 * 154,734     = 310,557,327,360 bytes = 310.56 GB
+  halves  : 48 * 13,840 * 4         = 2,657,280 bytes/position
+            half_stride = 2*2560 + 2*4 + 24*256 + 5*2*256 + 8 = 13,840 floats
+            2,657,280 * 154,734     = 411,171,563,520 bytes = 411.17 GB
+  total of all three                = 728,069,271,264 bytes = 728.07 GB
+GB here is decimal (1e9). The halves dump alone is 411 GB written to disk for one
+prompt, and it would be written 154,734 times over in per-position blocks.
+
+What it would actually take to open it.
+Two options, both costly: a non-native pack, which changes the expert arithmetic
+layout and so invalidates comparison against every recorded arm; or a source change
+to move the dumps into the verify-window path, which is a build. There is no
+configuration-only path to these dumps for a native pack.
+
+================================================================================
+ROUTE TWO: --sync-every-layer AS AN OBSERVER
+================================================================================
+
+What the route was.
+Run the same arm with and without --sync-every-layer. If a divergence present
+without the switch vanishes with it on, conclude the cause is kernel ordering
+rather than arithmetic, because the switch synchronises the device and checks the
+error after every layer.
+
+Why it is closed.
+It cannot serve as an observer here because enabling it changes the run. The switch
+is a parameter of session_token, and session_token is reached only from the
+--no-capture branch. --no-capture is refused unless --no-pool is also given,
+because session_token has no CPU expert pool hook and the routed experts would
+silently contribute nothing. Enabling the switch therefore removes the CPU expert
+pool and the pipeline overlap, so the run it produces is a different run from the
+one under investigation. What it measures is not the arm.
+
+Evidence, the chain, ARM TREE.
+  switch field      generate.cpp:752
+  switch parse      generate.cpp:4058
+  call site         generate.cpp:25506-25507, passing o.sync_every_layer into
+                    strata::core::session_token, inside the --no-capture branch
+                    (the only call site; see below)
+  --no-pool field   generate.cpp:751
+  --no-pool parse   generate.cpp:4057
+  no-capture refusal of --no-pool requirement
+                    generate.cpp:10866, and the comment at 10858-10865 reads in part:
+                    "`session_token` has no pool hook at all ... A run that silently
+                     omits the routed experts is not a slow measurement of this
+                     model, it is a measurement of a different model."
+                    "Refusing is the fix.  `--no-pool` is the explicit way to say
+                     'I want the GPU-only floor'."
+  dumps refused under no-capture
+                    generate.cpp:10876 (--dump-layers refused) and 10882
+                    (--dump-halves refused), because session_token never fills the
+                    staging buffer those dumps write.
+  session_token's single call site
+                    generate.cpp:25506. It is the only call in src/ and include/
+                    (grep for "session_token(" returns the definition at
+                    src/core/session.cpp:807 and this one call).
+  sync inside the function
+                    src/core/session.cpp:836, "if (sync_every_layer) {", after every
+                    layer's call.
+
+Consequence, stated without ranking it: this switch changes what is being measured
+rather than observing it, because the only path that reaches it also disables the
+CPU expert pool and the pipeline overlap. A difference between the two runs cannot
+be attributed to the synchronisation alone.
+
+What it would actually take to open it.
+A synchronised observer on the captured/replay path that still runs the expert
+pool, which is a source change and a build. There is no flag that keeps the pool
+and adds the per-layer sync.
+
+================================================================================
+ROUTE THREE: THE STALE LINE MAP IN THE ARM BRIEF
+================================================================================
+
+What the route was.
+The arm brief cites engine line numbers for the STRATA_TRACE readers and the
+STRATA_STATE_HASH_GDN instrumentation, taken from the tree the arm used before it
+was repointed. Those numbers land on unrelated code in the tree the arm now boots.
+A later lane grepping them would find no reader there and could conclude the
+switch had been removed from the engine. It has not.
+
+Why the map differs.
+The arm was repointed from engine d995df88, built at source c0a5b11fda (OLD TREE),
+to engine 638131f9, built at source 0e8782e2 (ARM TREE). Line numbers moved with
+the source. Nothing was removed. Both trees were checked to exist with exactly
+those HEADs, and the arm brief records both binary sha256s at brief lines 218 and
+227.
+
+Corrected map for the ARM TREE (0e8782e2), each line verified by printing it:
+  prefill.cpp:4326    STRATA_TRACE  prompt chunk reader        VERIFIED
+  prefill.cpp:7904    STRATA_TRACE  routed stream reader       VERIFIED
+  generate.cpp:2292   STRATA_TRACE  launch probe reader        VERIFIED
+  generate.cpp:2305   STRATA_TRACE  env read                    VERIFIED
+  generate.cpp:16044  STRATA_TRACE  checkpoint trace            VERIFIED
+  generate.cpp:17754  STRATA_TRACE  per-step trace reader       VERIFIED
+  generate.cpp:20293  STRATA_TRACE  live reader                 VERIFIED
+  generate.cpp:25294  STRATA_TRACE  prompt buffer trace         VERIFIED
+  prefill.cpp:8245    STRATA_STATE_HASH_GDN  prompt side        VERIFIED
+  generate.cpp:20447  STRATA_STATE_HASH_GDN  per-GDN-layer      VERIFIED
+
+  In the OLD TREE (c0a5b11fda) the same sites are prefill.cpp:4324, 7902, 8243 and
+  generate.cpp:20307, which is what the arm brief quotes; those numbers match the
+  old tree and explain the mismatch.
+
+CORRECTION to the reported lending-emitter coordinate. The reported
+"generate.cpp 21705 to 21708" is wrong in the ARM TREE. In 0e8782e2 those lines are
+the REFILL summary, "strata trace: refilled %lld slots on %lld stage(s)". The
+slot-lending emitter, "strata trace: lent %lld slots for %lld tokens", is at
+  generate.cpp:21796   VERIFIED
+(OLD TREE: refill at 21566, lent at 21656; the brief's 21565-21570 is the refill
+emitter there too, so the same mistake is inherited.) The corrected lent-emitter
+line for the arm tree is 21796.
+
+Warning to a later lane: grep the ARM TREE (0e8782e2) for these switches, not the
+old tree and not the brief's numbers. Finding no STRATA_TRACE at generate.cpp:17614
+in the arm tree does not mean the trace was removed; it moved.
+
+What it would actually take to open it.
+Nothing to open. This route is a documentation defect, corrected above. A lane that
+wants to use the brief's numbers on the current arm should translate them through
+this map first.
+
+================================================================================
+OMITTED ON PURPOSE
+================================================================================
+No cause for the divergence is claimed here, no mechanism is recommended, and the
+remaining options are not ranked. The GDN state-hash instrument is only cited by its
+coordinates. For what the hash means and whether readings are comparable, read:
+  per_layer_state_hash_comparability_rules.txt
+  per_layer_state_hash_first_difference_with_caveats.txt
+  prefill_state_hash_emission_disagreement_record.txt
+Those files and this one must not be read as contradicting each other.

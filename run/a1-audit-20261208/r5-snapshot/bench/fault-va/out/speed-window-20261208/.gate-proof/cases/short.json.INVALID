@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/r5-snapshot/bench/fault-va/out/speed-window-20261208/.gate-proof/cases/short.json",
+ "arm": "speed-lent2",
+ "leg": "speed-lent2-pp80k",
+ "reason": "missing-completions",
+ "requests": 2,
+ "done_lines": 1,
+ "blog": "/mnt/srcds/Strata/run/a1-audit-20261208/r5-snapshot/bench/fault-va/out/speed-window-20261208/logs/speed-lent2-boot.log",
+ "blog_range": [
+  2211,
+  4670
+ ],
+ "verdict": "INVALID"
+}

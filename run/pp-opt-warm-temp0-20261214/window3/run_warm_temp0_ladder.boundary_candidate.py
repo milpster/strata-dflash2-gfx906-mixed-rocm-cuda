@@ -18,10 +18,38 @@ ROOT = Path("/mnt/srcds/Strata")
 LADDER = ROOT / "run/pp-opt-warm-temp0-20261214/window3"
 FROZEN = ROOT / "run/pp-opt-isolated-20261212"
 FROZEN_RUN = FROZEN / "runs/part3b_b_scan_policy_off_2_retry"
+# THE FASTEST MEASURED TWO-PASS BASIS ON THE PINNED ENGINE IS A DIFFERENT RUN FROM
+# FROZEN_RUN, AND THE DIFFERENCE IS EXACTLY THE TWO TUNABLES THAT DECIDED IT.
+# FROZEN_RUN (part3b_b_scan_policy_off_2_retry) is the scan-off REPRODUCIBILITY arm:
+# STRATA_POOL_SCAN_RESIST=0 and STRATA_PREFILL_ATOMICS=not_allowed.  The saved fastest
+# two-pass configuration on d995df88 is part3b_b, whose own config declares
+# STRATA_POOL_SCAN_RESIST=1, STRATA_PREFILL_CPU_SHARE=auto, STRATA_PREFILL_HELPER=1 and
+# carries NEITHER STRATA_PREFILL_ATOMICS NOR STRATA_IQ_MT_MIN.  The two configs are
+# otherwise identical on every workload-bearing flag (77 args, --loop-passes 2,
+# --prefill 16384, --spec 5, --suffix-draft 0, --dflash-block 7, --pcie-frac 0), and
+# they differ only in those two env values and the conversation-cache path, which the
+# cache-off transform drops.  A speed window must therefore measure part3b_b's tuple,
+# not inherit the reproducibility arm's negations, so the arm below reads the saved
+# fastest basis verbatim.  Legacy variants keep FROZEN_RUN and every gate that was
+# written for it.
+FASTEST_RUN = FROZEN / "runs/part3b_b"
+FASTEST_ARM = "fastest_looped_speed"
+# The values the saved fastest basis declares, restated here as the thing the running
+# process is checked AGAINST.  prepare() proves the saved config still says the same,
+# so this is a declaration that can be falsified, never a copy that drifts silently.
+FASTEST_DECLARED_ENV = {
+    "STRATA_POOL_SCAN_RESIST": "1",
+    "STRATA_PREFILL_CPU_SHARE": "auto",
+    "STRATA_PREFILL_HELPER": "1",
+}
+# Absence is a requirement, not an omission: an inherited value in the caller's shell
+# would silently change the tuple this window reports, so the boot gate fails closed
+# when either key is present on the engine process.
+FASTEST_REQUIRED_ABSENT_ENV = ("STRATA_PREFILL_ATOMICS", "STRATA_IQ_MT_MIN")
 LAUNCHER = ROOT / "launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh"
 STOP_ALL = ROOT / "stop-all.sh"
-ENGINE = Path("/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata")
-ENGINE_SHA = "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d"
+ENGINE = Path("/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata")
+ENGINE_SHA = "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2"
 HELPER_REL = "rpcw-cuda/strata-expert-helper"
 HELPER_SHA = "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
 PROD_ENGINE = ROOT / "run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata"
@@ -97,7 +125,8 @@ DEFAULT_VARIANTS = "helper_mt_min_frozen,helper_mt_min_cpu0,helper_no_spec_mt_mi
 KNOWN_VARIANTS = ("helper_mt_min_frozen", "helper_mt_min_cpu0", "helper_mt_min_only",
                   "helper_no_spec_mt_min",
                   "keep_helper_freeze", "keep_helper_freeze_no_borrow", "helper_off",
-                  "freeze_adapt", "freeze_borrow", "no_spec_frozen")
+                  "freeze_adapt", "freeze_borrow", "no_spec_frozen",
+                  FASTEST_ARM)
 BOUNDARY_ONLY_VARIANTS = ("prefill_helper_off_mt_min_cpu0", "ple_per_token_mt_min_cpu0")
 BOUNDARY_CONTROL_OVERRIDES = {
     "prefill_helper_off_mt_min_cpu0": ("STRATA_PREFILL_HELPER", "0"),
@@ -132,6 +161,13 @@ SERVE_TIMING_RE = re.compile(
 VERIFY_ROUNDS_SOURCE_NOTE = (
     "no verify-round counter exists in the engine log: the decode timing line "
     "reports windows and verify time, not a count of verification rounds")
+# The decode timing line prints the looped decode geometry per leg:
+# "strata decode timing: 2 windows, avg T 3.00, 3.00 tokens/window, ...".  It is
+# read off that line rather than derived, and a leg without the line records None
+# with its reason.  Added 2026-12-16 for the per-leg completeness the oracle asks
+# for: decode average T and tokens per window, beside the printed rates.
+DECODE_TIMING_RE = re.compile(
+    r"strata decode timing: (\d+) windows, avg T ([0-9.]+), ([0-9.]+) tokens/window")
 
 
 def serve_measurements(leg_text: str) -> dict:
@@ -142,6 +178,29 @@ def serve_measurements(leg_text: str) -> dict:
     # reason: the log carries no such count, and inventing one from the window
     # count would be a different number wearing this name.
     lines = [ln for ln in leg_text.splitlines() if SERVE_TIMING_RE.search(ln)]
+    # The decode geometry and the helper counters are read off THIS leg's own log
+    # slice, so a leg that lost either line records None and the reason rather
+    # than borrowing a neighbour's value.
+    decode = [ln for ln in leg_text.splitlines() if DECODE_TIMING_RE.search(ln)]
+    helper_lines = [ln for ln in leg_text.splitlines() if HELPER_RE.search(ln)]
+    dm = DECODE_TIMING_RE.search(decode[-1]) if len(decode) == 1 else None
+    hm = HELPER_RE.search(helper_lines[-1]) if len(helper_lines) == 1 else None
+    decode_fields = {
+        "decode_windows": int(dm.group(1)) if dm else None,
+        "decode_avg_t": float(dm.group(2)) if dm else None,
+        "decode_tokens_per_window": float(dm.group(3)) if dm else None,
+        "decode_source": ("the leg's own decode timing line" if dm else
+                          "no single decode timing line in the leg log"),
+    }
+    helper_fields = {
+        "helper_reqs": int(hm.group(1)) if hm else None,
+        "helper_rows": int(hm.group(2)) if hm else None,
+        "helper_bytes": int(hm.group(3)) if hm else None,
+        "helper_timeouts": int(hm.group(4)) if hm else None,
+        "helper_fallbacks": int(hm.group(5)) if hm else None,
+        "helper_source": ("the leg's own serve line" if hm else
+                          "no single helper counter line in the leg log"),
+    }
     if len(lines) != 1:
         reason = ("no serve timing line in the leg log" if not lines else
                   "more than one serve timing line in the leg log; not picking one")
@@ -150,7 +209,8 @@ def serve_measurements(leg_text: str) -> dict:
                 "generated_seconds": None, "generated_tokens_per_second": None,
                 "drafts_accepted": None, "drafts_offered": None,
                 "verify_rounds": None, "source": reason,
-                "verify_rounds_source": VERIFY_ROUNDS_SOURCE_NOTE}
+                "verify_rounds_source": VERIFY_ROUNDS_SOURCE_NOTE,
+                **decode_fields, **helper_fields}
     m = SERVE_TIMING_RE.search(lines[0])
     return {"prompt_tokens": int(m.group(1)), "generated_tokens": int(m.group(6)),
             "prompt_seconds": round(int(m.group(4)) / 1000.0, 3),
@@ -160,7 +220,8 @@ def serve_measurements(leg_text: str) -> dict:
             "drafts_accepted": int(m.group(9)), "drafts_offered": int(m.group(10)),
             "verify_rounds": None,
             "source": "the leg's own serve timing line, recorded as printed",
-            "verify_rounds_source": VERIFY_ROUNDS_SOURCE_NOTE}
+            "verify_rounds_source": VERIFY_ROUNDS_SOURCE_NOTE,
+            **decode_fields, **helper_fields}
 RETRY_MARKERS_CI = ("non-finite", "retry")
 RETRY_MARKERS_CS = ("NaN", "-nan")
 USAGE_PROMPT_TOKENS = 154734
@@ -216,6 +277,20 @@ SENT_FIELDS_NOT_PERMITTED = ("top_p", "top_k", "min_p",
 # sampling-as-sent dict is only the fallback for a record that predates it.
 ALLOWED_REQUEST_BODY_FIELDS = ("model", "messages", "max_tokens", "temperature",
                                "stream", "chat_template_kwargs")
+# THE END-OF-SEQUENCE SET THE FROZEN ENGINE ACTUALLY STOPS ON, read from the pin rather
+# than assumed.  src/program/generate.cpp:1044 declares `eos_ids = {248044, 248046}`;
+# the server never passes --eos-ids (its own EOS_IDS at serve/server.py:1212 is the same
+# pair), so the engine default is the effective set.  The configured staged tokenizer
+# resolves both markers to one id each (encode('<|endoftext|>') = [248044],
+# encode('<|im_end|>') = [248046]), which is what lets the pair serve as proof that a
+# reply ended by itself instead of being cut off by the generation cap.
+ENGINE_EOS_IDS = (248044, 248046)
+# THE TWO SERVE-LINE GATES THAT CLAIM A LEG DID DRAFT, positive counts only.  They are
+# waived for one proven case (an early natural end of sequence, see
+# early_natural_eos_proof).  drafts_counts_valid is deliberately NOT in this tuple: a
+# missing, malformed or inverted count pair stays a hard refusal, so the waiver can
+# never excuse a leg whose draft telemetry is absent or impossible.
+DRAFT_POSITIVE_GATES = ("drafts_offered_gt0", "drafts_accepted_gt0")
 
 
 def truncation_keys_match_recorded_defaults(normalised_defaults: dict | None) -> bool:
@@ -232,9 +307,39 @@ NEUTRAL_FREQUENCY_PENALTY = 0.0
 SAMPLING_FIELDS_AS_SENT = ("temperature", "top_p", "top_k", "min_p", "seed",
                            "max_tokens", "stream")
 WARM_FLAG = "--warm-repeat-determinism"
+# WHETHER THE PINNED ENGINE PARSES THE WARM FLAG IS A PROPERTY OF THE BINARY, NOT
+# OF THE WINDOW.  It was added unconditionally while the window pinned 638131f9,
+# which carries it (54 occurrences of the literal in the binary, and the ON
+# read-back line in its boot log).  The 2026-12-16 repin moved the window to
+# d995df88 / c0a5b11fda, whose parser does not know the option at all: 0
+# occurrences in the binary and 0 in src/program/generate.cpp (every other flag
+# this window sends IS registered there, --pcie-frac at :4208 among them).  Sent
+# to that binary the option exits 2 at argparse before serving -- "unknown
+# argument: --warm-repeat-determinism" -- and the pair supervisor respawned it
+# (boot log lines 7, 436, 865, ...).  The probe below reads the capability off
+# the binary so the argv follows the pin instead of assuming every pin carries
+# every flag.  An unreadable binary fails closed: it is never read as "absent".
+WARM_FLAG_SUPPORT: dict | None = None
 SERVE_COMPLETED_RE = re.compile(r"strata serve: prompt \d+ tokens =")
 HELPER_RE = re.compile(r"helper=reqs=(\d+) rows=(\d+) bytes=(\d+) timeouts=(\d+) fallbacks=(\d+)")
 WARM_RE = re.compile(r" warm_repeat_determinism=(\d+) helper_busy=(\d+)")
+# THE SPEED ARM'S THREE STARTUP PROOFS AND ONE PER-REQUEST PROOF, each read off the
+# line that actually carries it, never inferred:
+#  - loop depth: printed at startup when the adapter is loaded ("loop depth fixed
+#    T=2 (adapter declares 1)"), so it is a boot gate.
+#  - the helper mirror: printed at startup by the helper's hello, naming rows and
+#    the slot total, so it proves the helper attached with the expected residency.
+#  - sampling: the server's own normalised echo at startup, the same line the leg
+#    records read, gated here against the recorded thinking defaults.
+#  - the loop plan audit lines are NOT startup lines.  They are graph-construction
+#    lines printed when the request's graphs are built, so they are gated inside the
+#    first leg's own log instead of at boot.  Requiring them at startup would demand
+#    a request the five-leg regime does not have, and would fail on a good boot.
+LOOP_DEPTH_RE = re.compile(r"loop depth fixed T=(\d+) \(adapter declares (\d+)\)")
+HELPER_MIRRORED_RE = re.compile(
+    r"expert-helper: (\d+) rows on .* \(mirrored (\d+)/(\d+) slots,")
+STAGE_AUDIT_RE = re.compile(
+    r"verify: loop plan audit ok: stage \[(\d+),(\d+)\) visits (\d+) passes \{([0-9,]+)\}")
 DRAFTS_RE = re.compile(r"drafts accepted (\d+) of (\d+)")
 SHARE_RB_RE = re.compile(r"prefill CPU share off \(read-back ([0-9.]+)\)")
 MTMIN_RB_RE = re.compile(r"STRATA_IQ_MT_MIN=1 \(read-back (\d+)\)")
@@ -697,6 +802,34 @@ def retry_gate(outcome: dict, att: dict, adir: Path, fail_class: str,
     return True
 
 
+# THE SPEED ARM'S NO-RETRY RULE LIVES HERE, OUTSIDE THE SHARED BLOCK.  The block from
+# GPU_MARKERS to the end of retry_gate is held byte-identical across three runners
+# (test V18), so a rule that only one arm needs cannot live inside it.  The block's
+# retry_gate resolves may_retry as a module global at call time, so rebinding that
+# global below is the single choke point every retry already passes through: the
+# transient bucket, the evidence and lost-replay buckets, and the burn/free-retry
+# slot a port-occupied failure would otherwise take.
+def retry_disabled_for(variant: str, lost_reruns: int) -> bool:
+    # ONE MEASUREMENT, NEVER A REPLAY.  With --lost-reruns 0 the window claims a
+    # single measured pass, so a second attempt would REPLACE the measurement that
+    # failed instead of reporting it as it fell.  Legacy arms are untouched: this is
+    # true only for the speed arm at exactly lost_reruns 0.
+    return variant == FASTEST_ARM and lost_reruns == 0
+
+
+_block_may_retry = may_retry
+
+
+def may_retry(outcome: dict, att: dict, fail_class: str) -> bool:
+    if outcome.get("retry_disabled"):
+        declare_lost(outcome, att, fail_class)
+        log(f"VARIANT {outcome['variant']} attempt {att['attempt']}: {fail_class} -> "
+            f"no retry (retry disabled: one measured pass)")
+        return False
+    return _block_may_retry(outcome, att, fail_class)
+
+
+
 
 def stop_requested() -> bool:
     return (OUT / "STOP").exists()
@@ -978,6 +1111,57 @@ def binary_provenance() -> dict:
     return prov
 
 
+def warm_flag_capability(engine: Path | None = None) -> dict:
+    # DOES THE PINNED ENGINE PARSE THE WARM FLAG?  Answered from the binary, once,
+    # and recorded beside the provenance it qualifies.  The flag is a literal the
+    # parser compares; a binary that does not contain the literal cannot accept
+    # it, and src/program/generate.cpp:4418 prints "unknown argument: %s" for any
+    # token it never compares.  The literal's presence is therefore the cheap,
+    # offline test, and the boot still fails closed on the started-line gate if a
+    # binary carried the string only in its help text.  An unreadable engine
+    # raises: capability is never guessed as "absent" when the file cannot be read.
+    global WARM_FLAG_SUPPORT
+    engine = ENGINE if engine is None else engine
+    if WARM_FLAG_SUPPORT is not None and Path(WARM_FLAG_SUPPORT["engine"]) == Path(engine):
+        return WARM_FLAG_SUPPORT
+    needle = WARM_FLAG.encode()
+    hits = 0
+    try:
+        with open(engine, "rb") as f:
+            tail = b""
+            while True:
+                chunk = f.read(4 << 20)
+                if not chunk:
+                    break
+                hits += (tail + chunk).count(needle)
+                tail = chunk[-(len(needle) - 1):] if len(needle) > 1 else b""
+    except OSError as e:
+        raise RuntimeError(
+            f"cannot read {engine} to decide whether it parses {WARM_FLAG}: {e}; "
+            f"refusing rather than assuming the flag is absent") from e
+    WARM_FLAG_SUPPORT = {
+        "flag": WARM_FLAG,
+        "engine": str(engine),
+        "engine_sha256": sha256_file(engine),
+        "occurrences_in_engine": hits,
+        "supported": hits > 0,
+        "basis": ("the flag literal occurs in the engine binary; the parser compares the "
+                  "same literal and prints 'unknown argument' for anything it does not "
+                  "(src/program/generate.cpp:4418 on the pinned source)"),
+        "not_applicable_when_unsupported": (
+            "the ON read-back line, the claim batch read-back and the serve-line "
+            "warm_repeat_determinism/helper_busy fields are the flag's own print lines and "
+            "cannot exist on a binary that does not parse the flag; they are recorded as "
+            "not_applicable with this reason, and the invariants they stood for are gated "
+            "from the started argv and /proc environ instead (see the substitute gates)"),
+    }
+    return WARM_FLAG_SUPPORT
+
+
+def warm_flag_supported() -> bool:
+    return bool(warm_flag_capability().get("supported"))
+
+
 MEM_PEAK_KEYS = ("max_rss_mib", "min_avail_mib", "max_swap_used_mib", "max_vram_mib")
 
 
@@ -1150,8 +1334,14 @@ def strip_flag_value(args: list, flag: str) -> list:
     return out
 
 
-def base_config() -> dict:
-    cfg = json.loads((FROZEN_RUN / "window-config.json").read_text())
+def base_config(run_dir: Path = FROZEN_RUN) -> dict:
+    # The basis is a parameter now, with FROZEN_RUN as the default so every legacy
+    # variant keeps the exact config it was written against.  Only the fastest speed
+    # arm passes a different directory, and prepare() proves what that directory
+    # declares.  The cache-off transform below is the one intended change to any
+    # basis: the conversation cache is dropped and both cache switches are forced to
+    # 0, because a reused prompt is not a comparable prompt.
+    cfg = json.loads((run_dir / "window-config.json").read_text())
     args, skip = [], False
     for a in cfg["args"]:
         if skip:
@@ -1179,7 +1369,22 @@ def build_variant_config(variant: str, drafting: str, adir: Path) -> dict:
         key, val = BOUNDARY_CONTROL_OVERRIDES[variant]
         cfg["env"][key] = val
         return cfg
-    cfg = base_config()
+    # THE FASTEST SPEED ARM READS THE SAVED FASTEST BASIS, NOT THE REPRODUCIBILITY
+    # ARM.  It is deliberately not a member of any forcing tuple below (no MT_MIN,
+    # no CPU0, no FREEZE, no NO_BORROW), so nothing here rewrites the two tunables
+    # that made part3b_b the fastest: STRATA_POOL_SCAN_RESIST=1 and PREFILL_CPU_SHARE
+    # =auto stay as that config states them.  Its two required-absent keys are added
+    # to env_unset so an INHERITED value in the caller's shell is dropped by the
+    # server rather than silently changing the tuple this window reports
+    # (serve/server.py:4785 "stated unset: drop any inherited value").
+    cfg = base_config(FASTEST_RUN if variant == FASTEST_ARM else FROZEN_RUN)
+    if variant == FASTEST_ARM:
+        unset = [k for k in (cfg.get("env_unset") or [])]
+        for k in FASTEST_REQUIRED_ABSENT_ENV:
+            cfg.setdefault("env", {}).pop(k, None)
+            if k not in unset:
+                unset.append(k)
+        cfg["env_unset"] = unset
     # The base config may carry an engine exe other than the pin: the server
     # starts the config's "exe" field, so the pinned engine must replace it
     # in every field that names a live engine path or sha, or the window
@@ -1218,7 +1423,18 @@ def build_variant_config(variant: str, drafting: str, adir: Path) -> dict:
     if WARM_FLAG in args:
         log(f"REFUSING: {WARM_FLAG} already present in the base config args")
         sys.exit(2)
-    args += [WARM_FLAG]   # added exactly once
+    # THE ARGV FOLLOWS THE PIN.  When the window's engine parses the flag it is
+    # added exactly once, as before.  When it does not, sending it is not a
+    # stricter window, it is a boot that never serves: the parser exits 2 on the
+    # first token it does not know, before any model is loaded.  The capability is
+    # read off the binary and recorded, never assumed, and the boot gate below
+    # then requires the flag's ABSENCE on that pin, so an argv that drifted back
+    # to sending it would still fail closed.
+    if warm_flag_supported():
+        args += [WARM_FLAG]   # added exactly once
+    else:
+        log(f"engine does not parse {WARM_FLAG} "
+            f"(0 occurrences in {Path(ENGINE).name}); it is NOT added to argv")
     if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
         env.update(boundary_env(adir))
     cfg["args"] = args
@@ -1274,9 +1490,193 @@ def attempt_dir(variant: str, i: int) -> Path:
     return OUT / f"{variant}_{suffix}"
 
 
+def fastest_arm_startup_gates(adir: Path, started_lines: list) -> tuple[list, dict]:
+    # THE SPEED ARM'S STARTUP PROOFS, required BEFORE the first leg exists.  Each is
+    # read from the whole engine log rather than the filtered marker tail, because
+    # the null bytes must be stripped and these lines are not in the marker grep.
+    # Every one of them is a boot-time line; none of them is a graph-construction
+    # line.  Missing or mismatched is a boot failure, so no leg runs against an
+    # unproven tuple.
+    problems = []
+    evidence = {}
+    try:
+        raw = (adir / "logs/engine.log").read_bytes().replace(b"\x00", b"").decode(errors="replace")
+    except OSError as e:
+        return [f"engine log unreadable at boot: {e}"], evidence
+    text = raw
+
+    # 1. LOOP DEPTH. The adapter declares 1 and the window runs it twice; a boot
+    # that silently ran the declared depth would measure a different network.
+    depths = LOOP_DEPTH_RE.findall(text)
+    evidence["loop_depth_lines"] = [m.group(0) for m in LOOP_DEPTH_RE.finditer(text)][:3]
+    if not depths:
+        problems.append("engine log lacks the 'loop depth fixed T=...' line at boot")
+    else:
+        t, declared = depths[-1]
+        evidence["loop_depth_t"] = int(t)
+        evidence["loop_depth_adapter_declares"] = int(declared)
+        if int(t) != 2 or int(declared) != 1:
+            problems.append(f"loop depth fixed T={t} (adapter declares {declared}); "
+                            f"expected T=2 with the adapter declaring 1")
+
+    # 2. THE HELPER MIRROR. The hello line names the rows and the slot total, so it
+    # proves the helper attached with the expected residency instead of merely
+    # existing as a process.
+    mirrors = HELPER_MIRRORED_RE.findall(text)
+    evidence["helper_mirrored_lines"] = [m.group(0) for m in HELPER_MIRRORED_RE.finditer(text)][:3]
+    if not mirrors:
+        problems.append("engine log lacks the expert-helper mirrored line at boot")
+    else:
+        rows, mirrored, slots = mirrors[-1]
+        evidence["helper_rows"] = int(rows)
+        evidence["helper_mirrored_slots"] = int(mirrored)
+        evidence["helper_slots_total"] = int(slots)
+        if int(rows) <= 0 or int(mirrored) <= 0 or int(slots) <= 0:
+            problems.append(f"helper mirror line reads rows={rows} mirrored={mirrored}/{slots}; "
+                            f"a non-positive count is not a working helper")
+
+    # 3. SAMPLING. The server's own normalised echo, the same source the per-leg
+    # default gates read.  Compared against the recorded thinking defaults with the
+    # same helper the leg gate uses, so there is one definition, not two.
+    echo = read_server_sampling_echo(newest_server_log())
+    evidence["server_defaults_echo_normalised"] = echo
+    if not echo:
+        problems.append("server startup sampling echo missing or unparseable; "
+                        "no proof the operator defaults were loaded")
+    elif not truncation_keys_match_recorded_defaults(echo):
+        problems.append("server startup sampling echo does not match the recorded "
+                        f"thinking defaults {RECORDED_EXPECTED_CONFIG_SAMPLING_DEFAULTS}: "
+                        f"echo={echo}")
+    else:
+        evidence["sampling_echo_matches_recorded_defaults"] = True
+    return problems, evidence
+
+
+def fastest_arm_env_gates(envr: dict) -> list:
+    # THE SPEED ARM IS JUDGED AGAINST THE TUNABLES THE SAVED FASTEST BASIS
+    # DECLARES, on the RUNNING process's own environment, so an inherited value in
+    # the caller's shell cannot silently change the tuple this window reports.  Two
+    # directions, both fail closed:
+    #  - declared keys must be PRESENT with exactly the declared value.  A missing
+    #    key is a failure, not "defaulted to the same thing": the claim is that this
+    #    window measured part3b_b's tuple, and an unset variable does not support it.
+    #  - the two overrides the basis deliberately does not carry must be ABSENT.
+    #    STRATA_IQ_MT_MIN=1 or STRATA_PREFILL_ATOMICS=not_allowed present here would
+    #    mean the reproducibility arm's tuple leaked into a speed window, which is
+    #    precisely the substitution this arm exists to avoid.
+    problems = []
+    for key, want in FASTEST_DECLARED_ENV.items():
+        got = envr.get(key)
+        if got != want:
+            problems.append(f"{key}={got!r} expected {want!r} (declared by the saved "
+                            f"fastest basis {FASTEST_RUN.name})")
+    for key in FASTEST_REQUIRED_ABSENT_ENV:
+        got = envr.get(key)
+        if got is not None:
+            problems.append(f"{key}={got!r} must be ABSENT on the speed arm (the saved "
+                            f"fastest basis does not set it; a value here would be the "
+                            f"reproducibility arm's tuple)")
+    return problems
+
+
+def pinned_parser_option_literals() -> tuple[set | None, str]:
+    # THE PINNED PARSER'S OWN OPTION SURFACE, read from the source the engine was
+    # built from rather than from its help text.  The help dump is incomplete (it
+    # omits --pcie-frac while the parser accepts it), so it cannot be used to decide
+    # compatibility; the parser's string comparisons can.  A missing worktree is not
+    # a failure: the return is (None, reason) and the caller records that the check
+    # was unavailable instead of inventing a verdict.  The binary's own
+    # "unknown argument: X" line at boot is the runtime proof that closes the gap.
+    worktree = embedded_worktree(ENGINE) or declared_worktree(PIN_DIR)
+    if not worktree:
+        return None, "no source worktree recorded for the pinned engine"
+    src = Path(worktree) / "src/program/generate.cpp"
+    try:
+        text = src.read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        return None, f"cannot read {src}: {e}"
+    return set(re.findall(r'"(--[a-z0-9][a-z0-9-]*)"', text)), f"{src}"
+
+
+def speed_config_problems(cfg: dict, run_dir: Path) -> tuple[list, dict]:
+    # OFFLINE VALIDATION OF A GENERATED SPEED CONFIG, run before anything starts so
+    # an invalid speed tuple is refused at prepare instead of discovered at boot.
+    # Four independent claims, each checked against the thing that can falsify it:
+    #  1. every argv flag is one the pinned parser compares, and the warm flag is
+    #     sent only where the binary contains it;
+    #  2. the workload flags this regime fixes are exactly right;
+    #  3. the env the arm declares is present with those values, and the two
+    #     reproducibility overrides are absent (or explicitly unset);
+    #  4. the sampling block is the recorded thinking defaults.
+    problems = []
+    evidence = {}
+    args = list(cfg.get("args") or [])
+    flags = [a for a in args if a.startswith("--")]
+    opts, basis = pinned_parser_option_literals()
+    evidence["parser_surface_basis"] = basis
+    evidence["parser_surface_flags"] = len(opts) if opts is not None else None
+    if opts is None:
+        evidence["parser_surface_check"] = "unavailable"
+    else:
+        unknown = sorted({f for f in flags if f not in opts})
+        evidence["parser_surface_check"] = "checked"
+        evidence["unknown_flags"] = unknown
+        if unknown:
+            problems.append(f"argv carries flags the pinned parser does not compare: {unknown}")
+    if WARM_FLAG in flags and not warm_flag_supported():
+        problems.append(f"{WARM_FLAG} is in argv but the pinned engine does not parse it")
+    if WARM_FLAG not in flags and warm_flag_supported():
+        problems.append(f"{WARM_FLAG} is absent from argv but the pinned engine parses it")
+
+    def flag_values(flag):
+        return [args[i + 1] for i, t in enumerate(args[:-1]) if t == flag]
+
+    for flag, want in (("--loop-passes", ["2"]), ("--prompt-cache", ["0"]),
+                       ("--conversation-cache-mib", ["0"]), ("--pcie-frac", ["0"]),
+                       ("--spec", ["5"]), ("--suffix-draft", ["0"])):
+        got = flag_values(flag)
+        if got != want:
+            problems.append(f"{flag}={got!r} expected {want!r}")
+    if "--dflash" not in flags:
+        problems.append("argv lacks --dflash (drafting on)")
+    if "--conversation-cache-dir" in flags:
+        problems.append("argv still carries --conversation-cache-dir; the cache must be off")
+    evidence["argv_flags"] = sorted(set(flags))
+    evidence["loop_passes"] = flag_values("--loop-passes")
+    evidence["prompt_cache"] = flag_values("--prompt-cache")
+    evidence["conversation_cache_mib"] = flag_values("--conversation-cache-mib")
+
+    env = cfg.get("env") or {}
+    unset = cfg.get("env_unset") or []
+    evidence["declared_env"] = {k: env.get(k) for k in FASTEST_DECLARED_ENV}
+    evidence["required_absent_env"] = {k: ("absent" if k not in env else env.get(k))
+                                       for k in FASTEST_REQUIRED_ABSENT_ENV}
+    evidence["env_unset"] = list(unset)
+    for key, want in FASTEST_DECLARED_ENV.items():
+        if env.get(key) != want:
+            problems.append(f"config env {key}={env.get(key)!r} expected {want!r}")
+    for key in FASTEST_REQUIRED_ABSENT_ENV:
+        if key in env:
+            problems.append(f"config env sets {key}={env.get(key)!r}; it must be absent "
+                            f"on the fastest speed arm")
+        if key not in unset:
+            problems.append(f"config env_unset lacks {key}; an inherited value would not be "
+                            f"dropped and could change the tuple silently")
+
+    sampling = cfg.get("sampling") or {}
+    evidence["sampling"] = dict(sampling)
+    for key, want in RECORDED_EXPECTED_CONFIG_SAMPLING_DEFAULTS.items():
+        if sampling.get(key) != want:
+            problems.append(f"config sampling {key}={sampling.get(key)!r} expected {want!r}")
+    evidence["declared_basis"] = str(run_dir)
+    return problems, evidence
+
+
 def variant_gates(variant: str, envr: dict, started_lines: list) -> list:
     problems = []
     joined = " \n ".join(started_lines)
+    if variant == FASTEST_ARM:
+        problems += fastest_arm_env_gates(envr)
     if variant in BOUNDARY_CONTROL_OVERRIDES:
         key, val = BOUNDARY_CONTROL_OVERRIDES[variant]
         if envr.get(key) != val:
@@ -1356,10 +1756,23 @@ def pin_scan(log_path: Path) -> dict:
                              if "strata prefill gemm" in ln and "(the pin took)" in ln],
         "loop_pin_took": [ln for ln in lines
                           if "strata loop_adapter" in ln and "(the pin took)" in ln],
+        # THE FLAG'S OWN PRINT LINES EXIST ONLY WHERE THE FLAG IS PARSED.  The ON
+        # read-back block and the claim batch read-back are emitted by the flag's
+        # implementation, so on a pin that does not parse the flag their absence
+        # says nothing about the invariants and cannot be read as a pass either.
+        # They are therefore recorded as not-applicable WITH the capability, and
+        # the invariants they carried (prefill CPU share off, STRATA_IQ_MT_MIN 1,
+        # claim batch 1) are gated independently from /proc environ in
+        # variant_gates and boundary_leg_gates.  On a pin that parses the flag
+        # nothing here changes.
+        "warm_flag_supported": warm_flag_supported(),
         "on_readback": on_lines,
         "on_readback_share_zero": bool(share_zero),
         "on_readback_mtmin_one": bool(mtmin_one),
         "claim_batch_1": [ln for ln in lines if CLAIM_BATCH_OK in ln],
+        # On a pin that does not parse the flag this line is the positive claim
+        # batch evidence: the parser prints it ONLY for a value other than 1.
+        "claim_batch_armed_lines": [ln for ln in lines if "claim batch" in ln and "armed" in ln],
         "refusal_lines": [ln for ln in lines if any(s in ln for s in REFUSAL_SNIPPETS)],
         "split_across_lines": [ln for ln in boot_lines if "layer split across" in ln],
         "split_dense_lines": [ln for ln in boot_lines if "strata generate: layer split:" in ln],
@@ -1423,8 +1836,18 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
         if variant in BOUNDARY_CONTROL_OVERRIDES and not helper_off_control:
             key, val = BOUNDARY_CONTROL_OVERRIDES[variant]
             g[f"proc_env_{key.lower()}"] = env.get(key) == val
-        g["warm_on_share_zero"] = bool(boot_pin.get("on_readback_share_zero"))
-        g["warm_on_mtmin_one"] = bool(boot_pin.get("on_readback_mtmin_one"))
+        if boot_pin.get("warm_flag_supported", True):
+            g["warm_on_share_zero"] = bool(boot_pin.get("on_readback_share_zero"))
+            g["warm_on_mtmin_one"] = bool(boot_pin.get("on_readback_mtmin_one"))
+        else:
+            # NOT APPLICABLE IS RECORDED AS SUCH, and the invariants those two lines
+            # stood for are NOT dropped: variant_gates already gates prefill CPU
+            # share 0 and STRATA_IQ_MT_MIN 1 for every variant that declares them
+            # (MT_MIN_CPU0_VARIANTS, CPU_SHARE_OFF_VARIANTS), from the booted
+            # process's environ.  Restating them here was a second, stricter copy
+            # that voided variants which never declared them, so it was removed
+            # rather than kept beside the real gate.
+            g["warm_on_readback_not_applicable_engine_lacks_flag"] = True
         g["prompt_gemm_pin_took"] = bool(boot_pin.get("prefill_pin_took") or after_pin.get("prefill_pin_took"))
         try:
             leg_text = (adir / f"records/leg_{name}.engine-log.txt").read_text()
@@ -1521,9 +1944,16 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
     return gates, counts
 
 
-def draft_on_arg_gates(started_lines: list) -> list:
+def draft_on_arg_gates(started_lines: list, variant: str = "") -> list:
     # Drafting ON plus the opt-in flag, proven on the actual started argv line
     # (ported verbatim from the approved draft_on runner).
+    # IT IS ALSO THE SPEED ARM'S STARTED-LINE GATE.  The workload proofs it already
+    # carries (--loop-passes 2, --prompt-cache 0, --conversation-cache-mib 0,
+    # --pcie-frac 0, --dflash, --spec 5, --suffix-draft 0) are exactly the ones a
+    # speed window must prove on the argv it really ran, so the same checks are used
+    # rather than restated in a second function where the two could drift.  The
+    # variant name is a parameter only so a failure message names the arm that
+    # failed; the checks themselves are identical on every arm.
     problems = []
     if not started_lines:
         return ["no engine started line found in the boot log"]
@@ -1532,9 +1962,23 @@ def draft_on_arg_gates(started_lines: list) -> list:
     def flag_values(flag):
         return [tokens[i + 1] for i, t in enumerate(tokens[:-1]) if t == flag]
 
+    # THE FLAG'S PRESENCE IS JUDGED AGAINST THE PIN, and both directions fail
+    # closed.  A pin that parses it must carry it exactly once, as before.  A pin
+    # that does not parse it must carry it ZERO times: if the argv drifted back to
+    # sending it, the engine would exit 2 before serving, so requiring its absence
+    # on the started line is the same refusal stated one step earlier.  What the
+    # flag's ON block used to pin -- prefill CPU share off, STRATA_IQ_MT_MIN 1,
+    # the atomics pin -- is gated independently of the flag from /proc environ
+    # (variant_gates) and from the 'pin FAILED'/'atomics disallowed' scan, so this
+    # pin keeps those invariants instead of inheriting them from a flag the binary
+    # does not have.
     n_flag = sum(1 for t in tokens if t == WARM_FLAG)
-    if n_flag != 1:
-        problems.append(f"{WARM_FLAG} appears {n_flag} times in the started line, expected exactly 1")
+    if warm_flag_supported():
+        if n_flag != 1:
+            problems.append(f"{WARM_FLAG} appears {n_flag} times in the started line, expected exactly 1")
+    elif n_flag != 0:
+        problems.append(f"{WARM_FLAG} appears {n_flag} times in the started line, but the "
+                        f"pinned engine does not parse it: expected 0")
     if "--dflash" not in tokens:
         problems.append("drafting on: started line lacks --dflash")
     if flag_values("--spec") != ["5"]:
@@ -1550,8 +1994,8 @@ def draft_on_arg_gates(started_lines: list) -> list:
     if flag_values("--pcie-frac") != ["0"]:
         problems.append(f"--pcie-frac={flag_values('--pcie-frac')!r} expected ['0']")
     if "--adapt-min-gain" in tokens or "--adapt-swaps" in tokens:
-        problems.append("base config must NOT carry --adapt-min-gain/--adapt-swaps "
-                        "for helper_mt_min_cpu0 (the freeze is the flag's own)")
+        problems.append(f"started line must NOT carry --adapt-min-gain/--adapt-swaps "
+                        f"({variant or 'this variant'}: the freeze is not this arm's)")
     return problems
 
 
@@ -1615,10 +2059,20 @@ def boot(adir: Path, variant: str) -> dict:
         problems.append(f"engine sha {info['sha256']}")
     if info["exe"] != os.path.realpath(ENGINE):
         problems.append(f"engine exe {info['exe']} != pinned {os.path.realpath(ENGINE)}")
-    if envr.get("STRATA_POOL_SCAN_RESIST") != "0":
-        problems.append("STRATA_POOL_SCAN_RESIST != 0")
-    if envr.get("STRATA_PREFILL_ATOMICS") != "not_allowed":
-        problems.append("STRATA_PREFILL_ATOMICS != not_allowed")
+    if variant != FASTEST_ARM:
+        # THE REPRODUCIBILITY ARM'S TUPLE, AND ONLY ON THE ARMS THAT DECLARE IT.
+        # These two lines used to run unconditionally, which is what stopped the
+        # window: the saved fastest basis deliberately runs scan resistance 1 and
+        # carries neither PREFILL_ATOMICS nor IQ_MT_MIN, so a boot on its own valid
+        # tuple was refused with exactly "STRATA_POOL_SCAN_RESIST != 0" and
+        # "STRATA_PREFILL_ATOMICS != not_allowed".  The messages and their order are
+        # untouched for every legacy variant; the fastest arm is judged by
+        # variant_gates -> fastest_arm_env_gates against its own declared tuple
+        # (present with the declared value, and the two overrides ABSENT).
+        if envr.get("STRATA_POOL_SCAN_RESIST") != "0":
+            problems.append("STRATA_POOL_SCAN_RESIST != 0")
+        if envr.get("STRATA_PREFILL_ATOMICS") != "not_allowed":
+            problems.append("STRATA_PREFILL_ATOMICS != not_allowed")
     if envr.get("HSA_OVERRIDE_GFX_VERSION") != "9.0.6":
         problems.append("HSA_OVERRIDE_GFX_VERSION != 9.0.6")
     if envr.get("STRATA_VERIFY_PROFILE"):
@@ -1641,8 +2095,27 @@ def boot(adir: Path, variant: str) -> dict:
     started_lines = STARTED_RE.findall(markers.replace("[strata] ", ""))
     vgates = variant_gates(variant, envr, started_lines)
     problems += vgates
+    if variant == FASTEST_ARM:
+        # THE SPEED ARM'S STARTUP PROOFS, BEFORE ANY LEG.  Loop depth T=2 with the
+        # adapter declaring 1, the helper's mirrored line, and the server's own
+        # sampling echo gated against the recorded thinking defaults.  All three are
+        # boot-time lines.  The two loop plan audit lines are NOT here on purpose:
+        # they are graph-construction lines printed when a request's graphs are
+        # built, so they are required in the first leg's own log instead of
+        # demanding a request this regime does not have.
+        sgates, sevent = fastest_arm_startup_gates(adir, started_lines)
+        problems += sgates
+        identity["speed_startup_gates"] = sevent
+        # THE WORKLOAD PROOFS, ON THE ARGV THE ENGINE REALLY RAN.  The same checks the
+        # draft-on capture arm uses, because they are the same claims: loop passes 2,
+        # both caches 0, pcie-frac 0, drafting on with spec 5 and suffix-draft 0, and
+        # no adaptive-swap overrides this arm does not declare.  Proven from the
+        # started line, not from the config file the runner itself just wrote.
+        workload = draft_on_arg_gates(started_lines, FASTEST_ARM)
+        problems += workload
+        identity["speed_started_line_gates"] = workload
     if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT and DRAFTING == "on":
-        problems += draft_on_arg_gates(started_lines)
+        problems += draft_on_arg_gates(started_lines, variant)
     identity["started_lines"] = started_lines[-1:]
     identity["variant_gates"] = vgates
     pin = pin_scan(adir / "logs/engine.log")
@@ -1658,16 +2131,40 @@ def boot(adir: Path, variant: str) -> dict:
                         + pin["refusal_lines"][-1][:200])
     if pin["pin_failed"]:
         problems.append("atomics 'pin FAILED' line in the engine log; refusing to run (fail closed)")
-    if not pin["on_readback"]:
-        problems.append("engine log lacks the --warm-repeat-determinism ON read-back line at boot")
+    if pin.get("warm_flag_supported", True):
+        if not pin["on_readback"]:
+            problems.append("engine log lacks the --warm-repeat-determinism ON read-back line at boot")
+        else:
+            if not pin["on_readback_share_zero"]:
+                problems.append("ON read-back line lacks prefill CPU share read-back 0.0")
+            if not pin["on_readback_mtmin_one"]:
+                problems.append("ON read-back line lacks STRATA_IQ_MT_MIN read-back 1")
+        if not pin["claim_batch_1"]:
+            problems.append("engine log lacks the claim batch read-back 1 line (line 10416); "
+                            "any other claim-batch value exits 2 before serving: boot failure")
     else:
-        if not pin["on_readback_share_zero"]:
-            problems.append("ON read-back line lacks prefill CPU share read-back 0.0")
-        if not pin["on_readback_mtmin_one"]:
-            problems.append("ON read-back line lacks STRATA_IQ_MT_MIN read-back 1")
-    if not pin["claim_batch_1"]:
-        problems.append("engine log lacks the claim batch read-back 1 line (line 10416); "
-                        "any other claim-batch value exits 2 before serving: boot failure")
+        # THE ONE INVARIANT THAT WOULD OTHERWISE BE UNGUARDED HERE IS THE CLAIM
+        # BATCH.  The flag's ON block printed it, and this pin never prints that
+        # block, so it is read from two sources that do exist instead of being
+        # waived:
+        #  - /proc environ: the launcher's own value, which the read-back restated.
+        #  - the engine log: the pinned parser prints "claim batch %lld armed"
+        #    ONLY when the value is not 1 (src/prefill/prefill.cpp, the
+        #    hp_batch_noted lambda), so on this pin the ABSENCE of that line is the
+        #    positive evidence that the batch is 1.
+        # Not restated here, because they are already gated on this path:
+        #  - prefill CPU share 0: variant_gates, MT_MIN_CPU0_VARIANTS, which holds
+        #    helper_mt_min_cpu0 (the ON read-back only restated the same value).
+        #  - STRATA_IQ_MT_MIN 1: variant_gates, MT_MIN_VARIANTS, whose own comment
+        #    records that /proc environ is the proof for this variable.
+        #  - STRATA_PREFILL_ATOMICS not_allowed and the 'pin FAILED' scan: above.
+        claim_env = envr.get("STRATA_CLAIM_BATCH")
+        if claim_env not in (None, "", "1"):
+            problems.append(f"STRATA_CLAIM_BATCH={claim_env!r} expected 1 or unset (default 1)")
+        armed = pin.get("claim_batch_armed_lines") or []
+        if armed:
+            problems.append("engine log prints a claim batch other than 1, which exits 2 "
+                            "before serving: " + armed[-1][:200])
     if STEP2_SEQUENCE and BOUNDARY_CONTROL_OVERRIDES.get(variant) != ("STRATA_PREFILL_HELPER", "0"):
         claim_range = step2_claim_range(pin, identity["started_lines"])
         identity["step2_claim_range"] = claim_range
@@ -1690,7 +2187,46 @@ def build_msgs() -> list:
     return [{"role": "user", "content": docs["doc_a"] + phw.Q_A1}]
 
 
-def run_legs(adir: Path) -> list:
+def first_leg_stage_audits(leg_text: str) -> tuple[list, dict]:
+    # THE TWO STAGE AUDITS ARE GRAPH-CONSTRUCTION LINES, NOT STARTUP LINES.  The
+    # pinned source builds them where the request's graphs are built
+    # (src/core/verify.cpp:1612-1672), so a boot cannot print them and demanding
+    # them at startup would require a request this five-leg regime does not have.
+    # They are required here, in the FIRST LEG's own log slice, which is the request
+    # that captures the graphs: that leg is the first opportunity the proof exists,
+    # and it is still before leg two, so nothing is averaged over an unproven pass.
+    # The stages are not hardcoded to 30/48: the split is read off the audits
+    # themselves and required to CHAIN, so a different split cannot borrow this
+    # window's numbers and silently pass.
+    seen, order = {}, []
+    for m in STAGE_AUDIT_RE.finditer(leg_text):
+        key = (int(m.group(1)), int(m.group(2)))
+        passes = sorted(int(x) for x in m.group(4).split(",") if x.strip() != "")
+        entry = {"stage": list(key), "visits": int(m.group(3)), "passes": passes}
+        if key not in seen:
+            seen[key] = entry
+            order.append(key)
+    audits = [seen[k] for k in order]
+    evidence = {"stage_audits": audits, "source": "the first leg's own engine log slice"}
+    problems = []
+    if len(audits) < 2:
+        problems.append(f"first leg's log carries {len(audits)} distinct loop plan audit "
+                        f"stage(s), expected both stages")
+        return problems, evidence
+    for a in audits:
+        if a["visits"] != 2:
+            problems.append(f"stage {a['stage']} visits {a['visits']}, expected 2")
+        if a["passes"] != [0, 1]:
+            problems.append(f"stage {a['stage']} passes {a['passes']}, expected [0, 1]")
+    chained = all(audits[i]["stage"][1] == audits[i + 1]["stage"][0]
+                  for i in range(len(audits) - 1))
+    if not chained:
+        problems.append("stage audits do not chain: "
+                        + " then ".join(f"[{a['stage'][0]},{a['stage'][1]})" for a in audits))
+    return problems, evidence
+
+
+def run_legs(adir: Path, variant: str | None = None) -> list:
     token_log = adir / "tokens.txt"
     log_path = adir / "logs/engine.log"
     msgs = build_msgs()
@@ -1920,6 +2456,19 @@ def run_legs(adir: Path) -> list:
             if not valid:
                 raise LegInvalid(
                     f"{name}: status={status} answer_empty={not answer} same_process={same_proc}")
+            if variant == FASTEST_ARM and name == LEG_NAMES[0]:
+                # THE ORDER, STATED PLAINLY: startup proofs (loop depth, helper
+                # mirror, sampling echo) are gated in boot(), BEFORE this leg is
+                # built.  The two stage audits can only exist once a request's
+                # graphs are built, so they are gated HERE, on the first leg's own
+                # slice, and a failure raises before the loop reaches leg two.  The
+                # five-leg regime is unchanged: no probe request is added.
+                audit_problems, audit_evidence = first_leg_stage_audits(leg_text)
+                rec["first_leg_stage_audits"] = audit_evidence
+                rec["first_leg_stage_audit_problems"] = audit_problems
+                (adir / f"records/leg_{name}.json").write_text(json.dumps(rec, indent=1))
+                if audit_problems:
+                    raise LegInvalid(f"{name}: loop plan audit: " + "; ".join(audit_problems))
             if name != LEG_NAMES[-1]:
                 ok, why = wait_health(180)
                 if not ok:
@@ -2009,6 +2558,21 @@ def leg_evidence(r: dict, adir: Path) -> dict:
         # its own rationale, scoped above.
         g["truncation_keys_match_recorded_defaults"] = (
             truncation_keys_match_recorded_defaults(pen))
+        # RESTORED 2026-12-16 (oracle item six): the config's sampling block is
+        # judged as a WHOLE DICT against the thinking set, so an added key or a
+        # stray value voids the leg instead of passing on three keys.  The block
+        # is a defaults layer and legitimately carries temperature 1.0, so this is
+        # a restore of the earlier gate, not a regeneration of the file.
+        g["config_sampling_block_matches_thinking_set"] = (
+            (r.get("sampling") or {}).get("config_defaults_as_read")
+            == RECORDED_EXPECTED_CONFIG_SAMPLING_DEFAULTS)
+        # RESTORED 2026-12-16 (oracle item six): the generation cap and the stream
+        # flag are gated for SPEED legs.  The generated rate this window reports is
+        # only comparable at the 3600 cap; a cap drift from 3600 silently measures
+        # a different regime, so a drift voids the leg rather than passing.
+        g["request_cap_3600_and_stream_false"] = (
+            sent.get("max_tokens") == REQUEST_MAX_TOKENS
+            and sent.get("stream") is False)
     g["usage_cached_zero"] = (r.get("cached_tokens") or 0) == 0
     g["ids_nonempty"] = (r.get("token_count") or 0) > 0
     g["ids_match_completion"] = (r.get("token_count") is not None
@@ -2021,9 +2585,20 @@ def leg_evidence(r: dict, adir: Path) -> dict:
         g["token_hash_saved_matches"] = False
     lines = r.get("completed_serve_lines") or []
     g["one_completed_serve_line"] = len(lines) == 1
+    # THE TWO FLAG-DERIVED SERVE FIELDS ARE NAMED BY CAPABILITY.  They come from
+    # the flag's own serve-line suffix ( warm_repeat_determinism=N helper_busy=M ),
+    # which a pin that does not parse the flag never prints, so requiring them
+    # there would void every clean leg.  On such a pin they are absent from the
+    # key set entirely -- not present-and-False -- and their names say so; the
+    # helper's health is still gated through helper_reqs/timeouts/fallbacks, which
+    # every pin prints.
+    flag_supported = warm_flag_supported()
+    flag_keys = (("warm_flag_proof", "helper_busy_zero") if flag_supported
+                 else ("warm_flag_proof_not_applicable_engine_lacks_flag",))
     serve_keys = ("serve_prompt_154734", "serve_zero_reuse", "helper_reqs_gt0",
-                  "helper_timeouts_zero", "helper_fallbacks_zero", "warm_flag_proof",
-                  "helper_busy_zero", "drafts_offered_gt0", "drafts_accepted_gt0",
+                  "helper_timeouts_zero", "helper_fallbacks_zero",
+                  *flag_keys,
+                  "drafts_offered_gt0", "drafts_accepted_gt0",
                   "drafts_counts_valid")
     if len(lines) == 1:
         ln = lines[0]
@@ -2035,8 +2610,16 @@ def leg_evidence(r: dict, adir: Path) -> dict:
         g["helper_timeouts_zero"] = bool(hm) and int(hm.group(4)) == 0
         g["helper_fallbacks_zero"] = bool(hm) and int(hm.group(5)) == 0
         wm = WARM_RE.search(ln)
-        g["warm_flag_proof"] = bool(wm) and wm.group(1) == "1"
-        g["helper_busy_zero"] = bool(wm) and wm.group(2) == "0"
+        if flag_supported:
+            # The suffix is printed by the flag; a leg that lost it on such a pin
+            # is still invalid evidence, exactly as before.
+            g["warm_flag_proof"] = bool(wm) and wm.group(1) == "1"
+            g["helper_busy_zero"] = bool(wm) and wm.group(2) == "0"
+        else:
+            # Named as not applicable, and gated on what the absence really means:
+            # the suffix must in fact be absent, so a pin that DID print it while
+            # claiming no support would fail here rather than pass quietly.
+            g["warm_flag_proof_not_applicable_engine_lacks_flag"] = wm is None
         dm = DRAFTS_RE.search(ln)
         accepted = int(dm.group(1)) if dm else -1
         offered = int(dm.group(2)) if dm else -1
@@ -2049,17 +2632,96 @@ def leg_evidence(r: dict, adir: Path) -> dict:
     return g
 
 
+def early_natural_eos_proof(r: dict, adir: Path) -> dict:
+    # ONE NARROW WAIVER, AND ITS WHOLE CASE IS WRITTEN HERE.  A speed leg that ends
+    # EARLY BY ITSELF -- the model emitted an end-of-sequence token some way under the
+    # generation cap -- has no draft rounds to count: the engine stops the moment it
+    # lands (generate.cpp:24255, 23348), so "drafts accepted > 0 of > 0" is false by
+    # construction and says nothing about whether the leg measured cleanly.  That is
+    # the ONLY case waived, and every part of the case is proven from this leg's own
+    # record and its saved token file, never inferred:
+    #   * finish_reason is exactly "stop" (not "length" -- a capped reply is refused);
+    #   * the saved token vector is non-empty, its sha matches the record's, and its
+    #     length matches the recorded count (so nothing was padded or truncated);
+    #   * the vector's LAST id is in the effective EOS set of the frozen engine
+    #     (ENGINE_EOS_IDS), which is what makes the end natural rather than a cut;
+    #   * the request as sent carried no "stop" field (that would end it from outside)
+    #     and stayed inside the permitted body field set;
+    #   * the emitted count is strictly BELOW the cap that was sent.
+    # Anything else -- a missing or corrupt token file, a last id outside the set, a
+    # stop field, a count at or over the cap -- leaves proof["ok"] False and the leg is
+    # refused exactly as before.  This function decides nothing on its own: it reports
+    # the proof, and the speed consumer is the one that spends it.
+    name = r.get("leg")
+    sent = (r.get("sampling") or {}).get("request_as_sent") or {}
+    body_fields = (r.get("sampling") or {}).get("request_body_fields")
+    judged_fields = body_fields if body_fields is not None else sent
+    cap = sent.get("max_tokens")
+    count = r.get("token_count")
+    ids: list = []
+    saved_ok = False
+    try:
+        saved_text = (adir / f"records/leg_{name}.token-ids.txt").read_text()
+        ids = [int(x) for x in saved_text.split(",") if x.strip()]
+        saved_ok = sha256_file(adir / f"records/leg_{name}.token-ids.txt") == r.get("token_ids_sha256")
+    except (OSError, ValueError):
+        ids, saved_ok = [], False
+    proof = {
+        "finish_reason": r.get("finish_reason"),
+        "finished_by_stop": r.get("finish_reason") == "stop",
+        "token_hash_saved_matches": bool(saved_ok),
+        "token_count_matches_vector": bool(ids) and count is not None and len(ids) == count,
+        "last_token_id": ids[-1] if ids else None,
+        "last_token_is_eos": bool(ids) and ids[-1] in ENGINE_EOS_IDS,
+        "no_stop_in_sent_request": not any(k == "stop" for k in judged_fields),
+        "sent_fields_permitted": (
+            all(k in ALLOWED_REQUEST_BODY_FIELDS for k in judged_fields)
+            and not any(k in judged_fields for k in SENT_FIELDS_NOT_PERMITTED)),
+        "sent_cap": cap,
+        "token_count": count,
+        "count_below_sent_cap": (isinstance(cap, int) and isinstance(count, int)
+                                 and 0 < count < cap),
+    }
+    proof["ok"] = bool(
+        proof["finished_by_stop"]
+        and proof["token_hash_saved_matches"]
+        and proof["token_count_matches_vector"]
+        and proof["last_token_is_eos"]
+        and proof["no_stop_in_sent_request"]
+        and proof["sent_fields_permitted"]
+        and proof["count_below_sent_cap"])
+    return proof
+
+
 def pin_evidence_gates(boot_pin: dict, after_pin: dict) -> dict:
-    return {
+    # THE PIN GATES.  The two pin-took lines and the failure scans apply on every
+    # pin.  The ON read-back trio and the claim batch read-back are the flag's own
+    # print lines: where the flag is parsed they are required exactly as before,
+    # and where it is not they are replaced by the checks that CAN be made on that
+    # pin rather than dropped -- for the claim batch, the "armed" line that the
+    # parser prints only for a value other than 1, so its absence is the proof.
+    gates = {
         "pin_failed_absent": not (boot_pin.get("pin_failed") or after_pin.get("pin_failed")),
         "refusal_lines_absent": not (boot_pin.get("refusal_lines") or after_pin.get("refusal_lines")),
-        "on_readback_present": bool(boot_pin.get("on_readback")),
-        "on_readback_share_zero": bool(boot_pin.get("on_readback_share_zero")),
-        "on_readback_mtmin_one": bool(boot_pin.get("on_readback_mtmin_one")),
-        "claim_batch_1_present": bool(boot_pin.get("claim_batch_1")),
         "prefill_pin_took_present": bool(boot_pin.get("prefill_pin_took") or after_pin.get("prefill_pin_took")),
         "loop_pin_took_present": bool(boot_pin.get("loop_pin_took") or after_pin.get("loop_pin_took")),
     }
+    if boot_pin.get("warm_flag_supported", True):
+        gates.update({
+            "on_readback_present": bool(boot_pin.get("on_readback")),
+            "on_readback_share_zero": bool(boot_pin.get("on_readback_share_zero")),
+            "on_readback_mtmin_one": bool(boot_pin.get("on_readback_mtmin_one")),
+            "claim_batch_1_present": bool(boot_pin.get("claim_batch_1")),
+        })
+    else:
+        gates.update({
+            "on_readback_not_applicable_engine_lacks_flag": True,
+            "claim_batch_1_not_applicable_engine_lacks_flag": True,
+            "claim_batch_other_than_1_absent": not (
+                boot_pin.get("claim_batch_armed_lines")
+                or after_pin.get("claim_batch_armed_lines")),
+        })
+    return gates
 
 def capture_evidence_gates(adir: Path) -> tuple[dict, dict]:
     gates = {}
@@ -2477,7 +3139,66 @@ def restore_with_summary(summary: dict) -> None:
     summary["restore_ok"] = True
 
 
+def staged_binary_pin_problems() -> list:
+    # BOTH STAGED BINARIES ARE PINNED BY HASH, AND THE CHECK RUNS BEFORE ANY LIFECYCLE
+    # ACTION.  The pins are the two constants this runner already carries, compared
+    # against the two files the launcher actually executes: the engine at ENGINE and
+    # the helper at BIN/rpcw-cuda/strata-expert-helper (launcher:50,87), which is
+    # ENGINE.parents[1] / HELPER_REL here.  A missing file is a named refusal, not a
+    # traceback: sha256_file would otherwise raise OSError partway through prepare.
+    # The pin directory's SHA256SUMS is deliberately NOT used as evidence here -- it
+    # is a mutable manifest, and a manifest that agrees with itself says nothing about
+    # the bytes on disk.  This is the check that makes a wrong or missing helper a
+    # refusal before stop-all, boot or any other lifecycle action can be reached.
+    # CHECKED IN THIS ORDER, WITH THE TWO LEGACY MESSAGES KEPT BYTE FOR BYTE.  These
+    # three files are the ones the launcher really executes (engine, custom rocblas,
+    # helper).  A wrong engine or rocblas has always refused with its own sentence,
+    # and that sentence is unchanged so nothing already reading it changes meaning.
+    # The helper is the addition: it is staged beside the engine, it runs device
+    # kernels the window's speed claim depends on, and before this check a wrong or
+    # missing helper was discovered only after a boot.
+    problems = []
+    for label, path, want, mismatch in (
+            ("engine", ENGINE, ENGINE_SHA, "window engine sha mismatch"),
+            ("rocblas", ROCBLAS, ROCBLAS_SHA, "custom rocblas sha mismatch"),
+            ("helper", HELPER, HELPER_SHA, "staged expert helper sha mismatch"),
+    ):
+        try:
+            got = sha256_file(path)
+        except OSError as e:
+            problems.append({"file": label, "path": str(path), "pinned": want,
+                             "reason": "unreadable",
+                             "message": f"staged {label} unreadable at {path}: "
+                                        f"{type(e).__name__}: {e}"})
+            continue
+        if got != want:
+            problems.append({"file": label, "path": str(path), "pinned": want,
+                             "found": got, "reason": "sha_mismatch",
+                             "message": mismatch if label != "helper" else f"{mismatch}: "
+                                        f"{got} != {want} ({path})"})
+    return problems
+
+
 def prepare(args) -> None:
+    # BEFORE ANYTHING ELSE, AND BEFORE ANY LIFECYCLE ACTION: the staged engine, the
+    # custom rocblas and the staged helper must all be the pinned bytes.  This runs
+    # first so a run started against the wrong staged build cannot get as far as a
+    # boot, a leg, a retry's drain, stop-all, or a restore.  The manifest in the pin
+    # directory is NOT consulted: it is mutable and a manifest that agrees with
+    # itself says nothing about the bytes on disk.
+    pin_problems = staged_binary_pin_problems()
+    if pin_problems:
+        first = pin_problems[0]
+        try:
+            OUT.mkdir(parents=True, exist_ok=True)
+            (OUT / "records").mkdir(exist_ok=True)
+            (OUT / "records" / "prepare_refusal.json").write_text(json.dumps(
+                {"refused": "staged_binary_pin", "problems": pin_problems}, indent=1))
+        except OSError:
+            pass
+        # The first problem's sentence is what is raised, so a wrong engine or
+        # rocblas keeps exactly the message it always had.
+        raise RuntimeError(first["message"])
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "logs").mkdir(exist_ok=True)
     serve_dst = OUT / "serve"
@@ -2497,10 +3218,36 @@ def prepare(args) -> None:
     if sha256_file(ROCBLAS) != ROCBLAS_SHA:
         raise RuntimeError("custom rocblas sha mismatch")
     log("prepared: engine + rocblas pins verified")
+    # THE SPEED ARM IS VALIDATED OFFLINE, HERE, BEFORE ANY LAUNCH.  An invalid speed
+    # tuple is refused at prepare with the reasons named, so it cannot reach a boot
+    # and cannot produce a leg whose pedigree is broken.  Nothing is weakened for the
+    # legacy variants: this runs only for the arm it describes.
+    # getattr: prepare() is also called by tests and by any caller that passes only
+    # the drafting mode, and an absent variants field must not crash it.
+    requested = getattr(args, "variants", "") or ""
+    if FASTEST_ARM in [v.strip() for v in requested.split(",") if v.strip()]:
+        cfg = json.loads((attempt_dir(FASTEST_ARM, 0) / "window-config.json").read_text())
+        problems, evidence = speed_config_problems(cfg, FASTEST_RUN)
+        (OUT / "records").mkdir(exist_ok=True)
+        (OUT / "records" / "speed_config_validation.json").write_text(
+            json.dumps({"problems": problems, "evidence": evidence}, indent=1))
+        if problems:
+            raise RuntimeError("invalid speed config: " + "; ".join(problems))
+        log("prepared: speed config validated offline (" +
+            str(len(evidence.get("argv_flags") or [])) + " distinct flags)")
 
 
 def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
     outcome = new_outcome(variant, lost_reruns)
+    if retry_disabled_for(variant, lost_reruns):
+        # SET HERE, NOT IN new_outcome, because new_outcome is inside the block held
+        # byte-identical across three runners.  Recorded in the outcome as well as
+        # enforced in may_retry, so a saved record says WHY this arm never takes a
+        # second attempt.
+        outcome["retry_disabled"] = True
+        outcome["retry_disabled_reason"] = (
+            "fastest_looped_speed runs with --lost-reruns 0: one measurement, reported "
+            "as it fell, never replaced by a replay")
     if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
         outcome["diagnostic"] = boundary_marker(variant)
     i = 0
@@ -2545,7 +3292,7 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
             variant_config(variant, drafting, adir, **env_evidence)
             (adir / "tokens.txt").touch()
             identity = boot(adir, variant)
-            records = run_legs(adir)
+            records = run_legs(adir, variant)
             verdict = judge(records, adir)
             if not (BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT):
                 att["verdict"] = verdict
@@ -2588,6 +3335,66 @@ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
                     att["invalid_legs"] = bad_drafts
                     log(f"VARIANT {variant} attempt {i}: drafts not proven 0 of 0 in legs {bad_drafts}; fail closed, rerunning")
                     if not retry_gate(outcome, att, adir, "invalid_drafts"):
+                        if outcome.get("status") == "lost":
+                            return outcome
+                        continue
+                    i += 1
+                    continue
+            if variant == FASTEST_ARM:
+                # THE SPEED ARM ENFORCES ITS PER-LEG EVIDENCE, IT DOES NOT MERELY RECORD
+                # IT.  Without this branch the plain path wrote verdict["evidence"] into
+                # the record and moved on, so a leg that reused prompt tokens, lost its
+                # single serve line, or reported a non-zero helper timeout would have
+                # been REPORTED rather than refused -- a measured number with a broken
+                # pedigree.  Every gate in leg_evidence is read here and any false one
+                # fails the attempt, which on --lost-reruns 0 stops the window instead of
+                # retrying, because these conditions say the run did not measure what
+                # it claims.  The same gate dict the capture arm uses, so the definition
+                # of a valid leg is one definition.
+                #
+                # ONE WAIVER, AND IT IS SPENT HERE RATHER THAN IN leg_evidence, because
+                # leg_evidence is the shared definition and the waiver belongs to this
+                # route only.  A speed leg that ended EARLY BY ITSELF has no draft round
+                # to count, so the two positive draft gates are false by construction.
+                # early_natural_eos_proof proves that case from this leg's own record and
+                # saved token file; the waiver then lifts EXACTLY those two keys, and only
+                # for a leg whose every other gate is already green.  drafts_counts_valid
+                # is never lifted: absent, malformed or inverted counts keep the leg
+                # refused, so a leg cannot buy the waiver with broken telemetry.  The
+                # proof and the waiver are both recorded, and with nothing waived the
+                # list below is byte-for-byte the old one.
+                by_leg = {r.get("leg"): r for r in records}
+                early_eos = {leg: early_natural_eos_proof(by_leg.get(leg) or {}, adir)
+                             for leg in verdict["evidence"]}
+                waived = {leg for leg, gates in verdict["evidence"].items()
+                          if early_eos[leg]["ok"]
+                          and any(not ok for ok in gates.values())
+                          and all(k in DRAFT_POSITIVE_GATES
+                                  for k, ok in gates.items() if not ok)}
+                att["early_natural_eos"] = early_eos
+                att["draft_gates_waived_for_early_eos"] = sorted(waived)
+                bad_evidence = [f"{leg}:{k}" for leg, gates in verdict["evidence"].items()
+                                for k, ok in gates.items()
+                                if not ok
+                                and not (leg in waived and k in DRAFT_POSITIVE_GATES)]
+                if verdict["evidence_missing_legs"]:
+                    bad_evidence += [f"missing:{leg}" for leg in verdict["evidence_missing_legs"]]
+                after_pin = pin_scan(adir / "logs/engine.log")
+                att["pin_scan_after"] = after_pin
+                (adir / "records/pin_scan_after.json").write_text(json.dumps(after_pin, indent=1))
+                pin_gates = pin_evidence_gates(identity["pin_scan"], after_pin)
+                att["pin_evidence_gates"] = pin_gates
+                bad_evidence += [f"pin:{k}" for k, ok in pin_gates.items() if not ok]
+                att["verified_leg_gates"] = verdict["evidence"]
+                (adir / "records/evidence.json").write_text(json.dumps(
+                    {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
+                     "bad": bad_evidence, "limitations": EVIDENCE_LIMITATIONS}, indent=1))
+                if bad_evidence:
+                    att["status"] = "invalid_evidence"
+                    att["invalid_evidence"] = bad_evidence
+                    log(f"VARIANT {variant} attempt {i}: bad leg evidence "
+                        f"({len(bad_evidence)}): {bad_evidence[:6]}")
+                    if not retry_gate(outcome, att, adir, "invalid_evidence", records):
                         if outcome.get("status") == "lost":
                             return outcome
                         continue
@@ -2944,10 +3751,48 @@ def run_step2_sequence(args, adjudicate) -> dict:
                 persist()
 
 
+def faithful_measurement_status(summary: dict) -> tuple[str | None, str]:
+    # A LABEL IS NOT A MEASUREMENT.  "measurement_complete" used to be the default
+    # whenever the summary carried no status key, which is exactly the shape a lost,
+    # zero-leg attempt produces: the window then wrote measurement_complete beside a
+    # single boot_failed attempt and a lost variant, and only a reader comparing the
+    # two documents could tell that no speed figure existed.  This derives the label
+    # from what was actually achieved, and only for the fastest arm: every legacy
+    # arm and every capture arm keeps its existing label byte for byte, because the
+    # return is None there and the caller falls back to the old expression.
+    order = [v for v in (summary.get("variants_order") or [])]
+    if FASTEST_ARM not in order:
+        return None, ""
+    explicit = summary.get("status")
+    # An explicit outcome (stopped, run_error, restore_refused, restore_error) is
+    # already the most precise thing known; it is passed through, not overwritten.
+    if explicit in ("stopped", "run_error", "restore_refused", "restore_error"):
+        return explicit, ""
+    variants = summary.get("variants") or []
+    if any(v.get("status") == "pass" for v in variants):
+        return "measurement_complete", ""
+    statuses = [str(v.get("status")) for v in variants] or ["no variant ran"]
+    # NOT "complete": no variant reached a measured pass, so this window produced
+    # no speed figure.  The reason names the real statuses, so the label can be
+    # audited without opening the attempt records.
+    return ("measurement_not_reached",
+            "no measured repeat set: variant statuses " + ", ".join(statuses))
+
+
 def run_ladder(args) -> None:
     summary = {"drafting": args.drafting, "lost_reruns": args.lost_reruns,
                "variants_order": [v.strip() for v in args.variants.split(",") if v.strip()],
                "variants": []}
+    # WHICH RESTORE PATH THE finally USES IS DECIDED ONCE, HERE.  The capture branch has
+    # always used the checked path (restore_with_summary -> restore_after_drain), which
+    # stops the stack as its own step, requires stop-all to exit 0, and verifies the
+    # stack and port are quiet before it calls the sanctioned launcher.  The plain
+    # branch called restore() directly, which launches --recover with no drain in front
+    # of it.  The fastest timed arm is the one plain arm whose window matters, so it
+    # takes the CHECKED path -- the existing one, not a second harness and not a second
+    # launcher.  Every other plain arm keeps restore() exactly as before, so legacy
+    # behavior is unchanged.
+    checked_restore_path = BOUNDARY_CAPTURE or FASTEST_ARM in summary["variants_order"]
     if BOUNDARY_CAPTURE and BOUNDARY_VARIANT:
         summary["diagnostic"] = boundary_marker(BOUNDARY_VARIANT)
         # Recorded only when the opt-in flag is set, so a capture without it
@@ -2981,10 +3826,29 @@ def run_ladder(args) -> None:
             summary["status"] = "run_error"
         raise
     finally:
-        if BOUNDARY_CAPTURE:
+        if checked_restore_path:
+            # THE CHECKED PATH, UNCHANGED: restore_with_summary -> restore_after_drain
+            # stops the stack as its own step, requires stop-all to exit 0, and
+            # verifies the stack and port are quiet before the sanctioned launcher is
+            # called.  When the drain cannot be established it records a drain refusal
+            # and raises RestoreRefused instead of launching, so a measurement is never
+            # replayed on top of an undrained stack.
             if stopped:
                 summary["status"] = "stopped"
-            measurement_status = summary.get("status", "measurement_complete")
+            # THE SPEED ARM'S LABEL COMES FROM WHAT WAS ACHIEVED, NOT FROM THE
+            # ABSENCE OF A STATUS KEY.  Everything else keeps the old expression
+            # unchanged, so capture documents and legacy arms are byte-identical.
+            faithful, faithful_reason = faithful_measurement_status(summary)
+            if faithful is not None:
+                measurement_status = faithful
+                if faithful_reason:
+                    summary["measurement_status_reason"] = faithful_reason
+                # Written into the summary as well, so ladder_verdict.json carries
+                # the same label as ladder_status.json instead of omitting it.
+                summary["status"] = faithful
+                summary["measurement_status"] = faithful
+            else:
+                measurement_status = summary.get("status", "measurement_complete")
             status_path = OUT / "ladder_status.json"
             try:
                 status_path.write_text(json.dumps(dict(summary, status=measurement_status,

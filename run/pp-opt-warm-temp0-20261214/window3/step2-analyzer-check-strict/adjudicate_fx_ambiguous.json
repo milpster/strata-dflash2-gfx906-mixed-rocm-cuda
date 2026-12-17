@@ -1,0 +1,446 @@
+{
+ "variant": "v",
+ "analyzer_sha256": "97a606b5f0b247a84947f3068ac3046884115718b17f1c980a14551aba66f55b",
+ "reader_sha256": "ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4",
+ "verdict": {
+  "attempt_dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2-analyzer-check-strict/fixtures/fx_ambiguous",
+  "class": "ambiguous",
+  "reasons": [],
+  "cut": false,
+  "reader_reference": {
+   "selected_row": 4
+  },
+  "gdn_alignment": {
+   "aligned": true,
+   "line_counts": {
+    "warmup": 8,
+    "warm_repeat_1": 8,
+    "warm_repeat_2": 8
+   },
+   "reasons": []
+  },
+  "alignment_table": {
+   "warmup": [
+    {
+     "ordinal": 0,
+     "stage": 0,
+     "chunk": 1,
+     "pass_in_chunk": 1,
+     "hash_count": 34,
+     "written_base_rows": 23,
+     "written_extra_rows": 0,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": "validated",
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 1,
+     "stage": 1,
+     "chunk": 1,
+     "pass_in_chunk": 2,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 2,
+     "stage": 0,
+     "chunk": 1,
+     "pass_in_chunk": 3,
+     "hash_count": 34,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 3,
+     "stage": 1,
+     "chunk": 1,
+     "pass_in_chunk": 4,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 4,
+     "stage": 0,
+     "chunk": 2,
+     "pass_in_chunk": 1,
+     "hash_count": 34,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 5,
+     "stage": 1,
+     "chunk": 2,
+     "pass_in_chunk": 2,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 6,
+     "stage": 0,
+     "chunk": 2,
+     "pass_in_chunk": 3,
+     "hash_count": 34,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 7,
+     "stage": 1,
+     "chunk": 2,
+     "pass_in_chunk": 4,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    }
+   ],
+   "warm_repeat_1": [
+    {
+     "ordinal": 0,
+     "stage": 0,
+     "chunk": 1,
+     "pass_in_chunk": 1,
+     "hash_count": 34,
+     "written_base_rows": 23,
+     "written_extra_rows": 0,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": "validated",
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 1,
+     "stage": 1,
+     "chunk": 1,
+     "pass_in_chunk": 2,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 2,
+     "stage": 0,
+     "chunk": 1,
+     "pass_in_chunk": 3,
+     "hash_count": 34,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 3,
+     "stage": 1,
+     "chunk": 1,
+     "pass_in_chunk": 4,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 4,
+     "stage": 0,
+     "chunk": 2,
+     "pass_in_chunk": 1,
+     "hash_count": 34,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 5,
+     "stage": 1,
+     "chunk": 2,
+     "pass_in_chunk": 2,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 6,
+     "stage": 0,
+     "chunk": 2,
+     "pass_in_chunk": 3,
+     "hash_count": 34,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 7,
+     "stage": 1,
+     "chunk": 2,
+     "pass_in_chunk": 4,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    }
+   ],
+   "warm_repeat_2": [
+    {
+     "ordinal": 0,
+     "stage": 0,
+     "chunk": 1,
+     "pass_in_chunk": 1,
+     "hash_count": 34,
+     "written_base_rows": 23,
+     "written_extra_rows": 0,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": "validated",
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 1,
+     "stage": 1,
+     "chunk": 1,
+     "pass_in_chunk": 2,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 2,
+     "stage": 0,
+     "chunk": 1,
+     "pass_in_chunk": 3,
+     "hash_count": 34,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 3,
+     "stage": 1,
+     "chunk": 1,
+     "pass_in_chunk": 4,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 4,
+     "stage": 0,
+     "chunk": 2,
+     "pass_in_chunk": 1,
+     "hash_count": 34,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 5,
+     "stage": 1,
+     "chunk": 2,
+     "pass_in_chunk": 2,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 6,
+     "stage": 0,
+     "chunk": 2,
+     "pass_in_chunk": 3,
+     "hash_count": 34,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 11,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    },
+    {
+     "ordinal": 7,
+     "stage": 1,
+     "chunk": 2,
+     "pass_in_chunk": 4,
+     "hash_count": 14,
+     "written_base_rows": null,
+     "written_extra_rows": null,
+     "zero_state_rows": 0,
+     "first_stage0_anchor": null,
+     "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+    }
+   ]
+  },
+  "first_stage0_anchor_per_leg": {
+   "warmup": "validated",
+   "warm_repeat_1": "validated",
+   "warm_repeat_2": "validated"
+  },
+  "gdn_pairwise_informative": {
+   "warm_repeat_1_vs_warm_repeat_2": {
+    "bitwise_equal_lines": true,
+    "informative_mismatch_count": 0,
+    "zero_state_noninformative_pairs": 44,
+    "zero_state_collision_flagged": 0,
+    "zero_state_collision_pairs": [],
+    "first_collision": null,
+    "first_mismatch": null
+   },
+   "warmup_vs_warm_repeat_1": {
+    "bitwise_equal_lines": true,
+    "informative_mismatch_count": 0,
+    "zero_state_noninformative_pairs": 44,
+    "zero_state_collision_flagged": 0,
+    "zero_state_collision_pairs": [],
+    "first_collision": null,
+    "first_mismatch": null
+   },
+   "warmup_vs_warm_repeat_2": {
+    "bitwise_equal_lines": true,
+    "informative_mismatch_count": 0,
+    "zero_state_noninformative_pairs": 44,
+    "zero_state_collision_flagged": 0,
+    "zero_state_collision_pairs": [],
+    "first_collision": null,
+    "first_mismatch": null
+   }
+  },
+  "g_match_informative_primary": true,
+  "g_match_whole_lines_all_pairs": true,
+  "claims": {
+   "status": "present",
+   "per_leg_count": {
+    "warmup": 3,
+    "warm_repeat_1": 3,
+    "warm_repeat_2": 3
+   },
+   "malformed_claim_lines": {
+    "warmup": 0,
+    "warm_repeat_1": 0,
+    "warm_repeat_2": 0
+   },
+   "chunk1": {
+    "leg_first_layer_counts": {
+     "warmup": 3,
+     "warm_repeat_1": 3,
+     "warm_repeat_2": 3
+    },
+    "pairs": {
+     "warm_repeat_1_vs_warm_repeat_2": {
+      "layer0": {
+       "status": "identical",
+       "diffs": []
+      },
+      "layer1": {
+       "status": "identical",
+       "diffs": []
+      },
+      "layer2": {
+       "status": "identical",
+       "diffs": []
+      }
+     },
+     "warmup_vs_warm_repeat_1": {
+      "layer0": {
+       "status": "identical",
+       "diffs": []
+      },
+      "layer1": {
+       "status": "identical",
+       "diffs": []
+      },
+      "layer2": {
+       "status": "identical",
+       "diffs": []
+      }
+     },
+     "warmup_vs_warm_repeat_2": {
+      "layer0": {
+       "status": "identical",
+       "diffs": []
+      },
+      "layer1": {
+       "status": "identical",
+       "diffs": []
+      },
+      "layer2": {
+       "status": "identical",
+       "diffs": []
+      }
+     }
+    }
+   },
+   "note": "chunk-1 attribution by FIRST log occurrence per layer (stage-0 thread ordering); tok cross-check recorded; claims never influence the class",
+   "tok_cross_check": {
+    "warmup": {
+     "0": 16384,
+     "1": 16384,
+     "2": 16384
+    },
+    "warm_repeat_1": {
+     "0": 16384,
+     "1": 16384,
+     "2": 16384
+    },
+    "warm_repeat_2": {
+     "0": 16384,
+     "1": 16384,
+     "2": 16384
+    }
+   }
+  },
+  "verdict": {
+   "primary_pair": "warm_repeat_1_vs_warm_repeat_2",
+   "F": true,
+   "S": false,
+   "S_near_tie": true,
+   "G_informative_match": true,
+   "selected_row": 4
+  },
+  "exit_code": 0
+ }
+}

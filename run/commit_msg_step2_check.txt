@@ -1,0 +1,6 @@
+[Other] window3: real-reader integration check for the step-2 verdict adapter
+
+A copy of the saved admissible capture classed mismatch row 1 with F, S and
+G differing.
+A wrong reader sha gives invalid; a removed report gives invalid.
+The original capture stays read-only.

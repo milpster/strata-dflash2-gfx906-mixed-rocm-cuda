@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/gate_probe_audit2/cases/nul2.json",
+ "arm": "audit2",
+ "leg": "nul2.json",
+ "reason": "foreign-traffic",
+ "requests": 1,
+ "done_lines": 2,
+ "blog": "/mnt/srcds/Strata/run/a1-audit-20261208/gate_probe_audit2/cases/nul2.log",
+ "blog_range": [
+  0,
+  433
+ ],
+ "verdict": "FOREIGN-TRAFFIC"
+}

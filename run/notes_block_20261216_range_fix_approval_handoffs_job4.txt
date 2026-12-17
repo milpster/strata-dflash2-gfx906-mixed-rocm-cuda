@@ -1,0 +1,121 @@
+2026-12-16 range fix approval, job 4 landing, handoff files and the drafting-off correction after the eighteenth append
+  range fix reviewer verdict 2026-12-16
+    DeepSeek, session ses_d8389de86ffeWgNW69MzeUf5az
+    APPROVE at 5c85af5b2a
+    R1 to R6 closed, nothing blocks a window
+    reader replication over the saved boot log gives known true, range 0 to 29
+    excerpt byte-identical to saved log lines 11, 19, 24, 26, 29, 54, 55
+    six red failures are range failures, green 102 of 102
+    fixture table as regenerated
+      collision_g and zero_collision ambiguous
+      first_differ mismatch
+      claimdiff identical
+      invalid classes unchanged
+      D1 lock is a real test
+    strict analyzer report-only, reader ff5b16b3 unchanged
+    fail closed on an unknown range, an empty leg log, a helper-on leg without marker, a helper-off leg with one marker
+    open optional notes
+      O1 a misleading reason without split lines
+      O2 a missing boot log classified infra_unknown
+      O5 the pack table read without a sha pin, closed by job 4 commit 2f45b900ac
+      O6 the reader-invalid class routed to a fresh attempt instead of report-only
+    two follow-ups for the next series, not blocking
+      red-run evidence record: the saved harness copy is the old harness 445c03bf while the red log names six checks of the new harness
+      split-line scan on the last boot segment only: the live_3 engine log has 9 boots
+    risks
+      a multi-boot log refuses a valid boot
+      wording coupling to the engine line at generate.cpp 5808
+      a single-arm boot without the sequence flag carries no range assertion
+    could not verify
+      which harness the saved red run used
+      no run_fixtures log at 5c85af5b2a
+      the fixture and report files are untracked
+  job 4 landed and parent-verified 2026-12-16
+    fixer session ses_d83b6b05effeocPSj0D8nz0KEu
+    eight commits
+      ec8c88e62a per-leg memory peaks
+      2f3e8daade binary provenance and pre-boot pin refusal
+      e4bd49906c coverage flag and per-key engine-env effect
+      c725e6b8c1 restore_ok marker
+      bdb1dad018 restore error bounded to 2000 characters
+      0f09469cd2 engine-env mode guard REFUSING exit 2
+      2f45b900ac pack expert table sha pin
+      e20e7c4b9d comment naming the source of the pinned env names
+    on quality-arm-driver over 5c85af5b2a; only runner and harness, 602 insertions 32 deletions
+    committed blobs
+      runner 97cc2d57c25f709da8ceb8f917e6825b9638415ed28ae2f15f0e6c67af7c00af
+      harness 462cf055402473d48c5e5eb54dbb8941a40909176f8c0e5e5ab477ec1f1fea38
+      equal to the working copies
+    reader ff5b16b3 and strict analyzer 97a606b5 unchanged
+    stop-all.sh 3d960d3e, run_warm_temp0_ladder.py c002bb50, draft_on runner 8ff831f8, part3d runner b48aaf6d unchanged
+    no modified tracked file under window3
+    step2-harness-memory-provenance.log TOTAL 183 checks, 183 passed, 0 failed, zero FAIL lines
+      carries wall-clock stamps, so it is evidence of a green run and not a byte-reproducible artifact
+    older logs unchanged 170, 136, 162
+    memory fields
+      max_rss_mib, min_avail_mib, max_swap_used_mib, max_vram_mib
+      gates mem_sampler_ok, mem_sampler_bound_to_engine, mem_peak_rss_mib_numeric, mem_peak_min_avail_mib_numeric, mem_peak_max_swap_used_mib_numeric, mem_peak_max_vram_mib_present
+      the sampler is bound to the engine by pid and start ticks
+    provenance fields
+      pin_dir, engine_path, helper_path, engine_sha256, helper_sha256
+      engine_sha256_pinned, helper_sha256_pinned, engine_mtime, helper_mtime
+      pin_sums_path, pin_sums_sha256, pin_sums, engine_matches_pin_sums, helper_matches_pin_sums
+      source_worktree, source_worktree_head, source_worktree_basis, ok, problems
+    real-pin read-only check ok true, both match SHA256SUMS
+      worktree 0e8782e2 on the stated basis that the pin directory records no worktree
+    fixer caveat: the other runner variants are untracked in this worktree, so unchanged means no write, not a blob comparison
+    report at window3/scratch_job4/job4_report.txt, untracked
+    reviewer look pending
+    armed runner sha now 97cc2d57 at e20e7c4b9d, pending approval
+  handoff files on disk 2026-12-16
+    both explorer sessions refused the writes as a read-only role, so handoff files go to write-enabled lanes
+    window3/diagnostic_engine_build_design.txt
+      written by the notes lane ses_d83c97c68ffehfDQys8PK4ES6C from the designer's stored message msg_27c9a654b001xbmQCTz9NBMufl through session read
+      20052 B, 144 lines, sha256 13caf5dffa60b7c091a9eacd9f6d42caca2b032a1c9d327cf8e46bcb5a9cb9c0
+      contents: recommendation line 14, design items 22, build and staging recipe 89, open decisions 130, could not verify 138
+    window3/a1_window_brief.txt
+      first version by a new Sol fixer session ses_d83517468ffeGyCFwDLMlxo8sN from the committed runner 5c85af5b2a
+      22579 B, 110 lines, sha256 ac517d58b861f00143b41684690d7b454a1986df7b2457fadf40012781acf37a
+      ten sections, placeholders FINAL_RUNNER_SHA and the memory and provenance field names, six open points
+    both parent-verified on disk, both untracked
+  drafting-off record correction, dossier reviewer verdict 2026-12-16
+    session ses_d8384c0b9ffeBLfRJmwQrL98F6
+    the pair exists in window3/live_4/helper_no_spec_mt_min/records
+      both legs valid, 1223 tokens, token sha 20d14b85, same process true
+    token-level only on engine d995df88 without a pin directory
+      one repeat, zero GDN_HASH, claim-trace and STATE_HASH lines in both leg logs
+    observation 3 is weak support with two variables against the staged baseline
+    temp-0 reproducibility fails only in the drafting-on configuration
+    third leg is its own unexplained fact
+      503 at 2026-12-14 20:01:20 after 654.87 s with same_process false and no ids
+      retry started 20:01:42 and killed by the reboot at 20:10:45, nine minutes after the 503
+      the GPU hiccup label is not earned for it
+      never a numeric datum
+    revised ranking
+      1 rocBLAS solution or workspace
+      2 drafting-on allocator or capture-graph state, new
+      2b helper row values
+      3 streamed-weight copy lifetime, drops
+        basis: drafting-off legs token-identical while wait-copy moved 3575 to 6100 ms and pool hits 12.03 to 7.60 GB
+    A1 prior downgraded, a null result is the expected and valuable one
+    order A1, A2, A3 kept
+    contingent A0: a switch that disables the verify or decode capture graph, verify.cpp 4977 to 4985
+      displaces A1 only if it exists and is reachable through --engine-env
+    four new admission gates for A1
+      at least one GDN_HASH prefill line per leg and never STATE_HASH
+      same_process true on every leg
+      provenance per arm: engine sha, helper sha, pin directory
+      plus the existing memory peaks
+    drafting-off window skipped on verified grounds
+    parent decision: the correction reaches the local lane after Q13 reports, never into the running lane
+  parent dispatches 2026-12-16 after these results
+    job 4 reviewer look in ses_d83b18565ffeOdEyz7iWVmgTOe
+    A1 brief second version in ses_d83517468ffeGyCFwDLMlxo8sN from the committed state e20e7c4b9d with the gate table
+    fixer job 5 in ses_d83b6b05effeocPSj0D8nz0KEu: red-run evidence record, last-boot split-line scan, O6, new leg gates after the verdict
+    dossier reviewer design look in ses_d8384c0b9ffeBLfRJmwQrL98F6, with the A1 brief look to follow
+    enumeration session ses_d83c97c6bffegmTJylni9N8sO6 on the A0 capture-graph switch and the d995df88 against 638131f9 source comparison
+    record lane ses_d8369d758ffeV0JpyPl8QMSRK8 on every leg that ended 503 with a changed or unbound engine process
+    still open
+      Q13
+      the reviewer looks
+      operator answers: max_tokens cap, diagnostic build authorization, stop script adoption, merge of the unpushed commits, 22 through the range fix plus 8 of job 4

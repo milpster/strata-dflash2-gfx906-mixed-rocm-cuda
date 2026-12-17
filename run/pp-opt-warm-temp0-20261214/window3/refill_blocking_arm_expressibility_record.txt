@@ -1,0 +1,429 @@
+refill blocking arm expressibility record
+window: run/pp-opt-warm-temp0-20261214/window3
+written by: fixer lane, reading source and binaries only, no boot, no GPU work
+date: 2026-12-16
+
+READ THIS FIRST. THE RUNNER LINE NUMBERS IN THIS RECORD ARE NOT STABLE.
+
+The file run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py
+is being edited by another lane right now, to remove the swap gate. I read the working
+copy, not the approved blob, and I quote its hash below. The two differ by one deleted
+line at the gate site, so every line number I quote at or after line 1198 sits one line
+lower than the same statement in the approved blob. Once that removal is committed, the
+numbers in this record are the committed numbers; until then, nobody holding the approved
+blob may treat any of them as stable. Cite the statement, not the number, when in doubt.
+
+  runner sha256 I actually read (working copy):
+    799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a
+    123508 bytes, 2568 lines
+  approved blob in HEAD (for comparison, not the file I read):
+    ece7d7f5525098c81e180b6913a1fa75a92fdc029957f1bca14d8ea850a8c7e4
+    123582 bytes, 2569 lines
+  the difference, from git diff, is exactly the concurrent edit: the working copy drops
+  the line g["mem_peak_max_swap_zero"] = peaks.get("max_swap_used_mib") == 0 near line
+  1198 and moves one comment line up. One line fewer, everything after it shifts.
+
+  ENGINE TREE READ FOR THE SOURCE FACTS (not the runner):
+    /mnt/srcds/Strata-wt-pp-elide
+    branch promote-elide-devbuf, HEAD cdb188687a
+    that tip is what the pin's own PIN-SHAS.txt records as source_tip cdb188687a, so the
+    source I read is the source the pinned binary was built from, as far as a record can
+    say. I did not rebuild it.
+
+  PRODUCTION PIN DIRECTORY READ:
+    /mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf
+
+WHAT I MEASURED HERE AND WHAT WAS REPORTED TO ME. Every number and line below that says
+measured was read by me from the file or binary named. Claims that came from the caller's
+brief and that I could not settle by reading are marked reported. There are two places
+where my reading gives a different figure than the brief; both are named in the last
+section so they cannot be missed.
+
+================================================================================
+ONE. THE ENGINE HONOURS THE SWITCH, AND THE PRODUCTION BINARY CARRIES THE READ
+================================================================================
+
+The switch is STRATA_REFILL_BLOCKING. It is read once, in one small function, measured:
+
+  src/program/generate.cpp:566-569, worktree /mnt/srcds/Strata-wt-pp-elide
+  566  bool refill_blocking() {
+  567      static const bool v = std::getenv("STRATA_REFILL_BLOCKING") != nullptr;
+  568      return v;
+  569  }
+
+Line 567 is the whole semantics: the test is getenv(...) != nullptr. The value is never
+parsed, never compared, never atoi'd. This is presence-only.
+
+The consequence must be stated plainly, because it decides how the control leg is built:
+setting STRATA_REFILL_BLOCKING=0 STILL ENABLES BLOCKING. Any non-empty string does, and so
+does the empty string. The control leg therefore cannot be built by setting the name to
+zero. Its only correct shape is the name ABSENT from the process environment.
+
+The production binary for the elide-devbuf tuple does carry the read, measured:
+
+  binary: run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata
+  sha256: 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126
+  grep -c -a STRATA_REFILL_BLOCKING on that binary: 1
+
+The pin directory's own record agrees with the hash, measured in PIN-SHAS.txt:
+  engine_sha256  54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126
+  source_branch  promote-elide-devbuf
+  source_tip     cdb188687a
+  date           2026-12-10
+
+So the arm is not testing a switch that only exists in source. The literal name is inside
+the binary that actually diverged, and the tuple under study is the tuple that carries it.
+That is the one part of this arm that is cheap and already true.
+
+For contrast, the other staged engine in the window, measured:
+  run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+  sha256 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+  grep -c -a STRATA_REFILL_BLOCKING on it: 1
+Both staged engines know the name. Only the elide-devbuf one is the engine that diverged.
+
+================================================================================
+TWO. WHAT THE SWITCH CHANGES
+================================================================================
+
+All engine line numbers in this section are the worktree /mnt/srcds/Strata-wt-pp-elide
+(src/program/generate.cpp), measured. The engine's refill work lives in two regions. The
+brief said two call sites. I measured two regions holding THREE lent-refill loops; the
+third is the legacy branch inside the second region. Detail below so nobody has to trust
+either count.
+
+The read at 567 is used at these measured sites:
+
+  multi-part path disabled
+    21239  const int np = refill_parts && !refill_blocking() ? srcp->blob_parts(...) : 0;
+    With the name present the GGUF-in-place piece path is skipped entirely, so the copy
+    is a single assembled blob instead of pieces straight from the mapping.
+
+  queued staged fill becomes a blocking fill
+    21229  the managed-lease branch inside the prefill refill lambda
+    21271  const bool blocking_fill = refill_blocking() || arena_span;
+  21272-21273 selects fill_slot_blocking over fill_slot_queued_staged
+    24973  the managed lent refill after the prompt
+    25002  the legacy lent refill after the prompt
+    The name therefore converts every lent-slot refill from a queued copy plus one wait
+    into one blocking copy per slot.
+
+  the asynchronous-read note is skipped
+  21275-21282 and 25009-25016: on the blocking branch the pool loan is released at once
+    because the bytes have already landed; only the queued branch calls
+    srcp->note_async_read(b, nullptr). The comment at 21285-21287 says exactly why: a
+    note would wait for an event that has already passed.
+
+  the slot is published immediately instead of deferred
+    21235, 21246, 21283  if (!(deferred && !refill_blocking())) host_res[(size_t) i] = slot;
+    22402  refill_deferred = ... && !refill_blocking() && pf_parts.size() == 1;
+    So the name also forbids STRATA_REFILL_OVERLAP's deferred final refill, because the
+    two cannot both be true.
+
+  the pointer-guard label changes with it (evidence relevant, see section six)
+    21227 and 24972 pass refill_blocking() ? "blocking" : "queued_staged" as the fill label.
+
+Second region, the post-prompt lent refill, measured at 24959-25015: managed loop at
+24973, legacy loop at 25000-25015. First region, the prefill refill lambda, measured at
+21200-21290, its lent loop at 21212.
+
+SYCL mirror, measured in the same worktree:
+  sycl/src/program/generate.cpp:295-298   the same presence-only read
+  sycl/src/program/generate.cpp:10857 and 12736  the same blocking-versus-queued choice
+  sycl/src/program/generate.cpp:10862 and 12745  the same drained-queue difference
+The SYCL copy differs in the queued function name (fill_slot_queued, not
+fill_slot_queued_staged) and has its own ring-buffer drain comment at 12742-12744. It is a
+mirror, not a shared implementation. The production tuple on this box is HIP, so the SYCL
+mirror is recorded for completeness and does not decide anything here.
+
+================================================================================
+THREE. THE ARM IS NOT DISPATCHABLE AS DESIGNED
+================================================================================
+
+Three independent blockers, each with its site. All runner line numbers are the working
+copy named at the top, and carry the shift warning.
+
+Blocker 1: the runner pins the diagnostic engine and asserts that sha in four places.
+I measured four, not the three the brief allowed as a minimum.
+
+    23   ENGINE = .../window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+    24   ENGINE_SHA = 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+    939  cfg["engine"]["sha256"] = ENGINE_SHA        (the config handed to the server)
+   763-764  binary_provenance() appends "staged engine ... != runner pin ..." to problems
+  1363-1364  the per-leg gate: if info["sha256"] != ENGINE_SHA: problems.append
+  1931-1932  prepare(): if sha256_file(ENGINE) != ENGINE_SHA: raise RuntimeError
+
+Every one of those fails against the elide-devbuf binary, because measures 54af717a... is
+not 638131f9.... A repointed arm is refused before it boots, and refused again per leg if
+it somehow booted.
+
+Blocker 2: no argument can change the pin, only a code edit.
+The argparse surface, measured at 2460-2468, is:
+    --out, --drafting, --variants, --lost-reruns, --untimed-boundary-capture,
+    --step2-sequence, --engine-env, --require-trace-coverage
+There is no --engine, no --engine-sha, no --pin. ENGINE and ENGINE_SHA are module
+constants at 23-24. So the pin is not addressable from the command line at all.
+
+Blocker 3: the production pin directory ships a differently named checksum file, and a
+differently shaped one, so provenance would go false even after a repoint.
+The runner expects, measured:
+    650  PIN_SUMS = PIN_DIR / "SHA256SUMS"
+The production pin directory ships, measured by listing it:
+    PIN-SHAS.txt      (427 bytes on disk; the candidate pin directory instead has
+                       SHA256SUMS, which is why the runner works today at all)
+binary_provenance() reads PIN_SUMS at 750 and, on OSError, appends "pin SHA256SUMS
+unreadable" at 762. ok is then False, and the top-level guard at 2531-2533 refuses with
+"REFUSING --untimed-boundary-capture: the staged binaries do not match the pin".
+Renaming the file is not sufficient either: parse_pin_sums at 655-664 expects lines of
+"hash  path" and keys the dict by path, so the lookups at 753-754 would ask for
+"rpcw-hip/strata" and "rpcw-cuda/strata-expert-helper". PIN-SHAS.txt carries "name value"
+lines (engine_sha256 54af..., helper_sha256 bd0e...). The parser must be adapted, not just
+the filename.
+
+MINIMAL EDIT SET TO MAKE THE ARM DISPATCHABLE. Listed, not made. No file was edited.
+
+  a. Runner line 23: ENGINE must name run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata.
+     Needed because that constant is the only path the runner boots and hashes.
+  b. Runner line 24: ENGINE_SHA must become 54af717a24a0...8126.
+     Needed because four separate sites compare against it; leaving it gives a refusal at
+     prepare (1931) and, if that were bypassed, a per-leg failure (1363).
+  c. Runner line 650: PIN_SUMS must name PIN-SHAS.txt, or the pin directory must gain a
+     SHA256SUMS. Needed because a missing file makes provenance ok False and refuses at 2531.
+  d. Runner lines 651-661 and 753-758: parse_pin_sums and its two lookups must understand
+     PIN-SHAS.txt's "name value" shape and its engine_sha256/helper_sha256 keys.
+     Needed because d without c still leaves the dict lookups returning None and provenance
+     still refusing.
+  e. A decision on the determinism flag, and this one I can only flag, not settle by reading:
+     the runner appends its mandatory flag with no opt-out, measured at 967-970
+     (if WARM_FLAG in args: refuse; args += [WARM_FLAG]). WARM_FLAG is
+     "--warm-repeat-determinism". That literal does NOT occur in the elide-devbuf binary
+     (grep -c -a gives 0) while it occurs 15 times in the warm-repeat binary that is pinned
+     today. The runner's own comment at 932-935 says the server boots the config's exe and
+     an engine that does not know a flag "exits on unknown flags". So a repoint must either
+     find that flag in the elide engine, or drop it from the arm. Dropping it removes the
+     read-back gates the window's records depend on, which changes what the arm proves.
+     This is a static binary-string finding, not a boot. I did not boot anything.
+  f. Also measured, and relevant to (d): binary_provenance's source-worktree fields do not
+     affect ok. PIN-SHAS.txt declares no worktree path and the elide binary may or may not
+     embed one; either way ok stays governed by the checksum entries, per 722-781.
+
+One more expressibility fact that matters for the arm's design, measured: --engine-env is
+run-global, not per-leg. There is one module dict ENGINE_ENV at 207, filled once at
+2534-2537, and applied to every variant through env_evidence at 1967 and 1981. So the
+runner cannot give one leg the name and the other leg its absence inside a single run. A
+paired arm needs two runs, or the control leg needs the name removed from the shell (see
+section four), or the runner needs a per-leg override it does not have.
+
+================================================================================
+FOUR. THE CONTROL-INTEGRITY HAZARD
+================================================================================
+
+This is the most valuable finding in this record, and it is the reason a window spent on
+this arm in its current shape could produce a result that is wrong while looking clean.
+
+The runner builds the engine environment by passing the operator shell's environment
+through when no explicit override is supplied, measured:
+
+  run_warm_temp0_ladder.boundary_candidate.py:1311-1312
+    env = {**(without_engine_env(os.environ) if ENGINE_ENV else os.environ),
+           "STRATA_PROD_BIN": ..., ... }
+  and without_engine_env, measured at 305-306, strips only the keys named in ENGINE_ENV.
+
+So with ENGINE_ENV empty, the whole shell environment goes to the launcher. The launcher
+does have a strip pass, measured at launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh:93:
+    case "$name" in STRATA_DF_*|STRATA_DFLASH_*|STRATA_DUMP_*|STRATA_WINDOW_*|STRATA_PREFILL_HELPER) unset "$name" ;;
+  that pass (compgen -e at line 94) does NOT cover STRATA_REFILL_BLOCKING.
+The server then builds the engine's environment from its own inherited environment,
+measured at run/port0218-server/serve/server.py:4751 (child_env: env = dict(os.environ)),
+applying the config's env block on top. Nothing in that chain removes the refill name.
+
+Therefore: a STRATA_REFILL_BLOCKING left in the operator shell reaches the engine in the
+CONTROL leg. And because the read at generate.cpp:567 is presence-only, setting it to 0
+does not save the control either. The control leg would be a blocking leg wearing the
+control's name.
+
+Consequence, in plain words: a paired arm run in that shape could report a
+blocking-versus-unset contrast in which BOTH SIDES WERE BLOCKING. The difference measured
+would be zero or noise, the record would have no field that reveals it, and the natural
+reading of a null result is "the switch does not matter", which would be false. The
+records make this invisible on purpose: the per-leg environment receipt is a fixed key
+tuple, measured at 1343-1347, and STRATA_REFILL_BLOCKING is not in it; the gates at
+1363-1380 likewise never look at it. Nothing in the output would show the leak.
+
+Mitigation to specify, not implemented here:
+  the control leg must have the name explicitly ABSENT, and absence must be verified from
+  the booted process environment receipt (/proc/<pid>/environ as read at 1118-1129 and
+  1333-1337) and not assumed from how the operator thinks the shell is configured. Today
+  that receipt does not carry the key at all, so verifying absence requires extending the
+  key tuple or taking a separate receipt. That is a change, and it is the change that
+  makes the control trustworthy. Setting the name to 0 is explicitly not a mitigation.
+
+Two smaller notes from the same reading, both measured:
+  the strip pass being keyed to the launcher's list means any other presence-only switch
+  read by the engine has the same leak shape. STRATA_REFILL_BLOCKING is simply the one this
+  campaign wants.
+  because --engine-env is run-global (section three), asking for the treatment through
+  --engine-env does not remove a shell copy of the same name for the control leg; it only
+  removes it for the keys it sets, and sets them for every leg.
+
+================================================================================
+FIVE. NO ENVIRONMENT-FREE EQUIVALENT EXISTS
+================================================================================
+
+I looked for a drop-in and found none, all measured in the same worktree:
+
+  STRATA_REFILL_OVERLAP   src/program/generate.cpp:21203
+    read with atoi, so it IS value-parsed, and it does something different: it defers the
+    final refill's marks so the request's first decode window runs while copies are in
+    flight. It is the opposite direction from blocking, and 22402 makes the two mutually
+    exclusive. Not a drop-in.
+  STRATA_REFILL_STAGE_ALL  referenced at 11709 and 16934
+    a different mechanism: whether the copy is staged at all, for the memory-fault fix.
+    Not a drop-in, and its default is off for a different reason.
+  command-line flag: none. grep for "--refill" across src/ returns nothing, and the only
+    flag family near this work is DFLASH_ARGS (--dflash, --dflash-block, --suffix-draft)
+    which the runner strips per variant and which has nothing to do with fill modes.
+
+So this arm cannot avoid an environment setting. That is not a preference; it is the only
+surface the engine offers for this switch.
+
+================================================================================
+SIX. THE EVIDENCE LIMIT
+================================================================================
+
+The runner's per-leg gate proves ARRIVAL of the variable in the process environment, not
+that the engine read it or took the blocking branch. Measured sites: read_proc_environ at
+1118-1129 parses /proc/<pid>/environ; the identity tuple at 1343-1347 records a fixed set
+of names; the gates at 1363-1380 test that set. None of them can see inside the engine.
+
+By default nothing prints which refill mode was used. The read at 567 is a function-local
+static; there is no boot line for it, and I found no startup print of the mode anywhere in
+the two refill regions. A leg that took the blocking branch and a leg that took the queued
+branch are therefore identical in their logs, absent other evidence.
+
+What a positive witness would need, stated so it can be costed:
+  the nearest existing witness is the pointer-guard fill label, measured at 21227 and
+  24972 (refill_blocking() ? "blocking" : "queued_staged"), printed by
+  src/core/ptr_guard.cpp:225-240. But that path returns immediately unless
+  ptr_guard_enabled() (ptr_guard.cpp:184-187, which reads STRATA_PTR_GUARD) and unless the
+  pointer is inside the pool. So using it means adding a second environment variable to
+  both legs, and it only speaks for in-pool lease fills, not for the file-served ones.
+  a clean witness means a new boot line that prints the mode once, which is a code change
+  in the engine and therefore a new binary; that is a second code change and a second
+  variable in a timing arm, exactly what this campaign cannot add for free.
+
+Recorded as the honest state: this arm, as it stands, can show that a variable arrived and
+that the two legs differ in timing; it cannot show by itself that the engine took the
+blocking branch. Any report of this arm must say so.
+
+================================================================================
+SEVEN. THE SCHEDULING FACT, AND THE THREE ROUTES
+================================================================================
+
+With the pin as it stands, this arm cannot run on the engine that diverged. The runner
+boots 638131f9 by four assertions and cannot be told otherwise from the command line, and
+the pin directory's checksum file does not even satisfy the runner's provenance check for
+the engine we want. So the arm is NOT the cheap decisive measurement it was queued as. It
+is a code change plus a window, and the code change has open questions (section three, e).
+
+The three routes, plainly:
+
+  route 1, repoint the runner by code edit, then run it
+    Edits a-e in section three. Runs on 54af717a, the binary that actually diverged, and
+    keeps the runner's per-leg receipts, which is where the section-four mitigation has to
+    live anyway. Cost: one edit set, one window. Risk: the determinism-flag question (e) is
+    unresolved by reading and could cost the whole window if the elide engine rejects the
+    flag, or could cost the determinism gates if the flag is dropped.
+
+  route 2, the sanctioned production launcher with an explicit paired record
+    Uses the same 54af717a engine through launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh,
+    which does not need the warm-repeat flag. But it serves on the production port, so it
+    consumes the production lane for the window, the runner's freshness and provenance
+    machinery does not apply, and the paired record must be built by hand: two boots, two
+    shell environments, and two receipts read from /proc/<pid>/environ. The section-four
+    hazard is worse here, not better, because the shell is the operator's live shell.
+
+  route 3, build the diagnostic engine and test there
+    Cheapest to reach, and it answers a question the campaign did not ask: the diagnostic
+    never diverged, so a result on it does not speak for the tuple under study.
+
+Which route the recorded evidence best supports: route 1. It is the only route that both
+runs on the binary that diverged and carries the per-leg environment receipt that the
+control-integrity fix requires; route 2 has the right binary but loses the receipts unless
+they are rebuilt by hand around the production launcher, and route 3 has the wrong binary.
+That support is conditional on settling the determinism-flag question in (e) by reading or
+by a bounded trial, because until then route 1 is not known to be dispatchable either.
+
+Choosing between the three, and accepting the cost of the edit set, is the operator's call
+and not mine. Nothing in this record edits the runner, the launcher, the engine or any
+script. Nothing was built, booted, or sent to port 8009.
+
+================================================================================
+WHERE MY READING DIFFERS FROM THE BRIEF
+================================================================================
+
+  sha assertion sites for the engine pin: brief said at least three; I measured four
+    (939, 763-764, 1363-1364, 1931-1932). Old 3+, new 4.
+
+  engine call sites for the switch: brief said two call sites and a SYCL mirror; I measured
+    two regions holding three lent-refill loops (21212 in the prefill lambda; 24973 managed
+    and 25000 legacy after the prompt) plus the SYCL mirror. Old 2, new 2 regions, 3 loops.
+    The substance is unchanged; the count needed correcting so a future lane does not hunt
+    for a third site that does not exist, or miss the legacy one that does.
+
+  checksum file: brief said "a differently named checksum file"; measured, it is also a
+    differently shaped one (name-value, not hash-path), so a rename alone does not fix
+    provenance. Recorded under blocker 3, item d.
+
+  not in the brief, measured here: --warm-repeat-determinism is absent from the
+    elide-devbuf binary and present 15 times in the warm-repeat binary, and the runner adds
+    it unconditionally (967-970). This is a static binary-string finding, unconfirmed by a
+    boot, and it is the one thing that could make route 1 cost more than its edit list.
+
+  not in the brief, measured here: --engine-env is run-global, so the runner cannot express
+    a per-leg presence/absence contrast in one run (207, 1967, 2534-2537). This raises the
+    cost of the arm by one run.
+
+Sources, all read in this session, none quoted from memory:
+  run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py
+    (working copy, sha 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a)
+  run/pp-opt-isolated-20261212/phase0_window.py (loaded by the runner; read for context only)
+  run/port0218-server/serve/server.py (child_env)
+  launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh (BIN default, strip pass)
+  /mnt/srcds/Strata-wt-pp-elide/src/program/generate.cpp (HEAD cdb188687a)
+  /mnt/srcds/Strata-wt-pp-elide/sycl/src/program/generate.cpp
+  /mnt/srcds/Strata-wt-pp-elide/src/core/ptr_guard.cpp
+  run/candidate-pin-20261210-elide-devbuf/PIN-SHAS.txt and rpcw-hip/strata
+  run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/ (SHA256SUMS,
+    rpcw-hip/strata)
+
+================================================================================
+DATED NOTE, 2026-12-16: THE 15 COUNT WAS RE-MEASURED AND STANDS
+================================================================================
+
+Added by the fixer lane, reading pinned binaries only. No boot, no port, no build.
+
+The two statements above that the flag occurs 15 times in the warm-repeat binary were
+re-measured and they reproduce. Counting the exact command-line literal, leading dashes
+included, with grep -o -a over the pinned engine:
+
+  --warm-repeat-determinism in 638131f9 (candidate-pin-warm-repeat-0e8782e2/rpcw-hip/
+  strata, 50,656,128 bytes): 15 occurrences
+  the same literal in 54af717a (candidate-pin-20261210-elide-devbuf): 0 occurrences
+  the same literal in d995df88 (Strata-wt-stack-s123-r2/build-stack-s123-r2/strata,
+  50,649,640 bytes): 0 occurrences
+
+So the zero on production is right, the fifteen on the diagnostic binary is right, and the
+next experimental engine also carries the flag zero times.
+
+One trap this measurement closes, because a later lane asked to "raise 15 to 56" would be
+wrong to do it: the undashed token warm-repeat-determinism occurs 56 times in 638131f9, but
+41 of those are the embedded build path /mnt/srcds/Strata-wt-warm-repeat-determinism and
+its ggml source paths, not flag occurrences. 56 is a substring artifact of a directory name,
+not a flag count. The flag literal count stays 15.
+
+Note on where a 15 can also come from: run_warm_temp0_ladder.draft_on.py holds the undashed
+token 15 times and the dashed literal 11 times, so 15 is not unique to a binary. Quote which
+file a count came from.
+
+What remains unmeasured, unchanged by this note: whether 54af717a or d995df88 rejects,
+ignores or aborts on the unknown flag. No lane may assume any of the three.

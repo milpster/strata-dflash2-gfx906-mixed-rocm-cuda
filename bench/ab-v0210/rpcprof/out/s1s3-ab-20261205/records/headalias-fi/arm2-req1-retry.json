@@ -1,0 +1,10 @@
+{
+  "label": "arm2-req1-retry",
+  "http_code": 400,
+  "wall_s": 52.048,
+  "body_head": "{\"error\": {\"type\": \"invalid_request_error\", \"message\": \"refilling a lent slot failed: No buffer space available\"}}",
+  "fatal_lines": "",
+  "elog_start": 1449,
+  "elog_end": 2164,
+  "ts": 1796557655
+}

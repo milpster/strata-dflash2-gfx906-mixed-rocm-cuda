@@ -1,0 +1,1 @@
+Leg record json was OVERWRITTEN by the run_leg --leg bug before its fix (17f3b8e3be); sha recovered from texts/nohelper-pp80k-g3auto3/S0-E-nohelper-pp80k-req0.meta.json. This dir is intentionally empty of the root copy. See journal 18:0x D1.

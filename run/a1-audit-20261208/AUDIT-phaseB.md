@@ -1,0 +1,48 @@
+PHASE-B EVIDENCE AUDIT (oracle, read-only) 2026-12-08 16:3x
+window: fired 15:59:54, RUN_A1=0, WINDOW EXIT 0 (exit.code=0), one prod-down, 6m24s
+grades: V1 CONFIRMED (deployment caveat) | V2 CONFIRMED | V3 CORRECTED (label wrong) | V4 (i) CORRECTED, (ii) CONFIRMED | V5 adjudicated below
+
+V1 CTEST CLOSURE
+- gate: log:92 "ctest md5 gate OK (08baaff0618ba5fd605efe75ba689c65)"; script:155 CUDA_BIN_MD5, script:549 md5sum check; on-disk binary md5 = 08baaff... (same).
+- results: ctest/*.out each "1/1 Test #NN ... Passed"; #21 0.68s, #22 1.76s, #23 1.89s; ctest/rc.tsv 0/0/0; log:118-124 "no FAIL/assert line" per variant.
+- full run not a skip: CTestTestfile.cmake:47-52 sets SKIP_RETURN_CODE 77; the only skip in the source is conversation_snapshot_test.cpp:462 return 77 when no CUDA device; runner rc=0 (not 77) -> the device body ran. ctest "Passed" (not "***Skipped") agrees.
+- 47 never-run checks: prior window failed at the check at source :404 ("an incremental stage capture reuses pages and equals a full one", analyzer table); 47 check() calls follow :404 (145 total). check() exits 1 on any false (test:39-41), no other early return -> rc 0 == all 145 (incl. the 47) executed and passed. CAVEAT: the 145 count is NOT in the artifact (ctest hides passing stdout); rc 0 + harness semantics is the proof.
+- binary is post-fix: fix 94a15195ea (12-08 14:27:51) adds sizeof(DFlashSnapshotMeta) to conversation_snapshot_bytes (conversation_state.cpp:528, +4-1); source mtime 14:27:24, object 14:27:35, link 14:28:05, worktree HEAD = 94a15195ea. So the ctest binary contains the fix.
+- CLOSED? fix -> falsifier -> device-green: YES (falsifier bdc6e92088: pre-fix fail at conversation_validation_test.cpp:120, post-fix 972 green). DEPLOYMENT: NO - the promoted engine pin run/candidate-pin-20261209-anchorfix-k1/rpcw-hip/strata is sha 76fdc2f4, built 12-07 20:34 (PIN-SHAS.txt "filled 2026-12-07 19:34:30Z"), i.e. BEFORE the 12-08 14:27 fix; a rebuild would change the sha, and the sha has been 76fdc2f4 since 12-07. The serving engine therefore does NOT carry the 40B term. The device proof is CUDA (build-cuda-check on the 3080); the fix is arch-independent arithmetic, so it is valid evidence for the code, not for the running HIP binary.
+
+V2 A2 LEG NUMBERS (all match disk)
+- elog:141 cold 83 windows T3.55 3.10 tok/win 77.05 = 0.10 + 59.62 (20.92 + 8.82 + 0.04) + 1.22 + 16.11 + 0.00 + 0.00
+- elog:152 warm 70 windows T3.49 2.83 tok/win 71.78, GPU-reach 21.01
+- elog:149 529.4 tok/s, 257 gen in 6395 ms (40.2), 174 of 212; elog:158 continuation 80341=80322+19, 198 gen, 128 of 174
+- record sha256 1f2fa2674c760b00544380e9f0ab70ff8e0835041e3ec32de97e3e9ab1a375aa == A1 record, byte-identical 64 hex; prompt_sha e0f53e97..., 442851 bytes == A1/hunt
+- carrier: log:54 prod cfg has no VERIFY; log:55 "VERIFY in config env: True"; log:56 value 1; log:64 /proc/3870058 environ count 1; engine printed both stage lines -> end-to-end proof. proc_environ_count is committed (c6157da55a/b938abcba7), fixed form tr '\0' '\n' then grep -c.
+- first request: log:63 LEG_MODE=first, warm gate skipped; elog has only 80066/0-reused then the server's own continuation; record requests=1. class line log:84 "requests 1 (0 foreign)" -> the foreign-gate fix works.
+- minor: stage lines say "over 84 windows" (cold) and "over 74 windows" (warm) while the decode lines say 83 and 70; the profile's window counter differs (see V3).
+
+V3 REMAINDER SEMANTICS (load-bearing) - CORRECTED
+- The per-stage list sums to the printed stage total BY CONSTRUCTION: profile_report() accumulates total over every printed component (verify.cpp:2747-2749) and prints it as "| total". My independent sums agree (stage0 32.27 vs 32.28; stage1 26.46 vs 26.41; 2-dp rounding).
+- verify is fully accounted: cold 32.28 + 26.41 + 0.04 = 58.73 vs verify 59.62 -> +0.89 (1.5%); warm 33.76 + 23.73 + 0.06 = 57.55 vs 56.82 -> -0.73 (1.3%). Reconciliation band = the different window counters/domains.
+- The analyzer's "remainder" is EXACTLY the compute block: cold compute = (32.28-4.41-7.18) + (26.41-5.24-5.07) = 20.69 + 16.10 = 36.79; 36.79 + 0.89 = 37.68 (printed). Warm: 20.79 + 16.06 = 36.85; 36.85 - 0.73 = 36.12 (printed). Identity holds to the hundredth in both passes.
+- Waits total 9.65 (4.41 stage0 + 5.24 stage1) = 16.2% of verify; xfer 12.25; compute 36.8. Stage-1 wait 5.24 = 8.8% of verify, 14% of the 37.68 bracket -> the stage-1-WAIT theory is DEAD. It is also not unattributed.
+- Where GPU-reach sits: "GPU-reach wait" = (d1.wait - ds0.wait)/w, d1=dec_snap()=ver.ms_wait (generate.cpp:23074, 21572-21576); ms_wait accrues at verify.cpp:3618 over a..b around the host spin "while (*seq < want)" (a at :3526) -> it is the HOST-side doorbell spin, per window. The profile's waitA/waitB/waitCPU are GPU-side stamps (a different clock domain). They are not summands of each other: GPU-reach 20.92 is the size of stage 0's COMPUTE block (20.69), not of its waits (4.41). Suggestive only (0.23 apart); unconfirmed static.
+- Verdict label: "UNATTRIBUTED-REMAINS" is WRONG. Correct reading: PROFILE-COVERS-VERIFY; remainder = per-layer GPU compute (36.8) + a 0.9 window/domain reconciliation. Nothing is missing.
+- The 29.32 -> 35.5 "era remainder" delta: in profile terms old remainder ~= stage1 total + stage0 waits/xfer - host (A2: 26.41 + 11.59 - 8.82 = 29.18 vs 29.84 measured). So the +6.2 sits in stage-1 total or stage-0 waits/xfer, NOT in a hidden wait. Most plausible now: stage-1 GPU compute / CPU-expert service under different box state. Named candidates the record can support: waitCPU is strongly state-sensitive (stage1 waitCPU 4.46 cold vs 1.89 warm within one boot); PLE NVMe reads overlap decode (verify.cpp:~3600) and the page cache differed 2519 vs 9812 vs 17902 MiB across eras. Cannot support: GPU clock/thermal (no telemetry), any slow-era component split (no slow-era profile).
+- Dec-5 binary: EXISTS at run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata = 6e2b48f4 (sha verified). So a Dec-5-build profile is not impossible on disk, but it is uninformative: it would run today's state; the same engine 76fdc2f4 already produced both slow (hunt) and fast (A1); and the Dec-5 vs hunt eras are cross-build (6e2b48f4 vs 76fdc2f4), so the total is not a same-build baseline. The same-build comparison is hunt 35.5 vs A1 29.07.
+
+V4 SHA REPRO - (i) CORRECTED, (ii) CONFIRMED
+- (ii) CONFIRMED: A1 and A2 records differ in NOTHING but STRATA_VERIFY_PROFILE (my env diff of the two bootcfg files); the 64-hex output is identical; A2 is +3.3% slower (77.05 vs 74.60) -> the profiler's fusion-off observer effect is strictly timing, output-neutral for this prompt/leg. "Class is not a fusion artifact" also holds the other way: A1 vs hunt differ in output with fusions ON in both, so fusions are irrelevant to the class.
+- (i) the sha identity is real (n=2, two boots). But "boot-boundary state sets class" is NOT what this shows, and the era boundary is confounded: the hunt/Dec-5 legs ran a DIFFERENT ENV than A1/A2 (bootcfg diff): STRATA_GEN_ANCHOR 0 vs 1 (+MIN 16384), STRATA_RPC_PROFILE 1 vs absent, STRATA_DBG_PROMPT_HELPER 1 vs absent, STRATA_SPEC_TRACE '' vs absent. A1/A2 are the same env, so they cannot discriminate env from boot. And this is a temp-0 OUTPUT change with the same binary (76fdc2f4), same pack, same prompt (e0f53e97..., 442851 B): the final answer differs in length too (hunt pass2 188 gen/120 of 172/read 18; A1 198 gen/128 of 174/read 19), so pass-1 text differed, not just a hash. By the operator's own rule (temp-0 sha irreproducibility = bug) this is a reproducibility fault of unknown cause, not a "class".
+- Why not GEN_ANCHOR: it fires AFTER pass 1 (A1 elog:144-145 anchor at 80322, 185.5 ms, 40 MiB sidecar) and cannot change pass-1 tokens; PREFILL_HELPER_PIPE defaults to false (prefill.cpp:3526) so hunt's explicit 0 == A1's absent. RPC_PROFILE only adds prefill-path timing+fprintf per claim (prefill.cpp:5573, 6654), which fits the hunt's slower prefill (503/523 vs 536 tok/s) but not obviously the decode delta. Leading candidate is timing-sensitive numeric reduction (atomics) under the diagnostic env; unconfirmed static.
+
+V5 ADJUDICATION (operator ~11% question)
+PROVEN (on disk):
+- ctest 3/3 rc 0 on the post-fix binary (md5 08baaff) with the device body run, prior failure point cleared -> fix 94a15195ea validated (CUDA).
+- A2 leg reproduces the class (1f2fa267 n=2) and the profiler is output-neutral; A2's rates are observer-inflated +3.3%.
+- verify is fully covered by the stage profile (+-0.9); remainder = compute; stage-1 wait is 8.8% of verify and is not the 11% carrier.
+- A1 74.60 is a clean, first-request, prod-env measurement.
+OPEN:
+- speed recovery is n=1 clean (A1); the same-env fast observation is A2 at +3.3% observer cost; no same-env slow control (hunt env differed). The "page-cache lever dead" is not decisive: the hunt-B eviction was 858 MiB vs a 7.3 GiB era difference.
+- class cause: confounded by reboot + diagnostic env; the record cannot pick.
+- deployment: the promoted engine 76fdc2f4 predates the fix.
+
+RECOMMENDATION (decisive): FIRE the n=2 clean boot (RUN_A1=1, no profiler), ~4-5 min prod-down. It is the only measurement that turns 74.60 into a reproducible rate; A2 cannot substitute (observer-inflated). Expected 74.5-75.5; >77 would withdraw the "recovered" claim. IF the operator wants attribution rather than reproduction, spend the same prod-down on a hunt-env replay (RPC_PROFILE=1, DBG=1, GEN_ANCHOR=0, SPEC_TRACE='') on the current boot: ad834eb0 returning would prove the class is env/timing-determined, not boot-state. Best value: both legs in one prod-down (~10 min, 2 boots).

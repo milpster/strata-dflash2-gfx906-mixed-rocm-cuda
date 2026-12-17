@@ -1,0 +1,62 @@
+{
+ "arm": "ATOMICS-PIN-ON-TG",
+ "leg": "tg64k",
+ "kind": "tg",
+ "ctx": 354000,
+ "max_tokens": 512,
+ "ts": 1796438839.2,
+ "walls": [
+  270.798,
+  271.561
+ ],
+ "wall_s": 542.361,
+ "content_from": "content",
+ "prompt_bytes": 354000,
+ "prompt_sha256": "705c8e4a25bc4023516d300480bd6fb94a950ffcb57558e1d2aa464b2409d8d3",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 270.798,
+   "content_from": "content",
+   "response_sha256": "ac79a46554577613daf3ac7adb192469294ca2759017b9e5ba85650d37167137",
+   "elog_start": 38533,
+   "elog_end": 57329,
+   "hlog_start": 1310,
+   "hlog_end": 1310
+  },
+  {
+   "index": 1,
+   "wall_s": 271.561,
+   "content_from": "content",
+   "response_sha256": "2fde2a6825cd51f6a65e55ce77f8670634cab46bbcc26c2ef2f882ce3e32fb68",
+   "elog_start": 57329,
+   "elog_end": 76136,
+   "hlog_start": 1310,
+   "hlog_end": 1310
+  }
+ ],
+ "sha256": "2fde2a6825cd51f6a65e55ce77f8670634cab46bbcc26c2ef2f882ce3e32fb68",
+ "elog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/ab9-atomics-pin-tg-20261205/logs/ATOMICS-PIN-ON-TG-engine.log",
+ "elog_start": 38533,
+ "elog_end": 76136,
+ "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261205-033238-4035788-helper.log",
+ "hlog_start": 1310,
+ "hlog_end": 1310,
+ "mem": {
+  "engine_pid": 4037563,
+  "cached_start_mib": 10607,
+  "cached_end_mib": 10697,
+  "max_rss_mib": 36500,
+  "min_avail_mib": 10143,
+  "max_swap_used_mib": 743,
+  "max_vram_mib": {
+   "card3": 15630,
+   "card4": 403,
+   "card2": 16076,
+   "nvidia0": 7143
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261204-atomics1/rpcw-hip/strata",
+ "engine_sha256": "7908b99240bb14118c189354008afd84e5ed357a287bc01771663e5f28fb072c",
+ "engine_identity_reason": null
+}

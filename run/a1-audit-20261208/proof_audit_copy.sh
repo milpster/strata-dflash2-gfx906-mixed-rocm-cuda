@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# proof_round_readiness_r1r3_20261208.sh
+# CPU-only proof for the 2026-12-08 corrected ruling on
+# bench/fault-va/out/run_lent_ab_driver_20261208.sh.
+# Never runs the driver window: DRY_RUN plus the sourced functions only.
+# No GPU, no boot, no :8009, no signal. Fixtures live under out/ (gitignored).
+set -uo pipefail
+ROOT=/mnt/srcds/Strata
+cd "$ROOT" || exit 1
+DRIVER=bench/fault-va/out/run_lent_ab_driver_20261208.sh
+FIX="$ROOT/run/a1-audit-20261208/fixtures"
+PY="$ROOT/.venv/bin/python"
+mkdir -p "$FIX"
+FAILED=()
+pass(){ echo "PASS $*"; }
+failp(){ echo "FAIL $*"; FAILED+=("$*"); }
+ck(){ local n=$1 c=$2 d=${3:-}; if [ "$c" = 1 ]; then pass "$n${d:+ :: $d}"; else failp "$n${d:+ :: $d}"; fi; }
+
+cat > "$FIX/meminfo_clean" <<EOF
+MemTotal:       65800000 kB
+MemAvailable:   20000000 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+EOF
+cat > "$FIX/meminfo_low" <<EOF
+MemTotal:       65800000 kB
+MemAvailable:   11264000 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+EOF
+cat > "$FIX/meminfo_swapon" <<EOF
+MemTotal:       65800000 kB
+MemAvailable:   20000000 kB
+SwapTotal:       1048576 kB
+SwapFree:         524288 kB
+EOF
+"$PY" - "$FIX" <<'PY'
+import json, os, sys
+fix = sys.argv[1]
+def w(name, min_avail, max_swap=0, wall=170.0, arm="speed-lent2", sw_delta=None):
+    d = {"arm": arm, "leg": arm + "-pp80k", "kind": "prefill",
+         "requests": [{"index": 0}], "wall_s": wall,
+         "mem": {"min_avail_mib": min_avail, "max_swap_used_mib": max_swap}}
+    if sw_delta is not None:
+        d["leg_swap"] = {"at_start_mib": 0, "at_end_mib": sw_delta,
+                         "delta_mib": sw_delta, "pswpin_delta": 0, "pswpout_delta": 0}
+    json.dump(d, open(os.path.join(fix, name), "w"), indent=1)
+w("rec_11000.json", 11000, max_swap=2012)
+w("rec_12900.json", 12900)
+w("rec_swap.json", 14000, max_swap=2460)
+w("rec_valid.json", 14000)
+w("rec_v1.json", 14000, wall=170.0, arm="speed-lent2", sw_delta=0)
+w("rec_v2.json", 14000, wall=165.0, arm="speed-lent1", sw_delta=512)
+w("rec_v3.json", 14000, wall=172.0, arm="speed-lent2", sw_delta=0)
+w("rec_v4.json", 14000, wall=168.0, arm="speed-lent1", sw_delta=0)
+PY
+# remove any marker a previous run could have left
+find "$FIX" -maxdepth 1 -name '*.INVALID' -delete 2>/dev/null || true
+
+if bash -n "$DRIVER" && bash -n "$0"; then pass "bash -n driver + harness"; else failp "bash -n"; fi
+
+# 1. a leg at 11,000 banks with no marker, no flag, rc 0, and a neutral print
+out=$( ( export LENT_AB_MEMINFO="$FIX/meminfo_clean"; . "$DRIVER"; leg_mem_record speed-lent2 "$FIX/rec_11000.json" 0 0 0 "$FIX/note_11000.log" ) 2>&1 ); rc=$?
+bad=$(echo "$out" | grep -Ec 'SUSPECT|DEGRADED|CONTAMINATED|FLAG|BAD' || true)
+haskey=$("$PY" -c "import json;d=json.load(open('$FIX/rec_11000.json'));print('flagged' in (d.get('contamination') or {}) or 'flagged' in d)" 2>/dev/null)
+ck "11,000 leg: no marker, no flag, rc0, neutral print" "$([ "$rc" -eq 0 ] && [ ! -e "$FIX/rec_11000.json.INVALID" ] && [ "$bad" = 0 ] && [ "$haskey" = "False" ] && echo "$out" | grep -q 'mem: min_avail 11000 MiB | max_swap 2012 MiB (recorded, no verdict)' && echo 1 || echo 0)" "rc=$rc badwords=$bad flaggedkey=$haskey :: $(echo "$out" | head -1)"
+
+# 2. a leg at 12,900 still banks clean, rc 0
+out=$( ( export LENT_AB_MEMINFO="$FIX/meminfo_clean"; . "$DRIVER"; leg_mem_record speed-lent2 "$FIX/rec_12900.json" 0 0 0 "$FIX/note_12900.log" ) 2>&1 ); rc=$?
+ck "12,900 leg: banks clean, no marker, rc0" "$([ "$rc" -eq 0 ] && [ ! -e "$FIX/rec_12900.json.INVALID" ] && echo "$out" | grep -q '(recorded, no verdict)' && echo 1 || echo 0)" "rc=$rc"
+
+# 3. a positive swap delta is recorded and printed, nothing fires
+out=$( ( export LENT_AB_MEMINFO="$FIX/meminfo_swapon"; . "$DRIVER"; leg_mem_record speed-lent2 "$FIX/rec_swap.json" 0 0 0 "$FIX/note_swap.log" ) 2>&1 ); rc=$?
+read -r sd mx < <("$PY" -c "import json;d=json.load(open('$FIX/rec_swap.json'));print(d.get('leg_swap',{}).get('delta_mib'), d.get('mem',{}).get('max_swap_used_mib'))" 2>/dev/null)
+ck "swap delta 512 recorded + printed, occupancy max untouched, no marker, rc0" "$([ "$rc" -eq 0 ] && [ "$sd" = 512 ] && [ "$mx" = 2460 ] && [ ! -e "$FIX/rec_swap.json.INVALID" ] && echo "$out" | grep -q 'swap: start 0 end 512 delta 512 MiB' && echo 1 || echo 0)" "delta=$sd max=$mx"
+
+# 4. DRY_RUN under 13,312 exits non-zero with NOT READY
+out=$(LENT_AB_MEMINFO="$FIX/meminfo_low" DRY_RUN=1 bash "$DRIVER" 2>&1); rc=$?
+ck "DRY_RUN fixture under 13,312 -> non-zero + NOT READY" "$([ "$rc" -ne 0 ] && echo "$out" | grep -q 'NOT READY' && echo 1 || echo 0)" "rc=$rc :: $(echo "$out" | grep -E 'ABORT|NOT READY' | tr '\n' ' ')"
+
+# 5. real DRY_RUN today exits zero with READY (today's box passes the start gate)
+out=$(DRY_RUN=1 bash "$DRIVER" 2>&1); rc=$?
+ck "real DRY_RUN today -> zero + READY" "$([ "$rc" -eq 0 ] && echo "$out" | grep -q 'would admit the round - READY' && echo 1 || echo 0)" "rc=$rc :: $(echo "$out" | grep -E 'box state:|READY' | tr '\n' ' ')"
+
+# 6. verdict prints both pair deltas, the agreement line, and neutral memory numbers
+out=$( ( . "$DRIVER"; round_verdict "$FIX/rec_v1.json" "$FIX/rec_v2.json" "$FIX/rec_v3.json" "$FIX/rec_v4.json" "$FIX/note_verdict.log" ) 2>&1 ); rc=$?
+ck "verdict: pair A, pair B, agreement, neutral mem line" "$( echo "$out" | grep -q 'pair A (leg1 k2 vs leg2 k1)' && echo "$out" | grep -q 'pair B (leg3 k2 vs leg4 k1)' && echo "$out" | grep -q 'pair agreement: AGREE' && echo "$out" | grep -q '(recorded, no verdict)' && echo "$out" | grep -q 'swap_delta 512 MiB' && echo 1 || echo 0)" "$(echo "$out" | tr '\n' '|')"
+
+# 7. grep proof: the deleted names are gone and no memory value can write a marker
+t_flag="MEMAVAIL_""FLAG_MIB"
+t_sw="LEG_ENFORCE_""INVALID"
+inv="."">INVALID"
+hits=$(grep -n "$t_flag\|$t_sw" "$DRIVER" "$0" 2>/dev/null | wc -l)
+winv=$(grep -n "$inv\|write_""invalid" "$DRIVER" 2>/dev/null | wc -l)
+ck "grep: deleted names absent from driver+harness; no .INVALID write path" "$([ "$hits" -eq 0 ] && [ "$winv" -eq 0 ] && echo 1 || echo 0)" "name_hits=$hits invalid_write_hits=$winv"
+
+echo
+if [ "${#FAILED[@]}" -ne 0 ]; then echo "PROOF FAILED:"; printf '  - %s\n' "${FAILED[@]}"; echo "PROOF_RC=1"; exit 1; fi
+echo "PROOF OK: every round-readiness case holds"; echo "PROOF_RC=0"; exit 0

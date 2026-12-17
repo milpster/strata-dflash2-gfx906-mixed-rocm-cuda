@@ -1,0 +1,248 @@
+WHAT EACH DIVERGING ARM VERDICT ACTUALLY WAS
+Window pp-opt-warm-temp0-20261214, window3, engine sha 638131f9.
+Written 2026-12-16. Plain record. This file is new; it did not exist before this write.
+
+WHY THIS FILE EXISTS
+
+The campaign has said "three diverging arms" for days. A lane has now read each arm's own
+verdict files instead of only its token ids, and the picture is not what that phrase implies.
+One arm has a stored divergence verdict. Two do not. One of the two was actively invalidated
+by a gate that counted the wrong line type while its data was present throughout. That is the
+headline.
+
+Labelling used below:
+  read-from-record  = an artefact under run/pp-opt-warm-temp0-20261214/window3/
+  read-from-script  = a runner .py file, or its git history
+  read-from-config  = a window-config.json under an arm directory
+Every claim carries its file and line.
+
+1. THE THREE ARMS, AND THE FOURTH DIRECTORY THAT IS NOT AN ARM
+
+All three arms sit under window3/ and all three ran the same engine binary.
+Engine sha256 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+  read-from-record: draft_on_2/ladder_verdict.json:4 (engine_sha)
+  read-from-record: each arm's records/boot_identity.json, field engine.sha256, same value
+  read-from-record: draft_on_2/ladder_verdict.json:44-62 (one_engine_process_all_legs.pass true,
+                    all three legs same pid and stat_start_ticks)
+
+  arm                          leg counts (warmup, repeat1, repeat2)   one engine pid
+  step2_sequence_20261215_2/helper_mt_min_cpu0_retry        794 1055 849   pid 684105
+  boundary_capture_staged_engine_draft_on_2/..._retry      1653 1040 1096   pid 2369104
+  draft_on_2/helper_mt_min_cpu0_retry                      1503  894  940   pid 2671794
+
+  read-from-record: the token-id files, records/leg_<leg>.token-ids.txt, comma-separated
+                    integers, counted by the writer of this file on 2026-12-16.
+  read-from-record: per-arm leg_*.json proc_before.pid / stat_start_ticks, one distinct
+                    (pid, ticks) pair per arm across all three legs.
+
+DO NOT COUNT FOUR. draft_on_2/helper_mt_min_cpu0  (no _retry suffix) is a different directory
+from the draft arm. It holds:
+  records/  empty, zero entries
+  tokens.txt  0 bytes
+  read-from-record: a directory listing of
+    draft_on_2/helper_mt_min_cpu0 {records/ (empty), tokens.txt 0 bytes, window-config.json 7686 B}
+It has no leg records at all. It is the failed first attempt, not an arm. The real draft arm is
+draft_on_2/helper_mt_min_cpu0_retry, and its ladder_verdict.json record shows why the first
+directory is empty:
+  read-from-record: draft_on_2/ladder_verdict.json:15-19  attempt 0, status boot_failed,
+                    error "something already serves :8009 before the window boot"
+  read-from-record: boundary_capture_staged_engine_draft_on_2/ladder_verdict.json:12-24
+                    the same boot_failed on attempt 0 for the boundary window
+
+2. WHAT THE VERDICT FILES ACTUALLY CONTAIN
+
+2.1  The step2 arm has NO stored verdict.
+
+  read-from-record: step2_sequence_20261215_2/ladder_status.json is a 12-line, 166-byte stub:
+      line 6  "status": "lost"
+      line 7  "dir": null
+      line 8  "class": "unknown"
+      line 11 "status": "stopped_unknown"
+  read-from-record: step2_sequence_20261215_2/ladder_verdict.json does not exist at all.
+  read-from-record: step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records/failure.json
+      line 2  "attempt": 1
+      line 3  "fail_class": "invalid_evidence"
+      line 4  "signature": "invalid_evidence"
+      lines 6-7  retry_of: attempt 0, fail_class "transient_engine_crash"
+  read-from-record: records/step2_analysis/ does not exist in that arm. The only step2_analysis
+      directory anywhere in the window is step2-analyzer-check/attempt_copy/records/step2_analysis,
+      a different, unrelated directory.
+
+  So the step2 divergence is a POST-HOC re-reading of its token-id files by a human, applying the
+  same byte-identity test the runner would have applied. It is not a machine verdict. Same for
+  the absence of a verdict file: nothing was ever written for this arm.
+
+2.2  The boundary arm has NO stored verdict either.
+
+  read-from-record: boundary_capture_staged_engine_draft_on_2/ladder_verdict.json
+      line 26  attempt 1
+      line 71  "state_hash_gdn_all_legs": false   (inside capture_evidence_gates)
+      line 79  "status": "invalid_evidence"
+      lines 80-82  "invalid_evidence": [ "capture:state_hash_gdn_all_legs" ]
+      line 93  arm "status": "lost"
+  read-from-record: the string "verdict" appears nowhere in this file, either as a key on
+      attempt 1 or anywhere else. There is no verdict key at all.
+  read-from-record: this ladder_verdict.json is byte-identical to the window's
+      ladder_status.json (both 4200 bytes, cmp equal). The "verdict" file is the status file.
+
+  Exact invalid_evidence string, character for character:
+      capture:state_hash_gdn_all_legs
+
+2.3  The draft_on_2 arm is the ONLY one with a stored verdict.
+
+  read-from-record: draft_on_2/ladder_verdict.json, attempt 1, verdict key at lines 23-179.
+      line 24  warm_gate_repeat1_vs_repeat2
+      line 25  "pass": false
+      line 26-29  "counts": [ 894, 940 ]
+      line 30  "byte_identical": false
+      line 38-42  "first_difference": { "first_diff_index": 1, "a_token": 3766, "b_token": 1414 }
+      line 216  attempt "status": "mismatch"
+      line 219  arm "status": "completed_mismatch"
+
+  Verified independently of the JSON, from the token-id files themselves:
+  leg_warm_repeat_1 has 894 ids, leg_warm_repeat_2 has 940 ids, they diverge first at index 1
+  with 3766 against 1414. The stored counts and the stored first_difference agree with the raw
+  files.
+  read-from-record: 894 and 940 come from records/leg_warm_repeat_1.token-ids.txt and
+      records/leg_warm_repeat_2.token-ids.txt.
+
+3. HEADLINE: THE BOUNDARY GATE INVALIDATED AN ARM WHOSE DATA WAS PRESENT
+
+The gate is named state_hash_gdn_all_legs. As written today it is "all values greater than zero
+over a per-leg count". The question is which lines go into that count.
+
+  read-from-record: boundary arm, helper_mt_min_cpu0_retry/records/evidence.json
+      line 79  "state_hash_gdn_all_legs": false
+      lines 89-93  "state_hash_gdn_lines_per_leg": { "warmup": 0, "warm_repeat_1": 0, "warm_repeat_2": 0 }
+      line 94  "state_hash_gdn_lines_total": 0
+      line 97  "capture:state_hash_gdn_all_legs"   (the bad[] entry)
+    The counted quantity is the SERVE-SIDE STATE_HASH_GDN line only, and it is zero in all three
+    legs. Hence the gate is false, and the arm is invalidated.
+
+  read-from-record: step2 arm, helper_mt_min_cpu0_retry/records/evidence.json
+      line 79  "state_hash_gdn_all_legs": true
+      lines 89-93  "state_hash_gdn_serve_lines_per_leg": { 0, 0, 0 }
+      lines 95-99  "gdn_prefill_lines_per_leg": { "warmup": 40, "warm_repeat_1": 40, "warm_repeat_2": 40 }
+      lines 101-105 "gdn_hash_state_hash_gdn_lines_per_leg": { 40, 40, 40 }
+    The counted quantity includes the PREFILL GDN_HASH lines, they read 40 40 40, and the gate
+    is true.
+
+The important part: the prefill lines were present in the boundary arm too, throughout.
+
+  read-from-record: the boundary arm's own engine logs, records/leg_<leg>.engine-log.txt,
+      grepped on 2026-12-16:
+          warmup         prefill GDN_HASH 40   serve STATE_HASH_GDN 0
+          warm_repeat_1  prefill GDN_HASH 40   serve STATE_HASH_GDN 0
+          warm_repeat_2  prefill GDN_HASH 40   serve STATE_HASH_GDN 0
+  read-from-record: the step2 arm's engine logs show the identical shape, 40 prefill and 0 serve
+      per leg.
+
+So the two arms were gated by different code versions of the same gate function. The boundary
+version counted one line family (serve-side, zero by nature here). The step2 version counted
+both and summed them. The presence-only gate excluded a valid arm on the strength of counting
+the wrong line type.
+
+State it plainly: the gate did not merely fail to prove agreement. It ACTIVELY INVALIDATED AN ARM
+WHOSE DATA WAS PRESENT THROUGHOUT. That is stronger and worse than a vacuous gate, and it is the
+headline of this record.
+
+One honesty limit on the comparison the caller asked for. The current runner does count both
+families and sum them:
+  read-from-script: run_warm_temp0_ladder.boundary_candidate.py
+      line 1651  gdn_serve[name]   = sum(1 for ln in lines if "STATE_HASH_GDN" in ln)
+      line 1652  gdn_prefill[name] = sum(1 for ln in lines if ln.startswith("strata prefill: GDN_HASH "))
+      line 1657  gdn_alt = {name: gdn_serve[name] + gdn_prefill[name] for name in LEG_NAMES}
+      line 1660  gates["state_hash_gdn_all_legs"] = all(v > 0 for v in gdn_alt.values())
+      line 1661  gates["gdn_prefill_all_legs"]    = all(v > 0 for v in gdn_prefill.values())
+      (function capture_evidence_gates, def at line 1612)
+  But no earlier runner file that counts only one family survives on disk or in any git ref.
+  Every preserved runner counts both, including the pristine snapshot
+  retry_spec_pre_snapshots/run_warm_temp0_ladder.boundary_candidate.py:818-827. The bare key
+  "state_hash_gdn_lines_per_leg" exists in no .py file under /mnt/srcds, and
+  git log --all -S on it returns only 6778bc0a89, which is the two-family version. So the
+  file-to-file coordinate comparison the caller asked for could be completed on the current
+  runner only; the earlier version is inferred from the record, not read from source.
+
+  What supports the inference anyway:
+  read-from-script: git history of run_warm_temp0_ladder.boundary_candidate.py
+      6778bc0a89  2026-12-15 05:53:16 +0100  adds the runner with the two-family split
+      2c9ec9532a  2026-12-16 07:02:25 +0100  refines the prefill line match to
+                                              "strata prefill: GDN_HASH "
+  read-from-record: the boundary arm directory mtimes are 2026-12-15 01:06 to 01:34, i.e. before
+      both commits. Two-family source postdates the arm that the record shows was gated
+      single-family.
+  read-from-record: the only other artefact in this window that carries the bare single-family
+      key is step2-analyzer-check/attempt_copy/records/evidence.json, and it is a byte-identical
+      copy of the boundary arm's evidence.json (both sha256
+      ef79b8380f04bbf928263560237c62e9e08d277c7876252e3cbeaf852b54c437). It is a copy, not a
+      second arm, so it does not show a second arm gated that way.
+  read-from-record: a1_issuer_inline_01/helper_mt_min_cpu0/records/evidence.json does NOT carry the
+      bare key. It carries the two-family split (serve_lines_per_leg at line 90,
+      gdn_hash_state_hash_gdn_lines_per_leg at line 102 reading 120 total) and its gate reads true
+      at line 79. It is therefore a later-style record, not evidence of the older runner.
+
+4. WHAT THE COMPARATOR IS
+
+Every verdict in this campaign compares generated token ids and nothing else. The comparator
+reads two token-id files, parses integers, and tests list equality.
+
+  read-from-script: run_warm_temp0_ladder.boundary_candidate.py, judge() at line 1664, cmp() at 1673
+      line 1677  ids_a = (adir / f"records/leg_{leg_a}.token-ids.txt").read_text()
+      line 1678  ids_b = (adir / f"records/leg_{leg_b}.token-ids.txt").read_text()
+      line 1679  la = [int(x) for x in ids_a.split(",") if x]
+      line 1680  lb = [int(x) for x in ids_b.split(",") if x]
+      line 1684  same = la == lb
+      line 1685  d = None if same else diff(la, lb)
+      line 1686-1691  pass = same and reused_ok and single and clean and same_process on both legs
+      line 1667-1671  diff() returns {"first_diff_index": i, "a_token": x, "b_token": y}
+
+  read-from-script: run_warm_temp0_ladder.draft_on.py, the runner that wrote the one stored verdict
+      line 1044  ids_a = (adir / f"records/leg_{leg_a}.token-ids.txt").read_text()
+      line 1045  ids_b = (adir / f"records/leg_{leg_b}.token-ids.txt").read_text()
+      line 1046  la = [int(x) for x in ids_a.split(",") if x]
+      line 1047  lb = [int(x) for x in ids_b.split(",") if x]
+      line 1051  same = la == lb
+      line 1053-1058  pass = same and ... with counts, byte_identical, first_difference
+
+  The warm verdict additionally requires one engine process across all legs, by pid and start ticks:
+      line 1707-1723  one_engine(), set of (pid, stat_start_ticks, engine_sha256) has size 1
+      line 1725-1727  warm_gate["pass"] = warm_gate["pass"] and one["pass"]
+      (same shape in draft_on.py:1075-1095)
+
+  No stored verdict and no post-hoc re-reading anywhere in this window compares logits, state
+  hashes, or hash lines. Those are recorded as evidence, but they are not what is compared.
+
+5. THE TEMPERATURE OF IT
+
+Token ids are a temperature-dependent quantity in general. They are free of that confound here
+only because every runner hardcodes a per-request temperature of 0.0 in its own request body,
+and the server merge lets that override the config default, so the arms decoded greedily.
+  read-from-script: temperature 0.0 in the request body at
+      run_warm_temp0_ladder.boundary_candidate.py:563
+      run_warm_temp0_ladder.draft_on.py:403
+      run_warm_temp0_ladder.py:107
+  read-from-config: the arm configs default to temperature 1.0, at
+      step2_sequence_20261215_2/helper_mt_min_cpu0_retry/window-config.json:149
+      boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/window-config.json:148
+      draft_on_2/helper_mt_min_cpu0_retry/window-config.json:142
+Not re-derived here. Another record owns the sampling question: see
+sampling_question_ruling_and_evidence_independence.txt in this directory.
+
+6. WHAT THIS CHANGES AND WHAT IT DOES NOT
+
+The divergence observation itself is unaffected. Three same-process, same-payload legs on one
+binary produced different generated id sequences under every reading, whether a machine or a
+human did the comparing.
+  read-from-record: repeat1 against repeat2 in each arm is not equal.
+      step2     1055 vs  849  first difference at index 1
+      boundary  1040 vs 1096  first difference at index 60
+      draft      894 vs  940  first difference at index 1
+  read-from-record: all three arms carry the same payload sha256 per leg (1f07079669e0...),
+      so the payload is a controlled constant across arms.
+
+What does change is wording. The campaign cannot describe any of these arms as having passed or
+failed a verdict it never received. "Three diverging arms" should be replaced by: one arm with a
+stored divergence verdict, and two arms whose divergence is a post-hoc re-reading of their token
+files.
+
+No cause is named here, and none is implied.

@@ -1,0 +1,134 @@
+{
+ "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/cache/pool-nohuge",
+ "cache_empty_at_boot": true,
+ "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/configs/pool-nohuge.json",
+ "config_pinned_sha256": "b3d4028711299cfcbf12e9499ad9fd40a959c936b096efbc96d73f8c674a1d41",
+ "config_sha256": "afce34e01d1b44b3e143736b86cf43eb1379351d2d6a74a0b23b677338b86991",
+ "disk_at_boot": {
+  "free_gib": 56.5,
+  "probe": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/cache/pool-nohuge"
+ },
+ "ended_at": "2026-11-24T04:37:38",
+ "ended_epoch": 1795491458.4143453,
+ "engine": "/mnt/srcds/Strata/run/port0218-nohuge-bin/rpcw-hip/strata",
+ "engine_fault_count": 0,
+ "engine_fault_lines": [],
+ "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/logs/pool-nohuge.engine.log",
+ "engine_override": {
+  "path": "/mnt/srcds/Strata/run/port0218-nohuge-bin/rpcw-hip/strata",
+  "pinned_path": "/mnt/srcds/Strata/run/port0218-bin/rpcw-hip/strata",
+  "pinned_sha256": "936efcc798aab3952551281f2f328c1b8b19311fee9d0298142e702809a58394",
+  "sha256": "15d330ea4d0eec4ca64ef3973e52d332253a981c25dde42b70567bf8b3ae7577"
+ },
+ "engine_sha256": "15d330ea4d0eec4ca64ef3973e52d332253a981c25dde42b70567bf8b3ae7577",
+ "expected": {
+  "absent": {
+   "strata: RAM pool: WARNING: MADV_NOHUGEPAGE": true
+  },
+  "present": {
+   "engine started: .*--serve ": true,
+   "strata: RAM pool: .* mapping: transparent huge pages off": true
+  }
+ },
+ "gates": {
+  "checked_at": "2026-11-24T03:49:31",
+  "disk": {
+   "free_gib": 56.5,
+   "probe": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/cache/pool-nohuge"
+  },
+  "failures": [],
+  "kfd": {
+   "pids": [],
+   "probe": "fuser /dev/kfd",
+   "waived": false
+  },
+  "mem": {
+   "available_gib": 50.3,
+   "cached_gib": 42.11,
+   "swap_used_gib": 5.34,
+   "total_gib": 62.2
+  },
+  "port": {
+   "port": 8009,
+   "probe": "ss -ltn",
+   "taken": false
+  },
+  "rocm_smi_pids": {
+   "available": true,
+   "output": "\n\n============================ ROCm System Management Interface ============================\n===================================== KFD Processes ======================================\nNo KFD PIDs currently running\n==========================================================================================\n================================== End of ROCm SMI Log ===================================\n"
+  }
+ },
+ "gpu": [
+  0,
+  1
+ ],
+ "helper": "/mnt/srcds/Strata/run/port0218-bin/rpcw-cuda/strata-expert-helper",
+ "helper_argv": [
+  "--pack",
+  "/mnt/srcds/ai/iq3xxs-ud",
+  "--experts",
+  "../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf",
+  "--device",
+  "0",
+  "--slots",
+  "4600",
+  "--reserve-mib",
+  "0",
+  "--timeout",
+  "63115200000",
+  "--begin-timeout",
+  "63115200000",
+  "--fill-mib",
+  "0",
+  "--socket",
+  "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/run/fd-pool-nohuge.sock",
+  "--socket2",
+  "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/run/fd-pool-nohuge-2.sock"
+ ],
+ "helper_env": {
+  "HOME": "/home/srcds",
+  "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+  "STRATA_HELPER_REPLY_TIMEOUT_MS": "600000",
+  "TERM": "dumb"
+ },
+ "helper_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/logs/pool-nohuge.helper.log",
+ "helper_pid": 2145506,
+ "helper_sha256": "58c3ae020a7479a13c622627544507f5b43f284f9be4b5222ac90c3421b88bb2",
+ "helper_start": "2072776",
+ "hsa_xnack": "<unset: runtime default>",
+ "kernel_fingerprint": {
+  "kernel": {
+   "available": true,
+   "count": 0,
+   "matches": []
+  },
+  "since": 1795488571.6489758,
+  "until": 1795491458.4143453
+ },
+ "leg": "pool-nohuge",
+ "loadavg": [
+  "0.89",
+  "1.71",
+  "2.78"
+ ],
+ "mem_at_boot": {
+  "available_gib": 50.3,
+  "cached_gib": 42.11,
+  "swap_used_gib": 5.34,
+  "total_gib": 62.2
+ },
+ "out": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1",
+ "port": 8009,
+ "ran_s": 2886.8,
+ "server_pid": 2145884,
+ "server_start": "2072876",
+ "server_tree": "/mnt/srcds/Strata/run/port0218-server",
+ "sockets": [
+  "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/run/fd-pool-nohuge.sock",
+  "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/run/fd-pool-nohuge-2.sock"
+ ],
+ "stage_cpus": "3,5,7,9,11,13,15",
+ "started_at": "2026-11-24T03:49:31",
+ "started_epoch": 1795488571.6489758,
+ "window": "faultdiff-r1"
+}

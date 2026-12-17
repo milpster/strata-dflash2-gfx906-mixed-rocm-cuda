@@ -1,0 +1,42 @@
+[
+ {
+  "source": "/mnt/srcds/Strata/run/prod-staged-fix-cache/conv-708.sess",
+  "copy": "/mnt/srcds/Strata/run/loop-speed-readahead-20261212/runs/pp_readahead_20261212/pre-window-park/conv-708.sess",
+  "inode": 20856021,
+  "bytes": 2850944692,
+  "source_nlink": 1,
+  "dest_nlink": 1,
+  "sha256": "a01d71ebd8603596a0c9804db791db0e96499cf1a6bcc93949c1b3b00102dee8",
+  "dest_sha256": "a01d71ebd8603596a0c9804db791db0e96499cf1a6bcc93949c1b3b00102dee8"
+ },
+ {
+  "source": "/mnt/srcds/Strata/run/prod-staged-fix-cache/conv-707.sess",
+  "copy": "/mnt/srcds/Strata/run/loop-speed-readahead-20261212/runs/pp_readahead_20261212/pre-window-park/conv-707.sess",
+  "inode": 20856016,
+  "bytes": 2820250724,
+  "source_nlink": 1,
+  "dest_nlink": 1,
+  "sha256": "877a8dc2e119b87895e7d12b9596423c767f1a1cc8ce6c4f4ea345e0c80ba187",
+  "dest_sha256": "877a8dc2e119b87895e7d12b9596423c767f1a1cc8ce6c4f4ea345e0c80ba187"
+ },
+ {
+  "source": "/mnt/srcds/Strata/run/prod-staged-fix-cache/conv-706.sess",
+  "copy": "/mnt/srcds/Strata/run/loop-speed-readahead-20261212/runs/pp_readahead_20261212/pre-window-park/conv-706.sess",
+  "inode": 20848091,
+  "bytes": 2813111380,
+  "source_nlink": 1,
+  "dest_nlink": 1,
+  "sha256": "6a28402a7ea7f6440061932b7b1baabd1a64ac82ff2f6214f08588d89c3719f1",
+  "dest_sha256": "6a28402a7ea7f6440061932b7b1baabd1a64ac82ff2f6214f08588d89c3719f1"
+ },
+ {
+  "source": "/mnt/srcds/Strata/run/prod-staged-fix-cache/conv-705.sess",
+  "copy": "/mnt/srcds/Strata/run/loop-speed-readahead-20261212/runs/pp_readahead_20261212/pre-window-park/conv-705.sess",
+  "inode": 20856027,
+  "bytes": 2799718596,
+  "source_nlink": 1,
+  "dest_nlink": 1,
+  "sha256": "a220eaafcf1f5f45bc3db43e74e28f34bc362849c69f1c56961d2846afe071dc",
+  "dest_sha256": "a220eaafcf1f5f45bc3db43e74e28f34bc362849c69f1c56961d2846afe071dc"
+ }
+]

@@ -1,0 +1,14 @@
+{
+ "pin_failed": [],
+ "prefill_pin_took": [
+  "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)"
+ ],
+ "loop_pin_took": [],
+ "on_readback": [
+  "strata generate: --warm-repeat-determinism ON: adaptive swaps frozen, pcie_frac=0, prefill CPU share off (read-back 0.0), STRATA_IQ_MT_MIN=1 (read-back 1)"
+ ],
+ "on_readback_share_zero": true,
+ "on_readback_mtmin_one": true,
+ "claim_batch_1": [],
+ "refusal_lines": []
+}

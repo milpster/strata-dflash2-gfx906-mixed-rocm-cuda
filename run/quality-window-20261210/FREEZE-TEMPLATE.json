@@ -1,0 +1,275 @@
+{
+  "template_version": 1,
+  "run_window_dir": "/mnt/srcds/Strata/run/quality-window-20261210",
+  "plan_file": "/home/srcds/.opencode/plan/20261209_strata_looped_flash_next_backport.md",
+  "freeze_complete": false,
+  "freeze_signed_by": null,
+  "freeze_signed_at_utc": null,
+  "section_8_3_line_range": "131-144",
+  "section_8_3_sha256": "6f0e14baaaf2b64ee3fa45889b15bb1a233a663dddf9524647a3bbcc8d15d2a8",
+  "section_8_3_sha256_command": "sed -n '131,144p' /home/srcds/.opencode/plan/20261209_strata_looped_flash_next_backport.md | sha256sum",
+  "freeze_signing_order": [
+    "item lists and prompt texts (part_a_*, part_b_*)",
+    "request block (request_*)",
+    "graders and sandbox (grader_*, sandbox_*, grading_*)",
+    "hash of section 8.3 (section_8_3_sha256, freeze_complete=true)"
+  ],
+  "entries": [
+    {
+      "name": "protocol_order",
+      "state": "fixed",
+      "source": "plan section 8.3, line 136",
+      "value": "incumbent arm (engine 54af717a24a0..., helper bd0e9971...) -> verified swap to two-pass candidate with same helper -> same items same order -> rollback to incumbent",
+      "instruction": null
+    },
+    {
+      "name": "part_a_item_list",
+      "state": "fixed",
+      "source": "plan section 8.3 line 137; pinned EvalPlus HumanEval+ dataset",
+      "value": "all 164 HumanEval+ problems, one sample each, dataset order",
+      "instruction": "record the dataset file path and the 164 problem ids once the pinned EvalPlus install exists"
+    },
+    {
+      "name": "part_a_dataset_sha256",
+      "state": "run-time",
+      "source": "pinned EvalPlus dataset file, fetched during the pre-clock setup (section 8.4)",
+      "value": null,
+      "instruction": "sha256sum the pinned HumanEval+ dataset jsonl after fetch; record path and hash"
+    },
+    {
+      "name": "part_a_prompt_texts",
+      "state": "run-time",
+      "source": "prompt built by the pinned EvalPlus version at pre-clock install",
+      "value": null,
+      "instruction": "save the exact prompt string per item (and its sha256) from the pinned EvalPlus prompt builder; these are the strings sent"
+    },
+    {
+      "name": "part_b_source_file_sha256",
+      "state": "fixed",
+      "source": "plan section 8.3 line 138; alesha-pro/Looped-Qwen3.8-Flash-Next @ 9e1acb67fc6909cb568a539173da19e24df133e8, eval_flash_full/livecodebench_v6_T1.jsonl",
+      "value": "d0fdef6dd176f26900218bce6bfe005cad585e58177139a3c6ea7e0036d0176c",
+      "instruction": "verify with sha256sum on the /resolve/ download before use"
+    },
+    {
+      "name": "part_b_item_list",
+      "state": "run-time",
+      "source": "operator-frozen order written to items-part-b-ordered.json by the item-list lane (section 8.4), each item already matched to one official LiveCodeBench v6 question id",
+      "value": null,
+      "instruction": "read items-part-b-ordered.json once the operator signs the order; freeze it and do not reorder"
+    },
+    {
+      "name": "part_b_item_list_sha256",
+      "state": "run-time",
+      "source": "computed over the frozen items-part-b-ordered.json",
+      "value": null,
+      "instruction": "sha256sum items-part-b-ordered.json after the operator signs the order; this is the hash of the ordered list, distinct from part_b_source_file_sha256"
+    },
+    {
+      "name": "part_b_prompt_texts",
+      "state": "run-time",
+      "source": "pinned LiveCodeBench v6 prompt builder at pre-clock install",
+      "value": null,
+      "instruction": "save the exact prompt string per frozen item (and its sha256) from the pinned LiveCodeBench prompt builder"
+    },
+    {
+      "name": "livecodebench_revision",
+      "state": "run-time",
+      "source": "pinned LiveCodeBench checkout installed at pre-clock (section 8.4)",
+      "value": null,
+      "instruction": "record git rev-parse HEAD and the sha256 of the installed package files used for prompts and codegen_metrics"
+    },
+    {
+      "name": "livecodebench_test_file_sha256",
+      "state": "run-time",
+      "source": "pinned LiveCodeBench v6 test file at pre-clock install",
+      "value": null,
+      "instruction": "sha256sum the LiveCodeBench test jsonl that supplies the official v6 problems; record path and hash"
+    },
+    {
+      "name": "evalplus_revision",
+      "state": "run-time",
+      "source": "pinned EvalPlus checkout installed at pre-clock (section 8.4)",
+      "value": null,
+      "instruction": "record git rev-parse HEAD and the sha256 of the installed evalplus package files used for prompts and evalplus.evaluate"
+    },
+    {
+      "name": "request_reasoning_effort",
+      "state": "fixed",
+      "source": "plan section 8.3 line 139 and section 8.2 mapping",
+      "value": "xhigh",
+      "instruction": null
+    },
+    {
+      "name": "request_reasoning_budget_tokens",
+      "state": "fixed",
+      "source": "plan section 8.3 line 139",
+      "value": 0,
+      "instruction": null
+    },
+    {
+      "name": "request_max_output_tokens",
+      "state": "fixed",
+      "source": "plan section 8.3 line 139 (wire field max_tokens per section 8.2)",
+      "value": 80000,
+      "instruction": null
+    },
+    {
+      "name": "request_sampling",
+      "state": "fixed",
+      "source": "plan section 8.3 line 139",
+      "value": {
+        "temperature": 1,
+        "top_p": 0.95,
+        "top_k": 20
+      },
+      "instruction": null
+    },
+    {
+      "name": "request_seed",
+      "state": "run-time",
+      "source": "plan section 8.3 line 139 (a fixed seed; value not stated)",
+      "value": null,
+      "instruction": "choose one seed before the first request, freeze it here, and send it in every request; no value is published in the plan"
+    },
+    {
+      "name": "request_timeout_s",
+      "state": "fixed",
+      "source": "plan section 8.3 line 139; strata_cli/bench_standard.py stream_chat parameter",
+      "value": 4500,
+      "instruction": "pass explicitly as timeout_s=4500; the module default 1800 s must not be used"
+    },
+    {
+      "name": "request_concurrency",
+      "state": "fixed",
+      "source": "plan section 8.3 line 139",
+      "value": "one request at a time",
+      "instruction": null
+    },
+    {
+      "name": "request_path",
+      "state": "fixed",
+      "source": "plan section 8.3 line 139; strata_cli/bench_standard.py stream_chat",
+      "value": "existing served streaming chat-completions path; module defaults, payload and existing request sets unchanged",
+      "instruction": null
+    },
+    {
+      "name": "extraction_rule",
+      "state": "fixed",
+      "source": "plan section 8.3 line 141",
+      "value": "if the answer has a fenced code block, the solution is the first block; otherwise the whole answer",
+      "instruction": null
+    },
+    {
+      "name": "grader_part_a_command",
+      "state": "run-time",
+      "source": "plan section 8.3 line 141; exact line fixed by the pre-clock reference grading (section 8.4)",
+      "value": null,
+      "instruction": "copy the exact evalplus.evaluate command line used in the sandboxed reference run, including any flag that skips the grader's Docker confirmation"
+    },
+    {
+      "name": "grader_part_b_command",
+      "state": "run-time",
+      "source": "plan section 8.3 line 141; exact line fixed by the pre-clock reference grading (section 8.4)",
+      "value": null,
+      "instruction": "copy the exact LiveCodeBench codegen_metrics command line used in the sandboxed reference run; it must grade exactly the frozen Part B items"
+    },
+    {
+      "name": "sandbox_bwrap_path",
+      "state": "fixed",
+      "source": "plan section 8.3 line 142; checked 2026-12-09 22:16 CET",
+      "value": "/usr/bin/bwrap",
+      "instruction": "record bwrap --version and confirm sysctl -n kernel.unprivileged_userns_clone returns 1"
+    },
+    {
+      "name": "sandbox_policy",
+      "state": "fixed",
+      "source": "plan section 8.3 line 142",
+      "value": "no network, read-only system, only dataset plus one work directory writable, one worker per grader run",
+      "instruction": "record the exact bwrap argv used by both graders"
+    },
+    {
+      "name": "grader_address_space_limit",
+      "state": "run-time",
+      "source": "plan section 8.3 line 142 (2 GiB is a chosen limit, to be confirmed)",
+      "value": null,
+      "instruction": "confirm 2 GiB via prlimit --as in the pre-clock reference grading, then freeze the confirmed value and command"
+    },
+    {
+      "name": "grading_memory_floor_gib",
+      "state": "run-time",
+      "source": "plan section 8.3 line 142 (8 GiB is a chosen limit, to be confirmed)",
+      "value": null,
+      "instruction": "confirm the 8 GiB floor from free -g in the pre-clock reference grading; the grader waits below it"
+    },
+    {
+      "name": "grader_worker_count",
+      "state": "run-time",
+      "source": "plan sections 8.3 line 142 and 8.4 grading budget",
+      "value": null,
+      "instruction": "start at one worker; the operator may raise it before the clock within the memory floor, then freeze the chosen count"
+    },
+    {
+      "name": "incumbent_engine_sha256",
+      "state": "run-time",
+      "source": "plan section 8.3 line 136 gives only the prefix 54af717a24a0...; full value in the incumbent pin file (run/candidate-pin-20261210-elide-devbuf/PIN-SHAS.txt and CHAMPION.md)",
+      "value": null,
+      "instruction": "expand from the incumbent pin file and verify boot identity at clock 0:00"
+    },
+    {
+      "name": "candidate_engine_sha256",
+      "state": "run-time",
+      "source": "candidate build/pin produced after the section 6 speed gate",
+      "value": null,
+      "instruction": "record from the candidate's own pin file before the swap; assert the boot identity at clock 4:39"
+    },
+    {
+      "name": "helper_sha256",
+      "state": "run-time",
+      "source": "plan section 8.3 line 136 gives only the prefix bd0e9971...; full value in the incumbent pin file",
+      "value": null,
+      "instruction": "expand from the pin file; assert both helper connections at 0:00 and after rollback at 9:48"
+    },
+    {
+      "name": "window_times",
+      "state": "run-time",
+      "source": "plan section 8.4 clock table (offsets fixed: incumbent 0:15-4:39, candidate 5:24-9:48, rollback 9:48-10:33, grading 10:33-11:18)",
+      "value": null,
+      "instruction": "record T0 and each absolute clock point when the window starts; arm last-start at 4:09 and 9:18"
+    },
+    {
+      "name": "grading_time_estimate_s",
+      "state": "run-time",
+      "source": "plan section 8.4 pre-clock reference grading",
+      "value": null,
+      "instruction": "time both graders on the real item counts before the clock and record the measured seconds; the 0.75 h budget is an estimate until then"
+    },
+    {
+      "name": "production_reservation",
+      "state": "run-time",
+      "source": "plan section 8.3 line 143 (has to be agreed, not assumed)",
+      "value": null,
+      "instruction": "record the operator's explicit agreement that no other session uses or restarts the server from the first pre-clock check to the window end"
+    },
+    {
+      "name": "cache_counters",
+      "state": "run-time",
+      "source": "plan section 8.3 line 143",
+      "value": null,
+      "instruction": "record conversation-cache park, restore and eviction counters before and after each arm"
+    },
+    {
+      "name": "preclock_evidence",
+      "state": "run-time",
+      "source": "plan section 8.4 pre-clock checks",
+      "value": null,
+      "instruction": "record paths of the one smoke item per part (with section 8.2 per-request proof) and the 35-minute long item that is cancelled by closing the stream"
+    },
+    {
+      "name": "section_8_3_sha256",
+      "state": "fixed",
+      "source": "plan file /home/srcds/.opencode/plan/20261209_strata_looped_flash_next_backport.md, lines 131-144 (heading through the line before section 8.4)",
+      "value": "6f0e14baaaf2b64ee3fa45889b15bb1a233a663dddf9524647a3bbcc8d15d2a8",
+      "instruction": "recompute at signing with: sed -n '131,144p' /home/srcds/.opencode/plan/20261209_strata_looped_flash_next_backport.md | sha256sum; if it differs, the plan changed and the freeze must be redone"
+    }
+  ]
+}

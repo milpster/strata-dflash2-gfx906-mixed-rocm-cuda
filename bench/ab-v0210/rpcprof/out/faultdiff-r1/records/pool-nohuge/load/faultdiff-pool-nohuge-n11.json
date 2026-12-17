@@ -1,0 +1,62 @@
+{
+ "arm": "faultdiff",
+ "leg": "pool-nohuge-n11",
+ "kind": "tg",
+ "ctx": 80000,
+ "max_tokens": 1024,
+ "ts": 1795489509.834,
+ "walls": [
+  82.839,
+  14.888
+ ],
+ "wall_s": 97.728,
+ "content_from": "content",
+ "prompt_bytes": 80000,
+ "prompt_sha256": "212bfeb8a1245c77194e745199a9d41368f298d355a9a2abe164e1c650ac7ef8",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 82.839,
+   "content_from": "content",
+   "response_sha256": "e61e945570572adb51929a83304426edac79f1e354c2c8e4f547266a3f3f6d3b",
+   "elog_start": 156623,
+   "elog_end": 157768,
+   "hlog_start": 13395,
+   "hlog_end": 13395
+  },
+  {
+   "index": 1,
+   "wall_s": 14.888,
+   "content_from": "content",
+   "response_sha256": "e96fd06c7f8f4b07f75dbd65437d2c9451959fc518182230768c7f545902554d",
+   "elog_start": 157768,
+   "elog_end": 158727,
+   "hlog_start": 13395,
+   "hlog_end": 13395
+  }
+ ],
+ "sha256": "e96fd06c7f8f4b07f75dbd65437d2c9451959fc518182230768c7f545902554d",
+ "elog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/logs/pool-nohuge.engine.log",
+ "elog_start": 156623,
+ "elog_end": 158727,
+ "hlog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/logs/pool-nohuge.helper.log",
+ "hlog_start": 13395,
+ "hlog_end": 13395,
+ "mem": {
+  "engine_pid": 2146452,
+  "cached_start_mib": 9120,
+  "cached_end_mib": 9144,
+  "max_rss_mib": 41333,
+  "min_avail_mib": 12388,
+  "max_swap_used_mib": 8381,
+  "max_vram_mib": {
+   "card3": 16235,
+   "card4": 384,
+   "card2": 16272,
+   "nvidia0": 7592
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/port0218-nohuge-bin/rpcw-hip/strata",
+ "engine_sha256": "15d330ea4d0eec4ca64ef3973e52d332253a981c25dde42b70567bf8b3ae7577",
+ "engine_identity_reason": null
+}

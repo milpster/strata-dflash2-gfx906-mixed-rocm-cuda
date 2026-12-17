@@ -1,0 +1,82 @@
+{
+ "probe": {
+  "tag": "probe",
+  "wall": 11.765241384506226,
+  "usage": {
+   "prompt_tokens": 214,
+   "completion_tokens": 208,
+   "total_tokens": 422,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   }
+  },
+  "text": "Speculative decoding works by having a small draft model propose several tokens, then the target model verifies them in parallel. For each proposed token, the target model checks whether the draft's probability matches its own; if the draft's proposal is accepted, it's kept, and if rejected, the target model resamples from its own distribution (adjusted by the draft's proposal). This accept/reject step is a form of rejection sampling, which guarantees that every token in the final output is drawn from exactly the same distribution the target model would have produced on its own, so the output distribution is preserved exactly."
+ },
+ "pp16384": {
+  "tag": "pp16384",
+  "wall": 61.24937558174133,
+  "usage": {
+   "prompt_tokens": 18233,
+   "completion_tokens": 8,
+   "total_tokens": 18241,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   }
+  },
+  "text": ""
+ },
+ "tg1024": [
+  {
+   "tag": "tg1024.0",
+   "wall": 35.70021295547485,
+   "usage": {
+    "prompt_tokens": 225,
+    "completion_tokens": 1024,
+    "total_tokens": 1249,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    }
+   },
+   "text": "**Diary \u2014 Day 14: Porting the CUDA engine to HIP on gfx906**\n\nToday I finished the first end-to-end run of the old CUDA engine under HIP on a Vega 20 / gfx906 device. It is not a clean port, but it is now a working port.\n\nThe engine is a small GPU solver with:\n\n- a CUDA kernel for the main update loop\n- a CUDA kernel for reduction\n- a CUDA kernel for boundary handling\n- host code using `cudaMalloc`, `cudaMemcpy`, `cudaEvent`, `cudaStream`\n- a CMake build using `nvcc`\n\nThe target is gfx906, so I used ROCm 5.7 and `hipcc`.\n\n---\n\n### 1. Build system\n\nI replaced the CUDA toolchain with HIP.\n\nOld CMake:\n\n```cmake\nfind_package(CUDA REQUIRED)\nset(CUDA_NVCC_FLAGS \"-O3 -arch=sm_70\")\ncuda_add_library(engine_cuda ${CUDA_SOURCES})\n```\n\nNew CMake:\n\n```cmake\nfind_package(hip REQUIRED)\n\nset(CMAKE_HIP_ARCHITECTURES gfx906)\n\nadd_library(engine_hip ${HIP_SOURCES})\ntarget_link_libraries(engine_hip hip::host)\ntarget_compile_options(engine_hip PRIVATE -O3)\n```\n\nFor direct compilation:\n\n```bash\nhipcc -O3 -march=gfx906 -c engine_kernel.hip -o engine_kernel.o\nhipcc -O3 -march=gfx906 -o engine engine_main.cpp engine_kernel.o -lamdhip64\n```\n\nThe important flag is:\n\n```bash\n-march=gfx906\n```\n\nWithout it, the compiler defaults to the installed GPU architecture, which caused confusion on a machine with both gfx908 and gfx906.\n\n---\n\n### 2. Runtime API translation\n\nThe host-side CUDA API mapped cleanly to HIP.\n\n```cpp\ncudaMalloc(&d_x, n * sizeof(float));\ncudaMemcpy(d_x, h_x, n * sizeof(float), cudaMemcpyHostToDevice);\ncudaMemset(d_y, 0, n * sizeof(float));\ncudaDeviceSynchronize();\ncudaFree(d_x);\n```\n\nbecame:\n\n```"
+  },
+  {
+   "tag": "tg1024.1",
+   "wall": 35.57778573036194,
+   "usage": {
+    "prompt_tokens": 225,
+    "completion_tokens": 1024,
+    "total_tokens": 1249,
+    "prompt_tokens_details": {
+     "cached_tokens": 220
+    }
+   },
+   "text": "**Diary \u2014 Porting the CUDA engine to HIP on gfx906**\n\n**Day 1 \u2014 Inventory and first hipify**\n\nToday I started moving the CUDA engine to HIP on a gfx906 GPU (Vega 20 / MI50-class). The engine is a CUDA C++ codebase with:\n\n- custom kernels for tile-based convolution,\n- cuBLAS/cuDNN calls,\n- CUDA streams and events,\n- pinned host memory,\n- cooperative-groups reductions,\n- warp shuffles,\n- dynamic shared memory,\n- a small runtime wrapper around `cudaMalloc`, `cudaMemcpyAsync`, `cudaLaunchKernel`.\n\nFirst pass:\n\n```bash\nhipify-perl src/cuda/*.cu > src/hip/*.cpp\nhipify-perl src/cuda/*.h  > src/hip/*.h\n```\n\nThe mechanical rename got us most of the way:\n\n```cpp\n__global__ void conv_tile_kernel(...)\n__device__ float warp_reduce(float x)\ncudaMalloc -> hipMalloc\ncudaMemcpyAsync -> hipMemcpyAsync\ncudaStream_t -> hipStream_t\ncudaEvent_t -> hipEvent_t\n```\n\nBut the real porting started after that.\n\n---\n\n**Day 2 \u2014 Kernel launch syntax and compilation**\n\nCUDA kernel launches:\n\n```cpp\nconv_tile_kernel<<<grid, block, smem, stream>>>(...);\n```\n\nHIP on ROCm accepts the same syntax, so I kept it. The important change was the compiler invocation.\n\nFor gfx906:\n\n```bash\nhipcc \\\n  -x hip \\\n  -O3 \\\n  -march=gfx906 \\\n  -std=c++17 \\\n  -Iinclude \\\n  -o build/engine_hip \\\n  src/hip/engine.cpp \\\n  src/hip/kernels.cpp\n```\n\nI added a CMake target:\n\n```cmake\ntarget_compile_options(engine_hip PRIVATE\n  -x hip\n  -O3\n  -march=gfx906\n  -std=c++17\n)\n```\n\nFirst compile failure:\n\n```text\nerror: use of undeclared identifier '__shfl_sync'\n```\n\nThat was expected. CUDA warp shuffles are 32-lane. gfx906"
+  },
+  {
+   "tag": "tg1024.2",
+   "wall": 31.860032081604004,
+   "usage": {
+    "prompt_tokens": 225,
+    "completion_tokens": 1024,
+    "total_tokens": 1249,
+    "prompt_tokens_details": {
+     "cached_tokens": 220
+    }
+   },
+   "text": "**Diary \u2014 2026-02-14 \u2014 Porting the CUDA engine to HIP on gfx906**\n\nToday I moved the core CUDA compute engine over to HIP on an AMD Vega 10 / MI50-class GPU, target `gfx906`. The goal was not a full rewrite, just enough to get the engine running under ROCm with the same kernel semantics.\n\nEnvironment:\n\n```bash\n$ hipconfig\nHIP version: 6.x\nPlatform: linux\nCompiler: /usr/bin/hipcc\n\n$ rocminfo | grep -A2 gfx906\nName: gfx906\nMarketing Name: AMD Radeon Instinct MI50\n```\n\nI started by running `hipify-perl` over the CUDA sources:\n\n```bash\nhipify-perl engine.cu > engine_hip.cpp\nhipify-perl kernels.cu > kernels_hip.cpp\n```\n\nThat handled the obvious renames:\n\n```cpp\ncudaMalloc      -> hipMalloc\ncudaFree        -> hipFree\ncudaMemcpy      -> hipMemcpy\ncudaMemset      -> hipMemset\ncudaStream_t    -> hipStream_t\ncudaEvent_t     -> hipEvent_t\ncudaDeviceSynchronize -> hipDeviceSynchronize\n```\n\nThe first real problem was kernel launch syntax. CUDA code used:\n\n```cpp\nkernel<<<grid, block, sharedBytes, stream>>>(args);\n```\n\nHIP accepts the same syntax, so that compiled, but I replaced it with explicit launch calls for clarity:\n\n```cpp\nhipLaunchKernelGGL(\n    matmul_tile_kernel,\n    dim3(grid.x, grid.y),\n    dim3(block.x, block.y),\n    sharedBytes,\n    stream,\n    A, B, C,\n    M, N, K\n);\n```\n\nThe engine had a tiled matrix multiply kernel. The original CUDA version assumed a 32-thread warp:\n\n```cpp\nconst int warpSize = 32;\nfloat v = __shfl_down_sync(0xffffffff, acc, 1);\n```\n\nOn `gfx906`, the wavefront size is 64. I changed the reduction to use HIP\u2019s wavefront width:\n\n```cpp\nconst int waveSize = 64;\nfloat v = __shfl_down_sync"
+  }
+ ],
+ "infill80k": {
+  "tag": "infill80k",
+  "wall": 190.4272940158844,
+  "usage": {
+   "prompt_tokens": 87879,
+   "completion_tokens": 155,
+   "total_tokens": 88034,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   }
+  },
+  "text": "watch memory quick the through dog quick."
+ }
+}

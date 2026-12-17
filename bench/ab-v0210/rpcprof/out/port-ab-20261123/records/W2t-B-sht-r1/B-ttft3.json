@@ -1,0 +1,165 @@
+{
+ "arm": "B",
+ "leg": "ttft3",
+ "kind": "ttft",
+ "turns": 3,
+ "max_tokens": 64,
+ "ts": 1795656519.354,
+ "corpus": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/ttft2k.ctx11064.bin",
+ "corpus_sha256": "349827f01baac1c03ca2173c1074ad0d4e28b511ac92536a9748596c15aa45a7",
+ "request": {
+  "template": {
+   "enable_thinking": false,
+   "reasoning_effort": "low",
+   "temperature": 0
+  },
+  "stream": true,
+  "template_sha256": "ac4b38626a931a12d53a553880d88d881196fa0b06570f34d71e9c1a9144a2e3"
+ },
+ "turn_rows": [
+  {
+   "ttft_client_s": 24.396,
+   "wall_s": 27.314,
+   "first_delta_at": 1795656502.8995233,
+   "finished_at": 1795656505.817389,
+   "text_sha256": "307676db508128a1856d892bf351224597589d792a88e92934ab12eb7d49b47a",
+   "chars": 247,
+   "finish_reason": "length",
+   "usage": {
+    "prompt_tokens": 2057,
+    "completion_tokens": 64,
+    "total_tokens": 2121,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    }
+   },
+   "inter_turn_wall_s": null
+  },
+  {
+   "ttft_client_s": 3.825,
+   "wall_s": 6.711,
+   "first_delta_at": 1795656509.6430035,
+   "finished_at": 1795656512.5284388,
+   "text_sha256": "525618f26b24392f19c9fda18533c4c6b9470a94fc27bee7112875de2d185392",
+   "chars": 223,
+   "finish_reason": "length",
+   "usage": {
+    "prompt_tokens": 2152,
+    "completion_tokens": 64,
+    "total_tokens": 2216,
+    "prompt_tokens_details": {
+     "cached_tokens": 2052
+    }
+   },
+   "inter_turn_wall_s": 3.826
+  },
+  {
+   "ttft_client_s": 3.922,
+   "wall_s": 6.79,
+   "first_delta_at": 1795656516.4508333,
+   "finished_at": 1795656519.3189511,
+   "text_sha256": "9c23890787389cb729b4ad3f88389ec98c2d586a0c23b68a98739dd915f4e35c",
+   "chars": 224,
+   "finish_reason": "length",
+   "usage": {
+    "prompt_tokens": 2170,
+    "completion_tokens": 64,
+    "total_tokens": 2234,
+    "prompt_tokens_details": {
+     "cached_tokens": 2052
+    }
+   },
+   "inter_turn_wall_s": 3.922
+  }
+ ],
+ "server_turns": [
+  {
+   "request_id": "c4a697543a0a",
+   "ttft_server_s": 24.393,
+   "wall_s": 27.31,
+   "events": [
+    {
+     "event": "queued",
+     "at": 1795656478.506731
+    },
+    {
+     "event": "admitted",
+     "at": 1795656478.5067482
+    },
+    {
+     "event": "first_token",
+     "at": 1795656502.8992698
+    },
+    {
+     "event": "finished",
+     "at": 1795656505.8171258
+    }
+   ]
+  },
+  {
+   "request_id": "949b7f8ca019",
+   "ttft_server_s": 3.823,
+   "wall_s": 6.709,
+   "events": [
+    {
+     "event": "queued",
+     "at": 1795656505.819412
+    },
+    {
+     "event": "admitted",
+     "at": 1795656505.8194234
+    },
+    {
+     "event": "first_token",
+     "at": 1795656509.642811
+    },
+    {
+     "event": "finished",
+     "at": 1795656512.5281937
+    }
+   ]
+  },
+  {
+   "request_id": "abd6b8c659b7",
+   "ttft_server_s": 3.919,
+   "wall_s": 6.787,
+   "events": [
+    {
+     "event": "queued",
+     "at": 1795656512.5311306
+    },
+    {
+     "event": "admitted",
+     "at": 1795656512.53115
+    },
+    {
+     "event": "first_token",
+     "at": 1795656516.450572
+    },
+    {
+     "event": "finished",
+     "at": 1795656519.3185816
+    }
+   ]
+  }
+ ],
+ "elog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2t-B-sht-r1.engine.log",
+ "hlog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W2t-B-sht-r1-helper.log",
+ "mem": {
+  "engine_pid": 3103124,
+  "cached_start_mib": 17244,
+  "cached_end_mib": 14339,
+  "max_rss_mib": 41529,
+  "min_avail_mib": 13711,
+  "max_swap_used_mib": 1721,
+  "max_vram_mib": {
+   "card3": 16161,
+   "card4": 449,
+   "card2": 16200,
+   "nvidia0": 7275
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/port0218-nohuge-bin/rpcw-hip/strata",
+ "engine_sha256": "15d330ea4d0eec4ca64ef3973e52d332253a981c25dde42b70567bf8b3ae7577",
+ "engine_identity_reason": null
+}

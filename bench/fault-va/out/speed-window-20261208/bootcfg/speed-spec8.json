@@ -78,9 +78,9 @@
   "--layer-split",
   "30",
   "--expert-helper-socket",
-  "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock",
+  "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/run/sa-speed-spec8.sock",
   "--expert-helper-socket2",
-  "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock",
+  "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/run/sa-speed-spec8-2.sock",
   "--expert-helper-timeout-ms",
   "10000"
  ],

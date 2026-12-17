@@ -1,0 +1,92 @@
+mem-baseline label=lineage-ab-pre ts=2026-11-28 01:40:22
+host=7.3.4-x64v3-xanmod1 cwd=/mnt/srcds/Strata
+recovery-startup-watchdog
+9e48c94642 [Docs] repair the engine plan after review: P1's prize, P6a's capture count, citation pins
+
+== meminfo ==
+               total        used        free      shared  buff/cache   available
+Mem:           63644       51762        2098         192       13822       11881
+Swap:         196607        3262      193345
+MemTotal:       65171984 kB
+MemFree:         2148500 kB
+MemAvailable:   12167148 kB
+Buffers:          162840 kB
+Cached:         12636316 kB
+SwapTotal:      201326568 kB
+SwapFree:       197986276 kB
+Dirty:               980 kB
+AnonPages:      41357308 kB
+Mapped:          5169564 kB
+Shmem:            197204 kB
+Committed_AS:   55535796 kB
+ShmemHugePages:        0 kB
+ShmemPmdMapped:        0 kB
+NAME        TYPE SIZE USED PRIO
+/mnt/swap5  file  32G 1.1G    2
+/mnt/swap2  file  32G 1.1G    2
+/mnt/swap4  file  32G 1.1G    2
+/home/swap  file  32G   0B    1
+/home/swap3 file  32G   0B    1
+/home/swap4 file  32G   0B    1
+
+== ksm ==
+ksm.run=1
+ksm.pages_to_scan=100
+ksm.pages_sharing=0
+ksm.pages_shared=0
+ksm.general_profit=0
+ksm.max_page_sharing=256
+ksmd_cpu=0.0
+
+== processes (RSS/ANON/FILE/SWAP, GiB) ==
+pid=3364796 rss=35.02G anon=34.42G file=0.60G swap=0.00G pin=0.00G ksm=n/a cmd=/mnt/srcds/Strata/run/staged-fix-pin/rpcw-hip/strata --serve
+Pss:=35.02G Pss_Dirty:=34.22G Pss_Anon:=34.42G Pss_File:=0.60G 
+pid=3362574 rss=3.95G anon=0.08G file=3.79G swap=0.00G pin=0.00G ksm=n/a cmd=/mnt/srcds/Strata/run/staged-fix-pin/rpcw-cuda/strata-expert
+Pss:=3.95G Pss_Dirty:=0.17G Pss_Anon:=0.08G Pss_File:=3.78G 
+pid=3364784 rss=0.93G anon=0.93G file=0.01G swap=0.00G pin=0.00G ksm=n/a cmd=/mnt/srcds/Strata/build-vision/bin/strata-vision --mmproj /m
+Pss:=0.93G Pss_Dirty:=0.93G Pss_Anon:=0.93G Pss_File:=0.00G 
+pid=3363317 rss=0.22G anon=0.21G file=0.01G swap=0.00G pin=0.00G ksm=n/a cmd=/mnt/srcds/Strata/.venv/bin/python /mnt/srcds/Strata/v0215/s
+Pss:=0.21G Pss_Dirty:=0.21G Pss_Anon:=0.21G Pss_File:=0.01G 
+
+== engine memory lines (newest engine log) ==
+
+== gpu vram ==
+
+
+============================ ROCm System Management Interface ============================
+================================== Memory Usage (Bytes) ==================================
+GPU[0]		: VRAM Total Memory (B): 17163091968
+GPU[0]		: VRAM Total Used Memory (B): 17162035200
+GPU[1]		: VRAM Total Memory (B): 17163091968
+GPU[1]		: VRAM Total Used Memory (B): 17045417984
+GPU[2]		: VRAM Total Memory (B): 536870912
+GPU[2]		: VRAM Total Used Memory (B): 468824064
+==========================================================================================
+================================== End of ROCm SMI Log ===================================
+index, memory.used [MiB], memory.total [MiB], utilization.gpu [%]
+0, 7275 MiB, 8192 MiB, 5 %
+3080 free MiB: 568 MiB
+
+== fault + paging rate (vmstat 1 5) ==
+procs -----------memory---------- ---swap-- -----io---- -system-- -------cpu-------
+ r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st gu
+ 9  0 3340256 2143628 164092 13997288  254  448 226448  2970 14838   17 13  8 79  1  0  0
+13  0 3340256 2141236 164092 13997508    0    0 12840     4 18200 26474 60  9 31  0  0  0
+ 9  0 3340204 2122268 164288 13999508   68    0 20772  5028 13491 16409 56  3 41  1  0  0
+ 0  0 3340204 2093004 164296 13999508    0    0 19748    88 19023 31713 46  9 45  0  0  0
+ 1  0 3340204 2092972 164296 13999508    0    0    40     4 3014 3952  3  1 96  0  0  0
+pswpin 11472616
+pswpout 20255642
+pgmajfault 15720283
+
+== file cache pressure ==
+Cached:         12644704 kB
+SwapCached:       891796 kB
+Dirty:              1140 kB
+Writeback:             0 kB
+WritebackTmp:          0 kB
+vm.524288
+
+== prod liveness proof (read-only) ==
+engine_pids=3364796 
+health={"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image

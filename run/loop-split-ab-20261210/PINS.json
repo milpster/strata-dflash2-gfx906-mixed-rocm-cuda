@@ -1,0 +1,163 @@
+{
+ "purpose": "offline staging for split-30 vs split-32 loop adapter A/B",
+ "created": "2026-12-10",
+ "engine": {
+  "path": "/mnt/srcds/Strata-wt-looped/build-looped/strata",
+  "size": 50559152,
+  "sha256": "5d3cfab21a8b68eb75ffbd98723eb8df80d279caa50a0c3c1d9d746ead9586ae"
+ },
+ "helper": {
+  "path": "/mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-cuda/strata-expert-helper",
+  "size": 53247136,
+  "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+ },
+ "adapter": {
+  "path": "/mnt/srcds/Strata/run/loop-window-20261210/adapter/ckpt_final.safetensors",
+  "size": 280990961,
+  "sha256": "021b46c882468bd623b81a887ebd3ed2dcbc4c3a00a53e1ebb3b7c1d21230602"
+ },
+ "adapter_json": {
+  "path": "/mnt/srcds/Strata/run/loop-window-20261210/adapter/ckpt_final.json",
+  "size": 839,
+  "sha256": "18abd13b055cfa771783d9141380b9f27cd800b1da2613f620a1fd86eacaf8b7"
+ },
+ "prior_pin_engine": {
+  "path": "/mnt/srcds/Strata/run/candidate-pin-20261210-looped-two-pass/rpcw-hip/strata",
+  "sha256": "800ab76209370c6fd85ece876c88c473fd387a6e64958fb8da33c178f9bbe37f",
+  "status": "DO NOT USE: differs from the requested final build"
+ },
+ "restore": {
+  "engine": "/mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata",
+  "engine_sha256": "54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126",
+  "helper": "/mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-cuda/strata-expert-helper",
+  "helper_sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+  "config": "/mnt/srcds/Strata/prod-config-20261210-elide-devbuf.json",
+  "config_sha256": "692deb815c5dd86ffdf4bc32ed959d116539eeee9c6f868056a8783eada4f7d3",
+  "state": "/mnt/srcds/Strata/run/prod-swift15-f16kv-mixed-supervisor.json"
+ },
+ "staged_bin": "/mnt/srcds/Strata/run/loop-split-ab-20261210/pins/loop-two-pass",
+ "staged_adapter": "/mnt/srcds/Strata/run/loop-split-ab-20261210/adapter/ckpt_final.safetensors",
+ "base_config": {
+  "path": "/mnt/srcds/Strata/run/loop-window-20261210/alias-1/window-config.json",
+  "sha256": "a3e97d9e968a1065be5ad0821860a3687ad467cf28dc30182c39f45611d10365"
+ },
+ "configs": {
+  "split-30": "3335603f94c35226ec66b3ee44b982e9b95e19fb6e79f5dc8bc5baa98430582d",
+  "split-32": "da03f10cdad6bdf15d114e10ac2aaf886536d90011a430faaf7f9c355cff922d"
+ },
+ "audit_env": {
+  "STRATA_LOOP_PLAN_AUDIT": "1",
+  "mechanism": "config env -> serve/server.py child_env"
+ },
+ "split_arg": {
+  "split-30": "--layer-split 30",
+  "split-32": "--layer-split 32",
+  "mechanism": "config layer_split -> serve/server.py engine_args"
+ },
+ "staged_engine": {
+  "path": "/mnt/srcds/Strata/run/loop-split-ab-20261210/pins/loop-two-pass/rpcw-hip/strata",
+  "sha256": "5d3cfab21a8b68eb75ffbd98723eb8df80d279caa50a0c3c1d9d746ead9586ae",
+  "size": 50559152,
+  "regular_file": true,
+  "executable": true
+ },
+ "staged_helper": {
+  "path": "/mnt/srcds/Strata/run/loop-split-ab-20261210/pins/loop-two-pass/rpcw-cuda/strata-expert-helper",
+  "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+  "size": 53247136,
+  "regular_file": true,
+  "executable": true
+ },
+ "staged_regular_files": true,
+ "containment": "realpath of each staged binary is under pins/loop-two-pass; runner verify_engine check satisfied",
+ "launcher": {
+  "path": "/mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+  "sha256": "74a1b0e3445be9f9abba99a93ff3557936397d08becee95dd52f2e58eebcafed"
+ },
+ "server": {
+  "path": "/mnt/srcds/Strata/run/port0218-server/serve/server.py",
+  "sha256": "2d6f2f6bcbb38272a95926b93c2693193a1ff62bfd22dd88a818731a53b5a7f1"
+ },
+ "run_arm": {
+  "path": "/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/run_arm.py",
+  "sha256": "c44ca354f28a13a56726dd1e50c8fc22bfeaeb643a88fb7020b7ab7d40c5d84e"
+ },
+ "run_phase0_window": {
+  "path": "/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/run_phase0_window.py",
+  "sha256": "df7aa21f3c3d5e23569a95c1a6e5ab3a2a7e50ee369d313d2aa482694a866183"
+ },
+ "phase0_window": {
+  "path": "/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/phase0_window.py",
+  "sha256": "975e5c3ed5564850f8e6c54047481a058cb8268671c0dbb13bee2c42bfe300b9"
+ },
+ "runner": {
+  "path": "/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/run_phase0_window.py",
+  "sha256": "df7aa21f3c3d5e23569a95c1a6e5ab3a2a7e50ee369d313d2aa482694a866183"
+ },
+ "read_solo_trace": {
+  "path": "/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/read_solo_trace.py",
+  "sha256": "207af72f5186f9f5648db76b5e4e39c687b11bda34fec31984a7233e6bef88e4"
+ },
+ "solo_trace_selector": {
+  "path": "/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/solo_trace_selector.py",
+  "sha256": "02babea61ae10f93ff25115abab466f2b59e67b28f43eb3b24e9720ee83905c5"
+ },
+ "selftest_safety": {
+  "path": "/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/selftest_safety.py",
+  "sha256": "fe9edaf5226439887833e39625065cdbde92ee59bddf3786512b78342e9ca4ce"
+ },
+ "sess_token_compare": {
+  "path": "/mnt/srcds/Strata/tools/sess_token_compare.py",
+  "sha256": "76a67fa762db265893fbed7afa2a7926f237876980662668d5fa364b23fa07df"
+ },
+ "capture_controller": {
+  "path": "/mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/D_capture_sequence.sh",
+  "sha256": "577ab09e40d43f247b24249dd4e9d302f09eaef206e29f9170b1f8e7c5ebcbe4"
+ },
+ "capture_summarizer": {
+  "path": "/mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/E_summarize_capture.py",
+  "sha256": "875d3233aacee00383b5e7244171f1f3e0bc202439e4bddef44b202406d85523"
+ },
+ "helper_wait_shim": {
+  "path": "/mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/bin/rpcw-cuda/strata-expert-helper",
+  "sha256": "a22d6e5ff5eb9c8d4ce3841647e663810b770c07c019815aa8756f399cb59722"
+ },
+ "archived_a1": {
+  "path": "/mnt/srcds/Strata/run/loop-window-20261210/window-gate-4/records/A1/leg.json",
+  "sha256": "0431e1937a70f2020cc159aebda9b5a1e90311aa085b5b28e122697ff3acf3d2"
+ },
+ "nsys": {
+  "version": "2025.5.2.266-255236693005v0"
+ },
+ "pin_pass": {
+  "date": "2026-12-11",
+  "tip": "af08031ddff42f49b04e3f17520330daf6f4f246",
+  "note": "re-hashed from the af08031d tree; no rebuild; immutables unchanged"
+ },
+ "capture_selftest": {
+  "path": "/mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/tests/selftest.sh",
+  "sha256": "6b88b22a17351d5574e86fff2c76c924d73b62178037e12030416809ddb04b8f",
+  "role": "provenance-only; not an executed required pin"
+ },
+ "documents": {
+  "source": {
+   "branch": "loop-window-runner",
+   "tip": "af08031ddff42f49b04e3f17520330daf6f4f246",
+   "clean": true
+  },
+  "mode": "option D: plain copies plus path/hash pins",
+  "known_untracked": "bench/conv-cache-window/verify-before-fix/"
+ },
+ "documents_readme": {
+  "path": "/mnt/srcds/Strata/run/loop-split-ab-20261210/README.md",
+  "sha256": "61759a9c57c0086127994abeb4b6523bdb42ec4e1e72293060662cda0ad469dc"
+ },
+ "documents_commands": {
+  "path": "/mnt/srcds/Strata/run/loop-split-ab-20261210/COMMANDS.md",
+  "sha256": "fb9ae67b7a40f01e631a550c88a865bbe0595cce481c6641522bdd46f41a913c"
+ },
+ "documents_live_delegation_brief": {
+  "path": "/mnt/srcds/Strata/run/loop-split-ab-20261210/LIVE_DELEGATION_BRIEF.md",
+  "sha256": "b500c9ce32fe02fa38f31530cd9ad7d0147d33316b2168ccef200012f051684b"
+ }
+}

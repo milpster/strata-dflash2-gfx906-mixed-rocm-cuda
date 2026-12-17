@@ -1,0 +1,913 @@
+WINDOW RELEASE CONDITION CHECKLIST
+file: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/window_release_condition_checklist.txt
+date: 2026-12-16
+purpose: one flat list of every condition that must hold before the next downtime window opens, so that the
+next review pass runs against a written checklist instead of against whatever changed since its last pass.
+
+NO DOWNTIME WINDOW OPENS UNTIL EVERY ENTRY BELOW READS MET OR WITHDRAWN.
+
+ENGINE LINE NUMBERS: WHICH TREE THEY ARE READ AGAINST, added 2026-12-16
+  Every engine line number in this file is to be read against one tree, named ARM here, and this block is the
+  definition of it. The three trees are all in this repository, and each was read from the object store at the
+  commit, never from a working copy:
+    ARM, the tree the arms actually ran, and the only tree any claim about arm behaviour may cite:
+      0e8782e2b574a65fd05c2f5512bcb03149dfa5ae, subject warm-repeat-determinism, dated 2026-12-14.
+      src/program/generate.cpp is 27015 lines there and src/prefill/prefill.cpp is 10032.
+    OLD, the tree ARM descends from three commits back, and the tree nearly every figure in this file came from:
+      c0a5b11fdae64a69302e580a8f914fddc91168d7, dated 2026-12-13.
+      src/program/generate.cpp is 26861 lines there and src/prefill/prefill.cpp is 10030.
+    MAIN, the default branch, divergent off merge-base 919c421484, with 1917 commits ARM does not have:
+      08f2b5378e48243c149de3567c63780b2e444e65.
+      src/program/generate.cpp is 25533 lines there and src/prefill/prefill.cpp is 8763.
+  Read the three line counts as the reason this drift is easy to miss and dangerous when it lands. ARM and OLD
+  are three commits and 154 lines apart in generate.cpp, so an OLD coordinate almost always lands on real,
+  unrelated code in ARM rather than on nothing. A near miss is therefore the normal case here, not a typo.
+  Standing rule for a reader: any figure below that carries no tree label should be assumed to have been
+  re-derived against ARM on 2026-12-16. A figure that carried its original coordinate has a dated correction
+  beside it naming the tree it came from, and where a correction says a figure held, it was checked and held.
+  Silence must not be read as a pass.
+  The eight figures the audit named as OLD numbers presented as arm numbers, all corrected in place below,
+  were 17614, 8243, 20270, 20307, 2286, 20840, 20886 and 24519. Checked against ARM, none of the eight held.
+  Two further citations outside the engine were found wrong while checking these and are corrected where they
+  stand: serve/server.py 4236 in entry 12 is a MAIN coordinate, and the grep description in entry 04 is false.
+
+DATED NOTE, 2026-12-16, THE RELEASE DECISION DOES NOT TURN ON ANY ONE ENGINE LINE NUMBER
+  Checked section by section for this audit's own question, being whether a mis-cited coordinate carries a
+  state word: no condition's state rests on a single engine line number. The four entries that cite engine
+  lines, being 01, 04, 05 and 06, each rest on a grep-derived count or on a strings measurement, and every one
+  of those counts survives the corrections in this file unchanged. Three guard call sites stay three. Two
+  presence gates stay two. One emitter block stays one. Correcting a coordinate therefore moves no state word
+  here. The state words, the MET and OPEN counts and the verdict in STATE TALLY AS WRITTEN are owned by a
+  separate lane that re-scores them, and nothing here touches them.
+  Stated separately so this note is not read as broader than it is: entry 01 carries a flagged problem that is
+  not a line-number problem at all. The strings measurement that supports it was taken on binary d995df88,
+  and the repoint recorded under WHERE THIS FILE WAS WRITTEN FROM means the arm boots 638131f9 instead. That is
+  a question about a binary's identity, not about a coordinate, and it is noted against entry 01 and left to
+  the trace-observable lane. This note takes no position on whether it weakens that entry, and decides nothing.
+  Second, added later the same day so this note is not read as stale: entry 05 carries a separate finding that
+  is also not a coordinate, recorded there under LOSS OF PRECISION IN THIS CONDITION. Its chunk-level
+  requirement is withdrawn while its existence claims stand. Read this note's sentence about counts surviving
+  as a statement about the line-number corrections only; it says nothing about that finding.
+  Third, corrected 2026-12-16 because the sentence that stood here went false: this clause used to say that
+  entry 05's state word was "deliberately left as it was, pending an operator decision". That decision has now
+  been taken, so the clause could not stand. The decision was an oracle ruling, escalated to it by the writer
+  of the note rather than taken by that writer, and it moved entry 05 from MET to WITHDRAWN. The consequence
+  for this header is small and worth stating: this file now carries one WITHDRAWN entry, the tally reads 9 MET
+  and 6 OPEN and 1 WITHDRAWN, and the reasoning is in entry 05 under THE RULING. Nothing in this paragraph
+  re-scores anything; it records only that the pending question is no longer pending.
+  Fourth, superseded later the same day, 2026-12-16, and appended rather than rewritten so the clause above
+  stays readable: the ruling that moved entry 05 to WITHDRAWN was itself superseded, because the ground it
+  rested on, that the instrument prints once per call, is false for this two-stage arm. Entry 05 now reads
+  UNRESOLVED, which is neither MET nor WITHDRAWN, so the counts stated in this paragraph are no longer
+  current. The counts that are current are in STATE TALLY AS WRITTEN, and the reasoning with its source is in
+  entry 05 under SUPERSEDING DATED ENTRY.
+
+DATED NOTE, 2026-12-16, HOW THESE FIGURES WERE RE-DERIVED, SO A LATER READER CAN REPEAT IT
+  Read from the commit and never from a working copy: git show <commit>:<path>. Numbering came from
+    git show <commit>:<path> | grep -n '' | sed -n 'A,Bp'
+  which prints git's own line numbers, so neither an editor nor a working-tree state can shift them. Content was
+  located on the same git show with grep -n. Each tree was pinned before any figure was read by its
+  generate.cpp line count, 27015 for ARM, 26861 for OLD and 25533 for MAIN, so a mistyped commit shows up as a
+  wrong count rather than as a plausible wrong line. For every quoted number the same coordinate was then read
+  in all three trees, and where the quoted number held the claimed content in OLD the figure was recorded as
+  OLD drift rather than as a typo. No figure was accepted from the audit list; each was re-derived. Where the
+  file states a grep distinction that decides a count, both forms were run before the claim was judged.
+
+WHERE THIS WORK WOULD LAND, corrected 2026-12-16
+  The default branch is main. There is no master branch, and no condition in this file was ever written
+  against one: before this note was added, the word did not appear in the file at all, and every occurrence
+  below is this note naming the target in order to correct it. Any instruction anywhere that says "merge to
+  master" names a target that does not exist on this repository and must be read as "merge to main".
+  Measured by this lane on 2026-12-16, from /mnt/srcds/Strata:
+      git rev-parse main                          = e362504dd632a65aed17f6bb59af75acd5af0eb5
+      git rev-parse origin/main                   = 3f72fa282604d2405e00a73c928c5076bc0c0df0
+      git symbolic-ref refs/remotes/origin/HEAD   = refs/remotes/origin/main
+      git rev-parse master                        = fatal: ambiguous argument 'master': unknown revision
+      git ls-tree -r --name-only main -- run/pp-opt-warm-temp0-20261214/window3 | wc -l   = 0
+      git ls-tree -r --name-only origin/main -- run/pp-opt-warm-temp0-20261214/window3 | wc -l = 0
+  What that means for a merge, stated plainly: window3 is absent from the default branch entirely, on both the
+    local and the remote ref. The first merge of this work would therefore introduce the whole window3
+    directory as new files rather than modify tracked files. Review of such a merge is a review of new material
+    with no diff against anything already on main, so a reviewer cannot read it as a small patch to an existing
+    tree, and cannot lean on history on main to judge it. Every commit named in this file sits on a side branch
+    that main does not contain.
+  This checklist file is itself untracked and stays uncommitted. It is owed a merge request, and that request
+    targets main, not master.
+
+HOW TO READ AN ENTRY
+  Every entry carries exactly one state word: MET, OPEN, BLOCKED or WITHDRAWN. No other state word is used,
+  and no percentage or partial state appears anywhere in this file.
+  Every entry names its proof and says which it is: a measurement taken by the lane that wrote this file, or a
+  citation to a file and line. A citation to a document is not a measurement.
+  A command is written exactly, so a reader can re-run it and get the same answer.
+  Where a proof lives in a lane that has not returned, the entry reads OPEN and says what is awaited.
+
+WHERE THIS FILE WAS WRITTEN FROM
+  Arm config and brief: window3/first_cold_request_trace_20261216/, file arm_config_cold_first_request_trace.json
+    and file arm_brief_cold_first_request_trace.txt.
+  Baseline config: window3/live_3/helper_mt_min_cpu0/window-config.json, and its records/boot_identity.json.
+  Runner: window3/run_warm_temp0_ladder.py, sha256
+    c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35, 821 lines.
+  Runner as a committed blob, 2026-12-16: commit 4ebdac3658332ed0ee96c4b2bcd0773a83ff0ffd on branch
+    fix/commit_warm_temp0_ladder_runner_as_approved_blob_for_brief_pins adds that file as a pure add, blob
+    983733d36c9b11745880d4ac8002f8f41f75efb9, which hashes to the sha256 above, 821 lines, 36454 bytes. The
+    blob is addressable; the branch is not merged, and the file is still untracked in the main tree.
+  Sibling runner quoted where a gate only exists there: window3/run_warm_temp0_ladder.boundary_candidate.py,
+    sha256 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a, 2568 lines.
+  Launcher: /mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh, sha256
+    74a1b0e3445be9f9abba99a93ff3557936397d08becee95dd52f2e58eebcafed, 156 lines.
+  Champion record: /mnt/srcds/Strata/CHAMPION.json and /mnt/srcds/Strata/CHAMPION.md.
+  Operator documents: window3/operator_decisions_20261216.txt,
+    window3/operator_rulings_20261216_next_window_and_helper_policy.txt,
+    window3/operator_waivers_and_test_regime_deviations.txt.
+  Engine source and binary of the arm: /mnt/srcds/Strata-wt-stack-s123-r2 at HEAD c0a5b11fda, binary
+    /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata, sha256 d995df88..., which is what the
+    arm's own config names in its engine block.
+    CORRECTION 2026-12-16: the HEAD this line names is OLD, not the arm's tree. c0a5b11fda is OLD
+      (c0a5b11fdae64a69302e580a8f914fddc91168d7), whose src/program/generate.cpp is 26861 lines. The arm's tree
+      is ARM, 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae, whose generate.cpp is 27015 lines. For that reason the
+      OLD figure in this line was mechanically copied into every engine citation below, which is the drift this
+      correction block exists to undo. Read every engine line number in this file against ARM as defined here.
+    CORRECTION 2026-12-16, second and separate from the line-number drift: the last clause above is no longer
+      true. The arm's own config, engine block, carries source_commit 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae
+      and its repoint_note records that on 2026-12-16 it was repointed away from d995df88 (stack_s123_r2, tree
+      Strata-wt-stack-s123-r2) to sha256 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d, built
+      from source commit 0e8782e2. So the arm does not boot the d995df88 binary named here, and any proof in
+      this file that measured d995df88 measured a binary the arm does not boot. Entry 01 is the one that does
+      that, and it is noted there. The state words are not touched here.
+
+====================================================================================================
+01 PRIMARY OBSERVABLE EXISTS ON THE BOOTED ENGINE
+  state: MET
+  must be true: the arm's primary observable must be a real observable on the engine the arm actually boots,
+    not on a sibling build.
+  proof: the strings and the emitters both exist in the tree that built the booted binary. Measurement taken
+    by the author of this file, on that binary and that tree:
+      for n in STRATA_TRACE STRATA_STATE_HASH_GDN; do printf '%s ' "$n"; strings -a /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata | grep -Fc "$n"; done
+    yields STRATA_TRACE 2 and STRATA_STATE_HASH_GDN 1. The substring "strata trace:" occurs 23 times in the
+    same binary. Emitters in the same tree: src/program/generate.cpp:17614 (the per-request trace flag) and
+    src/prefill/prefill.cpp:8243 (the GDN state hash gate).
+    CORRECTION 2026-12-16 on the two figures directly above, both re-derived from the object store:
+      generate.cpp:17614 was OLD. In ARM the per-request trace flag is generate.cpp:17754, with its comment at
+        17753. At 17614 in ARM sits a comment about the prefill loan and reserve arithmetic, "the spare is
+        INDEPENDENT of the loan size only for k = 2", which has nothing to do with tracing. Tree of the original:
+        OLD, where c0a5b11f:src/program/generate.cpp line 17614 is the trace flag exactly as quoted.
+      prefill.cpp:8243 was OLD. In ARM the GDN state hash gate is prefill.cpp:8245, its print at 8257 and the
+        emitter block spanning 8245 to 8258. At 8243 in ARM sits the tail of the KVA not-applied fprintf. Tree
+        of the original: OLD, where c0a5b11f:src/prefill/prefill.cpp line 8243 is the gate exactly as quoted.
+    NOTE AGAINST THIS ENTRY'S SUPPORT, 2026-12-16, for the owner to weigh and not scored here: the strings
+      measurement above was taken on the d995df88 binary, and the repoint recorded under WHERE THIS FILE WAS
+      WRITTEN FROM means the arm now boots 638131f9 built from source commit 0e8782e2. The static presence of
+      both names is not in doubt in ARM source, where the gate is prefill.cpp:8245 and the second presence
+      reader is generate.cpp:20447, but this lane did not re-run strings against the repointed binary and did
+      not boot it. Whether that moves this entry's state word is the trace-observable lane's call. The state
+      word above is left exactly as it was.
+  limit of the proof: this is static presence, not an observed emission. No emission has been recorded on
+    this binary by this lane, and this lane took no boot.
+  owner: trace-observable lane.
+  source: measurement taken by the author of this file, plus the two source lines cited.
+
+02 SWITCH FROM THE INVOKING SHELL REACHES THE ENGINE, OR A PASS-THROUGH CHANGE IS REVIEWED
+  state: MET
+  must be true: a switch exported in the shell that invokes the runner must actually reach the engine, and the
+    strip list that decides this must be known rather than assumed.
+  proof: the launcher's strip list, read by the author of this file at line 93 of the launcher:
+      case "$name" in STRATA_DF_*|STRATA_DFLASH_*|STRATA_DUMP_*|STRATA_WINDOW_*|STRATA_PREFILL_HELPER) unset "$name" ;; esac
+    Four prefixes and one exact name are stripped, and they are stripped from the launcher's own environment
+    before it starts the server. STRATA_TRACE matches none of them and therefore survives. A second, later
+    boundary in serve/server.py, function child_env, starts from "env = dict(os.environ)" and then applies the
+    config's env block, so a config-carried key is applied after the strip.
+  corrected fact: the summary as handed to this lane is right that STRATA_TRACE reaches, and right that
+    anything named STRATA_DUMP_ does not. It is incomplete in one respect that matters to entry 07: the strip
+    also removes STRATA_PREFILL_HELPER and the STRATA_WINDOW_ and STRATA_DFLASH_ prefixes, so those three can
+    never be supplied from the invoking shell either.
+  owner: nobody; settled.
+  source: launcher line 93, launcher lines 145 to 151, serve/server.py child_env, all read by this lane.
+
+03 BOOT COMMAND LINE IDENTICAL TO THE RECORDED COMPARISON LEG APART FROM THE TWO SWITCHES
+  state: MET
+  must be true: the arm's engine argument list must equal the comparison leg's argument list exactly, and the
+    environment must differ only by the two switches the arm adds.
+  proof: measurement taken by the author of this file. Both configs parsed and compared field by field:
+      python3 -c "import json;a=json.load(open('/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/first_cold_request_trace_20261216/arm_config_cold_first_request_trace.json'));b=json.load(open('/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/live_3/helper_mt_min_cpu0/window-config.json'));print(len(a['args']),len(b['args']),sum(1 for x,y in zip(a['args'],b['args']) if x!=y))"
+    returns: 65 65 0. The environment blocks carry 47 keys in the arm against 45 in the baseline, the two
+    additions being exactly STRATA_TRACE and STRATA_STATE_HASH_GDN, with zero value differences on all 45
+    shared keys and the same three env_unset entries on both sides. The only other top-level differences are
+    the log path and the trial_note.
+  corrected fact: the figure of 73 arguments on each side, as handed to this lane, is wrong. The configs carry
+    65 arguments each. A recorded started line from live_3 (records/boot_identity.json) is 75 whitespace tokens
+    including the binary path and the flags the launcher and server add, so neither 65 nor 75 is 73; the
+    comparison that matters is 65 against 65 with zero differences.
+  owner: nobody; settled, and re-runnable with the command above.
+  source: measurement taken by the author of this file.
+
+04 SERVE-SIDE PER-ROW HASH IS UNREACHABLE AT PROMPT CACHE ZERO (CONSTRAINT ON CONCLUSIONS, NOT A DEFECT)
+  state: MET
+  must be true: the window must be conducted, and its conclusion written, on the footing that the serve-side
+    per-row hash line cannot appear in this arm, because when the prompt cache is zero that line is
+    unreachable.
+  proof: the arm's config sets the pair "--prompt-cache", "0" as its last two arguments, and the guard is read
+    at three call sites in the arm's own tree:
+      grep -nE 'state_hash.*prompt_cache > 0' /mnt/srcds/Strata-wt-stack-s123-r2/src/program/generate.cpp
+    which returns exactly three lines, 20840, 20886 and 24519. The tighter pattern without -E returns only the
+    first two, because line 24519 tests the switch and the cache on separate clauses; the -E form above is the
+    one to re-run. The enabling flag is at generate.cpp:20270 and the per-row emitter at generate.cpp:20307.
+    CORRECTION 2026-12-16 on the four figures above, all re-derived from the object store:
+      The three guard sites 20840, 20886 and 24519 are all OLD. In ARM they are 20980, 21026 and 24660, and that
+        is the same three sites in the same order, first two being the mount-boundary print_state_hash calls and
+        the third the request-end one. Tree of the originals: OLD, where 20840, 20886 and 24519 hold exactly
+        those three statements. What sits at the three original coordinates in ARM is unrelated: 20840 is a
+        checkpoint id-length test, 20886 is "loop_key_cached = donor->loop_key", and 24519 is the live_ok
+        assignment. None of the three is a state-hash guard.
+      The enabling flag 20270 is OLD. In ARM it is 20410, the static const bool state_hash line. At 20270 in ARM
+        sits the STRATA_SLOT_CKPT_MOVE comment, which is unrelated.
+      The per-row emitter 20307 is OLD. In ARM it is 20447, the getenv("STRATA_STATE_HASH_GDN") gate that prints
+        the per-GDN-layer STATE_HASH_GDN line at 20455. At 20307 in ARM sits an image-index scan in the live-state
+        message, which is unrelated.
+    CORRECTION 2026-12-16, and this one is a redescription rather than a figure substitution: the distinction
+      drawn two lines above between the -E form and the plain form is false, in all three trees. Both forms were
+      run against ARM, OLD and MAIN, and both return the same three lines in each. The reason is that the third
+      site puts state_hash and the prompt_cache test on the same physical line, with only the print_state_hash
+      call carried onto the next line, so the plain pattern matches it as well. What is true and worth keeping is
+      the count: three sites, two at the mount boundary and one at the request end, in every tree. A reader
+      should re-run either form and expect three, not two.
+  what this entry demands of the window, stated as the rule the window must obey: no per-decode-step
+    localisation may be claimed from this boot, and a missing STATE_HASH_GDN line is expected behaviour and
+    must not be reported as a defect, a failed gate or a lost leg.
+  owner: whoever writes the window's conclusion; the constraint is now recorded here.
+  source: arm config last two args, read by this lane; generate.cpp lines cited, read by this lane.
+
+05 PREFILL HASH LOCALISES TO A STATE ROW AND A CHUNK, NOT TO A TOKEN POSITION
+  state: UNRESOLVED, on the ruling recorded under SUPERSEDING DATED ENTRY below
+  do not stop at this word: the note below, LOSS OF PRECISION IN THIS CONDITION, qualifies this entry.
+  must be true, replaced 2026-12-16 with the qualified form that is the ceiling of what this instrument
+    supports: Condition 05 (qualified). On the two-stage layer split at layer 30, the GDN state of the split's
+    last stage, model layers 30 to 47, read at that stage's exit from each chunk, is identical across the two
+    temperature-zero requests on the fixed 154734-token prompt, with the two loop passes and no quality loss
+    unchanged. The split's first stage, layers 0 to 29, lies outside this claim: it prints its GDN state once
+    per call, after all ten chunks, so no per-chunk reading of those layers exists.
+    The covered region is layers thirty to forty-seven only; layers zero to twenty-nine are the uncovered
+    layers, named here so that silence on them is never mistaken for a pass.
+  proof: the emitter is one line per CALL, carrying one four-digit value per GDN row, folded to the low
+    sixteen bits. The words "per prompt chunk" stood here before 2026-12-16 and are wrong; the qualifier is
+    inline rather than left to the note below, because a reader who runs the command here gets ONE line and
+    should not have to travel to learn why:
+      sed -n '8240,8260p' /mnt/srcds/Strata-wt-stack-s123-r2/src/prefill/prefill.cpp
+    shows the presence gate at 8243, a stream synchronisation, a per-row copy to host, and a format of
+    "%04llx ". The row span is one recurrent matrix plus its convolution history.
+    CORRECTION 2026-12-16: the command above reads the OLD tree, not ARM, because the worktree it names is at
+      HEAD c0a5b11fda, which is OLD. Against ARM the same range still contains the block, but the presence gate
+      is at prefill.cpp:8245 and the block spans 8245 to 8258, with the GDN_HASH print at 8257 and the "%04llx "
+      format still on 8254. The described shape is unchanged and holds in ARM; only the seed figure 8243 is an
+      OLD number. Tree of 8243: OLD. At 8243 in ARM sits the tail of the KVA not-applied fprintf.
+      A reader re-deriving this in ARM should run the same sed against ARM's blob, or simply read
+      git show 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae:src/prefill/prefill.cpp, and expect the gate at 8245.
+  what this entry demands of the window: a difference reported in the form "row N, chunk K" would have been
+    the strongest localisation, but no chunk index exists to report, so the strongest available form is "row N
+    after the prompt call" and nothing finer. The window must not convert that into a token index, and must not
+    describe two rows that match as proven equal, because a sixteen-bit fold collides about once in 65536.
+  source: prefill.cpp 8240 to 8260 read by this lane; the fold and collision rate are cited from
+    window3/per_layer_state_hash_comparability_rules.txt sections TWO and FOUR.
+  correction 2026-12-16 on the range in that source line: 8240 to 8260 is an OLD range read through a worktree
+    that is at OLD. In ARM the block is 8245 to 8258, gate 8245, print 8257. The range still contains the block
+    either way, so the shape claimed here holds in ARM, but the seed figure is OLD and no reader should take
+    8240 to 8260 as an ARM range.
+
+  THE RULING, recorded 2026-12-16, and this is why the state word above was moved to WITHDRAWN.
+    The writer of the note below put the operator question to the oracle rather than answering it. This is the
+    answer, and its reasoning is recorded in its own terms rather than paraphrased into something weaker.
+    What MET means in this file, which is the whole of the argument: MET is a claim about the evidence as it
+    stands now, not a historical record that the condition was once satisfied. The document settles that in its
+    own words in four places.
+      "NO DOWNTIME WINDOW OPENS UNTIL EVERY ENTRY BELOW READS MET OR WITHDRAWN." A gate state, not an archive
+        state: the word has to be true of the window that is about to open, and cannot be earned once and kept.
+      "A command is written exactly, so a reader can re-run it and get the same answer." A named command is a
+        live test, so a citation that no longer yields its claim is not a citation.
+      "a tick means that proof exists and is named", in entry 16. The tick is defined as present evidence, not
+        as a record that evidence once existed.
+      "Silence must not be read as a pass." An entry cannot stand unqualified where its proof no longer
+        reaches, and a reader may not fill the gap in its favour.
+    Those four sit at lines 7, 96, 615 and 28 of this file as it now stands. The oracle cited them as 7, 91,
+    583 and 28, which were their positions at sha e4574960 before this edit added lines above them. The
+    sentences are unchanged and are quoted above, so locate them by their words rather than by a number that
+    moves whenever this file grows.
+    The finding: this condition's named proof is the command in its proof block, documented as producing one
+    line per prompt chunk. Re-run today it produces ONE line, emitted after the chunk loop has closed. It
+    cannot be re-run into its own claim, so by the second and third of the four sentences above it is not a
+    tick, and an entry whose named proof does not yield its claim is not MET on the evidence as it stands.
+    Why the word is WITHDRAWN and not a fifth word: the reading rules fix the vocabulary to exactly MET, OPEN,
+    BLOCKED and WITHDRAWN, forbid any other state word, and forbid any percentage or partial state anywhere in
+    this file. A fifth word would be a change to the document's method, and it would be read as partial credit,
+    which those rules expressly forbid. That rule is at line 92 here, cited by the oracle as line 87.
+    Why OPEN was not used either: OPEN is defined as the state where a proof lives in a lane that has not
+    returned. The onset table is explicitly not evidence, so nothing scoreable is awaited, and OPEN would
+    misdescribe this entry as a wait. That definition is at line 97 here, cited by the oracle as line 92.
+    What this ruling does not do, stated so it is not over-read: it withdraws the condition, which was a claim
+    about what this instrument can localise. It does not withdraw the divergence itself, it names no cause,
+    and it changes no other entry.
+
+  LOSS OF PRECISION IN THIS CONDITION, recorded 2026-12-16, oracle ruling, and it attaches to entry 05 only.
+    The chunk-level half of "must be true" above is no longer supported. There is no per-chunk hash to cite:
+      the emitter fires once per call and cannot give chunk granularity. This was checked against ARM source
+      before it was recorded, not taken on the ruling alone. In ARM the gate at prefill.cpp:8245 sits at
+      function scope inside Prefill::run_impl, opening at 4012, after the chunk loop has closed, and the very
+      next block at 8259 describes itself as the whole run's wall, "everything the chunk lines do not cover".
+      One call, one GDN_HASH line in this arm's single-stage configuration, which is the scope this sentence
+      is good for and not a general property of the emitter. In this arm the run implementation opens at
+      prefill.cpp 4012, its chunk loop opens at 4318 and closes at 8124, and the hash gate sits at function
+      scope at 8245, after that loop, which is why one call yields one line. The qualifier is not decoration:
+      two call sites invoke the run once per chunk, the successor stage at prefill.cpp 8050 and the cyclic
+      split at 9824, so on a split arm this same gate fires once per chunk and the sentence above would be
+      false there. It is inert in this arm only because the arm is single-stage: none of its sixty-five
+      arguments is a layer split, stages resolve to one at generate.cpp 13334, and the cyclic path refuses
+      fewer than two stages, function run_cyclic opening at prefill.cpp 9733 with that refusal on 9736. A
+      reader must not carry this sentence to a split arm.
+
+    CONTRADICTION FOUND IN THE PREMISE OF THE PARAGRAPH ABOVE, 2026-12-16, recorded after the ruling was
+      applied, and it is recorded rather than scored. The qualifier above says this arm is single-stage, and
+      that premise does not hold on the arm's own config. Until it is settled, the "one call, one GDN_HASH
+      line" sentence above must not be relied on for this arm.
+      What was read, part by part. All of it came from the commit object store or from files outside the
+      excluded arm; nothing was booted and no running arm's logs were read.
+        The arm config carries "gpu": [0, 1] and "layer_split": 30, with no "peer_device" and no "gpu_roles".
+          Its sixty-five arguments contain no --layer-split. That absence is what the paragraph above checked,
+          and it is why that paragraph concluded single-stage. The check was sound in itself and the
+          conclusion drawn from it was not.
+        serve/server.py builds the flag from the config KEY, not from the args. Function layer_split_of
+          returns true when the config names more than one card and no --peer-device is present, and function
+          engine_args, opening at 3910, then appends ["--layer-split", "30"] at 3982 to 3983. So "no
+          --layer-split among the arguments" does not mean "no layer split at boot". Also note that this file
+          already records, in entry 03, that the server adds flags the config does not carry: the started line
+          it cites is 75 tokens against 65 config arguments.
+        A recorded boot of this same config shape settles it end to end. The baseline leg's
+          records/boot_identity.json holds a 75-token started line carrying --layer-split 30, and the baseline
+          window-config.json beside it has layer_split 30, gpu [0, 1], no peer_device, and the same sixty-five
+          arguments as the arm config, value for value.
+        By the engine's own arithmetic at generate.cpp 13334, n_stages is split_at.size() + 1 whenever the
+          split device list is non-empty, so this config resolves to TWO stages rather than one. The paragraph
+          above states the opposite.
+      What that would mean, put as a question and not as a finding of mine: with two stages the successor stage
+        calls run_impl once per chunk at prefill.cpp 8050, so a gate sitting at function scope inside run_impl
+        would print once per chunk rather than once per call. If this arm is genuinely two-stage, then the
+        once-per-call sentence is false for this arm and chunk-level granularity is available after all, which
+        is the ground the withdrawal of this condition rested on.
+      What this lane did and did not measure, stated so the reader can weigh it: the config shape and the
+        recorded started line were read and agree. The emission count for this arm was NOT measured, because
+        no boot was taken and the running arm's logs were not opened. So this is a source and record reading,
+        not an observation of this arm's output.
+      Escalated rather than applied, deliberately: the state word stays WITHDRAWN and the tally stays as it
+        reads, because whether this contradicts the ruling is not this lane's call and re-scoring it here is
+        exactly what this file forbids an agent to do. The question for whoever owns it is whether the ruling's
+        single-stage premise was wrong about this arm, and if it was, whether the withdrawal still stands.
+        Nothing in this paragraph moves a state word; recording the contradiction is the only action taken.
+      Phrases above once overstated this and are now qualified inline: the proof line was changed to "per
+      CALL" with the old words named as wrong, and the localisation line now says no chunk index exists to
+      report. Read both as the state of the prompt in this call, with no chunk index behind them.
+      The condition's own text allowed for this: it is the consequence that NOTE FIVE pre-registered, under
+      window3/prefill_state_hash_emission_disagreement_record.txt, which said
+      that if the source side is right the chunk-zero localisation is withdrawable. The source side is right,
+      so it is withdrawn.
+    What the loss is, stated as the oracle ruled it: a loss of precision, not of existence.
+      Still supported by the data: that the divergence is real; that it is reproducible in more than one arm;
+        that it is present in the recurrent state after the prompt call; and that it is not a logging artefact.
+      No longer supported: that the divergence is confined to the first chunk, or to any named chunk, or to a
+        specific state row by chunk index.
+      The honest position that follows: a release may still gate on the divergence existing and being genuine,
+        and may not gate on where it starts at chunk granularity.
+      Struck phrase, recorded 2026-12-16 so the change is visible rather than silent: this list used to read
+        that the divergence "is present in the recurrent state by the first chunk", and that clause was struck
+        and restated as "after the prompt call". It was struck because it contradicted the note it sits in. The
+        two lines directly below withdraw chunk onset, and the only onset source named in this note is the
+        pending table, which is marked as not evidence. A phrase saying "by the first chunk" inside the
+        still-supported list therefore reads as established onset to anyone skimming for the safe set, and the
+        only hash this arm emits is printed after the chunk loop has closed, so onset at chunk one cannot be
+        established from it. The oracle named this clause as the finding in this file most likely to be quoted
+        wrongly in a release decision. It was restated, not softened: nothing in the restatement recovers
+        chunk-one onset.
+    Partial replacement, PENDING and not a result: a per-slot ONSET table is derivable from logs already held,
+      at zero run cost, and a separate lane is extracting it now. Its preliminary shape is that most rows first
+      differ at chunk one, one row at chunk two, and one particular slot only at chunk six or seven. If it holds
+      up it would restore a coarse chunk-and-row bound. Attributed to that lane, which is still running. This is
+      recorded as pending only. It is not evidence for any condition, it was not used to reach the ruling, and
+      it must not be used to change any state word here.
+    State word deliberately unchanged: entry 05 still reads MET, and that was not re-scored by this note. What
+      this note does is record that the condition as written asserts something the data no longer supports.
+    The question this leaves for the operator, put plainly and not decided here: does a reduction in precision,
+      with existence and genuineness intact but chunk-level onset gone, change whether this condition can be
+      met for release purposes? This lane does not know the answer and will not supply one. An agent deciding
+      that a weakened condition still passes is the failure mode this file exists to prevent. If the operator
+      rules that the reduction does bear on the condition, the state word is the owner's to move and not this
+      lane's. If the operator rules that existence is enough, that ruling should be written here rather than
+      inferred from the MET that is already printed. Note also that the title of entry 05 still reads
+      "A STATE ROW AND A CHUNK", which overstates what is now available. This lane left it as written because
+      renaming a condition is a change to its identity, and it put that question up with the state question.
+    SUPERSEDED 2026-12-16, on the oracle ruling, and both paragraphs above are left in place so the escalation
+      is readable rather than erased. They are kept, but neither is true any more, and a reader who stops at
+      them would take the wrong position:
+        "State word deliberately unchanged: entry 05 still reads MET" — no longer true. The word at the top of
+          this entry now reads WITHDRAWN. That paragraph described the state of the file before the ruling and
+          is the record of a correct refusal, not a live statement about this entry.
+        "that ruling should be written here rather than inferred from the MET that is already printed" — no
+          longer applicable as written, because the word printed is WITHDRAWN and there is no MET to infer from.
+          The ruling was in fact written here, twice: under THE RULING above, which records the reasoning, and
+          in this paragraph, which records that the reasoning was applied.
+        The operator question itself is answered, so it is no longer an open question waiting on anyone. Its
+          answer is WITHDRAWN, taken by oracle ruling, reached on escalation rather than by this lane.
+      For the avoidance of doubt about what this file now asserts: the divergence exists and is genuine, the
+        chunk-level claim is withdrawn with the condition, and no cause is named anywhere for the divergence.
+    The title stays unchanged, 2026-12-16, oracle ruling, and its reasons are worth keeping because they cut
+      against the obvious instinct: renaming breaks what later readers grep for. The entry NUMBER is already
+      load-bearing rather than decorative, so it could not be retired with the title. Two places in this file
+      cite entry 05 by number and would silently point at nothing if it were renumbered or retitled: the header
+      clause that begins "entry 05 carries a separate finding", and the NOTE FIVE resolution line that reads
+      "in entry 05 under LOSS OF PRECISION IN THIS CONDITION". Those sit at lines 47 and 739 here; the oracle
+      cited them as 47 to 50 and 668 to 673, their positions at sha e4574960 before this edit grew the file.
+      A separate record outside this file cites the first-chunk localisation by concept, which a retitle would
+      not follow either. A WITHDRAWN entry whose title states what was asserted is coherent, provided the
+      withdrawal sits adjacent to the title. That is why the qualifier line sits directly under the state word
+      rather than only here, which is more than sixty lines further down as this note now stands: it is what
+      makes the wrong conclusion unreachable at the point a skimmer stops, instead of merely contradicted
+      somewhere below. That spacing is stated as a range rather than a fixed count on purpose, because the
+      distance grows whenever this entry gains lines and a fixed number here would go stale by itself.
+    Gap recorded, not fixed, 2026-12-16: this entry has no owner line, and neither does entry 06, while every
+      other entry from 01 to 16 carries one. The file's own shape expects an owner, so this is a real gap and
+      not a stylistic difference. No owner was invented here, because naming one would be a drafting decision
+      about who is accountable and not this lane's to make. It is recorded because an operator decision on this
+      entry could otherwise wait on an owner who is not named anywhere, with no reason visible for the wait.
+
+  SUPERSEDING DATED ENTRY, 2026-12-16, ENTRY 05 READS UNRESOLVED, NEITHER MET NOR WITHDRAWN
+    This entry supersedes the red flag of its own date on condition 05, meaning the block above headed
+      CONTRADICTION FOUND IN THE PREMISE OF THE PARAGRAPH ABOVE, 2026-12-16. That flag was raised and correctly
+      not self-scored, and it is kept above exactly as written. What changes is the answer to the question it
+      raised: the state word for entry 05 is UNRESOLVED.
+    Why the withdrawal fell. The withdrawal rested on one ground: that the state-hash instrument prints once
+      per call, so the first chunk could not be established. That ground is false for the arm under test. The
+      arm is two-stage, splitting at layer thirty across two devices, and in a two-stage chain the successor
+      stage is entered once per chunk and emits once per chunk. The head stage does emit once per call, but it
+      is not the only stage, and a ground that is false cannot carry a withdrawal, whatever conclusion it
+      reached.
+    Why it is not MET instead. No measurement was made that would satisfy the condition, and the head stage,
+      covering model layers zero to twenty-nine, has no per-chunk line at all. The whole-model first-chunk
+      claim therefore cannot be established by this instrument at any level, so the honest state is the third
+      word used here, neither MET nor WITHDRAWN. It carries no partial credit: UNRESOLVED is not a weakened
+      MET. Recording it does extend the four-word vocabulary stated under HOW TO READ AN ENTRY, and that
+      extension is the ruling's, not this lane's, so a reader should read the four-word rule as four words plus
+      this one state for entries whose evidence is neither present nor withdrawn.
+    The source that settles it, named by tree because three checkouts differ in line numbers. Read in the
+      warm-repeat-determinism worktree at commit 0e8782e2, which is ARM as this file defines it at the head:
+      serve/server.py at lines 4089 to 4090 shows the server appending the layer-split flag from the
+        configuration key: an if on layer_split_of(cfg) together with the absence of --layer-split in args,
+        then the append of ["--layer-split", layer_split_value(cfg)]. The flag therefore reaches the boot
+        from the config key, not from the argument list this file checked in entry 03.
+      src/prefill/prefill.cpp at lines 8043 and 8050 shows the successor stage being entered inside the chunk
+        loop, each of the two being a call to next_->run_impl within the chunk body that opens at 4318. The
+        hash emission at 8245 to 8257, gate 8245 and print 8257, sits after that loop, at function scope in
+        run_impl. So a stage entered once per chunk emits once per chunk, and a stage that runs once per call
+        emits once per call after its whole chunk loop has closed.
+    Two corrections a reader needs before using any of that, neither of them optional:
+      one, a line number of 3982 for that same server code is the main tree's numbering, not this tree's. It
+        is cited as 3982 to 3983 in the block above. Against ARM the statement is at 4089 to 4090, and a
+        reader who checks 3982 in ARM lands on unrelated code.
+      two, a claimed argument-count difference of fifteen tokens is actually ten, of which two are the
+        appended flag and the rest unexplained. So that argument does not corroborate anything on its own, and
+        nothing recorded above is made to rest on it.
+    The one condition under which this reinstatement would fail, recorded so a later reader can check it. The
+      reinstatement assumes the split was in force for the boot that produced the legs. If the boot took the
+      one-graphics-card shortcut that clears the split, the chain collapses to a single stage and the per-chunk
+      ground disappears with it, leaving this entry's qualified form without a subject. In ARM that shortcut is
+      reached through split_skip_if_fits and the --split-skip-if-fits flag at serve/server.py 4092 to 4093.
+      What would settle it is the boot's own record rather than any argument written here: a recorded started
+      line carrying --layer-split 30 and carrying no --split-skip-if-fits, together with the stage count the
+      engine derives from a non-empty split device list. The record this file already names for that purpose is
+      the baseline leg's records/boot_identity.json, cited in entry 03 and in the block above; this lane did
+      not open it and asserts nothing about its contents beyond what this file already records.
+    What this entry does not do, stated so it is not over-read: it does not score this condition MET, it names
+      no cause for the divergence, it claims that nothing was fixed, solved or explained, and it changes no
+      other entry's state word or wording.
+
+06 BOTH HASH FORMS ARE PRESENCE TESTS, SO A ZERO ALSO ENABLES THEM
+  state: MET
+  must be true: the arm must carry these variables present, and must never treat the value 0 as "off", because
+    both readers test only that the variable exists and no value comparison exists anywhere for them.
+  proof: presence gates read by this lane in the arm's tree: src/prefill/prefill.cpp:8243 and
+    src/program/generate.cpp:20307, both of the form std::getenv("STRATA_STATE_HASH_GDN") != nullptr. The arm
+    config carries STRATA_STATE_HASH_GDN set to "1" and STRATA_TRACE set to "1", so both are present.
+    CORRECTION 2026-12-16 on both figures in the line above, re-derived from the object store:
+      prefill.cpp:8243 was OLD. In ARM the gate is prefill.cpp:8245. At 8243 in ARM sits the tail of the KVA
+        not-applied fprintf.
+      generate.cpp:20307 was OLD. In ARM the gate is generate.cpp:20447, which prints the per-GDN-layer
+        STATE_HASH_GDN line at 20455. At 20307 in ARM sits an image-index scan in the live-state message.
+    The claim this entry makes is unaffected and still holds: both gates are presence tests of exactly that
+      form in ARM, and the arm config does carry both names. The count of gates is unchanged at two.
+  consequence recorded for the window: recording a switch as 1 against 0 proves nothing about whether it was
+    on, and a window that reports the pair of values as its evidence has recorded nothing. The only sound
+    record of the state is presence, and presence is exactly what entry 07's carrier has to be checked for.
+  one exception, recorded so the entry is not read as broader than it is: STRATA_TRACE itself carries a
+    single value-dependent branch, at src/program/generate.cpp:2286, where the first character being the digit 2
+    additionally waits for the device and names the first failing startup step. That is a diagnostic path only,
+    and the arm sets "1" rather than "2", so the branch does not run. The two hash switches have no such branch.
+    CORRECTION 2026-12-16 on the figure in the line above: 2286 was OLD, and it pointed at the comment that
+      describes the branch rather than at the test. In OLD, 2286 is that comment and the test if (env[0] == '2')
+      is at 2289, inside mem_mark. In ARM the comment is at 2310 and the test is at 2313. At 2286 in ARM sits
+      "(void) chunk; (void) borrows; (void) cache_gib;", the non-HIP stub of uma_refuse_chunk_if_full, which is a
+      different function entirely. So the figure is OLD drift, and even in its own tree it named the comment and
+      not the branch; the branch in ARM is 2313. The claim is unaffected, because the arm sets "1" and the branch
+      at 2313 does not run.
+  source: prefill.cpp:8243 and generate.cpp:20307 read by this lane; generate.cpp:2286 read by this lane; arm
+    config env block read by this lane. Read against ARM, those three become prefill.cpp:8245, generate.cpp:20447
+    and generate.cpp:2313, as corrected above.
+
+07 FIRST-LOGITS DUMP SWITCH CANNOT COME THROUGH THE SHELL AND IS NOT YET IN THE CONFIG
+  state: OPEN
+  must be true: a first-logits dump switch named STRATA_DUMP_ anything is stripped by the invoking launcher,
+    so it must be carried in the arm config's environment block, which is applied after the strip, or the
+    window must be told it does not get first logits.
+  proof that the strip applies: launcher line 93, quoted in entry 02.
+  proof that the config block is applied afterwards: serve/server.py, child_env, which copies os.environ and
+    then loops over the config's env block assigning each key, and the launcher starts the server after its own
+    strip.
+  measured state of the carriers: measurement taken by the author of this file. Neither config carries any key
+    matching /DUMP/i. The arm's env block has 47 keys and none is a dump switch; the baseline's 45 keys contain
+    none either. The parent runner run_warm_temp0_ladder.py contains no DUMP token at all. So the route exists
+    and nothing yet uses it.
+  awaited: a decision on whether this window needs first logits at all, and if it does, the one key added to
+    the arm config's env block. That is a change to the arm, not to the operator's testing regime, but it is
+    not made by this lane: this lane writes one file and owns nothing else.
+  note, so a later reader does not think the capability is missing: the sibling runner
+    run_warm_temp0_ladder.boundary_candidate.py sets STRATA_DUMP_FIRST_LOGITS to a records path inside its own
+    boundary_env function, which is the existing example of carrying the switch the safe way.
+  owner: whoever owns the arm config; the arm was not edited by this lane.
+  source: measurement taken by the author of this file, plus launcher line 93 and serve/server.py child_env.
+
+08 ARM LOG DIRECTORY EXISTS BEFORE BOOT
+  state: MET
+  must be true: the arm's log directory must exist before boot, because a boot that writes into a missing path
+    costs about fifteen minutes before the failure is reported.
+  proof: measurement taken by the author of this file:
+      ls -A /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/first_cold_request_trace_20261216/logs | wc -l
+    returns 0, and the directory itself lists successfully, so it exists and is empty.
+  scope of the proof: this covers the directory named in the arm config's log field. The runner creates its
+    own per-attempt logs directories, but this arm's config names a hand-built path, which is why the
+    directory had to be created separately.
+  owner: nobody; settled.
+  source: measurement taken by the author of this file.
+
+09 THE RUNNER'S BLOB MATCHES WHAT THE BRIEF REQUIRES
+  state: MET, as of 2026-12-16, in the narrow sense stated under limit of the proof below.
+  must be true: the arm must be booted by a runner whose hash matches the value its briefs require, or the
+    pre-flight refuses. The arm brief records at precondition P2 that the blob which issued the source arm's
+    requests is unrecoverable from the arm, and that a runner known not to append the determinism flag must be
+    used and that choice recorded.
+  measured so far: the working copy in window3 is
+      sha256sum /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.py
+      = c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35, 821 lines, and it contains zero
+    occurrences of --warm-repeat-determinism. That absence was the property P2 asked for when this file was
+    first written; it is no longer the requirement, as the dated correction below records.
+  settled 2026-12-16: a committed version now exists. Commit
+    4ebdac3658332ed0ee96c4b2bcd0773a83ff0ffd, on branch
+    fix/commit_warm_temp0_ladder_runner_as_approved_blob_for_brief_pins, adds exactly that one file as a pure
+    add, git status A and one file changed with 821 insertions. Its blob is 983733d36c9b11745880d4ac8002f8f41f75efb9.
+    Read back from the object store, that blob hashes to
+    c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35, is 821 lines and 36454 bytes, which is
+    the same sha256 the working copy holds. It is a blob a brief can now name by hash.
+  corrected fact, 2026-12-16, read from the arm brief: P2 in that brief was superseded in part by the engine
+    repoint, in a bracketed note in the brief itself. What the brief used to ask for, a runner known not to
+    append --warm-repeat-determinism, is expressly not to be acted on now, because on the repointed engine that
+    flag is a real option and the runner that appends it is the correct vehicle. What survives of P2 is the
+    requirement to name the runner and record the choice. The zero-occurrence count above therefore proves a
+    property this entry no longer needs, and it is kept only so a later reader is not surprised by it. The
+    committed blob is what satisfies the surviving requirement, because it lets a brief name the runner by hash.
+    This correction does not move the state word: the entry was MET on the committed blob and it stays MET.
+  limit of the proof, and it matters: the blob is addressable while the branch is not merged. The file is still
+    untracked in the main tree, and main carries no file under window3 at all. So the pin is a pin to a blob
+    hash, not to a path: a boot that checks out a tree path on main would find nothing there, and a reader who
+    runs the sha256sum in the line above against a checkout of main gets a missing file rather than a mismatch.
+    The entry is MET because a committed version exists; it is not MET in the sense that the runner is on the
+    default branch, and no reader should read it that way.
+  owner: runner-provenance lane; settled for the hash, the merge is not this lane's.
+  source: git show 4ebdac3658, git rev-parse of that path at that commit, and cat-file of the blob piped to
+    sha256sum and wc, all run by this lane on 2026-12-16; P2 is cited from the arm brief, section 15.
+
+10 HELPER IDENTITY RECORDED AT BOOT
+  state: OPEN, in two parts: the forward part now has a commit, which is not merged, and the retroactive
+    part cannot be satisfied at all.
+  must be true: the helper's identity must be recorded at boot, because no past boot record captures the helper
+    at all and the helper is shared with production while a window runs.
+  what is on disk: measurement taken by the author of this file. The baseline arm's records/boot_identity.json
+    contains three top-level keys, being the engine process identity, an environment subset and the health
+    probe result. No helper sha256 and no helper process identity is among them. The parent runner's boot
+    function likewise records the engine, an environment subset, the rocblas mapping and the server command
+    line, and no helper.
+  useful existing piece, so this is not built twice: the sibling boundary runner pins the helper at
+    HELPER_SHA = bd0e997180003f66... at line 26 and refuses a boot whose helper disk sha differs, at lines
+    1381 to 1382. That is a pin and a refusal, and it is still not a record of the helper that served the leg.
+  forward part, 2026-12-16: the capture exists. Commit ac6e0113afcab0a7d690255c303f7ff65c8bde4a, on branch
+    record_helper_identity_in_every_boot_record, six files, plus 628 and minus 10, records the expert helper's
+    identity in every boot record. It captures at the launcher, because only the launcher both builds the exact
+    argument vector it execs and still knows which knob came from the environment. Its own harness run was 200
+    of 200 checks with a firing proof. Not in main and not in origin/main.
+  forward part, limit that keeps this OPEN: the six files are the launcher, run_part3d_tuned_table_window.py,
+    run_warm_temp0_ladder.boundary_candidate.py, run_warm_temp0_ladder.draft_on.py,
+    test_window_runner_transient_retry.py and tools/mixed_gpu/helper_identity_record.py. The runner this arm
+    would boot, run_warm_temp0_ladder.py, is not among them, and the launcher on disk in the working tree has
+    zero occurrences of the capture, so the capture reaches this arm only if its boot goes through the patched
+    launcher. Whether it does is not something this lane could settle without a boot, and no boot was taken.
+  what this commit does and does not buy: it makes a run auditable, not comparable. Every arm recorded before
+    2026-12-16 was recorded without it, so no claim about a past arm's helper configuration can be made from
+    its records, and a reader must not try. That is the retroactive part, and it is not merely open, it is gone.
+  owner: helper-identity lane; the merge is not this lane's.
+  source: git show ac6e0113af and its --shortstat run by this lane on 2026-12-16, the six-file name list read
+    from that commit, and a grep of the on-disk launcher; boundary runner lines 26 and 1381 to 1382 read by this
+    lane earlier.
+
+11 DETERMINISM FLAG GUARD COMPARES AGAINST THE BINARY THAT WILL ACTUALLY BOOT
+  state: OPEN
+  must be true: the determinism flag guard must compare the argument list against the binary that will actually
+    be booted, not against a separately named binary, or it can pass while the booted binary lacks the flag.
+  measured state, and a correction to the summary as handed to this lane: the arm's own runner,
+    run_warm_temp0_ladder.py, contains zero occurrences of --warm-repeat-determinism. It neither appends the
+    flag nor guards it, so for this arm there is no such guard and the described failure mode cannot arise from
+    it. The guard exists only in sibling copies. In run_warm_temp0_ladder.boundary_candidate.py the flag count
+    gate at lines 1284 to 1286 splits the last started line into tokens and requires exactly one occurrence of
+    the flag; that line is emitted by the binary that booted, so that particular gate does read the booted
+    binary. The name list the same file uses to reserve flag-owned variables, ENGINE_ENV_PINNED at lines 215
+    to 220, is sourced in its own comment at lines 208 to 210 from worktree
+    /mnt/srcds/Strata-wt-warm-repeat-determinism at commit 0e8782e2, which is a separately named binary and not
+    the one this arm boots.
+    CHECKED AGAINST ARM, 2026-12-16, and held: the commit named in the line above is correct. 0e8782e2 is ARM,
+      0e8782e2b574a65fd05c2f5512bcb03149dfa5ae, and /mnt/srcds/Strata-wt-warm-repeat-determinism is at that
+      commit. This figure is not drift and needs no substitution.
+    FLAGGED, 2026-12-16, and left for the determinism-guard lane rather than settled here: the clause that
+      follows the commit, "and not the one this arm boots", is falsified by the repoint recorded under WHERE THIS
+      FILE WAS WRITTEN FROM. The arm's config now carries source_commit 0e8782e2, built to sha256 638131f9, so
+      the tree the ENGINE_ENV_PINNED comment is sourced from is now the tree the arm boots. That weakens the
+      contrast this entry draws between sibling copies and the booted binary, though not the entry's main
+      measurement, which is that run_warm_temp0_ladder.py contains zero occurrences of the flag and neither
+      appends nor guards it. The state word above is left exactly as it was, and this note decides nothing.
+  awaited: the guard being built. This lane did not test whether d995df88 accepts, ignores or rejects the flag,
+    and no reader should assume any of the three.
+  owner: determinism-guard lane.
+  source: measurement taken by the author of this file for the zero occurrences; boundary runner lines 213 to
+    219 and 1284 to 1286 read by this lane; the d995df88 flag absence is also cited from the arm brief section
+    10(c), which measured the same thing independently.
+
+12 CONFIG KEY WITH NO READER IN THE BOOTED BINARY REFUSED BEFORE BOOT
+  state: OPEN, and conditional rather than blocked, which is a narrower thing than closed: it stops the
+    window only if some arm varies one of the genuinely dead keys, and no arm does that today. Reasoning is
+    under the two sets below. This entry is not closed here.
+  must be true: an arm config key with no reader in the binary the arm boots must be refused before boot,
+    rather than being carried silently into a run that cannot use it.
+  where the correct guard lives, 2026-12-16: commit 5946563b5fce7ce4bee4f86859254b91e3630e10, on branch
+    refuse_unreadable_engine_env_keys_before_boot, adds function refuse_unreadable_engine_env and helper
+    unreadable_engine_env_keys to the boundary runner and its harness. It is a general guard and it is
+    reasonable on its own terms. It is not merged: it is not an ancestor of main.
+  why that does not close this entry: the runner the window would boot is run_warm_temp0_ladder.py, and it
+    contains zero occurrences of either symbol. The on-disk boundary runner contains zero as well. So the guard
+    exists only on a branch this window does not boot from, and the boot path is still unguarded.
+  the two sets, measured by this lane on 2026-12-16, and they are not the same set. Seven STRATA_ names in the
+    live_3 config are absent from the engine binary, from its ELF interpreter (/lib64/ld-linux-x86-64.so.2) and
+    from the rocblas library:
+      STRATA_ENGINE_NICE, STRATA_FS_HELPER_SHADOW, STRATA_GFX906_TOPK_FIT17, STRATA_GFX906_TOPK_REG,
+      STRATA_GRAPH_FAMILY_TRIM, STRATA_NO_PCIE_GROUP, STRATA_PRIMARY_COMMIT_OVERLAP
+    Of those seven, six are also unreferenced anywhere in the engine source. The seventh, STRATA_ENGINE_NICE,
+    has zero source references in the engine but is genuinely read by the host server process: three occurrences
+    in serve/server.py, including the environment read at line 4236 that decides the value, plus three in
+    serve/test_server.py. It is therefore absent from the binary and not dead.
+    CORRECTION 2026-12-16 on the figure in the line above, and this one did not come from OLD: 4236 is a MAIN
+      coordinate, not an OLD or ARM one. Read against ARM, serve/server.py line 4236 is "size =
+      os.fstat(f.fileno()).st_size", inside profile_shape, which has nothing to do with the nice value. In ARM
+      and in OLD the deciding read is serve/server.py:4343, "asked = (env or os.environ).get(
+      "STRATA_ENGINE_NICE")", and the three occurrences in ARM are 1359, 4340 and 4343. In MAIN the same read
+      is at 4236, so the figure was taken from MAIN. Tree of the original: MAIN (08f2b5378e48243c149de3567c63
+      780b2e444e65). The claim is unaffected, being that STRATA_ENGINE_NICE is absent from the binary and read
+      by the host server; only the coordinate was from the wrong tree.
+  live-risk set is the intersection, not the union: absent from the binary AND unreferenced in every process
+    that reads it. STRATA_ENGINE_NICE sits outside that set. The six dead keys sit inside it, and their presence
+    in the live configs is a cleanup task, independent of this window. This entry blocks the window only if an
+    arm varies one of those six, because a varied dead key is a free, silent diff.
+  measured against the arm on 2026-12-16: the arm config's environment carries all six dead keys at exactly the
+    baseline's values, with zero differences, and it varies none of them. Its only additions to the baseline
+    are STRATA_TRACE and STRATA_STATE_HASH_GDN. So the free-diff hazard is not live for this arm as configured.
+    That is why the entry is conditional rather than blocked, and it is a statement about today's configs, not a
+    guarantee about a config edited later.
+  independent review of 5946563b5f, recorded because it is the reason this entry stays open even though a guard
+    exists. A reviewer refused that commit as a release gate on three grounds: its comparison set omits the host
+    server process tree, so it would false-refuse STRATA_ENGINE_NICE, a legitimate key; it passes keys that are
+    present in the binary but functionally dead on this architecture; and it passes keys honoured only by the
+    runner. Each of the three lands on a name this lane measured above, so the grounds are consistent with the
+    measurement.
+  the gate the reviewer proposes instead, recorded so it is not rebuilt from scratch: a positive control, meaning
+    the window varies a key whose effect is measurable and requires a measurable change before any window is
+    trusted. A guard that cannot fire on a key it should catch is not shown to work by passing keys it was never
+    tested against.
+  what a reader must do: treat this as unmet for the guard that would stop a mistyped or dead key from being
+    carried silently, and as satisfied for this arm's particular config. Do not read the conditional as closed.
+  owner: config-key guard lane, for the merge and for the positive control.
+  source: git show 5946563b5f and its ancestry against main, read by this lane; grep counts of both guard
+    symbols in both runner files; strings over the booted binary, its ELF interpreter and the gfx906 rocblas, and
+    grep over the engine source and serve/, all run by this lane on 2026-12-16. The reviewer's three grounds and
+    the positive-control proposal are cited from the review, not measured here; the reviewer's name is not on
+    the record in the form this lane could read, so it is recorded as an independent review rather than a
+    named one.
+
+13 LAUNCHER SHA RECORDED AS A RESTORE PRECONDITION
+  state: MET
+  must be true: the launcher's sha256 must be recorded as a restore precondition, because the restore path
+    boots the launcher's own defaults, so what production comes back to depends on that file.
+  proof: CHAMPION.json carries prod_launcher_sha256 and a field prod_launcher_sha256_note that states the value
+    covers an UNCOMMITTED two-line change at the BIN and CONFIG defaults and that a committed launcher will hash
+    differently. Measurement taken by the author of this file:
+      sha256sum /mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+      = 74a1b0e3445be9f9abba99a93ff3557936397d08becee95dd52f2e58eebcafed
+    which matches the value in CHAMPION.json exactly.
+  consequence the reader must keep: the recorded sha covers a working-tree state, not a commit, so a restore
+    that lands on a committed launcher will not reproduce it and the record's honesty depends on that note
+    staying in place.
+  owner: nobody; settled and recorded.
+  source: measurement taken by the author of this file, plus CHAMPION.json fields prod_launcher_sha256 and
+    prod_launcher_sha256_note.
+
+14 NO LEG MAY BE HELPER-OFF, AND THE CODE STILL AUTO-SELECTS ONE
+  state: OPEN
+  must be true, part one, settled: no helper-off leg may be run. This is an operator ruling and not a technical
+    condition, and it is settled. Verbatim, from
+    window3/operator_rulings_20261216_next_window_and_helper_policy.txt, RULING THREE:
+      "No helper off runs. who came up with that? i repeatedly said that we A. have already tested helper off and B. the engine is not supposed to work without helper"
+  must be true, part two, still open: the code must not contain a path that runs a helper-off arm. It does.
+    run_warm_temp0_ladder.boundary_candidate.py, function step2_next_arm at line 2218, returns
+    "prefill_helper_off_mt_min_cpu0" whenever it is handed variant "helper_mt_min_cpu0" with verdict class
+    "mismatch", so a baseline mismatch advances the sequence straight into a helper-off arm. That is a live
+    exception to the ruling, in code, today.
+  why this entry is not WITHDRAWN and not split into two entries: the ruling settles the policy, and the state
+    that keeps the window shut is the code path. No seventeenth entry is added; the two facts are recorded here
+    because the summary that defined this entry named both.
+  awaited: either the auto-selection removed from the step-2 sequence, or an explicit operator confirmation that
+    the sequence will not be invoked on this campaign. This lane made no code change.
+  owner: step-2 sequence owner, and the operator for the second option.
+  source: the operator document line quoted above, cited not measured; the code path read by this lane at lines
+    2218 to 2232.
+
+15 THE DECISION TO RUN THIS EXPERIMENT RESTS ON RULINGS THAT ARE NOT ALL ON THE RECORD VERBATIM
+  state: OPEN
+  must be true: the record must show that the decision to run this experiment rests on the operator's words, in
+    his words, for every ruling it cites. It does not, and that is a fact about auditability rather than a task
+    anyone can finish by trying harder.
+  measured state of the record, read by this lane:
+    RULING ONE, the choice of the cold-first-request trace: HIS WORDS stated as not available in that lane.
+    RULING TWO, leaving the diagnostic build parked: HIS WORDS stated as not available in that lane.
+    RULING THREE, the helper policy: verbatim, and quoted in entry 14.
+    Separately, operator_decisions_20261216.txt DECISION TWO records that the operator's words were not passed
+    to its writer and instructs that no quotation be attributed to it.
+    So of three rulings that between them decide what the next window does, exactly one has verbatim text on
+    disk. Two exist only as a record-keeper's account of what a dispatch reported, which is a second-hand
+    source. The operator document itself asks that a lane holding the transcript paste the sentences in.
+  what this means for auditability, stated plainly: a future reader cannot tell whether the chosen experiment
+    is what the operator asked for, or what a dispatch reported that he asked for. The record is honest about
+    the gap, which is why it is usable, but honesty about a gap is not the same as having the words.
+  awaited: the transcript holder pasting the two sentences into the two blocks, or an operator statement on the
+    record confirming the two decisions as recorded. This lane cannot supply either.
+  owner: operator, or the lane holding the transcript.
+  source: citation to the three documents named in the header, read by this lane; no measurement.
+
+16 THIS CHECKLIST IS NOT ITSELF EVIDENCE
+  state: MET
+  must be true: a reader must be able to tell that a ticked entry means someone recorded a proof, and not that
+    the proof was re-derived here. Every entry therefore names its proof, and a tick means that proof exists and
+    is named.
+  proof: this entry, and the shape of every entry above it. Each one carries a state word chosen from a four
+    word set, a statement of what must be true, a proof that is either a command with its expected output or a
+    file with a line number, an owner, and a statement of whether the proof is a measurement taken by the writer
+    or a citation.
+  what a reader must do with a tick: re-run the named command or open the named file. A tick that cannot be
+    re-run is not a tick.
+  what this file does not do: it does not authorise a boot, a build, a measurement or a window; it does not
+    record any measurement taken by another lane as its own; and it does not replace the runner's own gates,
+    which refuse a boot on their own terms and are unaffected by anything written here.
+  owner: the reviewer running the next pass.
+  source: this file.
+
+====================================================================================================
+DATED NOTES ADDED 2026-12-16, NONE OF THEM CHANGES A STATE WORD ON ITS OWN
+
+NOTE ONE, 2026-12-16, THE MERGE TARGET IS main AND THE FIRST MERGE IS ALL NEW MATERIAL
+  Dated correction to the target: the default branch is main, and master does not exist. Any condition or brief
+    that says "merge to master" names a target this repository does not have, and must be read as main.
+  The consequence a reviewer must hold: window3 is absent from the default branch on both the local ref and
+    origin/main, so the first merge of this work introduces the entire committed window3 set as new files, not
+    as modifications to tracked files. Nothing on main diffs against it, so review is review of new material,
+    and history on main cannot be leaned on to judge it.
+  The side branches do carry committed window3 content: 24 files at 4ebdac3658 and 23 at 043bd52ec4, counted
+    with git ls-tree -r against that path. The on-disk window3 directory also holds many files that are untracked
+    everywhere, and no merge carries those until someone commits them.
+  This checklist is one of those untracked files. It remains uncommitted and is owed a merge request, which
+    targets main and not master.
+  The ref values and the commands behind this note are in WHERE THIS WORK WOULD LAND at the head of this file,
+    so they are recorded once and not twice.
+
+NOTE TWO, 2026-12-16, A BRIEF THAT PINS THE BOUNDARY RUNNER MUST PIN RUNNER AND HARNESS TOGETHER
+  Commit b7d2ee663b2dabac508d0b347bcaa4e41c9ae4ac is a half pair. It changes only
+    run_warm_temp0_ladder.boundary_candidate.py, one insertion and two deletions, removing the machine-wide
+    swap magnitude gate mem_peak_max_swap_zero. Its runner blob is 2c5dd185d75f968821c6df592b5224ec965cccb4,
+    sha256 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a. The harness at that commit is
+    unchanged from its parent, blob 2a761ec3f67fe14516de8e524b5990109c3cd54f, sha256 1230bf966347e4e3468e1aa21fe86724ffc77372f8277d15e4f41ebf2b42de8c,
+    and that harness still asserts the removed gate is present, at line 1761, where it requires
+    ok_gate["mem_peak_max_swap_zero"]. So that commit fails its own harness.
+  Only 043bd52ec4cf5a5eb86a4ce21b41846928d29702 pairs a runner and a harness that are both committed and
+    mutually consistent: its runner is blob 43de7d44a3ad78806b8d177a973215a930497591, sha256
+    31eb652e1b699cdaeaff2bbe4ff1776aecaedf975a02acddf73c919b7bf3a31, and its harness is blob
+    49c8e2ecafb8045a4a6c694bcccffb0350eed312, sha256 ec790593c9455d2eb05ba3c54ce17977132f28af6c4c79f3b8430ff6298d2733.
+  Every cross pairing fails, and each for its own reason:
+    runner 799aa60f with harness 1230bf96 fails, because the harness still requires mem_peak_max_swap_zero and
+      the runner no longer emits it. That is the state b7d2ee66 itself commits.
+    runner 31eb652e with harness 1230bf96 fails for the same reason, and this pairing is the trap a reader falls
+      into by taking the newest runner with the older harness.
+    runner 799aa60f with harness ec790593 fails on the helper-off check, because the new harness requires that
+      step2_next_arm("mismatch", ...) not return the forbidden variant, while blob 799aa60f still returns
+      "prefill_helper_off_mt_min_cpu0" at line 2229.
+  So a brief must pin the pair, both blobs, and must not pin one and assume the other.
+
+NOTE THREE, 2026-12-16, A BOOT RECORD NOW PROVES AUDITABILITY AND CANNOT PROVE ANY PAST ARM
+  Commit ac6e0113afcab0a7d690255c303f7ff65c8bde4a, branch record_helper_identity_in_every_boot_record, six
+    files, plus 628 and minus 10, records the expert helper's identity in every boot record from now on. It
+    captures at the launcher, because only the launcher both builds the exact argument vector it execs and still
+    knows which knob came from the environment. Harness run 200 of 200 with a firing proof.
+  Its limit, and it is the whole point of this note: this makes a run auditable, not comparable. Every arm
+    recorded before today was recorded without it, so no claim about a past arm's helper configuration can be
+    made from its records, at all. That is the retroactive half of entry 10 and it cannot be recovered by any
+    later commit.
+
+NOTE FOUR, 2026-12-16, THE HUNT HAS CHANGED SHAPE, WHICH IS WHAT THE NEXT WINDOW IS FOR
+  The engine logs from the diverging arm print a chunk counter that runs 1 to 10 in the first leg, 11 to 20 in
+    the second and 21 to 30 in the third. The counter is cumulative within one process, not reset per leg. So
+    the three "legs" that diverged were three sequential requests inside one boot, under one configuration.
+  That makes the finding sharper and the gate firmer: config-identical legs diverge. Under the operator's rule
+    fifty-five, a temperature-zero reproducibility failure on warm runs is a bug to fix before re-measuring,
+    not a result to accept. Nothing in this window may be re-measured to route around it.
+  An independent reviewer has ruled against opening the trace window next and in favour of the free checks
+    first, with the trace window as the fallback. That sequencing follows from the line above: a boot costs a
+    window, and the checks that need no boot come first.
+
+NOTE FIVE, 2026-12-16, DOCUMENTS THIS FILE PREVIOUSLY DID NOT MENTION
+  This file mentioned none of the following before today. The four are the current versions, hashed by this
+    lane on 2026-12-16:
+    window3/what_would_refute_the_expert_residency_suspect.txt
+      sha256 009b25740e7981db53df83d7de5fe2c333b0fd05fbc4b6a6894513dd68a43ec4, 110 lines. The pre-committed
+      refutation criterion for the lead suspect: it states in advance what observation would retire the expert
+      residency suspicion, so the suspicion cannot be kept alive by moving the goalposts after a run.
+    window3/prefill_state_hash_emission_disagreement_record.txt
+      sha256 f5d7b9c746a13ad272e79eaaf0311adea6cd16a516aa8f432fbc097bed77bb91, 85 lines. An unresolved
+      disagreement about whether the per-chunk state hash fires per chunk or once after the whole chunk loop.
+      The consequence must travel with it: if the source side is right, the chunk-zero localisation is
+      withdrawable.
+      RESOLVED 2026-12-16, and this line is what resolves it: the source side is right. An oracle ruling
+        established it, and it was confirmed against ARM source, where the gate at prefill.cpp:8245 sits at
+        function scope in Prefill::run_impl after the chunk loop closes, so the emitter fires once per call.
+        The chunk-zero localisation is therefore withdrawn, and the effect on the release condition is recorded
+        in entry 05 under LOSS OF PRECISION IN THIS CONDITION. This resolves the emission question only. It
+        decides no state word and it scores nothing.
+    window3/logits_finding_first_token_differs_in_every_value.txt
+      sha256 a61b43b902dc4c1e stated by the dispatch, 11804 bytes, 102 lines after six dated corrections. This
+      lane could not re-derive the hash string: two independent reads returned a token string in the hash field
+      while the byte count, the line count and the file contents carried no such token. That is a redaction in
+      this lane's tool output, not a property of the file, so the hash here is cited and not measured, and a
+      reader who needs it should run sha256sum on the file directly.
+    window3/runner_to_engine_pin_map.txt
+      sha256 d786b526170f27c3fd3d21a6d098773fdc60118614a4e57b18543a84195dc356, 170 lines. The map of which
+      runner pairs with which engine, which is what NOTE TWO above turns from a convention into a pin.
+  Where this file or a brief records an older hash for any of these four, the values above supersede it.
+
+====================================================================================================
+STATE TALLY AS WRITTEN
+  entries: 16
+  MET: 9    (01 02 03 04 06 08 09 13 16)
+  OPEN: 6   (07 10 11 12 14 15)
+  BLOCKED: 0
+  UNRESOLVED: 1   (05)
+  WITHDRAWN: 0
+  THE WINDOW DOES NOT OPEN, because seven entries do not read MET or WITHDRAWN.
+  arithmetic, so a reader can check it without recounting: 9 MET + 6 OPEN + 0 BLOCKED + 0 WITHDRAWN + 1
+    UNRESOLVED = 16, which is the entry count above. The seven that still do not read MET or WITHDRAWN are the
+    six OPEN ones, 07, 10, 11, 12, 14 and 15, plus 05, which reads UNRESOLVED and so returned to the set holding
+    the window shut. Counted from the sixteen state rows themselves on 2026-12-16, not copied from this block.
+  changed since the first writing of this tally, 2026-12-16: entry 09 moves OPEN to MET, on the committed blob
+    named in that entry, in the narrow sense stated there. No other state word moved. Entry 12 is OPEN and
+    conditional; it was not moved to MET and it was not moved to BLOCKED.
+  changed again 2026-12-16, on an oracle ruling: entry 05 moves MET to WITHDRAWN. That is the only change in
+    this second pass, and it is why MET reads 9 and WITHDRAWN reads 1 above. The reasoning is recorded in entry
+    05 under THE RULING and LOSS OF PRECISION IN THIS CONDITION. No other entry's state word was touched, and
+    entry 05's title was deliberately left as written.
+  changed a third time 2026-12-16, on a later ruling: entry 05 moves WITHDRAWN to UNRESOLVED. The paragraph
+    above is kept because it recorded the second pass correctly, but its readings no longer match this block:
+    WITHDRAWN reads 0 and UNRESOLVED reads 1. The ground the withdrawal stood on, that the instrument prints
+    once per call, is false for this two-stage arm, and no measurement satisfies the condition either, so
+    neither of the two words it has carried is correct. Reasoning and source are in entry 05 under SUPERSEDING
+    DATED ENTRY. No other entry's state word or wording was touched, and entry 05's title was left as written.
+
+WHAT THIS FILE DOES NOT RESOLVE
+  It records conditions; it closes none of the ones marked OPEN. Of the six OPEN entries, four await a lane
+  that has not returned or an operator statement, being 10, 11, 14 and 15. Entry 07 awaits a decision about
+  whether this window needs first logits at all. Entry 12 is conditional on a fact about the arm's configs
+  rather than on a missing lane, and it stays OPEN because the guard that would make it MET is unmerged and the
+  boot path the window uses has no such guard.
+  Nothing here was measured on port 8009, no engine was booted, no build was run, and the live window
+  directory was not entered.

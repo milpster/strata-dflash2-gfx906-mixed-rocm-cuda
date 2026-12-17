@@ -1,0 +1,3 @@
+strata serve: WARNING: only 66 MiB of VRAM free at the start of this request (below 512 MiB): when the card is this full the driver can page GPU memory to system RAM, decode falls to a few tok/s and a window may never finish (#2065). Add --vram-reserve-mib 704 to the config's args, or lower --max-context / --batch
+strata serve: reuse: n=154734 held=0 after=0 slot=0 parked=0 disk=0 shared=-1 disk_full=0 serial=0 ckpts=0 winner=none mounted=0 rc=0
+HW Exception by GPU node-1 (Agent handle: 0x19af1ab0) reason :GPU Hang

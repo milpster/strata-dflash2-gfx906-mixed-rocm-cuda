@@ -1,0 +1,17 @@
+{
+ "index": 0,
+ "arm": "S3-B",
+ "leg": "tg120k",
+ "content_from": "content",
+ "chars": 569,
+ "response_sha256": "3b61a0959d58c2cfdedc299c686f64f9361012e0feedc5fc422b3beb81389a81",
+ "finish_reason": "stop",
+ "usage": {
+  "prompt_tokens": 119919,
+  "completion_tokens": 495,
+  "total_tokens": 120414,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ }
+}

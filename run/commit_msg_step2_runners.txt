@@ -1,0 +1,10 @@
+[Other] window3: step-2 sequence runner with in-window reader verdict and retry burn guard in three runners
+
+boundary runner gains the opt-in --step2-sequence flag, step2_classify on the
+pinned reader with one --engine-log per leg, run_step2_sequence with persist
+on an adjudicate error, and the burn guard in may_retry; the draft_on and
+part3d runners gain the identical burn guard only.
+The retry_spec_helper_block.txt block carries the same guard byte-identical
+to the runner blocks.
+Checked offline with 110 of 110 harness cases and a real-reader run on a copy
+of the saved capture (class mismatch, row 1); no live window was run.

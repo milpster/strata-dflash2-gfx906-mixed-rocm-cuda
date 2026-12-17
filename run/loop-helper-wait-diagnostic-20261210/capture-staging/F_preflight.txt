@@ -1,0 +1,100 @@
+F. preflight for a live capture (read-only; run on the host before booting anything)
+Every check must pass; any failure stops the capture before a boot.
+
+1. binary identity
+   sha256sum <stage>/bin/rpcw-hip/strata
+     expect 5eea5359d97b27b825a4d0cfd7b92a8c220b7c4229ebe368be22c3098eafa6d5  (v3 diagnostic)
+   sha256sum <stage>/real/rpcw-cuda/strata-expert-helper
+     expect bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b  (release helper)
+   sha256sum /mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata
+     expect 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126  (release engine, untouched)
+   sha256sum <stage>/bin/rpcw-cuda/strata-expert-helper
+     expect a22d6e5ff5eb9c8d4ce3841647e663810b770c07c019815aa8756f399cb59722  (frozen nsys shim)
+     the pin pass writes helper_wait_shim {path, sha256 a22d6e5f...}; PINS.json does not
+     carry it until that pass writes it, and the merged adapter refuses until it is present.
+
+2. staging layout (launcher-shaped)
+   <stage>/bin/rpcw-hip/strata               regular file inside bin (hard link or copy, never a
+                                             symlink out: the adapter refuses any engine that
+                                             resolves outside bin); sha 5eea...
+   <stage>/bin/rpcw-cuda/strata-expert-helper C_helper_nsys_shim.sh copy (executable)
+   <stage>/real/rpcw-cuda/strata-expert-helper release helper copy (sha bd0e...)
+   <stage>/nsys/                             empty, writable
+   capture output is never written inside <stage>.  It goes to
+   /mnt/srcds/Strata/run/loop-split-ab-20261210/evidence/helper-wait-diagnostic-<ts>/capture.
+   --helper-wait-capture is a bare on-switch (no path); the adapter passes --out <report>/capture
+   to D.  Omit it for a probe-only run.
+
+3. disk budget (measured at preflight, before the stop; nothing reclaimed per cycle)
+   The adapter computes the need from live files; do not trust a frozen number.
+   need = 20.0 GiB floor + park + cache rotation + copy + 8.0 GiB capture reserve
+     (conservative, unmeasured).
+   park = the newest four *.sess in the production conversation cache (the --conversation-cache-dir
+     of the restore config; today /mnt/srcds/Strata/run/prod-staged-fix-cache), newest by mtime:
+       stat -c '%s %Y %n' /mnt/srcds/Strata/run/prod-staged-fix-cache/*.sess | sort -k2 -n | tail -4
+     The cache rotates: the four names change within minutes, so re-measure at preflight.
+   cache rotation = the largest of those four files, computed at preflight (never a fixed value)
+     and recorded in the preflight output and the manifest.  It is an allowance for growth while
+     production writes, not a guarantee of how much the live cache can grow.
+   copy = the two byte-copies the replay writes (window cache and the evidence capture), measured
+     on the last A1 record:
+       stat -c '%s %n' <out>/window-cache/conv-1.sess <out>/records/evidence/A1-conv-1-*.sess
+     3,437,847,756 B = 3.20 GiB each; 6,875,695,512 B = 6.40 GiB for the pair.  The adapter
+     charges a 6.6 GiB constant (~0.2 GiB margin over the measured pair).  The same pair at a
+     larger session is ~4.8 GiB each (9.6 GiB), which is why the constant is not the rule.
+   free: df -B1 /mnt/srcds/Strata
+   Dated example 2026-12-10T20:09:43Z, same commands:
+     free 65,049,157,632 B = 60.58 GiB; newest four conv-412..415 13,123,179,376 B = 12.22 GiB,
+     largest conv-414.sess 4,013,192,540 B = 3.74 GiB; copy 6.6 GiB constant (6.40 GiB measured
+     at that reading).
+     need = 20 + 12.22 + 3.74 + 6.6 + 8.0 = 50.56 GiB -> pass with 10.02 GiB headroom.
+   The earlier 47.35 GiB example (2026-12-10T19:40:19Z, park 12.75 GiB) is exclusive of the
+   cache-rotation allowance and predates it.
+   run_arm.require_disk_budget() computes exactly this at preflight (floor + park + cache
+   rotation + copy constant + reserve) and records the terms in the preflight output and the
+   manifest.  The 8.0 GiB reserve stays unmeasured.
+
+4. nsys
+   /usr/local/cuda/bin/nsys --version
+     installed first line: NVIDIA Nsight Systems version 2025.5.2.266-255236693005v0
+     the pin pass writes nsys.version = the bare build string 2025.5.2.266-255236693005v0
+     (the part after "NVIDIA Nsight Systems version "); the merged adapter refuses until the
+     entry is present.  The short "2025.5.2.266" is not enough.
+     the diagnostic mode also pins D_capture_sequence.sh (capture controller) and
+     E_summarize_capture.py (summarizer) as required entries; the pin pass writes them
+     (being added on the fix branch now).
+   /usr/local/cuda/bin/nsys sessions list -f plain
+     expect no session named strata-helper-hw (stale session: shutdown --session=... --kill=sigterm)
+   df -h <stage>/nsys   expect room for a multi-GB nsys-rep plus sqlite
+
+5. engine/helper/serve state
+   ss -H -ltn 'sport = :8009'                  expect empty
+   python3 -c 'import urllib.request;urllib.request.urlopen("http://127.0.0.1:8009/health",timeout=3)'
+                                               expect connection failure (silent)
+   pgrep -af 'rpcw-hip/strata'                 expect none
+   pgrep -af 'strata-expert-helper'            expect none
+   ls /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock*
+     expect no such file (the launcher refuses existing sockets)
+
+6. config and the engine log
+   the diagnostic boot uses the packet arm config
+     /mnt/srcds/Strata/run/loop-split-ab-20261210/arms/split-30/config.json
+     (symlink to .../split-ab-20261210/configs/split-30.json; sha256 3335603f...)
+   layer_split = 30                   (E maps layer -> stage)
+   STRATA_DECODE_TIMING=1             (config env block; the :243 line depends on it)
+   its "log" is /mnt/srcds/Strata/run/loop-split-ab-20261210/arms/split-30/logs/engine.log:
+     that is the log D must tail and E must read for this boot.  It is NOT the production config
+     log.  The adapter/runner must resolve engine_log() to the arm config log for the diagnostic
+     boot (runner owner; gate in G).  The window engine writes it; the dir is empty before boot.
+
+7. GPU and cache
+   nvidia-smi (device 0 helper) and rocm-smi (device 1 engine) report no running compute process
+   <out>/window-cache contains no *.sess      (the replay must start empty)
+   /mnt/srcds/Strata/logs has free space       (engine log grows during the run)
+
+8. trace opt-in
+   The adapter sets STRATA_HELPER_WAIT_TRACE=1 itself for the window boot only; a pre-exported
+   value is refused by run_arm preflight (with the other scoped vars).  The helper is started
+   with env -i and never sees it (it does not need it).
+   confirm after boot: the engine's own log contains "strata helper-wait:" lines only during
+   decode; if none appear at decode-start, stop and check the env before trusting the capture.

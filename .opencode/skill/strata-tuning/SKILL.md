@@ -89,12 +89,19 @@ convenience, the rule wins. Numbers come from the engine's own lines, never from
   Section 8 is the standing order; this section is its short form.
 - Work that can run while prod serves (code, tests, builds, docs) goes to the local prod model
   **swift** (`llamacpp/swift-1.5-iq3_xxs#high`), which the engine on `:8009` serves.
-- Prod management (verification, stop, restore, GPU benchmark windows) goes to **GLM 5.4**
-  (`surplus/glm-5.4#high`), never to the local prod model. A swift lane dies with the engine it
-  thinks on, so it cannot verify, stop or restore the server it runs on.
-- During a GPU test window there are zero agents on local prod. Dispatch a swift lane only
-  once prod is serving again.
-- Occupy the prod place first, before any outside-model subagent is dispatched (Rule 56).
+- Prod management (verification, stop, restore, GPU benchmark windows) goes to the one verified
+  agent designated for an operator-approved window, and that agent runs independent of local prod,
+  never on the local prod model. A swift lane dies with the engine it thinks on, so it cannot
+  verify, stop or restore the server it runs on.
+- The agent that starts a window finishes it. It owns the window from before the stop, through
+  measurement, to a checked restore on success or failure and one real swift completion. There is
+  no planned handoff of an open window.
+- No swift turn overlaps window downtime: verify the local turn finished before the stop, and
+  dispatch a swift lane only after the window is closed and prod serves again. During a GPU test
+  window there are zero agents on local prod.
+- Occupy the prod place first, before any outside-model subagent is dispatched (Rule 56). The one
+  exception is the designated nonlocal window agent, dispatched for its approved window once local
+  turns are idle.
 - Before spawning a swift lane, probe prod with a real completion, not a health check.
 
 ## 5. Measure so the claim survives
@@ -134,27 +141,37 @@ convenience, the rule wins. Numbers come from the engine's own lines, never from
 
 ## 8. Agent lanes and test windows (standing order)
 
-Set by the operator on 2026-12-12. These are hard rules, not preferences.
+Set by the operator on 2026-12-12, revised 2026-12-17 to name no fixed role or outside model.
+These are hard rules, not preferences.
 
-- At most two agents run at any time, one per place: one on the surplus model
-  `surplus/glm-5.4#high`, one on the local prod model `llamacpp/swift-1.5-iq3_xxs#high`. Never a
-  second agent in either place, and never a third.
-- The GLM 5.4 agent does all prod management: verification, stop and restore, and the GPU
-  benchmark windows. It never runs on the local prod model. A prod-model agent cannot verify,
-  stop or restore the server it is itself running on; that is a circular dependency, not a
-  preference.
-- The prod agent runs only while prod is serving and no GPU test window is open. During a test
-  window there are zero agents on local prod. Prod returns to work the moment the window ends.
-- The GLM 5.4 agent is what stops prod for a test window, and what restores it afterwards.
-  Prod never takes itself down. Stop it through its own supervisor with SIGTERM, never kill -9.
-- The prod place is occupied before any outside-model agent is dispatched (Rule 56). Prod is
-  busy either measuring or working, and an idle prod next to a running outside model is the
-  wrong order.
-- Benchmarks run only inside a declared test window. Prod-agent work and benchmark legs never
-  overlap, because the prompt chunk is host-staging bound and GPU1 is host paced.
+- At most two agents run at any time, one per place: one on an outside (nonlocal) model, one on
+  the local prod model `llamacpp/swift-1.5-iq3_xxs#high`. Never a second agent in either place,
+  and never a third.
+- Prod management - verification, stop and restore, and the GPU benchmark windows - belongs to the
+  one verified agent designated for an operator-approved window. That agent runs on a model
+  independent of local prod, never on local prod itself: a lane cannot verify, stop or restore the
+  server it is itself running on; that is a circular dependency, not a preference.
+- The agent that starts a window finishes it. The designated agent owns the window from before the
+  stop, through measurement, to a checked restore on success or failure and one real local prod
+  completion. There is no planned handoff of an open window to another agent.
+- No local prod turn overlaps window downtime. Verify the local turn finished before the stop, and
+  dispatch a local prod agent only after the window is closed and prod is verified serving with a
+  real completion, not a health check. During a test window there are zero agents on local prod;
+  prod returns to work the moment a verified window ends.
+- The designated agent is what stops prod for a window and what restores it afterwards. Prod never
+  takes itself down. Stop it through its own supervisor with SIGTERM, never kill -9, then confirm
+  quiet per section 6.
+- The local prod place is occupied before an outside-model agent is dispatched (Rule 56). The one
+  exception is the designated nonlocal window agent, dispatched for its operator-approved window
+  once local turns are idle, because that window needs prod down.
+- Benchmarks run only inside an operator-approved declared test window. Local prod agent work and
+  benchmark legs never overlap, because the prompt chunk is host-staging bound and GPU1 is host
+  paced.
 - Name the model explicitly on every dispatch. Leaving it out silently lands the lane on the
   default model, which is how a window lane was produced that could not manage the prod server
   it was told to restart.
+- No agent promotes anything. Changes land as armed files with measurements and reports; the
+  operator decides every promotion and every prod-down window.
 
 Evidence, 2026-12-12: a window lane dispatched with no model named could not manage prod; two
 analyst lanes were cancelled for running during a window; prod must never be left in a state

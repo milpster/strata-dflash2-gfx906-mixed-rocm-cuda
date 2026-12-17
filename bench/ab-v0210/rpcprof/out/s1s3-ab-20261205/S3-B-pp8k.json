@@ -1,0 +1,51 @@
+{
+ "arm": "S3-B",
+ "leg": "pp8k",
+ "kind": "prefill",
+ "ctx": 44257,
+ "max_tokens": 512,
+ "ts": 1796558961.055,
+ "walls": [
+  53.026
+ ],
+ "wall_s": 53.027,
+ "content_from": "content",
+ "prompt_bytes": 44257,
+ "prompt_sha256": "a7823bb9fb3d332badcdd955950625a4005ee0ef3942d046c07e9d615efc2362",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 53.026,
+   "content_from": "content",
+   "response_sha256": "bacc75609d7d291ed307e9b8a0c4f63fc095bb7c42b3e73092acb994001df4ba",
+   "elog_start": 495004,
+   "elog_end": 504042,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  }
+ ],
+ "sha256": "bacc75609d7d291ed307e9b8a0c4f63fc095bb7c42b3e73092acb994001df4ba",
+ "elog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/s1s3-ab-20261205/logs/pp8k-B-engine.log",
+ "elog_start": 495004,
+ "elog_end": 504042,
+ "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261206-130630-2996142-helper.log",
+ "hlog_start": 1784,
+ "hlog_end": 1784,
+ "mem": {
+  "engine_pid": 2997219,
+  "cached_start_mib": 16915,
+  "cached_end_mib": 11128,
+  "max_rss_mib": 35694,
+  "min_avail_mib": 13612,
+  "max_swap_used_mib": 4178,
+  "max_vram_mib": {
+   "card3": 16207,
+   "card4": 408,
+   "card2": 16286,
+   "nvidia0": 7775
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/round4-pin-20261206/rpcw-hip/strata",
+ "engine_sha256": "0bdfbdf1bfdf832e740fff87cadd47bb3e3d2c9747048052f504c857e81abc9c",
+ "engine_identity_reason": null
+}

@@ -1,0 +1,64 @@
+{
+ "schema": 1,
+ "created": "2026-12-10T22:56:37+0100",
+ "mode": "helper-wait-diagnostic",
+ "stage": "/mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging",
+ "capture": true,
+ "pins": {
+  "probe_engine": {
+   "path": "/mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/bin/rpcw-hip/strata",
+   "sha256": "5eea5359d97b27b825a4d0cfd7b92a8c220b7c4229ebe368be22c3098eafa6d5"
+  },
+  "helper": {
+   "path": "/mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/real/rpcw-cuda/strata-expert-helper",
+   "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+  },
+  "shim": {
+   "path": "/mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/bin/rpcw-cuda/strata-expert-helper",
+   "sha256": "a22d6e5ff5eb9c8d4ce3841647e663810b770c07c019815aa8756f399cb59722"
+  },
+  "adapter": {
+   "path": "/mnt/srcds/Strata/run/loop-split-ab-20261210/adapter/ckpt_final.safetensors",
+   "sha256": "021b46c882468bd623b81a887ebd3ed2dcbc4c3a00a53e1ebb3b7c1d21230602"
+  },
+  "config": {
+   "path": "/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/configs/split-30.json",
+   "sha256": "3335603f94c35226ec66b3ee44b982e9b95e19fb6e79f5dc8bc5baa98430582d"
+  },
+  "restore": {
+   "engine_sha256": "54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126",
+   "helper_sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+   "config": "/mnt/srcds/Strata/prod-config-20261210-elide-devbuf.json",
+   "config_sha256": "692deb815c5dd86ffdf4bc32ed959d116539eeee9c6f868056a8783eada4f7d3"
+  }
+ },
+ "request": {
+  "prompt_tokens": 154734,
+  "completion_tokens": 617,
+  "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581"
+ },
+ "nsys": {
+  "version": "2025.5.2.266-255236693005v0",
+  "session": "strata-helper-hw",
+  "tree_roots": [
+   1262693
+  ]
+ },
+ "disk": {
+  "free_gib": 127.62,
+  "floor_gib": 20.0,
+  "park_gib": 11.25,
+  "park_files": 4,
+  "park_dir": "/mnt/srcds/Strata/run/prod-staged-fix-cache",
+  "rotation_margin_gib": 2.85,
+  "copy_gib": 6.6,
+  "capture_gib": 8.0,
+  "need_gib": 48.7,
+  "capture_reserve_source": "conservative, unmeasured"
+ },
+ "restore": {
+  "engine_pid": 1590631,
+  "helper_pid": 1589696,
+  "verified": true
+ }
+}

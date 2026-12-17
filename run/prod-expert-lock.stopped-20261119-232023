@@ -1,0 +1,8 @@
+{
+  "pid": 2956128,
+  "log": "/mnt/srcds/Strata/logs/prod-expert-lock-20261119-230804.log",
+  "floor_mib": 4096,
+  "refresh_s": 120,
+  "files": "UD-IQ3_XXS 00002,00003",
+  "started": "2026-11-19 23:08:04"
+}

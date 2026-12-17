@@ -1,0 +1,39 @@
+{
+  "general": {
+    "einops": {
+      "nix": ["einops"],
+      "python": [{ "pkg": "einops", "import": "einops" }]
+    },
+    "helion": {
+      "nix": ["helion"],
+      "python": [{ "pkg": "helion", "import": "helion" }]
+    },
+    "tvm-ffi": {
+      "nix": ["tvm-ffi"],
+      "python": [{ "pkg": "apache-tvm-ffi", "import": "tvm_ffi" }]
+    }
+  },
+  "backends": {
+    "cpu": {},
+    "cuda": {
+      "nvidia-cutlass-dsl": {
+        "nix": ["nvidia-cutlass-dsl"],
+        "python": [{ "pkg": "nvidia-cutlass-dsl", "import": "cutlass" }]
+      }
+    },
+    "metal": {},
+    "neuron": {
+      "nki": {
+        "nix": [],
+        "python": [{ "pkg": "nki", "import": "nki" }]
+      }
+    },
+    "rocm": {},
+    "xpu": {
+      "onednn": {
+        "nix": [],
+        "python": [{ "pkg": "onednn-devel" }]
+      }
+    }
+  }
+}

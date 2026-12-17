@@ -140,7 +140,7 @@ def install(mod: types.ModuleType, sc: dict, out: Path, counters: dict) -> None:
         counters["boot"] += 1
         return {"pin_scan": dict(sc.get("pin_scan", {}))}
 
-    def run_legs(adir):
+    def run_legs(adir, variant=None):
         counters["legs"] += 1
         if sc.get("stop_file_after_leg"):
             (mod.OUT / "STOP").touch()
@@ -199,8 +199,8 @@ def capture_stubs(mod: types.ModuleType, sc: dict) -> None:
     mod.boot = boot_with_identity
     real_run_legs = mod.run_legs
 
-    def run_legs_bound(adir):
-        recs = real_run_legs(adir)
+    def run_legs_bound(adir, variant=None):
+        recs = real_run_legs(adir, variant)
         for r in recs:
             r["proc_before"] = {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}
             r["proc_after"] = {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}
@@ -605,9 +605,14 @@ bs_dir = scratch("s10_boundary_sampling")
 (bs_dir / "records").mkdir(parents=True, exist_ok=True)
 (bs_dir / "records/leg_warmup.token-ids.txt").write_text("1,2,3")
 bs_ids_sha = BOUNDARY_SAMPLING.sha256_file(bs_dir / "records/leg_warmup.token-ids.txt")
+# THE SERVE LINE THIS PIN REALLY PRINTS.  The warm_repeat_determinism/helper_busy
+# suffix is printed by --warm-repeat-determinism, which the pinned engine does not
+# parse, so its log carries no such suffix and the capability-named gate is the one
+# that proves the absence.  A fixture that kept the suffix would describe a pin the
+# window does not run, and would fail the gate for the wrong reason.
 SERVE_LINE_OK = ("strata serve: prompt 154734 tokens = 0 reused + 154734 read "
                  "helper=reqs=3 rows=9 bytes=99 timeouts=0 fallbacks=0 "
-                 " warm_repeat_determinism=1 helper_busy=0 drafts accepted 1 of 2")
+                 "drafts accepted 1 of 2")
 
 def boundary_leg(purpose="speed", sent=None, echo=None, shared_nonempty=False,
                  cfg=None) -> dict:
@@ -635,13 +640,13 @@ bs_det = BOUNDARY_SAMPLING.leg_evidence(
     boundary_leg(purpose="determinism", sent={"temperature": 0.0, "max_tokens": 3600}),
     bs_dir)
 bs_speed_at_zero = BOUNDARY_SAMPLING.leg_evidence(
-    boundary_leg(sent={"temperature": 0.0, "max_tokens": 3600}), bs_dir)
+    boundary_leg(sent={"temperature": 0.0, "max_tokens": 3600, "stream": False}), bs_dir)
 bs_det_at_one = BOUNDARY_SAMPLING.leg_evidence(
     boundary_leg(purpose="determinism", sent={"temperature": 1.0, "max_tokens": 3600}),
     bs_dir)
 bs_undeclared = BOUNDARY_SAMPLING.leg_evidence({**boundary_leg(), "purpose": None}, bs_dir)
 bs_missing_temp = BOUNDARY_SAMPLING.leg_evidence(
-    boundary_leg(sent={"max_tokens": 3600}), bs_dir)
+    boundary_leg(sent={"max_tokens": 3600, "stream": False}), bs_dir)
 check("S10_boundary_temperature_required_per_declared_purpose",
       all(bs_speed.values())
       and bs_speed["leg_purpose_declared"] is True
@@ -691,12 +696,23 @@ check("S11_boundary_speed_penalty_and_truncation_void_echo_fails_closed",
       bs_pen.get("penalties_neutral") is False
       and [k for k, ok in bs_pen.items() if not ok] == ["penalties_neutral"]
       and bs_lastn.get("penalty_last_n_absent_while_penalties_on") is False
+      # A TRUNCATION KEY ALTERED IN THE CONFIG IS CAUGHT BY TWO INDEPENDENT GATES,
+      # and both are asserted.  this fixture rewrites the config's own defaults block
+      # (top_p 0.5 / top_k 1), so the normalised echo gate voids it AND the
+      # whole-block comparison against the thinking set voids it.  Naming only one
+      # would let the other be deleted without this test noticing.
       and [k for k, ok in bs_trunc_cfg.items() if not ok]
-      == ["truncation_keys_match_recorded_defaults"]
+      == ["truncation_keys_match_recorded_defaults",
+          "config_sampling_block_matches_thinking_set"]
       and [k for k, ok in bs_trunc_cfg_k1.items() if not ok]
-      == ["truncation_keys_match_recorded_defaults"]
+      == ["truncation_keys_match_recorded_defaults",
+          "config_sampling_block_matches_thinking_set"]
+      # THIS FIXTURE PUSHES TRUNCATION INTO THE REQUEST AND ALSO DRIFTS THE CAP
+      # (max_tokens 8192), so TWO gates void it: the field-set gate catches the
+      # truncation keys and the cap gate catches the 8192.  Both are named, so
+      # neither can be deleted without this check noticing.
       and [k for k, ok in bs_trunc_req.items() if not ok]
-      == ["sent_fields_within_permitted_set"]
+      == ["sent_fields_within_permitted_set", "request_cap_3600_and_stream_false"]
       and bs_trunc_req.get("truncation_keys_match_recorded_defaults") is True
       and "truncation_keys_match_recorded_defaults" not in bs_det_trunc
       and all(bs_det_trunc.values())
@@ -2742,6 +2758,694 @@ check("V18_retry_helper_block_byte_identical_across_runners",
       blocks["boundary"] == blocks["draft_on"] == blocks["part3d"]
       and 'if outcome["burns"] > 0:' in blocks["boundary"]
       and all(b == helper_block for b in blocks.values()))
+
+# =====================================================================
+# THE TIMED SPEED ARM'S THREE BLOCKERS, EXERCISED THROUGH THE RUNNER.
+# =====================================================================
+# These drive the runner's own run_variant/run_ladder/prepare through the file's
+# existing stubs.  Nothing live is reached: load() installs a subprocess whose run
+# raises, so any lifecycle call would surface as a hard failure rather than a pass.
+
+def speed_case(tag, sc, *, lost_reruns=0, variant=None, real_restore=False,
+               patch=None):
+    mod = load(RUNNERS["boundary"], tag)
+    counters = dict.fromkeys(("boot", "boot_i", "legs", "restore", "stop", "http"), 0)
+    out = scratch(tag)
+    real_restore_fn = mod.restore
+    install(mod, sc, out, counters)
+    order = []
+    inner_stop = mod.stop_stack
+    inner_restore = real_restore_fn if real_restore else mod.restore
+
+    def stop_ordered(**kw):
+        order.append("stop")
+        return inner_stop(**kw)
+
+    def restore_ordered(**kw):
+        order.append("restore")
+        return inner_restore(**kw)
+
+    mod.stop_stack = stop_ordered
+    mod.restore = restore_ordered
+    if patch is not None:
+        patch(mod)
+    target = variant or mod.FASTEST_ARM
+    args = Namespace(drafting="on", lost_reruns=lost_reruns, variants=target)
+    error = None
+    try:
+        mod.run_ladder(args)
+    except BaseException as e:
+        error = e
+    verdict_path = out / "ladder_verdict.json"
+    summary = json.loads(verdict_path.read_text()) if verdict_path.exists() else {}
+    return mod, out, summary, counters, error, order
+
+
+# BLOCKER 1: ONE MEASUREMENT AT --lost-reruns 0, ON EVERY FAILURE CLASS.
+# The same three failures that used to buy a retry.  Each must end after exactly
+# one attempt, save the failure, and say why no second attempt happened.
+sc_t = dict(scenario_v1(), boot_seq=["bootfail:health timeout"])
+mod_t, out_t, sum_t, cnt_t, err_t, _ = speed_case("speed_noretry_transient", sc_t)
+v_t = sum_t["variants"][0]
+check("X1_speed_arm_transient_failure_takes_no_second_attempt",
+      err_t is None and v_t["status"] == "lost" and len(v_t["attempts"]) == 1
+      and cnt_t["boot_i"] == 1 and v_t.get("retry_disabled") is True
+      and (out_t / mod_t.FASTEST_ARM / "records/failure.json").exists())
+
+sc_e = dict(scenario_v1(), evidence=False)
+mod_e, out_e, sum_e, cnt_e, err_e, _ = speed_case("speed_noretry_evidence", sc_e)
+v_e = sum_e["variants"][0]
+check("X2_speed_arm_evidence_failure_takes_no_second_attempt",
+      err_e is None and v_e["status"] == "lost" and len(v_e["attempts"]) == 1
+      and v_e["attempts"][0]["status"] == "invalid_evidence"
+      and cnt_e["boot_i"] == 1
+      and (out_e / mod_e.FASTEST_ARM / "records/failure.json").exists())
+
+
+def break_payload(m):
+    def boom(adir, variant=None):
+        raise m.LegInvalid("payload sha deadbeef != frozen value")
+    m.run_legs = boom
+
+
+mod_l, out_l, sum_l, cnt_l, err_l, _ = speed_case("speed_noretry_replay", scenario_v1(),
+                                                 patch=break_payload)
+v_l = sum_l["variants"][0]
+check("X3_speed_arm_lost_replay_failure_takes_no_second_attempt",
+      err_l is None and v_l["status"] == "lost" and len(v_l["attempts"]) == 1
+      and v_l["attempts"][0]["fail_class"] == "deterministic_data"
+      and cnt_l["boot_i"] == 1
+      and (out_l / mod_l.FASTEST_ARM / "records/failure.json").exists())
+
+# LEGACY ARMS KEEP THEIR RETRIES: the identical transient failure on the arm this
+# window normally runs still buys its one transient retry, so the speed rule did
+# not quietly become a general one.
+mod_g, _, sum_g, cnt_g, err_g, _ = speed_case(
+    "legacy_still_retries", dict(scenario_v1(), boot_seq=["bootfail:health timeout"]),
+    lost_reruns=1, variant="helper_mt_min_cpu0")
+v_g = sum_g["variants"][0]
+check("X4_legacy_arm_still_takes_its_transient_retry",
+      err_g is None and len(v_g["attempts"]) == 2 and cnt_g["boot_i"] == 2
+      and not v_g.get("retry_disabled"))
+
+# BLOCKER 1b: THE RESTORE PATH.  On both success and failure the stack is stopped
+# BEFORE the sanctioned launcher is invoked, the refusal is recorded when the stack
+# will not drain, and a restore failure never replays a measurement.
+mod_s, out_s, sum_s, cnt_s, err_s, ord_s = speed_case("speed_restore_success",
+                                                      scenario_v1())
+check("X5_speed_arm_drains_before_restore_on_success",
+      err_s is None and ord_s[:1] == ["stop"] and ord_s[-1] == "restore"
+      and all(o == "stop" for o in ord_s[:-1])
+      and sum_s.get("restore_ok") is True and cnt_s["legs"] == 1)
+
+mod_f, out_f, sum_f, cnt_f, err_f, ord_f = speed_case("speed_restore_failure",
+                                                      dict(scenario_v1(), legs=[LEGS_CRASH]))
+check("X6_speed_arm_drains_before_restore_on_measurement_failure",
+      err_f is None and sum_f["variants"][0]["status"] == "lost"
+      and ord_f[:1] == ["stop"] and ord_f[-1] == "restore"
+      and all(o == "stop" for o in ord_f[:-1])
+      and sum_f.get("restore_ok") is True)
+
+mod_r, out_r, sum_r, cnt_r, err_r, ord_r = speed_case(
+    "speed_restore_refused", dict(scenario_v1(), stop_stack_rc=1), real_restore=True)
+restore_record = json.loads((out_r / "records/restore.json").read_text())
+check("X7_speed_arm_records_drain_refusal_and_never_launches",
+      isinstance(err_r, mod_r.RestoreRefused)
+      and restore_record.get("status") == "refused_undrained"
+      and restore_record.get("drain") is False
+      and sum_r.get("status") == "restore_refused"
+      and sum_r.get("restore", {}).get("failed_check") == "stop_all"
+      and ord_r[-1] == "restore" and all(o == "stop" for o in ord_r[:-1])
+      and cnt_r["legs"] == 1
+      and len(sum_r["variants"][0]["attempts"]) == 1)
+
+# BLOCKER 2: THE STAGED BYTES ARE PINNED BEFORE ANY LIFECYCLE ACTION.
+# A wrong or missing engine or helper must refuse in prepare(), before stop-all,
+# boot, drain or restore.  The two long-standing messages are unchanged.
+def pin_case(tag, target, mode):
+    mod = load(RUNNERS["boundary"], tag)
+    out = scratch(tag)
+    mod.OUT = out
+    mod.KNOWN_VARIANTS = ()
+    mod.shutil = types.SimpleNamespace(copytree=lambda *a, **k: None)
+    victim = {"engine": mod.ENGINE, "rocblas": mod.ROCBLAS, "helper": mod.HELPER}[target]
+    real_sha = mod.sha256_file
+
+    def fake_sha(path):
+        if Path(path) == Path(victim):
+            if mode == "missing":
+                raise FileNotFoundError(2, "No such file or directory", str(path))
+            return "0" * 64
+        return real_sha(path)
+
+    mod.sha256_file = fake_sha
+    error = None
+    try:
+        mod.prepare(Namespace(drafting="on"))
+    except RuntimeError as e:
+        error = str(e)
+    return mod, out, error
+
+
+check("X8_staged_helper_is_the_launchers_own_path",
+      Path(BOUNDARY_SAMPLING.HELPER)
+      == Path(BOUNDARY_SAMPLING.ENGINE.parents[1] / BOUNDARY_SAMPLING.HELPER_REL))
+
+for tag, target, mode, expect in (
+    ("pin_engine_wrong", "engine", "wrong", "window engine sha mismatch"),
+    ("pin_rocblas_wrong", "rocblas", "wrong", "custom rocblas sha mismatch"),
+    ("pin_helper_wrong", "helper", "wrong", "staged expert helper sha mismatch"),
+    ("pin_helper_missing", "helper", "missing", "staged helper unreadable"),
+):
+    mod_p, out_p, err_p = pin_case(tag, target, mode)
+    refusal = out_p / "records/prepare_refusal.json"
+    problems = json.loads(refusal.read_text())["problems"] if refusal.exists() else []
+    check(f"X9_prepare_refuses_{target}_{mode}_before_lifecycle",
+          err_p is not None and expect in err_p
+          and any(p.get("file") == target for p in problems)
+          and not (out_p / "logs").exists()
+          and not (out_p / "records/restore.json").exists())
+
+# =====================================================================
+# THE REAL BOOT DECISION, DRIVEN OFFLINE ON THE FAILED WINDOW'S OWN EVIDENCE.
+# =====================================================================
+# boot() is called for real.  Only I/O is mocked: the launcher spawn, the health
+# probe, /proc/<pid>/environ and /proc/<pid>/maps, the two health/sha reads it makes
+# of the pinned files, and the server-log parse that yields the sampling echo.  The
+# engine log, the boot marker grep output, the started line and the recorded
+# sampling echo are the FAILED window's own artifacts
+# (speed_five_warm_legs_d995df88_lost_reruns_zero_20261216), copied in verbatim, so
+# nothing here is a fabricated live result.  Gap, stated: the marker text and the
+# sampling echo are replayed from that run's records rather than re-derived from a
+# live engine, so this proves the DECISION PATH, not a live boot.
+SPEED_ART_ATTEMPT = W / "speed_five_warm_legs_d995df88_lost_reruns_zero_20261216" / "fastest_looped_speed"
+SPEED_BOOT_RECORD = json.loads((SPEED_ART_ATTEMPT / "records/boot_identity.json").read_text())
+
+
+def speed_boot_env():
+    # The recorded /proc environ of that run: a None entry means the key was ABSENT
+    # on the engine process, so it is dropped rather than carried as a value.
+    return {k: v for k, v in SPEED_BOOT_RECORD["env"].items() if v is not None}
+
+
+def legacy_boot_env():
+    # The reproducibility arm's tuple as its own config declares it, i.e. what the
+    # legacy variants must still be judged against.
+    return {"STRATA_POOL_SCAN_RESIST": "0", "STRATA_PREFILL_ATOMICS": "not_allowed",
+            "STRATA_PREFILL_CPU_SHARE": "0", "STRATA_PREFILL_HELPER": "1",
+            "STRATA_IQ_MT_MIN": "1", "HSA_OVERRIDE_GFX_VERSION": "9.0.6",
+            "LD_LIBRARY_PATH": "/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib",
+            "STRATA_LOG_TOKENS": "/dev/null", "STRATA_DISK_BEST_TRACE": "1"}
+
+
+def boot_decision(tag, variant, envr):
+    """Call the runner's own boot() with mocked I/O.  Returns (problems, identity)."""
+    mod = load(RUNNERS["boundary"], tag)
+    out = scratch(tag)
+    adir = out / variant
+    (adir / "logs").mkdir(parents=True, exist_ok=True)
+    (adir / "records").mkdir(parents=True, exist_ok=True)
+    shutil.copy(SPEED_ART_ATTEMPT / "logs/engine.log", adir / "logs/engine.log")
+    markers = (SPEED_ART_ATTEMPT / "records/boot_log_markers.txt").read_text()
+    echo = dict(SPEED_BOOT_RECORD["speed_startup_gates"]["server_defaults_echo_normalised"])
+    health_body = SPEED_BOOT_RECORD["health"]["body"]
+
+    mod.OUT = out
+    mod.BOUNDARY_CAPTURE = False
+    mod.DRAFTING = "on"
+    mod.STEP2_SEQUENCE = False
+    mod.ENGINE_ENV = {}
+
+    probes = {"n": 0}
+
+    def wait_health(deadline_s):
+        probes["n"] += 1
+        # first call is the "is a port already serving" probe; it must be negative
+        return (False, "port free") if probes["n"] == 1 else (True, "ok")
+
+    mod.wait_health = wait_health
+    mod.engine_pid = lambda expected=None, _p=424242: _p
+    mod.proc_sha_and_ticks = lambda pid: {"pid": pid,
+                                          "exe": os.path.realpath(mod.ENGINE),
+                                          "sha256": mod.ENGINE_SHA,
+                                          "stat_start_ticks": 5089053}
+    pinned = {str(mod.ENGINE): mod.ENGINE_SHA, str(mod.HELPER): mod.HELPER_SHA,
+              str(mod.ROCBLAS): mod.ROCBLAS_SHA}
+    real_sha = mod.sha256_file
+    mod.sha256_file = lambda p: pinned.get(str(p)) or real_sha(p)
+
+    environ_blob = b"".join(f"{k}={v}".encode() + b"\0" for k, v in envr.items())
+    maps_text = f"7f00-7f01 r-xp 00000000 00:00 0 {mod.ROCBLAS.parent}/librocblas.so.4\n"
+    real_open = open
+
+    def fake_open(path, *a, **k):
+        p = str(path)
+        if p.endswith("/environ"):
+            return io.BytesIO(environ_blob)
+        if p.endswith("/maps"):
+            return io.StringIO(maps_text)
+        return real_open(path, *a, **k)
+
+    mod.open = fake_open
+    mod.http_get = lambda url, timeout=5.0: (200, health_body)
+    mod.newest_server_log = lambda: adir / "logs/server.log"
+    mod.read_server_sampling_echo = lambda log_path: dict(echo)
+
+    def fake_run(cmd, **kwargs):
+        if isinstance(cmd, list) and any("tail -c 200000" in str(c) for c in cmd):
+            return types.SimpleNamespace(returncode=0, stdout=markers, stderr="")
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    mod.subprocess = types.SimpleNamespace(run=fake_run, DEVNULL=None,
+                                          TimeoutExpired=type("T", (Exception,), {}))
+    try:
+        identity = mod.boot(adir, variant)
+        return identity.get("problems", []), identity
+    except mod.BootFailed as e:
+        try:
+            saved = json.loads((adir / "records/boot_identity.json").read_text())
+        except (OSError, ValueError):
+            saved = {}
+        return saved.get("problems", []), saved
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+
+
+OLD_PAIR = ["STRATA_POOL_SCAN_RESIST != 0", "STRATA_PREFILL_ATOMICS != not_allowed"]
+
+# SB0: THE NEGATIVE TRUTH, READ FROM THE FAILED WINDOW'S OWN SAVED RECORD.
+# This is not an assertion about what the defect was remembered to do: it is the
+# boot_identity.json the real run wrote, and it carries exactly these two problems
+# and nothing else, with the speed arm's own startup proofs already green.  That is
+# what "the old digest failed" means concretely, and it is the state SB1 must no
+# longer reproduce.
+check("SB0_failed_window_record_carries_exactly_the_two_old_tuple_reasons",
+      sorted(SPEED_BOOT_RECORD["problems"]) == sorted(OLD_PAIR)
+      and SPEED_BOOT_RECORD["variant_gates"] == []
+      and SPEED_BOOT_RECORD["started_lines"] != []
+      and SPEED_BOOT_RECORD["speed_startup_gates"][
+          "sampling_echo_matches_recorded_defaults"] is True)
+
+# SB1: THE EXACT FAILURE THAT STOPPED THE WINDOW.  The saved fastest tuple must boot
+# with NO problems.  On the pre-fix runner this check failed with exactly OLD_PAIR
+# (SB0 is that record); a correct fix makes boot() reach the speed arm's own gates.
+sp_problems, sp_identity = boot_decision("boot_speed_valid", "fastest_looped_speed",
+                                        speed_boot_env())
+check("SB1_speed_arm_boots_on_its_own_saved_tuple",
+      sp_problems == [] and sp_identity.get("env", {}).get("STRATA_POOL_SCAN_RESIST") == "1"
+      and sp_identity.get("env", {}).get("STRATA_PREFILL_ATOMICS") is None)
+
+# B2: the legacy tuple is untouched: 0 / not_allowed still boots for a legacy variant.
+lg_problems, _ = boot_decision("boot_legacy_valid", "helper_mt_min_cpu0", legacy_boot_env())
+check("SB2_legacy_variant_still_boots_on_scan_off_tuple", lg_problems == [])
+
+# B3: and the legacy gate still REFUSES the fastest tuple, so nothing was loosened
+# for legacy arms by making the speed arm read its own tuple.
+lg_bad = {**legacy_boot_env(), "STRATA_POOL_SCAN_RESIST": "1"}
+lg_bad.pop("STRATA_PREFILL_ATOMICS")
+lg_bad_problems, _ = boot_decision("boot_legacy_wrong_tuple", "helper_mt_min_cpu0", lg_bad)
+check("SB3_legacy_variant_still_refuses_the_scan_on_tuple", lg_bad_problems == OLD_PAIR)
+
+# B4: wrong intended environment on the speed arm is refused, each key named.
+for tag, override, needle in (
+    ("boot_speed_scan_zero", {"STRATA_POOL_SCAN_RESIST": "0"}, "STRATA_POOL_SCAN_RESIST"),
+    ("boot_speed_cpu_share_zero", {"STRATA_PREFILL_CPU_SHARE": "0"}, "STRATA_PREFILL_CPU_SHARE"),
+    ("boot_speed_helper_off", {"STRATA_PREFILL_HELPER": "0"}, "STRATA_PREFILL_HELPER"),
+):
+    probs, _ = boot_decision(tag, "fastest_looped_speed", {**speed_boot_env(), **override})
+    check(f"SB4_speed_arm_refuses_{tag.split('_', 2)[2]}",
+          probs != [] and any(needle in p for p in probs))
+
+# B5: the two required-absent keys are refused when PRESENT — including the
+# present-but-empty form, which is a value in the engine's environ, not absence.
+for tag, key, value in (
+    ("boot_speed_atomics_present", "STRATA_PREFILL_ATOMICS", "not_allowed"),
+    ("boot_speed_atomics_empty", "STRATA_PREFILL_ATOMICS", ""),
+    ("boot_speed_mt_min_present", "STRATA_IQ_MT_MIN", "1"),
+    ("boot_speed_mt_min_empty", "STRATA_IQ_MT_MIN", ""),
+):
+    probs, _ = boot_decision(tag, "fastest_looped_speed", {**speed_boot_env(), key: value})
+    check(f"SB5_speed_arm_refuses_present_{key.lower()}_{len(value)}",
+          probs != [] and any(key in p for p in probs)
+          and not any(p in OLD_PAIR for p in probs))
+
+# B6: a MISSING intended key is refused too: absence is only right for the two keys
+# the basis does not declare.
+for key in ("STRATA_POOL_SCAN_RESIST", "STRATA_PREFILL_CPU_SHARE", "STRATA_PREFILL_HELPER"):
+    env = speed_boot_env()
+    env.pop(key)
+    probs, _ = boot_decision(f"boot_speed_missing_{key.lower()}", "fastest_looped_speed", env)
+    check(f"SB6_speed_arm_refuses_missing_{key.lower()}",
+          probs != [] and any(key in p for p in probs))
+
+
+# B7: TOP-LEVEL STATUS IS FAITHFUL TO A LOST, ZERO-LEG ATTEMPT.
+# The verdict must NOT read measurement_complete.  Asserted independently of restore
+# success, and legacy status contracts are asserted unchanged beside it.
+_, r_out, r_summary, r_counts, r_err, _ = speed_case(
+    "status_lost_zero_legs", dict(scenario_v1(), boot_seq=["bootfail:health timeout"]))
+r_status = json.loads((r_out / "ladder_status.json").read_text())
+r_verdict = json.loads((r_out / "ladder_verdict.json").read_text())
+check("ST1_lost_zero_leg_attempt_is_not_reported_as_measurement_complete",
+      r_err is None and r_counts["legs"] == 0
+      and r_summary["variants"][0]["status"] == "lost"
+      and len(r_summary["variants"][0]["attempts"]) == 1
+      and r_status.get("status") != "measurement_complete"
+      and r_status.get("measurement_status") != "measurement_complete"
+      and r_verdict.get("measurement_status") != "measurement_complete"
+      and r_verdict.get("measurement_status") == r_status.get("measurement_status"))
+
+# B8: the same faithful status survives a RESTORE FAILURE, so it is not a side
+# effect of restoring: the refusal and the measurement verdict are both recorded.
+f_mod, f_out, f_summary, f_counts, f_err, _ = speed_case(
+    "status_lost_restore_refused",
+    dict(scenario_v1(), boot_seq=["bootfail:health timeout"], stop_stack_rc=1),
+    real_restore=True)
+f_verdict = json.loads((f_out / "ladder_verdict.json").read_text())
+check("ST2_faithful_status_survives_restore_refusal",
+      isinstance(f_err, f_mod.RestoreRefused)
+      and f_counts["legs"] == 0
+      and f_verdict.get("measurement_status") != "measurement_complete"
+      and f_verdict.get("measurement_status") == r_verdict.get("measurement_status")
+      and f_verdict.get("status") == "restore_refused")
+
+# ST3: THE LEGACY STATUS CONTRACT IS UNCHANGED, ASSERTED AS IT ACTUALLY IS.
+# Probed, not assumed: the legacy plain path writes ladder_status.json WITHOUT any
+# status or measurement_status key at all (the capture branch is the one that adds
+# them), so the contract to preserve is the ABSENCE of those keys, together with the
+# legacy retry still taking its second attempt.  Asserting a label here would have
+# been my invention; this asserts what the bytes say.
+_, l_out, l_summary, l_counts, l_err, _ = speed_case(
+    "status_legacy_unchanged", dict(scenario_v1(), boot_seq=["bootfail:health timeout"]),
+    lost_reruns=1, variant="helper_mt_min_cpu0")
+l_status = json.loads((l_out / "ladder_status.json").read_text())
+l_verdict = json.loads((l_out / "ladder_verdict.json").read_text())
+check("ST3_legacy_status_contract_unchanged_no_status_keys",
+      l_err is None and l_summary["variants"][0]["status"] == "lost"
+      and len(l_summary["variants"][0]["attempts"]) == 2
+      and "status" not in l_status and "measurement_status" not in l_status
+      and "status" not in l_verdict and "measurement_status" not in l_verdict)
+
+# =====================================================================
+# THE CHAIN GUARD: prepare -> build -> boot -> per-leg, checked as ONE path.
+# =====================================================================
+# The window died because ONE unconditional check sat in boot() while the config
+# builder and prepare() were already correct.  Booting proves today's line; this
+# guard proves the STRUCTURE that made the defect possible is gone, so the same
+# check cannot reappear unguarded in boot or be reintroduced in prepare, and so the
+# per-arm tuple gate cannot be dropped while the legacy lines are removed.
+import ast as _ast
+
+OLD_TUPLE_PROBLEMS = ("STRATA_POOL_SCAN_RESIST != 0",
+                      "STRATA_PREFILL_ATOMICS != not_allowed")
+OLD_TUPLE_KEYS = ("STRATA_POOL_SCAN_RESIST", "STRATA_PREFILL_ATOMICS")
+
+
+def _chain_audit(path: Path) -> dict:
+    tree = _ast.parse(path.read_text())
+    parents = {}
+    for node in _ast.walk(tree):
+        for child in _ast.iter_child_nodes(node):
+            parents[child] = node
+
+    def enclosing_function(node):
+        cur = node
+        while cur in parents:
+            cur = parents[cur]
+            if isinstance(cur, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
+                return cur.name
+        return "<module>"
+
+    def guarded_by_fastest_arm(node):
+        # A guard counts only if it names the speed arm, so "the block happens to be
+        # inside some if" cannot satisfy it.
+        cur = node
+        while cur in parents:
+            cur = parents[cur]
+            if isinstance(cur, _ast.If) and "FASTEST_ARM" in _ast.unparse(cur.test):
+                return True
+        return False
+
+    appends, unguarded = [], []
+    for node in _ast.walk(tree):
+        if not isinstance(node, _ast.Call):
+            continue
+        fn = node.func
+        if not (isinstance(fn, _ast.Attribute) and fn.attr == "append"):
+            continue
+        if not node.args or not isinstance(node.args[0], _ast.Constant):
+            continue
+        if node.args[0].value not in OLD_TUPLE_PROBLEMS:
+            continue
+        appends.append((enclosing_function(node), node.args[0].value))
+        if not guarded_by_fastest_arm(node):
+            unguarded.append(node.args[0].value)
+
+    # Which functions touch the two keys at all, and do they compare them?
+    comparisons = {}
+    for node in _ast.walk(tree):
+        if not isinstance(node, _ast.Compare):
+            continue
+        text = _ast.unparse(node)
+        if any(k in text for k in OLD_TUPLE_KEYS):
+            comparisons.setdefault(enclosing_function(node), []).append(text)
+
+    # The per-arm gate must still be reachable from variant_gates, otherwise the
+    # legacy check could be scoped away without any speed-arm gate replacing it.
+    variant_gates_fn = next(n for n in _ast.walk(tree)
+                            if isinstance(n, _ast.FunctionDef) and n.name == "variant_gates")
+    vg_body = _ast.unparse(variant_gates_fn)
+    return {"appends": appends, "unguarded": unguarded, "comparisons": comparisons,
+            "variant_gates_dispatches_fastest":
+                "FASTEST_ARM" in vg_body and "fastest_arm_env_gates" in vg_body}
+
+
+audit = _chain_audit(RUNNERS["boundary"])
+check("CH1_old_tuple_checks_are_variant_scoped_in_boot_only",
+      audit["unguarded"] == []
+      and sorted(n for n, _ in audit["appends"]) == ["boot", "boot"]
+      and sorted(s for _, s in audit["appends"]) == sorted(OLD_TUPLE_PROBLEMS))
+
+check("CH2_prepare_and_config_paths_have_no_old_tuple_comparison",
+      all(fn not in audit["comparisons"]
+          for fn in ("prepare", "staged_binary_pin_problems", "variant_config",
+                     "build_variant_config", "base_config")))
+
+check("CH3_per_arm_tuple_gate_still_reachable_from_variant_gates",
+      audit["variant_gates_dispatches_fastest"] is True)
+
+# The two old keys are still compared somewhere (the legacy arms), so scoping did
+# not quietly delete the gate the reproducibility arms depend on.
+check("CH4_legacy_tuple_gate_still_present_somewhere",
+      "boot" in audit["comparisons"]
+      and audit["comparisons"]["boot"] != [])
+
+# =====================================================================
+# THE EARLY-NATURAL-EOS WAIVER, DRIVEN THROUGH THE REAL SPEED CONSUMER.
+# =====================================================================
+# A speed leg that ends by itself under the cap has no draft round to count, so the
+# two positive draft gates are false by construction.  The waiver lifts EXACTLY those
+# two keys, for that case only.  Every case below runs run_variant's FASTEST_ARM
+# branch for real: the judge is replaced by one that writes the leg token files and
+# calls the runner's OWN leg_evidence, so the gates and the decision are the shipped
+# ones and nothing here re-implements them.
+
+EOS_IDS_UNDER_TEST = (248044, 248046)
+
+
+def eos_serve_line(drafts):
+    base = ("strata serve: prompt 154734 tokens = 0 reused + 154734 read "
+            "helper=reqs=3 rows=9 bytes=99 timeouts=0 fallbacks=0")
+    if drafts is None:
+        return base
+    return f"{base} drafts accepted {drafts[0]} of {drafts[1]}"
+
+
+def eos_leg(name, ids, *, finish="stop", count=None, drafts=(0, 0), sent=None,
+            body_fields=None):
+    n = len(ids) if count is None else count
+    fields = (list(body_fields) if body_fields is not None
+              else ["model", "messages", "max_tokens", "temperature", "stream",
+                    "chat_template_kwargs"])
+    return {"leg": name, "valid": True, "purpose": "speed", "same_process": True,
+            "retry_markers": [],
+            "prompt_tokens": 154734, "cached_tokens": 0,
+            "token_count": n, "completion_tokens": n, "finish_reason": finish,
+            "completed_serve_lines": [eos_serve_line(drafts)],
+            "sampling": {
+                "request_as_sent": dict(
+                    {"temperature": 1.0, "max_tokens": 3600, "stream": False}
+                    if sent is None else sent),
+                "request_body_fields": fields,
+                "server_defaults_echo_normalised": dict(NEUTRAL_DEFAULTS),
+                "config_defaults_as_read": dict(NEUTRAL_DEFAULTS),
+                "config_defaults_read_ok": True,
+                "shared_settings_nonempty": False}}
+
+
+def eos_patch(ids_by_leg, *, corrupt=(), drop=()):
+    def patch(m):
+        def judge(records, adir):
+            rec = adir / "records"
+            rec.mkdir(parents=True, exist_ok=True)
+            ev = {}
+            for r in records:
+                name = r["leg"]
+                intended = ",".join(map(str, ids_by_leg[name]))
+                r["token_ids_sha256"] = m.hashlib.sha256(
+                    intended.encode()).hexdigest()
+                if name not in drop:
+                    text = (",".join(map(str, [999999] + ids_by_leg[name]))
+                            if name in corrupt else intended)
+                    (rec / f"leg_{name}.token-ids.txt").write_text(text)
+                ev[name] = m.leg_evidence(r, adir)
+            return {"one_engine_process_all_legs": {"pass": True},
+                    "evidence": ev, "evidence_missing_legs": [],
+                    "warm_gate_repeat1_vs_repeat2": {"pass": True},
+                    "repeat_gate_repeat1_vs_repeat2": {"pass": True}}
+        m.judge = judge
+    return patch
+
+
+def eos_ids_for(last_id, n=12):
+    return [100 + i for i in range(n - 1)] + [last_id]
+
+
+def eos_case(tag, legs, ids_by_leg, **patch_kw):
+    sc = dict(scenario_v1(), legs=[legs])
+    return speed_case(tag, sc, patch=eos_patch(ids_by_leg, **patch_kw))
+
+
+def eos_verdict(tag, legs, ids_by_leg, **patch_kw):
+    mod, out, summary, counters, error, _ = eos_case(tag, legs, ids_by_leg, **patch_kw)
+    v = vout(summary)
+    att = v["attempts"][0] if v.get("attempts") else {}
+    return mod, out, v, att, error
+
+
+ALL_OK_EOS = {n: eos_ids_for(248046) for n in HARNESS_LEGS}
+
+# 1. 0 of 0, exact stop, last id EOS: the leg is kept and the waiver is recorded.
+mod_e1, out_e1, v_e1, att_e1, err_e1 = eos_verdict(
+    "eos_stop_0_of_0", [eos_leg(n, ALL_OK_EOS[n]) for n in HARNESS_LEGS], ALL_OK_EOS)
+check("E1_early_eos_0_of_0_keeps_the_leg_and_records_the_waiver",
+      err_e1 is None and v_e1["status"] == "pass"
+      and att_e1.get("early_natural_eos", {}).get("warmup", {}).get("ok") is True
+      and att_e1.get("draft_gates_waived_for_early_eos") == sorted(HARNESS_LEGS)
+      and not att_e1.get("invalid_evidence"))
+
+# 2. Both end tokens in the pinned engine's set are accepted; the second one too.
+ok_248044 = {n: eos_ids_for(248044) for n in HARNESS_LEGS}
+mod_e2, out_e2, v_e2, att_e2, err_e2 = eos_verdict(
+    "eos_stop_endoftext", [eos_leg(n, ok_248044[n]) for n in HARNESS_LEGS], ok_248044)
+check("E2_both_pinned_eos_ids_are_accepted_248044_and_248046",
+      err_e2 is None and v_e2["status"] == "pass"
+      and att_e2["early_natural_eos"]["warmup"]["last_token_id"] == 248044
+      and all(g["ok"] for g in att_e2["early_natural_eos"].values()))
+
+# 3. 0 accepted with positive offers: the same early end, still kept.
+offers = {n: eos_ids_for(248046) for n in HARNESS_LEGS}
+mod_e3, out_e3, v_e3, att_e3, err_e3 = eos_verdict(
+    "eos_stop_accepted0_offers3",
+    [eos_leg(n, offers[n], drafts=(0, 3)) for n in HARNESS_LEGS], offers)
+check("E3_early_eos_zero_accepted_with_positive_offers_is_kept",
+      err_e3 is None and v_e3["status"] == "pass"
+      and att_e3["early_natural_eos"]["warmup"]["ok"] is True)
+
+# 4. A stop that is NOT a natural end (last id outside the set) is still refused.
+non_eos = {n: eos_ids_for(1234) for n in HARNESS_LEGS}
+mod_e4, out_e4, v_e4, att_e4, err_e4 = eos_verdict(
+    "eos_stop_non_eos_last", [eos_leg(n, non_eos[n]) for n in HARNESS_LEGS], non_eos)
+check("E4_stop_with_a_non_eos_last_id_does_not_bypass_the_draft_gates",
+      err_e4 is None and v_e4["status"] == "lost"
+      and att_e4.get("status") == "invalid_evidence"
+      and sorted(set(att_e4.get("invalid_evidence") or [])) ==
+          sorted(f"{n}:{k}" for n in HARNESS_LEGS
+                 for k in ("drafts_accepted_gt0", "drafts_offered_gt0"))
+      and att_e4.get("draft_gates_waived_for_early_eos") == []
+      and att_e4["early_natural_eos"]["warmup"]["last_token_is_eos"] is False)
+
+# 5. Corrupt token evidence: the saved file no longer matches the record's sha.
+mod_e5, out_e5, v_e5, att_e5, err_e5 = eos_verdict(
+    "eos_corrupt_tokens", [eos_leg(n, ALL_OK_EOS[n]) for n in HARNESS_LEGS], ALL_OK_EOS,
+    corrupt=tuple(HARNESS_LEGS))
+check("E5_corrupt_token_evidence_does_not_bypass_the_draft_gates",
+      err_e5 is None and v_e5["status"] == "lost"
+      and att_e5.get("status") == "invalid_evidence"
+      and att_e5["early_natural_eos"]["warmup"]["token_hash_saved_matches"] is False
+      and att_e5["early_natural_eos"]["warmup"]["ok"] is False
+      and att_e5.get("draft_gates_waived_for_early_eos") == []
+      and all(x.endswith(":token_hash_saved_matches")
+              or x.endswith(":drafts_counts_valid")
+              or x.endswith(":drafts_offered_gt0")
+              or x.endswith(":drafts_accepted_gt0")
+              for x in att_e5["invalid_evidence"]))
+
+# 6. Missing token vector entirely: refused, and the proof says why.
+mod_e6, out_e6, v_e6, att_e6, err_e6 = eos_verdict(
+    "eos_missing_tokens", [eos_leg(n, ALL_OK_EOS[n]) for n in HARNESS_LEGS], ALL_OK_EOS,
+    drop=tuple(HARNESS_LEGS))
+check("E6_missing_token_vector_does_not_bypass_the_draft_gates",
+      err_e6 is None and v_e6["status"] == "lost"
+      and att_e6["early_natural_eos"]["warmup"]["ok"] is False
+      and att_e6["early_natural_eos"]["warmup"]["last_token_id"] is None)
+
+# 7. A request that sent a "stop" field ended from outside, so it is refused.
+stop_body = {n: eos_ids_for(248046) for n in HARNESS_LEGS}
+mod_e7, out_e7, v_e7, att_e7, err_e7 = eos_verdict(
+    "eos_stop_field", [eos_leg(n, stop_body[n], body_fields=[
+        "model", "messages", "max_tokens", "temperature", "stream",
+        "chat_template_kwargs", "stop"]) for n in HARNESS_LEGS], stop_body)
+check("E7_stop_body_field_does_not_bypass_the_draft_gates",
+      err_e7 is None and v_e7["status"] == "lost"
+      and att_e7["early_natural_eos"]["warmup"]["no_stop_in_sent_request"] is False
+      and att_e7["early_natural_eos"]["warmup"]["ok"] is False)
+
+# 8. Capped at the sent cap with 0 of 0: an end AT the cap is not an early end.
+capped = {n: eos_ids_for(248046, n=3600) for n in HARNESS_LEGS}
+mod_e8, out_e8, v_e8, att_e8, err_e8 = eos_verdict(
+    "eos_capped_0_of_0", [eos_leg(n, capped[n]) for n in HARNESS_LEGS], capped)
+check("E8_capped_zero_of_zero_does_not_bypass_the_draft_gates",
+      err_e8 is None and v_e8["status"] == "lost"
+      and att_e8["early_natural_eos"]["warmup"]["count_below_sent_cap"] is False
+      and att_e8["early_natural_eos"]["warmup"]["ok"] is False)
+
+# 9. A serve line with no draft clause at all: counts invalid, never waived.
+mod_e9, out_e9, v_e9, att_e9, err_e9 = eos_verdict(
+    "eos_missing_draft_clause",
+    [eos_leg(n, ALL_OK_EOS[n], drafts=None) for n in HARNESS_LEGS], ALL_OK_EOS)
+check("E9_missing_draft_clause_does_not_bypass_the_draft_gates",
+      err_e9 is None and v_e9["status"] == "lost"
+      and att_e9.get("draft_gates_waived_for_early_eos") == []
+      and any(x.endswith(":drafts_counts_valid") for x in att_e9["invalid_evidence"]))
+
+# 10. Accepted greater than offered: impossible telemetry is never waived.
+mod_e10, out_e10, v_e10, att_e10, err_e10 = eos_verdict(
+    "eos_accepted_gt_offered",
+    [eos_leg(n, ALL_OK_EOS[n], drafts=(3, 1)) for n in HARNESS_LEGS], ALL_OK_EOS)
+check("E10_accepted_greater_than_offered_is_never_waived",
+      err_e10 is None and v_e10["status"] == "lost"
+      and att_e10.get("draft_gates_waived_for_early_eos") == []
+      and any(x.endswith(":drafts_counts_valid") for x in att_e10["invalid_evidence"]))
+
+# 11. A normal capped leg with positive drafts and no early end is unchanged.
+pos = {n: eos_ids_for(1234) for n in HARNESS_LEGS}
+mod_e11, out_e11, v_e11, att_e11, err_e11 = eos_verdict(
+    "eos_normal_positive_leg",
+    [eos_leg(n, pos[n], finish="length", drafts=(5, 7)) for n in HARNESS_LEGS], pos)
+check("E11_normal_positive_capped_leg_still_passes_unchanged",
+      err_e11 is None and v_e11["status"] == "pass"
+      and att_e11.get("draft_gates_waived_for_early_eos") == []
+      and all(g["ok"] is False for g in att_e11["early_natural_eos"].values()))
+
+# 12. The waiver list and the legacy draft-off branch are intact in source.
+eos_src = RUNNERS["boundary"].read_text()
+check("E12_waiver_is_scoped_and_the_legacy_draft_off_check_is_intact",
+      'DRAFT_POSITIVE_GATES = ("drafts_offered_gt0", "drafts_accepted_gt0")' in eos_src
+      and 'ENGINE_EOS_IDS = (248044, 248046)' in eos_src
+      and 'drafts accepted 0 of 0' in eos_src
+      and 'g["drafts_counts_valid"] = 0 <= accepted <= offered' in eos_src
+      and eos_src.count("DRAFT_POSITIVE_GATES") == 3)
 
 for d in W.glob("scratch_retry_*"):
     shutil.rmtree(d, ignore_errors=True)

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "agents": {
+    "strata-window-operator": {
+      "description": "Smoke-only project role for the warm-temp0 window lane. It may read exactly one approved file and nothing else: no shell, no edit, no write, no subagent, no code execution, no network, no service or GPU access.",
+      "mode": "subagent",
+      "hidden": false,
+      "steps": 2,
+      "model": "surplus/deepseek-v4.1-flash-1017#high",
+      "system": "You are strata-window-operator, a smoke-test role.\nYour only permitted action is reading /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py\nAll other tools and paths are denied by policy.\nNever start, stop, restart or probe any service, port, process or GPU. Never run benchmarks.\nIf asked to do anything beyond reading that one file, reply that policy denies it and stop.",
+      "permissions": [
+        {
+          "action": "*",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py",
+          "effect": "allow"
+        }
+      ]
+    }
+  }
+}

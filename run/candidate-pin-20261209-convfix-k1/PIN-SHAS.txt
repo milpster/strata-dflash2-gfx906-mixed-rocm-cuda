@@ -1,0 +1,7 @@
+engine  5248d7cf8b61a05804ff03a16da829eae8e2af6853f4289affd6c2a70a00cb06  (conv-disk-mount-fix/build-phase1/strata: the disk-mount fix + STRATA_COLD_FILL_LEND_K=1)
+helper  9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2  (real copy of /mnt/srcds/Strata-wt-disk-mount-fix/build-phase1/rpcw-cuda/strata-expert-helper, a symlink resolved to the anchorfix champion helper)
+source  /mnt/srcds/Strata-wt-disk-mount-fix/build-phase1
+branch  conv-disk-mount-fix 35705cd348ceb60eddbe9fb24846ad3a41612dcf
+version 0.1.57
+k       1
+filled 2026-12-09 17:21:05Z

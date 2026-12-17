@@ -1,0 +1,12 @@
+{
+ "attempt_dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2-analyzer-check-strict/fixtures/fx_record2",
+ "class": "invalid",
+ "reasons": [
+  "record_count_not_3:2"
+ ],
+ "cut": false,
+ "reader_reference": {
+  "selected_row": null
+ },
+ "exit_code": 2
+}

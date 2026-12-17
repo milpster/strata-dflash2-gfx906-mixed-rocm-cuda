@@ -1,0 +1,102 @@
+strict coverage comparator, offline patch, 2026-12-17
+
+Scope. Only the independently releasable comparator/coverage part of the matched loop quality gate, in the existing
+compare/reader path of tools/quant_quality.py, in tools/quant_quality_gate_check.py, and in one new focused offline
+test file. No run subprocess, no helper launch, no score request wiring, no frozen dataset, no speed runner, no A1
+issuer, no production, no GPU. Nothing staged, nothing committed: the oracle reviews these exact bytes.
+
+Touched paths and digests (sha256, working copies)
+  tools/quant_quality.py                ee6755c67dfb567e9c29ebc170854f9a96a574bbfb1e561f2cac221795a5b981
+  tools/quant_quality_gate_check.py     475fddecd26034649a62610639ac9fccb2904477498e76a6cb2ded7483f80bf7
+  tools/test_quant_quality_strict.py    e57e3995b8873294776ca32e25a730d6cc52527ae8edd9deb9a9843b1e5178dd  (new, 54 tests)
+  git diff --numstat: 390 insertions 0 deletions (quant_quality.py), 234 insertions 0 deletions
+  (quant_quality_gate_check.py). No line of either existing file was removed or changed; every edit is an addition,
+  so legacy defaults, legacy CLI shapes and legacy exit codes cannot have moved.
+
+Reconciliation before editing. git status showed both files unmodified (HEAD blobs 01dfb7c4 and 8a4af3a0), so there
+were no pre-existing local edits to preserve in those two files. tools/dsv41/test_prompt_skip.py is untouched; it was
+read as a shape reference only, and the new tests live in tools/test_quant_quality_strict.py.
+
+What the strict mode is
+  opt in: compare REF.tsv RUN.tsv --strict-coverage --ids set.ids.json --json OUT.json
+           (optional --expect-ids-sha256, --expect-sha256 once per arm, --declared-capture)
+  one reference/run pair per invocation, because a gate verdict is per pair
+  reader: typed ids file (string version, integer seg_tokens >= 2, optional positive vocab_size, unique segment
+    names, >= 2 non-negative integer ids per segment, ids below vocab_size when recorded); typed rows (exactly 72
+    fields, integer position/target/argmax, finite numbers, argmax==target flag consistent with the ids, exactly 64
+    unique id:logp pairs, argmax present in the list)
+  slices: .seg.json is required; segment names must equal the ids file's names in its order; first slice starts at
+    row 0, slices are ordered and non-overlapping, last slice ends at the row count - a gap is an unclaimed row
+  keys: each segment must carry exactly (q, ids[q+1]) for q = 0..n-2, once each, in order. Equal row counts with
+    wrong targets are refused, and a set shifted by one position is named as such
+  refusals beyond the keys: the same file twice (realpath or same device+inode), a wrong expected digest, and both
+    arms carrying the identical reduced key set (all arms identical and short of the expected total)
+  comparison: the existing compare() implementation, unchanged. New code only reads rows and hands it the same
+    4-tuples the legacy reader produces
+  document: unrounded numbers (no table rounding), each arm's TSV and .seg.json sha256, the ids sha256 and typed
+    counts, a provenance block (bound / declared / not_bound), capture_bound false, clearance none, and
+    integrated.state unavailable with the three missing items named
+
+What the strict gate check is
+  opt in: python tools/quant_quality_gate_check.py --strict-json OUT.json [--expect-ids-sha256 ...]
+           [--expect-sha256 ...] [--expect-sha256 ...]
+  no arguments still reads the legacy table from stdin with the legacy bytes and legacy exit codes
+  it re-checks the coverage claims before reading a number (strict block present and enabled, ids sha256, both arms
+    with distinct paths, exact keys, segment lists equal, row counts equal to the expected key total) and exits 2 on
+    a refusal
+  the four bars are the operator's numbers of 2026-11-22, unchanged and inclusive: delta PPL <= 0.5% signed, KL mean
+    <= 0.02, p99 KL <= 1.0, top1 >= 99%; negative KL or a non-positive perplexity refuses
+  the integrated campaign is fail-closed unavailable and forces exit 1 even when all four bars pass, unless the
+    document carries matched engine and helper pins, every leg with helper true, and effective pass evidence
+
+Measured on the existing capture (bench/ab-v0210/quality/out)
+  qq0218-F.tsv, qq0218-N0.tsv, qq0218-N1.tsv all have sha256 d6d875bc966199a2f080bd27ab17428cb10e5e435ae54f9e5cd55bcafac73acf
+    and are byte identical to each other (cmp confirms), so F vs N0 and F vs N1 are identity comparisons, not a
+    quality claim. Keys verified: 4995 rows per arm, 999 keys per segment across 5 segments.
+  strict compare rc=0 for both pairs; strict gate rc=1 for both, and the printed reason is the fail-closed
+    integrated campaign, not a bar failure. All four bars measured 0.000000 (top1 +100.000000).
+  ids file data/quant_quality/v1/set.ids.json sha256
+    414634dda432e4d9a6199831ae6282bea6776b082c1cb7655d3e3dc5ed14f749
+  perturbed copy of N1 (one target incremented) refused rc=1: "equal-count wrong keys ... expected target 85286,
+    got 85287"
+  F compared with F refused rc=1: same file
+
+Engine field that shaped the reader. The engine prints a literal nan in field 8, logp(target without <|im_end|>),
+when the target has no <|im_end|>-stripped form: 10 rows per arm, all on the agent segment (target 248046 rows).
+That field feeds no number in the comparison. It is the only place a literal nan is accepted; nan or inf anywhere
+else refuses. Rejecting it outright made every real arm unusable, which is why it is recorded here.
+
+Legacy preservation, measured against the HEAD blobs (script: run/qq-strict-20261217/legacy_identity_check.sh,
+log: run/qq-strict-20261217/legacy/legacy_identity.log)
+  blob heads: tools/quant_quality.py 01dfb7c40874ce18031c8feb813d4fe76c842ab69bec61e91ef903093d7221a4,
+    tools/quant_quality_gate_check.py 8a4af3a08368937caa3b2aac3a217b0f6fcaa4ac882ae79389868b5d38239c31
+  compare output: byte identical (cmp) to HEAD for F vs F, F vs N0, F vs N1, rc identical in all three
+  gate output on those three tables: byte identical, rc identical (N0 0/0, N1 0/0, self comparison F 1/1)
+  gate output on four synthetic tables (pass, out of band, garbage, self comparison): byte identical,
+    rc identical (0, 1, 1, 1)
+  diff against HEAD removes zero lines (git diff --numstat 390/0 and 234/0), so the table header, row widths and
+    the "QUALITY GATE PASS/FAIL" line cannot have moved; reading it directly against the blobs confirms it
+
+Tests
+  python3 -m unittest tools.test_quant_quality_strict   rc=0, 54 tests, all ok
+  positives: exact keys in both arms, digests bound, provenance labelling, values track the arms, bar at the bound
+  negatives: missing / extra / duplicate / shifted / one wrong target / same omissions in both arms, bad row shape,
+    bad numeric data, nan in the wrong field, argmax absent or a repeated token, inconsistent flag, same file,
+    hard link, wrong expected digest, overlapping slices, gap, trailing unclaimed row, swapped segment order, missing
+    sidecar, slice past the end, ids file defects (missing seg_tokens, duplicate name, one-id segment, negative or
+    string id, id past vocab, non-object), unreadable declared capture
+  bounds: each bar exactly at the bound passes; each just over or under fails; an unrounded display-round tie
+    (99.0 -> 100.500004 is 0.500004%) fails although the printed table rounds it into the bar; signed delta measured
+  fail-closed: an offline strict document never clears; missing strict block, non-exact keys, same path, wrong
+    segment list, wrong row count, wrong digests, available without pins or legs, unmatched pins, a leg without
+    helper usage or without a pass - each refuses
+  legacy: the stdin check's exact bytes and exit codes, the self comparison refusal, the compare table shape
+
+Blockers for anything beyond this patch (not attempted, isolated)
+  the integrated campaign pass/fail needs live evidence this offline patch cannot produce: the engine and helper pins
+  actually matched for the pair, helper-on usage for every leg, and the effective pass record per leg. The gate
+  accepts that shape (integrated.state available with pins.matched, legs[] with helper and effective_pass) and will
+  still refuse it unless every item is present; whoever wires it must fill it from capture records, not from these
+  TSV files.
+
+Not done, by instruction: no commit, no stage, no run/boot, no helper, no GPU, no production contact.

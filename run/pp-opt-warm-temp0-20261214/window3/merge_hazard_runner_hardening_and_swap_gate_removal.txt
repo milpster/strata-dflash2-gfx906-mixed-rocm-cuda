@@ -1,0 +1,197 @@
+MERGE HAZARD: RUNNER EVIDENCE HARDENING AND THE MACHINE-WIDE SWAP GATE REMOVAL
+recorded 2026-12-16 by the fixer lane, in window3
+Purpose: record the hazard so nobody merges blindly. It does not resolve it.
+
+ONE. THE TWO CHANGES AND WHERE THEY LIVE
+
+Runner evidence hardening, branch fixer/runner-evidence-hardening, measured now.
+tip   25e8e2cc351fe304d191385323897e690898a169
+base  5fd2e633033feef17f7228ec759bae135d327af0 (quality-arm-driver)
+worktree /mnt/srcds/Strata-wt-runner-hardening
+commits 6de80813b0, c8c3ecd0f4, b8c0d0fd5f, 25e8e2cc35
+diffstat base..tip, four files, 130 insertions, 20 deletions:
+  16   7  bench/ab-v0210/rpcprof/ab9_driver.py
+  74   0  run/pp-opt-warm-temp0-20261214/window3/notes_runner_evidence_hardening_20261216.txt
+  34   3  run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py
+   6  10  run/pp-opt-warm-temp0-20261214/window3/test_window_runner_transient_retry.py
+
+Machine-wide swap gate removal, branch fix/remove_machine_wide_swap_gate_and_repair_its_test.
+commit 8024022a04, parent 463cfc7690, whose parent is 5fd2e63303, so the removal sits two
+commits above the hardening branch's own base. It touches exactly two files
+(git diff --name-only 463cfc7690..branch):
+  run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py   1   2
+  run/pp-opt-warm-temp0-20261214/window3/test_window_runner_transient_retry.py        29   5
+The live main-tree working copy equals that branch's blobs today, both sides measured equal:
+runner sha256 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a,
+test sha256 c7c9eeed3267a71bab4e4e00d23462dd7aff23de016c0676daa05a73914ec79b.
+
+TWO. THE COLLISION, MEASURED
+
+All line numbers in this section are base coordinates (5fd2e63303), the only frame in which
+two sibling edits can be compared. A branch-local line number would move under the other edit.
+
+The gate the ruling removed sat in the per-leg gate dictionary inside boundary_leg_gates.
+Base lines, runner file:
+  1197  g["mem_peak_max_swap_used_mib_numeric"] = isinstance(...)   survives the removal
+  1199  comment "SwapTotal minus SwapFree is machine-wide, not attributed to the engine."
+  1200  g["mem_peak_max_swap_zero"] = peaks.get("max_swap_used_mib") == 0
+The removal writes the comment at 1197 and deletes 1199-1200. Its two runner hunks are
+-1196,0 and -1199,2, so it occupies base span 1196-1200.
+
+The hardening branch's runner hunks, base coordinates, eight hunks:
+  207,0   633   636,0   641   645,0   1427,0   1429   1528,0
+Their changed spans are 207-211, 633-659, 1427-1455 and 1528-1559.
+The nearest hardening hunk to the gate region is the one at 1427. The gate is at 1199-1200.
+Distance 227 lines. No hardening hunk lies within or adjacent to the gate dictionary region.
+Verdict for the runner file: no overlap, no adjacency.
+
+What the merge would actually do, measured rather than guessed: git merge-tree --write-tree of
+the two branches exits 0, prints zero CONFLICT lines, and yields tree
+130bd340f11f122afc74078b32ab30b0f5da289c. In that merged runner the only swap key present is
+mem_peak_max_swap_used_mib_numeric, at merged line 1212; mem_peak_max_swap_zero appears
+nowhere in the merged file. So the honest answer to the either-or in the brief is neither: it
+merges cleanly and it does not re-introduce the gate. The mechanism is that the hardening
+commits never touch the gate's lines, so the sibling lineage's deletion applies uncontended.
+
+The residual hazard is therefore not textual but constructive, and it is real. The branch's
+own base still contains the gate (base line 1200, branch file line 1214) and none of the four
+commits deletes it. Any operation that reproduces the branch's content instead of merging its
+history will carry the gate forward. Rebase, cherry-pick, squash, a patch re-application, or
+re-cutting the branch from 5fd2e63303 all restore the gate; a three-way merge does not. The
+same holds for ordering: if the hardening reaches the main line before the removal does, the
+gate is still there at that instant and a second removal is required.
+
+THREE. THE TEST FILE, WHICH THE BRIEF EXPECTED TO COLLIDE TWICE OVER
+
+Base coordinates again.
+Hardening hunks: -1849,2 and -1855,8, base span 1849-1862. That is the rss reset receipt case,
+rewritten to override _open_peak_reset on the sampler instance.
+Removal hunks: -1757,0, -1761, -1798,0 and -1803,4, base spans 1757-1761 and 1798-1806. That
+is B18_mem_peaks_numeric_on_healthy_leg, whose assertion at 1761 named the removed key, and
+B18_nonzero_machine_swap_peak_is_invalid_evidence, whose assertions at 1803-1806 named it.
+Verdict for the test file: no overlap either. The nearest gap is 1806 to 1849, forty-three
+lines. The two edits touch different cases in one file; they coincide in the file, not in the
+lines. A clean merge here does not undo either repair, because neither edit rewrites the
+other's text.
+Measured consequence in the merged tree: no conflict markers, the sampler seam survives
+(_open_peak_reset present once), and both repaired assertions survive whole, at merged lines
+1768-1769 and 1826-1829.
+
+FOUR. WHAT A RESOLVER MUST DO
+
+Described, not performed. The removal is authoritative because it follows an operator ruling.
+The peak is still measured and recorded; it is no longer judged by magnitude. A correct
+resolution keeps the removal and keeps the hardening, and must not restore the gate even
+where an incoming diff appears to offer it. Re-adding the key to satisfy a merge is the one
+wrong answer.
+
+Two checks, both on the merged working copy rather than on either branch:
+ first, the gate key is absent. In run_warm_temp0_ladder.boundary_candidate.py, inside
+ boundary_leg_gates, the only swap key in the gate dictionary is
+ mem_peak_max_swap_used_mib_numeric, and mem_peak_max_swap_zero appears nowhere in the file.
+ second, the two repaired assertions still assert absence plus the surviving numeric presence
+ gate. In test_window_runner_transient_retry.py, B18_mem_peaks_numeric_on_healthy_leg must
+ still require ok_gate["mem_peak_max_swap_used_mib_numeric"] together with the clause
+ "mem_peak_max_swap_zero" not in ok_gate, and
+ B18_nonzero_machine_swap_peak_is_recorded_not_gated must still require that no
+ invalid_evidence entry ends with mem_peak_max_swap_zero, that the key is not in swap_gate,
+ that swap_gate carries mem_peak_max_swap_used_mib_numeric as True, and that the 1 MiB peak
+ still reached the record. A merge that keeps the numeric gate but drops the absence clause
+ has silently re-opened the door. A merge that drops the numeric gate has over-corrected and
+ lost the recorded peak.
+
+FIVE. ORDERING
+
+Land the removal on the main line first, then merge the hardening on top. Reason: the removal
+branch descends from 5fd2e63303 through 463cfc7690, so it is the longer lineage and carries
+the ruling's deletion. Merging the hardening afterwards gives 463cfc7690 as merge base with
+no gate text on the incoming side, which is the case measured clean in section two. Merging
+the hardening first would put the gate back on the main line as part of a branch that never
+intended to touch it, and would then need a second removal commit written against a file the
+hardening had already modified, doubling the collision surface for no gain.
+
+SIX. WHY THIS IS RECORDED RATHER THAN NOTED IN PASSING
+
+The branch's own notes state that nothing on it was executed, booted or run against an engine
+and that no test ran (notes_runner_evidence_hardening_20261216.txt, scope section). Its two
+runner commits have no test of any kind: the harness on that branch contains no case naming
+the boot inventory refusal, the mirrored record keys, or the detail argument, checked by
+search and returning nothing. So if this branch merges and the gate returns, the gate would
+return under the authority of a patch that reads as tested and is not tested. That asymmetry,
+not the textual collision, is the reason this file exists.
+
+SEVEN. WHAT THIS RECORD DOES NOT ESTABLISH
+
+It does not validate the hardening patch. It does not resolve the collision; it states only
+what a resolver must check. It does not authorise a merge. The patch's behavioural claims
+remain exactly the claims a validation must check, not facts in force. A validation of the
+sampler seam was separately attempted by another lane, and its result must not be assumed
+here; nothing in this record depends on it.
+
+METHOD AND DISCLOSURE
+
+Every line number and sha above is measured against the worktree, the two branch objects, the
+base object, or git's own merge-tree output, on 2026-12-16. No harness, ladder, boot, build or
+port was used, and the leg arm directory was neither entered nor listed. One file was created,
+this one. One temporary probe file, .mf_err_probe, was written and removed inside window3 while
+establishing that git merge-file could not read process substitution; it no longer exists and
+it held no repository content.
+
+EIGHT. A SECOND AND SEPARATE HAZARD: THE REMOVAL AND ITS RULING MUST LAND IN THE SAME MERGE
+
+recorded 2026-12-16 by the fixer lane, additive note; nothing above is altered or restated.
+Sections one to seven concern how the removal survives a merge. This section concerns whether
+the removal has standing once it has survived. It is a different hazard with a different gate.
+
+8.1 The ruling exists, and it is on disk.
+File: run/pp-opt-warm-temp0-20261214/window3/operator_waivers_and_test_regime_deviations.txt
+Entry 3, BEGIN ENTRY 3 at line 149 to END ENTRY 3 at line 205.
+File sha256 007e83933cfc5e9c9fd1fc9ce30cc8436c08dcccd109f30522dc59c65d598629, 205 lines,
+15276 bytes, measured by this lane on 2026-12-16.
+Entry 3's subject line: the per-leg swap gate is removed by operator ruling.
+Entry 3's verbatim operator statement, dated 2026-12-16: "no swap gate... why would we have
+a swap gate??"
+Entry 3 item 1.1 removes the gate named mem_peak_max_swap_zero and states that nothing else
+was removed. Item 2.1 keeps per-leg memory measurement mandatory. Item 2.2 keeps the numeric
+and presence gates. Item 6 lists what the entry does not do. The removal this branch performs
+is the action entry 3 authorises.
+
+8.2 The removal commit.
+sha 8024022a04f9450d2cf06ee356115a5fe2cdaac5, parent 463cfc7690, branch
+fix/remove_machine_wide_swap_gate_and_repair_its_test.
+Files, with insertions and deletions:
+  run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py   1   2
+  run/pp-opt-warm-temp0-20261214/window3/test_window_runner_transient_retry.py        29   5
+git show --name-only 8024022a04 lists those two paths and no others. The diff deletes the
+gate line and repairs the two test cases that asserted it. Nothing else moves.
+
+8.3 The gap, stated plainly.
+The commit does not carry the ruling, and it cannot. The waivers file is not tracked by git
+at all: git ls-files --error-unmatch on that path reports that the pathspec matches no file
+known to git. The ruling therefore lives only as a working-tree file in window3, and no merge
+of this branch brings it along however the branch is merged, rebased or squashed. On the main
+line the removal would arrive with its authority left behind.
+
+8.4 Why this is a condition and not advice.
+Operator rule 12: existing behaviour is never removed or regressed unless the operator asks.
+The gate was existing behaviour and it was removed. Entry 3 is the operator asking. That is
+the only thing that makes the removal legitimate, and a gate removed as the fulfilment of a
+request is legitimate exactly while the request can be produced. A merge that lands the
+removal without the ruling puts a deleted gate into the merged history with nothing beside it
+saying why, and the removal becomes unattributable: a reader would find a benchmark branch
+deleting a safety check and no operator statement anywhere in the tree.
+
+8.5 The condition on the merge.
+The gate removal and the ruling which authorises it must land in the same merge. Concretely,
+fix/remove_machine_wide_swap_gate_and_repair_its_test is not to be merged until the ruling is
+carried by that same merge, which means the waivers file is added to git at its path above
+with entry 3 present and intact, or an equally authoritative ruling file that entry 3 names is
+carried instead. A merge carrying the removal alone does not satisfy this. A later, separate
+commit adding the ruling does not satisfy it either, because the first merge would still have
+delivered an unattributable removal. Sections four and five still apply unchanged to the
+resolution itself; this condition sits on top of them, not in place of them.
+
+8.6 What this note does not do.
+It does not merge, stage or commit anything. It does not edit the waivers file, the runner,
+the test, the champion record or the arm files. It does not authorise a merge and does not
+propose a new gate. No boot, build, engine start or port contact was performed for it.

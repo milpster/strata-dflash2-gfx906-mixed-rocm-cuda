@@ -1,0 +1,260 @@
+ENVIRONMENT SWITCH CONTAMINATION AUDIT
+window3, pp-opt-warm-temp0-20261214 campaign
+Written 2026-12-16 by the fixer lane, from a source audit plus my own spot re-reads.
+Production was up and serving on 8009 while this was written. Nothing on 8009 was contacted.
+
+HOW TO READ THIS FILE
+Each claim carries the file and line it came from. Where a line number is given, I re-read
+that line myself unless the sentence says otherwise. Two things are marked explicitly:
+  verified = I opened the file and read the cited line.
+  reported = given to me by the calling session's source audit; I did not re-derive it.
+TREE LABEL, added 2026-12-16 by the citation audit. Every engine line number in this file was read in
+MAIN, the main checkout /mnt/srcds/Strata at 08f2b5378e48, and not in the arm tree 0e8782e2b574 that
+the arms boot. The figures are correct for MAIN. In the arm tree the same readers sit elsewhere: prefill.cpp:419
+STRATA_RING_BYTES (MAIN 407), :605 STRATA_QSA_FUSE_GATE (MAIN 591), :415 STRATA_EMB_REUSE_ACCOUNT
+(MAIN 403), :2761 STRATA_MTP_BATCH (MAIN 2337), :6537 STRATA_DUMP_MOE_LAYER (MAIN 5620);
+generate.cpp:22799 STRATA_WINDOW_POPULATE (MAIN 21463), :13199 and :25219 STRATA_PREFILL_HELPER
+(MAIN 12608), :3934 the --gpu override warning (MAIN 3815). Reason: the arm was repointed from the
+source c0a5b11fda to 0e8782e2, so lines moved.
+One citation in section 1 is not a drift at all and must not be read as one. The reply-ring switch
+cited as src/core/expert_helper_socket.cpp:64 is correct for MAIN and has NO occurrence anywhere in
+the arm tree 0e8782e2: that switch does not exist there. The other three switch sites in that file
+are MAIN figures that do exist in the arm tree at different lines - STRATA_EXPERT_HELPER_Q8K at 781,
+STRATA_HELPER_Q8_IMAGE at 796, STRATA_DRAFT_TAP_BF16 at 1233 and 1353.
+The switch counts in section 1 are reported figures. My independent partial scan is given
+beside them, because my scan and the audit's classifier do not agree line for line.
+
+1. THE SHAPE OF THE HOLE
+The engine reads a large number of environment switches. Two read styles make "set to zero"
+fail to mean "off".
+  Presence test. The code asks only whether the variable exists and never parses the value.
+  Setting it to 0 still enables the feature, because a non-null pointer is the whole test.
+  Example verified: src/core/expert_helper_socket.cpp:64
+    static bool ring_wanted_env() { return std::getenv("STRATA_HELPER_REPLY_RING") != nullptr; }
+  and the comment above it at line 60 says "Presence = on, exactly the STRATA_HELPER_Q8_IMAGE style".
+  Example verified: src/core/expert_helper_socket.cpp:1434
+    static const bool tap_bf16_env = std::getenv("STRATA_DRAFT_TAP_BF16") != nullptr;
+  repeated at line 1553.
+  Example verified: src/core/arch_defaults.cpp:227
+    if (std::getenv(kv.first.c_str()) != nullptr) continue;   // the user's setting wins, whatever it is
+  Example verified: src/core/dflash_runtime.cpp:535 and 543, "if (std::getenv("STRATA_DF_DBG"))".
+  Non-empty test. The code checks only that the string is non-empty, so an empty value
+  disables and any value including 0 enables.
+  Example verified: src/prefill/prefill.cpp:407, STRATA_RING_BYTES is read into a
+    local, then resolved as on unless the pointer is null or its first character is the
+    digit 0, so an empty value is off and any other value, including 0 itself, is on.
+  Reported counts, from the audit's static scan: 143 switches read by presence test, and a
+  further 190 read by non-empty test, about 333 switches where zero does not mean off.
+  That figure is a static scan with a small error bar, not a verified enumeration.
+  My own scan, as a sanity bound, measured today over src and include: 1023 distinct
+  variable names are read through getenv; 209 distinct names appear in a comparison against
+  nullptr; 9 non-test sites index the value by position; 24 non-test sites route it through
+  atoi or strcmp. The 209 is the superset the audit's 143 is drawn from, after the audit's
+  classifier drops guards, test files and the "operator supplied anything" pattern. I did not
+  reproduce the 143 and 190 split, so treat those as reported magnitudes with a small error
+  bar, and treat any list built from them as a candidate set rather than an enumeration.
+  A confirmed false positive, so a reader sees the list is a candidate set. My own presence
+  scan flags src/core/arch_defaults_test.cpp:352,
+    CHECK(std::getenv("STRATA_PF_FUSED") != nullptr);
+  which is a test assertion, not a feature read and not engine behaviour. A second, semantic
+  false positive is src/core/arch_defaults.cpp:227: there the presence test means "the
+  operator supplied any value", so this one site must not be counted as a zero-means-on
+  switch.
+
+2. WHICH SWITCHES CAN MOVE A MEASUREMENT
+Reported: about a third of the affected switches can change numerics, memory layout or
+expert fill behaviour; the remainder only affect logging or diagnostics. I sampled both
+classes and agree with that split in kind, not in proportion.
+Numerics, memory layout or expert-fill behaviour (all verified reads):
+  STRATA_EXPERT_HELPER_Q8K       src/core/expert_helper_socket.cpp:888, chooses the Q8_K image wire for expert rows
+  STRATA_HELPER_Q8_IMAGE         src/core/expert_helper_socket.cpp:903, moves the q8_1 quantise to the helper
+  STRATA_DRAFT_TAP_BF16          src/core/expert_helper_socket.cpp:1434, halves the tap wire to bf16
+  STRATA_HELPER_REPLY_RING       src/core/expert_helper_socket.cpp:64, per-hello reply path
+  STRATA_GDN_HEAD                src/prefill/kernels.cu:3136, kernel variant
+  STRATA_QSA_FUSE_GATE           src/prefill/prefill.cpp:591, default on, only an explicit 0 turns it off
+  STRATA_SH_STREAM               src/core/verify.cpp:363, forks the shared expert
+  STRATA_PREFILL_HELPER          src/program/generate.cpp:12608, opt-in prompt tier
+  STRATA_MTP_BATCH               src/prefill/prefill.cpp:2337
+Logging or diagnostics only (all verified reads):
+  STRATA_PARK_TRACE              src/core/conversation_snapshot.cpp:145 and 254, trace only
+  STRATA_DF_DBG                  src/core/dflash_runtime.cpp:535, debug print
+  STRATA_DF2_RING_STATS          src/core/dflash2.cpp:944, statistics print
+  STRATA_EMB_REUSE_ACCOUNT       src/prefill/prefill.cpp:403, accounting print
+The distinction is what decides whether contamination can move a measurement or only a log
+line, and it is also why a blanket "we unset everything dangerous" claim needs the names.
+
+3. THE PASS-THROUGH
+The engine's environment is built by copying the operator shell environment and then
+applying overrides. Verified: serve/server.py:4525, "env = dict(os.environ)" at the top of
+child_env, followed by the visible-device overrides at 4526 to 4533, config-carried settings
+at 4534, the stack defaults at 4538 and 4539, the offline policy at 4543 to 4552, and the
+library path at 4553 to 4556. Verified: strata_control/runtime.py:977,
+"child_env = os.environ.copy()" for the server child.
+The filter is a deny-list of ten names, not an allow-list. Verified at
+launch-prod-swift15-f16kv-dflash-w4-q4_0-mixed.sh, the launcher shape this box uses:
+  line 67, five prefixes passed to unset over compgen -e:
+    STRATA_DF_ , STRATA_DFLASH_ , STRATA_DUMP_ , STRATA_WINDOW_ , STRATA_PREFILL_HELPER
+  lines 113 and 114, five exact names passed to env -u on the engine launch:
+    CUDA_VISIBLE_DEVICES , STRATA_ARENA_MMAP , GPU_PINNED_MIN_XFER_SIZE ,
+    HSA_USERPTR_FOR_PAGED_MEM , LD_PRELOAD
+  the engine is started at line 117 of the same file. The same deny-list repeats at
+  launch-prod-swift15-dflash-w4-q4_0-mixed.sh:46 and 92 to 93, and launch-champion.sh:71
+  and 117 to 118 (verified by grep, not by reading each block in full).
+Consequence, plainly: every switch that is not one of those ten names passes from the
+operator shell straight into the engine, values and all.
+The inversion the audit found, confirmed by my reads: the deny-list strips prefixes that are
+value-parsed and therefore relatively safe anyway. src/core/dflash_runtime.cpp:49 reads
+STRATA_DF_PARITY as a directory path; src/prefill/prefill.cpp:5620 parses
+STRATA_DUMP_MOE_LAYER with atoi; src/program/generate.cpp:21463 parses
+STRATA_WINDOW_POPULATE with atoi. All three are on the deny side. Meanwhile presence-tested
+switches that change numerics sail through untouched, because none of them is named:
+STRATA_EXPERT_HELPER_Q8K at line 888, STRATA_HELPER_Q8_IMAGE at 903, STRATA_DRAFT_TAP_BF16
+at 1434, STRATA_HELPER_REPLY_RING at 64 of src/core/expert_helper_socket.cpp.
+The allow-list pattern already exists in the same file and is simply not used for the engine.
+Verified: launch-prod-swift15-f16kv-dflash-w4-q4_0-mixed.sh:85 to 89 starts the helper as a
+named helper_env array and then "env -i" plus that array plus the helper binary, so the
+helper process runs under an explicit empty base environment with four base variables
+(STRATA_HELPER_REPLY_TIMEOUT_MS, PATH, HOME, TERM) plus up to three opt-in names
+(STRATA_RPC_PROFILE, STRATA_VERIFY_PROFILE and its own timeout override), while the engine at
+line 113 keeps the whole shell.
+
+4. WHY ABSENCE IS INVISIBLE
+The per-leg receipt reads the booted process environment into a dictionary. Verified:
+tools/window_harness/window.py:130 to 144, env_captured reads /proc/pid/environ at 134,
+splits on NUL, and at 139 keeps only the pairs that are present and whose name starts with
+the device prefix list at 62. A dictionary built that way can
+record the keys that exist and cannot record the keys that are absent, so an absent dangerous
+switch and a switch the reader forgot to look for are indistinguishable in the record.
+The full copy is captured and then explicitly dropped. Verified: window.py:180 stores
+"_env_full" in the snapshot, and window.py:184 returns only the items whose key is not
+"_env_full", so the display and record path removes it. The in-memory copy is then used only
+to build child processes, window.py:294 to 295.
+The per-leg proof persists only three named keys. Verified:
+tools/window_harness/model_window.py:375 to 377 keeps, out of the captured device keys, only
+STRATA_IQ_MT_MIN, STRATA_ROUTE_TAIL_SKIP and STRATA_VERIFY_COMPLEMENT. Verified:
+tools/window_harness/regression_window.py:603 to 608 and 657 persist env_proof, which is the
+same presence-only capture masked; it proves what was there and nothing about what was not.
+Conclusion, stated plainly: no past arm can prove its control leg lacked a given feature, and
+none can prove it had one, from what is on disk.
+
+5. THE HONEST BOUND
+This section must not be inflated, so it starts with the three limits.
+  A hazard is not an exercised hazard.
+  No evidence shows any operator shell actually carried these keys during a past arm.
+  An unprovable control is not a proven-contaminated control.
+Three-way split.
+  What survives, and the exact scope of that claim. Comparative results survive only between
+  legs inside one arm and one boot, where both legs are children of the same already-running
+  parent and therefore inherit the same environment: a stray switch hits treatment and control
+  alike and the delta stays attributable. Temperature-zero hash gates between legs inside one
+  arm and one boot survive for that same reason, since both sides of such a gate run under the
+  same inherited environment. That is the whole of the claim, and this sentence's limit is
+  stated here rather than in a footnote: an arm-versus-arm comparison inside one wall-clock
+  window is NOT covered by it. Each arm's attempt rebuilds its child environment from whatever
+  the parent process holds at that moment, so two different arms in one window need not have
+  inherited the same environment and their difference cannot be attributed on this argument.
+  Verified mechanism for the inheritance claim: serve/server.py:4525 and
+  strata_control/runtime.py:977 both copy the caller's environment, so sibling legs held by one
+  already-running parent share it. Verified mechanism for the limit: the runner builds each
+  attempt's environment from os.environ at boot, run_warm_temp0_ladder.boundary_candidate.py:
+  1311, "env = {**(without_engine_env(os.environ) if ENGINE_ENV else os.environ)", so a fresh
+  attempt takes a fresh copy of whatever the parent holds then, not a copy taken once for the
+  window.
+
+  What becomes conditional. Absolute claims, and any sentence of the form "we measured this
+  number with everything off", because nothing on disk proves the shell was clean. Numbers
+  compared across different windows or different days are the weakest form, because the two
+  windows need not have shared one environment; window.py:294 and model_window.py:591 rebuild
+  each window's child environment from that window's own os.environ.
+  What was never supportable. Any claim that a specific past control leg ran with a given
+  presence-tested feature disabled. Section 4 is the reason: absence was never recorded.
+
+Dated correction 2026-12-16, section 5 above. This paragraph first read, verbatim: "What
+survives. Comparative within-window results survive, because both legs of a comparison inherit
+the same shell: a stray switch hits treatment and control alike and the delta stays
+attributable, as long as the legs come from one window and one launcher invocation shape." That
+wording was too generous in one direction. It is true for legs inside one arm and one boot, and
+it named one window and one launcher invocation shape as the only conditions, which lets a
+reader extend it to two different arms measured inside one window. It does not hold there,
+because each arm's attempt rebuilds its child environment from whatever the parent process holds
+at that moment, so the environments need not match. The sentence above now carries that limit in
+itself, and the old text is kept in this note rather than deleted.
+
+6. THE TWO FIXES, DESCRIBED AND RANKED
+Neither is applied. No launcher, runner, server file or config was edited.
+Fix one, allow-list plus empty base environment, ranked first because it closes the hole.
+  Launch the engine the way the helper is already launched: replace the deny-list at
+  launch-prod-swift15-f16kv-dflash-w4-q4_0-mixed.sh:67 and the env -u list at 113 to 114 with
+  an "env -i" allow-list of named variables, following the pattern already at 85 to 89.
+  Because the server also copies the shell, do the same at its boundary: serve/server.py:4525,
+  where child_env starts from dict(os.environ) and should start from an explicit base set.
+  Cost: about ten lines in one launcher file plus one line and a named set in the server, no
+  rebuild, no behaviour change for anyone who is not setting switches by hand.
+  Effect: contamination becomes impossible rather than merely unlikely.
+Fix two, persist the effective environment plus the absences, ranked second because it is
+  evidence rather than prevention.
+  Write the full effective environment per leg, and, separately, the explicit list of the
+  dangerous names that were absent. Change sites: tools/window_harness/window.py:180 and 184,
+  where the full copy is captured and then dropped; tools/window_harness/model_window.py:375
+  to 377, where only three keys persist; and serve/server.py:4525, which is the one place
+  that can enumerate what the engine actually received.
+  Cost: record size and a maintained list of dangerous names.
+  Effect: contamination becomes detectable, and every future leg is retro-labelled.
+Ranking statement. The first is cheaper and closes the hole. The second is more honest,
+because it is falsifiable evidence rather than an argument from absence. The campaign should
+adopt both, with the allow-list first if only one can be taken.
+
+7. THE ONE CONSEQUENCE THAT CONNECTS TO A LIVE DISPUTE
+The 614.9 tok/s reading is an absolute claim. Under this audit its environment cleanliness is
+unprovable, and it cannot be described as a clean measurement. Reported to me, not re-read:
+it was recorded as a promotion smoke from a scripted launch, which is stronger than an
+interactive shell, but the record does not prove the launching environment was free of
+presence-tested switches that change numerics, because section 4 shows absence is never
+written down. Corrected 2026-12-16: there is exactly one read at this token count on the
+engine that produced 614.9, so there is no typical value on either side of the comparison.
+The three reads at 143893 tokens in that log come from three different engine builds, not three
+samples of one build: 614.9 belongs to engine 54af717a under
+run/candidate-pin-20261210-elide-devbuf, 571.3 belongs to engine 6e2b48f4 under
+run/candidate-pin-20261201-upstream-ports, and 563.0 belongs to engine b2569a31 under
+run/stage1-measure-pin-20261202. Each of the three sits under its own boot header naming its own
+pinned engine. The serving configuration therefore has exactly one read at that length, n = 1,
+and every other configuration has one read at it too, so no typical value exists on either side
+of the comparison. The older tuple's nearest reads are at 143865 tokens, a different prompt
+length, and this file does not compare across those. So this absolute number joins the class of
+recorded but unverified numbers, and no best-of and no typical value exists to set beside it.
+Source: speed_figure_614_9_verification_record.txt in this directory, sections FOUR and FOUR-A.
+
+Dated correction 2026-12-16, section 7 above. This section first read, verbatim: "Reported to me
+as well: it is the best of three samples at that token count. I did not open its record; the
+isolation rules for this task kept me out of the window tree. So it joins the class of absolute
+numbers that are recorded but not verified, alongside that best-of-three fact." That wording was
+wrong, and it contradicted the champion record, which states correctly that the three
+143893-token reads are three different binaries. The error happened because three arm records at
+the same prompt length were mistaken for three samples of one engine: all three carry 143893
+tokens, so they look like a repeat set, and each one in fact sits under a different boot header
+naming a different pinned engine. On any one engine there is exactly one read at that length, so
+there is nothing to take a best of, and no typical value exists on either side of the comparison.
+The old sentence is kept in this note, not deleted, as the record of what this file said.
+
+8. VERIFICATION LOG FOR THIS FILE
+Read in full or in the cited range by me: src/core/expert_helper_socket.cpp (60 to 70, 885 to
+910, 1430 to 1440, 1550 to 1556), src/core/arch_defaults.cpp (30 to 250), src/prefill/prefill.cpp
+(78 to 92, 550 to 600, 2330 to 2345), src/core/verify.cpp (356 to 368), src/core/dflash_runtime.cpp
+(370 to 385, plus greps for 49, 535, 543), src/core/dflash2.cpp (944 by grep),
+src/program/generate.cpp (12604 to 12614, 21460 to 21465), src/prefill/kernels.cu (3136, 3156),
+serve/server.py (4160 to 4270, 4500 to 4630), strata_control/runtime.py (900 to 1030),
+strata_control/tune_session.py (440 to 520), tools/window_harness/window.py (120 to 190, 270 to 330),
+tools/window_harness/model_window.py (370 to 380), tools/window_harness/regression_window.py
+(594 to 610, 655 to 660, 720 to 735), tools/mixed_gpu/finish_window.py (520 to 545),
+tools/mixed_gpu/measure_q8k_wire.py (170 to 195), tools/mixed_gpu/identity_q8k_arms.py (170 to 190),
+tools/strata_bench.py (620 to 635), launch-prod-swift15-f16kv-dflash-w4-q4_0-mixed.sh (55 to 125).
+Recorded as reported, not re-derived: the 143 and 190 switch counts; the one-third numeric
+share; the 614.9 tok/s figure and its promotion-smoke origin; the sweep that produced the
+candidate switch list.
+The 614.9 figure's status is no longer on the reported list: corrected above, and re-read on
+2026-12-16 in speed_figure_614_9_verification_record.txt in this directory, sections FOUR and
+FOUR-A, which is where the three-engine finding comes from. This line carried the words "and its
+best-of-three status" and was changed here for the same reason as section 7: there is no
+best-of-three, because the three reads belong to three different engines.
+Recorded as reported after grep only, without reading the whole block: the deny-list copies in
+launch-prod-swift15-dflash-w4-q4_0-mixed.sh and launch-champion.sh.

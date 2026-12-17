@@ -1,0 +1,17 @@
+{
+ "drafting": "on",
+ "engine_dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2",
+ "engine_sha": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+ "helper_sha": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+ "lost_reruns": 1,
+ "variants_order": [
+  "helper_mt_min_cpu0"
+ ],
+ "variants": [
+  {
+   "variant": "helper_mt_min_cpu0",
+   "status": "stopped"
+  }
+ ],
+ "status": "stopped"
+}

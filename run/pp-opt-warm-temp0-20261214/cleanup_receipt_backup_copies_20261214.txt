@@ -1,0 +1,27 @@
+cleanup receipt: deletion of five leftover conversation backup copies
+time: 2026-12-14 18:03:24 CET
+
+deleted paths with sizes in bytes:
+run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_1/pre-window-park/conv-1716.sess 3367895284
+run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_1/pre-window-park/conv-1718.sess 3268900028
+run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_2/pre-window-park/conv-1780.sess 2307463008
+run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_2/pre-window-park/conv-1781.sess 2353269448
+run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_2/pre-window-park/conv-1782.sess 2410071532
+
+sum of deleted sizes: 13707599300 bytes
+
+df -B1 /mnt/srcds/Strata before: /dev/nvme0n1p2 1006987702272 686748340224 270848724992 72% /mnt
+df -B1 /mnt/srcds/Strata after:  /dev/nvme0n1p2 1006987702272 673082859520 284514205696 71% /mnt
+df reclaimed (used delta): 13665480704 bytes
+
+equality checks:
+1. five paths gone after deletion: pass (test -e returns not-exists for each of the five)
+2. prod-staged-fix-cache listing: mismatch, one new entry ring-19.dring (40.2M) appeared between before and after; directory untouched by this cleanup, live prod cache rotating; all other entries identical
+3. run directory listings part3b_b_scan_policy_off_1 and part3b_b_scan_policy_off_2: pass, both equal their before lists
+
+pre-window-park directories after deletion: both present and now empty
+
+precondition: GET http://127.0.0.1:8009/health returned 200 before any deletion
+method: five rm commands, one exact quoted path each; no wildcards, no recursive delete, no other writes except this receipt
+
+result: cleanup complete; all five specified backup copies deleted, nothing else removed

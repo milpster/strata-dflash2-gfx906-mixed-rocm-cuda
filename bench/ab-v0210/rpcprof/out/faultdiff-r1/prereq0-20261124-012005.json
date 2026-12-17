@@ -1,0 +1,129 @@
+{
+ "cpu": {
+  "hot_stage_core_threads": [],
+  "loadavg": [
+   5.68,
+   5.84,
+   4.87
+  ],
+  "stage_cores": [
+   3,
+   5,
+   7,
+   9,
+   11,
+   13,
+   15
+  ],
+  "threads_per_cpu": {
+   "0": 119,
+   "1": 108,
+   "10": 164,
+   "11": 107,
+   "12": 93,
+   "13": 66,
+   "14": 91,
+   "15": 71,
+   "2": 166,
+   "3": 97,
+   "4": 149,
+   "5": 102,
+   "6": 116,
+   "7": 73,
+   "8": 137,
+   "9": 87
+  }
+ },
+ "disk": {
+  "free_gib": 51.3,
+  "probe": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1"
+ },
+ "failures": [],
+ "gates": {
+  "evaluated": [
+   "memory",
+   "nonengine_rss",
+   "single_process",
+   "stage_cores",
+   "disk"
+  ],
+  "not_evaluated": [],
+  "waived": []
+ },
+ "iso": "2026-11-24T01:20:05",
+ "mem": {
+  "available_gib": 49.81,
+  "swap_used_gib": 4.21,
+  "total_gib": 62.2
+ },
+ "rss": {
+  "engine_gib": 0.0,
+  "nonengine_gib": 5.24,
+  "over_2_gib": [],
+  "top": [
+   {
+    "cmd": "/home/srcds/.local/share/le-hindsight/bin/python /home/srcds/.local/share/le-hindsight/bin/hindsight-api --host 127.0.0.1 --port 8888 --no-access-log",
+    "kind": "other",
+    "pid": 7822,
+    "rss_mib": 791
+   },
+   {
+    "cmd": "/home/srcds/.cache/uv/archive-v0/e5h7DT9opAj_U3613Bu-A/bin/python /home/srcds/.cache/uv/archive-v0/e5h7DT9opAj_U3613Bu-A/bin/serena start-mcp-server --project-f",
+    "kind": "other",
+    "pid": 20897,
+    "rss_mib": 709
+   },
+   {
+    "cmd": "/home/srcds/.bun/bin/bun /home/srcds/dev/opencodev2/packages/cli/src/index.ts serve --service",
+    "kind": "other",
+    "pid": 19009,
+    "rss_mib": 572
+   },
+   {
+    "cmd": "bun run --cwd /home/srcds/dev/opencodev2/packages/cli src/index.ts",
+    "kind": "other",
+    "pid": 1408646,
+    "rss_mib": 381
+   },
+   {
+    "cmd": "/usr/bin/mpv --no-quiet --terminal --no-msg-color --input-ipc-server=/tmp/smplayer-mpv-e319a --msg-level=ffmpeg/demuxer=error --video-rotate=no --no-config --no",
+    "kind": "other",
+    "pid": 2068201,
+    "rss_mib": 350
+   },
+   {
+    "cmd": "/usr/bin/gnome-shell --mode=user",
+    "kind": "other",
+    "pid": 8702,
+    "rss_mib": 151
+   },
+   {
+    "cmd": "/opt/kdeconnect-local/libexec/kdeconnect-app",
+    "kind": "other",
+    "pid": 1728577,
+    "rss_mib": 110
+   },
+   {
+    "cmd": "/home/srcds/dev/opencodev2/node_modules/.bun/@opencode+pty-linux-x64-gnu@0.6.0/node_modules/@opencode/pty-linux-x64-gnu/bin/opencode-pty daemon --runtime-dir /h",
+    "kind": "other",
+    "pid": 41138,
+    "rss_mib": 62
+   },
+   {
+    "cmd": "/usr/libexec/gnome-terminal-server",
+    "kind": "other",
+    "pid": 12865,
+    "rss_mib": 61
+   },
+   {
+    "cmd": "/usr/bin/smplayer",
+    "kind": "other",
+    "pid": 930202,
+    "rss_mib": 60
+   }
+  ]
+ },
+ "ts": 1795479605.1094096,
+ "verdict": "OPEN",
+ "waived": []
+}

@@ -1,0 +1,46 @@
+--- /mnt/srcds/Strata/run/pp-opt-isolated-20261212/write_pins.py	2026-12-12 14:41:13.096434824 +0100
++++ /mnt/srcds/Strata/run/pp-opt-isolated-20261212-nopark/write_pins.py	2026-12-14 16:47:03.120603019 +0100
+@@ -51,6 +51,8 @@
+     "solo_trace_selector": pin(ROOT / "solo_trace_selector.py"),
+     "selftest_safety": pin(ROOT / "selftest_safety.py"),
+     "sess_token_compare": pin("/mnt/srcds/Strata/tools/sess_token_compare.py"),
++    "ab9_driver": pin("/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py",
++                      note="per-leg memory sampler source (MemSampler via importlib)"),
+     # This generator pins itself; verify_pins.py lists "write_pins" as required, so
+     # an edit to it after the pin is a stale-pin failure, never a silent re-bless.
+     "write_pins": pin(ROOT / "write_pins.py",
+@@ -82,13 +84,20 @@
+                          note="prebuilt Stage #3 engine; source tree clean at de2bbe28ed; corrects the stale 9c0ab1e8 pin",
+                          source="/mnt/srcds/Strata-wt-pp-stage3/build-stage3/strata"),
+     "stage3_helper": pin(ROOT / "pins" / "stage3-bracket" / "rpcw-cuda" / "strata-expert-helper"),
+-    "make_stage_brackets": pin(ROOT / "make_stage_brackets.py"),
+-    "verify_stage_brackets": pin(ROOT / "verify_stage_brackets.py"),
++    "make_stage_brackets": pin("/mnt/srcds/Strata/run/pp-opt-isolated-20261212/make_stage_brackets.py",
++                               note="frozen-packet-only file; pinned at its frozen path"),
++    "verify_stage_brackets": pin("/mnt/srcds/Strata/run/pp-opt-isolated-20261212/verify_stage_brackets.py",
++                                 note="frozen-packet-only file; pinned at its frozen path"),
+     "stage_bracket_a": pin(ROOT / "arms" / "stage_bracket_a.json"),
+     "stage1_bracket": pin(ROOT / "arms" / "stage1_bracket.json"),
+     "stage2_bracket": pin(ROOT / "arms" / "stage2_bracket.json"),
+     "stage3_bracket": pin(ROOT / "arms" / "stage3_bracket.json"),
+     "atomics_unset_repeat_probe": pin(ROOT / "arms" / "atomics_unset_repeat_probe.json"),
++    "part3c_simt1": pin(ROOT / "arms" / "part3c_simt1.json"),
++    "part3c_simt2": pin(ROOT / "arms" / "part3c_simt2.json"),
++    "part3d_down_dense_tuned": pin(ROOT / "arms" / "part3d_down_dense_tuned.json"),
++    "part3e_swizzle": pin(ROOT / "arms" / "part3e_swizzle.json"),
++    "part3e_swizzle_reduce12": pin(ROOT / "arms" / "part3e_swizzle_reduce12.json"),
+     "stage0_repro_gate": pin(ROOT / "arms" / "stage0_repro_gate.json",
+                              note="Stage #0 repro gate arm; the only arm that carries the health precondition"),
+     # --- grouped human-readable references (not re-verified: no top-level path) ---
+@@ -131,7 +140,9 @@
+              "stage3_engine", "stage3_helper", "make_stage_brackets",
+              "verify_stage_brackets", "stage_bracket_a", "stage1_bracket",
+              "stage2_bracket", "stage3_bracket", "atomics_unset_repeat_probe",
+-             "stage0_repro_gate"):
++             "stage0_repro_gate",
++             "part3c_simt1", "part3c_simt2", "part3d_down_dense_tuned",
++             "part3e_swizzle", "part3e_swizzle_reduce12"):
+     e = pins[name]
+     print(f"{name:22} {e['sha256']}  {e['size']:>10}  {e['path']}")
+ print(f"wrote {out}")
+\ No newline at end of file

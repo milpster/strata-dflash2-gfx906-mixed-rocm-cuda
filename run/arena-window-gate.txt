@@ -1,0 +1,1 @@
+WAITING (created 00:10:45): Swift parking fixer still active; parent writes GO here when it has verifiably ended

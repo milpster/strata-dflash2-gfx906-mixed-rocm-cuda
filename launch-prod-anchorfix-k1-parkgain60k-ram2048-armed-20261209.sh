@@ -115,7 +115,7 @@ done
 # ARMED 2026-12-09: THE ENGINE SHA GUARD - this launcher REFUSES to boot until parent
 # verification fills EXPECTED_ENGINE_SHA256 with the fixer's combined binary sha and
 # the pinned engine matches it byte for byte.
-EXPECTED_ENGINE_SHA256="FILL_AT_PARENT_VERIFICATION"
+EXPECTED_ENGINE_SHA256="76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba"
 if [[ "$EXPECTED_ENGINE_SHA256" == "FILL_AT_PARENT_VERIFICATION" ]]; then
   echo 'REFUSING: EXPECTED_ENGINE_SHA256 not filled - parent verification pending.' >&2
   exit 2

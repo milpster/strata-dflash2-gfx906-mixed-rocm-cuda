@@ -1,0 +1,46 @@
+{
+ "schema": "conv-cache-window-comparison/1",
+ "window_arm": {
+  "records": "",
+  "executed": false
+ },
+ "champion_arm": {
+  "records": "",
+  "executed": false,
+  "source": "live"
+ },
+ "deviations": [],
+ "requests": {},
+ "same_build_control": {
+  "legs": [
+   "R2-1",
+   "R2-2"
+  ],
+  "runs": 2,
+  "control_divergence_chars": null,
+  "control_length_delta_tokens": null,
+  "present": false,
+  "divergence_unit": "chars"
+ },
+ "cross_build": {
+  "legs": [],
+  "divergence_unit": "chars",
+  "per_leg": {}
+ },
+ "wait_copy": {
+  "what": "R2 wait/copy timings across the two arms",
+  "window_chunk_tokens": null,
+  "champion_chunk_tokens": null,
+  "chunk_size_difference": false,
+  "confounders": [],
+  "notes": [
+   "prefill chunk size not recorded for window, champion"
+  ],
+  "refusal": false
+ },
+ "gates": {},
+ "result": "not-run",
+ "reason": "omitted: T=2 window",
+ "failed_classes": [],
+ "detail": "omitted: T=2 window"
+}

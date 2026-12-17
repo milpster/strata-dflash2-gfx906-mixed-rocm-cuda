@@ -1,0 +1,69 @@
+{
+ "warm_gate_repeat1_vs_repeat2": {
+  "pass": false,
+  "counts": [
+   837,
+   989
+  ],
+  "byte_identical": false,
+  "reused_zero": true,
+  "single_generation_each": true,
+  "no_retry_markers": true,
+  "same_process": [
+   true,
+   true
+  ],
+  "first_difference": {
+   "first_diff_index": 1,
+   "a_token": 1414,
+   "b_token": 3766
+  }
+ },
+ "warmup_vs_repeat1": {
+  "pass": false,
+  "counts": [
+   892,
+   837
+  ],
+  "byte_identical": false,
+  "reused_zero": true,
+  "single_generation_each": true,
+  "no_retry_markers": true,
+  "same_process": [
+   true,
+   true
+  ],
+  "first_difference": {
+   "first_diff_index": 1,
+   "a_token": 3766,
+   "b_token": 1414
+  }
+ },
+ "vs_frozen_699": {
+  "warmup": {
+   "count_match": false,
+   "sha_match": false,
+   "payload_match": true,
+   "count": 892,
+   "sha256": "533f8d1603e4ee8f261476a6557c0037d42947af17fa53535b21427aa6e2e12c"
+  },
+  "warm_repeat_1": {
+   "count_match": false,
+   "sha_match": false,
+   "payload_match": true,
+   "count": 837,
+   "sha256": "96daa3195759cca424e7af6d613757b504cb8da92fd5a6938bda211b07c6b7bc"
+  },
+  "warm_repeat_2": {
+   "count_match": false,
+   "sha_match": false,
+   "payload_match": true,
+   "count": 989,
+   "sha256": "b00a61c0c3e682684cf467643ddb0d4f246f836749b1e8edd15a5b9d19c1fa86"
+  }
+ },
+ "frozen_reference": {
+  "token_ids_sha256": "2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b",
+  "token_ids_count": 699
+ }
+}

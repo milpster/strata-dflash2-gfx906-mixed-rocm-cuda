@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/parent-verify-gate3/wr/foreign.json",
+ "arm": null,
+ "leg": null,
+ "reason": "no-requests",
+ "requests": 0,
+ "done_lines": 0,
+ "blog": "/mnt/srcds/Strata/run/a1-audit-20261208/parent-verify-gate3/wr/blog.log",
+ "blog_range": [
+  1,
+  1
+ ],
+ "verdict": "INVALID"
+}

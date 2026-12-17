@@ -1,0 +1,161 @@
+2026-12-16 job 5 approval, job 6 landing, A1 brief revise and the design revision after the twentieth append
+  nineteenth append, parent-verified on disk 2026-12-16
+    248526 B, 2086 lines, sha256 7550c3a735aa6faa8eb2d101b8232f37be7bc8b391cd4352bffe9521b731b470
+    first 234487 B equal to the pre-append copy, cmp exit 0
+    last 14039 B byte-identical to the block run/notes_block_20261216_job5_q13_verdicts.txt, 14039 B at 7bf23a12
+    line 1 still rule 1
+    foreign segment saved as run/notes_block_20261216_fixer_job5_selfappend.txt
+      4351 B at d67b322696d1644333b60f455d19f212d64e988ae1be096d8bf3388155e28019
+  todo list rewritten 2026-12-16 after a read-back from the session store
+    301 items, 233 completed, 8 in progress, 38 pending, 22 cancelled
+    only statuses changed and items added
+  GLM 5.3 Flash accepted the nineteenth append again on surplus/glm-5.3-flash#high
+    easy work goes back to Flash per the routing order
+  job 5 reviewer verdict 2026-12-16
+    DeepSeek, session ses_d8389de86ffeWgNW69MzeUf5az, at b8da735ecd and 69614caacc
+    APPROVE, no required change
+    last-boot split scan sound
+      leg gates read the boot-time pin, runner 1121 and 1194
+      a respawn during the legs is fatal through the pid and start ticks binding
+      a partial last boot refuses
+        0 CUDA0 dense-weights lines, expected exactly 1
+        also 0 layer split across lines when a layer-split argument exists
+      three non-vacuous cases at harness 592, 600, 609
+      the live_5 proof reproduced
+        a single copy resolves 0-29 under job 4 and job 5
+        the doubled log is refused by job 4 with 2 layer split across lines and resolves under job 5
+      across all 36 window3 logs the slice keeps every carrier except the 9-boot live_3 log
+    reader class report-only matches the ruling of 2026-12-15 16:44
+      recorded on every attempt (2076 to 2109), never retried
+      advance only on an adjudicated mismatch (2329 to 2330, stopped_invalid with one arm)
+      the leg, pin and capture gates still take the invalid-evidence retry (2043 to 2060)
+      the reader pin pre-flight still refuses before the first boot (2205, 2286 to 2288)
+    red re-run faithful
+      runner copy sha 695a16a3 equals the f94666ee17 blob
+      harness copy 226401ab
+      one changed line in harness_executed.py, W points at the ws mirror of symlinks
+      twelve failures are the B13_split checks plus B17_single_arm_helper_on_requires_full_boot_range_on_all_three_legs
+      no Traceback
+    live_3 refusal correct
+      9 starts, 0 dense-weights lines; the stack build never prints the dense line
+    A1 has no risk from these commits, the boot range check is sequence-only at 1393
+    optional notes N1 to N5
+      N1 started_lines come from a separate tail and could name another boot in a doubled log
+      N2 evidence.json bad is empty for a reader-invalid arm, so readers must read step2_invalid
+      N3 the pre-flight checks the reader sha and readability but not an invocation
+      N4 the gate depends on the exact engine print text
+      N5 a stack-build window can produce no coverage evidence
+  job 6 landed and parent-verified 2026-12-16
+    Sol fixer ses_d83b6b05effeocPSj0D8nz0KEu
+    six commits on quality-arm-driver over 69614caacc
+      2c9ec9532a GDN prefill gate
+      e50ae2e90a zero swap
+      e894948f95 boot card inventory
+      ecaf816084 RSS reset receipt
+      9525143a50 bounded metadata reads
+      5fd2e63303 draft-on scope note, HEAD
+    three files: runner, harness and the shared sampler bench/ab-v0210/rpcprof/ab9_driver.py
+    144 insertions, 12 deletions
+    committed blobs equal to the working copies
+      runner ece7d7f5525098c81e180b6913a1fa75a92fdc029957f1bca14d8ea850a8c7e4
+      harness 1230bf966347e4e3468e1aa21fe86724ffc77372f8277d15e4f41ebf2b42de8c
+      sampler 12c453cb662e6984ad59a4e997545729d67ee3fe1a86622b932e1a0c5ff2b7a4
+    sampler change 4 insertions 1 deletion
+      rss_reset_ok None in the constructor, False on OSError from the clear_refs write, True otherwise
+      before: pass
+    untouched: reader ff5b16b3, strict analyzer 97a606b5, runners c002bb50, 8ff831f8, b48aaf6d, stop-all.sh 3d960d3e, brief 6ad0052a, design 13caf5df
+    step2-harness-evidence-gates.log 196 of 196, zero FAIL lines
+    older logs 187, 183, 170, 136, 162 unchanged
+    the sampler is referenced by at least 20 bench and window files
+      so its backward compatibility is part of the reviewer look
+    reviewer look in session ses_d83b18565ffeOdEyz7iWVmgTOe pending
+    armed runner sha now ece7d7f5 at 5fd2e63303
+    39 commits unpushed on quality-arm-driver since 0868017acf, no upstream configured
+  A1 brief look verdict 2026-12-16
+    dossier reviewer session ses_d8384c0b9ffeBLfRJmwQrL98F6 on the second version
+    REVISE with five changes
+    confirmed
+      command shape, freshness rule, stop and boot separation, STOP by touch
+      provenance pin 638131f9 and bd0e9971
+      memory keys card2, card3 and nvidia0 (ab9_driver.py 280 to 293)
+        the earlier worry about a fabricated nvidia0 withdrawn
+      reading table, timing 28 minutes, legs 503 to 549 s, void window 5170 s
+    C1 watchdog
+      generate.cpp 17888 to 17895 reads STRATA_WATCHDOG_S, default 60 s
+        and ends the engine when a busy request heartbeat stops
+      STRATA_WATCHDOG_IO_S, default 10 times, extends it while the file tier is busy
+      the frozen config sets STRATA_WATCHDOG_S=900
+        so 900 s is a real per-request self-termination and a watchdog kill gives same_process false
+      the brief must record the limit from the booted pid environ at boot
+      print each leg's longest prompt-chunk wall, reference 22.3 to 25.2 s
+      add it to the STOP conditions
+      not change the watchdog
+      capture the last 40 engine log lines on same_process false before classifying
+      never report such a leg as a numeric difference
+    C2 helper card conditional
+      record nvidia-smi availability at pre-flight
+      card2 and card3 numeric on every leg
+      nvidia0 numeric only when nvidia-smi was available
+      print the per-leg key set
+    C3 GDN equality is judged per slot index inside a line, never per line
+      slot 0 of the first stage-0 line is 634a in all three legs while slots 1 to 23 differ
+      the parent reports the first differing slot index per line
+    C4 every leg must show nonzero experts_host and nonzero wait-copy or the arm is void, not null
+      host staging recorded per chunk
+    C5 every engine-death claim names the engine log path and its last line
+    decision 1: A1 stays first and is the direct single-change exclusion test for the guarded fence
+      issuer_on false at prefill.cpp 4806 to 4809 makes threaded_issue false at 4856
+      A1 cannot test the stale-arena hypothesis at all
+    decision 2: carry the arena-zero switch as its own switch, default off, not a mask bit
+      it displaces A2 and not A1
+      a positive is ambiguous unless the zeroed warm answer also equals the fresh-boot answer
+        stale bytes against an over-read of deterministic zeros
+    decision 3 ranking
+      1 stale-arena read
+      2 rocBLAS solution or workspace
+      3 drafting-on allocator or capture-graph state
+      4 helper row values
+      5 streamed-weight copy lifetime
+    decision 4 engine-death lines for the operator
+      the 15:54:14 entry is not checkable as written because it names no engine log path
+  design revision result 2026-12-16
+    designer session ses_d83c97c6bffegmTJylni9N8sO6 on Sol, read-only
+    complete revised text with R1 to R6 applied
+    mask 0x1 now twelve digests, 192 bytes, about 687 MiB scanned, zero added host synchronizations
+    loan-zero intervention assessed and relocated
+      not inside Prefill::relayout, prefill.cpp 2692
+        the caller invokes it only when the chunk or first slot changes, and before withdrawing residency
+      but right after the residency withdrawal and upload at generate.cpp 21792
+        before the first zero-reuse batched read at 22660 to 22668
+      switch STRATA_WARM_PREFILL_ZERO_LOAN=1, default off, independent of the trace mask
+      clears part_bytes of the stage-0 loan from device_slot(first), not m.region_bytes
+      once per request
+      staged serial shape with an exclusive 16384-token loan only
+      one stderr receipt line per request
+      measured boot sizing: stage 0 borrows 4207 slots 7.78 GiB, stage 1 3601 slots 7.15 GiB
+      estimate about 39 ms per request for the write alone at an assumed 200 GiB/s
+      qualification with a same-build zero-off control
+      reading: all warm legs match with zeroing supports a dependence on initial loan contents or changed timing
+        stale bytes necessary only with timing controls and operand evidence
+    open disagreement for the second look
+      insertion point: reviewer relayout against designer loan handoff
+      and the fresh-boot discriminator
+    design file rewritten by the notes lane from the stored message
+      first version kept as diagnostic_engine_build_design_first_version_13caf5df.txt
+    second dossier look follows
+  parent dispatches 2026-12-16 after these results
+    job 6 reviewer look in session ses_d83b18565ffeOdEyz7iWVmgTOe
+    A1 brief third version in session ses_d83517468ffeGyCFwDLMlxo8sN
+      from the committed state 5fd2e63303 with C1 to C5 and the scope statement
+    design rewrite and this append through the notes lane
+    engine-death re-sourcing in the record lane session ses_d8369d758ffeV0JpyPl8QMSRK8
+      log path and last line for each of the 12 deaths
+      the stall report signature of the engine watchdog
+      the 15:54:14 death named
+    local lane Q14 still running alone on llamacpp/ud-iq3_xxs#high
+    still open
+      job 6 look
+      brief third version and its look
+      second design look
+      Q14 result
+      operator answers: max_tokens cap, diagnostic build authorization, stop script adoption, merge of the unpushed commits

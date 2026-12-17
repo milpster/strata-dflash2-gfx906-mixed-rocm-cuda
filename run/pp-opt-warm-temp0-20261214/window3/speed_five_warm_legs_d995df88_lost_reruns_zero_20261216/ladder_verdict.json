@@ -1,0 +1,55 @@
+{
+ "drafting": "on",
+ "lost_reruns": 0,
+ "variants_order": [
+  "fastest_looped_speed"
+ ],
+ "variants": [
+  {
+   "variant": "fastest_looped_speed",
+   "attempts": [
+    {
+     "attempt": 0,
+     "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/speed_five_warm_legs_d995df88_lost_reruns_zero_20261216/fastest_looped_speed",
+     "real_attempt": true,
+     "fail_class": "deterministic_config_or_gate",
+     "signature": "STRATA_POOL_SCAN_RESIST != 0; STRATA_PREFILL_ATOMICS != not_allowed",
+     "retry_of": null,
+     "gpu_error_lines": [
+      "strata serve: 280 MiB of VRAM free with everything loaded",
+      "strata serve: CUDA1: 356 MiB of VRAM free with everything loaded - LOW: its window graphs are captured on first use and need room too, and a full card can stall a request; add --vram-reserve-later-mib 604 to the config's args (or lower --max-context)"
+     ],
+     "drain": null,
+     "status": "boot_failed",
+     "error": "STRATA_POOL_SCAN_RESIST != 0; STRATA_PREFILL_ATOMICS != not_allowed"
+    }
+   ],
+   "retries_used": 0,
+   "burns": 0,
+   "budgets": {
+    "transient": 1,
+    "evidence": 0,
+    "lost_replay": 0
+   },
+   "bucket_used": {
+    "transient": 0,
+    "evidence": 0,
+    "lost_replay": 0
+   },
+   "cap": 2,
+   "retry_disabled": true,
+   "retry_disabled_reason": "fastest_looped_speed runs with --lost-reruns 0: one measurement, reported as it fell, never replaced by a replay",
+   "last_fail": {
+    "attempt": 0,
+    "fail_class": "deterministic_config_or_gate"
+   },
+   "status": "lost",
+   "lost_cause": {
+    "fail_class": "deterministic_config_or_gate",
+    "attempt": 0,
+    "signature": "STRATA_POOL_SCAN_RESIST != 0; STRATA_PREFILL_ATOMICS != not_allowed"
+   }
+  }
+ ],
+ "restore_ok": true
+}

@@ -1,0 +1,10 @@
+engine_sha256  5ba0e76b10d816e711e59c260b350f6f82340746bba59a4a03c793d9e1e40df3
+helper_sha256  bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+engine  /mnt/srcds/Strata/run/candidate-pin-20261210-looped-tapfix2/rpcw-hip/strata
+helper  /mnt/srcds/Strata/run/candidate-pin-20261210-looped-tapfix2/rpcw-cuda/strata-expert-helper
+adapter           /mnt/srcds/Strata/run/loop-window-20261210/adapter/ckpt_final.safetensors
+adapter_sha256    021b46c882468bd623b81a887ebd3ed2dcbc4c3a00a53e1ebb3b7c1d21230602
+adapter_revision  9e1acb67fc6909cb568a539173da19e24df133e8
+source_branch  looped-two-pass
+source_tip     f90abea0e4
+date            2026-12-10

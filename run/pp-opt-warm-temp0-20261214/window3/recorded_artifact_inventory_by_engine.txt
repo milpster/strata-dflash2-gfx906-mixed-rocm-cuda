@@ -1,0 +1,2088 @@
+boundary_capture_staged_engine_draft_on
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 2 entries
+post_window 4096 (directory, contents not listed)
+restore.json 812
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/freeze_adapt
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/freeze_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0_retry
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/helper_mt_min_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/helper_mt_min_only
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/helper_no_spec_mt_min
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/helper_off
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/keep_helper_freeze
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/keep_helper_freeze_no_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/no_spec_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on/serve
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 2 entries
+post_window 4096 (directory, contents not listed)
+restore.json 812
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/freeze_adapt
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/freeze_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry
+engine sha256: 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+engine executable: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+helper_disk_sha256: bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+records: present, 18 entries
+boot_identity.json 6486
+boot_log_markers.txt 3278
+evidence.json 3217
+first-logits.0 993280
+first-logits.1 993280
+first-logits.2 993280
+leg_warm_repeat_1.engine-log.txt 48327
+leg_warm_repeat_1.json 2875
+leg_warm_repeat_1.token-ids.txt 4859
+leg_warm_repeat_2.engine-log.txt 48013
+leg_warm_repeat_2.json 2877
+leg_warm_repeat_2.token-ids.txt 5216
+leg_warmup.engine-log.txt 54178
+leg_warmup.json 2862
+leg_warmup.token-ids.txt 7887
+pin_scan_after.json 1248
+second-token-logits.bin 2979984
+spec-trace.txt 196156
+capture_counts: {"first_logits_bytes":{"first-logits.1":993280,"first-logits.2":993280},"second_token_logits_bytes":2979984,"second_token_logits_records":3,"spec_trace_bytes":192512,"state_hash_gdn_lines_per_leg":{"warmup":0,"warm_repeat_1":0,"warm_repeat_2":0},"state_hash_gdn_lines_total":0}
+capture_gates: {"first_logits_1_nonempty":true,"first_logits_2_nonempty":true,"second_token_logits_nonempty":true,"spec_trace_nonempty":true,"state_hash_gdn_all_legs":false}
+
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_only
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/helper_no_spec_mt_min
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/helper_off
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/keep_helper_freeze
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/keep_helper_freeze_no_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/no_spec_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+boundary_capture_staged_engine_draft_on_2/serve
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+candidate-pin-part3d-23c03e0ea4
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+candidate-pin-part3d-23c03e0ea4/rpcw-cuda
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+candidate-pin-part3d-23c03e0ea4/rpcw-hip
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+candidate-pin-warm-repeat-0e8782e2
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+candidate-pin-warm-repeat-0e8782e2/rpcw-cuda
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+candidate-pin-warm-repeat-0e8782e2/rpcw-hip
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 2 entries
+post_failed_boot_restore 4096 (directory, contents not listed)
+restore.json 811
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on/configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on/helper_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on/serve
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on_2
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 2 entries
+post_window 4096 (directory, contents not listed)
+restore.json 811
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on_2/configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on_2/helper_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on_2/helper_mt_min_cpu0_retry
+engine sha256: 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+engine executable: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+helper_disk_sha256: bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+records: present, 14 entries
+boot_identity.json 5368
+boot_log_markers.txt 3278
+evidence.json 2624
+leg_warm_repeat_1.engine-log.txt 42351
+leg_warm_repeat_1.json 2868
+leg_warm_repeat_1.token-ids.txt 4285
+leg_warm_repeat_2.engine-log.txt 42040
+leg_warm_repeat_2.json 2869
+leg_warm_repeat_2.token-ids.txt 4424
+leg_warmup.engine-log.txt 48210
+leg_warmup.json 2860
+leg_warmup.token-ids.txt 7129
+pin_scan_after.json 1248
+pin_scan_boot.json 1248
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on_2/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on_2/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+draft_on_2/serve
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+first_cold_request_trace_20261216
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+first_cold_request_trace_20261216/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+fixcheck
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+fixcheck/swapgate_probe
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 1 entries
+leg_warmup.engine-log.txt 0
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+freeze_adapt
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+freeze_adapt/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+freeze_adapt/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+freeze_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+freeze_borrow/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+freeze_borrow/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+fsfg_analysis_draft_on_2
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+fsfg_analysis_draft_on_2/bin_split
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_mt_min_cpu0/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_mt_min_cpu0/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_mt_min_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_mt_min_frozen/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_mt_min_frozen/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_mt_min_only
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_mt_min_only/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_mt_min_only/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_no_spec_mt_min
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_no_spec_mt_min/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_no_spec_mt_min/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_off
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_off/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+helper_off/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+keep_helper_freeze
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+keep_helper_freeze/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+keep_helper_freeze/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+keep_helper_freeze_no_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+keep_helper_freeze_no_borrow/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+keep_helper_freeze_no_borrow/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 2 entries
+prod_real_completion.json 682
+restore.json 812
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/freeze_adapt
+engine sha256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+engine executable: /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+records: present, 8 entries
+boot_identity.json 2965
+boot_log_markers.txt 2003
+leg_warm_repeat_1.engine-log.txt 28940
+leg_warm_repeat_1.json 2161
+leg_warm_repeat_1.token-ids.txt 0
+leg_warmup.engine-log.txt 48167
+leg_warmup.json 2428
+leg_warmup.token-ids.txt 7878
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/freeze_adapt_retry
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/freeze_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/helper_off
+engine sha256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+engine executable: /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+records: present, 11 entries
+boot_identity.json 2919
+boot_log_markers.txt 1959
+leg_warm_repeat_1.engine-log.txt 42308
+leg_warm_repeat_1.json 2436
+leg_warm_repeat_1.token-ids.txt 4946
+leg_warm_repeat_2.engine-log.txt 41989
+leg_warm_repeat_2.json 2436
+leg_warm_repeat_2.token-ids.txt 3824
+leg_warmup.engine-log.txt 48167
+leg_warmup.json 2423
+leg_warmup.token-ids.txt 6221
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/keep_helper_freeze
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/keep_helper_freeze_no_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/keep_helper_freeze_retry
+engine sha256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+engine executable: /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+records: present, 8 entries
+boot_identity.json 2988
+boot_log_markers.txt 2003
+leg_warm_repeat_1.engine-log.txt 521
+leg_warm_repeat_1.json 2118
+leg_warm_repeat_1.token-ids.txt 0
+leg_warmup.engine-log.txt 48174
+leg_warmup.json 2423
+leg_warmup.token-ids.txt 5644
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/no_spec_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_1/serve
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/freeze_adapt
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/freeze_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/helper_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/helper_mt_min_frozen
+engine sha256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+engine executable: /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+records: present, 5 entries
+boot_identity.json 3042
+boot_log_markers.txt 2003
+leg_warmup.engine-log.txt 6377
+leg_warmup.json 2144
+leg_warmup.token-ids.txt 0
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/helper_mt_min_frozen_retry
+engine sha256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+engine executable: /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+records: present, 5 entries
+boot_identity.json 3054
+boot_log_markers.txt 2003
+leg_warmup.engine-log.txt 3187
+leg_warmup.json 2107
+leg_warmup.token-ids.txt 0
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/helper_mt_min_only
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/helper_no_spec_mt_min
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/helper_off
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/keep_helper_freeze
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/keep_helper_freeze_no_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/no_spec_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_2/serve
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 2 entries
+prod_real_completion.json 755
+restore.json 811
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/freeze_adapt
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/freeze_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/helper_mt_min_cpu0
+engine sha256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+engine executable: /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+records: present, 11 entries
+boot_identity.json 2990
+boot_log_markers.txt 1959
+leg_warm_repeat_1.engine-log.txt 42317
+leg_warm_repeat_1.json 2422
+leg_warm_repeat_1.token-ids.txt 4916
+leg_warm_repeat_2.engine-log.txt 42005
+leg_warm_repeat_2.json 2425
+leg_warm_repeat_2.token-ids.txt 7299
+leg_warmup.engine-log.txt 48171
+leg_warmup.json 2406
+leg_warmup.token-ids.txt 4414
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/helper_mt_min_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/helper_mt_min_only
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/helper_no_spec_mt_min
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/helper_off
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/keep_helper_freeze
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/keep_helper_freeze_no_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/no_spec_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_3/serve
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/freeze_adapt
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/freeze_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/helper_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/helper_mt_min_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/helper_mt_min_only
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/helper_no_spec_mt_min
+engine sha256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+engine executable: /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+records: present, 11 entries
+boot_identity.json 2965
+boot_log_markers.txt 1925
+leg_warm_repeat_1.engine-log.txt 42275
+leg_warm_repeat_1.json 2431
+leg_warm_repeat_1.token-ids.txt 5819
+leg_warm_repeat_2.engine-log.txt 34447
+leg_warm_repeat_2.json 2156
+leg_warm_repeat_2.token-ids.txt 0
+leg_warmup.engine-log.txt 43651
+leg_warmup.json 2419
+leg_warmup.token-ids.txt 5819
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/helper_no_spec_mt_min_retry
+engine sha256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+engine executable: /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+records: present, 2 entries
+boot_identity.json 2977
+boot_log_markers.txt 1925
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/helper_off
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/keep_helper_freeze
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/keep_helper_freeze_no_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/no_spec_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_4/serve
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/freeze_adapt
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/freeze_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/helper_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/helper_mt_min_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/helper_mt_min_only
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/helper_no_spec_mt_min
+engine sha256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+engine executable: /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+records: present, 5 entries
+boot_identity.json 2962
+boot_log_markers.txt 1925
+leg_warmup.engine-log.txt 28985
+leg_warmup.json 2131
+leg_warmup.token-ids.txt 0
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/helper_off
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/keep_helper_freeze
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/keep_helper_freeze_no_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/no_spec_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+live_5/serve
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+no_spec_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+no_spec_frozen/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+no_spec_frozen/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+__pycache__
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+recover_after_live_5_reboot
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 4 entries
+post_memory_error_restart 4096 (directory, contents not listed)
+prod_real_completion.json 755
+restore.json 808
+restore_selftest_incident 4096 (directory, contents not listed)
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+recover_after_live_5_reboot/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+recover_after_live_5_reboot/records
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+retry_spec_diffs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+retry_spec_pre_snapshots
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+retry_spec_pre_snapshots/__pycache__
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+scratch_job4
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+scratch_job5
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+scratch_job5/lb
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+scratch_job5/mb
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+scratch_job5/__pycache__
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+scratch_range_fix
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+scratch_range_fix/probe_attempt
+engine sha256: 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+engine executable: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+helper_disk_sha256: bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+records: present, 3 entries
+boot_identity.json 2548
+boot_log_markers.txt 67
+leg_warmup.engine-log.txt 79
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+scratch_range_fix/probe_gate_dir
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 1 entries
+leg_warmup.engine-log.txt 19
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+scratch_range_fix/__pycache__
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+scratch_range_fix/red_rerun_evidence
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2-analyzer-check
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2-analyzer-check/attempt_copy
+engine sha256: 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+engine executable: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+helper_disk_sha256: bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+records: present, 19 entries
+boot_identity.json 6486
+boot_log_markers.txt 3278
+evidence.json 3217
+first-logits.0 993280
+first-logits.1 993280
+first-logits.2 993280
+leg_warm_repeat_1.engine-log.txt 48327
+leg_warm_repeat_1.json 2875
+leg_warm_repeat_1.token-ids.txt 4859
+leg_warm_repeat_2.engine-log.txt 48013
+leg_warm_repeat_2.json 2877
+leg_warm_repeat_2.token-ids.txt 5216
+leg_warmup.engine-log.txt 54178
+leg_warmup.json 2862
+leg_warmup.token-ids.txt 7887
+pin_scan_after.json 1248
+second-token-logits.bin 2979984
+spec-trace.txt 196156
+step2_analysis 4096 (directory, contents not listed)
+capture_counts: {"first_logits_bytes":{"first-logits.1":993280,"first-logits.2":993280},"second_token_logits_bytes":2979984,"second_token_logits_records":3,"spec_trace_bytes":192512,"state_hash_gdn_lines_per_leg":{"warmup":0,"warm_repeat_1":0,"warm_repeat_2":0},"state_hash_gdn_lines_total":0}
+capture_gates: {"first_logits_1_nonempty":true,"first_logits_2_nonempty":true,"second_token_logits_nonempty":true,"spec_trace_nonempty":true,"state_hash_gdn_all_legs":false}
+
+step2-analyzer-check-strict
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2-analyzer-check-strict/fixtures
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2-analyzer-check-strict/__pycache__
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/base_probe
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/cli10
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/cli5
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/cli6
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/cli7
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/cli8
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/cli9
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/helper_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/helper_no_spec_mt_min
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/identity_probe
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/lg_badhelper
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 1 entries
+leg_warmup.engine-log.txt 0
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/lg_off_clean
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 1 entries
+leg_warmup.engine-log.txt 15
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/lg_off_trace
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 1 entries
+leg_warmup.engine-log.txt 28
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/lg_on
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 1 entries
+leg_warmup.engine-log.txt 24
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/lg_pin
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 1 entries
+leg_warmup.engine-log.txt 0
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/lg_ple
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 1 entries
+leg_warmup.engine-log.txt 0
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/lg_retry
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, 1 entries
+failure.json 198
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/ple_per_token_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/prefill_helper_off_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/__pycache__
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/route_clean
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/route_garbled
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/route_good
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/route_missing
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/route_on_good
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/route_on_missing
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/route_timed
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/route_unreadable
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_check_scratch/timed_probe
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/freeze_adapt
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/freeze_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/helper_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/helper_mt_min_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/helper_mt_min_only
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/helper_no_spec_mt_min
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/helper_off
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/keep_helper_freeze
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/keep_helper_freeze_no_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/no_spec_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/ple_per_token_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/prefill_helper_off_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_1/serve
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/configs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/freeze_adapt
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/freeze_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/helper_mt_min_cpu0
+engine sha256: 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+engine executable: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+helper_disk_sha256: bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+records: present, 17 entries
+boot_identity.json 6365
+boot_log_markers.txt 3278
+failure.json 201756
+first-logits.0 993280
+first-logits.1 993280
+first-logits.2 993280
+leg_warm_repeat_1.engine-log.txt 4536623
+leg_warm_repeat_1.json 2859
+leg_warm_repeat_1.token-ids.txt 5313
+leg_warm_repeat_2.engine-log.txt 4535060
+leg_warm_repeat_2.json 2226
+leg_warm_repeat_2.token-ids.txt 2226
+leg_warmup.engine-log.txt 4542772
+leg_warmup.json 2839
+leg_warmup.token-ids.txt 4471
+second-token-logits.bin 2979984
+spec-trace.txt 131072
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/helper_mt_min_cpu0_retry
+engine sha256: 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+engine executable: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+helper_disk_sha256: bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+records: present, 19 entries
+boot_identity.json 6415
+boot_log_markers.txt 3278
+evidence.json 8096
+failure.json 181340
+first-logits.0 993280
+first-logits.1 993280
+first-logits.2 993280
+leg_warm_repeat_1.engine-log.txt 4536424
+leg_warm_repeat_1.json 2865
+leg_warm_repeat_1.token-ids.txt 5048
+leg_warm_repeat_2.engine-log.txt 4536808
+leg_warm_repeat_2.json 2863
+leg_warm_repeat_2.token-ids.txt 4020
+leg_warmup.engine-log.txt 4543121
+leg_warmup.json 2846
+leg_warmup.token-ids.txt 3826
+pin_scan_after.json 1248
+second-token-logits.bin 2979984
+spec-trace.txt 143144
+capture_counts: {"first_logits_bytes":{"first-logits.1":993280,"first-logits.2":993280},"second_token_logits_bytes":2979984,"second_token_logits_records":3,"spec_trace_bytes":139264,"state_hash_gdn_serve_lines_per_leg":{"warmup":0,"warm_repeat_1":0,"warm_repeat_2":0},"state_hash_gdn_serve_lines_total":0,"gdn_prefill_lines_per_leg":{"warmup":40,"warm_repeat_1":40,"warm_repeat_2":40},"gdn_prefill_lines_total":120,"gdn_hash_state_hash_gdn_lines_per_leg":{"warmup":40,"warm_repeat_1":40,"warm_repeat_2":40},"gdn_hash_state_hash_gdn_lines_total":120}
+capture_gates: {"first_logits_1_nonempty":true,"first_logits_2_nonempty":true,"second_token_logits_nonempty":true,"spec_trace_nonempty":true,"state_hash_gdn_all_legs":true}
+
+step2_sequence_20261215_2/helper_mt_min_cpu0_retry2
+engine sha256: 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+engine executable: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+engine version or commit: NOT PRESENT
+rocblas_sha256: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab
+helper_disk_sha256: bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+records: present, 16 entries
+boot_identity.json 6424
+boot_log_markers.txt 3278
+failure.json 356994
+first-logits.0 993280
+first-logits.1 993280
+leg_warm_repeat_1.engine-log.txt 4536521
+leg_warm_repeat_1.json 2869
+leg_warm_repeat_1.token-ids.txt 6777
+leg_warm_repeat_2.engine-log.txt 3940373
+leg_warm_repeat_2.json 2140
+leg_warm_repeat_2.token-ids.txt 0
+leg_warmup.engine-log.txt 4542453
+leg_warmup.json 2854
+leg_warmup.token-ids.txt 4742
+second-token-logits.bin 1986656
+spec-trace.txt 126976
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/helper_mt_min_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/helper_mt_min_only
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/helper_no_spec_mt_min
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/helper_off
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/keep_helper_freeze
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/keep_helper_freeze_no_borrow
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/logs
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/no_spec_frozen
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/ple_per_token_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/prefill_helper_off_mt_min_cpu0
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+engine version or commit: NOT PRESENT
+records: present, empty
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+step2_sequence_20261215_2/serve
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+superseded_snapshots
+engine sha256: NOT RECORDED
+engine executable: NOT RECORDED
+records: absent
+capture_counts: NOT PRESENT
+capture_gates: NOT PRESENT
+
+run directories found: 247
+with records directory: 136
+engine sha256 recorded: 16

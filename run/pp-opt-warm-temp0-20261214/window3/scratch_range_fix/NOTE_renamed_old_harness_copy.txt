@@ -1,0 +1,37 @@
+NOTE ON THE RENAMED HARNESS COPY (job 5.1)
+==========================================
+
+FILE: harness_committed_f94666ee17_NOT_the_red_harness.py
+(old name: harness_at_f94666ee17.py)
+sha256 445c03bfac2a18a8297ce99a932eccead6707b604645756d8084840d21d1a87d
+
+WHAT IS WRONG WITH THE OLD NAME
+The old name says this file is "the harness at f94666ee17", and that part is true: the
+file is byte-identical to the harness committed at f94666ee17. What the old name
+implied, and what the red log beside it was taken to prove, is false. This file did
+not produce red_at_f94666ee17.log.
+
+THE PROOF
+red_at_f94666ee17.log reports a failure of the check
+  B13_split_real_boot_excerpt_resolves_first_stage_range
+That string occurs 0 times in this file. It first appears in the harness committed at
+caf8114457. The red log also reports 102 checks, while this file holds 102 check
+calls (103 matches for "check(" including the definition), so a count alone does not
+separate them; the absent check name does, decisively.
+
+WHAT THE RED LOG THEREFORE WAS
+A red run of a NEWER harness against the OLD runner: the right method, since a red
+run must show the new checks failing before the fix. The saved files simply did not
+prove it. The exact harness file of that original run is not recoverable from on-disk
+records; most likely an uncommitted intermediate between 4051f9e527 and caf8114457.
+
+THE REPLACEMENT EVIDENCE
+red_rerun_evidence/ holds a self-proving red run: the runner at f94666ee17 against the
+harness at 5c85af5b2a, both copies saved with their sha256, the executed harness, the
+mirror it ran in, the command and the resulting log (170 checks, 158 passed, 12
+failed, all 12 range or coverage checks). Read RED_RERUN_RECORD.txt there.
+
+KEEPER VALUE
+This file is still worth keeping: it is the exact pre-fix harness blob, useful for
+diffing. It is evidence of what the old harness looked like, not of what the red run
+did.

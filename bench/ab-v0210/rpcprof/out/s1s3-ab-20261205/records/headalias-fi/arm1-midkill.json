@@ -1,0 +1,10 @@
+{
+  "label": "arm1-midkill",
+  "http_code": 400,
+  "wall_s": 9.913,
+  "body_head": "{\"error\": {\"type\": \"invalid_request_error\", \"message\": \"prefill: the helper did not return a claimed layer's rows whole (helper channel closed, got 0 of 256)\"}}",
+  "fatal_lines": "",
+  "elog_start": 1544,
+  "elog_end": 1976,
+  "ts": 1796554937
+}

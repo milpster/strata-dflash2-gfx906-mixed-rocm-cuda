@@ -1,0 +1,143 @@
+helper delivery path and what is actually unexcluded
+record written 2026-12-16, in window3 of pp-opt-warm-temp0-20261214
+written by the parent orchestration lane, to correct two statements it had already given the operator in writing
+coordinate base for every source line below: commit 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae (Mon Dec 14 18:59:05 2026 +0100,
+"[Engine] warm-repeat-determinism: refuse flag on Qwen3.6 path, log proof on serve prompt line"), read from the git object
+store, not from a working tree
+
+label key:
+  read-from-source  read by this lane at 0e8782e2, file and line given, verified
+  read-from-record  read from a written record, file given
+  read-from-report  taken from a report or ruling as relayed, file coordinate not supplied
+  unverified        no coordinate could be confirmed
+
+SECTION ONE - THE CORRECTION
+
+The claim made to the operator: a helper-off run is the only remaining empirical test of the helper's delivery path.
+
+The correction, from the oracle: a helper-off run contains no delivery path at all. It therefore tests the helper's
+NECESSITY, which is a different proposition. Delivery can only be tested by comparing the rows the helper returns
+against the rows the CPU would have produced for the same window and the same request. Nothing else touches it.
+
+  read-from-report  oracle ruling, relayed 2026-12-16; no file coordinate, none claimed
+
+This was the parent lane's error, and it had already been given to the operator in writing before it was caught. The
+correction is not a narrowing of language: the original sentence attributes a test to an arm that cannot perform it.
+
+Second correction, same provenance: the parent also told the operator that helper arithmetic was the only
+helper-related item left open. That was wrong in the direction of too narrow, not too wide. The open class is one
+item wider. See section two.
+
+SECTION TWO - WHAT THE EARLIER RULING DID AND DID NOT EXCLUDE
+
+The ruled exclusion: the helper's Q8_1 against Q8_K arithmetic gap is not a divergence cause. The argument is
+algebraic, not one of magnitude. Both legs run the same helper binary, the same fill and the same argv, so a
+deterministic per-row bias lands on the same rows in both operands of a difference and contributes exactly zero.
+
+  read-from-report  oracle ruling; algebraic argument as stated there
+
+Addition one: the exclusion is textual as well as algebraic. The determinism flag's own boot note says, in its own
+words, that the flag does not pin the helper's arithmetic and that no helper environment setting is required for it.
+Arithmetic is therefore outside the flag's scope by the flag's own text. Delivery is not mentioned in that note and
+remains outside the flag's scope. Wording verified by this lane, read-from-source src/program/generate.cpp:4805,
+printed to stderr by the engine when the flag is parsed:
+
+  "strata generate: --warm-repeat-determinism: note: the expert helper is a separate process running device kernels
+  (native_expert_grouped[_q8k]); this flag does not pin its arithmetic and no helper environment setting is required
+  for it"
+
+The same boot block's ON line, read-from-source src/program/generate.cpp:4806-4810, states what the flag does pin and
+ends with:
+
+  "warm temperature-zero repeats are pinned to boot residency and helper fill"
+
+and lists, read-from-source src/program/generate.cpp:4809-4810: prompt helper pipe off, claim batch 1 read back at
+helper open, hipBLASLt table off, helper timeout. Residency and helper fill are pinned by that text. The helper's own
+arithmetic is expressly not, and delivery is not named at all.
+
+Addition two, the part the parent had missed: the algebraic cancellation in addition one ASSUMES that the helper is
+deterministic for fixed input. That assumption is untested. It is not what the earlier ruling covered, and neither
+the determinism flag nor the residency measurement touches it. The flag disclaims it in its own note at
+src/program/generate.cpp:4805, read-from-source; the residency measurement compares fields, never runs of the
+helper's own kernels (section three).
+
+Open helper-related items, therefore two and not one:
+
+  item 1  delivery and placement of claimed rows, which includes whether the wire bytes are the ones
+          the CPU would have used
+  item 2  run-to-run determinism of the helper's own kernels for fixed input
+
+SECTION THREE - WHAT THE RESIDENCY MEASUREMENT DOES AND DOES NOT EXCLUDE
+
+What it does exclude, and this is all of it: claim-list drift between repeats within one process.
+
+Why it cannot go further. Three reasons given by the oracle, read-from-report:
+
+  a  The four bits, the rows field and the sel field are all outputs of one plan call. Equality across
+     legs is therefore a statement that the plan produced the same claim list. That is a statement
+     about the input to delivery, not about what delivery did with it.
+  b  The finding that residency is equal wherever rows, sel, candidates and counts are equal is
+     plan-internal consistency. It contains no independent derivation of the same quantity, so it
+     cannot distinguish a bit that restates routing from a bit that reflects a shared upstream.
+  c  It compares counts and bit fields, never row bytes. A defect that lands the right number of rows
+     with the wrong content is invisible to it by construction.
+
+Coordinate status for the oracle's field names (four bits, rows, sel, candidates, counts): unverified. This lane
+looked for those names at 0e8782e2 in src/core and src/program and did not locate them under those spellings, so no
+line is cited. The argument above does not depend on the names.
+
+What is verified about the plan-to-claim step, read-from-source src/core/remote_experts.cpp:579-593: the claims are
+built during dispatch from the routed ids, the primary residency and the helper's mirrored fill report, and routing
+order is the claim order. That is the plan-side input the measurement observes. It says nothing about the rows the
+helper later returns.
+
+The parent over-credited this measurement to the operator as evidence about delivery. It is not evidence about
+delivery.
+
+SECTION FOUR - WHAT A HELPER-OFF RUN WOULD AND WOULD NOT ESTABLISH
+
+Persistence of the divergence with the helper off would be a strong exclusion of the helper as a NECESSARY
+participant, because the mechanism is absent from that run.
+
+Disappearance would be uninformative, because removing the helper also removes the boot residency substrate that the
+flag pins, the claim traffic, the channel occupancy and the step timing.
+
+It is an amplifier test, not an origin test.
+
+One practical constraint from the oracle that matters to any design: with the helper present but failing to take a
+window, the request fails outright rather than falling back to the CPU. Verified at the two sites that carry it:
+read-from-source src/core/remote_experts.cpp:574-577, where a configured but unusable helper tier returns false with
+"the helper is integral, so this window cannot be served on the CPU"; and read-from-source
+src/program/generate.cpp:10401-10404, where a requested but unreachable helper refuses the start with return 1. The
+busy-answer behaviour under the flag, read-from-source src/program/generate.cpp:10409-10417, fails the request by
+name. A helper-off arm must therefore be a launcher configuration with no helper registered, never a fault
+injection, because a fault injection produces request failures and not a comparison.
+
+Limit on any conclusion: a helper-off mismatch does not clear the helper as a co-participant in helper-on runs, cannot
+separate delivery from amplification, and therefore does not license the sentence that the helper is not it. Since
+production runs the mixed lane with the helper present, a helper-off result does not answer the operational question
+either.
+
+SECTION FIVE - THE INSTRUMENT THAT WOULD ACTUALLY TEST DELIVERY
+
+Two requirements, both necessary, read-from-report:
+
+  a  a second independent derivation of the claim bit
+  b  a bitwise comparison of returned rows against CPU rows for the same window and the same
+     request, not across arms
+
+A source lane is currently establishing whether any existing mechanism already produces both sides of that
+comparison. The answer is not known at the time of writing, and none is asserted here.
+
+SECTION SIX - ONE OPEN QUESTION CARRIED FORWARD, NOT RESOLVED
+
+Whether the CPU reference rows for a window that the helper claimed are cheaply reachable at all, given that in a
+normal run the CPU is deliberately not asked to compute them.
+
+  status: open
+
+STANDING OF THIS RECORD
+
+Named causes: none. Ranked candidates: none. Run proposed: none. Code change proposed: none. Files written other
+than this record: none. The two corrections in sections one and two supersede this lane's earlier statements to the
+operator; lanes working from the earlier framing should work from this record instead.

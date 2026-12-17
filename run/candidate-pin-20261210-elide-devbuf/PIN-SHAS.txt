@@ -1,0 +1,7 @@
+engine_sha256  54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126
+helper_sha256  bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+engine  /mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata
+helper  /mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-cuda/strata-expert-helper
+source_branch  promote-elide-devbuf
+source_tip     cdb188687a
+date           2026-12-10

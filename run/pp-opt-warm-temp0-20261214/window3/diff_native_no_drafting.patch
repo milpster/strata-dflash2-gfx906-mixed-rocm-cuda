@@ -1,0 +1,71 @@
+--- a/run_warm_temp0_ladder.py
++++ b/run_warm_temp0_ladder.py
+@@ -257,10 +257,16 @@
+     cfg = base_config()
+     env = cfg.setdefault("env", {})
+     args = list(cfg["args"])
+-    if drafting == "off" or variant == "no_spec_frozen" or variant == "helper_no_spec_mt_min":
++    if drafting == "off" or variant == "no_spec_frozen":
+         for f in DFLASH_ARGS:
+             args = strip_flag_value(args, f)
+-    if variant == "no_spec_frozen" or variant == "helper_no_spec_mt_min":
++    if variant == "helper_no_spec_mt_min":
++        for f in ("--dflash", "--dflash-block"):
++            args = strip_flag_value(args, f)
++        args = strip_flag_value(args, "--spec")
++        args = strip_flag_value(args, "--suffix-draft")
++        args += ["--spec", "5", "--suffix-draft", "0"]
++    if variant == "no_spec_frozen":
+         args = strip_flag_value(args, "--spec")
+     if variant in MT_MIN_FROZEN_VARIANTS and "--pcie-frac" not in args:
+         args += ["--pcie-frac", "0"]
+@@ -303,13 +309,20 @@
+             problems.append("engine started line lacks --adapt-swaps 0")
+     if variant in NO_BORROW_VARIANTS and "--no-prefill-borrow" not in joined:
+         problems.append("engine started line lacks --no-prefill-borrow")
+-    if variant == "no_spec_frozen" or variant == "helper_no_spec_mt_min":
++    if variant == "no_spec_frozen":
+         if "--dflash" in joined or "--spec " in f" {joined} ":
+             problems.append(f"{variant} still has --dflash or --spec in the started line")
+     if variant == "helper_no_spec_mt_min":
+-        for f in ("--draft", "--mtp", "--suffix-draft", "--lookup"):
+-            if f in joined:
+-                problems.append(f"helper_no_spec_mt_min still has {f} in the started line")
++        tokens = started_lines[-1].split() if started_lines else []
++        def flag_values(flag):
++            return [tokens[i + 1] for i, t in enumerate(tokens[:-1]) if t == flag]
++        if flag_values("--spec") != ["5"]:
++            problems.append(f"helper_no_spec_mt_min --spec={flag_values('--spec')!r} expected ['5']")
++        if flag_values("--suffix-draft") != ["0"]:
++            problems.append(f"helper_no_spec_mt_min --suffix-draft={flag_values('--suffix-draft')!r} expected ['0']")
++        for t in tokens:
++            if t.startswith(("--dflash", "--draft", "--mtp", "--lookup")) and t != "--suffix-draft":
++                problems.append(f"helper_no_spec_mt_min still has drafting token {t} in the started line")
+     if variant in MT_MIN_VARIANTS:
+         if envr.get("STRATA_IQ_MT_MIN") != "1":
+             problems.append(f"STRATA_IQ_MT_MIN={envr.get('STRATA_IQ_MT_MIN')!r} expected 1 "
+@@ -696,6 +709,24 @@
+                 att["invalid_legs"] = ["one_engine_process_all_legs"]
+                 log(f"VARIANT {variant} attempt {i}: engine process changed between legs; setting lost; rerunning")
+                 continue
++            if variant == "helper_no_spec_mt_min":
++                bad_drafts = []
++                for r in records:
++                    leg_name = r.get("leg")
++                    try:
++                        leg_text = (adir / f"records/leg_{leg_name}.engine-log.txt").read_text()
++                    except OSError:
++                        bad_drafts.append(leg_name)
++                        continue
++                    completed = [ln for ln in leg_text.splitlines()
++                                 if re.search(r"strata serve: prompt \d+ tokens =", ln) and PROMPT_RE.search(ln)]
++                    if len(completed) != 1 or not re.search(r"drafts accepted 0 of 0(?!\d)", completed[0]):
++                        bad_drafts.append(leg_name)
++                if bad_drafts:
++                    att["status"] = "invalid_drafts"
++                    att["invalid_legs"] = bad_drafts
++                    log(f"VARIANT {variant} attempt {i}: drafts not proven 0 of 0 in legs {bad_drafts}; fail closed, rerunning")
++                    continue
+             if verdict["warm_gate_repeat1_vs_repeat2"]["pass"]:
+                 att["status"] = "pass"
+                 outcome["status"] = "pass"

@@ -1,0 +1,341 @@
+--- pre/runner
++++ now/runner
+@@ -277,6 +277,20 @@
+ # sampling-as-sent dict is only the fallback for a record that predates it.
+ ALLOWED_REQUEST_BODY_FIELDS = ("model", "messages", "max_tokens", "temperature",
+                                "stream", "chat_template_kwargs")
++# THE END-OF-SEQUENCE SET THE FROZEN ENGINE ACTUALLY STOPS ON, read from the pin rather
++# than assumed.  src/program/generate.cpp:1044 declares `eos_ids = {248044, 248046}`;
++# the server never passes --eos-ids (its own EOS_IDS at serve/server.py:1212 is the same
++# pair), so the engine default is the effective set.  The configured staged tokenizer
++# resolves both markers to one id each (encode('<|endoftext|>') = [248044],
++# encode('<|im_end|>') = [248046]), which is what lets the pair serve as proof that a
++# reply ended by itself instead of being cut off by the generation cap.
++ENGINE_EOS_IDS = (248044, 248046)
++# THE TWO SERVE-LINE GATES THAT CLAIM A LEG DID DRAFT, positive counts only.  They are
++# waived for one proven case (an early natural end of sequence, see
++# early_natural_eos_proof).  drafts_counts_valid is deliberately NOT in this tuple: a
++# missing, malformed or inverted count pair stays a hard refusal, so the waiver can
++# never excuse a leg whose draft telemetry is absent or impossible.
++DRAFT_POSITIVE_GATES = ("drafts_offered_gt0", "drafts_accepted_gt0")
+ 
+ 
+ def truncation_keys_match_recorded_defaults(normalised_defaults: dict | None) -> bool:
+@@ -2618,6 +2632,67 @@
+     return g
+ 
+ 
++def early_natural_eos_proof(r: dict, adir: Path) -> dict:
++    # ONE NARROW WAIVER, AND ITS WHOLE CASE IS WRITTEN HERE.  A speed leg that ends
++    # EARLY BY ITSELF -- the model emitted an end-of-sequence token some way under the
++    # generation cap -- has no draft rounds to count: the engine stops the moment it
++    # lands (generate.cpp:24255, 23348), so "drafts accepted > 0 of > 0" is false by
++    # construction and says nothing about whether the leg measured cleanly.  That is
++    # the ONLY case waived, and every part of the case is proven from this leg's own
++    # record and its saved token file, never inferred:
++    #   * finish_reason is exactly "stop" (not "length" -- a capped reply is refused);
++    #   * the saved token vector is non-empty, its sha matches the record's, and its
++    #     length matches the recorded count (so nothing was padded or truncated);
++    #   * the vector's LAST id is in the effective EOS set of the frozen engine
++    #     (ENGINE_EOS_IDS), which is what makes the end natural rather than a cut;
++    #   * the request as sent carried no "stop" field (that would end it from outside)
++    #     and stayed inside the permitted body field set;
++    #   * the emitted count is strictly BELOW the cap that was sent.
++    # Anything else -- a missing or corrupt token file, a last id outside the set, a
++    # stop field, a count at or over the cap -- leaves proof["ok"] False and the leg is
++    # refused exactly as before.  This function decides nothing on its own: it reports
++    # the proof, and the speed consumer is the one that spends it.
++    name = r.get("leg")
++    sent = (r.get("sampling") or {}).get("request_as_sent") or {}
++    body_fields = (r.get("sampling") or {}).get("request_body_fields")
++    judged_fields = body_fields if body_fields is not None else sent
++    cap = sent.get("max_tokens")
++    count = r.get("token_count")
++    ids: list = []
++    saved_ok = False
++    try:
++        saved_text = (adir / f"records/leg_{name}.token-ids.txt").read_text()
++        ids = [int(x) for x in saved_text.split(",") if x.strip()]
++        saved_ok = sha256_file(adir / f"records/leg_{name}.token-ids.txt") == r.get("token_ids_sha256")
++    except (OSError, ValueError):
++        ids, saved_ok = [], False
++    proof = {
++        "finish_reason": r.get("finish_reason"),
++        "finished_by_stop": r.get("finish_reason") == "stop",
++        "token_hash_saved_matches": bool(saved_ok),
++        "token_count_matches_vector": bool(ids) and count is not None and len(ids) == count,
++        "last_token_id": ids[-1] if ids else None,
++        "last_token_is_eos": bool(ids) and ids[-1] in ENGINE_EOS_IDS,
++        "no_stop_in_sent_request": not any(k == "stop" for k in judged_fields),
++        "sent_fields_permitted": (
++            all(k in ALLOWED_REQUEST_BODY_FIELDS for k in judged_fields)
++            and not any(k in judged_fields for k in SENT_FIELDS_NOT_PERMITTED)),
++        "sent_cap": cap,
++        "token_count": count,
++        "count_below_sent_cap": (isinstance(cap, int) and isinstance(count, int)
++                                 and 0 < count < cap),
++    }
++    proof["ok"] = bool(
++        proof["finished_by_stop"]
++        and proof["token_hash_saved_matches"]
++        and proof["token_count_matches_vector"]
++        and proof["last_token_is_eos"]
++        and proof["no_stop_in_sent_request"]
++        and proof["sent_fields_permitted"]
++        and proof["count_below_sent_cap"])
++    return proof
++
++
+ def pin_evidence_gates(boot_pin: dict, after_pin: dict) -> dict:
+     # THE PIN GATES.  The two pin-took lines and the failure scans apply on every
+     # pin.  The ON read-back trio and the claim batch read-back are the flag's own
+@@ -3276,8 +3351,32 @@
+                 # retrying, because these conditions say the run did not measure what
+                 # it claims.  The same gate dict the capture arm uses, so the definition
+                 # of a valid leg is one definition.
++                #
++                # ONE WAIVER, AND IT IS SPENT HERE RATHER THAN IN leg_evidence, because
++                # leg_evidence is the shared definition and the waiver belongs to this
++                # route only.  A speed leg that ended EARLY BY ITSELF has no draft round
++                # to count, so the two positive draft gates are false by construction.
++                # early_natural_eos_proof proves that case from this leg's own record and
++                # saved token file; the waiver then lifts EXACTLY those two keys, and only
++                # for a leg whose every other gate is already green.  drafts_counts_valid
++                # is never lifted: absent, malformed or inverted counts keep the leg
++                # refused, so a leg cannot buy the waiver with broken telemetry.  The
++                # proof and the waiver are both recorded, and with nothing waived the
++                # list below is byte-for-byte the old one.
++                by_leg = {r.get("leg"): r for r in records}
++                early_eos = {leg: early_natural_eos_proof(by_leg.get(leg) or {}, adir)
++                             for leg in verdict["evidence"]}
++                waived = {leg for leg, gates in verdict["evidence"].items()
++                          if early_eos[leg]["ok"]
++                          and any(not ok for ok in gates.values())
++                          and all(k in DRAFT_POSITIVE_GATES
++                                  for k, ok in gates.items() if not ok)}
++                att["early_natural_eos"] = early_eos
++                att["draft_gates_waived_for_early_eos"] = sorted(waived)
+                 bad_evidence = [f"{leg}:{k}" for leg, gates in verdict["evidence"].items()
+-                                for k, ok in gates.items() if not ok]
++                                for k, ok in gates.items()
++                                if not ok
++                                and not (leg in waived and k in DRAFT_POSITIVE_GATES)]
+                 if verdict["evidence_missing_legs"]:
+                     bad_evidence += [f"missing:{leg}" for leg in verdict["evidence_missing_legs"]]
+                 after_pin = pin_scan(adir / "logs/engine.log")
+--- pre/test
++++ now/test
+@@ -3240,6 +3240,213 @@
+       "boot" in audit["comparisons"]
+       and audit["comparisons"]["boot"] != [])
+ 
++# =====================================================================
++# THE EARLY-NATURAL-EOS WAIVER, DRIVEN THROUGH THE REAL SPEED CONSUMER.
++# =====================================================================
++# A speed leg that ends by itself under the cap has no draft round to count, so the
++# two positive draft gates are false by construction.  The waiver lifts EXACTLY those
++# two keys, for that case only.  Every case below runs run_variant's FASTEST_ARM
++# branch for real: the judge is replaced by one that writes the leg token files and
++# calls the runner's OWN leg_evidence, so the gates and the decision are the shipped
++# ones and nothing here re-implements them.
++
++EOS_IDS_UNDER_TEST = (248044, 248046)
++
++
++def eos_serve_line(drafts):
++    base = ("strata serve: prompt 154734 tokens = 0 reused + 154734 read "
++            "helper=reqs=3 rows=9 bytes=99 timeouts=0 fallbacks=0")
++    if drafts is None:
++        return base
++    return f"{base} drafts accepted {drafts[0]} of {drafts[1]}"
++
++
++def eos_leg(name, ids, *, finish="stop", count=None, drafts=(0, 0), sent=None,
++            body_fields=None):
++    n = len(ids) if count is None else count
++    fields = (list(body_fields) if body_fields is not None
++              else ["model", "messages", "max_tokens", "temperature", "stream",
++                    "chat_template_kwargs"])
++    return {"leg": name, "valid": True, "purpose": "speed", "same_process": True,
++            "retry_markers": [],
++            "prompt_tokens": 154734, "cached_tokens": 0,
++            "token_count": n, "completion_tokens": n, "finish_reason": finish,
++            "completed_serve_lines": [eos_serve_line(drafts)],
++            "sampling": {
++                "request_as_sent": dict(
++                    {"temperature": 1.0, "max_tokens": 3600, "stream": False}
++                    if sent is None else sent),
++                "request_body_fields": fields,
++                "server_defaults_echo_normalised": dict(NEUTRAL_DEFAULTS),
++                "config_defaults_as_read": dict(NEUTRAL_DEFAULTS),
++                "config_defaults_read_ok": True,
++                "shared_settings_nonempty": False}}
++
++
++def eos_patch(ids_by_leg, *, corrupt=(), drop=()):
++    def patch(m):
++        def judge(records, adir):
++            rec = adir / "records"
++            rec.mkdir(parents=True, exist_ok=True)
++            ev = {}
++            for r in records:
++                name = r["leg"]
++                intended = ",".join(map(str, ids_by_leg[name]))
++                r["token_ids_sha256"] = m.hashlib.sha256(
++                    intended.encode()).hexdigest()
++                if name not in drop:
++                    text = (",".join(map(str, [999999] + ids_by_leg[name]))
++                            if name in corrupt else intended)
++                    (rec / f"leg_{name}.token-ids.txt").write_text(text)
++                ev[name] = m.leg_evidence(r, adir)
++            return {"one_engine_process_all_legs": {"pass": True},
++                    "evidence": ev, "evidence_missing_legs": [],
++                    "warm_gate_repeat1_vs_repeat2": {"pass": True},
++                    "repeat_gate_repeat1_vs_repeat2": {"pass": True}}
++        m.judge = judge
++    return patch
++
++
++def eos_ids_for(last_id, n=12):
++    return [100 + i for i in range(n - 1)] + [last_id]
++
++
++def eos_case(tag, legs, ids_by_leg, **patch_kw):
++    sc = dict(scenario_v1(), legs=[legs])
++    return speed_case(tag, sc, patch=eos_patch(ids_by_leg, **patch_kw))
++
++
++def eos_verdict(tag, legs, ids_by_leg, **patch_kw):
++    mod, out, summary, counters, error, _ = eos_case(tag, legs, ids_by_leg, **patch_kw)
++    v = vout(summary)
++    att = v["attempts"][0] if v.get("attempts") else {}
++    return mod, out, v, att, error
++
++
++ALL_OK_EOS = {n: eos_ids_for(248046) for n in HARNESS_LEGS}
++
++# 1. 0 of 0, exact stop, last id EOS: the leg is kept and the waiver is recorded.
++mod_e1, out_e1, v_e1, att_e1, err_e1 = eos_verdict(
++    "eos_stop_0_of_0", [eos_leg(n, ALL_OK_EOS[n]) for n in HARNESS_LEGS], ALL_OK_EOS)
++check("E1_early_eos_0_of_0_keeps_the_leg_and_records_the_waiver",
++      err_e1 is None and v_e1["status"] == "pass"
++      and att_e1.get("early_natural_eos", {}).get("warmup", {}).get("ok") is True
++      and att_e1.get("draft_gates_waived_for_early_eos") == sorted(HARNESS_LEGS)
++      and not att_e1.get("invalid_evidence"))
++
++# 2. Both end tokens in the pinned engine's set are accepted; the second one too.
++ok_248044 = {n: eos_ids_for(248044) for n in HARNESS_LEGS}
++mod_e2, out_e2, v_e2, att_e2, err_e2 = eos_verdict(
++    "eos_stop_endoftext", [eos_leg(n, ok_248044[n]) for n in HARNESS_LEGS], ok_248044)
++check("E2_both_pinned_eos_ids_are_accepted_248044_and_248046",
++      err_e2 is None and v_e2["status"] == "pass"
++      and att_e2["early_natural_eos"]["warmup"]["last_token_id"] == 248044
++      and all(g["ok"] for g in att_e2["early_natural_eos"].values()))
++
++# 3. 0 accepted with positive offers: the same early end, still kept.
++offers = {n: eos_ids_for(248046) for n in HARNESS_LEGS}
++mod_e3, out_e3, v_e3, att_e3, err_e3 = eos_verdict(
++    "eos_stop_accepted0_offers3",
++    [eos_leg(n, offers[n], drafts=(0, 3)) for n in HARNESS_LEGS], offers)
++check("E3_early_eos_zero_accepted_with_positive_offers_is_kept",
++      err_e3 is None and v_e3["status"] == "pass"
++      and att_e3["early_natural_eos"]["warmup"]["ok"] is True)
++
++# 4. A stop that is NOT a natural end (last id outside the set) is still refused.
++non_eos = {n: eos_ids_for(1234) for n in HARNESS_LEGS}
++mod_e4, out_e4, v_e4, att_e4, err_e4 = eos_verdict(
++    "eos_stop_non_eos_last", [eos_leg(n, non_eos[n]) for n in HARNESS_LEGS], non_eos)
++check("E4_stop_with_a_non_eos_last_id_does_not_bypass_the_draft_gates",
++      err_e4 is None and v_e4["status"] == "lost"
++      and att_e4.get("status") == "invalid_evidence"
++      and sorted(set(att_e4.get("invalid_evidence") or [])) ==
++          sorted(f"{n}:{k}" for n in HARNESS_LEGS
++                 for k in ("drafts_accepted_gt0", "drafts_offered_gt0"))
++      and att_e4.get("draft_gates_waived_for_early_eos") == []
++      and att_e4["early_natural_eos"]["warmup"]["last_token_is_eos"] is False)
++
++# 5. Corrupt token evidence: the saved file no longer matches the record's sha.
++mod_e5, out_e5, v_e5, att_e5, err_e5 = eos_verdict(
++    "eos_corrupt_tokens", [eos_leg(n, ALL_OK_EOS[n]) for n in HARNESS_LEGS], ALL_OK_EOS,
++    corrupt=tuple(HARNESS_LEGS))
++check("E5_corrupt_token_evidence_does_not_bypass_the_draft_gates",
++      err_e5 is None and v_e5["status"] == "lost"
++      and att_e5.get("status") == "invalid_evidence"
++      and att_e5["early_natural_eos"]["warmup"]["token_hash_saved_matches"] is False
++      and att_e5["early_natural_eos"]["warmup"]["ok"] is False
++      and att_e5.get("draft_gates_waived_for_early_eos") == []
++      and all(x.endswith(":token_hash_saved_matches")
++              or x.endswith(":drafts_counts_valid")
++              or x.endswith(":drafts_offered_gt0")
++              or x.endswith(":drafts_accepted_gt0")
++              for x in att_e5["invalid_evidence"]))
++
++# 6. Missing token vector entirely: refused, and the proof says why.
++mod_e6, out_e6, v_e6, att_e6, err_e6 = eos_verdict(
++    "eos_missing_tokens", [eos_leg(n, ALL_OK_EOS[n]) for n in HARNESS_LEGS], ALL_OK_EOS,
++    drop=tuple(HARNESS_LEGS))
++check("E6_missing_token_vector_does_not_bypass_the_draft_gates",
++      err_e6 is None and v_e6["status"] == "lost"
++      and att_e6["early_natural_eos"]["warmup"]["ok"] is False
++      and att_e6["early_natural_eos"]["warmup"]["last_token_id"] is None)
++
++# 7. A request that sent a "stop" field ended from outside, so it is refused.
++stop_body = {n: eos_ids_for(248046) for n in HARNESS_LEGS}
++mod_e7, out_e7, v_e7, att_e7, err_e7 = eos_verdict(
++    "eos_stop_field", [eos_leg(n, stop_body[n], body_fields=[
++        "model", "messages", "max_tokens", "temperature", "stream",
++        "chat_template_kwargs", "stop"]) for n in HARNESS_LEGS], stop_body)
++check("E7_stop_body_field_does_not_bypass_the_draft_gates",
++      err_e7 is None and v_e7["status"] == "lost"
++      and att_e7["early_natural_eos"]["warmup"]["no_stop_in_sent_request"] is False
++      and att_e7["early_natural_eos"]["warmup"]["ok"] is False)
++
++# 8. Capped at the sent cap with 0 of 0: an end AT the cap is not an early end.
++capped = {n: eos_ids_for(248046, n=3600) for n in HARNESS_LEGS}
++mod_e8, out_e8, v_e8, att_e8, err_e8 = eos_verdict(
++    "eos_capped_0_of_0", [eos_leg(n, capped[n]) for n in HARNESS_LEGS], capped)
++check("E8_capped_zero_of_zero_does_not_bypass_the_draft_gates",
++      err_e8 is None and v_e8["status"] == "lost"
++      and att_e8["early_natural_eos"]["warmup"]["count_below_sent_cap"] is False
++      and att_e8["early_natural_eos"]["warmup"]["ok"] is False)
++
++# 9. A serve line with no draft clause at all: counts invalid, never waived.
++mod_e9, out_e9, v_e9, att_e9, err_e9 = eos_verdict(
++    "eos_missing_draft_clause",
++    [eos_leg(n, ALL_OK_EOS[n], drafts=None) for n in HARNESS_LEGS], ALL_OK_EOS)
++check("E9_missing_draft_clause_does_not_bypass_the_draft_gates",
++      err_e9 is None and v_e9["status"] == "lost"
++      and att_e9.get("draft_gates_waived_for_early_eos") == []
++      and any(x.endswith(":drafts_counts_valid") for x in att_e9["invalid_evidence"]))
++
++# 10. Accepted greater than offered: impossible telemetry is never waived.
++mod_e10, out_e10, v_e10, att_e10, err_e10 = eos_verdict(
++    "eos_accepted_gt_offered",
++    [eos_leg(n, ALL_OK_EOS[n], drafts=(3, 1)) for n in HARNESS_LEGS], ALL_OK_EOS)
++check("E10_accepted_greater_than_offered_is_never_waived",
++      err_e10 is None and v_e10["status"] == "lost"
++      and att_e10.get("draft_gates_waived_for_early_eos") == []
++      and any(x.endswith(":drafts_counts_valid") for x in att_e10["invalid_evidence"]))
++
++# 11. A normal capped leg with positive drafts and no early end is unchanged.
++pos = {n: eos_ids_for(1234) for n in HARNESS_LEGS}
++mod_e11, out_e11, v_e11, att_e11, err_e11 = eos_verdict(
++    "eos_normal_positive_leg",
++    [eos_leg(n, pos[n], finish="length", drafts=(5, 7)) for n in HARNESS_LEGS], pos)
++check("E11_normal_positive_capped_leg_still_passes_unchanged",
++      err_e11 is None and v_e11["status"] == "pass"
++      and att_e11.get("draft_gates_waived_for_early_eos") == []
++      and all(g["ok"] is False for g in att_e11["early_natural_eos"].values()))
++
++# 12. The waiver list and the legacy draft-off branch are intact in source.
++eos_src = RUNNERS["boundary"].read_text()
++check("E12_waiver_is_scoped_and_the_legacy_draft_off_check_is_intact",
++      'DRAFT_POSITIVE_GATES = ("drafts_offered_gt0", "drafts_accepted_gt0")' in eos_src
++      and 'ENGINE_EOS_IDS = (248044, 248046)' in eos_src
++      and 'drafts accepted 0 of 0' in eos_src
++      and 'g["drafts_counts_valid"] = 0 <= accepted <= offered' in eos_src
++      and eos_src.count("DRAFT_POSITIVE_GATES") == 3)
++
+ for d in W.glob("scratch_retry_*"):
+     shutil.rmtree(d, ignore_errors=True)
+ 

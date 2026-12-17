@@ -1,0 +1,62 @@
+{
+ "arm": "S1-A",
+ "leg": "tg120k",
+ "kind": "tg",
+ "ctx": 663838,
+ "max_tokens": 1024,
+ "ts": 1796481757.804,
+ "walls": [
+  236.168,
+  16.975
+ ],
+ "wall_s": 253.145,
+ "content_from": "content",
+ "prompt_bytes": 663838,
+ "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 236.168,
+   "content_from": "content",
+   "response_sha256": "3b61a0959d58c2cfdedc299c686f64f9361012e0feedc5fc422b3beb81389a81",
+   "elog_start": 12237,
+   "elog_end": 71117,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  },
+  {
+   "index": 1,
+   "wall_s": 16.975,
+   "content_from": "content",
+   "response_sha256": "9838fd34ecc9061ea63982fac473b5cce2989e3456818224a17fe5fd2813677a",
+   "elog_start": 71117,
+   "elog_end": 73098,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  }
+ ],
+ "sha256": "9838fd34ecc9061ea63982fac473b5cce2989e3456818224a17fe5fd2813677a",
+ "elog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/s1s3-ab-20261205/logs/tg120k-A-engine.log",
+ "elog_start": 12237,
+ "elog_end": 73098,
+ "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261205-153719-3760892-helper.log",
+ "hlog_start": 1784,
+ "hlog_end": 1784,
+ "mem": {
+  "engine_pid": 3762011,
+  "cached_start_mib": 15219,
+  "cached_end_mib": 9453,
+  "max_rss_mib": 36684,
+  "min_avail_mib": 13322,
+  "max_swap_used_mib": 4271,
+  "max_vram_mib": {
+   "card3": 16235,
+   "card4": 374,
+   "card2": 16339,
+   "nvidia0": 7775
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata",
+ "engine_sha256": "6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c",
+ "engine_identity_reason": null
+}

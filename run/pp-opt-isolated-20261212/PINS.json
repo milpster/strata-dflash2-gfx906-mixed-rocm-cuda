@@ -1,0 +1,243 @@
+{
+ "purpose": "isolated round root for PP-optimization A/B; clean (no old runs/)",
+ "created": "2026-12-12",
+ "round_root": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212",
+ "isolation": {
+  "no_live_prod_touch": "port 8009 live prod is never started/stopped by this prep",
+  "no_gpu_reads": "harness --no-gpu-smi runs ZERO rocm-smi/amd-smi/GPU sysfs reads",
+  "detached_harness": "run_phase0_window.py, phase0_window.py, run_arm.py are local copies; edits never leak back into shared repos",
+  "token_log_injected": "run_arm injects --no-gpu-smi and a mandatory --token-log (<out>/tokens.txt) on every run"
+ },
+ "launcher": {
+  "path": "/mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+  "sha256": "74a1b0e3445be9f9abba99a93ff3557936397d08becee95dd52f2e58eebcafed",
+  "size": 10060,
+  "note": "prod launcher (out of scope; read-only pin)"
+ },
+ "server": {
+  "path": "/mnt/srcds/Strata/run/port0218-server/serve/server.py",
+  "sha256": "2d6f2f6bcbb38272a95926b93c2693193a1ff62bfd22dd88a818731a53b5a7f1",
+  "size": 703689,
+  "note": "live WORK server the launcher runs; read-only pin"
+ },
+ "server_isolated": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/serve/server.py",
+  "sha256": "beaacc55d325e6bad553b5a7442d548fab9ffb0e18f84defe491c8a067a579e5",
+  "size": 705270,
+  "note": "round copy with the STRATA_LOG_TOKENS hook; run via STRATA_PROD_WORK"
+ },
+ "run_arm": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/run_arm.py",
+  "sha256": "2566de01c6749d20c318d10c306438b1377c934f1465a5cfc879cc7cc00a7df3",
+  "size": 100484
+ },
+ "run_phase0_window": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/run_phase0_window.py",
+  "sha256": "4410347a7a0b2bc6f6c51df619b3391707b08bb033e89e7b5ea7c828dbfc1123",
+  "size": 138999
+ },
+ "runner": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/run_phase0_window.py",
+  "sha256": "4410347a7a0b2bc6f6c51df619b3391707b08bb033e89e7b5ea7c828dbfc1123",
+  "size": 138999
+ },
+ "phase0_window": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/phase0_window.py",
+  "sha256": "c7793fea38f93b36d5409865626b7ff5b7f9b8abf84819c97badedb373d1dc9f",
+  "size": 168376
+ },
+ "read_solo_trace": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/read_solo_trace.py",
+  "sha256": "207af72f5186f9f5648db76b5e4e39c687b11bda34fec31984a7233e6bef88e4",
+  "size": 16426
+ },
+ "solo_trace_selector": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/solo_trace_selector.py",
+  "sha256": "f5f60716759727791a1a43e28ee037141936661ea6f46a26e4e160706dba8041",
+  "size": 14372
+ },
+ "selftest_safety": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/selftest_safety.py",
+  "sha256": "fe9edaf5226439887833e39625065cdbde92ee59bddf3786512b78342e9ca4ce",
+  "size": 62357
+ },
+ "sess_token_compare": {
+  "path": "/mnt/srcds/Strata/tools/sess_token_compare.py",
+  "sha256": "76a67fa762db265893fbed7afa2a7926f237876980662668d5fa364b23fa07df",
+  "size": 11731
+ },
+ "write_pins": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/write_pins.py",
+  "sha256": "3c0b3cbc2c82fde4ef48e9b09894a7ec82b18a3f1c484993df6b767dd8a60caf",
+  "size": 9070,
+  "note": "PINS.json generator; pinned so an edit to it is caught"
+ },
+ "custom_rocblas": {
+  "path": "/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1",
+  "sha256": "2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab",
+  "size": 85926360,
+  "note": "prod custom rocBLAS 4.1.0; the window engine must map it"
+ },
+ "rocm_userspace": {
+  "path": "/opt/rocm-6.1.0",
+  "note": "ROCm 6.1.0 userspace the custom rocBLAS pairs with"
+ },
+ "stage0_engine": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage0-gate/rpcw-hip/strata",
+  "sha256": "3231978daa65ddda874dba4758ad1fb9156fd5a280cfa103068c50051b70fd3b",
+  "size": 50573608,
+  "note": "Stage #0 binary under test",
+  "source": "/mnt/srcds/Strata-wt-pp-opt/build-pp-opt/strata"
+ },
+ "stage0_helper": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage0-gate/rpcw-cuda/strata-expert-helper",
+  "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+  "size": 53247136
+ },
+ "loop_two_pass_engine": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/loop-two-pass/rpcw-hip/strata",
+  "sha256": "188c2852b1651588d929e045e6d0bc6c35bec862fcf30c87f0022cdcf1d63e17",
+  "size": 50570800,
+  "note": "loop-two-pass baseline reference (188c2852)"
+ },
+ "loop_two_pass_helper": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/loop-two-pass/rpcw-cuda/strata-expert-helper",
+  "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+  "size": 53247136
+ },
+ "adapter_safetensors": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/adapter/ckpt_final.safetensors",
+  "sha256": "021b46c882468bd623b81a887ebd3ed2dcbc4c3a00a53e1ebb3b7c1d21230602",
+  "size": 280990961
+ },
+ "adapter_json": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/adapter/ckpt_final.json",
+  "sha256": "18abd13b055cfa771783d9141380b9f27cd800b1da2613f620a1fd86eacaf8b7",
+  "size": 839
+ },
+ "stage2_engine": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage2-widening/rpcw-hip/strata",
+  "sha256": "0a1b7667675b7e61a72d3ba475256b6d85f2000c7bdf52841d9161c51a494ee2",
+  "size": 50577320,
+  "note": "prebuilt Stage #2 widening engine (no build run)",
+  "source": "/mnt/srcds/Strata-wt-pp-stage2/build-stage2/strata"
+ },
+ "stage2_helper": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage2-widening/rpcw-cuda/strata-expert-helper",
+  "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+  "size": 53247136
+ },
+ "stage1_engine": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage1-bracket/rpcw-hip/strata",
+  "sha256": "fad485b9a93facab1232210b2a0beccf72a5548486df9c26d742ff7d86e02971",
+  "size": 50588856,
+  "note": "prebuilt Stage #1 engine; source tree clean at 4b7489b833",
+  "source": "/mnt/srcds/Strata-wt-pp-stage1/build-stage1/strata"
+ },
+ "stage1_helper": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage1-bracket/rpcw-cuda/strata-expert-helper",
+  "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+  "size": 53247136
+ },
+ "stage3_engine": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage3-bracket/rpcw-hip/strata",
+  "sha256": "36c031c6b5bd97ae28122831466dc6cf167611f08de730953db00f49baee5eb6",
+  "size": 50575064,
+  "note": "prebuilt Stage #3 engine; source tree clean at de2bbe28ed; corrects the stale 9c0ab1e8 pin",
+  "source": "/mnt/srcds/Strata-wt-pp-stage3/build-stage3/strata"
+ },
+ "stage3_helper": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage3-bracket/rpcw-cuda/strata-expert-helper",
+  "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+  "size": 53247136
+ },
+ "make_stage_brackets": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/make_stage_brackets.py",
+  "sha256": "cff5e01adb1ef1e154f2da5b348a41018e4ad10a3317cc20ed1a42b08bf87799",
+  "size": 8583
+ },
+ "verify_stage_brackets": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/verify_stage_brackets.py",
+  "sha256": "6aa1b5f510aeabba0f554577fbe84a99dd69fd17f48da12495cd8842627788cf",
+  "size": 19588
+ },
+ "stage_bracket_a": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/arms/stage_bracket_a.json",
+  "sha256": "76fccad9d1ae408274b0bd6fb57384745881db73b1ebffd0c20ca7fab7c0fc37",
+  "size": 6281
+ },
+ "stage1_bracket": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/arms/stage1_bracket.json",
+  "sha256": "c5c54ef1de1b830d32d370a5b1ef7b6844aebecbaa93983f0d633916b6c32b9d",
+  "size": 6846
+ },
+ "stage2_bracket": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/arms/stage2_bracket.json",
+  "sha256": "92ef183298b76b39104372781495d7ba6dac541e5a7e3c7ee1b28be34f25d22e",
+  "size": 6857
+ },
+ "stage3_bracket": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/arms/stage3_bracket.json",
+  "sha256": "8117923329187c84778e035f2984aa04712996dddb5f02b418f5176f5d25c991",
+  "size": 6631
+ },
+ "atomics_unset_repeat_probe": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/arms/atomics_unset_repeat_probe.json",
+  "sha256": "6d8ce1bf3e9cd9130b50fc5c335e26993c0d8300ab6e29cca65faadcb0a3a7c2",
+  "size": 7139
+ },
+ "stage0_repro_gate": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/arms/stage0_repro_gate.json",
+  "sha256": "e4306dace3a69d55ca2e3edbd6dd6f2ac3978e0c65839b76390bae33ab8e742a",
+  "size": 5768,
+  "note": "Stage #0 repro gate arm; the only arm that carries the health precondition"
+ },
+ "stage0-gate": {
+  "note": "our Stage #0 pinned binary under test",
+  "engine": {
+   "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage0-gate/rpcw-hip/strata",
+   "sha256": "3231978daa65ddda874dba4758ad1fb9156fd5a280cfa103068c50051b70fd3b",
+   "size": 50573608
+  },
+  "helper": {
+   "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage0-gate/rpcw-cuda/strata-expert-helper",
+   "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+   "size": 53247136
+  },
+  "build_json": "absent: pins/loop-two-pass source had no BUILD.json; none staged (server.py treats a missing BUILD.json as version=None)"
+ },
+ "loop-two-pass": {
+  "note": "baseline reference pin retained alongside stage0",
+  "engine": {
+   "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/loop-two-pass/rpcw-hip/strata",
+   "sha256": "188c2852b1651588d929e045e6d0bc6c35bec862fcf30c87f0022cdcf1d63e17",
+   "size": 50570800
+  },
+  "helper": {
+   "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/loop-two-pass/rpcw-cuda/strata-expert-helper",
+   "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+   "size": 53247136
+  }
+ },
+ "stage2-widening": {
+  "note": "prebuilt Stage #2 widening engine and its helper; staged by copy only",
+  "engine": {
+   "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage2-widening/rpcw-hip/strata",
+   "sha256": "0a1b7667675b7e61a72d3ba475256b6d85f2000c7bdf52841d9161c51a494ee2",
+   "size": 50577320,
+   "source": "/mnt/srcds/Strata-wt-pp-stage2/build-stage2/strata"
+  },
+  "helper": {
+   "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage2-widening/rpcw-cuda/strata-expert-helper",
+   "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+   "size": 53247136
+  },
+  "build_json": "absent: no BUILD.json staged; server.py treats a missing BUILD.json as version=None"
+ },
+ "new_switches": {
+  "no_gpu_smi": "runner --no-gpu-smi: skips rocm-smi/amd-smi/GPU sysfs reads; /proc handle scan, PID, :8009, socket, /health, SHA256 gates stay enforced. run_arm injects it on every run unless --allow-gpu-smi (diagnostic-only) is passed.",
+  "token_log": "runner+h/s --token-log PATH: each leg records token_ids, token_ids_count, token_ids_sha256 from the leg's byte range of the STRATA_LOG_TOKENS sidecar, and only when attribution == unique-prompt-in-range. run_arm defaults it to <out>/tokens.txt.",
+  "arm_env": "run_arm --arm-env KEY=VAL / --arm-env-file JSON merges into the derived window config env; PROFILE_VARS and STRATA_HELPER_WAIT_TRACE refused at parse time and asserted absent on speed legs in prepare_window()",
+  "health_precondition": "harness --health-precondition: gate/determinism only; records raw dmesg pre and every 30 s during, GPU sysfs pp_dpm/hwmon pre and post, helper nvidia-smi, and a PASS/SUSPECT/FAIL verdict written before any token comparison. Default off; verify_stage_brackets rejects a bracket arm that carries it, and run_arm keeps --no-gpu-smi on every arm without it."
+ }
+}

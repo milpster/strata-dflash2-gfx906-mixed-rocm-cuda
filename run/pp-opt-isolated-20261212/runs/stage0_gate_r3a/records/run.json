@@ -1,0 +1,880 @@
+{
+ "started": "2026-12-13T00:57:03+0100",
+ "args": {
+  "base_url": "http://127.0.0.1:8009",
+  "model": "swift-1.5-ud-iq3xxs-managed",
+  "log": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r3a/evidence/engine.log",
+  "config": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r3a/window-config.json",
+  "cache_dir": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r3a/window-cache",
+  "doc_tokens": 160000,
+  "small_doc_tokens": 80000,
+  "out": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r3a/records",
+  "repeat": 3,
+  "timeout": 1800,
+  "temperature": 0.0,
+  "seed": 20261208,
+  "max_tokens": 3600,
+  "park_wait": 30.0,
+  "max_captures": 4,
+  "min_free_gib": 15.0,
+  "require_trace": true,
+  "trace_gate_after": 2,
+  "legs": "A1",
+  "preleg_wait": 60.0,
+  "leg_health_timeout": 180.0,
+  "max_copy_gib": 24.0,
+  "max_boot_log_gib": 1.0,
+  "api_key": "",
+  "engine_flags_json": "{\"STRATA_PROMPT_STAGE_MEMO\": \"1\", \"STRATA_PROMPT_STAGE_MEMO_MIB\": null, \"STRATA_CPU_BATCH_WORKER\": null, \"STRATA_DRAFT_COMMIT_OVERLAP\": null}",
+  "engine_rocblas_json": "{\"path\": \"/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1\", \"sha256\": \"2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab\"}",
+  "token_log": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r3a/tokens.txt",
+  "dry_run": false,
+  "diagnostic_replay": true,
+  "health_precondition": true
+ },
+ "seed": 20261208,
+ "doc_sha": {
+  "sha_a": "08967bc880ce95476ce9b6a2d840cf4d2bcb0f806dada4ff0b4850178e671208",
+  "sha_b": "59a0d021e2f81273ff172f8fb86738884343c47a64a4a33f4b96298290ac19f0",
+  "sha_s": "af8263336c1dbde0c7f2402300bd00076331f197f6708ec4dc9f1e0925b17507",
+  "sha_a_edit": "03a5b0d745cb586385e89d9d30b0a751fdac31a7914e4d226f2e538fa728763c"
+ },
+ "plan_minimums": {
+  "continuation": "10 of 12",
+  "drop": "3 of 3"
+ },
+ "engine_flags": {
+  "STRATA_PROMPT_STAGE_MEMO": "1",
+  "STRATA_PROMPT_STAGE_MEMO_MIB": null,
+  "STRATA_CPU_BATCH_WORKER": null,
+  "STRATA_DRAFT_COMMIT_OVERLAP": null
+ },
+ "engine_rocblas": {
+  "path": "/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1",
+  "sha256": "2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab"
+ },
+ "diagnostic_replay": {
+  "plan_minimums": "not applied (one-leg diagnostic)"
+ },
+ "config": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r3a/window-config.json",
+  "sha256": "eb43c8fac9810df18fc92204b4defb183fde804a5abf06e004ca74e2b2bed435"
+ },
+ "health": {
+  "status": 200,
+  "body": {
+   "status": "ok",
+   "max_context": 262144,
+   "model": "swift-1.5-ud-iq3xxs-managed",
+   "images": true,
+   "api_key": false,
+   "image_generation": false,
+   "loaded": true,
+   "service": "strata"
+  },
+  "error": ""
+ },
+ "token_log": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r3a/tokens.txt"
+ },
+ "boot_log": {
+  "log_size_at_start": 13488,
+  "engine_start_offsets": [
+   352
+  ],
+  "current_boot": {
+   "offset": 352,
+   "bytes": 13136,
+   "sha256": "489b7b464075dd510e41935c20b3c66263d01d1b75a3673ef153f9ea61d1b8ea"
+  }
+ },
+ "hardware": {
+  "flag": "--health-precondition",
+  "sampling_policy": {
+   "dmesg": "read pre and every 30 s during the run; legal on any leg",
+   "gpu_sysfs": "pp_dpm/hwmon read pre and post only; legal only on determinism/gate legs",
+   "rocm_smi_amd_smi": "not run by this block"
+  },
+  "devices": [
+   {
+    "rocm_index": 0,
+    "pci_bdf": "0000:04:00.0",
+    "drm_node": "card2",
+    "location_id": "1024",
+    "location_id_matches_bdf": true,
+    "gpu_id": "54121"
+   },
+   {
+    "rocm_index": 1,
+    "pci_bdf": "0000:09:00.0",
+    "drm_node": "card3",
+    "location_id": "2304",
+    "location_id_matches_bdf": true,
+    "gpu_id": "18093"
+   }
+  ],
+  "env": {
+   "HIP_VISIBLE_DEVICES": null,
+   "CUDA_VISIBLE_DEVICES": "0,1"
+  },
+  "clock_state_pre": [
+   {
+    "rocm_index": 0,
+    "pci_bdf": "0000:04:00.0",
+    "drm_node": "card2",
+    "pp_dpm_sclk": {
+     "readable": true,
+     "not_enabled": false,
+     "active_mhz": 700.0,
+     "max_mhz": 1800.0
+    },
+    "pp_dpm_mclk": {
+     "readable": true,
+     "not_enabled": false,
+     "active_mhz": 350.0,
+     "max_mhz": 1200.0
+    },
+    "temp_c": 26.0,
+    "power_uw": 17000000,
+    "error": null
+   },
+   {
+    "rocm_index": 1,
+    "pci_bdf": "0000:09:00.0",
+    "drm_node": "card3",
+    "pp_dpm_sclk": {
+     "readable": true,
+     "not_enabled": false,
+     "active_mhz": 700.0,
+     "max_mhz": 1720.0
+    },
+    "pp_dpm_mclk": {
+     "readable": true,
+     "not_enabled": false,
+     "active_mhz": 350.0,
+     "max_mhz": 1000.0
+    },
+    "temp_c": 29.0,
+    "power_uw": 18000000,
+    "error": null
+   }
+  ],
+  "sampled_at_post": "2026-12-13T01:08:55+0100",
+  "clock_state_post": [
+   {
+    "rocm_index": 0,
+    "pci_bdf": "0000:04:00.0",
+    "drm_node": "card2",
+    "pp_dpm_sclk": {
+     "readable": true,
+     "not_enabled": false,
+     "active_mhz": 700.0,
+     "max_mhz": 1800.0
+    },
+    "pp_dpm_mclk": {
+     "readable": true,
+     "not_enabled": false,
+     "active_mhz": 350.0,
+     "max_mhz": 1200.0
+    },
+    "temp_c": 47.0,
+    "power_uw": 18000000,
+    "error": null
+   },
+   {
+    "rocm_index": 1,
+    "pci_bdf": "0000:09:00.0",
+    "drm_node": "card3",
+    "pp_dpm_sclk": {
+     "readable": true,
+     "not_enabled": false,
+     "active_mhz": 700.0,
+     "max_mhz": 1720.0
+    },
+    "pp_dpm_mclk": {
+     "readable": true,
+     "not_enabled": false,
+     "active_mhz": 350.0,
+     "max_mhz": 1000.0
+    },
+    "temp_c": 42.0,
+    "power_uw": 18000000,
+    "error": null
+   }
+  ],
+  "dmesg_pre": {
+   "ok": true,
+   "status": "evaluated",
+   "source": "journalctl -k",
+   "byte_range": [
+    0,
+    176366
+   ],
+   "bytes_scanned": 176366,
+   "window_seconds": 1800,
+   "lines_total": 1713,
+   "lines_considered": 0,
+   "informational": [],
+   "matches": []
+  },
+  "dmesg_during": [
+   {
+    "sampled_at": "2026-12-13T00:57:33+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     176366
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T00:58:03+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     176532
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T00:58:33+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T00:59:03+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T00:59:33+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:00:03+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:00:33+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:01:03+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:01:33+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:02:03+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:02:34+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:03:04+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:03:34+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:04:04+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:04:34+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:05:04+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:05:34+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:06:04+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:06:34+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:07:04+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:07:34+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:08:04+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   },
+   {
+    "sampled_at": "2026-12-13T01:08:34+0100",
+    "ok": true,
+    "status": "evaluated",
+    "source": "journalctl -k",
+    "error": null,
+    "matches": [],
+    "byte_range": [
+     0,
+     177406
+    ]
+   }
+  ],
+  "helper": {
+   "enabled": true,
+   "nvidia_smi": "0, 00000000:01:00.0, 8192 MiB, 7777 MiB, 36, [N/A]",
+   "ecc": [
+    "[N/A]"
+   ],
+   "xid_lines": [],
+   "error": null,
+   "note": "this adds the helper GPU's Xid/ECC/VRAM/temp; helper row/timeout/fallback lines are scanned from the per-leg engine logs in the finalize block",
+   "rows_timeouts_fallbacks": {
+    "rows": 1,
+    "timeouts": 1,
+    "fallbacks": 1,
+    "lines_total": 1,
+    "lines": [
+     {
+      "leg": "A1",
+      "line": "strata serve: prompt 154734 tokens = 0 reused + 154734 read in 585312 ms (264.4 tok/s), 3600 generated in 113518 ms (31.7 tok/s), drafts accepted 2583 of 3209, 6 checkpoints helper=reqs=43653 rows=353312 bytes=3617914880 timeouts=0 fallbacks=0"
+     }
+    ]
+   }
+  },
+  "verdict": {
+   "verdict": "PASS",
+   "tripped": [],
+   "tripped_assertions": [],
+   "assertions": [
+    {
+     "assertion": "device_map_complete",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "devices": 2,
+      "mapped": 2
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "two_gate_cards_mapped",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "mapped": 2,
+      "required": 2
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "dpm_enabled:0000:04:00.0:pp_dpm_sclk",
+     "ok": true,
+     "severity": "fail",
+     "evidence": {
+      "not_enabled": false,
+      "readable": true
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "dpm_readable:0000:04:00.0:pp_dpm_sclk",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "readable": false
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "dpm_enabled:0000:04:00.0:pp_dpm_mclk",
+     "ok": true,
+     "severity": "fail",
+     "evidence": {
+      "not_enabled": false,
+      "readable": true
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "dpm_readable:0000:04:00.0:pp_dpm_mclk",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "readable": false
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "temp_under_95:0000:04:00.0",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "temp_c": 26.0,
+      "max_c": 95.0
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "clock_stable:0000:04:00.0:pp_dpm_sclk",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "max_mhz_pre": 1800.0,
+      "max_mhz_post": 1800.0,
+      "drift": 0.0,
+      "max_drift": 0.05
+     },
+     "sampled_at": "2026-12-13T01:08:55+0100"
+    },
+    {
+     "assertion": "clock_stable:0000:04:00.0:pp_dpm_mclk",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "max_mhz_pre": 1200.0,
+      "max_mhz_post": 1200.0,
+      "drift": 0.0,
+      "max_drift": 0.05
+     },
+     "sampled_at": "2026-12-13T01:08:55+0100"
+    },
+    {
+     "assertion": "dpm_enabled:0000:09:00.0:pp_dpm_sclk",
+     "ok": true,
+     "severity": "fail",
+     "evidence": {
+      "not_enabled": false,
+      "readable": true
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "dpm_readable:0000:09:00.0:pp_dpm_sclk",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "readable": false
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "dpm_enabled:0000:09:00.0:pp_dpm_mclk",
+     "ok": true,
+     "severity": "fail",
+     "evidence": {
+      "not_enabled": false,
+      "readable": true
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "dpm_readable:0000:09:00.0:pp_dpm_mclk",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "readable": false
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "temp_under_95:0000:09:00.0",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "temp_c": 29.0,
+      "max_c": 95.0
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "clock_stable:0000:09:00.0:pp_dpm_sclk",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "max_mhz_pre": 1720.0,
+      "max_mhz_post": 1720.0,
+      "drift": 0.0,
+      "max_drift": 0.05
+     },
+     "sampled_at": "2026-12-13T01:08:55+0100"
+    },
+    {
+     "assertion": "clock_stable:0000:09:00.0:pp_dpm_mclk",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "max_mhz_pre": 1000.0,
+      "max_mhz_post": 1000.0,
+      "drift": 0.0,
+      "max_drift": 0.05
+     },
+     "sampled_at": "2026-12-13T01:08:55+0100"
+    },
+    {
+     "assertion": "dmesg_readable",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "unreadable": [],
+      "not_evaluated": []
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "no_amdgpu_fault",
+     "ok": true,
+     "severity": "fail",
+     "evidence": {
+      "count": 0,
+      "matches": []
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "nvidia_smi_readable",
+     "ok": true,
+     "severity": "suspect",
+     "evidence": {
+      "error": ""
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "nvidia_no_xid",
+     "ok": true,
+     "severity": "fail",
+     "evidence": {
+      "xid_lines": []
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    },
+    {
+     "assertion": "nvidia_no_ecc",
+     "ok": true,
+     "severity": "fail",
+     "evidence": {
+      "ecc": []
+     },
+     "sampled_at": "2026-12-13T00:57:03+0100"
+    }
+   ]
+  }
+ },
+ "temperature0_parity": [],
+ "same_build_control": {
+  "legs": [
+   "R2-1",
+   "R2-2"
+  ],
+  "runs": 2,
+  "control_divergence_chars": null,
+  "control_length_delta_tokens": null,
+  "present": false,
+  "divergence_unit": "chars"
+ },
+ "determinism": {
+  "health_verdict": "PASS",
+  "health_assertions_tripped": [],
+  "health_tripped_assertions": [],
+  "token_comparison": null,
+  "parity": {
+   "legs": [
+    "R2-1",
+    "R2-2"
+   ],
+   "result": "not_comparable",
+   "unit": null,
+   "first_differing_index": null,
+   "reason": "no same-build control: neither R2-1 nor R2-2 was selected or attempted",
+   "streams": {
+    "R2-1": null,
+    "R2-2": null
+   }
+  },
+  "parity_failed": false,
+  "temperature0_parity": [],
+  "same_build_control": {
+   "legs": [
+    "R2-1",
+    "R2-2"
+   ],
+   "runs": 2,
+   "control_divergence_chars": null,
+   "control_length_delta_tokens": null,
+   "present": false,
+   "divergence_unit": "chars"
+  }
+ },
+ "capacity": {
+  "failed": false,
+  "floor_gib": 15.0,
+  "note": "free space asserted at every park; allocation-failure lines asserted absent"
+ },
+ "aborted": false,
+ "not_attempted": [],
+ "w2_gate": {
+  "status": "absent",
+  "failed": false,
+  "aborted": false,
+  "selected": [],
+  "not_selected": [],
+  "legs": []
+ },
+ "trace": {
+  "lines_total": 0,
+  "gate": "not_adjudicated",
+  "binding_method": "no request id in the trace: request order + prompt token count, matching trace lines in each leg's engine-log byte range",
+  "attribution_failed": false,
+  "skipped_legs": [],
+  "evidence": [
+   {
+    "leg": "A1",
+    "kind": "fresh",
+    "opportunities": []
+   }
+  ],
+  "rotation": {
+   "serials": [],
+   "numeric": [],
+   "gaps": [],
+   "rotation_proven": false,
+   "reason": "no serial gap observed (rotation not proven)"
+  }
+ },
+ "external_traffic": {
+  "serves_operator_sessions": true,
+  "endpoint": "http://127.0.0.1:8009/v1",
+  "risk": "a leg can be interleaved with or displaced by a real request; if its own prompt cannot be matched to its own n it is invalid: displaced by external traffic"
+ },
+ "finished": "2026-12-13T01:08:55+0100",
+ "log_offset_end": 98992,
+ "capture_budget": {
+  "captures": 1,
+  "copies": 1,
+  "copied_bytes": 3480256360,
+  "retained_bytes": 3480256360,
+  "stopped": null
+ },
+ "records": [
+  {
+   "leg": "A1",
+   "conversation": "A",
+   "kind": "fresh",
+   "prompt_tokens": 154734,
+   "cached_tokens": 0,
+   "fresh_tokens": 154734,
+   "seconds": 703.18,
+   "http_status": 200,
+   "answer_sha256": "8e8e3281c8c1bf164650794d4c1642ca07c9a951ecf77d6ef1bbb80cc7339a97",
+   "classification": "unknown",
+   "classification_reason": "no ledger text names included, rotation, capacity or peer",
+   "completion_tokens": 3600,
+   "answer_chars": 12771,
+   "answer_text_sha256": "8e8e3281c8c1bf164650794d4c1642ca07c9a951ecf77d6ef1bbb80cc7339a97",
+   "token_ids_sha256": "7ed550b3312b0277cad16c8e4937e796054405507f4215a0430472537ffcdaf1",
+   "token_ids_count": 3600,
+   "evidence": {
+    "usable": true,
+    "reason": null
+   }
+  }
+ ],
+ "screening_a1": true,
+ "screening_a1_reason": "--screening-a1: one timed A1 leg under the harness --diagnostic-replay; development screening only, never parity or promotion evidence",
+ "boot_geometry": {
+  "source_config_exe": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage0-gate/rpcw-hip/strata",
+  "vram": {
+   "tool": "rocm-smi --showmeminfo vram --csv",
+   "at": "2026-12-13T00:55:52+0100",
+   "cards": {},
+   "note": "--no-gpu-smi: read skipped"
+  },
+  "prefill": {
+   "requested_tokens": 16384,
+   "used_tokens": 8192,
+   "source": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r3a/evidence/engine.log at offset 0"
+  },
+  "chunk_count": {
+   "value": 19,
+   "prompt_tokens": 154734,
+   "chunk_tokens": 8192,
+   "reason": ""
+  }
+ }
+}

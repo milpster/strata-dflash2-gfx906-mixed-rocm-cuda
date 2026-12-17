@@ -1,0 +1,451 @@
+PIN RECONCILIATION PROPOSAL FOR THE QUEUED PART 3 PHASES
+prepared 2026-12-16 by a read-only lane; nothing was edited, staged, committed or booted
+scope: the four findings of the pin audit, re-measured from disk and from git
+
+Every hash below was produced on this box on 2026-12-16 with the command printed next to it.
+Where my measurement disagrees with the audit, the disagreement is stated in plain words at
+the top of that section.
+
+Round A (the pin set):      /mnt/srcds/Strata/run/pp-opt-isolated-20261212-nopark
+Round B (the window):       /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3
+
+
+WHAT THIS CHANGES FOR PASS OR FAIL, AND WHAT WOULD NEED RE-MEASURING
+(a reviewer should read this section first)
+
+Nothing in this proposal invalidates a measured number, and nothing in it requires
+re-measuring a run that has already been measured. The four items differ sharply in what
+they actually do:
+
+- Finding 1, the ab9_driver pin drift, is the only item that changes a gate outcome. Today a
+  leg in Round A is refused at preflight, because run_arm.py checks every pin entry and
+  raises on a mismatch. After the recommended edit it passes. That is a refusal turning
+  into an admission, not a measurement changing.
+- Finding 2, the Part 3D runner hash drift, changes no gate outcome at all. No pin entry and
+  no gate in Round A or Round B reads that file's hash. It is a stale record, not a refusal.
+- Finding 3, the git-tracking hole, changes no runtime behaviour. It changes whether the pin
+  set can be restored at all if it is edited or lost.
+- Finding 4, the freeze key, is the reverse of the audit's framing. No runner reads that key,
+  so its absence refuses nothing; and the one checker that does mention it requires it to be
+  absent. Adding it would turn a passing verification into a failing one.
+
+So the honest summary is: one of the four is a real preflight refusal, one is a stale
+record, one is a recoverability gap, and one is a non-problem that the audit read backwards.
+No healthy run needs to be measured twice because of any of them.
+
+
+1 THE ab9_driver PIN DRIFT
+
+What the audit claims: PINS.json pins ab9_driver at sha256 b04341c1c8b5 with size 25332,
+while the file on disk hashes 12c453cb662e with size 25445, changed by commit ecaf816084,
+and run_arm.py therefore refuses a Part 3C leg at preflight.
+
+My re-measurement. The claim is correct in every particular.
+
+  command: sha256sum run/pp-opt-isolated-20261212-nopark/PINS.json \
+                      bench/ab-v0210/rpcprof/ab9_driver.py
+  PINS.json                   fb741bb35e96dbba0ea1fcc52779889a1c2b00604c760417496065b7cd19fe78
+                              size 13420 bytes
+  bench/.../ab9_driver.py     12c453cb662e6984ad59a4e997545729d67ee3fe1a86622b932e1a0c5ff2b7a4
+                              size 25445 bytes
+
+The pinned value inside PINS.json is b04341c1c8b50cd01e3af7035663f632b7d8c9aa87271337b1e5fe67943acdd8
+at size 25332, so pinned and disk disagree. The shortened form b04341c1c8b5 in the audit is
+the first twelve characters of that full value, and 12c453cb662e is the first twelve of
+12c453cb662e6984ad59a4e997545729d67ee3fe1a86622b932e1a0c5ff2b7a4.
+
+The pinned object is still retrievable from git exactly, which matters for option B below:
+
+  command: git show ce2ce7af6d:bench/ab-v0210/rpcprof/ab9_driver.py | sha256sum
+  result:  b04341c1c8b50cd01e3af7035663f632b7d8c9aa87271337b1e5fe67943acdd8, 25332 bytes
+
+ce2ce7af6db57b204b052e973653fbf2d96237ff is the previous commit that touched this file,
+dated 2026-12-08. The changing commit is ecaf816084f3e2136d6ab0007ceaf7f11bc8c2d7,
+dated 2026-12-16, titled "window3: record whether the shared sampler reset peak RSS".
+
+The gate that refuses is real. In run/pp-opt-isolated-20261212-nopark/run_arm.py, the
+function _check_pins_files at lines 1078 to 1111 first checks a fixed list of required
+names, then loops over every entry that carries both a path and a sha256 and raises
+read_solo_trace.GateError with the text "path sha256 ... != pinned ..." on any mismatch.
+Its own docstring says "so a stale pin anywhere refuses". So one stale entry refuses every
+leg in the round, which is what the audit says.
+
+I also swept the whole pin set to see whether ab9_driver is the only stale entry. It is.
+Of 38 distinct (path, sha256) pairs in PINS.json, 37 match disk byte for byte and none is
+missing; ab9_driver is the single mismatch. That sweep covers the engine pins, the helper
+pins, the server copies, the adapter, the launcher, the custom rocBLAS and every arm config
+already pinned.
+
+What the change actually is. The diff of ecaf816084 for this file is five lines:
+
+  adds    self.rss_reset_ok = None            (one line, in MemSampler.__init__)
+  changes except OSError: pass                 to set self.rss_reset_ok = False
+  adds    else: self.rss_reset_ok = True
+
+Nothing else in the file moved. The write of "5" to /proc/<pid>/clear_refs was already
+there before the commit and still happens on the same path, in the same place, before the
+same polling loop. The commit does not add, remove or reorder a sampling step, and does not
+touch the computation of max_rss_mib, min_avail_mib, max_swap_used_mib or max_vram_mib.
+
+Is that measurement-affecting or reporting-only, and on what basis. It is reporting-only for
+the legs this round runs, and I base that on three checks rather than on the commit message.
+First, the diff itself: the only new state is a tri-state bookkeeping attribute, and the peak
+value is computed by code that the diff does not reach. Second, consumers: searching the
+round harness for the attribute finds nothing, because phase0_window.py and
+run_phase0_window.py in Round A contain zero references to rss_reset_ok. The only consumer
+in the tree is a different runner, run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py
+at lines 824 to 840, which copies the flag into its record as mem_peak_rss_reset_ok. Third,
+that consumer only copies the flag into a record; it does not alter any sampled value.
+The one thing the newer file does change is the shape of a record produced by that boundary
+ladder, by one field. A sampling failure that was previously silent now shows up as False
+instead of leaving a peak RSS that looks normal but was never reset.
+
+The two honest options.
+
+Option A, advance the pin to the shipped file. Later comparability kept: any leg run after
+this edit is comparable to any other leg run after it, and to any lane that has been using
+the shipped ab9_driver since 2026-12-16, which includes the boundary ladder work. Later
+comparability lost: byte identity with the pre-2026-12-16 sampler source. That loss is real
+but narrow, because it does not touch a sampled number. It matters only if someone later
+wants to argue that a recorded peak predates the clear_refs bookkeeping. Measured values are
+unaffected; the recorded fields differ by one boolean on one consumer path.
+
+Option B, restore the pinned object from git and keep the pin. Later comparability kept: the
+pin value b04341c1c8b5 stays valid and the whole round stays internally consistent with its
+own 2026-12-12 pinning. Later comparability lost: any comparison to a lane running the
+shipped file, and the clear_refs bookkeeping that the newer file adds, so a silently failed
+reset stays silent again. Restoring also means writing a tracked benchmark tool backwards
+from HEAD, which every other lane reading it at HEAD would not share.
+
+RECOMMENDATION (this is a recommendation, not a measurement): advance the pin to the shipped
+file, 12c453cb662e. One sentence of reasoning: the change cannot move a sampled value, it
+only records whether an already-attempted reset worked, so keeping the pin at the older
+object would protect a byte identity that carries no measurement meaning while forcing a
+tracked tool backwards against every other lane.
+
+The exact edit, diff-shaped so it can be applied mechanically:
+
+  --- a/run/pp-opt-isolated-20261212-nopark/PINS.json
+  +++ b/run/pp-opt-isolated-20261212-nopark/PINS.json
+  @@ -69,6 +69,6 @@
+    "ab9_driver": {
+     "path": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py",
+  -  "sha256": "b04341c1c8b50cd01e3af7035663f632b7d8c9aa87271337b1e5fe67943acdd8",
+  -  "size": 25332,
+  +  "sha256": "12c453cb662e6984ad59a4e997545729d67ee3fe1a86622b932e1a0c5ff2b7a4",
+  +  "size": 25445,
+     "note": "per-leg memory sampler source (MemSampler via importlib)"
+    },
+
+Resulting file, computed without writing it: PINS.json becomes
+07a2f7a212b46d5ab7d440c9e1f1926545088f69ef3e67207891694e0e67a113 at size 13420 bytes.
+The size does not change because the replacement hash has the same length and 25332 and
+25445 are both five digits. Exactly two lines differ, and the result parses as JSON with
+ab9_driver.sha256 equal to the disk value.
+
+For option B, the implementing command would instead be
+  git show ce2ce7af6d:bench/ab-v0210/rpcprof/ab9_driver.py > bench/ab-v0210/rpcprof/ab9_driver.py
+after which the file hashes b04341c1c8b5 again and the pin needs no edit at all.
+
+
+2 THE PART 3D RUNNER HASH DRIFT
+
+What the audit claims: run_part3d_tuned_table_window.py hashes b48aaf6d now while its prep
+note and the brain file record 0945eb14, and commits 6778bc0a89 and a5a6b0417c rewrote it.
+
+I agree with the hashes and disagree with the consequence, and I state that here plainly.
+The hash drift is real. It refuses nothing, because no gate in either round reads this
+file's hash. The audit treats it as one of the refusals; it is not one.
+
+My re-measurement.
+
+  command: sha256sum run/pp-opt-warm-temp0-20261214/window3/run_part3d_tuned_table_window.py
+  result:  b48aaf6d49e24e821b025b43efa100bd7a7476c0ffb4d69f51cd9410448aef0c
+           size 74466 bytes
+
+  command: cat run/pp-opt-warm-temp0-20261214/window3/part3d_runner_prep_note.txt
+  the note's single line reads
+  "run_part3d_tuned_table_window.py new sha256 0945eb147bccb78208eeb92d6b664c78d893572f706896b1d88ca0cac6291152"
+
+So 0945eb147bccb78208eeb92d6b664c78d893572f706896b1d88ca0cac6291152 is the recorded value
+and b48aaf6d49e24e821b025b43efa100bd7a7476c0ffb4d69f51cd9410448aef0c is on disk. The brain
+file carries both, at line 624 as 0945eb14 and at lines 883, 908 and later as b48aaf6d, so
+the brain file is already partly updated and the prep note is the stale record.
+
+Where the audit's attribution needs correcting. I walked the full history of the path and
+hashed every committed blob:
+
+  command: git log --all --full-history --format=%H -- run/.../run_part3d_tuned_table_window.py
+  then, for each commit, git show <commit>:<path> | sha256sum
+
+  6778bc0a89eb55ffad24b5025a6c7aff10f3a452  blob b3d9e16be9f85527c0ddbeba8079f7162327308c05775ef54133bc95f4e5c236, 74357 bytes
+  a5a6b0417cb11ab9fa79d0f93684d4593a138375  blob b48aaf6d49e24e821b025b43efa100bd7a7476c0ffb4d69f51cd9410448aef0c, 74466 bytes
+
+Neither committed blob is 0945eb14. The 0945eb14 file survives only as a committed
+snapshot at run/pp-opt-warm-temp0-20261214/window3/retry_spec_pre_snapshots/run_part3d_tuned_table_window.py,
+blob d2512de10a8a108836f2ea51eb33c252bb2f4930, which hashes
+0945eb147bccb78208eeb92d6b664c78d893572f706896b1d88ca0cac6291152 at 63082 bytes.
+So the sequence was: a 63082-byte pre-retry-spec file recorded as 0945eb14, then
+6778bc0a89 introducing the retry-spec runner as a 74357-byte file, then a5a6b0417c adding
+three lines for a burn guard. Both later commits did rewrite the file as the audit says,
+but the recorded 0945eb14 was never the immediately preceding tracked version, so
+"restore the recorded hash" would mean restoring a 63082-byte file that predates the
+retry-spec specification the run sheet depends on.
+
+Why nothing is refused. run_part3d_tuned_table_window.py carries no self-hash constant:
+searching it for a runner-sha or self-sha guard returns nothing. Round A's PINS.json has no
+entry for it either; the only place its hash appears anywhere in the tree is the prep note
+and the brain file. run_arm.py's _check_pins_files covers required_pin_files, a fixed list
+of nine names (launcher, server, run_arm, run_phase0_window, phase0_window,
+read_solo_trace, solo_trace_selector, selftest_safety, sess_token_compare) plus whatever
+entries PINS.json already holds, and this file is in neither. The Part 3D runner therefore
+runs whatever bytes are on disk, and the drift is a documentation defect rather than a gate
+defect.
+
+The two honest options.
+
+Option A, advance the record to the shipped file. Later comparability kept: the note and the
+brain file stop disagreeing with the file that actually runs, and every step-2 record made
+from here describes the runner that produced it. Lost: the ability to claim the Part 3D
+window ran the retry-spec-less 0945eb14 runner, which nothing claims today anyway. The
+change in the file is the retry-once-before-fail specification plus a three-line burn guard;
+both are control-flow around retries, neither touches how a leg is timed or what is hashed
+for the temp-0 comparison. So it is measurement-affecting only in the sense that the retry
+policy decides whether a failed attempt is re-run at all, which changes how many attempts
+exist, not how a successful attempt is measured.
+
+Option B, restore 0945eb14 from the snapshot blob and keep the record. Later comparability
+kept: the note becomes true again for the bytes on disk. Lost: the retry-spec behaviour, the
+burn guard, and consistency with the step-2 sequence records that the later commits were
+written for, because the run sheet and the step-2 briefs assume the retry specification.
+This option would delete work that other parts of the window depend on.
+
+RECOMMENDATION (a recommendation, not a measurement): advance the record to b48aaf6d.
+One sentence of reasoning: the recorded hash names a pre-retry-spec file that the run sheet
+no longer describes, so restoring it would remove behaviour the step-2 window depends on in
+exchange for nothing but an honest-looking note.
+
+The exact edit, diff-shaped:
+
+  --- a/run/pp-opt-warm-temp0-20261214/window3/part3d_runner_prep_note.txt
+  +++ b/run/pp-opt-warm-temp0-20261214/window3/part3d_runner_prep_note.txt
+  @@ -1 +1 @@
+  -run_part3d_tuned_table_window.py new sha256 0945eb147bccb78208eeb92d6b664c78d893572f706896b1d88ca0cac6291152
+  +run_part3d_tuned_table_window.py new sha256 b48aaf6d49e24e821b025b43efa100bd7a7476c0ffb4d69f51cd9410448aef0c
+
+The same substitution belongs in brainfile.txt line 624. I did not make either edit.
+
+
+3 THE GIT-TRACKING HOLE
+
+What the audit claims: run_arm.py, PINS.json, run_phase0_window.py, phase0_window.py and
+selftest_safety.py in the round directory are untracked, so the pin set has no history.
+
+My re-measurement confirms it and shows it is slightly wider than stated.
+
+  command: git ls-files run/pp-opt-isolated-20261212-nopark/
+  result:  no output at all, so nothing under the round root is tracked
+  command: git status --porcelain run/pp-opt-isolated-20261212-nopark/
+  result:  ?? run/pp-opt-isolated-20261212-nopark/
+  command: git check-ignore -v ... run_arm.py PINS.json
+  result:  no output, so no ignore rule is hiding them; the whole directory is simply new
+
+The wider part: the six Part 3C matched-mode configs that finding 4 concerns are untracked
+too, and they are also not pinned. git ls-files on
+arms/part3c-matched-candidate/ returns nothing and the directory shows as an untracked
+entry, while PINS.json contains no part3c_matched entry at all. So a config edit there is
+invisible to git and to the pin gate at the same time.
+
+Hashes and sizes of the five pin-side files as they stand on disk now:
+
+  run_arm.py            2566de01c6749d20c318d10c306438b1377c934f1465a5cfc879cc7cc00a7df3   100484 bytes
+  PINS.json             fb741bb35e96dbba0ea1fcc52779889a1c2b00604c760417496065b7cd19fe78    13420 bytes
+  run_phase0_window.py  74118f84c042dfb34a47d87b931a8c62c63d55488876650c309e6b074cf628b4   139613 bytes
+  phase0_window.py      ebe421dbbc2fbc8945369fa87e1c3f153069e63b83c6cb6e273062105b7dd578   170110 bytes
+  selftest_safety.py    fe9edaf5226439887833e39625065cdbde92ee59bddf3786512b78342e9ca4ce    62357 bytes
+
+All five already match their PINS.json entries, so the pin set is internally sound today;
+it is only unprotected.
+
+The exact commands that would bring them under version control on a new branch:
+
+  cd /mnt/srcds/Strata
+  git switch -c track-pp-opt-isolated-round-pin-side-files
+  git add run/pp-opt-isolated-20261212-nopark/run_arm.py \
+          run/pp-opt-isolated-20261212-nopark/PINS.json \
+          run/pp-opt-isolated-20261212-nopark/run_phase0_window.py \
+          run/pp-opt-isolated-20261212-nopark/phase0_window.py \
+          run/pp-opt-isolated-20261212-nopark/selftest_safety.py
+  git commit -m "[Benchmark] track the PP optimization round pin-side files and pin set"
+
+If finding 4's configs are to be tracked as well, add one more line before the commit:
+  git add run/pp-opt-isolated-20261212-nopark/arms/part3c-matched-candidate/
+
+Do not add pins/ from the same directory. It is 496 MiB of staged engine and helper
+binaries and does not belong in the repository; the pin set records their hashes instead.
+
+Does committing change any hash. No. I checked the three ways git could rewrite these bytes
+and all three are inert here: core.autocrlf is unset, core.eol is unset, and .gitattributes
+contains no global star rule and no rule matching .py or .json, so there is no text=auto
+normalisation to apply. git check-attr -a on these paths returns no attributes at all. Git
+therefore stores the bytes as they are, and the five sha256 values above are unchanged by
+the add and the commit.
+
+One ordering note, because it matters: the PINS.json hashed above is the pre-edit version
+fb741bb35e96. If finding 1's edit is applied, commit the edited file instead, which would
+be 07a2f7a212b46d5ab7d440c9e1f1926545088f69ef3e67207891694e0e67a113. Editing after
+committing leaves the first commit holding a stale pin, which is the very thing this
+finding is about.
+
+RECOMMENDATION (a recommendation, not a measurement): commit the five pin-side files on a
+new branch, after applying finding 1's edit so the committed PINS.json is the live one.
+One sentence of reasoning: the pin set is the only record of what a comparable measurement
+was, so a pin set that git cannot restore is a comparability risk that costs five small
+text files to remove.
+
+
+4 THE MISSING FREEZE KEY
+
+I disagree with the audit here, and I say so at the top of this section: the key is absent
+from the six Part 3C matched-mode configs, as claimed, but its absence refuses nothing, and
+the only checker that names this key for those configs requires it to be absent. Adding it
+as the audit proposes would turn a passing verification into a failing one. There is no
+missing-config-key refusal to fix.
+
+What the audit claims: placement_freeze_window3 appears in five arms of the round but in
+none of the six part3c_matched_mode configs that the Part 3C run sheet actually runs.
+
+My re-measurement. The distribution is exactly as claimed.
+
+  command: grep -c placement_freeze_window3 on the six configs
+  result: 0 for each of part3c_matched_mode0.json, mode1, mode2, and the same three _8192 variants
+  command: grep -rl placement_freeze_window3 in the round
+  result: fill_placement_freeze.py plus arms/part3d_down_dense_tuned.json,
+          arms/part3c_simt1.json, arms/part3c_simt2.json, arms/part3e_swizzle.json,
+          arms/part3e_swizzle_reduce12.json, and verify_part3c_matched_candidate.py
+
+The five arms that carry it hold this value, copied verbatim from part3c_simt1.json line 226:
+
+  "placement_freeze_window3": "freeze_via_warm_repeat_determinism_flag; engine-internal; argv freeze flags intentionally absent"
+
+Its companion keys in the same arms are placement_freeze_file, pointing at the arm's own
+path, placement_freeze_key, whose value is the string placement_freeze_window3, and
+placement_freeze_state, a prose note. The string above is the value to add; nothing in this
+proposal invents a new one.
+
+Why its absence refuses nothing. Three independent checks. First, no runner reads the key:
+grepping run_arm.py, run_phase0_window.py and phase0_window.py in the round for
+placement_freeze returns no match at all. Second, the only producer is
+fill_placement_freeze.py, a one-off filling script whose assertions run against the five
+arms it lists, not against the matched configs, and which nothing on the run path invokes.
+Third, and decisively, the checker that does mention these configs requires the key to be
+missing: verify_part3c_matched_candidate.py line 78 asserts
+"no placement_freeze_window3 key (inert; not populated)" and labels it, in its own words,
+inert.
+
+Does adding the key change behaviour. No, and the reason is visible in each config's args
+list. Every one of the six carries --warm-repeat-determinism exactly once, at the end of
+args, verified by counting occurrences in each file: one in all six. The engine freeze is
+therefore already enforced through that flag on argv, independently of any JSON key. The
+key is documentation of an intent, and it is documentation the verifier currently forbids.
+
+For completeness, the resulting hashes if the key were added anyway, computed by appending
+the key before the closing brace with the same one-space indent the other arms use, without
+writing any file. Each result parses as JSON, changes no other key, and differs from the
+current file only by the added key:
+
+  part3c_matched_mode0.json       2b6ed67001b14ee4ca6da3fa0e8c34cf811ffb9302c70b014bbf8e9b4b604b35  9331
+                             ->   a575a63d3aa2c479f5a37f0c60f42e8a1bd75428a147969ad4a4f7179d5ec808  9459
+  part3c_matched_mode1.json       be2bf22be67bc8494e812041cd6afca3bb737d3ab2552bb465ba026f57282ecc  9314
+                             ->   83c89e2b7263a63339fd82d69bed863edd6a7d06309597d622f6abafd04e02e6  9442
+  part3c_matched_mode2.json       4cae74344860ef087337e22b06df536df2b0775897fcd04f79ebd830e0e21235  9314
+                             ->   934c9b288841fc8fe331fb8513448c266cd60618977d9e56bc73abda7a267071  9442
+  part3c_matched_mode0_8192.json  582c9651f870bb615c91f289c8d608b81977aa65bb6aae1457b07dfc4aaaeed9  9694
+                             ->   806d2b8a28257365ebcbf4d97a7d2ac585e76a658d2e60717768ebb0448617b7  9822
+  part3c_matched_mode1_8192.json  3d1e66e8b9f7ad677c90f2c414326181f0e1d4dba0c303c8bf0ba37d40fb303c  9687
+                             ->   e410bbc1545bd4d685fa24246a107c22853779b7944dd9253c78bc817c4feb02  9815
+  part3c_matched_mode2_8192.json  66aa81ab6cb68d8e0e81c6c2ae99ad167c2d1e5bebe338f418cf32b5e5950a78  9687
+                             ->   ccb1489d13ce0036ec3b968bde33d07acd40ade09c9c1370c41cc38fe9542296  9815
+
+The two honest options.
+
+Option A, add the key to the six configs as the audit proposes. Kept: the six configs then
+record the freeze intent the same way the five sibling arms do, so a reader comparing arm
+sets sees one convention. Lost: verify_part3c_matched_candidate.py line 78 fails, so the
+verified-identical check on the Part 3C candidates stops passing until that assertion is
+changed in the same edit. The key changes no engine behaviour either way, because the freeze
+comes from --warm-repeat-determinism on argv.
+
+Option B, leave the six configs unchanged. Kept: the candidate verification keeps passing,
+and the run sheet's eight legs run against configs whose hashes were the ones verified.
+Lost: a cosmetic inconsistency between the five older arms and the six matched configs,
+which the verifier documents deliberately as inert.
+
+RECOMMENDATION (a recommendation, not a measurement): leave the six configs unchanged, and
+if the recording convention is wanted later, add the key in the same edit that changes
+verify_part3c_matched_candidate.py line 78 from requiring absence to requiring the value.
+One sentence of reasoning: adding a key that no runner reads, in order to fix a refusal that
+does not exist, would break the only check that currently passes on those six files.
+
+The exact edit for option B is no edit. For the record, the diff option A would need is:
+
+  --- a/run/pp-opt-isolated-20261212-nopark/arms/part3c-matched-candidate/part3c_matched_mode0.json
+  +++ b/run/pp-opt-isolated-20261212-nopark/arms/part3c-matched-candidate/part3c_matched_mode0.json
+  @@ -232,4 +232,5 @@
+    "warm_repeat_flag": "--warm-repeat-determinism appended once at the end of args",
+    "strict_8192_note": "16384 default variant matches base exactly in prefill and loop chunk"
+  - }
+  + },
+  + "placement_freeze_window3": "freeze_via_warm_repeat_determinism_flag; engine-internal; argv freeze flags intentionally absent"
+  }
+
+and the same one-line addition to the other five, plus this companion change which is the
+part the audit does not mention:
+
+  --- a/run/pp-opt-isolated-20261212-nopark/arms/part3c-matched-candidate/verify_part3c_matched_candidate.py
+  +++ b/run/pp-opt-isolated-20261212-nopark/arms/part3c-matched-candidate/verify_part3c_matched_candidate.py
+  @@ -78 +78 @@
+  -    check("placement_freeze_window3" not in arm, f"mode{m}: no placement_freeze_window3 key (inert; not populated)")
+  +    check(arm.get("placement_freeze_window3") == "freeze_via_warm_repeat_determinism_flag; engine-internal; argv freeze flags intentionally absent", f"mode{m}: placement freeze recorded")
+
+
+5 THE FIVE IDENTITIES THE AUDIT SAYS ARE SOUND
+
+I re-measured these because a proposal that edits pins around them should not take them on
+trust. All five match their records.
+
+  command: sha256sum -c inside each candidate pin directory, and sha256sum on the sheet and comparator
+
+  Part 3C run sheet, arms/part3c-matched-candidate/TIMING_RUN_SHEET.txt
+    bc245f4a8b02c94529ea9d52a6cd31d4240f714248939d4355ffa8a639ba1cf9, 9954 bytes
+  shared engine pin, candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+    638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+  its helper, rpcw-cuda/strata-expert-helper
+    bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+  comparator, arms/part3c-matched-candidate/compare_same_engine_switch.py
+    d1fcc50fc6190b29099d6bc9fa346f4a4778c07befbb2e9d5396103cb15db11c, 20442 bytes
+  Part 3D engine, candidate-pin-part3d-23c03e0ea4/rpcw-hip/strata
+    ac44ee86435001f72658d5876a2aabde11112737b62bfe9fec2154baa1308891
+  with the same helper bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+
+The two SHA256SUMS files inside those pin directories agree with the binaries byte for byte.
+The commit identifiers 23c03e0ea4438dafd55afd086793106bd45b5136 and the shield engine
+638131f9 are the recorded provenance, and both pins carry them. Nothing in section 1 to 4
+touches any of these five.
+
+
+WHAT THIS PROPOSAL DOES NOT DECIDE
+
+- It does not change any pin. Section 1 offers two ways out and recommends one; the decision
+  to advance a pin is the reviewer's, because a pin is the thing that makes a measurement
+  comparable to an earlier one and advancing one silently is exactly what must not happen.
+- It does not make the commit in section 3. No branch was created, nothing was staged, and
+  the ordering question in section 3 is left visible for the person who applies it.
+- It does not decide whether the Part 3C eight-leg schedule is still the right one. That
+  question is open for reasons outside this proposal: Part 3E is unbuilt, Part 3F has a
+  failing parity case, and the run sheet itself records an unresolved choice in its section
+  7 D2 between the shared-bracket eight-leg form and a strict twelve-leg form that gives
+  every B leg its own A_pre and A_post pair. The sheet puts that choice on the parent, and
+  this proposal does not move it.
+- It does not decide whether the six matched-mode configs should be pinned in PINS.json as
+  well as tracked in git. Section 3 notes they are currently both untracked and unpinned.

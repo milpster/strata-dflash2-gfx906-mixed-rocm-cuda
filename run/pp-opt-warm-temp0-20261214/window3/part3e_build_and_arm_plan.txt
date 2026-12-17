@@ -1,0 +1,262 @@
+PART 3E BUILD AND ARM PLAN
+
+written 2026-12-16 by the fixer lane in prepare-only mode. Nothing was built, booted, run or
+measured on hardware for this document. Every number below is tagged [measured] (I read or
+hashed it myself), [borrowed] (taken from an existing document, which is named) or [inferred]
+(my reading of source, not a measurement).
+round: /mnt/srcds/Strata/run/pp-opt-isolated-20261212-nopark
+stage: Part 3E, decode attention path
+
+
+1 WHAT THE PHASE IS FOR
+
+Part 3E exists to attribute a decode-attention speed effect to one change at a time. Its three arms
+are single-change arms on one engine: each turns on exactly one attention-path change and leaves
+everything else at the Part 3B reference, so that a measured difference belongs to that one change
+instead of being guessed at from a bundle. The first arm turns on the gfx906 decode-attention query
+swizzle, the second adds the fused two-part (reduce12) reduction on top, and the third turns on
+lane-cell scoring, which is a different way of computing the same attention scores: instead of each
+of 64 lanes in a warp holding 8 of a cell's 256 head-dimension values and combining them with 12
+shuffle reductions, one thread owns one score cell outright (CHUNK = 64 cells per block) and walks
+its 3 heads itself, reproducing the old butterfly in registers so the scores are meant to come out
+identical. That is what the feature changes and the source says so at
+src/kernels/cuda/qsa_decode_attn.cu:175-178 [measured, read at commit c0a5b11fda], and the switch
+itself is read at src/kernels/cuda/qsa_decode_attn.cu:919 [measured]:
+    static const bool on = [] { const char* v = std::getenv("STRATA_ATTN_LANECELL"); return v && v[0] == '1'; }();
+and consumed to pick the lane-cell kernel at cite:967 with the launch at :982-987 [measured].
+
+
+2 MEASURED STATE OF THE THREE ARMS
+
+Arm 1, swizzle. File arms/part3e_swizzle.json exists, 8237 bytes, sha256 d44f21bc, i.e.
+d44f21bccf21645676828a78c647e16a23ac0c7d3cd9ca7f73292d8acffc61f4 [measured, stat and sha256sum].
+Its own config sets STRATA_ATTN_LANECELL=0, STRATA_GFX906_ATTN_QUERY_SWIZZLE=1 and
+STRATA_GFX906_ATTN_QUERY_SWIZZLE_TRACE=1 [measured, env block of the file].
+It names engine sha256 d995df88 with path
+/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata, size 50649640, source commit
+c0a5b11fda [measured, engine block of the file]. That binary exists at 50649640 bytes and hashes to
+d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2 [measured, stat and sha256sum].
+
+Arm 2, swizzle plus reduce12. File arms/part3e_swizzle_reduce12.json exists, 8558 bytes, sha256
+14ca5e11, i.e. 14ca5e1149dd36b9bb0a508a9ef4af39d04cab2c94d7426a499b86a3034aa8ca [measured]. It sets
+everything arm 1 sets and adds STRATA_GFX906_ATTN_REDUCE12=1 and STRATA_GFX906_ATTN_REDUCE12_TRACE=1
+[measured, env block]. It names the same engine d995df88 and that binary exists [measured].
+
+Arm 3, lanecell. Absent. There is no arms/part3e_lanecell.json and no lanecell-named file anywhere
+in arms/ [measured, non-recursive listing filtered for 3e and lanecell returned only the two arms
+above]. No 3E run sheet exists: the only TIMING_RUN_SHEET.txt within three levels of the round root
+is the Part 3C one [measured, find -maxdepth 3 name *RUN_SHEET*, never descending into the live
+window directory]. No 3E pin directory exists: pins/ holds loop-two-pass, stage0-gate,
+stage1-bracket, stage2-widening and stage3-bracket only [measured, listing]. No 3E runs directory
+exists: runs/ has no entry matching 3e [measured, listing]. PINS.json does register the two arm
+files by name with their matching sha256s [measured, PINS.json:212-221], but registers no engine or
+helper pin for 3E [measured]. The two part3e directories hold only logs/ [measured].
+
+The plain fact about arm 1. Arm 1 sets STRATA_ATTN_LANECELL to 0. On a binary where that switch is
+off unless set (see section 4), setting it to 0 is indistinguishable from leaving it unset, so arm 1
+is a control arm on the lane-cell question, not the lane-cell arm the phase names. Arm 2 also
+carries LANECELL=0 [measured, env block], so neither existing arm exercises the third case. The
+phase's third case therefore has no artifact at all.
+
+
+3 THE MISSING ARM, SPECIFIED
+
+It should be the Part 3B reference with one switch moved. The reference arm is
+arms/stack_s123_r2_bracket.json [measured, named in bracket.reference_arm of both existing arms],
+and that file carries none of the three feature keys [measured, grep for LANECELL, QUERY_SWIZZLE
+and REDUCE12 in it returned nothing]. On gfx906 all three features are off unless set, so the
+single change is one key.
+
+Keys the new arm needs, each taken from the source that reads it:
+- STRATA_ATTN_LANECELL = 1. Read at src/kernels/cuda/qsa_decode_attn.cu:919 [measured], which
+  requires the value to start with the character 1. Used at :967 and :1154 [measured].
+- STRATA_GFX906_ATTN_QUERY_SWIZZLE: leave unset, or set it explicitly to 0. It must not be 1.
+  The swizzle path is gated on !lane_cell at src/kernels/cuda/qsa_decode_attn.cu:972 [measured],
+  so with lane-cell on the swizzle is unreachable and setting it to 1 would produce an arm that
+  silently runs lane-cell only. Leaving it unset is the cleaner single change.
+- STRATA_GFX906_ATTN_QUERY_SWIZZLE_TRACE: leave unset. With the swizzle off it would only print
+  active=0, which adds log lines without adding a check.
+- STRATA_GFX906_ATTN_REDUCE12 and STRATA_GFX906_ATTN_REDUCE12_TRACE: must not appear. Both are
+  read only inside the use_query_swizzle branch at :997-1007 [measured], so with the swizzle off
+  they are dead keys in this arm.
+- The reproducibility pair --prompt-cache 0 followed by --conversation-cache-mib 0 in args, which
+  both existing arms carry in one marked place [measured, args and reproducibility block of both
+  arms]. Borrow it unchanged so all three arms share it.
+- Everything else byte-identical to stack_s123_r2_bracket.json.
+
+A key to state rather than to invent: there is no lane-cell trace or mode key. The binary contains
+the single literal STRATA_ATTN_LANECELL and no variant; STRATA_ATTN_LANECELL_TRACE,
+STRATA_ATTN_LANECELL_ROWS and STRATA_ATTN_LANECELL_MODE each occur zero times in it [measured,
+strings on the d995df88 binary]. So this arm cannot be given a trace line the way arms 1 and 2
+carry one; that gap is a property of the source, not of the plan.
+
+The arm should also mirror the two existing arms' bookkeeping: bracket.role B, bracket.reference_arm
+stack_s123_r2_bracket.json, trial_note naming the single change, and an engine block naming
+d995df88 with its size and source commit. Do not copy the existing arms' derived_note text, which
+describes their own switches.
+
+
+4 WHICH ENGINE THE THREE ARMS SHOULD RUN ON, AND WHY
+
+Answer to the decisive question: the third feature already exists in the Part 3B commit, so the
+phase needs no build.
+
+Evidence, in order of strength:
+- git grep against the commit object c0a5b11fda finds STRATA_ATTN_LANECELL in four files, including
+  src/kernels/cuda/qsa_decode_attn.cu at lines 175, 917, 919, 966 and 1154 [measured, git grep at
+  the commit, not in a working tree].
+- The commit that introduced the feature is 326fdab6ed dated 2026-10-03 [measured, git log -S on
+  that file], while c0a5b11fda is dated 2026-12-13 [measured, git log -1]. The feature is therefore
+  two months older than the build.
+- The built binary at d995df88 contains the literal string and 28 attn_chunk_kernel symbols, and it
+  is not stripped [measured, strings and nm -C]. The lane-cell launches are compiled in from the
+  macro at :982-987 [measured].
+
+So all three arms are pure feature flags on one binary, and reusing the Part 3B engine d995df88 is
+correct. There is no reason to build anything for 3E, and no later commit is required.
+
+Two cautions that follow from the artifacts:
+- The 3B worktree at /mnt/srcds/Strata-wt-stack-s123-r2 is at exactly c0a5b11fda with a clean
+  working tree [measured, git log -1 and an empty git status --porcelain], so the binary and the
+  source it claims agree.
+- Do not reuse the Part 3C engine or its arm configs. The 3C sheet runs engine sha 638131f9
+  [borrowed, Part 3C TIMING_RUN_SHEET.txt section 1], and the six 3C arm configs all name that sha
+  [measured, engine block of each of the six]. d995df88 and 638131f9 are different builds of
+  different source commits. A 3E bracket must stay internally same-engine on d995df88, and its A
+  legs are stack_s123_r2_bracket.json, not the 3C mode0 arm.
+- All three feature literals are present in both binaries [measured, strings: one exact match each
+  in d995df88 and in 638131f9], so running 3E on 638131f9 would also be possible technically. That
+  is not the recommendation: the existing 3E arms and their A reference are pinned to d995df88, and
+  re-pinning would discard that agreement for no gain.
+- Stronger than a string match, the compiled instantiations are there. The template is
+  attn_chunk_kernel<KV_MODE, LANE_CELL, QUERY_SWIZZLE, REDUCE12, IDENT>
+  [measured, src/kernels/cuda/qsa_decode_attn.cu:291], and d995df88 defines
+  <1, true, false, false, false>, <1, false, true, false, false> and
+  <1, false, true, true, false> [measured, nm -C --defined-only on that binary]. In that order those
+  are lane-cell on INT8, the swizzle on INT8, and swizzle plus reduce12 on INT8. INT8 is the pool
+  these arms run, so all three arms are one binary with one switch each, for the exact path in use.
+  No build is needed and no later commit is required.
+
+
+5 RUN SHEET SHAPE
+
+This shape is borrowed, not measured for 3E. Source: Part 3C TIMING_RUN_SHEET.txt, sha256
+bc245f4a [borrowed, and the sha is my own measurement of that file], sections 3 and 7 difference
+D2.
+
+The 3C design: 8 legs, one chunk pair per pass, 16384 chunk first then 8192 chunk, and per chunk
+the order A_pre, B, B, A_post, with one A pair bracketing both B legs of its chunk [borrowed,
+section 3]. The strict alternative gives every B its own A_pre and A_post, 12 legs for 3C
+[borrowed, section 7 D2].
+
+Carrying that arithmetic to three B legs per chunk:
+- 10 legs, minimal shared-A form. Per chunk: A_pre, B swizzle, B reduce12, B lanecell, A_post, so
+  5 legs per chunk times 2 chunks. This is the recommended shape. The leg count 10 is [inferred]
+  by applying 3C's own rule (one A pair per chunk, shared across that chunk's B legs) to three B
+  legs instead of two; the 8 and the 12 it is derived from are [borrowed].
+- 18 legs, strict form. Every B gets its own A_pre and A_post, so 9 legs per chunk times 2 chunks
+  [inferred by the same rule]. Pick this only if the operator wants each B insulated from its
+  neighbours inside a chunk.
+
+What the A_pre and A_post pair is for: it is a drift check, not a second measurement. The two A
+legs are the same arm run minutes apart, and the comparator requires their token ids to be
+identical; a mismatch is a fatal A_BRACKET_DIVERGED [borrowed, section 5]. It catches an engine,
+host or cache state that moved under the B legs. Because the B legs are compared against the same
+A pair, the pair also fixes the reference point for both of them.
+
+Chunk sizes 16384 and 8192 and their order are [borrowed, section 3]. The comparator call shape,
+one call per B leg with --a-value and --b-value, is [borrowed, section 4]; for 3E the switch is
+STRATA_ATTN_LANECELL with a-value 0 and b-value 1, not STRATA_SELECT_SIMT. The engagement line that
+3C greps for does not exist for lane-cell (section 3 above), so the per-leg evidence for a 3E B leg
+has to rest on the launch path and the token ids rather than on a printed selector line.
+
+Budget: no 3E timing exists and none was measured here. The 3C estimates are about 12 minutes of
+engine time for an A leg and 8 to 9 minutes for a B leg, roughly 2 to 2.5 hours wall for 8 legs
+[borrowed, section 9, which itself says those come from part3b]. Do not quote a 3E number before
+it runs.
+
+
+6 IDENTITY GATES A 3E LEG WOULD NEED
+
+Carried from existing campaign practice:
+
+- Engine identity: sha256 d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2, size
+  50649640, path /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+  [measured, hashed and stat'd]. Every 3E leg must hash to this and the comparator should be given
+  it as --expect-engine-sha, the way 3C passes 638131f9 [borrowed, section 4].
+- Helper identity: sha256 bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b, size
+  53247136 [measured, hashed pins/stage0-gate/rpcw-cuda/strata-expert-helper]. That same helper sha
+  appears for every pin in the round [measured, PINS.json:99-158], so a 3E leg should assert it
+  rather than assume it.
+- Card set: gpu 0,1, CUDA_VISIBLE_DEVICES 0,1, layer_split 30, STRATA_AUX_CPUS 3,5,7,9,11,13,15,
+  HSA_OVERRIDE_GFX_VERSION 9.0.6, with lib_dirs the xnack rocblas directory and the ROCm 6.1.0
+  userspace [measured, both existing arm configs]. These are the two Radeon VII cards; the third
+  card hosts the helper and is not in the engine's device list [inferred from layer_split and the
+  two-device list].
+- Per-leg memory: run_arm injects --no-gpu-smi on a timed leg and the per-leg memory sampler reads
+  amdgpu sysfs, with the result under the mem block of leg.json; an absent mem block must be treated
+  as a missing record, not as a passing leg [borrowed, 3C section 1 and section 5, which cite
+  run_arm.py:748-750]. Also keep the 20 GiB free-space floor and remove a finished leg's
+  pre-window-park directory only after prod is verified restored [borrowed, 3C sections 1 and 6].
+- kv_mode precondition: the arms pass --kv int8 [measured, args], which is the INT8 pool that the
+  swizzle path requires through kv_mode == 1 at :972 [measured]. So arms 1 and 2 are reachable on
+  this config; that is a necessary check, not a nice one.
+
+The placement freeze key. This is where the campaign's practice and the code disagree, so state it
+plainly:
+
+- The key is named placement_freeze_window3 in the two existing 3E arms, and in both it is currently
+  the string freeze_via_warm_repeat_determinism_flag; engine-internal; argv freeze flags
+  intentionally absent [measured, placement_freeze_window3 in both files].
+- No code reads it. grep for placement_freeze in run_arm.py, run_phase0_window.py,
+  phase0_window.py, selftest_safety.py, write_pins.py and read_solo_trace.py returns zero hits in
+  every file [measured], and there are no hits in strata_control or strata_cli either [measured].
+  The only readers are two helper scripts: fill_placement_freeze.py, which writes the key
+  [measured, :19-22], and verify_part3c_matched_candidate.py, which asserts the key is absent and
+  labels it "inert; not populated" [measured, :78].
+- The six arm configs the 3C sheet actually runs do not carry it at all [measured: none of the six
+  has placement_freeze_key or placement_freeze_window3].
+- So what it does is nothing executable. It is a documentation slot, and the freeze it names is the
+  engine-internal warm-repeat determinism the string itself describes.
+
+Therefore 3E should not repeat the omission by simply carrying the key, because carrying it buys no
+gate. 3E should carry the substance the others actually enforce: same engine sha, same helper sha,
+same card set, and A_pre token ids equal to A_post ids. If the window lane wants key parity with
+its siblings for consistency of records, write it and label it inert in the same breath, so nobody
+later reads it as an enforced freeze.
+
+
+7 WHAT THIS PLAN CANNOT DECIDE
+
+Correctness of the third feature. The source comment at src/kernels/cuda/qsa_decode_attn.cu:175-178
+claims the lane-cell scores are bit-identical to the default path [measured, the comment exists].
+That is a claim in a comment, not a measurement, and it is not this plan's to accept. Note the
+consequence for the regime: if the claim holds, a lane-cell B leg should produce the same token ids
+as its A legs, and a divergence is a finding rather than noise; whether that divergence is fatal to
+the arm is the operator's call, not mine.
+
+The wave64 parity question. The lane-cell mapping is 64 cells per block over 256 threads with 12
+query heads per KV head, i.e. 3 heads per thread [measured, constants at
+src/kernels/cuda/qsa_decode_attn.cu:23-27 and the HPT definition at :179], which is a wave64-shaped
+assignment, and the swizzle path additionally requires a 64-lane wavefront [measured, the comment at
+:996]. Whether a wave64 parity question has to be settled before 3E runs cannot be decided from the
+artifacts I read. I am not asserting that it must be.
+
+Build authorization. Section 4 finds that no build is needed, so no authorization is being requested
+here. If a later need appears, for example a lane-cell trace key that the source does not have today,
+then building it is the operator's decision and a gfx906 build on this box must link against the
+ROCm 6.1.0 userspace, not /opt/rocm [borrowed from the project AGENTS.md machine facts]. Nothing in
+this plan authorizes a build.
+
+The testing regime itself. Leg count, chunk sizes and whether the strict sandwich is used are the
+operator's to set; this document only derives a shape from Part 3C and names where it came from.
+
+
+8 WHAT I COULD NOT DETERMINE
+
+- Whether the QSA slots parity harness has ever been run against d995df88 on gfx906; its own header says the gfx906 swizzle makes it skip by design.
+- Any measured 3E leg timing; every time figure in this document is borrowed from 3C's part3b-derived estimates.
+- Whether Window 3 has actually defined a placement freeze anywhere, beyond the inert key name.
+- Whether arms 1 and 2 have ever been run; no 3E run directory and no run record exists in the round.
+- Which helper binary the 3B engine actually used at run time; the arm configs carry no helper path field, so I verified only the round's stage0-gate helper sha.
+- Whether the feature is reachable for q4_0 pools (kv_mode 2 and 3), since these arms pass --kv int8 and nothing else was exercised.

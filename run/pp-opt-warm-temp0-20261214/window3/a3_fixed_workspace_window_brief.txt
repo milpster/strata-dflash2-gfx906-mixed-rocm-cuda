@@ -1,0 +1,1033 @@
+A3 diagnostic window: fixed, freshly established prompt workspace instead of a reused allocation
+
+Conditional third arm of the divergence dossier. A1 tests the inline weight-copy issuer and is running as
+this is written. A2 tests batched PLE. A3 runs only if A1 and A2 both leave the cause open, and only after
+both are read. This is a preparation record. Nothing here authorizes a build, a stop, a boot, a leg or a
+promotion, and nothing here authorizes a launch on its own authority.
+
+Dated 2026-12-16: the per-leg swap-magnitude gate was removed from the runner on 2026-12-16 by operator ruling, and this file was corrected the same day. Any quoted historical gate result in this file describes what the runner returned on the day, not the runner as it now stands.
+
+Draft prepared 2026-12-16 by the read-only preparation lane, derived from the A1 brief at
+run/pp-opt-warm-temp0-20261214/window3/a1_window_brief.txt (fifth version) for structure, from
+run/pp-opt-warm-temp0-20261214/window3/diagnostic_engine_build_design.txt (third revision, digest
+6961512707c89fc26767a9209658364df41e398ef72a4f21cb9a10f4371fcaff, 174 lines) and its binding conditions
+file run/pp-opt-warm-temp0-20261214/window3/diagnostic_engine_build_binding_conditions.txt (digest
+9ec3b7c1f7f4bd8694386b085ae10f808e96a50e887125373a4c7ef9dbe05440, 45 lines, reviewer session
+ses_d8384c0b9ffeBLfRJmwQrL98F6, 2026-12-16) for the staging and qualification rules, and from the A2 brief
+run/pp-opt-warm-temp0-20261214/window3/a2_window_brief.txt and the fix qualification brief
+run/pp-opt-warm-temp0-20261214/window3/fix_qualification_window_brief.txt for voice and gate wording. The
+repository source read for the mechanism in section 1 is the warm-repeat worktree
+/mnt/srcds/Strata-wt-warm-repeat-determinism at 0e8782e2.
+
+Correction 2026-12-16, the design's digest and line count above are stale, and the design is authoritative
+for the recipe. When this draft was written diagnostic_engine_build_design.txt was the third revision at
+sha256 6961512707c89fc26767a9209658364df41e398ef72a4f21cb9a10f4371fcaff and 174 lines. Measured 2026-12-16
+in this lane, the same file was 186 lines at sha256
+4faee56db8049968e649da5d6f17a9402dde4b6f7784f3845acc5eaa3238f62e and had grown again to 188 lines at
+sha256 c8f6aa45ae0ae75fc09224ad4d7fbd86975762db5312b686c21c24090dfc3aa1 while this note was being written.
+The growth is correction notes, about the embedded build path and about the patch worktree. Because other
+lanes are still writing to the design, the authoritative digest is whatever sha256sum reports on disk at the
+moment of use, not either number here; both are recorded so a reader can tell which text this note was
+written against. Where this brief and the design differ on any build fact, the worktree, the branch, the base
+commit, the build directory, the switches or the pin name, the design governs, because the design is the
+recipe and this brief is the procedure. The design's configure block and pin name are not repeated here and
+are not to be inferred from this brief.
+
+Correction 2026-12-16, the patch worktree is a second worktree and it is no longer clean at the base
+commit. When this draft was written the warm-repeat worktree named just above was the only tree in play and
+was clean at 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae, and the draft relied on the builder reaching the
+diagnostic patch worktree through the design's recipe and finding it clean there too. That reliance is now
+wrong. The diagnostic patch worktree is /mnt/srcds/Strata-wt-diagnostic-loan-zero on branch
+warm-loan-zero-diagnostic. Measured 2026-12-16 in this lane: git status --porcelain in that worktree returns
+no lines, HEAD is 3456dfec821f9e471bbbef4937d5c9345417c5fa, and the diff against
+0e8782e2b574a65fd05c2f5512bcb03149dfa5ae is 2 files changed, 230 insertions, 0 deletions, namely
+src/program/generate.cpp with 127 added lines and run/diagnostic_loan_zero_patch_notes.txt with 103 added
+lines. The two commits are e333b15134, the engine change, and 3456dfec82, the patch notes. An earlier
+report of one file, src/program/generate.cpp, plus 98 added lines no longer describes this worktree:
+generate.cpp now carries 127 added lines and a second file exists. The base commit is therefore the patch's
+ancestor, two commits back, and not its HEAD. The patch is committed there by design. A builder must not
+treat a modified, dirty or advanced worktree as grounds to refuse, to reset, or to clean it, and must not
+rewind it to the base commit. The warm-repeat worktree named above is a separate tree, still at 0e8782e2,
+and is used only for source reading. Two points of difference with the design are settled here rather than
+left to the builder, and in both the design is authoritative for the recipe while its snapshot of the tree is
+behind. First, the design's worktree correction note records an earlier measurement of that tree, "M
+src/program/generate.cpp" from git status, taken while the patch was still uncommitted. That measurement is
+stale in that one respect; the status quoted in this note is the current one, and it is empty because the
+patch is now committed. Second, and this one changes what a builder will see, the same design note records
+that the branch and HEAD 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae "are unchanged". The branch is unchanged,
+but HEAD is not: measured 2026-12-16 in this lane, HEAD is 3456dfec821f9e471bbbef4937d5c9345417c5fa, two
+commits past 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae, namely e333b15134 and 3456dfec82. This matters
+operationally. The design's three precondition checks are not only cleanliness-blind, as the design itself
+says; its third check, which requires git rev-parse HEAD in that worktree to equal
+0e8782e2b574a65fd05c2f5512bcb03149dfa5ae, now fails, because the patch that this window exists to build is
+committed there. A builder who runs the recipe exactly as written therefore stops at that test with exit 1.
+The correct response is not to reset, clean or rewind the worktree and not to check out the base commit over
+the patch: HEAD two commits ahead is this window's intended state, and the base commit remains the base that
+the patch and the design both name. Treat a failing third precondition check as satisfied by HEAD being
+0e8782e2b574a65fd05c2f5512bcb03149dfa5ae plus the two named patch commits, and record the HEAD actually
+built. The design remains authoritative for the recipe facts, namely the worktree path, the branch, the base
+commit, the build directory, the configure switches and the pin name; only its snapshot of the tree's state
+and its corresponding precondition check are behind.
+
+Every figure below carries one of four labels. Measured means a saved measurement is cited. Static reading
+means source or artifact inspection without execution. Inferred means derived from those two without
+independent measurement. Undetermined means the cited documents are silent, and it is written as
+undetermined rather than filled with a plausible value.
+
+Scope caution, stated before anything else: A3 is an exclusion attempt. A reviewer judged it sound as an
+exclusion attempt only. It can rule a hypothesis out. It cannot establish a cause. Section 8 states the
+limitation in its own words so that no later reader takes a positive from this arm as having found the cause.
+
+Change list, A3 against the A1 brief:
+M1. Section 1 identifies the allocation under test from source lines and records, plainly, that the design
+does not pin the mechanism tightly enough for one single change to be chosen. The smallest set of
+possibilities is named instead of one being chosen silently.
+M2. The runner argv shape is unchanged except for the explicit variant and one named environment addition,
+or a diagnostic pin, and both are placeholders until the mechanism is decided. The runner stays the
+committed approved one, or a reviewer-approved instance with its blob hash recorded.
+M3. Section 3 carries every A1 launch gate forward: pin verification, the seven caller environment names
+under the recorded two-branch rule, the absolute allowlist read-back over the booted engine, the swap
+residue position stated as a written operator waiver with its date and file or as not on file, the fresh
+output directory including the dangling-link case, and no exported behaviour-changing engine variables.
+M4. Section 5 states the boot receipt, the watchdog value, and the fact that no unconditional positive
+signal for a workspace change exists in the code this lane read. The honesty of the arm then rests on the
+variant's or the override's own selected configuration being recorded, and the record is named.
+M5. Section 8 extends the reading table for what a workspace arm means, including the case of a first leg
+that differs from two matching later legs, which is a different defect.
+M6. Section 9 gives timing from measured attempts and the cost of a void window.
+M7. Section 11 is separate: restore, restore.json fields and the by-hand production proof, carried in
+substance from the A1 template.
+M8. Section 12 lists the open points, including that A3 is conditional on A1 and A2, that the change may
+need a diagnostic build rather than a variant selection, and that the operator's build authorization is
+separate and outstanding.
+
+Citation key (paths relative to /mnt/srcds/Strata unless absolute):
+R = run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py at 5fd2e63303,
+quality-arm-driver, job 6 approved.
+H = run/pp-opt-warm-temp0-20261214/window3/test_window_runner_transient_retry.py at 5fd2e63303, job 6
+approved.
+W = run/pp-opt-warm-temp0-20261214/window3.
+F = run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_2_retry/window-config.json.
+P = /mnt/srcds/Strata-wt-warm-repeat-determinism/src/prefill/prefill.cpp at 0e8782e2.
+Gm = /mnt/srcds/Strata-wt-warm-repeat-determinism/src/prefill/gemm.cu at 0e8782e2.
+GN = /mnt/srcds/Strata-wt-warm-repeat-determinism/src/program/generate.cpp at 0e8782e2.
+PG = /mnt/srcds/Strata-wt-warm-repeat-determinism/include/strata/prefill/prefill.hpp at 0e8782e2.
+L = launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh.
+D = run/notes_block_20261216_dossier_decision_and_gate_verdicts.txt.
+E = run/notes_block_20261216_runner_approve_extension_audit.txt.
+J = run/notes_block_20261216_range_fix_approval_handoffs_job4.txt.
+S = W/step2_sequence_20261215_2, the archived three-leg attempt.
+A = S/helper_mt_min_cpu0_retry/records. Archived baseline reference for the reading table, not A3's own.
+B = bench/ab-v0210/rpcprof/ab9_driver.py at 5fd2e63303.
+Q = run/notes_block_20261216_job5_q13_verdicts.txt.
+GD = W/diagnostic_engine_build_design.txt (third revision, digest 69615127).
+GB = W/diagnostic_engine_build_binding_conditions.txt (digest 9ec3b7c1).
+A1B = W/a1_window_brief.txt (fifth version).
+A2B = W/a2_window_brief.txt.
+FQB = W/fix_qualification_window_brief.txt.
+BF = /mnt/srcds/Strata/brainfile.txt.
+
+Correction 2026-12-16, the citation key above is commit-anchored and the tree it describes has moved. When
+this draft was written the diagnostic patch worktree was clean at 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae,
+so a line read in that worktree and a line read in the warm-repeat worktree were the same line. That no
+longer holds. Measured 2026-12-16 in this lane: /mnt/srcds/Strata-wt-diagnostic-loan-zero is on branch
+warm-loan-zero-diagnostic at HEAD 3456dfec821f9e471bbbef4937d5c9345417c5fa, git status --porcelain there
+returns no lines, and the diff against 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae is 2 files changed, 230
+insertions, 0 deletions, src/program/generate.cpp with 127 added lines and
+run/diagnostic_loan_zero_patch_notes.txt with 103 added lines. Every P, Gm, GN and PG line number in this
+brief is therefore to be read in the warm-repeat worktree at 0e8782e2 only, as the key says. Read the
+diagnostic patch from the patch worktree by hunk and by symbol, never by line number, because the added lines
+shift the numbering. The patch is in that worktree by design, and its presence, its commits or any further
+edit there are not grounds to refuse, to reset or to clean the tree.
+
+1. The single change under test
+
+The intended change, in one sentence. Static reading (P:2481-2547,2585-2605,2692-2720; GN:21744-21779):
+A3 replaces the prompt path's reused workspace allocation with a fixed, freshly established one, so that the
+region a request computes in is not the region an earlier request left behind. That is the whole intent. It
+is deliberately not the same change as clearing the borrowed span, which is the design's separate
+stage-0-clear intervention, and the two must not be conflated.
+
+The allocation the change concerns, from the source. Static reading (P:2481-2547,2585-2605,2692-2720): the
+prompt path takes every device buffer of a chunk from one allocator inside carve (P:2481). The attention half
+and the MoE half share one region sized to the largest of them, taken from that allocator at P:2534 as a
+uint8_t buffer of the region's size, and m.region and m.region_bytes are set from it at P:2534,2538-2539. Within
+the same carve, the GEMM scratch and the GEMM workspace are taken from the same allocator and the handle is
+rebound to them at P:2715, with the two sizes declared at P:1783-1784 (GEMM_SCRATCH and GEMM_WS). A dead tail
+of the region is exposed as m.loop_ext_scratch at P:2600-2602 and consumed by the loop workspace entry and
+cross-pass mixer at P:5137-5145.
+
+What reused means here, from the source. Static reading (GN:21774-21779): relayout is called only when the
+request's chunk length or its first slot differs from the layout already in place. A request with the same
+chunk and the same first slot therefore keeps the existing carve, the existing region base, the existing GEMM
+scratch and workspace and the existing loop tail, and does not re-establish any of them. The three legs of
+this arm use the same 154734-token prompt and, per the design's own path reading (GD item 14, path
+paragraph), the same 16,384-token chunk at the same first slot, so on the A1 baseline shape the second and
+third legs are precisely the case that skips relayout. carve itself carves and does not clear: GD item 14
+records, in its coverage paragraph, that Alloc::take carves without clearing, and P:646 is the counting
+helper for that allocator.
+
+What the replacement could be, and why one cannot be chosen. Undetermined, and stated as such: GD does not
+pin a mechanism for this change. Item 9 of GD concerns the rocBLAS Tensile workspace and records that HIP
+cublasSetWorkspace is a no-op in this build, so the GEMM workspace term in this engine's HIP build is not the
+library's workspace and a change to it would not be the change A3 means. Item 14 of GD is the loan clear,
+which changes the contents of the span, not the identity or freshness of the allocation. Neither item is the
+reuse-versus-freshness change A3 is described as testing. The smallest set of possibilities that would
+satisfy A3's stated intent is:
+
+  Possibility 1. Take the prompt path's buffers from an owned allocation instead of a borrowed cache span.
+  The code already carries that path: PG:179 declares bytes_needed_owned, P:3518-3522 describes what init
+  really allocates when the prompt path owns its buffers, and GN:13041-13042 states that with first below
+  zero no loan was taken and the stage allocates its own buffers. On a single stage with a chunk it cannot
+  lend in full, GN:12771-12776 already falls back to the prompt path's own buffers.
+  Possibility 2. Keep the borrowed span but force the carve to be re-established per request, that is,
+  defeat the skip at GN:21775 and re-run relayout with a fresh allocation each request.
+  Possibility 3. Establish one fixed dedicated region at boot and re-initialise it per request, so that the
+  region is fixed in address but its prior bytes are not carried into the next request.
+
+  A3's question narrows to possibilities 1 and 2 versus 3, and the difference matters: an allocation that is
+  fixed and then reused for every request is still a reused region, so it does not test reuse against
+  freshness at all. Only a per-request fresh establishment tests that. A reader must not accept a "fixed
+  workspace" arm whose implementation hands the second request the same uninitialised bytes as the first,
+  because that arm reproduces the baseline condition and yields nothing. Static reading (GN:21774-21779,
+  P:2481-2547).
+
+  Possibility 4 is not A3 and is named only to keep it out: clearing the borrowed span before use is the
+  design's stage-0 clear (GD item 14; GB condition A2 with its withdrawal-count assertion). It changes
+  contents. If A3 is implemented as a clear, A3 has collapsed into that arm and must be re-labelled, not
+  reported as a workspace result.
+
+No operand, prompt, sampling or loop change is part of A3. Static reading (P:2481-2547; GD items 1 and 14;
+F:39-79,104-117,181-194): the model, the pack, per-request temperature 0.0, loop T=2, the prompt helper and
+DFlash drafting stay exactly as A1 had them. The change is confined to where the prompt path's buffers come
+from and whether they are re-established.
+
+The runner selection question, stated plainly. Static reading (R:41-46,244-253,1029-1032): the approved
+runner's boundary-only variant list holds exactly two names, prefill_helper_off_mt_min_cpu0 and
+ple_per_token_mt_min_cpu0, and its boundary control overrides map them to one key each,
+STRATA_PREFILL_HELPER=0 and STRATA_PLE_BATCH=0. There is no workspace variant. This lane also swept the
+engine's environment-name literals for anything that would re-establish or freshly allocate the prompt
+path's region and found none: the matching names are kernel-tier and arena switches, not prompt-path
+allocation switches (static reading, name-literal sweep of P and GN). Consequence: A3 cannot be dispatched
+as a variant selection on the committed runner. It needs either an engine-side name that an --engine-env
+override can reach, or a diagnostic build, or a reviewer-approved runner instance that adds the control.
+Section 12 records this as an open point, with the operator's build authorization separate.
+SUPERSEDED 2026-12-16, the helper-off entry in that list and the words boundary control applied to
+it. The variant table quoted above is correct of the runner and is kept as it stands; what is
+withdrawn is any use of that entry as a leg, and the description of it as a control. Operator ruling
+of 2026-12-16, his words, verbatim: "No helper off runs. who came up with that? i repeatedly said
+that we A. have already tested helper off and B. the engine is not supposed to work without helper".
+No helper-off arm may be run in this campaign or any successor without a fresh explicit ruling from
+him. Helper-off is already tested and is not an open hypothesis, and the engine is not built to run
+without the helper, so such a leg would measure a broken configuration and must never be called a
+control; the comparison baseline is the same configuration with the helper running. Read the two
+names above as a fact about the runner's code, not as two arms A3 may choose between. The ruling is
+recorded at run/pp-opt-warm-temp0-20261214/window3/operator_rulings_20261216_next_window_and_helper_policy.txt,
+ruling three.
+
+2. Exact runner command
+
+Measured (committed blobs; git show and SHA-256 at 5fd2e63303): FINAL_RUNNER_SHA = commit
+5fd2e633033feef17f7228ec759bae135d327af0, job 6 approved. Runner blob SHA-256
+ece7d7f5525098c81e180b6913a1fa75a92fdc029957f1bca14d8ea850a8c7e4; harness blob SHA-256
+1230bf966347e4e3468e1aa21fe86724ffc77372f8277d15e4f41ebf2b42de8c. These are git show results, not
+working-copy hashes. The runner that executes A3 must be that committed, job-6-approved runner, or a
+reviewer-approved instance whose blob hash replaces this one and is recorded beside it. An unapproved local
+edit to the runner voids the window before it starts. Job 6 precondition P1, the helper-off capture, does
+not gate this draft-on A3 arm (dossier review, 2026-12-16).
+
+Static reading (R:2461-2473,2474-2541,2551-2557): the argv shape is A1's, with the variant named explicitly
+and any environment addition named explicitly. One arm, helper on, drafting on, untimed: no sequence mode,
+no coverage requirement, no base-config, temperature or loop switch on the command line. From
+/mnt/srcds/Strata in the checked environment, give section 4's detached wrapper this exact runner argv:
+
+/usr/bin/python3 /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py --untimed-boundary-capture --drafting on --variants helper_mt_min_cpu0 --engine-env <WORKSPACE_SWITCH_KEY>=<WORKSPACE_SWITCH_VALUE> --lost-reruns 0 --out /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/a3_fixed_workspace_01 run
+
+Static reading (R:2461-2473,2474-2541,2551-2557): --out at 2461, 2472, 2513-2518; --drafting at 2462,
+2521; --variants at 2463, 244-253; --lost-reruns at 2464, 470-474; --untimed-boundary-capture at 2465,
+2505-2520; --engine-env at 2467-2468, 2474-2493, 2535-2538; run at 2473, 2551-2557. Omitted flags:
+--step2-sequence at 2466, 2539-2541 and --require-trace-coverage at 2469-2470, 2522. Approved job 6 records
+require_trace_coverage=false in the arm evidence; the top-level summary carries it only when true
+(R:1973-1981,2084-2105,2388-2395).
+
+Placeholders, named so the window owner fills them and no invented value is mistaken for a measured one:
+  <WORKSPACE_SWITCH_KEY>        the engine-side name that selects the fresh establishment, if the change is
+                                delivered as an environment name. Undetermined until the mechanism is chosen.
+  <WORKSPACE_SWITCH_VALUE>      its value. Undetermined for the same reason.
+  <VARIANT_NAME>                only if a reviewer-approved runner instance adds a workspace control
+                                variant. With the committed runner this does not apply and the variant
+                                stays helper_mt_min_cpu0.
+  <APPROVED_RUNNER_PATH>        absolute path of the approved runner instance, if one is approved for a
+                                diagnostic pin. Defaults to the committed path in the argv above.
+  <DIAGNOSTIC_PIN_DIR>          absolute path of the diagnostic pin directory, if a build is needed.
+  <DIAGNOSTIC_ENGINE_SHA256>    sha256 of <DIAGNOSTIC_PIN_DIR>/rpcw-hip/strata.
+  <DIAGNOSTIC_HELPER_SHA256>    sha256 of <DIAGNOSTIC_PIN_DIR>/rpcw-cuda/strata-expert-helper. Expected to
+                                equal the A1 helper value, because the design copies the helper from the
+                                verified old pin and never rebuilds it (GD build and staging recipe).
+  <DIAGNOSTIC_PIN_SHA256SUMS_SHA256>  sha256 of <DIAGNOSTIC_PIN_DIR>/SHA256SUMS.
+  <DIAGNOSTIC_SOURCE_COMMIT>    commit the diagnostic sources were built from.
+  <RUNNER_ENGINE_SHA>           the ENGINE_SHA constant in the runner instance that will run. The committed
+                                runner hard-codes ENGINE at R:23-24 as the warm-repeat engine under
+                                W/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata with sha256
+                                638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d, and
+                                refuses a staged engine whose SHA differs (R:763-764,1364,1932).
+  <SWAP_WAIVER_FILE>            the file that records the operator's swap residue waiver for this window.
+  <SWAP_WAIVER_DATE>            its date. Both are undetermined: see section 3.
+
+Correction 2026-12-16, this placeholder does not identify the built sources on its own any more. When this
+draft was written the diagnostic patch worktree was clean at 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae, and a
+commit id was enough because the commit and the files on disk were the same thing. They are not now. Measured
+2026-12-16 in this lane: /mnt/srcds/Strata-wt-diagnostic-loan-zero is on branch warm-loan-zero-diagnostic at
+HEAD 3456dfec821f9e471bbbef4937d5c9345417c5fa, git status --porcelain there returns no lines, and the diff
+against 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae is 2 files changed, 230 insertions, 0 deletions, namely
+src/program/generate.cpp with 127 added lines and run/diagnostic_loan_zero_patch_notes.txt with 103 added
+lines. The commits are e333b15134 for the engine change and 3456dfec82 for the notes. Fill the
+diagnostic source commit placeholder with both the base commit
+0e8782e2b574a65fd05c2f5512bcb03149dfa5ae and the commit actually built, and if the build is made with any
+uncommitted edit also record git status --porcelain output
+beside it, because the patch is applied in that worktree by design and may still change there. A modified
+worktree at build time is expected and is not a reason to refuse the build, to reset the tree or to clean it.
+
+Static reading, approved job 6 (R:2474-2493,2513-2534; H:1505-1528,1940-1951): wrong engine-env mode exits
+2 with REFUSING --engine-env: followed by one of: needs --untimed-boundary-capture; needs the run command,
+got the command repr; not legal with --step2-sequence; needs --drafting on, got the value repr; needs
+exactly one draft-on capture variant. Extra arguments can fail the exact run-command check even when the
+reported command is run. Bad argparse choices and types still produce invalid choice or invalid int value
+(R:2462-2464). Nonfresh output: REFUSING --untimed-boundary-capture: --out is not fresh (only a pre-created
+run_console.log is allowed), with the bad paths listed. Bad staged pins: REFUSING
+--untimed-boundary-capture: the staged binaries do not match the pin, with the problems listed. Without the
+extension switches, direct capture guards are REFUSING --untimed-boundary-capture with command repr: only
+prepare or run, and REFUSING --untimed-boundary-capture: one eligible variant only.
+
+Static reading (R:256-276,279-302,967-970,978-986; H:1481-1508): bad override errors are --engine-env
+requires KEY=VALUE without NUL bytes; --engine-env key is not a plain upper-case environment name;
+--engine-env key is reserved by --warm-repeat-determinism; --engine-env key is stripped by the launcher;
+--engine-env key is reserved for the runtime; --engine-env key was given conflicting values; --engine-env
+key must name a file inside the attempt output directory; --engine-env key conflicts with configured
+env_unset; --engine-env key conflicts with an existing config value. A syntactically valid wrong key or
+scalar is not necessarily refused, so compare the literal argv, the attempt config and the read-back to this
+brief, never to the intention (R:256-276,978-1016,1150-1164).
+
+3. Pre-flight
+
+All of this section is inferred from A1 section 2 and section 3 and from GB section B unless it carries
+another label. None of it was executed by this lane.
+
+Pins and hashes. Measured (W/candidate-pin-warm-repeat-0e8782e2/SHA256SUMS:1-2; R:23-30,111-112;
+run/notes_block_20261215_correction_rerun_boot.txt:10): A1's read-only check passed both SHA256SUMS entries.
+The authorized lane repeats sha256sum -c SHA256SUMS from W/candidate-pin-warm-repeat-0e8782e2 and expects
+rpcw-hip/strata 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d and rpcw-cuda/strata-expert-helper
+bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b. The pin sums file itself hashes to
+5b19678ef3aec062cd345555efa4824298e1e6d47831c045cdac5f2f6d262b93 (A2B section 2, measured). Verified
+reader W/analyze_boundary_capture.py ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4;
+launcher 74a1b0e3445be9f9abba99a93ff3557936397d08becee95dd52f2e58eebcafed; frozen config
+3393ab0991bc994baf953372592ba96df204f549b71291fec6a068d945bb843b; stop script
+3d960d3ebf80d3c60d33716a173887a113ee1b5500f815a33bad28139c53f8eb; sampler B
+12c453cb662e6984ad59a4e997545729d67ee3fe1a86622b932e1a0c5ff2b7a4. Record those beside the approved
+runner and the staged pin check. A3 does not invoke the sequence reader (R:2106-2118,2236-2243). The runner
+also verifies custom rocBLAS and the staged engine before boot (R:1932-1936).
+
+Correction 2026-12-16, this passage depends on a worktree state that no longer exists. When it was
+written, the design named the diagnostic patch worktree as clean at the base commit and this passage could
+say "staged by the design's recipe" without saying anything about the tree's condition. Measured 2026-12-16
+in this lane: /mnt/srcds/Strata-wt-diagnostic-loan-zero is on branch warm-loan-zero-diagnostic at HEAD
+3456dfec821f9e471bbbef4937d5c9345417c5fa, git status --porcelain there returns no lines, and the diff against
+0e8782e2b574a65fd05c2f5512bcb03149dfa5ae is 2 files changed, 230 insertions, 0 deletions, namely
+src/program/generate.cpp with 127 added lines and run/diagnostic_loan_zero_patch_notes.txt with 103 added
+lines. The patch is in that worktree by design, on its own branch, two commits past the base. A builder
+therefore stages a build from a worktree that is already patched and is not at the base commit. Modified
+files, an advanced HEAD or a further uncommitted edit there are expected and are not grounds to refuse the
+recipe, to reset the tree, to clean it, or to check out the base commit over the patch. The design's recipe,
+not this brief, states the build directory, the configure switches and the new pin name.
+
+A3-specific addition. If the mechanism needs a diagnostic build, the pin is a new directory with its own
+SHA256SUMS and both staged binaries, staged by the design's recipe (GD build and staging recipe; GB section
+A4 requires a CUDA compile check of the patched sources or an explicit record that this host cannot do it).
+The old pin stays untouched and is still verified. Required before the stop, from /mnt/srcds/Strata:
+
+sha256sum bench/ab-v0210/rpcprof/ab9_driver.py
+sha256sum stop-all.sh
+sha256sum launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+sha256sum run/pp-opt-warm-temp0-20261214/window3/analyze_boundary_capture.py
+sha256sum run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py
+cd /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2 && sha256sum -c SHA256SUMS
+cd <DIAGNOSTIC_PIN_DIR> && sha256sum -c SHA256SUMS
+LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib ldd <DIAGNOSTIC_PIN_DIR>/rpcw-hip/strata
+
+Static reading (GD build and staging recipe; /mnt/srcds/Strata/AGENTS.md:120-130): the pin check must print
+OK for both entries, and ldd must show libhipblas.so.2 and libamdhip64.so.6 from /opt/rocm-6.1.0/lib and
+librocblas.so.4 from /home/srcds/rocm-gfx906-xnack/lib. A bare ldd resolves /opt/rocm-6.4.4/lib through
+ldconfig and is not the check. Any mismatch, any other library path, or a helper SHA different from the A1
+helper value is STOP before the stop script. A different helper SHA means a second change and a void window.
+
+Seven caller environment names, the recorded two-branch rule. Measured (GB section B, pre-flight
+2026-12-16; L:20,48-49,90,121,149,92-94; R:1312-1317,1848-1854): this operator's shell exports seven path
+defaults, STRATA_AI_DIR, STRATA_DATA_DIR, STRATA_DEV_TREE, STRATA_DFLASH2_DIR, STRATA_HELPER_WT,
+STRATA_PROD_TREE and STRATA_ROCM_ROOT. Four are read by the launcher as path defaults; the other three are
+read by neither the launcher nor the server nor the engine it starts. The launcher's ROOT fixes the
+production socket paths, so these names govern recovery as well as the boot.
+
+Inferred procedure (GB section B): produce the seven-row table first, with four columns, the value with the
+name unset, the current shell value, the live production server value, and the live engine value. Verdict
+EQUIVALENT only if the effective binary, config, trees, DFlash2 directory, helper worktree and ROCm root are
+unchanged and no live process carries a conflicting value. Then remove with env -u exactly those names whose
+current value equals the documented default, and never unset a name whose value differs, because that moves
+the launcher's trees and recovery's sockets; record such a name as a classified path default and let the
+read-back carry it. Allowlist the seven by name. Do not restate the banned-prefix regex, which is what failed
+on A1.
+
+Absolute engine-environment read-back, replacing the two-value test, binding (GB section B). From the booted
+engine's pid, require STRATA_PREFILL_ISSUER=0 and STRATA_WATCHDOG_S=900, and require every STRATA_, ROCBLAS_,
+TENSILE_ or HIP_ name present in /proc/PID/environ to be either one of the seven classified path defaults or
+a name in the attempt's window-config.json env block carrying that same value. Print the full present-name
+list once at boot and again after any same_process=false or engine change. The runner's process-environment
+gate checks only the names the arm requested (R:1156-1164), so an unrequested behaviour name would pass that
+gate and still sit in the engine; this read-back is what closes it. For A3 the workspace switch name joins the
+expected set only if it appears in the attempt config with that same value, and it must be written down by
+name in the watcher record before launch, so the read-back is checked against a written expectation rather
+than against itself.
+
+Inferred guard (A1B section 2; R:27-32,407-431,1308-1311,1768-1797; L:83-86): enter a clean caller shell and
+record the exported names only, with no values, requiring no exported behaviour-changing engine variable:
+stray=$(compgen -e | LC_ALL=C grep -E '^(STRATA_|ROCBLAS_|TENSILE_|HIP_)') pasted beside the seven
+allowlisted names, with anything outside the seven a STOP. Do not export the A3 switch in the caller shell
+either, because its value must come from the attempt config or the --engine-env override, and a caller export
+would be a second, unrecorded source for the same name.
+
+Swap residue, stated as a position and not as a reassurance. Measured, this machine, 2026-12-16 while A1 was
+running (A2B section 2): SwapUsed 1975.242 MiB and MemAvailable 9265.383 MiB from an awk over /proc/meminfo,
+with /proc/swaps showing /mnt/swap2 at 33554428 KiB with 1065696 KiB used, /mnt/swap4 at 33554428 KiB with
+956932 KiB used, and /home/swap at 33554428 KiB with 0 used. Machine-wide swap residue is therefore
+objectively present. Static reading (B:272-280; R:1197-1200,2074-2093): the per-leg swap peak is
+recorded in the leg record and in evidence.json and is not gated on. The swap-magnitude gate was removed on
+2026-12-16 by operator ruling, so a nonzero recorded machine-wide peak is a reading and does not fail the leg.
+
+The operator waiver position, and it is not on file. Measured by two drafting lanes (A2B section 2 and FQB
+section 3, both 2026-12-16): the caller asserts an operator waiver of the swap residue for diagnostic
+windows, dated 2026-12-16, attributed to systemd-machine, and no file under W, run/ or brainfile.txt that
+either lane searched records it; FQB states that no file searched contains the word waiver. For A3 the
+position is therefore: a waiver must be produced in writing, with its date and the file that holds it
+recorded as <SWAP_WAIVER_DATE> and <SWAP_WAIVER_FILE>, before residue is treated as waived. Until that
+exists, the A1 rule stands: any nonzero pre-flight swap, even under 1 MiB, or an unreadable snapshot is STOP
+and hand-back before the stop script. The runner's per-leg swap-magnitude gate no longer exists, so no
+waiver is needed for it: the peak is recorded per leg and a leg is not voided by it.
+
+Commands, read-only, before the stop, with the exit status read together with the value and never after a
+set -e abort:
+
+awk '/^SwapTotal:/ {t=$2; ht=1} /^SwapFree:/ {f=$2; hf=1} /^MemAvailable:/ {m=$2; hm=1} END {if (!(ht && hf && hm) || t<f) exit 2; printf "SwapUsed=%.3f MiB MemAvailable=%.3f MiB\n",(t-f)/1024,m/1024; if (t!=f) exit 1}' /proc/meminfo
+ps -eo pid,ppid,user,comm,pcpu,pmem,rss --sort=-rss
+
+Q5 pre-flight note, carried (A1B section 2): the memory check exits 1 on any swap in use, so under set -e the
+caller shell aborts. The watcher reads SwapUsed and the exit status together. The ps listing's comm field
+truncates at 15 characters, so a co-tenant that cannot be named is recorded only as unidentified; the record
+is not a gate. A permanent co-tenant that swaps before the stop gives a false STOP on every attempt, which
+blocks the arm rather than voiding it. Tell the operator before dispatch so a false STOP is not read as a
+fault.
+
+Output freshness, including the dangling-link case. Measured (this lane, 2026-12-16): the planned A3 output
+path was absent and not a symlink, and the test below exited 0. Static reading (A1B section 3;
+R:2513-2518): the runner refuses a non-fresh --out and allows only a pre-created regular run_console.log.
+Before the stop:
+
+test ! -e /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/a3_fixed_workspace_01 && test ! -L /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/a3_fixed_workspace_01
+
+Do not run prepare separately into it: run calls prepare and a populated directory then fails freshness.
+
+Production state before the stop. Inferred (A1B section 2; R:27-32,407-431,1308-1311,1768-1797): record boot
+ID, the expected production listener owner, live engine and helper PIDs, start ticks and /proc executable
+hashes, supervisor and server state, health loaded, and whether production is idle; confirm no local agent is
+mid-turn; identify the current generation's log by current process or newest mtime, never by a dead
+generation. Both expected live production sockets may exist while serving, but neither may be stale. If
+production is already down, state that and do not silently substitute a normal pre-stop proof. The
+dispatching context of this lane states production is deliberately down for an unrelated measurement window
+on port 8009. That is a premise to re-check at the time, not to rely on. This drafting lane did not inspect
+live production and sent no request to it.
+
+Watcher receipt. Inferred (A1B section 2, C2 and C2b; R:633-647,1428-1431; B:288-296): in the pre-flight
+caller shell record the lookup path and status, then run exactly one read-only NVIDIA memory query and record
+its output and status. Keep nvidia_smi_rc for section 6 and nvidia_query_rc and nvidia_query_output for the
+boot check. An executable lookup is not a successful query.
+
+if nvidia_smi_path=$(command -v nvidia-smi); then nvidia_smi_rc=0; else nvidia_smi_rc=$?; fi
+printf 'nvidia-smi path=%s lookup_exit=%s\n' "$nvidia_smi_path" "$nvidia_smi_rc"
+if nvidia_query_output=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits 2>&1); then nvidia_query_rc=0; else nvidia_query_rc=$?; fi
+printf 'nvidia-smi query_exit=%s\n%s\n' "$nvidia_query_rc" "$nvidia_query_output"
+
+Inferred boot STOP (C2b; R:633-647,1428-1435,1452-1455,1984-1985): if the pre-flight query answered with a
+nonblank GPU row, the watcher must confirm nvidia0 in boot_identity.json's expected_vram_cards as soon as the
+file appears, and a missing nvidia0 means touch <out>/STOP immediately, before leg 1. The sampler can gain
+nvidia0 later, and that extra key fails the runner's exact-set gate because the expected inventory was fixed
+at boot.
+
+Measured timing limit of the pinned runner (R:1428-1431,1443-1456,1984-1985): boot writes
+records/boot_identity.json and returns, and run_legs checks STOP only at the top of each leg (R:1453), never
+inside one; the only other check is at the top of each attempt (R:1945), and nothing reads STOP while the
+request runs (R:1467). A STOP touched after a leg has started is honoured at the next leg's start and never
+cuts a leg. The gap between the identity write and the first leg check is prompt loading plus a payload hash
+(R:1446-1449), milliseconds, shorter than a watcher's poll-and-jq latency; do not call it a pre-leg
+interlock. What it cannot do is produce wrong evidence: a STOP before leg 1's check ends the arm with no legs,
+and one after ends it at the next leg boundary, where ladder_status.json records status=stopped
+(R:2402-2406,2420-2434), ladder_verdict.json is written (R:2442), restore runs (R:2431), and judge never runs
+(R:1451-1455,1548-1550). A late STOP costs one leg, about 500 to 550 s, not the arm. Read the jq exit status
+together with the file: 0 means nvidia0 is in the boot inventory; 1 means the key is absent or nvidia0 is
+missing; no file means boot has not finished. Never take an older capture as the expected shape:
+expected_vram_cards exists only from e894948f95 and is absent from every saved boot_identity.json under
+window3.
+
+jq -e '.expected_vram_cards | index("nvidia0") != null' "$adir/records/boot_identity.json"
+
+4. Separate stop and boot invocations
+
+Measured (stop-all.sh:17-40,68-77; A1B section 3): /mnt/srcds/Strata/stop-all.sh hashes to
+3d960d3ebf80d3c60d33716a173887a113ee1b5500f815a33bad28139c53f8eb. The first invocation is that script
+alone, and only after the pre-flight in section 3 passes. Expect exit 0 and an independently verified drain,
+then require no listening 8009 socket, no surviving stack, and neither production socket pathname present as
+a file or as a dangling link. Only the on-disk script owns teardown; this lane never kills by pattern from an
+inline command, and A3 must not adopt the stop-script patch (D:63-72). Do not overlap the stop and the boot.
+Never delete or reuse an unclassified socket and never touch an unknown holder.
+
+Measured (run/notes_block_20261215_reboot4_rerun.txt:10-15; run/notes_block_20261215_correction_rerun_boot.txt:3-7):
+Step 2 used setsid nohup and recorded runner PID 36886. Detach is not a guarantee across a reboot or an
+editor-host restart, so the window owner stays present for the arm.
+
+Inferred procedure (R:1308-1323,1768-1824,1847-1854,2211-2212,2513-2518,2551-2557; E:26-47): one authorized
+window owner launches and owns the final production proof; that owner staffs a single named, actively
+watching STOP owner before launch, and it may be the same person or lane. The runner alone owns in-window
+teardown and restore. The parent classifies the evidence; no second launcher or watcher may independently
+stop or restore. From the checked caller shell, after the separate stop and drain, run:
+
+out=/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/a3_fixed_workspace_01
+mkdir -- "$out" || exit 1
+setsid --wait nohup /bin/bash -c '"$@" & runner=$!; printf "A3 runner_pid=%s\n" "$runner"; wait "$runner"; rc=$?; printf "A3 runner_exit_code=%s\n" "$rc"; exit "$rc"' a3 /usr/bin/python3 /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py --untimed-boundary-capture --drafting on --variants helper_mt_min_cpu0 --engine-env <WORKSPACE_SWITCH_KEY>=<WORKSPACE_SWITCH_VALUE> --lost-reruns 0 --out "$out" run </dev/null >"$out/run_console.log" 2>&1 &
+printf 'A3 detached wrapper_pid=%s\n' "$!"
+
+Inferred procedure (same sources): mkdir must succeed without -p; never reuse the path and never put a PID
+file, a STOP file or any other file into it before the freshness guard. The redirection creates the sole
+allowed prelaunch file. Record the wrapper PID separately from the actual runner_pid in the console. Watch
+with tail -n +1 -F -- "$out/run_console.log" and check engine and leg records as they arrive. At the end read
+grep -E '^A3 runner_(pid|exit_code)=[0-9]+$' "$out/run_console.log"; a missing exit marker means unknown, not
+success. Do not use the backgrounding shell's status or ladder_verdict.json as the runner exit code.
+
+5. Workspace effect evidence and watchdog
+
+Decision scope. Static reading (GD items 9, 11, 13, 14; GB section A): A3 is the third exclusion test in the
+agreed order, and it asks whether the divergence follows the reuse of a memory region rather than the
+contents written into it. The design's own qualification section demands an off gate before an on gate: with
+the intervention off, the first request must produce identical first-logits file bytes and matching
+claim-trace and GDN_HASH lines, and no trace file may be created; then the exact configuration to be used is
+qualified, and a first-request mismatch fails qualification. Those conditions were written for the trace and
+loan-clear interventions. A3 inherits their shape: an off leg that reproduces A1's baseline behaviour on the
+same pinned binary, and an on leg whose first request is checked for parity, with a mismatch failing the arm
+rather than being averaged away.
+
+What the engine prints, and the honest limit. Static reading (P:2481-2547,2585-2605,2692-2720;
+GN:21774-21791,12807-12813; GD item 9): there is no unconditional banner for the prompt path's layout or for
+its allocation. carve prints nothing on success. relayout prints nothing on success. The one layout line that
+exists, the prompt chunk halving line for the lend case, fires only on a halving. The lend line, reporting
+lent slots per chunk with a millisecond count, is gated on a trace switch being set. The no-stage-can-lend
+lines fire only in the multi-stage fallback. HIP cublasSetWorkspace is a no-op here (GD item 9), so even a
+workspace-touching change would not announce itself through the library. Therefore: for the mechanism this
+lane could read, no positive engine-log signal proves the workspace change is active rather than merely
+selected. If the chosen implementation adds such a line, that line becomes the required positive signal and
+is named here before launch. If it does not, the arm's honesty rests on the selected configuration being
+recorded, and the record that carries it is named in the boot receipt below.
+
+The watchdog, unchanged. Static reading (GN:1874,2196-2205,17886-17896,17902-17942; F:125): 17888-17895 is
+the settings region, the I/O default calculation is one line later at 17896, and the busy, heartbeat and
+abort logic is at 17902-17942. STRATA_WATCHDOG_S defaults to 60 s and F sets it to 900. This is an in-request
+no-progress watchdog, not a 900 s total request cap, and it is separate from the launch and boot 900 s limits
+and the runner's 1800 s HTTP client timeout (L:80; R:560-572,1323). Do not change either watchdog setting.
+Measured: the re-sourced record of all 12 window engine deaths contains no stall-report or watchdog line, so
+this watchdog ended none of them (run/notes_block_20261216_job6_brief_revise_design_revision.txt:151-154,
+record lane ses_d8369d758ffeV0JpyPl8QMSRK8). Its margin is printed as a monitor, not cited as a suspect. A
+workspace arm may change staging wall, because a fresh establishment costs allocation time and can change
+where the copies land, so the margin is watched here for the same reason it was watched on A1, with no
+monotonicity test.
+
+Exact stall-report and trigger formats, unchanged from A1 (GN:2202-2205,17934-17942), each followed by a
+newline:
+strata serve: stall report (engine %s): stage "%s" for %lld s; %llu layers served since the last finished step (0 = stopped, more = slow)
+strata serve: no progress for %d s during a request (%s) - stopping the engine so the server starts it again (issue #29)%s
+
+Inferred boot receipt. Once boot_identity.json exists, set adir to that attempt, verify the boot PID start
+ticks before and after reading /proc, and keep the output in the watcher record. This does not pause the
+runner before the first leg; on failure use STOP. Retain watchdog_s in the same watcher shell for the per-leg
+margin print in section 6. Four checks: STRATA_WATCHDOG_S reads back 900; STRATA_PREFILL_HELPER reads back 1;
+the boot's own variant gate recorded no problem; and the workspace switch, if the mechanism is an environment
+name, reads back from the booted engine with the expected value and appears in the attempt's
+window-config.json env block with that same value.
+
+boot_env= watchdog_s=
+pid=$(jq -er '.engine.pid' "$adir/records/boot_identity.json") && boot_ticks=$(jq -er '.engine.stat_start_ticks' "$adir/records/boot_identity.json")
+proc_ticks() { sed 's/^.*) //' "/proc/$pid/stat" | awk 'NF >= 20 {print $20}'; }
+test -n "$boot_ticks" && test "$(proc_ticks)" = "$boot_ticks" && env_read=$(tr '\000' '\n' < "/proc/$pid/environ" | grep -E '^(STRATA_WATCHDOG_S|STRATA_WATCHDOG_IO_S|STRATA_PREFILL_HELPER|STRATA_PREFILL_ISSUER|<WORKSPACE_SWITCH_KEY>)=') && test "$(proc_ticks)" = "$boot_ticks" && boot_env=$env_read
+printf 'pid=%s start_ticks=%s\n%s\n' "$pid" "$boot_ticks" "$boot_env"
+watchdog_s=$(printf '%s\n' "$boot_env" | sed -n 's/^STRATA_WATCHDOG_S=//p')
+test "$watchdog_s" = 900 && printf '%s\n' "$boot_env" | grep -Fx 'STRATA_PREFILL_HELPER=1' && printf '%s\n' "$boot_env" | grep -Fx 'STRATA_PREFILL_ISSUER=0'
+jq -c '.variant_gates' "$adir/records/boot_identity.json"
+jq -c '.env' "$adir/window-config.json"
+
+Inferred boot action: if the identity or read command or any final test fails, record that and STOP; never
+reuse a stale boot_env value. The jq variant gate result must be an empty list; a nonempty variant_gates means
+the boot gate refused, and BootFailed should already have ended the boot (R:1428-1435). If STRATA_WATCHDOG_IO_S
+is absent, record the source default of 9000 s as a default and not as an observed value.
+
+The record that carries the arm's honesty, named. Static reading (R:989-1008,1011-1016,1029-1032,1150-1164,
+1170-1174,1970-1985,2074-2105): if the mechanism is delivered with --engine-env, the runner writes
+engine_env_effect as requested, value, effect, changed and previous value, and checks engine_env with that key
+in the post-leg evidence; that is a config receipt and not a branch trace. If the mechanism is delivered as a
+control variant in a reviewer-approved runner instance, the equivalent receipts are the attempt's
+window-config.json env entry (R:924-930,1011-1016), the boot variant gate result (R:1029-1032,1392-1397) and
+the per-leg process-environment gate value (R:1172-1174). If the mechanism is compiled into a diagnostic build
+with no runtime name, then no record shows selection beyond the binary SHA and the pin, and the arm must say
+in as many words that its active-state evidence is the pin and nothing finer; that is a reviewer decision in
+section 12, not something this brief may assume away.
+
+Measured, archived, carried as reference and not as A3's own figures (A/leg_warmup.engine-log.txt:34,84-85,548;
+A/leg_warm_repeat_1.engine-log.txt:33,83-84,547; A/leg_warm_repeat_2.engine-log.txt:32,82-83,546): the three
+saved baseline leg logs, NUL stripped, contain indexed chunk wall ms, gpu and experts_host lines, paired
+chunk and gpu MMQ pool hit and miss plus wait-copy lines, and per-prefill invocation GPU timeline, wall and
+host staging lines. First indexed chunk examples are 22.293, 25.083 and 25.185 s; the largest indexed chunk
+wall per leg is 25.162, 25.509 and 25.278 s; the separate invocation-level wall field is not the indexed chunk
+field. First wait-copy examples are 5099, 7715 and 7854 ms. These reference values corroborate streamed work
+and are not a causal claim.
+
+6. Admission and production gates
+
+Measured (J:81-108; W/live_4/run_console.log:17-22;
+W/live_4/helper_no_spec_mt_min/records/leg_warmup.engine-log.txt:1-121 and leg_warm_repeat_1.engine-log.txt:1-107):
+the archived drafting-off warmup and repeat 1 were valid, HTTP 200 with the same 1223 token IDs, but neither
+had GDN_HASH or STATE_HASH. Repeat 2 was HTTP 503, same_process=false, zero IDs; it is not a numeric datum and
+not a diagnosed engine death. Engine log W/live_4/helper_no_spec_mt_min/logs/engine.log:396, last line: strata
+prefill timing: host: chunk setup (PLE rows, the expert stream plan) 3 ms, waiting for each chunk 0 ms, after
+each chunk (the draft layer, progress) 0 ms, PLE 0 ms
+
+Static reading, watcher responsibilities (approved job 6, R as cited; J:104-108). Use the actual attempt; never
+combine legs from different attempts. The watcher reads the runner's gate outcomes rather than reimplementing
+the same gates with different rules. Gate table, one gate per entry, giving what the runner enforces and what
+is left to the watcher.
+
+Fingerprint. Runner-enforced: gdn_prefill_all_legs requires at least one line anchored at the GDN_HASH prefill
+line per leg. state_hash_gdn_all_legs is also present, but STATE_HASH_GDN cannot satisfy the stricter gate.
+Failure is invalid_evidence (R:1645-1663,2071-2093). Watcher only: read the gate and counts; compare slots per
+section 8, not a 40-line admission threshold.
+
+Validity and identity. Runner-enforced: run_legs valid requires HTTP 200, nonempty answer and same_process;
+leg_bound_to_boot binds before and after PID and start ticks; one_engine_process_all_legs checks consistent
+before PID, ticks and SHA across legs. ids_nonempty, ids_match_completion and token_hash_saved_matches check
+token artifacts (R:1150-1155,1503-1509,1540-1542,1558-1570,1708-1730,2000-2009). Watcher only: STOP on
+failure; preserve the tail on same_process=false. Void 503, empty IDs or process mismatch; no second identity
+algorithm or numeric comparison on invalid legs.
+
+Provenance. Runner-enforced: binary_provenance.ok requires engine and helper hashes to match both pin and
+manifest; a mismatch refuses before prepare or boot (R:722-782,2523-2534). boot checks path and engine SHA and
+helper disk SHA. Attempt and evidence records: R:1964,2084-2105. Watcher only: retain the receipt and the
+explicit pre-flight pin-directory check; do not substitute source HEAD for binary identity.
+
+Memory and swap. Runner-enforced: mem_sampler_ok, mem_sampler_bound_to_engine, mem_peak_rss_mib_numeric,
+mem_peak_min_avail_mib_numeric, mem_peak_max_swap_used_mib_numeric and mem_peak_max_vram_mib_present, the last
+as an exact nonempty boot key set. The machine-wide swap peak is recorded and not gated on (R:1184-1203,2074-2093);
+a nonzero peak does not fail the leg. mem_peak_rss_reset_ok is recorded, not gated (R:824-841).
+Watcher only: record the boot key set and per-leg readings; check required card values are numeric and
+reconcile NVIDIA availability below. Do not duplicate the swap or exact-set rules.
+
+Workspace evidence. Runner-enforced: only the generic process-environment gate for the names the arm requests
+(R:1156-1164,1172-1174) and the variant gate if a variant carries it (R:1029-1032). No runner gate can tell a
+fresh establishment from a reused one, because no runner field describes the prompt path's allocation. Watcher
+only: the section 5 boot receipt, the record named there, and the per-leg positive experts_host and wait-copy
+with chunk staging. Absent streamed evidence voids A3.
+
+Inferred watcher check, per leg (carried from A1 section 4; P:7925-7952,8186-8187; the timing lines in
+section 5): after each leg set leg to the completed leg name and run the two commands below. The first retains
+each chunk's host staging, the separate invocation timing, the indexed stage, wait-copy and pool counts. The
+second is the falsifiable admission check: every leg needs at least one positive experts_host and one positive
+wait-copy, with indexed chunk host staging present. Missing or zero-only evidence voids A3 rather than yielding
+a null. No monotonicity test is applied. Retain the longest indexed single prompt-chunk wall, its chunk and GPU,
+and the boot limit beside it; that wall is a margin indicator and not a measured heartbeat gap. A workspace arm
+can move staging wall, because a fresh establishment adds allocation work, so a longer wall here is watched and
+not read as a defect on its own.
+
+leg_log="$adir/records/leg_$leg.engine-log.txt"
+tr -d '\0' < "$leg_log" | grep -E '^strata prefill timing: chunk [0-9]+ tokens [0-9]+ wall [0-9]+ ms gpu=[0-9]+ \| experts_host |^strata prefill timing: chunk [0-9]+ gpu=[0-9]+ .*pool hit .*miss .* \| gpu ms: wait-copy |^strata prefill timing: [0-9]+ tokens, GPU timeline .*wall .*host staging |^strata serve: prompt 154734 tokens ='
+tr -d '\0' < "$leg_log" | awk -v limit="$watchdog_s" -v leg="$leg" '/^strata prefill timing: chunk [0-9]+ tokens [0-9]+ wall [0-9]+ ms gpu=[0-9]+ \| experts_host [0-9]/ { ++n; if ($14+0>0) host=1; if ($9+0>max) {max=$9+0; chunk=$5; gpu=$11} } /^strata prefill timing: chunk [0-9]+ gpu=[0-9]+ .* \| gpu ms: wait-copy [0-9]/ {for (i=1;i<NF;i++) if ($i=="wait-copy" && $(i+1)+0>0) copy=1} END {printf "%s: longest_indexed_chunk_wall=%.3f s chunk=%s %s watchdog=%s s staging_lines=%d positive_experts_host=%d positive_wait_copy=%d\n",leg,max/1000,chunk,gpu,limit,n,host,copy; if (!(n && host && copy && limit==900)) exit 1}'
+
+Static reading (R:1355-1434; P:6206,8257): use the fresh boot and leg log slices only, with no previous boot
+merged into the evidence, for these lines:
+tr -d '\0' < "$engine_log" | grep -E 'engine started:|--warm-repeat-determinism ON:|claim batch read-back 1|read-back mismatch|pin FAILED|REFUSING:|loop plan audit'
+tr -d '\0' < "$leg_log" | grep -E '^strata claim-trace: layer=1 |^strata prefill: GDN_HASH '
+
+out=/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/a3_fixed_workspace_01
+adir="$out/helper_mt_min_cpu0"
+engine_log="$adir/logs/engine.log"
+pin=/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2
+jq '{capture_gates, capture_counts: {gdn_prefill_lines_per_leg: .capture_counts.gdn_prefill_lines_per_leg}, leg_gates, boundary_leg_gates, bad}' "$adir/records/evidence.json"
+test -d "$pin" && (cd "$pin" && sha256sum -c SHA256SUMS)
+jq '.binary_provenance' "$adir/records/evidence.json"
+
+Static reading, approved job 6 (R:727-782,1964,2084-2105; D:153-159): binary_provenance includes pin_dir,
+engine_path, helper_path, engine_sha256, helper_sha256, engine_sha256_pinned, helper_sha256_pinned,
+engine_mtime, helper_mtime, pin_sums_path, pin_sums_sha256, pin_sums, engine_matches_pin_sums,
+helper_matches_pin_sums, source_worktree, source_worktree_head, source_worktree_basis, ok and problems. A
+manifest read exercises the pin directory; there is no separate exists flag. The source HEAD and basis and the
+mtime are provenance, not a build manifest; F's c0a5b11fda label is stale. The pack table SHA is pinned on the
+coverage route, not used here (R:118-133,1221-1232).
+
+Correction 2026-12-16, source_worktree_head will not read the base commit here. When this passage was
+written the diagnostic patch worktree was expected to be clean at
+0e8782e2b574a65fd05c2f5512bcb03149dfa5ae, so source_worktree_head and source_worktree_basis could be compared
+loosely. Measured 2026-12-16 in this lane: /mnt/srcds/Strata-wt-diagnostic-loan-zero is on branch
+warm-loan-zero-diagnostic at HEAD 3456dfec821f9e471bbbef4937d5c9345417c5fa with no lines from git status
+--porcelain, two commits past the base, and a diff against the base of 2 files changed, 230 insertions, 0
+deletions, src/program/generate.cpp with 127 added lines and run/diagnostic_loan_zero_patch_notes.txt with 103
+added lines. A source_worktree_head two commits past the base is therefore the expected reading and is not a
+mismatch, not a second change and not a reason to void the arm. Read it as provenance for a worktree that
+carries the reviewed patch by design. Only a fingerprint mismatch or a helper SHA change is a STOP here.
+
+
+Static reading, approved job 6 (R:633-647,824-841,1146,1184-1203,1428-1431,1524-1528,2084-2105; B:281-310): the
+boot records expected_vram_cards once from DRM VRAM counters and a successful NVIDIA query, which adds nvidia0
+when it returns at least one GPU row. Every leg must match the whole observed inventory exactly; no presumed
+order, size or additional card indices. Command availability is not query success. The sampler suppresses query
+failures, so a missing NVIDIA key is not evidence of 0 MiB. If the executable was available but no nvidia0
+appears in the boot inventory, job 6 can still pass its exact-set gate; hold admission for missing helper
+telemetry under the reviewer's stricter numeric check. If the lookup failed but the boot includes nvidia0,
+retain the evidence and investigate the discrepancy; the runner's boot set still governs the runner gate.
+
+Inferred watcher check (same sources): set leg to each completed leg and use the same nvidia_smi_rc from
+pre-flight. Print the actual boot and observed keys as emitted, with no hardcoded key list and no relabeling.
+For this window card2 and card3 must be numeric on every leg; nvidia0 must be numeric only if the lookup
+succeeded. Record all peak fields and the RSS reset receipt; false or null reset is not a rejection and not a
+fresh per-leg VmHWM guarantee.
+
+jq -c '.expected_vram_cards' "$adir/records/boot_identity.json"
+jq -c '{leg, observed_vram_keys: (.mem_peaks.max_vram_mib | keys_unsorted), mem_peaks}' "$adir/records/leg_$leg.json"
+jq -e --argjson lookup "$nvidia_smi_rc" '(.mem_peaks.max_vram_mib) as $v | ([$v.card2,$v.card3] | all(type == "number")) and (if $lookup == 0 then ($v.nvidia0 | type == "number") else true end)' "$adir/records/leg_$leg.json"
+
+Static reading (R:788-841,1466-1468,1524-1528,2084-2105; B:247-310): mem_peaks holds max_rss_mib as the engine
+VmHWM, min_avail_mib as host MemAvailable, max_swap_used_mib as machine SwapTotal minus SwapFree sampled and
+rounded down to MiB, max_vram_mib, mem_peak_rss_reset_ok, bound and error. The record is per leg and in
+evidence.json. Keep low-VRAM warnings with the relevant card, peak and leg (D:130-135; R:328,353-359):
+
+tr -d '\0' < "$engine_log" | grep -niE 'VRAM free|low[- ]VRAM|out of (device )?memory'
+
+A3-specific memory note, inferred (P:3518-3522; GN:13041-13042,12771-12776): if the mechanism is possibility 1,
+an owned allocation replaces borrowed expert-cache slots, which changes VRAM placement and can change what is
+resident. The design's own warning about its timing-control mode applies in shape: the saved stage-0 headroom
+with everything loaded is only 280 MiB (GD item 14, cost and order), so an owned prompt region may not fit
+beside a full expert cache. Do not shrink the cache, move placement or change the prompt regime to make it fit
+without the operator's approval. Record actual VRAM peaks per leg and compare them against the baseline the
+archive holds. A shortfall that ends the boot, or a leg that only passes after a cache change, is not an A3
+result.
+
+Static reading (D:120-135,176; R:560-568,1467,1490-1514,1532-1539): record completion_tokens and finish_reason
+per leg. Unequal decode work permits exclusions only, never a positive claim. Claim-trace lines are evidence
+only, no coverage required. Optional FIXED_MAX_TOKENS_CAP is OFF pending operator sign-off (rules 45 and 46).
+R:1467 fixes 3600. A lower cap needs an approved number used consistently across compared legs and controls,
+with completion_tokens equal to the cap and finish_reason=length throughout. No cap change here.
+
+7. Watcher rules
+
+Static reading (E:26-47; R:2384-2442; H:1045-1058,1099-1108): use the actual runner exit marker from section 4;
+exit 0 is not proof of an admissible arm or of restored production. While measuring, ladder_status.json may not
+yet exist; when written in the measurement phase it lacks a top-level status. While recovering, status equals
+measurement_status, there is no restore key or restore_ok, and no records/restore.json yet. Approved job 6 sets
+and persists restore_ok=true after non-raising recovery returns (R:1893-1914,2430-2436), but restore can return
+with bad probe, engine or socket values (R:1856-1890). Treat the marker as control-flow completion only. Confirm
+restore.json health_probes, engine_sha_ok, drain and socket values, and the independent production proof before
+declaring recovered. On refusal restore.json says refused_undrained and summary restore_refused keeps
+measurement_status. Approved job 6 bounds the recorded restore_error text to 2000 chars (R:1901-1911). Never use
+standalone restore to bypass the refusal (R:1839-1854,2558-2559).
+
+Static reading (E:44-47; R:2420-2442; run/notes_block_20261215_reboot4_rerun.txt:10-14): a hard kill during
+recovery writes no subsequent final records, so pre-recovery status may be the last evidence. A reboot voids A3
+even if files survived; compare boot ID, escalate and require a separate recovery decision and production proof.
+Do not resume into the old directory.
+
+8. Reading table and hand comparison
+
+Inferred (D:85-93,106-126; J:81-108; GD items 13 and 14; A1B section 7): use only after the admission checks and
+only with evidence that the change was selected and, where a signal exists, active. W = warmup, R1 =
+warm_repeat_1, R2 = warm_repeat_2. Equality means matching answer SHA and token sequences, not matching
+four-digit internal fingerprints.
+
+The baseline this arm is read against, measured (A/leg_warmup.engine-log.txt:36-583,
+A/leg_warm_repeat_1.engine-log.txt:35-582, A/leg_warm_repeat_2.engine-log.txt:34-581; Q:190-199): each archived
+leg has 40 GDN_HASH lines and zero STATE_HASH lines, and all 40 differ from the corresponding line in each other
+leg, 0 of 40 identical for all three pairs. First differing zero-based slot is 2 for W against R1, 1 for W
+against R2 and 1 for R1 against R2, with slot 0 equal on all three and slot 1 equal on W and R1 but different on
+R2. The baseline is therefore a genuine three-way divergence, and A3's question is what a workspace change does
+to it.
+
+All three still differ. The reading is that workspace reuse of this region is not necessary for the divergence.
+This rules reuse out as a necessary condition under these tested conditions and says nothing about contents,
+about another region, or about a cause. It is a valuable exclusion and must be filed as an exclusion.
+
+The warm legs agree after a fixed, freshly established workspace is in place, that is R1 equals R2 with valid
+legs. The reading is evidence that reuse of the region is necessary for the divergence. This is evidence, not
+proof, for three reasons the verdict must state. First, establishing a fresh region changes more than freshness:
+it changes device addresses, alignment, residency and the timing of allocation, and the design's own item 14
+reasoning about contents against timing applies here in the same shape. Second, this is one arm on one machine.
+Third, agreement of the two warm legs alone does not touch the first leg, which the next row separates.
+
+W differs from R1 and R2, with R1 equal to R2. This is a different defect from three-way divergence and must be
+classified as such, not reported as an A3 result. It says the engine reproduces itself after the first request
+but not across it, which points at one-time first-request state, a cold-start path, or an initialisation that
+later requests no longer take, rather than at a per-request reuse. The fix qualification brief's table has the
+same row and calls it the same thing; A3 uses that wording so the two records cannot be read as disagreeing. It
+is not a partial success and it is not a pass.
+
+A single-difference pair, W equal to R1 with R2 differing, or W equal to R2 with R1 differing. The tested
+mechanism is implicated in part of the trial and not established as necessary. No cause claim, and a second arm
+at comparable, matched decode work is required before anything stronger.
+
+A mechanically voided leg. No information in either direction. A 503, an empty or missing token-ids file,
+same_process false, a changed engine PID, start ticks or SHA, a missing leg record, or a failed runner gate
+is not a numeric leg and must not be compared. Void is not a pass and not a failure
+of the hypothesis. Re-running to obtain a valid leg is legitimate only through the runner's already-approved
+retry rules, the two-real-attempt cap with --lost-reruns 0 (R:329-343,470-532); a void that persists after that
+is an infrastructure problem to report, and every further attempt is a new parent decision, never a silent loop.
+
+Unclassified. Hashes or logs conflict, a needed gate is missing, or decode work is unequal. Unequal decode work
+permits exclusions only.
+
+Exclusion-only limitation, in this brief's own words. A3 asks whether reuse of the region is necessary. A result
+that all three legs still differ excludes reuse as a necessary condition under these conditions and proves
+nothing else. A result that the warm legs agree is consistent with reuse being necessary and is also consistent
+with an address, alignment, residency or timing side effect of establishing fresh memory; it does not identify
+reuse as the cause, does not locate a race, and does not discharge any other hypothesis in the dossier. Nobody
+may read a positive from A3 as having found the cause of the divergence. If A3 and A1 and A2 all come back null,
+the dossier has three exclusions and no cause, and that is a legitimate dossier outcome, not a failure of the
+process.
+
+Secondary evidence to keep beside the token comparison, all carried from A1 section 7 (R:1483-1493,1506-1515,
+1532-1539; P:6206,7925-7951,8257; W/step2_analyzer_handoff.txt:103-113; E:85-88; D:77-84,106-119): the runner
+stores no raw answer text. It stores answer_sha256, token_count and token_ids_sha256 in leg JSON, and
+comma-separated IDs in records/leg_<leg>.token-ids.txt. The parent compares those plus completion_tokens,
+finish_reason, layer 1 claim traces, GDN_HASH digits by stage and visit, first-logits 0, 1 and 2 if written in
+logged call order, and pool hit and miss bytes and wait-copy per leg, chunk and GPU. Four-digit GDN matches do
+not prove state equality. Reference wait-copy was 5099, 7715 and 7854 ms, pool hits 11.06, 6.62 and 6.19 GB and
+misses 31.4, 35.9 and 36.2 GB, which is an association and not proof. Do not rerun for raw answer text. Compare
+only like arms: A1's archive is the issuer arm and A2's is the PLE arm, and neither shares A3's configuration.
+
+Exact GDN comparison, unchanged from A1, with rec set to the attempt records or the archived A path:
+
+rec="$adir/records"
+gdn_lines() { tr -d '\0' < "$rec/leg_$1.engine-log.txt" | sed -n 's/^strata prefill: GDN_HASH //p'; }
+( for pair in 'warmup warm_repeat_1' 'warmup warm_repeat_2' 'warm_repeat_1 warm_repeat_2'; do
+  read -r left right <<< "$pair"
+  printf '%s vs %s\n' "$left" "$right"
+  paste <(gdn_lines "$left") <(gdn_lines "$right") | awk -F '\t' '
+    {a=$1; b=$2; sub(/[[:space:]]+$/, "", a); sub(/[[:space:]]+$/, "", b);
+     if (a=="" || b=="") {print NR, "unaligned: missing line"; bad=1; next}
+     na=split(a,x,/[[:space:]]+/); nb=split(b,y,/[[:space:]]+/);
+     if (na!=nb) {print NR, "unaligned: unequal slot counts",na,nb; bad=1; next}
+     first=-1; for(i=1;i<=na;i++) if(x[i]!=y[i]) {first=i-1; break}
+     if(first<0) {print NR, "first_slot=none"; eq++} else print NR, "first_slot=" first, x[first+1],y[first+1]}
+    END {printf "%d/%d identical\n",eq,NR; if(!NR || bad) exit 1}' || exit 1
+ done )
+
+9. Measured timing reference and the cost of a void window
+
+Measured, from archived attempts, not from this window (S/run_console.log:29-36; D:75-76,100;
+W/draft_on_2_console.log:8-15; E:68; run/notes_block_20261215_fifth_reboot_window2_void.txt:18,27-28;
+W/boundary_capture_console.log:21-22): one prior three-leg attempt took about 28 min from launch to last leg,
+not including restore, 26 min 44 s from 15:55:02 to 16:21:46 on one capture and 27 min 57 s on another. A
+completed leg was 503 to 549 s, and prompt read about 455 to 478 s, with 455309 and 478355 ms endpoint
+examples; these are observed references, not bounds. Boot to boot_identity.json was 50 to 65 s. Restore launch
+to first healthy response was 73 to 75 s in the cited examples, which is not the full multi-probe closeout.
+
+The cost of a void window, measured (D:100; run/notes_block_20261215_fifth_reboot_window2_void.txt:12-24): one
+void window cost 5170 s, from 15:26:17 to 16:52:27 restore launch before the reboot. That is about 86 minutes
+against a run of about 28. Do not budget it as an expected A3 run, and do not treat a void as cheap. A void
+caused by a runner gate or a missing nvidia0 stops at leg 1 and costs only boot plus the failed leg, so the
+early gates in section 3 are worth their friction; a void caused by an engine death mid-leg costs a leg and possibly
+the window.
+
+Not read by this lane, and therefore not quoted: A1's own console timings and per-leg walls. This lane is under
+hard isolation and did not open A1's output directory. The window owner should read A1's run_console.log once
+A1 closes and prefer those figures over the archival ones above, and treat A1's, A2's and A3's timings as
+separate observations rather than pooling them.
+
+Planning shape, inferred from the measured figures and not a promise: three legs of roughly 9 to 10 min each
+plus prompt load, so about 28 to 30 min from launch to last leg, plus boot, plus restore. A fresh establishment
+of the prompt region per request adds allocation and possibly copy time whose size is unmeasured; the design
+records no measurement for it, and no estimate is offered here because none would be measured.
+
+10. STOP conditions
+
+Static reading (R:1026-1069,1274-1305,1308-1311,1364-1434,1503-1542,1553-1570,1944-1947; L:83-86; E:44-47): stop
+on a wrong engine path or SHA, wrong or missing flag lines, any failed leg or manual gate, an unexpected
+listener, or a reboot. The boot argv must show the executable and its SHA, exactly one
+--warm-repeat-determinism, --dflash, --spec 5, --suffix-draft 0, --loop-passes 2, --conversation-cache-mib 0,
+--prompt-cache 0 and --pcie-frac 0, with no --adapt-min-gain and no --adapt-swaps in argv. Require ON read-backs
+for CPU share 0.0 and IQ min 1, claim batch read-back 1, and STRATA_PREFILL_HELPER=1 in the booted environment,
+plus STRATA_WATCHDOG_S=900 and an empty variant_gates list. A listener before launch means do not launch. If a
+live runner already owns the window, the named watcher immediately requests STOP. A3 adds one STOP of its own:
+if the mechanism cannot be named in one sentence with the file and line that implement it, the arm is not
+dispatchable and must go back to the reviewer rather than being dispatched on a guess.
+
+Static reading (R:329-343,372-397,433-439,470-532,536-537,1308-1311,1452-1455,1944-1954,2158-2212,2402-2408):
+--lost-reruns 0 blocks evidence and lost_replay retries, not one transient retry within the two-real-attempt cap.
+The transients are transient_engine_crash, transient_engine_hang, transient_boot_launch, engine_pid_gone,
+health_lost_between_legs, engine_process_changed, leg_timeout and infra_unknown. If the boot health probe finds
+something already serving, PortOccupied becomes port_occupied_burn, one uncounted retry if there is no previous
+burn; not every unexpected listener necessarily answers health. Both allowed retry routes require
+ensure_drained. STOP in OUT, not in the attempt directory, prevents the next loop iteration from launching if it
+is present when the runner checks it, and is also checked before each leg. It neither cancels an in-flight
+operation nor stops already executing retry cleanup, and it does not prevent built-in recovery. A late STOP
+cannot promise no relaunch after the next iteration passed the check.
+
+Inferred watcher procedure (same sources; R:1768-1824,2420-2442): act at first failure evidence, not at verdict
+or process exit. Watch for boot failed, wrong path or flags, invalid leg or valid false, health loss, an occupied
+port, a failed manual check or a boot-ID change. Leave STOP in place until the runner exits. Do not kill by
+pattern, do not manually remove an unknown listener, and do not start a competing restore. If an unexpected
+listener appears during a live window, issue STOP and escalate its identity immediately; the runner's own drain
+may already be running and STOP is not a safety interlock for it. If a retry boot already began or the machine
+rebooted, void the window and hand back; never treat a retry as the A3 result after a STOP condition.
+
+Inferred watchdog STOP and evidence (GN:2196-2205,17918-17942; R:1503-1509,1540-1542,2177-2188): STOP on the
+watchdog trigger or stall line, or on same_process=false. On same_process=false capture the actual attempt engine
+log's last 40 lines immediately, before classifying and before a new attempt obscures the evidence, and keep the
+path and the last line beside the captured tail. A stall report plus the trigger can support watchdog
+attribution; same_process=false, a 503, a missing tail or a slow chunk wall alone cannot. Never report such a
+leg as a numeric difference. If the tail evidence is missing, report the invalid leg only and make no
+engine-death claim. Do not quote an engine-death assertion to the operator without the actual log path and its
+last line.
+
+Static reading, failure triage (A4; GN:17891-17942; frozen serve/server.py:349,1217,1660,3305,3315-3337,
+3352-3398; verify source at 0e8782e2:3834,3837,5699): on same_process=false read all three signatures before
+classifying, each with its own evidence. The engine watchdog shows a no progress line plus a stall report and
+exits -6. A server silence kill shows no engine-log kill trace and is the server's 300 s silence path ending the
+engine, not the mere absence of an engine line. A verify timeout shows a verify timed-out error at a layer with
+the matching fatal-prefix handling in the server log, and exited -15 in the archived signature; the engine
+reports the error and does not itself send the signal. For any death also retain the server log line, the engine
+stopped unexpectedly with its exit code, beside its path, and check the kernel journal for that minute for a GPU
+reset or hardware error, recording the command output or any journal access error. No matching journal entry
+alone does not assign a cause.
+
+journalctl -k --since "$minute_start" --until "$minute_end" --no-pager
+
+Measured attribution limit (J:89-93; run/notes_block_20261216_job6_brief_revise_design_revision.txt, record lane
+ses_d8369d758ffeV0JpyPl8QMSRK8; dossier review dated 2026-12-16): the longest failing leg at 654.87 s against a
+900 s setting does not by itself exclude this watchdog, because it counts a no-progress gap and not leg
+duration. The exclusion rests on the absence of the stall lines, which the engine prints before aborting.
+
+touch -- /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/a3_fixed_workspace_01/STOP
+printf 'engine_log=%s\n' "$engine_log"
+if test -r "$engine_log"; then
+  engine_tail=$(tr -d '\0' < "$engine_log" | tail -n 40)
+  printf '%s\n' "$engine_tail"
+  printf '%s\n' "$engine_tail" | awk 'NF {last=$0} END {print "last_line=" last}'
+  printf '%s\n' "$engine_tail" | grep -E '^strata serve: (no progress for [0-9]+ s during a request|stall report \(engine )'
+fi
+
+11. Restore, restore.json fields and the by-hand production proof
+
+Static reading (D:136-144; R:1800-1824,1839-1890; A1B section 5): the runner alone owns in-window teardown and
+restore. The window owner then proves production is back by hand: stop exit code 0 and verified drain, a healthy
+loaded response, and one real nonempty per-request temperature-0.0 completion with HTTP 200. Both
+run/prod-iq3xxs-ud-mixed.sock and run/prod-iq3xxs-ud-mixed2.sock must accept. Record the live engine PID and
+start ticks with /proc exe SHA 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126, and the live
+helper PID and start ticks with live exe SHA bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b.
+The runner does not itself prove the real temperature-0 completion or the live helper SHA on restore. A refusal
+is recorded as refused_undrained and never as healthy.
+
+Static reading (A1B section 6; E:26-47; R:1856-1890,1893-1914,2430-2436): the restore.json fields to confirm are
+health_probes, engine_sha_ok, the drain and socket values, restore_ok, restore_refused and restore_error bounded
+to 2000 chars, read together with the independent production proof. restore_ok true is insufficient on its own,
+because restore can return with bad probe, engine or socket values. A reboot voids the window even if files
+survived; do not resume into the old directory. A hard kill during recovery may leave pre-recovery status as the
+last evidence.
+
+A3-specific restore note, inferred (GN:13041-13042,12771-12776; A1B section 3): if the mechanism replaced borrowed
+slots with an owned allocation, the recovery path's socket and tree assumptions are untouched, because the
+launcher and its ROOT are unchanged, but the VRAM released at engine exit is larger. That is not a restore risk
+and must not be written up as one. The one real risk is unchanged from A1: a leave-behind of the window's own
+artefacts under a path the launcher reads. Section 4's freshness check, applied before the stop, is what
+prevents it.
+
+12. Open points for the reviewer and operator
+
+Conditional on both earlier arms, and that is not a formality. A3 runs only if A1 and A2 both leave the cause
+open, and only after both have been read. If either earlier arm, on its own, retires the hypothesis A3
+addresses, A3 is not needed and must not be run for completeness. If A1 or A2 produces a matching pair, the
+dossier needs a second arm at comparable, matched decode work before any cause claim, and that second arm takes
+precedence over A3 on the same hardware time.
+
+The mechanism is not pinned by the design, and the smallest set is three, named in section 1. The reviewer
+chooses among the borrowed-to-owned replacement, a forced per-request re-carve, and a fixed dedicated region
+re-established per request, and states which allocation is replaced and what replaces it, with the file and
+line. Until then this brief cannot say what the single change is, and it must not be dispatched.
+
+Correction 2026-12-16, the build this paragraph points at runs in an already patched worktree. When it was
+written the patch worktree was expected to be clean at the base commit, so "the diagnostic build of GD with
+the build script and its staging recipe" implied nothing about the tree's state. Measured 2026-12-16 in this
+lane: /mnt/srcds/Strata-wt-diagnostic-loan-zero is on branch warm-loan-zero-diagnostic at HEAD
+3456dfec821f9e471bbbef4937d5c9345417c5fa, git status --porcelain there returns no lines, and the diff against
+0e8782e2b574a65fd05c2f5512bcb03149dfa5ae is 2 files changed, 230 insertions, 0 deletions, namely
+src/program/generate.cpp with 127 added lines and run/diagnostic_loan_zero_patch_notes.txt with 103 added
+lines. The build therefore starts from a tree two commits past the base that already contains the reviewed
+patch. A builder must not expect a clean tree at the base commit, must not check out the base commit, must not
+reset or clean the worktree, and must not treat the patch's presence as an unauthorised change. The design's
+recipe governs the build directory, the switches and the pin name.
+
+It may need a diagnostic build rather than a variant selection. The approved runner's boundary variants are two,
+prefill_helper_off_mt_min_cpu0 and ple_per_token_mt_min_cpu0, and neither is a workspace control; no engine-side
+name for this change was found. So either an engine-side name is added that --engine-env can reach on the
+current pin, or the change needs the diagnostic build of GD with the build script and its staging recipe, in
+which case GB section A applies in full: the receipt must print the actual post-halving chunk and the
+lending-time first slot, the withdrawal-count assertion must precede any clear, a relative trace path must be
+cited as rebased or replaced by a required resolved absolute path, and a CUDA compile check of the patched
+sources must be recorded or recorded as impossible on this host with the reason. GD's qualification section then
+governs this arm too: an off gate that reproduces the baseline first request, an on gate with first-request
+parity, and a mismatch that fails the arm rather than being averaged.
+
+SUPERSEDED 2026-12-16, the helper-off entry in that pair of boundary variants. The list is a
+correct fact about the runner and is kept as it stands; what is withdrawn is any dispatch of that
+entry as a leg, here or in any other arm of this campaign. Operator ruling of 2026-12-16, his
+words, verbatim: "No helper off runs. who came up with that? i repeatedly said that we A. have
+already tested helper off and B. the engine is not supposed to work without helper". No helper-off
+arm may be run in this campaign or any successor without a fresh explicit ruling from him.
+Helper-off is already tested and is not an open hypothesis, and the engine is not built to run
+without the helper, so such a leg would measure a broken configuration and must never be called a
+control; the comparison baseline is the same configuration with the helper running. This changes
+nothing about which mechanism A3 tests, and A3 remains helper-on throughout, as section 2 states. The
+ruling is recorded at
+run/pp-opt-warm-temp0-20261214/window3/operator_rulings_20261216_next_window_and_helper_policy.txt,
+ruling three.
+
+The operator's build authorization is separate and outstanding. GB ends with the statement that nothing in that
+record authorizes a build and that an operator authorization is still required. This brief does not authorize a
+build, a staging, a pin or a window, and it does not ask for one.
+
+The swap waiver is not on file. Two drafting lanes searched W, run/ and brainfile.txt on 2026-12-16 and found no
+record of the waiver the caller asserts, and FQB records that no file searched contains the word waiver. Either
+the operator records the waiver in writing with its date and the file that holds it, or A3's pre-flight blocks
+under the A1 rule and the arm is not dispatched. The runner's per-leg swap-magnitude gate was removed on
+2026-12-16, so no waiver is needed for it and the recorded peak is a reading, not a void condition.
+
+Runner identity is undetermined for a diagnostic pin. The committed runner hard-codes ENGINE and ENGINE_SHA and
+refuses a staged engine whose SHA differs (R:23-24,763-764,1364,1932). Either a reviewer approves a separate
+runner instance naming the new pin and SHA, with its blob hash recorded, or the approved runner is re-pointed
+under reviewer approval. This brief requires that the executing runner be the committed approved one, or a
+reviewer-approved instance with its blob hash recorded; it authorizes neither edit.
+
+Active-state evidence is the weakest part of A3. No unconditional engine-log line announces the prompt path's
+layout or its allocation, HIP cublasSetWorkspace is a no-op here, and the only layout line that exists fires on
+a chunk halving. If the reviewer wants a printed receipt, the implementation must add one, in the shape of the
+design's loan receipt, and that line must be named here before launch. Without it, A3's honesty rests on the
+attempt config, the boot variant gate and the process-environment read-back, and the verdict must say so in as
+many words. This is the same open point A1 and A2 carry for their own switches.
+
+Placement and VRAM. 280 MiB is the saved stage-0 headroom with everything loaded (GD item 14, cost and order). An
+owned or dedicated prompt region may not fit beside a full expert cache, and the design forbids quietly shrinking
+the cache, using a smaller stand-in, or letting the region page. If the arm needs a placement change to fit,
+that is an operator decision and a different arm.
+
+What follows A3 either way. Three exclusions with no cause is a legitimate dossier outcome. A positive from A3 is
+not a cause and must be labelled as evidence that reuse is necessary under these conditions, with the address,
+residency and timing confounds named. No promotion, no default change and no benchmark regime change follows
+from any A3 result; rules 45 and 46 keep the testing regime with the operator. Nothing in this brief has been
+executed: no file was built, staged, booted or measured by this lane, and this lane sent no request to port 8009
+and did not open the A1 output directory.

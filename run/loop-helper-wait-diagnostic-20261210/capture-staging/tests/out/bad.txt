@@ -1,0 +1,1 @@
+nsys-sqlite: cannot read /mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/tests/fixture.engine.log.txt: file is not a database

@@ -1,0 +1,108 @@
+2026-12-16 divergence investigation: runner fix series, reviewer verdicts, saved-log and source follow-ups after the fourteenth append
+  runner drain commit 7dff3d2c57 reviewed by DeepSeek V4.1 Flash 1017 in session ses_d83b18565ffeOdEyz7iWVmgTOe
+    verdict REVISE with one required change
+      on a refused restore the untimed ladder raised from finally before ladder_verdict.json was written
+      so a watcher keyed on that file read a refused run as still running
+    drain gate judged sound
+      six samples 1 s apart
+      process, socket, supervisor and listener checks on port 8009
+      on-disk stop-all only, no inline pattern kill, bounded
+    refusal recorded in restore.json as refused_undrained and judged the safer choice
+    timed ladder and manual restore unchanged
+    Step 2 path always ran stop-all
+    other two runners and reader untouched
+    optional notes 1 to 3 turned into commits below; notes 4 and 5 confirmed by the fixer without change
+  fix series on quality-arm-driver over 7dff3d2c57, Sol fixer, parent-verified on disk
+    05b0224a2b terminal verdicts and Step 2 status written when untimed recovery is refused or raises
+      refusal verdict at runner line 1949
+      Step 2 failure verdict at 1908 and status at 1857 via 1911
+      exit stays non-zero
+    f675ebed43 refusal record carries the failed check, attempt and sample indexes and bounded command-output tails
+    81805f6224 ss stderr recorded, never deciding the port state
+    55ee695ebd harness cases for the bare timed restore and for an un-runnable stop script
+    runner cc131ace, harness 7e7c5a2c, reader ff5b16b3 untouched
+    offline harness 134 of 134 in window3/step2-harness-restore2.log; the old log still reads 130 of 130
+    other two runners and live stop-all.sh 3d960d3e unchanged; nothing pushed or merged
+    the armed runner sha is now cc131ace, superseding 6eb157ec and 6fd4bee0
+    second reviewer look at the four commits in the same session in flight; approval needed before any window
+  saved-log extraction, DeepSeek explorer
+    source: three per-leg logs of window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records with null bytes removed
+    no per-expert stream plan, residency or eviction line exists in the logs
+    first-chunk pool line per leg
+      warmup hit 11063091200 miss 31416217600 MMQ gate/up 8617
+      repeat 1 hit 6624819200 miss 35867545600 MMQ 8606
+      repeat 2 hit 6191155200 miss 36218521600 MMQ 8615
+      the fresh leg hits more than the warm legs
+    stage memo disabled in all three, MemAvailable 14978, 13920 and 13934 MiB, page cache 18227 MiB
+    low-VRAM warning at request start
+      warmup 280 MiB free with reserve 512
+      repeat 1 66 MiB with reserve 704
+      repeat 2 absent
+    helper timeouts and fallbacks 0 in all three
+    layer 0 claim list byte-identical in all three
+    layer 1 identical warmup against repeat 1 and 45 expert counts differ against repeat 2
+    layer 2 differs by 4 against repeat 1 and 104 against repeat 2
+    flags r h s x never differ at layers 0 to 2
+    the only line kind differing before any expert count is the low-VRAM warning
+  pool and VRAM reserve, enumeration lane, conditional static analysis of 0e8782e2
+    the pool counters are the managed host expert-blob cache
+      payload bytes on hits and on misses after a file read
+      the difference of shared store counters
+      all three saved lines say gpu=1, so not attributable to stage 0 or layers 0 and 1
+      src/core/ram_pool.cpp:236-237, 266-277; src/core/pool_expert_cache.cpp:93-107, 178-183
+    a hit and a miss feed the same staging copy, device ring and dispatch
+      the hit status never reaches dequantization, GEMM, tile selection or combine
+      src/core/pool_expert_source_adapter.cpp:207-260; src/prefill/prefill.cpp:4785-4794
+    MMQ is off in the saved arm
+      the MMQ groups label counts local product launches on the FP16 path and is printed, never used for dispatch
+    warm mode freezes GPU residency, not the host cache
+      LRU with scan resistance off, the boot profile fills fetched blobs, prompt loans stream pairs again
+      a fresh leg can hit more (inferred)
+    the VRAM warning only recommends a reserve of round_up_64(256 + 512 minus free MiB)
+      silence says nothing about repeat 2
+      src/program/generate.cpp:19435-19449
+    free VRAM shapes the boot split, cache sizes, borrowed buffers and chunk ceiling
+      request-time reads are failure diagnostics, not arithmetic choices
+    ranking unchanged: 1 rocBLAS solution or workspace, 2 staging lifetime, 3 helper row values
+      pool residency stays demoted
+      a router-only explanation is insufficient because the layer 1 state-slot fingerprint differs
+  workspace and protocol, kernel-logging lane, source read only
+    Tensile winner prints on engine stdout are not safe on the stock serving pipe
+      a complete unknown line is ignored or queued
+      a partial or interleaved fragment can hide or break the T, PP and DONE frames
+      serve/server.py:1692-1705, 3030-3045
+    the engine log captures stderr only; no stock option sends only Tensile output to a file
+    a rocBLAS pool can grow in general
+      on the archived path no ordinary GEMM makes the workspace differ between requests
+      selection happens before allocation
+      all 206 nonzero-workspace entries of the installed gfx906 table carry WorkspaceCheck
+    one prompt and one loop handle per device; no reduction caller on them
+    ROCBLAS_DEVICE_MEMORY_SIZE=33554432 at process start replaces the default pools at the same size
+      nominal addition 0 MiB
+      archived free VRAM 280 and 356 MiB loaded, 66 MiB at warm request start
+    recommendation: logging only with the workspace unchanged and only with a protocol-safe correlated capture
+      defer rather than run a workspace-only arm
+    admission gate raised by the lane: equivalent decode work
+      archived legs emitted 794, 1055 and 849 tokens over 370, 457 and 380 verify windows
+  facts the fourteenth block named as missing, now recorded
+    five gate-fix commits 6908d8003c to 7f1a506a23 on quality-arm-driver
+      runner 6fd4bee0 before the drain commit, harness 3cb9d07e, reader ff5b16b3, offline harness 129 of 129
+    stop script evidence line proposal b9c4943f on branch stop-script-evidence-line
+      worktree /mnt/srcds/Strata-wt-stop-script-evidence-line; live stop-all.sh 3d960d3e; Oracle diff look pending
+    helper-off question to the operator open, default skip
+      the helper-off arm contradicts the operator's rule of 2026-12-14 that the helper is vital
+  in flight at append time
+    local lane drafting-state audit, state written only by a drafting decode that can survive into the next request's prompt read
+    engine-side numeric fingerprint map and uprobe feasibility follow-ups on Sol
+    the dossier reviewer look waits on them
+  reboot facts added late
+    seventh reboot 2026-12-15 after 17:44, machine up since 17:42:05
+    pair supervisor started production 17:43:09
+    parent proof by hand 17:52:03
+      health ok loaded true
+      temperature-0 answer 323 in 5.4 s, 68 prompt tokens, 56 completion tokens
+      port 8009 held by server pid 23039
+      live engine and helper from candidate-pin-20261210-elide-devbuf, hashes not re-checked
+    operator order about 17:50, verbatim
+      prod is back, delegate now; can use gpt 6.2 sol now, unlimited until further notice
+      later superseded by the routing order of 2026-12-16

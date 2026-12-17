@@ -1,0 +1,128 @@
+{
+  "pid": 142141,
+  "start": "5788019",
+  "time": "2026-12-13T03:43:40.680324+00:00",
+  "target": [
+    3,
+    5,
+    7,
+    9,
+    11,
+    13,
+    15
+  ],
+  "threads": [
+    {
+      "tid": 159166,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159168,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159169,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159170,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159171,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159172,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159173,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159174,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159175,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159176,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159177,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159178,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159179,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    },
+    {
+      "tid": 159180,
+      "name": "strata-stage",
+      "start": "5792526",
+      "cpus": [
+        0
+      ]
+    }
+  ]
+}

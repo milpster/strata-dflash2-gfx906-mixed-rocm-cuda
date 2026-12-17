@@ -1,0 +1,228 @@
+READ ISOLATION ENFORCEMENT PROPOSAL
+campaign pp-opt-warm-temp0-20261214, window3, written 2026-12-16, by a proposing lane
+Status: proposal only. Nothing registered as committed (rule 11 does not apply to a proposal), nothing changed
+outside this file, no window started or stopped, no build, no GPU work, no request to port 8009. The live
+directory a1_issuer_inline_01 was not read, stat-ted, listed or written, and no file inside it was opened.
+This study broke the same class of rule it is about, repeatedly, and its own record is the best evidence in it.
+The barred directory's name reached the transcript twice, and its entry metadata was read more times than that.
+Rather than a count that would itself go stale, here is every form of ancestor-scoped action taken, by class.
+Directory listings through the read tool, which returns a directory's entries one level and accepts no
+exclusion argument: run/ was listed, then the campaign directory, then window3. The barred directory appeared
+as one name at the window3 pass; nothing inside it was listed or opened. This is the precedent disclosure
+document's own one-level parent listing and it is this study's worst act.
+Bare listings of run/ with ls plus a grep for a scratch-directory name, twice, one of them to prove a probe
+directory had been deleted.
+A grep rooted at run/ with --exclude-dir=a1_issuer_inline_01, a basename form proven working in section 4
+before it was used; it printed ten top-level file names and no match from inside the barred directory.
+git status --porcelain from the repository root, which walks the working tree; its first twenty lines were
+bench/ paths and none concerned window3.
+git status --porcelain scoped to window3, which printed the barred directory as one untracked entry so its full
+path reached the transcript a second time.
+Four find passes at window3 top level with -mindepth 1 -maxdepth 1, which read entry metadata (name, mode,
+size, mtime); all four printed counts or selected file names only.
+git ls-files over run/, which reads the index rather than the working tree and so never opened anything under
+the barred path.
+One git check-ignore probe naming a hypothetical child path under it to test a rule; it printed nothing and
+exited 1.
+No file inside the directory was opened by any of these, and no line of its content was printed. What this
+shows is not that the discipline failed in this lane alone. It shows that a lane trying to comply, with the
+barrier foregrounded in its instructions, still produced two name disclosures and several metadata reads, and
+would have produced content had any of those commands been written one flag differently.
+All paths below are relative to /mnt/srcds/Strata unless they start with a slash.
+
+1. THE PROBLEM AS THE EVIDENCE SHOWS IT
+
+Five lanes in one day were told not to descend into one live measurement directory and five descended. The
+failures were one kind, not five: a command whose root was an ancestor of the barred directory, where the
+exclusion was absent, silently did not match, or was applied to the output after the read. No lane consumed
+the numbers, but that was luck. The directory is a live measurement; the campaign's documents are meant to
+be independent of it, and one number copied out would end that independence.
+
+2. WHAT THE BARRED DIRECTORY HOLDS, FROM NAMED FILES ONLY
+
+Not entered for this study. The contents are fully described by the window brief, which is outside it.
+
+run/pp-opt-warm-temp0-20261214/window3/a1_window_brief.txt:39 gives the argv with
+--out /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/a1_issuer_inline_01 run.
+Line 100 redirects stdout and stderr to $out/run_console.log. Line 43 and runner
+run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py:2516 state that before
+launch the directory holds exactly one regular file, run_console.log, and any other entry fails freshness.
+Line 158 fixes adir=$out/helper_mt_min_cpu0; lines 115, 159, 161, 172, 173, 88, 184 and 242 name what the
+runner then writes: records/boot_identity.json, records/leg_warmup.json, leg_warm_repeat_1.json,
+leg_warm_repeat_2.json with their .engine-log.txt and .token-ids.txt siblings, records/evidence.json,
+records/restore.json, logs/engine.log, $out/STOP, and at the out root ladder_status.json and
+ladder_verdict.json. Brief line 198 states the runner stores no raw answer text, only answer_sha256,
+token_count, token_ids_sha256 and the token ids in records/leg_<leg>.token-ids.txt.
+
+Purpose: three legs (warmup, repeat 1, repeat 2) of the same 154734-token prompt at per-request
+temperature 0 with the diagnostic engine built with STRATA_PREFILL_ISSUER=0, plus the restore record for
+returning production. Brief lines 92 and 242 show the window owns port 8009 while it runs.
+
+Two consequences for any isolation measure. The directory is written by path, every write re-using "$out"
+(brief lines 98, 100, 158, 242), so renaming or moving it mid-window breaks the runner. And its contents are
+the arm's only evidence: they cannot be deleted, chmod-ed shut for the writer, or republished elsewhere while
+the arm is live.
+
+The existing precedent for not entering it is a document outside it,
+run/pp-opt-warm-temp0-20261214/window3/window3_directory_inventory_and_disclosure_check.txt, whose listing
+pass used find -mindepth 1 -maxdepth 1 with an explicit -type, and whose entry for the live directory reads
+"LIVE WINDOW, name and mtime from the parent listing only, not entered". That is one lane's discipline, not a
+mechanism, and it is the same kind of measure that failed elsewhere today.
+
+3. WHAT THE REPOSITORY ALREADY HAS FOR LIVE OR TRANSIENT DIRECTORIES
+
+No rule, no warning, no ignore entry. Named findings:
+
+run/README.md does not exist. The read of that path returns file not found.
+run/pp-opt-isolated-20261212/README.md exists and documents a round layout (adapter/, pins/, arms/, evidence/,
+runs/) and says runs/ artifacts were intentionally not copied, but says nothing about live read isolation.
+.gitignore has no entry for run/pp-opt-warm-temp0-20261214 and no entry for any live window; git check-ignore
+on run/pp-opt-warm-temp0-20261214/run_warm_temp0.py returns 1, not ignored. Its run-related lines are
+.gitignore:127 (a bench records path), .gitignore:129 (run/mixed-pair-*/) and .gitignore:150-157 (eight
+specific pin binaries). run/ is otherwise tracked: git ls-files run returns 455 files, 23 of them under
+run/pp-opt-warm-temp0-20261214/window3, so the live output sits in a directory family that is normally
+committed.
+Naming: window3 keeps five older live windows as live_1 through live_5 (window3 listing), and the current one
+is named a1_issuer_inline_01 after its arm, not live_6. The name carries no marker that it is live.
+docs/BENCHMARK_PROTOCOL.md (533 lines) has no live-directory rule; its only matches for live are lines 251 and
+517, both about stream deltas. CONTRIBUTING.md has no match for run/ or live.
+AGENTS.md mentions run/ only at lines 168 and 176, for supervisor state files.
+Outside-the-tree working directories are already the house practice for source, not for windows: the A1 brief
+cites /mnt/srcds/Strata-wt-warm-repeat-determinism/src/prefill/prefill.cpp, a worktree outside the search root.
+No campaign writes its live window outside the tree today.
+
+4. WHAT THE TOOLS ACTUALLY DO, MEASURED
+
+Measured today on a scratch directory I created and then deleted, /mnt/srcds/Strata/run/isolation_probe_20261216,
+holding keep.txt and bar/inside.txt, both containing the token PROBEMATCH. Nothing was run against the barred
+directory or any ancestor of it. Versions: rg 15.1.0 at /home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin/rg,
+GNU grep 3.12 at /usr/bin/grep, fd present at the same pi-node bin directory. Results:
+
+rg -n -g '!bar/**' PROBEMATCH <probe> printed bar/inside.txt. Exclusion did not apply.
+rg -n -g '!./bar/**' PROBEMATCH <probe> printed it. Exclusion did not apply.
+rg -n -g '!**/bar/**' PROBEMATCH <probe> excluded it, rooted at the probe and rooted at the repository.
+rg -n -g '!bar' PROBEMATCH <probe> excluded it. A bare directory name works; a root-relative path did not.
+rg --exclude bar PROBEMATCH <probe> exited 2 with "unrecognized flag --exclude". A lane carrying grep habits
+into rg gets a hard error; a lane that then retries without the flag gets a silent leak.
+grep -rn --exclude-dir=bar PROBEMATCH <probe> excluded it.
+grep -rn --exclude-dir=<absolute path to bar> PROBEMATCH <probe> printed bar/inside.txt. This is the
+"glob did not match the way the author expected" class, reproducible in one command.
+find <probe> -type f -name '*.txt' | xargs grep printed it; finding with -path '*/bar' -prune -o ... excluded
+it. The prune and the search are the same command or they are not isolation.
+git grep does not see live output at all: git grep on an untracked path returns 1 with no output.
+A .gitignore inside the probe containing 'bar/' was honoured when rg was rooted at the repository root and
+was NOT honoured when rg was rooted at the probe directory itself; the debug trace shows rg opening
+./.gitignore and then "ignoring ./.gitignore: Ignore(IgnoreMatch(Hidden))". Same file, same rules,
+root-dependent result.
+A .gitignore pattern shaped as a path ('isolation_probe_20261216/live/') excluded nothing under either root,
+and git -c core.excludesFile=<that file> check-ignore -v --no-index on the same path returned 1. The pattern
+looked right and matched nothing, silently.
+chmod 000 on the directory stopped content reads (rg exit 2, grep exit 2, "Permission denied", sibling file
+still printed) but did not stop the directory name, size, mode and mtime being read via stat and ls on the
+parent (both exit 0, stat printed mode 0). Permissions do not prevent the stat failure, and they turn a quiet
+read into a tool error that 2>/dev/null or || true hides.
+chmod 000 also broke a writer of the same uid: creating a file inside returned "Permission denied".
+
+The read tool every lane uses for named files is not a file reader only: pointed at a directory it returns that
+directory's entries, one level. Naming an ancestor directory to it is therefore a descent of exactly one level,
+it accepts no exclusion argument, and it is how this lane's own name disclosure in the header happened. It is
+the simplest accidental descent available and the least visible, because a one-level listing looks like
+"just the brief and a few documents".
+
+Identity, relevant to section 5: id reports user srcds, uid 1000; run/ is owned by uid 1000; sudo -n true
+returns "interactive authentication is required", exit 1. Every lane and the window runner share one uid and no
+lane has root non-interactively. Permission-based isolation therefore cannot separate lanes from the window
+owner without an operator action, and any chmod or ownership change on a live directory stops the runner
+writing it (measured above).
+
+5. THE FIVE FAILURES, FOR SHORT
+
+F1 a stat of the directory.
+F2 scratch files written near it, plus two recursive greps rooted at an ancestor.
+F3 a ripgrep whose exclusion glob silently did not apply, matched lines printed.
+F4 repo-root greps that passed through it before filtering output.
+F5 a locating grep whose scope descended into it and discarded the output.
+
+6. OPTIONS, SMALLEST FIRST
+
+6.1 Option 1, the discipline rule. No lane may run any recursive search rooted at an ancestor of a live
+window directory; every read names a file, or a directory that is not an ancestor. Changes: nothing, 0 files.
+Cost: one paragraph, repeated in each dispatch, unenforceable. Applies while a window runs: yes, trivially.
+Prevents: none of F1 to F5 as a mechanism, and it is exactly the instruction that five lanes already had and
+five lanes broke, so its expected value is the observed one. Would have prevented all five only if obeyed. Its
+one real merit is that it costs nothing and is the only measure available for a window that is already
+running. This is a discipline, not a mechanism, and it should be written as such, never as a guard.
+
+6.2 Option 2, a declared barrier list plus a checked read wrapper. Changes: one plain-text file
+run/live_window_read_barriers.txt naming each live directory one per line; one script run/live_read.sh that
+refuses any root that is an ancestor of a listed path, otherwise runs the read with the form proven in
+section 4 (rg -g '!**/<name>/**' or an explicit file list), prints the exclusion it applied, and exits nonzero
+if it could not prove the exclusion; one added line in AGENTS.md pointing lanes at it; each snapshot still
+documented in a disclosure-check file beside the window, as
+window3_directory_inventory_and_disclosure_check.txt already does by precedent. Files: two new, one edited
+line. Cost: under an hour including a --self-test that builds its own scratch tree, proves the exclusion, and
+deletes it, so the exclusion is tested per invocation rather than trusted. Applies while a window runs: yes,
+it is read-side only and never writes or chmods inside the live directory. Prevents: F3, F4 and F5 whenever it
+is used, and F2's two recursive greps whenever it is used. Does not prevent: F1 (a hand-typed stat of a path
+a lane was told by name), F2's scratch writes, and nothing at all in the hands of a lane that does not call the
+wrapper. It also cannot stop a lane that names the live directory itself as the search root, which section 4
+measured prints content regardless of any ignore rule. Its weakness is the same as Option 1, adoption, with one
+difference that matters: when it is used it fails closed and says so, and when a lane skips it there is a
+record to audit against.
+
+6.3 Option 3, take live window output out of the searched tree. Changes: the next window's --out points at a
+root outside /mnt/srcds/Strata, for example /mnt/srcds/strata-live-windows/pp-opt-warm-temp0-20261214/a1_issuer_inline_01;
+window3 keeps only the finished and published documents plus one pointer file naming the live root. No runner
+code change: --out is a command-line argument (runner line 2460) and the brief already parameterises every path
+through $out (lines 98, 100, 158, 242). Files: one edited line per window brief, one pointer file per window.
+Cost: one operator decision per campaign and one path change per window; the disk space is the same order.
+Applies while a window runs: no. A path-based writer cannot be moved under itself (measured: a renamed or
+chmod-ed directory stops the write), so this takes effect from the next window only. Prevents for every future
+window: F1 to F5 as observed, because none of the five roots (the repository, run/, window3, or the campaign
+directory) is an ancestor of a directory that is outside the tree, and even the name is absent from the tree
+that the stat was guessed from. Does not prevent: a lane that is handed the absolute out-of-tree path and
+reads it deliberately, or a search rooted at /mnt/srcds or /, where the new root would be inside scope. It
+narrows the searched surface, it does not make the data secret. It also changes where a campaign's record
+lives, which every brief citing window3 paths would have to follow.
+
+Nobody proposed here makes the directory unreadable to other processes while the runner writes: chmod and
+ownership stop the runner itself (measured), a bind mount needs root that no lane has (sudo exit 1), and a
+rename breaks every later open on a "$out" path. On this box the only permission-based variant that would work
+is to run the window under a separate uid with 750 on its output, and that needs an operator with root, a
+launcher change, and a decision about the watcher lane that must still read it.
+
+7. ONE PLACE TO SEE COVERAGE
+
+Failure   Option 1     Option 2                Option 3 (future windows)
+F1        no           no                      yes
+F2        no           partly (the greps)      yes
+F3        no           yes, when used          yes
+F4        no           yes, when used          yes
+F5        no           yes, when used          yes
+
+8. OPERATOR DECISION AGAINST LANE DECISION
+
+Operator only, because each one changes a live window's environment or the campaign's record layout, or needs
+root: moving, renaming, chmod-ing, re-owning or mounting over a live directory; changing the runner argv or
+--out of a window that is already authorized; running a window under a different uid; deciding that future
+windows write outside /mnt/srcds/Strata; adding a repository-level ignore rule, which changes what git sees for
+everyone and would regress a convention under rule 12.
+
+A lane may do unilaterally, all read-side or documentary: write and self-test the barrier list and the wrapper;
+add the one-line AGENTS.md pointer; publish a disclosure-check document beside the window in the shape of
+window3_directory_inventory_and_disclosure_check.txt; and adopt the naming rule that a live directory carries a
+suffix such as _live so a name alone tells a lane to stop. The AGENTS.md and wrapper changes are repository
+changes and reach master only by the owner's merge under rule 11.
+
+9. RECOMMENDATION
+
+Option 3 is recommended: it is the only measure of the three that binds without anyone remembering to obey it,
+because it removes the live directory from every root a lane has ever searched, and its cost is one path in a
+brief.
+
+For the window running now, Option 3 cannot be applied and Option 2 only helps lanes that adopt it, so the
+interval is covered by Option 1's rule plus the existing disclosure-check document, written plainly as
+discipline and not as a guard. The honest comparison is that Option 1 is materially weaker than Option 3 and
+somewhat weaker than Option 2: it binds nobody, it has no record when broken, and it is the same class of
+measure that failed five times in one day. It remains the right interim answer only because a live directory
+that exists for one window cannot be moved, chmod-ed or mounted safely while its runner writes it.

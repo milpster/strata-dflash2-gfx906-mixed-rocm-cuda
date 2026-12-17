@@ -1,0 +1,3556 @@
+{
+ "part": "B",
+ "benchmark": "LiveCodeBench v6",
+ "generated_utc": "2026-12-10T05:00:13Z",
+ "generator": "scripts/build_part_b.py",
+ "source_her_list": {
+  "path": "/mnt/srcds/Strata/run/quality-window-20261210/her-eval/livecodebench_v6_T1.jsonl",
+  "url": "https://huggingface.co/alesha-pro/Looped-Qwen3.8-Flash-Next/resolve/9e1acb67fc6909cb568a539173da19e24df133e8/eval_flash_full/livecodebench_v6_T1.jsonl",
+  "sha256": "d0fdef6dd176f26900218bce6bfe005cad585e58177139a3c6ea7e0036d0176c",
+  "sha256_verified": true,
+  "records": 176,
+  "item_records": 175,
+  "summary_record": {
+   "suite": "livecodebench_v6",
+   "arm": "T1",
+   "n": 175,
+   "passed": 136,
+   "pass_rate": 77.71,
+   "avg_tokens": 26264.9,
+   "cap_hits": 30
+  }
+ },
+ "source_official": {
+  "path": "/mnt/srcds/Strata/run/quality-window-20261210/datasets/lcb_test6.jsonl",
+  "sha256": "bb4c364f71921c4495a6ad15abe1a927350b720009f4933e2e71f8af0f6fd1f5",
+  "rows": 175,
+  "livecodebench_repo": "https://github.com/LiveCodeBench/LiveCodeBench.git",
+  "livecodebench_commit": "28fef95ea8c9f7a547c8329f2cd3d32b92c1fa24",
+  "note": "dataset fetched by the grading lane; this file's sha256 was computed here and is the value to freeze"
+ },
+ "ordering_rule": "her one-pass failures first in her file order, then the remainder in her file order (plan section 8.4 recommended order)",
+ "ordering_rule_alternative": "ascending question_id, used only if her per-item data is unavailable",
+ "join_method": "positional file-order join: her item i to official row i, corroborated by distinctive-token overlap; official row 0 is 9x9 Sum, the problem her item 0 solves",
+ "join_control": {
+  "distinctive_hits_at_correct_index": 133,
+  "distinctive_hits_at_offset_7": 43
+ },
+ "item_count": 175,
+ "matched": 175,
+ "unmatched": 0,
+ "ambiguous": [],
+ "confidence_counts": {
+  "strong": 61,
+  "positional": 42,
+  "confirmed": 72
+ },
+ "freeze_still_needs": [
+  "engine and helper shas of both arms",
+  "the request block as actually sent",
+  "prompt rendering rule and extraction rule",
+  "grader command lines and sandbox limits",
+  "a hash of plan section 8.3 and 8.4"
+ ],
+ "items": [
+  {
+   "index": 6,
+   "her_index": 6,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "abc388_g",
+   "question_title": "Simultaneous Kagamimochi 2",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc388",
+   "official_row": 6,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 0
+  },
+  {
+   "index": 14,
+   "her_index": 14,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 64390,
+   "her_finish": "length",
+   "question_id": "abc389_g",
+   "question_title": "Odd Even Graph",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc389",
+   "official_row": 14,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 12
+   },
+   "frozen_position": 1
+  },
+  {
+   "index": 16,
+   "her_index": 16,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "abc389_e",
+   "question_title": "Square Price",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc389",
+   "official_row": 16,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 2
+  },
+  {
+   "index": 17,
+   "her_index": 17,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "abc390_e",
+   "question_title": "Vitamin Balance",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc390",
+   "official_row": 17,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 9
+   },
+   "frozen_position": 3
+  },
+  {
+   "index": 21,
+   "her_index": 21,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "abc390_d",
+   "question_title": "Stone XOR",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc390",
+   "official_row": 21,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 4
+  },
+  {
+   "index": 25,
+   "her_index": 25,
+   "her_passed": false,
+   "her_tokens": 56223,
+   "her_think_tokens": 55231,
+   "her_finish": "stop",
+   "question_id": "abc391_f",
+   "question_title": "K",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc391",
+   "official_row": 25,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 5
+  },
+  {
+   "index": 31,
+   "her_index": 31,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "abc392_g",
+   "question_title": "Fine Triplets",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc392",
+   "official_row": 31,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 7
+   },
+   "frozen_position": 6
+  },
+  {
+   "index": 33,
+   "her_index": 33,
+   "her_passed": false,
+   "her_tokens": 15095,
+   "her_think_tokens": 14682,
+   "her_finish": "stop",
+   "question_id": "abc392_d",
+   "question_title": "Doubles",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc392",
+   "official_row": 33,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 8
+   },
+   "frozen_position": 7
+  },
+  {
+   "index": 34,
+   "her_index": 34,
+   "her_passed": false,
+   "her_tokens": 24792,
+   "her_think_tokens": 24489,
+   "her_finish": "stop",
+   "question_id": "abc392_f",
+   "question_title": "Insert",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc392",
+   "official_row": 34,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 8
+  },
+  {
+   "index": 38,
+   "her_index": 38,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 65249,
+   "her_finish": "length",
+   "question_id": "abc393_e",
+   "question_title": "GCD of Subset",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc393",
+   "official_row": 38,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 9
+  },
+  {
+   "index": 45,
+   "her_index": 45,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "abc394_g",
+   "question_title": "Dense Buildings",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc394",
+   "official_row": 45,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 8
+   },
+   "frozen_position": 10
+  },
+  {
+   "index": 57,
+   "her_index": 57,
+   "her_passed": false,
+   "her_tokens": 24749,
+   "her_think_tokens": 24269,
+   "her_finish": "stop",
+   "question_id": "abc396_e",
+   "question_title": "Min of Restricted Sum",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc396",
+   "official_row": 57,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 11
+  },
+  {
+   "index": 60,
+   "her_index": 60,
+   "her_passed": false,
+   "her_tokens": 19369,
+   "her_think_tokens": 19095,
+   "her_finish": "stop",
+   "question_id": "abc397_d",
+   "question_title": "Cubes",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc397",
+   "official_row": 60,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 12
+  },
+  {
+   "index": 72,
+   "her_index": 72,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "abc398_g",
+   "question_title": "Not Only Tree Game",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc398",
+   "official_row": 72,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 13
+  },
+  {
+   "index": 73,
+   "her_index": 73,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 65479,
+   "her_finish": "length",
+   "question_id": "abc399_e",
+   "question_title": "Replace",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc399",
+   "official_row": 73,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 5
+   },
+   "frozen_position": 14
+  },
+  {
+   "index": 80,
+   "her_index": 80,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "abc400_d",
+   "question_title": "Takahashi the Wall Breaker",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc400",
+   "official_row": 80,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 9
+   },
+   "frozen_position": 15
+  },
+  {
+   "index": 84,
+   "her_index": 84,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "abc400_g",
+   "question_title": "Patisserie ABC 3",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc400",
+   "official_row": 84,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 7
+   },
+   "frozen_position": 16
+  },
+  {
+   "index": 85,
+   "her_index": 85,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc190_c",
+   "question_title": "Basic Grid Problem with Updates",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc190",
+   "official_row": 85,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 17
+  },
+  {
+   "index": 86,
+   "her_index": 86,
+   "her_passed": false,
+   "her_tokens": 58535,
+   "her_think_tokens": 57418,
+   "her_finish": "stop",
+   "question_id": "arc190_a",
+   "question_title": "Inside or Outside",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc190",
+   "official_row": 86,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 18
+  },
+  {
+   "index": 87,
+   "her_index": 87,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 64881,
+   "her_finish": "length",
+   "question_id": "arc190_d",
+   "question_title": "Matrix Pow Sum",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc190",
+   "official_row": 87,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 19
+  },
+  {
+   "index": 88,
+   "her_index": 88,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc191_d",
+   "question_title": "Moving Pieces on Graph",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc191",
+   "official_row": 88,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 20
+  },
+  {
+   "index": 89,
+   "her_index": 89,
+   "her_passed": false,
+   "her_tokens": 5812,
+   "her_think_tokens": 5691,
+   "her_finish": "stop",
+   "question_id": "arc191_c",
+   "question_title": "A^n",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc191",
+   "official_row": 89,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 21
+  },
+  {
+   "index": 90,
+   "her_index": 90,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc191_a",
+   "question_title": "Replace Digits",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "arc191",
+   "official_row": 90,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 22
+  },
+  {
+   "index": 92,
+   "her_index": 92,
+   "her_passed": false,
+   "her_tokens": 29686,
+   "her_think_tokens": 29503,
+   "her_finish": "stop",
+   "question_id": "arc192_b",
+   "question_title": "Fennec VS. Snuke 2",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc192",
+   "official_row": 92,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 23
+  },
+  {
+   "index": 94,
+   "her_index": 94,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc192_a",
+   "question_title": "ARC Arc",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "arc192",
+   "official_row": 94,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 24
+  },
+  {
+   "index": 95,
+   "her_index": 95,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc193_b",
+   "question_title": "Broken Wheel",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc193",
+   "official_row": 95,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 25
+  },
+  {
+   "index": 97,
+   "her_index": 97,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc193_d",
+   "question_title": "Magnets",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc193",
+   "official_row": 97,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 7
+   },
+   "frozen_position": 26
+  },
+  {
+   "index": 98,
+   "her_index": 98,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc194_c",
+   "question_title": "Cost to Flip",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc194",
+   "official_row": 98,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 27
+  },
+  {
+   "index": 100,
+   "her_index": 100,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc194_e",
+   "question_title": "Swap 0^X and 1^Y",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc194",
+   "official_row": 100,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 28
+  },
+  {
+   "index": 104,
+   "her_index": 104,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc195_b",
+   "question_title": "Uniform Sum",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc195",
+   "official_row": 104,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 29
+  },
+  {
+   "index": 105,
+   "her_index": 105,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc195_c",
+   "question_title": "Hamiltonian Pieces",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc195",
+   "official_row": 105,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 30
+  },
+  {
+   "index": 106,
+   "her_index": 106,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc195_d",
+   "question_title": "Swap and Erase",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc195",
+   "official_row": 106,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 31
+  },
+  {
+   "index": 108,
+   "her_index": 108,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc196_b",
+   "question_title": "Torus Loop",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc196",
+   "official_row": 108,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 14
+   },
+   "frozen_position": 32
+  },
+  {
+   "index": 109,
+   "her_index": 109,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc196_c",
+   "question_title": "Strongly Connected",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc196",
+   "official_row": 109,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 6
+   },
+   "frozen_position": 33
+  },
+  {
+   "index": 111,
+   "her_index": 111,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "arc196_d",
+   "question_title": "Roadway",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc196",
+   "official_row": 111,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 8
+   },
+   "frozen_position": 34
+  },
+  {
+   "index": 129,
+   "her_index": 129,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "3762",
+   "question_title": "maximize-the-minimum-game-score",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-436",
+   "official_row": 129,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 35
+  },
+  {
+   "index": 136,
+   "her_index": 136,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "3781",
+   "question_title": "maximize-the-distance-between-points-on-a-square",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-438",
+   "official_row": 136,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 36
+  },
+  {
+   "index": 140,
+   "her_index": 140,
+   "her_passed": false,
+   "her_tokens": 65536,
+   "her_think_tokens": 0,
+   "her_finish": "length",
+   "question_id": "3770",
+   "question_title": "lexicographically-smallest-generated-string",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-439",
+   "official_row": 140,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 5
+   },
+   "frozen_position": 37
+  },
+  {
+   "index": 164,
+   "her_index": 164,
+   "her_passed": false,
+   "her_tokens": 24766,
+   "her_think_tokens": 24475,
+   "her_finish": "stop",
+   "question_id": "3763",
+   "question_title": "separate-squares-i",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "biweekly-contest-150",
+   "official_row": 164,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 7
+   },
+   "frozen_position": 38
+  },
+  {
+   "index": 0,
+   "her_index": 0,
+   "her_passed": true,
+   "her_tokens": 278,
+   "her_think_tokens": 210,
+   "her_finish": "stop",
+   "question_id": "abc387_b",
+   "question_title": "9x9 Sum",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc387",
+   "official_row": 0,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 39
+  },
+  {
+   "index": 1,
+   "her_index": 1,
+   "her_passed": true,
+   "her_tokens": 42954,
+   "her_think_tokens": 42244,
+   "her_finish": "stop",
+   "question_id": "abc387_f",
+   "question_title": "Count Arrays",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc387",
+   "official_row": 1,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 40
+  },
+  {
+   "index": 2,
+   "her_index": 2,
+   "her_passed": true,
+   "her_tokens": 75,
+   "her_think_tokens": 45,
+   "her_finish": "stop",
+   "question_id": "abc387_a",
+   "question_title": "Happy New Year 2025",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc387",
+   "official_row": 2,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 41
+  },
+  {
+   "index": 3,
+   "her_index": 3,
+   "her_passed": true,
+   "her_tokens": 9813,
+   "her_think_tokens": 9397,
+   "her_finish": "stop",
+   "question_id": "abc387_c",
+   "question_title": "Snake Numbers",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc387",
+   "official_row": 3,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 5
+   },
+   "frozen_position": 42
+  },
+  {
+   "index": 4,
+   "her_index": 4,
+   "her_passed": true,
+   "her_tokens": 19406,
+   "her_think_tokens": 19190,
+   "her_finish": "stop",
+   "question_id": "abc388_d",
+   "question_title": "Coming of Age Celebration",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc388",
+   "official_row": 4,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 13
+   },
+   "frozen_position": 43
+  },
+  {
+   "index": 5,
+   "her_index": 5,
+   "her_passed": true,
+   "her_tokens": 262,
+   "her_think_tokens": 85,
+   "her_finish": "stop",
+   "question_id": "abc388_b",
+   "question_title": "Heavy Snake",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc388",
+   "official_row": 5,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 44
+  },
+  {
+   "index": 7,
+   "her_index": 7,
+   "her_passed": true,
+   "her_tokens": 2143,
+   "her_think_tokens": 2017,
+   "her_finish": "stop",
+   "question_id": "abc388_c",
+   "question_title": "Various Kagamimochi",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc388",
+   "official_row": 7,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 45
+  },
+  {
+   "index": 8,
+   "her_index": 8,
+   "her_passed": true,
+   "her_tokens": 92,
+   "her_think_tokens": 62,
+   "her_finish": "stop",
+   "question_id": "abc388_a",
+   "question_title": "?UPC",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc388",
+   "official_row": 8,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 46
+  },
+  {
+   "index": 9,
+   "her_index": 9,
+   "her_passed": true,
+   "her_tokens": 54099,
+   "her_think_tokens": 53010,
+   "her_finish": "stop",
+   "question_id": "abc388_f",
+   "question_title": "Dangerous Sugoroku",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc388",
+   "official_row": 9,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 47
+  },
+  {
+   "index": 10,
+   "her_index": 10,
+   "her_passed": true,
+   "her_tokens": 16853,
+   "her_think_tokens": 16697,
+   "her_finish": "stop",
+   "question_id": "abc388_e",
+   "question_title": "Simultaneous Kagamimochi",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc388",
+   "official_row": 10,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 48
+  },
+  {
+   "index": 11,
+   "her_index": 11,
+   "her_passed": true,
+   "her_tokens": 20561,
+   "her_think_tokens": 20405,
+   "her_finish": "stop",
+   "question_id": "abc389_d",
+   "question_title": "Squares in Circle",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc389",
+   "official_row": 11,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 8
+   },
+   "frozen_position": 49
+  },
+  {
+   "index": 12,
+   "her_index": 12,
+   "her_passed": true,
+   "her_tokens": 511,
+   "her_think_tokens": 435,
+   "her_finish": "stop",
+   "question_id": "abc389_b",
+   "question_title": "tcaF",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc389",
+   "official_row": 12,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 50
+  },
+  {
+   "index": 13,
+   "her_index": 13,
+   "her_passed": true,
+   "her_tokens": 122,
+   "her_think_tokens": 90,
+   "her_finish": "stop",
+   "question_id": "abc389_a",
+   "question_title": "9x9",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc389",
+   "official_row": 13,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 51
+  },
+  {
+   "index": 15,
+   "her_index": 15,
+   "her_passed": true,
+   "her_tokens": 65221,
+   "her_think_tokens": 64511,
+   "her_finish": "stop",
+   "question_id": "abc389_f",
+   "question_title": "Rated Range",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc389",
+   "official_row": 15,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 14
+   },
+   "frozen_position": 52
+  },
+  {
+   "index": 18,
+   "her_index": 18,
+   "her_passed": true,
+   "her_tokens": 54441,
+   "her_think_tokens": 53263,
+   "her_finish": "stop",
+   "question_id": "abc390_g",
+   "question_title": "Permutation Concatenation",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc390",
+   "official_row": 18,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 53
+  },
+  {
+   "index": 19,
+   "her_index": 19,
+   "her_passed": true,
+   "her_tokens": 395,
+   "her_think_tokens": 294,
+   "her_finish": "stop",
+   "question_id": "abc390_a",
+   "question_title": "12435",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc390",
+   "official_row": 19,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 54
+  },
+  {
+   "index": 20,
+   "her_index": 20,
+   "her_passed": true,
+   "her_tokens": 443,
+   "her_think_tokens": 318,
+   "her_finish": "stop",
+   "question_id": "abc390_b",
+   "question_title": "Geometric Sequence",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc390",
+   "official_row": 20,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 55
+  },
+  {
+   "index": 22,
+   "her_index": 22,
+   "her_passed": true,
+   "her_tokens": 22830,
+   "her_think_tokens": 22232,
+   "her_finish": "stop",
+   "question_id": "abc390_f",
+   "question_title": "Double Sum 3",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc390",
+   "official_row": 22,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 56
+  },
+  {
+   "index": 23,
+   "her_index": 23,
+   "her_passed": true,
+   "her_tokens": 5911,
+   "her_think_tokens": 5606,
+   "her_finish": "stop",
+   "question_id": "abc390_c",
+   "question_title": "Paint to make a rectangle",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc390",
+   "official_row": 23,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 57
+  },
+  {
+   "index": 24,
+   "her_index": 24,
+   "her_passed": true,
+   "her_tokens": 45629,
+   "her_think_tokens": 45048,
+   "her_finish": "stop",
+   "question_id": "abc391_d",
+   "question_title": "Gravity",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc391",
+   "official_row": 24,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 5
+   },
+   "frozen_position": 58
+  },
+  {
+   "index": 26,
+   "her_index": 26,
+   "her_passed": true,
+   "her_tokens": 195,
+   "her_think_tokens": 104,
+   "her_finish": "stop",
+   "question_id": "abc391_a",
+   "question_title": "Lucky Direction",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc391",
+   "official_row": 26,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 59
+  },
+  {
+   "index": 27,
+   "her_index": 27,
+   "her_passed": true,
+   "her_tokens": 25111,
+   "her_think_tokens": 24434,
+   "her_finish": "stop",
+   "question_id": "abc391_e",
+   "question_title": "Hierarchical Majority Vote",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc391",
+   "official_row": 27,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 60
+  },
+  {
+   "index": 28,
+   "her_index": 28,
+   "her_passed": true,
+   "her_tokens": 21846,
+   "her_think_tokens": 21211,
+   "her_finish": "stop",
+   "question_id": "abc391_g",
+   "question_title": "Many LCS",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc391",
+   "official_row": 28,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 61
+  },
+  {
+   "index": 29,
+   "her_index": 29,
+   "her_passed": true,
+   "her_tokens": 596,
+   "her_think_tokens": 418,
+   "her_finish": "stop",
+   "question_id": "abc391_b",
+   "question_title": "Seek Grid",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc391",
+   "official_row": 29,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 62
+  },
+  {
+   "index": 30,
+   "her_index": 30,
+   "her_passed": true,
+   "her_tokens": 311,
+   "her_think_tokens": 222,
+   "her_finish": "stop",
+   "question_id": "abc392_a",
+   "question_title": "Shuffled Equation",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc392",
+   "official_row": 30,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 63
+  },
+  {
+   "index": 32,
+   "her_index": 32,
+   "her_passed": true,
+   "her_tokens": 239,
+   "her_think_tokens": 150,
+   "her_finish": "stop",
+   "question_id": "abc392_b",
+   "question_title": "Who is Missing?",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc392",
+   "official_row": 32,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 64
+  },
+  {
+   "index": 35,
+   "her_index": 35,
+   "her_passed": true,
+   "her_tokens": 775,
+   "her_think_tokens": 612,
+   "her_finish": "stop",
+   "question_id": "abc392_c",
+   "question_title": "Bib",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc392",
+   "official_row": 35,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 65
+  },
+  {
+   "index": 36,
+   "her_index": 36,
+   "her_passed": true,
+   "her_tokens": 396,
+   "her_think_tokens": 314,
+   "her_finish": "stop",
+   "question_id": "abc393_a",
+   "question_title": "Poisonous Oyster",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc393",
+   "official_row": 36,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 66
+  },
+  {
+   "index": 37,
+   "her_index": 37,
+   "her_passed": true,
+   "her_tokens": 20248,
+   "her_think_tokens": 19807,
+   "her_finish": "stop",
+   "question_id": "abc393_f",
+   "question_title": "Prefix LIS Query",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc393",
+   "official_row": 37,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 67
+  },
+  {
+   "index": 39,
+   "her_index": 39,
+   "her_passed": true,
+   "her_tokens": 11790,
+   "her_think_tokens": 11531,
+   "her_finish": "stop",
+   "question_id": "abc393_d",
+   "question_title": "Swap to Gather",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc393",
+   "official_row": 39,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 68
+  },
+  {
+   "index": 40,
+   "her_index": 40,
+   "her_passed": true,
+   "her_tokens": 535,
+   "her_think_tokens": 417,
+   "her_finish": "stop",
+   "question_id": "abc393_b",
+   "question_title": "A..B..C",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc393",
+   "official_row": 40,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 69
+  },
+  {
+   "index": 41,
+   "her_index": 41,
+   "her_passed": true,
+   "her_tokens": 18507,
+   "her_think_tokens": 18332,
+   "her_finish": "stop",
+   "question_id": "abc394_c",
+   "question_title": "Debug",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc394",
+   "official_row": 41,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 70
+  },
+  {
+   "index": 42,
+   "her_index": 42,
+   "her_passed": true,
+   "her_tokens": 309,
+   "her_think_tokens": 226,
+   "her_finish": "stop",
+   "question_id": "abc394_b",
+   "question_title": "cat",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc394",
+   "official_row": 42,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 71
+  },
+  {
+   "index": 43,
+   "her_index": 43,
+   "her_passed": true,
+   "her_tokens": 37674,
+   "her_think_tokens": 36946,
+   "her_finish": "stop",
+   "question_id": "abc394_f",
+   "question_title": "Alkane",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc394",
+   "official_row": 43,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 72
+  },
+  {
+   "index": 44,
+   "her_index": 44,
+   "her_passed": true,
+   "her_tokens": 113,
+   "her_think_tokens": 78,
+   "her_finish": "stop",
+   "question_id": "abc394_a",
+   "question_title": "22222",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc394",
+   "official_row": 44,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 73
+  },
+  {
+   "index": 46,
+   "her_index": 46,
+   "her_passed": true,
+   "her_tokens": 938,
+   "her_think_tokens": 810,
+   "her_finish": "stop",
+   "question_id": "abc394_d",
+   "question_title": "Colorful Bracket Sequence",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc394",
+   "official_row": 46,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 74
+  },
+  {
+   "index": 47,
+   "her_index": 47,
+   "her_passed": true,
+   "her_tokens": 32017,
+   "her_think_tokens": 30963,
+   "her_finish": "stop",
+   "question_id": "abc394_e",
+   "question_title": "Palindromic Shortest Path",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc394",
+   "official_row": 47,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 75
+  },
+  {
+   "index": 48,
+   "her_index": 48,
+   "her_passed": true,
+   "her_tokens": 4172,
+   "her_think_tokens": 4020,
+   "her_finish": "stop",
+   "question_id": "abc395_c",
+   "question_title": "Shortest Duplicate Subarray",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc395",
+   "official_row": 48,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 76
+  },
+  {
+   "index": 49,
+   "her_index": 49,
+   "her_passed": true,
+   "her_tokens": 22211,
+   "her_think_tokens": 21764,
+   "her_finish": "stop",
+   "question_id": "abc395_f",
+   "question_title": "Smooth Occlusion",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc395",
+   "official_row": 49,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 7
+   },
+   "frozen_position": 77
+  },
+  {
+   "index": 50,
+   "her_index": 50,
+   "her_passed": true,
+   "her_tokens": 1902,
+   "her_think_tokens": 1763,
+   "her_finish": "stop",
+   "question_id": "abc395_b",
+   "question_title": "Make Target",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc395",
+   "official_row": 50,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 78
+  },
+  {
+   "index": 51,
+   "her_index": 51,
+   "her_passed": true,
+   "her_tokens": 292,
+   "her_think_tokens": 191,
+   "her_finish": "stop",
+   "question_id": "abc395_a",
+   "question_title": "Strictly Increasing?",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc395",
+   "official_row": 51,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 79
+  },
+  {
+   "index": 52,
+   "her_index": 52,
+   "her_passed": true,
+   "her_tokens": 31517,
+   "her_think_tokens": 30476,
+   "her_finish": "stop",
+   "question_id": "abc395_e",
+   "question_title": "Flip Edge",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc395",
+   "official_row": 52,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 80
+  },
+  {
+   "index": 53,
+   "her_index": 53,
+   "her_passed": true,
+   "her_tokens": 25723,
+   "her_think_tokens": 25009,
+   "her_finish": "stop",
+   "question_id": "abc396_g",
+   "question_title": "Flip Row or Col",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc396",
+   "official_row": 53,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 81
+  },
+  {
+   "index": 54,
+   "her_index": 54,
+   "her_passed": true,
+   "her_tokens": 4583,
+   "her_think_tokens": 4266,
+   "her_finish": "stop",
+   "question_id": "abc396_c",
+   "question_title": "Buy Balls",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc396",
+   "official_row": 54,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 82
+  },
+  {
+   "index": 55,
+   "her_index": 55,
+   "her_passed": true,
+   "her_tokens": 11283,
+   "her_think_tokens": 10990,
+   "her_finish": "stop",
+   "question_id": "abc396_f",
+   "question_title": "Rotated Inversions",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc396",
+   "official_row": 55,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 83
+  },
+  {
+   "index": 56,
+   "her_index": 56,
+   "her_passed": true,
+   "her_tokens": 407,
+   "her_think_tokens": 258,
+   "her_finish": "stop",
+   "question_id": "abc396_b",
+   "question_title": "Card Pile",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc396",
+   "official_row": 56,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 84
+  },
+  {
+   "index": 58,
+   "her_index": 58,
+   "her_passed": true,
+   "her_tokens": 5179,
+   "her_think_tokens": 4868,
+   "her_finish": "stop",
+   "question_id": "abc396_d",
+   "question_title": "Minimum XOR Path",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc396",
+   "official_row": 58,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 85
+  },
+  {
+   "index": 59,
+   "her_index": 59,
+   "her_passed": true,
+   "her_tokens": 151,
+   "her_think_tokens": 35,
+   "her_finish": "stop",
+   "question_id": "abc396_a",
+   "question_title": "Triple Four",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc396",
+   "official_row": 59,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 86
+  },
+  {
+   "index": 61,
+   "her_index": 61,
+   "her_passed": true,
+   "her_tokens": 59980,
+   "her_think_tokens": 59032,
+   "her_finish": "stop",
+   "question_id": "abc397_f",
+   "question_title": "Variety Split Hard",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc397",
+   "official_row": 61,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 87
+  },
+  {
+   "index": 62,
+   "her_index": 62,
+   "her_passed": true,
+   "her_tokens": 1720,
+   "her_think_tokens": 1496,
+   "her_finish": "stop",
+   "question_id": "abc397_c",
+   "question_title": "Variety Split Easy",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc397",
+   "official_row": 62,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 88
+  },
+  {
+   "index": 63,
+   "her_index": 63,
+   "her_passed": true,
+   "her_tokens": 62545,
+   "her_think_tokens": 61231,
+   "her_finish": "stop",
+   "question_id": "abc397_g",
+   "question_title": "Maximize Distance",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc397",
+   "official_row": 63,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 89
+  },
+  {
+   "index": 64,
+   "her_index": 64,
+   "her_passed": true,
+   "her_tokens": 50080,
+   "her_think_tokens": 49642,
+   "her_finish": "stop",
+   "question_id": "abc397_e",
+   "question_title": "Path Decomposition of a Tree",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc397",
+   "official_row": 64,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 90
+  },
+  {
+   "index": 65,
+   "her_index": 65,
+   "her_passed": true,
+   "her_tokens": 408,
+   "her_think_tokens": 347,
+   "her_finish": "stop",
+   "question_id": "abc397_a",
+   "question_title": "Thermometer",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc397",
+   "official_row": 65,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 91
+  },
+  {
+   "index": 66,
+   "her_index": 66,
+   "her_passed": true,
+   "her_tokens": 5217,
+   "her_think_tokens": 5114,
+   "her_finish": "stop",
+   "question_id": "abc397_b",
+   "question_title": "Ticket Gate Log",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc397",
+   "official_row": 66,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 6
+   },
+   "frozen_position": 92
+  },
+  {
+   "index": 67,
+   "her_index": 67,
+   "her_passed": true,
+   "her_tokens": 11036,
+   "her_think_tokens": 10767,
+   "her_finish": "stop",
+   "question_id": "abc398_f",
+   "question_title": "ABCBA",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc398",
+   "official_row": 67,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 93
+  },
+  {
+   "index": 68,
+   "her_index": 68,
+   "her_passed": true,
+   "her_tokens": 1181,
+   "her_think_tokens": 1099,
+   "her_finish": "stop",
+   "question_id": "abc398_b",
+   "question_title": "Full House 3",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc398",
+   "official_row": 68,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 94
+  },
+  {
+   "index": 69,
+   "her_index": 69,
+   "her_passed": true,
+   "her_tokens": 11990,
+   "her_think_tokens": 11747,
+   "her_finish": "stop",
+   "question_id": "abc398_d",
+   "question_title": "Bonfire",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc398",
+   "official_row": 69,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 11
+   },
+   "frozen_position": 95
+  },
+  {
+   "index": 70,
+   "her_index": 70,
+   "her_passed": true,
+   "her_tokens": 644,
+   "her_think_tokens": 534,
+   "her_finish": "stop",
+   "question_id": "abc398_a",
+   "question_title": "Doors in the Center",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc398",
+   "official_row": 70,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 96
+  },
+  {
+   "index": 71,
+   "her_index": 71,
+   "her_passed": true,
+   "her_tokens": 534,
+   "her_think_tokens": 389,
+   "her_finish": "stop",
+   "question_id": "abc398_c",
+   "question_title": "Uniqueness",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc398",
+   "official_row": 71,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 97
+  },
+  {
+   "index": 74,
+   "her_index": 74,
+   "her_passed": true,
+   "her_tokens": 45130,
+   "her_think_tokens": 44745,
+   "her_finish": "stop",
+   "question_id": "abc399_d",
+   "question_title": "Switch Seats",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc399",
+   "official_row": 74,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 6
+   },
+   "frozen_position": 98
+  },
+  {
+   "index": 75,
+   "her_index": 75,
+   "her_passed": true,
+   "her_tokens": 120,
+   "her_think_tokens": 41,
+   "her_finish": "stop",
+   "question_id": "abc399_a",
+   "question_title": "Hamming Distance",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc399",
+   "official_row": 75,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 99
+  },
+  {
+   "index": 76,
+   "her_index": 76,
+   "her_passed": true,
+   "her_tokens": 783,
+   "her_think_tokens": 536,
+   "her_finish": "stop",
+   "question_id": "abc399_c",
+   "question_title": "Make it Forest",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc399",
+   "official_row": 76,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 100
+  },
+  {
+   "index": 77,
+   "her_index": 77,
+   "her_passed": true,
+   "her_tokens": 24984,
+   "her_think_tokens": 24537,
+   "her_finish": "stop",
+   "question_id": "abc399_f",
+   "question_title": "Range Power Sum",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc399",
+   "official_row": 77,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 101
+  },
+  {
+   "index": 78,
+   "her_index": 78,
+   "her_passed": true,
+   "her_tokens": 347,
+   "her_think_tokens": 245,
+   "her_finish": "stop",
+   "question_id": "abc399_b",
+   "question_title": "Ranking with Ties",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc399",
+   "official_row": 78,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 102
+  },
+  {
+   "index": 79,
+   "her_index": 79,
+   "her_passed": true,
+   "her_tokens": 9114,
+   "her_think_tokens": 9019,
+   "her_finish": "stop",
+   "question_id": "abc400_c",
+   "question_title": "2^a b^2",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "abc400",
+   "official_row": 79,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 103
+  },
+  {
+   "index": 81,
+   "her_index": 81,
+   "her_passed": true,
+   "her_tokens": 211,
+   "her_think_tokens": 162,
+   "her_finish": "stop",
+   "question_id": "abc400_a",
+   "question_title": "ABC400 Party",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc400",
+   "official_row": 81,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 104
+  },
+  {
+   "index": 82,
+   "her_index": 82,
+   "her_passed": true,
+   "her_tokens": 2261,
+   "her_think_tokens": 2136,
+   "her_finish": "stop",
+   "question_id": "abc400_b",
+   "question_title": "Sum of Geometric Series",
+   "platform": "atcoder",
+   "difficulty": "easy",
+   "contest_id": "abc400",
+   "official_row": 82,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 105
+  },
+  {
+   "index": 83,
+   "her_index": 83,
+   "her_passed": true,
+   "her_tokens": 38471,
+   "her_think_tokens": 38133,
+   "her_finish": "stop",
+   "question_id": "abc400_e",
+   "question_title": "Ringo's Favorite Numbers 3",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "abc400",
+   "official_row": 83,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 7
+   },
+   "frozen_position": 106
+  },
+  {
+   "index": 91,
+   "her_index": 91,
+   "her_passed": true,
+   "her_tokens": 59113,
+   "her_think_tokens": 57809,
+   "her_finish": "stop",
+   "question_id": "arc192_e",
+   "question_title": "Snuke's Kyoto Trip",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc192",
+   "official_row": 91,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 107
+  },
+  {
+   "index": 93,
+   "her_index": 93,
+   "her_passed": true,
+   "her_tokens": 49853,
+   "her_think_tokens": 48624,
+   "her_finish": "stop",
+   "question_id": "arc192_d",
+   "question_title": "Fraction Line",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc192",
+   "official_row": 93,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 6
+   },
+   "frozen_position": 108
+  },
+  {
+   "index": 96,
+   "her_index": 96,
+   "her_passed": true,
+   "her_tokens": 56464,
+   "her_think_tokens": 55306,
+   "her_finish": "stop",
+   "question_id": "arc193_a",
+   "question_title": "Complement Interval Graph",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc193",
+   "official_row": 96,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 109
+  },
+  {
+   "index": 99,
+   "her_index": 99,
+   "her_passed": true,
+   "her_tokens": 32373,
+   "her_think_tokens": 32149,
+   "her_finish": "stop",
+   "question_id": "arc194_b",
+   "question_title": "Minimum Cost Sort",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc194",
+   "official_row": 99,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 110
+  },
+  {
+   "index": 101,
+   "her_index": 101,
+   "her_passed": true,
+   "her_tokens": 22087,
+   "her_think_tokens": 21864,
+   "her_finish": "stop",
+   "question_id": "arc194_a",
+   "question_title": "Operations on a Stack",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "arc194",
+   "official_row": 101,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 111
+  },
+  {
+   "index": 102,
+   "her_index": 102,
+   "her_passed": true,
+   "her_tokens": 32787,
+   "her_think_tokens": 32133,
+   "her_finish": "stop",
+   "question_id": "arc194_d",
+   "question_title": "Reverse Brackets",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc194",
+   "official_row": 102,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 112
+  },
+  {
+   "index": 103,
+   "her_index": 103,
+   "her_passed": true,
+   "her_tokens": 30617,
+   "her_think_tokens": 30047,
+   "her_finish": "stop",
+   "question_id": "arc195_e",
+   "question_title": "Random Tree Distance",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc195",
+   "official_row": 103,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 13
+   },
+   "frozen_position": 113
+  },
+  {
+   "index": 107,
+   "her_index": 107,
+   "her_passed": true,
+   "her_tokens": 6981,
+   "her_think_tokens": 6707,
+   "her_finish": "stop",
+   "question_id": "arc195_a",
+   "question_title": "Twice Subsequence",
+   "platform": "atcoder",
+   "difficulty": "medium",
+   "contest_id": "arc195",
+   "official_row": 107,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 114
+  },
+  {
+   "index": 110,
+   "her_index": 110,
+   "her_passed": true,
+   "her_tokens": 50630,
+   "her_think_tokens": 49948,
+   "her_finish": "stop",
+   "question_id": "arc196_a",
+   "question_title": "Adjacent Delete",
+   "platform": "atcoder",
+   "difficulty": "hard",
+   "contest_id": "arc196",
+   "official_row": 110,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 115
+  },
+  {
+   "index": 112,
+   "her_index": 112,
+   "her_passed": true,
+   "her_tokens": 1679,
+   "her_think_tokens": 1552,
+   "her_finish": "stop",
+   "question_id": "3708",
+   "question_title": "zigzag-grid-traversal-with-skip",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "weekly-contest-432",
+   "official_row": 112,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 9
+   },
+   "frozen_position": 116
+  },
+  {
+   "index": 113,
+   "her_index": 113,
+   "her_passed": true,
+   "her_tokens": 28996,
+   "her_think_tokens": 28425,
+   "her_finish": "stop",
+   "question_id": "3677",
+   "question_title": "maximum-amount-of-money-robot-can-earn",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-432",
+   "official_row": 113,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 15
+   },
+   "frozen_position": 117
+  },
+  {
+   "index": 114,
+   "her_index": 114,
+   "her_passed": true,
+   "her_tokens": 20255,
+   "her_think_tokens": 19912,
+   "her_finish": "stop",
+   "question_id": "3720",
+   "question_title": "minimize-the-maximum-edge-weight-of-graph",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-432",
+   "official_row": 114,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 118
+  },
+  {
+   "index": 115,
+   "her_index": 115,
+   "her_passed": true,
+   "her_tokens": 39352,
+   "her_think_tokens": 38620,
+   "her_finish": "stop",
+   "question_id": "3674",
+   "question_title": "count-non-decreasing-subarrays-after-k-operations",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-432",
+   "official_row": 115,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 119
+  },
+  {
+   "index": 116,
+   "her_index": 116,
+   "her_passed": true,
+   "her_tokens": 445,
+   "her_think_tokens": 320,
+   "her_finish": "stop",
+   "question_id": "3731",
+   "question_title": "sum-of-variable-length-subarrays",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "weekly-contest-433",
+   "official_row": 116,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 120
+  },
+  {
+   "index": 117,
+   "her_index": 117,
+   "her_passed": true,
+   "her_tokens": 14804,
+   "her_think_tokens": 14575,
+   "her_finish": "stop",
+   "question_id": "3714",
+   "question_title": "maximum-and-minimum-sums-of-at-most-size-k-subsequences",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-433",
+   "official_row": 117,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 121
+  },
+  {
+   "index": 118,
+   "her_index": 118,
+   "her_passed": true,
+   "her_tokens": 5032,
+   "her_think_tokens": 4737,
+   "her_finish": "stop",
+   "question_id": "3737",
+   "question_title": "paint-house-iv",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-433",
+   "official_row": 118,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 122
+  },
+  {
+   "index": 119,
+   "her_index": 119,
+   "her_passed": true,
+   "her_tokens": 37175,
+   "her_think_tokens": 36589,
+   "her_finish": "stop",
+   "question_id": "3725",
+   "question_title": "maximum-and-minimum-sums-of-at-most-size-k-subarrays",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-433",
+   "official_row": 119,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 123
+  },
+  {
+   "index": 120,
+   "her_index": 120,
+   "her_passed": true,
+   "her_tokens": 566,
+   "her_think_tokens": 512,
+   "her_finish": "stop",
+   "question_id": "3704",
+   "question_title": "count-partitions-with-even-sum-difference",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "weekly-contest-434",
+   "official_row": 120,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 124
+  },
+  {
+   "index": 121,
+   "her_index": 121,
+   "her_passed": true,
+   "her_tokens": 19168,
+   "her_think_tokens": 18728,
+   "her_finish": "stop",
+   "question_id": "3721",
+   "question_title": "count-mentions-per-user",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-434",
+   "official_row": 121,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 26
+   },
+   "frozen_position": 125
+  },
+  {
+   "index": 122,
+   "her_index": 122,
+   "her_passed": true,
+   "her_tokens": 25200,
+   "her_think_tokens": 24910,
+   "her_finish": "stop",
+   "question_id": "3751",
+   "question_title": "maximum-frequency-after-subarray-operation",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-434",
+   "official_row": 122,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 126
+  },
+  {
+   "index": 123,
+   "her_index": 123,
+   "her_passed": true,
+   "her_tokens": 863,
+   "her_think_tokens": 724,
+   "her_finish": "stop",
+   "question_id": "3753",
+   "question_title": "maximum-difference-between-even-and-odd-frequency-i",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "weekly-contest-435",
+   "official_row": 123,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 127
+  },
+  {
+   "index": 124,
+   "her_index": 124,
+   "her_passed": true,
+   "her_tokens": 10282,
+   "her_think_tokens": 9936,
+   "her_finish": "stop",
+   "question_id": "3754",
+   "question_title": "maximum-manhattan-distance-after-k-changes",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-435",
+   "official_row": 124,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 128
+  },
+  {
+   "index": 125,
+   "her_index": 125,
+   "her_passed": true,
+   "her_tokens": 45796,
+   "her_think_tokens": 45147,
+   "her_finish": "stop",
+   "question_id": "3697",
+   "question_title": "minimum-increments-for-target-multiples-in-an-array",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-435",
+   "official_row": 125,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 129
+  },
+  {
+   "index": 126,
+   "her_index": 126,
+   "her_passed": true,
+   "her_tokens": 1370,
+   "her_think_tokens": 1202,
+   "her_finish": "stop",
+   "question_id": "3748",
+   "question_title": "sort-matrix-by-diagonals",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-436",
+   "official_row": 126,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 130
+  },
+  {
+   "index": 127,
+   "her_index": 127,
+   "her_passed": true,
+   "her_tokens": 8725,
+   "her_think_tokens": 8482,
+   "her_finish": "stop",
+   "question_id": "3760",
+   "question_title": "assign-elements-to-groups-with-constraints",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-436",
+   "official_row": 127,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 131
+  },
+  {
+   "index": 128,
+   "her_index": 128,
+   "her_passed": true,
+   "her_tokens": 39528,
+   "her_think_tokens": 39136,
+   "her_finish": "stop",
+   "question_id": "3696",
+   "question_title": "count-substrings-divisible-by-last-digit",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-436",
+   "official_row": 128,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 11
+   },
+   "frozen_position": 132
+  },
+  {
+   "index": 130,
+   "her_index": 130,
+   "her_passed": true,
+   "her_tokens": 639,
+   "her_think_tokens": 539,
+   "her_finish": "stop",
+   "question_id": "3709",
+   "question_title": "find-special-substring-of-length-k",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "weekly-contest-437",
+   "official_row": 130,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 133
+  },
+  {
+   "index": 131,
+   "her_index": 131,
+   "her_passed": true,
+   "her_tokens": 24002,
+   "her_think_tokens": 23828,
+   "her_finish": "stop",
+   "question_id": "3779",
+   "question_title": "eat-pizzas",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-437",
+   "official_row": 131,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 134
+  },
+  {
+   "index": 132,
+   "her_index": 132,
+   "her_passed": true,
+   "her_tokens": 35795,
+   "her_think_tokens": 35283,
+   "her_finish": "stop",
+   "question_id": "3771",
+   "question_title": "select-k-disjoint-special-substrings",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-437",
+   "official_row": 132,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 135
+  },
+  {
+   "index": 133,
+   "her_index": 133,
+   "her_passed": true,
+   "her_tokens": 50217,
+   "her_think_tokens": 49468,
+   "her_finish": "stop",
+   "question_id": "3733",
+   "question_title": "length-of-longest-v-shaped-diagonal-segment",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-437",
+   "official_row": 133,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 6
+   },
+   "frozen_position": 136
+  },
+  {
+   "index": 134,
+   "her_index": 134,
+   "her_passed": true,
+   "her_tokens": 713,
+   "her_think_tokens": 617,
+   "her_finish": "stop",
+   "question_id": "3768",
+   "question_title": "check-if-digits-are-equal-in-string-after-operations-i",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "weekly-contest-438",
+   "official_row": 134,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 137
+  },
+  {
+   "index": 135,
+   "her_index": 135,
+   "her_passed": true,
+   "her_tokens": 12652,
+   "her_think_tokens": 12495,
+   "her_finish": "stop",
+   "question_id": "3764",
+   "question_title": "maximum-sum-with-at-most-k-elements",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-438",
+   "official_row": 135,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 138
+  },
+  {
+   "index": 137,
+   "her_index": 137,
+   "her_passed": true,
+   "her_tokens": 1457,
+   "her_think_tokens": 1326,
+   "her_finish": "stop",
+   "question_id": "3705",
+   "question_title": "find-the-largest-almost-missing-integer",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "weekly-contest-439",
+   "official_row": 137,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 139
+  },
+  {
+   "index": 138,
+   "her_index": 138,
+   "her_passed": true,
+   "her_tokens": 32779,
+   "her_think_tokens": 32051,
+   "her_finish": "stop",
+   "question_id": "3786",
+   "question_title": "longest-palindromic-subsequence-after-at-most-k-operations",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-439",
+   "official_row": 138,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 7
+   },
+   "frozen_position": 140
+  },
+  {
+   "index": 139,
+   "her_index": 139,
+   "her_passed": true,
+   "her_tokens": 46600,
+   "her_think_tokens": 45424,
+   "her_finish": "stop",
+   "question_id": "3722",
+   "question_title": "sum-of-k-subarrays-with-length-at-least-m",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-439",
+   "official_row": 139,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 141
+  },
+  {
+   "index": 141,
+   "her_index": 141,
+   "her_passed": true,
+   "her_tokens": 24262,
+   "her_think_tokens": 23996,
+   "her_finish": "stop",
+   "question_id": "3759",
+   "question_title": "choose-k-elements-with-maximum-sum",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-440",
+   "official_row": 141,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 142
+  },
+  {
+   "index": 142,
+   "her_index": 142,
+   "her_passed": true,
+   "her_tokens": 1967,
+   "her_think_tokens": 1674,
+   "her_finish": "stop",
+   "question_id": "3791",
+   "question_title": "fruits-into-baskets-iii",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-440",
+   "official_row": 142,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 7
+   },
+   "frozen_position": 143
+  },
+  {
+   "index": 143,
+   "her_index": 143,
+   "her_passed": true,
+   "her_tokens": 42296,
+   "her_think_tokens": 41796,
+   "her_finish": "stop",
+   "question_id": "3789",
+   "question_title": "maximize-subarrays-after-removing-one-conflicting-pair",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-440",
+   "official_row": 143,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 144
+  },
+  {
+   "index": 144,
+   "her_index": 144,
+   "her_passed": true,
+   "her_tokens": 2478,
+   "her_think_tokens": 2401,
+   "her_finish": "stop",
+   "question_id": "3788",
+   "question_title": "maximum-unique-subarray-sum-after-deletion",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "weekly-contest-441",
+   "official_row": 144,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 145
+  },
+  {
+   "index": 145,
+   "her_index": 145,
+   "her_passed": true,
+   "her_tokens": 3561,
+   "her_think_tokens": 3360,
+   "her_finish": "stop",
+   "question_id": "3750",
+   "question_title": "closest-equal-element-queries",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-441",
+   "official_row": 145,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 146
+  },
+  {
+   "index": 146,
+   "her_index": 146,
+   "her_passed": true,
+   "her_tokens": 10521,
+   "her_think_tokens": 10251,
+   "her_finish": "stop",
+   "question_id": "3795",
+   "question_title": "zero-array-transformation-iv",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-441",
+   "official_row": 146,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 147
+  },
+  {
+   "index": 147,
+   "her_index": 147,
+   "her_passed": true,
+   "her_tokens": 29276,
+   "her_think_tokens": 28727,
+   "her_finish": "stop",
+   "question_id": "3801",
+   "question_title": "count-beautiful-numbers",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-441",
+   "official_row": 147,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 148
+  },
+  {
+   "index": 148,
+   "her_index": 148,
+   "her_passed": true,
+   "her_tokens": 111,
+   "her_think_tokens": 64,
+   "her_finish": "stop",
+   "question_id": "3817",
+   "question_title": "maximum-containers-on-a-ship",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "weekly-contest-442",
+   "official_row": 148,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 149
+  },
+  {
+   "index": 149,
+   "her_index": 149,
+   "her_passed": true,
+   "her_tokens": 2392,
+   "her_think_tokens": 2079,
+   "her_finish": "stop",
+   "question_id": "3809",
+   "question_title": "properties-graph",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-442",
+   "official_row": 149,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 5
+   },
+   "frozen_position": 150
+  },
+  {
+   "index": 150,
+   "her_index": 150,
+   "her_passed": true,
+   "her_tokens": 44301,
+   "her_think_tokens": 43759,
+   "her_finish": "stop",
+   "question_id": "3794",
+   "question_title": "find-the-minimum-amount-of-time-to-brew-potions",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-442",
+   "official_row": 150,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 22
+   },
+   "frozen_position": 151
+  },
+  {
+   "index": 151,
+   "her_index": 151,
+   "her_passed": true,
+   "her_tokens": 30245,
+   "her_think_tokens": 29956,
+   "her_finish": "stop",
+   "question_id": "3744",
+   "question_title": "minimum-operations-to-make-array-elements-zero",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-442",
+   "official_row": 151,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 152
+  },
+  {
+   "index": 152,
+   "her_index": 152,
+   "her_passed": true,
+   "her_tokens": 2097,
+   "her_think_tokens": 2017,
+   "her_finish": "stop",
+   "question_id": "3832",
+   "question_title": "minimum-cost-to-reach-every-position",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "weekly-contest-443",
+   "official_row": 152,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 153
+  },
+  {
+   "index": 153,
+   "her_index": 153,
+   "her_passed": true,
+   "her_tokens": 9607,
+   "her_think_tokens": 9384,
+   "her_finish": "stop",
+   "question_id": "3793",
+   "question_title": "longest-palindrome-after-substring-concatenation-i",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "weekly-contest-443",
+   "official_row": 153,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 154
+  },
+  {
+   "index": 154,
+   "her_index": 154,
+   "her_passed": true,
+   "her_tokens": 31009,
+   "her_think_tokens": 30166,
+   "her_finish": "stop",
+   "question_id": "3717",
+   "question_title": "minimum-operations-to-make-elements-within-k-subarrays-equal",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-443",
+   "official_row": 154,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 155
+  },
+  {
+   "index": 155,
+   "her_index": 155,
+   "her_passed": true,
+   "her_tokens": 6286,
+   "her_think_tokens": 6080,
+   "her_finish": "stop",
+   "question_id": "3773",
+   "question_title": "minimum-pair-removal-to-sort-array-i",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "weekly-contest-444",
+   "official_row": 155,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 156
+  },
+  {
+   "index": 156,
+   "her_index": 156,
+   "her_passed": true,
+   "her_tokens": 42996,
+   "her_think_tokens": 42304,
+   "her_finish": "stop",
+   "question_id": "3777",
+   "question_title": "maximum-product-of-subsequences-with-an-alternating-sum-equal-to-k",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "weekly-contest-444",
+   "official_row": 156,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 157
+  },
+  {
+   "index": 157,
+   "her_index": 157,
+   "her_passed": true,
+   "her_tokens": 334,
+   "her_think_tokens": 244,
+   "her_finish": "stop",
+   "question_id": "3747",
+   "question_title": "maximum-difference-between-adjacent-elements-in-a-circular-array",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "biweekly-contest-148",
+   "official_row": 157,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 158
+  },
+  {
+   "index": 158,
+   "her_index": 158,
+   "her_passed": true,
+   "her_tokens": 20760,
+   "her_think_tokens": 20248,
+   "her_finish": "stop",
+   "question_id": "3687",
+   "question_title": "longest-special-path",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "biweekly-contest-148",
+   "official_row": 158,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 3
+   },
+   "frozen_position": 159
+  },
+  {
+   "index": 159,
+   "her_index": 159,
+   "her_passed": true,
+   "her_tokens": 11841,
+   "her_think_tokens": 11505,
+   "her_finish": "stop",
+   "question_id": "3739",
+   "question_title": "manhattan-distances-of-all-arrangements-of-pieces",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "biweekly-contest-148",
+   "official_row": 159,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 160
+  },
+  {
+   "index": 160,
+   "her_index": 160,
+   "her_passed": true,
+   "her_tokens": 471,
+   "her_think_tokens": 349,
+   "her_finish": "stop",
+   "question_id": "3736",
+   "question_title": "find-valid-pair-of-adjacent-digits-in-string",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "biweekly-contest-149",
+   "official_row": 160,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 161
+  },
+  {
+   "index": 161,
+   "her_index": 161,
+   "her_passed": true,
+   "her_tokens": 12889,
+   "her_think_tokens": 12717,
+   "her_finish": "stop",
+   "question_id": "3743",
+   "question_title": "reschedule-meetings-for-maximum-free-time-i",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "biweekly-contest-149",
+   "official_row": 161,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 12
+   },
+   "frozen_position": 162
+  },
+  {
+   "index": 162,
+   "her_index": 162,
+   "her_passed": true,
+   "her_tokens": 37875,
+   "her_think_tokens": 36823,
+   "her_finish": "stop",
+   "question_id": "3701",
+   "question_title": "minimum-cost-good-caption",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "biweekly-contest-149",
+   "official_row": 162,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 12
+   },
+   "frozen_position": 163
+  },
+  {
+   "index": 163,
+   "her_index": 163,
+   "her_passed": true,
+   "her_tokens": 681,
+   "her_think_tokens": 565,
+   "her_finish": "stop",
+   "question_id": "3723",
+   "question_title": "sum-of-good-numbers",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "biweekly-contest-150",
+   "official_row": 163,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 164
+  },
+  {
+   "index": 165,
+   "her_index": 165,
+   "her_passed": true,
+   "her_tokens": 49248,
+   "her_think_tokens": 48523,
+   "her_finish": "stop",
+   "question_id": "3692",
+   "question_title": "shortest-matching-substring",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "biweekly-contest-150",
+   "official_row": 165,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 5
+   },
+   "frozen_position": 165
+  },
+  {
+   "index": 166,
+   "her_index": 166,
+   "her_passed": true,
+   "her_tokens": 247,
+   "her_think_tokens": 172,
+   "her_finish": "stop",
+   "question_id": "3778",
+   "question_title": "transform-array-by-parity",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "biweekly-contest-151",
+   "official_row": 166,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 166
+  },
+  {
+   "index": 167,
+   "her_index": 167,
+   "her_passed": true,
+   "her_tokens": 1364,
+   "her_think_tokens": 1247,
+   "her_finish": "stop",
+   "question_id": "3785",
+   "question_title": "find-the-number-of-copy-arrays",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "biweekly-contest-151",
+   "official_row": 167,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 167
+  },
+  {
+   "index": 168,
+   "her_index": 168,
+   "her_passed": true,
+   "her_tokens": 21870,
+   "her_think_tokens": 21322,
+   "her_finish": "stop",
+   "question_id": "3776",
+   "question_title": "find-minimum-cost-to-remove-array-elements",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "biweekly-contest-151",
+   "official_row": 168,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 168
+  },
+  {
+   "index": 169,
+   "her_index": 169,
+   "her_passed": true,
+   "her_tokens": 41380,
+   "her_think_tokens": 40686,
+   "her_finish": "stop",
+   "question_id": "3783",
+   "question_title": "permutations-iv",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "biweekly-contest-151",
+   "official_row": 169,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 169
+  },
+  {
+   "index": 170,
+   "her_index": 170,
+   "her_passed": true,
+   "her_tokens": 698,
+   "her_think_tokens": 533,
+   "her_finish": "stop",
+   "question_id": "3799",
+   "question_title": "unique-3-digit-even-numbers",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "biweekly-contest-152",
+   "official_row": 170,
+   "match": {
+    "method": "positional join only: dataset file order, no distinctive token overlap",
+    "confidence": "positional",
+    "distinctive_token_hits": 0
+   },
+   "frozen_position": 170
+  },
+  {
+   "index": 171,
+   "her_index": 171,
+   "her_passed": true,
+   "her_tokens": 25236,
+   "her_think_tokens": 24469,
+   "her_finish": "stop",
+   "question_id": "3784",
+   "question_title": "longest-common-prefix-of-k-strings-after-removal",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "biweekly-contest-152",
+   "official_row": 171,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 4
+   },
+   "frozen_position": 171
+  },
+  {
+   "index": 172,
+   "her_index": 172,
+   "her_passed": true,
+   "her_tokens": 206,
+   "her_think_tokens": 139,
+   "her_finish": "stop",
+   "question_id": "3811",
+   "question_title": "reverse-degree-of-a-string",
+   "platform": "leetcode",
+   "difficulty": "easy",
+   "contest_id": "biweekly-contest-153",
+   "official_row": 172,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 1
+   },
+   "frozen_position": 172
+  },
+  {
+   "index": 173,
+   "her_index": 173,
+   "her_passed": true,
+   "her_tokens": 29095,
+   "her_think_tokens": 28860,
+   "her_finish": "stop",
+   "question_id": "3805",
+   "question_title": "maximize-active-section-with-trade-i",
+   "platform": "leetcode",
+   "difficulty": "medium",
+   "contest_id": "biweekly-contest-153",
+   "official_row": 173,
+   "match": {
+    "method": "positional join, 3 or more distinctive problem tokens present in her completion",
+    "confidence": "confirmed",
+    "distinctive_token_hits": 25
+   },
+   "frozen_position": 173
+  },
+  {
+   "index": 174,
+   "her_index": 174,
+   "her_passed": true,
+   "her_tokens": 20839,
+   "her_think_tokens": 20301,
+   "her_finish": "stop",
+   "question_id": "3765",
+   "question_title": "minimum-cost-to-divide-array-into-subarrays",
+   "platform": "leetcode",
+   "difficulty": "hard",
+   "contest_id": "biweekly-contest-153",
+   "official_row": 174,
+   "match": {
+    "method": "positional join, 1 to 2 distinctive problem tokens present in her completion",
+    "confidence": "strong",
+    "distinctive_token_hits": 2
+   },
+   "frozen_position": 174
+  }
+ ]
+}

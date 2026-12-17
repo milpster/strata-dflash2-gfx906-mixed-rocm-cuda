@@ -1,0 +1,388 @@
+STRATA MEASUREMENT WINDOW RUN PLAN
+Instrumented routed-expert record run, next window
+Dated 2026-12-16
+
+Read this sheet before the window. It is the instruction sheet for the person
+running the window. It is not a report, it reports no measurement, and nothing
+in it was measured for this plan.
+
+The mechanism facts below come from a read-only review of the engine source
+performed on this date, 2026-12-16. That review read code only: it booted
+nothing, built nothing, ran nothing and took no measurement. Where this sheet
+says what a flag does, that read-only review is the source.
+
+The operator's fixed testing regime is unchanged by this plan. It is assumed
+here, not restated as a choice.
+
+SECTION ONE - PURPOSE
+
+This window records per-layer, per-chunk routed expert ids and routing weights on
+the prompt path, so that a difference between legs can be located in layer, in
+chunk and in stage. It makes no reproducibility claim and it is not evidence
+about warm-state determinism. A later reader who takes this window as proof that
+a warm engine state reproduces has upgraded it: the window says where a
+difference sits, not whether one may or may not occur.
+
+SECTION TWO - NO NEW BUILD IS NEEDED
+
+No engine build is required for this window. An existing debug feature flag
+already emits, at every layer visit, a record that contains the layer number, a
+position, a token count, whether hidden state follows the record, the routed
+expert ids and the routing weights. The flag writes one file per stage, names
+that file with the stage lower bound as a suffix, opens the file once, and
+flushes it at every chunk exit. Nothing in this plan needs the engine rebuilt.
+
+The flag already supplies the three identifiers this window needs:
+
+What is needed      Where it comes from
+Stage               the record file name suffix, which is the stage lower bound
+Layer               the first header field of the record
+Token count         the third header field of the record
+
+Additional instrumentation was considered and rejected. A patch that would add a
+stage field to the record and fold a residual into it was reviewed and judged
+unnecessary, because the stage is already carried by the file name and the
+position arithmetic in section three recovers per-request position, and because
+the patch's own cost arithmetic did not survive review.
+
+SECTION THREE - THE ARM SHAPE
+
+The window has five warm legs, and all five legs run inside ONE ENGINE PROCESS.
+That single-process shape is the campaign's existing validity gate, and this
+plan does not change it. The reason is plain: the determinism under test is
+warm-state reproducibility, so five separate processes would each pay a cold
+start and would not be testing the same warm state.
+
+The five warm legs, in file order:
+
+  1. Leg one runs the fixed prompt.
+  2. Leg two runs the same fixed prompt.
+  3. Leg three runs the same fixed prompt.
+  4. Leg four runs the same fixed prompt.
+  5. Leg five runs the same fixed prompt.
+
+Nothing else distinguishes them; they differ only in which leg of the one process
+they are.
+
+One review concern does not break this shape. The position counter is never
+reset, so a reader might take the recorded position for a within-request index.
+It is not one. Each record carries its own token count, and the counter advances
+by exactly that token count, so for a fixed layer the recorded positions form an
+arithmetic progression with a fixed step. The true within-request position is
+the recorded position minus the first recorded position for that layer in that
+request. Every leg runs the identical fixed prompt, so that base is the same
+number in every leg. Treat the recorded positions as a deterministic global
+token offset, not as a corruption. Do not take the recorded position as a
+within-request index directly.
+
+SECTION FOUR - THE FLAGS
+
+Flag or argument                  Value                                 Reason
+Debug feature output path         an absolute path prefix               where the record files are written
+Debug feature layer list          the empty string, not left unset      ids and weights only, no hidden state
+Head-alias option                 OFF                                   a truncating rebuild, see note two
+Route override                    UNSET                                 results-neutral bookkeeping, see note three
+Fixed prefill argument            unchanged, stays a fixed number       keeps a chunk path inert, see note four
+
+Note one. The layer list is set to the empty string and is not left unset. Empty
+string means no layer carries the router-input hidden state, so every expert
+layer emits ids and weights only. Unset selects a default list of eight layers
+and would add hidden state to those.
+
+Note two. The head-alias option must be OFF. Its per-request rebuild truncates
+the record file while leaving the position counter advanced, which produces a
+record that is both short and offset.
+
+Note three. The route override must be UNSET. With it unset the override map is
+empty and the position field cannot influence routing, so the bookkeeping is
+results-neutral.
+
+Note four. The fixed prefill argument stays as it is and must not be switched to
+an automatic value. A fixed number keeps the host-memory chunk path inert, and
+that inertness is one of the things this campaign has already established.
+
+SECTION FIVE - THE SCOPE LIMIT AND THE CHUNK GATE
+
+The instrument is valid only for a NON-FUSED arm. The hook sits on the per-layer
+routed-expert walk, and the fused and grouped paths bypass that walk, so a fused
+arm records nothing meaningful. Pre-register the rule now: an arm in which ANY
+walked step took the fused path is invalid for ids-based localisation.
+
+Chunk gate. The chunk shape must be identical across all five legs and must be
+written into the arm notes. Two legs with a different chunk size have
+legitimately different records and legitimately different position steps, and
+the token-id gate alone does not catch that. If the recorded chunk shape differs
+between legs, the set is void.
+
+SECTION SIX - THE INVALIDATION RULES
+
+There are exactly two invalidation rules.
+
+  1. A record file that is short or missing. Short or missing means absent,
+     empty, or ending in the middle of a record.
+
+  2. An off-leg token-id mismatch on a WARM run. Qualifier: a mismatch on a cold
+     leg is a bug to investigate before measuring, not a licence to void the
+     reading.
+
+Nothing else invalidates. In particular the shape of the differences is
+information and not invalidation: how many records differ, which layers, which
+chunks, which stages, and whether a difference is a swap inside one record or a
+shift across records, are findings to report and are not reasons to discard the
+run.
+
+SECTION SEVEN - THE READING ORDER
+
+Read in this order.
+
+  1. The ids fields only, as a pure integer comparison. No floats, no weights and
+     no hidden state in this first pass.
+
+  2. Per stage, separated by file.
+
+  3. Per layer, from the first header field of the record.
+
+  4. Per pass, from the visit ordinal, which is the position of the record
+     within the per-layer sequence in file order.
+
+Two integrity requirements apply to the comparison itself.
+
+  a. Compare per field after a defined parse. Never compare whole lines, because
+     a legitimately different token count would otherwise be flagged as a key
+     difference.
+
+  b. Fix the digest width and zero-pad if a digest is printed. An unpadded value
+     and a zero-padded value of the same number compare unequal.
+
+SECTION EIGHT - THE TWO SENTENCES A REPORT MAY AND MAY NOT WRITE
+
+A report may write this sentence, and this is it exactly:
+  A first ids difference localises a difference and does not prove that the
+  difference was born there.
+
+A report may not write this sentence, and this is it exactly:
+  Matching everywhere exonerates prefill.
+
+The second sentence is excluded because routing takes a top ten of five hundred
+twelve with an explicit tie-break, so equal ids does not mean equal logits.
+
+SECTION NINE - WHAT THIS WINDOW CANNOT SETTLE EVEN IF IT SUCCEEDS
+
+Even a clean window leaves a remainder, named here without ranking it. Prefill
+rows the instrument never sampled, because ids are recorded per chunk and never
+per row, so a difference bounded to a single token inside a chunk is invisible.
+Layer visits that are not uniquely keyed, because the record carries a layer and
+a position but no explicit visit identity. The decode path, which the hook does
+not instrument at all. The drafting path, which runs outside the hook. The output
+head, which is computed after routing and is recorded nowhere. The bound this
+yields: a clean window bounds the difference to not being in the routed id
+selections of the sampled chunks, and nothing wider.
+
+SECTION TEN - WHAT TO DO IF THE RESULT IS A DIFFERENCE
+
+Report the first differing record in walk order per stage and per chunk as a
+localisation and not as a birth. Do not re-measure before investigating, because
+a failed temperature-zero comparison on a warm run is a bug to investigate and
+fix before re-measuring. Do not treat a difference that vanishes and reappears
+across a chunk boundary as instability of the instrument, because each chunk
+rebuilds its residual from its own embeddings while attention and recurrent
+state carry forward, so a difference born in one chunk can legitimately surface
+only at the start of the next.
+
+SECTION ELEVEN - BEFORE THE WINDOW COUNTS, THREE THINGS MUST BE TRUE
+
+The three facts below were established by a read-only reconciliation performed
+on this date, 2026-12-16, which read files only, booted nothing, built nothing
+and ran nothing. Each of the three can silently invalidate a window if the
+person running it does not know it, so read this section before the window
+starts rather than after it.
+
+1. The runner the window executes must be the committed one, not a working copy.
+
+Four copies of the measurement runner exist on disk. They hold the same code at
+different line numbers, so they cannot be told apart by reading the code alone.
+They are:
+
+  - the main-tree working copy, one thousand eighty-seven lines, sha256
+    6f1d983f94a001f0648d123ca5ccf786d9a5ef9d8da011b1398dba2a500a363e. This
+    copy currently carries uncommitted edits that change its sampling and its
+    evidence gates, so a window that runs it runs gates that no branch records
+    and that no reviewer has seen in a committed form.
+  - the main tree at its committed state, nine hundred seventy-five lines,
+    sha256 39812817f6fb3f7ef90863312b79e2d28db4b843a60bc852a1a62d9bdb4d04bf,
+    on commit 2c855218.
+  - the integration worktree, nine hundred six lines, sha256
+    b37ee3d5bea823836e7744aa7d1fa1fda7f5acdea4399e211c53d4aa48cc1488.
+  - the approved-blob worktree, eight hundred twenty-one lines, sha256
+    c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35.
+
+Identify which copy the window will execute, and record its path, its sha256
+and, where it is a committed blob, its commit id, in the arm notes. A window
+whose runner identity is not recorded cannot be compared against any earlier
+arm. This is not a formality: the same code shifts by more than a hundred lines
+between these copies, so which copy ran is part of the arm's identity and not a
+detail of it.
+
+2. Any comparison of state-hash lines between legs rests on a precondition.
+
+The per-leg state-hash lines are forty per leg and not twenty. The emit runs
+once per entry into the prefill routine, and the arm enters it once per chunk
+per stage per pass, so ten chunks times two stages times two passes gives
+forty. The line itself carries no stage field, no chunk field and no pass field,
+so comparing two legs by ordinal position is sound only while the sequence is
+exactly periodic with period four and the digest alternation between
+thirty-four and fourteen is unbroken and identical across the legs.
+
+Before comparing those lines by ordinal, confirm that the two legs have the same
+line count and an unbroken alternation. Exclude any leg that is short,
+truncated or has a broken alternation, rather than comparing it. An ordinal
+comparison made without that check can silently misalign and produce a false
+difference or a false match.
+
+3. Every source citation must name its tree.
+
+Three checkouts of the engine source are in play and their line numbers differ
+for identical code. Every source line number written into an arm note must name
+the worktree and its commit, and must never be a bare number. The worktree whose
+commit the current engine binary was built from is the warm-repeat-determinism
+worktree at commit 0e8782e2, and that is the only tree against which a captured
+measurement may legitimately be cited.
+
+A window that does not satisfy all three still produces numbers, but those
+numbers cannot be compared with anything, which makes them of no use to this
+campaign.
+
+SECTION TWELVE - SPEED IS MEASURED AT TEMPERATURE ONE, DETERMINISM STAYS AT
+TEMPERATURE ZERO
+
+This section records an operator regime change made on 2026-12-16. It was not
+measured, it measures nothing, and it overrides every earlier speed-measurement
+line in this sheet and in any report built on this sheet. No section above it is
+altered by it.
+
+The operator's sentence, quoted verbatim:
+
+  make sure to measure all speeds at temp 1 and default sampling params.
+
+1. What a speed row is now.
+
+All SPEED measurement is taken at per-request temperature one, with the server's
+default sampling parameters. Default sampling parameters means no penalty
+override and no temperature override in the request body. Any earlier speed row
+taken at temperature zero is superseded as a speed measurement by this section.
+
+2. What a determinism row is still.
+
+Correctness and determinism gates are unaffected and remain at temperature zero.
+The reason is mechanical: a temperature-zero comparison rests on identical token
+ids, and that identity is impossible by design when sampling is stochastic. The
+campaign therefore carries two temperature settings for two distinct purposes.
+
+Two reading rules bind every row written from now on:
+
+  A temperature-zero row must never be quoted as a speed measurement.
+
+  A temperature-one row must never be used as a determinism gate.
+
+3. The consequence that must not be missed.
+
+THE TWO TEMPERATURES ARE NOT CONFLATABLE. A temperature-zero number and a
+temperature-one number may never be compared, quoted against each other, or used
+to judge a gain.
+
+The most recent measured baseline was taken at temperature ZERO. It read 290.96
+prompt tokens per second and 18.89 generated tokens per second, with a total gap
+of 166.1 seconds against the 430 targets. That baseline is NOT transferable to
+this regime, and the reason is mechanical rather than incidental. At temperature
+zero the drafter had 614 of 1125 drafts accepted. Acceptance depends on the
+sampled distribution, so at temperature one the acceptance rate and therefore
+the generated rate will differ. The gap must therefore be RE-MEASURED at
+temperature one before any optimisation is judged a gain, and no comparison may
+be drawn between a temperature-zero number and a temperature-one number.
+
+4. The targets, and which regime they are read in.
+
+The two targets are 400 prompt tokens per second and at least 30 generated
+tokens per second. The operator set those values and no agent may alter them.
+What changed is what the target is measured against, not the target values:
+because all speeds are now measured at temperature one, the targets are read at
+temperature one.
+
+5. One harness consequence a later reader would otherwise trip over.
+
+At temperature one a fixed generation cap will not produce a fixed token count,
+because sampling may stop earlier or later. A leg's token count is therefore no
+longer a constant across legs, and the phrase equivalent decode work has to be
+established per window rather than assumed. The determinism gate at temperature
+zero keeps its fixed count and is unaffected by this.
+
+6. What a window must do when it wants both numbers.
+
+A window that wants both a speed number and a determinism result must take them
+as two separate measurements at two temperatures on the same engine binary, and
+must label each row with the temperature it was taken at. A single leg cannot
+serve both purposes.
+
+What this section does not do: it names no cause for any divergence and no cause
+for any slowness, it ranks no candidate optimisation and proposes none, it
+changes no target value, no prompt length, no loop count and no no-quality-loss
+requirement, and it states nothing as fixed, cleared or solved.
+
+SECTION THIRTEEN - HOW A SPEED RESULT IS GRADED AND HOW QUALITY IS PROVEN
+
+This section records two operator decisions made on 2026-12-16. The operator
+set both, and neither this plan nor any agent may alter them. It measures
+nothing and it reports no measurement. Where this section differs from an
+earlier line in this sheet, this section governs, because the earlier line was
+written before the operator had set the grading question.
+
+1. How many legs, and how they are reported.
+
+A speed window runs FIVE WARM LEGS. There are three parts to the rule and all
+three hold at once:
+
+  - five warm legs are run,
+  - the spread is reported,
+  - there is NO fixed percentage bar.
+
+Every leg is reported individually, alongside the mean and the spread. The
+mean is never reported alone, and no leg is dropped to make the others look
+tidy. The grading statement is whether the best new leg beats the best
+baseline leg. That is written as a comparison of two named legs, not as a pass
+or a fail against a number chosen in advance.
+
+2. Why the number of legs came from measurement.
+
+The rule was not chosen for preference. Three warm legs measured on 2026-12-16
+spread 19.38 tokens per second around a 290.96 mean, which is 6.66 percent of
+the mean. A fixed bar near five percent would therefore have sat inside that
+spread and could not have graded anything, because a leg could clear it or
+miss it without the reading having changed. That is why the operator chose to
+read the distribution rather than pre-set a number.
+
+3. How quality is proven, which is deferred and not settled.
+
+The operator has named perplexity and KL divergence as the required quality
+gate, and has directed that the campaign's own history supplies both the
+procedure and the threshold. That recovery has not been done. Until the
+procedure is recovered from the campaign's own record and its threshold is
+agreed, the ONLY quality evidence available is the temperature-zero
+identical-token-id leg, and that leg proves reproducibility rather than
+quality. A speed row taken at temperature one provides no quality evidence at
+all. No speed result may be presented as though quality were settled, and a
+clean speed row is not a quality clearance.
+
+4. Which temperature measures which property.
+
+Speed is measured at temperature one with default sampling parameters.
+Determinism is measured at temperature zero. The two may never be conflated,
+and neither may be quoted against the other. For the model family in use, this
+deployment's server default temperature is already one, so here the two
+readings of the instruction coincide. That fact belongs to another record, so
+no line number for it is given here.
+
+5. Which text to follow.
+
+The three-leg language earlier in this sheet predates this section. A reader
+who finds both should follow this section.
+

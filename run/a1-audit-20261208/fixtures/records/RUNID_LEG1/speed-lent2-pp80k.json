@@ -1,0 +1,6 @@
+{
+ "arm": "speed-lent2",
+ "leg": "speed-lent2-pp80k",
+ "wall_s": 170.0,
+ "mem": {"min_avail_mib": 12000, "max_swap_used_mib": 2000}
+}

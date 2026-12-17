@@ -1,0 +1,9 @@
+window: /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ws2
+leg records: 1  (arms: ['PORT-B'])
+
+=== THE COLD PASSES (0 reused) + cached pairs, per leg (accept = drafts accepted) ===
+
+pp8k PORT-B:
+  COLD  req0: 8032 tok, PP 165.5 t/s, 257 gen, TG 26.9 t/s 152/248
+  cached req0: 8288 reused + 18 read, PP 47.5 t/s, 238 gen, TG 30.3 t/s 153/240
+expected exactly 2 arms in the cold table, got ['PORT-B']

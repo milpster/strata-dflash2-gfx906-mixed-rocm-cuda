@@ -1,0 +1,11 @@
+audit env reaches the engine
+Both staged configs carry env.STRATA_LOOP_PLAN_AUDIT = '1'.
+serve/server.py:4748 child_env(cfg) starts from os.environ, then at 4760-4761 copies
+every cfg['env'] key/value into the engine environment.
+The launcher runs serve/server.py with --config <cfg>; it does not strip the key.
+A shell export is therefore unnecessary; the config env is the carrier, and it overrides
+the parent process environment for that key.
+Current engine log marker: 'verify: loop plan audit ok: stage [0,30) visits N passes {...}
+steps N gdn ... qsa ...' (src/core/verify.cpp:1669-1673). The older parenthesised line at
+alias-1/records/S/engine.log.txt:109 predates commit 8d5e967d1b and is not this engine's
+evidence.

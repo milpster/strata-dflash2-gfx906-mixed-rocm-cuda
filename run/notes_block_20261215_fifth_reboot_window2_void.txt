@@ -1,0 +1,46 @@
+2026-12-15 fifth reboot, step-2 rerun window void, production restored, model split decided (facts labeled parent-read or window-lane-reported; recorded by the notes lane; append-only; no GPU, no ports, no process work)
+  reboot, fifth of 2026-12-15
+    parent-read: uptime -s gives 16:56:07; journal of the previous boot shows amdgpu errors on card 0000:09:00.0 and a sysrq Emergency Sync at 16:55:42; GPU hiccups are reported as facts only (operator order: ignore them)
+  step-2 rerun window window3/step2_sequence_20261215_2 ended void
+    parent-read at 16:58: no ladder_verdict.json and no records directory in the window directory, ladder_status.json 166 bytes dated 16:52
+    parent-read: runner pid 36886 died with the machine at about 16:55 while restoring production; the void window counts nothing and is never a baseline
+  end of the window, parent-read console and supervisor events
+    16:51:50 gen 1 recovering: engine exited
+    16:52:05 LEG warm_repeat_2 done: status None, finish None, valid False, answer empty (sha e3b0c442), same_process False
+    16:52:05 VARIANT helper_mt_min_cpu0 attempt 2: invalid leg warm_repeat_2
+    16:52:05 stop-all: stopping the window stack; 16:52:05 gen 1 stopped: stop requested
+    16:52:27 restore: booting production via sanctioned launcher --recover, then nothing until the reset
+  arm helper_mt_min_cpu0, window-lane-reported
+    lost, class unknown, three attempts
+    attempt 0 helper_mt_min_cpu0: transient_engine_crash (warm_repeat_2 status 503, answer empty, same_process False)
+    attempt 1 helper_mt_min_cpu0_retry: invalid_evidence; leg gates 18 of 18, pin gates 8 of 8, capture gates 4 of 4 true on all three legs; exactly three gates false, step2_trace_layers_complete on warmup, warm_repeat_1 and warm_repeat_2; claim-trace lines per leg 440, 440, 440; answers 794, 1055, 849 tokens
+    attempt 2 helper_mt_min_cpu0_retry2: transient_engine_crash (warm_repeat_2 status None, answer empty, same_process False); warmup 1000 tokens sha 1b710bc3, warm_repeat_1 1436 tokens sha 77a39429; claim-trace lines per leg 440, 440, 382 (cut by the crash)
+    boot to healthy 65, 50, 51 seconds; arm window 15:26:17 to 16:52:27
+  memory per leg, attempt 1, window-lane-reported
+    engine VmHWM about 35.8 GB; MemAvailable about 13.7 to 13.9 GiB; SwapUsed 0 MiB on every leg
+    VRAM card2 about 17.1 GB, card3 about 17.0 to 17.2 GB, helper card about 0.4 to 0.5 GB
+  state after the reboot, parent-read 16:58 to 17:02
+    no engine, helper, supervisor, server, launcher or runner process; nothing on port 8009
+    two stale socket nodes run/prod-iq3xxs-ud-mixed.sock and run/prod-iq3xxs-ud-mixed2.sock dated 16:52
+    first production boot by the window lane about 16:59 refused by the pair supervisor: RuntimeError Refusing existing socket path: /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock (tools/mixed_gpu/pair_supervisor.py line 331; log run/prod-return-step2-window-1.log)
+    new fact for the restore procedure: after a reboot that kills a window runner, remove only those two stale socket nodes, then start the launcher
+  production back, window-lane-reported and parent-proven
+    window lane removed the two nodes and booted through /mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh at 17:04:26 (log run/prod-return-step2-window-1b.log); health 200 loaded true at 17:05:39
+    parent proof by hand 17:08:05: health 200; completion at per-request temperature 0.0 answered 323 to 17 times 19, finish stop, 52 completion tokens, 2.9 seconds
+    parent proof: both helper sockets accept; live engine pid 181164 exe sha 54af717a24a03537 (pin 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126) and helper pid 180001 exe sha bd0e997180003f66 (pin bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b), both from run/candidate-pin-20261210-elide-devbuf
+    parent proof: port 8009 held by server.py pid 180399; pair supervisor pid 179928
+  lanes after the reboot, parent-read
+    the host auto-resumed both running Flash lanes (window lane ses_d85f12ba7ffellzKwzvXKHDncP, runner owner ses_d8630a6c8ffeW6M6fdcTOj9yku) at 15:57:30 UTC in their own sessions; no duplicate lane
+    before the reboot the runner owner had edited nothing (runner bc4cd1d8, harness b07154c5, reader ff5b16b3, HEAD 6908d8003c on quality-arm-driver)
+    after the resume it left an uncommitted partial runner edit (working copy sha 52ae9be03d910abfade065a17133e78503ccc6a2b7e46910d93707afefa4adc9, 94374 bytes, 17:03, 107 insertions and 12 deletions) and was cancelled about 17:03, because complex work no longer runs on Flash
+    committed runner sha256 bc4cd1d8cb823d7ef05f8d422ff7be0fac73529cef027c277517ce07ebdaa3d8
+  operator orders, verbatim
+    about 17:03: "you can use as many gpt 6.2 sol agents as you want for now"; "only simple stuff should still use glm 5.3 flash"; "prod needs to work on complex tasks"; "when avail"; at about 17:20 "noa gents running? why?"
+    model split from then: complex work on GPT 6.2 Sol (surplus/gpt-6.2-sol#high, the highest level that provider lists) and on the production model when it is up (llamacpp/ud-iq3_xxs#high); simple bounded work on surplus/glm-5.3-flash#high; Oracle on zai-coding-plan/glm-5.4#high with one Flash fallback; no DeepSeek
+  dispatches after the reboot, parent-read
+    production lane ses_d8679cac4ffesTj48uszFtCiu2 resumed 17:1x alone; queue: confirm the stage map of the claim-trace lines against the itinerary builder, analyse the stale socket nodes read-only, correct step2_analyzer_handoff.txt lines 78 and 79 and check analyze_step2_strict.py, run the strict analyzer once report-only on attempt 1
+    gate fix commit series dispatched to a new GPT 6.2 Sol lane (session id and commit hashes follow in a later block)
+    check-back timers for the _2 window: aut_27a1ce0e0002XVUOxeRvGYWAk7 fired 17:06:42, aut_27a1ce0e2002nkPaWVMDWOXqqw (17:41) deleted
+  consequences
+    a fresh window step2_sequence_20261215_3 from the baseline waits for commit 1 of the gate fix and its Oracle look, with the Oracle's conditions (full harness green with the new cases, reader pre-flight, launcher and stop script hashes recorded, production stopped by the window lane itself, no lane mid-turn, operator's down-time approval on record, early check after the first leg)
+    open observation for the operator: a reboot kills a window runner started with setsid nohup; a start outside the host process tree would be the operator's decision

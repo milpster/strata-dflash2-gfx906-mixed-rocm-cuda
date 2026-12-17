@@ -1,0 +1,17 @@
+{
+ "index": 0,
+ "arm": "A",
+ "leg": "dec144k",
+ "content_from": "content",
+ "chars": 603,
+ "response_sha256": "7926e84421598f6c0d64cd51f3776efeba3ea4e3d18190d71ed2a1f8e1db934d",
+ "finish_reason": "stop",
+ "usage": {
+  "prompt_tokens": 143893,
+  "completion_tokens": 676,
+  "total_tokens": 144569,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ }
+}

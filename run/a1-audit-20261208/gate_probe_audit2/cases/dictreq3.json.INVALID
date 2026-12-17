@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/gate_probe_audit2/cases/dictreq3.json",
+ "arm": "a",
+ "leg": "l",
+ "reason": "missing-completions",
+ "requests": 3,
+ "done_lines": 1,
+ "blog": "/mnt/srcds/Strata/run/a1-audit-20261208/gate_probe_audit2/cases/three.log",
+ "blog_range": [
+  0,
+  73
+ ],
+ "verdict": "INVALID"
+}

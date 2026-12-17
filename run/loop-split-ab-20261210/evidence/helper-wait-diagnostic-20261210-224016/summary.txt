@@ -1,0 +1,23 @@
+== engine log ==
+file: /mnt/srcds/Strata/run/loop-split-ab-20261210/arms/split-30/logs/engine.log (offset 0)
+records: 0 (no helper-wait line in the scanned span)
+note: decode tier only; a prefill-only span prints nothing.
+== nsys sqlite ==
+file: /mnt/srcds/Strata/run/loop-split-ab-20261210/evidence/helper-wait-diagnostic-20261210-224016/capture/helper-hw.sqlite
+schema: 3.24.0
+kernel spans: 130359 total 3866.277 ms
+  name                           count   total_ms    mean_ms
+  CUPTI_ACTIVITY_KIND_KERNEL    130359   3866.277      0.030
+api spans: 477983 total 6014.680 ms
+  name                           count   total_ms    mean_ms
+  cudaStreamSynchronize_v3020    43453   3688.378      0.085
+  cudaMemcpyAsync_v3020          86906    858.530      0.010
+  cudaLaunchKernel_v7000        130359    768.805      0.006
+  cudaMemsetAsync_v3020          86906    670.749      0.008
+  cuKernelGetName               130359     28.218      0.000
+span: start=50142054 ns end=122651794721 duration=122601.653 ms (nsys clock, not engine at_ms)
+clock offset (capture base - wall at nsys start): 722.199 ms
+nsys start window: 740.033 ms (wall_before -> wall_after); mono residual 0.002 ms
+decode-start marker -> first captured span: 772.341 ms
+limitations: CUPTI adds overhead; device/API time is not wall clock; no cross-process clock alignment.
+correlation: order and decode markers only; engine at_ms and nsys timestamps are different clocks.

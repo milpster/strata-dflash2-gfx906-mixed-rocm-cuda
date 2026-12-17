@@ -1,0 +1,104 @@
+{
+ "drafting": "on",
+ "lost_reruns": 1,
+ "variants_order": [
+  "helper_mt_min_cpu0"
+ ],
+ "variants": [
+  {
+   "variant": "helper_mt_min_cpu0",
+   "attempts": [
+    {
+     "attempt": 0,
+     "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0",
+     "diagnostic": {
+      "kind": "untimed_boundary_capture",
+      "variant": "helper_mt_min_cpu0",
+      "eligible_for_gate": false,
+      "eligible_for_speed": false,
+      "usable_as_gate": false,
+      "usable_for_speed": false
+     },
+     "status": "boot_failed",
+     "error": "something already serves :8009 before the window boot"
+    },
+    {
+     "attempt": 1,
+     "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry",
+     "diagnostic": {
+      "kind": "untimed_boundary_capture",
+      "variant": "helper_mt_min_cpu0",
+      "eligible_for_gate": false,
+      "eligible_for_speed": false,
+      "usable_as_gate": false,
+      "usable_for_speed": false
+     },
+     "pin_scan_after": {
+      "pin_failed": [],
+      "prefill_pin_took": [
+       "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)",
+       "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)"
+      ],
+      "loop_pin_took": [
+       "strata loop_adapter: STRATA_PREFILL_ATOMICS=not_allowed: loop BLAS handle atomics disallowed (the pin took)",
+       "strata loop_adapter: STRATA_PREFILL_ATOMICS=not_allowed: loop BLAS handle atomics disallowed (the pin took)"
+      ],
+      "on_readback": [
+       "strata generate: --warm-repeat-determinism ON: adaptive swaps frozen, pcie_frac=0, prefill CPU share off (read-back 0.0), STRATA_IQ_MT_MIN=1 (read-back 1), served prompt and loop GEMM atomics pinned off (a failed pin stops the start; pin lines follow), prompt helper pipe off, claim batch 1 (read-back at helper open), hipBLASLt table off, helper timeout 600000 ms; warm temperature-zero repeats are pinned to boot residency and helper fill"
+      ],
+      "on_readback_share_zero": true,
+      "on_readback_mtmin_one": true,
+      "claim_batch_1": [
+       "strata generate: --warm-repeat-determinism: helper busy answers fail the request; claim batch read-back 1"
+      ],
+      "refusal_lines": []
+     },
+     "pin_evidence_gates": {
+      "pin_failed_absent": true,
+      "refusal_lines_absent": true,
+      "on_readback_present": true,
+      "on_readback_share_zero": true,
+      "on_readback_mtmin_one": true,
+      "claim_batch_1_present": true,
+      "prefill_pin_took_present": true,
+      "loop_pin_took_present": true
+     },
+     "capture_evidence_gates": {
+      "first_logits_1_nonempty": true,
+      "first_logits_2_nonempty": true,
+      "second_token_logits_nonempty": true,
+      "spec_trace_nonempty": true,
+      "state_hash_gdn_all_legs": false
+     },
+     "evidence_limitations": [
+      "the flag does not pin the expert helper's arithmetic: the helper is a separate process running device kernels (generate.cpp note at the ON block)",
+      "helper process identity is a best-effort /proc scan; the helper= stats on the completed serving line are the authoritative helper evidence",
+      "the prefill-GEMM and loop-BLAS 'pin took' lines are created lazily; they are accepted from boot or post-leg full-log scans and a 'pin FAILED' line fails closed at any scan time",
+      "/proc environ cannot show values the engine sets at runtime with setenv"
+     ],
+     "status": "invalid_evidence",
+     "invalid_evidence": [
+      "capture:state_hash_gdn_all_legs"
+     ]
+    }
+   ],
+   "diagnostic": {
+    "kind": "untimed_boundary_capture",
+    "variant": "helper_mt_min_cpu0",
+    "eligible_for_gate": false,
+    "eligible_for_speed": false,
+    "usable_as_gate": false,
+    "usable_for_speed": false
+   },
+   "status": "lost"
+  }
+ ],
+ "diagnostic": {
+  "kind": "untimed_boundary_capture",
+  "variant": "helper_mt_min_cpu0",
+  "eligible_for_gate": false,
+  "eligible_for_speed": false,
+  "usable_as_gate": false,
+  "usable_for_speed": false
+ }
+}

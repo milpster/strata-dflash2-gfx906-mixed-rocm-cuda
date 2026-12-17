@@ -1,0 +1,356 @@
+PRODUCTION LAUNCHER DEFAULT DRIFT - RECORD
+Written 2026-12-16 from live repository and disk state on GUAM, read-only.
+Every hash below was measured in this session, not copied from a prior message.
+
+WHAT THIS RECORD IS FOR
+Production was deliberately down for a measurement window on port 8009 while this
+was written. When production comes back, this file says what it is supposed to run,
+what a bare launch would actually run today, and which of those two facts is written
+down anywhere and which is not.
+
+AUTHORITATIVE FILES AND THEIR STATE
+launcher        /mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+                disk sha256 74a1b0e3445be9f9abba99a93ff3557936397d08becee95dd52f2e58eebcafed
+                disk git blob   09e1a379015281c19cd59f5a2c0d504262d07976
+                HEAD git blob   a4ed7d72d97c05ab7d0c1f70e52c219a8c03b2b3
+                branch quality-arm-driver, HEAD commit 5fd2e633033feef17f7228ec759bae135d327af0
+                git state: TRACKED, MODIFIED in the working tree, not clean
+correction      A previously reported HEAD blob for this launcher, 07fb7ede, does not
+                exist in this repository. git cat-file -t 07fb7ede answers
+                "fatal: Not a valid object name". The real HEAD blob is a4ed7d72.
+                Use a4ed7d72 above; 07fb7ede is not a usable reference.
+
+
+1. WHAT PRODUCTION IS SUPPOSED TO RUN
+
+CHAMPION.json, last updated 2026-12-09, names this tuple:
+  engine_path    run/candidate-pin-20261209-anchorfix-k1/rpcw-hip/strata
+  engine_sha256  76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba
+  helper_path    run/candidate-pin-20261209-anchorfix-k1/rpcw-cuda/strata-expert-helper
+  helper_sha256  9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+  prod_config    prod-config-20261208-park-gain-60000-ram-2048-armed.json
+  prod_launcher  launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+
+The measured hash of that champion config file is
+  ef94b13eb2866f012f17958cb9ab44b6e1f9d0eb45a0a3bc8978ae8262004b20
+
+No file in the git commit tree contains that hash: git grep of HEAD returns 0 files.
+The string appears in exactly one place on disk outside this record, an untracked
+scratch notes file (brainfile.txt line 2366), which is not in git and not itself a
+verifiable record. CHAMPION.json records the config by filename only, never by hash.
+So the champion config's integrity is anchored by no committed record.
+
+CHAMPION.json also still describes production as serving this tuple:
+  "prod serving the 2026-12-09 anchorfix-k1 castagna champion since ~19:37Z ...
+   the standing launcher defaults repointed at promotion"
+
+
+2. WHAT A BARE LAUNCH WOULD RUN TODAY
+
+Invoking the launcher with no STRATA_PROD_BIN and no STRATA_PROD_CONFIG set takes
+both defaults from lines 42 and 47 of the working-tree file:
+  line 42  BIN    -> $ROOT/run/candidate-pin-20261210-elide-devbuf
+  line 47  CONFIG -> $ROOT/prod-config-20261210-elide-devbuf.json
+
+That resolves to:
+  engine  54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126
+  helper  bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+  config  prod-config-20261210-elide-devbuf.json
+          sha256 692deb815c5dd86ffdf4bc32ed959d116539eeee9c6f868056a8783eada4f7d3
+          git state: UNTRACKED. Not in git, no history, no review. Its hash is
+          recorded only by untracked window packets under run/, never by a commit.
+
+So a bare launch today is two separate steps away from the champion tuple: a
+different engine AND a different config, and the config is a file that exists only
+on this disk.
+
+WHY A RESTORE MUST SET BOTH VARIABLES
+Read from the launcher itself:
+  line 150  runs "$PY" "$WORK/serve/server.py" --engine strata --config "$CONFIG"
+            The engine binary that actually executes is taken from the exe field
+            inside the config file, not from BIN.
+  line 50   HELPER="$BIN/rpcw-cuda/strata-expert-helper"
+            BIN decides which helper binary runs.
+  line 87   the launcher checks "$BIN/rpcw-hip/strata" exists.
+Setting STRATA_PROD_CONFIG alone re-points the engine but leaves the elide-devbuf
+helper. Setting STRATA_PROD_BIN alone leaves the elide-devbuf engine while installing
+the anchorfix helper. Either half-restore produces a mismatched pair that boots and
+looks almost right. Set both, explicitly.
+
+
+3. THE THREE-STEP HISTORY OF BOTH DEFAULTS
+
+step 1 - original, anchorfix values
+  commit f240f402509afc9efcf64b8eb2e903e0b5a615be, 2026-12-08
+  line 42  BIN    $ROOT/run/candidate-pin-20261209-anchorfix-k1
+  line 47  CONFIG $ROOT/prod-config-20261208-park-gain-60000-ram-2048-armed.json
+  These are the champion values still named by CHAMPION.json today.
+
+step 2 - committed move to convfix-k1
+  commit 0903a66556736893e1a9509060e163323c68d4fc, 2026-12-09
+  message "chore(launcher): promote the re-read fix pin 5248d7cf"
+  line 42  BIN    $ROOT/run/candidate-pin-20261209-convfix-k1
+  line 47  CONFIG $ROOT/prod-config-20261209-convfix-k1.json
+  The commit diff shows both lines repointed in the same change, and each comment
+  names the anchorfix value as the rollback. This is the last line of history that
+  exists in git. It is also the commit that established the convention on this file
+  that bare-invocation defaults track a promotion.
+
+step 3 - uncommitted working-tree move to elide-devbuf
+  no commit. This state exists only in the working tree of branch quality-arm-driver.
+  git diff HEAD -- launcher reports 2 insertions, 2 deletions, both on lines 42/47.
+  line 42  BIN    $ROOT/run/candidate-pin-20261210-elide-devbuf
+  line 47  CONFIG $ROOT/prod-config-20261210-elide-devbuf.json
+  The new comment text on both lines reads
+    "2026-12-10 promotion: section 1 prompt-append elision + section 2 device buffer
+     (inert); rollback: run/candidate-pin-20261209-convfix-k1 +
+     prod-config-20261209-convfix-k1.json; engine sha 54af717a, helper bd0e9971"
+  Note what that comment calls itself: a promotion. It is an uncommitted edit that
+  declares a promotion, on a file whose own history shows promotions land as commits.
+
+Before and after, exactly, for both lines:
+  line 42, HEAD   BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261209-convfix-k1"}
+  line 42, disk   BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261210-elide-devbuf"}
+  line 47, HEAD   CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-20261209-convfix-k1.json"}
+  line 47, disk   CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-20261210-elide-devbuf.json"}
+No other line of the launcher differs from HEAD.
+
+
+4. PER-CANDIDATE HASHES AND WHAT RECORDS THEM
+
+candidate anchorfix-k1, the champion per CHAMPION.json
+  engine  76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba
+          recorded: yes. CHAMPION.json engine_sha256; CHAMPION.md; 28 tracked files.
+  helper  9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+          recorded: yes. CHAMPION.json helper_sha256; 196 tracked files.
+  config  ef94b13eb2866f012f17958cb9ab44b6e1f9d0eb45a0a3bc8978ae8262004b20
+          recorded: NO committed record. 0 files in the git commit tree contain this
+          hash. CHAMPION.json names the file but records no hash for it. The only disk
+          mention is the untracked brainfile.txt line 2366.
+
+candidate convfix-k1, the committed default from 0903a6655
+  engine  5248d7cf8b61a05804ff03a16da829eae8e2af6853f4289affd6c2a70a00cb06
+          recorded: yes. CHAMPION.md lines 70, 424, 454; the launcher's own HEAD
+          comment on line 42 and 47.
+  helper  9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+          recorded: yes. Same helper binary as anchorfix-k1, recorded as above.
+  config  87d9d79bbe7fec0181139dc578cb61b2b61a9a6c18398411b6a71efd3423f100
+          recorded: yes, but only as a quoted string. CHAMPION.md and the launcher
+          comment state this hash. The file itself is UNTRACKED, so the hash cannot
+          be verified against any committed copy; it can only be recomputed from the
+          file on disk.
+
+candidate elide-devbuf, the untracked default on disk today
+  engine  54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126
+          recorded: yes, in two places, neither a promotion record.
+            run/quality-window-20261210/FREEZE.json lines 430, 496 (tracked)
+            run/candidate-pin-20261210-elide-devbuf/PIN-SHAS.txt (untracked)
+          FREEZE.json calls this tuple the "incumbent" arm of the 2026-12-10 quality
+          window, with source "operator regime 2026-12-10".
+  helper  bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+          recorded: yes, same two files (FREEZE.json lines 444, 497, 503).
+  config  692deb815c5dd86ffdf4bc32ed959d116539eeee9c6f868056a8783eada4f7d3
+          recorded: YES on disk, NO in git. 0 files in the git commit tree contain
+          this hash. It is recorded in 83 untracked files under run/, first among them
+          run/loop-split-ab-20261210/PINS.json line 35 (config_sha256) and
+          run/loop-split-ab-20261210/COMMANDS.md line 21. Those records have no
+          history and no review, but the value itself is corroborated.
+
+The engine binary directory run/candidate-pin-20261210-elide-devbuf is itself
+untracked in full: git ls-files under it returns 0 entries, and the directory is not
+gitignored. Its hashes are written down only because measurement windows froze them
+as their serving incumbent and restore target. Five separate
+2026-12-10 to 2026-12-12 window packets under run/ pin the same triple, all of them
+untracked: loop-split-ab-20261210, loop-speed-readahead-20261212, pp-opt-isolated-
+20261212, pp-opt-isolated-20261212-nopark, loop-helper-wait-diagnostic-20261210.
+
+Summary of recording status:
+  - champion config hash ef94b13e: no committed record. The only disk mention is the
+    untracked brainfile.txt line 2366. Measured against disk here.
+  - elide-devbuf config hash 692deb81: no committed record, but 83 untracked files
+    under run/ record it, one of them as an explicit restore pin.
+  - No hash recorded by any of those window packets can be checked against git,
+    because every packet that records one is itself untracked. The numbers are
+    reproducible from disk and trustable only as far as the disk is.
+
+
+5. GIT TRACKING STATUS
+
+launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+  TRACKED, MODIFIED in working tree, not clean, not ignored
+prod-config-20261208-park-gain-60000-ram-2048-armed.json
+  TRACKED, clean, not ignored
+prod-config-20261209-convfix-k1.json
+  UNTRACKED on disk, not ignored
+prod-config-20261210-elide-devbuf.json
+  UNTRACKED on disk, not ignored
+run/candidate-pin-20261210-elide-devbuf/ (whole directory)
+  UNTRACKED, 0 files tracked, not ignored
+
+Point worth stating plainly: the caller's premise was that one file production would
+launch is not in git. That is true of the elide-devbuf config, and it is ALSO true of
+prod-config-20261209-convfix-k1.json. Both configs referenced by the two most recent
+launcher states are untracked. Only the 2026-12-08 park-gain armed config is in git.
+So the drift has two unversioned configs, not one. The convfix-k1 config is at least
+pinned by a hash quoted in a commit message and in CHAMPION.md; the elide-devbuf
+config is pinned only by untracked window packets, and by this record.
+
+
+6. CONFIG KEY DIFFERENCES, ELIDE-DEVBUF VERSUS PARK-GAIN ARMED
+
+Compared by flattening both JSON files to full key paths and diffing, so nested keys
+are compared individually. Three keys differ. Everything else is identical, including
+every element of the args array and every entry of the env block.
+
+  key            elide-devbuf value                                  park-gain armed value
+  exe            /mnt/srcds/Strata/run/candidate-pin-20261210-        /mnt/srcds/Strata/run/candidate-pin-20261209-
+                 elide-devbuf/rpcw-hip/strata                        anchorfix-k1/rpcw-hip/strata
+  derived_from   prod-config-20261209-convfix-k1.json                prod-config-staged-fix-20261127.json
+  derived_note   "promotion 2026-12-10: section 1 prompt-append      "ARMED 2026-11-28 for the champion promotion
+                 elision + section 2 device prompt-output buffer;     ... Everything else is byte-identical to
+                 exe repointed only"                                  prod-config-staged-fix-20261127.json."
+
+Both derived_from and derived_note are provenance annotations. They do not reach the
+engine. The only key that can change measured behaviour is exe.
+
+Identical and therefore not a source of behaviour drift, verified element by element:
+  args array, all 73 elements including --conversation-cache-park-gain 60000,
+  --conversation-cache-ram-mib 2048, --kv-resident 262144, --max-context 262144,
+  --dflash-block 7, --expert-helper-slots 4600, and the cache dir run/prod-staged-fix-cache
+  env block, all 36 entries including STRATA_GEN_ANCHOR=1 and
+  STRATA_GEN_ANCHOR_MIN_TOKENS=16384, STRATA_RAM_BUDGET_MIB=36864,
+  STRATA_STAGE_TRIM=1, STRATA_REFILL_STAGE_ALL=1, STRATA_COLD_FILL=3
+  port 8009, host 127.0.0.1, layer_split 30, gpu 0,1, sampling block,
+  lib_dirs, vision block, log path, model_name, reasoning settings,
+  expert_helper_socket and socket2, managed_budget_mib
+
+scope note      Dated 2026-12-16. The 73 above is the production config comparison over three
+                configs, which are in fact equal at 73 elements each. It is a different number
+                from the 73-versus-65 correction recorded in the release checklist
+                (window_release_condition_checklist.txt entry 03), which concerns the arm
+                config against the live_3 baseline and resolved at 65 against 65 with zero
+                differences. Neither figure replaces the other; they compare different pairs.
+
+The same comparison against prod-config-20261209-convfix-k1.json differs in exactly
+the same three keys. So of the three configs, the two 2026-12-09 and 2026-12-10 files
+differ from the champion config only in which engine exe they point at.
+
+Consequence, stated without overreach: the config-side settings of the champion tuple
+were preserved exactly through both default moves. What changed between champion and
+the current bare launch is the engine binary and the config file's identity, not any
+serving parameter inside it. Any behavioural difference a measurement would show comes
+from the engine binaries only.
+
+
+7. WHY THE UNTRACKED CONFIG EXISTS, AND WHETHER ANY PROMOTION IS RECORDED
+
+What can be established:
+  - The 2026-12-10 work is real and committed on branch promote-elide-devbuf, tip
+    cdb188687ac5cf64246041d36c86e29edcd63598, 2026-12-10 03:31:52. Its commits are
+    the elision and device-buffer work: 68a5805e9b, bd68bb02d3, 279bbae9c4,
+    bd72f430d6, 5bf8443eb3, aa57c61d46, d3fa4485c0, cdb188687a.
+  - That branch does not touch the launcher, CHAMPION.json or CHAMPION.md. The diff
+    from its merge base to its tip lists 0 files among those three.
+  - No commit message anywhere in the repository claims a promotion to elide-devbuf.
+    Searching all refs for promotion wording together with elide, devbuf or
+    2026-12-10 returns 0 matches.
+  - CHAMPION.json was last changed 2026-12-09 (commit 687266941f) and still points at
+    anchorfix-k1 with the park-gain armed config. No champion update followed.
+  - Exactly two tracked files mention elide-devbuf: run/quality-window-20261210/
+    FREEZE.json and run/quality-window-20261210/scripts/run_quality_arm.py. Both use
+    it as the incumbent baseline arm of a quality measurement window, defined by
+    "operator regime 2026-12-10". Neither calls it production.
+  - No tracked file references the filename prod-config-20261210-elide-devbuf.json at
+    all; grep of the commit tree returns 0.
+
+What the disk does show about why the edit exists, established after this record was
+first drafted and therefore corrected here:
+  - The launcher's mtime is 2026-12-10 05:08:58, which is after the elide config was
+    written (2026-12-10 03:44:33) and after the promote-elide-devbuf tip
+    cdb188687a (2026-12-10 03:31:52). The edit is the newest of the three.
+  - Five window packets created between 2026-12-10 and 2026-12-12 describe the
+    elide-devbuf triple as what production was actually serving, and pin the launcher
+    at exactly the drifted disk hash 74a1b0e3, not at the HEAD version:
+      run/loop-split-ab-20261210/PINS.json line 75, launcher sha256 74a1b0e3
+      run/pp-opt-isolated-20261212/PINS.json line 13, launcher sha256 74a1b0e3
+      and the same tuple as explicit restore pins in loop-speed-readahead-20261212,
+      pp-opt-isolated-20261212-nopark and loop-helper-wait-diagnostic-20261210
+  - run/loop-split-ab-20261210/LIVE_DELEGATION_BRIEF.md line 11 names the serving
+    incumbent as "engine 54af717a..., helper bd0e9971..., config
+    prod-config-20261210-elide-devbuf.json", and line 80 requires verifying that
+    triple after restore.
+  So the edit is consistent with a deliberate repoint of production to elide-devbuf on
+  2026-12-10, made so that a bare launch matches what was already running. The engine
+  hashes the packets pin are the same ones the launcher comment quotes.
+  Note that these windows do not need the launcher defaults at all: COMMANDS.md lines
+  283-284 and 539-540 start the launcher with STRATA_PROD_BIN and STRATA_PROD_CONFIG
+  set explicitly. The default edit serves a bare launch, which is exactly the case the
+  2026-12-03 convention on this file was written for.
+
+What still cannot be established:
+  - Whether an operator ever formally granted that promotion. No commit, no CHAMPION
+    update, no journal entry and no branch record states it; the packets record the
+    engine as a fact of what was running, not as a decision that it should.
+  - Whether the intent was to keep it. Nothing was landed, so nothing was ratified.
+
+Plainly: no committed record anywhere claims a promotion to elide-devbuf, and the
+elision and device-buffer work never reached master under a promotion. The claim exists
+only in the uncommitted launcher comment, which asserts a "2026-12-10 promotion" that
+no commit, champion record or journal supports. Untracked window packets corroborate
+that this tuple was what production ran, which makes the drift an unlanded promotion
+rather than a stray experiment, but corroboration of the fact is not a record of the
+decision. Independent of any hash, the repository currently has a production launcher
+whose default engine and default config were changed without landing in git, whose
+default config file is not in git, and whose default engine build exists only in an
+untracked directory.
+
+
+8. THE DECISION THE OPERATOR HAS TO MAKE
+
+Production must come back as one of these three states. They are not equivalent and
+none of them is recommended here; the record only lays out what each one means.
+
+option A, restore the champion tuple
+  Set both variables explicitly, absolute paths:
+    STRATA_PROD_BIN=run/candidate-pin-20261209-anchorfix-k1
+    STRATA_PROD_CONFIG=prod-config-20261208-park-gain-60000-ram-2048-armed.json
+  What this gives: the tuple CHAMPION.json names, engine 76fdc2f4 and helper 9d16742d,
+  with a config whose file is tracked and clean in git.
+  What it costs: it discards whatever the 2026-12-10 elision and device-buffer work
+  would have contributed to production.
+  What is unverified: the champion config's hash has no committed record, so the file
+  being restored is only as trustworthy as its current disk bytes, now measured as
+  ef94b13e and recorded in this file.
+
+option B, accept elide-devbuf as the new production default
+  Leave the working tree as it is. Bare launch then runs engine 54af717a, helper
+  bd0e9971, config 692deb81.
+  What this requires to be defensible: the promotion has to be landed, meaning the
+  launcher edit committed, prod-config-20261210-elide-devbuf.json added to git,
+  CHAMPION.json updated to this engine and config with recorded hashes, and the
+  rollback stated.
+  What this costs today: as it stands this state is unreviewed and unversioned, and
+  one of its two files has no place in history at all. Five untracked window packets
+  do record the tuple as production's serving incumbent, which is corroboration of
+  what ran, not a record of the decision to promote it.
+
+option C, return to the committed default without deciding the promotion
+  Revert only the uncommitted working-tree edit, which puts the launcher back to the
+  2026-12-09 convfix-k1 tuple from commit 0903a6655: engine 5248d7cf, helper 9d16742d,
+  config prod-config-20261209-convfix-k1.json.
+  What this gives: a state that matches a real commit, with the engine hash recorded in
+  CHAMPION.md and the launcher.
+  What this costs: it is neither the champion tuple per CHAMPION.json nor the newest
+  work, so it is a third position that no record currently endorses.
+  Note: the convfix-k1 config file is also untracked, so choosing this option still
+  leaves one launched config outside git unless that file is added too.
+
+Independent of which option is chosen, three things are true now and will remain true:
+  - the champion config's hash has no committed record; it is measured here for the first time
+  - two of the three configs in play are untracked by git
+  - the launcher's HEAD and the launcher's disk disagree, and the disk version names a
+    promotion that no commit or champion record supports
+
+The minimum follow-up, whichever option is taken: record the chosen tuple's engine,
+helper and config hashes somewhere committed, and get every config the launcher can
+launch into git.

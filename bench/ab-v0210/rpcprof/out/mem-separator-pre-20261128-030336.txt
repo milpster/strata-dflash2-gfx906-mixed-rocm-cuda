@@ -1,0 +1,92 @@
+mem-baseline label=separator-pre ts=2026-11-28 03:03:36
+host=7.3.4-x64v3-xanmod1 cwd=/mnt/srcds/Strata
+recovery-startup-watchdog
+b185f69961 [Engine] gate the prod monitor's request stream on prod ownership
+
+== meminfo ==
+               total        used        free      shared  buff/cache   available
+Mem:           63644       47545        3838         174       16266       16098
+Swap:         196607        5321      191286
+MemTotal:       65171984 kB
+MemFree:         3930468 kB
+MemAvailable:   16485340 kB
+Buffers:           30664 kB
+Cached:         15300028 kB
+SwapTotal:      201326568 kB
+SwapFree:       195877232 kB
+Dirty:               848 kB
+AnonPages:      37349452 kB
+Mapped:          8637624 kB
+Shmem:            178348 kB
+Committed_AS:   53737600 kB
+ShmemHugePages:        0 kB
+ShmemPmdMapped:        0 kB
+NAME        TYPE SIZE USED PRIO
+/mnt/swap5  file  32G 1.7G    2
+/mnt/swap2  file  32G 1.7G    2
+/mnt/swap4  file  32G 1.7G    2
+/home/swap  file  32G   0B    1
+/home/swap3 file  32G   0B    1
+/home/swap4 file  32G   0B    1
+
+== ksm ==
+ksm.run=1
+ksm.pages_to_scan=100
+ksm.pages_sharing=0
+ksm.pages_shared=0
+ksm.general_profit=0
+ksm.max_page_sharing=256
+ksmd_cpu=0.0
+
+== processes (RSS/ANON/FILE/SWAP, GiB) ==
+pid=2031709 rss=33.56G anon=32.90G file=0.66G swap=0.00G pin=0.00G ksm=n/a cmd=/mnt/srcds/Strata/run/staged-fix-pin/rpcw-hip/strata --serve
+Pss:=33.56G Pss_Dirty:=32.71G Pss_Anon:=32.90G Pss_File:=0.66G 
+pid=2030023 rss=7.12G anon=0.05G file=6.98G swap=0.00G pin=0.00G ksm=n/a cmd=/mnt/srcds/Strata/run/staged-fix-pin/rpcw-cuda/strata-expert
+Pss:=7.12G Pss_Dirty:=0.15G Pss_Anon:=0.05G Pss_File:=6.97G 
+pid=2031287 rss=0.93G anon=0.93G file=0.01G swap=0.00G pin=0.00G ksm=n/a cmd=/mnt/srcds/Strata/build-vision/bin/strata-vision --mmproj /m
+Pss:=0.93G Pss_Dirty:=0.93G Pss_Anon:=0.93G Pss_File:=0.00G 
+pid=2030412 rss=0.22G anon=0.20G file=0.01G swap=0.00G pin=0.00G ksm=n/a cmd=/mnt/srcds/Strata/.venv/bin/python /mnt/srcds/Strata/v0215/s
+Pss:=0.21G Pss_Dirty:=0.20G Pss_Anon:=0.20G Pss_File:=0.01G 
+
+== engine memory lines (newest engine log) ==
+
+== gpu vram ==
+
+
+============================ ROCm System Management Interface ============================
+================================== Memory Usage (Bytes) ==================================
+GPU[0]		: VRAM Total Memory (B): 17163091968
+GPU[0]		: VRAM Total Used Memory (B): 16989855744
+GPU[1]		: VRAM Total Memory (B): 17163091968
+GPU[1]		: VRAM Total Used Memory (B): 16911982592
+GPU[2]		: VRAM Total Memory (B): 536870912
+GPU[2]		: VRAM Total Used Memory (B): 468815872
+==========================================================================================
+================================== End of ROCm SMI Log ===================================
+index, memory.used [MiB], memory.total [MiB], utilization.gpu [%]
+0, 7275 MiB, 8192 MiB, 0 %
+3080 free MiB: 568 MiB
+
+== fault + paging rate (vmstat 1 5) ==
+procs -----------memory---------- ---swap-- -----io---- -system-- -------cpu-------
+ r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st gu
+ 3  0 5449300 3906896  30840 16628456  247  449 227218  3030 14828   17 13  8 78  1  0  0
+ 5  0 5449300 3888716  30852 16628780    0    0     0   216 11167 16555  6  5 89  0  0  0
+ 4  0 5449300 3910752  30852 16628780    0    0     0     4 5914 8765  5  2 93  0  0  0
+ 5  0 5449300 3922144  30852 16628780    0    0     0   220 11668 18047  6  5 89  0  0  0
+ 3  0 5449300 3933464  30852 16628784    0    0     0   184 5859 8747  5  2 93  0  0  0
+pswpin 11502423
+pswpout 20852883
+pgmajfault 19698615
+
+== file cache pressure ==
+Cached:         15302284 kB
+SwapCached:       650596 kB
+Dirty:               340 kB
+Writeback:             0 kB
+WritebackTmp:          0 kB
+vm.524288
+
+== prod liveness proof (read-only) ==
+engine_pids=2031709 
+health={"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image

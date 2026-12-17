@@ -1,0 +1,5 @@
+perplexity delta  limit <= 0.5%   measured unreadable    FAIL (found 0 overall 'all' rows in compare output, need exactly 1)
+KL mean           limit <= 0.02   measured unreadable    FAIL (found 0 overall 'all' rows in compare output, need exactly 1)
+KL p99            limit <= 1.0    measured unreadable    FAIL (found 0 overall 'all' rows in compare output, need exactly 1)
+top-1 agreement   limit >= 99.0%  measured unreadable    FAIL (found 0 overall 'all' rows in compare output, need exactly 1)
+QUALITY GATE FAIL

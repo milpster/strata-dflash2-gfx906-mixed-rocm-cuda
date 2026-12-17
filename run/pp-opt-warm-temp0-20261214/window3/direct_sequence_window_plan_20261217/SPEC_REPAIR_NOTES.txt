@@ -1,0 +1,14 @@
+SPEC REPAIR NOTES — v1 to v2
+Oracle correction → applied change → SEQUENCE_SPEC_v2.txt line(s)
+
+A. “Name the now-accepted offline revisions in each arm's preconditions” → pinned the 3C atomics repair in both selector entries, 3D restore v3 in entry 6, and the separate 3F source/diagnostic patches in entry 7; listed their offline-only acceptance without granting live release → 64, 68, 75, 81, 114.
+A. “For 3F, do not route through the old build/run scripts” and require observed launches, grids and parity → removed the old script route; require both pinned diagnostic arms, actual 32/64-thread dispatch and expected grids, bit-exact parity, canaries and write coverage before serving → 81, 114, 116.
+A. “Observed down-launch T and the nearest pinned table row” → require observed T, nearest pinned row and matching pick; 7271 → 605556578 is a table case, not a runtime width mandate → 74, 116.
+A. “Explicitly list the matched all-off attention control” and “Keep the quality slot blocked and outside the sequence” → made the control explicit for all three attention entries, without changing the reduce12 comparison; stated quality remains blocked and outside the sequence → 45, 51, 57, 90, 114, 116.
+B. “Require explicit per-arm boot and pin profiles” and “keep those two predicates separate” → specified per-arm profiles; retained verified absence and contradictory pin-marker rejection for the baseline/selector route and a separate positive not_allowed profile for entry 6 → 28, 64, 72, 108.
+B. “Replace the runner's ungraded per-attempt stop_stack()” → checked teardown replaces, rather than wraps, the old stop on this route → 98, 108.
+C. “A preflight receipt-write failure is a no-stop result” and post-stop I/O must not prevent recovery → made the successful receipt a stop prerequisite; separated post-stop evidence writes from checked recovery → 94, 96, 100, 104, 106, 108, 110.
+C. “Fail closed on inspection errors” and check both socket pairs, including dangling links → made this explicit for teardown and final prelaunch drain, not just the initial quiet check → 96, 98, 100, 106, 108.
+C. “If a measurement or stop error propagates after a verified restore” → outer same-owner path still does exactly one bounded Swift completion after proof, keeps outcomes separate and does not replay recovery; uncertain restore gets no probe or relaunch → 100, 104, 106, 108.
+C. “Pin the completion request and its checks” and require cutoff with reserve → pinned one 16-token/60-second, non-streaming, no-retry request and response checks; operator must approve overall cutoff and reserve before stop → 94, 100, 108, 118.
+C. “Add mocks for these paths before the adapter is released” → specified pre-release coverage of I/O faults, drain errors, single teardown, separate profiles, cutoff, propagated-error closure, and failed/uncertain restore and completion → 108, 114.

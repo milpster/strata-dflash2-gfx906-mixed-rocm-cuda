@@ -1,0 +1,21 @@
+{
+ "drafting": "off",
+ "lost_reruns": 0,
+ "variants_order": [
+  "helper_no_spec_mt_min"
+ ],
+ "variants": [
+  {
+   "variant": "helper_no_spec_mt_min",
+   "attempts": [
+    {
+     "attempt": 0,
+     "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/live_5/helper_no_spec_mt_min",
+     "status": "leg_invalid",
+     "error": "warmup: status=503 answer_empty=True same_process=False"
+    }
+   ],
+   "status": "lost"
+  }
+ ]
+}

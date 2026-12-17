@@ -1,0 +1,141 @@
+{
+ "cpu": {
+  "hot_stage_core_threads": [
+   {
+    "cmd": "/usr/lib/git-core/git update-index -z --add --remove --stdin",
+    "comm": "git",
+    "kind": "other",
+    "pcpu": 94.1,
+    "pid": 2339269,
+    "psr": 13,
+    "tid": "2339269"
+   }
+  ],
+  "loadavg": [
+   5.24,
+   7.93,
+   6.36
+  ],
+  "stage_cores": [
+   3,
+   5,
+   7,
+   9,
+   11,
+   13,
+   15
+  ],
+  "threads_per_cpu": {
+   "0": 122,
+   "1": 110,
+   "10": 171,
+   "11": 114,
+   "12": 79,
+   "13": 59,
+   "14": 89,
+   "15": 70,
+   "2": 157,
+   "3": 96,
+   "4": 153,
+   "5": 116,
+   "6": 117,
+   "7": 72,
+   "8": 135,
+   "9": 97
+  }
+ },
+ "disk": {
+  "free_gib": 51.3,
+  "probe": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1"
+ },
+ "failures": [
+  "hot non-pinned thread(s) on the stage cores: 2339269/git 94.1%"
+ ],
+ "gates": {
+  "evaluated": [
+   "memory",
+   "nonengine_rss",
+   "single_process",
+   "stage_cores",
+   "disk"
+  ],
+  "not_evaluated": [],
+  "waived": []
+ },
+ "iso": "2026-11-24T01:26:38",
+ "mem": {
+  "available_gib": 49.63,
+  "swap_used_gib": 4.21,
+  "total_gib": 62.2
+ },
+ "rss": {
+  "engine_gib": 0.0,
+  "nonengine_gib": 5.58,
+  "over_2_gib": [],
+  "top": [
+   {
+    "cmd": "/home/srcds/.local/share/le-hindsight/bin/python /home/srcds/.local/share/le-hindsight/bin/hindsight-api --host 127.0.0.1 --port 8888 --no-access-log",
+    "kind": "other",
+    "pid": 7822,
+    "rss_mib": 973
+   },
+   {
+    "cmd": "/home/srcds/.cache/uv/archive-v0/e5h7DT9opAj_U3613Bu-A/bin/python /home/srcds/.cache/uv/archive-v0/e5h7DT9opAj_U3613Bu-A/bin/serena start-mcp-server --project-f",
+    "kind": "other",
+    "pid": 20897,
+    "rss_mib": 707
+   },
+   {
+    "cmd": "/home/srcds/.bun/bin/bun /home/srcds/dev/opencodev2/packages/cli/src/index.ts serve --service",
+    "kind": "other",
+    "pid": 19009,
+    "rss_mib": 599
+   },
+   {
+    "cmd": "bun run --cwd /home/srcds/dev/opencodev2/packages/cli src/index.ts",
+    "kind": "other",
+    "pid": 1408646,
+    "rss_mib": 363
+   },
+   {
+    "cmd": "/usr/bin/mpv --no-quiet --terminal --no-msg-color --input-ipc-server=/tmp/smplayer-mpv-e319a --msg-level=ffmpeg/demuxer=error --video-rotate=no --no-config --no",
+    "kind": "other",
+    "pid": 2068201,
+    "rss_mib": 351
+   },
+   {
+    "cmd": "/usr/bin/gnome-shell --mode=user",
+    "kind": "other",
+    "pid": 8702,
+    "rss_mib": 145
+   },
+   {
+    "cmd": "/opt/kdeconnect-local/libexec/kdeconnect-app",
+    "kind": "other",
+    "pid": 1728577,
+    "rss_mib": 101
+   },
+   {
+    "cmd": "/home/srcds/dev/opencodev2/node_modules/.bun/@opencode+pty-linux-x64-gnu@0.6.0/node_modules/@opencode/pty-linux-x64-gnu/bin/opencode-pty daemon --runtime-dir /h",
+    "kind": "other",
+    "pid": 41138,
+    "rss_mib": 67
+   },
+   {
+    "cmd": "/usr/libexec/gnome-terminal-server",
+    "kind": "other",
+    "pid": 12865,
+    "rss_mib": 59
+   },
+   {
+    "cmd": "/usr/bin/Xwayland :0 -rootless -noreset -accessx -core -auth /run/user/1000/.mutter-Xwaylandauth.LX45Y3 -listenfd 4 -listenfd 5 -displayfd 6 -initfd 7 -byteswap",
+    "kind": "other",
+    "pid": 8999,
+    "rss_mib": 51
+   }
+  ]
+ },
+ "ts": 1795479998.0668035,
+ "verdict": "REFUSED",
+ "waived": []
+}

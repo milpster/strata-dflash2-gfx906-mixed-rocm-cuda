@@ -1,0 +1,21 @@
+[Benchmark] window3: the reference arm config on a fresh boot, three warm legs, divergence did not reproduce
+
+Runs the reference arm's own configuration (helper_mt_min_cpu0_retry) on a fresh
+boot, with fresh boot as the one deliberate variable. Three warm legs, one
+process, the fixed 154734-token prompt, per-request temperature 0, loop passes 2,
+helper on, drafting on. Engine 638131f9, pin candidate-pin-warm-repeat-0e8782e2.
+
+Result, OUTCOME 1 of the pre-registered criterion: all three legs byte-identical
+in token ids (1078 each, sha 43343afb) and in first-token logits (993280 B each,
+sha 2e30c023), 440 of 440 claim-trace lines identical by ordinal, non-finite
+hits 0 across all five logs. Those ids and logits equal the control arm's own,
+so two independent fresh boots agree exactly.
+
+Boot-state recorded, not gated: MemAvailable 10529 MiB, swap used 5748 MiB,
+load 4.02 before the legs; expert cache 3786 slots; helper filled 3945 slots
+(7.32 GiB) on the 7500 MiB cap; drafter lane on the first helper channel;
+STRATA_EXPERT_HELPER_Q8K unset. Wall 37.25 min against the 45-minute ceiling.
+
+Prod stopped via stop-all.sh in its own invocation, quiet verified (0 processes,
+no 8009 listener, six sockets absent, health refusing), left down. No engine
+source touched, nothing rebuilt.

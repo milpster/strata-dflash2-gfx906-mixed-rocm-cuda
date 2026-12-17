@@ -1,0 +1,18 @@
+[Benchmark] guard round 2: the registration/container wiring is CLEAN, and the code object is the engine blob byte for byte
+
+Static probes the oracle asked for, run on guard 418714e7, dequant_s2 3f1c7354, gr_parity
+8039a7a4 and the pinned engine 28c31860: registration names vs image FUNC names, 0 REG-ONLY
+everywhere and 0 IMG-ONLY in the guard; the wrapper magic/version/pointer against .hip_fatbin;
+every registration ctor present in .init_array; all .kd descriptors against gfx906 limits; and
+the registered handle against the address each launch stub passes. All clean.
+
+The guard gfx906 payload is byte-identical, b5f61aa074ee277c, to engine blob[41]: what is
+compiled, named, contained, described and keyed is indistinguishable from the binary that
+serves on :8009. Round-1 causal claim withdrawn; the 12-02 story dropped; .profile:32 is 9.0.6
+since 15:12:21 and that was not my change; guard sha pinned to 418714e7 and the concurrent
+rebuild by another actor recorded. New: main's env repair is NOT before the first HIP call,
+because the registration ctor runs in .init_array and __hipRegisterFatBinary enters a lazy
+platform singleton, so the round-1 placement claim is withdrawn too.
+
+Hands over three GPU probes and a standalone hipModuleLoad / hipModuleGetFunction program.
+No GPU run, nothing on :8009, no push.

@@ -1,0 +1,667 @@
+STATUS: FINAL. CLOSED BY THE OPERATOR ON 2026-12-16 AS RISK ACCEPTANCE, NOT A CLEARANCE. GAPS ARE RECORDED AND STAND AT CLOSURE.
+
+DIVERGENCE CLOSURE RECORD
+Temperature-zero divergence, warm window 3, release-blocker review
+Dated 2026-12-16
+
+This file began as a skeleton holding both possible outcomes. The replication boot ran on
+2026-12-16, its result is known, and the operator has decided to close the investigation and
+return to performance work. This file is therefore finalised as the closure record it was built
+to become. The draft that preceded it is history, and every fact below names the file it came
+from.
+
+What is closed is the divergence as a release blocker inside a boot, for the looped at two
+configuration this campaign tests. The closure is not a statement that the engine is
+deterministic, not a statement that this configuration is sound, and not a statement that the
+drafting path is cleared. It is the operator's decision, and it is risk acceptance and not a
+clearance.
+
+Two mechanisms were still live when the investigation stopped and they remain live and
+unexplained at closure: the truncated-digest false-equality branch, and the branch where the
+first layer's block is not a function of carry and token ids alone. Nothing was found, so
+nothing is explained and nothing is exonerated. Part eight items 8 and 9 carry them. Neither is
+refuted, neither is ranked above the other, and no cause is named anywhere in this file.
+
+This file deliberately begins at part two. There is no part one.
+
+Sources are named by path, relative to two directories. The replication arm's files are under
+run/pp-opt-warm-temp0-20261214/window3/reference_arm_config_on_fresh_boot_20261216/ and are
+cited from there. The divergent arm's files are under
+run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/ and
+are cited from there. Shas appear in the short form the source stamped, and a short form is not
+a full sha256; where the source holds the full sha256 it is written out.
+
+
+PART TWO: WHAT WAS MEASURED
+
+Measurement, not conclusion. Every fact below names the file that holds it. Files of the
+replication arm are cited by a path relative to that arm's directory, and files of the
+divergent arm by a path relative to that arm's directory.
+
+1. Three of three legs valid.
+   value: http status 200 and finish reason stop on all three legs.
+   source: records/leg_warmup.json, records/leg_warm_repeat_1.json and
+   records/leg_warm_repeat_2.json, each valid true, http_status 200, finish_reason stop;
+   records/judge.json evidence_missing_legs is an empty list, so no leg is missing.
+
+2. One engine process, all three legs.
+   value: pid 1379667, start ticks 3240086, engine sha256 638131f9..., on every leg.
+   source: records/judge.json one_engine_process_all_legs, pass true, with that pid, those
+   start ticks and that sha per leg; every leg record's proc_before and proc_after carry the
+   same three values.
+
+3. Token count.
+   value: 1078 on every leg.
+   source: the three leg records token_count 1078 and completion_tokens 1078;
+   records/judge.json warm gate counts 1078 and 1078, warmup against repeat 1 and repeat 1
+   against repeat 2.
+
+4. Token-id sha256.
+   value: one value on all three legs, beginning 43343afb.
+   source: the three leg records token_ids_sha256
+   43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8 on each;
+   records/judge.json vs_frozen_699 sha256, the same value on each leg.
+
+5. First-token logits.
+   value: byte-identical across the three legs, 993280 bytes each.
+   source: arm_report_reference_config_on_fresh_boot_20261216.txt, FIRST-TOKEN LOGITS
+   COMPARISON: sha256 2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5 and
+   993280 bytes on every leg, and first differing byte none for all three pairs.
+
+6. Payload sha256.
+   value: one value on all three legs, beginning 1f070796.
+   source: the three leg records payload_sha256
+   1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581; records/pass_criterion.txt
+   names the same sha in its validity list.
+
+7. Prompt tokens and cached tokens.
+   value: prompt 154734 and cached 0 on every leg.
+   source: the three leg records prompt_tokens 154734, cached_tokens 0, and prompt_lines
+   154734 0 154734; records/judge.json usage_prompt_154734 true and usage_cached_zero true on
+   every leg.
+
+8. Engine binary sha256.
+   value: 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d.
+   source: window-config.json engine.sha256; records/boot_identity.json engine.sha256; every
+   leg record proc sha256; records/pass_criterion.txt engine line. All five hold that value.
+
+9. Helper sha256.
+   value: bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b.
+   source: records/boot_identity.json helper_disk_sha256, equal to helper_sha_expected in the
+   same file; arm report GATES, helper disk sha256, met.
+
+10. rocblas sha256.
+    value: 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab.
+    source: records/boot_identity.json rocblas_sha256 with rocblas_mapped true; arm report
+    GATES, rocblas disk sha256, met.
+
+11. Arm tree commit the arm ran.
+    value: c0a5b11fda.
+    source: window-config.json engine.source_commit.
+
+12. Loop count and per-request temperature.
+    value: two loop passes, temperature zero on every request.
+    source: window-config.json args, --loop-passes 2; records/pass_criterion.txt conditions,
+    loop passes 2 and per-request temperature 0.
+
+13. Drafting on every leg.
+    value: live on every leg, 614 of 1125 drafts accepted.
+    source: every leg record's completed serve line, drafts accepted 614 of 1125;
+    records/judge.json drafts_offered_gt0 and drafts_accepted_gt0 true on every leg;
+    records/boot_identity.json started_lines carries --spec 5, --spec-min-p 0.5,
+    --suffix-draft 0 and the dflash artifact path.
+
+14. Retries, helper timeouts, helper fallbacks.
+    value: 0, 0 and 0 on every leg.
+    source: every leg record retry_markers is an empty list and its completed serve line reads
+    timeouts=0 fallbacks=0; records/judge.json helper_timeouts_zero and helper_fallbacks_zero
+    true on every leg.
+
+15. Completed serve line per leg.
+    value: count 1 on every leg.
+    source: every leg record completed_serve_line_count 1; records/judge.json
+    one_completed_serve_line true on every leg.
+
+16. Teardown.
+    value: by the arm's own stop script, 18:58:57 to a quiet state verified 18:59:46.
+    source: arm report WALL TIME AGAINST BUDGET and OPERATIONAL CONFIRMATION, stopped only
+    through the on-disk script in a separate invocation from the boot, quiet verified 18:59:46.
+
+17. State after the stop.
+    value: 0 strata processes, 0 listeners on 8009 and 0 on 8019, all six lane sockets
+    absent, health refusing.
+    source: records/quiet_post_stop.json, every field in it.
+
+18. Divergent arm, token counts.
+    value: 794, 1055 and 849.
+    source: the three leg records in
+    step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records, completion_tokens and
+    token_count 794, 1055 and 849.
+
+19. Divergent arm, token-id shas.
+    value: three different values, beginning 567e8bdb, 82841484 and 10ce7db5, one per leg.
+    source: the same three leg records token_ids_sha256
+    567e8bdb5f83347f287cd767f9a6c5c72992f97c257eeade2ad75bae10db711d,
+    8284148466476f557f711eb02ff8248ddb68cda394df3f7a504088f3eb1fb7a9 and
+    10ce7db52ae636bbbc3401690b6488c74060ad75e0a284bd1250109f84244c88.
+
+20. Divergent arm, engine sha.
+    value: 638131f9..., the sha the replication boot ran.
+    source: the same three leg records proc_before and proc_after sha256;
+    records/pass_criterion.txt config line records that arm as the one that diverged in the
+    same warm-repeat shape on this same engine sha.
+
+21. Divergent arm, validity and payload.
+    value: three valid legs, http 200, finish reason stop, prompt 154734 with 0 reused, payload
+    1f070796... on every leg.
+    source: the same three leg records.
+
+22. Divergent arm, one process.
+    value: pid 684105, start ticks 188931, on all three legs.
+    source: the same three leg records proc_before and proc_after.
+
+Notes on these measurements, kept apart from any conclusion.
+
+The boot this record carries is the replication boot. Its three legs sat in one process at
+1078 tokens each with one token sha and one first-token logits sha, which is the shape the draft
+called the clean boot, fourth trajectory. The name carried that qualifier because the
+trajectory matched none of 794, 1055 and 849. The qualifier still holds: 1078 matches no
+reference arm. What has changed is that every identity stamp for this boot is now recorded, so
+part ten fields 4 and 5 are filled from it.
+
+The first-logits comparison covers the first window only. It is therefore not evidence about
+later windows. The identical token ids are what speaks for the whole trajectory.
+
+The arm report also names an earlier 2026-12-16 clean control window carrying the same token
+ids and the same first-token logits. That earlier boot's engine sha, arm tree commit and helper
+sha256 are not carried by any file this finalisation could open, so this record states nothing
+about that earlier boot's identity. Part ten carries that as a named gap.
+
+Two kinds of figure are not in reach of this finalisation, and they are named rather than
+asserted.
+
+The second divergent boot's token counts and token shas. The draft carried them as 1653, 1040
+and 1096 with three different shas, one per leg. No file in reach of this finalisation holds
+them, and they are not restated here as measured facts. Needed: that boot's three leg records
+and its boot identity. The gap stands at closure.
+
+First-token logits for the divergent arm. Its three leg records carry a token-id sha per leg
+and no logits sha, and the arm report gives token shas for that boot rather than logits shas.
+Needed: that boot's first-logits files or their shas. The gap stands at closure.
+
+
+PART THREE: THE COUNT
+
+Reference trajectory is defined here, once, for the whole file. A reference trajectory is one
+of the three legs of the divergent boot, holding 794, 1055 and 849 tokens. The divergent boot
+cannot match its own legs, because it produced them, so a count written against its own legs
+would be a tautology and is not written that way below.
+
+COUNT                                                       NUMBER
+Boots matching a divergent-boot reference leg               0
+Divergent boots on this engine sha                          2
+Replication boot, legs identical in token ids and logits    all three, every pair compared
+Incidence                                                   not estimable
+
+Three boots are counted here, not three observations. Each boot held three legs, with three
+different token counts in each, so an observation could mean a boot or an arm and the number
+would move by a factor of three without any new run.
+
+The replication boot is NOT a member of the divergent series. It is not a third divergent boot
+that behaved, it is not a control removed from the series, and it does not extend the series to
+three. A reading in which it joins the series is wrong.
+
+The two divergent boots rest on the operator's history and on the draft that preceded this
+file. This finalisation opened one divergent boot's three leg records, and they are cited above.
+The second divergent boot's three leg records are not in reach, and its figures are named as a
+gap in part two rather than asserted.
+
+The divergence was observed in two boots, both on this binary, and the replication boot carries
+the closure sentence of part five. No word for an unmeasured rate is used here, and part six
+lists the words that are banned.
+
+
+PART FOUR: MECHANISMS EXAMINED, AND WHAT THIS RECORD DOES NOT ESTABLISH
+
+Three mechanisms were examined. None of the three supports the conclusion an earlier draft drew
+from it. The first is weaker than that draft claimed, the second is neutral and is not a
+finding in either direction, and the third stands but is narrower than that draft implied. The
+source readings that support the first item are attributed to the review that read them and are
+not restated as this record's own measurement.
+
+Item 1. The adaptive expert-residency tier.
+
+The earlier draft treated the tier as excluded, on the absence of an adapt-named argument and on
+a zero swap count. That framing is withdrawn, because its evidence was generated by the very
+switch it claimed to test. Three reasons, each read from source.
+
+  a. The tier is the default and not opt-in. The absence of an adapt-named argument is therefore
+     not evidence that the tier was off. It is the condition under which the tier is on.
+  b. The zero swap count is produced by the guard rather than observed beside it. The
+     determinism flag causes an early return that precedes the counter increment, so a zero
+     count is what the guard yields to anyone who reads it.
+  c. The line the earlier draft cited as declaring adaptive swaps frozen is printed from the
+     same zeroed fields the guard zeroed. It restates the flag. It does not read the tier.
+
+What this record may say is the weaker claim, in one sentence: the tier's declared behaviour is
+excluded, and the tier's engagement is unverified and unverifiable from these logs. Nothing here
+establishes that the tier ran in any of these boots, and nothing here establishes that it did
+not run. No swap counter, no frozen-swap line and no absent argument is used in this record as
+evidence in either direction. The source's own statement that the tier is not bit-exact run to
+run is recorded in part eight item 7: it is a statement about the tier and not a measurement in
+these boots, and it ranks no candidate.
+
+Item 2. The frozen token reference.
+
+The earlier draft wrote this as a refutation. It is neutral, and it is recorded as neutral.
+
+What the field compares is now recorded in part seven item 13: a leg's token ids against a
+stored frozen set of 699 token ids carrying sha256 2e24229a... . On every leg of the replication
+boot the count was 1078 and the sha 43343afb..., so the count and the sha both differed from the
+frozen set while the payload sha matched.
+
+No leg was gated on it. Establishing that no leg was gated establishes only that the campaign
+never acted on the value. It does not follow that a difference would have been noticed, and the
+absence of a gate is precisely the mechanism by which a difference would have gone unremarked.
+
+Therefore the field supports no conclusion in either direction. It is not evidence of divergence
+and it is not evidence of agreement, and a comparison never enforced cannot be cited for either.
+
+Item 3. Chunk boundary and sampled host memory.
+
+The earlier draft's refutation here is sound and its scope is narrower than the draft implied.
+Three things are disclosed.
+
+The gate is source and the premise is documentary. The source says the gate is closed if and
+only if the automatic prefill option is false, and that is a source fact. That the option was
+false in these arms is a documentary fact, carried by the arm records. This record's premise is
+documentary and its gate is source, and the two are named separately here for that reason.
+
+A chunk-variance path survives a fixed prefill number. The scan still halves the chunk until it
+fits, so the prefill number does not fix the chunk boundary on its own. What is refuted is the
+sampled-memory chunk rule. What is not established is that the chunk boundary was identical
+across boots, and this record does not claim that it was.
+
+Sampled host memory has a second consumer this item does not reach. When an expert profile
+argument is present and a resident-CPU-experts option is not, the resident budget is computed
+from available memory. That changes which experts are resident, which is numerics-relevant and
+not merely shape-relevant. The gap the earlier draft carried here is now filled: part seven item
+11 records that the expert profile argument was present in this boot, as
+--expert-profile /mnt/srcds/Strata/data/expert-profile.bin. No argument in the 66-element argv
+names resident-CPU-experts, and this record goes no further than that reading of the argv. What
+follows from it is not a cause, no cause is drawn from it, and it ranks no candidate.
+
+
+PART FIVE: THE OUTCOME THAT OCCURRED, AND THE CLOSURE
+
+The pre-registered criterion, records/pass_criterion.txt, names three outcomes before the boot.
+OUTCOME 1 is all three legs byte-identical in token ids and in first-token logits. OUTCOME 2 is
+legs differing in either. OUTCOME 3 is anything else, including fewer than three valid legs,
+and it voids the arm.
+
+OUTCOME 1 occurred. The criterion was met on every validity condition it listed: three leg
+records exist and each is valid at http 200 with finish reason stop and one completed serve
+line; all three sat in one process at pid 1379667 with start ticks 3240086; prompt 154734 with
+0 reused on every leg; payload sha 1f070796... on every leg; the determinism marker 1 and
+helper_busy 0 on every completed serve line; retries 0, helper timeouts 0, helper fallbacks 0;
+and the engine sha, the linkage under the production library path and the determinism read-back
+gates are recorded met in the arm report. No leg is void and no leg is missing.
+
+The closure sentence, quoted whole from part six entry W1, and quoted nowhere else in this file:
+
+The divergence did not recur in the replication boot, against a history that includes two divergent boots on the same binary that were never explained.
+
+The two divergent boots are on this same binary. The divergent arm's three leg records carry
+engine sha256 638131f9... on proc_before and proc_after, the same sha the replication boot ran,
+and the criterion's own config line records that arm as the one that diverged in the same
+warm-repeat shape on that engine sha.
+
+The closure is the operator's decision, taken on 2026-12-16, and it is risk acceptance and not
+a clearance. Nothing was found, so nothing is explained and nothing is exonerated. The
+mechanisms in part four stay unproven. The two branches in part eight items 8 and 9 stay live
+and unexplained. No cause is named, no patch was applied, and no candidate is ranked above
+another.
+
+
+PART SIX: WORDING RULES AND THE MARKED LIST
+
+These rules applied to this file while it was a draft and they apply now that it is final, and
+they apply to any summary of it. A phrase marked FORBIDDEN may not appear outside the marked
+list.
+
+BEGIN MARKED LIST
+
+FORBIDDEN: we cannot reproduce it
+FORBIDDEN: the divergence does not occur
+FORBIDDEN: it was fixed
+FORBIDDEN: it was resolved
+FORBIDDEN: the engine is deterministic
+FORBIDDEN: it is no longer reproducible
+FORBIDDEN: did not recur
+FORBIDDEN: intermittent
+FORBIDDEN: reproducible
+FORBIDDEN: repeatable
+FORBIDDEN: consistent
+FORBIDDEN: three of three legs agree
+FORBIDDEN: passed
+FORBIDDEN: cleared
+FORBIDDEN: isolated
+FORBIDDEN: transient
+FORBIDDEN: one-off
+FORBIDDEN: sporadic
+FORBIDDEN: outlier
+FORBIDDEN: determinism holds
+FORBIDDEN: two of three used as a rate
+
+W1, PERMITTED WHOLE ONLY: The divergence did not recur in the replication boot, against a history that includes two divergent boots on the same binary that were never explained.
+
+W2, PERMITTED WHOLE ONLY: The divergence was observed a third time in the replication boot, on the same engine sha, against a history of two divergent boots that were never explained, so no closure may be written on this outcome.
+
+RULE ON QUOTING: W1 and W2 may be quoted, said or copied only whole, including the trailing
+clause. A fragment of W1, its first clause alone in particular, is the weakest sentence this
+file could produce and is treated by a reader as the banned phrasing it resembles, so a
+fragment counts as a banned phrase. Trimming the trailing clause of either sentence is the same
+fault as quoting the other entries in this list.
+
+RULE ON THE STATUS LINE: the status line may NOT be changed from its draft form while any item
+in part seven reads NO, PARTLY or PENDING.
+
+END MARKED LIST
+
+Note on the scope of the marked list. An entry above forbids its phrase used as a description of
+the engine, of the outcome or of the drafting path. A sentence that denies such a description,
+with the phrase as the thing negated, is not a use of it. Part five and part nine carry those
+denials because the record has to say what it does not establish, and dropping them would leave
+the closure readable as a claim it is not. No listed phrase is asserted anywhere in this file.
+
+W2 is not used in this file and describes an outcome that did not occur. It is left in the
+marked list so that the list stays the register it was, and so that a later reader can see that
+the other branch was written out at equal length and not quietly dropped.
+
+The status-line rule was the gate on finalisation, and the gate was met on its own terms rather
+than around them. Part seven carries no item reading NO, PARTLY or PENDING. Eleven read YES with
+a source and three are named gaps, each with the material it would need. Part twelve records
+that state and the operator's decision.
+
+
+PART SEVEN: THE ITEMS ANY CLOSURE RECORD MUST CARRY
+
+Fourteen items, as given by an oracle on this date and amended on the same date by a review.
+Each is now decided: YES with its source, or GAP with what would be needed. No item is left
+reading NO, PARTLY or PENDING.
+
+1. What ran, named exactly.
+   state: GAP, in one part only.
+   met: engine sha 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d, from
+   window-config.json engine.sha256 and records/boot_identity.json engine.sha256; arm tree
+   commit c0a5b11fda, from window-config.json engine.source_commit; boot build path, from
+   records/boot_identity.json engine.exe, the pinned tree's rpcw-hip binary.
+   gap: the runner file's sha256. The runner is named in records/boot_identity.json
+   server_cmdline as the arm's own serve/server.py, and no file in reach holds its sha256.
+   Needed: that sha256 as it stood at boot. The gap stands at closure.
+
+2. The boot this record carries, 1078 tokens, matching no reference of 794, 1055 or 849.
+   state: YES.
+   source: the three leg records token counts and token_ids_sha256; records/judge.json
+   vs_frozen_699 count 1078 and sha 43343afb..., which is neither 794, 1055 nor 849, and
+   neither the frozen 699.
+
+3. Reach of the first-logits gate.
+   state: YES.
+   source: arm report FIRST-TOKEN LOGITS COMPARISON, one 993280-byte snapshot per leg, which is
+   the first window only. The gate's reach is unchanged from the draft: it says nothing about
+   later windows, and the identical token ids are what speaks for the whole trajectory.
+
+4. Pre-registration evidence.
+   state: YES.
+   source: records/pass_criterion.txt, sha256
+   79ecb959fb79ae0e47f72a6b6ba1b251153b1dccfac6140f90efc56cb39a63c9, file write time
+   2026-12-16 18:17:11.640225621 +0100. The arm report records the same clock time of 18:17:11
+   and a first boot line at 18:23:04, and quotes the criterion verbatim.
+
+5. Meaning of 440 of 440 claim lines.
+   state: YES.
+   source: arm report CLAIM-TRACE COMPARISON, 440 lines per leg, 0 malformed, all 440 ordinal
+   positions identical across the three legs. See the note on item 5 below: this is line
+   identity between legs and not routing identity.
+
+6. Helper identity for the boot this record carries, captured.
+   state: YES.
+   source: records/boot_identity.json helper_disk_sha256
+   bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b, equal to
+   helper_sha_expected in the same file. Scope: this is the replication boot's helper. The
+   earlier clean control window named by the arm report is a different boot, and part ten states
+   plainly that its identity is not carried here.
+
+7. Condition 05 of the release checklist, restated.
+   state: YES.
+   source: the restatement stands alone and is unchanged: condition 05 of the release checklist
+   is WITHDRAWN and not MET. The checklist file itself was not touched.
+
+8. Ground of the closure.
+   state: YES.
+   source: the operator's decision on 2026-12-16, on a history of two divergent boots on this
+   binary and the replication boot whose three legs are identical in token ids and in
+   first-token logits. Recorded in part five and part twelve of this file.
+
+9. Prompt text identity.
+   state: GAP, in part.
+   met: payload sha256 1f070796... identical on every leg, from the three leg records
+   payload_sha256 and the criterion's validity line; prompt 154734 with cached 0 on every leg.
+   gap: a prompt file sha256, and whether the payload sha covers the request body or the
+   response payload. 154734 is a token count, and equal counts are not equal text.
+   Needed: the prompt file's sha256 and the per-request request-body sha as the runner computed
+   it. The gap stands at closure.
+
+10. Drafter identity.
+    state: YES.
+    source: a drafter was loaded and drafting ran, on the boot argv in window-config.json args
+    and records/boot_identity.json started_lines: --dflash
+    /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf, --dflash-block 7, --spec 5,
+    --spec-min-p 0.5, --suffix-draft 0. Drafting was live on every leg at 1125 drafts offered
+    and 614 accepted, from the leg records and records/judge.json. Identity is by artifact path,
+    not by sha.
+
+11. Expert profile and residency.
+    state: YES.
+    source: the expert profile argument was present, --expert-profile
+    /mnt/srcds/Strata/data/expert-profile.bin, in window-config.json args and
+    records/boot_identity.json started_lines. Residency mode: --expert-cache auto,
+    --expert-cache-cpu-order, --kv-resident 262144, --kv-resident-mib 4096, and the boot INFO
+    lines recorded in the arm report, expert cache auto 3786 slots and 5066 of 5066 slots
+    pre-filled from the profile.
+
+12. The boot's arm tree commit.
+    state: YES.
+    source: c0a5b11fda, window-config.json engine.source_commit.
+
+13. The frozen 699 comparison.
+    state: YES.
+    source: records/judge.json vs_frozen_699 and frozen_reference. It compares a leg's token
+    ids against a stored frozen set of 699 token ids carrying sha256 2e24229a... . Its values on
+    the replication boot: count 1078 and sha 43343afb... on every leg, count_match false,
+    sha_match false, payload_match true.
+
+14. Devices and driver.
+    state: GAP, in part.
+    met: configuration records gpu 0,1 in window-config.json gpu and CUDA_VISIBLE_DEVICES,
+    HSA_OVERRIDE_GFX_VERSION 9.0.6, and per-card sysfs vram readings in every leg record.
+    gap: the devices as the engine itself enumerated them, and the driver identity.
+    window-config.json boot_geometry records the vram read as skipped.
+    Needed: the engine's own device enumeration lines for that boot and the driver version in
+    use. The gap stands at closure.
+
+Note on item 5. The claim instrument emits per-expert multisets with no token ids, so 440 of
+440 matching lines is line identity between legs and not routing identity. The count is
+invariant under permutation of tokens.
+
+Note on item 7. The restatement stands alone: condition 05 of the release checklist is WITHDRAWN
+and not MET. The checklist file itself was not touched.
+
+Note on the demoted item. The zero non-finite count stays in this record and is no longer one of
+the required items. Zero non-finite events is a negative result, scoped to the five logs and the
+ten scan terms that were scanned, and it is not a guarantee. As a required item it invited the
+inference that no NaN means the numerics are sound. That inference is forbidden here in
+different words, and demoting the item is what removes the invitation. The arm report records
+the scan: ten terms, five logs, zero hits.
+
+Note on the gaps. Items 1, 9 and 14 are gaps and not formalities. Each names the file that would
+close it. None of the three was closed by anything the replication run recorded, and none is
+written as met.
+
+
+PART EIGHT: ITEMS THAT STAY OPEN AT CLOSURE
+
+Nine items. The first seven stay open for the reasons the draft gave; items 8 and 9 were live
+when the investigation stopped and are unchanged by the closure.
+
+1. Helper delivery: no instrument compares helper rows against CPU rows for the same window.
+2. Helper self-determinism: the wire carries no content hash, and replies are not retained.
+3. Window-width-dependent row arithmetic: documented in four places, with no proven instance.
+4. The reference arm's divergence: never explained. The divergent arm's three legs carry 794,
+   1055 and 849 tokens with three different token ids, and the reason is not known.
+5. The drafting class: NOT excluded, and it must not be written as excluded or as a clearance.
+   The first difference sits at index one, which is the earliest position a verified draft can
+   occupy. Draft tokens fill the positions one ahead of the first generated token, so index one
+   is the earliest position any draft can occupy, and the first window merges the prompt's last
+   tokens with the first generated token, so index one is the first position a draft can be
+   verified at. Drafting is therefore neither implicated nor cleared.
+6. The boot this record carries, against all references: an unexplained observation, with no
+   quality inference drawn from it.
+7. Whether the adaptive tier was engaged in any of these boots: engagement is unrecorded and is
+   unverifiable from these logs; only the tier's declared behaviour is excluded. See part four
+   item 1.
+8. The truncated-digest false-equality branch: LIVE AND UNEXPLAINED at closure. It was still
+   live when the investigation stopped. It is not refuted, it is not ranked, no cause is drawn
+   from it, and nothing in this record bears on it.
+9. The branch where the first layer's block is not a function of carry and token ids alone:
+   LIVE AND UNEXPLAINED at closure. It stands exactly as item 8 does. It is not refuted, it is
+   not ranked, no cause is drawn from it, and nothing in this record bears on it.
+
+Items 8 and 9 were not closed by the replication result, and the replication result cannot
+reach them: a boot in which the three legs are identical is not a measurement of either branch.
+They are recorded as live and unexplained, which is their state, and not as refuted, which would
+be a claim nothing here supports.
+
+
+PART NINE: SCOPE OF THE CLOSURE
+
+The branch that occurred is the first of the two the draft set out, and the scope statement sits
+inside it.
+
+What is closed is the divergence as a release blocker within a boot, for the looped at two
+configuration this campaign tests. That is all that is closed.
+
+It is not a statement that the engine is deterministic. It is not a statement that this
+configuration is sound. It is not a statement that the drafting path is cleared. The index-one
+reading stands: the first difference sits at index one, the earliest position a verified draft
+can occupy, so drafting is neither implicated nor cleared.
+
+The closure is the operator's decision and it is risk acceptance, not a clearance. It was taken
+with the gaps in part seven and part ten known, and with the two branches in part eight items 8
+and 9 still live.
+
+
+PART TEN: FIELDS, FILLED AT FINALISATION
+
+Every field below is filled from a named file and not by judgement.
+
+Field 1. The replication boot's engine sha.
+
+  638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+  source: window-config.json engine.sha256, records/boot_identity.json engine.sha256, and all
+  three leg records.
+
+Field 2. The replication legs' token counts and token shas.
+
+  1078 tokens on each of the three legs; token_ids_sha256
+  43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8 on all three.
+  source: the three leg records; records/judge.json vs_frozen_699.
+
+Field 3. The outcome that occurred, filled from the pre-registered criterion.
+
+  OUTCOME 1 of records/pass_criterion.txt: all three legs byte-identical in token ids and in
+  first-token logits.
+  source: records/pass_criterion.txt for the criterion; the three leg records and the arm
+  report for the result.
+
+Field 4. The boot this record carries, engine sha.
+
+  638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+  source: as field 1. This is the replication boot's own stamp, and it is not borrowed from the
+  divergent arms.
+
+Field 5. The boot this record carries, arm tree commit.
+
+  c0a5b11fda
+  source: window-config.json engine.source_commit.
+
+Fields 4 and 5 were blank in the draft. They are filled now for the boot whose identity the
+replication records carry, and the draft's warning is discharged: the record no longer holds an
+untied boot. What the record still does not establish is the identity of the earlier 2026-12-16
+clean control window the arm report names, which carried the same token ids and the same
+first-token logits. Its engine sha, arm tree commit and helper sha256 are not carried by any
+file in reach of this finalisation, so no statement is made about that boot. Needed: that
+window's boot identity record. The gap stands at closure.
+
+Until this part was filled and the status line changed, with no item in part seven reading NO,
+PARTLY or PENDING, this file selected no outcome. It now selects OUTCOME 1, names no cause and
+ranks no candidate.
+
+
+PART ELEVEN: THE REGIME FRAMING, CORRECTED BY THE OPERATOR
+
+This part exists so that a framing an audit raised on this date does not survive into a later
+reading. It is recorded here as a correction, not as a finding.
+
+A performance audit stated that the speed goal of 400 prompt and 30 generated is recorded for a
+different regime than production, and treated that as an unreconciled contradiction between the
+goal and the measurements.
+
+The operator has corrected that framing, in these words: production runs UNLOOPED, and we test
+LOOPED at two passes, and that is the whole point.
+
+The correction, stated plainly. The campaign tests a looped configuration at two passes as its
+regime; production runs the unlooped configuration. The goal is correctly attached to the looped
+regime under test, and it is not misplaced. A difference in prompt length, in drafting width or
+in loop setting between a production row and a test row describes two deliberately different
+configurations, and it is not a contradiction to be reconciled.
+
+No element of the regime is unsettled, negotiable or open here. The regime is the operator's and
+it is set.
+
+The audit's framing is not restated as a live finding anywhere in this file, and a reader who
+meets it in the audit's own text should read it against this part.
+
+
+PART TWELVE: THE DECISION, THE GATE AND THE GAPS
+
+Status gate. Part seven carries no item reading NO, PARTLY or PENDING. Eleven read YES with a
+named source and three, items 1, 9 and 14, are recorded gaps with the material each would need.
+The rule in part six was therefore satisfied on its own terms, and only then was the status line
+changed.
+
+Decision. The operator decided on 2026-12-16 to close this investigation and return to
+performance work. The decision is the ground of the closure, and the closure is risk acceptance,
+not a clearance. Nothing was found, so nothing is explained and nothing is exonerated.
+
+Gaps that stand at closure, so that no reader takes them for filled.
+
+  item 1: the runner file's sha256.
+  item 9: the prompt file's sha256, and whether the payload sha covers the request body or the
+          response payload.
+  item 14: the engine-enumerated devices and the driver identity.
+  part two: the second divergent boot's token counts and token shas, and the divergent arm's
+           first-token logits shas.
+  part ten: the earlier 2026-12-16 clean control window's engine sha, arm tree commit and helper
+           sha256.
+
+The operator closed with these gaps known. None of them is a formality, none is written as met,
+and a later reader who wants one of them knows which file would close it.
+
+Branches still live. Part eight items 8 and 9 remain live and unexplained at closure, neither
+refuted nor ranked.
+
+No cause is named in this file. The divergence was observed in two boots on this same binary and
+the replication boot carries the closure sentence of part five. Beyond that the record makes no
+claim about why, and it makes no claim that the engine is deterministic.

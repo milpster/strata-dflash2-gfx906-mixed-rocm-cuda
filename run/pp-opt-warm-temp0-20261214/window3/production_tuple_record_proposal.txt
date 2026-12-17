@@ -1,0 +1,68 @@
+PRODUCTION TUPLE RECORD PROPOSAL
+Scope: why production can change tuple with no committed record, no hashed config and no measurement, and the smallest change that stops it recurring.
+This document proposes only. Nothing was edited, booted, committed or contacted. Rule 11 note: a proposal is not a change, so there is no branch commit for it.
+Evidence gathered 2026-12-16. Production left untouched on port 8009.
+
+SECTION 1 VERIFIED DEFECT
+Re-verified, not taken on trust.
+
+1. The launcher /mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh is tracked. Its default engine and config are plain assignment lines, with no guard of any kind: line 42 BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261210-elide-devbuf"} and line 47 CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-20261210-elide-devbuf.json"}. A working-tree edit changes both and git status still shows only M. That is exactly what is there now: git diff reports 2 insertions, 2 deletions on those two lines, uncommitted. The last commit touching the file is 0903a66556736893e1a9509060e163323c68d4fc (2026-12-09), which moved them to convfix-k1.
+2. The config named at line 47, prod-config-20261210-elide-devbuf.json, is untracked: git ls-files reports "did not match any file(s) known to git" and git status shows ??. Its sha256 is 692deb815c5dd86ffdf4bc32ed959d116539eeee9c6f868056a8783eada4f7d3. The predecessor named in the same diff, prod-config-20261209-convfix-k1.json, is also untracked (sha256 87d9d79bbe7fec0181139dc578cb61b2b61a9a6c18398411b6a71efd3423f100). Neither hash appears in any committed production record.
+3. CHAMPION.json is tracked, mtime 2026-12-07 21:33, "updated": "2026-12-09". It names prod_config prod-config-20261208-park-gain-60000-ram-2048-armed.json and engine_path run/candidate-pin-20261209-anchorfix-k1/rpcw-hip/strata with engine_sha256 76fdc2f4... So it still describes anchorfix-k1, one promotion behind the committed launcher, and two behind what is actually serving. grep -c elide-devbuf returns 0 for both CHAMPION.json and CHAMPION.md.
+4. The branch promote-elide-devbuf exists (tip cdb188687a) and changes none of the three files: git diff --name-only HEAD...promote-elide-devbuf for the launcher, CHAMPION.json and CHAMPION.md returns 0 lines. The pin exists, the launch defaults exist, the champion record does not.
+5. Net effect confirmed: the tuple production serves can be changed by an uncommitted edit, the config it names is untracked, the hash is in no production record, and no tool compares any of it.
+
+One correction to the framing worth keeping: the predecessor's hash WAS recorded, inline at the end of the committed CONFIG line at 0903a665 ("sha256 87d9d79bbe..."). The practice existed and lapsed with the promotion. The defect is not a missing idea, it is an unenforced one.
+
+SECTION 2 EXISTING RECORDING MECHANISMS
+What already exists, where, what it records, whether it was fit for purpose.
+
+CHAMPION.json, /mnt/srcds/Strata/CHAMPION.json, tracked. Fields include prod_launcher (path only), prod_config (path only), engine_path, engine_real_path, engine_sha256, helper_path, helper_sha256, engine_commit, rollback block. No launcher sha256 and no config sha256 field. No code reads it to enforce anything: the only references are comments in launchers (line 17 of the prod launcher) and three throwaway writers under bench/fault-va/out/promotion-20261129/update_champion_json.py and bench/fault-va/out/seam-promotion-2026-11-30/repoint_champion_json.py. Fit: right shape, two fields short, and nothing consumes it. This is the mechanism that should have been updated and was not.
+
+CHAMPION.md, /mnt/srcds/Strata/CHAMPION.md, tracked, prose promotion record with rollback instructions. Fit: human-readable, zero mentions of elide-devbuf.
+
+PIN-SHAS.txt in run/candidate-pin-*/, for example run/candidate-pin-20261210-elide-devbuf/PIN-SHAS.txt. Records engine_sha256, helper_sha256, engine path, helper path, source_branch, source_tip, date. No config field at all. Present on 8 of the pin directories (anchorfix-k1, convfix-k1, elide-devbuf, looped-auditprobe, looped-tapfix, looped-tapfix2, looped-two-pass, pp-elide). Fit: partial, binaries only.
+
+SHA256SUMS in older pin directories, for example run/candidate-pin-20261201-upstream-ports/SHA256SUMS and run/champion-pin-20261129/SHA256SUMS. Fit: binaries only, and the newest pins moved to PIN-SHAS.txt instead.
+
+run/loop-split-ab-20261210/PINS.json, "restore" block. This is the only place the serving config hash is written: config /mnt/srcds/Strata/prod-config-20261210-elide-devbuf.json, config_sha256 692deb81..., engine 54af717a, helper bd0e9971. But it is a window campaign file under run/, it calls the tuple a restore target, and it is not tracked. Fit: content is right, standing is wrong.
+
+Window runner boot log, run/loop-split-ab-20261210/runs/adapter-profile-split30-20261211T021420Z.log line 13: "config <path> sha256 692deb81...". Also run/loop-split-ab-20261210/COMMANDS.md line 21. Fit: proves the hash computation already exists and is cheap, in a runner that only runs during windows.
+
+Measurement ledger, bench/ab-v0210/rpcprof/records.py, tracked, with per-leg values visible in records such as bench/fault-va/out/pp-tg/records/A/A-dec144k.json line 60 (engine_sha256 54af717a). Fit: measurement provenance only, it does not assert what production should be.
+
+stop-all.sh and stop-prod.sh, /mnt/srcds/Strata/stop-all.sh and stop-prod.sh. No sha, pin or tuple check anywhere in either (the only "verifying" line in stop-all.sh is the 20-second quiet check at line 74). Fit: none.
+
+Conclusion: binaries are recorded well and measurements record themselves well. The production tuple as a whole, meaning launcher defaults plus config file plus engine plus helper, is recorded nowhere in a tracked file, and nothing reads the one record that comes closest. No new subsystem is needed; one existing record needs two fields and one reader.
+
+SECTION 3 WHERE THE CHECK BELONGS
+The launcher can detect the disagreement. It already resolves all three inputs into shell variables: BIN at line 42, CONFIG at line 47, HELPER at line 51. A sha256 of the engine binary (about 50 MB), the helper binary (about 53 MB) and the config (about 5 KB) is sub-second at boot, and lanes already hash these binaries on every boot to prove identity.
+
+Cheapest form is a comparison at boot, in the launcher, after line 47, against the recorded tuple. A separate verify script is cheaper to write but useless alone, because nothing invokes it; it would only catch drift when someone remembers to run it, which is the same failure mode as CHAMPION.json today.
+
+A pre-flight in the sanctioned stop and boot path resolves to the same place rather than somewhere new: stop-all.sh and stop-prod.sh only stop, and the standing rule is that production boots only through its launcher. So the boot path and the launcher are the same file. The check belongs there, targeting the effective values of BIN, CONFIG and HELPER so that env overrides (STRATA_PROD_BIN, STRATA_PROD_CONFIG) are covered too.
+
+SECTION 4 IS A BOOT-TIME REFUSAL SAFE
+No. The launcher is the only boot path, so a refusal means the box serves nothing: rule 44 makes local Swift unavailable, every agent on it times out, and the same refusal would block a deliberate emergency rollback to an unrecorded tuple in the middle of an incident. A refusal converts a paperwork gap into an outage.
+
+Softer form, and its cost: print the mismatch loudly into the boot log and continue. Three lines, one per drifted item, each showing recorded versus actual. Exit status unchanged. A hard refusal only behind an opt-in switch such as STRATA_PROD_TUPLE_STRICT=1, which the operator can set for the boot after a promotion. The cost is honest: detection is not enforcement, and someone must read the boot log. That is still strictly more than today, where the disagreement is invisible and quiet.
+
+SECTION 5 OPTIONS, SMALLEST FIRST
+
+Option 1 RECORD COMPLETENESS, no code. Add a prod_config_sha256 field to CHAMPION.json and correct its prod_config, engine_path and engine_sha256 to the serving tuple; add a config_sha256 line to run/candidate-pin-20261210-elide-devbuf/PIN-SHAS.txt. Files: 2. Adoption cost: minutes, no boot, no risk. In the elide case it would have made the drift visible in a diff, because CHAMPION.json would name elide-devbuf and 692deb81 while a later silent repoint would contradict it. It would not catch: an uncommitted launcher edit, a config rewritten in place, or any drift nobody reads. Pure record, zero detection.
+
+Option 2 LAUNCHER WARN-ONLY PREFLIGHT, recommended. Insert about 15 lines after line 47: hash the effective BIN engine, HELPER and CONFIG, compare each against CHAMPION.json (engine_sha256, helper_sha256, new prod_config_sha256) and the config path, print TUPLE-OK or up to three TUPLE-DRIFT lines with recorded and actual values, continue boot, refuse only when STRATA_PROD_TUPLE_STRICT=1. Files: 2 (the launcher, and CHAMPION.json for the new field plus corrected values). Adoption cost: one edit and one real boot to confirm the log line appears and boot is otherwise unchanged; that boot belongs to the parent's next window, not to this lane. In the elide case specifically it would have printed the config path change (elide-devbuf 692deb81 against park-gain-20261208) and the engine change (54af717a against 76fdc2f4) at the moment of boot, and would have kept printing it on every boot since. It would not catch: a promotion that edits the launcher and CHAMPION.json in the same commit without a measurement, which is faithfully recorded drift; or a config deliberately regenerated from the file so the record always agrees.
+
+Option 3 PREFLIGHT PLUS FAIL-CLOSED IN THE MEASUREMENT LEDGER. The same comparison text reused by the window runner, plus a rule that a frozen window whose planned arm hash differs from the running tuple fails closed instead of running. Files: 3 (launcher, CHAMPION.json, the runner). Adoption cost: highest, it touches a runner that live windows depend on. In the elide case it would have forced the quality window that froze elide as planned arm A either to run or to fail loudly, rather than being frozen and never run. It would not catch: production drift between windows, which is when the drift actually happened.
+
+Recommended: Option 2, because it compares exactly the three values that drifted, on the only path that boots production, in two files, and in warn-only form cannot cause an outage.
+
+SECTION 6 IMMEDIATE MANUAL REMEDY, no design needed
+Make the serving tuple recorded today, in three steps.
+1. Commit the tuple inputs together: git add prod-config-20261210-elide-devbuf.json prod-config-20261209-convfix-k1.json and commit them with launcher lines 42 and 47, so the paths production serves are tracked. The config hashes are 692deb815c5dd86ffdf4bc32ed959d116539eeee9c6f868056a8783eada4f7d3 and 87d9d79bbe7fec0181139dc578cb61b2b61a9a6c18398411b6a71efd3423f100.
+2. Update CHAMPION.json: prod_config to prod-config-20261210-elide-devbuf.json, add prod_config_sha256 692deb815c5dd86ffdf4bc32ed959d116539eeee9c6f868056a8783eada4f7d3, engine_path to run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata, engine_sha256 to 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126 (helper_sha256 bd0e9971... is already correct), and note the measurement gap for the elide tuple in CHAMPION.md.
+3. Add config_sha256 692deb815c5dd86ffdf4bc32ed959d116539eeee9c6f868056a8783eada4f7d3 to run/candidate-pin-20261210-elide-devbuf/PIN-SHAS.txt, which today records engine, helper, branch and date but no config.
+
+SECTION 7 WHAT WAS AND WAS NOT DONE
+Read-only investigation. One file created, this one. No launcher, config, runner or champion file was edited. Nothing was booted, stopped, built or compiled. No request was sent to port 8009. Nothing was staged, committed or pushed, per rule 11, because a proposal is not a change.
+Isolation note, stated plainly: three repo-wide grep traversals from the repository root passed through run/pp-opt-warm-temp0-20261214/window3/a1_issuer_inline_01 before their output was filtered, so files there were read by the kernel through grep even though no output from them was used, and no deliberate open, listing or write was aimed at that directory. Production port 8009 was never contacted.

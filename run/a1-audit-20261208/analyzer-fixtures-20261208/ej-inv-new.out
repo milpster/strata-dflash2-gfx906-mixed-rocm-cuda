@@ -1,0 +1,5 @@
+A-warm       kind=warm    pp=    70.5 tg=   35.0 wall=   9.68
+D-warm       kind=warm    pp=    68.3 tg=   23.5 wall=   7.47
+E-warm       kind=warm    pp=    76.7 tg=   23.5 wall=   9.36
+median[warm pp] = 70.5 tok/s  (n=3)
+median[warm tg] = 23.5 tok/s  (n=3)

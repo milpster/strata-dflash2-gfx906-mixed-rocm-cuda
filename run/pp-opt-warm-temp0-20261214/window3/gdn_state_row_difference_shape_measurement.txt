@@ -1,0 +1,179 @@
+gdn state row difference shape measurement
+written 2026-12-16 by an Explorer subagent. Measurement only. No cause and no mechanism is offered or implied anywhere in this file.
+
+0 PRECONDITION
+The target path gdn_state_row_difference_shape_measurement.txt did not exist before this write. Checked with ls -la immediately before writing: "No such file or directory". This is a new file, untracked and uncommitted, owed a merge request naming main (this repository has no master branch).
+Companion records read first, both hashes verified by me and not taken on trust:
+  per_layer_state_hash_first_difference_with_caveats.txt
+    sha256 565555642dc1670749338c3fdd0c25489be08fdf288456f208d7d30334b617dd, 10673 bytes, 87 lines. Matches what I was given.
+  prefill_state_hash_emission_disagreement_record.txt
+    sha256 f5d7b9c746a13ad272e79eaaf0311adea6cd16a516aa8f432fbc097bed77bb91, 10259 bytes, 85 lines. Matches the prefix f5d7b9c746a13ad2 I was given.
+
+1 THE REVIEWER RULING, RECORDED BEFORE ANY COUNT
+This is his position, not measured fact. It arrived after I was dispatched and it governs how the counts below may be read.
+He ruled that counting how many real GDN rows differ licenses nothing about whether the divergence is systemic or localised, because a 16-bit fold of a state that is already fully mixed after 16384 tokens flips on a single differing float bit anywhere in that row. So nearly all real rows will differ under the localised hypothesis and under the systemic hypothesis alike, and the measurement cannot separate them.
+His stated prediction, recorded here in substance and then tested in section 8:
+  Nearly all real rows differ. This licenses nothing at all, because it is predicted under both hypotheses and the fold saturates.
+  A minority of rows differ. This licenses nothing about locality. It would indicate only that those particular rows are fold-insensitive or that their states happen to agree, which points at the fold instrument rather than at any mechanism.
+  Any real row reading 8383. This is a layout fact about the dump or about an unwritten slot, not a fact about the divergence.
+He further ruled that the only cheap shape fact worth having is the one already obtainable: how many real rows are uniform per line, in one pass over the existing logs, with no GPU and no new artifact. He explicitly declined to authorise more than that.
+His two corrections to my dispatched instructions, both accepted and both applied below:
+  First, 8383 is not padding and is not called padding anywhere in this file. It is the FNV-1a low-16 fold of an all-zero buffer at byte lengths 8192 plus 16384 times k, an arithmetic identity for uniform zero content, not a sentinel. The all-8383 tail is not present in every line. If my instruction to treat the tail as padding had led me to exclude positions 23 to 33 and 1 to 13 from the real-row count, I was to say so and report both figures. I had already made that exclusion in a first pass, so I say so plainly: section 6 reports the count with that exclusion and section 7 reports the count treating every position as real. I do not decide for the reader which is right.
+  Second, his reading is that the tail is live per-pass scratch: between the two emissions of the same stage inside one chunk, two lines differ only at the tail positions while all 23 real rows are identical. Tested in section 5.
+Also ruled, and recorded as his: a first-differing-row result ranks no candidates, for the same reason a first-differing-chunk result ranks none, because every candidate that perturbs any recurrent state perturbs row 1, and row 1 is merely the second layer downstream of row 0. The one narrow exception he allowed is that row 0's fold agreeing weakly excludes a divergence in GDN layer 0's own recurrence. That is an exclusion of one sub-mechanism and not a ranking. It is the only thing the agreement licenses, and section 10 carries it.
+
+2 PRE-STATED CRITERION, WRITTEN BEFORE THE NUMBERS
+This is the test I committed to before looking at any count.
+What would argue against a systemic offset of the recurrent state and in favour of a localised one: a small number of differing real rows, that is a minority of real rows differ, and the differing positions are the same few row indices that repeat identically from line to line, with the rest of the rows agreeing.
+What would not argue against systemicity: nearly all real rows differing on nearly every line, because that shape follows whether the offset is systemic or localised once the state is fully mixed and the fold is 16 bits wide.
+Stated as a decision rule: sparse and stably repeated means the measurement favours a localised difference. Saturated means the measurement does not separate the two hypotheses and must not be reported as if it did.
+I state this criterion now, before section 6, because this campaign has been burned by post-hoc reading of results.
+
+3 THE ROW ACCOUNTING, DERIVED FROM SOURCE
+Tree read: /mnt/srcds/Strata-wt-stack-s123-r2, worktree clean, HEAD c0a5b11fdae64a69302e580a8f914fddc91168d7, branch stack-s123-r2, commit date Sun Dec 13 09:58:25 2026 +0100, subject "chore(cmake): enable qsa_select_bench target on gfx906".
+Why that tree: it is the tree the prior lane and the dispute record both cite, and it is the tree I could verify clean at the commit those records name. I also cross-checked the three decisive code facts at commit 0e8782e2, because the engine that wrote these logs names that commit in its own boot identity: boot_identity.json records engine.exe as .../window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata. Both commits agree on all three facts below, so the accounting holds for the tree that produced the logs and not only for the tree the prior lane read. This is a cross-check of two commits, not a repeat of one read.
+Fact one, the allocation, src/core/session.cpp at c0a5b11fda:
+  94: const int64_t extra_g = strata::kernels::loop_extra_gdn_slots(layer_lo, layer_hi, I);
+  97: s.gdn_ord0 = layer_lo - layer_lo / I;
+  98: s.gdn_alloc = std::max<int64_t>((layer_hi - layer_lo) - q_n_range, 0) + extra_g;
+The prior lane's report of lines 97 and 98 is correct, verbatim. Line 94 is the term that makes the count larger than a layer count.
+Fact two, what the extra term counts, src/kernels/cuda/loop_adapter.cu:1210-1219:
+  int64_t loop_extra_gdn_slots(int64_t layer_lo, int64_t layer_hi, int64_t qsa_interval) {
+    const LoopAdapter& la = g_pub;
+    if (!la.loaded()) return 0;
+    const int64_t I = std::max<int64_t>(qsa_interval, 1);
+    int64_t n_core_gdn = 0;
+    for (int64_t l = std::max<int64_t>(layer_lo, la.core_start); l < std::min<int64_t>(layer_hi, la.core_end); ++l) {
+      if ((l % I) != (I - 1)) ++n_core_gdn;
+    }
+    return n_core_gdn multiplied by (int64_t) la.extra_passes();
+  }
+So the extra term is nonzero only when the loop adapter is loaded, it counts only GDN layers inside the adapter's core range [core_start, core_end), and it multiplies by extra_passes(), which is num_passes - 1 and is nonzero only when loaded (include/strata/kernels/loop_adapter.hpp:86-87, with num_passes at :64 and core bounds at :66-67 defaulting to 16 and 32).
+Fact three, the split as printed, src/core/verify.cpp:1627 and :1669-1673:
+  1627: const int64_t gdn_base = ss.gdn_alloc - strata::kernels::loop_extra_gdn_slots(lb_, le, I);
+  the audit printf prints stage lo, hi, visits, passes, steps, gdn ord0, base, alloc, then qsa.
+The audit lines, read from the logs of both arms, are identical in both arms:
+  verify: loop plan audit ok: stage [0,30) visits 2 passes {0,1} steps 44 gdn ord0 0 base 23 alloc 34 qsa ord0 0 base 7 alloc 10
+  verify: loop plan audit ok: stage [30,48) visits 2 passes {0,1} steps 20 gdn ord0 23 base 13 alloc 14 qsa ord0 7 base 5 alloc 6
+Correction to the companion record, stated explicitly because I was told not to contradict it silently: section 3 of per_layer_state_hash_first_difference_with_caveats.txt says the step2 arm prints no audit line and that its stage split is therefore inferred. That is wrong. grepping the step2 warmup leg for "audit ok" returns the same two audit lines, twenty times each, byte for byte the same as the boundary arm. The step2 split is settled from its own logs, not inferred. Nothing else in that record changes as a result.
+Now the arithmetic, all of it from the lines above and from include/strata/core/geometry.hpp:26-36 and :67.
+  n_layers 48, qsa_interval I 4, so QSA layers are l where l % 4 == 3, which is 12 of them, and n_gdn_layers = 48 - 12 = 36.
+  Stage [0,30): q_n_range = 30/4 - 0/4 = 7. base = (30 - 0) - 7 = 23. Core overlap [0,30) with [16,32) is [16,30), 14 layers, of which QSA are 19, 23, 27, so 11 GDN layers; extra_passes = 1; extra_g = 11. alloc = 23 + 11 = 34. Matches the audit.
+  Stage [30,48): q_n_range = 48/4 - 30/4 = 12 - 7 = 5. base = (48 - 30) - 5 = 13. Core overlap is [30,32), layers 30 and 31, of which 31 is QSA, so 1 GDN layer; extra_g = 1. alloc = 13 + 1 = 14. Matches the audit.
+  Cross-check: 23 + 13 = 36 = n_gdn_layers. The base rows of the two stages partition the model's GDN layers exactly once. Neither 34 nor 14 is a layer count and neither is a chunk count.
+Which entries are real state, and which are the extra term:
+  On a 34-value line, entries 0 to 22 are the stage's real GDN layer rows, that is real recurrent-plus-conv state, one row per GDN layer of the stage. Entries 23 to 33 are the eleven extra slots the loop adapter allocates for the further passes over its core range.
+  On a 14-value line, entry 0 to 12 are the stage's thirteen real GDN layer rows. Entry 13 is the one extra slot.
+  The extra slots are not dead space and are not padding. They are live scratch that a pass of number 1 or greater writes. On an emission taken after only the pass that owns the base rows, nothing has written them, and they read as zeros.
+Why 8383 is the zero reading, derived from code and arithmetic rather than from the data:
+  src/core/session.cpp:39-42 gives gdn_state_floats = ssm_state_size * ssm_v_heads * ssm_state_size + ssm_conv_channels * (ssm_d_conv - 1). With the geometry defaults in geometry.hpp:31-36, that is 128 times 48 times 128 plus 10240 times 3 = 817152 floats, so 3268608 bytes per row.
+  3268608 mod 16384 = 8192. The FNV-1a 64 fold the emitter uses, offset basis 1469598103934665603 and prime 1099511628211, taken over 3268608 zero bytes and masked to 16 bits, is exactly 8383, which is what I computed with exact integer arithmetic. The same fold over any byte length congruent to 8192 modulo 16384 also gives 8383.
+  So 8383 in a position means that row's bytes were all zero. It is an arithmetic identity for zero content, not a sentinel and not padding.
+  src/core/session.cpp:171 also shows session_zero memsets the whole gdn_alloc region to zero, so a zero row is an unwritten or freshly zeroed row, which is consistent with the extra slots before a later pass writes them.
+Weakness, stated: the geometry used above is the compiled-in default in geometry.hpp for this model family, not a value I read out of the checkpoint. If the checkpoint's ssm values differ, the byte length differs and the congruence argument would need recomputing. The empirical part is independent of that and agrees: the value 8383 appears only where a whole region is zero, and it appears nowhere else.
+
+4 LINE COUNTS AND ALIGNMENT
+Verified myself, not carried over. All six legs hold 40 GDN_HASH lines, and in every leg exactly 20 lines carry 34 values and 20 carry 14 values, strictly alternating 34,14,34,14 with no two same-width lines adjacent.
+  step2    leg_warmup 40 lines (20 x 34, 20 x 14), leg_warm_repeat_1 40 (20/20), leg_warm_repeat_2 40 (20/20)
+  boundary leg_warmup 40 lines (20 x 34, 20 x 14), leg_warm_repeat_1 40 (20/20), leg_warm_repeat_2 40 (20/20)
+Positional alignment is clean: for every pair of legs within an arm, all 40 aligned line positions have the same value count, zero width mismatches in all six leg pairs. So line n with line n is a like-for-like comparison. Each leg has 40 distinct lines; none repeats another line of the same leg.
+I make no claim about which chunk a line belongs to. Positional alignment here is position in the file, nothing more.
+
+5 THE REVIEWER'S PER-PASS READING, TESTED
+For each leg I looked for same-width line pairs where every base row is identical and the tail region differs.
+  It held, and only for the 34-value lines: exactly 10 such pairs per leg, at line-index pairs (1,3), (5,7), (9,11), (13,15), (17,19), (21,23), (25,27), (29,31), (33,35), (37,39). In each of those pairs all 23 base rows are identical and the 11 tail entries all differ.
+  It did not hold for the 14-value lines: zero such pairs in any leg. All 190 same-width 14-value pairs within a leg have differing base rows, none has an identical base, so the base-identical-tail-differs shape does not occur there at all. The nearest neighbour pairs, such as line 2 with line 4, differ at 13 of 13 base entries.
+So the ruling is confirmed for the 34-value lines and not confirmed for the 14-value lines. I report the discrepancy and do not explain it, because explaining it would need the chunk attribution I am forbidden to make.
+This is the strongest internal evidence that the tail region is live scratch rather than inert filler: in those ten pairs per leg the base is bit-identical under the fold across two emissions while the tail moves.
+
+6 TALLY WITH THE TAIL REGION EXCLUDED (my first-pass framing, reported because it was my instruction)
+Excluded positions: 23 to 33 on 34-value lines, 1 to 13 on 14-value lines. That is 11 and 13 positions. This exclusion is the one the reviewer told me to report explicitly; I had already applied it before his correction reached me.
+Per line there are 23 or 13 positions counted, so 40 lines give 720 compared entries per leg pair.
+  arm       pair                          compared  differ  fraction   agree  per-line differ min/max/mean (n=40)  34-wide min/max/mean  14-wide min/max/mean
+  step2     warmup    vs repeat_1            720      694    0.963889     26   1 / 23 / 17.35                      21 / 23 / 22.3        1 / 13 / 12.4
+  step2     warmup    vs repeat_2            720      698    0.969444     22   1 / 23 / 17.45                      22 / 23 / 22.5        1 / 13 / 12.4
+  step2     repeat_1  vs repeat_2            720      698    0.969444     22   1 / 23 / 17.45                      22 / 23 / 22.5        1 / 13 / 12.4
+  boundary  warmup    vs repeat_1            720      700    0.972222     20   1 / 23 / 17.5                       22 / 23 / 22.6        1 / 13 / 12.4
+  boundary  warmup    vs repeat_2            720      702    0.975        18   1 / 23 / 17.55                      22 / 23 / 22.7        1 / 13 / 12.4
+  boundary  repeat_1  vs repeat_2            720      702    0.975        18   1 / 23 / 17.55                      22 / 23 / 22.7        1 / 13 / 12.4
+The per-line minimum of 1 is a single line in each pair, and it is always the 14-value line whose base rows 1 to 12 read 8383 on both sides. That is a zero-on-zero agreement, which carries no information; see section 11. Excluding that line, every line in every pair has at least 21 of 23 or 13 of 13 base rows differing.
+
+7 TALLY WITH EVERY POSITION TREATED AS REAL (the reviewer's framing)
+Per line there are 34 or 14 positions counted, so 40 lines give 960 compared entries per leg pair.
+  arm       pair                          compared  differ  fraction   per-line differ min/max/mean (n=40)  agreements observed  agreements expected by chance
+  step2     warmup    vs repeat_1            960      922    0.960417   1 / 34 / 23.05                     38                   0.01465
+  step2     warmup    vs repeat_2            960      926    0.964583   1 / 34 / 23.15                     34                   0.01465
+  step2     repeat_1  vs repeat_2            960      926    0.964583   1 / 34 / 23.15                     34                   0.01465
+  boundary  warmup    vs repeat_1            960      928    0.966667   1 / 34 / 23.2                      32                   0.01465
+  boundary  warmup    vs repeat_2            960      930    0.96875    1 / 34 / 23.25                     30                   0.01465
+  boundary  repeat_1  vs repeat_2            960      930    0.96875    1 / 34 / 23.25                     30                   0.01465
+The tail region as its own control, on the same lines: 240 compared entries per pair, 228 differing, fraction 0.95, per-line minimum 0, maximum 11, mean 5.7. The tail therefore does not behave like inert filler. It differs at 19 of 20 lines of each width and agrees only on the single line per leg whose tail is all 8383. A reader who expected padding-like inertness is entitled to see that it is not there.
+
+8 THE PREDICTION, TESTED
+His first clause, nearly all real rows differ: held. 694 to 702 of 720 base rows differ, 96.4 to 97.5 per cent, and on 39 of the 40 lines of every pair at least 21 of 23 or all 13 of 13 base rows differ. The single exception line is the zero-on-zero line already named.
+His second clause, a minority of rows differ: did not occur in any arm or any leg pair.
+His third clause, any real row reading 8383 is a layout fact and not a divergence fact: held, and its arithmetic was confirmed from source in section 3. The 8383 readings occur only where a whole region is zero content. Two facts to report precisely here. The all-8383 tail appears on exactly 2 of the 40 lines per leg, in every one of the six legs: line 1, the 34-value line, where entries 23 to 33 are all 8383; and line 2, the 14-value line, where entries 1 to 13 are all 8383. The other 38 lines of every leg carry non-8383 values throughout the tail region. And on that same line 2, the base entries 1 to 12 also read 8383, which is a zero region inside the range the code calls the base, so it is likewise a layout fact and not a divergence fact.
+Verdict against my pre-stated criterion in section 2: the result is saturated, not sparse. Nearly every real row differs on nearly every line, in both arms, for all six leg pairs, under both tallies. By the criterion I wrote before the numbers, the measurement does not separate a systemic offset from a localised one, and I do not report it as a localisation.
+
+9 THE REPETITION QUESTION
+This is the one shape fact that is worth having, and the answer is unambiguous: the differing-position set repeats, it does not scatter.
+Within a 34-value line, the base differing set is a contiguous run from a low index through 22, and only two things vary between lines: whether entry 0 is in the set, and whether entry 1 is in it. Measured distinct sets over 20 lines per pair:
+  step2   warmup vs repeat_1: 3 distinct sets. entries 2 to 22 differ on 2 lines; entries 1 to 22 differ on 10 lines; entries 0 to 22 differ on 8 lines.
+  step2   warmup vs repeat_2: 2 distinct sets. 1 to 22 on 10 lines; 0 to 22 on 10 lines.
+  step2   repeat_1 vs repeat_2: 2 distinct sets, same as above.
+  boundary warmup vs repeat_1: 2 distinct sets. 1 to 22 on 8 lines; 0 to 22 on 12 lines.
+  boundary warmup vs repeat_2: 2 distinct sets. 1 to 22 on 6 lines; 0 to 22 on 14 lines.
+  boundary repeat_1 vs repeat_2: 2 distinct sets, same as above.
+Within a 14-value line the base differing set is either entry 0 alone, on 1 line, or entries 0 to 12, on the other 19 lines.
+So the differing positions are not a scattering of scattered indices. They are the same contiguous block every time, and the only variation is at its lower end, where entry 0 agrees on some lines.
+Which entry-0 agreements are real: entry 0 agrees on the 34-value lines only, never on the 14-value lines, in every pair. Counted per pair, entry 0 agrees on 12, 10, 10, 8, 6 and 6 of the 20 such lines for the six pairs respectively. Every other base entry agrees at most twice, and those two are the zero-on-zero entries on the single 8383 line.
+I do not claim which chunk any line belongs to, and I do not claim an order of processing. The repetition above is repetition of row indices across positions in a file, nothing more.
+
+10 THE FOLD WIDTH, AND WHAT AGREEMENT IS WORTH
+Each value is the low 16 bits of a 64-bit FNV-1a fold, so the map from row bytes to printed value is deterministic and many-to-one with about 2 to the 16 buckets.
+A difference is definitive evidence that the two states differ. This needs no collision argument, because the fold is a function: identical bytes cannot give different folds. If two printed values differ, the underlying rows differ, full stop. I agree with this without reservation, and the 922 to 930 differing entries per pair in section 7 are therefore that many definite instances of differing row state.
+An agreement is weaker in kind. For two unrelated rows, the chance that their folds collide is 1 in 65536, that is 1.526e-5. So a single agreement is evidence of identity at odds of about 65536 to 1 against coincidence, which is strong by ordinary standards and is not proof. Repeated independent agreements multiply: n agreeing comparisons of unrelated rows collide together with probability 65536 to the minus n.
+Verdict on the companion record's phrasing, which says a match is weak evidence rather than proof:
+  The "not proof" half is right and I would not change it. A 16-bit fold cannot certify identity, and section 12 lists what would.
+  The word "weak" is too harsh for a single comparison. 1 in 65536 is far stronger than a coin-flip-level hint, and the honest description is strong-but-fallible evidence, not weak evidence. Calling it weak also understates what this data actually shows, which is 6 to 12 independent agreements at row 0 across 20 lines, an event that is impossible to attribute to chance at 1 in 65536 per line.
+  So the prior phrasing is correct on the exclusion of proof and slightly too harsh on the strength. I would write: a 16-bit agreement is strong but fallible evidence of identity, and never proof.
+A zero-content agreement carries no information, and I state that explicitly because it covers a whole class of entries here. When both rows read 8383, both rows are all zero. Zeros agree with zeros for a reason that has nothing to do with whether the divergence exists, so such an agreement is forced and must be excluded from any count of evidence. That is why the per-line minimum of 1 in section 6 is worthless as a signal, and why I excluded zero-on-zero from the agreement counts in section 9.
+
+11 WHAT THESE NUMBERS DO NOT ESTABLISH
+Labelled, because each of these is a claim a reader might otherwise make.
+The emission frequency is unresolved and nothing here resolves it. The dispute record stands as written. I did not determine whether the emitter fires once after the chunk loop or once per chunk, and I found no identity field on any line.
+No chunk attribution. I do not claim which chunk a given line belongs to, I do not claim the difference begins at chunk one, and I do not claim anything about the order in which chunks were processed. I record the temptation and refuse it: the 34,14 alternation and the ten base-identical pairs per leg invite a reading in which each group of four consecutive lines is one chunk's four stage visits. That reading is exactly the disputed instrument. It would be a chunk claim resting on line position with no printed identifier, which is the error the dispute record exists to prevent. I refuse it.
+No cause, and no mechanism. Nothing here says where the difference comes from.
+No ranking of candidates. As the reviewer ruled, a first-differing-row result ranks no candidates, for the same reason a first-differing-chunk result ranks none.
+The one thing the row-0 agreement licenses, and nothing more: row 0's fold agreeing on 6 to 12 of the 20 relevant lines across six leg pairs weakly excludes a divergence in GDN layer 0's own recurrence. That is an exclusion of one sub-mechanism. It is not a ranking and it is not evidence that any other layer is the source.
+Saturation is not localisation, and sparsity would not have been either. Per section 1 and section 2, this shape cannot separate the two hypotheses in either direction.
+
+12 WHAT WOULD MAKE ANY OF THIS DECISIVE
+Recorded as the reviewer framed it, and none of it is reachable without an engine window, which I did not open and was not authorised to open.
+  Full 64-bit per-row values, or the raw row bytes, so that an agreement means agreement rather than a 16-bit coincidence.
+  A printed identity per line giving at least stage, row base and pass number, so alignment is by identifier and not by position in a file.
+  Hash points inside a chunk rather than only after 16384 tokens.
+  The emitters matched by sha to the binary that wrote the logs. The gap is live: the logs name engine sha256 starting 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d with an executable path naming commit 0e8782e2, and I verified the code facts at both that commit and c0a5b11fda, but that is a code cross-check and not a build provenance check.
+  A bit-exactness control with the mechanism disabled, which he calls the real gate and which is currently missing. Nothing in this file substitutes for it.
+
+13 COMMANDS RUN
+For reproduction by a later lane. Read-only, and no command contacted any port.
+  sha256sum per_layer_state_hash_first_difference_with_caveats.txt prefill_state_hash_emission_disagreement_record.txt
+  ls -la gdn_state_row_difference_shape_measurement.txt
+  cd /mnt/srcds/Strata-wt-stack-s123-r2 and git log -1 --format='%H%n%cd%n%s'; git rev-parse --abbrev-ref HEAD; git status --porcelain
+  read of src/core/session.cpp lines 36-51, 70-130 and 148-198
+  grep -n loop_extra_gdn_slots across src and include
+  read of src/kernels/cuda/loop_adapter.cu lines 1170-1240
+  read of include/strata/kernels/loop_adapter.hpp lines 180-220 and 215-290
+  read of src/core/verify.cpp lines 1620-1680
+  read of src/prefill/prefill.cpp lines 8236-8262, plus awk over lines 4312-4320 and grep -n STRATA_STATE_HASH_GDN on that file
+  grep -rn qsa_interval and n_gdn_layers over include/strata/core
+  read of include/strata/core/geometry.hpp lines 24-53
+  git cat-file -t 0e8782e2; git show 0e8782e2:src/core/session.cpp | sed -n '90,100p'; git show 0e8782e2:src/prefill/prefill.cpp | grep -n STRATA_STATE_HASH_GDN; git show 0e8782e2:src/kernels/cuda/loop_adapter.cu | sed -n '1205,1225p'
+  for each of the six engine logs: tr -d '\0' < file | grep -ac 'GDN_HASH'
+  for each of the six engine logs: tr -d '\0' < file | grep -a 'audit ok'
+  python3 gdn_state_row_difference_shape_count.py   (in window3, sections 1 to 10 of this file come from it)
+  the zero-fold arithmetic in section 3 was computed with exact 64-bit integer arithmetic in the Code Mode runtime using the emitter's own two constants; it wrote no file
+
+14 ISOLATION
+No port was contacted, including 8009 and every other port. Nothing was booted or started, no engine or helper was launched, nothing was built or compiled, no GPU work was run, nothing was staged and nothing was committed. I did not read, stat, list or write anything inside run/pp-opt-warm-temp0-20261214/window3/a1_issuer_inline_01, and I did not descend into that directory. Directories were listed non-recursively and named where named. No recursive search was rooted at Strata, run or window3. The only file I wrote is this one, plus the one counting script named in section 13, which lives in window3 under a descriptive name and carries no comments; two earlier probe scripts I had created there were removed so no redundant tooling is left behind.

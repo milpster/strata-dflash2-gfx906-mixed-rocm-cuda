@@ -1,0 +1,51 @@
+loop extra scratch containment against the borrowed expert loan, source answer.
+
+Tree: /mnt/srcds/Strata-wt-warm-repeat-determinism at commit 0e8782e2. Real paths, re-verified (the flat src/generate.cpp of the brief does not exist): src/program/generate.cpp (27015 lines), src/prefill/prefill.cpp (10032 lines), src/kernels/cuda/loop_adapter.cu, sizing helpers in include/strata/kernels/loop_adapter.hpp:352-378.
+
+1. Where the loop extra scratch is carved from (static reading)
+m.region is taken from the very bump allocator seeded with the loan pointer: prefill.cpp:2534 base = o.take<uint8_t>(region), with o.base = borrow at 2437 (init) and 2709 (relayout); o.take returns base + used and advances used by align256(bytes + 256) (prefill.cpp:655-665). So m.region = borrow + P, and m.region_bytes = region = max(gdn_set_bytes, qsa_set_bytes, moe_set_bytes, hc_set_bytes) at 2531-2533.
+The scratch is the tail of that region: prefill.cpp:2593-2603
+  xn_guard = hc_used, 0 unless STRATA_PF_HC_REGION (2583, pf_hc_region 2093-2096)
+  raw = (uintptr_t)m.region + xn_guard; aligned = (raw + 255) & ~255; pad = aligned - raw
+  m.loop_ext_scratch = aligned; m.loop_ext_scratch_bytes = m.region_bytes - (xn_guard + pad)
+Offset from borrow = P + xn_guard + pad. Size = region_bytes - (xn_guard + pad). Container = m.region, itself a sub-range of the borrowed expert-cache tail.
+P is at least the two GEMM buffers taken before carve: gs = GEMM_SCRATCH uint16 at 2442 (GEMM_SCRATCH = 32ll<<20 at 1783, so 33554432 elements = 67108864 B) and ws = GEMM_WS at 2443 (33554432 B), each plus 256 B of take padding, so P >= 100663808 B (96 MiB + 512 B), plus 67109120 B more when gemm_dequant_side() (2445). Between that and the region sit the T-dependent carve takes: emb and R (2489), R_anchor/R_mprev/R_m0/cd_omega (2495-2498), xn (2503), grs (2504), xn16/lo/lo16/gated (2506-2507) or their hcr copies (2580-2582), inj/mixed/mixed_bf/taps/mixed_h (2509-2513), mixed_bf_lo (2515), steps_dev (2516).
+
+2. Same allocation, not an arithmetic neighbour (static reading)
+borrow = xcache.device_slot(lend_first) (generate.cpp:12766) = base_ + off_[first] (expert_cache.cpp:936-939). part_bytes = bytes() - slot_offsets()[first] (generate.cpp:12492-12497). So the loan is the tail of the single expert-cache allocation and its length runs exactly to that allocation's end.
+m.region = borrow + P is carved out of that same pointer by pointer arithmetic; nothing new is allocated (prefill.cpp:2591-2592 says so explicitly: "this reuses m.region, nothing new is allocated"). m.loop_ext_scratch = borrow + P + xn_guard + pad. Same base pointer, same suballocation, same lifetime: base_ is set once in ExpertCache::open (expert_cache.cpp:789, or the VMM reserve at 783, or cudaMalloc at 791) and not moved afterwards. This is not an arithmetic neighbour of the expert slots; it is a byte range inside the range those slots occupy.
+The whole cache is zeroed once, at open: cudaMemset(base_, 0, want) at expert_cache.cpp:801.
+
+3. Overlap
+Clear span from part_bytes(p, first) = borrow_bytes = [borrow, borrow + borrow_bytes).
+loop_ext_scratch span = [borrow + P + xn_guard + pad, borrow + P + region_bytes).
+Every take carve makes must fit cap = borrow_bytes (2438, 662-667), so P + region_bytes <= borrow_bytes. The scratch range is therefore strictly inside the clear span.
+Answer: OVERLAP, total containment. In slots: the clear covers slot indices [first, slots()); the scratch begins at a byte offset of at least 96 MiB past device_slot(first), i.e. inside that same slot range.
+
+4. What the clear would destroy (static reading, one inference marked)
+The span holds, at that moment: (a) the expert weight slots, the intended target; (b) GEMM scratch gs/ws/(gs2), rebuilt by every GEMM that runs; (c) the carve buffers R, emb, grs, xn/xn16/lo/lo16/gated, inj, mixed, taps, mixed_h, steps_dev; (d) R_anchor, R_mprev, R_m0, cd_omega (2495-2498), the loop's cross-pass residual checkpoints; (e) m.region, hence the loop extra scratch; (f) the KV staging pools taken by take_stage at 2666 (1643-1667).
+None of these is read before it is written on this path. R_mprev is written at 4448 (and 7853), R_anchor at 5134, cd_omega at 4585-4589, xn16 by gr_norm at 5179-5180, all inside the read_part that follows the lend at 22668. The loop extra scratch is written before read in every tile: loop_adapter.cu:1377-1386 points ns/na/rms/tmp into the ext scratch, then the tile loop at 1390 launches grouped_rmsnorm_kernel into ns, na and rms (1396-1398) before anything reads them, and the GEMM writes tmp (1403-1412); the mixer does the same with its reserved-but-unused rms slot (1439-1456). Nothing is carried across tiles or passes.
+The KV staging pools are the only member whose fill is not in this function; they are filled per chunk by the copy stream before attention reads them (inference from the 4448 area and take_stage, not measured).
+So the loop-pass data the reviewer feared would be destroyed is not live at that site. The loss is not a correctness defect, and it is not even a discarded warm-up, because nothing in the cleared range was going to be read.
+
+5. Not applicable: the ranges do overlap, answered in 3 and 4.
+
+6. Aliasing (static reading)
+No second mapping. ExpertCache is either one cudaMalloc (791) or one VMM VA range whose segments are mapped once (open_segmented, base_ = va at 428; VmmRange reserve then map_range at 783-790). One mapping per byte, no duplicate view. There is no cudaMallocManaged anywhere in expert_cache.cpp, prefill.cpp or loop_adapter.cu. cudaHostRegister touches only host blob spans and is explicitly guarded against pool bytes (generate.cpp:541-547, ptr_guard_check_expected, "must never name pool bytes").
+The pointers are cached, not recomputed per pass. m.loop_ext_scratch is assigned only in carve (reset at 2524-2525, set at 2601-2602), that is at init and at relayout, and is passed by value to the kernels at 5138-5139 and 5143-5144. m.region and the stage_dev slots are cached the same way. No per-pass recompute exists, so no per-pass pointer could resolve to different bytes.
+Caveat worth recording: relayout's stream sync (2702-2705) runs only when the layout actually changes (guard at 21775) and not at all under --prefill-head-alias (21750). A zeroing write at 21792 is therefore not guaranteed to be preceded by a sync of m.cs (inference from the call structure, not measured).
+
+Earlier-lane facts, confirmed or corrected
+1 confirmed exactly as stated, prefill.cpp:2601-2602.
+2 confirmed: no environment variable zeroes the borrow; the only zeroing of the cache is the one cudaMemset at open, expert_cache.cpp:801.
+3 confirmed: 21792 is inside the lend lambda, after the layout bookkeeping, before read_part at 22668; part_bytes (12492-12497) is the whole tail to the end of the cache.
+4 unverified: the 4207 and 3601 slot counts and the 7.78 and 7.15 GiB are runtime values from part_slots (12737) against the live profile. I did not read any run log, and the A1 output directory is off limits.
+5 confirmed: grep for memset and cudaMemset in src/kernels/cuda/loop_adapter.cu returns 0 matches.
+6 paths corrected: not src/generate.cpp and src/prefill.cpp but src/program/generate.cpp and src/prefill/prefill.cpp; the adapter name is right, src/kernels/cuda/loop_adapter.cu. The cited prefill.cpp:4806-4809 and 4856 are the prompt issuer settings (issuer_on, copy_event_every, threaded_issue), unrelated to the borrow or the loop scratch, and should not be cited for this question.
+
+CONTAINED
+
+What this means for the clear site: the loop extra scratch does sit inside the range the design clears, but clearing it destroys nothing the loop passes need, because the scratch is pure per-tile scratch, written before read in every tile, with no cross-pass persistence, and every other buffer in the span is in the same write-before-read position on this path. So the site is safe as designed, the span does not have to be narrowed to exclude the scratch, and a different clear point is not needed for this reason. Two things the design still owes, neither of which changes the site: an explicit stream sync before the zeroing write, since the cited site does not guarantee one; and a statement in the arm that the clear also zeroes the GEMM scratch, the carve buffers and the KV staging pools, which is harmless here but is wider than "the borrowed expert slots" and must not be described as slot-only.
+
+What a measurement would have to show (optional here, since the verdict is not UNDETERMINED)
+It would have to show that no qualified stream still holds in-flight work at 21792 when the layout is unchanged or --prefill-head-alias is set, and that the KV staging pools carry no byte that a later chunk reads without refilling. Everything else in this answer is settled from source.

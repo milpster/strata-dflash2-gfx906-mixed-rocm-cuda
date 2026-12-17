@@ -1,0 +1,17 @@
+This is a verbatim copy of one correction block recovered from a commit, kept as a second durable copy because the first is at risk.
+The block exists only on a branch that is checked out in no worktree, so no working tree shows it.
+Commit it came from: 83af892229cfdf77a39956eee028d86799807d13
+Branch it lives on: fix/enforce_sampling_regime_and_record_full_body_hash
+Path it belongs to: run/pp-opt-warm-temp0-20261214/window3/step2_runner_handoff.txt
+Copied 2026-12-16 by the fixer lane, so the recovered text survives the loss of the single untracked preserve copy that a clean would delete.
+
+Correction 2026-12-16, fixer lane, measured with wc -l and sha256sum on the file on disk.
+The two lines above are the state at the writing date and no longer describe the file; the
+runner has grown and been edited since, so a reader who trusts them will believe they are
+looking at a different file than the one on disk. Current values, 2026-12-16:
+runner file: run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py (2568 lines)
+runner sha256 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a, 123508 bytes
+Line numbers quoted throughout the rest of this note were read against the 1736-line file and
+are stale in the same way; re-read them from the 2568-line file before relying on any of them.
+The 2568-line working copy also carries one uncommitted edit, one hunk around line 1194 that
+removes the gate mem_peak_max_swap_zero and moves its comment above the adjacent gate.

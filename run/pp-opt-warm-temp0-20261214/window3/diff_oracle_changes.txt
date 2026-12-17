@@ -1,0 +1,83 @@
+--- run_warm_temp0_ladder.before_oracle_changes.py	2026-12-14 17:51:57.996905797 +0100
++++ run_warm_temp0_ladder.py	2026-12-14 18:04:55.956110828 +0100
+@@ -32,7 +32,7 @@
+ FROZEN_TOKEN_SHA = "2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b"
+ FROZEN_TOKEN_COUNT = 699
+ LEG_NAMES = ("warmup", "warm_repeat_1", "warm_repeat_2")
+-DEFAULT_VARIANTS = "helper_mt_min_frozen,helper_mt_min_cpu0,helper_mt_min_only,helper_no_spec_mt_min"
++DEFAULT_VARIANTS = "helper_mt_min_frozen,helper_mt_min_cpu0,helper_no_spec_mt_min"
+ KNOWN_VARIANTS = ("helper_mt_min_frozen", "helper_mt_min_cpu0", "helper_mt_min_only",
+                   "helper_no_spec_mt_min",
+                   "keep_helper_freeze", "keep_helper_freeze_no_borrow", "helper_off",
+@@ -296,16 +296,20 @@
+         problems.append(f"STRATA_PREFILL_HELPER={envr.get('STRATA_PREFILL_HELPER')!r} expected 1")
+     if variant in CPU_SHARE_OFF_VARIANTS and envr.get("STRATA_PREFILL_CPU_SHARE") != "0":
+         problems.append(f"STRATA_PREFILL_CPU_SHARE={envr.get('STRATA_PREFILL_CPU_SHARE')!r} expected 0")
+-    if variant in FREEZE_VARIANTS:
+-        if "--adapt-min-gain" not in joined or "1000000000" not in joined:
++    if variant in FREEZE_VARIANTS or variant in MT_MIN_FROZEN_VARIANTS:
++        if "--adapt-min-gain 1000000000" not in joined:
+             problems.append("engine started line lacks --adapt-min-gain 1000000000")
+-        if "--adapt-swaps" not in joined:
++        if "--adapt-swaps 0" not in joined:
+             problems.append("engine started line lacks --adapt-swaps 0")
+     if variant in NO_BORROW_VARIANTS and "--no-prefill-borrow" not in joined:
+         problems.append("engine started line lacks --no-prefill-borrow")
+     if variant == "no_spec_frozen" or variant == "helper_no_spec_mt_min":
+         if "--dflash" in joined or "--spec " in f" {joined} ":
+             problems.append(f"{variant} still has --dflash or --spec in the started line")
++    if variant == "helper_no_spec_mt_min":
++        for f in ("--draft", "--mtp", "--suffix-draft", "--lookup"):
++            if f in joined:
++                problems.append(f"helper_no_spec_mt_min still has {f} in the started line")
+     if variant in MT_MIN_VARIANTS:
+         if envr.get("STRATA_IQ_MT_MIN") != "1":
+             problems.append(f"STRATA_IQ_MT_MIN={envr.get('STRATA_IQ_MT_MIN')!r} expected 1 "
+@@ -313,6 +317,10 @@
+                             "the process environment is the proof, recorded here)")
+     if variant in MT_MIN_CPU0_VARIANTS and envr.get("STRATA_PREFILL_CPU_SHARE") != "0":
+         problems.append(f"STRATA_PREFILL_CPU_SHARE={envr.get('STRATA_PREFILL_CPU_SHARE')!r} expected 0")
++    if variant in MT_MIN_VARIANTS:
++        wp = envr.get("STRATA_WINDOW_POPULATE")
++        if wp is not None and wp != "0":
++            problems.append(f"STRATA_WINDOW_POPULATE={wp!r} expected absent or 0")
+     if variant in MT_MIN_FROZEN_VARIANTS and "--pcie-frac" not in joined:
+         problems.append(f"engine started line lacks --pcie-frac 0 ({variant})")
+     return problems
+@@ -357,7 +365,8 @@
+                 ("STRATA_POOL_SCAN_RESIST", "STRATA_PREFILL_ATOMICS", "STRATA_VERIFY_PROFILE",
+                  "HSA_OVERRIDE_GFX_VERSION", "LD_LIBRARY_PATH", "STRATA_LOG_TOKENS",
+                  "STRATA_DISK_BEST_TRACE", "STRATA_LOOP_PLAN_AUDIT",
+-                 "STRATA_PREFILL_HELPER", "STRATA_PREFILL_CPU_SHARE")},
++                 "STRATA_PREFILL_HELPER", "STRATA_PREFILL_CPU_SHARE",
++                 "STRATA_IQ_MT_MIN", "STRATA_WINDOW_POPULATE")},
+         "rocblas_mapped": str(ROCBLAS.parent) in maps,
+         "rocblas_sha256": sha256_file(ROCBLAS),
+         "server_cmdline": Path(f"/proc/{server_pid()}/cmdline").read_text().replace("\x00", " ") if server_pid() else None,
+@@ -550,8 +559,25 @@
+             "payload_match": r["payload_sha256"] == FROZEN_PAYLOAD_SHA,
+             "count": n, "sha256": r["token_ids_sha256"],
+         }
++    def one_engine() -> dict:
++        vals = []
++        for name in LEG_NAMES:
++            r = by.get(name)
++            if not r or not isinstance(r.get("proc_before"), dict):
++                vals.append(None)
++                continue
++            vals.append({"pid": r["proc_before"].get("pid"),
++                         "stat_start_ticks": r["proc_before"].get("stat_start_ticks")})
++        same = all(v is not None for v in vals) and \
++            len({(v["pid"], v["stat_start_ticks"]) for v in vals}) == 1
++        return {"pass": bool(same), "legs": dict(zip(LEG_NAMES, vals))}
++
++    warm_gate = cmp("warm_repeat_1", "warm_repeat_2")
++    one = one_engine()
++    warm_gate["pass"] = bool(warm_gate["pass"] and one["pass"])
+     return {
+-        "warm_gate_repeat1_vs_repeat2": cmp("warm_repeat_1", "warm_repeat_2"),
++        "warm_gate_repeat1_vs_repeat2": warm_gate,
++        "one_engine_process_all_legs": one,
+         "warmup_vs_repeat1": cmp("warmup", "warm_repeat_1"),
+         "vs_frozen_699": vs_frozen,
+         "frozen_reference": {"token_ids_sha256": FROZEN_TOKEN_SHA, "token_ids_count": FROZEN_TOKEN_COUNT},

@@ -1,0 +1,2 @@
+LEG GATE: CANNOT WRITE MARKER - marker NOT written for /mnt/srcds/Strata/run/a1-audit-20261208/parent-verify-gate4/ro/rec.json: [Errno 13] Permission denied: 'run/a1-audit-20261208/parent-verify-gate4/ro/rec.json.INVALID' (no traceback; the leg is still refused by the gate's non-zero exit code)
+LEG GATE rec.json: record exists but cannot be parsed (JSONDecodeError: Extra data: line 2 column 1 (char 66)) -> Leg INVALID (rec.json.INVALID); not banked.

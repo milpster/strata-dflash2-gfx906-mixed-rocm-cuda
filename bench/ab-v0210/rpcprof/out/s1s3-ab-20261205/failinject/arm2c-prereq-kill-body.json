@@ -1,0 +1,1 @@
+{"error": {"type": "invalid_request_error", "message": "prefill: the helper did not take a claimed layer's prompt (send failed: helper channel closed)"}}

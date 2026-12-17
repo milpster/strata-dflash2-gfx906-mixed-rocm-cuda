@@ -1,0 +1,113 @@
+{
+ "drafting": "on",
+ "lost_reruns": 1,
+ "variants_order": [
+  "helper_mt_min_cpu0",
+  "helper_no_spec_mt_min"
+ ],
+ "variants": [
+  {
+   "variant": "helper_mt_min_cpu0",
+   "attempts": [
+    {
+     "attempt": 0,
+     "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/live_3/helper_mt_min_cpu0",
+     "verdict": {
+      "warm_gate_repeat1_vs_repeat2": {
+       "pass": false,
+       "counts": [
+        1036,
+        1538
+       ],
+       "byte_identical": false,
+       "reused_zero": true,
+       "single_generation_each": true,
+       "no_retry_markers": true,
+       "same_process": [
+        true,
+        true
+       ],
+       "first_difference": {
+        "first_diff_index": 1,
+        "a_token": 1414,
+        "b_token": 3766
+       }
+      },
+      "one_engine_process_all_legs": {
+       "pass": true,
+       "legs": {
+        "warmup": {
+         "pid": 97375,
+         "stat_start_ticks": 25212
+        },
+        "warm_repeat_1": {
+         "pid": 97375,
+         "stat_start_ticks": 25212
+        },
+        "warm_repeat_2": {
+         "pid": 97375,
+         "stat_start_ticks": 25212
+        }
+       }
+      },
+      "warmup_vs_repeat1": {
+       "pass": false,
+       "counts": [
+        930,
+        1036
+       ],
+       "byte_identical": false,
+       "reused_zero": true,
+       "single_generation_each": true,
+       "no_retry_markers": true,
+       "same_process": [
+        true,
+        true
+       ],
+       "first_difference": {
+        "first_diff_index": 1,
+        "a_token": 3766,
+        "b_token": 1414
+       }
+      },
+      "vs_frozen_699": {
+       "warmup": {
+        "count_match": false,
+        "sha_match": false,
+        "payload_match": true,
+        "count": 930,
+        "sha256": "6d969728e3b8d237604bcfeb9573ed3c6638cf9dc22f6b17bf15b24c0bc6417e"
+       },
+       "warm_repeat_1": {
+        "count_match": false,
+        "sha_match": false,
+        "payload_match": true,
+        "count": 1036,
+        "sha256": "93aa90c1e6905fc39833ef47835193c1ea67833936f6b88eeb781d36ae1a42d0"
+       },
+       "warm_repeat_2": {
+        "count_match": false,
+        "sha_match": false,
+        "payload_match": true,
+        "count": 1538,
+        "sha256": "af394128b2da56e2efab33224aeca5edfa6e724e8034231ec47b879678dfb43b"
+       }
+      },
+      "frozen_reference": {
+       "token_ids_sha256": "2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b",
+       "token_ids_count": 699
+      }
+     },
+     "status": "mismatch"
+    }
+   ],
+   "status": "completed_mismatch",
+   "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/live_3/helper_mt_min_cpu0"
+  },
+  {
+   "variant": "helper_no_spec_mt_min",
+   "status": "stopped"
+  }
+ ],
+ "status": "stopped"
+}

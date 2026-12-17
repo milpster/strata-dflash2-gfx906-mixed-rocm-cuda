@@ -1,0 +1,337 @@
+INDEX OF OPERATOR RULING RECORDS, window3 of pp-opt-warm-temp0-20261214
+built 2026-12-16 by a bounded index lane. Read only. No engine, port, build or boot contact.
+Purpose: one place where every record of a ruling, decision, waiver, deviation or policy in this
+directory can be found, with what each settles and what it does not.
+Basis: one non-recursive listing of this directory, then reads of named files.
+The index is not authority. The files it names are. Where this index and a file disagree, the file wins.
+Records indexed: 8 files, 36 index lines.
+Lines per file: 3, 5, 3, 1, 4, 4, 14, 2 in file order below. Several lines cover more than one numbered
+ruling; file 7's 23 numbered items are grouped onto 14 lines and the groupings are named on each line.
+Three of the eight files are the operator's rulings in words or a selection of them; five are campaign
+lanes' records of a rule, a waiver's implementation, a disposition or a correction. Each line says which.
+Paths below are relative to /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/
+
+FILE 1 operator_rulings_20261216_next_window_and_helper_policy.txt
+sha256 6a3a91aee35cc3cf88e396d54b9a545d246d587e159300142483f0272938f472
+bytes 9906, lines 141. Contains the operator's words for one of three rulings only.
+ - RULING ONE, next downtime window: trace the cold first request. No operator quote held here.
+   Settles that the next window's experiment is the first-cold-request trace on the already pinned
+   diagnostic engine, and that it is not a warmup-versus-repeat comparison.
+ - RULING TWO, the parked diagnostic build stays parked. No operator quote held here.
+   Settles that the build is not revived, widened or re-authorised.
+ - RULING THREE, helper policy: "No helper off runs." Settles that no helper-off arm may be run in
+   this campaign or any successor without a fresh explicit ruling, that a helper-off leg is not a
+   control, and that the comparison baseline is the same configuration with the helper running.
+Does not settle: it authorises no build, boot, window or arm. Two of its three rulings carry no
+operator wording, so their authority rests on a dispatch report, not on his sentence. The three
+reasons for the parking and the "control" reasoning are the record-keeper's, not his. It does not
+name which documents were corrected beside it, so the correction's completeness cannot be checked
+from this file. Its helper rule speaks to helper-off arms only; it says nothing about other helper
+changes.
+
+FILE 2 operator_decisions_20261216.txt
+sha256 5fe4ec25e611eb477dd1e4cb64e9c166ccdac8c783e08a32e46c7421822eba28
+bytes 12369, lines 145.
+ - DECISION ONE, swap gate removed: "no swap gate... why would we have a swap gate??" Settles that
+   the gate mem_peak_max_swap_zero comes out of run_warm_temp0_ladder.boundary_candidate.py and its
+   offline test expectation comes out of test_window_runner_transient_retry.py; keeps per-leg memory
+   recording; supersedes item 4 of the waivers file.
+ - DECISION TWO, next measurement arm is issuer ON on the already staged diagnostic engine
+   (engine 638131f9, helper bd0e9971). No operator quote recorded. The adjudicator's dissent is kept
+   on file and not withdrawn.
+ - DECISION THREE, the revert to 6e2b48f4 is cancelled: "ok then keep the fastest of course!"
+   Settles that production stays as it serves, engine 54af717a with config prod-config-20261210.
+ - CONSEQUENCE A, the 6e2b48f4 arm is a rejected candidate and must not be booted; its launcher and
+   config are kept, and were already staged on branch fix/production-tuple-record-fastest-on-record-arm.
+ - CONSEQUENCE B, the fastest tuple is the one with no recorded promotion; CHAMPION.json and
+   CHAMPION.md still name anchorfix-k1 and never mention elide-devbuf. Recording it is a separate
+   decision and is not authorised here.
+Does not settle: it does not declare the numeric goal met, and says a formal same-protocol measurement
+is still owed. It states its own 614.9 against 576.5 comparison is indicative, not settled, and must not
+be quoted later as a settled measurement. Decision two has no operator wording. It edits nothing in
+CHAMPION or in the runner, and it records that the runner's change was still uncommitted and that the
+runner and its test then disagreed.
+
+FILE 3 operator_waivers_and_test_regime_deviations.txt
+sha256 007e83933cfc5e9c9fd1fc9ce30cc8436c08dcccd109f30522dc59c65d598629
+bytes 15276, lines 205. Entries are append-only; later entries correct earlier ones in place.
+ - ENTRY 1, swap residue waived as a pre-flight stopper: "ignore swap residue!!!" Settles that
+   pre-existing host swap no longer blocks a window start. Conditional: swap a leg itself creates is
+   not waived, and neither is the runner's internal gate.
+ - ENTRY 2, the gate mem_peak_max_swap_zero confirmed present, unwaived, unreachable unless
+   --untimed-boundary-capture is on, and measuring the whole machine; plus the restore rule. This is
+   a lane's confirmed source reading, explicitly not the operator's words.
+ - ENTRY 3, the per-leg swap gate is removed by operator ruling: "no swap gate... why would we have a
+   swap gate??" Settles the removal and says nothing else was removed; declares entries 1 and 2 stale
+   on one point, which a reader must apply at item 5.1.
+Git tracking of this file, read-only check: git ls-files --error-unmatch on this exact path reports
+"did not match any file(s) known to git", exit 1. git check-ignore -v returns nothing, exit 1, so it
+is untracked and not ignored. The authorisation for the removal therefore exists only as a working-tree
+file in this directory and no merge of the removal branch carries it along.
+Does not settle: it authorises no window and no boot; it does not declare the A1 window admissible; it
+changes no other gate and does not weaken per-leg memory recording. Entry 2's authority is a source read,
+not the operator. Entry 1's measured swap figures were true at the minute they were taken and the file
+itself says the residue moves.
+
+FILE 4 operator_decision_build_both_third_arm_variants.txt
+sha256 616b7f819a053dbfc2a465d63cc13e2e6fa97f38cd6ccd87de874c28cbe06549
+bytes 2344, lines 37.
+ - Unnamed decision, build both address-arm variants: "yeah you can do both". Settles that both
+   variants are built rather than one, pinned-address variant first and freshly-re-established second.
+   Marked in the file as the caller's interpretation of a three-way question, not the operator's phrasing.
+Does not settle: it does not settle what the address is, which the file records as under recovery from
+the documents, and it says the build must not be dispatched until that recovery returns. It does not
+authorise any boot, engine start, helper start or production action. The order of the two variants and
+the reasons for it are the writer's. It names no owner for the recovery and no test for deciding it is
+complete.
+
+FILE 5 window_outcome_decision_rule_precommitted.txt
+sha256 e36aeb127d099d951ec984b9589bd859bee869ba9bbdea82bc1091737dc56c98
+bytes 3691, lines 56. Source given as the campaign's adjudication, not the operator's words.
+ - Three-branch outcome rule, precommitted: diverges, identical repeats, or fails the temperature-zero
+   reproducibility check itself. Settles what each outcome means and that branch three is a different
+   event, never evidence about divergence.
+ - Conflation ban: "would not diverge" and "would not reproduce" describe different observations and
+   may never be used for each other.
+ - Null guard: a null on an engine that has never diverged is not evidence of a fix.
+ - Fixed regime, not adjustable by any agent: prompt 154,734 tokens, temperature zero, helper on,
+   drafting on, two loop iterations, equivalent decode work. Settles that the refill-mode change is
+   legal because it alters one variable, and states the helper-off question is "NOT legal under this
+   regime, remains unresolved".
+Does not settle: it names no mechanism for classifying a leg into branch two or branch three, and no
+mechanism for who may declare the regime departed from beyond naming the branch. Its "helper-off
+question remains unresolved" wording sits beside FILE 1's outright removal of that arm.
+
+FILE 6 retired_older_campaign_rules.txt
+sha256 083ed398075c1aa2c47deb646ac1b320d1ea343cdeec976e8bdf989f51edd8bc
+bytes 12643, lines 188. A campaign-lane retirement record, not the operator's words.
+ - RULE ONE, the SMU on 0000:09:00.0 is dead: fully retired as written, on read-only sysfs evidence
+   that the block enumerates and publishes an active DPM level.
+ - RULE TWO, a cold power cycle is required before any measurement can be trusted: partly retired.
+   The dependency is retired; the power cycle is kept as the known remedy after a failed gate series.
+ - RULE THREE, no leg may be taken until a power cycle has happened: fully retired as a gate, replaced
+   by the health precondition, not by permission to leg without one.
+ - Other stale operational rules, three of them: item 20's card mapping confirmed rather than reversed;
+   the A1 boot BDF condition retired as a condition with the question kept; item 15's healthy-hardware
+   gate explicitly NOT retired and left in force.
+Does not settle: it records no operator decision and retires nothing on his authority. It leaves the
+narrower question of writable SMU control surfaces untested and unretired. Its enforcement paragraph
+is advice, not a mechanism: it tells a lane who finds a retired rule enforced to ask the operator, and
+says the search found none enforced as of its writing.
+
+FILE 7 older_campaign_open_items_disposition.txt
+sha256 ce7b7a4e610386d1f124a24941271034c3c11dbb39f0ca33aeaac85ffe883ce7
+bytes 17960, lines 176. Written from a triage session's final message, revised in place once.
+ - items 1 and 2: finding to keep, and carry forward, respectively.
+ - item 3: operator authorised option 3, closed as obsolete; the operator authorisation is recorded
+   only as a phrase inside this line, with no quote of his words.
+ - item 4: carried forward as an open question, Stage 0 determinism unproved.
+ - items 5, 6, 7, 8: carried forward, parked behind the divergence cause.
+ - items 9 and 10: folded and moved into the resume list as a method line and a running order
+   (Stage 1, then Stage 3, then Stage 2).
+ - items 11, 12: carried forward (quiet host for a timed leg), and kept open (journal append).
+ - items 13, 14, 15: closed as obsolete; item 15's retained form is that a leg needs a healthy gate
+   receipt, which is the health precondition.
+ - item 16: kept as a one-line open question, whether an exact-parity gate is sound as designed.
+ - items 17, 18: closed as obsolete, with the gate evidence named and the cold power cycle retained as
+   the known remedy.
+ - item 19: closed as obsolete, subsumed by the warm three-leg repeat; its line still names a helper-off
+   triple escalation.
+ - item 20: hardware fact to record then close, with the mapping's re-confirmation left pending.
+ - item 21: closed as obsolete, with a citation correction that names brainfile line 627 as governing.
+ - item 22: close HELD, not applied, because the never-FAIL rule and the helper-off-then-other-card
+   ladder are absent from a1 while present in two other briefs.
+ - item 23: closed as obsolete, superseded by the health precondition.
+Does not settle: most lines are dispositions by a triage session, not rulings by the operator, and the
+file never separates the two. Items 19 and 22 keep helper-off escalation steps that FILE 1 removes.
+Item 22's close is held on a condition about three window briefs, which this file does not own.
+
+FILE 8 corrections_20261216_divergence_wording_and_prompt_cache_precondition.txt
+sha256 367b6c7ceea08885155652653a612a9abbab033a7e3f6c33dacafda2878fda1f
+bytes 5000, lines 70. A campaign-lane correction and decision record, not the operator's words.
+ - Correction one: the evidence is not bimodal and not two trajectories; there are four streams and
+   two shared two-token prefixes followed by re-divergence. Corrects arm_brief_cold_first_request_trace
+   lines 67 to 73 and divergence_reproduction_map.txt section THREE, which are frozen and not edited.
+ - Decision two: precondition P3, the prompt-cache question, "CLOSED BY DECISION, not open". Settles
+   that P3 must not be reopened as a measurement blocker and that --prompt-cache must not be changed
+   for this experiment.
+Does not settle: it authorises or retires no arm, and it states the arm's engine and runner are
+unsettled and held for arbitration. The P3 close is a lane's decision on source reading, and it says a
+lane wanting per-decode-step localisation still needs a separate operator decision.
+
+CONFLICTS AND GAPS NOTICED WHILE READING. NOT RESOLVED HERE.
+
+1 Three files each name the next piece of work, and no file states an order between them. FILE 2
+  decision two makes issuer ON on 638131f9 the next measurement arm; FILE 1 ruling one makes the cold
+  first request trace the next window's experiment; FILE 4 makes both address-arm variants to be built.
+  Reading any one alone would produce a different next step.
+2 FILE 5 says the helper-off question "remains unresolved" and not legal under the regime, while FILE 1
+  ruling three removes the arm outright and forbids describing it as a control. FILE 7 items 19 and 22
+  still carry helper-off escalation steps as requirements on window briefs.
+3 FILE 5 describes the window as a warm multi-leg repeat "on the production engine, which is the engine
+  that actually diverged", while FILE 1 ruling one puts the next experiment on the pinned diagnostic
+  engine. Neither says it supersedes the other.
+4 FILE 5's three-branch rule and FILE 2 decision two both concern a result that could be null, and FILE 5's
+  null guard and FILE 2's recorded dissent say the same thing about a clean result on a non-diverging
+  engine; but FILE 5 is precommitted in advance of a window and FILE 2's dissent is attached to a
+  different engine, and neither binds the other. A clean issuer-ON result now satisfies neither document
+  unambiguously.
+5 Same operator sentence, two different provenance descriptions. FILE 2 records "no swap gate... why would
+  we have a swap gate??" as "Operator's words, verbatim". FILE 3 entry 3 records the same sentence with
+  form of statement "verbal, relayed through the dispatching session, not a written directive".
+6 Within FILE 3 alone, entries 1 and 2 describe mem_peak_max_swap_zero as live and unwaived while entry 3
+  removes it. The file flags this at item 5.1 and tells the reader to apply entry 3; a lane quoting entry
+  1 or entry 2 alone would state a gate exists that does not.
+7 Two rulings authorise an action and name no mechanism. FILE 2 decision one removes a gate and its test
+  expectation with no owner and no commit, and records that the runner and test then disagreed. FILE 4
+  authorises a two-variant build but gates the dispatch on a recovery it does not define as complete.
+8 One decision's authority is explicitly not the operator's reading of it: FILE 4, whose order, reasons
+  and interpretation are marked as the writer's.
+9 The 2026-12-08 swap ruling that both FILE 2 and FILE 3 lean on is not reproduced verbatim in either.
+  FILE 2 cites run/a1-audit-20261208/RULING-contamination-criterion-20261208.md section 1; FILE 3 entry 3
+  item 1.4 cites brainfile.txt line 2585. Two different citations for one ruling, and its own source file
+  sits outside this directory and was not read by this index.
+10 A condition on merging the swap-gate removal exists outside the ruling records. Document
+   merge_hazard_runner_hardening_and_swap_gate_removal.txt, section 8 item 8.5, requires the removal and
+   its ruling to land in one merge, and records that the waivers file is not tracked by git. It is not the
+   record of a ruling and is therefore not indexed above, but a lane reading only the ruling records would
+   not see that condition.
+11 FILE 2 decision three rests on 614.9 against 576.5 tok/s that the file itself calls indicative and not a
+   gated same-protocol measurement. A lane quoting the ruling as a settled speed claim would overstate it.
+12 No indexed file records the operator's own words for the cold-first-request choice, the leave-parked
+   choice, or the issuer-ON choice. Three of the campaign's operative decisions therefore exist with no
+   verbatim trace anywhere in these files.
+
+APPENDIX: EXACT COORDINATES FOR THE TWELVE GAPS ABOVE
+appended 2026-12-16 by the same index lane, in a narrowing pass. Nothing above is altered.
+Purpose: turn each ordinal in the gap list into a path, a line number and a verbatim quote per side, so a
+lane can act without redoing this work. This appendix locates; it still resolves nothing.
+Line numbers are as the files stand on 2026-12-16, at the sha256 recorded in each file's section above.
+Quoted text is the file's own, including its spelling, its ellipses and its capitals.
+Shorthand used below, all under /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/
+  F1 operator_rulings_20261216_next_window_and_helper_policy.txt
+  F2 operator_decisions_20261216.txt
+  F3 operator_waivers_and_test_regime_deviations.txt
+  F4 operator_decision_build_both_third_arm_variants.txt
+  F5 window_outcome_decision_rule_precommitted.txt
+  F7 older_campaign_open_items_disposition.txt
+  HZ merge_hazard_runner_hardening_and_swap_gate_removal.txt, not an indexed ruling record
+
+GAP 2 IN FULL. THE HELPER-OFF REQUIREMENT. THE ITEMS THAT STILL REQUIRE IT ARE THE DEFECT.
+
+The ruling side, which is unambiguous and is the operator's own words:
+  F1, heading RULING THREE at line 75, "The helper policy. This is a correction, not a choice."
+  F1 line 80, "No helper off runs. who came up with that? i repeatedly said that we A. have already tested
+  helper off and B. the engine is not supposed to work without helper"
+  F1 lines 91 and 96 carry the consequence: line 91 "The engine is not designed to work without the
+  helper." and line 96 "The word control, in this campaign, must therefore never be used for a helper-off
+  leg."
+
+The requiring side, in F7, two numbered items that still state a helper-off step as a requirement:
+  F7 item 19, line 42. Own name 104_replace_the_three_way_falsifier_with_repeated_runs. Requiring
+  sentence, verbatim: "divergence escalates to a helper-off triple, then to the other Radeon as control"
+  F7 item 22, line 45. Own name 107_pre_register_the_re_run_decision_procedure. Requiring sentence,
+  verbatim: "any divergence is INCONCLUSIVE, never FAIL, then helper-off triple, then other-card control"
+  F7 item 22 also makes the three briefs carry it, line 45 verbatim: "It closes only once the three window
+  briefs each carry the INCONCLUSIVE-never-FAIL rule and the helper-off-then-other-card escalation"
+  Corroborating, F7 line 73 verbatim: "items 19 and 22 name a helper-off branch that the older list itself
+  shows is undecided"
+
+The third side, which says the question is open rather than removed:
+  F5 line 50, "The helper-off question is NOT legal under this regime, remains unresolved, and is not this
+  file's business." Partial by its own words: the same sentence hands the subject away, so F5 neither
+  requires nor forbids the arm.
+So the defect is located at F7 item 19 line 42 and F7 item 22 line 45, plus the condition at line 45 that
+makes two window briefs carry the escalation. F5 line 50 is stale wording beside a settled ruling.
+
+GAP 3 IN FULL. THE TWO ENGINES.
+
+Production-engine side, F5, whose three branches bind the interpretation of one specific window:
+  F5 line 11, "A warm multi-leg temperature-zero repeat on the production engine, which is the engine that
+  actually diverged."
+  F5 lines 17, 21 and 25 repeat it as "the production engine" in branch one, branch two and branch three.
+  The question F5 answers: what a result from that warm multi-leg repeat on production means, which of the
+  three branches it falls in, and that branch three is never evidence about divergence.
+Diagnostic-engine side, F1 RULING ONE, heading at line 17, "The next downtime window: trace the cold first
+request."
+  F1 lines 24 to 25, "The experiment chosen for the next downtime window is the first-cold-request trace,
+  run on the diagnostic engine that is already pinned for this work."
+  The question F1 answers: which experiment the next downtime window runs, and that it is not a
+  warmup-versus-repeat comparison.
+Both are stated as in force, neither names the other, and the two name different engines for what both
+call the next window.
+
+GAP 1. THREE FILES EACH NAME THE NEXT PIECE OF WORK, NO FILE ORDERS THEM.
+  F2, heading DECISION TWO line 40, "THE NEXT MEASUREMENT ARM IS ISSUER ON, ON THE SAME ENGINE." and line
+  43 "The operator chose issuer ON on the already-staged diagnostic engine".
+  F1 line 24, "The experiment chosen for the next downtime window is the first-cold-request trace".
+  F4 line 11, "Both variants of the arm get built instead of one being chosen."
+  No file among the three states precedence, and F2's "on the same engine" is itself the site of gap 3.
+
+GAP 4. A NULL GUARD AND A RECORDED DISSENT SAY THE SAME THING ON DIFFERENT ENGINES.
+  F5 line 39, under heading GUARD at line 37, "A null result on an engine that has never diverged is not
+  evidence of a fix."
+  F2 lines 50 to 52, "The adjudicator's dissent stands on file and is not withdrawn: a control taken on a
+  build that already produced a clean triple risks null against null".
+  F5 binds the warm repeat on production; F2 states this beside issuer ON on 638131f9. Neither cites the
+  other, so a clean issuer-ON result is governed by neither document explicitly.
+
+GAP 5. ONE OPERATOR SENTENCE, TWO PROVENANCE DESCRIPTIONS.
+  F2 line 9, "Operator's words, verbatim: "no swap gate... why would we have a swap gate??""
+  F3 line 153, "FORM OF STATEMENT: verbal, relayed through the dispatching session, not a written
+  directive." The sentence itself is at F3 line 156 in the same words.
+  Both files carry the identical sentence; only their account of where it came from differs.
+
+GAP 6. INSIDE F3, ENTRIES 1 AND 2 DESCRIBE A GATE THAT ENTRY 3 REMOVES.
+  F3 line 24, "the runner's own internal swap gate is not waived; see item 4", and line 57, "4.1 The runner
+  has its own gate, named mem_peak_max_swap_zero, requiring a zero swap peak in the leg. This waiver does
+  not touch it."
+  F3 line 160, entry 3 item 1.1, "The runner gate named mem_peak_max_swap_zero is removed".
+  F3 line 194, entry 3 item 5.1, "It no longer exists." That item is the correction a reader must apply.
+
+GAP 7. RULINGS THAT AUTHORISE AN ACTION AND NAME NO MECHANISM.
+  F2 decision one, heading line 8, authorises the removal and its test expectation, then states the state
+  with no owner and no commit at line 21, "Until then the runner and its test disagree."
+  F4 line 76, "The build must not be dispatched until it returns." The recovery it waits on is described
+  as in flight, and heading STILL UNDECIDED at line 87 leaves the address undefined and names no owner.
+
+GAP 8. A DECISION WHOSE READING IS THE WRITER'S, NOT THE OPERATOR'S.
+  F4 line 14, "THE INTERPRETATION IS MINE, NOT HIS." The same section records his actual words at lines 6
+  and 7, "address for what?" and "yeah you can do both", and the order of the two variants is the
+  writer's too.
+
+GAP 9. ONE 2026-12-08 RULING, TWO DIFFERENT CITATIONS, NEITHER REPRODUCED HERE.
+  F2 line 27, "run/a1-audit-20261208/RULING-contamination-criterion-20261208.md".
+  F3 line 166, "recorded at brainfile.txt line 2585". The ruling's own source file sits outside this
+  directory and is quoted verbatim in neither record.
+
+GAP 10. A CONDITION ON THE SWAP-GATE MERGE THAT SITS OUTSIDE THE RULING RECORDS.
+  HZ line 169, "The waivers file is not tracked by git".
+  HZ line 186, "is not to be merged until the ruling is carried by that same merge". HZ is not a ruling
+  record and is not indexed above, so a lane reading only the ruling records never meets this condition.
+
+GAP 11. A RULING THAT RESTS ON FIGURES ITS OWN FILE CALLS UNSETTLED.
+  F2 line 68, "Engine 54af717a logged 614.9 tok/s prompt read", against line 74, "The 6e2b48f4 tuple
+  logged 576.5 tok/s read".
+  F2 line 88, "The comparison is therefore indicative rather than settled", and line 93, "The goal is NOT
+  yet declared met".
+
+GAP 12. THREE OPERATIVE CHOICES WITH NO VERBATIM WORDS ANYWHERE IN THESE FILES.
+  F1 line 20, ruling one, "HIS WORDS: not available in this lane." and F1 line 50, ruling two, "HIS
+  WORDS: not available in this lane, for the same reason as ruling one."
+  F2 line 41, decision two, "His words for this one were not passed to this writer".
+  The cold-first-request choice, the leave-parked choice and the issuer-ON choice are therefore in force
+  with no operator sentence on disk. F1's third ruling is the exception and is quoted at line 80.
+
+MY JUDGEMENT, LABELLED AS MINE: GAP 3.
+
+If only one gap is closed before the next window opens, close gap 3. Reason: it is the only one of the
+twelve that no file lets a lane get right. Gap 2 is a clear prohibition that a lane reading F1 can simply
+obey, and gap 6 corrects itself inside its own file at item 5.1. Gap 3 is different in kind: F5 line 11
+and F1 line 24 are both written as authoritative statements about the same next window, they name
+different engines, and neither says it supersedes the other. A lane that reads F5 boots or uses
+production and produces a result that cannot speak to the divergence origin; a lane that reads F1 does the
+trace. Both lanes would believe they were following a record, and F5 line 7 states the cost plainly, "The
+window is spent once." An unresolvable engine identity spends the window and leaves nothing behind to say
+why. This is an opinion about damage, not a resolution of the conflict.
+

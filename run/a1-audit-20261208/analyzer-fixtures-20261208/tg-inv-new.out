@@ -1,0 +1,6 @@
+SECTION 1: judge lines per request (a retry shows >1)
+
+SECTION 2: cross-arm reply-sha gate (shared bytes, temp 0)
+  TOTAL compared=0 mismatches=0
+
+SECTION 3: anomalous ranges in full

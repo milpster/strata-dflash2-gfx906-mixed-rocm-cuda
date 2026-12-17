@@ -1,0 +1,23 @@
+== ab9_collect old vs new, real ab9 warm records ==
+old rc=0
+new rc=0
+--- /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-old2.out	2026-12-08 22:52:36.624786676 +0100
++++ /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-new2.out	2026-12-08 22:52:36.792787979 +0100
+@@ -1 +1 @@
+-wrote /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-old.tsv and /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-old.md; rows=0 tg-legs=0
++wrote /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-new.tsv and /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-new.md; rows=0 tg-legs=0
+tsv: identical
+md: identical
+wrote /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-new.tsv and /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-new.md; rows=0 tg-legs=0
+...
+wrote /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-new.tsv and /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-new.md; rows=0 tg-legs=0
+
+== ab9_collect with B-warm.json.INVALID ==
+old says:
+wrote /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-inv-old.tsv and /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-inv-old.md; rows=0 tg-legs=0
+new says:
+wrote /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-inv-new.tsv and /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ab9-inv-new.md; rows=0 tg-legs=0
+old md mentions B:
+1
+new md mentions B:
+1

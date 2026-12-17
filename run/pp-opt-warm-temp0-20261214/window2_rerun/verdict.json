@@ -1,0 +1,65 @@
+{
+ "warm_gate_repeat1_vs_repeat2": {
+  "pass": false,
+  "counts": [
+   9,
+   0
+  ],
+  "byte_identical": false,
+  "reused_zero": true,
+  "single_generation_each": false,
+  "no_retry_markers": true,
+  "same_process": [
+   false,
+   false
+  ],
+  "first_difference": null
+ },
+ "warmup_vs_repeat1": {
+  "pass": false,
+  "counts": [
+   838,
+   9
+  ],
+  "byte_identical": false,
+  "reused_zero": true,
+  "single_generation_each": false,
+  "no_retry_markers": true,
+  "same_process": [
+   true,
+   false
+  ],
+  "first_difference": {
+   "first_diff_index": 3,
+   "a_token": 369,
+   "b_token": 16661
+  }
+ },
+ "vs_frozen_699": {
+  "warmup": {
+   "count_match": false,
+   "sha_match": false,
+   "payload_match": true,
+   "count": 838,
+   "sha256": "167f5d361c631eec4c076e83102c86552b74dd1f0f4ca964ee4c3f91aac7a777"
+  },
+  "warm_repeat_1": {
+   "count_match": false,
+   "sha_match": false,
+   "payload_match": true,
+   "count": 9,
+   "sha256": "b3e537d84df905ac504ea749f9ebe8d6e865cbc47a0d734c391292e8f7dd5173"
+  },
+  "warm_repeat_2": {
+   "count_match": false,
+   "sha_match": false,
+   "payload_match": true,
+   "count": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ },
+ "frozen_reference": {
+  "token_ids_sha256": "2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b",
+  "token_ids_count": 699
+ }
+}

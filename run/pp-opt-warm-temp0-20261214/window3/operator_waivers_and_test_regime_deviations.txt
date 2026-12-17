@@ -1,0 +1,205 @@
+OPERATOR WAIVERS AND TEST REGIME DEVIATIONS
+File: run/pp-opt-warm-temp0-20261214/window3/operator_waivers_and_test_regime_deviations.txt
+Campaign: warm temp0 measurement, window 3
+
+AUTHORITY: this file is the authoritative on-disk record of the waivers it contains; a window brief may cite it by path instead of reporting that no record exists.
+
+CONVENTION: entries are appended in order below. Each entry opens with BEGIN ENTRY n and closes with END ENTRY n. Adding an entry never rewrites an earlier one; entry 1 stands as written after entry 2 is added.
+
+BEGIN ENTRY 1
+
+SUBJECT: swap residue is waived as a pre-flight stopper
+DATE OF OPERATOR STATEMENT: 2026-12-16
+FORM OF STATEMENT: verbal, spoken during an active measurement campaign, not a written directive.
+
+VERBATIM OPERATOR STATEMENT, 2026-12-16:
+"ignore swap residue!!!"
+
+1 WHAT IS WAIVED
+
+1.1 Waived: swap RESIDUE, meaning swap already in use on the host before a measurement window begins, as a reason to refuse to start that window. The pre-flight check on pre-existing swap no longer blocks a window start.
+
+1.2 Not waived, stated explicitly because a waiver read too broadly would let a window start on a host actually under memory pressure:
+- swap that a measured leg itself creates is not waived; a leg that drives the host into swap still records a leg with a memory problem
+- the runner's own internal swap gate is not waived; see item 4
+
+2 WHY THIS RECORD EXISTS
+
+2.1 The waiver was verbal only. Nothing on disk recorded it, so every new window brief carried an unresolved gate, and a future session could not tell an approved deviation from a forgotten one.
+
+2.2 That ambiguity already cost this campaign real time on 2026-12-16. This entry closes it.
+
+3 MEASURED CONTEXT
+
+Measured by the author of this entry immediately before writing it.
+
+3.1 Commands used: cat /proc/swaps ; cat /proc/meminfo (selected fields) ; free -m
+
+3.2 Per swap device, used, from /proc/swaps:
+/mnt/swap2 used 2507.8 MiB of 32768 MiB, priority 2
+/mnt/swap4 used 2544.8 MiB of 32768 MiB, priority 2
+/home/swap used 0.0 MiB of 32768 MiB, priority 1
+
+3.3 Swap totals from /proc/meminfo: SwapTotal 100663284 kB, SwapFree 95489368 kB. Swap in use 5173916 kB, which is 5052.6 MiB, about 4.93 GiB. SwapCached 591152 kB.
+
+3.4 Memory from /proc/meminfo: MemTotal 65171852 kB, MemFree 7542224 kB (7.19 GiB), MemAvailable 12522244 kB (11.94 GiB), Buffers 266296 kB, Cached 7651724 kB.
+
+3.5 free -m at the same moment: Mem total 63644, used 51390, free 7391, available 12253. Swap total 98303, used 5052, free 93251.
+
+3.6 The systemd-machine process: pid 3181, /usr/lib/systemd/systemd-machined, VmSwap 1036 kB (about 1 MiB), VmRSS 8884 kB. It does hold swap, and it is the small daemon named as the specific residue when this waiver was discussed.
+
+3.7 Scale, stated plainly rather than rounded in the waiver's favour: systemd-machined accounts for about 1 MiB of the 5052.6 MiB in use. The bulk sits in other long-lived processes, largest strata-vision pid 605495 about 939 MiB and strata-host pid 605871 about 514 MiB, with further smaller holdings. The residue is broad and variable, not a single daemon.
+
+3.8 Against the earlier reading: a second lane reported 1975 MiB in use across the same two devices earlier on 2026-12-16. The figure above is considerably larger. The residue moves, so a brief should not quote a fixed number; measure at start if a number is needed.
+
+4 RESIDUAL RISK AND THE CORRECT HANDLING
+
+4.1 The runner has its own gate, named mem_peak_max_swap_zero, requiring a zero swap peak in the leg. This waiver does not touch it. A leg can still be voided mechanically by that gate even though the pre-flight check is waived.
+
+4.2 Correct handling when it fires: report the leg as a MECHANICAL VOID and name the gate mem_peak_max_swap_zero.
+
+4.3 Not permitted: calling the arm a failure; lowering the gate; disabling the gate.
+
+4.4 Provenance: the gate name is recorded here as given in the 2026-12-16 window brief and in the 2026-12-16 reviewer verdict held in brainfile.txt, which requires a nonzero swap peak to fail the leg. This entry's author did not confirm the gate's implementation in the runner source, because the runner for this window is under run/ and this entry's author was required not to enter it. Treat the gate name as authoritative for reporting; confirm the implementation before concluding why a void occurred.
+
+5 THIS WAIVER DOES NOT AUTHORISE
+
+- starting a window on a host short of free memory
+- ignoring a leg's own memory record: max RSS, minimum MemAvailable, maximum swap, per-card VRAM
+- changing any runner gate
+- changing the operator's documented test regime
+
+Each of those remains a separate operator decision.
+
+6 STATUS
+
+6.1 This file is the authoritative on-disk record of this waiver; a window brief may cite it by path instead of reporting the record absent.
+
+6.2 Entry 1 covers entry 1 only. A later waiver is appended as entry 2 in the same shape and does not alter entry 1.
+
+END ENTRY 1
+
+BEGIN ENTRY 2
+
+SUBJECT: the gate mem_peak_max_swap_zero exists, is unwaived, is unreachable in an ordinary run, and tests the whole machine; the restore rule confirmed from the runner
+DATE: 2026-12-16
+FORM: written entry, appended without altering entry 1, in the shape entry 1 item 6.2 provides for.
+
+SOURCE: direct read by this entry's author of run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py, sha256 ece7d7f5525098c81e180b6913a1fa75a92fdc029957f1bca14d8ea850a8c7e4, 2569 lines. Every line number below is that file's.
+
+1 THE GATE, CONFIRMED
+
+1.1 The gate exists. Exact source at line 1200:
+        g["mem_peak_max_swap_zero"] = peaks.get("max_swap_used_mib") == 0
+An equality test against zero on the recorded maximum swap peak. Entry 1 item 4.1's reading of what the gate demands is correct as written.
+
+1.2 It belongs to a family of mem_ prefixed gates inside boundary_leg_gates, defined at line 1132 and returning at line 1271; the next definition begins at line 1274. Measured span 1132 to 1271.
+
+1.3 The function is called from exactly two places, line 2039 and line 2074. Both calls sit inside a guarded branch: line 2033 guards the first with BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT and DRAFTING == "off", line 2060 guards the second with the same BOUNDARY_CAPTURE and variant tests plus DRAFTING == "on". The variant equality test is present in both guards, and so is a drafting test.
+
+1.4 BOUNDARY_CAPTURE is a module global initialised False at line 204 and assigned True only at line 2519, in the handling of the command line argument --untimed-boundary-capture. That argument is declared at line 2465. The flag is the only route by which the memory gates are ever evaluated.
+
+1.5 Consequence: without --untimed-boundary-capture the memory gates are never evaluated. Memory is still recorded per leg, keys max_rss_mib, min_avail_mib, max_swap_used_mib and max_vram_mib at line 785, written at line 834. Recorded and gated are different things.
+
+1.6 The code carries its own attribution caveat at line 1199, immediately above the gate:
+        # SwapTotal minus SwapFree is machine-wide, not attributed to the engine.
+Where the gate is reachable it tests the host, not the engine. An unrelated process swapping can trip it.
+
+1.7 The neighbouring memory gates test presence, not magnitude. Lines 1193 to 1196 require max_rss_mib > 0 and min_avail_mib > 0. Lines 1197 to 1198 require max_swap_used_mib to be an int and >= 0. Lines 1201 to 1202 read max_vram_mib at line 1201 and test at line 1202 that its card set equals the expected card set. Only line 1200 compares a memory quantity to a bound, and that bound is zero.
+
+1.8 No line compares swap to a threshold, and no other gate names swap in a rejection. Every other occurrence of swap is --adapt-swaps, an engine argument, at lines 964 and 1042 to 1043, or the machine-wide SwapUsed_mib record at line 612.
+
+1.9 Corrections to the wording supplied to this entry's author, recorded because this file is authoritative. The gate expression reads peaks.get(...), where peaks is a local name, not a literal mem_peaks subscript. The card-set equality is at line 1202, one line below 1201, and is named mem_peak_max_vram_mib_present. The numeric check said to be "greater than zero near 1193 to 1198" is two checks > 0 on rss and available memory plus a third on swap that is >= 0. The --untimed-boundary-capture argument is at line 2465 and its assignment at line 2519; the earlier note placed the argument near 2519, which is the assignment, not the argument.
+
+2 WHAT THIS MEANS FOR THE WAIVER
+
+2.1 Entry 1 waives swap residue only as a pre-flight stopper, item 1.1, and states at item 1.2 and item 4.1 that the runner's own internal gate is not waived. That exclusion holds. The runner-internal gate stands unwaived, and this entry does not waive it.
+
+2.2 Entry 1 item 4.4 recorded the gate's implementation as unconfirmed because its author could not enter the runner. It is now confirmed. The residual-risk note at entry 1 item 4.1 is a confirmed property of the runner, not a hypothetical one.
+
+2.3 The gate has two properties that matter together. It is unreachable unless --untimed-boundary-capture is on, and where it is reachable it measures the whole machine rather than the engine.
+
+2.4 A leg voided by mem_peak_max_swap_zero while the flag is on is a MECHANICAL VOID naming a machine-wide condition. It is not evidence about the engine and not a failure of the arm. This restates entry 1 items 4.2 and 4.3 against the confirmed implementation and does not change them.
+
+2.5 In an ordinary run this gate cannot void anything, because it is not evaluated. A swap-driven void in an ordinary run is not possible through this gate.
+
+3 THE RESTORE PATH, CONFIRMED
+
+3.1 The runner's restore path refuses to boot production until the window stack drains. restore() at line 1839, when drain is False, writes a record with status refused_undrained at line 1842 and raises RestoreRefused, the class at line 1827 whose message is "restore refused: window stack did not drain". The drain decision is taken at restore_after_drain, line 1800, from stop_exit_code and restore_drain_ok, lines 1786 to 1798 and 1818 to 1824.
+
+3.2 It boots production only through the sanctioned launcher, line 1847, as --recover, line 1850.
+
+3.3 It strips exactly five environment variables unconditionally with env -u, lines 1848 to 1849: STRATA_PROD_WORK, STRATA_LOG_TOKENS, STRATA_PROD_BIN, STRATA_PROD_CONFIG and STRATA_DISK_BEST_TRACE. When --engine-env was used it also drops every key given there, through without_engine_env at line 1854, defined at line 305.
+
+3.4 A restore performed by hand instead of by the runner therefore bypasses a refusal the runner deliberately owns. Hence the restore rule: let the runner restore, and verify afterwards rather than substituting for it. Nothing here contradicts entry 1, which is the operator's own waiver wording and stands as written.
+
+4 THIS ENTRY DOES NOT
+
+- alter entry 1, its numbering, or any claim in it
+- lower, disable or narrow mem_peak_max_swap_zero, or any other gate
+- authorise starting a window or a boot
+- change the operator's documented test regime
+
+5 STATUS
+
+5.1 Entry 2 records the confirmed implementation of mem_peak_max_swap_zero, corrects entry 1 item 4.4 on that point alone, and records the restore rule. Entry 1 remains the operator's waiver as spoken; entry 2 does not revise it.
+
+END ENTRY 2
+
+BEGIN ENTRY 3
+
+SUBJECT: the per-leg swap gate is removed by operator ruling
+DATE OF OPERATOR STATEMENT: 2026-12-16
+FORM OF STATEMENT: verbal, relayed through the dispatching session, not a written directive.
+
+VERBATIM OPERATOR STATEMENT, 2026-12-16:
+"no swap gate... why would we have a swap gate??"
+
+1 WHAT WAS REMOVED
+
+1.1 The runner gate named mem_peak_max_swap_zero is removed from run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py. The gate entry no longer exists, so no leg is judged by it. Nothing else was removed.
+
+1.2 The gate had been added by commit e50ae2e90a67e1b0fc15d49eb150425612dfdc4c at 07:03:25 on 2026-12-16, subject "[Other] window3: reject legs with a nonzero machine-wide swap peak", hours after the A1 window it later voided had already booted and run.
+
+1.3 The measurement that motivated the removal, from a1_issuer_inline_window_result.txt in this directory, is A1's three legs voided by this gate with recorded machine-wide swap peaks of 144 MiB on warmup, 7930 MiB on repeat 1 and 5068 MiB on repeat 2. That record states the sole failing gate on each leg was mem_peak_max_swap_zero and that no other boundary leg gate was false (lines 34, 40 and 41 of that file).
+
+1.4 This restores the standing ruling of 2026-12-08, recorded at brainfile.txt line 2585: there is no evidence-backed swap threshold to pick, therefore no swap gate at all.
+
+2 WHAT IS NOT REMOVED
+
+2.1 Per-leg memory measurement is untouched and remains mandatory. The four peak keys are still declared at line 785 and still written per leg at line 834.
+
+2.2 The numeric and presence gates stand: max_rss_mib > 0 and min_avail_mib > 0, max_swap_used_mib an integer at or above zero at lines 1198 and 1199, and the expected card set at line 1201. None of them is a magnitude test against swap.
+
+2.3 Every peak still reaches the leg records and the ladder status: the peak dictionary is stored at line 1202 and carried into the gate counts as before.
+
+2.4 The sampler, its one-second interval, its clear_refs reset and its binding to the engine are unchanged.
+
+3 STATE OF THE FILE
+
+3.1 As this entry is written the runner is 2568 lines and 123508 bytes, sha256 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a. It is an uncommitted working copy, not an approved blob; this entry records the change and does not approve it.
+
+3.2 boundary_leg_gates now defines 24 gate entries, one fewer than before, with the definition at line 1132 and the return at line 1270. The call sites are lines 2038 and 2073. Line numbers after 1200 shift down by one from the pre-removal file.
+
+3.3 Every other gate entry is byte-identical to the pre-removal file; only the entry named in 1.1 left.
+
+4 CONSEQUENCE FOR THE A1 WINDOW
+
+4.1 A1's three legs are no longer mechanically voided by this gate. Whether that window's result becomes admissible is now a question about the remaining gates and about the missing same-window control, not about swap.
+
+4.2 This entry does not assert that A1 is admissible. The historical record at a1_issuer_inline_window_result.txt stands unaltered as what the runner returned on the day.
+
+5 ENTRIES 1 AND 2 ARE NOW STALE ON ONE POINT
+
+5.1 Entry 1 item 1.2 and item 4.1, and entry 2 items 2.1 through 2.5, describe mem_peak_max_swap_zero as live and unwaived. It no longer exists. Those passages are left standing as written because entries are never rewritten; this item is the correction a reader must apply.
+
+5.2 Entry 1 remains the operator's waiver as spoken, and entry 2 remains the confirmed implementation at the time it was written.
+
+6 THIS ENTRY DOES NOT
+
+- alter entry 1, entry 2, their numbering, or any claim in them
+- lower, disable or narrow any other gate
+- authorise starting a window or a boot
+- remove, waive or weaken per-leg memory recording
+
+END ENTRY 3

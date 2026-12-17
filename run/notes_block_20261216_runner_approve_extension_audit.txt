@@ -1,0 +1,181 @@
+2026-12-16 divergence investigation: runner fix approval, extension, environment map and audit after the sixteenth append
+  A. second reviewer look at 05b0224a2b to 55ee695ebd
+    reviewer DeepSeek V4.1 Flash 1017, session ses_d83b18565ffeOdEyz7iWVmgTOe
+    verdict REVISE with one small required change
+      keep the pre-recovery status on both untimed paths
+      05b0224a2b dropped the intermediate persist calls
+      so a refused restore replaced the sequence's own label with restore_refused
+    everything else judged sound
+      verdict file on every exit path
+      Step 2 gap closed
+      refusal evidence bounded
+      ss stderr advisory
+      new cases not vacuous
+      timed ladder, manual restore and other runners unchanged
+    the notes 4 and 5 confirmations were accepted
+  B. fix for it, Sol fixer ses_d83b6b05effeocPSj0D8nz0KEu
+    f2b82eb519 persist the measurement status before recovery on both untimed paths
+      exact-file tests read from inside the fake stop and restore
+    181ba67fd4 failed_check in refusal summaries
+    7ba3e882c0 fresh error record instead of a stale restore.json when cleanup or recovery raises
+    runner c1840462cd5db11459c249cde0ac98e6be46923fe42c4cde1b1f1bdfb048dba6
+    harness e10e819d95c7fe9a0238901e324f0bcd9212788e1854c435f384083d586ee3f2
+    reader ff5b16b3 untouched
+    window3/step2-harness-restore3.log TOTAL 136 checks, 136 passed, 0 failed
+    only runner and harness in the range
+    exit-path documents
+      a healthy Step 2 end has status and measurement_status sequence_complete and the verdict file equal to the status file
+      a refused Step 2 restore has status restore_refused with the original label in measurement_status and the refusal under restore
+      the untimed ladder normal end writes measurement_complete into the status file only and leaves the verdict document unchanged
+    parent-verified on disk
+  C. third reviewer look, same session, at f2b82eb519 to 7ba3e882c0
+    APPROVE; required change 1 closed on both paths; nothing new required
+    optional notes
+      1 after a successful restore nothing writes a success marker
+        the status file shows the measurement label with no restore key
+        only records/restore.json (health_probes, engine_sha_ok) proves success
+        one line would make it self-describing
+      2 the restore_error string is not truncated to 2000 chars
+      3 the harness does not pin the snapshot list length
+      4 a Step 2 adjudication exception followed by a healthy restore leaves no ladder_verdict.json since 7dff3d2c57
+        ladder_status.json carries the label
+      5 the timed ladder verdict document is unpinned in the harness
+      6 a failed pre-recovery status write can mask the original OSError (degenerate)
+    watcher facts
+      during measurement the ladder status file has no status key and Step 2 has status running
+      during recovery status equals measurement_status, no restore key, no restore.json
+      no signal handlers, so a hard kill freezes that state
+  D. fifteenth append, parent-verified
+    1319 lines, 196685 B at eeac3ba8
+    prefix 189200 B intact
+    tail byte-identical to run/notes_block_20261216_runner_fix_and_followups.txt (7485 B at fe35ca07)
+    line 1069 and the new branch repeat the seventh reboot time
+      harmless duplicate, left as is
+  E. uprobe feasibility, Sol lane ses_d83b6b05bffeMyE1oZPmO8aLzY
+    passive checks only, nothing attached
+    no protocol-safe per-call Tensile winner capture is available to user srcds
+    perf_event_paranoid 2
+    yama ptrace_scope 1
+    unprivileged_bpf_disabled 2
+    sudo -n true exit 1
+    bpftrace v0.25.0 cannot list probes
+    symbols present in librocblas.so.4
+      rocblas_gemm_ex 0x45a3730
+      ContractionSolution solve 0x490b360
+      symbol values, not validated probe offsets
+    no non-server entry point runs warm repeated prompts with helper and drafting
+    options
+      operator-authorized scoped uprobes on an approved staged serving window, 503 to 549 s per leg
+      a diagnostic engine build with a winner record at the Tensile dispatch boundary on a dedicated sink
+      now only ROCBLAS_LAYER=1 with ROCBLAS_LOG_TRACE_PATH, call arguments and not the winner
+  F. runner environment passthrough map, Sol lane ses_d83bca4baffekMu3oY7lvCfLpj, read-only
+    variant overrides in each attempt's generated window-config.json env object are the only arm-local channel
+      runner 596-604; serve/server.py 4771-4788
+    a caller-environment variable reaches the staged engine but also the recovery boot and restored production
+      recovery strips only five window overrides
+    STRATA_PLE_BATCH=0 is the only listed setting with an arm-local helper-on variant, ple_per_token_mt_min_cpu0
+    STRATA_PREFILL_HELPER=0 is the prefill_helper_off_mt_min_cpu0 variant
+    STRATA_POOL_SCAN_RESIST=1 has no supported command
+    the determinism flag refuses or pins the tuning-handle names but not the rocBLAS logging and workspace names
+    the runner fixes a 3600-token cap, not equivalent decode work
+      saved legs 794, 1055 and 849 tokens
+      drafts accepted and offered 424 of 814, 598 of 1125, 469 of 862
+    memory is before and after snapshots plus VmHWM, not sampled extrema
+    this map is what the extension in H closes
+  G. engine numeric fingerprint map, Sol enumeration session ses_d83c97c6bffegmTJylni9N8sO6, source read only
+    staged binary 638131f9 contains the expected diagnostic strings but no clean build manifest ties it to 0e8782e2
+    saved window-config.json line 190 lists source_commit c0a5b11fda, so every source conclusion is conditional
+    GDN_HASH prints four hex digits per slot and equal digits do not prove equality
+    STRATA_DBG_FEAT is not passive
+      blocking copy of 655376 B per record without and 84.5 MB with the input image
+      a compute-stream wait
+      can disable layer-major prefill
+    uncovered links between the layer 0 GDN state and the layer 1 router output
+      layer 0 local, shared and helper expert outputs
+      combine and hyper-connection write
+      layer 1 PLE and GDN input projections
+      GDN recurrence output
+      router pre-top-k scores
+    the first internal divergence is unlocalized
+    none of the three ranked candidates is confirmed
+      rocBLAS solution or workspace, streamed-weight copy lifetime, helper row values
+  H. runner extension, Sol fixer, second job
+    3682b96d4e repeatable --engine-env KEY=VALUE for one draft-on untimed capture arm
+      attempt config env object only
+      early refusals for names the determinism flag refuses or pins, names the launcher strips, conflicting names, paths outside the attempt directory
+      per-leg read-back of the staged engine environment
+      records in evidence, summary and verdict
+      launcher and recovery environment untouched
+    f94666ee17 --require-trace-coverage applies the claim-trace coverage gate to single-arm captures with the evidence retry
+    parent-verified on disk
+      committed blobs at f94666ee17
+      runner 695a16a3021babc56cd58828ae62506bd40ad04620d2784fddbdedadff1e6070
+      harness 445c03bfac2a18a8297ce99a932eccead6707b604645756d8084840d21d1a87d
+      reader ff5b16b3 unchanged
+      diff 7ba3e882c0 to f94666ee17 only runner and harness, 342 insertions and 24 deletions
+      step2-harness-engine-env.log TOTAL 162 checks, 162 passed, 0 failed
+      the armed runner sha is 695a16a3 at f94666ee17, superseding c1840462 at 7ba3e882c0
+    reviewer look in flight
+    example command, not executed
+      --untimed-boundary-capture --drafting on --variants helper_mt_min_cpu0 --engine-env ROCBLAS_DEVICE_MEMORY_SIZE=33554432 --require-trace-coverage --out run/pp-opt-warm-temp0-20261214/window3/workspace_33554432_trace_coverage run
+  I. drafting-state audit, local lane ses_d8679cac4ffesTj48uszFtCiu2
+    conditional static analysis of 0e8782e2
+    no buffer written only by a drafting decode is read by the first-chunk prompt path
+    qcnt_ counters and xq_ images are allocated and zeroed once (verify.cpp 1371-1377) and have no reader in prefill.cpp
+    the draft-layer K/V ring st_ (mtp.cpp 393-406) is overwritten by position and its helper twin resets at pos 0 (generate.cpp 13028, 21510)
+    session GDN recurrence plus conv history, QSA pools and tails, PLE history
+      advanced by the verify window including draft rows (verify.cpp 4232-4246)
+      read at prefill.cpp 5274-5275
+      reset by session_zero (session.cpp 150-183) at generate.cpp 21081-21085
+    measured to have run: all three saved legs log serve reuse held=0 after=0 winner=none
+    GDN_HASH (prefill.cpp 8246-8257) hashes recurrence plus conv history (prefill.cpp 4174-4175, session.cpp 39-42)
+      so the layer 1 slot difference includes the conv rows
+    conclusion: drafting-only state cannot explain the first-chunk layer 1 difference
+    surviving classes
+      decode-induced residency and ownership
+      the captured-graph cache (verify.cpp 4977-4985)
+    the determinism flag (generate.cpp 4730-4812) runs once at boot and pins nothing per request
+    proposed measurement: one boot with three warm repeats
+      drafting residue makes repeats 2 and 3 agree with each other and differ from repeat 1 only in draft-fed places
+      residency or graph timing makes all three differ at chunk-1 layer 1 with drifting expert pairs
+    provenance: draft_on_2/records/restore.json names engine 54af717a, so those drafting records are not from the staged binary 638131f9
+    parent caveat: the exclusion rests on a name grep in prefill.cpp alone
+      a read through a shared allocation under another name or from another file, or a read beyond what the first chunk wrote, is not covered
+    the local lane audits exactly that next, Q13
+      chain from layer 0 input to the layer 1 router scores
+      allocation and zeroing per buffer
+      writers outside the prompt path by arena offset
+      reads beyond the first chunk's writes
+      the captured-graph cache
+      issuer and helper-pipe buffer lifetime
+  J. reviewer look at the five gate-fix commits 0868017acf to 7f1a506a23 and the stop script proposal b9c4943f
+    session ses_d8389de86ffeWgNW69MzeUf5az; draft findings with the final verdict pending
+    the range reader step2_claim_range (boundary_candidate.py 143-147) does not recognise the real boot log
+      it prints two CUDA0 layer split lines
+      line 19 dense weights 0-29, generate.cpp 5808
+      line 55 runs 0-29, generate.cpp 9566
+      so the first-stage range is unknown and the gate fails closed on every attempt
+      boot failure under --step2-sequence, evidence failure under --require-trace-coverage
+    the harness fixture is a hand-written three-line log (test 541-551), which is why 129 of 129 pass
+    confirmed by the parent as required
+      fix the reader against the real log
+      the verbatim boot excerpt in the harness with a failing run before the fix
+      helper-off arm counts any claim-trace line
+      two test strengthenings: unknown range fails the coverage gate; helper-on arm with an unreadable leg log
+      strict analyzer row 5 aligned to ambiguous in its own commit
+    optional notes
+      boot without split lines fails closed with a misleading reason
+      a missing boot log in pin_scan is an infra retry
+      the coverage gate is armed only by --step2-sequence at that commit; f94666ee17 adds the single-arm flag
+      the restore masking is fixed by the later commits
+    gate logic unchanged between 7f1a506a23 and 7ba3e882c0
+    stop script line heading to approval, adoption stays the operator's
+    fix dispatched to the Sol fixer as a third job over f94666ee17 into step2-harness-range-fix.log
+    consequence: every window that uses --step2-sequence or --require-trace-coverage waits for the fix and its look
+  K. in flight at append time
+    dossier reviewer look in session ses_d8384c0b9ffeBLfRJmwQrL98F6
+      cheapest discriminating measurement, fixed-workspace arm, drafting-off window, admission gates, source_commit caveat, uprobe question
+      audit result and the gate finding sent in
+    reviewer look at the extension in session ses_d83b18565ffeOdEyz7iWVmgTOe
+    local lane on Q13
+  memory notes: add nothing; no routing rule changed

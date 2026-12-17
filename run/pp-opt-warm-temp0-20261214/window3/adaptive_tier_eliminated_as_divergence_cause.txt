@@ -1,0 +1,634 @@
+ADAPTIVE EXPERT-RESIDENCY TIER ELIMINATED AS THE DIVERGENCE CAUSE IN THE FLAG-ON ARMS
+written 2026-12-16 by a Fixer subagent. Neutral record. It records a measured
+elimination with its evidence and its limits. It names no new cause and ranks nothing.
+
+DATED SCOPE CORRECTION 2026-12-16: the title above reaches further than the evidence does.
+The accurate scope, in the reviewer's own wording: adaptive expert-residency tier excluded as
+the between-request variable in the flag-on arms, measured at 0.0 swaps per window with
+helpers busy-fatal and zero fallbacks. This record says nothing about the tier generally,
+nothing about the helper being the cause, and it settles no necessity claim either way.
+
+1 WHAT WAS SUSPECTED AND WHY IT WAS PLAUSIBLE
+
+An expert row is computed either by the CPU pool or by the VRAM-resident kernel, and
+which path serves a row is decided by a residency table the adaptive tier can change
+during a run. The suspect: between request one and request three inside one boot the
+tier could swap which experts are resident, so the same expert would be computed by a
+different code path with different rounding. The engine's own source says that tier is
+not bit-exact from run to run, and the divergence is on record both with and without
+the determinism flag. That made the tier a sound lead.
+
+The flag-on arms are the ones that eliminate it. Four independent facts, below.
+
+Source for all code quotes: the arms' binary was built from commit
+0e8782e2b574a65fd05c2f5512bcb03149dfa5ae (recorded engine sha256 638131f96072725a...).
+Every code quote in sections 2 to 4 was read through git at that commit, not from the
+working tree. The rest of that worktree is at HEAD c0a5b11fdae6.
+
+2 ELIMINATION ONE: THE FLAG BLOCK
+
+src/program/generate.cpp, lines 4733 to 4744. When --warm-repeat-determinism is given
+the code sets the tier's switches to zero before device or probe code reads them:
+
+    if (o.warm_repeat_determinism) {
+        // --adapt-swaps 0 alone does not freeze the adapt() lambdas below, so both lambda guards and
+        // these fields are set: the guards are the freeze, these fields are its belt.
+        o.adapt_swaps = 0;
+        o.peer_adapt_swaps = 0;
+        o.adapt_warm_every = 0;
+        o.adapt_warm_rounds = 0;
+        o.adapt_every_given = true;   // the speculative warm-up interval below must not re-arm the tier
+        o.adapt_async = 0;
+        o.adapt_async_given = 0;      // the session measurement below must not choose the async tier
+        o.adapt_async_self = false;
+        o.pcie_frac = 0.0;            // no PCIe share: no miss is GPU-read one window and CPU-computed the next
+
+3 ELIMINATION TWO: THE LAMBDA GUARDS
+
+Both adapt lambdas return early on the same flag, before any swap is chosen. Line 16789,
+inside "auto adapt = [&]() -> bool {" (the decode path's lambda):
+
+            if (o.warm_repeat_determinism) return true;   // --warm-repeat-determinism: residency stays at its boot values
+
+Line 25890, the same guard inside the second "auto adapt = [&]() -> bool {" (the serve
+path's lambda), character for character identical:
+
+            if (o.warm_repeat_determinism) return true;   // --warm-repeat-determinism: residency stays at its boot values
+
+The comment is the engine's own statement of intent: residency stays at its boot values.
+The field block in section 2 is described in-source as the belt; these two guards are
+described as the freeze.
+
+4 ELIMINATION THREE: THE USAGE TABLE IS NEVER ALLOCATED
+
+The routing usage table that every adaptation round scores candidates from is only
+assigned when the tier is live. Line 25786:
+
+        if (o.adapt_every > 0 && o.adapt_swaps > 0) drive.d.usage.assign((size_t) (g.n_layers * g.n_expert), 0.0f);
+
+The second allocation site, lines 16510 to 16511, carries the same gate:
+
+        if (o.adapt_every > 0 && o.adapt_swaps > 0 && !all_experts_resident)
+            drive.d.usage.assign((size_t) (g.n_layers * g.n_expert), 0.0f);
+
+And every trigger that could start a round is additionally gated on that table being
+non-empty. The pipeline path's trigger, line 23186:
+
+                    if (!drive.d.usage.empty() && o.adapt_every > 0 && (rounds % o.adapt_iv(rounds)) == 0 && pending.empty() &&
+                        !exch_wait) {
+
+With adapt_swaps 0 the flag block leaves adapt_every at 0 as given and the table is
+never sized, so the "!drive.d.usage.empty()" guard fails and no round can start. The
+freeze is therefore defended twice over: by the lambdas and by the absence of the table.
+
+5 ELIMINATION FOUR: THE RECORDED BOOT MARKER
+
+This is the engine's own statement at runtime, not a reading of source. Both diverging
+arms' records/boot_log_markers.txt carry, on line 3, in full:
+
+strata generate: --warm-repeat-determinism ON: adaptive swaps frozen, pcie_frac=0, prefill CPU share off (read-back 0.0), STRATA_IQ_MT_MIN=1 (read-back 1), served prompt and loop GEMM atomics pinned off (a failed pin stops the start; pin lines follow), prompt helper pipe off, claim batch 1 (read-back at helper open), hipBLASLt table off, helper timeout 600000 ms; warm temperature-zero repeats are pinned to boot residency and helper fill
+
+The two arms' ON lines are identical, byte for byte (both hash to
+4b3eb6a99d6b407fdc9bf55a5d422e96e59f1601730f7049c27b256cf3e25300). The two whole files
+are not byte-identical, but they differ only in the timestamp on line 1; the marker line
+itself is the same in both. The arms are:
+step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records/boot_log_markers.txt
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records/boot_log_markers.txt
+
+6 THE LEG RECORDS THAT PROVE ONE PROCESS, ONE BINARY, ONE INPUT
+
+From step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records, all three legs:
+
+  leg_warmup.json
+    engine_pid      684105
+    engine sha256   638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+    stat_start_ticks 188931
+    same_process    true
+    payload_sha256  1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581
+  leg_warm_repeat_1.json
+    engine_pid      684105
+    engine sha256   638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+    stat_start_ticks 188931
+    same_process    true
+    payload_sha256  1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581
+  leg_warm_repeat_2.json
+    engine_pid      684105
+    engine sha256   638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+    stat_start_ticks 188931
+    same_process    true
+    payload_sha256  1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581
+
+Same pid, same start-ticks and same_process true establish one process: no restart
+between legs. The identical binary sha256 establishes one binary, and the identical
+payload_sha256 establishes one input. Each record also carries proc_before and
+proc_after with the same pid and ticks, so the process was the same before and after
+each leg, not only at one sample. (The three legs returned different numbers of
+completion tokens and different answer hashes; that is the divergence under study, and
+it is not what these five fields establish. They establish only that one process served
+all three.)
+
+7 THE DOCUMENTED CONDITIONAL, AND WHY IT DOES NOT APPLY HERE
+
+docs/MULTI_GPU.md, lines 158 to 161, ends:
+
+With `--pcie-frac 0 --adapt-every 0` the split's greedy output is the same in either mode.
+
+docs/DETAILS.md line 259, in the adaptive tier's own bullet:
+
+  windows too, but not with `--batch-groups` or `--peer-device`. It is not bit-exact from run to run.
+
+docs/DETAILS.md line 602:
+
+  tier a sampled result is not reproducible from run to run. For seed-reproducible output add `--adapt-every 100000`.
+
+Both statements are true. They are true of the general configuration, where the tier is
+live and can swap between windows. They do not apply to these arms, because in these arms
+the tier was frozen before it could ever run, not because the statements are wrong. Read
+of documentation is confirmed here, not criticised.
+
+8 THE TWO LIMITS, STATED AND NOT SOFTENED
+
+Limit one. The freeze does not cover the expert helper. The determinism flag's own boot
+marker says so on line 2 of the same file:
+
+strata generate: --warm-repeat-determinism: note: the expert helper is a separate process running device kernels (native_expert_grouped[_q8k]); this flag does not pin its arithmetic and no helper environment setting is required for it
+
+So the freeze covers the engine's tier ownership, BLAS reduction order, atomics and PCIe
+share, and explicitly does not cover the helper's kernels. Any cause that lives in the
+helper's arithmetic is untouched by this elimination.
+
+Limit two. The elimination is not backed by a replay. docs/DETAILS.md lines 349 to 350
+name a facility that replays the adaptive tier's swap policy offline:
+
+prediction every 100 windows and costs CPU. `tools/replay_cache_policy.py` replays a `--dump-routing` trace through the
+adaptive tier's swap policy offline.
+
+No such replay was run here. The elimination rests on the recorded switch values plus the
+source guards plus the runtime marker, not on a replay of the swap policy.
+
+9 WHAT THIS ESTABLISHES AND WHAT IT DOES NOT
+
+It establishes that, in the arms on record, the residency tier could not have changed
+between request one and request three. The switches were zeroed at startup, both adapt
+lambdas returned before choosing a swap, the usage table that every round is scored from
+was never allocated, and the engine's own boot marker reported the tier frozen. So the
+tier cannot be the cause of the divergence observed in those arms.
+
+It does not establish what the cause is. It does not re-open the question of whether the
+tier can cause divergence in configurations where it is live; the documentation quoted in
+section 7 still speaks to those, and this record says nothing against it.
+
+10 CROSS-REFERENCES BY NAME AND SHA
+
+  what_would_refute_the_expert_residency_suspect.txt
+    sha256 009b25740e7981db53df83d7de5fe2c333b0fd05fbc4b6a6894513dd68a43ec4 (matches)
+  prefill_state_hash_emission_disagreement_record.txt
+    sha256 f5d7b9c746a13ad272e79eaaf0311adea6cd16a516aa8f432fbc097bed77bb91 (matches)
+  per_layer_state_hash_first_difference_with_caveats.txt
+    sha256 565555642dc1670749338c3fdd0c25489be08fdf288456f208d7d30334b617dd (matches)
+
+All three sit in this same window3 directory. Each was read before citing. Nothing from
+them is restated here.
+
+11 THE COMMANDS RUN TO VERIFY THIS RECORD
+
+In /mnt/srcds/Strata-wt-stack-s123-r2:
+  git rev-parse --short=12 HEAD                                            (c0a5b11fdae6)
+  git cat-file -t 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae                 (commit)
+  git show 0e8782e2...:src/program/generate.cpp | sed -n '4700,4760p'
+  git show 0e8782e2...:src/program/generate.cpp | sed -n '16775,16805p'
+  git show 0e8782e2...:src/program/generate.cpp | sed -n '25876,25906p'
+  git show 0e8782e2...:src/program/generate.cpp | sed -n '25780,25795p'
+  git show 0e8782e2...:src/program/generate.cpp | sed -n '23180,23200p'
+  git show 0e8782e2...:src/program/generate.cpp | sed -n '16505,16520p'
+  git show 0e8782e2...:docs/MULTI_GPU.md | sed -n '158,161p'
+  git show 0e8782e2...:docs/DETAILS.md  | sed -n '248,270p'
+  git show 0e8782e2...:docs/DETAILS.md  | sed -n '344,352p'
+  git show 0e8782e2...:docs/DETAILS.md  | sed -n '596,606p'
+  (the greps that located the guarded lines and the documentation statements)
+
+Against the run tree, named files only:
+  ls -la <target path>                                  (absent before writing)
+  grep -n "warm-repeat-determinism ON" <each arm's boot_log_markers.txt>
+  diff <arm A boot_log_markers.txt> <arm B boot_log_markers.txt>
+  sed -n '3p' <each> | sha256sum
+  cat leg_warmup.json leg_warm_repeat_1.json leg_warm_repeat_2.json
+  sha256sum <the three cross-reference files>
+
+12 DATED ADDITION 2026-12-16: THE ELIMINATION IS NARROWED TO THE FLAG-ON ARMS
+
+This narrows section 9. It does not retract it. The three mechanisms of sections 2, 3
+and 4 and the boot marker of section 5 are untouched and remain true of the arms they
+were derived from. Nothing in this section reopens what those sections established.
+
+The reason a narrowing is owed is stated plainly in section 9 itself: the elimination
+conditionalises on whether the flag-on divergence and the flag-off divergence are one
+phenomenon or two. A separate lane was sent to compare the arithmetic signature of the
+two regimes and returned neither, so the conditional stays open rather than closing in
+either direction. Four facts support that, each with its coordinate.
+
+The consequence. The elimination stands, unchanged, for the flag-on arms it was derived
+from, because its three mechanisms and its boot marker are properties of those arms and
+were verified in them. It does not extend to the flag-off observations, because no
+flag-off arm ran on the same binary, so what produced those observations is not
+addressed by the elimination at all. The claim that adaptation is neither necessary nor
+sufficient is therefore established only within the flag-on regime and is unsupported
+across regimes.
+
+12.1 FACT ONE: REGIME AND BINARY ARE PERFECTLY CONFOUNDED IN THE RECORDED ARMS
+
+Read from every config file under window3 that carries an engine block, 192 config files
+found as config.json, window-config.json and arm_config_cold_first_request_trace.json:
+every flag-off config, 60 of 60, names engine sha256 d995df88..., and not one flag-off
+arm names 638131f9.... Of the flag-on configs, 131 name 638131f9... and exactly one
+names d995df88..., that one being draft_on/helper_mt_min_cpu0, covered under fact two.
+So no flag-off arm shares a binary with the arms the elimination was derived from.
+
+12.2 FACT TWO: BOTH BINARY-CONSTANT CELLS ARE EMPTY OF DATA
+
+draft_on/helper_mt_min_cpu0: its window-config.json has the flag in its argument list
+and names engine d995df88..., so it is flag-on on the flag-off binary. Its records
+directory holds zero entries and its tokens.txt is 0 bytes. No leg, so no data.
+first_cold_request_trace_20261216: its arm_config_cold_first_request_trace.json lacks
+the flag and names engine 638131f9..., so it is flag-off on the flag-on binary. Its logs
+directory holds zero entries. No leg, so no data. Both cells of the two-by-two that
+would have held the binary constant are therefore empty, and the two-by-two cannot be
+filled from what is on record.
+
+12.3 FACT THREE: NO FLAG-OFF ARM HAS ANY LOGITS ARTIFACT
+
+Nine flag-off arms carry records/boot_identity.json. In all nine, all five of
+STRATA_DUMP_FIRST_LOGITS, STRATA_DF_TARGET_LOGITS, STRATA_DF_TARGET_PROBE,
+STRATA_STATE_HASH and STRATA_SPEC_TRACE are absent from the recorded env block, which is
+weaker than reading null and is stated as absence. Across all 61 flag-off arm
+directories there is no first-logits file, no second-token-logits.bin, no spec-trace and
+no state-hash artifact. A kind-level shape comparison between the regimes is therefore
+unavailable rather than weak. The only cross-regime evidence that exists is token-id
+onset, and it does not separate the regimes: first divergence falls at generated index 1
+and at 60 in the flag-on arms and at 1 and at 129 in the flag-off arms, so the ranges
+overlap. Indices read by comparing leg_warmup.token-ids.txt with
+leg_warm_repeat_1.token-ids.txt and leg_warm_repeat_2.token-ids.txt, zero-based, in each
+arm's own records directory.
+
+12.4 FACT FOUR: FLAG-OFF IS NOT UNIVERSALLY DIVERGENT
+
+window3/live_4/helper_no_spec_mt_min has warmup and warm_repeat_1 byte-identical:
+records/leg_warmup.token-ids.txt and records/leg_warm_repeat_1.token-ids.txt are both
+5819 bytes and both hash to 20d14b855b2c17c70d7110ca6c4e5b783d0eabc7465c53b5c7e1562e2f2a85cb,
+both legs report 1223 completion tokens, and both answer_sha256 read 7aa6be02.... That
+arm had drafting effectively disabled, since its engine.log line 203 reads "drafts
+accepted 0 of 0", so it is not a same-configuration contrast with the diverging
+flag-off arms. The fact stands regardless, and a later reader must not be told that
+every flag-off arm diverged. (Its third leg, leg_warm_repeat_2, produced no tokens at
+all, an empty token-id file, so it says nothing either way.)
+
+12.5 THIS IS A NARROWING, NOT A REFUTATION
+
+The elimination is not refuted here. It is confined to its own regime. Its three
+mechanisms, the field block, the two lambda guards and the never-allocated usage table,
+all still hold where they were verified, and the boot marker still reports the freeze in
+those arms. What changes is the reach of the conclusion: it covers the flag-on arms and
+stops at their binary.
+
+12.6 WHAT WOULD CLOSE THE GAP, AS A REQUIREMENT
+
+Either of two records would hold the binary constant across regime and thereby let the
+regimes be compared at all: a flag-off arm on 638131f9... that produced legs, or a
+flag-on arm on d995df88... that produced legs. Until one of those exists, the across-
+regime question is not addressable from this campaign's records, and no reading of the
+present evidence can settle it.
+
+13 LABELLED BLOCK: THE ARM LOG CENSUS AND HOW MUCH CAN BE CORROBORATED FROM LOGS
+
+Source: run/pp-opt-warm-temp0-20261214/window3/arm_log_directory_census.txt, sha256
+4d19f1c9683e1e84f05741d1676e4704e81d485b2d4eabdc92e087dea7f4e6c0, 20455 bytes, 174
+lines, a file-and-size census at depth one and two under window3. It states, in its own
+numbered summary: 131 directories contain a logs directory, of those 20 hold a non-empty
+logs/engine.log, 101 have an empty logs directory, and 16 directories have no logs
+directory at all. None of those four figures are sums of each other: 111 is the separate
+count of logs directories with no engine.log file whatsoever, which the census keeps on
+its own line, so a reader must not add 20, 101 and 16 and expect 131 or 147.
+
+The consequence, in one sentence: a claim that could only be corroborated from an arm's
+own engine log is unavailable for the great majority of recorded arms, so source reading
+plus records is the normal evidentiary basis and not a shortfall of diligence.
+
+14 DISCLOSURE 2026-12-16: ONE EXPLORATORY FIND CALL
+
+The same census lane reported that one intermediate exploratory find command combined
+-mindepth with -prune, and because GNU find hoists mindepth above prune, that single
+call printed 26 lines naming directories under a1_issuer_inline_01. All 26 were dropped,
+none entered any count, and no file content there was read by that lane. This is
+disclosed in the same spirit as the earlier temp-file deviation in this phase and is
+recorded here rather than left in silence.
+
+15 DATED REVIEW CORRECTION 2026-12-16: TWO DEFECTS AND ONE OMISSION
+
+A review lane read this record in detail and found two defects that would mislead the
+next reader, one of them a plain factual error, and one omission of the record's own
+strongest evidence. All three are addressed below. Sections 2 to 9 are left visible and
+unedited so a reader can see exactly what is corrected; the corrections override them
+where they disagree.
+
+15.1 DEFECT ONE, FACTUAL: ADAPT_EVERY IS NOT LEFT AT ZERO
+
+Section 4 states that "With adapt_swaps 0 the flag block leaves adapt_every at 0 as given".
+That sentence is false and is corrected here. The coordinates, all read from source at
+commit 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae in src/program/generate.cpp:
+
+  line 1024  int adapt_every = 4;   the default is 4, not 0
+  line 1028  int adapt_iv(int64_t rounds) const { return adapt_warm_every > 0 && rounds <
+             adapt_warm_rounds ? adapt_warm_every : adapt_every; }
+  lines 4733 to 4744  the flag block: it opens at 4733, its field assignments run 4736
+             to 4744 (pcie_frac is the last, at 4744), and it closes at 4812. It does not
+             assign adapt_every at all: a grep of 4733 to 4745 for adapt_every finds the
+             field only in the adapt_every_given assignment at line 4740, never a value
+             assignment.
+  line 23186 the interval gate, "rounds % o.adapt_iv(rounds)) == 0"
+
+The arithmetic follows: adapt_warm_every is zeroed by the belt at line 4738, so
+adapt_iv() returns adapt_every, which is 4, so the interval test at 23186 DOES fire at
+every fourth round. The usage table is absent for a different reason: both allocation
+sites gate on adapt_swaps > 0 as well (line 25786 and lines 16510 to 16511), and the belt
+zeroes adapt_swaps at line 4736. So the table is never sized because adapt_swaps is 0,
+not because adapt_every is 0, and the "!drive.d.usage.empty()" guard at 23186 then fails.
+
+The elimination conclusion is untouched by this. Only the stated reason was wrong. A
+later lane citing the old sentence would be caught by it, so the sentence is corrected
+here rather than deleted: the freeze holds by the two lambda guards and by the zeroed
+adapt_swaps, not by an interval that never arrives.
+
+15.2 DEFECT TWO: THE FOUR FACTS ARE ONE FREEZE IN TWO PATHS, ONE BELT, ONE CONSEQUENCE
+
+Sections 2 to 5 present their evidence as four independent facts headed ONE to FOUR. That
+counting is overstated and is recounted honestly here. The true structure is one freeze,
+one belt, one consequence.
+
+The freeze is one guard written twice, once in each adapt() lambda, each as the first
+statement of its lambda, both verified present at 0e8782e2:
+
+  line 16789  if (o.warm_repeat_determinism) return true;   (decode path, lambda opens
+              at 16788)
+  line 25890  if (o.warm_repeat_determinism) return true;   (serve path, lambda opens
+              at 25889)
+
+The belt is the field block at lines 4733 to 4744, its assignments at 4736 to 4744. It
+is not redundant with the guards,
+because adapt_swaps and pcie_frac have consumers outside adapt(). Read from source at
+0e8782e2, those consumers are:
+
+  line 10462  const bool adaptive_tier = o.adapt_every > 0 && o.adapt_swaps > 0;
+              (the expert helper ram-relief eligibility test)
+  line 12202  if (o.adapt_async && !src.reserve_exchanges(2 * std::min<int64_t>(o.adapt_swaps, 96), ...))
+  line 12209  if (o.adapt_every > 0 && o.adapt_swaps > 0 && !src.reserve_exchanges(...))
+  line 16510  if (o.adapt_every > 0 && o.adapt_swaps > 0 && !all_experts_resident)
+  line 25786  if (o.adapt_every > 0 && o.adapt_swaps > 0) drive.d.usage.assign(...)
+  line 22520  the pcie share reaches gated_proposal_usable as
+              req_pcie_frac != 0.0 || o.pcie_frac_auto; the field pcie_frac itself is
+              read for drive.d.pcie_num at 16459 and for split_drive.pcie_num at 13440
+              and 13507, with the array declared at 1821.
+
+The consequence is the usage table. Its gate reads the very field the belt zeroes, so the
+table cannot defend anything the guards and the belt do not already defend.
+
+The sharpest part, and the reason this recount is owed rather than pedantic: section 2
+quotes the engine's own comment, at lines 4734 and 4735, "the guards are the freeze, these
+fields are its belt". Section 4 then denies that relationship by treating the field block
+as an independent fourth fact. A reader who follows the cross-reference into the source
+finds the record contradicting itself, with the source taking the record's own side.
+
+15.3 THE OMISSION: A MEASURED EFFECT, WHICH IS STRONGER THAN ANY EXISTING FACT
+
+None of the four existing facts measures an effect. Each reads a switch, a guard, an
+allocation or a startup line. The record's own logs contain a direct measurement that
+discriminates a frozen tier from a live one, and it is absent from sections 2 to 6. It is
+added here as the primary effect measurement, and the emphasis of the record moves to it.
+
+The decode-timing line, emitted by the engine at format strings in src/program/generate.cpp
+lines 24475 and 24490, carries "adapt wait" and "N swaps/window". Read from logs:
+
+  Flag-on, step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records:
+    leg_warmup.engine-log.txt line 646        adapt wait 0.00 ... 0.0 swaps/window
+    leg_warm_repeat_1.engine-log.txt line 585 adapt wait 0.00 ... 0.0 swaps/window
+    leg_warm_repeat_2.engine-log.txt line 584 adapt wait 0.00 ... 0.0 swaps/window
+  Flag-on, boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records:
+    leg_warmup.engine-log.txt line 206        adapt wait 0.00 ... 0.0 swaps/window
+    leg_warm_repeat_1.engine-log.txt line 145 adapt wait 0.00 ... 0.0 swaps/window
+    leg_warm_repeat_2.engine-log.txt line 144 adapt wait 0.00 ... 0.0 swaps/window
+
+Every flag-on leg on record reads 0.0 swaps per window, across two arms and six legs.
+
+  Flag-off control, run/pp-opt-warm-temp0-20261214/records (WINDOW ONE, not window3):
+    leg_warmup.engine-log.txt line 165:        380 windows, avg T 3.23, 2.35 tokens/window,
+                                              118.88 ms/window = adapt wait 0.11 ... 11.4 swaps/window
+    leg_warm_repeat_1.engine-log.txt line 104: 377 windows, avg T 3.38, 2.22 tokens/window,
+                                              110.44 ms/window = adapt wait 0.10 ... 7.6 swaps/window
+    leg_warm_repeat_2.engine-log.txt line 103: 435 windows, avg T 3.33, 2.27 tokens/window,
+                                              113.95 ms/window = adapt wait 0.11 ... 9.3 swaps/window
+
+The arm-level statement is therefore adapt wait 0.10 to 0.11 with 7.6 to 11.4 swaps per
+window across the three legs, not one pair of numbers. The same counter, in the same
+format, reads 0.0 for every frozen leg and 7.6 to 11.4 for a leg whose tier was live. That
+is a measurement of effect rather than a reading of intent.
+
+15.4 CORRECTION TO A FIGURE SUPPLIED TO THIS RECORD
+
+This record was first supplied the window1 control's figure as "adapt wait 0.10 with 7.6
+swaps per window" and that pair was described as the arm. It is one leg of three, namely
+warm_repeat_1. Presented as an arm it generalises a set from one member, which is the same
+error class this campaign has now made four times. The figure above replaces it. The
+contrast against the flag-on arms survives unchanged in character, because every flag-on
+leg reads 0.0, so no flag-on leg overlaps the flag-off range on either quantity.
+
+15.5 DOWNGRADE: THE BOOT MARKER PROVES BOOT INTEGRITY, NOT PERSISTENCE
+
+Section 5 presents the runtime marker at line 4806 as the engine's own statement that the
+tier stayed frozen. That reach is too long and is downgraded here. The fprintf sits inside
+the same "if (o.warm_repeat_determinism) {" block that opens at line 4733 and closes at
+line 4812, so it proves the flag was given, the block ran, and the fields were set and
+read back at startup. It cannot prove the tier stayed frozen across three requests,
+because nothing said before a run can. The marker is evidence of boot integrity and of the
+flag reporting itself. It is not corroboration of the freeze across a run, and the
+persistence claim rests on the two guards and the zeroed adapt_swaps instead.
+
+15.6 PROMOTION: THE HELPER'S ARITHMETIC IS THE PRINCIPAL REMAINING SURFACE
+
+Section 8 files the expert helper's unpinned arithmetic as limit one, a caveat. It is
+promoted here to the principal remaining surface, stated as a boundary rather than as a
+suspicion: the arithmetic of roughly 1.3 to 1.7 GB of expert rows per request, computed on
+a second GPU by a second process, is outside the freeze. Read from logs, the helper row
+counts per leg in one flag-on arm are 128331, 168913 and 133793 rows, with bytes
+1314109440, 1729669120 and 1370040320 (step2_sequence_20261215_2/
+helper_mt_min_cpu0_retry/records, engine-log lines 649, 587 and 586), which is the 1.3 to
+1.7 GB quoted above.
+
+The flag says this of itself, in two places. Its help text at line 1655 reads
+"--warm-repeat-determinism  opt-in: warm temperature-zero repeats on one process, helper
+stays on: freezes the adaptive tier, ...", and its boot line at 4805 reads "the expert
+helper is a separate process running device kernels (native_expert_grouped[_q8k]); this
+flag does not pin its arithmetic". This record names no cause for the divergence. It
+records only that this surface is outside what was eliminated, by the flag's own account.
+
+15.7 CLAIMS THIS RECORD FORBIDS
+
+A reader will otherwise make these. Each is explicitly not supported:
+
+  Not: the expert helper is the cause. The helper is the principal uneliminated surface,
+  which is a boundary, not a finding.
+  Not: the adaptive tier plays no role in any configuration. The flag-off window1 control
+  had the tier live at 7.6 to 11.4 swaps per window and diverged, so that leg is not
+  evidence about a frozen tier in either direction, and it is not evidence that a live
+  tier is harmless.
+  Not: that adaptation is neither necessary nor sufficient, as a settled biconditional.
+  Not-sufficient is established properly, in the flag-on arms. Not-necessary holds only in
+  the trivial sense that divergence also occurs with the tier off, which does not support
+  the tier being a non-contributor where it is live.
+  Not: that the legs ran on identical state. Helper rows read 128331, 168913 and 133793
+  across the three legs of one arm, so the state differed between legs.
+  Not: that bit-exactness is explained. Nothing here explains it.
+
+15.8 WHAT WOULD PUT THE TIER BACK IN PLAY, AS OBSERVATIONS
+
+Observations only, not a plan:
+
+  A flag-on leg whose decode-timing line shows nonzero swaps per window or nonzero adapt
+  wait, or whose engine log carries an adapt round line or a window populate promotion.
+  A POST /v1/vram during a window, and another after it.
+  A kvg_ensure grow. Read from source at 0e8782e2, kvg_ensure opens at line 11785, and the
+  gate that switches it on at line 11768 reads only
+  "strata::core::qsa_kv_elastic() || dflash_elastic" plus non-null host and source
+  pointers. It carries no term for --warm-repeat-determinism, so the determinism flag does
+  not close it. In these arms it was off for two other reasons: qsa_kv_elastic's own gate
+  requires o.kv_resident <= 0 (line 7731), which --kv-resident 262144 fails, and
+  dflash_elastic requires a non-empty --dflash (line 7742), which these arms do not pass.
+  It is therefore the specific unflagged residency mutator that would reopen the tier in a
+  variant that dropped --kv-resident or added --dflash.
+  A flag-on arm that did not diverge while a sibling with an identical command line but
+  the tier live did diverge.
+
+15.9 TENSION HELD OPEN, NOT RESOLVED
+
+Two readings of the recorded shape both remain standing and this record does not choose
+between them. The recorded shape is saturated with first divergence at generated index 1
+(and, less often, at 60), which predicts something at or before the first decode window
+with amplification through the stack. A per-row path or arithmetic change predicts a small
+perturbation instead. Both readings are consistent with a helper cause only if a small
+per-row difference amplifies, and neither amplification nor its absence is established
+here. The elimination in sections 2 to 5 must not be used to pre-select between these
+readings.
+
+15.10 WHAT KIND OF CONTROL THE WINDOW ONE ARM ACTUALLY IS
+
+This record cites run/pp-opt-warm-temp0-20261214/records as its flag-off control, so its
+character must be stated. Four facts, each verified in that record:
+
+  One. It has no logits artifact of any kind. All six of STRATA_DUMP_FIRST_LOGITS,
+  STRATA_DF_TARGET_LOGITS, STRATA_DF_TARGET_PROBE, STRATA_STATE_HASH, STRATA_STATE_HASH_GDN
+  and STRATA_SPEC_TRACE are absent from records/boot_identity.json's env block and absent
+  from records/boot_log_markers.txt, and the records directory holds exactly twelve files,
+  none of which is a logits, hash, trace or probe file. It cannot serve as a logits-level
+  control and this record does not imply that it can.
+  Two. Its sampling is not clean greedy. Read from source, run_warm_temp0.py line 65 and
+  66 send model, messages, max_tokens, temperature 0.0 and stream, and no top_p, top_k or
+  seed. Its window-config.json sets sampling top_p 0.95, top_k 20, temperature 1. Read from
+  the server source, serve/server.py line 9637 to 9646 documents the merge: the config's
+  sampling block supplies "defaults for the sampling fields a request leaves out", and an
+  explicit temperature 0 still means greedy. So the engine received top_k 20 and top_p 0.95
+  with temperature greedy. A greedy-only reading of those legs is not supported.
+  Three. It is a different binary from the arms it is contrasted with: engine sha256
+  d995df88... with source_commit c0a5b11fda (records/boot_identity.json). The contrast is
+  therefore a binary contrast as well as a flag contrast, and this record says so instead
+  of presenting it as single-variable. Its value survives that, because a live tier at 7.6
+  to 11.4 swaps per window is the discriminating fact and is independent of the binary.
+  Four. Its own record is internally inconsistent in two ways that a later reader should
+  not trust through a merged view. Its window-config.json top-level pack reads
+  /mnt/srcds/ai/iq3s while its boot argv reads --pack /mnt/srcds/ai/iq3xxs-ud, which
+  repeats the inert-metadata pattern already settled for window3. And its bracket block
+  claims STRATA_POOL_SCAN_RESIST is 1 while its actual env block sets it to 0. A third
+  inconsistency was reported to this record and did not reproduce: verdict.json's
+  first_difference token fields are JSON numbers, not a string, and they agree with the
+  token-id files (index 1, a_token 1414 and b_token 3766 for repeat1 versus repeat2; 3766
+  and 1414 for warmup versus repeat1, matching leg_warm_repeat_1.token-ids.txt element 1
+  which reads 1414). That field is usable.
+
+15.11 COORDINATES THAT DID NOT LAND WHERE THEY WERE GIVEN
+
+Recorded so the next lane does not inherit them. Three coordinates supplied with the
+review did not resolve as described, and the values used above are the ones that did
+resolve, all read at 0e8782e2:
+
+  "pcie_num at 22520" does not name pcie_num. Line 22520 passes the PCIe share into
+  gated_proposal_usable; pcie_num is declared at 1821 and assigned at 13440, 13507, 16459
+  and 16538 to 16539.
+  "a POST /v1/vram during a window at 18030" does not name that call. Line 18030 is a
+  prompt-loan chunk assignment; the vram_command lambda opens at 18036, and the comment
+  naming the server's POST /v1/vram sits at 18014 and 1368.
+  "kv_resident closes the elastic K/V gate" is only half the reason: it closes the
+  qsa_kv_elastic gate at 7731 and does not appear in the dflash_elastic expression at
+  7742. The gate is off in these arms for both reasons named in 15.8.
+
+16 DATED ERRATUM 2026-12-16: CORRECTIONS TO THIS RECORD'S OWN SECTIONS 12.1 AND 13
+
+Written after the review addition, when a recount of my own figures contradicted text I
+had already set down. Sections 12.1 and 13 stay visible above; this section overrides them
+where they disagree, and states what my own reads touched.
+
+16.1 THE CONFIG CENSUS IN 12.1 WAS WRONG IN THREE WAYS
+
+Section 12.1 said "192 config files", "every flag-off config, 60 of 60, names engine sha256
+d995df88...", and "131 name 638131f9... and exactly one names d995df88...". Recount,
+reading every file named config.json, window-config.json or arm_config_cold_first_request_trace.json
+under window3: 193 such files, 12 of them under a1_issuer_inline_01 and 181 outside it. Of
+the 181 outside that excluded tree:
+
+  flag-off on d995df88   60      (matches the 60 that was given to me)
+  flag-off on 638131f9    1      first_cold_request_trace_20261216 (the empty arm of 12.2)
+  flag-on  on 638131f9  119      (not 131: the 131 included the 12 configs under a1)
+  flag-on  on d995df88    1      draft_on/helper_mt_min_cpu0 (the other empty arm of 12.2)
+
+So the corrected statement of fact one, and the one that matters: no flag-off arm that
+produced legs ran on 638131f9. The single flag-off config naming that binary is itself the
+arm with zero leg lines, so it holds no data and does not fill the cell. The confound among
+arms with data therefore stands, but it rests on 60 flag-off arms on d995df88 with legs
+versus no flag-off arm with legs on 638131f9, not on the stronger sentence 12.1 wrote.
+
+16.2 THE CENSUS ARITHMETIC SENTENCE IN SECTION 13 WAS MISLEADING
+
+Section 13 said a reader must not add 20, 101 and 16 and expect 131 or 147. The correction:
+131 plus 16 equals 147 and does equal the census's own examined-directory total, so those
+two do sum. The reason 20 plus 101 does not reach 131 is that the 101 empty logs
+directories are a subset of the census's separate line "logs directories with no engine.log
+file at all: 111", and 20 plus 111 is 131. The four figures are consistent with each other;
+my sentence implied otherwise and is withdrawn.
+
+One pair inside the census remains unexplained and is flagged rather than used: it prints
+both "directories with no logs directory: 16" (its numbered line 4) and "directories with
+no logs directory among all examined directories: 117" (its clarifying block). With 131
+directories holding a logs directory and 147 examined, 16 is the figure consistent with
+the census's own total, so 117 is the outlier. Neither number is load-bearing in this
+record.
+
+Read by my own depth-one-and-two walk on this date, three of those figures reproduce
+exactly: directories with a logs directory 131, of those with a non-empty logs/engine.log
+20, of those with a zero-entry logs directory 101. My walk's count of directories with no
+logs directory came out at 93 against the census's 16, because my walk ranged over 224
+directories where the census examines 147; my number is not a correction to the census and
+is not used here.
+
+16.3 DISCLOSURE: MY OWN CONFIG CENSUS READ TWELVE FILES UNDER THE EXCLUDED TREE
+
+The 193-file count in 16.1 includes 12 config files under a1_issuer_inline_01, which the
+census scope excludes. My glob walked that path and read those 12 files' contents before I
+noticed. They are: 12 flag-on configs, all naming engine 638131f9, which is why the first
+draft of 12.1 counted 131 flag-on arms on that binary instead of 119. No figure in 16.1
+includes them, and they are reported here so the count is not silently cleaned. This is the
+second time in this phase that an uninspected glob reached that path, after the find with
+-mindepth and -prune recorded in section 14, and it is the same class of error: scope was
+assumed to be enforced by the tool rather than checked against the census's own exclusion.
+
+16.4 WHAT IS NOT AFFECTED
+
+The elimination and its narrowing are unaffected. Sections 12.2 to 12.6 stand: both
+binary-constant cells are empty, no flag-off arm has a logits artifact, flag-off is not
+universally divergent, the narrowing holds, and the requirement for a binary-constant arm
+with legs stands. Every figure in section 15 was verified separately and is untouched.

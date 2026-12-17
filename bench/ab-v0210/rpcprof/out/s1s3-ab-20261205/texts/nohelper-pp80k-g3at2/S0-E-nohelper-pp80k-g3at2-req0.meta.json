@@ -1,0 +1,17 @@
+{
+ "index": 0,
+ "arm": "S0-E",
+ "leg": "nohelper-pp80k-g3at2",
+ "content_from": "content",
+ "chars": 986,
+ "response_sha256": "8a10328cef65a21d5d9eba1c80cb52412dd477028730029ad923343994a2031b",
+ "finish_reason": "length",
+ "usage": {
+  "prompt_tokens": 80066,
+  "completion_tokens": 512,
+  "total_tokens": 80578,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ }
+}

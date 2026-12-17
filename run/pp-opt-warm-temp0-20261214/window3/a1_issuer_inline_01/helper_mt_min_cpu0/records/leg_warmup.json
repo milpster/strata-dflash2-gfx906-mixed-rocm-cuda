@@ -1,0 +1,151 @@
+{
+ "leg": "warmup",
+ "engine_pid": 605871,
+ "proc_before": {
+  "pid": 605871,
+  "exe": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata",
+  "sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+  "stat_start_ticks": 163814
+ },
+ "proc_after": {
+  "pid": 605871,
+  "exe": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata",
+  "sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+  "stat_start_ticks": 163814
+ },
+ "same_process": true,
+ "valid": true,
+ "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+ "http_status": 200,
+ "finish_reason": "stop",
+ "usage": {
+  "prompt_tokens": 154734,
+  "completion_tokens": 1078,
+  "total_tokens": 155812,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ },
+ "prompt_tokens": 154734,
+ "cached_tokens": 0,
+ "completion_tokens": 1078,
+ "seconds": 628.18,
+ "answer_sha256": "0d2750db3fb1efa5e70f4d5bf31e7986bae6adae99820a7271fdf305259d0d8b",
+ "token_count": 1078,
+ "token_ids_sha256": "43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8",
+ "token_log_offsets": [
+  0,
+  7268
+ ],
+ "log_offsets": [
+  13153,
+  4555722
+ ],
+ "prompt_lines": [
+  [
+   "154734",
+   "0",
+   "154734"
+  ]
+ ],
+ "done_line_count": 0,
+ "done_lines": [],
+ "retry_markers": [],
+ "completed_serve_line_count": 1,
+ "completed_serve_lines": [
+  "strata serve: prompt 154734 tokens = 0 reused + 154734 read in 572155 ms (270.4 tok/s), 1078 generated in 55755 ms (19.3 tok/s), drafts accepted 614 of 1125, 0 checkpoints helper=reqs=19867 rows=166789 bytes=1707919360 timeouts=0 fallbacks=0 warm_repeat_determinism=1 helper_busy=0"
+ ],
+ "server_log_path": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261216-095026-605087.log",
+ "server_log_offsets": [
+  1543,
+  8849
+ ],
+ "server_done_lines": [],
+ "mem": {
+  "before": {
+   "VmHWM": "35095244 kB",
+   "VmRSS": "35095244 kB"
+  },
+  "after": {
+   "VmHWM": "35662708 kB",
+   "VmRSS": "35637304 kB"
+  },
+  "host_before": {
+   "MemAvailable_mib": 11342,
+   "SwapUsed_mib": 2
+  },
+  "host_after": {
+   "MemAvailable_mib": 9437,
+   "SwapUsed_mib": 144
+  },
+  "vram_before": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 16952958976,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 16873545728,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 481873920,
+     "total": 536870912
+    }
+   }
+  },
+  "vram_after": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 17129312256,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 17030340608,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 510099456,
+     "total": 536870912
+    }
+   }
+  },
+  "peaks": {
+   "max_rss_mib": 34826,
+   "min_avail_mib": 9136,
+   "max_swap_used_mib": 144,
+   "max_vram_mib": {
+    "card3": 16241,
+    "card4": 503,
+    "card2": 16335,
+    "nvidia0": 7809
+   },
+   "mem_peak_rss_reset_ok": true,
+   "bound": {
+    "pid": 605871,
+    "stat_start_ticks": 163814
+   },
+   "error": null
+  }
+ },
+ "mem_peaks": {
+  "max_rss_mib": 34826,
+  "min_avail_mib": 9136,
+  "max_swap_used_mib": 144,
+  "max_vram_mib": {
+   "card3": 16241,
+   "card4": 503,
+   "card2": 16335,
+   "nvidia0": 7809
+  },
+  "mem_peak_rss_reset_ok": true,
+  "bound": {
+   "pid": 605871,
+   "stat_start_ticks": 163814
+  },
+  "error": null
+ },
+ "http_error": ""
+}

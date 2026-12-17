@@ -1,0 +1,198 @@
+2026-12-16 divergence investigation: dossier decision, gate verdicts and admission gates after the seventeenth append
+  A. sixteenth append, parent-verified 2026-12-16
+    notes lane session ses_d83c97c68ffehfDQys8PK4ES6C
+    1500 lines, 208908 B at c64898d945934728319180b3f06136f80447bc933c79818e96fbd2e226dc3005
+    prefix 196685 B intact at eeac3ba8
+    tail byte-identical to run/notes_block_20261216_runner_approve_extension_audit.txt
+      12223 B at dc2045ae, cmp exit 0
+    pre-append copy run/brainfile_preappnd_20261216d.bin
+    line 1 still rule 1
+    the block holds the third look approval, the extension verification, the uprobe, passthrough and fingerprint results, the drafting-state audit and the draft gate finding
+  B. gate-fix reviewer final verdict
+    DeepSeek, session ses_d8389de86ffeWgNW69MzeUf5az, on 0868017acf to 7f1a506a23
+    REVISE with six required changes
+    R1 critical
+      the range reader step2_claim_range (boundary_candidate.py 143-147) cannot read the real boot log
+      so the new gate would burn the next window like the old one
+      carrier lines of the saved boot log
+        step2_sequence_20261215_2/helper_mt_min_cpu0_retry/logs/engine.log, null bytes removed
+      line 11 layer split across 2 GPUs CUDA0 then CUDA1 (split 30) gives the first-stage size
+      line 19 CUDA0 loads the dense weights of layers 0-29 only gives the first-stage range
+      line 24 CUDA1 loads the dense weights of layers 30-47 only gives the second-stage range
+      line 55 CUDA0 runs layers 0-29 is a second CUDA0 carrier of a different kind
+      line 54 carries the second stage again
+      the reviewer's command on that log gave across 1, primary 2, known False
+      target mechanism: full match of the dense-weight pattern with exactly one match
+      keep the duplicate and disagreement rejection
+      duplicate means two lines of the same pattern
+    R2 the boot excerpt byte for byte from the saved log with a failing run on the runner at f94666ee17 before the fix
+    R3 helper-off arm counts any claim-trace line (801 versus 824)
+    R4 B13_split_unknown_range_fails_coverage_gate must also assert step2_trace_layers_complete False
+    R5 a helper-on arm with an unreadable leg log
+    R6 critical mislabel in its own commit
+      strict analyzer row 5 to ambiguous per the approved reading table
+      1 to 3 mismatch, 6 identical, 4 and 5 ambiguous
+      cause is a counting bug at analyze_step2_strict.py 154-172
+      a one-sided 8383 pair is counted into informative_mismatch_count
+      against decision D1 at step2_analyzer_handoff.txt 120-122
+      fixture fx_zero_collision expected mismatch at step2-analyzer-check-strict/fixtures_gen.py 160 becomes ambiguous
+      must be regenerated and reported, never edited silently
+    no drift of the gate functions between 7f1a506a23 and 7ba3e882c0 (checked by command)
+    no regression for the timed ladder, the manual restore and the other two runners
+    the saved leg logs are valid evidence
+      440 claim-trace lines per leg, layer ids 0 to 29 only
+      only the reader is wrong
+    single-arm path at f94666ee17 with an unknown range under --require-trace-coverage fails closed through the evidence retry
+      but pays a full capture first
+      boot range check at 1101 fires only for the sequence path
+      failure lands per leg at 949
+    optional notes
+      O1 no split lines and no --layer-split fails closed with a misleading reason (48 layers demanded)
+      O2 a missing boot log in pin_scan (979) is an infra_unknown retry, never a pass
+      O3 single-arm captures without the flag carry no coverage gate
+      O4 the restore masking is fixed by the later commits
+      O5 the pack table is read at gate time with no sha pin (121) although the handoff records the expected sha at lines 103-104
+      O6 the reader class gates every attempt under --step2-sequence (1549-1575), stricter than the ruling
+      the expected layer set is the pack table intersect the range (816-817), not the range itself
+  C. conflict between two reviewers at f94666ee17 with an unknown range under --step2-sequence
+    the gate-fix reviewer reads a boot failure (BootFailed, runner 1002-1013)
+    the dossier reviewer reads a possible pass
+      because the per-leg gate carries the or-expected guard only under SINGLE_ARM_TRACE_COVERAGE (903-913, 949)
+    unsettled
+    the fixer settles it by harness runs on both flags and the fix must fail closed under both
+  D. stop script proposal b9c4943f APPROVED, same reviewer
+    one read-only line at stop-all.sh 35
+      ps -ww -o pid,ppid,lstart,args -p pids, before anything is sent
+    the proposal parent is byte-identical to the live script 3d960d3e, so adoption is a clean one-line change
+    exit codes, the 20 s quiet check and the TERM order unchanged
+    its own text matches no sweep pattern
+    safe to adopt between windows and never between a production stop and a boot
+    one limitation
+      pgrep and ps are two scans, so a process exiting in between appears in the TERM echo but not in the evidence line
+    adoption stays the operator's decision
+  E. dossier reviewer decision
+    DeepSeek, session ses_d8384c0b9ffeBLfRJmwQrL98F6
+    first window A1, STRATA_PREFILL_ISSUER=0 on helper_mt_min_cpu0
+      one change, no coverage flag, about 28 minutes, plus 0 MiB
+    rationale measured on the saved capture
+      only the wait-copy time changes regime across legs (5099, 7715, 7854 ms)
+      gemm-gu stays flat (4094, 4068, 4069)
+      gemm-dn stays flat (2218, 2178, 2184)
+      dequant stays flat (1597, 1538, 1550 ms)
+      the first request is the most cached
+      pool hits 11.06, 6.62, 6.19 GB
+      misses 31.4, 35.9, 36.2 GB
+    readings
+      identical repeat 1 and repeat 2 means the threaded streamed-slot copy is necessary
+        cause in copy lifetime or ordering on slot reuse
+        next audit prefill.cpp 4793-4830, then bisect COPY_EVENT_EVERY and COPY_WAIT_DEDUPE
+      all three differ excludes the copy issuer
+      warmup equal to repeat 1 but not repeat 2 excludes it too with residency partly implicated
+      a void or lost arm gives no information
+    risk: the inline issuer may be slower (comment D-5 at prefill.cpp 4802-4805) against a 900 s watchdog
+    STRATA_PREFILL_ISSUER is not stripped by the launcher (ENGINE_ENV_STRIPPED, runner 170)
+    then A2, batched PLE off on the existing variant ple_per_token_mt_min_cpu0
+      identical repeats revive the batched PLE as a cause
+      differing repeats exclude it
+    then A3, fixed workspace ROCBLAS_DEVICE_MEMORY_SIZE=33554432, only conditional
+      weakest information for cost
+      real risk of 32 MiB against 34.8 MB free on card2
+      a void window costs 5170 s
+    the drafting-off window is skipped
+      not a single-change test, no enforceable gates
+    a STRATA_DBG_FEAT window is skipped
+      a flip under tracing is inconclusive
+    no window with --require-trace-coverage or --step2-sequence until the range fix is reviewed
+  F. why not three or four warm repeats in one boot, same reviewer, measured on the saved capture
+    repeat 1 already differs from repeat 2
+      GDN first-visit exit warmup 634a f80d 4eed, repeat 1 634a f80d 96f5, repeat 2 634a 2a97 04ae
+      so a one-time transition then stable is excluded
+    the saved first-logits files (248320 floats) give mean absolute differences 0.167, 0.147 and 0.119
+      the warmup-to-repeat-2 distance is the smallest
+      so the perturbations are pairwise independent and not a monotone accumulation
+    the first token is identical in all three legs
+      argmax index 761, values 18.81, 18.68, 18.54
+    and 247344 of 248320 logits differ by more than 1e-3
+      so it is a broad numeric divergence growing from chunk 1, not a near-tie flip
+    stage-0 divergence is already shown inside the warm regime, so cold versus warm is not the only axis
+    wait-copy follows pool hit and miss (blob bytes constant at 16462540800 in all legs)
+      a symptom, not proof
+  G. admission gates for a diagnostic window, same reviewer
+    equivalent decode work means matching completion tokens for the compared pair
+      implementable only by a max_tokens cap every leg truncates at
+      completion_tokens equal to the cap and finish_reason length on every leg
+      which changes the request and needs the operator's sign-off (rules 45 and 46)
+      relaxable for exclusions only, never for a positive claim
+      an identical pair under unequal decode work is not a cause found without a second arm at matched decode work
+    claim-trace coverage not required for A1 to A3
+      claim lines are captured anyway through STRATA_PREFILL_CLAIM_TRACE=1 in the config env
+      the saved baseline itself records step2_trace_layers_complete false
+    memory tracking strict
+      per-leg peaks: host VmHWM, minimum MemAvailable, maximum swap, per-card peak VRAM
+      sampler at bench/ab-v0210/rpcprof/ab9_driver.py 247-307
+      swap 0
+      the low-VRAM warning threshold never crossed unrecorded
+      pool hit and miss and wait-copy ms kept as evidence
+    production proof strict
+      stop exit code 0 and drain verified
+      health ok and loaded
+      one real temperature-0 completion with status 200
+      both helper sockets
+      engine 54af717a with pid and start ticks recorded
+      a refusal recorded as refused_undrained and never faked
+    a coverage-free single-arm diagnostic window is acceptable under these four conditions
+    and is the only option while the range reader is broken
+  H. fixed-workspace arm, same reviewer
+    not sound as a first window, sound as an exclusion attempt only
+    an identical pair would not prove workspace-driven selection
+      the pin also changes memory pressure, allocation timing and free-VRAM shape
+    a differing pair would exclude workspace-size-driven selection for the exercised shapes only
+    the custom librocblas.so.4 carries ROCBLAS_DEVICE_MEMORY_SIZE and rocblas_set_device_memory_size
+      libhipblas.so.2.1.60100 imports the setter
+      per-handle honouring at start is unverified
+  I. binary provenance, same reviewer, measured
+    the staged engine 638131f9 is byte-identical to /mnt/srcds/Strata-wt-warm-repeat-determinism/build-warm-repeat-hip/strata
+    the worktree is clean at HEAD 0e8782e2
+    the binary mtime 2026-12-14 20:42:16 is later than the newest source mtime 18:58:48 and the commit at 18:59:05
+    strongest provenance without a manifest, so the caveat blocks no conclusion
+    cheapest close: record sha, HEAD and binary mtime in the window record
+      and treat the window-config.json source_commit c0a5b11fda as a stale hand-written label of an ancestor whose diff to 0e8782e2 touches gemm.cu, prefill.cpp and generate.cpp
+  J. reviewer advice on the privileged capture
+    ask the operator now for the diagnostic engine build in parallel
+    the uprobe window only later (interactive sudo, a strictly worse ask)
+    if the build is refused, the uprobe window is the ask after A1 and A2 come back negative
+  K. dossier corrections, same reviewer
+    the drafting-off identical warm pair has no locatable per-leg artifact in the eleven capture directories it enumerated
+      so that observation is unsupported by an on-disk record until one is found
+    the drafting-state audit's point 6 mis-types its record
+      draft_on_2/records/restore.json names the production engine booted by recover
+      draft_on_2 has no window-config.json
+      the staged drafting-off arm's config names 638131f9
+      so its conclusion may hold but not for that reason
+    the missing workspace pin is confirmed
+      platform/hip_compat/cublas_v2.h 27 makes cublasSetWorkspace return success
+      include order CMakeLists.txt 347, 350, 351
+      and the atomics pin is real (hipblasSetAtomicsMode calls rocblas_set_atomics_mode)
+    the 3600-token cap is confirmed (http_post_chat(msgs, 3600) at runner 1144)
+    the STRATA_DBG_FEAT_LAYERS default was not verified by the reviewer
+  L. parent actions
+    the final verdict details, the both-flags fail-closed requirement and the R6 counting bug sent to the Sol fixer
+    a read-only design of the diagnostic engine build dispatched to the Sol enumeration session ses_d83c97c6bffegmTJylni9N8sO6
+    a read-only search for the drafting-off pair record dispatched on DeepSeek
+    queued as the fixer's next job
+      the extension look's required changes
+      optional notes 1 to 3 of the third look
+      a per-leg memory sampler imported from bench/ab-v0210/rpcprof/ab9_driver.py
+      a binary provenance record in the attempt evidence
+    no window before the range fix, the sampler and the extension look are approved
+    operator decisions asked
+      a max_tokens cap for matched decode work
+      the diagnostic engine build authorization
+      adoption of the stop script line
+  M. in flight at append time
+    fourth reviewer look at the extension commits 3682b96d4e and f94666ee17 (session ses_d83b18565ffeOdEyz7iWVmgTOe)
+    range fix, fixer session ses_d83b6b05effeocPSj0D8nz0KEu, harness log window3/step2-harness-range-fix.log
+    local lane Q13 shared-allocation and read-before-write audit (session ses_d8679cac4ffesTj48uszFtCiu2)
+    diagnostic build design
+    drafting-off record search
+  memory notes: add nothing; no routing rule changed

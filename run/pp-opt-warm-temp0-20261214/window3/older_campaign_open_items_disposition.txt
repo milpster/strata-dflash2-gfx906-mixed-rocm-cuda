@@ -1,0 +1,179 @@
+DISPOSITION REGISTER FOR THE OLDER CAMPAIGN LISTS
+Date: 2026-12-16
+Revised 2026-12-16 in place: reviewer ruling APPROVED_WITH_CHANGES applied, sixteen changes.
+Written from the final message of the completed triage session "Triage older campaign open items"
+(session ses_d81ed7e44ffe1SN8smZOwPmkop, message msg_27e18739700105ZBh3iT8Ba70k, 2026-12-16 09:04).
+The stored session id renders in a redacted form and cannot be resolved by id alone, so the session is
+recorded by title as well: "Triage older campaign open items".
+Scope: the two older campaign open-item lists and nothing else.
+
+SOURCE
+
+Both lists are snapshots of one 172-item list, not two different lists.
+They were taken 114 seconds apart, in the session_part table of
+/home/srcds/.local/share/opencode2/opencode.db at rowids 207125 and 207206.
+Session id: ses_da447329effeIQsA24I1YvoDhW (title "Looped Qwen 3.8 in Strata prod setup").
+List A: rowid 207125, 2026-12-12 05:45:37, 172 items, 23 open.
+List B: rowid 207206, 2026-12-12 05:47:31, 172 items, 20 open.
+The open union is 23 items, not 43. The second snapshot is a strict subset of the first,
+and three items present in the first (157, 158 and 169) were closed in the second.
+Legacy tables part, todo and the old opencode-local.db hold nothing relevant to these lists.
+
+THE 23 OPEN ITEMS AS RECORDED, WITH THEIR DISPOSITION
+
+1. NEW FINDING that undercuts the memo project: the memo shows no measurable prefill gain and the pool accounting is identical between memo-on and memo-off -- disposition: finding to keep, carry forward as one documented finding, not as work
+2. Prepare the looped short-context decode point that the archive is missing -- disposition: carry forward
+3. OPERATOR AUTHORIZED OPTION 3 ("go 3", preserve quality, strictly isolate): staged isolated campaign #0 gate -> #1 -> #2 -> #3 with raw T <id> parity and Oracle review at every stage -- disposition: close as obsolete
+4. STAGE 0C_ORACLE_REVIEW_AND_REPRO_GATE: Oracle approved the diff; the gate ran twice and diverged at token 8, now attributed to a card that was failing during r2a, so Stage 0 determinism is still unproved rather than disproved -- disposition: CARRY FORWARD as an open question: Stage 0 determinism unproved: gate diverged at token 8, blamed on a card faulting during r2a, never re-run on healthy hardware.
+5. STAGE 1_ISOLATED_16K_AND_HALF_SWIGLU: implemented, Oracle approved, binary fad485b9 built; bracket legs still unrun -- disposition: carry forward, parked behind the divergence cause
+6. STAGE 2_ISOLATED_LOOP_ADAPTER_WIDENING: implemented, Oracle approved, binary 0a1b7667 built; bracket legs still unrun -- disposition: carry forward, parked behind the divergence cause
+7. STAGE 3_ISOLATED_POOL_EVICTION_FIX: implemented, Oracle approved, binary 36c031c6 built, CPU tests 3/3 PASS; bracket legs still unrun -- disposition: carry forward, parked behind the divergence cause
+8. 33_run_stage1_hip_bitwise_unit_test_inside_gpu_window -- disposition: carry forward, parked behind the divergence cause
+9. 69_stage1_has_no_positive_engagement_log_line: engagement must be proven from the borrow and reserve accounting -- disposition: FOLD INTO THE RESUME LIST as a method line under items 5 and 7: Stage 1 engagement must be proven from borrow and reserve accounting, since no positive engagement log line exists.
+10. 74_order_the_brackets_stage1_then_stage3_then_stage2 -- disposition: MOVE INTO THE RESUME LIST as the running order for items 5, 6 and 7: Stage 1, then Stage 3, then Stage 2.
+11. 75_keep_the_host_quiet_during_every_timed_bracket_leg -- disposition: CARRY FORWARD: a timed bracket leg needs a quiet host.
+12. 76_append_the_gate_and_bracket_results_to_the_journal_once_the_window_reports -- disposition: KEPT OPEN. The reviewer allowed either extending the current campaign item to name the journal and drop its window scoping, or keeping item 12 open; this register keeps item 12 open, because editing the current campaign list is not its task.
+13. 94_operator_standing_order_prod_is_always_busy: BLOCKED BY HARDWARE, prod is down with a dead SMU on 0000:09:00.0 and needs an operator cold power cycle, so it cannot be work either -- disposition: close as obsolete, standing-order half already carried, hardware half superseded by the health gate
+14. 95_append_the_always_busy_rule_to_the_skill_after_the_window: dispatching as step 0 of the health-gate lane, same one-path commit discipline -- disposition: close as obsolete, already closed in the later snapshot as DONE f1c0eee7d01f
+15. 98_do_not_remeasure_before_the_shift_is_explained: still in force, now against a hardware cause, no probe or bracket leg until a gate on healthy hardware says otherwise -- disposition: close as obsolete, retained form: a leg needs a healthy gate receipt
+16. 100_exact_parity_gate_may_be_unsound_as_designed: PARKED, the premise is no longer established, so this waits on a gate that ran on verified-healthy hardware -- disposition: KEEP as a one-line open question attached to the gate series: whether an exact-parity gate is sound as designed is unresolved.
+17. 102_add_a_health_precondition_to_the_gate: building in the round root now, BDF mapping, pre/post powerplay, bounded dmesg scan, during-leg dmesg on determinism legs only, helper health, three-valued PASS/SUSPECT/FAIL written before any token comparison -- disposition: close as obsolete, evidence in place of the word done: gate legs test file bench/fault-va/out/divergence-withinboot-20261203/test_gate_legs.py, sha256 865bb5046e2f61c74b364ab8744126dc5593cdd0d55ff24c0ecafa9597885528. The ALL GATES PASS receipt was found only as the boot identity line, line 15 of run/pp-opt-warm-temp0-20261214/window3/live_5/run_console.log; no separate receipt file exists, so that console log holds it.
+18. 103_blocked_on_operator_cold_power_cycle: prod cannot be restored in software; the supervisor is in backoff and the engine exits 2 on --split-device 0; nothing GPU-side can run until the rails are dropped and the card comes back -- disposition: close as obsolete, retained form: blocker cleared, cold power cycle retained as the known remedy
+19. 104_replace_the_three_way_falsifier_with_repeated_runs: the oracle rejected the old design, so the gate becomes three identical repeats of one arm on one card, divergence escalates to a helper-off triple, then to the other Radeon as control -- disposition: close as obsolete, subsumed by the warm three-leg repeat item
+MARKER 2026-12-16, HELPER-OFF REQUIREMENT VOID: this item requires a helper-off escalation. The operator has ruled that helper-off runs do not happen and that the engine is not designed to work without the helper, recorded as RULING THREE in operator_rulings_20261216_next_window_and_helper_policy.txt; his words, verbatim: "No helper off runs. who came up with that? i repeatedly said that we A. have already tested helper off and B. the engine is not supposed to work without helper". The helper-off escalation in this item is therefore void and must not be followed by any lane, and the item text above is kept as written so the record stays legible.
+20. 105_record_the_corrected_card_mapping: 0000:09:00.0 is rocm 1 / DRM card3, a Radeon VII and one of the two gate cards, not the CUDA helper, per journal lines 3921 and 4116 -- disposition: hardware fact to record then close. The mapping was not re-confirmed against journal lines 3921 and 4116, and the A1 boot receipt's enumerated BDFs are the pending check.
+21. 106_confirm_the_atomics_pin_is_read_by_the_gate_source: the oracle could not find STRATA_PREFILL_ATOMICS in the tree it searched, so the read sites in commit 700dacf4e0 must be reported with the handle each one governs -- disposition: close as obsolete, answered in the later snapshot with file and line. Citation corrected: the later snapshot says gemm.cu:695 and loop_adapter.cu:999, while brain-file line 627 records the tuned handle at gemm.cu:484, the prompt handle at gemm.cu:720-725 and the loop handle at loop_adapter.cu:1045-1048. The brain-file line 627 governs, because it names each of the three handles at its own site; gemm.cu:695 and loop_adapter.cu:999 were wrong. Both are recorded here.
+22. 107_pre_register_the_re_run_decision_procedure: three identical repeats equals PASS and their stream becomes the canonical Stage 0 reference; any divergence is INCONCLUSIVE, never FAIL, then helper-off triple, then other-card control -- disposition: close HELD, not applied. It closes only once the three window briefs each carry the INCONCLUSIVE-never-FAIL rule and the helper-off-then-other-card escalation, which the reviewer measured as absent from all three. Re-measured in this revision: the phrase never FAIL appears in none of the three, so that half is missing everywhere, and a1_window_brief.txt gives one helper-off mention and neither the rule nor the ladder. Two briefs do state the substance: a2_window_brief.txt gives the INCONCLUSIVE classification and the full three-step ladder, with the helper-off branch openable only by the operator, and fix_qualification_window_brief.txt gives that same rule and ladder. The close stays HELD because the condition is all three briefs, and a1 carries neither half.
+MARKER 2026-12-16, HELPER-OFF REQUIREMENT VOID: this item requires a helper-off escalation, both in its procedure and in the condition that closes it, which would make the three window briefs carry that escalation. The operator has ruled that helper-off runs do not happen and that the engine is not designed to work without the helper, recorded as RULING THREE in operator_rulings_20261216_next_window_and_helper_policy.txt; his words, verbatim: "No helper off runs. who came up with that? i repeatedly said that we A. have already tested helper off and B. the engine is not supposed to work without helper". The helper-off escalation in this item and in its close condition is therefore void and must not be followed by any lane, and the item text above is kept as written so the record stays legible.
+23. 108_no_leg_runs_until_the_operator_power_cycles: the harness work is offline and reversible, but every measurement stays blocked behind the physical fault -- disposition: close as obsolete, retained form: superseded by the health precondition
+
+SHAPE AT A GLANCE, AFTER THE REVIEWER'S RULING
+
+Carried forward: 8 items, numbers 2, 4, 5, 6, 7, 8, 11 and 16.
+Kept open: 1 item, number 12.
+Finding to keep: 1 item, number 1.
+Hardware fact to record then close: 1 item, number 20.
+In the resume list: 2 items, numbers 9 and 10.
+Obsolete, close: 9 items, numbers 3, 13, 14, 15, 17, 18, 19, 21 and 23.
+Close held: 1 item, number 22.
+The 23 are all accounted for.
+Five items moved out of the obsolete group into the carried or resume groups: 4, 11 and 16 carried,
+9 and 10 into the resume list. Item 12 is kept open rather than closed, so six items no longer carry
+an obsolete close, and obsolete falls from 16 to 9 closed plus 1 held.
+
+PREVIOUS TOTALS, SUPERSEDED
+
+Carry forward 5, finding 1, hardware fact 1, obsolete 16. Superseded by the reviewer's ruling and kept
+here so the record stays auditable. That count was wrong because it closed items 4, 9, 10, 11, 12 and 16
+on the strength of a hardware state the register itself never measured, because it called item 22 covered
+when the three briefs lack the rule that close depends on, and because item 17's close cited a word
+instead of an evidence path.
+
+THE OPERATOR DECISIONS THIS REGISTER LEAVES OPEN
+
+Items 5, 6 and 7 need the build authorization because their binaries are not on disk; item 2 needs the
+max_tokens cap; items 19 and 22 name a helper-off branch that the older list itself shows is undecided;
+only the merge-timing decision is untouched.
+MARKER 2026-12-16: the helper-off branch that items 19 and 22 name is no longer undecided; the operator has ruled it out.
+
+THE 8 CARRIED-FORWARD ITEMS
+
+item 2 -- Prepare the looped short-context decode point the archive is missing: the campaign's decode
+   evidence has no looped short-context point, and 30 generated tok/s has to be shown on decode work.
+item 4 -- Stage 0 determinism unproved: the gate diverged at token 8, blamed on a card faulting during r2a,
+   and was never re-run on healthy hardware, so no canonical reference stream exists yet.
+item 5 -- Half swiglu plus 16K residency for Stage 1: a prefill lever no current item carries.
+item 6 -- Loop adapter widening bracket for Stage 2: the loop adapter is what the Q14 lanes are reading,
+   so the widening bracket would answer a question the campaign is already circling.
+item 7 -- Pool eviction fix for Stage 3: a memory lever with CPU tests passing, and per-leg memory cost
+   is now mandatory in every leg record.
+item 8 -- HIP bitwise unit test for Stage 1: cheap, and it rules out a numeric difference before anyone times it.
+item 11 -- Quiet host for every timed bracket leg: a timed leg on a busy host measures the host, not the engine.
+item 16 -- Exact-parity gate soundness: one open line under the gate series, no action until a gate runs
+   on verified-healthy hardware.
+Parking, from each item's own disposition line: 5, 6, 7 and 8 behind the divergence cause; 4 an open
+question until a healthy-hardware re-run, 16 parked on a verified-healthy gate; 11 behind host quietness; 2 carried with no parking reason. None blocks window A1 or A2.
+
+THE 1 HARDWARE FACT TO RECORD THEN CLOSE
+
+0000:09:00.0 is rocm 1 / DRM card3, a Radeon VII and one of the two gate cards, not the CUDA helper.
+The mapping was not re-confirmed against journal lines 3921 and 4116; the A1 boot receipt's enumerated
+BDFs are the pending check.
+
+THE RESUME LIST
+
+Running order, from item 10: Stage 1, then Stage 3, then Stage 2.
+Method lines: from item 9, Stage 1 engagement must be proven from borrow and reserve accounting, since no
+positive engagement log line exists, and this applies to items 5 and 7; from item 4, no bracket leg counts
+before a gate runs on healthy hardware; from item 11, a timed bracket leg needs a quiet host.
+Rebuild fact, measured: items 5, 6 and 7 are re-derived from commits 031d4d765c with payload 4b7489b833
+(Stage 1), 74f3546b29 with payload d4bd612202 (Stage 2) and b478bf4f3b with payload de2bbe28ed (Stage 3),
+and each needs the operator's build authorization before any bracket leg, because the built binaries
+fad485b9, 0a1b7667 and 36c031c6 are not on disk.
+
+CORRECTION TO THE CURRENT CAMPAIGN LIST
+
+The current campaign list claims these 23 points are uncovered. That is too strong: at most 3 are subsumed
+by a named current item, 5 are partly covered and 4 are not covered. The reviewer's classification:
+Subsumed by a named current item, 3 at most: 13 on its standing-order half, 19, and 22 partly.
+Partly covered, 5: 4, 12, 15, 17 and 20.
+Not covered, 4: 9, 11, 14 and 21, where 14 and 21 are not covered by a current item because their coverage
+  is a later-snapshot closure. The reviewer's wording also names 16 in this group; 16 is carried as an open
+  question under the gate series, so it is counted in the carried group and not here, which is why this
+  group holds four and not five.
+The investigation's own mapping, item by item:
+item 4 is partly covered by "First diagnostic window A1, inline weight-copy issuer..." and
+  "After the window: verify its report on disk...", which do not re-run the Stage 0 gate.
+item 11 is not covered by any current item and is no longer claimed to be folded into the briefs.
+item 12 is not covered in substance by "After the window _3: verify its report on disk... record ... in
+  brainfile.txt", which names window _3 and not the journal, which is why item 12 is kept open.
+item 13 is subsumed on its standing-order half by the restored open point "Keep production occupied
+  with short local jobs..."; its hardware half is superseded by the health gate.
+item 14 is closed in the later snapshot as DONE f1c0eee7d01f, which is a later-snapshot closure and not
+  a current item. Note a disagreement inside the source: the list of 12 covered rows includes item 14,
+  yet item 14's coverage is that closure. Both statements are recorded here; they disagree on the word
+  "covered", and the later-snapshot reading governs.
+item 15 is partly covered by "Fix the demonstrated cause in engine code... warm three-leg temperature-zero
+  repeat (identical raw IDs required)", which assumes a healthy card rather than naming the receipt.
+item 17 is partly covered in effect: the gate series is in, and "A1 window executed ... ALL GATES PASS"
+  plus "Gate 1 environment amendment adjudicated APPROVE...".
+item 19 is subsumed by the warm three-leg repeat item and the A1 window.
+item 20 is partly covered: the evidence gate now enforces expected_vram_cards and nvidia0, though the
+  mapping sentence itself is not named.
+item 21 is answered in the later snapshot, gemm.cu:695 ... loop_adapter.cu:999, and that answer was wrong;
+  brain-file line 627 gives the governing values. Its coverage is that later-snapshot answer, not a
+  current item.
+item 22 is only partly subsumed by "route per the Oracle's reading table" and "readings per the dossier
+  decision", because neither carries the INCONCLUSIVE-never-FAIL rule or the helper-off-then-other-card
+  escalation that the close depends on.
+item 2 is covered only partly: the current item approves an opt-in short-context workload, it does not
+  prepare the decode point.
+The count of 23 open items in the current list is exactly right. Only "not covered" is wrong.
+
+THREE RULINGS THAT REPLACE THE DEATH NOTICES
+
+The SMU block on 0000:09:00.0. Hardware observation, retired only once the A1 boot's enumerated BDFs are
+named, because the register itself asserts the card is a gate card and the boot receipt is the check that
+settles it. Bring it back on an amdgpu error burst on that BDF, or on a repeated engine exit 2.
+The operator cold power cycle. An operator remedy that never becomes false, only not-currently-needed;
+deleting it would destroy the known fix for the next outage. Kept as the known remedy. Bring it back as
+the first step on any boot where the card enumerates but fails the gate series.
+The rule that no leg runs until that power cycle. A precondition whose restatement is the health gate, so
+it is superseded rather than refuted. Bring it back on any gate not run on verified-healthy hardware.
+
+UNVERIFIED
+
+The current campaign list's live state was not verified as a live view. The largest store snapshot with
+46 open has 301 rows (rowid 270280, 07:04) and the newest has 328 rows with 44 open (rowid 270851,
+08:01); "335 items / 46 open" matches only the on-disk archive that rowid 271513 item 0 points at
+(files/scripts/strata_todo/rebuild_20261216.json, 335 items, 46 open, 266 completed, 44 pending,
+2 in progress, 23 cancelled). Coverage was judged against that archive plus those two snapshots.
+The hardware state behind items 13, 18 and 23 and behind item 20's mapping sentence was taken from the
+caller's brief, not measured: this register made no request to port 8009 and read nothing under
+window3/a1_issuer_inline_01. In the first version that intake said prod was up; the ruling above records
+instead that these are judged, not measured.
+The tasking for this register describes that as two hardware observations judged rather than measured.
+The source names three items (13, 18, 23) plus the mapping. The two counts disagree; both are recorded
+here and neither is preferred.
+Journal lines 3921 and 4116 were not re-opened, so the card mapping in item 20 is quoted from the
+session store, not re-confirmed against the journal.

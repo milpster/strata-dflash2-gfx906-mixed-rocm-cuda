@@ -1,0 +1,10 @@
+SECTION 1: judge lines per request (a retry shows >1)
+  pp8k     PORT-B               req0 lines=2  <-- ANOMALY
+
+SECTION 2: cross-arm reply-sha gate (shared bytes, temp 0)
+  TOTAL compared=0 mismatches=0
+
+SECTION 3: anomalous ranges in full
+  --- pp8k PORT-B req0 (2 prompt lines):
+      strata serve: prompt 8032 tokens = 0 reused + 8032 read in 48530 ms (165.5 tok/s), 257 generated in 9550 ms (26.9 tok/s), drafts accepted 152 of 248, 1 checkpoints helper=reqs=2994 rows=1726
+      strata serve: prompt 8306 tokens = 8288 reused + 18 read in 379 ms (47.5 tok/s), 238 generated in 7861 ms (30.3 tok/s), drafts accepted 153 of 240, 1 checkpoints helper=reqs=2463 rows=16004 

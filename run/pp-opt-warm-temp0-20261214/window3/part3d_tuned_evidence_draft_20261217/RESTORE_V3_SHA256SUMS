@@ -1,0 +1,13 @@
+# Part 3D restore v3: recovery remains drain-gated even when receipt persistence fails.
+# Receipt and ladder write failures stay unclosed; Swift completion remains separate.
+# Offline mocks: python3 -B test_part3d_evidence.py (5 passed, exit 0).
+# Offline mocks: python3 -B test_part3d_evidence_restore_v3.py (12 passed, exit 0).
+# Standalone tuner unbuilt. Oracle re-review and explicit operator go before any window.
+e934a18b631de1124a268d3651dd7f3b1a4822711eae65f8f83595ae7fbaa2ee  run_part3d_tuned_table_window_restore_v3.py
+eb0a3c5f46ac3e4a2cdd932688481e8e268fc4967a8df7b9e0c8f405ba444365  test_part3d_evidence_restore_v3.py
+97f1f78889e0c528791088219ed167d080c5a213612d3ecb39b37c45fc7945a8  RESTORE_V2_SHA256SUMS
+2b450fb0bb8037f1fee0773061a81810aab6b8a8701d5181af9640c870c26271  run_part3d_tuned_table_window_restore_v2.py
+a2706791d9937e6698ebccd066505181952d6cb8e4376724df99d245cb9fe6f9  test_part3d_evidence_restore_v2.py
+783fe5bad56e72142e3d7d6ac733def64a2c7a426d126b74363d366da2a1f42e  run_part3d_tuned_table_window.py
+5070fddd549d5ed47ea0b1f534b44e232b3c6ab3cfa252eda16d7896c27f162e  part3d_evidence.py
+56d2712d6cc7d033d1ec4ec06a76672fb3ce278b570abc90e484675b544dd714  test_part3d_evidence.py

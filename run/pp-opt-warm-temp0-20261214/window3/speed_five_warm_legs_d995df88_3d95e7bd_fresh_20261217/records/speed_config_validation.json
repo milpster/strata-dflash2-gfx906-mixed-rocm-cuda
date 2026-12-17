@@ -1,0 +1,77 @@
+{
+ "problems": [],
+ "evidence": {
+  "parser_surface_basis": "/mnt/srcds/Strata-wt-stack-s123-r2/src/program/generate.cpp",
+  "parser_surface_flags": 224,
+  "parser_surface_check": "checked",
+  "unknown_flags": [],
+  "argv_flags": [
+   "--conversation-cache-mib",
+   "--dflash",
+   "--dflash-block",
+   "--expert-cache",
+   "--expert-cache-cpu-order",
+   "--expert-helper-ram-relief",
+   "--expert-helper-ram-relief-packs",
+   "--expert-helper-relief-arena-cap-mib",
+   "--expert-helper-relief-hot-mib",
+   "--expert-helper-slots",
+   "--expert-profile",
+   "--gpu",
+   "--kv",
+   "--kv-resident",
+   "--kv-resident-mib",
+   "--loop-adapter",
+   "--loop-passes",
+   "--max-context",
+   "--native",
+   "--native-dense-gguf",
+   "--pack",
+   "--pcie-frac",
+   "--ple-gguf",
+   "--prefill",
+   "--prompt-cache",
+   "--prompt-cache-spread",
+   "--spec",
+   "--spec-min-p",
+   "--suffix-draft",
+   "--vision",
+   "--vram-reserve-later-mib",
+   "--vram-reserve-mib"
+  ],
+  "loop_passes": [
+   "2"
+  ],
+  "prompt_cache": [
+   "0"
+  ],
+  "conversation_cache_mib": [
+   "0"
+  ],
+  "declared_env": {
+   "STRATA_POOL_SCAN_RESIST": "1",
+   "STRATA_PREFILL_CPU_SHARE": "auto",
+   "STRATA_PREFILL_HELPER": "1"
+  },
+  "required_absent_env": {
+   "STRATA_PREFILL_ATOMICS": "absent",
+   "STRATA_IQ_MT_MIN": "absent"
+  },
+  "env_unset": [
+   "STRATA_LOOP_ALLOC_CD",
+   "STRATA_PF_GEMM",
+   "STRATA_WMMA_GEMM",
+   "STRATA_PREFILL_ATOMICS",
+   "STRATA_IQ_MT_MIN"
+  ],
+  "sampling": {
+   "min_p": 0.0,
+   "presence_penalty": 0.0,
+   "repetition_penalty": 1.0,
+   "temperature": 1.0,
+   "top_k": 20,
+   "top_p": 0.95
+  },
+  "declared_basis": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/part3b_b"
+ }
+}

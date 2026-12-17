@@ -1,0 +1,14 @@
+[00:58:15] ===== DRY RUN (no prep/boot/leg/stop, no prod command) =====
+runner md5: 6dfccdf4a80e0d758016609f8e99004c (want 6dfccdf4a80e0d758016609f8e99004c)
+runner md5 OK
+launcher md5: 2671f06abe4f7d7dbf997f50055838d9 (want 2671f06abe4f7d7dbf997f50055838d9)
+launcher md5 OK
+box state [source /proc/meminfo]: MemAvailable 16466 MiB (16 GiB) | swap in use 2434 MiB of 98303 MiB
+box-state gate: PASS
+--- resolved arm/leg sequence (would-be RUN_ID per leg) ---
+  leg 1: arm lent2 -> would-be RUN_ID 20261209T005815-431684-leg1-a1 (driver pins it; runner honours RUN_ID)
+  leg 2: arm lent1 -> would-be RUN_ID 20261209T005815-431684-leg2-a1 (driver pins it; runner honours RUN_ID)
+  leg 3: arm lent2 -> would-be RUN_ID 20261209T005815-431684-leg3-a1 (driver pins it; runner honours RUN_ID)
+  leg 4: arm lent1 -> would-be RUN_ID 20261209T005815-431684-leg4-a1 (driver pins it; runner honours RUN_ID)
+--- end of dry run ---
+[00:58:15] DRY RUN: box gate would admit the round - READY

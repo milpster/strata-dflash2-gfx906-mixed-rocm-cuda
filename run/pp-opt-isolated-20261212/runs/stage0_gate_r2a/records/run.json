@@ -1,0 +1,194 @@
+{
+ "started": "2026-12-12T02:59:14+0100",
+ "args": {
+  "base_url": "http://127.0.0.1:8009",
+  "model": "swift-1.5-ud-iq3xxs-managed",
+  "log": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r2a/evidence/engine.log",
+  "config": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r2a/window-config.json",
+  "cache_dir": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r2a/window-cache",
+  "doc_tokens": 160000,
+  "small_doc_tokens": 80000,
+  "out": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r2a/records",
+  "repeat": 2,
+  "timeout": 1800,
+  "temperature": 0.0,
+  "seed": 20261208,
+  "max_tokens": 3600,
+  "park_wait": 30.0,
+  "max_captures": 4,
+  "min_free_gib": 15.0,
+  "require_trace": true,
+  "trace_gate_after": 2,
+  "legs": "A1",
+  "preleg_wait": 60.0,
+  "leg_health_timeout": 180.0,
+  "max_copy_gib": 24.0,
+  "max_boot_log_gib": 1.0,
+  "api_key": "",
+  "engine_flags_json": "{\"STRATA_PROMPT_STAGE_MEMO\": \"1\", \"STRATA_PROMPT_STAGE_MEMO_MIB\": null, \"STRATA_CPU_BATCH_WORKER\": null, \"STRATA_DRAFT_COMMIT_OVERLAP\": null}",
+  "engine_rocblas_json": "{\"path\": \"/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1\", \"sha256\": \"2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab\"}",
+  "token_log": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r2a/tokens.txt",
+  "dry_run": false,
+  "diagnostic_replay": true
+ },
+ "seed": 20261208,
+ "doc_sha": {
+  "sha_a": "08967bc880ce95476ce9b6a2d840cf4d2bcb0f806dada4ff0b4850178e671208",
+  "sha_b": "59a0d021e2f81273ff172f8fb86738884343c47a64a4a33f4b96298290ac19f0",
+  "sha_s": "af8263336c1dbde0c7f2402300bd00076331f197f6708ec4dc9f1e0925b17507",
+  "sha_a_edit": "03a5b0d745cb586385e89d9d30b0a751fdac31a7914e4d226f2e538fa728763c"
+ },
+ "plan_minimums": {
+  "continuation": "10 of 12",
+  "drop": "3 of 3"
+ },
+ "engine_flags": {
+  "STRATA_PROMPT_STAGE_MEMO": "1",
+  "STRATA_PROMPT_STAGE_MEMO_MIB": null,
+  "STRATA_CPU_BATCH_WORKER": null,
+  "STRATA_DRAFT_COMMIT_OVERLAP": null
+ },
+ "engine_rocblas": {
+  "path": "/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1",
+  "sha256": "2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab"
+ },
+ "diagnostic_replay": {
+  "plan_minimums": "not applied (one-leg diagnostic)"
+ },
+ "config": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r2a/window-config.json",
+  "sha256": "5b234398ed41672cfc24ed430160a26bb8cad719dcc1c98fa1068ee8e15e2c03"
+ },
+ "health": {
+  "status": 200,
+  "body": {
+   "status": "ok",
+   "max_context": 262144,
+   "model": "swift-1.5-ud-iq3xxs-managed",
+   "images": true,
+   "api_key": false,
+   "image_generation": false,
+   "loaded": true,
+   "service": "strata"
+  },
+  "error": ""
+ },
+ "token_log": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r2a/tokens.txt"
+ },
+ "boot_log": {
+  "log_size_at_start": 13489,
+  "engine_start_offsets": [
+   352
+  ],
+  "current_boot": {
+   "offset": 352,
+   "bytes": 13137,
+   "sha256": "c8f3609e19ebaa5fb59a02747d5f417363ec764b61eef0b930c55dbb8c3573cd"
+  }
+ },
+ "temperature0_parity": [],
+ "same_build_control": {
+  "legs": [
+   "R2-1",
+   "R2-2"
+  ],
+  "runs": 2,
+  "control_divergence_chars": null,
+  "control_length_delta_tokens": null,
+  "present": false,
+  "divergence_unit": "chars"
+ },
+ "capacity": {
+  "failed": false,
+  "floor_gib": 15.0,
+  "note": "free space asserted at every park; allocation-failure lines asserted absent"
+ },
+ "aborted": false,
+ "not_attempted": [],
+ "w2_gate": {
+  "status": "absent",
+  "failed": false,
+  "aborted": false,
+  "selected": [],
+  "not_selected": [],
+  "legs": []
+ },
+ "trace": {
+  "lines_total": 0,
+  "gate": "not_adjudicated",
+  "binding_method": "no request id in the trace: request order + prompt token count, matching trace lines in each leg's engine-log byte range",
+  "attribution_failed": false,
+  "skipped_legs": [],
+  "evidence": [
+   {
+    "leg": "A1",
+    "kind": "fresh",
+    "opportunities": []
+   }
+  ],
+  "rotation": {
+   "serials": [],
+   "numeric": [],
+   "gaps": [],
+   "rotation_proven": false,
+   "reason": "no serial gap observed (rotation not proven)"
+  }
+ },
+ "external_traffic": {
+  "serves_operator_sessions": true,
+  "endpoint": "http://127.0.0.1:8009/v1",
+  "risk": "a leg can be interleaved with or displaced by a real request; if its own prompt cannot be matched to its own n it is invalid: displaced by external traffic"
+ },
+ "finished": "2026-12-12T03:10:14+0100",
+ "log_offset_end": 99001,
+ "capture_budget": {
+  "captures": 1,
+  "copies": 1,
+  "copied_bytes": 3443418864,
+  "retained_bytes": 3443418864,
+  "stopped": null
+ },
+ "records": [
+  {
+   "leg": "A1",
+   "conversation": "A",
+   "kind": "fresh",
+   "prompt_tokens": 154734,
+   "cached_tokens": 0,
+   "fresh_tokens": 154734,
+   "seconds": 653.57,
+   "http_status": 200,
+   "answer_sha256": "0994fef4dad917cd6cb8c64b71e877348fa3c4e49a87f8046f199911ce0abe43",
+   "classification": "unknown",
+   "classification_reason": "no ledger text names included, rotation, capacity or peer",
+   "completion_tokens": 1010,
+   "answer_chars": 5362,
+   "answer_text_sha256": "0994fef4dad917cd6cb8c64b71e877348fa3c4e49a87f8046f199911ce0abe43",
+   "token_ids_sha256": "a9c418694350a49214f0da02318a268a17cebc4b19c055888090d01da1ef396b",
+   "token_ids_count": 1010
+  }
+ ],
+ "screening_a1": true,
+ "screening_a1_reason": "--screening-a1: one timed A1 leg under the harness --diagnostic-replay; development screening only, never parity or promotion evidence",
+ "boot_geometry": {
+  "source_config_exe": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/pins/stage0-gate/rpcw-hip/strata",
+  "vram": {
+   "tool": "rocm-smi --showmeminfo vram --csv",
+   "at": "2026-12-12T02:58:03+0100",
+   "cards": {},
+   "note": "--no-gpu-smi: read skipped"
+  },
+  "prefill": {
+   "requested_tokens": 16384,
+   "used_tokens": 8192,
+   "source": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage0_gate_r2a/evidence/engine.log at offset 0"
+  },
+  "chunk_count": {
+   "value": 19,
+   "prompt_tokens": 154734,
+   "chunk_tokens": 8192,
+   "reason": ""
+  }
+ }
+}

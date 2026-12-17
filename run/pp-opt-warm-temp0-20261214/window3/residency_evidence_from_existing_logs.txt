@@ -1,0 +1,431 @@
+residency_evidence_from_existing_logs.txt
+Mining of completed-leg engine logs for evidence on the expert-loan residency hypothesis.
+Campaign: run/pp-opt-warm-temp0-20261214 (warm-repeat temp-0 determinism).
+Author: read-only analysis lane, 2026-12-16. No GPU, no production, nothing sent to port 8009.
+Live window window3/a1_issuer_inline_01 was NOT opened, read, listed or stat-ed.
+
+CLASSIFICATION USED THROUGHOUT
+  MEASURED = a verbatim log line, quoted, with its file.
+  INFERRED = a conclusion this lane draws from measured lines.
+  ABSENT   = a field the logs do not carry at all.
+
+
+=====================================================================
+SECTION 0. LINE THAT CONTRADICTS THE RESIDENCY HYPOTHESIS OUTRIGHT
+=====================================================================
+MEASURED, logs/engine.log lines 45-49 (same text in the boot log of every window):
+  strata generate: expert cache 5066 slots, 9.39 GiB of VRAM; policy is
+  strata generate: the GPU computes the experts in the cache; it rounds differently from the CPU,
+                   so a reply can differ slightly from a run without the cache (same quality:
+                   bench/results/2026-09-27-cache-parity).
+                   PROFILE, ranked by routing frequency, no eviction.
+MEASURED, logs/engine.log line 50:
+  strata generate: pre-filled 5066 of 5066 slots from the profile in 14.7 s (686 MB/s); slot 0 verified
+MEASURED, logs/engine.log line 85:
+  strata generate: STRATA_COLD_FILL=3: streamed set 10464 pairs (10168 VRAM-, 3944 helper-resident
+  excluded), cap 0.00 of 31.98 GiB usable (...); filled 0 pairs = 0.00 GiB in 0.0 s
+  (0 refused, 10464 skipped) (HARD pins: eviction cannot take them back)
+
+INFERRED: the resident loan is declared no-eviction and hard-pinned at boot, and it is filled
+to 5066 of 5066 slots before the first request in every window that printed the line. If eviction
+truly cannot take those slots back, then no request can change the resident expert region's
+CONTENTS, so "the reused expert-weight region carries state from the previous request" cannot be
+the mechanism for weight data. What a request can change is the streamed pool and the free-VRAM
+balance, and the logs show both of those changing per request (Section 3, Section 6).
+So the hypothesis survives only in the narrower form: the warm leg starts from a different
+POOL/free-memory condition, not from different resident expert bytes.
+
+INFERRED (limits of the contradiction): the "no eviction" line is a policy statement printed at
+boot. No log line confirms at request time that the 5066 slots still hold the profile bytes.
+The contradiction is therefore a contradiction of the stated mechanism, not a direct measurement
+of the region. Section 8 names the one field that would settle it.
+
+
+=====================================================================
+SECTION 1. LEGS READ (identity and source files)
+=====================================================================
+All paths relative to run/pp-opt-warm-temp0-20261214/.
+Per-leg files: records/leg_<name>.engine-log.txt (engine stdout captured between log_offsets)
+and records/leg_<name>.json (driver record). Boot files: logs/engine.log, records/boot_identity.json.
+
+ win  dir (prefix for leg files)                                    engine sha256 (proc_before)
+ W1   records/                                                     d995df88...9aa8c2  3 legs, 1 boot, alive
+ W2   window2/records/                                             d995df88...9aa8c2  warmup ok, rep1 died 503
+ W2R  window2_rerun/records/                                       d995df88...9aa8c2  rep1 died 503, rep2 new pid
+ D2   window3/draft_on_2/helper_mt_min_cpu0_retry/records/         candidate-pin 0e8782e2  3 legs
+ BC2  window3/boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records/
+                                                                   candidate-pin 0e8782e2  3 legs, first-logits.*
+ S2R  window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records/
+                                                                   candidate-pin 0e8782e2  3 legs, GDN_HASH
+ S2R2 window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry2/records/
+                                                                   candidate-pin 0e8782e2  rep2 truncated at 7 chunks
+ L1   window3/live_1/helper_off/records/                           candidate-pin 0e8782e2  3 legs, helper off
+ L3   window3/live_3/helper_mt_min_cpu0/records/                   candidate-pin 0e8782e2  3 legs
+ L4   window3/live_4/helper_no_spec_mt_min/records/                candidate-pin 0e8782e2  2 legs ok, rep2 503
+
+Two expert geometries appear, and they are not interchangeable:
+  7715 experts / 16462540800 B (15699.9 MiB) per chunk  -> drafting-on windows
+  7028 experts / 14999347200 B (14304.5 MiB) per chunk  -> no-spec windows (W2, W2R, L4)
+
+
+=====================================================================
+SECTION 2. LOAN AND RESIDENCY LINES
+=====================================================================
+Every loan/residency line the engine prints is a BOOT line. Not one of them appears inside a
+per-leg capture: leg captures begin after the request-start warning and the reuse line.
+MEASURED counts: "prompt path borrows" occurs 2x per boot log (one line per card) and 0x in every
+leg_*.engine-log.txt of every window.
+
+MEASURED, logs/engine.log (also in every completed window's logs/engine.log):
+  L45  strata generate: expert cache 5066 slots, 9.39 GiB of VRAM; policy is
+  L50  strata generate: pre-filled 5066 of 5066 slots from the profile in 14.7 s (686 MB/s); slot 0 verified
+  L52  strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5102 slots (10.14 GiB),
+       5102 of its 9216 profiled pairs; slot 0 verified
+  L54  strata generate: expert-helper: 14408 of 24576 ranked pairs eligible in layers 0..47
+       (10168 held by a cache, 0 outside the window, 0 outside the geometry, 0 repeated, 0 Hadamard-folded)
+  L55  strata generate: expert-helper: asking 4600 slots = 9198464000 B aligned of 14408 eligible ...
+  L57  expert-helper: 3944 rows on /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock
+       (mirrored 3944/4600 slots, 7.32 GiB, device free at hello 7515 MiB)
+  L68  strata serve: the prompt path borrows 4207 CUDA0 cache slots (7.78 GiB)
+  L69  strata serve:   CUDA1 prompt path borrows 3601 of its 5102 slots (7.15 GiB)
+  L82  strata serve: foresight swap: 2 slots per layer on 2 card(s), up to 32 copies per card and
+       window, admit after 2 miss(es), reuse after 4 windows
+  L85  strata generate: STRATA_COLD_FILL=3: ... filled 0 pairs = 0.00 GiB ...
+
+MEASURED, the same two borrow lines in the 0e8782e2-pinned windows
+(window3/draft_on_2/helper_mt_min_cpu0_retry/logs/engine.log L71-72, and identical in
+window3/boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/logs/engine.log L71-72,
+window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/logs/engine.log):
+  L71  strata serve: the prompt path borrows 4207 CUDA0 cache slots (7.78 GiB)
+  L72  strata serve:   CUDA1 prompt path borrows 3601 of its 5102 slots (7.15 GiB)
+MEASURED, window2/logs/engine.log L64-65 and window2_rerun/logs/engine.log L64-65
+(the 5593-slot configuration, larger CUDA1 cache):
+  strata serve: the prompt path borrows 3996 CUDA0 cache slots (7.39 GiB)
+  strata serve:   CUDA1 prompt path borrows 3405 of its 5593 slots (6.76 GiB)
+
+MEASURED, per-chunk residency accounting, identical text in all 10 chunks of all 3 legs of
+every readable window (e.g. records/leg_warmup.engine-log.txt L11, records/leg_warm_repeat_1
+L10, records/leg_warm_repeat_2 L9):
+  ... | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | ...
+MEASURED, one per leg, same three files:
+  strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the
+  router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+MEASURED, counts per leg (grep of 'scan_ins ... scan_ev ...'): 10 occurrences per 10-chunk leg,
+all reading "scan_ins 0 scan_ev 0 (events)".
+
+MEASURED, the request-start reuse/accounting line. It is byte-identical in all 29 leg
+captures of the ten windows read here, and in all 42 engine-log captures campaign-wide outside
+the live directory (single distinct value):
+  strata serve: reuse: n=154734 held=0 after=0 slot=0 parked=0 disk=0 shared=-1 disk_full=0
+  serial=0 ckpts=0 winner=none mounted=0 rc=0
+
+INFERRED: "held=0 after=0 slot=0" is about conversation/parking state, not about the expert loan.
+Nothing in this line reports slots lent, slots borrowed, slots resident or refills per request.
+No leg log carries a per-request loan receipt. That is the central gap (Section 8).
+
+
+=====================================================================
+SECTION 3. EXPERT BYTES STAGED: WARMUP CHUNK 1 VERSUS REPEAT CHUNK 1
+=====================================================================
+Two measured counters exist.
+
+(3a) Per-chunk pool accounting (prefill expert staging), MEASURED.
+Quoted warmup line, records/leg_warmup.engine-log.txt L11:
+  strata prefill timing: chunk 1 gpu=1 MMQ groups gate/up 8608 down 8608 | ... | experts 7715
+  blobs 16462540800 (15699.9 MiB) | pool hit 12851993600 miss 28993433600 | scan_ins 0 scan_ev 0 ...
+Quoted repeat line, records/leg_warm_repeat_1.engine-log.txt L10:
+  strata prefill timing: chunk 11 gpu=1 MMQ groups gate/up 8608 down 8608 | ... | experts 7715
+  blobs 16462540800 (15699.9 MiB) | pool hit 6569625600 miss 35857459200 | ...
+Quoted steady-state line, records/leg_warm_repeat_1.engine-log.txt L20:
+  strata prefill timing: chunk 12 gpu=1 ... | pool hit 1901824000 miss 38807424000 | ...
+
+win  leg       chunks  chunk1 hit   chunk1 miss   leg hit      leg miss      helper bytes
+W1   warmup    10      12.852 GB    28.993 GB     36.284 GB    320.905 GB    1212047360
+W1   rep1      10       6.570       35.857        30.804       350.099       1326469120
+W1   rep2      10       6.067       36.122        30.430       351.754       1459384320
+W2R  warmup    10      12.034       26.260        46.545       297.854        868659200
+W2R  rep1      10       7.598       30.943        42.080       305.510        ABSENT (died 503)
+W2R  rep2       6      11.937       25.935        28.567       173.431        ABSENT (died 503)
+D2   warmup    10      11.063       31.475        34.745       341.394       2402273280
+D2   rep1      10       6.579       35.926        30.631       352.513       1292748800
+D2   rep2      10       6.061       35.960        30.028       353.057       1449369600
+BC2  warmup    10      11.063       31.299        34.880       343.278       2364528640
+BC2  rep1      10       6.909       35.623        30.937       351.753       1666590720
+BC2  rep2      10       6.317       35.778        30.419       351.062       1516503040
+S2R  warmup    10      11.063       31.416        35.243       343.477       1314109440
+S2R  rep1      10       6.625       35.868        30.970       351.290       1729669120
+S2R  rep2      10       6.191       36.219        30.421       350.510       1370040320
+L4   warmup    10      12.034       26.515        46.471       298.220       1341716480
+L4   rep1      10       7.604       31.124        42.591       306.445       1341716480
+L4   rep2       8       7.785       31.408        31.067       263.949       ABSENT (died 503)
+L1   warmup    10      10.943       31.889        34.899       344.622       2161418240
+L1   rep1      10       6.538       35.976        30.779       351.841       1630996480
+L1   rep2      10       6.558       35.880        30.588       351.157       1278310400
+L3   warmup    10      11.067       31.517        34.732       343.150       1494231040
+L3   rep1      10       6.069       35.611        30.062       350.259       1699461120
+L3   rep2      10       5.915       35.702        29.573       349.653       2478284800
+S2R2 warmup    10      10.947       31.428        35.406       344.237       1543464960
+S2R2 rep1      10       6.321       35.857        30.419       351.572       2169477120
+S2R2 rep2       7       6.191       35.997        17.602       264.667       ABSENT (truncated)
+(chunk 11/21 numbering for rep1/rep2 in W1 only; other windows number 1-10 per leg.)
+
+MEASURED, steady-state invariance: chunk 2..10 of every 7715-expert leg report
+"pool hit 1901824000" with a miss within 5% of 37.5 GB. The warmup/repeat difference is confined
+to the FIRST chunk of each request. The single exception is chunk 10/20/30, a chunk whose
+sum(maxr) gate/up drops to 1309860 and whose hit jumps to 8.2-9.1 GB in every leg.
+
+(3b) helper=reqs / rows / bytes on the completed-request line, MEASURED.
+Quoted, records/leg_warmup.engine-log.txt L168:
+  strata serve: prompt 154734 tokens = 0 reused + 154734 read in 682412 ms (226.7 tok/s),
+  892 generated in 45175 ms (19.7 tok/s), drafts accepted 512 of 849, 0 checkpoints
+  helper=reqs=16138 rows=118364 bytes=1212047360 timeouts=0 fallbacks=0
+Same field shape in every completed leg (table column "helper bytes" above). It scales with the
+number of generated tokens, not with the leg's position in the boot: D2 warmup staged 2.40 GB for
+1503 tokens, D2 rep1 staged 1.29 GB for 894. It has no monotone warmup->repeat direction.
+
+INFERRED: the pool counter is the informative one. A warm repeat does not re-stage the same bytes
+as warmup; it re-stages MORE (miss rises by 5-7 GB in chunk 1) and hits LESS. The resident profile
+region is unchanged, so the extra misses must be streamed experts that the previous request's
+routing had left in the RAM pool and that this routing does not need, plus the eviction churn that
+happens as the new 16384-token routing window fills the pool.
+
+
+=====================================================================
+SECTION 4. SHORT READ, PARTIAL FILL, FALLBACK, MISSED DEADLINE, TIMEOUT
+=====================================================================
+MEASURED absences, by grep over every readable leg and boot log (null bytes stripped first):
+  "partial fill"        0 occurrences, any window.
+  "missed deadline"     0 occurrences, any window.
+  "short read"          only in engine help text, never as a runtime event, e.g.
+                        window2/logs/engine.log L154 "with the GPUs overlapped - 1 = the
+                        prompt's short reads, 2 = decode as well".
+  "timeout"             only help text ("--expert-helper-timeout-ms N  the per-window
+                        begin/finish bound (default 20; a late ...") and the zero counters below.
+  helper timeouts       "timeouts=0 fallbacks=0" in every completed-request line of every leg.
+MEASURED, the three legs that actually died (driver record, not an engine event):
+  window2/records/leg_warm_repeat_1.json http_error:
+    {"error": {"type": "server_error", "message": "the engine said nothing for 300 s during the
+     request; the server ended the engine; the next request restarts it"}}
+    (http_status 503, same_process false, seconds 454.32)
+  window2_rerun/records/leg_warm_repeat_1.json http_error:
+    {"error": {"type": "server_error", "message": "the engine stopped unexpectedly
+     (exit code None); the next request restarts it"}}
+  window2_rerun/records/leg_warm_repeat_2.json http_error: same 300 s message, new pid 3239423.
+  window3/live_4/helper_no_spec_mt_min/records/leg_warm_repeat_2.json: http_status 503.
+  window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry2/records/leg_warm_repeat_2
+  engine log stops after chunk 7 (7 of 10 chunks, 32 of 40 GDN_HASH lines): a truncated leg,
+  driver record http_status (see its leg json) not a text message.
+
+MEASURED, a wait that did end but is NOT labelled a timeout, records/leg_warm_repeat_1.engine-log.txt L3:
+  strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 3 ms,
+  waiting for each chunk 0 ms, after each chunk (the draft layer, progress) 0 ms, PLE 9855 ms
+and the matching "host sync" field of the chunk line, records/leg_warm_repeat_1 L9:
+  strata prefill timing: chunk 11 tokens 16384 wall 26676 ms gpu=1 | experts_host 25891, PLE 0,
+  host setup 3, host sync 312, host after 441
+INFERRED: "host sync" is the only per-chunk wait the logs quantify (118-323 ms), and it never
+approaches the 10 s helper bound or the 300 s server watchdog in any readable leg.
+
+MEASURED, the VRAM line that DOES differ per request (Section 6) is a warning, not an error.
+
+
+=====================================================================
+SECTION 5. STAGE BOUNDARY LINES (stage 0 / stage 1, layer ranges)
+=====================================================================
+MEASURED, logs/engine.log L9, L17, L22, L27, L78, L79:
+  strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)
+  strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only
+  strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only
+  strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 11.65 GiB free
+  strata serve: layer split: layers 0-29 (CUDA0), 30-47 (CUDA1), one hand-off per window
+  strata serve: layer split: the cut is inside the looped core [16,32): each window visits the
+  stages 4 times in turn (T=2)
+MEASURED, the loop-plan audit, 20 lines in the warmup leg of every window, 0 in every repeat leg
+(e.g. window3/draft_on_2/helper_mt_min_cpu0_retry/logs/engine.log L196-229 and the same 20 lines
+inside window3/draft_on_2/helper_mt_min_cpu0_retry/records/leg_warmup.engine-log.txt):
+  verify: loop plan audit ok: stage [0,30) visits 2 passes {0,1} steps 44 gdn ord0 0 base 23 alloc 34 qsa ord0 0 base 7 alloc 10
+  verify: loop plan audit ok: stage [30,48) visits 2 passes {0,1} steps 20 gdn ord0 23 base 13 alloc 14 qsa ord0 7 base 5 alloc 6
+MEASURED deviation check: the two ranges are [0,30) and [30,48) with 44 and 20 steps in every
+window and every repetition, no leg deviated. The only stage-related number that differs between
+windows is CUDA1's expert-cache slot count (5102 in the drafting windows, 5593 in
+window2/window2_rerun/live_4) and the 0e8782e2 boot adds one line that the older binary lacks:
+  strata serve: adaptive overlap: off: not on a layer split
+MEASURED by count: 'loop plan audit ok' appears 20x in leg_warmup, 16x in
+window2_rerun/records/leg_warmup (that capture starts mid-request), 4x in
+window3/live_4/helper_no_spec_mt_min/records/leg_warmup, and 0x in every
+leg_warm_repeat_1 / leg_warm_repeat_2 of every window.
+
+
+=====================================================================
+SECTION 6. FIRST REQUEST VERSUS LATER REQUESTS IN THE SAME BOOT
+=====================================================================
+MEASURED, request start, one line per leg, the only per-request state line with a changing value.
+records/leg_warmup.engine-log.txt L1:
+  strata serve: WARNING: only 280 MiB of VRAM free at the start of this request (below 512 MiB):
+  when the card is this full the driver can page GPU memory to system RAM, decode falls to a few
+  tok/s and a window may never finish (#2065). Add --vram-reserve-mib 512 to the config's args, ...
+records/leg_warm_repeat_1.engine-log.txt L1:  only 66 MiB of VRAM free at the start of this request
+  ... Add --vram-reserve-mib 704 ...
+records/leg_warm_repeat_2.engine-log.txt: line absent (VRAM above the 512 MiB threshold).
+
+win   warmup          rep1           rep2
+W1    280 MiB         66 MiB         no warning
+D2    280 MiB         66 MiB         no warning
+BC2   280 MiB         66 MiB         no warning
+S2R   280 MiB         66 MiB         no warning
+L1    280 MiB         66 MiB         no warning
+L3    280 MiB         66 MiB         no warning
+W2R   266 MiB         54 MiB         266 MiB
+L4    280 MiB         68 MiB         no warning (503)
+W2    266 MiB         54 MiB         (leg died)
+
+MEASURED, the response to "does the log distinguish first from later requests":
+  It distinguishes them only indirectly, in three ways:
+  a) chunk numbering is global to the boot: warmup prints chunks 1-10, rep1 11-20, rep2 21-30
+     (W1, D2, BC2, L1, L3, L4); the other windows restart at 1 per leg.
+  b) the loop-plan audit (20 lines) and the QSA line "strata prefill: QSA layers: norm + rope in one
+     pass on, attention gate in the attention epilogue off" appear in the warmup leg and NOT in the
+     repeats (counts in Section 5).
+  c) the request-start free-VRAM warning (above).
+  No residency counter, no loan receipt and no borrow line is ever repeated per request.
+  The reuse line is byte-identical for all three requests.
+INFERRED: (b) shows the engine plans and audits the loop stage range once per boot, on the first
+request, and does not re-audit on warmer requests. That is the only place the logs treat the first
+request differently at the stage level.
+
+
+=====================================================================
+SECTION 7. ANSWERS TO THE FOUR QUESTIONS
+=====================================================================
+Q1. Do residency and refill counters differ between a warmup and its following warm legs, and in
+which direction?
+MEASURED: yes, but only in the streamed pool counters and only in the first chunk of each request.
+  chunk-1 pool hit falls from 10.94-12.85 GB at warmup to 5.92-7.79 GB at every repeat, and
+  chunk-1 pool miss rises by the same amount in all complete legs (25.9-31.9 GB -> 30.9-36.2 GB),
+  in all 9 readable windows and both geometries. One qualifier: the two TRUNCATED repeat legs
+  break the pattern, window2_rerun rep2 chunk-1 miss 25.935 GB and live_4 rep2 31.408 GB, so the
+  rise is established only on complete 10-chunk repeat legs. Chunks 2-10 are unchanged (hit 1901824000, identical text).
+  The boot loan lines (5066 slots, borrows 4207/3601, pre-filled 5066/5066, COLD_FILL filled 0)
+  are ABSENT from every leg log, so no leg reports its own resident-slot count.
+MEASURED second counter: helper bytes per request do not move monotonically
+  (warmup 0.87-2.40 GB, rep1 1.29-2.17 GB, rep2 1.27-2.48 GB) and track generated tokens.
+INFERRED: the direction is "first chunk of a repeat hits the pool less than the first chunk of the
+warmup". That is consistent with pool churn across the request boundary; it is not evidence about
+resident expert bytes.
+
+Q2. Is there any leg where a warm leg demonstrably started from a different loan state than the leg
+before it, proven by a log line rather than by reasoning?
+MEASURED: for the expert loan, no. No per-request line states slots lent, borrowed, resident or
+refilled, so no leg can prove a loan difference.
+MEASURED: for other carried state, yes, two independent lines:
+  - free VRAM at request start: 280 MiB -> 66 MiB -> no warning (W1, D2, BC2, S2R, L1, L3);
+    266 -> 54 -> 266 MiB (W2R, including the leg that ran in a fresh process).
+  - GDN recurrent state, window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records,
+    the first stage-0 hash line of each leg (34 hashes each, quoted in full):
+      leg_warmup       L36: 634a f80d 4eed b827 75e3 04cb 327a 428e 1cd8 fe47 6b39 69a0 f1a0 9d77
+                            03ed b7f0 d9ed b7d3 20a8 dc6c 5054 a508 b46a 8383 x11
+      leg_warm_repeat_1 L35: 634a f80d 96f5 1560 e8fd b858 9d8f 23a2 d915 f003 eef1 f881 43a7 9e3e
+                            877f 06af 566e 8627 8682 821f 2e89 3958 c95b 8383 x11
+      leg_warm_repeat_2 L34: 634a 2a97 04ae 0bca b5e0 dbc4 229e 5929 3305 2555 7aa7 796b dde4 2812
+                            0dbd 44e3 0a94 3f6e 8c04 06ff bb90 fc10 7743 8383 x11
+    Measured structure: all three lines carry 23 non-8383 hashes and the same 11 trailing 8383
+    words, so the 8383 tail does NOT discriminate. The hashes diverge at the THIRD word
+    (warmup 4eed, repeat_1 96f5, repeat_2 04ae); words 1-2 agree between warmup and repeat_1
+    (634a f80d) and only word 1 agrees with repeat_2. Per the analyzer handoff (W/step2_analyzer_handoff.txt:76-88)
+    the 8383 rows are zero-state candidates and the 23/11 split is the expected anchor, so it is
+    normal, not a warmup-only artefact. What is measured at the request boundary is therefore that
+    the GDN recurrent state differs from the third hashed row onward, and it differs between every
+    pair of legs, warmup included. It is a GDN differencing, not a loan differencing.
+INFERRED: whatever makes warm legs differ from warmup, it is already visible in the first hash line
+of the first pass, i.e. downstream of layer 16-23 GDN recurrence, not only in the sampled tokens.
+
+Q3. Do the logs show the group-definite-head or equivalent hash lines, and once per pass or once
+per stage?
+MEASURED: the string "group-definite-head" and "definite" appear in no log or record in this
+campaign (grep over all *.log, *.txt, *.json outside the live dir: 0 hits).
+What exists is "strata prefill: GDN_HASH", and only in three windows:
+  window3/boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records
+  window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records
+  window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry2/records
+  window3/step2-analyzer-check/attempt_copy/records and the analyzer fixtures (copies, not runs)
+MEASURED count: exactly 40 lines per complete leg (4 per chunk x 10 chunks); 32 in the truncated
+7-chunk leg. Per chunk the order is: hash A (stage 0, pass 0), hash B (stage 1, pass 0),
+hash A with a changed tail (stage 0, pass 1), hash B with a changed tail (stage 1, pass 1), e.g.
+  window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records/leg_warmup.engine-log.txt
+  L36, L39, L56, L88 (chunk 1), L94, L97, L114, L144 (chunk 2) ...
+MEASURED: the head hashes are NOT log lines. The windows that hash them write binary files
+  first-logits.0 / first-logits.1 / first-logits.2 (970.0 KiB each) in
+  window3/boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/ and
+  window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry2/, plus second-token-logits.bin.
+INFERRED: the hash is taken once per (chunk, stage, loop pass) = 4 per chunk, so it marks both
+stage boundaries and both passes; it is not once per request and not once per stage only. The
+campaign's head comparison lives in the logits files, not in the log text.
+
+Q4. If the logs cannot answer the residency question, say so plainly.
+MEASURED/ABSENT: they cannot. There is no per-request residency, loan or refill line anywhere in
+the campaign; every loan figure is a boot constant. The logs can only show that the pool and free
+VRAM change across the request boundary, not what the resident expert region contained.
+What a diagnostic build must print to settle it, next window, is listed in Section 8, and the
+decisive single item is a per-request hash of the resident slot table (item 7).
+
+
+=====================================================================
+SECTION 8. FIELDS TO ADD SO THE NEXT WINDOW CAN ANSWER THE QUESTION
+=====================================================================
+All are new prints; none exists in any log read here.
+ 1. A request receipt printed once at the start of every request, carrying a request index:
+    "req=<i> boot=<i> prompt=<tokens> resident_slots=<n> of <m> borrowed_cuda0=<n> borrowed_cuda1=<n>
+     pool_resident_pairs=<n> pool_hits=<n> pool_misses=<n> free_vram_mib=<n>"
+    Today the free-VRAM figure exists only in a warning line and disappears above the threshold.
+ 2. Re-borrow accounting per request: "prompt path borrows N CUDAx slots (k re-used from req=<i-1>)"
+    rather than the boot-only "the prompt path borrows 4207 CUDA0 cache slots".
+ 3. Per-request refill/evict counters: "refilled M of N resident slots, evicted E, refused R" at
+    request start and request end, to test the boot claim "no eviction ... (HARD pins: eviction
+    cannot take them back)" on every request rather than once.
+ 4. A request index stamped on the chunk line ("chunk 11 req=2"), so first-versus-later stops
+    being inferred from chunk numbering.
+ 5. The loop-plan audit ("verify: loop plan audit ok: stage [0,30) ...") repeated on every request,
+    not only the first, so stage-range drift between requests would show.
+ 6. A per-request first-chunk staging summary with the hit/miss split named by request, since the
+    measured warmup-versus-repeat difference is confined to chunk 1.
+ 7. DECISIVE: a per-request content hash of the resident expert slot table per card, in the same
+    spirit as GDN_HASH: "strata serve: RESIDENT_HASH cuda0=<hex> cuda1=<hex> slots=5066 borrowed=4207".
+    Equal hash at the start of req 1, 2 and 3 proves the loan is identical across the boundary and
+    kills the residency hypothesis; a different hash names the mechanism. This one line is worth
+    more than every other item here.
+ 8. GDN_HASH (and any head hash) in every arm, not only in the --step2-sequence arms, so the
+    state divergence can be located per layer per pass in the plain warm-repeat runs.
+ 9. The helper staging counter split by request: today helper=reqs/rows/bytes is a whole-request
+    total and mixes prompt staging with decode; print the prompt-phase share separately.
+
+
+=====================================================================
+SECTION 9. WHAT WAS READ AND WHAT WAS EXCLUDED
+=====================================================================
+READ (all with null bytes stripped by tr -d '\\0'):
+  run/pp-opt-warm-temp0-20261214/logs/engine.log
+  run/pp-opt-warm-temp0-20261214/records/ (3 leg engine logs, 3 leg json, boot_identity.json)
+  run/pp-opt-warm-temp0-20261214/verdict.json
+  run/pp-opt-warm-temp0-20261214/window2/logs/engine.log, window2/records/ (2 leg logs, 2 leg json)
+  run/pp-opt-warm-temp0-20261214/window2_rerun/logs/engine.log, window2_rerun/records/ (3 leg logs,
+    3 leg json), window2_rerun/verdict.json
+  run/pp-opt-warm-temp0-20261214/window3/draft_on_2/helper_mt_min_cpu0_retry/{logs/engine.log,
+    records/leg_*.engine-log.txt, records/evidence.json}
+  run/pp-opt-warm-temp0-20261214/window3/boundary_capture_staged_engine_draft_on_2/
+    helper_mt_min_cpu0_retry/{logs/engine.log, records/leg_*.engine-log.txt}
+  run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/
+    {logs/engine.log, records/leg_*.engine-log.txt}
+  run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry2/
+    records/leg_*.engine-log.txt
+  run/pp-opt-warm-temp0-20261214/window3/live_1/helper_off/records/leg_*.{engine-log.txt,json}
+  run/pp-opt-warm-temp0-20261214/window3/live_3/helper_mt_min_cpu0/records/leg_*.{engine-log.txt,json}
+  run/pp-opt-warm-temp0-20261214/window3/live_4/helper_no_spec_mt_min/records/leg_*.{engine-log.txt,json}
+  run/pp-opt-warm-temp0-20261214/window3/a1_window_brief.txt (brief only, to identify the live arm)
+  run/pp-opt-warm-temp0-20261214/window3/step2_analyzer_handoff.txt (hash-line definition only)
+
+EXCLUDED DELIBERATELY:
+  run/pp-opt-warm-temp0-20261214/window3/a1_issuer_inline_01 - the live window. Not opened,
+  not listed, not stat-ed. Every find/grep in this lane carried
+  "-path ./window3/a1_issuer_inline_01 -prune" or an equivalent explicit exclusion.
+  Also not used as evidence: window3/step2-analyzer-check-strict/fixtures/** (synthetic fixtures,
+  copied logs used to test the reader), window3/step2_check_scratch/** (probe scaffolding).
+  No process was signalled, no port was contacted, no file outside this deliverable was written.

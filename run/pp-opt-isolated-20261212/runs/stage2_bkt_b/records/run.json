@@ -1,0 +1,191 @@
+{
+ "started": "2026-12-13T07:10:58+0100",
+ "args": {
+  "base_url": "http://127.0.0.1:8009",
+  "model": "swift-1.5-ud-iq3xxs-managed",
+  "log": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/arms/stage2_bracket/logs/engine.log",
+  "config": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage2_bkt_b/window-config.json",
+  "cache_dir": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage2_bkt_b/window-cache",
+  "doc_tokens": 160000,
+  "small_doc_tokens": 80000,
+  "out": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage2_bkt_b/records",
+  "repeat": 3,
+  "timeout": 1800,
+  "temperature": 0.0,
+  "seed": 20261208,
+  "max_tokens": 3600,
+  "park_wait": 30.0,
+  "max_captures": 4,
+  "min_free_gib": 15.0,
+  "require_trace": true,
+  "trace_gate_after": 2,
+  "legs": "A1",
+  "preleg_wait": 60.0,
+  "leg_health_timeout": 180.0,
+  "max_copy_gib": 24.0,
+  "max_boot_log_gib": 1.0,
+  "api_key": "",
+  "engine_flags_json": "{\"STRATA_PROMPT_STAGE_MEMO\": \"1\", \"STRATA_PROMPT_STAGE_MEMO_MIB\": null, \"STRATA_CPU_BATCH_WORKER\": null, \"STRATA_DRAFT_COMMIT_OVERLAP\": null}",
+  "engine_rocblas_json": "{\"path\": \"/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1\", \"sha256\": \"2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab\"}",
+  "token_log": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage2_bkt_b/tokens.txt",
+  "dry_run": false,
+  "isolated_bracket_a1": true
+ },
+ "seed": 20261208,
+ "doc_sha": {
+  "sha_a": "08967bc880ce95476ce9b6a2d840cf4d2bcb0f806dada4ff0b4850178e671208",
+  "sha_b": "59a0d021e2f81273ff172f8fb86738884343c47a64a4a33f4b96298290ac19f0",
+  "sha_s": "af8263336c1dbde0c7f2402300bd00076331f197f6708ec4dc9f1e0925b17507",
+  "sha_a_edit": "03a5b0d745cb586385e89d9d30b0a751fdac31a7914e4d226f2e538fa728763c"
+ },
+ "plan_minimums": {
+  "continuation": "10 of 12",
+  "drop": "3 of 3"
+ },
+ "engine_flags": {
+  "STRATA_PROMPT_STAGE_MEMO": "1",
+  "STRATA_PROMPT_STAGE_MEMO_MIB": null,
+  "STRATA_CPU_BATCH_WORKER": null,
+  "STRATA_DRAFT_COMMIT_OVERLAP": null
+ },
+ "engine_rocblas": {
+  "path": "/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1",
+  "sha256": "2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab"
+ },
+ "isolated_bracket_a1": true,
+ "screening_a1": false,
+ "evidence_class": "isolated_bracket_a1",
+ "config": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage2_bkt_b/window-config.json",
+  "sha256": "6a34deb83c582039025a5d2369966f1f250169f4e96b86d8fc3447ab593fb6ac"
+ },
+ "health": {
+  "status": 200,
+  "body": {
+   "status": "ok",
+   "max_context": 262144,
+   "model": "swift-1.5-ud-iq3xxs-managed",
+   "images": true,
+   "api_key": false,
+   "image_generation": false,
+   "loaded": true,
+   "service": "strata"
+  },
+  "error": ""
+ },
+ "token_log": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage2_bkt_b/tokens.txt"
+ },
+ "boot_log": {
+  "log_size_at_start": 13016,
+  "engine_start_offsets": [
+   352
+  ],
+  "current_boot": {
+   "offset": 352,
+   "bytes": 12664,
+   "sha256": "1f18c8af8781bad5762b841e6d783d51a0e226216ca3d3bd46f567cef84080ff"
+  }
+ },
+ "temperature0_parity": [],
+ "same_build_control": {
+  "legs": [
+   "R2-1",
+   "R2-2"
+  ],
+  "runs": 2,
+  "control_divergence_chars": null,
+  "control_length_delta_tokens": null,
+  "present": false,
+  "divergence_unit": "chars"
+ },
+ "capacity": {
+  "failed": false,
+  "floor_gib": 15.0,
+  "note": "free space asserted at every park; allocation-failure lines asserted absent"
+ },
+ "aborted": false,
+ "not_attempted": [],
+ "w2_gate": {
+  "status": "absent",
+  "failed": false,
+  "aborted": false,
+  "selected": [],
+  "not_selected": [],
+  "legs": []
+ },
+ "trace": {
+  "lines_total": 0,
+  "gate": "not_adjudicated",
+  "binding_method": "no request id in the trace: request order + prompt token count, matching trace lines in each leg's engine-log byte range",
+  "attribution_failed": false,
+  "skipped_legs": [],
+  "evidence": [
+   {
+    "leg": "A1",
+    "kind": "fresh",
+    "opportunities": []
+   }
+  ],
+  "rotation": {
+   "serials": [],
+   "numeric": [],
+   "gaps": [],
+   "rotation_proven": false,
+   "reason": "no serial gap observed (rotation not proven)"
+  }
+ },
+ "external_traffic": {
+  "serves_operator_sessions": true,
+  "endpoint": "http://127.0.0.1:8009/v1",
+  "risk": "a leg can be interleaved with or displaced by a real request; if its own prompt cannot be matched to its own n it is invalid: displaced by external traffic"
+ },
+ "finished": "2026-12-13T07:21:29+0100",
+ "log_offset_end": 98497,
+ "capture_budget": {
+  "captures": 1,
+  "copies": 1,
+  "copied_bytes": 3445010600,
+  "retained_bytes": 3445010600,
+  "stopped": null
+ },
+ "records": [
+  {
+   "leg": "A1",
+   "conversation": "A",
+   "kind": "fresh",
+   "prompt_tokens": 154734,
+   "cached_tokens": 0,
+   "fresh_tokens": 154734,
+   "seconds": 621.71,
+   "http_status": 200,
+   "answer_sha256": "d00559ccdb7a8eb5ff94daf6c0ef244f211842ea8686b0f57c2495eaffdc1ee8",
+   "classification": "unknown",
+   "classification_reason": "no ledger text names included, rotation, capacity or peer",
+   "completion_tokens": 1120,
+   "answer_chars": 5301,
+   "answer_text_sha256": "d00559ccdb7a8eb5ff94daf6c0ef244f211842ea8686b0f57c2495eaffdc1ee8",
+   "token_ids_sha256": "0c5bd503859fc4ce81602afd9a7672788fe7ae8352de659f61aa62de4b6b65bb",
+   "token_ids_count": 1120
+  }
+ ],
+ "boot_geometry": {
+  "vram": {
+   "tool": "rocm-smi --showmeminfo vram --csv",
+   "at": "2026-12-13T07:09:53+0100",
+   "cards": {},
+   "note": "--no-gpu-smi: read skipped"
+  },
+  "prefill": {
+   "requested_tokens": 16384,
+   "used_tokens": 8192,
+   "source": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/arms/stage2_bracket/logs/engine.log at offset 0"
+  },
+  "chunk_count": {
+   "value": 19,
+   "prompt_tokens": 154734,
+   "chunk_tokens": 8192,
+   "reason": ""
+  }
+ }
+}

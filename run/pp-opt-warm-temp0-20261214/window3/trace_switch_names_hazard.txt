@@ -1,0 +1,32 @@
+PURPOSE
+This file distinguishes two similarly named trace switches so that neither is mistaken for the other.
+
+SWITCH THAT EXISTS: STRATA_TRACE
+STRATA_TRACE is a real environment switch. It has eight reader sites in two source files in the build tree /mnt/srcds/Strata-wt-stack-s123-r2 at commit c0a5b11fdae64a69302e580a8f914fddc91168d7 (short c0a5b11fda).
+
+The eight reader sites, with their verified line numbers in that tree at that commit:
+  src/prefill/prefill.cpp line 4324: if (std::getenv("STRATA_TRACE")) {
+  src/prefill/prefill.cpp line 7902: if (rs_on && std::getenv("STRATA_TRACE")) {
+  src/program/generate.cpp line 2268: if (std::getenv("STRATA_TRACE") != nullptr) std::fprintf(stderr, "strata trace: the launch probe passed ...
+  src/program/generate.cpp line 2281: a static cached env pointer, set once from std::getenv("STRATA_TRACE")
+  src/program/generate.cpp line 15905: const bool ckpt_trace = std::getenv("STRATA_TRACE") != nullptr;
+  src/program/generate.cpp line 17614: const bool trace = std::getenv("STRATA_TRACE") != nullptr;
+  src/program/generate.cpp line 20153: else if (live_ok && std::getenv("STRATA_TRACE") != nullptr) {
+  src/program/generate.cpp line 25141: if (std::getenv("STRATA_TRACE") != nullptr) {   // what the buffers of this chunk take ...
+
+Those line numbers belong to that tree at that commit. They are not transferable to other trees. The same switch was found at different lines elsewhere: in the main tree /mnt/srcds/Strata the reader sites are prefill.cpp 3720 and 6937, and generate.cpp 2242, 2255, 15236, 16761 and 23939; in the helper-ipc worktree /mnt/srcds/Strata-wt-helper-ipc at commit 94a15195ea they are prefill.cpp 3960 and 7353, and generate.cpp 2244, 2257, 15828, 17537, 20041 and 24942. Same switch, same code shape, different line numbers. That is why the tree and commit are named above with every number.
+
+The variable is read into a bool early and later emitters test that bool. At generate.cpp line 17614 the environment is read once into "const bool trace"; the emitter at generate.cpp lines 21565-21566 tests "trace" and does not read the environment there. That is why the emitter count is not the reader count, and why eight readers is correct while nine is wrong.
+
+The switch's output goes to standard error, and the engine log captures standard error.
+
+These measurements were taken by this lane, by read-only inspection of /mnt/srcds/Strata-wt-stack-s123-r2 at commit c0a5b11fda. They were not taken by the author of this note on any other tree.
+
+SWITCH THAT DOES NOT EXIST: STRATA_WARM_DIVERGENCE_TRACE
+STRATA_WARM_DIVERGENCE_TRACE appears nowhere on disk, in no branch, at no commit. A parked design document correctly records this absence.
+
+THE HAZARD
+Because the two names share the word trace, a search for one can be mistaken for the search for the other. A worker who finds the real switch STRATA_TRACE may wrongly conclude that the parked document, which says STRATA_WARM_DIVERGENCE_TRACE does not exist, is out of date, and edit it. The parked document is correct and must not be edited on that basis. There is a second hazard of the same kind: a line number without its tree is a false lead, because these sites sit at different lines in different trees, so anyone verifying them must name the tree and commit as well as the switch.
+
+WHOM TO BELIEVE IF THEY CONFLICT
+Read the exact switch name and the exact tree, never a similar name.

@@ -1,0 +1,36 @@
+2026-12-16 fixer job 5 on quality-arm-driver, e20e7c4b9d to 69614caacc (code, guards and harness only; no boot, no GPU, no port 8009, no push)
+  scope: only two tracked files change in the whole job; 0 tracked mods left under window3
+    run_warm_temp0_ladder.boundary_candidate.py
+    test_window_runner_transient_retry.py
+  commits, each separately revertable
+    b8da735ecd last-boot split-line scan plus three harness cases
+    69614caacc reader class report-only, never a retry, plus four harness cases
+  harness: 187 checks, 187 passed, 0 failed, window3/step2-harness-range-followups.log; py_compile rc 0
+  committed blobs at HEAD
+    runner 1a82cecfc20fa52bce6acc17c08a720f09b8be8a618c67a9246265cd2d4f160d
+    harness 74dab25521074a258fb7e420cf5082cf79f72c62fba25a7edcbececb4626f7c5
+  item 5.1 red-run evidence, resolved by re-run because the saved files could not prove it
+    proof the old saved copy was misnamed: red_at_f94666ee17.log reports B13_split_real_boot_excerpt_resolves_first_stage_range, which occurs 0 times in harness_at_f94666ee17.py (byte-identical to the f94666ee17 blob 445c03bf) and first appears at caf8114457; the log names no sha of its own
+    so the original red was a newer uncommitted harness against the old runner: right method, unproven files, original identity unrecoverable
+    re-run evidence in window3/scratch_range_fix/red_rerun_evidence, recorded as a re-run in RED_RERUN_RECORD.txt
+      runner 695a16a3 from f94666ee17, harness 226401ab from 5c85af5b2a, plus harness_executed.py (one line differs: constant W points at a ws/ mirror so the old runner is loaded without touching a tracked file)
+      command: python -u harness_executed.py > red_rerun.log 2>&1
+      result TOTAL 170 checks, 158 passed, 12 failed; all 12 are range or coverage checks
+    misleading copy renamed to harness_committed_f94666ee17_NOT_the_red_harness.py with NOTE_renamed_old_harness_copy.txt beside it
+    directory stays untracked, nothing staged, no commit carries evidence
+  item 5.2 last-boot scan, and the finding that decides its limit
+    pin_scan now takes split_across_lines and split_dense_lines from the segment after the last "engine started" line only; no started line keeps the whole-log scan because the saved excerpt is such a log
+    ordering verified on live_3: every boot prints its split lines after its own started line, so the last segment belongs to exactly one boot
+    decisive real-data proof on window3/live_5/helper_no_spec_mt_min/logs/engine.log
+      single copy: job4 and job5 both resolve 0-29
+      that log doubled, which is what a respawn writes: job4 refuses with "2 layer split across lines, expected exactly 1", job5 resolves 0-29
+    harness cases: two complete boots resolve 0-29; last boot without its dense line refuses; a disagreement inside the last boot refuses
+    limit reported, not papered over: window3/live_3 has 9 started and 9 across lines but 0 CUDA0 dense lines, so that older-engine log still refuses after the fix, for the missing dense carrier rather than duplication; that is the specified last-boot rule, not a regression it can fix
+  item 5.3 O6, aligned to the ruling
+    ruling text brainfile 2026-12-15 16:44 entry, line 994: reader class on attempts 1 and 2 report-only, never to advance a sequence; O6 at line 1555 records that the runner gated every attempt, stricter than the ruling
+    runner now records the class on every attempt and never retries on it; an invalid class stops the sequence unclassified and spends no second boot
+    advance rule untouched: run_step2_sequence still advances only on an adjudicated mismatch
+    a reader that cannot run at all is still refused before the first boot by the pin pre-flight, so fail-closed on the reader itself is intact; only the per-attempt routing changed
+    harness: three old cases rewrote to the report-only contract, plus B15_sequence_invalid_stops_without_advancing proving invalid stops after one arm
+  item 5.4 new leg gates: parked, not started, waiting on the dossier verdict and the brief-lane gate table
+  untouched and verified by blob against e20e7c4b9d: analyze_boundary_capture.py ff5b16b3, analyze_step2_strict.py, step2_analyzer_handoff.txt; stop-all.sh tracked and unchanged; a1_window_brief.txt and diagnostic_engine_build_design.txt are untracked and untouched by any job 5 commit

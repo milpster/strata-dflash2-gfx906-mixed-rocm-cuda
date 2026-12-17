@@ -1,0 +1,4 @@
+total 49172
+drwxrwxr-x 2 srcds srcds     4096 Dec  9 18:20 .
+drwxrwxr-x 4 srcds srcds     4096 Dec  9 18:21 ..
+-rwxrwxr-x 1 srcds srcds 50337824 Dec  9 00:11 strata

@@ -1,0 +1,1 @@
+strata claim-trace: layer=0 tok=1 pairs=1 rows=1 sel=1 cand=[0/c1/r0/h0/s1/x0]

@@ -1,0 +1,23 @@
+== captures ==
+capture                                           count    filet cvec sha256(int32 LE)
+S-conv-1-75977t-20570190.sess                     75977    75977    1 b29285cb585f68aa3539d6a67c28c320a768fafb45a091a81b607042a3ec1480
+   first8 [248045, 8678, 198, 50, 10811, 25, 26388, 8981]
+   last8  [248045, 74455, 198, 248068, 271, 248069, 271, 3793]
+S-conv-1-75977t-20639108.sess                     75977    75977    1 b29285cb585f68aa3539d6a67c28c320a768fafb45a091a81b607042a3ec1480
+   first8 [248045, 8678, 198, 50, 10811, 25, 26388, 8981]
+   last8  [248045, 74455, 198, 248068, 271, 248069, 271, 3793]
+
+== sanity ==
+S-conv-1-75977t-20570190.sess                  count=75977 filet=75977 comp=2 anchor_idx=75975 -> OK
+S-conv-1-75977t-20639108.sess                  count=75977 filet=75977 comp=2 anchor_idx=75975 -> OK
+index 0 id values: {248045: ['S-conv-1-75977t-20570190.sess', 'S-conv-1-75977t-20639108.sess']}
+anchor id values: {271: ['S-conv-1-75977t-20570190.sess', 'S-conv-1-75977t-20639108.sess']}
+
+== pairs ==
+
+PAIR S-conv-1-75977t-20570190.sess (comp 2) vs S-conv-1-75977t-20639108.sess (comp 2)
+  full-array lengths: 75977 vs 75977; full-array common prefix: 75977
+  generated lengths: 2 vs 2
+  generated identical: True
+  generated common prefix length: 2
+  no differing generated index (identical generated spans)

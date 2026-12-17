@@ -1,0 +1,72 @@
+helper wait trace - source evidence (v3, base 8d5e967d1b)
+
+overlap / why the v1 difference is invalid
+- remote_experts.cpp:530-547: one proxy client is shared by two stage threads; a shared cumulative
+  double (ms_wait_) cannot attribute a read to the call that made it.  v1 before/after differencing
+  races across the two threads.  v2/v3 never read ms_wait_ for the record.
+- expert_helper_socket.hpp:431: ms_wait_ is a plain double member; expert_helper_socket.cpp adds read
+  wall time into it inside window_reply_take.
+
+per-call reply path (v3 measures this)
+- expert_helper_socket.cpp:474 window_reply_take(slot, ...):
+  - if win_[slot].parked_ok: returns the parked bytes with NO read (frames=0, parked=1; take is not a
+    wire wait for this call).
+  - otherwise reads frames with read_frame in a loop; a frame owned by the other window is parked and
+    the loop continues (rearranged replies: one call can read more than one frame, and the extra frame
+    is another window's, parked here and not paid for by that window's take).
+  - timeout / read error / helper error frame / protocol / sequence failure: returns the status; the
+    RAII timer still records take up to the failure.
+- finish() holds io_mtx_ around window_reply_take, so reply taking is serialized; the stats are
+  thread_local, so the two stage threads cannot mix numbers.
+
+v3 fixes on top of v2 (Oracle corrections)
+1. stats reset: expert_helper_socket.cpp finish() zeroes tls_window_reply_stats at the TOP, before the
+   fd_ < 0 early return and before the io_mtx_ lock.  finish() returns kErrUnhealthy on a closed
+   channel and kErrSeq with no outstanding slot; before this, either exit left the PREVIOUS call's
+   take/frames/parked for proxy_finish to print.  A record with valid 0 now always carries zeros.
+2. stage identity: v2 printed dev + the helper's layer range (proxy_lo_/proxy_hi_) which are members of
+   the ONE shared proxy and are identical on both stage threads, so they were not a stage.  v3 adds
+   thread_local int32_t tls_window_layer (remote_experts.cpp:558), set in proxy_begin after the
+   geometry guard to this call's MODEL LAYER.  The claim list at proxy_finish holds routed-entry
+   positions, not layers, so the begin layer is the real per-call identity.  Mapping to stage is by the
+   run's layer split (prod-config-20261210-elide-devbuf.json:129 layer_split=30: stage 0 owns the
+   layers below the split, stage 1 at and above it).  thr is a stable hash of the thread id and is
+   only a correlation key, never a stage by itself.
+3. cap: kHelperWaitMaxRecords=65536 per thread, then exactly one cap line
+   (remote_experts.cpp).  Cited upper bound: the A1 request's window-channel counter
+   helper=reqs=11745 over 275 decode windows
+   (/mnt/srcds/Strata/run/loop-window-20261210/window-gate-4/records/A1/engine.log.txt:248), so 65536
+   is over four times that request-wide count even if one thread recorded every join.
+4. note fixes: the share-of-decode span, the cross-process clock, and the parked-frame take are stated
+   as limits below, not as measurements.
+
+join placement (what the duration can and cannot mean)
+- expert_source.cpp:4915/5256 submit the helper begin; 4984-4985 run the CPU/AMD pool to completion;
+  4989/5484 call finish.  The measured take is the residual read wait after the CPU work finished.
+  Helper compute overlapping that pool work is not separable from queueing/transfer in this number.
+- take is not CUDA time, not helper kernel time, not the critical path.  finish adds the io_mtx_ wait,
+  row validation and the scatter.  htok is the helper client window token, not the verifier window
+  index.  The record cannot apportion a share of the decode step.
+- decode-only: the prompt tier uses finish_prompt / finish_prompt_batch (expert_helper_socket.cpp:916,
+  1019) and never calls window_reply_take, so no record comes from prefill.
+- at_ms is steady_clock epoch on the ENGINE process (host reference, not a device clock).  It is not
+  aligned to the helper's or nsys's clock; correlate by order/thr/htok, never by subtracting at_ms from
+  another process's timestamp.
+
+record format, one line per window-tier join, stderr
+  strata helper-wait: dev CUDA%d layer %d htok %u rows %d take %.3f ms finish %.3f ms frames %d parked %d valid %d rc %d at %lld ms thr %llu
+  - dev CUDA%d      device_ of the shared proxy
+  - layer %d        tls_window_layer: model layer this thread's window was begun for (stage via split)
+  - htok %u         helper client window token of the window being finished (not a verifier index)
+  - rows %d         claimed routed rows in this window
+  - take %.3f ms    wall time inside window_reply_take on this thread (see limits above)
+  - finish %.3f ms  caller-local wall time of the whole helper_->finish
+  - frames %d       read_frame attempts this call made (0 = reply already parked)
+  - parked %d       1 = reply already in this slot at entry; no read happened here
+  - valid %d        0 = finish never reached the reply take (no outstanding slot); zeros elsewhere
+  - rc %d           finish status; nonzero marks a failed wait
+  - at_ms %lld      steady_clock epoch ms on the engine process
+  - thr %llu        stable hash of the thread id (correlation only)
+cap line
+  strata helper-wait: dev CUDA%d records capped at %lld on thr %llu at %lld ms
+off path: one cached branch per finish; no clock read, no counter read, no output.

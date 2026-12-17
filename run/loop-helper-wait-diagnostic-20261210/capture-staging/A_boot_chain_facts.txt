@@ -1,0 +1,51 @@
+A. boot chain facts (verified against the files named; nothing started)
+
+launcher /mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+  :42  BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261210-elide-devbuf"}
+  :48  SOCKET="$ROOT/run/prod-iq3xxs-ud-mixed.sock"
+  :49  SOCKET2="$ROOT/run/prod-iq3xxs-ud-mixed2.sock"
+  :50  HELPER="$BIN/rpcw-cuda/strata-expert-helper"
+  :97  HLOG="${LOG%.log}-helper.log"
+  :109-114  clean helper env: STRATA_HELPER_REPLY_TIMEOUT_MS=600000 PATH HOME TERM
+            (also forwards STRATA_RPC_PROFILE, STRATA_VERIFY_PROFILE, STRATA_HELPER_REPLY_TIMEOUT_MS
+            when set by the parent; the helper is otherwise env -i)
+  :120-127  env -i "${helper_env[@]}" "$HELPER" --pack ... --device 0 --slots ... \
+            --socket "$SOCKET" --fill-mib ... --socket2 "$SOCKET2" >>"$HLOG" 2>&1 < /dev/null &
+            helper_pid=$!
+  :132-136  readiness: kill -0 helper_pid until both sockets exist; grep HLOG for
+            "expert-helper: listening on" (timeout 300 s)
+  :143-151  server: cd "$WORK"; env -u CUDA_VISIBLE_DEVICES ... "$PY" "$WORK/serve/server.py" \
+            --engine strata --config "$CONFIG" --port 8009 >>"$LOG" 2>&1 &
+            server_pid=$!; then wait "$server_pid"
+  :154  pair record when STRATA_PAIR_RECORD is set
+  helper and engine are children of this launcher; the launcher owns cleanup on EXIT/TERM/INT
+  (:100-108 SIGTERM both pids, wait)
+
+engine launch
+  engine exe comes from the config "exe" (prod config line 118 -> rpcw-hip/strata of the pin)
+  serve/server.py spawns it with env=dict(os.environ) (server.py:1440-1442), so any exported env
+  reaches the engine; the launcher only unsets STRATA_DF_*, STRATA_DFLASH_*, STRATA_DUMP_*,
+  STRATA_WINDOW_*, STRATA_PREFILL_HELPER (:94-96), not STRATA_HELPER_WAIT_TRACE
+
+pair supervisor (only when the runner uses it)
+  tools/mixed_gpu/pair_supervisor.py:341 subprocess.Popen(["nice","-n",...,"bash",LAUNCHER,
+  "--pair-child"], env=environment, start_new_session=True)
+  launcher:71-73 refuses to run as a pair child without STRATA_PAIR_RECORD
+
+teardown
+  tools/mixed_gpu/hard_teardown.py: SIGTERM every listed pid in order (:75-78), bounded wait,
+  SIGKILL survivors (:82-85), report (D-state pids reported, not hidden)
+
+runner boot (the reviewed runner)
+  /mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/run_phase0_window.py:960-990
+  boot(window=True): env STRATA_PROD_BIN=window_bin, STRATA_PROD_CONFIG=window config;
+  setsid nohup launcher > boot-window.log; waits /health 200; records engine-log offset
+  engine_log(): run_phase0_window.py:726-727 reads the config "log" field (prod config line 134)
+  window config: prepare_window() derives out/window-config.json with exe=<window engine> and
+  --conversation-cache-dir=<out>/window-cache (run_phase0_window.py:580-620, 424-443)
+
+shim implication
+  the helper is started by the launcher at the literal path $BIN/rpcw-cuda/strata-expert-helper,
+  so a staging bin dir with that path = C_helper_nsys_shim.sh makes the helper run under nsys.
+  The launcher's -x test accepts an executable script; env -i means the shim must use absolute
+  paths and locate its real helper from its own directory.

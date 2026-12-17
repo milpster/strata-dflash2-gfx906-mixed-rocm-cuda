@@ -1,0 +1,2 @@
+reference: /q/ref.tsv
+run.tsv all 100 98.90% 0.0200 1.0500 1.010 1.000

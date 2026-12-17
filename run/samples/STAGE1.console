@@ -1,0 +1,7 @@
+{"samples": 355, "out": "run/samples/STAGE1.jsonl", "note": "read-only /proc+sysfs, no process touch"}
+{"samples": 5692, "out": "run/samples/STAGE1.jsonl", "note": "read-only /proc+sysfs, no process touch"}
+usage: stage1-proc-sampler.py [-h] --state-file STATE_FILE --out OUT
+                              [--interval INTERVAL] [--stop-file STOP_FILE]
+                              [--max-seconds MAX_SECONDS]
+stage1-proc-sampler.py: error: the following arguments are required: --out
+{"samples": 10637, "out": "run/samples/STAGE1.jsonl", "note": "read-only /proc+sysfs, no process touch"}

@@ -1,0 +1,10 @@
+strata prefill timing: 7271 tokens, GPU timeline 18247 ms, wall 18521 ms, host staging 386780 ms
+strata verify: capturing the 5-token window (118 MiB of VRAM free)
+strata helper-wait: dev CUDA0 layer 12 htok 41 rows 10 take 1.250 ms finish 1.500 ms frames 1 parked 0 valid 1 rc 0 at 1000 ms thr 111
+strata helper-wait: dev CUDA0 layer 12 htok 41 rows 10 take 0.000 ms finish 0.400 ms frames 0 parked 1 valid 1 rc 0 at 1100 ms thr 111
+strata helper-wait: dev CUDA0 layer 44 htok 42 rows 10 take 2.500 ms finish 3.000 ms frames 2 parked 0 valid 1 rc 0 at 1200 ms thr 222
+strata helper-wait: dev CUDA0 layer 44 htok 43 rows 0 take 0.000 ms finish 0.100 ms frames 0 parked 0 valid 0 rc 0 at 1300 ms thr 222
+strata helper-wait: dev CUDA0 layer 12 htok 44 rows 10 take 0.800 ms finish 1.100 ms frames 1 parked 0 valid 1 rc -5 at 1400 ms thr 111
+strata helper-wait: dev CUDA0 records capped at 65536 on thr 111 at 1500 ms
+strata decode timing: 3 windows, avg T 3.12, 2.24 tokens/window, 96.29 ms/window = adapt wait 0.11
+strata serve: prompt 100 tokens = 0 reused + 100 read in 1000 ms (100.0 tok/s), 3 generated in 300 ms (10.0 tok/s), drafts accepted 1 of 2, 1 checkpoints helper=reqs=11745 rows=89730 bytes=918835200 timeouts=0 fallbacks=0

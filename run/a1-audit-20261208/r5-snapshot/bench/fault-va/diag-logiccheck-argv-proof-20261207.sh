@@ -1,0 +1,1 @@
+/mnt/srcds/Strata/bench/fault-va/diag-logiccheck-argv-proof-20261207.sh

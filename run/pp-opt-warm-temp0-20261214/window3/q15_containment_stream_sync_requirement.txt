@@ -1,0 +1,43 @@
+Containment follow-up: does the clear site order against earlier writers into the borrowed region.
+Tree /mnt/srcds/Strata-wt-warm-repeat-determinism at 0e8782e2. Labels: measured from source, inferred, estimate.
+
+1. Stream in scope at the clear site
+measured: generate.cpp:21792 sits inside the lend lambda opened at 21717, on the host thread. The site is host code; no stream is named there and no synchronisation call exists between the lambda's entry and that line.
+measured: the streams that write into the borrowed region are four and they are distinct objects:
+  a. prefill compute. generate.cpp:13066 passes main_cs into sp.init; prefill.cpp:2237 assigns m.cs = (cudaStream_t) stream. main_cs is main_stream, created at generate.cpp:6287 with cudaStreamCreateWithFlags(&main_stream, cudaStreamNonBlocking).
+  b. prefill copy. prefill.cpp:2307 cudaStreamCreateWithFlags(&m.copy, cudaStreamNonBlocking).
+  c. KV staging. prefill.cpp:4160 cudaStreamCreateWithFlags(&m.kv_copy, cudaStreamNonBlocking); copies issued to it at 4621-4628.
+  d. expert refill. expert_cache.cpp:1014 and 1054-1055 issue cudaMemcpyAsync on the caller's stream, defaulting to stream 0; sync_queued drains stream 0 only, expert_cache.cpp:1178 cudaStreamSynchronize((cudaStream_t) 0).
+measured: all three named streams carry cudaStreamNonBlocking. That flag is the explicit opt-out of the legacy rule that stream 0 orders against other streams.
+Conclusion, measured: there is no same-stream ordering between the refill copies (stream 0) and prefill compute (main_stream), and none between either of those and m.copy or m.kv_copy. There is also no explicit sync at the site. So the answer to item 1 is no: a zeroing write issued at 21792 on any one of these streams is ordered against that stream's earlier writers only, and unordered against the other three. Ordering by the same stream and ordering by an explicit sync are both absent for the cross-stream cases.
+measured: the only explicit drain covering all of them is inside Prefill::relayout, prefill.cpp:2702-2705: cudaStreamSynchronize(m.cs) and cudaStreamSynchronize(m.copy) and, when non-null, cudaStreamSynchronize(m.kv_copy). That drain runs only when relayout is called.
+measured: stream-0 draining exists separately, refill_wait -> sync_queued at generate.cpp:21643-21645 and expert_cache.cpp:1178, and res_put's cudaStreamSynchronize(nullptr) at generate.cpp:11292. Neither touch main_stream, m.copy or m.kv_copy.
+
+2. Smallest correct synchronisation
+measured: the tree already contains the exact set a safe clear needs; it is the relayout drain at prefill.cpp:2702-2705. The smallest correct barrier is to hoist that same set, plus the stream-0 drain already used by sync_queued, to immediately before the zeroing write at 21792 and run it unconditionally, not only when the layout changed.
+inferred: the minimal call sequence is cudaStreamSynchronize(m.cs), cudaStreamSynchronize(m.copy), cudaStreamSynchronize(m.kv_copy) when non-null, and cudaStreamSynchronize(0) for the refill copies, all issued before the memset, with no work launched between the last synchronisation and the zeroing write.
+inferred: a full cudaDeviceSynchronize also works and would additionally cover any decode-window or legacy-thread work the serve loop has in flight on streams not named above. It is the safer choice if the caller cannot enumerate the streams.
+estimate, not a measurement: a device-wide synchronise at this point costs one drain of whatever is outstanding. The previous chunk's own work is already drained (see item 4), so what remains is at most an interleaved decode window plus graph submission overhead. Expect single-digit to low tens of milliseconds per lend, and note that the lend happens once per prompt segment, not per token. The relayout-set variant costs strictly less because it waits on three named streams instead of the device. No timing of this site was measured, and none may be claimed from source.
+
+3. The head alias bypass, quoted
+measured, generate.cpp:21747-21750:
+  // --prefill-head-alias: the loan laid out at start (slot 1 on) is kept; a hybrid layout cannot relayout.
+  if (!o.prefill_head_alias) {
+measured, generate.cpp:21775-21776, the relayout that owns the drain:
+  if (want_p != p.sp->chunk() || first != p.first_now) {
+      if (!p.sp->relayout(want_p, p.cache->device_slot(first), part_bytes(p, first), e)) return false;
+Yes, the head alias path bypasses the relayout and therefore bypasses its drain: with the flag set the whole block including the relayout call is skipped, so prefill.cpp:2702-2705 never runs for that lend.
+measured: a second and more common configuration also reaches the clear site with no sync. Even with the flag clear, relayout is called only when the chunk width or the first slot changed, generate.cpp:21775. A lend whose want_p equals p.sp->chunk() and whose first equals p.first_now takes neither branch, so the steady-state lend of a request that keeps its layout never drains either.
+measured: the flag defaults off, generate.cpp:1166 bool prefill_head_alias = false, set only by --prefill-head-alias at 4298. So the alias path is opt-in, while the steady-state same-layout lend is the default path and is the case that matters most.
+measured: when the flag is on, the loan is pinned at slot 1 for the whole session, generate.cpp:12786-12790, which is why relayout is refused earlier in the same function, prefill.cpp:2694-2697.
+
+4. Async work still in flight at the clear site, per item
+measured for all three: run_impl ends every chunk with a full drain of the streams that write these buffers, prefill.cpp:8149 cudaStreamSynchronize(m.cs), 8154 cudaStreamSynchronize(m.copy), 8158-8162 cudaStreamSynchronize(m.kv_copy) when kv_prefetch. The lend for the following segment happens after that return, so prefill's own writes to all three are landed at the clear site.
+  GEMM scratch (prefill.cpp:2442-2443, inside the loan): written by dense GEMMs on m.cs. Drains with 8149. No in-flight work at the clear site from prefill.
+  carve buffers R, emb, grs, xn16 and the rest (prefill.cpp:2489-2516, inside the loan): written by kernels on m.cs. Drains with 8149. No in-flight work at the clear site from prefill.
+  KV staging pool (prefill.cpp:2666 via take_stage 1643-1667, inside the loan; kv_copy 4159-4171, 4621-4628): written on m.cs and, when kv_prefetch is on, on m.kv_copy. Both drain, 8149 and 8158-8162.
+inferred: the one lane not covered by those three drains is the interleaved decode window of the batch path, which runs on its own verifier stream (generate.cpp:21464 ver.run) and can be outstanding when the next segment's lend runs at 21792. The drains at 8149-8162 do not name that stream. A clear that does not also wait on it can race a decode window's writes, and a decode window reads the expert slots this loan is about to take.
+inferred: this is the only real hazard found. It does not change the verdict on the three named buffers, which are clean, and it is exactly the case a device-wide synchronise covers.
+
+Recommendation, plain language: the containment answer stands, nothing the loop passes need is destroyed, but the clear is not order-safe as the design stands. Today the only drain covering the region sits inside relayout and runs only when the chunk width or the first slot changed, so the two paths that actually reach the site most often, the steady-state lend and the opt-in head alias lend, issue the clear with no barrier at all. The streams involved are all non-blocking, which means stream 0 does not implicitly order against them and the refill copies on stream 0 are equally unordered against prefill compute. The fix is small and already written once in this tree: hoist the relayout drain, prefill.cpp:2702-2705 plus the stream-0 drain of sync_queued, to immediately before the zeroing write and run it unconditionally, or use cudaDeviceSynchronize if the decode-window stream cannot be enumerated. Cost is one drain per prompt segment, not per token.
+safe only with an added sync

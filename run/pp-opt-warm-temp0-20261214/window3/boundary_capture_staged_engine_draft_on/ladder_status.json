@@ -1,0 +1,59 @@
+{
+ "drafting": "on",
+ "lost_reruns": 1,
+ "variants_order": [
+  "helper_mt_min_cpu0"
+ ],
+ "variants": [
+  {
+   "variant": "helper_mt_min_cpu0",
+   "attempts": [
+    {
+     "attempt": 0,
+     "dir": "run/pp-opt-warm-temp0-20261214/window3/boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0",
+     "diagnostic": {
+      "kind": "untimed_boundary_capture",
+      "variant": "helper_mt_min_cpu0",
+      "eligible_for_gate": false,
+      "eligible_for_speed": false,
+      "usable_as_gate": false,
+      "usable_for_speed": false
+     },
+     "status": "boot_failed",
+     "error": "something already serves :8009 before the window boot"
+    },
+    {
+     "attempt": 1,
+     "dir": "run/pp-opt-warm-temp0-20261214/window3/boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0_retry",
+     "diagnostic": {
+      "kind": "untimed_boundary_capture",
+      "variant": "helper_mt_min_cpu0",
+      "eligible_for_gate": false,
+      "eligible_for_speed": false,
+      "usable_as_gate": false,
+      "usable_for_speed": false
+     },
+     "status": "boot_failed",
+     "error": "health timeout: timeout: status=None body=<urlopen error [Errno 111] Connection refused>; tail: "
+    }
+   ],
+   "diagnostic": {
+    "kind": "untimed_boundary_capture",
+    "variant": "helper_mt_min_cpu0",
+    "eligible_for_gate": false,
+    "eligible_for_speed": false,
+    "usable_as_gate": false,
+    "usable_for_speed": false
+   },
+   "status": "lost"
+  }
+ ],
+ "diagnostic": {
+  "kind": "untimed_boundary_capture",
+  "variant": "helper_mt_min_cpu0",
+  "eligible_for_gate": false,
+  "eligible_for_speed": false,
+  "usable_as_gate": false,
+  "usable_for_speed": false
+ }
+}

@@ -1,0 +1,659 @@
+isolation disclosure ledger
+phase pp-opt-warm-temp0-20261214, window3
+dated 2026-12-16
+
+sixteen items, in the order they occurred. attributed means a lane's own disclosure as relayed to
+this writer; measured means checked on disk here. every measured fact is listed at the foot.
+
+ITEM AND NAME                          BOUNDARY                    EXPOSURE: WHAT WAS READ, WRITTEN OR RUN   DATA EFFECT                     STATUS
+01 temp_file_redirect                  rule 8, project paths; not  draft command string only, containing a   nil                             none
+                                       an isolation boundary       redirect into a scratch path under
+                                                                   window3. the draft was not executed;
+                                                                   nothing was written.
+
+02 unfiltered_glob_excluded_dir        exclusion on                a glob that was not filtered, so it       nil                             no-match
+                                       a1_issuer_inline_01         could have enumerated the excluded
+                                                                   directory. no path under that directory
+                                                                   appeared in what it returned
+                                                                   (attributed; the returned list was not
+                                                                   re-run here).
+
+03 mindepth_prune_26_lines             exclusion on                a command with a minimum-depth flag and   nil. nothing entered a count,   no-match-with-contact (see note 03)
+                                       a1_issuer_inline_01;        a prune. GNU find hoists the minimum      and no file content was read.
+                                       contact by listing          depth above the prune, so that one call
+                                                                   printed 26 lines naming directories under
+                                                                   the excluded directory. all 26 dropped,
+                                                                   none entered any count, and no file
+                                                                   content there was read by that lane. this
+                                                                   item used to say none of the 26 was a path
+                                                                   under that directory; that came from a
+                                                                   relayed account and the lane's own account
+                                                                   contradicts it. see note 03.
+
+04 three_recursive_greps               exclusion on                an oracle lane ran three recursive greps  nil                             no-match
+                                       a1_issuer_inline_01;        before it re-read the clause that
+                                       clause forbidding           forbade them. its own account is that
+                                       recursive greps             they covered window3 records and that it
+                                                                   reported no match inside the excluded
+                                                                   directory.
+
+05 draft_redirect_scratch_range_fix    project paths, and          never executed. a stat afterwards         nil                             none
+                                       exclusion on                confirmed the file it would have created
+                                       a1_issuer_inline_01; draft  does not exist. that same path exists as
+                                       redirect into               a directory, which is a different thing
+                                       window3/scratch_range_fix   and is set out in note 05.
+
+06 state_audit_grep_3_suffixes         exclusion on                one recursive grep over window3 by a      nil                             no-match
+                                       a1_issuer_inline_01         state-audit lane with include filters
+                                                                   for three file suffixes, so it could
+                                                                   have matched files inside the excluded
+                                                                   directory. it returned no path under
+                                                                   that directory and nothing was read from
+                                                                   it.
+
+07 elimination_record_12_configs       exclusion on                actual descent, self-disclosed: the       its own census was wrong: it    actual-descent
+                                       a1_issuer_inline_01         elimination record lane read twelve       reported 131 flag-on arms
+                                                                   config files inside                       where the correct figure
+                                                                   window3/a1_issuer_inline_01.              outside that tree is 119. it
+                                                                                                             then corrected its counts to
+                                                                                                             181 directories outside that
+                                                                                                             tree: 60 flag-off on engine
+                                                                                                             d995df88, 1 flag-off on
+                                                                                                             638131f9 which is the empty
+                                                                                                             arm holding zero legs, 119
+                                                                                                             flag-on on 638131f9, and 1
+                                                                                                             flag-on on d995df88. what
+                                                                                                             survived that correction is in
+                                                                                                             note 07.
+
+08 citation_audit_xargs_grep           exclusion on                a minimum-depth with a maximum-depth      nil                             no-match
+                                       a1_issuer_inline_01         find piped into an xargs grep, which
+                                                                   enumerated one level inside every
+                                                                   window3 subdirectory including the
+                                                                   excluded one. it produced no output and
+                                                                   no match, but it stat-ed that
+                                                                   directory's entries and may have scanned
+                                                                   matching-named files for four numeric
+                                                                   patterns. distinct from item 03; see
+                                                                   note 08.
+
+note 05. the disclosure is about the file. window3/scratch_range_fix exists as a directory,
+measured here. a reader who stats that path gets a hit on the directory and must not read that
+hit as a contradiction of this item. no file was created by the draft redirect that was never run.
+
+note 07. of the elimination record lane's findings, the flag-on against flag-off binary confound
+among arms that produced legs survived its correction. one stronger sentence it had written did
+not survive, and was withdrawn by its own author. the effect stayed inside that lane's own
+census, which the lane then rebuilt against the tree outside the exclusion. those figures are
+attributed: this writer did not re-derive the 119, because re-deriving it would mean walking
+window3 arm directories, which is the very descent this ledger records.
+
+note 08. kept as a separate item, not merged with item 03. it differs in lane, in command form
+and in observable result: item 03 was a minimum-depth flag with a prune that printed 26 lines,
+item 08 was a minimum-depth with a maximum-depth find piped into xargs grep that printed nothing
+and reported no match, and it additionally stat-ed the excluded directory's entries and may have
+scanned matching-named files for four numeric patterns, which item 03 did not do. lane identity
+in both descriptions is attributed; it was not established from disk here. no ninth item added.
+
+closing 1. counts, stated so that no later reader has to recount:
+  potential exposure with no match: 5   (items 02, 03, 04, 06, 08)
+  executed writes:                  0   (items 01 and 05 were drafts and were never run)
+  actual descents:                  1   (item 07)
+  the eight items are those five, that nil, that one, and the two unexecuted drafts 01 and 05.
+
+closing 2. no measurement in this phase has been shown to be invalidated by any item in this
+ledger. item 07 is the only actual descent, and its effect was confined to that lane's own
+census, which the lane then corrected against the tree outside the exclusion. no evidence to the
+contrary was found while verifying; had it been found, this paragraph would say so instead.
+
+measured here, by name, without recursion over window3 and without entering the excluded
+directory: the ledger path did not exist before this file was written; stat of window3/
+scratch_range_fix returns a directory; stat of window3/a1_issuer_inline_01 returns a directory,
+its own entry only, not its contents. all other facts above are attributed.
+
+items 09 and 10, appended 2026-12-16. both are self-disclosures that arrived after the eight
+above were written, and both are minor. the opening line of this file says eight items; that figure
+is superseded here, and the file now holds ten.
+
+09 claim_trace_find_depth_two_names    exclusion on                a minimum-depth two find over window3     nil. no file read, so no data   no-match-with-contact (see note 09)
+                                       a1_issuer_inline_01;        returned filenames that live inside the   entered any record.
+                                       contact by listing          excluded directory as ordinary output.
+                                                                   the lane disclosed this itself: it opened
+                                                                   none of them, used none of them and
+                                                                   derived no figure from them. so the
+                                                                   traversal touched that directory's
+                                                                   listing, which is contact, but no file
+                                                                   was read and no data entered any record.
+
+10 census_lane_temp_ast_script_write   rule 8, project paths;      an executed write. the harness gate       nil. the file was removed.      none, after removal (see note 10)
+                                       not an isolation            census lane wrote a temporary AST         only its new record remains.
+                                       boundary                    extraction script inside window3, used
+                                                                   it and deleted it, leaving only its new
+                                                                   record in that directory. not the
+                                                                   excluded directory, not a boundary
+                                                                   breach: rule 8, project paths rather
+                                                                   than scratch in the records tree,
+                                                                   exactly as in item 01. the file no
+                                                                   longer exists, so the exposure is a
+                                                                   transient artifact that has been
+                                                                   removed and left no data effect.
+
+note 09. no existing category fitted this one, and none was stretched to take it. it is not an
+executed write. it is not an actual descent either, because no file was opened and no data reached
+a record. it is also not the same thing as the five "potential exposure with no match" items, whose
+accounts are that no path under the excluded directory appeared in what they returned, whereas
+item 09's output did carry such paths. so a fourth category was added for it: no match, with
+contact by listing or by stat. item 08 is not moved into that category here; it keeps the category
+it was published in, and this append does not re-litigate it.
+
+note 10. rule 8, project paths, exactly like item 01: a write that was executed and landed in the
+records tree instead of a scratch path. it is not the excluded directory and not a boundary breach.
+the script is gone, so the exposure is a transient artifact that has been removed and left no data
+effect. checked here, once, by a non-recursive listing of window3: no file with a temporary or
+throwaway name is present. that listing shows the directory's usual named scripts
+(analyze_boundary_capture.py, analyze_step2_strict.py, apply_retry_spec.py, the run_warm_temp0
+ladder variants, step2_offline_checks.py and similar) and four entries, scratch_job4, scratch_job5,
+scratch_range_fix and step2_check_scratch, each carrying a trailing slash and so directories, which
+is a different thing from a file. this writer opened none of those and names them only because the
+listing returned them. the removal itself is attributed, not measured: the lane gave no filename for
+its script, so its absence cannot be confirmed by name here, only that nothing of that kind appears
+now. the record it left, harness_gate_census_and_sampling_regime_unenforced.txt, is present.
+
+closing 1, restated after items 09 and 10 so that no later reader has to recount. four category
+numbers, because item 09 needed a fourth category, and a remainder line so that the ten add up:
+  potential exposure with no match:               5   (items 02, 03, 04, 06, 08; unchanged)
+  no match, with contact by listing or by stat:   1   (item 09. new category)
+  executed writes:                                1   (item 10. items 01 and 05 were drafts that
+                                                       were never run, so the nil published for
+                                                       this number held for the eight, not the ten)
+  actual descents:                                1   (item 07; unchanged)
+  remainder, the unexecuted drafts:               2   (items 01, 05)
+  ten in all: 5 + 1 + 1 + 1 + 2. the two new items land in the second number and the third.
+
+closing 2, re-examined after items 09 and 10 rather than carried over. no measurement in this phase
+has been shown to be invalidated by any item in this ledger, and that sentence is kept because the
+two new items do not reach a measurement: item 09 listed filenames, opened no file and derived no
+figure, and item 10 wrote an extraction tool that was then removed and altered no measured artifact.
+had either reached one, this paragraph would say so instead.
+
+measured for this append: one non-recursive listing of window3, and no other read of that tree. no
+recursion, no entry into a1_issuer_inline_01, no port contact, no build, no boot, no staging, no
+commit.
+
+corrections and one addition, 2026-12-16, after oracle review. item 03 above is rewritten in
+place. items 01, 02 and 04 to 10 are untouched and not renumbered, and item 11 follows the
+rows appended earlier. the ten-item versions of closing 1 and closing 2, further above, are
+superseded by the restatements below and are left visible rather than rewritten.
+
+note 03. item 03 was misfiled and now sits with item 09. the mechanism matters more than the
+row. as first written, the item said that none of the 26 lines the call printed was a path
+under the excluded directory. that came from an attributed account, a summary relayed
+through this writer, and the disclosing lane's own record of its own command contradicts it.
+section 14 of adaptive_tier_eliminated_as_divergence_cause.txt, in that lane's own words,
+says the call "printed 26 lines naming directories under a1_issuer_inline_01", and gives the
+cause: GNU find hoists -mindepth above -prune. where a relayed summary and the lane's own
+account of its own command disagree, the lane's own account is taken. so this is contact by
+listing: 26 paths under the excluded directory named, no file content read there, and
+nothing entering any count.
+
+also note 03. this correction lowers a number this file had published. "potential exposure
+with no match" was 5 and is 4. item 03 was never a no-match item. it belonged with the
+contact items and sat in the wrong category because the relayed version of its own finding
+was trusted over the record.
+
+the fourth category, and what is withdrawn. after items 09 and 10 this file said a fourth
+category was created because no existing category fitted item 09. that reason is wrong and
+is withdrawn here. item 03 was already a contact-by-listing item that had been misfiled, so
+the category was not new and did not need inventing; it already had a member sitting in the
+wrong place. what changes for a reader who saw the earlier version is the reason, not the
+classification: item 09 stays where it was put and item 03 now joins it. note 09 above
+stands as written except for that one reason, and except that its "five" no-match items are
+four now that item 03 has left them.
+
+11 verdict_provenance_paths_by_line    exclusion on                the verdict provenance record cites a     nil established. not checked,   actual-descent (see note 11)
+                                       a1_issuer_inline_01;        path inside the excluded directory by     so no effect is asserted.
+                                       actual read of content      line number: the arm's records evidence
+                                                                   file at lines 79, 90 and 102, and a peer
+                                                                   arm's file by line number as well. a
+                                                                   path cited at line numbers is an actual
+                                                                   read of content, not a listing, so this
+                                                                   is the same class as item 07. not
+                                                                   verified here and not to be verified
+                                                                   here: checking it would need the very
+                                                                   descent this item records. see note 11.
+
+note 11. attributed, not measured. this writer has not opened the files the verdict
+provenance record cites and will not. the path, the lines 79, 90 and 102, and the peer arm's
+citation are as relayed, and that record's own account is the evidence for them. checking
+them would mean entering the excluded directory, which is the descent this item records, so
+a deliberately unverified entry is the honest form of it. it is classed with item 07 rather
+than with items 03 and 09 because a path cited at line numbers is a read of that file's
+content, whereas a listing only names entries and opens nothing.
+
+item 10's label, rechecked for this edit. it reads "the removal itself is attributed, not
+measured", and gives the reason: the lane supplied no filename, so its absence cannot be
+confirmed by name. the label is present, correct, and unchanged.
+
+closing 1, restated a second time, now including item 11, so that nobody has to recount:
+  potential exposure with no match:               4   (items 02, 04, 06, 08)
+  no match, with contact by listing or by stat:   2   (items 03, 09)
+  executed writes:                                1   (item 10)
+  actual descents:                                2   (items 07, 11)
+  remainder, the unexecuted drafts:               2   (items 01, 05)
+  eleven in all: 4 + 2 + 1 + 2 + 2.
+  the changes from the ten-item tally: item 03 moves out of the first number into the second,
+  taking the first from 5 to 4 and the second from 1 to 2; item 11 takes actual descents to 2.
+
+closing 2, re-examined for this edit and not carried over. no measurement in this phase has
+been shown to be invalidated by any item in this ledger, and that is this writer's
+conclusion after weighing both changes. item 03's correction moves contact and adds no read:
+26 names printed, all 26 dropped, none entering a count, no file content read, so no figure
+in this phase can have been drawn from it. item 11 is the one that needed weighing, because
+it is a read of content and it is unverified. a read is not an alteration: it changes no
+arm's log, no config and no record, and the item asserts no figure derived from what it
+read. had a figure in a record been derived from a file inside the excluded directory, that
+would invalidate that figure, and item 11 is where it would be recorded; nothing relayed
+says so. the statement survives on those two grounds, and not because it stood there before.
+
+a stale sentence above, corrected. the paragraph introducing items 09 and 10 said the
+opening line of this file read eight items and that the file then held ten. both were true
+when written. the file holds eleven now, and the opening line has been corrected from ten to
+eleven. the earlier wording is left visible rather than tidied away.
+
+measured for this edit: the ledger itself; section 14 of
+adaptive_tier_eliminated_as_divergence_cause.txt, read by name; and two name-only filters over
+window3's top level. nothing else in that tree was read. no recursion, no entry into
+a1_issuer_inline_01, no port contact, no build, no boot, no staging, no commit.
+
+item 12, appended 2026-12-16. items 01 to 11 are untouched and not renumbered. this one is
+recorded against the instruction that produced it rather than against the behaviour of an
+arm, because the lane was briefed as read-only.
+
+12 readonly_lane_named_helper_write    project tree, window3;      an executed write in a lane briefed       nil. deleted, and the count     executed-write (see note 12)
+                                       briefed read-only           strictly read-only. it wrote, ran and     verified back to fourteen.
+                                                                   deleted a counting helper named
+                                                                   count_gdn_first_line_pairs_readonly.py
+                                                                   inside the window3 directory, and
+                                                                   verified the top-level python file count
+                                                                   was back to fourteen. no artifact, log,
+                                                                   config or record was altered. the second
+                                                                   executed write here, and unlike item 10
+                                                                   the filename is known. see note 12.
+
+note 12. attributed, on the same footing as item 10 and stronger in one respect. the lane
+was briefed strictly read-only: read files, report, write nothing. it wrote a counting
+helper named count_gdn_first_line_pairs_readonly.py into the window3 directory of this
+project tree, ran it, deleted it, and verified that the top-level python file count in that
+directory was back to fourteen. no artifact, log, config or record was altered. the deletion
+is attributed to the lane's own account and was not watched from here; what was measured
+here is that the exact path does not now exist. unlike item 10, the filename is known, so
+this entry is name-verifiable where item 10's is not.
+
+the ledger now carries two kinds of entry, disclosed by the lane that did it or found by
+audit against one that did not, and item 12 is the first kind as items 03 and 10 are, so its
+accuracy rests on the disclosing lane's own account.
+
+closing 1, restated a third time, now including item 12, so that nobody has to recount:
+  potential exposure with no match:               4   (items 02, 04, 06, 08)
+  no match, with contact by listing or by stat:   2   (items 03, 09)
+  executed writes:                                2   (items 10, 12)
+  actual descents:                                2   (items 07, 11)
+  remainder, the unexecuted drafts:               2   (items 01, 05)
+  twelve in all: 4 + 2 + 2 + 2 + 2.
+  the only change from the eleven-item tally is the third number, executed writes, 1 to 2 through
+  item 12. the other four numbers stand as published.
+
+closing 2, re-examined a third time for item 12 and not carried over. no measurement in this
+phase has been shown to be invalidated by any item in this ledger, and that is again my own
+conclusion rather than a sentence kept in place. item 12 sharpens the question, because
+unlike items 03 and 11 it is a write that was actually executed: did a helper written into
+the records tree alter a measured artifact. it did not, and the ground is the same one
+applied to item 10 two restatements ago, a removal that left no alteration behind. it
+created one file, it ran a count, it was deleted, and the directory's python file count came
+back to fourteen; the named path is absent when tested here; and no artifact, log, config or
+record was altered, so nothing a measurement rests on changed. the ground is unchanged in
+kind and better supported than for item 10, because the name is known and the removal is
+checkable rather than only asserted.
+
+the opening line, corrected again. it has moved from eight to ten, ten to eleven, and now
+eleven to twelve, each time to agree with the rows below it. the movement from eight to ten
+was another writer in the same window rather than this one, and is noted here so the jump
+reads as a change of count and not as a miscount. the file holds twelve items and the
+opening line now says so. the earlier wordings are left visible rather than tidied away.
+
+measured for this edit: the ledger itself, and a test for the existence of the one exact
+path that item 12 names, which returned absent. no directory in that tree was listed or
+enumerated, no recursion was run, nothing inside a1_issuer_inline_01 was entered or matched,
+no port was contacted, and nothing was built, booted, staged or committed.
+
+item 13, appended 2026-12-16. items 01 to 12 are untouched and not renumbered. this one was
+volunteered: the lane disclosed it at the end of its report without being asked, which is
+the behaviour this ledger exists to reward.
+
+13 oracle_named_path_existence_probes  exclusion on                one top-level listing of window3, one     nil read. existence facts only; no-match-with-contact (see note 13)
+                                       a1_issuer_inline_01;        level above the excluded arm, surfaced    arm found empty of artifacts.
+                                       contact, listing and stat   the arm's name among forty-three entries.
+                                                                   the lane did not enter the arm. it then
+                                                                   ran existence and modification time
+                                                                   probes on seven named paths inside it:
+                                                                   window config, evidence file, tokens
+                                                                   file, engine log under logs, boot
+                                                                   identity record, warmup leg record and
+                                                                   ladder log. existence and time only; no
+                                                                   file content inside was read. the first
+                                                                   item to probe that directory's contents
+                                                                   by name rather than meeting them
+                                                                   incidentally, so closer contact than
+                                                                   item 03, and weaker than item 11, which
+                                                                   cites lines read inside. see note 13.
+
+note 13. classed as no match, with contact by listing or by stat. that is not a new category
+and did not need one: the published label already reads contact by listing or by stat, and
+it already had two members before this item, item 09 and item 03 after its correction, so
+item 13 is its third. no category was invented to hold it, which matters here because
+inventing one to keep a count tidy was caught once already in this file.
+
+the brief forbade three things about the excluded directory and the lane did two against it.
+first, a top-level listing of window3, one level above the arm, which surfaced the arm's
+name among forty-three entries without entering it. second, existence and modification time
+probes on seven paths inside the arm, which it named itself: the window config, the evidence
+file, a tokens file, the engine log under logs, a boot identity record, a warmup leg record,
+and a ladder log. it states that it read existence and modification time only, and that it
+read no file contents inside the arm. its own finding, and the reason the entry is worth
+keeping, is that the arm exists and is empty of run artifacts.
+
+four things distinguish it from its neighbours. one: this is the first item where the
+excluded directory's contents were probed by name, seven specific paths, rather than
+surfacing incidentally, so it is closer contact than item 03, which only printed names. two:
+it is weaker than item 11, because item 11 records lines cited from inside the tree whereas
+nothing inside was read here. three: the lane disclosed it unprompted and named the seven
+paths itself, and no other lane in this ledger did that; that is recorded as part of the
+item and not as a mitigation that reduces it. four: the same lane separately disclosed a
+methodology error, which is note 13b and not part of this item, because it is a correctness
+failure rather than an isolation one.
+
+note 13b. a separate note, and not an isolation matter. the same lane read a source file
+through a relative path that resolved against the main tree instead of the worktree it meant
+to read, got lines that did not match, and came close to concluding that another lane was
+wrong. it caught the error itself, disclosed it, and re-ran with an absolute path. it is
+recorded because it is the third time in this phase that a figure has been read from the
+wrong tree, and because a wrong-tree read does not fail loudly: it returns plausible lines
+and an accusation. this ledger holds it only because it was disclosed rather than found.
+
+window state at the time of that probe. this writer had been told that a measurement window
+started at 15:48Z and was still running. the lane established that no window was running
+when it probed, and gave the reason: the runner file it was asked about did not exist before
+a commit that landed at 17:17 CET, and the window it was asked to look for would have
+started twenty-five minutes before that file existed. the state is therefore recorded here
+as idle at the time of the measurement, attributed to that lane. no note in this ledger had
+previously asserted that a window was running, so nothing needed correcting: the fact is
+entered here afresh rather than substituted for an earlier claim. which runner the actual
+control window used is not settled by this entry and is not attempted here.
+
+closing 1, restated a fourth time with item 13, recounted from the rows rather than copied:
+  potential exposure with no match:               4   (items 02, 04, 06, 08)
+  no match, with contact by listing or by stat:   3   (items 03, 09, 13)
+  executed writes:                                2   (items 10, 12)
+  actual descents:                                2   (items 07, 11)
+  remainder, the unexecuted drafts:               2   (items 01, 05)
+  thirteen in all: 4 + 3 + 2 + 2 + 2.
+  the only change from the twelve-item tally is the second number, contact, 2 to 3 through
+  item 13. the other four numbers stand as published.
+
+closing 2, appended for item 13 and not replacing the paragraph above it. the question this
+time is narrower than any before it: can probing seven named paths for existence and
+modification time, without reading any contents, alter anything a measurement rests on. my
+ruling is that it cannot, and the ground differs in kind from the earlier three.
+
+the earlier items were judged on what they left behind. this one is judged on what a stat
+does at all. an existence and modification time probe reads metadata and writes nothing: it
+does not change a file's contents, it does not change its modification time, and stat itself
+does not update access time either. so nothing a measurement rests on can be moved by it.
+the one part that needed separate weighing is the arm's emptiness, which the lane found and
+which is now on the record: an arm empty of run artifacts is not a measured result that
+could be wrong, it is the absence of one, and finding nothing there is the strongest case
+for no effect rather than the weakest.
+
+so no measurement in this phase has been shown to be invalidated by any item in this ledger,
+and that remains this writer's own conclusion after weighing item 13 on its own footing.
+item 13 adds contact without touching content, and its finding of an empty arm argues
+against effect rather than for it.
+
+the opening line, corrected to thirteen. it has moved from eight to ten, ten to eleven,
+eleven to twelve and now twelve to thirteen, each time to agree with the rows below it. the
+first of those moves was another writer in the same window and the rest are this one; the
+leap is noted so it reads as a change of count rather than a miscount. the file holds
+thirteen items and the opening line now says so.
+
+measured for this edit: the ledger itself, and nothing else. no probe of the excluded
+directory was repeated here, which would be the irony this entry describes; the row and the
+notes are written from the disclosure text alone. no directory was listed or enumerated, no
+recursion was run, nothing inside a1_issuer_inline_01 was entered or matched, no port was
+contacted, and nothing was built, booted, staged or committed.
+
+
+item 14, appended 2026-12-16. items 01 to 13 are untouched and not renumbered. this one is
+a process disclosure and nothing else: it names no cause, it ranks no candidate, and it is
+not to be read as bearing on the divergence in any way.
+
+14 top_level_search_excluded_files     exclusion on                a non-recursive top-level pattern search  nil. no content from either     content-read-no-output (see note 14)
+                                       a1_issuer_inline_01; the    over window3, issued to locate a row in a file reached an output or
+                                       exclusion covers a          different file, was applied to two files  entered a count. stated as a
+                                       directory, and two          whose names begin a1_issuer_inline:       fact about the output, not as
+                                       top-level files carry the   a1_issuer_inline_window_result.txt and    mitigation for the reads.
+                                       same prefix                 a1_issuer_inline_control_window_brief.txt,
+                                                                   both at the top level of window3. their
+                                                                   names were also returned by a top-level
+                                                                   directory listing. it was not an attempt
+                                                                   to read the excluded material. no content
+                                                                   from either file reached any output. the
+                                                                   lane that issued the search reported it
+                                                                   itself. see note 14.
+
+two files sit at the top level of window3 and their names begin a1_issuer_inline:
+a1_issuer_inline_window_result.txt and a1_issuer_inline_control_window_brief.txt. the
+standing exclusion says not to read any file whose name begins a1_issuer_inline. it was
+written in the belief that it guarded a directory, and it does not guard those two files.
+
+first, the exclusion as written was incomplete. the prefix does protect the directory
+window3/a1_issuer_inline_01, but the same prefix occurs on two ordinary files one level
+above it, and a rule about a directory does not reach files beside it.
+
+second, the mechanism. a lane run this session issued a non-recursive pattern search over
+the top level of window3, as part of trying to locate a row in a different file. that
+search was applied to both of those files, and their names were also returned by a
+top-level directory listing. it was not an attempt to read the excluded material, and no
+part of that lane's work was aimed at it.
+
+third, the result, stated as a fact about the output and not as mitigation for the reads.
+no content from either file reached that lane's output. the search did run against both
+files; that some text happened not to be printed does not make those reads smaller. what
+is true is only that no text from either file appeared in anything the lane produced.
+
+fourth, the disclosure. the lane that issued the search reported the breach itself rather
+than leaving it out, and named both files. it never entered window3/a1_issuer_inline_01
+and never recursed over window3.
+
+fifth, the corrective rule now in force, given as a rule for future briefs and not as a
+promise about anyone's conduct. a brief that carries this exclusion must name the excluded
+files as well as the excluded directory, and must forbid top-level pattern searches over
+window3, not only recursion over it. reciting the directory alone, and the single word
+recurse, is what failed here.
+
+sixth, responsibility, assigned rather than left ambiguous. the orchestrator who wrote the
+brief is responsible for the incomplete exclusion. the brief said do not recurse and did
+not say do not search, and the lane followed its letter. a brief that forbids the narrower
+act while leaving the wider one open produced exactly the outcome it allowed, so the fault
+sits with the brief and with its author, not with the lane.
+
+note 14. classed under a fifth label, content-read-no-output, and the reason is given
+rather than assumed. it is not a listing or a stat: the search scanned both files, and
+items 03, 09 and 13 rest on the claim that nothing inside was read, which cannot be said
+here. it is not an actual descent either, since that label means entering
+window3/a1_issuer_inline_01 and no directory was entered. it is not the unexecuted-draft
+remainder, because the search really ran. so it takes a label whose claim is the one that
+is true, a scan of content that produced no output, and no figure in this phase rests on
+either file.
+
+closing 1, restated a fifth time with item 14, recounted from the rows rather than copied
+from the number published before it. the item numbers present in the rows, read in order,
+are 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13 and 14: fourteen numbers, none
+missing and none repeated.
+  potential exposure with no match:                4   (items 02, 04, 06, 08)
+  no match, with contact by listing or by stat:    3   (items 03, 09, 13)
+  content read with no output:                     1   (item 14. new label, see note 14)
+  executed writes:                                 2   (items 10, 12)
+  actual descents:                                 2   (items 07, 11)
+  remainder, the unexecuted drafts:                2   (items 01, 05)
+  fourteen in all: 4 + 3 + 1 + 2 + 2 + 2, in the order the lines above are listed, which
+  is 14. that is the figure a reader should check against the rows; the first two numbers
+  and the last three are unchanged from the thirteen-item tally, and the new line is the
+  third.
+
+the opening line of this file read thirteen items and that figure was stale, because the rows
+below it were already fourteen. the discrepancy was identified, and the line was then
+corrected to fourteen in a separate edit, with the item rows recounted from the file rather
+than the number adjusted to match them. that history is kept rather than tidied away, so that
+a reader sees the ledger catch its own drift and fix it, instead of being asked to take the
+correction on trust. the count has moved on again since: items 15 and 16 are appended below,
+and the recount near the end of this file gives the figure to check against the rows.
+
+this item alters no record and reaches no measurement, and that is said here because the
+item is otherwise easy to wave through. it records a reading of two files excluded by
+name, it produced no output, and no figure in this phase is derived from either. it is
+entered because an undisclosed breach is worse than the breach, and for no other reason.
+
+measured for this edit: the ledger itself, read and appended by its full explicit path,
+and nothing else. window3 was not listed and not searched at any level for this append,
+including the two files this item names, which were not read here; the facts about them
+are the disclosing lane's own account. nothing inside a1_issuer_inline_01 was entered or
+matched, no port was contacted, no card was touched, and nothing was built, booted, run,
+staged or committed.
+
+item 15, appended 2026-12-16. items 01 to 14 are untouched and not renumbered, and item 16
+below leaves item 15 as written. both items in this append are process disclosures and nothing
+else: they name no cause, they rank no candidate, and they are not to be read as bearing on the
+divergence in any way.
+
+15 topology_audit_two_tmp_files        rule 8, project paths; two  an executed write, and a self-disclosure. nil. both files removed in the  executed-write (see note 15)
+                                       files written at the top    a shell loop that classified worktrees    same call, the count returned
+                                       level of the run path; not  needed somewhere to hold intermediate     zero, and nothing pre-existing
+                                       an isolation boundary       state, so the lane wrote two scratch      was removed.
+                                                                   files at the top level of the window3 run
+                                                                   path, each named with a dot prefix, a
+                                                                   process id and a tmp suffix. the pair
+                                                                   went past the two-file write limit that
+                                                                   lane had been given. both were deleted
+                                                                   immediately, in the same call that
+                                                                   created them, so the exposure was short
+                                                                   and it cleaned up after itself. the
+                                                                   removal was confirmed by a pattern count
+                                                                   that returned zero, which also showed
+                                                                   that nothing pre-existing had been
+                                                                   removed. the lane disclosed this itself
+                                                                   rather than leaving it out. see note 15.
+
+note 15. the status label is executed-write, the published label item 12 already carries, so no
+new label was invented and none was stretched to take it. the shape is item 12's: a file
+written, used and then removed, with the removal confirmed. what differs is that two files were
+written rather than one, and that they sat at the top level of the run path rather than inside
+the excluded directory.
+
+the limit is what makes it an item. that lane had been given a two-file write ceiling and went
+past it, and a ledger that records drift has to record the small drift as well as the large
+one. the mechanism was a shell loop that needed somewhere to hold intermediate state while it
+classified worktrees, so the two names were a means rather than an attempt to write results
+anywhere. the distinction is kept because it separates a lane that used the tree as a workspace
+from one that wrote records into it.
+
+the confirmation is a count, and it is worth saying what a count does and does not establish.
+the lane ran a pattern count after the deletion and it returned zero, so no trace of either
+file remained. the same count is how the lane confirmed that nothing pre-existing had been
+removed: a sweep that took a neighbour with it would have moved the number it was compared
+against. the deletion, the count and the zero are attributed to the lane. this writer did not
+repeat either and did not list the run path to look for the files, because listing that path is
+the act this ledger exists to record.
+
+the lane disclosed this itself, in its own report, and not because an audit caught it. that
+places item 15 with items 03, 10, 12, 13 and 14 rather than with item 11.
+
+item 16, appended 2026-12-16. items 01 to 15 are untouched and not renumbered. like item 15
+this is a process disclosure and nothing else: it names no cause, it ranks no candidate, and it
+is not to be read as bearing on the divergence in any way.
+
+16 ledger_scratch_copy_round_trip      window3, the isolated       an executed write, disclosed as a         nil. a copy only, the ledger    executed-write (see note 16)
+                                       directory; an unforced      deviation rather than presented as a      itself untouched, and nothing
+                                       write into it               clean isolation line. while correcting    of it remains.
+                                                                   the opening line of this ledger, the lane
+                                                                   wrote a scratch copy of the ledger inside
+                                                                   the same run path to test a text round
+                                                                   trip, then deleted it with a force
+                                                                   removal in the same call and confirmed
+                                                                   the path absent afterwards. it was a copy
+                                                                   only. it never touched the ledger itself,
+                                                                   and nothing of it remains. the lane
+                                                                   called it an unforced write into the
+                                                                   isolated directory, in those words. see
+                                                                   note 16.
+
+note 16. labelled executed-write for the same reason as item 15 and on the same precedent, item
+12. a file was written and then removed, and the removal is the whole of what happened to it.
+the file was a copy of this ledger and nothing else. the ledger itself was not written to, not
+edited in place, not replaced and not moved, so the file a reader is holding is the one that
+stood before the copy was made and after it was deleted. this entry and the correction to the
+opening line were made in the same session and kept apart.
+
+the words used for it are the lane's own rather than this writer's, because they are the honest
+form of the fact: an unforced write into the isolated directory. a scratch copy made only to
+check that a text round trip came back unchanged is a write with almost no purpose, and a
+purpose that small is exactly the kind a lane is tempted to leave out of its report and present
+as a clean isolation line. it was disclosed as a deviation instead, which is why it is a row
+here and not a silence.
+
+nothing of the copy remains. a force removal in the same call that wrote it deleted it, and the
+lane confirmed afterwards that the path was gone. that was the right act and also the one that
+leaves the least behind to inspect, so the absence rests on the lane's account of its own
+deletion together with its confirmation of the path. that is the footing note 12 rests on, one
+step weaker, because no filename is recorded here.
+
+the two items are entered together because they are the same shape and differ in a way that
+matters. item 15 was a workspace that outgrew the ceiling it had been given. item 16 was a
+round trip with no ceiling to outgrow, and its only defect is that it wrote into the isolated
+directory at all. neither altered an artifact, a log, a config or a record.
+
+the sentence corrected in this edit. a paragraph that closed the item 14 block said that the
+opening line of this file still read thirteen items and that the figure had been left standing.
+both halves were true when written and both were false by the time this edit ran, because the
+line had been corrected to fourteen in between. the sentence now says what happened: the line
+was stale at thirteen, the discrepancy was identified, and the line was corrected to fourteen
+in a separate edit with the rows recounted from the file rather than the number adjusted. it
+was corrected in place and not deleted, so a reader can still see the ledger catch its own
+drift and fix it.
+
+closing 1, restated a sixth time with items 15 and 16, recounted from the rows rather than
+copied from the number published before it. the item numbers present in the rows, read in
+order, are 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15 and 16: sixteen numbers,
+none missing and none repeated.
+  potential exposure with no match:                4   (items 02, 04, 06, 08)
+  no match, with contact by listing or by stat:    3   (items 03, 09, 13)
+  content read with no output:                     1   (item 14. new label, see note 14)
+  executed writes:                                 4   (items 10, 12, 15, 16)
+  actual descents:                                 2   (items 07, 11)
+  remainder, the unexecuted drafts:                2   (items 01, 05)
+  sixteen in all: 4 + 3 + 1 + 4 + 2 + 2, in the order the lines above are listed, which
+  is 16. that is the figure a reader should check against the rows; the first three
+  numbers and the last two are unchanged from the fourteen-item tally, and the fourth
+  moves from 2 to 4 through items 15 and 16.
+
+closing 2 is left as published and is not re-argued here. the question it asks is whether an
+item altered something a measurement rests on, and both new items are files deleted in the call
+that created them, which is the ground item 12's restatement already set out. this append
+offers no reasoning about the divergence and does not bear on it.
+
+measured for this edit: the ledger itself, read and appended by its full explicit path, and
+nothing else. window3 was not searched at any level for this append and was not listed; the
+three files items 15 and 16 name were not looked for here, and the facts about them are the
+disclosing lanes' own accounts. nothing inside a1_issuer_inline_01 was entered or matched, no
+file whose name begins a1_issuer_inline was read, no port was contacted, no card was touched,
+and nothing was built, booted, run, staged or committed. no scratch copy of this ledger was
+made for this edit: the text was assembled and checked in memory and written once.

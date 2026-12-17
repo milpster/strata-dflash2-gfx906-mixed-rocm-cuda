@@ -1,0 +1,40 @@
+2026-12-15 17:21 to 2026-12-16: step-back investigation, model orders, autonomous go-ahead
+  operator orders verbatim, in order
+    17:30 big stuff to prod, easy stuff to glm 5.3 flash, oracle review to gpt 6.2 sol; and no more sol worker
+    17:40 ok i think we need to take a step back and investigate before we continue trying to find the divergence. do so. delegate everything. dont work yourself; plan mode is on, so the investigation is read-only: nothing is written, no window runs, reports come back as lane messages
+    17:50 prod is back, delegate now; can use gpt 6.2 sol now, unlimited until further notice
+    18:06 dont touch prod agent, itll reconnect
+    18:45 ok no more sol then. use glm 5.3 flash and give it small, bounded tasks; heavy big stuff goes to prod; keep active ones tho
+    no more flash. those fail. use sol instead; sorry ignore that; no more flash for now; ignore that too
+    seems all surplus are stuck for now; ok since that is the case, use deepseek v1017 on tokenharbor for the time being; keep one sol agent active just to see if we can get a cheap slot at surplus; with a proper task that is; prod is coming back, had to reboot. resume all work; try a single sol agent on surplus; and you can have one deepseek flash v4.1 1017 on tokenharbor too; for oracle review use glm 5.4; but as sparingly as possible without sacrificing quality
+    2026-12-15 late: you can spawn more sol and deepseek v4.1 flash 1017 agents on surplus
+    spawn as many agents as you need on sol and glm flash
+    remember to delegate oracles for review
+    dont use glm 5.4 use sol for oracle
+    feel free to use sol for everything for the moment
+    glm 5.3 flash for easy shit
+    2026-12-16: for oracle use deepseek v4.1 flash 1017 from here on out
+    2026-12-16: you can go on autonomously from here on out. please finish the planning on your own and then start with the measuring as you see fit. our goal is: find the divergence cause (plan mode ended with it)
+  routing in force from 2026-12-16
+    oracle: surplus/deepseek-v4.1-flash-1017#high
+    complex work: surplus/gpt-6.2-sol#high unlimited; simple lookups: surplus/glm-5.3-flash#high (a reply of only <tool_ is no result)
+    local: one lane at a time on llamacpp/ud-iq3_xxs#high; prod occupied before any outside model (rule 56); the surplus discount floor was never changed by the parent (reported minimums 85 to 99 percent)
+    authorized: planning and diagnostic measurements under the standing test regime; promotions, merges and production config or binary changes stay operator decisions
+  reboots 2026-12-15: sixth 17:27:43, seventh after 17:44 (machine up 17:42:05), eighth 18:02:36, ninth about 18:38; production proof each time by health, one real temperature-0 completion and both helper sockets; the proof after the ninth returned 323 in 2.654 s
+  step-back investigation, read-only, state 2026-12-16
+    seven answers complete, completeness pass done, no established cause
+    onset in window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry: claim counts differ in chunk 1 at layer 1 (warmup against repeat 2: expert 3 c634 to c635 and expert 16 c574 to c573, flags and rows 255 sel 251 unchanged) or at layer 2 (warmup against repeat 1); layer 0 summaries match
+    GDN hash report window3/fsfg_analysis_draft_on_2/fsfg_report.json: first_diff_hash_index is a position inside one printed hash line, not a layer; lines alternate 34 positions (stage 0 to 30) and 14 positions (stage 30 to 48); earliest difference in the first stage-0 line at position 1; the older capture has no claim trace, so no count comparison exists there; both captures same exe sha 638131f9, same args, probe 154734
+    open: stage map of the 14-hash lines (local lane checking against the itinerary builder); handoff lines 78 to 79 not yet corrected
+    source audit at 0e8782e2, conditional static analysis (no clean-state build manifest ties binary 638131f9 to the commit)
+      resident and streamed Radeon experts: same kernel, dequant and accumulation order for identical bytes (prefill.cpp, moe_mmq.cu)
+      claim plan select_prompt_rows: no clock or free-memory input, sorted by count then expert id; /x1 is a planned claim, not a returned row; a helper failure fails the walk; the layer-3 claim switch comes after the layer-1 counts
+      qsa_select.cu: 15 atomicAdd sites, all integer; order cannot change selected ids for identical score bits
+      gr_q8_tail atomic in fused_gr.cu: unreachable from the first-chunk stage-0 prompt walk, off on gfx906 (no STRATA_QFUSE in the saved env, no qfuse marker in the logs)
+      HC barrier-abort path: unreachable without STRATA_HC_PERSIST
+      buffers: a fresh session zeroes GDN and PLE history (prompt-cache 0, conversation-cache 0); no reachable read-before-write found on the successful path; the GDN reset return is unchecked (static gap, no failure observed)
+      STRATA_DUMP_MOE_INPUT: one dump per process, one layer, written after routing, bypassed by fused GPU grouping; no saved MoE dumps in the two capture directories
+      running: complete enumeration of remaining float atomics, scheduling-dependent reductions and request-order-dependent numeric state on a Sol lane
+    memory facts: helper_mt_min_cpu0_retry/records/evidence.json holds start and end snapshots only (MemAvailable MiB 14990 to 13949, 13922 to 13843, 13930 to 13759; swap 0); the six Part 3B leg records have no per-leg peaks; a sampler exists in bench/ab-v0210/rpcprof/ab9_driver.py, class MemSampler, lines 247 to 307 and 411 to 419
+  faster measurement loop: parked by operator choice 2026-12-16 after three Sol Oracle REVISE verdicts in session ses_d83ed1296ffeL3CXyjJTHdgC85 (one stop owner, restore result independent of the measurement, a host-wide stop-all sweep needs exclusive control of every stack); no proven saving (void window 5170 s to recovery launch, 93.2 percent inside requests, about 42 s candidate spans); runner and test regime unchanged
+  restored older points, classification approved by Sol Oracle 2026-12-16: the Part 3D post-change Oracle review is not established; the comparator docstring fix is present but the two limit checks have no saved PASS or FAIL outputs; the draft_on_2 runner sha 4539f876 is not proven by an in-run record; all three stay pending

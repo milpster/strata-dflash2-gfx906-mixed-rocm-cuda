@@ -1,0 +1,195 @@
+--- a/src/core/remote_experts.cpp
++++ b/src/core/remote_experts.cpp
+@@ -19,8 +19,13 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#include <functional>   // std::hash<std::thread::id> (STRATA_HELPER_WAIT_TRACE attribution)
++#include <thread>       // std::this_thread::get_id (STRATA_HELPER_WAIT_TRACE only)
+ 
+ namespace strata::core {
++// Defined in expert_helper_socket.cpp (no header change): the per-call reply-take stats of THIS
++// thread's last finish().  See STRATA_HELPER_WAIT_TRACE there.
++void expert_helper_last_window_reply(double* take_ms, int* frames, int* parked, int* valid);
+ namespace {
+ constexpr int64_t H = strata::kernels::cpu::H;
+ constexpr int64_t FF = strata::kernels::cpu::FF;
+@@ -543,6 +548,14 @@
+ // client WHICH of the channel's slots it is finishing.  Thread-local for the same reason as the
+ // claims above: one thread never has two windows of its own in flight.
+ thread_local uint32_t tls_window_token = 0;
++// The MODEL LAYER this thread's outstanding window was begun for (proxy_begin's `layer`), captured
++// thread-locally so proxy_finish can print the real per-call identity.  The claim list at
++// proxy_finish holds ROUTED-ENTRY positions (0..n-1), not layers, so a "layer span of the claims" is
++// not available there; this begin layer is.  A reader maps a layer to stage by the run's layer split
++// (stage 0 owns the layers below the split, stage 1 at and above it).  -1 = no window begun on this
++// thread.  Set on every proxy_begin that gets past the geometry guard; harmless when the trace is off
++// (one thread-local store, no clock read, no route/result change).
++thread_local int32_t tls_window_layer = -1;
+ }  // namespace
+ 
+ bool RemoteExperts::proxy_owned(int64_t index) const {
+@@ -559,6 +572,7 @@
+         err = "expert-helper: invalid layer, routing width or window size";
+         return false;
+     }
++    tls_window_layer = (int32_t) layer;   // STRATA_HELPER_WAIT_TRACE: this call's stage (layer -> stage by the split)
+     // helper-ipc-diet (operator ruling 2026-12-05): "nothing should ever fall back to cpu if the
+     // helper doesnt answer.  the helper is an integral part and cannot just fail without all of the
+     // engine failing."  This is reached ONLY for a proxy tier (begin() dispatches here on proxy_),
+@@ -675,9 +689,71 @@
+     // the single-window world the engine ran in before stage 4.
+     const uint32_t token = tls_window_token;
+     tls_window_token = 0;
++    // STRATA_HELPER_WAIT_TRACE (diagnostic, default off): one record per window-tier join.  The numbers
++    // come from window_reply_take on THIS thread (expert_helper_socket.cpp), not from the shared
++    // cumulative ms_wait_ counter: one proxy is shared by two stage threads, so a before/after
++    // difference on that double can race and can charge another call's read to this one.
++    //   take   wall time inside window_reply_take: every read_frame this call made (its own reply and
++    //          any frames it parked for the other window) plus the parking bookkeeping.  It excludes
++    //          the wait for io_mtx_, row validation and the scatter.
++    //   finish caller-local wall time of the whole helper_->finish: adds the io_mtx_ wait, validation
++    //          and memory work to take.
++    //   frames read_frame attempts this call made; 0 means the reply was already parked by the other
++    //          window (parked=1), so no read happened here and take is not a wire wait.
++    //   valid  0 means finish never reached the reply take (e.g. no outstanding slot).
++    //   rc     finish status; nonzero marks a failed wait, with take/frames up to the failure.
++    // It is NOT CUDA time, helper kernel time, or the critical path: the reply may have been computed
++    // while the CPU pool ran (expert_source.cpp:4984-4989), and this record cannot separate that
++    // overlap from queueing or transfer.  at_ms is steady_clock epoch (host reference, not a device
++    // clock).  htok is the helper client's window token, NOT the verifier's window index.
++    // STAGE: dev and the helper's layer range are members of ONE shared proxy, identical on both stage
++    // threads, so they are NOT a stage.  The stage identity here is the MODEL LAYER this thread's own
++    // window was begun for (tls_window_layer, captured in proxy_begin above); a reader maps it to a
++    // stage by the run's layer split (stage 0 below the split, stage 1 at/above it).  thr is a stable
++    // hash of the thread id for correlation.  This is decode-only: the prompt tier uses finish_prompt
++    // and never calls window_reply_take, so no record comes from prefill.  Off: no clock read, no
++    // counter read, no output.  Bounded: 65536 records per thread, then one cap line; the A1 request's
++    // window-channel counter read helper=reqs=11745 over 275 decode windows
++    // (/mnt/srcds/Strata/run/loop-window-20261210/window-gate-4/records/A1/engine.log.txt:248), so
++    // 65536 is over four times that request-wide count even if one thread recorded every join.
++    static const bool helper_wait_trace = [] {
++        const char* v = std::getenv("STRATA_HELPER_WAIT_TRACE");
++        return v != nullptr && *v != '0';
++    }();
++    const auto finish_started = helper_wait_trace ? std::chrono::steady_clock::now()
++                                                  : std::chrono::steady_clock::time_point{};
+     const int rc = helper_->finish(out, proxy_n_embd_, 0, 10, tls_proxy_claims(), proxy_timeout_ms_, got,
+                                    token);
+-    proxy_ms_wait_ = helper_->ms_wait();
++    proxy_ms_wait_ = helper_->ms_wait();   // existing counter, unchanged; this record does not use it
++    if (helper_wait_trace) {
++        const auto now = std::chrono::steady_clock::now();
++        const double finish_ms = std::chrono::duration<double, std::milli>(now - finish_started).count();
++        const long long at_ms =
++            std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
++        const unsigned long long thr =
++            (unsigned long long) std::hash<std::thread::id>{}(std::this_thread::get_id());
++        double take_ms = 0.0;
++        int frames = 0, parked = 0, valid = 0;
++        expert_helper_last_window_reply(&take_ms, &frames, &parked, &valid);
++        static thread_local int64_t helper_wait_records = 0;
++        static thread_local bool helper_wait_capped = false;
++        constexpr int64_t kHelperWaitMaxRecords = 65536;
++        if (!helper_wait_capped) {
++            if (helper_wait_records == kHelperWaitMaxRecords) {
++                helper_wait_capped = true;
++                std::fprintf(stderr,
++                             "strata helper-wait: dev CUDA%d records capped at %lld on thr %llu at %lld ms\n",
++                             device_, (long long) kHelperWaitMaxRecords, thr, at_ms);
++            } else {
++                ++helper_wait_records;
++                std::fprintf(stderr,
++                             "strata helper-wait: dev CUDA%d layer %d htok %u rows %d take %.3f ms "
++                             "finish %.3f ms frames %d parked %d valid %d rc %d at %lld ms thr %llu\n",
++                             device_, (int) tls_window_layer, (unsigned) token,
++                             (int) rows, take_ms, finish_ms, frames, parked, valid, rc, at_ms, thr);
++            }
++        }
++    }
+     if (rc != expert_helper::kOk) {
+         if (proxy_residency_live()) fire_helper_residency_release();   // W1
+         healthy_ = false;
+--- a/src/core/expert_helper_socket.cpp
++++ b/src/core/expert_helper_socket.cpp
+@@ -465,6 +465,34 @@
+     return -1;
+ }
+ 
++namespace {
++// STRATA_HELPER_WAIT_TRACE (diagnostic, default off): per-call stats of the window reply take.
++// window_reply_take is the ONLY place that reads or parks a window reply, and finish() serialises it
++// under io_mtx_; these are thread_local because one proxy is shared by two stage threads
++// (remote_experts.cpp:530-547), so a shared cumulative counter cannot attribute a read to its caller.
++struct WindowReplyStats {
++    double take_ms = 0.0;   // wall time inside window_reply_take for THIS call
++    int frames = 0;         // read_frame attempts THIS call made (0 = the reply was already parked)
++    int parked = 0;         // 1 = the reply was already in this slot at entry: no read happened here
++    int valid = 0;          // 0 = finish() never reached window_reply_take (no outstanding slot)
++};
++thread_local WindowReplyStats tls_window_reply_stats;
++const bool window_reply_trace = [] {
++    const char* v = std::getenv("STRATA_HELPER_WAIT_TRACE");
++    return v != nullptr && *v != '0';
++}();
++}  // namespace
++
++// Read by RemoteExperts::proxy_finish on the same thread immediately after finish() (declared in
++// remote_experts.cpp; no header change).  Returns the last take on this thread.
++void expert_helper_last_window_reply(double* take_ms, int* frames, int* parked, int* valid) {
++    const WindowReplyStats& st = tls_window_reply_stats;
++    if (take_ms != nullptr) *take_ms = st.take_ms;
++    if (frames != nullptr) *frames = st.frames;
++    if (parked != nullptr) *parked = st.parked;
++    if (valid != nullptr) *valid = st.valid;
++}
++
+ bool ExpertHelperClient::window_slots_idle() const {
+     for (const auto& w : win_)
+         if (w.used || w.parked_ok) return false;
+@@ -474,6 +502,25 @@
+ int ExpertHelperClient::window_reply_take(int slot, expert_helper::Socket& s, int64_t timeout_ms,
+                                           const uint8_t*& data, size_t& size) {
+     using namespace expert_helper;
++    const bool trace_take = window_reply_trace;
++    if (trace_take) {
++        tls_window_reply_stats.frames = 0;
++        tls_window_reply_stats.parked = win_[slot].parked_ok ? 1 : 0;
++        tls_window_reply_stats.valid = 0;
++    }
++    const auto take_started = trace_take ? std::chrono::steady_clock::now()
++                                         : std::chrono::steady_clock::time_point{};
++    struct TakeDone {
++        bool on;
++        std::chrono::steady_clock::time_point started;
++        ~TakeDone() {
++            if (!on) return;
++            WindowReplyStats& st = tls_window_reply_stats;
++            st.take_ms = std::chrono::duration<double, std::milli>(
++                std::chrono::steady_clock::now() - started).count();
++            st.valid = 1;
++        }
++    } take_done{trace_take, take_started};
+     for (;;) {
+         // Our answer is already in hand: the OTHER window read it on its way to its own.  No second
+         // read (there is no second copy of the frame on the wire), and no re-ordering of the payload.
+@@ -484,6 +531,7 @@
+         }
+         Header head;
+         PayloadView body;
++        if (trace_take) ++tls_window_reply_stats.frames;
+         const auto t0 = std::chrono::steady_clock::now();
+         const int rc = s.read_frame(head, rx_, body, rel(timeout_ms, kDeadlineDefaultMs));
+         ms_wait_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+@@ -643,6 +691,11 @@
+                                const std::vector<int32_t>& claims, int64_t timeout_ms, int32_t& rows,
+                                uint32_t begin_token) {
+     rows = 0;
++    // STRATA_HELPER_WAIT_TRACE: zero THIS thread's stats before every early return.  finish() returns
++    // kErrUnhealthy on a closed channel BELOW, and kErrSeq with no outstanding slot below that; without
++    // this the caller (proxy_finish) would read the PREVIOUS call's take/frames/parked.  A record with
++    // valid 0 must carry zeros, so the reset belongs here, ahead of both exits, not at the take.
++    if (window_reply_trace) tls_window_reply_stats = WindowReplyStats{};
+     if (fd_ < 0) return expert_helper::kErrUnhealthy;
+     // M7 (sect12a, BUG E): the whole read + pairing + outstanding-flag clear runs under io_mtx_
+     // (see begin) - this is the point where the drafter lane's gate sees the channel as free.

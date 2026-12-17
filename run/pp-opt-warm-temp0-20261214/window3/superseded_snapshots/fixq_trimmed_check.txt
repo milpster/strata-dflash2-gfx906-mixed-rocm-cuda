@@ -1,0 +1,421 @@
+fix qualification window brief: warm three-leg temperature-zero repeat on the patched engine
+Drafted 2026-12-16 by the read-only prep lane. Status: prepared, not approved, not scheduled. Nothing in
+this file authorizes a build, a stop, a boot, a leg or a promotion. It exists so that the window can be
+dispatched the moment a patched engine binary and its pin exist.
+
+Why this window exists at all: rule 55 of the operator rules, quoted in substance from brainfile.txt:53:
+"if a test run for temp 0 sha comparison reproducibility fails, where it should have been
+reproducible, you treat that as a bug, investigate it and fix it before remeasuring. you never just accept
+this temp 0 sha gate failing unless the mechanics explicitly make it the norm. temp 0 sha reproducibility
+is only to be tested on warm engine runs." A warm engine that differs from itself is therefore the defect
+under repair, and the only accepted proof of repair is a warm engine that no longer differs from itself.
+
+Derivation and labels. Structure, pre-flight, stop and boot, watcher duties, gate table, reading table,
+timing and restore are carried from run/pp-opt-warm-temp0-20261214/window3/a1_window_brief.txt (fifth
+version, 2026-12-16). Staging, pinning and qualification rules are carried from
+run/pp-opt-warm-temp0-20261214/window3/diagnostic_engine_build_design.txt (third revision, digest
+6961512707c89fc26767a9209658364df41e398ef72a4f21cb9a10f4371fcaff) and its binding conditions file
+run/pp-opt-warm-temp0-20261214/window3/diagnostic_engine_build_binding_conditions.txt (reviewer session
+ses_d8384c0b9ffeBLfRJmwQrL98F6, 2026-12-16, verdict: scope, build recipe and safety framing approved).
+Every figure below carries one of three labels. Measured means a saved measurement is cited. Static
+reading means source or artifact inspection without execution. Inferred means derived from those two
+without independent measurement. Where the cited documents do not state a value, this brief says
+undetermined rather than filling it in.
+
+Citation key (paths relative to /mnt/srcds/Strata unless absolute):
+R = run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py at 5fd2e63303.
+H = run/pp-opt-warm-temp0-20261214/window3/test_window_runner_transient_retry.py at 5fd2e63303.
+W = run/pp-opt-warm-temp0-20261214/window3.
+F = run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_2_retry/window-config.json.
+S = W/step2_sequence_20261215_2, the archived three-leg attempt.
+L = launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh.
+D = run/notes_block_20261216_dossier_decision_and_gate_verdicts.txt.
+E = run/notes_block_20261216_runner_approve_extension_audit.txt.
+B = bench/ab-v0210/rpcprof/ab9_driver.py at 5fd2e63303.
+G = diagnostic_engine_build_design.txt (the design file named above).
+GB = diagnostic_engine_build_binding_conditions.txt (the binding conditions file named above).
+BF = /mnt/srcds/Strata/brainfile.txt.
+A1 = a1_window_brief.txt.
+
+1. The single change under test
+
+Measured (GB, section A and B; G:105-145; W/candidate-pin-warm-repeat-0e8782e2/SHA256SUMS:1-2): exactly
+one thing changes against the A1 window. It is the engine binary: a patched build staged in its own pin
+directory, with its own SHA256SUMS, in place of the pinned warm-repeat engine 638131f96072725aee12a5442
+fd214d22cce4b90211f4e5703e3e48d8522016d. Everything else must be byte-identical to A1:
+model swift-1.5-ud-iq3xxs-managed, quantization IQ3_XXS as frozen in F, sampling as frozen in F,
+per-request temperature 0.0, loop T=2 (--loop-passes 2), prompt helper on (STRATA_PREFILL_HELPER=1),
+DFlash drafting on, and the same 154734-token prompt, whose frozen payload SHA is
+1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581 and whose frozen reference token
+sequence is 699 tokens with SHA 2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b
+(R:33-35,1448-1449,1700-1706).
+
+Placeholders for the values this lane cannot know, named so the window owner fills them and no invented
+value is mistaken for a measured one:
+  <APPROVED_RUNNER_PATH>                absolute path of the committed approved runner
+  <PATCH_SWITCH_ARGS>                   zero or more --engine-env KEY=VALUE pairs for the patch
+  <MASK>                                the trace mask, only if the patch is the trace build
+  <PREFIX>                              the trace path prefix, only if the patch is the trace build
+  <PATCHED_PIN_DIR>                     absolute path of the new pin directory
+  <PATCHED_ENGINE_SHA256>               sha256 of <PATCHED_PIN_DIR>/rpcw-hip/strata
+  <PATCHED_HELPER_SHA256>               sha256 of <PATCHED_PIN_DIR>/rpcw-cuda/strata-expert-helper
+  <PATCHED_PIN_SHA256SUMS_SHA256>       sha256 of <PATCHED_PIN_DIR>/SHA256SUMS
+  <PATCHED_SOURCE_COMMIT>               commit the patched sources were built from
+  <PATCH_SWITCH_KEY> / <PATCH_SWITCH_VALUE>  the patch's own switch, if the patch has one
+  <RUNNER_ENGINE_SHA>                   the ENGINE_SHA constant in the runner instance that will run
+  <FIX_QUAL_OUT_DIR>                    absolute path of this window's output directory
+
+Static reading (R:23-26,938-946; G:105-145 item 10): the runner does not read the pin from a CLI flag. It
+hard-codes ENGINE and ENGINE_SHA and rejects a mismatch, so a patched pin cannot be named by argv alone.
+The design states this and requires that a separately approved runner instance name the diagnostic pin
+and SHA without changing its environment or provenance logic. Whether the fix window needs such a runner
+instance, or the existing committed runner is re-pointed under reviewer approval, is undetermined here;
+section 2 states the rule that applies either way.
+
+Static reading (G:105-145, item 13): the helper binary is copied from the verified old pin, never
+rebuilt. So the expected helper SHA equals the A1 helper SHA
+bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b. If a proposed patch also touches the
+helper, this brief does not cover it: that is a second change and a new window.
+
+2. Exact runner command
+
+Measured (committed blobs at 5fd2e63303; git show results, not working-copy hashes): runner blob SHA-256
+ece7d7f5525098c81e180b6913a1fa75a92fdc029957f1bca14d8ea850a8c7e4, harness blob SHA-256
+1230bf966347e4e3468e1aa21fe86724ffc77372f8277d15e4f41ebf2b42de8c. The runner that executes this window
+must still be that committed, job-6-approved runner unless a reviewer requires a separate instance naming
+the patched pin; in that case the reviewer's approved blob hash replaces this one and is recorded beside
+it. An unapproved local edit to the runner voids the window before it starts.
+
+Static reading (R:2461-2469,2474-2557; A1 section 1): the argv shape is unchanged from A1 except for the
+pin the runner is pointed at and the patch's own engine-environment additions. One arm, one variant,
+helper on, drafting on, untimed: no sequence mode, no coverage requirement, no base-config or temperature
+or loop switch on the command line.
+
+/usr/bin/python3 <APPROVED_RUNNER_PATH> --untimed-boundary-capture --drafting on --variants helper_mt_min_cpu0 <PATCH_SWITCH_ARGS> --lost-reruns 0 --out <FIX_QUAL_OUT_DIR> run
+
+where <PATCH_SWITCH_ARGS> is zero or more repetitions of:
+  --engine-env <PATCH_SWITCH_KEY>=<PATCH_SWITCH_VALUE>
+and, if and only if the patch is the diagnostic trace build, the two delivery keys the design records
+(G item 10, static): --engine-env STRATA_WARM_DIVERGENCE_TRACE=<MASK> and --engine-env
+STRATA_WARM_DIVERGENCE_TRACE_PATH=<PREFIX>. The mask and prefix are undetermined until the patch exists.
+If the patch instead adds the loan-clear switch, the key is STRATA_WARM_PREFILL_ZERO_LOAN with a numeric
+value and the loan-clear receipt gate from G item 14 and GB condition A1 applies. Which of the two the
+fix patch carries is undetermined here; that is an open point in section 10.
+
+Static reading (R:256-302,978-1016; A1 section 1): a syntactically valid wrong key or scalar is not
+necessarily refused, so compare the literal argv, the attempt window-config.json and the boot read-back to
+this brief, never to the intention. Names owned by --warm-repeat-determinism (ENGINE_ENV_PINNED, R:215-220)
+and stripped prefixes (R:221) are refused; do not attempt to force any of them.
+
+3. Pre-flight and launch gates
+
+All of section 3 is inferred from A1 section 2 and section 3 and from GB section B, and none of it was
+executed by this drafting lane.
+
+Pins and hashes. Measured (A1 section 2; W/candidate-pin-warm-repeat-0e8782e2/SHA256SUMS:1-2): the reader
+analyze_boundary_capture.py ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4, the
+launcher 74a1b0e3445be9f9abba99a93ff3557936397d08becee95dd52f2e58eebcafed, the frozen config
+3393ab0991bc994baf953372592ba96df204f549b71291fec6a068d945bb843b, the stop script
+3d960d3ebf80d3c60d33716a173887a113ee1b5500f815a33bad28139c53f8eb, the sampler
+12c453cb662e6984ad59a4e997545729d67ee3fe1a86622b932e1a0c5ff2b7a4 and the custom rocBLAS
+2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab are the A1 values and are expected
+unchanged. The patched engine and its pin are the new values and are not yet known. Required before the
+stop, from /mnt/srcds/Strata:
+
+sha256sum bench/ab-v0210/rpcprof/ab9_driver.py
+sha256sum stop-all.sh
+sha256sum launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+sha256sum run/pp-opt-warm-temp0-20261214/window3/analyze_boundary_capture.py
+cd <PATCHED_PIN_DIR> && sha256sum -c SHA256SUMS
+LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib ldd <PATCHED_PIN_DIR>/rpcw-hip/strata
+
+Record the three pin figures beside the A1 hashes in the watcher record, so the pins are compared as
+recorded values and not retyped later: engine <PATCHED_ENGINE_SHA256>, helper
+<PATCHED_HELPER_SHA256>, SHA256SUMS <PATCHED_PIN_SHA256SUMS_SHA256>, source commit
+<PATCHED_SOURCE_COMMIT>, runner ENGINE_SHA <RUNNER_ENGINE_SHA>. The helper figure must equal the A1
+helper SHA in section 1; a different helper SHA means a second change and a void window.
+
+Static reading (G:105-145): pin verification must print OK for rpcw-hip/strata and
+rpcw-cuda/strata-expert-helper, and the ldd must show libhipblas.so.2 and libamdhip64.so.6 from
+/opt/rocm-6.1.0/lib and librocblas.so.4 from /home/srcds/rocm-gfx906-xnack/lib. A bare ldd resolves
+/opt/rocm-6.4.4/lib through ldconfig and is not the check. Any mismatch or any other library path is
+STOP before the stop script.
+
+Seven caller environment names. Measured (GB section B, pre-flight 2026-12-16; L:20,48-49,90,121,149,
+92-94; R:1312-1317,1848-1854): this operator's shell exports seven path defaults, STRATA_AI_DIR,
+STRATA_DATA_DIR, STRATA_DEV_TREE, STRATA_DFLASH2_DIR, STRATA_HELPER_WT, STRATA_PROD_TREE and
+STRATA_ROCM_ROOT. Four are read by the launcher as path defaults; three are read by neither launcher nor
+server nor engine. The launcher's ROOT fixes the production socket paths, so these names govern recovery
+as well as the boot. Handle them per the recorded amendment, not by the old banned-prefix regex, which
+failed on exactly these names.
+
+Inferred procedure (GB section B): produce the seven-row table first with four columns, value with the
+name unset, current shell value, live production server value, live engine value. Verdict EQUIVALENT only
+if the effective binary, config, trees, DFlash2 directory, helper worktree and ROCm root are unchanged and
+no live process carries a conflicting value. Then remove with env -u exactly those names whose current
+value equals the documented default, and never unset a name whose value differs: record it as a classified
+path default and let the read-back carry it. Allowlist the seven by name.
+
+Absolute engine-environment read-back, binding (GB section B): from the booted engine's pid, require
+STRATA_PREFILL_ISSUER=0 and STRATA_WATCHDOG_S=900, and require every STRATA_, ROCBLAS_, TENSILE_ or HIP_
+name present in /proc/PID/environ to be either one of the seven classified path defaults or a name in the
+attempt's window-config.json env block carrying that same value. Print the full present-name list once at
+boot and again after any same_process=false or engine change. The runner's own process-environment gate
+checks only the names the arm requested (R:1156-1164), so this read-back is what proves no unrequested
+behaviour-changing name sits in the engine. For this window the patch switch name is added to the
+expected set only if it appears in the attempt config with the same value.
+
+Swap residue and co-tenants. Static reading (A1 section 2; B:272-280; R:1197-1200,2074-2093): the runner
+gates each leg on mem_peak_max_swap_zero (R:1200), so a nonzero machine-wide swap peak fails the leg
+evidence. Record before the stop, with the read-only commands below, the machine-wide swap in use,
+MemAvailable and the process snapshot, and name any identified co-tenant.
+
+awk '/^SwapTotal:/ {t=$2; ht=1} /^SwapFree:/ {f=$2; hf=1} /^MemAvailable:/ {m=$2; hm=1} END {if (!(ht && hf && hm) || t<f) exit 2; printf "SwapUsed=%.3f MiB MemAvailable=%.3f MiB\n",(t-f)/1024,m/1024; if (t!=f) exit 1}' /proc/meminfo
+ps -eo pid,ppid,user,comm,pcpu,pmem,rss --sort=-rss
+
+Undetermined, and flagged rather than assumed: the operator waiver of 2026-12-16 for swap residue is
+asserted by the dispatching instruction of this lane, and this lane found no document under W, run/ or
+brainfile.txt that records it. No file searched contains the word waiver. The window owner must obtain the
+waiver text and its reference before treating residue as waived, and must record the exact SwapUsed figure
+beside it. Until then the A1 rule stands: any nonzero pre-flight swap, even under 1 MiB, or an unreadable
+snapshot is STOP and hand-back before the stop script. A waiver, once produced, may permit the window to
+proceed with a recorded residue figure; it cannot make the runner's per-leg swap gate pass, and a leg that
+fails that gate is void, not waived.
+
+Output freshness. Measured (A1 section 3): the runner refuses a non-fresh --out and allows only a
+pre-created regular run_console.log. Before the stop, require the path to be absent, including as a
+dangling link:
+test ! -e <FIX_QUAL_OUT_DIR> && test ! -L <FIX_QUAL_OUT_DIR>
+Do not run prepare separately into it: run calls prepare and a populated directory then fails freshness.
+
+Production state before the stop. Inferred (A1 section 2; R:27-32,407-431,1308-1311,1768-1797): record
+boot ID, expected production listener owner, live engine and helper PIDs, start ticks, /proc executable
+hashes, supervisor and server state, health loaded, and whether production is idle; confirm no local agent
+is mid-turn. If production is already down, state that and do not substitute a normal pre-stop proof. The
+dispatching context of this lane states production is deliberately down for an unrelated measurement
+window on port 8009 and is not ours. That is a premise to re-check, not to rely on: if something serves
+8009 when this window is attempted, do not launch, and do not stop anything that is not the tested stack.
+
+Watcher receipt. Inferred (A1 section 2 C2/C2b; R:633-647,1428-1431; B:288-296; A1 section 5): run one
+read-only nvidia-smi lookup and one memory query, keep their statuses, and require nvidia0 in
+records/boot_identity.json expected_vram_cards if the pre-flight query answered. Absent nvidia0 in that
+file when the query answered is STOP before leg 1, because the sampler can still add nvidia0 later and
+that extra key fails the runner's exact-set gate (R:1146-1160).
+
+4. Separate stop and boot invocations
+
+Measured (A1 section 3; stop-all.sh:17-40,68-77): the first invocation is /mnt/srcds/Strata/stop-all.sh
+alone, after pre-flight passes, expecting exit 0 and independently verified drain, and no listening 8009
+socket, no surviving stack, and neither production socket pathname as a file or a dangling link. Only the
+on-disk script owns teardown; never kill by pattern from an inline command. Do not overlap stop and boot.
+
+Inferred procedure (A1 section 3; R:1308-1323,2211-2212,2513-2518,2551-2557): one authorized window owner
+launches and owns the final production proof, with one named, actively watching STOP owner. From the
+checked caller shell, after the drain:
+
+out=<FIX_QUAL_OUT_DIR>
+mkdir -- "$out" || exit 1
+setsid --wait nohup /bin/bash -c '"$@" & runner=$!; printf "FIXQ runner_pid=%s\n" "$runner"; wait "$runner"; rc=$?; printf "FIXQ runner_exit_code=%s\n" "$rc"; exit "$rc"' fixq /usr/bin/python3 <APPROVED_RUNNER_PATH> --untimed-boundary-capture --drafting on --variants helper_mt_min_cpu0 <PATCH_SWITCH_ARGS> --lost-reruns 0 --out "$out" run </dev/null >"$out/run_console.log" 2>&1 &
+printf 'FIXQ detached wrapper_pid=%s\n' "$!"
+
+mkdir must succeed without -p. Never reuse the path. Watch with tail -n +1 -F -- "$out/run_console.log".
+At the end read grep -E '^FIXQ runner_(pid|exit_code)=[0-9]+$' "$out/run_console.log"; a missing exit
+marker is unknown, not success. The runner exit code is not ladder_verdict.json and not the backgrounding
+shell's status.
+
+5. Boot receipt and proof that the patch is active
+
+Static reading (R:589-594,1150-1164,1426-1434; A1 section 4): the boot receipt is taken once
+records/boot_identity.json exists, verifying the engine pid and start ticks before and after reading
+/proc/PID/environ. It carries the watchdog value and the patch's own switch.
+
+pid=$(jq -er '.engine.pid' "$adir/records/boot_identity.json") && boot_ticks=$(jq -er '.engine.stat_start_ticks' "$adir/records/boot_identity.json")
+proc_ticks() { sed 's/^.*) //' "/proc/$pid/stat" | awk 'NF >= 20 {print $20}'; }
+test -n "$boot_ticks" && test "$(proc_ticks)" = "$boot_ticks" && env_read=$(tr '\000' '\n' < "/proc/$pid/environ" | grep -E '^(STRATA_PREFILL_ISSUER|STRATA_WATCHDOG_S|STRATA_WATCHDOG_IO_S|<PATCH_SWITCH_KEY>)=') && test "$(proc_ticks)" = "$boot_ticks" && boot_env=$env_read
+printf 'pid=%s start_ticks=%s\n%s\n' "$pid" "$boot_ticks" "$boot_env"
+watchdog_s=$(printf '%s\n' "$boot_env" | sed -n 's/^STRATA_WATCHDOG_S=//p')
+test "$watchdog_s" = 900 && printf '%s\n' "$boot_env" | grep -Fx 'STRATA_PREFILL_ISSUER=0'
+
+Static reading (R:1355-1434; G:17891-17896; F:125; A1 section 4): STRATA_WATCHDOG_S must read 900 in the
+booted env, per F, and STRATA_WATCHDOG_IO_S is expected absent, in which case record the source default
+(9000 s, ten times the limit) as a default and not as an observed value. The watchdog is an in-request
+no-progress watchdog, not a total request cap. If <PATCH_SWITCH_KEY> is expected and missing from the
+read-back, record that and STOP.
+
+Boot argv lines, carried from A1 section 9 (R:1026-1069,1274-1305,1364-1434; L:83-86): the engine started
+line must show the patched executable and its SHA, exactly one --warm-repeat-determinism, --dflash,
+--spec 5, --suffix-draft 0, --loop-passes 2, --conversation-cache-mib 0, --prompt-cache 0 and
+--pcie-frac 0, no --adapt-min-gain and no --adapt-swaps in argv, plus ON read-backs for CPU share 0.0 and
+IQ min 1, claim batch read-back 1, and STRATA_PREFILL_HELPER=1 in the booted environment.
+
+tr -d '\0' < "$engine_log" | grep -E 'engine started:|--warm-repeat-determinism ON:|claim batch read-back 1|read-back mismatch|pin FAILED|REFUSING:|loop plan audit'
+
+What would prove the patch is active rather than merely built. Static reading (G items 11, 13, 14;
+GB section A; A1 section 4): a differing binary SHA proves only that a different file was staged. The
+runner's engine_env and engine_env_effect records prove delivery of a name and value, not that a code path
+ran (R:1150-1164,1970-1985,2074-2105). Positive evidence has to be one of these, named for this window
+before it starts:
+
+  For a trace-mask patch: the trace file exists at the resolved prefix with the expected record count and
+  shape and complete coverage of the selected chunk, per G item 13. A missing trace file with the mask
+  set fails qualification, and so does incomplete coverage. If the patch is the trace build and no trace
+  file appears, the patch is not active and the window is void.
+  For a loan-clear patch: the per-request receipt line from G item 14, one per request including warmup,
+  with request ordinal, mode, first slot, byte count and checked completion, and bytes equal to the
+  lending-time part_bytes of this arm (GB condition A1: print the actual post-halving chunk and first slot,
+  and fail the arm if the chunk is not 16,384 tokens or first is not the qualified slot). A missing or
+  duplicate receipt fails the arm.
+  For any patch with a switch but neither record shape: undetermined. The patch does not exist, so no
+  active-switch evidence exists to review. A reviewer must name the positive signal before the window is
+  dispatched; the environment read-back alone is not it.
+
+6. The three legs and the pass criterion
+
+Static reading (R:36,1678-1738): the three legs are warmup, warm_repeat_1 and warm_repeat_2, in that
+order, in one booted engine process. The pass criterion for a fix qualification is stricter than the
+runner's own gate: all three legs must produce identical raw token IDs, byte-identical, read from
+records/leg_<leg>.token-ids.txt, with sub-check token_ids_sha256 equal across the three, and all three
+legs valid (HTTP 200, nonempty answer, same_process true, one engine pid and start ticks and SHA across the
+three legs). The runner's built-in warm gate compares only warm_repeat_1 against warm_repeat_2 (R:1726)
+and one_engine_process_all_legs; the three-way comparison that includes warmup is
+warmup_vs_repeat1 (R:1736) plus the same files, and it is the watcher's and parent's duty to read all
+three together. Passing the runner's warm gate while warmup differs is not a pass of this window.
+
+Static reading (R:1678-1696,1503-1542): the comparison also requires zero reused prompt lines, a single
+generation per leg and no retry markers, exactly as cmp() enforces. Reference values for the A1-side
+comparison are the frozen reference 699 tokens with SHA
+2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b. That frozen reference is a
+comparison target for provenance, not the pass criterion: a patched engine may legitimately differ from
+the pre-fix frozen reference and still be self-consistent, and whether such a difference is acceptable is
+a reviewer and operator decision (open point, section 10).
+
+What a failure means, per rule 55 (BF:53) and A1 section 10: a warm engine that differs from itself is a
+bug. A three-way mismatch on the patched binary is not a result to accept, not a null to file away, and
+not a reason to re-run until the dice land. The correct response is to investigate the patch itself, which
+means its code, its staging, its build inputs and its active-switch evidence, and only then to measure
+again. Re-running the same binary against the same prompt hoping for agreement is forbidden by rule 55.
+One matching pair is also not a pass: it is a surprise that requires a second approved arm at comparable
+decode work before any cause claim (A1 section 7, W = R1 row of the A1 table).
+
+7. Reading table
+
+Inferred (A1 section 7; R:1678-1738; GB section C). Use only after the admission checks and only with
+evidence that the patch switch took effect. W = warmup, R1 = warm_repeat_1, R2 = warm_repeat_2. Equality
+means identical raw token IDs from the token-ids files, not equal four-digit fingerprints.
+
+All three identical: pass, subject to validity, one-process and active-switch evidence. The warm engine no
+longer differs from itself on this arm. Report it as a fix of the demonstrated defect on these conditions
+only, not as proof of a cause for anything outside it.
+
+All three differ: the patch did not fix the self-difference, or fixed one difference and exposed another.
+Investigate the patch before remeasuring (rule 55). This is the expected-valuable outcome only in the
+diagnostic sense; for a fix qualification it is a failure of the patch, not of the window.
+
+R1 and R2 identical but W differs: a different defect from three-way divergence, and the reading table of
+A1 does not cover it, so it is classified here explicitly. The warm engine reproduces itself after the
+first request but not across it, which points at one-time first-request state, a cold-start path, or an
+initialisation that later requests no longer take, rather than at a per-request race. It is not a pass:
+the pass criterion is three-way. Do not call it partial success, and do not treat the matching pair as
+evidence that the patch works for warm requests in general.
+
+W and R1 identical but R2 differs, or W and R2 identical but R1 differs: a single-difference pair, which
+in A1 excluded the tested mechanism as necessary; here it says the patch reduced but did not remove the
+self-difference. Investigate, do not accept.
+
+A mechanically voided leg (503, empty or missing token-ids file, same_process false, changed engine pid,
+start ticks or SHA, a missing leg record, or a failed runner gate): no information about the patch, in
+either direction. Void is not a pass and not a fail of the patch. Per A1 sections 5 and 6 it is not a
+numeric leg and must not be compared. Re-running to obtain a valid leg is legitimate only through the
+runner's already-approved retry rules (two-real-attempt cap, --lost-reruns 0, R:329-343,470-532); a void
+that persists after that is an infrastructure problem to report, and every further attempt is a new
+parent decision, never a silent loop. A leg voided by the swap gate is void in the same way.
+
+Unclassified: hashes or logs conflict, a needed gate is missing, or decode work is unequal. Unequal decode
+work permits exclusions only, never a positive claim (D:120-135). No FIXED_MAX_TOKENS_CAP change is
+authorized here; R:1467 fixes 3600 and rules 45 and 46 leave the regime with the operator.
+
+Secondary evidence to keep beside the token comparison, all from A1 section 7 and carried unchanged:
+completion_tokens and finish_reason per leg, layer 1 claim traces, GDN_HASH digits by stage and visit with
+slot-wise comparison and never whole-line inequality, first-logits.0/.1/.2 in logged call order, and pool
+hit/miss bytes and wait-copy ms per leg, chunk and GPU. Four-digit GDN matches do not prove state
+equality, and pool byte counters can differ with exact output (BF:78).
+
+8. Timing
+
+Measured, from archived attempts, not from this window (A1 section 8; S/run_console.log:29-36; D:75-76;
+W/draft_on_2_console.log:8-15; E:68; W/live_3, W/step2_sequence_20261215_2 records): one prior three-leg
+attempt took about 28 min from launch to last leg, not including restore (26 min 44 s from 15:55:02 to
+16:21:46 on one capture, 27 min 57 s on another). A completed leg was 503 to 549 s, and prompt read about
+455 to 478 s. Boot to boot_identity.json was 50 to 65 s. Restore launch to first healthy response was 73
+to 75 s in the cited examples, which is not the full multi-probe closeout. One void window cost 5170 s and
+is not a budget for an expected run.
+
+Not read by this lane: the A1 attempt's own console and per-leg walls. This lane is under hard isolation
+and did not open the A1 output directory, so A1's measured timing is not quoted here. The window owner
+should read A1's run_console.log timings and prefer them over these archival figures once available.
+
+Undetermined: the patched binary's build time. The design records no measurement for a new build; the only
+archived build record is a 178-step invocation whose last step ended at 357567 ms on that invocation's
+clock, which is not end-to-end build time, does not include configure or staging, and is explicitly not a
+forecast (G item 12; build-warm-repeat-hip/.ninja_log:2-4,175-180; build-logs/hip-build.log:25876). No
+estimate is given here because none would be measured.
+
+Planning shape, inferred from the measured figures and not a promise: plan three legs of roughly 9 to 10
+min each plus prompt load, so about 28 to 30 min from launch to last leg, plus boot, plus restore.
+
+9. Restore and the by-hand production proof
+
+Static reading (D:136-144; R:1800-1824,1839-1890; A1 section 5): the runner alone owns in-window teardown
+and restore. The window owner then proves production is back by hand: stop exit code 0 and verified drain,
+a healthy loaded response, and one real nonempty per-request temperature-0.0 completion with HTTP 200.
+Both run/prod-iq3xxs-ud-mixed.sock and run/prod-iq3xxs-ud-mixed2.sock must accept. Record live engine pid
+and start ticks with /proc exe SHA 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126, and
+live helper pid and start ticks with live exe SHA
+bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b. A refusal is recorded as
+refused_undrained and never as healthy.
+
+Static reading (A1 section 6; E:26-47; R:1856-1890,1893-1914,2430-2436): the runner exit marker is control
+flow only. Confirm restore.json health_probes, engine_sha_ok, drain and socket values, read the independent
+production proof, and treat restore_ok true as insufficient on its own, because restore can return with bad
+probe, engine or socket values. A reboot voids the window even if files survived; do not resume into the
+old directory. A hard kill during recovery may leave pre-recovery status as the last evidence.
+
+10. Open points this brief cannot decide
+
+The patch does not exist. Nothing here is reviewed code; the change under test is a placeholder. Which
+switch, if any, the patch adds is undetermined, and so is the positive active-switch evidence listed in
+section 5.
+
+The reviewer has not seen the patch, and the binding conditions A1 to A4 of the design still apply as
+conditions on it (GB section A): the receipt must print the actual post-halving chunk and slot, the
+withdrawal-count assertion must precede any clear, the relative trace-path rebasing is unverified and must
+either be cited or replaced by a required resolved absolute path, and a CUDA compile check of the patched
+sources must be recorded per the repository rule or recorded as impossible on this host with the reason.
+GB section C also leaves the runner's without_engine_env() body, the seven current shell values, and the
+live production and engine environ values unverified by the reviewer.
+
+The pin does not exist. <PATCHED_PIN_DIR>, its SHA256SUMS and both staged binaries are placeholders. The
+design's proposed pin name is candidate-pin-warm-divergence-diagnostic-0e8782e2, which is a design
+suggestion for a diagnostic build, not an approved name for this fix window; the window owner chooses and
+records the actual name. Nothing in this brief verifies that the patched binary reproduces, that the pin is
+exclusive, or that the staged helper is unchanged until the pre-flight in section 3 runs.
+
+Runner identity is undetermined for a patched pin. R hard-codes ENGINE and ENGINE_SHA, so either a reviewer
+approves a separate runner instance naming the new pin and SHA, or the approved runner is re-pointed under
+reviewer approval. This brief requires that the executing runner be the committed approved one, or a
+reviewer-approved instance with its blob hash recorded; it does not authorize either edit.
+
+The operator's swap waiver of 2026-12-16 is not on file in the places this lane searched, as stated in
+section 3. It must be produced and referenced before residue is treated as waived.
+
+The operator's promotion decision is separate and later. A pass here qualifies the patch on this one arm;
+it does not promote the binary, does not change the default path, does not reopen the benchmark regime,
+and does not authorize speed measurement. Rules 45 and 46 keep the testing regime with the operator.
+
+Comparison against the pre-fix frozen reference is a decision, not an automatic gate: if the patched engine
+is self-consistent but differs from the 699-token frozen reference, the reviewer and operator decide
+whether the difference is acceptable. This brief takes no position on it.
+
+Nothing here claims that a three-way match proves the cause. A match constrains the tested conditions only,
+and a warm self-difference removed by a patch is a fix of the symptom under those conditions until the
+reviewer rules otherwise.

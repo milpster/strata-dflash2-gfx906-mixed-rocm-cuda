@@ -1,0 +1,78 @@
+--- /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/live_1/orig_run_warm_temp0_ladder.py	2026-12-14 16:32:06.307590219 +0100
++++ /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.py	2026-12-14 17:29:11.975074509 +0100
+@@ -32,9 +32,15 @@
+ FROZEN_TOKEN_SHA = "2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b"
+ FROZEN_TOKEN_COUNT = 699
+ LEG_NAMES = ("warmup", "warm_repeat_1", "warm_repeat_2")
+-DEFAULT_VARIANTS = "keep_helper_freeze,keep_helper_freeze_no_borrow,helper_off,freeze_adapt,freeze_borrow"
+-KNOWN_VARIANTS = ("keep_helper_freeze", "keep_helper_freeze_no_borrow", "helper_off",
++DEFAULT_VARIANTS = "helper_mt_min_frozen,helper_mt_min_cpu0,helper_mt_min_only,helper_no_spec_mt_min"
++KNOWN_VARIANTS = ("helper_mt_min_frozen", "helper_mt_min_cpu0", "helper_mt_min_only",
++                  "helper_no_spec_mt_min",
++                  "keep_helper_freeze", "keep_helper_freeze_no_borrow", "helper_off",
+                   "freeze_adapt", "freeze_borrow", "no_spec_frozen")
++MT_MIN_VARIANTS = ("helper_mt_min_only", "helper_mt_min_cpu0",
++                   "helper_mt_min_frozen", "helper_no_spec_mt_min")
++MT_MIN_CPU0_VARIANTS = ("helper_mt_min_cpu0", "helper_mt_min_frozen", "helper_no_spec_mt_min")
++MT_MIN_FROZEN_VARIANTS = ("helper_mt_min_frozen", "helper_no_spec_mt_min")
+ NO_BORROW_VARIANTS = ("freeze_borrow", "keep_helper_freeze_no_borrow")
+ HELPER_OFF_VARIANTS = ("helper_off", "freeze_adapt", "freeze_borrow")
+ FREEZE_VARIANTS = ("freeze_adapt", "freeze_borrow", "keep_helper_freeze",
+@@ -243,16 +249,20 @@
+     cfg = base_config()
+     env = cfg.setdefault("env", {})
+     args = list(cfg["args"])
+-    if drafting == "off" or variant == "no_spec_frozen":
++    if drafting == "off" or variant == "no_spec_frozen" or variant == "helper_no_spec_mt_min":
+         for f in DFLASH_ARGS:
+             args = strip_flag_value(args, f)
+-    if variant == "no_spec_frozen":
++    if variant == "no_spec_frozen" or variant == "helper_no_spec_mt_min":
+         args = strip_flag_value(args, "--spec")
++    if variant in MT_MIN_FROZEN_VARIANTS and "--pcie-frac" not in args:
++        args += ["--pcie-frac", "0"]
+     if variant in HELPER_OFF_VARIANTS:
+         env["STRATA_PREFILL_HELPER"] = "0"
+-    if variant in CPU_SHARE_OFF_VARIANTS:
++    if variant in CPU_SHARE_OFF_VARIANTS or variant in MT_MIN_CPU0_VARIANTS:
+         env["STRATA_PREFILL_CPU_SHARE"] = "0"
+-    if variant in FREEZE_VARIANTS:
++    if variant in MT_MIN_VARIANTS:
++        env["STRATA_IQ_MT_MIN"] = "1"
++    if variant in FREEZE_VARIANTS or variant in MT_MIN_FROZEN_VARIANTS:
+         args += ["--adapt-min-gain", "1000000000", "--adapt-swaps", "0"]
+     if variant in NO_BORROW_VARIANTS:
+         args += ["--no-prefill-borrow"]
+@@ -285,9 +295,18 @@
+             problems.append("engine started line lacks --adapt-swaps 0")
+     if variant in NO_BORROW_VARIANTS and "--no-prefill-borrow" not in joined:
+         problems.append("engine started line lacks --no-prefill-borrow")
+-    if variant == "no_spec_frozen":
++    if variant == "no_spec_frozen" or variant == "helper_no_spec_mt_min":
+         if "--dflash" in joined or "--spec " in f" {joined} ":
+-            problems.append("no_spec_frozen still has --dflash or --spec in the started line")
++            problems.append(f"{variant} still has --dflash or --spec in the started line")
++    if variant in MT_MIN_VARIANTS:
++        if envr.get("STRATA_IQ_MT_MIN") != "1":
++            problems.append(f"STRATA_IQ_MT_MIN={envr.get('STRATA_IQ_MT_MIN')!r} expected 1 "
++                            "(no boot-log proof line exists for this variable; "
++                            "the process environment is the proof, recorded here)")
++    if variant in MT_MIN_CPU0_VARIANTS and envr.get("STRATA_PREFILL_CPU_SHARE") != "0":
++        problems.append(f"STRATA_PREFILL_CPU_SHARE={envr.get('STRATA_PREFILL_CPU_SHARE')!r} expected 0")
++    if variant in MT_MIN_FROZEN_VARIANTS and "--pcie-frac" not in joined:
++        problems.append(f"engine started line lacks --pcie-frac 0 ({variant})")
+     return problems
+ 
+ 
+@@ -689,9 +708,9 @@
+     ap.add_argument("--drafting", choices=["on", "off"], default="on")
+     ap.add_argument("--variants", default=DEFAULT_VARIANTS)
+     ap.add_argument("--lost-reruns", type=int, default=1)
+-    args = ap.parse_args()
++    args, extra = ap.parse_known_args()
+     OUT = Path(args.out)
+-    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
++    cmd = extra[0] if extra else (sys.argv[-1] if sys.argv[-1] in ("prepare", "run", "restore") else "")
+     if cmd == "prepare":
+         prepare(args)
+     elif cmd == "run":

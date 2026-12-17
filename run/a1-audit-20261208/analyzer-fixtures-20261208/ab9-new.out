@@ -1,0 +1,2 @@
+usage: ab9_collect.py [-h] --dir DIR [--gates] [--tsv TSV] [--md MD]
+ab9_collect.py: error: the following arguments are required: --dir

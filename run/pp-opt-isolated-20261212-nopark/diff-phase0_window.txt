@@ -1,0 +1,86 @@
+--- /mnt/srcds/Strata/run/pp-opt-isolated-20261212/phase0_window.py	2026-12-12 19:18:01.882856653 +0100
++++ phase0_window.py	2026-12-14 16:10:02.481619046 +0100
+@@ -54,6 +54,7 @@
+ 
+ import argparse
+ import hashlib
++import importlib.util
+ import json
+ import os
+ import re
+@@ -70,6 +71,30 @@
+ sys.path.insert(0, str(ROOT / "tools"))
+ from needle_bench import haystack, CHARS_PER_TOKEN  # noqa: E402
+ 
++AB9_DRIVER = Path("/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py")
++_ab9_spec = importlib.util.spec_from_file_location("ab9_driver", AB9_DRIVER)
++ab9 = importlib.util.module_from_spec(_ab9_spec)
++_ab9_spec.loader.exec_module(ab9)
++
++
++class _SubprocessShim:
++    # Stands in for subprocess inside the loaded ab9_driver module only: the
++    # sampler's nvidia-smi poll must be a no-op on this AMD-only box.
++    SubprocessError = subprocess.SubprocessError
++
++    @staticmethod
++    def run(cmd, *a, **kw):
++        if isinstance(cmd, (list, tuple)) and cmd and str(cmd[0]).startswith("nvidia-smi"):
++            return subprocess.CompletedProcess(cmd, 0, "", "")
++        return subprocess.run(cmd, *a, **kw)
++
++
++ab9.subprocess = _SubprocessShim()
++
++
++class LegMemSampler(ab9.MemSampler):
++    pass
++
+ # Engine switches the leg record must prove.  The runner captures them from the
+ # live engine pid and passes them as JSON; the block below always carries all
+ # four names so an absent switch is an explicit null, never a missing key.
+@@ -2478,6 +2503,9 @@
+         # Exactly one request per leg: the leg's engine-log byte range must contain
+         # this request's prompt and trace lines only.
+         t0 = time.time()
++        engine_pid = args.engine_pid if args.engine_pid is not None else ab9.find_engine_pid()
++        mem_sampler = LegMemSampler(engine_pid)
++        mem_sampler.start()
+         status, out, err = http_json(
+             args.base_url, "POST", "/v1/chat/completions",
+             {"model": args.model, "messages": msgs, "max_tokens": leg["max_tokens"],
+@@ -2485,6 +2513,8 @@
+              "chat_template_kwargs": {"enable_thinking": False}},
+             args.timeout, args.api_key)
+         seconds = round(time.time() - t0, 2)
++        mem_sampler.stop_evt.set()
++        mem_sampler.join()
+         answer = ""
+         usage = {}
+         if out:
+@@ -2652,6 +2682,14 @@
+                                   "prompt_lines_in_range": len(prompt_matches),
+                                   "trace_lines_in_range": len(trace_lines)},
+             "trace_opportunities": trace_opportunities, "trace_fields": trace_fields,
++            "mem": {
++                "engine_pid": engine_pid,
++                "max_rss_mib": mem_sampler.max_rss_mib,
++                "min_avail_mib": None if mem_sampler.min_avail_mib == 1 << 30
++                                 else mem_sampler.min_avail_mib,
++                "max_swap_used_mib": mem_sampler.max_swap_used_mib,
++                "max_vram_mib": mem_sampler.max_vram_mib,
++            },
+             "free_bytes_at_park": park_free,
+             "alloc_failure_lines": alloc_hits,
+             "previous_parked_tokens": prev_parked,
+@@ -3214,6 +3252,10 @@
+                     help="the mapped custom rocBLAS path and sha256 captured from "
+                          "the live window engine; only the runner supplies it, and "
+                          "every leg record carries it")
++    ap.add_argument("--engine-pid", type=int, default=None,
++                    help="engine pid taken from the runner's boot state; the leg "
++                         "memory sampler tracks this process (falls back to the "
++                         "driver's /proc scan when absent)")
+     ap.add_argument("--token-log", default="",
+                     help="opt-in sidecar file the server hook (STRATA_LOG_TOKENS) "
+                          "appends raw 'T <id>' lines to; each leg records its byte "

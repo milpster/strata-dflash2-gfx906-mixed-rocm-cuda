@@ -128,3 +128,8 @@ expert-helper: helper socket buffers achieved snd=212992 rcv=212992
 expert-helper: the engine said bye; exiting
 expert-helper: SIGTERM/SIGINT during the begin-wait; exiting cleanly
 expert-helper: 150 windows served, 0 prompt row requests; releasing the card
+expert-helper: engine connected (peer uid -1)
+expert-helper: SIGTERM/SIGINT received; exiting cleanly
+expert-helper: second-channel engine connected (peer uid -1)
+expert-helper: SIGTERM/SIGINT received; exiting cleanly
+expert-helper: 0 windows served, 0 prompt row requests; releasing the card

@@ -1,0 +1,5 @@
+perplexity delta  limit <= 0.5%   measured unreadable    FAIL (reference names the run itself (qq0218-F.tsv): a file compared with itself)
+KL mean           limit <= 0.02   measured unreadable    FAIL (reference names the run itself (qq0218-F.tsv): a file compared with itself)
+KL p99            limit <= 1.0    measured unreadable    FAIL (reference names the run itself (qq0218-F.tsv): a file compared with itself)
+top-1 agreement   limit >= 99.0%  measured unreadable    FAIL (reference names the run itself (qq0218-F.tsv): a file compared with itself)
+QUALITY GATE FAIL

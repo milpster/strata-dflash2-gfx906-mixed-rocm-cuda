@@ -3892,3 +3892,48 @@ ops: stop-all.sh clean; boot warm-cache 95s; legs 12.2m/8.3m/8.7m (prompt 212->3
   quality_gate: BLOCKED, not measured. No pinned trace binds graph visits and helper replies to each scored window on d995df88; a rebuilt pair qualifies only the new build. Arms, loop_passes reading, 999 scores per segment and four historical bars confirmed. The saved handoff left tap timing open; no build or run authorized.
   part3f_wave64: source repair 73d9dcb4ff2119be5a6e735a91cedb8b0febf6a3205f619608e7c90d1f91db98 and separate diagnostic overlay e81b62ddb2059ae3952a810358ee08aef5df54708f3242d2b79069ef4ad4e088 accepted offline only. Device gate still requires one observed launch per case at 32 or 64 threads as appropriate, grid X = count or count/2 respectively, grid Y = 2 for gate/up, bit-exact parity and intact canaries.
   baseline_records: additive only. The closed run above gained records/swift_completion.json SHA-256 d0970c76e60cad46a9cd4d2e579b063584cb4be07c0a8f09bd0d980ce0350a14, receipt msg_2844153380018X0j5umU9sqMQ2. The receipt writer verified all 51 pre-existing files unchanged.
+
+2026-12-17 tuning correction, evidence gaps and controls release status
+  part 3D correction: tuning/gfx906-down-dense-v1.txt already exists and is the frozen approved table.
+    SHA-256 1d3a9254ed6a14b818650331a9ee7b643e030340fda2fd5d11cccd2292a52346.
+    The recipe consumes it and never writes a table. Do not generate one for the timed arm.
+    The down-projection gap is the unbuilt selected-case parity tuner.
+    run/pp-opt-warm-temp0-20261214/window3/part3d_tuned_evidence_draft_20261217/README.md:17.
+  attention component scope: all-off, query swizzle, and swizzle plus Reduce12 only.
+    Lane-cell has no accepted component; accept one before adding the arm, or drop the arm.
+    Evidence: window3/part3e_component_only_offline_draft_20261217/component_only_draft.py:37-41,103-105.
+  attention engagement plan: nine UNVERIFIED: items.
+    run/pp-opt-warm-temp0-20261214/window3/attention_engagement_evidence_plan_20261217/ATTENTION_ENGAGEMENT_PLAN.txt
+    SHA-256 2afb5b946e769fd0f1a0daf1a6e66e1adcaa323afb92ea2a79c9a2e7447a6ecf.
+    No device-backed witness ties any attention route to request 1 on the scored binary.
+    Source corroboration is not launch proof.
+  part 3F Wave64: the accepted overlay emits no launch record; its 3f … ok check compares bytes only.
+    v0240_iq_odd_tail_parity_20261217/revision_even_pairs_gfx906/check_offline.py:82-137
+    replaces the launch with a constexpr fake recorder. No prior artifact observed a real launch.
+    No-rebuild candidate: runtime dispatch logging from /opt/rocm-6.1.0/lib/libamdhip64.so.6
+    with AMD_LOG_LEVEL=4 AMD_LOG_MASK=65672. UNVERIFIED live; with the oracle, not usable until ruled.
+  quality tap revision 2 is written but held, not accepted, and not usable as written.
+    Quality gate remains BLOCKED and unmeasured.
+    window3/quality_evidence_tap_design_revision2_20261217/EVIDENCE_TAP_DESIGN.txt
+    SHA-256 5056fb7928ca7d8141b3e86b61d090715828e6fde1183655841d3b4e31a4659e; 50 lines, 14506 bytes.
+    CORRECTION_MAP.txt SHA-256 d35fd9e9594e9f988d1e4b3b02c3fc105910fb40eef000b39986e4c0c22771f7; 16 mapped changes.
+    Source v1 unchanged: SHA-256 0f9c923beca43aec02fb1a8d817c98159d97d66a177b12d5189849b849a9f616.
+    Read-only cross-check: neither artifact can consume the other's evidence.
+    Accepted scored-window join: gen_scored_window_join.patch 9e7e56cb…, checker 40c35af4…, 24 checks.
+    Tap v2 uses STRATA_SCORE_WINDOW_TAP=1 and emits JSONL receipts with per-span byte hashes and a three-file final seal.
+    The join selects scored validation only with STRATA_WINDOW_PLAN_EVIDENCE and needs a stdout SCORE_WINDOW record
+    joined by ordinal to the exact generation. Forced into scored mode, it fails with "missing SCORE_WINDOW coverage".
+    Join acceptance does not prove the build or compile-out required by v2. Its whole-TSV hash replaces neither receipts nor seal.
+    Loop-on grouping disagrees at split 30. Tap v2 expects:
+      0:[0,30)p0 -> 1:[30,32)p0 -> 0:[16,30)p1 -> 1:([30,32)p1 + [32,48)p0).
+    At split 30 the join reports device 1 [30,48) on visit 2 and device 0 [0,30) on visit 3.
+    The checker fixture's split 24 is not a contradiction: the patch compares supplied pin bytes, not a hard-coded split.
+    The join accepts zero helper rows per segment and cannot distinguish busy from zero claims.
+    Its prerequisite publishes SCORE_WINDOW after score flush but before window commit; v2 waits for commit and context work.
+    Oracle arbitration requested for both artifacts in one verdict. Revision 2 is neither accepted nor rejected yet.
+  release gate: operator chose "Let the agent stop prod after a local record".
+    The oracle ruled an agent-written record cannot prove operator authorship. This is accepted residual risk, not authentication.
+    Implemented as gate_kind operator_local_record, authorship_proven: false, with required risk acknowledgement in run evidence.
+    window3/controls_dispatcher_revision_20261217/controls_dispatcher.py:233,242-258,504-515,541-557.
+  controls: zero of fifteen legs runnable. Blocked by the unaccepted dispatcher revision and missing legitimate release artifact, not hardware.
+    window3/controls_block_manifest_20261217/CONTROLS_BLOCK_NOTE.txt:4-11.

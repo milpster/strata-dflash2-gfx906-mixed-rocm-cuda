@@ -1,0 +1,143 @@
+RUNNER GATE REFERENCE FOR THE WARM LADDER
+Written 2026-12-16 by the fixer lane in window3. Every line was re-read against the source file named below; nothing here comes from a reply or a memory.
+
+Dated 2026-12-16: the per-leg swap-magnitude gate was removed from the runner on 2026-12-16 by operator ruling, and this file was corrected the same day. Any quoted historical gate result in this file describes what the runner returned on the day, not the runner as it now stands.
+
+SOURCES AND HOW TO READ THIS
+runner = run_warm_temp0_ladder.boundary_candidate.py in this directory, 2568 lines, 123508 bytes, sha256 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a after the 2026-12-16 removal; the numbers in the body below are the pre-removal numbering the gate-inventory note above describes
+sampler = bench/ab-v0210/rpcprof/ab9_driver.py under the project root, class MemSampler at line 247
+All bare line numbers below are lines of the runner at that exact sha. A different copy invalidates them; re-check the sha first.
+
+GATE INVENTORY AFTER THE REMOVAL, DATED 2026-12-16
+The gate inventory is now twenty-six gates, and the removed key is the swap-magnitude gate, mem_peak_max_swap_zero.
+The count moved by exactly two on 2026-12-16, from twenty-four to twenty-six, and both added gates are the same gate in the two runner copies that append the flag: the determinism-flag-once check, detailed in section 3.
+The removal point is old line 1200, so every runner line number quoted after that point in this file shifts by exactly one; numbers before it are unchanged.
+Why the two were not counted separately before: the inventory listed the draft-on argv checks as one family line, produced by draft_on_arg_gates, and a family line hides the member gates inside it. This gate is a member, and it is the one that decides whether the started line carries the determinism flag exactly once. No other family line was re-derived here, so the twenty-four is corrected by the two named gates and by nothing else.
+The peak is still measured, recorded and reported: it is no longer gated on.
+
+1 THE SWAP PEAK, RECORDED AND NO LONGER GATED
+The per-leg swap-magnitude gate mem_peak_max_swap_zero was defined at line 1200 as peaks.get("max_swap_used_mib") == 0.
+That equality test against zero was removed on 2026-12-16 by operator ruling; it is not in the runner now and it cannot void a leg.
+What remains is the measurement and its numeric check, which asks only that the peak be an integer greater than or equal to zero. That is an admission check, not a comparison with zero.
+peaks is the per-leg record's mem_peaks dictionary, read at line 1186 in the old numbering used elsewhere in this file.
+The code carries its own caveat above the numeric check, old line 1199 and now line 1197: SwapTotal minus SwapFree is machine-wide, not attributed to the engine.
+The quantity is computed in host_mem at lines 606-612 as SwapTotal minus SwapFree from /proc/meminfo.
+The peak is recorded per leg in the leg record and in evidence.json, and reported as a covariate beside the leg.
+Consequence: a nonzero peak says the whole machine touched swap during the leg, and says nothing about the engine. That is why it is no longer gated.
+An unrelated process, or swap left resident by an earlier window, can raise the peak with no engine fault.
+No gate and no verdict path reads the peak now: a leg with a nonzero peak is valid and its result must be kept.
+
+2 REACHABILITY, WHICH DECIDES WHETHER THE GATE APPLIES AT ALL
+All memory gates live inside boundary_leg_gates, def at line 1132, returning at line 1271.
+The checks are mem_sampler_ok 1188, mem_sampler_bound_to_engine 1189-1192, rss numeric 1193-1194, min available numeric 1195-1196, swap numeric 1197-1198, vram present 1202. Six of them: the seventh, swap zero at 1200, was removed on 2026-12-16 and is no longer checked.
+boundary_leg_gates is called from exactly two sites: line 2039 in the drafting-off branch opened at 2033, and line 2074 in the drafting-on branch opened at 2060.
+Both sites sit inside the guard if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT.
+BOUNDARY_CAPTURE starts false at line 204 and becomes true only at line 2519, inside the --untimed-boundary-capture guard whose argument is declared at line 2465.
+BOUNDARY_VARIANT is set from the same guard at line 2520, and it can only be a boundary-eligible variant, chosen by boundary_variant_for at 240-248.
+One line to carry forward: without --untimed-boundary-capture, per-leg memory is recorded at line 1528 and never gated.
+
+3 BOOT GATES THAT ABORT AN ATTEMPT
+Problems are collected in one list inside boot, def line 1308, and raised at line 1434 as BootFailed("; ".join(problems)).
+Emitted string and line:
+boundary env read-back, 1363, string "boundary env K=v expected v"
+engine sha, 1365, string "engine sha <sha>"
+exe path, 1367, string "engine exe <path> != pinned <path>"
+STRATA_POOL_SCAN_RESIST, 1369, string "STRATA_POOL_SCAN_RESIST != 0"
+STRATA_PREFILL_ATOMICS, 1371, string "STRATA_PREFILL_ATOMICS != not_allowed"
+HSA_OVERRIDE_GFX_VERSION, 1373, string "HSA_OVERRIDE_GFX_VERSION != 9.0.6"
+STRATA_VERIFY_PROFILE, 1375, string "STRATA_VERIFY_PROFILE set"
+LD_LIBRARY_PATH, 1377, string "LD_LIBRARY_PATH <value>", the accepted value being the rocm-gfx906-xnack directory followed by /opt/rocm-6.1.0/lib
+STRATA_LOG_TOKENS, 1379, string "STRATA_LOG_TOKENS missing"
+custom rocblas mapping, 1381, string "custom rocblas not mapped", decided by the maps test at 1349
+helper sha, 1383, string "companion helper sha <sha> != pinned <sha>"
+variant gates, appended at 1393, produced by variant_gates at 1026-1073
+draft-on argv gates, appended at 1395, produced by draft_on_arg_gates at 1274-1306
+determinism flag once, inside that family, old lines 1285-1287, string "--warm-repeat-determinism appears N times in the started line, expected exactly 1". This is the gate the twenty-four count was missing, and it is now one of the twenty-six. It reads the last started line in the boot log, splits it into tokens, counts the tokens equal to WARM_FLAG, and appends a problem unless the count is exactly one, so a started line carrying the flag twice, or not at all, aborts the attempt at the same raised BootFailed as every other boot problem. It is the check that the flag the runner appends actually reached the engine exactly once rather than being inherited from the base config or duplicated into it. The refusal guard above it, old lines 967-969, is a separate and earlier gate: it exits before the append if the base config already carries the flag. Both copies of this gate sit in runner copies that append the flag, and there is no equivalent in the copy that appends none:
+  run_warm_temp0_ladder.boundary_candidate.py, the runner this file quotes: append at 970 with the comment "added exactly once", refusal guard 967-970, flag-count gate 1284-1286 on disk, which is old lines 1285-1287 under this file's numbering rule, called from the drafting-on boot branch at 1394 through draft_on_arg_gates, def line 1273 on disk, old line 1274.
+  run_warm_temp0_ladder.draft_on.py, the approved copy this one was ported from, 1477 lines, sha256 8ff831f842a87be49b2e2a2aa641313c8a893b6d71df12b334c59846bfdfb8cb: append at 615 with the same comment, refusal guard 612-615, flag-count gate 685-687, draft_on_arg_gates def line 675, called at 824. These are that file's own line numbers, not the boundary runner's, so the plus-one shift stated at the top does not apply to them.
+  run_warm_temp0_ladder.py, the parent copy that appends no flag at all, 821 lines, sha256 c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35: zero occurrences of warm-repeat-determinism anywhere in the file, no append site and no flag-count gate. run_warm_temp0_ladder.native_candidate.py is byte-identical to it, same 821 lines and same sha256, so the third copy is one file counted twice in the directory rather than two independent runners.
+warm-repeat refusal line present, 1405; pin FAILED line present, 1409; ON read-back absent, 1411; share read-back not 0.0, 1414; mtmin read-back not 1, 1416; claim batch read-back absent, 1418; step-2 claim range unknown, 1424
+Report shape: one line at 1432 reads "boot identity: " followed either by the semicolon-joined problem list or by the words ALL GATES PASS.
+The identity itself is written to records/boot_identity.json at line 1431, so the durable per-attempt record is that file.
+There is no separate receipt file for the gate outcome: the pass side is the word ALL GATES PASS on that one line, and the fail side is the raised BootFailed at 1434.
+A failed boot reaches the attempt handling at 2158-2176 and is classified at 2167-2171.
+
+4 LEG VALIDITY, THE SHARP ONE
+Line 1505 reads: valid = status == 200 and bool(answer) and same_proc.
+same_proc is built at lines 1503-1504 from the engine pid and stat_start_ticks before and after the request.
+No memory term appears in that expression.
+So a recorded swap peak, however large, does not affect validity: the equality test that once disagreed with this line was removed on 2026-12-16.
+An invalid leg raises LegInvalid at 1538-1539 and reaches retry_gate at line 1994.
+
+5 LEG EVIDENCE GATES, WHAT EACH PROVES
+leg_evidence is def at line 1553; every gate below is a key of its returned dictionary.
+same_process, 1558: the leg began and ended on one engine process.
+no_retry_markers, 1559, using the marker lists at 66 and 67: the engine did not retry or emit a non-finite value inside the leg.
+usage_prompt_154734, 1560, against the constant at 68: the request carried the frozen prompt size.
+usage_cached_zero, 1561: the server reused no cached tokens.
+ids_nonempty, 1562: a token stream was logged.
+ids_match_completion, 1563-1565: logged ids equal the completion token count.
+token_hash_saved_matches, 1566-1570: the saved token file digests to the recorded digest; an unreadable file is false at 1570.
+one_completed_serve_line, 1572: exactly one completed serve line in the leg's log slice.
+Derived from that single line, 1577-1594: serve_prompt_154734 1580, serve_zero_reuse 1581, helper_reqs_gt0 1583, helper_timeouts_zero 1584, helper_fallbacks_zero 1585, warm_flag_proof 1587, helper_busy_zero 1588, drafts_offered_gt0 1592, drafts_accepted_gt0 1593, drafts_counts_valid 1594.
+The helper proofs say the expert helper served requests with zero timeouts and zero fallbacks; the drafting proofs say drafting offered and accepted tokens and that the counts are consistent.
+All ten derived gates are forced false at 1595-1597 whenever the completed serve line count is not exactly one, so a missing or duplicated serve line fails evidence rather than parsing quietly.
+Two further evidence families run only in the drafting-on branch: pin_evidence_gates at 1601-1611 and capture_evidence_gates at 1613-1662.
+Recorded but ungated: mem_peak_rss_reset_ok is stored at line 840 and no gate reads it.
+
+6 FAILURE HANDLING, THREE DISTINCT OUTCOMES
+Evidence gate failure: attempt status invalid_evidence at 2046 or 2082, the failing gate names stored, then retry_gate at 2054 or 2093 charges the evidence bucket.
+The evidence budget is lost_reruns from new_outcome at 470-474, defaulting to 1 at line 2464.
+Exhausted budget: may_retry 487-513, with declare_lost at 482-485 writing status lost plus a fail_class and attempt; the cap test is at 504 and the budget test at 507, and run_variant also ends lost at 2210-2214.
+Port collision: PortOccupied raised at 1311 when port 8009 already answers, fail_class port_occupied_burn at 2166, BUCKETS maps that class to a null bucket at 330, and may_retry 488-500 grants exactly one free burn, marking the attempt not real at 498 and declaring lost on a second collision at 494-495.
+Real token comparison failure: the warm gate at 1727 fails through the test at 2149, attempt status mismatch at 2154, outcome completed_mismatch at 2155; this is the only negative verdict the runner issues.
+The window does not stop on any of these: run_ladder at 2397-2414 moves on to the next variant, and only a variant status pass at 2414 or a STOP file ends it.
+STOP is a file test at 536-537, seen before a leg at 1453-1454 and before an attempt at 1946; a stopped run records status stopped at 2404.
+One extra outcome worth knowing: a boot failure on a NO_BORROW variant returns skipped_boot_fail at 2163 with no retry.
+
+7 THE INCONCLUSIVE QUESTION
+A grep for inconclusive is empty over the runner and empty over bench/ab-v0210/rpcprof/ab9_driver.py; the runner has no such token and no such state.
+The nearest real states are invalid_evidence at 2046 and 2082, which always retries and is never a verdict, and lost at 483, which ends the arm.
+The rule as written in the briefs therefore needs a mapping, not a new runner state.
+Mapping to use: INCONCLUSIVE is outcome completed_mismatch at 2155 on an attempt whose evidence gates all held, that is, an attempt that reached line 2149 with no invalid_evidence.
+Reason the mapping is safe: line 2155 is reached only after every evidence gate passed, and the runner itself treats that attempt as neither a pass at 2151 nor a lost arm, so the label is the campaign's to apply.
+Do not map invalid_evidence to INCONCLUSIVE: it retries by design at 2054 and 2093 and the arm still reaches a verdict.
+Do not map lost to INCONCLUSIVE: it ends the arm at 483 and carries a fail_class that describes infrastructure or determinism, not a comparison.
+No brief was edited.
+
+8 ENGINE_SHA_OK AND RESTORE
+engine_sha_ok is computed at line 1882 as the restored engine's sha256 equal to PROD_ENGINE_SHA, pinned at line 28, for the path at line 27.
+The value is written into the restore record by write_restore_record at 1834-1836 into records/restore.json, and printed at 1889-1890.
+Nothing branches on it and nothing raises: a false value is a recorded fact, not a refusal.
+Refusal path: restore at 1839, the drain is False test at 1841, status refused_undrained written at 1842, RestoreRefused raised at 1846.
+restore_after_drain at 1800-1825 gives two stop attempts with a 30 second gap at 1805, then calls restore(drain=False) at 1825.
+The drain test is restore_drain_ok 1786-1797, six samples of drain_ok plus restore_port_free 1768-1784, which asks ss for any listener on port 8009.
+Boot happens only through the sanctioned launcher named at line 21, invoked with --recover at 1847-1850.
+Stripped unconditionally at 1848-1849 with env -u: STRATA_PROD_WORK, STRATA_LOG_TOKENS, STRATA_PROD_BIN, STRATA_PROD_CONFIG, STRATA_DISK_BEST_TRACE.
+Stripped conditionally: every --engine-env key, through without_engine_env at 305-306, applied at 1854 when ENGINE_ENV is set.
+After boot: five health probes of up to 300 seconds each at 1857-1864, then the engine sha and helper socket checks at 1865-1883.
+Operative rule: a restore performed by hand bypasses a refusal the runner deliberately owns, so the runner restores and the operator verifies afterwards.
+
+9 THE MEMORY SAMPLER, SO NOBODY RE-DERIVES IT
+The sampler class is MemSampler at line 247 of bench/ab-v0210/rpcprof/ab9_driver.py; the runner loads that class instead of copying it, load_mem_sampler at 791-800, path at 797.
+The interval is one second: the loop polls then waits at 307-310, wait(1.0) at 309.
+The engine peak RSS reset is a write of 5 to /proc/PID/clear_refs at 301-302 of the sampler file, done once when the thread starts, 298-306.
+The runner writes the same reset again after the request at 1478-1481, so the next leg starts from a clean high-water mark.
+Per leg the runner calls start_leg_sampler at 1466 (def 806-818) and stop_leg_sampler at 1468 (def 820-841).
+The sampler is bound to the engine by pid plus stat_start_ticks at 811, and that binding is checked at 1189-1192.
+Four peak keys are declared at line 785: max_rss_mib, min_avail_mib, max_swap_used_mib, max_vram_mib.
+They are assembled at 831-834 from the sampler counters.
+max_rss_mib is VmHWM in MiB, read at 266-269 of the sampler file.
+min_avail_mib is the lowest MemAvailable seen, 276 of the sampler file.
+max_swap_used_mib is the highest SwapTotal minus SwapFree seen, 277-278 of the sampler file.
+max_vram_mib is per card, from the sysfs amdgpu counters and from nvidia-smi at 281-296; the expected card set is built at 633-646 of the runner.
+VmHWM is a kernel high-water mark and never falls, so a per-leg peak is meaningful only because of the reset at 301-302.
+Peaks are stored per leg at 1528 as mem_peaks, mirrored inside mem at 1523, and copied into the gate counts at 1203.
+A sampler that failed to start or to read leaves error set at 816-817 or 836-838, and mem_sampler_ok at 1188 then fails closed instead of leaving a silent gap.
+
+10 HOW TO USE THIS FILE
+Check the runner sha before quoting any line number from it.
+Check whether --untimed-boundary-capture was used before quoting any memory gate: without it there are none.
+Do not read a nonzero swap peak as a leg fault: it is recorded, never gated, and the machine-wide caveat still applies before any attribution to the engine.
+Treat completed_mismatch as the only negative verdict, and apply the campaign's INCONCLUSIVE label to it per section 7.
+Leave the restore to the runner and verify its record afterwards.

@@ -1,0 +1,17 @@
+{
+ "index": 0,
+ "arm": "S3-B",
+ "leg": "tg200k",
+ "content_from": "content",
+ "chars": 745,
+ "response_sha256": "b31d4f1511de2a605d915317cb903069827986e85b4b3d9650c99f2d81a7e0cb",
+ "finish_reason": "stop",
+ "usage": {
+  "prompt_tokens": 202277,
+  "completion_tokens": 496,
+  "total_tokens": 202773,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ }
+}

@@ -1,0 +1,33 @@
+2026-12-14 evening notes after the context compaction (live_2 running; facts checked by the parent unless marked)
+  correction of an open point above: frozen runs do show a swap count; both frozen warmups print 0.0 swaps per window (timing line 165 of each leg log); six unfrozen legs print 7.2 to 11.4
+  operator corrections (file memory/projects/strata/operator_standing_corrections_2026-12-14.txt, 2075 B)
+    the helper is vital: no helper-off test or setting; helper_off, freeze_adapt, freeze_borrow are withdrawn and runnable by name only
+    a GPU hiccup is ignored and the lost setting is rerun once; no hang investigation
+    conversation backups are dropped: no pre-window-park copies, no dry runs; run/prod-staged-fix-cache stays untouched
+    production is the main workhorse while it is up; one local job at a time; the parts of a job are chained inside one local agent
+    models (operator quick check after 18:20): Muse Ember 1.1 Free on TokenHarbor for oracle review and every lane that is not a runner; GLM 5.3 Flash only for runners and simple tasks; no more DeepSeek
+  cleanup receipt run/pp-opt-warm-temp0-20261214/cleanup_receipt_backup_copies_20261214.txt
+    five leftover conversation backup copies removed by the parent; sum 13707599300 B; df reclaimed 13665480704 B; 285265952768 B free afterwards
+  evidence check Windows 1 to 3 (records only; no record proves a cause)
+    first differing generated index over the three pairs: Window 1 1, 90, 1; helper_off 4, 4, 129; index 0 is token 760 in all six legs
+    repeat 2 has no free-VRAM line (at least 512 MiB free is an inference); memory numbers are boundary snapshots only
+    source reading: --adapt-swaps 0 alone stops the blocking adaptive tier (generate.cpp:16371, :16675); --spec is 0 on the HIP build; /proc pid environ proves STRATA_IQ_MT_MIN=1 but cannot show values set by setenv
+  ladder script window3/run_warm_temp0_ladder.py, sha fb1a621a5ab3b17f03e17d0256372022399734fa9adf799ad8391c79b41fbf89
+    stop file: touch out/STOP ends the run through its own stop and restore steps (diff_stop_file.txt; backup run_warm_temp0_ladder.before_stop_file.py)
+    four Oracle changes (diff_oracle_changes.txt, 83 lines; backup run_warm_temp0_ladder.before_oracle_changes.py): freeze boot gate by value for both frozen settings; one engine process over all three legs ANDed into the warm gate; STRATA_IQ_MT_MIN and STRATA_WINDOW_POPULATE recorded and window-populate gated for every helper-kept setting; default order helper_mt_min_frozen, helper_mt_min_cpu0, helper_no_spec_mt_min; helper_mt_min_only dropped as dominated; the no-drafting setting also needs --draft, --mtp, --suffix-draft and --lookup absent
+    Oracle re-check verdict run after two changes; applied (diff_run_fix.txt, 29 lines, sha ab00d3326349ab8a63406fdd20ae381afe2ae9186eb5a06364326be2911b1c96; backup run_warm_temp0_ladder.before_run_fix.py, sha 17d5fc3d39e02fb9885bdf5121352b67aba71bd633d798e9f54ee60980cd450f): an engine process that changes between the legs counts as a lost setting (rerun once, then park); one_engine counts a leg only when pid and stat_start_ticks are present
+    --vram-reserve-mib 704 is not permitted inside the ladder (base 256, engine default 700; it shrinks the expert cache, changes the speed baseline and fixes none of the three causes); parked until the operator signs off
+  Window live_2 (window3/live_2), script sha fb1a621a
+    preconditions passed: script hash, STRATA_WINDOW_POPULATE not exported, 284 GB free, live_2 absent; prepare ended with prepared: engine + rocblas pins verified
+    production stopped 18:21:54 (stop-all.sh, ALL STOPPED); the production job (parts A, B, D, C) was cancelled about 18:20 with no open connection on 8009
+    ladder pid 2994489 started 18:22:45; helper_mt_min_frozen attempt 0: boot identity ALL GATES PASS 18:24:25, engine pid 2997990, warmup leg started
+    measured cost per earlier runs: boot about 4.5 min, first request about 9 min, later requests about 8.5 min, 30 to 35 min per setting, restore about 6 min
+    parts of the cancelled production job moved to outside lanes: runner copy review on Muse (pins, full copies, arm files, memory record, backup skip); boot lines and helper evidence on GLM 5.3 Flash; part C (offline token count check) not redone yet
+  branches
+    part3d-tuned-handle-atomics head 23c03e0ea4438dafd55afd086793106bd45b5136 (parent 7dd9763532): Oracle approved, not built; test rule STRATA_PREFILL_ATOMICS=not_allowed, STRATA_ROCBLAS_TUNING=/mnt/srcds/Strata/tuning/gfx906-down-dense-v1.txt, STRATA_ROCBLAS_VERBOSE=1; require the pin-took line, tuned_launches above 0, fallbacks not increased, parity test tests/hip/prefill_rocblas_gemm.cpp
+    warm-repeat-determinism head 78d1704eb5: rejected by Oracle (the forced borrow-off reserves 11040 MiB before cache sizing and would fail the boot; a busy helper falls back to the CPU silently; tuned BLAS handles and the decode handles are unpinned; helper process readers are unreachable by engine setenv); second revision in progress on Muse, not built
+    inventory: no master branch; main e362504dd6; 92 local branches, 60 worktrees; nothing campaign-related merged or pushed
+  token gap settled offline (payload sha 1f070796 to 7581)
+    raw 154710; template adds 69 characters = 12 tokens = 154722; server marks 6 literal spans (server.py:6291, frontend.py:353) = 12 tokens = 154734
+    rendered counts for document sizes 8000, 16000, 32000, 64000: 7490, 15646, 29708, 63970; proposal to the operator: size 32000, output cap 3600, span 33308; no answer yet
+  thresholds: 400 tok/s at 154734 tokens needs at most 386.835 s; 3600 tokens at 30 tok/s need at most 120000 ms

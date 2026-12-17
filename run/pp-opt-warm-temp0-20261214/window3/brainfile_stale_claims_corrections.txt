@@ -1,0 +1,119 @@
+brainfile stale-claim corrections, read-only sweep, 2026-12-16
+Scope: /mnt/srcds/Strata/brainfile.txt, read in order end to end. No edits made. Every claim below was checked against a later line of the same file, a git query, or a file on disk.
+Line-number anchor: brainfile.txt sha256 672fc3e2566e4d4092d19acad4c6cb214b5dd66d9b56acfc426598a9e54479b6, 2409 lines, 273596 B, mtime 2026-12-16 10:23:50. The file kept growing during this sweep (278969 B, 2468 lines by 10:31), so lines above 2352 are append-stable and lines below can shift by a few. Whole-file claims are anchored to the sha, not to the number.
+Severity scale: high means a wrong decision is available from this line; medium means wasted work; low means harmless clutter.
+
+SUMMARY: 18 findings, 4 high, 9 medium, 5 low.
+
+F01 line 74 severity medium class world-changed
+  quote: "The other seven top-level build trees stay, including the only known copy of the cited d270c778 binary (build-cast-native-906-ab)"
+  contradicted by: twelve directories match the /mnt/srcds/Strata/build- prefix today plus one symlink, build-v0210 pointing at build-qa2, measured this sweep. build-cast-906 is correctly absent.
+  should say: the other twelve top-level build directories plus the build-v0210 symlink stay; the count of seven dates from 2026-12-13.
+  risk: a later cleanup brief quoting seven ranks the wrong trees.
+
+F02 line 90 severity high class superseded-without-pointer
+  quote: "run/loop-split-ab-20261210/evidence retains all 41 files"
+  contradicted by: that directory holds 39 files today, none of them .sess; 41 is the line count of run/loop-speed-readahead-20261212/survivor_files_pre_del.lst, and the two absent names are A1-conv-1-158333t-6956832.sess and A1-conv-1-158333t-7366017.sess. Line 142 records a separate approved batch that removed 36 .sess files and never cross-references this line.
+  should say: retains 39 of the 41 listed files; the two .sess copies were removed in the approved 2026-12-14 .sess batch.
+  risk: a session that needs a second byte-identical .sess copy assumes one exists.
+
+F03 line 100 severity medium class superseded-without-pointer
+  quote: "Standing operator instruction: keep all three lanes busy ... Local Swift ... Surplus GLM 5.3 High non-Flash ... Surplus DeepSeek V4.1 Flash 1017 High"
+  contradicted by: lines 295-302 (GLM 5.3 Flash only, no DeepSeek) and lines 1046-1076 (2026-12-16 routing in force: DeepSeek as oracle, Sol for complex work, GLM 5.3 Flash for simple work, one local lane). The word Standing makes a 2026-12-14 roster read as current.
+  should say: dated 2026-12-14; the three-lane roster is superseded by the 2026-12-16 routing block near line 1069.
+
+F04 line 207 severity medium class superseded-without-pointer
+  quote: "GPT-6.2 Sol retired"
+  contradicted by: lines 1046, 1053 and 1069-1076, where the operator reinstates Sol and the routing in force gives it complex work without limit.
+  should say: retired 2026-12-14, reinstated 2026-12-15, current complex-work lane as of 2026-12-16.
+
+F05 line 302 severity medium class superseded-without-pointer
+  quote: "no more deepseek dispatches; deepseek tasks already running may finish" and "surplus/glm-5.3-flash#high only, for simple tasks and runners"
+  contradicted by: line 1069 "oracle: surplus/deepseek-v4.1-flash-1017#high" and the 2026-12-16 operator order that DeepSeek is the reviewer from here on.
+  should say: dated 2026-12-14; DeepSeek is the current oracle lane.
+
+F06 line 432 severity high class contradictory-duplicate
+  quote: "no test and no engine run without the helper; STRATA_PREFILL_HELPER stays 1 in every setting"
+  contradicted by: line 750 "one window holds two required shapes plus one conditional: the helper-off arm ... are REQUIRED", line 752 and line 1396 which name the variant prefill_helper_off_mt_min_cpu0. Line 1304 records the conflict but does not qualify line 432.
+  should say: the operator rule of 2026-12-14 (never run without the helper) is in direct conflict with the step-2 design's required helper-off diagnostic arm; only the operator can resolve it.
+  risk: a lane either violates an operator rule or wrongly refuses a required arm.
+
+F07 line 484 severity low class world-changed
+  quote: "92 local branches, 60 worktrees"
+  contradicted by: 96 local branches and 64 worktrees today (git branch --list, git worktree list). The same line's "no master branch" and "main e362504dd6" still hold.
+  should say: re-measure before quoting; the inventory moves daily.
+
+F08 line 518 severity low class superseded-without-pointer
+  quote: "diagnostic patch 8fb5e6f4 and candidate runner 2b178fee: Oracle GLM 5.4 approved only for separate untimed diagnostic use, not applied"
+  contradicted by: no file in window3 carries sha 2b178fee today; run_warm_temp0_ladder.boundary_candidate.py is ece7d7f5, and the capture capability has been committed and run three times (lines 668-700). The patch file still exists and still hashes 8fb5e6f4.
+  should say: the patch is kept as provenance; candidate runner 2b178fee is superseded by the armed runner and is no longer on disk.
+  risk: a lane hunting the approved artifact by hash finds nothing.
+
+F09 line 590 severity high class contradicted-by-later-entry
+  quote: "the candidate pins the live_3 engine d995df88, which is the correct reproduction target"
+  contradicted by: line 663, the Oracle capture ruling, which targets the staged engine 638131f9 and states that d995df88 would reinstate unfrozen swaps as a confound. Every capture since used 638131f9.
+  should say: superseded within one day; 638131f9 with the warm-repeat flag is the reproduction target and d995df88 is a confound.
+  risk: a whole capture window burned on the wrong engine.
+
+F10 line 531 severity low class superseded-without-pointer
+  quote: "checklist updated: 102 of 161 completed, 7 in progress, 13 pending, 39 cancelled"
+  contradicted by: line 571 "104 of 162 completed, 6 in progress, 12 pending, 40 cancelled" and line 2095 "301 items, 233 completed, 8 in progress, 38 pending, 22 cancelled".
+  should say: three incompatible plan counts live in this file; quote only line 2095 and date it.
+
+F11 lines 1237, 1436, 1767, 1894, 2158 severity medium class superseded-without-pointer
+  quote: "the armed runner sha is 695a16a3 at f94666ee17" (line 1436) among five successive armed-runner statements
+  contradicted by: line 2158 "armed runner sha now ece7d7f5 at 5fd2e63303". Measured on disk, the boundary runner sha256 is ece7d7f5..., so the earlier four are history. [CORRECTED 2026-12-16, see the dated correction inside this entry. The words "Measured on disk" in this line are wrong.]
+  should say: keep one current line and move the rest into a dated history list.
+  risk: booting an older armed sha burns a window.
+  CORRECTION 2026-12-16, dated, to the contradicted-by line just above: the sentence "Measured on disk, the boundary runner sha256 is ece7d7f5..." is wrong, and it is kept here rather than edited away because a corrections file that loses its own errors is worthless. What that sentence did was take a committed-blob value and label it a measurement taken on disk. Those are two different states and today they have two different values. The committed blob, git show HEAD:run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py and the same file at 5fd2e63303, is ece7d7f5525098c81e180b6913a1fa75a92fdc029957f1bca14d8ea850a8c7e4, 2569 lines. The file as it sits on disk in this window is a working copy at 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a, 2568 lines, 123508 bytes, and it carries exactly one uncommitted hunk, at line 1194, plus one minus two, removing the swap-magnitude gate assignment that was withdrawn by operator ruling on 2026-12-16. Both statements are true of their own state: the blob is ece7d7f5 and the disk is 799aa60f. The conclusion the sentence drew stays correct even though its wording does not, because the earlier four armed-runner statements are history under either value. Read ece7d7f5 as the blob value that briefs require and 799aa60f as the working-copy value; a sha256 produced by hashing a file must be labelled with which state it describes, and no figure in this file should ever be read as the other state.
+
+F12 line 1302 severity medium class superseded-without-pointer
+  quote: "worktree /mnt/srcds/Strata-wt-stop-script-evidence-line; live stop-all.sh 3d960d3e; Oracle diff look pending"
+  contradicted by: line 1563 "D. stop script proposal b9c4943f APPROVED, same reviewer" and line 1572 "adoption stays the operator's decision". Measured: the worktree is at b9c4943f15 and live stop-all.sh still hashes 3d960d3e.
+  should say: proposal b9c4943f approved 2026-12-16; only operator adoption is pending.
+  risk: a phantom pending review blocks adoption.
+
+F13 line 2319 severity high class world-changed
+  quote: "window3/a1_window_brief.txt 44969 B, 248 lines, sha256 dbeaf0e5..."
+  contradicted by: on disk a1_window_brief.txt is 47347 B, 254 lines, sha256 78becb3a09db49bc0d7156f5bae2715a42325b6c7c7b31469d429dcbf63d358f, mtime 08:12. The dbeaf0e5 text survives as a1_window_brief_fourth_version_dbeaf0e5.txt and its sha still matches, so a fifth version exists that the file never records.
+  should say: the brief is at a fifth version, 78becb3a, 47347 B; dbeaf0e5 is the fourth version kept beside it.
+  risk: a lane dispatched on the recorded hash executes a superseded brief.
+
+F14 lines 2353-2375 block severity medium class contradictory-duplicate
+  quote: line 2355 "corrected count is 56 commits unreachable from any remote, not 39; no count tried reproduces 39"
+  contradicted by: 39 is exactly reproducible and answers the other question. Measured: git rev-list --count 0868017acf..quality-arm-driver is 39, and git rev-list --count quality-arm-driver --not --remotes is 56. Line 2159 measured commits since 0868017acf; the tail block measures commits unreachable from any remote. Both numbers are right; only the sentence "no count reproduces 39" is wrong, and line 2079's 33 is simply stale.
+  should say: 39 commits since 0868017acf and 56 commits unreachable from any remote; neither number is the other's correction; the 33 on line 2079 is stale.
+  risk: this is the count that nearly caused a wrong merge decision, and the entry written to fix it now asserts that its rival figure cannot be reproduced.
+
+F15 line 2375 severity low class ambiguous-not-wrong
+  quote: "at most 3 fully subsumed, 5 partly covered and 4 not covered, not 12 of 23"
+  contradicted by: nothing, but 3+5+4 = 12, so 11 of the 23 items are unaccounted for in that sentence. window3/older_campaign_open_items_disposition.txt carries a disposition for all 23.
+  should say: 3 subsumed, 5 partly, 4 not covered and 11 closed as obsolete, with the disposition file named as the register.
+
+F16 line 1067 severity medium class contradictory-duplicate
+  quote: "the surplus discount floor was never changed by the parent (reported minimums 85 to 99 percent)" against line 100 "maintain the 90% discount floor" and line 1096 "no seller met the minimum 95 percent listed discount"
+  contradicted by: three different floors in one file, 90 percent, 95 percent and a reported range of 85 to 99. The 95 figure is the one that refused Flash twice (lines 1096 and 1860).
+  should say: one sentence naming the floor actually in force and the date it was set.
+  risk: the floor decides which lane may be dispatched at all.
+
+F17 line 1069 severity low class world-changed
+  quote: "reboots 2026-12-15: sixth 17:27:43, seventh after 17:44 ..., ninth about 18:38"
+  contradicted by: this machine has been up since 2026-12-16 09:23:10, so at least one later boot exists that the file never records.
+  should say: the reboot list is complete only to 2026-12-15; anything later must be read from uptime -s and the recovery logs.
+
+F18 whole file severity medium class process-defect
+  quote: the file grew from 2352 lines to 2468 lines while this sweep read it
+  contradicted by: measured size and mtime progression, 267682 B, then 273596 B at 10:23:50, then 278969 B at 10:31, with the notes lane appending throughout.
+  should say: every corrections list, review or line citation must name the brainfile sha it was written against; the file is live and line numbers drift.
+
+CLAIMS NOT VERIFIED, with what would settle each
+  line 74, "the only known copy of the cited d270c778 binary (build-cast-native-906-ab)": the directory exists with 18 entries; I did not hash every file to confirm one is d270c778. Settle with a sha256sum sweep over that tree.
+  line 74 also, "the cited guard-build.log (build-cast-native-cuda-86)": the file exists at 212.5 KB; the line it is cited from was not re-read. Settle by matching the citing entry.
+  line 1504, the digest claimed for the sixteenth append: it does not read back through the normal text path, which returns a credential-like token instead, while od shows hexadecimal bytes on disk. Either the on-disk bytes are a digest and the display layer mangles them, or a secret sits in the file. Settle with a hexdump of that single line, read by a lane that does not echo it, plus a decision on scrubbing, because brainfile.txt is untracked and verified not in git. Do not copy the value anywhere.
+  line 2319, "the only remaining pending is line 172, the operator token cap": the brief line and any operator answer were not checked. Settle by reading line 172 of the live brief and the operator thread.
+  lines 2241-2249 and 2346-2352, Q14 running and its result: no Q14 result is recorded anywhere in the file and no Q13 or Q14 answer file was opened. Settle by asking the local lane or reading its saved session output.
+  the design file hashes: diagnostic_engine_build_design.txt changed twice during this sweep (37199 B at 10:21, 40711 B at 10:36), so any hash recorded for it is stale within minutes. Settle by hashing at the moment of use.
+  the 2026-12-16 routing block: the operator's latest verbal routing was not re-read from a live source. Settle against the current operator message or the memory note oracle_and_model_routing_20261216.md, which exists and is 2049 B.
+  anything needing a build, a boot, a GPU run or port 8009: untouched by this sweep, including every timing figure, every swap and VRAM number, and every production-restored proof.
+  measurement window content: window3/a1_issuer_inline_01 was excluded by instruction and was not read, stat-ed or listed.
+Anchor note at completion: brainfile.txt was re-hashed after writing this list, sha256 667e1bae173fae75c9bfad6adc0c7976640ccd8dbe954881829a28a1212ce6b6, 2467 lines, 278987 B. The sweep read the 672fc3e2 state; appends since then sit at the end of the file and do not move the lines cited above.

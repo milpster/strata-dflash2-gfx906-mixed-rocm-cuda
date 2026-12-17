@@ -1,0 +1,145 @@
+OPERATOR DECISION RECORD, 2026-12-16
+Written by a bounded record-keeper subagent at the operator's instruction, after the operator made three
+decisions in conversation and then left for autonomous continuation. This file is the durable record. It
+supersedes any earlier authorisation it contradicts, and each decision carries its consequence so no later
+session has to reconstruct the reasoning. Production was serving on port 8009 while this was written and was
+not touched.
+
+DECISION ONE. THE SWAP GATE IS REMOVED.
+Operator's words, verbatim: "no swap gate... why would we have a swap gate??"
+
+Consequence: the gate named mem_peak_max_swap_zero comes out of the boundary-candidate runner,
+run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py, and its offline test
+expectation comes out of the same directory's test_window_runner_transient_retry.py.
+State on disk when this record was written, so no later session re-derives it: the runner's working-tree copy
+already lacks the gate line, as an uncommitted local edit dated 2026-12-16 10:53 that predates this record and
+was not made by this writer, and the last committed copy e50ae2e90a still carries it. The test file is
+untouched and still asserts the gate, at test_window_runner_transient_retry.py lines 1761 and 1805, where
+B18_mem_peaks_numeric_on_healthy_leg requires mem_peak_max_swap_zero and
+B18_nonzero_machine_swap_peak_is_invalid_evidence expects invalid_evidence
+leg:warm_repeat_2:mem_peak_max_swap_zero. So the work that remains is that test expectation, plus the commit
+that makes the runner change real. Until then the runner and its test disagree.
+What the gate was: commit e50ae2e90a, "[Other] window3: reject legs with a nonzero machine-wide swap peak",
+committed 2026-12-16 07:03:25 +0100, hours old on the morning of this ruling. It added the line
+g["mem_peak_max_swap_zero"] = peaks.get("max_swap_used_mib") == 0 with the note that SwapTotal minus SwapFree
+is machine-wide and not attributed to the engine, plus an offline check that a nonzero peak voids a leg with
+invalid_evidence leg:<name>:mem_peak_max_swap_zero. That conversion is what the operator ruled out.
+Why it contradicted the standing ruling: run/a1-audit-20261208/RULING-contamination-criterion-20261208.md,
+section 1, is headed "IS 'swap in use' A LEGITIMATE GATE VARIABLE - NO. RULING: RECORD ONLY, DO NOT GATE."
+That ruling of 2026-12-08 rests on: the four fastest legs of its day carried 2,096-2,460 MiB of swap while the
+clean reference carried 0 and ran the same 156-170 s band, so a swap reading alone did not move the rate; the
+variable that separated degraded from clean legs was min_avail, not swap occupancy; and max_swap_used_mib is
+occupancy, a history marker, not current headroom. There is therefore no evidence-backed swap threshold to
+pick, and so no swap gate at all. The later waivers file
+run/pp-opt-warm-temp0-20261214/window3/operator_waivers_and_test_regime_deviations.txt item 4 had kept the
+runner's internal gate unwaived; this decision supersedes that item.
+What stays: per-leg memory measurement. max_rss_mib, min_avail_mib, max_swap_used_mib and per-card
+max_vram_mib are still recorded on every leg, per the operator's standing directive that every leg tracks
+memory. Only the step that turned a nonzero machine-wide swap reading into a voided leg is gone.
+
+DECISION TWO. THE NEXT MEASUREMENT ARM IS ISSUER ON, ON THE SAME ENGINE.
+His words for this one were not passed to this writer, so no quote is recorded for it; what is recorded is the
+choice he made and its consequence. Do not attribute a quotation to this decision elsewhere.
+The operator chose issuer ON on the already-staged diagnostic engine, engine sha256
+638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d with helper sha256
+bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b, over the adjudicator's recommendation to
+measure the diverging engine first.
+Source for the pin pair: run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/SHA256SUMS,
+as read and quoted in run/pp-opt-warm-temp0-20261214/window3/a1b_issuer_inline_control_window_brief.txt,
+lines 94 and 96.
+His choice governs. The adjudicator's dissent stands on file and is not withdrawn: a control taken on a build
+that already produced a clean triple risks null against null and cannot attribute anything, because it cannot
+distinguish "the issuer is not the cause" from "this build does not reproduce at all". The dissent is recorded
+so that a clean issuer-ON result is never read as exoneration of the issuer. A clean result on 638131f9 says
+the issuer did not change that build's outcome; it says nothing about the issuer.
+
+DECISION THREE. THE REVERT TO 6e2b48f4 IS CANCELLED. PRODUCTION STAYS AS IT SERVES.
+Operator's words, verbatim: "ok then keep the fastest of course!"
+
+Consequence: no revert. Production remains engine
+54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126, helper
+bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b, config
+prod-config-20261210-elide-devbuf.json with sha256 692deb81. The engine at rest is
+run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata. Source for the live identity:
+run/notes_block_20261215_third_reboot_recovery.txt line 11, pins at rest, and line 13, parent verification by
+/proc hashes. Source for the promotion that put it there: run/elide-devbuf-window/PROMOTION-SUMMARY.txt.
+
+Why he decided it, with the measurements and their sources:
+Engine 54af717a logged 614.9 tok/s prompt read at 143,893 tokens and 39.7 tok/s generated, on corpus sha
+65594503. Exact engine line: "strata serve: prompt 143893 tokens = 0 reused + 143893 read in 234017 ms (614.9
+tok/s), 512 generated in 12885 ms (39.7 tok/s), drafts accepted 332 of 493", at logs/engine-prod-champion-
+20261129.log, byte range 19809711 to 19834325 as recorded in run/elide-devbuf-window/smoke/A-dec144k.json and
+re-read for this record. That byte range belongs to the elide-devbuf promotion smoke, the helper log for which
+is stamped 20261210-051055.
+The 6e2b48f4 tuple logged 576.5 tok/s read and 31.4 tok/s generated on the same corpus sha 65594503, at
+143,865 tokens in 249,546 ms and 683 tokens in 21,776 ms. Source: bench/fault-va/out/upstream-ports-window-
+20261201/records/row1/row1-dec144k.json, whose own record gives the cold wall 274.817 s and prompt_sha256
+65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0, together with the figure itself as printed
+in that window's GATES.md line 17 and VERDICT.md line 12.
+Arithmetic: about 6.7 percent faster on prompt read, 234.017 s against 249.546 s, and about 26 percent faster
+on generation, 39.7 against 31.4 tok/s.
+So the literal fastest-on-record tuple is the one already serving, which is the whole of his reason.
+
+The honest reading, recorded plainly and not softened: neither figure is a gated same-protocol measurement.
+The 576.5 came from a G4/G5 sanity row, run by bench/fault-va/out/upstream-ports-window-20261201/
+sanity_row_ports.sh, not from a gated lane leg. The 614.9 came from a promotion smoke, one request through the
+driver recorded at run/elide-devbuf-window/smoke/A-dec144k.json, not from a gated leg. The row and the smoke
+share the corpus, the corpus sha and a 1024-token cap, and differ in the arm's provenance and in whether a
+gate sequenced them. The comparison is therefore indicative rather than settled, and it is what the operator
+decided on. It must not be quoted later as a settled measurement.
+
+His original numeric goal is now met on paper by the serving tuple: 614.9 tok/s prompt read against a 400
+tok/s target, and 39.7 tok/s generated against a 30 tok/s target. Both are met with margin on the figures
+above. The goal is NOT yet declared met, because a formal same-protocol measurement is still owed on the
+serving tuple itself. Cheapest way to get it that already exists on disk: run that window's row script,
+bash bench/fault-va/out/upstream-ports-window-20261201/sanity_row_ports.sh, which runs in place against the
+engine on port 8009, does one dec144k cold request then one warm request with the sha-pinned corpus
+65594503 and the pinned request template 3a30fb4675c571be5feb5d75bef49e9fc6611b0e1bc49e746ff0efb2f8147803,
+thinking off, cap 1024, and took 04:11:22 to 04:16:22 in its precedent run, per that window's GATES.md lines
+15 and 16. Its only obstruction is its own pin guard,
+WANT=6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c, which makes it refuse unless the
+serving engine is the old pin; that one value has to be pointed at 54af717a for the row to run against what
+serves today. It writes a record under that window's records/, not into this window. It needs production up
+and a chosen window, so it is an operator call, not a free action for a later agent.
+
+CONSEQUENCE A. THE 6e2b48f4 ARM IS A REJECTED CANDIDATE. DO NOT BOOT IT.
+The arm built for 6e2b48f4 is launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh and
+prod-config-fastest-on-record-6e2b48f4-9d16742d.json. Both sit at the repository root, /mnt/srcds/Strata, not
+in this window directory; checked 2026-12-16, absent from window3 and present at the root. Recorded sha256
+from run/pp-opt-warm-temp0-20261214/window3/production_arm_record_for_the_fastest_on_record_tuple.txt:
+launcher 1226104b3c9546deb2f4ce07160af3616dd648c44deae98b9f7d96a2fd260ce0, config
+49856f999700e3d776ab54d6e77cb79634732320e9bc3f0851a5e430c0b8d8f7.
+Status now: measured and rejected. The 6e2b48f4 tuple produced 576.5 read and 31.4 generated against the
+serving tuple's 614.9 and 39.7, so the operator kept the fastest and this arm lost on the numbers it was
+built to beat. It must not be booted, and its launcher must not be run while any prod serves 8009. Its files
+are retained rather than deleted: the record of what was built, why, and why it was rejected is worth more
+than a clean directory. At the time of writing both files are staged as added in the git index on branch
+fix/production-tuple-record-fastest-on-record-arm; that staging predates this record and was not performed or
+altered here.
+
+CONSEQUENCE B. THE FASTEST TUPLE IS THE ONE WITH NO RECORDED PROMOTION.
+CHAMPION.json still names anchorfix-k1: engine_path run/candidate-pin-20261209-anchorfix-k1/rpcw-hip/strata,
+helper_path the matching rpcw-cuda daemon, updated string 2026-12-09, last commit 8ecde5d937 of 2026-12-07
+21:34:07. CHAMPION.md's last commit is 687266941f of 2026-12-09 22:47:02. Neither file has been touched since
+2026-12-10, while the serving tuple was promoted 2026-12-10 (run/elide-devbuf-window/PROMOTION-SUMMARY.txt).
+The string elide-devbuf appears zero times in CHAMPION.json and zero times in CHAMPION.md, counted 2026-12-16.
+So the tuple the operator just ruled for is precisely the one with no recorded promotion, and the two
+documents predate it by about a day. His ruling makes recording that tuple the immediate consequence rather
+than an optional cleanup, and it means any future revert attempt, or any future reader taking CHAMPION as
+truth, would repeat this exact confusion: the champion pointer names a slower engine than the one serving.
+Recording it is a separate decision and a separate change; this file neither edits nor authorises an edit of
+CHAMPION.json or CHAMPION.md.
+
+WHAT REMAINS TRUE AND UNRESOLVED. THIS IS NOT A SETTLED CAMPAIGN.
+The divergence did not reproduce on 638131f9 with the issuer off.
+That arm had no same-window control and ran a different engine from the windows that did diverge, so its clean
+outcome cannot be read either way.
+The no-eviction argument, which had been treated as a refutation of the leading mechanism, is overturned:
+lending is not eviction, and the prompt path borrows 4207 of CUDA0's 5066 cache slots. Source:
+run/pp-opt-warm-temp0-20261214/window3/residency_evidence_from_existing_logs.txt, the boot lines "strata
+generate: expert cache 5066 slots" and "strata serve: the prompt path borrows 4207 CUDA0 cache slots (7.78
+GiB)", recorded there at L68 and L71 and collected at L45, L50 and L307.
+The cheapest decisive next measurement is a paired window on the diverging engine that alternates
+STRATA_REFILL_BLOCKING=1 against the variable unset inside one window, so that the two sides share a boot
+state and a clock.
+Nothing in this file was measured by the writer. Every number is attributed to the file it came from.

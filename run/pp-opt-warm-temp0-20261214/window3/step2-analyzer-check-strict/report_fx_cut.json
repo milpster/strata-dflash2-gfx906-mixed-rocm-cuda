@@ -1,0 +1,12 @@
+{
+ "attempt_dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2-analyzer-check-strict/fixtures/fx_cut",
+ "class": "invalid",
+ "reasons": [
+  "walk_incomplete:warm_repeat_2"
+ ],
+ "cut": true,
+ "reader_reference": {
+  "selected_row": null
+ },
+ "exit_code": 2
+}

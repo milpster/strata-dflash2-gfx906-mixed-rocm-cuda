@@ -1,0 +1,248 @@
+paired arm ruling while the divergence is intermittent
+run/pp-opt-warm-temp0-20261214/window3
+time: 2026-12-16 18:16 CET (17:16 UTC)
+source: one oracle batch, three rulings. Recorded in the order a reader must apply them.
+
+1. THE RULING THAT MATTERS MOST
+
+A clean control does not void a drafting-off arm permanently. It voids that arm
+FOR THAT WINDOW ONLY.
+
+The same ruling says something stronger, and it is why this file exists: while the
+divergence is intermittent with an unidentified trigger, a one-shot paired funnel
+cannot deliver a causal verdict at all. In the oracle's own terms, the paired arm
+design cannot deliver its verdict and can only screen inside a window already
+proven sick.
+
+Consequence, recorded as protocol and not as opinion:
+
+  gating is CONTROL-FIRST.
+
+  step 1  boot the drafting-on control in the window
+  step 2  read the pre-registered evidence gate on that control
+  step 3  control SICK  -> boot the drafting-off arm in the same window
+  step 4  control CLEAN -> do not boot the drafting-off arm
+                          record the window void for that purpose
+                          the window's product is that reproducibility is
+                          achievable, which is itself a finding
+
+This supersedes the orchestrating session's earlier, too-strong restatement of the
+criterion. The oracle corrected its own position rather than defending it.
+
+2. THE TWO ARMS THAT HAVE ACTUALLY RUN
+
+arm one, the control window that just finished
+
+  metric                   value
+  legs                     3
+  processes                1
+  engine sha               638131f9
+  token ids                1078 per leg, sha 43343afb identical on all three
+  first-token logits       993280 bytes per leg, sha 2e30c023 identical on all
+                           three pairs
+  byte-identical pairs     3 of 3
+  claim trace              440 of 440 identical by ordinal
+  non-finite events        0
+  wall                     39.9 minutes
+  result                   CLEAN
+
+It came back CLEAN. Under the section 1 protocol it would not have licensed a
+drafting-off arm.
+
+arm two, the reference arms
+
+  arms                     step2_sequence_20261215_2
+                           boundary_capture_staged_engine_draft_on_2
+  engine sha               638131f9 (same as the control)
+  result                   DIVERGED
+
+Consequence in one line: the nondeterminism is conditional on something about the
+boot or the invocation, and nothing yet explains what separates a boot that
+reproduces from one that does not.
+
+No cause is named here.
+
+3. THE DEMOTION
+
+The same oracle demoted the drafting-off arm:
+
+  from   DECISIVE LOCALISATION
+  to     DECISIVE EXCLUSION
+
+Reason: with no drafter the two width policies never execute, so a disappearance is
+fully explained by the drafter being absent. The arm structurally cannot distinguish
+"the width channel was closed" from "the drafter was absent".
+
+Claim strength after the demotion:
+
+  negative claim   the divergence does not require drafting            stays strong
+  positive claim   the indirect width-to-arithmetic route              weakens to nothing
+
+Ordering consequence: an exclusion arm that eliminates a whole hypothesis class in
+one run earns an EARLY slot for that reason. It must be paired with a separate
+localisation arm and is never cited as decisive for mechanism.
+
+4. THREE CORRECTIONS TO THE ARM DESIGN, WITH COORDINATES
+
+  4a. gate drafts_offered_gt0 reads the line "drafts accepted N of M"
+      (src/program/generate.cpp:23525). It hard-fails every drafting-off leg and the
+      design had missed it. It must be INVERTED to require exactly
+      "drafts accepted 0 of 0", not merely dropped, or every leg dies as invalid
+      evidence.
+
+  4b. the positive signature to gate on is the INFO line reading spec=5 with
+      mtp_max=0 and lookup=0 (src/program/generate.cpp:16866). A positive signature
+      beats testing for the absence of an argument. The hazardous mis-wiring yields
+      spec=7 with mtp_max=5.
+
+  4c. the drafting-off arm decodes one token per round, so the 45-minute ceiling
+      earned by a drafting-on control does not transfer. The arm needs its own
+      pre-registered ceiling.
+
+5. CORRECTION TO A CLAIM MADE, AND WHAT THE DISAPPEARANCE READINGS CAN SAY
+
+The determinism flag does pin the native expert arithmetic. But the helper's own
+surface is its DEVICE kernels in a separate process, and the flag says in its own
+words that it does not pin that. Any disappearance reading that says "the flag
+pinned the arithmetic" is unfalsifiable unless it says WHICH arithmetic.
+
+The disappearance set must therefore gain a fourth reading: the arm's own repeats
+failing to be byte-identical. Under the project rule that a failing temperature-zero
+reproducibility gate is a bug to locate rather than a norm to accept, that outcome is
+a broken measurement and never a cure. Without that reading the arm cannot tell a
+cure from a broken measurement.
+
+5a. THIRD READING: WITHDRAWN, NOT DELETED
+
+  status       withdrawn on 2026-12-16 by the orchestrating session, after the index
+               convention below was settled from code
+  reason       the reading is FALSE under that convention
+
+What it claimed: a first difference at index one means a disappearance changed round
+zero and therefore points at a boot-time arrangement rather than accumulation.
+
+Why that is false: index one is the second generated token, which is the second
+window, not the first. A source ruling has established that the first decode window
+cannot be multi-token, so the second window is the first one that could hold a draft.
+The reading therefore does not point at boot time at all; if anything it points the
+other way.
+
+Corrected form: a first difference at index one means the first window that COULD
+hold a draft already differs. That puts verify-window width back in play and is the
+opposite of what the original reading claimed.
+
+Consequence for the plan: that false reading is part of why drafting was ranked low.
+The ranking it supported must not survive this correction.
+
+5b. THE INDEX CONVENTION, VERIFIED IN THE RUNNER ITSELF
+
+  producer     the ladder runner's judge function, enumerate over zip of the two
+               token lists, no start argument
+  path         run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.py
+  lines        681 to 685, confirmed exactly as supplied
+  base         zero: Python enumerate defaults to 0
+  domain       generated token ids only
+  prompt       excluded, confirmed from code and from settled leg records
+  arithmetic   no plus one on the path to the file; the dict is stored verbatim and
+               the verdict is written unmodified
+  provenance   VERIFIED by this lane on 2026-12-16 by reading that file at that full
+               path. The earlier wording of this section recorded it as an inherited
+               reading because a wrong path had been supplied.
+
+The comparison, quoted verbatim from lines 681 to 685:
+
+    def diff(a: list, b: list):
+        for i, (x, y) in enumerate(zip(a, b)):
+            if x != y:
+                return {"first_diff_index": i, "a_token": x, "b_token": y}
+        return None
+
+enumerate is called with no start argument, so i counts from 0. first_diff_index is
+therefore a zero-based index into whatever lists are compared. No arithmetic is
+applied to it: line 684 builds the dict and line 705 stores it under
+first_difference unchanged.
+
+Second half, that the compared lists are generated token ids only, verified on three
+legs of evidence:
+
+  code     the lists are read at lines 691 and 692 from
+           records/leg_<name>.token-ids.txt, split on commas, parsed as ints
+  write    that file is written at line 654 as a comma join of ids
+  source   ids is built at line 601 by TOKEN_RE.findall over the byte slice of
+           tokens.txt between the leg's start and end offsets (575, 584, 598 to 600);
+           TOKEN_RE at line 86 matches one line of the form T <id>, so one match per
+           emitted token line
+  emit     the engine's two token-line emitters sit inside decode loops and skip
+           merged windows, whose rows are prompt tokens: src/program/generate.cpp
+           line 22114, and line 22742 under the comment at 22734 that a merged
+           window's rows are prompt tokens, not drafts
+  records  the settled control arm's leg records, read by explicit path under
+           control_arm_three_warm_legs_fresh_boot_20261216/records, carry
+           prompt_tokens 154734 on all three legs, while completion_tokens and
+           token_count are both 1078 on all three. The token list length equals the
+           completion count exactly, so no prompt token is in it.
+
+Two things I did not confirm, recorded so they are not read as checked. The claim that
+the same diff function is byte-identical across eight runner copies was not re-checked,
+because enumerating window3 is excluded for this lane; nothing I read contradicts it.
+The engine-side reader of the token-log variable was not located by name in src,
+include or serve, so the exclusion above rests on the record equality and the emitter
+sites, not on that lookup.
+
+So a recorded index of one means the SECOND generated token, not the first.
+
+Standing rule for any record that carries a difference position: it must now say, in
+the same object, that the number is a zero-based index into generated token ids only,
+with the prompt excluded.
+
+5c. NAMING TRAP, SAME FIELD NAME, DIFFERENT MEANING
+
+A different instrument sets a field of the same name, first_diff_index, to a CHARACTER
+OFFSET into response text with a one-based request number: tools under the slim
+worktrees, divergence_window.py lines 862 to 879. Anyone matching that field name
+across harnesses would compare a token index against a character offset. Compare the
+recorded convention in the same object, never the field name alone.
+
+5d. FACT FROM THE RAW TOKEN FILES
+
+Recorded as a fact about the data, no more. Both divergent arms, which are different
+arms with different lengths, show the same two competing tokens at position one:
+
+  arm            first leg            second leg
+  both arms      760, 3766, 1414      760, 1414, 3294
+
+Position zero agrees at 760 on both sides in both arms. Position one is a fork between
+3766 and 1414 in both arms.
+
+Also a fact about the records: the primary divergent reference arm
+step2_sequence_20261215_2 has NO verdict file at all. Its status file is a twelve line
+stub reading status lost and class unknown, and its divergence exists only as a
+post-hoc application of the runner's own test to its raw token files.
+
+No cause is named and nothing here is ranked.
+
+6. SETTLED: THE DRAFT-GATE BUSY LATCH IS UNREACHABLE IN THESE ARMS
+
+Recorded as settled, not as inference. The latch is df_draft_dead
+(src/program/generate.cpp:11861, set at 12427 and 12455): it turns drafting off for a
+request without failing it, and it is only reachable when drafting runs on the REMOTE
+helper.
+
+The oracle checked the launcher and it does not export the variable that would put
+drafting on the helper (STRATA_DRAFT_HELPER). A read-only check of the launch scripts
+at the repository root found no exporter either. Drafting in these arms is local and
+the latch is unreachable.
+
+Conclusive on-log test: the absence of the startup line that is printed only on the
+remote lane,
+
+  strata draft-helper: drafting on the helper: <planes> planes x <hidden> hidden
+  (artifact <path>, target capacity <n>), pick cap <k>
+
+printed at src/program/generate.cpp:11871. Its absence settles it.
+
+FIXED, NOT OPEN FOR CHANGE HERE
+
+The operator's regime: the 154734-token prompt, per-request temperature zero, the two
+loop count, and no quality loss. No tolerance check and no fallback is proposed here.
+No cause for the divergence is named anywhere in this file.

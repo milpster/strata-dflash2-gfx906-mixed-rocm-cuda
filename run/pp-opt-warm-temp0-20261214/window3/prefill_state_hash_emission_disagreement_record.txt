@@ -1,0 +1,93 @@
+prefill state hash emission disagreement record
+written 2026-12-16 by a Fixer subagent. Neutral record. It resolves nothing and states no mechanism or cause.
+
+1 WHAT IS DISPUTED
+Two lanes answered differently on what one "strata prefill: GDN_HASH" line in the three warm-repeat engine logs means. Lane one read the lines as per-chunk hashes and aligned them to chunks. Lane two read the prefill source and says one such line is the GDN state as the whole prompt left it, once per read, with no per-chunk hash at that commit. Each lane wrote only its own report, so the disagreement was invisible to a later reader. The logs in question are three engine logs under
+/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records
+
+2 SIDE ONE - hash comparison lane
+claim: 40 hash lines per leg, 10 chunk-header lines per leg, and a per-line value-count signature alternating 34 and 14 mean 4 stage visits times 10 chunks; on that structural alignment the divergence is already present in the state produced by the FIRST chunk (its first hash line differs in 22 of its 34 values, and all three leg pairs differ).
+evidence used: the three engine logs above, compared line by line across legs.
+how obtained: structural alignment only. Each hash line follows its own "strata prefill timing: N tokens" line, and no identity field (stage, chunk, layer range) is printed on the line, so position, not a printed identifier, carried the alignment.
+
+3 SIDE TWO - source lane
+claim: exactly one GDN hash site in the prompt path, in src/prefill/prefill.cpp near line 8243, gated on STRATA_STATE_HASH_GDN, inside a loop over layers that copies gdn_floats and prints "%04llx". The chunk loop opens near prefill.cpp:4316, the hash call sits AFTER that loop, therefore the value hashed is the state as the WHOLE prompt left it, once per read, and no per-chunk GDN hash exists at that commit.
+evidence used: read of /mnt/srcds/Strata-wt-stack-s123-r2 at commit c0a5b11fda.
+how obtained: source read at that commit.
+
+4 MY OWN SOURCE READ - read-from-source
+tree: /mnt/srcds/Strata-wt-stack-s123-r2, git HEAD c0a5b11fda (2026-12-13, "chore(cmake): enable qsa_select_bench target on gfx906").
+line 4010: bool Prefill::run_impl(...) opens. The next function definition in the file is line 8353 (void Prefill::lm_release), so 4010-8352 is one function body.
+line 4172-4173: gdn_floats = (uint64_t) g.ssm_state_size * g.ssm_v_heads * g.ssm_state_size + (uint64_t) g.ssm_conv_channels * (g.ssm_d_conv - 1);
+line 4316: for (int64_t c0 = 0; c0 < n; c0 += C) {   <- the only "c0 < n; c0 += C" line in this file. Loop body runs from here.
+lines 8243-8256, the emitter block verbatim in structure:
+8243 if (std::getenv("STRATA_STATE_HASH_GDN") != nullptr) {   // debug: the GDN states as the prompt path leaves them
+8244   cudaStreamSynchronize(m.cs);
+8245   std::vector<uint8_t> b((size_t) gdn_floats * 4);
+8246   std::string line;
+8247   char h[8];
+8248   for (int64_t i = 0; i < ss.gdn_alloc; ++i) {
+8249     cudaMemcpy(b.data(), ss.gdn_state + (size_t) i * gdn_floats, b.size(), cudaMemcpyDeviceToHost);
+8250     uint64_t x = 1469598103934665603ull;
+8251     for (uint8_t c : b) x = (x ^ c) * 1099511628211ull;
+8252     std::snprintf(h, sizeof(h), "%04llx ", (unsigned long long) (x & 0xffff));
+8253     line += h;
+8254   }
+8255   std::fprintf(stderr, "strata prefill: GDN_HASH %s\n", line.c_str());
+8256 }
+line 8257: next statement is the rpcprofile pass line (es_on block).
+grep -n 'STRATA_STATE_HASH_GDN\|GDN_HASH' over that one file returns exactly two hits: 8243 (the gate) and 8255 (the only print). No other hit, and none inside 4316's body or between chunk iterations, in this one file.
+Note on the value counts: 8252 masks to 16 bits and appends one "%04llx " per ss.gdn_alloc entry, so values-per-line equals ss.gdn_alloc. I did not read what sets ss.gdn_alloc, so I make no claim about which model value corresponds to 34 or to 14.
+Result of this read, scoped to this file and commit: side two's structural statement is what the source shows - one emitter, one call, placed after the chunk loop rather than inside it, gated on an environment variable.
+
+5 MY OWN LOG READ - read-from-logs
+files read (named): leg_warmup.engine-log.txt, leg_warm_repeat_1.engine-log.txt, leg_warm_repeat_2.engine-log.txt, all in the records directory above. Read with tr -d '\0' and grep -a because the files carry NUL bytes.
+counts per leg, identical in all three:
+  GDN_HASH lines: 40
+  "strata prefill timing: chunk N tokens" header lines: 10 (chunks 1..10; chunk 10 is 7277 tokens, chunks 1..9 are 16384 tokens)
+  "strata prefill timing: N tokens, GPU timeline ..." lines: 40
+  "strata prefill timing: host: chunk setup ..." lines: 40
+  all "strata prefill timing:" lines together: 100
+value counts per hash line, all three legs: exactly 20 lines with 34 values and 20 lines with 14 values, strictly alternating 34,14,34,14,... with no two same-kind lines adjacent.
+position of the 40 hash lines in leg_warmup: 3 occur before the first chunk header, 4 occur in each of the intervals opened by chunk headers 1 through 9, and 1 occurs in the interval opened by the chunk 10 header. That is 4 hash lines per chunk interval, not 1.
+first hash line of each leg starts with the same value token 634a; first-value-only agreement, the rest differ. Differing values in that first line: warmup vs repeat_1 21 of 34, warmup vs repeat_2 22 of 34, repeat_1 vs repeat_2 22 of 34.
+shape of the neighbourhood: the hash line is NOT immediately after the timing line. A second timing sub-line ("host: chunk setup ...") sits between them in every pair I printed, e.g. 35, 38, 55, 87, 93, 96.
+raw first six timing/hash pairs, leg_warmup, line numbers in the leg file after NUL removal (timing lines shown verbatim for their first 160 characters, then their full length, because each is ~700 characters; hash lines shown in full):
+34 (722 chars) strata prefill timing: 16384 tokens, GPU timeline 21242 ms, wall 21452 ms, host staging 17670 ms: embed+steps 38 (0.2%) hc read 7 (0.0%) gdn 1674 (7.9%) qsa pro [rest of line cut here]
+36 (195 chars) strata prefill: GDN_HASH 634a f80d 4eed b827 75e3 04cb 327a 428e 1cd8 fe47 6b39 69a0 f1a0 9d77 03ed b7f0 d9ed b7d3 20a8 dc6c 5054 a508 b46a 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383
+37 (694 chars) strata prefill timing: 16384 tokens, GPU timeline 3370 ms, wall 4189 ms, host staging 3036 ms: embed+steps 924 (27.4%) hc read 3 (0.1%) gdn 83 (2.5%) qsa proj 1 [rest of line cut here]
+39 (95 chars) strata prefill: GDN_HASH d632 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383
+54 (698 chars) strata prefill timing: 16384 tokens, GPU timeline 9602 ms, wall 9891 ms, host staging 24365 ms: embed+steps 195 (2.0%) hc read 32 (0.3%) gdn 806 (8.4%) qsa proj [rest of line cut here]
+56 (195 chars) strata prefill: GDN_HASH 634a f80d 4eed b827 75e3 04cb 327a 428e 1cd8 fe47 6b39 69a0 f1a0 9d77 03ed b7f0 d9ed b7d3 20a8 dc6c 5054 a508 b46a c72d 9e37 74d5 c186 3223 c3c1 c429 d107 1cf7 10af bdc0
+86 (709 chars) strata prefill timing: 16384 tokens, GPU timeline 21848 ms, wall 22296 ms, host staging 24547 ms: embed+steps 832 (3.8%) hc read 10 (0.0%) gdn 1091 (5.0%) qsa p [rest of line cut here]
+88 (95 chars) strata prefill: GDN_HASH d632 f67b a868 894b 38cf 4c9b 960a debc 6a15 41a9 0dcc 38f5 830a 3b6c
+92 (723 chars) strata prefill timing: 16384 tokens, GPU timeline 24502 ms, wall 24713 ms, host staging 45092 ms: embed+steps 23 (0.1%) hc read 7 (0.0%) gdn 1674 (6.8%) qsa pro [rest of line cut here]
+94 (195 chars) strata prefill: GDN_HASH cd88 f083 0aa3 e339 7298 86de 4d73 1b82 d9f7 de1c 074c a970 556e 42db f38a c0ef a8a1 64bc d86e 25d9 5d70 a821 9e46 c72d 9e37 74d5 c186 3223 c3c1 c429 d107 1cf7 10af bdc0
+95 (696 chars) strata prefill timing: 16384 tokens, GPU timeline 3308 ms, wall 4127 ms, host staging 27465 ms: embed+steps 832 (25.1%) hc read 3 (0.1%) gdn 84 (2.5%) qsa proj [rest of line cut here]
+97 (95 chars) strata prefill: GDN_HASH e4d3 f67b a868 894b 38cf 4c9b 960a debc 6a15 41a9 0dcc 38f5 830a 3b6c
+
+6 THE MISSING LINK BETWEEN THE TWO SIDES
+The logs were written by an engine whose recorded sha256 is 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d (records/boot_identity.json). The source tree read by side two is c0a5b11fda. I did not establish that the binary was built from that tree, and I did not look for a second emitting file, so the two sides may be describing two different objects rather than contradicting each other. I record both identities and pick neither.
+
+7 WHAT DEPENDS ON THE DISPUTED POINT
+One campaign conclusion rests on it: the per-chunk hash comparison places the divergence at chunk zero. If side two is right about what a hash line means, that conclusion does not follow from the hash data and must be withdrawn until something else supports it. Nothing else in this record is offered as support for, or against, that conclusion.
+7a WITHDRAWN 2026-12-16 BY RECONCILIATION. The dispute framed above is closed against the chunk attribution, not against either lane's reading of the logs. What is withdrawn is the conclusion recorded in 7 and used by side one: that a per-chunk hash comparison places the divergence at chunk zero. The original text of 5, 7 and 9 stands above, unedited and visible, and is superseded only as to that conclusion. All engine coordinates below are commit 0e8782e2; none is carried to another tree.
+There is no per-chunk hash in this arm. The GDN_HASH emitter is src/prefill/prefill.cpp:8257, gated at 8245. At 0e8782e2 I measured the chunk loop opening at prefill.cpp:4318 at brace depth 2, its body at depth 3, and the loop closing at prefill.cpp:8124 back to depth 2; the gate at 8245 is at depth 2 and the fprintf at 8257 at depth 3, so the emitter block is a sibling of the loop, after it, and one line is printed per run_impl call with values cumulative over everything read so far. Measured with tools/brace_depth_at_lines.py, which removes strings and comments before counting.
+The only chunk-granular instruments in source did not fire. STATE_HASH_GDN is emitted on the serve path at src/program/generate.cpp:20455 and STATE_HASH at src/program/generate.cpp:20510, and both are absent from all six leg logs in both arms: zero lines of each in leg_warmup.engine-log.txt, leg_warm_repeat_1.engine-log.txt and leg_warm_repeat_2.engine-log.txt under step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records, and in the same three names under boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records. Each serve-path caller requires prompt_cache above zero (generate.cpp:20980, 21026 and 24661 each test o.prompt_cache > 0), so neither could fire here.
+The chunk attribution was derived and never measured. The format string at prefill.cpp:8257 carries only the assembled hash list: no stage, chunk or layer-range identity. The handoff side one relied on records the substitution itself, step2_analyzer_handoff.txt:80-82, chunk = ordinal // 4 + 1 with pass position = ordinal % 4 + 1, called logical labels and marked "derived-positional, never asserted as engine truth".
+A divergence in the earliest emission forces every later emission to differ, the state being cumulative, so 0 of 40 is the predicted consequence of line 0 differing rather than a counter-observation to it. Those 40 positions are 40 cumulative snapshots, not 40 independent comparisons, and the count carries roughly one bit of information rather than forty; wherever this campaign quotes 0 of 40, that qualification must travel with it. I reproduced the number myself on 40 positions per pair: 0 identical whole lines in each of the three step2 pairs and in each of the three boundary pairs. A first-difference index is likewise a property of one pair only, and no single index describes a set.
+7b THE FIRST-LINE AGREEMENT FIGURE, CORRECTED. Section 5 said of the first hash line of each leg that it "starts with the same value token 634a; first-value-only agreement, the rest differ". That holds for two of the three step2 pairs and not for the third. Measured by me on the first GDN_HASH line, 34 values in every leg, three step2 pairs: warmup against repeat_1 agrees at entries 0 and 1, 634a f80d on both sides, differs in 21 of 34 and first differs at entry 2 (leg_warmup.engine-log.txt:36 against leg_warm_repeat_1.engine-log.txt:35); warmup against repeat_2 agrees at entry 0 alone, differs in 22 of 34 from entry 1 (leg_warmup.engine-log.txt:36 against leg_warm_repeat_2.engine-log.txt:34); repeat_1 against repeat_2 agrees at entry 0 alone, differs in 22 of 34 from entry 1 (leg_warm_repeat_1.engine-log.txt:35 against leg_warm_repeat_2.engine-log.txt:34). So the step2 arm gives 21 of 34 for one pair and 22 of 34 for the other two, and "first-value-only agreement" is true of two step2 pairs and false of warmup against repeat_1.
+7c THE WARMUP INDEX, PER ARM, AND WHAT IS NOT CORRECTED. The warmup index is arm-dependent, which is the part that must not be generalised. In the step2 arm warmup against repeat_1 shares entries 0 and 1 (634a f80d) and first differs at entry 2. In the boundary arm the same pair first differs at entry 1, reading f80d on one side and f292 on the other (boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records/leg_warmup.engine-log.txt:6 against leg_warm_repeat_1.engine-log.txt:5). Warmup is not one of the four lines that the companion record's section 1 names, so that section was never about it. Nothing is owed on that four-line set: the companion record per_layer_state_hash_first_difference_with_caveats.txt states in its section 1 that entry 0 is 634a in all four lines and the first difference is at entry 1, and for the four lines it names, the first hash line of both repeat legs in both arms, all six pairs share entry 0 only and first differ at entry 1, which I verified pair by pair. That sentence is upheld here, not corrected.
+7d RELEASE CONDITION. Any release condition that rested on localising the divergence to the first chunk loses that support. This does not by itself change any other condition, and this record does not re-score the checklist, which has its own owner.
+
+8 WHAT WOULD SETTLE IT
+A hash line carrying its own identity (stage, chunk or position range, layer range), or a read of the source of the exact engine binary that wrote these logs (638131f9...) showing whether a hash emitter exists inside the chunk loop or per stage, would settle which reading applies. Neither exists in the material I read. Both lanes' first-hash-line value counts of 34 and 14 are reproduced by me; the chunk attribution is not.
+
+9 VERDICT
+My own reading supports neither side outright: read-from-source backs side two's single-emitter-after-the-chunk-loop statement for that file and commit, while read-from-logs shows 4 hash lines per chunk interval with no identity field, which fits neither one-hash-per-chunk nor a demonstrated per-chunk attribution. Label: unresolved.
+
+10 STATUS
+New file, untracked, uncommitted. It is owed a merge request to master.
+
+11 ISOLATION
+No port was contacted (8009 or any other), nothing was booted or started, no engine or helper was launched, nothing was built or compiled, no GPU work was run, and this file was not staged or committed. The directory a1_issuer_inline_01 under window3 was not read, listed, stat-ed or written. Directories were listed non-recursively and named; no recursive search was rooted at Strata, run or window3.

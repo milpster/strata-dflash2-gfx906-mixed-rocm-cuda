@@ -1,0 +1,129 @@
+{
+ "cpu": {
+  "hot_stage_core_threads": [],
+  "loadavg": [
+   4.32,
+   5.83,
+   5.04
+  ],
+  "stage_cores": [
+   3,
+   5,
+   7,
+   9,
+   11,
+   13,
+   15
+  ],
+  "threads_per_cpu": {
+   "0": 110,
+   "1": 95,
+   "10": 157,
+   "11": 101,
+   "12": 93,
+   "13": 58,
+   "14": 96,
+   "15": 60,
+   "2": 156,
+   "3": 93,
+   "4": 137,
+   "5": 104,
+   "6": 106,
+   "7": 59,
+   "8": 139,
+   "9": 79
+  }
+ },
+ "disk": {
+  "free_gib": 49.8,
+  "probe": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1"
+ },
+ "failures": [],
+ "gates": {
+  "evaluated": [
+   "memory",
+   "nonengine_rss",
+   "single_process",
+   "stage_cores",
+   "disk"
+  ],
+  "not_evaluated": [],
+  "waived": []
+ },
+ "iso": "2026-11-24T01:51:00",
+ "mem": {
+  "available_gib": 51.98,
+  "swap_used_gib": 6.59,
+  "total_gib": 62.2
+ },
+ "rss": {
+  "engine_gib": 0.0,
+  "nonengine_gib": 4.25,
+  "over_2_gib": [],
+  "top": [
+   {
+    "cmd": "/home/srcds/.local/share/le-hindsight/bin/python /home/srcds/.local/share/le-hindsight/bin/hindsight-api --host 127.0.0.1 --port 8888 --no-access-log",
+    "kind": "other",
+    "pid": 7822,
+    "rss_mib": 923
+   },
+   {
+    "cmd": "/home/srcds/.bun/bin/bun /home/srcds/dev/opencodev2/packages/cli/src/index.ts serve --service",
+    "kind": "other",
+    "pid": 19009,
+    "rss_mib": 560
+   },
+   {
+    "cmd": "/home/srcds/.cache/uv/archive-v0/e5h7DT9opAj_U3613Bu-A/bin/python /home/srcds/.cache/uv/archive-v0/e5h7DT9opAj_U3613Bu-A/bin/serena start-mcp-server --project-f",
+    "kind": "other",
+    "pid": 20897,
+    "rss_mib": 350
+   },
+   {
+    "cmd": "bun run --cwd /home/srcds/dev/opencodev2/packages/cli src/index.ts",
+    "kind": "other",
+    "pid": 1408646,
+    "rss_mib": 293
+   },
+   {
+    "cmd": "/usr/bin/gnome-shell --mode=user",
+    "kind": "other",
+    "pid": 8702,
+    "rss_mib": 174
+   },
+   {
+    "cmd": "grep -rl faultdiff-r1/records/cb-1 /home/srcds",
+    "kind": "other",
+    "pid": 3346556,
+    "rss_mib": 111
+   },
+   {
+    "cmd": "/usr/libexec/gnome-terminal-server",
+    "kind": "other",
+    "pid": 12865,
+    "rss_mib": 57
+   },
+   {
+    "cmd": "/opt/kdeconnect-local/libexec/kdeconnectd",
+    "kind": "other",
+    "pid": 1728581,
+    "rss_mib": 50
+   },
+   {
+    "cmd": "/usr/bin/corectrl",
+    "kind": "other",
+    "pid": 9114,
+    "rss_mib": 45
+   },
+   {
+    "cmd": "postgres: hindsight hindsight 127.0.0.1(54534) idle",
+    "kind": "other",
+    "pid": 3456212,
+    "rss_mib": 44
+   }
+  ]
+ },
+ "ts": 1795481460.8702326,
+ "verdict": "OPEN",
+ "waived": []
+}

@@ -1,0 +1,239 @@
+runner md5: 6dfccdf4a80e0d758016609f8e99004c (want 6dfccdf4a80e0d758016609f8e99004c)
+runner md5 OK
+launcher md5: 2671f06abe4f7d7dbf997f50055838d9 (want 2671f06abe4f7d7dbf997f50055838d9)
+launcher md5 OK
+box state [source /proc/meminfo]: MemAvailable 55305 MiB (54 GiB) | swap in use 2434 MiB of 98303 MiB
+box-state gate: PASS
+[01:00:06] ===== ARM lent2 (leg 1) =====
+box state [source /proc/meminfo]: MemAvailable 55305 MiB (54 GiB) | swap in use 2434 MiB of 98303 MiB
+box-state gate: PASS
+[01:00:06] --- runner prep lent2 ---
+[01:00:06] variant manifest OK: rpcw-hip/strata 643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c
+wrote /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/bootcfg/speed-lent2.json | spec: - | trace: -
+[01:00:06] plan written: /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/run/speed-lent2.env (config sha 1394aaddae48ff96fc5d17b824af2a87af07758731f08e5c98551001ef316271; engine 643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c)
+[01:00:06] --- runner prep lent2 rc=0 ---
+[01:00:06] --- runner boot lent2 ---
+[01:00:06] booting speed arm lent2 (pair-child, plan /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/run/speed-lent2.env)
+[01:01:11] healthy after ~70s
+[01:01:11] engine pid 517551
+[01:01:11] identity proof (the H1 manual checks, every boot):
+  /proc/517551/exe -> /mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/rpcw-hip/strata
+  engine sha OK (643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c...)
+  P_CONFIG sha verified against the plan
+[01:01:11] arm lent2 boot verified (identity + config sha); live on :8009
+[01:01:11] --- runner boot lent2 rc=0 ---
+[01:01:11] --- runner leg lent2 ---
+[01:01:12] firing speed arm lent2 LEG into run 20261209T010006-515960-leg1-a1 (warm + pp80k prefill, max_tokens 512)
+{"arm": "speed-lent2", "leg": "speed-lent2-pp80k-warm", "kind": "warm", "ctx": 11064, "max_tokens": 64, "ts": 1796774499.18, "walls": [26.893], "wall_s": 26.893, "content_from": "content", "prompt_bytes": 11064, "prompt_sha256": "96627a38d1bb2bedb13220beaed0873020cfd95576a335f66bac67cdd9c7f934", "requests": [{"index": 0, "wall_s": 26.893, "content_from": "content", "response_sha256": "3da8d03928745e95dd358074b191241ff9660917ed2d1a5fd7b6be0ff18939f0", "elog_start": 244234, "elog_end": 257608, "hlog_start": 10349, "hlog_end": 10349}], "sha256": "3da8d03928745e95dd358074b191241ff9660917ed2d1a5fd7b6be0ff18939f0", "elog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent2.engine.log", "elog_start": 244234, "elog_end": 257608, "hlog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent2-helper.log", "hlog_start": 10349, "hlog_end": 10349, "mem": {"engine_pid": 517551, "cached_start_mib": 12100, "cached_end_mib": 8859, "max_rss_mib": 35764, "min_avail_mib": 14911, "max_swap_used_mib": 2434, "max_vram_mib": {"card3": 16206, "card4": 347, "card2": 16285, "nvidia0": 7275}}, "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/rpcw-hip/strata", "engine_sha256": "643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c", "engine_identity_reason": null}
+LEG GATE speed-lent2/speed-lent2-pp80k-warm: requests=1 done=1 range=21188..21847 -> CLEAN
+{"arm": "speed-lent2", "leg": "speed-lent2-pp80k", "kind": "prefill", "ctx": 442851, "max_tokens": 512, "ts": 1796774679.565, "walls": [180.225], "wall_s": 180.226, "content_from": "content", "prompt_bytes": 442851, "prompt_sha256": "e0f53e971c3d10e2c9d0935736ad8157cf0cc10e759f03ff5b87062a9afdddbb", "requests": [{"index": 0, "wall_s": 180.225, "content_from": "content", "response_sha256": "3a34f9597250e14a0e3c27c85d6f823d8d63847c53fab8a596224cc70c8e203e", "elog_start": 257608, "elog_end": 296975, "hlog_start": 10349, "hlog_end": 10349}], "sha256": "3a34f9597250e14a0e3c27c85d6f823d8d63847c53fab8a596224cc70c8e203e", "elog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent2.engine.log", "elog_start": 257608, "elog_end": 296975, "hlog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent2-helper.log", "hlog_start": 10349, "hlog_end": 10349, "mem": {"engine_pid": 517551, "cached_start_mib": 8881, "cached_end_mib": 6427, "max_rss_mib": 37595, "min_avail_mib": 13225, "max_swap_used_mib": 2434, "max_vram_mib": {"card3": 16260, "card4": 347, "card2": 16339, "nvidia0": 7275}}, "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/rpcw-hip/strata", "engine_sha256": "643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c", "engine_identity_reason": null}
+LEG GATE speed-lent2/speed-lent2-pp80k: requests=1 done=1 range=21847..24507 -> CLEAN
+[01:04:39] leg rc 0 | foreign-traffic gate rc 0
+  wall_s: 180.226 | sha256: 3a34f9597250e14a | max_swap: 2434
+[01:04:39] --- runner leg lent2 rc=0 ---
+[01:04:39] --- runner stop lent2 ---
+[01:04:39] stopping speed arm lent2: TERM by /proc identity (the server FIRST)
+[01:04:40]   TERM server 516806
+[01:04:40]   TERM engine 517551
+[01:04:41] quiet after ~5s
+[01:04:41] --- runner stop lent2 rc=0 ---
+[01:04:41] --- runner verdict lent2 ---
+[01:04:41] speed arm lent2 verdict evidence:
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 21731 ms (94.7 tok/s), 35 generated in 1089 ms (32.1 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1091 ms (50.4 tok/s), 14 generated in 483 ms (29.0 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 152804 ms (524.0 tok/s), 257 generated in 7969 ms (32.3 tok/s), drafts accepted 161 of 243, 5 checkpoints helper=reqs=2733 rows=17117 bytes
+strata serve: prompt 80340 tokens = 80322 reused + 18 read in 300 ms (60.1 tok/s), 238 generated in 6949 ms (34.2 tok/s), drafts accepted 150 of 215, 5 checkpoints helper=reqs=2455 rows=15123 bytes=15
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 22148 ms (92.9 tok/s), 35 generated in 1187 ms (29.5 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1172 ms (46.9 tok/s), 14 generated in 516 ms (27.1 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 72046 tokens = 0 reused + 72046 read in 190908 ms (377.4 tok/s), 1008 generated in 37872 ms (26.6 tok/s), drafts accepted 599 of 1048, 5 checkpoints helper=reqs=11306 rows=73441 b
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 167166 ms (479.0 tok/s), 258 generated in 9391 ms (27.5 tok/s), drafts accepted 174 of 234, 5 checkpoints helper=reqs=2428 rows=16327 bytes
+strata serve: prompt 80340 tokens = 80061 reused + 279 read in 7985 ms (34.9 tok/s), 162 generated in 5586 ms (29.0 tok/s), drafts accepted 106 of 154, 5 checkpoints helper=reqs=1559 rows=9911 bytes=1
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 25020 ms (82.2 tok/s), 35 generated in 1242 ms (28.2 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1195 ms (46.0 tok/s), 14 generated in 519 ms (27.0 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 23999 ms (85.7 tok/s), 35 generated in 1228 ms (28.5 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1173 ms (46.9 tok/s), 14 generated in 526 ms (26.6 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 23124 ms (89.0 tok/s), 35 generated in 1197 ms (29.2 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1199 ms (45.9 tok/s), 14 generated in 527 ms (26.6 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 161368 ms (496.2 tok/s), 257 generated in 8713 ms (29.5 tok/s), drafts accepted 161 of 243, 5 checkpoints helper=reqs=2733 rows=17117 bytes
+strata serve: prompt 80340 tokens = 80322 reused + 18 read in 314 ms (57.2 tok/s), 238 generated in 7655 ms (31.1 tok/s), drafts accepted 150 of 215, 5 checkpoints helper=reqs=2455 rows=15123 bytes=15
+[01:04:41] --- runner verdict lent2 rc=0 ---
+[01:04:41] ===== ARM lent2 OK (leg 1) =====
+[01:04:41] mem: min_avail 13225 MiB | max_swap 2434 MiB (recorded, no verdict) | record bench/fault-va/out/speed-window-20261208/records/20261209T010006-515960-leg1-a1/speed-lent2-speed-lent2-pp80k.json
+[01:04:41] swap: start 2434 end 2430 delta -4 MiB | pswpin d11 pswpout d0 (recorded, no threshold)
+[01:04:41] ===== ARM lent1 (leg 2) =====
+box state [source /proc/meminfo]: MemAvailable 55438 MiB (54 GiB) | swap in use 2430 MiB of 98303 MiB
+box-state gate: PASS
+[01:04:41] --- runner prep lent1 ---
+[01:04:41] variant manifest OK: k1/strata 76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba
+wrote /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/bootcfg/speed-lent1.json | spec: - | trace: -
+[01:04:41] plan written: /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/run/speed-lent1.env (config sha 2cf65f3bd83575463c8e2417d42f79e315b98af87e57ed90fec345e18e83160c; engine 76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba)
+[01:04:41] --- runner prep lent1 rc=0 ---
+[01:04:41] --- runner boot lent1 ---
+[01:04:41] booting speed arm lent1 (pair-child, plan /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/run/speed-lent1.env)
+[01:05:52] healthy after ~75s
+[01:05:52] engine pid 724266
+[01:05:52] identity proof (the H1 manual checks, every boot):
+  /proc/724266/exe -> /mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/k1/strata
+  engine sha OK (76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba...)
+  P_CONFIG sha verified against the plan
+[01:05:52] arm lent1 boot verified (identity + config sha); live on :8009
+[01:05:52] --- runner boot lent1 rc=0 ---
+[01:05:52] --- runner leg lent1 ---
+[01:05:52] firing speed arm lent1 LEG into run 20261209T010441-515960-leg2-a1 (warm + pp80k prefill, max_tokens 512)
+{"arm": "speed-lent1", "leg": "speed-lent1-pp80k-warm", "kind": "warm", "ctx": 11064, "max_tokens": 64, "ts": 1796774777.742, "walls": [24.994], "wall_s": 24.995, "content_from": "content", "prompt_bytes": 11064, "prompt_sha256": "96627a38d1bb2bedb13220beaed0873020cfd95576a335f66bac67cdd9c7f934", "requests": [{"index": 0, "wall_s": 24.994, "content_from": "content", "response_sha256": "3da8d03928745e95dd358074b191241ff9660917ed2d1a5fd7b6be0ff18939f0", "elog_start": 192017, "elog_end": 205400, "hlog_start": 6145, "hlog_end": 6145}], "sha256": "3da8d03928745e95dd358074b191241ff9660917ed2d1a5fd7b6be0ff18939f0", "elog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent1.engine.log", "elog_start": 192017, "elog_end": 205400, "hlog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent1-helper.log", "hlog_start": 6145, "hlog_end": 6145, "mem": {"engine_pid": 724266, "cached_start_mib": 12943, "cached_end_mib": 1611, "max_rss_mib": 35772, "min_avail_mib": 15324, "max_swap_used_mib": 2428, "max_vram_mib": {"card3": 16206, "card4": 348, "card2": 16286, "nvidia0": 7275}}, "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/k1/strata", "engine_sha256": "76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba", "engine_identity_reason": null}
+LEG GATE speed-lent1/speed-lent1-pp80k-warm: requests=1 done=1 range=17584..18252 -> CLEAN
+{"arm": "speed-lent1", "leg": "speed-lent1-pp80k", "kind": "prefill", "ctx": 442851, "max_tokens": 512, "ts": 1796774944.62, "walls": [166.73], "wall_s": 166.731, "content_from": "content", "prompt_bytes": 442851, "prompt_sha256": "e0f53e971c3d10e2c9d0935736ad8157cf0cc10e759f03ff5b87062a9afdddbb", "requests": [{"index": 0, "wall_s": 166.73, "content_from": "content", "response_sha256": "54aa514ecab1aea8232f033021f4fdfd32d5ececdf50ed569e6c3ec110614036", "elog_start": 205400, "elog_end": 244811, "hlog_start": 6145, "hlog_end": 6145}], "sha256": "54aa514ecab1aea8232f033021f4fdfd32d5ececdf50ed569e6c3ec110614036", "elog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent1.engine.log", "elog_start": 205400, "elog_end": 244811, "hlog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent1-helper.log", "hlog_start": 6145, "hlog_end": 6145, "mem": {"engine_pid": 724266, "cached_start_mib": 1632, "cached_end_mib": 1687, "max_rss_mib": 37052, "min_avail_mib": 13717, "max_swap_used_mib": 2428, "max_vram_mib": {"card3": 16261, "card4": 348, "card2": 16340, "nvidia0": 7275}}, "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/k1/strata", "engine_sha256": "76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba", "engine_identity_reason": null}
+LEG GATE speed-lent1/speed-lent1-pp80k: requests=1 done=1 range=18252..20631 -> CLEAN
+[01:09:04] leg rc 0 | foreign-traffic gate rc 0
+  wall_s: 166.731 | sha256: 54aa514ecab1aea8 | max_swap: 2428
+[01:09:04] --- runner leg lent1 rc=0 ---
+[01:09:04] --- runner stop lent1 ---
+[01:09:04] stopping speed arm lent1: TERM by /proc identity (the server FIRST)
+[01:09:05]   TERM server 722796
+[01:09:05]   TERM engine 724266
+[01:09:06]   TERM helper 722052
+[01:09:06] quiet after ~5s
+[01:09:06] --- runner stop lent1 rc=0 ---
+[01:09:06] --- runner verdict lent1 ---
+[01:09:06] speed arm lent1 verdict evidence:
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 19214 ms (107.1 tok/s), 35 generated in 1026 ms (34.1 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=1966080
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1033 ms (53.2 tok/s), 14 generated in 457 ms (30.7 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 149056 ms (537.2 tok/s), 257 generated in 7296 ms (35.2 tok/s), drafts accepted 161 of 243, 5 checkpoints helper=reqs=2733 rows=17117 bytes
+strata serve: prompt 80340 tokens = 80322 reused + 18 read in 257 ms (70.2 tok/s), 238 generated in 6240 ms (38.1 tok/s), drafts accepted 150 of 215, 5 checkpoints helper=reqs=2455 rows=15123 bytes=15
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 19999 ms (102.9 tok/s), 35 generated in 1119 ms (31.3 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=1966080
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1251 ms (44.0 tok/s), 14 generated in 497 ms (28.2 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 73208 tokens = 0 reused + 73208 read in 184581 ms (396.6 tok/s), 1653 generated in 54694 ms (30.2 tok/s), drafts accepted 963 of 1706, 5 checkpoints helper=reqs=18901 rows=127662 
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 149650 ms (535.0 tok/s), 259 generated in 8903 ms (29.1 tok/s), drafts accepted 177 of 227, 5 checkpoints helper=reqs=2355 rows=15534 bytes
+strata serve: prompt 80340 tokens = 80061 reused + 279 read in 8201 ms (34.0 tok/s), 171 generated in 5681 ms (30.1 tok/s), drafts accepted 108 of 173, 5 checkpoints helper=reqs=1786 rows=11026 bytes=
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 20328 ms (101.2 tok/s), 35 generated in 2189 ms (16.0 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=1966080
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1101 ms (50.0 tok/s), 14 generated in 500 ms (28.0 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 150599 ms (531.6 tok/s), 256 generated in 7163 ms (35.7 tok/s), drafts accepted 172 of 230, 5 checkpoints helper=reqs=2399 rows=15885 bytes
+strata serve: prompt 80340 tokens = 80321 reused + 19 read in 289 ms (65.6 tok/s), 216 generated in 6514 ms (33.2 tok/s), drafts accepted 127 of 199, 5 checkpoints helper=reqs=2480 rows=13417 bytes=13
+[01:09:06] --- runner verdict lent1 rc=0 ---
+[01:09:06] ===== ARM lent1 OK (leg 2) =====
+[01:09:06] mem: min_avail 13717 MiB | max_swap 2428 MiB (recorded, no verdict) | record bench/fault-va/out/speed-window-20261208/records/20261209T010441-515960-leg2-a1/speed-lent1-speed-lent1-pp80k.json
+[01:09:06] swap: start 2430 end 2428 delta -2 MiB | pswpin d9 pswpout d0 (recorded, no threshold)
+[01:09:06] ===== ARM lent2 (leg 3) =====
+box state [source /proc/meminfo]: MemAvailable 55773 MiB (54 GiB) | swap in use 2428 MiB of 98303 MiB
+box-state gate: PASS
+[01:09:06] --- runner prep lent2 ---
+[01:09:06] variant manifest OK: rpcw-hip/strata 643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c
+wrote /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/bootcfg/speed-lent2.json | spec: - | trace: -
+[01:09:07] plan written: /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/run/speed-lent2.env (config sha 1394aaddae48ff96fc5d17b824af2a87af07758731f08e5c98551001ef316271; engine 643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c)
+[01:09:07] --- runner prep lent2 rc=0 ---
+[01:09:07] --- runner boot lent2 ---
+[01:09:07] booting speed arm lent2 (pair-child, plan /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/run/speed-lent2.env)
+[01:10:42] healthy after ~100s
+[01:10:42] engine pid 922209
+[01:10:42] identity proof (the H1 manual checks, every boot):
+  /proc/922209/exe -> /mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/rpcw-hip/strata
+  engine sha OK (643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c...)
+  P_CONFIG sha verified against the plan
+[01:10:42] arm lent2 boot verified (identity + config sha); live on :8009
+[01:10:42] --- runner boot lent2 rc=0 ---
+[01:10:42] --- runner leg lent2 ---
+[01:10:43] firing speed arm lent2 LEG into run 20261209T010906-515960-leg3-a1 (warm + pp80k prefill, max_tokens 512)
+{"arm": "speed-lent2", "leg": "speed-lent2-pp80k-warm", "kind": "warm", "ctx": 11064, "max_tokens": 64, "ts": 1796775068.833, "walls": [25.681], "wall_s": 25.681, "content_from": "content", "prompt_bytes": 11064, "prompt_sha256": "96627a38d1bb2bedb13220beaed0873020cfd95576a335f66bac67cdd9c7f934", "requests": [{"index": 0, "wall_s": 25.681, "content_from": "content", "response_sha256": "3da8d03928745e95dd358074b191241ff9660917ed2d1a5fd7b6be0ff18939f0", "elog_start": 309799, "elog_end": 323169, "hlog_start": 12453, "hlog_end": 12453}], "sha256": "3da8d03928745e95dd358074b191241ff9660917ed2d1a5fd7b6be0ff18939f0", "elog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent2.engine.log", "elog_start": 309799, "elog_end": 323169, "hlog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent2-helper.log", "hlog_start": 12453, "hlog_end": 12453, "mem": {"engine_pid": 922209, "cached_start_mib": 14524, "cached_end_mib": 14674, "max_rss_mib": 35770, "min_avail_mib": 14566, "max_swap_used_mib": 2428, "max_vram_mib": {"card3": 16205, "card4": 347, "card2": 16284, "nvidia0": 7275}}, "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/rpcw-hip/strata", "engine_sha256": "643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c", "engine_identity_reason": null}
+LEG GATE speed-lent2/speed-lent2-pp80k-warm: requests=1 done=1 range=26279..26947 -> CLEAN
+{"arm": "speed-lent2", "leg": "speed-lent2-pp80k", "kind": "prefill", "ctx": 442851, "max_tokens": 512, "ts": 1796775247.614, "walls": [178.664], "wall_s": 178.666, "content_from": "content", "prompt_bytes": 442851, "prompt_sha256": "e0f53e971c3d10e2c9d0935736ad8157cf0cc10e759f03ff5b87062a9afdddbb", "requests": [{"index": 0, "wall_s": 178.664, "content_from": "content", "response_sha256": "3a34f9597250e14a0e3c27c85d6f823d8d63847c53fab8a596224cc70c8e203e", "elog_start": 323169, "elog_end": 362522, "hlog_start": 12453, "hlog_end": 12453}], "sha256": "3a34f9597250e14a0e3c27c85d6f823d8d63847c53fab8a596224cc70c8e203e", "elog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent2.engine.log", "elog_start": 323169, "elog_end": 362522, "hlog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent2-helper.log", "hlog_start": 12453, "hlog_end": 12453, "mem": {"engine_pid": 922209, "cached_start_mib": 14674, "cached_end_mib": 8513, "max_rss_mib": 37596, "min_avail_mib": 13261, "max_swap_used_mib": 2428, "max_vram_mib": {"card3": 16260, "card4": 347, "card2": 16339, "nvidia0": 7275}}, "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/rpcw-hip/strata", "engine_sha256": "643e8ef16f6769390d003e762d12fd2ea034422141a714091711f4d03729b36c", "engine_identity_reason": null}
+LEG GATE speed-lent2/speed-lent2-pp80k: requests=1 done=1 range=26947..29607 -> CLEAN
+[01:14:07] leg rc 0 | foreign-traffic gate rc 0
+  wall_s: 178.666 | sha256: 3a34f9597250e14a | max_swap: 2428
+[01:14:07] --- runner leg lent2 rc=0 ---
+[01:14:07] --- runner stop lent2 ---
+[01:14:07] stopping speed arm lent2: TERM by /proc identity (the server FIRST)
+[01:14:08]   TERM server 920739
+[01:14:09]   TERM engine 922209
+[01:14:09] quiet after ~5s
+[01:14:09] --- runner stop lent2 rc=0 ---
+[01:14:09] --- runner verdict lent2 ---
+[01:14:09] speed arm lent2 verdict evidence:
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 21731 ms (94.7 tok/s), 35 generated in 1089 ms (32.1 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1091 ms (50.4 tok/s), 14 generated in 483 ms (29.0 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 152804 ms (524.0 tok/s), 257 generated in 7969 ms (32.3 tok/s), drafts accepted 161 of 243, 5 checkpoints helper=reqs=2733 rows=17117 bytes
+strata serve: prompt 80340 tokens = 80322 reused + 18 read in 300 ms (60.1 tok/s), 238 generated in 6949 ms (34.2 tok/s), drafts accepted 150 of 215, 5 checkpoints helper=reqs=2455 rows=15123 bytes=15
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 22148 ms (92.9 tok/s), 35 generated in 1187 ms (29.5 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1172 ms (46.9 tok/s), 14 generated in 516 ms (27.1 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 72046 tokens = 0 reused + 72046 read in 190908 ms (377.4 tok/s), 1008 generated in 37872 ms (26.6 tok/s), drafts accepted 599 of 1048, 5 checkpoints helper=reqs=11306 rows=73441 b
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 167166 ms (479.0 tok/s), 258 generated in 9391 ms (27.5 tok/s), drafts accepted 174 of 234, 5 checkpoints helper=reqs=2428 rows=16327 bytes
+strata serve: prompt 80340 tokens = 80061 reused + 279 read in 7985 ms (34.9 tok/s), 162 generated in 5586 ms (29.0 tok/s), drafts accepted 106 of 154, 5 checkpoints helper=reqs=1559 rows=9911 bytes=1
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 25020 ms (82.2 tok/s), 35 generated in 1242 ms (28.2 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1195 ms (46.0 tok/s), 14 generated in 519 ms (27.0 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 23999 ms (85.7 tok/s), 35 generated in 1228 ms (28.5 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1173 ms (46.9 tok/s), 14 generated in 526 ms (26.6 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 23124 ms (89.0 tok/s), 35 generated in 1197 ms (29.2 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1199 ms (45.9 tok/s), 14 generated in 527 ms (26.6 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 161368 ms (496.2 tok/s), 257 generated in 8713 ms (29.5 tok/s), drafts accepted 161 of 243, 5 checkpoints helper=reqs=2733 rows=17117 bytes
+strata serve: prompt 80340 tokens = 80322 reused + 18 read in 314 ms (57.2 tok/s), 238 generated in 7655 ms (31.1 tok/s), drafts accepted 150 of 215, 5 checkpoints helper=reqs=2455 rows=15123 bytes=15
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 21966 ms (93.6 tok/s), 35 generated in 1185 ms (29.5 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1148 ms (47.9 tok/s), 14 generated in 525 ms (26.7 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 159927 ms (500.6 tok/s), 257 generated in 8646 ms (29.7 tok/s), drafts accepted 161 of 243, 5 checkpoints helper=reqs=2733 rows=17117 bytes
+strata serve: prompt 80340 tokens = 80322 reused + 18 read in 316 ms (56.9 tok/s), 238 generated in 7632 ms (31.2 tok/s), drafts accepted 150 of 215, 5 checkpoints helper=reqs=2455 rows=15123 bytes=15
+[01:14:09] --- runner verdict lent2 rc=0 ---
+[01:14:09] ===== ARM lent2 OK (leg 3) =====
+[01:14:09] mem: min_avail 13261 MiB | max_swap 2428 MiB (recorded, no verdict) | record bench/fault-va/out/speed-window-20261208/records/20261209T010906-515960-leg3-a1/speed-lent2-speed-lent2-pp80k.json
+[01:14:09] swap: start 2428 end 2428 delta 0 MiB | pswpin d116 pswpout d0 (recorded, no threshold)
+[01:14:09] ===== ARM lent1 (leg 4) =====
+box state [source /proc/meminfo]: MemAvailable 55434 MiB (54 GiB) | swap in use 2428 MiB of 98303 MiB
+box-state gate: PASS
+[01:14:10] --- runner prep lent1 ---
+[01:14:10] variant manifest OK: k1/strata 76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba
+wrote /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/bootcfg/speed-lent1.json | spec: - | trace: -
+[01:14:10] plan written: /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/run/speed-lent1.env (config sha 2cf65f3bd83575463c8e2417d42f79e315b98af87e57ed90fec345e18e83160c; engine 76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba)
+[01:14:10] --- runner prep lent1 rc=0 ---
+[01:14:10] --- runner boot lent1 ---
+[01:14:10] booting speed arm lent1 (pair-child, plan /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/run/speed-lent1.env)
+[01:15:15] healthy after ~70s
+[01:15:15] engine pid 1148598
+[01:15:15] identity proof (the H1 manual checks, every boot):
+  /proc/1148598/exe -> /mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/k1/strata
+  engine sha OK (76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba...)
+  P_CONFIG sha verified against the plan
+[01:15:15] arm lent1 boot verified (identity + config sha); live on :8009
+[01:15:15] --- runner boot lent1 rc=0 ---
+[01:15:15] --- runner leg lent1 ---
+[01:15:15] firing speed arm lent1 LEG into run 20261209T011410-515960-leg4-a1 (warm + pp80k prefill, max_tokens 512)
+{"arm": "speed-lent1", "leg": "speed-lent1-pp80k-warm", "kind": "warm", "ctx": 11064, "max_tokens": 64, "ts": 1796775338.537, "walls": [22.8], "wall_s": 22.8, "content_from": "content", "prompt_bytes": 11064, "prompt_sha256": "96627a38d1bb2bedb13220beaed0873020cfd95576a335f66bac67cdd9c7f934", "requests": [{"index": 0, "wall_s": 22.8, "content_from": "content", "response_sha256": "3da8d03928745e95dd358074b191241ff9660917ed2d1a5fd7b6be0ff18939f0", "elog_start": 257324, "elog_end": 270695, "hlog_start": 8274, "hlog_end": 8274}], "sha256": "3da8d03928745e95dd358074b191241ff9660917ed2d1a5fd7b6be0ff18939f0", "elog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent1.engine.log", "elog_start": 257324, "elog_end": 270695, "hlog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent1-helper.log", "hlog_start": 8274, "hlog_end": 8274, "mem": {"engine_pid": 1148598, "cached_start_mib": 14392, "cached_end_mib": 14449, "max_rss_mib": 35768, "min_avail_mib": 14662, "max_swap_used_mib": 2428, "max_vram_mib": {"card3": 16205, "card4": 347, "card2": 16284, "nvidia0": 7275}}, "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/k1/strata", "engine_sha256": "76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba", "engine_identity_reason": null}
+LEG GATE speed-lent1/speed-lent1-pp80k-warm: requests=1 done=1 range=22256..22924 -> CLEAN
+{"arm": "speed-lent1", "leg": "speed-lent1-pp80k", "kind": "prefill", "ctx": 442851, "max_tokens": 512, "ts": 1796775507.074, "walls": [168.414], "wall_s": 168.415, "content_from": "content", "prompt_bytes": 442851, "prompt_sha256": "e0f53e971c3d10e2c9d0935736ad8157cf0cc10e759f03ff5b87062a9afdddbb", "requests": [{"index": 0, "wall_s": 168.414, "content_from": "content", "response_sha256": "07e769b2c83d2db1e18abff4f817b5468cbeefe137d38df0522acff1643efc2e", "elog_start": 270695, "elog_end": 310102, "hlog_start": 8274, "hlog_end": 8274}], "sha256": "07e769b2c83d2db1e18abff4f817b5468cbeefe137d38df0522acff1643efc2e", "elog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent1.engine.log", "elog_start": 270695, "elog_end": 310102, "hlog": "/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/logs/speed-lent1-helper.log", "hlog_start": 8274, "hlog_end": 8274, "mem": {"engine_pid": 1148598, "cached_start_mib": 14449, "cached_end_mib": 8377, "max_rss_mib": 37078, "min_avail_mib": 13627, "max_swap_used_mib": 2428, "max_vram_mib": {"card3": 16260, "card4": 347, "card2": 16339, "nvidia0": 7275}}, "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261208-speedvariants/k1/strata", "engine_sha256": "76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba", "engine_identity_reason": null}
+LEG GATE speed-lent1/speed-lent1-pp80k: requests=1 done=1 range=22924..25456 -> CLEAN
+[01:18:27] leg rc 0 | foreign-traffic gate rc 0
+  wall_s: 168.415 | sha256: 07e769b2c83d2db1 | max_swap: 2428
+[01:18:27] --- runner leg lent1 rc=0 ---
+[01:18:27] --- runner stop lent1 ---
+[01:18:27] stopping speed arm lent1: TERM by /proc identity (the server FIRST)
+[01:18:27]   TERM server 1147477
+[01:18:28] engine not running (already down)
+[01:18:31] --- runner stop lent1 rc=0 ---
+[01:18:31] --- runner verdict lent1 ---
+[01:18:31] speed arm lent1 verdict evidence:
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 19214 ms (107.1 tok/s), 35 generated in 1026 ms (34.1 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=1966080
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1033 ms (53.2 tok/s), 14 generated in 457 ms (30.7 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 149056 ms (537.2 tok/s), 257 generated in 7296 ms (35.2 tok/s), drafts accepted 161 of 243, 5 checkpoints helper=reqs=2733 rows=17117 bytes
+strata serve: prompt 80340 tokens = 80322 reused + 18 read in 257 ms (70.2 tok/s), 238 generated in 6240 ms (38.1 tok/s), drafts accepted 150 of 215, 5 checkpoints helper=reqs=2455 rows=15123 bytes=15
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 19999 ms (102.9 tok/s), 35 generated in 1119 ms (31.3 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=1966080
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1251 ms (44.0 tok/s), 14 generated in 497 ms (28.2 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 73208 tokens = 0 reused + 73208 read in 184581 ms (396.6 tok/s), 1653 generated in 54694 ms (30.2 tok/s), drafts accepted 963 of 1706, 5 checkpoints helper=reqs=18901 rows=127662 
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 149650 ms (535.0 tok/s), 259 generated in 8903 ms (29.1 tok/s), drafts accepted 177 of 227, 5 checkpoints helper=reqs=2355 rows=15534 bytes
+strata serve: prompt 80340 tokens = 80061 reused + 279 read in 8201 ms (34.0 tok/s), 171 generated in 5681 ms (30.1 tok/s), drafts accepted 108 of 173, 5 checkpoints helper=reqs=1786 rows=11026 bytes=
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 20328 ms (101.2 tok/s), 35 generated in 2189 ms (16.0 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=1966080
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1101 ms (50.0 tok/s), 14 generated in 500 ms (28.0 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 150599 ms (531.6 tok/s), 256 generated in 7163 ms (35.7 tok/s), drafts accepted 172 of 230, 5 checkpoints helper=reqs=2399 rows=15885 bytes
+strata serve: prompt 80340 tokens = 80321 reused + 19 read in 289 ms (65.6 tok/s), 216 generated in 6514 ms (33.2 tok/s), drafts accepted 127 of 199, 5 checkpoints helper=reqs=2480 rows=13417 bytes=13
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 19208 ms (107.1 tok/s), 35 generated in 1128 ms (31.0 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=1966080
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1100 ms (50.0 tok/s), 14 generated in 498 ms (28.1 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 tim
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 151433 ms (528.7 tok/s), 256 generated in 8319 ms (30.8 tok/s), drafts accepted 155 of 245, 5 checkpoints helper=reqs=2854 rows=17556 bytes
+strata serve: prompt 80340 tokens = 80321 reused + 19 read in 289 ms (65.8 tok/s), 238 generated in 6219 ms (38.3 tok/s), drafts accepted 161 of 223, 5 checkpoints helper=reqs=2215 rows=14893 bytes=15
+[01:18:31] --- runner verdict lent1 rc=0 ---
+[01:18:31] ===== ARM lent1 OK (leg 4) =====
+[01:18:31] mem: min_avail 13627 MiB | max_swap 2428 MiB (recorded, no verdict) | record bench/fault-va/out/speed-window-20261208/records/20261209T011410-515960-leg4-a1/speed-lent1-speed-lent1-pp80k.json
+[01:18:31] swap: start 2428 end 2428 delta 0 MiB | pswpin d9 pswpout d0 (recorded, no threshold)
+[01:18:31] ===== ROUND VERDICT (k2,k1,k2,k1; pairs split) =====
+  leg1 speed-lent2 wall_s=180.226  mem: min_avail 13225 MiB | max_swap 2434 MiB | swap_delta -4 MiB (recorded, no verdict) | record bench/fault-va/out/speed-window-20261208/records/20261209T010006-515960-leg1-a1/speed-lent2-speed-lent2-pp80k.json
+  leg2 speed-lent1 wall_s=166.731  mem: min_avail 13717 MiB | max_swap 2428 MiB | swap_delta -2 MiB (recorded, no verdict) | record bench/fault-va/out/speed-window-20261208/records/20261209T010441-515960-leg2-a1/speed-lent1-speed-lent1-pp80k.json
+  leg3 speed-lent2 wall_s=178.666  mem: min_avail 13261 MiB | max_swap 2428 MiB | swap_delta 0 MiB (recorded, no verdict) | record bench/fault-va/out/speed-window-20261208/records/20261209T010906-515960-leg3-a1/speed-lent2-speed-lent2-pp80k.json
+  leg4 speed-lent1 wall_s=168.415  mem: min_avail 13627 MiB | max_swap 2428 MiB | swap_delta 0 MiB (recorded, no verdict) | record bench/fault-va/out/speed-window-20261208/records/20261209T011410-515960-leg4-a1/speed-lent1-speed-lent1-pp80k.json
+  pair A (leg1 k2 vs leg2 k1): k1-leg(b) - k2-leg(a) = -13.495 s
+  pair B (leg3 k2 vs leg4 k1): k1-leg(b) - k2-leg(a) = -10.251 s
+  pair agreement: AGREE (sign A=- B=-)
+[01:18:31] ===== WINDOW DONE: all legs completed (k2,k1,k2,k1) =====

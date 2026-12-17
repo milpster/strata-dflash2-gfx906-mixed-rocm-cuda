@@ -1,0 +1,62 @@
+{
+ "arm": "CHAMP-A",
+ "leg": "tg120k",
+ "kind": "tg",
+ "ctx": 663838,
+ "max_tokens": 1024,
+ "ts": 1796458833.491,
+ "walls": [
+  147.856,
+  31.962
+ ],
+ "wall_s": 179.822,
+ "content_from": "content",
+ "prompt_bytes": 663838,
+ "prompt_sha256": "c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 147.856,
+   "content_from": "content",
+   "response_sha256": "f3b2b688bc8429d0288aa08796f4cae3b5ae38a6b6e381990fde33df453e2c6e",
+   "elog_start": 202057,
+   "elog_end": 232520,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  },
+  {
+   "index": 1,
+   "wall_s": 31.962,
+   "content_from": "content",
+   "response_sha256": "d696aac5aaa7693d05b9ad37ec667e13b3a46aaf513a443ddb753f03090f004d",
+   "elog_start": 232520,
+   "elog_end": 243913,
+   "hlog_start": 1784,
+   "hlog_end": 1784
+  }
+ ],
+ "sha256": "d696aac5aaa7693d05b9ad37ec667e13b3a46aaf513a443ddb753f03090f004d",
+ "elog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/ws0-baseline-20261205/logs/CHAMP-A-engine.log",
+ "elog_start": 202057,
+ "elog_end": 243913,
+ "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261205-091231-3323357-helper.log",
+ "hlog_start": 1784,
+ "hlog_end": 1784,
+ "mem": {
+  "engine_pid": 3324314,
+  "cached_start_mib": 8835,
+  "cached_end_mib": 8275,
+  "max_rss_mib": 37527,
+  "min_avail_mib": 9588,
+  "max_swap_used_mib": 1229,
+  "max_vram_mib": {
+   "card3": 16260,
+   "card4": 403,
+   "card2": 16339,
+   "nvidia0": 7775
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata",
+ "engine_sha256": "6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c",
+ "engine_identity_reason": null
+}

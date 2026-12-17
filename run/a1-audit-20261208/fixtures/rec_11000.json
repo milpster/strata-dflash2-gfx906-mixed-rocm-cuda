@@ -1,0 +1,22 @@
+{
+ "arm": "speed-lent2",
+ "leg": "speed-lent2-pp80k",
+ "kind": "prefill",
+ "requests": [
+  {
+   "index": 0
+  }
+ ],
+ "wall_s": 170.0,
+ "mem": {
+  "min_avail_mib": 11000,
+  "max_swap_used_mib": 2012
+ },
+ "leg_swap": {
+  "at_start_mib": 0,
+  "at_end_mib": 0,
+  "delta_mib": 0,
+  "pswpin_delta": 1341337,
+  "pswpout_delta": 3529143
+ }
+}

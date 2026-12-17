@@ -1,0 +1,4 @@
+lowercase .invalid: gate_rc=0 select_valid=rec.json resolver_rc=0 resolver_out=/mnt/srcds/Strata/run/a1-audit-20261208/adv-20261208/lower2/records/rec.json
+VERDICT PASS (exact .INVALID only; gate+readers agree)
+symlink record: rc=3 link.INVALID=True target.INVALID=False select_valid=None resolver_rc=1
+VERDICT PASS (marker beside the path consumers glob; both readers refuse)

@@ -1,0 +1,220 @@
+per_layer_state_hash_comparability_rules.txt
+Per-layer GDN state hash: what it measures, and when two readings may be compared
+
+Written 2026-12-16 by the Fixer lane, from engine source only. Every claim carries a file and a line.
+Trees read: main /mnt/srcds/Strata at HEAD 463cfc76 (2026-12-16T10:54) and worktree
+/mnt/srcds/Strata-wt-warm-repeat-determinism at HEAD 0e8782e2 (2026-12-14T18:59).
+Nothing here was measured on hardware in this session; the only runtime facts are the on-disk logs and
+result files named at the point they are used.
+
+ONE. WHAT THE QUANTITY IS
+
+One line carries one four-digit value per GDN layer, in ascending per-layer order. Each value is an
+FNV-1a 64 hash, restarted at the standard offset basis for every row, over the raw host-endian bytes of
+one layer's entire recurrent matrix plus its whole convolution history, then folded to the low sixteen
+bits and printed as exactly four lowercase hex digits.
+
+Prompt-path emitter, /mnt/srcds/Strata/src/prefill/prefill.cpp:7201-7211 (byte-identical to the worktree
+copy at /mnt/srcds/Strata-wt-warm-repeat-determinism/src/prefill/prefill.cpp:8245-8255; the two ranges
+were compared and are identical):
+  7201  gate: std::getenv("STRATA_STATE_HASH_GDN") != nullptr
+  7202  cudaStreamSynchronize(m.cs) before any copy
+  7203  std::vector<uint8_t> b((size_t) gdn_floats * 4)
+  7206  for (int64_t i = 0; i < ss.gdn_alloc; ++i)
+  7207  cudaMemcpy(b.data(), ss.gdn_state + (size_t) i * gdn_floats, b.size(), cudaMemcpyDeviceToHost)
+  7208  uint64_t x = 1469598103934665603ull
+  7209  for (uint8_t c : b) x = (x ^ c) * 1099511628211ull;
+  7210  std::snprintf(h, sizeof(h), "%04llx ", (unsigned long long) (x & 0xffff));
+  7211  std::fprintf(stderr, "strata prefill: GDN_HASH %s\n", line.c_str())
+
+Span of one row, in floats, /mnt/srcds/Strata/src/core/session.cpp:38-41:
+  gdn_state_floats(g) = ssm_state_size * ssm_v_heads * ssm_state_size
+                      + ssm_conv_channels * (ssm_d_conv - 1)
+The same expression is used to locate the row, so the hashed span is exactly the row: the whole recurrent
+matrix, then the whole convolution history, in memory order, byte by byte, with nothing skipped and
+nothing accumulated across rows.
+
+Serve-path emitter, same quantity, /mnt/srcds/Strata/src/program/generate.cpp:
+  23226  static const bool state_hash = std::getenv("STRATA_STATE_HASH") != nullptr
+  23227  gate also needs a finished request and o.prompt_cache > 0
+  23262  const ConvStateSizes z = conv_state_sizes(g, ss)
+  23264  inner gate: std::getenv("STRATA_STATE_HASH_GDN") != nullptr && ss.gdn_alloc > 0
+  23265  const size_t per = z.gdn / (size_t) ss.gdn_alloc
+  23266-23270  per-row hash_dev from 1469598103934665603ull, folded & 0xffff, printed %04llx
+  23272  "strata serve: STATE_HASH_GDN %s"
+Row bytes come from /mnt/srcds/Strata/src/core/conversation_state.cpp:128-132 (recurrence plus convolution)
+and :151-154 (z.gdn scaled to ss.gdn_alloc whole rows), so the serve-side row is the same span as the
+prompt-side row. Worktree equivalents: generate.cpp:20411 (lambda), 20446 (h_gdn), 20447 and 20451-20452
+(per-row), 20455 (line), 20510 (aggregate line with the at= field).
+
+TWO. WHAT THE FOLD IMPLIES, AS A RULE
+
+Rule: unequal readings are conclusive; an equal reading is weak, and only unequal readings may be used to
+condemn.
+
+The fold keeps the low sixteen bits only (prefill.cpp:7210, generate.cpp:23266-23270). Two byte strings
+that differ still print the same four digits whenever the low sixteen bits of their hashes agree, which
+happens for about one row in sixty-five thousand five hundred thirty-six (65536). Consequences, all of
+them mechanical:
+  A value that differs is proof that the hashed bytes differ. No fold artifact can invent a difference.
+  A value that matches is not proof that the bytes are identical. It is absence of evidence against.
+  Therefore a verdict of all rows differing cannot be produced by the fold. Every row that differs is a
+  real byte difference in that layer.
+  And a verdict of all rows matching is evidence, not proof, and is weaker than it looks: each row is a
+  sixteen-bit comparison, so a list of matching rows bounds the chance of a masked real difference near
+  one in 65536 per row rather than excluding it.
+
+THREE. THE INDEX IS NOT A LAYER NUMBER
+
+This is the rule most likely to be broken by a reader, because the printed list looks like a layer list.
+
+The index is the ordinal among non-attention layers inside that session's own carve. Two expressions
+establish it:
+  /mnt/srcds/Strata/include/strata/core/geometry.hpp:65-66 and 75-76: a layer is full attention when
+  layer % qsa_interval == qsa_interval - 1; n_qsa_layers() = n_layers / qsa_interval and
+  n_gdn_layers() = n_layers - n_qsa_layers(). qsa_interval defaults to 4 (geometry.hpp:26).
+  /mnt/srcds/Strata/src/core/session.cpp:88-93: with I = qsa_interval, gdn_ord0 = layer_lo - layer_lo / I
+  and gdn_alloc = (layer_hi - layer_lo) - (layer_hi / I - layer_lo / I). A per-layer pointer subtracts that
+  origin: (gdn_index - s.gdn_ord0) at session.cpp:185.
+
+So with an attention interval of four, every layer whose number is congruent to three modulo four is
+skipped, and in a split session the whole list shifts by the stage offset gdn_ord0.
+
+Concrete mapping for a whole forty-eight-layer model, index to layer:
+  0 to 0, 1 to 1, 2 to 2, 3 to 4, 4 to 5, 5 to 6, 6 to 8, 7 to 9, 8 to 10, 9 to 12, and so on,
+  skipping 3, 7, 11, ... 47. A whole model therefore has 36 rows, not 48 (geometry.hpp:66-67).
+
+State plainly: a reading that treats the index as a layer number is correct only for the first three rows,
+and is wrong from index three onward, and wrong by the whole stage offset in any split session.
+
+INFERENCE, FLAGGED AS UNCONFIRMED: a forty-line extract alternating rows counts of 34 and 14 (four lines
+per chunk) is consistent with a sixty-four-layer model at interval four, that is 48 GDN layers, split into
+a stage [0,45) giving 34 rows and a stage [45,64) giving 14 rows. This is arithmetic only. It was not
+confirmed against the model artifact: num_hidden_layers and full_attention_interval for that model were
+not read, because the only place they appear for this campaign is the barred live window directory. The
+deciding evidence is the model's own header fields plus layer_lo and layer_hi from the stage's boot line.
+
+FOUR. THE COMPARABILITY RULE
+
+The hash function is build independent: it hashes value bytes only, from a fixed basis, in a fixed order,
+with no pointer, no buffer address, no allocation size, no chunk boundary, no slot index, no device
+ordinal and no compile-time constant anywhere inside it (prefill.cpp:7201-7211, generate.cpp:23264-23272).
+Pointers and the 256-byte arena alignment (session.cpp:31, 78-80) decide where the buffer lives, never what
+is hashed.
+
+The hashed values are build dependent, and the source says so explicitly:
+  /mnt/srcds/Strata/src/prefill/gdn_tc.cuh:21-22: the result is held "within 1e-4 of gdn_rec_kh_kernel",
+  that is a tolerance, not bit identity.
+  /mnt/srcds/Strata/src/prefill/gdn_tc.cuh:296: "T and P differ from gdn_chunk_prep_kernel's by that".
+Variant selection is by environment at run time: /mnt/srcds/Strata/src/prefill/gdn_harness.cu:450 lists
+STRATA_GDN_CHUNKED, STRATA_GDN_TC, STRATA_GDN_KEYHEAD, STRATA_GDN_PIPELINE, STRATA_GDN_REC_WARP,
+STRATA_GDN_CONVL2, STRATA_GDN_CONV_SERIAL, STRATA_GDN_REC_HEADS, STRATA_PF_PAD.
+And one variant gates itself on the card: /mnt/srcds/Strata/src/prefill/gdn_rec_parity.cu:571-572 skips the
+SM-count test only when STRATA_GDN_CHUNKED is at least 2, so the same source on two different cards can
+take two different code paths. Within one binary the chunked scan is ordered, not racy: one CTA owns a
+state slice and walks all chunks in order (/mnt/srcds/Strata/src/prefill/gdn_chunk.cu:9-11), and
+gdn_chunk.cu plus gdn_tc.cuh contain no atomics.
+
+Rule: this quantity is comparable only between runs of the identical binary on the identical architecture
+with an identical kernel-selection environment, an identical prompt and prompt-cache decision, an
+identical live length at the point of capture, an identical layer range, and a warm engine. A mismatch
+across two different builds is the expected result and carries no information about correctness.
+
+FIVE. THE CONSEQUENCE FOR PAST WORK
+
+A comparison of this field across two different engine builds was never a sound gate.
+
+A forty-of-forty mismatch cannot be read as the earlier baseline having been wrong. One different token,
+one different live length, one different layer split or one different build changes every layer's
+accumulated state, so all-differing is equally consistent with a bad baseline and with an invalid pairing,
+and the two hypotheses are indistinguishable without a same-engine control.
+
+No such control was recorded for that comparison in the directories this lane was permitted to read. The
+barred live window directory was not entered, so this record does not claim what it contains.
+
+SIX. THIS DOES NOT INVALIDATE THE ARCHIVE'S ZERO-OF-FORTY
+
+Recorded as reported, not re-measured here: an earlier forty-row comparison reported zero rows differing.
+That comparison was made within one boot on one binary, so it satisfies the rule in FOUR. Its value is
+intact. What is invalid is any later attempt to compare its numbers against a different build.
+
+SEVEN. HOW TO MAKE A SOUND BASELINE
+
+This costs nothing but two requests on an engine that is already built.
+  One engine, already built, with the switch set.
+  Two identical requests, on a warm engine.
+  Capture the per-row list as printed.
+  Pin it to the binary's sha256, the architecture, the full kernel-selection environment, the prompt, the
+  live length at capture and the layer range.
+  Store it as that day's reference for that binary.
+Every later arm on the same binary then compares row by row, and one differing index names the layer
+through the mapping in THREE.
+
+This works, and it has been observed working on disk within one binary: at
+/mnt/srcds/Strata-wt-warm-repeat-determinism/bench/results/2026-10-19-dflash2-pr/cache/qfuse-before/engine.txt
+lines 39 and 49 both report L=55 with gdn=e66d09227077cac0 and then gdn=e8a7b151e924e479, a mismatch,
+while .../qfuse-after/engine.txt lines 39 and 49 both report gdn=0c77f079d215af51 and lines 42 and 52 both
+report gdn=df87bfbf2b54a28e, a match. Same binary, same live length, same layer set.
+
+What exists on disk today: no per-layer baseline anywhere. A search for GDN_HASH in the worktree's
+bench/results, journal and docs returned no lines; the same search over the main tree's bench and logs
+returned none. Only aggregate sixteen-hex STATE_HASH references exist, and only for that one older dated
+experiment (qfuse-before and qfuse-after engine.txt:39-52).
+
+Existing harnesses treat these variables as diagnostic only and require arms to match:
+  /mnt/srcds/Strata-wt-warm-repeat-determinism/bench/results/2026-10-08-community-r9700-linux/harness/run_pairs.py:88-92
+  raises "performance config contains diagnostic instrumentation" when a performance config carries
+  STRATA_STATE_HASH or STRATA_STATE_HASH_GDN.
+  /mnt/srcds/Strata/bench/ab-v0210/rpcprof/gpu-rounds/ram_acceptance.py:47 declares both "diagnostics; arms
+  must match".
+So this instrument is diagnostic only and may never sit in a performance configuration.
+
+EIGHT. THE COST AND THE HAZARD
+
+Cost, from the emitter itself: it performs a full stream synchronisation before hashing
+(prefill.cpp:7202) and copies one row buffer per layer to the host (prefill.cpp:7203, 7207). A leg carrying
+this switch can never support a speed claim.
+
+Hazard, also from the emitter: the switch is a presence test, std::getenv(...) != nullptr
+(prefill.cpp:7201, generate.cpp:23226 and 23264). Setting it to zero therefore also enables it. The only
+safe way to set it is an explicit nonzero value; and setting it to zero and expecting it off would
+silently enable it, with the cost in the paragraph above.
+
+NINE. THE BINARY CAVEAT THAT LIMITS ANY BASELINE
+
+The production binary prints this line with an additional field that current main-tree source does not emit
+at all. The running engine /mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata (built
+2026-12-10 05:08) contains the string "strata serve: STATE_HASH at=%s L=%lld ...", and that at= form is in
+worktree source at generate.cpp:20510, invoked as at="mount" and at="end" (worktree generate.cpp:20980,
+21026, 24661). Main-tree source prints the same line without at= at generate.cpp:23327, and no at= emitter
+exists under /mnt/srcds/Strata/src.
+Therefore the production binary was built from a different source revision than main HEAD.
+Consequence: a baseline is valid only while that exact binary remains the reference, and any rebuild
+invalidates it even with identical flags.
+
+MEASURED IN THIS SESSION
+Source text of every emitter and every expression cited above, re-read line by line.
+Byte identity of the prompt-path emitter between the two trees (prefill.cpp:7201-7211 versus the worktree's
+8245-8255).
+The span formula and its single definition (session.cpp:38-41).
+The carve and the ordinal arithmetic (session.cpp:88-93, 185; geometry.hpp:26, 65-67, 75-76).
+The numeric caveats (gdn_tc.cuh:21-22, 296), the variant switch list (gdn_harness.cu:450) and the SM-count
+gate (gdn_rec_parity.cu:571-572).
+The ordered chunk walk and the absence of atomics (gdn_chunk.cu:9-11 and a search of gdn_chunk.cu and
+gdn_tc.cuh for atomicAdd, atomicCAS and atomicMax, which returned nothing).
+The build origins and architectures: build-warm-repeat-hip and build-warm-repeat-cuda86 both record
+CMAKE_HOME_DIRECTORY as the worktree; the HIP cache has STRATA_HIP_GFX906=ON and CMAKE_HIP_ARCHITECTURES=gfx906;
+the CUDA cache has CMAKE_CUDA_ARCHITECTURES=86; binary timestamps 2026-12-14 20:42 and 20:52.
+The presence of the at= form in the worktree binaries and in the production binary, and its absence from
+main-tree source.
+The same-engine hash pairs quoted in SEVEN, from the two qfuse engine logs.
+The harness guards quoted in SEVEN.
+The absence of any per-layer baseline in the searched directories.
+
+RECORDED AS PREVIOUSLY REPORTED, NOT RE-MEASURED HERE
+The archive's zero-of-forty comparison, and that it was made within one boot on one binary (SIX). This
+record accepts that as given; the live window directory was not entered.
+
+INFERRED, ONE ITEM, UNCONFIRMED
+The 34 plus 14 row arithmetic and the sixty-four-layer two-stage reading of it (THREE). Arithmetic only,
+not checked against the model artifact.

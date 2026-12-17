@@ -1,0 +1,90 @@
+PROPOSAL ONLY - NOT APPLIED - operator approval required before any host config change.
+
+1. WHAT THIS IS
+A fixed-scope activation proposal for the operator-authorized nonlocal execution worker that would run the
+reviewed Part 3E three-case component window. It is a config fragment, inert on disk. Nothing in the live
+host config, the live agent registry or the smoke role changes by owning this file.
+
+2. THE SINGLE SUBSTANTIVE OPERATION
+Exactly one on-disk entrypoint, one subcommand:
+  bash /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_three_case_qsa_component_window.sh window
+and, for read-only preparation:
+  bash /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_three_case_qsa_component_window.sh check
+and, for read-only grading:
+  bash /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_three_case_qsa_component_window.sh validate
+No arbitrary command, no arguments of the worker's choosing, no interpreter selection, no pipeline, no redirect,
+no environment prefix. Everything the window does is inside the reviewed script.
+
+3. ENTRYPOINT FACTS
+path   /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_three_case_qsa_component_window.sh
+sha256 e523ba1d12fc4529bb8f118802e63ba949c5ace3b52af11662926361584b26d6
+mode   755, 7711 bytes, bash -n clean
+check  runs and passes as the writing user; it reads and hashes only, no service, port, process or device call
+fixed  ROOT=/mnt/srcds/Strata, probe, stop-all, launcher and output dir are literals inside the script
+output /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_qsa_component_three_arms_20261217
+       the script refuses to start if that path already exists (absent at writing time)
+
+4. CONFIG FRAGMENT (goes under the top-level "agents" key of the host config when approved)
+"part3e-component-runner": {
+  "description": "Runs only the reviewed Part 3E three-case QSA component window entrypoint.",
+  "mode": "subagent",
+  "hidden": false,
+  "steps": 30,
+  "model": "surplus/deepseek-v4.1-flash-1017#high",
+  "system": "You may run exactly three fixed command strings, all the same reviewed script. Do not compose commands, do not add arguments, do not redirect, do not use any other tool. Report the script output verbatim and stop.",
+  "permissions": [
+    { "action": "*", "resource": "*", "effect": "deny" },
+    { "action": "bash", "resource": "bash /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_three_case_qsa_component_window.sh window", "effect": "allow" },
+    { "action": "bash", "resource": "bash /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_three_case_qsa_component_window.sh check", "effect": "allow" },
+    { "action": "bash", "resource": "bash /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_three_case_qsa_component_window.sh validate", "effect": "allow" }
+  ]
+}
+
+5. WHAT WAS VERIFIED, AND HOW (config policy unit check, not live proof)
+Against the running V2 policy module:
+- deny-all plus one exact bash rule leaves bash reachable and leaves read, edit, task and execute denied.
+- an exact command string matches only itself: a different command and a command with a suffix appended both deny.
+Not verified: the exact string form the shell tool puts into the permission resource at runtime. The smoke role
+proved that assumption can be wrong (section 7). The first activation must confirm the allowed form with one
+read-only call, exactly as the smoke test did, before the window subcommand is used.
+
+6. WINDOW BEHAVIOUR INSIDE THE SCRIPT (already written, already reviewed-shape)
+pre-stop  records supervisor state file presence, stop-all sha, launcher sha, probe sha, port into .records/pre_stop.txt
+stop      one standalone bash stop-all.sh invocation; a non-zero exit stops everything and starts nothing
+quiet     independent six-sample gate: ss -H -ltn on :8009 empty and no pair_supervisor/strata --serve process
+arms      three serial fresh processes of the pinned probe, 32 65536 20 <arm output.bin>, in this order:
+          a_all_off  -> no swizzle, no reduce12 (active=0)
+          b_swizzle  -> swizzle=1 (active=1, reduce12 unset)
+          c_swizzle_reduce12 -> swizzle=1 and reduce12=1 (active=1, selected=1)
+          every arm unsets LANECELL, PRE75, DAILY, MERGE_V2, V3 and both swizzle/reduce12 keys by exact name,
+          then sets both trace keys to 1, with LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib
+          and HSA_OVERRIDE_GFX_VERSION=9.0.6 exported from the script
+gates     per arm: exit code 0, 786432 bytes, a PASS line, no non-finite/unwritten text; across arms: identical
+          raw output sha256 and identical INPUT_FNV1A64. Timing output is explicitly not a claim.
+restore   separate from validation: quiet gate first, then one launch of the sanctioned unlooped
+          launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh. If the stack is not quiet the restore REFUSES and
+          records the refusal; it does not retry blindly and does not launch over a live stack.
+status    .records/window_status.txt carries arms_exit, validate_exit, restore_exit separately
+
+7. WHY THE SMOKE ROLE CANNOT BE USED FOR THIS, AND WHAT ITS DENIAL PROVED
+The recorded child call read the approved runner and got permission.rejected while the same rules evaluated to
+allow in isolation. Root cause, reproduced against the running policy module: a read inside the workspace is
+authorised on a RELATIVE resource, "run/pp-opt-warm-temp0-20261214/window3/<file>", because file-access.ts maps
+an in-location path to EnvironmentPath.local(relative). The smoke role's allow names the ABSOLUTE path, so it
+never matches and the deny-all settles it. Verified: relative allow -> allow, absolute allow -> deny for the same
+file. So the denial is path normalisation under a deny-all, not a host-wide prohibition, and the smoke role stays
+exactly as written (smoke-only, one file, no shell).
+
+8. ACTIVATION DEPENDENCY, IN ORDER
+a. Operator approves the fragment in section 4 and applies it to the host config, then reloads the host.
+b. First activation check, read-only, before anything touches the device:
+   invoke the worker once with the check subcommand and require the printed probe sha to equal
+   9faeb4fda6b80ab0456a3be66c5cd527551617c34f1f4d78f4f781b14ee3da48 and out_state to read absent.
+   If the shell permission resource form does not match section 5, fix the rule form there and not the script.
+c. Parent confirms no other lane holds local Swift and that the turn boundary is closed, immediately before dispatch.
+d. Dispatch the window subcommand once. Never a second time without a new operator decision.
+e. Validation owner (oracle) reads .records/validate.txt, .records/window_status.txt and .records/restore.log.
+
+9. WHAT THIS FILE DOES NOT DO
+No host config change, no role added to the live registry, no permission widened, no service, port, process or
+device action, no staging, no commit, no A1 access, no edit to the approved runner or any producer file.

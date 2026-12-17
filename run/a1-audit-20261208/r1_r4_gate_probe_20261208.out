@@ -1,0 +1,24 @@
+CASE                                     | RC  | MARKER | TB  | REASON             | LAST LINE
+R1 unreadable blog (chmod 000)           | 5   | yes    | no  | unreadable-blog    | LEG GATE cmp-prev/p1-pp80k: cannot read boot log /mnt/srcds/Strata/run/a1-audit-20261208/probes-r1r4-20261208/unreadable.log: [Errno 13] Permission de
+R1 dangling symlink blog                 | 5   | yes    | no  | unreadable-blog    | LEG GATE cmp-prev/p1-pp80k: cannot read boot log /mnt/srcds/Strata/run/a1-audit-20261208/probes-r1r4-20261208/dangling.log: [Errno 2] No such file or 
+R1 symlink to valid blog (sanity CLEAN)  | 0   | no     | no  |                    | LEG GATE cmp-prev/p1-pp80k: requests=3 done=3 range=20..83 -> CLEAN
+R1 deleted between stat and read         | 5   | yes    | no  | unreadable-blog    | LEG GATE cmp-prev/p1-pp80k: cannot read boot log /mnt/srcds/Strata/run/a1-audit-20261208/probes-r1r4-20261208/deleted.log: [Errno 2] No such file or d
+R1 deleted during poll                   | 5   | yes    | no  | unreadable-blog    | LEG GATE cmp-prev/p1-pp80k: cannot read boot log /mnt/srcds/Strata/run/a1-audit-20261208/probes-r1r4-20261208/deleted-poll.log: [Errno 2] No such file
+R1 truncated between stat and read       | 3   | yes    | no  | missing-completions | LEG GATE cmp-prev/p1-pp80k: requests=3 done=0 range=20..83 -> MISSING-COMPLETIONS: 3 completion(s) never landed in the leg slice (wrong --blog, trunca
+EDGE record JSON is a list               | 1   | no     | YES |                    | AttributeError: 'list' object has no attribute 'get'
+EDGE record JSON is a string             | 1   | no     | YES |                    | AttributeError: 'str' object has no attribute 'get'
+EDGE blog is a directory                 | 5   | yes    | no  | unreadable-blog    | LEG GATE cmp-prev/p1-pp80k: cannot read boot log /mnt/srcds/Strata/run/a1-audit-20261208/probes-r1r4-20261208/blogdir: [Errno 21] Is a directory: '/mn
+EDGE negative --bs                       | 5   | yes    | no  | unreadable-blog    | LEG GATE cmp-prev/p1-pp80k: cannot read boot log /mnt/srcds/Strata/run/a1-audit-20261208/probes-r1r4-20261208/boot.log: [Errno 22] Invalid argument ->
+R4 requests = list of 3 dicts (CLEAN)    | 0   | no     | no  |                    | LEG GATE cmp-prev/p1-pp80k: requests=3 done=3 range=20..83 -> CLEAN
+R4 list of dicts with EXTRA keys (CLEAN) | 0   | no     | no  |                    | LEG GATE cmp-prev/p1-pp80k: requests=3 done=3 range=20..83 -> CLEAN
+R4 requests = 'abc'                      | 6   | yes    | no  | malformed-requests | LEG GATE cmp-prev/p1-pp80k: record 'requests' is str, not a list. Leg INVALID (rec-s.json.INVALID); not banked.
+R4 requests = dict of 3                  | 6   | yes    | no  | malformed-requests | LEG GATE cmp-prev/p1-pp80k: record 'requests' is dict, not a list. Leg INVALID (rec-d.json.INVALID); not banked.
+R4 requests = int 3                      | 6   | yes    | no  | malformed-requests | LEG GATE cmp-prev/p1-pp80k: record 'requests' is int, not a list. Leg INVALID (rec-i.json.INVALID); not banked.
+R4 requests = list with one non-dict     | 6   | yes    | no  | malformed-requests | LEG GATE cmp-prev/p1-pp80k: record 'requests' is not a list of request objects. Leg INVALID (rec-mixed.json.INVALID); not banked.
+R4 requests = list of lists              | 6   | yes    | no  | malformed-requests | LEG GATE cmp-prev/p1-pp80k: record 'requests' is not a list of request objects. Leg INVALID (rec-lists.json.INVALID); not banked.
+R4 requests absent                       | 6   | yes    | no  | no-requests        | LEG GATE cmp-prev/p1-pp80k: record carries no 'requests' field. Leg INVALID (rec-absent.json.INVALID); not banked.
+R4 requests = null                       | 6   | yes    | no  | no-requests        | LEG GATE cmp-prev/p1-pp80k: record carries no 'requests' field. Leg INVALID (rec-null.json.INVALID); not banked.
+R4 requests = []                         | 6   | yes    | no  | no-requests        | LEG GATE cmp-prev/p1-pp80k: record carries 0 requests - nothing to grade. Leg INVALID (rec-empty.json.INVALID); not banked.
+R4 requests = 2 dicts, 2 done (CLEAN)    | 2   | yes    | no  | foreign-traffic    | LEG GATE cmp-prev/p1-pp80k: requests=2 done=3 range=20..82 -> FOREIGN-TRAFFIC: 1 completion(s) the driver did NOT send inside the leg. Leg INVALID (re
+
+CASES=21  ESCAPES/TRACEBACKS=2

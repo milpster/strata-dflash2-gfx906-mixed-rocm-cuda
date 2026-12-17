@@ -1,0 +1,167 @@
+clean boot against two divergent boots, read-only comparison of three arms
+recorded 2026-12-16
+window: run/pp-opt-warm-temp0-20261214/window3
+
+What this file is. It records a read-only comparison of three arms, performed by
+another lane and reported on 2026-12-16. It is not a result that scores any
+release condition. It names no cause and ranks no candidate. All three arms were
+verified quiescent before reading.
+
+The three arms, all under run/pp-opt-warm-temp0-20261214/window3/
+
+A  run/pp-opt-warm-temp0-20261214/window3/control_arm_three_warm_legs_fresh_boot_20261216
+   the clean arm
+
+B  run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry
+   divergent arm
+
+C  run/pp-opt-warm-temp0-20261214/window3/boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry
+   divergent arm
+
+Headline one, the engine argv. It is BYTE-IDENTICAL across all three arms, 66
+tokens, element for element. This was confirmed programmatically on the three
+window-config args arrays and in each arm's logs/engine.log line 6. The argv
+carries the drafter arguments, the expert helper slots, the layer split, the
+prompt cache zero and the determinism flag. The divergence is therefore not an
+argv difference.
+
+Headline two, boot-time allocation. It is identical across all three arms:
+helper slots asked 4600; rows filled and mirrored 3945 of 4600; fill stop reason
+fill-mib; engine cache 5066 slots at 9.39 GiB and CUDA1 5102 slots at 10.14 GiB;
+auto candidate 3786 slots; eligible pairs 14408 of 24576; prompt path borrows
+4207 and 3601; the drafter loaded in all three with five tap layers and 580.6 MiB
+of VRAM. The divergence is therefore not an allocation difference either.
+
+Engine identity, as recorded. Same engine executable path, same sha256, same
+size 50649640 bytes, same source commit. All three boots were fresh in the sense
+that the first leg was the warmup. The engine pids and boot stamps are recorded
+per arm; their values were not carried into this brief and are not transcribed
+here.
+
+The evidence that differs
+
+quantity                    arm A clean boot                                       arm B step2 sequence               arm C boundary capture
+--------------------------  -----------------------------------------------------  ---------------------------------  --------------------------
+claim-trace variable        1                                                      1                                  ABSENT
+token counts, three legs    1078, 1078, 1078                                       794, 1055, 849                     1653, 1040, 1096
+token-id shas               one sha, repeated in all three legs                    three different shas               three different shas
+first-token logits          three files, 993280 bytes each, same sha in every leg  three files, three different shas  three files, three different shas
+claim trace lines           440 per leg                                            440 per leg                        zero per leg
+claim trace ordinal         identical across all three legs                        NOT identical across legs          not comparable, no lines
+claim trace subset sha      f8470114 for all three legs                            3eac338f, 1a9f8c7a, 074984f1       none, variable absent
+engine log size             13628893 bytes                                         13629783 bytes                     163946 bytes, truncated
+drafts accepted of offered  614/1125, 614/1125, 616/1105                           424/814, 598/1125, 469/862         944/1666, 587/1114, 605/1093
+
+Read the drafts row only this way. Arm A's own acceptance ratios were NOT
+identical between its legs, 614 of 1125 against 616 of 1105, while its token ids
+were identical. Acceptance differing is therefore not by itself evidence of
+divergence, and this row must not be cited as such.
+
+Environment. It differs in three keys that an engine reads, and two of those are
+output paths only. The claim-trace variable is 1 in A, 1 in B and ABSENT in C.
+Three further dump or trace variables differ only in their output-path values.
+Every other recorded env key is identical, including the atomics setting, the
+multi-token minimum, the CPU share, the loop chunk sizes, the RAM budget, the
+aux CPUs, the HSA override and the library path.
+
+Host memory, at two distinct layers. Both sets below are real recorded values,
+but they are measurements of two different moments and must never be quoted as
+the same measurement. No cause is named for either.
+
+Layer one, the boot guard figure, from each arm's engine log boot line. The
+engine prints MemAvailable as it boots and checks it against a floor of 2560 MiB.
+It read 49.0 GiB available for A, 51.8 GiB for B and 53.1 GiB for C. No arm
+refused at the floor.
+
+Layer two, the leg-time host-before figure, from the leg records' host-before
+field. It is sampled AFTER the engine had already reached about 35 gigabytes of
+resident memory, so it describes a later and more loaded moment, not the boot. It
+read 11994 MiB for A, 14990 MiB for B and 16271 MiB for C.
+
+The direction of the difference holds at both layers: the clean arm is lowest and
+both divergent arms sit above it. The boot guard gap is smaller than the leg-time
+numbers imply. The magnitudes, however, belong to different layers, and a figure
+from one layer must not be quoted as the other.
+
+Load average was recorded only for A, 6.03 5.86 6.60, and is NOT RECORDED for B
+and C.
+
+Swap figures were recorded and differ between the arms. They are recorded here as
+recorded differences only. Operator's standing ruling: swap residue is not to be
+read as a cause.
+
+Boot precondition. Only arm A recorded a verified-quiet check before boot, with
+sockets absent, port free, supervisor torn down, and the results on disk
+including quiet_after_stop and quiet_after_teardown. Arms B and C recorded no
+such check. This is a real asymmetry between the arms.
+
+Two findings that point somewhere, recorded as unconfirmed and NOT as causes
+
+One, a top-level config key named pack. It is ABSENT in arm A and PRESENT with
+the value /mnt/srcds/ai/iq3s in BOTH divergent arms B and C. It is the only
+two-of-a-kind pairing in the entire configuration, and it pairs the two
+divergent arms against the clean one. However, no reader of that config key
+could be confirmed in serve/server.py, where a grep of config-key reads returns
+only env and env_unset. The engine argv carries the pack argument identically as
+/mnt/srcds/ai/iq3xxs-ud in all three arms, and the helper log shows the same pack
+in all three. It is therefore recorded as incidental, with an UNCONFIRMED reader.
+An oracle has been asked whether it can be dismissed.
+
+Two, host memory. It separates the clean arm from both divergent arms, in the
+direction stated above, at both layers recorded above: the boot guard figure from
+the engine log boot line and the leg-time host-before figure from the leg
+records. The clean arm is lowest at both, by a smaller margin at the boot layer
+than the leg-time numbers imply. The magnitudes of the two layers are different
+measurements and are not interchangeable. A prior lane established that a chunk
+boundary is derived from sampled host memory at generate.cpp 11663 to 11680 and
+again at 21746, and that lane explicitly refused to name it as the cause. The
+recorded figures are consistent with that mechanism; consistency is not evidence.
+An oracle has been asked to rule on whether the mechanism can even produce this
+pattern.
+
+The gap the closure decision depends on
+
+Arm A did NOT record the librocblas sha256 nor the helper binary sha256, while B
+and C both recorded the helper sha as bd0e9971 and the rocblas sha as 2689620a.
+Arm A's rocblas is recorded only as mapped, true, with no sha.
+
+Consequence, plainly: from its own records the clean arm cannot be PROVEN to have
+loaded the same helper binary or the same rocblas as the arms it is contrasted
+with. That matters because, if the clean arm cannot be shown to have run the same
+helper binary, it may have differed by an unrecorded artifact swap rather than by
+any configuration difference, and the contrast would collapse. A read-only lane
+is recovering whether this is closable after the fact or only disclosable, and
+that answer is not yet in.
+
+The launcher, recorded as a hazard
+
+All three arms used the same launcher file, one sha256, with one modification
+time earlier than all three boots, so no edit occurred between them. It is NOT
+commit-pinned and is dirty against HEAD. It reads on-disk state that differs
+between invocations and that is recorded in NO arm: the pair-supervisor state
+file, a lock file, socket residue, and port occupancy. Those are hard refusals in
+the launcher, so a boot either passes them or fails, but their content is
+unrecorded for every arm. This is a standing gap for any future boot.
+
+Missing fields, a missing field being a finding in itself
+
+arm             missing
+--------------  ------------------------------------------------------------
+arm A           librocblas sha256 not recorded (rocblas recorded only as mapped, true); helper binary disk sha256 not recorded; verify-profile variable not recorded
+arms B and C    machine snapshot; load average; verified-quiet gate; ladder script copy
+arm C only      intact engine log (truncated to 163946 bytes); claim-trace variable (absent, so zero claim lines)
+all three arms  pair-supervisor state file content; lock file content; socket-residue check results; port-occupancy check results
+
+One further asymmetry, run history and not engine input
+
+Arm A passed on its first attempt, while arm B ran as an attempt after an earlier
+engine crash returned a 503. This is run history rather than engine input and
+must not be leaned on as a difference.
+
+Bounds of this file. It records another lane's measured comparison. It names no
+cause, ranks no candidate, and states or implies nothing about what the pack key
+or host memory explains. The statements that the argv was byte-identical and
+that the allocation was identical stand as recorded.
+
+Source. Read-only comparison by another lane, reported 2026-12-16, transcribed
+into this file by a writer that opened no arm directory and ran nothing.

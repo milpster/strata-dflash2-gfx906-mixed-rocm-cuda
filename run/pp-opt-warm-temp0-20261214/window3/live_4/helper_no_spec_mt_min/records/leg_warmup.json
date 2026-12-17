@@ -1,0 +1,113 @@
+{
+ "leg": "warmup",
+ "engine_pid": 1325429,
+ "proc_before": {
+  "pid": 1325429,
+  "exe": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+  "sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2",
+  "stat_start_ticks": 343515
+ },
+ "proc_after": {
+  "pid": 1325429,
+  "exe": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+  "sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2",
+  "stat_start_ticks": 343515
+ },
+ "same_process": true,
+ "valid": true,
+ "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+ "http_status": 200,
+ "finish_reason": "stop",
+ "usage": {
+  "prompt_tokens": 154734,
+  "completion_tokens": 1223,
+  "total_tokens": 155957,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ },
+ "prompt_tokens": 154734,
+ "cached_tokens": 0,
+ "completion_tokens": 1223,
+ "seconds": 518.88,
+ "answer_sha256": "7aa6be0271b59e0ddbd9f3f620fc0893b42e52a3d81b533964da3464d9107614",
+ "token_count": 1223,
+ "token_ids_sha256": "20d14b855b2c17c70d7110ca6c4e5b783d0eabc7465c53b5c7e1562e2f2a85cb",
+ "token_log_offsets": [
+  0,
+  8266
+ ],
+ "log_offsets": [
+  11704,
+  55355
+ ],
+ "prompt_lines": [
+  [
+   "154734",
+   "0",
+   "154734"
+  ]
+ ],
+ "done_line_count": 0,
+ "done_lines": [],
+ "retry_markers": [],
+ "server_log_path": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261214-193155-1324586.log",
+ "server_log_offsets": [
+  1543,
+  9435
+ ],
+ "server_done_lines": [],
+ "mem": {
+  "before": {
+   "VmHWM": "34582080 kB",
+   "VmRSS": "34582080 kB"
+  },
+  "after": {
+   "VmHWM": "35211172 kB",
+   "VmRSS": "35190172 kB"
+  },
+  "host_before": {
+   "MemAvailable_mib": 16135,
+   "SwapUsed_mib": 0
+  },
+  "host_after": {
+   "MemAvailable_mib": 14772,
+   "SwapUsed_mib": 0
+  },
+  "vram_before": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 16953032704,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 16874381312,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 361066496,
+     "total": 536870912
+    }
+   }
+  },
+  "vram_after": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 17128189952,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 17049563136,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 361164800,
+     "total": 536870912
+    }
+   }
+  }
+ },
+ "http_error": ""
+}

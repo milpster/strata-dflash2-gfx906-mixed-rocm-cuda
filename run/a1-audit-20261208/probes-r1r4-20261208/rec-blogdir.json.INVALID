@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/probes-r1r4-20261208/rec-blogdir.json",
+ "arm": "cmp-prev",
+ "leg": "p1-pp80k",
+ "reason": "unreadable-blog",
+ "requests": 3,
+ "done_lines": 0,
+ "blog": "/mnt/srcds/Strata/run/a1-audit-20261208/probes-r1r4-20261208/blogdir",
+ "blog_range": [
+  0,
+  0
+ ],
+ "verdict": "INVALID"
+}

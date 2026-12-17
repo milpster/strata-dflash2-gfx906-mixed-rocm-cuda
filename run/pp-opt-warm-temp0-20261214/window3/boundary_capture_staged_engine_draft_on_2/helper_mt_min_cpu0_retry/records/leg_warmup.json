@@ -1,0 +1,117 @@
+{
+ "leg": "warmup",
+ "engine_pid": 2369104,
+ "proc_before": {
+  "pid": 2369104,
+  "exe": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata",
+  "sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+  "stat_start_ticks": 1670808
+ },
+ "proc_after": {
+  "pid": 2369104,
+  "exe": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata",
+  "sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+  "stat_start_ticks": 1670808
+ },
+ "same_process": true,
+ "valid": true,
+ "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+ "http_status": 200,
+ "finish_reason": "stop",
+ "usage": {
+  "prompt_tokens": 154734,
+  "completion_tokens": 1653,
+  "total_tokens": 156387,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ },
+ "prompt_tokens": 154734,
+ "cached_tokens": 0,
+ "completion_tokens": 1653,
+ "seconds": 548.84,
+ "answer_sha256": "cdb1310606c944fe41b5782d1ecdfdce3576b05f53c98e0ce135b45fe1853558",
+ "token_count": 1653,
+ "token_ids_sha256": "8a72feec28742ccbe12d70ccc498ebe1dfd635a0c1ceb4943afa5c2042568908",
+ "token_log_offsets": [
+  0,
+  11194
+ ],
+ "log_offsets": [
+  13152,
+  67330
+ ],
+ "prompt_lines": [
+  [
+   "154734",
+   "0",
+   "154734"
+  ]
+ ],
+ "done_line_count": 0,
+ "done_lines": [],
+ "retry_markers": [],
+ "completed_serve_line_count": 1,
+ "completed_serve_lines": [
+  "strata serve: prompt 154734 tokens = 0 reused + 154734 read in 471079 ms (328.5 tok/s), 1653 generated in 77495 ms (21.3 tok/s), drafts accepted 944 of 1666, 0 checkpoints helper=reqs=30221 rows=230911 bytes=2364528640 timeouts=0 fallbacks=0 warm_repeat_determinism=1 helper_busy=0"
+ ],
+ "server_log_path": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261215-010642-2367267.log",
+ "server_log_offsets": [
+  1592,
+  9759
+ ],
+ "server_done_lines": [],
+ "mem": {
+  "before": {
+   "VmHWM": "35090828 kB",
+   "VmRSS": "35090828 kB"
+  },
+  "after": {
+   "VmHWM": "35735868 kB",
+   "VmRSS": "35732932 kB"
+  },
+  "host_before": {
+   "MemAvailable_mib": 16271,
+   "SwapUsed_mib": 2101
+  },
+  "host_after": {
+   "MemAvailable_mib": 14493,
+   "SwapUsed_mib": 2100
+  },
+  "vram_before": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 16954580992,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 16875380736,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 392110080,
+     "total": 536870912
+    }
+   }
+  },
+  "vram_after": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 17130934272,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 17032175616,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 392204288,
+     "total": 536870912
+    }
+   }
+  }
+ },
+ "http_error": ""
+}

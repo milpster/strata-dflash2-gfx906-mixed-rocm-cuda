@@ -1,0 +1,110 @@
+WHAT_WOULD_REFUTE_THE_EXPERT_RESIDENCY_SUSPECT
+
+A criterion only. It states what observation would kill the suspect. It does not
+state, imply or guess what the answer is, and it recommends no mechanism, no
+experiment and no fix.
+
+
+1. THE SUSPECT
+
+An expert row can be computed either by the CPU pool or by the VRAM-resident
+kernel, and which path serves a given row is decided by a residency table that
+can change during a run. The suspect holds that between two otherwise identical
+requests the set of rows served by the CPU pool versus the resident kernel can
+differ, and that the two paths are not guaranteed to produce bit-identical values
+for the same row. It therefore predicts that the same logical request can return
+different numbers with no error, no warning and no log line to show that anything
+happened.
+
+This suspect was reached from two directions. One lane read a documentation
+statement that greedy output is the same in either mode only when adaptation is
+disabled. The other read the kernels, where the design comment says the combine
+reads the sum and cannot tell which engine produced which row, so bit-identity
+between the two paths is assumed and never asserted. Neither lane measured that
+the two paths actually produce different numbers for the same row. One infers a
+difference from a documentation caveat; the other observes only that nothing
+enforces agreement. Agreement is entirely compatible with a missing assertion,
+so the missing assertion is not evidence of disagreement.
+
+
+2. FIRST FALSIFIER: THE TWO PATHS MAY NOT DISAGREE AT ALL
+
+If the CPU pool and the resident kernel produce identical bytes for the same
+expert row under the same input, the suspect is dead. Not weakened, dead: there
+would be nothing for the residency table to introduce, and both lanes that
+recommended this suspect would collapse with it.
+
+The suspect is alive only if at least one row can be shown to come out different
+from the two paths, bit for bit, with everything else held the same.
+
+Artifact that would show it: a same-row capture that records the full output
+value of the same expert row from each path separately, at the same input, with
+no other difference between the two capturers, and compares them byte for byte.
+A count of differing rows, a statistical summary, or a hash of a whole chunk does
+not serve here, because any of those can differ for many reasons other than the
+two paths disagreeing on that row.
+
+Note the asymmetry: this falsifier is answered either way by one comparison. It
+does not need a distribution and it does not need a threshold.
+
+
+3. SECOND FALSIFIER: THE SHAPE OF WHAT WAS MEASURED
+
+The suspect predicts a small numerical perturbation. A small perturbation changes
+an argmax only where two candidates are near-tied, so the suspect also predicts
+rare flips in the chosen token rather than a broad shift.
+
+The campaign's measurements do not look like rare flips. 248320 of 248320
+first-token logit values were reported as differing between every pair of legs,
+and 22 of 34 hashed state values were reported as differing already in the first
+chunk, with zero of forty positions agreeing. That is the shape of a saturated
+systematic offset, not the shape of a perturbation that only trips a coin-flip
+between two nearly equal candidates.
+
+So: if the larger of those measurements is confirmed to be magnitude-large and
+not merely nonzero, then the near-tie-flip reasoning that recommended this
+suspect is refuted, even if the residency mechanism itself remains a live
+mechanism. A large systematic offset may well have a different cause than a
+residency split, and a residency split that perturbs every logit by a small
+amount would not by itself produce a saturated offset of that size.
+
+This document does not decide which of the two cases holds. Stating the criterion
+is the whole task.
+
+
+4. WHAT THIS CRITERION DOES NOT ESTABLISH
+
+Do not read more into it than is written.
+
+It does not establish that a difference between the two paths exists.
+It does not establish that any difference is large.
+It does not establish that anything differs at chunk one.
+It does not establish or implicate any layer.
+
+A difference count or a hash comparison shows existence only. It carries no
+gradient: it can say that two things differ, and cannot say where, by how much,
+or why. A hash over a chunk answers a yes-or-no question about that chunk and
+nothing further.
+
+
+5. WHAT WOULD SETTLE EACH FALSIFIER, AND WHETHER IT IS ALREADY ON DISK
+
+These are questions to be answered, not answers.
+
+For falsifier 1: does material already on disk contain a per-path capture of the
+same expert row, taken from the CPU pool and from the resident kernel separately,
+at the same input, at full precision, so that the two can be compared byte for
+byte? If yes, the first falsifier can be applied without producing anything new.
+If no, that capture is the missing artifact and the criterion cannot be applied
+until it exists.
+
+For falsifier 2: does material already on disk contain the full-precision logit
+values behind the 248320-of-248320 count, so that magnitude can be read and not
+only the count? And do the per-chunk hashes come with enough accompanying detail
+to say whether the first place they part is a small numerical difference or a
+large one?
+
+Check before building anything. This campaign already holds recorded logits and
+per-chunk hashes, and may already hold what is needed for both questions. The
+answer to each question is to be established by looking at what is on disk, not
+assumed here.

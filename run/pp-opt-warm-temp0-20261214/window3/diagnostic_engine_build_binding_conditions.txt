@@ -1,0 +1,45 @@
+diagnostic engine build, binding conditions from the third review
+
+design file: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/diagnostic_engine_build_design.txt
+design digest (v3): 6961512707c89fc26767a9209658364df41e398ef72a4f21cb9a10f4371fcaff
+reviewed predecessor digest (v2): ea5ec2125e46a8a3264418f44af7149e7b5bf55eee05e771e864441ded4a138b
+reviewer session: ses_d8384c0b9ffeBLfRJmwQrL98F6
+date: 2026-12-16
+reviewer verdict: scope, build recipe and safety framing approved; three patch-level required changes on the design plus one build-recipe addition; no fourth design version required provided these are carried as binding conditions.
+
+A. conditions on the patch
+
+A1, binding
+> **A1 (line 93, patch-level).** Replace the literal token field: the receipt must print the loan's **actual** chunk in tokens and the actual `first` slot, because `lend` may halve the chunk under `#2090` (`21757-21762`) and a literal `tokens=16384` would then record a span that was never lent. Text: *"`tokens=` and `first_slot=` are the values used by this request's loan after any `#2090` halving. If the loan's chunk is not 16,384 tokens, or `first` is not the lending-time slot this arm was qualified on, print the receipt and fail the arm: this switch is defined only for the staged serial shape with an exclusive 16,384-token loan."*
+
+A2, binding
+> **A2 (line 91, patch-level, safety).** Add before the memset: *"Before issuing the write, assert that the number of expert records withdrawn from this Prefill in this `lend` equals the loan's slot count, `slots() - first`, and that every record whose slot is at or above `first` is now marked not resident. Fewer withdrawals than the span holds means a live expert blob is still inside the span, and the clear would corrupt it. Fail the arm rather than clearing on a mismatch."* Reason: the design's safety rests on residency bookkeeping being complete, and that table is exactly the thing under suspicion in this investigation (the guarded-fence defect in the issuer path). This one assertion turns a bookkeeping bug into a failed arm instead of a silently wiped expert.
+
+A3, binding
+> **A3 (line 71, patch-level).** Either cite the runner lines that rebase a relative `STRATA_WARM_DIVERGENCE_TRACE_PATH` under the attempt's `records/`, or restate the claim as unverified and require the resolved absolute path in the acceptance record. I could not confirm it: the boot env is built at `R:1312-1321` and the value the engine receives is whatever the caller's relative path resolves to from `cwd=ROOT`.
+
+A4, binding
+> **A4 (recipe, line 105-145).** The patched files (`generate.cpp`, `prefill.cpp`, the new clear site) are also compiled by the CUDA and SYCL backends. Add, per `AGENTS.md` "build every backend a file touches": record a CUDA compile check of the patched sources before the patch is merged, or record explicitly that this host cannot and why. The gfx906 build alone does not discharge the repo's rule for a default-off change.
+
+B. amendment to the window launch gate
+
+Inferred amendment to the caller-shell guard, binding
+> **Inferred amendment to the caller-shell guard (measured pre-flight, 2026-12-16; L:20,48-49,90,121,149,92-94; R:1312-1317,1848-1854).** The banned-name guard failed before any stop because this operator's shell exports seven path defaults: STRATA_AI_DIR, STRATA_DATA_DIR, STRATA_DEV_TREE, STRATA_DFLASH2_DIR, STRATA_HELPER_WT, STRATA_PROD_TREE, STRATA_ROCM_ROOT. Four are read by the A1 launcher as path defaults; the other three are read by neither this launcher nor the server and engine it starts. The launcher's ROOT fixes the production socket paths, so these names govern recovery, not only the boot. Produce the seven-row table first: value with the name unset, current shell value, live production server value, live engine value; verdict EQUIVALENT only if the effective BIN, CONFIG, trees, DFlash2 directory, helper worktree and ROCm root are unchanged and no live process carries a conflicting value. Then remove with `env -u` exactly those names whose current value equals the documented default; for any name whose value differs, do not remove it — record it as a classified path default and let the read-back below carry the burden. Never unset a name whose value differs, because that moves the launcher's trees and recovery's sockets. Allowlist the seven by name; do not restate the banned-prefix regex, which is what failed.
+
+Absolute engine-environment read-back, binding
+> **Absolute engine-environment read-back (replaces the two-value test).** From the booted engine's pid, require STRATA_PREFILL_ISSUER=0 and STRATA_WATCHDOG_S=900, and require every STRATA_, ROCBLAS_, TENSILE_ or HIP_ name present in /proc/PID/environ to be either one of the seven classified path defaults or a name in the attempt's window-config.json env block carrying that same value. Print the full present-name list once at boot and again after any same_process=false or engine change. The runner's process-environment gate checks only the names the arm requested (R:1156-1164), so an unrequested behaviour name would pass that gate and still sit in the engine; this read-back is what closes it.
+
+These apply to windows launched after this record; the already-running window used the equality proof and allowlist approach.
+
+C. open items the reviewer could not verify
+
+- The body of the runner's `without_engine_env()` — I read only its call site (`R:1312`), so I cannot say whether it also removes path-class names.
+- The rebasing claim for a relative `STRATA_WARM_DIVERGENCE_TRACE_PATH` (Object A, line 71). This is the substance of my required change A3.
+- The current shell values of the seven names, and the live production server/engine environ values. Not inspected; out of this lane.
+- Whether any config JSON names the other three variables — I grepped `.py` and `.sh` only.
+- The patch itself: it does not exist, so nothing about the clear's actual implementation, its containment check, or its timing has been reviewed.
+- `refill_one`'s copy target — the design asserts the blob is re-copied to the original slot (line 95); I read the table-upload path earlier (`21676-21700`) but did not open `refill_one` this round.
+- Seven lines of the design contain a `|` character; I saw no pipe tables in the text I read and did not localize those characters.
+- The swap residue figures are the parent's measurements; I did not reproduce them, and I do not rule on that gate.
+
+nothing here authorizes a build; an operator authorization is still required.

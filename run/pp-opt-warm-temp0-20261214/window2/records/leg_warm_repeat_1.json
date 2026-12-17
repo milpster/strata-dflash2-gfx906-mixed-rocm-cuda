@@ -1,0 +1,91 @@
+{
+ "leg": "warm_repeat_1",
+ "engine_pid": 1751548,
+ "proc_before": {
+  "pid": 1751548,
+  "exe": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+  "sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2",
+  "stat_start_ticks": 4408672
+ },
+ "proc_after": null,
+ "same_process": false,
+ "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+ "http_status": 503,
+ "finish_reason": null,
+ "usage": {},
+ "prompt_tokens": null,
+ "cached_tokens": 0,
+ "completion_tokens": null,
+ "seconds": 454.32,
+ "answer_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "token_count": 0,
+ "token_ids_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "token_log_offsets": [
+  5620,
+  5620
+ ],
+ "log_offsets": [
+  529183,
+  541831
+ ],
+ "prompt_lines": [],
+ "done_line_count": 0,
+ "done_lines": [],
+ "retry_markers": [],
+ "server_log_path": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261214-142712-1750766.log",
+ "server_log_offsets": [
+  8241,
+  11984
+ ],
+ "server_done_lines": [],
+ "mem": {
+  "before": {
+   "VmHWM": "35188776 kB",
+   "VmRSS": "35188776 kB"
+  },
+  "after": {},
+  "host_before": {
+   "MemAvailable_mib": 11672,
+   "SwapUsed_mib": 3557
+  },
+  "host_after": {
+   "MemAvailable_mib": 44068,
+   "SwapUsed_mib": 3893
+  },
+  "vram_before": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 17142632448,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 17064828928,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 487174144,
+     "total": 536870912
+    }
+   }
+  },
+  "vram_after": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 17142632448,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 17064828928,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 478208000,
+     "total": 536870912
+    }
+   }
+  }
+ },
+ "http_error": "{\"error\": {\"type\": \"server_error\", \"message\": \"the engine said nothing for 300 s during the request; the server ended the engine; the next request restarts it\"}}"
+}

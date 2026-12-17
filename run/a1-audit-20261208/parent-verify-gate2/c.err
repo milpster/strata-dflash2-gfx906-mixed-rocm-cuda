@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "/mnt/srcds/Strata/bench/fault-va/speed_window_leg_gate.py", line 276, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/mnt/srcds/Strata/bench/fault-va/speed_window_leg_gate.py", line 174, in main
+    return schema_invalid("no-requests", "record carries no 'requests' field.")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/srcds/Strata/bench/fault-va/speed_window_leg_gate.py", line 162, in schema_invalid
+    inv = write_invalid(a.record, rec, reason, "INVALID", 0, 0,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/srcds/Strata/bench/fault-va/speed_window_leg_gate.py", line 109, in write_invalid
+    with open(invalid, "w") as f:
+         ^^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'run/a1-audit-20261208/parent-verify-gate2/ro2/rec_foreign.json.INVALID'
