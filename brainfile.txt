@@ -3729,3 +3729,65 @@ ops: stop-all.sh clean; boot warm-cache 95s; legs 12.2m/8.3m/8.7m (prompt 212->3
 
   what this entry does not claim
     no relaunch was attempted on that digest. The repair was delegated and is not yet validated, and nothing here authorises a launch. No benchmark regime changes, no target is set, and no speed or quality claim is made.
+
+2026-12-16 Part 3E attention switches, what is closed, appended by the brain-file lane after reading the source
+
+  the three switches, all read in src/kernels/cuda/qsa_decode_attn.cu
+    query swizzle is read at lines 969 to 971 from STRATA_GFX906_ATTN_QUERY_SWIZZLE. Its gate at line 972 requires not lane cell, so swizzle and lane cell can never both be the plan.
+    reduce12 is read at lines 997 to 1000 from STRATA_GFX906_ATTN_REDUCE12, inside the swizzle branch that opens at line 994, so it is an increment on top of swizzle and its own launch at line 1002 only happens there.
+    lane cell is read at line 919 from STRATA_ATTN_LANECELL and dispatched on its own at line 983 through the macro at line 982, so it stands alone and needs no swizzle.
+
+  the value tests differ, and that is why zero does not silence everything
+    swizzle tests the first character only, v zero position equal to one, so a value of 10 or 1x also enables it, at lines 970 and 1098.
+    reduce12 and its trace demand exactly one, first character one and second character NUL, at lines 999 and 1006.
+    zero does disable all three switches, because the first character is not one, but it does not silence the swizzle trace, which is presence tested at line 974 against not equal to null, so any value including zero still prints.
+    keep both experimental trace keys absent rather than set to zero, at lines 974 and 1005.
+
+  the guard for future arms
+    an active switch carries exactly the character one.
+    an inactive switch and every trace key is explicitly unset, never set to zero.
+    confirm the state in the running engine process environment before timing, by reading proc environ for the engine pid, which is what the read back at lines 2014 to 2018 of the timed runner does.
+
+  the process environment is not kernel engagement
+    presence shows intent and eligibility, not that the kernel ran. The gate at line 972 also requires the calling device to be gfx906 with a 64 lane wavefront, which only the device query at line 973 confirms.
+
+  swizzle can move slots to per-query dispatch
+    qsa_decode_attn_slots at line 1075 reads the same swizzle key at line 1097 and returns false at line 1100 when it is set, so the batched slots path declines and the per-query calls serve instead. The code that runs differs, so a leg with swizzle on is not comparable to one with it off.
+
+  baseline runtime tracing is a separate mechanism
+    STRATA_DECODE_TIMING is presence tested at src/program/generate.cpp line 21567 and STRATA_PREFILL_TIMING at src/prefill/prefill.cpp line 3257. Neither touches attention dispatch, so a timed leg may carry them and they explain no attention behaviour.
+
+  the current fastest config does not clear inherited attention keys
+    run/pp-opt-isolated-20261212/runs/part3b_b/window-config.json carries 43 env keys and an env_unset of only STRATA_LOOP_ALLOC_CD, STRATA_PF_GEMM and STRATA_WMMA_GEMM, none of them an attention key. The runner required absent list at line 48 of the timed runner names only STRATA_PREFILL_ATOMICS and STRATA_IQ_MT_MIN.
+    child_env at line 4771 of the frozen server starts from the whole parent environment at line 4774, applies the config env at line 4783, then pops env_unset at line 4785, so an inherited attention key in the caller shell reaches the engine unless a config unsets it.
+    the frozen server and the saved failed-window copy are byte identical, sha256 beaacc55d325e6bad553b5a7442d548fab9ffb0e18f84defe491c8a067a579e5.
+
+  correction to the handoff, kept explicit
+    an earlier version of this block read the runner argument parser as proof that attention switches could be passed to a timed run. That inference does not hold. Parser acceptance at lines 512 to 532 shows only that five names are not rejected by that parser; it does not establish that the timed path supports them, and no timed run in this record is shown using any of them.
+    the recorded server command line cannot settle this either way. That line is the server process own argument vector, while the engine env option is a runner option parsed at lines 3863 to 3866 into the ENGINE_ENV global, and when it is set the runner strips those names from the environment it hands on at line 1992. A runner flag therefore never appears in server argv, so its absence there proves neither the runner command line nor the engine switch state.
+    what the record does support, narrowly: the boot identity read back at lines 2023 to 2028 captures a fixed subset of engine environment names, and none of the five attention names is in that subset. This boot therefore does not record their state. That is a limit of the record, not evidence that the switches were unset.
+
+  what this note does not do
+    it leaves the pending timed implementation and the historical correctness lanes alone, changes no benchmark, restarts nothing and authorises no launch.
+
+2026-12-17 operator standing orders during the absence, transcribed verbatim, with the constraints that stay in force
+
+  operator orders, verbatim, 2026-12-16 and 2026-12-17
+    my downtime goahead is yours. you are to be autonomous until i return. measure every last improvement. i want all the results when im back. toggle prod up and down as you see fit. keep prod occupied when not in use and delegate to it when free. you can use deepseek v4.1 flash 1017 multiple times for delegating to. adhere to the rules! always use oracle iterative review. memorize this. write it down as a todo: this is what you have to abide by while im gone.
+    keep in mind to delegate everything. you are merely an orchestrator
+
+  constraints that remain in force alongside those orders
+    the campaign stays provisional.
+    production continues to serve the unlooped Swift 1.5 ud iq3 xxs model, per Rule 43.
+    one local worker at a time on the production engine, per Rule 23.
+    measurement windows keep exclusive GPU access.
+    nothing is promoted and nothing is merged.
+    the speed protocol is unchanged: the operator defines the regime, an existing regime is used further, and no agent alters it, per Rules 45 and 46.
+    every piece of work goes through oracle review and iteration, per Rule 24.
+
+  what this transcription does not settle
+    these are recorded as the operator words. This note does not assign ownership of production or of GPU operations, and it changes no lane authority; it records the instruction and leaves operational ownership where the serving lane rules already place it.
+
+  the Rule 36 comparison, left open
+    the journal lane did not find a saved todo snapshot in the paths it checked, so it could not compare the earlier and later entries.
+    that comparison is therefore not independently verified, and no conclusion is drawn from it about deletion or about rule compliance.
