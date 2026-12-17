@@ -3791,3 +3791,18 @@ ops: stop-all.sh clean; boot warm-cache 95s; legs 12.2m/8.3m/8.7m (prompt 212->3
   the Rule 36 comparison, left open
     the journal lane did not find a saved todo snapshot in the paths it checked, so it could not compare the earlier and later entries.
     that comparison is therefore not independently verified, and no conclusion is drawn from it about deletion or about rule compliance.
+
+2026-12-17 operator selections on the dedicated worker question, recorded by the brain-file lane
+
+  the two selections, exactly as chosen
+    Authorize dedicated worker
+    Allow window worker only
+
+  what the two selections scope
+    a narrowly scoped nonlocal operations worker may be registered and verified, without opening a general role and without reusing a barred fixer.
+    the Rule 56 exception covers only that designated worker during the approved exclusive window, including stop, benchmark and restore, and it does not extend to any other outside dispatch.
+
+  what these selections do not establish
+    no live role is claimed to exist. Registration and verification remain to be done.
+    no runner digest is claimed to have passed review. Exact runner review and preflight still apply.
+    teardown cannot proceed now, and the local turn boundary still applies.
