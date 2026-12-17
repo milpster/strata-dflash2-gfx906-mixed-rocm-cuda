@@ -3854,10 +3854,29 @@ ops: stop-all.sh clean; boot warm-cache 95s; legs 12.2m/8.3m/8.7m (prompt 212->3
     the parent reports oracle ses_d7fa22db8ffevG2ntCjJ2iBNCi accepted the corrected wording for the archived boot_identity.json, which records problems: []. The original lost / invalid_evidence verdict, zero retries and provisional comparison stand unchanged.
     the parent handoff reports offline acceptance of corrected adapter 851654fc...a1e and test 510701a6...c6ec, with 9/9 saved mocked tests.
     the parent reports local Swift was verified running and both the parent and the same nonlocal Sol worker now load the coordinated ownership rules in AGENTS.md, Agents and prod.
-    corrected baseline: HOLD / NO STOP. The parent reports no denial, but no effective binding or evidence for that exact worker to perform the approved stop, quiet check, measurement, checked restore and one bounded Swift completion. No corrected legs ran and no new downtime approval was requested.
+    corrected baseline: the earlier HOLD / NO STOP was superseded by the completed window recorded below.
 
   follow-up status from the parent handoff
     3C: source corroboration for the pinned site only. 3D: tuned attribution and tuner work remain blocked.
     3E: restore repair d73bf6a5 was accepted offline with 74/74 saved mocked tests. This is not serving qualification.
     3F: diagnostic package only. The unmasked odd-tail barrier is a blocker, not an observed hang.
     quality: capture metadata only, with 4,995 exact positions per arm. Scored execution evidence, helper evidence and a live score remain pending. The quality writer is preparing a separate offline draft. No completed patch or launch is reported.
+
+2026-12-17 corrected five-leg warm baseline closed
+  saved run: run/pp-opt-warm-temp0-20261214/window3/speed_five_warm_legs_d995df88_e4863709_fresh_20261217/
+    ladder_verdict.json: measurement_complete, restore_ok true, zero retries, no failed leg.
+    regime: T=1.0 Thinking defaults, two passes, helper on, prompt and conversation caches off, frozen 154,734-token prompt, no fixed speed bar.
+    identity: engine d995df88, helper bd0e9971, PID 785987 and start ticks 322612 throughout. Each leg reused zero prompt tokens and ended naturally at EOS 248046 below the 3,600-token cap.
+  leg records: prompt tok/s / generated tok/s / output tokens
+    warmup: 381.4 / 21.6 / 2838
+    repeat_1: 390.6 / 22.7 / 2790
+    repeat_2: 391.8 / 18.9 / 648
+    repeat_3: 386.8 / 22.3 / 1099
+    repeat_4: 390.9 / 21.3 / 1877
+    n=5 means: prompt 388.30 tok/s, range 381.4 to 391.8; generation 21.36 tok/s, range 18.9 to 22.7. Warmup is graded leg 1; the four-repeat mean excludes it.
+    memory: max RSS 34,943 MiB, min MemAvailable 8,534 MiB, peak swap 0 MiB. Peak VRAM in MiB: card2 16,333, card3 16,241, card4 358, nvidia0 7,779. Low-VRAM warning recorded.
+  checked restore and completion by the same designated nonlocal owner
+    records/checked_restore_evidence.json: drain true, stop exit 0, prod SHA-256 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126, PID 2744506 and start ticks 579917. Both helper sockets accepted connections and all five ordered health probes passed.
+    saved owner receipt msg_2844153380018X0j5umU9sqMQ2: one real Swift completion, HTTP 200, OK in 0.784550 s, 2 of 16 tokens, no retry.
+  pins: adapter 851654fc79531d060ec30fed544210e3b7ec7b4cedf38a89bcb8e2c890c27a1e, runner e4863709, guard f9eb7453.
+  archived 3d95e7bd loss and provisional comparison unchanged. Nothing promoted, pushed or merged.
