@@ -1,0 +1,132 @@
+PART 3D TUNED-TABLE ENGAGEMENT PROBE SPECIFICATION
+
+EXISTING ARTIFACT VERDICT
+No accepted, usable single-request probe for the frozen table exists on disk.
+The closest serving draft is a three-leg runner accepted offline only. The one
+historical single-request run used an empty table and was a timed bracket leg.
+Neither qualifies Part 3D.
+
+W = run/pp-opt-warm-temp0-20261214/window3
+D = W/part3d_tuned_evidence_draft_20261217
+S = /mnt/srcds/Strata-wt-stack-part3d-atomics
+
+D/run_part3d_tuned_table_window_restore_v3.py:84-96,593-608,844-861 pins the
+tuned environment and runs warmup, warm_repeat_1 and warm_repeat_2. Its parser
+D/part3d_evidence.py:65-154 verifies process identity, the exact table-load and
+atomics lines, a matching down pick, no refusals, and fresh teardown summaries.
+It does not classify all picks into the three categories. The e934a18b digest is
+recorded at D/RESTORE_V3_SHA256SUMS:6; offline-only acceptance and the run hold
+are explicit at W/direct_sequence_window_plan_20261217/SEQUENCE_SPEC_v2.txt:70-75.
+
+D/standalone_tuner_recipe.sh:6-41 and D/README.md:17 give a separate GEMM parity
+recipe for one observed T and expected solution ID. It checks the selected
+binary, runtime identity, atomics policy, padding, numerical result and both
+pipeline exits; it does not write a table. Its required patch is unapplied and
+its binary unbuilt. It does not serve a request.
+
+run/pp-opt-isolated-20261212/runs/rocblas_probe/runbook-report.txt:47-50,74-97
+records one pinned timed A1 request on d995df88 with verbose logging and
+tuning/probe-empty-v1.txt. The archived
+run/pp-opt-isolated-20261212/arms/stack_s123_r2_bracket/logs/engine.log:69-72,92-94,13620-13623
+shows two empty loads, examples of the 13,350 default picks and two 0/0
+summaries. The replay against the frozen table is a prediction, not serving
+evidence.
+
+HOW TO READ THE LOG
+On the first lookup of (T,N,K,ldy) in each tuned-state cache the staged engine
+emits one of these format strings before trying the GEMM
+(S/src/prefill/gemm.cu:560-578):
+
+  "prefill gemm: rocBLAS solution %d for T=%lld N=%lld K=%lld ldy=%lld\n"
+  "prefill gemm: rocBLAS default kernel; no row for T=%lld N=%lld K=%lld ldy=%lld\n"
+
+The first line reports a signed solution ID and the actual dimensions. The second
+is identical for an explicit default row and a true no-row miss. There is no
+bucket or row-present field. Classify each request-scoped pick by replaying its
+exact (N,K,ldy) against the frozen table, then choosing the nearest bucket to
+actual T, smaller on ties. A numeric row must agree with the emitted ID; a
+default row and no matching shape are separate counts even though their log text
+is identical (S/src/prefill/rocblas_tuning.hpp:69-85,102-116).
+
+HOW TO READ A REFUSAL
+The engine strips the suffix after ":" from the device architecture and compares
+that architecture and the full runtime rocBLAS version to the header. The frozen
+header is STRATA_ROCBLAS_TUNING_V1 gfx906 4.1.0.cefa4a9b-dirty
+(tuning/gfx906-down-dense-v1.txt:1; S/src/prefill/gemm.cu:500-531). A mismatch is
+not silent in stderr, even if the request completes on defaults:
+
+  "rocBLAS tuning architecture mismatch: file=" arch " runtime=" expected_arch
+  "rocBLAS version mismatch: file=" version " runtime=" expected_version
+  "prefill gemm: %s (%s); rocBLAS's default kernels run\n"
+
+See S/src/prefill/rocblas_tuning.hpp:50-63 and S/src/prefill/gemm.cu:527-531. An
+unset or empty tuning variable returns silently: no tuned state, load line, picks
+or tuning summary from that path (gemm.cu:461-473). A solution-call refusal is
+different again: with verbose enabled the first two say
+"refused (status ...) ...; the default kernel this time"; the third says
+"three times; the default kernel runs for this shape" and disables that cached
+solution. Without verbose the first two are silent (gemm.cu:589-605). A 0/0
+destructor summary alone proves neither a load nor engagement.
+
+PROBE ELEMENTS
+
+Engine and environment. In a separately approved window use
+W/candidate-pin-part3d-23c03e0ea4/rpcw-hip/strata (ac44ee86) and its pinned
+helper, with W/live_3/configs/helper_mt_min_cpu0.json as the base. Require
+LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib,
+HSA_OVERRIDE_GFX_VERSION=9.0.6, STRATA_HIP_PROMPT_F16=1, STRATA_PREFILL_MMQ=0,
+STRATA_PREFILL_ATOMICS=not_allowed, STRATA_ROCBLAS_VERBOSE=1 and
+STRATA_ROCBLAS_TUNING=/mnt/srcds/Strata/tuning/gfx906-down-dense-v1.txt. Keep
+STRATA_PF_GEMM, STRATA_WMMA_GEMM and --warm-repeat-determinism absent. Verify the
+mapped rocBLAS pin and the existing table SHA-256
+1d3a9254ed6a14b818650331a9ee7b643e030340fda2fd5d11cccd2292a52346; never
+regenerate it. Sources: candidate README.txt:3-26, base config :74-115,170-174,
+v3 runner :80-85,593-608.
+
+One request. One non-streaming text chat request to
+swift-1.5-ud-iq3xxs-managed: one plain user message, no tools or images, thinking
+off, temperature=0, max_tokens=1. Pin the payload after confirming 65 tokens
+after chat templating, all fresh, in one unbroken read segment. This is one above
+the base 64-token short-read cutoff without changing server flags: the engine
+routes a segment longer than 64 to batched prefill
+(S/src/program/generate.cpp:1145,21152-21167,22507-22528; chat fields at v3 runner
+:397-405). The down GEMM takes routed rows ne or nr, not the full prompt length
+(S/src/prefill/prefill.cpp:7487-7519,9055-9075). For a positive down T within that
+segment the nearest bucket is 128, solution 605556491
+(tuning/gfx906-down-dense-v1.txt:58-59). This is a source-backed probe size, not
+an observed result.
+
+Capture and pass. Bind one fresh engine log to executable/hash, PID/start ticks,
+mapped library, effective environment and table digest. Capture from startup
+through graceful teardown, with request byte boundaries, payload digest, response
+status/usage, and exactly one completed serve record showing 0 reused + 65 read.
+Require the atomics "the pin took" and exact
+"rocBLAS tuning enabled (115 rows, 94 with a solution, gfx906, rocBLAS
+4.1.0.cefa4a9b-dirty)" evidence before attributing picks. Report tuned,
+default-row and no-row counts and fractions over all request-scoped first-pick
+lines, and the same breakdown for down picks. Require at least one in-request
+(2560,640,2560) tuned pick matching the expected ID, no refusal lines, and a
+fresh same-inode teardown suffix with a complete summary per loaded state,
+positive total tuned_launches and zero fallbacks (D/part3d_evidence.py:91-154;
+S/src/prefill/gemm.cu:461-465,547-550).
+
+Do not qualify. Wrong or unproven process, library, table or pin; missing or
+contradictory load/pick evidence; cache reuse, retry, nonfinite error or no
+matching tuned down pick; any solution refusal or positive fallback count;
+missing, stale or truncated summaries, including after a forced stop. Keep boot
+picks outside the request denominator. No warmup, comparison arm, timed leg,
+throughput result or automatic retry.
+
+LIMITS
+A pick is a cache decision, not a launch count. The shutdown counters aggregate
+rocBLAS acceptances and failed tuned calls; they do not count intentional
+defaults or no-row calls, and they do not attribute results by shape, expert,
+layer or device. A complete zero-refusal log with a matching down pick supports
+at least one rocBLAS-accepted down-shape call, not GPU parity, full-workload
+coverage or speed (S/src/prefill/gemm.cu:560-605; D/README.md:13-17).
+
+The request may execute gate/up on the default path, but it cannot exercise a
+tuned gate/up selection with this table. The exact (1280,2560,1280) shape is
+absent, and changing T cannot make an exact-shape miss match
+(S/src/prefill/prefill.cpp:9068-9075; S/src/prefill/rocblas_tuning.hpp:105-116;
+tuning/gfx906-down-dense-v1.txt:1-116).

@@ -1,0 +1,68 @@
+{
+  "schema": "strata-binding-linked-qualification-receipt-design-v1",
+  "release": false,
+  "live_admission": false,
+  "accepted_bindings_manifest_sha256": "76a6971075758b8cc3cec56ab9a88bc1d8f4f7966973b6ce5e218db3ff46f7bd",
+  "trust": {
+    "independent_expected_manifest": "HOLD: authenticated, exact expected package, matrix, role and input hashes, observer/capture contract, qualification payload and approved scope, host/owner/window authorization and expiry, all established before stop. Store separately from observed receipts.",
+    "runtime_identity": "PIDs, start ticks, inodes and times are observed, not invented pre-stop pins. Bind to the authorized launch and exclusive window, enforce first attached generation and verify stable live ownership. Synthetic tests use predeclared numbers only.",
+    "decision": "Missing, unknown, ambiguous, expired or inconsistent evidence is HOLD. A hash pins bytes, not semantic success or authorization."
+  },
+  "lifecycle": [
+    "Before stop: verify independent pins and approval; hold on every unresolved input. 07 needs accepted OFF/ON device parity and dispatch proof before its serving qualification.",
+    "In-window: each required qualification uses its pinned role and fresh owned log/receipt set. No speed leg or unapproved request during qualification. Record arm, role, manifest/config hashes, window/host/owner and approval, per-boot identity and proof.",
+    "Finish each qualification with verified teardown and 20 seconds continuous quiet. Record departed boot ownership, absent trial lane artifacts and listener, interval and evidence identity. Reject incomplete or stale evidence.",
+    "Use a fresh graded boot and its distinct config, logs and receipt. Bind the exact verified qualification receipt hash to that arm/window; verify ordering and recheck graded ownership before legs. Numeric generation may reset for a fresh supervisor; never use generation alone.",
+    "Apply matched-control prerequisites separately: 02 for 04/05; 03 for 06. A dependency links the exact accepted evidence and comparison tuple, not just arm name or chronology."
+  ],
+  "live_receipt_evidence": {
+    "identity": [
+      "window/host/boot ID, designated owner, authenticated authorization hash and validity",
+      "accepted binding manifest, approved admission matrix and independent expected-manifest hashes",
+      "arm, role, exact config/argv/environment/artifact/model/runtime/observer/scope hash match",
+      "first attached generation; supervisor/launcher/engine/helper/server PID and start ticks; listener and socket ownership",
+      "fresh role-specific log paths and device/inode/start offsets/readback hashes; finite window chronology and stable identity"
+    ],
+    "qualification": {
+      "03": "Exact ac44 default profile, no table, literal not_allowed and positive serving atomics evidence at its actual emitter phase. Accepted matched-default record for 06.",
+      "06": "Same ac44 and matched 03 atomics/runtime. Pin table and separate exact approved strict 65-token probe payload, token gate and observer. Bind the actual T, nearest row under the pinned lookup rule and selected solution to the request, engine/log and complete dispatch/teardown evidence beyond stock verbose, including cache hits and keys first looked up before the request. Every in-scope lookup carries one disposition: accepted solution, refused with status, explicit default-bucket hit, no-row table miss, or unobservable. Require zero explicit default-bucket hits, zero table misses, zero refusals including the first two normally suppressed per state/key, zero unobservable dispatches, and at least one accepted exact down-projection dispatch at N=2560 K=640 ldy=2560; reconcile deduplicated request and lifetime totals with summed fallbacks and tuned_launches from the same fresh teardown. Require parity; any hit, miss, refusal or unobservable outcome fails. No sixth leg.",
+      "07": "Accepted OFF/ON device attribution and complete dispatch/parity results under independently pinned diagnostic binaries, runtime/device, observer and cases. Bind approval of that evidence plus serving qualification for exact a0fe bytes. Diagnostics and historical binaries cannot substitute."
+    },
+    "graded": [
+      "exact fresh graded identity; same-window qualification hash where required; disjoint process-start/log identities after drain",
+      "five frozen warm legs only; warmup graded; no qualification proof carried as graded evidence"
+    ]
+  },
+  "synthetic_comparator": {
+    "module": "receipt_checker.py",
+    "entry": "compare_synthetic(matrix, expected_fixture, arm_id, qualification, graded)",
+    "success": "No returned admission state. Only the separate known synthetic fixture may be used. Nothing here reads live evidence, authenticates approvals or dispatches work.",
+    "receipt_fields": [
+      "fixture",
+      "live_evidence",
+      "release",
+      "arm",
+      "role",
+      "created_for_role",
+      "bindings_sha256",
+      "window",
+      "hashes",
+      "pins",
+      "started",
+      "finished",
+      "generation",
+      "processes",
+      "logs",
+      "receipt_path"
+    ],
+    "qualification_only": [
+      "proof",
+      "drain"
+    ],
+    "graded_only": [
+      "leg_plan",
+      "qualification_sha256 (03/06/07 only)"
+    ],
+    "notes": "The proof fields are synthetic placeholders matched to separately declared fixtures. Live dependency evaluation, evidence authentication, health/owner checks, hardware/runtime proof, and semantic dispatch validation remain specification-only."
+  }
+}

@@ -1,0 +1,28 @@
+strata:
+  input: HIP_EXECUTABLE_LINKER__strata_Release
+    CMakeFiles/strata.dir/src/program/generate.cpp.o
+    | libstrata_engine.a
+    | libstrata_prefill.a
+    | libstrata_spec.a
+    | libstrata_engine.a
+    | libstrata_kernels.a
+    | libstrata_core.a
+    | libstrata_kernels_cpu.a
+    | ggml/src/libggml-cpu.a
+    | /opt/rocm-6.1.0/lib/libhipblas.so.2.1.60100
+    | /opt/rocm-6.1.0/lib/librocblas.so.4.1.60100
+    | libstrata_mmq.a
+    | /opt/rocm-6.1.0/lib/libamdhip64.so.6.1.60100
+    | /opt/rocm-6.1.0/lib/libamdhip64.so.6.1.60100
+    | ggml/src/libggml-base.a
+    || ggml/src/libggml-base.a
+    || ggml/src/libggml-cpu.a
+    || libstrata_core.a
+    || libstrata_engine.a
+    || libstrata_kernels.a
+    || libstrata_kernels_cpu.a
+    || libstrata_mmq.a
+    || libstrata_prefill.a
+    || libstrata_spec.a
+  outputs:
+    all

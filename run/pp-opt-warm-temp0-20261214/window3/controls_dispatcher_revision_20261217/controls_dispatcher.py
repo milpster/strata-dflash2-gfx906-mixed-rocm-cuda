@@ -117,6 +117,22 @@ class PreflightReceiptUnwritable(Refused):
     pass
 
 
+class StopPhaseRefused(Refused):
+    pass
+
+
+def _unavailable_stop(*args, **kwargs):
+    raise StopPhaseRefused('stop is not available from preflight binding')
+
+
+class RecoveryPaths:
+    __slots__ = ('out',)
+    stop_stack = staticmethod(_unavailable_stop)
+
+    def __init__(self, out):
+        self.out = out
+
+
 class SocketInspectionRefused(SharedFailure):
     pass
 
@@ -269,6 +285,11 @@ def _release_gate(manifest, gate_pin, inventory):
     return gate
 
 
+def _host_ready(io, owner_id):
+    return (io.owner_identity() == owner_id and io.readiness_verified() is True
+            and io.gpu_exclusive() is True and io.shared_safe() is True)
+
+
 def _release(io, manifest_pin, gate_pin, inventory):
     digest = inventory['manifest_sha256']
     if manifest_pin != {'path': str(MANIFEST), 'sha256': digest}:
@@ -304,9 +325,15 @@ def _release(io, manifest_pin, gate_pin, inventory):
             raise Refused(f'missing approved timing bound: {key}')
     if io.now() >= manifest['cutoff'] - manifest['reserve']:
         raise Refused('release gate expired or recovery reserve reached')
+    if (manifest['initial_bound'] <= 5 or manifest['recovery_bound'] <= 5
+            or manifest['fallback_bound'] <= 35):
+        raise Refused('stop and drain bounds omit quiet sampling or fallback wait')
     if manifest['reserve'] < manifest['recovery_bound'] + manifest['fallback_bound'] + 60:
         raise Refused('reserve does not cover recovery, fallback and full completion')
-    _refs(manifest['pins'])
+    binding = manifest.get('owner_binding')
+    if binding != inventory.get('owner_binding') or not isinstance(binding, dict) or set(binding) != {'path', 'sha256'}:
+        raise Refused('owner binding differs from the accepted inventory')
+    _refs([binding, *manifest['pins']])
     for i, (arm, entry) in enumerate(entries.items()):
         boot, pin_profile, exe, sha, helper, helper_sha, set_env, unset = REGISTRY[arm]
         if (entry['exe'], entry['sha256']) != (exe, sha):
@@ -320,7 +347,7 @@ def _release(io, manifest_pin, gate_pin, inventory):
                 or type(entry['retries']) is not int or entry['retries'] != 0
                 or type(entry['request_cap']) is not int or entry['request_cap'] != 5 or entry['speed_bar'] is not None
                 or not _positive(entry['arm_bound']) or not _positive(entry['leg_bound'])
-                or not _positive(entry['teardown_bound'])
+                or not _positive(entry['teardown_bound']) or entry['teardown_bound'] <= 5
                 or entry['arm_bound'] < 5 * entry['leg_bound'] + entry['teardown_bound']):
             raise Refused(f'control profile mismatch: {arm}')
         deps = entry['depends']
@@ -338,12 +365,13 @@ def _boot_env(entry, identity):
             and all(key in env and env[key] is None for key in entry['unset']))
 
 
-def _socket_evidence(io, row):
+def _socket_evidence(io, row, limit=None):
     row['sockets'] = {}
     errors = []
     for name in SOCKETS:
         try:
-            observed = io.inspect_socket(name)
+            observed = (io.inspect_socket(name, timeout=_remaining(io, limit)) if limit is not None
+                        else io.inspect_socket(name))
             if (not isinstance(observed, dict) or observed.get('ok') is not True
                     or type(observed.get('absent')) is not bool):
                 row['sockets'][name] = observed
@@ -359,15 +387,24 @@ def _socket_evidence(io, row):
     return all(item['absent'] is True for item in row['sockets'].values())
 
 
+def _remaining(io, deadline):
+    remaining = deadline - io.now()
+    if not _positive(remaining):
+        raise TimeoutError('stop and drain budget exhausted')
+    return remaining
+
+
 def _drain(io, evidence):
+    limit = evidence['drain_deadline']
     samples = evidence.setdefault('samples', [])
     for i in range(6):
         row = {'sample': i}
         samples.append(row)
         try:
-            absent = _socket_evidence(io, row)
-            row['process'] = io.inspect_stack()
-            row['port'] = io.inspect_port(8009)
+            absent = _socket_evidence(io, row, limit)
+            row['process'] = io.inspect_stack(timeout=_remaining(io, limit))
+            row['port'] = io.inspect_port(8009, timeout=_remaining(io, limit))
+            _remaining(io, limit)
             row['quiet'] = (row['process']['ok'] is True and row['process']['empty'] is True
                             and row['port']['ok'] is True and row['port']['empty'] is True and absent)
         except ERRORS as error:
@@ -376,11 +413,16 @@ def _drain(io, evidence):
             evidence.update(failed_check='independent_drain', sample=i)
             return False
         if i < 5:
+            if limit - io.now() <= 1:
+                evidence.update(failed_check='drain_budget', sample=i)
+                return False
             io.sleep(1)
     return True
 
-def _stop(stop, evidence):
-    raw = stop()
+def _stop(io, signal_stop, evidence, bound, *, drain_deadline=None):
+    evidence['bound_seconds'] = bound
+    evidence['drain_deadline'] = io.now() + bound if drain_deadline is None else drain_deadline
+    raw = signal_stop(signal_deadline=evidence['drain_deadline'] - 5)
     evidence['raw_stop'] = raw
     code = raw['exit_code']
     evidence['exit_code'] = code
@@ -468,7 +510,7 @@ def _run_arm(io, private, runner, entry, row, adir, stop, deadline, check_shared
         if attempts_closed != 1:
             raise SharedFailure('second teardown refused')
         try:
-            receipt['verified'] = _stop(stop, receipt) == 0 and _drain(io, receipt)
+            receipt['verified'] = _stop(io, stop, receipt, entry['teardown_bound']) == 0 and _drain(io, receipt)
         except ERRORS as error:
             receipt['error'] = _error(error)
         if not receipt['verified']:
@@ -501,7 +543,7 @@ def _run_arm(io, private, runner, entry, row, adir, stop, deadline, check_shared
         attempt = attempts[0]
         row['runner_outcome'] = {key: attempt[key] for key in
             ('status', 'error', 'fail_class', 'invalid_evidence', 'invalid_legs', 'pin_evidence_gates') if key in attempt}
-    if tried_boot and boot_ok:
+    if row['requests_sent'] or (tried_boot and boot_ok):
         observed = io.arm_evidence(entry, adir, result)
         row.update(leg_records=observed['leg_records'], source_gates=observed['source_gates'],
                    qualification_records=observed['qualification_records'], evidence_obtained=boot_ok)
@@ -554,25 +596,22 @@ def dispatch(io, manifest_pin, gate_pin):
     private = ModuleType('pinned_private_controls_binding')
     exec(compile(private_raw, str(PRIVATE), 'exec'), vars(private))
     raw_manifest, manifest, gate = _release(io, manifest_pin, gate_pin, inventory)
-    if dict(os.environ) != base.RUNTIME or io.authorized(manifest, gate_pin) is not True or io.shared_safe() is not True:
+    if (dict(os.environ) != base.RUNTIME or io.authorized(manifest, gate_pin) is not True
+            or not _host_ready(io, manifest['owner'])):
         raise Refused('unverified owner, scope or safety')
     deadline = manifest['cutoff'] - manifest['reserve']
     if io.now() >= deadline or OUT.parent.resolve(strict=True) != OUT.parent:
         raise Refused('no measurement time or nonliteral output parent')
     sockets_before_stop = {}
     _socket_evidence(io, sockets_before_stop)  # May be present; inspection must succeed.
-    try:
-        risk = {k: gate[k] for k in ('gate_kind', 'authorship_proven', 'risk_acknowledgement')}
-        _preflight_receipt(base, manifest, manifest_pin, gate_pin, inventory, risk, sockets_before_stop)
-    except (OSError, ValueError) as error:
-        raise PreflightReceiptUnwritable('cannot reserve output and persist preflight receipt') from error
+    risk = {k: gate[k] for k in ('gate_kind', 'authorship_proven', 'risk_acknowledgement')}
     rec = OUT / 'records'
     entries = manifest['arms']
     rows = {arm: _no_boot(arm, entries[arm], inventory['manifest_sha256']) for arm in REGISTRY}
     for path, digest in (*PINS.items(), *base.PREFLIGHT_PINS):
         base._pinned_bytes(path, digest)
 
-    stop = io.pin_checked_stop(base)
+    raw_stop = io.pin_checked_stop(base.STOP, dict(base.PREFLIGHT_PINS)[base.STOP], manifest['owner_binding'])
     if io.authorized(manifest, gate_pin) is not True or io.shared_safe() is not True or io.now() >= deadline:
         raise Refused('owner, safety or cutoff changed before stop')
     _socket_evidence(io, {})
@@ -581,6 +620,31 @@ def dispatch(io, manifest_pin, gate_pin):
     verdict['release_gate_risk'] = risk
     initial, raw_restore, emitted = {'release_gate_risk': risk}, [], set()
     checked = None
+    phase = 'preflight'
+    initial_started = False
+
+    def require_stop_phase(required_phase):
+        if phase != required_phase:
+            raise StopPhaseRefused(f'{required_phase} stop refused in {phase}')
+        if required_phase == 'initial_stop' and initial_started:
+            raise StopPhaseRefused('initial stop already started')
+        if required_phase != 'initial_stop' and not initial_started:
+            raise StopPhaseRefused(f'{required_phase} stop refused before initial stop starts')
+
+    def stop_for(required_phase):
+        def signal(*, signal_deadline):
+            nonlocal initial_started
+            require_stop_phase(required_phase)
+            try:
+                timeout = _remaining(io, signal_deadline)
+            except TimeoutError as error:
+                if required_phase == 'initial_stop':
+                    raise StopPhaseRefused('initial stop deadline leaves no positive signal budget') from error
+                raise
+            if required_phase == 'initial_stop':
+                initial_started = True
+            return raw_stop(timeout=timeout)
+        return signal
 
     def persist(path, data):
         try:
@@ -595,12 +659,27 @@ def dispatch(io, manifest_pin, gate_pin):
         return persist(OUT / 'arms' / arm / 'records/sequence_arm_evidence.json', rows[arm])
 
     def standalone():
+        nonlocal phase
+        if phase != 'awaiting_guard':
+            raise StopPhaseRefused(f'initial stop refused in {phase}')
+        phase = 'preparing_stop'
         try:
-            code = _stop(stop, initial)
+            _preflight_receipt(base, manifest, manifest_pin, gate_pin, inventory, risk, sockets_before_stop)
+        except (OSError, ValueError) as error:
+            raise PreflightReceiptUnwritable('cannot reserve output and persist preflight receipt') from error
+        checked_at = io.now()
+        check_initial_budget(checked_at)
+        drain_deadline = min(checked_at + checked_manifest['initial_bound'], deadline - first['arm_bound'])
+        phase = 'initial_stop'
+        try:
+            code = _stop(io, stop_for('initial_stop'), initial, manifest['initial_bound'], drain_deadline=drain_deadline)
         except ERRORS as error:
-            verdict['block_error'] = initial['stop_error'] = _error(error)
-            persist(rec / 'initial_stop.json', initial)
+            if initial_started:
+                verdict['block_error'] = initial['stop_error'] = _error(error)
+                persist(rec / 'initial_stop.json', initial)
             raise
+        finally:
+            phase = 'initial_drain'
         if code != 0:
             verdict['block_error'] = 'standalone stop exit or exact marker did not verify'
             persist(rec / 'initial_stop.json', initial)
@@ -611,18 +690,43 @@ def dispatch(io, manifest_pin, gate_pin):
         saved = persist(rec / 'initial_stop.json', initial)
         return initial['verified'] and saved
 
-    io.bind_recovery(recovery)
+    binding = io.bind_recovery(RecoveryPaths(OUT), owner_binding=manifest['owner_binding'],
+                               recovery_bound=manifest['recovery_bound'], fallback_bound=manifest['fallback_bound'])
+    if (not isinstance(binding, dict) or not all(callable(binding.get(k)) for k in ('restore', 'log', 'sleep'))
+            or not isinstance(binding.get('engine_sha256'), str)
+            or len(binding['engine_sha256']) != 64 or any(c not in '0123456789abcdef' for c in binding['engine_sha256'])
+            or binding['engine_sha256'] == recovery.PROD_ENGINE_SHA):
+        raise Refused('recovery binding must supply explicit hooks and a nonhistorical engine digest')
+    recovery.PROD_ENGINE_SHA = binding['engine_sha256']
     recovery.OUT = OUT
-    recovery.stop_stack = lambda *, evidence: _stop(stop, evidence)
+    recovery.time = type('RecoveryClock', (), {'sleep': staticmethod(binding['sleep'])})
+    historical_restore = recovery.restore
+    launch = binding['restore']
+
+    def restore_bound(*, drain, stop_exit_code, clear_attention=False, failures=None):
+        if drain is False:
+            return historical_restore(drain=False, stop_exit_code=stop_exit_code, failures=failures)
+        current = launch(drain=drain, stop_exit_code=stop_exit_code, clear_attention=clear_attention)
+        recovery.write_restore_record(current)
+        return current
+
+    recovery.restore = restore_bound
     recovery_samples = []
 
-    def recovery_drain(evidence):
+    def recovery_stop(*, evidence):
+        require_stop_phase('recovery')
         recovery_samples.append(evidence)
+        bound = manifest['recovery_bound'] if evidence['attempt'] == 0 else manifest['fallback_bound'] - 30
+        return _stop(io, stop_for('recovery'), evidence, bound)
+
+    recovery.stop_stack = recovery_stop
+
+    def recovery_drain(evidence):
         return _drain(io, evidence)
 
     recovery.restore_drain_ok = recovery_drain
     recovery.write_restore_record = raw_restore.append
-    diagnostic = recovery.log
+    diagnostic = binding['log']
 
     def safe_log(message):
         try:
@@ -633,16 +737,24 @@ def dispatch(io, manifest_pin, gate_pin):
     recovery.log = safe_log
     restore = recovery.restore_after_drain
     verify = recovery.restore_verification_failures
-    if not callable(restore) or not callable(verify) or not callable(stop):
+    if not callable(restore) or not callable(verify) or not callable(raw_stop):
         raise Refused('stop or recovery binding failed')
 
     def checked_restore():
-        nonlocal checked
+        nonlocal checked, phase
+        if not initial_started:
+            # The pinned guard can call back after a receipt or timeout failure before any signal.
+            return
+        if phase not in ('initial_drain', 'measurement'):
+            raise StopPhaseRefused(f'checked recovery refused in {phase}')
+        phase = 'recovery'
         try:
             current = restore(clear_attention=True)
         except ERRORS as error:
             verdict['recovery_error'] = _error(error)
             raise
+        finally:
+            phase = 'finishing'
         failures = verify(current)
         if (not recovery_samples or recovery_samples[-1].get('exit_code') != 0
                 or len(recovery_samples[-1].get('samples', ())) != 6
@@ -660,7 +772,11 @@ def dispatch(io, manifest_pin, gate_pin):
             _read_pin(PRIVATE, inventory['private_binding_sha256'])
             _read_pin(SELECTOR_GRADER, SELECTOR_SHA)
             _read_pin(Path(__file__).resolve(), inventory['dispatcher_sha256'])
-            _refs(manifest['pins'])
+            _refs([manifest['owner_binding'], *manifest['pins']])
+            for entry in manifest['arms'].values():
+                _arm_refs(entry)
+            if not _host_ready(io, manifest['owner']):
+                raise Refused('owner, readiness, GPU exclusivity or shared safety changed')
             _read_pin(MANIFEST, inventory['manifest_sha256'])
             _read_pin(RELEASE_GATE, inventory['release_gate_sha256'])
             _read_pin(PIN_APPROVAL, inventory['arm_pin_approval_sha256'])
@@ -676,7 +792,6 @@ def dispatch(io, manifest_pin, gate_pin):
             raise Refused('arm binding does not match the accepted private binding')
         adir = OUT / 'arms' / arm
         cfg_raw = _read_pin(Path(entry['config']['path']), entry['config']['sha256'])
-        _strict_json(cfg_raw)
         config = _strict_json(cfg_raw)
         if arm == DEFAULT and entry['pin_profile'] == 'default_not_allowed':
             ref = entry['matched_tuned_config']
@@ -696,10 +811,13 @@ def dispatch(io, manifest_pin, gate_pin):
                 raise HelperPinMismatch('selector grader helper disagrees with fixed registry')
             grader.HELPER_SHA = entry['helper']['sha256']
         runner = private.bind(RUNNER, runner_raw, entry, adir, cfg_raw, selector=grader)
+        runner.stop_stack = _unavailable_stop
         io.bind_arm_operations(runner, entry, adir)
         runners[arm] = runner
 
     def invoke(recover):
+        nonlocal phase
+        phase = 'measurement'
         original = None
         try:
             for arm, row in rows.items():
@@ -715,7 +833,7 @@ def dispatch(io, manifest_pin, gate_pin):
                             _arm_refs(entry)
                         except (Refused, OSError) as error:
                             raise SharedFailure(_error(error)) from error
-                        _run_arm(io, private, runners[arm], entry, row, OUT / 'arms' / arm, stop, deadline, check_shared)
+                        _run_arm(io, private, runners[arm], entry, row, OUT / 'arms' / arm, stop_for('measurement'), deadline, check_shared)
                     except Refused as error:
                         row['reason'] = _error(error)
                     except ERRORS as error:
@@ -739,8 +857,12 @@ def dispatch(io, manifest_pin, gate_pin):
                 if original is None:
                     raise
 
+    def check_initial_budget(now):
+        if now + checked_manifest['initial_bound'] + first['arm_bound'] > deadline:
+            raise Refused('initial stop, drain and first arm do not fit before recovery reserve')
+
     checked_raw, checked_manifest, checked_gate = _release(io, manifest_pin, gate_pin, inventory)
-    if (dict(os.environ) != base.RUNTIME or checked_raw != raw_manifest or checked_gate != gate or io.shared_safe() is not True
+    if (dict(os.environ) != base.RUNTIME or checked_raw != raw_manifest or checked_gate != gate or not _host_ready(io, checked_manifest['owner'])
             or io.authorized(checked_manifest, gate_pin) is not True):
         raise Refused('release, owner or shared safety changed before stop')
     first = checked_manifest['arms'][next(iter(REGISTRY))]
@@ -750,15 +872,19 @@ def dispatch(io, manifest_pin, gate_pin):
         check_shared()
     except SharedFailure as error:
         raise Refused('shared pins changed before stop') from error
-    if io.now() + checked_manifest['initial_bound'] + first['arm_bound'] > deadline:
-        raise Refused('initial stop, drain and first arm do not fit before recovery reserve')
+    check_initial_budget(io.now())
+    phase = 'awaiting_guard'
     try:
         guard.run_with_stop_recovery(standalone_stop=standalone, independent_quiet=quiet,
                                      invoke_runner=invoke, checked_restore=checked_restore)
     except ERRORS as error:
+        if not initial_started:
+            raise
         verdict.setdefault('block_error', _error(error))
         if checked is None:
             verdict['recovery_or_handoff_error'] = _error(error)
+    finally:
+        phase = 'finishing'
     if recovery_samples:
         persist(rec / 'recovery_drain.json', recovery_samples)
     if raw_restore:
@@ -767,7 +893,7 @@ def dispatch(io, manifest_pin, gate_pin):
         persist(rec / 'checked_restore_evidence.json', checked)
         observation = None
         try:
-            if io.authorized(manifest, gate_pin) is not True:
+            if io.owner_identity() != manifest['owner']:
                 raise Refused('completion owner no longer verified')
             observation = io.complete_swift('http://127.0.0.1:8009/v1/chat/completions',
                                             json.loads(json.dumps(COMPLETION)), deadline=60, retries=0)

@@ -1,0 +1,32 @@
+strata: #deps 30, deps mtime 1797530357024105138 (VALID)
+    /lib/x86_64-linux-gnu/crt1.o
+    /lib/x86_64-linux-gnu/crti.o
+    /opt/rocm-6.1.0/lib/llvm/lib/clang/17/lib/linux/clang_rt.crtbegin-x86_64.o
+    CMakeFiles/strata.dir/src/program/generate.cpp.o
+    libstrata_engine.a
+    libstrata_prefill.a
+    libstrata_spec.a
+    libstrata_kernels.a
+    libstrata_core.a
+    libstrata_kernels_cpu.a
+    ggml/src/libggml-cpu.a
+    /opt/rocm-6.1.0/lib/libhipblas.so.2.1.60100
+    /opt/rocm-6.1.0/lib/librocblas.so.4.1.60100
+    libstrata_mmq.a
+    /opt/rocm-6.1.0/lib/libamdhip64.so.6.1.60100
+    ggml/src/libggml-base.a
+    /lib/x86_64-linux-gnu/libm.so
+    /usr/lib/x86_64-linux-gnu/libm.so.6
+    /usr/lib/x86_64-linux-gnu/libmvec.so.1
+    /usr/lib/gcc/x86_64-linux-gnu/15/libgcc.a
+    /usr/lib/gcc/x86_64-linux-gnu/15/libstdc++.so
+    /opt/rocm-6.1.0/lib/llvm/lib/clang/17/lib/linux/libclang_rt.builtins-x86_64.a
+    /usr/lib/gcc/x86_64-linux-gnu/15/libgcc_s.so
+    /lib/x86_64-linux-gnu/libgcc_s.so.1
+    /lib/x86_64-linux-gnu/libc.so
+    /usr/lib/x86_64-linux-gnu/libc.so.6
+    /usr/lib/x86_64-linux-gnu/libc_nonshared.a
+    /lib64/ld-linux-x86-64.so.2
+    /opt/rocm-6.1.0/lib/llvm/lib/clang/17/lib/linux/clang_rt.crtend-x86_64.o
+    /lib/x86_64-linux-gnu/crtn.o
+

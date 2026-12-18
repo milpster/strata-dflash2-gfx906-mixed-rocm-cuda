@@ -1,0 +1,1 @@
+/usr/bin/env -i /usr/bin/bwrap --unshare-net --ro-bind / / --dev /dev --tmpfs /run --bind /mnt/srcds/Strata/build-3f-wave64-serving-allowlisted /mnt/srcds/Strata/build-3f-wave64-serving-allowlisted --chdir /mnt/srcds/Strata/build-3f-wave64-serving-allowlisted -- /bin/bash --noprofile --norc /mnt/srcds/Strata/build-3f-wave64-serving-allowlisted/run_serving_build.sh

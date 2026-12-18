@@ -1,0 +1,30 @@
+READINESS REPORT — REPAIR REQUIRED
+
+Status: NOT READY for a combined seven-arm window.
+
+Settled package:
+  REPAIR_REQUIRED.txt
+  SHA256_INPUTS
+
+Decision:
+  No executable patch is staged. The pinned restore route cannot enforce one supervisor generation. Its supervisor can respawn after startup or peer failure, while the runner's restore loop can retry indefinitely. The existing path must be refused before a stop. A future candidate needs an independently pinned restore-only supervisor; the incumbent is out of scope for changes.
+
+Checks completed:
+  sha256sum -c SHA256_INPUTS: exit 0; all 12 source pins matched.
+  Target inventory: note-only; no runner, launcher, supervisor, config or test file added.
+  Reviewed file hashes: REPAIR_REQUIRED.txt 74908f6e0c3db8addd36cc6fd849a78b23bcfc17e6cea046f9b8a2cc6f12a518; SHA256_INPUTS 391e99341d86f1242b5ea84828b33d487fa016cf740017d34213176ec6948d27; original READINESS_REPORT.txt 061a5674dc1c7c884f5a528c81fabd686bf8cf2b14886d8f1d0f47cc77990f9c. This revision records the verdict; the note and manifest are unchanged.
+  Live operations, services, network, signals, sockets, GPU, deployment, provisioning and children: not run.
+  Frozen runner/full fixture tests: skipped because no executable patch was staged.
+
+Oracle verdict (2026-12-17 20:44, msg_285c02b3d001FFlKeIboBBZsK0): accurate as a blocker and repair specification, not stop or restore authorization. Prevent a second child launch inside the pinned restore supervisor and disable server startup retries. Use finite, non-renewing deadlines for startup, loaded health and final proof, with one real Swift completion attempt capped at 120 seconds. Failure goes to operator hold without retry or fallback.
+
+Open blockers:
+  Parent integration/validation: pending.
+  Separately reviewed incumbent shutdown and stopped receipt. Administrator evidence must exclude competing lifecycle actors and unauthorized writers, including same-UID actors and existing writable descriptors, through stop and restore in the actual service namespace. Cover incumbent teardown and the state, .new, lock, history and socket paths.
+  Designated owner and approved window-time authorization: missing here.
+  Stale trial artifact archive proof and local Swift idle proof: missing here.
+  All seven arm bindings and untimed qualification of arms 03, 06 and 07: pending outside this package.
+
+Required next action:
+  Do not stop production or run the seven-arm window. Settle and review a restore-only supervised binding that prevents a second generation before the parent integrates any candidate. No aggregate window cap or fixed restore reserve is proposed. The five graded legs and request regime are unchanged.
+

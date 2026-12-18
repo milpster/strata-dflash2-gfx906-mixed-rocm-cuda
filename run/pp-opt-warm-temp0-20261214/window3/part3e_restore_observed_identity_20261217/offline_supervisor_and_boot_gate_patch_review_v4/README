@@ -1,0 +1,76 @@
+Offline review v4 — mandatory production digest and gated spawn
+
+Status: offline only. Neither patch was applied. No production action, child dispatch, Git index change, commit or push. v3 and its logs remain byte-identical. v4 is sealed for independent validation, not approved for application or production use.
+
+Production history and spawn
+
+The canonical production coordinates are unchanged: state /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed-supervisor.json, lock /mnt/srcds/Strata/run/mixed-supervisor.lock, and the two production sockets /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock and /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock. supervise takes the canonical exclusive lock; it must already exist and normal run does not recreate it. Startup still refuses missing, unreadable or invalid history by name before spawn or normal publication. With valid history, the ordinary run and recovery routes require STRATA_EXPECTED_PRODUCTION_HISTORY_SHA256: missing or empty is PRODUCTION_GENERATION_HISTORY_DIGEST_REQUIRED; a malformed value is PRODUCTION_GENERATION_HISTORY_DIGEST_INVALID. The digest must match the exact bytes of the stopped record or the first-provisioning seed. There is no implicit digest fallback. When the already-authorized supervisor retries, it pins the device, inode and digest of the backoff record it just wrote under the same lock instead of accepting whatever is on disk. The expectation is stripped from the launcher environment.
+
+The supervisor keeps both the open locked descriptor and the open history descriptor through the validation-to-spawn interval. verify_spawn_inputs checks the open lock against the canonical pathname and rereads and hashes the pinned history bytes, checking that its pathname still names that inode. spawn_production performs this before and after Popen (postimage 403–424). Popen starts only a Python gate process with an inherited read end; the launcher is not executed until the supervisor sends its one-byte permit after the second check. Replacements detected before Popen cause zero spawn calls. Replacements detected during Popen close the gate without a permit and reap the gate process, without a launcher invocation or normal state publication. The lock remains held at the permit. An advisory lock does not prevent an actor with write access from mutating files outside the protocol, and the samples are not a kernel-atomic lock-and-exec transaction against such an actor. Keep the directory and both paths under the approved owner; this does not authorize direct diagnostics, unpatched launchers, or any bypass of the canonical supervisor route.
+
+Provisioning is a separate non-spawning first-install action, never a repair. Existing history (including an unreadable entry or dangling symlink) refuses PRODUCTION_HISTORY_PROVISIONING_NOT_FRESH even if the lock is missing; an existing lock, sockets, event log or pending state also refuse. Keep existing installation evidence. Never delete the lock/history or invoke provisioning to recover this deployment. A genuinely fresh installation must separately provision, then explicitly supply its seed digest on the first run.
+
+The adapter preserves v3's explicit launcher/config/engine approval, retired-engine rejection, named pre-stop refusals, canonical capture checks, and once-only recovery. It pins the v4 supervisor postimage and passes the exact stopped-record digest only to the approved recovery launcher. No live host binding was created. Recovery is not approved if the host drops the digest or fails to use the pinned supervisor.
+
+Draft runner and trial isolation
+
+Once the draft patch is applied, invoking its on-disk restore subcommand or its standalone restore functions refuses by name: FIVE_LEG_STANDALONE_RESTORE_FORBIDDEN. Direct CLI run without the isolated binding refuses TRIAL_ISOLATION_BINDING_REQUIRED. The approved callback requires route=five_leg_draft and loads only the exact pinned draft postimage, removes standalone restore and CLI code before compilation, and reaches production recovery only through the once-only guard. The draft's historical launcher and engine constants do not select any launch; the approved loader excludes them. The trial boot requires an injected binding; the old trial invocation of the production launcher is removed, not available as a fallback. No live binding is supplied.
+
+The controls route must never call five_leg_workload from this package. A controls_only route refuses FIVE_LEG_CONTROLS_ROUTE_FORBIDDEN before isolation or loader access; a missing or unknown route also refuses. The controls and five-leg lock names belong to different routes; this package does not accept aliases or change the five-leg lock. Neither v3 nor v4 is accepted for the controls block. Approval records must not bind this package before it passes independent validation; this offline seal and its tests are not acceptance or a controls release.
+
+The following three fields are required explicitly; there are no production defaults:
+  trial_state_path = /mnt/srcds/Strata/run/trial-spill40-supervisor.json
+  trial_lock = /mnt/srcds/Strata/run/trial-spill40-supervisor.lock
+  trial_socket_pair = [/mnt/srcds/Strata/run/trial-spill40.sock, /mnt/srcds/Strata/run/trial-spill40-2.sock]
+
+The adapter rejects omissions, wrong paths, aliases and duplicate sockets, checks the generated config has the same socket pair, and passes all three fields to the trial binding. The host must separately prove the launched supervisor's actual state, lock and socket coordinates and that both peers use that pair, not just that a callback accepted arguments. Keep trial arm launches, teardown and production restore distinct; do not route trials through the former launcher that uses production's state and lock. Port policy is unchanged; no port was checked.
+
+The library-path gate still relaxes only literal LD_LIBRARY_PATH equality to normalized directory-set equality: duplicates, reordering and lexical equivalents pass; missing or unmatched extra directories fail. It makes no claim about loader ordering or library bytes.
+
+Exact targets and checksums
+
+/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py
+  Patch: supervisor_generation_continuity.patch
+  Original and reverted SHA-256: 1ff44134e73f4006f962bad25ed344b921ec18326f84321b09741ec4db7ed7a6
+  Projected SHA-256: 78a02a90353d7cb12fa464710bfbd8a6b32b182919732bc36fe11977d4f0a6ab
+  Hunk ranges: @@ -8,8 +8,10 @@; @@ -24,6 +26,14 @@; @@ -75,10 +85,13 @@; @@ -299,7 +312,151 @@; @@ -311,15 +468,37 @@; @@ -330,6 +509,7 @@; @@ -338,8 +518,12 @@; @@ -544,10 +728,12 @@; @@ -556,6 +742,7 @@; @@ -580,6 +767,8 @@
+
+/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py
+  Patch: five_leg_boot_library_path_normalization.patch
+  Original and reverted SHA-256: d73bf6a528250cfcdc07fd34dc48d8b55e731d2c1b05288f5899f3628128e6d1
+  Projected SHA-256: 622828926362fdbf7fb8141ec01444deadc339275dccc62a01580b41f331b699
+  Hunk ranges: @@ -525,6 +525,8 @@; @@ -1536,6 +1538,8 @@; @@ -2077,6 +2081,8 @@; @@ -2086,10 +2092,7 @@; @@ -2173,7 +2176,8 @@; @@ -3128,205 +3132,16 @@; @@ -4111,6 +3926,10 @@; @@ -4204,8 +4023,6 @@
+
+Commands for a later approved source-only change — not executed here
+
+First verify this manifest, both preimages and exact checkout paths. Apply the supervisor then the draft patch; require each postimage before proceeding. Keep the production state and lock untouched. Revert sources in reverse order, skipping anything not applied, with exact postimages required and original digests checked immediately. This is source rollback, not a rollback of a production generation. Do not force through a mismatch.
+
+Supervisor apply:
+printf '%s  %s\n' '1ff44134e73f4006f962bad25ed344b921ec18326f84321b09741ec4db7ed7a6' '/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py' | sha256sum --strict -c - &&
+  git -C '/mnt/srcds/Strata' apply --check --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v4/supervisor_generation_continuity.patch' &&
+  git -C '/mnt/srcds/Strata' apply --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v4/supervisor_generation_continuity.patch' &&
+  printf '%s  %s\n' '78a02a90353d7cb12fa464710bfbd8a6b32b182919732bc36fe11977d4f0a6ab' '/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py' | sha256sum --strict -c -
+
+Draft apply:
+printf '%s  %s\n' 'd73bf6a528250cfcdc07fd34dc48d8b55e731d2c1b05288f5899f3628128e6d1' '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py' | sha256sum --strict -c - &&
+  git -C '/mnt/srcds/Strata' apply --check --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v4/five_leg_boot_library_path_normalization.patch' &&
+  git -C '/mnt/srcds/Strata' apply --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v4/five_leg_boot_library_path_normalization.patch' &&
+  printf '%s  %s\n' '622828926362fdbf7fb8141ec01444deadc339275dccc62a01580b41f331b699' '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py' | sha256sum --strict -c -
+
+Draft revert:
+printf '%s  %s\n' '622828926362fdbf7fb8141ec01444deadc339275dccc62a01580b41f331b699' '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py' | sha256sum --strict -c - &&
+  git -C '/mnt/srcds/Strata' apply --check --reverse --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v4/five_leg_boot_library_path_normalization.patch' &&
+  git -C '/mnt/srcds/Strata' apply --reverse --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v4/five_leg_boot_library_path_normalization.patch' &&
+  printf '%s  %s\n' 'd73bf6a528250cfcdc07fd34dc48d8b55e731d2c1b05288f5899f3628128e6d1' '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py' | sha256sum --strict -c -
+
+Supervisor revert:
+printf '%s  %s\n' '78a02a90353d7cb12fa464710bfbd8a6b32b182919732bc36fe11977d4f0a6ab' '/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py' | sha256sum --strict -c - &&
+  git -C '/mnt/srcds/Strata' apply --check --reverse --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v4/supervisor_generation_continuity.patch' &&
+  git -C '/mnt/srcds/Strata' apply --reverse --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v4/supervisor_generation_continuity.patch' &&
+  printf '%s  %s\n' '1ff44134e73f4006f962bad25ed344b921ec18326f84321b09741ec4db7ed7a6' '/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py' | sha256sum --strict -c -
+
+Focused validation (from this directory)
+set -o pipefail; /usr/bin/python3 -B ./test_observed_identity_restore.py 2>&1 | tee ./focused_observed_identity_restore.log; status=$?; printf "focused suite exit: %s\n" "$status"; exit "$status"
+Exit 0, 50 tests. Both strict Git checks returned 0 with empty stderr; both hunk round trips used only in-memory projection. The added tests use the ordinary production CLI, check the lock is held at mocked spawn and permit, replace history and lock paths with byte-identical files both before and during spawn, and change the history contents in place. They assert no permit and no publication on refusal. Positive fixtures cover provisioning without launch and a matching stopped digest advancing generation 2 to 3 at the publication boundary. Provisioning refuses an existing valid record even when its lock is absent. A controls-manifest-shaped call is refused before the loader. No service child or live operation ran. The draft patch is byte-identical to v3. Dependencies outside the package are the unchanged guard, the historical baseline adapter and the controls manifest read only for its route label. Verify this package with sha256sum --strict -c SHA256SUMS.
+
+Still required before live use: independent v3 review and recorded operator approval of the exact tuple and changes; an approved, pinned host binding that carries the recovery digest, targets captured identity at signal time, and proves the isolated trial coordinates; designated nonlocal owner and exclusive lane; enforcement of time limits and recovery reserve; released per-arm configs and prerequisite pins; accepted arm-3 comparator and table; written preflight and approval records. Capture and check fresh live identity, history, health and sockets only in an authorized window. Require a checked restore and a separate real Swift completion before declaring production restored.

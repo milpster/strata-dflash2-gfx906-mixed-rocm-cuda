@@ -401,8 +401,56 @@
     "swift_completion_retries": 0
   },
   "binding_blockers": [
-    "The historical eight-arm dispatcher does not accept these IDs; a separately reviewed controls binding is required.",
-    "The final package lacks an authenticated arm-pin approval and an authenticated window go."
+    "Independent oracle review of these exact offline bytes is pending.",
+    "No reviewed owner or live host binding, approved time bounds, or released per-arm configs and prerequisite evidence.",
+    "Arm 3 requires an independently pinned quiet tuned comparator and table.",
+    "No independently verifiable arm-pin approver identity or source reference for the staged path and frozen manifest.",
+    "No independently pinned operator_local_record release-gate artifact."
   ],
-  "historical_dispatcher_sha256": "5ac77e14862623cdcdc757ef741ce6308f33fbfda0292c42cfb05875abb4eb0e"
+  "historical_dispatcher_sha256": "5ac77e14862623cdcdc757ef741ce6308f33fbfda0292c42cfb05875abb4eb0e",
+  "offline_review": {
+    "draft_manifest_sha256": "1ae428f138ce72d61fbef1a7b79bb9251fce43ea537a5f9e0e42f309d8a7b8b2",
+    "dispatcher": {
+      "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/controls_dispatcher_revision_20261217/controls_dispatcher.py",
+      "sha256": "854a9a49413ed5d1d02e43f86ee651c389bdbce954fb3ef6fd110ee17df82296"
+    },
+    "private_binding": {
+      "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/controls_dispatcher_revision_20261217/private_controls_binding.py",
+      "sha256": "dcfa99ae347bb8d59d5b27879694cf9f14bf3cc27d923010706b2076b5030bb4"
+    },
+    "mock_suite": {
+      "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/controls_dispatcher_revision_20261217/test_controls_dispatcher.py",
+      "sha256": "e6425865e7448118131c36b6b6faca9ac1d270fe5ff82ac1da95b9c034c4670f"
+    },
+    "mock_log": {
+      "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/controls_dispatcher_revision_20261217/focused_controls_dispatcher.log",
+      "sha256": "351978488c3bbfeca8493638d0ef0e5c1be92105db663599530568ceaa8499c9"
+    },
+    "stop_guard": {
+      "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/five_leg_stop_recovery_boundary.py",
+      "sha256": "f9eb7453948004ca1c2479d4b9ba0521039e02fb72ba4b6238fe09ab05ab4ad2"
+    },
+    "sanctioned_stop": {
+      "path": "/mnt/srcds/Strata/stop-all.sh",
+      "sha256": "3d960d3ebf80d3c60d33716a173887a113ee1b5500f815a33bad28139c53f8eb"
+    },
+    "sanctioned_restore_launcher": {
+      "path": "/mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh",
+      "sha256": "74a1b0e3445be9f9abba99a93ff3557936397d08becee95dd52f2e58eebcafed"
+    },
+    "restore_mechanics": {
+      "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py",
+      "sha256": "d73bf6a528250cfcdc07fd34dc48d8b55e731d2c1b05288f5899f3628128e6d1"
+    },
+    "pinned_runner": {
+      "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py",
+      "sha256": "e486370919d5d510c7cbc1d619852bdb6c57a78d6c64dd0b577df3feeaa5e15c"
+    },
+    "selector_grader": {
+      "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3c_selector_evidence_draft_20261217/selector_evidence.py",
+      "sha256": "b3cdaca630f025159e266e08c9011903dd9e1e7b2f097495d2605801a88f6e46"
+    },
+    "mock_exit": 0,
+    "mock_tests": 40
+  }
 }

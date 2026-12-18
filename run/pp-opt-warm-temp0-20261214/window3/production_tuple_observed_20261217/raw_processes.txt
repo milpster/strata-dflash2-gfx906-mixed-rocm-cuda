@@ -1,0 +1,259 @@
+===== PID 502446 =====
+ 502446  501208  502446 SNLl Thu Dec 17 16:15:39 2026    02:20:35 strata-host
+Name:	strata-host
+State:	S (sleeping)
+PPid:	501208
+Threads:	93
+--- cmdline args ---
+  ARG /mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata
+  ARG --serve
+  ARG --gpu
+  ARG 0,1
+  ARG --pack
+  ARG /mnt/srcds/ai/iq3xxs-ud
+  ARG --native
+  ARG /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf
+  ARG --native-dense-gguf
+  ARG /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf
+  ARG --native-dense-gguf
+  ARG /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf
+  ARG --native-dense-gguf
+  ARG /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00003-of-00004.gguf
+  ARG --native-dense-gguf
+  ARG /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00004-of-00004.gguf
+  ARG --ple-gguf
+  ARG /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf
+  ARG --expert-profile
+  ARG /mnt/srcds/Strata/data/expert-profile.bin
+  ARG --expert-cache
+  ARG auto
+  ARG --prefill
+  ARG 16384
+  ARG --spec
+  ARG 5
+  ARG --spec-min-p
+  ARG 0.5
+  ARG --max-context
+  ARG 262144
+  ARG --kv
+  ARG int8
+  ARG --vram-reserve-mib
+  ARG 256
+  ARG --vram-reserve-later-mib
+  ARG 192
+  ARG --kv-resident
+  ARG 262144
+  ARG --pcie-frac
+  ARG 0
+  ARG --expert-cache-cpu-order
+  ARG --prompt-cache-spread
+  ARG --conversation-cache-mib
+  ARG 4096
+  ARG --conversation-cache-min-tokens
+  ARG 2048
+  ARG --conversation-cache-park-gain
+  ARG 4096
+  ARG --vision
+  ARG --dflash
+  ARG /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf
+  ARG --dflash-block
+  ARG 7
+  ARG --suffix-draft
+  ARG 0
+  ARG --expert-helper-slots
+  ARG 4600
+  ARG --expert-helper-ram-relief
+  ARG --conversation-cache-dir
+  ARG /mnt/srcds/Strata/run/prod-staged-fix-cache
+  ARG --conversation-cache-disk-mib
+  ARG 24576
+  ARG --conversation-cache-disk-ram-mib
+  ARG 64
+  ARG --conversation-cache-disk-idle-save
+  ARG --conversation-cache-ram-mib
+  ARG 512
+  ARG --kv-resident-mib
+  ARG 4096
+  ARG --conversation-cache-evict-page-cache
+  ARG --expert-helper-ram-relief-packs
+  ARG --expert-helper-relief-hot-mib
+  ARG 2048
+  ARG --expert-helper-relief-arena-cap-mib
+  ARG 4096
+  ARG --layer-split
+  ARG 30
+  ARG --expert-helper-socket
+  ARG /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock
+  ARG --expert-helper-socket2
+  ARG /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock
+  ARG --expert-helper-timeout-ms
+  ARG 10000
+--- cwd ---
+/mnt/srcds/Strata/v0215
+--- exe ---
+/mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata
+6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c  /proc/502446/exe
+EXE_SIZE 50307624 /proc/502446/exe
+--- env subset ---
+  ENV LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib:/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib
+  ENV PATH=/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/shims:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.cargo/bin:/home/srcds/.local/bin:/home/srcds/bin:/home/srcds/.qlty/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/snap/bin:/home/srcds/.local/bin:/home/srcds/.local/bin:/home/srcds/.local/bin
+  ENV HSA_OVERRIDE_GFX_VERSION=9.0.6
+  ENV HIP_VISIBLE_DEVICES=0,1
+  ENV CUDA_VISIBLE_DEVICES=0,1
+
+===== PID 502001 =====
+ 502001  501208  502001 SN   Thu Dec 17 16:15:38 2026    02:20:37 strata-vision
+Name:	strata-vision
+State:	S (sleeping)
+PPid:	501208
+Threads:	1
+--- cmdline args ---
+  ARG /mnt/srcds/Strata/build-vision/bin/strata-vision
+  ARG --mmproj
+  ARG /mnt/srcds/ai/mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf
+  ARG --model
+  ARG /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf
+  ARG --threads
+  ARG 8
+  ARG --max-tokens
+  ARG 1024
+--- cwd ---
+/tmp/strata-vision-gnrlj58_
+--- exe ---
+/mnt/srcds/Strata/build-vision/bin/strata-vision
+3d1abe5f80159810ad3c3443fa3a7938ec371f59e6fb8c07f9df76509304a088  /proc/502001/exe
+EXE_SIZE 7979136 /proc/502001/exe
+--- env subset ---
+  ENV LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib:/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib
+  ENV PATH=/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/shims:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.cargo/bin:/home/srcds/.local/bin:/home/srcds/bin:/home/srcds/.qlty/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/snap/bin:/home/srcds/.local/bin:/home/srcds/.local/bin:/home/srcds/.local/bin
+  ENV HSA_OVERRIDE_GFX_VERSION=9.0.6
+  ENV HIP_VISIBLE_DEVICES=0,1
+  ENV CUDA_VISIBLE_DEVICES=0,1
+
+===== PID 501208 =====
+ 501208  501077  501077 SNl  Thu Dec 17 16:15:37 2026    02:20:38 python
+Name:	python
+State:	S (sleeping)
+PPid:	501077
+Threads:	9
+--- cmdline args ---
+  ARG /mnt/srcds/Strata/.venv/bin/python
+  ARG /mnt/srcds/Strata/run/port0218-server/serve/server.py
+  ARG --engine
+  ARG strata
+  ARG --config
+  ARG /mnt/srcds/Strata/prod-config-fastest-on-record-6e2b48f4-9d16742d.json
+  ARG --port
+  ARG 8009
+--- cwd ---
+/mnt/srcds/Strata/run/port0218-server
+--- exe ---
+/home/srcds/.pyenv/versions/3.11.9/bin/python3.11
+b28c7031b2009806b48f0463e7a367f1246f7ba9a99a399810c2ee03842e2871  /proc/501208/exe
+EXE_SIZE 17760 /proc/501208/exe
+--- env subset ---
+  ENV LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib
+  ENV PATH=/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/shims:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.cargo/bin:/home/srcds/.local/bin:/home/srcds/bin:/home/srcds/.qlty/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/snap/bin:/home/srcds/.local/bin:/home/srcds/.local/bin:/home/srcds/.local/bin
+  ENV HSA_OVERRIDE_GFX_VERSION=9.0.6
+
+===== PID 501086 =====
+ 501086  501077  501077 SNl  Thu Dec 17 16:15:36 2026    02:20:39 strata-expert-h
+Name:	strata-expert-h
+State:	S (sleeping)
+PPid:	501077
+Threads:	6
+--- cmdline args ---
+  ARG /mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-cuda/strata-expert-helper
+  ARG --pack
+  ARG /mnt/srcds/ai/iq3xxs-ud
+  ARG --experts
+  ARG ../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf
+  ARG --device
+  ARG 0
+  ARG --slots
+  ARG 4600
+  ARG --reserve-mib
+  ARG 0
+  ARG --timeout
+  ARG 63115200000
+  ARG --begin-timeout
+  ARG 63115200000
+  ARG --socket
+  ARG /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock
+  ARG --fill-mib
+  ARG 7500
+  ARG --socket2
+  ARG /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock
+--- cwd ---
+/mnt/srcds/Strata
+--- exe ---
+/mnt/srcds/Strata/run/champion-pin-20261128/strata-expert-helper-patient
+9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2  /proc/501086/exe
+EXE_SIZE 52665312 /proc/501086/exe
+--- env subset ---
+  ENV PATH=/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/shims:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.cargo/bin:/home/srcds/.local/bin:/home/srcds/bin:/home/srcds/.qlty/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/snap/bin:/home/srcds/.local/bin:/home/srcds/.local/bin:/home/srcds/.local/bin
+
+===== PID 501077 =====
+ 501077   21043  501077 SNs  Thu Dec 17 16:15:36 2026    02:20:39 bash
+Name:	bash
+State:	S (sleeping)
+PPid:	21043
+Threads:	1
+--- cmdline args ---
+  ARG bash
+  ARG launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh
+  ARG --pair-child
+--- cwd ---
+/mnt/srcds/Strata/run/port0218-server
+--- exe ---
+/usr/bin/bash
+3efccc187bafa75ff1e37d246270ab3e7aa559f242c7a52bf3ec2a1b5450bdbd  /proc/501077/exe
+EXE_SIZE 1540520 /proc/501077/exe
+--- env subset ---
+  ENV CUDA_VISIBLE_DEVICES=
+  ENV LD_LIBRARY_PATH=/opt/rocm/lib:/usr/local/cuda/lib64:/opt/rocm/lib:/usr/local/cuda/lib64:
+  ENV PATH=/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/shims:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.cargo/bin:/home/srcds/.local/bin:/home/srcds/bin:/home/srcds/.qlty/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/snap/bin:/home/srcds/.local/bin:/home/srcds/.local/bin:/home/srcds/.local/bin
+  ENV HSA_OVERRIDE_GFX_VERSION=9.0.6
+
+===== PID 21043 =====
+  21043   16459   21043 S+   Thu Dec 17 15:55:44 2026    02:40:31 python
+Name:	python
+State:	S (sleeping)
+PPid:	16459
+Threads:	1
+--- cmdline args ---
+  ARG /mnt/srcds/Strata/.venv/bin/python
+  ARG /mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py
+  ARG run
+  ARG --launcher
+  ARG ./launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh
+  ARG --config
+  ARG /mnt/srcds/Strata/prod-config-fastest-on-record-6e2b48f4-9d16742d.json
+  ARG --state
+  ARG /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed-supervisor.json
+  ARG --lock
+  ARG /mnt/srcds/Strata/run/mixed-supervisor.lock
+  ARG --socket
+  ARG /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock
+  ARG --socket
+  ARG /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock
+  ARG --nice
+  ARG 1
+  ARG --stage-cpus
+  ARG 3,5,7,9,11,13,15
+  ARG --stall-timeout
+  ARG 600
+  ARG --startup-timeout
+  ARG 900
+--- cwd ---
+/mnt/srcds/Strata
+--- exe ---
+/home/srcds/.pyenv/versions/3.11.9/bin/python3.11
+b28c7031b2009806b48f0463e7a367f1246f7ba9a99a399810c2ee03842e2871  /proc/21043/exe
+EXE_SIZE 17760 /proc/21043/exe
+--- env subset ---
+  ENV CUDA_VISIBLE_DEVICES=
+  ENV LD_LIBRARY_PATH=/opt/rocm/lib:/usr/local/cuda/lib64:/opt/rocm/lib:/usr/local/cuda/lib64:
+  ENV PATH=/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/shims:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.tokenharbor/bin:/home/srcds/.qlty/bin:/home/srcds/.qlty/bin:/home/srcds/.bun/bin:/home/srcds/.local/share/pi-node/node-v22.23.1-linux-x64/bin:/opt/rocm/bin:/home/srcds/.pyenv/bin:/usr/local/cuda/bin:/home/srcds/.qlty/bin:/home/srcds/.cargo/bin:/home/srcds/.local/bin:/home/srcds/bin:/home/srcds/.qlty/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/snap/bin:/home/srcds/.local/bin:/home/srcds/.local/bin:/home/srcds/.local/bin
+  ENV HSA_OVERRIDE_GFX_VERSION=9.0.6
+

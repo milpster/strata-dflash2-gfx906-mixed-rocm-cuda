@@ -1,0 +1,7 @@
+Controls dispatcher absolute stop deadline repair, offline only
+Package: run/pp-opt-warm-temp0-20261214/window3/controls_dispatcher_revision_20261217
+The post-receipt clock reading fixes the initial stop/drain deadline, capped at measurement deadline minus the first-arm bound. After phase validation, the raw signal requires a positive remaining timeout with five seconds reserved for drain. No relative deadline restart. Checked recovery remains once after signaling begins and does not run before it.
+Command: set -o pipefail; /usr/bin/python3 -B ./test_controls_dispatcher.py 2>&1 | tee ./focused_controls_dispatcher_absolute_stop_deadline.log
+Exit 0; 46 mocked tests in 29.225 s. Injected clock advances after the post-receipt budget check: StopPhaseRefused, zero signals, no recovery, saved preflight receipt, no initial-stop receipt. Earlier logs preserved.
+Strictly verified inventories: dispatcher f32a5e45a0ee012e445d04de4af4b4febfc5c6e7224b46426ba3f1bf4ea147d2 (10); manifest package 52df34e2920a65b2f83df809a45eb4a3ea8ad533809b5987028eada3544552fa (3). Historical guard f9eb7453 and frozen manifest 2b69494d unchanged. README and manifest note distinguish the historical embedded hashes from the current dispatcher inventory.
+Independent review and fresh observed-generation fence integration still required. All live actions held; no fallback to 54af717a. No child dispatch, live operations or Git index change.

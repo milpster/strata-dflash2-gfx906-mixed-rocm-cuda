@@ -1,0 +1,134 @@
+Part 3C selector-evidence port, revision 2 — offline handoff only
+
+Scope
+  One fixed fastest_looped_speed arm per import-only execute_selector_window call.
+  Modes are the strings "0", "1", and "2". There is no CLI, live callback
+  binding, or approval to run a real window. Use a dedicated one-shot worker:
+  the accepted adapter's environment/cwd normalization is process-wide and is
+  restored on exit. Outputs must be fresh, direct children of this port directory.
+
+What changed relative to the draft, and why it is bounded
+  Mechanics: the port loads the SHA-pinned fixed baseline adapter as the source
+  of the runner, guard, archived output path, runtime environment and preflight
+  pins. It uses that runner's prepare, run_ladder, run_variant, run_legs, judge,
+  retry logic, sampling gates, summaries and early-EOS proof, plus the unchanged
+  stop/recovery guard. It does not import the draft runner or call either CLI.
+  The only in-memory runner source edits are two calls inside run_legs (before
+  posting and after the accepted warmup audits) and a callback replacing its
+  direct RSS-reset write. All three edits require a unique anchor in the pinned
+  file. No accepted or draft source file is modified.
+
+  Config: the generator output must match the accepted e4863709 archive except
+  for the new log destination; then only STRATA_SELECT_SIMT and the three
+  selector env_unset names are added. The older draft archive and the accepted
+  archive differ only by the log path. The written arm config is checked again
+  before each post. The six selector source pins and loop BLAS source pin still
+  use read-only git show, and the baseline file/binary pins are checked offline.
+
+  Selector: before each request, one NUL-delimited exec-environment snapshot is
+  bracketed by engine PID, start ticks, executable path and digest checks. A key
+  is absent only if it is not in the parsed environment; empty, 0 and default
+  are present values. The unpublished full environment is never copied into the
+  output; separate selector_env and atomics_env records carry only tracked keys.
+  The private, SHA-pinned draft evidence module provides the route grader. The
+  port replaces its combined capture validator with selector-only validation.
+  Warmup must contain the exact mode-specific marker for modes 1/2 before the
+  QSA site; wrong, duplicate, late, or boot-prefix markers cannot pass. Mode 0
+  requires the named site and silence. Each repeat can claim only a successful
+  prompt, not inherit warmup's attribution. The port rechecks saved evidence and
+  raw request span hashes before accepting the final verdict. Ordinary inter-leg
+  logging is allowed; request/route evidence outside its bound span is refused.
+
+  Atomics: the draft replaced the accepted boot-capture hold with a combined
+  selector-sidecar recheck. Revision 2 requires accepted boot proof before the
+  first post: the pinned child identity and helper hash, an explicit empty
+  problems list, child_env_capture_ok exactly True, an explicit null atomics
+  key in the boot environment projection, and a valid, uncontradicted accepted
+  pin scan. The wrapper checks the returned scan and scans the boot log with
+  the accepted scanner. Missing or contradictory proof means zero posts and
+  the existing once-only checked recovery. No selector sidecar or later leg
+  can repair boot proof. The final pin scan and all five independent per-leg
+  atomics captures remain. Prompt/loop took, OFF, pin-failed and cuBLAS
+  failure-status evidence still veto the absent profile. Accepted warm-flag and
+  claim-batch refusals remain. The separate literal-profile predicate requires
+  bytes exactly equal to not_allowed (never missing, empty, 0 or case-folded),
+  and its final log predicate requires positive took evidence at both sites.
+  The fastest selector arm never dispatches that profile: accepted legacy arms
+  require it, but the pinned fastest arm requires atomics absent.
+
+  EOS: revision 2 removes the first port's extra admission gate. Natural EOS
+  proof is recorded for all five legs and is required only to spend the accepted
+  waiver for drafts_offered_gt0 and drafts_accepted_gt0, with all other gates
+  passing. Missing/inverted counts and unrelated failures cannot be waived. In
+  the accepted e4863709 archive, all five baseline legs happened to finish with
+  stop and token 248046 below the 3600-token cap. That observation does not make
+  natural EOS an admission rule; the operator owns the fixed regime. Request
+  fields and the budget remain unchanged: one attempt, graded warmup plus four
+  warm repeats, zero retries/burns and no sixth post. A refusal can end it early.
+
+Callback contract
+  Required lifecycle callbacks: standalone_stop(), independent_quiet(), and
+  checked_restore(). They must be the trusted accepted operations: standalone
+  stop must return 0, quiet must return True, and checked restore must verify
+  the accepted drain/restore evidence and raise on failure. The accepted guard
+  owns exactly-once checked recovery in-process. The port never calls the
+  adapter's hard-wired production functions, nor uses the presence of a verdict
+  file as proof of restore. A successful guard result does not certify a Swift
+  completion.
+
+  Required runner callbacks, matching the accepted runner's call contracts:
+  stop_stack(), boot(adir, variant), wait_health(timeout), post_chat_body(body),
+  engine_pid(), proc_sha_and_ticks(pid), proc_mem(pid), host_mem(),
+  vram_snapshot(), newest_server_log(), start_leg_sampler(pid, identity),
+  stop_leg_sampler(state), sleep(seconds). The two explicit evidence/process
+  seams are read_environ(pid) returning raw NUL-delimited bytes and
+  reset_rss_peak(pid). Boot must return the accepted boot identity (including
+  helper hash, problems, environment capture and pin scan) or raise. All are
+  caller responsibilities. The callback boundary remains unqualified: checking
+  the boot evidence does not qualify, authenticate or authorize live callbacks.
+  No stop, boot, port, GPU, HTTP or process-probe implementation is provided by
+  the port; the tests supplied only offline callbacks.
+
+Named refusal coverage
+  API/preflight: callbacks_missing, callbacks_unknown, invalid_selector_mode,
+  output_outside_port, output_not_fresh, pin_unreadable, pin_mismatch,
+  selector_source_pin, staged_binary_pin, five_leg_regime_mismatch,
+  runner_hook_mismatch, generated_config_drift.
+  Boot: boot_evidence_invalid, boot_atomics_capture_missing,
+  boot_atomics_key_missing, boot_atomics_expected_absent, boot_pin_scan_invalid,
+  boot_pin_evidence_contradiction (with the failing gate).
+  Pre-post: unexpected_request_leg, request_body_digest,
+  request_config_drift, child_capture_unavailable, child_capture_identity,
+  child_environment_format, child_environment_entry, selector_env_value,
+  selector_env_expected_absent, pre_request_evidence_io.
+  Atomics: atomics_expected_absent, atomics_expected_literal_not_allowed,
+  invalid_atomics_profile, atomics_log_contradiction (named failing marker gate).
+  Post/final: selector_capture_identity, selector_capture_mismatch,
+  selector_route_evidence (with the draft's specific reason),
+  post_request_evidence_io, unbound_log_offsets,
+  unbound_request_evidence, incomplete_five_leg_evidence,
+  saved_evidence_unreadable, saved_evidence_drift, request_log_drift.
+  The accepted runner and guard retain their own refusal messages. The tests
+  use actual port code; run-window tests keep the real pinned prepare, leg loop,
+  waiver, grader and guard, with fixture callbacks and selective fault injection.
+
+Not carried over or not proved
+  The draft's direct CLI and built-in lifecycle paths are intentionally omitted;
+  the fixed adapter's hard-wired output and production closures are not usable
+  as defaults here. The accepted stop/quiet/restore ordering and one-shot worker
+  model were retained, but no live binding or production restore was exercised.
+  The literal atomics predicate was tested directly, not by dispatching a legacy
+  arm. Captures describe exec-environment bytes, not later in-process setenv.
+  Mode 1/2 markers corroborate first branch entry only, not kernel dispatch or
+  execution; mode 0 is source inference. The repeats do not establish a selector
+  route. Archived runs lack contemporaneous selector captures and cannot be
+  certified retroactively. No fresh GPU timing, token-parity, real request,
+  production verification, or Swift completion claim is made.
+
+Offline validation
+  From this directory:
+  set -o pipefail; PYTHONDONTWRITEBYTECODE=1 python3 -u -m unittest -v test_selector_evidence_port 2>&1 | tee test.log
+  Exit 0; 24 tests, all passed (52.268 s reported by unittest). test.log is the
+  final unbuffered, tee'd output, including deliberate refusal cases.
+  No GPU, build, real request, production/port action, Git index change or child
+  dispatch was used. SHA256SUMS covers both source files, this README and the log.

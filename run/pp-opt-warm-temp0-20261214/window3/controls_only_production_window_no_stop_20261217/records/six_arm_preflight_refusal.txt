@@ -1,0 +1,11 @@
+2026-12-17 six-arm preflight: refused before stop. File hashes matched for engines d995df88, ac44ee86 and 89afe169 and SIMT adapter 7dc43d86. Production was not stopped; no arms booted, no benchmark legs ran, and no restore or post-restore completion was attempted. References below are relative to window3 unless noted.
+
+No installed host transport. controls_dispatcher_trial_launch_contract_successor_20261217/independent_acceptance_findings.txt:1 records that no live host transport is installed. controls_dispatcher_trial_launch_contract_successor_20261217/private_controls_binding.py:203 refuses trial boot without an explicit host binding.
+
+Wrong stop command. fixed_five_leg_window_e4863709/fixed_baseline_operation.py:19 pins stop-all.sh and :69 executes that pin. This does not satisfy the required standalone stop-prod.sh invocation.
+
+Unreleased manifest. controls_block_manifest_20261217/controls_manifest.json:4 sets release to false; controls_dispatcher_revision_20261217/controls_dispatcher.py:320 requires true.
+
+SIMT modes A and B. part3c_selector_evidence_port_revision3_20261217/SHA256SUMS:1 pins the matching adapter. Its README:4–7 documents an import-only interface with no CLI or live callback binding; README:81–93 makes live operations the caller's responsibility.
+
+Wave64. Repository-root brainfile.txt:3971 records the 50,647,928-byte engine with SHA-256 prefix 89afe169 as compile-only. wave64_device_gate_plan_revision2_20261217/WAVE64_DEVICE_GATE_RUNBOOK.txt:12 specifies iq_parity and hip_q2_zero diagnostics, not the serving engine. No serving benchmark entrypoint for this pin was verified.

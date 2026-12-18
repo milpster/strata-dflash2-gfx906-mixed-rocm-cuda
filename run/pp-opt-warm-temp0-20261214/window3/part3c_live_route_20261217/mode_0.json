@@ -1,0 +1,21 @@
+{
+  "mode": "0",
+  "first_request_marker": {
+    "field": "marker_raw_offsets",
+    "line": null
+  },
+  "config_sha256": "ea867d169deb738ad6b67333e010cb7c686bbf4510e575899c48909b263f2ba7",
+  "regime": {
+    "graded_legs": 5,
+    "warmup_is_leg_1": true,
+    "temperature": 1.0,
+    "thinking": "defaults",
+    "passes": 2,
+    "helper": true,
+    "prompt_cache": false,
+    "conversation_cache": false,
+    "retries": 0,
+    "prompt_tokens": 154734,
+    "speed_bar": null
+  }
+}

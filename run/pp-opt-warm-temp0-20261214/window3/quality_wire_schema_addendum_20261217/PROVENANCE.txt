@@ -1,0 +1,5 @@
+The wire contract was produced by a read-only arbitration lane on 2026-12-17.
+It completes EVIDENCE_TAP_DESIGN.txt revision 3 at d1535a05.
+Published detached SHA-256: c034259e7f910839a37f2d235c437fb6e6aa2f8f2ea23579533871b45d433546.
+The written contract exactly matches the published digest and byte count (20,777 bytes).
+No live window is authorised. Quality remains BLOCKED and unmeasured.

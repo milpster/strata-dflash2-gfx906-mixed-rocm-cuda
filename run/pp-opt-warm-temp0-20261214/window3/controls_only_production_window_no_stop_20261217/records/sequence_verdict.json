@@ -1,0 +1,70 @@
+{
+  "scope": "controls_only",
+  "outcome": "aborted_before_stop",
+  "confinement": "waived by the operator",
+  "manifest": {
+    "sha256_prefix": "2b69494d",
+    "release": false
+  },
+  "runbook": {
+    "sha256_prefix": "da3643f2"
+  },
+  "digest_discrepancies": [
+    {
+      "file": "controls_dispatcher_revision_20261217/controls_dispatcher.py",
+      "manifest": "854a9a49",
+      "expected_disk": "5e408381",
+      "observed_disk": "4f1732be"
+    },
+    {
+      "file": "controls_dispatcher_revision_20261217/test_controls_dispatcher.py",
+      "manifest": "e6425865",
+      "expected_disk": "16ed140c",
+      "observed_disk": "66c4f3a7"
+    }
+  ],
+  "known_exceptions_not_used_as_blockers": [
+    "SEQUENCE_SPEC_v2.txt line 100 names historical restore digest 54af717a",
+    "ARM_03_PIN_APPROVAL.json names a nonexistent engine path"
+  ],
+  "additional_blockers": [
+    {
+      "source": "direct_sequence_window_plan_20261217/SEQUENCE_SPEC_v2.txt:94",
+      "finding": "No approved downtime cutoff and recovery reserve supplied."
+    },
+    {
+      "source": "controls_dispatcher_revision_20261217/README.txt",
+      "finding": "No live host adapter or CLI is installed; the package is offline only."
+    }
+  ],
+  "production": {
+    "stop_attempted": false,
+    "health_and_completion_preflight": "not_run",
+    "other_swift_turn_and_gpu_exclusivity": "not_checked",
+    "restore": "not_triggered",
+    "generation_history": "not_verified",
+    "new_completion_receipt": null
+  },
+  "measurement_requests_sent": 0,
+  "arms": [
+    {
+      "id": "01_attention_all_off_control",
+      "boot": "not_attempted",
+      "graded_legs": 0
+    },
+    {
+      "id": "02_selector_mode_zero_control",
+      "boot": "not_attempted",
+      "graded_legs": 0
+    },
+    {
+      "id": "03_down_projection_default_control",
+      "boot": "not_attempted",
+      "graded_legs": 0
+    }
+  ],
+  "historical_completion_receipt": {
+    "sha256_prefix": "d0970c76",
+    "current_window_evidence": false
+  }
+}

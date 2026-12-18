@@ -1,0 +1,31 @@
+Matched loop-off / loop-on quality window — approval held
+
+PINNED status: BLOCKED and unmeasured. This skeleton is not a run manifest or live approval. Complete only OPEN fields; leave PINNED fields unchanged.
+
+Missing operator inputs
+OPEN exact arm plans: Supply byte-exact loop_off and loop_on plans, including warmup GEN bytes and global order, and their independently reviewed SHA-256 pins.
+OPEN reviewed successor build: Supply the reviewed common quality successor build and its evidence/pins, or explicitly authorize deriving it.
+
+Source and comparison
+PINNED wire contract: ../quality_wire_schema_addendum_20261217/SCORE_WINDOW_TAP_WIRE_CONTRACT_v1.txt — c034259e7f910839a37f2d235c437fb6e6aa2f8f2ea23579533871b45d433546; schema strata.score_window_tap.v1.
+PINNED accepted design: ../quality_evidence_tap_design_revision3_20261217/EVIDENCE_TAP_DESIGN.txt — d1535a059630cf5012b643517d800420cfa53fd38edb72adaa7dacd980abb4e9.
+PINNED offline reader: ../quality_capture_successor_20261217/capture_reader/capture_reader.py — b1e26934f6b3bf58f7028e4a50dfdb25b65054be817f9c3c20f33bb88701d87f; inventory 92c8904e63087f8f3b802f36c11db8820b26b91ea621d343a24114787217f26b; 31 passing tests in the saved log.
+PINNED source-only producer: ../quality_capture_successor_20261217/producer_patch/score_window_tap_successor.patch — 196ad9b6f369bb912d70884897ed03f6587fc2279e78cf533a56fcadd09df28d, directly against c0a5b11fdae64a69302e580a8f914fddc91168d7, not over the legacy stack.
+PINNED bootstrap gaps: ../quality_capture_successor_20261217/producer_patch/BOOTSTRAP_GAPS.txt — 0204ed49d840cfe9271958dee21b99e02e6f274d6e22def56f2baca8ae8cea23.
+PINNED startup refusal: ERR SCORE_WINDOW_TAP: BOOTSTRAP_ADDENDUM_REQUIRED before tap setup when trusted bootstrap is absent.
+PINNED scope: one untimed comparison, loop_off then loop_on on the same verified engine and helper processes; helper on, identical sampling, zero prompt reuse, only loop passes differ. Scored requests use exact frozen IDs and GEN 1 with loop_passes=1 off and loop_passes=2 on. Source-derived split-30 visit order and runs are fixed by design §4; boot-resolved geometry is not yet verified.
+OPEN run ID and independently reviewed manifest: exact authorized bytes, SHA-256 and arm_plan_sha256 map.
+OPEN loop_off plan: exact bytes, digest, warmups, scored requests and visits.
+OPEN loop_on plan: exact bytes, digest, warmups, scored requests and visits.
+OPEN common build and runtime: engine/helper binary pins, build configuration, per-object inputs, toolchain, resolved libraries, compile-out and runtime-off proof; exact shared argv/env and sampling, adapter and sidecar, model/shards, tokenizer, frozen IDs and capture/comparator/gate pins; resolved stage/device mapping and geometry.
+
+Bootstrap and execution
+PINNED launch handoff: designated one-shot quality mode in tools/mixed_gpu/pair_supervisor.py. No alternate launcher.
+OPEN one-shot quality implementation and pin: this mode is not present in the checkout.
+OPEN bootstrap decision record and addendum: exact reviewed bytes and SHA-256, including descriptor transport and role/isolation binding (control write-end, TSV and receipt writers), independently observed expected sink dev/ino, and transport of run/schema/manifest/plan and ordinal/geometry pins.
+OPEN live bindings: verified engine/helper PID, start ticks and executable hashes; actual window peer/channel verification and final recheck; observed writer FDs/sink IDs; checked EOF/finalization and supervisor seal handoff.
+OPEN exact stop/boot/restore sequence and evidence: released owner, identity-bound stop/drain, isolated diagnostic boot, checked teardown, approved restore identity and serving confirmation. No production action authorized by this skeleton.
+PINNED leg evidence: actual GEN/stdout and checked DONE for every request; warmup spans accounted separately; scored receipts bind zero-based half-open TSV byte offsets/hash and q/T to verified visits, commits and delivered helper rows. Require all three finalized originals and the trusted supervisor seal; reject bad evidence, never score a prefix.
+PINNED PPL and KL regime: compare only admitted loop_off reference and loop_on candidate slices with the same frozen next-token keys; unchanged strict coverage (999 keys per segment, 4,995 per arm) and gate (signed PPL increase ≤0.5%, mean KL(off‖on) ≤0.02, p99 KL ≤1.0, top-1 agreement ≥99%).
+OPEN observed evidence: exact score-window offsets and span hashes, admitted scored TSV inputs and segment sidecars, coverage and PPL/KL results, boot/restore receipts and integrated validation.
+OPEN operator release: exact approval sentence for the finished package; no live GO.

@@ -1,0 +1,7 @@
+Controls dispatcher stop-phase repair, offline only
+Package: run/pp-opt-warm-temp0-20261214/window3/controls_dispatcher_revision_20261217
+Recovery preflight receives inert paths; no retained binding can reach the old stop or private recovery stop. The raw signal checks the permitted phase. The unchanged guard enters initial stop only after final checks; receipt and budget are required. Checked recovery stays once after signaling begins.
+Final command: set -o pipefail; /usr/bin/python3 -B ./test_controls_dispatcher.py 2>&1 | tee ./focused_controls_dispatcher_stop_phase_final.log
+Exit 0; 45 mocked tests in 32.741 s. Three premature-stop regressions verified named refusal, zero stop signals, no recovery, and no receipt. Earlier logs preserved.
+Verified inventories: dispatcher a82297351b09f227de0242664cff759adbf0cbe101437dbbef346d87135f8c28 (9); manifest b3bb6f22ac32b9512a7afbbd69b277336b81b079a05a5d51f242e4577ca2e8d1 (3, unchanged). Historical guard and manifest pins unchanged.
+All live actions held. Independent review and fresh observed-generation fence integration required. No fallback to 54af717a. No live operations, child dispatch, or Git index changes.

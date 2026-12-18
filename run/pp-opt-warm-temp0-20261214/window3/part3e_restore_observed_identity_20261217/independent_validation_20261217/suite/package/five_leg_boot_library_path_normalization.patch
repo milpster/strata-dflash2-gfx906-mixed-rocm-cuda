@@ -1,0 +1,13 @@
+diff --git a/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py b/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py
+--- a/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py
++++ b/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py
+@@ -2173,7 +2173,8 @@
+         problems.append("HSA_OVERRIDE_GFX_VERSION != 9.0.6")
+     if envr.get("STRATA_VERIFY_PROFILE"):
+         problems.append("STRATA_VERIFY_PROFILE set")
+-    if envr.get("LD_LIBRARY_PATH") != "/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib":
++    library_paths = lambda raw: {os.path.normpath(p or ".") for p in raw.split(os.pathsep)} if raw is not None else set()
++    if library_paths(envr.get("LD_LIBRARY_PATH")) != library_paths("/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib"):
+         problems.append(f"LD_LIBRARY_PATH {envr.get('LD_LIBRARY_PATH')}")
+     if not envr.get("STRATA_LOG_TOKENS"):
+         problems.append("STRATA_LOG_TOKENS missing")

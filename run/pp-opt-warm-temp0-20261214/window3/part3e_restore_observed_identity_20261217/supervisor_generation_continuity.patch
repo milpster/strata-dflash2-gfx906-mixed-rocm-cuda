@@ -1,0 +1,22 @@
+diff --git a/tools/mixed_gpu/pair_supervisor.py b/tools/mixed_gpu/pair_supervisor.py
+--- a/tools/mixed_gpu/pair_supervisor.py
++++ b/tools/mixed_gpu/pair_supervisor.py
+@@ -319,7 +319,17 @@
+         enable_subreaper()
+         with tempfile.TemporaryDirectory(prefix="mixed-pair-", dir=args.state.parent) as work:
+             record = Path(work) / "peers.json"
+             generation = 0
++            if args.state.name == "prod-swift15-f16kv-mixed-supervisor.json":
++                try:
++                    previous = json.loads(args.state.read_bytes())
++                except FileNotFoundError:
++                    previous = None
++                else:
++                    if (not isinstance(previous, dict) or type(previous.get("generation")) is not int
++                            or previous["generation"] < 1):
++                        raise RuntimeError("Invalid production generation history")
++                if previous is not None:
++                    generation = previous["generation"]
+             failures = 0
+             last_helper_log: Path | None = None
+             publish: dict = {}

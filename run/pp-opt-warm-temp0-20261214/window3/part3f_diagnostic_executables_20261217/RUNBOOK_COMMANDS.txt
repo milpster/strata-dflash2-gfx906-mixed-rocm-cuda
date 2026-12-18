@@ -1,0 +1,39 @@
+Part 3F diagnostic commands — NOT RUN; approved exclusive GPU window only.
+Source: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/wave64_device_gate_plan_revision2_20261217/WAVE64_DEVICE_GATE_RUNBOOK.txt
+SHA-256: 70d52bb392d977addfa7f93283b2d6a596ea6a5ee6710c1b037ba043911a978c
+
+Diagnostic path bindings (package additions; not verbatim runbook commands):
+R=/mnt/srcds/Strata/v0240_iq_odd_tail_parity_20261217
+V=$R/revision_even_pairs_gfx906
+D=/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3f_diagnostic_executables_20261217
+E=/mnt/srcds/Strata/build-3f-wave64-diagnostic
+CONTROL_MANIFEST=$E/control/SHA256SUMS
+CANDIDATE_MANIFEST=$E/candidate/SHA256SUMS
+
+Diagnostic source and fixture checks from §1, verbatim (with stated working directories):
+From V: sha256sum --check SHA256SUMS
+From R/fixtures/iq_fixture: sha256sum --check ../SHA256SUMS
+From any directory:
+sha256sum --check "$CONTROL_MANIFEST"
+sha256sum --check "$CANDIDATE_MANIFEST"
+
+Diagnostic runtime settings in §1 and §2, recorded as shell forms:
+export LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib
+export HSA_OVERRIDE_GFX_VERSION=9.0.6
+export AMD_LOG_LEVEL=4 AMD_LOG_MASK=65672
+unset AMD_LOG_LEVEL_FILE
+
+Diagnostic invocations from §4: the runbook gives probe names/argument and limits in prose, not complete shell launch lines. The standalone lines below expand the timeout form of R/scripts/20_run_gate.sh:58–68 with the pinned executable path, preserving command arguments and limits. Do not invoke that old runner; its tee/capture workflow is not the revised runbook contract. These are command inputs to a separately reviewed collector, not a ready-to-run pipeline. Follow all of §§1–2, including runtime-byte and device pins, verified logging/ordering, a fresh merged collector before each launch, flushing and EOF drain, and independent statuses. Use fresh R/results/<run-id>/{control,candidate}; do not advance on a failed or inconclusive control leg.
+
+Diagnostic — OFF control, in order:
+timeout --kill-after=5s 60s "$E/control/hip_q2_zero"
+timeout --kill-after=5s 300s "$D/control/iq_parity" "$R/fixtures/iq_fixture"
+
+Diagnostic — ON candidate, only after clean control:
+timeout --kill-after=5s 60s "$E/candidate/hip_q2_zero"
+timeout --kill-after=5s 300s "$D/candidate/iq_parity" "$R/fixtures/iq_fixture"
+
+Diagnostic — §4 comparison, verbatim, after checked raw captures and derived logs:
+/mnt/srcds/Strata/v0240_iq_odd_tail_parity_20261217/scripts/40_compare_results.sh "$RUN_ID" even-pairs
+
+Serving — no launch, restore, or promotion command is supplied by this runbook. It requires the designated owner to restore and verify one real Swift completion; a serving command or replacement executable cannot be transcribed from it. Do not substitute strata for a diagnostic. See SERVING_BUILD_COMMANDS.txt for the separate CPU-only build recipe.

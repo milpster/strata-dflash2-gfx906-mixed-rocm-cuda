@@ -1,0 +1,11 @@
+BUILD — operator approval: produce and pin one replacement ON engine and same-build probes under ROCm 6.1.0; no replacement digest, link, soname inventory or code-object proof exists yet.
+GPU SLOT 1 — same-artifact synchronized direct bit parity, fixture device records and all 16 qsa_slots_parity_lanecell cases; prove actual HIP availability, no declines, and fixture coverage of the claimed serving API.
+GPU SLOT 2 — qualify serving binding, actual mappings/objects, context/stream/geometry, safe retirement, latency and arm/control asymmetry on the replacement tuple; not a scored request or comparator.
+OPERATOR SLOT 3 — release, run and independently accept fresh matched control arm 01 on the replacement tuple; E's control cannot count.
+OPERATOR SLOT 4 — release authorized owner, sockets, GPU exclusivity, cutoff and recovery reserve; run three first-request engagement gates and scored legs; checked teardown, once-only restore and one verified completion.
+BINDING — no accepted executable server-to-worker request binding, trusted loader, exclusive send gate, typed receipt verifier or matching repins; define and review before any serving run.
+SPEC SELECTION — exact logical phase/stage/site/occurrence and ordering key are not pinned; for lane-cell choose actual slots or per-row/batch path before observing results.
+SPEC REPLAY — The selected serving occurrence has not been shown to use an explicit, uncaptured stream. The patch declines to collect a witness for a null stream or a stream reported as capturing, but it does not stop the scoring dispatch or prove that graph replay was excluded. The serving binding must fail closed without changing graphs or routing.
+SPEC BOUNDS — no numerical observation deadline, drain policy, quantitative overhead/asymmetry limits or timing boundary approval; HIP synchronous operations in this patch do not guarantee a wall-clock bound.
+SPEC ARTIFACTS — live engine/helper/runtime and lazy mapping inventory, allowed path deltas, exact code-object extraction/identity and approved receipt signers remain to be pinned.
+REVIEW — independent exact-byte review and live qualification not performed in this offline task; forward package via parent, not via a prod-backed agent.

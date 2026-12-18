@@ -12,6 +12,7 @@ import private_controls_binding as private
 
 
 FIXED_REGISTRY = d.REGISTRY.copy()
+FIXTURE_RESTORE_SHA = d._sha(b'mocked restored engine; not a live tuple')
 
 
 class ControlsTest(unittest.TestCase):
@@ -41,6 +42,7 @@ class ControlsTest(unittest.TestCase):
                          'sockets': list(d.SOCKETS[:2]), 'cutoff': 10000, 'reserve': 2000,
                          'initial_bound': 100, 'recovery_bound': 1500, 'fallback_bound': 100,
                          'pins': [self.ref()], 'arm_order': list(d.REGISTRY), 'arms': {}}
+        self.inventory['owner_binding'] = self.manifest['owner_binding'] = self.ref()
         profiles = FIXED_REGISTRY.copy()
         self.enterContext(patch.object(d, 'REGISTRY', profiles))
         source = d._read_pin(d.RUNNER, d.PINS[d.RUNNER])
@@ -67,10 +69,12 @@ class ControlsTest(unittest.TestCase):
             self.manifest['arms'][arm] = entry
         self.io = SimpleNamespace(accepted_inventory=lambda: self.inventory.copy(),
                                   authorized=Mock(return_value=True), shared_safe=Mock(return_value=True),
+                                  owner_identity=Mock(return_value='fixture-owner'),
+                                  readiness_verified=Mock(return_value=True), gpu_exclusive=Mock(return_value=True),
                                   now=lambda: self.clock, verify_arm_pin_source=Mock(return_value=True),
                                   pin_checked_stop=Mock(return_value=self.stop), bind_recovery=Mock(side_effect=self.recovery),
-                                  inspect_stack=lambda: self.inspect('process'),
-                                  inspect_port=lambda port: self.inspect('port'), inspect_socket=self.inspect,
+                                  inspect_stack=lambda **kw: self.inspect('process', **kw),
+                                  inspect_port=lambda port, **kw: self.inspect('port', **kw), inspect_socket=self.inspect,
                                   sleep=Mock(), bind_arm_operations=self.operations, before_request=Mock(return_value=True),
                                   boot_evidence=self.boot_evidence, arm_evidence=self.arm_evidence,
                                   complete_swift=Mock(side_effect=self.complete))
@@ -104,7 +108,8 @@ class ControlsTest(unittest.TestCase):
                       **(gate or {})}, 'release_gate_sha256')
         return m, g
 
-    def stop_once(self):
+    def stop_once(self, *, timeout):
+        self.assertGreater(timeout, 0)
         count = self.stop.call_count
         self.events.append('stop')
         self.assertTrue((d.OUT / 'records/preflight.json').is_file())
@@ -112,33 +117,33 @@ class ControlsTest(unittest.TestCase):
             raise self.stop_fault
         return {'exit_code': 0, 'stdout': self.stop_fault if count == 1 and self.stop_fault else d.STOP_MARKER}
 
-    def inspect(self, name):
+    def inspect(self, name, *, timeout=None):
+        if timeout is not None:
+            self.assertGreater(timeout, 0)
         if self.drain_fault and name == self.drain_fault[0] and self.stop.call_count in self.drain_fault[1]:
             if self.drain_fault[2] == 'dangling':
                 return {'ok': True, 'absent': True, 'dangling': True}
             raise OSError('fixture inspection error')
         return {'ok': True, 'absent': True, 'empty': True}
 
-    def recovery(self, mod):
+    def recovery(self, paths, *, owner_binding, recovery_bound, fallback_bound):
+        self.assertEqual(owner_binding, self.inventory['owner_binding'])
+        self.assertEqual((recovery_bound, fallback_bound), (1500, 100))
         self.events.append('bind_recovery')
-        mod.log = Mock(side_effect=OSError('diagnostic write failed') if self.log_fault else None)
-        mod.time = SimpleNamespace(sleep=Mock())
-        original = mod.restore
+        self.assertEqual(paths.out, d.OUT)
 
-        def restore(*, drain, stop_exit_code, clear_attention=False, failures=None):
-            if not drain:
-                return original(drain=drain, stop_exit_code=stop_exit_code, failures=failures)
+        def restore(*, drain, stop_exit_code, clear_attention):
+            self.assertTrue(clear_attention)
             self.events.append('launch')
             if isinstance(self.bad_restore, Exception):
                 raise self.bad_restore
-            record = {'drain': drain, 'stop_exit_code': stop_exit_code,
-                      'engine': {'sha256': 'wrong' if self.bad_restore else mod.PROD_ENGINE_SHA},
-                      'helper_sockets': {s: {'exists': True, 'accepts': True} for s in mod.PROD_RESTORE_SOCKETS},
-                      'health_probes': [{'i': n, 'ok': True} for n in range(5)]}
-            mod.write_restore_record(record)
-            return record
+            return {'drain': drain, 'stop_exit_code': stop_exit_code,
+                    'engine': {'sha256': 'wrong' if self.bad_restore else FIXTURE_RESTORE_SHA},
+                    'helper_sockets': {s: {'exists': True, 'accepts': True} for s in d.SOCKETS[2:]},
+                    'health_probes': [{'i': n, 'ok': True} for n in range(5)]}
 
-        mod.restore = restore
+        return {'restore': restore, 'engine_sha256': FIXTURE_RESTORE_SHA, 'sleep': Mock(),
+                'log': Mock(side_effect=OSError('diagnostic write failed') if self.log_fault else None)}
 
     def operations(self, mod, entry, adir):
         arm = entry['id']
@@ -324,6 +329,50 @@ class ControlsTest(unittest.TestCase):
     def test_preflight_write_failure_is_no_stop(self):
         with self.fail_write('preflight.json'):
             self.no_stop(d.PreflightReceiptUnwritable)
+        self.assertNotIn('launch', self.events)
+
+    def test_preflight_receipt_cannot_consume_the_recovery_reserve(self):
+        observed = self.observe_pre_guard_boundary()
+        write = d._write
+
+        def delay_receipt(path, value):
+            write(path, value)
+            if path.name == 'preflight.json':
+                self.clock = self.manifest['cutoff'] - self.manifest['reserve'] - 1
+
+        with patch.object(d, '_write', side_effect=delay_receipt):
+            with self.assertRaisesRegex(d.Refused, 'do not fit before recovery reserve'):
+                d.dispatch(self.io, *self.release())
+        self.stop.assert_not_called()
+        observed.restore.assert_not_called()
+        self.assertTrue((d.OUT / 'records/preflight.json').is_file())
+        self.assertFalse((d.OUT / 'records/initial_stop.json').exists())
+
+    def test_clock_advance_after_post_receipt_check_cannot_restart_initial_stop_budget(self):
+        observed = self.observe_pre_guard_boundary()
+        preflight = d.OUT / 'records/preflight.json'
+        after_receipt = []
+        late = self.manifest['cutoff'] + 1
+
+        def now():
+            if not preflight.is_file():
+                return self.clock
+            value = late if after_receipt else self.clock
+            after_receipt.append(value)
+            return value
+
+        self.io.now = now
+        with self.assertRaisesRegex(d.StopPhaseRefused, 'initial stop deadline leaves no positive signal budget'):
+            d.dispatch(self.io, *self.release())
+        self.assertEqual(after_receipt, [self.clock, late])
+        self.stop.assert_not_called()
+        self.old_stop.assert_not_called()
+        observed.raw_stop.assert_not_called()
+        observed.restore.assert_not_called()
+        self.assertNotIn('launch', self.events)
+        self.io.complete_swift.assert_not_called()
+        self.assertTrue(preflight.is_file())
+        self.assertFalse((d.OUT / 'records/initial_stop.json').exists())
 
     def test_arm_pin_approval_alone_is_no_stop(self):
         m, _ = self.release()
@@ -355,6 +404,103 @@ class ControlsTest(unittest.TestCase):
     def test_recovery_binding_failure_is_no_stop(self):
         self.io.bind_recovery.side_effect = d.Refused('no approved recovery binding')
         self.no_stop()
+
+    def test_historical_restore_tuple_is_refused_before_stop(self):
+        historical = d._load_base()._load_pinned(d.RESTORE, d.PINS[d.RESTORE], 'historical_restore')
+
+        def bind(paths, **kwargs):
+            return {**self.recovery(paths, **kwargs), 'engine_sha256': historical.PROD_ENGINE_SHA}
+
+        self.io.bind_recovery.side_effect = bind
+        with self.assertRaisesRegex(d.Refused, 'nonhistorical engine digest'):
+            d.dispatch(self.io, *self.release())
+        self.stop.assert_not_called()
+        self.assertNotIn('launch', self.events)
+        self.assertFalse(d.OUT.exists())
+
+    def observe_pre_guard_boundary(self, at_guard_entry=None):
+        base = d._load_base()
+        load = base._load_pinned
+        observed = SimpleNamespace(raw_stop=Mock(return_value=0), restore=Mock(), accepted=Mock())
+
+        def load_observed(path, digest, name):
+            mod = load(path, digest, name)
+            if path == d.RESTORE:
+                observed.recovery = mod
+                mod.stop_stack = observed.raw_stop
+                observed.restore.side_effect = mod.restore_after_drain
+                mod.restore_after_drain = observed.restore
+            if path == d.GUARD and at_guard_entry is not None:
+                run_guard = mod.run_with_stop_recovery
+
+                def enter_guard(**callbacks):
+                    at_guard_entry(observed, callbacks)
+                    observed.accepted()
+                    return run_guard(**callbacks)
+
+                mod.run_with_stop_recovery = enter_guard
+            return mod
+
+        base._load_pinned = load_observed
+        self.enterContext(patch.object(d, '_load_base', return_value=base))
+        return observed
+
+    def assert_premature_stop_refused(self, observed, message):
+        with patch.object(d, '_write', wraps=d._write) as write:
+            with self.assertRaisesRegex(d.StopPhaseRefused, message):
+                d.dispatch(self.io, *self.release())
+            write.assert_not_called()
+        self.stop.assert_not_called()
+        self.old_stop.assert_not_called()
+        observed.raw_stop.assert_not_called()
+        observed.restore.assert_not_called()
+        observed.accepted.assert_not_called()
+        self.assertNotIn('launch', self.events)
+        self.io.complete_swift.assert_not_called()
+        self.assertFalse(d.OUT.exists())
+
+    def test_preflight_callback_retains_recovery_module_and_attempts_early_stop(self):
+        observed = self.observe_pre_guard_boundary()
+        retained = []
+
+        def bind(paths, **kwargs):
+            retained.append(paths)
+            return self.recovery(paths, **kwargs)
+
+        def attempt_stop(*args):
+            self.assertIsNot(retained[0], observed.recovery)
+            retained[0].stop_stack(evidence={'attempt': 0})
+
+        self.io.bind_recovery.side_effect = bind
+        self.io.bind_arm_operations = attempt_stop
+        self.assert_premature_stop_refused(observed, 'stop is not available from preflight binding')
+
+    def test_preflight_callback_holding_preinstallation_raw_stop_is_refused(self):
+        observed = self.observe_pre_guard_boundary()
+        retained = []
+
+        def bind(paths, **kwargs):
+            retained.append(paths.stop_stack)
+            return self.recovery(paths, **kwargs)
+
+        def attempt_captured_stop(*args):
+            self.assertIsNot(retained[0], observed.raw_stop)
+            retained[0](evidence={'attempt': 0})
+
+        self.io.bind_recovery.side_effect = bind
+        self.io.bind_arm_operations = attempt_captured_stop
+        self.assert_premature_stop_refused(observed, 'stop is not available from preflight binding')
+
+    def test_stop_after_final_checks_before_guard_acceptance_is_refused(self):
+        entered = Mock()
+
+        def before_acceptance(observed, callbacks):
+            entered()
+            observed.recovery.stop_stack(evidence={'attempt': 0})
+
+        observed = self.observe_pre_guard_boundary(before_acceptance)
+        self.assert_premature_stop_refused(observed, 'recovery stop refused in awaiting_guard')
+        entered.assert_called_once_with()
 
     def test_initial_and_arm_receipt_failures_each_recover_once(self):
         for name, requests in (('initial_stop.json', 0), ('sequence_arm_evidence.json', 5)):
@@ -550,6 +696,14 @@ class ControlsTest(unittest.TestCase):
     def test_dangling_output_is_no_stop(self):
         d.OUT.symlink_to(self.root / 'nonexistent')
         self.no_stop(d.PreflightReceiptUnwritable)
+
+    def test_unverified_host_preflight_is_no_stop(self):
+        for key, bad in (('owner_identity', 'not-the-owner'), ('readiness_verified', False),
+                         ('gpu_exclusive', False), ('shared_safe', False)):
+            with self.subTest(key=key), patch.object(self.io, key, return_value=bad):
+                self.no_stop()
+        self.inventory['owner_binding'] = self.ref()
+        self.no_stop()
 
     def test_expired_release_is_no_stop(self):
         self.clock = self.manifest['cutoff'] - self.manifest['reserve']

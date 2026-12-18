@@ -1,0 +1,9 @@
+Named gaps — all runtime and GPU work remains open.
+
+First execution and runtime identity: the delivered binary has never been executed. In an approved window, pin the physical gfx906 device and HIP/HSA visibility and the resolved and loaded runtime libraries by canonical path and SHA-256. Static link inputs do not settle loader resolution.
+
+GPU correctness and dispatch: use the reviewed wave64 device-gate runbook. Qualify the observer and prove dispatch attribution and completion. Run the two diagnostic arms with the 16 synthetic cases, standalone Q2_0 checks, and historical fixture regressions. Verify routes, kernel counts and geometry, exact synthetic bits including signed zero, and guard regions. These checks do not substitute for serving qualification.
+
+Arm 07 serving qualification: in a separately approved window, verify first launch and witness, output quality and warm temperature-zero reproducibility, and serving performance with per-card VRAM, host RSS, minimum MemAvailable, and swap. No speed, quality, readiness, or promotion claim follows from this build.
+
+Window control: obtain operator authorization and designate an exclusive owner. Any window that takes production down requires checked restore and one real Swift completion. No production contact was made here.

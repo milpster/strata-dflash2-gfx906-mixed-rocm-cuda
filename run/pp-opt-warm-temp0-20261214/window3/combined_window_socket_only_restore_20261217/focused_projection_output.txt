@@ -1,0 +1,6 @@
+/mnt/srcds/Strata/run/port0218-server/serve/server.py:10651: SyntaxWarning: "\`" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\`"? A raw string is also an option.
+  """#5787 (minimal inline carry of strata_control/childenv.py, the campaign tree has no childenv module): \`env\` (this
+PASS exact byte edits: launcher 3 lines; config 2 values; new socket lengths (41, 40) bytes
+PASS mocked argv delta: supervisor 4, helper 2, server 1, engine 2, supervised child 1; 9 lane refusals
+PASS mocked supervisor cleanup: only new names observed/unlinked; legacy nodes untouched
+HOLD non-socket config-path effects: Settings target, shared settings, conditional tool media; no sidecar changes staged

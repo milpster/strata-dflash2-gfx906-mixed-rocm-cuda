@@ -1,0 +1,143 @@
+--- a/window_runner.py
++++ b/window_runner.py
+@@ -1109,12 +1109,17 @@
+                                     stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+ 
+     def ready(self, process, deadline, check_cancel=True, state_path=TRIAL_STATE):
++        def require_not_cancelled(stage):
++            need(not check_cancel or (not self.cancelled and not (self.out / 'STOP').exists()),
++                 f'operator cancellation {stage}')
++
+         while time.monotonic() < deadline:
+-            need(not check_cancel or not self.cancelled, 'operator cancellation')
++            require_not_cancelled('during readiness')
+             need(process.poll() is None, 'launcher/supervisor exited before readiness')
+             if state_path.is_file():
+                 data = json.loads(state_path.read_text())
+                 if data.get('supervisor_pid') == process.pid and data.get('state') == 'attached' and data.get('engine_pid'):
++                    require_not_cancelled('before accepting trial readiness')
+                     return data
+             time.sleep(2)
+         raise RuntimeError('readiness deadline exceeded')
+@@ -1265,6 +1270,8 @@
+                  'arm identity changed between legs')
+ 
+         def send(wire_bytes):
++            need(not self.cancelled and not (self.out / 'STOP').exists(),
++                 'REFUSE_TRIAL_CANCELLED: operator cancellation before POST')
+             return self.request(CHAT, wire_bytes, timeout=1800)
+ 
+         def wire(body):
+--- a/test_window_runner.py
++++ b/test_window_runner.py
+@@ -598,6 +598,85 @@
+     def test_stop_during_leg_prevents_next_dispatch_and_restores(self):
+         self.exercise_unlimited_schedule(stop_after_first=True)
+ 
++    def test_trial_readiness_stops_on_marker_during_poll(self):
++        self.host.out.mkdir()
++        state = self.tmp / 'trial-readiness.json'
++        process = Mock(pid=42)
++        process.poll.return_value = None
++        with patch.object(w.time, 'monotonic', side_effect=[0, 2, 900]), \
++             patch.object(w.time, 'sleep', side_effect=lambda _: (self.host.out / 'STOP').touch()), \
++             self.assertRaisesRegex(RuntimeError, 'operator cancellation'):
++            w.Host.ready(self.host, process, 900, state_path=state)
++        process.poll.assert_called_once_with()
++
++    def test_trial_readiness_checks_stop_before_accepting_attached_state(self):
++        self.host.out.mkdir()
++        state = self.tmp / 'trial-readiness.json'
++        data = {'supervisor_pid': 42, 'state': 'attached', 'engine_pid': 43}
++        state.touch()
++        process = Mock(pid=42)
++        process.poll.return_value = None
++
++        def read_state(_):
++            (self.host.out / 'STOP').touch()
++            return json.dumps(data)
++
++        with patch.object(Path, 'read_text', read_state), patch.object(w.time, 'monotonic', side_effect=[0, 900]), \
++             self.assertRaisesRegex(RuntimeError, 'operator cancellation'):
++            w.Host.ready(self.host, process, 900, state_path=state)
++
++    def test_restore_readiness_ignores_stop_and_cancel_flag(self):
++        self.host.out.mkdir()
++        (self.host.out / 'STOP').touch()
++        self.host.cancelled = True
++        state = self.tmp / 'restore-readiness.json'
++        data = {'supervisor_pid': 42, 'state': 'attached', 'engine_pid': 43}
++        w.write_json(state, data)
++        process = Mock(pid=42)
++        process.poll.return_value = None
++        with patch.object(w.time, 'monotonic', return_value=0):
++            self.assertEqual(w.Host.ready(self.host, process, 10, check_cancel=False, state_path=state), data)
++        process.poll.assert_called_once_with()
++
++    def test_final_send_refuses_stop_or_cancel_flag_after_token_count(self):
++        self.host.out.mkdir()
++        stop = self.host.out / 'STOP'
++        state = self.tmp / 'trial-dispatch.json'
++        self.arm.path.write_bytes(self.arm.trial_bytes)
++        arm = replace(self.arm, sha=hashlib.sha256(self.arm.trial_bytes).hexdigest())
++        w.write_json(state, {'supervisor_pid': 42, 'generation': 1, 'engine_pid': 43})
++        process = Mock(pid=42)
++        process.poll.return_value = None
++        identity = {'state': {'generation': 1}, 'peers': {}}
++        body = {'temperature': 1.0, 'messages': [{'role': 'user', 'content': 'fixture'}]}
++        message_pin = hashlib.sha256(prompt.canonical(body['messages'])).hexdigest()
++        body_pin = hashlib.sha256(prompt.canonical(body)).hexdigest()
++        self.host.recorders = {self.host.out: object()}
++
++        def record(_archived, _arm, _out, _identity, check, wire, _health):
++            check(43, '1', entering=True)
++            check(43, '1', entering=True)
++            leg.claim_leg('warmup', set(), body)
++            self.assertEqual(wire(body), (None, None, 'REFUSE_TRIAL_CANCELLED: operator cancellation before POST', 0))
++
++        for trigger in ('STOP', 'cancel_flag'):
++            def count(_):
++                if trigger == 'STOP':
++                    stop.touch()
++                else:
++                    self.host.cancelled = True
++                return 154734
++
++            with self.subTest(trigger=trigger), patch.object(w, 'TRIAL_STATE', state), \
++                 patch.object(w, 'ticks', return_value='1'), patch.object(w, 'bind', side_effect=record), \
++                 patch.object(prompt, 'MESSAGES_SHA', message_pin), patch.object(prompt, 'SPEED_BODY_SHA', body_pin):
++                self.host.pack_count = Mock(side_effect=count)
++                w.Host.grade(self.host, arm, self.host.out, process, identity)
++                self.host.pack_count.assert_called_once_with(body)
++                self.host.request.assert_not_called()
++            stop.unlink(missing_ok=True)
++            self.host.cancelled = False
++
+     def check_live_mismatch(self, part, number):
+         x, y = map(str, w.TRIAL_SOCKETS)
+         sup = ['--socket', x, '--socket', y]
+@@ -1079,6 +1158,9 @@
+     def check_driver_refusal(self, bodies):
+         host = Mock(spec=w.Host)
+         host.request = self.send
++        host.cancelled = False
++        host.out = MagicMock()
++        (host.out / 'STOP').exists.return_value = False
+         def leg_sends(_archived, _arm, _output, _identity, _check, wire, _health):
+             for body in bodies:
+                 # Give even the mutated fixture a matching speed-body pin. Only the
+--- a/run_removal_probes.py
++++ b/run_removal_probes.py
+@@ -47,6 +47,12 @@
+     (w.Host.accept_cleanup_receipt, 'quiet = self.preboot_quiet(before)', t.WindowTests, 'test_stateful_window'),
+     (w.fresh_peer, 'peer PID/start', t.WindowTests, 'test_peer_start_must_be_fresh'),
+     (w.bound_log, 'inode does not match', t.WindowTests, 'test_boot_log_must_be_owned_by_peer'),
++    (w.Host.ready, "require_not_cancelled('during readiness')", t.WindowTests,
++     'test_trial_readiness_stops_on_marker_during_poll'),
++    (w.Host.ready, "require_not_cancelled('before accepting trial readiness')", t.WindowTests,
++     'test_trial_readiness_checks_stop_before_accepting_attached_state'),
++    (w.Host.grade, 'REFUSE_TRIAL_CANCELLED', t.WindowTests,
++     'test_final_send_refuses_stop_or_cancel_flag_after_token_count'),
+     (leg.claim_leg, 'REFUSE_LEG_REPEAT', t.LegDriverTests, 'test_duplicate_dispatch_refused'),
+     (leg.claim_leg, 'REFUSE_LEG_TEMPERATURE', t.LegDriverTests, 'test_non_speed_dispatch_refused'),
+     (leg.drive_legs, 'REFUSE_LEG_RECORD', t.LegDriverTests, 'test_wrong_archived_leg_record_refused'),

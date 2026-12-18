@@ -1,0 +1,65 @@
+Controls trial launch contract — offline, not release authority
+
+Route: controls_trial_single_generation. The accepted launch plan pins the
+successor dispatcher (launcher), trial_launch.py (one-shot supervisor policy),
+trial_server_once.py (server wrapper), the exact interpreter and v0215/serve/server.py,
+and the arm's engine and helper. The host transport must execute the plan's
+exact helper and server argv, cwd and replacement environments without a shell,
+additional arguments, inherited defaults, alternate config or alternate route.
+The server command carries exactly --engine strata --config <verified effective
+window-config.json> --host 127.0.0.1 --port 8009. The request route is solely
+http://127.0.0.1:8009/v1/chat/completions. The server wrapper denies a second
+engine start. The transport must not start a respawning pair supervisor.
+
+Resolve these literals under /mnt/srcds/Strata before writing the engine config
+and forming the helper arguments. Effective paths are canonical absolute paths;
+symlinks and multiply linked files are refused. Reject alternate names, including
+aliases to production resources. Do not resolve relative to the server cwd.
+expert_helper_socket = run/trial-spill40.sock
+expert_helper_socket2 = run/trial-spill40-2.sock
+trial_state_path = run/trial-spill40-supervisor.json
+trial_lock_path = run/trial-spill40.lock
+host = 127.0.0.1
+port = 8009
+server_args = ["--port", "8009"]
+
+Restore v3 five-leg is a different route. Neither five_leg_workload nor
+trial-spill40-supervisor.lock is accepted here (TRIAL_ROUTE_CONFUSION). Do not
+rename its lock, accept both locks, or call that route from controls.
+
+Before the guard, all arms must return the pinned plan and complete the inert
+boot declaration and capture-only launch handshake. A future reviewed host
+must serialize actual execution behind before_exec, revalidate the config and
+immutable assets, and hold the exact trial lock for the single generation.
+A hostname, port, state file or socket pathname alone is not ownership proof.
+Observe the generation/plan handle, PID/start pairs for supervisor, helper,
+server and engine, and actual device/inode ownership for state, held lock and
+both helper sockets. Require exactly one server-owned loopback listener. Recheck
+at boot and before every POST. Use only captured generation handles for trial
+teardown; verify process absence, stopped state, released lock and vanished
+sockets/listener. No broad stop, recovery shortcut or respawn. On an uncertain
+launch without a handle, do not signal by path or PID guess. Recovery will not
+launch production until independent quiet is established.
+
+The initial worker must be the accepted in-process participant for the captured
+production supervisor generation. Hold the generation across the durable
+before_delivery fence and actual signal delivery, and recheck the absolute
+deadline there. Only the worker may request delivery once. Do not signal its
+native children directly: the captured supervisor owns its own child signaling.
+No cross-process check-then-signal substitute, legacy shell script, stop marker,
+or second signal from the dispatcher. Missing independently pinned participation
+refuses SUPERVISOR_GENERATION_HOLD_UNAVAILABLE. No live binding is installed.
+
+Durable records are under OUT/records. Prepared is NOT_SENT. Before the worker
+can deliver, record DELIVERY_UNKNOWN in initial_delivery_possible.json. Record
+the worker outcome in initial_delivery_result.json; checked recovery entry has
+its own receipt. File and containing directory are synced. A fresh controller
+must hold on existing output, even on a torn or incomplete journal; it does not
+adopt recovery. Only the original guard can enter checked recovery, once, after
+DELIVERED or DELIVERY_UNKNOWN; NOT_SENT never enters it.
+
+Reserve the first recovery drain, optional second read-only drain including its
+wait, restore launch, verification, journal and completion as separate caps.
+Also reserve five 300-second health caps and four 30-second gaps (1620 seconds).
+Six quiet samples have real one-second gaps; health samples have real 30-second
+gaps. No phase borrows from the next. Inadequate reserve refuses preflight.

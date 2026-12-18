@@ -1,13 +1,9 @@
-Controls-only block — offline review artifact, not executable
+Controls-only block — offline review artifact, DO NOT RUN
 
-controls_manifest.json SHA-256: 1ae428f138ce72d61fbef1a7b79bb9251fce43ea537a5f9e0e42f309d8a7b8b2
-Preflight must record this manifest SHA-256 and refuse any mismatch before stop. These artifacts are not a live approval record. The fixed order has three controls only, five graded legs each, zero retries and no speed bar. A refused or failed arm authorizes no substitute or sixth request. Any shared-safety failure stops the block. Once stop starts, the same owner performs exactly one checked restore; only verified restoration permits one bounded Swift completion (60 seconds, no retry). An uncertain restore permits no completion or relaunch.
+controls_manifest.json SHA-256: 2b69494dff3af2e8c91b06856fbca448147189fe2447425a688f2bb6a77e33f3
+Pre-binding draft SHA-256: 1ae428f138ce72d61fbef1a7b79bb9251fce43ea537a5f9e0e42f309d8a7b8b2
+The manifest remains release: false. Its bytes and embedded offline_review pins are frozen to preserve the manifest digest and the original 40-test review record. The dispatcher and mock_suite pins describe the prior artifacts, not the current bytes at those paths. The current dispatcher, suite and logs are listed in ../controls_dispatcher_revision_20261217/SHA256SUMS. Neither inventory releases a host binding. The three arm definitions and workload are unchanged from the staged-path draft.
 
-Binding blocker: sequence_dispatcher.py (5ac77e14862623cdcdc757ef741ce6308f33fbfda0292c42cfb05875abb4eb0e) defines only its variant registry at lines 46–56 and rejects unknown IDs at lines 135–137. All three requested control IDs fail that check regardless of JSON shape. Do not alias them to variants or change the reviewed bytes. A separately reviewed controls binding is required.
+Arm 3 uses the verified package-staged ac44ee86 engine and matching helper. The literal path in ARM_03_PIN_APPROVAL.json is older and unresolved; the file is preserved as historical evidence only. Its bytes do not bind this manifest and its quote is not window authority. No replacement arm approval or release gate exists.
 
-The third arm uses a different build from arms 1 and 2 by design because its comparison target is the tuned arm on the same build.
-No arm may be measured until the oracle accepts the dispatcher binding mechanism.
-
-Arm 3 uses the verified staged engine and helper from candidate-pin-part3d-23c03e0ea4/SHA256SUMS:1–2. ARM_03_PIN_APPROVAL.json is a historical, superseded, unauthenticated chat-transcription record for an earlier draft digest; do not use it as approval for this manifest.
-
-No live operations or Git index changes were performed.
+See binding_blockers and the revision README for remaining evidence and owner requirements. No operational action or Git index change was performed.

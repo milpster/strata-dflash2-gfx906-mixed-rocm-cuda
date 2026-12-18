@@ -1,0 +1,21 @@
+{
+  "mode": "2",
+  "first_request_marker": {
+    "field": "marker_raw_offsets",
+    "line": "qsa select: FP32 tiled scorer (STRATA_SELECT_SIMT=2), tiles simt2 32x128 (#2071)"
+  },
+  "config_sha256": "6fbc7fc03a34591254d9b52aa20bc8220e0543f24469e346b700def9cf0b2b59",
+  "regime": {
+    "graded_legs": 5,
+    "warmup_is_leg_1": true,
+    "temperature": 1.0,
+    "thinking": "defaults",
+    "passes": 2,
+    "helper": true,
+    "prompt_cache": false,
+    "conversation_cache": false,
+    "retries": 0,
+    "prompt_tokens": 154734,
+    "speed_bar": null
+  }
+}
