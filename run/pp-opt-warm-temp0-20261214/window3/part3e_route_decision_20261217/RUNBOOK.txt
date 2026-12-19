@@ -1,0 +1,99 @@
+PART 3E PARITY AND ENGAGEMENT RUNBOOK — NOT AUTHORIZATION
+
+The current task runs only the offline checks in OFFLINE_CHECKS.txt. Commands below are for the separately authorized owner, after independent review. Do not run stop-all, the historical three-case shell script, a draft main, the serving binary, or a direct HTTP client from this package.
+
+1. Replacement build (future approval; no production engine changes)
+Use this fresh dedicated worktree/build path only after its exact path and any required binding diff are approved. An engine built before serving integration is not a scored artifact. If integration alters the executable or code-object bytes, redo all affected tuple qualification on the resulting artifact. Do not overwrite E or any accepted input.
+
+    set -euo pipefail
+    R=/mnt/srcds/Strata
+    W="$R/run/pp-opt-warm-temp0-20261214/window3"
+    D="$W/part3e_route_decision_20261217"
+    T=/mnt/srcds/Strata-wt-part3e-engagement-20261217
+    B="$T/build-part3e-engagement-gfx906"
+    ROCM=/opt/rocm-6.1.0
+    LIB=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib
+    (cd "$D" && sha256sum -c SHA256SUMS)
+    git -C "$R" worktree add --detach "$T" c0a5b11fdae64a69302e580a8f914fddc91168d7
+    git -C "$T" apply --check "$D/part3e_engagement.patch"
+    git -C "$T" apply "$D/part3e_engagement.patch"
+
+Stop here until the trusted serving and release binding is reviewed and integrated. Then use the approved final source bytes and recheck the diff before building. The configure flags follow AGENTS.md and build_and_stage_diagnostic_engine.sh:126–140, with the witness option and registered tests ON; build only the named targets, at -j2.
+
+    env PATH="$ROCM/bin:$PATH" cmake -S "$T" -B "$B" -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+      -DSTRATA_HIP_GFX906=ON -DSTRATA_ENABLE_HIP=OFF -DCMAKE_HIP_ARCHITECTURES=gfx906 \
+      -DCMAKE_HIP_COMPILER="$ROCM/llvm/bin/clang++" -DCMAKE_PREFIX_PATH="$ROCM" \
+      "-DCMAKE_HIP_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 -isystem $ROCM/include" \
+      -DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF -DSTRATA_PREFILL_MMQ=OFF \
+      -DSTRATA_BUILD_EXPERT_HELPER=OFF -DSTRATA_BUILD_TESTS=ON -DSTRATA_PART3E_ENGAGEMENT=ON
+    cmake --build "$B" --target strata gfx906_qsa_query_swizzle_probe qsa_slots_parity -j2
+    sha256sum "$B/strata" "$B/gfx906_qsa_query_swizzle_probe" "$B/qsa_slots_parity" "$B/libstrata_kernels.a" \
+      "$B/CMakeCache.txt" "$B/compile_commands.json" \
+      "$B/CMakeFiles/strata_kernels.dir/src/kernels/cuda/qsa_decode_attn.cu.o"
+    env LD_LIBRARY_PATH="$LIB" ldd "$B/strata"
+    env LD_LIBRARY_PATH="$LIB" ldd "$B/gfx906_qsa_query_swizzle_probe"
+    env LD_LIBRARY_PATH="$LIB" ldd "$B/qsa_slots_parity"
+
+Pin exact source, build flags, binaries, code objects and runtime. Both engine and probes must contain the same reviewed linked code objects for the tested dispatches; the archive/object SHA alone is not proof that the linker or runtime used those bytes. Retain extraction/inventory and proof at load; reject any live drift or missing linkage. Expect ROCm 6.1 libhipblas.so.2 and libamdhip64.so.6 and, where linked, custom xnack librocblas.so.4 to resolve as in AGENTS.md. No helper rebuild; verify helper and its own loader environment/process separately.
+
+2. Slot 1: fixed component parity and fixture engagement (operator GPU slot, no serving requests)
+Run under the reviewed, bounded component window binding using the accepted guard semantics; never call either historical wrapper or nest stop/recovery inside the scored block. Pin an empty, fresh output directory before starting; mkdir below fails if it already exists. Retain command, env, stdout, stderr, statuses, timestamps and raw files. Each invocation is a new process. Batch triple preserves the fixed 32/65536/20 inputs and diagnostic env. The slots pair is a separate lane-cell comparison on the same fixture bytes, not a replacement for the CTest.
+
+    O="$W/part3e_replacement_component_results_20261217"
+    P="$B/gfx906_qsa_query_swizzle_probe"
+    mkdir -- "$O"
+    BASE=(env -i PATH=/usr/bin:/bin HOME=/home/srcds TERM=dumb LC_ALL=C.UTF-8 "LD_LIBRARY_PATH=$LIB" HSA_OVERRIDE_GFX_VERSION=9.0.6 HIP_VISIBLE_DEVICES=0,1 CUDA_VISIBLE_DEVICES=0,1)
+    TRACE=(STRATA_GFX906_ATTN_QUERY_SWIZZLE_TRACE=1 STRATA_GFX906_ATTN_REDUCE12_TRACE=1)
+    "${BASE[@]}" "${TRACE[@]}" "$P" 32 65536 20 "$O/a_all_off.bin" --part3e-witness "$O/a_all_off.raw" >"$O/a_all_off.out" 2>"$O/a_all_off.err"
+    "${BASE[@]}" "${TRACE[@]}" STRATA_GFX906_ATTN_QUERY_SWIZZLE=1 "$P" 32 65536 20 "$O/b_swizzle.bin" --part3e-witness "$O/b_swizzle.raw" >"$O/b_swizzle.out" 2>"$O/b_swizzle.err"
+    "${BASE[@]}" "${TRACE[@]}" STRATA_GFX906_ATTN_QUERY_SWIZZLE=1 STRATA_GFX906_ATTN_REDUCE12=1 "$P" 32 65536 20 "$O/c_swizzle_reduce12.bin" --part3e-witness "$O/c_swizzle_reduce12.raw" >"$O/c_swizzle_reduce12.out" 2>"$O/c_swizzle_reduce12.err"
+    "${BASE[@]}" STRATA_ATTN_LANECELL=1 "$P" 32 65536 20 "$O/d_lane_cell_batch.bin" --part3e-witness "$O/d_lane_cell_batch.raw" >"$O/d_lane_cell_batch.out" 2>"$O/d_lane_cell_batch.err"
+    "${BASE[@]}" "$P" 32 65536 20 "$O/e_all_off_slots.bin" --part3e-slots --part3e-witness "$O/e_all_off_slots.raw" >"$O/e_all_off_slots.out" 2>"$O/e_all_off_slots.err"
+    "${BASE[@]}" STRATA_ATTN_LANECELL=1 "$P" 32 65536 20 "$O/f_lane_cell_slots.bin" --part3e-slots --part3e-witness "$O/f_lane_cell_slots.raw" >"$O/f_lane_cell_slots.out" 2>"$O/f_lane_cell_slots.err"
+    "${BASE[@]}" ctest --test-dir "$B" --no-tests=error --verbose -R '^qsa_slots_parity_lanecell$' | tee "$O/slots_lanecell.ctest"
+    grep -F 'PASS: 16 cases (4 KV formats x 1/2/4/8 rows of different slots, lane-cell, 0 declined)' "$O/slots_lanecell.ctest"
+    cmp -- "$O/a_all_off.bin" "$O/b_swizzle.bin"
+    cmp -- "$O/a_all_off.bin" "$O/c_swizzle_reduce12.bin"
+    cmp -- "$O/b_swizzle.bin" "$O/c_swizzle_reduce12.bin"
+    cmp -- "$O/a_all_off.bin" "$O/d_lane_cell_batch.bin"
+    cmp -- "$O/e_all_off_slots.bin" "$O/f_lane_cell_slots.bin"
+    cmp -- "$O/a_all_off.bin" "$O/e_all_off_slots.bin"
+    for id in a_all_off b_swizzle c_swizzle_reduce12 d_lane_cell_batch e_all_off_slots f_lane_cell_slots; do
+      test "$(wc -c < "$O/$id.bin")" -eq 786432
+      test "$(wc -c < "$O/$id.raw")" -eq 64
+      grep -E '^INPUT_FNV1A64=[0-9a-f]{16} OUTPUT_FNV1A64=[0-9a-f]{16} output_floats=196608 output_bytes=786432$' "$O/$id.out"
+      grep -F 'PASS finite_written_guards_and_repeat ' "$O/$id.out"
+      grep -E '^part3e fixture: status=6 .* statuses=0,0,0,0,0,0,0,0,0,0,0$' "$O/$id.err"
+      od -An -v -t u8 -N 16 "$O/$id.raw"
+      od -An -v -t u4 -j 16 "$O/$id.raw"
+    done
+    test "$(sed -n 's/^INPUT_FNV1A64=\([0-9a-f]\{16\}\) .*/\1/p' "$O"/*.out | sort -u | wc -l)" -eq 1
+    grep -E '^strata attn-query-swizzle: active=0 nq=32 cap=[1-9][0-9]* kv_mode=1 lane_cell=0$' "$O/a_all_off.err"
+    grep -E '^strata attn-query-swizzle: active=1 nq=32 cap=[1-9][0-9]* kv_mode=1 lane_cell=0$' "$O/b_swizzle.err"
+    grep -E '^strata attn-query-swizzle: active=1 nq=32 cap=[1-9][0-9]* kv_mode=1 lane_cell=0$' "$O/c_swizzle_reduce12.err"
+    test "$(grep -hc '^strata attn-reduce12:' "$O/a_all_off.err" "$O/b_swizzle.err" "$O/c_swizzle_reduce12.err" || true)" = $'0\n0\n1'
+    grep -E '^strata attn-reduce12: selected=1 query_swizzle=1 kv_mode=1 nq=32 cap=[1-9][0-9]*$' "$O/c_swizzle_reduce12.err"
+    for spec in 'a_all_off 4 0 0 0' 'b_swizzle 1 1 0 0' 'c_swizzle_reduce12 2 1 1 0' 'd_lane_cell_batch 3 0 0 1' 'e_all_off_slots 4 0 0 0' 'f_lane_cell_slots 3 0 0 1'; do
+      read -r id site sw r12 lane <<<"$spec"
+      grep -E "^part3e scoring: swizzle=$sw reduce12=$r12 lane_cell=$lane site=$site kv_mode=1 .* generation=1 cookie=1$" "$O/$id.err"
+      read -r ver rawsite mode rawsw rawr12 rawlane < <(od -An -v -w24 -t u4 -j 16 -N 24 "$O/$id.raw")
+      test "$ver/$rawsite/$mode/$rawsw/$rawr12/$rawlane" = "1/$site/1/$sw/$r12/$lane"
+    done
+    sha256sum "$O"/*.bin "$O"/*.raw "$O"/*.out "$O"/*.err "$O/slots_lanecell.ctest"
+
+Grade the raw bytes, not just greps. Expect u64 generation,cookie = 1,1 in these fresh fixture processes only; u32 order is version,site,kv_mode,swizzle,reduce12,lane_cell,chunk,kv_head,query,cell,score_head,claimed. Version=1, KV=1, claimed=1. In command order the site/flag triples are 4/000,1/100,2/110,3/001,4/000,3/001. Both source geometry and recorded launch must agree: grid (ceil(cap/64),2,32) for batch or (ceil(cap/64),2,8) for the slots pair, block 256; coordinates in bounds, cell <64 and head <12. Verify seed 7161736150524f42, gfx906 wave64, matching fixture geometry and input digest; recompute output FNV and SHA, check raw data and statuses. Batch triple original traces must be active=0/1/1 and Reduce12 selected only for c; no other call or failing result can stand in for the captured one. Site mode mismatch, changed input, declined/skipped test, nonfinite/unwritten data, bad guards, bad runtime or a single byte mismatch rejects. Store independent a/b, b/c and lane-cell paired parity receipts, not one collective timing claim. A slots parity pass is intra-mode and cannot replace e/f or a/d.
+
+3. Slots 2–4: serving engagement, control arm 01 and score (BLOCKED; no live CLI on disk)
+No exact serving invocation is released. The disk entrypoint is the Python seam sequence_dispatcher.dispatch(io, manifest_pin, approval_pin), not an executable CLI; the current registry hard-pins E and cannot take this build. The separate controls package is also an unreleased draft. Do not synthesize a launch command, run the ladder main, or supply a shell environment as a substitute for actual-child readback. The named release owner must supply the exact pinned binding/invocation for each slot and amend the engine and control pins before approval. The operator releases in this order:
+
+Slot 2 — Qualify the reviewed binding on the exact replacement tuple with the unchanged frozen workload. For each mode pin phase, stage, API/callsite and ordering key before observation. Arm only prior to that work on the admitted request's actual worker. Join the immutable request ID and ordinal 1, exact wire payload digest, PID/start ticks, loaded kernel object and function specialization, device/context and stream, grid/block, cap/n_q, unique generation and cookie, exclusive allocation, checked reset/submission/same-stream completion/copy and raw record. Test real failure/refusal behavior, cutoff, retirement, and bounded overhead/asymmetry including any arm-only GPU work or host waits. Never disable graphs to make the patch work. This is a separate qualification receipt, not control or score.
+
+Slot 3 — Run separate 01_attention_all_off_control (control arm 01). The tuple must match before it counts: same engine bytes and loaded artifacts, approved helper and actual helper process/runtime, adapter, engine/runtime mappings, devices/affinity, effective profile/argv/env and frozen request/body, first-leg witness and timing policy, except approved path differences and the arm's exact two-sided toggle deltas. Require genuine feature/trace absences, plain site 4 with counters 0/0/0, first-leg loop audits, five ordered legs and checked teardown. Reject a historical E comparator or a fixture output.
+
+Slot 4 — Fresh released boots, fixed order, one attempt per arm. Environment deltas (literal values; everything else per matched all-off):
+    01_attention_query_swizzle     STRATA_GFX906_ATTN_QUERY_SWIZZLE=1                                         site 1, 1/0/0; compare to control arm 01
+    02_attention_swizzle_reduce12  STRATA_GFX906_ATTN_QUERY_SWIZZLE=1 STRATA_GFX906_ATTN_REDUCE12=1            site 2, 1/1/0; compare to passed arm 01 swizzle; also require matched control arm 01
+    03_attention_lane_cell         STRATA_ATTN_LANECELL=1                                                    site 3, 0/0/1; compare to control arm 01
+
+Always absent: both experimental traces, MERGE_V2, all inactive experiment keys and remaining CTRL:63–78 disallowed keys. The two swizzled arms require batch, INT8, gfx906 wave64; lane-cell requires the approved observed slots or per-row/batch specialization and KV format. Keep captured evidence of realized path; no retries, no searching for a later positive, and no diagnostic env in serving. Keep SEQ and rev2 frozen 154734-token, temp 1.0, two passes, cap 3600, cache-off and helper-on profile; preserve sampling/config and template/wire distinction. Use actual boot/child/mapping evidence, positive helper rows/mirroring and no contradictory atomics markers. Gate leg two on the own arm's persisted, verified request-1 witness plus all applicable first-leg workload and two distinct contiguous loop-stage audits (visits=2, pass IDs [0,1]); the only sends are warmup and warm_repeat_1 through warm_repeat_4. Reject stale/missing/wrong observation, any failed completion or unverified drain; no accepted speed on an incomplete arm. Preserve per-leg logs, timing, tokens, memory, evidence links and separate teardown and recovery verdicts. Follow sequence v2 lifecycle, exact one checked recovery and one bounded Swift completion only after verified restore.

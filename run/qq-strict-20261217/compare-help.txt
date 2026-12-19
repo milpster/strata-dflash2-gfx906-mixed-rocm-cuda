@@ -1,0 +1,31 @@
+usage: quant_quality.py compare [-h] [--segments] [--json JSON]
+                                [--strict-coverage] [--ids IDS]
+                                [--expect-ids-sha256 EXPECT_IDS_SHA256]
+                                [--expect-sha256 EXPECT_SHA256]
+                                [--declared-capture DECLARED_CAPTURE]
+                                ref runs [runs ...]
+
+positional arguments:
+  ref
+  runs
+
+options:
+  -h, --help            show this help message and exit
+  --segments
+  --json JSON
+  --strict-coverage     opt in to the strict coverage check: exact ordered
+                        segment identities and exact unique (q, ids[q+1]) keys
+                        in each arm, one reference/run pair, a --json strict
+                        document
+  --ids IDS             --strict-coverage: the frozen ids file the keys are
+                        checked against
+  --expect-ids-sha256 EXPECT_IDS_SHA256
+                        --strict-coverage: refuse unless the ids file's sha256
+                        is this
+  --expect-sha256 EXPECT_SHA256
+                        --strict-coverage: refuse unless an arm's TSV sha256
+                        is this; repeat once per arm, reference first
+  --declared-capture DECLARED_CAPTURE
+                        --strict-coverage: capture metadata to record as
+                        declared (its sha256 is bound, its claims are not
+                        proven)

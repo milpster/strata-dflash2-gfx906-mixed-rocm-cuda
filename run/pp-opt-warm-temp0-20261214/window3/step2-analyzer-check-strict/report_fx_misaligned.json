@@ -1,0 +1,331 @@
+{
+ "attempt_dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2-analyzer-check-strict/fixtures/fx_misaligned",
+ "class": "invalid",
+ "reasons": [
+  "alignment_gate:gdn_line_counts_differ:{'warmup': 9, 'warm_repeat_1': 8, 'warm_repeat_2': 8}"
+ ],
+ "cut": false,
+ "reader_reference": {
+  "selected_row": null
+ },
+ "gdn_alignment": {
+  "aligned": false,
+  "line_counts": {
+   "warmup": 9,
+   "warm_repeat_1": 8,
+   "warm_repeat_2": 8
+  },
+  "reasons": [
+   "gdn_line_counts_differ:{'warmup': 9, 'warm_repeat_1': 8, 'warm_repeat_2': 8}"
+  ]
+ },
+ "alignment_table": {
+  "warmup": [
+   {
+    "ordinal": 0,
+    "stage": 0,
+    "chunk": 1,
+    "pass_in_chunk": 1,
+    "hash_count": 34,
+    "written_base_rows": 23,
+    "written_extra_rows": 0,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": "validated",
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 1,
+    "stage": 1,
+    "chunk": 1,
+    "pass_in_chunk": 2,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 2,
+    "stage": 0,
+    "chunk": 1,
+    "pass_in_chunk": 3,
+    "hash_count": 34,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 3,
+    "stage": 1,
+    "chunk": 1,
+    "pass_in_chunk": 4,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 4,
+    "stage": 0,
+    "chunk": 2,
+    "pass_in_chunk": 1,
+    "hash_count": 34,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 5,
+    "stage": 1,
+    "chunk": 2,
+    "pass_in_chunk": 2,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 6,
+    "stage": 0,
+    "chunk": 2,
+    "pass_in_chunk": 3,
+    "hash_count": 34,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 7,
+    "stage": 1,
+    "chunk": 2,
+    "pass_in_chunk": 4,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 8,
+    "stage": 1,
+    "chunk": 3,
+    "pass_in_chunk": 1,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   }
+  ],
+  "warm_repeat_1": [
+   {
+    "ordinal": 0,
+    "stage": 0,
+    "chunk": 1,
+    "pass_in_chunk": 1,
+    "hash_count": 34,
+    "written_base_rows": 23,
+    "written_extra_rows": 0,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": "validated",
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 1,
+    "stage": 1,
+    "chunk": 1,
+    "pass_in_chunk": 2,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 2,
+    "stage": 0,
+    "chunk": 1,
+    "pass_in_chunk": 3,
+    "hash_count": 34,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 3,
+    "stage": 1,
+    "chunk": 1,
+    "pass_in_chunk": 4,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 4,
+    "stage": 0,
+    "chunk": 2,
+    "pass_in_chunk": 1,
+    "hash_count": 34,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 5,
+    "stage": 1,
+    "chunk": 2,
+    "pass_in_chunk": 2,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 6,
+    "stage": 0,
+    "chunk": 2,
+    "pass_in_chunk": 3,
+    "hash_count": 34,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 7,
+    "stage": 1,
+    "chunk": 2,
+    "pass_in_chunk": 4,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   }
+  ],
+  "warm_repeat_2": [
+   {
+    "ordinal": 0,
+    "stage": 0,
+    "chunk": 1,
+    "pass_in_chunk": 1,
+    "hash_count": 34,
+    "written_base_rows": 23,
+    "written_extra_rows": 0,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": "validated",
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 1,
+    "stage": 1,
+    "chunk": 1,
+    "pass_in_chunk": 2,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 2,
+    "stage": 0,
+    "chunk": 1,
+    "pass_in_chunk": 3,
+    "hash_count": 34,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 3,
+    "stage": 1,
+    "chunk": 1,
+    "pass_in_chunk": 4,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 4,
+    "stage": 0,
+    "chunk": 2,
+    "pass_in_chunk": 1,
+    "hash_count": 34,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 5,
+    "stage": 1,
+    "chunk": 2,
+    "pass_in_chunk": 2,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 6,
+    "stage": 0,
+    "chunk": 2,
+    "pass_in_chunk": 3,
+    "hash_count": 34,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 11,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   },
+   {
+    "ordinal": 7,
+    "stage": 1,
+    "chunk": 2,
+    "pass_in_chunk": 4,
+    "hash_count": 14,
+    "written_base_rows": null,
+    "written_extra_rows": null,
+    "zero_state_rows": 0,
+    "first_stage0_anchor": null,
+    "zero_state_note": "rows with hash 8383: zero-state CANDIDATES, non-informative, not asserted unwritten"
+   }
+  ]
+ },
+ "exit_code": 2
+}

@@ -1,0 +1,77 @@
+There are 35 section headers, starting at offset 0x304cab8:
+
+Section Headers:
+  [Nr] Name              Type            Address          Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            0000000000000000 000000 000000 00      0   0  0
+  [ 1] .interp           PROGBITS        00000000002002e0 0002e0 00001c 00   A  0   0  1
+  [ 2] .note.ABI-tag     NOTE            00000000002002fc 0002fc 000020 00   A  0   0  4
+  [ 3] .dynsym           DYNSYM          0000000000200320 000320 003000 18   A  7   1  8
+  [ 4] .gnu.version      VERSYM          0000000000203320 003320 000400 02   A  3   0  2
+  [ 5] .gnu.version_r    VERNEED         0000000000203720 003720 000390 00   A  7   5  4
+  [ 6] .gnu.hash         GNU_HASH        0000000000203ab0 003ab0 000214 00   A  3   0  8
+  [ 7] .dynstr           STRTAB          0000000000203cc4 003cc4 0038c4 00   A  0   0  1
+  [ 8] .rela.dyn         RELA            0000000000207588 007588 002178 18   A  3   0  8
+  [ 9] .rela.plt         RELA            0000000000209700 009700 0027d8 18  AI  3  29  8
+  [10] .rodata           PROGBITS        000000000020bf00 00bf00 11ad94 00 AMS  0   0 64
+  [11] .gcc_except_table PROGBITS        0000000000326c94 126c94 025139 00   A  0   0  4
+  [12] .hip_fatbin       PROGBITS        000000000034c000 14c000 2084ab8 00   A  0   0 4096
+  [13] .hipFatBinSegment PROGBITS        00000000023d0ab8 21d0ab8 000678 00   A  0   0  8
+  [14] .eh_frame_hdr     PROGBITS        00000000023d1130 21d1130 0152dc 00   A  0   0  4
+  [15] .eh_frame         PROGBITS        00000000023e6410 21e6410 09dccc 00   A  0   0  8
+  [16] .text             PROGBITS        0000000002485100 2284100 baed74 00  AX  0   0 64
+  [17] .init             PROGBITS        0000000003033e74 2e32e74 00001b 00  AX  0   0  4
+  [18] .fini             PROGBITS        0000000003033e90 2e32e90 00000d 00  AX  0   0  4
+  [19] .plt              PROGBITS        0000000003033ea0 2e32ea0 001aa0 00  AX  0   0 16
+  [20] .tdata            PROGBITS        0000000003036940 2e34940 000014 00 WAT  0   0  4
+  [21] .tbss             NOBITS          0000000003036960 2e34954 00b298 00 WAT  0   0 16
+  [22] .init_array       INIT_ARRAY      0000000003036958 2e34958 0002d0 00  WA  0   0  8
+  [23] .fini_array       FINI_ARRAY      0000000003036c28 2e34c28 000008 00  WA  0   0  8
+  [24] .data.rel.ro      PROGBITS        0000000003036c40 2e34c40 005788 00  WA  0   0 32
+  [25] .dynamic          DYNAMIC         000000000303c3c8 2e3a3c8 0001e0 10  WA  7   0  8
+  [26] .got              PROGBITS        000000000303c5a8 2e3a5a8 000058 00  WA  0   0  8
+  [27] .bss.rel.ro       NOBITS          000000000303c600 2e3a600 000558 00  WA  0   0 32
+  [28] .data             PROGBITS        000000000303db60 2e3ab60 003890 00  WA  0   0 32
+  [29] .got.plt          PROGBITS        00000000030413f0 2e3e3f0 000d60 00  WA  0   0  8
+  [30] .bss              NOBITS          0000000003042180 2e3f150 15d8a1 00  WA  0   0 64
+  [31] .comment          PROGBITS        0000000000000000 2e3f150 0000c4 01  MS  0   0  1
+  [32] .symtab           SYMTAB          0000000000000000 2e3f218 06ba48 18     34 13554  8
+  [33] .shstrtab         STRTAB          0000000000000000 2eaac60 00014b 00      0   0  1
+  [34] .strtab           STRTAB          0000000000000000 2eaadab 1a1d0b 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  D (mbind), l (large), p (processor specific)
+
+Dynamic section at offset 0x2e3a3c8 contains 30 entries:
+  Tag        Type                         Name/Value
+ 0x0000000000000001 (NEEDED)             Shared library: [libhipblas.so.2]
+ 0x0000000000000001 (NEEDED)             Shared library: [librocblas.so.4]
+ 0x0000000000000001 (NEEDED)             Shared library: [libamdhip64.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000015 (DEBUG)              0x0
+ 0x0000000000000007 (RELA)               0x207588
+ 0x0000000000000008 (RELASZ)             8568 (bytes)
+ 0x0000000000000009 (RELAENT)            24 (bytes)
+ 0x0000000000000017 (JMPREL)             0x209700
+ 0x0000000000000002 (PLTRELSZ)           10200 (bytes)
+ 0x0000000000000003 (PLTGOT)             0x30413f0
+ 0x0000000000000014 (PLTREL)             RELA
+ 0x0000000000000006 (SYMTAB)             0x200320
+ 0x000000000000000b (SYMENT)             24 (bytes)
+ 0x0000000000000005 (STRTAB)             0x203cc4
+ 0x000000000000000a (STRSZ)              14532 (bytes)
+ 0x000000006ffffef5 (GNU_HASH)           0x203ab0
+ 0x0000000000000019 (INIT_ARRAY)         0x3036958
+ 0x000000000000001b (INIT_ARRAYSZ)       720 (bytes)
+ 0x000000000000001a (FINI_ARRAY)         0x3036c28
+ 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)
+ 0x000000000000000c (INIT)               0x3033e74
+ 0x000000000000000d (FINI)               0x3033e90
+ 0x000000006ffffff0 (VERSYM)             0x203320
+ 0x000000006ffffffe (VERNEED)            0x203720
+ 0x000000006fffffff (VERNEEDNUM)         5
+ 0x0000000000000000 (NULL)               0x0

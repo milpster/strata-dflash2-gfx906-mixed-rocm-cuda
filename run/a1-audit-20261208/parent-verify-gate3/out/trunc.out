@@ -1,0 +1,2 @@
+LEG GATE: CANNOT WRITE MARKER - marker NOT written for /mnt/srcds/Strata/run/a1-audit-20261208/parent-verify-gate3/ro/trunc.json: [Errno 13] Permission denied: 'run/a1-audit-20261208/parent-verify-gate3/ro/trunc.json.INVALID' (no traceback; the leg is still refused by the gate's non-zero exit code)
+LEG GATE trunc.json: record exists but cannot be parsed (JSONDecodeError: Unterminated string starting at: line 1 column 16 (char 15)) -> Leg INVALID (trunc.json.INVALID); not banked.

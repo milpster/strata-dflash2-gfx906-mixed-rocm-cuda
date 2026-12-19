@@ -1,0 +1,1 @@
+/mnt/srcds/Strata/bench/fault-va/test_boot_log_text.py

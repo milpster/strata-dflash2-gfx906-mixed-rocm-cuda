@@ -1,0 +1,253 @@
+VALIDATION REPORT - combined_window_nine_arm_integrated_20261218
+Offline, read-only checks only. No --execute, no socket/port/GPU/process touch, no launcher,
+no stop script, no network, no git write.
+
+1. WHAT THIS PACKAGE IS
+
+A derived package. It adds three arms (08, 09, 10) to the accepted seven-arm package. The
+accepted baseline stays byte-identical and is only ever read:
+  ../combined_window_seven_arm_integrated_20261218/SHA256SUMS
+  sha256 = 4e45181ee88e4993e50b218b017345e7d5f8b9dfcf9d52e86b15e8778ab4f672
+  sha256sum -c --strict SHA256SUMS -> exit 0 (re-checked at the end, section 8)
+
+Arm order: 01,02,03,04,05,06,07,08,09,10.
+  Admitted unchanged: 01,02,04,05 (proven arm_boot_configs sidecars).
+  Held, qualification required: 03,06,07,08,09,10.
+    08 and 09 also require a request-1 per-query engagement witness in the receipt.
+    10 requires no engagement witness (see section 2).
+
+2. ARM 10 IS THE LANE-CELL ARM, AND WHY THE FIRST DESIGN WAS WRONG
+
+An earlier draft built arm 10 as "lane cell off" (STRATA_ATTN_LANECELL=0, swizzle unset).
+That arm was worthless: on gfx906 lane-cell already defaults OFF, so setting 0 changes nothing
+and the arm would have been behaviourally identical to arm 01. The operator corrected this, and
+the source was re-read on disk this session to confirm it:
+
+  src/core/arch_defaults.cpp:28   empty table t
+  src/core/arch_defaults.cpp:29   if (gfx_arch_is_gfx12(gcn_arch)) { ... }
+  src/core/arch_defaults.cpp:63   if (!gfx_arch_is_gfx1151(gcn_arch)) return t;
+  include/strata/kernels/gfx_arch.hpp:36   gfx12 = gfx1200 or gfx1201 only
+  src/kernels/cuda/qsa_decode_attn.cu:919  return v && v[0] == '1'   (unset means off)
+
+So arch_defaults.cpp:51, which does push STRATA_ATTN_LANECELL=1, is dead code on gfx906: the
+table is empty for this arch, and gfx906 appears zero times in gfx_arch.hpp.
+
+Consequences:
+  Arm 01 leaves lane-cell unset, which is OFF. Arm 08 sets it to 0, which is still OFF.
+  Therefore 08 versus 01 already isolates query swizzle.
+  Arm 10 sets lane-cell 1 and nothing else, so 10 versus 01 isolates lane-cell.
+  Swizzle cannot run while lane-cell is on: qsa_decode_attn.cu:972 gates the swizzle path on
+  !lane_cell, and the batched slots path declines under the same condition at :1097-:1100.
+  Arm 10 therefore leaves both swizzle keys in env_unset rather than writing 0.
+
+Valid contrasts, only these three:
+  08 versus 01  isolates query swizzle (lane-cell off in both; unset means off on gfx906)
+  09 versus 08  isolates reduce12 (both lane-cell off and swizzle on; 09 adds reduce12)
+  10 versus 01  isolates lane-cell on its own
+  08 or 09 versus 10 is NOT a valid attribution: it moves lane-cell and swizzle together.
+
+admission.NEEDS records only 04:02, 05:02, 06:03, 09:08. The old 08-needs-10 edge was removed
+because it rested on the wrong premise. Arm 10 needs no other arm to have run first.
+
+FILES REMOVED (the superseded wrong-premise arm; 3 files, all inside this package):
+  query_swizzle_extension_bindings_20261218/10_lane_cell_off_control.graded.config.json
+  query_swizzle_extension_bindings_20261218/10_lane_cell_off_control.qualification.config.json
+  query_swizzle_extension_bindings_20261218/10_lane_cell_off_control.record.json
+A full-tree grep finds that name only in the three removed paths above and in repair-history item 4 below; both are intentional records, not live references.
+
+3. EXACT ENVIRONMENT DELTA VERSUS ARM 01
+
+Shape authority: ../arm_boot_configs_20261217/01_attention_all_off_control.config.json
+  sha256 a4abfc1a87ad267b0d56299f6036498e31227a0ef05a4d0a472bb7fb29d2851a
+  baseline counts: env 43, env_unset 16
+
+Arm 08 (08_query_swizzle): sets STRATA_ATTN_LANECELL=0,
+  STRATA_GFX906_ATTN_QUERY_SWIZZLE=1 and ..._QUERY_SWIZZLE_TRACE=1; drops those three from
+  env_unset; the reduce12 pair stays unset. Result: env 46, env_unset 13.
+
+Arm 09 (09_query_swizzle_reduce12): the three above plus STRATA_GFX906_ATTN_REDUCE12=1 and
+  ..._REDUCE12_TRACE=1; drops those five. Result: env 48, env_unset 11.
+
+Arm 10 (10_lane_cell_on): sets STRATA_ATTN_LANECELL=1 only and drops it from env_unset.
+  The swizzle pair and the reduce12 pair all stay in env_unset. Result: env 44, env_unset 15.
+
+Arm 10 was diffed structurally against arm 01 this session:
+  args equal: True
+  env added: STRATA_ATTN_LANECELL = 1
+  env_unset removed: STRATA_ATTN_LANECELL
+  differing top-level keys: env, env_unset, expert_helper_socket, expert_helper_socket2, log
+The two sockets and the log are the existing trial-projection seam, the same seam the accepted
+03/06/07 projections already use. chunk_tokens 16384, layer_split 30, cwd, port 8009, host,
+model, caches and helper settings are untouched.
+
+Engine for all three arms: pin stack_s123_r2_engine
+  /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+  sha256 d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2, 50649640 bytes
+  Same engine as admitted arms 01/02/04/05. No new build was made.
+
+Settings provenance (recorded only; not the shape authority):
+  run/pp-opt-isolated-20261212-nopark/arms/part3e_swizzle.json            d44f21bc...
+  run/pp-opt-isolated-20261212-nopark/arms/part3e_swizzle_reduce12.json   14ca5e11...
+Arm 10's single switch is the one named in ../part3e_build_and_arm_plan.txt:71
+(STRATA_ATTN_LANECELL = 1).
+
+4. RAW EXIT CODES, THIS SESSION (final runs)
+
+  Full unit suite        python3 -B -u test_window_runner.py          EXIT 0  (Ran 158 tests, OK)
+  Read-only collection   python3 -B -u test_window_runner.py --collect-only
+                                                                      EXIT 0  (158 test IDs)
+  Guard-removal probes   python3 -B -u run_removal_probes.py          EXIT 0  (111/111 rejected)
+  Syntax, launcher       bash -n trial-launcher.sh                    EXIT 0
+  Syntax, plan script    bash -n run_read_only_ten_arm_plan.sh        EXIT 0
+  Read-only PLAN         ./run_read_only_ten_arm_plan.sh (no --execute)
+                                                                      EXIT 0  (stderr 0 bytes)
+  Admission verifiers    verify_bindings(), verify_matrix(),
+                         verify_extension()                           EXIT 0
+  Extension manifest     sha256sum -c --strict SHA256SUMS (extension) EXIT 0
+  Accepted baseline      sha256sum -c --strict SHA256SUMS (seven-arm) EXIT 0
+
+The plan prints 10 arm entries, lists 4 admitted arms and 6 held arms, and its output is
+byte-identical to SAMPLE_PLAN.txt. --execute appears in run_read_only_ten_arm_plan.sh only
+inside the comment on line 2; it is never passed as an argument.
+
+Logs: verification_logs/01..06. Logs 10..15 are the accepted package's historical logs, carried
+over by the seed copy; they are not results of this run.
+
+5. PLAN VERDICT (read-only, ten arms, no --execute)
+
+  01 01_attention_all_off_control        ADMITTED
+  02 02_selector_mode_zero_control       ADMITTED
+  03 03_down_projection_default_control  HELD, qualification required
+  04 04_simt_mode_1                      ADMITTED
+  05 05_simt_mode_2                      ADMITTED
+  06 06_down_projection_table_on         HELD, qualification required
+  07 07_wave64                           HELD, qualification required
+  08 08_query_swizzle                    HELD, qualification required + request-1 witness
+  09 09_query_swizzle_reduce12           HELD, qualification required + request-1 witness
+  10 10_lane_cell_on                     HELD, qualification required
+
+The footer names the three valid contrasts and refuses the 08/09-versus-10 attribution in words.
+Each held arm's sidecar line now points at the package that actually holds its record, so
+08/09/10 resolve inside query_swizzle_extension_bindings_20261218/ and 03/06/07 inside the
+accepted bindings package.
+
+6. CHANGES BY FILE AND LINE
+
+admission.py
+   1-11   docstring: held arms 03/06/07/08/09/10; arm 10 needs no witness
+  32      EXTENSION_PIN = 1b865d28a9d9bd254b3e78742078580c5d926c63eb4584fdd6191e86b29d5109
+  42      EXTENSION_ARMS = SWIZZLE_ARMS + 10_lane_cell_on
+  46-47   QUALIFY (six held) and SEVEN_QUALIFY (03/06/07, keeps accepted packages pinned)
+  48-52   NEEDS: 09 needs 08 only; the 08-needs-10 edge was removed
+  55-67   SWIZZLE_SET: 08, 09, and arm 10 lane-cell-only
+  69-70   LANECELL_REQUIRED = {08:0, 09:0, 10:1}   (per-arm, replaces a global 0)
+  97      RECORD_SHA entry for 10_lane_cell_on, re-pinned to the new record
+  ...     ROLE_CONFIG_SHA, ENGINE, PRECHECK, FEATURE_ENV re-keyed to 10_lane_cell_on
+  76      ENGAGEMENT_ARMS = 08, 09
+ 204      REFUSE_ENGAGEMENT_WITNESS
+ 287-298 arm_dir() routes 03/06/07 to the accepted bindings package and 08/09/10 to this one;
+         bindings_pin() returns the matching pin
+ 393-419 proof_shape(): arm 10 requires lane_cell 1, swizzle off, reduce12 off
+ 422-453 engagement_witness(): mandatory on 08/09; missing, ambiguous, wrong-mode or late-only
+         witness refuses the arm and withholds leg 2
+ 571-646 verify_extension(): verifies the three projections, their env delta, the held flags,
+         and that the extension records why arm 10 needs no witness
+ 636-637 the lane-cell check now reads LANECELL_REQUIRED[arm] instead of a literal 0
+ 649-657 static_status(): witness wording for 08/09, held wording for 10
+
+window_runner.py
+  55-62   ARM_TABLE comment: ten arms, arm 10 is lane-cell-on, no witness needed, live proof
+  63-74   ARM_TABLE: ten arms in window order, 10_lane_cell_on last
+ 228-235  arm_id(): expected path via admission.arm_dir
+ 416-417  LIVE_FEATURE_OFF: the four feature keys that must be absent or not starting with 1
+ 420-440  require_live_feature_env(): proves lane-cell and the feature keys on the LIVE engine
+          process (/proc/<pid>/environ), refusing with REFUSE_REGIME_DRIFT on any mismatch
+1455      identity(): calls require_live_feature_env on the arm's own environment
+1476      identity(): records the captured values as live_feature_env in arm-identity.json
+1786-1789 plan(): held-arm sidecar coordinate resolved per arm
+1803-1807 plan(): corrected contrast footer (08v01, 09v08, 10v01; 08/09v10 refused)
+
+test_window_runner.py
+1331      test_plan_lists_ten_arms_in_order_with_held_ones_named (asserts corrected contrasts)
+1389      test_arm_10_refuses_missing_stale_unsigned_and_hash_mismatched_receipts
+1419      test_arm_10_needs_no_swizzle_engagement_witness
+1426      test_arm_10_refuses_a_receipt_that_does_not_show_lane_cell_on (0, empty, null, absent)
+1445      test_arm_10_refuses_a_receipt_that_shows_swizzle_or_reduce12_on
+1456      test_live_feature_proof_requires_lane_cell_on_and_swizzle_off
+1474      test_live_feature_proof_holds_the_swizzle_arms_to_their_own_switches
+1489      test_swizzle_arms_refuse_without_a_request_1_engagement_witness
+1507      test_swizzle_arms_refuse_an_ambiguous_or_wrong_mode_witness
+1531      test_proven_arm_admission_is_unchanged_by_the_extension (positive control)
+
+derive_query_swizzle_arms.py
+  the arm table now builds 10_lane_cell_on (STRATA_ATTN_LANECELL=1), and the extension manifest
+  records why no engagement witness is required for it
+
+run_read_only_ten_arm_plan.sh     arm 10 points at 10_lane_cell_on.graded.config.json
+README.md                         corrected contrasts and source citations, arm 10 renamed,
+                                  stale "no serving boot" wording replaced, counts now 158
+SAMPLE_PLAN.txt                   regenerated from the on-disk script (10 arms, exit 0)
+
+Extension manifest: query_swizzle_extension_bindings_20261218/SHA256SUMS
+  sha256 1b865d28a9d9bd254b3e78742078580c5d926c63eb4584fdd6191e86b29d5109, strict exit 0
+
+Defects found and fixed during this pass, by reading the code rather than assuming:
+  1  proof_shape() still demanded lane_cell 0 for arm 10, contradicting the corrected arm
+  2  the plan printed a sidecar path inside arm_boot_configs_20261217 for held arms 08/09/10,
+     where no such record exists
+  3  a test still asserted the old, wrong contrast text
+  4  the plan script still named the deleted 10_lane_cell_off_control config
+
+7. MEASUREMENT REGIME (unchanged; this package alters nothing here)
+
+Five graded warm legs with warmup graded first (warmup, warm_repeat_1..4), temperature 1.0,
+two loop passes, helper on, prompt cache 0, conversation cache 0 MiB, zero retries, the frozen
+154734-token prompt, memory reported beside speed (per-card VRAM, peak host RSS, minimum
+MemAvailable, peak swap), no aggregate window cap, finite per-operation deadlines: 900 s readiness
+per arm, 1800 s per POST, 10 s restore readiness, 120 s restore completion. No leg was added or
+removed.
+
+8. ACCEPTED SEVEN-ARM PACKAGE UNCHANGED
+
+  ../combined_window_seven_arm_integrated_20261218/SHA256SUMS
+  sha256 4e45181ee88e4993e50b218b017345e7d5f8b9dfcf9d52e86b15e8778ab4f672
+  sha256sum -c --strict SHA256SUMS -> EXIT 0, re-verified after all work in this session.
+Nothing was written into it, into the bindings or admission-matrix packages, into
+arm_boot_configs_20261217, into the frozen runner, into any .patch, into brainfile.txt or into
+run/pp-opt-isolated-20261212-nopark.
+
+9. WHAT THIS PACKAGE DOES NOT PROVE
+
+No arm was booted, served or graded. Arms 08/09/10 have never run; their configs are static
+projections (release=false, executed=false, STATUS=STATIC_PROJECTION_ONLY). Receipt proof hashes
+are shape-checked and binding-checked offline, never semantically verified. Whether swizzle
+actually engages is unproven until a request-1 per-query witness exists for arms 08 and 09.
+Whether lane-cell on is a win or a loss is completely unmeasured: arm 10 is a plan, not a result.
+No GPU, socket, port, process, launcher or stop script was touched. A green offline suite is not
+live qualification.
+
+10. KEY COMMITMENT AND QUALIFICATION RECEIPT (round 1 documentation)
+
+  D6  The restore-approval role and the qualification role share one commitment file.
+      window_runner.py:89-90 defines APPROVAL_KEY_COMMITMENT and
+      STRATA_WINDOW_APPROVAL_KEY_HEX; admission.py:197-198 defines
+      QUALIFICATION_KEY_COMMITMENT and STRATA_QUALIFICATION_KEY_HEX. Both paths are
+      /etc/strata/production-window-hmac.sha256. The file stores one 64-hex SHA-256
+      digest. operator_key_commitment() (window_runner.py:661-677) and
+      admission.key_commitment() (admission.py:456-466) both compare SHA-256 of the
+      supplied key to that same digest (window_runner.py:685-687, admission.py:480),
+      so the same commitment covers both roles. Both env variables are popped from
+      os.environ (window_runner.py:463, :941). Measured on this host the file is
+      absent (ls reports No such file or directory); both paths refuse closed:
+      REFUSE_RESTORE_DISPOSITION_ISSUANCE and REFUSE_QUALIFICATION_UNSIGNED.
+
+  D7  A held arm's receipt is <out>/qualification/<full arm name>.identity.json
+      (admission.py:558-559), a regular non-symlink JSON envelope with exactly
+      keys receipt and hmac_sha256 (admission.py:474-476). window_runner.admit_bound_arms()
+      pops STRATA_QUALIFICATION_KEY_HEX (window_runner.py:463) and
+      admission.admit() (admission.py:555-568) verifies HMAC-SHA256 over
+      strata-qualification-receipt-v1 + NUL + canonical receipt JSON
+      (admission.py:196, 240-242, 485-486) using a 64-hex key whose SHA-256 must
+      equal /etc/strata/production-window-hmac.sha256 (admission.py:456-466, 480),
+      then runs check_receipt() (admission.py:490-536). No receipt-minting script
+      or documented procedure ships in the package; minting is an operator step.

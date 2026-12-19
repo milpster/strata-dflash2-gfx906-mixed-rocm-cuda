@@ -1,0 +1,108 @@
+OPERATOR DECISION RECORD, 2026-12-16
+This file records, in the operator's own words, his ruling that both variants of the address arm are to be
+built rather than one, and what that ruling does not settle.
+
+HIS WORDS, VERBATIM
+"address for what?"
+"yeah you can do both"
+Nothing above is paraphrased. Spelling and punctuation are as he typed them.
+
+WHAT THE DECISION IS
+Both variants of the arm get built instead of one being chosen. The pinned-address variant comes first, the
+freshly-re-established variant second.
+MARKED WRONG IN SUBSTANCE, 2026-12-16. The correction is beneath. The sentence above is kept, not edited.
+THE INTERPRETATION IS MINE, NOT HIS. He was asked a three-way question and answered "yeah you can do both",
+which I read as taking both arms rather than one of the three options. If that reading is wrong he should say
+so and this record gets corrected. No later reader should treat the interpretation as his own phrasing.
+The reasons for that order are also mine: the second variant cannot be interpreted until the first has
+returned, and the first matches how production actually serves.
+
+CORRECTION ADDED 2026-12-16, AFTER THE RECOVERY LANE READ THE PRIMARY SOURCES
+An earlier version of this file, the paragraphs just above, described the decision as a choice between two
+implementable variants, one of them a workspace pinned to a chosen virtual address. That version was wrong in
+substance and is kept above only so the history of it stays visible. The pinned-address variant cannot be
+built on this backend at all: a3_fixed_workspace_verdict.txt lines 165 to 174 records the pinned-address
+reading as impossible outright, because the virtual-memory path is compiled out at src/core/vmm.cpp lines 158
+and 167 with the stub at line 303. I read those files and those lines are as the verdict states them. A
+pinned-address arm would therefore need a different build and a different backend, not a patch, and no build
+may be dispatched against it.
+"pinned address" means a workspace placed at a chosen virtual address. It does not mean page-locked host
+memory, though the same word means page-locking elsewhere in this tree. The earlier version failed to make
+that distinction, and the failure is what made an impossible variant look like a patch.
+
+WHAT THE DECISION IS NOW UNDERSTOOD TO BE
+A choice between two things that can both be built. The first is a region fixed at boot and re-initialised per
+request: that is possibility 3 of a3_fixed_workspace_window_brief.txt lines 185 to 193, whose own words are
+"Establish one fixed dedicated region at boot and re-initialise it per request". The second is a region
+freshly established for each request. Only the second tests reuse against freshness, and the brief says so in
+its own words, quoted, not paraphrased: "an allocation that is fixed and then reused for every request is
+still a reused region, so it does not test reuse against freshness at all. Only a per-request fresh
+establishment tests that." (same file, lines 188 to 190).
+
+THE PAIRING IS MINE, NOT HIS
+The reading of "both" as that pair is mine, exactly as the earlier reading was mine. He said only that both
+could be done; which two things he meant was never spelled out by him, and no reader should treat the pair, or
+the order above, as his phrasing. The order above is withdrawn with the pinned-address variant that carried
+it.
+
+NO BUILD UNTIL HE CONFIRMS
+No build may be dispatched until he confirms this reading. The previous reading is exactly the kind of mistake
+that would otherwise be compiled into code: it was wrong in the one place that decides what gets built.
+
+WHAT ELSE THE RECOVERY LANE FOUND, RECORDED AS ITS FINDING AND NOT AS MINE
+A3 is the correct name for the arm, because the campaign numbers its arms; that part of the earlier record was
+right. A3 is the conditional third arm and runs only if A1 and A2 both leave the cause open, and the brief
+states at line 1 and lines 3 to 6 that nothing in it authorises a build, a stop, a boot, a leg or a promotion.
+The region under discussion is a device buffer: the per-chunk device workspace carved inside the prefill
+path's carve function, sized to the larger of an attention half and an MoE half, together with the GEMM
+scratch, the GEMM workspace and the loop tail taken from the same allocator (brief lines 145 to 149). The arm
+has never been built. Its planned output directory a3_fixed_workspace_01 does not exist, and neither ruling
+file in this directory names it, so nothing was built one way and then questioned.
+The idea that a different virtual address could change the numerics is an unstated hypothesis and is labelled
+here as one. No campaign document states a mechanism for it. The comparable hash covers value bytes only, with
+no pointer, no buffer address and no allocation size anywhere inside it (section FOUR of
+per_layer_state_hash_comparability_rules.txt, lines 97 to 103), and the brief warns at lines 769 to 770 that
+establishing a fresh region changes device addresses, alignment, residency and the timing of allocation
+together. An agreement in the warm legs would be consistent with any of those, and is not a finding about
+addresses.
+
+HIS CHALLENGE WAS JUSTIFIED, AND WHAT IT EXPOSED
+His first reply was not one of the three options but "address for what?" He was right to ask. I had used the
+phrase "pinned virtual address versus freshly re-established region" without confirming from the primary
+sources what the address is an address of. Three candidate meanings exist and they are not interchangeable: a
+mapped model and expert arena, host-pinned page-locked memory, or a device allocation. I had been paraphrasing
+from memory rather than from the documents.
+A lane is recovering the exact definition from the documents now. That recovery is in flight.
+The build must not be dispatched until it returns. Dispatching against a shape I cannot state is how this
+campaign has wasted lanes before.
+
+COST AND SEQUENCING
+Pinned arm first. Each arm needs its own comparator on its own engine, so this is roughly two windows rather
+than one. The second arm is a contrast against the first and not a confirmation of it: it cannot be read as
+evidence about the first, because the two do not share an engine or a comparator.
+MARKED WRONG IN PART, 2026-12-16. "Pinned arm first" rests on the pinned-address variant that cannot be built
+on this backend, so that ordering is withdrawn. The two-windows count and the contrast rule still hold for the
+pair named in the correction above, and the order between those two is his to choose, not mine.
+
+STILL UNDECIDED
+This ruling settles that both variants are built and which one comes first. It does not settle what the address
+is; that is under recovery. It does not authorise any boot. No engine start, helper start or production action
+follows from it.
+MARKED PARTLY ANSWERED, 2026-12-16. The recovery the sentence above waits on has returned. What it found is
+recorded under the dated correction earlier in this file, including that the pinned-address reading is
+impossible on this build and that "which one comes first" cannot be answered until he confirms the pair. The
+rest of the paragraph stands unchanged: this record authorises no boot, no engine start, no helper start and
+no production action.
+
+A CLAIM I MADE IN WRITING, AND THE REASONING ERROR INSIDE IT
+Correction added 2026-12-16. I told him in writing that the launcher unsets STRATA_ARENA_MMAP for the server
+process, and used that to argue that an arena exists. The fact is right and the inference was a non-sequitur.
+The recovery lane confirmed the unset and located it in the launcher's env -u subtraction list, line 145 of
+launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh, and not in the pattern-based unset loop at line 93 of that
+file, which clears only names matching STRATA_DF_*, STRATA_DFLASH_*, STRATA_DUMP_*, STRATA_WINDOW_* and
+STRATA_PREFILL_HELPER. I checked both lines and they are as stated. The arena that variable names is the
+host-side experts.bin mapping, not A3's device workspace: src/core/expert_source.cpp lines 6086 to 6087
+call the arena "the pack's experts.bin mapped READ-ONLY - not locked, not pinned". One fact about an
+environment variable therefore says nothing about A3's device buffer, which is carved inside the prefill
+path. The corrected conclusion kept alone would erase the mistake; kept with its reasoning, it tells the next
+reader that an unset proves a name existed and never proves which buffer the name was about.

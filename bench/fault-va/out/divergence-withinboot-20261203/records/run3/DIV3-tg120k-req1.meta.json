@@ -1,0 +1,17 @@
+{
+ "index": 1,
+ "arm": "DIV3",
+ "leg": "tg120k",
+ "content_from": "content",
+ "chars": 881,
+ "response_sha256": "331af8d30885a72d86441fbe9d115dd514733840844c1dc240cdeaf5d31f3b2e",
+ "finish_reason": "stop",
+ "usage": {
+  "prompt_tokens": 119919,
+  "completion_tokens": 552,
+  "total_tokens": 120471,
+  "prompt_tokens_details": {
+   "cached_tokens": 119914
+  }
+ }
+}

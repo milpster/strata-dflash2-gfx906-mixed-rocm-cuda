@@ -1,0 +1,20 @@
+{
+  "receipt_reference": "msg_2844153380018X0j5umU9sqMQ2",
+  "same_owner": true,
+  "issued_after_checked_restore": true,
+  "http_status": 200,
+  "body": "OK",
+  "elapsed_seconds": 0.784550,
+  "output_tokens": 2,
+  "max_output_tokens": 16,
+  "retry": 0,
+  "retry_option": "--retry 0",
+  "stream": false,
+  "model": "ud-iq3_xxs",
+  "probe_url": "http://127.0.0.1:8009/v1/chat/completions",
+  "checked_restore_record": {
+    "path": "records/checked_restore_evidence.json",
+    "sha256": "c81bcdb77b676051ad8b22e8c3ec53fe499a6fc65af5b43792f7d9f00ee9ece0"
+  },
+  "scope": "This receipt certifies reachability and a real completion only, not quality or speed."
+}

@@ -1,0 +1,12 @@
+== engine log ==
+file: /mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/tests/out/cuda_negative.engine.log.txt (offset 0)
+records: 1 (valid=1: 1, valid=0: 0, rc!=0: 0)
+stage (layer_split=30): stage0=1 stage1=0 unknown=0
+threads: 7268009750769196029=1
+take ms (valid): n=1 min=8.169 p50=8.169 p90=8.169 max=8.169
+finish ms (valid): n=1 min=8.191 p50=8.191 p90=8.191 max=8.191
+frames: total=1 zero=0 parked=0 valid0=0
+rc: none
+cap lines: 0
+decode windows: n/a
+helper: n/a

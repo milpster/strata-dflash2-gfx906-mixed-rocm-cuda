@@ -1,0 +1,4 @@
+== engine log ==
+file: /mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/tests/fixture.engine.log.txt (offset 1235)
+records: 0 (no helper-wait line in the scanned span)
+note: decode tier only; a prefill-only span prints nothing.

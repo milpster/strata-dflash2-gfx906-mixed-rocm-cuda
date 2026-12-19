@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/parse_fix_audit/p_unreadblog.json",
+ "arm": "speed-lent2",
+ "leg": "speed-lent2-pp80k",
+ "reason": "unreadable-blog",
+ "requests": 1,
+ "done_lines": 0,
+ "blog": "/nonexistent/x.log",
+ "blog_range": [
+  0,
+  0
+ ],
+ "verdict": "INVALID"
+}

@@ -1,0 +1,144 @@
+diagnostic patch build reconciliation
+written 2026-12-16. Tree under audit: /mnt/srcds/Strata-wt-diagnostic-loan-zero. All git
+figures below are read-only output taken from that worktree at write time.
+
+1. VERDICT
+
+The worktree the build will use compiles exactly the patch that was reviewed.
+
+- HEAD 3456dfec821f9e471bbbef4937d5c9345417c5fa, branch warm-loan-zero-diagnostic
+  (git rev-parse HEAD; git rev-parse --abbrev-ref HEAD).
+- git status --porcelain=v1 -uall is empty, untracked included; git status says "nothing to
+  commit, working tree clean".
+- The staged set is empty (git diff --cached --name-only and --stat both empty).
+- The working file's blob equals the HEAD blob, so no uncommitted edit exists:
+  git rev-parse HEAD:src/program/generate.cpp -> 904bb45febbe33fb22d69add67d0fd760c8935c9
+  git rev-parse :src/program/generate.cpp      -> 904bb45febbe33fb22d69add67d0fd760c8935c9
+  git hash-object src/program/generate.cpp     -> 904bb45febbe33fb22d69add67d0fd760c8935c9
+- The file carries an ordinary tracked status, so no flag hides an edit:
+  git ls-files -v src/program/generate.cpp -> "H src/program/generate.cpp".
+  "H" is ordinary tracked; an assume-unchanged entry would show lowercase "h" and a
+  skip-worktree entry "S".
+- There is no build directory in the worktree to go stale: no build or cmake-build directory
+  at depth 2 and no CMakeCache.txt to depth 3 under the worktree (find, .git excluded).
+- Commit e333b15134e60a2956f9c5214352f0785e37d360 changes only src/program/generate.cpp:
+  diff-tree name-status "M src/program/generate.cpp"; numstat "127 0". 127 insertions,
+  0 deletions.
+- Commit 3456dfec82... changes only run/diagnostic_loan_zero_patch_notes.txt: name-status
+  "A run/diagnostic_loan_zero_patch_notes.txt"; numstat "103 0"; 103 insertions, 0 deletions.
+  Its blob is 100644 (plain text, no exec bit), so it cannot reach a compiler.
+- Cumulative against base 0e8782e2 (a commit):
+  git diff --shortstat 0e8782e2 3456dfec82 -> "2 files changed, 230 insertions(+)",
+  with no deletions clause; numstat lists only the two files above (127 and 103).
+
+2. THE CONTRADICTION AND ITS RESOLUTION
+
+An earlier lane reported the same file as modified and uncommitted with about 124 insertions.
+The patch author claimed two clean commits. Both readings were of real states at different
+times.
+
+Measured now:
+- file modification time 2026-12-16 10:35:38.500 +0100 (stat, epoch 1797413738)
+- commit e333b151 time 2026-12-16T10:36:58+01:00 (git log --format=%ct, epoch 1797413818)
+
+The gap is 80 seconds. The earlier lane took its snapshot inside that window, between the
+work being written and being committed. The exact figure 124 is not reproducible from current
+state and is superseded, not explicable.
+
+Operational lesson, recorded plainly: a lane reading git status of a tree another lane is
+actively patching can report a perfectly true state that is already false by the time anyone
+acts on it. A tree state must be quoted with the moment it was taken, never as a standing fact.
+
+3. THREE CORRECTIONS TO EARLIER CLAIMS
+
+Recorded as corrected, not deleted.
+
+Correction one, declaration count. It was claimed there are five declarations outside the
+patch's guard. Measured, there are four:
+- 21720 static const int loan_zero_mode (lambda, getenv + strtol)
+- 21729 static const long loan_zero_expect_first (lambda, getenv + strtol)
+- 21735 static long loan_zero_receipts = 0
+- 21736 bool loan_zero_done = false (per request)
+With both environment variables unset, the getenv calls at 21721 and 21730 run, and the
+strtol conversions at 21723 and 21731 do not (both are behind a non-empty check). True unset
+arithmetic: two getenv calls and zero strtol conversions, once per process except the
+per-request bool at 21736. No CUDA call, no allocation, no device write and no receipt print
+stands outside the guard at 21823, so the off state remains inert as claimed. Only the count
+was wrong.
+
+Correction two, head-alias and relayout. It was claimed the head-alias branch differs from the
+steady-state branch over whether a relayout runs. Measured, that overstates it: the head-alias
+flag skips the first-slot computation block at 21770 through 21794, while the relayout test at
+21795 ("want_p != p.sp->chunk() || first != p.first_now") runs for both shapes and is skipped
+only when the chunk and first slot are unchanged, which is the steady-state case. The verified
+conclusion stands either way: no path guarantees a drain before the guard, so the device-wide
+synchronize at 21884 is needed. Only the description was imprecise.
+
+Correction three, memset count. It was claimed there is exactly one memset in the patched
+file. Measured, the file contains six cudaMemset calls: 2270, 3350, 3659, 6546, 9725 and 21904
+(grep -c cudaMemset -> 6). The patch adds one, at 21904. The claim is true of the addition and
+false of the file. A reviewer searching for a single match is not to be misled.
+
+4. CONTROL FLOW AS VERIFIED
+
+This is why the build is worth making.
+
+- The added write is a cudaMemsetAsync at 21904, in straight-line code inside the lend lambda,
+  after the per-part loop that opens at 21755. It sits inside a guard at 21823
+  ("if (loan_zero_mode != 0 && !loan_zero_done)"): a mode check and a one-shot done flag.
+- Inside the guard, an unconditional cudaDeviceSynchronize at 21884 precedes both the pointer
+  branch (the dst binding at 21885, used by mode 1) and the mode branch (the mode 2 allocation
+  block at 21887 through 21900), then the write at 21904, then a checked cudaStreamSynchronize
+  at 21908.
+- Both call sites resolve to that one shared lambda body (declared 21737, closed at 21928):
+  22787 ("if (!win && !lend(to - at, err, plan_lend))") and 22821
+  ("if (lend(to - from, err, plan_lend)) sp_ok = read_part(from, to, err)").
+- The two refuse assertions both execute before the drain at 21884 and before the write at
+  21904, and both fail safe (return refuse, no write):
+  21863 through 21865 compare the withdrawn record count, p0.lent.size(), against the loan's
+  slot count, span_slots = cache slots minus first0, refusing on any mismatch, short or long.
+  21866 through 21869 scan the residency record and refuse when a record at or above the
+  loan's first slot is still marked resident.
+
+5. RESIDUAL RISKS
+
+- The drain's device scope is safe only by the primary-device invariant, not by an assertion
+  at the site. cudaDeviceSynchronize at 21884 drains the current device; nothing at the site
+  asserts that the loan's cache and main_stream live on that primary device. The reach of the
+  drain depends on the invariant holding.
+- The refusal text hard-codes the mode-1 name for every mode: 21839 builds
+  "prefill: STRATA_WARM_PREFILL_ZERO_LOAN=1 refused, the arm fails rather than writing: " plus
+  the reason. A mode-2 refusal therefore mislabels its own record as mode 1 in the error
+  string (the receipt line at 21833 through 21837 does carry the correct mode_name).
+
+6. WHAT THIS VERDICT PERMITS AND WHAT IT DOES NOT
+
+Permitted: the build may proceed, because the tree it will compile is the reviewed patch, as
+verified in section 1.
+
+Not permitted: any speed, correctness or divergence claim about the patch. Nothing has been
+built or run yet, so all three remain open.
+
+Caveat for arm design: the patch's own optional first-slot check is skipped by default. At
+21729 through 21731, loan_zero_expect_first is -2L unless STRATA_WARM_PREFILL_ZERO_LOAN_FIRST_SLOT
+is set and non-empty, and the assertion at 21848 fires only when the value is not -2. Any arm
+using that check must supply the variable or lose the check.
+
+7. WHAT WAS CONFIRMED VERSUS REPORTED
+
+Confirmed by direct measurement here: every git figure in section 1 (HEAD, branch, status,
+staged set, the three equal blob hashes, the H flag, absence of a build directory, both commits'
+file sets and insertion counts, and the 2 files / 230 insertions / 0 deletions cumulative
+diff); the mtime and commit timestamps and their 80-second gap; the four declaration line
+numbers; the getenv/strtol unset behaviour; the 21795 relayout test and the 21770 through
+21794 head-alias block; the six-memset count and the one added at 21904; the guard at 21823,
+the drain at 21884, the write at 21904 and the stream synchronize at 21908; both call sites;
+both assertion blocks; and the hard-coded mode-1 refusal text at 21839.
+
+Recorded as reported, not reproducible from current state: the earlier lane's "about 124
+insertions", and the claim that the snapshot was taken inside the 80-second window (the
+window and both endpoints are measured; which instant inside it the earlier lane observed is
+an inference from its figure and its report).
+
+Not attempted, by instruction: any build, any run, any contact with port 8009 or the live
+window directory.

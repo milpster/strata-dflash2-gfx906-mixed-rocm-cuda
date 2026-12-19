@@ -1,0 +1,338 @@
+--- a/window_runner.py
++++ b/window_runner.py
+@@ -636,6 +636,53 @@
+          'REFUSE_PREBOOT_QUIET_RECEIPT: incomplete or changed evidence')
+ 
+ 
++def observe_incumbent_stopped(before):
++    try:
++        with os.fdopen(os.open(STATE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
++            opened = os.fstat(stream.fileno())
++            need(stat.S_ISREG(opened.st_mode), 'incumbent state is not a regular file')
++            raw = stream.read()
++            current = STATE.lstat()
++            need((opened.st_dev, opened.st_ino) == (current.st_dev, current.st_ino),
++                 'incumbent state was replaced during read')
++        stopped = json.loads(raw)
++        captured = before['state']
++        need(isinstance(stopped, dict) and stopped.get('state') == 'stopped',
++             'incumbent state is not stopped')
++        need(type(stopped.get('generation')) is int and stopped['generation'] == captured['generation'],
++             'stopped state generation differs from captured incumbent')
++        supervisor, start, _ = before['live']
++        need(stopped.get('supervisor_pid') == captured['supervisor_pid'] == supervisor,
++             'stopped state supervisor PID differs from captured incumbent')
++        need(stopped.get('launcher_pid') == captured['launcher_pid'],
++             'stopped state launcher PID differs from captured incumbent')
++        departed = {'supervisor': {'pid': supervisor, 'start_ticks': start, 'gone': ticks(supervisor) != start}}
++        for peer in ('engine', 'server', 'helper'):
++            pid, start = captured[f'{peer}_pid'], str(captured[f'{peer}_start'])
++            need(stopped.get(f'{peer}_pid') == pid and str(stopped.get(f'{peer}_start')) == start,
++                 f'stopped state {peer} PID/start differs from captured incumbent')
++            departed[peer] = {'pid': pid, 'start_ticks': start, 'gone': ticks(pid) != start}
++        need(all(row['gone'] for row in departed.values()), 'recorded incumbent supervisor or peer PID/start still live')
++        history = HISTORY.read_bytes()
++        prefix = before['history']
++        need(history.startswith(prefix) and (not prefix or prefix.endswith(b'\n')),
++             'captured production history prefix was not preserved')
++        delta = history[len(prefix):]
++        generation = str(captured['generation']).encode('ascii')
++        stopping = re.findall(rb'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2} gen ' + generation +
++                              rb' stopping: [^\r\n]*\n', delta, re.MULTILINE)
++        need(bool(stopping), 'no new stopping event for captured incumbent generation')
++        return {'state_path': str(STATE), 'state_utf8': raw.decode('utf-8'),
++                'state_sha256': hashlib.sha256(raw).hexdigest(), 'departed': departed,
++                'history_path': str(HISTORY), 'history_utf8_appended': delta.decode('utf-8'),
++                'history_prefix_sha256': hashlib.sha256(prefix).hexdigest(),
++                'history_sha256': hashlib.sha256(history).hexdigest(),
++                'stopping_events': [line.decode('utf-8') for line in stopping]}
++    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
++        raise RuntimeError(f'REFUSE_INCUMBENT_STOPPED_RECEIPT: {exc}') from exc
++
++
++
+ def verify_log_slices(logs):
+     for row in logs.values():
+         path = Path(row['path'])
+@@ -680,6 +727,7 @@
+         self.stop_used = False
+         self.cleanup_hold = None
+         self.cleanup_complete = False
++        self.accepted_cleanup_receipt = None
+         self.launch_started_at = None
+         self.sent_restore_probe = False
+         self.environment = {k: v for k, v in os.environ.items() if not k.startswith('STRATA_') and
+@@ -921,6 +969,7 @@
+         quiet = self.preboot_quiet(before)
+         quiet['approval_sha256'] = self.restore_plan['authorization_sha256']
+         quiet['window_id'] = self.restore_plan['authorization']['window_id']
++        quiet['incumbent_stopped'] = observe_incumbent_stopped(before)
+         path = self.out / 'preboot-quiet.json'
+         try:
+             with path.open('x', encoding='utf-8') as stream:
+@@ -932,8 +981,19 @@
+         except (OSError, RuntimeError, ValueError) as exc:
+             self.cleanup_hold = f'REFUSE_PREBOOT_QUIET_RECEIPT: cannot accept fresh post-stop receipt: {exc}'
+             raise RuntimeError(self.cleanup_hold) from exc
++        self.accepted_cleanup_receipt = quiet
+         return quiet
+ 
++    def require_incumbent_stopped_receipt(self, before):
++        quiet = self.accepted_cleanup_receipt
++        need(quiet is not None and quiet.get('window_id') == self.restore_plan['authorization']['window_id'] and
++             quiet.get('approval_sha256') == self.restore_plan['authorization_sha256'] and
++             'incumbent_stopped' in quiet, 'REFUSE_INCUMBENT_STOPPED_RECEIPT: no accepted proof for this window')
++        require_quiet_receipt(self.out / 'preboot-quiet.json', quiet)
++        terminal = quiet['incumbent_stopped']
++        need(observe_incumbent_stopped(before) == terminal,
++             'REFUSE_INCUMBENT_STOPPED_RECEIPT: incumbent state or history changed after receipt acceptance')
++
+     def apply_restore_disposition(self, before):
+         if self.cleanup_hold:
+             raise RuntimeError(self.cleanup_hold)
+@@ -1064,7 +1124,8 @@
+         need(not self.stop_used, 'second production stop refused')
+         # stop-prod.sh owns production state-file termination and orphan teardown.
+         data, current = owner(STATE, before['live'][0], before['live'][1])
+-        pinned = ('generation', 'engine_pid', 'engine_start', 'server_pid', 'server_start', 'helper_pid', 'helper_start')
++        pinned = ('generation', 'supervisor_pid', 'launcher_pid', 'engine_pid', 'engine_start',
++                  'server_pid', 'server_start', 'helper_pid', 'helper_start')
+         need(current == before['live'] and all(data[key] == before['state'][key] for key in pinned), 'REFUSE_PRESTOP_OWNER_CHANGED: production supervisor changed before stop')
+         approval = self.restore_plan['authorization']
+         require_approval_current(approval, data, current)
+@@ -1314,6 +1375,7 @@
+                     if self.cleanup_complete:
+                         self.quiet(before)
+                     self.apply_restore_disposition(before)
++                    self.require_incumbent_stopped_receipt(before)
+                     self.restore_process = self.launch(self.out / 'restore-launch.log')
+                 restored = self.ready(self.restore_process, time.monotonic() + 10, check_cancel=False, state_path=STATE)
+                 identity = self.identity(None, self.out, self.restore_process, restored)
+@@ -1323,9 +1385,13 @@
+                 history = HISTORY.read_bytes()
+                 prefix = before['history']
+                 delta = history[len(prefix):]
+-                need(history.startswith(prefix) and b' stopping: ' in delta and b' stopped: ' in delta, 'generation history lost or not advanced')
++                terminal = self.accepted_cleanup_receipt['incumbent_stopped']
++                stopped_history = prefix + terminal['history_utf8_appended'].encode('utf-8')
++                need(history.startswith(stopped_history),
++                     'REFUSE_RESTORE_HISTORY: verified incumbent stop history was not preserved across relaunch')
+                 write_json(self.out / 'restore-history.json', {'before_sha256': hashlib.sha256(prefix).hexdigest(),
+                            'after_sha256': hashlib.sha256(history).hexdigest(), 'appended': delta.decode(),
++                           'incumbent_stopped_sha256': terminal['state_sha256'],
+                            'state_before': before['state'], 'state_after': restored})
+             except OriginalStillServing:
+                 raise
+@@ -1348,7 +1414,7 @@
+         self.require_restore_owner(identity)
+         need(code == 200 and isinstance(response, dict) and bool((response.get('choices') or [{}])[0]
+              .get('message', {}).get('content', '').strip()), 'single restore completion did not succeed; health is up')
+-        self.note('Restore verified: health, preserved/advanced history, one completion receipt')
++        self.note('Restore verified: health, preserved incumbent stop history, one completion receipt')
+ 
+ 
+ def execute_window(host, args):
+@@ -1443,7 +1509,7 @@
+              f'Stop: same owner invokes {STOP} standalone once (state-file TERM within the script)',
+              '  Verify 20s quiet: peer identities gone, port free, no surviving launcher, production drained',
+              '  Production sockets: ' + ', '.join(map(str, SOCKETS)),
+-             f'  Require fresh post-stop quiet receipt: {local_path(args.out) / "preboot-quiet.json"}',
++             f'  Require fresh post-stop quiet and incumbent stopped-state receipt: {local_path(args.out) / "preboot-quiet.json"}',
+              '  After stop only: busy port or undrained production enters restore/recovery hold.',
+              '  Apply and audit approved disposition only to identified drained residuals; verify both restore paths absent.',
+              'No aggregate window deadline; each readiness check and request remains bounded.']
+@@ -1462,7 +1528,7 @@
+                   '  Grade: ' + ', '.join(LEG_NAMES) + '; zero retries, no speed threshold; EOS and four memory fields',
+                   f'  Teardown through {TRIAL_STATE}; verify peers gone, port/sockets drained, 20s quiet']
+     lines += ['Arm failures: ' + ('continue only after verified teardown' if args.continue_on_arm_failure else 'stop window and restore'),
+-              f'Restore once: {LAUNCH} (default config {RESTORE_CONFIG}); HTTP 200, intact/newer history, exactly one POST to {CHAT}',
++              f'Restore once: {LAUNCH} (default config {RESTORE_CONFIG}); HTTP 200, preserved incumbent stop history, exactly one POST to {CHAT}',
+               f'  Save identity: {local_path(args.out) / "restore-identity.json"}; completion: {local_path(args.out) / "restore-completion.json"}']
+     return '\n'.join(lines)
+ 
+--- a/test_window_runner.py
++++ b/test_window_runner.py
+@@ -37,7 +37,7 @@
+         self.arm = w.Arm(self.tmp / 'control.json', self.tmp / 'control.record.json', 'a'*64,
+                          Path('/fixture/strata'), 'b'*64, {}, ['/fixture/strata', '--serve'],
+                          self.tmp / 'engine.log', {'helper_sha256': 'c'*64}, b'{}', 'd'*64)
+-        self.before = {'state': {'generation': 7}, 'live': (71, '80', []), 'history': b'gen 7\n'}
++        self.before = {'state': {'generation': 7, 'supervisor_pid': 71, 'launcher_pid': 75}, 'live': (71, '80', []), 'history': b'gen 7\n'}
+         for n, peer in enumerate(('engine','server','helper'), 72):
+             self.before['state'].update({peer+'_pid': n, peer+'_start': 81})
+         self.before['rows'] = [(w.STATE, self.before['state'], self.before['live'])]
+@@ -52,6 +52,11 @@
+         self.host.stop_used = False
+         self.host.cleanup_hold = None
+         self.host.cleanup_complete = False
++        self.observe_incumbent_stopped = w.observe_incumbent_stopped
++        observer = patch.object(w, 'observe_incumbent_stopped')
++        self.stopped_observer = observer.start()
++        self.stopped_observer.return_value = {'state_sha256': 'f'*64}
++        self.addCleanup(observer.stop)
+         self.host.restore_plan = {'authorization': self.approval(), 'authorization_sha256': 'a'*64}
+         self.host.accept_cleanup_receipt.side_effect = lambda before: w.Host.accept_cleanup_receipt(self.host, before)
+         self.host.apply_restore_disposition.side_effect = lambda before: self.host.accept_cleanup_receipt(before)
+@@ -653,16 +658,16 @@
+     def exercise_restore(self, fault=None):
+         self.quiet_fixture()
+         self.before['rows'] = [(w.STATE, self.before['state'], self.before['live'])]
+-        w.STATE.write_text('{}')
++        self.stopped_observer.side_effect = self.observe_incumbent_stopped
++        stopped_raw = (json.dumps({**self.before['state'], 'state': 'stopped'}, indent=2) + '\n').encode()
++        w.STATE.write_bytes(stopped_raw)
+         w.PROD_LOCK.touch()
+         for endpoint in w.SOCKETS[:2]:
+             os.mknod(endpoint, w.stat.S_IFSOCK | 0o600)
+         self.assertTrue(all(w.stat.S_ISSOCK(p.lstat().st_mode) for p in w.SOCKETS[:2]))
+         history = self.tmp / 'production-events.log'
+-        delta = b'2026-12-17T12:00:00 gen 7 stopping: stop requested\n2026-12-17T12:00:01 gen 7 stopped: stop requested\n'
+-        history.write_bytes(self.before['history'] + (b'bad prefix\n' if fault == 'history' else delta))
+-        if fault == 'history':
+-            history.write_bytes(b'bad prefix\n' + delta)
++        delta = b'2026-12-17T12:00:00 gen 7 stopping: stop requested\n'
++        history.write_bytes((b'bad prefix\n' if fault == 'history' else self.before['history']) + delta)
+         self.host.out.mkdir()
+         quarantine = self.host.out / 'socket-quarantine'
+         quarantine.mkdir(mode=0o700)
+@@ -681,7 +686,13 @@
+         self.host.quiet.side_effect = lambda before: self.assertTrue(self.host.stack_clear())
+         self.host.production_drain.side_effect = lambda before: w.Host.production_drain(self.host, before)
+         self.host.record_restore_actions.side_effect = lambda: w.Host.record_restore_actions(self.host)
+-        self.host.apply_restore_disposition.side_effect = lambda before: w.Host.apply_restore_disposition(self.host, before)
++        def cleanup(before):
++            w.Host.apply_restore_disposition(self.host, before)
++            if fault == 'terminal_drift':
++                w.STATE.write_bytes(stopped_raw + b' ')
++
++        self.host.apply_restore_disposition.side_effect = cleanup
++        self.host.require_incumbent_stopped_receipt.side_effect = lambda before: w.Host.require_incumbent_stopped_receipt(self.host, before)
+         self.host.require_restore_owner.side_effect = lambda identity: w.Host.require_restore_owner(self.host, identity)
+         self.host.listener_owned.return_value = {} if fault == 'owner' else {'pid': 300}
+         self.host.health.side_effect = lambda: self.phase == 'restored' and fault != 'health'
+@@ -689,6 +700,15 @@
+ 
+         def launch(*_):
+             self.assertTrue(all(not p.exists() for p in w.SOCKETS[:2]))
++            quiet = json.loads((self.host.out / 'preboot-quiet.json').read_text())
++            self.assertEqual(quiet['window_id'], self.host.restore_plan['authorization']['window_id'])
++            self.assertEqual(quiet['approval_sha256'], self.host.restore_plan['authorization_sha256'])
++            self.assertEqual(quiet['incumbent_stopped']['state_utf8'].encode(), stopped_raw)
++            self.assertEqual(quiet['incumbent_stopped']['state_sha256'], hashlib.sha256(stopped_raw).hexdigest())
++            self.assertEqual(quiet['incumbent_stopped']['stopping_events'], [delta.decode()])
++            w.write_json(w.STATE, {'generation': 1, 'state': 'attached', 'supervisor_pid': 300})
++            if fault == 'history_after_launch':
++                history.write_bytes(self.before['history'])
+             self.phase = 'restored'
+             return Mock(pid=300)
+ 
+@@ -770,9 +790,11 @@
+                     w.Host.restore(self.host, self.before)
+             else:
+                 w.Host.restore(self.host, self.before)
+-        if fault in ('lock', 'replacement', 'relaunch', 'quiet_read', 'quiet_write'):
++        if fault in ('lock', 'replacement', 'relaunch', 'quiet_read', 'quiet_write', 'history'):
+             self.assertTrue(all(p.exists() for p in w.SOCKETS[:2]))
+             self.host.launch.assert_not_called()
++        if fault == 'terminal_drift':
++            self.host.launch.assert_not_called()
+         if fault == 'capture_race':
+             self.assertEqual(replacement.read_text(), 'unidentified')
+             self.assertEqual(w.node_identity(replacement.lstat()), injected)
+@@ -880,7 +902,50 @@
+         self.assertIn('REFUSE_RESTORE_IDENTITY_RECEIPT', str(self.exercise_restore('receipt').call_args))
+ 
+     def test_restore_requires_history_prefix(self):
+-        self.assertIn('generation history lost', str(self.exercise_restore('history').call_args))
++        self.assertIn('captured production history prefix was not preserved',
++                      str(self.exercise_restore('history').call_args))
++
++    def test_stopped_receipt_rejects_wrong_incumbent_identity(self):
++        for changes, reason in (({'state': 'stopping'}, 'not stopped'),
++                                ({'generation': 6}, 'generation differs'),
++                                ({'supervisor_pid': 91}, 'supervisor PID differs'),
++                                ({'launcher_pid': 91}, 'launcher PID differs'),
++                                ({'engine_pid': 91}, 'engine PID/start differs'),
++                                ({'server_start': 91}, 'server PID/start differs'),
++                                ({'helper_start': 91}, 'helper PID/start differs')):
++            with self.subTest(changes=changes):
++                self.check_stopped_observation(reason, changes=changes)
++
++    def test_stopped_receipt_requires_new_scoped_stopping_event(self):
++        for delta in (b'', b'2026-12-17T12:00:00 gen 8 stopping: stop requested\n',
++                      b'2026-12-17T12:00:00 gen 7 stopped: stop requested\n',
++                      b'2026-12-17T12:00:00 gen 8 recovering: gen 7 stopping: stop requested\n',
++                      b'2026-12-17T12:00:00 gen 7 stopping: incomplete'):
++            with self.subTest(delta=delta):
++                self.check_stopped_observation('no new stopping event', delta=delta)
++
++    def test_stopped_receipt_refuses_still_live_incumbent(self):
++        for pid, start in ((71, '80'), (72, '81'), (73, '81'), (74, '81')):
++            with self.subTest(pid=pid):
++                self.check_stopped_observation('PID/start still live', live={pid: start})
++
++    def check_stopped_observation(self, reason, *, changes=None, delta=None, live=None):
++        state, history = self.tmp / 'incumbent.json', self.tmp / 'incumbent-events.log'
++        event = b'2026-12-17T12:00:00 gen 7 stopping: stop requested\n'
++        before = {**self.before, 'history': self.before['history'] + event}
++        w.write_json(state, {**before['state'], 'state': 'stopped', **(changes or {})})
++        history.write_bytes(before['history'] + (event if delta is None else delta))
++        with patch.object(w, 'STATE', state), patch.object(w, 'HISTORY', history), \
++             patch.object(w, 'ticks', side_effect=(live or {}).get), \
++             self.assertRaisesRegex(RuntimeError, 'REFUSE_INCUMBENT_STOPPED_RECEIPT: .*' + reason):
++            self.observe_incumbent_stopped(before)
++
++    def test_restore_rechecks_stopped_state_before_launch(self):
++        self.assertIn('incumbent state or history changed after receipt acceptance',
++                      str(self.exercise_restore('terminal_drift').call_args))
++
++    def test_restore_requires_preserved_stop_history_after_launch(self):
++        self.assertIn('REFUSE_RESTORE_HISTORY', str(self.exercise_restore('history_after_launch').call_args))
+ 
+     def test_restore_does_not_launch_twice(self):
+         self.assertIn('no second launch', str(self.exercise_restore('relaunch').call_args))
+--- a/run_removal_probes.py
++++ b/run_removal_probes.py
+@@ -71,7 +71,12 @@
+     (w.Host.require_restore_owner, 'RESTORE_OWNER_CHANGED', t.WindowTests, 'test_restore_refuses_changed_owner'),
+     (w.Host.restore, 'RESTORE_HEALTH_UNVERIFIED', t.WindowTests, 'test_restore_health_precedes_completion'),
+     (w.Host.restore, "require_identity_receipt(self.out / 'restore-identity.json'", t.WindowTests, 'test_restore_rereads_written_receipt'),
+-    (w.Host.restore, 'generation history lost or not advanced', t.WindowTests, 'test_restore_requires_history_prefix'),
++    (w.observe_incumbent_stopped, 'captured production history prefix was not preserved', t.WindowTests,
++     'test_restore_requires_history_prefix'),
++    (w.Host.restore, 'self.require_incumbent_stopped_receipt(before)', t.WindowTests,
++     'test_restore_rechecks_stopped_state_before_launch'),
++    (w.Host.restore, 'REFUSE_RESTORE_HISTORY', t.WindowTests,
++     'test_restore_requires_preserved_stop_history_after_launch'),
+     (w.Host.restore, 'restore invocation failed; no second launch', t.WindowTests, 'test_restore_does_not_launch_twice'),
+     (w.Host.restore, 'second recovery completion refused', t.WindowTests, 'test_restore_does_not_send_twice'),
+     (w.Host.restore, 'single restore completion did not succeed', t.WindowTests, 'test_restore_requires_successful_completion'),
+--- a/README.md
++++ b/README.md
+@@ -103,6 +103,8 @@
+ 
+ ### One cleanup gate for normal startup and recovery
+ 
++The quiet receipt also records the incumbent’s exact `state=stopped` bytes and SHA-256, matched against its captured generation, supervisor and launcher PIDs, and peer PID/start ticks. It records the departure of the original supervisor and peers, the preserved history prefix hash, and a newly appended `stopping:` event for that generation. The pinned supervisor writes `stopped` to state on the normal terminal branch; a `stopped:` history line is not required. Missing or changed terminal proof holds with `REFUSE_INCUMBENT_STOPPED_RECEIPT`. The accepted receipt and incumbent bytes/history are checked again immediately before relaunch; the relaunch must preserve that history (`REFUSE_RESTORE_HISTORY`). A replacement supervisor can restart its generation counter. Fresh restore identity, loaded HTTP 200, and one successful completion are still required. This receipt does not establish socket writer exclusion or authorize execution.
++
+ Both paths call the same gate: verify 20 seconds of quiet, exclusively create and flush `preboot-quiet.json`, and read it back against the current observation and approval. On write/read-back failure, `REFUSE_PREBOOT_QUIET_RECEIPT` holds recovery: no rename, no unlink, and no restore launch. Recovery cannot bypass the gate with quiet alone or use a receipt from a prior run.
+ 
+ **Directory control:** Before stop and again at the cleanup gate, open the source and quarantine directories without following their final symlinks. Record their path, device, inode, UID, GID and mode in `pre-stop-socket-control.json` and `restore-socket-control.json`. Reject other-writable directories. For a group-writable directory, resolve the GID and check explicit group members and accounts with that primary GID; record the group name, GID and both member lists, and reject any member other than the executing user or any failed lookup. Reject extended access ACLs. Both directories must be owned by the executing UID. The quarantine must be `0700`, initially empty, and on the same device as the source directory and the socket nodes. The runner accounts for every quarantine entry during capture. `exclusive_socket_control` is informational only and never authorizes an exchange. An unprovable control check refuses before stop or holds with `RESTORE_SOCKET_CONTROL_UNVERIFIED` without moving either socket.
+--- a/SAMPLE_PLAN.txt
++++ b/SAMPLE_PLAN.txt
+@@ -11,7 +11,7 @@
+ Stop: same owner invokes /mnt/srcds/Strata/stop-prod.sh standalone once (state-file TERM within the script)
+   Verify 20s quiet: peer identities gone, port free, no surviving launcher, production drained
+   Production sockets: /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock, /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock, /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed.sock, /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed2.sock
+-  Require fresh post-stop quiet receipt: /mnt/srcds/Strata/run/combined-window-20261217-execution/preboot-quiet.json
++  Require fresh post-stop quiet and incumbent stopped-state receipt: /mnt/srcds/Strata/run/combined-window-20261217-execution/preboot-quiet.json
+   After stop only: busy port or undrained production enters restore/recovery hold.
+   Apply and audit approved disposition only to identified drained residuals; verify both restore paths absent.
+ No aggregate window deadline; each readiness check and request remains bounded.
+@@ -48,5 +48,5 @@
+   Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+   Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+ Arm failures: stop window and restore
+-Restore once: /mnt/srcds/Strata/launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh (default config /mnt/srcds/Strata/prod-config-fastest-on-record-6e2b48f4-9d16742d.json); HTTP 200, intact/newer history, exactly one POST to http://127.0.0.1:8009/v1/chat/completions
++Restore once: /mnt/srcds/Strata/launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh (default config /mnt/srcds/Strata/prod-config-fastest-on-record-6e2b48f4-9d16742d.json); HTTP 200, preserved incumbent stop history, exactly one POST to http://127.0.0.1:8009/v1/chat/completions
+   Save identity: /mnt/srcds/Strata/run/combined-window-20261217-execution/restore-identity.json; completion: /mnt/srcds/Strata/run/combined-window-20261217-execution/restore-completion.json

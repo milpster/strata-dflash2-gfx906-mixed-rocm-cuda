@@ -1,0 +1,65 @@
+2026-12-16 reference arm configuration on a fresh boot, three warm legs. Findings in priority order.
+
+FINDING 1, divergence reproduction: DID NOT REPRODUCE. Measured.
+  pre-registered criterion, as written to disk at 18:17:11 before the first boot line at 18:23:04,
+  verbatim from records/pass_criterion.txt:
+    OUTCOME 1  all three legs byte-identical in token ids AND in first-token logits.
+               Reads as: the reference configuration on a fresh boot does NOT reproduce the
+               divergence. Implicates boot provenance or intermittency rather than the arm
+               configuration. Strong result.
+    OUTCOME 2  legs differ in token ids OR in first-token logits.
+               Reads as: the reference configuration DOES reproduce the divergence under a fresh
+               boot. Implicates the arm configuration itself, and makes the configuration the
+               thing to compare against the clean control arm's configuration.
+    OUTCOME 3  anything else: an invalid leg, a timeout, a failed health probe, or fewer than three
+               valid legs. VOID arm, not a result. Reported as void; no partial data read as a finding.
+  verdict: OUTCOME 1 applies.
+  all three legs produced byte-identical token ids
+  (1078 ids each, sha256 43343afbdb740fcc4176d028a514196b419189ee207caef84b4a105cbda7f7d8)
+  and byte-identical first-token logit vectors
+  (993280 bytes each, sha256 2e30c0237a11e2c0685e08aae36095175f07a2eb14d49a74cb3f3cbcfafe57f5).
+  one process all three legs: pid 1379667, stat start ticks 3240086, engine sha 638131f9.
+  Rule 55 note: warm temp-0 reproducibility PASS on this boot for this engine and this config.
+
+  these ids and these first-token logits are the SAME values the 2026-12-16 control arm recorded
+  (its sha 43343afb and 2e30c023, its pid 3683506). Two independent fresh boots therefore agree
+  with each other exactly, on the same engine sha, under the same configuration.
+
+FINDING 2, claim-trace: NO DIFFERENCE. Measured, by ORDINAL.
+  440 claim-trace lines per leg, 0 malformed, same line count on all three legs.
+  compared line by ordinal across the three legs, every one of the 440 lines: 440 identical,
+  0 differing. All 440 trace lines hash to 25197ccc18373a45e23ae1c7054400ebc9268026897647f14d75fa0fa23b26d9
+  on each leg, including pairs, rows, sel and the cand field carrying r/h/s/x.
+  counting method: ordinal, not the composite (layer,tok) key. The composite key collapses
+  repeats inside a leg (440 lines -> 60 keys) and was the first-pass error in earlier work;
+  it is reported here as coverage only. Coverage identical on all three legs: 30 layers (0..29),
+  tok 16384 on 396 lines and tok 7277 on 44 lines.
+  reading: no second divergence channel visible, consistent with no divergence on this boot.
+  It is NOT evidence that r/h/s/x stay invariant under divergence; this boot had none to observe.
+
+FINDING 3, non-finite events: NONE. Measured.
+  scanned the three per-leg engine logs plus the boot engine log and the boot-window log for
+  non-finite, nonfinite, nan_flush, nf_hit, nf_prompt_windows, short_read_off_once, NaN, -nan,
+  nbFinite, not finite. Zero occurrences anywhere, hit total 0.
+  reading: the per-process latches were never armed on this boot.
+
+BOOT-STATE, recorded not gated.
+  this arm, pre_legs 18:26:45: loadavg 4.02, MemAvailable 10529 MiB, swap used 5748 MiB.
+  control arm, its pre_legs: loadavg 6.03, MemAvailable 11994 MiB, swap used 6535 MiB.
+  reference arm, its warmup leg record host_before: MemAvailable 14990 MiB, swap used 0 MiB.
+  no cause attributed. Swap residue is recorded, never read as a cause.
+
+TRAJECTORY, stated plainly.
+  reference arm legs: 794, 1055, 849 tokens, three different shas (567e8bdb, 82841484, 10ce7db5),
+  MemAvailable 14990 MiB and zero swap at its own warmup.
+  this boot: 1078 tokens, one sha (43343afb), three times, MemAvailable 10529 MiB.
+  control boot: 1078 tokens, one sha (43343afb), three times, MemAvailable 11994 MiB.
+  so two fresh boots agree with each other and neither matches the reference boot. The reference
+  boot's provenance remains the only named difference, and this arm did not enter that boot.
+
+DRAFTING LIVENESS, recorded because a silent latched-off drafter would change the arm.
+  drafting live on all three legs: 614 of 1125 drafts accepted, on each leg's own completed serve
+  line, with helper_busy=0. No leg lost its drafter; the draft-gate busy latch did not fire.
+  drafting lane: first helper channel, from the boot line "the window tier (and the drafter lane)
+  on the first, the prompt tier on the second". The flag does not pin the helper's arithmetic
+  (generate.cpp 4805), so this lane is named, not gated.

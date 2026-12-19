@@ -1,0 +1,5 @@
+strata serve: conversation cache: parked to disk only (144659 tokens, snapshot 2796 MiB over the 512 MiB RAM ceiling; the published generation serves the next restore; parked=0 bytes=0)
+strata serve: prompt 143865 tokens = 143858 reused + 7 read in 275 ms (25.5 tok/s), 793 generated in 21108 ms (37.6 tok/s), drafts accepted 486 of 740, 6 checkpoints helper=reqs=8989 rows=53541 bytes=548259840 timeouts=0 fallbacks=0
+strata serve: conversation cache: disk park streamed 173109 tokens idle to /mnt/srcds/Strata/run/prod-staged-fix-cache/conv-415.sess in 3864.0 ms; generations=4 bytes=12783 evicted=1 superseded=0 sidecars=2 anchor=173109 pair=173109 tail-draft=1 pages-released=83 (73462 MiB released)
+strata serve: prompt 169724 tokens = 0 reused + 169724 read in 327801 ms (517.8 tok/s), 3386 generated in 132627 ms (25.5 tok/s), drafts accepted 2026 of 3541, 6 checkpoints helper=reqs=41078 rows=298828 bytes=3059998720 timeouts=0 fallbacks=0
+strata serve: conversation cache: restored 162325 tokens from disk (checkpoint) in 24062.1 ms: checkpoint mount at 162325 of 175988 tokens (target-only: no pair retained at that checkpoint)

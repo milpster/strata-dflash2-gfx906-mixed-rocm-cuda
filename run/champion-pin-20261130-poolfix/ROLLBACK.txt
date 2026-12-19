@@ -1,0 +1,12 @@
+ROLLBACK - champion-pin-20261130-poolfix (validation window), 2026-11-30
+======================================================================
+
+Engine sha256 b118f63c450853f29ab4ec32b2011bfecafab573285e498c36ef3e9b1a0d988e.
+If this tuple misbehaves, the way back is ONE boot, no re-pin of any file:
+
+  STRATA_PROD_BIN=run/champion-pin-20261130-seam \
+  STRATA_PROD_CONFIG=prod-config-champion-20261130-seam.json \
+  ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+
+(setsid nohup + the separate-invocation rules apply as always).
+The seam pin and config are untouched.

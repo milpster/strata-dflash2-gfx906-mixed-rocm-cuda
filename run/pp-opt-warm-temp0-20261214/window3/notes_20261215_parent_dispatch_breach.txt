@@ -1,0 +1,24 @@
+2026-12-15 parent dispatch breach of the one-local-lane rule (parent-reported facts; recorded by the notes lane; append-only)
+  what happened
+    breach 1, about 11:46: the parent started the analyzer writer lane while the read-only analyzer explorer lane was still running; two local lanes were alive until the explorer finished
+    breach 2, about 12:30: the parent sent four follow-ups in one message without session IDs; the tool started four fresh lanes, one of them a second local lane told it owned the analyzer file; the parent cancelled it in the next step; its session shows no tool call, so it changed nothing; the request was re-sent to the original analyzer lane
+    state checked at 13:33: one running local lane, the original analyzer writer; the duplicate stopped; every other local session completed
+  why it keeps happening
+    the parent dispatches from its memory of lane state instead of checking; task_status costs one call and was skipped
+    a missing session ID is silent: it starts a fresh lane with no warning
+    dispatching several lanes in one message makes it easy to drop a field; the prompts assumed old context for lanes that were in fact new
+    the rule already stood in AGENTS.md, in rule 23 and in the operator corrections of 2026-12-14 item 5, so more rule text would not have prevented it
+    the parent also sent three follow-ups into the running analyzer lane within twenty minutes, each one restarting its line of thought
+  the check the parent runs before every local dispatch, no exceptions
+    task_status on the current local lane must read completed or stopped, else no dispatch
+    a follow-up carries the session ID read from that lane's own tool result, never from memory
+    a local dispatch goes alone in its own message, never in a batch
+    right after the call the returned session ID must match the intended one, else task_cancel at once
+    after a cancel, task_status again before the next local dispatch
+    no follow-up into a running local lane unless it asks for a decision; queue the request for after it finishes
+  where this is written down
+    this block; the operator memory note one_local_lane_dispatch_check_20261215.md under /home/srcds/.local/share/opencode/files/memory/projects/strata; a standing item in the opencode todo list
+  window path change decided at 13:35
+    the local analyzer lane is slow (running since 11:46, nothing written by 13:33), so it is taken off the window's path
+    the in-window go or no-go per arm comes from the existing accepted reader analyze_boundary_capture.py at ff5b16b3 with a fixed mapping: rows 1, 2 and 3 mismatch; row 6 identical; rows 4 and 5 ambiguous and never advancing; any failure invalid through the evidence retry
+    the original Flash runner writer builds that adapter and the opt-in --step2-sequence flag; the richer analyzer continues on the local lane for the report only

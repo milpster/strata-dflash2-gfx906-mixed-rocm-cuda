@@ -1,0 +1,105 @@
+2026-12-16 dossier verdicts on the brief and the design, brief fourth version, design third revision, engine deaths re-sourced
+  twentieth append, parent-verified on disk 2026-12-16
+    258479 B, 2247 lines, sha256 4fed1c207e6c48638d2ef423f76f9925608a4615323c2f98ce4b1632599686c6
+    first 248526 B equal to run/brainfile_preappnd_20261216h.bin, cmp exit 0
+    last 9953 B byte-identical to run/notes_block_20261216_job6_brief_revise_design_revision.txt, 190d9526, cmp exit 0
+    line 1 still rule 1
+    correction to the nineteenth block: the first-version design copy window3/diagnostic_engine_build_design_first_version_13caf5df.txt is 20052 B, sha256 13caf5dffa60b7c091a9eacd9f6d42caca2b032a1c9d327cf8e46bcb5a9cb9c0
+  job 6 reviewer verdict 2026-12-16
+    DeepSeek, session ses_d83b18565ffeOdEyz7iWVmgTOe, at 2c9ec9532a to 5fd2e63303
+    APPROVE, no required change
+    precondition P1, Step 2 window only
+      no helper-off capture has prefill GDN_HASH lines, so the helper-off control arm would fail gdn_prefill_all_legs twice
+      one quiet-window probe or a one-line exemption before that window
+      older helper-off capture under window3/live_1/helper_off on d995df88, unchecked for GDN lines
+    operational facts
+      swap peak is machine-wide, stale or co-tenant swap burns both attempts of an arm
+      nvidia0 absent from the expected card set when nvidia-smi fails at boot and kept once it answers during a leg
+      the runner reads sampler.rss_reset_ok, an unpatched sampler copy makes every leg invalid evidence
+    optional notes 1 to 4 parked for a commit series after the A1 window
+  engine deaths re-sourced 2026-12-16
+    record lane ses_d8369d758ffeV0JpyPl8QMSRK8, read-only, measured from the logs
+    the engine watchdog ended none of the 12
+      STRATA_WATCHDOG_S=900 in the env block of all 12 window configs
+      longest failing leg 654.87 s
+      zero stall-report or watchdog lines in the 12 engine logs and the merged attempt logs
+      both binaries d995df88 and 638131f9 contain the stall-report strings
+      static reading at 0e8782e2: generate.cpp 17891 limit default 60, 17895 IO allowance 10 times the limit, 17912 armed only while a request is busy, 17933 last line no progress for N s during a request, then stall report, exit -6
+    kill signatures
+      watchdog: no progress for line plus stall report, exit -6, none of the 12
+      server silence kill after 300 s: serve/server.py 349, 3305, 3315-3337, SIGKILL, no engine-log trace, instances 1, 3, 5, 6, 8, 9
+      engine self-stop on a verify timeout: ERR verify: timed out at layer N, FATAL_PREFIXES at server.py 1217, exit -15, instances 2 and 10
+    kernel journal at or inside the leg
+      GPU reset or hardware error in 8 of 12: 1, 2, 3, 4, 7, 8, 9, 11
+      instance 7: RAS controller interrupt NBIF, 585 uncorrectable hardware errors in the gfx block, exit -7
+      instance 11: GPU reset end with ret = -19
+      no event near the leg in 4: 5 and 6 silence kill, 10 verify timeout at layer 16, 12 unexplained
+    the 15:54:14 death on the staged engine
+      engine log window3/step2_sequence_20261215_2/helper_mt_min_cpu0/records/leg_warm_repeat_2.engine-log.txt, last line dflash target probe pos=154734
+      server log prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261215-152622-39297.log, exit -15, done: 464 tokens in 539 s (error)
+      the log ending -20261215-155502-683013.log is the server log of the next attempt booted 15:55:02
+    the 12 engine logs, relative to run/pp-opt-warm-temp0-20261214/ except 12
+      1 12-14 14:45:00 window2/records/leg_warm_repeat_1.engine-log.txt, GPU reset same second plus silence kill
+      2 12-14 15:31:14 window2_rerun/records/leg_warm_repeat_1.engine-log.txt, GPU reset 4 s later plus self-stop at layer 17
+      3 12-14 15:42:03 window2_rerun/records/leg_warm_repeat_2.engine-log.txt, GPU reset 1 s before plus silence kill
+      4 12-14 16:44:07 window3/live_1/keep_helper_freeze_retry/records/leg_warm_repeat_1.engine-log.txt, GPU reset 2 s before plus GPU hang abort exit -6
+      5 12-14 17:32:45 window3/live_1/freeze_adapt/records/leg_warm_repeat_1.engine-log.txt, silence kill
+      6 12-14 18:30:24 window3/live_2/helper_mt_min_frozen/records/leg_warmup.engine-log.txt, silence kill
+      7 12-14 18:33:15 window3/live_2/helper_mt_min_frozen_retry/records/leg_warmup.engine-log.txt, RAS hardware errors exit -7
+      8 12-14 20:01:20 window3/live_4/helper_no_spec_mt_min/records/leg_warm_repeat_2.engine-log.txt, GPU reset 3 min inside the request plus silence kill
+      9 12-14 20:25:04 window3/live_5/helper_no_spec_mt_min/records/leg_warmup.engine-log.txt, GPU reset 2 min before plus silence kill
+      10 12-15 15:54:14 window3/step2_sequence_20261215_2/helper_mt_min_cpu0/records/leg_warm_repeat_2.engine-log.txt, self-stop at layer 16
+      11 12-15 16:52:05 window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry2/records/leg_warm_repeat_2.engine-log.txt, GPU reset 6 s before, remote closed connection
+      12 12-14 00:34:23 run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_2/records/A1/engine.log.txt relative to /mnt/srcds/Strata, unexplained
+    not verified
+      the watchdog value in the lost process environment
+      the order of reset and silence within one minute
+      why the engine went silent before the resets
+      the server verdict for instance 12, the kill author of instance 11
+  dossier look on the A1 brief third version 2026-12-16
+    DeepSeek, session ses_d8384c0b9ffeBLfRJmwQrL98F6, at 770b14a2
+    REVISE
+      C1 to C5 applied and correct, the author's three corrections confirmed
+      two reviewer errors corrected: the differing slots are 2 to 22 with slot 0 equal 634a and slot 23 equal 8383 on all three legs; the zeroing belongs at the loan handoff at generate.cpp 21792, not at relayout prefill.cpp 2692
+      C6 sampler file sha 12c453cb at pre-flight
+      C7 swap in use 0 and MemAvailable recorded at pre-flight, co-tenants recorded
+      C2b one read-only nvidia-smi query at pre-flight, STOP before leg 1 when the query answers but the boot card set has no nvidia0
+      A4 the watchdog is not a suspect, the three kill signatures go into section 9, the exclusion rests on the missing stall lines
+      markers replaceable without another full look once the four are in
+      P1 does not gate A1
+  A1 brief fourth version 2026-12-16
+    author session ses_d83517468ffeGyCFwDLMlxo8sN on surplus/gpt-6.2-sol#high
+    window3/a1_window_brief.txt 44969 B, 248 lines, sha256 dbeaf0e541c809e729edf3902779ab88c758e9b3ff6a06b51f46953c5439d40f
+    third version kept as a1_window_brief_third_version_770b14a2.txt, 39270 B, sha256 770b14a25176914d27e2a3a4bd85ee4086405ac3af5a8566b17001cc57fd467c
+    parent-verified on disk
+      runner ece7d7f5 and harness 1230bf96 in the working tree equal to the blobs at 5fd2e63303, sampler 12c453cb
+      the only remaining pending is line 172, the operator token cap
+      argv, stop and boot separation, gate table, reading table, timing, restore and production proof unchanged in the complete diff
+    open before dispatch
+      with the unchanged runner a STOP before leg 1 is not guaranteed: boot_identity.json is written at runner 1431, run_legs is called at 1985 and checks STOP at 1453 without a watcher acknowledgement
+      ruling asked in the reviewer session on the same day, option A run on the unchanged runner with the exact-set gate as backstop, option B a runner acknowledgement gate first
+  dossier look on the revised design 2026-12-16
+    same session, at ea5ec212
+    REVISE
+      R1 to R6 applied exactly, insertion point, span and once-per-request correct, the relayout placement of the first look wrong
+      R7 cardinality sentence
+      R8 receipt on every request with bytes equal to the fresh loan
+      R9 stage-1 consequence
+      R10 three-valued switch with a timing-only control
+      R11 blob anchors at 5fd2e63303
+      B2 and B3 final, B4 final in direction and open to refinement by Q14 on the loop ext-scratch tail
+  design third revision 2026-12-16
+    designer session ses_d83c97c6bffegmTJylni9N8sO6 on Sol, read-only, complete text delivered
+    R7 to R11 applied
+      this arm takes lend and read_part: zero reuse, first segment 154733 tokens above the 64-token threshold
+      refill re-copies expert bytes to the original slot
+      verify deadline: 40 s of waiting for the layer doorbell, then release_gpu_waits(5000)
+      mode 2 timing control needs about 7.78 GiB dummy against 280 MiB saved headroom, so it is not an in-regime run on the saved pin
+      a fresh boot is not a zeroed loan: 5066 of 5066 stage-0 slots filled before the first request
+      the active loop ext-scratch tail containment is not settled, Q14 pending
+    file write by the notes lane and a third dossier look follow
+  parent actions 2026-12-16
+    standing check before the outside dispatches: local lane Q14 running, production occupied
+    todo list repair: the 06:27 write had dropped eight stored items, restored from the session store
+    still open
+      C2b ruling, Q14 result, design file write and third look, operator answers on the token cap, the build authorization, the stop script line and the merge

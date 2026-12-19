@@ -1,0 +1,78 @@
+--- run_warm_temp0_ladder.before_stop_file.py	2026-12-14 17:29:11.975074509 +0100
++++ run_warm_temp0_ladder.py	2026-12-14 17:51:57.996905797 +0100
+@@ -73,6 +73,14 @@
+     pass
+ 
+ 
++class StopRequested(Exception):
++    pass
++
++
++def stop_requested() -> bool:
++    return (OUT / "STOP").exists()
++
++
+ def log(msg: str) -> None:
+     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+ 
+@@ -407,6 +415,9 @@
+     records = []
+     try:
+         for name in LEG_NAMES:
++            if stop_requested():
++                log("STOP file found; ending the ladder")
++                raise StopRequested(name)
+             pid = engine_pid()
+             if pid is None:
+                 raise RuntimeError(f"engine pid gone before {name}")
+@@ -627,6 +638,9 @@
+ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
+     outcome = {"variant": variant, "attempts": []}
+     for i in range(lost_reruns + 1):
++        if stop_requested():
++            log("STOP file found; ending the ladder")
++            raise StopRequested(variant)
+         adir = attempt_dir(variant, i)
+         adir.mkdir(parents=True, exist_ok=True)
+         (adir / "logs").mkdir(exist_ok=True)
+@@ -684,12 +698,19 @@
+     summary = {"drafting": args.drafting, "lost_reruns": args.lost_reruns,
+                "variants_order": [v.strip() for v in args.variants.split(",") if v.strip()],
+                "variants": []}
++    stopped = False
+     try:
+         for variant in summary["variants_order"]:
+             if variant not in KNOWN_VARIANTS:
+                 log(f"REFUSING unknown variant {variant}")
+                 sys.exit(2)
+-            out = run_variant(variant, args.lost_reruns, args.drafting)
++            try:
++                out = run_variant(variant, args.lost_reruns, args.drafting)
++            except StopRequested:
++                summary["variants"].append({"variant": variant, "status": "stopped"})
++                (OUT / "ladder_status.json").write_text(json.dumps(summary, indent=1))
++                stopped = True
++                break
+             summary["variants"].append(out)
+             (OUT / "ladder_status.json").write_text(json.dumps(summary, indent=1))
+             log(f"VARIANT {variant}: {out.get('status')}")
+@@ -697,6 +718,11 @@
+                 break
+     finally:
+         restore()
++    if stopped:
++        summary["status"] = "stopped"
++        (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
++        log("LADDER STOPPED")
++        return
+     (OUT / "ladder_verdict.json").write_text(json.dumps(summary, indent=1))
+     log("LADDER DONE: " + json.dumps({v["variant"]: v.get("status") for v in summary["variants"]}))
+ 
+@@ -721,6 +747,7 @@
+     else:
+         print("usage: run_warm_temp0_ladder.py [--out DIR] [--drafting on|off] "
+               "[--variants LIST] [--lost-reruns N] prepare|run|restore")
++        print("touch <out>/STOP to end the ladder safely")
+         sys.exit(2)
+ 
+ 

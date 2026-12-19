@@ -27,15 +27,16 @@ convenience, the rule wins. Numbers come from the engine's own lines, never from
 - **A fresh build directory needs four things `build-906` only has because it was configured
   years ago** (all four cost a cycle if missed): `-DSTRATA_ENABLE_DFLASH2=ON
   -DSTRATA_HAVE_DFLASH2=OFF` (without them the engine exits at startup with `dflash2: rebuild
-  with -DSTRATA_ENABLE_DFLASH2=ON`), `-DCMAKE_HIP_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/14
+  with -DSTRATA_ENABLE_DFLASH2=ON`), `-DCMAKE_HIP_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15
   -isystem /opt/rocm-6.1.0/include"` (the include is what stops the kernels from picking up
   `/usr/include/hip`; the gcc pin is what stops ROCm's clang from auto-selecting gcc-16's
-  libstdc++ and failing on `__normal_iterator`), `-DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14`,
+  libstdc++ and failing on `__normal_iterator`), `-DCMAKE_C_COMPILER=/usr/bin/cc -DCMAKE_CXX_COMPILER=/usr/bin/c++`,
   and `-DSTRATA_BUILD_TESTS=ON` if you want the pool tests (the pool test option is silently
   ignored without it). Diff the new cache against `build-906/CMakeCache.txt` for `STRATA_` keys
   before building, and check `ldd` under the runtime library path afterwards: `libhipblas.so.2`
   and `libamdhip64.so.6` must land in `/opt/rocm-6.1.0/lib` and `librocblas.so.4` in
-  `/home/srcds/rocm-gfx906-xnack/lib`.
+  `/home/srcds/rocm-gfx906-xnack/lib`. `build-906-k1/CMakeCache.txt` is the authoritative
+  source for these flags.
 - Runtime: `LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib`,
   `HSA_OVERRIDE_GFX_VERSION=9.0.6`. The real xnack tree is `/home/srcds/rocm-gfx906-xnack`.
 - Card names in the engine: `CUDA0` = Radeon VII #0 (layers 0-29), `CUDA1` = Radeon VII #1
@@ -84,13 +85,23 @@ convenience, the rule wins. Numbers come from the engine's own lines, never from
 
 ## 4. Lanes: which model runs a subagent
 
-- **One active subagent at a time.** Never two.
-- Work that can run while prod serves (code, tests, builds, docs) goes to **swift**
-  (`llamacpp/swift-1.5-iq3_xxs`), which the engine on `:8009` serves.
-- Work that needs prod down (stop, swap, boot, probe, rollback) goes to **deepseek**
-  (`tokenharbor/deepseek-v4.1-flash-1017`). A swift lane dies with the engine it thinks on.
-- Only the parent stops or starts prod, and only between subagent turns. A lane never
-  restarts the pair; if a step would take prod down it stops and reports.
+- **At most two active subagents, one per place.** Never two in one place, never a third.
+  Section 8 is the standing order; this section is its short form.
+- Work that can run while prod serves (code, tests, builds, docs) goes to the local prod model
+  **swift** (`llamacpp/swift-1.5-iq3_xxs#high`), which the engine on `:8009` serves.
+- Prod management (verification, stop, restore, GPU benchmark windows) goes to the one verified
+  agent designated for an operator-approved window, and that agent runs independent of local prod,
+  never on the local prod model. A swift lane dies with the engine it thinks on, so it cannot
+  verify, stop or restore the server it runs on.
+- The agent that starts a window finishes it. It owns the window from before the stop, through
+  measurement, to a checked restore on success or failure and one real swift completion. There is
+  no planned handoff of an open window.
+- No swift turn overlaps window downtime: verify the local turn finished before the stop, and
+  dispatch a swift lane only after the window is closed and prod serves again. During a GPU test
+  window there are zero agents on local prod.
+- Occupy the prod place first, before any outside-model subagent is dispatched (Rule 56). The one
+  exception is the designated nonlocal window agent, dispatched for its approved window once local
+  turns are idle.
 - Before spawning a swift lane, probe prod with a real completion, not a health check.
 
 ## 5. Measure so the claim survives
@@ -127,3 +138,46 @@ convenience, the rule wins. Numbers come from the engine's own lines, never from
   gitignored and never committed.
 - The pinned winner binaries live in `run/winner-pin-38g/` with `SHA256SUMS`; restore them before
   trusting a rebuilt engine.
+
+## 8. Agent lanes and test windows (standing order)
+
+Set by the operator on 2026-12-12, revised 2026-12-17 to name no fixed role or outside model.
+These are hard rules, not preferences.
+
+- At most two agents run at any time, one per place: one on an outside (nonlocal) model, one on
+  the local prod model `llamacpp/swift-1.5-iq3_xxs#high`. Never a second agent in either place,
+  and never a third.
+- Prod management - verification, stop and restore, and the GPU benchmark windows - belongs to the
+  one verified agent designated for an operator-approved window. That agent runs on a model
+  independent of local prod, never on local prod itself: a lane cannot verify, stop or restore the
+  server it is itself running on; that is a circular dependency, not a preference.
+- The agent that starts a window finishes it. The designated agent owns the window from before the
+  stop, through measurement, to a checked restore on success or failure and one real local prod
+  completion. There is no planned handoff of an open window to another agent.
+- No local prod turn overlaps window downtime. Verify the local turn finished before the stop, and
+  dispatch a local prod agent only after the window is closed and prod is verified serving with a
+  real completion, not a health check. During a test window there are zero agents on local prod;
+  prod returns to work the moment a verified window ends.
+- The designated agent is what stops prod for a window and what restores it afterwards. Prod never
+  takes itself down. Stop it through its own supervisor with SIGTERM, never kill -9, then confirm
+  quiet per section 6.
+- The local prod place is occupied before an outside-model agent is dispatched (Rule 56). The one
+  exception is the designated nonlocal window agent, dispatched for its operator-approved window
+  once local turns are idle, because that window needs prod down.
+- Benchmarks run only inside an operator-approved declared test window. Local prod agent work and
+  benchmark legs never overlap, because the prompt chunk is host-staging bound and GPU1 is host
+  paced.
+- Name the model explicitly on every dispatch. Leaving it out silently lands the lane on the
+  default model, which is how a window lane was produced that could not manage the prod server
+  it was told to restart.
+- No agent promotes anything. Changes land as armed files with measurements and reports; the
+  operator decides every promotion and every prod-down window.
+
+Evidence, 2026-12-12: a window lane dispatched with no model named could not manage prod; two
+analyst lanes were cancelled for running during a window; prod must never be left in a state
+where the only lane that could restart it depends on it being up.
+
+Prod is never idle: it is either running a measurement leg or doing agent work. Windows pack
+their legs back to back, prod returns to work the moment a window ends, and nothing GPU-side may
+be left idle waiting on a decision.
+

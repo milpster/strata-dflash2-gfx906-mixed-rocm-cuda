@@ -1,0 +1,7 @@
+:1:hip_fatbin.cpp           :254 : 138736545283 us: [pid:278779 tid:0x7f4ae670d1c0] Cannot find CO in the bundle /mnt/srcds/Strata-wt-helper-ipc/build-native-906-ab3/native_moe_decode_parity for ISA: amdgcn-amd-amdhsa--gfx906:sramecc+:xnack-
+:1:hip_fatbin.cpp           :109 : 138736545308 us: [pid:278779 tid:0x7f4ae670d1c0] Missing CO for these ISAs - 
+:1:hip_fatbin.cpp           :112 : 138736545309 us: [pid:278779 tid:0x7f4ae670d1c0]      amdgcn-amd-amdhsa--gfx906:sramecc+:xnack-
+native_moe_decode_parity: AMD Radeon VII
+native_moe_decode_parity: dev 0 ISA gfx906:sramecc+:xnack-, code objects gfx906
+quantize_q8_1_rows: invalid device function
+:1:hip_fatbin.cpp           :83  : 138737120402 us: [pid:278779 tid:0x7f4ae670d1c0] All Unique FDs are closed

@@ -1,0 +1,4 @@
+engine started
+strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)
+strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)
+strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)

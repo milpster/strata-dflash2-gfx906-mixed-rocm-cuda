@@ -1,0 +1,6 @@
+The read-only design lane produced this specification on 2026-12-17 and wrote nothing to disk. No probe against the frozen table has been run. The Part 3D arm is not released.
+Cited on-disk anchors (W = run/pp-opt-warm-temp0-20261214/window3; D = W/part3d_tuned_evidence_draft_20261217; S = /mnt/srcds/Strata-wt-stack-part3d-atomics):
+D: run_part3d_tuned_table_window_restore_v3.py, part3d_evidence.py, RESTORE_V3_SHA256SUMS, standalone_tuner_recipe.sh, README.md.
+W: direct_sequence_window_plan_20261217/SEQUENCE_SPEC_v2.txt, candidate-pin-part3d-23c03e0ea4/README.txt and rpcw-hip/strata, live_3/configs/helper_mt_min_cpu0.json.
+S: src/prefill/gemm.cu, src/prefill/rocblas_tuning.hpp, src/prefill/prefill.cpp, src/program/generate.cpp.
+Table: tuning/gfx906-down-dense-v1.txt. Historical bracket: tuning/probe-empty-v1.txt, run/pp-opt-isolated-20261212/runs/rocblas_probe/runbook-report.txt, run/pp-opt-isolated-20261212/arms/stack_s123_r2_bracket/logs/engine.log.

@@ -1,0 +1,41 @@
+{
+ "cache_slots": null,
+ "fill": null,
+ "granted_fs_slots": [],
+ "kernel_fingerprint": {
+  "available": true,
+  "count": 0,
+  "matches": [],
+  "reason": "",
+  "window": {
+   "bound_by": "ended_epoch",
+   "since": 1795656682.5811872,
+   "until": 1795656786.634
+  }
+ },
+ "key": "W2t-A-sht-r2",
+ "low_warning_count": 3,
+ "page_cache": {
+  "boot_age_at_check_s": 22,
+  "cached_delta_mib": -802,
+  "cached_mib_at_boot": 15201,
+  "cached_mib_now": 14399,
+  "collected_at_window": true,
+  "majfault_delta": 1869
+ },
+ "problems": [
+  "W2t-A-sht-r2: no 'engine started:' line in the boot prefix",
+  "W2t-A-sht-r2: no helper fill line in the boot prefix",
+  "W2t-A-sht-r2: no 'expert cache N slots' line in the boot prefix"
+ ],
+ "restart": {
+  "engine_lines": 0,
+  "generation": 1,
+  "restarts": 0,
+  "supervisor_events": []
+ },
+ "tuple": null,
+ "warnings": [],
+ "written_at": "2026-11-26T02:33:28",
+ "written_by": "port_ab_legs.py --check"
+}

@@ -1,0 +1,149 @@
+PART 3C SAME-ENGINE SIMT TIMING RUN SHEET
+written 2026-12-14 by the prepare-only fixer lane; no run started, no process touched
+round root: /mnt/srcds/Strata/run/pp-opt-isolated-20261212-nopark
+run only by a sanctioned window lane after the draft-on qualification passes
+(Part 3C timing approved for timing-only use by GLM 5.4 Oracle after qualification)
+
+1 PRECONDITIONS, EVERY LEG
+- Do not start while the draft-on qualification window owns prod (draft_on_2 lane). Each leg
+  stops and restores prod itself; two lanes must never hold :8009.
+- cd /mnt/srcds/Strata/run/pp-opt-isolated-20261212-nopark for every command.
+- Unset STRATA_VERIFY_PROFILE, STRATA_ENGINE_SPANS, STRATA_HELPER_WAIT_TRACE in the shell
+  (run_arm refuses them). Do not carry PYTHONDONTWRITEBYTECODE or PYTHONPYCACHEPREFIX
+  (run_arm preflight refuses them, runbook 12.3).
+- df -h /mnt/srcds at least 20 GiB free. Quiet host during every timed leg: no build,
+  no second benchmark, no large log scan, no indexer (runbook 11.5).
+- --no-gpu-smi is injected by run_arm automatically on a timed leg (run_arm.py:748-750);
+  the per-leg memory sampler reads amdgpu sysfs and leg.json "mem" carries the fields.
+  No memory flag needs to be passed.
+- Engine identity for every leg: staged pin
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2
+  engine sha 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+  helper sha bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+  (both re-hashed on disk 2026-12-14 by the prep lane; match the arm configs' engine blocks
+  and the caller's approved shas).
+
+2 COMMAND TEMPLATE, ONE LEG (from runbook 12.3, verified against run_arm.py:822-862)
+python3 run_arm.py arms/part3c-matched-candidate/<ARM>.json \
+  --execute \
+  --out runs/<NAME> \
+  --window-bin /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2 \
+  --window-sha 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d \
+  --isolated-bracket-a1 --legs A1 \
+  --no-step5 --no-parity-gate \
+  --token-log runs/<NAME>/tokens.txt
+Notes:
+- the arm config is the positional argument (run_arm.py:2001), not --arm-config.
+- --window-bin must be the absolute path (the launcher changes cwd; relative paths fail
+  pre-boot, runbook 12.2).
+- no --repeat: the repeat flag is the drop-answer repeat count and --legs A1 runs one leg.
+- no --arm-env: the arm configs already carry the full env incl STRATA_PREFILL_ATOMICS=not_allowed.
+  See section 7 difference D1 before adding any --arm-env.
+- fresh --out per leg. A re-run takes a new name with an _r2 suffix; never reuse a dir.
+
+3 LEG LIST, MINIMAL (8 legs; shared A design, see section 7 difference D2)
+16384 chunk:
+  leg 1  part3c_matched_mode0.json      runs/part3c_16k_A_pre
+  leg 2  part3c_matched_mode1.json      runs/part3c_16k_B_mode1
+  leg 3  part3c_matched_mode2.json      runs/part3c_16k_B_mode2
+  leg 4  part3c_matched_mode0.json      runs/part3c_16k_A_post
+8192 chunk:
+  leg 5  part3c_matched_mode0_8192.json runs/part3c_8k_A_pre
+  leg 6  part3c_matched_mode1_8192.json runs/part3c_8k_B_mode1
+  leg 7  part3c_matched_mode2_8192.json runs/part3c_8k_B_mode2
+  leg 8  part3c_matched_mode0_8192.json runs/part3c_8k_A_post
+One A_pre/A_post pair spans both B legs of its chunk: order A_pre, B mode1, B mode2, A_post.
+The comparator takes (A_pre, B, A_post) and each B is compared against the same A pair, so
+the A pair brackets both B legs of the chunk. Strict per-B sandwich alternative (12 legs):
+insert a fresh mode0 A_pre and A_post around the mode2 leg of each chunk (section 7, D2).
+
+4 COMPARATOR, ONE CALL PER B LEG (compare_same_engine_switch.py, sha d1fcc50f...)
+16384 mode 1:
+python3 -B arms/part3c-matched-candidate/compare_same_engine_switch.py \
+  --switch STRATA_SELECT_SIMT --a-value 0 --b-value 1 \
+  --expect-engine-sha 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d \
+  --max-tokens 3600 \
+  runs/part3c_16k_A_pre runs/part3c_16k_B_mode1 runs/part3c_16k_A_post \
+  --json runs/part3c_16k_compare_mode1.json
+16384 mode 2: same command with --b-value 2, runs/part3c_16k_B_mode2,
+  --json runs/part3c_16k_compare_mode2.json
+8192: same two calls with the part3c_8k_* run dirs and compare_mode1/mode2 json names.
+--json OUTPATH must not live inside a run directory (script refuses, compare:388-392);
+runs/ root is fine. B-vs-A token divergence and equal-decode-work are RECORDED outcomes,
+never fatal (Part 3C Oracle ruling; compare_same_engine_switch.py:31-40). Exit 0 + VERDICT
+PASS is the per-bracket pass. --max-tokens 3600 matches the A1 request cap (part3b A gen_len
+3600); ENDED_AT_CAP is reported, not fatal.
+
+5 PER-LEG EVIDENCE REQUIREMENTS (comparator hard checks, compare:187-262)
+- evidence_class isolated_bracket_a1 on all three runs; screening_a1 not True.
+- hashed engine sha starts with 638131f9 in all three runs.
+- token ids non-empty; tokens.txt matches token_ids; stored_token_sha256 == token_sha256.
+- serve_lines == 1 and decode_timing_lines == 1 per run.
+- windows and avg_T present; windows + draft_accepted == gen_len per run.
+- draft_total > 0; 0 <= draft_accepted <= draft_total.
+- window-config env[STRATA_SELECT_SIMT] equals each leg's value (0/1/2).
+- engagement line "qsa select: FP32 tiled scorer (STRATA_SELECT_SIMT=<v>)": present in B
+  with the b-value; present in each A leg with its a-value; an A leg with a-value 0 must
+  NOT match the b-value line.
+- prompt_tokens equal across the three runs; payload_sha256 equal across legs.
+- A_pre token ids identical to A_post ids (A_BRACKET_DIVERGED is fatal).
+- mem fields present: the comparator prints a MEM row from leg.json "mem"; an absent mem
+  block is a missing-record leg (runbook section 5: abort, do not accept a partial record).
+
+6 BETWEEN LEGS, STOP AND RESTORE
+- Every run_arm invocation stops the pair supervisor, runs the leg and restores prod itself
+  (five /health 200 probes about 30 s apart, champion engine sha 54af717a...). Do not start,
+  stop or touch sockets inside a bracket (runbook section 3).
+- After prod is verified restored (5/5 health), remove <out>/pre-window-park/ of the finished
+  leg (about 8.8 GiB each) so the 20 GiB floor holds (runbook 12.5). Never delete it before
+  prod is verified; never delete records/, tokens.txt, runbook-report.txt or exit_code.txt.
+- On abort, crash or timeout: stop, clear a stale round socket only when no engine holds it,
+  then restore via /mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh --recover
+  (runbook section 6). A leg that fails the boot-evidence gate is re-run, never reported.
+- Reads of engine elogs: strip null bytes (tr -d '\0'), box rule.
+
+7 RUNBOOK RECONCILIATION (differences reported, none silently resolved)
+D1 atomics: runbook 10.2 says STRATA_PREFILL_ATOMICS is unset on every bracket leg; the
+  approved part3c arm configs carry STRATA_PREFILL_ATOMICS=not_allowed (base live_3 legacy,
+  flagged in each arm's derived_note). Both sides of each bracket carry the same value, so
+  the A-vs-B comparison stays matched. The arms are the Oracle-approved artifacts; keep them
+  as-is and do not "correct" them with --arm-env.
+D2 A-leg sharing: the comparator CLI takes one (A_pre, B, A_post) triple per bracket; this
+  sheet shares one A pair across the two B legs of a chunk (8 legs). A strict reading gives
+  every B its own sandwich (12 legs: +2 mode0 legs per chunk, about +25 min estimated).
+  The parent picks; both produce the same comparator calls except the mode2 triple's A dirs.
+D3 pin location: runbook 12.3 pins live under <round>/pins/<stage>; the part3c engine is a
+  staged pin outside the round root (run/pp-opt-warm-temp0-20261214/window3/candidate-pin-...).
+  Source has no round-root restriction on --window-bin; the absolute path requirement holds.
+D4 flags: runbook 12.3 matches the source gates exactly (run_arm.py:822-862); --no-gpu-smi
+  is auto-injected (run_arm.py:748-750), so the runbook omitting it is correct, not a gap.
+
+8 PINS.JSON
+No entry for the staged pin is required: _check_pins_files (run_arm.py:1079-1112) verifies
+required_pin_files (run_arm.py:999-1020: launcher, server, run_arm, run_phase0_window,
+phase0_window, read_solo_trace, solo_trace_selector, selftest_safety, sess_token_compare)
+plus every entry already present; --window-bin/--window-sha govern the engine directly and
+are checked at boot (run_phase0_window.py:1242-1246, :1865-1868). If the window lane wants
+the staged pin pinned for provenance, the exact optional entries (they must match disk
+exactly or every run refuses, run_arm.py:1099-1110):
+  "candidate_pin_warm_repeat_0e8782e2_hip": {
+    "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata",
+    "sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+    "size": 50656128
+  },
+  "candidate_pin_warm_repeat_0e8782e2_helper": {
+    "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-cuda/strata-expert-helper",
+    "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+  }
+PINS.json was not modified by the prep lane.
+
+9 BUDGET (ESTIMATES from the recorded part3b numbers; not new claims, not measurements)
+- A leg (mode0): prompt about 585 s at 264 tok/s plus 3600-token decode about 2 min
+  gives about 12 min engine time.
+- B leg (mode1/mode2): prompt about 405 s at 381 tok/s plus about 829-token decode
+  about 1-2 min gives about 8-9 min engine time.
+- Runner overhead per leg (stop, park snapshot about 8.8 GiB copy, boot, restore with
+  five health probes): minutes, not measured by the prep lane.
+- 8 legs, about 12 min A and about 8-9 min B engine time: roughly 1.7-1.9 h engine time,
+  about 2-2.5 h wall including overhead. The 12-leg strict variant adds about 25-35 min.
+All numbers above are estimates from part3b; quote nothing until the comparator returns.

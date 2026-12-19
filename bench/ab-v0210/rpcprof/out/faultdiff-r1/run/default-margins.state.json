@@ -1,0 +1,132 @@
+{
+ "cache_dir": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/cache/default-margins",
+ "cache_empty_at_boot": true,
+ "config": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/configs/default-margins.json",
+ "config_sha256": "a7d709b6fad3e61e394f7ae2eb198ee91a76eccdc5ff63018c359b4726bb6330",
+ "disk_at_boot": {
+  "free_gib": 51.3,
+  "probe": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/cache/default-margins"
+ },
+ "ended_at": "2026-11-24T01:26:31",
+ "ended_epoch": 1795479991.479064,
+ "engine": "/mnt/srcds/Strata/run/port0218-bin/rpcw-hip/strata",
+ "engine_fault_count": 1,
+ "engine_fault_lines": [
+  "Memory access fault by GPU node-2 (Agent handle: 0x321889f0) on address 0x7f422bd98000. Reason: Page not present or supervisor privilege."
+ ],
+ "engine_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/logs/default-margins.engine.log",
+ "engine_sha256": "936efcc798aab3952551281f2f328c1b8b19311fee9d0298142e702809a58394",
+ "expected": {
+  "absent": {
+   "engine started: .*--vram-reserve-later-mib": true,
+   "engine started: .*--vram-reserve-mib": true
+  },
+  "present": {
+   "engine started: ": true,
+   "expert cache auto: .* MiB reserved": true
+  }
+ },
+ "gates": {
+  "checked_at": "2026-11-24T01:20:04",
+  "disk": {
+   "free_gib": 51.3,
+   "probe": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/cache/default-margins"
+  },
+  "failures": [],
+  "kfd": {
+   "pids": [],
+   "probe": "fuser /dev/kfd",
+   "waived": false
+  },
+  "mem": {
+   "available_gib": 49.79,
+   "cached_gib": 19.94,
+   "swap_used_gib": 4.21,
+   "total_gib": 62.2
+  },
+  "port": {
+   "port": 8009,
+   "probe": "ss -ltn",
+   "taken": false
+  },
+  "rocm_smi_pids": {
+   "available": true,
+   "output": "\n\n============================ ROCm System Management Interface ============================\n===================================== KFD Processes ======================================\nNo KFD PIDs currently running\n==========================================================================================\n================================== End of ROCm SMI Log ===================================\n"
+  }
+ },
+ "gpu": [
+  0,
+  1
+ ],
+ "helper": "/mnt/srcds/Strata/run/port0218-bin/rpcw-cuda/strata-expert-helper",
+ "helper_argv": [
+  "--pack",
+  "/mnt/srcds/ai/iq3xxs-ud",
+  "--experts",
+  "../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf",
+  "--device",
+  "0",
+  "--slots",
+  "4600",
+  "--reserve-mib",
+  "0",
+  "--timeout",
+  "63115200000",
+  "--begin-timeout",
+  "63115200000",
+  "--fill-mib",
+  "0",
+  "--socket",
+  "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/run/fd-default-margins.sock",
+  "--socket2",
+  "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/run/fd-default-margins-2.sock"
+ ],
+ "helper_env": {
+  "HOME": "/home/srcds",
+  "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+  "STRATA_HELPER_REPLY_TIMEOUT_MS": "600000",
+  "TERM": "dumb"
+ },
+ "helper_log": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/logs/default-margins.helper.log",
+ "helper_pid": null,
+ "helper_sha256": "58c3ae020a7479a13c622627544507f5b43f284f9be4b5222ac90c3421b88bb2",
+ "helper_start": null,
+ "hsa_xnack": "<unset: runtime default>",
+ "kernel_fingerprint": {
+  "kernel": {
+   "available": true,
+   "count": 0,
+   "matches": []
+  },
+  "since": 1795479605.1255472,
+  "until": 1795479991.479064
+ },
+ "leg": "default-margins",
+ "loadavg": [
+  "5.68",
+  "5.84",
+  "4.87"
+ ],
+ "mem_at_boot": {
+  "available_gib": 49.79,
+  "cached_gib": 19.94,
+  "swap_used_gib": 4.21,
+  "total_gib": 62.2
+ },
+ "out": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1",
+ "port": 8009,
+ "ran_s": 386.4,
+ "server_pid": null,
+ "server_start": null,
+ "server_tree": "/mnt/srcds/Strata/run/port0218-server",
+ "sockets": [
+  "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/run/fd-default-margins.sock",
+  "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1/run/fd-default-margins-2.sock"
+ ],
+ "stage_cpus": "3,5,7,9,11,13,15",
+ "started_at": "2026-11-24T01:20:05",
+ "started_epoch": 1795479605.1255472,
+ "window": "faultdiff-r1",
+ "engine_pid": null,
+ "engine_start": null
+}

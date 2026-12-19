@@ -1,0 +1,12 @@
+{
+ "step2": true,
+ "arms": [
+  {
+   "variant": "helper_mt_min_cpu0",
+   "status": "lost",
+   "dir": null,
+   "class": "unknown"
+  }
+ ],
+ "status": "stopped_unknown"
+}

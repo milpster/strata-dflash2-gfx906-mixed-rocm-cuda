@@ -1,0 +1,229 @@
+{
+ "leg": "warm_repeat_1",
+ "engine_pid": 413806,
+ "proc_before": {
+  "pid": 413806,
+  "exe": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+  "sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2",
+  "stat_start_ticks": 2584818
+ },
+ "proc_after": {
+  "pid": 413806,
+  "exe": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+  "sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2",
+  "stat_start_ticks": 2584818
+ },
+ "same_process": true,
+ "valid": true,
+ "purpose": "speed",
+ "purpose_required_temperature": 1.0,
+ "sampling": {
+  "request_as_sent": {
+   "temperature": 1.0,
+   "max_tokens": 3600,
+   "stream": false
+  },
+  "request_body_fields": [
+   "chat_template_kwargs",
+   "max_tokens",
+   "messages",
+   "model",
+   "stream",
+   "temperature"
+  ],
+  "config_defaults_as_read": {
+   "min_p": 0.0,
+   "presence_penalty": 0.0,
+   "repetition_penalty": 1.0,
+   "temperature": 1.0,
+   "top_k": 20,
+   "top_p": 0.95
+  },
+  "config_defaults_read_ok": true,
+  "server_defaults_echo_normalised": {
+   "min_p": 0.0,
+   "presence_penalty": 0.0,
+   "repetition_penalty": 1.0,
+   "temperature": 1.0,
+   "top_k": 20.0,
+   "top_p": 0.95
+  },
+  "shared_settings_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/speed_five_warm_legs_d995df88_3d95e7bd_fresh_20261217/fastest_looped_speed/window-config.shared-settings.json",
+  "shared_settings_nonempty": false,
+  "effective": {
+   "status": "not_yet_verified",
+   "why": "assembled by the server from model-card defaults, the config sampling block and the shared settings, then the request; the runner does not re-implement that merge",
+   "merge_site": "serve/server.py:6409-6412 in /mnt/srcds/Strata",
+   "key_builder": "serve/server.py:1757 StrataEngine.sampling_keys (used at :2356 and :2874)",
+   "server_defaults_echo": "serve/server.py:10361-10364",
+   "shared_settings_layer": {
+    "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/speed_five_warm_legs_d995df88_3d95e7bd_fresh_20261217/fastest_looped_speed/window-config.shared-settings.json",
+    "nonempty": false,
+    "closure": "refused when non-empty, see shared_settings_absent_or_empty"
+   },
+   "remaining_gap": "the merge itself is not re-derived here",
+   "withdrawn_claim": "an earlier note said an engine-side echo needs an engine change and a rebuild; that was false at the time and is corrected here",
+   "naming_note": "the gate dict carries sampling properties only: stream was removed and max_tokens is recorded, so the gate name matches its contents",
+   "type_limitation": "values are compared, not types: temperature False compares equal to 0.0. Recorded, not gated.",
+   "staged_arm_gap": "the staged capture arm's leg records carry no sampling key and no request-level max_tokens, and its runner cannot be pinned to a commit; left as a recorded gap, not backfilled or inferred"
+  }
+ },
+ "request_body_sha256_unpinned_record": "ec98ceef55f7d9f0fc048e2a713dd81df27174acdc362a2b893498e0029806eb",
+ "request_body_sha256_comparison": "none",
+ "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+ "http_status": 200,
+ "finish_reason": "length",
+ "usage": {
+  "prompt_tokens": 154734,
+  "completion_tokens": 3600,
+  "total_tokens": 158334,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ },
+ "prompt_tokens": 154734,
+ "cached_tokens": 0,
+ "completion_tokens": 3600,
+ "seconds": 594.0,
+ "answer_sha256": "3e5c932c2b4a7d51d95071774149d2fa271e87b74f955ca35c9c27b077e76d39",
+ "measurements": {
+  "prompt_tokens": 154734,
+  "generated_tokens": 3600,
+  "prompt_seconds": 395.029,
+  "prompt_tokens_per_second": 391.7,
+  "generated_seconds": 198.868,
+  "generated_tokens_per_second": 18.1,
+  "drafts_accepted": 529,
+  "drafts_offered": 979,
+  "verify_rounds": null,
+  "source": "the leg's own serve timing line, recorded as printed",
+  "verify_rounds_source": "no verify-round counter exists in the engine log: the decode timing line reports windows and verify time, not a count of verification rounds",
+  "decode_windows": 3071,
+  "decode_avg_t": 1.32,
+  "decode_tokens_per_window": 1.17,
+  "decode_source": "the leg's own decode timing line",
+  "helper_reqs": 115475,
+  "helper_rows": 409166,
+  "helper_bytes": 4189859840,
+  "helper_timeouts": 0,
+  "helper_fallbacks": 0,
+  "helper_source": "the leg's own serve line"
+ },
+ "token_count": 3600,
+ "token_ids_sha256": "759cbe326f22cbc5214e989ec77601637fd2fe365c84a817ba0fb24013311195",
+ "token_log_offsets": [
+  6305,
+  31189
+ ],
+ "log_offsets": [
+  60078,
+  102714
+ ],
+ "prompt_lines": [
+  [
+   "154734",
+   "0",
+   "154734"
+  ]
+ ],
+ "done_line_count": 0,
+ "done_lines": [],
+ "retry_markers": [],
+ "completed_serve_line_count": 1,
+ "completed_serve_lines": [
+  "strata serve: prompt 154734 tokens = 0 reused + 154734 read in 395029 ms (391.7 tok/s), 3600 generated in 198868 ms (18.1 tok/s), drafts accepted 529 of 979, 0 checkpoints helper=reqs=115475 rows=409166 bytes=4189859840 timeouts=0 fallbacks=0"
+ ],
+ "server_log_path": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261217-081220-412634.log",
+ "server_log_offsets": [
+  7262,
+  22394
+ ],
+ "server_done_lines": [],
+ "mem": {
+  "before": {
+   "VmHWM": "35657700 kB",
+   "VmRSS": "35657700 kB"
+  },
+  "after": {
+   "VmHWM": "35707664 kB",
+   "VmRSS": "35641828 kB"
+  },
+  "host_before": {
+   "MemAvailable_mib": 8558,
+   "SwapUsed_mib": 9
+  },
+  "host_after": {
+   "MemAvailable_mib": 8027,
+   "SwapUsed_mib": 26
+  },
+  "vram_before": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 17132933120,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 17035431936,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 469471232,
+     "total": 536870912
+    }
+   }
+  },
+  "vram_after": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 17132933120,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 17035431936,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 470507520,
+     "total": 536870912
+    }
+   }
+  },
+  "peaks": {
+   "max_rss_mib": 34871,
+   "min_avail_mib": 7946,
+   "max_swap_used_mib": 26,
+   "max_vram_mib": {
+    "card3": 16246,
+    "card4": 465,
+    "card2": 16339,
+    "nvidia0": 7779
+   },
+   "mem_peak_rss_reset_ok": true,
+   "bound": {
+    "pid": 413806,
+    "stat_start_ticks": 2584818
+   },
+   "error": null
+  }
+ },
+ "mem_peaks": {
+  "max_rss_mib": 34871,
+  "min_avail_mib": 7946,
+  "max_swap_used_mib": 26,
+  "max_vram_mib": {
+   "card3": 16246,
+   "card4": 465,
+   "card2": 16339,
+   "nvidia0": 7779
+  },
+  "mem_peak_rss_reset_ok": true,
+  "bound": {
+   "pid": 413806,
+   "stat_start_ticks": 2584818
+  },
+  "error": null
+ },
+ "http_error": ""
+}

@@ -1,0 +1,11 @@
+=== A1-r2 identity 2026-12-03T05:41:05+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203-fix1/rpcw-hip/strata sha256: 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4 (want 28c318602f3461a583a5aeaa1acbd01aa78d230742720743ff0dc842ef079db4)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-053945-2304227-helper.log
+--- knob proof from /proc/2305767/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)

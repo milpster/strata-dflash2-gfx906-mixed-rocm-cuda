@@ -1,0 +1,1076 @@
+load_hparams: Qwen-VL models require at minimum 1024 image tokens to function correctly on grounding tasks
+load_hparams: if you encounter problems with accuracy, try adding --image-min-tokens 1024
+load_hparams: more info: https://github.com/ggml-org/llama.cpp/issues/16842
+
+strata-vision: on the CPU, 8 threads, no warm-up
+[strata] 2026-12-07 22:24:07 engine started: /mnt/srcds/Strata/run/candidate-pin-20261209-anchorfix-k1/rpcw-hip/strata --serve --gpu 0,1 --pack /mnt/srcds/ai/iq3xxs-ud --native /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00003-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00004-of-00004.gguf --ple-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf --expert-profile /mnt/srcds/Strata/data/expert-profile.bin --expert-cache auto --prefill 16384 --spec 5 --spec-min-p 0.5 --max-context 262144 --kv int8 --vram-reserve-mib 256 --vram-reserve-later-mib 192 --kv-resident 262144 --pcie-frac 0 --expert-cache-cpu-order --prompt-cache-spread --conversation-cache-mib 4096 --conversation-cache-min-tokens 2048 --conversation-cache-park-gain 4096 --vision --dflash /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf --dflash-block 7 --suffix-draft 0 --expert-helper-slots 4600 --expert-helper-ram-relief --conversation-cache-dir /mnt/srcds/Strata/run/speed-compare-cache-20261209/champ --conversation-cache-disk-mib 24576 --conversation-cache-disk-ram-mib 64 --conversation-cache-disk-idle-save --conversation-cache-ram-mib 512 --kv-resident-mib 4096 --conversation-cache-evict-page-cache --expert-helper-ram-relief-packs --expert-helper-relief-hot-mib 2048 --expert-helper-relief-arena-cap-mib 4096 --layer-split 30 --expert-helper-socket /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ.sock --expert-helper-socket2 /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ-2.sock --expert-helper-timeout-ms 10000
+strata: a model with K-quant experts (Unsloth UD-Q4/Q5/Q6_K_XL) reads its prompt on llama.cpp's MMQ kernels (STRATA_MMQ_KQ=0 or STRATA_NV_KQ_DEFAULT=0 turns it off)
+strata generate: memory guard: limit 62.2 GiB (source: meminfo), current 9.3 GiB, reclaimable cache credited 0.0 GiB; available 52.9 GiB (MemAvailable 52.9 GiB), floor 2560 MiB
+strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)
+strata generate: this CPU has no AVX-512: the expert kernels run on AVX-2 (multi-token for the i-quant gate/up rows)
+strata generate: --kv-resident-mib 4096: 12864 bytes per resident KV cell over 12 QSA layers -> resident 262144 of 262144 asked cells (3.1 GiB resident of the 262144-token context, the rest streams; --kv-resident 262144)
+strata generate: native pack: /mnt/srcds/ai/iq3xxs-ud experts (largest blob 2.66 MB), token embedding Q6_K in mapped host memory (497 MiB, 0.3 s)
+strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only
+strata generate: 893 MiB of weights loaded from /mnt/srcds/ai/iq3xxs-ud in 1.0 s (591 canonical tensors skipped: served natively)
+strata generate: 188 native projection matrices, 1474.17 MiB of weights, in 1.5 s
+strata generate: PLE direct read probe: 74251 rows/s (fine)
+strata generate: the SSD is kept awake while rows are read: one page of the table after 100 ms without a read, until 60 s after the last request (STRATA_SSD_KEEPALIVE=0 turns it off)
+strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only
+strata generate: layer split: CUDA1 holds its weights; 14.29 GiB free (its session follows the split search)
+strata generate: profile /mnt/srcds/Strata/data/expert-profile.bin: 24576 ranked pairs, built for 24576 slots
+strata generate: PLE on, table 320001536 rows of /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf
+strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 12.25 GiB free
+dflash: /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf: 5 layers, hidden 2560, 32Q/8KV x 128, MLP 7680, taps [5,15,25,35,45], trained block 8, pass K=4, mask 248077, rope theta 1e+04, 521.4 MiB of weights
+dflash: prompt-lookup drafting follows --suffix-draft
+dflash: cross-GPU tap collection serial on CUDA1: boundary 6<-CUDA0 boundary 16<-CUDA0 boundary 26<-CUDA0 boundary 36<-CUDA1 boundary 46<-CUDA1 (HC stream mean capture); planes 400.4 MiB on CUDA1, pinned staging 480.5 MiB defer=0 async_d2h=0
+dflash: 580.6 MiB of VRAM held (weights, pools, scratch)
+strata generate: STRATA_RAM_BUDGET_MIB=36864: outside_owned=4294967296 pool_bytes=34359738368 store open
+strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=23998464 usable_bytes=34335739904 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0 read_window=8
+strata generate: GPU 0: AMD Radeon VII, compute capability 9.0
+strata generate: experts via mmap (--mmap-experts; the A/B arm of R2.1)
+strata generate: file tier (experts.bin): io prefetch stays off by default here: the page cache has room for 42% of the experts (it helps from 55%: 32 GB-class RAM, decode +20..34% measured); STRATA_IO_PREFETCH=1 turns it on anyway
+strata generate: GPU host-callback thread started before host-core pinning
+strata generate: CPU pool tasks/phase: 24 (automatic), participating threads: 8
+strata generate: CPU pool: 7 workers by default (8 physical cores, 16 logical processors; bounded by every physical core but the host's)
+strata generate: 7 pool workers on logical processors 2,4,6,8,10,12,14, the host thread on 0 (draining too) (--host-core first)
+strata generate: CPU workers on logical processors 2,4,...,14 (7 workers, one per physical core; host on 0)
+strata aux cpus: threads that are neither pool workers nor the host go to CPUs 3,5,7,9,11,13,15 (on; 19 threads placed so far)
+strata prefill: HIP device 0 gfx906:sramecc+:xnack- - STRATA_HIP_PROMPT_F16=1: the prompt's 16-bit GEMMs run FP16 in and out (rocBLAS is tuned only for that on gfx103x; not bit-identical to the default)
+strata generate: expert cache auto: 11.14 GiB free, 256 MiB reserved (+0 MiB for the draft head, +256 MiB for what is allocated after the cache) -> 4291 slots
+strata generate: expert cache 5739 slots, 10.64 GiB of VRAM; policy is
+strata generate: the GPU computes the experts in the cache; it rounds differently from the CPU,
+                 so a reply can differ slightly from a run without the cache (same quality:
+                 bench/results/2026-09-27-cache-parity).
+                 PROFILE, ranked by routing frequency, no eviction.
+strata generate: pre-filled 5739 of 5739 slots from the profile in 11.6 s (985 MB/s); slot 0 verified
+strata generate: layer split, CUDA1: 11.28 GiB free of 15.98, room for experts 10.75 GiB
+strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5410 slots (10.75 GiB), 5410 of its 9216 profiled pairs; slot 0 verified
+strata generate: layer split: CUDA0 runs layers 0-29
+strata generate: expert-helper: 13427 of 24576 ranked pairs eligible in layers 0..47 (11149 held by a cache, 0 outside the window, 0 outside the geometry, 0 repeated, 0 Hadamard-folded)
+strata generate: expert-helper: asking 4600 slots = 9210393600 B aligned of 13427 eligible (no byte cap: AUTO, bounded by --expert-helper-slots); the helper's own free-VRAM budget decides the fill and its report is authoritative
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: 3683 rows on /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ.sock (mirrored 3683/4600 slots, 6.83 GiB, device free at hello 7569 MiB)
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: two channels on /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ.sock + /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ-2.sock: the window tier (and the drafter lane) on the first, the prompt tier on the second - each channel fails on its own, the other keeps serving
+strata generate: expert-helper proxy: 3683 experts on /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ.sock, 6.83 GiB (fill report)
+strata generate: --expert-helper-ram-relief: nothing dropped: this run's expert source is not the arena (--mmap-experts / --resident-experts read the files and keep no arena copy)
+strata generate: routing-aware prefetch off (the routers are not BF16 in the arena)
+strata generate: R4 hit path ON - resident experts are computed on the GPU
+strata generate: 7 expert-pool workers + the host thread
+strata generate: session is up (engine 0.1.57)
+strata generate: token graph hit path: 11149 resident experts, decided on the device
+strata prefill: HIP device 1 gfx906:sramecc+:xnack- - STRATA_HIP_PROMPT_F16=1: the prompt's 16-bit GEMMs run FP16 in and out (rocBLAS is tuned only for that on gfx103x; not bit-identical to the default)
+strata serve: the prompt path borrows 4024 CUDA0 cache slots (7.45 GiB)
+strata serve:   CUDA1 prompt path borrows 3752 of its 5410 slots (7.44 GiB)
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+strata hc: CUDA1: the hyper-connection read runs as staged (the norm per token and stream, the down projection's activations staged ahead by cp.async); checked bit for bit against the plain read on this card (STRATA_HC_SPLIT=1 or 0 for the earlier ones)
+strata verify: window up to 5 tokens, 70.2 MiB of device buffers
+strata serve: layer split: layers 0-29 (CUDA0), 30-47 (CUDA1), one hand-off per window
+strata hc: CUDA0: the hyper-connection read runs as staged (the norm per token and stream, the down projection's activations staged ahead by cp.async); checked bit for bit against the plain read on this card (STRATA_HC_SPLIT=1 or 0 for the earlier ones)
+strata verify: window up to 5 tokens, 70.2 MiB of device buffers
+strata serve: conversation cache: RAM ceiling 512 MiB (parked snapshots plus the retained K/V); a snapshot over it parks to disk only, and over it the least recently active conversations the disk tier published drop to disk (the active conversation is never dropped)
+strata serve: conversation cache: file page-cache release ON (park writes, restore reads and ring sidecars hand their cached pages back after their flush; the parked file's page-cache footprint stays ~0)
+strata serve: conversation cache: disk tier ON at /mnt/srcds/Strata/run/speed-compare-cache-20261209/champ (direct I/O, budget 24576 MiB): generations=0 bytes=0 sidecars=0 orphan temps=0 orphan sidecars=0 corrupt=0 foreign=0
+strata serve: foresight swap: 2 slots per layer on 2 card(s), up to 32 copies per card and window, admit after 2 miss(es), reuse after 4 windows
+strata serve: STRATA_ROUTE_TAIL_SKIP=7 is ON (default): a missed expert that every token of a verify window routes at rank 7 or lower is skipped (+10..20% decode on 12-16 GB cards that miss experts, answers differ slightly from 0.1.41); STRATA_ROUTE_TAIL_SKIP=0 turns it off
+strata serve: adaptive overlap: off: not on a layer split
+strata generate: STRATA_COLD_FILL=3: streamed set 9744 pairs (11149 VRAM-, 3683 helper-resident excluded), cap 14.86 of 31.98 GiB usable (2 x lent 29.78 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7889 pairs = 14.86 GiB in 10.5 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)
+strata serve: 282 MiB of VRAM free with everything loaded
+strata serve: CUDA1: 362 MiB of VRAM free with everything loaded - LOW: its window graphs are captured on first use and need room too, and a full card can stall a request; add --vram-reserve-later-mib 598 to the config's args (or lower --max-context)
+strata serve: WARNING: only 282 MiB of VRAM free at the start of this request (below 512 MiB): when the card is this full the driver can page GPU memory to system RAM, decode falls to a few tok/s and a window may never finish (#2065). Add --vram-reserve-mib 512 to the config's args, or lower --max-context / --batch
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 23040 (chunk-relative)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 23040 (chunk-relative)
+rpcprofile: claim layer=0 rows=256 sel=255 d2h_us=104 begin_us=949 reply_us=1557 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=253 d2h_us=102 begin_us=941 reply_us=824 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=255 d2h_us=109 begin_us=987 reply_us=1039 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+strata prefill: QSA layers: norm + rope in one pass on, attention gate in the attention epilogue off
+rpcprofile: claim layer=3 rows=256 sel=228 d2h_us=143 begin_us=718 reply_us=865 img_kb=2280 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=256 sel=180 d2h_us=104 begin_us=525 reply_us=791 img_kb=1800 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 4, 256 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=253 d2h_us=103 begin_us=552 reply_us=838 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=254 d2h_us=98 begin_us=676 reply_us=728 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=254 d2h_us=101 begin_us=576 reply_us=976 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=239 d2h_us=98 begin_us=561 reply_us=765 img_kb=2390 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=236 d2h_us=106 begin_us=500 reply_us=825 img_kb=2360 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=232 d2h_us=103 begin_us=638 reply_us=1518 img_kb=2320 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=217 d2h_us=97 begin_us=628 reply_us=972 img_kb=2170 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=229 d2h_us=103 begin_us=582 reply_us=707 img_kb=2290 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=248 d2h_us=108 begin_us=594 reply_us=823 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=252 d2h_us=105 begin_us=825 reply_us=844 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=238 d2h_us=98 begin_us=600 reply_us=879 img_kb=2380 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=236 d2h_us=109 begin_us=551 reply_us=783 img_kb=2360 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=217 d2h_us=103 begin_us=540 reply_us=874 img_kb=2170 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=250 d2h_us=108 begin_us=1008 reply_us=844 img_kb=2500 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=219 d2h_us=123 begin_us=610 reply_us=851 img_kb=2190 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=241 d2h_us=102 begin_us=563 reply_us=845 img_kb=2410 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=236 d2h_us=121 begin_us=562 reply_us=788 img_kb=2360 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=252 d2h_us=103 begin_us=682 reply_us=1339 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=249 d2h_us=100 begin_us=561 reply_us=865 img_kb=2490 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=193 d2h_us=171 begin_us=444 reply_us=860 img_kb=1930 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=223 d2h_us=102 begin_us=596 reply_us=1554 img_kb=2230 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=239 d2h_us=98 begin_us=940 reply_us=851 img_kb=2390 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=212 d2h_us=105 begin_us=465 reply_us=856 img_kb=2120 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=221 d2h_us=104 begin_us=703 reply_us=853 img_kb=2210 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=231 d2h_us=101 begin_us=579 reply_us=846 img_kb=2310 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata prefill timing: chunk 1 tokens 2052 wall 9434 ms gpu=0 | experts_host 3497, PLE 1, host setup 20, host sync 112, host after 0
+strata prefill timing: chunk 1 gpu=0 MMQ groups gate/up 8135 down 8135 | sum(maxr) gate/up 607920 down 607920 | sum(ngx) gate/up 8135 down 8135 | experts 4696 blobs 9391001600 (8956.0 MiB) | pool hit 5397248000 miss 3993753600 | helper-held 277 pairs (526.7 MiB, not pool-counted) this chunk | gpu ms: wait-copy 110 gemm-gu 2677 gemm-dn 988 dequant 563 grouping 209
+strata prefill timing: 2052 tokens, GPU timeline 9399 ms, wall 9436 ms, host staging 3497 ms: embed+steps 23 (0.2%) hc read 1 (0.0%) gdn 387 (4.1%) qsa proj 152 (1.6%) qsa indexer 0 (0.0%) qsa select 3 (0.0%) qsa attn 207 (2.2%) router+shared 127 (1.3%) host grouping 219 (2.3%) gather 2177 (23.2%) wait copy 114 (1.2%) dequant 582 (6.2%) gemm gate/up 2771 (29.5%) gemm down 1022 (10.9%) combine 33 (0.4%) ple 16 (0.2%) gdn conv+gates 8 (0.1%) gdn recurrence 140 (1.5%) gdn out proj 170 (1.8%) hc write 23 (0.2%) hc read: down+silu 1079 (11.5%) hc read: up 67 (0.7%) hc read: inject 46 (0.5%) hc read: mix 15 (0.2%) qsa: indexer gemms 12 (0.1%) qsa: norm/rope/kv append/q prep 4 (0.0%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 20 ms, waiting for each chunk 0 ms, after each chunk (the draft layer, progress) 0 ms, PLE 1 ms
+strata prefill timing: chunk 1 tokens 2052 wall 8306 ms gpu=1 | experts_host 1148, PLE 0, host setup 1, host sync 180, host after 179
+strata prefill timing: chunk 1 gpu=1 MMQ groups gate/up 4943 down 4943 | sum(maxr) gate/up 369360 down 369360 | sum(ngx) gate/up 4943 down 4943 | experts 1435 blobs 3045145600 (2904.1 MiB) | pool hit 1963904000 miss 1081241600 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 262 gemm-gu 2439 gemm-dn 1075 dequant 808 grouping 216
+strata prefill timing: 2052 tokens, GPU timeline 8127 ms, wall 8308 ms, host staging 1148 ms: embed+steps 135 (1.7%) hc read 1 (0.0%) gdn 247 (3.0%) qsa proj 117 (1.4%) qsa indexer 0 (0.0%) qsa select 3 (0.0%) qsa attn 157 (1.9%) router+shared 83 (1.0%) host grouping 241 (3.0%) gather 1040 (12.8%) wait copy 267 (3.3%) dequant 839 (10.3%) gemm gate/up 2542 (31.3%) gemm down 1122 (13.8%) combine 7 (0.1%) ple 0 (0.0%) gdn conv+gates 5 (0.1%) gdn recurrence 90 (1.1%) gdn out proj 106 (1.3%) hc write 14 (0.2%) hc read: down+silu 1011 (12.4%) hc read: up 44 (0.5%) hc read: inject 30 (0.4%) hc read: mix 11 (0.1%) qsa: indexer gemms 9 (0.1%) qsa: norm/rope/kv append/q prep 3 (0.0%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 1 ms, waiting for each chunk 180 ms, after each chunk (the draft layer, progress) 179 ms, PLE 0 ms
+strata verify: capturing the 4-token window (178 MiB of VRAM free)
+strata verify: captured the 4-token window (upload no error, sync no error) in 39.8 ms
+strata verify: capturing the 4-token window (246 MiB of VRAM free)
+strata verify: captured the 4-token window (upload no error, sync no error) in 14.0 ms
+strata verify: capturing the 1-token window (140 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 5.3 ms
+strata verify: capturing the 1-token window (222 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 4.2 ms
+strata verify: capturing the 5-token window (125 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 5.3 ms
+strata verify: capturing the 5-token window (205 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 4.8 ms
+strata verify: capturing the 2-token window (125 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 5.8 ms
+strata verify: capturing the 2-token window (205 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 4.7 ms
+strata verify: capturing the 3-token window (125 MiB of VRAM free)
+strata verify: captured the 3-token window (upload no error, sync no error) in 8.1 ms
+strata verify: capturing the 3-token window (205 MiB of VRAM free)
+strata verify: captured the 3-token window (upload no error, sync no error) in 5.3 ms
+strata decode timing: 16 windows, avg T 2.81, 2.19 tokens/window, 70.88 ms/window = adapt wait 0.08 + verify 56.35 (GPU-reach wait 17.15 + per-layer host 8.19 [plan 1.71 actq 0.05 jobs 2.84 CPU 4.66] + stage 0.04) + commit/emit 1.02 + draft 13.43 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 0.47 (0.55 entries), VRAM hits 25.08, PCIe 0.00; 8.2 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: disk park streamed 2091 tokens idle to /mnt/srcds/Strata/run/speed-compare-cache-20261209/champ/conv-1.sess in 423.4 ms; generations=1 bytes=372 evicted=0 superseded=0 sidecars=0 anchor=2052 pair=2052 tail-draft=1 pages-released=2 (372 MiB released)
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 19858 ms (103.6 tok/s), 35 generated in 1134 ms (30.9 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 97.9% (19261 hits / 19680 lookups); 1920 more read by the GPU over PCIe or from another GPU (8.9% of all 21600 routed)
+strata serve: WARNING: only 125 MiB of VRAM free at the start of this request (below 512 MiB): when the card is this full the driver can page GPU memory to system RAM, decode falls to a few tok/s and a window may never finish (#2065). Add --vram-reserve-mib 704 to the config's args, or lower --max-context / --batch
+strata serve: conversation cache: disk park skipped (park-gain: advanced 0 of 4096 tokens past the published 2091; the published file stays)
+strata serve: conversation cache: parked 2091 tokens in 185.5 ms; parked=1 bytes=308733240 evictions=0 snapshot_bytes=308733240 reused_kv_bytes=0
+strata serve: conversation cache: the draft ring for the rewind to 2052 restored from its pair (captured at 2052 tokens)
+strata decode timing: 7 windows, avg T 2.57, 2.00 tokens/window, 70.95 ms/window = adapt wait 0.06 + verify 50.12 (GPU-reach wait 17.47 + per-layer host 5.22 [plan 1.33 actq 0.04 jobs 1.57 CPU 3.48] + stage 0.03) + commit/emit 0.71 + draft 20.07 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 0.31 (0.43 entries), VRAM hits 23.48, PCIe 0.00; 13.7 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: disk park streamed 2120 tokens idle to /mnt/srcds/Strata/run/speed-compare-cache-20261209/champ/conv-2.sess in 426.0 ms; generations=2 bytes=704 evicted=0 superseded=0 sidecars=0 anchor=2052 pair=2052 tail-draft=1 pages-released=3 (704 MiB released)
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1107 ms (49.7 tok/s), 14 generated in 497 ms (28.2 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 98.2% (7890 hits / 8036 lookups); 604 more read by the GPU over PCIe or from another GPU (7.0% of all 8640 routed)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+rpcprofile: claim layer=0 rows=256 sel=196 d2h_us=38 begin_us=932 reply_us=849 img_kb=1960 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=250 d2h_us=105 begin_us=725 reply_us=1190 img_kb=2500 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=256 d2h_us=37 begin_us=976 reply_us=876 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+rpcprofile: claim layer=3 rows=256 sel=246 d2h_us=100 begin_us=631 reply_us=757 img_kb=2460 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=256 sel=238 d2h_us=101 begin_us=775 reply_us=971 img_kb=2380 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 4, 256 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=252 d2h_us=33 begin_us=901 reply_us=730 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=255 d2h_us=113 begin_us=987 reply_us=1031 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=255 d2h_us=104 begin_us=1009 reply_us=676 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=246 d2h_us=102 begin_us=666 reply_us=840 img_kb=2460 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=254 d2h_us=115 begin_us=1274 reply_us=1432 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=247 d2h_us=102 begin_us=1166 reply_us=907 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=251 d2h_us=100 begin_us=738 reply_us=674 img_kb=2510 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=255 d2h_us=42 begin_us=943 reply_us=1209 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=256 d2h_us=99 begin_us=839 reply_us=1030 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=211 d2h_us=33 begin_us=856 reply_us=931 img_kb=2110 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=244 d2h_us=101 begin_us=856 reply_us=844 img_kb=2440 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=255 d2h_us=38 begin_us=1064 reply_us=880 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=248 d2h_us=40 begin_us=824 reply_us=753 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=256 d2h_us=38 begin_us=1243 reply_us=1095 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=241 d2h_us=102 begin_us=638 reply_us=929 img_kb=2410 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=252 d2h_us=32 begin_us=938 reply_us=897 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=251 d2h_us=42 begin_us=1456 reply_us=986 img_kb=2510 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=254 d2h_us=37 begin_us=1308 reply_us=978 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=221 d2h_us=103 begin_us=983 reply_us=868 img_kb=2210 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=252 d2h_us=25 begin_us=1825 reply_us=1248 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=237 d2h_us=34 begin_us=723 reply_us=909 img_kb=2370 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=252 d2h_us=18 begin_us=965 reply_us=1772 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=252 d2h_us=102 begin_us=764 reply_us=611 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=242 d2h_us=103 begin_us=973 reply_us=848 img_kb=2420 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=256 d2h_us=21 begin_us=1084 reply_us=1227 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata prefill timing: chunk 2 tokens 16384 wall 19125 ms gpu=0 | experts_host 14699, PLE 961, host setup 2, host sync 461, host after 30
+strata prefill timing: chunk 2 gpu=0 MMQ groups gate/up 10268 down 10268 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 10268 down 10268 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 17019289600 miss 10171059200 | helper-held 213 pairs (403.1 MiB, not pool-counted) this chunk | gpu ms: wait-copy 127 gemm-gu 4982 gemm-dn 2126 dequant 665 grouping 263
+rpcprofile: claim layer=0 rows=256 sel=221 d2h_us=36 begin_us=823 reply_us=1142 img_kb=2210 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=256 d2h_us=102 begin_us=1024 reply_us=886 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=256 d2h_us=44 begin_us=1505 reply_us=1283 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+rpcprofile: claim layer=3 rows=256 sel=247 d2h_us=97 begin_us=926 reply_us=874 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=256 sel=253 d2h_us=98 begin_us=1027 reply_us=929 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 4, 256 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=247 d2h_us=102 begin_us=1270 reply_us=909 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=256 d2h_us=98 begin_us=959 reply_us=1871 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=256 d2h_us=102 begin_us=1000 reply_us=1088 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=243 d2h_us=102 begin_us=1024 reply_us=1569 img_kb=2430 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=253 d2h_us=40 begin_us=1846 reply_us=1481 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=253 d2h_us=101 begin_us=975 reply_us=761 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=230 d2h_us=105 begin_us=938 reply_us=885 img_kb=2300 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=252 d2h_us=113 begin_us=1009 reply_us=2372 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=256 d2h_us=109 begin_us=961 reply_us=624 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=220 d2h_us=37 begin_us=737 reply_us=1010 img_kb=2200 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=254 d2h_us=102 begin_us=800 reply_us=1215 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=254 d2h_us=108 begin_us=1523 reply_us=983 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=226 d2h_us=45 begin_us=1010 reply_us=1410 img_kb=2260 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=252 d2h_us=102 begin_us=723 reply_us=1009 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=232 d2h_us=95 begin_us=852 reply_us=886 img_kb=2320 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=225 d2h_us=34 begin_us=1242 reply_us=1688 img_kb=2250 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=252 d2h_us=98 begin_us=904 reply_us=1568 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=253 d2h_us=51 begin_us=894 reply_us=1644 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=154 d2h_us=104 begin_us=529 reply_us=1381 img_kb=1540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=252 d2h_us=107 begin_us=1970 reply_us=1478 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=230 d2h_us=117 begin_us=1412 reply_us=1245 img_kb=2300 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=255 d2h_us=109 begin_us=1619 reply_us=1112 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=244 d2h_us=100 begin_us=747 reply_us=960 img_kb=2440 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=249 d2h_us=43 begin_us=1465 reply_us=1858 img_kb=2490 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=244 d2h_us=33 begin_us=778 reply_us=794 img_kb=2440 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata serve: conversation cache: checkpoint at 16384 is target-only (no legal pair boundary at 16384 (confirmed end 2120, horizon 2123))
+strata prefill timing: chunk 2 tokens 16384 wall 22964 ms gpu=1 | experts_host 21147, PLE 0, host setup 3, host sync 319, host after 1495
+strata prefill timing: chunk 2 gpu=1 MMQ groups gate/up 6456 down 6456 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 6456 down 6456 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 23226777600 miss 19554304000 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5552 gemm-gu 4002 gemm-dn 2211 dequant 1196 grouping 98
+strata prefill timing: 16384 tokens, GPU timeline 21470 ms, wall 22966 ms, host staging 22295 ms: embed+steps 831 (3.9%) hc read 6 (0.0%) gdn 1025 (4.8%) qsa proj 486 (2.3%) qsa indexer 1 (0.0%) qsa select 164 (0.8%) qsa attn 2415 (11.3%) router+shared 324 (1.5%) host grouping 104 (0.5%) gather 38 (0.2%) wait copy 5853 (27.3%) dequant 1245 (5.8%) gemm gate/up 4202 (19.6%) gemm down 2325 (10.8%) combine 64 (0.3%) ple 0 (0.0%) gdn conv+gates 42 (0.2%) gdn recurrence 719 (3.4%) gdn out proj 409 (1.9%) hc write 108 (0.5%) hc read: down+silu 477 (2.2%) hc read: up 347 (1.6%) hc read: inject 147 (0.7%) hc read: mix 95 (0.4%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 3 ms, waiting for each chunk 319 ms, after each chunk (the draft layer, progress) 1495 ms, PLE 0 ms
+strata prefill timing: chunk 3 tokens 16384 wall 22967 ms gpu=0 | experts_host 14556, PLE 0, host setup 1, host sync 283, host after 34
+strata prefill timing: chunk 3 gpu=0 MMQ groups gate/up 8455 down 8455 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 8455 down 8455 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 23226777600 miss 19554304000 | helper-held 198 pairs (376.2 MiB, not pool-counted) this chunk | gpu ms: wait-copy 185 gemm-gu 4579 gemm-dn 2400 dequant 579 grouping 288
+rpcprofile: claim layer=0 rows=256 sel=223 d2h_us=106 begin_us=1049 reply_us=1042 img_kb=2230 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=255 d2h_us=37 begin_us=866 reply_us=745 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=246 d2h_us=117 begin_us=698 reply_us=1105 img_kb=2460 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+rpcprofile: claim layer=3 rows=256 sel=252 d2h_us=101 begin_us=1029 reply_us=1001 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=246 sel=242 d2h_us=36 begin_us=1014 reply_us=827 img_kb=2420 reply_kb=2460 fallback=0 img_fmt=1
+prefill helper: layer 4, 246 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=255 d2h_us=37 begin_us=992 reply_us=1737 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=252 d2h_us=99 begin_us=686 reply_us=1634 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=256 d2h_us=97 begin_us=963 reply_us=1593 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=256 d2h_us=102 begin_us=1357 reply_us=1104 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=255 d2h_us=99 begin_us=1675 reply_us=1120 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=256 d2h_us=129 begin_us=1427 reply_us=1130 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=243 d2h_us=104 begin_us=861 reply_us=665 img_kb=2430 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=256 d2h_us=102 begin_us=842 reply_us=992 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=250 d2h_us=101 begin_us=1344 reply_us=992 img_kb=2500 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=239 d2h_us=38 begin_us=890 reply_us=1127 img_kb=2390 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=254 d2h_us=105 begin_us=1169 reply_us=2030 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=253 d2h_us=52 begin_us=1563 reply_us=1112 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=253 d2h_us=33 begin_us=878 reply_us=751 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=256 d2h_us=109 begin_us=1914 reply_us=1280 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=248 d2h_us=102 begin_us=831 reply_us=887 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=255 d2h_us=35 begin_us=1366 reply_us=2467 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=239 d2h_us=101 begin_us=1041 reply_us=996 img_kb=2390 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=256 d2h_us=31 begin_us=934 reply_us=1205 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=205 d2h_us=113 begin_us=839 reply_us=1084 img_kb=2050 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=253 d2h_us=32 begin_us=1067 reply_us=1206 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=246 d2h_us=100 begin_us=1271 reply_us=1049 img_kb=2460 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=256 d2h_us=98 begin_us=1290 reply_us=1723 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=252 d2h_us=102 begin_us=732 reply_us=947 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=247 d2h_us=37 begin_us=1534 reply_us=1459 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=248 d2h_us=43 begin_us=1059 reply_us=1117 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata serve: conversation cache: checkpoint at 32768 is target-only (no legal pair boundary at 32768 (confirmed end 16384, horizon 16384))
+strata prefill timing: chunk 3 tokens 16384 wall 22709 ms gpu=1 | experts_host 20889, PLE 0, host setup 2, host sync 291, host after 1423
+strata prefill timing: chunk 3 gpu=1 MMQ groups gate/up 5719 down 5719 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5719 down 5719 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5719 gemm-gu 3672 gemm-dn 2093 dequant 1083 grouping 92
+strata prefill timing: 16384 tokens, GPU timeline 21286 ms, wall 22711 ms, host staging 43184 ms: embed+steps 830 (3.9%) hc read 7 (0.0%) gdn 1026 (4.8%) qsa proj 487 (2.3%) qsa indexer 1 (0.0%) qsa select 563 (2.6%) qsa attn 2688 (12.6%) router+shared 243 (1.1%) host grouping 96 (0.5%) gather 38 (0.2%) wait copy 5979 (28.1%) dequant 1111 (5.2%) gemm gate/up 3819 (17.9%) gemm down 2186 (10.3%) combine 63 (0.3%) ple 0 (0.0%) gdn conv+gates 41 (0.2%) gdn recurrence 719 (3.4%) gdn out proj 383 (1.8%) hc write 106 (0.5%) hc read: down+silu 375 (1.8%) hc read: up 284 (1.3%) hc read: inject 114 (0.5%) hc read: mix 83 (0.4%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 2 ms, waiting for each chunk 291 ms, after each chunk (the draft layer, progress) 1423 ms, PLE 0 ms
+strata prefill timing: chunk 4 tokens 16384 wall 22714 ms gpu=0 | experts_host 16693, PLE 0, host setup 1, host sync 287, host after 34
+strata prefill timing: chunk 4 gpu=0 MMQ groups gate/up 8761 down 8761 | sum(maxr) gate/up 4907530 down 4907530 | sum(ngx) gate/up 8761 down 8761 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 210 pairs (399.1 MiB, not pool-counted) this chunk | gpu ms: wait-copy 371 gemm-gu 4645 gemm-dn 3043 dequant 617 grouping 289
+rpcprofile: claim layer=0 rows=256 sel=199 d2h_us=40 begin_us=838 reply_us=809 img_kb=1990 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=252 d2h_us=44 begin_us=1094 reply_us=1090 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=243 d2h_us=101 begin_us=825 reply_us=2952 img_kb=2430 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+rpcprofile: claim layer=3 rows=256 sel=244 d2h_us=102 begin_us=1419 reply_us=1897 img_kb=2440 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=256 sel=256 d2h_us=32 begin_us=1178 reply_us=859 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 4, 256 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=254 d2h_us=111 begin_us=1778 reply_us=1260 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=255 d2h_us=99 begin_us=990 reply_us=953 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=252 d2h_us=103 begin_us=640 reply_us=600 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=254 d2h_us=124 begin_us=1564 reply_us=986 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=253 d2h_us=32 begin_us=832 reply_us=955 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=254 d2h_us=102 begin_us=695 reply_us=846 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=252 d2h_us=151 begin_us=862 reply_us=1091 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=254 d2h_us=105 begin_us=1510 reply_us=851 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=256 d2h_us=37 begin_us=879 reply_us=875 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=254 d2h_us=40 begin_us=734 reply_us=1653 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=256 d2h_us=102 begin_us=1101 reply_us=1274 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=255 d2h_us=31 begin_us=1511 reply_us=1447 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=247 d2h_us=105 begin_us=1311 reply_us=1159 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=256 d2h_us=39 begin_us=832 reply_us=967 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=249 d2h_us=100 begin_us=1028 reply_us=1018 img_kb=2490 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=255 d2h_us=51 begin_us=1979 reply_us=1171 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=253 d2h_us=109 begin_us=766 reply_us=1112 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=255 d2h_us=118 begin_us=1343 reply_us=763 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=205 d2h_us=102 begin_us=572 reply_us=981 img_kb=2050 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=252 d2h_us=239 begin_us=812 reply_us=1175 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=237 d2h_us=104 begin_us=1143 reply_us=948 img_kb=2370 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=254 d2h_us=115 begin_us=1745 reply_us=1413 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=251 d2h_us=106 begin_us=711 reply_us=785 img_kb=2510 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=243 d2h_us=38 begin_us=1108 reply_us=1083 img_kb=2430 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=253 d2h_us=116 begin_us=1147 reply_us=1153 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata serve: conversation cache: checkpoint at 49152 is target-only (no legal pair boundary at 49152 (confirmed end 32768, horizon 32768))
+strata prefill timing: chunk 4 tokens 16384 wall 23217 ms gpu=1 | experts_host 21290, PLE 0, host setup 1, host sync 283, host after 1495
+strata prefill timing: chunk 4 gpu=1 MMQ groups gate/up 5798 down 5798 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5798 down 5798 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5787 gemm-gu 3755 gemm-dn 2317 dequant 1092 grouping 96
+strata prefill timing: 16384 tokens, GPU timeline 21723 ms, wall 23220 ms, host staging 64474 ms: embed+steps 830 (3.8%) hc read 6 (0.0%) gdn 1026 (4.7%) qsa proj 487 (2.2%) qsa indexer 1 (0.0%) qsa select 749 (3.4%) qsa attn 2599 (12.0%) router+shared 244 (1.1%) host grouping 101 (0.5%) gather 37 (0.2%) wait copy 6005 (27.6%) dequant 1120 (5.2%) gemm gate/up 3904 (18.0%) gemm down 2411 (11.1%) combine 59 (0.3%) ple 0 (0.0%) gdn conv+gates 41 (0.2%) gdn recurrence 715 (3.3%) gdn out proj 383 (1.8%) hc write 106 (0.5%) hc read: down+silu 376 (1.7%) hc read: up 284 (1.3%) hc read: inject 114 (0.5%) hc read: mix 82 (0.4%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 26 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 1 ms, waiting for each chunk 283 ms, after each chunk (the draft layer, progress) 1495 ms, PLE 0 ms
+strata prefill timing: chunk 5 tokens 16384 wall 23221 ms gpu=0 | experts_host 17136, PLE 0, host setup 1, host sync 270, host after 36
+strata prefill timing: chunk 5 gpu=0 MMQ groups gate/up 9068 down 9068 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 9068 down 9068 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 193 pairs (365.4 MiB, not pool-counted) this chunk | gpu ms: wait-copy 314 gemm-gu 4798 gemm-dn 3097 dequant 661 grouping 368
+rpcprofile: claim layer=0 rows=256 sel=206 d2h_us=38 begin_us=787 reply_us=866 img_kb=2060 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=255 d2h_us=116 begin_us=1237 reply_us=1213 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=253 d2h_us=32 begin_us=712 reply_us=1452 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+rpcprofile: claim layer=3 rows=256 sel=253 d2h_us=106 begin_us=1023 reply_us=1043 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=256 sel=256 d2h_us=27 begin_us=1534 reply_us=964 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 4, 256 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=246 d2h_us=33 begin_us=1377 reply_us=1027 img_kb=2460 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=250 d2h_us=33 begin_us=1204 reply_us=1583 img_kb=2500 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=249 d2h_us=106 begin_us=850 reply_us=851 img_kb=2490 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=254 d2h_us=33 begin_us=724 reply_us=842 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=254 d2h_us=53 begin_us=840 reply_us=866 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=255 d2h_us=19 begin_us=1273 reply_us=1013 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=249 d2h_us=102 begin_us=1217 reply_us=1113 img_kb=2490 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=255 d2h_us=107 begin_us=1180 reply_us=2269 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=255 d2h_us=141 begin_us=1262 reply_us=854 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=248 d2h_us=100 begin_us=975 reply_us=1112 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=255 d2h_us=102 begin_us=1120 reply_us=933 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=255 d2h_us=102 begin_us=1715 reply_us=1092 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=248 d2h_us=34 begin_us=984 reply_us=1330 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=250 d2h_us=18 begin_us=706 reply_us=784 img_kb=2500 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=255 d2h_us=100 begin_us=847 reply_us=886 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=255 d2h_us=33 begin_us=1004 reply_us=1147 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=254 d2h_us=108 begin_us=1243 reply_us=863 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=256 d2h_us=33 begin_us=2035 reply_us=849 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=209 d2h_us=101 begin_us=667 reply_us=1022 img_kb=2090 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=247 d2h_us=104 begin_us=943 reply_us=1057 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=244 d2h_us=102 begin_us=1634 reply_us=836 img_kb=2440 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=251 d2h_us=33 begin_us=1089 reply_us=1398 img_kb=2510 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=243 d2h_us=108 begin_us=1744 reply_us=1017 img_kb=2430 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=240 d2h_us=31 begin_us=1397 reply_us=1302 img_kb=2400 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=253 d2h_us=40 begin_us=1298 reply_us=1647 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata serve: conversation cache: checkpoint at 65536 is target-only (no legal pair boundary at 65536 (confirmed end 49152, horizon 49152))
+strata prefill timing: chunk 5 tokens 16384 wall 22808 ms gpu=1 | experts_host 20790, PLE 0, host setup 1, host sync 291, host after 1435
+strata prefill timing: chunk 5 gpu=1 MMQ groups gate/up 5836 down 5836 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5836 down 5836 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5165 gemm-gu 3768 gemm-dn 2282 dequant 1111 grouping 92
+strata prefill timing: 16384 tokens, GPU timeline 21374 ms, wall 22812 ms, host staging 85263 ms: embed+steps 831 (3.9%) hc read 6 (0.0%) gdn 1027 (4.8%) qsa proj 489 (2.3%) qsa indexer 1 (0.0%) qsa select 1083 (5.1%) qsa attn 2594 (12.1%) router+shared 243 (1.1%) host grouping 97 (0.5%) gather 38 (0.2%) wait copy 5327 (24.9%) dequant 1137 (5.3%) gemm gate/up 3915 (18.3%) gemm down 2374 (11.1%) combine 61 (0.3%) ple 0 (0.0%) gdn conv+gates 41 (0.2%) gdn recurrence 718 (3.4%) gdn out proj 383 (1.8%) hc write 106 (0.5%) hc read: down+silu 380 (1.8%) hc read: up 284 (1.3%) hc read: inject 114 (0.5%) hc read: mix 83 (0.4%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 25 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 1 ms, waiting for each chunk 291 ms, after each chunk (the draft layer, progress) 1435 ms, PLE 0 ms
+strata prefill timing: chunk 6 tokens 14525 wall 22813 ms gpu=0 | experts_host 16727, PLE 0, host setup 2, host sync 234, host after 0
+strata prefill timing: chunk 6 gpu=0 MMQ groups gate/up 9157 down 9157 | sum(maxr) gate/up 4349820 down 4349820 | sum(ngx) gate/up 9157 down 9157 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 192 pairs (362.8 MiB, not pool-counted) this chunk | gpu ms: wait-copy 316 gemm-gu 4466 gemm-dn 2806 dequant 644 grouping 321
+strata prefill timing: 80061 tokens, GPU timeline 107820 ms, wall 110851 ms, host staging 83308 ms: embed+steps 10970 (10.2%) hc read 22 (0.0%) gdn 8648 (8.0%) qsa proj 3188 (3.0%) qsa indexer 2 (0.0%) qsa select 4586 (4.3%) qsa attn 15225 (14.1%) router+shared 1971 (1.8%) host grouping 1547 (1.4%) gather 278 (0.3%) wait copy 1323 (1.2%) dequant 3189 (3.0%) gemm gate/up 23629 (21.9%) gemm down 13540 (12.6%) combine 1400 (1.3%) ple 1451 (1.3%) gdn conv+gates 317 (0.3%) gdn recurrence 5773 (5.4%) gdn out proj 3414 (3.2%) hc write 734 (0.7%) hc read: down+silu 2799 (2.6%) hc read: up 2079 (1.9%) hc read: inject 911 (0.8%) hc read: mix 551 (0.5%) qsa: indexer gemms 116 (0.1%) qsa: norm/rope/kv append/q prep 157 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 7 ms, waiting for each chunk 0 ms, after each chunk (the draft layer, progress) 0 ms, PLE 963 ms
+strata prefill timing: chunk 6 tokens 14525 wall 22117 ms gpu=1 | experts_host 20031, PLE 0, host setup 2, host sync 405, host after 1223
+strata prefill timing: chunk 6 gpu=1 MMQ groups gate/up 5691 down 5691 | sum(maxr) gate/up 2614500 down 2614500 | sum(ngx) gate/up 5691 down 5691 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 10859776000 miss 5267123200 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5078 gemm-gu 3582 gemm-dn 1959 dequant 1104 grouping 81
+strata prefill timing: 14525 tokens, GPU timeline 20895 ms, wall 22122 ms, host staging 105294 ms: embed+steps 783 (3.7%) hc read 6 (0.0%) gdn 1152 (5.5%) qsa proj 530 (2.5%) qsa indexer 1 (0.0%) qsa select 1238 (5.9%) qsa attn 2305 (11.0%) router+shared 344 (1.6%) host grouping 85 (0.4%) gather 34 (0.2%) wait copy 5270 (25.2%) dequant 1130 (5.4%) gemm gate/up 3717 (17.8%) gemm down 2045 (9.8%) combine 58 (0.3%) ple 0 (0.0%) gdn conv+gates 37 (0.2%) gdn recurrence 615 (2.9%) gdn out proj 543 (2.6%) hc write 95 (0.5%) hc read: down+silu 388 (1.9%) hc read: up 254 (1.2%) hc read: inject 143 (0.7%) hc read: mix 74 (0.4%) qsa: indexer gemms 25 (0.1%) qsa: norm/rope/kv append/q prep 23 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 2 ms, waiting for each chunk 405 ms, after each chunk (the draft layer, progress) 1223 ms, PLE 0 ms
+strata decode timing: 96 windows, avg T 3.53, 2.68 tokens/window, 83.19 ms/window = adapt wait 0.11 + verify 66.80 (GPU-reach wait 20.18 + per-layer host 11.32 [plan 2.13 actq 0.07 jobs 8.48 CPU 5.77] + stage 0.05) + commit/emit 1.14 + draft 15.13 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 0.70 (0.86 entries), VRAM hits 30.73, PCIe 0.00; 8.3 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: disk park streamed 80322 tokens idle to /mnt/srcds/Strata/run/speed-compare-cache-20261209/champ/conv-3.sess in 2084.5 ms; generations=3 bytes=2500 evicted=0 superseded=0 sidecars=0 anchor=80061 pair=80061 tail-draft=1 pages-released=5 (2500 MiB released)
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 150339 ms (532.6 tok/s), 257 generated in 7986 ms (32.2 tok/s), drafts accepted 161 of 243, 5 checkpoints helper=reqs=2733 rows=17117 bytes=175278080 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 97.3% (141625 hits / 145603 lookups); 17117 more read by the GPU over PCIe or from another GPU (10.5% of all 162720 routed)
+strata decode timing: 88 windows, avg T 3.44, 2.70 tokens/window, 77.65 ms/window = adapt wait 0.11 + verify 62.74 (GPU-reach wait 20.06 + per-layer host 8.55 [plan 2.06 actq 0.08 jobs 4.33 CPU 5.88] + stage 0.06) + commit/emit 1.10 + draft 13.69 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 0.73 (0.84 entries), VRAM hits 30.02, PCIe 0.00; 7.3 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: idle save skipped (park-gain: advanced 255 of 4096 tokens past the published 80322; the published file stays)
+strata serve: prompt 80340 tokens = 80322 reused + 18 read in 292 ms (61.6 tok/s), 238 generated in 6833 ms (34.8 tok/s), drafts accepted 150 of 215, 5 checkpoints helper=reqs=2455 rows=15123 bytes=154859520 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 97.3% (126788 hits / 130317 lookups); 15123 more read by the GPU over PCIe or from another GPU (10.4% of all 145440 routed)
+strata generate: expert-helper: channel closed after 6313 requests / 38441 rows (timeouts 0, CPU fallbacks 0)
+strata generate: expert-helper: the prompt tier's channel (/mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ-2.sock) closed after 180 prompt requests / 46070 prompt rows
+load_hparams: Qwen-VL models require at minimum 1024 image tokens to function correctly on grounding tasks
+load_hparams: if you encounter problems with accuracy, try adding --image-min-tokens 1024
+load_hparams: more info: https://github.com/ggml-org/llama.cpp/issues/16842
+
+strata-vision: on the CPU, 8 threads, no warm-up
+[strata] 2026-12-07 22:32:58 engine started: /mnt/srcds/Strata/run/candidate-pin-20261209-anchorfix-k1/rpcw-hip/strata --serve --gpu 0,1 --pack /mnt/srcds/ai/iq3xxs-ud --native /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00003-of-00004.gguf --native-dense-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00004-of-00004.gguf --ple-gguf /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf --expert-profile /mnt/srcds/Strata/data/expert-profile.bin --expert-cache auto --prefill 16384 --spec 5 --spec-min-p 0.5 --max-context 262144 --kv int8 --vram-reserve-mib 256 --vram-reserve-later-mib 192 --kv-resident 262144 --pcie-frac 0 --expert-cache-cpu-order --prompt-cache-spread --conversation-cache-mib 4096 --conversation-cache-min-tokens 2048 --conversation-cache-park-gain 4096 --vision --dflash /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf --dflash-block 7 --suffix-draft 0 --expert-helper-slots 4600 --expert-helper-ram-relief --conversation-cache-dir /mnt/srcds/Strata/run/speed-compare-cache-20261209/champ --conversation-cache-disk-mib 24576 --conversation-cache-disk-ram-mib 64 --conversation-cache-disk-idle-save --conversation-cache-ram-mib 512 --kv-resident-mib 4096 --conversation-cache-evict-page-cache --expert-helper-ram-relief-packs --expert-helper-relief-hot-mib 2048 --expert-helper-relief-arena-cap-mib 4096 --layer-split 30 --expert-helper-socket /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ.sock --expert-helper-socket2 /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ-2.sock --expert-helper-timeout-ms 10000
+strata: a model with K-quant experts (Unsloth UD-Q4/Q5/Q6_K_XL) reads its prompt on llama.cpp's MMQ kernels (STRATA_MMQ_KQ=0 or STRATA_NV_KQ_DEFAULT=0 turns it off)
+strata generate: memory guard: limit 62.2 GiB (source: meminfo), current 9.1 GiB, reclaimable cache credited 0.0 GiB; available 53.1 GiB (MemAvailable 53.1 GiB), floor 2560 MiB
+strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)
+strata generate: this CPU has no AVX-512: the expert kernels run on AVX-2 (multi-token for the i-quant gate/up rows)
+strata generate: --kv-resident-mib 4096: 12864 bytes per resident KV cell over 12 QSA layers -> resident 262144 of 262144 asked cells (3.1 GiB resident of the 262144-token context, the rest streams; --kv-resident 262144)
+strata generate: native pack: /mnt/srcds/ai/iq3xxs-ud experts (largest blob 2.66 MB), token embedding Q6_K in mapped host memory (497 MiB, 0.3 s)
+strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only
+strata generate: 893 MiB of weights loaded from /mnt/srcds/ai/iq3xxs-ud in 0.9 s (591 canonical tensors skipped: served natively)
+strata generate: 188 native projection matrices, 1474.17 MiB of weights, in 1.5 s
+strata generate: PLE direct read probe: 24109 rows/s (fine)
+strata generate: the SSD is kept awake while rows are read: one page of the table after 100 ms without a read, until 60 s after the last request (STRATA_SSD_KEEPALIVE=0 turns it off)
+strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only
+strata generate: layer split: CUDA1 holds its weights; 14.29 GiB free (its session follows the split search)
+strata generate: profile /mnt/srcds/Strata/data/expert-profile.bin: 24576 ranked pairs, built for 24576 slots
+strata generate: PLE on, table 320001536 rows of /mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf
+strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 12.25 GiB free
+dflash: /mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf: 5 layers, hidden 2560, 32Q/8KV x 128, MLP 7680, taps [5,15,25,35,45], trained block 8, pass K=4, mask 248077, rope theta 1e+04, 521.4 MiB of weights
+dflash: prompt-lookup drafting follows --suffix-draft
+dflash: cross-GPU tap collection serial on CUDA1: boundary 6<-CUDA0 boundary 16<-CUDA0 boundary 26<-CUDA0 boundary 36<-CUDA1 boundary 46<-CUDA1 (HC stream mean capture); planes 400.4 MiB on CUDA1, pinned staging 480.5 MiB defer=0 async_d2h=0
+dflash: 580.6 MiB of VRAM held (weights, pools, scratch)
+strata generate: STRATA_RAM_BUDGET_MIB=36864: outside_owned=4294967296 pool_bytes=34359738368 store open
+strata generate: RAM pool store: pool_bytes=34359738368 scratch_bytes=23998464 usable_bytes=34335739904 blob_max=2662400 io_window=2666496 preads_per_blob=1 resident_pairs=0 hits=0 misses=0 read_window=8
+strata generate: GPU 0: AMD Radeon VII, compute capability 9.0
+strata generate: experts via mmap (--mmap-experts; the A/B arm of R2.1)
+strata generate: file tier (experts.bin): io prefetch stays off by default here: the page cache has room for 42% of the experts (it helps from 55%: 32 GB-class RAM, decode +20..34% measured); STRATA_IO_PREFETCH=1 turns it on anyway
+strata generate: GPU host-callback thread started before host-core pinning
+strata generate: CPU pool tasks/phase: 24 (automatic), participating threads: 8
+strata generate: CPU pool: 7 workers by default (8 physical cores, 16 logical processors; bounded by every physical core but the host's)
+strata generate: 7 pool workers on logical processors 2,4,6,8,10,12,14, the host thread on 0 (draining too) (--host-core first)
+strata generate: CPU workers on logical processors 2,4,...,14 (7 workers, one per physical core; host on 0)
+strata aux cpus: threads that are neither pool workers nor the host go to CPUs 3,5,7,9,11,13,15 (on; 18 threads placed so far)
+strata prefill: HIP device 0 gfx906:sramecc+:xnack- - STRATA_HIP_PROMPT_F16=1: the prompt's 16-bit GEMMs run FP16 in and out (rocBLAS is tuned only for that on gfx103x; not bit-identical to the default)
+strata generate: expert cache auto: 11.14 GiB free, 256 MiB reserved (+0 MiB for the draft head, +256 MiB for what is allocated after the cache) -> 4291 slots
+strata generate: expert cache 5739 slots, 10.64 GiB of VRAM; policy is
+strata generate: the GPU computes the experts in the cache; it rounds differently from the CPU,
+                 so a reply can differ slightly from a run without the cache (same quality:
+                 bench/results/2026-09-27-cache-parity).
+                 PROFILE, ranked by routing frequency, no eviction.
+strata generate: pre-filled 5739 of 5739 slots from the profile in 11.6 s (982 MB/s); slot 0 verified
+strata generate: layer split, CUDA1: 11.28 GiB free of 15.98, room for experts 10.75 GiB
+strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5410 slots (10.75 GiB), 5410 of its 9216 profiled pairs; slot 0 verified
+strata generate: layer split: CUDA0 runs layers 0-29
+strata generate: expert-helper: 13427 of 24576 ranked pairs eligible in layers 0..47 (11149 held by a cache, 0 outside the window, 0 outside the geometry, 0 repeated, 0 Hadamard-folded)
+strata generate: expert-helper: asking 4600 slots = 9210393600 B aligned of 13427 eligible (no byte cap: AUTO, bounded by --expert-helper-slots); the helper's own free-VRAM budget decides the fill and its report is authoritative
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: 3683 rows on /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ.sock (mirrored 3683/4600 slots, 6.83 GiB, device free at hello 7569 MiB)
+expert-helper: engine socket buffers achieved snd=8388608 rcv=8388608
+expert-helper: two channels on /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ.sock + /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ-2.sock: the window tier (and the drafter lane) on the first, the prompt tier on the second - each channel fails on its own, the other keeps serving
+strata generate: expert-helper proxy: 3683 experts on /mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ.sock, 6.83 GiB (fill report)
+strata generate: --expert-helper-ram-relief: nothing dropped: this run's expert source is not the arena (--mmap-experts / --resident-experts read the files and keep no arena copy)
+strata generate: routing-aware prefetch off (the routers are not BF16 in the arena)
+strata generate: R4 hit path ON - resident experts are computed on the GPU
+strata generate: 7 expert-pool workers + the host thread
+strata generate: session is up (engine 0.1.57)
+strata generate: token graph hit path: 11149 resident experts, decided on the device
+strata prefill: HIP device 1 gfx906:sramecc+:xnack- - STRATA_HIP_PROMPT_F16=1: the prompt's 16-bit GEMMs run FP16 in and out (rocBLAS is tuned only for that on gfx103x; not bit-identical to the default)
+strata serve: the prompt path borrows 4024 CUDA0 cache slots (7.45 GiB)
+strata serve:   CUDA1 prompt path borrows 3752 of its 5410 slots (7.44 GiB)
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+prefill: STRATA_SWAPIN_DEPTH=64: the stager's pack-file runs read up to 64 experts per batch (ring 128, ~162 MiB of staging in flight per run)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+strata hc: CUDA1: the hyper-connection read runs as staged (the norm per token and stream, the down projection's activations staged ahead by cp.async); checked bit for bit against the plain read on this card (STRATA_HC_SPLIT=1 or 0 for the earlier ones)
+strata verify: window up to 5 tokens, 70.2 MiB of device buffers
+strata serve: layer split: layers 0-29 (CUDA0), 30-47 (CUDA1), one hand-off per window
+strata hc: CUDA0: the hyper-connection read runs as staged (the norm per token and stream, the down projection's activations staged ahead by cp.async); checked bit for bit against the plain read on this card (STRATA_HC_SPLIT=1 or 0 for the earlier ones)
+strata verify: window up to 5 tokens, 70.2 MiB of device buffers
+strata serve: conversation cache: RAM ceiling 512 MiB (parked snapshots plus the retained K/V); a snapshot over it parks to disk only, and over it the least recently active conversations the disk tier published drop to disk (the active conversation is never dropped)
+strata serve: conversation cache: file page-cache release ON (park writes, restore reads and ring sidecars hand their cached pages back after their flush; the parked file's page-cache footprint stays ~0)
+strata serve: conversation cache: disk tier ON at /mnt/srcds/Strata/run/speed-compare-cache-20261209/champ (direct I/O, budget 24576 MiB): generations=0 bytes=0 sidecars=0 orphan temps=0 orphan sidecars=0 corrupt=0 foreign=0
+strata serve: foresight swap: 2 slots per layer on 2 card(s), up to 32 copies per card and window, admit after 2 miss(es), reuse after 4 windows
+strata serve: STRATA_ROUTE_TAIL_SKIP=7 is ON (default): a missed expert that every token of a verify window routes at rank 7 or lower is skipped (+10..20% decode on 12-16 GB cards that miss experts, answers differ slightly from 0.1.41); STRATA_ROUTE_TAIL_SKIP=0 turns it off
+strata serve: adaptive overlap: off: not on a layer split
+strata generate: STRATA_COLD_FILL=3: streamed set 9744 pairs (11149 VRAM-, 3683 helper-resident excluded), cap 14.86 of 31.98 GiB usable (2 x lent 29.78 + ring 1.90 + blob 0.00 GiB reserved, slack 325 MiB, requested 0, floor 325); filled 7889 pairs = 14.86 GiB in 10.0 s (0 refused, 1 skipped) (HARD pins: eviction cannot take them back)
+strata serve: 282 MiB of VRAM free with everything loaded
+strata serve: CUDA1: 362 MiB of VRAM free with everything loaded - LOW: its window graphs are captured on first use and need room too, and a full card can stall a request; add --vram-reserve-later-mib 598 to the config's args (or lower --max-context)
+strata serve: WARNING: only 282 MiB of VRAM free at the start of this request (below 512 MiB): when the card is this full the driver can page GPU memory to system RAM, decode falls to a few tok/s and a window may never finish (#2065). Add --vram-reserve-mib 512 to the config's args, or lower --max-context / --batch
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 23040 (chunk-relative)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 23040 (chunk-relative)
+rpcprofile: claim layer=0 rows=256 sel=255 d2h_us=100 begin_us=667 reply_us=1236 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=253 d2h_us=100 begin_us=855 reply_us=706 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=255 d2h_us=103 begin_us=637 reply_us=828 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+strata prefill: QSA layers: norm + rope in one pass on, attention gate in the attention epilogue off
+rpcprofile: claim layer=3 rows=256 sel=228 d2h_us=104 begin_us=593 reply_us=742 img_kb=2280 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=256 sel=180 d2h_us=101 begin_us=375 reply_us=736 img_kb=1800 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 4, 256 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=253 d2h_us=103 begin_us=623 reply_us=793 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=254 d2h_us=106 begin_us=709 reply_us=884 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=254 d2h_us=107 begin_us=615 reply_us=742 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=239 d2h_us=108 begin_us=494 reply_us=729 img_kb=2390 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=236 d2h_us=99 begin_us=627 reply_us=727 img_kb=2360 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=232 d2h_us=100 begin_us=479 reply_us=755 img_kb=2320 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=217 d2h_us=97 begin_us=504 reply_us=729 img_kb=2170 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=229 d2h_us=110 begin_us=525 reply_us=716 img_kb=2290 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=248 d2h_us=109 begin_us=809 reply_us=803 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=252 d2h_us=103 begin_us=639 reply_us=678 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=238 d2h_us=108 begin_us=544 reply_us=726 img_kb=2380 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=236 d2h_us=106 begin_us=457 reply_us=713 img_kb=2360 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=217 d2h_us=100 begin_us=415 reply_us=829 img_kb=2170 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=250 d2h_us=103 begin_us=727 reply_us=716 img_kb=2500 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=219 d2h_us=102 begin_us=484 reply_us=701 img_kb=2190 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=241 d2h_us=107 begin_us=769 reply_us=769 img_kb=2410 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=236 d2h_us=99 begin_us=688 reply_us=913 img_kb=2360 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=252 d2h_us=100 begin_us=671 reply_us=735 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=249 d2h_us=100 begin_us=627 reply_us=747 img_kb=2490 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=193 d2h_us=104 begin_us=521 reply_us=740 img_kb=1930 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=223 d2h_us=100 begin_us=654 reply_us=764 img_kb=2230 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=239 d2h_us=107 begin_us=524 reply_us=731 img_kb=2390 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=212 d2h_us=106 begin_us=472 reply_us=887 img_kb=2120 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=221 d2h_us=110 begin_us=752 reply_us=744 img_kb=2210 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=231 d2h_us=98 begin_us=661 reply_us=734 img_kb=2310 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata prefill timing: chunk 1 tokens 2052 wall 9348 ms gpu=0 | experts_host 3422, PLE 1, host setup 21, host sync 117, host after 0
+strata prefill timing: chunk 1 gpu=0 MMQ groups gate/up 8135 down 8135 | sum(maxr) gate/up 607920 down 607920 | sum(ngx) gate/up 8135 down 8135 | experts 4696 blobs 9391001600 (8956.0 MiB) | pool hit 5397248000 miss 3993753600 | helper-held 277 pairs (526.7 MiB, not pool-counted) this chunk | gpu ms: wait-copy 110 gemm-gu 2677 gemm-dn 993 dequant 563 grouping 199
+strata prefill timing: 2052 tokens, GPU timeline 9314 ms, wall 9351 ms, host staging 3422 ms: embed+steps 24 (0.3%) hc read 1 (0.0%) gdn 387 (4.2%) qsa proj 150 (1.6%) qsa indexer 0 (0.0%) qsa select 3 (0.0%) qsa attn 207 (2.2%) router+shared 126 (1.4%) host grouping 209 (2.2%) gather 2131 (22.9%) wait copy 114 (1.2%) dequant 582 (6.3%) gemm gate/up 2771 (29.7%) gemm down 1027 (11.0%) combine 33 (0.3%) ple 16 (0.2%) gdn conv+gates 8 (0.1%) gdn recurrence 140 (1.5%) gdn out proj 170 (1.8%) hc write 23 (0.2%) hc read: down+silu 1046 (11.2%) hc read: up 67 (0.7%) hc read: inject 46 (0.5%) hc read: mix 15 (0.2%) qsa: indexer gemms 12 (0.1%) qsa: norm/rope/kv append/q prep 4 (0.0%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 21 ms, waiting for each chunk 0 ms, after each chunk (the draft layer, progress) 0 ms, PLE 1 ms
+strata prefill timing: chunk 1 tokens 2052 wall 7583 ms gpu=1 | experts_host 1091, PLE 0, host setup 0, host sync 180, host after 179
+strata prefill timing: chunk 1 gpu=1 MMQ groups gate/up 4943 down 4943 | sum(maxr) gate/up 369360 down 369360 | sum(ngx) gate/up 4943 down 4943 | experts 1435 blobs 3045145600 (2904.1 MiB) | pool hit 1963904000 miss 1081241600 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 281 gemm-gu 2178 gemm-dn 983 dequant 729 grouping 214
+strata prefill timing: 2052 tokens, GPU timeline 7405 ms, wall 7585 ms, host staging 1091 ms: embed+steps 104 (1.4%) hc read 1 (0.0%) gdn 247 (3.3%) qsa proj 118 (1.6%) qsa indexer 0 (0.0%) qsa select 3 (0.0%) qsa attn 157 (2.1%) router+shared 84 (1.1%) host grouping 239 (3.2%) gather 983 (13.3%) wait copy 285 (3.9%) dequant 760 (10.3%) gemm gate/up 2281 (30.8%) gemm down 1029 (13.9%) combine 7 (0.1%) ple 0 (0.0%) gdn conv+gates 5 (0.1%) gdn recurrence 85 (1.1%) gdn out proj 105 (1.4%) hc write 14 (0.2%) hc read: down+silu 797 (10.8%) hc read: up 45 (0.6%) hc read: inject 30 (0.4%) hc read: mix 11 (0.1%) qsa: indexer gemms 9 (0.1%) qsa: norm/rope/kv append/q prep 3 (0.0%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 0 ms, waiting for each chunk 180 ms, after each chunk (the draft layer, progress) 179 ms, PLE 0 ms
+strata verify: capturing the 4-token window (178 MiB of VRAM free)
+strata verify: captured the 4-token window (upload no error, sync no error) in 45.7 ms
+strata verify: capturing the 4-token window (246 MiB of VRAM free)
+strata verify: captured the 4-token window (upload no error, sync no error) in 23.2 ms
+strata verify: capturing the 1-token window (140 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 7.8 ms
+strata verify: capturing the 1-token window (222 MiB of VRAM free)
+strata verify: captured the 1-token window (upload no error, sync no error) in 4.4 ms
+strata verify: capturing the 5-token window (125 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 7.0 ms
+strata verify: capturing the 5-token window (205 MiB of VRAM free)
+strata verify: captured the 5-token window (upload no error, sync no error) in 4.2 ms
+strata verify: capturing the 2-token window (125 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 5.5 ms
+strata verify: capturing the 2-token window (205 MiB of VRAM free)
+strata verify: captured the 2-token window (upload no error, sync no error) in 4.1 ms
+strata verify: capturing the 3-token window (125 MiB of VRAM free)
+strata verify: captured the 3-token window (upload no error, sync no error) in 6.2 ms
+strata verify: capturing the 3-token window (205 MiB of VRAM free)
+strata verify: captured the 3-token window (upload no error, sync no error) in 4.1 ms
+strata decode timing: 16 windows, avg T 2.81, 2.19 tokens/window, 70.28 ms/window = adapt wait 0.08 + verify 55.79 (GPU-reach wait 17.16 + per-layer host 7.78 [plan 1.58 actq 0.04 jobs 2.63 CPU 4.43] + stage 0.03) + commit/emit 0.98 + draft 13.43 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 0.47 (0.55 entries), VRAM hits 25.08, PCIe 0.00; 8.2 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: disk park streamed 2091 tokens idle to /mnt/srcds/Strata/run/speed-compare-cache-20261209/champ/conv-1.sess in 406.5 ms; generations=1 bytes=372 evicted=0 superseded=0 sidecars=0 anchor=2052 pair=2052 tail-draft=1 pages-released=2 (372 MiB released)
+strata serve: prompt 2057 tokens = 0 reused + 2057 read in 19071 ms (107.9 tok/s), 35 generated in 1124 ms (31.1 tok/s), drafts accepted 19 of 29, 1 checkpoints helper=reqs=451 rows=1920 bytes=19660800 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 97.9% (19261 hits / 19680 lookups); 1920 more read by the GPU over PCIe or from another GPU (8.9% of all 21600 routed)
+strata serve: WARNING: only 125 MiB of VRAM free at the start of this request (below 512 MiB): when the card is this full the driver can page GPU memory to system RAM, decode falls to a few tok/s and a window may never finish (#2065). Add --vram-reserve-mib 704 to the config's args, or lower --max-context / --batch
+strata serve: conversation cache: disk park skipped (park-gain: advanced 0 of 4096 tokens past the published 2091; the published file stays)
+strata serve: conversation cache: parked 2091 tokens in 186.2 ms; parked=1 bytes=308733240 evictions=0 snapshot_bytes=308733240 reused_kv_bytes=0
+strata serve: conversation cache: the draft ring for the rewind to 2052 restored from its pair (captured at 2052 tokens)
+strata decode timing: 7 windows, avg T 2.57, 2.00 tokens/window, 71.19 ms/window = adapt wait 0.07 + verify 50.48 (GPU-reach wait 17.55 + per-layer host 5.20 [plan 1.35 actq 0.04 jobs 1.47 CPU 3.42] + stage 0.04) + commit/emit 0.74 + draft 19.90 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 0.31 (0.43 entries), VRAM hits 23.48, PCIe 0.00; 13.7 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: disk park streamed 2120 tokens idle to /mnt/srcds/Strata/run/speed-compare-cache-20261209/champ/conv-2.sess in 424.8 ms; generations=2 bytes=704 evicted=0 superseded=0 sidecars=0 anchor=2052 pair=2052 tail-draft=1 pages-released=3 (704 MiB released)
+strata serve: prompt 2107 tokens = 2052 reused + 55 read in 1097 ms (50.2 tok/s), 14 generated in 498 ms (28.1 tok/s), drafts accepted 7 of 11, 1 checkpoints helper=reqs=171 rows=604 bytes=6184960 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 98.2% (7890 hits / 8036 lookups); 604 more read by the GPU over PCIe or from another GPU (7.0% of all 8640 routed)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+strata prefill fp16 down config: experts per group 16 | per-expert product nr x 2560 x 640 (w_rows 2560, w_cols 640), ld_dst 2560 | one gemm.f16 (hipBLAS) launch per expert; no explicit tile | Dm rows 163840 (chunk-relative)
+rpcprofile: claim layer=0 rows=256 sel=196 d2h_us=106 begin_us=1228 reply_us=777 img_kb=1960 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=250 d2h_us=98 begin_us=758 reply_us=688 img_kb=2500 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=256 d2h_us=99 begin_us=1401 reply_us=754 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+rpcprofile: claim layer=3 rows=256 sel=246 d2h_us=102 begin_us=743 reply_us=782 img_kb=2460 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=256 sel=238 d2h_us=32 begin_us=810 reply_us=750 img_kb=2380 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 4, 256 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=252 d2h_us=19 begin_us=903 reply_us=795 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=255 d2h_us=35 begin_us=777 reply_us=1176 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=255 d2h_us=106 begin_us=702 reply_us=674 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=246 d2h_us=107 begin_us=710 reply_us=826 img_kb=2460 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=254 d2h_us=40 begin_us=904 reply_us=657 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=247 d2h_us=102 begin_us=685 reply_us=731 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=251 d2h_us=103 begin_us=730 reply_us=788 img_kb=2510 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=255 d2h_us=39 begin_us=909 reply_us=812 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=256 d2h_us=100 begin_us=699 reply_us=675 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=211 d2h_us=236 begin_us=969 reply_us=756 img_kb=2110 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=244 d2h_us=102 begin_us=804 reply_us=662 img_kb=2440 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=255 d2h_us=42 begin_us=1164 reply_us=709 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=248 d2h_us=41 begin_us=958 reply_us=729 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=256 d2h_us=41 begin_us=980 reply_us=1857 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=241 d2h_us=98 begin_us=528 reply_us=713 img_kb=2410 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=252 d2h_us=42 begin_us=982 reply_us=1128 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=251 d2h_us=37 begin_us=708 reply_us=772 img_kb=2510 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=254 d2h_us=31 begin_us=1232 reply_us=929 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=221 d2h_us=103 begin_us=641 reply_us=716 img_kb=2210 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=252 d2h_us=28 begin_us=980 reply_us=809 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=237 d2h_us=37 begin_us=884 reply_us=1084 img_kb=2370 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=252 d2h_us=36 begin_us=869 reply_us=927 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=252 d2h_us=102 begin_us=781 reply_us=604 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=242 d2h_us=37 begin_us=663 reply_us=2527 img_kb=2420 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=256 d2h_us=37 begin_us=733 reply_us=678 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata prefill timing: chunk 2 tokens 16384 wall 19114 ms gpu=0 | experts_host 14546, PLE 952, host setup 3, host sync 478, host after 32
+strata prefill timing: chunk 2 gpu=0 MMQ groups gate/up 10268 down 10268 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 10268 down 10268 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 17019289600 miss 10171059200 | helper-held 213 pairs (403.1 MiB, not pool-counted) this chunk | gpu ms: wait-copy 118 gemm-gu 4983 gemm-dn 2127 dequant 665 grouping 257
+rpcprofile: claim layer=0 rows=256 sel=221 d2h_us=42 begin_us=1803 reply_us=791 img_kb=2210 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=256 d2h_us=107 begin_us=805 reply_us=818 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=256 d2h_us=39 begin_us=1309 reply_us=1006 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+rpcprofile: claim layer=3 rows=256 sel=247 d2h_us=105 begin_us=786 reply_us=860 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=256 sel=253 d2h_us=105 begin_us=585 reply_us=602 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 4, 256 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=247 d2h_us=102 begin_us=1284 reply_us=1706 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=256 d2h_us=98 begin_us=648 reply_us=909 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=256 d2h_us=102 begin_us=600 reply_us=1042 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=243 d2h_us=108 begin_us=1293 reply_us=1272 img_kb=2430 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=253 d2h_us=12 begin_us=530 reply_us=1218 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=253 d2h_us=97 begin_us=551 reply_us=822 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=230 d2h_us=100 begin_us=674 reply_us=831 img_kb=2300 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=252 d2h_us=101 begin_us=916 reply_us=1103 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=256 d2h_us=100 begin_us=761 reply_us=853 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=220 d2h_us=109 begin_us=805 reply_us=930 img_kb=2200 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=254 d2h_us=98 begin_us=1036 reply_us=867 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=254 d2h_us=99 begin_us=988 reply_us=830 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=226 d2h_us=141 begin_us=766 reply_us=1204 img_kb=2260 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=252 d2h_us=37 begin_us=1123 reply_us=1879 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=232 d2h_us=99 begin_us=923 reply_us=754 img_kb=2320 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=225 d2h_us=37 begin_us=1196 reply_us=798 img_kb=2250 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=252 d2h_us=37 begin_us=952 reply_us=1046 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=253 d2h_us=102 begin_us=1086 reply_us=806 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=154 d2h_us=104 begin_us=634 reply_us=811 img_kb=1540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=252 d2h_us=102 begin_us=943 reply_us=1195 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=230 d2h_us=108 begin_us=945 reply_us=795 img_kb=2300 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=255 d2h_us=117 begin_us=1198 reply_us=1026 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=244 d2h_us=97 begin_us=696 reply_us=1100 img_kb=2440 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=249 d2h_us=134 begin_us=1269 reply_us=877 img_kb=2490 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=244 d2h_us=40 begin_us=885 reply_us=803 img_kb=2440 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata serve: conversation cache: checkpoint at 16384 is target-only (no legal pair boundary at 16384 (confirmed end 2120, horizon 2123))
+strata prefill timing: chunk 2 tokens 16384 wall 22566 ms gpu=1 | experts_host 20818, PLE 0, host setup 4, host sync 306, host after 1420
+strata prefill timing: chunk 2 gpu=1 MMQ groups gate/up 6456 down 6456 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 6456 down 6456 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 23399014400 miss 19382067200 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5597 gemm-gu 4004 gemm-dn 2172 dequant 1194 grouping 95
+strata prefill timing: 16384 tokens, GPU timeline 21147 ms, wall 22569 ms, host staging 21910 ms: embed+steps 831 (3.9%) hc read 6 (0.0%) gdn 1025 (4.8%) qsa proj 485 (2.3%) qsa indexer 1 (0.0%) qsa select 165 (0.8%) qsa attn 2417 (11.4%) router+shared 243 (1.1%) host grouping 100 (0.5%) gather 38 (0.2%) wait copy 5900 (27.9%) dequant 1244 (5.9%) gemm gate/up 4203 (19.9%) gemm down 2285 (10.8%) combine 59 (0.3%) ple 0 (0.0%) gdn conv+gates 41 (0.2%) gdn recurrence 719 (3.4%) gdn out proj 383 (1.8%) hc write 106 (0.5%) hc read: down+silu 372 (1.8%) hc read: up 284 (1.3%) hc read: inject 114 (0.5%) hc read: mix 83 (0.4%) qsa: indexer gemms 18 (0.1%) qsa: norm/rope/kv append/q prep 26 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 4 ms, waiting for each chunk 306 ms, after each chunk (the draft layer, progress) 1420 ms, PLE 0 ms
+strata prefill timing: chunk 3 tokens 16384 wall 22571 ms gpu=0 | experts_host 14139, PLE 0, host setup 1, host sync 297, host after 34
+strata prefill timing: chunk 3 gpu=0 MMQ groups gate/up 8455 down 8455 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 8455 down 8455 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 23399014400 miss 19382067200 | helper-held 198 pairs (376.2 MiB, not pool-counted) this chunk | gpu ms: wait-copy 196 gemm-gu 4571 gemm-dn 2331 dequant 576 grouping 234
+rpcprofile: claim layer=0 rows=256 sel=223 d2h_us=33 begin_us=1271 reply_us=810 img_kb=2230 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=255 d2h_us=97 begin_us=945 reply_us=826 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=246 d2h_us=100 begin_us=1150 reply_us=1311 img_kb=2460 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+rpcprofile: claim layer=3 rows=256 sel=252 d2h_us=102 begin_us=830 reply_us=2031 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=246 sel=242 d2h_us=33 begin_us=841 reply_us=819 img_kb=2420 reply_kb=2460 fallback=0 img_fmt=1
+prefill helper: layer 4, 246 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=255 d2h_us=40 begin_us=777 reply_us=1347 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=252 d2h_us=104 begin_us=1015 reply_us=1005 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=256 d2h_us=105 begin_us=701 reply_us=675 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=256 d2h_us=44 begin_us=1397 reply_us=1159 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=255 d2h_us=32 begin_us=883 reply_us=1903 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=256 d2h_us=35 begin_us=1407 reply_us=1100 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=243 d2h_us=106 begin_us=691 reply_us=1196 img_kb=2430 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=256 d2h_us=100 begin_us=1122 reply_us=1685 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=250 d2h_us=16 begin_us=1010 reply_us=1188 img_kb=2500 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=239 d2h_us=101 begin_us=998 reply_us=890 img_kb=2390 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=254 d2h_us=103 begin_us=1009 reply_us=886 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=253 d2h_us=46 begin_us=1131 reply_us=1428 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=253 d2h_us=31 begin_us=701 reply_us=1016 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=256 d2h_us=96 begin_us=670 reply_us=825 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=248 d2h_us=102 begin_us=972 reply_us=1525 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=255 d2h_us=31 begin_us=785 reply_us=865 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=239 d2h_us=32 begin_us=697 reply_us=1092 img_kb=2390 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=256 d2h_us=105 begin_us=803 reply_us=887 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=205 d2h_us=114 begin_us=613 reply_us=689 img_kb=2050 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=253 d2h_us=97 begin_us=865 reply_us=1121 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=246 d2h_us=98 begin_us=917 reply_us=2120 img_kb=2460 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=256 d2h_us=40 begin_us=1187 reply_us=921 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=252 d2h_us=106 begin_us=638 reply_us=918 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=247 d2h_us=45 begin_us=933 reply_us=1390 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=248 d2h_us=102 begin_us=726 reply_us=843 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata serve: conversation cache: checkpoint at 32768 is target-only (no legal pair boundary at 32768 (confirmed end 16384, horizon 16384))
+strata prefill timing: chunk 3 tokens 16384 wall 22556 ms gpu=1 | experts_host 20705, PLE 0, host setup 1, host sync 291, host after 1424
+strata prefill timing: chunk 3 gpu=1 MMQ groups gate/up 5719 down 5719 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5719 down 5719 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5628 gemm-gu 3685 gemm-dn 2099 dequant 1092 grouping 92
+strata prefill timing: 16384 tokens, GPU timeline 21132 ms, wall 22559 ms, host staging 42615 ms: embed+steps 830 (3.9%) hc read 6 (0.0%) gdn 1026 (4.9%) qsa proj 487 (2.3%) qsa indexer 1 (0.0%) qsa select 563 (2.7%) qsa attn 2584 (12.2%) router+shared 243 (1.2%) host grouping 98 (0.5%) gather 38 (0.2%) wait copy 5894 (27.9%) dequant 1120 (5.3%) gemm gate/up 3833 (18.1%) gemm down 2192 (10.4%) combine 60 (0.3%) ple 0 (0.0%) gdn conv+gates 41 (0.2%) gdn recurrence 718 (3.4%) gdn out proj 383 (1.8%) hc write 113 (0.5%) hc read: down+silu 376 (1.8%) hc read: up 284 (1.3%) hc read: inject 114 (0.5%) hc read: mix 83 (0.4%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 26 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 1 ms, waiting for each chunk 291 ms, after each chunk (the draft layer, progress) 1424 ms, PLE 0 ms
+strata prefill timing: chunk 4 tokens 16384 wall 22561 ms gpu=0 | experts_host 16197, PLE 0, host setup 1, host sync 270, host after 41
+strata prefill timing: chunk 4 gpu=0 MMQ groups gate/up 8761 down 8761 | sum(maxr) gate/up 4907530 down 4907530 | sum(ngx) gate/up 8761 down 8761 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 210 pairs (399.1 MiB, not pool-counted) this chunk | gpu ms: wait-copy 291 gemm-gu 4636 gemm-dn 2664 dequant 613 grouping 321
+rpcprofile: claim layer=0 rows=256 sel=199 d2h_us=99 begin_us=814 reply_us=1000 img_kb=1990 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=252 d2h_us=104 begin_us=1057 reply_us=1195 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=243 d2h_us=44 begin_us=1011 reply_us=1197 img_kb=2430 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+rpcprofile: claim layer=3 rows=256 sel=244 d2h_us=99 begin_us=1001 reply_us=1183 img_kb=2440 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=256 sel=256 d2h_us=104 begin_us=1577 reply_us=907 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 4, 256 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=254 d2h_us=112 begin_us=1466 reply_us=2887 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=255 d2h_us=42 begin_us=1413 reply_us=859 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=252 d2h_us=101 begin_us=710 reply_us=955 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=254 d2h_us=103 begin_us=1380 reply_us=1284 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=253 d2h_us=38 begin_us=952 reply_us=1165 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=254 d2h_us=35 begin_us=669 reply_us=1570 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=252 d2h_us=102 begin_us=1774 reply_us=1657 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=254 d2h_us=105 begin_us=926 reply_us=971 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=256 d2h_us=38 begin_us=947 reply_us=1392 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=254 d2h_us=36 begin_us=886 reply_us=918 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=256 d2h_us=107 begin_us=701 reply_us=792 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=255 d2h_us=39 begin_us=1505 reply_us=1005 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=247 d2h_us=40 begin_us=837 reply_us=1573 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=256 d2h_us=108 begin_us=1574 reply_us=1116 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=249 d2h_us=97 begin_us=667 reply_us=685 img_kb=2490 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=255 d2h_us=38 begin_us=837 reply_us=903 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=253 d2h_us=96 begin_us=1272 reply_us=1162 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=255 d2h_us=102 begin_us=900 reply_us=857 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=205 d2h_us=98 begin_us=576 reply_us=1416 img_kb=2050 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=252 d2h_us=104 begin_us=1175 reply_us=1901 img_kb=2520 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=237 d2h_us=35 begin_us=801 reply_us=1166 img_kb=2370 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=254 d2h_us=51 begin_us=1406 reply_us=1154 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=251 d2h_us=102 begin_us=1224 reply_us=874 img_kb=2510 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=243 d2h_us=39 begin_us=915 reply_us=961 img_kb=2430 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=253 d2h_us=124 begin_us=1207 reply_us=1097 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata serve: conversation cache: checkpoint at 49152 is target-only (no legal pair boundary at 49152 (confirmed end 32768, horizon 32768))
+strata prefill timing: chunk 4 tokens 16384 wall 23067 ms gpu=1 | experts_host 21209, PLE 0, host setup 3, host sync 293, host after 1420
+strata prefill timing: chunk 4 gpu=1 MMQ groups gate/up 5798 down 5798 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5798 down 5798 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5637 gemm-gu 3750 gemm-dn 2389 dequant 1084 grouping 101
+strata prefill timing: 16384 tokens, GPU timeline 21649 ms, wall 23072 ms, host staging 63824 ms: embed+steps 831 (3.8%) hc read 6 (0.0%) gdn 1027 (4.7%) qsa proj 488 (2.3%) qsa indexer 1 (0.0%) qsa select 749 (3.5%) qsa attn 2589 (12.0%) router+shared 244 (1.1%) host grouping 106 (0.5%) gather 37 (0.2%) wait copy 5873 (27.1%) dequant 1110 (5.1%) gemm gate/up 3898 (18.0%) gemm down 2480 (11.5%) combine 62 (0.3%) ple 0 (0.0%) gdn conv+gates 41 (0.2%) gdn recurrence 719 (3.3%) gdn out proj 384 (1.8%) hc write 106 (0.5%) hc read: down+silu 375 (1.7%) hc read: up 284 (1.3%) hc read: inject 115 (0.5%) hc read: mix 82 (0.4%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 26 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 3 ms, waiting for each chunk 293 ms, after each chunk (the draft layer, progress) 1420 ms, PLE 0 ms
+strata prefill timing: chunk 5 tokens 16384 wall 23072 ms gpu=0 | experts_host 17289, PLE 0, host setup 1, host sync 272, host after 42
+strata prefill timing: chunk 5 gpu=0 MMQ groups gate/up 9068 down 9068 | sum(maxr) gate/up 4907520 down 4907520 | sum(ngx) gate/up 9068 down 9068 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 193 pairs (365.4 MiB, not pool-counted) this chunk | gpu ms: wait-copy 351 gemm-gu 4732 gemm-dn 3222 dequant 636 grouping 324
+rpcprofile: claim layer=0 rows=256 sel=206 d2h_us=45 begin_us=877 reply_us=1589 img_kb=2060 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 0, 256 rows (helper)
+rpcprofile: claim layer=1 rows=256 sel=255 d2h_us=104 begin_us=1037 reply_us=934 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 1, 256 rows (helper)
+rpcprofile: claim layer=2 rows=256 sel=253 d2h_us=16 begin_us=779 reply_us=1047 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 2, 256 rows (helper)
+rpcprofile: claim layer=3 rows=256 sel=253 d2h_us=110 begin_us=1018 reply_us=1360 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 3, 256 rows (helper)
+rpcprofile: claim layer=4 rows=256 sel=256 d2h_us=38 begin_us=1136 reply_us=1135 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 4, 256 rows (helper)
+rpcprofile: claim layer=5 rows=256 sel=246 d2h_us=34 begin_us=1114 reply_us=772 img_kb=2460 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 5, 256 rows (helper)
+rpcprofile: claim layer=6 rows=256 sel=250 d2h_us=110 begin_us=1248 reply_us=1123 img_kb=2500 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 6, 256 rows (helper)
+rpcprofile: claim layer=7 rows=256 sel=249 d2h_us=102 begin_us=939 reply_us=680 img_kb=2490 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 7, 256 rows (helper)
+rpcprofile: claim layer=8 rows=256 sel=254 d2h_us=40 begin_us=912 reply_us=880 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 8, 256 rows (helper)
+rpcprofile: claim layer=9 rows=256 sel=254 d2h_us=106 begin_us=873 reply_us=2103 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 9, 256 rows (helper)
+rpcprofile: claim layer=10 rows=256 sel=255 d2h_us=102 begin_us=742 reply_us=2274 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 10, 256 rows (helper)
+rpcprofile: claim layer=11 rows=256 sel=249 d2h_us=105 begin_us=722 reply_us=928 img_kb=2490 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 11, 256 rows (helper)
+rpcprofile: claim layer=12 rows=256 sel=255 d2h_us=101 begin_us=1272 reply_us=850 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 12, 256 rows (helper)
+rpcprofile: claim layer=13 rows=256 sel=255 d2h_us=117 begin_us=1822 reply_us=1116 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 13, 256 rows (helper)
+rpcprofile: claim layer=14 rows=256 sel=248 d2h_us=40 begin_us=1016 reply_us=1021 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 14, 256 rows (helper)
+rpcprofile: claim layer=15 rows=256 sel=255 d2h_us=110 begin_us=1474 reply_us=894 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 15, 256 rows (helper)
+rpcprofile: claim layer=16 rows=256 sel=255 d2h_us=35 begin_us=812 reply_us=1041 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 16, 256 rows (helper)
+rpcprofile: claim layer=17 rows=256 sel=248 d2h_us=33 begin_us=656 reply_us=873 img_kb=2480 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 17, 256 rows (helper)
+rpcprofile: claim layer=18 rows=256 sel=250 d2h_us=44 begin_us=987 reply_us=1614 img_kb=2500 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 18, 256 rows (helper)
+rpcprofile: claim layer=19 rows=256 sel=255 d2h_us=96 begin_us=784 reply_us=1088 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 19, 256 rows (helper)
+rpcprofile: claim layer=20 rows=256 sel=255 d2h_us=40 begin_us=1365 reply_us=1146 img_kb=2550 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 20, 256 rows (helper)
+rpcprofile: claim layer=21 rows=256 sel=254 d2h_us=100 begin_us=732 reply_us=1525 img_kb=2540 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 21, 256 rows (helper)
+rpcprofile: claim layer=22 rows=256 sel=256 d2h_us=23 begin_us=1211 reply_us=939 img_kb=2560 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 22, 256 rows (helper)
+rpcprofile: claim layer=23 rows=256 sel=209 d2h_us=103 begin_us=698 reply_us=796 img_kb=2090 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 23, 256 rows (helper)
+rpcprofile: claim layer=24 rows=256 sel=247 d2h_us=35 begin_us=1386 reply_us=1679 img_kb=2470 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 24, 256 rows (helper)
+rpcprofile: claim layer=25 rows=256 sel=244 d2h_us=36 begin_us=679 reply_us=1097 img_kb=2440 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 25, 256 rows (helper)
+rpcprofile: claim layer=26 rows=256 sel=251 d2h_us=103 begin_us=793 reply_us=1165 img_kb=2510 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 26, 256 rows (helper)
+rpcprofile: claim layer=27 rows=256 sel=243 d2h_us=111 begin_us=1232 reply_us=2080 img_kb=2430 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 27, 256 rows (helper)
+rpcprofile: claim layer=28 rows=256 sel=240 d2h_us=96 begin_us=1336 reply_us=1620 img_kb=2400 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 28, 256 rows (helper)
+rpcprofile: claim layer=29 rows=256 sel=253 d2h_us=106 begin_us=1429 reply_us=832 img_kb=2530 reply_kb=2560 fallback=0 img_fmt=1
+prefill helper: layer 29, 256 rows (helper)
+strata serve: conversation cache: checkpoint at 65536 is target-only (no legal pair boundary at 65536 (confirmed end 49152, horizon 49152))
+strata prefill timing: chunk 5 tokens 16384 wall 22940 ms gpu=1 | experts_host 20954, PLE 0, host setup 8, host sync 291, host after 1424
+strata prefill timing: chunk 5 gpu=1 MMQ groups gate/up 5836 down 5836 | sum(maxr) gate/up 2949120 down 2949120 | sum(ngx) gate/up 5836 down 5836 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5282 gemm-gu 3747 gemm-dn 2338 dequant 1093 grouping 99
+strata prefill timing: 16384 tokens, GPU timeline 21520 ms, wall 22948 ms, host staging 84778 ms: embed+steps 836 (3.9%) hc read 6 (0.0%) gdn 1027 (4.8%) qsa proj 488 (2.3%) qsa indexer 1 (0.0%) qsa select 1083 (5.0%) qsa attn 2595 (12.1%) router+shared 244 (1.1%) host grouping 103 (0.5%) gather 38 (0.2%) wait copy 5444 (25.3%) dequant 1119 (5.2%) gemm gate/up 3894 (18.1%) gemm down 2430 (11.3%) combine 63 (0.3%) ple 0 (0.0%) gdn conv+gates 41 (0.2%) gdn recurrence 720 (3.3%) gdn out proj 383 (1.8%) hc write 105 (0.5%) hc read: down+silu 377 (1.8%) hc read: up 284 (1.3%) hc read: inject 114 (0.5%) hc read: mix 82 (0.4%) qsa: indexer gemms 17 (0.1%) qsa: norm/rope/kv append/q prep 26 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 8 ms, waiting for each chunk 291 ms, after each chunk (the draft layer, progress) 1424 ms, PLE 0 ms
+strata prefill timing: chunk 6 tokens 14525 wall 22946 ms gpu=0 | experts_host 17389, PLE 0, host setup 3, host sync 243, host after 0
+strata prefill timing: chunk 6 gpu=0 MMQ groups gate/up 9157 down 9157 | sum(maxr) gate/up 4349820 down 4349820 | sum(ngx) gate/up 9157 down 9157 | experts 13645 blobs 27190348800 (25930.7 MiB) | pool hit 15728384000 miss 27052697600 | helper-held 192 pairs (362.8 MiB, not pool-counted) this chunk | gpu ms: wait-copy 332 gemm-gu 4466 gemm-dn 3309 dequant 643 grouping 327
+strata prefill timing: 80061 tokens, GPU timeline 107663 ms, wall 110282 ms, host staging 82983 ms: embed+steps 11110 (10.3%) hc read 22 (0.0%) gdn 8423 (7.8%) qsa proj 3188 (3.0%) qsa indexer 2 (0.0%) qsa select 4590 (4.3%) qsa attn 15194 (14.1%) router+shared 1971 (1.8%) host grouping 1471 (1.4%) gather 267 (0.2%) wait copy 1306 (1.2%) dequant 3156 (2.9%) gemm gate/up 23547 (21.9%) gemm down 13783 (12.8%) combine 1376 (1.3%) ple 1481 (1.4%) gdn conv+gates 308 (0.3%) gdn recurrence 5709 (5.3%) gdn out proj 3411 (3.2%) hc write 734 (0.7%) hc read: down+silu 2802 (2.6%) hc read: up 2078 (1.9%) hc read: inject 910 (0.8%) hc read: mix 551 (0.5%) qsa: indexer gemms 116 (0.1%) qsa: norm/rope/kv append/q prep 157 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 9 ms, waiting for each chunk 0 ms, after each chunk (the draft layer, progress) 0 ms, PLE 954 ms
+strata prefill timing: chunk 6 tokens 14525 wall 22063 ms gpu=1 | experts_host 19986, PLE 0, host setup 3, host sync 407, host after 1221
+strata prefill timing: chunk 6 gpu=1 MMQ groups gate/up 5691 down 5691 | sum(maxr) gate/up 2614500 down 2614500 | sum(ngx) gate/up 5691 down 5691 | experts 7558 blobs 16126899200 (15379.8 MiB) | pool hit 10537728000 miss 5589171200 | helper-held 0 pairs (0.0 MiB, not pool-counted) this chunk | gpu ms: wait-copy 5065 gemm-gu 3560 gemm-dn 1951 dequant 1105 grouping 85
+strata prefill timing: 14525 tokens, GPU timeline 20845 ms, wall 22079 ms, host staging 104764 ms: embed+steps 738 (3.5%) hc read 6 (0.0%) gdn 1152 (5.5%) qsa proj 530 (2.5%) qsa indexer 1 (0.0%) qsa select 1239 (5.9%) qsa attn 2341 (11.2%) router+shared 343 (1.6%) host grouping 89 (0.4%) gather 34 (0.2%) wait copy 5257 (25.2%) dequant 1131 (5.4%) gemm gate/up 3695 (17.7%) gemm down 2038 (9.8%) combine 58 (0.3%) ple 0 (0.0%) gdn conv+gates 37 (0.2%) gdn recurrence 614 (2.9%) gdn out proj 542 (2.6%) hc write 95 (0.5%) hc read: down+silu 388 (1.9%) hc read: up 254 (1.2%) hc read: inject 143 (0.7%) hc read: mix 74 (0.4%) qsa: indexer gemms 25 (0.1%) qsa: norm/rope/kv append/q prep 23 (0.1%)
+strata prefill timing: host: chunk setup (PLE rows, the expert stream plan) 3 ms, waiting for each chunk 407 ms, after each chunk (the draft layer, progress) 1221 ms, PLE 0 ms
+strata decode timing: 96 windows, avg T 3.53, 2.68 tokens/window, 83.39 ms/window = adapt wait 0.10 + verify 67.00 (GPU-reach wait 20.06 + per-layer host 11.37 [plan 2.13 actq 0.08 jobs 8.75 CPU 5.85] + stage 0.05) + commit/emit 1.17 + draft 15.12 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 0.70 (0.86 entries), VRAM hits 30.73, PCIe 0.00; 8.3 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: disk park streamed 80322 tokens idle to /mnt/srcds/Strata/run/speed-compare-cache-20261209/champ/conv-3.sess in 2107.4 ms; generations=3 bytes=2500 evicted=0 superseded=0 sidecars=0 anchor=80061 pair=80061 tail-draft=1 pages-released=5 (2500 MiB released)
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 150600 ms (531.6 tok/s), 257 generated in 8006 ms (32.1 tok/s), drafts accepted 161 of 243, 5 checkpoints helper=reqs=2733 rows=17117 bytes=175278080 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 97.3% (141625 hits / 145603 lookups); 17117 more read by the GPU over PCIe or from another GPU (10.5% of all 162720 routed)
+strata decode timing: 88 windows, avg T 3.44, 2.70 tokens/window, 77.94 ms/window = adapt wait 0.11 + verify 63.02 (GPU-reach wait 20.03 + per-layer host 8.67 [plan 2.11 actq 0.08 jobs 4.64 CPU 5.85] + stage 0.05) + commit/emit 1.10 + draft 13.72 + adapt join 0.00 + other 0.00; per layer-window: CPU experts 0.73 (0.84 entries), VRAM hits 30.02, PCIe 0.00; 7.3 swaps/window
+strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 from the router look-ahead), 0 not landed yet, 0 no free slot, 0 over budget
+strata serve: conversation cache: idle save skipped (park-gain: advanced 255 of 4096 tokens past the published 80322; the published file stays)
+strata serve: prompt 80340 tokens = 80322 reused + 18 read in 280 ms (64.2 tok/s), 238 generated in 6859 ms (34.7 tok/s), drafts accepted 150 of 215, 5 checkpoints helper=reqs=2455 rows=15123 bytes=154859520 timeouts=0 fallbacks=0
+strata serve: decode expert cache hit rate: 97.3% (126788 hits / 130317 lookups); 15123 more read by the GPU over PCIe or from another GPU (10.4% of all 145440 routed)
+strata generate: expert-helper: channel closed after 6313 requests / 38441 rows (timeouts 0, CPU fallbacks 0)
+strata generate: expert-helper: the prompt tier's channel (/mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/run/sa-cmp-champ-2.sock) closed after 180 prompt requests / 46070 prompt rows

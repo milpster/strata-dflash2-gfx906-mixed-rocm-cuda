@@ -1,0 +1,19 @@
+2026-12-15 second reboot and production recovery (parent-verified facts; recorded by the notes lane; append-only)
+  reboot
+    the operator rebooted the machine; uptime -s gives 13:47:29; production was down, connection refused on 8009 at 13:50
+    restart checks: brainfile intact at 135279 B, digest 08f9ec1f; live session directory /mnt/srcds/Strata; roles fixer, explorer, designer and oracle available; checklist 24 of 42 before the restart
+  lanes at the restart
+    local analyzer lane ses_d8679cac4ffesTj48uszFtCiu2: it had already stalled at an earlier host restart at 12:49 (empty reply at 12:51, no step after 12:40); interrupted by task_cancel at 13:51, session kept
+    Flash adapter lane ses_d894753f4ffeMDjrJhXJtk0WI: cut off mid-task; runner edited at 13:44:47 to sha 5285b0f3de8ac2774747bded383643236fbc3e8738caa83fd126e844527c0b10 (verdict adapter, --step2-sequence flag), harness untouched at 45dc2c85, no adapter log
+  recovery (original recovery lane ses_d86cbc08bffeetdajAJkoUmY8E, resumed in its own session)
+    stop-all.sh in its own invocation: exit 0, before=0 after=0, 25.9 s; it TERM'd pids 107838 and 107842 that matched its sweep patterns and could not be identified afterwards; the system journal for 13:50 to 13:57 holds no entry for them; open observation
+    boot through launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh with its pins, boot log run/prod-recovery-boot-20261215-1354.log; health ok 80 s after the launcher start at 13:53:56
+    parent verification at 13:57: health 200 loaded true; temperature 0 completion 200, content OK, 29 completion tokens; live /proc hashes engine pid 137080 = 54af717a, helper pid 136316 = bd0e9971; both sockets run/prod-iq3xxs-ud-mixed.sock and run/prod-iq3xxs-ud-mixed2.sock listening
+    engine log logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261215-135356-136310.log; its first line: sampling defaults from the config min_p=0.0 presence_penalty=0.0 repetition_penalty=1.0 temperature=1.0 top_k=20 top_p=0.95
+  operator question at 14:00: does prod run temperature 0
+    answer: no; temperature 0 is a per-request field of the campaign's measurement and proof requests, never a server setting; the engine boot line gives the defaults above; the launcher file is unchanged since 2026-12-10 05:08
+  resumes after the recovery
+    local analyzer lane resumed about 14:01 in its own session on llamacpp/ud-iq3_xxs#high with two changes: it must never edit analyze_boundary_capture.py because the runner pins its sha ff5b16b3, and the strict analysis goes to a new file analyze_step2_strict.py; first deliverable step2_analyzer_handoff.txt; report-only, off the window path
+    Flash adapter lane resumed from its saved state: phase 1 finishes the B15 cases and the validation, phase 2 applies the three pre-review fixes with the burn guard in all three runners
+  retry ruling read again at 13:55
+    hard cap is lost_reruns plus 2 real attempts plus one burn, so a second burn after a real failure is over the cap and must be declared lost; no separate ruling needed, the fix goes into all three runners with identical text

@@ -1,0 +1,17 @@
+== nsys sqlite ==
+file: /mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/tests/fixture.nsys.sqlite
+schema: 3.24.0
+kernel spans: 4 total 1.450 ms
+  name                           count   total_ms    mean_ms
+  q8_1_expert_gemm                   2      1.100      0.550
+  q8k_expert_gemm                    2      0.350      0.175
+api spans: 4 total 0.025 ms
+  name                           count   total_ms    mean_ms
+  cudaLaunchKernel                   2      0.010      0.005
+  cudaStreamSynchronize              1      0.010      0.010
+  cudaMemcpyAsync                    1      0.005      0.005
+span: start=900000 ns end=2450000 duration=1.550 ms (nsys clock, not engine at_ms)
+clock offset (capture base - wall at nsys start): 2000.000 ms
+nsys start window: 5.000 ms (wall_before -> wall_after); mono residual 0.050 ms
+decode-start marker -> first captured span: 2000.900 ms
+limitations: CUPTI adds overhead; device/API time is not wall clock; no cross-process clock alignment.

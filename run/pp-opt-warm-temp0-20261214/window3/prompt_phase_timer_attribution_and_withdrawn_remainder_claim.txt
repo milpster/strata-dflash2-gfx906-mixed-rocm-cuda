@@ -1,0 +1,182 @@
+PROMPT PHASE TIMER ATTRIBUTION AND WITHDRAWAL OF THE OUTSIDE PATH REMAINDER CLAIM
+
+Source tree for every citation below: warm-repeat-determinism worktree, commit 0e8782e2.
+The main tree differs in line numbers, so line numbers are only valid against that commit.
+Status: corrigendum. It withdraws an attribution claim that was already distributed.
+
+WITHDRAWAL
+
+The claim withdrawn was that about two hundred forty-two seconds per leg of prompt time had no
+chunk-labelled line, and therefore sat outside the code path being optimised. That version reached
+a brain file and a task list and would otherwise be repeated by a later reader.
+
+The claim is WITHDRAWN. It was an arithmetic error compounded by a misreading of what the
+instrument covers. The error has two distinct parts and both are named here.
+
+Part one, the sums are not comparable. On a layer split there is one record per stage, and the
+stages run concurrently on separate strands, so their intervals overlap. Adding overlapping
+wall-clock intervals produces a number that exceeds real time, and comparing any such sum against a
+whole-phase envelope is void. The per-pass figures of seven hundred forty-seven to eight hundred
+two seconds exceeding a five hundred sixteen point eight second envelope was the visible symptom of
+exactly this, and it was read as a contradiction instead of as proof that the sum was invalid.
+
+Part two, the chunk lines were never a complete account. The source says so in its own comment at
+the point where the whole-run wall is printed, naming what the chunk lines do not cover: the
+warm-up work, the plans, the capture, and the peer stage's start. A chunk-sum shortfall against the
+phase envelope is therefore expected behaviour by construction, not a defect, and any ratio derived
+from it measures nothing.
+
+WHAT SURVIVES
+
+The phase split is NOT affected. Which phase owns the gap was established by two independent outer
+timers that agreed to under one second: the driver timestamps and the engine's own serve summary.
+Prompt is ninety point three percent of leg time and eighty-seven point three percent of the total
+gap. That conclusion stands unchanged, and this withdrawal must not be used to reopen it.
+
+Measured figures that stand:
+
+  item                    measured      budget
+  prompt mean            531.801 s    386.835 s
+  generation mean         57.062 s     35.933 s
+  total gap              166.095 s
+
+These figures were measured at per-request temperature zero and therefore do not grade against the
+temperature-one speed regime. They are not a current speed baseline and must not be restated as one.
+
+SOURCE FACTS
+
+The serve summary line. It is printed from a host-clock interval that opens at generate.cpp 20158
+and closes at generate.cpp 22821. That interval is an envelope around the whole prompt phase
+including cache lookup and reuse accounting, expert slot lending and refill, every chunk of every
+stage, and the final drain. Tokenisation and prompt file reading fall OUTSIDE it, before the opening
+stamp.
+
+The per-chunk line. It takes its start stamp per iteration inside that stage's own chunk loop at
+prefill.cpp 4393 and prints at prefill.cpp 7925 to 7930. Its own comment states that the successor
+stage's run is not in its wall because that runs on the hand-off worker thread.
+
+The per-pass line. It starts at prefill.cpp 4055 at the entry of the per-call body and prints at
+prefill.cpp 8186 to 8187 after the final synchronisations. For its OWN stage it is a superset of
+that stage's chunk lines, and across stages it is a sibling rather than an additional measurement.
+
+Therefore the correct relation is: the phase envelope is chain-wide, each chunk line covers one
+strand, and each pass line covers one stage's whole call. Sums across strands are not durations.
+
+One further trap found in source and worth carrying: the per-pass host staging field prints a raw
+cumulative counter that is reset only in the prefill object's reset routine, so it is not additive
+across legs either.
+
+THE REMAINDER
+
+What follows is a source-based candidate list, not a measurement. It is ordered only by what the
+source shows lies inside the envelope and outside the chunk lines. No cause is named for any item
+and none is claimed to be removable.
+
+The gaps between prompt parts and between chunks: the refill and lend of borrowed expert slots, and
+on batched legs the decode of other batch slots between parts.
+
+The per-call prologue and epilogue around each part, where the epilogue carries the final drain of
+the last chunk's queue.
+
+Checkpoint synchronisation, save and evict between parts.
+
+The output-head restore, only when the head-alias option is enabled, and the drafter expert reclaim,
+only when that room was opened.
+
+The structural residual from stage concurrency, which cannot be removed because it is the shape of
+the measurement rather than work being done.
+
+THE MEASUREMENT THAT CLOSES IT
+
+An environment variable named STRATA_ENGINE_SPANS already exists and needs NO rebuild, being read
+from the environment at runtime.
+
+It emits a per-chunk profile line that splits the same span into setup, walk and hand-off parts, so
+the prologue and epilogue become visible per chunk, and a per-call profile line printed after the
+drain that the source comment describes as measuring what the chunk and pass lines do not cover.
+
+With those, the arithmetic closes by construction: the sum of per-call values against the phase
+envelope gives the between-parts gap, and the sum of per-chunk values against the per-call value
+gives prologue plus epilogue plus drain.
+
+Existing trace output already decomposes the phase into read, windows, checkpoints and remainder, and
+a line naming the parts and the decode time between them already exists, so part of this needed no
+new instrumentation at all.
+
+RULE OF ENGAGEMENT CHANGES
+
+One. Grade every future change on an outer timer. A change whose only evidence is a per-chunk delta
+is not established, because the chunk line does not tile the phase and the work may have moved
+across the boundary instead of being removed. Require the outer-timer delta of the same sign and
+comparable size, or record the benefit as unconfirmed.
+
+Two. Close the attribution question inside a measurement window rather than before it, because one
+flag on an existing leg answers it and a separate study would cost an extra boot.
+
+THE TILING CHECK, RUN ON THE EXISTING LOG, 2026-12-16
+
+The three checks named in the withdrawal above have now been run against the engine log already on
+disk. No new run, no new build and no flag change were involved. Two of them confirm the instrument
+inside a limit and one bounds it. The phase split figures above are not affected and are not repeated
+here.
+
+THE TILING RESULT
+
+  legs                              3
+  chunk lines                      30, ten per leg, ordinals one to thirty, no gap
+  chunk sum per leg          154733 tokens
+  serve summary per leg      154734 tokens
+  difference                        1 token, identical in all three legs
+
+  nine chunks of 16384 plus 7277 equals 154733.
+
+Thirty chunk lines exist across the three legs, ten per leg, with contiguous ordinals one to thirty
+and no gap. No chunk line is missing, so the instrument was not dropping chunks. Each leg sums to
+154733 tokens against a serve summary of 154734. The shortfall is exactly one token and it is the
+same one token in all three legs.
+
+The conclusion, and no more than this: the chunk lines tile the prompt; the one-token difference is a
+boundary accounting difference rather than a dropped chunk; and because it is identical in every leg
+it is not a defect that varies by leg.
+
+THE STAGE COUNT, CORROBORATED FROM A SECOND DIRECTION
+
+One hundred twenty per-pass lines exist across the log, forty per leg. That forty per leg is the same
+count as the per-leg state-hash line count, and the two are not a coincidence: both arise from the
+same two-stage structure. The per-pass lines appear as four per chunk, which is two stages across two
+parts. The log's own split line names layers zero to twenty-nine on one device and thirty to
+forty-seven on the other, one hand-off per window.
+
+The two-stage structure is therefore corroborated from the log as well as from source, and the earlier
+source-based conclusion needs no revisiting.
+
+THE LIMITATION
+
+Every chunk line carries a device field and that field reads the same value on all thirty lines. The
+chunk lines therefore do not distinguish the stages. There is no stage field, no chunk-to-stage
+identifier and no pass field on the chunk line. The consequence is that the ten chunk lines of a leg
+cannot be attributed to a stage from the chunk line alone. Any future analysis that needs per-stage
+chunk timing must use the per-pass lines, which are sibling measurements rather than a partition, or
+must add an identifier.
+
+This is the same structural fact already recorded here for the state-hash lines, where the line
+carries no stage, chunk or pass field and ordinal position is the only identity carrier. The two
+instruments share that weakness, and it is stated once so that a later reader meets it as one fact and
+not as two separate surprises.
+
+WHAT THIS LOG DOES NOT CONTAIN
+
+The chunk line's own sub-fields are host-side: expert host time, prefill and load time, host setup,
+host sync and host after. There is no split of the chunk wall into setup, walk and hand-off parts in
+this log; a search for those terms returns only the layer-split line, which is unrelated. What the
+chunk wall contains is therefore answered at the coarse level and remains open at the fine level, and
+closing the fine level needs the runtime spans switch already named above, not a new build.
+
+TWO CONSEQUENCES FOR WHOEVER RUNS THE NEXT WINDOW
+
+One. The chunk lines may be used to account for chunk coverage, because they tile. The chunk lines
+tile the prompt but do not partition the phase, and their device field does not separate the stages,
+so they may not be used to account for the phase.
+
+Two. The one-token difference is recorded as known and consistent, so a future leg showing a
+different difference is the thing to investigate, not the difference itself.

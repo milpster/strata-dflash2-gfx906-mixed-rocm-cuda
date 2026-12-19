@@ -1,0 +1,61 @@
+RED RE-RUN RECORD (job 5.1)
+================================
+
+WHY THIS EXISTS
+The original red evidence was not self-proving. window3/scratch_range_fix/
+harness_at_f94666ee17.py is byte-identical to the harness committed at f94666ee17
+(sha256 445c03bfac2a18a8297ce99a932eccead6707b604645756d8084840d21d1a87d), but
+red_at_f94666ee17.log reports the check
+B13_split_real_boot_excerpt_resolves_first_stage_range, which occurs 0 times in that
+file and first appears in the harness at caf8114457. So the saved copy is not the
+harness that produced the red log. The red log also names no sha of its own.
+Exact identity of the original red harness is unprovable from on-disk records; it was
+most likely an uncommitted intermediate between 4051f9e527 and caf8114457. Hence this
+re-run, as instructed.
+
+WHAT THIS IS
+A red re-run: the runner at f94666ee17 (before any range fix) run against the harness
+at 5c85af5b2a (the range-fix final). Expected and observed: the range checks fail.
+
+FILES
+runner_used_at_f94666ee17.py   sha256 695a16a3021babc56cd58828ae62506bd40ad04620d2784fddbdedadff1e6070
+  taken from git: git cat-file -p f94666ee17:run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py
+harness_used_at_5c85af5b2a.py  sha256 226401ab9b4279ad2441d068b46dde699c37e7d69d74166f1ee19178803ec057
+  taken from git: git cat-file -p 5c85af5b2a:run/pp-opt-warm-temp0-20261214/window3/test_window_runner_transient_retry.py
+  (git blob c5a175b9d17dadde53c7847fbf7ca6c4f399d177)
+harness_executed.py            the above with exactly one line changed: the module
+  constant W is redirected from the window3 directory to the ws/ mirror, so that the
+  harness loads the OLD runner without touching any tracked file. That single line is
+  the only difference; see the diff in this file's companion command below.
+ws/                            mirror of window3 (symlinks) with the boundary runner
+  replaced by runner_used_at_f94666ee17.py
+red_rerun.log                  the run output
+
+COMMAND
+  cd <this dir>
+  python -u harness_executed.py > red_rerun.log 2>&1
+The recorded command is the one that produced red_rerun.log in this directory.
+
+RESULT
+  TOTAL 170 checks, 158 passed, 12 failed   (exit 1)
+  12 failures, all of them range or coverage checks:
+    B13_split_real_boot_excerpt_resolves_first_stage_range
+    B13_split_real_pattern_passes_and_visit_counts_do_not_gate
+    B13_split_missing_first_stage_layer_fails
+    B13_split_second_stage_layer_fails
+    B13_split_helper_off_counts_any_trace_marker
+    B13_split_unknown_range_fails_even_with_empty_leg_log
+    B13_split_single_arm_flag_unknown_range_fails_closed
+    B13_split_unreadable_leg_log_fails_coverage_gate
+    B13_split_real_excerpt_range_carriers_must_agree
+    B13_split_boot_refuses_started_arg_disagreement
+    B13_split_boot_refuses_unknown_range_under_sequence_flag
+    B17_single_arm_helper_on_requires_full_boot_range_on_all_three_legs
+This is the correct red: the same checks pass at 5c85af5b2a with the runner at
+5c85af5b2a (green_reader_fix.log and step2-harness-range-fix.log, 170/170).
+
+LIMITS
+This is a re-run, not the original red invocation. It proves that the range checks fail
+without the range fix and pass with it. It does not identify the harness file the
+original red log came from.
+The run touches no boot, no GPU, no port and no tracked file.

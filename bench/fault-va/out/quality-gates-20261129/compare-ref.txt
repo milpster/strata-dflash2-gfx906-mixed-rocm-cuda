@@ -1,0 +1,20 @@
+reference: bench/ab-v0210/quality/out/BISECT-v0236.tsv
+run                                      segment         pos    top1       KL   KL p99     PPL PPL ref
+P0.tsv                                   code            999 100.00%  0.00000      nan   1.999   1.999
+P0.tsv                                   docs            999 100.00%  0.00000      nan   9.590   9.590
+P0.tsv                                   english         999 100.00%  0.00000      nan   4.114   4.114
+P0.tsv                                   multilingual    999 100.00%  0.00000      nan   2.687   2.687
+P0.tsv                                   agent           999 100.00%  0.00000      nan   4.390   4.390
+P0.tsv                                   all            4995 100.00%  0.00000   0.0000   3.924   3.924
+P1.tsv                                   code            999 100.00%  0.00000      nan   1.999   1.999
+P1.tsv                                   docs            999 100.00%  0.00000      nan   9.590   9.590
+P1.tsv                                   english         999 100.00%  0.00000      nan   4.114   4.114
+P1.tsv                                   multilingual    999 100.00%  0.00000      nan   2.687   2.687
+P1.tsv                                   agent           999 100.00%  0.00000      nan   4.390   4.390
+P1.tsv                                   all            4995 100.00%  0.00000   0.0000   3.924   3.924
+P2.tsv                                   code            999 100.00%  0.00000      nan   1.999   1.999
+P2.tsv                                   docs            999 100.00%  0.00000      nan   9.590   9.590
+P2.tsv                                   english         999 100.00%  0.00000      nan   4.114   4.114
+P2.tsv                                   multilingual    999 100.00%  0.00000      nan   2.687   2.687
+P2.tsv                                   agent           999 100.00%  0.00000      nan   4.390   4.390
+P2.tsv                                   all            4995 100.00%  0.00000   0.0000   3.924   3.924

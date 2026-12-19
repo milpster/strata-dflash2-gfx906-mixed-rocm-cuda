@@ -1,0 +1,83 @@
+RUNNER COORDINATE RECONCILIATION AND WITHDRAWN COORDINATE SET
+Reference record for campaign pp-opt-warm-temp0-20261214.
+Dated 2026-12-16.
+Subject: source line coordinates for four named sites in one runner script.
+Purpose: tell a reader which coordinate set to trust, and which one to discard.
+
+
+SECTION ONE. WHAT WAS IN DISPUTE
+
+Two coordinate sets were circulating for the same four sites in the same runner script.
+Both were at some point described as verified.
+Only one of the two fits a file that exists.
+
+The four sites, named plainly:
+1. The comparison block that checks the token count, the token sha and the payload sha against two frozen constants.
+2. The line that emits the unenforced comparison field named vs_frozen_699.
+3. The payload-sha guard and its raise.
+4. The warm-repeat gate read.
+
+
+SECTION TWO. FOUR COPIES AND WHY THE NUMBERS DIVERGE
+
+copy                    bytes  lines  sha256                                                            git state
+main tree working copy  51941  1087   6f1d983f94a001f0648d123ca5ccf786d9a5ef9d8da011b1398dba2a500a363e  tracked and MODIFIED
+main tree at HEAD       45936  975    39812817f6fb3f7ef90863312b79e2d28db4b843a60bc852a1a62d9bdb4d04bf  committed at 2c855218
+integration worktree    40059  906    b37ee3d5bea823836e7744aa7d1fa1fda7f5acdea4399e211c53d4aa48cc1488  tracked and clean
+approved-blob worktree  36454  821    c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35  tracked and clean
+
+Mechanism, stated plainly:
+The working copy adds 194 lines and removes 82 above those sites.
+All four sites therefore keep their text and are merely DISPLACED.
+The displacement is 91 lines before the guard, and 112 lines before the comparison block and the emit.
+Two truthful readers of two different copies therefore report two different line numbers for identical code.
+There is no contradiction between them, and no error in either reading.
+
+
+SECTION THREE. THE COORDINATE SET PER COPY
+
+copy                    comparison block                        emit  guard and raise  gate read
+main tree at HEAD       707 to 720 (comparisons 716, 717, 718)  745   501 and 502      884
+main tree working copy  819 to 832                              857   592 and 593      996
+integration worktree    646 to 658                              684   520 and 521      815
+approved-blob worktree  561 to 573                              599   435 and 436      730
+
+Which set to cite, and why:
+The COMMITTED blob in the main tree is the addressable, reproducible set.
+Cite the main tree at HEAD row, naming commit 2c855218 and blob 04bc4d21.
+A figure cited without naming its copy is unusable, because the same code moves by hundreds of lines between copies.
+
+
+SECTION FOUR. THE WITHDRAWN SET
+
+A second set was circulated and described as verified. It read as follows:
+comparison 809 to 822, field at 847, guard at 592 and 593, pass decision at 831 and 833.
+
+Reconciliation tested this set against all four copies, and against the commits that touch the path.
+It fits NO copy as a set.
+
+Measured reasons:
+In the working copy, 809 is a different statement entirely, and 822 closes a different function, so the comparison is not there.
+No copy emits the field at 847.
+The guard at 592 and 593 is real in the WORKING COPY only, and is at 501 and 502 at HEAD, so that one number is truthful about a different copy than the rest of the set.
+831 and 833 land on unrelated code in every copy, and the process-id lookup that was attributed to 884 is at 847 in the working copy.
+
+Conclusion: the set is not a reading of any file that exists, it is WITHDRAWN, and it must never be cited, quoted or merged into another coordinate list.
+
+This set was propagated into a long-lived notes file before the reconciliation, so a reader may meet it there.
+Meeting it there is not evidence for it.
+
+
+SECTION FIVE. THE OPERATIVE RULE FOR FUTURE CITATIONS
+
+1. Every source line citation names its copy, by path plus commit id or blob id.
+2. Cite the committed blob for anything that will be reviewed later, because a working copy changes under the citation.
+3. When two sets of numbers disagree, do not average them. Reconcile by re-reading. Do not prefer the set that was described more confidently.
+4. A number that fits one site in one copy is not evidence for the rest of its set. That is exactly how the withdrawn set survived as long as it did.
+
+
+SECTION SIX. THE LIMIT OF THIS RECORD
+
+The reconciliation enumerated four copies by explicit path, and by traversal outside the isolated directory.
+It could not enumerate anything inside an arm directory, so a fifth exported copy of the runner inside an arm directory cannot be excluded.
+This record establishes where the code sits. It does not establish what the code does, and it bears on no candidate mechanism.

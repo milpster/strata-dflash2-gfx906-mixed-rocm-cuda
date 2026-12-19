@@ -1,0 +1,1 @@
+LEG GATE rec_trunc2.json: record exists but cannot be parsed (JSONDecodeError: Unterminated string starting at: line 1 column 16 (char 15)) -> Leg INVALID (rec_trunc2.json.INVALID); not banked.

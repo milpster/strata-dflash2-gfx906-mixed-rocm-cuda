@@ -1,0 +1,292 @@
+diagnostic engine build preflight record
+
+VERDICT: NO-GO as the box now stands.
+
+The build is sound in every input it can check, and it cannot start. Stage one of the
+hardened build script refuses to run while production serves on port 8009, and
+production is up now. That is a scheduling fact, not a defect in the build, the patch,
+the script or the machine. The operator decides when the port is free.
+
+Measured for this record on 2026-12-16. Every check below was re-run by this lane and
+carries the number or the file and line that decides it. Where a figure came from
+another lane instead of this one, the line says reported.
+
+FILE UNDER TEST
+  hardened script: /mnt/srcds/Strata-wt-diagnostic-build-script/run/pp-opt-warm-temp0-20261214/window3/build_and_stage_diagnostic_engine.sh
+    18144 bytes, sha256 d7a618a976185cf84355966348d0b60006f649be1d82ffeebcf1390eaf158461, mtime 2026-12-16 10:40:47
+  design: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/diagnostic_engine_build_design.txt
+  patch worktree: /mnt/srcds/Strata-wt-diagnostic-loan-zero, branch warm-loan-zero-diagnostic
+
+
+PASSED CHECKS
+
+PASS 1. The script cannot build the wrong source tree.
+  Deciding measurement: the source tree is a literal absolute path constant, WT at
+  script line 9, and configure reads cmake -S "${WT}" at script line 135, with BUILD
+  derived from it at line 12. No invocation directory, PWD or relative path enters
+  either value. Running the script from the build-script worktree therefore still
+  configures /mnt/srcds/Strata-wt-diagnostic-loan-zero. The dangerous wrong-source
+  failure, silently compiling a different checkout, is not available through any
+  argument this script accepts.
+
+PASS 2. Configure flags agree between script and design, switch for switch.
+  Deciding measurement: script lines 135-147 and the design's configure block in section
+  3, build and staging recipe, carry the same twelve settings:
+  STRATA_HIP_GFX906=ON, STRATA_ENABLE_HIP=OFF,
+  CMAKE_HIP_ARCHITECTURES=gfx906, CMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++,
+  CMAKE_PREFIX_PATH=/opt/rocm-6.1.0, the -DCMAKE_HIP_FLAGS pair with the gcc-15 pin and
+  the 6.1.0 include, STRATA_ENABLE_DFLASH2=ON, STRATA_HAVE_DFLASH2=OFF,
+  STRATA_PREFILL_MMQ=OFF, STRATA_BUILD_EXPERT_HELPER=OFF, CMAKE_BUILD_TYPE=Release and
+  the PATH prefix. Two real differences exist and both are additions in the script:
+  a. the script adds -DSTRATA_BUILD_TESTS=OFF at line 147; the design has no tests
+     switch at all.
+     The script is the correct one here. The incumbent's own recorded cache has tests
+     off, STRATA_BUILD_TESTS:BOOL=OFF at
+     /mnt/srcds/Strata-wt-warm-repeat-determinism/build-warm-repeat-hip/CMakeCache.txt:770,
+     so the script matches the historically measured configuration and the design text
+     is the outlier.
+  b. the script caps concurrency at four jobs, JOBS=4 at line 31 and
+     --parallel "${JOBS}" at line 153; the design's build line in that same recipe
+     carries no parallel argument, so it would use all sixteen cores (nproc reports 16).
+     The cap is deliberate: script line 151 records why, HIP translation units are
+     memory hungry and this box reports little free RAM.
+
+PASS 3. No stale build cache can redirect this build.
+  Deciding measurement: the target build directory
+  /mnt/srcds/Strata-wt-diagnostic-loan-zero/build-warm-divergence-gfx906 does not exist,
+  and that worktree contains no directory matching build-*, count 0.
+  For contrast, a stale cache from another checkout does exist in this repository:
+  /mnt/srcds/Strata/build-906/CMakeCache.txt, 69 MiB tree, mtime 2026-10-05, records
+  CMAKE_HOME_DIRECTORY:INTERNAL=/home/srcds/dev/Strata at line 953 and
+  CMAKE_CACHEFILE_DIR:INTERNAL=/home/srcds/dev/Strata/build-906 at line 854. It is a
+  foreign checkout and must not be used as a comparison point for this pin.
+
+PASS 4. Disk is a non-issue.
+  Deciding measurement: df reports 277,147,942,912 bytes available on /mnt, 258.1 GiB,
+  df -h 259G at 72 per cent used. Need is about 1 GiB: a comparable existing build tree
+  is 881 MiB (/mnt/srcds/Strata-wt-warm-repeat-determinism/build-warm-repeat-hip,
+  du -sh), and the staged engine binary is 50,656,128 bytes,
+  .../candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata. Headroom is roughly 250 times
+  the need. It becomes a problem below about 2 GiB free, which would be about 0.8 per cent
+  of the space now measured as available.
+
+PASS 5. Toolchain present and executable.
+  Deciding measurement, each tested directly: /opt/rocm-6.1.0 present and executable,
+  /opt/rocm-6.1.0/llvm/bin/clang++ executable, /opt/rocm-6.1.0/include present,
+  /usr/lib/gcc/x86_64-linux-gnu/15 present, /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4
+  present, /opt/rocm-6.1.0/lib/libhipblas.so.2 present, /opt/rocm-6.1.0/lib/libamdhip64.so.6
+  executable. cmake --version reports cmake version 4.2.1.
+  One dependency worth naming: both ninja and cmake resolve through pyenv shims,
+  command -v giving /home/srcds/.pyenv/shims/ninja and /home/srcds/.pyenv/shims/cmake.
+  The build therefore depends on that pyenv remaining reachable and readable by the
+  user who runs it.
+
+PASS 6. The pin target is free and the helper to copy is trustworthy.
+  Deciding measurement:
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-divergence-diagnostic-0e8782e2
+  does not exist, so the exclusive mkdir at script line 225 cannot collide. The older
+  pin candidate-pin-warm-repeat-0e8782e2 passes its own sums, sha256sum -c SHA256SUMS
+  returns OK for both entries: rpcw-hip/strata
+  638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d and
+  rpcw-cuda/strata-expert-helper
+  bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b.
+
+PASS 7. The post-build diagnostic-switch grep will pass.
+  Deciding measurement: in the patched source the loan switch
+  STRATA_WARM_PREFILL_ZERO_LOAN appears five times, all in
+  /mnt/srcds/Strata-wt-diagnostic-loan-zero/src/program/generate.cpp at lines 21717,
+  21721, 21730, 21813 and 21839 (grep -rc reports 5); the trace switch
+  STRATA_WARM_DIVERGENCE_TRACE appears zero times anywhere under src and include. The
+  script's alternation at line 194 accepts either name, so the loan switch satisfies it.
+
+PASS 8. Neither file points a builder at the stale build-906 tree, except to forbid it.
+  Deciding measurement: the string build-906 does not occur in the hardened script at
+  all (grep count 0). In the design it occurs exactly once, inside the embedded-build-path
+  correction note that follows item 12, whose purpose is to forbid using that tree as a
+  comparison point.
+  One remaining pointer is still live and is recorded as a defect of the repository, not
+  of these two files: /mnt/srcds/Strata/AGENTS.md:110 in the MACHINE FACTS block still
+  prescribes cmake -S . -B build-906, and the design cites that block as its authority
+  from item 12's source line (AGENTS.md:103-130) and from the opening paragraph of
+  section 3, build and staging recipe (AGENTS.md:109-128). Anyone following the design's
+  citations therefore lands on the stale tree, even though the design's own correction
+  note tells them not to.
+
+
+FAILED CHECKS, ALL IN STAGE ONE, WHICH IS WHY THE BUILD CANNOT START
+
+FAIL 1. Something listens on port 8009.
+  Deciding measurement, ss -ltnp sport = :8009:
+  LISTEN 0      256    127.0.0.1:8009 0.0.0.0:*    users:(("python",pid=1972300,fd=11))
+  The script's own guard is at lines 103-105 and fails with the text WINDOW STILL
+  SERVING on this condition. Nothing was sent to that socket; this is the kernel's
+  listening table only.
+
+FAIL 2. Two live engine processes match the candidate-pin pattern.
+  Deciding measurement, the script's own stage-one scan at lines 107-116, which resolves
+  /proc/PID/exe for every process, reproduced here:
+  1972696  /mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata
+  1971715  /mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-cuda/strata-expert-helper
+  These are the production engine and the production helper. The script fails with
+  ENGINE PROCESSES ALIVE on this condition.
+
+FAIL 3. A live pair supervisor would bring both of them back.
+  Deciding measurement:
+  /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed-supervisor.json names supervisor pid
+  1971515; kill -0 succeeds on that pid and /proc/1971515/cmdline contains
+  /mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py, with the state file, the lock
+  /mnt/srcds/Strata/run/mixed-supervisor.lock and --stage-cpus 3,5,7,9,11,13,15.
+  This supervisor respawns its pair forever. A builder who killed only pids 1972696 and
+  1971715 would find them back within one supervisor generation, and possibly mid-link.
+  Stopping must go through the state file, never through a pattern kill. That is the
+  repository's own hard-won rule, /mnt/srcds/Strata/AGENTS.md:162-167: kill logic lives
+  in on-disk scripts only, stop and boot are separate invocations, and supervisors are
+  TERMed via their state files. The script enforces exactly this at lines 118-126 and
+  sends the builder to ./stop-all.sh.
+  Seven other state files under /mnt/srcds/Strata/run/ name pids that are not alive,
+  prod-mixed, prod-swift-iq3_s-mixed, prod-swift-iq3s-f16kv-mixed, prod-ud-iq3xxs-mixed,
+  r7-trial, trial-arena54 and trial-spill40; they are stale records, not live risk.
+
+
+DOCUMENTATION DEFECTS
+
+DEFECT 1. The design's third precondition refused a correct tree. Corrected while this
+  record was being written; both states are recorded.
+  The defect as preflighted. The check read, verbatim:
+  test "$(git -C "$wt" rev-parse HEAD)" = 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae || exit 1
+  It required HEAD to equal the base commit. The actual HEAD of the patch worktree is
+  3456dfec821f9e471bbbef4937d5c9345417c5fa on branch warm-loan-zero-diagnostic, two
+  commits past that base: e333b15134, adding the loan-zero patch to
+  src/program/generate.cpp (127 insertions), and 3456dfec82, adding the patch notes. A
+  builder following that text literally stopped with exit 1 on a tree that was exactly
+  right.
+  The hardened script was and is the correct one here: it refuses only when HEAD equals
+  the base commit, script lines 59-65, and otherwise proceeds.
+  The correction, measured 2026-12-16. The other lane has rewired that third
+  precondition check to
+  git -C "$wt" merge-base --is-ancestor 0e8782e2... HEAD && ... --is-ancestor e333b15134
+  HEAD && ... --is-ancestor 3456dfec82 HEAD && test rev-list --count base..HEAD = 2 &&
+  test rev-parse 3456dfec82 = rev-parse HEAD || exit 1, and kept the old text verbatim in
+  its own correction note immediately below the block as the record of what was approved.
+  The precondition now accepts this tree and still rejects a tree behind the base, on
+  another branch, missing a patch commit, or carrying extra commits. The configure block
+  still carries no tests switch, as recorded under PASS 2, and the build-906 pointer of
+  PASS 8 is unchanged. This record did not edit the design.
+  Line numbers inside the design are not stable and are not quoted here for that reason.
+  Another lane was editing the design continuously while this record was written. Observed
+  sizes and mtimes, each a real reading: 36564 bytes at 09:41:11, 45357 bytes at 11:11:25,
+  53688 bytes at 11:14:28, 53834 bytes at 11:15:32; sha256 observed at the last two of
+  those readings, 6862597f9e3deefc... and 73e7463bd83fcf18... respectively. It may have
+  moved again since. Re-measure the design before relying on any figure here, and cite it
+  by section and item name, not by line.
+
+DEFECT 2. A second, older copy of the script with the same file name is unhardened.
+  Both paths and both sha256 values, measured:
+  hardened, correct:
+    /mnt/srcds/Strata-wt-diagnostic-build-script/run/pp-opt-warm-temp0-20261214/window3/build_and_stage_diagnostic_engine.sh
+    18144 bytes, d7a618a976185cf84355966348d0b60006f649be1d82ffeebcf1390eaf158461
+  older, unhardened:
+    /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/build_and_stage_diagnostic_engine.sh
+    17389 bytes, a168c6130eabf382d25482f94090eee5f576b01c5e9289c2c3e2235bf175513e
+  Deciding measurement: diff between the two shows two hunks and nothing else. The older
+  copy lacks INCUMBENT_SHA at the hardened copy's line 35 and the whole incumbent-sha
+  refusal at lines 88-93; it also lacks -DSTRATA_BUILD_TESTS=OFF at the hardened copy's
+  line 147.
+  Operational rule: verify the sha256 of the script before running it. The two copies
+  share a file name and live under paths a reader will confuse, and invoking the old copy
+  silently runs an unhardened build with tests on and no protection against being handed
+  the incumbent's sha as an expectation.
+
+
+SCOPE GAP, THE THING THE OPERATOR MOST NEEDS TO SEE
+
+The source to be built carries the loan-zero switch but not the warm-divergence trace
+switch. Deciding measurement: STRATA_WARM_PREFILL_ZERO_LOAN occurs five times in
+src/program/generate.cpp, and STRATA_WARM_DIVERGENCE_TRACE occurs zero times under src
+and include of /mnt/srcds/Strata-wt-diagnostic-loan-zero. The commits in the worktree
+confirm it: e333b15134 touches only src/program/generate.cpp and 3456dfec82 touches only
+a notes file; neither touches src/prefill/prefill.cpp.
+
+Consequence: this build can produce the loan receipt and cannot emit the trace records.
+Every trace qualification item in the design is therefore unreachable on this binary:
+the digest captures of items 1 through 6, the targeted operands of item 7, the BLAS call
+record of item 8, the sink of item 10 and the on gate of item 13 that requires complete
+trace records with expected shape and visit coverage. The build answers a narrower
+question than the design describes.
+
+This is not a decision for this lane. It is the operator's call whether to widen the
+patch before building, accept the narrower build, or build now and add trace later.
+
+The cheapest honest framing:
+  What this binary can prove: whether clearing the stage-0 loan changes the reproduced
+  early divergence signature, read from the existing first-logits bytes, claim traces and
+  GDN_HASH lines together with the per-request loan receipt. That is the intervention
+  arm of design item 14, and it is the arm that directly tests the stale-loan hypothesis.
+  What it cannot prove: any statement about which boundary inside a request differs
+  first. Without the trace digests there is no boundary map, so a null or a positive
+  result cannot be localized, cannot distinguish a contents effect from a timing effect,
+  and cannot produce the earliest-difference evidence item 13 requires. A null here
+  narrows the hypothesis; it does not locate anything.
+
+
+COMMAND TO RUN WHEN PRODUCTION IS DOWN
+
+Run as user srcds, from any directory, with the sha verified first:
+
+  sha256sum /mnt/srcds/Strata-wt-diagnostic-build-script/run/pp-opt-warm-temp0-20261214/window3/build_and_stage_diagnostic_engine.sh
+  expect d7a618a976185cf84355966348d0b60006f649be1d82ffeebcf1390eaf158461
+
+  env -u STRATA_DIAG_EXPECTED_ENGINE_SHA -u STRATA_DIAG_ALLOW_UNPATCHED \
+    bash /mnt/srcds/Strata-wt-diagnostic-build-script/run/pp-opt-warm-temp0-20261214/window3/build_and_stage_diagnostic_engine.sh
+
+Required environment conditions, each with its reason:
+  The incumbent-sha expectation must be unset. STRATA_DIAG_EXPECTED_ENGINE_SHA is read at
+  script lines 89-93 and the script fails when it equals the incumbent
+  638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d, because a build in a
+  different directory can never reproduce that sha.
+  The unpatched override must not be relied on. STRATA_DIAG_ALLOW_UNPATCHED only has an
+  effect when HEAD equals the base commit, script lines 61-62; HEAD is 3456dfec82, which
+  is patched, so setting it would buy nothing and would only mask a real absence later at
+  the post-build switch check.
+  It must run as the user who can reach the pyenv shim and the xnack library directory.
+  ninja and cmake resolve through /home/srcds/.pyenv/shims, and the runtime soname lives
+  at /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4; measured readable by srcds, the
+  account that owns them.
+
+Ordered stages, from the script:
+  1/6 preconditions, stage at line 43
+  2/6 configure, line 133
+  3/6 build target strata, line 150
+  4/6 post-build proof, line 156
+  5/6 stage the new pin, line 224
+  6/6 summary, line 262
+
+Two of these are irreversible:
+  Configure fixes the build directory name into the binary bytes. The basename is
+  embedded, so the -B path chosen at line 135 is part of the artifact identity forever;
+  the script's own second-path guard at lines 84-86 exists because a different -B quietly
+  yields a different sha256 for identical source. Changing the name after a build means
+  rebuilding from configure.
+  The exclusive pin creation begins the window after which any failure leaves an
+  incomplete pin a human must move aside by hand. mkdir "${PIN}" at line 225 is the
+  exclusive step, and every later stage fails with the instruction to move the incomplete
+  pin aside, never to overwrite it. From that mkdir onward the pin directory is a state a
+  person owns.
+
+
+MOST LIKELY FAILURE ONCE PRODUCTION IS DOWN
+
+Memory, not disk. Measured now, with production still up:
+  MemTotal 63,644 MiB; MemAvailable 9,690 MiB, with two earlier reads in the same session
+  at 9,249 and 9,085 MiB; free 1,480 to 3,542 MiB depending on page cache; swap total
+  98,303 MiB with 2,522 MiB already used and 95,781 MiB free.
+The largest translation unit in the project is the very file the patch grows:
+src/program/generate.cpp at 1,916,129 bytes, the file e333b15134 adds 127 lines to. The
+next largest are src/dsv41/ds4_model.cu at 857,840 bytes and src/prefill/prefill.cpp at
+675,526 bytes. Four of those compiling at once against roughly 9.5 GiB of available
+memory is the thinnest margin in this whole plan, and it shrinks further once a boot is
+contemplated.
+Mitigation: drop the job count if available memory approaches zero while watching the
+build. JOBS is one assignment at script line 31, and the build consumes it at line 153;
+running with two jobs costs wall time and nothing else. Do not let the build reach swap;
+watch MemAvailable and SwapFree during stage 3/6.

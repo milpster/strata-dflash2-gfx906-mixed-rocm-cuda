@@ -1,0 +1,69 @@
+{
+ "leg_gates": {},
+ "pin_gates": {
+  "pin_failed_absent": true,
+  "refusal_lines_absent": true,
+  "on_readback_present": true,
+  "on_readback_share_zero": true,
+  "on_readback_mtmin_one": true,
+  "claim_batch_1_present": true,
+  "prefill_pin_took_present": true,
+  "loop_pin_took_present": true
+ },
+ "capture_gates": {
+  "first_logits_1_nonempty": true,
+  "first_logits_2_nonempty": true,
+  "second_token_logits_nonempty": true,
+  "spec_trace_nonempty": true,
+  "state_hash_gdn_all_legs": true
+ },
+ "capture_counts": {
+  "first_logits_bytes": {
+   "first-logits.1": 1,
+   "first-logits.2": 1
+  },
+  "second_token_logits_bytes": 48,
+  "second_token_logits_records": 0,
+  "spec_trace_bytes": 2,
+  "state_hash_gdn_serve_lines_per_leg": {
+   "warmup": 1,
+   "warm_repeat_1": 1,
+   "warm_repeat_2": 1
+  },
+  "state_hash_gdn_serve_lines_total": 3,
+  "gdn_prefill_lines_per_leg": {
+   "warmup": 0,
+   "warm_repeat_1": 0,
+   "warm_repeat_2": 0
+  },
+  "gdn_prefill_lines_total": 0,
+  "gdn_hash_state_hash_gdn_lines_per_leg": {
+   "warmup": 1,
+   "warm_repeat_1": 1,
+   "warm_repeat_2": 1
+  },
+  "gdn_hash_state_hash_gdn_lines_total": 3
+ },
+ "boundary_leg_gates": {
+  "warmup": {
+   "leg_bound_to_boot": true,
+   "proc_env_strata_prefill_claim_trace": true,
+   "proc_env_strata_prefill_helper": true,
+   "warm_on_share_zero": true,
+   "warm_on_mtmin_one": true,
+   "prompt_gemm_pin_took": true,
+   "leg_log_readable": true
+  }
+ },
+ "boundary_leg_counts": {
+  "warmup_claim_trace_lines": 0,
+  "warmup_claim_trace_layers": []
+ },
+ "bad": [],
+ "limitations": [
+  "the flag does not pin the expert helper's arithmetic: the helper is a separate process running device kernels (generate.cpp note at the ON block)",
+  "helper process identity is a best-effort /proc scan; the helper= stats on the completed serving line are the authoritative helper evidence",
+  "the prefill-GEMM and loop-BLAS 'pin took' lines are created lazily; they are accepted from boot or post-leg full-log scans and a 'pin FAILED' line fails closed at any scan time",
+  "/proc environ cannot show values the engine sets at runtime with setenv"
+ ]
+}

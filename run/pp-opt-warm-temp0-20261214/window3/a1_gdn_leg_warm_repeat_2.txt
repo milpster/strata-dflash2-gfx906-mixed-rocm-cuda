@@ -1,0 +1,40 @@
+strata prefill: GDN_HASH 634a 2a97 04ae 0bca b5e0 dbc4 229e 5929 3305 2555 7aa7 796b dde4 2812 0dbd 44e3 0a94 3f6e 8c04 06ff bb90 fc10 7743 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 
+strata prefill: GDN_HASH b12b 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 
+strata prefill: GDN_HASH 634a 2a97 04ae 0bca b5e0 dbc4 229e 5929 3305 2555 7aa7 796b dde4 2812 0dbd 44e3 0a94 3f6e 8c04 06ff bb90 fc10 7743 468d f2ae 4e54 403e 44e5 36b7 dbc6 3f0c d2e2 4425 29de 
+strata prefill: GDN_HASH b12b be8a 7993 1839 6875 0513 2c4a afb4 dec6 8b08 6fd2 d3cc 00e6 472b 
+strata prefill: GDN_HASH cd88 7b3c be3d 783b 3030 f6c0 ef16 ea60 6c32 e9ea 48f4 3f5e 1d49 ffe4 7d76 7741 f3c0 796e c5c1 841e 4864 abdc aacb 468d f2ae 4e54 403e 44e5 36b7 dbc6 3f0c d2e2 4425 29de 
+strata prefill: GDN_HASH 621c be8a 7993 1839 6875 0513 2c4a afb4 dec6 8b08 6fd2 d3cc 00e6 472b 
+strata prefill: GDN_HASH cd88 7b3c be3d 783b 3030 f6c0 ef16 ea60 6c32 e9ea 48f4 3f5e 1d49 ffe4 7d76 7741 f3c0 796e c5c1 841e 4864 abdc aacb 9ce5 887c 48b8 f02e 0c0a 71dd 6cf6 1da3 60f4 d2c4 967e 
+strata prefill: GDN_HASH 621c ad90 9bb7 6e45 2997 8491 4a8e e232 3394 061c 9100 310b 912f b2e9 
+strata prefill: GDN_HASH cde5 a8ab 4610 83f8 f5cb f333 4902 9956 164f e840 e1b7 bb4c b802 0a94 f7dc 677a 8c39 a57a 546e 2357 fc4a 4f8f 8b89 9ce5 887c 48b8 f02e 0c0a 71dd 6cf6 1da3 60f4 d2c4 967e 
+strata prefill: GDN_HASH 9c4a ad90 9bb7 6e45 2997 8491 4a8e e232 3394 061c 9100 310b 912f b2e9 
+strata prefill: GDN_HASH cde5 a8ab 4610 83f8 f5cb f333 4902 9956 164f e840 e1b7 bb4c b802 0a94 f7dc 677a 8c39 a57a 546e 2357 fc4a 4f8f 8b89 5b8b 2c36 4fb0 dca0 413e 6e4f 2f19 45d3 8871 1e8b cbb1 
+strata prefill: GDN_HASH 9c4a 8e6a dbd0 c381 ab78 d426 6844 ae37 a9ae e60a 2976 af3e aa45 5f19 
+strata prefill: GDN_HASH e4c6 051a 059e 4b93 a2ee ad20 4d86 34c0 3acf 0a53 d8db 36ed 67dd 3fbd 96ae a9f1 ebae 5218 9c18 1deb 4e8c 3335 46c1 5b8b 2c36 4fb0 dca0 413e 6e4f 2f19 45d3 8871 1e8b cbb1 
+strata prefill: GDN_HASH 04f3 8e6a dbd0 c381 ab78 d426 6844 ae37 a9ae e60a 2976 af3e aa45 5f19 
+strata prefill: GDN_HASH e4c6 051a 059e 4b93 a2ee ad20 4d86 34c0 3acf 0a53 d8db 36ed 67dd 3fbd 96ae a9f1 ebae 5218 9c18 1deb 4e8c 3335 46c1 66ec 8083 7603 865d 562d 48ec 0b38 9014 4ec5 9bd9 7b51 
+strata prefill: GDN_HASH 04f3 5ba0 efa1 506e 7daa 2ff6 1c78 f691 38b2 1b84 5476 ba8f bd9f c6ca 
+strata prefill: GDN_HASH bb80 0f75 ef0a e77b ec87 d78e c682 bd5a ad2e 7db7 9c4d c40e 898e 4592 0d11 3ce4 f1b2 9525 04ca 11f3 d08e 350f c1ef 66ec 8083 7603 865d 562d 48ec 0b38 9014 4ec5 9bd9 7b51 
+strata prefill: GDN_HASH 67fd 5ba0 efa1 506e 7daa 2ff6 1c78 f691 38b2 1b84 5476 ba8f bd9f c6ca 
+strata prefill: GDN_HASH bb80 0f75 ef0a e77b ec87 d78e c682 bd5a ad2e 7db7 9c4d c40e 898e 4592 0d11 3ce4 f1b2 9525 04ca 11f3 d08e 350f c1ef b2d8 5c6f 0ab7 e08e d8aa f13b 4e7b 1ef9 c567 bc89 ea4d 
+strata prefill: GDN_HASH 67fd 63df ec51 72a3 f2ab 0a9b 850a e38d eb60 f8df 6581 9357 822b 9f90 
+strata prefill: GDN_HASH bb2c 4c8c 7c05 2df5 8718 6dda 1bd4 bb6b 0a51 6803 c787 b75c 4c1a bc8e fe17 ddbb 668b 98ad ed10 434b e6df 2391 72f4 b2d8 5c6f 0ab7 e08e d8aa f13b 4e7b 1ef9 c567 bc89 ea4d 
+strata prefill: GDN_HASH a059 63df ec51 72a3 f2ab 0a9b 850a e38d eb60 f8df 6581 9357 822b 9f90 
+strata prefill: GDN_HASH bb2c 4c8c 7c05 2df5 8718 6dda 1bd4 bb6b 0a51 6803 c787 b75c 4c1a bc8e fe17 ddbb 668b 98ad ed10 434b e6df 2391 72f4 82c2 ee84 6570 0429 caed a821 a882 1aa2 3a19 2f2b ef23 
+strata prefill: GDN_HASH a059 e6e1 7a39 c0a7 4b7d 6c23 bf1c 0cfe 34ac 4d5c 197a be06 5aa8 c720 
+strata prefill: GDN_HASH 4486 2342 b79e 44a6 9902 1b9a 612b 555b 828f eef3 3375 20e9 95a1 72e9 d325 57b8 cd63 1a60 99bd ec5d 9822 a6d0 78d3 82c2 ee84 6570 0429 caed a821 a882 1aa2 3a19 2f2b ef23 
+strata prefill: GDN_HASH bdeb e6e1 7a39 c0a7 4b7d 6c23 bf1c 0cfe 34ac 4d5c 197a be06 5aa8 c720 
+strata prefill: GDN_HASH 4486 2342 b79e 44a6 9902 1b9a 612b 555b 828f eef3 3375 20e9 95a1 72e9 d325 57b8 cd63 1a60 99bd ec5d 9822 a6d0 78d3 295d c6bb 3ec8 8baa 9ec2 6b98 28ee 71cc 387f 4226 9d4c 
+strata prefill: GDN_HASH bdeb d180 8aa2 9d8f 2867 4aa7 8a0e e2f9 01d8 861f 55e1 fd74 e650 dbf9 
+strata prefill: GDN_HASH 71e6 1d75 0bbc 6c4c 10e2 2207 7971 b7f1 280e c6c2 fad1 f290 9e4d c35f 7241 69b9 5e79 4da0 7320 9dd6 2490 89ae 1bf8 295d c6bb 3ec8 8baa 9ec2 6b98 28ee 71cc 387f 4226 9d4c 
+strata prefill: GDN_HASH cb96 d180 8aa2 9d8f 2867 4aa7 8a0e e2f9 01d8 861f 55e1 fd74 e650 dbf9 
+strata prefill: GDN_HASH 71e6 1d75 0bbc 6c4c 10e2 2207 7971 b7f1 280e c6c2 fad1 f290 9e4d c35f 7241 69b9 5e79 4da0 7320 9dd6 2490 89ae 1bf8 3672 ec1f 7759 f597 822e 623e 8db6 4f8a c4d1 2997 cc34 
+strata prefill: GDN_HASH cb96 335d f7ad 268a b3a6 a404 a25b 8784 a244 3a75 4495 af04 3f93 1e0b 
+strata prefill: GDN_HASH dbd1 f4c6 1358 c0a1 e335 30c9 6f43 c339 9256 965f 2044 603b 1f85 9d96 738f 78a9 2144 f88f 649b f4e4 bf18 eec0 26db 3672 ec1f 7759 f597 822e 623e 8db6 4f8a c4d1 2997 cc34 
+strata prefill: GDN_HASH 935d 335d f7ad 268a b3a6 a404 a25b 8784 a244 3a75 4495 af04 3f93 1e0b 
+strata prefill: GDN_HASH dbd1 f4c6 1358 c0a1 e335 30c9 6f43 c339 9256 965f 2044 603b 1f85 9d96 738f 78a9 2144 f88f 649b f4e4 bf18 eec0 26db e1af 7cb5 cdec 40b4 00b7 5d0c 7b09 78be 576d 05ad 95e7 
+strata prefill: GDN_HASH 935d 46f5 255d e8f8 aa23 719d 6e83 f4b2 a50d 8420 fcf4 4eaf aad5 5024 
+strata prefill: GDN_HASH 031f 28c6 fbcb 3bc1 aeb8 63b4 28da 48b4 da7f 3c15 b4c2 05da ee65 bc14 2bd8 fc72 54bc 868f d37b 8371 e84f c554 ab10 e1af 7cb5 cdec 40b4 00b7 5d0c 7b09 78be 576d 05ad 95e7 
+strata prefill: GDN_HASH 1107 46f5 255d e8f8 aa23 719d 6e83 f4b2 a50d 8420 fcf4 4eaf aad5 5024 
+strata prefill: GDN_HASH 031f 28c6 fbcb 3bc1 aeb8 63b4 28da 48b4 da7f 3c15 b4c2 05da ee65 bc14 2bd8 fc72 54bc 868f d37b 8371 e84f c554 ab10 21be c055 093f 99ab ad08 0393 b2e1 c5b5 78d1 160b 3158 
+strata prefill: GDN_HASH 1107 893a 3c7f f036 44a3 f606 cac1 401c 563c f3f9 e70e e94b 9766 87db 

@@ -1,0 +1,140 @@
+{
+ "strict_coverage": {
+  "enabled": true,
+  "ids": {
+   "path": "data/quant_quality/v1/set.ids.json",
+   "sha256": "414634dda432e4d9a6199831ae6282bea6776b082c1cb7655d3e3dc5ed14f749",
+   "version": "v1",
+   "seg_tokens": 1000,
+   "vocab_size": null
+  },
+  "segments": [
+   {
+    "name": "code",
+    "ids": 1000,
+    "expected_keys": 999
+   },
+   {
+    "name": "docs",
+    "ids": 1000,
+    "expected_keys": 999
+   },
+   {
+    "name": "english",
+    "ids": 1000,
+    "expected_keys": 999
+   },
+   {
+    "name": "multilingual",
+    "ids": 1000,
+    "expected_keys": 999
+   },
+   {
+    "name": "agent",
+    "ids": 1000,
+    "expected_keys": 999
+   }
+  ],
+  "arms": [
+   {
+    "role": "reference",
+    "path": "/mnt/srcds/Strata/bench/ab-v0210/quality/out/qq0218-F.tsv",
+    "sha256": "d6d875bc966199a2f080bd27ab17428cb10e5e435ae54f9e5cd55bcafac73acf",
+    "seg_json_sha256": "6ac5fbe76b3c36886d44c8b2352da526180c3aee7f5cb883631dcda44f9de140",
+    "rows": 4995,
+    "keys": "exact",
+    "segments": [
+     "code",
+     "docs",
+     "english",
+     "multilingual",
+     "agent"
+    ]
+   },
+   {
+    "role": "run",
+    "path": "/mnt/srcds/Strata/bench/ab-v0210/quality/out/qq0218-N0.tsv",
+    "sha256": "d6d875bc966199a2f080bd27ab17428cb10e5e435ae54f9e5cd55bcafac73acf",
+    "seg_json_sha256": "5d7d24f024f8abe4063147ae2481799c66aafc9961839654cd8c5d424e735792",
+    "rows": 4995,
+    "keys": "exact",
+    "segments": [
+     "code",
+     "docs",
+     "english",
+     "multilingual",
+     "agent"
+    ]
+   }
+  ],
+  "expect_sha256_checked": false,
+  "provenance": {
+   "bound": [
+    "frozen ids file (sha256, typed ids)",
+    "each arm's TSV and .seg.json bytes (sha256)",
+    "each arm's exact ordered segment identities and (q, ids[q+1]) keys"
+   ],
+   "declared": [],
+   "not_bound": [
+    "the capture behind the files: engine and helper pins",
+    "helper usage in the legs",
+    "the effective pass evidence"
+   ],
+   "capture_bound": false,
+   "clearance": "none"
+  }
+ },
+ "values": {
+  "code": {
+   "positions": 999,
+   "top1": 1.0,
+   "kl": 0.0,
+   "ppl_ref": 1.9994288372691733,
+   "ppl": 1.9994288372691733
+  },
+  "docs": {
+   "positions": 999,
+   "top1": 1.0,
+   "kl": 0.0,
+   "ppl_ref": 9.590436082972884,
+   "ppl": 9.590436082972884
+  },
+  "english": {
+   "positions": 999,
+   "top1": 1.0,
+   "kl": 0.0,
+   "ppl_ref": 4.114479068938662,
+   "ppl": 4.114479068938662
+  },
+  "multilingual": {
+   "positions": 999,
+   "top1": 1.0,
+   "kl": 0.0,
+   "ppl_ref": 2.687306398945453,
+   "ppl": 2.687306398945453
+  },
+  "agent": {
+   "positions": 999,
+   "top1": 1.0,
+   "kl": 0.0,
+   "ppl_ref": 4.3903335877685405,
+   "ppl": 4.3903335877685405
+  },
+  "all": {
+   "positions": 4995,
+   "top1": 1.0,
+   "kl": 0.0,
+   "kl_p99": 0.0,
+   "ppl_ref": 3.924413618379124,
+   "ppl": 3.924413618379124
+  }
+ },
+ "integrated": {
+  "state": "unavailable",
+  "missing": [
+   "matched engine and helper pins",
+   "helper-on usage evidence for every leg",
+   "effective pass evidence"
+  ]
+ }
+}

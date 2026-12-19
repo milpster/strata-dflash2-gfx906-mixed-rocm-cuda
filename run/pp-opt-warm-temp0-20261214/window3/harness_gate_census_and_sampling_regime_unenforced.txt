@@ -1,0 +1,301 @@
+Harness gate census and the unenforced sampling regime
+Dated 2026-12-16.  Written by a fixer lane.  No engine claim is made here.
+
+Every figure below is labelled with the file and line it came from.  All paths are
+relative to run/pp-opt-warm-temp0-20261214/window3/ unless stated otherwise.
+Short names used throughout:
+
+  LADDER    run_warm_temp0_ladder.py                        (821 lines)
+  DRAFTON   run_warm_temp0_ladder.draft_on.py              (1477 lines)
+  BOUNDARY  run_warm_temp0_ladder.boundary_candidate.py    (2568 lines)
+  PART3D    run_part3d_tuned_table_window.py               (1574 lines)
+  TEST      test_window_runner_transient_retry.py          (2250 lines)
+
+  LADDER and run_warm_temp0_ladder.native_candidate.py are byte-identical
+  (sha256 c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35 for
+  both, sha256sum).  They are one file counted twice.  The .before_* copies are
+  superseded snapshots and are not counted.
+
+
+1.  THE NEGATIVE THAT DECIDES IT
+
+The five sampling words appear in the gate surface in exactly two ways, and
+neither is a check.
+
+Writes into the request body, one per runner, identical line shape:
+
+  LADDER       line 107   "temperature": 0.0, "stream": False,
+  DRAFTON      line 403   "temperature": 0.0, "stream": False,
+  BOUNDARY     line 563   "temperature": 0.0, "stream": False,
+  PART3D       line 431   "temperature": 0.0, "stream": False,
+
+The unrelated document-generator seed, same value at four sites:
+
+  LADDER       line 426   phw.build_documents(seed=20261208, ...)
+  DRAFTON      line 862   phw.build_documents(seed=20261208, ...)
+  BOUNDARY     line 1438  phw.build_documents(seed=20261208, ...)
+  PART3D       line 863   phw.build_documents(seed=20261208, ...)
+
+Occurrence counts over the five files in scope (grep -o -i -c, per word):
+temperature 1/1/1/1/0, top_p 0/0/0/0/1, top_k 0/0/0/0/0, min_p 0/0/0/0/0,
+seed 1/1/1/1/0, sampling 0/0/0/0/0, ordered LADDER/DRAFTON/BOUNDARY/PART3D/TEST.
+The single TEST top_p hit is a substring of an unrelated test name at TEST line
+1415: check("B15_sequence_adjudicate_stop_persists_then_reraises", ...).  It is
+the characters "stop_p" of "stop_persists".  It is not a sampling word.
+
+Nothing reads any of these back.  Nothing compares them.  Nothing asserts that a
+leg ran at temperature zero.  The regime's own value is written and then dropped.
+
+
+2.  THE PAYLOAD HASH COVERS MESSAGES ONLY
+
+  BOUNDARY line 1446
+    payload_sha = hashlib.sha256(json.dumps(msgs, sort_keys=True).encode()).hexdigest()
+  BOUNDARY line 1447
+    if payload_sha != FROZEN_PAYLOAD_SHA:
+  BOUNDARY line 33
+    FROZEN_PAYLOAD_SHA = "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581"
+
+The hash input is msgs.  The body the sampler actually receives is built at
+BOUNDARY lines 561 to 568 and carries: model, messages, max_tokens, temperature,
+stream, chat_template_kwargs.  Everything except messages is outside the hash.
+
+This is a correction, and it should be read as one.  An identical payload sha
+across legs proves the messages were identical.  It proves nothing about the
+request the sampler received.  A campaign statement that read the matching
+payload sha as proof of an identical request is wrong on that second point.
+
+The same construction appears in every sibling: LADDER 434 with frozen sha at
+31, DRAFTON 870 with frozen sha at 81, PART3D 871 with frozen sha at 101.  All
+four pin the same literal 1f07079669e01a... The correction is campaign-wide, not
+local to the boundary runner.  The gate that reads it is BOUNDARY 1704
+(payload_match), LADDER 572, DRAFTON 1071, PART3D 1083.
+
+
+3.  THE RECORDED EVIDENCE COULD NOT HAVE MADE A VIOLATION VISIBLE
+
+This is stronger than saying a gate would miss it: the artifact carries no
+sampling record to miss.
+
+Six leg logs (records/leg_*.engine-log.txt) of the two draft-on arms,
+draft_on_2/helper_mt_min_cpu0_retry (3) and
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry (3).
+grep -o -i counts for temperature, top_p, top_k, min_p, seed, sampling are zero
+for all six files, every word.  The same zero holds for the a1_issuer_inline_01
+leg logs (3 files).
+
+Two full engine logs, draft_on_2/.../logs/engine.log (474 lines) and
+boundary_capture_staged_engine_draft_on_2/.../logs/engine.log (597 lines).  Each
+has exactly two whole-log matches, and both are decoys:
+
+  temperature  1 occurrence, line 10, prose banner:
+    "... helper timeout 600000 ms; warm temperature-zero repeats a ..."
+  min_p        1 occurrence, line 6, the drafting threshold inside the argv echo:
+    --spec-min-p 0.5
+  top_p        0
+  top_k        0
+  seed         0
+  sampling     0
+
+--spec-min-p 0.5 is the speculative drafting threshold.  It is not a sampling
+cutoff and does not speak to the sampler.  Its presence is why a careless grep
+for "min" hits something.
+
+The single completed per-request serve line, quoted verbatim from
+draft_on_2/helper_mt_min_cpu0_retry/records/leg_warmup.engine-log.txt line 168:
+
+strata serve: prompt 154734 tokens = 0 reused + 154734 read in 492805 ms (314.0 tok/s), 1503 generated in 71386 ms (21.1 tok/s), drafts accepted 847 of 1541, 0 checkpoints helper=reqs=28048 rows=234597 bytes=2402273280 timeouts=0 fallbacks=0 warm_repeat_determinism=1 helper_busy=0
+
+It carries prompt size, reuse, generated count, draft counters, helper stats, the
+determinism flag and helper_busy.  It carries no sampling parameter.  The
+per-leg record (records/leg_warm_repeat_1.json, key list read with json.load)
+has no temperature, top_p, top_k, seed or sampling key either; it has
+payload_sha256 and no max_tokens.
+
+One caution for a later reader: draft_on/helper_mt_min_cpu0/logs/engine.log does
+contain 30 hits for temperature and 60 for seed.  That log is a failed boot whose
+text is the engine's printed usage, lines 79-80, 508-509, 937-938, 1366-1367
+("--seed S   enable sampling with this Philox seed").  It is not a serving log of
+an arm and is excluded from the count above.
+
+
+4.  GATE CENSUS, GROUPED BY FAMILY
+
+Scope of this count: the gate dict that the boundary runner assembles and writes
+into records/evidence.json, which is the fullest gate surface of the four
+runners.  Boot refusals (the problems list, BOUNDARY 1358-1433) are treated in
+section 6, because those are the ones that do compare config against launch.
+
+Classification is by what the predicate actually asserts.  Where a gate merely
+restates a boolean computed upstream, it is classified by that upstream
+computation.  "Presence only" means the predicate is bool(x), len(x) > 0,
+count == 0 or "key absent": it proves something existed or did not.  "Value /
+agreement" means two independently produced values are compared, or a measured
+value is compared to a frozen or hard-coded reference: it can prove that two
+things agree.
+
+family                          gates  presence  value/agr  vacuous  in evidence
+A  per-leg response accounting     18       8        10        0        yes
+B  boot pin scan                    8       6         2        0        yes
+C  capture artifacts                6       6         0        0        5 of 6
+D  process/env/memory binding      13       5         7        1        no
+   total                           45      25        19        1
+
+  A  BOUNDARY 1557-1593, one dict per leg, three legs.
+  B  BOUNDARY 1600-1610, pin_evidence_gates.
+  C  BOUNDARY 1623-1661, capture_evidence_gates.
+  D  BOUNDARY 1150-1203, boundary_leg_gates, 13 keys when ENGINE_ENV is empty
+     as it is here (BOUNDARY 207: ENGINE_ENV = {}).
+
+  Presence only, 25, by family:
+    A (8)  no_retry_markers, ids_nonempty, one_completed_serve_line,
+           helper_reqs_gt0, helper_timeouts_zero, helper_fallbacks_zero,
+           drafts_offered_gt0, drafts_accepted_gt0
+    B (6)  pin_failed_absent, refusal_lines_absent, on_readback_present,
+           claim_batch_1_present, prefill_pin_took_present,
+           loop_pin_took_present
+    C (6)  first_logits_1_nonempty, first_logits_2_nonempty,
+           second_token_logits_nonempty, spec_trace_nonempty,
+           state_hash_gdn_all_legs, gdn_prefill_all_legs
+    D (5)  prompt_gemm_pin_took, mem_sampler_ok, mem_peak_rss_mib_numeric,
+           mem_peak_min_avail_mib_numeric, leg_log_readable
+
+  Value or agreement, 19, by family:
+    A (10) same_process, usage_prompt_154734, usage_cached_zero,
+           ids_match_completion, token_hash_saved_matches, serve_prompt_154734,
+           serve_zero_reuse, warm_flag_proof, helper_busy_zero,
+           drafts_counts_valid
+    B (2)  on_readback_share_zero, on_readback_mtmin_one
+    C (0)  none
+    D (7)  leg_bound_to_boot, proc_env_strata_prefill_claim_trace,
+           proc_env_strata_prefill_helper, warm_on_share_zero,
+           warm_on_mtmin_one, mem_sampler_bound_to_engine,
+           mem_peak_max_vram_mib_present
+
+What each family proves, and does not prove:
+
+  A  proves each leg produced one non-empty completion, one completed serve line
+     with the expected prompt size and zero reuse, positive helper and draft
+     counters, and a token set that hashes to the stored file.  It does not
+     prove that the request behind those legs was the same request, because the
+     response cannot show its own request.
+  B  proves the pin scan found no FAILED line, no refusal snippet, and found the
+     ON read-back, claim batch and both "pin took" lines.  It does not prove any
+     two boots agreed; a line that exists in both logs passes whether or not the
+     values behind the two lines match.
+  C  proves artifacts exist and are non-empty.  It does not prove their contents
+     agree with anything, and none of the six reads a value inside the artifact.
+  D  proves the leg was served by the process that was booted, and that the
+     environment keys it expects are present.  It does not prove the request
+     carried the regime's settings.
+
+Count difference from the record that prompted this file: that record reported
+twenty presence-only gates.  I count 25 over the same four families.  The
+difference is that its list omits no_retry_markers' siblings in A, namely
+helper_timeouts_zero, helper_fallbacks_zero and one_completed_serve_line, all of
+which are count-or-presence predicates at BOUNDARY 1583, 1584 and 1571, and it
+omits prompt_gemm_pin_took, leg_log_readable, mem_peak_rss_mib_numeric and
+mem_peak_min_avail_mib_numeric at BOUNDARY 1177, 1203, 1193 and 1195.  Its list
+also names gates from the boot stage and from PART3D, which are outside the
+scope of this census and are counted in section 6 instead.
+
+Family D is in the current runner but is absent from both draft-on arms'
+evidence.json (top-level keys read with json.load: leg_gates, pin_gates,
+capture_gates, capture_counts, bad, limitations for the staged arm; leg_gates,
+pin_gates, bad, limitations for draft_on_2).  Families A and B are recorded in
+both.  Family C is recorded in the staged arm only, with five of six keys.
+
+
+5.  THE ONE VACUOUS GATE, RECORDED AND CLOSED
+
+mem_peak_max_swap_used_mib_numeric, BOUNDARY lines 1197 to 1199, tests
+isinstance(..., int) and >= 0 on a field that the sampler initialises to 0 and
+only maxes (bench/ab-v0210/rpcprof/ab9_driver.py line 260 sets it to 0, line 277
+only takes a max), so its predicate cannot be false.  It is recorded here only so
+that a later reader does not spend time re-deriving it, and it is OUT OF SCOPE BY
+OPERATOR DIRECTIVE: the operator has directed that swap residue is ignored and
+that there is no swap gate in this campaign.
+
+
+6.  WHAT THE HARNESS CAN AND CANNOT CATCH
+
+  can catch                                                                   where
+  config versus launch, engine binary path and sha256                          BOUNDARY 1363-1365,
+                                                                               binary_provenance 722-782,
+                                                                               compared to pin SHA256SUMS
+  config versus launch, named environment keys read from the live process      BOUNDARY 1333-1382,
+  environ and compared to the expected value                                   /proc/<pid>/environ
+  config versus launch, an enumerated list of start flags                      BOUNDARY 1273-1304
+                                                                               draft_on_arg_gates and
+                                                                               1026-1073 variant_gates
+  cannot catch                                                                evidence
+  config versus request, of any kind                                           no runner re-reads the
+                                                                               per-attempt window-config.json
+                                                                               after writing it: written at
+                                                                               BOUNDARY 1015, LADDER 285,
+                                                                               DRAFTON 618, PART3D 642; the
+                                                                               runner's only later reference
+                                                                               is the env var string at
+                                                                               BOUNDARY 1313 (TEST 1570 is
+                                                                               the suite, not the runner)
+  a whole-argv set equality anywhere                                           no such comparison exists;
+                                                                               every start-flag check reads a
+                                                                               single flag's value and
+                                                                               compares it to a literal
+
+The flag checks compare against HARD-CODED LITERALS, not against the config file.
+Confirmed at BOUNDARY 1289-1299 (flag_values("--spec") != ["5"],
+flag_values("--loop-passes") != ["2"], flag_values("--pcie-frac") != ["0"]) and
+BOUNDARY 1040-1045 (literal string membership "--adapt-min-gain 1000000000",
+"--adapt-swaps 0", "--no-prefill-borrow").  The config that produced the launch
+is never the right-hand side of any comparison.  That is the shape of the hole:
+the flags are checked against what the runner believes, and the sampling
+settings are checked against nothing.
+
+The concrete consequence in these two arms: each per-attempt window-config.json
+carries a sampling block of temperature 1.0, top_p 0.95, top_k 20, min_p 0.0
+(read with json.load from both arms and from the frozen source
+run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_2_retry/window-config.json,
+which has the same block), while the request body sets temperature 0.0 and no
+other sampling field (BOUNDARY 561-568).  The two disagree, both are on disk, and
+nothing compared them.  No cause is assigned here for that disagreement.
+
+That mismatch is not inert, which is why the unchecked path matters.  The server
+does read the config's sampling block and uses it as per-request defaults: loaded
+at serve/server.py 10067 (sampling_defaults_from_config), stored at 5225, and
+merged at 6694 as defaults under the request's own values, so a field the request
+sets wins and a field it omits comes from the config.  The measured effect on
+these arms is that temperature 0.0 reaches the sampler from the request, while
+top_p 0.95, top_k 20, min_p 0.0, repetition_penalty 1.0 and presence_penalty 0.0
+reach it from the operator-editable config file.  The regime's sampling value is
+therefore authored in two places, by two different mechanisms, and no gate in any
+runner reads either of them back.  serve/server.py is byte-identical in both arms
+(sha256 beaacc55d325e6bad553b5a7442d548fab9ffb0e18f84defe491c8a067a579e5).
+
+
+7.  THE SMALLEST GATE THAT WOULD HAVE CAUGHT IT, DESIGN ONLY, NOT BUILT
+
+This is a design note.  It is not built, and no lane has been authorised to build
+it.
+
+It belongs beside usage_prompt_154734 (BOUNDARY 1559), where the other
+per-request regime properties are already proven against a module-top constant
+(USAGE_PROMPT_TOKENS = 154734, BOUNDARY 68).  The gate would read both ends of
+the chain in one test: the sampling fields the runner itself put into the request
+body, captured into the leg record at send time rather than re-derived later, and
+compared against one frozen expected dict pinned at module top beside
+USAGE_PROMPT_TOKENS, failing as invalid evidence rather than as a mismatch.
+Because the runner authors the body, such a gate cannot be satisfied by a config
+the operator edits.
+
+Two reinforcements, also design only:
+  extend the payload hash input from msgs to the full body with sort_keys, so the
+  frozen reference covers sampling as well as messages;
+  have boot re-read the per-attempt window-config.json and assert that its
+  sampling fields equal the request dict.
+
+
+Scope note on this file.  It records a defect in the test harness.  It makes no
+claim about the engine, names no cause for any divergence between arms, and
+proposes no measurement.  It touches no runner, no checklist and no ruling
+record.

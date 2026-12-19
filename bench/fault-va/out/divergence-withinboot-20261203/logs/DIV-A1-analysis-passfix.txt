@@ -1,0 +1,200 @@
+=== DIV-A1 RE-ANALYSIS WITH THE C8 PASS-KEYING FIX (2026-12-03)
+C8 FIX  counters are keyed (request, pass, relative chunk, gpu), not (pass, raw chunk, gpu).
+        The chunk number is boot-wide across requests in one boot: send 5's 535-token
+        wrap read logged its counters as chunk 9 and the pre-fix detector filed them as
+        pass 0, corrupting the warm-vs-cold counter comparison. Request 0 pass 0 is the
+        primary detector; a wrap read (request >= 1) is reported in its own section and is
+        never compared against a cold send. Pre-fix output: logs/DIV-A1-analysis.txt.
+C9 ADD  per pair: the top-5-restricted max|delta| and each dump's top-1 margin (top logit
+        minus runner-up), with margin>delta read as argmax-stable-by-margin.
+COMMAND /mnt/srcds/Strata/.venv/bin/python analyze_withinboot.py --elog /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-engine.log \
+        --run records/run1..run4 --spec-trace logs/DIV-A1-spectrace.txt \
+        --first-logits logs/DIV-A1-firstlogits.txt --baseline-run bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r1 --baseline-run bench/fault-va/out/castagna-ab-window-2026-12-03/records/A1-r2
+
+=== within-boot repeat analysis
+elog      /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-engine.log (48689 bytes)
+run dirs  /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/records/run1, /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/records/run2, /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/records/run3, /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/records/run4
+requests  8
+keying    (request, pass, relative chunk, gpu) - C8: the chunk number is boot-wide, so
+          a wrap-up read's counters are request >= 1, never request-0 pass 0
+
+-- requests
+send label                    kind    wall_s sha16             elog window        counters   cache
+1    run1/DIV1/req0           cold    262.75 0ea5d1a684a4997c  12122..31919       16+0+0w    idle_skip1
+2    run1/DIV1/req1           warm    24.146 dfbc3bf43f655348  31919..33768       none       disk_park_skip1,idle_skip1,parked1
+3    run2/DIV2/req0           warm    18.496 fc7110101d1b1952  33768..35299       none       disk_park_skip1,idle_skip1,parked1
+4    run2/DIV2/req1           warm    18.068 91d27ad54bb6d984  35299..36830       none       disk_park_skip1,idle_skip1,parked1
+5    run3/DIV3/req0           warm    37.528 550ffb9f7193a6fd  36830..43016       0+0+2w     disk_park_skip2,idle_skip2,parked2
+6    run3/DIV3/req1           warm    15.376 331af8d30885a72d  43016..44547       none       disk_park_skip1,idle_skip1,parked1
+7    run4/DIV4/req0           warm    26.155 9bd340d312e295b9  44547..47158       none       disk_park_skip1,idle_skip2,parked1
+8    run4/DIV4/req1           warm    12.609 bc4089fc126cb17e  47158..48689       none       disk_park_skip1,idle_skip1,parked1
+(counters = request-0 pass-0 keys + request-0 later-pass keys + wrap-request keys)
+
+-- prompt lines per send (one per engine request; a thinking wrap-up adds one)
+1    run1/DIV1/req0           prompt total=119919 reused=0 read=119919 generated=526
+2    run1/DIV1/req1           prompt total=119919 reused=119914 read=5 generated=799
+3    run2/DIV2/req0           prompt total=119919 reused=119914 read=5 generated=644
+4    run2/DIV2/req1           prompt total=119919 reused=119914 read=5 generated=612
+5    run3/DIV3/req0           prompt total=119919 reused=119914 read=5 generated=514
+5    run3/DIV3/req0           wrap   total=120449 reused=119914 read=535 generated=378
+6    run3/DIV3/req1           prompt total=119919 reused=119914 read=5 generated=552
+7    run4/DIV4/req0           prompt total=119919 reused=119914 read=5 generated=512
+7    run4/DIV4/req0           wrap   total=120449 reused=120430 read=19 generated=433
+8    run4/DIV4/req1           prompt total=119919 reused=119914 read=5 generated=480
+
+-- prefill counter comparison, REQUEST 0 PASS 0 only (primary detector; key = chunk, gpu)
+pair                          keys differing first differing          detail
+s1 vs s2                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1
+s1 vs s3                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0
+s1 vs s4                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req1
+s1 vs s5                         -         - -                        NOT COMPARABLE: no prefill counters in run3/DIV3/req0
+s1 vs s6                         -         - -                        NOT COMPARABLE: no prefill counters in run3/DIV3/req1
+s1 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run4/DIV4/req0
+s1 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run4/DIV4/req1
+s2 vs s3                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1, run2/DIV2/req0
+s2 vs s4                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1, run2/DIV2/req1
+s2 vs s5                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1, run3/DIV3/req0
+s2 vs s6                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1, run3/DIV3/req1
+s2 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1, run4/DIV4/req0
+s2 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1, run4/DIV4/req1
+s3 vs s4                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0, run2/DIV2/req1
+s3 vs s5                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0, run3/DIV3/req0
+s3 vs s6                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0, run3/DIV3/req1
+s3 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0, run4/DIV4/req0
+s3 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0, run4/DIV4/req1
+s4 vs s5                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req1, run3/DIV3/req0
+s4 vs s6                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req1, run3/DIV3/req1
+s4 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req1, run4/DIV4/req0
+s4 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req1, run4/DIV4/req1
+s5 vs s6                         -         - -                        NOT COMPARABLE: no prefill counters in run3/DIV3/req0, run3/DIV3/req1
+s5 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run3/DIV3/req0, run4/DIV4/req0
+s5 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run3/DIV3/req0, run4/DIV4/req1
+s6 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run3/DIV3/req1, run4/DIV4/req0
+s6 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run3/DIV3/req1, run4/DIV4/req1
+s7 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run4/DIV4/req0, run4/DIV4/req1
+
+-- request-0 later passes (wrap-up re-reads; compared only where BOTH sends have the pass)
+(no pass >= 1 in two sends of this window; nothing to compare here)
+
+-- wrap-up request counters (request >= 1; a different prompt, reported, never pass 0)
+(no wrap-up request printed counters in two sends of this window; nothing to compare)
+
+-- cold send vs baselines (cold-vs-cold, same arm/pin/prompt; REQUEST 0 PASS 0 only)
+window cold send: s1 run1/DIV1/req0 sha 0ea5d1a684a4997c
+baseline                      keys differing first differing          detail
+  (baseline A1-r1/A1: sha 0ea5d1a684a4997c, elog A1-r1-engine.log)
+A1-r1/A1                        16         0 -                        identical
+  (baseline A1-r2/A1: sha 02beed9361ef4720, elog A1-r2-engine.log)
+A1-r2/A1                        16         8 chunk 5 gpu 0            chunk 5 gpu 0: groups_gu 9210->9212; groups_dn 9210->9212; ngx_gu 9210->9212; ngx_dn 9210->9212; helper_pairs 198->195
+                                             chunk 5 gpu 1            groups_gu 5826->5828; groups_dn 5826->5828; ngx_gu 5826->5828; ngx_dn 5826->5828
+                                             chunk 6 gpu 0            helper_pairs 203->202
+                                             chunk 6 gpu 1            groups_gu 5931->5956; groups_dn 5931->5956; ngx_gu 5931->5956; ngx_dn 5931->5956
+                                             chunk 7 gpu 0            groups_gu 9507->9510; groups_dn 9507->9510; ngx_gu 9507->9510; ngx_dn 9507->9510; helper_pairs 197->196
+                                                                      ... 3 more
+
+-- response shas
+0ea5d1a684a4997c   1  s1 (run1/DIV1/req0)
+331af8d30885a72d   1  s6 (run3/DIV3/req1)
+550ffb9f7193a6fd   1  s5 (run3/DIV3/req0)
+91d27ad54bb6d984   1  s4 (run2/DIV2/req1)
+9bd340d312e295b9   1  s7 (run4/DIV4/req0)
+bc4089fc126cb17e   1  s8 (run4/DIV4/req1)
+dfbc3bf43f655348   1  s2 (run1/DIV1/req1)
+fc7110101d1b1952   1  s3 (run2/DIV2/req0)
+verdict: 8 sends -> 8 distinct replies: DIVERGENT
+warm sends: 7 -> 7 distinct replies: warm-to-warm DIVERGENT
+
+-- first-logits dumps (/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-firstlogits.txt.<n>, one per first window)
+mapping: mapped by prompt-line count (10 dumps = 10 prompt lines)
+  .0   first  s1 run1/DIV1/req0                 993280 bytes  248320 floats  sha 8b2eb9b47cdc353b
+  .1   first  s2 run1/DIV1/req1                 993280 bytes  248320 floats  sha 2ba2d0f052fb867b
+  .2   first  s3 run2/DIV2/req0                 993280 bytes  248320 floats  sha a2162ab5e404d2e7
+  .3   first  s4 run2/DIV2/req1                 993280 bytes  248320 floats  sha 120ed77bcdbf8acf
+  .4   first  s5 run3/DIV3/req0                 993280 bytes  248320 floats  sha dbfb921430c34fa7
+  .5   wrap   s5 run3/DIV3/req0                 993280 bytes  248320 floats  sha aa44bbdbb07864dd
+  .6   first  s6 run3/DIV3/req1                 993280 bytes  248320 floats  sha 20525f018fb58900
+  .7   first  s7 run4/DIV4/req0                 993280 bytes  248320 floats  sha 9831920b0fb48722
+  .8   wrap   s7 run4/DIV4/req0                 993280 bytes  248320 floats  sha aa7232e868fc8bc2
+  .9   first  s8 run4/DIV4/req1                 993280 bytes  248320 floats  sha e3a4775377cfd884
+
+pair         kind       eq    max|delta|     top5|d| argmax    top5   marginA  marginB  marginD  d@argmax verdict
+.0 vs .1     cold-warm  no      0.932914    0.276231 same (760) 5/5     5.8787   5.9640  -0.0854   -0.1551 margin>delta: argmax stable by margin
+.0 vs .2     cold-warm  no      0.699889    0.193321 same (760) 5/5     5.8787   5.9870  -0.1083   -0.1933 margin>delta: argmax stable by margin
+.0 vs .3     cold-warm  no       1.14957    0.386529 same (760) 4/5     5.8787   5.5954  +0.2833   +0.0317 margin>delta: argmax stable by margin
+.0 vs .4     cold-warm  no      0.716257    0.178459 same (760) 5/5     5.8787   5.7446  +0.1341   -0.0444 margin>delta: argmax stable by margin
+.0 vs .5     wrap       no       12.1741     9.70663 760 vs 40 1/5     5.8787   0.1824  +5.6963   +8.7248 ARGMAX DIFFERS
+.0 vs .6     cold-warm  no      0.710598    0.249866 same (760) 4/5     5.8787   5.9082  -0.0295   -0.1892 margin>delta: argmax stable by margin
+.0 vs .7     cold-warm  no      0.512405    0.258894 same (760) 5/5     5.8787   5.9672  -0.0885   -0.2589 margin>delta: argmax stable by margin
+.0 vs .8     wrap       no       12.2636     10.7418 760 vs 1919 1/5     5.8787   0.5579  +5.3207  +10.2112 ARGMAX DIFFERS
+.0 vs .9     cold-warm  no      0.767986    0.219917 same (760) 5/5     5.8787   5.6113  +0.2674   +0.1986 margin>delta: argmax stable by margin
+.1 vs .2     warm-warm  no      0.924182    0.153914 same (760) 5/5     5.9640   5.9870  -0.0230   -0.0382 margin>delta: argmax stable by margin
+.1 vs .3     warm-warm  no       1.52928    0.325268 same (760) 4/5     5.9640   5.5954  +0.3686   +0.1869 margin>delta: argmax stable by margin
+.1 vs .4     warm-warm  no      0.730054    0.183883 same (760) 5/5     5.9640   5.7446  +0.2194   +0.1107 margin>delta: argmax stable by margin
+.1 vs .5     wrap       no       11.8016     9.74476 760 vs 40 1/5     5.9640   0.1824  +5.7817   +8.8800 ARGMAX DIFFERS
+.1 vs .6     warm-warm  no      0.780177    0.265628 same (760) 4/5     5.9640   5.9082  +0.0559   -0.0341 margin>delta: argmax stable by margin
+.1 vs .7     warm-warm  no      0.687478     0.24685 same (760) 5/5     5.9640   5.9672  -0.0032   -0.1038 margin>delta: argmax stable by margin
+.1 vs .8     wrap       no       11.8912     10.7799 760 vs 1919 1/5     5.9640   0.5579  +5.4061  +10.3663 ARGMAX DIFFERS
+.1 vs .9     warm-warm  no       1.04596    0.353765 same (760) 5/5     5.9640   5.6113  +0.3528   +0.3538 margin>delta: argmax stable by margin
+.2 vs .3     warm-warm  no       1.25063    0.414824 same (760) 4/5     5.9870   5.5954  +0.3916   +0.2251 margin>delta: argmax stable by margin
+.2 vs .4     warm-warm  no      0.882172     0.14892 same (760) 5/5     5.9870   5.7446  +0.2424   +0.1489 margin>delta: argmax stable by margin
+.2 vs .5     wrap       no       12.2697     9.73758 760 vs 40 1/5     5.9870   0.1824  +5.8047   +8.9181 ARGMAX DIFFERS
+.2 vs .6     warm-warm  no      0.990742    0.278162 same (760) 4/5     5.9870   5.9082  +0.0789   +0.0041 margin>delta: argmax stable by margin
+.2 vs .7     warm-warm  no      0.807523   0.0929356 same (760) 5/5     5.9870   5.9672  +0.0198   -0.0656 margin>delta: argmax stable by margin
+.2 vs .8     wrap       no       12.3593     10.7728 760 vs 1919 1/5     5.9870   0.5579  +5.4291  +10.4045 ARGMAX DIFFERS
+.2 vs .9     warm-warm  no      0.651652    0.391962 same (760) 5/5     5.9870   5.6113  +0.3758   +0.3920 margin>delta: argmax stable by margin
+.3 vs .4     warm-warm  no       1.26723     0.29402 same (760) 4/5     5.5954   5.7446  -0.1492   -0.0761 margin>delta: argmax stable by margin
+.3 vs .5     wrap       no       12.5791       10.07 760 vs 40 1/5     5.5954   0.1824  +5.4130   +8.6931 ARGMAX DIFFERS
+.3 vs .6     warm-warm  no       1.34181    0.349412 same (760) 5/5     5.5954   5.9082  -0.3128   -0.2209 margin>delta: argmax stable by margin
+.3 vs .7     warm-warm  no        1.2901     0.42471 same (760) 4/5     5.5954   5.9672  -0.3718   -0.2906 margin>delta: argmax stable by margin
+.3 vs .8     wrap       no       12.6687     11.1052 760 vs 1919 1/5     5.5954   0.5579  +5.0375  +10.1794 ARGMAX DIFFERS
+.3 vs .9     warm-warm  no       1.39989    0.478403 same (760) 4/5     5.5954   5.6113  -0.0159   +0.1669 margin>delta: argmax stable by margin
+.4 vs .5     wrap       no       12.0256     9.77601 760 vs 40 1/5     5.7446   0.1824  +5.5623   +8.7692 ARGMAX DIFFERS
+.4 vs .6     warm-warm  no      0.876715    0.188416 same (760) 4/5     5.7446   5.9082  -0.1635   -0.1448 margin>delta: argmax stable by margin
+.4 vs .7     warm-warm  no      0.583279    0.214493 same (760) 5/5     5.7446   5.9672  -0.2226   -0.2145 margin>delta: argmax stable by margin
+.4 vs .8     wrap       no       12.1152     10.8112 760 vs 1919 1/5     5.7446   0.5579  +5.1867  +10.2556 ARGMAX DIFFERS
+.4 vs .9     warm-warm  no      0.708706    0.243042 same (760) 5/5     5.7446   5.6113  +0.1334   +0.2430 margin>delta: argmax stable by margin
+.5 vs .6     wrap       no        11.937      9.8415 40 vs 760 1/5     0.1824   5.9082  -5.7258   +7.7832 ARGMAX DIFFERS
+.5 vs .7     wrap       no       12.1243     9.73898 40 vs 760 1/5     0.1824   5.9672  -5.7849   +7.6035 ARGMAX DIFFERS
+.5 vs .8     wrap       no       4.74712     2.86693 40 vs 1919 5/5     0.1824   0.5579  -0.3756   +2.8669 ARGMAX DIFFERS
+.5 vs .9     wrap       no       12.2312     9.59162 40 vs 760 1/5     0.1824   5.6113  -5.4289   +7.4773 ARGMAX DIFFERS
+.6 vs .7     warm-warm  no      0.800677    0.288048 same (760) 4/5     5.9082   5.9672  -0.0591   -0.0697 margin>delta: argmax stable by margin
+.6 vs .8     wrap       no       12.0265     10.8767 760 vs 1919 1/5     5.9082   0.5579  +5.3502  +10.4004 ARGMAX DIFFERS
+.6 vs .9     warm-warm  no      0.793943     0.38784 same (760) 4/5     5.9082   5.6113  +0.2969   +0.3878 margin>delta: argmax stable by margin
+.7 vs .8     wrap       no       12.2139     10.7742 760 vs 1919 1/5     5.9672   0.5579  +5.4093  +10.4701 ARGMAX DIFFERS
+.7 vs .9     warm-warm  no      0.802402    0.457535 same (760) 5/5     5.9672   5.6113  +0.3560   +0.4575 margin>delta: argmax stable by margin
+.8 vs .9     wrap       no       12.3208     10.6268 1919 vs 760 1/5     0.5579   5.6113  -5.0533   +0.4865 ARGMAX DIFFERS
+(top5|d| = max|delta| restricted to the top-5 of either vector; margin = top-1 logit
+ minus runner-up per dump; marginD = marginA - marginB; d@argmax = delta at A's
+ argmax. margin>delta means the surviving argmax could not have flipped.)
+(the first window's forward pass is not bit-for-bit reproducible; the dump is taken
+ after every MoE layer, so it cannot place the noise before or at the router)
+
+-- spec trace (/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-spectrace.txt)
+229376 bytes, 10 request block(s)
+  s1 run1/DIV1/req0        1 block(s): prompt 119919 df2 0 spec 5 rounds 179
+  s2 run1/DIV1/req1        1 block(s): prompt 119919 df2 0 spec 5 rounds 299
+  s3 run2/DIV2/req0        1 block(s): prompt 119919 df2 0 spec 5 rounds 239
+  s4 run2/DIV2/req1        1 block(s): prompt 119919 df2 0 spec 5 rounds 233
+  s5 run3/DIV3/req0        2 block(s): prompt 119919 df2 0 spec 5 rounds 190; prompt 120449 df2 0 spec 5 rounds 133
+  s6 run3/DIV3/req1        1 block(s): prompt 119919 df2 0 spec 5 rounds 192
+  s7 run4/DIV4/req0        2 block(s): prompt 119919 df2 0 spec 5 rounds 186; prompt 120449 df2 0 spec 5 rounds 136
+  s8 run4/DIV4/req1        1 block(s): prompt 119919 df2 0 spec 5 rounds 143
+
+reference: s1 first round commits [1156, 682, 3766]
+send                     rounds first diff     ids at that round
+run1/DIV1/req0              179 -              same as s1 in all 179 rounds
+run1/DIV1/req1              299 round 20       [487, 328, 7611] (ref [487, 328, 29554])
+run2/DIV2/req0              239 round 8        [10968] (ref [24297])
+run2/DIV2/req1              233 round 1        [264, 1546, 1248] (ref [264, 10632])
+run3/DIV3/req0              190 round 20       [487, 328, 39242] (ref [487, 328, 29554])
+run3/DIV3/req1              192 round 20       [487, 328, 7611] (ref [487, 328, 29554])
+run4/DIV4/req0              186 round 29       [487, 328, 8298] (ref [487, 328, 23429])
+run4/DIV4/req1              143 round 38       [487, 328, 3112] (ref [487, 328, 5334])
+(rounds are traced from the second window on; the FIRST generated token is only in the logits dump)
+
+-- notes
+cold sends with request-0 pass-0 counters: 1 of 1; warm sends without: 7 of 7
+warm requests print no per-chunk prefill counters on this pin (conversation-cache
+resume); the counter detector is defined on cold requests, the shas cover the warm ones.
+C8: a wrap-up read > --short-read (64) prints counters in request >= 1; those keys are
+reported in the wrap section only and never counted against a cold send's pass 0.

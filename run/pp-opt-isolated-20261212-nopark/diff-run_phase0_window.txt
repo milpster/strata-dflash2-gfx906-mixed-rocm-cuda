@@ -1,0 +1,66 @@
+--- /mnt/srcds/Strata/run/pp-opt-isolated-20261212/run_phase0_window.py	2026-12-12 19:15:39.601561052 +0100
++++ run_phase0_window.py	2026-12-14 16:19:26.966723324 +0100
+@@ -1027,6 +1027,9 @@
+         self.boot_geometry: dict = {}
+         # The four engine switches read from the window boot pid while it is alive.
+         self.engine_flags_env: dict[str, str | None] | None = None
++        # The window boot's engine pid, captured by verify_engine() and forwarded
++        # to the harness so the leg memory sampler tracks the right process.
++        self.engine_pid: int | None = None
+         self.started_at = time.time()
+         self.lines: list[str] = []
+ 
+@@ -1778,6 +1781,7 @@
+         pid = engine_pid(expected_engine)
+         if pid is None:
+             raise StepError(3 if traced else 5, "engine pid not found")
++        self.engine_pid = pid
+         exe = Path(os.readlink(f"/proc/{pid}/exe")).resolve()
+         sha = sha256_file(exe)
+         env = proc_env(pid)
+@@ -2058,6 +2062,8 @@
+             argv += ["--isolated-bracket-a1"]
+         if self.token_log is not None:
+             argv += ["--token-log", str(self.token_log)]
++        if self.engine_pid is not None:
++            argv += ["--engine-pid", str(self.engine_pid)]
+         rc, _ = self.cmd("legs", argv, timeout=None)
+         if not self.execute:
+             self.say("[dry-run] harness exit code is known only after execution")
+@@ -2541,6 +2547,8 @@
+                     help="skip STEP 5 (cross-build comparison and champion arm); "
+                          "prints 'STEP 5 omitted by --no-step5' and records "
+                          "comparison_not_run('omitted: T=2 window')")
++    ap.add_argument("--skip-park", action="store_true",
++                    help="skip STEP 0 (the parked-state snapshot_cache byte-copy)")
+     ap.add_argument("--parity-gate", action=argparse.BooleanOptionalAction, default=True,
+                     help="run the non-gating STEP 1b pack/flag sanity probe "
+                          "(cannot block longer than PROBE_TIMEOUT_S, 900 s)")
+@@ -2557,10 +2565,11 @@
+                          "preflight and refuse the campaign before the first run; "
+                          "stops nothing and needs no --execute")
+     ap.add_argument("--no-gpu-smi", action="store_true", default=argparse.SUPPRESS,
+-                    help="isolation switch: run ZERO rocm-smi / amd-smi / GPU sysfs "
+-                         "reads.  PID, /proc, :8009, socket, /health and SHA256 "
+-                         "gates stay enforced; only the VRAM subprocess reads are "
+-                         "skipped and recorded absent")
++                    help="isolation switch: no rocm-smi, amd-smi or nvidia-smi "
++                         "calls during the run; the per-leg memory sampler reads "
++                         "amdgpu sysfs like ab9_driver.py.  PID, /proc, :8009, "
++                         "socket, /health and SHA256 gates stay enforced; only the "
++                         "VRAM subprocess reads are skipped and recorded absent")
+     ap.add_argument("--health-precondition", action="store_true",
+                     default=argparse.SUPPRESS,
+                     help="determinism/gate only: pass --health-precondition to the "
+@@ -2648,8 +2657,9 @@
+         # preflight() already refuses on the actual per-run budget when this is an
+         # execute run; the old flat 20 GiB check is gone.
+         run.say("")
+-        run.say("STEP 0 byte-copy the current parked state BEFORE anything is stopped")
+-        run.snapshot_cache()
++        if not args.skip_park:
++            run.say("STEP 0 byte-copy the current parked state BEFORE anything is stopped")
++            run.snapshot_cache()
+         run.say("")
+         run.say("STEP 1 stop pair_supervisor, server and serve/server.py; confirm :8009 free")
+         # Record the restore obligation BEFORE the first destructive step.  If the

@@ -1,0 +1,2250 @@
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import inspect
+import io
+import json
+import os
+import shutil
+import struct
+import sys
+import time
+import types
+from argparse import Namespace
+from pathlib import Path
+
+W = Path("/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3")
+RUNNERS = {
+    "boundary": W / "run_warm_temp0_ladder.boundary_candidate.py",
+    "draft_on": W / "run_warm_temp0_ladder.draft_on.py",
+    "part3d": W / "run_part3d_tuned_table_window.py",
+}
+PRE = W / "retry_spec_pre_snapshots"
+VOCAB = 8
+ROW = struct.pack("<6q", VOCAB, 1, 0, 0, 0, 42) + struct.pack("<8f", *([0.5] * VOCAB))
+SCOPE = sys.argv[1] if len(sys.argv) > 1 else ""
+BOUNDARY_PID = 424242
+BOUNDARY_TICKS = 777
+EXPECTED_VRAM_CARDS = frozenset({"card2", "card3", "card4", "nvidia0"})
+PIN_FULL = {"on_readback": ["--warm-repeat-determinism ON:"],
+            "on_readback_share_zero": True, "on_readback_mtmin_one": True,
+            "prefill_pin_took": ["strata prefill gemm ... (the pin took)"],
+            "loop_pin_took": ["strata loop_adapter ... (the pin took)"],
+            "claim_batch_1": ["claim batch read-back 1"],
+            "tuned_solution_lines": ["tuned handle ... (the pin took)"],
+            "pin_failed": [], "refusal_lines": []}
+V_RUNNERS = ("boundary",) if SCOPE == "Vb" else ("boundary", "draft_on", "part3d")
+
+results = []
+
+def check(name: str, ok: bool) -> None:
+    results.append((name, bool(ok)))
+    print(("PASS " if ok else "FAIL ") + name)
+
+def load(path: Path, tag: str) -> types.ModuleType:
+    spec = importlib.util.spec_from_file_location(f"wr_{tag}_{abs(hash(str(path)))}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.time = types.SimpleNamespace(sleep=lambda s: None, time=time.time,
+                                     strftime=time.strftime)
+    class _StubTimeoutExpired(Exception):
+        pass
+
+    mod.subprocess = types.SimpleNamespace(
+        run=lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError(f"forbidden subprocess call: {a}")),
+        TimeoutExpired=_StubTimeoutExpired)
+    mod.urllib = types.SimpleNamespace(
+        request=types.SimpleNamespace(
+            urlopen=lambda *a, **k: (_ for _ in ()).throw(
+                AssertionError(f"forbidden urllib.urlopen call: {a}")),
+            Request=lambda *a, **k: (_ for _ in ()).throw(
+                AssertionError(f"forbidden urllib.Request call: {a}"))),
+        error=types.SimpleNamespace(HTTPError=OSError))
+    return mod
+
+def scratch(tag: str) -> Path:
+    d = W / f"scratch_retry_{tag}"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+    return d
+
+def healthy_peaks() -> dict:
+    return {"max_rss_mib": 19_000, "min_avail_mib": 42_000, "max_swap_used_mib": 0,
+            "max_vram_mib": dict.fromkeys(sorted(EXPECTED_VRAM_CARDS), 15_000),
+            "bound": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+            "error": None}
+
+
+def make_leg(name: str, valid: bool = True, status=200, err: str = "",
+             same_process: bool = True, mem_peaks=None) -> dict:
+    return {"leg": name, "valid": valid, "http_status": status,
+            "http_error": err, "same_process": same_process, "mem": {},
+            "token_count": 10, "completion_tokens": 10, "cached_tokens": 0,
+            "prompt_tokens": 154734, "retry_markers": [],
+            "completed_serve_lines": [], "token_ids_sha256": "x" * 64,
+            "payload_sha256": "x" * 64, "prompt_lines": [], "proc_before": {},
+            "mem_peaks": healthy_peaks() if mem_peaks is None else mem_peaks}
+
+def write_capture(adir: Path) -> None:
+    rec = adir / "records"
+    rec.mkdir(parents=True, exist_ok=True)
+    (rec / "first-logits.1").write_bytes(b"a" * 64)
+    (rec / "first-logits.2").write_bytes(b"b" * 64)
+    (rec / "second-token-logits.bin").write_bytes(ROW * 3)
+    (rec / "spec-trace.txt").write_text("trace\n")
+    for leg in ("warmup", "warm_repeat_1", "warm_repeat_2"):
+        (rec / f"leg_{leg}.engine-log.txt").write_text("strata prefill: GDN_HASH d=1\n")
+
+def install(mod: types.ModuleType, sc: dict, out: Path, counters: dict) -> None:
+    mod.OUT = out
+    if hasattr(mod, "ENGINE") and getattr(mod, "ENGINE", None) is None:
+        mod.ENGINE = out / "rpcw-hip" / "strata"
+        mod.ENGINE_SHA = "a" * 64
+        mod.HELPER = out / "rpcw-cuda" / "strata-expert-helper"
+    mod.drain_ok = lambda: sc.get("drain_ok", True)
+    mod.wait_health = lambda t: (True, "ok")
+    mod.http_post_chat = lambda *a, **k: (counters.__setitem__("http", counters["http"] + 1)
+                                          or (200, {}, "", 0.0))
+    mod.engine_pid = lambda *a, **k: None
+    mod.restore = lambda **kw: counters.__setitem__("restore", counters["restore"] + 1)
+    if hasattr(mod, "restore_port_free"):
+        mod.restore_port_free = lambda evidence: True
+    mod.pin_scan = lambda p: dict(sc.get("pin_scan", {}))
+    mod.pin_evidence_gates = lambda b, a: {"stub": True}
+    mod.stop_stack = lambda **kw: (counters.__setitem__("stop", counters["stop"] + 1)
+                              or sc.get("stop_stack_rc", 0))
+
+    def boot(adir, variant):
+        seq = sc.get("boot_seq")
+        b = seq[min(counters["boot_i"], len(seq) - 1)] if seq else sc.get("boot", "ok")
+        counters["boot_i"] += 1
+        if sc.get("clean_capture"):
+            write_capture(adir)
+        if sc.get("drop_leg_logs"):
+            for leg in ("warmup", "warm_repeat_1", "warm_repeat_2"):
+                (adir / "records" / f"leg_{leg}.engine-log.txt").unlink(missing_ok=True)
+        if b == "port":
+            raise mod.PortOccupied("something already serves :8009 before the window boot")
+        if b.startswith("bootfail:"):
+            raise mod.BootFailed(b.split("bootfail:", 1)[1])
+        if b == "exception":
+            raise FileNotFoundError("staged engine tree vanished")
+        counters["boot"] += 1
+        return {"pin_scan": dict(sc.get("pin_scan", {}))}
+
+    def run_legs(adir):
+        counters["legs"] += 1
+        if sc.get("stop_file_after_leg"):
+            (mod.OUT / "STOP").touch()
+        idx = min(counters["legs"] - 1, len(sc["legs"]) - 1)
+        recs = sc["legs"][idx]
+        if sc.get("write_leg_logs"):
+            (adir / "records").mkdir(parents=True, exist_ok=True)
+            for r in recs:
+                (adir / f"records/leg_{r['leg']}.engine-log.txt").write_text(
+                    sc.get("leg_log_text", "strata serve: prompt 1 tokens = 0\n"))
+        if sc.get("leg_log_map"):
+            (adir / "records").mkdir(parents=True, exist_ok=True)
+            for leg, txt in sc["leg_log_map"].items():
+                if txt is None:
+                    (adir / "records" / f"leg_{leg}.engine-log.txt").unlink(missing_ok=True)
+                else:
+                    (adir / "records" / f"leg_{leg}.engine-log.txt").write_text(txt)
+        return [dict(r) for r in recs]
+
+    def judge(records, adir):
+        seq = sc.get("evidence_seq")
+        ev = seq[min(counters["legs"] - 1, len(seq) - 1)] if seq else sc.get("evidence", True)
+        return {"one_engine_process_all_legs": {"pass": sc.get("one_proc", True)},
+                "evidence": {r["leg"]: {"stub": ev}
+                             for r in records},
+                "evidence_missing_legs": [],
+                "warm_gate_repeat1_vs_repeat2": {"pass": sc.get("gate", True)},
+                "repeat_gate_repeat1_vs_repeat2": {"pass": sc.get("gate", True)}}
+
+    mod.boot = boot
+    mod.run_legs = run_legs
+    mod.judge = judge
+    if sc.get("capture"):
+        capture_stubs(mod, sc)
+
+def capture_stubs(mod: types.ModuleType, sc: dict) -> None:
+    # Make the checkpoint-2 common per-leg gates coherent under the harness
+    # stubs: boot identity, proc-bound leg records, readable proc-env, full
+    # pin scan.  sc["proc_env"] / sc["leg_log_map"] let a case corrupt one
+    # gate on purpose.
+    mod.BOUNDARY_CAPTURE = True
+    mod.BOUNDARY_VARIANT = sc.get("boundary_variant", "helper_mt_min_cpu0")
+    mod.DRAFTING = sc.get("drafting", "on")
+    mod.read_proc_environ = lambda pid: dict(sc.get("proc_env", {
+        "STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_CLAIM_TRACE": "1"}))
+    real_boot = mod.boot
+
+    def boot_with_identity(adir, variant):
+        ident = real_boot(adir, variant)
+        ident["pin_scan"] = dict(sc.get("pin_scan_after", PIN_FULL))
+        ident.setdefault("engine", {"pid": BOUNDARY_PID,
+                                     "stat_start_ticks": BOUNDARY_TICKS})
+        ident["expected_vram_cards"] = sorted(EXPECTED_VRAM_CARDS)
+        return ident
+
+    mod.boot = boot_with_identity
+    real_run_legs = mod.run_legs
+
+    def run_legs_bound(adir):
+        recs = real_run_legs(adir)
+        for r in recs:
+            r["proc_before"] = {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}
+            r["proc_after"] = {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}
+            r.setdefault("same_process", True)
+        return recs
+
+    mod.run_legs = run_legs_bound
+    mod.pin_scan = lambda p: dict(sc.get("pin_scan_after", PIN_FULL))
+
+def run_case(runner: str, tag: str, sc: dict, lost_reruns: int = 1) -> tuple[dict, dict]:
+    mod = load(RUNNERS[runner], f"{tag}_{runner}")
+    counters = {"boot": 0, "boot_i": 0, "legs": 0, "restore": 0, "stop": 0, "http": 0}
+    counters["mod"] = mod
+    out = scratch(f"{tag}_{runner}")
+    install(mod, sc, out, counters)
+    if runner == "boundary":
+        drafting = sc.get("drafting", "on")
+        variant = sc.get("variant", "helper_mt_min_cpu0")
+        mod.BOUNDARY_CAPTURE = bool(sc.get("capture"))
+        mod.BOUNDARY_VARIANT = variant if sc.get("capture") else None
+        mod.DRAFTING = drafting
+        args = Namespace(drafting=drafting, lost_reruns=lost_reruns,
+                         variants=variant)
+    else:
+        args = Namespace(lost_reruns=lost_reruns)
+    mod.run_ladder(args)
+    vj = out / "ladder_verdict.json"
+    summary = json.loads(vj.read_text()) if vj.exists() else {"variants": []}
+    return summary, counters
+
+def vout(summary: dict) -> dict:
+    return summary["variants"][-1] if summary.get("variants") else {"status": "stopped"}
+
+def att_summary(variant_outcome: dict) -> list:
+    return [{k: a.get(k) for k in ("attempt", "real_attempt", "fail_class",
+                                   "retry_of", "status")}
+            for a in variant_outcome.get("attempts", [])]
+
+LEGS_OK = [make_leg(n) for n in ("warmup", "warm_repeat_1", "warm_repeat_2")]
+LEGS_CRASH = [make_leg("warmup", valid=False, status=503,
+                       err="the engine stopped unexpectedly (exit code 139)",
+                       same_process=False),
+              make_leg("warm_repeat_1"), make_leg("warm_repeat_2")]
+LEGS_TIMEOUT60 = [make_leg("warmup", valid=False, status=None,
+                           err="request timed out after 60 s"),
+                  make_leg("warm_repeat_1"), make_leg("warm_repeat_2")]
+
+def scenario_v1():
+    return {"legs": [LEGS_OK], "gate": True, "evidence": True,
+            "clean_capture": True, "pin_scan": {"tuned_solution_lines": ["x"]}}
+
+def strip_known(d: dict) -> dict:
+    d = json.loads(json.dumps(d))
+    for k in ("retries_used", "burns", "budgets", "bucket_used", "cap", "last_fail", "dir"):
+        d.pop(k, None)
+    for a in d.get("attempts", []):
+        for k in ("real_attempt", "fail_class", "signature", "retry_of",
+                  "gpu_error_lines", "drain", "dir"):
+            a.pop(k, None)
+    return d
+
+# B-cases: permanent synthetic coverage of the boundary capture gates
+# (checkpoint 1+2 behavior), selectable with `python3 test_window_runner_transient_retry.py B`.
+if SCOPE in ("B", ""):
+    r = "boundary"
+
+    cfg_dir = scratch("b1_cfg")
+    (cfg_dir / "records").mkdir(parents=True, exist_ok=True)
+    mod = load(RUNNERS[r], "b1_env")
+    mod.OUT = cfg_dir
+    mod.BOUNDARY_CAPTURE = True
+    mod.BOUNDARY_VARIANT = "ple_per_token_mt_min_cpu0"
+    ctrl = mod.variant_config("ple_per_token_mt_min_cpu0", "on", cfg_dir)["env"]
+    mod.BOUNDARY_VARIANT = "helper_mt_min_cpu0"
+    base = mod.variant_config("helper_mt_min_cpu0", "on", cfg_dir / "records")["env"]
+    expected = dict(base)
+    expected.update(mod.boundary_env(cfg_dir))
+    expected["STRATA_PLE_BATCH"] = "0"
+    check("B1_env_control_copy_plus_one_key",
+          ctrl == expected and ctrl.get("STRATA_PLE_BATCH") == "0"
+          and ctrl.get("STRATA_PREFILL_CLAIM_TRACE") == "1")
+
+    off_dir = scratch("b2_cfg")
+    (off_dir / "records").mkdir(parents=True, exist_ok=True)
+    mod.BOUNDARY_VARIANT = "prefill_helper_off_mt_min_cpu0"
+    offc = mod.variant_config("prefill_helper_off_mt_min_cpu0", "on", off_dir)["env"]
+    expected_off = dict(base)
+    expected_off.update(mod.boundary_env(off_dir))
+    expected_off["STRATA_PREFILL_HELPER"] = "0"
+    check("B2_env_helper_off_copy_plus_one_key",
+          offc == expected_off and offc.get("STRATA_PREFILL_HELPER") == "0")
+
+    def cli(argv, *, module=None):
+        cli_mod = module if module is not None else load(RUNNERS[r], "boundary_cli")
+
+        def forbidden(*args, **kwargs):
+            raise AssertionError("CLI fixture reached a live operation")
+
+        def prepare_fixture(args):
+            assert argv[-1] == "prepare", "CLI admitted a run that should be refused"
+            cfg_dir = cli_mod.OUT / "configs"
+            cfg_dir.mkdir()
+            for variant in args.variants.split(","):
+                adir = cli_mod.attempt_dir(variant, 0)
+                (adir / "logs").mkdir(parents=True)
+                (adir / "records").mkdir()
+                cfg = cli_mod.variant_config(variant, args.drafting, adir)
+                (cfg_dir / f"{variant}.json").write_text(json.dumps(cfg))
+
+        if module is None:
+            cli_mod.prepare = prepare_fixture
+            for name in ("run_ladder", "boot", "restore", "run_legs", "run_variant",
+                         "http_post_chat", "http_get", "wait_health", "stop_stack"):
+                setattr(cli_mod, name, forbidden)
+        output = io.StringIO()
+        saved_argv = sys.argv
+        try:
+            sys.argv = [str(RUNNERS[r]), *argv]
+            with contextlib.redirect_stdout(output):
+                try:
+                    cli_mod.main()
+                    status = 0
+                except SystemExit as exc:
+                    status = exc.code
+        finally:
+            sys.argv = saved_argv
+        return types.SimpleNamespace(returncode=status, stdout=output.getvalue(), mod=cli_mod)
+
+    def fresh_cli_dir(tag):
+        d = scratch(tag)
+        (d / "run_console.log").touch()
+        return d
+
+    d1 = fresh_cli_dir("b3_cli1")
+    r1 = cli(["--out", str(d1), "--variants", "ple_per_token_mt_min_cpu0",
+              "--drafting", "on", "prepare"])
+    d2 = fresh_cli_dir("b3_cli2")
+    r2 = cli(["--out", str(d2), "--variants", "prefill_helper_off_mt_min_cpu0",
+              "--drafting", "off", "run"])
+    check("B3_cli_timed_refuses_boundary_controls",
+          r1.returncode == 2 and "REFUSING boundary study controls" in r1.stdout
+          and r2.returncode == 2 and "REFUSING boundary study controls" in r2.stdout)
+
+    d3 = fresh_cli_dir("b4_cli1")
+    r3 = cli(["--untimed-boundary-capture", "--out", str(d3),
+              "--variants", "ple_per_token_mt_min_cpu0", "--drafting", "on", "prepare"])
+    cfg3 = json.loads((d3 / "configs" / "ple_per_token_mt_min_cpu0.json").read_text()) \
+        if r3.returncode == 0 else {}
+    d4 = fresh_cli_dir("b4_cli2")
+    r4 = cli(["--untimed-boundary-capture", "--out", str(d4),
+              "--variants", "prefill_helper_off_mt_min_cpu0", "--drafting", "on", "prepare"])
+    cfg4 = json.loads((d4 / "configs" / "prefill_helper_off_mt_min_cpu0.json").read_text()) \
+        if r4.returncode == 0 else {}
+    check("B4_cli_boundary_accepts_controls_draft_on",
+          r3.returncode == 0 and cfg3.get("env", {}).get("STRATA_PLE_BATCH") == "0"
+          and r4.returncode == 0 and cfg4.get("env", {}).get("STRATA_PREFILL_HELPER") == "0")
+
+    d5 = fresh_cli_dir("b5_cli")
+    r5 = cli(["--untimed-boundary-capture", "--out", str(d5),
+              "--variants", "ple_per_token_mt_min_cpu0", "--drafting", "off", "prepare"])
+    d6 = fresh_cli_dir("b5_cli2")
+    r6 = cli(["--out", str(d6), "--variants", "helper_no_spec_mt_min",
+              "--drafting", "off", "prepare"])
+    check("B5_cli_old_shapes_preserved",
+          r5.returncode == 2 and "one eligible variant only" in r5.stdout
+          and r6.returncode == 0 and (d6 / "configs" / "helper_no_spec_mt_min.json").exists())
+
+    mod = load(RUNNERS[r], "b6_gates")
+    mod.OUT = scratch("b6_gates")
+    mod.BOUNDARY_CAPTURE = True
+    mod.BOUNDARY_VARIANT = "helper_mt_min_cpu0"
+    mod.DRAFTING = "on"
+    mod.read_proc_environ = lambda pid: {"STRATA_PREFILL_HELPER": "1",
+                                         "STRATA_PREFILL_CLAIM_TRACE": "1"}
+    gdir = scratch("b6_legdir")
+    (gdir / "records").mkdir(parents=True, exist_ok=True)
+    rec = {"leg": "warmup", "same_process": True,
+           "proc_before": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+           "proc_after": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}}
+    ident = {"engine": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+             "pin_scan": dict(PIN_FULL)}
+    (gdir / "records" / "leg_warmup.engine-log.txt").write_text("clean\n")
+    g_ok, _ = mod.boundary_leg_gates(gdir, "helper_mt_min_cpu0", [dict(rec)], ident, {})
+    check("B6_gate_binding_env_readbacks_pin",
+          g_ok["warmup"]["leg_bound_to_boot"]
+          and g_ok["warmup"]["proc_env_strata_prefill_helper"]
+          and g_ok["warmup"]["proc_env_strata_prefill_claim_trace"]
+          and g_ok["warmup"]["warm_on_share_zero"]
+          and g_ok["warmup"]["warm_on_mtmin_one"]
+          and g_ok["warmup"]["prompt_gemm_pin_took"])
+
+    rec_bad = dict(rec)
+    rec_bad["proc_before"] = {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS + 1}
+    rec_bad["proc_after"] = rec_bad["proc_before"]
+    g_tick, _ = mod.boundary_leg_gates(gdir, "helper_mt_min_cpu0", [rec_bad], ident, {})
+    ident_loop_only = {"engine": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+                       "pin_scan": {"on_readback": ["--warm-repeat-determinism ON:"],
+                                    "on_readback_share_zero": True,
+                                    "on_readback_mtmin_one": True,
+                                    "prefill_pin_took": [],
+                                    "loop_pin_took": ["strata loop_adapter ... (the pin took)"],
+                                    "claim_batch_1": ["claim batch read-back 1"],
+                                    "pin_failed": [], "refusal_lines": []}}
+    g_pin, _ = mod.boundary_leg_gates(gdir, "helper_mt_min_cpu0", [dict(rec)], ident_loop_only, {})
+    check("B7_gate_negatives_tick_and_loop_pin",
+          not g_tick["warmup"]["leg_bound_to_boot"]
+          and not g_pin["warmup"]["prompt_gemm_pin_took"])
+
+    mod.BOUNDARY_VARIANT = "prefill_helper_off_mt_min_cpu0"
+    mod.read_proc_environ = lambda pid: {"STRATA_PREFILL_HELPER": "0",
+                                         "STRATA_PREFILL_CLAIM_TRACE": "1"}
+    (gdir / "records" / "leg_warmup.engine-log.txt").write_text(
+        "strata claim-trace: layer=0\n")
+    g_tr, _ = mod.boundary_leg_gates(gdir, "prefill_helper_off_mt_min_cpu0",
+                                     [dict(rec)], ident, {})
+    (gdir / "records" / "leg_warmup.engine-log.txt").unlink()
+    g_unread, _ = mod.boundary_leg_gates(gdir, "prefill_helper_off_mt_min_cpu0",
+                                         [dict(rec)], ident, {})
+    check("B8_helper_off_fail_closed",
+          not g_tr["warmup"]["claim_trace_absent_helper_off"]
+          and not g_unread["warmup"]["leg_log_readable"]
+          and not g_unread["warmup"]["claim_trace_absent_helper_off"])
+
+    sc_miss = dict(scenario_v1(), capture=True, clean_capture=True,
+                   leg_log_map={"warmup": None, "warm_repeat_1": None,
+                                "warm_repeat_2": None})
+    summary_miss, c_miss = run_case(r, "b9", sc_miss)
+    v_miss = vout(summary_miss)
+    att_miss = att_summary(v_miss)
+    check("B9_draft_on_missing_leg_logs_fresh_attempt",
+          v_miss["status"] == "lost"
+          and att_miss[0]["fail_class"] == "invalid_evidence"
+          and att_miss[1]["retry_of"] == {"attempt": 0, "fail_class": "invalid_evidence"}
+          and att_miss[1]["real_attempt"] is True
+          and c_miss["boot"] == 2 and c_miss["legs"] == 2)
+
+    serve_line = "strata serve: prompt 154734 tokens = 699 reused + 0 read, drafts accepted 0 of 0\n"
+    sc_off = dict(scenario_v1(), capture=True, clean_capture=True,
+                  drafting="off", variant="helper_no_spec_mt_min",
+                  leg_log_map={"warmup": serve_line, "warm_repeat_1": serve_line,
+                               "warm_repeat_2": serve_line},
+                  legs=[[make_leg(n) for n in ("warmup", "warm_repeat_1", "warm_repeat_2")]])
+    summary_off, c_off = run_case(r, "b10", sc_off)
+    v_off = vout(summary_off)
+    att_off = v_off["attempts"][-1]
+    check("B10_draft_off_capture_common_gate_clean_pass",
+          v_off["status"] == "pass" and att_off.get("status") == "pass"
+          and att_off["boundary_leg_gates"]["warmup"]["leg_bound_to_boot"] is True
+          and att_off["boundary_leg_gates"]["warmup"]["leg_log_readable"] is True
+          and "pin_evidence_gates" not in att_off and "capture_evidence_gates" not in att_off)
+
+    sc_timed = dict(scenario_v1(), gate=False)
+    summary_timed, c_timed = run_case(r, "b11", sc_timed)
+    v_timed = vout(summary_timed)
+    att_timed = v_timed["attempts"][-1]
+    check("B11_timed_routing_unaffected_mismatch",
+          v_timed["status"] == "completed_mismatch"
+          and att_timed.get("status") == "mismatch"
+          and "boundary_leg_gates" not in att_timed
+          and "pin_scan_after" not in att_timed)
+
+    mod = load(RUNNERS[r], "b12_seq")
+    check("B12_step2_next_arm_transitions",
+          mod.step2_next_arm("mismatch", "helper_mt_min_cpu0") == "prefill_helper_off_mt_min_cpu0"
+          and mod.step2_next_arm("mismatch", "prefill_helper_off_mt_min_cpu0") == "ple_per_token_mt_min_cpu0"
+          and mod.step2_next_arm("mismatch", "ple_per_token_mt_min_cpu0") is None
+          and mod.step2_next_arm("identical", "helper_mt_min_cpu0") is None
+          and mod.step2_next_arm("invalid", "prefill_helper_off_mt_min_cpu0") is None
+          and mod.step2_next_arm("ambiguous", "helper_mt_min_cpu0") is None
+          and mod.step2_next_arm("cut", "ple_per_token_mt_min_cpu0") is None
+          and mod.step2_next_arm("unknown", "helper_mt_min_cpu0") is None
+          and mod.step2_next_arm("mismatch", None) is None
+          and not hasattr(mod, "step2_arm_class"))
+
+    def trace_line(layer):
+        return (f"strata claim-trace: layer={layer} tok=154734 pairs=614480 rows=100 sel=40 "
+                "cand=[0/c9/r1/h1/s1/x1,3/c4/r0/h0/s1/x0]")
+
+    cov_dir = scratch("b13_cov")
+    cov_rec = {"leg": "warmup", "same_process": True,
+               "proc_before": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+               "proc_after": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}}
+    cov_ident = {"engine": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+                 "pin_scan": dict(PIN_FULL), "started_lines": ["strata --serve --gpu 0"]}
+    mod.STEP2_TRACE_COVERAGE = True
+    expected_ids = mod.step2_expected_trace_layers()
+
+    def cov_gates(lines_by_leg, identity=cov_ident, variant="helper_mt_min_cpu0"):
+        rec_dir = cov_dir / "records"
+        rec_dir.mkdir(parents=True, exist_ok=True)
+        for leg, lines in lines_by_leg.items():
+            p = rec_dir / f"leg_{leg}.engine-log.txt"
+            if lines is None:
+                p.unlink(missing_ok=True)
+            else:
+                p.write_text("".join(lines))
+        return mod.boundary_leg_gates(cov_dir, variant,
+                                      [dict(cov_rec, leg=leg) for leg in lines_by_leg],
+                                      identity, {})
+
+    full_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids]}
+    g_full, c_full = cov_gates(full_set)
+    check("B13_coverage_complete_set_passes",
+          g_full["warmup"]["step2_claim_range_known"] is True
+          and g_full["warmup"]["step2_trace_layers_complete"] is True
+          and c_full["warmup_claim_trace_missing_layers"] == []
+          and c_full["warmup_claim_trace_expected_layers"] == list(expected_ids))
+
+    miss_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids[:-1]]}
+    g_miss, c_miss = cov_gates(miss_set)
+    check("B13_coverage_missing_layer_fails_closed",
+          g_miss["warmup"]["step2_trace_layers_complete"] is False
+          and c_miss["warmup_claim_trace_missing_layers"] == [expected_ids[-1]])
+
+    bad_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids] + ["strata claim-trace: layer=garbage\n"]}
+    g_bad, c_bad = cov_gates(bad_set)
+    check("B13_coverage_malformed_line_fails_closed",
+          g_bad["warmup"]["step2_trace_layers_complete"] is False
+          and len(c_bad["warmup_claim_trace_malformed_lines"]) == 1
+          and c_bad["warmup_claim_trace_malformed_lines"][0].startswith("strata claim-trace: layer=garbage"))
+
+    unk_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids] + [trace_line(9999) + "\n"]}
+    g_unk, c_unk = cov_gates(unk_set)
+    check("B13_coverage_unexpected_layer_fails_closed",
+          g_unk["warmup"]["step2_trace_layers_complete"] is False
+          and c_unk["warmup_claim_trace_unexpected_layers"] == [9999])
+
+    bad_cand = {"warmup": [trace_line(0).replace("/r1/", "/r9/") + "\n"
+                           + "".join(trace_line(x) + "\n" for x in expected_ids[1:])]}
+    g_cand, c_cand = cov_gates(bad_cand)
+    check("B13_coverage_malformed_cand_field_fails_closed",
+          g_cand["warmup"]["step2_trace_layers_complete"] is False
+          and c_cand["warmup_claim_trace_missing_layers"] == [0]
+          and len(c_cand["warmup_claim_trace_malformed_lines"]) == 1)
+
+    repeat_set = {"warmup": [trace_line(x) + "\n" for x in expected_ids]
+                  + [trace_line(0) + "\n"]}
+    g_rep, _ = cov_gates(repeat_set)
+    check("B13_coverage_repeated_visits_legitimate",
+          g_rep["warmup"]["step2_trace_layers_complete"] is True)
+
+    mod.STEP2_TRACE_COVERAGE = False
+    g_off, _ = cov_gates({"warmup": [trace_line(0) + "\n"]})
+    check("B13_coverage_default_off_no_gate",
+          "step2_trace_layers_complete" not in g_off["warmup"])
+    g_off_helper, _ = mod.boundary_leg_gates(
+        cov_dir, "prefill_helper_off_mt_min_cpu0",
+        [dict(cov_rec, leg="warmup")], cov_ident, {})
+    check("B13_coverage_helper_off_absence_gate_unchanged",
+          g_off_helper["warmup"]["claim_trace_absent_helper_off"] is False)
+    mod.STEP2_TRACE_COVERAGE = True
+    g_ho_cov, _ = mod.boundary_leg_gates(
+        cov_dir, "prefill_helper_off_mt_min_cpu0",
+        [dict(cov_rec, leg="warmup")], cov_ident, {})
+    check("B13_coverage_helper_off_never_gets_coverage_gate",
+          "step2_trace_layers_complete" not in g_ho_cov["warmup"])
+
+    # Boot excerpt copied byte for byte from the saved real boot log
+    # (sequence_20261215_2/helper_mt_min_cpu0_retry/logs/engine.log lines
+    # 11, 19, 24, 26, 29, 54, 55, null bytes stripped). Two CUDA0 lines carry
+    # the first-stage range, so a reader that demands one primary line fails.
+    across = "strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)"
+    dense = "strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only"
+    secondary = "strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only"
+    holds_short = "strata generate: layer split: CUDA1 holds its weights; 13.98 GiB free (its session follows the split search)"
+    holds_session = "strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 11.65 GiB free"
+    runs_secondary = ("strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5102 slots "
+                      "(10.14 GiB), 5102 of its 9216 profiled pairs; slot 0 verified")
+    runs_primary = "strata generate: layer split: CUDA0 runs layers 0-29"
+    boot_excerpt = [across, dense, secondary, holds_short, holds_session,
+                    runs_secondary, runs_primary]
+    started = "strata --serve --gpu 0,1 --layer-split 30"
+    engine_log = cov_dir / "logs/engine.log"
+    engine_log.parent.mkdir()
+    engine_log.write_text("".join(ln + "\n" for ln in boot_excerpt))
+    split_pin = {**mod.pin_scan(engine_log), **PIN_FULL}
+    split_ident = dict(cov_ident, pin_scan=split_pin, started_lines=[started])
+
+    excerpt_range = mod.step2_claim_range(split_pin, [started])
+    check("B13_split_real_boot_excerpt_resolves_first_stage_range",
+          excerpt_range["known"] and (excerpt_range["lo"], excerpt_range["hi"]) == (0, 29)
+          and dense in excerpt_range["source"] and across in excerpt_range["source"])
+
+    # A supervisor respawn appends a second complete boot to the same engine log.
+    # The split scan reads the last boot only, so a valid second boot still
+    # resolves instead of refusing on a duplicate "layer split across" line.
+    # The log carries the full "[strata] ... engine started: <args>" line; the
+    # args alone are what step2_claim_range reads for the --layer-split value.
+    started_line = f"[strata] 2026-12-14 19:10:38 engine started: /x/strata {started}"
+
+    def scan_boots(tag, *boots):
+        p = cov_dir / f"logs/{tag}.log"
+        p.write_text("".join(ln + "\n" for ln in [x for b in boots for x in [started_line, *b]]))
+        return mod.step2_claim_range(mod.pin_scan(p), [started] * len(boots))
+
+    two_boots = scan_boots("two_complete_boots", boot_excerpt, boot_excerpt)
+    check("B13_split_two_complete_boots_resolve_last_boot_range",
+          two_boots["known"] and (two_boots["lo"], two_boots["hi"]) == (0, 29)
+          and dense in two_boots["source"] and across in two_boots["source"])
+
+    # The rule is "the last boot only", not "any boot will do": a last boot that
+    # lost its range carrier must still refuse rather than borrow the earlier one.
+    no_dense_last = scan_boots("last_boot_without_dense", boot_excerpt,
+                               [ln for ln in boot_excerpt if ln != dense])
+    check("B13_split_last_boot_without_dense_line_refuses",
+          not no_dense_last["known"]
+          and "dense-weights" in no_dense_last["reason"])
+
+    # Disagreement inside the last boot still refuses; a second boot never
+    # launders a broken first range carrier into an accepted one.
+    disagreeing_last = scan_boots("last_boot_disagrees", boot_excerpt,
+                                  [ln for ln in boot_excerpt if ln != runs_primary] + [
+                                      "strata generate: layer split: CUDA0 runs layers 0-28"])
+    check("B13_split_last_boot_disagreement_refuses",
+          not disagreeing_last["known"]
+          and ("disagrees" in disagreeing_last["reason"]
+               or "duplicate" in disagreeing_last["reason"]))
+
+    def split_trace(layer):
+        return (f"strata claim-trace: layer={layer} tok=16384 pairs=163840 rows=253 sel=199 "
+                "cand=[0/c897/r0/h0/s1/x0]\n")
+
+    chunk = [split_trace(x) for x in [*range(30), *range(16, 30)]]
+    leg_lines = chunk * 10
+    g_split, c_split = cov_gates({"warmup": leg_lines, "warm_repeat_1": leg_lines,
+                                 "warm_repeat_2": leg_lines + chunk}, split_ident)
+    check("B13_split_real_pattern_passes_and_visit_counts_do_not_gate",
+          all(g["step2_claim_range_known"] and g["step2_trace_layers_complete"] for g in g_split.values())
+          and c_split["warmup_claim_trace_lines"] == 440
+          and c_split["warmup_claim_trace_expected_layers"] == list(range(30))
+          and c_split["warmup_claim_trace_split_range"]["source"] == [across, dense]
+          and c_split["warmup_claim_trace_visit_counts"] == {x: 10 if x < 16 else 20 for x in range(30)}
+          and c_split["warm_repeat_2_claim_trace_visit_counts"][16] == 22)
+    g_split_miss, c_split_miss = cov_gates(
+        {"warmup": [ln for ln in leg_lines if ln != split_trace(29)]}, split_ident)
+    check("B13_split_missing_first_stage_layer_fails",
+          not g_split_miss["warmup"]["step2_trace_layers_complete"]
+          and c_split_miss["warmup_claim_trace_missing_layers"] == [29])
+    g_split_extra, c_split_extra = cov_gates({"warmup": leg_lines + [split_trace(31)]}, split_ident)
+    check("B13_split_second_stage_layer_fails",
+          not g_split_extra["warmup"]["step2_trace_layers_complete"]
+          and c_split_extra["warmup_claim_trace_unexpected_layers"] == [31])
+    g_single, c_single = cov_gates({"warmup": [split_trace(x) for x in expected_ids]})
+    check("B13_no_split_single_gpu_uses_whole_table",
+          g_single["warmup"]["step2_claim_range_known"]
+          and g_single["warmup"]["step2_trace_layers_complete"]
+          and c_single["warmup_claim_trace_expected_layers"] == list(expected_ids))
+    g_split_malformed, _ = cov_gates({"warmup": leg_lines + ["strata claim-trace: torn line\n"]}, split_ident)
+    check("B13_split_malformed_trace_marker_fails", not g_split_malformed["warmup"]["step2_trace_layers_complete"])
+    g_split_off, _ = cov_gates({"warmup": [], "warm_repeat_1": leg_lines}, split_ident,
+                               "prefill_helper_off_mt_min_cpu0")
+    check("B13_split_helper_off_still_requires_zero_traces",
+          g_split_off["warmup"]["claim_trace_absent_helper_off"]
+          and not g_split_off["warm_repeat_1"]["claim_trace_absent_helper_off"]
+          and all("step2_claim_range_known" not in g for g in g_split_off.values()))
+    g_split_off_marker, c_split_off_marker = cov_gates(
+        {"warmup": ["strata claim-trace: torn line\n"],
+         "warm_repeat_1": ["strata claim-trace: layer=garbage\n"]},
+        split_ident, "prefill_helper_off_mt_min_cpu0")
+    check("B13_split_helper_off_counts_any_trace_marker",
+          not g_split_off_marker["warmup"]["claim_trace_absent_helper_off"]
+          and not g_split_off_marker["warm_repeat_1"]["claim_trace_absent_helper_off"]
+          and c_split_off_marker["warmup_claim_trace_marker_lines"] == 1
+          and c_split_off_marker["warm_repeat_1_claim_trace_marker_lines"] == 1)
+    g_split_unknown, _ = cov_gates({"warmup": leg_lines}, dict(split_ident, started_lines=[]))
+    check("B13_split_unknown_range_fails_coverage_gate",
+          not g_split_unknown["warmup"]["step2_claim_range_known"]
+          and g_split_unknown["warmup"]["step2_trace_layers_complete"] is False)
+    # An unknown range must not pass on an empty leg log either: with no
+    # expected layers the missing list is empty, so only the range gate stops it.
+    g_unknown_empty, _ = cov_gates({"warmup": []}, dict(split_ident, started_lines=[]))
+    check("B13_split_unknown_range_fails_even_with_empty_leg_log",
+          not g_unknown_empty["warmup"]["step2_claim_range_known"]
+          and g_unknown_empty["warmup"]["step2_trace_layers_complete"] is False)
+    mod.STEP2_TRACE_COVERAGE = False
+    mod.SINGLE_ARM_TRACE_COVERAGE = True
+    g_single_known, c_single_known = cov_gates({"warmup": leg_lines}, split_ident)
+    g_single_unknown, _ = cov_gates({"warmup": leg_lines}, dict(split_ident, started_lines=[]))
+    g_single_unknown_empty, _ = cov_gates({"warmup": []}, dict(split_ident, started_lines=[]))
+    check("B13_split_single_arm_flag_unknown_range_fails_closed",
+          g_single_known["warmup"]["step2_claim_range_known"]
+          and (g_single_known["warmup"]["step2_claim_range_known"],
+               c_single_known["warmup_claim_trace_expected_layers"]) == (True, list(range(30)))
+          and g_single_known["warmup"]["step2_trace_layers_complete"] is True
+          and not g_single_unknown["warmup"]["step2_claim_range_known"]
+          and g_single_unknown["warmup"]["step2_trace_layers_complete"] is False
+          and g_single_unknown_empty["warmup"]["step2_trace_layers_complete"] is False)
+    mod.SINGLE_ARM_TRACE_COVERAGE = False
+    mod.STEP2_TRACE_COVERAGE = True
+    g_split_unreadable, _ = cov_gates({"warmup": None}, split_ident)
+    check("B13_split_unreadable_leg_log_fails_coverage_gate",
+          g_split_unreadable["warmup"]["leg_log_readable"] is False
+          and g_split_unreadable["warmup"]["step2_claim_range_known"] is True
+          and g_split_unreadable["warmup"]["step2_trace_layers_complete"] is False)
+    check("B13_split_missing_unreadable_or_disagreeing_boot_lines_are_unknown",
+          all(not mod.step2_claim_range(dict(split_pin, split_dense_lines=lines), [started])["known"]
+              for lines in ([secondary], [dense.replace("0-29", "bad"), secondary],
+                            [dense.replace("0-29", "0-28"), secondary]))
+          and not mod.step2_claim_range(split_pin, ["strata --serve"])["known"])
+
+    def excerpt_range(*, dense_lines=None, across_lines=None, started_line=started):
+        return mod.step2_claim_range(
+            dict(split_pin,
+                 split_dense_lines=boot_excerpt[1:] if dense_lines is None else dense_lines,
+                 split_across_lines=[across] if across_lines is None else across_lines),
+            [started_line])
+
+    ok_range = excerpt_range()
+    check("B13_split_real_excerpt_range_carriers_must_agree",
+          ok_range["known"]
+          and ok_range["source"] == [across, dense]
+          and not excerpt_range(dense_lines=[dense, dense] + boot_excerpt[2:])["known"]
+          and not excerpt_range(dense_lines=boot_excerpt[1:] + [runs_primary])["known"]
+          and not excerpt_range(dense_lines=[dense, secondary.replace("30-47", "30-46")]
+                                + boot_excerpt[3:])["known"]
+          and not excerpt_range(across_lines=[across, across])["known"]
+          and not excerpt_range(across_lines=[])["known"]
+          and not excerpt_range(started_line="strata --serve --gpu 0,1 --layer-split 31")["known"])
+
+    boot_mod = load(RUNNERS[r], "b13_split_boot")
+    boot_mod.STEP2_SEQUENCE = True
+    boot_mod.wait_health = lambda timeout: (timeout == 900, "offline stub")
+    boot_mod.engine_pid = lambda: BOUNDARY_PID
+    boot_mod.server_pid = lambda: None
+    boot_mod.proc_sha_and_ticks = lambda pid: {"sha256": boot_mod.ENGINE_SHA,
+                                               "exe": str(boot_mod.ENGINE.resolve())}
+    boot_mod.open = lambda path, *args: (
+        io.BytesIO(b"STRATA_POOL_SCAN_RESIST=0\0STRATA_PREFILL_ATOMICS=not_allowed\0"
+                   b"HSA_OVERRIDE_GFX_VERSION=9.0.6\0STRATA_LOG_TOKENS=stub\0"
+                   b"LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib")
+        if str(path) == f"/proc/{BOUNDARY_PID}/environ"
+        else io.StringIO(str(boot_mod.ROCBLAS.parent)) if str(path) == f"/proc/{BOUNDARY_PID}/maps"
+        else open(path, *args))
+    boot_mod.sha256_file = lambda path: boot_mod.HELPER_SHA
+    boot_mod.variant_gates = lambda *args: []
+    boot_mod.http_get = lambda *args: (200, "offline stub")
+    boot_mod.pin_scan = lambda path: {**mod.pin_scan(path), **PIN_FULL}
+    boot_mod.log = lambda *args: None
+    boot_mod.subprocess.DEVNULL = None
+    boot_mod.subprocess.run = lambda *args, **kwargs: types.SimpleNamespace(
+        stdout=f"[strata] engine started: {started.replace('split 30', 'split 31')}\n")
+    boot_error = None
+    try:
+        boot_mod.boot(cov_dir, "helper_mt_min_cpu0")
+    except boot_mod.BootFailed as e:
+        boot_error = str(e)
+    boot_identity = json.loads((cov_dir / "records/boot_identity.json").read_text())
+    check("B13_split_boot_refuses_started_arg_disagreement",
+          boot_error == "step-2 claim range unknown: split 30 disagrees with started --layer-split ['31']"
+          and not boot_identity["step2_claim_range"]["known"])
+
+    # Sequence flag: an unreadable carrier set must refuse at boot, never reach
+    # the legs.  The failure comes from boot()'s range check (identity is
+    # written first, the refusal is raised afterwards).
+    boot_mod.subprocess.run = lambda *args, **kwargs: types.SimpleNamespace(
+        stdout=f"[strata] engine started: {started}\n")
+    boot_mod.pin_scan = lambda path: {**mod.pin_scan(path), **PIN_FULL,
+                                      "split_dense_lines": [dense.replace("0-29", "bad")]}
+    boot_error_unknown = None
+    try:
+        boot_mod.boot(cov_dir, "helper_mt_min_cpu0")
+    except boot_mod.BootFailed as e:
+        boot_error_unknown = str(e)
+    boot_identity_unknown = json.loads((cov_dir / "records/boot_identity.json").read_text())
+    check("B13_split_boot_refuses_unknown_range_under_sequence_flag",
+          boot_error_unknown == "step-2 claim range unknown: 0 CUDA0 dense-weights lines, expected exactly 1"
+          and not boot_identity_unknown["step2_claim_range"]["known"])
+    mod.STEP2_TRACE_COVERAGE = False
+
+    # B14: opt-in step-2 sequence driver, driven by an injected adjudicator
+    # (no analyzer API assumed).  run_variant and restore are stubs; the
+    # in-process CLI/lifecycle tripwires from load() still forbid real ops.
+    def b14_module(stub_restore=True, stub_drain_io=True):
+        m = load(RUNNERS[r], "b14_seq")
+        m.OUT = scratch("b14_seq")
+        m.BOUNDARY_CAPTURE = True
+        m.DRAFTING = "on"
+        m.STEP2_TRACE_COVERAGE = False
+        m.BOUNDARY_VARIANT = "helper_mt_min_cpu0"
+        restores = []
+        m.drain_ok = lambda: True
+        if stub_drain_io:
+            m.restore_port_free = lambda evidence: True
+            m.stop_stack = lambda **kw: 0
+        if stub_restore:
+            m.restore = lambda **kwargs: restores.append(kwargs)
+        return m, restores
+
+    def b14_run(m, outcomes, classify):
+        m.run_variant = lambda variant, lr, d: outcomes[variant]
+        return m.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), classify)
+
+    chain = {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d0"},
+             "prefill_helper_off_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d1"},
+             "ple_per_token_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d2"}}
+    m14, res14 = b14_module()
+    s14 = b14_run(m14, chain, lambda oc: "mismatch")
+    check("B14_sequence_full_chain_restore_once",
+          s14["status"] == "sequence_complete"
+          and [a["variant"] for a in s14["arms"]] == ["helper_mt_min_cpu0",
+                                                       "prefill_helper_off_mt_min_cpu0",
+                                                       "ple_per_token_mt_min_cpu0"]
+          and all(a["class"] == "mismatch" for a in s14["arms"])
+          and len(res14) == 1)
+
+    m14b, res14b = b14_module()
+    s14b = b14_run(m14b, {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d0"}},
+                   lambda oc: "identical")
+    check("B14_sequence_identical_stops_after_baseline",
+          s14b["status"] == "stopped_identical"
+          and len(s14b["arms"]) == 1 and s14b["arms"][0]["class"] == "identical"
+          and len(res14b) == 1)
+
+    m14c, res14c = b14_module()
+    def raise_stop(variant, lr, d):
+        raise m14c.StopRequested()
+    m14c.run_variant = raise_stop
+    s14c = m14c.run_step2_sequence(type("A", (), {"lost_reruns": 1})(),
+                                   lambda oc: "mismatch")
+    check("B14_sequence_stop_requested_records_and_restores",
+          s14c["status"] == "stopped"
+          and s14c["arms"] == [{"variant": "helper_mt_min_cpu0", "status": "stopped"}]
+          and len(res14c) == 1)
+
+    m14d, res14d = b14_module()
+    def raise_err(variant, lr, d):
+        raise RuntimeError("boom")
+    m14d.run_variant = raise_err
+    err14 = None
+    try:
+        m14d.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), lambda oc: "mismatch")
+    except RuntimeError as e:
+        err14 = str(e)
+    check("B14_sequence_exception_propagates_and_restores",
+          err14 == "boom" and len(res14d) == 1)
+
+    m14e, res14e = b14_module()
+    m14e.BOUNDARY_CAPTURE = False
+    guard14 = None
+    try:
+        m14e.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), lambda oc: "mismatch")
+    except RuntimeError as e:
+        guard14 = str(e)
+    check("B14_sequence_requires_capture_draft_on",
+          guard14 is not None and "requires untimed boundary capture" in guard14
+          and len(res14e) == 0)
+
+    for failure in ("unreadable", "wrong_sha"):
+        m14pin, res14pin = b14_module()
+        if failure == "unreadable":
+            m14pin.STEP2_READER = m14pin.OUT / "missing_reader.py"
+            message = "reader missing or unreadable:"
+        else:
+            m14pin.STEP2_READER_SHA256 = "0" * 64
+            message = "reader sha256 mismatch:"
+        pin_error = ""
+        try:
+            b14_run(m14pin, {}, lambda oc: "mismatch")
+        except RuntimeError as e:
+            pin_error = str(e)
+        check(f"B14_sequence_reader_{failure}_refused_before_first_arm",
+              pin_error.startswith(message) and not res14pin)
+
+    prep_pin = load(RUNNERS[r], "b14_prepare_pin")
+    prep_pin.KNOWN_VARIANTS = ()
+    prep_pin.shutil = types.SimpleNamespace(copytree=lambda *a, **k: None)
+    prep_pin.OUT = scratch("b14_prepare_pin")
+    for path, message in ((prep_pin.ENGINE, "window engine sha mismatch"),
+                          (prep_pin.ROCBLAS, "custom rocblas sha mismatch")):
+        def mismatched_sha(p):
+            return "0" * 64 if p == path else prep_pin.ENGINE_SHA
+        prep_pin.sha256_file = mismatched_sha
+        pin_error = ""
+        try:
+            prep_pin.prepare(Namespace(drafting="on"))
+        except RuntimeError as e:
+            pin_error = str(e)
+        check(f"B14_prepare_{path.name}_pin_is_explicit_error", pin_error == message)
+
+    def b14_status(out_dir):
+        return json.loads((out_dir / "ladder_status.json").read_text())
+
+    m14running, _ = b14_module()
+    observed_running = []
+    def observe_running(variant, lr, drafting):
+        observed_running.append(b14_status(m14running.OUT))
+        return chain[variant]
+
+    m14running.run_variant = observe_running
+    m14running.run_step2_sequence(Namespace(lost_reruns=1), lambda oc: "identical")
+    check("B14_sequence_running_status_persisted_before_first_arm",
+          observed_running == [{"step2": True, "arms": [], "status": "running"}])
+
+    for already_drained in (True, False):
+        m14drain, restores = b14_module()
+        drain_calls = []
+        m14drain.stop_stack = lambda **kw: drain_calls.append("stop") or 0
+        m14drain.drain_ok = lambda: drain_calls.append("check") or (
+            already_drained or drain_calls.count("stop") == 2)
+        b14_run(m14drain, chain, lambda oc: "identical")
+        check(f"B14_sequence_restore_drain_already_{already_drained}",
+              drain_calls == (([] if already_drained else ["stop", "check"])
+                              + ["stop"] + ["check"] * 6)
+              and restores == [{"drain": True, "stop_exit_code": 0}])
+
+    m14fail, _ = b14_module(stub_restore=False)
+    m14fail.drain_ok = lambda: False
+    drain_error = ""
+    try:
+        b14_run(m14fail, chain, lambda oc: "identical")
+    except RuntimeError as e:
+        drain_error = str(e)
+    restore_path = m14fail.OUT / "records/restore.json"
+    check("B14_failed_drain_records_refusal_without_launch",
+          drain_error == "restore refused: window stack did not drain"
+          and json.loads(restore_path.read_text()) == {
+              "stop_exit_code": 0, "drain": False, "status": "refused_undrained",
+              "failures": [{"attempt": i, "stop_exit_code": 0, "failed_check": "stack", "sample": 0}
+                           for i in range(2)]})
+
+    m14restore, _ = b14_module(stub_restore=False)
+    m14restore.ROOT = m14restore.OUT
+    m14restore.wait_health = lambda timeout: (False, "offline stub")
+    m14restore.engine_pid = lambda *args: None
+    restore_calls = []
+    m14restore.subprocess.DEVNULL = None
+    m14restore.subprocess.run = lambda *args, **kwargs: restore_calls.append(1)
+    restore_path = m14restore.OUT / "records/restore.json"
+    m14restore.restore()
+    manual_restore = json.loads(restore_path.read_text())
+    m14restore.restore(drain=True)
+    checked_restore = json.loads(restore_path.read_text())
+    check("B14_restore_records_drain_only_when_supplied",
+          "drain" not in manual_restore and checked_restore["drain"] is True and len(restore_calls) == 2)
+
+    def restore_gate_case(sequence, stop_rc, port_returns, fault=None, port_rc=0, port_stderr="",
+                          timed=False, stop_error=None, arm_class="identical"):
+        m, _ = b14_module(stub_restore=False, stub_drain_io=False)
+        m.ROOT = m.OUT
+        m.wait_health = lambda timeout: (True, "offline stub")
+        m.engine_pid = lambda *args: None
+        m.prepare = lambda args: None
+        m.time.strftime = lambda fmt: "00:00:00"
+
+        def fake_variant(variant, *args):
+            if fault == "run":
+                raise RuntimeError("arm failed")
+            return dict(chain[variant], variant=variant, step2_class=arm_class)
+
+        m.run_variant = fake_variant
+        events = []
+        messages = []
+        m.log = messages.append
+        port_samples = 0
+        restore_kwargs = []
+        before_recovery = []
+        real_restore = m.restore
+        restore_path = m.OUT / "records/restore.json"
+
+        def observe_restore(**kwargs):
+            restore_kwargs.append(kwargs)
+            if not timed:
+                before_recovery.append(b14_status(m.OUT))
+            return real_restore(**kwargs)
+
+        m.restore = observe_restore
+
+        class StopTimeout(m.subprocess.TimeoutExpired):
+            stdout = b"partial output"
+            stderr = b"partial error"
+
+        stop_exception = {"oserror": OSError("stop not runnable"),
+                          "timeout": StopTimeout("stop timed out")}.get(stop_error)
+
+        def fake_run(cmd, **kwargs):
+            nonlocal port_samples
+            if cmd == ["bash", "-c", str(m.STOP_ALL)]:
+                before_recovery.append(b14_status(m.OUT))
+                events.append("stop")
+                if fault in ("cleanup", "launch"):
+                    restore_path.parent.mkdir(parents=True, exist_ok=True)
+                    restore_path.write_text(json.dumps({"drain": True, "stop_exit_code": 0}))
+                port_samples = 0
+                if stop_exception is not None:
+                    raise stop_exception
+                return types.SimpleNamespace(returncode=stop_rc, stdout="x" * 2000 + "stop tail",
+                                             stderr="stop diagnostic")
+            if cmd == ["ss", "-H", "-ltn", "sport = :8009"]:
+                events.append("port")
+                port_samples += 1
+                if port_samples == 2:
+                    return types.SimpleNamespace(returncode=port_rc, stderr=port_stderr,
+                                                 stdout="LISTEN" if port_returns else "")
+                return types.SimpleNamespace(
+                    returncode=0, stderr="", stdout="")
+            if cmd[:2] == ["bash", "-c"] and f"{m.LAUNCHER} --recover" in cmd[2]:
+                events.append("launch")
+                if fault == "launch":
+                    raise OSError("launcher failed")
+                return types.SimpleNamespace(returncode=0)
+            raise AssertionError(f"unexpected restore command: {cmd}")
+
+        m.subprocess.DEVNULL = None
+        m.subprocess.run = fake_run
+        m.time.sleep = lambda seconds: events.append(seconds)
+
+        def fake_drain():
+            events.append("stack")
+            if fault == "cleanup":
+                raise RuntimeError("cleanup failed")
+            return True
+
+        m.drain_ok = fake_drain
+        saved_argv = sys.argv
+        m.BOUNDARY_CAPTURE = not timed
+        sys.argv = [str(RUNNERS[r]), "--out", str(m.OUT),
+                    "--variants", "helper_mt_min_cpu0", "run"]
+        if not timed:
+            sys.argv.insert(1, "--untimed-boundary-capture")
+        if sequence:
+            sys.argv.insert(1, "--step2-sequence")
+        error = None
+        try:
+            m.main()
+        except (RuntimeError, OSError) as e:
+            error = e
+        finally:
+            sys.argv = saved_argv
+        baseline = "helper_mt_min_cpu0"
+        if sequence:
+            arms = [dict(chain[v], variant=v, **{"class": arm_class})
+                    for v in (chain if arm_class == "mismatch" else (baseline,))]
+            measurement = "sequence_complete" if arm_class == "mismatch" else f"stopped_{arm_class}"
+            verdict_data = {"step2": True, "arms": [] if fault == "run" else arms}
+        else:
+            measurement = "measurement_complete"
+            verdict_data = {"drafting": "on", "lost_reruns": 1, "variants_order": [baseline],
+                            "variants": [] if fault == "run" else [dict(chain[baseline], variant=baseline,
+                                                                         step2_class=arm_class)],
+                            "diagnostic": {"kind": "untimed_boundary_capture", "variant": baseline,
+                                           "eligible_for_gate": False, "eligible_for_speed": False,
+                                           "usable_as_gate": False, "usable_for_speed": False}}
+        if fault == "run":
+            measurement = "run_error"
+        measured = dict(verdict_data, status=measurement, measurement_status=measurement)
+        prior_ok = bool(before_recovery) and all(snapshot == measured for snapshot in before_recovery)
+        verdict_path = m.OUT / "ladder_verdict.json"
+        # An arm failure still ends in a successful restore, so its marker is
+        # present; a restore failure is where it must be absent.
+        if sequence and fault == "run":
+            return (not verdict_path.exists() and str(error) == "arm failed"
+                    and prior_ok and b14_status(m.OUT) == dict(measured, restore_ok=True))
+        verdict = json.loads(verdict_path.read_text())
+        if fault:
+            if fault == "run":
+                return (str(error) == "arm failed" and prior_ok
+                        and b14_status(m.OUT) == dict(measured, restore_ok=True)
+                        and verdict == dict(verdict_data, status="run_error", restore_ok=True))
+            error_type, message = {"launch": (OSError, "launcher failed"),
+                                   "cleanup": (RuntimeError, "cleanup failed")}[fault]
+            expected_status = dict(measured, status="restore_error",
+                                   restore={"status": "restore_error", "error": f"{error_type.__name__}: {message}"})
+            return (type(error) is error_type and str(error) == message and prior_ok
+                    and verdict == expected_status and b14_status(m.OUT) == expected_status
+                    and json.loads(restore_path.read_text()) == expected_status["restore"])
+        doc = json.loads(restore_path.read_text())
+        if timed:
+            return (error is None and events == ["launch"] + [30] * 4 and restore_kwargs == [{}]
+                    and "drain" not in doc and "stop_exit_code" not in doc)
+        if stop_rc or stop_exception:
+            expected = ["stop", 30, "stop"]
+        elif port_returns or port_rc:
+            failed = ["stop", "stack", "port", 1, "stack", "port"]
+            expected = failed + [30] + failed
+        else:
+            expected = ["stop"] + ["stack", "port", 1] * 5 + ["stack", "port", "launch"] + [30] * 4
+        refused = bool(stop_rc or stop_exception or port_returns or port_rc)
+        expected_failures = []
+        if refused:
+            for attempt in range(2):
+                failure = {"attempt": attempt, "stop_exit_code": stop_rc,
+                           "failed_check": "stop_all" if stop_rc or stop_exception else "port",
+                           "stop_all": {"stdout_tail": "x" * 1991 + "stop tail",
+                                        "stderr_tail": "stop diagnostic"}}
+                if stop_exception:
+                    failure["stop_all"] = {"error": f"{type(stop_exception).__name__}: {stop_exception}"}
+                    if stop_error == "timeout":
+                        failure["stop_all"].update(stdout_tail="partial output", stderr_tail="partial error")
+                elif not stop_rc:
+                    failure.update(sample=1, ss={"exit_code": port_rc, "stderr_tail": port_stderr,
+                                                 "stdout_tail": "LISTEN" if port_returns else ""})
+                expected_failures.append(failure)
+        if refused:
+            expected_status = dict(measured, status="restore_refused",
+                                   restore={"status": "restore_refused", "stop_exit_code": stop_rc,
+                                            "drain": False, "failed_check": expected_failures[-1]["failed_check"]})
+            expected_verdict = expected_status
+            expected_doc = {"stop_exit_code": stop_rc, "drain": False, "status": "refused_undrained",
+                            "failures": expected_failures}
+            error_ok = isinstance(error, m.RestoreRefused)
+        else:
+            # A successful restore leaves its positive marker in the status and
+            # in the verdict, beside the measurement status.
+            expected_status = dict(measured, restore_ok=True)
+            expected_verdict = (expected_status if sequence
+                                else dict(verdict_data, restore_ok=True))
+            expected_doc = {"stop_exit_code": 0, "drain": True, "engine": None, "engine_sha_ok": False,
+                            "health_probes": [{"i": i, "ok": True, "why": "offline stub", "at": "00:00:00"}
+                                              for i in range(5)],
+                            "helper_sockets": {k: {"exists": False, "accepts": False} for k in
+                                               ("prod-iq3xxs-ud-mixed.sock", "prod-iq3xxs-ud-mixed2.sock")}}
+            error_ok = error is None
+        return (events == expected and doc == expected_doc and error_ok
+                and (not port_stderr or refused or f"restore: ss warning: {port_stderr}" in messages)
+                and prior_ok and verdict == expected_verdict and b14_status(m.OUT) == expected_status)
+
+    check("B14_both_untimed_restore_sites_require_successful_stop_and_quiet_port",
+          all(restore_gate_case(sequence, stop_rc, port_returns)
+              for sequence in (True, False)
+              for stop_rc, port_returns in ((0, False), (23, False), (0, True))))
+    check("B14_untimed_terminal_files_preserve_cleanup_launch_and_arm_errors",
+          all(restore_gate_case(sequence, 0, False, fault=fault)
+              for sequence in (True, False) for fault in ("launch", "cleanup", "run")))
+    check("B14_sequence_completion_is_on_disk_before_and_after_healthy_restore",
+          restore_gate_case(True, 0, False, arm_class="mismatch"))
+    check("B14_sequence_refusal_keeps_measurement_status_in_both_files",
+          restore_gate_case(True, 23, False, arm_class="ambiguous"))
+    check("B14_port_check_stderr_is_recorded_but_only_rc_and_stdout_decide",
+          restore_gate_case(False, 0, False, port_stderr="advisory")
+          and restore_gate_case(False, 0, False, port_rc=1, port_stderr="command failed"))
+    check("B14_timed_ladder_calls_plain_restore_without_drain",
+          restore_gate_case(False, 0, False, timed=True))
+    check("B14_unrunnable_stop_records_null_exit_and_refuses_before_launcher",
+          all(restore_gate_case(False, None, False, stop_error=error)
+              for error in ("oserror", "timeout")))
+
+    m14f, res14f = b14_module()
+    m14f.OUT = scratch("b14_persist_chain")
+    s14f = b14_run(m14f, chain, lambda oc: "mismatch")
+    st14f = b14_status(m14f.OUT)
+    check("B14_sequence_terminal_status_persisted_complete",
+          s14f["status"] == "sequence_complete" and st14f["status"] == "sequence_complete"
+          and len(st14f["arms"]) == 3 and len(res14f) == 1)
+
+    m14g, res14g = b14_module()
+    m14g.OUT = scratch("b14_persist_stop")
+    s14g = b14_run(m14g, {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d0"}},
+                   lambda oc: "identical")
+    st14g = b14_status(m14g.OUT)
+    check("B14_sequence_terminal_status_persisted_early_stop",
+          s14g["status"] == "stopped_identical" and st14g["status"] == "stopped_identical"
+          and len(st14g["arms"]) == 1 and len(res14g) == 1)
+
+    m14h, res14h = b14_module()
+    def never_adjudicate(oc):
+        raise AssertionError("callback reached for a non-admissible outcome")
+    s14h = b14_run(m14h, {"helper_mt_min_cpu0": {"status": "lost", "dir": None}},
+                   never_adjudicate)
+    check("B14_sequence_lost_stops_unclassified_no_callback",
+          s14h["status"] == "stopped_unknown"
+          and s14h["arms"][0]["status"] == "lost"
+          and s14h["arms"][0]["class"] == "unknown"
+          and len(res14h) == 1)
+
+    m14i, res14i = b14_module()
+    s14i = b14_run(m14i,
+                   {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": None}},
+                   lambda oc: "mismatch")
+    check("B14_sequence_envelope_requires_dir",
+          s14i["status"] == "stopped_unknown"
+          and s14i["arms"][0]["class"] == "unknown" and len(res14i) == 1)
+
+    m14j, res14j = b14_module()
+    s14j = b14_run(m14j, chain, lambda oc: None)
+    check("B14_sequence_none_callback_fails_closed",
+          s14j["status"] == "stopped_adjudication_unsupported"
+          and s14j["arms"][0]["class"] is None and len(res14j) == 1)
+
+    m14k, res14k = b14_module()
+    s14k = b14_run(m14k, chain, lambda oc: "banana")
+    check("B14_sequence_bogus_class_fails_closed",
+          s14k["status"] == "stopped_adjudication_unsupported"
+          and s14k["arms"][0]["class"] == "banana" and len(res14k) == 1)
+
+    # B15: step2 adapter (classify/adjudicate/CLI flag).  The pinned offline
+    # reader never really runs here: subprocess is a stub that fabricates the
+    # report.json the reader would write; the real reader file is read only
+    # for its sha256.
+    def b15_report(adir, row, issues=None):
+        rep = adir / "records/step2_analysis/report.json"
+        rep.parent.mkdir(parents=True, exist_ok=True)
+        rep.write_text(json.dumps({
+            "verdict": {"selected_row": row, "F": "match", "S": "match", "G": "match"},
+            "issues": ["reader note"] if issues is None else issues}))
+
+    def b15_subprocess(m, behaviors):
+        calls = {"n": 0, "cmds": []}
+        class _B15TimeoutExpired(Exception):
+            pass
+        def fake(cmd, capture_output=True, text=True, timeout=None):
+            i = calls["n"]
+            calls["n"] += 1
+            calls["cmds"].append(list(cmd))
+            adir = Path(cmd[cmd.index("--attempt-dir") + 1])
+            b = behaviors[min(i, len(behaviors) - 1)]
+            if b == "rc1":
+                return types.SimpleNamespace(returncode=1, stdout="", stderr="reader exploded")
+            if b == "noreport":
+                return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+            if b == "raw":
+                (adir / "records/step2_analysis").mkdir(parents=True, exist_ok=True)
+                (adir / "records/step2_analysis/report.json").write_text("{not json")
+                return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+            b15_report(adir, b)
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        m.subprocess = types.SimpleNamespace(run=fake, TimeoutExpired=_B15TimeoutExpired)
+        return calls
+
+    m15 = load(RUNNERS[r], "b15")
+    row_cls = {}
+    for row in (1, 2, 3, 4, 5, 6, 0, 7, -1, "x"):
+        d15r = scratch(f"b15_row_{row}")
+        (d15r / "records").mkdir(parents=True)
+        b15_subprocess(m15, [row])
+        row_cls[row] = m15.step2_classify(d15r)
+    check("B15_classify_row_mapping",
+          all(row_cls[k]["class"] == "mismatch" for k in (1, 2, 3))
+          and row_cls[4]["class"] == "ambiguous" and row_cls[5]["class"] == "ambiguous"
+          and row_cls[6]["class"] == "identical"
+          and all(row_cls[k]["class"] == "invalid" for k in (0, 7, -1, "x")))
+    check("B15_classify_row_detail_fields_recorded",
+          row_cls[2]["row"] == 2
+          and row_cls[2]["verdict"] == {"F": "match", "S": "match", "G": "match"}
+          and row_cls[2]["issues"] == ["reader note"]
+          and row_cls[4]["issues"] == ["reader note"])
+
+    real_layout_dir = scratch("b15_real_layout")
+    (real_layout_dir / "records").mkdir(parents=True)
+    for name15 in ("warmup", "warm_repeat_1", "warm_repeat_2"):
+        (real_layout_dir / "records" / f"leg_{name15}.engine-log.txt").write_text("")
+    real_report = {"verdict": {"selected_row": 6, "F": "match", "S": "match",
+                               "G": "match", "S_near_tie": False,
+                               "G_differ_kinds": [], "G_sublabels": [],
+                               "primary_pair": "warmup_vs_warm_repeat_1",
+                               "table": []},
+                   "issues": [], "record_count": 3,
+                   "split_record_files": [], "F": {}, "S": {}, "S_near_tie": {},
+                   "S_per_record": {}, "G": {}, "spec_trace": None,
+                   "inputs": {}}
+    (real_layout_dir / "records" / "step2_analysis").mkdir(parents=True)
+    (real_layout_dir / "records" / "step2_analysis" / "report.json").write_text(
+        json.dumps(real_report))
+    def real_layout_fake(cmd, capture_output=True, text=True, timeout=None):
+        assert timeout == 600
+        assert "--split-dir" in cmd and "--out" in cmd and "--attempt-dir" in cmd
+        for name in ("warmup", "warm_repeat_1", "warm_repeat_2"):
+            assert "--engine-log" in cmd
+            assert str(real_layout_dir / "records" / f"leg_{name}.engine-log.txt") in cmd
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+    m15rl = load(RUNNERS[r], "b15_real_layout")
+    m15rl.subprocess = types.SimpleNamespace(run=real_layout_fake)
+    res15rl = m15rl.step2_classify(real_layout_dir)
+    check("B15_classify_real_reader_layout_pinned",
+          res15rl["class"] == "identical" and res15rl["row"] == 6
+          and res15rl["verdict"] == {"F": "match", "S": "match", "G": "match"}
+          and res15rl["issues"] == [])
+
+    m15s = load(RUNNERS[r], "b15_sha")
+    m15s.STEP2_READER_SHA256 = "0" * 64
+    res15s = m15s.step2_classify(scratch("b15_sha_dir"))
+    check("B15_classify_wrong_sha_fails_closed",
+          res15s["class"] == "invalid" and res15s["row"] is None
+          and res15s["issues"][0].startswith("reader sha256 mismatch"))
+
+    m15s.STEP2_READER = scratch("b15_unreadable_reader") / "missing_reader.py"
+    unreadable_reader = m15s.step2_classify(scratch("b15_unreadable_attempt"))
+    check("B15_classify_unreadable_reader_fails_closed",
+          unreadable_reader["class"] == "invalid" and unreadable_reader["row"] is None
+          and unreadable_reader["issues"][0].startswith("reader missing or unreadable:"))
+
+    b15_subprocess(m15, ["rc1"])
+    res15rc = m15.step2_classify(scratch("b15_rc"))
+    b15_subprocess(m15, ["noreport"])
+    res15nr = m15.step2_classify(scratch("b15_norep"))
+    b15_subprocess(m15, ["raw"])
+    res15rw = m15.step2_classify(scratch("b15_raw"))
+    check("B15_classify_reader_failure_missing_and_unreadable",
+          res15rc["class"] == "invalid" and "reader exit 1" in res15rc["issues"][0]
+          and res15nr["class"] == "invalid" and res15nr["issues"][0].startswith("report missing")
+          and res15rw["class"] == "invalid" and res15rw["issues"][0].startswith("report missing"))
+
+    check("B15_adjudicate_stored_or_unknown",
+          m15.step2_adjudicate({"step2_class": "mismatch"}) == "mismatch"
+          and m15.step2_adjudicate({"step2_class": "ambiguous"}) == "ambiguous"
+          and m15.step2_adjudicate({}) == "unknown")
+
+    def b15_run(tag, behaviors, pre=None):
+        sc15 = dict(scenario_v1(), capture=True, clean_capture=True)
+        m15r = load(RUNNERS[r], f"{tag}_run")
+        counters15 = {"boot": 0, "boot_i": 0, "legs": 0, "restore": 0, "stop": 0, "http": 0}
+        out15 = scratch(f"{tag}_run_out")
+        install(m15r, sc15, out15, counters15)
+        m15r.STEP2_SEQUENCE = True
+        if pre:
+            pre(m15r)
+        b15_subprocess(m15r, behaviors)
+        args15 = Namespace(drafting="on", lost_reruns=1, variants="helper_mt_min_cpu0")
+        m15r.run_ladder(args15)
+        vj15 = out15 / "ladder_verdict.json"
+        return (json.loads(vj15.read_text()) if vj15.exists() else {}), counters15
+
+    # The reader's class is report-only (2026-12-15 16:44 ruling, restated as
+    # gate-fix review note O6): a reader failure is recorded on the arm, never
+    # read as a mismatch and never spends a second boot on a retry.
+    s15a, c15a = b15_run("b15a", ["rc1", 6])
+    v15a = vout(s15a)
+    a15a = v15a["attempts"]
+    ev15a = json.loads((Path(a15a[0]["dir"]) / "records/evidence.json").read_text())
+    check("B15_run_reader_failure_recorded_report_only_no_retry",
+          len(a15a) == 1
+          and a15a[0].get("step2_class") == "invalid"
+          and bool(a15a[0].get("step2_invalid"))
+          and a15a[0].get("fail_class") is None
+          and ev15a.get("step2_invalid") == a15a[0]["step2_invalid"]
+          and v15a["status"] == "diagnostic_complete"
+          and c15a["boot"] == 1 and c15a["restore"] == 1)
+
+    # On the real sequence path a wrong reader sha is refused by the pin
+    # pre-flight before the first boot (B14_sequence_reader_wrong_sha_refused_
+    # before_first_arm).  Here, reaching the classifier, it is recorded as an
+    # invalid class on one attempt instead of costing a boot.
+    s15b, c15b = b15_run("b15b", ["rc1", 6],
+                         pre=lambda m: setattr(m, "STEP2_READER_SHA256", "0" * 64))
+    v15b = vout(s15b)
+    a15b = v15b["attempts"]
+    check("B15_run_wrong_sha_recorded_report_only_single_attempt",
+          len(a15b) == 1
+          and a15b[0].get("step2_class") == "invalid"
+          and any("sha256 mismatch" in x for x in (a15b[0].get("step2_invalid") or []))
+          and v15b["status"] == "diagnostic_complete"
+          and c15b["boot"] == 1)
+
+    s15c, c15c = b15_run("b15c", ["noreport", 6])
+    v15c = vout(s15c)
+    a15c = v15c["attempts"]
+    check("B15_run_missing_report_recorded_report_only_single_attempt",
+          len(a15c) == 1
+          and a15c[0].get("step2_class") == "invalid"
+          and any("report missing" in x for x in (a15c[0].get("step2_invalid") or []))
+          and v15c["status"] == "diagnostic_complete"
+          and c15c["boot"] == 1 and c15c["restore"] == 1)
+
+    s15d, c15d = b15_run("b15d", [4])
+    v15d = vout(s15d)
+    a15d = v15d["attempts"]
+    check("B15_run_ambiguous_stops_single_attempt",
+          v15d["status"] == "diagnostic_complete"
+          and len(a15d) == 1 and a15d[0].get("step2_class") == "ambiguous"
+          and c15d["boot"] == 1 and c15d["restore"] == 1)
+
+    s15e, c15e = b15_run("b15e", [1])
+    v15e = vout(s15e)
+    check("B15_run_mismatch_completes_restore_once",
+          v15e["status"] == "diagnostic_complete"
+          and v15e["attempts"][-1].get("step2_class") == "mismatch"
+          and c15e["boot"] == 1 and c15e["restore"] == 1)
+
+    m15f, restores15f = b14_module()
+    chain15f = {"helper_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d0", "step2_class": "mismatch"},
+                "prefill_helper_off_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d1", "step2_class": "mismatch"},
+                "ple_per_token_mt_min_cpu0": {"status": "diagnostic_complete", "dir": "d2", "step2_class": "identical"}}
+    m15f.run_variant = lambda variant, lr, d: chain15f[variant]
+    s15f = m15f.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), m15f.step2_adjudicate)
+    check("B15_sequence_chain_via_adapter_restores_once",
+          s15f["status"] == "stopped_identical"
+          and [a["class"] for a in s15f["arms"]] == ["mismatch", "mismatch", "identical"]
+          and len(restores15f) == 1)
+
+    m15g, restores15g = b14_module()
+    m15g.run_variant = lambda variant, lr, d: {
+        "status": "diagnostic_complete", "dir": "d0", "step2_class": "ambiguous"}
+    s15g = m15g.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), m15g.step2_adjudicate)
+    check("B15_sequence_ambiguous_stops_via_adapter",
+          s15g["status"] == "stopped_ambiguous"
+          and s15g["arms"][0]["class"] == "ambiguous" and len(restores15g) == 1)
+
+    m15h, restores15h = b14_module()
+    def boom_adjudicate(oc):
+        raise RuntimeError("adjudicator exploded")
+    m15h.run_variant = lambda variant, lr, d: {
+        "status": "diagnostic_complete", "dir": "d0"}
+    err15h = None
+    try:
+        m15h.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), boom_adjudicate)
+    except RuntimeError as e:
+        err15h = str(e)
+    st15h = json.loads((m15h.OUT / "ladder_status.json").read_text())
+    check("B15_sequence_adjudicate_error_persists_then_reraises",
+          err15h == "adjudicator exploded"
+          and st15h["status"] == "stopped_adjudication_error"
+          and len(st15h["arms"]) == 1
+          and st15h["arms"][0]["variant"] == "helper_mt_min_cpu0"
+          and st15h["arms"][0]["class"] == "unknown"
+          and "adjudicator exploded" in st15h["arms"][0]["adjudication_error"]
+          and len(restores15h) == 1)
+
+    m15i, restores15i = b14_module()
+    def stop_adjudicate(oc):
+        raise m15i.StopRequested("stop during adjudication")
+    m15i.run_variant = lambda variant, lr, d: {
+        "status": "diagnostic_complete", "dir": "d0"}
+    err15i = None
+    try:
+        m15i.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), stop_adjudicate)
+    except m15i.StopRequested as e:
+        err15i = str(e)
+    st15i = json.loads((m15i.OUT / "ladder_status.json").read_text())
+    check("B15_sequence_adjudicate_stop_persists_then_reraises",
+          "stop during adjudication" in err15i
+          and st15i["status"] == "stopped_adjudication_error"
+          and len(st15i["arms"]) == 1
+          and "stop during adjudication" in st15i["arms"][0]["adjudication_error"]
+          and len(restores15i) == 1)
+
+    # Report-only must not become advance: an invalid class stops the sequence
+    # unclassified after exactly one arm, even though "invalid" is a class the
+    # sequence understands.  Only an adjudicated mismatch advances.
+    m15j, restores15j = b14_module()
+    calls15j = []
+    m15j.run_variant = lambda variant, lr, d: (
+        calls15j.append(variant) or
+        {"status": "diagnostic_complete", "dir": "d0", "step2_class": "invalid"})
+    s15j = m15j.run_step2_sequence(type("A", (), {"lost_reruns": 1})(), m15j.step2_adjudicate)
+    check("B15_sequence_invalid_stops_without_advancing",
+          s15j["status"] == "stopped_invalid"
+          and [a["class"] for a in s15j["arms"]] == ["invalid"]
+          and [a["variant"] for a in s15j["arms"]] == ["helper_mt_min_cpu0"]
+          and calls15j == ["helper_mt_min_cpu0"]
+          and len(restores15j) == 1)
+
+    d15h = fresh_cli_dir("b15_cli_nocapture")
+    r15h = cli(["--step2-sequence", "--out", str(d15h), "--drafting", "on", "prepare"])
+    d15i = fresh_cli_dir("b15_cli_draftoff")
+    r15i = cli(["--untimed-boundary-capture", "--step2-sequence", "--out", str(d15i),
+                "--variants", "helper_mt_min_cpu0", "--drafting", "off", "prepare"])
+    d15j = fresh_cli_dir("b15_cli_ok")
+    r15j = cli(["--untimed-boundary-capture", "--step2-sequence", "--out", str(d15j),
+                "--variants", "helper_mt_min_cpu0", "--drafting", "on", "prepare"])
+    check("B15_cli_flag_legality",
+          r15h.returncode == 2 and "REFUSING --step2-sequence" in r15h.stdout
+          and r15i.returncode == 2 and "drafting off" in r15i.stdout
+          and r15j.returncode == 0 and r15j.mod.STEP2_SEQUENCE is True
+          and r15j.mod.STEP2_TRACE_COVERAGE is True
+          and (d15j / "configs" / "helper_mt_min_cpu0.json").exists())
+
+    m15z = load(RUNNERS[r], "b15_httpget")
+    raised15z = None
+    try:
+        m15z.urllib.request.urlopen("http://127.0.0.1:8009/health", timeout=5.0)
+    except AssertionError as e:
+        raised15z = str(e)
+    got15z = m15z.http_get("http://127.0.0.1:8009/health")
+    check("B15_harness_http_get_cannot_reach_port",
+          raised15z is not None and "forbidden urllib.urlopen call" in raised15z
+          and got15z[0] is None and "forbidden urllib.urlopen call" in got15z[1])
+
+    def single_arm_cli(out, *options, variant="helper_mt_min_cpu0"):
+        return ["--out", str(out), "--untimed-boundary-capture", "--variants", variant, *options, "run"]
+
+    def cli_refusal(argv, reason):
+        try:
+            cli(argv)
+        except RuntimeError as e:
+            return reason in str(e)
+        return False
+
+    def cli_mode_refusal(argv, option, reason):
+        # The engine-env and coverage guards refuse like every other mode
+        # guard: REFUSING on stdout, exit 2, and the failed condition named.
+        res = cli(argv)
+        return (res.returncode == 2 and f"REFUSING {option}:" in res.stdout
+                and reason in res.stdout)
+
+    env_dir = fresh_cli_dir("engine_env_refusal")
+    for tag, pairs, variant, reason in (
+        ("malformed", ["MISSING_EQUALS"], "helper_mt_min_cpu0", "requires KEY=VALUE"),
+        ("invalid_name", ["Mixed-Case=1"], "helper_mt_min_cpu0", "upper-case environment name"),
+        ("pinned", ["STRATA_CLAIM_BATCH=1"], "helper_mt_min_cpu0", "warm-repeat-determinism"),
+        ("tuning", ["STRATA_ROCBLAS_TUNING=1"], "helper_mt_min_cpu0", "warm-repeat-determinism"),
+        ("stripped", ["STRATA_DFLASH_DEBUG=1"], "helper_mt_min_cpu0", "stripped by the launcher"),
+        ("runtime", ["LD_PRELOAD=1"], "helper_mt_min_cpu0", "reserved for the runtime"),
+        ("base_conflict", ["STRATA_POOL_SCAN_RESIST=1"], "helper_mt_min_cpu0", "existing config value"),
+        ("variant_conflict", ["STRATA_PLE_BATCH=1"], "ple_per_token_mt_min_cpu0", "existing config value"),
+        ("capture_conflict", ["STRATA_PREFILL_CLAIM_TRACE=0"], "helper_mt_min_cpu0", "existing config value"),
+        ("env_unset", ["STRATA_LOOP_ALLOC_CD=1"], "helper_mt_min_cpu0", "configured env_unset"),
+        ("outside_absolute", [f"ROCBLAS_LOG_TRACE_PATH={env_dir / 'trace.txt'}"],
+         "helper_mt_min_cpu0", "inside the attempt output directory"),
+        ("outside_relative", ["STRATA_DBG_FEAT=../trace"], "helper_mt_min_cpu0", "inside the attempt output directory"),
+        ("duplicate", ["ROCBLAS_DEVICE_MEMORY_SIZE=1", "ROCBLAS_DEVICE_MEMORY_SIZE=2"],
+         "helper_mt_min_cpu0", "conflicting values"),
+    ):
+        check(f"B16_engine_env_refuses_{tag}_before_prepare",
+              cli_refusal(single_arm_cli(env_dir, *(f"--engine-env={p}" for p in pairs), variant=variant), reason))
+
+    env_arg = "--engine-env=ROCBLAS_DEVICE_MEMORY_SIZE=33554432"
+    env_argv = single_arm_cli(env_dir, env_arg)
+    engine_env_option = "--engine-env"
+    check("B16_engine_env_refuses_other_modes_before_prepare",
+          all(cli_mode_refusal(argv, engine_env_option, reason) for argv, reason in (
+              ([a for a in env_argv if a != "--untimed-boundary-capture"],
+               "needs --untimed-boundary-capture"),
+              (env_argv[:-1] + ["prepare"], "needs the run command, got 'prepare'"),
+              (env_argv[:-1] + ["restore"], "needs the run command, got 'restore'"),
+              (env_argv[:-1] + ["--step2-sequence", "run"], "not legal with --step2-sequence"),
+              (env_argv[:-1] + ["--drafting", "off", "--variants", "helper_no_spec_mt_min", "run"],
+               "needs --drafting on, got 'off'"),
+              (env_argv[:-1] + ["--variants", "helper_mt_min_cpu0,ple_per_token_mt_min_cpu0", "run"],
+               "needs exactly one draft-on capture variant"),
+          )))
+
+    STUB_PROVENANCE = {"ok": True, "engine_sha256": "e" * 64, "helper_sha256": "h" * 64,
+                       "pin_dir": "/pin", "pin_sums_sha256": "s" * 64,
+                       "source_worktree": "/mnt/srcds/Strata-wt-x",
+                       "source_worktree_head": "0" * 40}
+
+    def offline_single_arm(tag, options, *, variant="helper_mt_min_cpu0", proc_env=None,
+                           identity=None, leg_logs=None, provenance=None, legs=None):
+        m = load(RUNNERS[r], tag)
+        out = fresh_cli_dir(tag)
+        ambient_env = {**os.environ, "ROCBLAS_DEVICE_MEMORY_SIZE": "ambient",
+                       "STRATA_DBG_FEAT": "ambient", "STRATA_PREFILL_ISSUER": "ambient"}
+        m.os = types.SimpleNamespace(**{**vars(os), "environ": ambient_env})
+        counters = dict.fromkeys(("boot", "boot_i", "legs", "restore", "stop", "http"), 0)
+        sc = dict(scenario_v1(), capture=True, leg_log_map=leg_logs)
+        if legs is not None:
+            sc["legs"] = [legs]
+        if proc_env is not None:
+            sc["proc_env"] = proc_env
+        real_restore = m.restore
+        real_boot = m.boot
+        install(m, sc, out, counters)
+        fake_boot = m.boot
+        m.boot = lambda adir, v: {**fake_boot(adir, v), **(identity or {})}
+        m.prepare = lambda args: None
+        m.binary_provenance = lambda: dict(STUB_PROVENANCE if provenance is None else provenance)
+        m.ROOT = out
+        m.restore = real_restore
+        m.wait_health = lambda _: (False, "offline stub")
+        m.subprocess.DEVNULL = None
+        commands = []
+
+        def fake_spawn(cmd, **kwargs):
+            commands.append((cmd, kwargs))
+            return types.SimpleNamespace(returncode=0)
+
+        m.subprocess.run = fake_spawn
+        result = cli(single_arm_cli(out, *options, variant=variant), module=m)
+        assert result.returncode == 0, result.stdout
+        verdict = json.loads((out / "ladder_verdict.json").read_text())
+        return m, verdict, counters, commands, real_boot
+
+    workspace_key = "ROCBLAS_DEVICE_MEMORY_SIZE"
+    debug_key = "STRATA_DBG_FEAT"
+    issuer_key = "STRATA_PREFILL_ISSUER"
+    start_env = dict(os.environ)
+    raw_overrides = {workspace_key: "33554432", debug_key: "records/features", issuer_key: "0"}
+    env_options = [f"--engine-env={k}={v}" for k, v in raw_overrides.items()]
+    first_attempt = W / "scratch_retry_engine_env_valid" / "helper_mt_min_cpu0"
+    effective_overrides = dict(raw_overrides, STRATA_DBG_FEAT=str(first_attempt / "records/features"))
+    proc_on = {"STRATA_PREFILL_HELPER": "1", "STRATA_PREFILL_CLAIM_TRACE": "1"}
+    env_mod, env_result, env_calls, commands, real_boot = offline_single_arm(
+        "engine_env_valid", env_options, proc_env={**proc_on, **effective_overrides})
+    actual_config = json.loads((first_attempt / "window-config.json").read_text())
+    expected_config = env_mod.build_variant_config("helper_mt_min_cpu0", "on", first_attempt)
+    expected_config["env"].update(effective_overrides)
+    env_evidence = json.loads((first_attempt / "records/evidence.json").read_text())
+    check("B16_engine_env_config_evidence_and_summary_exact_values",
+          actual_config == expected_config and env_result["engine_env"] == raw_overrides
+          and b14_status(env_mod.OUT)["engine_env"] == raw_overrides
+          and env_evidence["engine_env"] == effective_overrides and env_evidence["bad"] == []
+          and vout(env_result)["status"] == "diagnostic_complete"
+          and env_calls["boot"] == 1 and dict(os.environ) == start_env
+          and all(env_mod.os.environ[k] == "ambient" for k in raw_overrides))
+
+    # Each requested key says whether it changed the config or only restated an
+    # existing equal value; the coverage flag sits beside engine_env.
+    effect = env_evidence["engine_env_effect"]
+    status_doc = b14_status(env_mod.OUT)
+    check("B17_engine_env_effect_and_coverage_flag_recorded",
+          set(effect) == set(raw_overrides)
+          and all(v["changed"] is True and v["effect"] == "changed"
+                  and v["previous_value"] is None for v in effect.values())
+          and effect[workspace_key]["value"] == "33554432"
+          and effect[debug_key]["value"] == effective_overrides[debug_key]
+          and effect[debug_key]["requested"] == raw_overrides[debug_key]
+          and env_evidence["require_trace_coverage"] is False
+          and "require_trace_coverage" not in status_doc
+          and "require_trace_coverage" not in vout(env_result)
+          and status_doc["engine_env_effect"] == effect
+          and vout(env_result)["engine_env_effect"] == effect)
+
+    restate_mod, restate_out = load(RUNNERS[r], "b17_restate"), scratch("b17_restate")
+    restate_mod.ENGINE_ENV = {"STRATA_POOL_SCAN_RESIST": "0"}
+    restate_cfg = restate_mod.build_variant_config("helper_mt_min_cpu0", "on", restate_out)
+    restate_effect = restate_mod.engine_env_effect(
+        {"STRATA_POOL_SCAN_RESIST": "0"}, "helper_mt_min_cpu0", restate_out)
+    check("B17_engine_env_restating_an_existing_value_is_flagged",
+          restate_cfg["env"]["STRATA_POOL_SCAN_RESIST"] == "0"
+          and restate_effect["STRATA_POOL_SCAN_RESIST"]["effect"] == "restated"
+          and restate_effect["STRATA_POOL_SCAN_RESIST"]["changed"] is False
+          and restate_effect["STRATA_POOL_SCAN_RESIST"]["previous_value"] == "0")
+
+    recovery_clean = (len(commands) == 1 and " --recover " in commands[0][0][-1]
+                      and "env -u STRATA_PROD_WORK -u STRATA_LOG_TOKENS -u STRATA_PROD_BIN"
+                      " -u STRATA_PROD_CONFIG -u STRATA_DISK_BEST_TRACE" in commands[0][0][-1]
+                      and not any(k in commands[0][0][-1] for k in raw_overrides)
+                      and commands[0][1]["env"] == {k: v for k, v in start_env.items() if k not in raw_overrides})
+
+    class BootIntercepted(Exception):
+        pass
+
+    def capture_boot_spawn(cmd, **kwargs):
+        commands.append((cmd, kwargs))
+        raise BootIntercepted
+
+    env_mod.subprocess.run = capture_boot_spawn
+    try:
+        real_boot(first_attempt, "helper_mt_min_cpu0")
+    except BootIntercepted:
+        pass
+    check("B16_engine_env_stays_out_of_both_launcher_environments",
+          recovery_clean and len(commands) == 2
+          and commands[1][1]["env"]["STRATA_PROD_CONFIG"] == str(first_attempt / "window-config.json")
+          and not raw_overrides.keys() & commands[1][1]["env"].keys() and dict(os.environ) == start_env
+          and all(env_mod.os.environ[k] == "ambient" for k in raw_overrides))
+
+    bad_mod, bad_env, bad_calls, _, _ = offline_single_arm(
+        "engine_env_readback", env_options, proc_env={**proc_on, workspace_key: "33554431", issuer_key: "0"})
+    check("B16_engine_env_missing_and_wrong_values_take_evidence_retry",
+          vout(bad_env)["status"] == "lost" and bad_calls["boot"] == 2
+          and [a["fail_class"] for a in vout(bad_env)["attempts"]] == ["invalid_evidence"] * 2
+          and all(set(a["invalid_evidence"]) == {f"leg:{leg}:engine_env:{key}"
+                                                for leg in bad_mod.LEG_NAMES for key in (workspace_key, debug_key)}
+                  for a in vout(bad_env)["attempts"])
+          and all(json.loads((Path(a["dir"]) / "records/evidence.json").read_text())["engine_env"]
+                  == dict(raw_overrides, STRATA_DBG_FEAT=str(Path(a["dir"]) / "records/features"))
+                  for a in vout(bad_env)["attempts"]))
+
+    coverage_option = "--require-trace-coverage"
+    coverage_argv = single_arm_cli(env_dir, coverage_option)
+    check("B17_single_arm_coverage_refuses_other_modes_before_prepare",
+          all(cli_mode_refusal(argv, coverage_option, reason) for argv, reason in (
+              ([a for a in coverage_argv if a != "--untimed-boundary-capture"],
+               "needs --untimed-boundary-capture"),
+              (coverage_argv[:-1] + ["prepare"], "needs the run command, got 'prepare'"),
+              (coverage_argv[:-1] + ["--step2-sequence", "run"], "not legal with --step2-sequence"),
+              (coverage_argv[:-1] + ["--drafting", "off", "--variants", "helper_no_spec_mt_min", "run"],
+               "needs --drafting on, got 'off'"),
+              (coverage_argv[:-1] + ["--variants", "helper_mt_min_cpu0,ple_per_token_mt_min_cpu0", "run"],
+               "needs exactly one draft-on capture variant"),
+          )))
+
+    first_stage = [x for x in expected_ids if 0 <= x < 30]
+    complete_trace = "".join(split_trace(x) for x in first_stage)
+    gdn_line = "strata prefill: GDN_HASH d=1\n"
+    full_logs = dict.fromkeys(env_mod.LEG_NAMES, gdn_line + complete_trace)
+    cov_mod, cov_summary, cov_calls, _, _ = offline_single_arm(
+        "single_arm_coverage_full", [env_arg, coverage_option], proc_env={**proc_on, workspace_key: "33554432"},
+        identity=split_ident, leg_logs=full_logs)
+    cov_receipt = json.loads((cov_mod.OUT / "helper_mt_min_cpu0/records/evidence.json").read_text())
+    check("B17_single_arm_helper_on_requires_full_boot_range_on_all_three_legs",
+          cov_mod.SINGLE_ARM_TRACE_COVERAGE and not cov_mod.STEP2_SEQUENCE and not cov_mod.STEP2_TRACE_COVERAGE
+          and cov_calls["boot"] == 1 and vout(cov_summary)["status"] == "diagnostic_complete"
+          and set(cov_receipt["boundary_leg_gates"]) == set(cov_mod.LEG_NAMES)
+          and all(g["step2_claim_range_known"] and g["step2_trace_layers_complete"]
+                  for g in cov_receipt["boundary_leg_gates"].values())
+          and all(cov_receipt["boundary_leg_counts"][f"{leg}_claim_trace_expected_layers"] == first_stage
+                  for leg in cov_mod.LEG_NAMES))
+
+    for kind, text, boot_identity in (
+        ("missing", "".join(split_trace(x) for x in first_stage[:-1]), split_ident),
+        ("extra", complete_trace + split_trace(31), split_ident),
+        ("malformed", complete_trace + "strata claim-trace: torn line\n", split_ident),
+        ("unknown_range", complete_trace, dict(split_ident, started_lines=[])),
+    ):
+        _, summary, calls, _, _ = offline_single_arm(
+            f"single_arm_coverage_{kind}", [coverage_option], proc_env=proc_on,
+            identity=boot_identity, leg_logs=dict(full_logs, warm_repeat_2=gdn_line + text))
+        outcome = vout(summary)
+        check(f"B17_single_arm_helper_on_{kind}_takes_evidence_retry",
+              outcome["status"] == "lost" and calls["boot"] == 2
+              and [a["fail_class"] for a in outcome["attempts"]] == ["invalid_evidence"] * 2
+              and all("leg:warm_repeat_2:step2_trace_layers_complete" in a["invalid_evidence"]
+                      for a in outcome["attempts"]))
+
+    dup_ident = dict(split_ident,
+                     pin_scan=dict(split_pin, split_dense_lines=boot_excerpt[1:] + [runs_primary]))
+    _, summary, calls, _, _ = offline_single_arm(
+        "single_arm_coverage_duplicate_range_carrier", [coverage_option], proc_env=proc_on,
+        identity=dup_ident, leg_logs=full_logs)
+    outcome = vout(summary)
+    check("B17_single_arm_duplicate_range_carrier_takes_evidence_retry",
+          outcome["status"] == "lost" and calls["boot"] == 2
+          and [a["fail_class"] for a in outcome["attempts"]] == ["invalid_evidence"] * 2
+          and all(any(x.endswith(":step2_trace_layers_complete") for x in a["invalid_evidence"])
+                  for a in outcome["attempts"]))
+
+    proc_off = dict(proc_on, STRATA_PREFILL_HELPER="0")
+    no_trace_logs = dict.fromkeys(env_mod.LEG_NAMES, gdn_line)
+    for kind, line in (("absent", ""), ("present", split_trace(0)), ("malformed", "strata claim-trace: torn\n")):
+        _, summary, calls, _, _ = offline_single_arm(
+            f"single_arm_coverage_off_{kind}", [coverage_option], variant="prefill_helper_off_mt_min_cpu0",
+            proc_env=proc_off, leg_logs=dict(no_trace_logs, warm_repeat_2=gdn_line + line))
+        outcome = vout(summary)
+        if line:
+            ok = (outcome["status"] == "lost" and calls["boot"] == 2
+                  and [a["fail_class"] for a in outcome["attempts"]] == ["invalid_evidence"] * 2
+                  and all(a["invalid_evidence"] == ["leg:warm_repeat_2:claim_trace_absent_helper_off"]
+                          for a in outcome["attempts"]))
+        else:
+            ok = (outcome["status"] == "diagnostic_complete" and calls["boot"] == 1
+                  and all(g["claim_trace_absent_helper_off"]
+                          for g in outcome["attempts"][0]["boundary_leg_gates"].values()))
+        check(f"B17_single_arm_helper_off_trace_{kind}", ok)
+
+    gdn_logs = dict.fromkeys(env_mod.LEG_NAMES, gdn_line * 40)
+    gdn_ok_mod, gdn_ok_summary, _, _, _ = offline_single_arm("gdn_prefill_all_legs", [], leg_logs=gdn_logs)
+    gdn_ok_ev = json.loads((gdn_ok_mod.OUT / "helper_mt_min_cpu0/records/evidence.json").read_text())
+    check("B17_gdn_real_shaped_prefill_passes_all_legs",
+          vout(gdn_ok_summary)["status"] == "diagnostic_complete"
+          and gdn_ok_ev["capture_gates"]["gdn_prefill_all_legs"]
+          and gdn_ok_ev["capture_counts"]["gdn_prefill_lines_per_leg"] == dict.fromkeys(gdn_logs, 40)
+          and gdn_ok_ev["capture_counts"]["state_hash_gdn_serve_lines_total"] == 0)
+    _, gdn_bad_summary, _, _, _ = offline_single_arm(
+        "gdn_state_only_leg", [], leg_logs=dict(gdn_logs, warm_repeat_2="strata serve: STATE_HASH_GDN d=1\n"))
+    gdn_bad_attempts = vout(gdn_bad_summary)["attempts"]
+    check("B17_gdn_state_only_leg_is_invalid_evidence",
+          vout(gdn_bad_summary)["status"] == "lost" and len(gdn_bad_attempts) == 2
+          and all(a["fail_class"] == "invalid_evidence"
+                  and a["invalid_evidence"] == ["capture:gdn_prefill_all_legs"]
+                  and a["capture_evidence_gates"]["state_hash_gdn_all_legs"] for a in gdn_bad_attempts))
+
+    # B18: per-leg memory peaks from the shared ab9 sampler, fail closed.
+    mem_dir = scratch("b18_mem")
+    mem_rec = {"leg": "warmup", "same_process": True,
+               "proc_before": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+               "proc_after": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}}
+    mem_ident = {"engine": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS},
+                 "pin_scan": dict(PIN_FULL), "started_lines": ["strata --serve --gpu 0"],
+                 "expected_vram_cards": sorted(EXPECTED_VRAM_CARDS)}
+    (mem_dir / "records").mkdir(parents=True, exist_ok=True)
+    (mem_dir / "records/leg_warmup.engine-log.txt").write_text("strata serve: done\n")
+    mem_mod = load(RUNNERS[r], "b18_mem")
+
+    def mem_gates(peaks):
+        gates, counts = mem_mod.boundary_leg_gates(
+            mem_dir, "helper_mt_min_cpu0", [dict(mem_rec, mem_peaks=peaks)], mem_ident, {})
+        return gates["warmup"], counts["warmup_mem_peaks"]
+
+    ok_gate, ok_peaks = mem_gates(healthy_peaks())
+    # The swap magnitude gate mem_peak_max_swap_zero was removed by operator
+    # ruling on 2026-12-16 (operator_waivers_and_test_regime_deviations.txt
+    # entry 3) because SwapTotal minus SwapFree is machine-wide, not
+    # attributable to the engine. Asserting its absence turns the removal into
+    # a tested invariant, so a swap magnitude gate re-added without a ruling
+    # fails this check. The numeric presence gate for swap stays: the peak is
+    # still recorded, it is just no longer judged by magnitude.
+    check("B18_mem_peaks_numeric_on_healthy_leg",
+          ok_gate["mem_sampler_ok"] and ok_gate["mem_sampler_bound_to_engine"]
+          and ok_gate["mem_peak_rss_mib_numeric"] and ok_gate["mem_peak_min_avail_mib_numeric"]
+          and ok_gate["mem_peak_max_swap_used_mib_numeric"]
+          and "mem_peak_max_swap_zero" not in ok_gate
+          and ok_gate["mem_peak_max_vram_mib_present"]
+          and ok_peaks["max_rss_mib"] == 19_000 and ok_peaks["min_avail_mib"] == 42_000
+          and ok_peaks["max_swap_used_mib"] == 0
+          and set(ok_peaks["max_vram_mib"]) == EXPECTED_VRAM_CARDS)
+
+    for missing_card in ("card3", "nvidia0"):
+        incomplete = healthy_peaks()
+        del incomplete["max_vram_mib"][missing_card]
+        legs = [make_leg(name, mem_peaks=incomplete if name == "warm_repeat_2" else None)
+                for name in env_mod.LEG_NAMES]
+        _, vram_summary, _, _, _ = offline_single_arm(f"missing_vram_{missing_card}", [], legs=legs)
+        vram_outcome = vout(vram_summary)
+        check(f"B18_missing_{missing_card}_vram_peak_is_invalid_evidence",
+              vram_outcome["status"] == "lost" and len(vram_outcome["attempts"]) == 2
+              and all(a["invalid_evidence"] == ["leg:warm_repeat_2:mem_peak_max_vram_mib_present"]
+                      for a in vram_outcome["attempts"]))
+
+    drm = mem_dir / "drm"
+    for card in sorted(EXPECTED_VRAM_CARDS - {"nvidia0"}):
+        counter = drm / card / "device/mem_info_vram_used"
+        counter.parent.mkdir(parents=True)
+        counter.write_text("unreadable counter value\n")
+    vram_probe = load(RUNNERS[r], "b18_vram_probe")
+    vram_commands = []
+
+    def fake_nvidia(cmd, **kwargs):
+        vram_commands.append(cmd)
+        return types.SimpleNamespace(returncode=0, stdout="15360\n")
+
+    vram_probe.subprocess.run = fake_nvidia
+    check("B18_boot_vram_inventory_matches_sampler_sources",
+          vram_probe.expected_vram_cards(drm) == EXPECTED_VRAM_CARDS
+          and vram_commands == [["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"]])
+    vram_probe.subprocess.run = lambda *a, **k: types.SimpleNamespace(returncode=1, stdout="error\n")
+    check("B18_boot_vram_inventory_excludes_failed_nvidia_query",
+          vram_probe.expected_vram_cards(drm) == EXPECTED_VRAM_CARDS - {"nvidia0"})
+
+    # A nonzero machine-wide swap peak is recorded but no longer voids a leg.
+    # The gate mem_peak_max_swap_zero was removed by operator ruling on
+    # 2026-12-16 (operator_waivers_and_test_regime_deviations.txt entry 3): the
+    # quantity is machine-wide and cannot be attributed to the engine, and it
+    # had voided a leg that produced bit-identical output. This leg keeps a
+    # 1 MiB swap peak to prove the peak still reaches the record and the leg
+    # still completes, and that the gate key is absent from its gate dict.
+    swap_legs = [make_leg(name, mem_peaks=dict(healthy_peaks(), max_swap_used_mib=1 if name == "warm_repeat_2" else 0))
+                 for name in env_mod.LEG_NAMES]
+    _, swap_summary, _, _, _ = offline_single_arm("nonzero_swap_peak", [], legs=swap_legs)
+    swap_outcome = vout(swap_summary)
+    swap_attempts = swap_outcome.get("attempts") or []
+    swap_attempt = swap_attempts[0] if swap_attempts else {}
+    swap_gate = (swap_attempt.get("boundary_leg_gates") or {}).get("warm_repeat_2") or {}
+    swap_counts = (swap_attempt.get("boundary_leg_counts") or {}).get("warm_repeat_2_mem_peaks") or {}
+    check("B18_nonzero_machine_swap_peak_is_recorded_not_gated",
+          swap_outcome["status"] == "diagnostic_complete"
+          and len(swap_attempts) == 1
+          and bool(swap_gate)
+          and not any(e.endswith(":mem_peak_max_swap_zero")
+                      for e in swap_attempt.get("invalid_evidence", []))
+          and "mem_peak_max_swap_zero" not in swap_gate
+          and swap_gate.get("mem_peak_max_swap_used_mib_numeric") is True
+          and swap_counts.get("max_swap_used_mib") == 1)
+
+    unbound_gate, _ = mem_gates(dict(healthy_peaks(), bound={"pid": BOUNDARY_PID,
+                                                             "stat_start_ticks": BOUNDARY_TICKS + 1}))
+    check("B18_mem_peaks_must_bind_the_booted_engine",
+          unbound_gate["mem_sampler_ok"] and not unbound_gate["mem_sampler_bound_to_engine"])
+
+    # A sampler that raises leaves an error; start/stop must report it, not hide it.
+    real_loader = mem_mod.load_mem_sampler
+    mem_mod.load_mem_sampler = lambda: (_ for _ in ()).throw(RuntimeError("sampler unavailable"))
+    failed_state = mem_mod.start_leg_sampler(BOUNDARY_PID, mem_ident["engine"])
+    failed_peaks = mem_mod.stop_leg_sampler(failed_state)
+    mem_mod.load_mem_sampler = real_loader
+    failed_gate, _ = mem_gates(failed_peaks)
+    check("B18_mem_sampler_failure_is_invalid_evidence",
+          failed_peaks["max_rss_mib"] is None
+          and "sampler start failed" in (failed_peaks["error"] or "")
+          and not failed_gate["mem_sampler_ok"]
+          and not failed_gate["mem_peak_rss_mib_numeric"])
+
+    class ReadFails:
+        stop_evt = types.SimpleNamespace(set=lambda: None)
+
+        def __getattr__(self, name):
+            raise RuntimeError("proc status unreadable")
+
+        def join(self, timeout=None):
+            return None
+
+        def is_alive(self):
+            return False
+
+    read_state = {"sampler": ReadFails(), "error": None,
+                  "bound": {"pid": BOUNDARY_PID, "stat_start_ticks": BOUNDARY_TICKS}}
+    read_peaks = mem_mod.stop_leg_sampler(read_state)
+    read_gate, _ = mem_gates(read_peaks)
+    check("B18_mem_peak_absent_from_sampler_read_fails_closed",
+          not read_gate["mem_sampler_ok"] and not read_gate["mem_peak_rss_mib_numeric"])
+
+    def rss_reset_receipt(allow_reset):
+        sampler = real_loader()(BOUNDARY_PID)
+        calls = []
+
+        def fake_clear_refs(path, mode):
+            calls.append((path, mode))
+            if not allow_reset:
+                raise PermissionError("offline fixture denied clear_refs")
+            return contextlib.nullcontext(types.SimpleNamespace(write=lambda value: calls.append(value)))
+
+        with contextlib.ExitStack() as cleanup:
+            namespace = sampler.run.__func__.__globals__
+            assert "open" not in namespace
+            namespace["open"] = fake_clear_refs
+            cleanup.callback(namespace.pop, "open")
+            sampler._poll = lambda: None
+            sampler.stop_evt.set()
+            sampler.run()
+        sampler.join = lambda timeout: None
+        result = mem_mod.stop_leg_sampler({"sampler": sampler})
+        return result, calls
+
+    reset_ok, reset_calls = rss_reset_receipt(True)
+    reset_failed, denied_calls = rss_reset_receipt(False)
+    reset_target = (f"/proc/{BOUNDARY_PID}/clear_refs", "w")
+    check("B18_rss_reset_receipt_distinguishes_per_leg_and_cumulative_peaks",
+          reset_ok["mem_peak_rss_reset_ok"] is True and reset_calls == [reset_target, "5"]
+          and reset_failed["mem_peak_rss_reset_ok"] is False and denied_calls == [reset_target]
+          and reset_failed["error"] is None and failed_peaks["mem_peak_rss_reset_ok"] is None)
+
+    # B19: binary provenance from the staged files and the pin SHA256SUMS.
+    def prov_fixture(tag, sums_engine, sums_helper, with_link=True, engine_bytes=b"engine-bin"):
+        d = scratch(tag)
+        (d / "rpcw-hip").mkdir(parents=True, exist_ok=True)
+        (d / "rpcw-cuda").mkdir(parents=True, exist_ok=True)
+        eng = d / "rpcw-hip/strata"
+        helper = d / "rpcw-cuda/strata-expert-helper"
+        eng.write_bytes(engine_bytes)
+        helper.write_bytes(b"helper-bin")
+        import hashlib as _h
+        real_eng = _h.sha256(eng.read_bytes()).hexdigest()
+        real_helper = _h.sha256(helper.read_bytes()).hexdigest()
+        (d / "SHA256SUMS").write_text(
+            f"{sums_engine or real_eng}  rpcw-hip/strata\n"
+            f"{sums_helper or real_helper}  rpcw-cuda/strata-expert-helper\n")
+        if with_link:
+            (d / "SOURCE.txt").write_text("/mnt/srcds/Strata-wt-fake-window\n")
+        m = load(RUNNERS[r], tag)
+        m.ENGINE = eng
+        m.ENGINE_SHA = real_eng
+        m.HELPER_SHA = real_helper
+        m.PIN_DIR = d
+        m.PIN_SUMS = d / "SHA256SUMS"
+        m.subprocess = types.SimpleNamespace(
+            run=lambda *a, **k: types.SimpleNamespace(returncode=1, stdout="", stderr=""),
+            DEVNULL=None, SubprocessError=OSError)
+        return m, d, real_eng, real_helper
+
+    prov_mod, prov_dir, prov_eng, prov_helper = prov_fixture("b19_provenance_ok", None, None)
+    prov = prov_mod.binary_provenance()
+    check("B19_binary_provenance_records_staged_and_pin_facts",
+          prov["ok"] and prov["engine_sha256"] == prov_eng
+          and prov["helper_sha256"] == prov_helper
+          and prov["engine_matches_pin_sums"] and prov["helper_matches_pin_sums"]
+          and prov["pin_dir"] == str(prov_dir)
+          and isinstance(prov["engine_mtime"], int) and isinstance(prov["helper_mtime"], int)
+          and prov["pin_sums_sha256"] == __import__("hashlib").sha256(
+              (prov_dir / "SHA256SUMS").read_bytes()).hexdigest()
+          and prov["source_worktree"] == "/mnt/srcds/Strata-wt-fake-window"
+          and prov["source_worktree_basis"] == "declared in the pin directory"
+          and prov["source_worktree_head"] is None)
+
+    bad_mod, _, _, _ = prov_fixture("b19_provenance_bad_sums", "0" * 64, None)
+    bad_prov = bad_mod.binary_provenance()
+    check("B19_binary_provenance_refuses_sha_mismatch",
+          not bad_prov["ok"] and bad_prov["engine_matches_pin_sums"] is False
+          and any("pin SHA256SUMS" in p for p in bad_prov["problems"]))
+
+    nolink_mod, _, _, _ = prov_fixture("b19_provenance_nolink", None, None, with_link=False)
+    nolink_prov = nolink_mod.binary_provenance()
+    check("B19_binary_provenance_says_so_without_worktree_link",
+          nolink_prov["ok"] and nolink_prov["source_worktree"] is None
+          and "records no worktree link" in nolink_prov["source_worktree_basis"])
+
+    oversized_metadata = prov_dir / "00-oversized.txt"
+    oversized_metadata.write_bytes(b"/mnt/srcds/Strata-wt-not-the-source\n" + b"x" * (1 << 20))
+    check("B19_worktree_discovery_skips_oversized_metadata",
+          prov_mod.declared_worktree(prov_dir) == "/mnt/srcds/Strata-wt-fake-window")
+
+    # A pin mismatch must refuse before any prepare or boot, like other refusals.
+    refuse_mod = load(RUNNERS[r], "b19_refuse")
+    refuse_dir = fresh_cli_dir("b19_refuse")
+    tripwires = {"prepare": 0, "boot": 0}
+    refuse_mod.prepare = lambda args: tripwires.__setitem__("prepare", tripwires["prepare"] + 1)
+    refuse_mod.boot = lambda *a, **k: tripwires.__setitem__("boot", tripwires["boot"] + 1)
+    refuse_mod.binary_provenance = lambda: {"ok": False, "problems": ["staged engine deadbeef != pin SHA256SUMS entry cafe"]}
+    refuse = cli(single_arm_cli(refuse_dir, variant="helper_mt_min_cpu0"), module=refuse_mod)
+    check("B19_binary_provenance_refusal_precedes_prepare_and_boot",
+          refuse.returncode == 2 and tripwires == {"prepare": 0, "boot": 0}
+          and "REFUSING --untimed-boundary-capture" in refuse.stdout
+          and "pin SHA256SUMS" in refuse.stdout)
+
+    # The record reaches evidence.json on a completed capture attempt.
+    kept = env_mod.BINARY_PROVENANCE
+    env_mod.BINARY_PROVENANCE = {"ok": True, "engine_sha256": "e" * 64,
+                                 "helper_sha256": "h" * 64, "pin_dir": "/pin",
+                                 "source_worktree": "/mnt/srcds/Strata-wt-x",
+                                 "source_worktree_head": "0" * 40}
+    _, summary, _, _, _ = offline_single_arm(
+        "single_arm_provenance_record", [env_arg], proc_env={**proc_on, workspace_key: "33554432"})
+    ev = json.loads((env_mod.OUT / "helper_mt_min_cpu0/records/evidence.json").read_text())
+    env_mod.BINARY_PROVENANCE = kept
+    check("B19_binary_provenance_in_evidence_and_attempt",
+          ev["binary_provenance"]["engine_sha256"] == "e" * 64
+          and ev["binary_provenance"]["pin_dir"] == "/pin"
+          and vout(summary)["attempts"][0]["binary_provenance"]["source_worktree_head"] == "0" * 40
+          and vout(summary)["status"] == "diagnostic_complete")
+
+    # B21: the pack table that decides the expected layers is pinned by sha.
+    pin_mod = load(RUNNERS[r], "b21_pack_pin")
+    real_table = pin_mod.PACK_TABLE
+    real_sha = pin_mod.PACK_TABLE_SHA256
+    pin_dir = scratch("b21_pack_pin")
+    fake_table = pin_dir / "native_experts.txt"
+    fake_table.write_text(real_table.read_text())
+    pin_mod.PACK_TABLE = fake_table
+    copied_ok = pin_mod.step2_expected_trace_layers() == load(
+        RUNNERS[r], "b21_pack_pin_ref").step2_expected_trace_layers()
+    fake_table.write_text(real_table.read_text() + "48\n")
+    wrong_error = None
+    try:
+        pin_mod.step2_expected_trace_layers()
+    except ValueError as e:
+        wrong_error = str(e)
+    missing_error = None
+    fake_table.unlink()
+    try:
+        pin_mod.step2_expected_trace_layers()
+    except (OSError, ValueError) as e:
+        missing_error = type(e).__name__
+    check("B21_pack_table_pinned_by_sha",
+          real_sha == "313b7a0e4adfdc49d5a3272a9a2c7bf3ac7aa7fa0fa7d055f3bd9b7fb2c5ee97"
+          and pin_mod.sha256_file(real_table) == real_sha
+          and copied_ok
+          and wrong_error is not None and "!= pinned" in wrong_error
+          and missing_error in ("FileNotFoundError", "ValueError"))
+
+    # A restore error keeps the same 2000-character bound as the output tails.
+    bound_mod = load(RUNNERS[r], "b20_restore_error")
+    bound_mod.OUT = scratch("b20_restore_error")
+
+    def long_restore_failure():
+        raise RuntimeError("x" * 5000)
+
+    bound_mod.restore_after_drain = long_restore_failure
+    bound_summary = {}
+    bound_error = None
+    try:
+        bound_mod.restore_with_summary(bound_summary)
+    except RuntimeError as e:
+        bound_error = e
+    check("B20_restore_error_bounded_to_2000_chars",
+          bound_error is not None
+          and bound_summary["status"] == "restore_error"
+          and len(bound_summary["restore"]["error"]) == 2000
+          and bound_summary["restore"]["error"].startswith("RuntimeError: ")
+          and "restore_ok" not in bound_summary)
+
+    if SCOPE == "B":
+        for d in W.glob("scratch_retry_*"):
+            shutil.rmtree(d, ignore_errors=True)
+        print(f"TOTAL {len(results)} checks, {sum(1 for _, o in results if o)} passed, "
+              f"{sum(1 for _, o in results if not o)} failed")
+        sys.exit(0 if all(o for _, o in results) else 1)
+
+for runner in V_RUNNERS:
+    r = runner
+
+    summary, c = run_case(r, "v1", scenario_v1())
+    v = vout(summary)
+    check(f"V1_{r}_pass_one_attempt", v["status"] == "pass"
+          and len(v["attempts"]) == 1 and v["retries_used"] == 0
+          and v["burns"] == 0 and c["boot"] == 1 and c["restore"] == 1)
+
+    sc = dict(scenario_v1(), boot_seq=["port", "ok"], legs=[LEGS_CRASH, LEGS_OK])
+    summary, c = run_case(r, "v2", sc)
+    v = vout(summary)
+    atts = att_summary(v)
+    check(f"V2_{r}_burn_crash_pass", v["status"] == "pass"
+          and len(v["attempts"]) == 3
+          and atts[0]["real_attempt"] is False
+          and atts[1]["fail_class"] == "transient_engine_crash"
+          and atts[2]["retry_of"] == {"attempt": 1, "fail_class": "transient_engine_crash"}
+          and v["burns"] == 1 and v["retries_used"] == 1)
+
+    sc = dict(scenario_v1(), legs=[LEGS_CRASH, LEGS_CRASH])
+    summary, c = run_case(r, "v3", sc)
+    v = vout(summary)
+    check(f"V3_{r}_crash_crash_lost", v["status"] == "lost"
+          and len(v["attempts"]) == 2
+          and v["lost_cause"]["fail_class"] == "transient_engine_crash")
+
+    sc = dict(scenario_v1(), capture=True, boot_seq=["port", "ok"],
+              evidence_seq=[False, True], legs=[LEGS_OK, LEGS_OK])
+    summary, c = run_case(r, "v4", sc)
+    v = vout(summary)
+    check(f"V4_{r}_burn_evidence_clean", v["status"] in ("pass", "diagnostic_complete")
+          and len(v["attempts"]) == 3
+          and att_summary(v)[1]["fail_class"] == "invalid_evidence")
+
+    sc = dict(scenario_v1(), gate=False)
+    summary, c = run_case(r, "v5", sc)
+    v = vout(summary)
+    check(f"V5_{r}_mismatch_single_attempt", v["status"] == "completed_mismatch"
+          and len(v["attempts"]) == 1)
+
+    sc = dict(scenario_v1(), boot_seq=["port", "ok"])
+    summary, c = run_case(r, "v6a", sc)
+    sc2 = dict(scenario_v1(),
+               boot="bootfail:identity gate: STRATA_IQ_MT_MIN readback mismatch",
+               legs=[LEGS_OK, LEGS_OK])
+    summary2, c2 = run_case(r, "v6b", sc2)
+    v6a, v6b = vout(summary), vout(summary2)
+    check(f"V6_{r}_lost_replay_bucket_only",
+          att_summary(v6a)[0]["real_attempt"] is False and v6a["status"] == "pass"
+          and v6b["status"] == "lost"
+          and att_summary(v6b)[0]["fail_class"] == "deterministic_config_or_gate"
+          and v6b["lost_cause"]["fail_class"] == "deterministic_config_or_gate"
+          and v6b["retries_used"] == 1 and v6b["burns"] == 0)
+
+    sc = dict(scenario_v1(),
+              boot="bootfail:health timeout: timeout; tail: ... No such file or directory")
+    summary, c = run_case(r, "v7a", sc)
+    v = vout(summary)
+    check(f"V7a_{r}_path_config", v["status"] == "lost"
+          and att_summary(v)[0]["fail_class"] == "deterministic_path_or_config"
+          and v["lost_cause"]["fail_class"] == "deterministic_path_or_config")
+
+    sc = dict(scenario_v1(),
+              boot="bootfail:health timeout: timeout; tail: HW Exception by GPU 0")
+    summary, c = run_case(r, "v7b", sc)
+    v = vout(summary)
+    check(f"V7b_{r}_gpu_transient",
+          att_summary(v)[0]["fail_class"] == "transient_boot_launch"
+          and v["lost_cause"]["fail_class"] == "transient_boot_launch")
+
+    sc = dict(scenario_v1(), boot="bootfail:health timeout: timeout; tail: ")
+    summary, c = run_case(r, "v7c", sc)
+    v = vout(summary)
+    check(f"V7c_{r}_unknown_transient",
+          att_summary(v)[0]["fail_class"] == "infra_unknown")
+
+    sc = dict(scenario_v1(), boot="bootfail:engine pid not found")
+    summary, c = run_case(r, "v8", sc)
+    v = vout(summary)
+    check(f"V8_{r}_pid_not_found_transient",
+          att_summary(v)[0]["fail_class"] == "infra_unknown")
+
+    sc = dict(scenario_v1(), boot_seq=["exception", "ok"], legs=[LEGS_OK, LEGS_OK])
+    summary, c = run_case(r, "v9", sc)
+    v = vout(summary)
+    check(f"V9_{r}_unexpected_exception_retried", v["status"] == "pass"
+          and len(v["attempts"]) == 2
+          and att_summary(v)[0]["fail_class"] == "infra_unknown")
+
+    sc = dict(scenario_v1(), stop_stack_rc=1, legs=[LEGS_CRASH])
+    summary, c = run_case(r, "v10", sc)
+    v = vout(summary)
+    check(f"V10_{r}_drain_failed_no_boot", v["status"] == "lost"
+          and v["lost_cause"]["fail_class"] == "infra_drain_failed"
+          and c["boot"] == 1 and c["restore"] == 1 and c["stop"] == 3)
+
+    sc = dict(scenario_v1(), boot="port")
+    summary, c = run_case(r, "v11", sc)
+    v = vout(summary)
+    check(f"V11_{r}_burn_burn_lost", v["status"] == "lost"
+          and len(v["attempts"]) == 2 and c["boot"] == 0
+          and v["lost_cause"]["fail_class"] == "port_occupied_burn")
+
+    sc = dict(scenario_v1(), boot_seq=["port", "ok", "port"], legs=[LEGS_CRASH])
+    summary, c = run_case(r, "v11b", sc)
+    v = vout(summary)
+    check(f"V11b_{r}_burn_real_failure_burn_lost", v["status"] == "lost"
+          and len(v["attempts"]) == 3
+          and att_summary(v)[0]["real_attempt"] is False
+          and att_summary(v)[1]["fail_class"] == "transient_engine_crash"
+          and att_summary(v)[2]["fail_class"] == "port_occupied_burn"
+          and v["lost_cause"]["fail_class"] == "port_occupied_burn"
+          and v["burns"] == 1 and v["retries_used"] == 1
+          and c["boot"] == 1 and c["restore"] == 1)
+
+    sc = dict(scenario_v1(), capture=True, boot_seq=["port", "ok"],
+              evidence_seq=[True, False], legs=[LEGS_CRASH, LEGS_OK, LEGS_OK])
+    summary, c = run_case(r, "v12", sc, lost_reruns=0)
+    v = vout(summary)
+    real = [a for a in v["attempts"] if a.get("real_attempt")]
+    check(f"V12_{r}_lost_reruns_0", len(real) == 2 and v["status"] == "lost"
+          and v["retries_used"] == 1 and v["burns"] == 1
+          and v["lost_cause"]["fail_class"] == "invalid_evidence")
+
+    sc = dict(scenario_v1(), stop_file_after_leg=True, legs=[LEGS_CRASH, LEGS_OK])
+    summary, c = run_case(r, "v13", sc)
+    check(f"V13_{r}_stop_before_retry", summary.get("status") == "stopped"
+          and len(summary.get("variants", [])) == 1
+          and summary["variants"][0].get("status") == "stopped"
+          and c["restore"] == 1)
+
+    sc = dict(scenario_v1(), legs=[LEGS_TIMEOUT60, LEGS_OK])
+    summary, c = run_case(r, "v14", sc)
+    v = vout(summary)
+    restore_src = inspect.getsource(c["mod"].restore)
+    check(f"V14_{r}_timeout60_transient",
+          att_summary(v)[0]["fail_class"] == "leg_timeout"
+          and v["status"] == "pass" and c["http"] == 0
+          and "http_post_chat" not in restore_src)
+
+    sc = dict(scenario_v1(), capture=True,
+              boot_seq=["bootfail:identity gate: X",
+                        "bootfail:health timeout: tail: HW Exception by GPU 1", "ok"],
+              evidence_seq=[False], legs=[LEGS_OK, LEGS_OK, LEGS_OK])
+    summary, c = run_case(r, "v15", sc)
+    v = vout(summary)
+    real = [a for a in v["attempts"] if a.get("real_attempt")]
+    classes = att_summary(v)
+    check(f"V15_{r}_three_real_attempts", len(real) == 3 and v["status"] == "lost"
+          and classes[0]["fail_class"] == "deterministic_config_or_gate"
+          and classes[1]["fail_class"] == "transient_boot_launch"
+          and classes[2]["fail_class"] == "invalid_evidence"
+          and v["lost_cause"]["fail_class"] == "invalid_evidence")
+
+for runner in V_RUNNERS:
+    path = RUNNERS[runner]
+    src = path.read_text()
+    harness_src = Path(__file__).read_text()
+    pat_a = "pge" + "rep"
+    pat_b = "pki" + "ll"
+    check(f"V16_{runner}_no_pattern_kills",
+          pat_a not in src and pat_b not in src
+          and pat_a not in harness_src and pat_b not in harness_src)
+
+for runner in V_RUNNERS:
+    summary, c = run_case(runner, "v17", scenario_v1())
+    patched_v = vout(summary)
+    pre_path = PRE / RUNNERS[runner].name
+    mod = load(pre_path, f"v17pre_{runner}")
+    counters = {"boot": 0, "boot_i": 0, "legs": 0, "restore": 0, "stop": 0, "http": 0}
+    out = scratch(f"v17pre_{runner}")
+    install(mod, scenario_v1(), out, counters)
+    if runner == "boundary":
+        args = Namespace(drafting="on", lost_reruns=1, variants="helper_mt_min_cpu0")
+    else:
+        args = Namespace(lost_reruns=1)
+    mod.run_ladder(args)
+    vj = out / "ladder_verdict.json"
+    pre_summary = json.loads(vj.read_text())
+    pre_v = vout(pre_summary)
+    check(f"V17_{runner}_verdict_fields_identical",
+          strip_known(patched_v) == strip_known(pre_v)
+          and patched_v["status"] == pre_v["status"] == "pass")
+
+START_ANCHOR = "GPU_MARKERS = ("
+END_ANCHOR = "    write_failure_json(adir, att, records)\n    return True\n"
+
+def retry_helper_block(src: str) -> str:
+    start = src.index(START_ANCHOR)
+    end = src.index(END_ANCHOR, start) + len(END_ANCHOR)
+    return src[start:end]
+
+blocks = {name: retry_helper_block(RUNNERS[name].read_text())
+          for name in ("boundary", "draft_on", "part3d")}
+helper_block = (W / "retry_spec_helper_block.txt").read_text()
+check("V18_retry_helper_block_byte_identical_across_runners",
+      blocks["boundary"] == blocks["draft_on"] == blocks["part3d"]
+      and 'if outcome["burns"] > 0:' in blocks["boundary"]
+      and all(b == helper_block for b in blocks.values()))
+
+for d in W.glob("scratch_retry_*"):
+    shutil.rmtree(d, ignore_errors=True)
+
+print(f"TOTAL {len(results)} checks, {sum(1 for _, o in results if o)} passed, "
+      f"{sum(1 for _, o in results if not o)} failed")
+sys.exit(0 if all(o for _, o in results) else 1)

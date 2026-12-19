@@ -1,0 +1,509 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 59f8e48..dd7a87f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -91,6 +91,10 @@ option(STRATA_ENABLE_CUDA "Build the CUDA targets (Phase 2+)" OFF)
+ # separate from STRATA_ENABLE_HIP (the wave32 RDNA backend): with it on, STRATA_ENABLE_CUDA is on and
+ # STRATA_ENABLE_HIP stays off, so every "CUDA" branch of the tree is the one taken.
+ option(STRATA_HIP_GFX906 "Build the CUDA targets for AMD gfx906 through HIP (wave64 compat layer)" OFF)
++option(STRATA_PART3E_ENGAGEMENT "Build the Part 3E device scoring witness" OFF)
++if(STRATA_PART3E_ENGAGEMENT AND NOT STRATA_HIP_GFX906)
++  message(FATAL_ERROR "Part 3E engagement requires STRATA_HIP_GFX906")
++endif()
+ if(STRATA_HIP_GFX906)
+   if(STRATA_ENABLE_HIP)
+     message(FATAL_ERROR "STRATA_HIP_GFX906 and STRATA_ENABLE_HIP are separate backends; enable only one")
+@@ -3733,6 +3737,13 @@ endif()
+ if(STRATA_HIP_GFX906)
+   add_executable(gfx906_qsa_query_swizzle_probe bench/gfx906_qsa_query_swizzle_probe.cpp)
+   target_link_libraries(gfx906_qsa_query_swizzle_probe PRIVATE strata_kernels ${_strata_gpu_runtime_target})
++  if(STRATA_PART3E_ENGAGEMENT)
++    if(STRATA_EXPERIMENTAL_SM60)
++      message(FATAL_ERROR "Part 3E engagement requires standard gfx906, not STRATA_EXPERIMENTAL_SM60")
++    endif()
++    set_property(SOURCE src/kernels/cuda/qsa_decode_attn.cu bench/gfx906_qsa_query_swizzle_probe.cpp
++                 APPEND PROPERTY COMPILE_DEFINITIONS STRATA_PART3E_ENGAGEMENT=1)
++  endif()
+ endif()
+ 
+ # ---- DeepSeek-V4.1 on a box with no GPU toolkit ------------------------------------------------
+diff --git a/src/kernels/cuda/qsa_decode_attn.cu b/src/kernels/cuda/qsa_decode_attn.cu
+index 43a199c..3e3343d 100644
+--- a/src/kernels/cuda/qsa_decode_attn.cu
++++ b/src/kernels/cuda/qsa_decode_attn.cu
+@@ -8,6 +8,9 @@
+ #if defined(STRATA_HIP_GFX906)
+ #include "strata/kernels/gfx_arch.hpp"
+ #endif
++#if defined(STRATA_PART3E_ENGAGEMENT)
++#include "strata/kernels/qsa_part3e_engagement.hpp"
++#endif
+ 
+ #include <cuda_fp16.h>
+ #include <cuda_runtime.h>
+@@ -118,6 +121,80 @@ __device__ __forceinline__ int reduce12_head_of_lane(int lane) {
+     return ((lane >> 4) & 1) * 8 + ((lane >> 3) & 1) * 4 + ((lane >> 2) & 1) * 2 + ((lane >> 1) & 1);
+ }
+ 
++#if defined(STRATA_PART3E_ENGAGEMENT)
++struct Part3eSlot {
++    Part3eRecord* ptr = nullptr;
++    uint64_t generation = 0, cookie = 0;
++};
++thread_local Part3eObservation* part3e_pending = nullptr;
++
++// One scoring winner per selected execution. This counts engagement, not cells or invocations.
++template<int Mode, bool LC, bool Sw, bool R12>
++__device__ __forceinline__ void part3e_score(Part3eSlot slot, unsigned c, unsigned h) {
++    if (slot.ptr && atomicCAS(&slot.ptr->claimed, 0u, 1u) == 0u) {
++        slot.ptr->version = 1;
++        slot.ptr->site = LC ? 3 : (R12 ? 2 : (Sw ? 1 : 4));
++        slot.ptr->kv_mode = Mode;
++        slot.ptr->swizzle = Sw;
++        slot.ptr->reduce12 = R12;
++        slot.ptr->lane_cell = LC;
++        slot.ptr->chunk = blockIdx.x;
++        slot.ptr->kv_head = blockIdx.y;
++        slot.ptr->query = blockIdx.z;
++        slot.ptr->cell = c;
++        slot.ptr->score_head = h;
++        slot.ptr->generation = slot.generation;
++        slot.ptr->cookie = slot.cookie;
++    }
++}
++
++struct Part3eLaunch {
++    Part3eObservation* record = nullptr;
++    Part3eSlot slot{};
++    Part3eLaunch(Part3eApi api, bool is_default, dim3 grid, int64_t cap, hipStream_t stream) {
++        if (!part3e_pending) return;
++        auto& r = *part3e_pending;
++        part3e_pending = nullptr;
++        if (api != r.api || !is_default) { r.status = Part3eStatus::wrong_site; return; }
++        r.status = Part3eStatus::runtime_failure;
++        r.stream = stream; r.cap = cap;
++        r.gx = grid.x; r.gy = grid.y; r.gz = grid.z; r.block = THREADS;
++        hipDeviceProp_t props{};
++        hipDevice_t stream_device = -1;
++        hipStreamCaptureStatus capture{};
++        if ((r.device_status = hipGetDevice(&r.device)) != hipSuccess ||
++            (r.props_status = hipGetDeviceProperties(&props, r.device)) != hipSuccess ||
++            !gfx_arch_is(props.gcnArchName, "gfx906") || props.warpSize != 64) return;
++        r.wave = props.warpSize;
++        if (!stream || (r.stream_device_status = hipStreamGetDevice(stream, &stream_device)) != hipSuccess ||
++            stream_device != r.device) return;
++        if ((r.capture_status = hipStreamIsCapturing(stream, &capture)) != hipSuccess ||
++            capture != hipStreamCaptureStatusNone) { r.status = Part3eStatus::unsupported_capture; return; }
++        if ((r.prior_status = hipPeekAtLastError()) != hipSuccess) return;
++        Part3eRecord* ptr = nullptr;
++        if ((r.alloc_status = hipMalloc(&ptr, sizeof(*ptr))) != hipSuccess) return;
++        r.allocation = ptr;
++        if ((r.reset_status = hipMemsetAsync(ptr, 0, sizeof(*ptr), stream)) != hipSuccess) return;
++        slot = {ptr, r.generation, r.cookie};
++        record = &r;
++    }
++    void finish() const {
++        if (!record) return;
++        auto& r = *record;
++        const auto st = static_cast<hipStream_t>(r.stream);
++        r.submit_status = hipPeekAtLastError();
++        r.completion_status = hipStreamSynchronize(st);
++        // On failure, quarantine the allocation for the owner; never reuse it on unproved drain.
++        if (r.submit_status != hipSuccess || r.completion_status != hipSuccess) return;
++        r.copy_status = hipMemcpy(&r.raw, slot.ptr, sizeof(r.raw), hipMemcpyDeviceToHost);
++        if (r.copy_status != hipSuccess) return;
++        r.free_status = hipFree(slot.ptr);
++        if (r.free_status != hipSuccess) return;
++        r.status = r.raw.claimed == 0 ? Part3eStatus::no_valid_score : Part3eStatus::complete;
++    }
++};
++#endif
++
+ // The chunk kernel's body; `p` is the query's KV pools (the call's one set, or blockIdx.z's slot's set).
+ // (the body is a device function so the batch window's rows kernel below can run it over each query's own pools without
+ // the default kernel's signature, or the function-pointer types the pre-sm_75 / HIP selections build, changing)
+@@ -127,7 +204,11 @@ __device__ __forceinline__ void attn_chunk_body(const float* __restrict__ q, Qsa
+                                                 int n_kv_heads, int page_size, float scale,
+                                                 float* __restrict__ part_acc, float* __restrict__ part_m,
+                                                 float* __restrict__ part_l, int n_chunks, int cap,
+-                                                long long scratch_stride) {
++                                                long long scratch_stride
++#if defined(STRATA_PART3E_ENGAGEMENT)
++    , Part3eSlot part3e = {}
++#endif
++) {
+     // batched form: query blockIdx.z, with its own q row, selection, step and scratch
+     q += (size_t) blockIdx.z * (size_t) (n_kv_heads * G) * HD;
+     if constexpr (!IDENT) ids += (size_t) blockIdx.z * (size_t) cap;
+@@ -204,6 +285,9 @@ __device__ __forceinline__ void attn_chunk_body(const float* __restrict__ q, Qsa
+                     for (int l = 0; l < o; ++l) a[j][l] = a[j][l] + a[j][l + o];
+                 sp[h0 + j][c] = a[j][0] * scale;
+             }
++#if defined(STRATA_PART3E_ENGAGEMENT)
++            if constexpr (!IDENT) part3e_score<KV_MODE, true, false, false>(part3e, c, h0);
++#endif
+         }
+     } else
+     // scores: each warp takes cells warp, warp+8, ...; each lane holds 8 of the 256 dimensions.
+@@ -230,6 +314,9 @@ __device__ __forceinline__ void attn_chunk_body(const float* __restrict__ q, Qsa
+         const float score = reduce12_gfx906(part, lane);
+         const int head = reduce12_head_of_lane(lane);
+         if ((lane & 1) == 0 && head < G) sp[head][c] = score * scale;
++#if defined(STRATA_PART3E_ENGAGEMENT)
++        if constexpr (!IDENT) if (lane == 0) part3e_score<KV_MODE, false, QUERY_SWIZZLE, true>(part3e, c, 0);
++#endif
+         } else {
+         float k8[8];
+         load8<KV_MODE>(p, false, srow[c], lane * 8, k8);
+@@ -243,6 +330,9 @@ __device__ __forceinline__ void attn_chunk_body(const float* __restrict__ q, Qsa
+             s = warp_sum(s);
+             if (lane == 0) sp[h][c] = s * scale;
+         }
++#if defined(STRATA_PART3E_ENGAGEMENT)
++        if constexpr (!IDENT) if (lane == 0) part3e_score<KV_MODE, false, QUERY_SWIZZLE, false>(part3e, c, 0);
++#endif
+         }
+     }
+     __syncthreads();
+@@ -294,10 +384,18 @@ __global__ void __launch_bounds__(THREADS) attn_chunk_kernel(const float* __rest
+                                                              const int32_t* __restrict__ step, int n_kv_heads,
+                                                              int page_size, float scale, float* __restrict__ part_acc,
+                                                              float* __restrict__ part_m, float* __restrict__ part_l,
+-                                                             int n_chunks, int cap = 0, long long scratch_stride = 0) {
++                                                             int n_chunks, int cap = 0, long long scratch_stride = 0
++#if defined(STRATA_PART3E_ENGAGEMENT)
++    , Part3eSlot part3e = {}
++#endif
++) {
+     attn_chunk_body<KV_MODE, LANE_CELL, QUERY_SWIZZLE, REDUCE12, IDENT>(q, p, ids, step, n_kv_heads, page_size, scale,
+                                                                  part_acc, part_m, part_l, n_chunks, cap,
+-                                                                 scratch_stride);
++                                                                 scratch_stride
++#if defined(STRATA_PART3E_ENGAGEMENT)
++                                                                 , part3e
++#endif
++                                                                 );
+ }
+ 
+ // The same blocks for queries of different slots: query blockIdx.z reads its own slot's pools, everything else is
+@@ -310,9 +408,17 @@ __global__ void __launch_bounds__(THREADS) attn_chunk_slots_kernel(const float*
+                                                                    float* __restrict__ part_acc,
+                                                                    float* __restrict__ part_m,
+                                                                    float* __restrict__ part_l, int n_chunks, int cap,
+-                                                                   long long scratch_stride) {
++                                                                   long long scratch_stride
++#if defined(STRATA_PART3E_ENGAGEMENT)
++    , Part3eSlot part3e = {}
++#endif
++) {
+     attn_chunk_body<KV_MODE, LANE_CELL, false, false>(q, ps.p[blockIdx.z], ids, step, n_kv_heads, page_size, scale,
+-                                                      part_acc, part_m, part_l, n_chunks, cap, scratch_stride);
++                                                      part_acc, part_m, part_l, n_chunks, cap, scratch_stride
++#if defined(STRATA_PART3E_ENGAGEMENT)
++                                                      , part3e
++#endif
++                                                      );
+ }
+ 
+ // Batch windows: query blockIdx.z attends over its own slot's pools (rows.p[z]); the default kernel otherwise.
+@@ -979,7 +1085,13 @@ void launch_chunks_batch(const float* q, const QsaAttnPools& pools, const int32_
+                      use_query_swizzle, (long long) n_q, (long long) cap, kv_mode, lane_cell);
+     }
+ #endif
+-#define STRATA_ATTN_LC(M) attn_chunk_kernel<M, true><<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride)
++#if defined(STRATA_PART3E_ENGAGEMENT)
++    Part3eLaunch part3e(Part3eApi::batch, kernel == -1, grid, cap, st);
++#define STRATA_PART3E_ARG , part3e.slot
++#else
++#define STRATA_PART3E_ARG
++#endif
++#define STRATA_ATTN_LC(M) attn_chunk_kernel<M, true><<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride STRATA_PART3E_ARG)
+     if (lane_cell) {
+         if (kv_mode == 3) STRATA_ATTN_LC(3);
+         else if (kv_mode == 2) STRATA_ATTN_LC(2);
+@@ -1000,7 +1112,7 @@ void launch_chunks_batch(const float* q, const QsaAttnPools& pools, const int32_
+         }();
+         if (reduce12) {
+             attn_chunk_kernel<1, false, true, true><<<grid, THREADS, 0, st>>>(q, pools, ids, steps,
+-                (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride);
++                (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride STRATA_PART3E_ARG);
+             static const bool trace = [] {
+                 const char* v = std::getenv("STRATA_GFX906_ATTN_REDUCE12_TRACE");
+                 return v && v[0] == '1' && v[1] == '\0';
+@@ -1013,32 +1125,36 @@ void launch_chunks_batch(const float* q, const QsaAttnPools& pools, const int32_
+             }
+         } else {
+             attn_chunk_kernel<1, false, true><<<grid, THREADS, 0, st>>>(q, pools, ids, steps,
+-                (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride);
++                (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride STRATA_PART3E_ARG);
+         }
+     } else
+ #endif
+ #if !defined(__HIPCC__)
+     if (kernel < 0 && kv_mode == 1 && attn_v3_on())   // (the parity harness names its kernel: never the environment)
+         attn_chunk_q8_v3_kernel<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv, (int) s.page_size,
+-                                                          scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride);
++                                                          scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride STRATA_PART3E_ARG);
+     else
+ #endif
+     if (kv_mode == 3)
+         STRATA_ATTN_CHUNK_SEL(3, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
+                                                                 (int) s.page_size, scale, part_acc, part_m, part_l,
+-                                                                n_chunks, (int) cap, stride);
++                                                                n_chunks, (int) cap, stride STRATA_PART3E_ARG);
+     else if (kv_mode == 2)
+         STRATA_ATTN_CHUNK_SEL(2, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
+                                                                 (int) s.page_size, scale, part_acc, part_m, part_l,
+-                                                                n_chunks, (int) cap, stride);
++                                                                n_chunks, (int) cap, stride STRATA_PART3E_ARG);
+     else if (kv_mode == 1)
+         STRATA_ATTN_CHUNK_SEL(1, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
+                                                                 (int) s.page_size, scale, part_acc, part_m, part_l,
+-                                                                n_chunks, (int) cap, stride);
++                                                                n_chunks, (int) cap, stride STRATA_PART3E_ARG);
+     else
+         STRATA_ATTN_CHUNK_SEL(0, pre)<<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv,
+                                                                 (int) s.page_size, scale, part_acc, part_m, part_l,
+-                                                                n_chunks, (int) cap, stride);
++                                                                n_chunks, (int) cap, stride STRATA_PART3E_ARG);
++#undef STRATA_PART3E_ARG
++#if defined(STRATA_PART3E_ENGAGEMENT)
++    part3e.finish();
++#endif
+ }
+ 
+ // qsa_decode_attn_batch's merge pass over the partials launch_chunks_batch wrote; `v2` names the merge kernel
+@@ -1054,6 +1170,18 @@ void launch_merge_batch(const int32_t* steps, int64_t cap, const QsaShapes& s, c
+ 
+ }  // namespace
+ 
++#if defined(STRATA_PART3E_ENGAGEMENT)
++bool part3e_arm(Part3eObservation& r) {
++    if (part3e_pending || r.status != Part3eStatus::unused || !r.generation || !r.cookie) return false;
++    r.status = Part3eStatus::unobserved;
++    part3e_pending = &r;
++    return true;
++}
++void part3e_disarm(Part3eObservation& r) {
++    if (part3e_pending == &r) part3e_pending = nullptr;
++}
++#endif
++
+ void qsa_decode_attn_batch(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps,
+                            int64_t cap, const QsaShapes& s, float* scratch, float* attn, int64_t n_q, void* stream) {
+     if (n_q <= 0) return;
+@@ -1107,7 +1235,13 @@ bool qsa_decode_attn_slots(const float* q, const QsaAttnSlotPools& pools, const
+     const float scale = 1.0f / sqrtf((float) HD);
+     const dim3 grid((unsigned) n_chunks, (unsigned) s.n_head_kv, (unsigned) n_q);
+     cudaStream_t st = (cudaStream_t) stream;
+-#define STRATA_ATTN_SLOTS(M, LC) attn_chunk_slots_kernel<M, LC><<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride)
++#if defined(STRATA_PART3E_ENGAGEMENT)
++    Part3eLaunch part3e(Part3eApi::slots, true, grid, cap, st);
++#define STRATA_PART3E_ARG , part3e.slot
++#else
++#define STRATA_PART3E_ARG
++#endif
++#define STRATA_ATTN_SLOTS(M, LC) attn_chunk_slots_kernel<M, LC><<<grid, THREADS, 0, st>>>(q, pools, ids, steps, (int) s.n_head_kv, (int) s.page_size, scale, part_acc, part_m, part_l, n_chunks, (int) cap, stride STRATA_PART3E_ARG)
+     if (lane_cell) {
+         if (kv_mode == 3) STRATA_ATTN_SLOTS(3, true);
+         else if (kv_mode == 2) STRATA_ATTN_SLOTS(2, true);
+@@ -1120,6 +1254,10 @@ bool qsa_decode_attn_slots(const float* q, const QsaAttnSlotPools& pools, const
+         else STRATA_ATTN_SLOTS(0, false);
+     }
+ #undef STRATA_ATTN_SLOTS
++#undef STRATA_PART3E_ARG
++#if defined(STRATA_PART3E_ENGAGEMENT)
++    part3e.finish();
++#endif
+     launch_merge(attn_merge_v2(), part_acc, part_m, part_l, n_chunks, steps, attn, stride, (unsigned) s.n_head,
+                  (unsigned) n_q, st);
+     const cudaError_t e = cudaGetLastError();
+diff --git a/bench/gfx906_qsa_query_swizzle_probe.cpp b/bench/gfx906_qsa_query_swizzle_probe.cpp
+index da4d8bf..d333437 100644
+--- a/bench/gfx906_qsa_query_swizzle_probe.cpp
++++ b/bench/gfx906_qsa_query_swizzle_probe.cpp
+@@ -7,6 +7,9 @@
+ // No prompt-attention entry point, architecture skip, model loading, or repository writes.
+ #include "strata/kernels/qsa.hpp"
+ #include "strata/kernels/qsa_decode_attn.hpp"
++#if defined(STRATA_PART3E_ENGAGEMENT)
++#include "strata/kernels/qsa_part3e_engagement.hpp"
++#endif
+ 
+ #include <hip/hip_runtime.h>
+ 
+@@ -106,10 +109,19 @@ std::vector<float> read_checked(const Device<float>& storage, size_t count) {
+     return std::vector<float>(host.begin() + kGuard, host.begin() + kGuard + count);
+ }
+ 
+-int run(int64_t nq, int64_t ctx, int reps, const char* output, bool masked) {
++int run(int64_t nq, int64_t ctx, int reps, const char* output, bool masked
++#if defined(STRATA_PART3E_ENGAGEMENT)
++        , bool slots, const char* witness
++#endif
++        ) {
+     if (ctx < nq) fail("ctx must be >= nq (query positions are ctx-nq through ctx-1)");
+     const char* lane = std::getenv("STRATA_ATTN_LANECELL");
++#if defined(STRATA_PART3E_ENGAGEMENT)
++    if (lane && lane[0] == '1' && !witness) fail("lane-cell requires --part3e-witness in this probe");
++    if (slots && !witness) fail("--part3e-slots requires --part3e-witness");
++#else
+     if (lane && lane[0] == '1') fail("unset STRATA_ATTN_LANECELL or set it to 0 for this probe");
++#endif
+     static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559,
+                   "probe requires IEEE binary32 output");
+     const k::QsaShapes s = k::qsa_real_shapes();
+@@ -206,14 +218,72 @@ int run(int64_t nq, int64_t ctx, int reps, const char* output, bool masked) {
+     pools.page_table = dtable.p;
+     HIP_CHECK(hipMemset(dout.p, 0xff, (count + 2 * kGuard) * sizeof(float)));
+     HIP_CHECK(hipMemset(scratch.p, 0xff, size_t(std::min(kBatch, nq)) * size_t(stride) * sizeof(float)));
++#if defined(STRATA_PART3E_ENGAGEMENT)
++    hipStream_t scoped_stream = nullptr;
++    if (witness) HIP_CHECK(hipStreamCreateWithFlags(&scoped_stream, hipStreamNonBlocking));
++#endif
+     auto launch = [&] {
++#if defined(STRATA_PART3E_ENGAGEMENT)
++        const int64_t batch = slots ? k::kQsaAttnMaxSlots : kBatch;
++        for (int64_t t = 0; t < nq; t += batch) {
++            if (slots) {
++                k::QsaAttnSlotPools psx;
++                for (auto& p : psx.p) p = pools;
++                if (!k::qsa_decode_attn_slots(dq.p + t * nh * hd, psx, dids.p + t * cap,
++                    dsteps.p + t * k::kStepCount, cap, s, scratch.p, dout.p + kGuard + t * nh * hd,
++                    std::min(batch, nq - t), scoped_stream)) fail("slots launch declined");
++            } else
++#else
+         for (int64_t t = 0; t < nq; t += kBatch)
++#endif
+             k::qsa_decode_attn_batch(dq.p + t * nh * hd, pools, dids.p + t * cap,
+                 dsteps.p + t * k::kStepCount, cap, s, scratch.p, dout.p + kGuard + t * nh * hd,
+-                std::min(kBatch, nq - t), nullptr);
++                std::min(kBatch, nq - t),
++#if defined(STRATA_PART3E_ENGAGEMENT)
++                scoped_stream);
++        }
++#else
++                nullptr);
++#endif
+         HIP_CHECK(hipGetLastError());
+     };
++#if defined(STRATA_PART3E_ENGAGEMENT)
++    k::Part3eObservation observation{};
++    if (witness) {
++        // Constant IDs are confined to this fresh synthetic fixture process, never serving.
++        HIP_CHECK(hipDeviceSynchronize());
++        observation.generation = observation.cookie = 1;
++        observation.api = slots ? k::Part3eApi::slots : k::Part3eApi::batch;
++        if (!k::part3e_arm(observation)) fail("cannot arm Part 3E fixture witness");
++    }
++#endif
+     launch();
++#if defined(STRATA_PART3E_ENGAGEMENT)
++    k::part3e_disarm(observation);
++    if (witness) {
++        const auto& r = observation;
++        const auto& x = r.raw;
++        std::fprintf(stderr, "part3e fixture: status=%u api=%u dev=%d wave=%d stream=%p allocation=%p "
++            "grid=%u,%u,%u block=%u cap=%lld statuses=%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
++            unsigned(r.status), unsigned(r.api), r.device, r.wave, r.stream, r.allocation,
++            r.gx, r.gy, r.gz, r.block, (long long)r.cap, r.device_status, r.props_status,
++            r.stream_device_status, r.capture_status, r.prior_status, r.alloc_status, r.reset_status, r.submit_status,
++            r.completion_status, r.copy_status, r.free_status);
++        std::fprintf(stderr, "part3e scoring: swizzle=%u reduce12=%u lane_cell=%u site=%u kv_mode=%u "
++            "cell=(%u,%u,%u,%u,%u) generation=%llu cookie=%llu\n", x.swizzle, x.reduce12, x.lane_cell,
++            x.site, x.kv_mode, x.chunk, x.kv_head, x.query, x.cell, x.score_head,
++            (unsigned long long)x.generation, (unsigned long long)x.cookie);
++        std::FILE* f = std::fopen(witness, "wbx");
++        if (!f) fail("cannot create fixture witness file");
++        const size_t n = std::fwrite(&x, 1, sizeof(x), f);
++        const int close_status = std::fclose(f);
++        if (n != sizeof(x) || close_status || r.status != k::Part3eStatus::complete || x.claimed != 1 ||
++            x.version != 1 || x.generation != r.generation || x.cookie != r.cookie) fail("invalid fixture witness");
++        HIP_CHECK(hipStreamSynchronize(scoped_stream));
++        HIP_CHECK(hipStreamDestroy(scoped_stream));
++        scoped_stream = nullptr;
++    }
++#endif
+     HIP_CHECK(hipDeviceSynchronize());
+     const auto first = read_checked(dout, count);
+     constexpr int warmups = 3;
+@@ -266,8 +336,19 @@ int main(int argc, char** argv) {
+     try {
+         std::vector<const char*> args;
+         bool masked = false;
++#if defined(STRATA_PART3E_ENGAGEMENT)
++        bool slots = false;
++        const char* witness = nullptr;
++#endif
+         for (int i = 1; i < argc; ++i) {
+             if (std::strcmp(argv[i], "--masked-pages") == 0) masked = true;
++#if defined(STRATA_PART3E_ENGAGEMENT)
++            else if (std::strcmp(argv[i], "--part3e-slots") == 0) slots = true;
++            else if (std::strcmp(argv[i], "--part3e-witness") == 0) {
++                if (witness || i + 1 >= argc) fail("--part3e-witness requires one fresh output path");
++                witness = argv[++i];
++            }
++#endif
+             else args.push_back(argv[i]);
+         }
+         if (args.size() > 4) fail("usage: probe [nq] [ctx] [reps] [output.bin] [--masked-pages]");
+@@ -276,7 +357,11 @@ int main(int argc, char** argv) {
+         const int reps = args.size() > 2 ? int(positive(args[2])) : 20;
+         const char* output = args.size() > 3 ? args[3] : std::getenv("STRATA_QSA_PROBE_OUT");
+         if (!output || !*output) fail("pass output.bin as fourth positional argument or set STRATA_QSA_PROBE_OUT");
+-        return run(nq, ctx, reps, output, masked);
++        return run(nq, ctx, reps, output, masked
++#if defined(STRATA_PART3E_ENGAGEMENT)
++                   , slots, witness
++#endif
++                   );
+     } catch (const std::exception& e) {
+         std::fprintf(stderr, "qsa_query_swizzle_probe: %s\n", e.what());
+         return 2;
+diff --git a/include/strata/kernels/qsa_part3e_engagement.hpp b/include/strata/kernels/qsa_part3e_engagement.hpp
+new file mode 100644
+index 0000000..46acd3e
+--- /dev/null
++++ b/include/strata/kernels/qsa_part3e_engagement.hpp
+@@ -0,0 +1,41 @@
++#pragma once
++
++#if defined(STRATA_PART3E_ENGAGEMENT)
++#include <cstdint>
++
++namespace strata::kernels {
++
++enum class Part3eApi : uint32_t { batch = 1, slots = 2 };
++enum class Part3eStatus : uint32_t {
++    unused, unobserved, wrong_site, runtime_failure, unsupported_capture, no_valid_score, complete
++};
++
++struct Part3eRecord {
++    uint64_t generation, cookie;
++    uint32_t version, site, kv_mode, swizzle, reduce12, lane_cell;
++    uint32_t chunk, kv_head, query, cell, score_head, claimed;
++};
++static_assert(sizeof(Part3eRecord) == 64);
++
++struct Part3eObservation {
++    uint64_t generation = 0, cookie = 0;
++    Part3eApi api = Part3eApi::batch;
++    Part3eStatus status = Part3eStatus::unused;
++    void* stream = nullptr;
++    void* allocation = nullptr;
++    int device = -1, wave = 0;
++    int64_t cap = 0;
++    unsigned gx = 0, gy = 0, gz = 0, block = 0;
++    int device_status = -1, props_status = -1, stream_device_status = -1, capture_status = -1,
++        prior_status = -1, alloc_status = -1, reset_status = -1, submit_status = -1, completion_status = -1,
++        copy_status = -1, free_status = -1;
++    Part3eRecord raw{};
++};
++
++// Arm on the actual worker just before one predeclared dispatch; do not scan or re-arm on failure.
++// The owner binds request, context and loaded artifact, and owns deadline, disarm and safe drain.
++[[nodiscard]] bool part3e_arm(Part3eObservation& record);
++void part3e_disarm(Part3eObservation& record);
++
++}  // namespace strata::kernels
++#endif

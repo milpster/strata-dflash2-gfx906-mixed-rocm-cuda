@@ -1,0 +1,9 @@
+agent 0: AMD Radeon VII   gcnArchName gfx906:sramecc+:xnack-
+code object bench/fault-va/out/castagna-ab-window-2026-12-03/regprobe/guard.gfx906.o, 5700080 bytes
+-- hipModuleLoadData
+  hipModuleLoadData(&mod, buf.data())            no error
+-- hipModuleGetFunction
+  hipModuleGetFunction(&fn, mod, name)           no error
+-- hipFuncGetAttributes
+  attributes: invalid device symbol  lds=0  regs=0  maxThreads=0
+RESULT: code object loads, function resolves, attributes NOT readable

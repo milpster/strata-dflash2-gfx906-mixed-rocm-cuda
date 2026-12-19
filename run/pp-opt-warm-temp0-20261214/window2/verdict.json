@@ -1,0 +1,50 @@
+{
+ "window": 2,
+ "purpose": "rule-55 diagnostic: DFlash drafter args dropped (--dflash/--dflash-block/--suffix-draft), --spec 5 kept (IQ pack requires spec>=2)",
+ "engine_sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2",
+ "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+ "legs": {
+  "warmup": {
+   "token_count": 824,
+   "token_ids_sha256": "d3f1d87621a9dce96718853c925351f5c64e64e2376d918dbab4ae9d9e7c82f6",
+   "reused_lines": [
+    [
+     "154734",
+     "0",
+     "154734"
+    ]
+   ],
+   "seconds": 511.5,
+   "http_status": 200,
+   "drafts": "MTP fallback: 4 of 22 accepted (engine log)"
+  },
+  "warm_repeat_1": {
+   "http_status": 503,
+   "error": "{\"error\": {\"type\": \"server_error\", \"message\": \"the engine said nothing for 300 s during the request; the server ended the engine; the next request restarts it\"}}",
+   "server_log": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261214-142712-1750766.log",
+   "note": "engine silent 300 s during prefill chunk 13; server watchdog ended engine; leg invalid for parity"
+  },
+  "warm_repeat_2": "not attempted (health guard stop)"
+ },
+ "outcome": "INCONCLUSIVE for the rule-55 gate: window aborted by engine hang before two repeats existed",
+ "window1_verdict": {
+  "pass": false,
+  "counts": [
+   837,
+   989
+  ],
+  "byte_identical": false,
+  "reused_zero": true,
+  "single_generation_each": true,
+  "no_retry_markers": true,
+  "same_process": [
+   true,
+   true
+  ],
+  "first_difference": {
+   "first_diff_index": 1,
+   "a_token": 1414,
+   "b_token": 3766
+  }
+ }
+}

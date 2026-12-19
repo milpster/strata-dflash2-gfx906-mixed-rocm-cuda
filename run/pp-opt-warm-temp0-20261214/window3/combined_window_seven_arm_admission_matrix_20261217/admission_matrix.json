@@ -1,0 +1,396 @@
+{
+  "schema": "strata-admission-design-v1",
+  "release": false,
+  "status": "ACCEPT_FOR_DESIGN_HOLD_INTEGRATION",
+  "accepted_bindings": {
+    "directory": "../combined_window_seven_arm_bindings_20261217",
+    "manifest_sha256": "76a6971075758b8cc3cec56ab9a88bc1d8f4f7966973b6ce5e218db3ff46f7bd"
+  },
+  "known": {
+    "server": {
+      "bytes": 705270,
+      "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/speed_five_warm_legs_d995df88_e4863709_fresh_20261217/serve/server.py",
+      "sha256": "beaacc55d325e6bad553b5a7442d548fab9ffb0e18f84defe491c8a067a579e5"
+    },
+    "launcher": {
+      "bytes": 5820,
+      "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_runner_20261217/trial-launcher.sh",
+      "sha256": "49182bd4a6c2b7d82fbfdf9656533f53b31a5c553ddc4c05acd773e21aa29e32"
+    },
+    "lane": {
+      "host": "127.0.0.1",
+      "lock": "/mnt/srcds/Strata/run/trial-spill40.lock",
+      "port": 8009,
+      "sockets": [
+        "/mnt/srcds/Strata/run/trial-spill40.sock",
+        "/mnt/srcds/Strata/run/trial-spill40-2.sock"
+      ],
+      "state": "/mnt/srcds/Strata/run/trial-spill40-supervisor.json"
+    }
+  },
+  "independent_pre_stop_holds": {
+    "full_role_argv_and_environment": {
+      "status": "HOLD",
+      "expected_sha256": null
+    },
+    "model_and_auxiliary_assets": {
+      "status": "HOLD",
+      "expected_sha256": null
+    },
+    "runtime_loader_tool_and_device_closure": {
+      "status": "HOLD",
+      "expected_sha256": null
+    },
+    "observer_executable_and_contract": {
+      "status": "HOLD",
+      "expected_sha256": null
+    },
+    "qualification_payload_and_scope": {
+      "status": "HOLD",
+      "expected_sha256": null
+    },
+    "window_host_and_owner_authorization": {
+      "status": "HOLD",
+      "expected_sha256": null
+    }
+  },
+  "workload": {
+    "conversation_cache_mib": 0,
+    "graded_legs": [
+      "warmup",
+      "warm_repeat_1",
+      "warm_repeat_2",
+      "warm_repeat_3",
+      "warm_repeat_4"
+    ],
+    "helper": true,
+    "loop_passes": 2,
+    "memory": [
+      "per-card VRAM",
+      "peak host RSS",
+      "minimum MemAvailable",
+      "peak swap"
+    ],
+    "messages_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+    "prompt_cache": 0,
+    "rendered_prompt_tokens": 154734,
+    "retries": 0,
+    "speed_body_sha256": "ec98ceef55f7d9f0fc048e2a713dd81df27174acdc362a2b893498e0029806eb",
+    "temperature": 1,
+    "warmup_is_graded": true
+  },
+  "minimum_quiet_seconds": 20,
+  "qualification_receipts": {
+    "03": null,
+    "06": null,
+    "07": null
+  },
+  "arms": {
+    "01": {
+      "arm": "01_attention_all_off_control",
+      "release": false,
+      "status": "HOLD",
+      "profile": "all-off attention control",
+      "needs": [],
+      "engine": {
+        "bytes": 50649640,
+        "path": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+        "sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2"
+      },
+      "helper": {
+        "bytes": 53247136,
+        "path": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-cuda/strata-expert-helper",
+        "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+      },
+      "roles": {
+        "graded": {
+          "release": false,
+          "config_file": "01_attention_all_off_control.graded.config.json",
+          "config_sha256": "ad5455824bc94b17a426b1d95243d534fc65b87889a40908aa923ea8b2d09905",
+          "planned_outputs": {
+            "engine_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/01_attention_all_off_control.graded/engine.log",
+            "launcher_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/01_attention_all_off_control.graded/launcher.log",
+            "receipt": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/01_attention_all_off_control.graded/identity.json",
+            "server_and_helper_logs": "Frozen launcher allocates trial-spill40-combined-<timestamp>-<pid>{,-helper}.log; bind fresh inodes to the role receipt.",
+            "token_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/01_attention_all_off_control.graded/tokens.txt"
+          }
+        }
+      }
+    },
+    "02": {
+      "arm": "02_selector_mode_zero_control",
+      "release": false,
+      "status": "HOLD",
+      "profile": "explicit selector mode 0; matched control for 04/05",
+      "needs": [],
+      "engine": {
+        "bytes": 50649640,
+        "path": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+        "sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2"
+      },
+      "helper": {
+        "bytes": 53247136,
+        "path": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-cuda/strata-expert-helper",
+        "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+      },
+      "roles": {
+        "graded": {
+          "release": false,
+          "config_file": "02_selector_mode_zero_control.graded.config.json",
+          "config_sha256": "cd49fa373a5c5e4a589261785fd92e44694fb10524260ccb3a9ee2eb4b9e16fb",
+          "planned_outputs": {
+            "engine_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/02_selector_mode_zero_control.graded/engine.log",
+            "launcher_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/02_selector_mode_zero_control.graded/launcher.log",
+            "receipt": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/02_selector_mode_zero_control.graded/identity.json",
+            "server_and_helper_logs": "Frozen launcher allocates trial-spill40-combined-<timestamp>-<pid>{,-helper}.log; bind fresh inodes to the role receipt.",
+            "token_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/02_selector_mode_zero_control.graded/tokens.txt"
+          }
+        }
+      }
+    },
+    "03": {
+      "arm": "03_down_projection_default_control",
+      "release": false,
+      "status": "HOLD",
+      "profile": "down projection default, no table; literal not_allowed",
+      "needs": [],
+      "qualification": [
+        "identity-bound serving atomics evidence at its real emission phase",
+        "matched default record for 06; same engine, helper, server, model, runtime and atomics policy"
+      ],
+      "engine": {
+        "bytes": 50653920,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-part3d-23c03e0ea4/rpcw-hip/strata",
+        "sha256": "ac44ee86435001f72658d5876a2aabde11112737b62bfe9fec2154baa1308891"
+      },
+      "helper": {
+        "bytes": 53247136,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-part3d-23c03e0ea4/rpcw-cuda/strata-expert-helper",
+        "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+      },
+      "roles": {
+        "graded": {
+          "release": false,
+          "config_file": "03_down_projection_default_control.graded.config.json",
+          "config_sha256": "3f4e21256a84e9fcee60b8af21f3afdd4da8634cab5dced8bcd0587d740ed72e",
+          "planned_outputs": {
+            "engine_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/03_down_projection_default_control.graded/engine.log",
+            "launcher_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/03_down_projection_default_control.graded/launcher.log",
+            "receipt": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/03_down_projection_default_control.graded/identity.json",
+            "server_and_helper_logs": "Frozen launcher allocates trial-spill40-combined-<timestamp>-<pid>{,-helper}.log; bind fresh inodes to the role receipt.",
+            "token_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/03_down_projection_default_control.graded/tokens.txt"
+          }
+        },
+        "qualification": {
+          "release": false,
+          "config_file": "03_down_projection_default_control.qualification.config.json",
+          "config_sha256": "16e165593bf2f447ff4070cc2078d622df5b82cb04965bd61e9a721754b3a0f3",
+          "planned_outputs": {
+            "engine_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/03_down_projection_default_control.qualification/engine.log",
+            "launcher_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/03_down_projection_default_control.qualification/launcher.log",
+            "receipt": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/03_down_projection_default_control.qualification/identity.json",
+            "server_and_helper_logs": "Frozen launcher allocates trial-spill40-combined-<timestamp>-<pid>{,-helper}.log; bind fresh inodes to the role receipt.",
+            "token_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/03_down_projection_default_control.qualification/tokens.txt"
+          }
+        }
+      }
+    },
+    "04": {
+      "arm": "04_simt_mode_1",
+      "release": false,
+      "status": "HOLD",
+      "profile": "selector mode 1",
+      "needs": [
+        "02"
+      ],
+      "engine": {
+        "bytes": 50649640,
+        "path": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+        "sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2"
+      },
+      "helper": {
+        "bytes": 53247136,
+        "path": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-cuda/strata-expert-helper",
+        "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+      },
+      "roles": {
+        "graded": {
+          "release": false,
+          "config_file": "04_simt_mode_1.graded.config.json",
+          "config_sha256": "c6ec5b4201dd8aa8aaf4cca3ff1c8d45d5431f6b48f9b9648acb2a3d95723213",
+          "planned_outputs": {
+            "engine_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/04_simt_mode_1.graded/engine.log",
+            "launcher_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/04_simt_mode_1.graded/launcher.log",
+            "receipt": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/04_simt_mode_1.graded/identity.json",
+            "server_and_helper_logs": "Frozen launcher allocates trial-spill40-combined-<timestamp>-<pid>{,-helper}.log; bind fresh inodes to the role receipt.",
+            "token_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/04_simt_mode_1.graded/tokens.txt"
+          }
+        }
+      }
+    },
+    "05": {
+      "arm": "05_simt_mode_2",
+      "release": false,
+      "status": "HOLD",
+      "profile": "selector mode 2",
+      "needs": [
+        "02"
+      ],
+      "engine": {
+        "bytes": 50649640,
+        "path": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+        "sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2"
+      },
+      "helper": {
+        "bytes": 53247136,
+        "path": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-cuda/strata-expert-helper",
+        "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+      },
+      "roles": {
+        "graded": {
+          "release": false,
+          "config_file": "05_simt_mode_2.graded.config.json",
+          "config_sha256": "ce18cbf2949e1e4d37381ee052d57c879539fd42bcef80759bd49b3ec0483a70",
+          "planned_outputs": {
+            "engine_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/05_simt_mode_2.graded/engine.log",
+            "launcher_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/05_simt_mode_2.graded/launcher.log",
+            "receipt": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/05_simt_mode_2.graded/identity.json",
+            "server_and_helper_logs": "Frozen launcher allocates trial-spill40-combined-<timestamp>-<pid>{,-helper}.log; bind fresh inodes to the role receipt.",
+            "token_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/05_simt_mode_2.graded/tokens.txt"
+          }
+        }
+      }
+    },
+    "06": {
+      "arm": "06_down_projection_table_on",
+      "release": false,
+      "status": "HOLD",
+      "profile": "down projection tuned; literal not_allowed; pinned table; verbose absent in graded pair",
+      "needs": [
+        "03"
+      ],
+      "qualification": [
+        "independently scoped separate strict 65-token probe; not a graded leg",
+        "actual T, nearest row under the pinned lookup rule and selected solution; request-bound complete dispatch witness beyond stock verbose, including cache hits and keys first looked up before the request",
+        "one disposition for every in-scope lookup: accepted solution, refused with status, explicit default-bucket hit, no-row table miss, or unobservable",
+        "zero explicit default-bucket hits, zero table misses, zero refusals including the first two normally suppressed per state/key, and zero unobservable dispatches",
+        "at least one accepted exact down-projection dispatch at N=2560 K=640 ldy=2560; a pick is not a launch",
+        "reconcile the deduplicated request and full-lifetime refusal and acceptance totals with summed fallbacks and summed tuned_launches from the same fresh teardown, keeping request-only phase counts separate and not double-counting shutdown counters",
+        "accepted matching selected-case parity; any hit, miss, refusal or unobservable outcome fails"
+      ],
+      "qualification_gates": {
+        "accepted_exact_down_dispatch_minimum": 1,
+        "accepted_down_shape": "N=2560 K=640 ldy=2560",
+        "explicit_default_bucket_hits": 0,
+        "table_misses": 0,
+        "refusals": 0,
+        "unobservable_dispatches": 0,
+        "teardown_reconciliation_required": true
+      },
+      "qualification_sources": [
+        {
+          "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3d_tuner_reviewed_20261217/VERBOSE_ENGAGEMENT_ADDENDUM.txt",
+          "sha256": "283b6962a777ff7a5d5c7bad82654c04037cc411203459980efe1904211ef039",
+          "lines": "18-26",
+          "requirement": "explicit default-bucket hits and no-row table misses fail independently of fallbacks; zero fallbacks cannot waive either class"
+        },
+        {
+          "path": "/mnt/srcds/Strata/tuning/gfx906-down-dense-v1.txt",
+          "sha256": "1d3a9254ed6a14b818650331a9ee7b643e030340fda2fd5d11cccd2292a52346",
+          "lines": "58-68",
+          "requirement": "down numeric and explicit default buckets; nearest bucket smaller on ties; absent table selects default"
+        }
+      ],
+      "table": {
+        "bytes": 6941,
+        "path": "/mnt/srcds/Strata/tuning/gfx906-down-dense-v1.txt",
+        "sha256": "1d3a9254ed6a14b818650331a9ee7b643e030340fda2fd5d11cccd2292a52346"
+      },
+      "engine": {
+        "bytes": 50653920,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-part3d-23c03e0ea4/rpcw-hip/strata",
+        "sha256": "ac44ee86435001f72658d5876a2aabde11112737b62bfe9fec2154baa1308891"
+      },
+      "helper": {
+        "bytes": 53247136,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-part3d-23c03e0ea4/rpcw-cuda/strata-expert-helper",
+        "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+      },
+      "roles": {
+        "graded": {
+          "release": false,
+          "config_file": "06_down_projection_table_on.graded.config.json",
+          "config_sha256": "24ccd4229f0f45d32047549b0f3c1c1959888eb88dbdd35b16305a32a82dae05",
+          "planned_outputs": {
+            "engine_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/06_down_projection_table_on.graded/engine.log",
+            "launcher_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/06_down_projection_table_on.graded/launcher.log",
+            "receipt": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/06_down_projection_table_on.graded/identity.json",
+            "server_and_helper_logs": "Frozen launcher allocates trial-spill40-combined-<timestamp>-<pid>{,-helper}.log; bind fresh inodes to the role receipt.",
+            "token_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/06_down_projection_table_on.graded/tokens.txt"
+          }
+        },
+        "qualification": {
+          "release": false,
+          "config_file": "06_down_projection_table_on.qualification.config.json",
+          "config_sha256": "418d8913fea38e5819162303d24a4674fcbe12302d2d2180aea57e04c4f6e2f2",
+          "planned_outputs": {
+            "engine_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/06_down_projection_table_on.qualification/engine.log",
+            "launcher_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/06_down_projection_table_on.qualification/launcher.log",
+            "receipt": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/06_down_projection_table_on.qualification/identity.json",
+            "server_and_helper_logs": "Frozen launcher allocates trial-spill40-combined-<timestamp>-<pid>{,-helper}.log; bind fresh inodes to the role receipt.",
+            "token_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/06_down_projection_table_on.qualification/tokens.txt"
+          }
+        }
+      }
+    },
+    "07": {
+      "arm": "07_wave64",
+      "release": false,
+      "status": "HOLD",
+      "profile": "delivered a0fe Wave64 serving engine only; no substitute",
+      "needs": [],
+      "before_serving_qualification": [
+        "accepted OFF/ON device dispatch and parity gate with separate diagnostic pins and complete cases"
+      ],
+      "qualification": [
+        "fresh serving identity and approved qualification evidence on exact delivered a0fe bytes"
+      ],
+      "engine": {
+        "bytes": 50647928,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/wave64_serving_build_20261217/strata",
+        "sha256": "a0fe216e61caf4acab90310a88267c16f662ffd8711dda132f238eaee8c15e35"
+      },
+      "helper": {
+        "bytes": 53247136,
+        "path": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-cuda/strata-expert-helper",
+        "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+      },
+      "roles": {
+        "graded": {
+          "release": false,
+          "config_file": "07_wave64.graded.config.json",
+          "config_sha256": "e6ce7a4ce71d4a8dea35361d0ea4149c1e7a889bb3e468f1778e28e2aadec7b4",
+          "planned_outputs": {
+            "engine_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/07_wave64.graded/engine.log",
+            "launcher_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/07_wave64.graded/launcher.log",
+            "receipt": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/07_wave64.graded/identity.json",
+            "server_and_helper_logs": "Frozen launcher allocates trial-spill40-combined-<timestamp>-<pid>{,-helper}.log; bind fresh inodes to the role receipt.",
+            "token_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/07_wave64.graded/tokens.txt"
+          }
+        },
+        "qualification": {
+          "release": false,
+          "config_file": "07_wave64.qualification.config.json",
+          "config_sha256": "53d48944315639f2b2cc11fbf4f03c7819d1a217a811ff9b2b5f078522bbbd23",
+          "planned_outputs": {
+            "engine_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/07_wave64.qualification/engine.log",
+            "launcher_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/07_wave64.qualification/launcher.log",
+            "receipt": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/07_wave64.qualification/identity.json",
+            "server_and_helper_logs": "Frozen launcher allocates trial-spill40-combined-<timestamp>-<pid>{,-helper}.log; bind fresh inodes to the role receipt.",
+            "token_log": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/future_outputs/07_wave64.qualification/tokens.txt"
+          }
+        }
+      }
+    }
+  }
+}

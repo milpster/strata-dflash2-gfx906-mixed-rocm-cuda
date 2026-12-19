@@ -1,0 +1,26 @@
+{
+  "record_type": "arm_pin_approval_only",
+  "approval_wording": "Approve ac44ee86 with table off",
+  "approver": "operator",
+  "date": "2026-12-17",
+  "arm_id": "03_down_projection_default_control",
+  "manifest_sha256": "7ce3be33148166922081ae0bef183fa481c2a3f83abb5a1329b7cd43a0c74d62",
+  "engine": {
+    "path": "/mnt/srcds/Strata-wt-stack-part3d-atomics/build-part3d-hip/rpcw-hip/strata",
+    "sha256": "ac44ee86435001f72658d5876a2aabde11112737b62bfe9fec2154baa1308891"
+  },
+  "required_absent": [
+    "STRATA_ROCBLAS_TUNING"
+  ],
+  "required_set": {
+    "STRATA_PREFILL_ATOMICS": "not_allowed"
+  },
+  "authorizes": {
+    "window": false,
+    "request": false,
+    "gpu_work": false,
+    "build": false,
+    "other_arm": false
+  },
+  "statement": "This approves only the engine build and table-off policy for arm 03_down_projection_default_control. It authorizes no window, no request, no GPU work, no build and no other arm. The dispatcher must refuse to run if the manifest digest differs from manifest_sha256. The recorded engine path is unresolved; no alternate path is authorized by this record."
+}

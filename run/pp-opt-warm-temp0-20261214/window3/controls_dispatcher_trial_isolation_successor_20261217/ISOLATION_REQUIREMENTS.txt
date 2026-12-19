@@ -1,0 +1,15 @@
+Controls trial isolation requirements (offline; not release authority)
+
+expert_helper_socket = run/trial-spill40.sock
+expert_helper_socket2 = run/trial-spill40-2.sock
+trial_state_path = run/trial-spill40-supervisor.json
+trial_lock_path = run/trial-spill40.lock
+port = 8009
+server_args = ["--port", "8009"]
+
+All three arm configs must pin these values. Resolve the relative paths under
+the Strata project root. The future host binding must use both sockets for the
+helper and engine, pass trial_state_path as --state and trial_lock_path as --lock
+to the trial supervisor, and pass --port 8009 to the server (not to engine args).
+No production launcher, socket, state, or lock fallback. Port 8009 is shared
+sequentially with production; port 8019 is retired. No live adapter is installed.

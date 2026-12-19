@@ -1,0 +1,271 @@
+nvfp4 odd block parity failure analysis
+2026-12-16. Read-only source analysis. No test, binary, build, boot or GPU work was run.
+Nothing was opened, listed or read under run/pp-opt-warm-temp0-20261214/window3/a1_issuer_inline_01.
+
+Every claim below cites file and line. Sources are the read-only worktree
+/mnt/srcds/Strata-wt-r2-wave64 at HEAD 11f6840564f088d0495f70b169e1c9488de41b13 and the main
+checkout /mnt/srcds/Strata for docs, journal and brainfile. Where a statement is arithmetic
+derived from the harness's own fill function rather than an observed run, it is labelled
+"predicted". Nothing here was measured on hardware; rule 31 and rule 32 apply, so each numeric
+claim is traceable to the line that produces it.
+
+1. IS THE LOG ATTRIBUTABLE TO THE CURRENT SOURCE
+The log run/pp-opt-isolated-20261212/runs/part3a_prep/iq_parity.log is 1511 bytes, mtime
+2026-12-13 13:05:56 +0100. It carries no commit, no build path and no binary hash.
+Worktree HEAD 11f6840564 is dated 2026-12-13 13:55:47 +0100, fifty minutes AFTER the log, and
+build-r2-wave64/iq_parity has mtime 13:55:39, matching that commit.
+The log is therefore NOT attributable to HEAD as it stands. It is attributable to the harness
+source at the previous commit de3a1d3577 (2026-12-13 09:32:33, "test(kernels): add nvfp4 scale,
+odd-block tail, and gfx906 hip_q2_zero coverage"): every line of the log matches that commit's
+printf strings and case names verbatim, and de3a1d3577 is the commit that introduced all four
+synthetic legs.
+The single difference between de3a1d3577 and HEAD is exactly the two assertions that produced
+these failures: git show 11f6840564 changes src/kernels/iq_parity.cpp lines 128-129 and 204-205
+from
+    if (got[i] != exp[i] && ++bad <= 4)
+to
+    if ((got[i] != exp[i] && !((got[i] & 0x7FFF) == 0 && (exp[i] & 0x7FFF) == 0)) && ++bad <= 4)
+with the comment "treat signed zero as equal". The commit subject is "test(hip): allow +0.0/-0.0
+equality in nvfp4 f16 synthetic parity".
+So the log records the pre-fix assertion of the very test whose assertion was relaxed fifty
+minutes later. It is stale by exactly one assertion. The failures are not disproved; they are
+reproducible arithmetic of the old comparator against unchanged kernel code
+(src/kernels/cuda/iq_kernels.cu mtime 2026-12-13 08:57:19, and git log shows no touch after
+682a5d7758; git diff de3a1d3577 HEAD over that file is empty).
+
+2. WHAT THE TWO FAILING CASE NAMES MEAN, WITH THEIR PARAMETERS
+The case table is the function synthetic_parity in src/kernels/iq_parity.cpp (line 93 onward).
+Four legs, in this order:
+  flat fp16 NVFP4 with a device scale:   lines 100-132, prints "nvfp4-synth flat f16 scale"
+  flat fp32 NVFP4 with no scale:         lines 135-159, prints "nvfp4-synth flat f32"
+  gate/up fp16 NVFP4 with a device tail: lines 163-207, prints "nvfp4-synth gu f16 tail"
+  flat fp32 Q2_0 (type 42), odd count:   lines 211-241, prints "q2_0-synth flat f32"
+
+Case "nvfp4-synth flat f16 scale n_blocks 5 (odd)":
+  line 94  constexpr int NB = 5;   comment: "odd superblock count: the last block's second
+          half-wave returns early"
+  line 95  constexpr int PAD = 512; canary values behind the written region
+  line 96  canary16 = 0x5555
+  line 107 nvfp4_fill(..., ibs, 0) for code offset 0
+  line 110 expected value: __float2half(__half2float(__float2half(cpu_decode)) * 0.25f)
+  line 119 const float sc = 0.25f, a non-null device scale
+  line 120 output size NB*256 + PAD = 1280 + 512 = 1792 half values
+  line 121 the expected buffer is copied into the output first, so the PAD canaries are seeded
+  line 123 iq_dequant_f16(40, dw, 1280, dy, s, dsc)
+So: 5 superblocks of 256 values, 1280 values written, 512 canary values that must stay 0x5555,
+and a real non-null f16 scale of 0.25.
+
+Case "nvfp4-synth gu f16 tail total 15 (odd)":
+  line 166 constexpr int n_ff = 3, per_row = 5, total = n_ff * per_row = 15
+  line 167 constexpr int n_embd = per_row * 256 = 1280
+  line 169 tail_host[4] = {0.5f, -0.5f, 0.75f, 0.0f}, so s_gate 0.5, s_up -0.5 (deliberately
+          negative, comment "a lost sign shows"), s_down 0.75, fourth slot 0
+  line 173 the up matrix is filled with code offset 5, the gate matrix with 0
+  layout: output row 2r + parity, row 2r is gate, row 2r+1 is up (lines 175-184)
+  line 197 the expected buffer is seeded into the output, so the canary rows behind the output
+          are seeded too
+  line 199 iq_dequant_gu_f16(40, dg, du, 3, 1280, dy, s, dt)
+So: 15 superblocks total across gate and up for 3 rows of 5 superblocks each. Fifteen is odd, and
+that is the point of the case: an odd total leaves the last GPU block's second half-wave empty.
+Note the geometry is deliberately tiny (1280 wide, 3 rows), not the production 2560 x 640.
+
+Deliberate odd totals exist in three of the four legs: NB = 5 (flat f16 and flat f32) and
+total = 15 (gu), plus nb = 3 (q2_0, line 213). Odd counts are not incidental to the harness; they
+are the designed subject of it, per the file header comment at lines 30-34.
+
+3. WHY INDICES 9 TO 12, AND WHAT 0x0000 AGAINST 0x8000 MEANS
+Index mapping, straight from the two functions under test:
+  the flat output index i (0-based) is: ibs = i / 256 (superblock), r = i % 256,
+  b = r / 64 (one of the 4 blocks of 64 in the superblock), i64 = r % 64,
+  s = i64 / 16 (sub-block, the scale index), k = i64 % 16.
+  Kernel side: src/kernels/cuda/iq_kernels.cu lines 3257-3265, dq_nvfp4:
+    line 3258 x = (const block_nvfp4*) vx + ibs * 4
+    line 3259 b = tid / 8, part = tid % 8
+    line 3261 i = part * 8 + j, s = i / 16, k = i % 16
+    line 3262 byte = x[b].qs[s * 8 + (k & 7)]
+    line 3263 code = k < 8 ? low nibble : high nibble
+    line 3264 yy[b * 64 + i] = cvt((float) kvalues_fp4[code] * ue4m3_to_f32_half(x[b].d[s]))
+  Harness side: nvfp4_value, src/kernels/iq_parity.cpp lines 72-77, re-states exactly that.
+For i = 9, 10, 11, 12: ibs = 0, b = 0, i64 = 9..12, s = 0, k = 9..12, so the byte read is
+qs[0*8 + (k & 7)] = qs[1] and the code is its HIGH nibble (k >= 8).
+nvfp4_fill (lines 57-66) writes byte s*8+j as high nibble (j+8+code_off+ibs) % 16 and low nibble
+(j+code_off+ibs) % 16. For ibs = 0, code_off = 0, j = 1: byte qs[1] = 0x91, high nibble 9.
+Codes 9, 10, 11, 12 select kvalues_fp4 = {0,1,2,3,4,6,8,12,0,-1,-2,-3,-4,-6,-8,-12}
+(third_party/ggml/ggml-common.h lines 1126-1128), i.e. -1, -2, -3, -4.
+The scale for block 0, sub-block 0 of superblock 0: nvfp4_fill line 60 computes
+sc = (ibs*31 + b*7 + s*3) % 0x7F, which is 0 for ibs=0, b=0, s=0. ue4m3_to_f32_half returns 0.0f
+for x == 0 (line 591, and the host copy at iq_parity.cpp line 46).
+So the four values are exactly (-1 * 0.0f), (-2 * 0.0f), (-3 * 0.0f), (-4 * 0.0f).
+IEEE: a negative number times +0.0 is -0.0, whose half bits are 0x8000. The CPU expectation keeps
+that sign and stores 0x8000. The device stores 0x0000, i.e. +0.0.
+Indices 9 to 12 and not 0 to 8: codes 0 to 8 are non-negative (0,1,2,3,4,6,8,12,0), so a zero
+scale gives +0.0 on both sides and there is nothing to disagree about. The first negative code is
+9, and the harness prints only the first four mismatches per leg (bad <= 4, line 129), so 9 to 12
+is simply the first four of seven (codes 9 to 15) in that sub-block.
+Predicted count for the flat leg, from the same arithmetic: 84 zero-scaled negative-code values in
+5 superblocks, so the pre-fix assertion would have counted 84 mismatches and printed 4. In the gu
+leg the up rows carry s_up = -0.5, which flips -0.0 to +0.0 on the CPU side and would invert the
+comparison; the four printed lines are all in gate row 0 (parity 0), consistent with the layout at
+line 180.
+
+Which of the five candidate explanations the code supports:
+  unwritten region        no. The failures are at ibs = 0, block 0, sub-block 0, i.e. the very
+                          first 256 values. An unwritten region would start at the end of the
+                          written range (index 1280), and the PAD canaries at 1280..1791 would
+                          have reported 0x5555 vs 0x5555 differences. They did not.
+  zeroed region           no. Only the signed-zero values differ; the neighbouring values 0..8 of
+                          the same sub-block, with the same zero scale, are +0.0 on both sides and
+                          match, and values at s = 1 (indices 16 and up) have a non-zero scale and
+                          match. A zeroed region would zero all 64 values of the block.
+  wrong scale             no. A wrong scale would move every value in the sub-block, and the
+                          sub-block's scale is 0 precisely by design (nvfp4_fill line 60, and the
+                          comment at line 55 "every superblock hits the decode's zero (0x00) and
+                          NaN (0x7F) scale cases").
+  sign bit of zero        yes. Only the sign of a zero differs, only where the code is negative
+                          and the scale is zero. All four printed indices are exactly that
+                          intersection, and both the f32 leg with the same class of data (code
+                          offset 7, so different indices, same 84-position pattern) passes in the
+                          same log, which isolates the loss to the f32-to-f16 conversion, not to
+                          the decode.
+  unprocessed tail        no. Predicted back-to-front: if the last half-wave (ibs = 5 for NB = 5)
+                          were unprocessed, the failures would be at indices 1280..1791 and would
+                          be canary values, and the first 1280 would match. The observed indices
+                          are 8 orders of magnitude away from that.
+
+4. IS THERE A TAIL PATH, AND DOES IT ASSUME AN EVEN BLOCK COUNT
+Yes, there is a tail path, and it is an early return, not a masking scheme.
+  src/kernels/cuda/iq_kernels.cu line 3351 dequant_flat_kernel:
+    line 3353 ibs = blockIdx.x * 2 + (threadIdx.x >> 5)   two 32-lane half-waves per 64-thread block
+    line 3354 if (ibs >= n_blocks) return;                the tail path
+    line 3355 tid = threadIdx.x & 31
+    line 3359 __syncwarp() before the scale epilogue, reached only by lanes past the guard
+  line 3369 dequant_gu_kernel, same shape:
+    line 3371 i = blockIdx.x * 2 + (threadIdx.x >> 5)
+    line 3372 if (i >= total) return;
+    line 3379 __syncwarp() before the tail epilogue
+Rounding at the launch sites:
+  line 5394 iq_dequant_f16:   grid = (n_blocks + 1) / 2 blocks of 64 threads
+  line 5421 iq_dequant_f32:   grid = (n_blocks + 1) / 2
+  line 5432 iq_dequant_gu_f16: grid dim3((total + 1) / 2, 2)
+The ceiling division (n + 1) / 2 is the only place parity matters, and it rounds up, so an odd
+count launches one block whose second half-wave is empty and returns at line 3354 or 3372. There
+is no assumption of an even count and no assumption of a multiple of any fixed width inside
+dq_nvfp4: each call decodes exactly one superblock of 4 blocks of 64 values, b = tid / 8 is
+computed, never looped (lines 3259-3265), so nothing inside the decoder can straddle a block
+boundary.
+A block count of 5 does this: 3 blocks launched, 6 half-wave slots, slot 5 returns.
+A total of 15 in the gu leg: 8 blocks per parity, 16 half-wave slots, slot 15 returns.
+Host-side guards: n % 256 != 0 is rejected and exits (lines 5391, 5418, 5428), so n_blocks is
+always an exact integer and the only "remainder" that can exist is a single unpaired superblock,
+which the early return covers.
+Independent evidence that the tail path works, from the stale log itself: the q2_0 leg with
+n_blocks 3 (odd) is "ok" and the nvfp4 flat f32 leg with n_blocks 5 (odd) is "ok". Both walk the
+same two kernels and the same ceiling division and the same early return. If the odd-count tail
+handling were broken, all three odd legs would fail, and two of them pass. What is peculiar to the
+two failing legs is f16 output, not oddness.
+This analysis did not run the binary, so the half-wave __syncwarp() behaviour on wave64 is
+reported as the source comment at lines 3354 and 3372 claims it ("safe before __syncwarp, half-wave
+scope"), not as a measurement.
+
+5. IS THE SAME PATH EXERCISED WITH A PROPERLY SCALED F16 CASE
+Partly, and enough to matter.
+  In iq_parity itself, the fixture loop (lines 258-330) covers types 16, 17, 18, 20, 21, 22, 23,
+  29, 42 and 11 through gguf-py references (names[] at line 258). Type 40 (NVFP4) is not in that
+  list, because gguf-py has no NVFP4 dequant to compare against; the only NVFP4 coverage in this
+  harness is the synthetic legs, whose scales are fabricated (0, 0x7F, and arithmetic series from
+  line 60) rather than taken from a real pack.
+  Outside this harness there is real-data f16 coverage: src/kernels/native_expert_parity.cpp lines
+  455-499 runs iq_dequant_f32 and iq_dequant_f16 over a real pack's gate, up and down matrices
+  and compares against ggml's own to_float, with the fp16 result compared at line 482 under the
+  same convention: "if (got_h[i] != ggml_fp32_to_fp16(got_dq[i]) && !((got_h[i] & 0x7fff) == 0 &&
+  got_dq[i] == 0.0f))", comment "(+0 for -0 is no difference)". That is the same relaxation
+  11f6840564 adds to iq_parity, already accepted in the suite's real-data test, and it fails the
+  run at line 502 only if h_differ is non-zero.
+  src/kernels/nvfp4_expert_gpu_parity.cpp lines 31-41 reads real NVFP4 expert blobs from a pack
+  and compares the grouped expert path against a double-precision reference; it does not cover
+  iq_dequant_f16.
+So a realistic, properly scaled f16 case does exist, and the repository has already decided that
++0.0 against -0.0 in that output is not a difference.
+
+Realistic input shape for this family, and whether an odd count can occur in production:
+  Qwen3.8-Flash-Next NVFP4 experts are 2560 wide with 640 in the middle. src/prefill/prefill.cpp
+  lines 2222-2226 refuse any layer whose experts are not exactly "the artifact's 2560 x 640".
+  src/kernels/nvfp4_expert_gpu_parity.cpp line 32 states the same geometry: N = 2560, FF = 640.
+  Worked through the call sites:
+    gu:    per_row = n_embd / 256 = 2560 / 256 = 10 (line 5429), total = n_ff * per_row = 640 * 10
+           = 6400, even. Because per_row is 10, total is even for ANY n_ff.
+    down:  n = n_embd * n_ff = 2560 * 640 = 1,638,400 (prefill.cpp line 7362), n_blocks = 6400,
+           even.
+  So for this model family an odd superblock count cannot arise: total is even by construction, and
+  the down matrix is 6400 blocks. The odd count exists only because the harness constructs it
+  (NB = 5, total = 15, nb = 3), and it is there to test the early return, not to model production.
+  Can a zero sub-block scale occur on real weights? Yes: d[s] == 0 means the sub-block is all
+  zeros, and 0x7F is read as 0 (line 591). So the +0.0 against -0.0 difference can occur on real
+  data, but its magnitude is zero: the two encodings are numerically equal, compare equal, and
+  differ only in the sign bit. The only consumer that could see it is a bitwise comparison, which
+  is exactly where this fired.
+
+6. DOES ANYTHING IN THE REPOSITORY ALREADY RECORD THIS
+Yes, twice, and as an accepted class of difference rather than a kernel defect.
+  brainfile.txt line 244, under the part 3F wave64 plan: "standalone parity tests in
+  /mnt/srcds/Strata-wt-r2-wave64 (HEAD 11f6840564)". The brainfile points at the post-fix commit,
+  so the last recorded state of the harness is one that already carries the signed-zero
+  relaxation.
+  journal/JOURNAL-2026-10-24-strata-merge-prep.md lines 214-220 record the same class of thing on
+  gfx906 for the fp16 dequant assertions of native_expert_parity, and the decision as recorded
+  reads: "relax the (d) fp16 assertion for signed zero under STRATA_HIP_GFX906, gate that
+  subtest, or give the dequant a software f32 to f16 on gfx906", with the note that the failing
+  functions are byte-identical to the pre-merge tip. Line 295 lists the same class among the
+  failure set ("fp16 signed-zero, counts byte-identical to Lane B").
+  No record found for these two iq_parity cases specifically, and no note anywhere saying they
+  were fixed. What exists instead is the fix itself: commit 11f6840564, 13:55:47 on 2026-12-13,
+  whose only change is the signed-zero exemption on these two assertions and whose subject says so.
+  So the failures were explained at the time, in the commit message, fifty minutes after the log.
+  They are not newly discovered; they are a log taken before its own fix.
+
+7. CORRECTION TO THE PREMISE BEING INVESTIGATED
+The starting assumption was that every passing case has an even block count and every failing case
+an odd one. The log contradicts that, and this matters for how the finding is read. The same log
+records two passing odd-count legs:
+    nvfp4-synth flat f32   n_blocks 5 (odd)   ok
+    q2_0-synth  flat f32   n_blocks 3 (odd)   ok
+So oddness is not the discriminator. The f16 output conversion is: the f32 leg with the same raw
+bytes and the same zero scales passes, and both f16 legs fail. The caller's hypothesis is a
+reasonable reading of the two failing lines but it is falsified by the log's own passing lines.
+
+VERDICT
+TEST_ARTEFACT
+
+May wave64 timing proceed. The kernel under test writes every value of every superblock, handles
+an odd superblock count through a ceiling division and an early return (iq_kernels.cu lines 3353,
+3354, 5394, 5421, 5432), and the only values that ever disagreed are zero-magnitude values whose
+sign of zero differs after the f32-to-f16 conversion, in a sub-block whose scale is deliberately
+zero. That is a bitwise assertion in the harness, not a wrong number: the two encodings 0x0000 and
+0x8000 are the same value, and the repository already treats them as equal in the real-data f16
+test (native_expert_parity.cpp line 482) and now in this one (11f6840564). No fix to the kernel is
+needed and no test change beyond the commit that already exists. Two conditions, both cheap: first,
+the current binary must be confirmed to report zero failures, because the log predates its own fix
+and that has not been demonstrated here; second, the odd-count legs must keep running, since they
+are the only coverage of the early return in this harness and they passed once already for f32.
+Timing a known-broken case stays forbidden; the case is not known-broken, it is known-fixed and
+unconfirmed.
+
+WHAT WOULD HAVE TO BE RE-RUN TO CONFIRM AGAINST THE CURRENT BINARY
+1. Rebuild and run iq_parity at HEAD 11f6840564 in the worktree with a visible device, and keep the
+   output with the commit hash, the binary sha256 and the CC / ROCm version in it, which the stale
+   log lacks. Command shape: build-r2-wave64/iq_parity logs/iq_fixture. Expect "iq_parity: 0
+   failures"; the four synthetic legs print their own ok or FAIL lines, so a partial failure stays
+   visible.
+2. Capture the exit code as well as the text, since main returns failures ? 1 : 0 (line 356) and
+   returns 3 when every fixture is missing, and a skip must not be read as a pass.
+3. If the two f16 legs still print FAIL at 11f6840564, then the signed-zero mechanism is wrong and
+   the next step is to print the offending bit patterns for more than four indices (the cap at
+   line 129 hides the rest of the 84) before touching any kernel.
+4. On the hardware the wave64 work will be timed on, re-run the same binary, because the sign of the
+   conversion is the one thing that could differ between the CUDA build and the gfx906 HIP build
+   (CMakeLists.txt line 1018 disables --use_fast_math exactly for STRATA_HIP_GFX906, which keeps
+   -0.0 through the multiply; that is the compile flag most likely to move this result).
+5. Only after 1 to 4, re-run the real-data check that already carries the same exemption:
+   native_expert_parity with an NVFP4 pack, reading the line "GPU dequant vs ggml to_float ... fp16
+   of it: N differ (max M ulp)" at line 498 and its failure gate at line 502. That is the case that
+   would catch a real regression on real weights, which the synthetic legs cannot.

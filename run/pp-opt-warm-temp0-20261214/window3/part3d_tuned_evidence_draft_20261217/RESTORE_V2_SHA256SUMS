@@ -1,0 +1,10 @@
+# Part 3D restore-only revision; original reviewed files are preimages.
+# Offline mocks only: python3 -B test_part3d_evidence.py (5 passed, exit 0)
+# python3 -B test_part3d_evidence_restore_v2.py (9 passed, exit 0)
+# Failures leave the ladder unclosed; successful checks do not imply Swift completion.
+# Standalone tuner unbuilt. Oracle re-review and explicit operator go required before any window.
+2b450fb0bb8037f1fee0773061a81810aab6b8a8701d5181af9640c870c26271  run_part3d_tuned_table_window_restore_v2.py
+a2706791d9937e6698ebccd066505181952d6cb8e4376724df99d245cb9fe6f9  test_part3d_evidence_restore_v2.py
+783fe5bad56e72142e3d7d6ac733def64a2c7a426d126b74363d366da2a1f42e  run_part3d_tuned_table_window.py
+5070fddd549d5ed47ea0b1f534b44e232b3c6ab3cfa252eda16d7896c27f162e  part3d_evidence.py
+56d2712d6cc7d033d1ec4ec06a76672fb3ce278b570abc90e484675b544dd714  test_part3d_evidence.py

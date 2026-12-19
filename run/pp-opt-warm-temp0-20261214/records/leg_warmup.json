@@ -1,0 +1,88 @@
+{
+ "leg": "warmup",
+ "engine_pid": 179580,
+ "proc_before": {
+  "pid": 179580,
+  "exe": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+  "sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2",
+  "stat_start_ticks": 3997643
+ },
+ "proc_after": {
+  "pid": 179580,
+  "exe": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+  "sha256": "d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2",
+  "stat_start_ticks": 3997643
+ },
+ "same_process": true,
+ "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+ "http_status": 200,
+ "finish_reason": "stop",
+ "usage": {
+  "prompt_tokens": 154734,
+  "completion_tokens": 892,
+  "total_tokens": 155626,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ },
+ "prompt_tokens": 154734,
+ "cached_tokens": 0,
+ "completion_tokens": 892,
+ "seconds": 728.05,
+ "answer_sha256": "657d56446e4a21a6f699c6c368cca439260f27dc4ae7eac630c5cf9c2b786865",
+ "token_count": 892,
+ "token_ids_sha256": "533f8d1603e4ee8f261476a6557c0037d42947af17fa53535b21427aa6e2e12c",
+ "token_log_offsets": [
+  0,
+  6047
+ ],
+ "log_offsets": [
+  12304,
+  60475
+ ],
+ "prompt_lines": [
+  [
+   "154734",
+   "0",
+   "154734"
+  ]
+ ],
+ "done_line_count": 0,
+ "done_lines": [],
+ "retry_markers": [],
+ "mem": {
+  "before": {
+   "VmHWM": "34955708 kB",
+   "VmRSS": "34955052 kB"
+  },
+  "after": {
+   "VmHWM": "35588072 kB",
+   "VmRSS": "35588072 kB"
+  },
+  "host_before": {
+   "MemAvailable_mib": 5470,
+   "SwapUsed_mib": 7088
+  },
+  "host_after": {
+   "MemAvailable_mib": 11723,
+   "SwapUsed_mib": 5087
+  },
+  "vram_before": {
+   "tool": "rocm-smi",
+   "cards": {
+    "device": {
+     "used": null
+    }
+   }
+  },
+  "vram_after": {
+   "tool": "rocm-smi",
+   "cards": {
+    "device": {
+     "used": null
+    }
+   }
+  }
+ },
+ "http_error": ""
+}

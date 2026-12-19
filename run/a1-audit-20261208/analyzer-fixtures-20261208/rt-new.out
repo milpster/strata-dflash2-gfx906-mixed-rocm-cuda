@@ -1,0 +1,94 @@
+log tag                            ver       n ms/slot p50    p90    min    max
+trial-arena54-20261120             ?         0           -
+prod-arena54-20261120              ?         0           -
+trial-managed-pool                 ?         0           -
+trial-managed-pool-cold-2g         ?         0           -
+trial-managed-pool-cold-3g         ?         0           -
+trial-managed-pool-cold-4g         ?         0           -
+trial-managed-pool-30g             ?         0           -
+trial-managed-pool-40g             ?         0           -
+fill230k                           ?         0           -
+fill230k-38g                       ?         0           -
+champion38g-test                   ?         0           -
+a506-bisect                        ?         0           -
+bisect-db6d                        ?         0           -
+graph-trim0                        ?         0           -
+gr-fast0                           ?         0           -
+qfuse0                             ?         0           -
+ctl-a506-3k                        ?         0           -
+dbgnan                             ?         0           -
+split34                            ?         0           -
+split31                            ?         0           -
+split29                            ?         0           -
+split30-notap                      ?         0           -
+split31-240k                       ?         0           -
+fsslots2                           ?         0           -
+fs28-reserve                       ?         0           -
+fs2-240k                           ?         0           -
+clamp28                            ?         0           -
+clamp28-240k                       ?         0           -
+fsclamp-champion                   ?         0           -
+fsclamp-champion-parkrestore       ?         0           -
+fsclamp-champion-xboot             ?         0           -
+fson-rsv600                        ?         0           -
+fsoff-rsv600                       ?         0           -
+fson-rsv344                        ?         0           -
+fson-rsv344-240k                   ?         0           -
+fson-rsv144                        ?         0           -
+oracle-0218win                     ?         0           -
+oracle-0218win2                    ?         0           -
+oracle-0218win3                    ?         0           -
+oracle-0218win4                    ?         0           -
+prod-ud-iq3xxs-v0233               v0233  8914        1.17   1.45   1.00  24.47
+prod-faultval-pin                  ?         0           -
+prod-faultval-work                 ?         0           -
+prod-staged-fix                    ?         0           -
+prod-champion                      ?         0           -
+seam-only-20261130                 ?         0           -
+prod-port0218                      ?         0           -
+swift15-f16kv-dflash-w4-q4_0-mixed ?         0           -
+prod-champion-20261129             ?         0           -
+
+warm-leg records (wall_s, max_rss GiB, min_avail GiB, swap GiB):
+  memtrack-check-20261112      memtrack-check-20261112      wall     5.2s  rss   0.0G  avail  12.9G  swap   9.1G
+  memtrack-check-20261112      memtrack-check-20261112      wall     4.7s  rss  39.2G  avail  13.1G  swap   9.1G
+  ab9-v0225-int8-20261112      V25I8-warm.json              wall     8.9s  rss  38.2G  avail  13.6G  swap   2.2G
+  r7a-20261112                 R7A-warm.json                wall     9.3s  rss  38.3G  avail  12.5G  swap   7.7G
+  r7b-20261112                 R7B-warm.json                wall     8.8s  rss  38.5G  avail  15.1G  swap   8.5G
+  r7c-20261112                 R7C-warm.json                wall     7.4s  rss  39.9G  avail  12.3G  swap   7.6G
+  ab9-v0226-iq3s-20261112      V26IQ3S-warm.json            wall    11.3s  rss  39.4G  avail  15.0G  swap   9.5G
+  ab9-v0227-iq3s-20261112      V27IQ3S_C-warm.json          wall     2.1s  rss  39.3G  avail  16.7G  swap   7.2G
+  ab9-v0227-iq3s-20261112      V27IQ3S_RR-warm.json         wall     9.9s  rss  39.3G  avail  17.0G  swap   7.4G
+  ab9-v0228-iq3s-20261113      V28IQ3S_C-warm.json          wall    16.1s  rss  39.3G  avail  15.0G  swap   6.9G
+  ab9-v0228-clean              ab9-v0228-clean              wall    16.1s  rss  39.3G  avail  15.0G  swap   6.9G
+  ab9-v0228-clean              V28IQ3S_C3-warm.json         wall    50.6s  rss  39.3G  avail  17.4G  swap   7.6G
+  ab9-v0228-clean              V28IQ3S_T2-warm.json         wall    22.1s  rss  39.2G  avail  17.5G  swap   7.8G
+  ab9-decisive-20261113        D01_V27-warm.json            wall    11.1s  rss  39.2G  avail  16.0G  swap   7.6G
+  ab9-decisive-20261113        D02_V28T2-warm.json          wall    37.8s  rss  39.1G  avail  15.5G  swap   9.3G
+  ab9-window-20261113          W1_V28KNOB-warm.json         wall   179.7s  rss  45.7G  avail   7.3G  swap  11.7G
+  ab9-window-20261113          W2_V27DEF-warm.json          wall    11.5s  rss  39.2G  avail  13.9G  swap   9.2G
+  ab9-window-20261113          W3_V30ANCHOR-warm.json       wall    14.4s  rss  39.3G  avail  15.4G  swap   8.9G
+  ab9-window-20261113          W5_V30FILL7400-warm.json     wall    30.7s  rss  39.5G  avail  15.3G  swap   9.6G
+  ab9-window-20261113          W4_V30PARK-warm.json         wall    23.1s  rss  39.4G  avail  17.1G  swap   8.1G
+  ab9-window-20261113          W6_V30DF2W-warm.json         wall    14.1s  rss  39.4G  avail  15.2G  swap   7.6G
+  ab9-window-20261113          V1_V231DEF-warm.json         wall    12.1s  rss  39.3G  avail  12.7G  swap   7.6G
+  ab9-window-20261113          V2_V231DEPTH64-warm.json     wall    33.2s  rss  39.0G  avail  15.2G  swap  10.4G
+  ab9-window-20261113          V3_V231CAND-warm.json        wall    35.6s  rss  38.9G  avail  15.1G  swap  11.0G
+  ab9-window-20261113          V2B_V231DEPTH128-warm.json   wall    11.2s  rss  39.1G  avail  14.4G  swap   9.9G
+  ab9-window-20261113          V4_V231TAG2-warm.json        wall    67.6s  rss  38.9G  avail  15.0G  swap  11.2G
+  ab9-window-20261113          R1_V232DEF-warm.json         wall    36.6s  rss  46.6G  avail   7.3G  swap  12.9G
+  ab9-window-20261113          R2_V232B-warm.json           wall    12.1s  rss  39.4G  avail  12.9G  swap  11.7G
+  ab9-window-20261113          R3A_L320-warm.json           wall     8.2s  rss  51.2G  avail  11.2G  swap  10.1G
+  ab9-window-20261113          ARM1_SHADOW-warm.json        wall    11.6s  rss  39.1G  avail  17.0G  swap   8.2G
+  ab9-window-20261113          ARM2_STRIPE_RING-warm.json   wall    11.1s  rss  40.0G  avail  16.0G  swap   8.4G
+  ab9-window-20261113          ARM3_F32WIRE-warm.json       wall    15.0s  rss  39.3G  avail  14.2G  swap   8.6G
+  ab9-window-20261113          ARM2R_STRIPE_RING-warm.json  wall    12.7s  rss  39.2G  avail  16.1G  swap   8.5G
+  ab9-window-20261113          ARM4_DRAFTER-warm.json       wall    11.3s  rss  39.4G  avail  16.3G  swap   8.7G
+  ab9-window-20261113          ARM5_FILLRAISE-warm.json     wall    12.8s  rss  39.1G  avail  16.3G  swap   8.7G
+  champions-20261118           records                      wall    15.7s  rss  38.0G  avail  18.0G  swap   6.2G
+  champions-20261118           records                      wall    15.7s  rss  38.0G  avail  18.7G  swap   6.7G
+  champions-20261118           records                      wall    15.9s  rss  38.0G  avail  18.9G  swap   6.8G
+  ab9-atomics-pin-speed-20261205 ab9-atomics-pin-speed-20261205 wall    46.9s  rss  34.8G  avail  10.6G  swap   0.3G
+  ab9-atomics-pin-speed-20261205 ab9-atomics-pin-speed-20261205 wall    46.4s  rss  34.9G  avail  10.2G  swap   0.5G
+  ab9-atomics-pin-tg-20261205  ab9-atomics-pin-tg-20261205  wall    18.9s  rss  34.9G  avail  10.8G  swap   0.7G
+  ab9-atomics-pin-tg-20261205  ab9-atomics-pin-tg-20261205  wall    19.0s  rss  35.0G  avail  11.1G  swap   0.7G

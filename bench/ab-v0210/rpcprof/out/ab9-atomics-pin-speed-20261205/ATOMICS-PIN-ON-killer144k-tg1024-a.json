@@ -1,0 +1,51 @@
+{
+ "arm": "ATOMICS-PIN-ON",
+ "leg": "killer144k-tg1024-a",
+ "kind": "prefill",
+ "ctx": 786800,
+ "max_tokens": 1024,
+ "ts": 1796435640.158,
+ "walls": [
+  512.152
+ ],
+ "wall_s": 512.154,
+ "content_from": "content",
+ "prompt_bytes": 786800,
+ "prompt_sha256": "61dbf5d67bf7a5a1da0fd79106c19f88249cdb5bd1061267b29af6efffe3f365",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 512.152,
+   "content_from": "content",
+   "response_sha256": "14d6fa5e119f07a84d5229e4de020cf4b953b44d8f223003d1b0d69307619114",
+   "elog_start": 22082,
+   "elog_end": 60436,
+   "hlog_start": 1310,
+   "hlog_end": 1310
+  }
+ ],
+ "sha256": "14d6fa5e119f07a84d5229e4de020cf4b953b44d8f223003d1b0d69307619114",
+ "elog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/ab9-atomics-pin-speed-20261205/logs/ATOMICS-PIN-ON-engine.log",
+ "elog_start": 22082,
+ "elog_end": 60436,
+ "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261205-024247-2900337-helper.log",
+ "hlog_start": 1310,
+ "hlog_end": 1310,
+ "mem": {
+  "engine_pid": 2901472,
+  "cached_start_mib": 10840,
+  "cached_end_mib": 10130,
+  "max_rss_mib": 36316,
+  "min_avail_mib": 9961,
+  "max_swap_used_mib": 321,
+  "max_vram_mib": {
+   "card3": 15629,
+   "card4": 400,
+   "card2": 16077,
+   "nvidia0": 7143
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/castagna-ab-pin-20261204-atomics1/rpcw-hip/strata",
+ "engine_sha256": "7908b99240bb14118c189354008afd84e5ed357a287bc01771663e5f28fb072c",
+ "engine_identity_reason": null
+}

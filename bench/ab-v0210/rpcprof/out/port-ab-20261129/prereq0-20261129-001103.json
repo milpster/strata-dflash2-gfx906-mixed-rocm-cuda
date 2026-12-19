@@ -1,0 +1,147 @@
+{
+ "cpu": {
+  "hot_stage_core_threads": [],
+  "loadavg": [
+   4.09,
+   3.0,
+   2.98
+  ],
+  "ps_error": null,
+  "ps_rows": 2335,
+  "sample": {
+   "cpu_advanced_limit_s": 1.0,
+   "excluded_ps_pids": [
+    2869813,
+    2870556
+   ],
+   "lag_s": 2.07,
+   "min_age_s": 5,
+   "requested_lag_s": 2.0,
+   "second_sample_error": null,
+   "young_cpu_limit_s": 0.5
+  },
+  "sampled_stage_core_threads": [],
+  "stage_cores": [
+   3,
+   5,
+   7,
+   9,
+   11,
+   13,
+   15
+  ],
+  "threads_per_cpu": {
+   "0": 195,
+   "1": 101,
+   "10": 225,
+   "11": 106,
+   "12": 122,
+   "13": 77,
+   "14": 111,
+   "15": 88,
+   "2": 283,
+   "3": 112,
+   "4": 229,
+   "5": 140,
+   "6": 160,
+   "7": 81,
+   "8": 198,
+   "9": 107
+  },
+  "unknown_age_stage_core_threads": [],
+  "unparsed_age_rows": [],
+  "young_stage_core_threads": []
+ },
+ "disk": {
+  "free_gib": 64.8,
+  "probe": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261129"
+ },
+ "failures": [],
+ "gates": {
+  "evaluated": [
+   "memory",
+   "nonengine_rss",
+   "single_process",
+   "stage_cores",
+   "disk"
+  ],
+  "not_evaluated": [],
+  "waived": []
+ },
+ "iso": "2026-11-29T00:11:03",
+ "mem": {
+  "available_gib": 49.78,
+  "swap_used_gib": 3.61,
+  "total_gib": 62.2
+ },
+ "rss": {
+  "engine_gib": 0.0,
+  "nonengine_gib": 7.33,
+  "over_2_gib": [],
+  "top": [
+   {
+    "cmd": "/home/srcds/waterfox/waterfox",
+    "kind": "other",
+    "pid": 706533,
+    "rss_mib": 646
+   },
+   {
+    "cmd": "/home/srcds/waterfox/waterfox-bin -contentproc -isForBrowser -prefsHandle 0:42127 -prefMapHandle 1:301938 -jsInitHandle 2:156236 -parentBuildID 20261106162521 -",
+    "kind": "other",
+    "pid": 23789,
+    "rss_mib": 634
+   },
+   {
+    "cmd": "/home/srcds/waterfox/waterfox-bin -contentproc -isForBrowser -prefsHandle 0:42314 -prefMapHandle 1:301938 -jsInitHandle 2:156236 -parentBuildID 20261106162521 -",
+    "kind": "other",
+    "pid": 2064706,
+    "rss_mib": 575
+   },
+   {
+    "cmd": "/home/srcds/.bun/bin/bun /home/srcds/dev/opencodev2/packages/cli/src/index.ts serve --service",
+    "kind": "other",
+    "pid": 1467589,
+    "rss_mib": 506
+   },
+   {
+    "cmd": "bun run --cwd /home/srcds/dev/opencodev2/packages/cli src/index.ts",
+    "kind": "other",
+    "pid": 4138117,
+    "rss_mib": 417
+   },
+   {
+    "cmd": "/home/srcds/waterfox/waterfox-bin -contentproc -isForBrowser -prefsHandle 0:42315 -prefMapHandle 1:301938 -jsInitHandle 2:156236 -parentBuildID 20261106162521 -",
+    "kind": "other",
+    "pid": 2572747,
+    "rss_mib": 291
+   },
+   {
+    "cmd": "/home/srcds/.cache/uv/archive-v0/GT90dw7de8Uf6Tx1dnuo2/bin/python /home/srcds/.cache/uv/archive-v0/GT90dw7de8Uf6Tx1dnuo2/bin/serena start-mcp-server --project-f",
+    "kind": "other",
+    "pid": 2233554,
+    "rss_mib": 261
+   },
+   {
+    "cmd": "/home/srcds/.local/share/le-hindsight-v2/bin/python /home/srcds/.local/share/le-hindsight-v2/bin/hindsight-api --host 127.0.0.1 --port 8888 --no-access-log",
+    "kind": "other",
+    "pid": 8028,
+    "rss_mib": 257
+   },
+   {
+    "cmd": "/home/srcds/waterfox/waterfox-bin -contentproc -isForBrowser -prefsHandle 0:34775 -prefMapHandle 1:301938 -jsInitHandle 2:156236 -parentBuildID 20261106162521 -",
+    "kind": "other",
+    "pid": 707044,
+    "rss_mib": 221
+   },
+   {
+    "cmd": "/usr/bin/gnome-shell --mode=user",
+    "kind": "other",
+    "pid": 8865,
+    "rss_mib": 220
+   }
+  ]
+ },
+ "ts": 1795907463.1537526,
+ "verdict": "OPEN",
+ "waived": []
+}

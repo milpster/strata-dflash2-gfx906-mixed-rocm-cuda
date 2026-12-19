@@ -1,0 +1,43 @@
+{
+ "engine": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata",
+  "sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d"
+ },
+ "engine_sha_expected": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+ "engine_sha_ok": true,
+ "helper": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-cuda/strata-expert-helper",
+  "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+  "expected": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+  "ok": true
+ },
+ "rocblas": {
+  "path": "/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1",
+  "sha256": "2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab",
+  "expected": "2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab",
+  "ok": true
+ },
+ "server_py": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/reference_arm_config_on_fresh_boot_20261216/serve/server.py",
+  "sha256": "beaacc55d325e6bad553b5a7442d548fab9ffb0e18f84defe491c8a067a579e5"
+ },
+ "linkage_method": "ldd under LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib (bare ldd deliberately not used)",
+ "ldd_exit": 0,
+ "ldd_stdout": "\tlinux-vdso.so.1 (0x00007f8d34852000)\n\tlibhipblas.so.2 => /opt/rocm-6.1.0/lib/libhipblas.so.2 (0x00007f8d34777000)\n\tlibrocblas.so.4 => /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4 (0x00007f8d2fa00000)\n\tlibamdhip64.so.6 => /opt/rocm-6.1.0/lib/libamdhip64.so.6 (0x00007f8d2de00000)\n\tlibm.so.6 => /usr/lib/x86_64-linux-gnu/libm.so.6 (0x00007f8d2f8da000)\n\tlibstdc++.so.6 => /usr/lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007f8d2da00000)\n\tlibgcc_s.so.1 => /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007f8d34716000)\n\tlibc.so.6 => /usr/lib/x86_64-linux-gnu/libc.so.6 (0x00007f8d2d600000)\n\tlibrocsolver.so.0 => /opt/rocm-6.1.0/lib/librocsolver.so.0 (0x00007f8cdb000000)\n\t/lib64/ld-linux-x86-64.so.2 (0x00007f8d34855000)\n\tlibamd_comgr.so.2 => /opt/rocm-6.1.0/lib/libamd_comgr.so.2 (0x00007f8cd2600000)\n\tlibhsa-runtime64.so.1 => /opt/rocm-6.1.0/lib/libhsa-runtime64.so.1 (0x00007f8cd2200000)\n\tlibnuma.so.1 => /usr/lib/x86_64-linux-gnu/libnuma.so.1 (0x00007f8d34706000)\n\tlibrocsparse.so.1 => /opt/rocm-6.1.0/lib/librocsparse.so.1 (0x00007f8c80e00000)\n\tlibz.so.1 => /usr/lib/x86_64-linux-gnu/libz.so.1 (0x00007f8d346e8000)\n\tlibtinfo.so.6 => /usr/lib/x86_64-linux-gnu/libtinfo.so.6 (0x00007f8d2ddcb000)\n\tlibelf.so.1 => /usr/lib/x86_64-linux-gnu/libelf.so.1 (0x00007f8d2ddaa000)\n\tlibrocprofiler-register.so.0 => /opt/rocm-6.1.0/lib/librocprofiler-register.so.0 (0x00007f8d2dd28000)\n\tlibdrm.so.2 => /opt/amdgpu/lib/x86_64-linux-gnu/libdrm.so.2 (0x00007f8d2dd0f000)\n\tlibdrm_amdgpu.so.1 => /opt/amdgpu/lib/x86_64-linux-gnu/libdrm_amdgpu.so.1 (0x00007f8d346d7000)\n\tlibzstd.so.1 => /usr/lib/x86_64-linux-gnu/libzstd.so.1 (0x00007f8d2d93d000)\n",
+ "linkage_rows": {
+  "libhipblas.so.2": {
+   "line": "libhipblas.so.2 => /opt/rocm-6.1.0/lib/libhipblas.so.2 (0x00007f8d34777000)",
+   "resolved_dir": "/opt/rocm-6.1.0/lib"
+  },
+  "librocblas.so.4": {
+   "line": "librocblas.so.4 => /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4 (0x00007f8d2fa00000)",
+   "resolved_dir": "/home/srcds/rocm-gfx906-xnack/lib"
+  },
+  "libamdhip64.so.6": {
+   "line": "libamdhip64.so.6 => /opt/rocm-6.1.0/lib/libamdhip64.so.6 (0x00007f8d2de00000)",
+   "resolved_dir": "/opt/rocm-6.1.0/lib"
+  }
+ },
+ "linkage_ok": true,
+ "linkage_problems": []
+}

@@ -1,0 +1,95 @@
+{
+ "arm": "B",
+ "leg": "ttft3",
+ "kind": "ttft",
+ "turns": 3,
+ "max_tokens": 64,
+ "ts": 1796276692.218,
+ "corpus": "bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/ttft2k.ctx11064.bin",
+ "corpus_sha256": "349827f01baac1c03ca2173c1074ad0d4e28b511ac92536a9748596c15aa45a7",
+ "request": {
+  "template": {
+   "enable_thinking": false,
+   "reasoning_effort": "low",
+   "temperature": 0
+  },
+  "stream": true,
+  "template_sha256": "ac4b38626a931a12d53a553880d88d881196fa0b06570f34d71e9c1a9144a2e3"
+ },
+ "turn_rows": [
+  {
+   "ttft_client_s": 24.31,
+   "wall_s": 27.201,
+   "first_delta_at": 1796276671.4438114,
+   "finished_at": 1796276674.3349779,
+   "text_sha256": "3567524b749786e1047cbefa74e43e36d743a861b0ca451f39375f950e28f76f",
+   "chars": 242,
+   "finish_reason": "length",
+   "usage": {
+    "prompt_tokens": 2057,
+    "completion_tokens": 64,
+    "total_tokens": 2121,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    }
+   },
+   "inter_turn_wall_s": null
+  },
+  {
+   "ttft_client_s": 6.39,
+   "wall_s": 9.005,
+   "first_delta_at": 1796276680.725002,
+   "finished_at": 1796276683.3406453,
+   "text_sha256": "cd78c579d5073b68a2465da6474a208ad74cd43bb60185db1031a68d0e2aeca3",
+   "chars": 236,
+   "finish_reason": "length",
+   "usage": {
+    "prompt_tokens": 2151,
+    "completion_tokens": 64,
+    "total_tokens": 2215,
+    "prompt_tokens_details": {
+     "cached_tokens": 2052
+    }
+   },
+   "inter_turn_wall_s": 6.39
+  },
+  {
+   "ttft_client_s": 6.595,
+   "wall_s": 8.842,
+   "first_delta_at": 1796276689.9359734,
+   "finished_at": 1796276692.1828961,
+   "text_sha256": "31e2c6e2e094936eb40dd295a8ba5d7fb84cc9867fc0d8b6ac5002df38c105b3",
+   "chars": 223,
+   "finish_reason": "length",
+   "usage": {
+    "prompt_tokens": 2170,
+    "completion_tokens": 64,
+    "total_tokens": 2234,
+    "prompt_tokens_details": {
+     "cached_tokens": 2052
+    }
+   },
+   "inter_turn_wall_s": 6.595
+  }
+ ],
+ "server_turns": [],
+ "elog": "bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A8-B-sht-engine.log",
+ "hlog": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-064158-882169-helper.log",
+ "mem": {
+  "engine_pid": 883732,
+  "cached_start_mib": 13033,
+  "cached_end_mib": 10098,
+  "max_rss_mib": 41722,
+  "min_avail_mib": 12791,
+  "max_swap_used_mib": 4471,
+  "max_vram_mib": {
+   "card3": 16155,
+   "card4": 388,
+   "card2": 16194,
+   "nvidia0": 7591
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/port0218-nohuge-bin/rpcw-hip/strata",
+ "engine_sha256": "15d330ea4d0eec4ca64ef3973e52d332253a981c25dde42b70567bf8b3ae7577",
+ "engine_identity_reason": null
+}

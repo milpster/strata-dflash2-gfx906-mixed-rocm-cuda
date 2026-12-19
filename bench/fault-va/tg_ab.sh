@@ -563,6 +563,9 @@ parse_boot() {  # $1 arm, $2 engine, $3 boot, $4 boot dir, $5 floor, $6 forced r
     shopt -s nullglob
     set -- "$bootdir"/records/*-cold"$idx"-*.json
     shopt -u nullglob
+    # a record the leg gate invalidated (sibling .INVALID) must not be consumed
+    _valid=(); for _f in "$@"; do [ -e "$_f.INVALID" ] || _valid+=("$_f"); done
+    set -- "${_valid[@]}"
     if (($# != 1)); then
       reason="expected one ab9_driver record *-cold$idx-*.json in $bootdir/records, found $#"
     else

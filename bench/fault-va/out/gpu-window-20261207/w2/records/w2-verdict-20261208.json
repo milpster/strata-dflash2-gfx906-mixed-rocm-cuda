@@ -1,0 +1,95 @@
+{
+ "title": "W2 route-C same-L verdict (anchor ON vs OFF, build 37963ec2, L=58418)",
+ "h5": {
+  "A": "PASS (mount 58418 == reread 58418)",
+  "B": "PASS (mount 58418 == reread 58418)"
+ },
+ "gate_disk_restore": {
+  "A": "restored 58418 tokens from disk (checkpoint) in 13725.6 ms (mount at 58418 of 58865)",
+  "B": "restored 58418 tokens from disk (checkpoint) in 12154.6 ms (mount at 58418 of 58865)"
+ },
+ "mount_boundary_comparison_at_L_58418": {
+  "gdn": {
+   "A": "aa7ac49cc9922fcb",
+   "B": "c2bded1ff8828383",
+   "match": false,
+   "note": "pre-install residue, not compared state"
+  },
+  "ple": {
+   "A": "fb16e7aeedfcf8ac",
+   "B": "0b6b00a4dd808383",
+   "match": false,
+   "note": "pre-install residue, not compared state"
+  },
+  "tail": {
+   "A": "d47243ec39bf13fc",
+   "B": "bafbbdf72b68fb83",
+   "match": false,
+   "note": "pre-install residue, not compared state"
+  },
+  "pooled": {
+   "A": "2d4be22da1b1462f",
+   "B": "2d4be22da1b1462f",
+   "match": true
+  },
+  "kv": {
+   "A": "c357845f4ad2ee08",
+   "B": "c357845f4ad2ee08",
+   "match": true
+  },
+  "mtp": {
+   "A": "14650fb0739d0383",
+   "B": "14650fb0739d0383",
+   "match": true
+  },
+  "stale": {
+   "A": "b45918e46181cc85",
+   "B": "b45918e46181cc85",
+   "match": true
+  },
+  "dead": {
+   "A": "9d35852138459a90",
+   "B": "329695a9f6cbab83",
+   "match": false,
+   "note": "pre-install residue, not compared state"
+  },
+  "pooled_full": {
+   "A": "a82ae7ca4a3cb2b0",
+   "B": "a82ae7ca4a3cb2b0",
+   "match": true
+  },
+  "ple_prev": {
+   "A": "9559,5128",
+   "B": "-1,-1",
+   "match": false,
+   "note": "host bookkeeping (session.hpp:75-78), not a checkpoint field"
+  }
+ },
+ "kv_fields_match": true,
+ "bookkeeping_fields_diverge": [
+  "gdn",
+  "ple",
+  "tail",
+  "dead",
+  "ple_prev"
+ ],
+ "at_end_convergence": "L=58738 and L=58865 at=end lines FULLY IDENTICAL across arms (all 9 hash fields, byte-compared)",
+ "reply": {
+  "A_sha": "9d854b0ddbe1607eda9260ca5d7ce7f640ab737893165d471b195e103afa0a98",
+  "B_sha": "9d854b0ddbe1607eda9260ca5d7ce7f640ab737893165d471b195e103afa0a98",
+  "identical": true,
+  "len": 414
+ },
+ "runbook_rule": "divergence = a defect, escalated to the oracle before any default flip",
+ "formal_verdict": "CORRECTED per oracle 2026-12-08: K/V PARITY HOLDS at L=58418 (pooled/kv/mtp/stale/pooled_full byte-identical; end states + replies byte-identical). The gdn/ple/tail/dead/ple_prev divergence is INVALID COMPARISON (pre-install residue, print precedes install + CKPT_REREAD skips it) - not a defect, not anchor bookkeeping. Running-state parity at the mount was NEVER MEASURED; no full parity pass is certifiable. Default flip stays blocked.",
+ "arm_B_pair_note": "CORRECTED per oracle round 2: BOTH arms mounted conv-2 checkpoint 58418 WITH its pair (\"target+draft: the mounted checkpoint's own pair\" at w2-A.engine.log:178 / w2-B.engine.log:86). The \"pair ... is lost ... parked target-only\" line fires later, in the second leg-2 round re-park of the 58738/58865 generation (sidecar captured 58440/58605, past the 58418 checkpoint) - it describes that new generation, not the mount. ple_prev is host last-two-token bookkeeping (session.hpp:75-78), not the pair and not a checkpoint field: arm A 9559,5128 = void-fire residue, arm B -1,-1 = fresh process.",
+ "walls_s": {
+  "A_leg2": 203.39,
+  "B_leg2": 189.76,
+  "A_leg1": 316.36,
+  "B_leg1": 316.87
+ },
+ "oracle_disposition_20261208": "CHANGES REQUIRED -> corrected: K/V parity HOLDS (5 pool fields byte-identical at L=58418, H5 PASS both arms, end states + replies byte-identical). The divergent fields (gdn/ple/tail/dead/ple_prev) are PRE-INSTALL RESIDUE, not anchor bookkeeping and not a defect: the mount print (generate.cpp:20637) precedes the running-state install (:20765) and CKPT_REREAD skips the install entirely (:20755-:20763); arm A residue = its voided first leg-2 fire (its at=mount matches its own at=end L=58623), arm B = fresh process. ple_prev is host bookkeeping (session.hpp:75-78), not a checkpoint field. The running-state comparison is INVALID, not failed. The real anchor deltas are the manifest own (ckpts=5 vs 4, anchor= lines) - by design, inert. 2*lent default flip STAYS BLOCKED (conv_cache.hpp:129-134 doc + unmeasured running state + the +4.24% prod-shaped regression). A closable W2 needs: an at=postmount print after checkpoint_restore (or one CKPT_REREAD-off arm pair) + leg 2 as boot 2 FIRST request in both arms - operator-gated.",
+ "mechanism_correction": "the earlier \"anchor/pair bookkeeping fields\" label was wrong; see oracle_disposition_20261208",
+ "bookkeeping_fields_diverge_note": "label corrected: pre-install residue / host bookkeeping, not anchor bookkeeping"
+}

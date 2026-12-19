@@ -143,3 +143,15 @@ bench/ab-v0210/rpcprof/out/ab9-conv-scratch/
 /bench/ab-v0210/rpcprof/out/port-ab-20261123/legs/
 # per-boot runtime state of the harness: env, lock, supervisor events, per-boot logs
 /bench/ab-v0210/rpcprof/out/port-ab-20261123/run/
+# The ids-dump / atomics pin binaries: ~414 MB of local build output, never committed (a pin's
+# identity lives in its tracked SHA256SUMS, and the engine is reproducible from the build recipe in
+# the README). Scoped to these two pins on purpose - other run/ pins track their binaries, and a
+# broad run/*/rpcw-* pattern would silently swallow a future one. README.md + SHA256SUMS stay tracked.
+run/castagna-ab-pin-20261204-s2/strata-engine
+run/castagna-ab-pin-20261204-s2/strata-expert-helper-patient
+run/castagna-ab-pin-20261204-s2/rpcw-hip/strata
+run/castagna-ab-pin-20261204-s2/rpcw-cuda/strata-expert-helper
+run/castagna-ab-pin-20261204-atomics1/strata-engine
+run/castagna-ab-pin-20261204-atomics1/strata-expert-helper-patient
+run/castagna-ab-pin-20261204-atomics1/rpcw-hip/strata
+run/castagna-ab-pin-20261204-atomics1/rpcw-cuda/strata-expert-helper

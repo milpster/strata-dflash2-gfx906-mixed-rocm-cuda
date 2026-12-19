@@ -1,0 +1,84 @@
+EVIDENCE_CONT_OLD_TAIL = '''                    log(f"VARIANT {variant} attempt {i}: bad capture/evidence ({len(bad_evidence)} gates); "
+                        f"not a pass and not a completed mismatch; rerunning")
+                    continue
+'''
+EVIDENCE_CONT_NEW_TAIL = '''                    log(f"VARIANT {variant} attempt {i}: bad capture/evidence ({len(bad_evidence)} gates); "
+                        f"not a pass and not a completed mismatch; rerunning")
+                    if not retry_gate(outcome, att, adir, "invalid_evidence"):
+                        if outcome.get("status") == "lost":
+                            return outcome
+                        continue
+                    i += 1
+                    continue
+'''
+
+DRAFTS_CONT_OLD = '''                if bad_drafts:
+                    att["status"] = "invalid_drafts"
+                    att["invalid_legs"] = bad_drafts
+                    log(f"VARIANT {variant} attempt {i}: drafts not proven 0 of 0 in legs {bad_drafts}; fail closed, rerunning")
+                    continue
+'''
+DRAFTS_CONT_NEW = '''                if bad_drafts:
+                    att["status"] = "invalid_drafts"
+                    att["invalid_legs"] = bad_drafts
+                    log(f"VARIANT {variant} attempt {i}: drafts not proven 0 of 0 in legs {bad_drafts}; fail closed, rerunning")
+                    if not retry_gate(outcome, att, adir, "invalid_drafts"):
+                        if outcome.get("status") == "lost":
+                            return outcome
+                        continue
+                    i += 1
+                    continue
+'''
+
+ONE_PROC_CONT_OLD = '''            if not verdict["one_engine_process_all_legs"]["pass"]:
+                att["status"] = "invalid_legs"
+                att["invalid_legs"] = ["one_engine_process_all_legs"]
+                log(f"VARIANT {variant} attempt {i}: engine process changed between legs; setting lost; rerunning")
+                continue
+'''
+ONE_PROC_CONT_NEW = '''            if not verdict["one_engine_process_all_legs"]["pass"]:
+                att["status"] = "invalid_legs"
+                att["invalid_legs"] = ["one_engine_process_all_legs"]
+                log(f"VARIANT {variant} attempt {i}: engine process changed between legs; setting lost; rerunning")
+                if not retry_gate(outcome, att, adir, "engine_process_changed"):
+                    if outcome.get("status") == "lost":
+                        return outcome
+                    continue
+                i += 1
+                continue
+'''
+
+ONE_PROC_DRAFTON_OLD = '''            if not verdict["one_engine_process_all_legs"]["pass"]:
+                att["status"] = "invalid_legs"
+                att["invalid_legs"] = ["one_engine_process_all_legs"]
+                log(f"VARIANT {variant} attempt {i}: engine process or sha changed between legs; setting lost; rerunning")
+                continue
+'''
+ONE_PROC_DRAFTON_NEW = '''            if not verdict["one_engine_process_all_legs"]["pass"]:
+                att["status"] = "invalid_legs"
+                att["invalid_legs"] = ["one_engine_process_all_legs"]
+                log(f"VARIANT {variant} attempt {i}: engine process or sha changed between legs; setting lost; rerunning")
+                if not retry_gate(outcome, att, adir, "engine_process_changed"):
+                    if outcome.get("status") == "lost":
+                        return outcome
+                    continue
+                i += 1
+                continue
+'''
+
+LOST_TAIL_OLD = '''    outcome.setdefault("status", "lost")
+'''
+LOST_TAIL_NEW = '''    outcome["status"] = "lost"
+    outcome["lost_cause"] = {"fail_class": outcome.get("last_fail", {}).get("fail_class", "unknown"),
+                             "attempt": outcome.get("last_fail", {}).get("attempt")}
+'''
+
+CLASS_OLD = '''class StopRequested(Exception):
+    pass
+'''
+CLASS_NEW = '''class StopRequested(Exception):
+    pass
+
+class PortOccupied(BootFailed):
+    pass
+'''

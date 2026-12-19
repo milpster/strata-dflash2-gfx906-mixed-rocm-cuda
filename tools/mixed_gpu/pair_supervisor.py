@@ -38,7 +38,21 @@ FILLED = re.compile(r"expert-helper: filled [1-9][0-9]* slots\b|"
 PROXY = re.compile(r"expert-helper proxy: [1-9][0-9]* experts\b")
 REQUEST_DONE = re.compile(r"strata serve: prompt [0-9,]+ tokens")
 READ_TICK = re.compile(r"reading the prompt: ([0-9,]+ of [0-9,]+) tokens")
-GENERATION_TICK = re.compile(r"^\[strata\] .+: [0-9,]+ of (?:budget|max) ")
+# serve/server.py:6900 prints the request's own end. A small request (a short prompt
+# read, then a capped or tiny generation) writes no "strata serve: prompt" summary in
+# the engine's stderr log at all (measured on the 2026-12-08 prod log: 1 of 3301
+# summaries had a 4-token generation), so this is the only boundary it writes.
+DONE = re.compile(r"^\[strata\] done: ")
+# serve/server.py:6384 prints "<phase>: N of budget|max M tokens" while generating.
+# :6422/:6430 print "thinking limited to N of max_tokens M so the answer has room", and
+# :6437 "thinking capped at N of max_tokens M to leave room for the answer (budget K)";
+# both are the request's own preamble. Either one proves the read that armed the
+# tracker is over. Anchored to the emitters' full wording: a fragment cannot disarm.
+GENERATION_TICK = re.compile(
+    r"^\[strata\] (?:[^\n]+: [0-9,]+ of (?:budget|max) "
+    r"|thinking limited to [0-9,]+ of max_tokens [0-9,]+ so the answer has room"
+    r"|thinking capped at [0-9,]+ of max_tokens [0-9,]+ to leave room for the answer"
+    r" \(budget [0-9,]+\))")
 # The helper log is append-only across generations, so these markers are only
 # evidence when they are written after the current generation starts.
 HELPER_END_MARKERS = (
@@ -486,6 +500,12 @@ def supervise(args: argparse.Namespace) -> int:
                                 if server_tail is None:
                                     server_tail = LogTail(Path(peers["engine_log"]))
                                 for line in server_tail.read_lines():
+                                    # A finished request leaves no read to watch: its done
+                                    # line (and the engine's own summary, when it prints one)
+                                    # is positive evidence, never a stopped ticker.
+                                    if DONE.search(line) or REQUEST_DONE.search(line):
+                                        reading = None
+                                        continue
                                     # Read ticks stop during generation, long before the request ends.
                                     if GENERATION_TICK.search(line):
                                         reading = None

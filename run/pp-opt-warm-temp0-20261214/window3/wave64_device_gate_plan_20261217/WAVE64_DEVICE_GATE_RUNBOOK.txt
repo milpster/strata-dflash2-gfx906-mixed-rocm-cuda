@@ -1,0 +1,109 @@
+# gfx906 wave64 dequantization device gate
+
+**Status: NOT RUN.** The accepted source manifest verified read-only. That is not device evidence. **This gate requires exclusive GPU use in an operator-approved stop window. Do not run it beside a serving engine.** The designated window owner verifies that serving and other GPU work are stopped, runs control before candidate, and owns the checked restore on success or failure. A real Swift completion is required to close the window; this gate does not authorize promotion. (`AGENTS.md:137–157`; `V/README.txt:20–22`.)
+
+Path key: `R = /mnt/srcds/Strata/v0240_iq_odd_tail_parity_20261217`; `V = R/revision_even_pairs_gfx906`. `Repair` means `V/even_pairs_gfx906.patch`; `Overlay` means `V/iq_parity_dispatch_fixtures.patch`; `Probe` and `Kernels` mean `V/offline_check/src/kernels/iq_parity.cpp` and `V/offline_check/src/kernels/cuda/iq_kernels.cu`. Line numbers on patches refer to the patch files themselves.
+
+## 1. Preconditions and binary identity
+
+| Check | Required evidence |
+|---|---|
+| Source | From `V`, run `sha256sum --check SHA256SUMS`. Require repair SHA-256 `73d9dcb4ff2119be5a6e735a91cedb8b0febf6a3205f619608e7c90d1f91db98` and overlay SHA-256 `e81b62ddb2059ae3952a810358ee08aef5df54708f3242d2b79069ef4ad4e088`. Both diagnostic arms use pristine base `c0a5b11fdae64a69302e580a8f914fddc91168d7`, the repair, and identical diagnostic overlays. Build mode is `STRATA_IQ_DEQUANT_GFX906_PAIRS=OFF` for control and `ON` for candidate; the option defaults to OFF and the opt-in is guarded for the gfx906 HIP backend and wave64 device code. (`V/SHA256SUMS:1–10`; `V/README.txt:5–10`; `Repair:6–23,33–41`.) |
+| Executables | The gate tests **the repaired diagnostic `iq_parity`**, against the OFF diagnostic `iq_parity`. Also require `hip_q2_zero` from each arm; both targets link `strata_kernels`. Neither the serving `strata` executable nor the helper is a substitute. **UNVERIFIED: final diagnostic executable paths and SHA-256s.** Obtain the separate build lane's completed pin manifest: canonical executable paths, expected SHA-256s, accepted source digests and recorded build mode for both arms. Run `sha256sum --check "$CONTROL_MANIFEST"` and `sha256sum --check "$CANDIDATE_MANIFEST"`; require that the manifest entries are the exact absolute paths to be launched. Save those paths and hashes with the run. A fresh hash of an unpinned executable is not a check. (`V/README.txt:7–10,20–22`; `V/offline_check/CMakeLists.txt:1730–1731,1874–1876`.) |
+| Runtime | Export `LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib` and `HSA_OVERRIDE_GFX_VERSION=9.0.6`. Under that exact environment, save `ldd` for all four executables. For `iq_parity`, require `libamdhip64.so.6` and `libhipblas.so.2` from `/opt/rocm-6.1.0/lib`, and `librocblas.so.4` from `/home/srcds/rocm-gfx906-xnack/lib`. For `hip_q2_zero`, require at least the same pinned HIP runtime. Reject unresolved libraries or ROCm libraries resolved from the wrong installation. Record the actual gfx906 card identity and visibility mapping; use the same card and settings for both arms. **UNVERIFIED: actual loader resolution and device visibility for the final executables.** (`AGENTS.md:103–108,120–128`; `R/scripts/20_run_gate.sh:32–56`.) |
+| Inputs and output directory | Use the same `R/fixtures/iq_fixture` directory for both arms; from inside it run `sha256sum --check ../SHA256SUMS`. Use one fresh run ID and separate `R/results/<run-id>/{control,candidate}` directories. Do **not** use the old build or run scripts for this revision: the old runner selects `R/build/<arm>` and verifies the old source and binary manifests. Reuse the comparator only. (`R/fixtures/SHA256SUMS:1–20`; `V/README.txt:3,20–22`; `R/scripts/20_run_gate.sh:16–29`; `R/scripts/05_verify_source_digests.sh:20–35`; `R/scripts/40_compare_results.sh:3–18`.) |
+
+## 2. Observe the launch, not just the result
+
+**UNVERIFIED: one actual, attributable launch per case. The accepted overlay has no launch log, launch counter, debug environment key, or diagnostic dump. There is no overlay launch-line format to expect.** Its `3f flat-f16-…`, `3f flat-f32 …`, and `3f gate-up-f16-…` lines run **after** synchronization, copy-back and the bit comparison. The wrapper's `check()` only prints on an immediate launch error. The offline recorder actually replaces the launch statements with a `constexpr record()` and compiles assertions without linkage. None of these is an observed device launch. (`Overlay:61–77,99–118,161–183,201–217`; `Kernels:40–43`; `V/check_offline.py:82–137`; `V/OFFLINE-CHECK.log:258–264`.)
+
+**Candidate observer, external to the accepted source and requiring no rebuild:** the installed `/opt/rocm-6.1.0/lib/libamdhip64.so.6` contains the strings `AMD_LOG_LEVEL`, `AMD_LOG_MASK`, `ShaderName : %s` and the packet format below. AMD's versioned source shows that the runtime logs the packet **after inserting it into the hardware queue and before ringing the doorbell**. Use `AMD_LOG_LEVEL=4 AMD_LOG_MASK=65672` (`8` packet + `128` kernel + `65536` source location); unset `AMD_LOG_LEVEL_FILE` to keep the trace on stderr. This is supported by static inspection, **not yet verified live** on the pinned executables. ([AMD ROCm 6.1.0 `flags.hpp:25–30`](https://github.com/ROCm/clr/blob/rocm-6.1.0/rocclr/utils/flags.hpp#L25-L30), [`flags.cpp:149–163`](https://github.com/ROCm/clr/blob/rocm-6.1.0/rocclr/utils/flags.cpp#L149-L163), [`debug.hpp:38–57,186–201`](https://github.com/ROCm/clr/blob/rocm-6.1.0/rocclr/utils/debug.hpp#L38-L57), [`debug.cpp:88–99`](https://github.com/ROCm/clr/blob/rocm-6.1.0/rocclr/utils/debug.cpp#L88-L99), [`rocvirtual.cpp:889–924,3016`](https://github.com/ROCm/clr/blob/rocm-6.1.0/rocclr/device/rocm/rocvirtual.cpp#L889-L924).)
+
+Expected **message bodies**, following the ROCm prefix with source location, time, PID and TID:
+
+```text
+ShaderName : %s
+HWq=0x%zx, Dispatch Header = 0x%x (type=%d, barrier=%d, acquire=%d, release=%d), setup=%d, grid=[%zu, %zu, %zu], workgroup=[%zu, %zu, %zu], private_seg_size=%zu, group_seg_size=%zu, kernel_obj=0x%zx, kernarg_address=0x%zx, completion_signal=0x%zx
+```
+
+Keep a single **ordered, line-buffered stdout+stderr capture** for each invocation. The named cases run serially and synchronize before printing; bracket each synthetic case between the previous result and its own result, starting after the last historical fixture row. The extra legacy result lines for three NVFP4 cases are aliases, not extra cases or launches. Count only attributable kernel-dispatch packets (`type=2`), not name lines, copy kernels, barriers, or the result lines. Require the kernel name/specialization to match the expected legacy or paired route. Do not pair an ambiguous packet with a case solely because its dimensions look right. The separate `hip_q2_zero` has its own capture. (`Overlay:65–77,105–118,171–183,207–217`; `Probe:274–282,358–373`; `/opt/rocm-6.1.0/include/hsa/hsa.h:2817`; [AMD `rocvirtual.cpp:3016`](https://github.com/ROCm/clr/blob/rocm-6.1.0/rocclr/device/rocm/rocvirtual.cpp#L3016).)
+
+Record run ID, arm, binary SHA-256, card, case ID and inputs, expected route, raw trace line numbers, PID/TID, queue, kernel name/object, packet type and signal, raw grid and workgroup XYZ, normalized grid XYZ, attributable launch count, and synchronization/result status. **ROCm packet `grid` is in work-items, not blocks.** Divide each grid component by the corresponding workgroup component, requiring exact divisibility. For example, the candidate `2 × 5` gate/up case must show raw `grid=[320, 2, 1]`, `workgroup=[64, 1, 1]` → **grid `(5,2,1)` blocks**. The AQL line is submission evidence, not standalone completion evidence; require successful synchronization and intact output from the same case. (`/opt/rocm-6.1.0/include/hsa/hsa.h:2951–3005`; [AMD `rocvirtual.cpp:3247–3262`](https://github.com/ROCm/clr/blob/rocm-6.1.0/rocclr/device/rocm/rocvirtual.cpp#L3247-L3262); `Overlay:161–184`.)
+
+**If that trace is absent, incomplete, ambiguously attributable, or not accepted by Oracle: stop.** Add an Oracle-approved diagnostic observer, preferably external to the binaries: bind an explicit case start/end or correlation ID to the actual runtime/GPU dispatch record and its completion. Capture the symbol, device/queue ID, unique dispatch ID, grid and block XYZ, and completion status. Then emit exactly one normalized row per observed dispatch, for example:
+
+```text
+3f-dispatch run=<id> arm=<control|candidate> case=<id> device=<id> queue=<id> dispatch=<id> kernel=<symbol> grid=<x>,<y>,<z> block=<x>,<y>,<z> completion=<status>
+```
+
+This is a **proposed** format, not an existing line. If case markers require a diagnostic-only source change, review and re-pin both diagnostic executables before using them. A wrapper print of its planned launch dimensions does not substitute for a dispatch record.
+
+## 3. Required launches
+
+`count` is `n/256` for flat calls and `rows × (n_embd/256)` **per role** for gate/up. The repair selects pairs only for a positive, even, representable count; the paired branch launches once and returns. All listed odd counts use one original 32-thread launch, not a paired launch plus a tail launch. In gate/up, `blockIdx.y=0` selects gate, `1` selects up, and the output row is `2*r + parity`; hence **one launch with Y=2**, not two launches. In the `2 × 5` case, paired X group 2 handles indices 4 and 5, crossing from row 0 column 4 to row 1 column 0 in each role. (`Repair:43–59,61–95,104–161`; `Kernels:3349–3379`.)
+
+All launch grid entries below are in **blocks**; block Y and Z are `1`. Every variation is its own case and must have exactly one attributable launch **in each arm**.
+
+| Synthetic case | Variants | Count | Control: threads; grid XYZ | Candidate: threads; grid XYZ |
+|---|---|---:|---|---|
+| NVFP4 flat, 256 values | FP16 unscaled, FP16 scale `0.25`, FP32 | 1 | 32; `(1,1,1)` | 32; `(1,1,1)` |
+| NVFP4 flat, 1,280 values | FP16 unscaled, FP16 scale `0.25`, FP32 | 5 | 32; `(5,1,1)` | 32; `(5,1,1)` |
+| NVFP4 flat, 1,536 values | FP16 unscaled, FP16 scale `0.25`, FP32 | 6 | 32; `(6,1,1)` | 64; `(3,1,1)` |
+| NVFP4 FP16 gate/up, `1 × 1` superblocks, 256 values/row | Null tail and non-null tail | 1 | 32; `(1,2,1)` | 32; `(1,2,1)` |
+| NVFP4 FP16 gate/up, `3 × 5` superblocks, 1,280 values/row | Null tail and non-null tail | 15 | 32; `(15,2,1)` | 32; `(15,2,1)` |
+| NVFP4 FP16 gate/up, `2 × 5` superblocks, 1,280 values/row | Null tail and non-null tail | 10 | 32; `(10,2,1)` | 64; `(5,2,1)` |
+| Q2_0 flat FP32, 768 values | Historical synthetic leg | 3 | 32; `(3,1,1)` | 32; `(3,1,1)` |
+
+The first six rows expand to **15 NVFP4 cases** (type 40); Q2_0 is the sixteenth (type 42). The gate/up device tail is `{0.5, -0.5, 0.75, 0}`; only the first two entries scale these outputs. Use `dequant_flat_kernel` or `dequant_gu_kernel` for 32 threads, and `dequant_flat_pairs_kernel` or `dequant_gu_pairs_kernel` for 64, with the proper FP16/FP32 specialization for flat. (`Overlay:32–77,87–118,130–145,161–183,201–217`; `Probe:232–256`; `Repair:63–95,104–161`.)
+
+Keep the historical regressions too. `hip_q2_zero` calls FP16 type 42 on 1,024 values, so its dequant launch is 32 threads, `(4,1,1)` on control and 64 threads, `(2,1,1)` on candidate. Each of the ten pinned `32 × 256` file fixtures also calls flat FP32 dequant, at count 32: 32 threads, `(32,1,1)` on control and 64 threads, `(16,1,1)` on candidate. These fixture legs also run other kernels for matrix-vector checks; do not count those as extra dequant launches or claim the ten fixture legs are bit-exact tests of dequant. (`R/src/control/tests/hip/q2_zero.cpp:15–39`; `R/src/control/tools/iq_fixture.py:84–86,113–130`; `Kernels:3447–3455,5393`; `Probe:274–282,293–348`; `Repair:104–140`.)
+
+## 4. Run and compare
+
+Run the verified `hip_q2_zero` and then `iq_parity "$R/fixtures/iq_fixture"` in the **control** arm; stop on any failed or inconclusive control leg. Only then run the same sequence in the **candidate** arm. Preserve the historical per-process limits: 60 seconds for `hip_q2_zero`, 300 for `iq_parity`, each with 5 seconds of kill grace. Save full live logs as `hip_q2_zero.log` and `iq_parity.log` in each arm's results directory and append the real status as `hip_q2_zero exit <n>` or `iq_parity exit <n>`. Capture the probe status independently of the log writer and reject a capture failure. The time limits are not measured durations and do not guarantee recovery. (`V/README.txt:20–22`; `R/scripts/20_run_gate.sh:58–68`; `R/README.txt:67–74`.)
+
+The untouched reference is the OFF build's original `dequant_flat_kernel` / `dequant_gu_kernel` route, not the earlier odd-tail candidate. The offline log confirms literal identity of the legacy bodies and original launch expressions and matching default-off preprocessed translation units. Both diagnostic arms generate the same synthetic input bytes, scale/tail values and integer-bit CPU reference from the same probe source; the historical regression loop reads the same hashed files. Each synthetic arm compares **every** output word to that common expected word. Both arms passing proves bit-exact agreement on those cases transitively; the comparator does **not** compare raw GPU buffers across processes, and the overlay does not dump them. A signed-zero difference is a bit mismatch, not an allowed tolerance. (`V/README.txt:3,5–10`; `V/OFFLINE-CHECK.log:18–21,50–52`; `Probe:38–92,107–141,146–174,178–226,232–265,274–311`; `R/src/control/tests/hip/q2_zero.cpp:19–49`.)
+
+Run the exact comparison command with the shared run ID:
+
+```sh
+/mnt/srcds/Strata/v0240_iq_odd_tail_parity_20261217/scripts/40_compare_results.sh "$RUN_ID" even-pairs
+```
+
+Require exit 0, the named `ok` rows, both `iq_parity: 0 failures` and `iq_parity exit 0`, and both `hip_q2_zero: 1024 values, 0 failures` and `hip_q2_zero exit 0`. The historical ten file legs are `IQ2_XXS`, `IQ2_XS`, `IQ2_S`, `IQ3_XXS`, `IQ3_S`, `IQ1_M`, `IQ4_NL`, `IQ4_XS`, `Q2_0`, `Q3_K`; they require dequant relative error `< 1e-6`, MMVQ relative error `< 2e-2`, and the one-column vs multi-column bit comparison where exact mode is enabled. The comparator checks named results/exits, **not** launch geometry or provenance. Review the raw logs and trace separately even if it returns 0. One wrong synthetic bit, one changed canary, or one failed required regression rejects the gate. (`R/scripts/40_compare_results.sh:20–88`; `Probe:307–315,316–361`; `Overlay:69–78,110–119,175–184,212–218`.)
+
+## 5. Canary checks
+
+| Region | Intact | Corrupted |
+|---|---|---|
+| Flat FP16 and gate/up FP16 | All 512 trailing 16-bit words remain `0x5555`. Tail begins at output index `count × 256` for flat and `2 × rows × n_embd` for gate/up. | Any differing bit at or beyond that index within the 512-word tail. |
+| Flat FP32 NVFP4 and Q2_0 | All 512 trailing 32-bit words remain `0x55555555`; tail begins at `count × 256`. | Any differing bit in that tail. |
+| Intended output, not a canary | Every output word is initialized to its expected bits XOR `1`, and must be overwritten to its exact expected bits. | A missed store or wrong output bit fails, even with a clean tail. |
+
+The probe checks after synchronization and device-to-host copy, scans the entire output-plus-tail vector, and prints the first four differing indices with observed and expected hex bits. Use the index to distinguish output from tail damage; there is no separate canary-success line. These allocations contain a **trailing** output canary only—no leading guard, no guard between gate/up rows or around input/scale buffers. `hip_q2_zero` compares its output bits but allocates no padded tail. (`Overlay:22–26,32–34,61–78,87–118,130–136,161–184,201–218`; `Probe:232–265`; `R/src/control/tests/hip/q2_zero.cpp:19–21,32–49`.)
+
+## 6. Measure during the window
+
+**UNVERIFIED: wall time and memory.** Start capture before each executable and stop after it exits. Record actual elapsed wall time per executable and for the whole stop-to-verified-restore window; collect peak process RSS, minimum host `MemAvailable`, peak swap used, and per-card VRAM baseline, sampled peak and delta. Save the sampler, cadence, units, timestamps, GPU identity and any sampling gaps or faults. A short run can fall between VRAM samples; record the peak as sampled, not exact. Note that probe wall time includes tracing and initialization; do not interpret it as kernel time or speedup. The historical runner records a timeout and exit, not elapsed time or memory; the repository's existing measurement convention uses `VmHWM`, `MemAvailable`, swap, and per-card VRAM. (`R/scripts/20_run_gate.sh:58–68`; `AGENTS.md:186–200`; `bench/ab-v0210/rpcprof/ab9_driver.py:248–285`.)
+
+## 7. Refuse, reject, or void
+
+- **Refuse to start** without an approved exclusive stop window, designated owner, verified idle target GPU, verified binary/fixture/source pins, correct OFF/ON build provenance, and correct runtime/device identity. No old candidate, stale logs, or mixed run IDs. (`AGENTS.md:137–157`; `V/README.txt:3,5–10,20–22`; `R/scripts/40_compare_results.sh:3–18`.)
+- **Reject and stop on failure:** a failed control; a timeout, signal, nonzero exit, launch/API/copy/synchronization error, device fault or reset; any synthetic-bit or canary difference; or any required regression failure. Do not treat diagnostic API exit 2, wrapper exit 1, or a no-device skip as success. (`Kernels:40–43`; `Overlay:15–19,61–78,99–119,161–184,201–218`; `Probe:365–380`; `R/scripts/40_compare_results.sh:28–86`.)
+- **Reject a confirmed geometry/count violation; void missing evidence.** A proven zero or extra launch, wrong kernel route, wrong width, wrong XYZ, or split odd-tail launch fails. A missing, dropped, truncated or ambiguous trace—or a line that only prints intended geometry—leaves the gate unverified. Missing or duplicate required case rows, skips, contradictory raw logs, a failed comparison, or partial/mixed evidence cannot pass. (`Repair:104–161`; `V/check_offline.py:82–137`; `R/scripts/40_compare_results.sh:28–88`.)
+- **Do not close the window as successful** with contaminated measurements, unrecorded required metrics, or an unverified restore. Keep raw evidence, report the failing or incomplete leg, and do not promote on comparator status alone. (`AGENTS.md:140–157,186–200`; `V/README.txt:20–22`.)
+
+## 8. Meaning of a pass
+
+With accepted trace evidence, a pass shows that the two exact diagnostic builds on the named gfx906 card used the required one-launch geometry for the enumerated cases, produced identical synthetic output bits through their common reference, preserved the checked trailing canaries, and passed the named historical regressions. It does **not** prove arbitrary-shape or all-format parity, safety outside the measured guard regions, hardware coverage of zero/overflow/maximum-count cases, all-card reproducibility, production performance, a rebuilt serving binary's byte identity, or permission to serve. The zero/count-limit checks are offline assertions; the repair remains opt-in. (`V/check_offline.py:120–137`; `V/README.txt:5–22`; `Repair:6–23`; `R/scripts/40_compare_results.sh:85–88`.)
+
+### UNVERIFIED items and what settles them
+
+| Item | Evidence needed |
+|---|---|
+| Final executable paths and digests | Completed build-lane manifest tying both diagnostic arms to the accepted source and ON/OFF modes, plus successful SHA-256 checks of the exact four executable paths. |
+| Actual runtime and device identity | Saved loader outputs under the pinned environment and verified gfx906 card identity/visibility in the approved window. |
+| Attributable actual dispatch and parity/canary results | An Oracle-accepted live trace joined case by case to the two pinned runs, with successful synchronization, full probe logs, and a clean `even-pairs` comparison. If the ROCm packet trace cannot do that, add and pin the diagnostic observer before qualification. |
+| Wall time and memory | Timestamped elapsed-time records and memory samples from that same approved window, with coverage and gaps documented. |
+
+**Biggest unknown:** whether the pinned ROCm 6.1.0 runtime emits a complete, unambiguous per-case dispatch trace on the actual gfx906 run that Oracle accepts. The accepted overlay cannot supply that evidence itself. Without it, perfect parity and intact canaries still do not pass the device gate.

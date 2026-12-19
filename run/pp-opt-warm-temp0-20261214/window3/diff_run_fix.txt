@@ -1,0 +1,29 @@
+--- run_warm_temp0_ladder.before_run_fix.py	2026-12-14 18:04:55.956110828 +0100
++++ run_warm_temp0_ladder.py	2026-12-14 18:18:18.345593621 +0100
+@@ -566,8 +566,12 @@
+             if not r or not isinstance(r.get("proc_before"), dict):
+                 vals.append(None)
+                 continue
+-            vals.append({"pid": r["proc_before"].get("pid"),
+-                         "stat_start_ticks": r["proc_before"].get("stat_start_ticks")})
++            pid = r["proc_before"].get("pid")
++            ticks = r["proc_before"].get("stat_start_ticks")
++            if pid is None or ticks is None:
++                vals.append(None)
++                continue
++            vals.append({"pid": pid, "stat_start_ticks": ticks})
+         same = all(v is not None for v in vals) and \
+             len({(v["pid"], v["stat_start_ticks"]) for v in vals}) == 1
+         return {"pass": bool(same), "legs": dict(zip(LEG_NAMES, vals))}
+@@ -687,6 +691,11 @@
+                 att["invalid_legs"] = invalid
+                 log(f"VARIANT {variant} attempt {i}: invalid legs {invalid}; rerunning")
+                 continue
++            if not verdict["one_engine_process_all_legs"]["pass"]:
++                att["status"] = "invalid_legs"
++                att["invalid_legs"] = ["one_engine_process_all_legs"]
++                log(f"VARIANT {variant} attempt {i}: engine process changed between legs; setting lost; rerunning")
++                continue
+             if verdict["warm_gate_repeat1_vs_repeat2"]["pass"]:
+                 att["status"] = "pass"
+                 outcome["status"] = "pass"

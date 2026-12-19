@@ -1,0 +1,700 @@
+ARM BRIEF - COLD FIRST REQUEST TRACE ARM
+File written 2026-12-16 by a drafting lane. Nothing here is authorized by the text.
+This lane wrote this file and one arm config and nothing else: no boot, no stop, no build,
+no GPU work, no request to port 8009, no descent into the live window directory.
+
+A reader who needs the short version: this arm does not test warmup-versus-repeat. It traces
+the FIRST generated tokens of a COLD request on a freshly booted engine, because the fault is
+already present on a first request and therefore cannot originate between a warmup and its
+repeats.
+
+================================================================================
+1. WHAT THIS ARM IS
+================================================================================
+A REPRODUCTION ATTEMPT, not a new hypothesis. It re-runs one existing arm in its exact
+recorded shape with the engine's existing diagnostic switches turned on at boot, so that
+refill activity can be ordered against prompt processing and the first decode steps.
+
+It adds no engine change, no patch, no flag the engine does not already have.
+It seeks attribution of a known, already-recorded divergence. It does not seek to discover a
+fault, and it does not seek to summon one: the fault is already demonstrated on this binary.
+
+SOURCE ARM REPRODUCED (the actual arm, corrected):
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/live_3/helper_mt_min_cpu0
+  variant helper_mt_min_cpu0, attempt 0, status completed_mismatch
+  Its ladder_status.json and ladder_verdict.json both record the same verdict.
+
+WARNING FOR THE NEXT LANE, recorded because one lane already misreported this:
+  the shorter path without window3 does not exist, and the step2 arm is NOT this arm.
+  run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry
+  records token counts 794, 1055 and 849 and its ladder status is a stub reading
+  "lost"/"stopped_unknown". Its attempts died and it passed no verdict. Rerunning step2
+  reproduces nothing and would waste the window.
+
+================================================================================
+2. THE CORRECTED QUESTION - WHY WARMUP-VERSUS-REPEAT IS THE WRONG AXIS
+================================================================================
+Measured, from the frozen run's own records
+(run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_2_retry):
+
+  records/A1/leg.json      kind "fresh", message_count 1, prompt_tokens 154734
+  records/A1/leg.json      completion_tokens 699, token_ids_count 699
+  records/run.json args    temperature 0, max_tokens 3600, seed 20261208
+  window-config.json       engine d995df88..., same binary path as this arm
+
+[2026-12-16 NOTE ON THE LINE ABOVE. It was written when this arm shared the frozen run's binary.
+After the repoint it does NOT, so "same binary path as this arm" is no longer true. The engine
+identity of the frozen reference (d995df88) is unchanged and is still what that record says; it
+is this arm that moved, not the record.]
+  leg.json                 payload_sha256 1f07079669e01da3... , identical to all live_3 legs
+
+So the frozen reference of 699 tokens is THE SAME REQUEST as the diverging legs, not a
+different one. The 699 is a COMPLETION token count, not a prompt. The generator stopped on its
+own well under the 3600 cap (finish_reason stop, http 200).
+
+That frozen reference was a FIRST REQUEST on a cold, freshly booted run. Its stream already
+differs from the warm legs at generated index one.
+
+MEASURED BRANCH STRUCTURE (this lane, from the raw token-id files):
+  branch A head: 760, 1414, 3294, 369, 22687, 314, 264 ...
+  branch B head: 760, 3766, 1414, 16661, 314, 264 ...
+  frozen 699  -> branch A
+  warmup 930  -> branch B
+  repeat1 1036 -> branch A
+  repeat2 1538 -> branch B
+  frozen vs warmup: first difference at index 1 (1414 vs 3766)
+  warmup vs repeat1: first difference at index 1 (3766 vs 1414)
+  repeat1 vs repeat2: first difference at index 1 (1414 vs 3766)
+  frozen vs repeat1: first difference at index 63 (2020 vs 19142)
+  warmup vs repeat2: first difference at index 57
+
+Two things follow, and both matter:
+  (a) A first request on a cold boot already sits on one of the two branches. A divergence
+      present on the first request cannot be CAUSED by anything that happens between a warmup
+      and its repeats.
+  (b) The branch does NOT follow request position. Position 1 is branch B (930), position 2 is
+      branch A (1036), position 3 is branch B (1538); the cold first request was branch A.
+      Branch A and branch B are therefore two recurring trajectories, not "warm" and "cold".
+      Warmup-versus-repeat is measuring which trajectory happened to be sampled.
+
+================================================================================
+3. THE ONE CHANGE
+================================================================================
+Two environment keys are added to the source arm's own environment block. Nothing else that
+affects the experiment is changed. The keys are added at an EXPLICIT NONZERO value, "1".
+
+  STRATA_TRACE=1
+  STRATA_STATE_HASH_GDN=1
+
+WHY A NONZERO VALUE AND NOT A BARE PRESENCE:
+Both switches are PRESENCE TESTS in the source, not value tests. Setting them to "0" also
+enables them, because the code tests only that the variable exists.
+
+  src/program/generate.cpp:17614   const bool trace = std::getenv("STRATA_TRACE") != nullptr;
+  src/prefill/prefill.cpp:8243     if (std::getenv("STRATA_STATE_HASH_GDN") != nullptr)
+  src/program/generate.cpp:20307   if (std::getenv("STRATA_STATE_HASH_GDN") != nullptr && ...)
+
+[2026-12-16 CORRECTION: THE TRACE SWITCH HAS EIGHT READERS, NOT ONE SITE. THE 17614 LINE ABOVE
+IS CORRECT AND STAYS. IT IS ONE OF THE EIGHT.]
+The 17614 line was given as though it were the place where the trace switch lives. A read-only
+lane measured eight readers of STRATA_TRACE in the build tree this arm boots, in two files:
+  src/prefill/prefill.cpp     lines 4324 and 7902
+  src/program/generate.cpp    lines 2268, 2281, 15905, 17614, 20153 and 25141
+
+WHICH OF THE EIGHT FIRE ON THIS ARM. Cited measurement from that read-only lane, NOT this
+lane's own work - this lane ran no search and no boot:
+  can fire      4324 the chunk-level trace line; 2281 the memory marker; 17614 the general
+                trace emitter; 25141 the boot-time buffer line; and a slot-lending line
+  cannot fire   7902  needs a routed-stream switch this arm does not set, AND a non-loop boot
+                2268  needs a chunk larger than 16384 AND no borrowing; this arm runs exactly
+                      16384 with borrowing
+                15905 and 20153  gated on prompt cache; cannot run at this arm's
+                      --prompt-cache 0
+
+[2026-12-16 THE SLOT-LENDING LINE IS IDENTIFIED. This paragraph is the one measurement in this
+correction that THIS LANE TOOK ITSELF, by reading the named source file; everything attributed
+above and below to the read-only lane remains that lane's.]
+
+It is the refill emitter at src/program/generate.cpp:21565-21570, inside the refill lambda
+opened at 21550:
+  21565            if (trace && n_parts > 0) {
+  21566                std::fprintf(stderr, "strata trace: refilled %lld slots on %lld stage(s) in %.1f ms\n",
+  21567                             (long long) n_lent, (long long) n_parts,
+  21568                             std::chrono::duration<double, std::milli>(Clock::now() - t_rf).count());
+21566 is the emitting line, 21565 the guard. The line number had not drifted.
+Source: /mnt/srcds/Strata-wt-stack-s123-r2/src/program/generate.cpp
+sha256 0335b1c7816062dbe9db69afb9fb350f049941bdf9dd27d43350565c302e3c9b
+
+IT IS AN EMITTER, NOT A NINTH READER, and that is what closes the arithmetic gap. The guard at
+21565 is the cached bool trace, declared ONCE at 17614 as
+std::getenv("STRATA_TRACE") != nullptr. Site 21565-21570 therefore reads no environment
+variable of its own; it is a second emitter beneath reader 17614. The eight-reader list above is
+COMPLETE. A ninth site was proposed to this lane and does not exist as a reader.
+
+Exact-string search of that build tree confirms exactly eight environment reads:
+  src/program/generate.cpp   getenv("STRATA_TRACE") at 2268, 2281, 15905, 17614, 20153, 25141
+  src/prefill/prefill.cpp    getenv("STRATA_TRACE") at 4324, 7902
+  eight readers: six in generate.cpp, two in prefill.cpp
+
+THE SAME SUBSTRING TRAP AGAIN, one level deeper, recorded because it will bite the next lane: a
+bare search for STRATA_TRACE in generate.cpp returns nineteen lines, not six, because it also
+matches STRATA_TRACE_ADAPT (two real but different readers, 25706 and 25742) and a shelf of
+comments. Search getenv("STRATA_TRACE") exactly, closing parenthesis included.
+
+REVISED SPLIT, reconciled to the eight readers - NOT five and three:
+  fire        4 readers   4324, 2281, 17614, 25141
+  cannot fire 4 readers   7902, 2268, 15905, 20153
+  total       8 readers
+The five-and-three figure counted 21566 as if it were a fifth reader. It is an emitter beneath
+17614, so 21566 does fire, but as part of 17614 rather than in addition to it.
+
+[2026-12-16 DATED NOTE ON THIS SPLIT. An earlier version of this correction carried five readers
+that fire and three that cannot. THAT SPLIT WAS WRONG and is superseded by the four-and-four
+above. THE ERROR WAS IN THE INSTRUCTION GIVEN TO THIS LANE, NOT IN ANY LANE'S READING: the
+read-only lane's per-line classification of the eight readers stands unchanged and is quoted
+verbatim above, and this lane's own source check of 21565-21570 stands. The instruction paired a
+nine-item mental list with an eight-line enumeration and named one item - the slot-lending line -
+without a line number, which made the totals appear to close at five and three. They do not.]
+
+ON THE "NINE SITES" FRAMING, stated plainly because it was requested and cannot be sustained: the
+correct well-defined count is EIGHT ENVIRONMENT READERS, four firing and four not. 21566 is a
+ninth emitting site only in the sense that it is one more place a line is printed under that
+switch, and it sits beneath reader 17614. The switch has at least ten such shared-bool emitters
+in generate.cpp alone (19203, 19239, 21565, 21653, 22339, 22573, 22621, 23835, 24680, 24696),
+so "nine sites" is not a total of anything. Count readers, not print statements.
+Reader 17614 is by far the widest of the eight: besides 21566 it gates the further emitters at
+19203, 19239, 21653, 22339, 22573, 22621, 23835, 24680 and 24696, which is why the volume note
+below is driven by it.
+
+COUNT ARITHMETIC, flagged in an earlier version and NOW CLOSED. The text of that flag is kept
+verbatim below so the history stays readable, followed by the closure.
+
+  [flag as originally written, now closed]
+  The measurement is summarised as five readers that can fire and three that cannot, but the
+  eight named readers are 4324, 7902, 2268, 2281, 15905, 17614, 20153, 25141. The firing list
+  supplies four of those with a line number - 4324, 2281, 17614, 25141 - plus the slot-lending
+  line, which carries no line number. The non-firing list supplies four with a line number -
+  7902, 2268, 15905, 20153. Four plus four is already eight, so on this list there is no
+  separate reader left for the slot-lending line. The split therefore closes only if one of
+  those four non-firing classifications is wrong and that reader is the slot-lending one, or if
+  the slot-lending reader is a site this eight-line list omits.
+
+[2026-12-16 CLOSURE OF THAT FLAG. The second alternative above is the one that holds, with a
+correction to its wording: the slot-lending site is not a MISSING reader, it is a missing
+EMITTER. It is 21565-21570 in generate.cpp, quoted above, and its guard is the bool declared at
+17614. So no reader was ever missing, no non-firing classification was wrong, and the list of
+eight readers was correct all along. The five-and-three summary was the only thing that was
+wrong, because it counted an emitter as a reader. The split is now stated as four readers that
+fire and four that cannot, and the two counts add to the eight readers this tree actually has.]
+Section 17's evidence row still names 17614 alone; read it against this correction.
+
+[2026-12-16 - EXPECTED TRACE VOLUME. Cited measurement from that same read-only lane, NOT this
+lane's own, added so the window is not opened against a guess.]
+  chunk-level trace lines   about 40 per leg - ten prompt chunks times four itinerary visits
+  serve-side trace lines    a handful to a few dozen per leg
+  memory markers            about 16, per BOOT, not per leg
+  buffer line               1, per BOOT, not per leg
+
+[2026-12-16 - SWITCH-NAME HAZARD. Two different switch names are in play; do not conflate them.]
+  STRATA_TRACE                  THIS ARM'S switch. It exists, with the eight readers above.
+  STRATA_WARM_DIVERGENCE_TRACE  the PARKED diagnostic build design's switch. It genuinely does
+                                NOT exist anywhere on disk, in any branch.
+The parked design's header is therefore CORRECT and must NOT be "corrected" by a later lane on
+the false premise that tracing exists. A search for STRATA_TRACE never finds
+STRATA_WARM_DIVERGENCE_TRACE, and the absence of the latter says nothing about the former.
+
+Writing "0" to mean "off" would silently turn both ON. Writing an explicit "1" is the only
+reading that is unambiguous to a later reader and correct in the engine. This campaign has
+already been bitten by assuming a zero disables a presence-tested switch.
+
+ONE EXCEPTION, stated so it is not misused: STRATA_TRACE also has ONE value-dependent branch,
+at src/program/generate.cpp:2286, where STRATA_TRACE=2 additionally waits for the device and
+names the first failing startup step. That is a startup-probe behaviour only. This arm sets
+"1", not "2", so that branch does not run.
+
+WHERE THE SWITCHES LIVE (so the next lane does not have to rediscover them):
+  tree      /mnt/srcds/Strata-wt-stack-s123-r2, HEAD c0a5b11fda
+  binary    /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+  sha256    d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+  size      50649640
+
+[2026-12-16 REPOINT. THAT BLOCK NAMED THE VEHICLE WHEN THIS BRIEF WAS DRAFTED. IT IS NO LONGER
+THE ARM'S VEHICLE. THE OLD VALUES ARE KEPT ABOVE AS HISTORY AND MUST NOT BE BOOTED FOR THIS ARM.]
+The arm is repointed to the engine that carries the warm-repeat-determinism option, because no
+runner in window3 that can supply environment keys runs without appending that flag:
+  tree      /mnt/srcds/Strata-wt-warm-repeat-determinism, HEAD 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae
+  binary    /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+  sha256    638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+  size      50656128
+Measured by this lane on disk 2026-12-16, not taken from any report: sha256, byte size and
+commit above all match; the binary is the same blob as that tree's build-warm-repeat-hip/strata.
+Both switches are present in THIS binary as exact strings, STRATA_TRACE and STRATA_STATE_HASH_GDN.
+
+LINE NUMBERS DRIFT BETWEEN THE TWO TREES, so the citations elsewhere in this brief do not land on
+the same code here - specifically 17614, 8243, 20307, 2286, 21566, 20840, 20886 and 24519, all of
+which were read in the old tree. In the repointed tree the eight trace readers are
+prefill.cpp 4326 and 7904, and generate.cpp 2292, 2305, 16044, 17754, 20293 and 25294; the
+slot-lending emitter is 21705-21708; STRATA_STATE_HASH_GDN reads at prefill.cpp 8245 and
+generate.cpp 20447. The COUNT and the firing split are unchanged - this is a shift, not a change
+of behaviour. A lane that greps for the old numbers in the new tree will find unrelated code.
+
+WHAT THE REPOINT COSTS, so nobody moves this arm without knowing it: the free untraced comparator
+in live_3 sits on d995df88, and this campaign's own comparability rule (section 7) says hash bytes
+are comparable only between runs of the SAME binary. Repointing therefore SPENDS that comparator -
+live_3's per-row hashes cannot be compared against this arm's. Same-engine references on 638131f9
+are NOT lost, because three recorded 638131f9 arms already exist with an all-differing triple:
+step2_sequence_20261215_2/helper_mt_min_cpu0_retry, boundary_capture_staged_engine_draft_on_2/
+helper_mt_min_cpu0_retry and draft_on_2/helper_mt_min_cpu0_retry, each whose three leg token-id
+files hash differently from one another (verified by this lane 2026-12-16, not assumed).
+Both switch strings are present in that binary (verified with strings: STRATA_TRACE,
+STRATA_STATE_HASH, STRATA_STATE_HASH_GDN).
+
+[2026-12-16 CORRECTION: THE SENTENCE ABOVE COUNTED ONE SWITCH TWICE. THE CORRECTED SENTENCE
+FOLLOWS IT. THE OLD SENTENCE IS KEPT, NOT REWRITTEN.]
+What went wrong: STRATA_STATE_HASH is a literal substring of STRATA_STATE_HASH_GDN, so a
+pattern search for the shorter name returns the longer name's own occurrence. The list of three
+names above therefore read as three verified switches while resolving to two switch names, and
+the second switch was never independently verified at all. This is the same substring error
+that has already produced three wrong flag counts in this campaign.
+
+CORRECTED STATEMENT - exact-string searches only, never substrings:
+  this arm's actual switches   STRATA_TRACE, STRATA_STATE_HASH_GDN
+  exact-string searches       "STRATA_TRACE"          found in the binary, d995df88
+                              "STRATA_STATE_HASH_GDN" found in the binary, d995df88
+  NOT searched as an exact name, and NOT a switch this arm sets:
+                              STRATA_STATE_HASH - only ever a fragment of the longer
+                              STRATA_STATE_HASH_GDN, never an independent hit
+So the honest count is TWO verified switches, not three, and no name in this list may be
+verified by searching for a shorter name that it contains.
+
+================================================================================
+4. WHAT IS NOT CHANGED - THE FIXED TESTING REGIME
+================================================================================
+Per operator rules 45 and 46 the testing regime is the operator's and is not to be altered by
+an agent, including by this lane and including by whoever runs the arm. The arm config is a
+byte-for-byte copy of live_3's config with the two switches and two bookkeeping fields changed
+(log destination and trial_note). The proof is the diff supplied with this brief.
+
+Held fixed, and must not be touched at run time:
+  engine binary and sha        d995df88..., same path
+  engine args                  65 args, identical, including --prompt-cache 0, --prefill 16384,
+                               --spec 5, --spec-min-p 0.5, --loop-passes 2, --layer-split 30,
+                               --dflash ... --dflash-block 7, --suffix-draft 0
+
+[2026-12-16 REPOINT SUPERSEDES THE TWO LINES ABOVE. They stay visible as the draft-time position.]
+  engine binary and sha        638131f9...d8522016d, at the candidate-pin-warm-repeat-0e8782e2 path
+  engine args                  65 args in the config, UNCHANGED BY THE REPOINT, and measured as
+                               correct for the new engine by the comparison below
+
+ARGUMENT LIST COMPARISON - measured by this lane 2026-12-16, against the two arms that actually
+ran on 638131f9, step2_sequence_20261215_2/helper_mt_min_cpu0_retry/window-config.json and
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/window-config.json. Those two
+recorded lists are byte-identical to each other, so they are quoted as one:
+  present in ours, NOT in theirs      none
+  present in theirs, NOT in ours      --warm-repeat-determinism
+  in both, different values           none
+So the ONLY difference is the determinism flag, and it is a difference in the RECORDED shape
+rather than a defect in this list. The recorded 66-argument lists already contain
+--warm-repeat-determinism because the runner wrote the config it then booted, and that runner
+appends the flag itself at run_warm_temp0_ladder.boundary_candidate.py:970, refusing to prepare
+if the flag is already present (lines 967-969). This arm's config must therefore keep 65
+arguments: adding the flag here would make the runner exit, and the boot would then have the
+same 66 arguments the two reference arms had. CONCLUSION: THE REPOINT IS A ONE-FIELD CHANGE FOR
+THE ARGUMENT LIST - no argument is added, removed or revalued - and nothing in this list was
+changed on this lane's authority.
+  sampling block               temperature 1.0 in config, per-request 0.0 in the runner
+  request                      the same 154734-token prompt, payload sha 1f07079669...
+  layer split                  30
+  expert helper                slots 4600, socket prod-iq3xxs-ud-mixed.sock / -mixed2.sock
+  leg ladder                   three legs in ONE engine process
+  environment                  45 keys, unchanged except the two added
+
+The per-request numerics are hardcoded in the runner, not in the config:
+  temperature 0.0, stream false, max_tokens 3600  (http_post_chat in the runner)
+
+================================================================================
+5. THE RESTRUCTURED SHAPE, AND WHETHER IT IS EXPRESSIBLE
+================================================================================
+The primary observation is no longer "repeat 2 versus repeat 1". It is:
+
+  the first generated tokens of the warmup leg, which IS the first request on a freshly
+  booted engine, with the trace and the per-row state hash on.
+
+The existing runner already produces exactly this. Its leg ladder is fixed at
+LEG_NAMES = ("warmup", "warm_repeat_1", "warm_repeat_2"), and the warmup leg is by construction
+the first request after boot. No runner change and no new harness is needed. The ordering must
+be read out of the head of the warmup leg, not out of a repeat-versus-repeat comparison.
+
+The two repeat legs are kept. They are no longer the primary observation and must not be
+described as the thing that causes the difference. They serve three purposes: they show whether
+the branch repeats within one boot, they give three in-boot samples for the per-row hash, and
+they match the source arm's recorded shape so the arm remains a reproduction.
+
+IS A FIRST-COLD-REQUEST TRACE EXPRESSIBLE: YES, with one caveat that is a dispatch decision,
+not a lane decision - see section 9.
+
+DO NOT BUILD A RUNNER, A TRACE IMPLEMENTATION OR A HASHING TOOL. All three already exist. The
+vehicle is the existing window runner plus its per-run environment option. Inventing tooling
+here would repeat a mistake this campaign has already made.
+
+================================================================================
+6. WHAT A TRACE ORDERING WOULD ESTABLISH, AND WHAT IT WOULD MERELY SUGGEST
+================================================================================
+The engine's trace emits, on stderr, one line per traced event:
+  strata trace: refill start <n> -1 <ms>
+  strata trace: prompt start <n> -1 <ms>
+  strata trace: prompt done (refill in flight) <n> -1 <ms>
+  strata trace: prompt done (slots refilled) -1 -1 <ms>
+  strata trace: window <first-token> <carried> <ms>
+  strata trace: request <n> <is-decode> <ms>
+(Emitted from src/program/generate.cpp:17615-17623 and the tr() call sites at lines 20019,
+21089, 21426, 22410, 22646, 22677, 23823.)
+
+WOULD ESTABLISH, if the ordering is consistent across three in-boot samples and both branches:
+  - whether a refill is issued or completes BEFORE, DURING or AFTER the prompt read and before
+    the first decode window's dispatch, i.e. whether a decode window can read a slot whose copy
+    has not landed, or a slot that was refilled between two windows;
+  - whether the branch point in the token stream coincides with a refill boundary rather than
+    with a layer's arithmetic;
+  - a TIMING ORDER relation only: "the refill completed after window 0 was dispatched". That is
+    a fact about this run and this trace.
+
+WOULD MERELY SUGGEST, not establish:
+  - that the refill is the CAUSE. Ordering is correlation. A refill that lands late is
+    consistent with a residency-dependent read path, and equally consistent with a slow disk.
+  - anything about the arithmetic of a layer. The trace says when, never what was computed.
+  - anything speed-related. See section 8.
+
+================================================================================
+7. THE FREE SECOND INSTRUMENT - PER-ROW RECURRENT STATE HASH
+================================================================================
+STRATA_STATE_HASH_GDN already exists and localises a divergence to a single row at no build
+cost. It is the same job the never-implemented warm-divergence trace was designed to do.
+
+It is emitted from two places, and this distinction decides what the arm can see:
+
+  (a) PREFILL side, src/prefill/prefill.cpp:8243. NOT gated on prompt cache. It synchronises the
+      chunk stream, copies each row to the host and folds it to 16 bits, then prints
+        strata prefill: GDN_HASH xxxx xxxx ...
+      once per prompt chunk. This is available in this arm as configured, and step2's own
+      evidence.json recorded 40 such lines per leg.
+
+  (b) SERVE side, src/program/generate.cpp:20307. Emits STATE_HASH_GDN per row at the request
+      end and at the mount boundary. THIS ONE IS UNREACHABLE IN THIS ARM AS CONFIGURED:
+      it is nested inside the STRATA_STATE_HASH guard (line 20270) AND every print_state_hash
+      call site additionally requires o.prompt_cache > 0
+      (lines 20840, 20886, 24519-24520), while this arm runs --prompt-cache 0.
+      Turning it on would be a change to the testing regime and is therefore a DISPATCH
+      DECISION, not a lane decision. See section 15, precondition P3.
+
+THREE HONEST LIMITS, all measured from source:
+  1. The hash is folded to 16 bits ( & 0xffff at prefill.cpp:8247 and generate.cpp:20312).
+     An unequal reading is conclusive. An EQUAL reading on a single row is weak, because
+     sixteen bits collide easily. Do not read a match as proof of equality.
+  2. The row index is NOT a layer number. It is the ordinal among non-attention rows inside the
+     session's own carve: gdn_ord0 = layer_lo - layer_lo / I (src/core/session.cpp:97), and
+     n_gdn_layers = n_layers - n_qsa_layers (include/strata/core/geometry.hpp:67). With an
+     attention interval of four it skips every layer congruent to three modulo four, and in a
+     split session (this arm is layer_split 30) it is shifted by the whole stage offset.
+  3. It performs a full stream synchronisation before hashing and copies each row to the host.
+     A leg carrying it can therefore never support a speed claim. That is acceptable here
+     because no speed claim is sought.
+
+COMPARABILITY RULE, which a later reader must not misuse:
+  the hash bytes are comparable ONLY between runs of the SAME binary, on the SAME architecture,
+  with the SAME kernel-selection environment. A different architecture or a different kernel
+  variant changes those bytes by design, so a mismatch across two different builds is expected
+  and carries no information. This is exactly why this arm records its own in-boot baseline
+  across its three legs instead of comparing against any archived list.
+
+================================================================================
+8. WHAT THIS ARM CANNOT ESTABLISH, AND THE PERTURBATION LIMIT
+================================================================================
+STATED PLAINLY AND NOT SOFTENED: a trace perturbs timing, so this boot can never carry a speed
+measurement, and a timing-sensitive divergence may be SUPPRESSED by the tracing itself. The arm
+gives up speed in exchange for ordering. Any lane that quotes a tokens-per-second figure from
+this boot is misusing it.
+
+That is also why the arm must repeat the full shape - first request, then two repeats, in one
+engine instance - rather than sending one request: a single traced request cannot distinguish
+"the fault did not occur" from "the tracing suppressed it".
+
+CANNOT ESTABLISH:
+  - a speed or throughput figure, at all, from any leg;
+  - the cause of the divergence, only its timing neighbourhood;
+  - that warmup-versus-repeat effects are absent WITHIN a boot. See the next paragraph.
+  - reproducibility, from one clean result. See section 12.
+
+THE CROSS-BOOT DISTINCTION, written exactly because collapsing it overclaims:
+  the frozen 699-token reference and the divergent legs are a CROSS-BOOT comparison. They
+  differ in two environment keys and in the conversation-cache and parking arguments, so they
+  are not the same boot. This does NOT by itself prove that within-boot warmup effects are
+  absent, and this brief does not claim that.
+  What it DOES prove is narrower and sufficient for the decision: the same request already
+  produced a different stream on a FIRST request. That is why warmup-versus-repeat cannot be
+  the ORIGINATING mechanism.
+
+================================================================================
+9. THE TIMESTAMP QUESTION - RESULT, STATED PROMINENTLY
+================================================================================
+QUESTION: do the prompt-processing timing lines and the refill lines carry the SAME
+milliseconds-since-first-line stamp? If not, the ordering this experiment exists to produce is
+not computable from stamps.
+
+RESULT: CONDITIONAL PASS - the refill and decode lines share one clock; the prompt-processing
+"timing" lines carry NO clock at all.
+
+  SHARES ONE CLOCK (generate.cpp tr lambda, lines 17615-17623): one process-wide static
+  time origin set once on the first traced event and never reset, printed as "%.1f ms".
+  Because it is set once per process, all three legs share one origin, which is what the arm
+  needs. Carrying this stamp: refill start, prompt start, prompt done (refill in flight),
+  prompt done (slots refilled), window, request, r0. Therefore refill-versus-decode ordering
+  IS computable in milliseconds, exactly and across all three legs.
+
+  NO CLOCK: the lines "strata prefill timing: ..." (prefill.cpp:7923, 8184, 8186, 9691) are
+  plain fprintf with no ms field and no shared origin. They cannot be placed on the millisecond
+  axis.
+
+  A SECOND, INDEPENDENT ORIGIN: prefill.cpp:4324 opens its OWN static time origin, separate
+  from generate.cpp's, and prints "strata trace: prompt chunk N ... %.1f ms". Two static
+  variables in two translation units are two clocks. The offset between them is never printed,
+  so those two lines cannot be converted onto the generate.cpp axis.
+
+CONSEQUENCE THE RUNNING LANE MUST RESPECT:
+  refill versus first-decode ordering: computable, in milliseconds, from the stamps.
+  prompt processing versus refill: NOT computable from stamps. It is recoverable only as LINE
+  ORDER in the log, because both paths write to stderr and flush, so sequence is preserved.
+  Line order is weaker evidence than a shared clock and must be labelled as such, and it is
+  subject to interleaving because the stages run on different threads (stated in the source at
+  generate.cpp:17617).
+  The ordering claim must therefore be split: stamped for the refill/decode half, order-only
+  for the prompt-processing half. Do not present the two as equally strong.
+
+================================================================================
+10. FACTS ABOUT THE RUNNER THAT THE NEXT LANE MUST NOT REDISCOVER BY WASTING A WINDOW
+================================================================================
+(a) THE PER-LEG ENVIRONMENT OPTION IS RUN-GLOBAL, NOT PER-LEG.
+    The runner builds one environment for the boot, once per arm, and every leg inherits it.
+    The environment lives in the config's env block, and all three legs read the same block.
+    A single run therefore CANNOT carry one leg with a switch present and another leg with it
+    absent. Any brief that describes a present-versus-absent contrast inside one run is not
+    expressible and must be rewritten as two separate runs.
+    This arm therefore traces ALL legs and does not attempt an in-run contrast. Its contrast is
+    against the already-recorded untraced arms, which is a CROSS-BOOT comparison and is labelled
+    as such everywhere it is used.
+
+(b) THE LADDER IS FIXED AT THREE LEGS, IN ONE ENGINE PROCESS.
+    LEG_NAMES is a tuple in the runner; the legs cannot be reordered or reduced from the command
+    line. The max_tokens (3600) and temperature (0.0) are hardcoded in the request helper, not
+    in the config.
+
+(c) THE DETERMINISM FLAG - MEASURED CORRECTION TO AN EARLIER CLAIM.
+    An earlier dispatch stated that the runner appends --warm-repeat-determinism unconditionally
+    and that the flag occurs fifteen times in the engine this arm targets. THIS LANE MEASURED
+    THAT AND IT IS NOT SO FOR THIS ARM'S BINARY. Recorded as unconfirmed static analysis, with
+    no boot attempted to check any of it:
+
+      flag occurrences, source trees (src+include):
+        /mnt/srcds/Strata-wt-stack-s123-r2 (THIS ARM'S TREE)      0
+        /mnt/srcds/Strata-wt-helper-ipc                            0
+        /mnt/srcds/Strata-wt-warm-repeat-determinism (0e8782e2)   33
+      flag occurrences, binaries (strings):
+        d995df88 (this arm's binary)                              0
+        638131f9 (step2's binary, from the 0e8782e2 tree)         56
+        54af717a (the launcher's production binary)                0
+      flag occurrences, runners in window3:
+        run_warm_temp0_ladder.draft_on.py                         15
+        run_warm_temp0_ladder.boundary_candidate.py               14
+        run_warm_temp0_ladder.py                                   0
+      started lines:
+        live_3 (this arm)            NO --warm-repeat-determinism
+        step2 helper_mt_min_cpu0_retry  HAS --warm-repeat-determinism
+
+    Read together, these three arms were booted under two DIFFERENT regimes:
+        live_3   engine d995df88, no flag on the command line, tree without the flag
+        step2    engine 638131f9, flag present, tree built from 0e8782e2 which does carry it
+    So the "fifteen times in the engine this arm targets" figure belongs to a RUNNER, not to
+    this arm's ENGINE. The consequence for the next lane is concrete and is a precondition,
+    not a curiosity: a runner that appends the flag must NOT be pointed at d995df88, because
+    that binary contains no such option. Whether d995df88 rejects an unknown argument, ignores
+    it, or aborts has NOT been tested, and no lane should assume any of the three without a
+    boot.
+
+[2026-12-16 SUPERSEDED, NOT DELETED. THE PARAGRAPH ABOVE STANDS AS WRITTEN AND MUST NOT BE READ AS
+STILL FORBIDDING THE ONLY RUNNER THAT CAN SUPPLY ENVIRONMENT KEYS.]
+What changed: it was written for d995df88, a binary that does not contain the flag at all, where
+appending it would be at best untested and at worst an abort. The arm no longer runs on that
+binary; it runs on 638131f9, where --warm-repeat-determinism is a REAL OPTION. Measured by this
+lane on the repointed binary 2026-12-16: 15 occurrences of the literal with its leading dashes,
+56 of the bare name, of which 41 are embedded build paths rather than code.
+Consequence, stated plainly because the earlier wording reads as a prohibition and no longer is
+one: on 638131f9 appending the flag is CORRECT rather than a defect, so the prohibition is MOOT
+there rather than violated. The runner that can supply the arm's environment keys may and must be
+used. What still holds is the narrow original point - the flag must not be pointed at d995df88 -
+and this arm no longer does that.
+
+================================================================================
+11. STOP AND BOOT SEPARATION, AND THE RESTORE REQUIREMENT
+================================================================================
+ON THIS BOX, STOP AND BOOT ARE SEPARATE INVOCATIONS AND MUST STAY SEPARATE.
+A boot command's own text contains the launcher path, so any concurrent pattern-kill or
+pattern-match matches the boot itself. Kill logic lives in the on-disk stop scripts only,
+never in an inline command, because the pattern in an inline command matches its own cmdline.
+
+SEQUENCE REQUIRED FOR THIS ARM:
+  1. the operator grants a window and takes production down through its sanctioned stop path;
+  2. verify quiet before booting, and verify the boot's identity from its own boot lines
+     (engine path and sha, expected flags) BEFORE sending any leg - a surviving launcher from
+     an interrupted boot will happily serve the wrong tuple;
+  3. run the ladder through the existing runner, reading the head of the warmup leg;
+  4. RESTORE PRODUCTION through the sanctioned launcher afterwards. The restore is not optional
+     and is not part of the measurement. live_3's own records show what the correct restore
+     looks like: live_3/records/restore.json and prod_real_completion.json exist because that
+     window restored properly.
+
+The engine serves on port 8009 for prod, trials and testing alike; this arm introduces no new
+port. This lane contacted no port and did not disturb the live production server.
+
+================================================================================
+12. THE RULING TO CARRY FORWARD
+================================================================================
+Three mismatching observations already exist under this protocol. One clean result would be a
+RATE OBSERVATION, not a verdict. The arm must be REPEATED before any conclusion about
+reproducibility is drawn, and a single clean result must NOT be reported as exonerating
+anything - not the engine, not this protocol, and not any switch this arm carries.
+
+================================================================================
+13. WHY THE DIVERGENCE IS NOT A NEAR-TIE ARTEFACT
+================================================================================
+One sentence, so the easiest dismissal is pre-empted before it is offered: the boundary-capture
+analysis found first-logits differing pairwise in all three pairs with a maximum absolute
+difference of about 1.0881 while the same token was picked in both rows, and second-token
+logits differing by about 0.7768 with the same pick again. This is a broad numeric divergence,
+not a near-tie sampling artifact. A tie flip would show near-equal logits with a different
+pick; here the logits separate widely and the pick does not move.
+
+================================================================================
+14. RECORD CORRECTION - REDACTION PLACEHOLDERS IN THE LADDER STATUS
+================================================================================
+In live_3's ladder_status.json and ladder_verdict.json, two of the printed first-difference
+token values are REDACTION PLACEHOLDERS, not numbers. They read like
+SI_SECRET_TOKEN_<8 chars> and the placeholder differs between the two files for the same
+comparison (ladder_status shows one string, ladder_verdict another, for the same index 1).
+  warm_gate_repeat1_vs_repeat2: a_token = placeholder, b_token = 3766
+  warmup_vs_repeat1:            b_token = placeholder, a_token = 3766
+
+The true values MUST be re-derived from the raw token-id files in the records directory
+(records/leg_<leg>.token-ids.txt), which is what this lane did to obtain section 2's branch
+table. A future lane must NOT trust the printed fields, and must not conclude from the two
+placeholders differing that the two files disagree - they record the same comparison.
+
+================================================================================
+15. DISPATCH PRECONDITIONS
+================================================================================
+None of these is satisfied by this brief. Each must be satisfied by the operator or the running
+lane before a window is spent.
+
+P1  THE 699-TOKEN QUESTION - RESOLVED, and the resolution is the reason this arm changed shape.
+    Settled from records (section 2): the frozen reference IS the same request as the diverging
+    legs - identical payload hash, identical 154734-token prompt, identical temperature 0,
+    identical 3600 cap, same engine sha and path, seed recorded - and the 699 is its completion
+    token count, generated on a cold first request, already diverging at index 1.
+    Therefore warmup-versus-repeat is NOT the originating axis, and this arm traces the cold
+    first request instead. This precondition is closed, not open.
+    The residual limit, kept open and stated: the comparison is cross-boot (section 8), so
+    within-boot warmup effects are neither proven nor excluded.
+
+P2  THE ISSUING RUNNER'S EXACT BLOB IS UNRECOVERABLE FROM THE ARM.
+    No copy of the runner that issued live_3's requests is stored in live_3. The runner's name,
+    sha256 and the flag it did or did not append must be recovered from archived source before
+    the run, because section 10(c) shows the two candidate regimes differ and only one of them
+    is compatible with d995df88. If the blob cannot be established, the arm must be run with a
+    runner known not to append --warm-repeat-determinism, and that choice recorded.
+
+    [2026-12-16 SUPERSEDED IN PART BY THE REPOINT. The sentence above that sends the arm to "a
+    runner known not to append --warm-repeat-determinism" no longer applies and must not be
+    acted on: on the repointed engine that flag is a real option, so the runner that appends it
+    is the correct vehicle, and it is the only one in window3 that accepts --engine-env. What
+    survives of P2 is the requirement to name the runner and record the choice, not the
+    exclusion. The live_3 blob remains unrecoverable and no longer needs to be recovered for
+    this arm, because this arm is not reproducing live_3's boot tuple any more.]
+
+P3  THE SERVE-SIDE PER-ROW HASH NEEDS A REGIME DECISION.
+    As configured (--prompt-cache 0) the serve-side per-row hash is unreachable (section 7b),
+    so per-decode-step localisation is NOT available and only the per-chunk prefill hash is.
+    If the operator wants per-decode-step localisation, that requires --prompt-cache > 0, which
+    is a change to the testing regime and needs explicit operator sign-off. This lane did NOT
+    make that change. Say plainly which of the two the window is buying before booting.
+
+P4  THE TIMESTAMP SPLIT MUST BE ACCEPTED AS-IS (section 9).
+    Stamped ordering is available for refill versus decode only. Prompt-processing versus refill
+    is order-only. If a window is only worth spending on a fully stamped timeline, it should not
+    be spent, because that does not exist in this engine.
+
+P5  THE PERTURBATION LIMIT MUST BE ACCEPTED (section 8).
+    No speed claim may be attached to this boot, and a suppressed divergence is a possible
+    outcome that must be reported as "not observed under trace", never as "absent".
+
+P6  REPETITION IS REQUIRED FOR ANY REPRODUCIBILITY CLAIM (section 12).
+
+P8  THE LOG PARENT DIRECTORY DOES NOT EXIST YET.
+    This arm's config points its log at
+    window3/first_cold_request_trace_20261216/logs/engine.log, and that logs/ directory has not
+    been created - only the config and this brief exist in the arm directory. A lane that boots
+    this config must create logs/ first (or point the log somewhere that exists), otherwise the
+    boot's log destination is unwritable. In live_3 the runner created the arm directory tree;
+    here the config was hand-built, so that step is the running lane's.
+
+P7  THE HELPER BINARY IDENTITY IS ABSENT FROM THESE RECORDS AND REMAINS A LIVE DEPENDENCY.
+    No helper sha256 is recorded in live_3's records. The helper is a separate process that the
+    determinism path explicitly does not pin, and it is shared with production at run time, so
+    its identity must be verified at boot by the running lane rather than assumed from this arm.
+
+================================================================================
+16. THE FOUR MISSING INGREDIENTS - RECOVER FROM ARCHIVED SOURCE, NOT FROM THE ARM
+================================================================================
+Listed because the arm's own records cannot supply them, and a later lane will otherwise
+reconstruct them wrongly:
+
+  1. THE EXACT BLOB OF THE RUNNER THAT ISSUED THE REQUESTS. Not stored in the arm. See P2.
+  2. THE PER-REQUEST TEMPERATURE. No leg record carries it. It survives only in runner source:
+     http_post_chat sets "temperature": 0.0. The config's sampling block says 1.0; the per-request
+     value is what the engine saw.
+  3. THE MAX TOKEN CAP. Same situation: no leg record carries it; the runner passes 3600
+     literally. The 930/1036/1538/699 counts are all far under it because the generator stopped
+     on its own.
+  4. THE DEFINITION OF THE INDEX. Zero-based, over COMPLETION tokens only, and it exists only in
+     the runner's diff function: it walks zip(a, b) and returns the first i where the tokens
+     differ, with no comparison of the prompt. Index 1 therefore means the SECOND generated
+     token, not the first, and says nothing about the prompt.
+
+Also carried: the helper binary identity is genuinely absent from the arm's records (P7).
+
+================================================================================
+17. EVIDENCE SUMMARY
+================================================================================
+  item                          value                                                    source
+  engine sha256                 d995df88...d8522016d                                    live_3/configs/helper_mt_min_cpu0.json
+  engine path                   /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/...    live_3/configs/helper_mt_min_cpu0.json
+  source commit                 c0a5b11fda                                               live_3/configs/helper_mt_min_cpu0.json .engine
+
+[2026-12-16 RECORD DEFECT CORRECTED. The three rows above cited live_3/records/boot_identity.json,
+which NEVER EXISTED. Measured by this lane 2026-12-16: live_3/records holds exactly two files,
+prod_real_completion.json and restore.json, and no boot_identity.json anywhere. The engine
+identity for live_3 survives in live_3/configs/helper_mt_min_cpu0.json, whose engine block at
+lines 176-183 carries pin stack_s123_r2_engine, the path, sha256 d995df88..., size 50649640 and
+source_commit c0a5b11fda. The rows now cite that file. A later lane must NOT go looking for
+boot_identity.json and must NOT conclude from its absence that live_3's identity is unrecorded.]
+  legs (tokens)                 930 / 1036 / 1538                                        leg_warm*.json
+  leg token shas                6d969728 / 93aa90c1 / af394128                            leg_warm*.json
+  payload sha (all legs)        1f07079669...                                            leg_warm*.json
+  prompt tokens                 154734, cached 0                                         leg_warm*.json
+  first diff index              1 (repeat1 vs repeat2, warmup vs repeat1)                ladder_status.json
+  frozen reference              699 tokens, sha 2e24229a..., same request, cold first     part3b.../records/run.json + A1/leg.json
+  env keys                      45, +2 added by this arm                                 window-config.json
+  trace switch                  STRATA_TRACE, presence test, set "1"                      generate.cpp:17614
+  state-hash switch             STRATA_STATE_HASH_GDN, presence test, set "1"             prefill.cpp:8243
+  serve-side hash reachability  unreachable with --prompt-cache 0                        generate.cpp:20840,20886,24519
+  stamp sharing                 refill/decode yes; prefill timing lines no                generate.cpp:17615; prefill.cpp:8184
+  runner env scope              run-global, not per-leg                                   runner boot() env construction
+  determinism flag              absent from this arm's engine and started line            strings + live_3 boot lines

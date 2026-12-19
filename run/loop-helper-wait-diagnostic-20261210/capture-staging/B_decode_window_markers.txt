@@ -1,0 +1,42 @@
+B. decode-window markers (A1 reference request, 2026-12-10)
+
+path /mnt/srcds/Strata/run/loop-window-20261210/window-gate-4/records/A1/engine.log.txt
+  :203  strata verify: capturing the 5-token window (118 MiB of VRAM free)
+        first such line after the prefill timing block (:200-202); 20 "capturing the" lines in
+        this request. This is the capture-start trigger (tail from the boot offset; only the
+        FIRST new occurrence starts collection).
+  :243  strata decode timing: 275 windows, avg T 3.12, 2.24 tokens/window, 96.29 ms/window ...
+        the decode summary line; this is the capture-stop trigger.
+  :248  strata serve: prompt 154734 tokens = ... 617 generated in 26481 ms (23.3 tok/s),
+        drafts accepted 342 of 583, 6 checkpoints helper=reqs=11745 rows=89730 bytes=918835200
+        timeouts=0 fallbacks=0
+        final per-request line; helper=reqs is the whole-request window-channel counter used as
+        the cap citation (11745). It is NOT the number of helper-wait records.
+
+why these two lines
+  - before :203 the engine is still in prefill; helper-wait records cannot appear there
+    (prompt tier uses finish_prompt and never window_reply_take).
+  - :243 is printed once, after the last decode window finishes; nothing to capture after it.
+
+nsys collection start (checked on the installed NVIDIA Nsight Systems version 2025.5.2.266-255236693005v0)
+  nsys launch --session-new leaves the session in state "Launched" and collects nothing until
+  nsys start; a start issued 1.5 s into a launched /bin/sleep succeeded (rc=0, report 176,746 B,
+  CPU-only osrt trace).  So the controller can launch the helper at boot and still begin
+  collection exactly at :203; prefill is not captured.
+
+start latency and the first window
+  nsys start is not instantaneous.  The spans of the first decode window can be missing from the
+  export while the engine-side records for that window are complete.  Do not read a short or
+  empty first-window nsys span as a helper wait: use the engine records as the primary
+  per-window data and compare the kernel/API timeline only from the first fully captured window.
+
+failure cases
+  - no :203 within the boot timeout: capture never starts; report "prefill did not reach decode".
+  - :203 seen but no :243: stop collection at the deadline and report a truncated window; the
+    engine may still be in a long decode, so truncation is not an error by itself.
+  - an aborted request: :243 absent and the engine logs an error; stop the session, keep the
+    partial nsys-rep/sqlite, and summarize the engine log anyway (engine records are primary).
+
+clock pair
+  <capture>/clock-pair.txt holds wall_before/after, MONO/RAW bracketed per stamp with residual, start_rc, btime, optional engine start (D writes it at the decode-start marker).
+  offset = TARGET_INFO_SESSION_START_TIME.utcEpochNs - wall_before; latency = base + MIN(span.start) - wall_before; at_ms is /mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/src/src/core/remote_experts.cpp:732 (helper_wait_trace_v3.patch, remote_experts.cpp hunk @@ -675,9 +689,71 @@), steady_clock epoch.

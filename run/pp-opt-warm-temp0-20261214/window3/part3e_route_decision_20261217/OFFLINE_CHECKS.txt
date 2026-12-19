@@ -1,0 +1,13 @@
+OFFLINE VERIFICATION — 2026-12-17
+
+Base: /mnt/srcds/Strata-wt-stack-s123-r2 at c0a5b11fdae64a69302e580a8f914fddc91168d7. The touched base paths had no tracked modifications. The patch passed git -C "$S" apply --check "$D/part3e_engagement.patch"; it was never applied to S. Syntax and token checks used patch-equivalent scratch sources under D/.check (removed after checks).
+
+Syntax: `/opt/rocm-6.1.0/llvm/bin/clang++ ... -fsyntax-only` passed on src/kernels/cuda/qsa_decode_attn.cu (HIP host + gfx906 device) and bench/gfx906_qsa_query_swizzle_probe.cpp (host), both without and with -DSTRATA_PART3E_ENGAGEMENT=1. This checks the new header as included by both. Flags from the pinned Ninja entry: C++20, gcc-15 install dir, ROCm 6.1.0 headers, project third_party/ggml and include, hip_compat as system include, and definitions STRATA_HIP_GFX906=1, STRATA_ENABLE_DFLASH2=1, STRATA_Q6K_EXPERTS=1, STRATA_VERIFY_MAX_T=8, USE_PROF_API=1, __HIP_PLATFORM_AMD__=1, __HIP_ROCclr__=1. HIP TU additionally used -x hip --rocm-path=/opt/rocm-6.1.0 --offload-arch=gfx906 -mllvm=-amdgpu-early-inline-all=true -mllvm=-amdgpu-function-calls=false. No target build, object output or link.
+
+Compile-out proof: with the same frontend flags and no witness macro, added `-fsyntax-only -Xclang -dump-tokens` and ran the HIP TU twice (`--cuda-host-only`, `--cuda-device-only`) and the probe once. For each pass, collected both base and patched compiler dumps, kept only emitted token kind/spelling (`sed -n '/Loc=</{s/\t.*Loc=<.*$//;p;}'`), required nonempty files, then used `cmp`. Base and patched matched byte-for-byte in all three token comparisons:
+HIP host    ff77b506050640d7d10cc41ad35b4e0ca13ad9314b5386aef2f9dffabf2bbe10
+HIP device  0cab19651b778de06ff07d6f5702faefa4a20294c362dc7f9111a68568d9dda9
+Probe host  c311f6e712106619e9eeb64702262042f87dd4742ea2c8d291e34c9a7ccc7b33
+CMake inspection confirms that the option defaults OFF and only the ON guard defines the macro for the two checked translation units. With the option OFF, the three base-versus-patched lexer-token comparisons matched. No host or gfx906 device instructions were emitted or compared; instruction and binary identity remain unverified.
+
+Runbook command blocks parsed with bash -n (not executed). Component and registry directories passed their own `sha256sum -c SHA256SUMS`; the revision-2 specification rehashed to ea57c6f99d44e6353cdf474f0b1ac6ac32d00ad01ab9ca8e0852f8a6ed4d21ac. No changes to those inputs. No CMake configure, engine build, GPU test, linked code-object comparison, live loader verification, production contact, port bind, engine start, signal, index write, commit or push. No passing parity, engagement, control, or speed receipt was produced.

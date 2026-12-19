@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/adversarial/r7.json",
+ "arm": "audit",
+ "leg": "r7.json",
+ "reason": "foreign-traffic",
+ "requests": 2,
+ "done_lines": 3,
+ "blog": "/mnt/srcds/Strata/run/a1-audit-20261208/adversarial/multi.log",
+ "blog_range": [
+  0,
+  192
+ ],
+ "verdict": "FOREIGN-TRAFFIC"
+}

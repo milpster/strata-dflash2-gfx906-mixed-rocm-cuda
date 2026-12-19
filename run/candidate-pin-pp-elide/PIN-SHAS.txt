@@ -1,0 +1,3 @@
+candidate-pin-pp-elide
+engine  rpcw-hip/strata                 sha256 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126  50339016 bytes
+helper  rpcw-cuda/strata-expert-helper   sha256 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2

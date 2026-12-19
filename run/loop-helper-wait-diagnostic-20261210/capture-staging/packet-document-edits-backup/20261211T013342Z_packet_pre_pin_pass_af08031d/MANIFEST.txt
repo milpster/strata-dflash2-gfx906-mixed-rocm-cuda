@@ -1,0 +1,29 @@
+packet pre-pin-pass backup
+created_utc=20261211T013342Z
+worktree=/mnt/srcds/Strata-wt-convwindow
+branch=loop-window-runner
+tip=af08031ddff42f49b04e3f17520330daf6f4f246
+tracked_clean=true
+known_untracked=bench/conv-cache-window/verify-before-fix/
+documents.source {branch: loop-window-runner, tip: af08031ddff42f49b04e3f17520330daf6f4f246, clean: true}
+
+preserved: run PINS.json, evidence/sha256.txt, resolved doc bytes, symlink identity
+no sweep; older backups untouched
+
+copies:
+  55106136cf3c1a9510c499b8dd50dcbc18692cc1a4612fe509f97809ff6ceb01  /mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/packet-document-edits-backup/20261211T013342Z_packet_pre_pin_pass_af08031d/PINS.json.pre
+  e1662c28f41e274cdfc7cfd2318045aecb6b20283eeb2209b767191b7050e091  /mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/packet-document-edits-backup/20261211T013342Z_packet_pre_pin_pass_af08031d/sha256.txt.pre
+  61759a9c57c0086127994abeb4b6523bdb42ec4e1e72293060662cda0ad469dc  /mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/packet-document-edits-backup/20261211T013342Z_packet_pre_pin_pass_af08031d/README.md
+  fb9ae67b7a40f01e631a550c88a865bbe0595cce481c6641522bdd46f41a913c  /mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/packet-document-edits-backup/20261211T013342Z_packet_pre_pin_pass_af08031d/COMMANDS.md
+  b500c9ce32fe02fa38f31530cd9ad7d0147d33316b2168ccef200012f051684b  /mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/packet-document-edits-backup/20261211T013342Z_packet_pre_pin_pass_af08031d/LIVE_DELEGATION_BRIEF.md
+
+symlink identity at backup time:
+  LINK|README.md|/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/README.md|/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/README.md|61759a9c57c0086127994abeb4b6523bdb42ec4e1e72293060662cda0ad469dc
+  LINK|COMMANDS.md|/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/COMMANDS.md|/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/COMMANDS.md|fb9ae67b7a40f01e631a550c88a865bbe0595cce481c6641522bdd46f41a913c
+  LINK|LIVE_DELEGATION_BRIEF.md|/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/LIVE_DELEGATION_BRIEF.md|/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/LIVE_DELEGATION_BRIEF.md|b500c9ce32fe02fa38f31530cd9ad7d0147d33316b2168ccef200012f051684b
+  LINK|run_arm.py|/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/run_arm.py|/mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/run_arm.py|640a27b9f47b62fef703c8964f2a5e76c4747b733d225182932375e54529e4e2
+
+git status --porcelain at backup time:
+  loop-window-runner
+  af08031ddff42f49b04e3f17520330daf6f4f246
+  ?? bench/conv-cache-window/verify-before-fix/

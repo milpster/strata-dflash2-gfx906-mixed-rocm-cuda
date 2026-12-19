@@ -1,0 +1,223 @@
+{
+ "drafting": "on",
+ "engine_dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2",
+ "engine_sha": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+ "helper_sha": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+ "lost_reruns": 1,
+ "variants_order": [
+  "helper_mt_min_cpu0"
+ ],
+ "variants": [
+  {
+   "variant": "helper_mt_min_cpu0",
+   "attempts": [
+    {
+     "attempt": 0,
+     "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/draft_on_2/helper_mt_min_cpu0",
+     "status": "boot_failed",
+     "error": "something already serves :8009 before the window boot"
+    },
+    {
+     "attempt": 1,
+     "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/draft_on_2/helper_mt_min_cpu0_retry",
+     "verdict": {
+      "warm_gate_repeat1_vs_repeat2": {
+       "pass": false,
+       "counts": [
+        894,
+        940
+       ],
+       "byte_identical": false,
+       "reused_zero": true,
+       "single_generation_each": true,
+       "no_retry_markers": true,
+       "same_process": [
+        true,
+        true
+       ],
+       "first_difference": {
+        "first_diff_index": 1,
+        "a_token": 3766,
+        "b_token": 1414
+       }
+      },
+      "one_engine_process_all_legs": {
+       "pass": true,
+       "legs": {
+        "warmup": {
+         "pid": 2671794,
+         "stat_start_ticks": 578751,
+         "engine_sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d"
+        },
+        "warm_repeat_1": {
+         "pid": 2671794,
+         "stat_start_ticks": 578751,
+         "engine_sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d"
+        },
+        "warm_repeat_2": {
+         "pid": 2671794,
+         "stat_start_ticks": 578751,
+         "engine_sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d"
+        }
+       }
+      },
+      "evidence": {
+       "warmup": {
+        "same_process": true,
+        "no_retry_markers": true,
+        "usage_prompt_154734": true,
+        "usage_cached_zero": true,
+        "ids_nonempty": true,
+        "ids_match_completion": true,
+        "token_hash_saved_matches": true,
+        "one_completed_serve_line": true,
+        "serve_prompt_154734": true,
+        "serve_zero_reuse": true,
+        "helper_reqs_gt0": true,
+        "helper_timeouts_zero": true,
+        "helper_fallbacks_zero": true,
+        "warm_flag_proof": true,
+        "helper_busy_zero": true,
+        "drafts_offered_gt0": true,
+        "drafts_accepted_gt0": true,
+        "drafts_counts_valid": true
+       },
+       "warm_repeat_1": {
+        "same_process": true,
+        "no_retry_markers": true,
+        "usage_prompt_154734": true,
+        "usage_cached_zero": true,
+        "ids_nonempty": true,
+        "ids_match_completion": true,
+        "token_hash_saved_matches": true,
+        "one_completed_serve_line": true,
+        "serve_prompt_154734": true,
+        "serve_zero_reuse": true,
+        "helper_reqs_gt0": true,
+        "helper_timeouts_zero": true,
+        "helper_fallbacks_zero": true,
+        "warm_flag_proof": true,
+        "helper_busy_zero": true,
+        "drafts_offered_gt0": true,
+        "drafts_accepted_gt0": true,
+        "drafts_counts_valid": true
+       },
+       "warm_repeat_2": {
+        "same_process": true,
+        "no_retry_markers": true,
+        "usage_prompt_154734": true,
+        "usage_cached_zero": true,
+        "ids_nonempty": true,
+        "ids_match_completion": true,
+        "token_hash_saved_matches": true,
+        "one_completed_serve_line": true,
+        "serve_prompt_154734": true,
+        "serve_zero_reuse": true,
+        "helper_reqs_gt0": true,
+        "helper_timeouts_zero": true,
+        "helper_fallbacks_zero": true,
+        "warm_flag_proof": true,
+        "helper_busy_zero": true,
+        "drafts_offered_gt0": true,
+        "drafts_accepted_gt0": true,
+        "drafts_counts_valid": true
+       }
+      },
+      "evidence_missing_legs": [],
+      "warmup_vs_repeat1": {
+       "pass": false,
+       "counts": [
+        1503,
+        894
+       ],
+       "byte_identical": false,
+       "reused_zero": true,
+       "single_generation_each": true,
+       "no_retry_markers": true,
+       "same_process": [
+        true,
+        true
+       ],
+       "first_difference": {
+        "first_diff_index": 90,
+        "a_token": 57208,
+        "b_token": 31789
+       },
+       "informational": true
+      },
+      "vs_frozen_699": {
+       "informational": true,
+       "note": "drafting on is not expected to match the frozen drafting-off tokens; recorded, never gated",
+       "legs": {
+        "warmup": {
+         "count_match": false,
+         "sha_match": false,
+         "payload_match": true,
+         "count": 1503,
+         "sha256": "371ddfa00337a1d8e38aef40f295f63977bc4a26ddd4ba126117c21affe01862"
+        },
+        "warm_repeat_1": {
+         "count_match": false,
+         "sha_match": false,
+         "payload_match": true,
+         "count": 894,
+         "sha256": "e1726e9ef6504e71f70596da08b3d62934346c1b0acd89b727c74669b260f43d"
+        },
+        "warm_repeat_2": {
+         "count_match": false,
+         "sha_match": false,
+         "payload_match": true,
+         "count": 940,
+         "sha256": "a066dd051d7e515024bfb223e1c6eea17fa51a20860af2440c89963d3df4b3b6"
+        }
+       }
+      },
+      "frozen_reference": {
+       "token_ids_sha256": "2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b",
+       "token_ids_count": 699
+      }
+     },
+     "pin_scan_after": {
+      "pin_failed": [],
+      "prefill_pin_took": [
+       "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)",
+       "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)"
+      ],
+      "loop_pin_took": [
+       "strata loop_adapter: STRATA_PREFILL_ATOMICS=not_allowed: loop BLAS handle atomics disallowed (the pin took)",
+       "strata loop_adapter: STRATA_PREFILL_ATOMICS=not_allowed: loop BLAS handle atomics disallowed (the pin took)"
+      ],
+      "on_readback": [
+       "strata generate: --warm-repeat-determinism ON: adaptive swaps frozen, pcie_frac=0, prefill CPU share off (read-back 0.0), STRATA_IQ_MT_MIN=1 (read-back 1), served prompt and loop GEMM atomics pinned off (a failed pin stops the start; pin lines follow), prompt helper pipe off, claim batch 1 (read-back at helper open), hipBLASLt table off, helper timeout 600000 ms; warm temperature-zero repeats are pinned to boot residency and helper fill"
+      ],
+      "on_readback_share_zero": true,
+      "on_readback_mtmin_one": true,
+      "claim_batch_1": [
+       "strata generate: --warm-repeat-determinism: helper busy answers fail the request; claim batch read-back 1"
+      ],
+      "refusal_lines": []
+     },
+     "pin_evidence_gates": {
+      "pin_failed_absent": true,
+      "refusal_lines_absent": true,
+      "on_readback_present": true,
+      "on_readback_share_zero": true,
+      "on_readback_mtmin_one": true,
+      "claim_batch_1_present": true,
+      "prefill_pin_took_present": true,
+      "loop_pin_took_present": true
+     },
+     "evidence_limitations": [
+      "the flag does not pin the expert helper's arithmetic: the helper is a separate process running device kernels (generate.cpp note at the ON block)",
+      "helper process identity is a best-effort /proc scan; the helper= stats on the completed serving line are the authoritative helper evidence",
+      "the prefill-GEMM and loop-BLAS 'pin took' lines are created lazily; they are accepted from boot or post-leg full-log scans and a 'pin FAILED' line fails closed at any scan time",
+      "/proc environ cannot show values the engine sets at runtime with setenv"
+     ],
+     "status": "mismatch"
+    }
+   ],
+   "status": "completed_mismatch",
+   "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/draft_on_2/helper_mt_min_cpu0_retry"
+  }
+ ]
+}

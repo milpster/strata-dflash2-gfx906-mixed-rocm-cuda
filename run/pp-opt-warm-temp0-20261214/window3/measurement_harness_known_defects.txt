@@ -1,0 +1,198 @@
+MEASUREMENT HARNESS AND RUNNER SUPPORTING CODE: FOUR KNOWN DEFECTS
+
+Recorded 2026-12-16. These four defects previously existed only as notes in a chat message. They live here so
+the next reader does not rediscover them before trusting a leg record. Each entry was re-read against the code
+before recording; where my reading differs from the note I was given, the entry says so.
+
+Sources inspected, with sha256 and length at time of writing:
+  bench/ab-v0210/rpcprof/ab9_driver.py
+    sha256 12c453cb662e6984ad59a4e997545729d67ee3fe1a86622b932e1a0c5ff2b7a4, 531 lines
+  run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py
+    sha256 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a, 2568 lines
+  run/pp-opt-warm-temp0-20261214/window3/test_window_runner_transient_retry.py
+    sha256 1230bf966347e4e3468e1aa21fe86724ffc77372f8277d15e4f41ebf2b42de8c, 2226 lines [CORRECTED 2026-12-16: this pairing is the committed blob, not the file inspected; the dated correction below gives both states.]
+
+All paths below are relative to /mnt/srcds/Strata unless written in full.
+
+Dated 2026-12-16, correction to the harness entry in the source list above. That entry says "Sources inspected,
+with sha256 and length at time of writing", and inspection of a file is inspection of the file on disk, so the
+entry claims to describe the working copy. Its figures are not the working copy. They are the committed blob,
+which is a different state. Two states are therefore stated here side by side, and each is labelled:
+  harness working copy, the file read for this record: sha256
+    c7c9eeed3267a71bab4e4e00d23462dd7aff23de016c0676daa05a73914ec79b, 2250 lines, 119687 bytes
+  harness committed blob, git show HEAD of that path and the same file at 5fd2e63303: sha256
+    1230bf966347e4e3468e1aa21fe86724ffc77372f8277d15e4f41ebf2b42de8c, 2226 lines
+The 2226-line figure and the 1230bf96 value belong together and describe the blob. The 2250-line figure and the
+c7c9eeed value belong together and describe the working copy, and the working copy is what was read, so the line
+numbers cited throughout the defect entries below are working-copy line numbers. Nothing in this record is
+re-derived from the blob: the reading was done on the working copy, and it is the working copy whose sha sits
+beside the 2250 figure.
+Why the entry is singled out rather than the neighbouring runner entry: the runner entry one line above gives
+799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a at 2568 lines, which is that file's working
+copy, so the list's intent throughout was to record what was inspected. The harness entry alone carries the blob
+value, and the blob is not what was inspected. A reader must be able to tell from the words alone whether a
+figure describes a blob or a working copy, because treating one as the other is what produced the wider
+discrepancy this correction belongs to. Any future figure added to this list carries its state in the same
+breath: "working copy, hashed on disk" or "committed blob, git show <commit>:<path>".
+
+
+
+DEFECT ONE: THE RUNNER AND ITS OFFLINE HARNESS ARE BOUND TO LIVE ABSOLUTE PATHS
+
+Reading: CONFIRMED, with no correction.
+
+The window runner opens with a hard-coded absolute root and derives everything from it.
+  run_warm_temp0_ladder.boundary_candidate.py:17   ROOT = Path("/mnt/srcds/Strata")
+  run_warm_temp0_ladder.boundary_candidate.py:18   LADDER = ROOT / "run/pp-opt-warm-temp0-20261214/window3"
+  run_warm_temp0_ladder.boundary_candidate.py:19   FROZEN = ROOT / "run/pp-opt-isolated-20261212"
+  run_warm_temp0_ladder.boundary_candidate.py:21   LAUNCHER = ROOT / "launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh"
+  run_warm_temp0_ladder.boundary_candidate.py:22   STOP_ALL = ROOT / "stop-all.sh"
+  run_warm_temp0_ladder.boundary_candidate.py:203  OUT = LADDER
+  run_warm_temp0_ladder.boundary_candidate.py:2460 --out default is str(LADDER)
+
+Three definitions are absolute literals that never touch ROOT, so moving ROOT would not move them:
+  run_warm_temp0_ladder.boundary_candidate.py:23   ENGINE = Path("/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata")
+  run_warm_temp0_ladder.boundary_candidate.py:29   ROCBLAS = Path("/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1")
+  run_warm_temp0_ladder.boundary_candidate.py:96   PACK_DIR = Path("/mnt/srcds/ai/iq3xxs-ud")
+A fourth, PROD_ENGINE at line 27, is written as ROOT / "run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata".
+It derives from ROOT but names a live production binary, so it is a live binding under a relocatable shape.
+
+Two more live-tree reads are composed from ROOT at runtime, not from any argument:
+  run_warm_temp0_ladder.boundary_candidate.py:422  supervisor state read from ROOT/run/prod-swift15-f16kv-mixed-supervisor.json
+  run_warm_temp0_ladder.boundary_candidate.py:428  sockets tested at ROOT/run/prod-iq3xxs-ud-mixed.sock and ROOT/run/prod-iq3xxs-ud-mixed-2.sock
+
+The offline harness is bound the same way, and it also writes into the live tree.
+  test_window_runner_transient_retry.py:17         W = Path("/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3")
+  test_window_runner_transient_retry.py:18-22      RUNNERS maps three module names to files under W
+  test_window_runner_transient_retry.py:23         PRE = W / "retry_spec_pre_snapshots"
+  test_window_runner_transient_retry.py:67-71      scratch() builds every fixture as W/scratch_retry_<tag> and rmtree's it first
+
+That last line is the sharp edge: the harness does not merely read the live tree, it creates and deletes
+directories inside the live window tree on every run. It also loads the runner by file path and executes it in
+place (test_window_runner_transient_retry.py:45-48), so a worktree copy of the harness would still resolve W,
+RUNNERS and PRE to the live absolute paths and would touch the live tree from a worktree.
+
+Exactly one path in the runner is relocatable, and it is the exception that proves the rule:
+  run_warm_temp0_ladder.boundary_candidate.py:111  STEP2_READER = Path(__file__).resolve().parent / "analyze_boundary_capture.py"
+It follows the file it sits in, so it is correct in a worktree. Every other path definition in the runner is
+bound to the live tree: lines 17, 18, 19, 21, 22, 23, 27, 29, 96 define them and lines 203 and 2460 use them.
+
+What breaking the coupling would require, stated as requirements rather than as an existing facility:
+  - Derive the code root from the file or from git, not from a literal, the way line 111 already does.
+  - Separate two roots that are currently one: the code root, which must be relocatable, and the window data
+    root, which must stay absolute because it is live evidence. Conflating them is the defect.
+  - Accept both roots as parameters, with the live values as defaults, so the default path stays byte-identical.
+  - Make scratch() take its parent from the harness's own tree or from a caller-supplied directory, never from W.
+This is why validation of any patch to this pair must land in a tree that no window executes from. A test run
+from a worktree today either reads and writes the live tree or resolves to paths that do not exist.
+
+
+DEFECT TWO: THE MEMORY POLL HAS NO PER-SOURCE SEAM; IN PRACTICE ONLY THE RESET IS EXERCISED
+
+Reading: CONFIRMED in substance, CORRECTED in its count, and sharpened. The note said the peak-RSS reset is
+the one substitutable part and that nothing else is. That is not quite the split, and the true split is worse.
+
+The sampler reads four independent sources per poll, all in one method:
+  ab9_driver.py:266  /proc/<pid>/status VmHWM, via with-open
+  ab9_driver.py:274  /proc/meminfo MemAvailable and Swap, via with-open
+  ab9_driver.py:281  glob of /sys/class/drm/card*/device/mem_info_vram_used, path written as a literal in the glob
+  ab9_driver.py:284  the sysfs read itself, via a bare open(p).read()
+  ab9_driver.py:289-291  nvidia-smi through subprocess.run
+The peak-RSS reset is a separate action in run():
+  ab9_driver.py:298-307  reset writes 5 to /proc/<pid>/clear_refs through the builtin open, sets rss_reset_ok
+
+What the harness can substitute today:
+  test_window_runner_transient_retry.py:1787, 1791  subprocess.run replaced by fake_nvidia, for the runner's
+      expected_vram_cards, not for the sampler
+  test_window_runner_transient_retry.py:1857        asserts "open" is absent from the sampler's function globals
+  test_window_runner_transient_retry.py:1858        injects fake_clear_refs as namespace["open"]
+  test_window_runner_transient_retry.py:1860        sampler._poll = lambda: None
+So the reset half is genuinely injected and executed, because it resolves open through function globals at call
+time. The polling half is not injected at all: it is deleted. The only replacement offered for the poll is a
+whole-method no-op, which removes all four sources together, so no test ever runs a poll against a fixture tree.
+The other half that is faked is nvidia-smi, and only inside the runner's own copy, not inside the sampler.
+
+The seam that is missing is a per-source indirection: a path or root attribute on the sampler, or one callable
+per reader, so the sysfs glob and the two /proc paths can be pointed at a fixture directory while the rest of
+the poll runs unchanged. With that, a test could assert what the poll records for a card at 0, a card that
+disappears mid-leg, and an empty nvidia-smi reply, which is exactly the class of defect recorded as FOUR.
+This entry is therefore more than a test-coverage nuisance: it is the reason DEFECT FOUR was never caught.
+
+
+DEFECT THREE: THE SYSFS READ LEAVES THE FILE HANDLE UNCLOSED
+
+Reading: CORRECTED. The handle is not closed, as noted. It does not accumulate, and it cannot exhaust
+descriptors at the observed leg durations. The consequence the note implies does not follow.
+
+The read and its line:
+  ab9_driver.py:284  mib = int(open(p).read()) // (1024 * 1024)
+It sits inside the loop at ab9_driver.py:281 over the glob, inside _poll. The file object is a temporary and
+there is no with and no close. The loop at ab9_driver.py:307-310 calls _poll once per second, plus one final
+_poll at line 310, so the opens are periodic, one per card per poll for the whole leg.
+
+How many handles it can open in a leg, measured on this box rather than estimated:
+  Cards present: 3. ls of /sys/class/drm/card*/device/mem_info_vram_used returns card2, card3, card4.
+  Observed leg durations from draft_on_2/helper_mt_min_cpu0_retry/records/leg_warm_repeat_1.json,
+  leg_warmup.json and leg_warm_repeat_2.json: 513.62 s, 564.47 s, 518.0 s.
+  So a 564 s leg makes about 565 polls and about 1695 opens, none closed explicitly.
+
+Whether that can exhaust descriptors, measured:
+  500 polls x 3 cards = 1500 opens with gc.disable(), fd count read from /proc/self/fd: 4 before, 4 after,
+  growth 0. The temporary is released when the expression completes, because CPython closes on refcount.
+  Descriptor headroom observed here: ulimit -n 524288.
+So the defect is real in the source and inert at runtime on CPython. It would only accumulate on a runtime
+without prompt refcounting, and it cannot change a measurement on this box. The runner's own VRAM snapshot is
+not affected: run_warm_temp0_ladder.boundary_candidate.py:623 uses Path.read_text, which closes.
+
+
+DEFECT FOUR: nvidia-smi EXITS ZERO WITH ZERO ROWS, WHICH READS AS NO NVIDIA CARD
+
+Reading: CONFIRMED, with the mechanism pinned by simulation.
+
+Exact command shape and line in the sampler:
+  ab9_driver.py:289-291  subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5).stdout
+Line 291 takes .stdout only. The return code is never read. Rows are parsed at ab9_driver.py:292-294, so zero
+rows yields zero nvidia keys and no error. The same shape appears in the runner with a code check:
+  run_warm_temp0_ladder.boundary_candidate.py:638-645  returncode is tested at 643, and only non-empty rows add
+  nvidia<i> keys at 645. Zero rows with returncode 0 adds nothing, exactly as returncode non-zero adds nothing.
+
+Measured by calling the runner's own function with a substituted subprocess, no nvidia-smi executed:
+  returncode 0, zero rows  -> card2, card3, card4
+  returncode 0, one row    -> card2, card3, card4, nvidia0
+  returncode 1, zero rows  -> card2, card3, card4
+The first and third results are identical, so a zero-row success is indistinguishable from a failed query, and
+both are indistinguishable from a machine with no NVIDIA card.
+
+Why that matters on this box specifically: the two Radeon VII cards serve the engine and the RTX 3080 hosts the
+helper, so an NVIDIA card is expected to be present and in use during every leg of this campaign. The boot
+identity records the expected card set from that same query at run_warm_temp0_ladder.boundary_candidate.py:1428.
+The per-leg completeness gate compares the leg's VRAM keys against that set at
+run_warm_temp0_ladder.boundary_candidate.py:1201. If the query returns zero rows at boot, nvidia0 never enters
+the expected set, and the gate then passes every leg with no NVIDIA VRAM evidence at all. The leg record would
+show a complete memory inventory, the gate would agree with it, and both would be describing a machine without
+the helper's card. The check cannot catch this because its expected set is built from the query that is broken.
+
+
+CLOSING: WHICH OF THE FOUR CAN PRODUCE A WRONG MEASUREMENT
+
+The distinction that matters: a wrong measurement is a threat to every claim built on the campaign's records,
+because the record asserts something untrue and the gate accepts it. An awkward one wastes time and blocks
+validation without ever corrupting a number.
+
+Defect 1. Ergonomic. No effect on the numbers. It blocks validation of any patch to this pair from a worktree.
+Defect 2. Ergonomic, and the enabling condition for defect 4. No effect on a recorded number. It removes the
+  ability to test the poll at all, which is why the empty-reply case in defect 4 was never exercised.
+Defect 3. Ergonomic. Handles do not accumulate on CPython, so no number changes and no descriptor runs out.
+Defect 4. Measurement-affecting. It can admit a leg whose memory inventory silently omits the helper card while
+  the completeness gate reports complete, so the record asserts something untrue and the gate agrees.
+
+Defect 4 is the only one that can put a false statement into a leg record and have the gate confirm it, so it is
+the only one that endangers the campaign's claims. Defects 1, 2 and 3 cost time: 1 forbids validating any patch
+to this pair from a worktree, 2 means a poll change can only be verified by reading, and 3 is a hygiene item to
+fix while touching that line. Defect 2 is the reason defect 4 survived to be written down here, because a poll
+that cannot be run against a fixture is a poll whose empty-reply behaviour is never tested.
+
+Order of work if this list is ever picked up: 4 first, by reading the return code and requiring at least one row
+when an NVIDIA card is expected, with the expected set taken from boot rather than from the same query. Then 2,
+so that 4's fix can be tested against a fixture instead of only by reading. Then 1, in a tree no window
+executes from. Then 3, as part of any edit to that line.

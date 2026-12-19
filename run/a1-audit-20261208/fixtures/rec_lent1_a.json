@@ -1,0 +1,5 @@
+{
+ "arm": "speed-lent1",
+ "wall_s": 165.0,
+ "mem": {"min_avail_mib": 12500, "max_swap_used_mib": 2000}
+}

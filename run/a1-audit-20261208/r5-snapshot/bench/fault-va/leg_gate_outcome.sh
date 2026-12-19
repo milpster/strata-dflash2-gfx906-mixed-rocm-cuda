@@ -1,0 +1,1 @@
+/mnt/srcds/Strata/bench/fault-va/leg_gate_outcome.sh

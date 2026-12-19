@@ -1,0 +1,94 @@
+{
+ "leg": "warm_repeat_2",
+ "engine_pid": 40446,
+ "proc_before": {
+  "pid": 40446,
+  "exe": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata",
+  "sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+  "stat_start_ticks": 16949
+ },
+ "proc_after": null,
+ "same_process": false,
+ "valid": false,
+ "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+ "http_status": 503,
+ "finish_reason": null,
+ "usage": {},
+ "prompt_tokens": null,
+ "cached_tokens": 0,
+ "completion_tokens": null,
+ "seconds": 539.29,
+ "answer_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "token_count": 464,
+ "token_ids_sha256": "f8a31aec9c1bc3ab6f06efaa97358ea7b96e7ead7db36903cb81469ca3b179ec",
+ "token_log_offsets": [
+  13918,
+  17073
+ ],
+ "log_offsets": [
+  9092549,
+  13627609
+ ],
+ "prompt_lines": [],
+ "done_line_count": 0,
+ "done_lines": [],
+ "retry_markers": [],
+ "completed_serve_line_count": 0,
+ "completed_serve_lines": [],
+ "server_log_path": "/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261215-152622-39297.log",
+ "server_log_offsets": [
+  14512,
+  20035
+ ],
+ "server_done_lines": [],
+ "mem": {
+  "before": {
+   "VmHWM": "35753536 kB",
+   "VmRSS": "35753536 kB"
+  },
+  "after": {},
+  "host_before": {
+   "MemAvailable_mib": 13028,
+   "SwapUsed_mib": 0
+  },
+  "host_after": {
+   "MemAvailable_mib": 47714,
+   "SwapUsed_mib": 0
+  },
+  "vram_before": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 17127235584,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 17027932160,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 485117952,
+     "total": 536870912
+    }
+   }
+  },
+  "vram_after": {
+   "tool": "sysfs-mem_info_vram",
+   "cards": {
+    "card2": {
+     "used": 17062260736,
+     "total": 17163091968
+    },
+    "card3": {
+     "used": 17027932160,
+     "total": 17163091968
+    },
+    "card4": {
+     "used": 473710592,
+     "total": 536870912
+    }
+   }
+  }
+ },
+ "http_error": "{\"error\": {\"type\": \"server_error\", \"message\": \"the engine stopped unexpectedly (exit code -15); the next request restarts it\"}}"
+}

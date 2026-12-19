@@ -27,7 +27,7 @@ setsid nohup env \
   STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-staged-fix-separator.json \
   STRATA_PROD_WORK=/mnt/srcds/Strata/v0215 \
   STRATA_RAM_BUDGET_MIB=36864 \
-  STRATA_PROD_HELPER_SLOTS=4600 STRATA_PROD_HELPER_RESERVE_MIB=0 STRATA_PROD_HELPER_FILL_MIB=7000 \
+  STRATA_PROD_HELPER_SLOTS=4600 STRATA_PROD_HELPER_RESERVE_MIB=0 STRATA_PROD_HELPER_FILL_MIB=${STRATA_PROD_HELPER_FILL_MIB:-7500} \
   "${ARM_ENV[@]}" \
   ./launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh \
   >> "$W/logs/boot-$KEY.console" 2>&1 < /dev/null &

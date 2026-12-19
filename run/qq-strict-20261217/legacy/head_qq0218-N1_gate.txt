@@ -1,0 +1,5 @@
+perplexity delta  limit <= 0.5%   measured    +0.0000  PASS
+KL mean           limit <= 0.02   measured    +0.0000  PASS
+KL p99            limit <= 1.0    measured    +0.0000  PASS
+top-1 agreement   limit >= 99.0%  measured  +100.0000  PASS
+QUALITY GATE PASS

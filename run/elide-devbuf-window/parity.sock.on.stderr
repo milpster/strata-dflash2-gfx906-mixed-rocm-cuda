@@ -1,0 +1,39 @@
+expert-helper: listening on /mnt/srcds/Strata/run/elide-devbuf-window/parity.sock.on (device 0, pack /mnt/srcds/ai/iq3xxs-ud, 48 layers x 512 experts)
+expert-helper: engine connected (peer uid 1000)
+expert-helper: helper socket buffers achieved snd=212992 rcv=212992
+expert-helper: fill preflight: device free 7539 MiB of 7842 MiB, budget 7011.2 MiB (reserve 512 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 3, fill-mib cap 0
+expert-helper: warmup fmt L32: gu_type=22 d_type=20 n_embd=2560 n_ff=640 L.bytes=1971200 blob_bytes=1971200
+expert-helper: warmup blob@ptr[0] 480af23b083d3d2c vs pack 480af23b083d3d2c (ptr matches the pack)
+expert-helper: warmup meta: groups=1 entries=[0,1) dst0=0 tok0=0 | out[0..3]=0 0 0 0
+expert-helper: warmup launch done on zero activations: output finite - the kernel, the slot bytes and the row layout are sane
+expert-helper: filled 3 slots (0.01 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: ranked candidates exhausted; device free now 7531 MiB of 7842 MiB (3 slots, 0.01 GiB uploaded)
+rpcprofile: serve tier=p layer=32 rows=0 queue_us=0 lock_us=2 reply_us=3 rows_kb=0 parse_us=0 lookup_us=0 quant_us=0 upload_us=0 launch_us=0 ksync_us=0 scan_us=0 pack_us=0
+rpcprofile: serve tier=p layer=32 rows=0 queue_us=0 lock_us=1 reply_us=3 rows_kb=0 parse_us=0 lookup_us=0 quant_us=0 upload_us=0 launch_us=0 ksync_us=0 scan_us=0 pack_us=0
+rpcprofile: serve tier=p layer=32 rows=0 queue_us=0 lock_us=1 reply_us=3 rows_kb=0 parse_us=0 lookup_us=0 quant_us=0 upload_us=0 launch_us=0 ksync_us=0 scan_us=0 pack_us=0
+rpcprofile: prompt_buffer rows=1 bytes=10240
+rpcprofile: serve tier=p layer=32 rows=1 queue_us=0 lock_us=89 reply_us=4 rows_kb=10 parse_us=0 lookup_us=2 quant_us=0 upload_us=33 launch_us=12 ksync_us=30 scan_us=1 pack_us=1
+rpcprofile: prompt_buffer rows=1 bytes=10240
+rpcprofile: serve tier=p layer=32 rows=1 queue_us=0 lock_us=92 reply_us=4 rows_kb=10 parse_us=0 lookup_us=0 quant_us=15 upload_us=20 launch_us=11 ksync_us=36 scan_us=0 pack_us=0
+rpcprofile: prompt_buffer rows=1 bytes=10240
+rpcprofile: serve tier=p layer=32 rows=1 queue_us=0 lock_us=109 reply_us=3 rows_kb=10 parse_us=0 lookup_us=0 quant_us=0 upload_us=25 launch_us=56 ksync_us=20 scan_us=0 pack_us=0
+rpcprofile: prompt_buffer rows=255 bytes=2611200
+rpcprofile: serve tier=p layer=32 rows=255 queue_us=0 lock_us=2154 reply_us=755 rows_kb=2550 parse_us=0 lookup_us=3 quant_us=0 upload_us=153 launch_us=8 ksync_us=1453 scan_us=158 pack_us=370
+rpcprofile: prompt_buffer rows=255 bytes=2611200
+rpcprofile: serve tier=p layer=32 rows=255 queue_us=0 lock_us=6083 reply_us=463 rows_kb=2550 parse_us=1 lookup_us=6 quant_us=3798 upload_us=190 launch_us=23 ksync_us=1422 scan_us=163 pack_us=446
+rpcprofile: prompt_buffer rows=255 bytes=2611200
+rpcprofile: serve tier=p layer=32 rows=255 queue_us=0 lock_us=4905 reply_us=371 rows_kb=2550 parse_us=3 lookup_us=10 quant_us=0 upload_us=196 launch_us=23 ksync_us=4268 scan_us=150 pack_us=223
+rpcprofile: prompt_buffer rows=256 bytes=2621440
+rpcprofile: serve tier=p layer=32 rows=256 queue_us=0 lock_us=2002 reply_us=376 rows_kb=2561 parse_us=1 lookup_us=7 quant_us=0 upload_us=171 launch_us=21 ksync_us=1440 scan_us=101 pack_us=238
+rpcprofile: prompt_buffer rows=256 bytes=2621440
+rpcprofile: serve tier=p layer=32 rows=256 queue_us=0 lock_us=5971 reply_us=496 rows_kb=2561 parse_us=1 lookup_us=5 quant_us=3910 upload_us=175 launch_us=21 ksync_us=1436 scan_us=146 pack_us=251
+rpcprofile: prompt_buffer rows=256 bytes=2621440
+rpcprofile: serve tier=p layer=32 rows=256 queue_us=1 lock_us=4991 reply_us=374 rows_kb=2561 parse_us=3 lookup_us=9 quant_us=0 upload_us=204 launch_us=32 ksync_us=4313 scan_us=158 pack_us=246
+rpcprofile: serve tier=p layer=32 rows=257 queue_us=0 lock_us=2091 reply_us=518 rows_kb=2571 parse_us=1 lookup_us=10 quant_us=0 upload_us=196 launch_us=26 ksync_us=1388 scan_us=163 pack_us=301
+rpcprofile: serve tier=p layer=32 rows=257 queue_us=0 lock_us=5778 reply_us=376 rows_kb=2571 parse_us=2 lookup_us=11 quant_us=3598 upload_us=232 launch_us=24 ksync_us=1389 scan_us=188 pack_us=327
+rpcprofile: serve tier=p layer=32 rows=257 queue_us=0 lock_us=4969 reply_us=381 rows_kb=2571 parse_us=3 lookup_us=16 quant_us=0 upload_us=223 launch_us=27 ksync_us=4266 scan_us=160 pack_us=269
+rpcprofile: serve tier=p layer=32 rows=270 queue_us=0 lock_us=2600 reply_us=428 rows_kb=2701 parse_us=2 lookup_us=9 quant_us=0 upload_us=217 launch_us=24 ksync_us=1437 scan_us=169 pack_us=737
+rpcprofile: serve tier=p layer=32 rows=270 queue_us=0 lock_us=6212 reply_us=494 rows_kb=2701 parse_us=2 lookup_us=10 quant_us=3698 upload_us=243 launch_us=26 ksync_us=1453 scan_us=254 pack_us=518
+rpcprofile: serve tier=p layer=32 rows=270 queue_us=0 lock_us=5004 reply_us=419 rows_kb=2701 parse_us=2 lookup_us=11 quant_us=0 upload_us=204 launch_us=24 ksync_us=4362 scan_us=141 pack_us=256
+expert-helper: the engine said bye; exiting
+expert-helper: 0 windows served, 18 prompt row requests; releasing the card

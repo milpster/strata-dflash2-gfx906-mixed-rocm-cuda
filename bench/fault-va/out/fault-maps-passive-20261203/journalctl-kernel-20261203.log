@@ -1,0 +1,232 @@
+Dec 03 03:05:04 GUAM cpu-load-governor: HIGH -> LOW (load 2.55 below 3 for 60s)
+Dec 03 03:10:44 GUAM cpu-load-governor: LOW -> HIGH (load 5.18 above 3 for 30s)
+Dec 03 03:17:05 GUAM cpu-load-governor: HIGH -> LOW (load 1.93 below 3 for 60s)
+Dec 03 03:19:25 GUAM cpu-load-governor: LOW -> HIGH (load 4.07 above 3 for 30s)
+Dec 03 03:22:15 GUAM cpu-load-governor: HIGH -> LOW (load 2.14 below 3 for 60s)
+Dec 03 03:35:16 GUAM cpu-load-governor: LOW -> HIGH (load 6.02 above 3 for 30s)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:2984)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 474397 thread strata pid 474397
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f1339be7000 from IH client 0x12 (VMC)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:2984)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 474397 thread strata pid 474397
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f1339be8000 from IH client 0x12 (VMC)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:2984)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 474397 thread strata pid 474397
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f1339be9000 from IH client 0x12 (VMC)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:2984)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 474397 thread strata pid 474397
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f1339bf5000 from IH client 0x12 (VMC)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:2984)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 474397 thread strata pid 474397
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f1339bea000 from IH client 0x12 (VMC)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:2984)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 474397 thread strata pid 474397
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f1339bf6000 from IH client 0x12 (VMC)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:2984)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 474397 thread strata pid 474397
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f1339beb000 from IH client 0x12 (VMC)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:2984)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 474397 thread strata pid 474397
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f1339bf7000 from IH client 0x12 (VMC)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:2984)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 474397 thread strata pid 474397
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f1339bec000 from IH client 0x12 (VMC)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:2984)
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 474397 thread strata pid 474397
+Dec 03 03:44:25 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f1339bed000 from IH client 0x12 (VMC)
+Dec 03 03:47:16 GUAM cpu-load-governor: HIGH -> LOW (load 2.13 below 3 for 60s)
+Dec 03 03:56:47 GUAM cpu-load-governor: LOW -> HIGH (load 3.65 above 3 for 30s)
+Dec 03 04:02:19 GUAM kernel: evdi: [I] (card0) Notifying display power state: off
+Dec 03 04:02:19 GUAM kernel: evdi: [I] (card0) Notifying display power state: off
+Dec 03 04:05:37 GUAM cpu-load-governor: HIGH -> LOW (load 2.23 below 3 for 60s)
+Dec 03 04:07:47 GUAM cpu-load-governor: LOW -> HIGH (load 6.16 above 3 for 30s)
+Dec 03 04:16:48 GUAM cpu-load-governor: HIGH -> LOW (load 2.22 below 3 for 60s)
+Dec 03 04:19:28 GUAM cpu-load-governor: LOW -> HIGH (load 3.95 above 3 for 30s)
+Dec 03 04:24:38 GUAM cpu-load-governor: HIGH -> LOW (load 1.53 below 3 for 60s)
+Dec 03 04:33:08 GUAM cpu-load-governor: LOW -> HIGH (load 12.37 above 3 for 30s)
+Dec 03 04:36:29 GUAM cpu-load-governor: HIGH -> LOW (load 1.68 below 3 for 60s)
+Dec 03 04:43:09 GUAM cpu-load-governor: LOW -> HIGH (load 4.75 above 3 for 30s)
+Dec 03 05:31:52 GUAM kernel: amdgpu 0000:09:00.0: Failed to send message 0x14, response 0x0
+Dec 03 05:31:52 GUAM kernel: amdgpu: [powerplay] [GetActivityMonitor] Attempt to Transfer Table From SMU Failed!
+Dec 03 05:31:52 GUAM kernel: amdgpu: [powerplay] [GetPowerProfile] Failed to get activity monitor!
+Dec 03 06:20:05 GUAM cpu-load-governor: HIGH -> LOW (load 1.47 below 3 for 60s)
+Dec 03 06:33:55 GUAM cpu-load-governor: LOW -> HIGH (load 3.98 above 3 for 30s)
+Dec 03 06:39:06 GUAM cpu-load-governor: HIGH -> LOW (load 1.65 below 3 for 60s)
+Dec 03 07:20:37 GUAM cpu-load-governor: LOW -> HIGH (load 4.76 above 3 for 30s)
+Dec 03 07:28:18 GUAM cpu-load-governor: HIGH -> LOW (load 1.57 below 3 for 60s)
+Dec 03 07:30:38 GUAM cpu-load-governor: LOW -> HIGH (load 3.98 above 3 for 30s)
+Dec 03 07:34:28 GUAM cpu-load-governor: HIGH -> LOW (load 1.43 below 3 for 60s)
+Dec 03 07:50:06 GUAM kernel: evdi: [I] (card0) Notifying display power state: on
+Dec 03 07:50:06 GUAM kernel: evdi: [I] (card0) Notifying mode changed: 1920x1080@60; bpp 32; pixel format XR24 little-endian (0x34325258)
+Dec 03 07:50:06 GUAM kernel: evdi: [I] (card0) Notifying display power state: on
+Dec 03 07:54:30 GUAM kernel: evdi: [I] (card0) Notifying display power state: off
+Dec 03 07:54:30 GUAM kernel: evdi: [I] (card0) Notifying display power state: off
+Dec 03 07:54:59 GUAM cpu-load-governor: LOW -> HIGH (load 3.81 above 3 for 30s)
+Dec 03 08:09:00 GUAM cpu-load-governor: HIGH -> LOW (load 2.89 below 3 for 60s)
+Dec 03 08:54:41 GUAM cpu-load-governor: LOW -> HIGH (load 3.12 above 3 for 30s)
+Dec 03 08:56:02 GUAM cpu-load-governor: HIGH -> LOW (load 1.70 below 3 for 60s)
+Dec 03 11:58:09 GUAM kernel: evdi: [I] (card0) Notifying display power state: on
+Dec 03 11:58:09 GUAM kernel: evdi: [I] (card0) Notifying mode changed: 1920x1080@60; bpp 32; pixel format XR24 little-endian (0x34325258)
+Dec 03 11:58:09 GUAM kernel: evdi: [I] (card0) Notifying display power state: on
+Dec 03 12:01:00 GUAM cpu-load-governor: LOW -> HIGH (load 4.05 above 3 for 30s)
+Dec 03 12:07:00 GUAM cpu-load-governor: HIGH -> LOW (load 1.87 below 3 for 60s)
+Dec 03 12:14:10 GUAM cpu-load-governor: LOW -> HIGH (load 6.02 above 3 for 30s)
+Dec 03 12:22:31 GUAM cpu-load-governor: HIGH -> LOW (load 1.58 below 3 for 60s)
+Dec 03 12:25:01 GUAM cpu-load-governor: LOW -> HIGH (load 4.03 above 3 for 30s)
+Dec 03 12:43:15 GUAM kernel: gmc_v9_0_process_interrupt: 190 callbacks suppressed
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:3440)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 3933314 thread strata pid 3933314
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f5349be6000 from IH client 0x12 (VMC)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:3440)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 3933314 thread strata pid 3933314
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f5349be7000 from IH client 0x12 (VMC)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:3440)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 3933314 thread strata pid 3933314
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f5349be8000 from IH client 0x12 (VMC)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:3440)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 3933314 thread strata pid 3933314
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f5349be9000 from IH client 0x12 (VMC)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:3440)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 3933314 thread strata pid 3933314
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f5349bea000 from IH client 0x12 (VMC)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:3440)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 3933314 thread strata pid 3933314
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f5349beb000 from IH client 0x12 (VMC)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:3440)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 3933314 thread strata pid 3933314
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f5349bec000 from IH client 0x12 (VMC)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:3440)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 3933314 thread strata pid 3933314
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f5349bed000 from IH client 0x12 (VMC)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:3440)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 3933314 thread strata pid 3933314
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f5349bee000 from IH client 0x12 (VMC)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: [mmhub0] no-retry page fault (src_id:0 ring:24 vmid:8 pasid:3440)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:  Process strata pid 3933314 thread strata pid 3933314
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:   in page starting at address 0x00007f5349bef000 from IH client 0x12 (VMC)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x00800031
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: XDMA (0x0)
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0x3
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x0
+Dec 03 12:43:15 GUAM kernel: amdgpu 0000:09:00.0:          RW: 0x0

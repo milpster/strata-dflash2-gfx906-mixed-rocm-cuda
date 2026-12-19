@@ -1,0 +1,56 @@
+window_outcome_decision_rule_precommitted.txt
+Written before the warm multi-leg temperature-zero window runs.
+Status: precommitted. It binds the interpretation of that window's result.
+
+WHY THIS FILE EXISTS
+
+A result judged after it is seen can always be explained, and this campaign has already explained one null result once as reassurance. So the rule for judging this window is fixed now, while nobody knows what the window will show. The window is spent once.
+
+WHAT THE WINDOW IS
+
+A warm multi-leg temperature-zero repeat on the production engine, which is the engine that actually diverged.
+
+THE THREE BRANCHES
+
+Three outcomes are possible. They mean three different things. Branch three is not a weaker version of branch one or two. It is a different event.
+
+Branch one: the production engine DIVERGES under the matched protocol.
+
+Consequence: the fault is summonable on demand, a fix target is identified, and the remaining work is to test candidate causes against that reproduction. This is the good outcome and it unblocks qualification.
+
+Branch two: the production engine reproduces identical hashes across repeats and does not diverge.
+
+Consequence: divergence is not currently summonable, so no fix can be qualified and the whole qualification programme is blocked on learning to summon it. This outcome does NOT mean the earlier divergence reports were wrong, and it does NOT mean the engine is fixed, because nothing was changed between those reports and now. It means only that the fault is not being summoned by this protocol.
+
+Branch three: the production engine FAILS the temperature-zero hash reproducibility check itself, meaning identical inputs produce different hashes in a way that is not a decode difference.
+
+Consequence: that is a bug in its own right, and it must be investigated and fixed before any measurement is taken. This branch must never be recorded as evidence about divergence, because two different faults conflated destroy the record.
+
+THE CONFLATION BAN
+
+Standing prohibition: the phrase "would not diverge" and the phrase "would not reproduce" describe different observations and must never be used for each other.
+
+"Would not diverge" is allowed to mean only this: repeats on the given engine, under the given protocol, agreed with each other and showed no divergence (branch two).
+
+"Would not reproduce" is allowed to mean only this: identical inputs produced different hashes, so the engine failed its own reproducibility check (branch three).
+
+GUARD: A NULL ON AN ENGINE THAT HAS NEVER DIVERGED
+
+A null result on an engine that has never diverged is not evidence of a fix. The diagnostic engine has produced identical legs repeatedly, and that establishes nothing about the fault, because an engine that cannot exhibit a fault cannot exonerate a change. Any future claim of the form "the clear is safe" must be accompanied by which engine it was observed on and whether that engine has ever diverged.
+
+THE REGIME, FIXED, NOT ADJUSTABLE BY ANY AGENT
+
+Test prompt: 154,734 tokens.
+Per-request temperature: zero.
+Helper: on.
+Drafting: on.
+Loop iterations: two.
+Decode work: kept equivalent.
+
+The refill-mode change is legal under this regime, because it alters exactly one variable, the refill mode, and touches none of the fixed settings above. The helper-off question is NOT legal under this regime, remains unresolved, and is not this file's business.
+
+PRE-COMMITMENT
+
+This rule was written before the window ran and binds the interpretation of its result; any lane that later wants a different reading must say so in writing and name which branch it is departing from.
+
+Source: adjudication of this campaign, 2026-12-16, recorded at dispatch.

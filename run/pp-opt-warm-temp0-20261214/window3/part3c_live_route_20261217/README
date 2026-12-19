@@ -1,0 +1,97 @@
+Part 3C in-place live route — offline delivery, not window authorization
+
+Oracle finding (before repair):
+The adapter refuses `production_live` when a snapshot finds a listener on port 8009 or a recognized serving process. It does not exclude concurrent restart or reject production-owned state, lock, or socket residue. Before live use, require an owner-held restart interlock and a distinct, tested `production_state_owned` refusal before lifecycle entry or spawn.
+
+Repair: the adapter now checks the audited launcher's state JSON, lock and two
+socket paths by metadata only, without opening or removing them. Any existing
+path, including a stale entry or dangling symlink, refuses as production_state_owned
+before lifecycle entry or spawn. The owner must clear residue under the restart
+interlock; a normal supervisor shutdown can leave the JSON and lock behind.
+The launcher still reuses these paths during an arm (TRIAL_ISOLATION_UNVERIFIED).
+
+Owner entry point, Python 3.11+, from this directory:
+  route_adapter.BootRoute(exe=Path(...), engine_sha256=..., config=Path(...),
+      config_sha256=..., launcher=Path(...), host='127.0.0.1', port=8009)
+  live_harness.run_arm(route=route, mode='0'/'1'/'2', output_name=...,
+      standalone_stop=..., independent_quiet=..., checked_restore=...)
+Supply the full raw SHA-256 of the boot JSON and engine. No default route or
+lifecycle binding is installed. The owner supplies already-stopped lifecycle
+hooks meeting revision 3's return contracts. After independently verifying
+production restore, checked_restore must return a dict containing the literal
+restore_verified=True and a nonblank evidence_ref naming the owner's evidence.
+The harness checks that receipt, not the underlying evidence; failed or uncertain
+verification must raise. Use one dedicated worker and a new
+output name per arm; revision 3 requires output to be directly under its own
+sibling directory, not under this source delivery. On a run, only the owned arm
+supervisor is eligible for harness teardown (one pidfd TERM, bounded wait); the
+owner alone performs and verifies any production restore and Swift completion.
+
+The boot JSON's exe, args, env and remaining fields must agree with the accepted
+fixed five-leg config plus the mode overlay; the profile pins that canonical JSON
+with only its log path normalized to the archive. The launcher consumes the
+supplied config with only the engine log destination rebased to the fresh run.
+The production JSON does not enforce both caches off. Arm JSON must explicitly
+supply --prompt-cache 0 and --conversation-cache-mib 0, no disk conversation
+cache, and the pinned env/env_unset overlay; ambient overrides are not inherited.
+The pinned HIP selector reads getenv("STRATA_SELECT_SIMT") in
+c0a5b11fdae64a69302e580a8f914fddc91168d7:src/kernels/cuda/qsa_select.cu:2222;
+the marker at :2245 matches revision 3. No selector argument is appended.
+
+The serving engine's actual exec environment must equal the arm mode at boot and
+before each request. Revision 3 grades warmup as leg one and requires the pinned
+first-request engine marker for modes 1/2. The harness checks that saved field and
+its raw engine log bytes before leg two. Mode 0 has a null marker field: it
+requires the named QSA site and silence; fallback is inferred from source.
+Markers attest branch entry, not GPU kernel completion.
+This adapter binds revision 3’s callbacks without editing `selector_evidence_port.py` and checks its SHA-256 before loading it: `7dc43d86d9cfe6bf28a2f78dc206934600336a30aedf1b498dfada68928ebdaf`.
+The fixed runner/grader and its ab9 memory sampler are unchanged; no second grader or new metrics.
+Fixed regime: five graded warm legs, T=1.0, Thinking defaults, two passes,
+helper on, both caches off, zero retries, frozen 154,734-token prompt, no speed bar.
+
+Named gaps
+ARM_BOOT_CONFIG_NOT_SUPPLIED: owner must supply final per-mode boot JSON bytes and SHA-256 matching these profile pins.
+WINDOW_OWNER_LIFECYCLE_NOT_INSTALLED (Oracle wording):
+The approved stop, quiet, and checked-restore binding is not installed. The restore callback must independently verify production and raise on failure or uncertainty; revision 3 treats a normal return as success. Add a negative test proving failed verification cannot report restore success.
+Repair: the negative test now covers absent receipts, failed verification and missing evidence references.
+LIVE_ROUTE_UNPROVEN: no actual launch, arm teardown, production stop or restore, GPU dispatch, real request, throughput or Swift completion was tested.
+
+Named refusals
+Route: route_engine_digest, route_engine_path, route_endpoint, route_config_pin,
+route_launcher_pin, arm_caches_not_disabled, arm_config_mode_mismatch,
+arm_config_digest. Admission: production_live, production_state_owned, production_quiet_unverified,
+window_owner_lifecycle_missing, arm_profile_unknown, arm_profile_pin,
+selector_port_pin, output_outside_port. Owned arm: arm_mode_already_selected,
+arm_boot_target, arm_server_pin, arm_pidfd_unavailable, arm_supervisor_exited,
+arm_generation_changed, arm_listener_unowned, arm_server_log_unowned,
+arm_engine_identity, arm_not_ready, arm_mode_mismatch, arm_boot_workload,
+arm_helper_pin, arm_first_marker_missing, arm_first_marker_mismatch,
+arm_extra_post, arm_teardown_unverified. Restore: production_restore_unverified.
+Revision 3 retains its own refusals,
+including selector_route_evidence (recorded in the lost-attempt verdict).
+
+Validation: set -o pipefail; python3 -B -u -m unittest -v test_live_route 2>&1 | tee test.log
+16 tests passed; Python, tee and the pipeline exited 0.
+Tests write temporary fixture trees under this package and remove them; the
+command leaves test.log here. Fixtures prove refusal for observed snapshots
+before callback or spawn, not mutual exclusion or protection against a restart
+after the check. Live use still requires the owner-held restart interlock.
+No HTTP, launcher, real signal, engine build, GPU, production files, port binding,
+or Git index change.
+Test name stem -> removal that breaks it:
+all_profiles_pin_real_revision3_config_and_marker -> drift profile config or marker pins.
+child_reporting_wrong_mode_refuses_before_requests -> remove actual child mode comparison.
+final_boot_boundary_rechecks_prod_before_spawn -> remove final production-down check.
+harness_wrong_or_missing_saved_marker_blocks_leg_two -> remove saved evidence or raw marker check before post.
+listener_refuses_before_even_owner_stop_or_signal -> remove listener check or pre-action check.
+missing_explicit_cache_off_refuses_before_any_arm_action -> remove named explicit cache-off gate.
+no_second_mode_selection_or_launch_even_after_failed_boot -> remove selection latch.
+prod_engine_or_supervisor_refuses_without_listener -> remove either process matcher.
+production_state_owned_refuses_before_lifecycle_entry_or_spawn -> remove a residue gate or follow a dangling symlink instead of detecting it.
+race_at_standalone_boundary_does_not_call_owner_restore -> remove lifecycle fence or allow restore before entry.
+real_revision3_cannot_report_restore_success_without_verified_receipt -> pass the unchecked owner return through.
+real_revision3_refuses_wrong_or_missing_marker_before_leg_two -> remove first-leg marker grading before next leg.
+teardown_timeout_does_not_signal_twice -> remove one-TERM latch.
+wrong_declared_engine_digest_refuses_before_any_arm_action -> remove expected digest check.
+wrong_engine_bytes_refuse_before_any_arm_action -> remove actual engine digest check.
+wrong_port_in_route_or_json_refuses_before_any_arm_action -> remove route or JSON endpoint check.

@@ -1,0 +1,2 @@
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 148953 ms (537.5 tok/s), 257 generated in 7866 ms (32.7 tok/s), drafts accepted 161 of 243, 5 checkpoints helper=reqs=2733 rows=17117 bytes=175278080 timeouts=0 fallbacks=0
+strata serve: prompt 80066 tokens = 0 reused + 80066 read in 150341 ms (532.6 tok/s), 257 generated in 7876 ms (32.6 tok/s), drafts accepted 161 of 243, 5 checkpoints helper=reqs=2733 rows=17117 bytes=175278080 timeouts=0 fallbacks=0

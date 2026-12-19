@@ -1,0 +1,104 @@
+U08 - ARM 01 EXACT-BUILD SERVING WITNESS SPECIFICATION
+
+DISPOSITION
+HOLD. This is the missing serving-witness integration and qualification package for 01_attention_query_swizzle. It is not a release and not a measurement. The accepted plan names U08 at line 57 and leaves authorization, fresh boot identity and the scored first-request proof as separate gates at lines 58-60.
+
+PATHS
+R = /mnt/srcds/Strata
+W = R/run/pp-opt-warm-temp0-20261214/window3
+S = /mnt/srcds/Strata-wt-stack-s123-r2
+B = W/speed_five_warm_legs_d995df88_e4863709_fresh_20261217/fastest_looped_speed
+
+References:
+PLAN = W/attention_engagement_evidence_plan_20261217/ATTENTION_ENGAGEMENT_PLAN.txt, expected SHA-256 2afb5b946e769fd0f1a0daf1a6e66e1adcaa323afb92ea2a79c9a2e7447a6ecf as recorded in sibling SHA256SUMS:1
+SEQ = W/direct_sequence_window_plan_20261217/SEQUENCE_SPEC_v2.txt
+CTRL = W/controls_block_manifest_20261217/controls_manifest.json
+K = S/src/kernels/cuda/qsa_decode_attn.cu
+DRAFT = W/part3e_component_only_offline_draft_20261217/component_only_draft.py
+DISPATCH = W/direct_sequence_dispatcher_offline_draft_20261217/sequence_dispatcher.py
+RUNNER = W/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py
+
+1. SCORED BINARY AND PINS
+
+Engine E: S/build-stage-bin/rpcw-hip/strata, SHA-256 d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2, source c0a5b11fdae64a69302e580a8f914fddc91168d7. SEQ:15-17, DISPATCH:30-47 and CTRL:16-17 agree. Verify literal file and bytes at preflight and recheck before stop; verify the live child's executable path and bytes through its process handle, bracketed by PID and start ticks. A file found at the expected path does not prove what the child is running.
+
+Helper and adapter: helper S/build-stage-bin/rpcw-cuda/strata-expert-helper, SHA-256 bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b (SEQ:18-19, CTRL:18-21). Check file pin and bind the actual helper executable and process identity to the trial sockets; require positive helper rows and mirroring at boot and helper evidence on the leg. The historical B/records/boot_identity.json:24-25 has a disk hash, not proof of the new helper process. Adapter R/run/pp-opt-isolated-20261212/adapter/ckpt_final.safetensors, SHA-256 021b46c882468bd623b81a887ebd3ed2dcbc4c3a00a53e1ebb3b7c1d21230602; check the bytes and the live loaded-path, digest and T=2 lines against B/logs/engine.log:13-15.
+
+Runtime and placement: custom /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1, SHA-256 2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab; ROCm 6.1.0 libamdhip64.so.6 and libhipblas.so.2 from /opt/rocm-6.1.0/lib. Require LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib, HSA_OVERRIDE_GFX_VERSION=9.0.6, and preserved stage CPU placement 3,5,7,9,11,13,15. Check actual engine and helper mappings against an approved path-and-digest inventory, including witness dependencies and applicable helper CUDA runtime; check effective stage affinity, not just the configured string. Loader resolution under the approved environment is a preflight check, not proof of the live mappings. See SEQ:20-22, R/AGENTS.md:103-128 and 202-208, B/window-config.json:71-77 and 159-166.
+
+Config and request: use B/window-config.json (reference SHA-256 3e7ad85e160885ac3ceef2380247a6ad3c7d6361d30074e27c0e6d2177b4c8d6) and frozen payload SHA-256 1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581 (CTRL:26-60). Pin the new config bytes and full effective argv separately; retain the reference-to-arm diff and hash the request body actually sent, separately from the frozen-payload pin. Preserve 154734 prompt tokens, temperature 1.0, Thinking sampling defaults, existing request and template fields, 3600-token cap, two passes, drafting and helper on, both caches off, --prefill 16384 --kv int8 --spec 5 --suffix-draft 0 --layer-split 30. Require the fresh server and config identity on 8009 and explicitly approved trial sockets R/run/trial-spill40.sock and R/run/trial-spill40-2.sock, not B's production socket paths. See SEQ:28-34, RUNNER:858-884, B/window-config.json:117-143.
+
+Effective environment: preserve the approved all-off environment except literal STRATA_GFX906_ATTN_QUERY_SWIZZLE=1 and disclosed operational path deltas. Prove actual-child absence of every other key in CTRL:63-78: STRATA_LOOP_ALLOC_CD, STRATA_PF_GEMM, STRATA_WMMA_GEMM, STRATA_PREFILL_ATOMICS, STRATA_IQ_MT_MIN, STRATA_GFX906_ATTN_REDUCE12, STRATA_ATTN_LANECELL, STRATA_ATTN_PRE75, STRATA_ATTN_DAILY, STRATA_ATTN_MERGE_V2, STRATA_ATTN_V3, and both attention _TRACE keys. Empty and 0 are present, not absent. Reject contradictory atomics pin-took, pin-OFF or failure evidence; absence does not certify a particular atomics mode. Verify from an identity-bracketed child capture, not config or a historical projection. If relevant values can change after exec, establish what the engine actually read; RUNNER:363 explicitly limits /proc environment evidence. See PLAN:10-13, 50, 55; SEQ:24, 32, 42, 108.
+
+Any missing, unreadable, mismatched or drifting pin fails closed: no stop on failed preflight; no request on failed boot; no further legs or accepted speed on in-attempt drift.
+
+A changed engine SHA invalidates a control measured on d995df88 for this toggle comparison. A new witness build needs a separately approved scored pin and a fresh qualified all-off control on that same build, runtime and witness policy, with only the approved toggle and path deltas. A diagnostic build cannot lend its witness to quiet E. Nor does identical policy guarantee identical overhead: review and disclose any Arm-01-only device write, fence, readback or timing effect before accepting the comparison (PLAN:27, 55; SEQ:38, 44-45).
+
+2. THE SWIZZLE-ONLY DEVICE WITNESS
+
+Host dispatch: in the pinned serving engine child, trace the named request to qsa_decode_attn_batch leading to launch_chunks_batch(..., st, -1) (K:1057-1067). At K:1014-1016 record the actual launch of attn_chunk_kernel<1,false,true>; expanded template values are KV_MODE=1, LANE_CELL=false, QUERY_SWIZZLE=true, REDUCE12=false, IDENT=false (K:291-300). Record the actual dispatch cookie, API and site, current device and context, stream, grid and block, n_q, and cap. The source grid is (ceil(cap/CHUNK), n_head_kv, n_q) (K:951-962). Verify the device for this dispatch is gfx906/wave64, not merely that two gfx906 devices appeared at boot (K:807-831, 966-973).
+
+Device scoring site: use a bounded device-written record or counter tied to that cookie, in attn_chunk_body's non-Reduce12 scoring branch at K:233-245. A qualifying writer must actually score a valid, resident cell: beyond the empty-chunk return (K:141-150) and the invalid or masked-cell continue (K:209-215), at or after the swizzled reads and warp_sum score write (K:238-244). The mode tag must be tied to the device specialization, not a host label or environment echo. Review that initialization, other launches and fallback paths cannot manufacture a passing value. Freeze the candidate-selection rule and capture bound before release; do not drop an invalid selected dispatch to accept a more convenient later one.
+
+What source establishes: branch predicates, layout transform, expected specialization, and why alternate paths are not positive evidence. The slots decline at K:1091-1100 is not a launch. The diagnostic active= print at K:974-980 is before selection; the Reduce12 selected= print at K:1001-1013 follows the host launch expression but does not check completion. What needs live evidence: which request reached the site, the actual device, stream, geometry and loaded kernel artifact, a fresh write from the intended scoring path, and checked completion for that exact dispatch (PLAN:24-27).
+
+3. COMPLETION CHECK
+
+Require this ordering for each claimed dispatch:
+1. Bind a fresh device-local witness slot to the request and a unique launch cookie. Establish that initialization precedes the selected dispatch and that no other dispatch can write that slot. Reject reuse, overwrite or ambiguous ownership.
+2. Capture the selected launch's immediate status. Put a checked completion boundary after that launch on its actual stream and device/context. A same-stream post-launch event or a reviewed synchronization of that stream can supply this boundary; record the actual status and ordering. K:1066-1072 checks a host error after the chunk and merge launch expressions; it does not implement this boundary.
+3. Only after checked completion, accept a checked device-to-host readback whose copy has itself completed. Save raw bytes and count, expected and returned tags and cookie as applicable, and reset, launch, completion and copy statuses. A zero, stale, malformed, mismatched or unjoined result is not evidence.
+
+The checked boundary establishes completion of the joined dispatch; the fresh device record establishes that the observed scoring path executed inside it. Neither alone is enough. This does not independently prove merge correctness or completion, bit parity, every block or layer, both GPUs, other paths, or any later request. The synchronized component probe demonstrates its own fixture only (S/bench/gfx906_qsa_query_swizzle_probe.cpp:209-243 and 250-261; PLAN:25-27).
+
+4. REQUEST-1 GATE AND RECEIPT BINDING
+
+1. Before stop: authenticate the exact release, manifest, build and binding, and qualification pins, plus separate accepted parity and matched-control receipts, owner, output root, trial path approval, cutoff and recovery reserve. Persist and verify records/preflight.json. A missing receipt or prerequisite is a no-stop result (SEQ:94, 114-118; PLAN:55-58).
+2. Before request 1: require Arm 01's own fresh single start line, full argv, server config and sampling echo, both gfx906 boot identities, adapter and digest, loop-depth line, helper mirroring, and the process, runtime and environment checks above. Open a request-local evidence span and bind a unique request ID to ordinal 1, leg warmup, the fixed payload and as-sent body, and the serving child before dispatch. Propagate that identity to the work that owns the launch, including any thread handoff. A payload hash alone cannot distinguish five requests with the same body (SEQ:32; PLAN:37-42, 59-60).
+3. After request 1, before any leg-two send: close that request's evidence span, verify same-child identity and workload gates, and require its two distinct contiguous loop-stage audits, each visits=2, pass IDs [0,1]. Validate the request to host dispatch to device witness to completion join. Seal the warmup decision in arms/01_attention_query_swizzle/records/leg_warmup.json and verify the write and read-back, including its raw-evidence references. Place a non-bypassable interlock at the send boundary: warm_repeat_1 may be sent only after this saved decision passes. DISPATCH:278-288 is the existing send seam; DISPATCH:326-332 collects arm evidence after run_variant and is too late for this gate. See SEQ:30-34 and 110; PLAN:37, 44, 60.
+4. Receipt binding: retain ordinary leg evidence. Add the PLAN attention_engagement object to arms/01_attention_query_swizzle/records/sequence_arm_evidence.json, linked to the warmup path and SHA-256. Preserve manifest, config, payload and as-sent digests; server-to-engine request ID and ordinal; executable, helper and runtime identities; before and after PID and start ticks plus the actual-child env receipt; raw log path, inode, byte range and digest; dispatch specialization and site, device and context and wave size, stream, geometry, cookie, raw device result and completion statuses. Keep parity and speed_comparator as separate receipt links. Set first_engagement_request_ordinal=1 only on proven evidence, otherwise null. kind=marker means device-backed proof; missing or rejected sightings remain raw evidence under no_observation. Keep engagement, terminal arm verdict and teardown distinct (PLAN:37-44; SEQ:110).
+5. On refusal: latch rejection, withhold leg two, keep the original error and partial evidence, and accept no speed. No retry, reboot, borrowed marker or extra request. After an attempted arm use the single checked trial teardown in place of the old stop hook. Skip dependents; continue only unaffected released arms after verified drain and shared safety. Once the initial stop has begun, the block guard must enter checked production recovery exactly once at block exit or shared abort, even on receipt I/O failure. Only a verified current-call restore permits the same owner's one bounded Swift completion; uncertain restore means no completion or blind relaunch. Recovery cannot upgrade the arm result (SEQ:96-108; W/five_leg_stop_recovery_boundary.py:8-41). A passing warmup only permits the remaining four graded legs; it does not accept a speed result.
+
+5. WHAT THE PACKAGE MUST CONTAIN
+
+Exact-byte manifest and provenance: recompute source, patch, build-input, executable, loaded kernel and code-object, config, runner and binding, and runtime pins. Check toolchain and flags, mappings, workload diff, and the exact scored-tuple decision. Reject a probe hash, source commit or version string offered as proof of loaded serving bytes.
+
+Witness implementation and reviewed integration diff: inspect the host and device sites, request propagation, selection bound, fresh storage, device and stream ownership, checked status and readback, and worst-case timeout and cleanup path. Verify the device is the only source of the positive record, and the gate is before leg two. Review cost and measurement boundaries, including asymmetric costs. Reuse the pinned runner and guard and the dispatcher seams without invoking old entrypoints or adding a second teardown or recovery (SEQ:104-108; W/direct_sequence_dispatcher_offline_draft_20261217/README.txt:5-15).
+
+Receipt schema, verifier and offline fault fixtures: recompute hashes and log spans, reconstruct one passing join from raw records, and demonstrate that every refusal below fails at the send interlock, not merely in the final report. Include count and ordering assertions and preflight and receipt I/O faults, teardown failure and once-only recovery cases. Label all fixtures mocked; do not present them as live evidence.
+
+Scoped serving qualification dossier: exact-byte independent review plus separately authorized live qualification of the actual scored tuple and witness policy. Retain raw request, dispatch, device and completion artifacts, scope and overhead findings, and pin the reviewer's disposition. Show the witness path works without extra requests in the scored block. A diagnostic-only build, a successful HTTP response or a mocked pass cannot qualify E. Any separate live qualification requires separate authority (PLAN:27, 57-60; SEQ:114-118).
+
+Dependency interface and acceptance checklist: verify that separately supplied control, parity and operator approval are mandatory inputs, not author booleans. For parity follow PLAN:30-33: DRAFT's a_all_off, b_swizzle, c_swizzle_reduce12; fixed 32/65536/20; lane-cell absent; diagnostic swizzle markers 0/1/1 and the Reduce12 marker only for c; checked sync, finite, written, guard and repeat results; 196608 floats and 786432 bytes, and a direct b-versus-a comparison of merged output. Require exact scored-build kernel-artifact and runtime linkage or an equivalent reviewed capture in the exact binary. See DRAFT:17, 21-30, 37-41, 71-77, 94-122, 191-215. The accepted callback compares b and c each to a; the separate direct c-versus-b increment receipt belongs to Arm 02, not U08.
+
+6. FAILURE AND REFUSAL MATRIX
+
+For every request-1 rejection below: persist result=rejected, kind=no_observation with the reason, no accepted ordinal, no leg two, and no accepted speed. Preserve original bytes and errors where obtainable; mark unavailable fields null. If persistence fails, stop further measurement rather than pretending a receipt exists (PLAN:37-52; SEQ:98, 110).
+
+Release, exact build, parity or control or preflight missing; boot, config or env wrong: at preflight blocked, zero requests and no stop; after a trial boot attempt, reject before send. Preserve expected versus observed pins, approval and receipt errors, boot bytes and the actual-child capture.
+
+No reached eligible dispatch, no device write, zero or stale slot, or only trace, host enqueue, counter or timing: record no_approved_device_witness or the specific reset or write failure. Preserve the request span, candidate dispatches and raw slot and status. Do not infer success from silence.
+
+Combined Reduce12, plain or fallback, lane-cell, other KV mode or wrong scoring site: record wrong_mode with the observed specialization and site and raw tags. Preserve contradictory evidence; do not relabel it as swizzle-only.
+
+Duplicate or conflicting cookies, ambiguous writers, mismatched grid, unjoined stream or unclear request boundaries: record the conflicting candidates and raw spans. Reject the join. Multiple genuinely distinct dispatches are not inherently ambiguous; each claimed one must be separately attributable under the approved capture rule.
+
+Wrong request, other process or build, wrong device or context, boot or fixture event, or late-only sighting: preserve expected and observed request, process, device and event sequence. A sighting after the first-request decision boundary, including on a later request, cannot amend that decision.
+
+Launch, fence, sync or copy error or timeout, unreadable or corrupt record, missing loop audit, or receipt-write failure: preserve raw statuses, audit spans, bytes and the original I/O or workload error. No positive placeholder. A GPU fault or unverified drain is a shared abort; recovery retains its own result.
+
+7. WHAT THIS PACKAGE DELIBERATELY DOES NOT DO
+
+It does not supply the matched serving all-off control (CTRL:3-4; PLAN:55), operator release (PLAN:58; SEQ:118), exact-build component parity or its live binding (PLAN:30-33, 56; W/part3e_component_only_offline_draft_20261217/REVIEW_NOTES.txt:1-15), or the scored warmup receipt (PLAN:60). It does not qualify Arm 02 or lane-cell, change the five-leg regime, extend the EOS waiver beyond the two positive draft-count gates, or infer engagement from speed. A separate qualification receipt is not a scored leg.
+
+8. HONEST GAPS AND DISCREPANCIES
+
+Exact-build route: no accepted device-witness implementation or live scored-tuple qualification is furnished. SEQ:15-16 says "Common engine E: S/build-stage-bin/rpcw-hip/strata" with the d995df88 pin; PLAN:27 says "A new or instrumented engine SHA is not E." These are compatible constraints but block the obvious instrument-and-reuse route. The missing fact is an approved witness that works on E's exact bytes, or approved replacement bytes with a matched same-build control and separate parity binding. Do not assume an external or host-only trace meets the stated device-write requirement.
+
+Runtime, correlation and overhead: the cited records give the rocBLAS SHA and expected ROCm paths, not a complete approved live mapping inventory for the engine, helper and witness. There is no accepted U08 request-to-worker binding, chosen live stream, device or geometry, measured witness overhead, or approved bound for collecting it. These need exact manifest entries, implementation evidence, or live observations; fixture geometry and boot device lines are not substitutes.
+
+Separate release gates: the recovered baseline does not prove attention absences (SEQ:24). The control manifest says "status": "unreleased_draft" and "release": false (CTRL:3-4). The draft says "No host binding is provided by this draft" (DRAFT:130). Missing are the actual accepted control and exact-build parity receipts, the authenticated owner, approval and qualification scope, and approved timing, cutoff and reserve values.
+
+Fixed regime: no contradiction found in PLAN, SEQ or DRAFT with the stated scored regime. DRAFT enables both traces only for its separate probe (DRAFT:71-77), while SEQ requires both absent on the scored arm (SEQ:42); those are different processes and evidence scopes. Do not read "Thinking sampling defaults" as permission to change the template flag: the pinned body explicitly has "chat_template_kwargs": {"enable_thinking": False} (RUNNER:869-873), and SEQ:28 says to preserve the existing request and template fields.
+
+This specification may proceed to offline implementation planning and independent review; no build, qualification run, engine start, request, production action or scored Arm 01 measurement is authorized here.

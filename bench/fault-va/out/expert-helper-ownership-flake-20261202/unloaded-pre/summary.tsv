@@ -1,0 +1,2 @@
+run	exit	wall_s	load_avg_mean	load_avg_max	failures	failed_checks
+001	0	10.89	2.44	2.61	0	

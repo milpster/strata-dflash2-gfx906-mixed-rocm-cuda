@@ -1,0 +1,51 @@
+runner md5: 75cafc211c95a7db382390b763aeee77 (want 75cafc211c95a7db382390b763aeee77)
+runner md5 OK
+[22:54:51] ===== ARM lent2 (leg 1) =====
+[22:54:51] --- runner prep lent2 ---
+[22:54:51] --- runner prep lent2 rc=0 ---
+[22:54:51] --- runner boot lent2 ---
+[22:54:51] --- runner boot lent2 rc=0 ---
+[22:54:51] --- runner leg lent2 ---
+[22:54:51] --- runner leg lent2 rc=0 ---
+[22:54:51] --- runner stop lent2 ---
+[22:54:51] --- runner stop lent2 rc=0 ---
+[22:54:51] --- runner verdict lent2 ---
+[22:54:51] --- runner verdict lent2 rc=0 ---
+[22:54:51] ===== ARM lent2 OK (leg 1) =====
+[22:54:51] ===== ARM lent1 (leg 2) =====
+[22:54:51] --- runner prep lent1 ---
+[22:54:51] --- runner prep lent1 rc=0 ---
+[22:54:51] --- runner boot lent1 ---
+[22:54:51] --- runner boot lent1 rc=0 ---
+[22:54:51] --- runner leg lent1 ---
+[22:54:51] --- runner leg lent1 rc=0 ---
+[22:54:51] --- runner stop lent1 ---
+[22:54:51] --- runner stop lent1 rc=0 ---
+[22:54:51] --- runner verdict lent1 ---
+[22:54:51] --- runner verdict lent1 rc=0 ---
+[22:54:51] ===== ARM lent1 OK (leg 2) =====
+[22:54:51] ===== ARM lent2 (leg 3) =====
+[22:54:51] --- runner prep lent2 ---
+[22:54:51] --- runner prep lent2 rc=0 ---
+[22:54:51] --- runner boot lent2 ---
+[22:54:51] --- runner boot lent2 rc=0 ---
+[22:54:51] --- runner leg lent2 ---
+[22:54:51] --- runner leg lent2 rc=0 ---
+[22:54:51] --- runner stop lent2 ---
+[22:54:51] --- runner stop lent2 rc=0 ---
+[22:54:51] --- runner verdict lent2 ---
+[22:54:51] --- runner verdict lent2 rc=0 ---
+[22:54:51] ===== ARM lent2 OK (leg 3) =====
+[22:54:51] ===== ARM lent1 (leg 4) =====
+[22:54:51] --- runner prep lent1 ---
+[22:54:51] --- runner prep lent1 rc=0 ---
+[22:54:51] --- runner boot lent1 ---
+[22:54:51] --- runner boot lent1 rc=0 ---
+[22:54:51] --- runner leg lent1 ---
+[22:54:51] --- runner leg lent1 rc=0 ---
+[22:54:51] --- runner stop lent1 ---
+[22:54:51] --- runner stop lent1 rc=0 ---
+[22:54:51] --- runner verdict lent1 ---
+[22:54:51] --- runner verdict lent1 rc=0 ---
+[22:54:51] ===== ARM lent1 OK (leg 4) =====
+[22:54:51] ===== WINDOW DONE: all legs completed (k2,k1,k2,k1) =====

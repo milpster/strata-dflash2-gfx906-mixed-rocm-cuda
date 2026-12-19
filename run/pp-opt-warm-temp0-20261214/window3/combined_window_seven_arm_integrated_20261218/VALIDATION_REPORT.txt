@@ -1,0 +1,90 @@
+VALIDATION REPORT - combined_window_seven_arm_integrated_20261218
+Generated offline. Read-only checks only. No --execute, no socket/port/GPU/process touch.
+
+1. POST-REGENERATION PER-FILE DIGEST TABLE (SHA256SUMS covers 21 entries: the 10 top-level files listed below, plus VALIDATION_REPORT.txt itself, plus the 10 files under verification_logs/ appended for reviewer condition C1)
+README.md               60c8bed48d9aafb0994ffa3a90823b7867bcfb0ee596d05e73fdf5d91e036fad
+SAMPLE_PLAN.txt         9c74ded9838e54acbf6e01c5c515f798910b81920372c67acebfd04ed8b308d0
+admission.py            8b0769ca3c0fd4a22889f70cd56b603a1e1c877a9a3953bfc16c17eef64239db
+leg_only.py             b18e547a0343657531db6989167ae2e5d19425c2707fbd63bc134a1d4279f8ee
+prompt_identity.py      d14c121b87f3f0056ef76ecb05f5898beee17edaf7394dd72067c77b917ad54e
+run_removal_probes.py   e9a898a35b56bcd0582450fc43e283a7f4ba0eb8aeacb6e51e7753ac25323683
+stop_supervisor.py      4d21021eb4ee40a71a1554a947d62f26646d8b9c86ae6087c41d96a70fddf46a
+test_window_runner.py   af5988175f9213b8fabc74288e7989cc3919ff17bd46db80fa2638941c8019b6
+trial-launcher.sh       49182bd4a6c2b7d82fbfdf9656533f53b31a5c553ddc4c05acd773e21aa29e32
+window_runner.py        09d8326b1db6083eadf4f39946b30ed89dad3bf6aa4840df0435200b569fcb10
+NOTE: SHA256SUMS now has 21 entries: the 11 top-level files (the 10 listed below plus VALIDATION_REPORT.txt
+itself) plus the 10 files under verification_logs/ appended for reviewer condition C1. A file cannot contain
+its own SHA256, so the table above lists the other top-level files; VALIDATION_REPORT.txt's digest lives in
+SHA256SUMS, not inside this file.
+
+2. DOCUMENTED OFFLINE CHECKS (raw exit codes)
+Full unittest suite   : python3 -B -u test_window_runner.py  -> Ran 140 tests, OK, exit 0
+Guard-removal probes  : python3 -B -u run_removal_probes.py  -> 107/107 removal probes rejected, exit 0
+Shell syntax check    : bash -n trial-launcher.sh            -> exit 0
+Read-only PLAN        : integrated seven-arm window_runner.py PLAN (no --execute) -> exit 0, stderr 0 bytes
+                        output byte-identical to verification_logs/13_seven_arm_plan.log
+Count note: README's pinned "round-five baseline, before the schedule-only change" was 103 tests
+and 89/89 probes. The integrated seven-arm package adds binding/admission coverage, so the live
+integrated counts are 140 tests and 107/107 probes. Both pass. This is coverage growth, not a defect.
+
+3. DEFECTS FOUND
+D1 (parent-reported SHA256SUMS staleness) NOT REPRODUCIBLE at inspection.
+   Parent claim: SHA256SUMS is a byte-copy of the frozen runner manifest (digest e4c4c2b0...), 5
+   entries fail, admission.py unlisted.
+   Observed: on-disk SHA256SUMS digest was ac3a76c4743913ea78ac1c0331c307fc6d76c52f647985658eadd79ff1cb2a08,
+   listed admission.py plus all 10 files, and sha256sum -c --strict SHA256SUMS exited 0.
+   Action: SHA256SUMS regenerated per instruction; regenerated content is byte-identical to the
+   inspected file (idempotent repair). No stale copy present.
+
+D2 (README documentation drift, not a code defect) README.md "Operator command: read-only PLAN"
+   documents the four-arm FROZEN runner (combined_window_runner_20261217/window_runner.py, --out
+   combined-window-20261217-execution) and states "03/06 ... 07 ... All are excluded". The integrated
+   package's real read-only PLAN is the seven-arm invocation in this directory; arms 03/06/07 are not
+   excluded but HELD (admitted only through qualification-receipt gates). This README text is stale
+   relative to the integrated code. No code change made; flagged for documentation owner.
+
+4. CODE CHANGES
+NONE. No test, probe, syntax check, or PLAN run failed, so no source edit was warranted.
+Measurement regime verified byte-identical in code:
+  START_RETRIES = '0' (zero startup retries)
+  Five warm legs: warmup, warm_repeat_1..4 (grade_warmup first)
+  client_contract temperature = 1.0
+  --loop-passes 2 (two passes)
+  --prompt-cache 0 and --conversation-cache-mib 0 (both caches off)
+  retries = 0, no speed threshold
+  prompt pin RENDERED_TOKENS = 154_734
+
+5. PLAN VERDICT (read-only, seven-arm integrated, no --execute)
+All seven arms listed in binding order 01,02,03,04,05,06,07.
+  01 01_attention_all_off_control      ADMITTED  (proven boot record; isolated trial launcher)
+  02 02_selector_mode_zero_control     ADMITTED  (proven boot record; isolated trial launcher)
+  03 03_down_projection_default_control HELD     QUALIFICATION REQUIRED (signed in-window receipt + --arm-authorization)
+  04 04_simt_mode_1                     ADMITTED  (proven boot record; isolated trial launcher)
+  05 05_simt_mode_2                     ADMITTED  (proven boot record; isolated trial launcher)
+  06 06_down_projection_table_on        HELD      QUALIFICATION REQUIRED (signed in-window receipt + --arm-authorization)
+  07 07_wave64                          HELD      QUALIFICATION REQUIRED (signed in-window receipt + --arm-authorization)
+Arms 03, 06, 07 are admitted only through their qualification-receipt gates (held as
+STATIC_PROJECTION_ONLY until a signed in-window receipt and --arm-authorization exist).
+Footer: "Seven-arm binding order (accepted bindings package, release=false)". Exit 0.
+
+6. EVIDENCE PROVENANCE (reviewer C2)
+The 140 unit tests and the 107 guard-removal probes were run by the author lane. The parent confirmed them through digests.
+They were NOT independently re-run by the reviewer. A green offline suite is not live qualification.
+
+7. RECEIPT HASH LIMIT (reviewer C3)
+Qualification-receipt proof hashes are shape-checked and binding-checked only, not semantically verified offline.
+The arm 06 complete per-dispatch witness and the arm 07 serving evidence must be reviewed independently by a human
+before any receipt is signed.
+
+8. ARCHIVED GRADER (reviewer C4)
+window_runner.py:71 names the archived grader.
+  Path   run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py
+  sha256 e486370919d5d510c7cbc1d619852bdb6c57a78d6c64dd0b577df3feeaa5e15c
+The on-disk digest equals the pinned ARCHIVE_SHA (window_runner.py:74).
+Digest IS verified in code: window_runner.py:979 need(digest(ARCHIVE) == ARCHIVE_SHA and digest(PHASE0) == PHASE0_SHA
+  and digest(SAMPLER) == SAMPLER_SHA and digest(CHECKLIST) == CHECKLIST_SHA, 'archived evidence/runner/sampler drift')
+  inside Host.preflight (def window_runner.py:962).
+Also behaviour-checked at window_runner.py:450-453 prepare_archive: need(archived.LEG_NAMES == LEG_NAMES and
+  archived.FASTEST_ARM == ARCHIVED_ARGS[5] and not archived.BOUNDARY_CAPTURE and not archived.STEP2_SEQUENCE,
+  'archived speed regime changed').
+The grader is digest-verified and behaviour-checked; no unverified residual for the grader itself.

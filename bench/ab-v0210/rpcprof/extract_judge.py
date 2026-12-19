@@ -10,6 +10,9 @@ import re
 import statistics
 import sys
 from pathlib import Path
+# R3: skip legs the gate invalidated (sibling .INVALID); reuse the existing selector.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "fault-va"))
+from leg_records import is_invalidated  # noqa: E402
 
 PROMPT_RE = re.compile(r"prompt (\d+) tokens = \d+ reused \+ \d+ read in ([\d.]+) ms \(([\d.]+) tok/s\)")
 GEN_RE = re.compile(r"(\d+) generated in ([\d.]+) ms \(([\d.]+) tok/s\)")
@@ -22,6 +25,8 @@ def main() -> None:
     pp_by_kind: dict[str, list[float]] = {}
     tg_by_kind: dict[str, list[float]] = {}
     for leg in legs:
+        if is_invalidated(str(leg)):
+            continue
         try:
             rec = json.loads(leg.read_text())
         except json.JSONDecodeError:

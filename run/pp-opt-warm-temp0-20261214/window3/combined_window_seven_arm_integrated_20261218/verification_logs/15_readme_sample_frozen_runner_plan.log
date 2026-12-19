@@ -1,0 +1,52 @@
+PLAN ONLY — no health, process inspection, writes, or commands
+Host: approved-prod-host; output: /mnt/srcds/Strata/run/combined-window-20261217-execution
+Before stop: validate configs, sidecars, engine, launcher, restore material and timing; require owned loaded HTTP 200 at http://127.0.0.1:8009/health
+  Expected live config: /mnt/srcds/Strata/prod-config-fastest-on-record-6e2b48f4-9d16742d.json
+  Snapshot state/history: /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed-supervisor.json; /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed-supervisor-events.log
+  Trial sockets must be absent: /mnt/srcds/Strata/run/trial-spill40.sock, /mnt/srcds/Strata/run/trial-spill40-2.sock
+  Trial state/lock must be absent: /mnt/srcds/Strata/run/trial-spill40-supervisor.json; /mnt/srcds/Strata/run/trial-spill40.lock
+  REFUSE_STALE_TRIAL_ARTIFACT lists any present paths before stop; operator archives identified stale artifacts.
+  Initialize archived recorder and CPU tokenizer; check all five requests without sending.
+  Require a fresh --window-id and one-use --restore-disposition with an operator HMAC for both live production socket paths.
+Stop: same owner invokes /mnt/srcds/Strata/stop-prod.sh standalone once (state-file TERM within the script)
+  Verify 20s quiet: peer identities gone, port free, no surviving launcher, production drained
+  Production sockets: /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock, /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock, /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed.sock, /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed2.sock
+  Require fresh post-stop quiet receipt: /mnt/srcds/Strata/run/combined-window-20261217-execution/preboot-quiet.json
+  After stop only: busy port or undrained production enters restore/recovery hold.
+  Apply and audit approved disposition only to identified drained residuals; verify both restore paths absent.
+Deadline from stop: 5h 00m 00s; restore reserve: 0h 45m 00s; no new leg at/after 4h 15m 00s
+01 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/01_attention_all_off_control.config.json
+  Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/01_attention_all_off_control.record.json; expected engine SHA256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+  Isolated /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_runner_20261217/trial-launcher.sh; STRATA_PROD_CONFIG=/mnt/srcds/Strata/run/combined-window-20261217-execution/01-01_attention_all_off_control.config/window-config.json; STRATA_START_RETRIES=0
+  Require /mnt/srcds/Strata/run/combined-window-20261217-execution/01-01_attention_all_off_control.config/arm-identity.json before legs
+  Prove live config, executable, argv and environment before POST
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py --out /mnt/srcds/Strata/run/combined-window-20261217-execution/01-01_attention_all_off_control.config --drafting on --lost-reruns 0 --variants fastest_looped_speed run (leg-only import; not CLI)
+  Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+  Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+02 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/02_selector_mode_zero_control.config.json
+  Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/02_selector_mode_zero_control.record.json; expected engine SHA256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+  Isolated /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_runner_20261217/trial-launcher.sh; STRATA_PROD_CONFIG=/mnt/srcds/Strata/run/combined-window-20261217-execution/02-02_selector_mode_zero_control.config/window-config.json; STRATA_START_RETRIES=0
+  Require /mnt/srcds/Strata/run/combined-window-20261217-execution/02-02_selector_mode_zero_control.config/arm-identity.json before legs
+  Prove live config, executable, argv and environment before POST
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py --out /mnt/srcds/Strata/run/combined-window-20261217-execution/02-02_selector_mode_zero_control.config --drafting on --lost-reruns 0 --variants fastest_looped_speed run (leg-only import; not CLI)
+  Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+  Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+03 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/04_simt_mode_1.config.json
+  Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/04_simt_mode_1.record.json; expected engine SHA256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+  Isolated /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_runner_20261217/trial-launcher.sh; STRATA_PROD_CONFIG=/mnt/srcds/Strata/run/combined-window-20261217-execution/03-04_simt_mode_1.config/window-config.json; STRATA_START_RETRIES=0
+  Require /mnt/srcds/Strata/run/combined-window-20261217-execution/03-04_simt_mode_1.config/arm-identity.json before legs
+  Prove live config, executable, argv and environment before POST
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py --out /mnt/srcds/Strata/run/combined-window-20261217-execution/03-04_simt_mode_1.config --drafting on --lost-reruns 0 --variants fastest_looped_speed run (leg-only import; not CLI)
+  Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+  Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+04 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/05_simt_mode_2.config.json
+  Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/05_simt_mode_2.record.json; expected engine SHA256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+  Isolated /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_runner_20261217/trial-launcher.sh; STRATA_PROD_CONFIG=/mnt/srcds/Strata/run/combined-window-20261217-execution/04-05_simt_mode_2.config/window-config.json; STRATA_START_RETRIES=0
+  Require /mnt/srcds/Strata/run/combined-window-20261217-execution/04-05_simt_mode_2.config/arm-identity.json before legs
+  Prove live config, executable, argv and environment before POST
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py --out /mnt/srcds/Strata/run/combined-window-20261217-execution/04-05_simt_mode_2.config --drafting on --lost-reruns 0 --variants fastest_looped_speed run (leg-only import; not CLI)
+  Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+  Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+Arm failures: stop window and restore
+Restore once: /mnt/srcds/Strata/launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh (default config /mnt/srcds/Strata/prod-config-fastest-on-record-6e2b48f4-9d16742d.json); HTTP 200, intact/newer history, exactly one POST to http://127.0.0.1:8009/v1/chat/completions
+  Save identity: /mnt/srcds/Strata/run/combined-window-20261217-execution/restore-identity.json; completion: /mnt/srcds/Strata/run/combined-window-20261217-execution/restore-completion.json

@@ -1,0 +1,10 @@
+{
+  "label": "arm1-after",
+  "http_code": 503,
+  "wall_s": 151.713,
+  "body_head": "{\"error\": {\"type\": \"server_error\", \"message\": \"the engine exited before it was ready (see /mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/s1s3-ab-20261205/logs/pp8k-B-engine.log)\\nthe engine process ended: exit code 1\\nthe engine log's last lines:\\n  strata generate: CPU pool: 7 workers by default (8 physical cores, 16 logical processors; bounded by every physical core but the host's)\\n  strata gener",
+  "fatal_lines": "",
+  "elog_start": 1976,
+  "elog_end": 3531,
+  "ts": 1796555088
+}

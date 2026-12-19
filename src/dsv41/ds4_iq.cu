@@ -722,6 +722,180 @@ __global__ void __launch_bounds__(kThreads) down_kernel(const Args a, int groups
     }
 }
 
+#if defined(STRATA_DS4_MOE_EXP)
+// ---------------------------------------------------------------- the P1 experimental token kernels (STRATA_DS4_MOE_EXP)
+// One kernel a role with the four landed deltas as run-time options (ds4_iq.cuh's MoeTune): rows a warp (rw), warps a
+// block (rg), a 1-D item grid, and the pass's activation row staged in shared memory.  Each gate on its own; with all of
+// them off the kernel does the release kernel's work item for work item, lane for lane.
+//
+// Which variants keep the bits: flat moves a block's (group, tile) from two grid dimensions to one, and act_smem moves the
+// same bytes from global to shared - both leave every lane's integer dot and the reduction tree alone, so they are
+// bitwise.  lpr and rg change how many lanes a row spans, hence the reduction tree, hence the rounding: they are bounded
+// (1e-4 relative), as the plan's F4 says.
+__device__ __forceinline__ float lanes_sum_rt(float v, int rw) {   // lanes_sum<RW> with RW a run-time value
+#pragma unroll
+    for (int o = 16 / rw; o > 0; o >>= 1) v += __shfl_xor_sync(0xffffffffu, v, o);
+    return v;
+}
+
+template <int T, int NE>
+__global__ void __launch_bounds__(kThreads) moe_x_gu_kernel(const Args a, int groups, MoeTune t, int ntile) {
+    const int rw = t.lpr > 0 ? t.lpr : kGuRW, warps = t.rg > 0 ? t.rg : kWarps;
+    const int LPR = 32 / rw;
+    constexpr int kBPS = kQK<T> == 32 ? 1 : 8;
+    const int kStep = LPR / kBPS;
+    __shared__ __align__(16) uint32_t tab[kTabWords<T>];
+    __shared__ int es[NE], xr[NE];
+    extern __shared__ __align__(16) int8_t smem[];
+    const int nsb = a.n_embd / 32, nblk = nsb / kBPS;
+    int8_t* xs = smem;
+    float* xsd = (float*) (smem + (size_t) a.n_embd);
+    const bool stage = t.act_smem != 0 && NE == 1;   // (one entry a pass: the decode case the delta targets)
+    const size_t rb = row_bytes_t<T>(a.n_embd);
+    const int items = groups * ntile;
+    const int stride = t.flat != 0 ? gridDim.x : items;
+    const int warp = (int) threadIdx.x >> 5, lane32 = (int) threadIdx.x & 31;
+    bool loaded = false;
+    for (int item = t.flat != 0 ? (int) blockIdx.x : (int) blockIdx.y * ntile + (int) blockIdx.x; item < items;
+         item += stride) {
+        const int grp = item / ntile, tile = item % ntile;
+        const uint8_t* blob;
+        int m0, m1;
+        if (!group(a, grp, blob, m0, m1)) continue;   // (uniform)
+        if (!loaded) { load_tab_fast<T>(tab); loaded = true; }
+        for (int mm = m0; mm < m1; mm += NE) {
+            const int ne = min(NE, m1 - mm);
+            __syncthreads();
+            if ((int) threadIdx.x < ne) {
+                const int e = a.grp_ptr != nullptr ? a.grp_ent[mm + threadIdx.x] : mm + threadIdx.x;
+                es[threadIdx.x] = e;
+                xr[threadIdx.x] = a.grp_ptr != nullptr ? e >> 3 : 0;
+            }
+            if (stage && ne == 1) {   // the row once a pass, not re-read from global by every warp
+                const int8_t* src = a.xq + (size_t) xr[0] * a.n_embd;
+                for (int i = (int) threadIdx.x; i < a.n_embd; i += (int) blockDim.x) xs[i] = src[i];
+                const float* dsrc = a.xd + (size_t) xr[0] * nsb;
+                for (int i = (int) threadIdx.x; i < nsb; i += (int) blockDim.x) xsd[i] = dsrc[i];
+            }
+            __syncthreads();
+            if (warp >= warps) continue;   // (rg below the block's 8 warps: the spare warps only meet the barriers)
+            const int row = (tile * warps + warp) * rw + lane32 / LPR, lane = lane32 % LPR;
+            const int ib0 = kBPS == 8 ? lane & 7 : 0, blk0 = kBPS == 8 ? lane >> 3 : lane;
+            const uint8_t* g = blob + a.tr[0] + (size_t) row * rb;
+            const uint8_t* u = blob + a.tr[1] + (size_t) row * rb;
+            float ag[NE], au[NE];
+#pragma unroll
+            for (int i = 0; i < NE; ++i) ag[i] = au[i] = 0.0f;
+            for (int blk = blk0; blk < nblk; blk += kStep) {
+                const int kb = blk * kBPS + ib0;
+                Sub sg, su;
+                decode_fast_b<T>(g + (size_t) blk * Ty<T>::B, ib0, tab, sg);
+                decode_fast_b<T>(u + (size_t) blk * Ty<T>::B, ib0, tab, su);
+#pragma unroll
+                for (int i = 0; i < NE; ++i)
+                    if (i < ne) {
+                        int4 xa, xb;
+                        float dx;
+                        if (stage && ne == 1) {
+                            xa = *(const int4*) (xs + (size_t) kb * 32);
+                            xb = *(const int4*) (xs + (size_t) kb * 32 + 16);
+                            dx = xsd[kb];
+                        } else {
+                            const int4* xp = (const int4*) (a.xq + (size_t) xr[i] * a.n_embd + (size_t) kb * 32);
+                            xa = xp[0];
+                            xb = xp[1];
+                            dx = a.xd[(size_t) xr[i] * nsb + kb];
+                        }
+                        ag[i] = fmaf(dx, sub_dot<T>(sg, xa, xb), ag[i]);
+                        au[i] = fmaf(dx, sub_dot<T>(su, xa, xb), au[i]);
+                    }
+            }
+#pragma unroll
+            for (int i = 0; i < NE; ++i)
+                if (i < ne) {
+                    const float gv = lanes_sum_rt(ag[i], rw), uv = lanes_sum_rt(au[i], rw);
+                    if (lane == 0) a.h[(size_t) es[i] * a.n_ff + row] = swiglu(gv, uv, a.limit);
+                }
+        }
+    }
+}
+
+template <int T, int NE>
+__global__ void __launch_bounds__(kThreads) moe_x_dn_kernel(const Args a, int groups, MoeTune t, int ntile) {
+    const int rw = t.lpr > 0 ? t.lpr : kDnRW, warps = t.rg > 0 ? t.rg : kWarps;
+    const int LPR = 32 / rw;
+    constexpr int kBPS = kQK<T> == 32 ? 1 : 8;
+    const int kStep = LPR / kBPS;
+    __shared__ __align__(16) uint32_t tab[kTabWords<T>];
+    __shared__ int es[NE];
+    extern __shared__ __align__(16) int8_t smem[];
+    const int nsb = a.n_ff / 32, nblk = nsb / kBPS;
+    int8_t* hs = smem;
+    float* hsd = (float*) (smem + (size_t) a.n_ff);
+    const bool stage = t.act_smem != 0 && NE == 1;
+    const size_t rb = row_bytes_t<T>(a.n_ff);
+    const int items = groups * ntile;
+    const int stride = t.flat != 0 ? gridDim.x : items;
+    const int warp = (int) threadIdx.x >> 5, lane32 = (int) threadIdx.x & 31;
+    bool loaded = false;
+    for (int item = t.flat != 0 ? (int) blockIdx.x : (int) blockIdx.y * ntile + (int) blockIdx.x; item < items;
+         item += stride) {
+        const int grp = item / ntile, tile = item % ntile;
+        const uint8_t* blob;
+        int m0, m1;
+        if (!group(a, grp, blob, m0, m1)) continue;
+        if (!loaded) { load_tab_fast<T>(tab); loaded = true; }
+        for (int mm = m0; mm < m1; mm += NE) {
+            const int ne = min(NE, m1 - mm);
+            __syncthreads();
+            if ((int) threadIdx.x < ne) es[threadIdx.x] = a.grp_ptr != nullptr ? a.grp_ent[mm + threadIdx.x] : mm + threadIdx.x;
+            if (stage && ne == 1) {
+                const int8_t* src = a.hq + (size_t) es[0] * a.n_ff;
+                for (int i = (int) threadIdx.x; i < a.n_ff; i += (int) blockDim.x) hs[i] = src[i];
+                const float* dsrc = a.hd + (size_t) es[0] * nsb;
+                for (int i = (int) threadIdx.x; i < nsb; i += (int) blockDim.x) hsd[i] = dsrc[i];
+            }
+            __syncthreads();
+            if (warp >= warps) continue;
+            const int row = (tile * warps + warp) * rw + lane32 / LPR, lane = lane32 % LPR;
+            const int ib0 = kBPS == 8 ? lane & 7 : 0, blk0 = kBPS == 8 ? lane >> 3 : lane;
+            const uint8_t* d = blob + a.tr[2] + (size_t) row * rb;
+            float ad[NE];
+#pragma unroll
+            for (int i = 0; i < NE; ++i) ad[i] = 0.0f;
+            for (int blk = blk0; blk < nblk; blk += kStep) {
+                const int kb = blk * kBPS + ib0;
+                Sub sd;
+                decode_fast_b<T>(d + (size_t) blk * Ty<T>::B, ib0, tab, sd);
+#pragma unroll
+                for (int i = 0; i < NE; ++i)
+                    if (i < ne) {
+                        int4 ha, hb;
+                        float dx;
+                        if (stage && ne == 1) {
+                            ha = *(const int4*) (hs + (size_t) kb * 32);
+                            hb = *(const int4*) (hs + (size_t) kb * 32 + 16);
+                            dx = hsd[kb];
+                        } else {
+                            const int4* hp = (const int4*) (a.hq + (size_t) es[i] * a.n_ff + (size_t) kb * 32);
+                            ha = hp[0];
+                            hb = hp[1];
+                            dx = a.hd[(size_t) es[i] * nsb + kb];
+                        }
+                        ad[i] = fmaf(dx, sub_dot<T>(sd, ha, hb), ad[i]);
+                    }
+            }
+#pragma unroll
+            for (int i = 0; i < NE; ++i)
+                if (i < ne) {
+                    const float v = lanes_sum_rt(ad[i], rw);
+                    if (lane == 0) a.part[(size_t) es[i] * a.n_embd + row] = v;
+                }
+        }
+    }
+}
+#endif   // STRATA_DS4_MOE_EXP
+
 // ---------------------------------------------------------------- the prompt path's sets
 constexpr int BM = 64, BN = 64, TM = 4, TN = 4;
 static_assert((BM / TM) * (BN / TN) == kThreads, "one output tile a thread");
@@ -1151,8 +1325,112 @@ int resident_ctas() {   // (a static a kernel: the occupancy differs by the code
 // they share all the blocks, and a block loads its codebook once.  HIP: a block an item (the full grid).
 template <int T>
 inline int items_grid(int items, int resident) { return std::max(1, std::min(items, resident)); }
+}  // namespace
+
+// (outside the anonymous namespace: ds4_iq.cuh declares these, so the parity test links them)
+bool moe_exp_built() {
+#if defined(STRATA_DS4_MOE_EXP)
+    return true;
+#else
+    return false;
+#endif
+}
+
+namespace {
+int env_int(const char* name, int def) {
+    const char* v = std::getenv(name);
+    return v == nullptr || v[0] == 0 ? def : std::atoi(v);
+}
+MoeTune& tune_slot() {
+    static MoeTune t = [] {
+        MoeTune r;
+        const bool built = moe_exp_built();
+        auto ask = [&](const char* n, int d) {
+            const int v = env_int(n, d);
+            if (v != d && !built)
+                std::fprintf(stderr, "ds4 iq: %s is set but this build has no STRATA_DS4_MOE_EXP=1: the default kernels run\n", n);
+            return built ? v : d;
+        };
+        r.act_smem = ask("STRATA_DS4_MOE_ACT_SMEM", 0) != 0;
+        r.flat = ask("STRATA_DS4_MOE_FLAT", 0) != 0;
+        r.lpr = ask("STRATA_DS4_MOE_LPR", 0);
+        r.rg = ask("STRATA_DS4_MOE_RG", 0);
+        r.dedup = ask("STRATA_DS4_MOE_DEDUP", 0) != 0;
+        r.dec_ks = ask("STRATA_DS4_MOE_DEC_KS", 0);
+        if (r.lpr != 0 && (r.lpr < 1 || r.lpr > 32 || 32 % r.lpr != 0)) {
+            std::fprintf(stderr, "ds4 iq: STRATA_DS4_MOE_LPR=%d is not a divisor of 32: the type's own rows a warp stay\n", r.lpr);
+            r.lpr = 0;
+        }
+        if (r.rg != 0 && (r.rg < 1 || r.rg > kWarps)) {
+            std::fprintf(stderr, "ds4 iq: STRATA_DS4_MOE_RG=%d is outside 1..%d: the block's %d warps stay\n", r.rg, kWarps, kWarps);
+            r.rg = 0;
+        }
+        if (r.dedup != 0)
+            std::fprintf(stderr, "ds4 iq: STRATA_DS4_MOE_DEDUP is not landed (castagna's moe-vec.cu is not on disk): ignored\n");
+        if (r.dec_ks != 0)
+            std::fprintf(stderr, "ds4 iq: STRATA_DS4_MOE_DEC_KS is not landed (castagna's moe-vec.cu is not on disk): ignored\n");
+        r.dedup = 0;
+        r.dec_ks = 0;
+        return r;
+    }();
+    return t;
+}
+}  // namespace
+
+MoeTune moe_tune() { return tune_slot(); }
+void set_moe_tune(const MoeTune& t) { tune_slot() = t; }
+
+namespace {
+#if defined(STRATA_DS4_MOE_EXP)
+// The experimental path: one kernel a role, the MoeTune gates choosing what it does.  A gate that is set but cannot be
+// taken (a pass of several entries with act_smem, a row shape the tiling does not divide) falls back to the release
+// kernel for that launch and says so once, so an A/B never reads a silently-ignored gate as a measured zero.
+template <int T, int NE, bool GU>
+bool launch_x(const Args& a, int groups, const MoeTune& t, cudaStream_t s) {
+    const int kk = GU ? a.n_embd : a.n_ff, out = GU ? a.n_ff : a.n_embd;
+    const int rw = t.lpr > 0 ? t.lpr : (GU ? kGuRW : kDnRW), rg = t.rg > 0 ? t.rg : kWarps;
+    if (out % (rg * rw) != 0 || kk % 256 != 0) return false;   // (the tiling must cover the rows exactly)
+    const int ntile = out / (rg * rw), items = groups * ntile;
+    const size_t smem = (t.act_smem != 0 && NE == 1) ? (size_t) kk + (size_t) (kk / 32) * sizeof(float) : 0;
+    const int blocks = t.flat != 0 ? std::min(items, std::max(1, resident_ctas<GU ? moe_x_gu_kernel<T, NE> : moe_x_dn_kernel<T, NE>>())) : items;
+    const dim3 grid = t.flat != 0 ? dim3((unsigned) blocks) : dim3((unsigned) ntile, (unsigned) groups);
+    if (GU) strata_ds4_launch(moe_x_gu_kernel<T, NE>, grid, kThreads, smem, s, a, groups, t, ntile);
+    else strata_ds4_launch(moe_x_dn_kernel<T, NE>, grid, kThreads, smem, s, a, groups, t, ntile);
+    return true;
+}
+// (the flat grid without a persistent loop is the same item count; `flat` here means the 1-D launch plus, for a pass of one
+// entry, the resident-block loop - the plan's delta 2)
+template <int T, int NE>
+bool launch_x_ne(const Args& a, int groups, const MoeTune& t, cudaStream_t s, bool gu) {
+    return gu ? launch_x<T, NE, true>(a, groups, t, s) : launch_x<T, NE, false>(a, groups, t, s);
+}
+template <int T>
+bool launch_x_typed(const Args& a, int groups, int ne, const MoeTune& t, cudaStream_t s, bool gu) {
+    if (ne <= 1) return launch_x_ne<T, 1>(a, groups, t, s, gu);
+    if (ne <= 4) return launch_x_ne<T, 4>(a, groups, t, s, gu);
+    if (ne <= 8) return launch_x_ne<T, 8>(a, groups, t, s, gu);
+    return launch_x_ne<T, 16>(a, groups, t, s, gu);
+}
+template <int T>
+bool moe_x_launch(const Args& a, int groups, int ne, cudaStream_t s, bool gu) {
+    const MoeTune& t = tune_slot();
+    if (!t.act_smem && !t.flat && t.lpr == 0 && t.rg == 0) return false;   // every gate off: the release kernel
+    if (t.act_smem != 0 && ne > 1) {
+        static bool said = false;
+        if (!said) {
+            said = true;
+            std::fprintf(stderr, "ds4 iq: STRATA_DS4_MOE_ACT_SMEM is taken only for a pass of one entry; a window keeps the release kernel\n");
+        }
+    }
+    return launch_x_typed<T>(a, groups, ne, t, s, gu);
+}
+#endif   // STRATA_DS4_MOE_EXP
+
 template <int T, int NE>
 void launch_gu(const Args& a, int groups, cudaStream_t s) {
+#if defined(STRATA_DS4_MOE_EXP)
+    if (moe_x_launch<T>(a, groups, NE, s, true)) return;
+#endif
     const int tiles = a.n_ff / (kWarps * kGuRW);
     if constexpr (kPersist<T>)
         strata_ds4_launch(gate_up_kernel<T, NE>, items_grid<T>(groups * tiles, resident_ctas<gate_up_kernel<T, NE, kGuRW>>()), kThreads, 0, s, a, groups);
@@ -1161,6 +1439,9 @@ void launch_gu(const Args& a, int groups, cudaStream_t s) {
 }
 template <int T, int NE>
 void launch_dn(const Args& a, int groups, cudaStream_t s) {
+#if defined(STRATA_DS4_MOE_EXP)
+    if (moe_x_launch<T>(a, groups, NE, s, false)) return;
+#endif
     const int tiles = a.n_embd / (kWarps * kDnRW);
     if constexpr (kPersist<T>)
         strata_ds4_launch(down_kernel<T, NE>, items_grid<T>(groups * tiles, resident_ctas<down_kernel<T, NE, kDnRW>>()), kThreads, 0, s, a, groups);

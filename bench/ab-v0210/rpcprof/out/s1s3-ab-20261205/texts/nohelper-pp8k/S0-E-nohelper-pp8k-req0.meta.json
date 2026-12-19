@@ -1,0 +1,17 @@
+{
+ "index": 0,
+ "arm": "S0-E",
+ "leg": "nohelper-pp8k",
+ "content_from": "content",
+ "chars": 775,
+ "response_sha256": "b975a3860d2d4536b65f2ef047866988b3b676103f3795f270dccf8dd4de75e4",
+ "finish_reason": "length",
+ "usage": {
+  "prompt_tokens": 8032,
+  "completion_tokens": 512,
+  "total_tokens": 8544,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ }
+}

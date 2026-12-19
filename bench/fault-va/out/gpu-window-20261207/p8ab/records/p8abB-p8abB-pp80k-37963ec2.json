@@ -1,0 +1,51 @@
+{
+ "arm": "p8abB",
+ "leg": "p8abB-pp80k-37963ec2",
+ "kind": "prefill",
+ "ctx": 442851,
+ "max_tokens": 512,
+ "ts": 1796640113.543,
+ "walls": [
+  189.653
+ ],
+ "wall_s": 189.656,
+ "content_from": "content",
+ "prompt_bytes": 442851,
+ "prompt_sha256": "e0f53e971c3d10e2c9d0935736ad8157cf0cc10e759f03ff5b87062a9afdddbb",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 189.653,
+   "content_from": "content",
+   "response_sha256": "ae746892ebedd294d7dd8289807cd48cc0d3eea4c18d2d7a35fa26c999a4ee98",
+   "elog_start": 12476,
+   "elog_end": 32044,
+   "hlog_start": 1905,
+   "hlog_end": 1905
+  }
+ ],
+ "sha256": "ae746892ebedd294d7dd8289807cd48cc0d3eea4c18d2d7a35fa26c999a4ee98",
+ "elog": "/mnt/srcds/Strata/bench/fault-va/out/gpu-window-20261207/p8ab/logs/p8ab-B.engine.log",
+ "elog_start": 12476,
+ "elog_end": 32044,
+ "hlog": "/mnt/srcds/Strata/bench/fault-va/out/gpu-window-20261207/p8ab/logs/p8ab-B-helper.log",
+ "hlog_start": 1905,
+ "hlog_end": 1905,
+ "mem": {
+  "engine_pid": 2304378,
+  "cached_start_mib": 9394,
+  "cached_end_mib": 1288,
+  "max_rss_mib": 37439,
+  "min_avail_mib": 11705,
+  "max_swap_used_mib": 5666,
+  "max_vram_mib": {
+   "card3": 16236,
+   "card4": 409,
+   "card2": 16339,
+   "nvidia0": 7301
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261207-p8ab/rpcw-hip/strata",
+ "engine_sha256": "37963ec2d85845600d77d81aad207d489d95ad0d61d449fd19057fb8a09ba968",
+ "engine_identity_reason": null
+}

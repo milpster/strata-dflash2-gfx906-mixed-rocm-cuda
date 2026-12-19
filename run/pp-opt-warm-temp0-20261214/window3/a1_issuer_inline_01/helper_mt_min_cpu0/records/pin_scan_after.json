@@ -1,0 +1,31 @@
+{
+ "pin_failed": [],
+ "prefill_pin_took": [
+  "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)",
+  "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)"
+ ],
+ "loop_pin_took": [
+  "strata loop_adapter: STRATA_PREFILL_ATOMICS=not_allowed: loop BLAS handle atomics disallowed (the pin took)",
+  "strata loop_adapter: STRATA_PREFILL_ATOMICS=not_allowed: loop BLAS handle atomics disallowed (the pin took)"
+ ],
+ "on_readback": [
+  "strata generate: --warm-repeat-determinism ON: adaptive swaps frozen, pcie_frac=0, prefill CPU share off (read-back 0.0), STRATA_IQ_MT_MIN=1 (read-back 1), served prompt and loop GEMM atomics pinned off (a failed pin stops the start; pin lines follow), prompt helper pipe off, claim batch 1 (read-back at helper open), hipBLASLt table off, helper timeout 600000 ms; warm temperature-zero repeats are pinned to boot residency and helper fill"
+ ],
+ "on_readback_share_zero": true,
+ "on_readback_mtmin_one": true,
+ "claim_batch_1": [
+  "strata generate: --warm-repeat-determinism: helper busy answers fail the request; claim batch read-back 1"
+ ],
+ "refusal_lines": [],
+ "split_across_lines": [
+  "strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)"
+ ],
+ "split_dense_lines": [
+  "strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only",
+  "strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only",
+  "strata generate: layer split: CUDA1 holds its weights; 13.98 GiB free (its session follows the split search)",
+  "strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 11.65 GiB free",
+  "strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5102 slots (10.14 GiB), 5102 of its 9216 profiled pairs; slot 0 verified",
+  "strata generate: layer split: CUDA0 runs layers 0-29"
+ ]
+}

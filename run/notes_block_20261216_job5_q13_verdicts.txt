@@ -1,0 +1,231 @@
+2026-12-16 job 5 verdicts, Q13 result and the engine-death record after the nineteenth append
+  operator routing restated 2026-12-16, verbatim
+    you know the rules: youre orchestrator, you delegate everything. keep prod always busy unless needed otherwise. glm 5.3 flash for easy stuff, gpt 6.2 sol for more complex stuff, deepseek v 4.1 flash 1017 as reviewer for iteration
+    applied as before
+    GLM 5.3 Flash was refused at the 95 percent floor earlier today
+      this append is the retry on Flash; DeepSeek takes easy work again if it is refused
+  eighteenth append, notes lane report and parent verification
+    notes lane report: 230136 B, 1819 lines, sha256 fe172787bdf4ad6c9c54c45fe0015ce9f2a3b9c95bcc4fcc17135385617da3ef
+      prefix cmp exit 0
+      block 7922 B at 1a33f7fb
+      pre-append copy run/brainfile_preappnd_20261216f.bin
+    parent verification found the file later at 234487 B, 1855 lines, sha256 fe61b55111899abf95c8dfbbb66117776b7174a09555de4be37fe60299ea95fb
+      mtime 04:02:58
+      first 222214 B intact, cmp exit 0
+      cause: the foreign append below
+  foreign append by the runner-owner fixer
+    its job 5 block, 36 lines and 4351 B, went into brainfile.txt directly at 2026-12-16 04:02
+    no block file, no pre-append copy
+    content accurate and equal to the parent verification
+    process note
+      only the notes lane appends
+      the fixer is told from job 6 on not to write the brainfile
+      the segment is saved as a block file by this append: run/notes_block_20261216_fixer_job5_selfappend.txt
+  job 5 parent-verified 2026-12-16
+    commits on quality-arm-driver over e20e7c4b9d
+      b8da735ecd last-boot split-line scan, three harness cases
+      69614caacc reader class report-only, four cases
+    only runner and harness, 112 insertions 37 deletions
+    committed blobs equal to the working copies
+      runner 1a82cecfc20fa52bce6acc17c08a720f09b8be8a618c67a9246265cd2d4f160d
+      harness 74dab25521074a258fb7e420cf5082cf79f72c62fba25a7edcbececb4626f7c5
+    unchanged: reader ff5b16b3, strict analyzer 97a606b5, stop-all.sh 3d960d3e, run_warm_temp0_ladder.py c002bb50, draft_on runner 8ff831f8, part3d runner b48aaf6d
+    step2-harness-range-followups.log TOTAL 187 checks, 187 passed, 0 failed, zero FAIL lines
+    older logs unchanged 183, 170, 136, 162
+    red re-run in window3/scratch_range_fix/red_rerun_evidence
+      RED_RERUN_RECORD.txt, harness_executed.py, harness_used_at_5c85af5b2a.py, runner_used_at_f94666ee17.py, red_rerun.log, ws
+      line 658 TOTAL 170 checks, 158 passed, 12 failed
+      the old copy renamed harness_committed_f94666ee17_NOT_the_red_harness.py with NOTE_renamed_old_harness_copy.txt
+    armed runner sha now 1a82cecf at 69614caacc, pending its reviewer look in session ses_d8389de86ffeWgNW69MzeUf5az
+    item 5.4, the new leg gates, parked and replaced by job 6
+  job 4 reviewer verdict 2026-12-16
+    DeepSeek, session ses_d83b18565ffeOdEyz7iWVmgTOe, at ec8c88e62a to e20e7c4b9d
+    REVISE with three required changes, all evidence-side
+    no isolation, provenance or restore defect
+    required 1 the GDN gate must not accept STATE_HASH_GDN
+      gdn_alt sums serve and prefill at runner 1618 to 1621
+      add gdn_prefill_all_legs
+    required 2 a nonzero swap peak must fail the leg
+      add mem_peak_max_swap_zero
+      the value is machine-wide
+    required 3 per-card VRAM presence against the cards the sampler reads
+      EXPECTED_VRAM_CARDS
+      this box exposes card2, card3, card4
+      the fixture uses card0 and card1
+    confirmed
+      sampler bound by pid and start ticks
+      clear_refs reset best-effort, 1 s poll
+      nvidia-smi once per second, about 500 spawns per leg
+      provenance refusal before any stop or boot
+      worktree field on the stated basis
+      restore_ok, bounded restore error, REFUSING mode guard
+      pack table pin fails closed both ways
+      no vacuous harness case
+      timed ladder and manual restore unchanged
+      A1 clean
+    dossier gates table
+      same_process true
+      503 and empty ids void the leg
+      provenance per arm already enforced
+    optional notes
+      1 mem_peak_rss_reset_ok
+      2 nvidia-smi cadence
+      3 cap the declared_worktree read
+      4 the drafting-off capture has no GDN gate
+      5 require_trace_coverage false now always in evidence.json
+      6 fixture cards
+  job 6 dispatched to the runner owner on surplus/gpt-6.2-sol#high, returned ID matched
+    the three required changes plus the optional notes 1, 3 and 4 as revertable commits
+    harness into window3/step2-harness-evidence-gates.log
+    no brainfile writes
+  A1 brief second version 2026-12-16
+    Sol fixer session ses_d83517468ffeGyCFwDLMlxo8sN
+    window3/a1_window_brief.txt 31813 B, 163 lines, sha256 6ad0052a202921c49cc76c0fd0b956f47a8924d2f1d397ff8b60a57629b6b2b1
+    from the committed runner and harness at e20e7c4b9d, marked pending approval
+    gate table
+      the runner requires GDN_HASH or STATE_HASH_GDN on every leg, so the watcher must require an anchored prefill GDN_HASH line per leg
+      the runner checks HTTP 200, same_process true, nonempty ids, pid and start ticks bound to boot
+      provenance enforced before prepare and boot
+      the runner requires only numeric swap and a nonempty VRAM map, so the watcher must require swap 0 and every expected card
+    open
+      indirect issuer-effect evidence for a positive claim
+      a 900 s watchdog on an active request
+      the 3600 cap
+    reading: all three legs differing is the expected useful null
+  design look verdict 2026-12-16
+    dossier reviewer session ses_d8384c0b9ffeBLfRJmwQrL98F6 on window3/diagnostic_engine_build_design.txt
+    REVISE with six exact changes; design called sound, isolated and the right shape
+    R1 promote two digests into mask 0x1
+      layer 0 FP32 router logits before top-k, 32 MiB
+      entering GDN state plus conv history at layer 0 and layer 1, 2 times 3.12 MiB
+      basis GDN_HASH index 0 634a in all three legs, index 1 f80d f80d 2a97
+      plus 38.2 MiB, zero added host synchronisations
+    R2 name the chunk-index convention, saved legs print chunk 1, and make an empty selection a gate failure
+    R3 digest count nine and 144 bytes, or state ids and w as one digest
+    R4 restate the cost
+      179 ninja_log entries, last entry strata at 357567 ms
+      hip-build.log 178 of 178
+      so a 178-step invocation last-step end time, not an end-to-end build time
+    R5 runner integration facts
+      the path-key regex at runner 233 already matches the trace path name
+      the switch name is neither pinned nor stripped
+      the prefix goes under the attempt records
+    R6 the byte-identical default path restated as provable
+      every site inside one mask guard
+      behavioural off gate: same first-logits bytes, claim-trace and GDN_HASH lines, no trace file
+    answers: authorize the build now, keep the window as a later ask; no digest on the verify or draft path
+    confirmed facts
+      serve/server.py 1363 to 1365 pipes engine stdout
+      cublasSetWorkspace no-op at hip_compat/cublas_v2.h 27
+      the 649 MiB arithmetic verified
+      the build recipe matches the machine facts
+    design revision dispatched to the designer session ses_d83c97c6bffegmTJylni9N8sO6 on Sol with R1 to R6 plus an arena-zero switch to assess
+  A0 capture-graph switch answer 2026-12-16
+    designer session, Sol, static reading
+    no in-regime engine-env switch turns off the target verifier graphs
+    STRATA_DFLASH_GRAPH=0 exists but turns off only the local DFlash drafter proposal graph
+      and the runner rejects the STRATA_DFLASH_ and STRATA_DF_ prefixes
+    the cache at verify.cpp 4977 to 4985 is the batched slot-layout cache used only with --batch
+      not the serial verifier cache that helper_mt_min_cpu0 uses
+    the staged warmup shows successful 5-token window captures and 424 accepted of 814 offered drafts
+    the drafting-off archive also captured at width 1, so drafting-off is not graph-off
+    the first 16384-token prompt chunk uses the cyclic batched prefill walk and does not capture, while read_windows can
+    what survives into the next request
+      verifier graph executables and the verifier device arena
+      no direct path found from an old graph into the next zero-reuse chunk arithmetic, inferred
+    smallest build-side test: release the serial verifier executables between requests, report only
+    consequence: A0 is retired as an environment arm
+      A1 stays first unless the dossier reviewer says otherwise
+  build comparison answer, same session
+    worktree HEADs c0a5b11fda (Strata-wt-stack-s123-r2, engine d995df88) against 0e8782e2
+    11 files, 239 insertions, 11 deletions
+    no change in serve, hip_compat, MoE math, dequant, pool or staging kernels
+    the older build lacks the warm-repeat flag
+      parser at c0a5b11fda generate.cpp 4212 and 4418
+      registered at 0e8782e2 generate.cpp 4236 to 4241
+    observation 3 is real but narrow and cannot be made build-comparable retroactively
+    a comparable test needs both drafting settings on the same staged pins
+  engine-death record 2026-12-16
+    DeepSeek explorer ses_d8369d758ffeV0JpyPl8QMSRK8, measured
+    12 legs ended with a lost or changed engine process across the windows
+      10 on d995df88, 2 on 638131f9
+      over 10 boots
+    leg positions: warmup 3, first warm repeat 4, second warm repeat 4, single fresh leg 1
+    uptime 14 min to 16 h 20 min
+    all 11 window instances sent the same 154734-token payload
+    same_process compares pid and start ticks since the boundary runner at 1463 to 1464
+      the window2 runner compared pid only, run_warm_temp0_window2.py 356
+      a server kill of a silent engine after 300 s also gives false
+    kernel journal GPU reset in the same minute for instances 1, 2, 3, 4, 7, 11
+    a reset within three minutes for 5, 8, 9
+    no GPU event at all for 6 (2026-12-14 18:30:24), 10 (2026-12-15 15:54:14 on the staged engine, log ends right after the dflash target probe at the end of the prompt read) and 12 (2026-12-14 about 00:25)
+    no window directory holds a GPU-error line and gpu_error_lines is empty in every failure.json
+    the GPU hiccup label is unearned as a window artifact everywhere and unsupported for 6, 10 and 12
+    live_4 leg 8 coincides with a card reset at 19:58:18 inside the request and a server kill at 20:01:20
+  Q13 result 2026-12-16
+    local lane ses_d8679cac4ffesTj48uszFtCiu2, read-only at 0e8782e2
+    the first-chunk chain owns no device memory
+      Prefill::carve (prefill.cpp 2483) bump-allocates every buffer from the borrowed m.region (2534 to 2539)
+      through Alloc::take (647 to 674, 256-byte rounding, no zeroing; zeroing calls in init to relayout measured 0)
+      the region is live expert-cache slots (2616 to 2617) loaned per request at generate.cpp 21776 into Prefill::relayout (2692)
+    writers by offset
+      expert cache fill and evict into the loaned slots
+      the drafter and helper relief arena aliased by the prompt ring (generate.cpp 13049 to 13064, prefill.cpp 2623 to 2666)
+      issuer refills (4785, 4894, 4943)
+      helper H2D into m.Dm (4021 to 4027, 6456)
+      loop adapter scratch at the region tail (2601 to 2602, loop_adapter.cu 1378 to 1386, never zeroed)
+      m.bo aliasing m.emb
+    read-before-write rows
+      GDN conv history and recurrence fed by session_zero, measured
+      QSA tail by qsa_state_zero, static
+      m.R_mprev and m.R_anchor, inferred, schedule-dependent
+      loop ext-scratch written in tile before use, static for the order
+      m.Dm combine rows, static
+      MMQ tail rows unverified by the lane
+        closed by the earlier finding that the MMQ label counts FP16 local launches
+      padded-stride rows off
+      idx_block_pos at pos 0, unverified edge, native_qsa_indexer.cu 112 skips the write at pos 0
+    issuer on by default (4806 to 4809); STRATA_PREFILL_ISSUER absent in this arm
+      threaded issue live if stream_all, not measured
+    fences
+      wait_copied (4979 to 4981)
+      give_back (4992 to 4995)
+      refill waits m.used (4785, 4894, 4943, 7158, 7164, 8983)
+      HpClaimDrain (4029 to 4041)
+      hp_ev2 gate (7699)
+    no unfenced reuse found but every wait is guarded by if m.stage_live[sl]
+      so absence of a bug is not proven
+    measured: 40 GDN_HASH lines per leg, all 40 differ pairwise for every pair including repeat 1 against repeat 2
+      which retires the one-time residue model
+    parent corrections
+      source_commit c0a5b11fda is a stale label, the staged engine is byte-identical to the 0e8782e2 build
+      the MMQ label contradicts nothing
+      the verify.cpp 4977 to 4985 cache is the batched one
+    proposed checks, report only
+      env-gated arena zero at relayout 2692
+      STRATA_PREFILL_ISSUER=0
+      STRATA_LOOP_CHUNK_TOK=256
+      field-wise GDN comparison
+    no-new-leg check: read the STRATA_LOOP_PLAN_AUDIT lines already in the three leg logs
+  parent dispatches 2026-12-16 after these results
+    local lane Q14 alone in its own message on llamacpp/ud-iq3_xxs#high, returned ID matched
+      corrections plus six read-only tasks
+        field-wise GDN comparison
+        loop plan audit lines
+        idx_block_pos and QSA layers
+        stream_all
+        stale-arena hypothesis against the four observations
+        arena-zero switch specification
+    job 6 to the runner owner on Sol
+    job 5 reviewer look in session ses_d8389de86ffeWgNW69MzeUf5az
+    dossier reviewer look at the A1 brief with four decisions
+      A1 first or not, arena-zero switch in the build, ranking, engine-death lines for the operator
+    design revision in the designer session
+    unpushed count 33 commits on quality-arm-driver since 0868017acf with no upstream configured
+    still open
+      the Q14 result
+      job 6 and its look
+      the job 5 look
+      the A1 brief verdict
+      the revised design and its second look
+      operator answers: max_tokens cap, diagnostic build authorization, stop script adoption, merge

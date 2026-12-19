@@ -1,0 +1,32 @@
+{
+ "prompt_sha256": "2be666c9bc71bafa6a4c20396d7ca751c4abbff4079cd2946f4981f0bdf48710",
+ "prompt": "List the three states of a cache line in a write-back cache and one sentence on when each is entered.",
+ "settings": {
+  "model": "swift-1.5-ud-iq3xxs-managed",
+  "max_tokens": 64,
+  "temperature": 0,
+  "reasoning_effort": "none",
+  "chat_template_kwargs": {
+   "enable_thinking": false
+  },
+  "stream": false
+ },
+ "engine_sha256": "b118f63c450853f29ab4ec32b2011bfecafab573285e498c36ef3e9b1a0d988e",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 5.542,
+   "chars": 289,
+   "sha256": "d8da0c01a517f12c7e0a80ac141094b12f6702ebbe2df4afd9ecfd98b930b5bb",
+   "text": "1. **Modified (Dirty)**: Entered when a processor writes to a cache line that is already present in the cache, indicating that the data in the cache differs from the data in main memory.\n2. **Exclusive (Clean)**: Entered when a processor reads a cache line that is not present in any other"
+  },
+  {
+   "index": 1,
+   "wall_s": 1.954,
+   "chars": 289,
+   "sha256": "d8da0c01a517f12c7e0a80ac141094b12f6702ebbe2df4afd9ecfd98b930b5bb",
+   "text": "1. **Modified (Dirty)**: Entered when a processor writes to a cache line that is already present in the cache, indicating that the data in the cache differs from the data in main memory.\n2. **Exclusive (Clean)**: Entered when a processor reads a cache line that is not present in any other"
+  }
+ ],
+ "identical": true
+}

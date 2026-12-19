@@ -1,0 +1,51 @@
+{
+ "arm": "cmp-prev",
+ "leg": "p1-pp80k-warm",
+ "kind": "warm",
+ "ctx": 11064,
+ "max_tokens": 64,
+ "ts": 1796678470.014,
+ "walls": [
+  22.946
+ ],
+ "wall_s": 22.946,
+ "content_from": "content",
+ "prompt_bytes": 11064,
+ "prompt_sha256": "96627a38d1bb2bedb13220beaed0873020cfd95576a335f66bac67cdd9c7f934",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 22.946,
+   "content_from": "content",
+   "response_sha256": "3da8d03928745e95dd358074b191241ff9660917ed2d1a5fd7b6be0ff18939f0",
+   "elog_start": 12505,
+   "elog_end": 25570,
+   "hlog_start": 1905,
+   "hlog_end": 1905
+  }
+ ],
+ "sha256": "3da8d03928745e95dd358074b191241ff9660917ed2d1a5fd7b6be0ff18939f0",
+ "elog": "/mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/logs/cmp-prev.engine.log",
+ "elog_start": 12505,
+ "elog_end": 25570,
+ "hlog": "/mnt/srcds/Strata/bench/fault-va/out/speed-compare-20261209/logs/cmp-prev-helper.log",
+ "hlog_start": 1905,
+ "hlog_end": 1905,
+ "mem": {
+  "engine_pid": 3222434,
+  "cached_start_mib": 13190,
+  "cached_end_mib": 12542,
+  "max_rss_mib": 35758,
+  "min_avail_mib": 14913,
+  "max_swap_used_mib": 1762,
+  "max_vram_mib": {
+   "card3": 16204,
+   "card4": 263,
+   "card2": 16284,
+   "nvidia0": 7275
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata",
+ "engine_sha256": "6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c",
+ "engine_identity_reason": null
+}

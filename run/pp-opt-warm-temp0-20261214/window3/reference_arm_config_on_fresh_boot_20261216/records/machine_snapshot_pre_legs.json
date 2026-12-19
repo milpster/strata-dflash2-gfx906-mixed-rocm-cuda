@@ -1,0 +1,14 @@
+{
+ "label": "pre_legs",
+ "at_local": "2026-12-16T18:26:45+0100",
+ "epoch": 1797442005.98795,
+ "loadavg": "4.02 4.79 5.61 2/2096 1470647",
+ "MemAvailable_mib": 10529,
+ "MemTotal_mib": 63644,
+ "SwapTotal_mib": 98304,
+ "SwapFree_mib": 92556,
+ "SwapUsed_mib": 5748,
+ "swap_in_use": true,
+ "Cached_mib": 7910,
+ "note": "recorded only; no gate, no refusal, swap residue ignored per standing operator directive"
+}

@@ -1,0 +1,12 @@
+{
+ "archive": "divergence-withinboot-20261203-n4-20261204",
+ "window": "/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203",
+ "created": "2026-12-04T04:44:33+00:00",
+ "files": 237,
+ "manifest_sha256": "fa139d2e25f6b93a66152a837e5c6f32f43d9cc574517166a32ce87b0f9e169e",
+ "n2_commit": "7fcf722a4a8cfdcc2ae09fcd903e235c2ec870c3",
+ "allow_list_sha256": "8f05e2eab2ebcb17539e089a45a47e7111eae2aa9c0a6f84fafefae49bd3bd7d",
+ "repointed_records": 12,
+ "helper_logs_new": 12,
+ "helper_logs_n2_kept": 6
+}

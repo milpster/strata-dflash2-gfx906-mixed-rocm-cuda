@@ -1,0 +1,10 @@
+2026-12-15 correction and rerun boot facts (parent-verified and lane-reported facts; recorded by the notes lane; append-only; no GPU, no ports, no process work)
+  correction to the finding line of the block above
+    measured today is only this: the runner started with setsid nohup from a lane died with the machine reboot at 15:23:36
+    not measured: whether such a runner survives an opencode host restart without a reboot
+    static reading and no measurement: the Oracle's answer to question 6 of 2026-12-15 says a cut-off lane does not kill the runner, because it ignores hangup and the restore runs at the end
+  rerun boot, window directory step2_sequence_20261215_2, lane-reported at about 15:38
+    variant helper_mt_min_cpu0 attempt 0; runner pid 36886; staged engine pid 40446 with sha 638131f9 from candidate-pin-warm-repeat-0e8782e2; helper sha bd0e9971 equal to the pin; rocblas mapped with sha 2689620a
+    flags read back: STRATA_IQ_MT_MIN=1, STRATA_PREFILL_HELPER=1, STRATA_PREFILL_CPU_SHARE=0, STRATA_PREFILL_CLAIM_TRACE=1, HSA_OVERRIDE_GFX_VERSION=9.0.6, LD_LIBRARY_PATH with the xnack rocblas and rocm-6.1.0
+    launcher start to boot identity ALL GATES PASS took 65 s (15:26:22 to 15:27:27); the last three-leg capture took about 30 minutes
+  files at 15:37, parent-hashed after the reboot: runner bc4cd1d8cb823d7e, reader ff5b16b3aa2eff8a, launcher 74a1b0e3445be9f9, stop script 3d960d3ebf80d3c6; all four equal to the values the Oracle reviewed, so the rerun runs on the approved files

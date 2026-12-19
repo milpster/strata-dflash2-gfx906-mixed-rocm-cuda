@@ -1,0 +1,239 @@
+--- accepted/private_controls_binding.py
++++ successor/private_controls_binding.py
+@@ -61,6 +61,11 @@
+     runner = ModuleType('private_controls_runner')
+     runner.__file__ = str(runner_path)
+     exec(compile(source, str(runner_path), 'exec'), vars(runner))
++    # The frozen runner's launcher is production-only. Require a host trial boot.
++    del runner.LAUNCHER
++    runner.boot = _unbound_trial_boot
++    runner.trial_state_path = 'run/trial-spill40-supervisor.json'
++    runner.trial_lock_path = 'run/trial-spill40.lock'
+     runner.ENGINE = Path(entry['exe'])
+     runner.ENGINE_SHA = entry['sha256']
+     engine_pid = runner.engine_pid
+@@ -79,9 +84,14 @@
+ 
+ 
+ def expected_config(runner, entry, adir):
+-    # Form the expected config from the original frozen generator, with only
+-    # the literal control overlays and pinned executable changed.
++    # Start with the frozen generator, then apply trial pins and control overlays.
+     expected = runner.build_variant_config(runner.FASTEST_ARM, 'on', adir)
++    expected['expert_helper_socket'] = 'run/trial-spill40.sock'
++    expected['expert_helper_socket2'] = 'run/trial-spill40-2.sock'
++    expected['trial_state_path'] = runner.trial_state_path
++    expected['trial_lock_path'] = runner.trial_lock_path
++    expected['port'] = 8009
++    expected['server_args'] = ['--port', '8009']
+     env = expected['env']
+     for key in entry['unset']:
+         env.pop(key, None)
+@@ -187,3 +197,7 @@
+ 
+ def _refuse_retry():
+     raise RuntimeError('control attempts cannot retry')
++
++
++def _unbound_trial_boot(path, variant):
++    raise RuntimeError('trial boot requires an explicit host binding')
+--- accepted/test_controls_dispatcher.py
++++ successor/test_controls_dispatcher.py
+@@ -13,6 +13,40 @@
+ 
+ FIXED_REGISTRY = d.REGISTRY.copy()
+ FIXTURE_RESTORE_SHA = d._sha(b'mocked restored engine; not a live tuple')
++TRIAL_PINS = {'expert_helper_socket': 'run/trial-spill40.sock',
++              'expert_helper_socket2': 'run/trial-spill40-2.sock',
++              'trial_state_path': 'run/trial-spill40-supervisor.json',
++              'trial_lock_path': 'run/trial-spill40.lock',
++              'port': 8009, 'server_args': ['--port', '8009']}
++
++
++class TrialIsolationTest(unittest.TestCase):
++    def runner_bytes(self):
++        return d._read_pin(d.RUNNER, d.PINS[d.RUNNER])
++
++    def test_each_packaged_arm_config_is_repinned(self):
++        self.assertEqual(tuple(FIXED_REGISTRY), ('01_attention_all_off_control', '02_selector_mode_zero_control',
++                                                '03_down_projection_default_control'))
++        config_dir = Path(__file__).with_name('arm_configs')
++        self.assertEqual({p.name for p in config_dir.iterdir()}, {arm + '.json' for arm in FIXED_REGISTRY})
++        raw = self.runner_bytes()
++        for arm, (_, _, exe, sha, helper, helper_sha, env, absent) in FIXED_REGISTRY.items():
++            with self.subTest(arm=arm):
++                entry = {'exe': exe, 'sha256': sha, 'helper': {'path': helper, 'sha256': helper_sha},
++                         'runtime': {'path': '/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1',
++                                     'sha256': '2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab'},
++                         'set': env, 'unset': absent}
++                adir = d.OUT / 'arms' / arm
++                config_bytes = (config_dir / (arm + '.json')).read_bytes()
++                config = json.loads(config_bytes)
++                self.assertEqual({key: config[key] for key in TRIAL_PINS}, TRIAL_PINS)
++                runner = private.bind(d.RUNNER, raw, entry, adir, config_bytes)
++                self.assertEqual(runner.trial_state_path, TRIAL_PINS['trial_state_path'])
++                self.assertEqual(runner.trial_lock_path, TRIAL_PINS['trial_lock_path'])
++                self.assertFalse(hasattr(runner, 'LAUNCHER'))
++                with patch.object(runner, 'wait_health', side_effect=AssertionError('live health check barred')):
++                    with self.assertRaisesRegex(RuntimeError, 'explicit host binding'):
++                        runner.boot(adir, runner.FASTEST_ARM)
+ 
+ 
+ class ControlsTest(unittest.TestCase):
+@@ -716,6 +750,29 @@
+         item['matched_tuned_config'] = self.ref(json.dumps(original).encode())
+         self.no_stop()
+ 
++    def test_trial_config_refuses_production_sockets(self):
++        self.assert_bad_trial_pins({'expert_helper_socket': '/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock',
++                                    'expert_helper_socket2': '/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock'})
++
++    def test_trial_config_refuses_missing_or_production_supervisor_paths(self):
++        self.assert_bad_trial_pins({'trial_state_path': 'run/prod-swift15-f16kv-mixed-supervisor.json',
++                                    'trial_lock_path': 'run/mixed-supervisor.lock'})
++
++    def test_trial_config_requires_literal_8009(self):
++        self.assert_bad_trial_pins({'server_args': ['--port', '8019'], 'port': 8019})
++
++    def assert_bad_trial_pins(self, bad_pins):
++        entry = self.manifest['arms'][d.ATTENTION]
++        original = json.loads(Path(entry['config']['path']).read_bytes())
++        raw = d._read_pin(d.RUNNER, d.PINS[d.RUNNER])
++        for key, wrong in bad_pins.items():
++            missing = original.copy()
++            missing.pop(key)
++            for config in (missing, {**original, key: wrong}):
++                with self.subTest(key=key, value=config.get(key)):
++                    with self.assertRaisesRegex(ValueError, 'pinned config differs from the frozen control transform'):
++                        private.bind(d.RUNNER, raw, entry, d.OUT / 'arms' / d.ATTENTION, json.dumps(config).encode())
++
+     def test_selector_proof_is_written_for_successful_mode_zero(self):
+         self.assertEqual(self.run_block()['arms'][d.SELECTOR], 'passed')
+         path = d.OUT / 'arms' / d.SELECTOR / 'records/selector_mode_zero_evidence.json'
+--- accepted/README.txt
++++ successor/README.txt
+@@ -24,3 +24,28 @@
+ 
+ Absolute stop deadline command: set -o pipefail; /usr/bin/python3 -B ./test_controls_dispatcher.py 2>&1 | tee ./focused_controls_dispatcher_absolute_stop_deadline.log
+ Exit 0; 46 mocked tests in 29.225 s. The new injected-clock case advances past cutoff after the post-receipt budget check and verifies StopPhaseRefused, zero stop signals, no checked recovery, a saved preflight receipt and no initial-stop receipt. All earlier logs are preserved.
++
++Trial isolation successor — offline only, DO NOT RUN
++
++Derived from accepted inventory f32a5e45a0ee012e445d04de4af4b4febfc5c6e7224b46426ba3f1bf4ea147d2.
++Exact copy set, each checked against its accepted SHA256SUMS entry before any edit:
++83bafc4904ab4987b16422289a82bc8f0ca2942cf477b04677e8aa1d12d3a09d  README.txt
++4f1732bee4c91e8a0629488ce30a7ab77a6df0458ceb1832dbc22bdb659a5e78  controls_dispatcher.py
++46b04db5bee3091dfd0879ed21e4146ce487a666bb94858cc9236eef0e5ef78f  first_mock_attempt.log
++351978488c3bbfeca8493638d0ef0e5c1be92105db663599530568ceaa8499c9  focused_controls_dispatcher.log
++0bf2c5d852164a699ffa18d651363fb8196457f50f8d8a35970d9221bdf36ca7  focused_controls_dispatcher_absolute_stop_deadline.log
++60134d855eb663c75875093e89a9ca000e9a749847d1ef0e5726dc129a12fc54  focused_controls_dispatcher_stop_phase_final.log
++524851eefa83fe0ab59f5da25bb3e87b5bfb17541df633b7954af1b51f895327  focused_controls_dispatcher_stop_phase_repair.log
++58610e8343ca94e83ead659d4975af09eef6743bf401d6e5d2705e0b3ce847fa  previous_39_mock_run.log
++dcfa99ae347bb8d59d5b27879694cf9f14bf3cc27d923010706b2076b5030bb4  private_controls_binding.py
++66c4f3a7fa02a7ed627f867fe045d79cba405506361d4b7a0219624efd561626  test_controls_dispatcher.py
++
++The unlisted acceptance_rerun_controls_dispatcher.log stays in the accepted revision. The observed tmpxgs1fpw5/ fixture was not copied; no unlisted files, directories, or caches were copied. The accepted SHA256SUMS was read, not copied. This successor has its own SHA256SUMS.
++
++The accepted binding source line 84 is the frozen build_variant_config call. The trial socket overrides follow it immediately. The trial binding has explicit state and lock fields and no production launcher fallback. See ISOLATION_REQUIREMENTS.txt.
++
++arm_configs/ contains the three re-pinned offline configs generated from the frozen manifest entries and pinned runner. Their SHA-256 pins are in this successor inventory. No released arm configs existed in the frozen manifest; these files do not release it, install a live adapter, or provide Arm 3 comparator evidence. The copied dispatcher and frozen manifest remain unchanged.
++
++Successor validation: set -o pipefail; /usr/bin/python3 -B ./test_controls_dispatcher.py 2>&1 | tee ./focused_controls_dispatcher_trial_isolation.log
++Pipeline, Python and tee exited 0; 50 mocked tests passed in 35.524 s. The suite ran only in this successor.
++ISOLATION.diff compares the source, tests and notes with the accepted snapshot and each new arm config with the corresponding accepted transform. The test log and regenerated inventory are validation evidence, not source changes.
+--- /dev/null
++++ successor/ISOLATION_REQUIREMENTS.txt
+@@ -0,0 +1,15 @@
++Controls trial isolation requirements (offline; not release authority)
++
++expert_helper_socket = run/trial-spill40.sock
++expert_helper_socket2 = run/trial-spill40-2.sock
++trial_state_path = run/trial-spill40-supervisor.json
++trial_lock_path = run/trial-spill40.lock
++port = 8009
++server_args = ["--port", "8009"]
++
++All three arm configs must pin these values. Resolve the relative paths under
++the Strata project root. The future host binding must use both sockets for the
++helper and engine, pass trial_state_path as --state and trial_lock_path as --lock
++to the trial supervisor, and pass --port 8009 to the server (not to engine args).
++No production launcher, socket, state, or lock fallback. Port 8009 is shared
++sequentially with production; port 8019 is retired. No live adapter is installed.
+--- accepted-transform/arm_configs/01_attention_all_off_control.json
++++ successor/arm_configs/01_attention_all_off_control.json
+@@ -116,8 +116,8 @@
+   "env_to_user": true,
+   "exe": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+   "expert_helper_slots": 4600,
+-  "expert_helper_socket": "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock",
+-  "expert_helper_socket2": "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock",
++  "expert_helper_socket": "run/trial-spill40.sock",
++  "expert_helper_socket2": "run/trial-spill40-2.sock",
+   "expert_helper_timeout": 10000,
+   "fit_max_tokens": true,
+   "gpu": [
+@@ -236,5 +236,11 @@
+       "value": null,
+       "reason": "no prefill chunk size in the boot log"
+     }
+-  }
++  },
++  "trial_state_path": "run/trial-spill40-supervisor.json",
++  "trial_lock_path": "run/trial-spill40.lock",
++  "server_args": [
++    "--port",
++    "8009"
++  ]
+ }
+--- accepted-transform/arm_configs/02_selector_mode_zero_control.json
++++ successor/arm_configs/02_selector_mode_zero_control.json
+@@ -117,8 +117,8 @@
+   "env_to_user": true,
+   "exe": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata",
+   "expert_helper_slots": 4600,
+-  "expert_helper_socket": "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock",
+-  "expert_helper_socket2": "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock",
++  "expert_helper_socket": "run/trial-spill40.sock",
++  "expert_helper_socket2": "run/trial-spill40-2.sock",
+   "expert_helper_timeout": 10000,
+   "fit_max_tokens": true,
+   "gpu": [
+@@ -240,5 +240,11 @@
+       "value": null,
+       "reason": "no prefill chunk size in the boot log"
+     }
+-  }
++  },
++  "trial_state_path": "run/trial-spill40-supervisor.json",
++  "trial_lock_path": "run/trial-spill40.lock",
++  "server_args": [
++    "--port",
++    "8009"
++  ]
+ }
+--- accepted-transform/arm_configs/03_down_projection_default_control.json
++++ successor/arm_configs/03_down_projection_default_control.json
+@@ -117,8 +117,8 @@
+   "env_to_user": true,
+   "exe": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-part3d-23c03e0ea4/rpcw-hip/strata",
+   "expert_helper_slots": 4600,
+-  "expert_helper_socket": "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock",
+-  "expert_helper_socket2": "/mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock",
++  "expert_helper_socket": "run/trial-spill40.sock",
++  "expert_helper_socket2": "run/trial-spill40-2.sock",
+   "expert_helper_timeout": 10000,
+   "fit_max_tokens": true,
+   "gpu": [
+@@ -238,5 +238,11 @@
+       "value": null,
+       "reason": "no prefill chunk size in the boot log"
+     }
+-  }
++  },
++  "trial_state_path": "run/trial-spill40-supervisor.json",
++  "trial_lock_path": "run/trial-spill40.lock",
++  "server_args": [
++    "--port",
++    "8009"
++  ]
+ }

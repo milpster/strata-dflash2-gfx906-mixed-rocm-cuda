@@ -1,0 +1,141 @@
+operator rulings, 2026-12-16: next downtime window, parked diagnostic build, helper policy
+
+file: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/operator_rulings_20261216_next_window_and_helper_policy.txt
+written: 2026-12-16, by a bounded record-keeper lane, during production being up and serving on port 8009
+scope: three answers given by the operator on 2026-12-16 to three open questions of this campaign
+
+Reading rule for this file. Text inside double quotation marks and marked HIS WORDS is the operator's own
+wording, copied exactly. Everything outside those marks is this lane's record or commentary and carries no
+authority of its own. Where the verbatim wording was not available to this lane, the file says so and
+records only the selection, rather than reconstructing words he did not say.
+
+A note on what changed. Two of the three answers select between options that were put to him. The third is
+not a selection: it corrects the campaign's own design. All three are recorded here, and the third governs
+the corrections made to the campaign documents beside this file.
+
+------------------------------------------------------------------------------------------------------
+RULING ONE. The next downtime window: trace the cold first request.
+------------------------------------------------------------------------------------------------------
+
+HIS WORDS: not available in this lane. The dispatch reported what his answer selected and not his exact
+sentence, so no quotation is offered here. A lane holding the transcript should paste his sentence into
+this block and leave the decision record below unchanged.
+
+DECISION RECORD. The experiment chosen for the next downtime window is the first-cold-request trace, run on
+the diagnostic engine that is already pinned for this work. It is not a warmup-versus-repeat comparison.
+
+WHY THAT CHOICE FOLLOWS FROM THE AXIS CORRECTION. The campaign had been comparing a warmup request against
+later repeats of the same request on an engine that was already warm. The axis correction is that the
+divergence is already present at generated index one of a first request on a cold boot, index one being
+the SECOND generated token. If the split already exists at the second generated token of the first
+request, then a comparison between a warmup and a repeat cannot observe its origin, because both of its
+legs sit downstream of the event that produced it.
+
+CORRECTED 2026-12-16, wording only, decision unchanged. This paragraph used to say "generated token one"
+and "the first generated token". Measured, that is wrong: the first generated token is identical in
+every stream and is 760 in the frozen reference, the warmup and both repeats. The first difference is at
+index one, the second token. Corrected for the record because the difference matters to the reasoning:
+an identical first token rules out a wholesale prompt-processing difference, and points the suspicion at
+state read after one decode step. The ruling itself, that the cold first request is traced, is
+unaffected and stands.
+Such a comparison can report that the difference is there and can never report where it entered. Tracing
+the cold first request observes the request in which the divergence is already present, at the point it
+appears, which is the only one of the two shapes that can see it. That is why the trace of the cold first
+request is the chosen experiment and the warmup-versus-repeat comparison is not.
+
+------------------------------------------------------------------------------------------------------
+RULING TWO. The parked diagnostic build: leave it parked.
+------------------------------------------------------------------------------------------------------
+
+HIS WORDS: not available in this lane, for the same reason as ruling one. His answer selected leaving the
+build parked; his sentence is not quoted here because this lane does not hold it.
+
+DECISION RECORD. The diagnostic build stays parked. It is not revived, widened or re-authorised by this
+ruling.
+
+THE THREE REASONS ALREADY ESTABLISHED FOR THAT.
+
+  first. It cannot emit the trace records it was partly authorised for. The trace switch it relies on,
+  STRATA_WARM_DIVERGENCE_TRACE, does not exist anywhere on disk, in any branch, at any commit. Measured on
+  2026-12-16: the name occurs in exactly two commits in all history, both documentation only, and in no
+  source blob at any commit; a search of src, include and serve at HEAD returns no match; and the pinned
+  engine binary contains zero occurrences of the name. A build of that patch therefore cannot produce the
+  records its own qualification gate requires, and a gate that can only fail is worse than no gate.
+
+  second. It is aimed at an engine whose divergence history is narrower than the engine actually pinned
+  for the warm-repeat work. Qualifying the diagnostic pin would not qualify the engine the campaign is
+  asking about.
+
+  third. Writing the trace is a new subsystem rather than a widening of the existing patch. It needs a new
+  engine-side reduction kernel, a pinned device-to-host buffer and roughly a dozen emission points for the
+  smallest useful shape, and it would land directly on top of the existing patch hunk in the same region of
+  the same file. That is a separately budgeted build with its own review and its own pin.
+
+------------------------------------------------------------------------------------------------------
+RULING THREE. The helper policy. This is a correction, not a choice.
+------------------------------------------------------------------------------------------------------
+
+HIS WORDS, VERBATIM, EXACTLY:
+
+  "No helper off runs. who came up with that? i repeatedly said that we A. have already tested helper off and B. the engine is not supposed to work without helper"
+
+WHAT IT MEANS, STATED PLAINLY.
+
+  No helper-off arm may be run, ever, in this campaign or in any successor campaign, without a fresh
+  explicit ruling from him. This is not a preference to be weighed against a design that wants such an arm.
+  It removes the arm.
+
+  Helper-off has already been tested. It is therefore not an open hypothesis, and a lane that proposes it
+  as a new experiment is re-proposing work that is already done.
+
+  The engine is not designed to work without the helper. A helper-off leg therefore measures a broken
+  configuration, not a control. Its result would describe a configuration the engine does not claim to
+  support, and no amount of comparison against it can say anything about the configuration that is
+  supported.
+
+  The word control, in this campaign, must therefore never be used for a helper-off leg. A control must be
+  a working configuration held beside another working configuration. A path that the engine is not built
+  for is not a control, and calling it one would give a broken run the authority of a reference.
+  The comparison baseline for any arm in this campaign is the same configuration with the helper running,
+  because that is the configuration the engine is built for.
+
+THE CORRECTION OWED, AND BY WHOM.
+
+  A design document in this campaign requires a helper-off arm as a required step-two shape, that is, it
+  makes the second step of a fixed arm sequence a run with the helper switched off. That requirement is an
+  error on the campaign's part. It is not a conflict between two authorities, and it must not be described
+  as one: there was one authority with one position, held since 2026-12-14, and the campaign's own
+  documents disagreed with it.
+
+  Asking him to arbitrate a conflict that did not exist was itself the mistake. The correct handling when a
+  design requirement meets a standing operator rule is to correct the design, not to escalate the rule for
+  review. A question put to him as a choice between "the rule wins" and "the approved design wins" assumes
+  two parties where there was one, and it spends his attention on a disagreement the campaign could have
+  settled by reading what he had already said.
+
+  The documents are corrected beside this file, with the original text kept and marked superseded, so the
+  error stays legible as history rather than disappearing.
+
+------------------------------------------------------------------------------------------------------
+SOURCES
+------------------------------------------------------------------------------------------------------
+
+  ruling three, his words: given verbatim at dispatch of this lane, 2026-12-16.
+  prior standing rule of 2026-12-14, quoted in this campaign at step2_window_3_brief.txt section 2, and in
+    the brain-file at brainfile.txt lines 432 to 434 and memory/projects/strata/operator_standing_corrections_2026-12-14.txt
+  the three reasons for the parking: diagnostic_engine_build_design.txt, its closing correction note on the
+    missing trace switch, and diagnostic_build_parking_record.txt
+  the required step-two helper-off shape, and the conflict that was recorded but never existed:
+    brainfile.txt lines 2484 to 2489, finding F06
+  axis correction, divergence present at generated index one of a first request, index one being the
+    second generated token: the operator's answer to question one on 2026-12-16, as reported to this
+    lane. Corrected 2026-12-16 from "generated token one"; see the correction note under RULING ONE
+
+------------------------------------------------------------------------------------------------------
+WHAT THIS FILE DOES NOT DO
+------------------------------------------------------------------------------------------------------
+
+  It does not authorise a build, a boot, a window or an arm. It records three rulings and the corrections
+  they force, and it leaves every launch decision with the operator.
+  It deletes no history. A record that a helper-off arm was proposed, withdrawn or skipped stays where it
+  is; the ruling forbids running such an arm, not recording that the idea existed.

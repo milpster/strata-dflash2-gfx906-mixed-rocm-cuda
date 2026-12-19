@@ -1,0 +1,15 @@
+== 3e4d511532 comment-only ==
+launch-prod-anchorfix-k1-parkgain60k-ram2048-armed-20261209.sh: lines 191->191, changed 6, non-comment 0
+  md5 committed a31fcb2f4b6a993801361439f237cdc6  parent f337591fc7fef8798cfbc2783a400a99
+launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed-anchor-armed.sh: lines 165->165, changed 6, non-comment 0
+  md5 committed cd95874d81fc5922f9d7e6552c08a3b6  parent 07f60466a00e7aa57cd3980e6142f42f
+== EXPECTED_ENGINE_SHA256 across blobs ==
+  3e4d511532^: EXPECTED_ENGINE_SHA256="FILL_AT_PARENT_VERIFICATION"
+  3e4d511532: EXPECTED_ENGINE_SHA256="FILL_AT_PARENT_VERIFICATION"
+  HEAD: EXPECTED_ENGINE_SHA256="FILL_AT_PARENT_VERIFICATION"
+== append-only journal ==
+  63d6d6db6c->0191ae56eb: prefix_ok=True delta=3888B lines=6 nul=0 cr=0 end0a=True
+  0191ae56eb->f44ede214f: prefix_ok=True delta=3862B lines=5 nul=0 cr=0 end0a=True
+  sizes 871748 875636 879498; sha256_0191=db746e33dc32393b
+== append-only report ==
+  prefix_ok=True delta=1394B nul=0 cr=0 end0a=True

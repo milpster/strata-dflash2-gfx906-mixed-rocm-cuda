@@ -1,0 +1,51 @@
+{
+ "health_probes": [
+  {
+   "i": 0,
+   "ok": true,
+   "why": "ok",
+   "at": "14:49:37"
+  },
+  {
+   "i": 1,
+   "ok": true,
+   "why": "ok",
+   "at": "14:50:07"
+  },
+  {
+   "i": 2,
+   "ok": true,
+   "why": "ok",
+   "at": "14:50:37"
+  },
+  {
+   "i": 3,
+   "ok": true,
+   "why": "ok",
+   "at": "14:51:07"
+  },
+  {
+   "i": 4,
+   "ok": true,
+   "why": "ok",
+   "at": "14:51:37"
+  }
+ ],
+ "engine": {
+  "pid": 2241128,
+  "exe": "/mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata",
+  "sha256": "54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126",
+  "stat_start_ticks": 4535704
+ },
+ "engine_sha_ok": true,
+ "helper_sockets": {
+  "prod-iq3xxs-ud-mixed.sock": {
+   "exists": true,
+   "accepts": true
+  },
+  "prod-iq3xxs-ud-mixed2.sock": {
+   "exists": true,
+   "accepts": true
+  }
+ }
+}

@@ -1,0 +1,77 @@
+CORRECTIONS 2026-12-16: DIVERGENCE WORDING, AND THE PROMPT-CACHE PRECONDITION
+
+Written by the Fixer lane, records and source only. No boot, no build, no GPU work, no request to any
+port, no staging, no commit. Production kept serving on port 8009 throughout and was not contacted,
+probed or inspected. The live arm directory window3/a1_issuer_inline_01 was not read, stat-ed or
+listed. No recursive search was run; only named files were read.
+
+WHY THIS FILE EXISTS. Two corrections belong to documents this lane may not edit today. The arm
+directory window3/first_cold_request_trace_20261216 is frozen by instruction and is left byte for byte
+as found, so the wrong wording inside it is named here rather than rewritten there. This file is the
+pointer a later lane needs.
+
+================================================================================
+ONE. THE EVIDENCE IS NOT BIMODAL AND NOT TWO TRAJECTORIES
+================================================================================
+
+Wrong form, as written, in window3/first_cold_request_trace_20261216/arm_brief_cold_first_request_trace.txt
+lines 67 to 73:
+  "(a) A first request on a cold boot already sits on one of the two branches."
+  "(b) The branch does NOT follow request position... Branch A and branch B are therefore two
+   recurring trajectories, not \"warm\" and \"cold\". Warmup-versus-repeat is measuring which
+   trajectory happened to be sampled."
+
+Honest form, measured by this lane from the frozen leg record and the three live_3 raw token-id files:
+there are four distinct streams and exactly two shared prefixes, each two tokens long. All four begin
+with token 760. The frozen reference and warm_repeat_1 share 1414 at index 1; the warmup and
+warm_repeat_2 share 3766 at index 1. The members of each pair then separate again, so neither pair is a
+trajectory: frozen against warm_repeat_1 first differ at index 63 (2020 against 19142), and the warmup
+against warm_repeat_2 first differ at index 57 (5365 against 10895). What exists is two shared
+two-token prefixes followed by re-divergence, not two recurring trajectories and not bimodality.
+
+WHAT THIS COSTS. A reader who believes two stable trajectories exist will expect a rerun to land on one
+of two known streams and will read a third stream as an instrument fault. The measured form predicts a
+third stream is ordinary, because the agreement inside each pair lasted two tokens.
+
+ALSO CORRECTED, same claim, in window3/divergence_reproduction_map.txt, section THREE, which said the
+central axis measures "which trajectory happened to be sampled". A dated correction note now sits under
+that sentence with the measured form above.
+
+================================================================================
+TWO. PRECONDITION P3, THE PROMPT-CACHE QUESTION: CLOSED BY DECISION
+================================================================================
+
+The open precondition, as written, in window3/first_cold_request_trace_20261216/
+arm_brief_cold_first_request_trace.txt lines 418 to 423:
+  "P3 THE SERVE-SIDE PER-ROW HASH NEEDS A REGIME DECISION. As configured (--prompt-cache 0) the
+   serve-side per-row hash is unreachable... If the operator wants per-decode-step localisation, that
+   requires --prompt-cache > 0, which is a change to the testing regime and needs explicit operator
+   sign-off."
+
+VERDICT: CLOSED BY DECISION, not open. The experiment does not need a prompt-cache change to make a
+serve-side per-row hash readable, because reading the head of the first request needs no such change.
+The serve-side STATE_HASH_GDN print is gated on a finished request and o.prompt_cache > 0 in
+src/program/generate.cpp:23227, but the head of the first request is already captured by the first
+logits dump and by the per-chunk prefill hash, neither of which is gated on prompt cache. The prefill
+emitter at src/prefill/prefill.cpp:7201 is a bare presence test on STRATA_STATE_HASH_GDN with no
+prompt-cache condition, and the boundary environment already sets that name, STRATA_STATE_HASH and
+STRATA_DUMP_FIRST_LOGITS at build-time constant lines 226 to 235 of the boundary-candidate runner.
+
+TREE LABEL, added 2026-12-16 by the citation audit. The two engine figures above are MAIN-tree
+figures, read in /mnt/srcds/Strata at 08f2b5378e48, and they are correct there. In the arm tree
+0e8782e2b574, which the arms actually boot, the same two sites are generate.cpp:24660 for the
+serve-side STATE_HASH_GDN print gated on o.prompt_cache > 0, and prefill.cpp:8245 for the
+STRATA_STATE_HASH_GDN presence test of the prefill emitter. The figures did not change meaning:
+the arm was repointed from the source c0a5b11fda to 0e8782e2, so lines moved.
+
+CONSEQUENCE FOR LATER LANES. Do not reopen P3 as a measurement blocker. Do not change --prompt-cache.
+No prompt-cache setting anywhere in this campaign was changed by this lane, and none should be changed
+by a later lane citing this experiment. A lane that wants per-decode-step localisation still needs a
+separate operator decision for --prompt-cache > 0, but that is a different experiment, not this one.
+
+================================================================================
+THREE. WHAT THIS FILE DOES NOT DO
+================================================================================
+It does not authorise, reshape or retire any arm. It does not describe the arm's engine or runner,
+which is unsettled and held for arbitration. It records two corrections and one closed precondition,
+and it leaves every launch decision with the operator.

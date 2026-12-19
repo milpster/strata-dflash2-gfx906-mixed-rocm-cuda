@@ -1,0 +1,8 @@
+{
+  "supervisor_pid": 2946087,
+  "launcher_pid": 2946100,
+  "generation": 1,
+  "state": "failed",
+  "timestamp": 1797426270.4662988,
+  "reason": "launcher exited"
+}

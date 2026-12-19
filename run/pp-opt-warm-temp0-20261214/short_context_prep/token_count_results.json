@@ -1,0 +1,137 @@
+{
+ "method": {
+  "builder": "tools/needle_bench.py:30 CHARS_PER_TOKEN=3.2, :33 haystack; build_documents formula run/pp-opt-isolated-20261212-nopark/phase0_window.py:976-989 (n=int(doc_tokens*3.2), base=seed%20000000, doc_a=haystack(n+base)[base:]); small_doc_tokens only feeds doc_s/doc_a_edit/doc_ab_b (:989-993), not doc_a",
+  "question": "phase0_window.py:1003-1004 Q_A1; message :1079 doc_a+Q_A1",
+  "warm_payload": "run/pp-opt-warm-temp0-20261214/run_warm_temp0.py:277-279 build_msgs, :286-288 sha256(json.dumps(msgs,sort_keys=True)) vs FROZEN :29",
+  "server_render": "run/pp-opt-isolated-20261212-nopark/serve/server.py:6267-6275 render_prompt plain path (effort_end False at :5237, only set :11235 if effort_end_args :4007 non-None i.e. config effort_position=end; frozen window-config has no effort_position), kwargs enable_thinking=False from phase0_window.py:2511-2513; ChatTemplate.render default add_generation_prompt=True serve/frontend.py:57",
+  "server_encode": "server.py:6285-6299 encode_prompt: mark_think_literals (:6291) with self.literals=literal_tags(control_tokens) (:5218), render, unmark if changed, tok.encode(parse_special=True, plain=...) (:6298-6299); PromptEncoder :6296-6297 noted equal to full encode",
+  "tokenizer_load": "server.py:10961-10971 vocab/merges/types/tokenizer.json -> ST.Tokenizer(tokens, merges, types, pre, special_ids); tools/strata_tokenizer.py:100 class, :321 encode",
+  "template_pack": "/mnt/srcds/ai/iq3xxs-ud/tokenizer/chat_template.jinja user turn :112, generation prompt :176-179 (enable_thinking false -> <think>\n\n</think>\n\n)",
+  "imports_note": "phase0_window and run_warm_temp0 NOT imported (run_warm_temp0.py:38-40 imports frozen phase0_window which loads ab9_driver at import, phase0_window.py:66-70; both have mains). Rebuilt payload via needle_bench+formula, byte-identical check = payload sha. serve/frontend.py imported: no __main__, import-time only constants/logging (frontend.py:40,50,57,279,353,386).",
+  "reused": "tools/strata_tokenizer.py Tokenizer.encode, tools/needle_bench.py haystack/CHARS_PER_TOKEN, serve/frontend.py ChatTemplate+literal helpers. Existing tools checked: run/pp-opt-warm-temp0-20261214/verify_payload.py (payload sha only, no token counts, imports frozen phase0_window), tools/canonical_xcheck.py and tools/sess_token_compare.py (session/token compare, not a standalone prompt counter). No existing offline raw+rendered counter fit; this script is new."
+ },
+ "hash_check": {
+  "payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+  "expected": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+  "match": true,
+  "leg_payload_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+  "log20261212_prefix_ok": true,
+  "sha_a": "08967bc880ce95476ce9b6a2d840cf4d2bcb0f806dada4ff0b4850178e671208"
+ },
+ "task_a": {
+  "doc_tokens": 160000,
+  "small_doc_tokens": 80000,
+  "doc_a_chars": 512000,
+  "raw_chars": 512163,
+  "raw_tokens_parse_special_true": 154710,
+  "raw_tokens_parse_special_false": 154713,
+  "rendered_chars": 512232,
+  "rendered_tokens": 154734,
+  "char_delta_rendered_minus_raw": 69,
+  "token_delta_rendered_minus_raw": 24,
+  "expected_raw_tokens": 154722,
+  "expected_rendered_tokens_engine": 154734,
+  "engine_prompt_chars_leg": 512163,
+  "engine_prompt_tokens_leg": 154734,
+  "mark_changed": true,
+  "plain_spans": 6,
+  "rendered_naive_parse_special_true": 154722,
+  "rendered_naive_parse_special_false": 154739,
+  "server_minus_naive_true": 12,
+  "raw_special_instances": 6,
+  "rendered_special_instances": 5,
+  "literals_in_raw": {
+   "<tool_call>": {
+    "count_in_raw": 4,
+    "plain_tokens_standalone": 4,
+    "plain_token_texts": [
+     "<",
+     "tool",
+     "_call",
+     ">"
+    ],
+    "extra_vs_one_special": 3
+   },
+   "</think>": {
+    "count_in_raw": 1,
+    "plain_tokens_standalone": 3,
+    "plain_token_texts": [
+     "</",
+     "think",
+     ">"
+    ],
+    "extra_vs_one_special": 2
+   },
+   "<|image_pad|>": {
+    "count_in_raw": 1,
+    "plain_tokens_standalone": 6,
+    "plain_token_texts": [
+     "<",
+     "|",
+     "image",
+     "_pad",
+     "|",
+     ">"
+    ],
+    "extra_vs_one_special": 5
+   }
+  },
+  "rendered_prefix": "<|im_start|>user\n. `strata bench report FOLDER` shows it again.\n\nA run is `complete`, `partial` (something was skipped or cancelled) or `nonconforming` (for example a remote server, a missing\ncommit o",
+  "rendered_suffix": "led report of roughly 3,000 tokens (about 12,000 characters) describing the kinds of files that make up the text above, one paragraph per file type.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+ },
+ "task_b": [
+  {
+   "doc_tokens": 8000,
+   "small_doc_tokens": 4000,
+   "doc_a_chars": 25600,
+   "raw_chars": 25763,
+   "rendered_chars": 25832,
+   "raw_tokens": 7478,
+   "rendered_tokens": 7490,
+   "raw_minus_nominal": -522,
+   "rendered_minus_nominal": -510,
+   "rendered_minus_raw": 12,
+   "changed": false
+  },
+  {
+   "doc_tokens": 16000,
+   "small_doc_tokens": 8000,
+   "doc_a_chars": 51200,
+   "raw_chars": 51363,
+   "rendered_chars": 51432,
+   "raw_tokens": 15634,
+   "rendered_tokens": 15646,
+   "raw_minus_nominal": -366,
+   "rendered_minus_nominal": -354,
+   "rendered_minus_raw": 12,
+   "changed": false
+  },
+  {
+   "doc_tokens": 32000,
+   "small_doc_tokens": 16000,
+   "doc_a_chars": 102400,
+   "raw_chars": 102563,
+   "rendered_chars": 102632,
+   "raw_tokens": 29687,
+   "rendered_tokens": 29708,
+   "raw_minus_nominal": -2313,
+   "rendered_minus_nominal": -2292,
+   "rendered_minus_raw": 21,
+   "changed": true
+  },
+  {
+   "doc_tokens": 64000,
+   "small_doc_tokens": 32000,
+   "doc_a_chars": 204800,
+   "raw_chars": 204963,
+   "rendered_chars": 205032,
+   "raw_tokens": 63946,
+   "rendered_tokens": 63970,
+   "raw_minus_nominal": -54,
+   "rendered_minus_nominal": -30,
+   "rendered_minus_raw": 24,
+   "changed": true
+  }
+ ],
+ "seconds": 0.58
+}

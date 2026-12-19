@@ -1,0 +1,16 @@
+2026-12-15 pre-window checks on the Step 2 runner (parent-read facts from pinned source and saved logs; recorded by the notes lane; append-only)
+  claim-trace gate pattern against the pinned engine print (src/prefill/prefill.cpp at 0e8782e2, lines about 6199 to 6230)
+    the engine writes one bare line per layer visit with fprintf(stderr): strata claim-trace: layer=<l> tok=<T> pairs=<T*K> rows=<rows_helper> sel=<n_sel_tok> cand=[<e>/c<cnt>/r<0 or 1>/h<0 or 1>/s<0 or 1>/x<0 or 1>,...]
+    that line carries no [strata] prefix; the runner gate patterns STEP2_TRACE_LINE_RE and STEP2_TRACE_CAND_RE (runner lines 103 and 105) match it
+    ranges by source: held and stable are bytes set to 1 or 0 on both the live and the frozen path; rows is pair_token.size(), never negative; the print sits inside if (hp_l) at line 6104, the helper-usable branch, so a decode-only helper prints nothing
+    real captured leg log boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records/leg_warmup.engine-log.txt: 210 lines, 189 bare strata lines all starting at column 0, 0 prefixed lines; bare prints come through whole
+    residual: no saved capture holds a claim-trace line because the switch was off in every earlier capture; the first live lines appear in the window itself; a wrong guess fails closed and costs the window, never the verdict
+  GLM 5.3 read-only pre-review of the settled runner 0e6c3215 and harness 45dc2c85 (static reading, nothing executed)
+    no blocker found
+    fix 1, runner may_retry lines 332 to 345, already present at HEAD: burn, real failure, burn gives a second free burn because the guard compares only the previous attempt; same point as the open Oracle question on the burn guard
+    fix 2, runner lines 1630 to 1636: an exception from the adjudicate callback leaves run_step2_sequence without persist, so the status file is absent or stale; restore still runs in finally
+    fix 3, harness lines 43 to 51 and 266 to 290: http_get and urllib are neither forbidden nor stubbed; unreachable today, one future case away from a real request to port 8009
+    notes: the config copy of a non-selected boundary variant under configs/ lacks the capture env while the boot config is regenerated before every boot; the claim-trace env rides every boundary arm by ruling
+    route: all three fixes go to the original Flash runner owner after the adapter lands, then the B scope again with a fresh log
+  window path, restated at 13:50
+    the go or no-go per arm in the window is the accepted reader analyze_boundary_capture.py at ff5b16b3 with the fixed row mapping; the opt-in --step2-sequence flag switches on the sequence and the trace-coverage gate; the local analyzer lane continues for the report only

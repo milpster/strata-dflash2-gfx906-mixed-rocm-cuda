@@ -1,0 +1,133 @@
+{
+  "arm_records": {
+    "01_attention_all_off_control": "01_attention_all_off_control.record.json",
+    "02_selector_mode_zero_control": "02_selector_mode_zero_control.record.json",
+    "03_down_projection_default_control": "03_down_projection_default_control.record.json",
+    "04_simt_mode_1": "04_simt_mode_1.record.json",
+    "05_simt_mode_2": "05_simt_mode_2.record.json",
+    "06_down_projection_table_on": "06_down_projection_table_on.record.json",
+    "07_wave64": "07_wave64.record.json"
+  },
+  "executed": false,
+  "held_runtime": {
+    "host_environment": {
+      "known_runner_scrub": [
+        "STRATA_*",
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "BASH_ENV",
+        "ENV",
+        "PYTHONPATH"
+      ],
+      "missing": "Exact reviewed base maps and absolute tool resolution for PATH, bash, nice, env, ss, grep, sleep, mkdir and date; HOME/TERM, locale, temporary directories, device masks, loader/observer variables, and any other inherited values.",
+      "status": "HOLD until the exact inherited environment is independently approved; reject extras, missing keys, duplicate keys or different values at each boundary."
+    },
+    "host_inputs": "HOLD: reviewed content manifests for all model/input/asset paths listed below, launch working-directory dependencies and no unexpected shared settings.",
+    "physical_devices": "HOLD: physical gfx906 and CUDA helper device IDs, visibility/ordinal mapping and runtime compatibility.",
+    "python": {
+      "entry": "/mnt/srcds/Strata/.venv/bin/python",
+      "status": "HOLD: interpreter, packages and server imports not independently pinned"
+    },
+    "runtime_libraries": "HOLD: exact resolved and loaded dependency paths and SHA-256s for engine (ROCm 6.1.0 HIP/hipBLAS and gfx906 xnack rocBLAS/Tensile), CUDA helper (libcudart.so.13 and driver), Python/server and system libraries."
+  },
+  "input_asset_paths_with_content_pins_held": {
+    "--dflash": [
+      "/mnt/srcds/dflash2/artifacts/inco-dflash2-q4_0.gguf"
+    ],
+    "--expert-profile": [
+      "/mnt/srcds/Strata/data/expert-profile.bin"
+    ],
+    "--loop-adapter": [
+      "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/adapter/ckpt_final.safetensors"
+    ],
+    "--native": [
+      "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf"
+    ],
+    "--native-dense-gguf": [
+      "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf",
+      "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf",
+      "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00003-of-00004.gguf",
+      "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00004-of-00004.gguf"
+    ],
+    "--pack": [
+      "/mnt/srcds/ai/iq3xxs-ud"
+    ],
+    "--ple-gguf": [
+      "/mnt/srcds/ai/Qwen3.8-Flash-Next-PLE-Q8_0.gguf"
+    ],
+    "helper_experts_arg": "../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf",
+    "helper_pack": "/mnt/srcds/ai/iq3xxs-ud",
+    "server_pack": "/mnt/srcds/ai/iq3s",
+    "tokenizer": "/mnt/srcds/ai/iq3xxs-ud/tokenizer",
+    "vision": {
+      "exe": "/mnt/srcds/Strata/build-vision/bin/strata-vision",
+      "mmproj": "/mnt/srcds/ai/mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf",
+      "model": "/mnt/srcds/ai/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf"
+    }
+  },
+  "lane": {
+    "host": "127.0.0.1",
+    "lock": "/mnt/srcds/Strata/run/trial-spill40.lock",
+    "port": 8009,
+    "sockets": [
+      "/mnt/srcds/Strata/run/trial-spill40.sock",
+      "/mnt/srcds/Strata/run/trial-spill40-2.sock"
+    ],
+    "state": "/mnt/srcds/Strata/run/trial-spill40-supervisor.json"
+  },
+  "release": false,
+  "runner_manifest_sha256": "e4c4c2b02b8a92a14cc65bfe1a60441d029cb2cc838b81492ccbe998a54797bf",
+  "schema": "seven-arm-static-binding-v1",
+  "source_manifest_sha256": "db801de7087f1117c111d3f44fbc9573fcfa27b3b663701ef7ce31a53c16082f",
+  "staging_affinity_source": {
+    "bytes": 5257,
+    "path": "/mnt/srcds/Strata/tools/mixed_gpu/staging_affinity.py",
+    "sha256": "14cbe9476e503890c5d37172cf7efbbca397d65855337ae0b434ebf383824aa5"
+  },
+  "supervisor_source": {
+    "bytes": 33697,
+    "path": "/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py",
+    "sha256": "1ff44134e73f4006f962bad25ed344b921ec18326f84321b09741ec4db7ed7a6"
+  },
+  "trial_launcher": {
+    "bytes": 5820,
+    "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_runner_20261217/trial-launcher.sh",
+    "sha256": "49182bd4a6c2b7d82fbfdf9656533f53b31a5c553ddc4c05acd773e21aa29e32"
+  },
+  "trial_server": {
+    "bytes": 705270,
+    "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/speed_five_warm_legs_d995df88_e4863709_fresh_20261217/serve/server.py",
+    "sha256": "beaacc55d325e6bad553b5a7442d548fab9ffb0e18f84defe491c8a067a579e5"
+  },
+  "tuning_table": {
+    "bytes": 6941,
+    "path": "/mnt/srcds/Strata/tuning/gfx906-down-dense-v1.txt",
+    "sha256": "1d3a9254ed6a14b818650331a9ee7b643e030340fda2fd5d11cccd2292a52346"
+  },
+  "wave64_build_manifest_sha256": "8ba85b1efb5b6e009020a5ff9a4731dde76bb3a6d780512fb948d2214a2d8aa0",
+  "workload": {
+    "conversation_cache_mib": 0,
+    "graded_legs": [
+      "warmup",
+      "warm_repeat_1",
+      "warm_repeat_2",
+      "warm_repeat_3",
+      "warm_repeat_4"
+    ],
+    "helper": true,
+    "loop_passes": 2,
+    "memory": [
+      "per-card VRAM",
+      "peak host RSS",
+      "minimum MemAvailable",
+      "peak swap"
+    ],
+    "messages_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+    "prompt_cache": 0,
+    "rendered_prompt_tokens": 154734,
+    "retries": 0,
+    "speed_body_sha256": "ec98ceef55f7d9f0fc048e2a713dd81df27174acdc362a2b893498e0029806eb",
+    "temperature": 1.0,
+    "warmup_is_graded": true
+  }
+}

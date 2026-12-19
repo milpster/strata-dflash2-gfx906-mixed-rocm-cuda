@@ -1,0 +1,80 @@
+== old blobs from f0a3de293d^ (pre-R3) ==
+ab9_collect.py               056ae51be6f24c8060a181811bde3be9
+compare-ws2-port-ab.py       2b12ad1f45523cd1eb14acce1408a3ad
+extract_judge.py             67772b4243b429ba5db8083bd318d659
+regress-table.py             e5c66fcb5f1eba808dd8f12420b26747
+tg-window-quality-check.py   5bac68c0c5bb80255d84c9b232b8ae25
+== fixture records (copies of real banked records) ==
+/mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/extract-new:
+A-warm.json
+B-warm.json
+D-warm.json
+E-warm.json
+
+/mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ws2:
+PORT-B-pp8k.json
+
+== extract_judge: real ab9 warm records, old vs new ==
+rc=0 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ej-old.out
+rc=0 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ej-new.out
+DIFF: identical
+
+== extract_judge: one leg marked .INVALID (new must drop it) ==
+rc=0 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ej-inv-old.out
+rc=0 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ej-inv-new.out
+-- old lines mentioning B:
+1
+-- new lines mentioning B:
+0
+
+== compare-ws2-port-ab: real ws2 record, old vs new ==
+rc=1 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/cmp-old.out
+rc=1 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/cmp-new.out
+DIFF: identical
+
+== compare-ws2-port-ab: same record + .INVALID (new must skip) ==
+rc=1 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/cmp-inv-old.out
+rc=1 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/cmp-inv-new.out
+-- old:
+window: /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ws2-inv
+leg records: 1  (arms: ['PORT-B'])
+
+=== THE COLD PASSES (0 reused) + cached pairs, per leg (accept = drafts accepted) ===
+
+pp8k PORT-B:
+  COLD  req0: 8032 tok, PP 165.5 t/s, 257 gen, TG 26.9 t/s 152/248
+  cached req0: 8288 reused + 18 read, PP 47.5 t/s, 238 gen, TG 30.3 t/s 153/240
+expected exactly 2 arms in the cold table, got ['PORT-B']
+-- new:
+window: /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/ws2-inv
+leg records: 0  (arms: [])
+no leg records - run the window first
+
+== tg-window-quality-check: real ws2 record, old vs new ==
+rc=0 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/tg-old.out
+rc=0 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/tg-new.out
+DIFF: identical
+-- tg with .INVALID (new):
+rc=0 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/tg-inv-new.out
+SECTION 1: judge lines per request (a retry shows >1)
+
+SECTION 2: cross-arm reply-sha gate (shared bytes, temp 0)
+  TOTAL compared=0 mismatches=0
+
+SECTION 3: anomalous ranges in full
+
+== ab9_collect: real ab9 warm records (writes into the fixture copies) ==
+old rc=2
+new rc=2
+DIFF(stdout): identical
+
+== regress-table: global read-only scan, old vs new ==
+rc=0 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/rt-old.out
+rc=0 -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/rt-new.out
+DIFF: identical
+94 /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/rt-new.out
+
+== R2 resolver evidence on fixture layouts ==
+VALID -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/resolver/records/20261208-120000/cmp-A-p1-pp80k.json
+RUN-INVALID -> /mnt/srcds/Strata/run/a1-audit-20261208/analyzer-fixtures-20261208/resolver/records/cmp-A-p1-pp80k.json
+ALL-INVALID -> REFUSED

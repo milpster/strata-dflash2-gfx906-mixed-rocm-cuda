@@ -1,0 +1,1 @@
+LEG GATE rec.json: record exists but cannot be parsed (JSONDecodeError: Extra data: line 2 column 1 (char 66)) -> Leg INVALID (rec.json.INVALID); not banked.

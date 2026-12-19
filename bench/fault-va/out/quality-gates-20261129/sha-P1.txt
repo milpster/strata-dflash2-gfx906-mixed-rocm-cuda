@@ -1,0 +1,4 @@
+echo    self_identical=True sha=4bfca41dbae022c1 chars=[80, 80]
+arith   self_identical=True sha=f891e36ee1add225 chars=[13, 13]
+code    self_identical=True sha=8dc35d8cd5254852 chars=[71, 71]
+prose   self_identical=True sha=0854c872fc5cebb4 chars=[68, 68]

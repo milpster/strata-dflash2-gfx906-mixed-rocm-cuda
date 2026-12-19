@@ -1,0 +1,6 @@
+structural diff split-30 -> split-32: 3 changed path(s)
+allowed: layer_split (split boundary), log (distinct output), args[57] (distinct scratch)
+CHANGED args[57]: '/mnt/srcds/Strata/run/loop-split-ab-20261210/arms/split-30/window-cache' -> '/mnt/srcds/Strata/run/loop-split-ab-20261210/arms/split-32/window-cache'
+CHANGED layer_split: 30 -> 32
+CHANGED log: '/mnt/srcds/Strata/run/loop-split-ab-20261210/arms/split-30/logs/engine.log' -> '/mnt/srcds/Strata/run/loop-split-ab-20261210/arms/split-32/logs/engine.log'
+remaining differing path after excluding layer_split/log: args[57] (allowed scratch path)

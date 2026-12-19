@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/gate_probe_audit2/cases/timeout0.json",
+ "arm": "audit2",
+ "leg": "timeout0.json",
+ "reason": "empty-slice",
+ "requests": 1,
+ "done_lines": 0,
+ "blog": "/mnt/srcds/Strata/run/a1-audit-20261208/gate_probe_audit2/cases/timeout0.log",
+ "blog_range": [
+  0,
+  0
+ ],
+ "verdict": "INVALID"
+}

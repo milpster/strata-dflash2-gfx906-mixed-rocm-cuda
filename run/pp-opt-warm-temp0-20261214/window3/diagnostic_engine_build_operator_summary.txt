@@ -1,0 +1,11 @@
+diagnostic engine build, summary for the operator
+
+What is added. The engine gets an optional recording mode. When on, it writes fingerprints of a few named memory areas, at the points where one repeat of a request can first start to differ, and it notes what it asked the maths library to compute. The switch is STRATA_WARM_DIVERGENCE_TRACE (design file, item 1); unset or zero means off. A second, separate switch clears one block of borrowed graphics memory before it is first read: STRATA_WARM_PREFILL_ZERO_LOAN, also off unless set (design file, item 14). With both off, nothing about today's behaviour changes: no recording buffers, no file, no added device work (design file, item 11).
+
+Why it is built. Two repeats of the same request on the same machine give different output. One candidate explanation is that the borrowed working area is used without being cleared, so a value left there by earlier work can be read. The allocator carves that area without clearing it (design file, item 14). No switch on the current build can test this.
+
+What a result proves. If the repeats agree once that memory is cleared, the leftover memory was needed for the difference. If they still differ, it is ruled out. Neither outcome names the true cause: a differing fingerprint marks the earliest recorded difference, not its cause (design file, item 11).
+
+Two honest limits. Clearing adds a write and a wait, and a delay alone can hide a fault, so a positive needs a second, matched comparison (design file, item 14). The cleanest control needs a second block of about 7.78 GiB, and the saved run had 280 MiB free, so the design does not use it (design file, item 14).
+
+What it costs. One build in its own directory and worktree, one binary; the production setup is untouched and the helper is copied from the verified pin (design file, section 3). Nothing is compiled until the operator says so (binding conditions, closing line). Unverified: no stale read has been demonstrated, and no compile, boot or timing was measured (design file, section 6).

@@ -1,0 +1,2 @@
+engine started
+strata prefill gemm: STRATA_PREFILL_ATOMICS='1' is not 'not_allowed': the pin is OFF

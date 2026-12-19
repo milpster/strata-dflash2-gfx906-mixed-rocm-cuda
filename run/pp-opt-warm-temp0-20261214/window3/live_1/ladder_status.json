@@ -1,0 +1,112 @@
+{
+ "drafting": "on",
+ "lost_reruns": 1,
+ "variants_order": [
+  "keep_helper_freeze",
+  "helper_off",
+  "freeze_adapt",
+  "keep_helper_freeze_no_borrow",
+  "freeze_borrow"
+ ],
+ "variants": [
+  {
+   "variant": "keep_helper_freeze",
+   "attempts": [
+    {
+     "attempt": 0,
+     "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/live_1/keep_helper_freeze",
+     "status": "boot_failed",
+     "error": "something already serves :8009 before the window boot"
+    },
+    {
+     "attempt": 1,
+     "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/live_1/keep_helper_freeze_retry",
+     "status": "leg_invalid",
+     "error": "warm_repeat_1: status=503 answer_empty=True same_process=False"
+    }
+   ],
+   "status": "lost"
+  },
+  {
+   "variant": "helper_off",
+   "attempts": [
+    {
+     "attempt": 0,
+     "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/live_1/helper_off",
+     "verdict": {
+      "warm_gate_repeat1_vs_repeat2": {
+       "pass": false,
+       "counts": [
+        1048,
+        798
+       ],
+       "byte_identical": false,
+       "reused_zero": true,
+       "single_generation_each": true,
+       "no_retry_markers": true,
+       "same_process": [
+        true,
+        true
+       ],
+       "first_difference": {
+        "first_diff_index": 129,
+        "a_token": 4081,
+        "b_token": 561
+       }
+      },
+      "warmup_vs_repeat1": {
+       "pass": false,
+       "counts": [
+        1299,
+        1048
+       ],
+       "byte_identical": false,
+       "reused_zero": true,
+       "single_generation_each": true,
+       "no_retry_markers": true,
+       "same_process": [
+        true,
+        true
+       ],
+       "first_difference": {
+        "first_diff_index": 4,
+        "a_token": 4409,
+        "b_token": 314
+       }
+      },
+      "vs_frozen_699": {
+       "warmup": {
+        "count_match": false,
+        "sha_match": false,
+        "payload_match": true,
+        "count": 1299,
+        "sha256": "9318107a3b139958de91a8c55cb294b0904523b0515152390265954ed1377326"
+       },
+       "warm_repeat_1": {
+        "count_match": false,
+        "sha_match": false,
+        "payload_match": true,
+        "count": 1048,
+        "sha256": "9e8a4378460c25989d85d7f0a1488b5ee33037b97360bd1f049e1e907b2bb7a7"
+       },
+       "warm_repeat_2": {
+        "count_match": false,
+        "sha_match": false,
+        "payload_match": true,
+        "count": 798,
+        "sha256": "49758ab87bc8c79db6e2fb17a79a9f957bd683faa82c4cac5ae4d1a31b45cb04"
+       }
+      },
+      "frozen_reference": {
+       "token_ids_sha256": "2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b",
+       "token_ids_count": 699
+      }
+     },
+     "status": "mismatch"
+    }
+   ],
+   "status": "completed_mismatch",
+   "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/live_1/helper_off"
+  }
+ ]
+}

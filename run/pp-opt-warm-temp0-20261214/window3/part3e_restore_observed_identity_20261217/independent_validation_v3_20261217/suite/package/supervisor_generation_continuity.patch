@@ -1,0 +1,163 @@
+diff --git a/tools/mixed_gpu/pair_supervisor.py b/tools/mixed_gpu/pair_supervisor.py
+--- a/tools/mixed_gpu/pair_supervisor.py
++++ b/tools/mixed_gpu/pair_supervisor.py
+@@ -10,6 +10,7 @@
+ import argparse
+ import ctypes
+ import fcntl
++import hashlib
+ import json
+ import math
+ import os
+@@ -24,6 +25,14 @@
+ import time
+ 
+ 
++PRODUCTION_STATE = Path('/mnt/srcds/Strata/run/prod-swift15-f16kv-mixed-supervisor.json')
++PRODUCTION_LOCK = PRODUCTION_STATE.with_name('mixed-supervisor.lock')
++PRODUCTION_SOCKETS = tuple(PRODUCTION_STATE.with_name(name) for name in
++                           ('prod-iq3xxs-ud-mixed.sock', 'prod-iq3xxs-ud-mixed2.sock'))
++PROVISIONED = {'generation': 0, 'state': 'provisioned', 'schema': 'production-generation-v1'}
++HISTORY_DIGEST_ENV = 'STRATA_EXPECTED_PRODUCTION_HISTORY_SHA256'
++
++
+ HELPER_FAILURES = (
+     "the expert helper is absent",
+     "helper connect failed",
+@@ -299,7 +308,79 @@
+     child.wait(timeout=5)
+ 
+ 
++def production_coordinates(args):
++    paths = (args.state, args.lock, *args.socket)
++    reserved = (PRODUCTION_STATE, PRODUCTION_LOCK, *PRODUCTION_SOCKETS)
++    production = any(path.name in {p.name for p in reserved} or path.resolve() in reserved for path in paths)
++    if production and (paths != reserved or any(path.parent.resolve() != path.parent for path in paths)):
++        raise RuntimeError('PRODUCTION_COORDINATES_INVALID')
++    return production
++
++
++def read_production_history(path, expected_digest=None):
++    try:
++        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
++        with os.fdopen(fd, 'rb') as stream:
++            start = os.fstat(stream.fileno())
++            if not stat.S_ISREG(start.st_mode) or start.st_nlink != 1:
++                raise OSError('not a regular, unaliased state file')
++            raw = stream.read()
++            for current in (os.fstat(stream.fileno()), path.lstat()):
++                if (start.st_dev, start.st_ino, start.st_mtime_ns, start.st_ctime_ns, start.st_size) != (
++                        current.st_dev, current.st_ino, current.st_mtime_ns, current.st_ctime_ns, current.st_size):
++                    raise RuntimeError('PRODUCTION_GENERATION_HISTORY_MISMATCH')
++    except FileNotFoundError as exc:
++        raise RuntimeError('PRODUCTION_GENERATION_HISTORY_MISSING') from exc
++    except OSError as exc:
++        raise RuntimeError('PRODUCTION_GENERATION_HISTORY_UNREADABLE') from exc
++    try:
++        previous = json.loads(raw)
++        if (type(previous) is not dict or type(previous.get('generation')) is not int
++                or not (previous == PROVISIONED or (
++                    previous['generation'] > 0 and previous.get('state') in
++                    ('starting', 'monitoring', 'attached', 'stopping', 'recovering', 'stopped', 'failed', 'backoff')
++                    and all(type(previous.get(key)) is int and previous[key] > 0
++                            for key in ('supervisor_pid', 'launcher_pid'))))):
++            raise ValueError('invalid generation history')
++    except (ValueError, RecursionError) as exc:
++        raise RuntimeError('PRODUCTION_GENERATION_HISTORY_INVALID') from exc
++    if expected_digest is not None and (previous['state'] != 'stopped' or
++            hashlib.sha256(raw).hexdigest() != expected_digest):
++        raise RuntimeError('PRODUCTION_GENERATION_HISTORY_MISMATCH')
++    return previous['generation']
++
++
++def provision_production_history():
++    if any(path.resolve() != path for path in (PRODUCTION_STATE, PRODUCTION_LOCK, *PRODUCTION_SOCKETS)):
++        raise RuntimeError('PRODUCTION_COORDINATES_INVALID')
++    try:
++        fd = os.open(PRODUCTION_LOCK, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
++    except FileExistsError as exc:
++        raise RuntimeError('PRODUCTION_HISTORY_PROVISIONING_NOT_FRESH') from exc
++    with os.fdopen(fd, 'wb') as lock:
++        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
++        if any(os.path.lexists(path) for path in (PRODUCTION_STATE, *PRODUCTION_SOCKETS,
++                                                  PRODUCTION_STATE.with_name(PRODUCTION_STATE.stem + '-events.log'),
++                                                  PRODUCTION_STATE.with_suffix('.json.new'))):
++            raise RuntimeError('PRODUCTION_HISTORY_PROVISIONING_NOT_FRESH')
++        fd = os.open(PRODUCTION_STATE, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
++        with os.fdopen(fd, 'w') as state:
++            json.dump(PROVISIONED, state)
++            state.flush()
++            os.fsync(state.fileno())
++        fd = os.open(PRODUCTION_STATE.parent, os.O_RDONLY | os.O_DIRECTORY)
++        try:
++            os.fsync(fd)
++        finally:
++            os.close(fd)
++    return 0
++
++
+ def supervise(args: argparse.Namespace) -> int:
++    production = production_coordinates(args)
++    expected_history = os.environ.get(HISTORY_DIGEST_ENV)
++    if expected_history is not None and not production:
++        raise RuntimeError('PRODUCTION_COORDINATES_INVALID')
+     executable = None
+     engine_log = None
+     if args.config is not None:
+@@ -311,15 +392,20 @@
+     stop = threading.Event()
+     for sig in (signal.SIGINT, signal.SIGTERM):
+         signal.signal(sig, lambda _signum, _frame: stop.set())
+-    with args.lock.open("a") as lock:
++    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
++    lock_file = os.fdopen(os.open(args.lock, flags, 0o600), 'a') if production else args.lock.open('a')
++    with lock_file as lock:
++        if production and (not stat.S_ISREG(os.fstat(lock.fileno()).st_mode)
++                           or os.fstat(lock.fileno()).st_nlink != 1):
++            raise RuntimeError('PRODUCTION_COORDINATES_INVALID')
+         try:
+             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+         except BlockingIOError:
+             raise RuntimeError(f"Another pair supervisor owns {args.lock}") from None
++        generation = read_production_history(args.state, expected_history) if production else 0
+         enable_subreaper()
+         with tempfile.TemporaryDirectory(prefix="mixed-pair-", dir=args.state.parent) as work:
+             record = Path(work) / "peers.json"
+-            generation = 0
+             failures = 0
+             last_helper_log: Path | None = None
+             publish: dict = {}
+@@ -330,6 +416,7 @@
+                     if path.exists() or path.is_symlink():
+                         raise RuntimeError(f"Refusing existing socket path: {path}")
+                 environment = dict(os.environ, STRATA_PAIR_RECORD=str(record))
++                environment.pop(HISTORY_DIGEST_ENV, None)
+                 tail = LogTail(engine_log) if engine_log is not None else None
+                 # The helper log either grows append-only across generations or gets a
+                 # new name per generation. Take the boundary before the launcher runs, so
+@@ -547,7 +634,7 @@
+                 write_json(args.state, dict(publish, state="backoff", reason=reason,
+                                             delay_s=delay, timestamp=time.time()))
+                 stop.wait(delay)
+-            if generation:
++            if publish:
+                 write_json(args.state, dict(publish, state="stopped", reason="stop requested", timestamp=time.time()))
+                 append_event(args.state, generation, "stopped", "stop requested")
+             return 0
+@@ -556,6 +643,7 @@
+ def main() -> int:
+     parser = argparse.ArgumentParser(description=__doc__)
+     commands = parser.add_subparsers(dest="command", required=True)
++    commands.add_parser("provision-production-history")
+     record = commands.add_parser("record")
+     record.add_argument("helper_pid", type=int)
+     record.add_argument("server_pid", type=int)
+@@ -580,6 +668,8 @@
+                      help="restart the pair when an in-flight prompt read stops making progress "
+                           "for this long; 0 (default) keeps the old wait-forever behavior")
+     args = parser.parse_args()
++    if args.command == "provision-production-history":
++        return provision_production_history()
+     if args.command == "record":
+         peers = {key: getattr(args, key) for key in ("helper_pid", "server_pid", "engine_log", "helper_log")}
+         if not (peers["helper_pid"] or peers["server_pid"]):

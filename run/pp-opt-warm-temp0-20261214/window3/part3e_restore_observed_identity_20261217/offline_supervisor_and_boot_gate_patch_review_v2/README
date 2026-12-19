@@ -1,0 +1,74 @@
+Offline review v2: explicit production approval and run-only five-leg route
+
+Status: offline only. Neither patch was applied to real targets or to disk copies in this lane. No stop, boot, engine start, GPU, port, live request, Git index change, or child dispatch. The independently validated v1 package stays byte-identical. This is a successor for review, not permission to apply or run it.
+
+Approval and fence
+
+observed_identity_restore.py:374–403 refuses missing approval (APPROVED_TUPLE_REQUIRED), malformed or incomplete approval (APPROVED_TUPLE_INVALID), the retired engine (RETIRED_ENGINE_NOT_APPROVABLE), or a captured tuple that differs in any of its launcher, config or engine paths or SHA-256 values (OBSERVED_TUPLE_DIFFERS_FROM_APPROVAL). The tuple requires exactly three roles, each with a normalized absolute path and a valid lowercase SHA-256; the adapter copies the validated values before invoking any callback. The optional Python argument value None denotes absence and can only refuse. Nothing supplies approval from an environment variable, from the capture itself, or from a compiled default. The retired engine is recognized only by a one-way fingerprint of its digest and that check can only refuse; no launch code can use the fingerprint as a target. The regression test reads the historical tuple from its sealed source outside this package, never logs or stores it here, and submits it through the actual approval gate. The operator must independently approve the exact tuple in a release record; this module validates the supplied data, not the identity or authority of the person supplying it.
+
+At run_window:500–536, approval, callback call shapes, capture, exact tuple, patched supervisor digest, assets and clean environment must all pass before the guard. At 540–562 the final fence repeats the tuple, asset, source and process checks, brackets fresh loaded-model health and both accepting sockets against the captured process identities, and writes a fresh file- and directory-fsynced receipt. A final recheck precedes stop_captured. The receipt is not evidence a signal was sent. The approved host binding still must target the captured supervisor identity at the signal boundary; a signature check cannot prove correct implementation or make a check-and-signal atomic.
+
+Five-leg route
+
+Use only five_leg_workload(command='run', output=..., variant=...) from the reviewed owner binding. The route takes one named timed arm, a fresh literal output below the repository root, drafting on and zero lost reruns. It does not accept arbitrary argv, an invocation callback, or a pre-imported runner. _restricted_five_leg_code:648–662 checks the exact runner postimage hash and removes the retired production engine constants, all standalone restore and recovery helpers, and main/CLI before compilation. No intermediate source file is written. _load_five_leg_runner:669–690 installs refusing restore/restore_after_drain symbols; restore_with_summary calls only the guard's checked restore. The real timed ladder and its quality and evidence gates are retained. Trial boot still uses the existing trial-configured launcher path; this is not the standalone production restore. The on-disk historical runner retains its CLI and old restore path for historical callers, but neither is compiled or dispatched by this route. Do not run the draft runner directly. The host must bind exactly this callback, not use run_window's generic workload seam as authority for an alternate route. The focused test runs the real restricted load and ladder/recovery handoff on a memory-only postimage, with prepare and the trial attempt stubbed. It does not run the five trial legs.
+
+The boot patch relaxes literal LD_LIBRARY_PATH equality to normalized path-set equality. Duplicate entries and reordering are accepted. A missing or extra library path still refuses. Raw values remain recorded. Equality is not a claim about loader order or library contents.
+
+Refusal and recovery accounting
+
+Early refusals before guard entry (including absent, incomplete, retired or mismatched approval): guard entries 0, checked-recovery entries 0, initial stop calls 0, recovery drain-stop calls 0, quiet calls 0, launch calls 0. Final-fence refusals under the guard (including identity drift, missing socket or unwritable receipt): guard entries 1, checked-recovery entries 1 as a no-op at lines 567–569, initial stop calls 0, recovery drain-stop calls 0, quiet calls 0, launch calls 0. Tests count entry through the real guard for both classes and assert each zero explicitly. No pre-stop refusal restarts healthy production. A failure after a fixture-confirmed stop still enters the unchanged once-only recovery path; it cannot launch over a failed drain or fall back to a different tuple.
+
+Focused validation (from this directory)
+set -o pipefail; /usr/bin/python3 -B ./test_observed_identity_restore.py 2>&1 | tee ./focused_observed_identity_restore.log; status=$?; printf "focused suite exit: %s\n" "$status"; exit "$status"
+Exit 0; 29 tests passed. No operational callback was live. The suite uses the existing guard (../../five_leg_stop_recovery_boundary.py, SHA-256 f9eb7453948004ca1c2479d4b9ba0521039e02fb72ba4b6238fe09ab05ab4ad2) and reads the external sealed predecessor adapter as a historical fixture (../observed_identity_restore.py, SHA-256 30997bdc22ef73c35b48387f676a299fac0f4f825fc63d32dd91a7e12155157c). Neither dependency is copied into this package. To verify this directory's manifest: sha256sum --strict -c SHA256SUMS.
+
+Independent reviewer evidence for these byte-identical patches: both pass plain git apply --check --whitespace=error-all and the same check with --recount, with empty stderr. The predecessor supervisor patch remains corrupt. Both forward/reverse checks on copies recovered the original bytes; supervisor generation 2 advances to 3 with intact history under its lock. This successor did not rerun those checks or apply either patch.
+
+Exact targets and byte proof
+
+/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py
+  Patch: supervisor_generation_continuity.patch, complete hunk in patch lines 4–22. Header is @@ -319,7 +319,18 @@; target lines 319–325 become 319–336, 11 lines added at post lines 323–333, no removals. In supervise(), read the production-named state at post lines 323–333 under the existing lock (314–318); seed from its positive integer generation or keep the first-start behavior when the file is absent. Invalid generation history refuses at post line 331; invalid JSON and other read errors fail before the launch loop. No state-file editing/deleting, no signal or lock change, no change to other state basenames. The predecessor header said +319,17, and plain Git check rejected it at line 23; only the hunk count was repaired.
+  Current and reverted SHA-256: 1ff44134e73f4006f962bad25ed344b921ec18326f84321b09741ec4db7ed7a6
+  Projected SHA-256: e74bd995a605228288d17f9de78dc11833bde7fe9987a71bc797cf092cdb5eba
+
+/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py
+  Patch: five_leg_boot_library_path_normalization.patch, complete hunk in patch lines 4–13. Header is @@ -2173,7 +2173,8 @@; target lines 2173–2179 become 2173–2180. In boot() at 2079, replace the literal-string comparison at 2176 with a normalized path-set comparison at post 2176–2177. Keep the raw evidence at 2131. Accept duplicate or reordered entries and lexical equivalents that normalize to the same set. Do not discard empty or relative entries; missing, empty, relative or additional unmatched entries do not satisfy the expected set. This deliberately relaxes the literal string comparison only; it establishes neither loader order nor library byte identity. It changes no other boot predicate, arm flags, workload, leg count, sampling, or verdict.
+  Current and reverted SHA-256: d73bf6a528250cfcdc07fd34dc48d8b55e731d2c1b05288f5899f3628128e6d1
+  Projected SHA-256: 5112fdf5eb47da69d306701d26b5edf05d4f24240d105e3509396cfc7d980391
+
+
+Apply order and rollback commands — for a later approved source-only change, not executed here
+
+Start by verifying the package manifest from this directory with sha256sum --strict -c SHA256SUMS. Require the exact paths under the same checkout, no symlink substitutions, no concurrent owner or writer, explicit offline-review approval for these bytes, and both preimage digests above. Do not use the predecessor's malformed patch. These commands never change the index. Do not run a launcher, call a stop, or touch state to make a check pass. On any failed command or mismatch, do not proceed to the next step; reconcile the actual bytes without force, fuzz, three-way merge or pinned-digest changes.
+
+1. Supervisor source. Keep the existing production state history intact. Require the exact supervisor preimage and clean check before apply. Immediately require its postimage, which is the adapter's continuity pin. This is a disk source change, not proof a running supervisor has loaded these bytes.
+printf '%s  %s\n' '1ff44134e73f4006f962bad25ed344b921ec18326f84321b09741ec4db7ed7a6' '/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py' | sha256sum --strict -c - &&
+  git -C '/mnt/srcds/Strata' apply --check --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v2/supervisor_generation_continuity.patch' &&
+  git -C '/mnt/srcds/Strata' apply --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v2/supervisor_generation_continuity.patch' &&
+  printf '%s  %s\n' 'e74bd995a605228288d17f9de78dc11833bde7fe9987a71bc797cf092cdb5eba' '/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py' | sha256sum --strict -c -
+
+2. Five-leg draft boot gate, only if that route is applicable and separately accepted. Recheck the supervisor postimage first; require the exact runner preimage and clean check. Immediately verify the new runner digest and pin precisely that private runner copy in the future binding. Neither edit installs the repaired adapter or grants any operational permission.
+printf '%s  %s\n' 'e74bd995a605228288d17f9de78dc11833bde7fe9987a71bc797cf092cdb5eba' '/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py' | sha256sum --strict -c - &&
+  printf '%s  %s\n' 'd73bf6a528250cfcdc07fd34dc48d8b55e731d2c1b05288f5899f3628128e6d1' '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py' | sha256sum --strict -c - &&
+    git -C '/mnt/srcds/Strata' apply --check --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v2/five_leg_boot_library_path_normalization.patch' &&
+    git -C '/mnt/srcds/Strata' apply --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v2/five_leg_boot_library_path_normalization.patch' &&
+    printf '%s  %s\n' '5112fdf5eb47da69d306701d26b5edf05d4f24240d105e3509396cfc7d980391' '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py' | sha256sum --strict -c -
+
+Rollback in reverse order (skip any patch not applied). Require each exact postimage and reverse check; after each revert, verify the original digest. A different postimage is not safe to revert with this package. Reverting source does not rewind production state, reload a process or undo a completed stop; never reset the counter or deploy the old supervisor into a released restore path.
+
+2 reverse, boot gate:
+printf '%s  %s\n' '5112fdf5eb47da69d306701d26b5edf05d4f24240d105e3509396cfc7d980391' '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py' | sha256sum --strict -c - &&
+  git -C '/mnt/srcds/Strata' apply --check --reverse --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v2/five_leg_boot_library_path_normalization.patch' &&
+  git -C '/mnt/srcds/Strata' apply --reverse --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v2/five_leg_boot_library_path_normalization.patch' &&
+  printf '%s  %s\n' 'd73bf6a528250cfcdc07fd34dc48d8b55e731d2c1b05288f5899f3628128e6d1' '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_registry_draft_20261217/draft_runner.py' | sha256sum --strict -c -
+
+1 reverse, supervisor:
+printf '%s  %s\n' 'e74bd995a605228288d17f9de78dc11833bde7fe9987a71bc797cf092cdb5eba' '/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py' | sha256sum --strict -c - &&
+  git -C '/mnt/srcds/Strata' apply --check --reverse --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v2/supervisor_generation_continuity.patch' &&
+  git -C '/mnt/srcds/Strata' apply --reverse --whitespace=error-all '/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/part3e_restore_observed_identity_20261217/offline_supervisor_and_boot_gate_patch_review_v2/supervisor_generation_continuity.patch' &&
+  printf '%s  %s\n' '1ff44134e73f4006f962bad25ed344b921ec18326f84321b09741ec4db7ed7a6' '/mnt/srcds/Strata/tools/mixed_gpu/pair_supervisor.py' | sha256sum --strict -c -
+
+
+What still stands between applying and an actual stop
+
+Independent review and operator approval of v2 and the explicit tuple; the two source changes applied and their postimages verified; a separately accepted, exact host binding for the run-only route, identity-targeted stop, checked drain, launch and generation-scoped health/sockets; an authorized designated nonlocal owner and exclusive lane with no local Swift turn; enforceable bounds with recover-and-complete time reserved; released per-arm configs, prerequisite and dependency pins, the accepted arm-3 comparator and table, and written preflight, review and operator approval records. The package grants none of these. A real stop also requires a fresh matching capture and pre-stop receipt. After any approved window, require checked restore and a separate real Swift completion before declaring production restored.

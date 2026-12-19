@@ -1,0 +1,174 @@
+File-and-size census only. No engine.log contents were read. No cause is stated or implied. Sizes are bytes read from the file system.
+Scope: directories at depth 1 and depth 2 under window3. Excluded: a1_issuer_inline_01 and everything under it.
+
+Fields
+logs_dir: yes means this directory contains a subdirectory named logs.
+engine_log: size in bytes of logs/engine.log, or MISSING when that file is absent.
+engine_log_under_records: size in bytes of records/engine.log, or MISSING when that file is absent.
+records: number of files directly inside records, not recursive, subdirectories not counted, or MISSING when records is absent.
+
+boundary_capture_staged_engine_draft_on | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+boundary_capture_staged_engine_draft_on/freeze_adapt | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on/freeze_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on/helper_mt_min_cpu0_retry | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on/helper_mt_min_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on/helper_mt_min_only | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on/helper_no_spec_mt_min | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on/helper_off | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on/keep_helper_freeze | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on/keep_helper_freeze_no_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on/no_spec_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on_2 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+boundary_capture_staged_engine_draft_on_2/freeze_adapt | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on_2/freeze_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry | logs_dir: yes | engine_log: 163946 | engine_log_under_records: MISSING | records: 18 files
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_only | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on_2/helper_no_spec_mt_min | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on_2/helper_off | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on_2/keep_helper_freeze | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on_2/keep_helper_freeze_no_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+boundary_capture_staged_engine_draft_on_2/no_spec_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+draft_on | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+draft_on/helper_mt_min_cpu0 | logs_dir: yes | engine_log: 1215420 | engine_log_under_records: MISSING | records: 0 files
+draft_on_2 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+draft_on_2/helper_mt_min_cpu0 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+draft_on_2/helper_mt_min_cpu0_retry | logs_dir: yes | engine_log: 146029 | engine_log_under_records: MISSING | records: 14 files
+first_cold_request_trace_20261216 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: MISSING
+fixcheck/swapgate_probe | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+freeze_adapt | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+freeze_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+helper_mt_min_cpu0 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+helper_mt_min_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+helper_mt_min_only | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+helper_no_spec_mt_min | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+helper_off | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+keep_helper_freeze | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+keep_helper_freeze_no_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_1 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 2 files
+live_1/freeze_adapt | logs_dir: yes | engine_log: 89455 | engine_log_under_records: MISSING | records: 8 files
+live_1/freeze_adapt_retry | logs_dir: yes | engine_log: 2820 | engine_log_under_records: MISSING | records: 0 files
+live_1/freeze_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_1/helper_off | logs_dir: yes | engine_log: 145036 | engine_log_under_records: MISSING | records: 11 files
+live_1/keep_helper_freeze | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_1/keep_helper_freeze_no_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_1/keep_helper_freeze_retry | logs_dir: yes | engine_log: 61043 | engine_log_under_records: MISSING | records: 8 files
+live_1/no_spec_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_2 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: MISSING
+live_2/freeze_adapt | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_2/freeze_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_2/helper_mt_min_cpu0 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_2/helper_mt_min_frozen | logs_dir: yes | engine_log: 18725 | engine_log_under_records: MISSING | records: 5 files
+live_2/helper_mt_min_frozen_retry | logs_dir: yes | engine_log: 15535 | engine_log_under_records: MISSING | records: 5 files
+live_2/helper_mt_min_only | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_2/helper_no_spec_mt_min | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_2/helper_off | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_2/keep_helper_freeze | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_2/keep_helper_freeze_no_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_2/no_spec_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_3 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 2 files
+live_3/freeze_adapt | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_3/freeze_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_3/helper_mt_min_cpu0 | logs_dir: yes | engine_log: 145073 | engine_log_under_records: MISSING | records: 11 files
+live_3/helper_mt_min_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_3/helper_mt_min_only | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_3/helper_no_spec_mt_min | logs_dir: yes | engine_log: 24282 | engine_log_under_records: MISSING | records: 0 files
+live_3/helper_off | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_3/keep_helper_freeze | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_3/keep_helper_freeze_no_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_3/no_spec_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_4 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: MISSING
+live_4/freeze_adapt | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_4/freeze_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_4/helper_mt_min_cpu0 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_4/helper_mt_min_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_4/helper_mt_min_only | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_4/helper_no_spec_mt_min | logs_dir: yes | engine_log: 132077 | engine_log_under_records: MISSING | records: 11 files
+live_4/helper_no_spec_mt_min_retry | logs_dir: yes | engine_log: 28494 | engine_log_under_records: MISSING | records: 2 files
+live_4/helper_off | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_4/keep_helper_freeze | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_4/keep_helper_freeze_no_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_4/no_spec_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_5 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: MISSING
+live_5/freeze_adapt | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_5/freeze_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_5/helper_mt_min_cpu0 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_5/helper_mt_min_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_5/helper_mt_min_only | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_5/helper_no_spec_mt_min | logs_dir: yes | engine_log: 40690 | engine_log_under_records: MISSING | records: 5 files
+live_5/helper_off | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_5/keep_helper_freeze | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_5/keep_helper_freeze_no_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+live_5/no_spec_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+no_spec_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+recover_after_live_5_reboot | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 2 files
+scratch_range_fix/probe_attempt | logs_dir: yes | engine_log: 638 | engine_log_under_records: MISSING | records: 3 files
+scratch_range_fix/probe_gate_dir | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+step2-analyzer-check/attempt_copy | logs_dir: yes | engine_log: 163946 | engine_log_under_records: MISSING | records: 18 files
+step2_check_scratch/base_probe | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_check_scratch/cli10 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: MISSING
+step2_check_scratch/cli5 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: MISSING
+step2_check_scratch/cli6 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: MISSING
+step2_check_scratch/cli7 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: MISSING
+step2_check_scratch/cli8 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: MISSING
+step2_check_scratch/helper_mt_min_cpu0 | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_check_scratch/helper_no_spec_mt_min | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_check_scratch/identity_probe | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_check_scratch/lg_badhelper | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+step2_check_scratch/lg_off_clean | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+step2_check_scratch/lg_off_trace | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+step2_check_scratch/lg_on | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+step2_check_scratch/lg_pin | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+step2_check_scratch/lg_ple | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+step2_check_scratch/lg_retry | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 1 files
+step2_check_scratch/ple_per_token_mt_min_cpu0 | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_check_scratch/prefill_helper_off_mt_min_cpu0 | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_check_scratch/timed_probe | logs_dir: no | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: MISSING
+step2_sequence_20261215_1/freeze_adapt | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1/freeze_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1/helper_mt_min_cpu0 | logs_dir: yes | engine_log: 13153 | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1/helper_mt_min_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1/helper_mt_min_only | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1/helper_no_spec_mt_min | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1/helper_off | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1/keep_helper_freeze | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1/keep_helper_freeze_no_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1/no_spec_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1/ple_per_token_mt_min_cpu0 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_1/prefill_helper_off_mt_min_cpu0 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_2 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: MISSING
+step2_sequence_20261215_2/freeze_adapt | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_2/freeze_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_2/helper_mt_min_cpu0 | logs_dir: yes | engine_log: 13627609 | engine_log_under_records: MISSING | records: 17 files
+step2_sequence_20261215_2/helper_mt_min_cpu0_retry | logs_dir: yes | engine_log: 13629783 | engine_log_under_records: MISSING | records: 19 files
+step2_sequence_20261215_2/helper_mt_min_cpu0_retry2 | logs_dir: yes | engine_log: 13032499 | engine_log_under_records: MISSING | records: 16 files
+step2_sequence_20261215_2/helper_mt_min_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_2/helper_mt_min_only | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_2/helper_no_spec_mt_min | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_2/helper_off | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_2/keep_helper_freeze | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_2/keep_helper_freeze_no_borrow | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_2/no_spec_frozen | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_2/ple_per_token_mt_min_cpu0 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+step2_sequence_20261215_2/prefill_helper_off_mt_min_cpu0 | logs_dir: yes | engine_log: MISSING | engine_log_under_records: MISSING | records: 0 files
+
+Totals
+directories examined at depth 1 and depth 2, excluded path removed: 248
+directories reported below because they have logs or records: 147
+1. directories that had a logs directory at all: 131
+2. of those, directories with a non-empty engine.log: 20
+3. directories with an empty logs directory, meaning zero entries inside logs: 101
+4. directories with no logs directory: 16
+directories with neither logs nor records: 101
+
+Clarifying counts
+logs directories with no engine.log file at all: 111
+logs directories with a zero byte engine.log: 0
+directories with no logs directory among all examined directories: 117
+sum of files counted across all reported records directories: 190
+records directories whose non-directory entry count differed from their regular file count: 0
+
+a1_issuer_inline_01 handling: that path and its contents are excluded and are counted nowhere above. One earlier bounded find printed 26 lines naming directories under it, because GNU find applied mindepth before prune. Those 26 lines were dropped. Nothing under that path was listed, read or stat'ed by the script that produced this file.

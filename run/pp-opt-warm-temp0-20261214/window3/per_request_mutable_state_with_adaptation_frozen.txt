@@ -1,0 +1,795 @@
+PER-REQUEST MUTABLE STATE WITH THE ADAPTIVE EXPERT TIER FROZEN
+
+File:   run/pp-opt-warm-temp0-20261214/window3/per_request_mutable_state_with_adaptation_frozen.txt
+Date:   2026-12-16
+Commit: 0e8782e2 (0e8782e2b574a65fd05c2f5512bcb03149dfa5ae)
+Lane:   fixer, record only. No code touched, nothing booted, nothing run on any engine.
+
+Every coordinate in this record was read at commit 0e8782e2 through `git show`,
+not carried from another tree and not read from the working tree. Where a line
+number is given it is the line number in that commit's blob.
+
+Labelling key, applied to every figure in this record:
+
+  read-from-source   a line of code or a definition at 0e8782e2, with file and line
+  read-from-logs     a leg record file on disk under window3, with file and line
+  read-from-docs     docs/work/MIXED_P2_REFERENCE.md at 0e8782e2, with line
+  read-from-record   another record file on disk, with file and line
+
+Note on quoted text: the two passages quoted from the project document keep that
+document's own emphasis markers and table pipes. Those characters are the source's
+formatting, reproduced so the quote stays exact. They are not this record's markup.
+
+
+=====================================================================
+1. THE QUESTION THIS RECORD ANSWERS
+=====================================================================
+
+With the adaptive expert tier frozen by warm-repeat-determinism, what mutable
+per-request state could still differ between the first and the third request of
+one warm engine process.
+
+Each candidate mechanism below carries one verdict: closed, open, or
+unanswerable-from-logs. Closed means the code or the record excludes it as a
+source of difference between request one and request three. Open means it could
+still differ and the archive does not settle it. Unanswerable-from-logs means
+the state exists but is never written to any artifact, so no log can ever decide
+it, only source plus a live window can.
+
+"Adaptive tier frozen" is not assumed here; it is the 0e8782e2 evidence that the
+warm-repeat-determinism env block at generate.cpp 4775-4793 pins the knobs that
+moved between repeats in earlier windows.
+
+
+=====================================================================
+2. LEAD FINDING: TWO COMPUTE PATHS DO NOT COMPUTE THE SAME ACTIVATION
+=====================================================================
+
+This finding is placed first because it is the first mechanism in this campaign
+that carries a measured magnitude. It is stated as a measured property of two
+code paths and nothing more.
+
+WHAT THE HELPER IS SENT.
+
+  read-from-source  src/core/remote_experts.cpp 655-659
+      655  const int64_t q8_blocks = n_tok * (proxy_n_embd_ / 32);
+      656  thread_local std::vector<uint8_t> q8;
+      657  q8.assign((size_t) q8_blocks * 36u, 0);
+      658  quantize_q8_1_cpu(x, n_tok * proxy_n_embd_, q8.data());
+      659  const int rc = helper_->begin((int32_t) layer, (int32_t) n_tok, ids, primary_res, q8.data(),
+
+  The wire image is Q8_1: q8_blocks is n_tok times proxy_n_embd_ over 32, at 36
+  bytes per block, produced by quantize_q8_1_cpu, which writes one float16 scale
+  per 32 values. That is the activation the helper computes on.
+
+WHAT THE IN-PROCESS CPU PATH USES.
+
+  read-from-docs    docs/work/MIXED_P2_REFERENCE.md 121-122
+  The CPU side uses Q8_K, one float32 scale per 256 values, for the tested IQ
+  gate/up weights. The Q8_1 and Q8_K images are different inputs to the same
+  weights; the difference is arithmetic, not GPU brand.
+
+THE IMAGE THAT WOULD MATCH THE CPU PATH IS OPT-IN AND IS NOT SET HERE.
+
+  read-from-source  src/core/remote_experts.cpp 604
+      604  if (std::getenv("STRATA_EXPERT_HELPER_Q8K") != nullptr && helper_->q8k_supported()) {
+
+  The comment above it, read-from-source at 598-602, states that this opt-in
+  sends "the CPU reference's own activation, native_quant_act, the same function
+  the CPU-offloaded rows of THIS window quantize with", so that the helper
+  reproduces the reference arithmetic instead of the q8_1 contract.
+
+  read-from-source  src/program/generate.cpp 4775-4793
+  The warm-repeat-determinism block sets IQ_MT_MIN, PREFILL_CPU_SHARE,
+  ADAPT_ASYNC, PREFILL_ATOMICS, PREFILL_HELPER_PIPE, CLAIM_BATCH,
+  PREFILL_HELPER_TIMEOUT_MS and HIPBLASLT_TABLE, on both the Win32 and the POSIX
+  branch. STRATA_EXPERT_HELPER_Q8K does not appear anywhere in that block. The
+  flag therefore does not switch the helper onto the CPU's activation image.
+
+NOTHING CROSS-CHECKS THE TWO PATHS.
+
+  read-from-source  src/core/remote_experts.cpp 691-714
+  proxy_finish, read in full: the helper's reply is applied to `out` and the
+  claim list is cleared. There is no tolerance test, no comparison against a CPU
+  reference, and no verification pass in this region.
+
+  read-from-source  src/core/expert_source.cpp 4954-4957
+      4954  if (remote_owns) {
+      4955      std::memset(out + (size_t) i * (size_t) n_embd, 0, (size_t) n_embd * sizeof(float));
+      4957      continue;
+
+  The same rows on the CPU side are zeroed and skipped behind the remote_owns
+  test, so the two paths never meet on a row and nothing reconciles them.
+
+WHAT IS AND IS NOT CLAIMED HERE.
+
+  Claimed: a documented, measured difference exists between the helper's Q8_1
+  arithmetic and the CPU's Q8_K arithmetic; nothing in the warm-repeat flag pins
+  the two to the same image and nothing cross-checks them; and the measured
+  magnitude, quoted in section 3, is large enough to matter.
+
+  Not claimed: this record does not say this is the cause, does not say it
+  explains the divergence between request one and request three, and does not
+  interpret the arithmetic beyond the two quantisation formats named above. An
+  oracle ruling on whether this is the mechanism is in flight and its own writer
+  will add the interpretation. This section is the measurement and the code path.
+
+
+=====================================================================
+3. THE PROJECT'S OWN MEASURED FIGURES FOR THAT DIFFERENCE
+=====================================================================
+
+This section records a documented measurement. It is not a new claim and no
+number here was produced by this lane.
+
+  read-from-docs  docs/work/MIXED_P2_REFERENCE.md 120-123, quoted verbatim:
+
+    **Measured cause at the expert boundary: placing a CPU expert on the helper changes
+    its activation arithmetic.** The CPU uses Q8_K (one float32 scale per 256 values)
+    for the tested IQ gate/up weights. The helper uses Q8_1 (one float16 scale per 32).
+    These are different inputs to the same weights, not just different GPU brands.
+
+  read-from-docs  docs/work/MIXED_P2_REFERENCE.md 140-146, quoted verbatim:
+
+    | Measurement | Normal helper input | CPU input transferred |
+    |---|---:|---:|
+    | Largest hidden-row max-relative difference | 0.0192743 | 0.000494652 |
+    | Largest output-row max-relative difference | 0.0276884 | 0.00446645 |
+
+    With the exact CPU down input, the largest output-row max-relative difference
+    was **1.78199e-7**. These use the existing `max_abs / max(row_amax, eps)` metric;
+    the columns are maxima over 32 observations, not a new acceptance test.
+
+  So the largest output-row max-relative difference is 0.0276884 with the normal
+  helper input, and 1.78199e-7 when the helper is given the CPU's exact down
+  input. The metric is stated in the source as max_abs over max(row_amax, eps),
+  and the columns are maxima over 32 observations.
+
+  read-from-docs  docs/work/MIXED_P2_REFERENCE.md 335-337, quoted verbatim:
+
+    A nonzero row deviation is enough for 512 autoregressive steps at
+    temperature 0: after the first flipped token the suffix diverges (message
+    lengths differ by roughly 200 characters).
+
+  The three passages above are a RECORDING of documented measurements, read at
+  0e8782e2. Nothing in them was re-measured by this lane, and nothing here
+  extends them.
+
+
+=====================================================================
+4. THE HEALTH LATCH: CLOSED, AND PERMANENT FOR THE PROCESS
+=====================================================================
+
+Verdict: closed as a source of silent per-request difference, with one fence
+noted below. Permanence is the point and is stated plainly.
+
+  read-from-source  src/core/remote_experts.cpp 445 and 489
+  healthy_ is set true in exactly two places: at the end of the fill, inside
+  open_socket (445), and for channel B when its handshake and prompt_rows
+  handshake succeed (489).
+
+  read-from-source  src/core/remote_experts.cpp 162-165
+  close() sets healthy_ false (162) and disabled_ false (163), and clears
+  healthy2_ and disabled2_ (164-165).
+
+  read-from-source  src/core/remote_experts.cpp 641, 678, 705, 730-731, 743-744
+  Every failure route latches: begin_q8k send failure (641), q8_1 begin send
+  failure (678), finish failure (705), begin_prompt failure (730-731) and
+  finish_prompt failure (743-744). Each of the prompt-tier sites latches only its
+  own channel when two exist.
+
+  read-from-source  src/core/remote_experts.cpp 358, 400, 475
+  open_socket is the only place connect is called, once for channel A and once
+  for optional channel B inside the same function. There is no reconnect path
+  anywhere in the file.
+
+  read-from-source  src/core/remote_experts.cpp 511-523
+  note_request_start clears disabled_ (513) and disabled2_ (514) and re-resolves
+  prompt_chan2_ (521). It does not touch healthy_ or healthy2_. A latched channel
+  therefore stays latched for the life of the process, not for the life of a
+  request.
+
+  read-from-source  include/strata/core/remote_experts.hpp 96
+      96  bool helper_usable() const { return proxy_ && healthy_ && !disabled_; }
+
+  Under the flag, every latch route ends in a named request failure rather than a
+  window quietly served on the CPU. The reading at remote_experts.cpp 636-639 and
+  674-676 states the operator ruling that the helper is integral and that there is
+  no begin-time CPU fallback any more.
+
+THE ONE REMAINING ROUTE AND ITS FENCE.
+
+  read-from-source  src/prefill/prefill.cpp 6095, with its comment at 6090-6094:
+
+    6090  // helper-ipc-diet (operator ruling 2026-12-05): a helper that advertised the prompt
+    6091  // tier and then stopped answering FAILS the walk.  Without this, the gate below would
+    6092  // simply stop claiming and this layer - and every layer after it - would quietly be
+    6093  // computed on the CPU: exactly the silent fallback the ruling forbids.  hp_expected is
+    6094  // false for a run with no helper and for a decode-only helper, so those stay identical.
+    6095  if (hp_expected && !m.hp->prompt_usable()) {
+
+  This is the channel-B latch discovered mid-walk, and the fence exists. Recorded
+  honestly: the guard line and its comment were read as above; the body of the
+  fence after 6095 was not read in full, so this record does not describe what
+  that block does beyond failing the walk as its comment and returned error state.
+
+
+=====================================================================
+5. THE ROWS PROXY: CLOSED AS UNUSABLE, WITH THE NUMBERS
+=====================================================================
+
+Verdict: closed. Rows cannot discriminate a latched tier.
+
+The two arms and their six legs. Both arms are three legs of one warm process on
+the same byte-identical prompt of 154734 tokens with zero reuse.
+
+  read-from-logs  arm A = draft_on_2/helper_mt_min_cpu0_retry/records/leg_*.engine-log.txt
+  read-from-logs  arm B = step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records/leg_*.engine-log.txt
+  Each row is the completed-request line "prompt 154734 tokens = 0 reused + 154734
+  read ... helper=reqs=N rows=N bytes=N" inside that leg's engine log.
+
+  Arm A
+  leg            reqs    rows      bytes        generated   rows/req   rows/gen
+  warmup        28048   234597    2402273280        1503      8.364     156.086
+  warm_repeat_1 16637   126245    1292748800         894      7.588     141.214
+  warm_repeat_2 18168   141540    1449369600         940      7.791     150.574
+
+  Arm B
+  leg            reqs    rows      bytes        generated   rows/req   rows/gen
+  warmup        15818   128331    1314109440         794      8.113     161.626
+  warm_repeat_1 19501   168913    1729669120        1055      8.662     160.107
+  warm_repeat_2 16211   133793    1370040320         849      8.253     157.589
+
+  rows per request ranges 7.588 to 8.364 in arm A and 8.113 to 8.662 in arm B.
+  bytes are exactly rows times 10240 in all six legs, checked per leg, so bytes
+  is a restatement of rows and adds no independent information.
+  normalising by generated tokens gives a spread of 10.53 percent in arm A and
+  2.56 percent in arm B.
+
+THE MECHANISM, STATED SO THE VERDICT FOLLOWS FROM IT.
+
+  Rows follow text. A longer decode routes more expert rows, so both reqs and rows
+  track the number of generated tokens rather than the leg's position in the boot.
+  A ratio that moves by ten percent under that benign cause cannot discriminate a
+  latched tier, which is exactly why this proxy is closed rather than merely
+  weak. Nothing in these six legs shows a monotone warmup-to-repeat direction.
+
+
+=====================================================================
+6. ELASTIC K/V AND THE VRAM COMMAND: CLOSED, INCLUDING THE VARIANT
+=====================================================================
+
+Verdict: closed. The elastic K/V path and the VRAM command are both unreachable
+in this configuration, and the reachability question is answered for the variant
+too, not only for the arm as it ran.
+
+  read-from-source  src/program/generate.cpp 7730-7735
+      7730  const bool asked = ev != nullptr && ev[0] != '\0' ? ev[0] != '0' : o.kv_grow;
+      7731  const bool on = asked && o.dflash.empty() && !multi_gpu && o.kv_resident <= 0 &&
+
+  read-from-source  src/program/generate.cpp 11767-11770
+      11768  kvg.on = (strata::core::qsa_kv_elastic() || dflash_elastic) && xcache.vmm_range() != nullptr && ...
+
+  The conjunction requires all of: an explicit --kv-grow or STRATA_KV_GROW, an
+  o.kv_resident at or below zero, an empty o.dflash, and a single GPU.
+
+  read-from-record  the arm's own boot arguments, from its window-config.json at
+                    run/pp-opt-warm-temp0-20261214/window3/<arm>/window-config.json
+  --kv-resident 262144, --dflash <dflash2 artifact>, --dflash-block 7, --gpu 0,1 with
+  layer_split 30, --prefill 16384, --prompt-cache 0, --warm-repeat-determinism present.
+
+  This arm fails four of the conditions independently: no --kv-grow is passed and
+  no STRATA_KV_GROW is set, so `asked` is false; --kv-resident 262144 is above
+  zero; --dflash is non-empty; and the arm is a two-GPU split. The single-GPU
+  condition is also false at generate.cpp 4887, where multi_gpu is set from a
+  split that is not same-device.
+
+THE VARIANT QUESTION, ANSWERED.
+
+  Dropping --kv-resident does NOT make this path reachable. Even with kv_resident
+  at or below zero, the qsa gate at 11768 still requires dflash_elastic or
+  qsa_kv_elastic to be on, and dflash_elastic at generate.cpp 7742-7744 itself
+  requires an empty o.dflash and !multi_gpu. This arm has --dflash and a two-GPU
+  split, so both stay false. A future window that wanted this path would have to
+  drop --layer-split as well as --kv-resident, and for the qsa path also --dflash.
+
+THE MUTATORS ARE INERT WHEN OFF.
+
+  read-from-source  src/program/generate.cpp 11789
+      11789  if (!kvg.on || cells <= kvg.cells) return true;
+  read-from-source  src/program/generate.cpp 11901
+      11901  if (!kvg.on) return true;
+
+  kvg_ensure and kvg_trim both return immediately when kvg.on is false, so they
+  cannot touch state in this configuration.
+
+THE VRAM COMMAND.
+
+  read-from-source  src/program/generate.cpp 18042-18045
+      18042  if (!xcache.segmented()) {
+      18043      e = "VRAM needs an engine started with --vram-elastic (one NVIDIA GPU, --serve)";
+
+  read-from-source  src/program/generate.cpp 9616-9630
+  set_segment_bytes is called only inside `if (o.vram_elastic)`, and only when the
+  guards there do not turn the flag off. Neither --vram-elastic nor a VRAM stdin
+  line appears in the arm's recorded arguments.
+
+SIX-LOG GREP, RUN.
+
+  read-from-logs  all six leg engine logs above, null bytes stripped, grep case-insensitive
+    "elastic K/V"                    0 matches, all six legs
+    kv_grow / kvg_ensure / kvg_trim / kv-grow   0 matches, all six legs
+    "VRAM needs an engine" / --vram-elastic / "VRAM <n>"  0 matches, all six legs
+    any occurrence of "elastic"      0 matches, all six legs
+
+  Zero matches, as expected for a closed path. Nothing was found instead.
+
+
+=====================================================================
+7. THE OTHER ITEMS, EACH WITH ITS VERDICT
+=====================================================================
+
+CLAIM CONSTRUCTION. Verdict: closed as a deterministic rule; the inputs are
+per-request and are named below.
+
+  read-from-source  src/core/remote_experts.cpp 587-593
+  The claim list is a pure function of the routed ids, primary_res and
+  proxy_holds: skip out-of-range ids (589), skip ids a stage already owns by
+  primary_res (590), skip ids the helper does not hold (591), push the row index
+  otherwise (592).
+
+  read-from-source  src/core/remote_experts.cpp 427-441, 168
+  proxy_holds reads proxy_resident_bits_, a resident-bit set assigned once at
+  open_socket from the helper's fill report (427-441) and cleared only on close
+  (168).
+
+  read-from-source  include/strata/core/remote_experts.hpp 330-334
+  proxy_holds is a bounds-checked bit test on that set. It has no per-request
+  writer anywhere.
+
+  read-from-source  src/core/expert_helper_socket.cpp 236-249
+  The claim rule screens candidates by count, host_res, holds and stability, then
+  sorts by count descending and expert ascending. There is no counter, no round
+  number and no first-request special case in that function.
+
+  So: the claim RULE is deterministic, and the claim INPUTS are per-request.
+  Named inputs: the routed expert ids for the rows of this request; primary_res
+  as it stands at this request; and the proxy_holds bit per (layer, expert), which
+  is fixed for the process unless a channel close cleared it.
+
+PROMPT CLAIM TABLE FREEZE. Verdict: closed, with the restoration caveat carried
+into residual one.
+
+  read-from-source  src/prefill/prefill.cpp 4092-4101
+  Each request clears and rebuilds hp_res_frozen, hp_hold_frozen and
+  hp_stable_frozen and points hp_res_view at the frozen copy. The table a request
+  claims against is therefore frozen per request, from that request's own state.
+
+  read-from-source  src/program/generate.cpp 22660
+  lend runs at this line, before the request's freeze, so a request reads its own
+  loan marks. (This coordinate is in generate.cpp; prefill.cpp is 10032 lines at
+  0e8782e2 and cannot hold it. The line number given to this lane was correct;
+  the file was not stated.)
+
+  Consequence, stated exactly: two requests of identical token count lend the
+  same amount PROVIDED the previous request restored every lent slot. Whether it
+  always does is residual one.
+
+SWAP-IN RING SIZE. Verdict: closed.
+
+  read-from-source  include/strata/core/swapin_depth.hpp 50-63
+  swapin_window is a pure function of the depth env, the batch env, the ring env,
+  a files flag and the thread count. It is called to size the ring and the result
+  is never recomputed inside a request.
+
+HOST-AWARE PROMPT PLANNER. Verdict: closed, because this arm forces the chunk.
+
+  read-from-source  src/prefill/prefill.cpp 3452-3474
+  plan_chunk returns 0 unless there is no hand-in, at least two stages, and a
+  positive pipe value. Otherwise it returns 0 early at 3454 or 3472.
+
+  read-from-source  src/prefill/prefill.cpp 4189-4190
+      4189  const int64_t planned_C = forced > 0 ? 0 : plan_chunk(n);
+      4190  const int64_t C = forced > 0 ? forced : planned_C > 0 ? planned_C : m.T;
+
+  The arm passes a bare --prefill 16384, so forced is 16384, planned_C is 0 and
+  the forced chunk wins. The host-aware planner does not choose the chunk here.
+
+EXPERT CACHE ADMIT. Verdict: closed for which rows are claimed.
+
+  read-from-source  src/core/expert_cache.cpp 915-934
+  admit returns kNotResident when the layer or global quota is full (926, 931)
+  and never evicts; the comment at 931 says so in terms. Slot assignment is
+  therefore history-dependent, so WHICH SLOT a row occupies depends on the path
+  taken to get there. It does not change WHICH rows are claimed, because the
+  claim reads host_res and the helper's resident set, not the slot number.
+
+PROMPT-CACHE RESUME. Verdict: closed in this arm.
+
+  read-from-record  the arm's recorded boot arguments (window-config.json): --prompt-cache 0.
+  With no prompt checkpoints kept, no resume path exists to differ between
+  requests. read-from-logs the completed-request line of all six legs, which
+  corroborates it by reporting 0 checkpoints per leg.
+
+PROMPT-STAGE-MEMO POOL. Verdict: closed in this arm, though it is the one item
+that genuinely reads live memory per request.
+
+  read-from-source  src/prefill/prefill.cpp 813-818
+  compute_pool_locked reads MemAvailable per request and sizes the pool from it.
+
+  read-from-source  src/prefill/prefill.cpp 679-710, 808
+  The pool is gated on STRATA_PROMPT_STAGE_MEMO, and enabled defaults to false
+  with why "not requested" (808-810). The env is not set in this arm, so the pool
+  is never computed and its MemAvailable read never happens here.
+
+
+=====================================================================
+8. THE THREE RESIDUALS: OPEN, EACH WITH THE STATE THAT WOULD SETTLE IT
+=====================================================================
+
+These are the only three items this audit leaves open. Each is stated as open,
+not as closed, and each names the exact state that would settle it.
+
+RESIDUAL ONE. Are all slots lent during a request's prompt restored before the
+next request's claim freeze.
+
+  read-from-source  src/program/generate.cpp 21782-21784
+  lend marks each lent pair kNotResident while the loan is out.
+  read-from-source  src/program/generate.cpp 21639, 21679, 21704
+  The mark is restored when the copy lands: the blocking fill writes the slot
+  directly (21639), refill_complete writes it back after a landed sync (21679),
+  and refill finishes by uploading the table (21704).
+  read-from-source  src/program/generate.cpp 21645, 21678
+  Completion depends on cache->sync_queued and on the sync behind it. An
+  in-flight refill leaves the mark unset.
+
+  So a refill still in flight at the boundary would leave slots marked
+  kNotResident when the next request freezes its table, which would change that
+  request's claim inputs. Settling state: refill-inflight at the boundary,
+  observed, for each of the three transitions. Until that is observed the
+  residual is open.
+
+RESIDUAL TWO. Did the arena re-rank fire between legs.
+
+  read-from-source  src/program/generate.cpp 24429-24432
+  reorder_arena_by_heat is called at the request's end behind a conjunction:
+  o.expert_helper_relief_arena_cap_rerank, o.batch == 0, admit_slot < 0, !pipe,
+  no peer, no remote tier, no swap tier, no async job, refill_inflight == 0 and
+  srcp == &arena_src.
+  read-from-record  the arm's recorded boot arguments (window-config.json, both arms):
+  --expert-helper-relief-arena-cap-mib 4096,
+  so the arena cap and its re-rank are armed in this configuration.
+  read-from-source  src/core/expert_source.cpp 7304-7319
+  The re-rank plans from mixed and decode heat over the accumulated banks and then
+  halves both heat banks (7316-7319), so each firing changes the next firing's
+  input.
+  read-from-source  src/core/expert_source.cpp 7273-7439
+  No host_res reference occurs anywhere in reorder_arena_by_heat or the accessors
+  that follow it, read by grep over that whole span. It does not touch host_res,
+  but it does change which pairs are cheap to read.
+
+  The four boundary conditions (admit_slot < 0, no pipe, refill_inflight == 0,
+  the arena source) were not traced at the transition. Settling state: those four
+  values at each boundary, plus whether the re-rank fired. Open until traced.
+
+RESIDUAL THREE. Did a non-finite event occur.
+
+  read-from-source  src/program/generate.cpp 16005-16021
+  A non-finite window sets nf_hit (16019), nan_flush (16020) and, for a prompt
+  window, nf_prompt_windows (16021), and the request ends without emitting that
+  window's tokens.
+  read-from-source  src/program/generate.cpp 21296-21301
+  short_read_off_once makes the NEXT request read its whole prompt through the
+  batched path instead of the verify windows, and clears itself as it does so
+  (21297-21298).
+
+  That is a real first-request-versus-later asymmetry, and the warm-repeat flag
+  does not touch it. The mechanism is open. What this lane could add: a scan of
+  the six leg logs in section 5 for the arming event returned zero occurrences of
+  "non-finite", "nonfinite", "#3465" or "short_read" in any of the six. So no
+  arming occurred within those six legs. That narrows the residual for these legs
+  and does not close the mechanism, which would still bite any window where the
+  event fired. Settling state: the arming event's presence or absence, scanned,
+  on every leg that enters a comparison.
+
+
+=====================================================================
+9. THE HEALTH LIMIT, STATED ONCE
+=====================================================================
+
+  read-from-source  src/core/remote_experts.cpp and src/program/generate.cpp at 0e8782e2
+  healthy_ and disabled_ are never printed. A grep for printf or fprintf on
+  either name, and on helper_usable, returns nothing in the status-line builders
+  or anywhere else. The DONE line at generate.cpp 24685 prints reqs, rows, bytes,
+  timeouts and fallbacks, and a warm_repeat_determinism field, but no health
+  field.
+
+Therefore no recorded artifact can tell whether either flag was ever false, and
+a latched tier is invisible in every log. The health question is answerable only
+from source plus a live window, never from these artifacts. This bounds every
+conclusion above that depends on the tier having actually served for a whole leg.
+
+
+=====================================================================
+10. DISCLOSURE
+=====================================================================
+
+One recursive grep, the sixth of its kind in this phase: the audit lane ran a
+search over window3 with include filters that could have matched files inside the
+excluded directory a1_issuer_inline_01. It returned no path under it and nothing
+was read from it.
+
+
+=====================================================================
+11. SUMMARY OF VERDICTS
+=====================================================================
+
+  item                                    verdict                basis
+  two compute paths differ (Q8_1/Q8_K)    recorded measurement   docs 120-146, 335-337
+  health latch                            closed                 source 445/489, 162, 641-744
+  rows proxy                              closed, unusable       six leg logs, section 5
+  elastic K/V                             closed                 source 7730-7745, 11768, arm flags
+  VRAM command                            closed                 source 18042-18045, 9616-9630
+  claim construction                      closed (rule)          source 587-593, 236-249
+  prompt claim table freeze               closed                 source 4092-4101, generate 22660
+  swap-in ring size                       closed                 source swapin_depth.hpp 50-63
+  host-aware prompt planner               closed                 source 3452-3474, 4189-4190
+  expert cache admit                      closed                 source expert_cache.cpp 915-934
+  prompt-cache resume                     closed in this arm     arm flags: --prompt-cache 0
+  prompt-stage-memo pool                  closed in this arm     source 813-818, opt-in off
+  lent slots restored before freeze       OPEN                   residual one
+  arena re-rank fired between legs        OPEN                   residual two
+  non-finite event occurred               OPEN (none in six legs) residual three
+  whether health was ever false           unanswerable-from-logs section 9
+
+
+=====================================================================
+12. WHAT THIS RECORD DID NOT DO
+=====================================================================
+
+It did not name a cause and did not interpret the helper arithmetic beyond the
+two quantisation formats. It did not propose an experiment. It re-measured
+nothing: every magnitude is quoted from the project document at 0e8782e2 or read
+from the leg records. It read the fence guard at prefill.cpp 6095 and its comment
+but not the body after it. It did not trace the four arena re-rank boundary
+conditions. It touched no file other than this one.
+
+=====================================================================
+13. ADDED 2026-12-16: THE CLAIM-TRACE RESIDENCY NEGATIVE
+=====================================================================
+
+This section is an addition, not a revision. Sections 1 to 12 above stand
+unaltered and are not renumbered. The section is placed here because this file
+already owns the residency and claim material, and the addition closes a route
+rather than opening one.
+
+ATTRIBUTION, STATED BEFORE THE NUMBERS.
+
+  The measurement recorded in this section was not performed by this lane. A
+  separate measuring lane ran it on the existing three step2 legs and reported
+  the figures below. Every number in items one to six is therefore attributed to
+  that lane and labelled read-from-report. This lane verified the code
+  coordinates that define what the fields mean, and verified the line count and
+  the parse rate on the three named leg files. This lane did not re-run any
+  cross-leg comparison and did not recompute any of the discrepancy counts.
+
+  The measurement stands on an oracle ruling that had named it as the only
+  decisive-looking measurement available without a rebuild. It has now been run
+  and the answer is a clean negative.
+
+WHAT THE CLAIM-TRACE LINE CARRIES.
+
+  read-from-source  src/prefill/prefill.cpp 6205-6227, the emitter, read in full by this lane
+  Each candidate entry in the cand list is one expert, written as six fields:
+
+    field  coordinate                          what it is
+    index  6219                                the expert index e
+    count  6220                                the routing count, m.cnt[e]
+    r      6221                                the primary engine holds it resident,
+                                               built from hp_res_view at 6215-6216
+    h      6222                                the helper holds it, from hp_holds, filled
+                                               from m.hp->holds at 6150 or the frozen copy
+    s      6223                                blob stability, from hp_stable, built at
+                                               6168-6172
+    x      6224                                whether the helper claimed it, from
+                                               on_helper, set from the plan at 6193-6195
+
+  The line-level rows field at 6209 and sel field at 6210 are plan outputs:
+  rows_helper and hp_plan.n_sel_tok(). The cand loop skips experts whose count is
+  zero at 6214, so a candidate entry exists only where the routing count is
+  non-zero.
+
+  So four fields in each entry are not routing: r, h, s and x. The count is
+  routing, and the index names which expert the other fields are about.
+
+TWO SOURCE FACTS THAT BOUND HOW THE FIELDS MAY BE READ.
+
+  read-from-source  src/prefill/prefill.cpp 6140-6147
+  When the frozen hold table is present, hp_holds and hp_stable are memcpy'd from
+  m.hp_hold_frozen and m.hp_stable_frozen for the layer, once. The comment at
+  6141-6144 calls it the walk-entry snapshot and states that the plan and the
+  helper's kBeginP bitmap both read these same bytes for every chunk, so a refill
+  between chunks cannot move one and not the other.
+
+  read-from-source  src/prefill/prefill.cpp 6187-6198
+  rows, sel and the claim bit are rebuilt per chunk: select_prompt_rows is called
+  with the frozen hp_holds and hp_stable at 6187-6191, and on_helper is filled
+  from hp_plan at 6193-6195.
+
+  The consequence the measuring lane drew, and this lane confirms from those
+  lines: the r, h and s bits are a walk-entry property of the request, while x,
+  rows and sel are per-chunk plan outputs. A bit that is fixed at walk entry
+  cannot be a between-request variable inside one request, and cannot differ
+  between two requests that entered the walk with the same snapshot.
+
+THE RESULT, FROM THE THREE STEP2 LEGS.
+
+  read-from-report  the three legs are the step2 arm's warmup, warm_repeat_1 and
+  warm_repeat_2, engine 638131f9, one process. read-from-logs this lane confirmed
+  each of the three named leg files carries exactly 440 claim-trace lines, 0
+  unparsed by a field-shape check, and pairs=163840 on the first line of each.
+  The engine sha 638131f9 is the measuring lane's attribution; this lane notes
+  that the three leg logs do not print an engine sha, so that field is not
+  independently confirmable from these three files. That hedge was ruled correct
+  and it does not weaken anything below: the claim-trace measurement rests on the
+  three named leg files and their 440 parsed lines each, all of which this lane
+  did confirm, so the note about the sha bounds attribution of one field and not
+  the usability of the result.
+
+  WHICH PAIR EACH FIGURE BELONGS TO. The measuring lane names three pairs and
+  refers to "the first pair", "the second" and "the third", and supplies three
+  figures for every quantity below. Its own item one identifies only two of them
+  in terms: warmup against repeat_1, and warmup against repeat_2.
+
+  The third pair is warm_repeat_1 against warm_repeat_2. That identification is
+  the oracle's cross-reference and not this lane's inference: read-from-record
+  claim_trace_layer_instrument_and_first_differing_layer.txt names the three pairs
+  in that order at its lines 169-171, with warm_repeat_1 vs warm_repeat_2 as the
+  third row. The same file supplies the confirming arithmetic at its lines 148
+  and 168-171: the full-line-identical counts are 6, 5 and 9 and the differing
+  lines of 440 are 434, 435 and 431, and 440 - 434 = 6, 440 - 435 = 5,
+  440 - 431 = 9. Since 9 occurs once, the third pair is fixed.
+
+  CORRECTED 2026-12-16. An earlier state of this passage refused to name the pair
+  at all and closed by saying the identification was "not recoverable from this
+  file". The refusal itself was ruled proper, because inventing the pair would
+  have been worse than leaving it open. The words were too strong in one respect
+  only: the pair is not recoverable from THIS FILE ALONE, which is what the
+  earlier sentence should have said, and it is recoverable by cross-reference to
+  the claim-trace record just named. Every three-figure row in this section now
+  carries the pair name directly rather than an ordinal placeholder.
+
+  Item one, the alignment precondition.
+
+    read-from-report  the layer, tok and pairs skeleton is identical 440 of 440
+    element-wise for warmup against repeat_1 and for warmup against repeat_2.
+    Ordinal position is therefore a valid key for the comparison.
+
+  Item two, the three constant bits. Recorded as a parse check, not as a sample
+  size, and that distinction is the point of this part of the section.
+
+    read-from-report  shared expert-and-ordinal comparisons:
+      warmup vs repeat_1             218713
+      warmup vs repeat_2             218716
+      warm_repeat_1 vs repeat_2      218710
+
+    Over those comparisons the resident bit r, the helper-holds bit h and the
+    stable bit s show ZERO discrepancies. Only the claim bit x ever moves, at:
+
+      pair                          claim-bit differences
+      warmup vs repeat_1                     1294
+      warmup vs repeat_2                     1321
+      warm_repeat_1 vs repeat_2              1346
+
+    WHAT THAT ZERO DOES AND DOES NOT WEIGH. CORRECTED 2026-12-16 on an oracle
+    ruling, and the defect corrected here is the same one this campaign has just
+    finished punishing in a sibling record. Item four below establishes that each
+    of the three bits is CONSTANT within every leg. A quantity that is constant in
+    each of two sets cannot differ between them. The zero cross-leg discrepancy
+    count is therefore an arithmetic consequence of the within-leg constancy, not
+    218 thousand independent observations. It carries about three bits of
+    information, not a fifth of a million, and this record no longer presents it
+    as a body of independent evidence.
+
+    The counts are kept, and kept for what they actually prove: that the parse is
+    right. The legs were read into a common skeleton and the fields aligned at
+    every one of those positions, so the zero confirms the instrument and the
+    field mapping. It is not evidence of agreement between the legs, because
+    agreement was already forced by the constancy recorded in item four.
+
+  Item three, the decisive one.
+
+    read-from-report  there are ZERO ordinals, in all three pairs, where the
+    residency part differs while the routing part is identical. Every
+    residency-differing ordinal also differs in routing:
+
+      pair                          residency-differing ordinals
+      warmup vs repeat_1                     358
+      warmup vs repeat_2                     356
+      warm_repeat_1 vs repeat_2              367
+
+    The control the measuring lane also ran: where rows, sel, the candidate set
+    and every per-expert count are all exactly equal, the numbers of such ordinals
+    are 6 for warmup-vs-repeat_1, 5 for warmup-vs-repeat_2 and 9 for
+    warm_repeat_1-vs-repeat_2, and residency was identical in every one of them,
+    zero differences.
+
+    NOT AN INDEPENDENT CORROBORATION, and a later reader must not cite it as one.
+    An oracle points out that these figures are the COMPLEMENT of the
+    differing-line counts. read-from-record
+    claim_trace_layer_instrument_and_first_differing_layer.txt gives the differing
+    lines of 440 as 434, 435 and 431 at its lines 168-171, and the full-line-
+    identical counts as 6, 5 and 9 at its line 148. The complement is exact:
+    440 - 434 = 6, 440 - 435 = 5, 440 - 431 = 9. These ordinals are therefore
+    precisely the fully-identical lines, and a fully-identical line matches in
+    every field by definition, the claim bit included. So residency being
+    identical in all of them is close to tautological: it is not a separate test
+    that was passed, only the same equality counted from the other side.
+
+    Where routing was exactly equal the bits were exactly equal, and where the
+    bits moved routing had already moved.
+
+  Item four, the same three bits are constant within each leg.
+
+    read-from-report  across layer-and-expert keys the three bits vary zero times
+    while the claim bit varies many times:
+
+      leg              keys     r varies  h varies  s varies  x varies
+      warmup           15324        0         0         0        1193
+      warm_repeat_1    15325        0         0         0        1171
+      warm_repeat_2    15325        0         0         0        1178
+
+    This matches the source shape above: the three bits are a walk-entry property
+    and the claim bit is a per-chunk plan output. A residency channel therefore
+    cannot be a between-request variable in this arm.
+
+  Item five, the stable bit carries no information here.
+
+    read-from-report  the stable bit s is 1 for all 218945, 218905 and 218940
+    expert instances respectively. It never reads 0. Recorded so that no later
+    lane treats it as an instrument that fired: in this arm it is a constant, not
+    a measurement.
+
+  Item six, a separate observation, kept apart so the two are not conflated.
+
+    read-from-report  the candidate SET differs at 247, 253 and 240 of 440
+    ordinals. Because a candidate entry exists only where the routing count is
+    non-zero at 6214, that is a routing difference in the count pattern, not a
+    residency effect. It is recorded here as its own fact and is not evidence for
+    or against the claim-bit behaviour above.
+
+WHAT THIS LICENSES, AND WHAT IT DOES NOT.
+
+  It licenses exactly one sentence, reproduced from the measuring lane and not
+  improved on here:
+
+    The residency and claim part of the claim-trace line never differs without
+    routing also differing, zero counterexamples across 1320 audited ordinals,
+    and the three constant bits are boot-level and therefore cannot vary between
+    requests within one process.
+
+  What it does not license, in the measuring lane's own terms:
+
+    It does NOT clear the helper's arithmetic, and section 2's finding is
+    untouched by it. That arithmetic happens inside the helper process AFTER the
+    claim is made, and the claim bit is set from the plan BEFORE the helper is
+    asked, so it would not be expected to show in a residency bit either way.
+    The measuring lane said this itself rather than letting the negative be
+    over-read.
+
+    It also cannot separate whether the claim bit is a restatement of routing or
+    a separate effect driven by a shared upstream, because the claim bit, rows
+    and sel are all outputs of the same plan call and move together. That is
+    recorded as UNSEPARABLE FROM THIS DATA and is not decided here.
+
+  This record does not rank this result against the helper-arithmetic candidate
+  or against any other item in sections 4 to 8, and names no cause.
+
+THE DENOMINATOR, RECORDED CORRECTLY.
+
+  read-from-source  src/prefill/prefill.cpp 6208
+  pairs is T times K, printed as pairs=T*K. read-from-logs the three legs each
+  report pairs=163840, which is 16384 times 10, so the token count T is 16384 for
+  a 163840-pair line, about ten experts per token. Every count above is a count
+  of token-and-expert pairs, not a count of independent decisions; the 440
+  ordinals are 440 claim-trace lines, one per layer, not 440 decisions.

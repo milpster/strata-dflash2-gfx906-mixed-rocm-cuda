@@ -1,0 +1,89 @@
+{
+ "arm": "B",
+ "leg": "dec144k",
+ "kind": "tg",
+ "ctx": 796618,
+ "max_tokens": 1024,
+ "ts": 1795673532.302,
+ "walls": [
+  672.109,
+  37.808
+ ],
+ "wall_s": 709.921,
+ "content_from": "content",
+ "prompt_bytes": 796618,
+ "prompt_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0",
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 672.109,
+   "content_from": "content",
+   "response_sha256": "a6170c21a1a7303eb4289ec14a25055d562cee5e07dbd4adb3a9e8a0960267b8",
+   "elog_start": 11681,
+   "elog_end": 15592,
+   "hlog_start": 1770,
+   "hlog_end": 1770,
+   "model": "ud-iq3_xxs"
+  },
+  {
+   "index": 1,
+   "wall_s": 37.808,
+   "content_from": "content",
+   "response_sha256": "3e53e79b1c4ab6064fab2f74b952bb7b81fd942f3c5b2f27342d3f879d969e2f",
+   "elog_start": 15592,
+   "elog_end": 17543,
+   "hlog_start": 1770,
+   "hlog_end": 1770,
+   "model": "ud-iq3_xxs"
+  }
+ ],
+ "sha256": "3e53e79b1c4ab6064fab2f74b952bb7b81fd942f3c5b2f27342d3f879d969e2f",
+ "elog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W7-B-dec-r1.engine.log",
+ "elog_start": 11681,
+ "elog_end": 17543,
+ "hlog": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/logs/W7-B-dec-r1-helper.log",
+ "hlog_start": 1770,
+ "hlog_end": 1770,
+ "mem": {
+  "engine_pid": 2629709,
+  "cached_start_mib": 16897,
+  "cached_end_mib": 14754,
+  "max_rss_mib": 41656,
+  "min_avail_mib": 13725,
+  "max_swap_used_mib": 2240,
+  "max_vram_mib": {
+   "card3": 16251,
+   "card4": 449,
+   "card2": 16309,
+   "nvidia0": 7275
+  }
+ },
+ "engine_exe": "/mnt/srcds/Strata/run/port0218-nohuge-bin/rpcw-hip/strata",
+ "engine_sha256": "15d330ea4d0eec4ca64ef3973e52d332253a981c25dde42b70567bf8b3ae7577",
+ "engine_identity_reason": null,
+ "request": {
+  "template_path": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/port-ab-20261123/request-template.json",
+  "template_sha256": "1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd",
+  "settings": {
+   "enable_thinking": false,
+   "reasoning_effort": "low",
+   "stream": false,
+   "temperature": 0,
+   "messages": [
+    {
+     "role": "user",
+     "content_sha256": "65594503429e1cc5af490ee0622a205442b7a91f5bbed6823911893124d33bb0"
+    }
+   ],
+   "max_tokens": 1024
+  },
+  "settings_sha256": "0496ce8b08fdfab2ae7a57f39bb4c1b22866ba0c95b1f334e58fd5a610218d0f",
+  "url": "http://127.0.0.1:8009/v1/chat/completions"
+ },
+ "champs": {
+  "shape": "dec144k",
+  "pair": 0,
+  "measured": true,
+  "retries": 0
+ }
+}

@@ -1,0 +1,197 @@
+{
+ "started": "2026-12-13T23:52:02+0100",
+ "args": {
+  "base_url": "http://127.0.0.1:8009",
+  "model": "swift-1.5-ud-iq3xxs-managed",
+  "log": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/arms/stack_s123_r2_bracket/logs/engine.log",
+  "config": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_1_retry/window-config.json",
+  "cache_dir": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_1_retry/window-cache",
+  "doc_tokens": 160000,
+  "small_doc_tokens": 80000,
+  "out": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_1_retry/records",
+  "repeat": 3,
+  "timeout": 1800,
+  "temperature": 0.0,
+  "seed": 20261208,
+  "max_tokens": 3600,
+  "park_wait": 30.0,
+  "max_captures": 4,
+  "min_free_gib": 15.0,
+  "require_trace": true,
+  "trace_gate_after": 2,
+  "legs": "A1",
+  "preleg_wait": 60.0,
+  "leg_health_timeout": 180.0,
+  "max_copy_gib": 24.0,
+  "max_boot_log_gib": 1.0,
+  "api_key": "",
+  "engine_flags_json": "{\"STRATA_PROMPT_STAGE_MEMO\": \"1\", \"STRATA_PROMPT_STAGE_MEMO_MIB\": null, \"STRATA_CPU_BATCH_WORKER\": null, \"STRATA_DRAFT_COMMIT_OVERLAP\": null}",
+  "engine_rocblas_json": "{\"path\": \"/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1\", \"sha256\": \"2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab\"}",
+  "token_log": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_1_retry/tokens.txt",
+  "dry_run": false,
+  "isolated_bracket_a1": true
+ },
+ "seed": 20261208,
+ "doc_sha": {
+  "sha_a": "08967bc880ce95476ce9b6a2d840cf4d2bcb0f806dada4ff0b4850178e671208",
+  "sha_b": "59a0d021e2f81273ff172f8fb86738884343c47a64a4a33f4b96298290ac19f0",
+  "sha_s": "af8263336c1dbde0c7f2402300bd00076331f197f6708ec4dc9f1e0925b17507",
+  "sha_a_edit": "03a5b0d745cb586385e89d9d30b0a751fdac31a7914e4d226f2e538fa728763c"
+ },
+ "plan_minimums": {
+  "continuation": "10 of 12",
+  "drop": "3 of 3"
+ },
+ "engine_flags": {
+  "STRATA_PROMPT_STAGE_MEMO": "1",
+  "STRATA_PROMPT_STAGE_MEMO_MIB": null,
+  "STRATA_CPU_BATCH_WORKER": null,
+  "STRATA_DRAFT_COMMIT_OVERLAP": null
+ },
+ "engine_rocblas": {
+  "path": "/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1",
+  "sha256": "2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab"
+ },
+ "isolated_bracket_a1": true,
+ "screening_a1": false,
+ "evidence_class": "isolated_bracket_a1",
+ "config": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_1_retry/window-config.json",
+  "sha256": "fd6e8e3ef2b0ad1ae8dd41a64e68690e2b6cf3a88a5759dc5d82a5486529191b"
+ },
+ "health": {
+  "status": 200,
+  "body": {
+   "status": "ok",
+   "max_context": 262144,
+   "model": "swift-1.5-ud-iq3xxs-managed",
+   "images": true,
+   "api_key": false,
+   "image_generation": false,
+   "loaded": true,
+   "service": "strata"
+  },
+  "error": ""
+ },
+ "token_log": {
+  "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_1_retry/tokens.txt"
+ },
+ "boot_log": {
+  "log_size_at_start": 1374270,
+  "engine_start_offsets": [
+   1170885,
+   1234087,
+   1297785,
+   1361202
+  ],
+  "current_boot": {
+   "offset": 1361202,
+   "bytes": 13068,
+   "sha256": "78f19d05ddafa1641ed45b24c5a7d572eb6371ba787241bdbf561f240d2e7953"
+  },
+  "previous_boot_tail": {
+   "offset": 1297785,
+   "bytes": 63417
+  }
+ },
+ "temperature0_parity": [],
+ "same_build_control": {
+  "legs": [
+   "R2-1",
+   "R2-2"
+  ],
+  "runs": 2,
+  "control_divergence_chars": null,
+  "control_length_delta_tokens": null,
+  "present": false,
+  "divergence_unit": "chars"
+ },
+ "capacity": {
+  "failed": false,
+  "floor_gib": 15.0,
+  "note": "free space asserted at every park; allocation-failure lines asserted absent"
+ },
+ "aborted": false,
+ "not_attempted": [],
+ "w2_gate": {
+  "status": "absent",
+  "failed": false,
+  "aborted": false,
+  "selected": [],
+  "not_selected": [],
+  "legs": []
+ },
+ "trace": {
+  "lines_total": 0,
+  "gate": "not_adjudicated",
+  "binding_method": "no request id in the trace: request order + prompt token count, matching trace lines in each leg's engine-log byte range",
+  "attribution_failed": false,
+  "skipped_legs": [],
+  "evidence": [
+   {
+    "leg": "A1",
+    "kind": "fresh",
+    "opportunities": []
+   }
+  ],
+  "rotation": {
+   "serials": [],
+   "numeric": [],
+   "gaps": [],
+   "rotation_proven": false,
+   "reason": "no serial gap observed (rotation not proven)"
+  }
+ },
+ "external_traffic": {
+  "serves_operator_sessions": true,
+  "endpoint": "http://127.0.0.1:8009/v1",
+  "risk": "a leg can be interleaved with or displaced by a real request; if its own prompt cannot be matched to its own n it is invalid: displaced by external traffic"
+ },
+ "finished": "2026-12-14T00:00:51+0100",
+ "log_offset_end": 1424244,
+ "capture_budget": {
+  "captures": 1,
+  "copies": 1,
+  "copied_bytes": 3438990868,
+  "retained_bytes": 3438990868,
+  "stopped": null
+ },
+ "records": [
+  {
+   "leg": "A1",
+   "conversation": "A",
+   "kind": "fresh",
+   "prompt_tokens": 154734,
+   "cached_tokens": 0,
+   "fresh_tokens": 154734,
+   "seconds": 519.9,
+   "http_status": 200,
+   "answer_sha256": "516ab436b1cba09a726bd2889c8664d2c90ee5028fca7713709e96b5432ef8ef",
+   "classification": "unknown",
+   "classification_reason": "no ledger text names included, rotation, capacity or peer",
+   "completion_tokens": 699,
+   "answer_chars": 3213,
+   "answer_text_sha256": "516ab436b1cba09a726bd2889c8664d2c90ee5028fca7713709e96b5432ef8ef",
+   "token_ids_sha256": "2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b",
+   "token_ids_count": 699
+  }
+ ],
+ "boot_geometry": {
+  "vram": {
+   "tool": "rocm-smi --showmeminfo vram --csv",
+   "at": "2026-12-13T23:51:11+0100",
+   "cards": {},
+   "note": "--no-gpu-smi: read skipped"
+  },
+  "prefill": {
+   "requested_tokens": null,
+   "used_tokens": null,
+   "source": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212/arms/stack_s123_r2_bracket/logs/engine.log at offset 1360850",
+   "reason": "no 'prompt chunk N -> M tokens' line in the boot log"
+  },
+  "chunk_count": {
+   "value": null,
+   "reason": "no prefill chunk size in the boot log"
+  }
+ }
+}

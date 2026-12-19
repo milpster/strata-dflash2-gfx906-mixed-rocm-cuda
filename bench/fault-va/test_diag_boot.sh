@@ -207,6 +207,56 @@ done
 out=$(mt --dry-run); rc=$?
 check "default decode is still 16" 0 "$rc" "$out" "--max-tokens 16"
 
+# ---- 5f. --set-arg: the allowlisted engine-argv override (dry-run only, boots nothing)
+sa() { env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+  FAULT_VA_DIAG_ROOT="$ROOT"/setarg FAULT_VA_SKIP_PREREQ0=1 bash "$SUT" "$@" 2>&1; }
+
+# (a) accepted, and the pair really is appended exactly once at the args tail
+out=$(sa --dry-run --fresh --set-arg=--adapt-swaps=0); rc=$?
+check "--set-arg=--adapt-swaps=0 accepted" 0 "$rc" "$out" "dry run: every preflight gate passed"
+if [[ $out == *"appended --adapt-swaps 0"* && $out == *"/proc/<engine>/cmdline"* ]]; then
+  say "PASS  the patch reports the append and the dry run announces the argv proof"
+  pass=$((pass + 1))
+else
+  say "FAIL  the append or the argv proof is not announced"
+  fail=$((fail + 1))
+fi
+setarg_cfg=$ROOT/setarg/configs/W8-A-pp-r0.json
+pair=$(jq -r '.args[-2:] | join(" ")' "$setarg_cfg" 2>/dev/null)
+count=$(jq -r '.args as $a | [range(0; ($a|length) - 1) | select($a[.] == "--adapt-swaps" and $a[. + 1] == "0")] | length' "$setarg_cfg" 2>/dev/null)
+if [[ $pair == "--adapt-swaps 0" && $count == 1 ]]; then
+  say "PASS  the pair is the args tail and appears exactly once"
+  pass=$((pass + 1))
+else
+  say "FAIL  args tail is '$pair' with '$count' pair(s) (wanted '--adapt-swaps 0', exactly once)"
+  fail=$((fail + 1))
+fi
+for okv in 96 1024; do
+  out=$(sa --dry-run --fresh --set-arg "--adapt-swaps=$okv"); rc=$?
+  check "--adapt-swaps=$okv accepted" 0 "$rc" "$out" "dry run: every preflight gate passed"
+done
+
+# (b) a duplicate is refused: append-only means once
+out=$(sa --dry-run --fresh --set-arg --adapt-swaps=0 --set-arg --adapt-swaps=0); rc=$?
+check "duplicate --adapt-swaps refused" 2 "$rc" "$out" "is given twice"
+
+# (c) a key outside the allowlist is refused
+out=$(sa --dry-run --fresh --set-arg --foo=1); rc=$?
+check "non-allowlisted --set-arg key refused" 2 "$rc" "$out" "is not allowlisted"
+
+# (d) out-of-range and malformed values are refused (the 08 and 2^64+1 holes closed)
+for badv in 1025 08 18446744073709551617; do
+  out=$(sa --dry-run --fresh --set-arg "--adapt-swaps=$badv"); rc=$?
+  check "--adapt-swaps=$badv refused" 2 "$rc" "$out" "needs an integer 0..1024"
+done
+if [[ $out == *"value too great for base"* ]]; then
+  say "FAIL  bash arithmetic still reads the value as octal"
+  fail=$((fail + 1))
+else
+  say "PASS  no octal-parse noise from the value check"
+  pass=$((pass + 1))
+fi
+
 # ---- 5d. exit decision: guard lines are evidence, never a trigger
 run_exit() { env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
   FAULT_VA_DIAG_ROOT="$ROOT"/exit bash "$SUT" --fixture-exit "$1" 2>&1; }

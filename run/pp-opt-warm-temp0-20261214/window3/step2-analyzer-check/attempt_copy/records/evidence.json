@@ -1,0 +1,105 @@
+{
+ "leg_gates": {
+  "warmup": {
+   "same_process": true,
+   "no_retry_markers": true,
+   "usage_prompt_154734": true,
+   "usage_cached_zero": true,
+   "ids_nonempty": true,
+   "ids_match_completion": true,
+   "token_hash_saved_matches": true,
+   "one_completed_serve_line": true,
+   "serve_prompt_154734": true,
+   "serve_zero_reuse": true,
+   "helper_reqs_gt0": true,
+   "helper_timeouts_zero": true,
+   "helper_fallbacks_zero": true,
+   "warm_flag_proof": true,
+   "helper_busy_zero": true,
+   "drafts_offered_gt0": true,
+   "drafts_accepted_gt0": true,
+   "drafts_counts_valid": true
+  },
+  "warm_repeat_1": {
+   "same_process": true,
+   "no_retry_markers": true,
+   "usage_prompt_154734": true,
+   "usage_cached_zero": true,
+   "ids_nonempty": true,
+   "ids_match_completion": true,
+   "token_hash_saved_matches": true,
+   "one_completed_serve_line": true,
+   "serve_prompt_154734": true,
+   "serve_zero_reuse": true,
+   "helper_reqs_gt0": true,
+   "helper_timeouts_zero": true,
+   "helper_fallbacks_zero": true,
+   "warm_flag_proof": true,
+   "helper_busy_zero": true,
+   "drafts_offered_gt0": true,
+   "drafts_accepted_gt0": true,
+   "drafts_counts_valid": true
+  },
+  "warm_repeat_2": {
+   "same_process": true,
+   "no_retry_markers": true,
+   "usage_prompt_154734": true,
+   "usage_cached_zero": true,
+   "ids_nonempty": true,
+   "ids_match_completion": true,
+   "token_hash_saved_matches": true,
+   "one_completed_serve_line": true,
+   "serve_prompt_154734": true,
+   "serve_zero_reuse": true,
+   "helper_reqs_gt0": true,
+   "helper_timeouts_zero": true,
+   "helper_fallbacks_zero": true,
+   "warm_flag_proof": true,
+   "helper_busy_zero": true,
+   "drafts_offered_gt0": true,
+   "drafts_accepted_gt0": true,
+   "drafts_counts_valid": true
+  }
+ },
+ "pin_gates": {
+  "pin_failed_absent": true,
+  "refusal_lines_absent": true,
+  "on_readback_present": true,
+  "on_readback_share_zero": true,
+  "on_readback_mtmin_one": true,
+  "claim_batch_1_present": true,
+  "prefill_pin_took_present": true,
+  "loop_pin_took_present": true
+ },
+ "capture_gates": {
+  "first_logits_1_nonempty": true,
+  "first_logits_2_nonempty": true,
+  "second_token_logits_nonempty": true,
+  "spec_trace_nonempty": true,
+  "state_hash_gdn_all_legs": false
+ },
+ "capture_counts": {
+  "first_logits_bytes": {
+   "first-logits.1": 993280,
+   "first-logits.2": 993280
+  },
+  "second_token_logits_bytes": 2979984,
+  "second_token_logits_records": 3,
+  "spec_trace_bytes": 192512,
+  "state_hash_gdn_lines_per_leg": {
+   "warmup": 0,
+   "warm_repeat_1": 0,
+   "warm_repeat_2": 0
+  },
+  "state_hash_gdn_lines_total": 0
+ },
+ "bad": [
+  "capture:state_hash_gdn_all_legs"
+ ],
+ "limitations": [
+  "the flag does not pin the expert helper's arithmetic: the helper is a separate process running device kernels (generate.cpp note at the ON block)",
+  "helper process identity is a best-effort /proc scan; the helper= stats on the completed serving line are the authoritative helper evidence",
+  "the prefill-GEMM and loop-BLAS 'pin took' lines are created lazily; they are accepted from boot or post-leg full-log scans and a 'pin FAILED' line fails closed at any scan time",
+  "/proc environ cannot show values the engine sets at runtime with setenv"
+ ]
+}

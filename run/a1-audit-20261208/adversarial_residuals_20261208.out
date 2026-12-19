@@ -1,0 +1,9 @@
+truncated mid-read during poll             | PASS | rc=6 marker=True traceback=False
+lowercase .invalid sibling (gate)          | PASS | gate rc=0 (marker only exact .INVALID is the contract)
+lowercase .invalid sibling (readers)       | FAIL | resolver rc=0 select_valid=False
+marker re-written on a second gate run     | PASS | rc=3 marker_json_ok=True
+record path is a symlink                   | PASS | rc=3 link.INVALID=True target.INVALID=False reader_refuses=True
+valid replacement after .INVALID (readers) | PASS | pre_rc=6 select_valid=None resolver_rc=1
+gate CLEAN does not clear a stale marker   | PASS | rc=0 stale_marker_kept=True (fail-closed: reader still refuses)
+
+PASS=6 FAIL=1

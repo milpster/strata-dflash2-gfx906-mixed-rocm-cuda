@@ -1,0 +1,17 @@
+A1 identity to preserve
+prior payload_sha256 1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581
+prior prompt_tokens 154734
+seed 20261208; doc sha_a 08967bc880ce95476ce9b6a2d840cf4d2bcb0f806dada4ff0b4850178e671208
+doc sha_s af8263336c1dbde0c7f2402300bd00076331f197f6708ec4dc9f1e0925b17507
+S prior payload_sha256 16ccf23bf37180cf20ee80ed7beee7af4f183de49231c99e4add884725bc922b
+S prior prompt_tokens 75976
+Gate: a timed A1 replay must log the same payload_sha256 and prompt_tokens=154734.
+S .sess holds prompt(75976)+gen0 only; the emitted terminal id (gen1) is NOT stored.
+The .sess compare (:1 + full-array int32 hash) proves prompt+gen0 only.
+Terminal-id parity is the mirror gate: four traced S parity boots (--legs S
+--solo-trace-mirror) log every id including the terminal token; read_solo_trace.read
+binds them to the finished S leg, and read_solo_trace.compare (30-30, 32-32, 30-32)
+must report identical and terminal_identical true. The A1 preflight
+(Runbook._check_solo_parity) refuses before the stop unless all three pass, are
+complete, and carry this leg's engine/helper/adapter pins. The .sess compare only
+corroborates prompt+gen0; it does not prove the terminal id.

@@ -1,0 +1,170 @@
+RUNNER TO ENGINE PIN MAP, window3
+Updated 2026-12-16. Replaces the 76 line version whose sha256 was efd28116daad3e309c38cd445468fc54e391a2e3e1b7862c8331b045d4d8ab7c.
+
+WARNING, READ THIS BEFORE QUOTING ANY NUMBER IN THIS FILE
+A committed blob value and a working-copy value are different measurements of different objects. The blob is what a commit carries and what a brief can address by commit and path; the working copy is what sits on disk today and may differ from every commit that exists. Both are recorded below for every runner, side by side, each one labelled. Any figure quoted elsewhere, in a brief, a finding document, a checklist or a report, must state which of the two it is. Treating one as the other has already produced two wrong documentary claims in this campaign. The two documents are brainfile_stale_claims_corrections.txt and measurement_harness_known_defects.txt. Check both against this file.
+Where a runner has no committed blob, this file says so in words. That absence is the fact that made one release condition fail, so it is never left blank.
+
+CONVENTIONS, so every number below can be reproduced
+Blob sha256: run git show <commit>:<path> and feed its output to sha256sum. Blob line and byte counts: the same output into wc -lc.
+Blob object id: git ls-tree <commit> -- <path>.
+Working-copy sha256: sha256sum on the file in window3, counts from wc -lc.
+Merge state: git merge-base --is-ancestor <commit> main.
+A fact that changes every merge line below: this repository has no branch named master. The default branch is main, locally e362504dd632a65aed17f6bb59af75acd5af0eb5, with origin/main at 3f72fa282604d2405e00a73c928c5076bc0c0df0. Neither carries the window3 directory at all; git ls-tree main -- run/pp-opt-warm-temp0-20261214/window3/ returns nothing. So no runner in this map is merged to the default branch. Today's work sits on feature branches instead.
+
+TODAY'S THREE COMMITS, VERIFIED FROM GIT
+commit 4ebdac3658332ed0ee96c4b2bcd0773a83ff0ffd
+  branch fix/commit_warm_temp0_ladder_runner_as_approved_blob_for_brief_pins
+  worktree /mnt/srcds/Strata-wt-warm-temp0-ladder-blob
+  parent 08f2b5378e48243c149de3567c63780b2e444e65, the campaign HEAD
+  shape pure add: git show --numstat 4ebdac36 gives 821 0 for one file, run_warm_temp0_ladder.py
+  blob object 983733d36c9b11745880d4ac8002f8f41f75efb9, mode 100644
+  blob sha256 c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35
+  blob 821 lines, 36454 bytes
+  merged no, not an ancestor of main
+  note the working copy on disk today hashes to this same c002bb50 value, so for this one runner the two measurements agree
+commit b7d2ee663b2dabac508d0b347bcaa4e41c9ae4ac
+  branch fix/commit_window3_runner_swap_gate_removal_hunk_as_new_blob
+  worktree /mnt/srcds/Strata-wt-swapgate-blob, whose checked-out HEAD is now 043bd52e; both branches contain b7d2ee66
+  parent 08f2b5378e48243c149de3567c63780b2e444e65
+  shape one file, 1 insertion and 2 deletions, removing the mem_peak_max_swap_zero assignment from the boundary runner
+  blob object 2c5dd185d75f968821c6df592b5224ec965cccb4
+  blob sha256 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a
+  blob 2568 lines, 123508 bytes
+  merged no
+  trap this commit changed only the runner, not the harness. The harness in that commit is still blob 2a761ec3, sha256 1230bf96, the same harness as before the gate removal, and it still asserts the removed gate is present. This is the pairing that fails.
+commit 043bd52ec4cf5a5eb86a4ce21b41846928d29702
+  branch fix/stop_forbidden_helper_off_autoselect_and_match_harness_to_gate_removal
+  parent b7d2ee663b2dabac508d0b347bcaa4e41c9ae4ac, confirmed with git log -1 --format=%P
+  worktree /mnt/srcds/Strata-wt-swapgate-blob
+  shape two files, 53 insertions and 23 deletions: boundary runner 8 and 8, harness 45 and 15
+  boundary runner blob object 43de7d44a3ad78806b8d177a973215a930497591
+  boundary runner blob sha256 31eb652e1b699cdaeaff2bbe4ff1776aecaedf975a02ac2ddf73c919b7bf3a31, 2568 lines, 123528 bytes
+  harness blob object 49c8e2ecafb8045a4a6c694bcccffb0350eed312
+  harness blob sha256 ec790593c9455d2eb05ba3c54ce17977132f28af6c4c79f3b8430ff6298d2733, 2256 lines, 119988 bytes
+  merged no
+  content the runner stops selecting the helper-off variant automatically on a baseline mismatch and the harness gains B14_baseline_mismatch_does_not_auto_select_forbidden_helper_off to match
+
+RUNNERS, WORKING COPY AND COMMITTED BLOBS
+Every entry below gives the path, the working-copy sha256, every committed blob that exists for it with its commit and branch, and the engine pin with the place in the file it comes from.
+
+file run_warm_temp0_ladder.py
+  working copy 821 lines, 36454 bytes, sha256 c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35
+  committed blob c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35, 821 lines, 36454 bytes, object 983733d36c9b11745880d4ac8002f8f41f75efb9, from commit 4ebdac36 on branch fix/commit_warm_temp0_ladder_runner_as_approved_blob_for_brief_pins, added today
+  working copy and blob are the same bytes; the previous version of this file said no committed blob existed, which stopped being true at 4ebdac36
+  engine /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata, sha256 d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2, from ENGINE line 23 and ENGINE_SHA line 24
+  flag appended no, warm-repeat-determinism occurs 0 times in the whole file
+  merged no
+file run_warm_temp0_ladder.native_candidate.py
+  working copy 821 lines, 36454 bytes, sha256 c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35, byte-identical to the file above
+  committed blob none, no committed blob exists for this path at all
+  engine d995df88 as above, ENGINE line 23 and ENGINE_SHA line 24
+  flag appended no
+  merged no, nothing to merge
+file run_warm_temp0_ladder.before_stop_file.py
+  working copy 728 lines, 32090 bytes, sha256 98605f97c6a3e4722f536f6f4302cbc2c0a779bda268e4449c7051d486f7f4d2
+  committed blob none, no committed blob exists for this path
+  engine d995df88, ENGINE line 23 and ENGINE_SHA line 24
+  flag appended no
+  merged no, nothing to merge
+file run_warm_temp0_ladder.before_oracle_changes.py
+  working copy 755 lines, 32996 bytes, sha256 aa43b37f0cd6eb92ca559ba4c0a51c5f4b42f694901de85703d9c81d46dcec28
+  committed blob none, no committed blob exists for this path
+  engine d995df88, ENGINE line 23 and ENGINE_SHA line 24
+  flag appended no
+  merged no, nothing to merge
+file run_warm_temp0_ladder.before_run_fix.py
+  working copy 781 lines, 34239 bytes, sha256 17d5fc3d39e02fb9885bdf5121352b67aba71bd633d798e9f54ee60980cd450f
+  committed blob none, no committed blob exists for this path
+  engine d995df88, ENGINE line 23 and ENGINE_SHA line 24
+  flag appended no
+  merged no, nothing to merge
+file live_1/orig_run_warm_temp0_ladder.py
+  working copy 709 lines, 30546 bytes, sha256 331f57a04d65f695b564688093ed4732b7a1067606841ce6e3e5b0c01cf0b9d0
+  committed blob none, no committed blob exists for this path
+  engine d995df88, ENGINE line 23 and ENGINE_SHA line 24
+  flag appended no
+  merged no, nothing to merge
+file run_warm_temp0_ladder.boundary_candidate.py
+  working copy 2568 lines, 123508 bytes, sha256 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a, tracked with uncommitted edits, nothing staged
+  working copy equals the b7d2ee66 blob exactly, so it does not carry the 043bd52e auto-select removal; the uncommitted edit on disk is a different hunk, 1 insertion and 2 deletions at lines 1195 to 1200 removing the mem_peak_max_swap_zero assignment from boundary_leg_gates and moving its comment up
+  committed blob on the campaign branch, at HEAD 08f2b5378e and equally at 463cfc7690, object b34bd02d6e6347d3a3112d0c73b3bc0856e9839e, sha256 ece7d7f5525098c81e180b6913a1fa75a92fdc029957f1bca14d8ea850a8c7e4, 2569 lines, 123582 bytes, still contains the swap gate, branch chore/record_the_serving_elide_devbuf_production_tuple_and_its_rollback
+  committed blob from b7d2ee66, object 2c5dd185d75f968821c6df592b5224ec965cccb4, sha256 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a, 2568 lines, 123508 bytes, swap gate removed, branch fix/commit_window3_runner_swap_gate_removal_hunk_as_new_blob
+  committed blob from 043bd52e, object 43de7d44a3ad78806b8d177a973215a930497591, sha256 31eb652e1b699cdaeaff2bbe4ff1776aecaedf975a02ac2ddf73c919b7bf3a31, 2568 lines, 123528 bytes, swap gate removed and forbidden auto-select removed, branch fix/stop_forbidden_helper_off_autoselect_and_match_harness_to_gate_removal
+  engine /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata, sha256 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d, from ENGINE line 23 and ENGINE_SHA line 24, identical in all three committed blobs and in the working copy
+  flag appended yes: WARM_FLAG defined line 69, duplicate refusal 967 to 969, append line 970, started-line gate requiring exactly one occurrence at 1284 to 1286, identical in all three committed blobs
+  merged no, on three different feature branches as listed
+file run_warm_temp0_ladder.draft_on.py
+  working copy 1477 lines, 69033 bytes, sha256 8ff831f842a87be49b2e2a2aa641313c8a893b6d71df12b334c59846bfdfb8cb, clean at HEAD 08f2b5378e
+  committed blob same bytes as the working copy, object 2a35c0a6ee749d28e7c59b0c463ebb2212af60f1, from the campaign branch chore/record_the_serving_elide_devbuf_production_tuple_and_its_rollback
+  engine no pin in the file: ENGINE is None at line 145 and ENGINE_SHA is None at line 146, both taken at runtime from --engine-dir and --engine-sha
+  flag appended yes: WARM_FLAG defined line 88, append lines 612 to 615, started-line gate at line 685
+  merged no
+file run_part3d_tuned_table_window.py
+  working copy 1574 lines, 74466 bytes, sha256 b48aaf6d49e24e821b025b43efa100bd7a7476c0ffb4d69f51cd9410448aef0c, clean at HEAD 08f2b5378e
+  committed blob same bytes as the working copy, object 60d63794f112be992d35439c83408e7d2613a8ae, from the campaign branch chore/record_the_serving_elide_devbuf_production_tuple_and_its_rollback
+  engine no pin in the file: ENGINE is None at line 173 and ENGINE_SHA is None at line 174, taken at runtime from --engine-dir and --engine-sha
+  flag appended no: it refuses when the flag is present and rejects it in the started line, WARM_FLAG defined line 108 and the started-line refusal at 697 and 698. The earlier prepare-time refusal at lines 637 to 638 was recorded in the previous version of this file and was not re-measured today.
+  merged no
+file test_window_runner_transient_retry.py, the harness, listed because two runner facts depend on it
+  working copy 2250 lines, 119687 bytes, sha256 c7c9eeed3267a71bab4e4e00d23462dd7aff23de016c0676daa05a73914ec79b, tracked with uncommitted edits
+  committed blob at HEAD 08f2b5378e and 463cfc7690, object 2a761ec3f67fe14516de8e524b5990109c3cd54f, sha256 1230bf966347e4e3468e1aa21fe86724ffc77372f8277d15e4f41ebf2b42de8c, 2226 lines, 118082 bytes, asserts the swap gate is present and expects the helper-off auto-select
+  committed blob from b7d2ee66, the same 1230bf96 value, since that commit did not touch the harness
+  committed blob from 043bd52e, object 49c8e2ecafb8045a4a6c694bcccffb0350eed312, sha256 ec790593c9455d2eb05ba3c54ce17977132f28af6c4c79f3b8430ff6298d2733, 2256 lines, 119988 bytes, asserts the gate is absent and expects no auto-select
+  merged no
+
+ENGINES, RE-MEASURED TODAY
+/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata
+  sha256 d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2, bytes 50649640, mtime 2026-12-13 10:29
+  exact flag string --warm-repeat-determinism occurs 0 times, bare substring warm-repeat-determinism occurs 0 times, by grep -a -o into wc -l
+/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata
+  sha256 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d, bytes 50656128, mtime 2026-12-14 20:43
+  exact flag string occurs 15 times, bare substring occurs 56 times, same command
+  both binaries were re-hashed today with sha256sum and are unchanged from the previous version of this file
+  the six ladder copies also carry PROD_ENGINE_SHA on line 26, value 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126, which is a restore check and not the boot pin
+
+THE THREE-WAY DISTINCTION ON THE BOUNDARY RUNNER AND ITS HARNESS
+There is no master blob for either file, because main carries no window3 directory. The three facts that do exist are these.
+  1 campaign branch state, the addressable baseline before today, boundary ece7d7f5 and harness 1230bf96, both at HEAD 08f2b5378e and 463cfc7690. Self-consistent but pre-removal: the runner still sets the swap gate and the harness still requires it.
+  2 the b7d2ee66 blob, boundary 799aa60f. This is a half pair: its own harness is 1230bf96, which still asserts the removed gate at line 1761, so the runner at b7d2ee66 does not pass the harness in that same commit. Measured by diffing the two blobs and grepping the harness for mem_peak_max_swap_zero.
+  3 the 043bd52e pair, boundary 31eb652e with harness ec790593. This is the only pairing where both members are committed, addressable and mutually consistent: the harness checks that the gate is absent and that a baseline mismatch no longer selects prefill_helper_off_mt_min_cpu0, and that runner does exactly both. Evidence in the 043bd52e harness blob at lines 1775, 1832 and 1834 plus the B14 check, against runner step2_next_arm returning None for a mismatch. Those gate lines sit at 1761 and 1805 in the older 1230bf96 harness, which still requires the gate.
+  4 the working copy pair on disk today, boundary 799aa60f with harness c7c9eeed. Also mutually consistent, and different in policy from 043bd52e: this harness expects the auto-select at line 461 and that runner still performs it. Of the two members only the runner is committed anywhere, as the b7d2ee66 blob; the harness content c7c9eeed exists on disk only.
+Cross pairings all fail and must not be quoted: 799aa60f with 1230bf96 fails on the gate assertions, 799aa60f with ec790593 fails because the runner auto-selects while the harness forbids it, 31eb652e with c7c9eeed fails because the harness expects an auto-select the runner no longer performs.
+Plainly: a brief that wants a runner version that passes its own harness and can be addressed by commit should pin the 043bd52e pair, runner 31eb652e1b699cdaeaff2bbe4ff1776aecaedf975a02ac2ddf73c919b7bf3a31 with harness ec790593c9455d2eb05ba3c54ce17977132f28af6c4c79f3b8430ff6298d2733. A brief that must reproduce today's disk state pins 799aa60f with c7c9eeed and should say so, because that harness is not committed and that pairing keeps the auto-select that 043bd52e removed.
+
+CONSEQUENCE FOR THE RELEASE GATE, RECORDED HERE ONLY
+The failing condition was that a runner had no committed version. run_warm_temp0_ladder.py was untracked at 821 lines with no blob anywhere. That condition can now be satisfied on the strength of 4ebdac36. The exact value a brief would pin is
+  path run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.py
+  blob object 983733d36c9b11745880d4ac8002f8f41f75efb9
+  sha256 c002bb5041dfef265efb5d05fcc4be8a83ee7121010ffc165c9598729c2dbb35
+  821 lines, 36454 bytes
+  commit 4ebdac3658332ed0ee96c4b2bcd0773a83ff0ffd on branch fix/commit_warm_temp0_ladder_runner_as_approved_blob_for_brief_pins
+Limit stated plainly: the blob exists and is addressable, but the branch is not merged to main, so the condition is met only in the sense that a committed version now exists. This file does not edit the checklist and does not claim the gate has been closed.
+
+PURPOSE AND RESOLUTION, RETAINED
+Two lanes disagreed for most of a day because each was reading a different runner file.
+The determinism flag --warm-repeat-determinism is appended unconditionally by run_warm_temp0_ladder.boundary_candidate.py and is never appended by run_warm_temp0_ladder.py, but only the second file pins engine d995df88, which does not contain the flag, while the boundary runner pins engine 638131f9, which does.
+
+ARM CONFIG COUNTS, CARRIED FORWARD AND NOT RE-MEASURED ON 2026-12-16
+These were measured in the previous version of this file from each named window-config.json.
+live_3/helper_mt_min_cpu0: 65 args, flag 0, engine d995df88, list ends 2 --prompt-cache 0
+step2_sequence_20261215_2/helper_mt_min_cpu0: 66 args, flag 1, engine 638131f9, the flag sits directly after --prompt-cache 0
+Arg counts line up file for file with the runner that produced each arm.
+The boot started lines themselves were not read here; their shape as stated in the dispatch is carried forward, not re-attested.
+
+OPERATIONAL RULES, RETAINED
+Rule 1. The prepared cold-first-request arm originally named the d995df88 engine and 65 arguments with no determinism flag. run_warm_temp0_ladder.py already pins exactly that engine and appends no flag, so that pairing passes no unknown token. The arm has since been reshaped to a different runner by another lane. This file records the pin relationships, not the arm's current shape; the arm's own files are authoritative for which runner it uses.
+
+Rule 2. Pointing either of the two flag-appending runners, boundary_candidate or draft_on, at d995df88 would hand that binary an option it does not contain. Whether it rejects, ignores or aborts is untested, so no lane may assume any of the three.
+
+Rule 3. Owed, not yet implemented. A reviewer's recommended guard is a boot-time check requiring the determinism flag to appear exactly zero times in the started line whenever the engine is one that does not contain the flag, so that a wrong runner pairing dies loudly at boot instead of proceeding with an unexplained extra argument. It is a recommendation only and is owed.
+
+Rule 4. Nothing in any record read today shows an engine receiving an option it did not understand, so the question stays open rather than answered.
+
+Rule 5. A second independent reviewer reached the same resolution from the other direction and added one fact: the boundary-candidate runner already sets the per-row state hash switch STRATA_STATE_HASH_GDN and the related STRATA_STATE_HASH, both to 1, and the first-logits dump switch STRATA_DUMP_FIRST_LOGITS, inside its own boundary environment function at lines 226 to 235. The capability the campaign believed it had to add already exists in that sibling runner. Consequence: the arm can be driven without writing anything new, and a claim that a runner change is needed must be checked against this file first.
+
+LESSON, CORRECTED TODAY
+A claim of the form the runner does a certain thing must name the runner file and its sha256, and must say whether that sha256 is the committed blob or the working copy. This window holds at least nine runner files, six of them ladder copies, and two of them differ in exactly the respect at issue. Five of the six ladder copies still have no committed blob at all and their working copies are the only version that exists: native_candidate, before_stop_file, before_oracle_changes, before_run_fix and live_1/orig. run_warm_temp0_ladder.py gained a blob today at 4ebdac36 and is no longer in that group; the previous version of this file was wrong on that point. boundary_candidate, draft_on, run_part3d_tuned_table_window and the harness each carry one or more committed blobs, and boundary_candidate plus the harness each carry several whose content differs.
+
+STATE OF THIS FILE
+This file is untracked: git ls-files reports it as not known to git. It remains uncommitted and is owed a merge request to main. Operator rule 11 applies and is not yet discharged.

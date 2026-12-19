@@ -1,0 +1,6 @@
+Manual controls-only window: aborted before stop.
+Dispatcher abandoned for this window. It was not imported or called, its release gate was not applied, and stop-all.sh was not run. The three arm JSONs were read only as definitions.
+GO and bounds acknowledged: cutoff 4h from stop, reserve 45m, no new leg at or after T+3h15m. Confinement waived by the operator. No downtime clock started.
+Command sheet lines 9–10 and 13/18/23 specify expected engine argv, not a runnable helper/server launch. All three arm JSONs specify host, port, sockets and supervisor paths but contain no launcher command. Line 28 has no standalone leg runner; line 29 specifies the HTTP request but not the command that captures and grades EOS and per-leg memory evidence.
+Production untouched: no health or completion request, no GPU ownership verification, no stop signal. All three arm boots not attempted; 0/15 graded legs. Restore not triggered; generation history not verified; no new completion receipt.
+Missing inputs: exact manual helper/server launch and teardown commands, and a runnable direct leg capture procedure for the frozen request and required evidence. No replacement tooling was created.

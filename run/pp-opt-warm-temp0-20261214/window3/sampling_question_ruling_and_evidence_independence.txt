@@ -1,0 +1,434 @@
+sampling question ruling and evidence independence
+
+window pp-opt-warm-temp0-20261214, window3, step2_sequence_20261215_2
+arm helper_mt_min_cpu0_retry. Written 2026-12-16. Plain record. sha of this file is reported to the caller.
+
+This file settles one question that distorted the campaign for a day, records the caller's error, and,
+more durably, states which evidence in this campaign is temperature-free.
+
+Every figure below carries the label read-from-config, read-from-script, read-from-logs, read-from-binary
+or read-from-source. Nothing here is recalled from a note. Every figure was re-read or re-computed for this file.
+
+Coordinates appear in two trees, and the difference matters. Section "TWO TREES" at the end names them.
+Where a coordinate in the caller's instruction did not hold, this file says so and gives the one that does.
+
+
+1 THE CONFIG VALUE (2026-12-16)
+
+Verified. window-config.json at
+run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/window-config.json
+(238 lines) line 149 reads, verbatim (read-from-config):
+
+  "temperature": 1.0,
+
+It sits inside a sampling object spanning lines 145 to 152 (read-from-config):
+
+  145  "sampling": {
+  146   "min_p": 0.0,
+  147   "presence_penalty": 0.0,
+  148   "repetition_penalty": 1.0,
+  149   "temperature": 1.0,
+  150   "top_k": 20,
+  151   "top_p": 0.95
+  152  },
+
+The line, the object, its bounds and its three named companions all match the caller's note.
+
+
+2 THE REQUEST BODY (2026-12-16)
+
+Verified. The runner that produced this arm is
+run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.py (read-from-script).
+Its request body is built at lines 105 to 107, verbatim (read-from-script):
+
+  105      body = json.dumps({
+  106          "model": MODEL, "messages": msgs, "max_tokens": max_tokens,
+  107          "temperature": 0.0, "stream": False,
+
+Line 107 carries an explicit per-request zero and an explicit non-streaming flag. The caller's note said
+lines 105 to 107 with body built by json.dumps containing "temperature": 0.0 and "stream": False. Confirmed
+exactly, and the literal is quoted above.
+
+
+3 THE SERVER TREATED 1.0 AS A DEFAULT, NOT AS AN APPLIED VALUE (2026-12-16)
+
+Verified. The line is line 1 of the arm's server log, and it reads, verbatim (read-from-logs):
+
+  [strata] sampling defaults from the config: min_p=0.0, presence_penalty=0.0, repetition_penalty=1.0, temperature=1.0, top_k=20, top_p=0.95
+
+Location note, because it cost time to find: this is the server log, not the engine log. It is
+/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261215-155502-683013.log, named by the arm's
+records/boot-window.log. The arm's records/engine.log does not contain the line (read-from-logs); a grep of the
+arm's engine.log for "sampling defaults" returns nothing. The word to weigh is defaults: the server is
+announcing the config block as a default layer, at the moment it starts, before any request exists.
+
+
+4 BEHAVIOURAL EVIDENCE, NO CONFIG READ (2026-12-16)
+
+This is the decisive part and it needs no config reading at all. records/second-token-logits.bin is 2,979,984
+bytes and holds three records (read-from-binary). Each record is a 48-byte header of six little-endian int64
+fields, then 248,320 little-endian float32 logits (read-from-source for the layout:
+window3/fsfg_analysis_draft_on_2/verify_alignment.py lines 44 to 53, and the arm's boot_identity.json env
+STRATA_DF_TARGET_LOGITS). The header is {vocab, at, p, row, output_index, outv[row]}; the sixth field is the
+committed id.
+
+Computed from the binary for this file (read-from-binary):
+
+  leg          committed  argmax   committed=argmax  top1 prob  top1-top2 prob  top1-top2 logit gap
+  warmup       1414       1414     yes               0.277982   0.016416         0.060869
+  repeat_1     3766       3766     yes               0.265348   0.001849         0.006992
+  repeat_2     1414       1414     yes               0.260307   0.008272         0.032295
+
+The header on all three records reads vocab 248320, at 154734, p 154734, row 0, output_index 1 (read-from-binary).
+
+Committed ids equal token-ids[1] of each leg: warmup token-ids[1] 1414, repeat_1 3766, repeat_2 1414, with
+token-ids[0] 760 on all three (read-from-binary, from records/leg_<name>.token-ids.txt).
+
+FLAGGED DIFFERENCE. The caller's instruction gave margins 0.061, 0.007 and 0.032 and called them top-two
+margins. Those three numbers reproduce exactly as the top-two LOGIT gaps, not as probability margins. In
+probability terms the margins are 0.016416, 0.001849 and 0.008272. Both are true statements about different
+quantities; this file records the logit gaps as the figures and names them as logit gaps.
+
+Nucleus. COUNTERFACTUAL, NOT AN OBSERVATION. This figure is computed from the dumped logits, so it describes
+what a sampler WOULD have done under top_p 0.95, not what this sampler did. Under the config's top_p 0.95 the
+nucleus would have been 13 tokens in all three legs, carrying mass 0.953730, 0.951606 and 0.950854
+(read-from-binary, computed). So "a 13-token nucleus" is arithmetically right. It is not a record of this run,
+and no sentence in this file may read it as one.
+
+Probability of the coincidence. Three independent draws over that nucleus all landing on argmax:
+0.022250 when the nucleus is renormalised, 0.019201 when the raw softmax is used (read-from-binary, computed).
+The caller's "about 0.019" matches the raw-softmax route. Either figure is small, and the point does not depend
+on which is quoted.
+
+The three legs committed the argmax. Under live temperature-1.0 sampling that triple coincidence is about 2
+in 100. Under greedy it is certain. The observed behaviour is greedy.
+
+CAVEAT ON THAT FIGURE, WHICH MUST NOT BE CITED ALONE (2026-12-16). The two-percent figure is a weak argument
+by itself. Three draws landing on argmax under sampling is a coincidence of roughly two in a hundred: small
+enough to be suggestive, not small enough to be decisive, and a single window could produce it by luck. It is
+cited here only alongside the code reading in section F, which establishes independently that the request
+carried temperature 0.0, that the engine omits the key when the value is not greater than zero, and that the
+engine's own default is the greedy branch. The figure illustrates that reading. It does not carry it.
+
+WHY THE GREEDY READING HOLDS, AND IT IS NOT A CONFIG ARGUMENT (2026-12-16). The campaign offered a
+reason for this conclusion that is now withdrawn as insufficient: that only temperature was pinned in
+the request body while top_p, top_k and min_p arrived from the operator-editable config. That reason was
+offered in this lane's report for the window, and the layering fact behind it is written down in section
+6 of the gate-census report; it is recorded and withdrawn here because this file is the record of the
+sampling question. The oracle ruled, and this file accepts, that the reason is the wrong one even though
+the conclusion is right. The conclusion also never depended on it: nothing in sections 4, 5 or F derived
+greedy from which layer supplied which parameter. The correct reason is arithmetic and independent of
+layers: TOP-K AND NUCLEUS TRUNCATION CANNOT REMOVE RANK 1. Top-k retains the k highest-scoring tokens;
+top-p retains the shortest descending-order prefix of tokens whose cumulative probability reaches p.
+Both sets begin at rank 1 by construction. A truncation that always retains rank 1 cannot change an
+argmax. Min-p retains every token whose probability is at least min_p times the top token's probability,
+which never excludes the top token itself for min_p <= 1. So the greedy reading survives even if all
+four parameters reach the sampler, and it is not contingent on top_p, top_k or min_p being inert. A
+later reader may not treat a config edit to any of them as re-opening the question: those values decide
+which candidates are dropped from the tail, never which candidate wins.
+
+Only two config fields can alter a ranking rather than a truncation, and these arms carry both at their
+neutral values, repetition_penalty 1.0 and presence_penalty 0.0 (read-from-config, window-config.json lines
+145 to 152). The config's contribution to the choice of the top-ranked token is therefore nil.
+
+The conclusion is robust to the config values, not merely to the request body.
+
+
+5 CONSEQUENCE FOR THE COUNTS, AND A WITHDRAWAL (2026-12-16)
+
+Leg lengths are 794, 1055 and 849 (read-from-binary, from the token id files; the leg records carry
+token_count and completion_tokens equal to each, and finish_reason stop on all three, read-from-config,
+records/leg_<name>.json).
+
+Because all three legs chose argmax, these three lengths are greedy decodes from divergent prefill. They are not
+a sampling signature.
+
+WITHDRAWN, AND LABELLED AS THE CALLER'S ERROR. The caller asserted that this arm sampled at temperature 1.0 and
+that the counts 794, 1055 and 849 were a sampling signature, and from that asserted that the arm violated the
+fixed temperature-zero regime. That inference was the caller's, it was wrong, and it is withdrawn here. It was
+not the error of the lane that found the config value: that lane reported line 149 accurately and drew no
+sampling conclusion from it. The measurement was correct; the over-read was the caller's.
+
+
+A INDEPENDENCE BOUNDARY, STATED FROM ENGINE BEHAVIOUR (2026-12-16)
+
+The sampler sits downstream of the head's output vector and does nothing else. It consumes a finished logit
+vector and picks one index from it. Everything the prompt read computes is therefore temperature-free, and only
+the act of choosing is sampler-dependent. This is stated from engine structure, not asserted: the request's
+temperature reaches the sampler as a scalar switch (read-from-source, src/program/generate.cpp line 21166 in the
+working tree, line 22499 at the arm's commit 0e8782e2):
+
+  req_sp.greedy = req_temperature <= 0.0f;
+
+That is the whole interaction between temperature and the arithmetic. It selects a branch in the chooser.
+
+One row per evidence class:
+
+  evidence class                        verdict      reason
+  prefill per-layer, per-chunk hash     independent  hashed at prefill.cpp over the recurrent matrix and the
+                                                     conv history, after the prompt read; the sampler never
+                                                     touches recurrent state
+  first-token logit vector              independent  the raw pre-softmax head output; temperature is a scalar
+                                                     applied after the logits exist
+  generated token id sequence           dependent    argmax at zero versus a multinomial draw from a nucleus
+  generated token count                 dependent    inherits from the ids, and independently from the stop rule
+  generated finish reason               dependent    weakly; dominated by the stop rule either way
+
+Coordinate correction for the hash, verified twice. At the arm's engine commit 0e8782e2 the emitting block sits
+at src/prefill/prefill.cpp lines 8245 to 8258, with the getenv guard at 8245 and the GDN_HASH emission at 8257
+(read-from-source, git show 0e8782e2:src/prefill/prefill.cpp). In the working tree at HEAD the same block sits at
+7201 to 7213, getenv at 7201 and emission at 7213 (read-from-source, src/prefill/prefill.cpp). The caller's
+7201-7213 is right for the working tree and wrong for the arm's commit; the arm's commit is the one that governs
+this arm. The block also differs from the caller's description in one useful way: the hashed buffer is not the
+recurrent matrix alone. Its size is set at line 4174 of the same file (read-from-source):
+
+  gdn_floats = ssm_state_size * ssm_v_heads * ssm_state_size + ssm_conv_channels * (ssm_d_conv - 1)
+
+with the conv history laid out immediately after the recurrent matrix (read-from-source, lines 5275 and 9434:
+conv = state + ssm_state_size * ssm_v_heads * ssm_state_size). So the hash covers the recurrent matrix and the
+conv history, as the caller said.
+
+
+B THE OPERATIVE BOUNDARY (2026-12-16)
+
+In one sentence: the hashes and the logits are prefill-side and temperature-free; ids, counts and finish reason
+are decode-side and temperature-dependent.
+
+The campaign happened to instrument on the correct side. The hashes, the first-token logit dumps and the
+second-token logit vector are all prefill-side. That is why the sampling question does not damage the divergence
+conclusion: the evidence the conclusion rests on is on the invariant side of this boundary.
+
+
+C STRONGEST CLAIM, VERBATIM FROM ORACLE (2026-12-16)
+
+Source: oracle, as given to the caller and repeated here for the record. Every number in it was re-verified
+against the arm's records for this file; the verification table follows the quotation.
+
+  On the fixed 154,734-token prompt at payload sha256
+  1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581, one warm engine process (pid 684105,
+  engine sha256 638131f9...16d), three consecutive legs produced first-token logit vectors that differ in all
+  248,320 values pairwise (mean absolute difference 0.1194 to 0.1673, maximum 1.0127 to 1.3419) and GDN prefill
+  state hashes that agree in none of the 40 per-chunk emissions in any leg pair, so the prefill arithmetic on
+  this prompt is not reproducible across warm repeats, and the shared first token 760 is an artifact of a top-two
+  margin (0.5184 to 0.6264) wider than the leg-to-leg spread, not evidence of reproducibility.
+
+Verification of that quotation (2026-12-16):
+
+  item                        verified value                                          label
+  payload sha256              identical in all three leg records, matches the quoted   read-from-config
+  engine pid                  684105 on all three legs, same_process true             read-from-config
+  engine sha256               638131f9...16d, boot_identity.json and SHA256SUMS       read-from-config
+  leg count                   three: warmup, warm_repeat_1, warm_repeat_2              read-from-config
+  vector length               248,320 values per file, three files                     read-from-binary
+  pairwise difference         0 identical values of 248,320 in every leg pair         read-from-binary
+  mean absolute difference    0.167329, 0.119421, 0.147233                             read-from-binary
+  maximum difference          1.151095, 1.012653, 1.341912                             read-from-binary
+  GDN hash agreement          0 identical lines of 40 in every leg pair                read-from-logs
+  shared first token          argmax 760 on all three legs                             read-from-binary
+  top-two margin              0.626368, 0.518440, 0.586086 (logit gaps)                read-from-binary
+  leg-to-leg spread at 760    0.269049, narrower than the smallest margin              read-from-binary
+
+Every number in the oracle quotation checked. Two notes on reading it. The margins there are logit gaps, the same
+quantity flagged in section 4. And the "spread" that the margins are compared against is the leg-to-leg
+disagreement on the quantity being compared: at the shared token 760 the three legs read 18.808264, 18.683247 and
+18.539215, a spread of 0.269049, well inside the 0.518440 smallest margin (read-from-binary). The oracle's
+comparison is sound at that width.
+
+
+D WHAT MUST STOP BEING CLAIMED (2026-12-16)
+
+Four sentences, each of which is false or unearned, and each of which reads as true.
+
+That state_hash_gdn_all_legs passing means the legs' prefill states were compared or found comparable. It counts
+printed lines and compares nothing. Read it (read-from-source,
+run_warm_temp0_ladder.boundary_candidate.py line 1660, with gdn_alt built at 1657):
+
+  gates["state_hash_gdn_all_legs"] = all(v > 0 for v in gdn_alt.values())
+
+where gdn_alt sums the serve-line count and the prefill-line count per leg. It asks only whether each leg printed
+at least one hash line. records/evidence.json carries it as the bare true (read-from-config), and any reader will
+take that true for a comparison that was never performed. Measured, the hashes disagree everywhere: 0 identical
+lines of 40 in all three leg pairs (read-from-logs), and only 38, 34 and 34 identical four-hex-digit fields of
+960 field comparisons (read-from-logs). Any sentence using this gate as evidence of cross-leg state agreement is
+false.
+
+That a matched hash entry means identical bytes. Each entry is a 16-bit truncation, not a digest: the emitter
+formats one four-hex-digit word per state row with a 0xffff mask and an FNV-style fold (read-from-source,
+prefill.cpp lines 8252 to 8255 at the arm's commit). A match compares 16 bits of a row, so a matched entry is
+weak evidence and never a statement that two buffers hold the same bytes.
+
+That the arm was a temperature-zero repeat in the sense that its ids were reproducible. They were not. Onset
+indices, first index at which the id sequences differ (read-from-binary):
+
+  warmup versus warm_repeat_1   index 1
+  warm_repeat_1 versus warm_repeat_2   index 1
+  warmup versus warm_repeat_2   index 63
+
+Shared ids are 8 of 794, 6 of 849 and 148 of 794 across those pairs (read-from-binary). The arm is a
+temperature-zero repeat in setting only. Its outputs are not reproducible, which is the finding, not a defect in
+the setting.
+
+
+E TWO INSTRUMENT LIMITS (2026-12-16)
+
+These are separate from the sampling question and independent of it. They bound what this arm can be asked.
+
+First, there is no instrument above layer 29. boundary_leg_gates step2_trace_layers_complete is false for all
+three legs (read-from-config, records/evidence.json). Each leg's claim trace carries 440 lines covering layers 0
+to 29 and is missing layers 30 to 47, eighteen layers (read-from-config, boundary_leg_counts). The arm's
+layer_split is 30 (read-from-config), consistent with an instrument that stops at the split. Per-layer
+localisation above layer 29 has no instrument in this arm.
+
+Second, there is no post-decode state hash at all. state_hash_gdn_serve_lines_per_leg is 0 for warmup, 0 for
+warm_repeat_1 and 0 for warm_repeat_2, while gdn_prefill_lines_per_leg is 40, 40 and 40 (read-from-config,
+records/evidence.json). All 120 hash emissions are prefill-path. Any question about state after decoding is not
+answerable from this arm.
+
+
+F SERVER MERGE ORDER, AND THE INERT DEFAULT (ANSWERED 2026-12-16)
+
+This section was drafted expecting to leave one question open: whether an explicit request temperature of 0.0
+overrides a config default of 1.0 in the server's merge. That question is now answered from code, by a lane that
+read the merge, and the answer is recorded here as closed. No engine window is needed for it. The answer rests
+on two independent mechanisms, which is why it does not depend on getting every line exactly right.
+
+Mechanism one, the merge. In the serve tree the arm actually ran, the merge is four lines, verbatim
+(read-from-source, run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/serve/server.py, a 11395-line
+file, lines 6694 to 6697):
+
+  6694  defaults = {**model_card_sampling(self.model_arch, thinking), **self.sampling_defaults, **self.shared}
+  6695  if defaults:                   # the request's own fields win (explicit 0 stays greedy)
+  6696      req_values = {k: v for k, v in (sampling or {}).items() if v is not None}
+  6697      sampling = {**defaults, **req_values}
+
+The defaults dict is a spread of the model card's sampling, then the config's block, then the shared settings.
+req_values is filtered from the request's own sampling dict and drops only values that are None. The final spread
+puts req_values last. An explicit request temperature of 0.0 therefore overrides a config default of 1.0, and
+because only None is filtered out, the zero survives. That this is the tree the arm ran is not inference: the
+arm's records/boot_identity.json server_cmdline names this exact path (read-from-config).
+
+Mechanism two, the engine key is never sent. The engine key builder emits the temperature key only when the value
+is greater than zero. In the same serve tree (read-from-source, lines 1941 to 1945):
+
+  1941  def sampling_keys(sampling: dict) -> str:
+  1942      keys = ""
+  1943      t = sampling.get("temperature")
+  1944      if isinstance(t, (int, float)) and float(t) > 0.0:
+  1945          keys += f" temperature={float(t)!r}"
+
+A temperature of 0.0 adds no key at all, so the engine never receives a temperature and its own per-request
+default applies. That default is greedy, established at two coordinates (read-from-source,
+src/program/generate.cpp in the working tree, lines 18766 and 21166):
+
+  18766  float req_temperature = 0.0f, req_top_p = 1.0f;
+  21166  req_sp.greedy = req_temperature <= 0.0f;
+
+The two mechanisms reach the same behaviour by different routes: the request wins the merge, and the resulting
+zero is then omitted so the engine falls back to greedy.
+
+Coordinate note, so the next reader does not lose time. The docstrings that state this are at the coordinates the
+caller gave, but in the staged serve tree, not in the repository working tree. In the 11395-line staged tree,
+"temperature=0 means the same thing, so it is not forwarded" is at line 1349 and "an explicit temperature=0 still
+means greedy" is at line 10072 (read-from-source, verified verbatim). In the 10748-line repository working tree
+the same two docstrings sit at 1199 and 9642, and the merge sits at 6409 to 6412 and sampling_keys at 1757
+(read-from-source). Likewise the engine coordinates 18763-18766 and 21165-21171 match the working tree, while at
+the arm's engine commit 0e8782e2 the same two statements sit at 19788 and 22499 (read-from-source). Cite the tree
+with the line, always.
+
+Consequence for the record. The config's temperature 1.0 was a recorded default that was never applied. The label
+inert default layer is correct, and it now rests on code rather than on inference from behaviour.
+
+
+G DISCLOSURE (2026-12-16)
+
+Fourth disclosure of its kind in this phase, in the form used by the others: oracle self-reported that it ran
+three recursive greps rooted at Strata/src, at window3 and at the step2 directory before re-reading the isolation
+clause it had been given; no writes, no port contact, no engine work and nothing inside a1_issuer_inline_01, but
+its grep results were obtained outside the isolation set.
+
+
+H CORRECTION: THE TWO REGIMES DID NOT DIFFER IN SAMPLING (2026-12-16)
+
+The caller earlier framed this campaign as two regimes differing in sampling setting, on the grounds that the
+flag-on arm recorded 1.0 while the flag-off arms were issued zeros. That framing is withdrawn. It is the caller's
+error and it is corrected here.
+
+There was no sampling difference between the regimes. The flag-off arms hardcode the same explicit zero in their
+own runner. The flag-off runner is
+run/pp-opt-warm-temp0-20261214/window3/live_1/orig_run_warm_temp0_ladder.py, and line 93 reads, verbatim
+(read-from-script):
+
+  93          "temperature": 0.0, "stream": False,
+
+identical to line 107 of the flag-on runner in section 2. The flag-off configs record the same 1.0 default. All
+eight live_1 window-config.json files carry "temperature": 1.0 (read-from-config; helper_off line 140,
+no_spec_frozen 136, keep_helper_freeze, keep_helper_freeze_retry, freeze_adapt, freeze_adapt_retry 144,
+freeze_borrow and keep_helper_freeze_no_borrow 145). Both regimes therefore sent an explicit request zero over a
+config default of 1.0. The confounded-sampling framing is withdrawn in full.
+
+
+I THE ONE SAMPLING DIFFERENCE THAT DOES EXIST, AS A LIMIT (2026-12-16)
+
+Recorded because it bounds what the flag-off arm can be used for, and for nothing else.
+
+The window1 flag-off arm sends temperature 0.0 but sends no top_p, top_k, min_p or seed in its request body
+(read-from-script, live_1/orig_run_warm_temp0_ladder.py, where the body at lines 90 to 95 carries only model,
+messages, max_tokens, temperature, stream and chat_template_kwargs). Its config still supplies top_p 0.95 and
+top_k 20, which survive the merge of section F as defaults (read-from-config). So in truncation terms that arm
+was not request-specified, and the config's truncation values were the ones in play. Whether the greedy branch
+consults them is a separate question this record does not settle. No conclusion about divergence is drawn from
+this paragraph.
+
+TWO SEPARATE QUESTIONS, AND THIS FILE HAS ANSWERED THE SECOND (2026-12-16). The open question above must not
+be read as doubt about token identity, and a reader who merges the two will take the greedy conclusion to be
+softer than it is. Keep them apart:
+
+  question one   what sampling function is applied. Does the greedy branch consult the config's top_p, top_k
+                 or min_p, and does its own truncation path differ. Open, as section I says.
+  question two   whether the function actually applied can change the top-ranked token, given the logits it
+                 receives. Answered, and answered for every one of these functions.
+
+Question two is answered negatively through a different route. Whatever the branch reads, and however the
+truncation parameters are supplied, the winning token is decided by the logit ranking, and the operations
+in play here do not disturb rank 1: top-k keeps the highest-scoring tokens, nucleus keeps the shortest
+descending prefix reaching p, min-p keeps everything down to a fraction of the top token's probability. Each
+starts at rank 1. Repetition and presence penalties, the only ranking-altering fields, sit at 1.0 and 0.0
+(read-from-config). So the identity of the chosen token is settled without needing question one at all. The
+hedge stays because it is true; it does not reach the token identity.
+
+
+TWO TREES, FOR EVERY COORDINATE IN THIS FILE (2026-12-16)
+
+serve tree the arm ran: run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/serve/server.py, 11395
+lines. Confirmed by the arm's records/boot_identity.json server_cmdline, read-from-config. Merge 6694-6697.
+sampling_keys 1941-1945. Docstrings 1349 and 10072. Defaults print line 11002.
+
+repository working tree: /mnt/srcds/Strata/serve/server.py, 10748 lines, HEAD ddd3d8b38f61. Merge 6409-6412.
+sampling_keys 1757-1762. Docstrings 1199 and 9642. Defaults print line 10364.
+
+engine tree, arm commit 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae (2026-12-14): prefill.cpp hash block 8245-8258,
+gdn_floats 4174, conv layout 5275 and 9434; generate.cpp req_temperature 19788, greedy 22499.
+
+engine tree, repository working tree, HEAD 08f2b5378e48: prefill.cpp hash block 7201-7213; generate.cpp
+req_temperature 18766, greedy 21166.
+
+The arm's engine binary is run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata,
+sha256 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d (read-from-config, SHA256SUMS).
+
+
+ATTRIBUTION AND SCOPE (2026-12-16)
+
+The one withdrawal made here is the sampling-signature claim in section 5, and the confounded-sampling framing in
+section H. Both are the caller's errors, named as such. The lane that reported line 149 measured correctly and is
+not the source of either.
+
+REVISION LOG (2026-12-16, second revision). Four changes were made in place after an oracle review of this file.
+Section 4 now labels the 13-token nucleus as a counterfactual rather than an observation, and adds the caveat
+that the two-percent coincidence must not be cited without section F. Section 4 adds the truncation argument,
+which replaces the withdrawn config-layering reason and states the conclusion robust to config values. Section I
+gains the distinction between the applied sampling function and the token identity, which leaves its hedge
+intact. No measured figure was altered by this revision, and the gate-census report for this window was not
+touched.
+
+This file does not decide whether any past conclusion is void beyond those two narrow withdrawals. It names no
+cause for the divergence. It proposes no experiment.

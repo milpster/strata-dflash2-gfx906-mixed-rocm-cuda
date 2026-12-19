@@ -1,0 +1,14 @@
+{
+ "label": "pre_stop",
+ "at_local": "2026-12-16T17:10:21+0100",
+ "epoch": 1797437421.8734593,
+ "loadavg": "5.07 5.82 6.94 3/2177 3604340",
+ "MemAvailable_mib": 12598,
+ "MemTotal_mib": 63644,
+ "SwapTotal_mib": 98304,
+ "SwapFree_mib": 87663,
+ "SwapUsed_mib": 10641,
+ "swap_in_use": true,
+ "Cached_mib": 5061,
+ "note": "recorded only; no gate, no refusal, swap residue ignored per standing operator directive"
+}

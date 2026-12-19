@@ -1,0 +1,140 @@
+[strata] sampling defaults from the config: min_p=0.0, presence_penalty=0.0, repetition_penalty=1.0, temperature=1.0, top_k=20, top_p=0.95
+loading the vision encoder ...
+loading the model (the first start takes a minute or two) ...
+[strata] layer split across GPUs [0, 1] (30)
+[strata] starting the engine: reading the model's weights ...
+[strata] loading the experts into RAM (tens of GB) and locking part of them for the GPU.
+         YOUR PC CAN BE SLOW OR STOP RESPONDING FOR 1-3 MINUTES NOW - this is normal.
+         Please wait and don't close this window; the server says when it is ready.
+[strata] filling the GPU's expert cache (5739 experts, 10.64 GiB of VRAM) ...
+[strata] still starting (29 s) - please wait ...
+[strata] still starting (49 s) - please wait ...
+[strata] almost ready ...
+[strata] note: 280 MiB of VRAM free with the model loaded. If this AMD card also drives your desktop and the desktop or apps crash after the start (the driver moves the expert cache to RAM and the OOM killer ends the session), keep more VRAM free: ./setup.sh --vram-reserve-mib 3072 (remembered; the expert cache gets 2.8 GB less, a few % of speed)
+[strata] thinking level: high (reasoning_effort in the config; a request, or the Chat settings shared with other apps, can set its own)
+[strata] thinking budget: 60000 tokens (reasoning_budget_tokens; a request can set its own)
+ready: http://127.0.0.1:8009/v1  (OpenAI: /v1/chat/completions, Anthropic: /v1/messages, context 262144 tokens, images on)
+       open http://127.0.0.1:8009/ in a browser to chat; close this window to stop the model
+[strata] thinking capped at 256 of max_tokens 512 to leave room for the answer (budget 60000)
+[strata] reading the prompt: 80,066 tokens, 10 s so far
+[strata] reading the prompt: 80,066 tokens, 20 s so far
+[strata] reading the prompt: 80,066 tokens, 30 s so far
+[strata] reading the prompt: 80,066 tokens, 40 s so far
+[strata] reading the prompt: 16,384 of 80,066 tokens, 43 s so far
+[strata] reading the prompt: 16,384 of 80,066 tokens, 53 s so far
+[strata] reading the prompt: 16,384 of 80,066 tokens, 63 s so far
+[strata] reading the prompt: 32,768 of 80,066 tokens, 67 s so far
+[strata] reading the prompt: 32,768 of 80,066 tokens, 77 s so far
+[strata] reading the prompt: 32,768 of 80,066 tokens, 87 s so far
+[strata] reading the prompt: 49,152 of 80,066 tokens, 93 s so far
+[strata] reading the prompt: 49,152 of 80,066 tokens, 103 s so far
+[strata] reading the prompt: 49,152 of 80,066 tokens, 113 s so far
+[strata] reading the prompt: 65,536 of 80,066 tokens, 119 s so far
+[strata] reading the prompt: 65,536 of 80,066 tokens, 129 s so far
+[strata] reading the prompt: 65,536 of 80,066 tokens, 139 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 143 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 153 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 163 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 173 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 183 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 193 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 203 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 213 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 223 s so far
+[strata] the engine has said nothing for 90 s but is still working; it is not ended (the limit is engine_silence_s). If it is stuck, "engine_silence_s" can be set lower.
+[strata] reading the prompt: 80,061 of 80,066 tokens, 233 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 243 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 253 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 263 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 273 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 283 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 293 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 303 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 313 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 323 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 333 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 343 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 353 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 363 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 373 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 383 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 393 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 403 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 413 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 423 s so far
+[strata] reading the prompt: 80,061 of 80,066 tokens, 433 s so far
+[strata] the engine said nothing for 300 s during the request; the server ended the engine. The engine and the server lost step (issue #481; a very slow PC can raise "engine_silence_s" in the config, 0 = wait forever). If it happens again, please add the end of the engine log to github.com/Niko1221/Strata/issues/481. The next request starts the engine again. Its log: /mnt/srcds/Strata/bench/fault-va/out/gpu-window-20261207/p8ab/logs/p8ab-A.engine.log
+[strata] done: 0 tokens in 443 s (no speed) (error, cancel=False)
+
+[strata] stopping (Ctrl+C again to end the engine at once) ...
+[strata] stopped
+[strata] sampling defaults from the config: min_p=0.0, presence_penalty=0.0, repetition_penalty=1.0, temperature=1.0, top_k=20, top_p=0.95
+loading the vision encoder ...
+loading the model (the first start takes a minute or two) ...
+[strata] layer split across GPUs [0, 1] (30)
+[strata] starting the engine: reading the model's weights ...
+[strata] loading the experts into RAM (tens of GB) and locking part of them for the GPU.
+         YOUR PC CAN BE SLOW OR STOP RESPONDING FOR 1-3 MINUTES NOW - this is normal.
+         Please wait and don't close this window; the server says when it is ready.
+[strata] filling the GPU's expert cache (5739 experts, 10.64 GiB of VRAM) ...
+[strata] still starting (29 s) - please wait ...
+[strata] still starting (49 s) - please wait ...
+[strata] still starting (69 s) - please wait ...
+[strata] still starting (89 s) - please wait ...
+[strata] almost ready ...
+[strata] note: 280 MiB of VRAM free with the model loaded. If this AMD card also drives your desktop and the desktop or apps crash after the start (the driver moves the expert cache to RAM and the OOM killer ends the session), keep more VRAM free: ./setup.sh --vram-reserve-mib 3072 (remembered; the expert cache gets 2.8 GB less, a few % of speed)
+[strata] thinking level: high (reasoning_effort in the config; a request, or the Chat settings shared with other apps, can set its own)
+[strata] thinking budget: 60000 tokens (reasoning_budget_tokens; a request can set its own)
+ready: http://127.0.0.1:8009/v1  (OpenAI: /v1/chat/completions, Anthropic: /v1/messages, context 262144 tokens, images on)
+       open http://127.0.0.1:8009/ in a browser to chat; close this window to stop the model
+[strata] thinking capped at 256 of max_tokens 512 to leave room for the answer (budget 60000)
+[strata] reading the prompt: 80,066 tokens, 1 s so far
+[strata] reading the prompt: 80,066 tokens, 2 s so far
+[strata] reading the prompt: 80,066 tokens, 3 s so far
+[strata] reading the prompt: 80,066 tokens, 4 s so far
+[strata] reading the prompt: 80,066 tokens, 5 s so far
+[strata] reading the prompt: 80,066 tokens, 6 s so far
+[strata] reading the prompt: 80,066 tokens, 7 s so far
+[strata] reading the prompt: 80,066 tokens, 8 s so far
+[strata] reading the prompt: 80,066 tokens, 9 s so far
+[strata] reading the prompt: 80,066 tokens, 10 s so far
+[strata] reading the prompt: 80,066 tokens, 11 s so far
+[strata] reading the prompt: 80,066 tokens, 12 s so far
+[strata] reading the prompt: 80,066 tokens, 13 s so far
+[strata] reading the prompt: 80,066 tokens, 14 s so far
+[strata] reading the prompt: 80,066 tokens, 15 s so far
+[strata] reading the prompt: 80,066 tokens, 26 s so far
+[strata] reading the prompt: 80,066 tokens, 36 s so far
+[strata] reading the prompt: 80,066 tokens, 46 s so far
+[strata] reading the prompt: 80,066 tokens, 56 s so far
+[strata] reading the prompt: 80,066 tokens, 66 s so far
+[strata] reading the prompt: 80,066 tokens, 76 s so far
+[strata] reading the prompt: 80,066 tokens, 86 s so far
+[strata] reading the prompt: 80,066 tokens, 96 s so far
+[strata] the engine has said nothing for 90 s but is still working; it is not ended (the limit is engine_silence_s). If it is stuck, "engine_silence_s" can be set lower.
+[strata] reading the prompt: 80,066 tokens, 106 s so far
+[strata] reading the prompt: 80,066 tokens, 116 s so far
+[strata] reading the prompt: 80,066 tokens, 126 s so far
+[strata] reading the prompt: 80,066 tokens, 136 s so far
+[strata] reading the prompt: 80,066 tokens, 146 s so far
+[strata] reading the prompt: 80,066 tokens, 156 s so far
+[strata] reading the prompt: 80,066 tokens, 166 s so far
+[strata] reading the prompt: 80,066 tokens, 176 s so far
+[strata] reading the prompt: 80,066 tokens, 186 s so far
+[strata] reading the prompt: 80,066 tokens, 196 s so far
+[strata] reading the prompt: 80,066 tokens, 206 s so far
+[strata] reading the prompt: 80,066 tokens, 216 s so far
+[strata] reading the prompt: 80,066 tokens, 226 s so far
+[strata] reading the prompt: 80,066 tokens, 236 s so far
+[strata] reading the prompt: 80,066 tokens, 246 s so far
+[strata] reading the prompt: 80,066 tokens, 256 s so far
+[strata] reading the prompt: 80,066 tokens, 266 s so far
+[strata] reading the prompt: 80,066 tokens, 276 s so far
+[strata] reading the prompt: 80,066 tokens, 286 s so far
+[strata] reading the prompt: 80,066 tokens, 296 s so far
+[strata] reading the prompt: 80,066 tokens, 306 s so far
+[strata] the engine said nothing for 300 s during the request; the server ended the engine. The engine and the server lost step (issue #481; a very slow PC can raise "engine_silence_s" in the config, 0 = wait forever). If it happens again, please add the end of the engine log to github.com/Niko1221/Strata/issues/481. The next request starts the engine again. Its log: /mnt/srcds/Strata/bench/fault-va/out/gpu-window-20261207/p8ab/logs/p8ab-A.engine.log
+[strata] done: 0 tokens in 316 s (no speed) (error, cancel=False)
+
+[strata] stopping (Ctrl+C again to end the engine at once) ...
+[strata] stopped

@@ -1,0 +1,624 @@
+--- accepted/controls_dispatcher.py
++++ successor/controls_dispatcher.py
+@@ -33,9 +33,15 @@
+ PIN_APPROVAL = CONTROL_DIR / 'arm_pin_approval.json'
+ RELEASE_GATE = CONTROL_DIR / 'release_gate.json'
+ PRIVATE = Path(__file__).with_name('private_controls_binding.py').resolve()
++TRIAL = Path(__file__).with_name('trial_launch.py').resolve()
++TRIAL_SERVER = Path(__file__).with_name('trial_server_once.py').resolve()
+ SELECTOR_GRADER = WINDOW / 'part3c_selector_evidence_draft_20261217/selector_evidence.py'
+ SELECTOR_SHA = 'b3cdaca630f025159e266e08c9011903dd9e1e7b2f097495d2605801a88f6e46'
+-STOP_MARKER = 'stop-all: before=0 after=0 — ALL STOPPED'
++NOT_SENT, DELIVERED, DELIVERY_UNKNOWN = 'NOT_SENT', 'DELIVERED', 'DELIVERY_UNKNOWN'
++QUIET_SPACING, HEALTH_SPACING, HEALTH_CAP, COMPLETION_CAP = 1, 30, 300, 60
++HISTORY_REFUSALS = ('PRODUCTION_GENERATION_HISTORY_MISSING',
++                    'PRODUCTION_GENERATION_HISTORY_UNREADABLE', 'PRODUCTION_GENERATION_HISTORY_INVALID',
++                    'PRODUCTION_GENERATION_HISTORY_MISMATCH')
+ OPERATIONS = ('initial_stop', 'control_boot', 'measurement', 'trial_teardown', 'checked_restore', 'swift_completion')
+ E = '/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-hip/strata'
+ D = str(WINDOW / 'candidate-pin-part3d-23c03e0ea4/rpcw-hip/strata')
+@@ -173,6 +179,19 @@
+     finally:
+         if created:
+             staged.unlink()
++    _sync_dir(path.parent)
++
++
++def _sync_dir(path):
++    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
++    try:
++        os.fsync(fd)
++    finally:
++        os.close(fd)
++
++
++def _shared_pins(base):
++    return (*PINS.items(), *((p, h) for p, h in base.PREFLIGHT_PINS if p != base.STOP))
+ 
+ 
+ def _error(error):
+@@ -320,16 +339,19 @@
+     if (manifest.get('release') is not True or manifest.get('output') != str(OUT)
+             or manifest.get('port') != 8009 or manifest.get('sockets') != list(SOCKETS[:2])):
+         raise Refused('controls manifest is not released for this fixed output and route')
+-    for key in ('cutoff', 'reserve', 'initial_bound', 'recovery_bound', 'fallback_bound'):
++    for key in ('cutoff', 'reserve', 'initial_bound', 'recovery_bound', 'fallback_bound',
++                'restore_launch_bound', 'restore_verify_bound', 'journal_bound'):
+         if not _positive(manifest.get(key)):
+             raise Refused(f'missing approved timing bound: {key}')
+     if io.now() >= manifest['cutoff'] - manifest['reserve']:
+         raise Refused('release gate expired or recovery reserve reached')
+-    if (manifest['initial_bound'] <= 5 or manifest['recovery_bound'] <= 5
+-            or manifest['fallback_bound'] <= 35):
++    if (manifest['initial_bound'] <= 5 * QUIET_SPACING or manifest['recovery_bound'] <= 5 * QUIET_SPACING
++            or manifest['fallback_bound'] <= HEALTH_SPACING + 5 * QUIET_SPACING):
+         raise Refused('stop and drain bounds omit quiet sampling or fallback wait')
+-    if manifest['reserve'] < manifest['recovery_bound'] + manifest['fallback_bound'] + 60:
+-        raise Refused('reserve does not cover recovery, fallback and full completion')
++    recovery_caps = sum(manifest[k] for k in ('recovery_bound', 'fallback_bound', 'restore_launch_bound',
++                                               'restore_verify_bound', 'journal_bound'))
++    if manifest['reserve'] < recovery_caps + 5 * HEALTH_CAP + 4 * HEALTH_SPACING + COMPLETION_CAP:
++        raise Refused('reserve does not cover independent recovery stages and full completion')
+     binding = manifest.get('owner_binding')
+     if binding != inventory.get('owner_binding') or not isinstance(binding, dict) or set(binding) != {'path', 'sha256'}:
+         raise Refused('owner binding differs from the accepted inventory')
+@@ -394,13 +416,28 @@
+     return remaining
+ 
+ 
++def _space(io, target, limit):
++    if target >= limit:
++        raise TimeoutError('spacing would exceed stage deadline')
++    delay = target - io.now()
++    if delay > 0:
++        io.sleep(delay)
++    if io.now() < target:
++        raise Refused('sample spacing did not elapse')
++    _remaining(io, limit)
++
++
+ def _drain(io, evidence):
+     limit = evidence['drain_deadline']
+     samples = evidence.setdefault('samples', [])
++    earliest = None
+     for i in range(6):
+         row = {'sample': i}
+         samples.append(row)
+         try:
++            if earliest is not None:
++                _space(io, earliest, limit)
++            row['sampled_at'] = io.now()
+             absent = _socket_evidence(io, row, limit)
+             row['process'] = io.inspect_stack(timeout=_remaining(io, limit))
+             row['port'] = io.inspect_port(8009, timeout=_remaining(io, limit))
+@@ -412,23 +449,9 @@
+         if not row['quiet']:
+             evidence.update(failed_check='independent_drain', sample=i)
+             return False
+-        if i < 5:
+-            if limit - io.now() <= 1:
+-                evidence.update(failed_check='drain_budget', sample=i)
+-                return False
+-            io.sleep(1)
++        earliest = io.now() + QUIET_SPACING
+     return True
+ 
+-def _stop(io, signal_stop, evidence, bound, *, drain_deadline=None):
+-    evidence['bound_seconds'] = bound
+-    evidence['drain_deadline'] = io.now() + bound if drain_deadline is None else drain_deadline
+-    raw = signal_stop(signal_deadline=evidence['drain_deadline'] - 5)
+-    evidence['raw_stop'] = raw
+-    code = raw['exit_code']
+-    evidence['exit_code'] = code
+-    return 0 if (type(code) is int and code == 0 and
+-                 STOP_MARKER in raw['stdout'].splitlines()) else 1
+-
+ 
+ def _no_boot(arm, entry, manifest_sha):
+     return {'arm_id': arm, 'manifest_sha256': manifest_sha,
+@@ -444,9 +467,11 @@
+             'outcome': 'blocked', 'reason': 'not released'}
+ 
+ 
+-def _run_arm(io, private, runner, entry, row, adir, stop, deadline, check_shared):
++def _run_arm(io, private, runner, capability, entry, row, adir, deadline, check_shared):
+     """Private released runner copy: replace its final stop, never wrap it."""
+-    boot, send, old_stop = runner.boot, runner.post_chat_body, runner.stop_stack
++    boot = runner.bind_control_boot(lambda path, variant: capability.boot(
++        deadline=min(deadline, io.now() + entry['arm_bound'])))
++    send, old_boot, old_stop = runner.post_chat_body, runner.boot, runner.stop_stack
+     tried_boot = False
+     boot_ok = False
+     attempts_closed = 0
+@@ -495,10 +520,15 @@
+         if io.before_request(entry, identity, adir, LEGS[count]) is not True:
+             raise Refused('request-phase evidence did not verify')
+         safe(entry['leg_bound'] + entry['teardown_bound'])
++        request_deadline = min(deadline - entry['teardown_bound'], io.now() + entry['leg_bound'])
++        try:
++            capability.ownership(identity['engine'], deadline=request_deadline)
++        except (OSError, ValueError, KeyError, TypeError) as error:
++            raise SharedFailure('trial generation ownership changed before request') from error
+         row['requests_sent'] += 1
+         row['leg_ids'].append(LEGS[count])
+         try:
+-            return send(body, min(timeout, entry['leg_bound']))
++            return send(body, min(timeout, _remaining(io, request_deadline)))
+         except ERRORS as error:
+             row['send_error'] = _error(error)
+             raise
+@@ -510,7 +540,10 @@
+         if attempts_closed != 1:
+             raise SharedFailure('second teardown refused')
+         try:
+-            receipt['verified'] = _stop(io, stop, receipt, entry['teardown_bound']) == 0 and _drain(io, receipt)
++            limit = min(deadline, io.now() + entry['teardown_bound'])
++            receipt['generation'] = capability.teardown(deadline=limit)
++            _remaining(io, limit)
++            receipt['verified'] = True
+         except ERRORS as error:
+             receipt['error'] = _error(error)
+         if not receipt['verified']:
+@@ -532,7 +565,7 @@
+     try:
+         result = runner.run_variant(runner.FASTEST_ARM, 0, 'on')
+     finally:
+-        runner.boot, runner.stop_stack = boot, old_stop
++        runner.boot, runner.stop_stack = old_boot, old_stop
+         del runner.post_named_control_leg
+     if shared:
+         raise shared[0]
+@@ -567,6 +600,8 @@
+     OUT.mkdir(mode=0o700)
+     rec = OUT / 'records'
+     rec.mkdir()
++    _sync_dir(OUT.parent)
++    _sync_dir(OUT)
+     (OUT / 'logs').mkdir()
+     entries = manifest['arms']
+     for arm in REGISTRY:
+@@ -577,24 +612,30 @@
+         probe.unlink()
+     _write(rec / 'preflight.json', {'manifest': manifest, 'manifest_pin': manifest_pin, 'release_gate_pin': gate_pin,
+                                    'included': list(entries), 'socket_inspection': sockets_before_stop, 'release_gate_risk': risk, 'arm_pin_approval_sha256': inventory['arm_pin_approval_sha256'],
+-                                   'mechanics': {str(p): sha for p, sha in (*PINS.items(), *base.PREFLIGHT_PINS)}})
++                                   'mechanics': {str(p): sha for p, sha in _shared_pins(base)}})
+ 
+ 
+ def dispatch(io, manifest_pin, gate_pin):
+     """Testable block entry. io is a trusted released binding, not CLI input."""
++    if OUT.exists() or OUT.is_symlink():
++        raise PreflightReceiptUnwritable('CONTROLLER_REENTRY_HOLD: existing output; never signal or recover from a prior journal')
+     base = _load_base()
+-    for path, digest in (*PINS.items(), *base.PREFLIGHT_PINS):
++    for path, digest in _shared_pins(base):
+         base._pinned_bytes(path, digest)
+     guard = base._load_pinned(GUARD, PINS[GUARD], 'sequence_guard')
+     recovery = base._load_pinned(RESTORE, PINS[RESTORE], 'sequence_recovery')
+     inventory = io.accepted_inventory()
+     if not isinstance(inventory, dict) or not all(inventory.get(k) for k in (
+-            'manifest_sha256', 'arm_pin_approval_sha256', 'dispatcher_sha256', 'private_binding_sha256')):
++            'manifest_sha256', 'arm_pin_approval_sha256', 'dispatcher_sha256', 'private_binding_sha256',
++            'trial_launch_sha256', 'trial_server_sha256')):
+         raise Refused('independently accepted package inventory missing')
+     _read_pin(Path(__file__).resolve(), inventory['dispatcher_sha256'])
+     private_raw = _read_pin(PRIVATE, inventory['private_binding_sha256'])
+     private = ModuleType('pinned_private_controls_binding')
+     exec(compile(private_raw, str(PRIVATE), 'exec'), vars(private))
++    trial = ModuleType('pinned_trial_launch')
++    exec(compile(_read_pin(TRIAL, inventory['trial_launch_sha256']), str(TRIAL), 'exec'), vars(trial))
++    _read_pin(TRIAL_SERVER, inventory['trial_server_sha256'])
+     raw_manifest, manifest, gate = _release(io, manifest_pin, gate_pin, inventory)
+     if (dict(os.environ) != base.RUNTIME or io.authorized(manifest, gate_pin) is not True
+             or not _host_ready(io, manifest['owner'])):
+@@ -608,43 +649,96 @@
+     rec = OUT / 'records'
+     entries = manifest['arms']
+     rows = {arm: _no_boot(arm, entries[arm], inventory['manifest_sha256']) for arm in REGISTRY}
+-    for path, digest in (*PINS.items(), *base.PREFLIGHT_PINS):
++    for path, digest in _shared_pins(base):
+         base._pinned_bytes(path, digest)
+ 
+-    raw_stop = io.pin_checked_stop(base.STOP, dict(base.PREFLIGHT_PINS)[base.STOP], manifest['owner_binding'])
+     if io.authorized(manifest, gate_pin) is not True or io.shared_safe() is not True or io.now() >= deadline:
+         raise Refused('owner, safety or cutoff changed before stop')
+     _socket_evidence(io, {})
+     verdict = {'closed': False, 'measurement': 'not_run', 'restore': 'not_verified',
+                'completion': 'not_attempted', 'persistence_errors': []}
+     verdict['release_gate_risk'] = risk
+-    initial, raw_restore, emitted = {'release_gate_risk': risk}, [], set()
++    initial, emitted = {'release_gate_risk': risk}, set()
+     checked = None
+     phase = 'preflight'
+-    initial_started = False
++    delivery = NOT_SENT
++    initial_attempted = False
++    recovery_entered = False
++
++    prepare_signal = getattr(io, 'bind_generation_signal', None)
++    participant = prepare_signal(manifest['owner_binding']) if callable(prepare_signal) else None
++    if type(participant) is dict and participant.get('refusal') in HISTORY_REFUSALS:
++        raise Refused(participant['refusal'])
++    if (type(participant) is not dict or set(participant) != {'protocol', 'identity', 'worker', 'signal', 'hold_receipt'}
++            or participant['protocol'] != 'supervisor-in-process-generation-hold-v1'
++            or participant['worker'] != manifest['owner_binding']
++            or not isinstance(participant['hold_receipt'], dict)
++            or participant['hold_receipt'] != inventory.get('supervisor_hold_receipt')
++            or participant['hold_receipt'] not in manifest['pins']
++            or not callable(participant['signal']) or not trial.token(participant['identity'][:2] if
++                type(participant['identity']) is list else None)
++            or len(participant['identity']) != 3 or type(participant['identity'][2]) is not int
++            or participant['identity'][2] < 1):
++        raise Refused('SUPERVISOR_GENERATION_HOLD_UNAVAILABLE: captured supervisor cannot participate in delivery')
++    captured_generation = tuple(participant['identity'])
++    worker_signal = participant['signal']
++    hold_ref = participant['hold_receipt']
++    hold_expected = {'protocol': participant['protocol'], 'identity': list(captured_generation),
++                     'worker': participant['worker'], 'owner': manifest['owner']}
++    try:
++        if _strict_json(_read_pin(Path(hold_ref['path']), hold_ref['sha256'])) != hold_expected:
++            raise ValueError('captured supervisor participation does not match the accepted receipt')
++    except (ValueError, OSError, Refused, KeyError, TypeError) as error:
++        raise Refused('SUPERVISOR_GENERATION_HOLD_UNAVAILABLE: no matching accepted participation receipt') from error
++
++    def deliver_initial(signal_deadline):
++        nonlocal delivery, initial_attempted
++        if phase != 'initial_stop' or initial_attempted:
++            raise StopPhaseRefused('initial stop delivery attempted outside its one-shot phase')
++        initial_attempted = True
++        attempted = False
++        fenced = False
++        journal = {'generation': captured_generation, 'signal_deadline': signal_deadline,
++                   'manifest_sha256': inventory['manifest_sha256'], 'owner': manifest['owner']}
++        _write(rec / 'initial_delivery_prepared.json', {**journal, 'delivery': NOT_SENT})
++
++        def before_delivery(held_generation):
++            nonlocal attempted, fenced
++            if attempted or phase != 'initial_stop':
++                raise StopPhaseRefused('initial delivery fence cannot be replayed')
++            attempted = True
++            if held_generation != captured_generation:
++                raise StopPhaseRefused('captured supervisor generation hold changed')
++            if io.now() >= signal_deadline:
++                raise StopPhaseRefused('initial stop deadline leaves no positive signal budget')
++            _write(rec / 'initial_delivery_possible.json', {**journal, 'delivery': DELIVERY_UNKNOWN})
++            remaining = signal_deadline - io.now()
++            if remaining <= 0:
++                raise StopPhaseRefused('initial stop deadline leaves no positive signal budget after journal sync')
++            fenced = True
++            return remaining
+ 
+-    def require_stop_phase(required_phase):
+-        if phase != required_phase:
+-            raise StopPhaseRefused(f'{required_phase} stop refused in {phase}')
+-        if required_phase == 'initial_stop' and initial_started:
+-            raise StopPhaseRefused('initial stop already started')
+-        if required_phase != 'initial_stop' and not initial_started:
+-            raise StopPhaseRefused(f'{required_phase} stop refused before initial stop starts')
+-
+-    def stop_for(required_phase):
+-        def signal(*, signal_deadline):
+-            nonlocal initial_started
+-            require_stop_phase(required_phase)
+-            try:
+-                timeout = _remaining(io, signal_deadline)
+-            except TimeoutError as error:
+-                if required_phase == 'initial_stop':
+-                    raise StopPhaseRefused('initial stop deadline leaves no positive signal budget') from error
+-                raise
+-            if required_phase == 'initial_stop':
+-                initial_started = True
+-            return raw_stop(timeout=timeout)
+-        return signal
++        try:
++            if io.now() >= signal_deadline:
++                raise StopPhaseRefused('initial stop deadline leaves no positive signal budget')
++            receipt = worker_signal(generation=captured_generation, signal_deadline=signal_deadline,
++                                    before_delivery=before_delivery)
++            state = receipt.get('delivery') if type(receipt) is dict else None
++            if state not in (NOT_SENT, DELIVERED, DELIVERY_UNKNOWN) or (not fenced and state != NOT_SENT):
++                raise StopPhaseRefused('invalid signal-worker delivery receipt')
++            delivery = state
++            if io.now() >= signal_deadline and state == DELIVERED:
++                raise TimeoutError('signal worker returned after the delivery deadline')
++        except ERRORS as error:
++            if delivery != DELIVERED:
++                delivery = DELIVERY_UNKNOWN if fenced else NOT_SENT
++            receipt = {'error': _error(error)}
++            raise
++        finally:
++            initial['delivery'] = delivery
++            _write(rec / 'initial_delivery_result.json', {**journal, 'delivery': delivery, 'receipt': receipt})
++        if delivery != DELIVERED:
++            raise StopPhaseRefused(f'initial stop {delivery}: {receipt.get("reason", "no verified delivery")}')
+ 
+     def persist(path, data):
+         try:
+@@ -672,104 +766,107 @@
+         drain_deadline = min(checked_at + checked_manifest['initial_bound'], deadline - first['arm_bound'])
+         phase = 'initial_stop'
+         try:
+-            code = _stop(io, stop_for('initial_stop'), initial, manifest['initial_bound'], drain_deadline=drain_deadline)
++            initial['drain_deadline'] = drain_deadline
++            deliver_initial(drain_deadline - 5 * QUIET_SPACING)
+         except ERRORS as error:
+-            if initial_started:
++            if initial_attempted:
+                 verdict['block_error'] = initial['stop_error'] = _error(error)
+                 persist(rec / 'initial_stop.json', initial)
+             raise
+         finally:
+             phase = 'initial_drain'
+-        if code != 0:
+-            verdict['block_error'] = 'standalone stop exit or exact marker did not verify'
+-            persist(rec / 'initial_stop.json', initial)
+-        return code
++        return 0
+ 
+     def quiet():
+         initial['verified'] = _drain(io, initial)
+         saved = persist(rec / 'initial_stop.json', initial)
+         return initial['verified'] and saved
+ 
+-    binding = io.bind_recovery(RecoveryPaths(OUT), owner_binding=manifest['owner_binding'],
++    recovery_binding = io.bind_recovery(RecoveryPaths(OUT), owner_binding=manifest['owner_binding'],
+                                recovery_bound=manifest['recovery_bound'], fallback_bound=manifest['fallback_bound'])
+-    if (not isinstance(binding, dict) or not all(callable(binding.get(k)) for k in ('restore', 'log', 'sleep'))
+-            or not isinstance(binding.get('engine_sha256'), str)
+-            or len(binding['engine_sha256']) != 64 or any(c not in '0123456789abcdef' for c in binding['engine_sha256'])
+-            or binding['engine_sha256'] == recovery.PROD_ENGINE_SHA):
++    if (not isinstance(recovery_binding, dict)
++            or not all(callable(recovery_binding.get(k)) for k in ('restore', 'health_probe', 'log'))
++            or not isinstance(recovery_binding.get('engine_sha256'), str)
++            or len(recovery_binding['engine_sha256']) != 64
++            or any(c not in '0123456789abcdef' for c in recovery_binding['engine_sha256'])
++            or recovery_binding['engine_sha256'] == recovery.PROD_ENGINE_SHA):
+         raise Refused('recovery binding must supply explicit hooks and a nonhistorical engine digest')
+-    recovery.PROD_ENGINE_SHA = binding['engine_sha256']
+-    recovery.OUT = OUT
+-    recovery.time = type('RecoveryClock', (), {'sleep': staticmethod(binding['sleep'])})
+-    historical_restore = recovery.restore
+-    launch = binding['restore']
+-
+-    def restore_bound(*, drain, stop_exit_code, clear_attention=False, failures=None):
+-        if drain is False:
+-            return historical_restore(drain=False, stop_exit_code=stop_exit_code, failures=failures)
+-        current = launch(drain=drain, stop_exit_code=stop_exit_code, clear_attention=clear_attention)
+-        recovery.write_restore_record(current)
+-        return current
+-
+-    recovery.restore = restore_bound
++    recovery.PROD_ENGINE_SHA = recovery_binding['engine_sha256']
++    recovery.stop_stack = _unavailable_stop
+     recovery_samples = []
+-
+-    def recovery_stop(*, evidence):
+-        require_stop_phase('recovery')
+-        recovery_samples.append(evidence)
+-        bound = manifest['recovery_bound'] if evidence['attempt'] == 0 else manifest['fallback_bound'] - 30
+-        return _stop(io, stop_for('recovery'), evidence, bound)
+-
+-    recovery.stop_stack = recovery_stop
+-
+-    def recovery_drain(evidence):
+-        return _drain(io, evidence)
+-
+-    recovery.restore_drain_ok = recovery_drain
+-    recovery.write_restore_record = raw_restore.append
+-    diagnostic = binding['log']
+-
+-    def safe_log(message):
+-        try:
+-            diagnostic(message)
+-        except ERRORS as error:
+-            verdict.setdefault('recovery_diagnostic_errors', []).append(_error(error))
+-
+-    recovery.log = safe_log
+-    restore = recovery.restore_after_drain
++    verified_restore = []
+     verify = recovery.restore_verification_failures
+-    if not callable(restore) or not callable(verify) or not callable(raw_stop):
+-        raise Refused('stop or recovery binding failed')
++    recovery_limit = manifest['cutoff'] - manifest['journal_bound'] - COMPLETION_CAP
+ 
+     def checked_restore():
+-        nonlocal checked, phase
+-        if not initial_started:
+-            # The pinned guard can call back after a receipt or timeout failure before any signal.
++        nonlocal checked, phase, recovery_entered
++        if delivery == NOT_SENT:
+             return
+         if phase not in ('initial_drain', 'measurement'):
+             raise StopPhaseRefused(f'checked recovery refused in {phase}')
++        if recovery_entered:
++            raise StopPhaseRefused('checked recovery already entered')
++        recovery_entered = True
+         phase = 'recovery'
++        verdict['recovery_entries'] = 1
+         try:
+-            current = restore(clear_attention=True)
++            _write(rec / 'checked_recovery_entry.json', {'delivery': delivery, 'generation': captured_generation})
++            drained = False
++            for attempt, key in enumerate(('recovery_bound', 'fallback_bound')):
++                started = io.now()
++                limit = min(recovery_limit, started + manifest[key])
++                evidence = {'attempt': attempt, 'drain_deadline': limit}
++                recovery_samples.append(evidence)
++                if attempt:
++                    _space(io, started + HEALTH_SPACING, limit)
++                drained = _drain(io, evidence)
++                if drained:
++                    break
++            if not drained:
++                raise Refused('restore refused: independent drain did not verify; no repeat signal')
++            try:
++                recovery_binding['log']('independent drain verified; one approved restore launch')
++            except ERRORS as error:
++                verdict.setdefault('recovery_diagnostic_errors', []).append(_error(error))
++            launch_limit = min(recovery_limit, io.now() + manifest['restore_launch_bound'])
++            _remaining(io, launch_limit)
++            current = recovery_binding['restore'](drain=True, stop_exit_code=0, clear_attention=True, deadline=launch_limit)
++            _remaining(io, launch_limit)
++            probes = []
++            for i in range(5):
++                if probes:
++                    _space(io, earliest, recovery_limit)
++                cap = min(recovery_limit, io.now() + HEALTH_CAP)
++                _remaining(io, cap)
++                observed = recovery_binding['health_probe'](i, current, deadline=cap)
++                _remaining(io, cap)
++                if type(observed) is not dict or observed.get('ok') is not True or observed.get('i') != i:
++                    raise Refused('checked restore health probe failed')
++                probes.append({**observed, 'sampled_at': io.now()})
++                earliest = io.now() + HEALTH_SPACING
++            verify_limit = min(recovery_limit, io.now() + manifest['restore_verify_bound'])
++            _remaining(io, verify_limit)
++            current = {**current, 'health_probes': probes}
++            failures = verify(current)
++            _remaining(io, verify_limit)
++            if failures:
++                raise Refused(f'current restore evidence did not verify: {failures}')
++            verified_restore.append(current)
++            checked = {**current, 'independent_drain': recovery_samples[-1]}
++            verdict['restore'] = 'verified'
+         except ERRORS as error:
+             verdict['recovery_error'] = _error(error)
+             raise
+         finally:
+             phase = 'finishing'
+-        failures = verify(current)
+-        if (not recovery_samples or recovery_samples[-1].get('exit_code') != 0
+-                or len(recovery_samples[-1].get('samples', ())) != 6
+-                or not all(x.get('quiet') is True for x in recovery_samples[-1]['samples'])):
+-            failures = [*failures, 'current independent drain']
+-        if failures or len(raw_restore) != 1 or raw_restore[0] is not current:
+-            raise Refused(f'current restore evidence did not verify: {failures}')
+-        checked = {**current, 'independent_drain': recovery_samples[-1]}
+-        verdict['restore'] = 'verified'
+ 
+     def check_shared():
+         try:
+-            for path, digest in (*PINS.items(), *base.PREFLIGHT_PINS):
++            for path, digest in _shared_pins(base):
+                 base._pinned_bytes(path, digest)
+             _read_pin(PRIVATE, inventory['private_binding_sha256'])
++            _read_pin(TRIAL, inventory['trial_launch_sha256'])
++            _read_pin(TRIAL_SERVER, inventory['trial_server_sha256'])
+             _read_pin(SELECTOR_GRADER, SELECTOR_SHA)
+             _read_pin(Path(__file__).resolve(), inventory['dispatcher_sha256'])
+             _refs([manifest['owner_binding'], *manifest['pins']])
+@@ -810,10 +907,48 @@
+             if grader.HELPER_SHA != entry['helper']['sha256'] and grader.ENGINE_SHA == E_SHA:
+                 raise HelperPinMismatch('selector grader helper disagrees with fixed registry')
+             grader.HELPER_SHA = entry['helper']['sha256']
+-        runner = private.bind(RUNNER, runner_raw, entry, adir, cfg_raw, selector=grader)
+-        runner.stop_stack = _unavailable_stop
+-        io.bind_arm_operations(runner, entry, adir)
+-        runners[arm] = runner
++        try:
++            trial.effective_config(config)
++            runner = private.bind(RUNNER, runner_raw, entry, adir, cfg_raw, selector=grader)
++            unbound_boot = runner.boot
++            runner.stop_stack = _unavailable_stop
++            selected = trial.plan(entry, adir, cfg_raw,
++                {'path': str(Path(__file__).resolve()), 'sha256': inventory['dispatcher_sha256']},
++                {'path': str(TRIAL), 'sha256': inventory['trial_launch_sha256']},
++                {'path': str(TRIAL_SERVER), 'sha256': inventory['trial_server_sha256']})
++            sealed = trial.encode(selected)
++            bind_arm = getattr(io, 'bind_arm_operations', None)
++            trial.refuse_other_route(bind_arm)
++            binding = bind_arm(runner, entry, adir, trial_plan=json.loads(sealed)) if callable(bind_arm) else None
++            callbacks = ('boot', 'launch', 'observe', 'teardown', 'send')
++            if type(binding) is dict:
++                trial.refuse_other_route(binding.get('entry_point'), *(binding.get(k) for k in callbacks))
++            if (type(binding) is not dict or set(binding) != {*callbacks, 'plan'}
++                    or not all(callable(binding[k]) for k in callbacks) or runner.boot is not unbound_boot):
++                raise ValueError('missing explicit trial boot capability or forbidden runner boot mutation')
++            trial.check_boundary(sealed, binding['plan'], _read_pin)
++            grant = object()
++            captured = []
++
++            def capture(candidate):
++                if captured:
++                    raise ValueError('trial boot declaration repeated')
++                trial.require_plan(sealed, candidate)
++                captured.append(True)
++                return grant
++
++            if binding['boot'](capture) is not grant or captured != [True]:
++                raise ValueError('no-op trial boot declaration')
++            captured.clear()
++            if (binding['launch'](json.loads(sealed), before_exec=capture, deadline=deadline, capture_only=True)
++                    is not grant or captured != [True]):
++                raise ValueError('no-op trial launch transport')
++            runner.build_variant_config = lambda *args, raw=cfg_raw: trial.effective_config(_strict_json(raw))
++            sender = binding['send']
++            runner.post_chat_body = lambda body, timeout, send=sender: send(trial.ROUTE, body, timeout)
++            runners[arm] = runner, trial.TrialBoot(sealed, binding['launch'], binding['observe'], binding['teardown'], _read_pin)
++        except (ValueError, OSError, TypeError, KeyError) as error:
++            raise Refused(f'trial binding refused before initial stop: {error}') from error
+ 
+     def invoke(recover):
+         nonlocal phase
+@@ -833,7 +968,8 @@
+                             _arm_refs(entry)
+                         except (Refused, OSError) as error:
+                             raise SharedFailure(_error(error)) from error
+-                        _run_arm(io, private, runners[arm], entry, row, OUT / 'arms' / arm, stop_for('measurement'), deadline, check_shared)
++                        runner, capability = runners[arm]
++                        _run_arm(io, private, runner, capability, entry, row, OUT / 'arms' / arm, deadline, check_shared)
+                     except Refused as error:
+                         row['reason'] = _error(error)
+                     except ERRORS as error:
+@@ -873,12 +1009,17 @@
+     except SharedFailure as error:
+         raise Refused('shared pins changed before stop') from error
+     check_initial_budget(io.now())
++    try:
++        for _, capability in runners.values():
++            trial.check_boundary(capability.sealed, json.loads(capability.sealed), _read_pin)
++    except (ValueError, OSError) as error:
++        raise Refused(f'trial launch pin changed before initial stop: {error}') from error
+     phase = 'awaiting_guard'
+     try:
+         guard.run_with_stop_recovery(standalone_stop=standalone, independent_quiet=quiet,
+                                      invoke_runner=invoke, checked_restore=checked_restore)
+     except ERRORS as error:
+-        if not initial_started:
++        if delivery == NOT_SENT:
+             raise
+         verdict.setdefault('block_error', _error(error))
+         if checked is None:
+@@ -887,16 +1028,18 @@
+         phase = 'finishing'
+     if recovery_samples:
+         persist(rec / 'recovery_drain.json', recovery_samples)
+-    if raw_restore:
+-        persist(rec / 'restore.json', raw_restore[-1])
++    if verified_restore:
++        persist(rec / 'restore.json', verified_restore[-1])
+     if checked is not None:
+         persist(rec / 'checked_restore_evidence.json', checked)
+         observation = None
+         try:
+             if io.owner_identity() != manifest['owner']:
+                 raise Refused('completion owner no longer verified')
+-            observation = io.complete_swift('http://127.0.0.1:8009/v1/chat/completions',
+-                                            json.loads(json.dumps(COMPLETION)), deadline=60, retries=0)
++            completion_limit = min(manifest['cutoff'] - manifest['journal_bound'], io.now() + COMPLETION_CAP)
++            observation = io.complete_swift(trial.ROUTE, json.loads(json.dumps(COMPLETION)),
++                                            deadline=_remaining(io, completion_limit), retries=0)
++            _remaining(io, completion_limit)
+             verdict['completion'] = 'verified' if _completion(observation) else 'failed'
+         except ERRORS as error:
+             verdict.update(completion='failed', completion_error=_error(error))
+@@ -909,6 +1052,9 @@
+                 row['reason'] = 'block ended before this arm booted'
+             emit(arm)
+     verdict['arms'] = {arm: row['outcome'] for arm, row in rows.items()}
++    if io.now() >= manifest['cutoff']:
++        verdict['persistence_errors'].append({'error': 'journal or completion exceeded cutoff'})
++    verdict['initial_delivery'] = delivery
+     verdict['closed'] = (verdict['restore'] == verdict['completion'] == 'verified'
+                          and not verdict['persistence_errors'])
+     if not persist(rec / 'sequence_verdict.json', verdict):

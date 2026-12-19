@@ -1,0 +1,189 @@
+A3 FIXED WORKSPACE: VERDICT RECORD
+
+Written 2026-12-16 by the fixer lane. Source reading only: no build, no boot, no leg, no request,
+nothing sent to port 8009, no descent into the live arm directory a1_issuer_inline_01.
+Basis for every line number: WT = /mnt/srcds/Strata-wt-warm-repeat-determinism at 0e8782e2, the tree the
+A3 brief names as its read basis. MT = /mnt/srcds/Strata, the main tree. Where they differ both are given
+as WT/MT.
+
+VERDICT
+
+A3 IS UNREALISABLE AS WRITTEN. No mechanism in the engine pins the prompt workspace to a chosen address,
+and on this gfx906 build the only virtual-memory path is compiled out entirely. The arm cannot answer its
+own question by any configuration change, so building it as written would spend a window and return nothing.
+
+NO ADDRESS IS ANYWHERE IN THE ALLOCATOR
+
+The prompt path's allocator is a bump allocator. It has no address parameter, no alignment hint argument
+and no reservation call, so no caller can ask for a chosen address through it.
+  src/prefill/prefill.cpp WT:655/MT:641  template <typename T> T* take(size_t n, bool& ok)
+  src/prefill/prefill.cpp WT:656/MT:642  the only rounding: ((uint64_t) n * sizeof(T) + 256 + 255) & ~255ull
+  src/prefill/prefill.cpp WT:633-662/MT:633-661  the whole policy: a borrowed base if the bytes fit, else
+      count_only, else cudaMalloc. Those are the only three branches.
+
+carve() takes the region and sets the two members, and it announces nothing.
+  src/prefill/prefill.cpp WT:2483/MT:2110  bool Prefill::carve(size_t T, void* alloc, ...)
+  src/prefill/prefill.cpp WT:2534/MT:2146  uint8_t* base = o.take<uint8_t>((size_t) region, ok)
+  src/prefill/prefill.cpp WT:2535/MT:2147  m.region = base
+  src/prefill/prefill.cpp WT:2536/MT:2148  m.region_bytes = region
+  src/prefill/prefill.cpp WT:2643-2644/MT:2262-2263  the success path returns ok and prints nothing; there
+      is no clear of the region, so carried-over bytes survive by design.
+
+EVERY VIRTUAL-MEMORY RESERVATION PASSES A ZERO OR NULL ADDRESS HINT
+
+  src/core/vmm.cpp:96   cuMemAddressReserve via a.reserve(&p, n*gran, 0, 0, 0): hint is 0
+  src/core/vmm.cpp:237  hipMemAddressReserve(&p, n*a.gran, 0, nullptr, 0): hint is nullptr
+  src/split/src/store.cpp:89  cuMemAddressReserve(&got, bytes, 0, 0, 0): hint is 0
+  src/split/src/store.cpp:83  the comment states the limitation plainly: a requested address is honoured
+      only inside its own window
+
+A tree-wide sweep of src/ finds three reservation call sites and no other: vmm.cpp:16 and :50 (the resolved
+symbol), vmm.cpp:237, store.cpp:89, plus the availability check at expert_cache.cpp:345. Not one of them
+carries a requested address. There is no pin-this-address path in this tree at all.
+
+ON THIS BOX THAT ROUTE IS UNAVAILABLE ANYWAY
+
+  src/core/vmm.cpp:158  #if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)   (HIP path)
+  src/core/vmm.cpp:167  the same exclusion again, before the implementation is compiled
+  src/core/vmm.cpp:303  bool vmm_available() { return false; }   in the #else stub, with reserve() at :307
+      returning false and every other VmmRange member stubbed over :303-307
+  src/core/expert_cache.cpp:7  #define STRATA_EC_NO_VMM 1 for HIP, gfx906 or Metal, so the segmented cache
+      has no virtual memory either
+
+Both the elastic K/V range and the expert cache are therefore built without virtual memory on gfx906. An
+address-pinned workspace is not merely unwritten here; the machinery it would need is not in the binary.
+
+THE TWO SWITCHES THAT LOOK LIKE THE ANSWER AND ARE NOT
+
+This is the part that would have wasted a build and a window.
+
+The no-borrow option removes the loan but reuses one carve for the whole boot.
+  src/program/generate.cpp WT:9574-9605/MT:9102-9117  the AUTO NO-BORROW decision, STRATA_AUTO_NOBORROW
+      read at WT:9583/MT:9106
+      [CORRECTED 2026-12-16 by the citation audit: this line read "9102-9117 ... read at :9106" with no
+      tree label, under a file whose stated basis is WT at 0e8782e2. 9102-9117 is the MAIN figure and is
+      right only in /mnt/srcds/Strata at 08f2b5378e48; in 0e8782e2 the block is 9574-9605 and the getenv
+      is 9583. Reason: the arm was repointed from source c0a5b11fda to 0e8782e2, so lines moved. The
+      other two figures on this page (WT:2462 carve, WT:2692 relayout) were re-read and are correct.]
+  src/prefill/prefill.cpp WT:2462/MT:2094  if (!carve(T, &o, ...)): the one carve, done at init
+  src/prefill/prefill.cpp WT:2692/MT:2268  relayout returns false unless the prompt path IS borrowed, so a
+      no-borrow boot never re-carves per request at all
+  Result: the same buffers, owned instead of lent. It changes the owner of the region, not whether the
+  region is fresh, so it reproduces the reuse A3 is trying to escape.
+
+Forcing a relayout re-carves into the same borrowed slot pointer.
+  src/program/generate.cpp WT:21776/MT:20457  p.sp->relayout(want_p, p.cache->device_slot(first), ...)
+  src/prefill/prefill.cpp WT:2692-2720/MT:2268-2301  relayout rebuilds Alloc over that same base pointer and
+      calls carve again
+  Result: the carve is re-run, into the identical span the cache lent last time. Also not fresh.
+
+WHAT WOULD ACTUALLY TEST THE CLAIM
+
+Only a per-request fresh allocation plus a clear of what it replaces. Nothing in the tree implements it:
+there is no per-request allocation for the prompt workspace, and carve never clears. The design's separate
+stage-0 clear changes contents only, so a clear without a fresh allocation is a different arm and must be
+labelled as one.
+
+ADDRESS STABILITY IS NOT FRESHNESS, AND MUST NOT BE READ AS IT
+
+Within one boot the borrowed span address IS stable across requests, precisely because relayout hands back
+the same cache slot (generate.cpp WT:21776/MT:20457). That stability is the baseline reused condition A3
+wants to escape. A reader who takes "the address did not change" as proof the arm worked has inverted the
+result: an unchanged address is the failure signature, not the success signature.
+
+WHAT THE RUNNER CAN AND CANNOT EXPRESS
+
+Variants are enumerated in the runner itself.
+  run_warm_temp0_ladder.boundary_candidate.py:38-41  KNOWN_VARIANTS, ten names
+  run_warm_temp0_ladder.boundary_candidate.py:42  BOUNDARY_ONLY_VARIANTS, two names, both boundary-only
+  run_warm_temp0_ladder.boundary_candidate.py:43-46  the boundary control map, one key per name:
+      STRATA_PREFILL_HELPER=0 and STRATA_PLE_BATCH=0
+An engine environment name reaches the engine only through the attempt's window config.
+  :1011-1016  variant_config() merges the requested env into cfg["env"] and writes window-config.json
+  :1163-1164  the per-leg gate confirms engine_env[key] == value by reading the live process environment
+  :1166-1174  the boundary control's own key is gated the same way
+That route is refused for a list of names and prefixes.
+  :215-220  ENGINE_ENV_PINNED, eleven names the deterministic-runtime flag owns
+  :221  ENGINE_ENV_STRIPPED, the DFlash and dump prefixes
+  :213  STRATA_PREFILL_HELPER refused by name
+  :268-274  the runtime-reserved set: LD_, STRATA_PROD_, PATH, the visible-device names and HSA
+  :261-274  the raises, each naming its own reason
+Using it also requires the boundary mode.
+  :2474-2493  the guard: needs --untimed-boundary-capture, the run command, no sequence mode,
+      --drafting on, and exactly one boundary-eligible variant
+  :2508-2520  the capture itself and the freshness refusal on --out
+So a new arm needs one of exactly three things:
+  one: an engine environment name that exists and performs the change, plus a gate added beside the
+      existing no-borrow check at :1044, inside variant_gates() at :1026-1075
+  two: a new variant whose wrapper carries a single-key override, and a matching gate
+  three: a new argument with a started-line gate
+All three need a reviewer-approved runner instance, because the file pins its engine and that engine's sha
+  :23-24  ENGINE path and ENGINE_SHA
+  :26  HELPER_SHA
+  :763-764 and :1364  a staged engine whose sha differs is refused
+None of the three exists today.
+
+THE MISSING INSTRUMENT
+
+No existing engine log line proves per-request freshness, because neither carve nor relayout prints on
+success. The nearest lines each prove something else:
+  src/program/generate.cpp WT:4984/MT:4769  the layer-split ownership line: a boot-time choice
+  src/program/generate.cpp WT:9433/MT:8936  the out-of-memory fallback: a boot-time fallback
+  src/program/generate.cpp WT:25176/MT:23845  the chunk auto line: a boot-time chunk
+  src/program/generate.cpp WT:21766/MT:20447  the per-request chunk halving line: proves a chunk changed
+  src/program/generate.cpp WT:25415/MT:24004  the lent-slots-refilled line: proves the borrow path RAN,
+      which is evidence for the baseline, not for freshness
+What would have to be logged: one line per request out of carve, after WT:2536/MT:2148, and one out of
+relayout after WT:2717/MT:2293, each carrying a request identifier, the token count, the region pointer,
+the region byte count, borrowed versus owned, and whether the span was cleared or freshly allocated.
+Without a fresh marker no log can tell a fixed reused region from a re-established one: a fixed region
+reused is byte-identical in every one of those fields.
+
+JUDGEMENT
+
+A3 needs a small engine change first, namely a per-request re-carve with its own log line, and is not
+merely waiting for a name to be chosen.
+
+PLACEHOLDER DISPOSITION
+
+The A3 brief names twelve placeholders. Two can be filled now; ten are blocked. Blocked here means no
+person can fill them honestly until the engine change exists or the operator waives something.
+
+Fillable now, 2 of 12:
+  DIAGNOSTIC_HELPER_SHA256  fill with bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b.
+      It is the helper the design copies unchanged from the verified old pin, and the runner pins the same
+      value at :26.
+  RUNNER_ENGINE_SHA  fill with 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d.
+      It is the ENGINE_SHA constant at :24, already materialized in the committed runner.
+
+Blocked, 10 of 12:
+  WORKSPACE_SWITCH_KEY  no engine environment name exists that selects a fresh establishment.
+  WORKSPACE_SWITCH_VALUE  the same, and it depends on the name.
+  VARIANT_NAME  no workspace variant exists in KNOWN_VARIANTS, and adding one needs a reviewed runner.
+  APPROVED_RUNNER_PATH  needs a reviewer-approved instance; the committed one has no such control.
+  DIAGNOSTIC_PIN_DIR  needs the build that the engine change requires, and that build does not exist.
+  DIAGNOSTIC_ENGINE_SHA256  follows the pin directory, so it is blocked with it.
+  DIAGNOSTIC_PIN_SHA256SUMS_SHA256  the same.
+  DIAGNOSTIC_SOURCE_COMMIT  the same: there is no diagnostic source to name.
+  SWAP_WAIVER_FILE  no operator waiver is on file anywhere the drafting lanes searched.
+  SWAP_WAIVER_DATE  the same; a date cannot be invented.
+
+OPEN QUESTION THAT DECIDES THE ENGINE CHANGE
+
+The finding cannot settle which of two things "fixed workspace" meant, and the answer changes what gets
+built: a workspace pinned to a chosen virtual address, or a workspace freshly re-established for each
+request at whatever address the allocator gives. The brief leaves it open (its own possibility list, and
+its Undetermined labels on the mechanism). On this build the first reading is impossible outright, since
+the virtual-memory path is compiled out at src/core/vmm.cpp:158/167 with the stub at :303. So if the
+operator meant a pinned address, A3 needs a different build and a different backend, not a patch. If the
+operator meant a fresh region, A3 needs the per-request re-carve and its log line. That decision is the
+operator's, and it is the one thing that has to be answered before anyone builds anything.
+
+BASIS NOTE
+
+Line numbers above were checked against both trees because they do not agree. In WT, carve is 2483 and
+relayout is 2692; in MT the same two are 2110 and 2268, the live call site is 20457 rather than 21776, and
+the two log lines cited as 21766 and 25415 are 20447 and 24004. The gfx906 exclusion is at vmm.cpp:158 and
+:167, not 157 and 166, and the stub is :303, not 302. In the runner the variant list starts at :38, the
+control map at :43, the env config at :1011, the env gate at :1163, the refusal block at :213-274, the
+variant gate at :1026 with the no-borrow check at :1044, and the pin constants at :23-26.

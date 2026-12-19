@@ -1,0 +1,20 @@
+{
+ "arm": "SYN2",
+ "leg": "tg",
+ "kind": "tg",
+ "ctx": 663838,
+ "ts": 2000.0,
+ "requests": [
+  {
+   "index": 0,
+   "wall_s": 260.0,
+   "response_sha256": "308ffdd4354ca75455fef643eb3dd674c4ec29554b1ad4258764bc90de6ac968"
+  },
+  {
+   "index": 1,
+   "wall_s": 261.0,
+   "response_sha256": "fd5faaa8301caa8b1748dc9cf211ca01f6956bb07bffa2e148cfd0d97e60b2d0"
+  }
+ ],
+ "sha256": "fd5faaa8301caa8b1748dc9cf211ca01f6956bb07bffa2e148cfd0d97e60b2d0"
+}

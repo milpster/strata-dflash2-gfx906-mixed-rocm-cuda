@@ -1,0 +1,84 @@
+PLAN ONLY — no health, process inspection, writes, or commands
+Host: approved-prod-host; output: /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution
+Before stop: validate configs, sidecars, engine, launcher, restore material; require owned loaded HTTP 200 at http://127.0.0.1:8009/health
+  Expected live config: /mnt/srcds/Strata/prod-config-fastest-on-record-6e2b48f4-9d16742d.json
+  Snapshot state/history: /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed-supervisor.json; /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed-supervisor-events.log
+  Trial sockets must be absent: /mnt/srcds/Strata/run/trial-spill40.sock, /mnt/srcds/Strata/run/trial-spill40-2.sock
+  Trial state/lock must be absent: /mnt/srcds/Strata/run/trial-spill40-supervisor.json; /mnt/srcds/Strata/run/trial-spill40.lock
+  REFUSE_STALE_TRIAL_ARTIFACT lists any present paths before stop; operator archives identified stale artifacts.
+  Initialize archived recorder and CPU tokenizer; check all five requests without sending.
+  Require a fresh --window-id and one-use --restore-disposition with an operator HMAC for both live production socket paths.
+Stop: same owner invokes /mnt/srcds/Strata/stop-prod.sh standalone once (state-file TERM within the script)
+  Verify 20s quiet: peer identities gone, port free, no surviving launcher, production drained
+  Production sockets: /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed.sock, /mnt/srcds/Strata/run/prod-iq3xxs-ud-mixed2.sock, /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed.sock, /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed2.sock
+  Require fresh post-stop quiet receipt: /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/preboot-quiet.json
+  After stop only: busy port or undrained production enters restore/recovery hold.
+  Apply and audit approved disposition only to identified drained residuals; verify both restore paths absent.
+No aggregate window deadline; each readiness check and request remains bounded.
+01 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/01_attention_all_off_control.config.json
+  Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/01_attention_all_off_control.record.json; expected engine SHA256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+  Isolated /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_integrated_20261218/trial-launcher.sh; STRATA_PROD_CONFIG=/mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/01-01_attention_all_off_control/window-config.json; STRATA_START_RETRIES=0
+  Require /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/01-01_attention_all_off_control/arm-identity.json before legs
+  Prove live config, executable, argv and environment before POST
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py --out /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/01-01_attention_all_off_control --drafting on --lost-reruns 0 --variants fastest_looped_speed run (leg-only import; not CLI)
+  Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+  Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+02 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/02_selector_mode_zero_control.config.json
+  Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/02_selector_mode_zero_control.record.json; expected engine SHA256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+  Isolated /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_integrated_20261218/trial-launcher.sh; STRATA_PROD_CONFIG=/mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/02-02_selector_mode_zero_control/window-config.json; STRATA_START_RETRIES=0
+  Require /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/02-02_selector_mode_zero_control/arm-identity.json before legs
+  Prove live config, executable, argv and environment before POST
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py --out /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/02-02_selector_mode_zero_control --drafting on --lost-reruns 0 --variants fastest_looped_speed run (leg-only import; not CLI)
+  Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+  Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+03 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/03_down_projection_default_control.graded.config.json
+  Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/03_down_projection_default_control.graded.record.json; expected engine SHA256: ac44ee86435001f72658d5876a2aabde11112737b62bfe9fec2154baa1308891
+  HELD BINDING: QUALIFICATION REQUIRED: 03_down_projection_default_control.graded needs a signed in-window receipt and an operator authorization; neither is supplied by this package
+  HOLD: needs a signed in-window qualification receipt and --arm-authorization
+  Prove live config, executable, argv and environment before POST
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py --out /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/03-03_down_projection_default_control --drafting on --lost-reruns 0 --variants fastest_looped_speed run (leg-only import; not CLI)
+  Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+  Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+04 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/04_simt_mode_1.config.json
+  Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/04_simt_mode_1.record.json; expected engine SHA256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+  Isolated /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_integrated_20261218/trial-launcher.sh; STRATA_PROD_CONFIG=/mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/04-04_simt_mode_1/window-config.json; STRATA_START_RETRIES=0
+  Require /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/04-04_simt_mode_1/arm-identity.json before legs
+  Prove live config, executable, argv and environment before POST
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py --out /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/04-04_simt_mode_1 --drafting on --lost-reruns 0 --variants fastest_looped_speed run (leg-only import; not CLI)
+  Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+  Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+05 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/05_simt_mode_2.config.json
+  Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/05_simt_mode_2.record.json; expected engine SHA256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+  Isolated /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_integrated_20261218/trial-launcher.sh; STRATA_PROD_CONFIG=/mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/05-05_simt_mode_2/window-config.json; STRATA_START_RETRIES=0
+  Require /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/05-05_simt_mode_2/arm-identity.json before legs
+  Prove live config, executable, argv and environment before POST
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py --out /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/05-05_simt_mode_2 --drafting on --lost-reruns 0 --variants fastest_looped_speed run (leg-only import; not CLI)
+  Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+  Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+06 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/06_down_projection_table_on.graded.config.json
+  Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/06_down_projection_table_on.graded.record.json; expected engine SHA256: ac44ee86435001f72658d5876a2aabde11112737b62bfe9fec2154baa1308891
+  HELD BINDING: QUALIFICATION REQUIRED: 06_down_projection_table_on.graded needs a signed in-window receipt and an operator authorization; neither is supplied by this package
+  HOLD: needs a signed in-window qualification receipt and --arm-authorization
+  Prove live config, executable, argv and environment before POST
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py --out /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/06-06_down_projection_table_on --drafting on --lost-reruns 0 --variants fastest_looped_speed run (leg-only import; not CLI)
+  Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+  Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+07 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/07_wave64.graded.config.json
+  Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/07_wave64.graded.record.json; expected engine SHA256: a0fe216e61caf4acab90310a88267c16f662ffd8711dda132f238eaee8c15e35
+  HELD BINDING: QUALIFICATION REQUIRED: 07_wave64.graded needs a signed in-window receipt and an operator authorization; neither is supplied by this package
+  HOLD: needs a signed in-window qualification receipt and --arm-authorization
+  Prove live config, executable, argv and environment before POST
+  /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/fastest_atom_pin_evidence_draft_20261217/run_warm_temp0_ladder.boundary_candidate.py --out /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/07-07_wave64 --drafting on --lost-reruns 0 --variants fastest_looped_speed run (leg-only import; not CLI)
+  Grade: warmup, warm_repeat_1, warm_repeat_2, warm_repeat_3, warm_repeat_4; zero retries, no speed threshold; EOS and four memory fields
+  Teardown through /mnt/srcds/Strata/run/trial-spill40-supervisor.json; verify peers gone, port/sockets drained, 20s quiet
+Seven-arm binding order (accepted bindings package, release=false):
+  01 01_attention_all_off_control: NO QUALIFICATION REQUIRED: 01_attention_all_off_control is an accepted binding with a proven boot record
+  02 02_selector_mode_zero_control: NO QUALIFICATION REQUIRED: 02_selector_mode_zero_control is an accepted binding with a proven boot record
+  03 03_down_projection_default_control: QUALIFICATION REQUIRED: 03_down_projection_default_control needs a signed in-window receipt and an operator authorization; neither is supplied by this package
+  04 04_simt_mode_1: NO QUALIFICATION REQUIRED: 04_simt_mode_1 is an accepted binding with a proven boot record
+  05 05_simt_mode_2: NO QUALIFICATION REQUIRED: 05_simt_mode_2 is an accepted binding with a proven boot record
+  06 06_down_projection_table_on: QUALIFICATION REQUIRED: 06_down_projection_table_on needs a signed in-window receipt and an operator authorization; neither is supplied by this package
+  07 07_wave64: QUALIFICATION REQUIRED: 07_wave64 needs a signed in-window receipt and an operator authorization; neither is supplied by this package
+Arm failures: stop window and restore
+Restore once: /mnt/srcds/Strata/launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh (default config /mnt/srcds/Strata/prod-config-fastest-on-record-6e2b48f4-9d16742d.json); HTTP 200, intact/newer history, exactly one POST to http://127.0.0.1:8009/v1/chat/completions
+  Save identity: /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/restore-identity.json; completion: /mnt/srcds/Strata/run/combined-window-seven-arm-20261218-execution/restore-completion.json

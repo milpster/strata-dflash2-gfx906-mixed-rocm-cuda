@@ -1,0 +1,9 @@
+{
+  "key": "row7",
+  "leg": "dec144k",
+  "start_unix": 1795997932,
+  "end_unix": 1795998232,
+  "exit_code": 0,
+  "record": "/mnt/srcds/Strata/bench/fault-va/out/seam-isolation-20261130/records/row7/row7-dec144k.json",
+  "engine_sha256": "36c450bc24facdb09c814513ee27607f5c9e5060142b77f72129fd2737e1d22b"
+}

@@ -1,0 +1,9 @@
+[Other] window3: harness V11b, V18 and B15 cases for the step-2 sequence, the real reader layout and network tripwires
+
+V11b burn then real failure then burn ends lost on all three runners.
+V18 retry helper block byte-identical across the three runners and equal to
+the block file.
+B15 sequence and adjudicate-error cases; a pinned case for the real reader
+report layout and the classify command shape.
+The harness forbids http_get and urllib through a throwing stub; a corrected
+PIN_FULL stub with tuned_solution_lines.

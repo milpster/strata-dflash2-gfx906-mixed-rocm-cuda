@@ -1,0 +1,283 @@
+helper_clearing_scope_confirmed_with_ordering_hazard
+written 2026-12-16, plain text record, one file, no code changed by this lane
+
+Commits named in this file
+  c0a5b11  c0a5b11fdae64a69302e580a8f914fddc91168d7, dated 2026-12-13. The tree in which the
+           helper's scope-check block was first read.
+  cdb1886  cdb188687ac5cf64246041d36c86e29edcd63598, dated 2026-12-10. The pinned production tip
+           the comparison was made against.
+  0e8782e2 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae. The build commit of the divergent arms. A
+           third tree, not either of the two above.
+
+Every figure below carries the commit it was read at. Nothing here is a measurement this lane
+made by running anything; all of it is read-from-source or read-from-a-prior-lane's-report, and
+the two are labelled where they differ.
+
+
+one. what this file settles
+
+The earlier clearing of the expert helper as a silent-arithmetic source rested on reading the
+helper's scope-check block in c0a5b11, which is not the tree the arms ran. The block has now been
+compared against the pinned production tip cdb1886 and is byte-identical between the two.
+
+The clearing therefore does not rest on an unverified file.
+
+It does carry a reachability conditional that is stated and closed in block six, and it sits
+beside a standing argument-ordering defect in the same block, recorded in block three.
+
+
+two. the confirmation, with coordinates
+
+The scope check lives in src/program/generate.cpp as one block inside
+"if (!o.expert_helper_socket.empty())".
+
+Comparison: 78 lines, c0a5b11 block at 5320 to 5397 against cdb1886 block at 5287 to 5364.
+Result: diff empty, 0 lines of output. Verified this lane by reading both ranges from git show.
+The block begins 33 lines earlier at cdb1886 than at c0a5b11 (5320 - 5287 = 33).
+
+The exclusions were checked individually. All are still present and all still end in return 2.
+Lines are cdb1886 tip lines.
+
+  5320  --serve is required
+  5321  a native (IQ) expert pack is required
+  5322  --expert-profile is required
+  5323  --expert-cache is required
+  5324  --batch is excluded
+  5338  --pipeline-windows >= 2 excluded unless the coexistence opt-in is set
+  5340  --peer-device is excluded
+  5346  --expert-cache-device1..3 is excluded (the test spans 5346 to 5348)
+  5349  --remote-expert-opt is excluded
+  5356  --split-device 0 is excluded (the test spans 5356 to 5357)
+  5358  the two sockets must differ (the test spans 5358 to 5359)
+  5362  return 2, the single exit for every branch above
+
+Four related files also diff empty between the same two commits, verified this lane with
+git diff --numstat, which printed no rows:
+
+  src/core/expert_helper_socket.cpp
+  include/strata/core/expert_helper_socket.hpp
+  src/core/remote_experts.cpp
+  src/core/batch_read.hpp
+
+So the helper's argument checking and the helper channel code around it are the same file content
+at c0a5b11 and cdb1886. This is the substance of the clearing.
+
+
+three. the standing ordering hazard
+
+This is a real defect and it is not a regression. It is stated without softening.
+
+o.pipeline_windows defaults to -1:
+  c0a5b11  src/program/generate.cpp 1160   int pipeline_windows = -1;
+  cdb1886  src/program/generate.cpp 1148   int pipeline_windows = -1;
+  0e8782e2 src/program/generate.cpp 1172   int pipeline_windows = -1;
+
+The scope check reads it early, before any default resolution:
+  c0a5b11  5333   const bool helper_pw_coexist = helper_pw_opt_in && o.pipeline_windows >= 2;
+  cdb1886  5300   same expression
+  0e8782e2 5444   const bool helper_pw_coexist = helper_pw_opt_in && o.pipeline_windows >= 2;
+and the exclusion that would fire on a raised value sits 38 lines below the opt-in read
+(5300 -> 5338 at cdb1886; 5333 -> 5371 at c0a5b11; 5444 -> 5482 at 0e8782e2):
+  c0a5b11  5371   else if (o.pipeline_windows >= 2 && !helper_pw_coexist)
+  cdb1886  5338   else if (o.pipeline_windows >= 2 && !helper_pw_coexist)
+  0e8782e2 5482   else if (o.pipeline_windows >= 2 && !helper_pw_coexist)
+
+The auto-resolution that can raise it to 2 runs later in the same program, after the check:
+  c0a5b11  6562   const bool pw_auto = o.pipeline_windows < 0;     ... 6581  o.pipeline_windows = on ? 2 : 0;
+  cdb1886  6499   const bool pw_auto = o.pipeline_windows < 0;     ... 6518  o.pipeline_windows = on ? 2 : 0;
+  0e8782e2 6680   const bool pw_auto = o.pipeline_windows < 0;     ... 6699  o.pipeline_windows = on ? 2 : 0;
+The only write before the auto block is the command-line parse:
+  c0a5b11 4271, cdb1886 4247, 0e8782e2 4299.
+
+The consequence, in order. A helper run that leaves the flag at its default passes the check with
+-1. The pipeline-windows exclusion does not fire, because -1 is not >= 2. The coexistence opt-in
+reads its environment key and, when that key is unset, reads false. The later auto block can still
+set 2 windows. The helper's own window slot cap is set from the same environment key and stays at
+1:
+  0e8782e2 src/core/expert_helper_socket.cpp 293
+  window_slot_cap_ = (pw != nullptr && std::atoi(pw) != 0) ? kMaxWindowSlots : 1;
+So the engine can be running two pipeline windows while the helper channel it talks to is built
+for one.
+
+This is present identically in all three commits read (c0a5b11, cdb1886, 0e8782e2), at the
+coordinates above, each at its own tree's numbering. It is a standing defect. It was not
+introduced by the repoint and not by the determinism work.
+
+What this lane is permitted to assert about offsets: the offsets in this region are
+region-dependent, so a line number from one region must never be carried into another. Measured
+between c0a5b11 and cdb1886 this lane, the same block moved 33 lines (5320 -> 5287) while other
+lines in the same file moved by different amounts: the pipeline_windows declaration by 12
+(1160 -> 1148), decode_defaults_arch_ok by 24, main( by 24, the pw_auto declaration by 63
+(6562 -> 6499), the layer-split comment by 64 (6624 -> 6560). A figure of 169 lines was quoted to
+this lane for the neighbouring shift and did not reproduce under any anchor tried, so it is not
+recorded here; the region-dependence claim stands on the deltas listed, which did reproduce.
+
+
+four. why the hazard degrades rather than corrupts
+
+A second window begin that finds the slot cap full is refused before any frame is written, and
+that window is served on the CPU instead.
+
+Coordinates as reported, confirmed this lane at c0a5b11:
+  src/core/expert_helper_socket.cpp 575 to 576
+  575  const int slot = free_window_slot();
+  576  if (slot < 0) return expert_helper::kErrBusy;
+  src/core/remote_experts.cpp 646 to 650
+  646  if (rc == expert_helper::kErrBusy) {
+  647  // Stage 4: the q8_1 twin of the Q8_K cap rule above - CPU-served window, healthy tier.
+  648  claims.clear();
+  649  return true;
+  650  }
+At the tree that ran the same refusal carries a counter increment in the same statement:
+  0e8782e2 src/core/expert_helper_socket.cpp 576
+  if (slot < 0) { ++busy_; return expert_helper::kErrBusy; }
+and the same handling, plus the determinism flag's branch, at 0e8782e2 src/core/remote_experts.cpp
+661 to 672.
+
+The consequence in plain words: the run does not mispair and does not corrupt. It silently takes a
+different compute path. A window served on the CPU therefore cannot be told apart from a window
+that was never claimed, unless something counts it. That is why block five matters.
+
+
+five. the instrument gap, and what the audit changed
+
+Corrected 2026-12-16. This block first read that whether the printed busy counter is live or dead
+was still under audit. The audit has reported, and its answer is the opposite of what this lane
+suspected, so the open question is replaced by a finding.
+
+fallbacks is a dead field with no caller. note_fallback has exactly three occurrences across src
+and include and none of them is a call site:
+  c0a5b11  declaration  include/strata/core/remote_experts.hpp 95
+           forwarding   src/core/remote_experts.cpp 528
+           increment    include/strata/core/expert_helper_socket.hpp 299
+  0e8782e2 declaration  include/strata/core/remote_experts.hpp 95
+           forwarding   src/core/remote_experts.cpp 534
+           increment    include/strata/core/expert_helper_socket.hpp 304
+Nothing invokes it. fallbacks_ is written only by its own increment inside a function nobody calls,
+so the printed number is structurally zero. Any statement resting on fallbacks equals zero is
+unsupported and must never be cited as evidence. This was suspected and then confirmed rather than
+assumed.
+
+helper_busy is a live counter in the tree that ran. Incremented at five sites, all on a real
+refusal:
+  0e8782e2 src/core/expert_helper_socket.cpp 576, 627, 869, 1258, 1373
+  576   if (slot < 0) { ++busy_; return expert_helper::kErrBusy; }        window slot cap
+  627   if (slot < 0) { ++busy_; return expert_helper::kErrBusy; }        q8_1 window slot cap
+  869   if (batch_answered_) { ++busy_; return kErrBusy; }                prompt batch join
+  1258  if (busy_rc == kErrBusy) ++busy_;                                 draft ctx gate
+  1373  if (busy_rc == kErrBusy) ++busy_;                                 draft round gate
+It is exposed at 0e8782e2 src/core/remote_experts.cpp 530 to 533, summing both channels, and made
+request-fatal under the determinism flag: busy_fatal_ at src/core/remote_experts.cpp 626 to 631 and
+664 to 669, the flag set at src/program/generate.cpp 10409 (helper_tier.set_busy_fatal(true)), the
+latch declared at include/strata/core/remote_experts.hpp 137 and 357.
+
+One precision, because it matters for anyone re-reading a log: the helper_busy field is printed
+only when the determinism flag is set. 0e8782e2 src/program/generate.cpp 24678 to 24680 builds that
+field under if (o.warm_repeat_determinism), and it reaches the serve prompt line at 24726 and the
+DONE line at 24869. Without the flag the field is absent, not zero.
+
+So the busy case is counted and, under the flag, fatal by name rather than silent. That is why a
+clean run of these arms with helper_busy=0 is real evidence, and it is the one thing that replaces
+the dead fallbacks field. The reading that all six leg logs contain none of the busy-path stderr
+strings and that helper_busy=0 appears on every completed serve line is a prior lane's attribution;
+this lane did not read those logs.
+
+Neither counter closes this gap: healthy_ and disabled_ are never printed on the serve line or the
+DONE line at all. Verified this lane at 0e8782e2, where the DONE helper field carries only reqs,
+rows, bytes, timeouts and fallbacks (src/program/generate.cpp 24685). A latched or disabled tier
+therefore cannot be detected from the recorded logs, and that is not covered by either counter.
+
+five b. a gate that reads the dead field, present in three runners
+
+Three runners carry a per-leg gate named helper_fallbacks_zero, each of the form
+int(match.group(5)) == 0, group 5 being the fallbacks value of the serve line's helper field. Read
+this lane:
+  run_warm_temp0_ladder.draft_on.py          gate 1002, list 991, regex 117
+  run_warm_temp0_ladder.boundary_candidate.py gate 1584, list 1573, regex 71
+  run_part3d_tuned_table_window.py            gate 1002, list 992, regex 127
+A gate reading a permanently zero field can never fail. Its passing is not a measurement. That
+needs a wording correction in those three runners and in the documents that report it as passed.
+No conclusion is retracted, because helper_busy covers the same ground. The runners were not
+edited by this lane; they are owned elsewhere and one sits inside a frozen arm directory. Note
+that run_part3d_tuned_table_window.py also reads a second, unrelated fallbacks number from the
+rocBLAS tuning summary line at 136 and 1446 to 1461; that one is a different counter on a different
+line and is not the dead helper field.
+
+five c. a third counter with no readers
+
+direct_fallbacks_ and its getter exist, are written, and are never read or printed. Recorded so no
+later lane mistakes it for evidence in either direction. At 0e8782e2:
+  getter  include/strata/core/expert_source.hpp 1110
+  member  include/strata/core/expert_source.hpp 1294
+  writer  src/core/expert_source.cpp 1862
+A grep of src and include at 0e8782e2 returns those three sites and nothing else.
+
+
+six. reachability on this box
+
+Corrected 2026-12-16. This block first read that the architecture gate was UNVERIFIED FOR THE TREE
+THAT RAN and that reachability stayed undetermined. The check has now been made at 0e8782e2, the
+arm's build commit, and every coordinate below was read by this lane at that commit.
+
+Reachability is CLOSED, on two independent conjuncts. Both must be false for the hazard to fire,
+and both are false on this hardware.
+
+First, the architecture gate. decode_defaults_arch_ok is defined at
+src/program/generate.cpp 2987 to 2996. Under #if defined(STRATA_USE_HIP) it gets the device
+properties and returns strata::kernels::gfx_arch_is_gfx12_wmma(p.gcnArchName). The non-HIP branch
+returns true, but the call site of interest is itself inside a HIP guard, so that branch is not the
+path here.
+gfx_arch_is_gfx12_wmma is at include/strata/kernels/gfx_arch.hpp 30 and reads
+gfx_arch_is(gcn, "gfx1200") || gfx_arch_is(gcn, "gfx1201"). The comparison at gfx_arch.hpp 19 is
+strncmp over the name's length with the next character required to be a NUL or a colon, so exactly
+two family values are admitted, gfx1200 and gfx1201, each optionally followed by a feature string.
+gfx906, gfx90a, gfx908 and gfx1030 all fail it.
+The conjunct is at src/program/generate.cpp 6689, on = on && decode_defaults_arch_ok();, inside
+#if defined(STRATA_USE_HIP). The non-HIP else at 6691 sets on = false.
+
+Second, the stage count. This is an independent reason, not a restatement of the first. The same
+block computes min_st at src/program/generate.cpp 6685 to 6686: the environment override
+STRATA_PIPELINE_AUTO_MIN_STAGES when set, else two when mtp_first_ok && mtp_first_default_on(),
+else three. mtp_first_default_on at generate.cpp 3000 to 3006 returns decode_defaults_arch_ok() on
+HIP, which is false here, so with that key unset min_st evaluates to three. The stage-count
+conjunct at 6687 is split_devs.size() + 1 >= min_st. The arms run one split device, verified
+this lane: the args array has no --split-device entry, and layer_split is the single split point
+"30", so at generate.cpp 4834 to 4839 split_at holds one entry and split_devs gets exactly one
+member. The conjunct therefore evaluates 2 >= 3 and is false as well.
+
+The arm config was checked so that the second conjunct is known to be in play as computed rather
+than overridden. Read this lane at
+run/pp-opt-warm-temp0-20261214/window3/first_cold_request_trace_20261216/arm_config_cold_first_request_trace.json:
+the env block carries 47 keys and contains neither STRATA_PIPELINE_AUTO nor
+STRATA_PIPELINE_AUTO_MIN_STAGES, nor STRATA_HELPER_PIPELINE_WINDOWS; env_unset names three
+unrelated keys (STRATA_LOOP_ALLOC_CD, STRATA_PF_GEMM, STRATA_WMMA_GEMM). The args array carries 65
+entries and no --pipeline-windows entry at all, so the arm left the flag at its default. layer_split
+is 30. The config was not modified.
+
+So on this box the auto-resolution block cannot raise the value: two independent conjuncts are
+false, and the reachability conclusion does not rest on the architecture gate alone. The ordering
+claim also holds in the tree that ran, at that tree's numbers: declaration 1172, command-line parse
+4299, scope read 5444, exclusion 5482, first assignment in the auto block 6699.
+
+What this closes and what it does not. The defect is NOT closed. It is a standing
+argument-ordering defect present in all three trees read, it would fire on the hardware the auto
+block was written for, and it must stay on record as a defect so that nobody cites its
+unreachability here as evidence the code is correct. The gate is not safe. It is unreachable on
+this box and defective in general.
+
+
+seven. what this changes and what it does not
+
+It does not reinstate the helper as a suspect on the decode path. The exclusion that prevents two
+overlapped window-tier begins in a helper-armed run is present and enforced, byte-identical at
+c0a5b11 and cdb1886, and the arms left both the flag and the opt-in key unset.
+
+It does mean three things. The helper clearing carried a reachability conditional rather than being
+unconditional, and that conditional is now closed on this box while the underlying defect stays on
+record. The campaign has one more reason not to trust a zero printed by a counter with no caller,
+and one dead gate in three runners that reads exactly such a zero. And the arms' negative on
+CPU-served windows rests on helper_busy, a live counter, not on fallbacks.
+
+No cause for the temperature-zero divergence is named here. No experiment is proposed. The
+frequency dispute, the per-layer question and the adaptive-tier question are not resolved here and
+belong to other files.

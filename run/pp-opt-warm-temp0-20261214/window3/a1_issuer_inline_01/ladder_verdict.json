@@ -1,0 +1,485 @@
+{
+ "drafting": "on",
+ "lost_reruns": 0,
+ "variants_order": [
+  "helper_mt_min_cpu0"
+ ],
+ "variants": [
+  {
+   "variant": "helper_mt_min_cpu0",
+   "attempts": [
+    {
+     "attempt": 0,
+     "dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/a1_issuer_inline_01/helper_mt_min_cpu0",
+     "real_attempt": true,
+     "fail_class": "invalid_evidence",
+     "signature": "invalid_evidence",
+     "retry_of": null,
+     "gpu_error_lines": [],
+     "drain": null,
+     "diagnostic": {
+      "kind": "untimed_boundary_capture",
+      "variant": "helper_mt_min_cpu0",
+      "eligible_for_gate": false,
+      "eligible_for_speed": false,
+      "usable_as_gate": false,
+      "usable_for_speed": false
+     },
+     "binary_provenance": {
+      "pin_dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2",
+      "engine_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata",
+      "helper_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-cuda/strata-expert-helper",
+      "engine_sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+      "helper_sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+      "engine_sha256_pinned": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+      "helper_sha256_pinned": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+      "engine_mtime": 1797277438655476589,
+      "helper_mtime": 1797277438671476784,
+      "pin_sums_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/SHA256SUMS",
+      "pin_sums_sha256": "5b19678ef3aec062cd345555efa4824298e1e6d47831c045cdac5f2f6d262b93",
+      "pin_sums": {
+       "rpcw-hip/strata": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+       "rpcw-cuda/strata-expert-helper": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+      },
+      "engine_matches_pin_sums": true,
+      "helper_matches_pin_sums": true,
+      "source_worktree": "/mnt/srcds/Strata-wt-warm-repeat-determinism",
+      "source_worktree_head": "0e8782e2b574a65fd05c2f5512bcb03149dfa5ae",
+      "source_worktree_basis": "embedded build path inside the staged engine; the pin directory records no worktree link",
+      "ok": true,
+      "problems": []
+     },
+     "pin_scan_after": {
+      "pin_failed": [],
+      "prefill_pin_took": [
+       "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)",
+       "strata prefill gemm: STRATA_PREFILL_ATOMICS=not_allowed: this prompt handle's GEMMs run with atomics disallowed (the pin took)"
+      ],
+      "loop_pin_took": [
+       "strata loop_adapter: STRATA_PREFILL_ATOMICS=not_allowed: loop BLAS handle atomics disallowed (the pin took)",
+       "strata loop_adapter: STRATA_PREFILL_ATOMICS=not_allowed: loop BLAS handle atomics disallowed (the pin took)"
+      ],
+      "on_readback": [
+       "strata generate: --warm-repeat-determinism ON: adaptive swaps frozen, pcie_frac=0, prefill CPU share off (read-back 0.0), STRATA_IQ_MT_MIN=1 (read-back 1), served prompt and loop GEMM atomics pinned off (a failed pin stops the start; pin lines follow), prompt helper pipe off, claim batch 1 (read-back at helper open), hipBLASLt table off, helper timeout 600000 ms; warm temperature-zero repeats are pinned to boot residency and helper fill"
+      ],
+      "on_readback_share_zero": true,
+      "on_readback_mtmin_one": true,
+      "claim_batch_1": [
+       "strata generate: --warm-repeat-determinism: helper busy answers fail the request; claim batch read-back 1"
+      ],
+      "refusal_lines": [],
+      "split_across_lines": [
+       "strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)"
+      ],
+      "split_dense_lines": [
+       "strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only",
+       "strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only",
+       "strata generate: layer split: CUDA1 holds its weights; 13.98 GiB free (its session follows the split search)",
+       "strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 11.65 GiB free",
+       "strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5102 slots (10.14 GiB), 5102 of its 9216 profiled pairs; slot 0 verified",
+       "strata generate: layer split: CUDA0 runs layers 0-29"
+      ]
+     },
+     "pin_evidence_gates": {
+      "pin_failed_absent": true,
+      "refusal_lines_absent": true,
+      "on_readback_present": true,
+      "on_readback_share_zero": true,
+      "on_readback_mtmin_one": true,
+      "claim_batch_1_present": true,
+      "prefill_pin_took_present": true,
+      "loop_pin_took_present": true
+     },
+     "capture_evidence_gates": {
+      "first_logits_1_nonempty": true,
+      "first_logits_2_nonempty": true,
+      "second_token_logits_nonempty": true,
+      "spec_trace_nonempty": true,
+      "state_hash_gdn_all_legs": true,
+      "gdn_prefill_all_legs": true
+     },
+     "boundary_leg_gates": {
+      "warmup": {
+       "leg_bound_to_boot": true,
+       "engine_env:STRATA_PREFILL_ISSUER": true,
+       "proc_env_strata_prefill_claim_trace": true,
+       "proc_env_strata_prefill_helper": true,
+       "warm_on_share_zero": true,
+       "warm_on_mtmin_one": true,
+       "prompt_gemm_pin_took": true,
+       "mem_sampler_ok": true,
+       "mem_sampler_bound_to_engine": true,
+       "mem_peak_rss_mib_numeric": true,
+       "mem_peak_min_avail_mib_numeric": true,
+       "mem_peak_max_swap_used_mib_numeric": true,
+       "mem_peak_max_swap_zero": false,
+       "mem_peak_max_vram_mib_present": true,
+       "leg_log_readable": true
+      },
+      "warm_repeat_1": {
+       "leg_bound_to_boot": true,
+       "engine_env:STRATA_PREFILL_ISSUER": true,
+       "proc_env_strata_prefill_claim_trace": true,
+       "proc_env_strata_prefill_helper": true,
+       "warm_on_share_zero": true,
+       "warm_on_mtmin_one": true,
+       "prompt_gemm_pin_took": true,
+       "mem_sampler_ok": true,
+       "mem_sampler_bound_to_engine": true,
+       "mem_peak_rss_mib_numeric": true,
+       "mem_peak_min_avail_mib_numeric": true,
+       "mem_peak_max_swap_used_mib_numeric": true,
+       "mem_peak_max_swap_zero": false,
+       "mem_peak_max_vram_mib_present": true,
+       "leg_log_readable": true
+      },
+      "warm_repeat_2": {
+       "leg_bound_to_boot": true,
+       "engine_env:STRATA_PREFILL_ISSUER": true,
+       "proc_env_strata_prefill_claim_trace": true,
+       "proc_env_strata_prefill_helper": true,
+       "warm_on_share_zero": true,
+       "warm_on_mtmin_one": true,
+       "prompt_gemm_pin_took": true,
+       "mem_sampler_ok": true,
+       "mem_sampler_bound_to_engine": true,
+       "mem_peak_rss_mib_numeric": true,
+       "mem_peak_min_avail_mib_numeric": true,
+       "mem_peak_max_swap_used_mib_numeric": true,
+       "mem_peak_max_swap_zero": false,
+       "mem_peak_max_vram_mib_present": true,
+       "leg_log_readable": true
+      }
+     },
+     "boundary_leg_counts": {
+      "warmup_mem_peaks": {
+       "max_rss_mib": 34826,
+       "min_avail_mib": 9136,
+       "max_swap_used_mib": 144,
+       "max_vram_mib": {
+        "card3": 16241,
+        "card4": 503,
+        "card2": 16335,
+        "nvidia0": 7809
+       },
+       "mem_peak_rss_reset_ok": true,
+       "bound": {
+        "pid": 605871,
+        "stat_start_ticks": 163814
+       },
+       "error": null
+      },
+      "warmup_claim_trace_lines": 440,
+      "warmup_claim_trace_layers": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       28,
+       29,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       28,
+       29,
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19
+      ],
+      "warm_repeat_1_mem_peaks": {
+       "max_rss_mib": 34670,
+       "min_avail_mib": 3193,
+       "max_swap_used_mib": 7930,
+       "max_vram_mib": {
+        "card3": 16241,
+        "card4": 503,
+        "card2": 16335,
+        "nvidia0": 7817
+       },
+       "mem_peak_rss_reset_ok": true,
+       "bound": {
+        "pid": 605871,
+        "stat_start_ticks": 163814
+       },
+       "error": null
+      },
+      "warm_repeat_1_claim_trace_lines": 440,
+      "warm_repeat_1_claim_trace_layers": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       28,
+       29,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       28,
+       29,
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19
+      ],
+      "warm_repeat_2_mem_peaks": {
+       "max_rss_mib": 34253,
+       "min_avail_mib": 12126,
+       "max_swap_used_mib": 5068,
+       "max_vram_mib": {
+        "card3": 16241,
+        "card4": 456,
+        "card2": 16335,
+        "nvidia0": 7805
+       },
+       "mem_peak_rss_reset_ok": true,
+       "bound": {
+        "pid": 605871,
+        "stat_start_ticks": 163814
+       },
+       "error": null
+      },
+      "warm_repeat_2_claim_trace_lines": 440,
+      "warm_repeat_2_claim_trace_layers": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       28,
+       29,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       28,
+       29,
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19
+      ]
+     },
+     "evidence_limitations": [
+      "the flag does not pin the expert helper's arithmetic: the helper is a separate process running device kernels (generate.cpp note at the ON block)",
+      "helper process identity is a best-effort /proc scan; the helper= stats on the completed serving line are the authoritative helper evidence",
+      "the prefill-GEMM and loop-BLAS 'pin took' lines are created lazily; they are accepted from boot or post-leg full-log scans and a 'pin FAILED' line fails closed at any scan time",
+      "/proc environ cannot show values the engine sets at runtime with setenv"
+     ],
+     "status": "invalid_evidence",
+     "invalid_evidence": [
+      "leg:warmup:mem_peak_max_swap_zero",
+      "leg:warm_repeat_1:mem_peak_max_swap_zero",
+      "leg:warm_repeat_2:mem_peak_max_swap_zero"
+     ]
+    }
+   ],
+   "retries_used": 0,
+   "burns": 0,
+   "budgets": {
+    "transient": 1,
+    "evidence": 0,
+    "lost_replay": 0
+   },
+   "bucket_used": {
+    "transient": 0,
+    "evidence": 0,
+    "lost_replay": 0
+   },
+   "cap": 2,
+   "diagnostic": {
+    "kind": "untimed_boundary_capture",
+    "variant": "helper_mt_min_cpu0",
+    "eligible_for_gate": false,
+    "eligible_for_speed": false,
+    "usable_as_gate": false,
+    "usable_for_speed": false
+   },
+   "engine_env_effect": {
+    "STRATA_PREFILL_ISSUER": {
+     "requested": "0",
+     "value": "0",
+     "effect": "changed",
+     "changed": true,
+     "previous_value": null
+    }
+   },
+   "last_fail": {
+    "attempt": 0,
+    "fail_class": "invalid_evidence"
+   },
+   "status": "lost",
+   "lost_cause": {
+    "fail_class": "invalid_evidence",
+    "attempt": 0,
+    "signature": "invalid_evidence"
+   }
+  }
+ ],
+ "diagnostic": {
+  "kind": "untimed_boundary_capture",
+  "variant": "helper_mt_min_cpu0",
+  "eligible_for_gate": false,
+  "eligible_for_speed": false,
+  "usable_as_gate": false,
+  "usable_for_speed": false
+ },
+ "engine_env": {
+  "STRATA_PREFILL_ISSUER": "0"
+ },
+ "engine_env_effect": {
+  "STRATA_PREFILL_ISSUER": {
+   "requested": "0",
+   "value": "0",
+   "effect": "changed",
+   "changed": true,
+   "previous_value": null
+  }
+ },
+ "restore_ok": true
+}

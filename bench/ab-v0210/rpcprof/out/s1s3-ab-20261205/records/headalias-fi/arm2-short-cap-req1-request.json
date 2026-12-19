@@ -1,0 +1,13 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "step6 arm2 short cap unique tag 1796558049611630536\nSummarize in one sentence what a prefill helper does in a mixed-GPU engine.\n"
+    }
+  ],
+  "max_tokens": 512,
+  "temperature": 0,
+  "enable_thinking": false,
+  "reasoning_effort": "low",
+  "stream": false
+}

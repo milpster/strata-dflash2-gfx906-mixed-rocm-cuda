@@ -1,0 +1,179 @@
+PORT_OCCUPIED_OLD = '        raise BootFailed("something already serves :8009 before the window boot")'
+PORT_OCCUPIED_NEW = '        raise PortOccupied("something already serves :8009 before the window boot")'
+
+STOPSTACK_OLD = '''def stop_stack() -> None:
+    log("stop-all: stopping the window stack")
+    subprocess.run(["bash", "-c", str(STOP_ALL)], capture_output=True, text=True)
+'''
+STOPSTACK_NEW = '''def stop_stack() -> int:
+    log("stop-all: stopping the window stack")
+    r = subprocess.run(["bash", "-c", str(STOP_ALL)], capture_output=True, text=True)
+    return 0 if r.returncode == 0 else (r.returncode or 1)
+'''
+
+LOOP_OLD = '''    for i in range(lost_reruns + 1):
+        if stop_requested():
+            log("STOP file found; ending the ladder")
+            raise StopRequested(variant)
+        adir = attempt_dir(variant, i)
+        adir.mkdir(parents=True, exist_ok=True)
+        (adir / "logs").mkdir(exist_ok=True)
+        (adir / "records").mkdir(exist_ok=True)
+        att = {"attempt": i, "dir": str(adir)}
+'''
+LOOP_NEW = '''    i = 0
+    while True:
+        if stop_requested():
+            log("STOP file found; ending the ladder")
+            raise StopRequested(variant)
+        if i > 0 and sum(1 for a in outcome["attempts"]
+                         if a.get("real_attempt", True)) >= outcome["cap"]:
+            lf = outcome.get("last_fail") or {}
+            outcome["status"] = "lost"
+            outcome["lost_cause"] = {"fail_class": lf.get("fail_class", "unknown"),
+                                     "attempt": lf.get("attempt")}
+            return outcome
+        adir = attempt_dir(variant, i)
+        adir.mkdir(parents=True, exist_ok=True)
+        (adir / "logs").mkdir(exist_ok=True)
+        (adir / "records").mkdir(exist_ok=True)
+        att = {"attempt": i, "dir": str(adir), "real_attempt": True,
+               "fail_class": None, "signature": None, "retry_of": retry_of_field(outcome),
+               "gpu_error_lines": [], "drain": None}
+'''
+
+OUTCOME_OLD = '''    outcome = {"variant": variant, "attempts": []}
+'''
+OUTCOME_NEW = '''    outcome = new_outcome(variant, lost_reruns)
+'''
+
+INVALID_LEGS_OLD = '''            invalid = [r["leg"] for r in records if not r.get("valid")]
+            if invalid:
+                att["status"] = "invalid_legs"
+                att["invalid_legs"] = invalid
+                log(f"VARIANT {variant} attempt {i}: invalid legs {invalid}; rerunning")
+                continue
+'''
+INVALID_LEGS_NEW = '''            invalid = [r["leg"] for r in records if not r.get("valid")]
+            if invalid:
+                att["status"] = "invalid_legs"
+                att["invalid_legs"] = invalid
+                log(f"VARIANT {variant} attempt {i}: invalid legs {invalid}; rerunning")
+                if not retry_gate(outcome, att, adir, classify_leg_records(records), records):
+                    if outcome.get("status") == "lost":
+                        return outcome
+                    continue
+                i += 1
+                continue
+'''
+
+HANDLERS_TAIL_OLD = '''        except LegInvalid as e:
+            att["status"] = "leg_invalid"
+            att["error"] = str(e)[-400:]
+            log(f"VARIANT {variant} attempt {i}: invalid leg: {att['error']}")
+            continue
+        except RuntimeError as e:
+            att["status"] = "attempt_error"
+            att["error"] = str(e)[-400:]
+            log(f"VARIANT {variant} attempt {i}: error: {att['error']}")
+            continue
+        finally:
+            stop_stack()
+    outcome.setdefault("status", "lost")
+    return outcome
+'''
+HANDLERS_TAIL_NEW = r'''        except LegInvalid as e:
+            att["status"] = "leg_invalid"
+            att["error"] = str(e)[-400:]
+            log(f"VARIANT {variant} attempt {i}: invalid leg: {att['error']}")
+            fail_class = "deterministic_data" if "payload sha" in att["error"] else \
+                classify_leg_failure(att["error"] + "\n" + leg_failure_text(adir, ""))
+            if not retry_gate(outcome, att, adir, fail_class):
+                if outcome.get("status") == "lost":
+                    return outcome
+                continue
+            i += 1
+            continue
+        except RuntimeError as e:
+            att["status"] = "attempt_error"
+            att["error"] = str(e)[-400:]
+            log(f"VARIANT {variant} attempt {i}: error: {att['error']}")
+            if not retry_gate(outcome, att, adir, classify_runtime_error(att["error"])):
+                if outcome.get("status") == "lost":
+                    return outcome
+                continue
+            i += 1
+            continue
+        except StopRequested:
+            raise
+        except Exception as e:
+            att["status"] = "attempt_error"
+            att["error"] = str(e)[-400:]
+            log(f"VARIANT {variant} attempt {i}: error: {att['error']}")
+            if not retry_gate(outcome, att, adir, "infra_unknown"):
+                if outcome.get("status") == "lost":
+                    return outcome
+                continue
+            i += 1
+            continue
+        finally:
+            stop_stack()
+    outcome["status"] = "lost"
+    outcome["lost_cause"] = {"fail_class": outcome.get("last_fail", {}).get("fail_class", "unknown"),
+                             "attempt": outcome.get("last_fail", {}).get("attempt")}
+    return outcome
+'''
+
+BOOTFAIL_SKIP_OLD = '''        except BootFailed as e:
+            att["status"] = "boot_failed"
+            att["error"] = str(e)[-400:]
+            log(f"VARIANT {variant} attempt {i}: boot failed: {att['error']}")
+            if variant in NO_BORROW_VARIANTS:
+                outcome["status"] = "skipped_boot_fail"
+                return outcome
+            continue
+'''
+BOOTFAIL_SKIP_NEW = r'''        except BootFailed as e:
+            att["status"] = "boot_failed"
+            att["error"] = str(e)[-400:]
+            log(f"VARIANT {variant} attempt {i}: boot failed: {att['error']}")
+            if variant in NO_BORROW_VARIANTS:
+                outcome["status"] = "skipped_boot_fail"
+                return outcome
+            if isinstance(e, PortOccupied):
+                fail_class = "port_occupied_burn"
+            else:
+                fail_class = classify_boot_failure(att["error"] + "\n" +
+                                                   "\n".join(last_log_lines(adir / "logs/engine.log", 40)) + "\n" +
+                                                   "\n".join(last_log_lines(adir / "logs/boot-window.log", 40)))
+            if not retry_gate(outcome, att, adir, fail_class):
+                if outcome.get("status") == "lost":
+                    return outcome
+                continue
+            i += 1
+            continue
+'''
+
+BOOTFAIL_PLAIN_OLD = '''        except BootFailed as e:
+            att["status"] = "boot_failed"
+            att["error"] = str(e)[-400:]
+            log(f"VARIANT {variant} attempt {i}: boot failed: {att['error']}")
+            continue
+'''
+BOOTFAIL_PLAIN_NEW = r'''        except BootFailed as e:
+            att["status"] = "boot_failed"
+            att["error"] = str(e)[-400:]
+            log(f"VARIANT {variant} attempt {i}: boot failed: {att['error']}")
+            if isinstance(e, PortOccupied):
+                fail_class = "port_occupied_burn"
+            else:
+                fail_class = classify_boot_failure(att["error"] + "\n" +
+                                                   "\n".join(last_log_lines(adir / "logs/engine.log", 40)) + "\n" +
+                                                   "\n".join(last_log_lines(adir / "logs/boot-window.log", 40)))
+            if not retry_gate(outcome, att, adir, fail_class):
+                if outcome.get("status") == "lost":
+                    return outcome
+                continue
+            i += 1
+            continue
+'''

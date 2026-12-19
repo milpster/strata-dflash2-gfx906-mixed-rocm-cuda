@@ -1,0 +1,132 @@
+Speed figure 614.9 tok/s verification record
+Prepared 2026-12-16 for the window3 evidence set. Subject: the prompt-read figure used to keep
+production on its current tuple instead of reverting.
+Log under test: /mnt/srcds/Strata/logs/engine-prod-champion-20261129.log
+Engine identities are sha256 of the pinned binary named by each boot header.
+
+Reading method. All offsets below were read from the raw bytes at explicit positions, not with an
+unqualified grep. File size 37820206 bytes, mtime 2026-12-16 11:01:42. It holds 1574 null bytes;
+the first sits at offset 18016864. Offsets are raw file offsets inclusive of nulls.
+
+Labels: CONFIRMED means I measured it here. UNCONFIRMED means it was reported to me and I could
+not reproduce it. CORRECTED means I measured something different from what was reported.
+
+ONE. The line is real and byte-exact. CONFIRMED.
+At offset 19832164, null-stripped, the 222-byte quoted text matches exactly:
+  prompt 143893 tokens = 0 reused + 143893 read in 234017 ms (614.9 tok/s), 512 generated in 12885 ms (39.7 tok/s), drafts accepted 332 of 493, 6 checkpoints helper=reqs=5377 rows=39825 bytes=407808000 timeouts=0 fallbacks=0
+Arithmetic closes: 143893 / 234.017 = 614.883, and 512 / 12.885 = 39.736.
+
+ONE CORRECTION. The reported framing of that line was imprecise. CORRECTED, minor.
+Reported: raw offset 19809711 for 24614 bytes, line start 19832104.
+Measured: offset 19809711 begins an unrelated WARNING line ("only 282 MiB of VRAM free..."). The
+24614-byte window 19809711..19834325 spans 104 newlines and contains 0 nulls, so it is a block of
+about 105 lines that merely encloses the target, not the target line.
+Measured line boundaries: line start 19832090, line end 19832326, 236 bytes including the
+"strata serve: " prefix. Offset 19832104 is where "prompt" begins, 14 bytes after the line start.
+So 19832104 is the quoted-text offset, not the line start. The text itself is exact as claimed.
+
+TWO. The attribution is sound. CONFIRMED.
+Nearest preceding boot header: text at offset 19797759, line start 19797730, no boot between it and
+the 614.9 line. It reads:
+  [strata] 2026-12-10 05:10:58 engine started: /mnt/srcds/Strata/run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata --serve ...
+sha256 of that binary: 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126
+That equals the engine_sha256 field of run/candidate-pin-20261210-elide-devbuf/PIN-SHAS.txt, whose
+source_tip is cdb188687a and source_branch promote-elide-devbuf. Engine identity confirmed.
+
+THREE. The earlier path was wrong. CONFIRMED.
+Reported path run/elide-devbuf-window/logs/ does not exist. run/elide-devbuf-window exists and holds
+smoke/, smoke-texts/, and loose files (PROMOTION-SUMMARY.txt, launcher-out.log, parity.err,
+parity.log, parity.sock.off.stderr, parity.sock.on.stderr, smoke-driver.log). So the earlier lane's
+byte offsets were correct while its directory was not. The 614.9 line lives in
+logs/engine-prod-champion-20261129.log, not in the window directory.
+
+FOUR. THE UNDERCUT AS REPORTED DOES NOT HOLD. CORRECTED, and this is the material finding.
+Reported: the same engine logged three 143893-token pure reads, 614.9, 571.3 and 563.0, so the
+typical value is about 571 and below the older tuple's 576.5.
+Measured: there are exactly three 143893-token pure reads in the file, but they come from THREE
+DIFFERENT ENGINES, not one. Each boot header, read at the offsets shown:
+  read 614.9 tok/s, 234017 ms, text at 19832164: engine 54af717a24a0..., boot 2026-12-10 05:10:58,
+    pin run/candidate-pin-20261210-elide-devbuf
+  read 571.3 tok/s, 251876 ms, text at 7712045: engine 6e2b48f45d26..., boot 2026-12-03 18:07:47,
+    pin run/candidate-pin-20261201-upstream-ports
+  read 563.0 tok/s, 255588 ms, text at 5456113: engine b2569a319219..., boot 2026-12-02 06:55:09,
+    pin run/stage1-measure-pin-20261202
+The 571.3 and 563.0 samples are therefore not run-to-run spread of the 614.9 engine. 571.3 belongs
+to candidate-pin-20261201-upstream-ports, which is the older tuple's own pin. 563.0 belongs to
+stage1-measure-pin-20261202.
+
+Consequence for this engine. Under the 54af717a boot (offset 19797759 up to the next boot at
+20093767) the log holds 43 prompt lines and exactly ONE pure read at or above 100k tokens: the
+614.9 sample. The next largest pure read under that boot is 57175 tokens at 383.5 tok/s. So this
+engine has a single sample at 143893 tokens. There is no typical value for this engine at this
+prompt length; n = 1. The statement "typical is about 571" cannot be sourced to this engine.
+
+FOUR-A. The same weakness applies to the 576.5 figure, symmetrically. CONFIRMED.
+The older tuple's 143865-token pure reads in this log number 7, at these values (tok/s):
+  576.5 (off 2538914), 571.4 (off 522423), 566.7 (off 43861), 565.9 (off 3628403),
+  563.4 (off 324012), 561.9 (off 374378), 561.4 (off 436489)
+Range 561.4 to 576.5, spread 15.1. The 576.5 figure is the MAXIMUM of that set, not its typical
+value. On candidate-pin-20261201-upstream-ports specifically there are 2 samples, 576.5 and 565.9.
+So both headline numbers, 614.9 and 576.5, are best-observed samples rather than typical ones.
+
+FIVE. The prompts are not identical. CONFIRMED.
+The 576.5 line is 143865 tokens, at text offset 2538914, line start 2538851, and sits under the boot
+at offset 2507147 (line start 2507118, dated 2026-12-01 04:02:27) naming
+run/candidate-pin-20261201-upstream-ports, engine sha256 6e2b48f45d26... as recorded in that pin's
+SHA256SUMS. Token difference: 143893 - 143865 = 28 tokens. Two readings 28 tokens apart are not the
+same prompt, so this is not a clean like-for-like speed comparison. Confirmed as reported.
+
+SIX. The null-byte hazard is real, but its stated mechanism did not reproduce. CORRECTED.
+The operational fact holds: this log contains 1574 null bytes with the first at 18016864, and a
+plain grep can silently stop reporting matches past that point. Concretely, with GNU grep 3.12:
+  grep '614.9 tok/s' FILE   prints nothing, exit status 1, and does NOT print a binary-file message
+  grep -c '614.9 tok/s' FILE   prints 1
+  grep -a '614.9 tok/s' FILE   matches, exit status 0
+  grep -o '614.9' FILE   prints "binary file matches" and counts 15
+  grep '571.3 tok/s' FILE   prints the full line yet still exits 1
+  grep '3614.9' FILE   prints a conversation-cache line ending "in 3614.9 ms" (offset 11648206),
+    a milliseconds value, not a tok/s match
+What did NOT reproduce: the reported mechanism that a plain grep prints only the earlier 3614.9
+substring and then declares the file binary. Measured behaviour is inconsistent in a different way:
+some pre-null matches print while the post-null 614.9 match is suppressed and the exit status is 1.
+grep -c counts it, so grep is not the arbiter of absence. Note also that true 614.9 lives past the
+first null at 19832164, while 571.3, 563.0, 576.5 and 3614.9 all sit before it, which is why those
+were greppable and 614.9 was not.
+
+Operational rule for this box. Engine logs must be read with null stripping or at explicit byte
+offsets. A plain grep that finds nothing is not evidence of absence, and a grep exit status of 1
+likewise. Use grep -a, or dd at a known offset, or a null-stripped read.
+
+STANDING CONSEQUENCE.
+The decision to keep the current tuple stands and is not reversed by this record. Its REASON
+changes. It cannot rest on measured-faster, because the two headline figures, 614.9 and 576.5, are
+each one best sample under different prompts and different boots, and neither tuple has a gated
+measurement at this prompt length. Two grounds do hold. First, neither tuple has a gated measurement
+at this length, so no speed difference has been demonstrated in either direction. Second, the older
+engine's source tip on today's tree is far behind HEAD (see the note below), so reverting would give
+up later work to chase a difference not shown to exist.
+A gated measurement is the only thing that would settle the speed question. Until one exists, the
+correct public statement is: best observed 614.9 tok/s, a single sample on this engine at 143893
+tokens, against the older tuple's best observed 576.5 at 143865 tokens, with no demonstrated
+advantage either way.
+
+NOTE ON COMMIT DISTANCE. UNCONFIRMED.
+Reported: the older engine is 101 commits behind today's tree. I could not reproduce that number.
+Measured with git rev-list --count against HEAD 463cfc7690: the older pin's source tip dcc35064f4
+(recorded in run/candidate-pin-20261201-upstream-ports/README.md) is 1916 commits behind, as is the
+new pin's tip cdb188687a. I record the 101 figure as reported and unverified, and the 1916 figure
+as what I measured. The argument it supports, that reverting discards later work, is unaffected.
+
+PROVENANCE OF THIS RECORD.
+Confirmed by my own byte-offset reads: the 614.9 line text and arithmetic; its true line start and
+length; the 24614-byte window framing; the 19797759 boot header and the 54af717a hash against
+PIN-SHAS.txt; the absence of run/elide-devbuf-window/logs and the window's contents; the three
+143893 reads and the three distinct engines behind them; the seven 143865 reads and their spread;
+the 576.5 line and its 20261201 boot; the 28-token difference; the grep behaviour table; the
+first-null offset and null count.
+Recorded as reported, not independently verified: the 101-commit figure, and the earlier lane's
+original claim that the directory was run/elide-devbuf-window/logs (recorded here only as the
+mistake being corrected).
+No null-stripped copy of the log was created, so none had to be deleted; reads were done with dd
+pipes and direct byte access. Nothing was built, started, committed or pushed, no request was sent
+to port 8009, and the live window directory a1_issuer_inline_01 was not entered.

@@ -1,0 +1,3 @@
+engine  76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba  (build-906/strata: the anchor-mount fix + STRATA_COLD_FILL_LEND_K=1)
+helper  9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2  (byte-identical copy of /mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-cuda/strata-expert-helper)
+filled 2026-12-07 19:34:30Z

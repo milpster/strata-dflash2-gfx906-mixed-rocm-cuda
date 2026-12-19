@@ -1,0 +1,12 @@
+== engine log ==
+file: /mnt/srcds/Strata/run/loop-helper-wait-diagnostic-20261210/capture-staging/tests/fixture.engine.log.txt (offset 0)
+records: 5 (valid=1: 4, valid=0: 1, rc!=0: 1)
+stage (layer_split=30): stage0=3 stage1=2 unknown=0
+threads: 111=3 222=2
+take ms (valid): n=4 min=0.000 p50=0.800 p90=2.500 max=2.500
+finish ms (valid): n=4 min=0.400 p50=1.100 p90=3.000 max=3.000
+frames: total=4 zero=2 parked=1 valid0=1
+rc: rc-5=1
+cap lines: 1 (dev CUDA0 cap 65536 thr 111 at 1500 ms)
+decode windows: 3
+helper: reqs=11745 rows=89730 bytes=918835200 timeouts=0 fallbacks=0

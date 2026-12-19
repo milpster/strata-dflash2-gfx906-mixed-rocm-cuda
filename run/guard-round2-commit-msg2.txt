@@ -1,0 +1,6 @@
+[Benchmark] guard round 2: the hip_module_probe build recipe, verified on the box
+
+hipcc with the default gcc-16 libstdc++ does not compile clang 17's HIP wrapper, and a bare
+hipcc link takes /opt/rocm's libamdhip64.so.7. Both traps recorded with the flags that avoid
+them; the probe now builds and links with NEEDED libamdhip64.so.6 resolved from
+/opt/rocm-6.1.0/lib and nothing not-found. Build only, not run: no GPU touched.

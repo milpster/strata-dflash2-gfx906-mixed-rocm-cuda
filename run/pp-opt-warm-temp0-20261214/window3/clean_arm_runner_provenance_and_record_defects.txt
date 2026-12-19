@@ -1,0 +1,447 @@
+clean arm runner provenance and record defects
+dated 2026-12-16
+
+Scope. Records another lane's verified finding about the clean control window in this
+directory, with the cited particulars re-derived rather than inherited. Nothing here
+re-argues the divergence. All times are CET+1 (CET plus one hour); that frame is used
+throughout and no other frame appears.
+
+1. the question this answers
+
+Two findings appeared to contradict. One lane reported a real run from 17:10 to 17:50
+whose runner had been exported from commit a5a6b0417c and was 1863 lines long. Another
+lane established that the plain ladder runner file did not exist before a commit at
+17:17. Read as one file, those two accounts cannot both hold, and if they had not both
+held the clean control window would have rested on code nobody could identify, and the
+operator's decision to close the divergence on non-reproduction would have rested on an
+unreproducible artifact.
+
+2. the resolution
+
+Both findings are true. There is no contradiction. The clean window never ran the plain
+ladder runner. It ran a different file: a byte-pinned export inside the arm directory.
+
+3. what the legs actually ran, with the record cited
+
+item                        value
+executed runner             run_warm_temp0_ladder.boundary_candidate.exported.py in the arm directory
+loaded at                   drive_control_arm_20261216.py line 5
+called at                   run_legs, drive_control_arm_20261216.py line 26
+export recorded at          window journal lines 53 to 54, command and result
+exported line count         1863
+exported sha256             bc4cd1d8cb823d7ef05f8d422ff7be0fac73529cef027c277517ce07ebdaa3d8
+manifest record             arm artifact manifest line 40, same sha, 89081 bytes
+on-disk copy                same sha, 89081 bytes
+
+4. re-derived, not inherited
+
+Each particular below was checked again in this review. All six match.
+
+particular                                        expected                found
+line count of the exported file                   1863                    1863
+sha256 of the exported file                       bc4cd1d8                bc4cd1d8
+committed blob a3cdf31f sha and line count        same as export          same
+frozen payload sha, line 33                       ends 09a47581           ends 09a47581
+temperature 0.0 and stream False, line 418        as recorded             as recorded
+payload sha guard, lines 989 to 991               raises leg-invalid      raises leg-invalid
+
+Six checkable particulars, all matching. The window lane's account of its own
+preparation is therefore accurate in every particular that could be tested.
+
+5. timeline, all times CET+1
+
+event                                              time
+boundary candidate runner first entered git        2026-12-15 05:53:16
+revision used for the export                       2026-12-15 14:48:52
+exported copy written to disk                      2026-12-16 16:53:40
+window pre-stop                                    2026-12-16 17:10:21
+plain ladder runner file modification time         2026-12-16 17:13:56
+legs started                                       2026-12-16 17:16:18
+plain ladder runner entered git                    2026-12-16 17:17:26
+legs finished                                      2026-12-16 17:45:56
+quiet verified                                     2026-12-16 17:50:17
+arm committed                                      2026-12-16 18:00:22
+
+The export was written 17 minutes before the pre-stop and 19 minutes before the legs
+started. The plain ladder runner has a modification time of 17:13:56 and entered git at
+17:17:26, so it did not exist when the window began. That is exactly what the second
+lane said, and it is harmless, because the window was not using that file.
+
+The frame is proven, not assumed: the snapshots written by those events carry the offset
+and agree to the second with the journal narrative.
+
+6. one property that strengthens the account
+
+The working-copy original of that runner was dirty during the window. Edits landed at
+17:27:14, mid-window, and the diff against the commit shows 952 insertions and 101
+deletions. The driver imports the separate frozen export written at 16:53:40 and not the
+working copy, so those mid-window edits provably could not have changed the code the
+legs ran. This is a real isolation property and it holds.
+
+7. reproducibility, as a record of what exists and what does not
+
+recorded
+
+item                     detail
+engine argv              66 elements, in the window config, and verbatim again in the boot
+                         identity record and the boot markers file
+engine environment       exact, in the window config, with twelve selected variables in the
+                         boot identity
+engine binary            present at the named path, sha256 638131f9, modification time
+                         2026-12-14 20:43:58, matching the config
+runner script            recoverable byte-exactly by two independent routes, the commit blob
+                         and the committed arm copy, both sha bc4cd1d8
+first logits             three files, 993280 bytes each, all hashing to 2e30c023
+token id files           three files, 5111 bytes each, all hashing to 43343afb, 1078 ids each
+claim lines              440 per leg
+
+not recorded
+
+python-side command line for the driver script. No invocation argv was captured anywhere.
+Only the driver's own usage text and the journal narrative exist. A reproducer would have
+to reconstruct how the driver was invoked.
+
+8. three record defects a reproducer would hit
+
+defect              what the record says                      what is true
+1 binary size       50649640 bytes in the window config      50656128 bytes on disk, a 6488
+                                                              byte difference; the sha256 still
+                                                              matches, so the binary is right
+                                                              and only the size field is stale
+2 runner pin        journal prose and the committed blob      no machine-readable record; the
+                    only                                      window config has zero occurrences
+                                                              of the word runner, and the export
+                                                              commit appears in no record under
+                                                              the records directory
+3 temperature       window config sampling block 1.0,         two fields at different layers; the
+                    request payload 0.0                       claim rests on the payload value of
+                                                              0.0 and not on the config value of
+                                                              1.0
+
+9. ruling
+
+Ruling of the lane that made it: the clean control window is trustworthy as evidence that
+reproducibility at temperature zero is achievable. The executed code is pinned by
+content, the engine binary is present and sha-matching, the configuration is fully
+recorded, and the outcome artifacts are present and independently re-hashable. This is a
+reproducible result, not merely a reported one. The three record defects above affect the
+ease of re-running it, not the integrity of what was measured.
+
+Honest limit: the model, pack, adapter and dafnash artifacts were not checked. They were
+recorded as paths only.
+
+10. whether the legs were validated against a frozen token reference
+
+Source. A read-only audit run today, 2026-12-16. The audit re-derived every particular
+below from the runner sources and from the arms' own records. It did not accept any
+earlier claim on this point. This section records what that audit found.
+
+10.1 the constants, and that no copy of them differs
+
+FROZEN_TOKEN_SHA is the 64-character hexadecimal string
+2e24229a3f20a8d54b9e3183958675b7fbf20a38180929e3ec96323e4fd9154b
+and FROZEN_TOKEN_COUNT is 699. All four runner copies that exist carry the same two
+values, and no copy differs.
+
+file                                                    FROZEN_TOKEN_SHA   FROZEN_TOKEN_COUNT
+run_warm_temp0_ladder.py                                line 32            line 33
+run_warm_temp0_ladder.boundary_candidate.py             line 34            line 35
+run_warm_temp0_ladder.draft_on.py                       line 82            line 83
+run_warm_temp0_ladder.boundary_candidate.exported.py    line 34            line 35
+
+The fourth row is the exported copy the clean arm itself executed, at that path inside
+the clean arm's own directory. The audit confirmed that copy is 1863 lines with sha
+bc4cd1d8, so it is the same file this record already names as the executed runner in
+section 3 above. The integration worktree carries the same three runner names with the
+same values. The warm-repeat worktree has none of those three file names at that path,
+so there is no fourth variant of the constant anywhere.
+
+10.2 the comparison
+
+Quoted from run_warm_temp0_ladder.py, lines 809 to 822:
+
+809:     vs_frozen = {}
+810:     for name in LEG_NAMES:
+811:         r = by.get(name)
+812:         if not r:
+813:             vs_frozen[name] = {"match": False, "reason": "missing leg record"}
+814:             continue
+815:         ids_txt = (adir / f"records/leg_{name}.token-ids.txt").read_text()
+816:         n = len([x for x in ids_txt.split(",") if x])
+817:         vs_frozen[name] = {
+818:             "count_match": n == FROZEN_TOKEN_COUNT,
+819:             "sha_match": r["token_ids_sha256"] == FROZEN_TOKEN_SHA,
+820:             "payload_match": r["payload_sha256"] == FROZEN_PAYLOAD_SHA,
+821:             "count": n, "sha256": r["token_ids_sha256"],
+822:         }
+
+It reads a token count off the leg's own token id file and compares it against
+FROZEN_TOKEN_COUNT. It compares the leg's recorded token id sha against FROZEN_TOKEN_SHA.
+The two booleans mean exactly one thing each: count_match becomes true only when the
+count is exactly 699, and sha_match becomes true only when the recorded sha is exactly
+that one string. Neither of them is a quality judgement, a correctness judgement, or a
+statement about the divergence.
+
+10.3 the finding
+
+That comparison does not gate anything.
+
+It is written into the verdict output as a field named vs_frozen_699, at line 847 in the
+plain runner, line 1882 in the boundary candidate, lines 1104 to 1107 in the draft-on
+runner, and line 1274 in the exported copy. Nothing anywhere reads it back. A search for
+the name across the three runner copies on disk returns only its definition and the one
+place it is emitted; no branch, no comparison and no status assignment consumes it.
+
+The only pass decision in each of the four files is the warm-repeat gate comparing repeat
+one against repeat two, at line 831 where its result is folded in and line 833 where the
+gate is emitted in the plain runner, line 2294 in the boundary candidate, line 1310 in
+the draft-on runner and line 1542 in the exported copy, together with a one-engine-process
+check across all three legs and the per-leg evidence gates.
+
+The draft-on runner says so in the open, at lines 1104 to 1106:
+
+1104:        "vs_frozen_699": {"informational": True,
+1105:                          "note": "drafting on is not expected to match the frozen "
+1106:                                  "drafting-off tokens; recorded, never gated",
+
+That label is explicit and it is worth recording separately, because a later reader would
+otherwise assume the silence in the other three files means the comparison was enforced
+there and merely unremarked.
+
+10.4 the consequence
+
+The sentence the campaign may write is: the legs were gated on warm-repeat byte identity
+between repeat one and repeat two, on one engine process across all three legs, and on the
+per-leg evidence gates.
+
+The sentence the campaign may not write is: the legs were validated against a frozen
+token reference.
+
+There was no bypass and no bypass attempt, because the frozen token expectation was never
+wired to an outcome in the first place. That distinction is the whole point of this
+section. A gate that fails is a different thing from a gate that was never connected, and
+only the second is what happened here.
+
+10.5 the empirical proof, from the clean arm itself
+
+The clean arm passed its warm gate while its own judge record reports count_match false
+and sha_match false on all three legs. A leg set recorded as passing therefore coexists
+with a frozen comparison recorded as unmatched, in the same record, with no contradiction
+in the code.
+
+The particulars are the clean arm's records/judge.json: the pass decision at line 3, and
+the three leg entries at lines 119, 126 and 133 each reporting count_match false. The
+judge record names the warm gate for its pass and never the frozen one, and it carries a
+separate frozen_reference block at lines 140 to 142 that records the expectation as
+reference data.
+
+10.6 what gates were actually enforced
+
+The payload sha is enforced. A mismatch raises a leg-invalid exception. That is at
+run_warm_temp0_ladder.py lines 592 and 593, and at the exported copy lines 990 and 991.
+The clean arm's own account of this enforcement was already verified earlier in this
+record, in section 4.
+
+The point of this sub-item is that one frozen constant is enforced and the other is not,
+and a reader must not conflate them. FROZEN_PAYLOAD_SHA stops a leg. FROZEN_TOKEN_SHA and
+FROZEN_TOKEN_COUNT label a leg and stop nothing.
+
+10.7 what the arms' own records say on this point
+
+arm    what its records carry on the frozen expectation
+A      records it. records/judge.json carries vs_frozen_699 per leg plus a
+       frozen_reference block. The comparison is present and its outcome is false.
+B      does not record it. Its records carry leg gates and pin gates only. There is no
+       judge record at all, and its failure record classifies the arm as invalid evidence.
+C      does not record it. There is no judge record, and its sequence-level status file
+       records both invalid evidence and lost.
+
+Arm B's status stub was independently confirmed by the audit rather than accepted: a file
+of 166 bytes and 12 lines, recording one arm, a status of lost, a directory of null, a
+class of unknown, and a top-level status of stopped_unknown.
+
+10.8 the one file and line to check first
+
+The exported copy the clean arm executed, at line 1542. That is the sole pass decision and
+it contains no frozen term. Line 1274 of the same file shows the frozen comparison being
+emitted as data and nothing else. Corroborate those two against the clean arm's own
+records/judge.json, where the pass is true at line 3 and count_match is false at lines
+119, 126 and 133.
+
+10.9 how far this section was re-derived during this edit
+
+Re-derived here, directly from the files: the constant lines in the three runner copies on
+disk, the comparison text at lines 809 to 822 of the plain runner, the emission sites at
+847, 1882 and 1104 to 1107, the enforcement at 592 and 593, the draft-on label at 1104 to
+1106, and the absence of any read-back of vs_frozen_699 by search.
+
+Carried from the audit and not re-read during this edit, because the arm directories were
+under a live replication and were off-limits: the exported copy's line numbers 34, 35, 1274
+and 1542, its 1863-line count and bc4cd1d8 sha, its payload guard at 990 and 991, the
+clean arm's judge.json line numbers, arm B's and arm C's record contents, the 166-byte
+status stub, and the two worktree checks in 10.1.
+
+Line numbers in the earlier brief for this section were re-checked against the sources
+before writing. Three differ from it and the verified numbers are the ones recorded above:
+the comparison sits at 809 to 822 and not 713 to 720, the plain runner emits vs_frozen_699
+at 847 and not 745, and the payload sha guard raises at 592 and 593 and not 501 and 502.
+Line 884 of the plain runner is a pid lookup, not a pass decision; the warm gate's result
+is folded in at 831. The numbers given for the boundary candidate, the draft-on runner and
+the exported copy match the brief.
+11. helper and rocblas provenance: the gap is CLOSABLE
+
+The answer, before any detail. The gap is CLOSABLE for both artifacts, the helper
+binary and the resolved rocblas library. The recovery audit made that ruling on
+2026-12-16 and refused to soften it to merely disclosable. It re-derived every
+figure below instead of accepting any previous claim on its authority.
+
+The gap being closed. An earlier note in this file said the clean arm recorded
+neither the helper sha nor the rocblas sha, so it could not be shown to have run the
+same artifacts as the arms it is contrasted with, and that if that could not be
+shown, the clean arm might have differed by an unrecorded artifact swap rather than
+by configuration, and the contrast would collapse. That note was correct about the
+record, and it is answered here rather than left standing. All times below are in
+this file's CET+1 frame.
+
+11.1 the helper path, derived from source
+
+launcher          /mnt/srcds/Strata/launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+launcher sha256   74a1b0e3445be9f9abba99a93ff3557936397d08becee95dd52f2e58eebcafed
+                  matching the launcher record already in this file
+line 42           binary directory set from an environment variable, with a default
+line 50           helper set to that binary directory plus rpcw-cuda slash
+                  strata-expert-helper
+lines 87 and 88   precondition check on that helper
+line 120          exec of that helper
+
+The launcher's definition carries NO ALTERNATIVE BRANCH. The helper is that one
+expression and nothing else, so once the binary directory is known the helper path
+is determined by the source alone.
+
+One nuance the launcher on its own hides. ALL THREE ARMS OVERRIDE that binary
+directory away from the launcher default: the clean arm explicitly at its own launch
+script line 5, and every arm's record shows the engine inside the warm-repeat pin
+directory. Because the helper is defined relative to that same variable, the helper
+every arm ran is that pin directory's copy. Quoting the launcher default as if it
+were what ran would be a wrong-tree claim, even though the two copies happen to hash
+identically. The identity claim rests on the variable, not on the default.
+
+11.2 the measured hashes, computed by the audit itself
+
+artifact                        sha256                          bytes
+default pin copy of helper      bd0e997180003f667977991aa6f65  53247136
+                                c7425c3693608b350e81955ffb58a
+                                ff745b
+warm-repeat pin copy of helper  same value, bd0e9971            53247136
+byte comparison of the two      IDENTICAL                      n/a
+
+Neither file is a symlink; both were hashed and compared as regular files. The audit
+computed these values rather than reading them from any record, which is what makes
+them usable against a claim that the record itself cannot support.
+
+11.3 the timing argument, which excludes a change between boots
+
+boot or artifact                                  time
+divergent arm C, boot stamp                       2026-12-15 01:06:44
+divergent arm B, boot stamp                       2026-12-15 15:55:05
+clean arm, boot stamp                             2026-12-16 17:12:50
+helper on disk, change time                       2026-12-14 20:43:58
+
+The helper's change time is BEFORE ALL THREE BOOTS, by more than a day against the
+earliest of them. A change time cannot be backdated by touch: it moves on any content
+or metadata write, so no write to the helper after 2026-12-14 could have left the
+observed stamp behind. That is what excludes a change between boots, and not merely
+what leaves it unrecorded.
+
+Three corroborations, kept apart from the change time itself.
+
+1. The pin directory carries a checksum receipt written at that same time, and it
+   names today's helper hash and the engine hash. That receipt was written at pin
+   time, before any of the three boots, and it is independent of anything measured
+   today.
+2. The engine in that same pin directory still hashes to 638131f9, the value all
+   three boots recorded from proc at run time. A restage of that directory after the
+   boots would have to coincidentally reproduce that engine value, and it does. The
+   engine's own binary modification time, already recorded in section 7 as
+   2026-12-14 20:43:58, is the same instant as the helper's change time, which is what
+   a single pin-time placement of both files looks like.
+3. The helper and the engine are siblings under one variable, so the engine's own
+   started line proves which directory was in force in the clean boot. The started
+   line is a run-time record, not a later reading.
+
+11.4 the honest limit, stated and not hidden
+
+The timing argument rests on a change time read TODAY rather than on one recorded at
+boot. It therefore excludes ordinary writes and copies, including touch, recursive
+copy and archive-mode rsync. It does not exclude a whole-directory filesystem
+snapshot restore with forged timestamps after 2026-12-14. Nothing in any tree shows
+such a restore, and the engine-hash cross-check in item 2 above speaks against one.
+This is a labelled limit, not a hedge, and it must not be used to soften the ruling.
+
+11.5 the rocblas half
+
+The clean arm's record carries only a boolean that rocblas was mapped. It carries no
+sha. The recovery audit found a sha in that arm only as a HARD-CODED GATE CONSTANT in
+its preparation script, at lines 8, 9 and 26, and not as a measurement, and no
+captured output of that gate exists in the arm.
+
+What does close it. All three arms record an identical library path string. The
+resolved library at the production path now hashes to
+2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab, and that file's
+change time is 2026-12-11 17:50:52, which is before all three boots. Same path plus
+same resolution target plus a change time older than every boot means the mapped
+bytes were the same in all three arms, and that they equal both what the divergent
+arms record and what the clean arm's gate constant pins.
+
+So rocblas is closable FROM THE RECORD. The helper is not: it is closable only by the
+derivation in 11.1 and the invariance in 11.2 and 11.3, never from a sha the clean
+arm wrote, because it wrote none.
+
+11.6 side note: a soname is not an identity
+
+Two different ROCm userspace directories both carry a librocblas symlink of the same
+soname, each pointing at a versioned target. This is exactly the trap the machine
+notes warn about. The soname does not identify a library here; only the hash of the
+resolved target does, and the resolution target is why the path string alone is not
+the whole of 11.5's argument.
+
+11.7 THAT PREMISE IS FALSE: the journal sentence that cannot reach a closure
+
+The clean arm's own journal, at lines 33 and 34, states that the two pin copies both
+hash to the helper value, that this EQUALS the arm's own recorded helper disk sha,
+and that the check exited zero. THAT PREMISE IS FALSE. The clean arm's records contain
+no helper disk sha key anywhere. The value the journal quotes is a pre-boot operator
+measurement taken between 17:10 and 17:12, of the two pin paths plus the helper that
+was then being stopped. It is not a measurement of the process the clean boot spawned.
+In the audit's own wording, the journal's hash is correct about the file, but its
+claim of provenance is not. No closure text may lean on that sentence as if it were a
+boot record.
+
+11.8 why the field is missing: a fork dropped it
+
+The clean arm used its own verifier script. That script's identity record, at lines
+107 to 121, carries engine, selected environment, boundary environment expectation,
+started line, started flag checks, rocblas mapped, health, pin scan, problems and boot
+log. It carries NO helper field. The harness the verifier was forked from DOES carry
+that field, at line 900 of the exported ladder runner, with a fail-closed gate at lines
+931 and 932. This is therefore a fork that dropped two fields, not an impossible
+measurement, and the gap is ordinary.
+
+11.9 the required wording for any closure statement
+
+Any closure or provenance statement must say that the clean arm's helper identity is
+bd0e9971 DERIVED from the shared pin path plus artifact invariance, and must say
+derived and not measured. Any such statement must NOT repeat the journal's claim that
+the arm recorded a helper disk sha, because it did not. The contrast therefore stands
+on configuration and not on an unrecorded artifact swap, because that candidate
+difference is EXCLUDED BY THE RECORD rather than merely unmentioned.
+
+11.10 the fields to record in future boots
+
+PROPOSAL, not implemented.
+
+Add the helper sha, the helper byte size and the helper resolved path, plus the
+rocblas sha of the resolved target, as top-level siblings of the engine block in each
+arm's boot identity record, computed by the boot verifier at boot. That is simply
+restoring the two fields the exported ladder already writes at lines 900 and 901 into
+the clean arm's verifier identity record at lines 107 to 121, where they were dropped.

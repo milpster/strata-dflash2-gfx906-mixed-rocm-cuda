@@ -1,0 +1,30 @@
+## per-leg numbers (request 0 = the leg's cold prefill, the comparable request)
+leg         gen_tps    ttft_s sha256            rss_MiB  avail_MiB  swap_MiB      vram_MiB (per card)
+-----------------------------------------------------------------------------------------------------
+B0-L1         32.90     231.2 dfbc3bf43f655348    36526      12002      4300 card2=16087 card3=15616 card4=464 nvidia0=7145
+B0-L2         32.40     235.0 ff7406f732552f0a    36549      10802      4110 card2=16088 card3=15616 card4=471 nvidia0=7145
+B0-L3         33.10     239.3 dfbc3bf43f655348    36493      11506      4108 card2=16086 card3=15614 card4=475 nvidia0=7145
+B0-L4         33.20     230.7 dfbc3bf43f655348    36589      12542      4105 card2=16087 card3=15616 card4=439 nvidia0=7145
+F1-L1         34.70     231.3 a949bae83ab4f5c5    36539      12652      4073 card2=16086 card3=15615 card4=438 nvidia0=7145
+F1-L2         36.40     229.7 4d057a8e6690d0be    36550      12575      4073 card2=16088 card3=15616 card4=438 nvidia0=7145
+F1-L3         36.10     230.5 2c7ecaacf8d9230d    36505      12900      4073 card2=16085 card3=15614 card4=438 nvidia0=7145
+F1-L4         36.50     229.5 c5781955cf5ff298    36558      12680      4073 card2=16085 card3=15613 card4=438 nvidia0=7145
+F2-L1         37.60     227.6 3d7007e1329573ad    36609      12310      4073 card2=16087 card3=15615 card4=438 nvidia0=7145
+F2-L2         36.10     231.5 2c7ecaacf8d9230d    36617      12376      4070 card2=16087 card3=15616 card4=438 nvidia0=7145
+F2-L3         36.40     230.4 688b09812c9dd839    36618      12247      4062 card2=16087 card3=15615 card4=438 nvidia0=7145
+F2-L4         36.10     231.3 2c7ecaacf8d9230d    36500      12746      4062 card2=16085 card3=15614 card4=438 nvidia0=7145
+
+## within-arm repeat equality (two legs per arm; reproducibility is a measurement)
+B0   legs 4: request-0 sha DIFFERS (0ea5d1a684a4 == ee4cebc0cbb0 == 0ea5d1a684a4 == 0ea5d1a684a4) | request-1 (warm-warm) sha DIFFERS (dfbc3bf43f65 == ff7406f73255 == dfbc3bf43f65 == dfbc3bf43f65)
+F1   legs 4: request-0 sha DIFFERS (a949bae83ab4 == 4d057a8e6690 == 2c7ecaacf8d9 == c5781955cf5f) | request-1 (warm-warm) sha DIFFERS (a949bae83ab4 == 4d057a8e6690 == 2c7ecaacf8d9 == c5781955cf5f)
+F2   legs 4: request-0 sha DIFFERS (3d7007e13295 == 2c7ecaacf8d9 == 688b09812c9d == 2c7ecaacf8d9) | request-1 (warm-warm) sha DIFFERS (3d7007e13295 == 2c7ecaacf8d9 == 688b09812c9d == 2c7ecaacf8d9)
+
+## gate (speed clause gen_tps >= B0 + 2.0%, sha clause == B0)
+B0   gen_tps mean 32.90 (+0.00% vs B0 32.90) sha == B0
+F1   gen_tps mean 35.92 (+9.19% vs B0 32.90) sha != B0
+F2   gen_tps mean 36.55 (+11.09% vs B0 32.90) sha != B0
+
+F1: speed clause PASS (+9.19% vs the 2.0% bar), sha clause FAIL
+VERDICT: F1 DOES NOT PASS the gate
+F2 (the cost bound; cannot pass by construction): gen_tps 36.55 (+11.09% vs B0), sha != B0
+note: F1 is NOT sha-equal to B0: per the oracle the swap/placement separation is unresolved and the double-cold measurement becomes the next step

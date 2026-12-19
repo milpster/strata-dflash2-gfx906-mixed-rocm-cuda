@@ -1,0 +1,12 @@
+[Other] window3: strict per-arm step-2 analyzer with adjudicate callable, report-only
+
+New offline analyzer analyze_step2_strict.py: per-arm verdict with an
+alignment table of stage, chunk, pass, written base rows and extra-range
+written; zero-state rows are marked non-informative and excluded; it fails
+closed on missing or unreadable evidence.
+The adjudicate callable maps the outcome dict to mismatch, identical,
+ambiguous, invalid or unknown and never raises.
+Command line with --attempt-dir and --out exits 0, 2 or 3; the runner never
+reaches it, it uses the pinned reader.
+Checked on the saved baseline capture (mismatch row 1), ten fixtures and
+five callable checks; writer handoff in step2_analyzer_handoff.txt.

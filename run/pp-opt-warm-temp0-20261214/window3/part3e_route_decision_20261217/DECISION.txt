@@ -1,0 +1,22 @@
+PART 3E ENGINE ROUTE DECISION — 2026-12-17
+
+Selected: one newly pinned, instrumented gfx906 serving build for all three arms and control arm 01. Keep the option OFF by default, ON on that one scored tuple. Do not pursue an unchanged-engine exception. This closes the route choice, not the release gate.
+
+Route                         Concrete cost                                       Evidence
+Instrumented (selected)       Four files in this patch; one new ON engine           One fresh 64-byte record from a valid score
+                              artifact, its same-build probes and no helper        store: swizzle 1/0/0, combined 1/1/0,
+                              rebuild. Four GPU/operator slots below.               lane-cell 0/0/1; plain control 0/0/0.
+                              Serving binding and repins still required.            Checked completion is for the joined chunk,
+                                                                                    not merge or the rest of the request. Raw
+                                                                                    parity and serving receipts are separate.
+Unchanged d995df88 (rejected) Zero engine source files and zero engine builds       Exact execution/site and completion on unchanged
+                              if feasible. No accepted collector exists; at         executable AND loaded kernel bytes only if an
+                              minimum new device-observation collector and         independent reviewer accepts a method. Current
+                              verifier, PLAN:25 amendment or exception, and        active=/selected= traces, symbol inventory and
+                              the same four slots if it first qualifies.           HIP launch interception do not meet that gate.
+
+Cost in windows: budget one component parity/fixture engagement slot, one exact-tuple serving qualification slot (all modes including control; includes overhead/asymmetry), one fresh controls slot for 01_attention_all_off_control, and one scored sequence slot for the three attention arms. These are four separate blocks, not four requests. Each requires its own explicit operator approval; this decision grants none. The control and each scored arm keep five graded requests, zero retries, first-leg evidence before leg two. Do not add qualification requests to a scored arm. Actual wall time and recovery reserves are not measured here.
+
+Why this is cheaper to qualify: revision 2 names instrumentation as the admissible default. E has no accepted device writer or path to meet PLAN:25 without an exception and proof of an unchanged-code scoring-site observation. A zero-build estimate for E omits that unresolved work. This patch places the writer in the three existing scoring paths and reuses the existing fixtures and dispatcher seams. The remaining replacement cost is explicit: the request-to-worker and first-leg gate binding, the sequence/dispatcher/release and control pins, and new exact-tuple receipts. These are not edits to accepted files in this deliverable.
+
+Bases: serving witness spec rev2 ea57c6f9 §§1–8; attention engagement PLAN:24–33,55–60; direct sequence v2 entries 1–3 and §§ on lifecycle and release; accepted component review e647adda; registry draft d73bf6a5 and CMake lane-cell registration. No GPU or serving claim follows from this decision.

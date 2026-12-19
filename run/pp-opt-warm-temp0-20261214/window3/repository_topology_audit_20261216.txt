@@ -1,0 +1,127 @@
+repository topology audit
+date 2026-12-16
+repository /mnt/srcds/Strata
+source: a read-only audit of this repository performed 2026-12-16. all figures come from
+object database reads, ref listings and worktree listings. the audit ran no write git
+command: nothing staged, nothing committed, no branch created or switched, no worktree
+changed, no index redirection, no environment variable set for the index.
+
+WORKTREE COUNT AND THE THREE-WAY SEPARATION
+
+seventy three worktrees, none bare, nineteen dirty and fifty four clean.
+
+the audit found three categories of work that look alike in conversation and are genuinely
+different in kind. they must not be merged into one statement of "the work exists".
+
+  category one    committed on a branch that IS checked out somewhere, so the content is
+                  visible to anyone who reads that working tree.
+  category two    committed ONLY on a branch checked out nowhere. there is no on-disk
+                  visibility at all: the tree everyone reads does not contain it, so the
+                  only way to see the content is to ask git for that ref by name.
+  category three  uncommitted work sitting in a working tree. it has no object database
+                  durability at all: until it is committed it can be cleaned, checked out
+                  over, or lost with the tree.
+
+these are not interchangeable. category two is weak because nothing on disk shows the work,
+so a reader of any working tree concludes it does not exist. category three is weak because
+the only copy is outside the object database, so any cleanup of the tree destroys the last
+copy. only category one is both durable and visible.
+
+THE CONFIRMED MISMATCH
+
+the main tree /mnt/srcds/Strata is checked out on the window3 control arm branch
+window3/control_arm_three_warm_legs_fresh_boot_20261216 at commit 68cca87b92. the branch
+carrying the sampling-regime work, fix/enforce_sampling_regime_and_record_full_body_hash, is
+checked out in no worktree at all. this is the mismatch several lanes had described and the
+audit confirms it.
+
+THE BRANCH SET THAT MATTERS
+
+branch                                                          tip         date        checked out
+window3/control_arm_three_warm_legs_fresh_boot_20261216         68cca87b92  2026-12-16  yes, main tree
+fix/enforce_sampling_regime_and_record_full_body_hash           83af892229  2026-12-16  nowhere
+fix/remove_machine_wide_swap_gate_and_repair_its_test            8024022a04  2026-12-16  nowhere
+fix/commit_window3_runner_swap_gate_removal_hunk_as_new_blob     b7d2ee663b  2026-12-16  nowhere
+fix/commit_warm_temp0_ladder_runner_as_approved_blob_for_brief_pins 4ebdac3658 2026-12-16 yes, its own worktree
+fixer/integrate_six_window3_commits_into_one_merge_base          6a20b83a7f  2026-12-16  yes, integration worktree
+main                                                           e362504dd6  2026-12-10  nowhere
+
+ANCESTRY FINDINGS THAT MATTER
+
+swap gate removal, 8024022a04, IS an ancestor of the main tree's control arm branch
+68cca87b92. its own branch is not checked out, but its content is visible in the main tree
+because of that ancestry.
+
+the swap gate blob commit b7d2ee663b and the ladder blob commit 4ebdac3658 are BOTH
+ancestors of the integration commit 6a20b83a7f.
+
+the sampling branch 83af892229 and the control arm branch 68cca87b92 have DIVERGED: each is
+one commit unique to itself, with a merge base of d9350a94ad.
+
+none of these branches is an ancestor of main, and main is not an ancestor of any of them.
+nothing in this phase has reached main.
+
+THE ORPHANED CORRECTION
+
+a log search, not an assumption about a sha, found exactly one commit whose message says it
+re-applies the step2_runner_handoff correction:
+
+  commit   83af892229cfdf77a39956eee028d86799807d13
+  date     2026-12-16
+  subject  [Docs] re-apply the step2_runner_handoff correction that my sampling-regime
+           commit displaced
+  diff     one file, eleven lines added, nothing removed
+  path     run/pp-opt-warm-temp0-20261214/window3/step2_runner_handoff.txt
+  refs     reachable from EXACTLY ONE ref, fix/enforce_sampling_regime_and_record_full_body_hash
+
+per-branch verification of the marker text "Correction 2026-12-16, fixer lane":
+
+branch                                                          marker text
+fix/enforce_sampling_regime_and_record_full_body_hash 83af892229  PRESENT
+window3/control_arm_three_warm_legs_fresh_boot_20261216 68cca87b92 ABSENT
+fix/remove_machine_wide_swap_gate_and_repair_its_test 8024022a04  ABSENT
+fix/commit_window3_runner_swap_gate_removal_hunk_as_new_blob b7d2ee663b ABSENT
+fix/commit_warm_temp0_ladder_runner_as_approved_blob_for_brief_pins 4ebdac3658 ABSENT
+fixer/integrate_six_window3_commits_into_one_merge_base 6a20b83a7f ABSENT
+main e362504dd6                                                 file does not exist
+
+no branch carries the text under another name, so there is no present-in-a-different-form
+case to weigh. the absent rows are absent because the file blob there is the pre-correction
+blob 9984bc92f4, which the sampling branch replaced with b31d0404d0.
+
+the on-disk copy in the main tree was checked and equals the PRE-correction content, byte for
+byte the same blob as the control arm branch. the correction is therefore invisible in the
+main tree even though the file is right there and looks authoritative.
+
+THE HAZARD
+
+the likeliest loss is not a crash. it is a committer working in the main tree who opens
+step2_runner_handoff.txt, sees the pre-correction text because that tree does not carry the
+correction, and either re-authors the missing block onto the wrong branch or treats the note
+as already correct and moves on. either way the phase ends with two divergent versions of the
+note on two branches while the verified commit stays invisible to everyone reading a tree.
+and the only remaining on-disk copy of the recovered text is a single untracked file that any
+cleanup of untracked files in that tree would delete.
+
+DIRTY WORKTREE COUNTS
+
+worktree                     tracked changes                          untracked entries
+main tree                    20 modified, all unstaged                846 (847 at a later recount)
+benchmark output worktree    559 unstaged deletions under bench output path   none counted
+second deletion worktree     15 deleted files, unstaged                none counted
+staged-content worktrees     7 trees, staged index content only (two also hold 3 and 1
+                             unstaged entry), file counts 37, 51, 51, 69, 66, 54, 55
+
+the main tree carries twenty modified tracked files and eight hundred forty six untracked
+entries at the audit's headline count, none of them staged. the tree is live and being
+written during this audit, so recounts moved the untracked figure to eight hundred forty
+seven and the modified figure to twenty one; the drift is the writing, not a disagreement
+about kind.
+counts are named here as numbers only. individual untracked paths are deliberately not
+enumerated.
+
+ONE HONEST LIMIT
+
+CANNOT DETERMINE whether any committer has already read the checked-out-nowhere branch. that
+would need the committers' own session logs, which are outside repository state. repository
+state alone cannot answer it, and the audit does not guess.

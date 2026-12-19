@@ -1,0 +1,56 @@
+PRODUCTION ARM RECORD: FASTEST-ON-RECORD TUPLE (engine 6e2b48f4 + helper 9d16742d)
+Written 2026-12-16. Record only. Nothing was booted, stopped, built or asked to serve.
+
+WHAT THIS IS
+A separate, parallel production arm. It is NOT the production default and NOT a switchover.
+Production on port 8009 still runs the elide-devbuf tuple until an operator says otherwise.
+
+THE TWO FILES, MEASURED 2026-12-16 BY FULL SHA256
+launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh
+  sha256 1226104b3c9546deb2f4ce07160af3616dd648c44deae98b9f7d96a2fd260ce0
+  11582 bytes, 169 lines
+prod-config-fastest-on-record-6e2b48f4-9d16742d.json
+  sha256 49856f999700e3d776ab54d6e77cb79634732320e9bc3f0851a5e430c0b8d8f7
+  6578 bytes, 159 lines by wc -l; 160 by awk NR because the last line has no trailing newline
+
+THE TWO BINARIES, MEASURED 2026-12-16 BY FULL SHA256
+engine run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata
+  sha256 6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c
+  50307624 bytes
+helper run/candidate-pin-20261201-upstream-ports/rpcw-cuda/strata-expert-helper
+  sha256 9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2
+  52665312 bytes
+  this path is a symlink; it resolves to run/champion-pin-20261128/strata-expert-helper-patient
+  and the sha above is the hash of the resolved file, not of the symlink text
+
+PIN DIRECTORY
+run/candidate-pin-20261201-upstream-ports
+
+MEASURED NUMBERS AND THEIR SOURCES
+prompt read 576.5 tok/s: 143,865 tokens read in 249,546 ms
+generated 31.4 tok/s: 683 tokens in 21,776 ms
+cold wall 274.817 s
+source: bench/fault-va/out/upstream-ports-window-20261201/GATES.md line 17 (the COLD request row),
+re-read 2026-12-16; corroborated by the same window's VERDICT.md line 12, G5 "read 576.5 tok/s".
+warm request in the same row: wall 25.076 s, 143,858 reused + 7 read in 327 ms, 793 generated in
+21,332 ms = 37.2 tok/s.
+
+COUNTER-FIGURE FOR THE TUPLE THAT IS SERVING NOW
+The orchestrator reports that the currently serving engine logged 614.9 tok/s at 143,893 tokens in
+its own promotion smoke. That number was NOT independently verified on disk by this record: a
+bounded search of logs/ and bench/fault-va/out found no such line, and the only "614.9" hits were a
+substring of "3614.9". Treat it as reported, not as measured here.
+
+CONSEQUENCE
+This arm is created for the operator's disposal. It is not a demonstration that it is faster than
+what serves today, and it must not be read as one.
+
+WARNING
+Do not boot this arm while the elide-devbuf tuple serves port 8009 without an operator decision.
+The launcher shares prod's port 8009, its two sockets, its supervisor state file and its lock, and
+it inherits guards that refuse to start while port 8009 is occupied, an existing socket is
+present, or the pair record is unowned. Those guards are a safety net, not a permission.
+
+THE ONE COMMAND THAT WOULD BOOT IT
+bash /mnt/srcds/Strata/launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh
+Run only after prod is down by the sanctioned stop path and the operator has decided to switch.

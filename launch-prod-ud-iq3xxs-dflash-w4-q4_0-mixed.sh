@@ -27,16 +27,24 @@ WORK=${STRATA_PROD_WORK:-"$ROOT/run/port0218-server"}   # 2026-11-23: the ported
 # Measured vs v0227 split pin (R3A lean panel): 180k warm TG 18.8-23.8 -> 29.0-31.5;
 # PP 64k 359.9 -> 521.5; PP 180k 529.5 -> 578.7.
 # 2026-11-21: pinned to the managed-host-pool build that set the UD-only series and the
-# 230k-token window (engine rpcw-hip/strata sha256 d534e72a7369..., helper
-# rpcw-cuda/strata-expert-helper-patient sha256 553f3bf48219...; both symlinks into the
-# helper-ipc-diet worktree build-906 and v0233). Pool config: STRATA_RAM_BUDGET_MIB 43008
+# 230k-token window; 2026-12-09 CORRECTION: prod runs run/candidate-pin-20261209-anchorfix-k1,
+# engine rpcw-hip/strata sha256 76fdc2f4f5bac498f70569183e27189fc788033dc8fa0d07e4fdd3d67f8346ba (the 2026-11-21 pin was
+# d534e72a7369... / helper 553f3bf48219..., symlinks into the helper-ipc-diet worktree build-906 and v0233). Pool config: STRATA_RAM_BUDGET_MIB 43008
 # -> 38 GiB pool + 4 GiB outside area, CUDA0 VRAM margin 256 (one +64 step after the
 # 40 GiB run exhausted the card at 7 MiB free), CUDA1 192, helper reserve 0 (the component
 # clamps it to 64), fill 7400 MiB, relief hot 2048 / arena cap 4096.
-BIN=${STRATA_PROD_BIN:-"$ROOT/run/port0218-nohuge-bin"}   # 2026-11-24: promoted 0.2.18 port + pool MADV_NOHUGEPAGE (15d330ea; helper 58c3ae02 unchanged)
+# 2026-12-09 (operator pre-decision, executed on the PASS battery): the castagna
+# apply-window champion - anchorfix-k1 engine 76fdc2f4 (the anchor-mount fix +
+# STRATA_COLD_FILL_LEND_K=1, ONE binary) + helper 9d16742d; park-gain 60000 +
+# conversation-ram-mib 2048 + STRATA_GEN_ANCHOR=1 (config env block). Previous
+# default: the 2026-12-01 upstream-ports champion 6e2b48f4 (rollback: env triple,
+# absolute paths, see CHAMPION.md).
+BIN=${STRATA_PROD_BIN:-"$ROOT/run/candidate-pin-20261210-elide-devbuf"}   # 2026-12-10 promotion: section 1 prompt-append elision + section 2 device buffer (inert); rollback: run/candidate-pin-20261209-convfix-k1 + prod-config-20261209-convfix-k1.json; engine sha 54af717a, helper bd0e9971
 export STRATA_RAM_BUDGET_MIB=${STRATA_RAM_BUDGET_MIB:-43008}
 PY="$ROOT/.venv/bin/python"
-CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-port0218-userptr0.json"}   # 2026-11-25: promoted tuple = 0.2.18 + STRATA_POOL_NOHUGEPAGE=1 + HSA_USERPTR_FOR_PAGED_MEM=0. The last one disables ROCclr pageable-to-userptr conversion (pin-in-place of our 2.54 MiB pool blobs); 10/10 cold 58k prefills clean vs a 4-in-9 baseline (P=0.003), journal/userptr0-cold58k-2026-11-25.md. THP and mlock were both disproven - see journal/fault-investigation-corrections-2026-11-24.md
+# 2026-12-09: the promoted castagna window config (park-gain 60000, ram-mib 2048,
+# exe -> the pin engine, env STRATA_GEN_ANCHOR=1 + STRATA_GEN_ANCHOR_MIN_TOKENS=16384).
+CONFIG=${STRATA_PROD_CONFIG:-"$ROOT/prod-config-20261210-elide-devbuf.json"}   # 2026-12-10 promotion: section 1 prompt-append elision + section 2 device buffer (inert); rollback: run/candidate-pin-20261209-convfix-k1 + prod-config-20261209-convfix-k1.json; engine sha 54af717a, helper bd0e9971
 SOCKET="$ROOT/run/prod-iq3xxs-ud-mixed.sock"
 SOCKET2="$ROOT/run/prod-iq3xxs-ud-mixed2.sock"
 HELPER="$BIN/rpcw-cuda/strata-expert-helper"   # 2026-11-23: the port helper build (58c3ae02)
@@ -108,11 +116,13 @@ done
 # context headroom), and reserve-mib 0 is now honoured literally (the helper's 64 MiB floor was
 # removed): the 3080 is dedicated to the helper, so the fill is expected to end with ~16 MiB free.
 # Measured before this change: budget 7436.4 MiB, fill stopped on the 7400 cap at 3861 slots.
+# 2026-12-03: helper fill default 7500 - the Dec-1 champion boot tuple (was 0; the helper's own budget governed before).
 env -i "${helper_env[@]}" "$HELPER" \
   --pack ${STRATA_AI_DIR:-/mnt/srcds/ai}/iq3xxs-ud \
   --experts ../Qwen3.8-Flash-Next-UD-IQ3_XXS-00002-of-00004.gguf \
   --device 0 --slots ${STRATA_PROD_HELPER_SLOTS:-4600} --reserve-mib ${STRATA_PROD_HELPER_RESERVE_MIB:-0} --timeout 63115200000 \
-  --begin-timeout 63115200000 --socket "$SOCKET" --fill-mib ${STRATA_PROD_HELPER_FILL_MIB:-0} --socket2 "$SOCKET2" \
+  --begin-timeout 63115200000 \
+  --socket "$SOCKET" --fill-mib ${STRATA_PROD_HELPER_FILL_MIB:-7500} --socket2 "$SOCKET2" \
   >>"$HLOG" 2>&1 < /dev/null &
 helper_pid=$!
 if [[ -n ${STRATA_PAIR_RECORD:-} ]]; then

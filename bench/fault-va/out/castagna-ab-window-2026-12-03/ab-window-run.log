@@ -1,0 +1,244 @@
+[2026-12-03T02:23:50+01:00] template sha256 1367e0c041b3e7e6abceef27587f9ffbb8ff1d8b2ea4cc7d0141d9e945a18abd (temperature 0)
+[2026-12-03T02:23:50+01:00] prompt   bench/ab-v0210/rpcprof/out/port-ab-20261123/corpus/tg120k.ctx663838.bin ctx=663838 sha256=c773f0e412ebdc8b3815b59cf9a4f8601c6c2c6757d717d2c1f2c1a101919b36
+[2026-12-03T02:23:50+01:00] window start: rounds=2 arms='A0 A1 A2 A3 A4 A5 A6' shape=tg120k max_tokens=1024 pin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203 sha=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1
+
+[2026-12-03T02:23:50+01:00] === round 1 arm A0 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A0-r1-engine.log)
+[2026-12-03T02:23:50+01:00] boot A0-r1
+[2026-12-03T02:23:50+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A0
+boot_key=A0-r1
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A0-r1.json
+config_sha256=61a0481e7e513fb5768b83a61bd4c6e673f39635d263ba3484405ce7efff7ea9
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203 want_sha=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=8.03 4.82 4.76 1/1723 4153648
+mem_available_mib=54698
+gen_before=1
+[2026-12-03T02:23:50+01:00] sampler pid 4153653 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A0-r1.jsonl
+[2026-12-03T02:23:50+01:00] launcher pid 4153655
+[2026-12-03T02:27:01+01:00] healthy after ~200s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T02:27:01+01:00] engine_pid=4156954 helper_pid=4153668 engine sha256=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1
+=== A0-r1 identity 2026-12-03T02:27:01+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203/rpcw-hip/strata sha256: d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1 (want d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-022350-4153661-helper.log
+--- knob proof from /proc/4156954/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3610 slots (6.69 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 699 MiB of 7842 MiB (3610 slots, 6.69 GiB uploaded)
+[2026-12-03T02:27:01+01:00] healthy after ~10s on :8009
+[2026-12-03T02:27:01+01:00] engine_pid=4156954 sha256=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-022350-4153661-helper.log
+=== /proc/4156954/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A0.json (2026-12-03T02:27:01+01:00)
+<none: this arm adds no env key (the release geometry is the baseline)>
+Traceback (most recent call last):
+  File "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py", line 461, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py", line 329, in main
+    wall, content, content_from, model = post(a.url, prompt, max_tokens,
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py", line 106, in post
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 216, in urlopen
+    return opener.open(url, data, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 525, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 634, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 563, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 496, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 643, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 503: Service Unavailable
+[2026-12-03T02:27:04+01:00] leg A0-r1 exit 1 wall_s=NA
+stop-all.sh: line 51: /proc/176177/cmdline: No such file or directory
+stop-all.sh: line 51: /proc/176178/cmdline: No such file or directory
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T02:27:28+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T02:27:29+01:00] === round 1 arm A1 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A1-r1-engine.log)
+[2026-12-03T02:27:29+01:00] boot A1-r1
+[2026-12-03T02:27:29+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A1
+boot_key=A1-r1
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A1-r1.json
+config_sha256=30f9ccb0c6122ced0739266043aeae4d00ede309a2a60496b9f0ac859cae0ae2
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203 want_sha=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=5.65 6.54 5.58 1/1727 204026
+mem_available_mib=55190
+gen_before=1
+[2026-12-03T02:27:29+01:00] sampler pid 204031 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A1-r1.jsonl
+[2026-12-03T02:27:29+01:00] launcher pid 204033
+[2026-12-03T02:29:20+01:00] healthy after ~120s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T02:29:20+01:00] engine_pid=207366 helper_pid=204046 engine sha256=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1
+=== A1-r1 identity 2026-12-03T02:29:20+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203/rpcw-hip/strata sha256: d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1 (want d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-022730-204039-helper.log
+--- knob proof from /proc/207366/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3610 slots (6.69 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 699 MiB of 7842 MiB (3610 slots, 6.69 GiB uploaded)
+[2026-12-03T02:29:20+01:00] healthy after ~10s on :8009
+[2026-12-03T02:29:20+01:00] engine_pid=207366 sha256=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-022730-204039-helper.log
+=== /proc/207366/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A1.json (2026-12-03T02:29:20+01:00)
+STRATA_NATIVE_MOE_LPR=1 PRESENT
+Traceback (most recent call last):
+  File "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py", line 461, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py", line 329, in main
+    wall, content, content_from, model = post(a.url, prompt, max_tokens,
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py", line 106, in post
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 216, in urlopen
+    return opener.open(url, data, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 525, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 634, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 563, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 496, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 643, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 503: Service Unavailable
+[2026-12-03T02:29:23+01:00] leg A1-r1 exit 1 wall_s=NA
+stop-all: launcher/engine/helper/wrapper sweep (patterns live in this file)
+stop-all: orphaned chat MCP servers (docling, markitdown, pandoc)
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T02:29:46+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T02:29:48+01:00] === round 1 arm A2 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A2-r1-engine.log)
+[2026-12-03T02:29:48+01:00] boot A2-r1
+[2026-12-03T02:29:48+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A2
+boot_key=A2-r1
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A2-r1.json
+config_sha256=a229fe09edb22d45e07fe6c3b1a224df900a69b4fa4016bc8fce19818e4731ad
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203 want_sha=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=3.89 5.93 5.51 1/1721 359255
+mem_available_mib=55397
+gen_before=1
+[2026-12-03T02:29:48+01:00] sampler pid 359260 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A2-r1.jsonl
+[2026-12-03T02:29:48+01:00] launcher pid 359262
+[2026-12-03T02:31:58+01:00] healthy after ~140s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T02:31:58+01:00] engine_pid=362591 helper_pid=359275 engine sha256=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1
+=== A2-r1 identity 2026-12-03T02:31:58+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203/rpcw-hip/strata sha256: d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1 (want d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-022948-359268-helper.log
+--- knob proof from /proc/362591/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3610 slots (6.69 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 699 MiB of 7842 MiB (3610 slots, 6.69 GiB uploaded)
+[2026-12-03T02:31:58+01:00] healthy after ~10s on :8009
+[2026-12-03T02:31:58+01:00] engine_pid=362591 sha256=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1 helper_log=/mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-022948-359268-helper.log
+=== /proc/362591/environ arm keys, from bench/fault-va/out/castagna-ab-window-2026-12-03/configs/A2.json (2026-12-03T02:31:58+01:00)
+STRATA_NATIVE_MOE_RG=4 PRESENT
+Traceback (most recent call last):
+  File "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py", line 461, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py", line 329, in main
+    wall, content, content_from, model = post(a.url, prompt, max_tokens,
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/ab9_driver.py", line 106, in post
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 216, in urlopen
+    return opener.open(url, data, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 525, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 634, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 563, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 496, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/urllib/request.py", line 643, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 503: Service Unavailable
+[2026-12-03T02:32:01+01:00] leg A2-r1 exit 1 wall_s=NA
+stop-all: launcher/engine/helper/wrapper sweep (patterns live in this file)
+stop-all: orphaned chat MCP servers (docling, markitdown, pandoc)
+stop-all: verifying 20s of quiet
+stop-all: before=0 after=0 — ALL STOPPED
+[2026-12-03T02:32:24+01:00] quiet check:
+QUIET: no engine, helper, server or listening port
+
+[2026-12-03T02:32:26+01:00] === round 1 arm A3 (log /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/logs/A3-r1-engine.log)
+[2026-12-03T02:32:26+01:00] boot A3-r1
+[2026-12-03T02:32:26+01:00] cache cleared: /mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/cache/A3
+boot_key=A3-r1
+config=/mnt/srcds/Strata/bench/fault-va/out/castagna-ab-window-2026-12-03/configs/boot-A3-r1.json
+config_sha256=f4ebe473a8817ec09e91b9d9866c2e240158ec98be827577b411128517a5333c
+bin=/mnt/srcds/Strata/run/castagna-ab-pin-20261203 want_sha=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1
+requested_env=
+uptime_since=2026-12-02 01:24:01
+kernel=7.3.6-x64v3-xanmod1
+card2_dpm=manual sclk_active=0: 700Mhz *
+card3_dpm=manual sclk_active=1: 808Mhz *
+loadavg=2.84 5.06 5.28 1/1716 535842
+mem_available_mib=55313
+gen_before=1
+[2026-12-03T02:32:26+01:00] sampler pid 535847 -> bench/fault-va/out/castagna-ab-window-2026-12-03/samples/A3-r1.jsonl
+[2026-12-03T02:32:26+01:00] launcher pid 535849
+[2026-12-03T02:39:57+01:00] healthy after ~460s on :8009: {"status": "ok", "max_context": 262144, "model": "swift-1.5-ud-iq3xxs-managed", "images": true, "api_key": false, "image_generation": false,
+[2026-12-03T02:39:57+01:00] engine_pid=895929 helper_pid=893153 engine sha256=d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1
+=== A3-r1 identity 2026-12-03T02:39:57+01:00 ===
+gen: 1 state: attached
+engine exe: /mnt/srcds/Strata/run/castagna-ab-pin-20261203/rpcw-hip/strata sha256: d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1 (want d270c778432c43a2588888963eb34917d967c4ff9b718e67579e1c371d172dc1)
+helper sha256: 2204741d231232d64752998894d6f33d998032195501212dbc608e20dd3168d1
+helper log: /mnt/srcds/Strata/logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261203-023748-892783-helper.log
+--- knob proof from /proc/895929/environ ---
+  : ABSENT
+--- helper fill lines ---
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)

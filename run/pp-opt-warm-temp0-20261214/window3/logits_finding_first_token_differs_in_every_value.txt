@@ -1,0 +1,102 @@
+2026-12-16. THE FIRST GENERATED TOKEN'S LOGITS ARE NOT IDENTICAL ACROSS LEGS.
+Every one of the 248320 vocabulary values differs in every pair of legs, in two independent diverging arms (read-only lane, first-token logit files of both arms).
+The recorded token identities still agree at position 1: 760 in every stream. The measured within-leg top-two logit gap is 0.5184 to 0.7632, while the measured maximum leg-to-leg difference is 0.7524 to 1.4163, so that agreement is a coincidence of margin, not evidence of reproducibility.
+The prompt read therefore already produces materially different numbers before any decode step runs; the divergence is not introduced by the first single-token decode.
+All figures here were measured read-only from bytes on disk by the read-only lane. They are recorded, not re-measured, and no number below is rounded or extended.
+
+WHAT WAS MEASURED, FIRST-TOKEN FILES
+Count of differing values per pair of legs: 248320 of 248320, in both arms. There is no pair in which any value agrees.
+Maximum absolute differences, primary arm, three pairs: 1.151094675064087 at index 1724; 1.3419122695922852 at index 3601; 1.0126526355743408 at index 29918 (read-only lane, primary arm first-token files).
+Maximum absolute differences, second arm, three pairs: 0.8359732627868652 at index 1724; 1.0881166458129883 at index 12461; 1.2490935325622559 at index 25626 (read-only lane, second arm first-token files).
+Mean absolute differences per pair, primary arm: 0.1673, 0.1472, 0.1194. Second arm: 0.0926, 0.1489, 0.1630.
+Scale to judge those against: the logit values themselves span about 31 units, from roughly minus 12.5 to plus 18.8 (read-only lane, same files). The differences are a material fraction of that span, not a low-bit residue on it.
+
+DISTRIBUTION, ONE PRIMARY PAIR, ALL 248320 VALUES, BY RELATIVE DIFFERENCE
+Zero values agree to better than one part in ten million.
+21 agree between one part in ten million and one part in a hundred thousand.
+1851 agree between one part in a hundred thousand and one part in a thousand.
+16462 agree between one part in a thousand and one part in a hundred.
+123393 agree between one part in a hundred and one part in ten.
+106593 differ by one part in ten or more.
+37038 of 248320 entries, about 15 percent, changed exponent or sign rather than only low mantissa bits.
+The read-only lane's reading, recorded as its reading: this is not the signature of an addition-order difference in the last few bits. That reading is the measuring lane's, not an inference added here.
+
+QUALIFICATION OF THE BIN ABOVE, ADDED 2026-12-16: THE RELATIVE FRACTION IS A NEAR-ZERO-LOGIT ARTEFACT
+The bin of 106593 of 248320 values, about 43 percent as the reviewing lane states it, differing by one part in ten or more, remains a true measurement. It is not deleted.
+It must never be quoted as a severity measure. The relative percentage is dominated by entries whose own magnitude is near zero, so it measures nothing about how much the computation moved.
+For scale use the absolute differences and the roughly 31-unit logit span recorded above. Do not cite the 43 percent as evidence that the difference is severe.
+
+NOTHING HERE LOCALISES THE DIFFERENCE BY EXPERTS OR LAYERS: A WITHDRAWN INFERENCE, RECORDED 2026-12-16
+An earlier version of the reasoning around this finding drew the following inference, which is withdrawn and must not be repeated.
+The withdrawn statement, kept visible as the thing being corrected: a difference in every vocabulary entry means the difference is not located in a few routed experts.
+Why it is wrong: the output head is dense, so any difference in the last position's hidden state, including one introduced by a single routed expert at a single early layer, changes all 248320 entries.
+The all-entry spread is therefore guaranteed by the architecture and carries essentially no localising information.
+What it does establish, and all it establishes: the difference is upstream of the head's output, which anything in the residual stream satisfies trivially. It is not evidence about which experts or layers participated.
+
+THE WINNING ENTRY ALSO MOVES
+Index 760 carries 18.808263778686523, 18.683246612548828 and 18.539215087890625 across the primary arm's three legs (read-only lane, primary arm first-token files). The spread is not confined to losing entries.
+
+SECOND-TOKEN FILES, THE LESSER FACT
+248318 to 248320 of 248320 values differ across the six pairs; mean absolute difference 0.105 to 0.130; maximum absolute difference 0.7524168491363525 to 1.4163150787353516 (read-only lane, second-token files, both arms).
+In one of the six pairs the headers were byte-identical and the float regions still differed at 248319 of 248320 values. Header agreement is therefore not evidence of numerical agreement.
+
+FILE FORMATS, SO A LATER READER CAN RE-DERIVE
+First-token files: raw little-endian float32, no header, no framing, 993280 bytes each, which is 248320 floats and equals the vocabulary size.
+Second-token file: six little-endian int64 header fields followed by the same float array; 48 plus 993280 equals 993328 bytes per record; 2979984 bytes is exactly three records.
+Of the six header fields only bytes 40 and 41 ever differ across legs, and they are the low two bytes of the field carrying the emitted token identity, so no header difference is a timestamp.
+Every record's sixth header field equals the argmax of its own float array. That is how the format reading was validated rather than assumed.
+
+THE TWO ARMS THAT REPRODUCE THIS
+Primary arm: step2_sequence_20261215_2/helper_mt_min_cpu0_retry. Its three legs emitted 794, 1055 and 849 tokens.
+Second arm: boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry. Its three legs emitted 1653, 1040 and 1096 tokens.
+Both arms show the same result independently.
+A third directory, step2_sequence_20261215_1/helper_mt_min_cpu0/records, is empty and held no artifacts at all. It contributed nothing and must not be cited as a third confirmation.
+
+THE ENGINE THESE NUMBERS CAME FROM, AND THE ENGINE THAT COMES NEXT
+These logits were written by engine sha 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d, from source commit 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae (read-only lane, arm records).
+That is NOT the engine the next experiment arm boots, which is d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2.
+The finding has therefore not been reproduced on the coming arm's engine. Do not carry it across engines without a repeat.
+
+THREE LIMITS THE READ-ONLY LANE NAMED
+First: these files cannot say which leg is the reference. There is no per-layer or per-tensor capture, only the final vocabulary projection of one row, so nothing here localises the difference to a layer, a kernel or a stage.
+Second: the mapping of each file to its leg rests on a per-request counter, on file modification times and on the argmax cross-check, not on any tag inside the artifact. The measurement is permutation-invariant anyway, because the differences appear in all three pairs.
+Third: the record's own gate does not cover the first of the three files. The evidence file lists bytes only for the second and third, so the first file's presence was not asserted by that arm's gates, even though it existed at full size and was read.
+
+WHAT IS LOCALISED AND WHAT IS NOT, STATED SHARPLY, ADDED 2026-12-16
+The measurement localises the difference to at or before the logits of generated position zero. That is upstream of the sampler, and for a single-process path it is upstream of the whole decode.
+It does NOT localise the difference to prefill kernels, and it does not implicate the expert helper. It says nothing about either.
+The reason it cannot: the last position's residual stream depends on all ten chunks, every expert row, the key-value writes between chunks, the CPU pool and the output head. A difference anywhere in that set reaches the logits equally.
+So the honest statement is narrow: the difference is present in the logits of generated position zero, upstream of the sampler. Everything finer than that is unresolved by these files.
+
+PER-CHUNK RECURRENT STATE HASHES, ADDED 2026-12-16 FROM THE SEPARATE HASH-COMPARING LANE
+A separate lane compared the per-chunk recurrent state hashes across the three legs of a diverging arm, from logs already on disk. Figures below are that lane's, from those artifacts.
+Zero of forty recorded positions agree across the three legs.
+The very first hash line, printed after the first roughly 16384-token prompt read, already differs in 22 of its 34 values, with all three pairs differing.
+Chunking was identical across the legs: nine chunks of 16384 plus a final 7277.
+The pattern of untouched all-zero rows is identical in every leg, so the same rows were written and their values differ.
+What this establishes, and no more: the difference is already present in the recurrent state produced by the earliest part of the prompt read, and the hash instrument is sensitive enough to see the difference rather than blind to it. It is not a claim about kernels, and it does not implicate the expert helper.
+
+HAZARD FOR THE NEXT LANE: HASH AGREEMENT IS NOT DETERMINISM, ADDED 2026-12-16
+The reviewing lane's explicit warning: hash agreement must never be read as determinism.
+The hash did not agree in the instance above, so that instance is safe from this particular misreading. The rule is written down here for the next reader anyway.
+A hash that agrees is not evidence of determinism unless what the hash covers is known. Coverage for this instrument is not yet established.
+
+ONE GAP FROM THE ARM'S OWN EVIDENCE, RECORDED AS THE ARM'S STATEMENT
+The arm's evidence file itself states that the flag does not pin the expert helper's arithmetic, because the helper is a separate process running device kernels. So the arm's own record says the helper was never controlled. Quoted, not interpreted here. This says nothing about cause; it says the arithmetic of one process in the arm was not pinned.
+
+CORRECTION OF THE DISPATCHING SESSION, WHICH IS ITS OWN ERROR TO OWN
+Earlier, the dispatching session said that a differing first-token logit would make the third arm A3 and the trace arm irrelevant.
+That was backwards, and it is the opposite of the truth. A3 is the prefill-side per-chunk device workspace, and the trace arm's per-chunk hash is a prefill instrument. A divergence located in prompt processing makes both MORE relevant, not less. The wrong statement is kept above, visible, as the thing being corrected, so that no lane drops those two work items on the false premise that this finding has overtaken them.
+
+THE DETERMINISM FLAG DOES NOT PREVENT THE DIVERGENCE, ADDED 2026-12-16
+Recorded data already shows the divergence happening with and without the engine's determinism flag.
+One diverging arm ran on an engine binary that does not contain that flag at all, and diverged.
+Another diverging arm ran on an engine binary that carries the flag, and also diverged.
+So the flag does not prevent the divergence. A reader who assumes the flag is the remedy will spend a window proving nothing.
+This note records what the recorded data shows. It is not a diagnosis and it names no cause.
+
+WHAT THIS DOCUMENT DOES NOT CLAIM
+It names no cause. It does not say the prompt read is the culprit in any mechanism sense; it says only that the difference is present in its output. It proposes no experiment and recommends no fix. It does not imply the helper is the cause, only that the arm's record says the helper's arithmetic was unpinned. It does not claim the coming arm's engine behaves the same.
+
+SOURCE LINE
+All numbers: read-only lane, from the on-disk first-token and second-token logit files of the two named arms and their arm records, as listed under each paragraph above.

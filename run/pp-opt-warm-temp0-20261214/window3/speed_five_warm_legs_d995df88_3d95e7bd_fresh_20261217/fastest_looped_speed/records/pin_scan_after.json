@@ -1,0 +1,23 @@
+{
+ "pin_failed": [],
+ "prefill_pin_took": [],
+ "loop_pin_took": [],
+ "warm_flag_supported": false,
+ "on_readback": [],
+ "on_readback_share_zero": false,
+ "on_readback_mtmin_one": false,
+ "claim_batch_1": [],
+ "claim_batch_armed_lines": [],
+ "refusal_lines": [],
+ "split_across_lines": [
+  "strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)"
+ ],
+ "split_dense_lines": [
+  "strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only",
+  "strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only",
+  "strata generate: layer split: CUDA1 holds its weights; 13.98 GiB free (its session follows the split search)",
+  "strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 11.65 GiB free",
+  "strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5102 slots (10.14 GiB), 5102 of its 9216 profiled pairs; slot 0 verified",
+  "strata generate: layer split: CUDA0 runs layers 0-29"
+ ]
+}

@@ -1,0 +1,227 @@
+Step 2 control window, next attempt (window three)
+
+Fourth attempt at the Step 2 control window and the first brief written after both the coverage-gate fix and the range fix landed and were approved. It replaces no earlier brief: no earlier Step 2 window brief exists on disk.
+
+Dated 2026-12-16: the per-leg swap-magnitude gate was removed from the runner on 2026-12-16 by operator ruling, and this file was corrected the same day. Any quoted historical gate result in this file describes what the runner returned on the day, not the runner as it now stands.
+
+Status of this file. Nothing here is authorized by the text. A window owner runs the window; this drafting lane wrote only this file and touched nothing else. No boot, no stop, no build, no GPU work, no request to port 8009.
+
+Why the third attempt needs a brief. The Step 2 control window has now failed to reach a verdict three times: the first run was voided by a reboot, the second lost every attempt to engine deaths and to a gate defect, and the third was stopped by the uncovered-layer gate defect. The gate defect is fixed and approved, and the range reader now resolves the real boot log. Everything else that went wrong is still live and belongs in one place.
+
+Citation key (paths relative to /mnt/srcds/Strata unless absolute):
+R = run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py, working copy sha256 ece7d7f5525098c81e180b6913a1fa75a92fdc029957f1bca14d8ea850a8c7e4, equal to the blob at commit 5fd2e63303 (parent-verified).
+H = run/pp-opt-warm-temp0-20261214/window3/test_window_runner_transient_retry.py, sha256 1230bf966347e4e3468e1aa21fe86724ffc77372f8277d15e4f41ebf2b42de8c, equal to the blob at 5fd2e63303.
+RD = run/pp-opt-warm-temp0-20261214/window3/analyze_boundary_capture.py, sha256 ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4, pinned by R.
+SA = run/pp-opt-warm-temp0-20261214/window3/analyze_step2_strict.py, sha256 97a606b5f0b247a84947f3068ac3046884115718b17f1c980a14551aba66f55b.
+B = bench/ab-v0210/rpcprof/ab9_driver.py, sha256 12c453cb662e6984ad59a4e997545729d67ee3fe1a86622b932e1a0c5ff2b7a4.
+W = run/pp-opt-warm-temp0-20261214/window3.
+S1 = W/step2_sequence_20261215_1 (the run voided by the reboot).
+S = W/step2_sequence_20261215_2 (the run whose three attempts all failed).
+A = S/helper_mt_min_cpu0_retry/records (the only attempt that reached a full three-leg capture and an evidence.json).
+K = W/diagnostic_engine_build_binding_conditions.txt.
+FQ = W/fix_qualification_window_brief.txt.
+AX = W/a1_window_brief.txt.
+BN = brainfile.txt.
+J = run/notes_block_20261216_range_fix_approval_handoffs_job4.txt.
+L = launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh, sha256 74a1b0e3445be9f9abba99a93ff3557936397d08becee95dd52f2e58eebcafed.
+T = stop-all.sh, sha256 3d960d3ebf80d3c60d33716a173887a113ee1b5500f815a33bad28139c53f8eb.
+F = run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_2_retry/window-config.json.
+
+1. What this window decides, and what has already gone wrong
+
+Static reading (R:2219-2236,2294-2312): the Step 2 control window asks whether the prompt-tier helper's claim path explains the warm-repeat mismatch at per-request temperature 0. The sequence runs the baseline arm helper_mt_min_cpu0 with the claim trace on, then the helper-off control, then the PLE-per-token control. A verdict class of mismatch advances the sequence; identical, invalid, ambiguous, cut and unknown all stop it. The sequence derives no class itself. SUPERSEDED 2026-12-16, the helper-off control in that sequence: it is not run and its place in the sequence is void. Operator ruling of 2026-12-16, his words, verbatim: "No helper off runs. who came up with that? i repeatedly said that we A. have already tested helper off and B. the engine is not supposed to work without helper". The sentence above is kept as the record of the sequence as it was built and described on that date. Because the PLE arm is only reached after a helper-off mismatch, removing the helper-off leg leaves the PLE arm unreachable, which section 2 already states.
+
+Measured (S/run_console.log; S/ladder_status.json, 166 bytes, dated 16:52): the second run's single arm helper_mt_min_cpu0 was declared lost after three real attempts, and the window status is stopped_unknown. Attempt 0 died as transient_engine_crash on the third leg. Attempt 1 completed all three legs with every leg gate true except step2_trace_layers_complete and was classed invalid_evidence. Attempt 2 died on the third leg with no status and no answer. No arm ever reached the reader, so no class exists for this window at all.
+
+Measured (S1; S; BN:952-956,1004-1010): the first run (S1) was voided by a machine reboot at 15:23:36 while the baseline arm was still booting; it holds no ladder_status.json and a half-written attempt 0. The second run (S) launched its restore at 16:52:27 and the machine rebooted at 16:56:07, so S holds no restore.json either and is void in the same way. A void window counts nothing and is never used as a baseline.
+
+2. Arm order, and the helper-off arm the operator has withdrawn
+
+Measured and static reading (R:2219-2231,2311-2312): the order is fixed in code and is baseline first in every case. helper_mt_min_cpu0, then prefill_helper_off_mt_min_cpu0 only after an admissible baseline mismatch, then ple_per_token_mt_min_cpu0 only after an admissible helper-off mismatch. The baseline variant name is hardcoded as the first variant of run_step2_sequence, so the selected variant on the command line cannot reorder it.
+
+Inferred (R:2219-2236; BN:993-995): the baseline runs first because the control arm is only meaningful beside a baseline measured in the same window. The Oracle recorded that the baseline control must sit in the same window as the helper-off arm, and that a baseline from another window is never usable as this window's baseline. A baseline taken after a control cannot serve that purpose, so it cannot be moved.
+
+correction 2026-12-16, and this is a prohibition rather than a skip. The paragraph above is kept as the record of what was inferred on that date. The arm it names is no longer merely withheld in this window. Operator ruling of 2026-12-16, his words, verbatim: "No helper off runs. who came up with that? i repeatedly said that we A. have already tested helper off and B. the engine is not supposed to work without helper". No helper-off arm may be run, in this campaign or any successor, without a fresh explicit ruling from him. Where the paragraph above ties this window's baseline to the helper-off arm's window, read that tie as covering the baseline and any arm actually run: the comparison baseline is the same configuration with the helper running, because that is the configuration the engine is built for. SUPERSEDED 2026-12-16 on that point only. The rule that a baseline must be measured in its own window, and cannot be borrowed from another window, stands unchanged, as do the arm order and the STOP duty in the paragraph after the next.
+
+Operator rule of 2026-12-14, quoted verbatim from the brain-file (BN:432-434, also memory/projects/strata/operator_standing_corrections_2026-12-14.txt): "why did you test with the helper off? we dont test with helper off. helper is vital and the engine should never run without it" and "why did you ever think helper off was a thing we would test?" The recorded consequence is a rule: no test and no engine run without the helper, STRATA_PREFILL_HELPER stays 1 in every setting, and helper_off, freeze_adapt and freeze_borrow are withdrawn.
+
+So the helper-off control arm is SKIPPED in this window. This is an operator rule, not a technical choice, and it is not a judgement of this drafting lane. The engine never runs without the prompt helper in this window.
+
+Static reading and measured (BN:2259-2263; J): reviewer precondition P1 belongs to the Step 2 window and concerns that same arm: no helper-off capture has prefill GDN_HASH lines, so a helper-off control arm would fail gdn_prefill_all_legs twice; the reviewer offered one quiet-window probe or a one-line exemption before the window. With the arm skipped there is no arm for P1 to gate, so P1 is moot for this window unless the operator overrules the helper rule. P1 does not gate the A1 window either (AX:35).
+
+Inferred, and it is the one operational trap in this window (R:2219-2231 plus the operator rule above): if the baseline arm comes back mismatch, step2_next_arm returns prefill_helper_off_mt_min_cpu0 and the runner will boot the withheld arm by itself. The window owner must therefore touch OUT/STOP at the baseline arm boundary when the baseline class is mismatch, or refuse to start the sequence at all. With the helper-off arm withheld, the PLE arm is unreachable by design, because it requires a helper-off mismatch first. The reachable outcome set of this window is therefore: baseline mismatch, or baseline identical, or baseline ambiguous, or a lost or invalid arm. Section 9 gives the class boundary at which STOP goes down.
+
+3. Exact runner command and the file hashes it runs
+
+Measured (sha256sum of the working copies today; parent-verified against the committed blobs): R ece7d7f5, H 1230bf96, RD ff5b16b3, SA 97a606b5, B 12c453cb, L 74a1b0e3, T 3d960d3e. The engine pin is 638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d and the helper pin bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b (R:24-26). Verify each of these before the stop, never while a file is being edited, and never substitute a source HEAD for a binary identity.
+
+Static reading (R:1793-1851 region; BN:938-945): from /mnt/srcds/Strata, the runner argv is
+
+/usr/bin/python3 /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py --untimed-boundary-capture --step2-sequence --variants helper_mt_min_cpu0 --out /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2_sequence_<fresh> run
+
+Static reading (R:2478-2520): three refusals guard this shape. --step2-sequence is legal only together with --untimed-boundary-capture and refuses otherwise with exit 2 and the text REFUSING --step2-sequence: it is legal only together with --untimed-boundary-capture (drafting on). --step2-sequence with drafting off refuses with REFUSING --step2-sequence with drafting off. A non-fresh --out refuses with REFUSING --untimed-boundary-capture: --out is not fresh (only a pre-created run_console.log is allowed) followed by the offending paths.
+
+Static reading (R:470-509): lost-reruns stays at its default of 1, so the arm cap is lost_reruns plus 2, that is three real attempts, with one transient retry and one evidence retry, and one free port burn available only while no burn has happened. A genuine mismatch is data and is never retried.
+
+4. Pre-flight
+
+Measured (W/candidate-pin-warm-repeat-0e8782e2/SHA256SUMS; AX:50-51): repeat sha256sum -c SHA256SUMS from that pin directory and require rpcw-hip/strata 638131f9 and rpcw-cuda/strata-expert-helper bd0e9971. The runner re-checks the staged engine and the custom rocBLAS before boot (R:1932-1936) and refuses on a mismatch.
+
+Static reading (R:2244-2250; BN:2265-2266): the sequence checks the reader sha at start and raises if it is missing, unreadable or not ff5b16b3. Record the reader sha, the strict-analyzer sha and the sampler sha 12c453cb beside the pin list. The runner imports the sampler by path and does not check its hash, and the runner reads sampler.rss_reset_ok, so an unpatched sampler copy makes every leg invalid evidence.
+
+Static reading, host snapshot (AX:56-58; BN:2264): before the stop, record machine-wide swap in use and MemAvailable in MiB, and a process snapshot naming any co-tenant. Any nonzero pre-flight swap, even under 1 MiB, or an unreadable snapshot, is STOP and hand-back before the stop script. Run:
+
+awk '/^SwapTotal:/ {t=$2; ht=1} /^SwapFree:/ {f=$2; hf=1} /^MemAvailable:/ {m=$2; hm=1} END {if (!(ht && hf && hm) || t<f) exit 2; printf "SwapUsed=%.3f MiB MemAvailable=%.3f MiB\n",(t-f)/1024,m/1024; if (t!=f) exit 1}' /proc/meminfo
+ps -eo pid,ppid,user,comm,pcpu,pmem,rss --sort=-rss
+
+Measured, and it is a hard precondition for this window (BN:924-927; S/run_console.log:1): a production that is still serving on 8009 when the runner starts turns baseline attempt 0 into the free burn, because boot health finds something already serving and the runner classes it port_occupied_burn. Production is stopped first, in the lane's own invocation, before the runner starts. The window engine needs 8009 itself.
+
+5. Separate stop and boot invocations
+
+Measured (T:17-40,68-77; BN:876-884): the first invocation is stop-all.sh alone, only after pre-flight passes. Require exit 0, a verified drain, and the script's 20 s quiet check. Confirm no listening 8009 socket, no surviving stack, and neither production socket pathname, including as dangling links. Never delete or reuse an unclassified socket. Never kill by pattern from an inline command: the pattern is in the command's own cmdline and the stop then kills itself.
+
+Static reading (R:1308-1323,1847-1854,2513-2518; AX:92-104): the runner alone owns in-window teardown and restore. After the separate stop and drain, the boot is a second invocation:
+
+out=/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2_sequence_<fresh>
+test ! -e "$out" && test ! -L "$out"
+mkdir -- "$out" || exit 1
+setsid --wait nohup /bin/bash -c '"$@" & runner=$!; printf "STEP2 runner_pid=%s\n" "$runner"; wait "$runner"; rc=$?; printf "STEP2 runner_exit_code=%s\n" "$rc"; exit "$rc"' step2 /usr/bin/python3 /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py --untimed-boundary-capture --step2-sequence --variants helper_mt_min_cpu0 --out "$out" run </dev/null >"$out/run_console.log" 2>&1 &
+printf 'STEP2 detached wrapper_pid=%s\n' "$!"
+
+Measured (S1; BN:952-956): detach is not a guarantee. The first run was started detached and still died with the machine at 15:23:36. Detach only survives a cut-off lane, not a reboot.
+
+6. The early check after the first leg
+
+Static reading and inferred (BN:996-998; Oracle window conditions): the earlier ruling requires one check between the first leg and the second. It exists because the gate defect that stopped the third run was visible in the very first leg log: three legs were spent before anyone looked, and the retry that followed spent one more boot.
+
+Trigger: the console line LEG warmup done appears for the live attempt. Then, before the second leg starts, read the finished warmup leg log of that same attempt and require all of the following:
+
+leg_log="$out/<variant>/records/leg_warmup.engine-log.txt"
+tr -d '\0' < "$leg_log" | grep -oE '^strata claim-trace: layer=[0-9]+' | grep -oE '[0-9]+$' | sort -n | uniq
+tr -d '\0' < "$out/helper_mt_min_cpu0/logs/engine.log" | grep -E 'layer split across 2 GPUs|CUDA0 loads the dense weights of layers'
+
+Requirement, in plain terms: the first command must print exactly the layer numbers 0 to 29 and no other layer. The second must print both carrier lines, and the split value must be 30, agreeing with --layer-split 30 on the engine started line. Measured on the surviving capture (A/evidence.json; S/helper_mt_min_cpu0_retry/logs/engine.log:11,19): 440 claim-trace lines per leg, distinct layers 0 to 29 only, split line reads split 30, dense-weights line reads layers 0-29 only, and the started line carries --layer-split 30. A 30-line distinct set is the measured shape, not an assumption.
+
+On any failure, touch "$out/STOP" immediately. Measured timing limit of this runner (R:1453-1454; AX:63-64): STOP is read at the top of each leg, never inside one, so a STOP placed during the warmup leg ends the arm at the start of warm_repeat_1. It loses one leg, about 503 to 648 s measured across the nine legs on record, instead of the three legs plus one retry that the third run lost, about 1600 s plus a boot. Say that plainly: this check trades one leg of cost for the whole arm.
+
+7. The trace-coverage gate as now fixed
+
+Static reading (R:143-201): the expected layer set is no longer a guess. The range comes from the boot log's own carrier lines. A real boot prints three carrier forms: the split size on the line strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split S); the first-stage range on strata generate: layer split: CUDA0 loads the dense weights of layers A-B only; and the same range again on the later strata generate: layer split: CUDA0 runs layers A-B. The dense-weights line is the single range carrier. Every other carrier must agree with it or the boot is unreadable.
+
+Static reading (R:170-196): the split-size line must match exactly once. Two or more gives the failure text N layer split across lines, expected exactly 1. The CUDA0 dense-weights line must also match exactly once; two or more gives N CUDA0 dense-weights lines, expected exactly 1. Either is a refusal, never a guess. The split value S must satisfy (A,B) equals (0,S-1), and the started line's --layer-split must equal S; a disagreement is a refusal with the text split S disagrees with CUDA0 layers or split S disagrees with started --layer-split. No carrier line and no --layer-split means a single-GPU boot and the whole pack table is expected.
+
+Static reading (R:1086-1094): the carrier lines are collected from the segment after the last engine started line, not from the whole log. A supervisor respawn inside one attempt appends a second complete boot to the same engine log, and a whole-log scan would then see two layer split across lines and refuse a valid boot. A log with no started line at all is scanned whole; that path exists for the harness excerpt, not for a live window.
+
+Plain statement of the failure behaviour, because this is what a reader needs to know: a partial boot log or a doubled boot log refuses. It does not guess a range, it does not take the first match, and it does not fall back to the whole pack table unless no split evidence of any kind exists. Under --step2-sequence an unknown range is a boot problem and refuses the boot before any leg runs, with the text step-2 claim range unknown (R:1422-1425). That costs one boot, not three legs.
+
+Static reading (R:1221-1269): per helper-on leg the gate is step2_trace_layers_complete, true only when the leg log is readable, the range is known, no expected layer is missing, no unexpected layer appears, no line is malformed, and the expected set is non-empty. Expected layers are the pack table intersected with the range; the pack table is pinned by sha 313b7a0e (R:118-133). A line is malformed when it does not match the engine's print format or carries a candidate token outside the documented form. Per-layer visit counts are recorded and never gated: a visit count that differs between legs is an observation, not a failure.
+
+Static reading (R:1215-1220): the helper-off branch is unchanged and is not used in this window: it requires a readable leg log with zero claim-trace markers, and any marker at all, torn or malformed, fails it closed.
+
+8. Every gate the fixed runner enforces
+
+Boot gates, each of which raises BootFailed before any leg runs (R:740-768,1020-1072,1274-1303,1355-1431): staged engine and helper sha against the pin SHA256SUMS and against the runner pins; per-variant environment read-backs, including STRATA_PREFILL_HELPER=1, STRATA_PREFILL_CPU_SHARE=0 and STRATA_IQ_MT_MIN=1; the started-line flag set for drafting on, namely exactly one warm-repeat-determinism flag, --dflash, --spec 5, --suffix-draft 0, --loop-passes 2, --conversation-cache-mib 0, --prompt-cache 0 and --pcie-frac 0, with --adapt-min-gain and --adapt-swaps absent from a base config that must not carry them; STRATA_POOL_SCAN_RESIST=0, STRATA_PREFILL_ATOMICS at not_allowed, HSA_OVERRIDE_GFX_VERSION=9.0.6, STRATA_VERIFY_PROFILE unset, LD_LIBRARY_PATH as pinned, STRATA_LOG_TOKENS present, custom rocBLAS mapped; refusal lines absent; pin FAILED absent; the warm-flag ON read-back present with CPU share 0.0 and IQ_MT_MIN 1; the claim batch read-back 1; and, on the sequence path, a known claim range.
+
+Pin gates (R:1603-1610): pin_failed_absent, refusal_lines_absent, on_readback_present, on_readback_share_zero, on_readback_mtmin_one, claim_batch_1_present, prefill_pin_took_present, loop_pin_took_present. The two pin-took gates are accepted from the boot or from a post-leg full-log scan because those lines are created lazily; a pin FAILED line fails closed at any scan time.
+
+Per-leg request gates, eighteen of them (R:1558-1594): same_process, no_retry_markers, usage_prompt_154734, usage_cached_zero, ids_nonempty, ids_match_completion, token_hash_saved_matches, one_completed_serve_line, serve_prompt_154734, serve_zero_reuse, helper_reqs_gt0, helper_timeouts_zero, helper_fallbacks_zero, warm_flag_proof, helper_busy_zero, drafts_offered_gt0, drafts_accepted_gt0, drafts_counts_valid.
+
+Per-leg boundary gates (R:1150-1269): leg_bound_to_boot, binding pid and start ticks before and after the leg to the booted engine; proc_env_strata_prefill_claim_trace; proc_env_strata_prefill_helper; warm_on_share_zero; warm_on_mtmin_one; prompt_gemm_pin_took; leg_log_readable; and on the helper-on path step2_claim_range_known and step2_trace_layers_complete.
+
+Per-leg memory gates, six of them (R:1184-1202): mem_sampler_ok, mem_sampler_bound_to_engine, mem_peak_rss_mib_numeric, mem_peak_min_avail_mib_numeric, mem_peak_max_swap_used_mib_numeric, mem_peak_max_vram_mib_present. A seventh, mem_peak_max_swap_zero, was removed on 2026-12-16 by operator ruling; the swap peak is still recorded per leg and is no longer gated on. The last one requires the observed card key set to equal the boot's expected_vram_cards exactly, with no presumed order, size or extra card index.
+
+Capture gates, six of them (R:1620-1662): first_logits_1_nonempty, first_logits_2_nonempty, second_token_logits_nonempty, spec_trace_nonempty, state_hash_gdn_all_legs, gdn_prefill_all_legs. The last one requires at least one bare strata prefill: GDN_HASH line per leg, and STATE_HASH_GDN lines cannot satisfy it.
+
+Routing of a failure (R:470-509,1549-1575): any bad gate makes the arm invalid_evidence rather than a pass or a completed mismatch, which uses the single evidence retry with a fresh all-leg attempt after a drain; a transient failure uses the single transient retry; a port already serving is port_occupied_burn and is free exactly once; a mismatch is never retried.
+
+9. The watcher reads the runner's gate outcomes
+
+Static reading (AX:152; J:104-108): the watcher reads the runner's gate outcomes rather than reimplementing the same gates with different rules. This is a rule about evidence, not a courtesy: two implementations of the same gate that disagree make the arm unclassifiable, and the second implementation is never the authority.
+
+Inferred, the concrete reading duty (R:1964,2084-2105): read outcomes only, from the runner's own files, and stop at the boundary stated here.
+
+adir="$out/helper_mt_min_cpu0"
+jq '{capture_gates, leg_gates, boundary_leg_gates, pid_gates: .pin_gates, bad}' "$adir/records/evidence.json"
+jq -c '.expected_vram_cards' "$adir/records/boot_identity.json"
+jq -c '{leg, observed_vram_keys: (.mem_peaks.max_vram_mib | keys_unsorted), mem_peaks}' "$adir/records/leg_warmup.json"
+jq -c '.step2_claim_range // empty' "$adir/records/boot_identity.json"
+
+The watcher does not recompute a hash, does not apply a second swap rule, and does not apply a second identity algorithm on a leg the runner already failed. Measured, and worth stating because it wasted a day: the saved evidence.json of the surviving attempt shows the three false gates as leg:warmup:step2_trace_layers_complete, leg:warm_repeat_1:step2_trace_layers_complete and leg:warm_repeat_2:step2_trace_layers_complete, with every other gate true (A/evidence.json, bad list). The watcher's job there was to read those three and stop, not to re-derive them.
+
+10. What the per-arm report carries
+
+Static reading and measured (R:1184-1203,1233-1263,2084-2105; AX:172-176): one report per arm, built from that arm's own records and never from a mix of attempts. It carries, per leg, the peak engine VmHWM in MiB, the minimum MemAvailable in MiB, the maximum machine-wide swap in MiB, and the peak VRAM per card with the exact expected card set from the boot inventory printed beside it; the claim range with the source line it came from, verbatim; the per-layer claim-trace visit counts; the completion token count and finish reason; and the arm class with the reader row that produced it.
+
+On the card set, state the limit rather than the habit: expected_vram_cards exists only from commit e894948f95 and is absent from every boot_identity.json saved under window3, including the surviving attempt (AX:66-70). This window's set must be read from its own boot file, never copied from an older capture. The A1 brief expects card2 and card3 numeric on every leg and nvidia0 numeric only if the pre-flight nvidia-smi query answered (AX:56-70); treat that as that brief's statement about this box, and let this window's boot file decide.
+
+Sample of the memory block, measured from the surviving attempt's shape (A/evidence.json capture_counts, leg records): max_rss_mib, min_avail_mib, max_swap_used_mib and max_vram_mib are the four fields the runner records, with mem_peak_rss_reset_ok recorded and not gated.
+
+11. Reader and strict analyzer: who decides what, and when
+
+Static reading (R:2238-2296,2314-2345): the only in-window verdict source is the pinned reader RD at ff5b16b3, run as a subprocess with one --engine-log per leg. Its selected row maps to an arm class: rows 1, 2 and 3 are mismatch, rows 4 and 5 are ambiguous, row 6 is identical. Anything else is invalid. The reader path fails closed on a sha mismatch, a nonzero exit, a 600 s timeout, a missing or unreadable report, or an unrecognised row.
+
+Static reading (R:2294-2312): only an admissible draft-on capture completion, meaning diagnostic_complete with an evidence directory, reaches the adjudication callback. Lost, cut, timed and unknown outcomes stop the sequence unclassified and can never be adjudicated into a mismatch. A mismatch is data and is never retried.
+
+Plain role statement, which is the part that has been misread before: the in-window reader class is report-only for any arm the runner did not accept, and it never advances the sequence on its own. For the failed attempts of the second run the Oracle recorded exactly this: the arm was declared invalid evidence, so a reader class on it is a recorded observation to be labelled hand-read, usable as a fixture and as a dry run of the strict analyzer, and never usable to advance a sequence, to trigger a later step, or as another window's baseline (BN:993-995). A local in-window reader lane, if one is staffed, is report-only for the same reason.
+
+Static reading (R:2244-2250; SA:1-16; BN:905-910): the strict analyzer SA is a separate, opt-in file that the runner never reaches. It runs after the arm, not inside it, and it exists because the in-window reader counts zero-state G rows as informative while the strict analyzer excludes them, which can move a near-tie from row 3 to row 4. Run it as a post-arm report, per arm, and keep it out of the sequence path.
+
+12. Timing, from the measured attempts
+
+Measured (S/run_console.log, timestamps): boot to boot identity 65 s for attempt 0 (15:26:22 to 15:27:27), 50 s for attempt 1 (15:55:02 to 15:55:52) and 51 s for attempt 2 (16:22:34 to 16:23:25).
+
+Measured, per leg (same console): attempt 0 gave 517, 530 and 539 s; attempt 1 gave 503, 519 and 511 s; attempt 2 gave 503, 549 and 648 s. Every leg read the same 154,734-token prompt with zero cached tokens.
+
+Measured, per attempt from the boot to the end of the third leg, not including restore: attempt 0 27 min 52 s, attempt 1 26 min 44 s, attempt 2 29 min 31 s. A three-leg attempt therefore costs about 27 to 30 minutes, and a full arm that spends all three attempts costs about 84 minutes before restore.
+
+Measured (this is the downside the operator should see beside any decision to start): the second run, which produced no verdict at all, cost 5170 s from 15:26:17 to the restore launch at 16:52:27, on top of the production downtime, and then had to be repeated from the baseline in a fresh directory because the machine rebooted at 16:56:07 (BN:1004-1010). The first run cost its setup and about two minutes of an arm before the reboot at 15:23:36. A void window is not a cheap rehearsal.
+
+Measured and static (BN:1788,2271; R:560-572): the longest failing leg anywhere in this campaign is 654.87 s against a 900 s no-progress watchdog setting, and the re-sourced record of twelve engine deaths contains no stall-report or watchdog line. The watchdog is therefore not a suspect here; the deaths have other signatures. Do not change either watchdog setting, and do not read a same_process=false signature as a cause.
+
+13. Restore, restore.json and the by-hand production proof
+
+Static reading (R:1786-1849): restore runs after a drain it verifies itself, up to two stop attempts with 30 s between them, sampling the stack and the port six times one second apart. If the stack does not drain, the runner refuses rather than booting production over a live stack, writes status refused_undrained, and keeps the measurement status.
+
+Static reading (R:1836-1889): records/restore.json carries stop_exit_code, drain, health_probes as a list of i, ok, why and at, engine as the production engine pid and sha and ticks, engine_sha_ok compared to 54af717a, and helper_sockets with exists and accepts for prod-iq3xxs-ud-mixed.sock and prod-iq3xxs-ud-mixed2.sock. A refusal record adds status refused_undrained and a failures list. The sequence summary sets restore_ok true only after a non-raising recovery, and any restore error is recorded with the message bounded to 2000 characters (R:1893-1914).
+
+Inferred (AX:136-144; BN:876-884): the runner does not prove the real temperature-zero completion, so the window owner proves production back by hand: stop exit 0 and verified drain; a healthy loaded response; one real per-request temperature-0.0 completion with HTTP 200 and nonempty content; both production sockets accepting; and the live engine /proc sha 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126 with the helper at bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b, with pids and start ticks recorded. A refused restore is refused_undrained and is never reported as healthy.
+
+Measured (S/run_console.log:last two lines): this window's restore begins with the launcher and writes logs/boot-normal.log. In the second run that line was the last thing the console recorded, and no restore.json exists, because the reboot came 3 min 40 s later. Treat a restore launched without a restore.json as unproven, not as done.
+
+14. STOP conditions
+
+Static reading (R:537,1452-1455,1944-1947) and inferred from the above: touch OUT/STOP, in the window output directory and never inside an attempt directory, on any of: a boot gate failure or an unknown claim range; a wrong engine path, sha or flag set; any leg that comes back invalid, or a leg with same_process false; a claim range or layer set that fails the section 6 early check; an unexpected listener on 8009; a pre-flight failure; a machine reboot; the moment the runner is about to advance into the withheld helper-off arm; and the watchdog stall line if one ever appears.
+
+The STOP file is the only sanctioned stop. Never a signal, never stop-all.sh or the launcher by hand while the runner lives, and never a competing restore. STOP is checked before each attempt and at the top of each leg, so it neither cancels an in-flight request nor stops already executing retry cleanup, and it does not prevent the runner's own recovery. A late STOP costs one leg, not the arm.
+
+On a same_process false event, capture the actual attempt engine log's last 40 lines immediately, with the path and the last line, before any new attempt can obscure it (AX:222-240). A 503, a missing tail or a slow chunk wall alone never supports an engine-death claim.
+
+15. Open points for the reviewer and the operator
+
+Inferred. P1's status: moot for this window, because the arm it gates is withheld by the operator's rule of 2026-12-14, and this brief states that rule as the reason rather than as a technical preference. P1 does not gate A1 either (AX:35). It returns to life the moment the operator overrules the helper rule, and its own remedy, one quiet-window probe of the helper-off capture, cannot be executed while the rule stands.
+
+Operator ruling on the helper-off arm: recorded yes, on 2026-12-14, in the brain-file and in the standing corrections file, and no later record in the files searched overturns it. Confirm it explicitly before dispatch, because the runner is still able to boot that arm and only the window owner's STOP prevents it.
+
+Swap residue waiver of 2026-12-16, carried forward exactly as the record stands. Undetermined, and flagged rather than assumed: a waiver is asserted for swap residue, and no document under W, run/ or the brain-file records it. This lane searched the brain-file, every notes block under run/, and every text file under window3 and found no waiver text, no date and no reference. The nearest recorded material is the reviewer's own words that the swap residue figures are the parent's measurements and that the reviewer does not rule on that gate (K:41-43), the reviewer's operational warning that a swap peak is machine-wide so stale or co-tenant swap burns both attempts of an arm (BN:2264), and the sibling brief's finding that no waiver is on file (FQ:166-173,398-399). Until the waiver text and its reference are produced, the A1 rule stands unchanged: any nonzero pre-flight swap, even under 1 MiB, or an unreadable snapshot, is STOP and hand-back before the stop script. A waiver, once produced, may permit the window to proceed with a recorded residue figure. The runner's per-leg swap-magnitude gate mem_peak_max_swap_zero was removed on 2026-12-16 by operator ruling, so the peak is recorded and reported per leg and a nonzero peak does not void a leg.
+
+Environment-name amendment, carried forward exactly as recorded (K:26-32, labelled inferred and binding, measured pre-flight 2026-12-16). The banned-name guard failed before any stop because this operator's shell exports seven path defaults: STRATA_AI_DIR, STRATA_DATA_DIR, STRATA_DEV_TREE, STRATA_DFLASH2_DIR, STRATA_HELPER_WT, STRATA_PROD_TREE, STRATA_ROCM_ROOT. Four are read by the launcher as path defaults and the launcher's ROOT fixes the production socket paths, so these names govern recovery, not only the boot. Procedure, verbatim in effect: produce the seven-row table first, with the value when the name is unset, the current shell value, the live production server value and the live engine value; verdict EQUIVALENT only if the effective binary, config, trees, DFlash2 directory, helper worktree and ROCm root are unchanged and no live process carries a conflicting value; then remove with env -u exactly those names whose current value equals the documented default, and never unset a name whose value differs, because that moves the launcher's trees and recovery's sockets. Allowlist the seven by name and do not restate the banned-prefix regex, which is what failed. The amendment also replaces the two-value test with an absolute engine-environment read-back: from the booted engine's pid, require every STRATA_, ROCBLAS_, TENSILE_ or HIP_ name present in /proc/PID/environ to be either one of the seven classified path defaults or a name in the attempt's window-config.json env block carrying that same value, and print the full present-name list once at boot and again after any same_process false or engine change. The runner's own process-environment gate checks only the names the arm requested (R:1156-1164), so an unrequested behaviour name would pass that gate and still sit in the engine; the read-back closes it. By its own text the amendment applies to windows launched after that record.
+
+Undetermined or unexplained in the old records, listed so a reviewer can close them rather than rediscover them:
+
+- Attempt 0's 503 at 15:54:14. The console records status 503, empty answer and a changed process on warm_repeat_2 after 539 s. The re-sourced record gives the server-side signature as an engine self-stop on a verify timeout, exit -15, and the engine log ends at the dflash target probe after the 154,734-token prompt with no error line. Why the verify window timed out is not established (S/run_console.log; A/failure.json; BN:2266-2271).
+- Attempt 2's death at 16:52:05, status None, zero ids, changed process, after 648 s. A GPU reset is recorded 6 s before in the kernel journal, and the kill author is not assigned. The operator's standing order is to ignore a GPU hiccup and rerun once; that order does not make this a diagnosed cause (BN:2266-2280).
+- S holds no restore.json although its restore was launched at 16:52:27. Production's state between that launch and the reboot at 16:56:07 is unrecorded, and the window is void (S/run_console.log; BN:1004-1010).
+- S1 holds no ladder_status.json at all and only attempt 0's config directory, so nothing about the arm that was booting at the reboot survives (S1 directory listing).
+- S/helper_off/records is empty. The reviewer's expectation for a helper-off capture, zero claim-trace lines and no prefill GDN_HASH lines, therefore cannot be checked against this window's own record, which is part of why P1 was written as a precondition in the first place.
+- The retry audit found that the port-burn guard compares only the previous attempt, so burn, real failure, burn can produce a second free burn (BN:842-843). The guard in this runner file now counts burns against the budget (R:487-509), and harness case V11b covers burn, real failure, burn ending lost (BN:920-923); no open item remains for this file, and the earlier note is carried here only so nobody reopens it.
+
+16. Recurring failure modes from the previous three runs, and what now prevents each
+
+1. Machine reboot in the middle of a window, twice. S1 lost its baseline arm at 15:23:36 with a half-written attempt 0 and no status file; S lost nothing measurable but had its restore cut at 16:56:07 with no restore.json. Prevented procedurally by section 5 (stop and boot as separate invocations), section 13 (restore record plus by-hand proof) and section 14 (a reboot voids the window, which is then rerun from the baseline in a fresh directory). Not preventable by the runner: nothing in it survives a reboot, and the brief says so rather than pretending otherwise.
+2. A production still serving on 8009 at the runner start, burning the baseline attempt. Seen on 2026-12-14 at 16:32:30 and recorded as the reason a free burn is dangerous. Prevented by section 4 and section 5: production is stopped first, in its own invocation, and the drain is verified before the boot.
+3. Engine death on the third leg under drafting on, twice in one arm. S attempt 0 at 15:54:14 and S attempt 2 at 16:52:05, each consuming a real attempt. Partially closed and stated as partial: nothing in this brief prevents an engine death, and the operator's rule is to ignore a GPU hiccup and rerun once. What the brief does is bound the cost, through the three-attempt cap with one transient and one evidence retry (section 3), and require the last 40 log lines to be captured at the first failure evidence (section 14) so a death is never claimed without its path and last line.
+4. The coverage gate demanding layers 30 to 47, which this engine can never print. S attempt 1 finished three valid legs, 440 claim-trace lines each, every gate true except step2_trace_layers_complete, and was classed invalid_evidence, spending the evidence retry. Prevented by the Oracle gate ruling and by section 7: the expected set is the pack table inside the boot's own first-stage range, and layers outside it are unexpected, so layers 30 to 47 are no longer demanded of a two-stage boot.
+5. The range reader unable to read the real boot log. The reviewer's critical finding R1: the reader printed two CUDA0 layer-split lines, could not derive the range, and would have failed closed on every attempt of the next window too. Prevented by the range fix at 5c85af5b2a, carried in this file at pin ece7d7f5, and by section 7's single-carrier and agreement rules; section 3 requires the pinned blob before launch.
+6. A doubled boot log refusing a valid boot. A supervisor respawn inside one attempt appends a second complete boot, and a whole-log scan then sees two split lines and refuses. Prevented by the last-boot-segment scan (R:1086-1094) and stated plainly in section 7, together with the rule that a partial or doubled log refuses rather than guessing.
+7. The evidence retry spent before anyone looked at the first leg. S attempt 1 used its evidence retry on a defect that was visible in the warmup leg log, and attempt 2 then had no route left, so the arm was declared lost. Prevented by section 6's early check after the first leg, which costs one leg, and by section 9's rule that the watcher reads the runner's gate outcomes instead of re-deriving them after the fact.
+8. A restore launched and then lost, leaving production unproven. S launched restore at 16:52:27 and no restore.json was ever written. Prevented by section 13's requirements, restore.json plus the by-hand temperature-zero completion and the live engine and helper hashes, and by section 14's rule that a restore launched without a record is unproven, not done.

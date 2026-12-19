@@ -1,0 +1,10 @@
+{
+ "attempt": 1,
+ "fail_class": "invalid_evidence",
+ "signature": "invalid_evidence",
+ "retry_of": null,
+ "gpu_error_lines": [],
+ "engine_log_tail": [],
+ "boot_window_log_tail": [],
+ "drain": null
+}

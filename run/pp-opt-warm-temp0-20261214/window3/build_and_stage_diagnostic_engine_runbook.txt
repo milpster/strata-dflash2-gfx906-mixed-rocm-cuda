@@ -1,0 +1,322 @@
+DIAGNOSTIC ENGINE BUILD AND STAGE, RUNBOOK
+script: build_and_stage_diagnostic_engine.sh
+location: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/
+written 2026-12-16. This runbook describes the script. It is not a record of a build.
+
+--------------------------------------------------------------------------
+WHAT THIS IS FOR
+--------------------------------------------------------------------------
+The diagnostic engine has an approved design and a patch branch, but no build
+yet, because the build waits for two things: your authorization, and the
+current measurement window ending. When both arrive, nobody should have to
+improvise a configure line with production down. This script turns that into
+one command, in order, with checks that stop loudly and name the reason.
+
+The script is written but has never been run. It compiled nothing and executed
+nothing when it was created.
+
+--------------------------------------------------------------------------
+WHAT THE SCRIPT WILL DO, IN SIX STAGES
+--------------------------------------------------------------------------
+1. Preconditions. Fifteen readable checks, each printing its own name, so you
+   can see exactly what passed before anything is compiled. It reads git
+   state, checks the library trees on disk, checks the old pin, and proves the
+   measurement window is really over. Any failure exits non-zero and names
+   the reason. Nothing is deleted and nothing is stopped by the script.
+
+2. Configure. Runs cmake once, with the flag set copied from the MACHINE FACTS
+   section of AGENTS.md, into one fixed build directory:
+   /mnt/srcds/Strata-wt-diagnostic-loan-zero/build-warm-divergence-gfx906
+   That path is fixed on purpose. It is embedded in the binary, so a second
+   path for the same intent would produce a different hash for the same
+   source, and the checks refuse that situation.
+
+3. Build. Compiles only the target named strata, with a concurrency of 4
+   parallel jobs. See the timing section for why 4.
+
+4. Post-build proof. Requires the engine to exist, records its sha256, prints
+   the compiler and cmake versions, proves the build path is embedded in the
+   binary, and runs the ldd check under the runtime library path rather than
+   bare ldd. It fails on any 6.4 or 7.x library that appears. It also checks
+   that a diagnostic switch name is present in the binary, so an unpatched
+   baseline cannot be staged by accident.
+
+5. Staging. Creates one new pin directory, copies the engine and the helper
+   into it, writes SHA256SUMS, verifies that file, writes a manifest, and
+   prints both hashes so you can quote them in a window brief.
+
+6. Summary. One closing block: what was built, the two hashes, the source
+   commit, the library identity, and a single line saying the build is
+   complete and a window can now be briefed.
+
+--------------------------------------------------------------------------
+WHAT THE SCRIPT WILL NOT DO
+--------------------------------------------------------------------------
+It does not stop, start, or boot anything. It does not touch port 8009 in any
+way, not even to probe it, beyond asking the kernel whether something is
+listening there.
+It does not kill processes. The kill logic stays in stop-all.sh and
+stop-prod.sh, on disk, where it already lives.
+It does not change the production configuration, the production launcher, the
+production binary, or the existing verified pin.
+It does not rebuild the expert helper. The helper is CUDA-only and is copied,
+unchanged, from the verified old pin.
+It does not run a CUDA compile check. That check is recorded in the script
+output and in the pin manifest as reviewer condition A4, still required before
+merge. This script does not claim to have discharged it.
+It does not promote anything. A new binary in a new pin directory is not a
+change to production. Promotion is a separate decision that stays with you.
+It does not write to /tmp or to any scratch directory outside the project.
+
+--------------------------------------------------------------------------
+WHAT IT NEEDS BEFORE IT RUNS
+--------------------------------------------------------------------------
+Your authorization to build. Nothing in the script substitutes for that.
+The patch branch to exist and carry the reviewed patch, committed. The script
+stops if the worktree is on the wrong branch, if it has uncommitted changes,
+or if it is still sitting on the base commit, because a pin that does not match
+a commit cannot be quoted in a brief.
+The measurement window to be genuinely over. The script proves this three
+ways: nothing listening on port 8009, no engine or helper process running from
+a pinned tree, and no live pair supervisor that would respawn a pair during
+the compile. If any of the three is present, it stops and sends you to
+stop-all.sh. It will not do the stopping itself.
+Free memory to be ample. The build runs while the box already reports very
+little free RAM; check free -g before starting.
+
+--------------------------------------------------------------------------
+HOW LONG THE BUILD TAKES
+--------------------------------------------------------------------------
+Unknown for this build. I am not going to invent a number.
+
+The only measured figure that exists for this source is archived from the
+earlier warm-repeat HIP build: its ninja log holds 178 build steps, and the
+last entry ends at 357,567 ms on that invocation's clock, which is 5 minutes
+57.567 seconds. That number is measured, but it is the end timestamp of one
+invocation as recorded in that log. It is not an end-to-end build time. It
+does not include configure, and it does not include staging, and it is not a
+forecast for this diagnostic build, which has different sources.
+
+So: configure plus build for this diagnostic engine is UNKNOWN until it is run
+once. The staged reference build is MEASURED at the figure above, as the end of
+one ninja invocation only. Treat the whole run as unknown and watch the live
+output.
+
+Why concurrency 4: this host has 16 logical CPUs, which is 8 physical cores
+with two threads each, but the box currently reports very little free memory
+and HIP translation units are memory hungry. 4 parallel jobs keeps the compile
+under the memory ceiling while still using several cores. Raising it shortens
+the build only if free memory is ample at the time.
+
+--------------------------------------------------------------------------
+WHAT SUCCESS LOOKS LIKE
+--------------------------------------------------------------------------
+Each of the six stages prints a header line beginning with ======== so you can
+see progress live. Success ends with a block like this, with real hashes:
+
+================================================================
+diagnostic engine built and staged
+pin            /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-divergence-diagnostic-0e8782e2
+engine         rpcw-hip/strata           <64 hex characters>
+helper         rpcw-cuda/strata-expert-helper  <64 hex characters>
+source commit  <commit> on warm-loan-zero-diagnostic
+build dir      .../build-warm-divergence-gfx906, embedded in the binary
+libraries      hipblas 6.1.0, amdhip64 6.1.0, rocblas xnack, verified under ...
+still required reviewer condition A4: a CUDA compile check of the patched sources before merge
+production config and the production launcher were not touched
+BUILD COMPLETE: the diagnostic pin is verified, and a window can now be briefed.
+================================================================
+
+Quote the two hashes from that block into the window brief. The same two
+hashes are also in the pin's SHA256SUMS and in its build manifest.
+
+--------------------------------------------------------------------------
+EVERY FAILURE MESSAGE, WHAT IT MEANS, WHAT TO DO
+--------------------------------------------------------------------------
+Each line below starts FAILED[STAGE N/6]: followed by the text quoted here.
+
+LOG DIR FAILED
+  The logs directory under the window folder could not be created, so no build
+  log could be kept. Check permissions and free space on the project volume.
+
+PATCH WORKTREE MISSING
+  The source worktree does not exist. Create it at branch warm-loan-zero-
+  diagnostic on the base commit, apply the reviewed patch there, then rerun.
+
+PATCH BRANCH MISSING
+  The branch is not a branch of the main repository, so there is no reviewable
+  source. Nothing can be built. Create the branch and apply the patch.
+
+WORKTREE UNREADABLE
+  git could not report the branch. The worktree is damaged or mounted wrong.
+  Repair it; do not build through it.
+
+WORKTREE ON WRONG BRANCH
+  The worktree is checked out on some other branch, so the pin would carry the
+  wrong provenance. Switch it to the patch branch, then rerun.
+
+WORKTREE STATUS FAILED
+  git status did not complete. Same as unreadable: repair before building.
+
+WORKTREE NOT CLEAN
+  Uncommitted changes are present, so the binary would not match any commit.
+  Commit them with review, or discard them deliberately, then rerun. The
+  message prints the first few entries.
+
+PATCH NOT APPLIED
+  The worktree is still exactly at the base commit, so the build would be the
+  unpatched baseline. Commit the reviewed patch. Only set
+  STRATA_DIAG_ALLOW_UNPATCHED=1 if you deliberately want an unpatched baseline
+  pin, which is a different purpose.
+
+ROCM 6.1.0 MISSING
+  The 6.1.0 userspace is not at its expected path. This box links and runs
+  gfx906 only against 6.1.0. Do not substitute /opt/rocm, which is 7.x here.
+  Restore the 6.1.0 tree first.
+
+ROCM 6.1.0 COMPILER MISSING
+  The HIP compiler inside the 6.1.0 tree is not executable. The configure line
+  pins that exact path on purpose. Restore the tree.
+
+ROCM 6.1.0 HEADERS MISSING
+  The include directory inside 6.1.0 is missing, so the mandatory include flag
+  would point at nothing and clang would fall back to the 7.x headers. Restore
+  the tree.
+
+GCC 15 INSTALL DIR MISSING
+  The gcc-15 directory is absent. Without that pin, clang picks the gcc-16
+  standard library and the HIP build fails. Restore the gcc-15 install.
+
+XNACK ROCBLAS TREE MISSING
+  The custom gfx906 rocblas tree is absent. Its Tensile kernels are the only
+  ones this deployment can load. Restore it.
+
+XNACK ROCBLAS MISMATCH
+  The expected soname is absent from that tree, so the post-build check could
+  only fail. Restore the library.
+
+OLD PIN UNVERIFIABLE
+  The old pin has no checksum file, so the helper to be staged cannot be
+  trusted. Restore the old pin.
+
+OLD PIN VERIFICATION FAILED
+  The old pin does not match its own checksums. Do not stage a helper from it.
+  Restore the pin from a known-good copy first.
+
+PIN ALREADY EXISTS
+  A pin with this name is already there. The script never overwrites a pin. If
+  it last verified, use it as it stands. If it is incomplete, move it aside
+  yourself, then rerun. This is the second-run behaviour: a second run refuses
+  rather than clobbering a good build.
+
+WINDOW DIR NOT WRITABLE
+  The window folder cannot be written, so no pin could be created there. Fix
+  permissions.
+
+SECOND BUILD PATH
+  Another build directory with this same intent exists next to the fixed one.
+  The build path is embedded in the binary, so two paths give two hashes for
+  the same source. Remove the stray directory yourself, then rerun.
+
+BUILD DIR NOT OURS
+  The fixed build directory exists but holds no cmake cache, so this recipe did
+  not make it. Move it aside; do not build over it.
+
+BUILD DIR DIFFERENT INTENT
+  The fixed build directory exists but was configured for something other than
+  the gfx906 HIP build. Move it aside rather than configuring over it.
+
+BUILD ALREADY COMPLETE
+  The engine already exists and is executable in the build directory. The
+  script refuses to clobber a good build. Stage from what exists, or move the
+  build directory aside deliberately if you truly want a fresh rebuild.
+
+WINDOW STILL SERVING
+  Something is listening on port 8009, so the window has not ended or prod is
+  up. The script never stops a lane. Run stop-all.sh, wait for its quiet check,
+  then rerun.
+
+ENGINE PROCESSES ALIVE
+  An engine or helper from a pinned tree is still running. Same action: run
+  stop-all.sh, wait for quiet, rerun. The script names the process ids.
+
+SUPERVISOR ALIVE
+  A pair supervisor is alive and would respawn its pair during the compile. Run
+  stop-all.sh first.
+
+RUNTIME SONAME MISSING
+  One of the two expected 6.1.0 sonames is absent before compiling, so the
+  post-build check could only fail. Restore the 6.1.0 tree.
+
+CONFIGURE FAILED
+  cmake rejected the flag set. Read the configure log named in the message. The
+  usual cause is a missing component in the 6.1.0 or gcc-15 tree, not the
+  flags, which are copied from AGENTS.md.
+
+BUILD FAILED
+  Target strata did not link. Read the tail of the build log named in the
+  message. A link error naming a 7.x soname means configure resolved the wrong
+  tree.
+
+ENGINE MISSING, ENGINE NOT EXECUTABLE
+  The build reported success but produced no usable engine. Do not stage;
+  investigate the build log first.
+
+BUILD PATH NOT EMBEDDED
+  Neither the full build path nor its basename appears in the binary, so the
+  binary does not belong to this build directory. Do not stage it.
+
+LDD FAILED, LDD REPORTS MISSING LIBRARIES
+  A dependency did not resolve under the runtime library path. The library
+  trees on disk are incomplete. Restore them; do not stage.
+
+WRONG HIPBLAS, WRONG AMDHIP64, WRONG ROCBLAS
+  One soname resolved to somewhere other than where it must. This is the
+  misbuild signature: the wrong userspace was picked up. Do not stage. Check
+  that nothing has reintroduced a 7.x path.
+
+FOREIGN ROCM PATH
+  A 6.4 or 7.x library appeared in the link, which bare ldd would have hidden
+  because ldconfig resolves the 6.4.4 directory. The binary must not be staged.
+
+DIAGNOSTIC SWITCH ABSENT
+  Neither diagnostic environment name appears in the binary, so it cannot emit
+  trace records or a loan receipt. The patch is not in the built sources. Commit
+  and rebuild. Only bypass with STRATA_DIAG_ALLOW_UNPATCHED=1 for a deliberate
+  baseline.
+
+PIN CREATE FAILED, PIN SUBDIR FAILED
+  The pin could not be created or filled. If a pin now exists, it is incomplete.
+  Move it aside yourself; the script will not delete it for you.
+
+ENGINE COPY FAILED, HELPER COPY FAILED, PROOF COPY FAILED
+  A copy into the pin did not complete. The pin is incomplete. Move it aside
+  yourself before rerunning.
+
+SUMS WRITE FAILED
+  The checksum file could not be written. The pin is incomplete.
+
+PIN VERIFICATION FAILED
+  The new pin does not match its own checksums. Do not use it. Investigate
+  before any brief.
+
+PROOF WRITE FAILED, MANIFEST WRITE FAILED
+  A record file could not be written. The pin would be undocumented. Fix the
+  filesystem situation and rerun after moving the partial pin aside.
+
+--------------------------------------------------------------------------
+SAFE TO RUN TWICE
+--------------------------------------------------------------------------
+A second run does three separate refusals rather than one: it refuses if the
+pin exists, it refuses if the engine already exists in the build directory, and
+it refuses if a second build path for the same intent appears. In every case it
+stops before deleting or overwriting a good binary. There is no code path that
+removes an existing engine or an existing pin.
+
+--------------------------------------------------------------------------
+THE ONE THING TO REMEMBER
+--------------------------------------------------------------------------
+Nothing in this script touches production configuration or the production
+launcher. It produces a new binary, in a new pin directory, with its hashes and
+its manifest, and nothing else. Promoting that binary is a separate operator
+decision, made after the build, not by this script.

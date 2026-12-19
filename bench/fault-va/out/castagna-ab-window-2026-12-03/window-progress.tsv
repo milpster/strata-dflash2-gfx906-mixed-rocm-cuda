@@ -1,0 +1,25 @@
+ts	round	arm	boot_ok	knob_line	leg_rc	wall_s	notes
+2026-12-03T02:27:29+01:00	1	A0	1	-	1	NA	norec
+2026-12-03T02:29:48+01:00	1	A1	1	-	1	NA	norec
+2026-12-03T02:32:26+01:00	1	A2	1	-	1	NA	norec
+2026-12-03T02:40:26+01:00	1	A0	1	-	1	NA	norec
+2026-12-03T02:42:54+01:00	1	A1	1	-	1	NA	norec
+2026-12-03T02:45:36+01:00	1	A2	1	-	1	NA	norec
+2026-12-03T03:01:38+01:00	1	A0	1	-	1	NA	norec
+2026-12-03T03:03:35+01:00	1	A1	1	-	1	NA	norec
+2026-12-03T03:05:32+01:00	1	A2	1	-	1	NA	norec
+2026-12-03T03:07:18+01:00	1	A3	1	-	1	NA	norec
+2026-12-03T04:55:13+01:00	1	A0	1	-	0	277.772	wall=record
+2026-12-03T05:01:26+01:00	1	A1	1	native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=1 rg=8 grid_stride=0 gy=0	0	276.792	wall=record
+2026-12-03T05:07:57+01:00	1	A2	1	native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=4 grid_stride=0 gy=0	0	283.687	wall=record
+2026-12-03T05:14:18+01:00	1	A3	1	native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=8 grid_stride=1 gy=0	0	274.405	wall=record
+2026-12-03T05:20:42+01:00	1	A4	1	native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=8 grid_stride=1 gy=8	0	277.117	wall=record
+2026-12-03T05:27:00+01:00	1	A5	1	native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=1 rg=4 grid_stride=1 gy=8	0	271.104	wall=record
+2026-12-03T05:33:20+01:00	1	A6	1	-	0	273.811	wall=record
+2026-12-03T05:39:45+01:00	2	A0	1	-	0	278.289	wall=record
+2026-12-03T05:46:11+01:00	2	A1	1	native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=1 rg=8 grid_stride=0 gy=0	0	279.384	wall=record
+2026-12-03T05:52:34+01:00	2	A2	1	native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=4 grid_stride=0 gy=0	0	275.643	wall=record
+2026-12-03T05:59:00+01:00	2	A3	1	native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=8 grid_stride=1 gy=0	0	279.492	wall=record
+2026-12-03T06:05:19+01:00	2	A4	1	native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=8 grid_stride=1 gy=8	0	272.254	wall=record
+2026-12-03T06:11:40+01:00	2	A5	1	native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=1 rg=4 grid_stride=1 gy=8	0	274.509	wall=record
+2026-12-03T06:18:10+01:00	2	A6	1	-	0	282.934	wall=record

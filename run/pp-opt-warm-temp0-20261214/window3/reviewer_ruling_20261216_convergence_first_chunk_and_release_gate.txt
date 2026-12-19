@@ -1,0 +1,283 @@
+reviewer ruling, 2026-12-16: convergence, the first-chunk result, the release gate, and the order of work
+
+file: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/reviewer_ruling_20261216_convergence_first_chunk_and_release_gate.txt
+written: 2026-12-16, by a bounded record-keeper lane, during production being up and serving on port 8009
+scope: one reviewer's positions on this campaign, recorded from a live session's report of them, plus one
+  later measured fact that closes a question the ruling left open. The ruling is recorded, not evaluated
+  and not extended. Nothing here is a measurement of this lane's own.
+
+Reading rule for this file. There is no verbatim reviewer wording in this file, so no double quotation
+marks appear anywhere in it. That follows the rule stated in the sibling file
+operator_rulings_20261216_next_window_and_helper_policy.txt, which gives authority only to text inside
+double quotation marks marked as the source's own words, and says a lane that does not hold the wording
+must say so and record only the selection rather than reconstruct it. This lane holds the substance of
+the ruling but not its sentences, so it records substance and offers no quotation.
+
+How to read the two kinds of block. Blocks headed REVIEWER POSITION are the reviewer's rulings. They are
+his positions, not measured fact, and each carries the qualification he attached to it. Blocks headed
+LATER MEASURED FACT are campaign measurements produced by a named lane at a stated date. A reader must
+not move a claim from one kind to the other.
+
+Dating. Every item states its date in the body where a date matters, in the same form as the sibling file
+(CORRECTED 2026-12-16, Measured on 2026-12-16). Corrections to this file go in the same shape, original
+text kept and marked superseded.
+
+------------------------------------------------------------------------------------------------------
+ITEM ONE. Convergence on the expert-residency suspect. Real as mechanism class, empty as measurement.
+------------------------------------------------------------------------------------------------------
+
+REVIEWER POSITION, 2026-12-16. Two lanes reached the same suspect from opposite directions. One came from
+documentation about what is guaranteed when adaptation is disabled. The other came from the kernels,
+where the combine is said to be unable to tell which engine produced a row.
+
+He ruled that convergence real at the level of mechanism class, and empty at the level of measurement.
+The gap is specific: neither lane measured that the two expert paths actually produce different numbers
+for the same row. One lane infers a difference from a documentation caveat. The other observes that
+agreement is never enforced. Neither observation is a measurement of difference.
+
+He noted two things that follow. Agreement between the paths is compatible with a missing assertion, so
+observed agreement does not confirm either lane. And if the two paths do agree bit for bit, both lanes
+collapse at once, so their independence is not real independence.
+
+He ruled expert residency the lead suspect, but conditional. The conditional that matters is whether the
+arms differ in a parameter that changes residency. If no arm varies such a parameter, the suspect is not
+being tested by the arms in hand.
+
+------------------------------------------------------------------------------------------------------
+ITEM TWO. The first-chunk result. Half right, in a way that matters.
+------------------------------------------------------------------------------------------------------
+
+REVIEWER POSITION, 2026-12-16. He tested the belief that a difference present after the first 16384-token
+read supports the routing suspicion, and ruled it half right.
+
+The half that fails: a divergence in chunk one is the common prediction of every candidate, including the
+batched-attention path over 16384 positions, which is the largest reduction in the whole run. A fact that
+every candidate predicts cannot rank candidates. As evidence it raises nothing above anything else, and
+as a discriminator it is empty.
+
+The tension he found with the campaign's own reasoning: heavy routing predicts many near-ties and
+therefore rare flips. What was measured instead is 22 of 34 values differing in the first line, and zero
+of forty positions agreeing. That is a saturated systematic offset. It is closer to a deterministic
+arithmetic difference between two paths than to occasional near-tie flips, which is not the shape heavy
+routing predicts.
+
+What he allowed: an identical all-zero row pattern in every leg argues against an uninitialised or
+partially written buffer in the hashed state. He added that a digest has no gradient, so zero of forty
+positions agreeing establishes existence only. It says nothing about where the difference enters, how
+large it is, or which candidate it favours.
+
+------------------------------------------------------------------------------------------------------
+ITEM TWO, WITHDRAWN 2026-12-16: the first-chunk localisation of the divergence.
+------------------------------------------------------------------------------------------------------
+
+WITHDRAWN, 2026-12-16, by a bounded record-keeping lane, on the reconciliation of the two instruments the
+campaign had treated as separate. What is withdrawn is the first-chunk conclusion the paragraph above
+records: that a per-chunk hash comparison localised the divergence to the first chunk. The original text
+of item two stands above, unedited and visible, and is superseded only as to that conclusion. All engine
+coordinates below are commit 0e8782e2 in this repository, and no line number above or below is carried to
+any other tree.
+
+One. There is no per-chunk hash in this arm. The GDN_HASH emitter is src/prefill/prefill.cpp:8257, gated
+at 8245. Measured by this lane at 0e8782e2: the chunk loop opens at prefill.cpp:4318 at brace depth 2,
+its body is depth 3, and it closes at prefill.cpp:8124 back to depth 2. The gate at 8245 is depth 2 and
+the fprintf at 8257 is depth 3, which makes the emitter block a sibling of the chunk loop rather than a
+member of its body, that is, after the loop. So one line is printed per run_impl call, and its values are
+the state as that pass left it, cumulative over everything read so far.
+
+Two. The only chunk-granular instruments in source did not fire. STATE_HASH_GDN is emitted on the serve
+path at src/program/generate.cpp:20455 and STATE_HASH at src/program/generate.cpp:20510, and both are
+absent from all six leg logs in both arms: zero STATE_HASH_GDN lines and zero STATE_HASH at= lines in the
+three step2 logs, leg_warmup.engine-log.txt, leg_warm_repeat_1.engine-log.txt and
+leg_warm_repeat_2.engine-log.txt under step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records, and in
+the same three names under boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records.
+Each serve-path caller also requires prompt_cache above zero (generate.cpp:20980, 21026 and 24661 each
+test o.prompt_cache > 0), so the instruments that could have given a chunk-granular reading emitted
+nothing here.
+
+Three. The chunk attribution was derived arithmetic and never a measured field. The format string at
+prefill.cpp:8257 carries nothing but the assembled hash list: no stage, chunk or layer-range identity is
+printed on the line. The analyzer handoff itself records the substitution, at step2_analyzer_handoff.txt
+lines 80 to 82: chunk = ordinal // 4 + 1, pass position = ordinal % 4 + 1, with positions called logical
+labels from the strict alternation and marked derived-positional, never asserted as engine truth.
+
+Four. A divergence already present in the earliest emission forces every later emission to differ,
+because the state is cumulative. Zero of 40 whole lines identical is the predicted consequence of the
+first emitted line differing, not a counter-observation to it. The apparent contradiction between the
+campaign's two claims was an artefact of reading 40 cumulative snapshots as 40 independent chunk
+verdicts.
+
+Five. What survives is weaker and is not refuted: the earliest emitted whole-state line already differs,
+and every later line differs with it. That statement places the divergence in no chunk. This lane names
+no cause for the divergence and proposes no experiment.
+
+The 0-of-40 figure and the weight it must carry. The number is sound, and this lane reproduced it. Over
+the three step2 leg logs named in point two, warmup against repeat_1, warmup against repeat_2 and
+repeat_1 against repeat_2 each compare 40 positions with 0 whole lines identical, and the same three
+pairs in the boundary arm reproduce 0 of 40. But those 40 positions are 40 cumulative snapshots of one
+running state, not 40 independent comparisons, so the count carries roughly one bit of information
+rather than forty. Wherever this campaign quotes 0 of 40, that weight qualification must travel with it.
+
+The 22-of-34 figure, corrected. The paragraph above records 22 of 34 values differing in the first line
+as though one number described the set. Measured by this lane on the first GDN_HASH line of each leg, 34
+values long in every leg, the step2 arm gives 21 of 34 for warmup against repeat_1, differing from entry
+2 (leg_warmup.engine-log.txt:36 against leg_warm_repeat_1.engine-log.txt:35), and 22 of 34 for warmup
+against repeat_2, differing from entry 1 (leg_warmup.engine-log.txt:36 against
+leg_warm_repeat_2.engine-log.txt:34), and 22 of 34 for repeat_1 against repeat_2, differing from entry 1
+(leg_warm_repeat_1.engine-log.txt:35 against leg_warm_repeat_2.engine-log.txt:34). So 22 of 34 holds for
+two of the three step2 pairs and 21 of 34 for warmup against repeat_1, and a single figure quoted for the
+set overstates the agreement in one pair while understating it in another. A first-difference index is a
+property of one pair only.
+
+Release condition. Any release condition that rested on localising the divergence to the first chunk
+loses that support. This does not by itself change any other condition, and this file does not re-score
+the checklist, which has its own owner.
+
+DISCLOSURE, 2026-12-16, recorded in this file only, so that it is counted once. The lane that performed
+this reconciliation reported that an early draft of one of its command strings contained a shell redirect
+into window3/scratch_range_fix; that draft string was never executed, the command actually run was a
+different one, a stat check afterwards confirmed the file does not exist, and no count or figure in this
+record is affected.
+
+------------------------------------------------------------------------------------------------------
+
+ITEM THREE. The release condition about unreadable environment keys. Two questions in one framing.
+------------------------------------------------------------------------------------------------------
+
+REVIEWER POSITION, 2026-12-16. He ruled the instinct directionally right and the framing wrong: it
+merged two questions that answer differently.
+
+Question one, does this block a window. It depends only on whether some arm varies one of the absent
+keys. That is a free diff, and it is cheap to answer.
+
+Question two, are dead keys sitting in the live configs. That is a separate cleanup question, and it is
+independent of the window. It does not gate a window and a window does not settle it.
+
+He refused the existing guard commit as a release gate, on three grounds. Its comparison set omits the
+host server process tree, so it would false-refuse a legitimate key. It passes keys that are present in
+the binary but dead on this architecture. It passes keys that are honoured only by the runner.
+
+He proposed a positive control instead: vary a key whose effect is measurable, and require a measurable
+change before any window is trusted. A gate that has never been shown to fail on a known-bad input is not
+a gate.
+
+He also noted that seven keys absent from the binary and six keys unreferenced in source are different
+sets, and the live-risk set is their intersection rather than their union. He raised a retroactive
+question as well: which keys past arms varied. That question is answered later in this file, under
+item eight.
+
+------------------------------------------------------------------------------------------------------
+ITEM FOUR. His own earlier boot prohibition, and what still binds a boot.
+------------------------------------------------------------------------------------------------------
+
+REVIEWER POSITION, 2026-12-16. He recorded that the two grounds he had set for that prohibition were the
+engine conflict and the approved-blob match. Both were discharged on the campaign's report.
+
+He stated plainly that he had verified neither himself, and that his prohibition did not survive on those
+two grounds. A ground discharged on another lane's report is discharged as far as the record goes, and
+he did not claim otherwise.
+
+What still binds a boot, as he recorded it: production is serving with a subagent on it; the parent may
+stop production only between subagent turns; and any discriminator boot needs a production-down operator
+window. So the prohibition of item seven is not the earlier one restated. It stands on current production
+occupancy and on the operator's window, not on the two discharged grounds.
+
+------------------------------------------------------------------------------------------------------
+ITEM FIVE. His sequencing. Free checks first, reproducibility second, the trace last.
+------------------------------------------------------------------------------------------------------
+
+REVIEWER POSITION, 2026-12-16. Do not boot the trace window next.
+
+Order of work he set:
+
+  first, the free checks. These cost nothing and ask no one for a window.
+  second, a reproducibility discriminator inside the unchanged regime. Its arms are a duplicate of an
+  existing arm at its current adaptation setting, against a duplicate with adaptation pinned off.
+  third, the trace window, as fallback rather than as the next step.
+
+He placed the synchronisation switch in reserve rather than first, for two reasons: it is a
+one-directional falsifier that can hide a race, and it perturbs timing enough to mask a flaky failure.
+
+------------------------------------------------------------------------------------------------------
+ITEM SIX. The fifth over-reading he predicted, and the demand it produced.
+------------------------------------------------------------------------------------------------------
+
+REVIEWER POSITION, 2026-12-16. He predicted that the campaign would read chunk-one divergence plus
+routing-heavy prefill as a narrowing to routing and therefore to residency, and would quietly drop the
+batched-attention candidate while doing so. The campaign then did exactly that, which makes the
+prediction a recorded event and not only a warning.
+
+His demand: pre-commit in writing to one observation that would refute the lead suspect, because a
+hypothesis that cannot name its refutation is not being tested.
+
+That demand was subsequently satisfied by a separate file, cited here by name and sha rather than
+restated: what_would_refute_the_expert_residency_suspect.txt, sha256 009b25740e7981db (full digest
+009b25740e7981db53df83d7de5fe2c333b0fd05fbc4b6a6894513dd68a43ec4), 110 lines. Verified by this lane on
+2026-12-16 by reading that file and hashing it.
+
+------------------------------------------------------------------------------------------------------
+ITEM SEVEN. His forbidden list.
+------------------------------------------------------------------------------------------------------
+
+REVIEWER POSITION, 2026-12-16. The following are prohibited, each as a standing prohibition:
+
+  1. Any boot, engine start, build or GPU work, until three records exist: the arm-parameter diff, the
+     config-identical reproducibility comparison, and the release-condition arm diff.
+  2. Merging the guard commit while its comparison set omits the host server process tree.
+  3. Interpreting any leg that varied a key unreferenced in source.
+  4. The sync switch as first discriminator.
+  5. Any change to the operator's test regime, including shortening the prompt.
+  6. Editing live configs while a window is armed or in flight.
+  7. Any request to port 8009 while a subagent occupies it.
+  8. Any claim about magnitude, location or ranking drawn from the chunk hash instrument.
+  9. Building new harness where an existing script might answer.
+
+These are recorded as written, without softening. Item seven is not the earlier boot prohibition of item
+four: the earlier one lost its grounds, this one stands on current production occupancy, on the operator's
+window, and on the three records named in prohibition one.
+
+------------------------------------------------------------------------------------------------------
+ITEM EIGHT. Later measured fact: the retroactive key audit has been answered.
+------------------------------------------------------------------------------------------------------
+
+LATER MEASURED FACT, recorded 2026-12-16, measured by a separate lane, attributed to that lane and not to
+the reviewer. This block is separated from the ruling because it is not part of it.
+
+A separate lane swept the recorded arms and found that no leg varied any of the six dead keys. Every
+configuration carrying them carries the identical six values, and the ladder mutates only three live keys
+before boot.
+
+This answers the retroactive question raised in item three, and only that question. It does not alter the
+ruling's other positions. The guard commit is still refused as a release gate on its three grounds. The
+positive control is still required. Prohibition three of item seven still stands for any future leg.
+
+------------------------------------------------------------------------------------------------------
+SOURCES
+------------------------------------------------------------------------------------------------------
+
+  all eight items: the reviewer's positions as reported to this lane at dispatch, 2026-12-16. No verbatim
+    wording was held by this lane, so no quotation is offered anywhere in this file.
+  item six, cited file and digest: what_would_refute_the_expert_residency_suspect.txt in this directory,
+    sha256 009b25740e7981db53df83d7de5fe2c333b0fd05fbc4b6a6894513dd68a43ec4, 110 lines, read and hashed
+    by this lane on 2026-12-16.
+  item eight: the separate lane's sweep of the recorded arms, as reported at dispatch of this lane,
+    2026-12-16.
+  reading rule conventions: operator_rulings_20261216_next_window_and_helper_policy.txt, header block and
+    its reading rule.
+
+------------------------------------------------------------------------------------------------------
+WHAT THIS FILE DOES NOT DO
+------------------------------------------------------------------------------------------------------
+
+  It does not authorise a build, a boot, a window or an arm. It does not evaluate the ruling, extend it,
+  or add analysis of this lane's own. It leaves every launch decision with the operator.
+  It claims no measurement as its own. The only facts this lane established itself are the existence
+  check on this path, the digest and line count of the cited file, and the digest, byte and line count of
+  this file as reported to the caller.
+  It deletes no history.
+
+------------------------------------------------------------------------------------------------------
+COMMIT STATUS (operator rule 11)
+------------------------------------------------------------------------------------------------------
+
+  This file is new and untracked. It remains uncommitted, and it is owed a merge request naming main, not
+  master, because this repository has no master branch.

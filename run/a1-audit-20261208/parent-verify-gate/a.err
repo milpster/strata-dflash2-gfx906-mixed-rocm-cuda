@@ -1,0 +1,3 @@
+usage: speed_window_leg_gate.py [-h] --record RECORD --blog BLOG --bs BS
+                                [--be BE] [--wait-seconds WAIT_SECONDS]
+speed_window_leg_gate.py: error: the following arguments are required: --blog, --bs

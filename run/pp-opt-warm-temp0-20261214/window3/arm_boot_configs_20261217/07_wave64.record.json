@@ -1,0 +1,13 @@
+{
+  "arm": "07_wave64",
+  "status": "NOT BOOTABLE",
+  "arm_reason": "No recorded or qualified serving launcher binding for this compile-only engine; standalone diagnostics are not a serving route.",
+  "config_file": null,
+  "json_sha256": null,
+  "args": null,
+  "effective_args": null,
+  "exe": "/mnt/srcds/Strata/v0240_iq_odd_tail_parity_20261217/revision_even_pairs_gfx906/engine_compile/build/strata",
+  "exe_sha256": "89afe1696114b4f990426d54e57b45b6ad4276879f9e31c0249bf16a2afa42b4",
+  "exe_size_bytes": 50647928,
+  "launcher": null
+}

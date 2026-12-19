@@ -1,0 +1,144 @@
+diagnostic engine build design
+
+file: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/diagnostic_engine_build_design.txt
+source: designer session ses_d83c97c6bffegmTJylni9N8sO6, message msg_27c9a654b001xbmQCTz9NBMufl, 2026-12-16 02:07
+written by the notes lane ses_d83c97c68ffehfDQys8PK4ES6C on 2026-12-16 from that message; text unchanged, layout only
+
+contents
+  recommendation  line 14
+  design items  line 22
+  build and staging recipe  line 89
+  open decisions for the reviewer  line 130
+  what I could not verify  line 138
+
+1. recommendation
+
+Recommendation: approve the isolated engine build for boundary digests and BLAS call records now, in parallel with the two environment-only checks. Do not make Tensile winner capture a condition of this build.
+
+The engine can record exactly what it asked hipBLAS to run, but the selected solution lives inside rocBLAS. Keep the custom gfx906 rocBLAS and the expert helper unchanged for the first pass.
+
+This is a read-only plan. No files were changed, no binaries were run, and no GPU or serving process was touched. Static below means source or artifact inspection; measured means a saved measurement; proposed means design or calculated cost, not a runtime result. In the design items, prefill.cpp and gemm.cu refer to src/prefill/ in the warm-repeat worktree.
+
+2. design items
+
+  item 1. Scope and switches
+      choice: Proposed: STRATA_WARM_DIVERGENCE_TRACE is a bitmask: 0x1 coarse boundary digests, 0x2 interior digests, 0x4 BLAS call records. Unset or 0 is off; use 0x3 for the full boundary map and 0x7 only when the call records are needed too. Filter by stage owner 0, outer chunk index 0, T=16384, L0/L1 and pass 0; record the cyclic visit and half. Stop capture at L1 top-k. Don't select the chunk using run_impl's local c0 alone: the cyclic caller invokes it separately for each visit.
+      why: Keeps the 154,734-token prompt, temperature 0.0, helper, drafting and loop T=2 unchanged. When off: no diagnostic allocations, file opens, callbacks, BLAS queries or device work.
+      source line: prefill.cpp:4318-4335,5026-5029,9789-9825; src/program/generate.cpp:4733-4792; saved window-config.json:92-124.
+
+  item 2. First capture: split at the L0→L1 handoff
+      choice: Proposed 0x1: digest L0 and L1 exact m.ids/m.w (int32/FP32, 1.25 MiB per layer) immediately after route, before overrides; L0 FP32 m.R (640 MiB) after MoE HC write and any active steering, before PLE; and the recurrence state and convolution history separately, immediately after the GDN update for each layer (3.12 MiB combined per layer).
+      why: A changed L0 handoff puts a difference on the L0 side; a matching handoff with a changed L1 state moves the comparison to L1 inputs and computation, including PLE history and entering GDN state. The exact route endpoints avoid relying on claim counts. This is ~649 MiB of device reads, seven 128-bit results (112 bytes D2H), and zero added host synchronizations at either layer.
+      source line: prefill.cpp:4174-4175,5273-5275,5317-5325,5665-5673,7833-7841; include/strata/core/geometry.hpp:31-35.
+
+  item 3. Digest method and drain
+      choice: Proposed: hash raw bits in logical index order with a deterministic, two-lane 64-bit integer reduction and a fixed block/merge order. Use the same definition for host-resident inputs. Keep dtype, shape and digest version in the record; exclude padding, preserve signed zero and NaN payloads. Enqueue the read-only reductions on the producing stream before reuse, store only the digests, then enqueue one small asynchronous D2H into pinned memory before the existing cyclic handoff wait. Serialize after that wait.
+      why: No full-tensor D2H, no per-layer readback fence and no new dependency on the expert-copy stream. Same-stream ordering matters: GDN and MoE scratch alias, and several buffers are reused across halves. If an alternate path lacks the verified drain point, mark it unsupported rather than adding a hidden wait.
+      source line: prefill.cpp:2530-2552,7560-7563,7962-7972.
+
+  item 4. Interior: L0 and L1 GDN counterparts
+      choice: Proposed 0x2: at L0, capture initial FP32 residual R after embedding broadcast (640 MiB). At both layers, capture entering state/history just before the update; capture attention-half mixed_h and mixed_bf (FP16 on this arm, 80 MiB each) after HC mix; FP32 qkv, z, ab after their projections and any additions, before gates (640, 384, 6 MiB); FP32 hbuf, gate, beta after convolution/gate preparation and before recurrence (640, 3, 3 MiB); live FP16 y_h after recurrence, excluding stride padding (192 MiB); FP32 projected bo after GDN out projection (160 MiB); and FP32 R after the attention-half HC write (640 MiB). The immediate post-update state is already in 0x1.
+      why: Separates unequal entering state or HC input from projection drift, then separates convolution/gates, recurrence, output projection, and the attention-to-MoE write. The two GDN input images are distinct operands even though both are FP16.
+      source line: prefill.cpp:225-226,2450-2454,2542-2544,4513,5228-5238,5273-5333,7833-7841; src/prefill/kernels.cu:73-86,280-298.
+
+  item 5. Interior: both routers and L0 expert branches
+      choice: Proposed 0x2: for both routers, FP16 mixed_bf immediately before projection (80 MiB) and FP32 logits after the final score update, before top-k (32 MiB). At L0, hash finalized host slot_h/src_h (0.625 MiB each); device FP32 Dm's local range after the last local down launch and before helper staging (at most 1,600 MiB); FP32 shared and sg after the shared branch (160 MiB + 64 KiB); and the helper's ordered claim/placement map and validated FP32 hp_rows before scatter. Also digest the applied helper Dm range after its H2D, before combine.
+      why: Maps are needed to distinguish different inputs or assignments from different expert arithmetic. Separate helper reply and applied-row digests distinguish a changed reply from changed placement. The saved L0 claim had 253 rows, so each FP32 helper output scan is 2.47 MiB. This can all be done with the existing helper binary.
+      source line: prefill.cpp:5659-5665,5744-5766,6296-6322,6356-6367,7489-7522,7581-7610,7634-7718,7745-7746; saved records/leg_warmup.engine-log.txt:3.
+
+  item 6. Interior: L0 combine, HC write and L1 PLE
+      choice: Proposed 0x2: digest FP32 bo after combine, before HC write (160 MiB); FP32 inj after it is produced for the write (256 KiB per half); and L1 PLE's entering history plus its resulting FP32 R and history after the entire PLE block (640 MiB + 360 KiB at output). Reuse the 0x1 L0 post-write R as the PLE residual input; do not scan it twice.
+      why: Locates the first difference between expert outputs, combine, HC write and PLE. L0's MoE-to-L1 write is not fused with the next norm when PLE is on. Zero added waits here too.
+      source line: prefill.cpp:5072-5124,5229-5231,7745-7746,7776-7789,7833-7841; include/strata/kernels/ngram.hpp:31-40.
+
+  item 7. Targeted operands, if an interior result differs
+      choice: Proposed, not in the first capture: for a differing local expert, digest its exact gathered FP16 Xs, consumed packed/dequantized weights and gate/up or down operand before reuse. Full Xs would be 800 MiB; per expert it is rows × 2560 × 2 bytes. For a differing helper reply, digest the built wire payload before send: at saved L0 sel=199, image alone is 1.94 MiB FP32, 0.55 MiB Q8_1, or 0.55 MiB Q8_K, plus maps/header. A packed wire is the upload image; an FP32 wire is quantized inside the helper, so the engine-only build cannot fingerprint that post-quantization image.
+      why: Only pay to inspect the inputs of the branch that differs. In particular, reading a streamed blob before its release event adds work inside its lifetime and may mask the suspected timing fault. The wire and reply can be hashed from existing host bytes without a GPU wait.
+      source line: prefill.cpp:6390-6405,6485-6499,6774-6778,7468-7522; src/core/expert_helper_socket.cpp:781-841,844-851; tools/mixed_gpu/sidecar/helper_main.cpp:920-948.
+
+  item 8. BLAS call record: what the engine sees
+      choice: Proposed 0x4: zero extra GPU waits. At the actual hipblasGemmEx enqueue, record a per-handle sequence, semantic site (layer/half, projection or expert/group, tile), device/handle/stream IDs, (m,n,k)=(N,T,K), transposes, leading dimensions as passed, dtypes, compute type, alpha/beta, requested algorithm and returned status. Record atomics/pointer mode on handle setup, not by querying every call. Capture the f16_inplace and f16_to_f16 sites first; also cover FP16→FP32 and BF16 fallbacks if reached. Tag an alternate dispatch as such, not as a default hipBLAS call.
+      why: f16_inplace passes 2*ldy for the half output before widening; recording just a high-level shape loses this distinction. Handles and pointers are process-local correlation data, not cross-boot comparison keys. Upstream HIPBLAS forwards solution_index=0 and flags=none: the requested default is not the selected winner.
+      source line: gemm.cu:563-567,688-712,1090-1101,1196-1200,1218-1219,1282-1285,1356-1370,1407-1421; include/strata/platform/hip_compat/cublas_v2.h:16,24-33; HIPBLAS 6.1 wrapper:33175-33202 https://github.com/ROCm/hipBLAS/blob/rocm-6.1.0/library/src/amd_detail/hipblas.cpp#L33175-L33202.
+
+  item 9. Workspace and actual Tensile winner
+      choice: Static: HIP cublasSetWorkspace here is a no-op. A read-only rocblas_get_device_memory_size sample, only after confirming the deployed AMD handle representation, gives the handle's configured memory size, not per-call available or consumed workspace. Do not put the live handle in size-query mode. Proposed if separately approved: patch the matching rocBLAS at the final selection/dispatch boundary, after findBestSolution and fallback, around requiredWorkspaceSize, gsu_malloc and adapter.launchKernels. Record selected solution ID/name, available and required workspace, allocation outcome and launch names, correlated to the engine call.
+      why: Upstream selection uses get_available_workspace(), which is not the public size getter. Upstream Tensile already has a winner-print bit, but its Running kernel: line goes to std::cout, so it is not an acceptable substitute on this server. A compatible private rebuild of the custom xnack library is out of scope for this engine pin; no replacement in /home/srcds/rocm-gfx906-xnack.
+      source line: HIPBLAS 6.1 handle creation:488-495 https://github.com/ROCm/hipBLAS/blob/rocm-6.1.0/library/src/amd_detail/hipblas.cpp#L488-L495; rocBLAS 6.1 getter:383-391 https://github.com/ROCm/rocBLAS/blob/rocm-6.1.0/library/src/handle.cpp#L383-L391; selection workspace:404-409 https://github.com/ROCm/rocBLAS/blob/rocm-6.1.0/library/src/tensile_host.cpp#L404-L409; winner and launch:1084-1135 https://github.com/ROCm/rocBLAS/blob/rocm-6.1.0/library/src/tensile_host.cpp#L1084-L1135; Tensile winner print:1330-1331 https://github.com/ROCm/Tensile/blob/rocm-6.1.0/Tensile/Source/lib/source/ContractionSolution.cpp#L1330-L1331.
+
+  item 10. Sink and per-leg budget
+      choice: Proposed: separate destination variable STRATA_WARM_DIVERGENCE_TRACE_PATH is a path prefix, not an enable switch. When enabled, exclusively open <prefix>.<pid>.trace at startup. Serialize bounded, versioned records with request ordinal, stage/chunk/visit/layer/half, and completion or truncation status. Write and flush each record at drain, not from the GEMM or helper submission path. Sink errors invalidate the trace; never fall back to stdout/stderr. With a 256-byte record cap, 0x1 is ≤2.25 KiB/leg including two bookends; 0x3 is ≤16 KiB/leg with 64 records, ≤1 KiB digest D2H and about 8.9 GiB scanned for the listed boundaries. 0x4 adds ≤256 bytes × actual BLAS call count, plus handle definitions, and no tensor D2H. Scope that count to the same chunk and layer window; record overflow as incomplete.
+      why: stdout is the line protocol, including token records; stderr is the existing engine log. A small file does not mean small device traffic. The BLAS call count and elapsed overhead have not been measured.
+      source line: serve/server.py:1363-1365,1551-1605,1692-1705,3030-3045; buffer and drain anchors above.
+
+  item 11. Timing and byte parity
+      choice: Proposed: no change to normal math, operands, launch geometry, stream assignment or the relative order of existing launches; add observation commands only. Buffer CPU records; no per-call flush on the hot path. Even with zero new fences, reductions extend the compute stream, D2H adds traffic, host hashing costs CPU, and drain writes can delay the next visit. Leave the existing claim/state diagnostics fixed across comparisons; do not turn on the full routing dump or STRATA_DBG_NAN to fill gaps.
+      why: Inferred: an enabled trace can change overlap or hide the flip. If the flip disappears, the result is inconclusive under instrumentation, not a fix and not proof of a race. Even matching digests only constrain recorded boundaries; differing digests identify the earliest recorded difference, not necessarily its cause.
+      source line: prefill.cpp:5717-5733,7747-7772,7962-7972,8245-8257; gemm.cu:1369-1377.
+
+  item 12. Build, stage and historical cost
+      choice: Static: the historical build-warm-repeat-hip/strata and staged rpcw-hip/strata compare byte-for-byte. The saved manifest pins engine 638131f9… and helper bd0e9971…. Measured, archived: HIP Ninja's final link ended 357,567 ms (5 min 57.567 s) from that invocation's elapsed clock. This excludes configure and staging; I found no separate end-to-end build wall time in the brain file or window records. It is not a forecast for the diagnostic build. Use the isolated recipe below.
+      why: Keeps the production binary, config, and original pin untouched. The historical build cache and ldd provide concrete comparison points for the new manifest.
+      source line: /mnt/srcds/Strata/AGENTS.md:103-130; brainfile.txt:540-545; build-warm-repeat-hip/.ninja_log:2-4,175-180; build-logs/hip-build.log:25876; build-logs/hip-ldd.txt:2-4; old pin SHA256SUMS:1-2.
+
+  item 13. Qualification and warm-repeat reading
+      choice: Proposed: use the unchanged operator regime and separate fresh boots against the staged reference. Off gate: the diagnostic binary with mask unset must produce the same first-logits file bytes and matching claim-trace and GDN_HASH lines on the first request, with no new trace file. On gate: for the exact mask to be used, require the same first token, matching claim lines and GDN digits on that first request, and complete trace records with the expected shape/visit coverage. Compare first-logits bytes here too; matching first token alone can hide a changed tensor. A first-request mismatch blocks qualification; this is a parity check, not the warm reproducibility verdict. Then compare warm legs in the same engine process, by semantic record key, earliest boundary first.
+      why: Require pinned identities and valid legs with the expected helper/drafting path, no reuse and no helper failures. A missing record, changed scope/ownership, or a flip that moves outside the captured interval is inconclusive for locating the first numerical link. A matching digest map despite different text means the difference was not localized by this map. A changed BLAS argument or winner is correlation, not proof; matching call arguments do not prove matching winners.
+      source line: src/program/generate.cpp:4785-4805,23998-24009; prefill.cpp:6199-6227,8245-8257,9789-9825; brainfile.txt:947-977.
+
+3. build and staging recipe
+
+Build and staging recipe, for an authorized builder, not executed here. Create a new branch and worktree at 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae, apply only the diagnostic patch there, and build target strata. Keep the historical Release configuration and the gfx906 compatibility backend; do not also enable STRATA_ENABLE_HIP. The helper is CUDA-only and is copied from the existing verified pin, not rebuilt here. AGENTS.md:109-128; saved build-warm-repeat-hip/CMakeCache.txt:60-63,142-157,261,763-799,853; CMakeLists.txt:93-96,1424,1448-1449.
+
+wt=/mnt/srcds/Strata-wt-warm-divergence-diagnostic
+build="$wt/build-warm-divergence-gfx906"
+base=/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3
+old="$base/candidate-pin-warm-repeat-0e8782e2"
+pin="$base/candidate-pin-warm-divergence-diagnostic-0e8782e2"
+
+git -C /mnt/srcds/Strata worktree add -b warm-divergence-diagnostic \
+  "$wt" 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae
+
+After the reviewed patch is in that worktree:
+
+PATH=/opt/rocm-6.1.0/bin:$PATH cmake -S "$wt" -B "$build" -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DSTRATA_HIP_GFX906=ON -DSTRATA_ENABLE_HIP=OFF \
+  -DCMAKE_HIP_ARCHITECTURES=gfx906 \
+  -DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++ \
+  -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0 \
+  -DCMAKE_HIP_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 -isystem /opt/rocm-6.1.0/include" \
+  -DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF \
+  -DSTRATA_PREFILL_MMQ=OFF -DSTRATA_BUILD_EXPERT_HELPER=OFF
+PATH=/opt/rocm-6.1.0/bin:$PATH cmake --build "$build" --target strata
+
+Output: $build/strata. Create the new pin directory exclusively; stop rather than overwrite if it already exists. Stage rpcw-hip/strata from that build and rpcw-cuda/strata-expert-helper from the verified old pin. Record the base and diagnostic commits, build options and library identity in the new pin alongside SHA256SUMS.
+
+(cd "$old" && sha256sum -c SHA256SUMS)
+mkdir "$pin"
+mkdir "$pin/rpcw-hip" "$pin/rpcw-cuda"
+cp "$build/strata" "$pin/rpcw-hip/strata"
+cp "$old/rpcw-cuda/strata-expert-helper" "$pin/rpcw-cuda/strata-expert-helper"
+(cd "$pin" && sha256sum rpcw-hip/strata rpcw-cuda/strata-expert-helper > SHA256SUMS)
+(cd "$pin" && sha256sum -c SHA256SUMS)
+
+LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib \
+  ldd "$pin/rpcw-hip/strata"
+
+Accept libhipblas.so.2 and libamdhip64.so.6 from /opt/rocm-6.1.0/lib, and librocblas.so.4 from /home/srcds/rocm-gfx906-xnack/lib. The later authorized runtime uses the same LD_LIBRARY_PATH and HSA_OVERRIDE_GFX_VERSION=9.0.6. Bare ldd is not the check. /mnt/srcds/Strata/AGENTS.md:120-130.
+
+4. open decisions for the reviewer
+
+  decision 1. Approve the engine-only scope now? Keep the environment-only checks on the staged engine, one change at a time: STRATA_PREFILL_ISSUER=0 first, then restore that baseline and try STRATA_PLE_BATCH=0. The former changes copy issuance; the latter changes the PLE execution path, so a changed result there is not by itself evidence of a race. prefill.cpp:74-93,4802-4809,5072-5124.
+
+  decision 2. Approve 0x1 as the first enabled qualification? It splits at the L0→L1 residual with no new layer fence. If the flip survives, 0x3 supplies the missing boundaries; 0x4 can be qualified separately so BLAS logging does not confound the first digest result.
+
+  decision 3. Is the actual Tensile winner required for the decision? If yes, authorize a separate, privately staged rocBLAS investigation. Do not enable its upstream stdout trace or replace the machine's custom library. Likewise, require a separate helper decision only if an FP32-on-wire claim needs a digest of the sidecar's post-quantization input.
+
+5. what I could not verify
+
+  No new compile, fresh-boot parity, warm reproduction, diagnostic timing, or actual BLAS call count was measured. The archived Ninja time applies only to the old HIP build invocation.
+
+  I verified the staged engine against the local build artifact and found the historical clean-build record; this does not reconstruct an independent build manifest for every input. The saved window config also carries a different source field (window-config.json:190).
+
+  The deployed custom rocBLAS's internal solution, actual GSU workspace, and exact equivalence to upstream 6.1 selection code were not observed. The pinned helper's post-quantization bytes are not visible to an engine-only pin when the wire image is FP32.

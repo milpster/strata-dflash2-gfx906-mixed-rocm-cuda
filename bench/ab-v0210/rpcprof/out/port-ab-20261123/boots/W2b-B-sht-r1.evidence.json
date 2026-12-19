@@ -1,0 +1,63 @@
+{
+ "cache_slots": 5739,
+ "fill": {
+  "gib": 6.83,
+  "rows": 3683
+ },
+ "granted_fs_slots": [
+  0,
+  0
+ ],
+ "kernel_fingerprint": {
+  "available": true,
+  "count": 7,
+  "matches": [
+   "amdgpu 0000:09:00.0: ring page1 timeout, signaled seq=9945, emitted seq=9947",
+   "amdgpu 0000:09:00.0: GPU reset begin!. Source:  1",
+   "amdgpu 0000:09:00.0: BACO reset",
+   "amdgpu 0000:09:00.0: GPU reset succeeded, trying to resume",
+   "amdgpu 0000:09:00.0: VRAM is lost due to GPU reset!",
+   "amdgpu 0000:09:00.0: GPU reset(1) succeeded!",
+   "amdgpu 0000:09:00.0: [drm] device wedged, but no recovery needed"
+  ],
+  "reason": "",
+  "window": {
+   "bound_by": "ended_epoch",
+   "since": 1795665906.4280682,
+   "until": 1795666040.27
+  }
+ },
+ "key": "W2b-B-sht-r1",
+ "low_warning_count": 3,
+ "page_cache": {
+  "boot_age_at_check_s": 852,
+  "cached_delta_mib": -427,
+  "cached_mib_at_boot": 14796,
+  "cached_mib_now": 14369,
+  "collected_at_window": true,
+  "majfault_delta": 8431
+ },
+ "problems": [
+  "W2b-B-sht-r1: boot contains a restart (generation 1, 1 supervisor event(s), 0 engine line(s))",
+  "W2b-B-sht-r1: kernel journal fingerprint is not clean: amdgpu 0000:09:00.0: ring page1 timeout, signaled seq=9945, emitted seq=9947"
+ ],
+ "restart": {
+  "engine_lines": 0,
+  "generation": 1,
+  "restarts": 0,
+  "supervisor_events": [
+   "2026-11-26T05:07:04 gen 1 recovering: helper exited"
+  ]
+ },
+ "tuple": {
+  "--dflash-block": "7",
+  "--expert-helper-slots": "4600",
+  "--layer-split": "30",
+  "--spec": "5",
+  "--vram-reserve-later-mib": "192",
+  "--vram-reserve-mib": "256"
+ },
+ "warnings": [],
+ "written_at": "2026-11-26T05:21:32",
+ "written_by": "port_ab_legs.py --check"
+}

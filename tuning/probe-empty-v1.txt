@@ -1,0 +1,1 @@
+STRATA_ROCBLAS_TUNING_V1 gfx906 4.1.0.cefa4a9b-dirty

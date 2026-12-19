@@ -1,0 +1,78 @@
+PHASE 0 WINDOW RUN
+out /mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage2_bkt_b/records
+
+MODE --isolated-bracket-a1: one timed A1 leg of an A -> B -> A stage bracket
+  evidence_class isolated_bracket_a1; screening_a1 false
+  not applied for this one leg: the solo-parity marker gate and the plan drop minimum
+  still applied: HTTP, attribution, trace, capacity, parity and token-log checks
+
+leg      conv kind            prompt   reused    fresh    secs http sha8      log_before   log_after   vs_park
+A1       A    fresh          154,734        0  154,734   621.7  200 d00559cc       13016       98497         -
+
+FORCED-CONDITION MAPPING (plan 0e / gate (k))
+  A3-edit  pair/prefix rule: earlier user message changed; the parked state is not a prefix
+  A4a      pair/prefix rule: replay a prompt whose parked state was a different branch
+  A4b      pair/prefix rule: parked state is ahead of the prompt (last answer dropped)
+  A4c      pair/prefix rule: planted state ahead of the prompt, second repeat
+  B2       peer/one-mount: second prefix interleaved with A
+  B3       peer/one-mount: second prefix interleaved with A
+  S        cold prefix: new system prompt, no shared prefix, one cold read expected
+  coverage notes (not forced conditions):
+    eviction/churn: exercised by AB1a-d (A,B,A,B); a peer/eviction generation is rotated, but a capacity-driven failure is NOT forced
+    rotation: exercised by R1a-f (six turns, >5 disk parks, serial continuity across [disk-best])
+    capacity: NOT forced: free space is asserted >= 15 GiB at every park and allocation-failure lines must be absent
+
+LEDGER (classified before aggregation, engine log text only)
+leg      class     reused   prompt  reason
+
+shipped legs: A1
+shipped continuation legs in the plan's 12: 0 ()
+unshipped plan continuation legs (never counted): A5, B4, B5, B6, B7 (5 of 12)
+extra shipped continuation legs (not in the plan's 12): none
+plan continuation INCLUDED: 0 of 0 shipped plan legs; plan minimum 10 of 12 is unreachable because 5 named legs are not shipped
+extra continuation INCLUDED: 0 of 0 (reported separately, not part of the plan denominator)
+drop legs INCLUDED: 0 of 0 measured; plan minimum 3 of 3
+
+TRACE EVIDENCE - prefix relation (gate (k) retired)
+  prefix_valid iff shared == min(T, n); a leg with shared != min(T, n)
+  is invalid by construction, never a refusal
+  shape: regenerate iff shared == n < T; continuation iff shared == T < n;
+  otherwise none
+  reproduction iff prefix_valid, selected > 0, no restore/mount line
+  in the leg, and reused == 0
+  displaced: :8009 also serves the operator's own sessions, so a leg
+  whose own prompt cannot be matched to its own n is invalid:
+  displaced by external traffic, never counted
+  leg      kind         shape        pfxval        T        n   shared  deepest      sel rest    reused repro cold 
+  legs meeting the reproduction conditions: none
+  leg dispositions and their own reasons:
+  none (every leg completed with exactly one reuse: line)
+W2 REUSE ATTRIBUTION (name-keyed; measured vs designed)
+  leg      designed               shape        label                  disposition
+  A1       -                      no_candidate no_candidate           shape-only 
+  W2 counted: none
+  W2 invalid (measured != designed or cross-check): none
+W2 GATE requires A0 no_candidate, R2-*/C1 counted, R2b refusal
+  W2 GATE ABSENT
+
+ROTATION EVIDENCE (R1 serial continuity)
+  serials: []
+  numeric: []  gaps: []
+  rotation_proven=False (no serial gap observed (rotation not proven))
+
+LEDGER REGEXES (exact patterns)
+  RE_PROMPT = strata serve: prompt (\d+) tokens = (\d+) reused \+ (\d+) read in ([\d.]+) ms
+  RE_DISK_PARK = strata serve: conversation cache: disk park streamed (\d+) tokens idle to (\S+) in ([\d.]+) ms;([^\n]*)
+  RE_RESTORE = strata serve: conversation cache: restored (\d+) tokens from disk \((checkpoint|full generation)\) in ([\d.]+) ms: ([^\n]*)
+  RE_OVER_CEILING = strata serve: conversation cache: parked to disk only \((\d+) tokens, snapshot (\d+) MiB over the (\d+) MiB RAM ceiling
+  RE_RAM_CEILING = strata serve: conversation cache: RAM ceiling (\d+) MiB
+  RE_PARK_EVICTED = evicted=([1-9]\d*)
+  RE_PARK_SUPERSEDED = superseded=([1-9]\d*)
+  RE_NO_LIVE_PREFIX = strata serve: conversation cache: skip parking \([^\n]*checkpoint is not a live token prefix[^\n]*\)
+  RE_TARGET_ONLY = strata serve: conversation cache: checkpoint at (\d+) is target-only \(no legal pair boundary at (\d+)
+
+capture: 1 files, 3445010600 bytes copied, 3445010600 bytes retained, stopped=None
+temperature-0 parity groups: []
+same-build control: {"legs": ["R2-1", "R2-2"], "runs": 2, "control_divergence_chars": null, "control_length_delta_tokens": null, "present": false, "divergence_unit": "chars"}
+
+run.json / ledger.json / per-leg leg.json + engine.log.txt in /mnt/srcds/Strata/run/pp-opt-isolated-20261212/runs/stage2_bkt_b/records

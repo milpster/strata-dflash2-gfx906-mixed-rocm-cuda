@@ -1,0 +1,385 @@
+diagnostic engine build: parking record
+
+Written 2026-12-16 by a bounded record-keeper lane, to make the parking of this build an
+evidenced decision rather than a scheduling accident. Production was up and serving on port
+8009 while this was written. No request was sent to it, nothing was built, and no build
+directory was created.
+
+Short names used below, all defined once:
+  W   = /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3
+  S   = the hardened build script, /mnt/srcds/Strata-wt-diagnostic-build-script/run/pp-opt-warm-temp0-20261214/window3/build_and_stage_diagnostic_engine.sh
+  O   = the older build script of the same name in the main repository, W + /build_and_stage_diagnostic_engine.sh
+  WT  = the patch worktree, /mnt/srcds/Strata-wt-diagnostic-loan-zero
+  D   = the design, W + /diagnostic_engine_build_design.txt
+
+
+ONE. WHAT THE BUILD IS FOR
+
+It is a diagnostic engine. It carries a loan-zero patch, which is a change that clears the
+borrowed expert span at one defined point in a request, and it is built to answer one
+question: does clearing that span restore repeatability across repeated identical requests
+inside a single engine process.
+
+The patch lives in worktree WT, branch warm-loan-zero-diagnostic, at commit
+3456dfec821f9e471bbbef4937d5c9345417c5fa. That is 2 commits past its base
+0e8782e2b574a65fd05c2f5512bcb03149dfa5ae, measured with git rev-list --count base..HEAD in WT.
+
+The two commits and the patch insertion count, measured with git show --numstat and
+git diff --shortstat base HEAD in WT:
+  e333b15134  Engine: add opt-in STRATA_WARM_PREFILL_ZERO_LOAN clear at the stage-0 loan
+              src/program/generate.cpp, 127 insertions, 0 deletions
+  3456dfec82  Docs: notes for the loan-zero diagnostic patch
+              run/diagnostic_loan_zero_patch_notes.txt, 103 insertions, 0 deletions
+  cumulative 2 files changed, 230 insertions(+), no deletions
+The engine-side insertion count is 127. The 230 is the pair, and only 127 of it can reach a
+compiler. Sources: W + /diagnostic_patch_build_reconciliation.txt sections 1 and 7, re-measured
+here in WT.
+
+State of WT at the time of writing: branch warm-loan-zero-diagnostic, HEAD 3456dfec82, git
+status --porcelain empty. Note that D carries an older correction note that records WT as
+showing M src/program/generate.cpp; that note is stale and was left in place as the record of
+its own measurement. The tree is clean now, and D's own later note under section 3 says the
+patch is committed two commits past the base and that this is the expected state.
+
+
+TWO. THE PREFLIGHT RESULT AND WHY IT WAS A NO-GO
+
+The preflight returned no-go for one reason only: production was up and serving on the port
+the build window would need. Every other check passed, and nothing about the build, the patch,
+the script or the machine was found at fault. Source: W + /diagnostic_build_preflight_record.txt,
+verdict block and FAILED CHECKS.
+
+The failing checks, all in stage one of S, which is why nothing could start:
+  something listens on port 8009, S lines 103-105, kernel listening table only
+  two live engine processes from the production pin match the candidate-pin pattern, S lines 107-116
+  a live pair supervisor at pid 1971515 would respawn that pair, S lines 118-126
+
+The checks that passed, each with the measurement that decided it, from the same file:
+  the build script hard-codes its source by absolute path, so a wrong-source build cannot
+  happen. WT is a literal path constant at S line 9, configure reads cmake -S "${WT}" at S
+  line 135 and BUILD is derived from it at S line 12, so no invocation directory, PWD or
+  relative path enters either value.
+  the flags agree switch for switch with the machine's documented build configuration. S lines
+  135-147 against D lines 156-165 carry the same settings; the two differences are both
+  additions in S, the tests switch at S line 147 and the four-job cap at S lines 31 and 153,
+  and the incumbent's own recorded cache has tests off at
+  /mnt/srcds/Strata-wt-warm-repeat-determinism/build-warm-repeat-hip/CMakeCache.txt:770, so S
+  matches the historically measured configuration and D is the outlier.
+  no build directory exists, so no stale cache can redirect it. WT + /build-warm-divergence-gfx906
+  does not exist and WT holds no directory matching build-*.
+  disk space is ample against the roughly one gigabyte needed. df reported 277,147,942,912
+  bytes free on /mnt, and a comparable existing build tree is 881 MiB. The need figure is an
+  estimate extrapolated from that tree, labelled as such under ELEVEN.
+  the toolchain and the pin target are present and executable: /opt/rocm-6.1.0,
+  /opt/rocm-6.1.0/llvm/bin/clang++, /opt/rocm-6.1.0/include, /usr/lib/gcc/x86_64-linux-gnu/15,
+  the xnack librocblas.so.4, libhipblas.so.2 and libamdhip64.so.6; cmake 4.2.1. The pin target
+  W + /candidate-pin-warm-divergence-diagnostic-0e8782e2 does not exist, so the exclusive mkdir
+  at S line 225 cannot collide.
+  older pins' checksums verify: sha256sum -c in W + /candidate-pin-warm-repeat-0e8782e2 returns
+  OK for both entries, rpcw-hip/strata 638131f9... and rpcw-cuda/strata-expert-helper bd0e9971...
+
+
+THREE. THE REAL CONSTRAINT, MEMORY RATHER THAN COMPUTE
+
+  total memory      63,644 MiB (MemTotal, free -m, measured here 2026-12-16)
+  available memory  9,406 MiB (MemAvailable, same read); the preflight recorded 9,690 MiB with
+                    two earlier reads in the same session at 9,249 and 9,085 MiB
+  job count         4 (JOBS=4 at S line 31, consumed at S lines 153)
+
+Those three together are the actual limiting factor, not CPU count: the box has 16 logical
+CPUs and the cap of 4 exists because HIP translation units are memory hungry. The largest
+translation unit is the very file the patch grows, src/program/generate.cpp at 1,916,129 bytes,
+which e333b15134 adds 127 lines to; the next are src/dsv41/ds4_model.cu at 857,840 and
+src/prefill/prefill.cpp at 675,526. Four of those compiling at once against about 9.4 to 9.7
+GiB available is the thinnest margin in the plan. Swap total is 98,303 MiB with 2,522 MiB
+already used. Sources: W + /diagnostic_build_preflight_record.txt, final section; free -m read
+here.
+
+
+FOUR. THE TWO DOCUMENTATION DEFECTS FOUND BEFORE ANY COMPILER RAN
+
+Both were found by reading, which is the cheapest kind of defect to find.
+
+Defect one, the design rejected a correct tree. D's own third precondition demanded that the
+source revision equal the base revision, which makes a correctly patched tree exit with
+failure. The text as approved read, verbatim, at D line 146: test "$(git -C "$wt" rev-parse
+HEAD)" = 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae || exit 1. On this tree HEAD is 3456dfec82,
+two commits past that base, so a builder following D literally stopped with exit 1 on a tree
+in exactly the right state. The hardened script S already refused only the unpatched case, S
+lines 60-63.
+
+A lane has corrected it. D line 143 now reads: the base 0e8782e2 is an ancestor of HEAD, both
+e333b15134 and 3456dfec82 are ancestors of HEAD, the count of commits from the base to HEAD is
+2, and rev-parse 3456dfec82 equals rev-parse HEAD, with exit 1 on any failure. The branch check
+on the line above, D line 142, still requires warm-loan-zero-diagnostic. The old text is kept
+verbatim in D's own correction note at line 146.
+
+The correction must still fail for a wrong branch, for a source behind the base and for a
+missing patch commit. Verification status, stated precisely: those rejections were verified by
+static reading of the corrected check plus read-only evaluation of its predicates against the
+real commit objects in WT, and they were NOT verified by executing the recipe, because running
+the build script was out of scope for this lane. What the read-only evaluation showed: branch
+is warm-loan-zero-diagnostic so the branch test passes and any other branch fails it; the
+distance from the base to the base is 0, not 2, so a tree at or behind the base fails the
+count test; e333b15134 is not an ancestor of the base (merge-base exits 1) and 3456dfec82 is
+not an ancestor of e333b15134, so a tree missing either commit fails the ancestor test; and
+the rev-parse equality plus count of 2 together reject extra commits past the two named ones.
+D's own note at line 146 states the same set of rejections. Sources: S lines 59-65, D lines
+142-146, and git commands named above run read-only in WT.
+
+Defect two, a second older copy of the script exists and is unhardened. Two paths, two
+checksums, two line counts, all measured here:
+  hardened, correct  S  18,144 bytes  273 lines  sha256 d7a618a976185cf84355966348d0b60006f649be1d82ffeebcf1390eaf158461
+  older, unhardened  O  17,389 bytes  265 lines  sha256 a168c6130eabf382d25482f94090eee5f576b01c5e9289c2c3e2235bf175513e
+The older copy lacks both the option that disables test building and the incumbent-binary
+refusal. Measured by grep: O contains -DSTRATA_BUILD_TESTS 0 times where S has it once, at S
+line 147, and O contains INCUMBENT_SHA 0 times where S has it 3 times, with the refusal block
+at S lines 88-93. The two files share a file name and sit under paths a reader will confuse.
+Operational rule: hash the script before running it, and expect d7a618a9. Source: S and O as
+measured above; W + /diagnostic_build_preflight_record.txt DEFECT 2 for the diff reading.
+
+
+FIVE. THE SCOPE GAP, THE FINDING THAT DECIDED THE PARKING
+
+The build's design relies repeatedly on a warm-divergence trace switch, STRATA_WARM_DIVERGENCE_TRACE,
+and that switch does not exist.
+
+The measured basis, each point measured for this record:
+  the name appears in no source blob on any branch at any commit: git log --all -S with this
+  name in WT returns exactly two commits, 18cc48960b which added the build script and runbook
+  and 3456dfec82 which added the patch notes, and both are documentation only. git grep at HEAD
+  over src, include and serve returns no match, and git grep for the shorter token
+  WARM_DIVERGENCE over the same trees also returns no match, so no other spelling of it is
+  present either.
+  it appears zero times in either pinned engine binary: grep -c -a returns 0 in
+  W + /candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata and 0 in the same pin's
+  rpcw-cuda/strata-expert-helper. The companion sink name
+  STRATA_WARM_DIVERGENCE_TRACE_PATH is absent for the same reason, as D records at item 10 and
+  item 11.
+  only two commits in all history mention it and both are documentation, which are the two
+  above.
+  the build script's post-build check is an alternation of that name and the loan-zero switch
+  name, so it passes on the loan switch alone and never tested the trace at all. Measured: S
+  line 194 is grep -a -q -E 'STRATA_WARM_DIVERGENCE_TRACE|STRATA_WARM_PREFILL_ZERO_LOAN', and O
+  carries the same alternation at O line 186. D's item 10 correction cites this check at line
+  198 of the copy committed as 18cc48960b, which is a third copy and a different line number;
+  see the figure discrepancies at the end.
+
+Plainly: a builder following the design as written would produce a binary that cannot emit a
+single trace record. D's own closing correction note says so at D line 115, and states that
+the qualification items depending on trace records are suspended for this build, not passed.
+Sources: D items 1, 10, 11, 13 and the correction notes at lines 81, 95, 115; S line 194; O
+line 186; and the git and grep measurements named above.
+
+
+SIX. THE DISTINCTION THAT MUST NOT BE CONFLATED
+
+The missing warm-divergence trace switch, STRATA_WARM_DIVERGENCE_TRACE, is NOT the engine's
+existing general trace facility, STRATA_TRACE. That existing facility does exist, it is read
+from the environment at process start with getenv at src/program/generate.cpp:17754 and cached
+in a static for the startup probe at line 2305, and it stamps each line with milliseconds
+since the first trace line through a process-wide static start time set at line 17759 and
+printed as a .1f ms field at line 17761. It is usable today and is what a different, separate
+experiment intends to use. Source: git show HEAD:src/program/generate.cpp lines 17753-17762 as
+read here, and D line 123 which records the same distinction.
+
+
+SEVEN. WHY THE BUILD IS PARKED, AS THREE SEPARATE REASONS
+
+One. It cannot emit the trace records it was partly authorised for. This is FIVE above; the
+binary that the design describes has no trace code in it at all.
+
+Two. It is aimed at an engine whose divergence history is not the one the campaign says it
+is, and the correction is specific rather than general.
+
+The build's own output has never run, so by construction it has not been recorded diverging:
+it is a new binary from WT at 3456dfec82, and no leg record anywhere names it. That much of
+the earlier sentence was right and it is the only part that was.
+
+The binary the campaign actually pinned for the warm-repeat work, engine sha256 638131f9
+(pin candidate-pin-warm-repeat-0e8782e2, revision 0e8782e2), has diverged three times under
+the matched protocol, same variant helper_mt_min_cpu0, same payload sha 1f07079669e01da3,
+prompt 154734 tokens, cached_tokens 0, temperature 0, drafting on, three legs on one engine
+process each time:
+  draft_on_2, window3/draft_on_2/helper_mt_min_cpu0_retry/records/leg_*.json, pid 2671794:
+    1503 tokens sha 371ddfa0, 894 sha e1726e9e, 940 sha a066dd05.
+  boundary_capture_staged_engine_draft_on_2, window3/boundary_capture_staged_engine_draft_on_2/
+    helper_mt_min_cpu0_retry/records/leg_*.json:
+    1653 sha 8a72feec, 1040 sha 01463de9, 1096 sha 3efe0af4.
+  step2_sequence_20261215_2, window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/
+    records/leg_*.json, pid 684105:
+    794 sha 567e8bdb, 1055 sha 82841484, 849 sha 10ce7db5.
+A second engine, sha256 d995df88 (build-stage-bin in Strata-wt-stack-s123-r2), has diverged
+twice under the same protocol: window one, run/pp-opt-warm-temp0-20261214/records/leg_*.json,
+892 sha 533f8d16, 837 sha 96daa319, 989 sha b00a61c0; and live_3, window3/live_3/
+ladder_status.json, one process pid 97375, 930 sha 6d969728, 1036 sha 93aa90c1, 1538 sha
+af394128.
+
+No leg record names production 54af717a as the engine of a diverging leg. Every diverging leg
+record re-read for this correction records 638131f9 or d995df88 in its engine sha field.
+
+Caution for the next reader, and it is why the figures are given rather than a count: the
+location of one triple is a known trap. The 930 / 1036 / 1538 values live only in
+window3/live_3/ladder_status.json and its duplicate ladder_verdict.json with attempt directory
+window3/live_3/helper_mt_min_cpu0. They were circulated as
+step2_sequence_20261215_2/helper_mt_min_cpu0_retry, which is false; that arm records 794 /
+1055 / 849. Sources for every figure above: W + /divergence_reproduction_map.txt sections ONE.b
+and ONE.c, which re-read the leg records themselves.
+
+The 2026-12-16 operator decision stands as written and is not overruled by this correction: it
+chose issuer ON on 638131f9, and the adjudicator's dissent that recommended measuring the
+diverging engine first stands on file. Source: W + /operator_decisions_20261216.txt, DECISION
+TWO.
+
+Dated correction, 2026-12-16, by the fixer lane, from records only. The earlier version of this
+reason said the build "is aimed at an engine that has never been observed to diverge, while the
+engine that has is a different binary", and treated the whole point as the decision record's
+framing rather than a measurement. That is wrong in one reading and right in another, so both
+are now stated: the binary this build will produce has indeed never been recorded diverging,
+because it has never run; but the engine actually pinned for the warm-repeat work, 638131f9,
+has diverged three times, and a second engine, d995df88, twice, so a general phrase about
+never having been observed to diverge cannot stand. The earlier text also left the attribution
+unconfirmed because D item 2 cites legs f80d / f80d / 2a97 without naming their engine; that
+gap is closed by naming the engine per group above rather than by relying on those legs.
+
+
+Three. Widening it is not a widening. Writing the trace from scratch needs a new engine-side
+reduction kernel, a pinned device-to-host buffer, roughly a dozen emission points for the
+smallest useful shape and far more for the fuller one, and it would land on the same region of
+the same file as the loan-zero insertion. The counts have a basis in the design's own
+cardinality: D line 92 fixes 0x1 at twelve records in emission order and D item 10 at line 72
+budgets 0x3 at 64 records, so a dozen for the smallest shape and roughly five times that for
+the fuller one are the design's own numbers, not new estimates. The same-region part is a
+static reading of the design's anchor lists: the loan insertion spans
+src/program/generate.cpp 21734-21928 per W + /diagnostic_patch_build_reconciliation.txt section
+4, and D's trace anchors in the same file include 21734-21800 and 21949-21961 at item 14's
+source line, immediately around it. Nothing about the effort was measured; see ELEVEN.
+
+Parking is therefore not one decision. Any one of these three would justify holding the build,
+and the first one alone makes the build as designed unable to answer the question it was
+partly authorised for.
+
+
+EIGHT. THE SYNTHESIS THAT SETTLES WIDEN VERSUS NARROW
+
+This is reasoning, not measurement, and it is labelled so.
+
+A second build is owed either way. If the trace is written first, the campaign pays for a whole
+subsystem and still builds twice, once to get the trace and once to land it with the loan
+patch. If the build goes narrow now, it de-risks the loan-zero patch immediately, and the
+trace becomes its own separately budgeted project with its own kernel, buffer and emission
+work. Narrow is therefore strictly better on the evidence available, and the earlier advice to
+widen first was given before the trace's cost was known. Sources: FIVE and SEVEN above for the
+cost and the missing switch; D line 115 for the suspension of the trace-dependent items.
+
+
+NINE. WHAT THE BUILD CAN STILL PROVE WITHOUT ANY TRACE
+
+It can answer the repeatability question, because that question is decided by comparing output
+identity across repeated requests inside one engine process and needs no trace at all. D says
+the same at line 117.
+
+The recorded artifacts that decide it are the answer hash and the token-ids hash that the
+runner already stores, answer_sha256 and token_ids_sha256, one pair per leg record. The runner
+records them at W + /run_warm_temp0_ladder.boundary_candidate.py lines 1511 and 1512, prints
+the token hash on its progress line at 1537, compares a saved token hash against the record at
+1567, compares the record against the frozen reference at 1703 and 1705, and writes the frozen
+reference into the summary at 1737. Those two hashes are also the values the operator's
+repeatability question reduces to, which is why losing the trace narrows the diagnosis and not
+the verdict. Sources: the runner lines above; D line 117 and line 119.
+
+
+TEN. THE EXACT COMMAND FOR WHEN PRODUCTION IS DOWN
+
+First verify the script's identity, because two copies exist (FOUR, defect two):
+  sha256sum /mnt/srcds/Strata-wt-diagnostic-build-script/run/pp-opt-warm-temp0-20261214/window3/build_and_stage_diagnostic_engine.sh
+  expect d7a618a976185cf84355966348d0b60006f649be1d82ffeebcf1390eaf158461
+
+Then run the hardened script, as user srcds, from any directory, with the incumbent-sha
+expectation unset so the refusal at S lines 88-93 cannot fire:
+  env -u STRATA_DIAG_EXPECTED_ENGINE_SHA -u STRATA_DIAG_ALLOW_UNPATCHED \
+    bash /mnt/srcds/Strata-wt-diagnostic-build-script/run/pp-opt-warm-temp0-20261214/window3/build_and_stage_diagnostic_engine.sh
+Source: W + /diagnostic_build_preflight_record.txt, COMMAND TO RUN WHEN PRODUCTION IS DOWN.
+
+The build configuration that script executes, reproduced here from D lines 156-165 and matching
+the machine's documented configuration in /mnt/srcds/Strata/AGENTS.md MACHINE FACTS, with the
+build directory set to the diagnostic one rather than the stale build-906 tree:
+  wt=/mnt/srcds/Strata-wt-diagnostic-loan-zero
+  build="$wt/build-warm-divergence-gfx906"
+  PATH=/opt/rocm-6.1.0/bin:$PATH cmake -S "$wt" -B "$build" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DSTRATA_HIP_GFX906=ON -DSTRATA_ENABLE_HIP=OFF \
+    -DCMAKE_HIP_ARCHITECTURES=gfx906 \
+    -DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++ \
+    -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0 \
+    -DCMAKE_HIP_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 -isystem /opt/rocm-6.1.0/include" \
+    -DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF \
+    -DSTRATA_PREFILL_MMQ=OFF -DSTRATA_BUILD_EXPERT_HELPER=OFF
+  PATH=/opt/rocm-6.1.0/bin:$PATH cmake --build "$build" --target strata
+The hardened script adds -DSTRATA_BUILD_TESTS=OFF at S line 147 and builds with --parallel 4 at
+S line 153; the design's build line has neither, and the incumbent's cache has tests off.
+
+The compiler-flag argument is mandatory, not optional. Without the gcc-version pin,
+--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15, clang picks the installed gcc-16
+libstdc++ and the HIP build fails with member access into incomplete type __normal_iterator.
+Without -isystem /opt/rocm-6.1.0/include it picks the 7.x header tree at /usr/include/hip and
+fails on use of undeclared identifier __builtin_amdgcn_wavefrontsize. Sources:
+/mnt/srcds/Strata/AGENTS.md MACHINE FACTS, and D line 162 with S line 66, both of which carry
+the same pair and the same reason.
+
+Two further points that decide whether a checksum can ever match. The build directory path is
+embedded in the resulting binary, so a different build directory produces a different checksum
+and a diagnostic binary can never match the incumbent's sha256 638131f9. S enforces this
+reasoning at lines 84-86, refusing a second -B for the same intent, at S line 91, refusing an
+expectation equal to the incumbent's sha, and at S lines 170-177, requiring the -B basename or
+its token to appear in the binary. D's correction at item 12 records the same measured fact for
+the incumbent itself: build-906 appears 0 times in the staged incumbent where the worktree path
+build-warm-repeat-hip appears 38 times as lines. And the documented AGENTS.md block still
+prescribes -B build-906, which is the stale foreign-checkout tree whose cache records
+CMAKE_HOME_DIRECTORY=/home/srcds/dev/Strata; do not use it as a comparison point. Sources:
+/mnt/srcds/Strata/AGENTS.md MACHINE FACTS block; S lines 84-93 and 168-176; D item 12
+correction; W + /diagnostic_build_preflight_record.txt PASS 3.
+
+
+ELEVEN. THE HONEST BOUND
+
+Nothing here was compiled. Every statement above is a file read or static reasoning. No claim
+about the patch's behaviour is established by this record: not that clearing the span restores
+repeatability, not that it does not, not that a stale read exists, and not that the patch is
+correct at runtime.
+
+Measured for this record, by reading or hashing:
+  the two script sha256 values, byte counts and line counts in FOUR
+  git facts in WT: branch, HEAD, cleanliness, commit distance 2, per-commit and cumulative
+  insertion counts in ONE
+  the absence of the trace name in source, in both pinned binaries, and in history, in FIVE
+  the two runner lines that store the deciding hashes, in NINE
+  the memory and swap readings in THREE
+  script and design line numbers cited throughout, each re-read at the stated line
+
+Estimates, labelled as estimates and not measurements:
+  the roughly one gigabyte of disk needed, extrapolated from an 881 MiB comparable build tree
+    (preflight PASS 4)
+  the twelve emission points for the smallest useful shape and the 64 records for the fuller
+    one, which are the design's own counts (D line 93, item 10, item 13), not work measured
+  the write cost of about 39 ms per request at an assumed 200 GiB/s, which D item 14 itself
+    labels as not measured
+  the mode-2 control allocation of about 7.78 GiB, taken from D item 14's saved stage-0 loan size
+Reported rather than reproduced by this lane: the disk figure, the 881 MiB tree size, the
+sha256sum -c result on the old pin, and reason two of SEVEN. Each is attributed to its file.
+
+Not attempted, by instruction: any build, any configure, any boot, any contact with port 8009,
+and any read inside the live window subdirectory.
+
+
+FIGURE DISCREPANCIES FOUND WHILE VERIFYING
+
+  the post-build switch check line number: the design's item 10 correction cites line 198 of
+  the script committed as 18cc48960b, while the hardened copy S carries it at line 194 and the
+  older copy O at line 186. The check is the same alternation in all three; only the line
+  differs, because the copies differ.
+  worktree cleanliness: D's correction note under section 3 records WT as showing M
+  src/program/generate.cpp. Measured now, WT is clean at 3456dfec82. D's own later note says
+  the patch is committed, so that earlier note is stale rather than wrong.
+  the dry-run plan's script figure of 265 lines: correct for O, and 273 lines for the hardened
+  S. Both are given in FOUR so neither copy is mistaken for the other.

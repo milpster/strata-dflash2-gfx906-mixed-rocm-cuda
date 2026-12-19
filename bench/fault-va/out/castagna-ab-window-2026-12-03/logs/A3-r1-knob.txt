@@ -1,0 +1,2 @@
+--- after leg 2026-12-03T05:13:52+01:00
+native_expert_grouped: STRATA_NATIVE_MOE_*: lpr=2 rg=8 grid_stride=1 gy=0

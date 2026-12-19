@@ -1,0 +1,141 @@
+{
+ "cpu": {
+  "hot_stage_core_threads": [
+   {
+    "cmd": "",
+    "comm": "ps",
+    "kind": "other",
+    "pcpu": 300.0,
+    "pid": 3750883,
+    "psr": 15,
+    "tid": "3750883"
+   }
+  ],
+  "loadavg": [
+   2.46,
+   4.68,
+   5.01
+  ],
+  "stage_cores": [
+   3,
+   5,
+   7,
+   9,
+   11,
+   13,
+   15
+  ],
+  "threads_per_cpu": {
+   "0": 107,
+   "1": 98,
+   "10": 164,
+   "11": 103,
+   "12": 80,
+   "13": 51,
+   "14": 87,
+   "15": 59,
+   "2": 163,
+   "3": 97,
+   "4": 143,
+   "5": 97,
+   "6": 104,
+   "7": 56,
+   "8": 147,
+   "9": 78
+  }
+ },
+ "disk": {
+  "free_gib": 49.8,
+  "probe": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1"
+ },
+ "failures": [
+  "hot non-pinned thread(s) on the stage cores: 3750883/ps 300.0%"
+ ],
+ "gates": {
+  "evaluated": [
+   "memory",
+   "nonengine_rss",
+   "single_process",
+   "stage_cores",
+   "disk"
+  ],
+  "not_evaluated": [],
+  "waived": []
+ },
+ "iso": "2026-11-24T01:59:30",
+ "mem": {
+  "available_gib": 52.44,
+  "swap_used_gib": 6.67,
+  "total_gib": 62.2
+ },
+ "rss": {
+  "engine_gib": 0.0,
+  "nonengine_gib": 4.09,
+  "over_2_gib": [],
+  "top": [
+   {
+    "cmd": "/home/srcds/.local/share/le-hindsight/bin/python /home/srcds/.local/share/le-hindsight/bin/hindsight-api --host 127.0.0.1 --port 8888 --no-access-log",
+    "kind": "other",
+    "pid": 7822,
+    "rss_mib": 857
+   },
+   {
+    "cmd": "/home/srcds/.bun/bin/bun /home/srcds/dev/opencodev2/packages/cli/src/index.ts serve --service",
+    "kind": "other",
+    "pid": 19009,
+    "rss_mib": 604
+   },
+   {
+    "cmd": "/home/srcds/.cache/uv/archive-v0/e5h7DT9opAj_U3613Bu-A/bin/python /home/srcds/.cache/uv/archive-v0/e5h7DT9opAj_U3613Bu-A/bin/serena start-mcp-server --project-f",
+    "kind": "other",
+    "pid": 20897,
+    "rss_mib": 357
+   },
+   {
+    "cmd": "bun run --cwd /home/srcds/dev/opencodev2/packages/cli src/index.ts",
+    "kind": "other",
+    "pid": 1408646,
+    "rss_mib": 296
+   },
+   {
+    "cmd": "/usr/bin/gnome-shell --mode=user",
+    "kind": "other",
+    "pid": 8702,
+    "rss_mib": 150
+   },
+   {
+    "cmd": "grep -rl faultdiff-r1/records/cb-1 /home/srcds",
+    "kind": "other",
+    "pid": 3346556,
+    "rss_mib": 117
+   },
+   {
+    "cmd": "/home/srcds/dev/opencodev2/node_modules/.bun/@opencode+pty-linux-x64-gnu@0.6.0/node_modules/@opencode/pty-linux-x64-gnu/bin/opencode-pty daemon --runtime-dir /h",
+    "kind": "other",
+    "pid": 41138,
+    "rss_mib": 58
+   },
+   {
+    "cmd": "/usr/libexec/gnome-terminal-server",
+    "kind": "other",
+    "pid": 12865,
+    "rss_mib": 55
+   },
+   {
+    "cmd": "/usr/bin/corectrl",
+    "kind": "other",
+    "pid": 9114,
+    "rss_mib": 44
+   },
+   {
+    "cmd": "/opt/kdeconnect-local/libexec/kdeconnectd",
+    "kind": "other",
+    "pid": 1728581,
+    "rss_mib": 40
+   }
+  ]
+ },
+ "ts": 1795481970.327391,
+ "verdict": "REFUSED",
+ "waived": []
+}

@@ -1,0 +1,337 @@
+divergence_reproduction_map.txt
+Written 2026-12-16 by the Fixer lane, for lanes that will read this campaign's records later.
+Scope: what diverged, on which engine, and what the divergence is. Read-only over records and source.
+No request was sent to any port, nothing was booted or built, and the live arm directory
+run/pp-opt-warm-temp0-20261214/window3/a1_issuer_inline_01 was not read, stated or listed.
+No recursive search was run anywhere under /mnt/srcds/Strata, run/ or window3.
+Throughout: "verified" means re-read by this lane; "reported" means carried from the source named and
+not independently re-derived.
+
+====================================================================
+PREMISE CORRECTION - READ THIS BEFORE ANY OTHER SECTION
+====================================================================
+
+FALSE CLAIM 1: "every recent arm ran an engine never observed to diverge."
+This is false. The engine the armed runner already pins is itself one of the engines that diverged
+most often. Engine 638131f9 (pin candidate-pin-warm-repeat-0e8782e2) produced three independent
+mismatched observation groups, listed in ONE.c. The runner pinned that engine, not production.
+
+FALSE CLAIM 2: "the engine that diverged is production's engine."
+This is false, and its source is identifiable.
+  a1_issuer_inline_window_result.txt line 75 asserts: "The prior diverging windows ran the production
+  engine 54af717a."
+  The same file repeats it as a confound at line 48: "the diverging windows ran production 54af717a".
+No leg record named in this map names production 54af717a as the engine of a diverging leg. Every
+diverging leg record this lane re-read records 638131f9 or d995df88 in its engine sha field.
+Reading: this is a name error in that one document, and it then propagated, because dispatches are
+written from briefs that quote it. A correction is owed to a1_issuer_inline_window_result.txt at
+lines 48 and 75. Until it is applied, any brief built on it inherits the error.
+
+Also correct in the same document, and it is a separate defect: the arm-location error described in
+ONE.c below was circulated out of this campaign and is a trap for a rerun.
+
+====================================================================
+ONE. THE CORRECTED ENGINE MAP - FOUR OBSERVATION GROUPS, THREE ENGINE SHAS,
+NONE OF THEM PRODUCTION
+====================================================================
+
+a. ENGINE 28c31860, pin castagna-ab-pin-20261203-fix1.
+   Paths: bench/fault-va/out/divergence-withinboot-20261203/gate-result-2026-12-03.md and
+   double-cold-result-2026-12-04.md.
+   Shape: greedy at temperature 0, six boots and six legs, plus eight cold prefills inside one boot.
+   Result: four distinct reply shas in eight cold sends inside one boot, and no arm reproduces its
+   cold sha across separate boots (gate-result section 4: B0 0ea5d1a6 vs 317b5816, F1 2c7ecaac vs
+   8f725dce, F2 d02d3f77 vs 2c7ecaac).
+   The double-cold boot was F2, static placement, --adapt-every 0, --prompt-cache 0, 8 true cold
+   sends, shas bf97972 x5, c814f46b, d0d31761, b6d9c861 (double-cold-result sections 1, 3, 6).
+   So on this engine divergence appears inside one boot with adapt off and caching off.
+
+b. ENGINE d995df88, built from /mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin.
+   Shape: variant helper_mt_min_cpu0, payload sha 1f07079669e01da3, prompt 154734 tokens,
+   cached_tokens 0, drafting on, temperature 0.
+   Window one, run/pp-opt-warm-temp0-20261214/records/leg_*.json, three legs, all mismatched:
+     892 tokens sha 533f8d16, 837 tokens sha 96daa319, 989 tokens sha b00a61c0.
+   Live three, window3/live_3/ladder_status.json and window3/live_3/ladder_verdict.json, three legs,
+   all mismatched, engine d995df88, one engine process pid 97375:
+     930 tokens sha 6d969728, 1036 tokens sha 93aa90c1, 1538 tokens sha af394128.
+   First difference at generated index 1 in the live-three pairs (verified from the raw id files; see
+   FIVE). Note this group is d995df88, not the diagnostic engine.
+   Location trap, stated because it already cost a lane: the 930 / 1036 / 1538 triple is recorded ONLY
+   in window3/live_3/ladder_status.json and its duplicate ladder_verdict.json, with the attempt
+   directory window3/live_3/helper_mt_min_cpu0. It was circulated as
+   step2_sequence_20261215_2/helper_mt_min_cpu0_retry, and that is false. That arm records 794 / 1055
+   / 849 and its ladder_status.json is a stub reading status lost, stopped_unknown. A lane rerunning
+   step2 on the circulating location would rerun a different triple and never know it.
+
+c. ENGINE 638131f9, pin candidate-pin-warm-repeat-0e8782e2.
+   Three independent matched-protocol observations, all mismatched, same variant name
+   helper_mt_min_cpu0, same engine sha, same payload sha 1f07079669e01da3, prompt 154734 tokens with
+   cached_tokens 0, temperature 0, drafting on, three legs on one engine process each.
+     draft_on_2, window3/draft_on_2/helper_mt_min_cpu0_retry/records/leg_*.json, pid 2671794:
+       1503 sha 371ddfa0, 894 sha e1726e9e, 940 sha a066dd05. First differences: warmup vs repeat1
+       index 90, the other two pairs index 1.
+     boundary_capture_staged_engine_draft_on_2,
+     window3/boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records/leg_*.json:
+       1653 sha 8a72feec, 1040 sha 01463de9, 1096 sha 3efe0af4. First differences index 1, 1, 60.
+     step2_sequence_20261215_2, window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records/
+     leg_*.json, pid 684105:
+       794 sha 567e8bdb, 1055 sha 82841484, 849 sha 10ce7db5. First differences index 1, 63, 1.
+   Two defects in this group worth naming. First, step2_sequence_20261215_2 ran three valid 200 legs
+   and its own ladder_status.json still reads status lost, stopped_unknown with dir null, so the
+   status file understates the record. Second, the boundary-capture arm's first attempt was the
+   diagnostic kind marked usable_as_gate false, so its numbers are diagnostic only.
+
+d. ONE ARM ON THAT SAME ENGINE 638131f9 THAT DID NOT DIVERGE.
+   a1_issuer_inline_01, reported in window3/a1_issuer_inline_window_result.txt (this lane read the
+   report file only, never the arm directory): three legs, all 1078 completion tokens, one answer sha
+   0d2750db3fb1efa5, one token-id sha 43343afbdb740fcc, one payload sha 1f07079669e01da3, and all 40
+   GDN_HASH lines byte-identical across the three legs, first 16 hex 42ff17c8eb13bba7.
+   Its one changed engine setting was STRATA_PREFILL_ISSUER 0, confirmed per leg from the live process.
+   Honest bound on this row, from the report itself: it had no issuer-on arm in the same window, so it
+   shows a failure to reproduce, not an exoneration; and it was mechanically voided on a swap gate that
+   has since been removed by operator ruling.
+
+====================================================================
+TWO. WHY PRODUCTION CANNOT BE TESTED IN THIS PROTOCOL
+====================================================================
+
+This is a separate and stronger point than the attribution error above.
+
+The warm-repeat determinism flag string does not occur in the production binary at all.
+Verified by counting occurrences of the string inside each binary:
+  run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata, sha 54af717a24a03537: 0 occurrences of
+  "warm-repeat-determinism" and 0 of "warm_repeat_determinism".
+  window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata, sha 638131f96072725a: 15 occurrences of
+  the exact flag literal "--warm-repeat-determinism" (leading dashes included), 56 of the bare name
+  "warm-repeat-determinism" without them, and 2 of "warm_repeat_determinism". The 56 decompose exactly
+  into those 15 flag occurrences plus 41 occurrences of the embedded build path
+  /mnt/srcds/Strata-wt-warm-repeat-determinism in the binary's own source-path strings.
+
+Correction 2026-12-16, fixer lane, re-measured on the two staged executables with grep -o -a:
+both figures are right and count different strings, so neither replaces the other. The exact
+flag literal is 15 in 638131f9 and 0 in d995df88; the bare name is 56 and 0. The extra 41 are
+embedded build paths, not messages about the flag. The same 56 was earlier misreported as being
+a correction of the 15; it is not, and the numbers above are the two-measure form.
+Consequence: the production binary cannot run with the placement freeze that every diverging-arm
+comparison in this campaign depends on. It would have to run with adaptive swaps live, which the
+project's own documents name as its own nondeterminism channel, so a production warm repeat would not
+be the same protocol at all.
+
+Neither campaign driver accepts an engine argument either: run_warm_temp0.py hardcodes the engine path
+and sha at lines 20-22 (ENGINE, ENGINE_SHA, PROD_ENGINE) and posts the request through one fixed
+helper, so no window could have selected production without a code edit, and nothing on disk records
+one. Reference: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/run_warm_temp0.py lines 20-24, 63-71.
+
+====================================================================
+THREE. WHAT THE FROZEN REFERENCE MEANS, AND THE AXIS IT CONTRADICTS
+====================================================================
+
+This is the correction that moves the campaign's central axis, so it is stated first and in full.
+
+The frozen reference of 699 tokens is THE SAME REQUEST as the divergent legs, not a separate
+truncated control. Verified from the runner and the leg records:
+  Same payload hash beginning 1f070796, same prompt of 154734 tokens, temperature 0.0, no seed, no
+  stop string: run_warm_temp0.py lines 30-31 (FROZEN_PAYLOAD_SHA, FROZEN_TOKEN_SHA,
+  FROZEN_TOKEN_COUNT = 699), lines 286-289 (the run refuses unless the payload sha equals the frozen
+  one), lines 63-68 (temperature 0.0, enable_thinking false), line 301 (max_tokens 3600).
+  The same 1f070796 payload sha is recorded in every divergent leg named in ONE.
+The 699 is a COMPLETION token count, not a prompt length, and the generator stopped on its own well
+under the 3600 cap. It is frozen because the runner hardcodes the expected count, the expected
+token-id sha and the expected payload sha, so any drift fails loudly rather than silently.
+
+That frozen reference was a FIRST REQUEST on a cold, freshly booted run, and its stream already
+differs from the warm legs. VERIFIED: the frozen token-id sha 2e24229a3f20a8d5 matches no leg
+token-id sha in any group named above; every leg differs from it.
+CORRECTED 2026-12-16. Earlier text here called that divergence reported rather than re-derived, on the
+ground that the frozen stream's raw token file was unreadable. It is re-derivable and it has been
+re-derived. The 699 token ids are embedded in the frozen run's own leg record,
+run/pp-opt-isolated-20261212/runs/part3b_b_scan_policy_off_2_retry/records/A1/leg.json, field
+token_ids, 699 entries, token_ids_sha256 2e24229a. Re-derived here against the raw id files of the
+three live_3 legs: frozen vs warmup and frozen vs warm_repeat_2 first differ at index 1 (1414 against
+3766); frozen vs warm_repeat_1 first differ at index 63 (2020 against 19142).
+The index is zero-based over generated tokens only, so index 1 is the SECOND generated token, not the
+first. The first generated token is identical in all four streams and is 760 in every one. Why that
+matters: an identical first token rules out a wholesale prompt-processing difference, because a
+different prompt read would have moved the very first distribution, and it points the suspicion at
+state read after one decode step.
+
+Consequence, stated plainly: a divergence already present on the first request of a cold boot cannot
+be caused by anything that happens between a warmup and its repeats. The warmup-versus-repeat axis is
+therefore measuring which of the observed streams happened to be sampled, not the fault. That axis is
+the campaign's central axis, and its own frozen reference now contradicts it.
+
+CORRECTED 2026-12-16, same claim, two words that were wrong. This text used to say the axis measures
+"which trajectory happened to be sampled", and the campaign elsewhere called the evidence bimodal and
+called the streams two recurring trajectories. The measured form is not bimodal and not two
+trajectories. There are four distinct streams. Exactly two two-token prefixes are shared, each of
+length two: all four streams begin with token 760, the frozen reference and warm_repeat_1 then share
+1414 at index 1, and the warmup and warm_repeat_2 share 3766 at index 1. The two members of each pair
+do not stay together: frozen against warm_repeat_1 first differ at index 63 (2020 against 19142), and
+the warmup against warm_repeat_2 first differ at index 57 (5365 against 10895). So the honest form is
+two shared prefixes of length two, after which each pair diverges again, and four streams rather than
+two.
+
+LIMIT THAT STOPS THIS BEING OVERCLAIMED, and it belongs in the same breath as the conclusion above:
+the frozen reference and the divergent legs are a CROSS-BOOT comparison. They differ in two environment
+keys (the per-route minimum and the prefill CPU share) and in a set of conversation-cache and parking
+arguments, and they are not the same boot. So this does NOT prove within-boot warmup effects are
+absent. What it does prove is that the same request already produced a different stream on a first
+request, which is enough to say warmup-versus-repeat cannot be the originating mechanism.
+
+====================================================================
+FOUR. THE REAL STRUCTURAL PROBLEM - THE INVERSE OF WHAT THE CAMPAIGN HAS BEEN SAYING
+====================================================================
+
+Reproduction is cheap and already proven, three times over, on the pinned engine 638131f9 (ONE.c).
+What the campaign lacks is an attributed cause and a settled base rate on the known-failing tuple.
+
+Every window spent moving one more variable on top of an unquantified failure rate is spending the
+expensive resource on the wrong question. The expensive resource is the window: about half an hour of
+legs plus boot, stop and restore, priced in SEVEN. The cheap resource is a repeat of the failing tuple,
+which is proven to fail. The campaign has been buying the expensive thing.
+
+Open rule violation in the record, named rather than repeated. Verified from
+window3/live_3/run_console.log and the live_3 arm's records listing: the arm recorded its mismatched
+third leg at 19:07:14, declared completed_mismatch and started the next variant 22 seconds later at
+19:07:36; the next arm failed to boot at 19:22:41; the ladder was stopped at 19:23:02. The arm's
+records directory holds boot identity, boot markers and the leg files only. No diff, no first-token
+analysis and no post-mortem was written for it. The mismatch was recorded and moved past rather than
+investigated, and rule 55 ("treat a temp-0 sha failure as a bug and investigate it before
+remeasuring") is what that skips.
+
+====================================================================
+FIVE. WHAT THE DIVERGENCE ACTUALLY IS - THREE ARTIFACTS THAT AGREE
+====================================================================
+
+Token level. The gate compares token-id shas and answer shas. Verified from the raw id files in the
+named record directories, re-parsed here rather than read from prose:
+  live_3 (d995df88), lengths 930 / 1036 / 1538: warmup vs repeat1 first differ at index 1
+  (3766 vs 1414), warmup vs repeat2 at index 57 (5365 vs 10895), repeat1 vs repeat2 at index 1.
+  draft_on_2 (638131f9), lengths 1503 / 894 / 940: index 90, then 1, then 1.
+  boundary capture (638131f9), lengths 1653 / 1040 / 1096: index 1, 1, 60.
+  step2 retry (638131f9), lengths 794 / 1055 / 849: index 1, 63, 1.
+  The index is zero-based over completion tokens only, with the prompt excluded; the recorded lengths
+  equal completion_tokens, not total_tokens, which corroborates that reading.
+  The split is at different LENGTHS (930 vs 1036 vs 1538, and 1503 vs 894 vs 940), not a reshuffle of
+  one length.
+  Caution, verified: the three legs are not unanimous at index 1. In live_3 the warmup and the second
+  repeat agree at index 1 and first differ at index 57. The flip is therefore not one fixed event at
+  one index, and a writeup calling it "the index-one event" is over-narrow.
+  Caution, verified: two printed first-difference token values inside the ladder status files are
+  redaction placeholders, not numbers (the string SI_SECRET_TOKEN_ followed by letters, in
+  window3/live_3/ladder_status.json). A reader must re-derive first differences from the raw id files.
+
+Numeric level. Verified from window3/fsfg_analysis_draft_on_2/fsfg_report.json (draft_on_2, engine
+638131f9):
+  First-token logits differ in all three pairs: max abs difference 0.83597 (warmup vs repeat1),
+  1.24909 (warmup vs repeat2), 1.08812 (repeat1 vs repeat2). The argmax of that comparison is 760 in
+  every row, and the argmax difference index sits deep in the vocabulary (12461, 1724, 25626).
+  Second-token logits differ in all three pairs: 0.90701, 0.75242, 0.77677, picks 3766 / 1414 / 1414.
+  Reading: this is a broad numeric divergence across the whole vocabulary, not a last-bit rounding
+  artifact, and not a near-tie at the output for the repeat1-versus-repeat2 pair, where the pick is
+  identical on both sides.
+  Correction to a figure that has been quoted: 1.0881 is the repeat1-versus-repeat2 value only. The
+  largest pairwise first-token difference in this record is 1.2491, and 0.7768 is the
+  repeat1-versus-repeat2 second-token value. Quote the pair with the number.
+  Correction to the claim that the same token is picked in both rows: true for the first token in all
+  three pairs (760 everywhere) and for the second token in the repeat pair (1414 both sides), but the
+  two warmup pairs pick different second tokens (3766 vs 1414). The record also measures those two
+  warmup pairs as low-margin at that token: target pair gap 0.01104, candidate pair gap 0.01718 and
+  0.00049 (same file, S_near_tie block). So: a writeup calling the whole event a tie flip is wrong,
+  because the underlying logits move broadly; but a writeup claiming the first committed-token flip is
+  margin-free is also wrong for the warmup pairs. Both halves must be said.
+
+State level. Verified from the same report, G.gdn_pairwise, three pairs: 40 ordinals compared, 0
+matching, in every pair. The first diverging hash index is 1 in every pair while hash index 0 matches
+in every pair (634a in both rows for all three pairs).
+
+====================================================================
+SIX. GDN HASH COMPARABILITY RULES - SO A FUTURE LANE DOES NOT REPEAT AN INVALID COMPARISON
+====================================================================
+
+Source for this section: window3/per_layer_state_hash_comparability_rules.txt, itself citing engine
+source; this lane re-read the emitter and the carve arithmetic directly.
+
+What the quantity is. One line carries one four-digit value per GDN row. Each value is an FNV-1a 64
+hash restarted at 1469598103934665603 for every row, over one row's raw host-endian bytes, then folded
+to the low sixteen bits and printed as four lowercase hex digits.
+  Emitter: /mnt/srcds/Strata/src/prefill/prefill.cpp lines 7201-7211 (basis and prime at 7208-7209,
+  fold and print at 7210, line at 7211).
+  Row span: /mnt/srcds/Strata/src/core/session.cpp lines 38-41 (whole recurrent matrix plus the whole
+  convolution history).
+Consequence, mechanical: unequal is conclusive, because no fold can invent a difference. Equal on a
+single row is weak evidence only, because two different byte strings print the same four digits when
+the low sixteen bits agree, about one row in 65536.
+
+The row index is NOT a layer number. It is the ordinal among non-attention (non-QSA) layers inside
+that session's own carve.
+  /mnt/srcds/Strata/include/strata/core/geometry.hpp line 26: qsa_interval defaults to 4, and lines
+  65-66: a layer is full attention when layer % qsa_interval == qsa_interval - 1, so every layer
+  congruent to 3 modulo 4 is skipped. A 48-layer model therefore has 36 GDN rows, not 48.
+  /mnt/srcds/Strata/src/core/session.cpp lines 88-93: gdn_ord0 = layer_lo - layer_lo / I and
+  gdn_alloc = (layer_hi - layer_lo) - (layer_hi / I - layer_lo / I), with I = qsa_interval; the
+  per-layer pointer subtracts that origin at line 185. So in a split session the whole list shifts by
+  the stage offset, and treating the index as a layer number is correct only for the first three rows
+  from index three onward it is wrong by the skipped layers, and wrong by the stage offset in any split.
+
+A different architecture, a different kernel variant or a different build changes those bytes BY
+DESIGN. The source states it explicitly: /mnt/srcds/Strata/src/prefill/gdn_tc.cuh lines 21-22 give a
+1e-4 tolerance against the reference kernel rather than bit identity, and line 296 says the same of
+T and P. The variant is chosen by environment at run time (gdn_harness.cu line 450 lists
+STRATA_GDN_CHUNKED, STRATA_GDN_TC, STRATA_GDN_KEYHEAD, STRATA_GDN_PIPELINE, STRATA_GDN_REC_WARP,
+STRATA_GDN_CONVL2, STRATA_GDN_CONV_SERIAL, STRATA_GDN_REC_HEADS, STRATA_PF_PAD), and one variant gates
+itself on the card (gdn_rec_parity.cu lines 571-572). Therefore a forty-of-forty mismatch across two
+different builds is the EXPECTED result and carries no information about correctness.
+
+The archive's own zero-of-forty stands only because it was made within one boot on one binary
+(recorded as reported in that rules file, section 6, and consistent with a1's 40-of-40 identical
+streams, ONE.d). Its value is intact; what is invalid is comparing its numbers to a different build.
+
+Pass condition for a valid arm, all of it required: identical binary sha256, identical architecture,
+identical environment including every GDN kernel-selection flag, identical prompt and prompt-cache
+decision, identical live length at capture, identical layer range, and a warm engine.
+
+====================================================================
+SEVEN. THE CHEAPEST HONEST NEXT EXPERIMENT, WITH COST FROM RECORDED DURATIONS ONLY
+====================================================================
+
+One three-leg arm on the already-pinned engine 638131f9, producer on, drafting on, unchanged runner
+and unchanged pins, no code change. This is a repeat of a tuple already proven to fail, so it buys a
+base rate rather than a new mechanism.
+
+Cost, from recorded timestamps and leg records only:
+  Per leg, draft_on_2 on this engine (records/leg_*.json seconds): 564.47, 513.62, 518.00 s.
+  Sum of legs: 1596.09 s = 26.6 minutes.
+  Boot, step2_sequence_20261215_2/run_console.log: launcher 15:55:02 to identity pass 15:55:52 = 50 s.
+  Stop, window3/live_3/run_console.log: 19:07:14 to 19:07:36 = 22 s.
+  Restore, window3/live_3/run_console.log: 19:23:02 to 19:26:02, five health probes at 30 s = 180 s.
+  Sum of the four parts: 1848 s = 30.8 minutes.
+So: about thirty to thirty-five minutes of window, and plan about forty including drain and restore as
+a safe upper bound. A lost window costs about 86 minutes, measured: a3_fixed_workspace_window_brief.txt
+line 829 records a void window cost of 5170 s, 15:26:17 to 16:52:27, "That is about 86 minutes".
+
+What each outcome establishes:
+  A fourth mismatch establishes that the tuple fails repeatedly on the pinned engine, which converts
+  an existence proof into a rough base rate for that tuple. It does not name a cause.
+  A first clean result establishes only that the tuple CAN be clean once. One clean result is a rate
+  observation, not a verdict. It must be run twice before any conclusion about reproducibility is
+  drawn, otherwise the campaign will again be reasoning from a single draw.
+
+====================================================================
+EIGHT. THE HONEST BOUND
+====================================================================
+
+Everything here is from leg records and named source files, and every claim carries its path above.
+No recursive search was permitted in this session, so nobody can prove that no window anywhere ever
+ran production in a warm repeat. The burden of proof sits with the claim that production diverged: no
+leg record named here supports it, and production cannot run this protocol at all (TWO).
+
+The discriminator between the clean arm and the three mismatching arms is a single environment key,
+STRATA_PREFILL_ISSUER, at n=1, with no failing sibling arm inside its own window. That is a lead with
+a named variable, not an attribution.
+
+SOURCE LINENESS FOR THE TWO ATTRIBUTION ASSERTIONS
+  a1_issuer_inline_window_result.txt line 48: "the diverging windows ran production 54af717a".
+  a1_issuer_inline_window_result.txt line 75: "The prior diverging windows ran the production engine
+  54af717a. This arm ran the diagnostic engine 638131f9."
+Both sentences are the propagated error. Correct them, and correct the arm location given in ONE.b.

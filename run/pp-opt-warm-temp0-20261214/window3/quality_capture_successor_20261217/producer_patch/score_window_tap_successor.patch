@@ -1,0 +1,1445 @@
+diff --git a/src/core/verify.cpp b/src/core/verify.cpp
+--- a/src/core/verify.cpp
++++ b/src/core/verify.cpp
+@@ -110,6 +110,9 @@
+ }  // namespace strata::metal_engine
+ #endif
+ 
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++#include "strata/core/score_window_tap.hpp"
++#endif
+ namespace strata::core {
+ namespace {
+ 
+@@ -720,6 +723,9 @@
+             for (auto& sel : head)
+                 for (auto& e : sel)
+                     if (e) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                        if (auto* t = score_window_tap::active) t->retire(e);
++#endif
+                         cudaGraphExecDestroy(e);
+                         e = nullptr;
+                     }
+@@ -754,14 +760,34 @@
+             for (auto& plane : *tab)
+                 for (auto& row : plane)
+                     for (auto& e : row)
+-                        if (e) cudaGraphExecDestroy(e);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                        if (e) {
++                            if (auto* t = score_window_tap::active) t->retire(e);
++                            cudaGraphExecDestroy(e);
++                        }
++#else
++                        if (e) cudaGraphExecDestroy(e);
++#endif
+     }
+     for (auto* tab : {&bypass_graphs_.exec, &bypass_graphs_.exec_nr})
+         for (auto& plane : *tab)
+             for (auto& row : plane)
+                 for (auto& e : row)
+-                    if (e) cudaGraphExecDestroy(e);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                    if (e) {
++                        if (auto* t = score_window_tap::active) t->retire(e);
++                        cudaGraphExecDestroy(e);
++                    }
++#else
++                    if (e) cudaGraphExecDestroy(e);
++#endif
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (auto* t = score_window_tap::active; t && commit_exec_) t->retire(commit_exec_);
++#endif
+     if (commit_exec_) cudaGraphExecDestroy(commit_exec_);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (auto* t = score_window_tap::active; t && bypass_commit_exec_) t->retire(bypass_commit_exec_);
++#endif
+     if (bypass_commit_exec_) cudaGraphExecDestroy(bypass_commit_exec_);
+     for (auto& kv : exec_bm_)
+         if (kv.second) cudaGraphExecDestroy(kv.second);
+@@ -1610,6 +1636,18 @@
+ 
+     // execution schedule (0..n_layers-1 when loop adapter is off or bypassed; expands core passes when on)
+     const auto loop_plan = cyc ? cvis->steps : build_loop_schedule(g.n_layers, g.qsa_interval, lb_, le_, bypass_loaded_);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (auto* t = score_window_tap::active; t && !batch_rec_) {
++        int h = -1;
++        if (cyc) {
++            for (size_t j = 0; j < cyc_hops_->size(); ++j)
++                if ((*cyc_hops_)[j].ver == this && (*cyc_hops_)[j].visit == cyc_visit_) h = (int)j;
++            score_window_tap::need(h >= 0, "capture visit absent from itinerary");
++        }
++        t->recording = std::make_unique<score_window_tap::Plan>(score_window_tap::observed_plan(
++            *t,device_,lb_,le_,h,cyc ? cyc_visit_ : -1,head_key(),ar_off_,sel_long_,T,loop_plan));
++    }
++#endif
+     // Graph-construction audit (when STRATA_LOOP_PLAN_AUDIT is set): the state rows of the stage's WHOLE
+     // chunk plan - every visit it owns, not just this window's - must be unique and partitioned by pass:
+     // pass 0 lives in the base range [ord0, ord0 + base), pass >= 1 in the extra range
+@@ -3106,6 +3144,9 @@
+     prio_tails_.clear();
+ #endif
+     std::string rerr;
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (auto* t = score_window_tap::active) t->recording.reset();
++#endif
+     const bool ok = record_window(T, cs_, rerr);
+     cudaGraph_t graph = nullptr;
+     const cudaError_t ce = cudaStreamEndCapture(cs_, &graph);
+@@ -3238,6 +3279,13 @@
+     const bool made = instantiate_evicting(exec_t, graph, {}, "verify: instantiate: ", err, T, iflags);
+     cudaGraphDestroy(graph);
+     if (!made) return false;
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (auto* t = score_window_tap::active) {
++        score_window_tap::need((bool)t->recording, "missing executable capture plan");
++        t->create(exec_t,std::move(*t->recording));
++        t->recording.reset();
++    }
++#endif
+     const cudaError_t ue = cudaGraphUpload(exec_t, cs_);
+     const cudaError_t us = cudaStreamSynchronize(cs_);
+     std::fprintf(stderr, "strata verify: captured the %d-token window (upload %s, sync %s) in %.1f ms\n", T,
+@@ -3547,6 +3595,9 @@
+ }
+ 
+ bool Verifier::prelaunch(int T, const int32_t* tokens, int64_t pos0, std::string& err) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (score_window_tap::active) score_window_tap::assert_serial(true,false);
++#endif
+     const OnDevice on_device(device_);
+     prelaunched_ = 0;
+     sel_long_ = select_long_on() && pos0 + T >= select_long_at() ? 1 : 0;   // the variant the previous stage captured
+@@ -3631,6 +3682,11 @@
+     // the overlapped split launched this stage's window already: keep the graph variant (#871) chosen for it then,
+     // or this thread would serve the window as the other variant
+     const bool pre = prelaunched_ == T;
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    auto* score_tap = score_window_tap::active;
++    if (score_tap && score_tap->request_live)
++        score_window_tap::assert_serial(pre || prelaunched_ != 0,chain_overlap());
++#endif
+     prelaunched_ = 0;
+     if (!pre && pre_launch_ && !pre_launch_(cs_, err)) return false;   // (a prelaunched window's was served with the first stage's)
+     if (!pre) refresh_ar();
+@@ -3681,6 +3737,16 @@
+     const int probe_idx = probe_on && !pre ? probe_count.fetch_add(1) : -1;
+     const bool probe_this = probe_idx >= 0 && probe_idx < 12;
+     Clock::time_point probe_t0 = Clock::now();
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    score_window_tap::U tap_visit = 0;
++    cudaGraphExec_t tap_exec = nullptr;
++    if (score_tap && score_tap->active_graph()) {
++        const auto steps = cvis ? cvis->steps : build_loop_schedule(g.n_layers,g.qsa_interval,lb_,le_,bypass_loaded_);
++        tap_exec = bank(T);
++        tap_visit = score_tap->submit(tap_exec,score_window_tap::observed_plan(
++            *score_tap,device_,lb_,le_,hop,cvis ? cyc_visit_ : -1,head_key(),ar_off_,sel_long_,T,steps),pos0);
++    }
++#endif
+     if (!pre) {
+         if (trace_h_ != nullptr) std::memset(trace_h_, 0, trace_n_ * 8);   // #649: this window's breadcrumbs only
+         std::atomic_thread_fence(std::memory_order_seq_cst);
+@@ -3723,7 +3789,11 @@
+                 }
+             });
+         }
+-        launch_o.emplace(bank(T), cs_, device_, threaded_launch,
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        launch_o.emplace(tap_exec ? tap_exec : bank(T), cs_, device_, threaded_launch,
++#else
++        launch_o.emplace(bank(T), cs_, device_, threaded_launch,
++#endif
+                          [this] { (void) release_gpu_waits(5000); });
+         const cudaError_t le = launch_o->status();
+         if (probe_this) {
+@@ -3735,7 +3805,11 @@
+         }
+ #else
+         strata::dispatch::Stats::get().graph_launch(T, ar_on() ? 0 : 1);
+-        const cudaError_t le = cudaGraphLaunch(bank(T), cs_);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        const cudaError_t le = cudaGraphLaunch(tap_exec ? tap_exec : bank(T), cs_);
++#else
++        const cudaError_t le = cudaGraphLaunch(bank(T), cs_);
++#endif
+ #endif
+         trace_ev("LAUNCHED", -1, -1, (int64_t) le);
+         graph_launched = true;
+@@ -3853,6 +3927,10 @@
+         const int tb = gtb[grp], n = gte[grp] - gtb[grp];
+         progress_at("verify window: the CPU experts of layer", l);
+         if (remote_opt_) remote_opt_->begin(h_w_ + (size_t) tb * ss.k, tb, n);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (score_tap && score_tap->active_graph())
++            score_tap->enter_dispatch(l,run_plan[(size_t)(k/G)].pass,h_ymiss_ + (size_t)tb*ss.k*g.n_embd);
++#endif
+         if (pool != nullptr)
+             pool(user, h_x_ + (size_t) tb * g.n_embd, h_ids_ + (size_t) tb * ss.k, n, ss.k,
+                  h_ymiss_ + (size_t) tb * ss.k * g.n_embd, l);
+@@ -3892,6 +3970,12 @@
+             ms_host += ms_since(tp);
+         }
+         if (!(test_stall && k + 1 == steps)) *flag = want;
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (score_tap && score_tap->active_graph()) {
++            score_window_tap::need(!test_stall && *flag == want, "helper delivery flag not published");
++            score_tap->handoff(h_ymiss_ + (size_t)tb*ss.k*g.n_embd,l,run_plan[(size_t)(k/G)].pass);
++        }
++#endif
+         if (h_bal_ != nullptr) bal_p_[(size_t) ((k / G) * 2 + grp)] = ms_since(b);
+         ms_wait += std::chrono::duration<double, std::milli>(b - a).count();
+         ms_pool += ms_since(b);
+@@ -3945,12 +4029,24 @@
+         err = "verify: the all-resident plan met an expert that is not in VRAM (the residency table changed during the window)";
+         return false;
+     }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    // The successful synchronization above covers the preceding commit on this exact stage stream.
++    if (score_tap && score_tap->request_live && commit_pending_) score_tap->commit_complete(this);
++#endif
+     commit_pending_ = false;
+     progress_at("verify window: waiting for the expert copies", (int64_t) T);
+     if (copy_used_) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (score_tap) {
++            if (cudaStreamSynchronize(copy_) != cudaSuccess) { err = "SCORE_WINDOW_TAP: expert copy wait"; return false; }
++        } else
++#endif
+         cudaStreamSynchronize(copy_);   // no host function of this window may raise flag B in the next one
+         copy_used_ = false;
+     }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (score_tap && score_tap->active_graph()) score_tap->complete(tap_visit);
++#endif
+     if (h_bal_ != nullptr && !all_resident_ && !bal_paused_) pcie_balance_window(steps, G);
+     if (prof_on_ && G == 1) collect_profile();   // the window's GPU stage stamps
+     // ---- a sampled or penalized request: the head's sampling again, host-side so its parameters are this call's
+@@ -4185,9 +4281,23 @@
+         return false;
+     }
+ #endif
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    auto* writer_tap = score_window_tap::active;
++    std::string score_bytes;
++    const auto checked_format = [&](const char* fmt, auto... args) {
++        char buf[512];
++        const int n = std::snprintf(buf,sizeof(buf),fmt,args...);
++        score_window_tap::need(n > 0 && (size_t)n < sizeof(buf) && score_bytes.size() + (size_t)n <= score_window_tap::max_record,
++                               "TSV format or window overflow");
++        score_bytes.append(buf,(size_t)n);
++    };
++#endif
+     for (int t = 0; t < T; ++t) {
+         const float* row = h.data() + (size_t) t * (size_t) n_vocab_;
+         const int32_t tgt = targets[t];
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (writer_tap) score_window_tap::need(tgt >= 0 && (int64_t)tgt < n_vocab_, "skipped score target");
++#endif
+         if (tgt < 0 || (int64_t) tgt >= n_vocab_) continue;
+         int64_t top = 0;
+         for (int64_t v = 1; v < n_vocab_; ++v)
+@@ -4204,6 +4314,11 @@
+         const double extra = has_extra ? (double) row[extra_id] - lse : NAN;
+         const double without = has_extra && tgt != extra_id && sum_without > 0.0
+                                    ? (double) row[tgt] - (maxv + std::log(sum_without)) : NAN;
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (writer_tap) checked_format("%lld\t%d\t%.9f\t%lld\t%.9f\t%d\t%.9f\t%.9f", (long long)(pos0+t), (int)tgt,
++            (double)row[tgt]-lse, (long long)top, maxv-lse, (int)(top==(int64_t)tgt), extra, without);
++        else
++#endif
+         std::fprintf(out, "%lld\t%d\t%.9f\t%lld\t%.9f\t%d\t%.9f\t%.9f", (long long) (pos0 + t), (int) tgt,
+                      (double) row[tgt] - lse, (long long) top, maxv - lse, (int) (top == (int64_t) tgt), extra,
+                      without);
+@@ -4214,15 +4329,32 @@
+             return v != nullptr ? std::max(0, std::min(256, std::atoi(v))) : 0;
+         }();
+         if (topk > 0) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++            if (writer_tap) score_window_tap::need(topk <= n_vocab_, "score top-k outside vocabulary");
++#endif
+             std::vector<int32_t> order((size_t) n_vocab_);
+             for (int64_t v = 0; v < n_vocab_; ++v) order[(size_t) v] = (int32_t) v;
+             std::partial_sort(order.begin(), order.begin() + topk, order.end(),
+                               [&](int32_t a, int32_t b) { return row[a] > row[b]; });
+             for (int j = 0; j < topk; ++j)
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                if (writer_tap) checked_format("\t%d:%.6f",order[(size_t)j],(double)row[order[(size_t)j]]-lse);
++                else
++#endif
+                 std::fprintf(out, "\t%d:%.6f", order[(size_t) j], (double) row[order[(size_t) j]] - lse);
+         }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (writer_tap) checked_format("\n");
++        else
++#endif
+         std::fprintf(out, "\n");
+     }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (writer_tap) {
++        score_window_tap::need(out == writer_tap->tsv.f, "wrong checked TSV writer");
++        writer_tap->checked_score(score_bytes,(score_window_tap::U)T); return true;
++    }
++#endif
+     std::fflush(out);
+     return true;
+ }
+@@ -4241,6 +4373,9 @@
+     h_commit_[1] = n_keep - 1;
+     for (int t = 0; t < max_t_; ++t) h_commit_[2 + t] = t < n_keep ? (int32_t) (last_pos0_ + t) : -1;
+     if (last_t_ == 1 && !always_publish_ && one_token_self_commit() && !g_qfuse()) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (auto* t = score_window_tap::active; t && t->request_live && t->window) score_window_tap::refuse("no actual stage commit for score window");
++#endif
+         // a one-token window has advanced the state itself (record_window): no commit graph. (Not with STRATA_QFUSE: its windows
+         // do not self-commit, see `self_commit` there - skipping the commit here left the GDN state and the indexer tail one token behind.)
+     } else {
+@@ -4293,6 +4428,11 @@
+         loop_cd_in_thinking_ = strata::kernels::loop_think_state_after(
+             last_tokens_, n_keep, la.think_start_id, la.think_end_id, loop_cd_in_thinking_);
+     }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (auto* t = score_window_tap::active; t && t->request_live &&
++        !(last_t_ == 1 && !always_publish_ && one_token_self_commit() && !g_qfuse()))
++        t->commit_submit(this,t->stage(device_,lb_,le_),!commit_pending_);
++#endif
+     ms_commit += ms_since(t0);
+     return next_ == nullptr || next_->commit(n_keep, err);
+ }
+@@ -4307,6 +4447,9 @@
+         commit_pending_ = false;
+         const cudaError_t se = cudaEventSynchronize(commit_done_);
+         if (se != cudaSuccess) { err = std::string("verify: commit: ") + cudaGetErrorString(se); return false; }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (auto* t = score_window_tap::active; t && t->request_live) t->commit_complete(this);
++#endif
+     }
+     return next_ == nullptr || next_->wait_commit(err);
+ }
+@@ -4787,6 +4930,9 @@
+         return false;
+     }
+     cudaGraphExec_t& e = bank(victim);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (auto* t = score_window_tap::active) t->retire(e);
++#endif
+     cudaGraphExecDestroy(e);
+     e = nullptr;
+     bank_launched(victim) = false;   // the next graph of that size is a cold first launch again
+@@ -5599,6 +5745,9 @@
+ }
+ 
+ bool Verifier::pl_launch(int T, const int32_t* tokens, int64_t pos0, std::string& err) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (score_window_tap::active) score_window_tap::assert_serial(true,false);
++#endif
+     const OnDevice on_device(device_);
+     if (fl_active_) { err = "verify: a window is already in flight on this verifier"; return false; }
+     if (released_.load()) { err = "verify: an earlier window never finished on the GPU (#267); restart the engine"; return false; }
+@@ -5783,6 +5932,9 @@
+ }
+ 
+ bool Verifier::pl_commit_async(int n_keep, std::string& err) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (auto* t = score_window_tap::active; t && t->request_live) score_window_tap::refuse("unaudited pipeline commit");
++#endif
+     const OnDevice on_device(device_);
+     if (n_keep < 1 || n_keep > last_t_) { err = "verify: commit count out of range"; return false; }
+     if (commit_exec_ == nullptr || ev_commit_ == nullptr) { err = "verify: pipelined commit not prepared"; return false; }
+diff --git a/src/core/remote_experts.cpp b/src/core/remote_experts.cpp
+--- a/src/core/remote_experts.cpp
++++ b/src/core/remote_experts.cpp
+@@ -20,6 +20,9 @@
+ #include <cstdlib>
+ #include <cstring>
+ 
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++#include "strata/core/score_window_tap.hpp"
++#endif
+ namespace strata::core {
+ namespace {
+ constexpr int64_t H = strata::kernels::cpu::H;
+@@ -553,9 +556,21 @@
+ bool RemoteExperts::proxy_begin(int64_t layer, const float* x, const int32_t* ids, int64_t n_tok, int64_t k,
+                                 const int32_t* primary_res, std::string& err, std::vector<int32_t>& claimed_out) {
+     claimed_out.clear();
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    auto* score_tap = score_window_tap::active;
++    if (score_tap && !score_tap->in_dispatch()) score_tap = nullptr;
++    if (score_tap) {
++        score_window_tap::need(helper_ != nullptr, "window helper missing");
++        score_tap->peer(helper_->score_window_peer_fd(),helper_);
++        tls_window_token = 0;
++    }
++#endif
+     tls_proxy_claims().clear();
+     const int64_t n = n_tok * k;
+     if (n <= 0 || n > CAP || n_tok > strata::kernels::cpu::MAXT || k != 10 || layer < 0 || layer >= proxy_layers_) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (score_tap) score_tap->failure(score_window_tap::validation_failure);
++#endif
+         err = "expert-helper: invalid layer, routing width or window size";
+         return false;
+     }
+@@ -566,6 +581,9 @@
+     // window is NOT quietly handed to the CPU, the request fails.  A run with no helper never
+     // enters this function, and stays byte-identical.
+     if (!helper_usable()) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (score_tap) score_tap->failure(score_window_tap::protocol_failure);
++#endif
+         err = "expert-helper: the helper tier is configured but not answering (channel down or latched); "
+               "the helper is integral, so this window cannot be served on the CPU";
+         return false;
+@@ -585,6 +603,9 @@
+         if (!proxy_holds(layer, e)) continue;
+         claims.push_back((int32_t) i);
+     }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (score_tap && claims.empty()) score_tap->observe(this,helper_,score_window_tap::pre_begin,claims,0,false);
++#endif
+     if (claims.empty()) return true;
+     // A duplicate routed id inside the window: the in-process tier computes ONE group row per
+     // (expert) and writes it at every routed index.  The proxy keeps every routed index (the
+@@ -610,6 +631,9 @@
+                                                   q8k.data(), q8k.size(), proxy_timeout_ms_,
+                                                   &tls_window_token);
+                 if (rc == expert_helper::kErrBusy) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                    if (score_tap) score_tap->observe(this,helper_,score_window_tap::q8k,claims,0,true);
++#endif
+                     // Stage 4: both overlapped windows already own the channel, so THIS window is
+                     // CPU-served and the tier STAYS HEALTHY - a cap hit is a scheduling fact, not the
+                     // channel's death.  Nothing went on the wire, the claims stay empty, and the
+@@ -618,6 +642,10 @@
+                     return true;
+                 }
+                 if (rc != expert_helper::kOk) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                    if (score_tap) score_tap->failure(rc == expert_helper::kErrTimeout ? score_window_tap::timeout : score_window_tap::protocol_failure,
++                                                      score_window_tap::q8k,claims.size());
++#endif
+                     // helper-ipc-diet (operator ruling 2026-12-05): the helper is an INTEGRAL part of the
+                     // engine.  An ACTIVE helper that does not take the window fails the request - it is
+                     // never CPU-served behind the operator's back.  The tier still latches (its VRAM is
+@@ -629,6 +657,9 @@
+                     err = std::string("expert-helper: begin_q8k send failed: ") + expert_helper::status_name(rc);
+                     return false;
+                 }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                if (score_tap) score_tap->observe(this,helper_,score_window_tap::q8k,claims,tls_window_token,false);
++#endif
+                 claimed_out = claims;
+                 computed_ += (int64_t) claims.size();
+                 launched_layers_ += 1;
+@@ -644,11 +675,18 @@
+     const int rc = helper_->begin((int32_t) layer, (int32_t) n_tok, ids, primary_res, q8.data(),
+                                   q8.size(), proxy_timeout_ms_, &tls_window_token);
+     if (rc == expert_helper::kErrBusy) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (score_tap) score_tap->observe(this,helper_,score_window_tap::q8_1,claims,0,true);
++#endif
+         // Stage 4: the q8_1 twin of the Q8_K cap rule above - CPU-served window, healthy tier.
+         claims.clear();
+         return true;
+     }
+     if (rc != expert_helper::kOk) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (score_tap) score_tap->failure(rc == expert_helper::kErrTimeout ? score_window_tap::timeout : score_window_tap::protocol_failure,
++                                          score_window_tap::q8_1,claims.size());
++#endif
+         // helper-ipc-diet (operator ruling 2026-12-05): the helper is an INTEGRAL part of the engine.
+         // An ACTIVE helper that does not take the window fails the request: the dispatch sets
+         // d.failed from this false and the run stops.  There is no begin-time CPU fallback any more.
+@@ -659,6 +697,9 @@
+         err = std::string("expert-helper: begin send failed: ") + expert_helper::status_name(rc);
+         return false;
+     }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (score_tap) score_tap->observe(this,helper_,score_window_tap::q8_1,claims,tls_window_token,false);
++#endif
+     claimed_out = claims;
+     computed_ += (int64_t) claims.size();
+     launched_layers_ += 1;
+@@ -674,6 +715,12 @@
+     // window is never applied here.  It is 0 whenever no begin of ours is in flight, which is exactly
+     // the single-window world the engine ran in before stage 4.
+     const uint32_t token = tls_window_token;
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (auto* t = score_window_tap::active; t && t->in_dispatch()) {
++        score_window_tap::need(token != 0, "zero-token finish forbidden");
++        t->peer(helper_->score_window_peer_fd(),helper_);
++    }
++#endif
+     tls_window_token = 0;
+     const int rc = helper_->finish(out, proxy_n_embd_, 0, 10, tls_proxy_claims(), proxy_timeout_ms_, got,
+                                    token);
+diff --git a/src/core/expert_source.cpp b/src/core/expert_source.cpp
+--- a/src/core/expert_source.cpp
++++ b/src/core/expert_source.cpp
+@@ -108,6 +108,9 @@
+ #endif
+ }
+ 
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++#include "strata/core/score_window_tap.hpp"
++#endif
+ namespace strata::core {
+ 
+ namespace {
+@@ -5028,6 +5031,15 @@
+                                 float* out, strata::kernels::cpu::NativeArithmetic arithmetic) {
+     using namespace strata::kernels::cpu;
+     if (d.failed) return;
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (auto* t = score_window_tap::active; t && t->in_dispatch()) {
++        t->attempt(d.remote_count == 1 ? d.remote[0] : nullptr,d.layers,out);
++        if (d.remote_count != 1 || !d.remote[0] || !d.remote[0]->is_proxy() || d.peer != nullptr) {
++            t->failure(score_window_tap::fallback);
++            score_window_tap::refuse("unsupported window helper/fallback route");
++        }
++    }
++#endif
+     // As in expert_pool_dispatch: a blob() from a reference-counted source (the managed pool) is a lease, and
+     // the CPU batches below read it on THIS thread, so every borrow of this call is given back as the call
+     // leaves (early returns included).  Every other source answers lends() false and is asked nothing - before
+@@ -5500,6 +5512,10 @@
+             return;
+         }
+     }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (auto* t = score_window_tap::active; t && t->in_dispatch())
++        t->dispatch_finished(out,d.layers,kind,(size_t)n);
++#endif
+     const auto c4 = std::chrono::steady_clock::now();
+     pt("ran");
+     auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+diff --git a/src/core/expert_helper_socket.cpp b/src/core/expert_helper_socket.cpp
+--- a/src/core/expert_helper_socket.cpp
++++ b/src/core/expert_helper_socket.cpp
+@@ -1,3 +1,6 @@
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++#include "strata/core/score_window_tap.hpp"
++#endif
+ // src/core/expert_helper_socket.cpp - the engine's expert-helper client (CPU-only, see the header).
+ //
+ // No CUDA/HIP header is included and none is needed: this file's I/O is the shared frame transport.
+@@ -68,6 +71,12 @@
+     const size_t row_bytes = (size_t) (4 + 4 * (size_t) n_embd);
+     if (n != sizeof(h) + (size_t) h.n_rows * row_bytes) return expert_helper::kErrShort;  // length must be exact
+     const uint8_t* p = payload + sizeof(h);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    auto* row_tap = score_window_tap::active;
++    const bool tapped = row_tap && row_tap->in_dispatch();
++    // In the scored path the actual reply must preserve claim order, not just the set.
++    if (tapped && (size_t)h.n_rows != claims.size()) return expert_helper::kErrMissing;
++#endif
+     // helper-ipc-diet: ONE sorted index of the claims, then a binary search per row.  The pre-fix
+     // code compared every returned row against every claim - 2330 rows x 2330 claims = 5.4 M
+     // comparisons per kRows reply, the engine-side twin of the wire cost the bundle attacks.  The
+@@ -82,6 +91,9 @@
+     for (int32_t i = 0; i < h.n_rows; ++i) {
+         int32_t idx = 0;
+         std::memcpy(&idx, p + (size_t) i * row_bytes, 4);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (tapped && idx != claims[(size_t)i]) return expert_helper::kErrBadId;
++#endif
+         if (idx < 0) return expert_helper::kErrBadId;
+         const auto slot = std::lower_bound(sorted.begin(), sorted.end(), idx);
+         if (slot == sorted.end() || *slot != idx) return expert_helper::kErrBadId;   // not a claimed entry
+@@ -667,6 +679,12 @@
+     const uint8_t* data = nullptr;
+     size_t size = 0;
+     int rc = window_reply_take(slot, s, timeout_ms, data, size);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    auto* score_tap = score_window_tap::active;
++    if (score_tap && !score_tap->in_dispatch()) score_tap = nullptr;
++    if (score_tap && rc != expert_helper::kOk)
++        score_tap->failure(rc == expert_helper::kErrTimeout ? score_window_tap::timeout : score_window_tap::protocol_failure);
++#endif
+     if (rc != expert_helper::kOk) { s.release(); close(); return rc; }
+     // The frame is in hand and paired; every failure line above lived in this function until stage 4
+     // and now lives in window_reply_take, character for character, so a named fault still reads the
+@@ -674,6 +692,12 @@
+     (void) n_tok;
+     (void) k;
+     rc = validate_rows_payload(data, size, n_embd, claims, out, rows);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (score_tap) {
++        if (rc == expert_helper::kOk) score_tap->validated(this,out,begin_token,claims,rows);
++        else score_tap->failure(score_window_tap::validation_failure);
++    }
++#endif
+     if (rc != expert_helper::kOk) {
+         std::fprintf(stderr, "expert-helper: the reply failed row validation: %s (%lld rows for %lld claims); "
+                              "closing the channel\n", expert_helper::status_name(rc),
+diff --git a/src/program/generate.cpp b/src/program/generate.cpp
+--- a/src/program/generate.cpp
++++ b/src/program/generate.cpp
+@@ -1,3 +1,6 @@
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++#include "strata/core/score_window_tap.hpp"
++#endif
+ #include "strata/core/logit_bias.hpp"
+ #include "strata/core/ptr_guard.hpp"
+ // src/program/generate.cpp - P2.S6: `strata generate`.
+@@ -3838,6 +3841,11 @@
+     // turns "it crashed at step 7" into "it crashed somewhere", and the difference is a debugging session.
+     std::setvbuf(stdout, nullptr, _IONBF, 0);
+     strata::platform::restore_normal_io_priority();   // #4733: not the low disk priority of the program that started this one
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    namespace score_tap = strata::core::score_window_tap;
++    score_tap::start();
++    auto* const tap = score_tap::active;
++#endif
+ #if defined(STRATA_USE_HIP) && defined(_WIN32)
+     {   // 0.2.1.2: hipblas / libhipblaslt / rocblas are delay-loaded (CMakeLists.txt) and live in <exe folder>\rocm\bin, which only the
+         // launcher puts on PATH; make the folder part of this process's DLL search, so `strata.exe --version` run straight from the
+@@ -6485,6 +6493,11 @@
+             }
+         }
+     }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    if (tap) {
++        score_tap::need(o.serve && multi_gpu && o.batch == 0 && o.pipeline_windows < 2, "serial two-stage serve required");
++    }
++#endif
+     strata::core::Verifier::set_commit_async(!multi_gpu || draft_commit_overlap_env());   // see Verifier::set_commit_async
+     // --draft-fallback none: the MTP layer is not loaded and every "is there an MTP" test below sees --mtp as absent; DFlash2 drafts alone.  The draft
+     // vocabulary file is taken from the --mtp directory first.  Anything DFlash2 cannot do here is an error at start (below), never a silent MTP.
+@@ -17562,16 +17575,29 @@
+                     const ssize_t n = ::read(0, chunk, sizeof chunk);
+                     if (n < 0 && errno == EINTR) continue;
+ #endif
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                    if (score_tap::active && n < 0) score_tap::refuse("stdin read failure");
++#endif
+                     if (n <= 0) {
+                         if (buf.empty()) return false;
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                        if (score_tap::active) score_tap::refuse("unterminated GEN or stdin read failure");
++#endif
+                         out.swap(buf);
+                         buf.clear();
+                         return true;
+                     }
+                     buf.append(chunk, (size_t) n);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                    if (score_tap::active) score_tap::need(buf.size() <= score_tap::max_record, "GEN input overflow");
++#endif
+                 }
+             };
+             while (getline_fd(l)) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                if (score_tap::active) score_tap::need(l.size() <= score_tap::max_record && l.starts_with("GEN ") &&
++                    l.find_first_of("\r\n") == l.npos, "only planned LF-terminated direct GEN is allowed");
++#endif
+                 if (!l.empty() && l.back() == '\r') l.pop_back();
+                 // "STOP" ends the request; "STOP keep" ends it for a continuation: the state stays this
+                 // conversation's live session (the seam between the reasoning wrap-up and the answer).
+@@ -17581,6 +17607,9 @@
+                     continue;
+                 }
+                 std::lock_guard<std::mutex> lk(st->mu);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                if (score_tap::active) score_tap::need(st->lines.empty(), "unassigned concurrent GEN input");
++#endif
+                 st->lines.push_back(l);
+                 st->cv.notify_one();
+             }
+@@ -17807,6 +17836,9 @@
+         strata::core::pin_reserve_release_hard();   // the load is over: nothing else needs the headroom
+         // "stop": this engine honours STOP.  "keep": "STOP keep" keeps the generated tail as the live
+         // session for the answer_room wrap-up continuation (servers that do not know it send plain STOP).
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (tap) score_tap::need(n_stages == 2, "tap requires two stages");
++#endif
+         std::printf("READY %lld stop keep\n", (long long) o.max_context);
+         std::fflush(stdout);
+         std::string line;
+@@ -19213,6 +19245,9 @@
+             } else if (!next_line(line)) {
+                 break;
+             }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++            if (tap) tap->begin_request(line + '\n');
++#endif
+             // --batch: BSTOP <slot> ends that slot at its next batch window; BGEN <slot> <max_new> ... reads the
+             // request's prompt and first token as a GEN 1, then continues it in that slot
+             if (line.rfind("BSTOP ", 0) == 0) {
+@@ -21291,6 +21326,9 @@
+             auto read_windows = [&](int64_t a, int64_t b, std::string& e) -> bool {
+                 // (STRATA_LOGPOS reads every window's logits: the serial loop)
+                 // the pipelined prompt read stays two-stage (three or more stages read serially; only the decode overlaps)
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                if (tap && pipe && n_stages == 2 && pl_pw >= 1) score_tap::assert_serial(false,true);
++#endif
+                 if (pipe && n_stages == 2 && pl_pw >= 1 && std::getenv("STRATA_LOGPOS") == nullptr) return read_windows_pl(a, b, e);
+                 if (req_la.loaded() &&
+                     !ver.set_loop_request(req_loop_passes, req_loop_cd_omega, req_loop_cd_thinking, think_before(a), e))
+@@ -21321,6 +21359,16 @@
+                     drive.d.layers = 0;
+                     drive.d.experts = 0;
+                     drive.d.failed = false;
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                    if (tap) {
++                        tap->start_window(q,T);
++                        score_tap::Tap::Execution execution(tap);
++                        if (!ver.run(T, win.data(), q, win_pool_fn, win_pool_user, outw.data(), e) || drive.d.failed) {
++                            if (drive.d.failed && drive.d.fail) e = drive.d.fail;
++                            return false;
++                        }
++                    } else
++#endif
+                     if (!ver.run(T, win.data(), q, win_pool_fn, win_pool_user, outw.data(), e) || drive.d.failed) {
+                         if (drive.d.failed && drive.d.fail) e = drive.d.fail;
+                         return false;
+@@ -21333,6 +21381,12 @@
+                     // token is committed and nxt[t] is the prompt's own next token), appended to <path>; the last
+                     // column is the log-probability of STRATA_LOGPOS_EXTRA (default 248046, <|im_end|>), so the
+                     // end-of-turn mass a chat model puts on raw text can be taken out of the measurement
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                    if (tap) {
++                        const char* extra = std::getenv("STRATA_LOGPOS_EXTRA");
++                        if (!ver.window_logprobs(nxt.data(),T,q,extra ? (int32_t)std::atoi(extra) : 248046,tap->tsv.f,e)) return false;
++                    } else {
++#endif
+                     static std::FILE* logpos = [] {
+                         const char* p = std::getenv("STRATA_LOGPOS");
+                         return p != nullptr ? std::fopen(p, "ab") : nullptr;
+@@ -21343,6 +21397,9 @@
+                     }();
+                     if (logpos != nullptr && !ver.window_logprobs(nxt.data(), T, q, logpos_extra, logpos, e))
+                         return false;
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                    }
++#endif
+                     if (!ver.commit(T, e) || (use_mtp && !mtp.prefill(ver.final_R_all(), nxt.data(), T, q, e))) return false;
+                     if (has_dflash) {
+                         // L8 --layer-split: under collection the verify window's taps arrive from
+@@ -21359,6 +21416,9 @@
+                             const int64_t n_planes = collected ? (int64_t) tc.plan().n_taps : (int64_t) ver.n_taps();
+                             const int64_t stride = collected ? tc.stride_rows_f32() * g.n_embd : ver.tap_stride();
+                             if (n_planes != df_wire_planes || stride < (int64_t) T * g.n_embd) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                                    if (tap) score_tap::refuse("draft context handoff failed");
++#endif
+                                 df_draft_dead = true;   // the window's taps are not the frames' geometry
+                                 std::fprintf(stderr, "strata draft-helper: context at pos %lld names %lld "
+                                                      "planes (the artifact carries %lld); drafting off for the "
+@@ -21369,6 +21429,9 @@
+                                 df_wire_rows(g_df_wire.data(), src, n_planes, g.n_embd, stride, T);
+                                 const int drc = draft_tier_p->draft_context(g_df_wire.data(), T, q, q == 0 ? 1 : 0);
+                                 if (drc != strata::core::expert_helper::kOk) {
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                                    if (tap) score_tap::refuse("draft context handoff failed");
++#endif
+                                     df_draft_dead = true;
+                                     std::fprintf(stderr, "strata draft-helper: context at pos %lld failed (%s); "
+                                                          "drafting off for the rest of this request\n",
+@@ -21390,6 +21453,12 @@
+                         df2.note_rows(win.data(), T, q);
+                     }
+ #endif
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                    if (tap) {
++                        tap->window->context_done = true;
++                        tap->finish_window();
++                    }
++#endif
+                     q += T;
+                     pp_reached = q;   // #471
+                     pp_exact = true;
+@@ -22508,6 +22577,9 @@
+                 if (to <= at) continue;
+                 err.clear();
+                 const bool win = windows_ok(at, to);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                if (tap && tap->request().scored) score_tap::need(win, "scored prompt would enter batched fallback");
++#endif
+                 if (win && !refill(err)) {
+                     dump_pool_at_refusal("prompt segment refill", err.c_str());
+                     std::printf("ERR refilling a lent slot failed: %s\n", err.c_str());
+@@ -22541,6 +22613,9 @@
+                 // are now committed by the batched read, and the request's first window is the ordinary one at
+                 // the last prompt token.  This is the class a merged request aborted on with the whole prompt
+                 // re-read next (#879 at the prompt's end, 246937 of 246942 read, 0 generated in 0 ms).
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++                if (tap && !sp_ok) score_tap::refuse(err.empty() ? "prompt window failed before work_done" : err.c_str());
++#endif
+                 if (!sp_ok && win && nf_hit && o.prompt_window_retry && !nf_tail_retried &&
+                     pp_reached >= at && pp_reached < to) {
+                     nf_tail_retried = true;
+@@ -24561,8 +24636,23 @@
+                 std::printf("ERR %s\n", err.c_str());
+                 continue;
+             }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++            if (tap) score_tap::need(tap->request_ready() && admit_slot < 0 && yielded_at < 0 && !cancelled && !nf_hit &&
++                resume == 0 && (!tap->request().scored || produced_n == 1) &&
++                (std::strcmp(finish,"length") == 0 || std::strcmp(finish,"stop") == 0), "non-admissible or incomplete terminal DONE");
++#endif
+             if (yielded_at >= 0) std::printf("YIELDED %d %lld\n", yielded_slot, (long long) yielded_at);
+-            std::printf("DONE %lld %lld %.1f %.1f %s %lld %lld %lld %lld %lld %lld %lld %.1f %lld %lld%s chunk=%lld "
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++            char checked_done[4096];
++            int checked_done_n = 0;
++            const auto done_print = [&](const char* fmt, auto... args) {
++                if (tap) checked_done_n = std::snprintf(checked_done,sizeof(checked_done),fmt,args...);
++                else std::printf(fmt,args...);
++            };
++            done_print("DONE %lld %lld %.1f %.1f %s %lld %lld %lld %lld %lld %lld %lld %.1f %lld %lld%s chunk=%lld "
++#else
++            std::printf("DONE %lld %lld %.1f %.1f %s %lld %lld %lld %lld %lld %lld %lld %.1f %lld %lld%s chunk=%lld "
++#endif
+                         "experts_streamed=%lld%s\n",
+                         (long long) produced_n,
+                         (long long) n, prompt_ms, decode_ms, finish, (long long) draft_accepted, (long long) draft_offered,
+@@ -24571,6 +24661,13 @@
+                         (double) (src.file_read_bytes() - file_bytes0) / 1e6, (long long) read_n,
+                         (long long) req_offload, chain_txt, (long long) req_chunk,
+                         (long long) (sp.chain_experts_streamed() - streamed0), helper_txt);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++            if (tap) {
++                score_tap::need(checked_done_n > 0 && (size_t)checked_done_n < sizeof checked_done &&
++                    std::fwrite(checked_done,1,(size_t)checked_done_n,stdout) == (size_t)checked_done_n, "DONE format or stdout write");
++                tap->terminal(std::string_view(checked_done,(size_t)checked_done_n),true);
++            } else
++#endif
+             std::fflush(stdout);
+             if (admit_slot >= 0) {   // --batch: BADM <slot> <1 = continues in the batch windows | 0 = done>
+                 bool cont = !cancelled && produced_n == 1 && admit_max_new > 1 && std::strcmp(finish, "length") == 0 &&
+@@ -24937,6 +25034,9 @@
+                 helper_bytes_before = bytes;
+             }
+         }
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++        if (tap) tap->finish();
++#endif
+         save_profile("exit");   // #477: QUIT, or the server closed stdin
+ #if defined(STRATA_GPU_METAL)
+         // the stdin reader (detached above) may still take in_mu when the server closes the pipe after QUIT; on macOS
+diff --git a/include/strata/core/expert_helper_socket.hpp b/include/strata/core/expert_helper_socket.hpp
+--- a/include/strata/core/expert_helper_socket.hpp
++++ b/include/strata/core/expert_helper_socket.hpp
+@@ -82,6 +82,9 @@
+     /// connects the helper's bound path).  `owned` closes the socket with the client.
+     int attach_socket(int fd, bool owned);
+     int connect(const std::string& path, int64_t connect_timeout_ms);
++#if defined(STRATA_BUILD_SCORE_WINDOW_TAP) && STRATA_BUILD_SCORE_WINDOW_TAP
++    int score_window_peer_fd() const { return fd_; }
++#endif
+     bool open() const { return fd_ >= 0; }
+     void close();
+ 
+diff --git a/include/strata/core/score_window_tap.hpp b/include/strata/core/score_window_tap.hpp
+new file mode 100644
+--- /dev/null
++++ b/include/strata/core/score_window_tap.hpp
+@@ -0,0 +1,606 @@
++#pragma once
++
++// Diagnostic Linux producer. Included only under STRATA_BUILD_SCORE_WINDOW_TAP.
++#include <algorithm>
++#include <array>
++#include <cerrno>
++#include <climits>
++#include <csignal>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <fcntl.h>
++#include <locale>
++#include <map>
++#include <memory>
++#include <poll.h>
++#include <set>
++#include <sstream>
++#include <string>
++#include <string_view>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <utility>
++#include <vector>
++
++namespace strata::core::score_window_tap {
++using U = uint64_t;
++inline constexpr char schema[] = "strata.score_window_tap.v1";
++inline constexpr char schema_hash[] = "c034259e7f910839a37f2d235c437fb6e6aa2f8f2ea23579533871b45d433546";
++inline constexpr size_t max_record = 2u << 20, max_attempts = 512, max_generations = 8192;
++[[noreturn]] inline void refuse(const char* why) {
++    std::fprintf(stderr, "ERR SCORE_WINDOW_TAP: %s\n", why);
++    std::fflush(stderr);
++    std::_Exit(1);  // Never retry or publish a final marker; preserve already written bytes.
++}
++inline void need(bool ok, const char* why) { if (!ok) refuse(why); }
++
++struct Sha256 {
++    uint32_t h[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
++                     0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
++    uint8_t buf[64] = {};
++    size_t blen = 0;
++    uint64_t total = 0;
++    static uint32_t rotr(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
++    void block(const uint8_t* p) {
++        static const uint32_t k[64] = {
++            0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
++            0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
++            0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu, 0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
++            0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u, 0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
++            0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u, 0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
++            0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
++            0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
++            0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u};
++        uint32_t w[64];
++        for (int i = 0; i < 16; ++i)
++            w[i] = ((uint32_t) p[4 * i] << 24) | ((uint32_t) p[4 * i + 1] << 16) | ((uint32_t) p[4 * i + 2] << 8) |
++                   (uint32_t) p[4 * i + 3];
++        for (int i = 16; i < 64; ++i) {
++            const uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
++            const uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
++            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
++        }
++        uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
++        for (int i = 0; i < 64; ++i) {
++            const uint32_t S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
++            const uint32_t ch = (e & f) ^ (~e & g);
++            const uint32_t t1 = hh + S1 + ch + k[i] + w[i];
++            const uint32_t S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
++            const uint32_t mj = (a & b) ^ (a & c) ^ (b & c);
++            const uint32_t t2 = S0 + mj;
++            hh = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
++        }
++        h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
++    }
++    void update(const uint8_t* p, size_t n) {
++        total += n;
++        while (n > 0) {
++            const size_t take = std::min(n, sizeof buf - blen);
++            std::memcpy(buf + blen, p, take);
++            blen += take; p += take; n -= take;
++            if (blen == sizeof buf) { block(buf); blen = 0; }
++        }
++    }
++    std::string hex() {
++        const uint64_t bits = total * 8ull;
++        const uint8_t pad = 0x80;
++        update(&pad, 1);
++        const uint8_t zero = 0;
++        while (blen != 56) update(&zero, 1);
++        uint8_t len[8];
++        for (int i = 0; i < 8; ++i) len[i] = (uint8_t) (bits >> (56 - 8 * i));
++        update(len, 8);
++        char out[65];
++        for (int i = 0; i < 8; ++i) std::snprintf(out + 8 * i, 9, "%08x", h[i]);
++        out[64] = 0;
++        return std::string(out);
++    }
++};
++
++inline std::string hash(std::string_view data) {
++    Sha256 h;
++    h.update(reinterpret_cast<const uint8_t*>(data.data()), data.size());
++    return h.hex();
++}
++inline bool hex(std::string_view s) {
++    return s.size() == 64 && s.find_first_not_of("0123456789abcdef") == s.npos;
++}
++inline bool name(std::string_view s) {
++    return !s.empty() && s.size() <= 256 && s != "." && s != ".." &&
++           s.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") == s.npos;
++}
++inline std::string b64(std::string_view s) {
++    constexpr char abc[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
++    std::string out;
++    for (size_t i = 0; i < s.size(); i += 3) {
++        const unsigned a = (unsigned char) s[i], b = i + 1 < s.size() ? (unsigned char) s[i+1] : 0;
++        const unsigned c = i + 2 < s.size() ? (unsigned char) s[i+2] : 0;
++        out += abc[a >> 2]; out += abc[((a & 3) << 4) | (b >> 4)];
++        out += i + 1 < s.size() ? abc[((b & 15) << 2) | (c >> 6)] : '=';
++        out += i + 2 < s.size() ? abc[c & 63] : '=';
++    }
++    return out;
++}
++struct FileId { U dev = 0, ino = 0; bool operator==(const FileId&) const = default; };
++struct Process { U pid = 0, start_ticks = 0; std::string exe_sha256; };
++struct Run { U lb, le, pass; bool operator==(const Run&) const = default; };
++struct Tuple {
++    U device, lb, le;
++    int hop, visit;
++    bool operator==(const Tuple&) const = default;
++};
++struct Expected { U stage; Tuple tuple; std::vector<Run> runs; };
++struct Bank { U head, ar_off, sel_long; bool nr; bool operator==(const Bank&) const = default; };
++struct Plan : Expected { Bank bank; U T; };
++struct Request {
++    std::string arm, segment, plan_sha256, gen;
++    bool scored;
++    U score_positions;
++    std::vector<Expected> visits;
++};
++struct Bootstrap {
++    std::string version, schema_sha256, run_id, manifest_sha256, channel;
++    Process helper;
++    bool (*verify_window_peer)(int, std::string_view, const Process&) = nullptr;
++    int tsv = -1, receipts = -1, pipe = -1;
++    FileId tsv_file, receipts_file;
++    std::array<U,2> devices;
++    std::vector<Request> requests;  // Verified §2 plans in global ordinal order, including exact GEN LF.
++};
++inline bool obtain_reviewed_bootstrap(Bootstrap&) {
++    // The bootstrap addendum must replace this refusal. No env names, fd numbers, path opens,
++    // synthetic process identities or pins derived from captured data are assumed here.
++    return false;
++}
++inline FileId file_id(const struct stat& st) { return {(U)st.st_dev, (U)st.st_ino}; }
++inline void cloexec(int fd) {
++    const int flags = fcntl(fd, F_GETFD);
++    need(flags >= 0 && fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0, "descriptor isolation");
++}
++struct Sink {
++    std::FILE* f = nullptr;
++    FileId id;
++    U bytes = 0;
++    void open(int fd, FileId expected) {
++        struct stat st{};
++        const int flags = fcntl(fd, F_GETFL);
++        need(fd > 2 && flags >= 0 && (flags & O_ACCMODE) == O_WRONLY &&
++             fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1 && st.st_size == 0 &&
++             expected.ino != 0 && file_id(st) == expected && lseek(fd, 0, SEEK_CUR) == 0, "fresh writer identity");
++        cloexec(fd);
++        f = fdopen(fd, "wb");
++        need(f != nullptr, "writer fdopen");
++        id = expected;
++    }
++    void flush() {
++        struct stat st{};
++        need(f && std::fflush(f) == 0 && !std::ferror(f), "writer flush");
++        const auto at = ftello(f);
++        need(at >= 0 && (U)at == bytes && fstat(fileno(f), &st) == 0 && file_id(st) == id &&
++             S_ISREG(st.st_mode) && st.st_nlink == 1 && st.st_size == at, "writer offset or identity");
++    }
++    void write(std::string_view s) {
++        need(f && s.size() <= UINT64_MAX - bytes && std::fwrite(s.data(), 1, s.size(), f) == s.size() &&
++             !std::ferror(f), "short evidence write");
++        bytes += s.size();
++    }
++    void close() {
++        flush();
++        need(fsync(fileno(f)) == 0, "writer sync");
++        need(std::fclose(f) == 0, "writer close");
++        f = nullptr;
++    }
++};
++struct EventRows { U token = 0, seq = 0; std::vector<int32_t> rows; };
++enum Branch { pre_begin, q8k, q8_1 };
++enum Outcome { unresolved, zero_claim, busy_q8k, busy_q8_1, accepted, timeout, protocol_failure, validation_failure, fallback };
++inline const char* branch_name(Branch b) { return std::array{"pre_begin","q8k","q8_1"}[b]; }
++inline const char* outcome_name(Outcome o) {
++    return std::array{"","zero_claim","busy_q8k","busy_q8_1","accepted","timeout","protocol_failure","validation_failure","fallback"}[o];
++}
++struct Attempt {
++    U visit, layer, pass, row_group;
++    const void* tier = nullptr;
++    const void* client = nullptr;
++    const void* dst = nullptr;
++    Branch branch = pre_begin;
++    Outcome outcome = unresolved;
++    U count = 0, publication = 0;
++    bool ready = false;
++    EventRows begin, finish;
++};
++struct Capture { Plan plan; U generation, create; };
++struct Visit { Capture capture; U submit, complete = 0; };
++struct Commit { U id, stage, submit, complete = 0; bool window; U index; };
++struct Score { U q = 0, T = 0, rows = 0, start = 0, end = 0, done = 0; std::string sha256; };
++struct Window {
++    U q, T, index;
++    Score score;
++    std::vector<Visit> visits;
++    std::vector<Attempt> attempts;
++    std::vector<U> stages;
++    bool context_done = false;
++};
++inline std::ostringstream json() { std::ostringstream s; s.imbue(std::locale::classic()); return s; }
++inline void plan_json(std::ostream& s, const Plan& p) {
++    s << "\"stage\":" << p.stage << ",\"tuple\":[" << p.tuple.device << ',' << p.tuple.lb << ',' << p.tuple.le << ','
++      << p.tuple.hop << ',' << p.tuple.visit << "],\"runs\":[";
++    bool comma = false;
++    for (const auto& r : p.runs) {
++        if (comma) s << ',';
++        comma = true;
++        s << "{\"lb\":" << r.lb << ",\"le\":" << r.le << ",\"pass\":" << r.pass << '}';
++    }
++    s << "],\"bank\":{\"head\":" << p.bank.head << ",\"ar_off\":" << p.bank.ar_off << ",\"sel_long\":"
++      << p.bank.sel_long << ",\"variant\":\"" << (p.bank.nr ? "exec_nr" : "exec") << "\"},\"T\":" << p.T;
++}
++inline void score_json(std::ostream& s, const Score& x) {
++    s << "{\"q\":" << x.q << ",\"T\":" << x.T << ",\"rows\":" << x.rows << ",\"span\":{\"start\":" << x.start
++      << ",\"end\":" << x.end << ",\"sha256\":\"" << x.sha256 << "\"},\"work_done_seq\":" << x.done << '}';
++}
++inline void rows_json(std::ostream& s, const std::vector<int32_t>& rows) {
++    s << '[';
++    for (size_t i=0;i<rows.size();++i) { if (i) s << ','; s << rows[i]; }
++    s << ']';
++}
++inline void event_rows_json(std::ostream& s, const EventRows& x, const char* field) {
++    if (!x.seq) { s << "null"; return; }
++    s << "{\"token\":" << x.token << ",\"seq\":" << x.seq << ",\"" << field << "\":";
++    rows_json(s,x.rows); s << '}';
++}
++inline void assert_serial(bool prelaunch, bool overlap) {
++    need(!prelaunch && !overlap, "scored prelaunch or overlap");
++}
++inline Outcome begin_outcome(Branch branch, U count, bool busy) {
++    if (busy) {
++        need(count > 0 && (branch == q8k || branch == q8_1), "invalid busy observation");
++        return branch == q8k ? busy_q8k : busy_q8_1;
++    }
++    need((count == 0) == (branch == pre_begin), "invalid claim observation");
++    return count == 0 ? zero_claim : unresolved;
++}
++inline bool matched_rows(U token, const EventRows& begin, const std::vector<int32_t>& rows, U count) {
++    return token != 0 && token == begin.token && count > 0 && count == rows.size() && rows == begin.rows;
++}
++inline bool ordered_visits(const std::vector<Visit>& got, const std::vector<Expected>& pinned) {
++    if (got.size() != pinned.size()) return false;
++    for (size_t i=0;i<got.size();++i)
++        if (got[i].capture.plan.tuple != pinned[i].tuple) return false;
++    for (size_t i=0;i<got.size();++i)
++        if (got[i].capture.plan.stage != pinned[i].stage || got[i].capture.plan.runs != pinned[i].runs) return false;
++    return true;
++}
++
++struct Tap {
++    Bootstrap boot;
++    Sink tsv, receipts;
++    U clock = 0, generation = 0, commit_id = 0, ordinal = 0, window_index = 0, next_q = 0;
++    bool request_live = false, graph = false, final = false;
++    std::unique_ptr<Window> window, deferred;
++    std::map<std::pair<std::string,std::string>,U> segment_rows;
++    std::map<const void*,Capture> captures;
++    std::map<const void*,Commit> pending;
++    U last_token = 0;
++    std::string head;
++    std::unique_ptr<Plan> recording;
++    U visit = 0, dispatch_layer = 0, dispatch_pass = 0;
++    bool dispatch_live = false;
++    const void* dispatch_dst = nullptr;
++    size_t dispatch_attempt = 0;
++    U stamp() { need(clock != UINT64_MAX, "event clock overflow"); return ++clock; }
++    const Request& request() const { need(request_live, "no active request"); return boot.requests.at(ordinal-1); }
++    bool active_graph() const { return graph && request().scored; }
++    U stage(int device, int64_t lb, int64_t le) const {
++        for (U s = 0; s < 2; ++s)
++            if (device >= 0 && boot.devices[s] == (U)device && lb == (s ? 30 : 0) && le == (s ? 48 : 30)) return s;
++        refuse("unpinned stage/device bounds");
++    }
++    void output(const char* event, const std::string& body) {
++        need(!final, "event after finalization");
++        const std::string line = "{\"header\":" + head + ",\"event\":\"" + event + "\",\"body\":" + body + "}\n";
++        need(line.size() <= max_record, "hook record overflow");
++        for (size_t at = 0; at < line.size();) {
++            struct pollfd p{boot.pipe, POLLOUT, 0};
++            need(poll(&p, 1, 5000) == 1 && p.revents == POLLOUT, "hook pipe unavailable");
++            const ssize_t n = ::write(boot.pipe, line.data()+at, line.size()-at);
++            if (n < 0 && errno == EINTR) continue;
++            need(n > 0, "hook pipe write");
++            at += (size_t)n;
++        }
++    }
++    explicit Tap(Bootstrap b) : boot(std::move(b)) {
++        need(boot.version == schema && boot.schema_sha256 == schema_hash && name(boot.run_id) &&
++             hex(boot.manifest_sha256) && name(boot.channel) && boot.helper.pid && hex(boot.helper.exe_sha256) &&
++             boot.verify_window_peer && !boot.requests.empty() && boot.requests.size() <= 128 && boot.devices[0] != boot.devices[1], "bootstrap pins");
++        need(boot.tsv != boot.receipts && boot.tsv != boot.pipe && boot.receipts != boot.pipe &&
++             boot.tsv_file != boot.receipts_file, "writer aliases");
++        for (const auto& r : boot.requests)
++            need((r.arm == "loop_on" || r.arm == "loop_off") && name(r.segment) && hex(r.plan_sha256) &&
++                 r.scored == (r.score_positions != 0) && r.scored == !r.visits.empty(), "bootstrap request plan");
++        struct stat st{};
++        const int flags = fcntl(boot.pipe, F_GETFL);
++        need(boot.pipe > 2 && flags >= 0 && (flags & O_ACCMODE) == O_WRONLY && fstat(boot.pipe,&st) == 0 &&
++             S_ISFIFO(st.st_mode), "invalid one-way hook pipe");
++        cloexec(boot.pipe);
++        need(fcntl(boot.pipe,F_SETFL,flags | O_NONBLOCK) == 0 && std::signal(SIGPIPE,SIG_IGN) != SIG_ERR, "hook pipe setup");
++        tsv.open(boot.tsv,boot.tsv_file); receipts.open(boot.receipts,boot.receipts_file);
++        head = "{\"schema\":\"" + boot.version + "\",\"schema_sha256\":\"" + boot.schema_sha256 +
++               "\",\"run_id\":\"" + boot.run_id + "\",\"manifest_sha256\":\"" + boot.manifest_sha256 + "\"}";
++    }
++    void begin_request(std::string_view gen) {
++        need(!request_live && !window && !deferred && pending.empty() && ordinal < boot.requests.size(), "unplanned GEN or unfinished request");
++        const auto& r = boot.requests[ordinal];
++        need(gen.size() <= max_record && gen == r.gen && gen.starts_with("GEN ") && gen.ends_with('\n') &&
++             gen.find_first_of("\r\n") == gen.size()-1, "exact GEN mismatch");
++        ++ordinal; request_live = true; window_index = next_q = 0;
++    }
++    void create(const void* handle, Plan p) {
++        need(handle && !captures.count(handle) && generation < max_generations && !p.runs.empty(), "capture generation invalid or overflow");
++        auto s = json();
++        const U seq = stamp();
++        const U id = ++generation;
++        s << "{\"generation\":" << id << ",\"create_seq\":" << seq << ',';
++        plan_json(s,p); s << '}';
++        captures.emplace(handle,Capture{std::move(p),id,seq});
++        output("capture_create",s.str());
++    }
++    void retire(const void* handle) {
++        if (final) return;
++        auto it = captures.find(handle);
++        if (it == captures.end()) return;  // unrelated executable (e.g. commit or batch graph)
++        const U seq = stamp();
++        output("capture_retire","{\"generation\":" + std::to_string(it->second.generation) +
++               ",\"retire_seq\":" + std::to_string(seq) + "}");
++        captures.erase(it);
++    }
++    void start_window(int64_t q, int T) {
++        need(request_live && !window && !graph && q >= 0 && T > 0 && (pending.empty() || deferred), "window overlap or previous commit outstanding");
++        if (request().scored)
++            need((U)q == next_q && next_q <= request().score_positions && (U)T <= request().score_positions-next_q,
++                 "score position coverage");
++        window.reset(new Window{(U)q,(U)T,window_index++,{},{},{},{},false});
++    }
++    struct Execution {
++        Tap* tap;
++        explicit Execution(Tap* t) : tap(t) { if (tap) tap->graph = true; }
++        ~Execution() { if (tap) tap->graph = false; }
++    };
++    U submit(const void* handle, const Plan& actual, int64_t q) {
++        need(active_graph() && window && window->visits.size() < 8, "invalid visit submission");
++        const auto it = captures.find(handle);
++        need(it != captures.end(), "uncaptured graph handle");
++        const auto& p = it->second.plan;
++        need(p.stage == actual.stage && p.tuple == actual.tuple && p.runs == actual.runs && p.bank == actual.bank &&
++             p.T == actual.T && p.T == window->T && q >= 0 && (U)q == window->q, "capture/launch plan mismatch");
++        visit = window->visits.size();
++        window->visits.push_back({it->second,stamp(),0});
++        return visit;
++    }
++    void complete(U index) {
++        need(index == visit && !dispatch_live && index < window->visits.size() && !window->visits[index].complete,
++             "orphan or duplicate visit completion");
++        window->visits[index].complete = stamp();
++    }
++    void enter_dispatch(int64_t layer, int pass, const void* dst) {
++        need(active_graph() && !dispatch_live && layer >= 0 && pass >= 0, "invalid dispatch identity");
++        const auto& runs = window->visits.at(visit).capture.plan.runs;
++        need(std::any_of(runs.begin(),runs.end(),[&](const Run& r){ return r.lb <= (U)layer && (U)layer < r.le && r.pass == (U)pass; }), "dispatch outside visit runs");
++        dispatch_live = true; dispatch_layer = (U)layer; dispatch_pass = (U)pass; dispatch_dst = dst;
++        dispatch_attempt = window->attempts.size();
++    }
++    bool in_dispatch() const { return graph && dispatch_live; }
++    void attempt(const void* tier, int64_t layer, const void* dst) {
++        auto& a = window->attempts;
++        need(in_dispatch() && a.size() == dispatch_attempt && dst == dispatch_dst && layer >= 0 && (U)layer == dispatch_layer && a.size() < max_attempts,
++             "dispatch attempt identity or overflow");
++        U group = 0;
++        for (const auto& old : a) if (old.visit == visit && old.layer == dispatch_layer && old.pass == dispatch_pass) ++group;
++        a.push_back(Attempt{visit,dispatch_layer,dispatch_pass,group,tier,nullptr,dispatch_dst,pre_begin,unresolved,0,0,false,{},{}});
++    }
++    Attempt& current() {
++        need(in_dispatch() && window->attempts.size() == dispatch_attempt+1, "unassigned helper event");
++        return window->attempts.back();
++    }
++    void peer(int fd, const void* client) {
++        auto& a = current();
++        struct ucred cred{};
++        socklen_t n = sizeof(cred);
++        need(client != nullptr && (!a.client || a.client == client) &&
++             getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&cred,&n) == 0 && n == sizeof(cred) && cred.pid > 0 &&
++             (U)cred.pid == boot.helper.pid && boot.verify_window_peer(fd,boot.channel,boot.helper), "wrong helper peer or window connection");
++        a.client = client;
++    }
++    void observe(const void* tier, const void* client, Branch branch, const std::vector<int32_t>& rows, U token, bool busy) {
++        auto& a = current();
++        need(a.tier == tier && a.client == client && !a.begin.seq && a.outcome == unresolved, "duplicate or misbound begin");
++        a.branch = branch; a.count = rows.size(); a.outcome = begin_outcome(branch,a.count,busy);
++        if (a.outcome != unresolved) return;
++        need(token > last_token && rows.size() <= 256 && rows.front() >= 0 && std::is_sorted(rows.begin(),rows.end()) &&
++             std::adjacent_find(rows.begin(), rows.end()) == rows.end(), "zero, stale or duplicated begin token/rows");
++        last_token = token;
++        a.begin = {token,stamp(),rows};
++    }
++    void failure(Outcome o, Branch branch = pre_begin, U count = 0) {
++        auto& a = current();
++        if (!a.begin.seq) { a.branch = branch; a.count = count; }
++        a.outcome = o;
++    }
++    void validated(const void* client, const void* dst, U token, const std::vector<int32_t>& rows, int count) {
++        auto& a = current();
++        if (!(a.client == client && a.dst == dst && !a.finish.seq && a.outcome == unresolved && count > 0 &&
++              (size_t)count == rows.size() && matched_rows(token,a.begin,rows,a.count))) {
++            a.outcome = validation_failure;
++            refuse("helper returned count or validated scatter mismatch");
++        }
++        a.finish = {token,stamp(),rows};
++    }
++    void dispatch_finished(const void* dst, int64_t layer, const int32_t* kind, size_t count) {
++        auto& a = current();
++        need(a.dst == dst && a.layer == (U)layer && !a.ready, "misbound dispatch result");
++        if (a.finish.seq)
++            for (const auto row : a.finish.rows)
++                need(row >= 0 && (size_t)row < count && kind[row] == 2, "validated rows not owned by helper at delivery");
++        a.ready = true;
++    }
++    void handoff(const void* dst, int64_t layer, int pass) {
++        auto& a = current();
++        need(a.ready && a.dst == dst && a.layer == (U)layer && a.pass == (U)pass && a.visit == visit, "wrong helper delivery handoff");
++        if (a.outcome == unresolved) {
++            need(a.finish.seq && !a.publication, "unpublished or duplicate helper rows");
++            a.publication = stamp(); a.outcome = accepted;
++        }
++        need(a.outcome == accepted || a.outcome == zero_claim || a.outcome == busy_q8k || a.outcome == busy_q8_1,
++             "helper delivery failed");
++        dispatch_live = false; dispatch_dst = nullptr;
++    }
++    void checked_score(std::string_view bytes, U rows) {
++        need(window && !graph && rows == window->T && !bytes.empty() && !window->score.rows && bytes.size() <= max_record,
++             "invalid checked score write");
++        const U start = tsv.bytes;
++        tsv.write(bytes); tsv.flush();
++        window->score = {window->q,window->T,rows,start,tsv.bytes,0,hash(bytes)};
++    }
++    void commit_submit(const void* stage_key, U stage, bool covered) {
++        if (!request_live) return;
++        need(!pending.count(stage_key) && commit_id != UINT64_MAX, "overwritten or overflowed stage commit");
++        if (window) {
++            need(!deferred, "previous window still has an uncovered commit");
++            need(window->score.rows && !graph && std::all_of(window->visits.begin(),window->visits.end(),
++                 [](const Visit& v) { return v.complete > v.submit; }) && std::find(window->stages.begin(),window->stages.end(),stage) == window->stages.end(), "misassigned or duplicate window commit");
++            window->stages.push_back(stage);
++        }
++        pending.emplace(stage_key,Commit{++commit_id,stage,stamp(),0,(bool)window,window ? window->index : 0});
++        if (covered) commit_complete(stage_key);
++    }
++    void commit_complete(const void* stage_key) {
++        auto it = pending.find(stage_key);
++        need(it != pending.end(), "unassigned stage commit completion");
++        auto c = it->second;
++        c.complete = stamp();
++        auto s = json();
++        s << "{\"request_ordinal\":" << ordinal << ",\"commit\":{\"id\":" << c.id << ",\"stage\":" << c.stage << ",\"window\":";
++        if (c.window) s << c.index; else s << "null";
++        s << ",\"submit_seq\":" << c.submit << ",\"complete_seq\":" << c.complete << "}}";
++        output("commit",s.str()); pending.erase(it);
++        if (deferred && pending.empty()) publish(std::move(deferred));
++    }
++    void finish_window() {
++        need(window && !deferred && window->context_done && window->score.rows && !graph &&
++             window->stages.size() == 2, "window work incomplete after score flush");
++        if (request().scored) next_q += window->T;
++        if (pending.empty()) publish(std::move(window));
++        else deferred = std::move(window);
++    }
++    void publish(std::unique_ptr<Window> ready) {
++        need(ready && ready->context_done && pending.empty(), "unconfirmed commit at publication");
++        auto& w = *ready;
++        auto s = json();
++        w.score.done = stamp();
++        if (!request().scored) {
++            s << "{\"request_ordinal\":" << ordinal << ",\"window\":" << w.index << ",\"score\":";
++            score_json(s,w.score); s << '}'; output("warmup_score",s.str()); return;
++        }
++        need(ordered_visits(w.visits,request().visits), "independent visit tuple or run mismatch");
++        const auto& r = request();
++        s << "{\"header\":" << head << ",\"arm\":\"" << r.arm << "\",\"plan_sha256\":\"" << r.plan_sha256
++          << "\",\"segment\":\"" << r.segment << "\",\"request_ordinal\":" << ordinal << ",\"gen_sha256\":\""
++          << hash(r.gen) << "\",\"window\":" << w.index << ",\"score\":";
++        score_json(s,w.score); s << ",\"visits\":[";
++        for (size_t i=0;i<w.visits.size();++i) {
++            const auto& v = w.visits[i];
++            need(v.submit < v.complete && v.complete < w.score.done, "incomplete graph visit");
++            if (i) s << ',';
++            s << '{'; plan_json(s,v.capture.plan);
++            s << ",\"q\":" << w.q << ",\"generation\":" << v.capture.generation << ",\"submit_seq\":" << v.submit
++              << ",\"complete_seq\":" << v.complete << '}';
++        }
++        s << "],\"attempts\":[";
++        U totals[9]{}, accepted_rows = 0;
++        for (size_t i=0;i<w.attempts.size();++i) {
++            const auto& a = w.attempts[i];
++            need(a.outcome != unresolved && a.client, "incomplete helper attempt");
++            ++totals[a.outcome];
++            if (i) s << ',';
++            s << "{\"attempt\":" << i << ",\"helper\":{\"pid\":" << boot.helper.pid << ",\"start_ticks\":" << boot.helper.start_ticks
++              << ",\"exe_sha256\":\"" << boot.helper.exe_sha256 << "\"},\"channel\":\"" << boot.channel << "\",\"visit\":" << a.visit
++              << ",\"layer\":" << a.layer << ",\"pass\":" << a.pass << ",\"row_group\":" << a.row_group << ",\"branch\":\""
++              << branch_name(a.branch) << "\",\"outcome\":\"" << outcome_name(a.outcome) << "\",\"candidate_count\":" << a.count << ",\"begin\":";
++            event_rows_json(s,a.begin,"claim_rows"); s << ",\"finish\":"; event_rows_json(s,a.finish,"validated_rows"); s << ",\"publication\":";
++            if (a.outcome == accepted) {
++                const auto& v = w.visits.at(a.visit);
++                need(v.submit <= a.begin.seq && a.begin.seq < a.finish.seq && a.finish.seq < a.publication && a.publication < v.complete,
++                     "helper clock mismatch");
++                accepted_rows += a.finish.rows.size();
++                s << "{\"seq\":" << a.publication << ",\"visit\":" << a.visit << ",\"row_group\":" << a.row_group << ",\"rows\":";
++                rows_json(s,a.finish.rows); s << '}';
++            } else s << "null";
++            s << '}';
++        }
++        s << "],\"totals\":{\"attempts\":" << w.attempts.size() << ",\"accepted_replies\":" << totals[accepted] << ",\"accepted_rows\":" << accepted_rows
++          << ",\"zero_claims\":" << totals[zero_claim] << ",\"busy_q8k\":" << totals[busy_q8k] << ",\"busy_q8_1\":" << totals[busy_q8_1]
++          << ",\"timeouts\":" << totals[timeout] << ",\"protocol_failures\":" << totals[protocol_failure]
++          << ",\"validation_failures\":" << totals[validation_failure] << ",\"fallbacks\":" << totals[fallback] << "}}\n";
++        const auto line = s.str();
++        need(line.size() <= max_record, "receipt overflow");
++        receipts.write(line); receipts.flush();
++        segment_rows[{r.arm,r.segment}] += accepted_rows;
++    }
++    bool request_ready() const {
++        if (!request_live || window || deferred || !pending.empty() || graph) return false;
++        const auto& r = request();
++        if (!r.scored) return true;
++        if (next_q != r.score_positions) return false;
++        for (size_t i = ordinal; i < boot.requests.size(); ++i) {
++            const auto& later = boot.requests[i];
++            if (later.scored && later.arm == r.arm && later.segment == r.segment) return true;
++        }
++        const auto it = segment_rows.find({r.arm,r.segment});
++        return it != segment_rows.end() && it->second > 0;
++    }
++    void terminal(std::string_view done, bool success) {
++        need(request_ready() && success && done.starts_with("DONE ") && done.ends_with('\n'), "request incomplete or no validated helper rows");
++        receipts.flush();
++        need(std::fflush(stdout)==0 && !std::ferror(stdout), "request stdout flush");
++        const U seq = stamp();
++        output("terminal","{\"request_ordinal\":" + std::to_string(ordinal) + ",\"terminal_seq\":" +
++               std::to_string(seq) + ",\"done_b64\":\"" + b64(done) + "\"}");
++        request_live = false;
++    }
++    void finish() {
++        need(!request_live && !window && !deferred && pending.empty() && !graph && ordinal == boot.requests.size(), "outstanding capture work at EOF");
++        tsv.close(); receipts.close();
++        auto s = json(); s << "{\"seq\":" << stamp();
++        for (const auto& f : {std::pair{"tsv",&tsv},std::pair{"receipts",&receipts}})
++            s << ",\"" << f.first << "\":{\"file\":{\"dev\":" << f.second->id.dev << ",\"ino\":" << f.second->id.ino
++              << "},\"bytes\":" << f.second->bytes << '}';
++        s << '}'; output("engine_final",s.str()); final = true;
++        need(::close(boot.pipe) == 0, "control pipe close");
++    }
++};
++template<class Steps> inline Plan observed_plan(Tap& tap, int device, int64_t lb, int64_t le,
++    int hop, int visit, int head, bool ar_off, int sel_long, int T, const Steps& steps) {
++    const U stage = tap.stage(device,lb,le);
++    need(head >= 0 && head <= 1 && sel_long >= 0 && sel_long <= 1 && T > 0 &&
++         (hop == -1) == (visit == -1) && hop >= -1 && visit >= -1, "invalid capture bank or tuple");
++    Plan p{{stage,{(U)device,(U)lb,(U)le,hop,visit},{}},{(U)head,(U)ar_off,(U)sel_long,ar_off},(U)T};
++    for (const auto& step : steps) {
++        need(lb <= step.layer && step.layer < le && step.pass >= 0 && p.runs.size() < 64, "invalid capture run");
++        auto& runs = p.runs;
++        if (!runs.empty() && runs.back().pass == (U)step.pass && runs.back().le == (U)step.layer) ++runs.back().le;
++        else runs.push_back({(U)step.layer,(U)step.layer+1,(U)step.pass});
++    }
++    return p;
++}
++inline Tap* active = nullptr;
++inline void start() {
++    const char* value = std::getenv("STRATA_SCORE_WINDOW_TAP");
++    if (!value || std::strcmp(value,"0") == 0) return;
++    need(std::strcmp(value,"1") == 0, "unsupported runtime switch");
++    Bootstrap b{};
++    need(obtain_reviewed_bootstrap(b), "BOOTSTRAP_ADDENDUM_REQUIRED");
++    active = new Tap(std::move(b)); // process lifetime: graph destructors may follow the final cutoff
++}
++}  // namespace strata::core::score_window_tap

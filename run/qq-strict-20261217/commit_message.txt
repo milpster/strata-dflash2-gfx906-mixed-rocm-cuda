@@ -1,0 +1,68 @@
+[Benchmark] Strict coverage in the quality comparator, and a fail-closed offline gate
+
+Problem: `quant_quality.py compare` scored whatever intersection of positions two arms happened to
+share. Two arms that were both missing the same rows, or one row shifted by one position, produced a
+clean table and a passing gate, because nothing checked that each arm actually carried the frozen
+text set's keys. The four operator bars of 2026-11-22 were only ever read by eye off that table, and
+a table cell rounds, so a value just outside a bar could print inside it.
+
+Result: an opt-in strict path that refuses any arm which does not carry exactly the frozen keys, and
+a gate check that measures the four bars on unrounded numbers and stays fail-closed.
+
+  python tools/quant_quality.py compare REF.tsv RUN.tsv --strict-coverage --ids set.ids.json \
+      --json OUT.json [--expect-ids-sha256 S] [--expect-sha256 S ...] [--declared-capture J]
+  python tools/quant_quality_gate_check.py --strict-json OUT.json [--expect-ids-sha256 S] \
+      [--expect-sha256 S ...]
+
+Approach, all of it opt-in and additive: both files gain lines and lose none (diff 390/0 and 234/0),
+so the legacy compare table, the legacy gate output and both legacy exit codes cannot have moved.
+
+  - typed ids file: string version, integer seg_tokens >= 2, optional positive vocab_size, unique
+    segment names, at least two non-negative integer ids per segment, every id below the recorded
+    vocabulary when one is recorded
+  - typed rows: exactly 72 tab-separated fields, integer position/target/argmax, finite numbers, the
+    argmax==target flag consistent with the ids, exactly 64 unique id:logp pairs, argmax in the list.
+    One literal nan is accepted, in field 8 alone, because the engine prints nan there when the target
+    has no <|im_end|>-stripped form (10 rows per arm, all on the agent segment); everywhere else nan
+    and inf refuse
+  - slices: the .seg.json is required; its segment names must be the ids file's names in its order;
+    the first slice starts at row 0, slices are ordered and non-overlapping, the last ends at the row
+    count, so a gap is an unclaimed row
+  - keys: each segment must carry exactly (q, ids[q+1]) for q = 0..n-2, once each, in order; equal
+    counts with wrong targets refuse, and a set shifted by one position is named as such
+  - refusals beyond the keys: the same file twice (real path or same device and inode), a wrong
+    expected digest, and both arms carrying the identical reduced key set short of the expected total
+  - the comparison is the existing compare() function, unchanged; the new reader only hands it the
+    same 4-tuples the legacy reader produces
+  - the strict document keeps the unrounded numbers, each arm's TSV and .seg.json sha256, the ids
+    sha256 and typed counts, and a provenance block that says what is bound (ids file, file bytes,
+    key identities), what is only declared, and what is not bound at all (the capture: engine and
+    helper pins, helper usage, effective pass), with capture_bound false and clearance none
+  - the gate re-checks those coverage claims before reading a number and exits 2 on a refusal; it
+    measures delta PPL <= 0.5% signed, KL mean <= 0.02, p99 KL <= 1.0 and top-1 >= 99% inclusively on
+    the unrounded values; negative KL or a non-positive perplexity refuses
+  - the integrated campaign verdict stays fail-closed unavailable and forces exit 1 even when all four
+    bars pass, unless the document carries matched engine and helper pins, every leg with helper
+    usage, and effective pass evidence - none of which an offline run of these files produces
+
+Validation, all offline, no GPU, no engine, no capture:
+  - python3 -m unittest tools.test_quant_quality_strict - 54 tests, exit 0, no skips
+    (run/qq-strict-20261217/unittest-final.log)
+  - legacy identity: the HEAD blobs of both tools against these copies, compare and gate output byte
+    identical (cmp) with identical exit codes on three real capture tables and four synthetic ones
+    (run/qq-strict-20261217/legacy/legacy_identity.log; script legacy_identity_check.sh). The stage
+    this branch recorded, qq0218-F.tsv, qq0218-N0.tsv and qq0218-N1.tsv, are byte identical to each
+    other (sha256 d6d875bc...), so their strict verdicts are identity comparisons and are not quoted
+    as a quality claim
+  - strict on that capture, F as reference: compare exit 0 for both N0 and N1, gate exit 1 with the
+    fail-closed integrated reason and all four bars at zero (run/qq-strict-20261217/gate-F-vs-qq0218-*.log)
+  - negative on the same capture: one target incremented refuses with `equal-count wrong keys ...
+    expected target 85286, got 85287`; F compared with F refuses as the same file
+  - frozen ids file sha256 414634dda432e4d9a6199831ae6282bea6776b082c1cb7655d3e3dc5ed14f749
+
+Limits: this proves coverage and the four bars over files that already exist. It does not bind the
+capture, so it is not a helper-on clearance and nothing here may be reported as one. The integrated
+pass/fail still needs matched engine and helper pins, helper-on usage per leg and effective pass
+evidence from live capture records. Not touched: the run subprocess, engine command building, helper
+launch, score request wiring, the frozen dataset, the speed runner, the A1 issuer paths, production or
+any GPU. Reviewer: oracle ses_d7fa22db8ffevG2ntCjJ2iBNCi, exact accept of these three files.

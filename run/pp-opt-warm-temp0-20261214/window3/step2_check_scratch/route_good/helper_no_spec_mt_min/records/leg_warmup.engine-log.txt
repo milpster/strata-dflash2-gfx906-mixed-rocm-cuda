@@ -1,0 +1,2 @@
+clean leg log, no trace
+strata serve: prompt 154734 tokens = 699 reused + 0 read, drafts accepted 0 of 0

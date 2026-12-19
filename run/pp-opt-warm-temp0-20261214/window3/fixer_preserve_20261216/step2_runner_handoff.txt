@@ -1,0 +1,169 @@
+step2 runner handoff for the next writer (local lane)
+written 2026-12-15 by the flash fixer lane; all line numbers read from the files as they stand now
+repo HEAD 6778bc0a89eb55ffad24b5025a6c7aff10f3a452, nothing committed
+runner file: run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py (1736 lines)
+runner sha256 0e6c32154cb6c262988013925a36a22da315bd71ce6f65b37f8e02c150931c74
+
+Correction 2026-12-16, fixer lane, measured with wc -l and sha256sum on the file on disk.
+The two lines above are the state at the writing date and no longer describe the file; the
+runner has grown and been edited since, so a reader who trusts them will believe they are
+looking at a different file than the one on disk. Current values, 2026-12-16:
+runner file: run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py (2568 lines)
+runner sha256 799aa60f2cedaa8ebcf993b842eb62c66e027bc1ebe0ca01676c1344d02a6c8a, 123508 bytes
+Line numbers quoted throughout the rest of this note were read against the 1736-line file and
+are stale in the same way; re-read them from the 2568-line file before relying on any of them.
+The 2568-line working copy also carries one uncommitted edit, one hunk around line 1194 that
+removes the gate mem_peak_max_swap_zero and moves its comment above the adjacent gate.
+harness file: run/pp-opt-warm-temp0-20261214/window3/test_window_runner_transient_retry.py (839 lines)
+harness sha256 45dc2c85d32b78f0ef41757515f3e45edeec57b13bf8a78964f1746e3f81c429
+evidence: 32/32 B cases in step2-harness-seq3.log, 19/19 Vb cases in step2-harness-boundary-retry.log
+do not edit the runner or harness again before reading this; the local lane is the next writer
+
+boundary-only variants and one-key overrides (runner)
+    BOUNDARY_ONLY_VARIANTS line 42: ("prefill_helper_off_mt_min_cpu0", "ple_per_token_mt_min_cpu0")
+    BOUNDARY_CONTROL_OVERRIDES lines 43-46, one key each
+        prefill_helper_off_mt_min_cpu0 -> ("STRATA_PREFILL_HELPER", "0")
+        ple_per_token_mt_min_cpu0 -> ("STRATA_PLE_BATCH", "0")
+    boundary_variant_for() lines 143-152 admits exactly one variant
+        helper_mt_min_cpu0 or a boundary-only variant with drafting on
+        helper_no_spec_mt_min with drafting off
+    variant_config() applies the override at lines 554-562
+        copies helper_mt_min_cpu0 config, adds boundary env at 557-558, sets the one key at 559-560
+    boundary env itself: boundary_env() lines 125-134 (claim trace on, dump paths, hash probes)
+    boundary_marker() lines 137-140 marks the arm not eligible for gate or speed
+    prepare() includes boundary-only variants only under BOUNDARY_CAPTURE, line 1332
+
+timed-CLI refusal (runner)
+    main() lines 1714-1720: boundary-only controls requested without --untimed-boundary-capture
+        print "REFUSING boundary study controls ..." and exit 2
+    also main() lines 1694-1696: --untimed-boundary-capture is refused for any command
+        other than prepare or run
+    harness covers both: B3 (timed refuses) and B4/B5 (boundary accepts, old shapes preserved)
+
+per-leg gates in both capture modes and routing to invalid_evidence (runner)
+    boundary_leg_gates() lines 713-807 is the shared per-leg check set
+        leg_bound_to_boot pid+stat_start_ticks binding to the booted engine 732-737
+        proc env STRATA_PREFILL_CLAIM_TRACE 739, STRATA_PREFILL_HELPER 740-745,
+        extra one-key env 746-748
+        warm ON read-back share zero / mtmin one 749-750, prompt GEMM pin took 751
+        leg log readable 752-758
+        helper-off control: claim_trace_absent_helper_off 767-770 (absence only on a clean read)
+        helper-on arms keep the per-leg claim-trace layer list as evidence
+    draft-off capture mode: applied in run_variant lines 1423-1447
+        failures collected 1432-1434, att status invalid_evidence at 1435,
+        evidence.json written 1437-1439, retry_gate(.., "invalid_evidence") at 1442
+    draft-on capture mode: applied in run_variant lines 1448-1497
+        collects verdict evidence gates (leg_evidence 1078-1123) 1452-1455,
+        pin_evidence_gates (1126-1136) 1456-1458, capture_evidence_gates (1138-1187) 1459-1461,
+        boundary_leg_gates 1462-1466
+        failures -> att status invalid_evidence at 1469, evidence.json 1471-1475,
+        retry_gate(.., "invalid_evidence") at 1478
+        clean run reaches diagnostic_complete at 1491-1497 with raw_comparison
+    routing: invalid_evidence maps to the "evidence" bucket in BUCKETS line 184,
+        so it burns the lost_reruns budget in may_retry() lines 332-355, not the free burn
+    timed (non-capture) mode runs no boundary gates; invalid legs route via
+        classify_leg_records() lines 244-250 at 1379-1389, engine-process-change at 1390-1399,
+        invalid_drafts (helper_no_spec_mt_min, drafts 0 of 0) at 1400-1422
+
+STEP2_TRACE_COVERAGE and default (runner)
+    module constant line 101, default False, comment block lines 96-100 (opt-in, no CLI wiring)
+    regexes STEP2_TRACE_LINE_RE and STEP2_TRACE_CAND_RE lines 102-104
+    step2_expected_trace_layers() lines 107-116 reads the pack native_experts.txt
+    gate lives inside boundary_leg_gates() lines 771-805, helper-on arms only
+        step2_trace_layers_complete at 802 requires leg log readable, no missing,
+        no unexpected and no malformed layer; fails closed, repeats are legitimate
+    when off, no coverage verdict is derived at all (denominator is runtime state)
+    harness B13 covers complete, missing, malformed, unexpected, bad cand field,
+        repeated visits, default off, helper-off never gets the gate (harness lines 457-528)
+
+step2_next_arm (runner)
+    lines 1568-1582
+    advances only on class "mismatch": baseline helper_mt_min_cpu0 ->
+    prefill_helper_off_mt_min_cpu0 -> ple_per_token_mt_min_cpu0 -> None
+    any other class returns None; the runner derives no verdict class itself
+    harness B12 covers all transitions including mismatch with None (harness 434-445)
+
+run_step2_sequence (runner)
+    signature run_step2_sequence(args, adjudicate) lines 1585-1645
+    guard at 1602-1603: requires BOUNDARY_CAPTURE and DRAFTING == "on", else RuntimeError
+    persist() 1606-1607 writes OUT/ladder_status.json on every ordinary exit
+        (calls at 1618, 1626, 1634, 1638, 1642)
+    completion-envelope guard 1620-1627: only status diagnostic_complete with a dir
+        reaches the callback; anything else records class "unknown" and stops as
+        stopped_unknown; lost, cut, timed outcomes can never be adjudicated into a mismatch
+    supported verdict classes 1631-1632: mismatch, identical, invalid, ambiguous,
+        cut, unknown; anything else (including None) stops as
+        stopped_adjudication_unsupported at 1633-1635
+    non-mismatch classes stop as stopped_<class> at 1636-1639
+    attempt-level retries stay inside run_variant; a real mismatch is never retried
+    one restore owner: restore() runs exactly once in the finally block 1644-1645
+        and covers early exits, STOP and exceptions; restore() itself is 1281-1321
+    harness B14 covers full chain, identical stop, StopRequested, exception propagation,
+        capture/drafting guard, persistence both exits, lost-without-callback,
+        envelope-without-dir, None callback, bogus class (harness 530-652)
+
+terminal status persistence and restore ownership (runner)
+    sequence: persist() writes ladder_status.json at every terminal path, see above
+    ladder path: run_ladder() 1648-1680 writes ladder_status.json per variant
+        (1664, 1668) and ladder_verdict.json at the end (1676, 1679)
+    restore ownership: run_step2_sequence finally 1644-1645 and run_ladder finally
+        1672-1673 each own exactly one restore; the harness asserts restore count 1
+
+why main() cannot reach the sequence today (runner)
+    main() lines 1683-1732 dispatches only prepare, run and restore
+        (1721-1732); run_ladder is the only driver it reaches
+    run_step2_sequence is defined but never called anywhere in the file
+    it needs an injected adjudicate callback (no analyzer API assumed, comment 1585-1600)
+    and the module constants BOUNDARY_CAPTURE / DRAFTING must already be set,
+        which happens only inside the --untimed-boundary-capture block 1697-1713
+
+insertion points as seen in the current file (runner)
+    adjudicate adapter: define the adapter as a module function between
+        step2_next_arm (ends 1582) and run_step2_sequence (starts 1585), so it sits
+        next to the class contract it maps to; it must accept the finished outcome
+        dict and return one of the six supported classes
+    wiring: add a new command branch in main() after the run branch (after 1725,
+        before restore at 1726), e.g. elif cmd == "step2": it must require
+        BOUNDARY_CAPTURE (set at 1711-1713) and DRAFTING == "on" to satisfy the
+        guard at 1602-1603, then call run_step2_sequence(args, adapter)
+    opt-in CLI flag: add ap.add_argument next to --untimed-boundary-capture at
+        line 1690; mirror the guard style of 1694-1696 (which commands accept it)
+        and extend the refusal blocks 1694-1720 so the new flag cannot bypass them;
+        if the flag also switches STEP2_TRACE_COVERAGE on, set the module global
+        next to BOUNDARY_CAPTURE/DRAFTING at 1711-1713
+    note the usage text at 1729-1730 will need the new flag and command added
+
+harness helpers to reuse (harness file, all line numbers from the current file)
+    load(path, tag) lines 43-52: imports a runner fresh, stubs time.sleep,
+        forbids any subprocess call with AssertionError tripwire
+    install(mod, sc, out, counters) lines 79-148: stubs drain_ok, wait_health,
+        http_post_chat, engine_pid, restore counter, pin_scan, pin_evidence_gates,
+        stop_stack, plus scenario-driven boot/run_legs/judge (96-146);
+        calls capture_stubs when sc["capture"] (147-148)
+    capture_stubs(mod, sc) lines 150-181: coherent capture identity, BOUNDARY_PID
+        424242 / BOUNDARY_TICKS 777 (lines 27-28), proc-bound leg records 172-178,
+        PIN_FULL pin scan (29-34) for boot and after-leg scans
+    run_case(runner, tag, sc, lost_reruns) lines 183-202: loads, installs, sets
+        boundary globals from sc, runs run_ladder, returns (summary, counters)
+    B14 stubs: b14_module() 533-542 (fresh module, capture on, drafting on,
+        coverage off, restore counter) and b14_run(m, outcomes, classify) 544-546
+        (run_variant stub keyed by variant, calls run_step2_sequence with a
+        Namespace(lost_reruns=1)); these are the template for sequence tests
+    B scope selector: SCOPE = sys.argv[1] line 26, V_RUNNERS narrowed to boundary
+        only for scope "Vb" line 35, B block gate "if SCOPE in ("B", "")" line 237,
+        scope-B sweep and TOTAL summary at 654-659
+    also useful: make_leg 60-67, write_capture 69-77, scenario_v1 221-223,
+        vout 204-205, att_summary 207-210
+
+known gaps and parked items
+    port-burn guard compares only the previous attempt: may_retry() lines 332-342,
+        the bucket-None branch checks outcome["attempts"][-2] only (line 335),
+        so a port burn that recurs non-consecutively gets a second free burn
+    restore() has no drain check: restore() 1281-1321 boots prod without calling
+        drain_ok()/ensure_drained(); drain is checked only in retry_gate() 366-374
+    the coverage flag is not switched on by the sequence: STEP2_TRACE_COVERAGE
+        stays False (line 101); run_step2_sequence never sets it and no CLI flag
+        exists to set it; b14_module() in the harness pins it False (harness 538)
+    no CLI wiring: main() has no command or flag for run_step2_sequence, the
+        adjudicate callback or the coverage flag; the sequence is reachable only
+        from in-process callers today

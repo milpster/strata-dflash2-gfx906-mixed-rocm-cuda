@@ -1,0 +1,181 @@
+=== within-boot repeat analysis
+elog      /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-engine.log (48689 bytes)
+run dirs  bench/fault-va/out/divergence-withinboot-20261203/records/run1, bench/fault-va/out/divergence-withinboot-20261203/records/run2, bench/fault-va/out/divergence-withinboot-20261203/records/run3, bench/fault-va/out/divergence-withinboot-20261203/records/run4
+requests  8
+
+-- requests
+send label                    kind    wall_s sha16             elog window        counters  cache
+1    run1/DIV1/req0           cold    262.75 0ea5d1a684a4997c  12122..31919       16+0      idle_skip1
+2    run1/DIV1/req1           warm    24.146 dfbc3bf43f655348  31919..33768       none      disk_park_skip1,idle_skip1,parked1
+3    run2/DIV2/req0           warm    18.496 fc7110101d1b1952  33768..35299       none      disk_park_skip1,idle_skip1,parked1
+4    run2/DIV2/req1           warm    18.068 91d27ad54bb6d984  35299..36830       none      disk_park_skip1,idle_skip1,parked1
+5    run3/DIV3/req0           warm    37.528 550ffb9f7193a6fd  36830..43016       2+0       disk_park_skip2,idle_skip2,parked2
+6    run3/DIV3/req1           warm    15.376 331af8d30885a72d  43016..44547       none      disk_park_skip1,idle_skip1,parked1
+7    run4/DIV4/req0           warm    26.155 9bd340d312e295b9  44547..47158       none      disk_park_skip1,idle_skip2,parked1
+8    run4/DIV4/req1           warm    12.609 bc4089fc126cb17e  47158..48689       none      disk_park_skip1,idle_skip1,parked1
+(counters = pass-0 keys + later-pass keys)
+
+-- prompt lines per send (one per engine request; a thinking wrap-up adds one)
+1    run1/DIV1/req0           prompt total=119919 reused=0 read=119919 generated=526
+2    run1/DIV1/req1           prompt total=119919 reused=119914 read=5 generated=799
+3    run2/DIV2/req0           prompt total=119919 reused=119914 read=5 generated=644
+4    run2/DIV2/req1           prompt total=119919 reused=119914 read=5 generated=612
+5    run3/DIV3/req0           prompt total=119919 reused=119914 read=5 generated=514
+5    run3/DIV3/req0           wrap   total=120449 reused=119914 read=535 generated=378
+6    run3/DIV3/req1           prompt total=119919 reused=119914 read=5 generated=552
+7    run4/DIV4/req0           prompt total=119919 reused=119914 read=5 generated=512
+7    run4/DIV4/req0           wrap   total=120449 reused=120430 read=19 generated=433
+8    run4/DIV4/req1           prompt total=119919 reused=119914 read=5 generated=480
+
+-- prefill counter comparison, PASS 0 only (primary detector; key = chunk, gpu)
+pair                          keys differing first differing          detail
+s1 vs s2                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1
+s1 vs s3                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0
+s1 vs s4                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req1
+s1 vs s5                        18        18 chunk 1 gpu 0            pass 0 chunk 1 gpu 0: present -> absent
+                                             chunk 1 gpu 1            present -> absent
+                                             chunk 2 gpu 0            present -> absent
+                                             chunk 2 gpu 1            present -> absent
+                                             chunk 3 gpu 0            present -> absent
+                                                                      ... 13 more
+s1 vs s6                         -         - -                        NOT COMPARABLE: no prefill counters in run3/DIV3/req1
+s1 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run4/DIV4/req0
+s1 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run4/DIV4/req1
+s2 vs s3                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1, run2/DIV2/req0
+s2 vs s4                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1, run2/DIV2/req1
+s2 vs s5                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1
+s2 vs s6                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1, run3/DIV3/req1
+s2 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1, run4/DIV4/req0
+s2 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run1/DIV1/req1, run4/DIV4/req1
+s3 vs s4                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0, run2/DIV2/req1
+s3 vs s5                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0
+s3 vs s6                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0, run3/DIV3/req1
+s3 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0, run4/DIV4/req0
+s3 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req0, run4/DIV4/req1
+s4 vs s5                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req1
+s4 vs s6                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req1, run3/DIV3/req1
+s4 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req1, run4/DIV4/req0
+s4 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run2/DIV2/req1, run4/DIV4/req1
+s5 vs s6                         -         - -                        NOT COMPARABLE: no prefill counters in run3/DIV3/req1
+s5 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run4/DIV4/req0
+s5 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run4/DIV4/req1
+s6 vs s7                         -         - -                        NOT COMPARABLE: no prefill counters in run3/DIV3/req1, run4/DIV4/req0
+s6 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run3/DIV3/req1, run4/DIV4/req1
+s7 vs s8                         -         - -                        NOT COMPARABLE: no prefill counters in run4/DIV4/req0, run4/DIV4/req1
+
+-- later passes (wrap-up re-reads; compared only where BOTH sends have the pass)
+(no pass >= 1 in two sends of this window; nothing to compare here)
+
+-- cold send vs baselines (cold-vs-cold, same arm/pin/prompt; PASS 0 only)
+window cold send: s1 run1/DIV1/req0 sha 0ea5d1a684a4997c
+baseline                      keys differing first differing          detail
+  (baseline A1-r1/A1: sha 0ea5d1a684a4997c, elog A1-r1-engine.log)
+A1-r1/A1                        16         0 -                        identical
+  (baseline A1-r2/A1: sha 02beed9361ef4720, elog A1-r2-engine.log)
+A1-r2/A1                        16         8 chunk 5 gpu 0            pass 0 chunk 5 gpu 0: groups_gu 9210->9212; groups_dn 9210->9212; ngx_gu 9210->9212; ngx_dn 9210->9212; helper_pairs 198->195
+                                             chunk 5 gpu 1            groups_gu 5826->5828; groups_dn 5826->5828; ngx_gu 5826->5828; ngx_dn 5826->5828
+                                             chunk 6 gpu 0            helper_pairs 203->202
+                                             chunk 6 gpu 1            groups_gu 5931->5956; groups_dn 5931->5956; ngx_gu 5931->5956; ngx_dn 5931->5956
+                                             chunk 7 gpu 0            groups_gu 9507->9510; groups_dn 9507->9510; ngx_gu 9507->9510; ngx_dn 9507->9510; helper_pairs 197->196
+                                                                      ... 3 more
+
+-- response shas
+0ea5d1a684a4997c   1  s1 (run1/DIV1/req0)
+331af8d30885a72d   1  s6 (run3/DIV3/req1)
+550ffb9f7193a6fd   1  s5 (run3/DIV3/req0)
+91d27ad54bb6d984   1  s4 (run2/DIV2/req1)
+9bd340d312e295b9   1  s7 (run4/DIV4/req0)
+bc4089fc126cb17e   1  s8 (run4/DIV4/req1)
+dfbc3bf43f655348   1  s2 (run1/DIV1/req1)
+fc7110101d1b1952   1  s3 (run2/DIV2/req0)
+verdict: 8 sends -> 8 distinct replies: DIVERGENT
+warm sends: 7 -> 7 distinct replies: warm-to-warm DIVERGENT
+
+-- first-logits dumps (/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-firstlogits.txt.<n>, one per first window)
+mapping: mapped by prompt-line count (10 dumps = 10 prompt lines)
+  .0   first  s1 run1/DIV1/req0                 993280 bytes  248320 floats  sha 8b2eb9b47cdc353b
+  .1   first  s2 run1/DIV1/req1                 993280 bytes  248320 floats  sha 2ba2d0f052fb867b
+  .2   first  s3 run2/DIV2/req0                 993280 bytes  248320 floats  sha a2162ab5e404d2e7
+  .3   first  s4 run2/DIV2/req1                 993280 bytes  248320 floats  sha 120ed77bcdbf8acf
+  .4   first  s5 run3/DIV3/req0                 993280 bytes  248320 floats  sha dbfb921430c34fa7
+  .5   wrap   s5 run3/DIV3/req0                 993280 bytes  248320 floats  sha aa44bbdbb07864dd
+  .6   first  s6 run3/DIV3/req1                 993280 bytes  248320 floats  sha 20525f018fb58900
+  .7   first  s7 run4/DIV4/req0                 993280 bytes  248320 floats  sha 9831920b0fb48722
+  .8   wrap   s7 run4/DIV4/req0                 993280 bytes  248320 floats  sha aa7232e868fc8bc2
+  .9   first  s8 run4/DIV4/req1                 993280 bytes  248320 floats  sha e3a4775377cfd884
+
+pair           bytes-equal     max|delta| argmax           top5 overlap
+.0 vs .1       no                0.932914 same (760)       5/5
+.0 vs .2       no                0.699889 same (760)       5/5
+.0 vs .3       no                 1.14957 same (760)       4/5
+.0 vs .4       no                0.716257 same (760)       5/5
+.0 vs .5       no                 12.1741 760 vs 40        1/5
+.0 vs .6       no                0.710598 same (760)       4/5
+.0 vs .7       no                0.512405 same (760)       5/5
+.0 vs .8       no                 12.2636 760 vs 1919      1/5
+.0 vs .9       no                0.767986 same (760)       5/5
+.1 vs .2       no                0.924182 same (760)       5/5
+.1 vs .3       no                 1.52928 same (760)       4/5
+.1 vs .4       no                0.730054 same (760)       5/5
+.1 vs .5       no                 11.8016 760 vs 40        1/5
+.1 vs .6       no                0.780177 same (760)       4/5
+.1 vs .7       no                0.687478 same (760)       5/5
+.1 vs .8       no                 11.8912 760 vs 1919      1/5
+.1 vs .9       no                 1.04596 same (760)       5/5
+.2 vs .3       no                 1.25063 same (760)       4/5
+.2 vs .4       no                0.882172 same (760)       5/5
+.2 vs .5       no                 12.2697 760 vs 40        1/5
+.2 vs .6       no                0.990742 same (760)       4/5
+.2 vs .7       no                0.807523 same (760)       5/5
+.2 vs .8       no                 12.3593 760 vs 1919      1/5
+.2 vs .9       no                0.651652 same (760)       5/5
+.3 vs .4       no                 1.26723 same (760)       4/5
+.3 vs .5       no                 12.5791 760 vs 40        1/5
+.3 vs .6       no                 1.34181 same (760)       5/5
+.3 vs .7       no                  1.2901 same (760)       4/5
+.3 vs .8       no                 12.6687 760 vs 1919      1/5
+.3 vs .9       no                 1.39989 same (760)       4/5
+.4 vs .5       no                 12.0256 760 vs 40        1/5
+.4 vs .6       no                0.876715 same (760)       4/5
+.4 vs .7       no                0.583279 same (760)       5/5
+.4 vs .8       no                 12.1152 760 vs 1919      1/5
+.4 vs .9       no                0.708706 same (760)       5/5
+.5 vs .6       no                  11.937 40 vs 760        1/5
+.5 vs .7       no                 12.1243 40 vs 760        1/5
+.5 vs .8       no                 4.74712 40 vs 1919       5/5
+.5 vs .9       no                 12.2312 40 vs 760        1/5
+.6 vs .7       no                0.800677 same (760)       4/5
+.6 vs .8       no                 12.0265 760 vs 1919      1/5
+.6 vs .9       no                0.793943 same (760)       4/5
+.7 vs .8       no                 12.2139 760 vs 1919      1/5
+.7 vs .9       no                0.802402 same (760)       5/5
+.8 vs .9       no                 12.3208 1919 vs 760      1/5
+(a differing argmax or max|delta| > 0 means the first window's logits already differ, i.e. the flip is upstream of the second window)
+
+-- spec trace (/mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-spectrace.txt)
+229376 bytes, 10 request block(s)
+  s1 run1/DIV1/req0        1 block(s): prompt 119919 df2 0 spec 5 rounds 179
+  s2 run1/DIV1/req1        1 block(s): prompt 119919 df2 0 spec 5 rounds 299
+  s3 run2/DIV2/req0        1 block(s): prompt 119919 df2 0 spec 5 rounds 239
+  s4 run2/DIV2/req1        1 block(s): prompt 119919 df2 0 spec 5 rounds 233
+  s5 run3/DIV3/req0        2 block(s): prompt 119919 df2 0 spec 5 rounds 190; prompt 120449 df2 0 spec 5 rounds 133
+  s6 run3/DIV3/req1        1 block(s): prompt 119919 df2 0 spec 5 rounds 192
+  s7 run4/DIV4/req0        2 block(s): prompt 119919 df2 0 spec 5 rounds 186; prompt 120449 df2 0 spec 5 rounds 136
+  s8 run4/DIV4/req1        1 block(s): prompt 119919 df2 0 spec 5 rounds 143
+
+reference: s1 first round commits [1156, 682, 3766]
+send                     rounds first diff     ids at that round
+run1/DIV1/req0              179 -              same as s1 in all 179 rounds
+run1/DIV1/req1              299 round 20       [487, 328, 7611] (ref [487, 328, 29554])
+run2/DIV2/req0              239 round 8        [10968] (ref [24297])
+run2/DIV2/req1              233 round 1        [264, 1546, 1248] (ref [264, 10632])
+run3/DIV3/req0              190 round 20       [487, 328, 39242] (ref [487, 328, 29554])
+run3/DIV3/req1              192 round 20       [487, 328, 7611] (ref [487, 328, 29554])
+run4/DIV4/req0              186 round 29       [487, 328, 8298] (ref [487, 328, 23429])
+run4/DIV4/req1              143 round 38       [487, 328, 3112] (ref [487, 328, 5334])
+(rounds are traced from the second window on; the FIRST generated token is only in the logits dump)
+
+-- notes
+cold sends with pass-0 counters: 1 of 1; warm sends without: 6 of 7
+warm requests print no per-chunk prefill counters on this pin (conversation-cache
+resume); the counter detector is defined on cold requests, the shas cover the warm ones.

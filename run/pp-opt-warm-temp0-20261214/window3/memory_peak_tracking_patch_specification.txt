@@ -1,0 +1,186 @@
+ANSWER FIRST: NOT MEASUREMENT-AFFECTING for timing (zero effect, every new field is computed after the leg wall is already final) and NOT pass/fail-affecting for a healthy run, with one condition: the card-set check must reuse the boot-fixed expected set and treat a missing nvidia key as absent-from-expected, never as 0 MiB. If an exact-set rule were introduced without that condition it can fail a healthy leg, and then it must not land inside a comparability window.
+
+FINDING 1. THE EXISTING SAMPLER
+
+File bench/ab-v0210/rpcprof/ab9_driver.py, current sha256 12c453cb662e..., class MemSampler, lines 247-310. Commit ecaf816084 (2026-12-16 07:05, "[Other] window3: record whether the shared sampler reset peak RSS") added rss_reset_ok; that is the note you were given.
+
+247: class MemSampler(threading.Thread):
+248:     """Per-leg memory cost: engine peak RSS (VmHWM, reset at leg start when
+249:     permitted so each leg owns its peak), min MemAvailable, max swap in use,
+250:     max VRAM per GPU (amdgpu sysfs cards + nvidia-smi). ...
+253:     def __init__(self, pid):
+256:         self.stop_evt = threading.Event()
+257:         self.max_rss_mib = 0
+258:         self.rss_reset_ok = None
+259:         self.min_avail_mib = 1 << 30
+260:         self.max_swap_used_mib = 0
+261:         self.max_vram_mib = {}
+269:                             self.max_rss_mib = max(self.max_rss_mib, int(line.split()[1]) // 1024)   # /proc/<pid>/status VmHWM
+276:             self.min_avail_mib = min(self.min_avail_mib, mi.get("MemAvailable", 1 << 30) // 1024)      # /proc/meminfo
+277:             self.max_swap_used_mib = max(self.max_swap_used_mib,
+278:                                          (mi.get("SwapTotal", 0) - mi.get("SwapFree", 0)) // 1024)
+281:         for p in glob.glob("/sys/class/drm/card*/device/mem_info_vram_used"):
+282:             card = p.split("/")[4]                      # key is the cardN directory name
+284:                 mib = int(open(p).read()) // (1024 * 1024)
+288:         try:                                            # nvidia-smi memory.used, key f"nvidia{i}"
+289:             out = subprocess.run(
+290:                 ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+291:                 capture_output=True, text=True, timeout=5).stdout
+299:     def run(self):
+300:         if self.pid:  # reset the kernel's peak-RSS high-water mark for a per-leg peak
+301:             try:
+302:                 with open(f"/proc/{self.pid}/clear_refs", "w") as f:
+303:                     f.write("5")
+304:             except OSError:
+305:                 self.rss_reset_ok = False
+306:             else:
+307:                 self.rss_reset_ok = True
+308:         while not self.stop_evt.is_set():
+309:             self._poll()
+310:             self.stop_evt.wait(1.0)
+311:         self._poll()
+
+What it samples, at what interval, from what, what it yields:
+- engine peak resident memory, MiB: /proc/<engine pid>/status -> VmHWM, max over samples. VmHWM is the kernel high-water mark, reset once by writing 5 to /proc/<pid>/clear_refs at thread start (lines 300-307), so each leg owns its own peak. rss_reset_ok records whether that reset was permitted: True, False, or None when no pid was bound.
+- minimum available memory, MiB: /proc/meminfo MemAvailable, min over samples. Sentinel 1<<30 means "never sampled", which callers must translate to missing, never to a number.
+- peak swap in use, MiB: /proc/meminfo SwapTotal minus SwapFree, max over samples. Machine-wide, not attributable to the engine.
+- peak graphics memory per card, MiB: one key per /sys/class/drm/cardN/device/mem_info_vram_used (key is cardN) plus one key per nvidia-smi row (key f"nvidia{i}"), max over samples.
+- interval: one _poll per loop iteration with stop_evt.wait(1.0), i.e. 1 Hz, plus one final _poll after the stop event (line 311). A 500 s leg yields roughly 500 samples; sub-second spikes are invisible by construction.
+
+Failure semantics of the existing sampler, which the fail-closed requirement must account for: every read is wrapped so OSError or ValueError is swallowed (271-272, 279-280, 286-287, 295-296). A card whose sysfs read fails simply never gets a key, so "card absent" and "card at 0 MiB before the first successful read" are indistinguishable in max_vram_mib. A failed or timed-out nvidia-smi leaves the nvidia keys out entirely. max_rss_mib starts at 0, so 0 also means "never read".
+
+FINDING 2. THE EXISTING LEDGER RECORD WRITERS
+
+There are two writers in play, and only one of them already carries peaks.
+
+2a. ab9 leg records. ab9_driver.py main(), lines 412-422:
+
+414:         "mem": {
+415:             "engine_pid": engine_pid,
+416:             "cached_start_mib": cached_start,
+417:             "cached_end_mib": cached_end,
+418:             "max_rss_mib": sampler.max_rss_mib,
+419:             "min_avail_mib": None if sampler.min_avail_mib == 1 << 30 else sampler.min_avail_mib,
+420:             "max_swap_used_mib": sampler.max_swap_used_mib,
+421:             "max_vram_mib": sampler.max_vram_mib,
+422:         },
+
+Written by write_leg_record (line 458), one JSON per leg at <out>/<arm>-<leg>.json. Individual requests carry their own wall and digest (requests[] entries), never a memory reading.
+
+2b. The warm temp0 ladder leg records, records/leg_<name>.json, written by run_legs. Two variants exist:
+- run_warm_temp0_ladder.py (base, 35.6 KB working copy) line 505: "mem": {"before": before_mem, "after": after_mem, "host_before": before_host, "host_after": after_host, "vram_before": before_vram, "vram_after": after_vram}. Start and end snapshots only, and after_mem is even taken only when the pid survived. This is exactly the operator's complaint, and it is also the shape in run_part3d_tuned_table_window.py lines 884-946.
+- run_warm_temp0_ladder.boundary_candidate.py (the job-6 approved runner, blob ece7d7f55250... at 5fd2e63303) already fixed this by importing the shared sampler: load_mem_sampler 791-804 (importlib on bench/ab-v0210/rpcprof/ab9_driver.py, returns module.MemSampler, "do not fork it"), start_leg_sampler 806-818, stop_leg_sampler 820-841, used at 1466-1468, and written at 1524-1528 as mem.peaks plus top-level mem_peaks:
+
+1524:                 "mem": {"before": before_mem, "after": after_mem,
+1525:                         "host_before": before_host, "host_after": after_host,
+1526:                         "vram_before": before_vram, "vram_after": after_vram,
+1527:                         "peaks": peaks},
+1528:                 "mem_peaks": peaks,
+with peaks = {max_rss_mib, min_avail_mib, max_swap_used_mib, max_vram_mib, mem_peak_rss_reset_ok, bound{pid, stat_start_ticks}, error} (831-841).
+
+Which of the four fields plus the card set exist today:
+- max_rss_mib, min_avail_mib, max_swap_used_mib, max_vram_mib: present in every ab9 leg record, and present in boundary_candidate legs since the sampler import. Absent from every base-ladder and part3d leg record.
+- exact expected card set: absent from every leg record in all three writers. It lives only in the arm-level boot record, records/boot_identity.json, key expected_vram_cards, written once at boot (boundary_candidate line 1429) and therefore absent from all older saved boot_identity.json files.
+- rss_reset_ok: reached the sampler in ecaf816084, and boundary_candidate copies it into peaks as mem_peak_rss_reset_ok; ab9's own rec["mem"] still omits it, so an ab9 reader cannot say whether a leg's RSS peak is per-leg or process-lifetime.
+- Failure marking: the approved runner records sampler failure as peaks.error and turns it into leg gates in evidence.json (1188 mem_sampler_ok, 1191 mem_sampler_bound_to_engine, 1193-1202 numeric and exact-set gates), but the leg record itself still claims a leg with peaks present and possibly null. ab9 has no such gate at all: a null min_avail_mib is written straight out.
+
+FINDING 3. THE GAP, CONCRETELY
+
+For one ab9 leg, three things are missing at write time, and only one of them needs a fresh read:
+- rss_reset_ok, the sampler already holds it (line 258) and it is simply not copied into rec["mem"]. No new sampling.
+- the exact expected card set. It is not available inside ab9_driver at all, because the driver has no boot step and no identity file. It must be read once, cheaply, by globbing /sys/class/drm/card*/device/mem_info_vram_used and running one nvidia-smi query, before the sampler starts. Place it before t0 (line 365) so it sits outside the measured wall by construction, not inside it.
+- a per-field presence verdict plus the fail-closed decision. All four fields are already in the sampler object at sampler.join() (line 397), so the check is pure local computation. No new sampling.
+
+Where the addition belongs in ab9_driver: three edits, main() only, plus one integer counter in the sampler. Nothing inside _poll(), and nothing after the record dict is built.
+
+Where the addition belongs in the base ladder and part3d runners: the sampler pair itself is missing. Insert start_leg_sampler right after the before_mem snapshot (base 447, part3d 884) and stop_leg_sampler immediately after http_post_chat returns (base 460, part3d 897) so the sampler covers the request and nothing else, then extend the mem dict with peaks. The required behaviour is already written once, in boundary_candidate 806-841; the design below moves that glue into one shared module so the new callers do not become a third and fourth copy. The sampler semantics, which is the thing that must not fork, stays in MemSampler alone.
+
+FINDING 4. THE FAIL-CLOSED REQUIREMENT
+
+Rule: a leg whose memory peaks cannot all be sampled must not produce a record that reads as success. Concretely, in this order:
+1. Compute a missing list. A field is missing when: peaks.error is non-null; max_rss_mib is not an int greater than 0; min_avail_mib is not an int greater than 0 (so the 1<<30 sentinel and a written null both count as missing); max_swap_used_mib is not an int at least 0; max_vram_mib is not a non-empty dict; observed card key set differs from the expected card set; or max_vram_mib carries a key outside the expected set.
+2. Name the field. The record must carry the literal key names, not a boolean, e.g. peak_missing_fields: ["min_avail_mib","card_set_match"].
+3. Refuse the success path. Do not write <out>/<arm>-<leg>.json. Write the same JSON body, with peak_status "incomplete" and the missing list, to <out>/<arm>-<leg>.json.INVALID, and exit 2 so the caller cannot mistake it for success.
+4. Reuse the existing consumer rule instead of inventing one: records.py load_legs already skips a leg whose sibling <name>.INVALID exists (lines 158-160, "a leg the gate invalidated must never be consumed"). A refused leg therefore never enters the consolidated table or the best-ever ledger, and there is no second convention to keep in sync.
+
+Where the check belongs:
+- ab9_driver.main(), between sampler.join() (line 397) and write_leg_record (line 453). The expected card set must have been read before t0 for the comparison to be legal at that point.
+- the ladder and part3d runners, inside run_legs, after stop_leg_sampler and before records/leg_<name>.json is written (base 505-506, part3d 946-952). Fail with LegInvalid naming the missing fields, in the same style as the existing "payload sha ... != frozen" refusal, and let the existing stop/restore path run.
+- do not duplicate this inside boundary_candidate; its boundary_leg_gates 1184-1203 already implements the same requirement as leg gates, so its records only need the missing-field names added if the operator later re-approves those files.
+
+FINDING 5. THE EXACT EXPECTED CARD SET
+
+The gate that already exists: run_warm_temp0_ladder.boundary_candidate.py, function expected_vram_cards(drm=Path("/sys/class/drm")), lines 633-650, with the comment "Match ab9's inventory sources and key names":
+636:     cards = {p.parent.parent.name for p in drm.glob("card*/device/mem_info_vram_used")}
+then one nvidia-smi --query-gpu=memory.used call, and when it returns at least one row, cards.update(f"nvidia{i}" for i in range(len(rows))). If the query fails or times out it returns the DRM set alone, which is the deliberate choice recorded in the comment: do not require a successful read of an AMD counter to expect that card's peak, and symmetrically do not invent an nvidia key from a failed query.
+
+Where it is consumed: identity["expected_vram_cards"] set once at boot (line 1429), read at line 1146, and enforced per leg at 1202:
+1202:         g["mem_peak_max_vram_mib_present"] = bool(vram) and set(vram) == expected_cards
+The refusal is the normal gate mechanism: any false gate lands in bad_leg_evidence and forces att["status"] = "invalid_evidence" (2042-2052), so the leg is unusable by construction.
+
+Reuse verdict: reuse the same rule, do not write a second one. The comparison itself needs no per-leg copy: computing the expected set once and comparing sets is the whole check. What cannot be reused verbatim is the location of the value, because ab9 has no boot identity; the function must move (or be mirrored once) into a shared module that ab9_driver, the base ladder and part3d all import, and that boundary_candidate keeps on its own until it is re-approved, since its blob is pinned by digest ece7d7f55250... and editing it now would invalidate the approved runner mid-window. State that duplication honestly: one function body, one semantics, one pinned legacy copy, three importers.
+
+PATCH SPECIFICATION
+
+New file A: bench/ab-v0210/rpcprof/mem_peaks.py (about 70 lines, no comments beyond one header line each)
+- PEAK_SCHEMA = 1 (int).
+- PEAK_FIELDS = ("max_rss_mib", "min_avail_mib", "max_swap_used_mib", "max_vram_mib").
+- DEFAULT_DRIVER = Path(__file__).resolve().parent / "ab9_driver.py".
+- def load_mem_sampler(path=DEFAULT_DRIVER): module cache; importlib.util.spec_from_file_location("ab9_mem_sampler", path); return module.MemSampler. Body identical to boundary_candidate 791-804.
+- def expected_vram_cards(drm=Path("/sys/class/drm")) -> set[str]: body identical to boundary_candidate 633-650, including the return-on-failure branch.
+- def start_leg_sampler(pid, bound) -> dict: state {"sampler","error","bound":{"pid","stat_start_ticks"}}; sampler = load_mem_sampler()(pid); sampler.start(); on exception state["error"] = "sampler start failed: ...". Identical to 806-818.
+- def stop_leg_sampler(state) -> dict: set stop_evt, join(10), return {max_rss_mib int, min_avail_mib int-or-None, max_swap_used_mib int, max_vram_mib dict, mem_peak_rss_reset_ok bool-or-None, peak_schema 1, bound, error}, plus "sampler thread did not stop" when still alive. Identical to 820-841 plus peak_schema.
+- def peak_missing(peaks, expected_cards) -> list[str]: the six conditions of FINDING 4, returning key names in the order max_rss_mib, min_avail_mib, max_swap_used_mib, max_vram_mib, card_set_match, sampler_error.
+- def refuse_record(path, rec, missing) -> int: write JSON to path + ".INVALID" with rec["mem"]["peak_status"]="incomplete" and peak_missing_fields=missing; return 2.
+
+File B: bench/ab-v0210/rpcprof/ab9_driver.py (only file whose record schema changes)
+- module header: import mem_peaks (plain import is correct because Python puts the script's own directory first on sys.path, and mem_peaks.py sits beside ab9_driver.py).
+- MemSampler.__init__ (after line 261): self.polls = 0.
+- MemSampler.run (after line 309 self._poll()): self.polls += 1. Nothing else changes inside the class; the 1.0 s interval, the clear_refs reset and every source stay untouched.
+- main(), immediately after line 364 sampler.start() and before line 365 t0: expected_cards = mem_peaks.expected_vram_cards(). This is outside the measured wall; wall is time.time() - t0 computed at line 395.
+- main(), rec dict, immediately after "leg": a.leg on line 404: "record_schema": 2.
+- main(), rec["mem"] lines 414-422: keep all seven existing keys with their current names, order and types unchanged, and append:
+    "rss_reset_ok": sampler.rss_reset_ok                 bool or null, no unit
+    "expected_vram_cards": sorted(expected_cards)        list[str], card key names
+    "observed_vram_cards": sorted(sampler.max_vram_mib)  list[str], card key names
+    "card_set_match": bool                               observed set equals expected set
+    "peak_status": "ok" or "incomplete"                  str, one of the two
+    "peak_missing_fields": [...]                         list[str], empty when ok
+    "sample_interval_s": 1.0                             float, seconds
+    "samples": sampler.polls                             int, completed polls
+  Units for the memory numbers stay MiB, as today, and are not renamed.
+- main(), after the existing champs/text_out blocks and before line 453 write_leg_record: missing = mem_peaks.peak_missing(rec["mem"], expected_cards); rec["mem"]["peak_status"] and rec["mem"]["peak_missing_fields"] set from it; if missing, return mem_peaks.refuse_record(path, rec, missing) instead of writing the success record, and keep the same stdout JSON print so a log reader still sees the fields.
+
+File C: run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.py (base ladder)
+- import mem_peaks (it must resolve: add the rpcprof directory to sys.path at the top the same way this file already imports the frozen prompt helper via importlib, or call importlib on mem_peaks.py by absolute path; keep one style for both new call sites).
+- run_legs: after before_mem/host/vram (line 447) and before the request, expected_cards = mem_peaks.expected_vram_cards(); sampler_state = mem_peaks.start_leg_sampler(pid, before_proc).
+- run_legs: immediately after http_post_chat (line 460), peaks = mem_peaks.stop_leg_sampler(sampler_state), before after_mem is taken, so the peak window is the request and nothing after it.
+- rec: add "record_schema": 2 and "mem_peaks": peaks at top level; inside mem keep before/after/host_before/host_after/vram_before/vram_after byte-identical and add "peaks": peaks.
+- before (adir / f"records/leg_{name}.json").write_text(...) (line 506): missing = mem_peaks.peak_missing(peaks, expected_cards); if missing, write the same body to records/leg_<name>.json.INVALID with peak_status and peak_missing_fields, then raise LegInvalid(f"{name}: memory peaks incomplete: {missing}").
+- also record the expected set once per arm next to the boot identity, so a reader does not have to recompute it: add identity["expected_vram_cards"] = sorted(expected_cards) in the boot function, mirroring boundary_candidate 1429.
+
+File D: run/pp-opt-warm-temp0-20261214/window3/run_part3d_tuned_table_window.py
+- identical four edits at its own line numbers: sampler start after 884, stop after 897 (immediately after http_post_chat), mem block at 946 extended, refusal before the write at 952, expected set into its boot identity.
+
+File E: not to be touched. run_warm_temp0_ladder.boundary_candidate.py stays byte-identical because it is pinned by blob digest ece7d7f55250... for the running window; its trio and its gates already satisfy this specification. If the operator later re-approves it, the only change is to delete its local load_mem_sampler/start_leg_sampler/stop_leg_sampler in favour of mem_peaks, and to add peak_missing_fields to peaks.
+
+Schema version implication: record_schema 2 is additive. A record without record_schema is version 1. No key is renamed, removed, or retyped, with exactly one semantic tightening: min_avail_mib may no longer be null in a written success record, because such a record is now refused and renamed .INVALID. That is the only change a v1 reader can observe.
+
+Reader impact, stated concretely:
+- bench/ab-v0210/rpcprof/records.py is the reader affected. load_legs lines 158-160 already skip a leg whose sibling .INVALID exists, so a refused leg drops out of the table and out of the best-ever ledger instead of being compared with nulls; the --update block 404-417 reads mem["max_rss_mib"] and mem["min_avail_mib"] and skips None, so it will not record a null as a best (it also silently prefers the old entry, which is the correct outcome). Nothing in records.py needs to change.
+- bench/ab-v0210/rpcprof/regress-table.py lines 88-95 already require "mem" and hard-index mem["max_rss_mib"], mem["min_avail_mib"], mem["max_swap_used_mib"] with /1024 arithmetic, so a written null would raise TypeError. It is only safe because the refusal path means such a record is never written as .json and its "*warm*.json" glob cannot match a ".json.INVALID" name. This is the reason the .INVALID convention must be followed exactly, not a new suffix.
+- champions_log.py 284-286 and panel_summary.py 46-47 tolerate None and ignore unknown keys, so they need no change.
+- No reader in the repo parses rec["mem"] strictly by key set, so new keys cannot break a consumer.
+
+PASS/FAIL AND TIMING, PLAINLY
+- Timing: no change. Every new field is computed from objects already in memory, at a point after wall = round(time.time() - t0, 3) is final (line 395). The one new I/O before t0 (card inventory) sits outside the measured wall. The only state added inside the sampling loop is an integer increment per second. Do not shorten the 1.0 s interval, do not add syscalls or allocations inside _poll(), and do not move the inventory read after t0.
+- Pass/fail for a healthy run: unchanged, on the condition that the expected card set is fixed once per arm, before the legs, and that a missing nvidia key is treated as absent from the expected set rather than as 0 MiB. This is the same rule the approved runner already applies and that the window brief already calls its operational trap (a card that appears only after boot fails the exact-set gate). Without that condition, a flaky nvidia-smi turns a good leg into a refused one.
+- Because a refusal is a leg outcome, this change must be landed between measurement windows and announced; it cannot be slipped into a comparability window even though its own effect on numbers is zero.
+
+COULD NOT DETERMINE
+- Whether nvidia-smi is slow enough under load on this box to make the sampler's per-second 5 s-timeout subprocess miss a whole leg; that would be the one realistic trigger of a card_set_match refusal. No such measurement exists in what I read.
+- Whether any arm currently running under window3 uses the base ladder or part3d runner; I did not inspect live attempt directories.
+- The true peaks of any past leg. By construction they are unrecoverable: the base ladder and part3d wrote only before/after snapshots, so only the approved boundary runner's legs and ab9 legs have peaks at all.
+- Whether records.json currently holds any entry with a null min_avail_mib, which would be a pre-existing false best. I did not read its contents.
+- Which of the six historical runner copies (before_oracle_changes, before_run_fix, before_stop_file, draft_on, native_candidate, boundary_candidate) the operator wants carried forward; I specified only the two live filenames.
+- Whether __pycache__ under bench/ab-v0210/rpcprof is git-ignored; importing mem_peaks there will create a bytecode file beside the module.

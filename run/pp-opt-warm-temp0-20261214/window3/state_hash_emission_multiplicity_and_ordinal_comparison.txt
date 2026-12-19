@@ -1,0 +1,127 @@
+STATE HASH LINE MULTIPLICITY AND ORDINAL COMPARISON
+campaign window3, pp-opt-warm-temp0-20261214
+dated 2026-12-16
+
+TREE. every source claim and every line number in this file is from the warm-repeat-determinism
+worktree at commit 0e8782e2. the main tree has different line numbers; a line number cited
+without that tree name is wrong.
+
+1. THE OBSERVATION THAT NEEDED EXPLAINING
+
+the state-hash lines are present in all three arms, and each arm carries one hundred twenty of
+them, being forty per leg across three legs. that was already established.
+
+what needed explaining: forty per leg where twenty was expected.
+
+the line opens with the underscore tag state_hash_gdn, being the lower case tag form of the
+gating variable name above, and the campaign recorded no other prefix variant.
+
+2. THE EMITTER AND WHERE IT SITS
+
+the emit lives in the prefill routine that processes a whole prompt. it is gated on the
+environment variable STRATA_STATE_HASH_GDN and it writes a single line per hit.
+
+the decisive positional facts, all from the warm-repeat-determinism worktree at 0e8782e2:
+
+  routine chunk loop opens at prefill line 4318 (0e8782e2 tree)
+  routine chunk loop closes at prefill line 8125 (0e8782e2 tree)
+  emit sits at prefill lines 8244 to 8257 (0e8782e2 tree)
+
+the emit sits at function-body indentation, after that loop closes, so it is not inside the chunk
+loop. the emit therefore runs once per entry into the routine and not once per chunk. there is no
+return between the loop close and the emit that could skip it.
+
+3. THE CALL SITES AND WHICH ONE THIS ARM USES
+
+file             line (0e8782e2)  granularity                                reached when
+prefill source   10007 (0e8782e2) once per request                           only on the path that bypasses the cyclic
+                                                                             dispatch, and this arm bypasses that bypass
+prefill source   8043  (0e8782e2) per chunk per stage hand-off, worker       only without a loop-adapter core cut
+                                  lambda
+prefill source   8050  (0e8782e2) per chunk per stage hand-off, async        same reachability as 8043
+                                  variant
+prefill source   9824  (0e8782e2) per chunk per stage per pass, inside the   the cyclic stage body, nested in a chunk
+                                  cyclic stage body                          loop times a visit loop; this arm reaches it
+
+where the four sit, in plain terms:
+
+  10007 (0e8782e2)  once per request; this arm bypasses the bypass that would reach it
+  8043  (0e8782e2)  per chunk per stage hand-off, as a hand-off worker lambda
+  8050  (0e8782e2)  the same position using an async variant, same reachability
+  9824  (0e8782e2)  per chunk per stage per pass, nested in chunk loop times visit loop
+
+why this arm reaches the cyclic path rather than the pipelined path or the once-per-request path:
+the adapter declares a core spanning sixteen to thirty-two, the arm passes two loop passes, and the
+cut at thirty lies strictly inside that core. the arm's own boot line records both the two passes
+and the core, plus a later line stating the cut is inside the looped core and that each window
+visits the stages four times in turn. the itinerary builder coalesces consecutive same-owner
+steps, so two passes over that core with two stages gives four visits per chunk. the arm's plan
+audit corroborates two passes per stage for both stages.
+
+4. THE ARITHMETIC THAT CLOSES THE COUNT
+
+the prompt divides into ten chunks: nine of sixteen thousand three hundred eighty-four (16384)
+tokens and a last chunk of seven thousand two hundred seventy-eight (7278). this is not merely
+arithmetic, it is recorded, by ten chunk-numbered timing lines in the leg log.
+
+ten chunks times two stages times two passes equals forty.
+
+the factor of two over the expected twenty is the second loop pass, and it comes from a call site
+that had not been named before this reconciliation.
+
+digest widths, as a corroboration and not as the main argument: the two stages print different
+numbers of digests per line, thirty-four for the first stage and fourteen for the second, matching
+the plan audit allocation figures. the alternation of thirty-four and fourteen is unbroken across
+all forty lines and identical in all three legs.
+
+5. THE ORDINAL COMPARISON RULING
+
+the question: when two legs are compared by matching line one to line one, line two to line two,
+and so on, does an ordinal match mean the same chunk, stage and pass in both legs?
+
+the ruling: yes, and for a specific reason. the line itself carries no stage, no chunk and no pass
+field, so ordinal position is the only carrier of that identity. the sequence is exactly periodic
+with period four (two stages times two passes), and the digest alternation is unbroken and
+identical in all three legs at forty lines each, so ordinal position maps to the same chunk, stage
+and pass in every leg. comparing by ordinal therefore gives the same result that comparing by the
+fields would give, precisely because the fields are not printed and the periodicity substitutes
+for them.
+
+the precondition, which must not be missed: this is sound only as far as that periodicity holds. a
+leg with a different line count, a truncated leg, or a broken alternation would silently misalign
+under ordinal comparison, and such a leg must be EXCLUDED from any such table rather than
+compared.
+
+the earlier rule is unchanged: only a short or missing file, and an off-leg token-id mismatch, may
+invalidate a leg. this requirement is a separate and additional requirement on the comparison
+itself, not a new invalidation ground.
+
+6. ONE DISCREPANCY RECORDED AND NOT RESOLVED
+
+the engine's own chunk timing lines sum to one hundred fifty-four thousand seven hundred
+thirty-three (154733) tokens. the campaign's regime states one hundred fifty-four thousand seven
+hundred thirty-four (154734) tokens for its prompt. the difference is one token. the chunk count
+is ten either way, so the multiplicity argument above is unaffected.
+
+this file does not decide which number is right, does not explain the difference, and does not
+treat the difference as bearing on any mechanism. it is recorded because the testing regime is
+defined by that prompt length, so a one-token difference between the stated length and the summed
+chunk lengths is something the operator should see rather than something a summary should absorb.
+
+7. TWO STRINGS THAT ARE NOT THERE
+
+a future reader may look for these and conclude the arm was misconfigured. record instead:
+
+  prefill plan line         zero occurrences in this arm's engine log
+  prompt chunk trace line   zero occurrences, because the trace variable was not set for this arm
+
+the token count is recorded instead, as a prefill timing line plus the per-chunk numbered lines.
+an absent string is not evidence that a mechanism was off, which is the same lesson already
+recorded elsewhere in this campaign when an emitter was wrongly reported absent.
+
+8. ONE IMPLEMENTATION DETAIL WORTH KNOWING
+
+the same single-line emit exists in two copies in the tree, one in the main source and one in the
+secondary backend, so a claim that there is a single emit is exact only per backend. this arm's
+recorded backend is the primary one, so the main-source copy is the one built. nothing is claimed
+about the other backend.

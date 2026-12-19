@@ -1,0 +1,149 @@
+{
+  "generated_at_utc": "2026-12-10T05:19:18Z",
+  "window": "quality-window-20261210",
+  "readiness": "READY",
+  "host": "/mnt/srcds (WSL)",
+  "interpreter": {
+    "venv": "/mnt/srcds/Strata/run/quality-window-20261210/venv",
+    "base_python": "/home/srcds/.pyenv/versions/3.11.9/bin/python3",
+    "python": "3.11.9",
+    "requirements_frozen": "grading/requirements-frozen.txt",
+    "strata_venv_touched": false
+  },
+  "packages": {
+    "evalplus": {
+      "version": "0.3.1",
+      "source": "PyPI",
+      "dataset_release": "v0.1.10"
+    },
+    "livecodebench": {
+      "pypi_distribution": "none",
+      "source_repo": "https://github.com/LiveCodeBench/LiveCodeBench",
+      "commit": "28fef95ea8c9f7a547c8329f2cd3d32b92c1fa24",
+      "vendored_path": "grader/livecodebench_vendor/lcb_runner",
+      "shim_package": "grader/livecodebench_vendor/livecodebench",
+      "activation": ".pth file in venv site-packages: livecodebench_vendor.pth",
+      "removed_editable_shim": [
+        "__editable__.livecodebench-0.1.0.pth",
+        "__editable___livecodebench_0_1_0_finder.py"
+      ],
+      "editable_finder_mapping_diagnosed": {
+        "lcb_runner": "/mnt/srcds/Strata/run/quality-window-20261210/src/LiveCodeBench/lcb_runner"
+      },
+      "import_proof": [
+        "venv/bin/python -c \"from livecodebench import codegen_metrics\"",
+        "venv/bin/python -c \"from lcb_runner.evaluation.compute_code_generation_metrics import codegen_metrics\""
+      ],
+      "file_sha256": {
+        "lcb_runner/evaluation/compute_code_generation_metrics.py": "073f388cc78bf0eb0ad35eaeb8bb509c0a3664963e5305d2be13d6b6eb6f3d21",
+        "lcb_runner/evaluation/testing_util.py": "b7cb6a8a69807bb868150a61742e25d7bb5328bbe01d514471b6ec43c9fa9ed2",
+        "lcb_runner/evaluation/utils_execute.py": "fb86e4c0834ccedd3f057006410909aeb79d9970db54838a9bed79d7039624fa",
+        "lcb_runner/evaluation/pass_k_utils.py": "6af3ee55d40f96fa06fa511bd5e43d94b19604750e82454b4b3c1f45c5199010",
+        "livecodebench/__init__.py": "d197fd626b88dfc5e93440c220ace3feeb11ea181571ccd5373145bdf7317228"
+      }
+    },
+    "key_versions": {
+      "datasets": "5.2.0",
+      "numpy": "2.4.6",
+      "tqdm": "4.70.1",
+      "psutil": "7.2.2",
+      "huggingface_hub": "2.6.0"
+    }
+  },
+  "part_a_dataset": {
+    "source": "https://github.com/evalplus/humanevalplus_release/releases/download/v0.1.10/HumanEvalPlus.jsonl.gz",
+    "files": [
+      {
+        "path": "datasets/HumanEvalPlus.jsonl.gz",
+        "sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101",
+        "bytes": 925932
+      },
+      {
+        "path": "datasets/HumanEvalPlus-v0.1.10.jsonl",
+        "sha256": "42526ec0e7d5f3ee0b06d6ced98f8c8bae3d76519151bfb3d36f79010645bd7f",
+        "bytes": 7714666,
+        "rows": 164
+      }
+    ],
+    "evalplus_identity": "md5 of the decompressed jsonl bytes, computed by get_human_eval_plus_hash() (evalplus/data/humaneval.py); not hardcoded in the 0.3.1 wheel",
+    "expected_dataset_hash": "fe585eb4df8c88d844eeb463ea4d0302",
+    "computed_dataset_hash": "fe585eb4df8c88d844eeb463ea4d0302",
+    "verdict": "MATCH",
+    "rows": 164,
+    "downloader_cache_sha256_matches_local": true
+  },
+  "part_b_dataset": {
+    "source": "https://huggingface.co/datasets/livecodebench/code_generation_lite resolve test6.jsonl (version_tag v6)",
+    "path": "datasets/lcb_test6.jsonl",
+    "sha256": "bb4c364f71921c4495a6ad15abe1a927350b720009f4933e2e71f8af0f6fd1f5",
+    "bytes": 134303240,
+    "rows": 175,
+    "private_test_cases_encoding": "base64(zlib(pickle(json))) decoded by lcb_runner/benchmarks/code_generation.py"
+  },
+  "sandbox": {
+    "bwrap": "/usr/bin/bwrap",
+    "prlimit_address_space_bytes": 2147483648,
+    "bwrap_flags": [
+      "--unshare-net",
+      "--unshare-pid",
+      "--die-with-parent",
+      "--ro-bind / /",
+      "--bind <window> <window>",
+      "--tmpfs /tmp",
+      "--dev /dev",
+      "--proc /proc"
+    ],
+    "evalplus_execution_model": "forked multiprocessing.Process (eval/__init__.py unsafe_execute) with reliability_guard; not subprocess, not container",
+    "evalplus_timeout": "min(EVALPLUS_TIMEOUT_PER_TASK or 60, sum(time_limits)) + 1 s, plus 1 s when not fast_check",
+    "livecodebench_execution_model": "multiprocessing.Process per generation (compute_code_generation_metrics.check_correctness), run_test calls reliability_guard",
+    "livecodebench_timeout_seconds": 6,
+    "constraints": [
+      "EVALPLUS_MAX_MEMORY_BYTES must be <= prlimit --as or setrlimit raises ValueError: not allowed to raise maximum limit; use 2147483648",
+      "EVALPLUS_TIMEOUT_PER_TASK must stay unset or be an int; a string raises TypeError '<' not supported between float and str"
+    ],
+    "ram_floor_gib": 8
+  },
+  "grading_runs": [
+    {
+      "part": "A",
+      "command": "prlimit --as=2147483648 bwrap <isolation flags> venv/bin/python -m evalplus.evaluate humaneval --samples datasets/he_samples_check.jsonl --parallel 1",
+      "samples": "5 canonical_solution (HumanEval/0,1,10,100,101) + 1 known-wrong (HumanEval/102)",
+      "item_count": 6,
+      "wall_seconds": 20.92,
+      "exit_code": 0,
+      "verdict": "pass@1 0.833: 5 known-correct pass, 1 known-wrong fails; sandboxed run identical to unsandboxed",
+      "dataset_override": "datasets/HumanEvalPlus-subset6.jsonl (timing subset; the real run must pass all 164 samples)"
+    },
+    {
+      "part": "B",
+      "command": "venv/bin/python grading/lcb_timing_5.py (codegen_metrics, k_list=[1], num_process_evaluate=1, timeout=6)",
+      "item_count": 5,
+      "wall_seconds": 0.22,
+      "exit_code": 0,
+      "verdict": "abc387_b correct passes (1.0); abc387_f, abc387_a, abc387_c, abc388_d runs-but-wrong score 0; pass@1 0.2",
+      "note": "a fully wrong submission scores 0 (pass@1 0.0, abc387_b + abc387_f check with print(len%7))"
+    }
+  ],
+  "measured_rates": {
+    "humaneval_plus_seconds_per_item": 3.49,
+    "livecodebench_seconds_per_item": 0.044,
+    "part_a_items": 6,
+    "part_a_wall_seconds": 20.92,
+    "part_b_items": 5,
+    "part_b_wall_seconds": 0.22,
+    "workers": 1
+  },
+  "projections": {
+    "humaneval_plus_164_items_seconds": 572,
+    "humaneval_plus_164_items_minutes": 9.5,
+    "livecodebench_60_items_seconds": 2.7,
+    "note": "Part A includes ground-truth pickle build for 164 items on first run; Part B trivial submissions grade faster than real model output, so 0.044 s/item is a lower bound"
+  },
+  "blockers": [],
+  "notes": [
+    "evalplus 0.3.1 asserts len(completion_id) == len(problems): the real Part A run must supply all 164 task_ids",
+    "canonical_solution is body-only, so samples must use 'completion' (prompt + completion) or an explicit full 'solution'",
+    "one ground-truth pickle was written to ~/.cache/evalplus before XDG_CACHE_HOME was redirected to <window>/cache",
+    "no interpreter outside the window venv was installed into; Strata .venv untouched"
+  ]
+}

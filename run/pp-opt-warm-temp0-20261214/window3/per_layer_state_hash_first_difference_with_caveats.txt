@@ -1,0 +1,220 @@
+per-layer state hash first difference, with caveats
+written 2026-12-16 by the same Fixer subagent that wrote the dispute record. This file is a companion to that record. It does not withdraw, amend or replace it.
+
+0 CROSS REFERENCE
+Dispute record: run/pp-opt-warm-temp0-20261214/window3/prefill_state_hash_emission_disagreement_record.txt
+sha256 f5d7b9c746a13ad272e79eaaf0311adea6cd16a516aa8f432fbc097bed77bb91, 10259 bytes, 85 lines, untracked and uncommitted.
+Read the two together. Nothing in that record is restated or changed here, and it was not edited while writing this one.
+
+1 THE FINDING, ONE PARAGRAPH
+If the position of a value inside a GDN_HASH line is a row index rather than a chunk index, then the first line of each of the two warm-repeat legs, in two independent arms, gives a first-differing-row result. Entry 0 is 634a in all four lines and the first difference is at entry 1. The four lines: step2 arm leg_warm_repeat_1 entry 1 = f80d, step2 arm leg_warm_repeat_2 entry 1 = 2a97, boundary arm leg_warm_repeat_1 entry 1 = f292, boundary arm leg_warm_repeat_2 entry 1 = bf2b. Both arms independently show the same shape. This is a within-line, first-differing-row result. It is not a per-chunk result and it says nothing reliable about which chunk first differs. Each value is a 16-bit fold, so what is shown is that the fold for row 0 agrees, not that row 0 is identical.
+Amendments added 2026-12-16 after independent review: sections 8 to 12. Section 4 was corrected in place; see 4a to 4d. Section 6 carries a dated pointer to section 10. A second review added section 13, correcting the tail statement (13a), recording structure and shape (13b, 13c, 13e), the 8383 geometry (13d), the strength of difference versus agreement (13f) and the step2 audit correction (13g). No original claim was removed.
+
+2 THE FOUR RAW LINES AS I READ THEM
+Read with tr -d '\0' and grep -a. Line numbers are in each engine log after NUL removal. The first GDN_HASH line of each leg is quoted in full.
+
+step2 arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records/leg_warm_repeat_1.engine-log.txt line 35
+strata prefill: GDN_HASH 634a f80d 96f5 1560 e8fd b858 9d8f 23a2 d915 f003 eef1 f881 43a7 9e3e 877f 06af 566e 8627 8682 821f 2e89 3958 c95b 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383
+
+step2 arm: .../step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records/leg_warm_repeat_2.engine-log.txt line 34
+strata prefill: GDN_HASH 634a 2a97 04ae 0bca b5e0 dbc4 229e 5929 3305 2555 7aa7 796b dde4 2812 0dbd 44e3 0a94 3f6e 8c04 06ff bb90 fc10 7743 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383
+
+boundary arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records/leg_warm_repeat_1.engine-log.txt line 5
+strata prefill: GDN_HASH 634a f292 4afd b13f 11e0 ab3f 27b0 55cb dc3d 5861 1518 6ee8 ddde b4da b7c6 c362 96ba 04a6 a22f aa55 73b3 c9d7 2ba6 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383
+
+boundary arm: .../boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records/leg_warm_repeat_2.engine-log.txt line 4
+strata prefill: GDN_HASH 634a bf2b 75ea bfa5 6ecd 2c3e ef61 d9db c6db 8fca 079f d59f e0b0 efb4 c416 1c52 e32d 37cd 36b0 da37 3712 cba8 2ae9 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383 8383
+
+All four: 34 values. Entry 0 = 634a in all four. Entry 1 differs in all four. The values quoted in the finding are reproduced exactly.
+
+3 WHAT I ESTABLISHED FROM THE EMITTER
+Source tree /mnt/srcds/Strata-wt-stack-s123-r2, HEAD c0a5b11fda.
+
+Ordering inside one line - read-from-source.
+8243 the STRATA_STATE_HASH_GDN gate opens.
+8248 for (int64_t i = 0; i < ss.gdn_alloc; ++i) - the loop, ascending i, one iteration per allocated row.
+8249 cudaMemcpy(b.data(), ss.gdn_state + (size_t) i * gdn_floats, ...) - row i is state row i, consecutive rows, no reordering, no per-chunk term anywhere in the loop.
+8252 snprintf(h, "%04llx ", x & 0xffff) then 8253 line += h - one four-hex-digit value appended per iteration, in ascending i, separated by spaces.
+8255 one fprintf of the assembled line.
+So within a line the values are one per allocated state row, in ascending row order, and the position of a value is a row index. That is read-from-source and it is not in dispute.
+
+What row i means in model terms - read-from-source.
+include/strata/core/session.hpp lines 50-61: a session owns [layer_lo, layer_hi) and "qsa_states/gdn_state keep GLOBAL ordinal indexing, the arrays simply hold fewer rows; per-layer consumers subtract gdn_ord0".
+src/prefill/prefill.cpp:5272 and src/core/session.cpp:191 both address a row as (gi - gdn_ord0) * gdn_floats.
+So row i in the dump corresponds to global GDN ordinal gdn_ord0 + i. Entry 0 of a line is the FIRST ROW THAT STAGE ALLOCATED, not necessarily the model's first GDN layer.
+
+What sets the value count (the 34 versus 14 split) - read-from-source, and this is the decisive point.
+src/core/session.cpp:97 s.gdn_ord0 = layer_lo - layer_lo / I;
+src/core/session.cpp:98 s.gdn_alloc = std::max<int64_t>((layer_hi - layer_lo) - q_n_range, 0) + extra_g;
+src/core/session.cpp:94 extra_g = strata::kernels::loop_extra_gdn_slots(layer_lo, layer_hi, I);
+The value count is therefore a PER-STAGE ALLOCATION, computed from that stage's layer range plus its extra slots. It is not the per-model GDN layer count. It is not a chunk count either.
+
+Log confirmation of the split - read-from-logs, with the field order checked read-from-source.
+The only log among those I read that prints the loop plan audit is boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records/leg_warmup.engine-log.txt:
+  verify: loop plan audit ok: stage [0,30) visits 2 passes {0,1} steps 44 gdn ord0 0 base 23 alloc 34 qsa ord0 0 base 7 alloc 10
+  verify: loop plan audit ok: stage [30,48) visits 2 passes {0,1} steps 20 gdn ord0 23 base 13 alloc 14 qsa ord0 7 base 5 alloc 6
+Field order confirmed against the printf at src/core/verify.cpp:1669-1673 (stage lo, hi, visits, passes, steps, gdn ord0, base, alloc, qsa ...), where gdn_base at verify.cpp:1627 is gdn_alloc - loop_extra_gdn_slots(lb, le, I).
+So 34 = 23 + 11 and 14 = 13 + 1. Long line equals the stage that starts at global GDN ordinal 0; short line equals the stage that starts at global GDN ordinal 23. Neither number is a model layer count (23 + 13 = 36 rows across the two stages) and neither is a chunk count.
+
+Consequence for what entry 1 means - mixed, labelled.
+Because a 34-value line is the allocation of the stage whose ord0 is 0, entry 1 of the four lines compared above is global GDN ordinal 1, i.e. the second GDN row of the model, and not merely the second row of a mid-model stage. That holds only if the step2 arm used the same two-stage split as the boundary warmup audit line. The step2 legs I read print no audit line (grep for "audit ok" in both step2 repeat legs returned nothing), so for the step2 arm the stage split is inferred from the identical 34/14 allocation shape and not printed in those logs. Label: inference for the step2 arm, and settled-from-logs only for the arm that prints the audit.
+Corrected 2026-12-16: the step2 arm does print its own per-stage audit line, in its leg_warmup log. The split is settled from the step2 arm's own logs after all; see 13g.
+The caller's alternative - that a line covers only the layers a stage owns and entry 1 is the second layer OF THAT STAGE - is therefore the correct general reading, and it only coincides with "second layer of the model" when that stage's ord0 is 0, which is the case for the 34-value lines compared here.
+
+4 MEASURED FACT ON 8383 AND THE TAIL - CORRECTED 2026-12-16
+Original claim, kept in view and now withdrawn, quoted verbatim as written on 2026-12-16 before this correction:
+  "In every 34-value line I read, entries 23 through 33 are the literal 8383. In every 14-value line, entries 1 through 13 are the literal 8383 and only entry 0 is not."
+  "Across the four compared lines, 12 positions are equal in all four. Eleven of those twelve are 8383 padding positions. The only non-padding position that agrees is entry 0 = 634a."
+  "I do not interpret what 8383 denotes, and I draw no conclusion from it."
+Why that was wrong: it generalised from the FIRST emission of each leg to every line. A full census of all 40 hash lines in each of the six legs (three legs in each of the two arms) refutes it as a general statement. Also, the word padding was an unsupported label; see 4a.
+
+4a WHAT 8383 IS - read-from-source and verified arithmetically by me
+8383 is not padding and not a sentinel. It is the FNV-1a low-16 fold of an all-zero buffer at byte lengths 8192 + 16384 x k.
+Source: /mnt/srcds/Strata-wt-stack-s123-r2/src/prefill/prefill.cpp, HEAD c0a5b11fda. Line 8245 sizes the buffer as gdn_floats * 4. Line 8249 copies one row into it. Line 8250 sets the offset basis 1469598103934665603 and line 8251 multiplies by 1099511628211 per byte. Line 8252 masks with 0xffff and prints four hex digits.
+Arithmetic checked by me: folding 0x00 bytes at lengths 8192, 24576, 40960, 57344, 73728, 90112, 106496, 122880, 139264, 155648, 172032 and 188416 (k = 0 through 11) under those exact constants returns 8383 at every one of those lengths. 8383 is therefore an arithmetic identity for uniform zero content of those sizes, not an arbitrary constant.
+
+4b TAIL CENSUS, ALL LEGS - read-from-logs
+Logs read, both arms, legs leg_warmup, leg_warm_repeat_1, leg_warm_repeat_2 in each:
+/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records
+/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records
+Result, identical in all six legs: 20 long lines per leg, of which exactly 1 has entries 23 through 33 all 8383 and the other 19 carry varying values there; 20 short lines per leg, of which exactly 1 has its extra entry 8383 and the other 19 do not. In all six legs the single all-8383 one is the FIRST emission of its kind in that leg.
+So the corrected general statement is: the all-8383 tail belongs to one emission per leg, not to every line, and 19 of 20 lines of each length carry real varying values in the tail positions.
+
+4c THE CONTRADICTION WITH MY OWN COMPANION RECORD - read-from-logs
+The companion record was right and my section 4 contradicted it. In the step2 warmup leg the third hash line, line 56 of leg_warmup.engine-log.txt, ends
+c72d 9e37 74d5 c186 3223 c3c1 c429 d107 1cf7 10af bdc0
+while the first hash line, line 36 of the same file, ends 8383 eleven times. Both facts were already in the companion record's quoted pairs; my generalisation ignored the second of them.
+
+4d LAYOUT OBSERVATION ON THE TWO EMISSIONS WITHIN ONE CHUNK - read-from-logs, no cause attached
+Within one chunk the two long emissions differ ONLY at entries 23 through 33. Measured: 60 of 60 long-line pairs across the six legs differ at exactly positions 23 through 33 and at no other position, while all 23 leading entries are identical.
+The same does not hold for the short lines: 60 of 60 short-line pairs differ at exactly positions 1 through 13, while entry 0 agrees.
+Narrowed 2026-12-16 after a full six-leg measurement: the tail-only property holds for the 34-value lines and NOT for the 14-value lines, where zero pairs qualify. See 13a.
+This is recorded as a layout observation about which positions carry changing content between the two emissions of one chunk. I attach no cause, no mechanism and no interpretation of what those positions hold.
+
+5 CAVEAT ONE - MY OWN UNRESOLVED DISPUTE, STATED AS SHARPLY AS I CAN
+The frequency question is still open: source in the tree shows the emitter called once, after the chunk loop at prefill.cpp:4316, while the logs hold 40 lines per leg and four per chunk interval (see the dispute record named in section 0 for the counts, the raw pairs and both sides).
+The layer finding and the campaign's chunk conclusion therefore rest on DIFFERENT parts of the same disputed instrument:
+  the layer finding rests only on ordering WITHIN a line, which is read-from-source at 8248-8253 and does not depend on how many lines exist or which chunk emitted one;
+  the chunk-zero conclusion rests entirely on the line-to-chunk mapping, which is exactly what the dispute leaves unsettled because no identity field is printed.
+The layer finding is about which row first differs within a line. It is not evidence about which chunk first differs, and it neither supports nor repairs the chunk-zero conclusion. A reader must not use one to carry the other.
+Also open here, and not resolved: whether the engine that wrote these logs (step2 arm engine sha256 638131f96..., from records/boot_identity.json) was built from c0a5b11fda at all.
+
+6 CAVEAT TWO - 16-BIT FOLD, NOT A FULL HASH
+The emitter prints x & 0xffff (prefill.cpp:8252), four hex digits, 16 bits, out of the 64-bit FNV value it computes. Agreement of entry 0 on 634a is weak evidence of identity, not proof. The honest wording is: the 16-bit fold of row 0's state agrees across the compared lines while the fold of row 1's state does not. Do not upgrade that to a statement that the first row is provably identical. Two different states collide under a 16-bit fold.
+Corrected 2026-12-16: what the agreement is worth, with the denominator stated, is in section 10, and the relative strength of a difference versus an agreement is in 13f.
+
+7 WHAT WOULD SETTLE EACH OPEN POINT
+Frequency / which chunk a line belongs to: reading the emitter's call site and establishing whether a hash call exists inside the chunk loop or per stage in the source of the exact binary that wrote the logs, together with a hash line that carries its own identity (stage, chunk or position range). Until then the line-to-chunk mapping stays unsettled.
+Stage identification of a given line (and therefore whether entry 1 is the model's second GDN row or a mid-model stage's second row): a hash line printing its own layer range or gdn_ord0, or loop plan audit lines in the step2 arm's own legs. The step2 logs I read carry none.
+The fold question: a full 64-bit per-layer dump instead of a masked 16-bit value would settle whether row 0 is truly identical or only agrees in its low 16 bits.
+
+8 WHAT THIS FINDING DOES NOT ESTABLISH
+Added 2026-12-16 on independent review. Each item is a thing a reader might otherwise take away wrongly.
+It does not establish which chunk any line belongs to. No identity field is printed on a hash line: no stage, no chunk index, no position range. The line-to-chunk mapping is the unresolved point recorded in the dispute record named in section 0, and this file does not close it.
+It does not establish that the divergence is at chunk one. The layer finding is about which row first differs within a line. That is a different question from which chunk first differs, and nothing here bears on the second.
+It does not establish that row 0 is identical. It establishes that row 0's 16-bit fold agrees. See section 10.
+It does not establish that the tail positions of a line denote anything about computation. The 8383 identity and the tail layout of 4a and 4d are statements about the printed values only. No meaning is attached to those positions here.
+
+9 HOW THE FOUR LINES WERE CHOSEN - a stated weakness
+Added 2026-12-16 on independent review.
+The four lines in section 2 are the FIRST hash line of each of the four legs. They were not chosen at random or by any pre-declared rule; they are simply the first emission in each log. A log boundary is not a chunk boundary, so first-in-log has no established relation to any chunk. Selecting them by first position while the agreement at entry 0 is what is being measured makes the selection mildly circular: the same single emission supplies both the sample and the result. A reader should treat the entry-0 agreement as established for those four lines only, pending a selection rule fixed in advance.
+
+10 WHAT THE ENTRY-0 AGREEMENT IS WORTH, WITH THE DENOMINATOR
+Added 2026-12-16, superseding any stronger reading implied earlier in this file.
+The comparison runs at temperature zero. Under temperature zero some agreement is the default expectation rather than a surprising finding, so agreement at entry 0 is not the informative part of the result. The informative part is that entries 1 and up do NOT agree: four lines, two independent arms, first difference at entry 1 in every case. The weight of the finding sits there, not in 634a.
+The denominator, stated correctly: each value is a 16-bit fold, so two unrelated states collide at a given position with probability 1 in 65536. Scanning 34 positions and asking whether any one of them agrees gives about 34/65536, which is 5.19e-4. That figure is small but it is the probability for ANY agreement, not for agreement at a specified position; for entry 0 specified in advance the relevant figure is the plain 1 in 65536, and even that is not evidence of identity without the temperature-zero default taken into account. Neither figure licenses calling row 0 identical.
+The eleven uniform 8383 agreements do real work: they are evidence of SAME STAGE and SAME ALIGNMENT between the compared lines, not filler that carries no information. They show the two lines come from the same allocation shape at the same positional offset. That is what makes a positional comparison between the remaining rows meaningful at all.
+Qualification added 2026-12-16 with the section 4 correction, so the two do not drift apart: those eleven positions are 8383 because both lines carry zero content there (4a), and the four lines that show them are the first emission of each leg, the one emission per leg whose tail is all 8383 (4b). The agreement therefore evidences same allocation shape and same positional alignment in those four first-emission lines specifically. It does not follow for the other 19 lines per leg and it is not evidence that those positions hold computed values.
+Reconciled 2026-12-16 with 13f: a zero-content agreement, both sides reading 8383, is excluded from any count of computed-value agreement. It keeps only the structural role named in this paragraph, same allocation shape and same positional alignment. It must not be added to the row-0 evidence and it is not part of the eleven-positions figure in the preceding paragraph as an agreement of values.
+Net: row 0's fold agrees and rows 1 and up do not. That is the finding. It is not proof of identity for row 0 and it is not upgraded to one.
+
+11 RULINGS RECORDED FROM THE REVIEWER, issued before the shape measurement
+Attributed to the independent reviewer. These are rulings, not measurements by me; I record them and mark where they are predictive.
+Ruling A, made in advance of the shape measurement: counting how many real rows differ licenses nothing. A 16-bit fold over states that are already fully mixed after 16384 tokens flips on a single differing float bit, so nearly all rows will differ under BOTH the localised hypothesis and the systemic hypothesis. The prediction is therefore that a raw count of differing rows will be nearly maximal either way, and it must not be read as evidence for localisation. Recorded as a prediction made before the numbers, so that it cannot be read as fitted after them.
+Ruling B: a first-differing-row result ranks no candidates, for the same reason a first-differing-chunk result ranks none. A first difference is a position, not an ordering of explanations.
+Ruling B, narrow exception, quoted as given: row 0 agreeing weakly excludes a divergence in GDN layer 0's own recurrence. That is an exclusion of one sub-mechanism. It is not a ranking of the remaining ones, and it inherits all the fold weakness of section 10.
+
+12 FREQUENCY: A PROPOSED RESOLUTION UNDER TEST - not adopted, not validated
+Attributed to the independent reviewer. Not settled here, and this file does not resolve the dispute in section 0.
+The reviewer's proposal: the emitter sits outside the chunk loop but is called once per run_impl, and the log's line count follows from the per-chunk emission count. The reviewer's reading of the disagreement is that the hash-comparison lane was right about frequency and wrong about placement, while the source lane was right about placement and wrong about frequency.
+The reviewer's arithmetic, which I reproduced myself from the logs and which checks out as arithmetic:
+per leg the ten chunk headers sum to 9 x 16384 + 7277 = 154733 tokens;
+across the four repeat legs that is 36 x 16384 + 4 x 7277 = 618932 = 4 x 154733;
+40 hash lines per leg against 10 chunk headers per leg gives 4 emissions per chunk;
+the audit line prints, for each of two stages, "visits 2 passes {0,1}", giving 2 passes x 2 stages = 4.
+That is consistent. It is not proof. The token totals, the header counts, the emission counts and the 34/14 allocation figures are read-from-logs by me. The step that maps four emissions per chunk onto a call placed once per run_impl is the reviewer's inference and is NOT verified by anything I read: the tree I read (c0a5b11fda) still shows one call after the loop at prefill.cpp:8243-8256, and the audit lines that would corroborate the per-stage pass count appear only in the boundary arm's warmup leg among the logs I read, not in any step2 repeat leg.
+Status: under test. A later reader must not cite this file as settling the frequency question or as endorsing either lane.
+
+13 SECOND-REVIEW MEASUREMENT, CORRECTIONS 2026-12-16
+Added after a full six-leg measurement made by an independent lane. The six legs are leg_warmup, leg_warm_repeat_1 and leg_warm_repeat_2 in each of the two arms, under step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records and boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records. Each item says whether I verified it in those logs myself or record it on the measuring lane's attribution.
+
+13a THE TAIL-ONLY STATEMENT, NARROWED - verified by me
+Original claim, now narrowed: "Within one chunk the two long emissions differ ONLY at entries 23 through 33", and, as I was told to state it, between the two emissions of the same stage inside one chunk two lines differ only at the tail while all 23 real rows are identical.
+What is true: that holds for the 34-value lines and does not hold for the 14-value lines.
+Measured by me in all six legs, on 34-value lines: the pairs at emission positions 1 and 3, 5 and 7, through 37 and 39, number exactly 10 per leg, and in every one the 23 base entries are identical while all 11 tail entries differ. 10 of 10 in each of six legs, 60 of 60 overall.
+On 14-value lines: zero qualifying pairs. Of the 190 same-width pairs per leg, no pair has an identical 13-entry base region. 0 of 190 in each of six legs, 0 of 1140 overall.
+The property belongs to the 34-value width class within a chunk pair, not to same-stage emissions in general.
+
+13b STRUCTURE: 40 LINES, 20 OF EACH WIDTH, STRICT ALTERNATION - verified by me
+Each of the six legs carries exactly 40 hash lines, 20 of width 34 and 20 of width 14, and the widths alternate strictly, with no two consecutive lines of the same width.
+Across all 15 leg pairs and all 40 aligned positions each, 600 aligned width comparisons, there are zero width mismatches.
+This is a structural fact only. It is consistent with four emissions per chunk (section 12) but it is not independent evidence for that and it settles nothing about the frequency question in section 5.
+
+13c THE ALL-8383 TAIL IS A PROPERTY OF LINE 1 OF EACH LEG - verified by me
+In all six legs the all-8383 34-value tail, and the single 8383 extra entry on a 14-value line, occur on the first hash line of the leg only, that is on emission 1. It is a property of line 1 of each leg, not of the width class. This confirms 4b, which said the same thing from a narrower count.
+
+13d THE 8383 GEOMETRY, COMPUTED BY ME - verified by me
+128 x 48 x 128 plus 10240 x 3 equals 817152 floats. Times 4 bytes equals 3268608 bytes. 3268608 modulo 16384 is 8192. Folding 3268608 zero bytes under the constants at prefill.cpp:8250-8251 returns a low-16 of 8383.
+My arithmetic agrees with the figure given to me, to the byte. This supports 4a by the state geometry as well as by the fold identity alone.
+
+13e SHAPE OF THE DIFFERING POSITIONS - verified by me, no cause attached
+On 34-value lines, comparing any line against a line from a different chunk, the differing base positions are one contiguous run covering 0 through 22, all 23 entries. The only lines that agree with a given reference across the base region are the reference itself and its same-chunk partner. Relative to line 1 a leg shows 2 distinct sets: no difference (2 lines) and 0 through 22 (18 lines).
+On 14-value lines there are 3 distinct sets relative to line 1: no difference (1 line, line 1 itself), differing only at 1 through 12 (1 line, its same-chunk partner), and differing at 0 through 12 (the other 18).
+Discrepancy, stated rather than smoothed: the measuring lane reported 34-value runs of 2 to 22, or 1 to 22, or 0 to 22. In these six legs every cross-chunk 34-value comparison I made differs from position 0 through 22; I did not observe a differing run starting at 1 or at 2. The 14-value sets match exactly. Recorded as shape, with no cause and no interpretation.
+
+13f RELATIVE STRENGTH OF DIFFERENCE VERSUS AGREEMENT - recorded on the measuring lane's attribution, with the arithmetic checked in section 10
+A difference in this fold is definitive. The fold is a function of the bytes, so identical bytes cannot print differently.
+An agreement is strong but fallible, roughly 65536 to 1 against coincidence at a specified position, so it is not proof. This supersedes the harsher framing in section 6: the file was right that agreement is not proof and too harsh about its strength.
+A zero-content agreement, meaning both sides printing 8383, carries no information and must be excluded from any agreement count. Section 10's qualification stands and this sharpens it.
+
+13g THE STEP2 ARM PRINTS ITS OWN AUDIT LINE - verified by me, correcting section 3
+Section 3 said the step2 arm's 34 and 14 split was inferred from the boundary arm because no audit line was found in the step2 legs. That was wrong about the arm. step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records/leg_warmup.engine-log.txt carries 20 audit lines in 2 distinct texts, the same two stage lines as the boundary arm:
+  verify: loop plan audit ok: stage [0,30) visits 2 passes {0,1} steps 44 gdn ord0 0 base 23 alloc 34 qsa ord0 0 base 7 alloc 10
+  verify: loop plan audit ok: stage [30,48) visits 2 passes {0,1} steps 20 gdn ord0 23 base 13 alloc 14 qsa ord0 7 base 5 alloc 6
+The split is therefore settled from the step2 arm's own log after all, and section 3's inference label is superseded for the arm as a whole.
+Nuance that stands: the step2 repeat legs, leg_warm_repeat_1 and leg_warm_repeat_2, carry zero audit lines. For those two legs the split is carried by the arm's own warmup audit, not by their own text.
+
+14 LEADING-ENTRY AGREEMENT, PER PAIR - CORRECTED 2026-12-16
+Original claim, kept in view and now qualified, quoted verbatim from section 1 as written:
+  "Entry 0 is 634a in all four lines and the first difference is at entry 1."
+What I measured, all six pairs formed from the four section-2 lines (step2_repeat_1, step2_repeat_2, boundary_repeat_1, boundary_repeat_2), reading the first GDN_HASH line of each:
+  step2_repeat_1 vs step2_repeat_2: share entry 0 only (634a), first difference at entry 1 (f80d / 2a97)
+  step2_repeat_1 vs boundary_repeat_1: share entry 0 only (634a), first difference at entry 1 (f80d / f292)
+  step2_repeat_1 vs boundary_repeat_2: share entry 0 only (634a), first difference at entry 1 (f80d / bf2b)
+  step2_repeat_2 vs boundary_repeat_1: share entry 0 only (634a), first difference at entry 1 (2a97 / f292)
+  step2_repeat_2 vs boundary_repeat_2: share entry 0 only (634a), first difference at entry 1 (2a97 / bf2b)
+  boundary_repeat_1 vs boundary_repeat_2: share entry 0 only (634a), first difference at entry 1 (f292 / bf2b)
+So for the four lines section 1 actually names, the sentence holds. Six of six pairs share exactly entry 0 and first differ at entry 1. On that set no correction is owed.
+
+14a THE WARMUP PAIRS, WHERE THE INDEX DIFFERS - verified by me
+The wider case does not follow, and this is the substance of the review. Adding the warmup line changes the answer, and it changes it differently by arm.
+  step2_warmup vs step2_repeat_1: share 634a f80d at entries 0 and 1, first difference at entry 2 (4eed / 96f5). Values: warmup entry0 634a entry1 f80d entry2 4eed; repeat_1 entry0 634a entry1 f80d entry2 96f5.
+  boundary_warmup vs boundary_repeat_1: share entry 0 only (634a), first difference at entry 1 (f80d / f292). Values: warmup entry0 634a entry1 f80d entry2 2e05; repeat_1 entry0 634a entry1 f292 entry2 4afd.
+So a first-difference index of 2 is real, but it belongs to the step2 warmup pair and not to the boundary warmup pair, and warmup is not one of the four lines section 1 names. The premise given to me for this correction, that warmup and repeat_1 share 634a f80d on both sides and first differ at entry 2, holds in the step2 arm and does not hold in the boundary arm, where those two lines differ at entry 1. Recorded plainly rather than smoothed: the per-pair index is arm-dependent, and no single index describes the set.
+
+14b THE RULE THAT FOLLOWS, AND WHY IT IS THE POINT
+Verified index sources: the first GDN_HASH line of each of the six legs, at step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records (leg_warmup line 36, leg_warm_repeat_1 line 35, leg_warm_repeat_2 line 34) and boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records (leg_warmup line 6, leg_warm_repeat_1 line 5, leg_warm_repeat_2 line 4).
+A matched leading-entry count is the only agreement-like quantity this instrument produces, and section 10 already records that a matched entry evidences same stage and same alignment rather than same bytes. Because the index moves with the pair, quoting one index for a set would either overstate or understate the leading agreement in some pair, and a later lane would carry that figure forward unchecked. The data supports a per-pair index only. No general index is to be quoted for the four lines together, and none for any wider set.
+The finding at the top of this file survives this correction unchanged in substance: in every pair among the four lines, entry 0 agrees and entries 1 and up do not. What does not survive is any claim that the index is fixed across the material.
+
+14c INSTRUMENT COVERAGE ABOVE LAYER 29 - verified by me, limit only
+There is no instrument above layer 29 in the step2 arm.
+Evidence: step2_sequence_20261215_2/helper_mt_min_cpu0_retry/records/evidence.json records step2_trace_layers_complete false for each of the three legs, at lines 117 (warmup), 127 (warm_repeat_1) and 137 (warm_repeat_2), and lists all three in its bad set at lines 560 to 562. The same file lists warmup_claim_trace_missing_layers as 30 through 47.
+Evidence from the logs: each of the three step2 legs carries 440 claim-trace lines, covering layers 0 to 29, that is 30 distinct layers of 48, with 30 through 47 absent. The boundary arm carries no claim-trace lines at all in the three legs I read.
+Statement of limit only: per-layer localisation above layer 29 has no instrument in this arm. I attach no interpretation to this.
+
+15 STATUS
+New file, untracked, uncommitted. It is owed a merge request to main, not master. The dispute record named in section 0 remains untracked and uncommitted as well and is unchanged.
+
+16 ISOLATION
+No port was contacted (8009 or any other), nothing was booted or started, no engine or helper was launched, nothing was built or compiled, no GPU work was run, and nothing was staged or committed. The directory a1_issuer_inline_01 under window3 was not read, listed, stat-ed or written. Directories were listed non-recursively and named; no recursive search was rooted at Strata, run or window3.

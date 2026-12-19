@@ -1,0 +1,20 @@
+B1 staged binary containment (2026-12-10)
+runner check: run_phase0_window.py:1010,1022-1027
+
+/mnt/srcds/Strata/run/loop-split-ab-20261210/pins/loop-two-pass/rpcw-hip/strata
+  regular_file=yes symlink=no executable=yes mode=0o755 size=50559152
+  sha256=5d3cfab21a8b68eb75ffbd98723eb8df80d279caa50a0c3c1d9d746ead9586ae
+  realpath=/mnt/srcds/Strata/run/loop-split-ab-20261210/pins/loop-two-pass/rpcw-hip/strata
+  realpath_under_window_bin=yes relative=rpcw-hip/strata
+  expected_engine_resolve_equal=True
+/mnt/srcds/Strata/run/loop-split-ab-20261210/pins/loop-two-pass/rpcw-cuda/strata-expert-helper
+  regular_file=yes symlink=no executable=yes mode=0o755 size=53247136
+  sha256=bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b
+  realpath=/mnt/srcds/Strata/run/loop-split-ab-20261210/pins/loop-two-pass/rpcw-cuda/strata-expert-helper
+  realpath_under_window_bin=yes relative=rpcw-cuda/strata-expert-helper
+  expected_engine_resolve_equal=True
+
+original targets unchanged: 5d3cfab2... (engine), bd0e9971... (helper)
+adapter remains a symlink to the prior immutable file: 021b46c8...
+both arm configs exe=
+/mnt/srcds/Strata/run/loop-split-ab-20261210/pins/loop-two-pass/rpcw-hip/strata

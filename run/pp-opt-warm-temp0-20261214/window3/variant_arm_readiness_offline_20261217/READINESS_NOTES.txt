@@ -1,0 +1,23 @@
+Offline review only. No release, approval, qualification receipt, control result, or live entrypoint is included.
+Oracle disposition of the rejected c6e72ada inventory (historical, not the repaired package):
+This revision is not an offline refusal boundary. It accepts caller-supplied boot and transport callbacks and returns a runner wired to them; only teardown is explicitly refused here. No refusal test ships with this revision. The external pins identify the intended reuse, but this package does not prove canonical source identity or preserve the full benchmark regime by itself. Do not use it to run or grade an arm.
+
+03D gate/up: no row produced. The frozen table has 115 rows and lacks f16o N=1280 K=2560 ldy=1280. A numeric row needs separately authorized measurements for that shape on the pinned gfx906/rocBLAS/atomics tuple and a separately reviewed successor table. This does not block the existing down-only table by itself.
+03G: no manifest produced. Definitions of the seven variants are not passed qualified results; the exact applicable build and approved selection rule or choice are not present.
+03E: no scored adapters produced. Exact scored attention routes/witness bindings are unresolved; the component companion does not provide a scored transport or lane-cell coverage.
+03C: no new adapters. The existing revision-3 import-only one-shot port already covers modes 1 and 2; host and sequence integration still require review and the matched mode-zero receipt.
+03F: no scored adapter produced. The exact repaired serving executable and device parity evidence are not pinned.
+
+Repaired revision — offline use and evidence
+
+Call bind_arm(runner_path, runner_sha, entry, adir) with the pinned paths and plain manifest data only; do not pass operational keywords. Success is JSON bytes describing the arm and source pins with release=false, not a module, a runner, or a capability. No runner source is loaded for execution. The only canonical code executed by the binder is the quiet-pair function extracted from SHA-checked source; it compares dictionaries. The quiet config payload is unchanged from c6e72ada (a07c15a623cc36c5fa7a03cc57004d302095dd0c191e7ffa994cc8d34ff7c2ff).
+
+Offline check: python3 -B -u -m unittest -v test_offline_arm_readiness; 14 tests, exit 0. Guard mutations are in memory only.
+
+(a) and (b) Proven at this boundary. The boot (trial_boot), start (engine_start), transport (post_chat_body), send, signal, teardown and restore tests each require their own offline_<role>_forbidden refusal before any callback runs or a result is returned. For each test, removing its role mapping produces offline_unknown_argument and breaks the exact-name assertion. Removing the early keyword guard altogether breaks each assertion because the mutated binding returns bytes instead of raising. The tests exercise both mutations for every named alias. The successful bind test checks the exact serialized data and attempts lookup and invocation of each operation plus run_variant and main; every lookup fails and the result itself is not callable.
+
+(c) The shipped tests check canonical pin identity and grader call sites against reference files not included here. The binder does not execute the runner, and the dispatch check inspects syntax rather than exercising the dispatch path.
+
+(d) The shipped config fixes both caches off, two passes, helper on, and temperature 1.0. The prompt, warmup-first grading, five legs, zero retries, and timing/rate replay are checked against inputs not included here. The memory checks cover recorded fields, not their live collection.
+
+Unproven: that any future external binding uses these exact sources and keeps this wiring and the full regime in effect from boot through grading. This directory contains no executable binding, trial outcome, or live release. Nothing here qualifies Part 3D or closes Parts 3E, 3F or 3G.

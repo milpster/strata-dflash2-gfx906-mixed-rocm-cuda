@@ -1,0 +1,125 @@
+2026-12-16 divergence investigation: routing, lane results and runner state after the thirteenth append
+  operator routing order 2026-12-16, verbatim
+    "you know the rules: youre orchestrator, you delegate everything. keep prod always busy unless needed otherwise. glm 5.3 flash for easy stuff, gpt 6.2 sol for more complex stuff, deepseek v 4.1 flash 1017 as reviewer for iteration"
+    applied
+      one local lane on llamacpp/ud-iq3_xxs#high kept busy between windows
+      Sol on surplus/gpt-6.2-sol#high for complex work
+      GLM 5.3 Flash for easy work while the marketplace floor allows
+      DeepSeek V4.1 Flash 1017 on surplus (high) as reviewer and as the fallback for simple work
+    flash refused 2026-12-16
+      no seller met the minimum 95 percent listed discount for glm-5.3-flash
+      best eligible 88.88 percent of 879 offers
+      the floor was not changed
+      the saved-log extraction moved to DeepSeek
+  stage map, local lane
+    the 14-hash GDN lines are the stage [30,48) session's own allocation
+      13 core rows plus 1 loop-pass row
+      not a second visit of layers 16 to 29
+    that revisit is the 11 tail rows of the 34-hash line and is cumulative
+    handoff lines 78 to 79 are correct
+    no stage mislabel in analyze_step2_strict.py
+    the index-to-layer mapping rests on a QSA interval of 4 inferred from the base counts
+    the earlier ruling on the 14-hash lines is corrected
+  enumeration, Sol lane
+    conditional static analysis of 0e8782e2; binary link unproven
+    no reachable project floating-point atomic
+    library GEMMs are numeric
+      hipBLAS to rocBLAS for the layer 0 GDN output, the hyper-connection projections, the layer 0 router
+      shared and routed experts, the layer 1 PLE key and value, GDN projections and router
+      src/prefill/prefill.cpp:5096-5104, 5187-5230, 5276-5327, 5659-5766, 7502-7521
+    host ordering moves bytes only
+    warm mode freezes residency, CPU share and PCIe share
+    tuned rocBLAS and hipBLASLt are refused or not built
+    ranked unconfirmed
+      1 rocBLAS solution or workspace drift, ROCBLAS_DEVICE_MEMORY_SIZE isolates
+      2 streamed-weight copy lifetime; STRATA_PREFILL_ISSUER=0 isolates; prefill.cpp:4802-4812, 4933-4965
+      3 layer 0 helper row values; STRATA_PREFILL_HELPER=0 isolates
+    GDN_HASH index 1 is the layer 1 state slot after the walk
+  batched PLE, Sol lane, conditional static analysis
+    no previous-request input to the batch composition or to a batch-dependent reduction
+    membership comes from the chunk size and a region carved for the layout
+      prefill.cpp:2526-2539, 3452-3474, 5072-5123
+    token window and convolution history reset at resume==0
+      generate.cpp:21079-21091
+    reused buffers are overwritten before use
+    reductions have fixed thread trees
+    no floating-point atomic in the PLE paths
+    the batched key and value GEMMs stay open
+      the default hipblasGemmEx call does not fix the backend solution
+      gemm.cu:1195-1200, 1258-1285
+    arm reading for STRATA_PLE_BATCH=0
+      identical legs would mean the switch suppressed the divergence in that trial without saying which math
+      diverging legs would mean the batched PLE path is not necessary for the divergence
+  library kernel choice logging, Sol lane; installed files and source read, nothing run
+    what the installed build can record
+      ROCBLAS_LAYER=1 with ROCBLAS_LOG_TRACE_PATH gives ordered call arguments including atomics mode
+      TENSILE_DB=0x28000 prints the winning Tensile library-logic index to engine stdout
+        0x20000 includes cache hits
+        0x8000 prints the running kernel
+      bench logging ROCBLAS_LAYER=2 gives sizes, types and the requested index but not the selected solution
+      libhipblas.so.2.1.60100 has no logging environment and calls rocblas_gemm_ex
+      TENSILE_DB2 must stay unset; bit 0 can skip execution
+    selection inputs
+      available workspace is handle capacity minus bytes in use, rounded down to 256 bytes
+        upstream tensile_host.cpp:404-409, 1121-1133
+      the deterministic predicate comes from atomics_not_allowed
+        already pinned by --warm-repeat-determinism on the prompt and loop handles
+      the gfx906 shim makes cublasSetWorkspace and cublasSetMathMode no-ops
+        the archived run has an atomics pin but no workspace pin
+      ROCBLAS_DEVICE_MEMORY_SIZE=33554432 at process start gives a fixed user-managed capacity per handle
+      0 is not a fixed zero cap
+    volumes
+      10 batched chunks, nine of 16384 plus 7277; window-config.json:23-26
+      stage 0 chunk 1 has 16 plus 2E0 GEMM calls at layer 0 and 18 plus 2E1 at layer 1
+      12 and 14 through the router; E is the number of local FP16 routed experts
+      about 10420 ordinary projections per leg
+      about 29000 non-routed BLAS calls per leg
+      archived GPU 1 routed gate/up plus down calls 175368, 175352 and 175442 in the three legs
+    risks
+      trace and bench lines flush and wait for the writer
+      Tensile lines go to engine stdout
+        serve/server.py pipes it into its protocol reader; lines 1363-1365, 1551-1605
+      the archived run warned of 280 MiB free at request start
+        boundary_capture_staged_engine_draft_on_2 helper_mt_min_cpu0_retry logs/engine.log:91
+      a fixed workspace reserves memory per handle
+    readings
+      the same call and settings with a different winning index or dispatch before the layer 1 router establishes selection drift in that capture
+      the same full dispatch sequence with the routing difference still present excludes switching Tensile solutions for that occurrence
+      no reproduction under logging is inconclusive
+  drafting-off window preparation, Sol lane
+    armed runner window3/run_warm_temp0_ladder.boundary_candidate.py at 6fd4bee0 at the time of the report
+      equal to the blob at quality-arm-driver 7f1a506a23
+    supported command
+      env -i HOME USER PATH TERM python3 -B <runner> --out window3/drafting_off_warm_repeat_capture_20261216 --drafting off --variants helper_no_spec_mt_min --lost-reruns 1 --untimed-boundary-capture run
+      with --spec 5 and --suffix-draft 0 exactly once
+    not a single-change comparison
+      the off variant hardwires --adapt-swaps 0 and --adapt-min-gain 1000000000
+      redundant under the determinism flag by source reading; generate.cpp:4733-4744
+    in drafting-off mode the runner enforces neither claim-trace coverage nor the capture-artifact, GDN and pin gates
+      --step2-sequence refused, runner lines 1869-1892
+      gates at 1482-1525
+      so a raw pass or completed_mismatch needs manual evidence checks
+    STOP by touching <out>/STOP, never a pattern kill
+    staged engine 638131f9 and helper bd0e9971 match SHA256SUMS
+    the choice between diagnostic-only, a runner extension, or skipping this window is the reviewer's
+  runner drain commit 7dff3d2c57 on quality-arm-driver over 7f1a506a23
+    Sol fixer; parent-verified on disk
+    both automatic untimed restore paths now require stop-all.sh exit 0 and a quiet drained stack
+      no window engine, helper or listener on port 8009 before the launcher --recover
+    record stop_exit_code and drain in restore.json
+    runner 6eb157ec, harness 50ca3913, reader ff5b16b3 untouched
+    offline harness 130 of 130 in window3/step2-harness-restore.log
+    the running status file, the explicit pin errors, the guarded reader hash and the comment refresh were already in b48a2e6b92, a08dac516f and 7f1a506a23
+    the timed ladder, the Step 2 path and the manual restore are unchanged
+    nothing pushed or merged
+    reviewer look on DeepSeek in flight
+  corrections to older lines
+    line 437, no Window 3 setting set STRATA_IQ_MT_MIN=1, holds only for the 2026-12-14 six-setting ladder
+    the saved capture and draft_on_2 set it; config line 117
+    agent_model_policy_20261210.md and agent-routing-rule.md named in the notes of 17:03 and 17:21:38 are absent from the operator memory folder
+    the routing note there is oracle_and_model_routing_20261216.md
+  still missing from this file
+    the five gate-fix commits 6908d8003c to 7f1a506a23
+      runner 6fd4bee0 before the drain commit, harness 3cb9d07e, reader ff5b16b3, offline harness 129 of 129
+    the stop script evidence line proposal b9c4943f on branch stop-script-evidence-line; live stop-all.sh 3d960d3e
+    the open helper-off question to the operator, default skip

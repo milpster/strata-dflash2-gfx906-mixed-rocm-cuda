@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/gate_probe_audit2/cases/elogpast.json",
+ "arm": "audit2",
+ "leg": "elogpast.json",
+ "reason": "truncated-slice",
+ "requests": 1,
+ "done_lines": 0,
+ "blog": "/mnt/srcds/Strata/run/a1-audit-20261208/gate_probe_audit2/cases/elogpast.log",
+ "blog_range": [
+  0,
+  76
+ ],
+ "verdict": "INVALID"
+}

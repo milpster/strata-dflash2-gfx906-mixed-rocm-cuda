@@ -1,0 +1,142 @@
+G. run_arm / runner integration (exact points; staging, not executed)
+
+adapter and arm config
+  adapter location: /mnt/srcds/Strata-wt-convwindow (the packet's run_arm.py symlink points there).
+  PINS.json records the run adapter file by path and sha256 (key run_arm; required and checked
+  against the file actually loaded); the loaded runner is pinned as key runner.  The pin pass
+  also records the adapter commit id in PINS.json as information only, not a gate.  Do not
+  hard-code a commit or line numbers in runbook text.
+  Cite functions by name: Runbook._take_selector_args, _check_diagnostic,
+  _check_diagnostic_processes, _check_archived_a1, _start_capture, _finish_capture,
+  _check_diagnostic_leg, prepare_window, boot.
+  diagnostic arm config: /mnt/srcds/Strata/run/loop-split-ab-20261210/arms/split-30/config.json
+    (symlink to .../split-ab-20261210/configs/split-30.json, sha256 3335603f...), layer_split 30,
+    log /mnt/srcds/Strata/run/loop-split-ab-20261210/arms/split-30/logs/engine.log.
+    Runbook.prepare_window scopes the arm config to prepare_window() only; boot() keeps the
+    production CONFIG for the restore.  Implemented on the fix branch (diag-review-fixes-2,
+    being merged): the diagnostic window boot measures its log offset in the arm log
+    arms/split-30/logs/engine.log and restores the production config afterwards; clean legs
+    are unchanged.  The merged commit is the one PINS.json records as information.
+
+nsys
+  installed first line: NVIDIA Nsight Systems version 2025.5.2.266-255236693005v0.
+  The pin pass writes nsys.version = the bare build string 2025.5.2.266-255236693005v0 and the
+  merged adapter compares that part of the line; it refuses until the entry is present.
+  The diagnostic mode also pins D_capture_sequence.sh (capture controller) and
+  E_summarize_capture.py (summarizer) as required entries (being added on the fix branch now).
+
+staged bin dir
+  <stage>/bin is passed to run_arm as --window-bin and must be launcher-shaped (see F.2).
+  Runbook.prepare_window swaps rb.CONFIG to the arm config only for the window boot.
+  run_phase0_window.prepare_window:
+    window_engine() accepts rpcw-hip/strata; the helper is only symlinked if absent, so the
+    pre-placed shim at bin/rpcw-cuda/strata-expert-helper is not overwritten.
+    It writes out/window-config.json with exe=<staged engine> and --conversation-cache-dir.
+  run_phase0_window.boot(window=True):
+    env STRATA_PROD_BIN=<stage>/bin  STRATA_PROD_CONFIG=<out>/window-config.json
+    cd ROOT && setsid nohup LAUNCHER > <out>/boot-window.log 2>&1 &
+    waits /health 200; prints "engine log <path> offset <n>".
+
+invocation (Runbook._take_selector_args; the adapter sets the trace variable itself,
+and preflight refuses a pre-exported STRATA_HELPER_WAIT_TRACE with the other scoped vars)
+  python3 /mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/split-ab-20261210/run_arm.py \
+      /mnt/srcds/Strata/run/loop-split-ab-20261210/arms/split-30/config.json \
+      --execute --out <out> --helper-wait-diagnostic <stage> [--helper-wait-capture]
+  The mode takes no --legs, no --repeat other than 1, no --solo-parity and no
+  --solo-trace-mirror.  It forces one A1 replay with --repeat 1 --no-step5
+  --no-parity-gate.  --window-bin defaults to <stage>/bin and --window-sha to
+  5eea5359...; when passed they must match exactly and the engine must resolve
+  under bin (Runbook._check_diagnostic).  Without --execute it is a dry run:
+  checks only, no boot, each action prints "[dry-run] not executed".
+  --helper-wait-capture (bare on-switch, no value): the capture is always written to
+  <report>/capture under the evidence report of the run,
+  /mnt/srcds/Strata/run/loop-split-ab-20261210/evidence/helper-wait-diagnostic-<ts>/capture,
+  and nothing is written into the staging directory.  Omit the flag for a probe-only run.
+  Diagnostic evidence is never a timed leg and never parity evidence (the report carries
+  diagnostic.json as the mode marker).
+
+capture controller (Runbook._start_capture starts it before the request; a manual run starts
+it before the request in the same shell, as a separate process)
+  <stage>/D_capture_sequence.sh --engine-log <arm config log> \
+      --engine-offset <offset printed by boot-window> \
+      --out <evidence>/helper-wait-diagnostic-<ts>/capture
+  It waits for the nsys session the shim created, starts collection on the first
+  "strata verify: capturing the" after the offset, stops on "strata decode timing",
+  exports helper-hw.sqlite, then ends the session with
+  nsys shutdown --session=strata-helper-hw --kill=sigterm, which also terminates the
+  launched helper process group (nsys shutdown help: --kill=none|sigkill|sigterm|number).
+  It writes clock-pair.txt at the decode-start marker (see "clock pair (diagnostic only)" below).
+  Exit codes: 0 complete; 2 usage/preflight; 3 no session; 4 no decode-start marker;
+  5 start failed; 6 no decode-end marker (truncated, rep kept, no sqlite); 7 stop failed;
+  8 no nsys-rep; 9 export failed (partial sqlite kept).
+  The controller exit is governed by the capture result: the shutdown exit status is recorded
+  in capture.log and as a later shutdown_rc=<n> line in clock-pair.txt, and a failed shutdown
+  after a completed capture does not fail the capture.  The adapter sweeps any leftover session
+  after every capture.
+  On exit 6 the sigterm lands while the engine may still be decoding; the adapter's teardown
+  (verified tree, helper-child sweep, session assert) handles the rest and the artifacts stay.
+  It never writes or truncates the engine log and never removes capture.log, the nsys-rep
+  or a partial sqlite on any failure path.
+  If boot-window has not printed the offset yet, start D with no --engine-offset; it records the
+  size of the log at start. Run it before the request is issued.
+
+after the run (engine-side records are primary; the NVIDIA artifact is secondary)
+  python3 <stage>/E_summarize_capture.py --engine-log <arm config log> --engine-offset <offset> \
+      --layer-split 30 --nsys-sqlite <evidence>/helper-wait-diagnostic-<ts>/capture/helper-hw.sqlite
+  Always run E with --engine-log first, whether or not the capture succeeded: the engine
+  records must never be lost when the NVIDIA capture fails.  E exits 3 (max rc) when the
+  engine section is complete and the capture is missing; the diagnostic-fix commit
+  3f37fbbd95 does not gate on that code: Runbook._finish_capture records summary_exit, keeps
+  the engine summary and copied records, writes capture-failed.txt, and gates only the records
+  count.  Gate only the NVIDIA section (records > 0, no unexplained rc!=0, cap line absent or
+  explained, non-empty kernel/API section only when the sqlite exists; zero captured kernel
+  spans is E exit 4 and reads as a silent helper, not a clean capture).
+
+disk budget (measured at preflight, before the stop; nothing reclaimed per cycle)
+  The adapter computes the need from live files; do not quote a frozen number.
+  need = 20.0 GiB floor + park + cache rotation + copy + 8.0 GiB capture reserve (unmeasured).
+  park = newest four *.sess in the production conversation cache (today
+    /mnt/srcds/Strata/run/prod-staged-fix-cache), newest by mtime:
+      stat -c '%s %Y %n' /mnt/srcds/Strata/run/prod-staged-fix-cache/*.sess | sort -k2 -n | tail -4
+    The cache rotates, so re-measure.
+  cache rotation = the largest of those four files, computed at preflight (never fixed) and
+    recorded in the preflight output and the manifest; an allowance for growth while production
+    writes, not a guarantee of how much the live cache can grow.
+  copy = the two byte-copies the replay writes, measured on the last A1 record:
+      stat -c '%s %n' <out>/window-cache/conv-1.sess <out>/records/evidence/A1-conv-1-*.sess
+    3,437,847,756 B = 3.20 GiB each; 6,875,695,512 B = 6.40 GiB for the pair.  The adapter
+    charges a 6.6 GiB constant (~0.2 GiB margin).
+  free: df -B1 /mnt/srcds/Strata
+  Dated example 2026-12-10T20:09:43Z: free 65,049,157,632 B = 60.58 GiB; newest four
+    conv-412..415 13,123,179,376 B = 12.22 GiB, largest conv-414.sess 4,013,192,540 B =
+    3.74 GiB; copy 6.6 GiB constant (6.40 GiB measured at that reading).
+    need = 20 + 12.22 + 3.74 + 6.6 + 8.0 = 50.56 GiB -> pass with 10.02 GiB headroom.
+  The earlier 47.35 GiB example (2026-12-10T19:40:19Z) is exclusive of the cache-rotation
+  allowance and predates it.
+  run_arm.require_disk_budget() implements floor + park + cache rotation + copy constant +
+  reserve, records the terms in the preflight output and the manifest, and refuses before the
+  stop.  F.1-F.3 give the checks and the file list.
+
+teardown (adapter work, before the restore; runner owner)
+  The launcher tracks and signals the nsys launch process only; the real helper is its child:
+    launch process: /usr/local/cuda/bin/nsys launch --session-new=strata-helper-hw ...
+                    -- <stage>/real/rpcw-cuda/strata-expert-helper ...
+    real helper:    <stage>/real/rpcw-cuda/strata-expert-helper (process name strata-expert-helper)
+    session:        strata-helper-hw
+  D ends the session with nsys shutdown --session=strata-helper-hw --kill=sigterm, but the
+  adapter must not rely on that alone.  Before the restore boot it must:
+    1. collect the recorded session tree (nsys launch pid and children via pgrep -P <nsys pid>
+       or ps --ppid <nsys pid>) plus every pid whose cmdline contains
+       <stage>/real/rpcw-cuda/strata-expert-helper;
+    2. send SIGTERM, wait a bounded grace (about 10 s), then SIGKILL the survivors;
+    3. assert none remain: no live pid with that staged helper path, and
+       nsys sessions list -f plain shows no strata-helper-hw;
+    4. only then boot the restore.  A surviving helper keeps the nsys launch process or the
+       consumed session alive and the restore pins cannot hold.
+  hard_teardown.py must receive the launcher/server pids as before, plus the real helper pid.
+  Do not let the pair supervisor restart a helper whose nsys session is being shut down.
+
+clock pair (diagnostic only)
+  D writes <report>/capture/clock-pair.txt at the decode-start marker around nsys start: wall_before/after, MONO/RAW bracketed per stamp with residual, start_rc, btime, optional engine start.
+  E reads it plus TARGET_INFO_SESSION_START_TIME.utcEpochNs: offset = base - wall_before; latency = base + MIN(span.start) - wall_before; a missing file/anchor prints one line and keeps the exit code.
+  at_ms is src/src/core/remote_experts.cpp:732 (steady_clock epoch); wall = wall_before + (at_ms/1000 - mono_before), using only the pair and the stamp residual.

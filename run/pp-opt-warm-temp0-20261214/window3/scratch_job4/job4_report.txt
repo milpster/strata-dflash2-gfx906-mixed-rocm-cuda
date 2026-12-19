@@ -1,0 +1,87 @@
+JOB 4 REPORT - window3 untimed boundary runner: memory peaks, binary provenance, flag recording
+
+BRANCH: quality-arm-driver, base 5c85af5b2a (job 3 final). No push, no boot, no GPU, no :8009.
+
+COMMITS (newest last, each independently revertable, each over the previous)
+ec8c88e62a  item 1  per-leg memory peaks with the shared ab9 sampler
+2f3e8daade  item 2  binary provenance + refuse a pin mismatch before boot
+e4bd49906c  item 3  coverage flag + per-key engine-env change effect
+c725e6b8c1  opt 4   restore_ok marker after a successful restore
+bdb1dad018  opt 5   restore error text bounded to 2000 characters
+0f09469cd2  opt 6   wrong engine-env mode: REFUSING + exit 2, condition named
+2f45b900ac  opt 7   pack expert table pinned by sha256
+e20e7c4b9d  opt 8   comment naming the engine source of the pinned env names
+
+HARNESS: 183 checks, 183 passed, 0 failed
+log: run/pp-opt-warm-temp0-20261214/window3/step2-harness-memory-provenance.log (671 lines)
+Earlier probe logs kept in scratch_job4/ (item1..item3, opt4..opt8). Older log
+step2-harness-range-fix.log untouched (mtime 2026-12-16T03:10).
+
+FILE SHA256 AT FINAL COMMIT e20e7c4b9d
+97cc2d57c25f709da8ceb8f917e6825b9638415ed28ae2f15f0e6c67af7c00af  run_warm_temp0_ladder.boundary_candidate.py
+462cf055402473d48c5e5eb54dbb8941a40909176f8c0e5e5ab477ec1f1fea38  test_window_runner_transient_retry.py
+NOTE: the harness log is not byte-reproducible (it carries wall-clock stamps such as
+[03:37:20] in runner log lines). Last run wrote 0653cec29907ef31... ; treat the log as
+evidence of a green run, not as a pinned artifact.
+
+MEMORY RECORD (item 1)
+per leg in evidence.json and the leg record, from the existing MemSampler in
+bench/ab-v0210/rpcprof/ab9_driver.py (loaded via importlib, nothing rebuilt):
+  max_rss_mib  min_avail_mib  max_swap_used_mib  max_vram_mib   (MEM_PEAK_KEYS)
+fail-closed gates in boundary_leg_gates:
+  mem_sampler_ok  mem_sampler_bound_to_engine  mem_peak_rss_mib_numeric
+  mem_peak_min_avail_mib_numeric  mem_peak_max_swap_used_mib_numeric
+  mem_peak_max_vram_mib_present
+per-leg counts key: <leg_name>_mem_peaks
+Binding: the sampler follows the booted engine by {pid, stat_start_ticks} taken from
+proc_sha_and_ticks at leg start - the same binding the engine-env read-back uses, never
+the runner itself. A sampler that fails to start or read fails the leg; it is never
+silently absent.
+
+PROVENANCE (item 2), per attempt in evidence.json and in the attempt record
+pin_dir  engine_path  helper_path  engine_sha256  helper_sha256
+engine_sha256_pinned  helper_sha256_pinned  engine_mtime  helper_mtime
+pin_sums_path  pin_sums_sha256  pin_sums  engine_matches_pin_sums  helper_matches_pin_sums
+source_worktree  source_worktree_head  source_worktree_basis  ok  problems
+Hashes are computed from the staged files and compared with the pin directory's
+SHA256SUMS; a mismatch prints REFUSING --untimed-boundary-capture, exits 2, and happens
+before prepare and before boot (harness case asserts prepare/boot never run).
+Worktree: the pin directory records no worktree link, so the field says so verbatim -
+"embedded build path inside the staged engine; the pin directory records no worktree
+link" - and the head is read from that path. Read-only check against the real pin:
+  ok true, engine 638131f9... == SHA256SUMS, helper bd0e9971... == SHA256SUMS,
+  pin_sums_sha256 5b19678e..., source_worktree /mnt/srcds/Strata-wt-warm-repeat-determinism,
+  head 0e8782e2b574a65fd05c2f5512bcb03149dfa5ae.
+
+FLAGS (item 3)
+require_trace_coverage recorded beside engine_env in the verdict and the summary, and in
+evidence.json. Per --engine-env key, engine_env_effect carries:
+  requested  value  effect ("changed"|"restated")  changed  previous_value
+"restated" means the config already held that exact value; a conflicting value is still
+refused earlier by parse_engine_env.
+Both keys are written only when they carry information, so a capture without them keeps
+its previous documents byte for byte.
+
+OPTIONAL ITEMS: all five landed green (4-8 above).
+  restore_ok true in ladder_status.json and the verdict after a successful restore; absent
+    on restore_refused and restore_error, so a missing marker is never read as success.
+  restore error text clipped to 2000 chars, the same bound as the stdout/stderr tails.
+  --engine-env and --require-trace-coverage outside their legal mode now print
+    "REFUSING <option>: <condition>" and exit 2 like every other mode guard.
+  PACK_TABLE_SHA256 313b7a0e4adfdc49d5a3272a9a2c7bf3ac7aa7fa0fa7d055f3bd9b7fb2c5ee97
+    (per step2_analyzer_handoff.txt lines 103-104); a different or unreadable table now
+    fails closed instead of silently reshaping the expected layer set.
+  ENGINE_ENV_PINNED now cites its source: worktree 0e8782e2, src/program/generate.cpp
+    lines 4730-4812. All 11 pinned names machine-checked present in those lines.
+
+SCOPE
+Tracked files changed 5c85af5b2a..HEAD: exactly the runner and the harness. No tracked
+modification left under window3 (git status clean there, 0 entries).
+Byte-identical to job 3 final: analyze_boundary_capture.py, analyze_step2_strict.py,
+step2_analyzer_handoff.txt. stop-all.sh unchanged.
+Timed ladder and the draft-on/native runners were never touched; note that those two
+runner files are not tracked by git in this worktree, so "unchanged" for them means no
+write happened, not a blob comparison.
+
+VALIDATION: py_compile rc=0 on runner, harness and strict analyzer; full offline harness
+183/183; git diff --check clean. Nothing was booted and no port was touched.

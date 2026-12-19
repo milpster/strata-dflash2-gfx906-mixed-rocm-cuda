@@ -1,0 +1,11 @@
+split reaches the engine
+base config: layer_split=30, no --layer-split/--split-skip-if-fits/--peer-device,
+no split_skip_if_fits, no split_fallback.
+serve/server.py:4020 layer_split_value() returns 'auto' only for absent/blank/'auto';
+an explicit int returns its validated decimal string ('30' or '32').
+serve/server.py:4208 engine_args() appends ['--layer-split', value] only when the args
+do not already carry --layer-split; our args do not.
+serve/server.py:4211 adds --split-skip-if-fits only with config split_skip_if_fits; absent.
+serve/server.py:4065 layer_split_of() is true (2 GPUs, no --peer-device).
+Therefore split-30 boots --layer-split 30 and split-32 boots --layer-split 32; an auto
+placement is unreachable because the key is explicit and no skip-if-fits flag is passed.

@@ -109,11 +109,21 @@ follow it whether a person or an agent writes the text. The short version:
 - **Configure (from JOURNAL-2026-10-24-strata-merge-prep.md, verified 2026-11-08):**
   `PATH=/opt/rocm-6.1.0/bin:$PATH cmake -S . -B build-906 -G Ninja -DSTRATA_HIP_GFX906=ON
   -DCMAKE_HIP_ARCHITECTURES=gfx906 -DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++
-  -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0` (+ `-DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF`
+  -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0
+  -DCMAKE_HIP_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 -isystem /opt/rocm-6.1.0/include"` (+ `-DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF`
   for the serve/layer-split DFlash runtime this box runs).
+- **`-DCMAKE_HIP_FLAGS` is mandatory, not optional.** Without the gcc-15 pin clang picks
+  the installed gcc-16 libstdc++ and fails with `member access into incomplete type
+  '__normal_iterator'`; without the include it picks `/usr/include/hip` (ROCm 7.1) and fails
+  with `use of undeclared identifier '__builtin_amdgcn_wavefrontsize'`. The build-directory
+  path is also embedded in the binary, so a different `-B` path yields a different sha256.
 - **Expected `ldd` of the engine:** `libhipblas.so.2` and `libamdhip64.so.6` →
   `/opt/rocm-6.1.0/lib`; `librocblas.so.4` → `/home/srcds/rocm-gfx906-xnack/lib` (custom xnack
   build with gfx906 Tensile kernels). Anything else is a misbuild.
+- **Validate under the production library path, not bare `ldd`:** bare `ldd` resolves
+  `/opt/rocm-6.4.4/lib` via ldconfig because that directory ships the same sonames; under
+  `LD_LIBRARY_PATH` it must show `/opt/rocm-6.1.0/lib/libamdhip64.so.6` and the xnack rocblas
+  from `/home/srcds/rocm-gfx906-xnack/lib`.
 - **Runtime env:** `LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib` and
   `HSA_OVERRIDE_GFX_VERSION=9.0.6` (see `launch-prod-*.sh`, prod config `lib_dirs`).
 - `/home/user/rocm-gfx906-xnack` in old journals does not exist here; the real tree is
@@ -127,23 +137,29 @@ The mixed-GPU serving lane (2× Radeon VII engine + RTX 3080 expert helper, prod
 ### Agents and prod
 - **Exactly one subagent at a time.** Never spawn a second while one lives; if two are
   somehow alive, stop one. This only applies to agents run on our local backend Strata, all other agents can be run in multiples.
-- **Some Subagent model calls ride prod `:8009`.** The parent session (remote model) is the
-  only one that stops and starts prod, and only between subagent turns. Subagents that do not run on our local backend are exempt from this rule.
-- **Never take `:8009` down while a subagent is mid-turn** (it dies with
-  ConnectionRefused). Spawn subagents only when prod is *verified serving* — health-ok
-  is not enough; probe with a real completion first.
+- **Some Subagent model calls ride prod `:8009`.** Stopping or restarting prod belongs to the
+  one verified agent the operator designated for an approved window, and that agent never runs on
+  local prod Swift. No other agent stops or restores prod.
+- **Whoever starts a window finishes it.** The designated agent owns it from before the stop,
+  through measurement, to a checked restore on success or failure and one real Swift completion.
+  No planned handoff to another agent.
+- **No local Swift turn overlaps a window.** Verify the local turn finished before the stop. Never
+  take `:8009` down while a local turn is mid-flight (it dies with ConnectionRefused). Spawn or
+  resume a local Swift subagent only when prod is *verified serving* — health-ok is not enough;
+  probe with a real completion first. This gate is on local Swift turns only; it does not restrict
+  dispatching the designated nonlocal window owner.
 - **The agent promotes nothing.** Prod config/binary changes land as armed files and
   measurements + reports; the operator decides every promotion and every prod-down
   window. Ask, never assume.
-- **Prod comes back up only right before a subagent is needed** (or when the operator
-  asks). After a measurement window, leave it down.
+- **An approved window ends with prod restored and verified serving** — the window is not
+  finished until a real Swift completion comes back. Leave prod down only when the operator asks
+  for that. Rule 56 has one narrow exception: the designated nonlocal window agent may be
+  dispatched for its approved window once local turns are idle.
 - A subagent `ConnectionRefused` notice does **not** mean the session is dead — verify
   with task_status; the host retries failed runs. Kill a session only on a confirmed
   connect-loop with zero work progress.
 
 ### Fixer lane constraints
-- Code + builds + guards only. **No boots, no GPU work, nothing touching `:8009` or its
-  processes.** Validation windows are the parent's job.
 - Engine commits go on the `helper-ipc-diet` branch in the worktree
   (`/mnt/srcds/Strata-wt-helper-ipc`); the parent pushes to `fork`, never the fixer.
 - Commit incrementally so infra churn cannot eat finished work.

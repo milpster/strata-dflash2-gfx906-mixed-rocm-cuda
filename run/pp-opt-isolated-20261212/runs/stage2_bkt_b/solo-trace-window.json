@@ -1,0 +1,16 @@
+{
+ "window": true,
+ "traced": true,
+ "selected": "served-original",
+ "mirror": null,
+ "server_sha256": null,
+ "original_server_sha256": null,
+ "stripped": [
+  "STRATA_PROD_WORK",
+  "STRATA_BATCH_TRACE",
+  "STRATA_DISK_BEST_TRACE",
+  "PYTHONDONTWRITEBYTECODE",
+  "PYTHONPYCACHEPREFIX"
+ ],
+ "written": "2026-12-13T07:09:53+0100"
+}

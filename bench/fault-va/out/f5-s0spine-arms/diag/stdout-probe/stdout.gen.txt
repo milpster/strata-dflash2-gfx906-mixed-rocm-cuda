@@ -1,0 +1,5 @@
+RESUME 0
+PP 15 16 1880 8.0
+REUSED 0
+T 2195
+DONE 1 16 1879.9 81.0 length 0 0 0 179 321 0 0 0.0 16 159 chunk=0 experts_streamed=0 helper=reqs=30 rows=159 bytes=1628160 timeouts=0 fallbacks=0

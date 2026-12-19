@@ -1,0 +1,3 @@
+native_moe_decode_parity: AMD Radeon VII
+native_moe_decode_parity: dev 0 ISA gfx906:sramecc+:xnack-, code objects gfx906
+quantize_q8_1_rows: invalid device function

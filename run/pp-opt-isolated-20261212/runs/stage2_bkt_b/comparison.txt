@@ -1,0 +1,17 @@
+CROSS-BUILD PARITY COMPARISON
+window   engine sha 
+         cache   trace 
+champion engine sha   source live
+         cache   trace 
+deviations:
+requests:
+  leg    result   control         classes
+  A0     not-run  -               -
+  R2-1   not-run  -               -
+  R2-2   not-run  -               -
+  R2b    not-run  -               -
+same-build control: {"legs": ["R2-1", "R2-2"], "runs": 2, "control_divergence_chars": null, "control_length_delta_tokens": null, "present": false, "divergence_unit": "chars"}
+cross-build: {"legs": [], "divergence_unit": "chars", "per_leg": {}}
+wait/copy confounders: none
+failed classes: none
+result: not-run

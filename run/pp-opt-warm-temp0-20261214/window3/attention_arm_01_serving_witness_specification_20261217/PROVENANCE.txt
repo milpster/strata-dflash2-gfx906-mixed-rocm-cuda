@@ -1,0 +1,5 @@
+Produced by a read-only design lane on 2026-12-17.
+This artifact specifies U08 as named at ATTENTION_ENGAGEMENT_PLAN.txt line 57.
+It is a specification, not a release.
+No build, device qualification, engine start, request or scored arm-01 measurement is authorised by it.
+SHA-256 pin: 8405109dd01dd546aef66337e0ff555928ef07e95b392b5542d2d89da945a16e  ARM_01_EXACT_BUILD_SERVING_WITNESS_SPEC.txt

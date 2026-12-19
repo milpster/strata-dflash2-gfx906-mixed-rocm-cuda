@@ -46,6 +46,30 @@ inline size_t row_bytes(int type, int64_t k) { return (size_t) (k / block_values
 /// The type's name ("?" when unknown).
 const char* name(int type);
 
+/// The Castagna Veloce P1 deltas on the token kernels (bench/fault-va/out/castagna-adoption-plan-2026-12-02.md §3 P1).
+/// Each delta has its own runtime gate and every one defaults to the current behaviour, so an engine built without
+/// STRATA_DS4_MOE_EXP=1 and an engine built with it but no gate set produce the release's bits.
+///   act_smem  STRATA_DS4_MOE_ACT_SMEM=1  the pass's activation row (its int8 sub-blocks and their F32 scales) staged once a
+///                                        block in shared memory instead of re-read from global by every warp (the plan's
+///                                        delta 1; taken only where a pass holds one entry, the decode case it targets)
+///   flat      STRATA_DS4_MOE_FLAT=1      the 1-D item grid (blockIdx.x an item, no tile map) in place of the 2-D one
+///   lpr       STRATA_DS4_MOE_LPR=N       rows a warp (0: the type's own kGuRW / kDnRW; the plan's "LPR")
+///   rg        STRATA_DS4_MOE_RG=N        warps a block, i.e. the block's row groups (0: kWarps = 8; the plan's "RG")
+///   dedup     STRATA_DS4_MOE_DEDUP       NOT LANDED: needs castagna's moe-vec.cu, which is not on disk (see the lane report)
+///   dec_ks    STRATA_DS4_MOE_DEC_KS      NOT LANDED, same reason
+/// A gate set on a build without STRATA_DS4_MOE_EXP=1, or one of the two not-landed gates, is reported once and the
+/// default kernels run: an A/B can never mistake "the gate did nothing" for "the delta did not help".
+struct MoeTune {
+    int act_smem = 0, flat = 0, lpr = 0, rg = 0, dedup = 0, dec_ks = 0;
+};
+/// The gates above, read from the environment once a process.  All zero in a build without STRATA_DS4_MOE_EXP=1.
+MoeTune moe_tune();
+/// Whether this build carries the experimental kernels (STRATA_DS4_MOE_EXP=1 at configure time).
+bool moe_exp_built();
+/// Parity-test hook: pin the gates for the next launches (the hc_persist_parity / hipk_force pattern).  Does nothing in a
+/// build without STRATA_DS4_MOE_EXP=1.
+void set_moe_tune(const MoeTune& t);
+
 /// The token / window experts (ds4_gguf.cu's MxArgs, with the roles' types): group g = an expert (grp_ptr null: expert g
 /// of the plan, plan_ptr[g] its blob or 0, its entry g, input row 0; else blob grp_ptr[g], entries grp_ent[grp_start[g]
 /// ..], entry e's input row e >> 3).  x / h as int8 rows with an F32 scale per 32 (xq, xd: rows of n_embd; hq, hd: row e

@@ -283,9 +283,9 @@ def request_tools(req: dict):
             skipped.append(kind)                     # the model cannot run OpenAI's hosted tools: left out
         else:
             raise ResponsesError("a tool needs a type", param + ".type")
-    choice = req.get("tool_choice")
-    if choice == "none":
-        return None, names, skipped
+    # #7546-A: tool_choice "none" keeps its tools: the rendered prompt stays the conversation's cached
+    # prefix (hiding them made every compaction turn re-read it).  What "none" gives up is reading a call - the
+    # route passes parse_tools=False, so the model's tool markup comes back as plain text and nothing runs.
     return tools or None, names, skipped
 
 

@@ -1,0 +1,67 @@
+{
+ "engine": {
+  "sha256": "638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d",
+  "exe": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/rpcw-hip/strata"
+ },
+ "env": {
+  "STRATA_POOL_SCAN_RESIST": "0",
+  "STRATA_PREFILL_ATOMICS": "not_allowed",
+  "STRATA_VERIFY_PROFILE": null,
+  "HSA_OVERRIDE_GFX_VERSION": "9.0.6",
+  "LD_LIBRARY_PATH": "/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib",
+  "STRATA_LOG_TOKENS": "stub",
+  "STRATA_DISK_BEST_TRACE": null,
+  "STRATA_LOOP_PLAN_AUDIT": null,
+  "STRATA_PREFILL_HELPER": null,
+  "STRATA_PREFILL_CPU_SHARE": null,
+  "STRATA_IQ_MT_MIN": null,
+  "STRATA_WINDOW_POPULATE": null
+ },
+ "rocblas_mapped": true,
+ "rocblas_sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+ "helper_disk_sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+ "helper_sha_expected": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b",
+ "server_cmdline": null,
+ "started_lines": [
+  "strata --serve --gpu 0,1 --layer-split 30"
+ ],
+ "variant_gates": [],
+ "pin_scan": {
+  "pin_failed": [],
+  "prefill_pin_took": [
+   "p"
+  ],
+  "loop_pin_took": [
+   "l"
+  ],
+  "on_readback": [
+   "--warm-repeat-determinism ON:"
+  ],
+  "on_readback_share_zero": true,
+  "on_readback_mtmin_one": true,
+  "claim_batch_1": [
+   "claim batch read-back 1"
+  ],
+  "refusal_lines": [],
+  "split_across_lines": [
+   "strata generate: layer split across 2 GPUs: CUDA0, then CUDA1 (split 30)"
+  ],
+  "split_dense_lines": [
+   "strata generate: layer split: CUDA0 loads the dense weights of layers 0-29 only",
+   "strata generate: layer split: CUDA1 loads the dense weights of layers 30-47 only",
+   "strata generate: layer split: CUDA1 holds its weights; 13.98 GiB free (its session follows the split search)",
+   "strata generate: layer split: CUDA1 holds its weights, session [30, 48) and the head; 11.65 GiB free",
+   "strata generate: layer split: CUDA1 runs layers 30-47, expert cache 5102 slots (10.14 GiB), 5102 of its 9216 profiled pairs; slot 0 verified",
+   "strata generate: layer split: CUDA0 runs layers 0-29"
+  ],
+  "tuned_solution_lines": [
+   "t"
+  ]
+ },
+ "pin_scan_limitation": "the prefill-GEMM and loop-BLAS 'pin took' lines are created lazily; their boot presence is recorded here and their absence is re-checked after the legs and fails closed there; a 'pin FAILED' line or a warm-repeat-determinism refusal line fails closed now",
+ "health": {
+  "status": 200,
+  "body": "offline stub"
+ },
+ "problems": []
+}

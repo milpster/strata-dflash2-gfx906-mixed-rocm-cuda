@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/gate_probe_audit2/cases/mid.json",
+ "arm": "audit2",
+ "leg": "mid.json",
+ "reason": "missing-completions",
+ "requests": 1,
+ "done_lines": 0,
+ "blog": "/mnt/srcds/Strata/run/a1-audit-20261208/gate_probe_audit2/cases/midline.log",
+ "blog_range": [
+  0,
+  92
+ ],
+ "verdict": "INVALID"
+}

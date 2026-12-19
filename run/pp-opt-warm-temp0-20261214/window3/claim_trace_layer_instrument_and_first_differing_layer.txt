@@ -1,0 +1,657 @@
+THE CLAIM-TRACE LAYER INSTRUMENT AND THE FIRST DIFFERING LAYER
+Step2 arm, three legs: leg_warmup, leg_warm_repeat_1, leg_warm_repeat_2
+Compiled 2026-12-16. Corrected 2026-12-16 before first write.
+
+PRE-EXISTENCE
+This path did not exist before this write. Checked with test -e immediately before
+writing. No earlier version of this record was ever written, so there is no original
+to preserve and no correction note to leave in view.
+
+SOURCES AND HOW TO READ THE LABELS
+Every figure below is labelled either read-from-source or read-from-logs.
+  read-from-source: commit 0e8782e2, file src/prefill/prefill.cpp, at the stated
+    line numbers. The commit blob has sha256
+    ef7ad02607265ecc9cf8b8b1015f95e39cdee5b1a55c7fa0e91b3de2e3703b09.
+    The working-tree copy of that file has a different sha256
+    (6e75677436ef52bcbfa58ee43990d6dc026aae0086bef02f206f28d71f62fa58), so
+    nothing here was read from the working tree; all source coordinates were read
+    at 0e8782e2 and are not carried from another tree.
+  read-from-logs: the three leg engine logs at
+    run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/
+    helper_mt_min_cpu0_retry/records/
+    being leg_warmup.engine-log.txt, leg_warm_repeat_1.engine-log.txt,
+    leg_warm_repeat_2.engine-log.txt; plus evidence.json in the same directory;
+    plus boot_identity.json in the same directory.
+
+SECTION 1. WHAT THE INSTRUMENT IS. read-from-source at 0e8782e2.
+The claim trace is gated once at src/prefill/prefill.cpp 4067-4068 by the
+environment variable STRATA_PREFILL_CLAIM_TRACE; the gate is evaluated once per
+run and a zero or absent value produces no clock read and no line.
+It is emitted at 6205-6228, inside the per-layer visit, once per layer per chunk
+pass.
+The fields on one line are:
+  layer  the layer index.
+  tok    the chunk size of the pass that emitted it. tok is a chunk size and not a
+         token position: it is bound at 4335 as T = min(C, n - c0), the chunk's
+         token count.
+  pairs  the count of routed (token, k) pair slots for the pass, being T times the
+         routing width. It is 163840 for a full chunk.
+  rows   the row count the helper claimed.
+  sel    the helper plan's selection count.
+  cand   a candidate list. Each routed expert on it carries five fields, built at
+         6219-6224: the expert index e, then /c with its routing count from m.cnt,
+         /r whether the primary holds it resident, /h whether the helper holds it,
+         /s whether the blob is stable, /x whether the helper claimed it.
+The routing count in the c field is filled at 6072-6077 from the routing ids
+downloaded at 5948-5955.
+
+Stated plainly: a line is a routing histogram plus a residency and claim report.
+It carries no hidden state, no activation, and no hash of either.
+
+SECTION 2. WHAT THE INSTRUMENT CANNOT SUPPORT. read-from-source at 0e8782e2.
+Line 6214 skips any expert whose count is zero, so the candidate list holds only
+experts with a nonzero routing count. The candidate fields at 6219-6224 carry the
+expert index and its count and the four flags; there is no token id anywhere in
+the emitted string. The only token index in the region, at 6137, feeds the helper
+claim plan and is not written to the line.
+Therefore each line is, per expert, a multiset of pair slots. It is invariant
+under any permutation of which token went to which expert that preserves the
+per-expert totals. Two legs that swapped a pair of tokens between two experts
+would produce byte-identical lines.
+Consequence, stated as a limit and not as a result: this instrument cannot report
+individual routing decisions at any layer. This record therefore never uses the
+word decisions for what the instrument shows, and never uses 163840 as a count of
+decisions. 163840 is a count of pair slots.
+
+SECTION 3. THE STRUCTURAL PROPERTY THAT MATTERS MOST. read-from-source at
+0e8782e2.
+The counter is zeroed per layer at 6072, before the counting loop at 6073-6077.
+Each line is then recomputed from that layer's own routing ids, downloaded at
+5948-5955. The instrument is therefore not cumulative: every line is a fresh
+reading of one layer's routing in one chunk pass, not a running total.
+
+Empirical corroboration, read-from-logs.
+Per leg there are 440 lines, being 10 chunk passes of 44 lines each. Within one
+pass the layer order is 0 through 29, then 16 through 29 again; that shape is
+identical in all 10 passes of all three legs and was checked for each pass.
+In the first five chunk passes of every pair the layer-0 line is identical while
+almost every deeper layer differs, and layer 0 stops matching from pass 5 in the
+pairs that involve warmup; a cumulative counter could not produce that pattern,
+since once a running total moved at some layer, every later line of the pass would
+move with it. The full layer-0 reconciliation, including the single exception to
+"almost every" (one layer-1 line), is in Section 5.
+
+On breadth, stated as breadth and no more: the difference between any two legs is
+present at many layer-and-chunk points, not at one. This record does not claim the
+differing lines are independent comparisons. Counting differing lines measures
+breadth. The lines come from one process, one prompt and one weight set, and
+adjacent layers are strongly correlated.
+
+Contrast with the GDN prefill state hash, read-from-source at 0e8782e2 and
+read-from-logs.
+The GDN prefill state hash is the STRATA_STATE_HASH_GDN debug line of the prefill
+path, at src/prefill/prefill.cpp 8245-8257. Its emitter sits at function-body
+indentation (4 spaces), the same level as the chunk-loop header at 4318, so it
+runs after the token loop of a call rather than once per layer inside it. By that
+position it reports the GDN state a stage is left in, once per call, not once per
+layer visit.
+Measured, read-from-logs: the three leg logs carry 40 such prefill lines per leg,
+120 in total, 20 of one shape with 14 hash fields and 20 of another with 34 hash
+fields. The serve-side GDN hash (strata serve: STATE_HASH_GDN) appears 0 times, so
+all 40 are the prefill emitter. None of the 40 is identical between any two legs.
+I record the position and the counts and do not convert them into a bit count.
+The grounds are not that the comparison units differ. Units can always be
+converted, so a mismatch of unit is no obstacle to a figure and is not the reason.
+The grounds are that this contrast is a count of identical fields across cumulative
+snapshots whose dependence is not established; quantising such a count into bits
+would be invented rather than derived. What that dependence actually is, as the
+oracle measured it, is in Section 14.
+
+SECTION 4. THE ALIGNMENT AND ITS PRECONDITION. read-from-logs.
+Because each pass emits the same layer order over the same chunk sizes, the
+skeleton consisting of only layer and tok is byte-identical across all three
+step2 legs: 440 of 440 element-wise in every pair, with zero malformed lines in
+1320 lines across the three legs.
+Alignment between legs is therefore by ordinal position.
+That alignment is valid only because the skeletons match. It is contingent on
+that match and would not hold if the pass count, the layer order, or a chunk size
+differed between legs.
+Layer alone is not a valid key. Each pass emits layers 0 through 29 and then
+layers 16 through 29 again, so layer 16 to 29 each appear twice in one pass. The
+two visits give different values: read-from-logs, all 140 overlapping layer pairs
+per leg (14 layers times 10 passes) differ, 140 of 140 in each of the three legs.
+A composite key of layer and ordinal, or the ordinal alone, is therefore required.
+
+SECTION 5. LAYER 0, RECONCILED FROM THE LOGS. read-from-logs.
+An earlier framing of this arm held that layer 0 matched throughout. That framing
+is not supported by the logs and is withdrawn; this section states only what the
+layer-0 lines themselves show. What the logs show:
+Layer 0 appears 10 times per leg, once per chunk pass, not once.
+Comparing the layer-0 lines pass by pass:
+  pair                            histogram-identical layer-0 passes   which passes
+  warmup vs warm_repeat_1         5 of 10                              passes 0,1,2,3,4
+  warmup vs warm_repeat_2         5 of 10                              passes 0,1,2,3,4
+  warm_repeat_1 vs warm_repeat_2  9 of 10                              passes 0,1,2,3,4,6,7,8,9
+So layer 0 matches in the first five chunk passes of every pair and stops matching
+from pass 5 onward in both pairs that involve warmup, while the two repeats
+disagree only at pass 5. The histogram therefore does differ at layer 0, in
+5 of 10 passes in two of the three pairs.
+The word matches above means histogram equality, and it means nothing stronger.
+A histogram match does not mean the same tokens were routed to the same experts;
+Section 2 already records that the line cannot show that. Every use of matches or
+identical in this section is a statement about the routing histogram only. Read any
+other way, the withdrawn claim would return in shorthand.
+
+Confined further, read-from-logs: across all 10 passes and all three pairs the set
+of experts present at layer 0 is identical, and rows and sel are identical 10 of
+10 in every pair. The layer-0 difference is confined to the per-expert routing
+counts. The residency and claim flags on those lines are identical in every pair
+in every pass.
+
+Read the three counts as one boundary, not as fifteen independent outcomes. All
+three pairs first diverge at pass 5, and the repeats differ only at pass 5, so the
+five of ten, five of ten and nine of ten above are three views of a single
+transition point near pass 5 rather than fifteen separate per-pass verdicts. The
+counts are not independent evidence of one another and must not be summed or
+treated as repeated trials.
+
+What this licenses: nothing about what enters before layer 0. A resolver may not
+read this section as clearing or indicting any pre-layer-0 mechanism. Even a
+perfect layer-0 reading would exclude only a pre-layer-0 divergence large enough
+to reorder the top-K; it would not exclude one that stayed under the routing
+margin. That bound is the oracle's, recorded here as its verdict and not as this
+writer's interpretation.
+
+Also measured here, and contradicting part of the framing this record replaced:
+the count of full-line-identical positions is 6, 5 and 9 for the three pairs, and
+the warmup versus repeat_1 pair has a non-layer-0 identical line, layer 1 in pass 0.
+So it is not true that every identical line in any pair is a layer-0 line.
+
+SECTION 6. THE THREE PAIRS. read-from-logs, verified cell by cell.
+Each pair is a separate answer about a separate comparison. No set-level statement
+is made and none follows from treating the three rows together.
+Sums are sums of absolute per-expert count change on the first differing line, over
+both legs' expert sets. Unit moves are a lower bound: one unit move changes two
+counts by one, and cancellations are invisible to a histogram, so a sum of 4 means
+a minimum of 2 unit moves and a sum of 48 means a minimum of 24.
+The denominator 163840 is a count of pair slots for the 16384-token chunk, not a
+count of independent selections. Observed, read-from-logs: pairs divided by tok is
+exactly 10 on all 1320 lines, on both chunk sizes (163840/16384 and 72770/7277).
+The routing width itself was not read from source in this pass, so the number of
+independent selections per layer is not verified here; the denominator below is
+stated as pair slots.
+
+  pair                            first   first   experts  sum    min unit    first differing expert     lines
+                                  diff    diff    changed  |dc|   moves /     with its two counts       differing
+                                  ord     layer                   pair slots                             of 440
+  warmup vs warm_repeat_1         2       2       4        4      2 / 163840  expert 75: 107 vs 106     434
+  warmup vs warm_repeat_2         1       1       45       48     24 / 163840 expert 3: 634 vs 635      435
+  warm_repeat_1 vs warm_repeat_2  1       1       45       48     24 / 163840 expert 3: 634 vs 635      431
+
+All eight columns of all three rows were re-derived from the leg logs and all
+agree with the figures supplied with this task. No cell differed.
+The 12 between the two sums is not used as a magnitude comparison. The two figures
+come from different layers, with different margins and different candidate sets,
+and both are lower bounds.
+On the last chunk, tok is 7277 and pairs is 72770, so widths are chunk-dependent.
+
+SECTION 7. WHAT THE FIRST DIFFERING LAYER IS, AND IS NOT.
+The oracle's verdict on the bound, recorded as its ruling and not as this writer's
+interpretation: the first differing layer is an upper bound only. The divergence
+reaches that layer's router at detectable magnitude at or before that layer; the
+first differing layer is not a location. It is the first layer whose tightest
+margin in that batch is smaller than the accumulated perturbation.
+The instrument is a detector of existence with unknown gain, because the top-K
+margins were never measured.
+No ranking of explanations and no mechanism is offered here.
+
+SECTION 8. THE COVERAGE LIMIT. read-from-logs, confirmed three ways.
+evidence.json line 117, line 127 and line 137 each carry
+step2_trace_layers_complete set to false, one for each leg.
+evidence.json lines 559 to 563 hold the bad set, whose three entries at 560, 561
+and 562 are leg:warmup, leg:warm_repeat_1 and leg:warm_repeat_2, each for
+step2_trace_layers_complete.
+The missing-layers field for each leg (warmup_claim_trace_missing_layers at
+evidence.json 258, warm_repeat_1 at 397, warm_repeat_2 at 536) has length 18 and
+covers layers 30 through 47.
+Across all 1320 claim-trace lines of the three legs, the maximum layer value is 29.
+The second stage, layers 30 to 48, emits no claim-trace output at all.
+Localisation above layer 29 is therefore impossible with this instrument. This is
+absence of coverage, not imprecision of measurement.
+
+SECTION 9. THE AUDIT-LINE CAVEAT. read-from-logs.
+The audit lines that establish the two-stage structure exist only in leg_warmup.
+That log carries 20 such lines: 10 of stage [0,30) and 10 of stage [30,48), pairing
+as 10 passes of the loop plan audit over two stages.
+leg_warm_repeat_1 and leg_warm_repeat_2 each carry zero audit lines.
+The stage split is therefore directly evidenced in warmup and only inferred for the
+two repeats. Any claim that needs the stage structure must say so.
+
+SECTION 10. THE BOUNDARY ARM. read-from-logs, verified independently.
+The boundary arm is boundary_capture_staged_engine_draft_on_2, with legs at
+boundary_capture_staged_engine_draft_on_2/helper_mt_min_cpu0_retry/records.
+It carries no claim-trace lines at all. Each of its three leg logs contains zero
+matches for the string claim-trace. Its arm console log
+(boundary_capture_console.log) contains zero. No file whose name contains claim
+exists anywhere under either boundary arm directory.
+Its boot_identity.json contains no STRATA_PREFILL_CLAIM_TRACE key at all, while the
+step2 boot identity sets STRATA_PREFILL_CLAIM_TRACE to 1.
+No cross-arm layer comparison is possible, and none was attempted.
+
+SECTION 11. WHAT THE LOGS ALSO CONFIRM ABOUT THE INSTRUMENT. read-from-logs.
+On all 1320 lines, the sum of the per-expert routing counts equals the pairs field
+on the same line. This is consistent with the histogram being rebuilt complete from
+that layer's routing ids each pass.
+Zero malformed lines across all 1320 lines.
+
+SECTION 12. PROVENANCE. read-from-logs.
+Each leg's boot identity names the executable
+run/pp-opt-warm-temp0-20261214/window3/candidate-pin-warm-repeat-0e8782e2/
+rpcw-hip/strata with sha256
+638131f96072725aee12a5442fd214d22cce4b90211f4e5703e3e48d8522016d
+(boot_identity.json, engine.exe and engine.sha256).
+That sha256 is the value on line 1 of the arm's SHA256SUMS for rpcw-hip/strata.
+All three legs gate leg_bound_to_boot true (evidence.json 110, 120, 130), and each
+gates proc_env_strata_prefill_claim_trace true (evidence.json 111, 121, 131).
+So the tree read is the tree that ran.
+
+SECTION 13. NEXT STEP, NOT PERFORMED HERE.
+The line carries rows, sel, and the per-expert r, h, s and x fields. Those are a
+claim and residency observable that is independent of routing. If any of them
+differ between legs at a layer where the routing count is identical, including at
+layer 0, then a second independent divergence channel is already visible with no
+new instrumentation. A separate lane is measuring this. It is recorded here as a
+next step in flight and was not performed by this writer.
+Measured in passing, read-from-logs, and offered only as the raw count that lane
+will need: on the 20 layer-0 lines, rows and sel are identical in every pair in
+every pass, and the r, h, s and x flags are identical in every pair in every pass.
+
+SECTION 14. WHAT THE GDN STATE ITSELF DOES, AS THE ORACLE MEASURED IT.
+Added 2026-12-16 as an oracle ruling, after the first version of this record.
+This section exists because Section 3 refuses a figure on the grounds that the
+dependence of those cumulative snapshots is not established. The dependence is now
+established, from the canonical logs, and it is not what an earlier record assumed.
+
+The withdrawn claim. An earlier record held that a difference in the first GDN
+emission forces every later emission to differ, and concluded that the whole
+instrument was therefore worth about one bit. The oracle went to the canonical logs
+and found that claim false, by measurement.
+
+What the oracle measured, within a single leg, on the real non-scratch rows:
+  The two emissions of one chunk agree on all real rows.
+  Consecutive chunks differ.
+  Stage-1 emissions differ on all twenty.
+That is the signature of a state re-carried from chunk to chunk and rewritten
+within a chunk. It is not the signature of one cumulative buffer continued across
+the whole run.
+
+The decisive evidence. One particular slot stays identical across chunks one to six
+and only diverges at chunk six or seven, in two of the three pairs. Under a strict
+cumulative rule that cannot happen: once a cumulative buffer moved, that slot could
+never return to agreement. So the forcing claim does not follow from the mechanics,
+and the residue is not one bit.
+
+The honest weight, in the oracle's words: a coarse map with a genuine spread.
+Onsets are at chunk one for most real rows, chunk two for one row, and chunk six or
+seven for that one slot. That is not forty independent verdicts, but it is
+materially more than one bit.
+One premise of that preliminary reading is corrected by the measured table in
+Section 16: the row with a chunk-two onset is slot 1, and its chunk-two onset holds
+in pair A only. In pairs B and C slot 1 first differs at chunk 1. The majority
+count and the late slot-zero onset that this paragraph reports are confirmed by the
+table, not corrected by it.
+
+The refusal in Section 3 stands on this record. The count of identical fields is
+still not converted into bits, because the snapshots are re-carried rather than
+independent, so quantisation would still be invented rather than derived. This
+section records what the dependence is; it does not license a bit count.
+The per-slot onset table is no longer pending. It was extracted from the canonical
+logs by another lane and is recorded in Section 16.
+
+SECTION 15. THE EXTRACT SETTLED BY HASH: SAME BYTES, TWO FIGURES WITHDRAWN.
+Added 2026-12-16 as an oracle ruling. Replaced 2026-12-16. An earlier version of
+this section carried a provisional caution, holding that two figures were
+extract-dependent and could not be settled until provenance was answered. The
+question has now been answered by measurement, so that caution is withdrawn and the
+answer is recorded here. The two published figures below are false. They are
+withdrawn, not marked provisional.
+
+SOURCE OF THIS SECTION. The hashing result is the settling lane's measurement,
+recorded here as its result and not re-performed by me. I did not re-hash the
+extracts, and no figure below was re-derived by this writer. What I did read myself
+at the stated places are the two cross-references at the end of this section.
+
+THE TWO SETS ARE THE SAME BYTES.
+The files named like a1_gdn_leg_star are a filtered projection of the canonical
+per-leg engine logs, not an independent record. The generating method is on disk at
+a1_window_brief.txt line 207: a NUL strip followed by a line filter for the GDN_HASH
+prefix, reading records/leg_<leg>.engine-log.txt.
+The proof is by derivation and not by similarity: filtering each canonical log to its
+GDN_HASH lines and hashing gives the extract's sha256 exactly, for all three legs,
+trailing space included, forty lines each.
+There is therefore no divergence between the two sets to explain. Zero differing
+lines on all three legs. The sets are not merely consistent; they are the same
+bytes, which is the stronger statement.
+
+THE VALUE 2e05 IS THE REAL FINDING, AND IT IS NOT A DISCREPANCY.
+2e05 does not occur in this arm's logs. It occurs in four other arms: the non-retry
+helper_mt_min_cpu0 arm, the boundary capture arm, the control arm, and an analyzer
+attempt copy. What was read as a first-line disagreement between the two sets was in
+fact a comparison across arms. The differing field was entry two, not entry zero.
+
+FIGURE ONE, WITHDRAWN.
+The withdrawn figure: that the count is twenty-one of thirty-four on the extracts
+against twenty-two of thirty-four on the canonical logs, for all three pairs.
+That is false on both halves. It is false as a count for all three pairs, and false
+as a distinction between the two sets.
+The corrected value, measured identically on both sets because they are the same
+bytes: twenty-one of thirty-four on the warmup-versus-repeat-one pair, and
+twenty-two of thirty-four on the other two pairs.
+
+FIGURE TWO, WITHDRAWN.
+The withdrawn figure: that the first line agrees at values zero and one on the
+extracts, where the canonical logs agree at value zero only.
+That is false as a distinction between the sets. No such difference between them
+exists.
+The corrected value, again identical on both sets: entries zero and one agree on the
+warmup-versus-repeat-one pair only, and entry zero alone agrees on the other two
+pairs.
+
+RECORDED POSITIVELY.
+The leading agreement counts are two for warmup against repeat one, one for warmup
+against repeat two, and one for repeat one against repeat two. The first difference
+is at entry two, entry one and entry one respectively.
+
+A STANDING RULE FOR LATER RECORDS.
+Cite the canonical per-leg engine logs, never the extracts. The extracts are a lossy
+projection that adds nothing except a smaller size while dropping the auditable
+surrounding lines.
+
+AN OPEN POINT, RECORDED AS OPEN.
+Whether the extracts were copied from those logs or independently reproduced by a run
+cannot be separated by byte identity. Both would be consistent with a temperature
+zero run of the same prompt and model. The later modification time and the
+documented filter convention both favour derivation, but the writing process was not
+observed. It makes no difference to which set to cite, since the values are the same
+either way.
+
+CROSS-REFERENCE.
+The corrected values match the window's own brief and the companion record. The brief
+at a1_window_brief.txt line 202 gives first differing slots of two, one and one for
+the three pairs. The prefill state-hash emission disagreement record gives, at its
+section 7b, twenty-one of thirty-four and twenty-two of thirty-four with the same
+entry indices. The circulating figures therefore contradicted the window's own brief,
+and the brief was right. Where the two conflict, a later reader should trust the
+brief. I read both of these at their stated places before recording this.
+
+SECTION 16. THE PER-SLOT ONSET TABLE, MEASURED FROM THE CANONICAL LOGS.
+Added 2026-12-16. This is a measured extraction, not my own derivation.
+Source of this section: a measurement performed by another lane, reported
+2026-12-16, taken from the canonical per-leg engine logs of the step2 arm, being
+run/pp-opt-warm-temp0-20261214/window3/step2_sequence_20261215_2/
+helper_mt_min_cpu0_retry/records/leg_warmup.engine-log.txt,
+leg_warm_repeat_1.engine-log.txt and leg_warm_repeat_2.engine-log.txt.
+I did not re-derive this table. It is recorded here as that lane's measured result
+and is not re-read from the logs by this writer, so that a second, different reading
+of the same lines cannot arise. Nothing here converts to a bit count; Section 3 and
+Section 14 refuse that conversion and this section does not reopen it.
+The table does not score any release condition and is not connected to the release
+checklist. This file records the measurement only.
+
+THE EMISSION STRUCTURE, MEASURED. This corrects a premise that earlier records
+carried.
+There are forty emissions per leg, but they are not forty chunks. They are four
+emissions over each of ten chunks, in this order within a chunk: stage 0 pass 0,
+stage 1 pass 0, stage 0 pass 1, stage 1 pass 1. The next chunk then begins.
+Chunk sizes are nine of 16384 tokens and one of 7277.
+A stage-0 line carries 34 slots. At the first pass slots 0 to 22 are real and slots
+23 to 33 are fill. A stage-1 line carries 14 slots. At the first pass slot 0 is real
+and slots 1 to 13 are fill.
+So a later reader must not assume one fixed row count per line, and must not read
+forty lines as forty chunks.
+
+THE PAIRS. A is warmup against repeat one. B is warmup against repeat two.
+C is repeat one against repeat two.
+
+FIRST DIFFERING CHUNK PER SLOT, STAGE 0, PASS 0.
+
+  slot        A      B      C
+  0           7      6      6
+  1           2      1      1
+  2 to 22     1      1      1
+  23 to 33    2      2      2   (fill slots, see below)
+
+Pass 1 of stage 0 gives identical figures for slots 0 to 22.
+
+FIRST DIFFERING CHUNK PER SLOT, STAGE 1.
+
+  slot          pass 0 A/B/C     pass 1 A/B/C
+  0             1 / 1 / 1        1 / 1 / 1
+  1 to 13       2 / 2 / 2        1 / 1 / 1
+
+CAVEAT ON STAGE 1, PASS 0, SLOTS 1 TO 13, recorded rather than omitted. Those slots
+read the literal value 8383 in every leg at chunk 1. Their apparent chunk-2 onset is
+the first chunk in which they carry a value at all, and is therefore not a measured
+onset. Pass 1 is fully populated at chunk 1 and gives onset 1 for all fourteen.
+The honest summary of stage 1 is that every one of its twenty emissions carries at
+least one differing slot in all three pairs, while the per-slot chunk number for
+slots 1 to 13 in pass 0 is not a measurement.
+
+CORRECTION TO THE PRELIMINARY READING. An earlier reading stated that slot 1 first
+differs at chunk 2. That holds in pair A only. In pairs B and C slot 1 first differs
+at chunk 1, as the table above shows. The figures the table confirms rather than
+corrects are the twenty-one and twenty-two count of differing fields for the
+majority of real rows, and the late onset of slot 0.
+
+SLOT ZERO, WHICH IS THE POINT OF THE TABLE. Its first differing chunk is 7, 6 and 6
+for pairs A, B and C. A slot that agrees across chunks one through six cannot exist
+under a strictly cumulative buffer, because once a cumulative buffer had moved, that
+slot could never return to agreement. That it does exist here is the direct evidence
+that the state is re-carried per chunk and rewritten within a chunk, rather than
+carried cumulatively through the whole prompt. This table is the evidence for the
+refutation recorded in Section 14.
+
+THE FILL SLOTS, A STRUCTURAL FACT. At chunk 1 pass 0, slots 23 to 33 are the literal
+value 8383 repeated eleven times, byte-identical in all three legs. In that same
+chunk's second pass all thirty-four slots carry real values. From chunk 1 onward,
+slots 23 to 33 differ between the two passes, while slots 0 to 22 are identical
+between the two passes in every leg and every chunk.
+Consequence, stated positively: the divergence lives in rows 0 to 22, the real
+recurrent rows, and not in the fill or scratch region.
+
+THIS TABLE AND THE WITHDRAWN FIGURES AGREE. Recorded because both come from the same
+logs and a reader will check them against each other. Section 15 gives, for the first
+hash line at chunk 1, twenty-one of thirty-four differing fields on pair A and
+twenty-two of thirty-four on pairs B and C. That is the same thing this table says,
+read as a count rather than as onsets. At chunk 1 pair A agrees on slots 0 and 1 and
+differs on slots 2 to 22, which is twenty-one fields. Pairs B and C agree on slot 0
+alone and differ on slot 1 plus slots 2 to 22, which is twenty-two fields. The two
+statements were produced separately and reconcile exactly; neither is evidence
+against the other.
+
+SECTION 17. THE STRONGEST SENTENCE THIS ARM SUPPORTS TODAY.
+This is the oracle's ruling, in this writer's plain wording, keeping its content:
+In one process with a fixed prompt, three legs of the step2 arm differ from each
+other in the per-layer routing histogram from at least layer 1 or 2 upward, by tens
+of unit moves out of 163840 pair slots, while layers 30 to 47 were not covered by
+the instrument.
+
+SECTION 18. WHAT SLOT ZERO IS, AND WHY ITS LATE ONSET IS SURPRISING.
+Added 2026-12-16. This section records a read-only source ruling made by an oracle
+this date. It is not my measurement and it is not the caller's measurement: it is
+that ruling, transcribed here in this file's style. It is about what slot zero IS
+and whether its late onset is expected, and its conclusion inverts the naive
+reading of the onset table above it.
+
+THE COORDINATE. read-from-source at 0e8782e2, ARM tree.
+The per-chunk slot lines come from the engine's GDN_HASH emission, not from
+STATE_HASH, and that distinction matters because a reader has confused the two
+before. The emit site is src/prefill/prefill.cpp line 8257. The slot loop is at
+8250. The per-slot digest is 8252 to 8254: FNV-1a over the row bytes, printed as
+four hex digits under a mask of 0xffff. The row content is defined at 4174 to
+4175, and the row is split into state and conv at 5274 to 5275. The local to
+global ordinal is include/strata/core/session.hpp line 60 and
+src/core/session.cpp line 97.
+Stated plainly: a slot index is a GDN LAYER ROW, not a head, not a field, not
+scratch. There is no head axis anywhere in this emission. One row is that layer's
+recurrent matrix state AND its conv history, as one contiguous byte range.
+
+WHICH SLOT ZERO IS. The arm's layer split is 30 and its loop passes are 2.
+Slot 0 on the 34-field line is LAYER ZERO. Slot 0 on the 14-field line is LAYER
+THIRTY. Which line the onset table addresses is fixed by the campaign's own
+records: a 34-field line whose base run ends at 22 puts slot 0 at layer 0 and
+slot 23 at the first loop-pass extra row. Two notes files state that mapping,
+run/notes_block_20261216_dossier_verdicts_brief4_design3.txt line 63 and
+run/notes_block_20261216_divergence_lanes.txt line 37.
+
+WHY SLOT ZERO IS SPECIAL BY CONSTRUCTION. The ordinary reasons are all wrong, so
+this part is stated precisely. Slot zero is the first row, and it is the only row
+whose COMPLETE INPUT CHAIN IS CLOSED. Its GDN block runs under the same guard and
+the same write expression as every other GDN row, with no layer-0 branch, at
+prefill.cpp 5264 and 5274 to 5275. Layer 0's GDN input is the embedding-derived
+residual at src/core/verify.cpp 1606 to 1608, a function of the chunk's token ids
+alone. And layer 0 sits OUTSIDE the loop core, recorded as core [16,32) with T=2
+in the window2 engine log, so it is visited once per chunk with no adapter, while
+rows 16 to 31 are visited twice and rows 23 to 33 are cumulative pass-1 images.
+Therefore slot zero's carry evolves as a closed function of its own carry and this
+chunk's token ids, and no other row has that property, because every other row's
+input includes upstream layers' outputs.
+
+ONE CLARIFICATION THAT PREVENTS A MISREADING. Identical across chunks one through
+six is a CROSS-LEG comparison, meaning at each chunk the two legs' slot-0 fields
+are equal. It is not a claim that slot 0 is constant across chunks.
+
+THE RULING. A late onset at slot zero is structurally SURPRISING. It is NOT a
+consequence of how slot zero is formed, and the source refutes every formation
+mechanism. Five are refuted:
+
+  mechanism                                      verdict                       coordinate
+  different code path                            refuted                       5264, 5274 to 5275
+  read from a pre-accumulation buffer            refuted for the hashed value  8251, 4174 to 4175
+  head or embedding-adjacent, after context      refuted                       8250 to 8251
+  accumulator crossing a representable boundary  refuted as an explanation     4174 to 4175, 5275
+  first element, earlier elements dominant       refuted                       8252 to 8254
+
+The grounds, in the ruling's own substance. Code path: one write expression for
+all GDN rows, with no layer-0 branch, at 5264 and 5274 to 5275, and the only
+per-layer specials are the loop-core boundaries at loop_adapter.cu 1298 and 1304
+to 1305. Buffer: reading a pre-accumulation buffer would be chunking-dependent,
+and that is refuted for the hashed value because the hash covers the accumulated
+carry rather than the pre-accumulation buffer, at 8251 and 4174 to 4175, while
+its INPUT is embedding-only at 1606 to 1608. Axis: no head or embedding-adjacent
+sensitivity exists to be triggered only after context, because the axis is GDN
+layer rows and no head index exists, at 8250 to 8251. Accumulator: the need for
+small differences to cross a representable boundary is refuted as an explanation
+because the row IS the complete carry, recurrence plus conv, so a difference not
+in the row is not carried, and there is no unhashed channel where a
+sub-representable difference could wait, at 4174 to 4175 and 5275. Dominance:
+that earlier elements of a buffer agree by dominance is refuted because the
+digest is FNV-1a over raw bytes and is not magnitude-sensitive, so agreement
+means the bytes are equal rather than that a small term is dominated, at 8252 to
+8254.
+
+WHY IT IS SURPRISING. Equality at slot 0 is byte equality of layer 0's whole
+carry. Given byte-equal carry, the same token ids for the chunk, and chunks 1
+through 9 all being 16384 tokens with residency and CPU share and PCIe frozen
+under the flag, there is no chunk-varying structural input that could newly
+perturb layer 0 at chunk 6. Determinism of layer 0's block given identical inputs
+implies it should stay equal, and it did not.
+
+THE TWO REMAINING BRANCHES, both named and neither chosen.
+Branch one: the early equalities were false equalities of the SIXTEEN-BIT
+TRUNCATED digest, because the print is four hex digits of a masked value at 8254
+and at generate.cpp 20452. The runner's own caution, at
+run/notes_block_20261216_runner_approve_extension_audit.txt line 88: four hex
+digits per slot do not prove equality. Six consecutive false equalities would be
+one-in-65536 per comparison, so this branch is quantitatively negligible, and
+that figure is truncation arithmetic rather than a measure of the state.
+Branch two: layer 0's block is not a function of carry and token ids alone in this
+deployment.
+The ruling names neither branch. The campaign's own record already lists layer 0
+helper row values as a ranked suspect, at
+run/notes_block_20261216_divergence_lanes.txt ranked entry 3, and that is a record
+rather than the ruling's inference.
+
+THE DISTINCTION THAT MAKES SLOT ZERO THE MOST DISCRIMINATING SLOT RATHER THAN THE
+LEAST. Since every formation mechanism is refuted, slot zero's late onset is not a
+consequence of how the value is formed but a coincidence of WHEN: the first chunk
+at which a chunk-index-independent influence reached a row whose inputs are
+otherwise closed. This is a different coin from which rows happened to agree; it
+is which chunk happened to be first. That is what makes slot zero the most
+discriminating slot, because its agreement cannot be inherited from upstream
+agreement and therefore cannot be explained away by downstream propagation.
+
+THE ONE READOUT THAT SETTLES IT. A proposal only, NOT IMPLEMENTED. Per chunk, the
+digest of layer 0's GDN row ENTERING the walk and EXITING it, paired on the same
+row and the same chunk, at FULL width rather than masked to sixteen bits. Exiting
+already exists as the GDN_HASH field. Entering is already in the planned
+instrumentation mask, as entering GDN state plus conv history at layer 0 and
+layer 1 at 2 times 3.12 MiB, at
+run/notes_block_20261216_job5_q13_verdicts.txt line 101 and
+run/notes_block_20261216_dossier_verdicts_brief4_design3.txt line 63. No NEW
+instrument is needed, then, only the pairing and a full-width digest.
+What each outcome would mean. If entering differs while exiting agreed at the
+prior chunk, the influence arrived from outside. If entering agrees through chunk
+6 and exiting first differs at 6 or 7, branch two is established without a cause
+being named. This readout is available only from new instrumentation and is not
+derivable from logs already held.
+
+THE OTHER ARM, CORRECTED IN PLACE. The version of this block that stood here
+recorded that cross-arm corroboration was impossible because no second arm carried
+the GDN state hash, and concluded CONFINEMENT BY ABSENCE OF THE INSTRUMENT. That
+finding WAS WRONG AND IS WITHDRAWN. It was read from the wrong log files. The
+zero it reported was a count of hits in log sets that are not the canonical
+per-leg logs of the arms in question, so what it recorded was a missing line in
+the wrong place, not an emitter that was off. The notes files it leaned on are
+run/notes_block_20261216_range_fix_approval_handoffs_job4.txt lines 86 and 105,
+and run/notes_block_20261216_dossier_verdicts_brief4_design3.txt line 12; a
+reader who meets the withdrawn claim in the wild will usually meet it through
+those. The true position, from an oracle ruling this date, follows.
+
+THE TRUE POSITION, read-from-logs per that ruling.
+The state-hash lines are PRESENT in all three arms, one hundred and twenty lines
+per arm, being forty per leg across three legs. What differs between the arms is
+their CONTENT, not their presence. Measured per arm:
+  clean arm     20 distinct values; its forty-line block repeats identically
+                three times across its three legs.
+  divergent B   49 distinct values; its leg blocks differ from each other.
+  divergent C   53 distinct values; its leg blocks differ from each other.
+
+THE CONSEQUENCE. The clean arm carries the same block three times, so its legs
+cannot be told apart by this instrument, while both divergent arms carry distinct
+values per leg. Arm C therefore INDEPENDENTLY CORROBORATES the slot-zero
+observation, and the earlier statement that only one arm could speak to it is
+false. The two replacements, at the strength the counts carry:
+  SUPPORTED: both divergent arms produced distinct state-hash values per leg.
+  NOT SUPPORTED: both divergent arms lost claim ordinality. The claim-trace
+    instrument itself was absent in arm C even though the state hash was present,
+    so that narrower claim reduces to arm B alone, at a count of one.
+Left standing and not part of this correction: the window2 legs are not parity
+data, because leg 1 ended with a 503 and the engine was killed for 300 seconds of
+silence, at window2/records/leg_warm_repeat_1.json. That is a fact about window2
+and it neither supports nor rescues the withdrawn claim.
+
+WHAT TO DISTRUST, for anyone repeating this check. Absence of an instrument line
+in a per-leg log is NOT evidence that the instrument was off. The same quantity
+may be emitted under a different name, or by a different hook, in a different
+arm, and a search for one spelling misses the other. Before concluding that an
+arm lacks an instrument, confirm which emitter is expected for that arm and where
+it writes. Search with a text-safe tool as well: engine logs contain null bytes,
+and a naive text search reports no hits on a file that does hold the lines.
+
+ONE RESOLVED DOUBT, kept because it was checked rather than assumed. The per-row
+boundary is sound, so branch one cannot be blamed on a misaligned carve:
+generate.cpp 20448 uses a computed per-row size while prefill.cpp 8251 uses the
+row float count, and src/core/conversation_state.cpp lines 157 and 158 make the
+two agree by construction.
+
+THE HONESTY FLAG, and it is not smoothed. The source gives ONE line per prefill
+invocation per session and stage, which is two per chunk with two stages, while
+the record holds FORTY lines per leg. The four-per-chunk multiplicity is NOT
+derivable from the emitter reading. The ruling does not resolve it, and the
+onset-table work owns it. It stands here as an open discrepancy: not explained
+away, and not deleted because it is inconvenient. The within-chunk order this
+file records in Section 16 is a log-side reading of the emissions; it does not
+derive the multiplicity from the emitter, and it does not close this.
+
+END OF RECORD.

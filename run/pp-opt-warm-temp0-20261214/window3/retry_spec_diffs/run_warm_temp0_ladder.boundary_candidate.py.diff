@@ -1,0 +1,375 @@
+--- retry_spec_pre_snapshots/run_warm_temp0_ladder.boundary_candidate.py	2026-12-15 03:03:15.619852783 +0100
++++ run_warm_temp0_ladder.boundary_candidate.py	2026-12-15 05:45:11.228737514 +0100
+@@ -138,6 +138,213 @@
+ class StopRequested(Exception):
+     pass
+ 
++class PortOccupied(BootFailed):
++    pass
++
++GPU_MARKERS = ("HW Exception by GPU", "reason :", "VRAM free", "pin FAILED")
++BUCKETS = {
++    "port_occupied_burn": None,
++    "transient_engine_crash": "transient",
++    "transient_engine_hang": "transient",
++    "transient_boot_launch": "transient",
++    "engine_pid_gone": "transient",
++    "health_lost_between_legs": "transient",
++    "engine_process_changed": "transient",
++    "leg_timeout": "transient",
++    "infra_unknown": "transient",
++    "invalid_evidence": "evidence",
++    "invalid_drafts": "evidence",
++    "deterministic_path_or_config": "lost_replay",
++    "deterministic_config_or_gate": "lost_replay",
++    "deterministic_data": "lost_replay",
++}
++
++def last_log_lines(p: Path, n: int) -> list:
++    try:
++        raw = p.read_bytes().replace(b"\x00", b"").decode(errors="replace")
++        return raw.splitlines()[-n:]
++    except OSError:
++        return []
++
++def gpu_error_lines(adir: Path) -> list:
++    out = []
++    for name in ("logs/engine.log", "logs/boot-window.log"):
++        for ln in last_log_lines(adir / name, 400):
++            if any(m in ln for m in GPU_MARKERS):
++                out.append(ln.strip()[:400])
++    return out[:40]
++
++def leg_failure_text(adir: Path, err: str) -> str:
++    parts = [err]
++    for p in sorted((adir / "records").glob("leg_*.json")):
++        try:
++            r = json.loads(p.read_text())
++        except (OSError, ValueError):
++            continue
++        parts.append(str(r.get("http_error") or ""))
++        parts.append("same_process=" + str(r.get("same_process")))
++    return "\n".join(parts)
++
++def classify_boot_failure(text: str) -> str:
++    if "health timeout" in text or "engine pid not found" in text:
++        if any(m in text for m in GPU_MARKERS):
++            return "transient_boot_launch"
++        for m in ("it needs --native", "No such file or directory",
++                  "REFUSING: existing socket", "usage:"):
++            if m in text:
++                return "deterministic_path_or_config"
++        return "infra_unknown"
++    return "deterministic_config_or_gate"
++
++def classify_leg_failure(text: str) -> str:
++    if "stopped unexpectedly" in text or "same_process=False" in text:
++        return "transient_engine_crash"
++    if "said nothing for" in text:
++        return "transient_engine_hang"
++    if "timed out" in text:
++        return "leg_timeout"
++    return "infra_unknown"
++
++def classify_runtime_error(text: str) -> str:
++    if "engine pid gone" in text:
++        return "engine_pid_gone"
++    if "health lost between legs" in text:
++        return "health_lost_between_legs"
++    return "infra_unknown"
++
++def classify_leg_records(records: list | None) -> str:
++    for r in records or []:
++        if r.get("valid"):
++            continue
++        txt = (r.get("http_error") or "") + " same_process=" + str(r.get("same_process"))
++        return classify_leg_failure(txt)
++    return "infra_unknown"
++
++def drain_ok() -> bool:
++    for d in Path("/proc").glob("[0-9]*"):
++        try:
++            exe = os.readlink(str(d / "exe"))
++        except OSError:
++            continue
++        if exe.endswith(("rpcw-hip/strata", "rpcw-cuda/strata-expert-helper")):
++            return False
++        try:
++            cmd = (d / "cmdline").read_bytes()
++        except OSError:
++            continue
++        if b"serve/server.py" in cmd or b"pair_supervisor.py" in cmd:
++            return False
++    try:
++        pid = json.loads((ROOT / "run/prod-swift15-f16kv-mixed-supervisor.json")
++                         .read_text()).get("supervisor_pid")
++        if pid and b"pair_supervisor.py" in Path(f"/proc/{pid}/cmdline").read_bytes():
++            return False
++    except (OSError, ValueError):
++        pass
++    for sock in ("run/prod-iq3xxs-ud-mixed.sock", "run/prod-iq3xxs-ud-mixed2.sock"):
++        if (ROOT / sock).exists():
++            return False
++    return True
++
++def ensure_drained() -> bool:
++    if stop_stack() == 0 and drain_ok():
++        return True
++    time.sleep(30)
++    if stop_stack() != 0:
++        return False
++    return drain_ok()
++
++def write_failure_json(adir: Path, att: dict, records: list | None) -> None:
++    d = {"attempt": att.get("attempt"), "fail_class": att.get("fail_class"),
++         "signature": att.get("signature"), "retry_of": att.get("retry_of"),
++         "gpu_error_lines": gpu_error_lines(adir),
++         "engine_log_tail": last_log_lines(adir / "logs/engine.log", 40),
++         "boot_window_log_tail": last_log_lines(adir / "logs/boot-window.log", 40),
++         "drain": att.get("drain")}
++    if records is not None:
++        d["legs"] = [{"leg": r.get("leg"), "http_status": r.get("http_status"),
++                      "http_error": (r.get("http_error") or "")[:500],
++                      "same_process": r.get("same_process"), "mem": r.get("mem")}
++                     for r in records]
++    else:
++        legs = []
++        for p in sorted((adir / "records").glob("leg_*.json")):
++            try:
++                r = json.loads(p.read_text())
++            except (OSError, ValueError):
++                continue
++            legs.append({"leg": r.get("leg"), "http_status": r.get("http_status"),
++                         "http_error": (r.get("http_error") or "")[:500],
++                         "same_process": r.get("same_process"), "mem": r.get("mem")})
++        if legs:
++            d["legs"] = legs
++    try:
++        (adir / "records/failure.json").write_text(json.dumps(d, indent=1))
++    except OSError:
++        pass
++
++def new_outcome(variant: str, lost_reruns: int) -> dict:
++    return {"variant": variant, "attempts": [], "retries_used": 0, "burns": 0,
++            "budgets": {"transient": 1, "evidence": lost_reruns, "lost_replay": lost_reruns},
++            "bucket_used": {"transient": 0, "evidence": 0, "lost_replay": 0},
++            "cap": lost_reruns + 2}
++
++def retry_of_field(outcome: dict) -> dict | None:
++    lf = outcome.get("last_fail")
++    if not lf:
++        return None
++    return {"attempt": lf["attempt"], "fail_class": lf["fail_class"]}
++
++def declare_lost(outcome: dict, att: dict, fail_class: str) -> None:
++    outcome["status"] = "lost"
++    outcome["lost_cause"] = {"fail_class": fail_class, "attempt": att.get("attempt"),
++                             "signature": att.get("signature")}
++
++def may_retry(outcome: dict, att: dict, fail_class: str) -> bool:
++    bucket = BUCKETS.get(fail_class, "transient")
++    if bucket is None:
++        prev = outcome["attempts"][-2] if len(outcome["attempts"]) >= 2 else None
++        if prev is not None and prev.get("real_attempt") is False:
++            declare_lost(outcome, att, fail_class)
++            return False
++        outcome["burns"] += 1
++        att["real_attempt"] = False
++        log(f"VARIANT {outcome['variant']} attempt {att['attempt']}: burn ({fail_class}); free, once")
++        return True
++    budget = outcome["budgets"].get(bucket, 0)
++    used = outcome["bucket_used"].get(bucket, 0)
++    real_started = sum(1 for a in outcome["attempts"] if a.get("real_attempt", True))
++    if real_started >= outcome["cap"]:
++        declare_lost(outcome, att, fail_class)
++        return False
++    if used >= budget:
++        declare_lost(outcome, att, fail_class)
++        return False
++    outcome["bucket_used"][bucket] = used + 1
++    outcome["retries_used"] += 1
++    log(f"VARIANT {outcome['variant']} attempt {att['attempt']}: {fail_class} -> retry {used + 1}/{budget} of {bucket}")
++    return True
++
++def retry_gate(outcome: dict, att: dict, adir: Path, fail_class: str,
++               records: list | None = None) -> bool:
++    att["fail_class"] = fail_class
++    att["signature"] = (att.get("error") or fail_class)[:120]
++    att["gpu_error_lines"] = gpu_error_lines(adir)
++    outcome["last_fail"] = {"attempt": att["attempt"], "fail_class": fail_class}
++    if not may_retry(outcome, att, fail_class):
++        write_failure_json(adir, att, records)
++        return False
++    drained = ensure_drained()
++    att["drain"] = drained
++    if not drained:
++        att["fail_class"] = "infra_drain_failed"
++        declare_lost(outcome, att, "infra_drain_failed")
++        write_failure_json(adir, att, records)
++        return False
++    write_failure_json(adir, att, records)
++    return True
++
++
+ 
+ def stop_requested() -> bool:
+     return (OUT / "STOP").exists()
+@@ -485,7 +692,7 @@
+ def boot(adir: Path, variant: str) -> dict:
+     ok, why = wait_health(5)
+     if ok:
+-        raise BootFailed("something already serves :8009 before the window boot")
++        raise PortOccupied("something already serves :8009 before the window boot")
+     env = {**os.environ,
+            "STRATA_PROD_BIN": str(ENGINE.parents[1]),
+            "STRATA_PROD_CONFIG": str(adir / "window-config.json"),
+@@ -904,9 +1111,10 @@
+     }
+ 
+ 
+-def stop_stack() -> None:
++def stop_stack() -> int:
+     log("stop-all: stopping the window stack")
+-    subprocess.run(["bash", "-c", str(STOP_ALL)], capture_output=True, text=True)
++    r = subprocess.run(["bash", "-c", str(STOP_ALL)], capture_output=True, text=True)
++    return 0 if r.returncode == 0 else (r.returncode or 1)
+ 
+ 
+ def cleanup_sess(adir: Path) -> None:
+@@ -982,18 +1190,28 @@
+ 
+ 
+ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
+-    outcome = {"variant": variant, "attempts": []}
++    outcome = new_outcome(variant, lost_reruns)
+     if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
+         outcome["diagnostic"] = boundary_marker(variant)
+-    for i in range(lost_reruns + 1):
++    i = 0
++    while True:
+         if stop_requested():
+             log("STOP file found; ending the ladder")
+             raise StopRequested(variant)
++        if i > 0 and sum(1 for a in outcome["attempts"]
++                         if a.get("real_attempt", True)) >= outcome["cap"]:
++            lf = outcome.get("last_fail") or {}
++            outcome["status"] = "lost"
++            outcome["lost_cause"] = {"fail_class": lf.get("fail_class", "unknown"),
++                                     "attempt": lf.get("attempt")}
++            return outcome
+         adir = attempt_dir(variant, i)
+         adir.mkdir(parents=True, exist_ok=True)
+         (adir / "logs").mkdir(exist_ok=True)
+         (adir / "records").mkdir(exist_ok=True)
+-        att = {"attempt": i, "dir": str(adir)}
++        att = {"attempt": i, "dir": str(adir), "real_attempt": True,
++               "fail_class": None, "signature": None, "retry_of": retry_of_field(outcome),
++               "gpu_error_lines": [], "drain": None}
+         if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
+             att["diagnostic"] = boundary_marker(variant)
+         outcome["attempts"].append(att)
+@@ -1011,11 +1229,21 @@
+                 att["status"] = "invalid_legs"
+                 att["invalid_legs"] = invalid
+                 log(f"VARIANT {variant} attempt {i}: invalid legs {invalid}; rerunning")
++                if not retry_gate(outcome, att, adir, classify_leg_records(records), records):
++                    if outcome.get("status") == "lost":
++                        return outcome
++                    continue
++                i += 1
+                 continue
+             if not verdict["one_engine_process_all_legs"]["pass"]:
+                 att["status"] = "invalid_legs"
+                 att["invalid_legs"] = ["one_engine_process_all_legs"]
+                 log(f"VARIANT {variant} attempt {i}: engine process changed between legs; setting lost; rerunning")
++                if not retry_gate(outcome, att, adir, "engine_process_changed"):
++                    if outcome.get("status") == "lost":
++                        return outcome
++                    continue
++                i += 1
+                 continue
+             if variant == "helper_no_spec_mt_min":
+                 bad_drafts = []
+@@ -1034,6 +1262,11 @@
+                     att["status"] = "invalid_drafts"
+                     att["invalid_legs"] = bad_drafts
+                     log(f"VARIANT {variant} attempt {i}: drafts not proven 0 of 0 in legs {bad_drafts}; fail closed, rerunning")
++                    if not retry_gate(outcome, att, adir, "invalid_drafts"):
++                        if outcome.get("status") == "lost":
++                            return outcome
++                        continue
++                    i += 1
+                     continue
+             if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT and DRAFTING == "on":
+                 after_pin = pin_scan(adir / "logs/engine.log")
+@@ -1059,6 +1292,11 @@
+                          "bad": bad_evidence, "limitations": EVIDENCE_LIMITATIONS}, indent=1))
+                     log(f"VARIANT {variant} attempt {i}: bad capture/evidence ({len(bad_evidence)} gates); "
+                         f"not a pass and not a completed mismatch; rerunning")
++                    if not retry_gate(outcome, att, adir, "invalid_evidence"):
++                        if outcome.get("status") == "lost":
++                            return outcome
++                        continue
++                    i += 1
+                     continue
+                 (adir / "records/evidence.json").write_text(json.dumps(
+                     {"leg_gates": verdict["evidence"], "pin_gates": pin_gates,
+@@ -1088,20 +1326,57 @@
+             if variant in NO_BORROW_VARIANTS:
+                 outcome["status"] = "skipped_boot_fail"
+                 return outcome
++            if isinstance(e, PortOccupied):
++                fail_class = "port_occupied_burn"
++            else:
++                fail_class = classify_boot_failure(att["error"] + "\n" +
++                                                   "\n".join(last_log_lines(adir / "logs/engine.log", 40)) + "\n" +
++                                                   "\n".join(last_log_lines(adir / "logs/boot-window.log", 40)))
++            if not retry_gate(outcome, att, adir, fail_class):
++                if outcome.get("status") == "lost":
++                    return outcome
++                continue
++            i += 1
+             continue
+         except LegInvalid as e:
+             att["status"] = "leg_invalid"
+             att["error"] = str(e)[-400:]
+             log(f"VARIANT {variant} attempt {i}: invalid leg: {att['error']}")
++            fail_class = "deterministic_data" if "payload sha" in att["error"] else \
++                classify_leg_failure(att["error"] + "\n" + leg_failure_text(adir, ""))
++            if not retry_gate(outcome, att, adir, fail_class):
++                if outcome.get("status") == "lost":
++                    return outcome
++                continue
++            i += 1
+             continue
+         except RuntimeError as e:
+             att["status"] = "attempt_error"
+             att["error"] = str(e)[-400:]
+             log(f"VARIANT {variant} attempt {i}: error: {att['error']}")
++            if not retry_gate(outcome, att, adir, classify_runtime_error(att["error"])):
++                if outcome.get("status") == "lost":
++                    return outcome
++                continue
++            i += 1
++            continue
++        except StopRequested:
++            raise
++        except Exception as e:
++            att["status"] = "attempt_error"
++            att["error"] = str(e)[-400:]
++            log(f"VARIANT {variant} attempt {i}: error: {att['error']}")
++            if not retry_gate(outcome, att, adir, "infra_unknown"):
++                if outcome.get("status") == "lost":
++                    return outcome
++                continue
++            i += 1
+             continue
+         finally:
+             stop_stack()
+-    outcome.setdefault("status", "lost")
++    outcome["status"] = "lost"
++    outcome["lost_cause"] = {"fail_class": outcome.get("last_fail", {}).get("fail_class", "unknown"),
++                             "attempt": outcome.get("last_fail", {}).get("attempt")}
+     return outcome
+ 
+ 

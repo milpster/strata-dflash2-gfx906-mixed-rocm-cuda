@@ -1,0 +1,136 @@
+{
+ "arm": "PROD-4172487",
+ "url": "http://127.0.0.1:8009/v1/chat/completions",
+ "rows": [
+  {
+   "name": "arith",
+   "prompt": "2+2=",
+   "max_tokens": 64,
+   "n_variants": 1,
+   "runs": [
+    {
+     "i": 0,
+     "sha256": "f891e36ee1add22532c7c1bc34db97739ff3fcc1ae29ad4e50d101e0d004a558",
+     "chars": 13,
+     "text": "2 + 2 = **4**",
+     "thinking_chars": 54
+    },
+    {
+     "i": 1,
+     "sha256": "f891e36ee1add22532c7c1bc34db97739ff3fcc1ae29ad4e50d101e0d004a558",
+     "chars": 13,
+     "text": "2 + 2 = **4**",
+     "thinking_chars": 54
+    },
+    {
+     "i": 2,
+     "sha256": "f891e36ee1add22532c7c1bc34db97739ff3fcc1ae29ad4e50d101e0d004a558",
+     "chars": 13,
+     "text": "2 + 2 = **4**",
+     "thinking_chars": 54
+    },
+    {
+     "i": 3,
+     "sha256": "f891e36ee1add22532c7c1bc34db97739ff3fcc1ae29ad4e50d101e0d004a558",
+     "chars": 13,
+     "text": "2 + 2 = **4**",
+     "thinking_chars": 54
+    },
+    {
+     "i": 4,
+     "sha256": "f891e36ee1add22532c7c1bc34db97739ff3fcc1ae29ad4e50d101e0d004a558",
+     "chars": 13,
+     "text": "2 + 2 = **4**",
+     "thinking_chars": 54
+    },
+    {
+     "i": 5,
+     "sha256": "f891e36ee1add22532c7c1bc34db97739ff3fcc1ae29ad4e50d101e0d004a558",
+     "chars": 13,
+     "text": "2 + 2 = **4**",
+     "thinking_chars": 71
+    },
+    {
+     "i": 6,
+     "sha256": "f891e36ee1add22532c7c1bc34db97739ff3fcc1ae29ad4e50d101e0d004a558",
+     "chars": 13,
+     "text": "2 + 2 = **4**",
+     "thinking_chars": 71
+    },
+    {
+     "i": 7,
+     "sha256": "f891e36ee1add22532c7c1bc34db97739ff3fcc1ae29ad4e50d101e0d004a558",
+     "chars": 13,
+     "text": "2 + 2 = **4**",
+     "thinking_chars": 71
+    }
+   ],
+   "splits": []
+  },
+  {
+   "name": "code",
+   "prompt": "def add(a, b):\n    return",
+   "max_tokens": 64,
+   "n_variants": 1,
+   "runs": [
+    {
+     "i": 0,
+     "sha256": "bfe1636e3e096cc8f75ffa9ae62a974c9fd0a13134f1ca446ac76d0b6a4cf7a6",
+     "chars": 39,
+     "text": "```python\ndef add(a, b):\n    return a +",
+     "thinking_chars": 210
+    },
+    {
+     "i": 1,
+     "sha256": "bfe1636e3e096cc8f75ffa9ae62a974c9fd0a13134f1ca446ac76d0b6a4cf7a6",
+     "chars": 39,
+     "text": "```python\ndef add(a, b):\n    return a +",
+     "thinking_chars": 210
+    },
+    {
+     "i": 2,
+     "sha256": "bfe1636e3e096cc8f75ffa9ae62a974c9fd0a13134f1ca446ac76d0b6a4cf7a6",
+     "chars": 39,
+     "text": "```python\ndef add(a, b):\n    return a +",
+     "thinking_chars": 210
+    },
+    {
+     "i": 3,
+     "sha256": "bfe1636e3e096cc8f75ffa9ae62a974c9fd0a13134f1ca446ac76d0b6a4cf7a6",
+     "chars": 39,
+     "text": "```python\ndef add(a, b):\n    return a +",
+     "thinking_chars": 210
+    },
+    {
+     "i": 4,
+     "sha256": "bfe1636e3e096cc8f75ffa9ae62a974c9fd0a13134f1ca446ac76d0b6a4cf7a6",
+     "chars": 39,
+     "text": "```python\ndef add(a, b):\n    return a +",
+     "thinking_chars": 210
+    },
+    {
+     "i": 5,
+     "sha256": "bfe1636e3e096cc8f75ffa9ae62a974c9fd0a13134f1ca446ac76d0b6a4cf7a6",
+     "chars": 39,
+     "text": "```python\ndef add(a, b):\n    return a +",
+     "thinking_chars": 210
+    },
+    {
+     "i": 6,
+     "sha256": "bfe1636e3e096cc8f75ffa9ae62a974c9fd0a13134f1ca446ac76d0b6a4cf7a6",
+     "chars": 39,
+     "text": "```python\ndef add(a, b):\n    return a +",
+     "thinking_chars": 210
+    },
+    {
+     "i": 7,
+     "sha256": "bfe1636e3e096cc8f75ffa9ae62a974c9fd0a13134f1ca446ac76d0b6a4cf7a6",
+     "chars": 39,
+     "text": "```python\ndef add(a, b):\n    return a +",
+     "thinking_chars": 210
+    }
+   ],
+   "splits": []
+  }
+ ]
+}

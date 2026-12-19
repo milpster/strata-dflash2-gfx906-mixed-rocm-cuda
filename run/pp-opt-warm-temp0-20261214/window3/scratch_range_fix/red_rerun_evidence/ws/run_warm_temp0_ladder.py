@@ -1,0 +1,1 @@
+/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.py

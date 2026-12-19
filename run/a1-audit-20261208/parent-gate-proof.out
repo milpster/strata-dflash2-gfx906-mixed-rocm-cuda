@@ -1,0 +1,82 @@
+record: bench/fault-va/out/speed-window-20261208/.gate-proof/dec08-lent2-prefill.json  arm=speed-lent2 requests=1
+boot#1 prefill call slice: 2211..4670
+
+PASS (i) CLEAN passes :: LEG GATE speed-lent2/speed-lent2-pp80k: requests=1 done=1 range=2211..4670 -> CLEAN
+PASS (i) CLEAN writes no .INVALID
+PASS (ii) foreign traffic INVALID :: LEG GATE speed-lent2/speed-lent2-pp80k: requests=1 done=2 range=2211..4756 -> FOREIGN-TRAFFIC: 1 completion(s) the driver did NOT send inside the leg. Leg INVALID (foreign.json.INVALID); not banked.
+PASS (ii) foreign writes .INVALID
+PASS (ii) gate leaves the record bytes untouched
+PASS (iii) second write refused
+PASS (iv) truncated slice INVALID :: LEG GATE speed-lent2/speed-lent2-pp80k: slice 2211..20595 runs past the boot log end (19595) -> TRUNCATED. Leg INVALID (truncated.json.INVALID); not banked.
+PASS (v) empty slice INVALID :: LEG GATE speed-lent2/speed-lent2-pp80k: slice 2211..2211 is EMPTY (no bytes appended) -> Leg INVALID (empty.json.INVALID); not banked.
+PASS (vi) done<expected INVALID :: LEG GATE speed-lent2/speed-lent2-pp80k: requests=2 done=1 range=2211..4670 -> MISSING-COMPLETIONS: 1 completion(s) never landed in the leg slice (wrong --blog, truncated run, or a lost flush). Leg INVALID (short.json.INVALID); not banked.
+PASS (vii) missing --blog INVALID (rc 5) :: LEG GATE speed-lent2/speed-lent2-pp80k: cannot read boot log /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/does-not-exist.log: [Errno 2] No such file or directory: '/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/does-not-exist.log' -> Leg INVALID (wrongblog-missing.json.INVALID); not banked.
+PASS (vii) wrong/empty --blog INVALID :: LEG GATE speed-lent2/speed-lent2-pp80k: slice 2211..0 is EMPTY (no bytes appended) -> Leg INVALID (wrongblog-empty.json.INVALID); not banked.
+PASS (viii) invalidated-only leg refused
+PASS (viii) selector CLI exits 2 when only invalidated :: no VALID record for speed-lent2-speed-lent2-pp80k.json under /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/cases/reader/records (candidates: ['/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/cases/reader/records/20260101T000000-1/speed-lent2-speed-lent2-pp80k.json'])
+PASS (viii) valid older run preferred over newer invalidated run :: /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/cases/reader/records/20251231T000000-1/speed-lent2-speed-lent2-pp80k.json
+PASS (ix) speed_window rejects RUN_ID='' :: rc=2
+PASS (ix) speed_window rejects RUN_ID='.' :: rc=2
+PASS (ix) speed_window rejects RUN_ID='..' :: rc=2
+PASS (ix) speed_window rejects RUN_ID='a/b' :: rc=2
+PASS (ix) speed_window rejects RUN_ID='a b' :: rc=2
+PASS (ix) speed_compare rejects RUN_ID='' :: rc=2
+PASS (ix) speed_compare rejects RUN_ID='.' :: rc=2
+PASS (ix) speed_compare rejects RUN_ID='..' :: rc=2
+PASS (ix) speed_compare rejects RUN_ID='a/b' :: rc=2
+PASS (ix) speed_compare rejects RUN_ID='a b' :: rc=2
+PASS (ix) fillcheck rejects RUN_ID='' :: rc=2
+PASS (ix) fillcheck rejects RUN_ID='.' :: rc=2
+PASS (ix) fillcheck rejects RUN_ID='..' :: rc=2
+PASS (ix) fillcheck rejects RUN_ID='a/b' :: rc=2
+PASS (ix) fillcheck rejects RUN_ID='a b' :: rc=2
+PASS (x) warm gate rc 2 fails arm (rc 2) :: LEG warm FAILED (driver rc 0, gate rc 2) - not banked
+g=2
+LEG warm FAILED (driver rc 1, gate rc 0) - not banked
+d=1
+ok=0
+PASS (x) warm driver rc 1 fails arm (rc 1)
+PASS (x) warm success returns 0
+PASS (x) speed_window wires the shared warm rule
+PASS (xi) speed_compare refuses an existing record :: [23:57:56] REFUSING: record already exists: /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/cases/refuse_speed_compare/records/probe/cmp-prev-p1-pp80k.json (a re-fire must use a new RUN_ID)
+PASS (xi) fillcheck refuses an existing record :: [23:57:56] REFUSING: record already exists: /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/cases/refuse_fillcheck/records/probe/cmp-prev-p1-pp80k.json (a re-fire must use a new RUN_ID)
+PASS (xii) requests as string INVALID (rc 6 + marker, no traceback) :: LEG GATE speed-lent2/speed-lent2-pp80k: record 'requests' is str, not a list. Leg INVALID (schema-string.json.INVALID); not banked.
+PASS (xii) requests as dict INVALID (rc 6 + marker, no traceback) :: LEG GATE speed-lent2/speed-lent2-pp80k: record 'requests' is dict, not a list. Leg INVALID (schema-dict.json.INVALID); not banked.
+PASS (xii) requests as int INVALID (rc 6 + marker, no traceback) :: LEG GATE speed-lent2/speed-lent2-pp80k: record 'requests' is int, not a list. Leg INVALID (schema-int.json.INVALID); not banked.
+PASS (xiii) unreadable boot log -> rc 5 + marker, no traceback :: LEG GATE speed-lent2/speed-lent2-pp80k: cannot read boot log /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/unreadable.log: [Errno 13] Permission denied: '/mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/unreadable.log' -> Leg INVALID (unreadable-blog.json.INVALID); not banked.
+PASS (xiv) resolver refuses an invalidated-only flat record :: REFUSED
+PASS (xiv) no fire_* carries a flat-record fallback
+PASS (xv) regress-table ignores an invalidated warm leg
+PASS (xv) regress-table still reads a valid warm leg
+PASS (xv) legacy analyzer reports the valid leg, not the invalidated one :: CHAMP-80000  kind=prefill pp=    80.0 tg=  160.0 wall=   1.00
+median[prefill pp] = 80.0 tok/s  (n=1)
+median[prefill tg] = 160.0 tok/s  (n=1)
+PASS (xvi) record JSON as scalar -> rc 6 + .INVALID, no traceback :: LEG GATE record-scalar.json: record JSON is str, not an object -> Leg INVALID (record-scalar.json.INVALID); not banked.
+PASS (xvi) record JSON as list -> rc 6 + .INVALID, no traceback :: LEG GATE record-list.json: record JSON is list, not an object -> Leg INVALID (record-list.json.INVALID); not banked.
+PASS (xvi) record JSON as null -> rc 6 + .INVALID, no traceback :: LEG GATE record-null.json: record JSON is NoneType, not an object -> Leg INVALID (record-null.json.INVALID); not banked.
+PASS (xix) valid object still CLEANs :: LEG GATE speed-lent2/speed-lent2-pp80k: requests=1 done=1 range=2211..4670 -> CLEAN
+PASS (xx) repaired-in-place record with an existing .INVALID is still refused :: gate_rc=0 marker=True resolver=REFUSED
+PASS (xxi) truncated-json -> rc 6 + no traceback :: rc=6 stderr=''
+PASS (xxi) truncated-json -> .INVALID written and well-formed :: marker=True
+PASS (xxi) truncated-json -> resolver refuses the marked record :: REFUSED
+     xxi truncated-json: rc=6 marker=written verdict=INVALID resolver=REFUSED traceback=no
+PASS (xxii) invalid-utf8 -> rc 6 + no traceback :: rc=6 stderr=''
+PASS (xxii) invalid-utf8 -> .INVALID written and well-formed :: marker=True
+PASS (xxii) invalid-utf8 -> resolver refuses the marked record :: REFUSED
+     xxii invalid-utf8: rc=6 marker=written verdict=INVALID resolver=REFUSED traceback=no
+PASS (xxiii) deep-nesting -> rc 6 + no traceback :: rc=6 stderr=''
+PASS (xxiii) deep-nesting -> .INVALID written and well-formed :: marker=True
+PASS (xxiii) deep-nesting -> resolver refuses the marked record :: REFUSED
+     xxiii deep-nesting: rc=6 marker=written verdict=INVALID resolver=REFUSED traceback=no
+PASS (xxiv) read-only dir, truncated-json -> rc 6, one marker-failure line, no traceback :: rc=6 line='LEG GATE: CANNOT WRITE MARKER - marker NOT written for /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/cases/readonly-records/truncated-json.json: [Errno 13] Permission denied: '
+PASS (xxiv) writable control, truncated-json -> rc 6 + well-formed marker :: rc=6 verdict=INVALID
+     xxiv truncated-json: readonly rc=6 marker=absent line=yes | writable rc=6 marker=written
+PASS (xxv) read-only dir, foreign-traffic -> rc 2, one marker-failure line, no traceback :: rc=2 line='LEG GATE: CANNOT WRITE MARKER - marker NOT written for /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/cases/readonly-records/foreign-traffic.json: [Errno 13] Permission denied:'
+PASS (xxv) writable control, foreign-traffic -> rc 2 + well-formed marker :: rc=2 verdict=FOREIGN-TRAFFIC
+     xxv foreign-traffic: readonly rc=2 marker=absent line=yes | writable rc=2 marker=written
+PASS (xxvi) read-only dir, zero-byte-record -> rc 6, one marker-failure line, no traceback :: rc=6 line='LEG GATE: CANNOT WRITE MARKER - marker NOT written for /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/cases/readonly-records/zero-byte-record.json: [Errno 13] Permission denied'
+PASS (xxvi) writable control, zero-byte-record -> rc 6 + well-formed marker :: rc=6 verdict=INVALID
+     xxvi zero-byte-record: readonly rc=6 marker=absent line=yes | writable rc=6 marker=written
+
+PROOF OK: every fail-closed case holds
+PROOF_RC=0

@@ -1,0 +1,41 @@
+--- a/src/core/remote_experts.cpp
++++ b/src/core/remote_experts.cpp
+@@ -675,9 +675,38 @@
+     // the single-window world the engine ran in before stage 4.
+     const uint32_t token = tls_window_token;
+     tls_window_token = 0;
++    // STRATA_HELPER_WAIT_TRACE (diagnostic, default off): one record per window-tier join, written by
++    // the host thread that blocked for the helper's reply.  wait_ms is the helper client's socket read
++    // (queue + compute + transfer of whatever was still outstanding when this thread called finish);
++    // span_ms is the whole finish() call, so span - wait is the client's own validation/scatter.  at_ms
++    // is steady_clock since the epoch, shared with other host-side records of this run - it is NOT a
++    // device clock.  Bounded: the first 8192 records of each thread, then silence.  Off: one cached
++    // branch, no clock read and no counter read on the join path.
++    static const bool helper_wait_trace = [] {
++        const char* v = std::getenv("STRATA_HELPER_WAIT_TRACE");
++        return v != nullptr && *v != '0';
++    }();
++    const double wait_before = helper_wait_trace ? helper_->ms_wait() : 0.0;
++    const auto finish_started = helper_wait_trace ? std::chrono::steady_clock::now()
++                                                  : std::chrono::steady_clock::time_point{};
+     const int rc = helper_->finish(out, proxy_n_embd_, 0, 10, tls_proxy_claims(), proxy_timeout_ms_, got,
+                                    token);
+     proxy_ms_wait_ = helper_->ms_wait();
++    if (helper_wait_trace) {
++        static thread_local int64_t helper_wait_records = 0;
++        if (helper_wait_records++ < 8192) {
++            const auto now = std::chrono::steady_clock::now();
++            const double wait_ms = proxy_ms_wait_ - wait_before;
++            const double span_ms = std::chrono::duration<double, std::milli>(now - finish_started).count();
++            const long long at_ms =
++                std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
++            std::fprintf(stderr,
++                         "strata helper-wait: dev CUDA%d layers %lld-%lld window %u rows %d wait %.3f ms "
++                         "span %.3f ms at %lld ms\n",
++                         device_, (long long) proxy_lo_, (long long) proxy_hi_, (unsigned) token, (int) rows,
++                         wait_ms, span_ms, at_ms);
++        }
++    }
+     if (rc != expert_helper::kOk) {
+         if (proxy_residency_live()) fire_helper_residency_release();   // W1
+         healthy_ = false;

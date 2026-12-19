@@ -1,0 +1,17 @@
+{
+ "variant": "v",
+ "analyzer_sha256": "97a606b5f0b247a84947f3068ac3046884115718b17f1c980a14551aba66f55b",
+ "reader_sha256": "ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4",
+ "verdict": {
+  "attempt_dir": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2-analyzer-check-strict/fixtures/fx_missing",
+  "class": "invalid",
+  "reasons": [
+   "missing_artifact:/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/step2-analyzer-check-strict/fixtures/fx_missing/records/leg_warmup.engine-log.txt"
+  ],
+  "cut": false,
+  "reader_reference": {
+   "selected_row": null
+  },
+  "exit_code": 3
+ }
+}

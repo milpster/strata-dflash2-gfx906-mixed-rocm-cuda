@@ -1,0 +1,4 @@
+  File "/mnt/srcds/Strata/bench/fault-va/fault_maps_probe_passive.py", line 735
+    global SUPERVISOR
+    ^^^^^^^^^^^^^^^^^
+SyntaxError: name 'SUPERVISOR' is used prior to global declaration

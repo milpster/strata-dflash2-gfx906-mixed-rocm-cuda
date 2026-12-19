@@ -1,0 +1,30 @@
+PASS bash -n driver + harness
+PASS 11,000 leg: no marker, no flag, rc0, neutral print :: rc=0 badwords=0 flaggedkey=False :: [23:57:55] mem: min_avail 11000 MiB | max_swap 2012 MiB (recorded, no verdict) | record /mnt/srcds/Strata/bench/fault-va/out/round-readiness-proof-20261208/rec_11000.json
+PASS 12,900 leg: banks clean, no marker, rc0 :: rc=0
+PASS swap delta 512 recorded + printed, occupancy max untouched, no marker, rc0 :: delta=512 max=2460
+PASS DRY_RUN fixture under 13,312 -> non-zero + NOT READY :: rc=1 :: ABORT: box-state gate: MemAvailable 11000 MiB < 13312 MiB required - round must not start (no leg was run) [23:57:55] DRY RUN: box gate would REFUSE the round (rc 1) - NOT READY 
+PASS real DRY_RUN: /proc/meminfo reading takes its consistent branch :: PASS above floor avail=17262 MiB: rc 0 + READY admission :: box state [source /proc/meminfo]: MemAvailable 17262 MiB (16 GiB) | swap in use 2521 MiB of 98303 MiB [23:57:55] DRY RUN: box gate would admit the round - READY 
+PASS unparsed memory line is a loud FAIL :: FAIL memory line did not parse (no numeric MemAvailable) - refusing to derive a verdict
+PASS below-floor fixture: rc 1 + refusal wording + NOT READY :: PASS below floor avail=11000 MiB: rc 1 + refusal wording + NOT READY
+PASS below-floor with wrong required value FAILS :: FAIL below floor avail=11000 MiB: expected rc 1 + refusal wording + NOT READY, got rc=1
+PASS above-floor fixture: rc 0 + READY admission :: PASS above floor avail=20000 MiB: rc 0 + READY admission
+PASS above-floor with rc 1 FAILS :: FAIL above floor avail=20000 MiB: expected rc 0 + READY admission, got rc=1
+PASS verdict: pair A, pair B, agreement, neutral mem line :: [23:57:55] ===== ROUND VERDICT (k2,k1,k2,k1; pairs split) =====|  leg1 speed-lent2 wall_s=170.0  mem: min_avail 14000 MiB | max_swap 0 MiB | swap_delta 0 MiB (recorded, no verdict) | record /mnt/srcds/Strata/bench/fault-va/out/round-readiness-proof-20261208/rec_v1.json|  leg2 speed-lent1 wall_s=165.0  mem: min_avail 14000 MiB | max_swap 0 MiB | swap_delta 512 MiB (recorded, no verdict) | record /mnt/srcds/Strata/bench/fault-va/out/round-readiness-proof-20261208/rec_v2.json|  leg3 speed-lent2 wall_s=172.0  mem: min_avail 14000 MiB | max_swap 0 MiB | swap_delta 0 MiB (recorded, no verdict) | record /mnt/srcds/Strata/bench/fault-va/out/round-readiness-proof-20261208/rec_v3.json|  leg4 speed-lent1 wall_s=168.0  mem: min_avail 14000 MiB | max_swap 0 MiB | swap_delta 0 MiB (recorded, no verdict) | record /mnt/srcds/Strata/bench/fault-va/out/round-readiness-proof-20261208/rec_v4.json|  pair A (leg1 k2 vs leg2 k1): k1-leg(b) - k2-leg(a) = -5.000 s|  pair B (leg3 k2 vs leg4 k1): k1-leg(b) - k2-leg(a) = -4.000 s|  pair agreement: AGREE (sign A=- B=-)|
+PASS grep: deleted names absent from driver+harness; no .INVALID write path :: name_hits=0 invalid_write_hits=0
+PASS leg record pinned to RUN_ID; older run never substituted :: pinned=/mnt/srcds/Strata/bench/fault-va/out/round-readiness-proof-20261208/records/20260101T000000-1-leg9-a1/speed-lent2-pp80k.json none=''
+PASS retry re-boot is gated with the same call, after stop, before prep :: ok=True stop_at=[1] gate_at=[4] lines=7
+PASS launcher mismatch refuses (rc2) before any prod step :: ABORT: launcher md5 mismatch: expected 2671f06abe4f7d7dbf997f50055838d9, actual 33e4fd94e2560e008e2c3b431d0e3419 - round must not start (no boot/stop was run)
+PASS real launcher md5 matches the pin (rc0)
+PASS launcher check runs before the first stop (both call sites) :: n=True before_stop=True beside_gate=True
+PASS manifest: matching binary passes (rc0) :: [23:57:56] variant manifest OK: sub/bin-a d14eccd7caab56bb1b0042546d728172943278dedbb869603a0be39dd3b5d9e6
+PASS manifest: tampered binary refused (rc2) :: [23:57:56] VARIANT MANIFEST MISMATCH: sub/bin-a aa9cd89cd79ad9b3d0671d41e86efc58cfb38a8208659373cc7ee0e85e43e5b7 != d14eccd7caab56bb1b0042546d728172943278dedbb869603a0be39dd3b5d9e6
+PASS manifest: binary absent from the manifest refused (rc2) :: [23:57:56] ARM BINARY NOT IN /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/runner-group-proof-20261208/pin/SHA256SUMS: sub/bin-c
+PASS manifest: binary outside the pin refused (rc2) :: [23:57:56] ARM BINARY NOT COVERED BY /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/runner-group-proof-20261208/pin/SHA256SUMS: /mnt/srcds/Strata/bench/fault-va/out/speed-window-20261208/.gate-proof/runner-group-proof-20261208/outside-bin
+PASS prep runs the p8ab check, then the manifest check, then boot :: prep_lt_p8=True p8_lt_man=True man_lt_boot=True
+PASS record-name contract: gate path == driver's arm-leg.json (warm + measured) :: CONTRACT OK: 2 arm(s), warm+measured record basenames match the driver's arm-leg.json 
+PASS record-name contract FAILS on the pre-fix hand-built path :: CONTRACT VIOLATION: runner does not derive the record path once from the driver's own expression: missing definition(s) REC, RECW, RECM
+PASS driver RUNNER_MD5 equals the runner file :: want=6dfccdf4a80e0d758016609f8e99004c got=6dfccdf4a80e0d758016609f8e99004c
+PASS preflight WANT equals the runner file :: want=6dfccdf4a80e0d758016609f8e99004c got=6dfccdf4a80e0d758016609f8e99004c
+
+PROOF OK: every round-readiness case holds
+PROOF_RC=0

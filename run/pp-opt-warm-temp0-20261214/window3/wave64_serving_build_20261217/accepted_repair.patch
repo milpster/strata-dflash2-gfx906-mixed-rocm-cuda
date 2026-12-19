@@ -1,0 +1,161 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -91,6 +91,10 @@
+ # separate from STRATA_ENABLE_HIP (the wave32 RDNA backend): with it on, STRATA_ENABLE_CUDA is on and
+ # STRATA_ENABLE_HIP stays off, so every "CUDA" branch of the tree is the one taken.
+ option(STRATA_HIP_GFX906 "Build the CUDA targets for AMD gfx906 through HIP (wave64 compat layer)" OFF)
++option(STRATA_IQ_DEQUANT_GFX906_PAIRS "Pair even IQ dequant superblocks on gfx906 wave64" OFF)
++if(STRATA_IQ_DEQUANT_GFX906_PAIRS AND NOT STRATA_HIP_GFX906)
++  message(FATAL_ERROR "STRATA_IQ_DEQUANT_GFX906_PAIRS requires STRATA_HIP_GFX906")
++endif()
+ if(STRATA_HIP_GFX906)
+   if(STRATA_ENABLE_HIP)
+     message(FATAL_ERROR "STRATA_HIP_GFX906 and STRATA_ENABLE_HIP are separate backends; enable only one")
+@@ -890,6 +894,12 @@
+     target_sources(strata_kernels PRIVATE src/kernels/cuda/dflash_inco.cu)
+   endif()
+   target_link_libraries(strata_kernels PUBLIC strata_core strata_artifact ${_strata_gpu_blas_target})
++  if(STRATA_IQ_DEQUANT_GFX906_PAIRS)
++    if(NOT "${CMAKE_HIP_ARCHITECTURES}" STREQUAL "gfx906")
++      message(FATAL_ERROR "STRATA_IQ_DEQUANT_GFX906_PAIRS requires exactly gfx906")
++    endif()
++    set_property(SOURCE src/kernels/cuda/iq_kernels.cu APPEND PROPERTY COMPILE_DEFINITIONS STRATA_IQ_DEQUANT_GFX906_PAIRS=1)
++  endif()
+   # Exact gfx1100 prompt scorer (PR1825 method port): optional standalone test,
+   # also available where the published source omits tests/.
+   option(STRATA_PARITY_GFX1100_QSA_SCORES "Build the exact gfx1100 QSA score/ID check" OFF)
+--- a/src/kernels/cuda/iq_kernels.cu
++++ b/src/kernels/cuda/iq_kernels.cu
+@@ -3379,6 +3379,72 @@
+     }
+ }
+ 
++#if defined(STRATA_IQ_DEQUANT_GFX906_PAIRS) && STRATA_IQ_DEQUANT_GFX906_PAIRS
++#if !defined(STRATA_HIP_GFX906) || !defined(__HIPCC__)
++#error "IQ paired dequant requires the gfx906 HIP backend"
++#endif
++#if defined(__HIP_DEVICE_COMPILE__) && __HIP_DEVICE_COMPILE__
++#if !defined(__gfx906__) || !defined(__AMDGCN_WAVEFRONT_SIZE__) || __AMDGCN_WAVEFRONT_SIZE__ != 64
++#error "IQ paired dequant requires gfx906 wave64 device code"
++#endif
++#endif
++
++// Both routes use 32 lanes per superblock; HIP requires grid.x * block.x < 2^32.
++constexpr int64_t iq_dequant_max_blocks = 0xffffffffLL / 32;
++
++constexpr bool iq_dequant_valid_count(int64_t count) {
++    return count >= 0 && count <= iq_dequant_max_blocks;
++}
++
++constexpr bool iq_dequant_use_pairs(int64_t count) {
++    return iq_dequant_valid_count(count) && count > 0 && count % 2 == 0;
++}
++
++constexpr int64_t iq_dequant_gu_count(int64_t rows, int64_t per_row) {
++    if (rows < 0 || per_row < 0) return -1;
++    if (rows == 0 || per_row == 0) return 0;
++    if (rows > iq_dequant_max_blocks / per_row) return -1;
++    return rows * per_row;
++}
++
++// Both halves have valid work through the wavefront barrier.
++// flat: superblock i -> y + 256 i
++template<typename dst_t>
++__global__ void dequant_flat_pairs_kernel(int ty, const void* __restrict__ vx, dst_t* __restrict__ y,
++                                    const float* __restrict__ scale) {
++    const int64_t i = int64_t(blockIdx.x) * 2 + (threadIdx.x >> 5);
++    const int tid = threadIdx.x & 31;
++    dq_dispatch<dst_t>(ty, vx, i, y + i * QK_K, tid);
++    if (scale != nullptr) {       // NVFP4 down: s_down (the weights stay in FP16's normal range)
++        __syncwarp();
++        const float sc = *scale;
++        for (int k = 0; k < 8; ++k) {
++            const int j = tid * 8 + k;
++            y[i * QK_K + j] = cvt<dst_t>((float) y[i * QK_K + j] * sc);
++        }
++    }
++}
++// gate/up: superblock i of a role matrix (n_embd/256 per row) -> interleaved row 2r + parity
++__global__ void dequant_gu_pairs_kernel(int ty, const void* __restrict__ gate, const void* __restrict__ up, int64_t per_row,
++                                  __half* __restrict__ y, const float* __restrict__ tail) {
++    const int64_t i = int64_t(blockIdx.x) * 2 + (threadIdx.x >> 5);
++    const int tid = threadIdx.x & 31;
++    const int parity = blockIdx.y;
++    const int64_t r = i / per_row, c = i % per_row;
++    __half* dst = y + ((2 * r + parity) * per_row + c) * QK_K;
++    dq_dispatch<__half>(ty, parity ? up : gate, i, dst, tid);
++    if (tail != nullptr) {        // NVFP4: gate * s_gate, up * s_up (s_down on the down output: FP16 would underflow)
++        __syncwarp();
++        const float sc = parity ? tail[1] : tail[0];
++        for (int k = 0; k < 8; ++k) {
++            const int j = tid * 8 + k;
++            dst[j] = __float2half(__half2float(dst[j]) * sc);
++        }
++    }
++}
++
++#endif
++
+ // the types dq_dispatch dequantizes
+ bool is_iq(int t) {
+     return t == 16 || t == 17 || t == 18 || t == 20 || t == 21 || t == 22 || t == 23 || t == 29 || t == 42 || t == 11 ||
+@@ -5383,6 +5449,19 @@
+ 
+ void iq_dequant_f16(int t, const void* src, int64_t n, uint16_t* dst, void* stream, const float* scale) {
+     if (n % 256 != 0 || !is_iq(t)) { std::fprintf(stderr, "iq_dequant_f16: bad arguments\n"); std::exit(1); }
++#if defined(STRATA_IQ_DEQUANT_GFX906_PAIRS) && STRATA_IQ_DEQUANT_GFX906_PAIRS
++    const int64_t count = n / 256;
++    if (!iq_dequant_valid_count(count)) {
++        std::fprintf(stderr, "iq_dequant_f16: superblock count out of range\n");
++        std::exit(1);
++    }
++    if (iq_dequant_use_pairs(count)) {
++        const unsigned pairs = static_cast<unsigned>(count / 2);
++        dequant_flat_pairs_kernel<__half><<<pairs, 64, 0, (cudaStream_t) stream>>>(t, src, (__half*) dst, scale);
++        check("iq_dequant_f16");
++        return;
++    }
++#endif
+     dequant_flat_kernel<__half><<<(unsigned) (n / 256), 32, 0, (cudaStream_t) stream>>>(t, src, (__half*) dst, scale);
+     check("iq_dequant_f16");
+ }
+@@ -5408,6 +5487,19 @@
+ 
+ void iq_dequant_f32(int t, const void* src, int64_t n, float* dst, void* stream) {
+     if (n % 256 != 0 || !embed_type_supported(t)) { std::fprintf(stderr, "iq_dequant_f32: bad arguments\n"); std::exit(1); }
++#if defined(STRATA_IQ_DEQUANT_GFX906_PAIRS) && STRATA_IQ_DEQUANT_GFX906_PAIRS
++    const int64_t count = n / 256;
++    if (!iq_dequant_valid_count(count)) {
++        std::fprintf(stderr, "iq_dequant_f32: superblock count out of range\n");
++        std::exit(1);
++    }
++    if (iq_dequant_use_pairs(count)) {
++        const unsigned pairs = static_cast<unsigned>(count / 2);
++        dequant_flat_pairs_kernel<float><<<pairs, 64, 0, (cudaStream_t) stream>>>(t, src, dst, nullptr);
++        check("iq_dequant_f32");
++        return;
++    }
++#endif
+     dequant_flat_kernel<float><<<(unsigned) (n / 256), 32, 0, (cudaStream_t) stream>>>(t, src, dst, nullptr);
+     check("iq_dequant_f32");
+ }
+@@ -5417,6 +5509,19 @@
+     // checked like the other entry points: an unknown type used to leave `dst` unwritten, a wrong prompt and no error
+     if (n_embd % 256 != 0 || !is_iq(t)) { std::fprintf(stderr, "iq_dequant_gu_f16: type %d / %lld\n", t, (long long) n_embd); std::exit(1); }
+     const int64_t per_row = n_embd / 256;
++#if defined(STRATA_IQ_DEQUANT_GFX906_PAIRS) && STRATA_IQ_DEQUANT_GFX906_PAIRS
++    const int64_t count = iq_dequant_gu_count(n_ff, per_row);
++    if (!iq_dequant_valid_count(count)) {
++        std::fprintf(stderr, "iq_dequant_gu_f16: superblock count out of range\n");
++        std::exit(1);
++    }
++    if (iq_dequant_use_pairs(count)) {
++        const unsigned pairs = static_cast<unsigned>(count / 2);
++        dequant_gu_pairs_kernel<<<dim3(pairs, 2), 64, 0, (cudaStream_t) stream>>>(t, gate, up, per_row, (__half*) dst, tail);
++        check("iq_dequant_gu_f16");
++        return;
++    }
++#endif
+     dequant_gu_kernel<<<dim3((unsigned) (n_ff * per_row), 2), 32, 0, (cudaStream_t) stream>>>(t, gate, up, per_row,
+                                                                                            (__half*) dst, tail);
+     check("iq_dequant_gu_f16");

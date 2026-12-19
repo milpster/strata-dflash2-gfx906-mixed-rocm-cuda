@@ -1,0 +1,1 @@
+/mnt/srcds/Strata/bench/fault-va/guard_verdict.py

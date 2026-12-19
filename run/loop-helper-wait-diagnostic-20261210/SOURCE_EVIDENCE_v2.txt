@@ -1,0 +1,25 @@
+helper wait trace - source evidence (base 8d5e967d1b)
+
+overlap / why the old difference is invalid
+- remote_experts.cpp:530-547: one proxy client is shared by two stage threads; a shared cumulative
+  double (ms_wait_) cannot attribute a read to the call that made it.
+- expert_helper_socket.hpp: ms_wait_ is a plain double member; expert_helper_socket.cpp adds read
+  wall time into it inside window_reply_take.  Before/after differencing races across the two threads.
+
+per-call reply path (v2 measures this)
+- expert_helper_socket.cpp window_reply_take(slot, ...):
+  - if win_[slot].parked_ok: returns the parked bytes with NO read (cached reply: frames=0, parked=1,
+    take is not a wire wait).
+  - otherwise reads frames with read_frame in a loop; a frame owned by the other window is parked and
+    the loop continues (rearranged replies, one call can read more than one frame).
+  - timeout / read error / helper error frame / protocol / sequence failure: returns the status; the
+    RAII timer still records take up to the failure.
+- finish() holds io_mtx_ around window_reply_take, so reply taking is serialized; the v2 stats are
+  thread_local, so the two stage threads cannot mix numbers.
+
+join placement (what the duration can and cannot mean)
+- expert_source.cpp:4915/5256 submit the helper begin; 4984-4985 run the CPU/AMD pool to completion;
+  4989/5484 call finish.  The measured take is the residual read wait after the CPU work finished.
+  Helper compute overlapping that pool work is not separable from queueing/transfer in this number.
+- take is not CUDA time, not helper kernel time, not the critical path.  finish adds the io_mtx_ wait,
+  validation and scatter.  htok is the helper client token, not the verifier window index.

@@ -1,0 +1,6 @@
+Produced 2026-12-17 by the independent reviewer who issued REPAIR REQUIRED on revision 1.
+Supersedes 8405109d.
+The text is the reviewer's own, emitted complete and transcribed mechanically.
+This is a specification, not a release.
+No build, qualification run, engine start, request, production action or scored Arm 01 measurement is authorised by it.
+SHA-256 (ARM_01_EXACT_BUILD_SERVING_WITNESS_SPEC_REV2.txt): ea57c6f99d44e6353cdf474f0b1ac6ac32d00ad01ab9ca8e0852f8a6ed4d21ac

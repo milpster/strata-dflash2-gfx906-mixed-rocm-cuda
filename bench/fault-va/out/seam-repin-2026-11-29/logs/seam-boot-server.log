@@ -1,0 +1,120 @@
+[strata] sampling defaults from the config: min_p=0.0, presence_penalty=0.0, repetition_penalty=1.0, temperature=1.0, top_k=20, top_p=0.95
+loading the vision encoder ...
+loading the model (the first start takes a minute or two) ...
+[strata] layer split across GPUs [0, 1] (30)
+[strata] starting the engine: reading the model's weights ...
+[strata] loading the experts into RAM (tens of GB) and locking part of them for the GPU.
+         YOUR PC CAN BE SLOW OR STOP RESPONDING FOR 1-3 MINUTES NOW - this is normal.
+         Please wait and don't close this window; the server says when it is ready.
+[strata] filling the GPU's expert cache (5739 experts, 10.64 GiB of VRAM) ...
+[strata] still starting (30 s) - please wait ...
+[strata] still starting (50 s) - please wait ...
+[strata] almost ready ...
+[strata] note: 282 MiB of VRAM free with the model loaded. If this AMD card also drives your desktop and the desktop or apps crash after the start (the driver moves the expert cache to RAM and the OOM killer ends the session), keep more VRAM free: ./setup.sh --vram-reserve-mib 3072 (remembered; the expert cache gets 2.8 GB less, a few % of speed)
+[strata] thinking level: high (reasoning_effort in the config; a request, or the Chat settings shared with other apps, can set its own)
+[strata] thinking budget: 2000 tokens (reasoning_budget_tokens; a request can set its own)
+ready: http://127.0.0.1:8009/v1  (OpenAI: /v1/chat/completions, Anthropic: /v1/messages, context 262144 tokens, images on)
+       open http://127.0.0.1:8009/ in a browser to chat; close this window to stop the model
+[strata] thinking capped at 48 of max_tokens 96 to leave room for the answer (budget 2000)
+[strata] reading the prompt: 52 of 57 tokens, 1 s so far
+[strata] done: 28 tokens in 2 s (28.7 tok/s) (stop, cancel=False), expert cache 90.8% hit (+11.9% of the routed experts over PCIe)
+[strata] reading the prompt: 143,865 tokens, 10 s so far
+[strata] reading the prompt: 143,865 tokens, 20 s so far
+[strata] reading the prompt: 143,865 tokens, 30 s so far
+[strata] reading the prompt: 143,865 tokens, 40 s so far
+[strata] reading the prompt: 16,384 of 143,865 tokens, 42 s so far
+[strata] reading the prompt: 16,384 of 143,865 tokens, 52 s so far
+[strata] reading the prompt: 16,384 of 143,865 tokens, 62 s so far
+[strata] reading the prompt: 32,768 of 143,865 tokens, 65 s so far
+[strata] reading the prompt: 32,768 of 143,865 tokens, 75 s so far
+[strata] reading the prompt: 32,768 of 143,865 tokens, 85 s so far
+[strata] reading the prompt: 49,152 of 143,865 tokens, 89 s so far
+[strata] reading the prompt: 49,152 of 143,865 tokens, 99 s so far
+[strata] reading the prompt: 49,152 of 143,865 tokens, 109 s so far
+[strata] reading the prompt: 65,536 of 143,865 tokens, 113 s so far
+[strata] reading the prompt: 65,536 of 143,865 tokens, 123 s so far
+[strata] reading the prompt: 65,536 of 143,865 tokens, 133 s so far
+[strata] reading the prompt: 81,920 of 143,865 tokens, 136 s so far
+[strata] reading the prompt: 81,920 of 143,865 tokens, 146 s so far
+[strata] reading the prompt: 81,920 of 143,865 tokens, 156 s so far
+[strata] reading the prompt: 98,304 of 143,865 tokens, 160 s so far
+[strata] reading the prompt: 98,304 of 143,865 tokens, 170 s so far
+[strata] reading the prompt: 98,304 of 143,865 tokens, 180 s so far
+[strata] reading the prompt: 114,688 of 143,865 tokens, 184 s so far
+[strata] reading the prompt: 114,688 of 143,865 tokens, 194 s so far
+[strata] reading the prompt: 114,688 of 143,865 tokens, 204 s so far
+[strata] reading the prompt: 131,072 of 143,865 tokens, 208 s so far
+[strata] reading the prompt: 131,072 of 143,865 tokens, 218 s so far
+[strata] reading the prompt: 131,072 of 143,865 tokens, 228 s so far
+[strata] reading the prompt: 143,858 of 143,865 tokens, 229 s so far
+[strata] reading the prompt: 143,858 of 143,865 tokens, 239 s so far
+[strata] reading the prompt: 143,858 of 143,865 tokens, 249 s so far
+[strata] the engine's logits became non-finite before the first token (#879); it dropped its cached state: sending the request again once
+[strata] reading the prompt: 143,865 tokens, 261 s so far
+[strata] reading the prompt: 143,865 tokens, 271 s so far
+[strata] reading the prompt: 143,865 tokens, 281 s so far
+[strata] reading the prompt: 143,865 tokens, 291 s so far
+[strata] reading the prompt: 16,384 of 143,865 tokens, 293 s so far
+[strata] reading the prompt: 16,384 of 143,865 tokens, 303 s so far
+[strata] reading the prompt: 16,384 of 143,865 tokens, 313 s so far
+[strata] reading the prompt: 32,768 of 143,865 tokens, 317 s so far
+[strata] reading the prompt: 32,768 of 143,865 tokens, 327 s so far
+[strata] reading the prompt: 32,768 of 143,865 tokens, 337 s so far
+[strata] reading the prompt: 49,152 of 143,865 tokens, 341 s so far
+[strata] reading the prompt: 49,152 of 143,865 tokens, 351 s so far
+[strata] reading the prompt: 49,152 of 143,865 tokens, 361 s so far
+[strata] reading the prompt: 65,536 of 143,865 tokens, 365 s so far
+[strata] reading the prompt: 65,536 of 143,865 tokens, 375 s so far
+[strata] reading the prompt: 65,536 of 143,865 tokens, 385 s so far
+[strata] reading the prompt: 81,920 of 143,865 tokens, 389 s so far
+[strata] reading the prompt: 81,920 of 143,865 tokens, 399 s so far
+[strata] reading the prompt: 81,920 of 143,865 tokens, 409 s so far
+[strata] reading the prompt: 98,304 of 143,865 tokens, 413 s so far
+[strata] reading the prompt: 98,304 of 143,865 tokens, 423 s so far
+[strata] reading the prompt: 98,304 of 143,865 tokens, 433 s so far
+[strata] reading the prompt: 114,688 of 143,865 tokens, 437 s so far
+[strata] reading the prompt: 114,688 of 143,865 tokens, 447 s so far
+[strata] reading the prompt: 114,688 of 143,865 tokens, 457 s so far
+[strata] reading the prompt: 131,072 of 143,865 tokens, 461 s so far
+[strata] reading the prompt: 131,072 of 143,865 tokens, 471 s so far
+[strata] reading the prompt: 131,072 of 143,865 tokens, 481 s so far
+[strata] reading the prompt: 143,858 of 143,865 tokens, 483 s so far
+[strata] reading the prompt: 143,864 of 143,865 tokens, 487 s so far
+[strata] reading the prompt: 143,864 of 143,865 tokens, 497 s so far
+[strata] the engine's logits became non-finite again on the retry (#879): the request ends with an error
+[strata] done: 0 tokens in 506 s (no speed) (error, cancel=False), expert cache 74.4% hit (+10.4% of the routed experts over PCIe)
+[strata] 503: the model's output became non-finite (NaN) twice in a row (#879); the engine has dropped its cached state - send the request again
+[strata] thinking capped at 16 of max_tokens 32 to leave room for the answer (budget 2000)
+[strata] reading the prompt: 56 of 57 tokens, 1 s so far
+[strata] done: 16 tokens in 2 s (28.4 tok/s) (length, cancel=False), expert cache 94.3% hit (+11.3% of the routed experts over PCIe)
+[strata] the reply reached max tokens while still thinking, so it has no answer: a thinking budget (reasoning_budget_tokens, in the request or in strata-<model>.json for every request) leaves room to answer
+[strata] thinking capped at 16 of max_tokens 32 to leave room for the answer (budget 2000)
+[strata] done: 16 tokens in 1 s (36.2 tok/s) (length, cancel=False), expert cache 95.9% hit (+10.7% of the routed experts over PCIe)
+[strata] the reply reached max tokens while still thinking, so it has no answer: a thinking budget (reasoning_budget_tokens, in the request or in strata-<model>.json for every request) leaves room to answer
+[strata] stopped
+Traceback (most recent call last):
+  File "/mnt/srcds/Strata/run/port0218-server/serve/server.py", line 8973, in _main
+    time.sleep(1)                               # Windows never delivers Ctrl+C to an untimed Event.wait()
+    ^^^^^^^^^^^^^
+  File "/mnt/srcds/Strata/run/port0218-server/serve/lifeline.py", line 326, in handler
+    request_stop(reason)
+  File "/mnt/srcds/Strata/run/port0218-server/serve/server.py", line 8490, in request_stop
+    raise KeyboardInterrupt
+KeyboardInterrupt
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/srcds/Strata/run/port0218-server/serve/server.py", line 9027, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/mnt/srcds/Strata/run/port0218-server/serve/server.py", line 8367, in main
+    return _main(argv, lifecycle_event=lifecycle_event, interrupt_exit_code=interrupt_exit_code)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/srcds/Strata/run/port0218-server/serve/server.py", line 8977, in _main
+    print("\n[strata] stopping (Ctrl+C again to end the engine at once) ...", flush=True)
+  File "/mnt/srcds/Strata/run/port0218-server/serve/lifeline.py", line 326, in handler
+    request_stop(reason)
+  File "/mnt/srcds/Strata/run/port0218-server/serve/server.py", line 8490, in request_stop
+    raise KeyboardInterrupt
+KeyboardInterrupt

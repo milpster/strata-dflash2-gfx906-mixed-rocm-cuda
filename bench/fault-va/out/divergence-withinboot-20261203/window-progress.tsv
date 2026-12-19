@@ -1,0 +1,85 @@
+ts	step	rc	notes
+2026-12-03T19:27:39+01:00	traces	0	cleared
+2026-12-03T19:27:39+01:00	config	0	ok
+2026-12-03T19:29:09+01:00	boot	0	diag_boot
+2026-12-03T19:29:09+01:00	identity	0	engine_pid=3683151
+2026-12-03T19:33:56+01:00	run1	0	DIV1
+2026-12-03T19:34:33+01:00	run2	0	DIV2
+2026-12-03T19:35:26+01:00	run3	0	DIV3
+2026-12-03T19:36:05+01:00	run4	0	DIV4
+2026-12-03T19:36:09+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-analysis.txt
+2026-12-03T19:36:34+01:00	stop	0	diag_stop
+2026-12-03T20:43:42+01:00	traces	0	cleared
+2026-12-03T20:43:42+01:00	config	0	ok
+2026-12-03T20:45:02+01:00	boot	0	diag_boot
+2026-12-03T20:45:02+01:00	identity	0	engine_pid=356287
+2026-12-03T20:49:55+01:00	run1	0	DIV1
+2026-12-03T20:50:46+01:00	run2	0	DIV2
+2026-12-03T20:51:58+01:00	run3	0	DIV3
+2026-12-03T20:53:09+01:00	run4	0	DIV4
+2026-12-03T20:53:28+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-LG-analysis.txt
+2026-12-03T20:53:28+01:00	dump-size	0	6.8G /home/srcds/strata-window-dumps/DIV-A1-LG-logits.bin
+2026-12-03T20:53:55+01:00	stop	0	diag_stop
+2026-12-03T20:54:38+01:00	armconfig	0	path=bench/fault-va/out/divergence-withinboot-20261203/configs/A1-adapt0.json sha256=1a7921cb9c3ed8f53b3fcfc0031f20e994c671bd44a95beb836b373600b724fc
+2026-12-03T20:54:38+01:00	traces	0	cleared
+2026-12-03T20:54:38+01:00	config	0	ok
+2026-12-03T20:55:58+01:00	boot	0	diag_boot
+2026-12-03T20:55:58+01:00	identity	0	engine_pid=1081509
+2026-12-03T21:00:51+01:00	run1	0	DIV1
+2026-12-03T21:01:43+01:00	run2	0	DIV2
+2026-12-03T21:02:37+01:00	run3	0	DIV3
+2026-12-03T21:03:29+01:00	run4	0	DIV4
+2026-12-03T21:04:34+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DIV-A1-AD0-analysis.txt
+2026-12-03T21:04:35+01:00	dump-size	0	8.2G /home/srcds/strata-window-dumps/DIV-A1-AD0-logits.bin
+2026-12-03T21:05:01+01:00	stop	0	diag_stop
+2026-12-04T00:28:29+01:00	armconfig	0	path=bench/fault-va/out/divergence-withinboot-20261203/configs/DC-adapt0-promptcache0.json sha256=8310ebb03c0bd0a1433f47e0471a977064936433290a34a7291e2a0e011f1183
+2026-12-04T00:28:29+01:00	traces	0	cleared
+2026-12-04T00:28:29+01:00	config	0	ok
+2026-12-04T00:30:20+01:00	boot	0	diag_boot
+2026-12-04T00:30:20+01:00	identity	0	engine_pid=2879509
+2026-12-04T00:38:57+01:00	run1	0	DIV1
+2026-12-04T00:52:15+01:00	run2	0	DIV2
+2026-12-04T01:00:44+01:00	run3	0	DIV3
+2026-12-04T01:09:26+01:00	run4	0	DIV4
+2026-12-04T01:09:45+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/DC-DC1-analysis.txt
+2026-12-04T01:09:45+01:00	dump-size	0	5.0G /home/srcds/strata-window-dumps/DC-DC1-logits.bin
+2026-12-04T01:10:12+01:00	stop	0	diag_stop
+2026-12-04T21:06:08+01:00	armconfig	0	path=bench/fault-va/out/divergence-withinboot-20261203/configs/RACEIDS1.json sha256=be77f2657a50669d8ea23ca4e9db6366872eb91ca22463510e0408936c86ae6a
+2026-12-04T21:06:08+01:00	traces	0	skipped: aux dumps off
+2026-12-04T21:06:08+01:00	config	1	proof failed
+2026-12-04T21:09:40+01:00	armconfig	0	path=bench/fault-va/out/divergence-withinboot-20261203/configs/RACEIDS1.json sha256=be77f2657a50669d8ea23ca4e9db6366872eb91ca22463510e0408936c86ae6a
+2026-12-04T21:09:40+01:00	traces	0	skipped: aux dumps off
+2026-12-04T21:09:40+01:00	config	0	ok
+2026-12-04T21:10:40+01:00	boot	0	diag_boot
+2026-12-04T21:10:40+01:00	identity	0	engine_pid=993345
+2026-12-04T21:18:43+01:00	run1	0	DIV1
+2026-12-04T21:18:49+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/RACEIDS1W-analysis.txt
+2026-12-04T21:18:49+01:00	dump-size	0	ids /home/srcds/strata-window-dumps/RACEIDS1-feat.bin*
+2026-12-04T21:19:15+01:00	stop	0	diag_stop
+2026-12-04T22:24:59+01:00	armconfig	0	path=bench/fault-va/out/divergence-withinboot-20261203/configs/RACEIDS1.json sha256=be77f2657a50669d8ea23ca4e9db6366872eb91ca22463510e0408936c86ae6a
+2026-12-04T22:24:59+01:00	traces	0	skipped: aux dumps off
+2026-12-04T22:24:59+01:00	config	0	ok
+2026-12-04T22:26:39+01:00	boot	0	diag_boot
+2026-12-04T22:26:39+01:00	identity	0	engine_pid=3785744
+2026-12-04T22:34:43+01:00	run1	0	DIV1
+2026-12-04T22:42:52+01:00	run2	0	DIV2
+2026-12-04T22:51:00+01:00	run3	0	DIV3
+2026-12-04T23:02:56+01:00	run4	0	DIV4
+2026-12-04T23:03:02+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/RACEIDS1W-analysis.txt
+2026-12-04T23:03:02+01:00	dump-size	0	ids /home/srcds/strata-window-dumps/RACEIDS1-feat.bin*
+2026-12-04T23:03:28+01:00	stop	0	diag_stop
+2026-12-05T00:35:16+01:00	armconfig	0	path=bench/fault-va/out/divergence-withinboot-20261203/configs/RACEIDS2.json sha256=d11601c4cfab983294b212d18985687f67224c46ac710fd9048416ad24e75efa
+2026-12-05T00:35:16+01:00	traces	0	skipped: aux dumps off
+2026-12-05T00:35:16+01:00	config	1	proof failed
+2026-12-05T00:54:00+01:00	armconfig	0	path=bench/fault-va/out/divergence-withinboot-20261203/configs/RACEIDS2A.json sha256=794e60257229df73de5ffd5b81658381ccbe3fdd414cc3d12c73166b24601f43
+2026-12-05T00:54:00+01:00	traces	0	skipped: aux dumps off
+2026-12-05T00:54:00+01:00	config	0	ok
+2026-12-05T00:55:41+01:00	boot	0	diag_boot
+2026-12-05T00:55:41+01:00	identity	0	engine_pid=2129092
+2026-12-05T01:03:56+01:00	run1	0	DIV1
+2026-12-05T01:12:06+01:00	run2	0	DIV2
+2026-12-05T01:20:31+01:00	run3	0	DIV3
+2026-12-05T01:28:48+01:00	run4	0	DIV4
+2026-12-05T01:28:49+01:00	analysis	0	see /mnt/srcds/Strata/bench/fault-va/out/divergence-withinboot-20261203/logs/RACEIDS2-analysis.txt
+2026-12-05T01:28:49+01:00	dump-size	0	ids /home/srcds/strata-window-dumps/RACEIDS2-feat.bin*
+2026-12-05T01:29:15+01:00	stop	0	diag_stop

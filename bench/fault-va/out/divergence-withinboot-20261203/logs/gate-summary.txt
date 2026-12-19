@@ -1,0 +1,24 @@
+## per-leg numbers (request 0 = the leg's cold prefill, the comparable request)
+leg         gen_tps    ttft_s sha256            rss_MiB  avail_MiB  swap_MiB      vram_MiB (per card)
+-----------------------------------------------------------------------------------------------------
+B0-L1         32.50     251.2 dfbc3bf43f655348    36496      11466      7169 card2=16086 card3=15615 card4=464 nvidia0=7145
+B0-L2         29.80     237.1 ade371e2fbb14afd    36529      11073      7125 card2=16086 card3=15615 card4=464 nvidia0=7145
+F1-L1         32.20     254.1 2c7ecaacf8d9230d    36600       9797      7119 card2=16086 card3=15615 card4=464 nvidia0=7145
+F1-L2         34.60     242.8 8f725dce10c015c0    36538       9309      7115 card2=16088 card3=15616 card4=464 nvidia0=7145
+F2-L1         37.10     232.5 d02d3f77a4d480a2    36541      11186      7112 card2=16088 card3=15616 card4=464 nvidia0=7145
+F2-L2         35.20     239.9 2c7ecaacf8d9230d    36543       8039      7285 card2=16088 card3=15616 card4=464 nvidia0=7145
+
+## within-arm repeat equality (two legs per arm; reproducibility is a measurement)
+B0   legs 2: request-0 sha DIFFERS (0ea5d1a684a4 == 317b5816aab6) | request-1 (warm-warm) sha DIFFERS (dfbc3bf43f65 == ade371e2fbb1)
+F1   legs 2: request-0 sha DIFFERS (2c7ecaacf8d9 == 8f725dce10c0) | request-1 (warm-warm) sha DIFFERS (2c7ecaacf8d9 == 8f725dce10c0)
+F2   legs 2: request-0 sha DIFFERS (d02d3f77a4d4 == 2c7ecaacf8d9) | request-1 (warm-warm) sha DIFFERS (d02d3f77a4d4 == 2c7ecaacf8d9)
+
+## gate (speed clause gen_tps >= B0 + 2.0%, sha clause == B0)
+B0   gen_tps mean 31.15 (+0.00% vs B0 31.15) sha == B0
+F1   gen_tps mean 33.40 (+7.22% vs B0 31.15) sha != B0
+F2   gen_tps mean 36.15 (+16.05% vs B0 31.15) sha != B0
+
+F1: speed clause PASS (+7.22% vs the 2.0% bar), sha clause FAIL
+VERDICT: F1 DOES NOT PASS the gate
+F2 (the cost bound; cannot pass by construction): gen_tps 36.15 (+16.05% vs B0), sha != B0
+note: F1 is NOT sha-equal to B0: per the oracle the swap/placement separation is unresolved and the double-cold measurement becomes the next step

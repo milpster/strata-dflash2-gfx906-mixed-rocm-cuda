@@ -1,0 +1,8 @@
+{
+ "status": "skipped",
+ "exit": null,
+ "identical": null,
+ "pack": "/mnt/srcds/ai/iq3xxs-ud",
+ "gpu": "0,1",
+ "detail": "--no-parity-gate"
+}

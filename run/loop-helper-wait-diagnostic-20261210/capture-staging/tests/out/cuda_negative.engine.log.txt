@@ -1,0 +1,1 @@
+strata helper-wait: dev CUDA-1 layer 0 htok 3 rows 18 take 8.169 ms finish 8.191 ms frames 1 parked 0 valid 1 rc 0 at 3947611 ms thr 7268009750769196029

@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/adv-20261208/trunc-poll/rec.json",
+ "arm": "cmp-A",
+ "leg": "p1-pp80k",
+ "reason": "truncated-slice",
+ "requests": 3,
+ "done_lines": 0,
+ "blog": "/mnt/srcds/Strata/run/a1-audit-20261208/adv-20261208/trunc-poll/boot.log",
+ "blog_range": [
+  8,
+  62
+ ],
+ "verdict": "INVALID"
+}

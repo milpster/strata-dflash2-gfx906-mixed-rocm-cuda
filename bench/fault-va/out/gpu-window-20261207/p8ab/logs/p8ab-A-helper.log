@@ -1,0 +1,36 @@
+expert-helper: --reserve-mib 0 MiB is below the recommended 256: the fill keeps only that plus the 16 MiB context headroom free, and at 0 the headroom is the only slack (~15x this process's 1.08 MiB of device code, measured 2026-11-21)
+expert-helper: reply write deadlines overridden to 600000 ms (STRATA_HELPER_REPLY_TIMEOUT_MS)
+expert-helper: listening on /mnt/srcds/Strata/bench/fault-va/out/gpu-window-20261207/p8ab/run/pa-p8ab-A.sock (device 0, pack /mnt/srcds/ai/iq3xxs-ud, 48 layers x 512 experts)
+expert-helper: second channel listening on /mnt/srcds/Strata/bench/fault-va/out/gpu-window-20261207/p8ab/run/pa-p8ab-A-2.sock (the engine's prompt tier rides it; the window tier stays on /mnt/srcds/Strata/bench/fault-va/out/gpu-window-20261207/p8ab/run/pa-p8ab-A.sock)
+expert-helper: engine connected (peer uid 1000)
+expert-helper: helper socket buffers achieved snd=212992 rcv=212992
+expert-helper: fill preflight: device free 7543 MiB of 7842 MiB, budget 7527.2 MiB (reserve 0 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 4600, fill-mib cap 7000
+expert-helper: warmup fmt L27: gu_type=18 d_type=20 n_embd=2560 n_ff=640 L.bytes=2176000 blob_bytes=2176000
+expert-helper: warmup blob@ptr[0] 4b06526fc9954259 vs pack 4b06526fc9954259 (ptr matches the pack)
+expert-helper: warmup meta: groups=1 entries=[0,1) dst0=0 tok0=0 | out[0..3]=0 0 0 0
+expert-helper: warmup launch done on zero activations: output finite - the kernel, the slot bytes and the row layout are sane
+expert-helper: filled 3683 slots (6.83 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: fill-mib; device free now 541 MiB of 7842 MiB (3683 slots, 6.83 GiB uploaded)
+expert-helper: second-channel engine connected (peer uid 1000)
+expert-helper: helper socket buffers achieved snd=212992 rcv=212992
+expert-helper: channel: helper channel closed; exiting
+expert-helper: channel: helper channel closed; exiting
+expert-helper: 0 windows served, 150 prompt row requests; releasing the card
+expert-helper: --reserve-mib 0 MiB is below the recommended 256: the fill keeps only that plus the 16 MiB context headroom free, and at 0 the headroom is the only slack (~15x this process's 1.08 MiB of device code, measured 2026-11-21)
+expert-helper: reply write deadlines overridden to 600000 ms (STRATA_HELPER_REPLY_TIMEOUT_MS)
+expert-helper: listening on /mnt/srcds/Strata/bench/fault-va/out/gpu-window-20261207/p8ab/run/pa-p8ab-A.sock (device 0, pack /mnt/srcds/ai/iq3xxs-ud, 48 layers x 512 experts)
+expert-helper: second channel listening on /mnt/srcds/Strata/bench/fault-va/out/gpu-window-20261207/p8ab/run/pa-p8ab-A-2.sock (the engine's prompt tier rides it; the window tier stays on /mnt/srcds/Strata/bench/fault-va/out/gpu-window-20261207/p8ab/run/pa-p8ab-A.sock)
+expert-helper: engine connected (peer uid 1000)
+expert-helper: helper socket buffers achieved snd=212992 rcv=212992
+expert-helper: fill preflight: device free 7543 MiB of 7842 MiB, budget 7527.2 MiB (reserve 0 MiB, context headroom 16.0 MiB, late 0 B; startup scratch 672000 B and buffers 180098776 B are already net of 'free' and are NOT subtracted again), slots cap 4600, fill-mib cap 7000
+expert-helper: warmup fmt L27: gu_type=18 d_type=20 n_embd=2560 n_ff=640 L.bytes=2176000 blob_bytes=2176000
+expert-helper: warmup blob@ptr[0] 4b06526fc9954259 vs pack 4b06526fc9954259 (ptr matches the pack)
+expert-helper: warmup meta: groups=1 entries=[0,1) dst0=0 tok0=0 | out[0..3]=0 0 0 0
+expert-helper: warmup launch done on zero activations: output finite - the kernel, the slot bytes and the row layout are sane
+expert-helper: filled 3683 slots (6.83 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: fill-mib; device free now 541 MiB of 7842 MiB (3683 slots, 6.83 GiB uploaded)
+expert-helper: second-channel engine connected (peer uid 1000)
+expert-helper: helper socket buffers achieved snd=212992 rcv=212992
+expert-helper: channel: helper channel closed; exiting
+expert-helper: channel: helper channel closed; exiting
+expert-helper: 0 windows served, 0 prompt row requests; releasing the card

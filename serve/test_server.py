@@ -2688,6 +2688,171 @@ class NonFiniteLogits(unittest.TestCase):
         self.assertNotIn("STOP", eng.proc.stdin.getvalue())   # the DONE was read: nothing to stop or drain
 
 
+class TailRetryEngine(MockEngine):
+    """The engine's prompt-window mechanics per generate.cpp (main checkout), for the server's request loop - no
+    GPU, no pack, as every engine in this file.  The #879 tail story, told the way the engine tells it:
+
+      * the prompt's windows commit up to pp_reached; the LAST window - the tail, at most --short-read tokens
+        (the brief's <=64; the #879 record: 4 tokens + the final one) - is where a poisoned read meets
+        non-finite logits (the STRATA_NAN_INJECT seam, verify.cpp:5163-5196, poisons the windows it names);
+      * without --prompt-window-retry the request aborts there (DONE nonfinite -> EngineNonFinite,
+        generate.cpp:21394); the state drops and the next request reads the prompt from token 0;
+      * with the flag (o.prompt_window_retry, generate.cpp:1113, parsed :4174) the engine re-reads ONLY the
+        tail through the batched path - read_part from pp_reached, the same request, the committed prefix
+        kept (generate.cpp:21350-21364) - one retry per request;
+      * the batched path carries NO non-finite guard (the brief's B1: generate.cpp:21335-21410 shows none),
+        so an injection that survives the re-read surfaces at the FIRST post-retry DECODE window's guard
+        (nonfinite_hit "first decode", generate.cpp:22676) - the boundary moves, it does not vanish.
+
+    reads records (path, from, to) per engine read: "windows" the windowed path, "batched" the tail re-read;
+    hits records each nonfinite_hit label; lasts records each call's final DONE figures (reused = pp_reached:
+    a whole pass reuses the prompt but the last token, as NonFiniteEngine above documents)."""
+
+    def __init__(self, *a, pw_retry=False, inject=(), tail=4, **kw):
+        super().__init__(*a, **kw)
+        self.pw_retry, self.inject, self.tail = bool(pw_retry), set(inject), tail
+        self.reads, self.calls, self.hits, self.lasts = [], [], [], []
+        self.dropped, self.last = False, None      # dropped: the state fell away on an abort without a retry
+
+    @property
+    def batched(self):
+        """The tail re-reads: (from, to) spans of the batched path - the engine's tail-retry passes."""
+        return [(f, t) for p, f, t in self.reads if p == "batched"]
+
+    def generate(self, ids, max_new, sampling, cancel, embeddings=None):
+        self.calls.append(list(ids))
+        P, pp = len(ids), len(ids) - self.tail
+        dropped, self.dropped = self.dropped, False               # read here: a closed pass runs nothing after its loop
+        # (the figures BEFORE the tokens, as NonFiniteEngine above notes: the Service closes a pass at its
+        # end-of-turn token, before any code after the loop; an abort rewrites THIS pass's finish)
+        self.last = {"prompt_tokens": P, "reused": 0 if dropped else pp, "finish": "stop"}
+        self.lasts.append(self.last)
+        if dropped:                                               # the state is gone: the prompt reads from token 0
+            self.reads.append(("windows", 0, P))                  # the WHOLE prompt again (the server's resend pays)
+        else:
+            self.reads.append(("windows", 0, pp))                 # the prefix's windows: committed at pp_reached
+            self.reads.append(("windows", pp, P))                 # the tail window: where #879 poisons
+        if "tail" in self.inject:
+            self.inject = self.inject - {"tail"}                  # the seam consumed the window it poisoned
+            if not self.pw_retry:
+                self.last["finish"] = "nonfinite"                 # this pass's DONE: the engine's #879 finish
+                self.hits.append("prompt")                        # the #879 guard: the poisoned tail window
+                self.dropped = True                               # the state drops; the next pass reads from 0
+                raise EngineNonFinite("the engine's logits became non-finite (#879)")
+            self.reads.append(("batched", pp, P))                 # the tail retry: ONLY the tail, from pp_reached
+        for i, t in enumerate(super().generate(ids, max_new, sampling, cancel, embeddings)):
+            if "first_decode" in self.inject and i == 0:          # none of the window's tokens goes out (:22676)
+                self.inject = self.inject - {"first_decode"}
+                self.last["finish"] = "nonfinite"                 # this pass's DONE: the engine's #879 finish
+                self.hits.append("first decode")
+                self.dropped = True
+                raise EngineNonFinite("the engine's logits became non-finite (#879)")
+            yield t
+
+
+class PromptWindowRetry(unittest.TestCase):
+    """#879-tail: the --prompt-window-retry invariant (self-cancel #879 brief, 2026-12-06): on a non-finite tail
+    the request costs AT MOST THE TAIL - the <=64-token tail re-read batched from pp_reached, the committed
+    prefix NEVER re-read.  Asserted as TOKEN COUNTS and READ SPANS, never as sha equality: the batched tail
+    changes the reply by construction (clean cs0-fixed-run1/run3 = 05f91674, 2 passes, vs the #879
+    cs0-fixed-run2 = 13d855fc, 3 passes, even the replay count differs 148 vs 150) - no test here may compare
+    a retry run's bytes against any other path.  The flag and the injection seam reach the engine through the
+    config surface (args / env), which the first test pins; the mechanics run against TailRetryEngine."""
+
+    TAIL = 4                                     # the #879 prompt tail: the 4-token verify window
+    SCRIPT = "hello"                             # one token per byte with the ByteTokenizer
+
+    def run_reply(self, pw_retry=False, inject=(), tail=TAIL, text="hi"):
+        tok = ByteTokenizer()
+        eng = TailRetryEngine(tok, self.SCRIPT, max_context=CTX, pw_retry=pw_retry, inject=inject, tail=tail)
+        svc = Service(eng, tok, ChatTemplate(ROOT / "serve/chat_template.jinja"))
+        ids = tok.encode(text)
+        events, done, error = [], None, None
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            try:
+                for kind, x in svc.run(ids, False, None, 100, {}, threading.Event()):
+                    if kind == "done":
+                        done = x
+                    elif kind == "event":
+                        events.append(x)
+            except EngineNonFinite as e:
+                error = e
+        text = "".join(ev.text or "" for ev in events if ev.kind == "content")
+        return eng, svc, ids, done, error, text, out.getvalue()
+
+    def test_flag_and_inject_env_pass_through_the_config(self):
+        """The surface both levers use: the flag rides the config's args to the engine (serve/server.py never
+        references it - it is the engine's, generate.cpp:1113/:4174), and STRATA_NAN_INJECT rides cfg["env"]
+        into the engine's environment (child_env) - what a server-layer test can honestly pin about a lever
+        that lives in the guard/kernel layer (verify.cpp:5163-5196)."""
+        cfg = {"args": ["--native", "x", "--prompt-window-retry"]}
+        self.assertIn("--prompt-window-retry", engine_args(dict(cfg), announce=False))
+        self.assertNotIn("--prompt-window-retry", engine_args({"args": ["--native", "x"]}, announce=False))
+        from serve.server import child_env
+        self.assertEqual(child_env({"args": ["--native", "x"], "env": {"STRATA_NAN_INJECT": "1"}})["STRATA_NAN_INJECT"], "1")
+
+    def test_the_tail_retry_costs_at_most_the_tail(self):
+        """(a) TOKEN COUNT: with the flag the poisoned tail re-reads inside the SAME request - the reply is the
+        batched-tail reply, whole, with the expected token count; the request never pays for the prefix again
+        (the prompt is counted once; the only extra read is the tail span).  NOT a byte-identity claim."""
+        eng, svc, ids, done, error, text, log = self.run_reply(pw_retry=True, inject=("tail",))
+        P = len(eng.calls[0])                                       # the prompt as the engine saw it
+        self.assertIsNone(error)                                    # the engine fixed it internally: no abort
+        self.assertEqual(len(eng.calls), 1)                         # one request; no server-side resend needed
+        self.assertEqual(done["finish"], "stop")
+        self.assertEqual(text, self.SCRIPT)                         # the batched-tail reply, whole
+        clean = self.run_reply()                                    # same script, no injection: the clean path
+        self.assertEqual(done["completion_tokens"], clean[3]["completion_tokens"])   # the EXPECTED count
+        self.assertEqual(svc.metrics()["requests"][0]["prompt_tokens"], P)           # the prompt counted once
+        # the cost bound: the only read beyond the prompt's own reads is the batched tail - at most 64 tokens
+        self.assertEqual(eng.batched, [(P - self.TAIL, P)])
+        self.assertLessEqual(sum(t - f for f, t in eng.batched), 64)
+
+    def test_prefix_never_reread(self):
+        """(b) NO PREFIX RE-READ: the tail retry is read_part from pp_reached - it starts exactly where the
+        windows committed and covers ONLY the tail (<= 64 tokens); no re-read ever touches the prefix, and the
+        DONE figures keep the prefix reused."""
+        eng, svc, ids, done, error, text, log = self.run_reply(pw_retry=True, inject=("tail",), tail=64,
+                                                               text="q" * 200)   # P > 64: a real prefix to keep
+        P = len(eng.calls[0])
+        self.assertGreater(P, 64)
+        self.assertEqual(len(eng.calls), 1)
+        self.assertEqual(eng.batched, [(P - 64, P)])               # from pp_reached, the tail only
+        self.assertLessEqual(eng.batched[0][1] - eng.batched[0][0], 64)
+        prefix_rereads = [(f, t) for p, f, t in eng.reads if p == "batched" and f < P - eng.tail]
+        self.assertEqual(prefix_rereads, [])                       # the prefix was NEVER re-read
+        self.assertEqual(eng.lasts[-1]["finish"], "stop")
+        self.assertEqual(eng.lasts[-1]["reused"], P - 64)          # the committed prefix: reused, not rebuilt
+
+    def test_first_decode_window_guard_still_fires(self):
+        """(c) FIRST-DECODE-WINDOW GUARD: an injected non-finite that survives the batched tail re-read (the
+        batched path has no guard - B1) is caught by the FIRST post-retry decode window's guard
+        (nonfinite_hit "first decode", generate.cpp:22676): the retry routed the tail AROUND the #879 prompt
+        guard; the boundary moved to the first decode window and the guard STILL fires."""
+        eng, svc, ids, done, error, text, log = self.run_reply(pw_retry=True, inject=("tail", "first_decode"))
+        self.assertEqual(eng.batched, [(len(eng.calls[0]) - self.TAIL, len(eng.calls[0]))])  # the tail retried
+        self.assertEqual(eng.hits, ["first decode"])               # the boundary: the first DECODE window caught it
+        self.assertEqual(eng.lasts[0]["finish"], "nonfinite")      # and it was a real abort, not silence
+        # the guard fired before ANY decode token went out, so the server sent the request once more (its
+        # pre-existing #879 nothing-emitted path); the second pass is clean and the reply completes:
+        self.assertEqual(len(eng.calls), 2)
+        self.assertIsNone(error)
+        self.assertEqual((done["finish"], text), ("stop", self.SCRIPT))
+        self.assertIn("non-finite before the first token", log)
+
+    def test_without_the_flag_the_abort_is_observed(self):
+        """(d) WITHOUT the flag: the poisoned tail window aborts (finish=nonfinite observed) and NO engine
+        tail-retry pass appears; the server's own nothing-emitted resend is the server's pre-existing path,
+        not the engine's --prompt-window-retry."""
+        eng, svc, ids, done, error, text, log = self.run_reply(pw_retry=False, inject=("tail",))
+        self.assertEqual(eng.batched, [])                          # no retry pass inside the engine
+        self.assertEqual(eng.hits, ["prompt"])                     # the #879 guard: the tail window itself
+        self.assertEqual(eng.lasts[0]["finish"], "nonfinite")      # the abort path, as the #879 record shows
+        self.assertEqual(len(eng.calls), 2)                        # the server resent once (pre-existing #879)
+        self.assertEqual((done["finish"], text), ("stop", self.SCRIPT))
+        self.assertIn("non-finite before the first token", log)
+
+
 class LayerSplit(unittest.TestCase):
     """#644: "layer_split" is the first layer of each later GPU; a list is accepted, counts per card are not."""
 
@@ -4893,8 +5058,8 @@ class ForcedToolChoice(unittest.TestCase):
                 self.assertEqual(b["choices"][0]["message"]["content"], CallingEngine.ANSWER)
                 self.assertEqual(b["choices"][0]["finish_reason"], "stop")
                 self.assertEqual(len(self.engine.prompts), 1)
-                offered = "search the web" in self.tok.decode(self.engine.prompts[0])
-                self.assertEqual(offered, extra.get("tool_choice") != "none")   # "none": no tools in the prompt
+                # #4839: "none" keeps the tools in the prompt too (the conversation's cached prefix); it reads no call
+                self.assertIn("search the web", self.tok.decode(self.engine.prompts[0]))
 
     def test_a_call_cut_by_max_tokens_is_not_a_tool_call(self):
         code, b = self.openai(tool_choice="required", max_tokens=5, **self.NO_THINKING)
@@ -4940,8 +5105,201 @@ class ForcedToolChoice(unittest.TestCase):
                     else:
                         stop = json.loads(raw)["stop_reason"]
                     self.assertEqual(stop, want)
-                    offered = "search the web" in self.tok.decode(self.engine.prompts[0])
-                    self.assertEqual(offered, choice["type"] != "none")
+                    # #4839: every tool_choice renders the tools into the prompt ("none" included - the cached prefix;
+                    # it reads no call instead of hiding them)
+                    self.assertIn("search the web", self.tok.decode(self.engine.prompts[0]))
+
+
+class ToolChoiceNoneKeepsThePrompt(unittest.TestCase):
+    """#4839: tool_choice "none" keeps the tools in the prompt on all three routes (the conversation's cached
+    prefix, and /v1/messages/count_tokens agrees with what /v1/messages reads) and reads no structured call:
+    a valid <tool_call> of a declared tool - or of a history, deferred or undeclared one, with recovery on -
+    comes back as plain text with finish stop / end_turn."""
+    TOOLS = [{"type": "function", "function": {"name": "search", "description": "search the web",
+                                               "parameters": {"type": "object",
+                                                              "properties": {"q": {"type": "string"}}}}}]
+    ATOOLS = [{"name": "search", "description": "search the web",
+               "input_schema": {"type": "object", "properties": {"q": {"type": "string"}}}}]
+    CALL = "<tool_call>\n<function=search>\n<parameter=q>\n2+2\n</parameter>\n</function>\n</tool_call>"
+
+    def setUp(self):
+        self.tok = ByteTokenizer()
+        self.engine = CallingEngine(self.tok)
+        self.svc = Service(self.engine, self.tok, ChatTemplate(ROOT / "serve/chat_template.jinja"))
+        self.httpd = serve(self.svc, port=0)
+        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+    def post(self, path, body):
+        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw = r.read().decode()
+                return r.status, (raw if r.headers.get("Content-Type") == "text/event-stream"
+                                  else json.loads(raw))
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, json.loads(e.read())
+
+    @staticmethod
+    def events(raw):
+        return [json.loads(line[6:]) for line in raw.splitlines() if line.startswith("data: {")]
+
+    def says(self, answer):
+        def generate(ids, max_new, sampling, cancel, embeddings=None):
+            self.engine.prompts.append(list(ids))
+            yield from self.tok.encode("</think>\n\n" + answer) + self.tok.encode("<|im_end|>", parse_special=True)
+        self.engine.generate = generate
+
+    def chat(self, **extra):
+        return self.post("/v1/chat/completions", {"model": "m", "max_tokens": 400, "stream": False,
+                                                  "messages": [{"role": "user", "content": "2+2?"}],
+                                                  "tools": self.TOOLS, **extra})
+
+    def test_chat_prompt_identical_for_absent_auto_none(self):
+        seen = []
+        for extra in ({}, {"tool_choice": "auto"}, {"tool_choice": "none"}):
+            self.engine.prompts = []
+            code, b = self.chat(**extra)
+            self.assertEqual(code, 200, b)
+            seen.append(self.engine.prompts[0])
+        self.assertEqual(seen[0], seen[1])
+        self.assertEqual(seen[1], seen[2])          # "none": the same prefix, no call read
+        self.assertIn("search the web", self.tok.decode(seen[2]))
+
+    def test_messages_prompt_identical_and_count_tokens_parity(self):
+        seen = []
+        for extra in ({}, {"tool_choice": {"type": "auto"}}, {"tool_choice": {"type": "none"}}):
+            self.engine.prompts = []
+            code, b = self.post("/v1/messages", {"model": "m", "max_tokens": 400, "stream": False,
+                                                 "messages": [{"role": "user", "content": "2+2?"}],
+                                                 "tools": self.ATOOLS, **extra})
+            self.assertEqual(code, 200, b)
+            seen.append(self.engine.prompts[0])
+        self.assertEqual(seen[0], seen[1])
+        self.assertEqual(seen[1], seen[2])          # "none": the same prefix as absent, and as count_tokens
+        code, c = self.post("/v1/messages/count_tokens", {"model": "m", "messages": [{"role": "user", "content": "2+2?"}],
+                                                          "tools": self.ATOOLS, "tool_choice": {"type": "none"}})
+        self.assertEqual(code, 200, c)
+        self.assertEqual(c["input_tokens"], len(seen[2]))
+
+    def test_declared_call_stays_text_on_chat_and_messages(self):
+        self.says(self.CALL)
+        for route in ("chat", "messages"):
+            for stream in (False, True):
+                with self.subTest(route=route, stream=stream):
+                    body = {"model": "m", "max_tokens": 400, "stream": stream, "tool_choice": "none",
+                            "messages": [{"role": "user", "content": "2+2?"}],
+                            "tools": self.TOOLS if route == "chat" else self.ATOOLS}
+                    code, b = self.post("/v1/chat/completions" if route == "chat" else "/v1/messages", body)
+                    self.assertEqual(code, 200, b)
+                    if route == "chat":
+                        if stream:
+                            cs = self.events(b)
+                            finish = next(c["choices"][0]["finish_reason"] for c in reversed(cs)
+                                          if c["choices"][0]["finish_reason"])
+                            calls = [tc for c in cs for tc in c["choices"][0]["delta"].get("tool_calls") or []]
+                            content = "".join(c["choices"][0]["delta"].get("content") or "" for c in cs)
+                            rejected = [c["strata_rejected_tool_calls"] for c in cs
+                                        if "strata_rejected_tool_calls" in c]
+                        else:
+                            choice = b["choices"][0]
+                            finish, msg = choice["finish_reason"], choice["message"]
+                            calls, content = msg.get("tool_calls") or [], msg["content"]
+                            rejected = [b["strata_rejected_tool_calls"]] if "strata_rejected_tool_calls" in b else []
+                        self.assertEqual(finish, "stop", b)
+                        self.assertFalse(calls, b)
+                        self.assertIn("<function=search>", content)
+                        self.assertEqual(rejected, [])
+                    else:
+                        if stream:
+                            es = self.events(b)
+                            stop = next(e["delta"]["stop_reason"] for e in reversed(es) if e["type"] == "message_delta")
+                            tools = [e for e in es if e["type"] == "content_block_start"
+                                     and e["content_block"]["type"] == "tool_use"]
+                            text = "".join(e["delta"]["text"] for e in es if e["type"] == "content_block_delta"
+                                           and e["delta"]["type"] == "text_delta")
+                            delta = [e for e in es if "strata_rejected_tool_calls" in e]
+                        else:
+                            stop = b["stop_reason"]
+                            tools = [blk for blk in b["content"] if blk["type"] == "tool_use"]
+                            text = "".join(blk["text"] for blk in b["content"] if blk["type"] == "text")
+                            delta = [b] if "strata_rejected_tool_calls" in b else []
+                        self.assertEqual(stop, "end_turn", b)
+                        self.assertEqual(tools, [])
+                        self.assertIn("<function=search>", text)
+                        self.assertEqual(delta, [])
+
+    def test_history_tool_call_stays_text_under_none(self):
+        """#4663: "search" was called by the conversation, so it counts as declared - as long as calls are read;
+        tool_choice "none" reads none and the call is text."""
+        hist = [{"role": "user", "content": "2+2?"},
+                {"role": "assistant", "content": "", "tool_calls":
+                 [{"id": "c1", "type": "function", "function": {"name": "search", "arguments": "{}"}}]},
+                {"role": "tool", "tool_call_id": "c1", "content": "4"},
+                {"role": "user", "content": "again"}]
+        tools = [{"type": "function", "function": {"name": "done", "parameters": {"type": "object", "properties": {}}}}]
+        self.says(self.CALL)
+        for extra, want in (({}, "tool_calls"), ({"tool_choice": "none"}, "stop")):
+            with self.subTest(extra=extra):
+                code, b = self.post("/v1/chat/completions", {"model": "m", "max_tokens": 400, "stream": False,
+                                                             "messages": hist, "tools": tools, **extra})
+                self.assertEqual(code, 200, b)
+                self.assertEqual(b["choices"][0]["finish_reason"], want, b)
+                self.assertEqual(bool(b["choices"][0]["message"].get("tool_calls")), want == "tool_calls")
+
+    def test_deferred_tool_call_stays_text_under_none(self):
+        """#4663 Anthropic's deferred tool: a call for it is a call as long as calls are read; under "none" it is text."""
+        tools = [{"name": "search", "description": "search the web", "defer_loading": True,
+                  "input_schema": {"type": "object", "properties": {"q": {"type": "string"}}}}]
+        self.says(self.CALL)
+        for extra, want in (({}, "tool_use"), ({"tool_choice": {"type": "none"}}, "end_turn")):
+            with self.subTest(extra=extra):
+                code, b = self.post("/v1/messages", {"model": "m", "max_tokens": 400, "stream": False,
+                                                     "messages": [{"role": "user", "content": "2+2?"}],
+                                                     "tools": tools, **extra})
+                self.assertEqual(code, 200, b)
+                self.assertEqual(b["stop_reason"], want, b)
+                self.assertEqual(bool([blk for blk in b["content"] if blk["type"] == "tool_use"]),
+                                 want == "tool_use")
+
+    def test_undeclared_tool_calls_setting_reads_nothing_under_none(self):
+        """#4622: "undeclared_tool_calls": "call" hands undeclared calls to the client - except under "none"."""
+        self.says("<tool_call>\n<function=lookup>\n<parameter=q>\n2+2\n</parameter>\n</function>\n</tool_call>")
+        self.svc.undeclared_tool_calls = "call"
+        try:
+            for stream in (False, True):
+                with self.subTest(stream=stream):
+                    code, b = self.chat(tool_choice="none", stream=stream)
+                    self.assertEqual(code, 200, b)
+                    if stream:
+                        cs = self.events(b)
+                        finish = next(c["choices"][0]["finish_reason"] for c in reversed(cs)
+                                      if c["choices"][0]["finish_reason"])
+                        calls = [tc for c in cs for tc in c["choices"][0]["delta"].get("tool_calls") or []]
+                        content = "".join(c["choices"][0]["delta"].get("content") or "" for c in cs)
+                    else:
+                        finish = b["choices"][0]["finish_reason"]
+                        calls = b["choices"][0]["message"].get("tool_calls") or []
+                        content = b["choices"][0]["message"]["content"]
+                    self.assertEqual(finish, "stop", b)
+                    self.assertFalse(calls)
+                    self.assertIn("<function=lookup>", content)
+        finally:
+            self.svc.undeclared_tool_calls = "text"
+
+    def test_structured_response_format_is_accepted_with_none(self):
+        """#4839: response_format + tools + tool_choice "none" must not be a 400 (no tool is forced, the format rules)."""
+        self.says('{"a": 1}')
+        for choice in ("none", {"type": "none"}):
+            with self.subTest(choice=choice):
+                code, b = self.chat(tool_choice=choice, response_format={"type": "json_object"})
+                self.assertEqual(code, 200, b)
+                self.assertEqual(json.loads(b["choices"][0]["message"]["content"]), {"a": 1})
 
 
 class StatusHandover(unittest.TestCase):

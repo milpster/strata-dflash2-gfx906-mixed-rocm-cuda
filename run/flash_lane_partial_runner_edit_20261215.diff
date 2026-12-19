@@ -1,0 +1,171 @@
+diff --git a/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py b/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py
+index a3cdf31ff9..b53bcb2637 100644
+--- a/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py
++++ b/run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py
+@@ -93,11 +93,13 @@ EVIDENCE_LIMITATIONS = (
+ )
+ HELPER = ENGINE.parents[1] / HELPER_REL
+ PACK_DIR = Path("/mnt/srcds/ai/iq3xxs-ud")
+-# Opt-in step-2 trace-coverage gate (default off; no CLI wiring yet).  When
+-# enabled, a helper-on capture leg is admissible only if every native MoE
+-# layer listed by the pack produced at least one well-formed claim-trace
+-# record.  A runtime omission is incomplete evidence and fails closed; it is
+-# never read as zero.  Legitimate repeats across chunk/pass visits are kept.
++# Opt-in step-2 trace-coverage gate (default off; on with --step2-sequence).
++# When enabled, a helper-on capture leg is admissible only if every native MoE
++# layer of the boot's first-stage split range produced at least one
++# well-formed claim-trace record: the prompt helper is armed on the primary
++# prompt path only, so layers outside that range can never print.  A runtime
++# omission is incomplete evidence and fails closed; it is never read as zero.
++# Legitimate repeats across chunk/pass visits are kept.
+ STEP2_TRACE_COVERAGE = False
+ STEP2_TRACE_LINE_RE = re.compile(
+     r"^strata claim-trace: layer=(\d+) tok=\d+ pairs=\d+ rows=\d+ sel=\d+ cand=\[([^\]]*)\]$")
+@@ -126,6 +128,69 @@ def step2_expected_trace_layers() -> tuple:
+     return tuple(sorted(set(ids)))
+ 
+ 
++STEP2_SPLIT_GPUS_RE = re.compile(
++    r"layer split across \d+ GPUs: (\w+), then (\w+) \(split (\d+)\)")
++STEP2_SPLIT_DENSE_RE = re.compile(
++    r"layer split: (\w+) loads the dense weights of layers (\d+)-(\d+) only")
++
++
++def step2_started_layer_split(started_lines: list):
++    # --layer-split value (as a string) from the engine started argv line,
++    # or None when the line is absent or the flag is not on it.
++    for ln in started_lines or []:
++        tokens = ln.split()
++        for i, t in enumerate(tokens[:-1]):
++            if t == "--layer-split":
++                return tokens[i + 1]
++    return None
++
++
++def step2_split_range(pin: dict, started_lines: list) -> dict:
++    # First-stage (primary prompt path) layer range from the engine's own
++    # split lines in the boot log.  "layer split across 2 GPUs: CUDA0, then
++    # CUDA1 (split S)" means layers 0..S-1; "CUDA0 loads the dense weights of
++    # layers A-B only" means A..B.  Both present: they must agree, and both
++    # must match the --layer-split value on the engine started line.  No
++    # split line at all means a single-GPU boot serving the whole pack table
++    # (known, lo=hi=None).  Anything unreadable or disagreeing is unknown and
++    # fails closed (a boot problem on a helper-on step-2 arm; the coverage
++    # gate step2_claim_range_known False on every leg).
++    src = [ln for ln in (pin.get("split_lines") or [])
++           if "layer split across" in ln or "loads the dense weights" in ln]
++    gpus = [m for m in (STEP2_SPLIT_GPUS_RE.search(ln) for ln in src) if m]
++    dense = [m for m in (STEP2_SPLIT_DENSE_RE.search(ln) for ln in src)
++             if m and m.group(1) == "CUDA0"]
++    if gpus and dense:
++        s = int(gpus[0].group(3))
++        a, b = int(dense[0].group(2)), int(dense[0].group(3))
++        if (a, b) != (0, s - 1):
++            return {"known": False, "lo": None, "hi": None, "source": src,
++                    "reason": f"split lines disagree: (split {s}) vs (dense {a}-{b})"}
++        lo, hi = 0, s - 1
++    elif gpus:
++        s = int(gpus[0].group(3))
++        lo, hi = 0, s - 1
++    elif dense:
++        a, b = int(dense[0].group(2)), int(dense[0].group(3))
++        if a != 0:
++            return {"known": False, "lo": None, "hi": None, "source": src,
++                    "reason": f"CUDA0 dense range does not start at 0: {a}-{b}"}
++        lo, hi = 0, b
++    else:
++        if src or step2_started_layer_split(started_lines) is not None:
++            return {"known": False, "lo": None, "hi": None, "source": src,
++                    "reason": "split evidence present but unreadable "
++                              "(no CUDA0 dense line and no across line)"}
++        return {"known": True, "lo": None, "hi": None, "source": [],
++                "reason": "no split line: single GPU serves the whole pack table"}
++    split_arg = step2_started_layer_split(started_lines)
++    if split_arg is not None and split_arg != str(hi + 1):
++        return {"known": False, "lo": None, "hi": None, "source": src,
++                "reason": f"split range {lo}-{hi} disagrees with --layer-split {split_arg}"}
++    return {"known": True, "lo": lo, "hi": hi, "source": src,
++            "reason": "split lines agree with the started line"}
++
++
+ OUT = LADDER
+ BOUNDARY_CAPTURE = False
+ BOUNDARY_VARIANT = None
+@@ -706,6 +771,10 @@ def pin_scan(log_path: Path) -> dict:
+         "on_readback_mtmin_one": bool(mtmin_one),
+         "claim_batch_1": [ln for ln in lines if CLAIM_BATCH_OK in ln],
+         "refusal_lines": [ln for ln in lines if any(s in ln for s in REFUSAL_SNIPPETS)],
++        # The engine's own layer-split lines (boot part); the step-2 split-range
++        # helper derives the first stage's layer range from them.
++        "split_lines": [ln for ln in lines if "layer split" in ln
++                        and ("across" in ln or "loads the dense weights" in ln)],
+     }
+ 
+ 
+@@ -782,14 +851,28 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
+             # gate passes only on a successful read with no trace line in it.
+             g["claim_trace_absent_helper_off"] = leg_log_readable and not trace_lines
+         elif STEP2_TRACE_COVERAGE:
+-            # Opt-in step-2 observed-coverage gate: every native MoE layer the
+-            # pack lists must have produced at least one well-formed claim
+-            # record.  Count, contiguity and cross-leg comparison prove
+-            # nothing; repeats across chunk/pass visits are legitimate.  A
+-            # malformed record, an unexpected layer id or a missing id means
+-            # incomplete evidence and fails closed (never read as zero).
+-            expected = step2_expected_trace_layers()
++            # Opt-in step-2 observed-coverage gate: every native MoE layer of
++            # the boot's first-stage split range must have produced at least
++            # one well-formed claim record.  Count, contiguity and cross-leg
++            # comparison prove nothing; repeats across chunk/pass visits are
++            # legitimate.  A malformed record, an unexpected layer id or a
++            # missing id means incomplete evidence and fails closed (never
++            # read as zero).
++            # The expected set is the pack table inside the boot's split
++            # range: the prompt helper is armed on the primary prompt path
++            # only, so layers outside the range can never print.  An unknown
++            # range fails closed via step2_claim_range_known and falls back
++            # to the whole pack table here.
++            rng = step2_split_range(boot_pin, identity.get("started_lines") or [])
++            table = step2_expected_trace_layers()
++            expected = tuple(x for x in table
++                             if rng["lo"] is None or rng["lo"] <= x <= rng["hi"])
++            g["step2_claim_range_known"] = bool(rng["known"])
++            counts[f"{name}_claim_trace_split_range"] = {
++                "known": rng["known"], "lo": rng["lo"], "hi": rng["hi"],
++                "reason": rng["reason"], "source": rng["source"]}
+             seen = set()
++            visit_counts = {}
+             malformed = []
+             unexpected = []
+             for ln in trace_lines:
+@@ -807,11 +890,15 @@ def boundary_leg_gates(adir: Path, variant: str, records: list, identity: dict,
+                     malformed.append(ln.strip()[:120])
+                     continue
+                 seen.add(layer)
++                visit_counts[layer] = visit_counts.get(layer, 0) + 1
+             missing = [x for x in expected if x not in seen]
+             counts[f"{name}_claim_trace_expected_layers"] = list(expected)
+             counts[f"{name}_claim_trace_missing_layers"] = missing
+             counts[f"{name}_claim_trace_unexpected_layers"] = unexpected
+             counts[f"{name}_claim_trace_malformed_lines"] = malformed
++            # Per-layer visit counts are recorded evidence; a difference
++            # between legs is recorded, never gated.
++            counts[f"{name}_claim_trace_visit_counts"] = visit_counts
+             g["step2_trace_layers_complete"] = bool(leg_log_readable
+                                                     and not missing
+                                                     and not unexpected
+@@ -967,6 +1054,14 @@ def boot(adir: Path, variant: str) -> dict:
+     if not pin["claim_batch_1"]:
+         problems.append("engine log lacks the claim batch read-back 1 line (line 10416); "
+                         "any other claim-batch value exits 2 before serving: boot failure")
++    if STEP2_SEQUENCE and DRAFTING == "on" and variant != "prefill_helper_off_mt_min_cpu0":
++        # Helper-on step-2 arm: the prompt helper is armed on the primary
++        # prompt path only, so an unknown or disagreeing first-stage split
++        # range fails this boot (one boot cost, not three legs).
++        rng = step2_split_range(pin, started_lines)
++        identity["step2_split_range"] = rng
++        if not rng["known"]:
++            problems.append(f"step2 split range unknown: {rng['reason']}")
+     st, body = http_get(HEALTH)
+     identity["health"] = {"status": st, "body": body}
+     identity["problems"] = problems

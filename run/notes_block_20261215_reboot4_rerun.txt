@@ -1,0 +1,21 @@
+2026-12-15 fourth reboot, void first step-2 run, rerun in a fresh directory (parent-verified facts from logs, listings and lane reports; recorded by the notes lane; append-only; no GPU, no ports, no process work)
+  production between the third recovery and the window; corrects the line above that says production up since 14:25
+    15:09:06 supervisor event: gen 1 recovering, helper exited; the engine log of the 14:23 generation ends with reading the prompt 162,145 tokens, then the engine stopped unexpectedly with exit code -7, and one request answered with an error; the supervisor started gen 2 at 15:09:08, log name carries 150908
+    operator at about 15:27: had to reboot, restart measurement, ignore the gpu hiccup; the GPU hiccup is not investigated; these lines only state what the logs show
+    gen 2 served one more agent generation (924 tokens in 65 s, stop, cancel False) before the window stop; the client is not identified; no lane of this session was dispatched to the local model after the analyzer resume at 14:01
+    parent slip in the window brief: it named the engine log of the dead 14:23 generation, so the lane's 60 s idle check watched a dead file and proved nothing; a future idle check takes the newest log by modification time and can only show that no request is in flight at that moment
+  first step-2 run, window directory step2_sequence_20261215_1: VOID
+    window lane ses_d85f12ba7ffellzKwzvXKHDncP (Flash); lane-reported pre-flight 15:16 to 15:19 passed: runner bc4cd1d8, reader ff5b16b3, launcher 74a1b0e3, stop script 3d960d3e, reader check exit 0 with class mismatch row 1, health 200, expected process set
+    stop-all.sh alone at about 15:20, lane-reported verbatim: exit 0, before 0 after 0, TERM only on supervisor 79843, eight harmless lines about gone MCP pids, no unexplained pid pair this time; data point for the open TERM-pair observation: the pair showed in the two stops made by the recovery lane right after reboots, not in this stop made by another lane
+    runner started detached 15:21:33 (pid 1413778): console shows prepared engine and rocblas pins verified before any stop line, then baseline helper_mt_min_cpu0 attempt 0 and boot 15:21:39
+    machine reboot at 15:23:36 (uptime -s), the fourth today; the runner died with the machine mid-boot of the baseline arm; supervisor event 15:22:56 gen 1 stopping; no restore.json; the directory holds a half-written attempt 0 and is never read by the reader
+    finding: a start with setsid nohup survives a cut-off lane but not a reboot; Oracle rule 6 applies: window void, whole sequence rerun from the baseline in a fresh directory
+  rerun, window directory step2_sequence_20261215_2
+    the lane verified the machine clean (no engine, helper, supervisor or server process, nothing on 8009) and restarted the runner at 15:26:17 (pid 36886) with the same command into the fresh directory; production was not booted in between: the operator had ordered the measurement restarted, the window engine needs port 8009, and the runner boots production in its restore at the end
+    console read by the parent at 15:28: prepared engine and rocblas pins verified first; baseline helper_mt_min_cpu0 attempt 0, a real attempt because 8009 was free; boot 15:26:22; boot identity ALL GATES PASS 15:27:27; LEG warmup start 15:27:28 on staged engine pid 40446 with helper 39303 from candidate-pin-warm-repeat-0e8782e2
+    parent decision to the lane: keep the _2 directory, no further restart, continue monitoring and the production proof as briefed
+    check-back reminders: the two that pointed at the _1 directory were deleted; three follow the _2 directory at about 16:06, 17:06 and 17:41
+  strict analyzer commit, parent-verified 15:19
+    6908d8003c60856c76afcf2dedca7d513ce56c35 on quality-arm-driver over 0868017acf: analyze_step2_strict.py, step2_analyzer_handoff.txt and three check scripts; blob hashes 0615b557 and aab50c97 equal to the verified files; nothing pushed or merged
+  state at 15:32
+    step-2 window rerun running on the staged engine; production down until the runner restores it; no lane on production; the outcome goes in the next block

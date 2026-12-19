@@ -1,0 +1,68 @@
+native_moe_decode_parity: HSA_OVERRIDE_GFX_VERSION=<unset> is not this binary's ISA (9.0.6): setting it
+:3:rocdevice.cpp            :468 : 138676279496 us: [pid:234124 tid:0x7f8e4f6d81c0] Initializing HSA stack.
+:3:rocdevice.cpp            :528 : 138676287741 us: [pid:234124 tid:0x7f8e4f6d81c0] Enumerated GPU agents = 3
+:3:rocdevice.cpp            :232 : 138676287771 us: [pid:234124 tid:0x7f8e4f6d81c0] Numa selects cpu agent[0]=0x1c9ef730(fine=0x1c9ef980,coarse=0x1c9ee770) for gpu agent=0x1c9ebf60 CPU<->GPU XGMI=0
+:3:comgrctx.cpp             :33  : 138676287779 us: [pid:234124 tid:0x7f8e4f6d81c0] Loading COMGR library.
+:3:rocdevice.cpp            :1771: 138676288290 us: [pid:234124 tid:0x7f8e4f6d81c0] Gfx Major/Minor/Stepping: 9/0/6
+:3:rocdevice.cpp            :1773: 138676288299 us: [pid:234124 tid:0x7f8e4f6d81c0] HMM support: 1, XNACK: 0, Direct host access: 0
+:3:rocdevice.cpp            :1775: 138676288301 us: [pid:234124 tid:0x7f8e4f6d81c0] Max SDMA Read Mask: 0x3, Max SDMA Write Mask: 0x3
+:3:rocdevice.cpp            :232 : 138676288768 us: [pid:234124 tid:0x7f8e4f6d81c0] Numa selects cpu agent[0]=0x1c9ef730(fine=0x1c9ef980,coarse=0x1c9ee770) for gpu agent=0x1ca58990 CPU<->GPU XGMI=0
+:3:rocdevice.cpp            :1771: 138676288823 us: [pid:234124 tid:0x7f8e4f6d81c0] Gfx Major/Minor/Stepping: 9/0/6
+:3:rocdevice.cpp            :1773: 138676288825 us: [pid:234124 tid:0x7f8e4f6d81c0] HMM support: 1, XNACK: 0, Direct host access: 0
+:3:rocdevice.cpp            :1775: 138676288827 us: [pid:234124 tid:0x7f8e4f6d81c0] Max SDMA Read Mask: 0x3, Max SDMA Write Mask: 0x3
+:3:rocdevice.cpp            :232 : 138676289245 us: [pid:234124 tid:0x7f8e4f6d81c0] Numa selects cpu agent[0]=0x1c9ef730(fine=0x1c9ef980,coarse=0x1c9ee770) for gpu agent=0x1ca77ab0 CPU<->GPU XGMI=0
+:3:rocdevice.cpp            :1771: 138676289285 us: [pid:234124 tid:0x7f8e4f6d81c0] Gfx Major/Minor/Stepping: 9/0/6
+:3:rocdevice.cpp            :1773: 138676289286 us: [pid:234124 tid:0x7f8e4f6d81c0] HMM support: 1, XNACK: 0, Direct host access: 0
+:3:rocdevice.cpp            :1775: 138676289288 us: [pid:234124 tid:0x7f8e4f6d81c0] Max SDMA Read Mask: 0x1, Max SDMA Write Mask: 0x1
+:3:hip_context.cpp          :49  : 138676289826 us: [pid:234124 tid:0x7f8e4f6d81c0] Direct Dispatch: 1
+:1:hip_fatbin.cpp           :254 : 138676289939 us: [pid:234124 tid:0x7f8e4f6d81c0] Cannot find CO in the bundle /mnt/srcds/Strata-wt-helper-ipc/build-native-906-ab3/native_moe_decode_parity for ISA: amdgcn-amd-amdhsa--gfx906:sramecc+:xnack-
+:1:hip_fatbin.cpp           :109 : 138676289941 us: [pid:234124 tid:0x7f8e4f6d81c0] Missing CO for these ISAs - 
+:1:hip_fatbin.cpp           :112 : 138676289942 us: [pid:234124 tid:0x7f8e4f6d81c0]      amdgcn-amd-amdhsa--gfx906:sramecc+:xnack-
+:3:hip_platform.cpp         :703 : 138676289950 us: [pid:234124 tid:0x7f8e4f6d81c0] init: Returned hipErrorNoBinaryForGpu : continue parsing remaining modules
+:3:hip_device_runtime.cpp   :623 : 138676289986 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m hipGetDevice ( 0x7fff729ad79c ) [0m
+:3:hip_device_runtime.cpp   :631 : 138676289988 us: [pid:234124 tid:0x7f8e4f6d81c0] hipGetDevice: Returned hipSuccess : 
+:3:hip_device.cpp           :471 : 138676289994 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m hipGetDevicePropertiesR0600 ( 0x7fff729ad7c0, 0 ) [0m
+:3:hip_device.cpp           :473 : 138676289997 us: [pid:234124 tid:0x7f8e4f6d81c0] hipGetDevicePropertiesR0600: Returned hipSuccess : 
+native_moe_decode_parity: AMD Radeon VII
+native_moe_decode_parity: dev 0 ISA gfx906:sramecc+:xnack-, code objects gfx906
+:3:hip_error.cpp            :36  : 138676290001 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m hipGetLastError (  ) [0m
+:3:hip_memory.cpp           :599 : 138676290012 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m hipMalloc ( 0x7fff729ad770, 384 ) [0m
+:3:rocdevice.cpp            :2349: 138676290058 us: [pid:234124 tid:0x7f8e4f6d81c0] device=0x1ca7f680, freeMem_ = 0x3fefffe80
+:3:hip_memory.cpp           :601 : 138676290061 us: [pid:234124 tid:0x7f8e4f6d81c0] hipMalloc: Returned hipSuccess : 0x7f8b3f600000: duration: 49 us
+:3:hip_memory.cpp           :3220: 138676290065 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m hipMemset ( 0x7f8b3f600000, 0, 384 ) [0m
+:3:rocdevice.cpp            :2921: 138676290076 us: [pid:234124 tid:0x7f8e4f6d81c0] number of allocated hardware queues with low priority: 0, with normal priority: 0, with high priority: 0, maximum per priority is: 4
+:3:rocdevice.cpp            :2999: 138676292812 us: [pid:234124 tid:0x7f8e4f6d81c0] created hardware queue 0x7f8e513bc000 with size 16384 with priority 1, cooperative: 0
+:3:rocdevice.cpp            :3091: 138676292832 us: [pid:234124 tid:0x7f8e4f6d81c0] acquireQueue refCount: 0x7f8e513bc000 (1)
+:3:devprogram.cpp           :2679: 138676462850 us: [pid:234124 tid:0x7f8e4f6d81c0] Using Code Object V5.
+:3:rocvirtual.cpp           :723 : 138676463760 us: [pid:234124 tid:0x7f8e4f6d81c0] Arg4: ulong2* bufULong2 = ptr:0x7f8b3f600000 obj:[0x7f8b3f600000-0x7f8b3f600180]
+:3:rocvirtual.cpp           :798 : 138676463770 us: [pid:234124 tid:0x7f8e4f6d81c0] Arg6: uint pattern_size = val:1
+:3:rocvirtual.cpp           :798 : 138676463771 us: [pid:234124 tid:0x7f8e4f6d81c0] Arg7: ulong offset = val:0
+:3:rocvirtual.cpp           :798 : 138676463772 us: [pid:234124 tid:0x7f8e4f6d81c0] Arg8: ulong end_ptr = val:140236040438144
+:3:rocvirtual.cpp           :798 : 138676463773 us: [pid:234124 tid:0x7f8e4f6d81c0] Arg9: uint next_chunk = val:256
+:3:rocvirtual.cpp           :3016: 138676463774 us: [pid:234124 tid:0x7f8e4f6d81c0] ShaderName : __amd_rocclr_fillBufferAligned
+:3:hip_memory.cpp           :3221: 138676463791 us: [pid:234124 tid:0x7f8e4f6d81c0] hipMemset: Returned hipSuccess : 
+:3:hip_memory.cpp           :599 : 138676463796 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m hipMalloc ( 0x7fff729ad770, 320 ) [0m
+:3:rocdevice.cpp            :2349: 138676463803 us: [pid:234124 tid:0x7f8e4f6d81c0] device=0x1ca7f680, freeMem_ = 0x3fefffd40
+:3:hip_memory.cpp           :601 : 138676463805 us: [pid:234124 tid:0x7f8e4f6d81c0] hipMalloc: Returned hipSuccess : 0x7f8b3f601000: duration: 9 us
+:3:hip_memory.cpp           :3220: 138676463808 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m hipMemset ( 0x7f8b3f601000, 0, 320 ) [0m
+:3:rocvirtual.cpp           :723 : 138676463811 us: [pid:234124 tid:0x7f8e4f6d81c0] Arg4: ulong2* bufULong2 = ptr:0x7f8b3f601000 obj:[0x7f8b3f601000-0x7f8b3f601140]
+:3:rocvirtual.cpp           :798 : 138676463812 us: [pid:234124 tid:0x7f8e4f6d81c0] Arg6: uint pattern_size = val:1
+:3:rocvirtual.cpp           :798 : 138676463813 us: [pid:234124 tid:0x7f8e4f6d81c0] Arg7: ulong offset = val:0
+:3:rocvirtual.cpp           :798 : 138676463814 us: [pid:234124 tid:0x7f8e4f6d81c0] Arg8: ulong end_ptr = val:140236040442176
+:3:rocvirtual.cpp           :798 : 138676463814 us: [pid:234124 tid:0x7f8e4f6d81c0] Arg9: uint next_chunk = val:256
+:3:rocvirtual.cpp           :3016: 138676463815 us: [pid:234124 tid:0x7f8e4f6d81c0] ShaderName : __amd_rocclr_fillBufferAligned
+:3:hip_memory.cpp           :3221: 138676463817 us: [pid:234124 tid:0x7f8e4f6d81c0] hipMemset: Returned hipSuccess : 
+:3:hip_memory.cpp           :674 : 138676463821 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m hipMemcpy ( 0x7f8b3f600000, 0x1d128fd0, 128, hipMemcpyHostToDevice ) [0m
+:3:rocvirtual.hpp           :66  : 138676463829 us: [pid:234124 tid:0x7f8e4f6d81c0] Host active wait for Signal = (0x7f8e45fff680) for -1 ns
+:3:rocvirtual.hpp           :66  : 138676465013 us: [pid:234124 tid:0x7f8e4f6d81c0] Host active wait for Signal = (0x7f8e45fff600) for -1 ns
+:3:hip_memory.cpp           :675 : 138676465044 us: [pid:234124 tid:0x7f8e4f6d81c0] hipMemcpy: Returned hipSuccess : : duration: 1223 us
+:3:hip_error.cpp            :36  : 138676465047 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m hipGetLastError (  ) [0m
+:3:hip_platform.cpp         :219 : 138676465052 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m __hipPushCallConfiguration ( {1,1,1}, {256,1,1}, 0, stream:<null> ) [0m
+:3:hip_platform.cpp         :223 : 138676465054 us: [pid:234124 tid:0x7f8e4f6d81c0] __hipPushCallConfiguration: Returned hipSuccess : 
+:3:hip_platform.cpp         :228 : 138676465059 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m __hipPopCallConfiguration ( {3588410624,2174176839,487755728}, {3588410624,2174176839,320}, 0x7fff729ad710, 0x7fff729ad708 ) [0m
+:3:hip_platform.cpp         :237 : 138676465067 us: [pid:234124 tid:0x7f8e4f6d81c0] __hipPopCallConfiguration: Returned hipSuccess : 
+:3:hip_module.cpp           :669 : 138676465071 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m hipLaunchKernel ( 0x7dd2b8, {1,1,1}, {256,1,1}, 0x7fff729ad750, 0, stream:<null> ) [0m
+:3:hip_module.cpp           :670 : 138676465075 us: [pid:234124 tid:0x7f8e4f6d81c0] hipLaunchKernel: Returned hipErrorInvalidDeviceFunction : 
+:3:hip_error.cpp            :36  : 138676465076 us: [pid:234124 tid:0x7f8e4f6d81c0] [32m hipGetLastError (  ) [0m
+quantize_q8_1_rows: invalid device function
+:1:hip_fatbin.cpp           :83  : 138676465140 us: [pid:234124 tid:0x7f8e4f6d81c0] All Unique FDs are closed

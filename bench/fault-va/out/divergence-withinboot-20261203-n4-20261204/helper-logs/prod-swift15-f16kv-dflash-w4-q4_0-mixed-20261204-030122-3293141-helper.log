@@ -1,0 +1,15 @@
+expert-helper: reply write deadlines overridden to 600000 ms (STRATA_HELPER_REPLY_TIMEOUT_MS)
+expert-helper: listening on /mnt/srcds/Strata/run/trial-spill40.sock (device 0, pack /mnt/srcds/ai/iq3xxs-ud, 48 layers x 512 experts)
+expert-helper: second channel listening on /mnt/srcds/Strata/run/trial-spill40-2.sock (the engine's prompt tier rides it; the window tier stays on /mnt/srcds/Strata/run/trial-spill40.sock)
+expert-helper: engine connected (peer uid 1000)
+expert-helper: fill preflight: device free 7557 MiB of 7842 MiB, budget 6856.9 MiB (reserve 512 MiB, scratch 672000 B, buffers 180098776 B), slots cap 4600, fill-mib cap 7500
+expert-helper: warmup fmt L19: gu_type=22 d_type=20 n_embd=2560 n_ff=640 L.bytes=1971200 blob_bytes=1971200
+expert-helper: warmup blob@ptr[0] a40a3652bf973d4e vs pack a40a3652bf973d4e (ptr matches the pack)
+expert-helper: warmup meta: groups=1 entries=[0,1) dst0=0 tok0=0 | out[0..3]=0 0 0 0
+expert-helper: warmup launch done on zero activations: output finite - the kernel, the slot bytes and the row layout are sane
+expert-helper: filled 3599 slots (6.70 GiB), scratch 672000 B, buffers 180098776 B
+expert-helper: fill stopped: budget; device free now 697 MiB of 7842 MiB (3599 slots, 6.70 GiB uploaded)
+expert-helper: second-channel engine connected (peer uid 1000)
+expert-helper: SIGTERM/SIGINT during the begin-wait; exiting cleanly
+expert-helper: SIGTERM/SIGINT during the begin-wait; exiting cleanly
+expert-helper: 9842 windows served, 240 prompt row requests; releasing the card

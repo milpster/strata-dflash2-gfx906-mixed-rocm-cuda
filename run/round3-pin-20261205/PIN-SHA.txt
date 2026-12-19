@@ -1,0 +1,1 @@
+e4c71500e1a103223eb808db42ff397bde292a55b4ecec4a030cf30afcca7176  strata  (round-3 pin, e4c71500e1a10322..., copied from Strata-wt-helper-ipc/build-906 at 158502f821)

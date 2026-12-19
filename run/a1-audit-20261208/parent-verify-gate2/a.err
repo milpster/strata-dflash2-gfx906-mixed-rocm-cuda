@@ -1,0 +1,31 @@
+Traceback (most recent call last):
+  File "/mnt/srcds/Strata/bench/fault-va/speed_window_leg_gate.py", line 132, in main
+    rec = json.load(f)
+          ^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/json/__init__.py", line 293, in load
+    return loads(fp.read(),
+           ^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/json/decoder.py", line 337, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/srcds/.pyenv/versions/3.11.9/lib/python3.11/json/decoder.py", line 353, in raw_decode
+    obj, end = self.scan_once(s, idx)
+               ^^^^^^^^^^^^^^^^^^^^^^
+json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 16 (char 15)
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/srcds/Strata/bench/fault-va/speed_window_leg_gate.py", line 276, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/mnt/srcds/Strata/bench/fault-va/speed_window_leg_gate.py", line 141, in main
+    inv = write_invalid(a.record, None, "unparseable-record", "INVALID", 0, 0,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/srcds/Strata/bench/fault-va/speed_window_leg_gate.py", line 109, in write_invalid
+    with open(invalid, "w") as f:
+         ^^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: 'run/a1-audit-20261208/parent-verify-gate2/ro/rec_trunc.json.INVALID'

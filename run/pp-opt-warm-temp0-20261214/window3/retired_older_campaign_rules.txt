@@ -1,0 +1,188 @@
+RETIRED OLDER CAMPAIGN RULES, WITH DATED REASONING
+Written 2026-12-16 by the fixer lane. Source reading plus read-only sysfs measurement.
+No boot, no stop, no build, no GPU work, no request to port 8009, nothing written inside
+window3/a1_issuer_inline_01.
+
+PURPOSE
+Three rules in the campaign's own records were written while the machine was in a state it is
+no longer in. A lane reading them today would refuse measurements that are now possible. Each
+rule below is cited where it was written, the condition that produced it is named, the current
+measured state is given, a retirement verdict is given, and a dated correction replaces it.
+
+PATHS USED BELOW, relative to /mnt/srcds/Strata
+REG = run/pp-opt-warm-temp0-20261214/window3/older_campaign_open_items_disposition.txt
+      (176 lines, sha256 ce7b7a4e610386d1f124a24941271034c3c11dbb39f0ca33aeaac85ffe883ce7)
+RES = run/pp-opt-warm-temp0-20261214/window3/a1_issuer_inline_window_result.txt
+      (85 lines, sha256 75e3d5db3e42a2f7b70e2e2a5929ef59642696afdc514fabb69859063eda3e34)
+CON = run/pp-opt-warm-temp0-20261214/window3/live_5/run_console.log
+Live host measurements taken today by this lane, 2026-12-16, read-only under /sys.
+
+All three rules live in one register, REG, written 2026-12-16 as the disposition of the older
+campaign's open-item lists. They are not three independent notes: they are one hardware story
+told in three steps, and every one of them is scoped to the same card.
+
+
+RULE ONE, THE SMU BLOCK ON 0000:09:00.0
+
+Where written. REG line 36, item 13, in these words: prod is down with a dead SMU on
+0000:09:00.0 and needs an operator cold power cycle, so it cannot be work either. Restated as
+a standing ruling at REG lines 152-154, which calls it a hardware observation.
+
+Condition that produced it. A card fault took production down. The power and clock management
+block, the SMU, was read as dead on that card, and the whole system was treated as unable to
+do work. REG line 41, item 18, records the same outage from the process side: the supervisor in
+backoff and the engine exiting 2 on --split-device 0.
+
+Current measured state, 2026-12-16. The card named in the rule is present and its power
+management is alive and reporting:
+  card3 resolves to 0000:09:00.0, vendor 0x1002, device 0x66af, a Vega 20 class part
+  (measured from /sys/class/drm/card3/device).
+  /sys/class/drm/card3/device/pp_dpm_sclk returns the full clock table, entries 0 through 8,
+    700 MHz to 1720 MHz, with entry 7 at 1694 MHz marked as the current level. A blocked or
+    dead SMU cannot publish an active DPM level.
+  /sys/class/drm/card3/device carries power_dpm_force_performance_level, power_dpm_state,
+    pp_dpm_mclk, pp_dpm_fclk, pp_dpm_pcie and pp_dpm_socclk, so the whole DPM interface
+    enumerates.
+  /sys/class/drm/card3/device/hwmon/hwmon6 reports temp1_input 41000 (41 C), power1_input
+    18000000 microwatts (18 W) and fan1_input 805. The rail reads a live non-zero value. A note
+    for exactness: this hwmon node has no power1_average, only power1_input, so a lane grepping
+    for power1_average would wrongly read the sensor as absent.
+  /sys/class/drm/card3/device/mem_info_vram_used is 16995217408 bytes, 16.99 GB resident, and
+    card2 holds 17.08 GB beside it, which is the layer split carrying production weights.
+  Production is serving on this card set. RES line 57 records the expected card set card2,
+    card3, card4 and nvidia0 with nvidia0 present, and RES line 9 records three legs that
+    returned http_status 200 with finish_reason stop.
+
+Verdict. FULLY retired as written. The rule's claim is that the component is dead and that the
+box therefore cannot do work. Both halves are disproven by the measurements above: the block
+enumerates, publishes an active clock level, reports temperature, power and fan, and carries
+16.99 GB of production weights while production serves. This is a disproof, not an untested
+assumption.
+One narrower statement is left untested and is deliberately NOT retired with it: whether every
+writable SMU control surface, meaning power cap, fan pwm and voltage, is correct. This lane
+only read the reporting surface and wrote to nothing. That narrower claim was never the rule,
+so it stays open as an unmeasured question and must not be quoted as proven either.
+
+Dated correction. Until 2026-12-16 the record held that the SMU on 0000:09:00.0 was dead and
+that production could not work. As of 2026-12-16 the same card enumerates, publishes an active
+DPM level, reports a live power rail and carries production weights while production serves.
+Bring the rule back only on a new amdgpu error burst naming that BDF, or on a repeated engine
+exit 2.
+
+
+RULE TWO, THE DEPENDENCY ON A COLD POWER CYCLE BEFORE ANY MEASUREMENT COULD BE TRUSTED
+
+Where written. REG line 41, item 18, named 103_blocked_on_operator_cold_power_cycle, in these
+words: prod cannot be restored in software; nothing GPU-side can run until the rails are
+dropped and the card comes back. Restated as a ruling at REG lines 155-157.
+
+Condition that produced it. Production could not be brought back in software after the card
+fault, so the recovery was made contingent on the operator physically dropping the rails. Once
+written down that hard, the same remedy became a precondition on measurement rather than a
+remedy for one outage.
+
+Current measured state, 2026-12-16. Production has been restored by software, with no cold
+power cycle, and it was restored more than once:
+  CON line 19 stops the window stack, CON line 21 boots production again through the sanctioned
+    launcher with --recover, and CON line 22 shows the first health probe returning OK.
+  RES line 64 records drain true, stop_exit_code 0, engine_sha_ok true and five of five health
+    probes ok at 10:36:40, 10:37:10, 10:37:40, 10:38:10 and 10:38:40.
+The machine's boot time today is 2026-12-16 09:23:10 (uptime -s). A warm reboot is not the
+cold power cycle the rule names, and the restore above happened well after it.
+
+Verdict. PARTLY retired. Retired: the cold power cycle is no longer a dependency that must be
+satisfied before measurement can be trusted, and it is no longer true that production cannot be
+restored in software. Still holding, and deliberately kept: the cold power cycle remains the
+known remedy for a future outage in which the card enumerates but fails the gate series. That
+residual is REG lines 155-157 and REG line 41's retained form, blocker cleared with the cold
+power cycle kept as the known remedy. It is kept because deleting a known fix destroys the
+first step of the next recovery; it is not kept because the card is currently sick.
+
+Dated correction. Until 2026-12-16 the cold power cycle read as a standing dependency.
+From 2026-12-16 it reads as a fallback remedy: use it as the first step when a boot enumerates
+the card but fails the gate series, and do not require it before taking measurements on a box
+that is demonstrably serving.
+
+
+RULE THREE, NO LEG MAY BE TAKEN UNTIL A POWER CYCLE HAS HAPPENED
+
+Where written. REG line 46, item 23, named 108_no_leg_runs_until_the_operator_power_cycles, in
+these words: the harness work is offline and reversible, but every measurement stays blocked
+behind the physical fault. Restated as a ruling at REG lines 158-160.
+
+Condition that produced it. The same outage as rules one and two. While the card was down, no
+measurement could be trusted at all, so the power cycle was written as a gate on every leg.
+Its stated replacement, at REG line 158, is the health precondition, and REG line 159 already
+calls it superseded rather than refuted.
+
+Current measured state, 2026-12-16. Legs have been taken, with no cold power cycle. The
+measured fact is simply this: production has been serving; a measurement window stopped it and
+restored it today; it answered a real temperature-zero completion after that restore; and legs
+ran. In detail:
+  RES line 9 records three legs, warmup and two repeats, each returning http_status 200 with
+    finish_reason stop, completion_tokens 1078, valid true and same_process true.
+  RES line 10 records that all three legs share one answer sha and one token-id sha,
+    answer_sha256 0d2750db3fb1efa5 and token_ids_sha256 43343afbdb740fcc.
+  RES line 64 records the stop and restore, and RES line 67 records the completion after that
+    restore: model swift-1.5-ud-iq3xxs-managed, finish_reason stop, completion_tokens 35,
+    content "production restored", a real temperature-zero completion.
+  The boot these legs ran under is the warm reboot at 2026-12-16 09:23:10 (uptime -s), which
+    is not a cold power cycle.
+Read together with rules one and two, the old note would have forbidden every one of those
+legs on a box that was serving requests while it was written.
+
+Verdict. FULLY retired as a gate. The rule says no leg until a power cycle has happened, and
+legs were taken with no power cycle, so the rule as written is false today. What replaces it is
+not nothing: the health precondition at REG line 40, item 17, still binds every leg and still
+writes a three-valued PASS, SUSPECT or FAIL before any token comparison. That replacement is a
+different rule with a satisfiable condition, and it must not be read as a general permission to
+leg without a gate.
+
+Dated correction. Until 2026-12-16 no leg could be taken until the operator power cycled the
+machine. From 2026-12-16 a leg may be taken whenever the health precondition passes, with no
+power cycle required, and the power cycle is only a recovery step after a failed gate series.
+
+
+OTHER STALE OPERATIONAL RULES FOUND WHILE ESTABLISHING THE THREE
+Only what was met on the way to the three above. Not a wider sweep.
+
+One. REG line 43, item 20, holds that 0000:09:00.0 is rocm 1 and DRM card3, a Radeon VII and
+one of the two gate cards and not the CUDA helper, and adds that the mapping was not
+re-confirmed against the journal and that the A1 boot receipt's enumerated BDFs are the pending
+check. That pending check is now settled directly, without a boot receipt: /sys shows
+0000:09:00.0 as card3 with vendor 0x1002 device 0x66af, and the NVIDIA helper as
+0000:01:00.0 with vendor 0x10de device 0x249c. The mapping sentence is therefore confirmed and
+retired as a doubt; only the "pending check" caveat is stale, and the hardware fact itself
+stands. This is a confirmation, not a reversal.
+
+Two. REG lines 152-153 make the SMU ruling's retirement conditional on the A1 boot's enumerated
+BDFs being named. That condition is stale as a condition, because CON line 15 carries only the
+line boot identity: ALL GATES PASS and names no BDFs, so as written the condition would read as
+unmet forever. It is superseded by direct sysfs measurement of the same BDFs, which settles the
+identical question more strongly than a boot receipt could. Retire the condition, keep the
+question.
+
+Three, recorded so it is not retired by mistake. REG line 38, item 15, says no probe or bracket
+leg until a gate on healthy hardware says otherwise. This one is NOT stale. It is satisfied
+today rather than superseded: CON line 15 records ALL GATES PASS, and the legs at RES line 9
+ran after it. Leave it in force. It is the health precondition, and it is the rule that the
+three retired ones were wrongly standing in for.
+
+
+WHAT A LANE SHOULD DO TODAY IF A SCRIPT OR GATE STILL ENFORCES ONE OF THESE
+
+A note is harmless; an enforced check is not. As of this writing none of the three is enforced
+anywhere: a search of the campaign tree for power cycle, powercycle, smu, reboot, btime and
+since_boot across every .py and .sh file returned nothing but unrelated TimeoutExpired test
+stubs at run/pp-opt-warm-temp0-20261214/window3/test_window_runner_transient_retry.py lines
+51-57, and the boundary runner
+run/pp-opt-warm-temp0-20261214/window3/run_warm_temp0_ladder.boundary_candidate.py contains no
+such check, so these three rules are currently notes only and no gate needs amending today. If
+a future lane does find one of them enforced, by a check that refuses a leg, refuses a restore
+or demands a power cycle before proceeding, it must treat that check as live policy rather than
+as a stale note: do not edit, bypass or delete it to get a leg moving, because an enforced gate
+is executable policy and only the operator changes policy; instead name the file and line, put
+this document's citations and the measured evidence beside it, and ask the operator to amend or
+remove the check, exactly as a merged change to a default would be agreed. The distinction
+matters because the note costs nothing while it is unread, whereas an enforced check silently
+converts a retired belief into a machine that refuses work it can do.

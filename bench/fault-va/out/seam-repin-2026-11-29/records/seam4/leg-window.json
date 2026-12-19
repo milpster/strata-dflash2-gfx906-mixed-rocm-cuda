@@ -1,0 +1,10 @@
+{
+  "key": "seam4",
+  "leg": "dec144k",
+  "start_unix": 1795992866,
+  "end_unix": 1795992933,
+  "exit_code": 0,
+  "record": "bench/fault-va/out/seam-repin-2026-11-29/records/seam4/seam4-dec144k.json",
+  "engine_sha256": "4eac3718994e24bac8f272fedd6e1933a9078ac7863cd0078d31674b76a70c42",
+  "config": "prod-config-champion-20261129-seam.json"
+}

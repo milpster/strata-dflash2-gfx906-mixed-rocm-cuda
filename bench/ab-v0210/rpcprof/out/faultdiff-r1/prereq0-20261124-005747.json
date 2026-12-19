@@ -1,0 +1,129 @@
+{
+ "cpu": {
+  "hot_stage_core_threads": [],
+  "loadavg": [
+   2.52,
+   2.36,
+   2.62
+  ],
+  "stage_cores": [
+   3,
+   5,
+   7,
+   9,
+   11,
+   13,
+   15
+  ],
+  "threads_per_cpu": {
+   "0": 122,
+   "1": 104,
+   "10": 153,
+   "11": 90,
+   "12": 92,
+   "13": 58,
+   "14": 79,
+   "15": 71,
+   "2": 157,
+   "3": 87,
+   "4": 132,
+   "5": 100,
+   "6": 118,
+   "7": 62,
+   "8": 133,
+   "9": 82
+  }
+ },
+ "disk": {
+  "free_gib": 52.6,
+  "probe": "/mnt/srcds/Strata/bench/ab-v0210/rpcprof/out/faultdiff-r1"
+ },
+ "failures": [],
+ "gates": {
+  "evaluated": [
+   "memory",
+   "nonengine_rss",
+   "single_process",
+   "stage_cores",
+   "disk"
+  ],
+  "not_evaluated": [],
+  "waived": []
+ },
+ "iso": "2026-11-24T00:57:47",
+ "mem": {
+  "available_gib": 52.77,
+  "swap_used_gib": 6.68,
+  "total_gib": 62.2
+ },
+ "rss": {
+  "engine_gib": 0.0,
+  "nonengine_gib": 5.21,
+  "over_2_gib": [],
+  "top": [
+   {
+    "cmd": "/home/srcds/.local/share/le-hindsight/bin/python /home/srcds/.local/share/le-hindsight/bin/hindsight-api --host 127.0.0.1 --port 8888 --no-access-log",
+    "kind": "other",
+    "pid": 7822,
+    "rss_mib": 944
+   },
+   {
+    "cmd": "/home/srcds/.bun/bin/bun /home/srcds/dev/opencodev2/packages/cli/src/index.ts serve --service",
+    "kind": "other",
+    "pid": 19009,
+    "rss_mib": 603
+   },
+   {
+    "cmd": "bun run --cwd /home/srcds/dev/opencodev2/packages/cli src/index.ts",
+    "kind": "other",
+    "pid": 1408646,
+    "rss_mib": 390
+   },
+   {
+    "cmd": "/usr/bin/mpv --no-quiet --terminal --no-msg-color --input-ipc-server=/tmp/smplayer-mpv-e319a --msg-level=ffmpeg/demuxer=error --video-rotate=no --no-config --no",
+    "kind": "other",
+    "pid": 2068201,
+    "rss_mib": 359
+   },
+   {
+    "cmd": "/usr/bin/gnome-shell --mode=user",
+    "kind": "other",
+    "pid": 8702,
+    "rss_mib": 225
+   },
+   {
+    "cmd": "/home/srcds/.cache/uv/archive-v0/e5h7DT9opAj_U3613Bu-A/bin/python /home/srcds/.cache/uv/archive-v0/e5h7DT9opAj_U3613Bu-A/bin/serena start-mcp-server --project-f",
+    "kind": "other",
+    "pid": 20897,
+    "rss_mib": 116
+   },
+   {
+    "cmd": "/usr/bin/smplayer",
+    "kind": "other",
+    "pid": 930202,
+    "rss_mib": 116
+   },
+   {
+    "cmd": "/usr/bin/corectrl",
+    "kind": "other",
+    "pid": 9114,
+    "rss_mib": 104
+   },
+   {
+    "cmd": "/usr/bin/Xwayland :0 -rootless -noreset -accessx -core -auth /run/user/1000/.mutter-Xwaylandauth.LX45Y3 -listenfd 4 -listenfd 5 -displayfd 6 -initfd 7 -byteswap",
+    "kind": "other",
+    "pid": 8999,
+    "rss_mib": 102
+   },
+   {
+    "cmd": "/usr/libexec/mutter-x11-frames",
+    "kind": "other",
+    "pid": 10385,
+    "rss_mib": 91
+   }
+  ]
+ },
+ "ts": 1795478267.9114406,
+ "verdict": "OPEN",
+ "waived": []
+}

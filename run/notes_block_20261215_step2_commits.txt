@@ -1,0 +1,21 @@
+2026-12-15 step-2 commits on quality-arm-driver (parent-verified facts; recorded by the notes lane; append-only; no GPU, no ports, no process work)
+  commits, in order, each on top of 6778bc0a89, nothing pushed or merged
+    a5a6b0417cb11ab9fa79d0f93684d4593a138375: boundary runner, draft_on runner, part3d runner, retry_spec_helper_block.txt
+    04ecd093081ad9e143593af1dc182db7570d783e: test_window_runner_transient_retry.py
+    a76bdf2a1a6c70ef51abbb5bb26e563c9fe69da6: analyze_boundary_capture.py
+    0868017acfc4eb81e01f5bcee9b2acc8c6b0e331: step2-analyzer-check/real_check.py, real_check_out.txt, step2_runner_handoff.txt
+    reader_manual.log stays out because git ignores it; it stays on disk
+  parent verification at 14:53
+    git rev-parse HEAD~4 equals 6778bc0a89eb55ffad24b5025a6c7aff10f3a452; no tracked file under window3 left modified
+    committed blobs equal the verified files: boundary runner bc4cd1d8cb823d7ef05f8d422ff7be0fac73529cef027c277517ce07ebdaa3d8, draft_on 8ff831f842a87be49b2e2a2aa641313c8a893b6d71df12b334c59846bfdfb8cb, part3d b48aaf6d49e24e821b025b43efa100bd7a7476c0ffb4d69f51cd9410448aef0c, block file 8eea6aeb7c1c131af223082470084b9381e5318f5b3ab94b23c27191404cca05, harness b07154c5967820de65d8b4a92f1cc347b7d79ada9f63f0e54a93ad6665bf6ad6, reader ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4, real_check.py ada7df128b7e554d6e6f41a3e5944d51d6b37ad7cd6703dc875a628bea744301
+  adapter follow-ups settled at 14:44 (parent-verified; closes the open point of the previous block)
+    the boundary runner sha bc4cd1d8 comes from one repair in step2_classify: it now passes one --engine-log per leg, because the reader defaults to the merged log and its pairwise GDN analysis needs the three per-leg logs; the first real run failed closed with reader exit 2; the reader was never edited
+    new harness case B15_classify_real_reader_layout_pinned pins the real report layout and the classify command shape
+    retry_spec_helper_block.txt carries the burn guard and is a verbatim part of all three runners; V18 now also requires equality with the block file
+    full offline run: 110 checks, 110 passed, 0 failed, step2-harness-fixes2.log
+  re-arm reading (parent, from the line about the armed boundary runner 29c97ca6 above)
+    the armed runner is the runner file staged for the window and known by its hash; the committed boundary runner bc4cd1d8 is the armed runner; the runner knows only prepare, run and restore, so there is no separate arming step
+  window command prepared, not run (parent, from the runner main, lines 1793 to 1851)
+    python3 run_warm_temp0_ladder.boundary_candidate.py --untimed-boundary-capture --step2-sequence --variants helper_mt_min_cpu0 --out FRESH_DIR run; lost-reruns stays at its default 1; FRESH_DIR is empty or holds only run_console.log; the sequence starts with the baseline arm whatever the selected variant
+  state
+    Oracle one-look on GLM 5.4 high running since about 14:50 on the committed contents; local analyzer lane running the strict analysis; no window has started; nothing promoted

@@ -1,0 +1,104 @@
+--- a/tools/hip/tune_rocblas.cpp
++++ b/tools/hip/tune_rocblas.cpp
+@@ -54,5 +54,7 @@
+     std::string tuning_out;
+     double min_gain = 1.05;
+-    bool explicit_shapes = false;
++    bool explicit_shapes = false;
++    bool selected_case = false;
++    int selected_id = 0;
+ };
+ struct Err { double rel_l2 = 0, max_abs = 0; bool finite = true, ok = true; size_t padding_writes = 0; };
+@@ -83,5 +85,6 @@
+ void usage(const char* p) {
+     std::printf("Usage: %s [--case T,N,K,ldy]... [--tokens T1,T2,...] [--min-gain 1.05] [--tuning-out PATH]\n", p);
+-    std::printf("Defaults: the engine's 14 FP16 dense shapes (ldy = N) at T = 256,512,768,1024,1536,2048,4096,8192.\n");
++    std::printf("Defaults: the engine's 14 FP16 dense shapes (ldy = N) at T = 256,512,768,1024,1536,2048,4096,8192.\n");
++    std::printf("Part 3D standalone: --case T,2560,640,2560 --selected-solution ID (no tuning output)\n");
+ }
+ Options options(int argc, char** argv) {
+@@ -100,5 +103,15 @@
+             if (s.ldy < s.n) { std::fprintf(stderr, "ldy must be >= N\n"); std::exit(2); }
+             o.shapes.push_back(s); o.explicit_shapes = true;
+-        } else if (a == "--tokens") {
++        } else if (a == "--selected-solution") {
++            const auto val = next();
++            char* end = nullptr;
++            const long id = std::strtol(val.c_str(), &end, 10);
++            if (o.selected_case || val.empty() || !end || *end || id < std::numeric_limits<int>::min() ||
++                id > std::numeric_limits<int>::max()) {
++                std::fprintf(stderr, "invalid/duplicate selected solution ID\n"); std::exit(2);
++            }
++            o.selected_case = true;
++            o.selected_id = static_cast<int>(id);
++        } else if (a == "--tokens") {
+             o.tokens.clear();
+             for (const auto& x : csv(next())) o.tokens.push_back(positive(x, "token bucket"));
+@@ -107,5 +120,9 @@
+         else { std::fprintf(stderr, "unknown option: %s\n", a.c_str()); usage(argv[0]); std::exit(2); }
+     }
+-    if (!o.explicit_shapes) {
++    if (o.selected_case && (o.shapes.size() != 1 || !o.tuning_out.empty() || o.shapes[0].n != 2560 ||
++                            o.shapes[0].k != 640 || o.shapes[0].ldy != 2560)) {
++        std::fprintf(stderr, "selected solution requires one down case and no --tuning-out\n"); std::exit(2);
++    }
++    if (!o.explicit_shapes) {
+         // Qwen3.8-Flash-Next's dense FP16 products, prompt_f16() on (the hc read, GDN and QSA projections, the router
+         // and the shared expert), ldy = N for every one of them.  N K as the engine calls Gemm (ROCBLAS_LAYER=2).
+@@ -157,5 +174,16 @@
+     hipStream_t stream; HIP_CHECK(hipStreamCreateWithFlags(&stream, hipStreamNonBlocking));
+     RB_CHECK(rocblas_set_stream(h, stream));
+-    char ver[128] = {0}; RB_CHECK(rocblas_get_version_string(ver, sizeof ver));
++    if (o.selected_case) {
++        rocblas_atomics_mode mode = rocblas_atomics_allowed;
++#pragma GCC diagnostic push
++#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
++        RB_CHECK(rocblas_set_atomics_mode(h, rocblas_atomics_not_allowed));
++        RB_CHECK(rocblas_get_atomics_mode(h, &mode));
++#pragma GCC diagnostic pop
++        if (mode != rocblas_atomics_not_allowed) {
++            std::fprintf(stderr, "selected solution: atomics read-back mismatch\n"); return 2;
++        }
++    }
++    char ver[128] = {0}; RB_CHECK(rocblas_get_version_string(ver, sizeof ver));
+     int device = 0; hipDeviceProp_t prop{};
+     HIP_CHECK(hipGetDevice(&device)); HIP_CHECK(hipGetDeviceProperties(&prop, device));
+@@ -162,5 +190,8 @@
+     std::string arch(prop.gcnArchName); if (const auto c = arch.find(':'); c != std::string::npos) arch.resize(c);
+     std::printf("meta device_arch=%s rocblas_version=%s shapes=%zu min_gain=%.3f\n", arch.c_str(), ver, o.shapes.size(), o.min_gain);
+-    hipEvent_t ea, eb; HIP_CHECK(hipEventCreate(&ea)); HIP_CHECK(hipEventCreate(&eb));
++    if (o.selected_case && (arch != "gfx906" || std::strcmp(ver, "4.1.0.cefa4a9b-dirty") != 0)) {
++        std::fprintf(stderr, "selected solution: unexpected arch or full rocBLAS version\n"); return 2;
++    }
++    hipEvent_t ea, eb; HIP_CHECK(hipEventCreate(&ea)); HIP_CHECK(hipEventCreate(&eb));
+ 
+     std::vector<Row> rows;
+@@ -195,5 +226,27 @@
+                     default_ms, self.padding_writes);
+ 
+-        rocblas_int count = 0;
++        if (o.selected_case) {
++            if (!ok || !self.ok || !std::isfinite(default_ms) || default_ms <= 0) {
++                std::fprintf(stderr, "selected solution: invalid default baseline\n"); return 2;
++            }
++            HIP_CHECK(hipMemcpy(dc.p, canary.data(), nc * 2, hipMemcpyHostToDevice));
++            for (int i = 0; i < WARMUPS; ++i) RB_CHECK(gemm(rocblas_gemm_algo_solution_index, o.selected_id));
++            const float ms = time_ms(stream, ea, eb,
++                                     [&] { return gemm(rocblas_gemm_algo_solution_index, o.selected_id); }, REPS, ok);
++            if (!ok || !std::isfinite(ms) || ms <= 0) {
++                std::fprintf(stderr, "selected solution: launch refused or invalid timing\n"); return 2;
++            }
++            HIP_CHECK(hipDeviceSynchronize());
++            std::vector<uint16_t> got(nc);
++            HIP_CHECK(hipMemcpy(got.data(), dc.p, nc * 2, hipMemcpyDeviceToHost));
++            const Err e = compare(ref, got, s);
++            std::printf("selected T=%d N=%d K=%d ldy=%d ldc=%zu solution=%d atomics=not_allowed "
++                        "default_ms=%.4f ms=%.4f relative_l2=%.3g max_abs=%.3g padding_writes=%zu %s\n",
++                        s.t, s.n, s.k, s.ldy, ldc, o.selected_id, default_ms, ms, e.rel_l2, e.max_abs,
++                        e.padding_writes, e.ok ? "ok" : "REJECT");
++            if (!e.ok) return 2;
++            continue;
++        }
++        rocblas_int count = 0;
+         auto solutions = [&](rocblas_int* list, rocblas_int* n) {
+             return rocblas_gemm_ex_get_solutions(h, rocblas_operation_transpose, rocblas_operation_none, s.n, s.t, s.k,

@@ -1,0 +1,9 @@
+Controls-only block — offline review artifact, DO NOT RUN
+
+controls_manifest.json SHA-256: 2b69494dff3af2e8c91b06856fbca448147189fe2447425a688f2bb6a77e33f3
+Pre-binding draft SHA-256: 1ae428f138ce72d61fbef1a7b79bb9251fce43ea537a5f9e0e42f309d8a7b8b2
+The manifest remains release: false. Its bytes and embedded offline_review pins are frozen to preserve the manifest digest and the original 40-test review record. The dispatcher and mock_suite pins describe the prior artifacts, not the current bytes at those paths. The current dispatcher, suite and logs are listed in ../controls_dispatcher_revision_20261217/SHA256SUMS. Neither inventory releases a host binding. The three arm definitions and workload are unchanged from the staged-path draft.
+
+Arm 3 uses the verified package-staged ac44ee86 engine and matching helper. The literal path in ARM_03_PIN_APPROVAL.json is older and unresolved; the file is preserved as historical evidence only. Its bytes do not bind this manifest and its quote is not window authority. No replacement arm approval or release gate exists.
+
+See binding_blockers and the revision README for remaining evidence and owner requirements. No operational action or Git index change was performed.

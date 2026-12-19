@@ -1,0 +1,161 @@
+--- a/run_warm_temp0_ladder.py
++++ b/run_warm_temp0_ladder.py
+@@ -59,6 +59,36 @@
+ RETRY_MARKERS_CS = ("NaN", "-nan")
+ 
+ OUT = LADDER
++BOUNDARY_CAPTURE = False
++BOUNDARY_VARIANT = None
++
++
++def boundary_env(adir: Path) -> dict:
++    return {
++        "STRATA_STATE_HASH_GDN": "1",
++        "STRATA_DUMP_FIRST_LOGITS": str(adir / "records" / "first-logits"),
++        "STRATA_DF_TARGET_PROBE": "154734",
++        "STRATA_DF_TARGET_LOGITS": str(adir / "records" / "second-token-logits.bin"),
++        "STRATA_SPEC_TRACE": str(adir / "records" / "spec-trace.txt"),
++    }
++
++
++def boundary_marker(variant: str) -> dict:
++    return {"kind": "untimed_boundary_capture", "variant": variant,
++            "eligible_for_gate": False, "eligible_for_speed": False,
++            "usable_as_gate": False, "usable_for_speed": False}
++
++
++def boundary_variant_for(args):
++    variants = [v.strip() for v in args.variants.split(",") if v.strip()]
++    if len(variants) != 1:
++        return None
++    v = variants[0]
++    if v == "helper_mt_min_cpu0" and args.drafting == "on":
++        return v
++    if v == "helper_no_spec_mt_min" and args.drafting == "off":
++        return v
++    return None
+ 
+ _spec = importlib.util.spec_from_file_location("phw", FROZEN / "phase0_window.py")
+ phw = importlib.util.module_from_spec(_spec)
+@@ -280,6 +310,8 @@
+         args += ["--adapt-min-gain", "1000000000", "--adapt-swaps", "0"]
+     if variant in NO_BORROW_VARIANTS:
+         args += ["--no-prefill-borrow"]
++    if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
++        env.update(boundary_env(adir))
+     cfg["args"] = args
+     cfg["log"] = str(adir / "logs/engine.log")
+     (adir / "window-config.json").write_text(json.dumps(cfg, indent=1))
+@@ -384,7 +416,15 @@
+         "rocblas_sha256": sha256_file(ROCBLAS),
+         "server_cmdline": Path(f"/proc/{server_pid()}/cmdline").read_text().replace("\x00", " ") if server_pid() else None,
+     }
++    if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
++        expected_boundary = boundary_env(adir)
++        identity["env"].update({k: envr.get(k) for k in expected_boundary})
++        identity["boundary_capture"] = {**boundary_marker(variant), "env_expected": expected_boundary}
+     problems = []
++    if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
++        for k, v in boundary_env(adir).items():
++            if envr.get(k) != v:
++                problems.append(f"boundary env {k}={envr.get(k)!r} expected {v!r}")
+     if info["sha256"] != ENGINE_SHA:
+         problems.append(f"engine sha {info['sha256']}")
+     if envr.get("STRATA_POOL_SCAN_RESIST") != "0":
+@@ -680,6 +720,8 @@
+ 
+ def run_variant(variant: str, lost_reruns: int, drafting: str) -> dict:
+     outcome = {"variant": variant, "attempts": []}
++    if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
++        outcome["diagnostic"] = boundary_marker(variant)
+     for i in range(lost_reruns + 1):
+         if stop_requested():
+             log("STOP file found; ending the ladder")
+@@ -689,6 +731,8 @@
+         (adir / "logs").mkdir(exist_ok=True)
+         (adir / "records").mkdir(exist_ok=True)
+         att = {"attempt": i, "dir": str(adir)}
++        if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
++            att["diagnostic"] = boundary_marker(variant)
+         outcome["attempts"].append(att)
+         log(f"VARIANT {variant} attempt {i} -> {adir.name}")
+         try:
+@@ -697,7 +741,8 @@
+             boot(adir, variant)
+             records = run_legs(adir)
+             verdict = judge(records, adir)
+-            att["verdict"] = verdict
++            if not (BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT):
++                att["verdict"] = verdict
+             invalid = [r["leg"] for r in records if not r.get("valid")]
+             if invalid:
+                 att["status"] = "invalid_legs"
+@@ -727,6 +772,15 @@
+                     att["invalid_legs"] = bad_drafts
+                     log(f"VARIANT {variant} attempt {i}: drafts not proven 0 of 0 in legs {bad_drafts}; fail closed, rerunning")
+                     continue
++            if BOUNDARY_CAPTURE and variant == BOUNDARY_VARIANT:
++                raw = {k: v for k, v in verdict["warm_gate_repeat1_vs_repeat2"].items() if k != "pass"}
++                att["status"] = "diagnostic_complete"
++                att["raw_comparison"] = raw
++                outcome["status"] = "diagnostic_complete"
++                outcome["raw_comparison"] = raw
++                outcome["diagnostic"] = boundary_marker(variant)
++                outcome["dir"] = str(adir)
++                return outcome
+             if verdict["warm_gate_repeat1_vs_repeat2"]["pass"]:
+                 att["status"] = "pass"
+                 outcome["status"] = "pass"
+@@ -764,6 +818,8 @@
+     summary = {"drafting": args.drafting, "lost_reruns": args.lost_reruns,
+                "variants_order": [v.strip() for v in args.variants.split(",") if v.strip()],
+                "variants": []}
++    if BOUNDARY_CAPTURE and BOUNDARY_VARIANT:
++        summary["diagnostic"] = boundary_marker(BOUNDARY_VARIANT)
+     stopped = False
+     try:
+         for variant in summary["variants_order"]:
+@@ -794,15 +850,33 @@
+ 
+ 
+ def main() -> None:
+-    global OUT
++    global OUT, BOUNDARY_CAPTURE, BOUNDARY_VARIANT
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--out", default=str(LADDER))
+     ap.add_argument("--drafting", choices=["on", "off"], default="on")
+     ap.add_argument("--variants", default=DEFAULT_VARIANTS)
+     ap.add_argument("--lost-reruns", type=int, default=1)
++    ap.add_argument("--untimed-boundary-capture", action="store_true")
+     args, extra = ap.parse_known_args()
+     OUT = Path(args.out)
+     cmd = extra[0] if extra else (sys.argv[-1] if sys.argv[-1] in ("prepare", "run", "restore") else "")
++    if args.untimed_boundary_capture and cmd not in ("prepare", "run"):
++        print(f"REFUSING --untimed-boundary-capture with command {cmd!r}: only prepare or run")
++        sys.exit(2)
++    if args.untimed_boundary_capture and cmd in ("prepare", "run"):
++        selected = boundary_variant_for(args)
++        if selected is None:
++            print("REFUSING --untimed-boundary-capture: one eligible variant only "
++                  "(helper_mt_min_cpu0 --drafting on, or helper_no_spec_mt_min --drafting off)")
++            sys.exit(2)
++        if OUT.exists():
++            bad = [str(x) for x in OUT.iterdir()
++                   if not (x.name == "run_console.log" and x.is_file())]
++            if bad:
++                print(f"REFUSING --untimed-boundary-capture: --out is not fresh (only a pre-created run_console.log is allowed): {bad}")
++                sys.exit(2)
++        BOUNDARY_CAPTURE = True
++        BOUNDARY_VARIANT = selected
+     if cmd == "prepare":
+         prepare(args)
+     elif cmd == "run":
+@@ -812,7 +886,7 @@
+         restore()
+     else:
+         print("usage: run_warm_temp0_ladder.py [--out DIR] [--drafting on|off] "
+-              "[--variants LIST] [--lost-reruns N] prepare|run|restore")
++              "[--variants LIST] [--lost-reruns N] [--untimed-boundary-capture] prepare|run|restore")
+         print("touch <out>/STOP to end the ladder safely")
+         sys.exit(2)
+ 

@@ -1,0 +1,32 @@
+2026-12-15 third reboot, production recovery and adapter fixes (parent-verified facts from the recovery, adapter and analyzer lanes; recorded by the notes lane; append-only; no GPU, no ports, no process work)
+  reboot
+    uptime -s gives 14:20:17; production down, urllib health on 127.0.0.1:8009 failed with URLError at 14:22
+    the host auto-resumed both lanes after the reboot
+    local analyzer lane ses_d8679cac4ffesTj48uszFtCiu2 showed running against the dead engine; interrupted by task_cancel at about 14:23, session kept
+    Flash adapter lane ses_d8630a6c8ffeW6M6fdcTOj9yku was working and stayed
+  recovery, third verified restore today (recovery lane ses_d86cbc08bffeetdajAJkoUmY8E)
+    pre-check: no 8009 listener, no engine or helper process, both helper sockets absent, all supervisor state files stale
+    read-only listing of the stop script sweep patterns right before the stop: nothing matched
+    stop-all.sh in its own invocation: exit 0, 26.1 s, before=0 after=0, all stopped; it printed TERM on pids 59742 and 59746, the same unexplained pair as at 13:52 (107838 and 107842); nothing of ours survived
+    pins at rest: engine 54af717a24a0353758252c25ff43c5555fff05c26062f84daae73875f8cd8126 and helper bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b match; the config executable points at run/candidate-pin-20261210-elide-devbuf/rpcw-hip/strata
+    boot through launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh, boot log run/prod-recovery-boot-20261215-1423.log; launcher start about 14:23:55, health ok 80 s later
+    parent verification at 14:26: health 200 loaded true; completion 200 with no sampling fields, content OK, 26 completion tokens; live /proc hashes engine pid 80979 = 54af717a and helper pid 79850 = bd0e9971; both sockets run/prod-iq3xxs-ud-mixed.sock and run/prod-iq3xxs-ud-mixed2.sock listening
+    engine log logs/prod-swift15-f16kv-dflash-w4-q4_0-mixed-20261215-142355-79844.log; first line: sampling defaults min_p=0.0 presence_penalty=0.0 repetition_penalty=1.0 temperature=1.0 top_k=20 top_p=0.95
+    stop script reading (parent, static, unconfirmed): line 33 captures pids with pgrep -f on the sweep pattern, line 35 prints them and line 36 sends TERM; the pair is probably short-lived processes of the invocation itself; a listing-only check was parked at 14:35 after five cut-off Flash replies in two sessions; cause not established
+  adapter lane phase 2, parent-verified on disk at 14:32 (uncommitted, HEAD 6778bc0a89)
+    shas: boundary runner 139d99830a28ac4e85cc2f48e79b8c2eb0497af637b3ef3529356ba24b73c86e; draft_on 8ff831f842a87be49b2e2a2aa641313c8a893b6d71df12b334c59846bfdfb8cb; part3d b48aaf6d49e24e821b025b43efa100bd7a7476c0ffb4d69f51cd9410448aef0c; harness 9d299fd9dba6a709df4590c93916d6ab5d8fa9fb8a1d185aed699ec07c2e22e0; reader ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4 untouched
+    fix 1: the burn guard in may_retry, identical in all three runners; a free port burn only while burns is 0, so burn, real failure, burn ends lost (case V11b)
+    fix 2: boundary runner only; an exception from the adjudicate callback, StopRequested included, records the arm as class unknown with adjudication_error, sets status stopped_adjudication_error, persists and re-raises; restore still exactly once; two new cases
+    fix 3: harness only; a throwing urllib stub, http_get forbidden in the CLI fixture, an unused import removed, one proof case
+    new case V18: the retry helper block is byte-identical across the three runners, guard included
+    found on the way: case V4_part3d failed in the full scope because the PIN_FULL stub lacked tuned_solution_lines; a revert test cleared fix 1; the stub was corrected in the harness
+    full offline run: 109 checks, 109 passed, 0 failed, step2-harness-fixes.log
+  real-reader check, parent-read at 14:39 (window3/step2-analyzer-check, on a copy of the saved admissible capture)
+    real_check_out.txt: positive class mismatch, row 1, F differ, S differ, G differ, no issues; a wrong reader sha gives invalid; a removed report gives invalid
+    the boundary runner sha moved to bc4cd1d8cb823d7e (first 16) after 14:32 during this check; what changed is unconfirmed until the lane reports
+  local analyzer lane
+    handoff note step2_analyzer_handoff.txt written at 14:33: 151 lines, sha 533bc6dbd3cf56e50332b91e2ec589bbfd55b1ac78497dfd846a72ad3ddd3331; adjudicate(outcome) returns mismatch, identical, ambiguous, invalid, cut or unknown, with cut reserved to the runner; the callback runs only on a complete capture with an evidence dir
+    the strict analysis goes to analyze_step2_strict.py, opt-in, never reached by the runner; in progress at 14:39
+  state at 14:39
+    production up and parent-verified; one local lane (analyzer) and one Flash lane (adapter follow-up: real-reader check and block file sync) running
+    next: adapter report, commits on quality-arm-driver as separately revertable commits, one Oracle look, then the step-2 window

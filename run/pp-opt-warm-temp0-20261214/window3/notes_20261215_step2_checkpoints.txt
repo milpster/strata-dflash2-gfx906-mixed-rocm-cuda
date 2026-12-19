@@ -1,0 +1,20 @@
+2026-12-15 later operator regime and step-2 runner checkpoints (parent-verified facts; recorded by the recovery lane on request; append-only; no GPU, no ports, no process work)
+  new regime (operator, later than the corrected regime above)
+    as many GLM 5.3 Flash lanes as needed for simple bounded tasks; the local model for everything else including implementation; GLM 5.3 only for review and Oracle work
+    parent reading: GLM 5.4 stays the primary Oracle with GLM 5.3 as the review and fallback model until the operator says otherwise; one local-prod lane at a time still applies
+  parent rule-60 breach, recorded for accuracy
+    the parent edited the harness itself (an in-process CLI fixture replacing a subprocess call, 11 of 11 B cases) before the operator objected; the fixer kept that edit and added lifecycle and network tripwires; no rework needed
+  step-2 runner state (uncommitted on quality-arm-driver, HEAD still 6778bc0a89)
+    boundary runner sha256 0e6c32154cb6c262988013925a36a22da315bd71ce6f65b37f8e02c150931c74; harness 45dc2c85d32b78f0ef41757515f3e45edeec57b13bf8a78964f1746e3f81c429
+    two boundary-only variants: prefill_helper_off_mt_min_cpu0 (STRATA_PREFILL_HELPER=0) and ple_per_token_mt_min_cpu0 (STRATA_PLE_BATCH=0), each the helper_mt_min_cpu0 env plus one key; the timed CLI refuses them; STRATA_PREFILL_CLAIM_TRACE=1 sits in the config env of every capture arm
+    per-leg gates in both capture modes: leg bound to the booted engine by pid and start ticks, engine environ read-backs, warm read-backs CPU share 0.0 and IQ_MT_MIN 1, the prompt GEMM pin line (a loop pin line does not count), readable leg log; helper-off needs a readable log with zero claim-trace lines; failures route to the invalid_evidence fresh-attempt retry
+    opt-in STEP2_TRACE_COVERAGE, default off and not yet switched on by the sequence: helper-on legs need one well-formed claim-trace record per native MoE id 0 to 47 from the pack index; missing, unexpected or malformed records fail closed
+    run_step2_sequence(args, adjudicate): baseline, helper-off only on class mismatch, PLE only on a helper-off mismatch; only a draft-on capture completion with an evidence dir reaches the callback; lost, cut or unknown outcomes stop unclassified; unsupported callback values stop; terminal status is saved; one restore in finally; main cannot reach it because there is no CLI flag yet
+    evidence: step2-harness-trace.log 21 of 21, step2-harness-seq3.log 32 of 32, step2-harness-boundary-retry.log 19 of 19, all with lifecycle stubs; none of this qualifies the live window
+  retry audit of commit 6778bc0a89 (read-only)
+    no spec discrepancy: separate transient, evidence and lost_replay buckets, one shared cap of lost_reruns plus 2 real attempts, drain before every retry boot, free port burn, fresh all-leg attempts, a mismatch is never retried
+    for the Oracle: the port-burn guard compares only the previous attempt, so burn, real failure, burn could burn twice; restore does not drain-verify but follows the attempt stop
+  production return procedure for the window owner (from the recovery lane; not executed)
+    pins: launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh with candidate-pin-20261210-elide-devbuf and prod-config-20261210-elide-devbuf.json; stop with stop-all.sh; confirm no live supervisor and both sockets gone; boot in a separate invocation; prove with health, a real temperature-zero completion, both helper sockets and live engine 54af717a and helper bd0e9971 hashes; on failure report, never substitute a pin
+  open
+    the Swift analyzer verdict interface is in flight; runner integration moves to a local lane; the second commit and the Oracle one-look are pending; no window has started

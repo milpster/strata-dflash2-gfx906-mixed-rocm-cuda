@@ -1,0 +1,7 @@
+[Other] window3: pin the boundary capture reader used for the step-2 in-window verdict
+
+sha256 ff5b16b3aa2eff8abd445512f6dd1bb1bfdc2aa591fbeff467e0b9bc01e7b8f4;
+the runner refuses any other sha.
+Fixed row mapping rows 1 to 3 mismatch, row 6 identical, rows 4 and 5
+ambiguous.
+Never edited by any lane.

@@ -1,0 +1,27 @@
+--- a/bench/fault-va/diag_boot.sh
++++ b/bench/fault-va/diag_boot.sh
+@@ -121,10 +121,10 @@
+ SELFTEST=0
+ HEALTH_TIMEOUT=1800
+ SETENV=()
+-SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_REFILL_BLOCKING STRATA_PREFILL_TIMING STRATA_ENGINE_SPANS STRATA_GEN_ANCHOR"
++SETENV_ALLOWED="STRATA_RAM_BUDGET_MIB AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_REFILL_BLOCKING STRATA_PREFILL_TIMING STRATA_ENGINE_SPANS STRATA_GEN_ANCHOR STRATA_DISK_BEST_TRACE"
+ # Every engine knob this harness may set.  The launch strips ALL of them, so the caller's
+ # environment can never supply one; the config's env (what --set-env writes) is the only route.
+-KNOB_LIST="STRATA_REFILL_BLOCKING AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_RAM_BUDGET_MIB STRATA_POOL_NOHUGEPAGE STRATA_GEN_ANCHOR"
++KNOB_LIST="STRATA_REFILL_BLOCKING AMD_SERIALIZE_KERNEL AMD_SERIALIZE_COPY STRATA_RAM_BUDGET_MIB STRATA_POOL_NOHUGEPAGE STRATA_GEN_ANCHOR STRATA_DISK_BEST_TRACE"
+ SANCTIONED=""
+ CHECK_LOGS=0
+ FIXTURE_EXIT=''
+@@ -327,7 +327,10 @@
+     # are off and any truthy value binds, so both 0 and 1 are accepted here - 0 is how a control
+     # boot proves the window is the anchor's and not another env's. Anything else is refused
+     # rather than passed through, because "STRATA_GEN_ANCHOR=yes" would bind silently.
+-    STRATA_GEN_ANCHOR)
++    # STRATA_DISK_BEST_TRACE shares that shape exactly: DiskCache::best() reads it with atoi() != 0
++    # (include/strata/core/conversation_disk_cache.hpp disk_best_trace_on), so unset/empty/0 is off and
++    # any truthy value is on - 1 arms the trace, 0 is the control leg.
++    STRATA_GEN_ANCHOR|STRATA_DISK_BEST_TRACE)
+       if [[ $sval != 0 && $sval != 1 ]]; then
+         printf 'REFUSING: --set-env %s=%s is not accepted: the knob is truthy-only (unset/empty/0 off, any truthy value on), so use exactly 1 (anchor on) or 0 (anchor off as the control), never a word.\n' "$skey" "$sval" >&2
+         exit 2

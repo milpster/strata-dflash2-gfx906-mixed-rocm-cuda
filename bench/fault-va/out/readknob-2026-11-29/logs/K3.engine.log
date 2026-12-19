@@ -213,3 +213,5 @@ strata serve: foresight swap: 0 experts served from the swap space, 0 copies (0 
 strata serve: conversation cache: idle save skipped (park-gain: advanced 0 of 4096 tokens past the published 144292; the published file stays)
 strata serve: prompt 144167 tokens = 143888 reused + 279 read in 7834 ms (35.6 tok/s), 126 generated in 2851 ms (44.2 tok/s), drafts accepted 87 of 116, 6 checkpoints helper=reqs=1135 rows=7846 bytes=80343040 timeouts=0 fallbacks=0
 strata serve: decode expert cache hit rate: 98.7% (65705 hits / 66554 lookups); 7846 more read by the GPU over PCIe or from another GPU (10.5% of all 74400 routed)
+strata generate: expert-helper: channel closed after 7712 requests / 48851 rows (timeouts 0, CPU fallbacks 0)
+strata generate: expert-helper: the prompt tier's channel (/mnt/srcds/Strata/run/trial-spill40-2.sock) closed after 330 prompt requests / 95891 prompt rows

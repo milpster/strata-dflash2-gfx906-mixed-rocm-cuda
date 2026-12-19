@@ -1,0 +1,24 @@
+ROLLBACK - champion-pin-20261130-seam (seam-only promotion), 2026-11-30
+=======================================================================
+
+Engine sha256 36c450bc24facdb09c814513ee27607f5c9e5060142b77f72129fd2737e1d22b.
+If this tuple misbehaves, the way back is ONE boot, no re-pin of any file:
+
+A. To the 2026-11-29 champion (verified serving 2026-11-30 01:35-01:39, engine pid 3231321,
+   health ok, probe "ready", engine sha 6bb8a5067b8d2ae5e5086ee6a33e44c82c7fb45b68bacd4d25a8beb3a6bf5fbf):
+     STRATA_PROD_BIN=/mnt/srcds/Strata/run/champion-pin-20261129
+     STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261129.json
+
+B. Deep rollback, to the 2026-11-28 predecessor:
+     STRATA_PROD_BIN=/mnt/srcds/Strata/run/champion-pin-20261128
+     STRATA_PROD_CONFIG=/mnt/srcds/Strata/prod-config-champion-20261128.json
+
+Common env for either rollback:
+     STRATA_PROD_TREE=/mnt/srcds/Strata
+     STRATA_PROD_WORK=/mnt/srcds/Strata/run/port0218-server
+     STRATA_PROD_HELPER_FILL_MIB=7500
+     launch-prod-ud-iq3xxs-dflash-w4-q4_0-mixed.sh
+
+Stop the seam tuple first through stop-prod.sh (separate invocation, never a pattern kill inline),
+then boot the rollback tuple. Verify from /proc/<pid>/exe that the engine sha is the rollback pin's.
+Both binaries and both configs are untouched by this promotion.

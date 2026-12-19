@@ -1,0 +1,394 @@
+--- a/window_runner.py
++++ b/window_runner.py
+@@ -50,10 +50,6 @@
+ ARM_ENGINE_SHA = 'd995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2'
+ ARM_ENGINE_SIZE = 50_649_640
+ START_RETRIES = '0'
+-# Operator repair ruling, 2026-12-17 (Defect E and binding review contract).
+-WINDOW_SECONDS = 18_000
+-RESTORE_RESERVE_SECONDS = 2_700
+-NO_NEW_LEG_SECONDS = 15_300
+ ARM_TABLE = {
+     '01_attention_all_off_control': ('1aef791de29a6ab9c474891a5b0c47b998095cd06cc1cf0bb4870b6f30adf600', None),
+     '02_selector_mode_zero_control': ('0bc39e0ec59e5e027937e59126ea4ea9ed3be9b60c49c9f5b1c183482679de5f', '0'),
+@@ -1254,14 +1250,13 @@
+         except Exception as exc:
+             raise RuntimeError(f'REFUSE_BENCHMARK_INIT: {exc}') from exc
+ 
+-    def grade(self, arm, output, process, identity, cutoff):
++    def grade(self, arm, output, process, identity):
+         archived = self.recorders[output]
+         count = self.pack_count
+ 
+         def check(pid, start, entering=False):
+             if entering:
+                 need(not self.cancelled and not (self.out / 'STOP').exists(), 'operator cancellation')
+-                need(time.monotonic() < cutoff, 'leg cutoff reached')
+             state = json.loads(TRIAL_STATE.read_text())
+             need(process.poll() is None and state.get('supervisor_pid') == process.pid and
+                  state.get('generation') == identity['state']['generation'] and state.get('engine_pid') == pid and
+@@ -1270,10 +1265,7 @@
+                  'arm identity changed between legs')
+ 
+         def send(wire_bytes):
+-            left = cutoff - time.monotonic()
+-            if left <= 0:
+-                return None, None, 'leg cutoff reached before POST', 0
+-            return self.request(CHAT, wire_bytes, timeout=min(left, 1800))
++            return self.request(CHAT, wire_bytes, timeout=1800)
+ 
+         def wire(body):
+             try:
+@@ -1282,8 +1274,8 @@
+                 return None, None, str(exc), 0
+ 
+         def health(seconds):
+-            until = min(cutoff, time.monotonic() + seconds)
+-            while time.monotonic() < until and not self.cancelled:
++            until = time.monotonic() + seconds
++            while time.monotonic() < until and not self.cancelled and not (self.out / 'STOP').exists():
+                 if self.health():
+                     return True, 'ok'
+                 time.sleep(2)
+@@ -1297,9 +1289,9 @@
+              process_file_identities(identity['peers'], identity['supervisor'], identity['scripts']) == identity['process_files'],
+              'RESTORE_OWNER_CHANGED: restored listener or process file identity changed')
+ 
+-    def restore(self, before, hard):
+-        # Never guess a PID or launch into an occupied lane. Stay on duty after the budget
+-        # if ownership/restore cannot be proved; operator recovery is required in that case.
++    def restore(self, before):
++        # Never guess a PID or launch into an occupied lane. Hold for operator recovery
++        # if ownership/restore cannot be proved.
+         restored = None
+         while restored is None:
+             try:
+@@ -1339,14 +1331,13 @@
+                 raise
+             except Exception as exc:
+                 restored = None
+-                budget = 'RESERVE EXHAUSTED; ' if time.monotonic() >= hard else ''
+-                self.note(f'{budget}RECOVERY HOLD: {exc}; operator action may be required')
++                self.note(f'RECOVERY HOLD: {exc}; operator action may be required')
+                 time.sleep(5)
+         need(not self.sent_restore_probe, 'second recovery completion refused')
+         self.sent_restore_probe = True
+         body = {'model': MODEL, 'messages': [{'role': 'user', 'content': 'Reply with one short sentence confirming service is ready.'}],
+                 'max_tokens': 64, 'temperature': 0.0, 'stream': False, 'chat_template_kwargs': {'enable_thinking': False}}
+-        code, response, error, seconds = self.request(CHAT, body, timeout=min(120, max(1, hard - time.monotonic())))
++        code, response, error, seconds = self.request(CHAT, body, timeout=120)
+         write_json(self.out / 'restore-completion.json', {'status': code, 'request': body, 'response': response,
+                                                          'error': error, 'seconds': seconds,
+                                                           'socket_disposition': self.restore_actions,
+@@ -1362,8 +1353,6 @@
+ 
+ def execute_window(host, args):
+     host.args = args
+-    need((args.cutoff_hours, args.reserve_minutes) == (WINDOW_SECONDS / 3600, RESTORE_RESERVE_SECONDS / 60),
+-         'REFUSE_WINDOW_TIMING: execution parameters differ from the fixed window')
+     arms = host.preflight(args)
+     # Reserve all output before the stop. Window callers serialize via a host-wide lock.
+     host.out.mkdir(mode=0o700)
+@@ -1397,26 +1386,22 @@
+                          'trial_config': str(b.path), 'trial_sha256': b.sha, 'engine_sha256': a.engine_sha}
+                         for a, b in zip(arms, bound_arms)]})
+     need(not host.cancelled and not (host.out / 'STOP').exists(), 'cancelled before stop')
+-    start = time.monotonic()
+-    hard = start + WINDOW_SECONDS
+-    cutoff = start + NO_NEW_LEG_SECONDS
+     errors = []
+     try:
+         host.stop_once(before)
+         host.apply_restore_disposition(before)
+         for arm, output in zip(bound_arms, arm_outputs):
+-            need(not host.cancelled and not (host.out / 'STOP').exists() and time.monotonic() < cutoff,
+-                 'window cutoff or cancellation before arm')
++            need(not host.cancelled and not (host.out / 'STOP').exists(), 'operator cancellation before arm')
+             process, data, arm_error = None, None, None
+             try:
+                 host.note(f'Arm {output.name}: launch, prove identity, grade five legs')
+                 process = host.launch(output / 'logs/launcher.log', arm, output)
+                 host.pending_arm = (process, None)
+-                data = host.ready(process, min(cutoff, time.monotonic() + 900))
++                data = host.ready(process, time.monotonic() + 900)
+                 host.pending_arm = (process, data)
+                 identity = host.identity(arm, output, process, data)
+                 require_identity_receipt(output / 'arm-identity.json', identity, 'ARM')
+-                host.grade(arm, output, process, identity, cutoff)
++                host.grade(arm, output, process, identity)
+             except Exception as exc:
+                 arm_error = exc
+             finally:
+@@ -1431,7 +1416,7 @@
+         errors.append(str(exc))
+     finally:
+         if host.stop_used:
+-            host.restore(before, hard)
++            host.restore(before)
+     write_json(host.out / 'window-result.json', {'errors': errors, 'restore_verified': host.stop_used})
+     return 1 if errors else 0
+ 
+@@ -1444,15 +1429,10 @@
+     raise TimeoutError('HTTP request wall-clock deadline exceeded')
+ 
+ 
+-def fmt_time(seconds):
+-    hours, remainder = divmod(int(seconds), 3600)
+-    return f'{hours}h {remainder // 60:02d}m {remainder % 60:02d}s'
+-
+-
+ def plan(args):
+     lines = ['PLAN ONLY — no health, process inspection, writes, or commands',
+              f'Host: {args.host}; output: {local_path(args.out)}',
+-             f'Before stop: validate configs, sidecars, engine, launcher, restore material and timing; require owned loaded HTTP 200 at {HEALTH}',
++             f'Before stop: validate configs, sidecars, engine, launcher, restore material; require owned loaded HTTP 200 at {HEALTH}',
+              f'  Expected live config: {local_path(args.expected_live_config)}',
+              f'  Snapshot state/history: {STATE}; {HISTORY}',
+              '  Trial sockets must be absent: ' + ', '.join(map(str, TRIAL_SOCKETS)),
+@@ -1466,8 +1446,7 @@
+              f'  Require fresh post-stop quiet receipt: {local_path(args.out) / "preboot-quiet.json"}',
+              '  After stop only: busy port or undrained production enters restore/recovery hold.',
+              '  Apply and audit approved disposition only to identified drained residuals; verify both restore paths absent.',
+-             f'Deadline from stop: {fmt_time(WINDOW_SECONDS)}; restore reserve: {fmt_time(RESTORE_RESERVE_SECONDS)}; '
+-             f'no new leg at/after {fmt_time(NO_NEW_LEG_SECONDS)}']
++             'No aggregate window deadline; each readiness check and request remains bounded.']
+     for index, (p, sha) in enumerate(args.arm, 1):
+         p = local_path(p)
+         output = local_path(args.out) / f'{index:02d}-{p.stem}'
+@@ -1494,15 +1473,11 @@
+     parser.add_argument('--host', required=True, help='exact nodename of the operator-approved production host')
+     parser.add_argument('--expected-live-config', required=True)
+     parser.add_argument('--out', required=True)
+-    parser.add_argument('--cutoff-hours', default=WINDOW_SECONDS / 3600, type=float)
+-    parser.add_argument('--reserve-minutes', default=RESTORE_RESERVE_SECONDS / 60, type=float)
+     parser.add_argument('--continue-on-arm-failure', action='store_true')
+     parser.add_argument('--window-id', help='operator-issued 32-character lowercase hexadecimal window ID')
+     parser.add_argument('--restore-disposition', type=Path, metavar='APPROVAL_JSON')
+     parser.add_argument('--execute', action='store_true')
+     args = parser.parse_args(argv)
+-    if (args.cutoff_hours, args.reserve_minutes) != (WINDOW_SECONDS / 3600, RESTORE_RESERVE_SECONDS / 60):
+-        parser.error('REFUSE_WINDOW_TIMING: fixed at 5 h with 45 min reserve and T+4 h 15 min leg cutoff')
+     if any(not re.fullmatch(r'[0-9a-f]{64}', sha) for _, sha in args.arm):
+         parser.error('each engine SHA256 must be 64 lowercase hex characters')
+     return args
+--- a/test_window_runner.py
++++ b/test_window_runner.py
+@@ -437,7 +437,8 @@
+         run.assert_not_called()
+         output = text.getvalue()
+         self.assertIn('PLAN ONLY', output)
+-        self.assertIn('4h 15m 00s', output)
++        self.assertIn('No aggregate window deadline; each readiness check and request remains bounded.', output)
++        self.assertNotIn('restore reserve:', output)
+         self.assertLess(output.index('01 Arm:'), output.index('02 Arm:'))
+         self.assertEqual(output.count(str(w.STOP)), 1)
+         self.assertIn('Restore once:', output)
+@@ -513,19 +514,89 @@
+             with self.assertRaisesRegex(RuntimeError, 'live serving process'):
+                 w.Host.quiet(self.host, self.before)
+ 
+-    def test_fixed_timing_arguments_refused(self):
+-        for flag, value in (('--cutoff-hours','4'), ('--reserve-minutes','44')):
+-            buf = io.StringIO()
+-            with self.subTest(flag=flag), patch.object(w.sys, 'stderr', buf), self.assertRaises(SystemExit) as exc:
+-                w.parse(SAMPLE + [flag, value])
+-            self.assertEqual(exc.exception.code, 2)
+-            self.assertIn('REFUSE_WINDOW_TIMING', buf.getvalue())
+-
+-    def test_fixed_timing_programmatic_override_refused(self):
+-        self.args.cutoff_hours = 4
+-        with self.assertRaisesRegex(RuntimeError, 'REFUSE_WINDOW_TIMING'):
+-            w.execute_window(self.host, self.args)
+-        self.host.preflight.assert_not_called()
++    def test_legacy_timing_flags_are_unknown(self):
++        for flag in ('--cutoff-hours', '--reserve-minutes'):
++            for tail in ([flag, '10'], [f'{flag}=45'], [flag]):
++                buf = io.StringIO()
++                with self.subTest(tail=tail), patch.object(w.sys, 'stderr', buf), self.assertRaises(SystemExit) as exc:
++                    w.parse(SAMPLE + tail)
++                self.assertEqual(exc.exception.code, 2)
++                self.assertIn(f'unrecognized arguments: {flag}', buf.getvalue())
++
++    def exercise_unlimited_schedule(self, stop_after_first=False):
++        clock = [0]
++        dispatched, graded, readiness = [], [], []
++        trial_state = self.tmp / 'mock-trial-state.json'
++        second = replace(self.arm, path=self.tmp / 'second.json', log=self.tmp / 'second.log')
++        self.host.preflight.return_value = [self.arm, second]
++        self.host.recorders = {}
++        self.host.pack_count = Mock(return_value=154734)
++        self.host.health.return_value = True
++
++        def stop(before):
++            self.mock_stop(before)
++            clock[0] += 11 * 3600
++
++        def ready(process, deadline):
++            self.assertEqual(deadline - clock[0], 900)
++            readiness.append(deadline)
++            process.poll.return_value = None
++            return {'supervisor_pid': process.pid, 'generation': 1, 'engine_pid': 301}
++
++        def grade(arm, output, process, identity):
++            trial_state.write_text(json.dumps({'supervisor_pid': process.pid, 'generation': 1, 'engine_pid': 301}))
++            self.host.recorders[output] = SimpleNamespace(FASTEST_ARM='fixture')
++            identity['peers']['server']['start_ticks'] = '1'
++            w.Host.grade(self.host, arm, output, process, identity)
++
++        def request(url, body, timeout):
++            self.assertEqual((url, timeout), (w.CHAT, 1800))
++            self.assertGreater(clock[0], 10 * 3600)
++            dispatched.append(json.loads(body)['name'])
++            clock[0] += timeout - 1
++            if stop_after_first:
++                (self.host.out / 'STOP').touch()
++            return 200, {}, '', 0
++
++        def record(archive, _arm, output, _identity, check, wire, health):
++            used = set()
++            before_leg = lambda: check(301, '1', entering=True)
++
++            def run_leg(_, variant):
++                (name,) = archive.LEG_NAMES
++                self.assertEqual(variant, 'fixture' if name == 'warmup' else None)
++                leg.claim_leg(name, used, {'temperature': 1.0})
++                self.assertEqual(wire({'name': name})[0], 200)
++                return [{'leg': name}]
++
++            archive.run_legs = run_leg
++            leg.drive_legs(archive, output, before_leg, graded.append, used, lambda _: None, health)
++
++        self.host.stop_once.side_effect = stop
++        self.host.ready.side_effect = ready
++        self.host.grade.side_effect = grade
++        self.host.request.side_effect = request
++        with patch.object(w, 'TRIAL_STATE', trial_state), patch.object(w, 'ticks', return_value='1'), \
++             patch.object(w, 'digest', return_value=self.arm.sha), patch.object(w, 'bind', side_effect=record), \
++             patch.object(w, 'dispatch', side_effect=lambda body, *, speed, count, send: send(json.dumps(body).encode())), \
++             patch.object(w.time, 'monotonic', side_effect=lambda: clock[0]), patch.object(leg.time, 'sleep'):
++            result = w.execute_window(self.host, self.args)
++        outcome = json.loads((self.host.out / 'window-result.json').read_text())
++        self.assertEqual(result, int(stop_after_first), outcome['errors'])
++        expected = list(leg.LEG_NAMES[:1] if stop_after_first else leg.LEG_NAMES * 2)
++        self.assertEqual(dispatched, expected)
++        self.assertEqual(graded, expected)
++        self.assertEqual(len(readiness), 1 if stop_after_first else 2)
++        self.assertEqual(self.host.teardown.call_count, len(readiness))
++        self.host.stop_once.assert_called_once_with(self.before)
++        self.host.restore.assert_called_once_with(self.before)
++        self.assertEqual(self.phase, 'restored')
++
++    def test_unlimited_schedule_keeps_order_and_finite_operation_timeouts(self):
++        self.exercise_unlimited_schedule()
++
++    def test_stop_during_leg_prevents_next_dispatch_and_restores(self):
++        self.exercise_unlimited_schedule(stop_after_first=True)
+ 
+     def check_live_mismatch(self, part, number):
+         x, y = map(str, w.TRIAL_SOCKETS)
+@@ -696,9 +767,9 @@
+             if fault:
+                 with self.assertRaisesRegex(RuntimeError, {'repeat': 'second recovery completion',
+                                                             'completion': 'single restore completion'}.get(fault, 'mock recovery hold')):
+-                    w.Host.restore(self.host, self.before, w.time.monotonic() + 10)
++                    w.Host.restore(self.host, self.before)
+             else:
+-                w.Host.restore(self.host, self.before, w.time.monotonic() + 10)
++                w.Host.restore(self.host, self.before)
+         if fault in ('lock', 'replacement', 'relaunch', 'quiet_read', 'quiet_write'):
+             self.assertTrue(all(p.exists() for p in w.SOCKETS[:2]))
+             self.host.launch.assert_not_called()
+@@ -743,6 +814,7 @@
+         if not fault:
+             self.host.launch.assert_called_once()
+             self.assertTrue(w.STATE.exists() and w.PROD_LOCK.exists())
++            self.assertEqual(self.host.request.call_args.kwargs['timeout'], 120)
+             receipt = json.loads((self.host.out / 'restore-completion.json').read_text())
+             self.assertEqual(set(receipt['socket_disposition']), set(map(str, w.SOCKETS[:2])))
+             for row in receipt['socket_disposition'].values():
+@@ -1019,7 +1091,7 @@
+         host.pack_count = self.count
+         with patch.object(w, 'bind', side_effect=leg_sends):
+             with self.assertRaisesRegex(RuntimeError, 'REFUSE_PROMPT_MESSAGES_DIGEST'):
+-                w.Host.grade(host, None, None, None, None, w.time.monotonic() + 30)
++                w.Host.grade(host, None, None, None, None)
+ 
+     def test_first_leg_messages_refused(self):
+         self.check_driver_refusal([self.bad])
+--- a/run_removal_probes.py
++++ b/run_removal_probes.py
+@@ -44,8 +44,6 @@
+     (w.require_restore_paths, 'RESTORE_SOCKET_PATH_BLOCKED', t.WindowTests, 'test_restore_cannot_bind_residual_socket'),
+     (w.Host.stop_once, 'production supervisor changed before stop', t.WindowTests, 'test_changed_prestop_owner_never_invokes_stop'),
+     (w.Host.quiet, 'live serving process', t.WindowTests, 'test_surviving_fastest_launcher_breaks_quiet'),
+-    (w.parse, 'REFUSE_WINDOW_TIMING', t.WindowTests, 'test_fixed_timing_arguments_refused'),
+-    (w.execute_window, 'REFUSE_WINDOW_TIMING', t.WindowTests, 'test_fixed_timing_programmatic_override_refused'),
+     (w.Host.accept_cleanup_receipt, 'quiet = self.preboot_quiet(before)', t.WindowTests, 'test_stateful_window'),
+     (w.fresh_peer, 'peer PID/start', t.WindowTests, 'test_peer_start_must_be_fresh'),
+     (w.bound_log, 'inode does not match', t.WindowTests, 'test_boot_log_must_be_owned_by_peer'),
+--- a/README.md
++++ b/README.md
+@@ -20,7 +20,7 @@
+   --arm "$A/05_simt_mode_2.config.json" "$SHA"
+ ```
+ 
+-The order is the order of `--arm`. `--execute` is the explicit execution switch, but stale trial artifacts refuse before any stop. The fixed values are `--cutoff-hours 5 --reserve-minutes 45`: no new leg at/after T+4h15m. The clock starts before the first stop-related action. `--continue-on-arm-failure` is optional; a failed or unverified teardown always ends the arm series. An output `STOP` file or a catchable cancellation signal is a request to end measurements and restore, not to kill the runner. Use a fresh output directory under `run/` with an existing parent. Exit 0 means plan or success; exit 1 means window failure (see the result for whether teardown began and recovery verified); exit 2 means refusal or failed verification. An unsafe restore is a recovery hold rather than a normal exit.
++The order is the order of `--arm`. `--execute` is the explicit execution switch, but stale trial artifacts refuse before any stop. The combined window has no aggregate duration limit or restore reserve. The former `--cutoff-hours` and `--reserve-minutes` options are no longer accepted. `--continue-on-arm-failure` is optional; a failed or unverified teardown always ends the arm series. An output `STOP` file or a catchable cancellation signal is a request to end measurements and restore, not to kill the runner. Use a fresh output directory under `run/` with an existing parent. Exit 0 means plan or success; exit 1 means window failure (see the result for whether teardown began and recovery verified); exit 2 means refusal or failed verification. An unsafe restore is a recovery hold rather than a normal exit.
+ 
+ ## Trial binding and release status
+ 
+@@ -41,6 +41,8 @@
+ 
+ ## Original reviewer contract
+ 
++Historical text. The latest operator instruction supersedes only the aggregate timing requirement below; the remaining acceptance gates still apply.
++
+ > Before stopping, verify the approved live production owner on 8009, preserve its history, and verify the trial lane is unused. The same designated owner ends supervisors through their state files, invokes `stop-prod.sh` once as a separate operation, and verifies 20 seconds of quiet. Then write and read back a fresh `preboot-quiet.json` before launching any arm. A busy port at that gate refuses trial boot and enters restore or recovery hold. Never accept a prior receipt or require an external stop.
+ 
+ > Reject static and live lane mismatches with `REFUSE_TRIAL_SOCKET_MISMATCH` and test each socket endpoint and HTTP path independently. Record checked live argv and listener ownership, and hash only log bytes proven fresh for that launch. Add a stateful offline lifecycle test that starts with occupied 8009 and becomes quiet only after the approved stop. Fix the 5 h budget and 45 min reserve; at dispatch require T=1.0 and at most one POST per named leg, with warmup graded first. Require all five legs for acceptance and retain the single verified restore completion.
+@@ -67,7 +69,7 @@
+ 
+ | When | Evidence or guard |
+ |---|---|
+-| Before stop, while production owns 8009 | Verify configurations, sidecars, launcher wiring and hashes, fixed timing, and executable restore authorization. Initialize the archive and CPU tokenizer and smoke-check all five frozen requests. `pre-stop.json` records the live owner/peer generation, source and rendered config pins, and trial socket/state/lock absence. `production-history-before.log` preserves the observed history bytes. |
++| Before stop, while production owns 8009 | Verify configurations, sidecars, launcher wiring and hashes, and executable restore authorization. Initialize the archive and CPU tokenizer and smoke-check all five frozen requests. `pre-stop.json` records the live owner/peer generation, source and rendered config pins, and trial socket/state/lock absence. `production-history-before.log` preserves the observed history bytes. |
+ | **After stop**, before any arm | `preboot-quiet.json` records observation time, port 8009/free, original supervisor state path/PID/start ticks/gone, and the four production artifacts' observed node type, residual status, and drain evidence. The two legacy sockets are checked separately under `legacy_socket_observations`. Write it in the fresh window directory, read it back, and refuse trial boot on any discrepancy. The stop and these checks are inside the owner's restore-on-failure boundary. |
+ | Before graded arms and before restore acceptance | `arm-identity.json` and `restore-identity.json` include engine, server, helper and supervisor argv; listener owner/address and observed row; peer PIDs/start ticks; config, engine, helper and launcher hashes; socket wiring; and fresh log offsets, lengths, inode/device, and hashes. Peer PID/start ticks and matching open file descriptors bind the boot logs. New log inodes must not exist in the pre-launch inventory, must have a single link and a birth time at or after launch; an existing engine log is read only from its pre-launch size on the same inode. Both receipts are read back, re-stat executable device/inode for all four processes and the server/supervisor script paths, and recheck the log inode and recorded bytes. The script stat identifies the checked on-disk path; it is not a claim about Python’s in-memory source. |
+ 
+@@ -114,7 +116,7 @@
+ After both captures are verified, park only the runner's sentinels in quarantine with `RENAME_NOREPLACE=1`. Recheck both original paths absent and the quarantined inode identities before the sole socket unlink route, which acts only inside quarantine. The audit records identity, exchanges, any reversal, and removal; the restore completion receipt includes the actions. `EINVAL`, `ENOSYS`, or any other `renameat2` error is `RESTORE_SOCKET_CONTROL_UNVERIFIED`: refuse before stop if the probe fails, or hold recovery without unlinking, reversing earlier successful exchanges where possible. There is no plain-rename fallback. Restore still requires loaded HTTP 200 and exactly one successful completion.
+ 
+ 
+-**Fixed timing:** `WINDOW_SECONDS = 18_000`, `RESTORE_RESERVE_SECONDS = 2_700`, `NO_NEW_LEG_SECONDS = 15_300`. Source: operator repair, 2026-12-17, defect E and the binding reviewer contract above. Timing overrides that differ from the fixed values are refused.
++**Bounded operations, no aggregate cutoff:** Trial readiness gets up to 900 seconds per arm; each benchmark POST has a 1,800-second wall-clock timeout and zero retries. Each restore readiness check gets 10 seconds and the one restore completion gets 120 seconds. Stop and trial teardown bounds are unchanged. Approval must still be current when invoking the stop; its expiry does not cancel an in-progress restore. Failure or STOP/cancellation still leads to the existing restore flow, or a recovery hold if restore cannot be proved.
+ 
+ ## Stop-independent initialization
+ 
+@@ -137,7 +139,7 @@
+ 
+ ## Mock validation and refusal map
+ 
+-From this directory: `python3 -B -u test_window_runner.py` (103 tests, exit 0); `python3 -B -u run_removal_probes.py` (89/89 guard removals made the corresponding clean test fail, exit 0); `bash -n trial-launcher.sh` (exit 0, parse only). The mutation runner replaces the stated guard in memory. No live endpoint, socket bind, production process inspection, or real signal is used by the tests. Read-only collection: `python3 -B -u test_window_runner.py --collect-only` listed all 103 test IDs (exit 0) without constructing fixtures or running tests. Full tests and probes need a writable project `run/` directory, not a writable package; the recorded results are the author’s, not an independent reviewer run.
++Pinned round-five baseline results, before the schedule-only change: `python3 -B -u test_window_runner.py` (103 tests, exit 0); `python3 -B -u run_removal_probes.py` (89/89 guard removals made the corresponding clean test fail, exit 0); `bash -n trial-launcher.sh` (exit 0, parse only). The mutation runner replaces the stated guard in memory. No live endpoint, socket bind, production process inspection, or real signal is used by the tests. Read-only collection: `python3 -B -u test_window_runner.py --collect-only` listed all 103 test IDs (exit 0) without constructing fixtures or running tests. Full tests and probes need a writable project `run/` directory, not a writable package; the recorded baseline results are the author’s, not an independent reviewer run. The schedule fixtures exercise ordered dispatch beyond both superseded schedules, finite operation bounds, legacy option rejection, and STOP-to-restore. Full-suite revalidation is deferred until integration.
+ 
+ | Refusal | Test name (omit `test_`) |
+ |---|---|
+--- a/SAMPLE_PLAN.txt
++++ b/SAMPLE_PLAN.txt
+@@ -1,6 +1,6 @@
+ PLAN ONLY — no health, process inspection, writes, or commands
+ Host: approved-prod-host; output: /mnt/srcds/Strata/run/combined-window-20261217-execution
+-Before stop: validate configs, sidecars, engine, launcher, restore material and timing; require owned loaded HTTP 200 at http://127.0.0.1:8009/health
++Before stop: validate configs, sidecars, engine, launcher, restore material; require owned loaded HTTP 200 at http://127.0.0.1:8009/health
+   Expected live config: /mnt/srcds/Strata/prod-config-fastest-on-record-6e2b48f4-9d16742d.json
+   Snapshot state/history: /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed-supervisor.json; /mnt/srcds/Strata/run/prod-swift15-f16kv-mixed-supervisor-events.log
+   Trial sockets must be absent: /mnt/srcds/Strata/run/trial-spill40.sock, /mnt/srcds/Strata/run/trial-spill40-2.sock
+@@ -14,7 +14,7 @@
+   Require fresh post-stop quiet receipt: /mnt/srcds/Strata/run/combined-window-20261217-execution/preboot-quiet.json
+   After stop only: busy port or undrained production enters restore/recovery hold.
+   Apply and audit approved disposition only to identified drained residuals; verify both restore paths absent.
+-Deadline from stop: 5h 00m 00s; restore reserve: 0h 45m 00s; no new leg at/after 4h 15m 00s
++No aggregate window deadline; each readiness check and request remains bounded.
+ 01 Arm: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/01_attention_all_off_control.config.json
+   Sidecar: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/01_attention_all_off_control.record.json; expected engine SHA256: d995df88459db53fa8995f81200dcdd23c797b5eec0913882d22f96bea9aa8c2
+   Isolated /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_runner_20261217/trial-launcher.sh; STRATA_PROD_CONFIG=/mnt/srcds/Strata/run/combined-window-20261217-execution/01-01_attention_all_off_control.config/window-config.json; STRATA_START_RETRIES=0

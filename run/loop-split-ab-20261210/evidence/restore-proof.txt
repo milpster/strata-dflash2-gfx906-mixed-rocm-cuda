@@ -1,0 +1,10 @@
+restore path (static inspection + offline selftest, not simulated as passed live)
+run_phase0_window.py:842 stop_pair stops supervisor, serve/server.py, serve engines,
+helpers, rechecks port/health, and now asserts both cards free.
+run_phase0_window.py:936 assert_restore_preconditions refuses a restore boot while an
+engine serves, :8009 listens, /health answers or a card is busy.
+run_phase0_window.py:1800-1813 finally restores when restore_needed and --execute;
+RESTORE OK is printed only after verify_normal_boot.
+run_phase0_window.py:1043 verify_normal_boot checks /health and the restored engine.
+selftest_safety.py covers the stop/restore obligations offline; run it before any live run.
+GAP: no live health/identity evidence exists until the operator-gated run.

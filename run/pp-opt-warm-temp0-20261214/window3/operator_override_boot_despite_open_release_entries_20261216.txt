@@ -1,0 +1,12 @@
+OPERATOR OVERRIDE RECORD: WINDOW BOOTED WITH OPEN RELEASE ENTRIES
+Written 2026-12-16 21:07:53 +0100
+
+A release checklist written on 2026-12-16 at 19:36 states that the window does not open, with seven of sixteen entries unmet. Those seven entries are listed here by their identifiers: 05, 07, 10, 11, 12, 14, 15.
+
+A reviewer ruling written on 2026-12-16 at 16:41 prohibits any boot until three named records exist. No approval anywhere on disk covers any boot of this window.
+
+The operator was shown both facts. He directed, in his own words, that the window proceed anyway. His direction overrides the release checklist and the reviewer boot prohibition for this window.
+
+Therefore every result produced by this window is PROVISIONAL. It is not a readiness clearance. It is not a quality clearance. It is not evidence that entries 05, 07, 10, 11, 12, 14, 15 have been met.
+
+The engine identity, the five identity gates, the loop depth of two passes, the expert-helper attachment and the sampling layer are each still to be proven on this boot. A passing leg proves only what that leg's own per-leg record shows.

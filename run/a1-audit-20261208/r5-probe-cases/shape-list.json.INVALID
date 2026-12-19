@@ -1,0 +1,14 @@
+{
+ "record": "/mnt/srcds/Strata/run/a1-audit-20261208/r5-probe-cases/shape-list.json",
+ "arm": null,
+ "leg": null,
+ "reason": "malformed-record",
+ "requests": 0,
+ "done_lines": 0,
+ "blog": "/mnt/srcds/Strata/run/a1-audit-20261208/r5-probe-cases/two-done.log",
+ "blog_range": [
+  0,
+  34
+ ],
+ "verdict": "INVALID"
+}

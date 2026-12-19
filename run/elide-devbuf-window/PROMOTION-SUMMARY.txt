@@ -1,0 +1,8 @@
+promotion 2026-12-10 elide+devbuf KEEP
+parity: exit0 byte-identical 18/18 all_finite ok counter on=9 off=0
+boot: engine 1774164 sha 54af717a helper 1773401 sha bd0e9971 server 1773779 supervisor 1773333
+cmdline: candidate-pin-20261210-elide-devbuf
+health: 200 loaded true
+smoke dec144k: finish_reason stop completion_tokens 676 chars 603 wall_s 255.054 (ref 263.908) response_sha256 7926e844...(ref 91f53bbc... differs, expected cross-boot)
+outage: old prod last activity 05:09:08 -> new prod health+attached 05:11:55 = ~2.8 min
+final prod: BIN run/candidate-pin-20261210-elide-devbuf CONFIG prod-config-20261210-elide-devbuf.json

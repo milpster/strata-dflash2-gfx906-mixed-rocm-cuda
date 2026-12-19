@@ -1,0 +1,1 @@
+LEG GATE zero.json: record exists but cannot be parsed (JSONDecodeError: Expecting value: line 1 column 1 (char 0)) -> Leg INVALID (zero.json.INVALID); not banked.

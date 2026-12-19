@@ -1,0 +1,28 @@
+S token-ID comparator, archived pilot, 2026-12-10 (offline, read-only)
+CORRECTED 2026-12-10 after Oracle: the earlier :2 wording was mislabelled.
+
+Tool: /mnt/srcds/Strata/tools/sess_token_compare.py (commit 9d036c3744)
+Comparator "generated" span = the file's last N tokens (t[-N:]); the full-array
+sha256(int32 LE) covers the whole stored int32 array.
+
+What the .sess holds (generate.cpp:18976-18984; conversation_file.cpp:756,832):
+  count=75977 = 75976 prompt ids + gen0 only. The emitted terminal id (gen1;
+  completion_tokens=2 counts gen0+gen1) is NOT stored.
+
+Archived pilot: alias-1 vs alias-2 (both count=75977, anchor_idx=75975)
+  :2 run: --pair '...20570190.sess:2 ...20639108.sess:2'
+    generated lengths: 2 vs 2
+    generated identical: True
+    -> t[-2:] = [index 75975 (last prompt id 271), index 75976 (gen0)].
+       Proves the last prompt id + gen0 only; the terminal id (index 75977) is
+       absent from the file, so :2 does NOT reach the terminal.
+  :1 run: --pair '...:1 ...:1'
+    generated lengths: 1 vs 1
+    generated identical: True
+    -> t[-1:] = [gen0] only.
+  full-array sha256 b29285cb585f68aa3539d6a67c28c320a768fafb45a091a81b607042a3ec1480
+    covers prompt+gen0, not the terminal.
+
+Verdict: .sess proves prompt+gen0 identity only. Terminal-id parity is BLOCKED.
+See COMMANDS.md section C "TERMINAL-ID PARITY: BLOCKED" for the exact source
+sites and the decision needed.

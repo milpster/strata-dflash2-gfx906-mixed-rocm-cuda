@@ -1,0 +1,6 @@
+{"task_id": "HumanEval/0", "completion": "\n\n    sorted_numbers = sorted(numbers)\n    for i in range(len(sorted_numbers) - 1):\n        if sorted_numbers[i + 1] - sorted_numbers[i] < threshold:\n            return True\n    return False\n\n"}
+{"task_id": "HumanEval/1", "completion": "\n\n    cnt, group, results = 0, \"\", []\n    for ch in paren_string:\n        if ch == \"(\": cnt += 1\n        if ch == \")\": cnt -= 1\n        if ch != \" \": group += ch\n        if cnt == 0:\n            if group != \"\": results.append(group)\n            group = \"\"\n    return results\n\n"}
+{"task_id": "HumanEval/10", "completion": "\n    if is_palindrome(string):\n        return string\n    for i in range(len(string)):\n        if is_palindrome(string[i:]):\n            return string + string[i-1::-1]\n\n"}
+{"task_id": "HumanEval/100", "completion": "\n\n    ans, num = [], n\n    for _ in range(n):\n        ans.append(num)\n        num += 2\n    return ans\n\n"}
+{"task_id": "HumanEval/101", "completion": "\n    words = (s.replace(\",\", \" \")).split()\n    return [word for word in words if word != \"\"]\n\n"}
+{"task_id": "HumanEval/102", "completion": "    return None\n"}

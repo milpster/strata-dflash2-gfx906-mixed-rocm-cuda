@@ -1,0 +1,35 @@
+== engine log ==
+file: /mnt/srcds/Strata-wt-convwindow/bench/conv-cache-window/out/helper-wait-profile-diag-20261211T021420Z/evidence/engine.log (offset 0)
+records: 43740 (valid=1: 43740, valid=0: 0, rc!=0: 0)
+stage (layer_split=30): stage0=43740 stage1=0 unknown=0
+threads: 12659834403223812748=43740
+take ms (valid): n=43740 min=0.002 p50=0.131 p90=0.252 max=9.707
+finish ms (valid): n=43740 min=0.003 p50=0.134 p90=0.260 max=9.724
+frames: total=43740 zero=0 parked=0 valid0=0
+rc: none
+cap lines: 0
+decode windows: 1017
+helper: reqs=43653 rows=353312 bytes=3617914880 timeouts=0 fallbacks=0
+== nsys sqlite ==
+file: /mnt/srcds/Strata/run/loop-split-ab-20261210/evidence/helper-wait-diagnostic-20261211-031036/capture/helper-hw.sqlite
+schema: 3.24.0
+kernel spans: 130119 total 3853.294 ms
+  name                           count   total_ms    mean_ms
+  CUPTI_ACTIVITY_KIND_KERNEL    130119   3853.294      0.030
+api spans: 477110 total 5989.535 ms
+  name                           count   total_ms    mean_ms
+  cudaStreamSynchronize_v3020    43373   3669.878      0.085
+  cudaMemcpyAsync_v3020          86746    848.308      0.010
+  cudaLaunchKernel_v7000        130119    784.530      0.006
+  cudaMemsetAsync_v3020          86746    659.273      0.008
+  cuKernelGetName               130119     27.545      0.000
+  cudaGetDevice_v3020                3      0.001      0.000
+  cudaGetLastError_v3020             4      0.000      0.000
+span: start=15001560 ns end=114989121654 duration=114974.120 ms (nsys clock, not engine at_ms)
+clock offset (capture base - wall at nsys start): 776.004 ms
+nsys start window: 790.199 ms (wall_before -> wall_after); mono residual 0.002 ms
+decode-start marker -> first captured span: 791.005 ms
+limitations: CUPTI adds overhead; device/API time is not wall clock; no cross-process clock alignment.
+correlation: order and decode markers only; engine at_ms and nsys timestamps are different clocks.
+
+[diag] replay completion_tokens 3600 differs from the accepted 617 (delta 2983); recorded, not gated

@@ -1,0 +1,17 @@
+{
+ "index": 0,
+ "arm": "S3-B",
+ "leg": "pp8k",
+ "content_from": "content",
+ "chars": 871,
+ "response_sha256": "bacc75609d7d291ed307e9b8a0c4f63fc095bb7c42b3e73092acb994001df4ba",
+ "finish_reason": "length",
+ "usage": {
+  "prompt_tokens": 8032,
+  "completion_tokens": 512,
+  "total_tokens": 8544,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ }
+}
