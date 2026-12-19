@@ -1,0 +1,120 @@
+{
+  "arms": {
+    "08_query_swizzle": {
+      "record": "08_query_swizzle.record.json",
+      "record_sha256": "8900056a4b6002dcc1a84dbefcf32fcc20c007ab9a978772a7308a8b16b5361a",
+      "graded_config_sha256": "386de3fbed0ecf5a0cb3afc8570879a1e8f3b0d0cb875d0a9c17c940e21464c1",
+      "qualification_config_sha256": "31355297ea7d6bfb4e945ef642bb17da883e94db318d13d241b0aad0ce7db82e",
+      "release": false,
+      "executed": false,
+      "status": "STATIC_PROJECTION_ONLY"
+    },
+    "09_query_swizzle_reduce12": {
+      "record": "09_query_swizzle_reduce12.record.json",
+      "record_sha256": "83900a1240f44399a4df3cf2039dd91bd06d56a1caf1f7902bd31d38c66034de",
+      "graded_config_sha256": "daef0ae9d9776de31fa5e82998b47adc0189d1c003a04e1a9916f724c29d2964",
+      "qualification_config_sha256": "19630318587bd954ea8f1c1e33f4bb64ff7bd1881dcb9d461cd80e178c4b4964",
+      "release": false,
+      "executed": false,
+      "status": "STATIC_PROJECTION_ONLY"
+    },
+    "10_lane_cell_on": {
+      "record": "10_lane_cell_on.record.json",
+      "record_sha256": "93478f79f46d54bce99e3848112eeb1e19ed834f1c9244695289602b4f17261c",
+      "graded_config_sha256": "943404ed2760cbba8cfa39b55d833df5afdb357e6940b3b3066a00c5d116ad2d",
+      "qualification_config_sha256": "20938c43074bd5236834d31f79bdd7a87a31b22bc79b9ca1d916a84431106101",
+      "release": false,
+      "executed": false,
+      "status": "STATIC_PROJECTION_ONLY"
+    }
+  },
+  "engagement_witness": {
+    "required": true,
+    "arms": [
+      "08_query_swizzle",
+      "09_query_swizzle_reduce12"
+    ],
+    "not_required": {
+      "10_lane_cell_on": "swizzle is unreachable in this arm because lane-cell is on, so there is no swizzle engagement to witness"
+    },
+    "receipt_field": "request1_per_query_witness",
+    "must_show_path": "per_query",
+    "must_show_declined_path": "batched_slots",
+    "must_show_ordinal": 1,
+    "rule": "A missing, ambiguous, wrong-mode or late-only request-1 witness refuses the arm and withholds leg 2; timing cannot prove engagement."
+  },
+  "evidence": {
+    "arm_boot_config_01": {
+      "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm_boot_configs_20261217/01_attention_all_off_control.config.json",
+      "sha256": "a4abfc1a87ad267b0d56299f6036498e31227a0ef05a4d0a472bb7fb29d2851a"
+    },
+    "arm_definitions": {
+      "08_query_swizzle": {
+        "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212-nopark/arms/part3e_swizzle.json",
+        "sha256": "d44f21bccf21645676828a78c647e16a23ac0c7d3cd9ca7f73292d8acffc61f4"
+      },
+      "09_query_swizzle_reduce12": {
+        "path": "/mnt/srcds/Strata/run/pp-opt-isolated-20261212-nopark/arms/part3e_swizzle_reduce12.json",
+        "sha256": "14ca5e1149dd36b9bb0a508a9ef4af39d04cab2c94d7426a499b86a3034aa8ca"
+      }
+    }
+  },
+  "executed": false,
+  "lane": {
+    "host": "127.0.0.1",
+    "port": 8009,
+    "sockets": [
+      "/mnt/srcds/Strata/run/trial-spill40.sock",
+      "/mnt/srcds/Strata/run/trial-spill40-2.sock"
+    ],
+    "state": "/mnt/srcds/Strata/run/trial-spill40-supervisor.json",
+    "lock": "/mnt/srcds/Strata/run/trial-spill40.lock"
+  },
+  "qualification_receipts": {
+    "08_query_swizzle": null,
+    "09_query_swizzle_reduce12": null,
+    "10_lane_cell_on": null
+  },
+  "release": false,
+  "schema": "query-swizzle-extension-binding-v1",
+  "trial_launcher": {
+    "bytes": 5820,
+    "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_nine_arm_integrated_20261218/trial-launcher.sh",
+    "sha256": "49182bd4a6c2b7d82fbfdf9656533f53b31a5c553ddc4c05acd773e21aa29e32"
+  },
+  "trial_server": {
+    "bytes": 705270,
+    "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/speed_five_warm_legs_d995df88_e4863709_fresh_20261217/serve/server.py",
+    "sha256": "beaacc55d325e6bad553b5a7442d548fab9ffb0e18f84defe491c8a067a579e5"
+  },
+  "tuning_table": {
+    "bytes": 6941,
+    "path": "/mnt/srcds/Strata/tuning/gfx906-down-dense-v1.txt",
+    "sha256": "1d3a9254ed6a14b818650331a9ee7b643e030340fda2fd5d11cccd2292a52346"
+  },
+  "workload": {
+    "conversation_cache_mib": 0,
+    "graded_legs": [
+      "warmup",
+      "warm_repeat_1",
+      "warm_repeat_2",
+      "warm_repeat_3",
+      "warm_repeat_4"
+    ],
+    "helper": true,
+    "loop_passes": 2,
+    "memory": [
+      "per-card VRAM",
+      "peak host RSS",
+      "minimum MemAvailable",
+      "peak swap"
+    ],
+    "messages_sha256": "1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581",
+    "prompt_cache": 0,
+    "rendered_prompt_tokens": 154734,
+    "retries": 0,
+    "speed_body_sha256": "ec98ceef55f7d9f0fc048e2a713dd81df27174acdc362a2b893498e0029806eb",
+    "temperature": 1.0,
+    "warmup_is_graded": true
+  }
+}
