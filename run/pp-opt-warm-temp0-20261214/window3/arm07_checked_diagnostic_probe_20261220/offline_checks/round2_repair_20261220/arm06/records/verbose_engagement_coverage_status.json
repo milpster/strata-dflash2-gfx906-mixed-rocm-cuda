@@ -1,0 +1,7 @@
+{
+  "code": "coverage_unobservable",
+  "preflight_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/offline_checks/round2_repair_20261220/arm06/records/arm06_preflight.json",
+  "reason": "strict verbose per-dispatch coverage is unobservable from stock log alone",
+  "reviewed_observer_present": false,
+  "status": "fail"
+}

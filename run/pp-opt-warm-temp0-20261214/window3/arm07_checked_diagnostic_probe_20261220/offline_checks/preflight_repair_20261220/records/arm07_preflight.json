@@ -1,0 +1,369 @@
+{
+  "comparator": "/mnt/srcds/Strata/v0240_iq_odd_tail_parity_20261217/scripts/40_compare_results.sh",
+  "comparator_sha256": "540e230181b0edcc07f7b82097596cacd8ac2928aa3fbe0c2e204bdaa6992aa7",
+  "device": {
+    "gfx": "gfx906",
+    "id": "gfx906:node1:domain0:loc1024+node2:domain0:loc2304",
+    "kfd_present": true,
+    "nodes": [
+      {
+        "domain": 0,
+        "location_id": 1024,
+        "node": "1"
+      },
+      {
+        "domain": 0,
+        "location_id": 2304,
+        "node": "2"
+      }
+    ],
+    "ordinals": [
+      0,
+      1
+    ],
+    "pinned": true,
+    "render_nodes": [
+      "renderD128",
+      "renderD129",
+      "renderD130",
+      "renderD131"
+    ],
+    "visibility_env": {
+      "CUDA_VISIBLE_DEVICES": "0",
+      "HIP_VISIBLE_DEVICES": "0"
+    }
+  },
+  "emitted_symbol_proof": {
+    "arms": {
+      "OFF": {
+        "arm": "OFF",
+        "basis": "embedded ET_DYN ELF symtab of the pinned binary contains every accepted emitted mangled kernel symbol and its matching .kd descriptor",
+        "binary_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/control/iq_parity",
+        "binary_sha256": "29278a3ac1fa106a49dcf2e327963a9cd6856ccaef77d5633578943d93bd3d93",
+        "embedded_et_dyn_elf_count": 2,
+        "missing_kd_count": 0,
+        "missing_kd_descriptors": [],
+        "missing_symbol_count": 0,
+        "missing_symbols": [],
+        "reason": null,
+        "required_symbol_count": 46,
+        "required_symbols_sha256": "b849e256e96f40c34c6957baa1c1cad673eeaf0f9c472976e33d819b2971c5be",
+        "scope": "all reachable probe launches: dequant, quantize_q8_1_kernel, mmvq_multi_kernel (types 16/17/18/21/22/29, ncols 1..6 and 8), native_mmvq_wave_kernel (traits IQ4NL/IQ4XS/Q20/Q3K, ncols 1..8)",
+        "status": "proved",
+        "symbol_count_in_binary": 2416
+      },
+      "ON": {
+        "arm": "ON",
+        "basis": "embedded ET_DYN ELF symtab of the pinned binary contains every accepted emitted mangled kernel symbol and its matching .kd descriptor",
+        "binary_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/candidate/iq_parity",
+        "binary_sha256": "c732c60f3469104d246ba9428c061fb234305ce59687d1e1b117ba146ffc43e8",
+        "embedded_et_dyn_elf_count": 2,
+        "missing_kd_count": 0,
+        "missing_kd_descriptors": [],
+        "missing_symbol_count": 0,
+        "missing_symbols": [],
+        "reason": null,
+        "required_symbol_count": 81,
+        "required_symbols_sha256": "35116ca10663aa83b34ec01e8ce6f9e954b544b99b97b2cdf1c7ed8dba10edd7",
+        "scope": "all reachable probe launches: dequant, quantize_q8_1_kernel, mmvq_multi_kernel (types 16/17/18/21/22/29, ncols 1..6 and 8), native_mmvq_wave_kernel (traits IQ4NL/IQ4XS/Q20/Q3K, ncols 1..8)",
+        "status": "proved",
+        "symbol_count_in_binary": 2422
+      }
+    },
+    "correlation_proof": {
+      "basis": "static analysis of pinned ELF bytes and disassembly; no live trace executed",
+      "demangle_evidence": {
+        "comgr_table": "0x1ac5180",
+        "demangle_slot": "0x170",
+        "indirect_calls_through_slot": 0,
+        "mangled_imports_called": [
+          "0x178 populate_mangled_names at 0x32fee1/0x32ffa6",
+          "0x180 get_mangled_name at 0x2a8200"
+        ]
+      },
+      "dispatch_packet": {
+        "called_from_submit_path": [
+          "0x3589e0 -> 0x357630 (ShaderName)",
+          "0x3555f0 -> 0x35b1a0 (Dispatch Header)",
+          "0x35c050 -> 0x35c0db -> 0x35b1a0 (Dispatch Header)"
+        ],
+        "format": "HWq=.., Dispatch Header = .. (type=.., ...)",
+        "format_addr": "0x3ae520",
+        "source_lines": [
+          "rocclr/device/rocm/rocvirtual.cpp:898",
+          "rocclr/device/rocm/rocvirtual.cpp:932",
+          "rocclr/device/rocm/rocvirtual.cpp:934"
+        ]
+      },
+      "linkage": {
+        "mismatch_policy": "fail closed when shader and packet dispatch ids differ or only one is present",
+        "scope": "same synchronous submit call path and PID/TID, FIFO logger order; one checked serial submission per probe case; all runtime launches inside case marker intervals are covered",
+        "shared_dispatch_id_emitted": false
+      },
+      "live_only": [
+        "actual AMD_LOG_LEVEL=4 trace bytes from both pinned diagnostics on gfx906",
+        "proof that live emitted symbol bytes match the pinned emitted-symbol table",
+        "mapping of exactly one attributable dequant packet per case in the live capture"
+      ],
+      "pinned_libamdhip64": {
+        "bytes": 28039680,
+        "path": "/opt/rocm-6.1.0/lib/libamdhip64.so.6.1.60100",
+        "sha256": "b1b098b501c38760b9b10255ab70ee1c86464e04a2efd85742996f1f649bfcd1"
+      },
+      "schema": "arm07-correlation-proof-v1",
+      "shader_name": {
+        "argument": "mangled kernel symbol from COMGR mangled-name map; no demangle call",
+        "format": "ShaderName : %s",
+        "format_addr": "0x3ae26f",
+        "function": "0x357630..0x3589c1",
+        "logger_call": "0x357af3",
+        "sole_xref_call": "0x357ace",
+        "source": "rocclr/device/rocm/rocvirtual.cpp:3016"
+      }
+    },
+    "schema": "arm07-emitted-symbol-proof-v1",
+    "status": "proved"
+  },
+  "live_status": "not_run",
+  "mode": "offline_preflight",
+  "pins": {
+    "arms": {
+      "arm06 config": {
+        "bytes": 8126,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/06_down_projection_table_on.qualification.config.json",
+        "sha256": "418d8913fea38e5819162303d24a4674fcbe12302d2d2180aea57e04c4f6e2f2"
+      },
+      "arm06 engine": {
+        "bytes": 50653920,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-part3d-23c03e0ea4/rpcw-hip/strata",
+        "sha256": "ac44ee86435001f72658d5876a2aabde11112737b62bfe9fec2154baa1308891"
+      },
+      "arm06 helper": {
+        "bytes": 53247136,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/candidate-pin-part3d-23c03e0ea4/rpcw-cuda/strata-expert-helper",
+        "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+      },
+      "arm07 config": {
+        "bytes": 7973,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/07_wave64.qualification.config.json",
+        "sha256": "53d48944315639f2b2cc11fbf4f03c7819d1a217a811ff9b2b5f078522bbbd23"
+      },
+      "arm07 engine": {
+        "bytes": 50647928,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/wave64_serving_build_20261217/strata",
+        "sha256": "a0fe216e61caf4acab90310a88267c16f662ffd8711dda132f238eaee8c15e35"
+      },
+      "arm07 helper": {
+        "bytes": 53247136,
+        "path": "/mnt/srcds/Strata-wt-stack-s123-r2/build-stage-bin/rpcw-cuda/strata-expert-helper",
+        "sha256": "bd0e997180003f667977991aa6f65c7425c3693608b350e81955ffb58aff745b"
+      },
+      "candidate hip_q2_zero": {
+        "bytes": 6020392,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/candidate/hip_q2_zero",
+        "sha256": "563263c4a72d48ff616c79fdfc0d0fdeccfac7b46c3fc4da11e68dee35556f0b"
+      },
+      "candidate iq_parity": {
+        "bytes": 11512160,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/candidate/iq_parity",
+        "sha256": "c732c60f3469104d246ba9428c061fb234305ce59687d1e1b117ba146ffc43e8"
+      },
+      "comparator script": {
+        "bytes": 3205,
+        "path": "/mnt/srcds/Strata/v0240_iq_odd_tail_parity_20261217/scripts/40_compare_results.sh",
+        "sha256": "540e230181b0edcc07f7b82097596cacd8ac2928aa3fbe0c2e204bdaa6992aa7"
+      },
+      "control hip_q2_zero": {
+        "bytes": 5951880,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/control/hip_q2_zero",
+        "sha256": "7e29ea2c4f13f0b3e430f0e533396c752d8573ba48dca8fba76c315c9555a9ef"
+      },
+      "control iq_parity": {
+        "bytes": 11447728,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/control/iq_parity",
+        "sha256": "29278a3ac1fa106a49dcf2e327963a9cd6856ccaef77d5633578943d93bd3d93"
+      },
+      "server script": {
+        "bytes": 705270,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/speed_five_warm_legs_d995df88_e4863709_fresh_20261217/serve/server.py",
+        "sha256": "beaacc55d325e6bad553b5a7442d548fab9ffb0e18f84defe491c8a067a579e5"
+      },
+      "trial launcher": {
+        "bytes": 5820,
+        "path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_nine_arm_integrated_20261218/trial-launcher.sh",
+        "sha256": "49182bd4a6c2b7d82fbfdf9656533f53b31a5c553ddc4c05acd773e21aa29e32"
+      }
+    },
+    "extension_manifest_sha256": "1b865d28a9d9bd254b3e78742078580c5d926c63eb4584fdd6191e86b29d5109",
+    "fixture_manifest_sha256": "1dded2c9b810ec21f9ac96d254cd55e472c6f4d2fb56763310c87ccc234c5d30",
+    "fixtures": {
+      "IQ1_M.bin": {
+        "bytes": 1804,
+        "sha256": "f4cff102dafdf0e2f68a74c1a0becef773f18e8a223e6a1c48649e098c1b87a4"
+      },
+      "IQ1_M.f32": {
+        "bytes": 32768,
+        "sha256": "f59c5b4748591edc55dd97dccfe29c7186df3f94ffc8efcf7c44e4747f5f7d90"
+      },
+      "IQ2_S.bin": {
+        "bytes": 2636,
+        "sha256": "3a9b0deaf1c69c32cdfb59876214583e49ca320be83cead42ca32006a0556f9b"
+      },
+      "IQ2_S.f32": {
+        "bytes": 32768,
+        "sha256": "9068751810df103ec0f56987c2f1144f274db15852c61370b81fcd4992bd9966"
+      },
+      "IQ2_XS.bin": {
+        "bytes": 2380,
+        "sha256": "0dfb97484f22679fb4593f0ef7da128e59ddb31138bb0bf9d9ddf53bbf246e8d"
+      },
+      "IQ2_XS.f32": {
+        "bytes": 32768,
+        "sha256": "39ff5220b04274bf2d1672bf31d457982d0b785d6020495152c326b3026b645d"
+      },
+      "IQ2_XXS.bin": {
+        "bytes": 2124,
+        "sha256": "77f7e17797def7cb65007ffefaf44282aff47dbb7b3f216fe87a90b1b853d956"
+      },
+      "IQ2_XXS.f32": {
+        "bytes": 32768,
+        "sha256": "ad92c0ab1e2954dcda76d70bfda0f7c258ac333aa209dfb0971e3f562c0053d9"
+      },
+      "IQ3_S.bin": {
+        "bytes": 3532,
+        "sha256": "f6e9e6ce9f819deb02d16566b0a931db4c233a82b8e602d9715e090e718e45a7"
+      },
+      "IQ3_S.f32": {
+        "bytes": 32768,
+        "sha256": "50bb1fdbb43e9024b4f552ddcb41876e7b615ad995d895a456d2aa2a96ad53e4"
+      },
+      "IQ3_XXS.bin": {
+        "bytes": 3148,
+        "sha256": "d42b2d2a1ae8b554d44972c8dc160dd2cbabdd086ae80faab73437c47569b326"
+      },
+      "IQ3_XXS.f32": {
+        "bytes": 32768,
+        "sha256": "86786d157341b520b89f27f8c665a2ad5ae43fb4a6cfcb548cbd2b35136f8dc1"
+      },
+      "IQ4_NL.bin": {
+        "bytes": 4620,
+        "sha256": "810a8d679a95d2d9b374f3afc6f085d7d6af1ec8962bb55343636c1282fcad3c"
+      },
+      "IQ4_NL.f32": {
+        "bytes": 32768,
+        "sha256": "55e1a8cae584b1ff3b663aa6072f9b4c4a071181579aff450a655b1df1c4f4d9"
+      },
+      "IQ4_XS.bin": {
+        "bytes": 4364,
+        "sha256": "d2ba2eb09e9fec7d7b7acdaf4f502fe8e4a58ea965bb850afcdf0dad22544b3e"
+      },
+      "IQ4_XS.f32": {
+        "bytes": 32768,
+        "sha256": "cf42ee666665ff7a4ca3cfe5af28404a68d33a2b38fa3b7cd2c4eaa472a16d63"
+      },
+      "Q2_0.bin": {
+        "bytes": 2316,
+        "sha256": "62a14d84733e57bf955eb4af67b8a173a840d8128d161e0005bb868ff593ffa4"
+      },
+      "Q2_0.f32": {
+        "bytes": 32768,
+        "sha256": "d1d3344d244d3c2a00de2603f785d5d5417945be7708fce6b7d1a3aeee306e65"
+      },
+      "Q3_K.bin": {
+        "bytes": 3532,
+        "sha256": "0f63b29e267c5185f4eccb0bd7eb77f3296efc8405d2471129a9c8ae5e869d47"
+      },
+      "Q3_K.f32": {
+        "bytes": 32768,
+        "sha256": "3ba75e7c477ed2698fe846460c69780df97f9f5de9aad754852a501b0521dc97"
+      }
+    },
+    "frozen_manifest_sha256": "3aa6215b06a4b6a01136370e12bf5ba49dade2507fcb5fc48040aa4e5f8bcc79",
+    "harness_manifest_sha256": "aaeeb3381db0bfcee9c144076f34f514bbe52a92f8d8b4cf8b6e98d5752bf25f",
+    "revision_manifest_sha256": "3c9bfafc7808905b77f01c9eab2fd1046f9d1cf7969cf93ca5e3943e28728212",
+    "runtime": {
+      "/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4": {
+        "bytes": 85926360,
+        "path": "/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4",
+        "real_path": "/home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4.1",
+        "sha256": "2689620a99fa1ceafe7e5acbeb9e628ba6e366f64b71210a45e56143b84c9aab"
+      },
+      "/opt/rocm-6.1.0/lib/libamdhip64.so.6": {
+        "bytes": 28039680,
+        "path": "/opt/rocm-6.1.0/lib/libamdhip64.so.6",
+        "real_path": "/opt/rocm-6.1.0/lib/libamdhip64.so.6.1.60100",
+        "sha256": "b1b098b501c38760b9b10255ab70ee1c86464e04a2efd85742996f1f649bfcd1"
+      },
+      "/opt/rocm-6.1.0/lib/libhipblas.so.2": {
+        "bytes": 1099368,
+        "path": "/opt/rocm-6.1.0/lib/libhipblas.so.2",
+        "real_path": "/opt/rocm-6.1.0/lib/libhipblas.so.2.1.60100",
+        "sha256": "a8ad15e9e656b1aa942f766840d8a2e258a883b30ffa2ec5dd4e54ad65c43096"
+      },
+      "libstdbuf": {
+        "bytes": 14568,
+        "path": "/usr/libexec/coreutils/libstdbuf.so",
+        "sha256": "3d2a7582a8ca6cb3abc8e8dbddeb4175bba2eaba690e82973c3826b6a7963e52"
+      },
+      "restore config": {
+        "bytes": 6578,
+        "path": "/mnt/srcds/Strata/prod-config-fastest-on-record-6e2b48f4-9d16742d.json",
+        "sha256": "49856f999700e3d776ab54d6e77cb79634732320e9bc3f0851a5e430c0b8d8f7"
+      },
+      "restore engine": {
+        "bytes": 50307624,
+        "path": "/mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-hip/strata",
+        "sha256": "6e2b48f45d26fa2095c61909dd7d6f574d058fe7cab9b3a9a7a5f951a9bca70c"
+      },
+      "restore helper": {
+        "bytes": 52665312,
+        "path": "/mnt/srcds/Strata/run/candidate-pin-20261201-upstream-ports/rpcw-cuda/strata-expert-helper",
+        "real_path": "/mnt/srcds/Strata/run/champion-pin-20261128/strata-expert-helper-patient",
+        "sha256": "9d16742d5f30e9c199989f27643ee434e7aec66407f02e5cec36355109ba57b2"
+      },
+      "restore launcher": {
+        "bytes": 11582,
+        "path": "/mnt/srcds/Strata/launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh",
+        "sha256": "1226104b3c9546deb2f4ce07160af3616dd648c44deae98b9f7d96a2fd260ce0"
+      },
+      "restore server": {
+        "bytes": 703689,
+        "path": "/mnt/srcds/Strata/run/port0218-server/serve/server.py",
+        "sha256": "2d6f2f6bcbb38272a95926b93c2693193a1ff62bfd22dd88a818731a53b5a7f1"
+      },
+      "stdbuf": {
+        "bytes": 11807104,
+        "path": "/usr/bin/stdbuf",
+        "real_path": "/usr/lib/cargo/bin/coreutils/stdbuf",
+        "sha256": "f84e76ea4da1e0c4e92254bd0d7dccdabe2c8b3098e734f27997dae3ee5d8e02"
+      },
+      "stop-prod": {
+        "bytes": 1741,
+        "path": "/mnt/srcds/Strata/stop-prod.sh",
+        "sha256": "fbbaaab4da17bc4504f38754a72ba3b925cdcd79e201c05c19799b5e3fee3b01"
+      },
+      "timeout": {
+        "bytes": 11807104,
+        "path": "/usr/bin/timeout",
+        "real_path": "/usr/lib/cargo/bin/coreutils/timeout",
+        "sha256": "f84e76ea4da1e0c4e92254bd0d7dccdabe2c8b3098e734f27997dae3ee5d8e02",
+        "version": "timeout (uutils coreutils) 0.10.0"
+      }
+    },
+    "seven_manifest_sha256": "76a6971075758b8cc3cec56ab9a88bc1d8f4f7966973b6ce5e218db3ff46f7bd",
+    "wave64_manifest_sha256": "428af4d2fc82284c88f06b9c98cc9651ed8da67276055545f4ca43fab96d55a4"
+  },
+  "result_layout": "/mnt/srcds/Strata/v0240_iq_odd_tail_parity_20261217/results/<RUN_ID>/{control,candidate}",
+  "run_id_rule": "^[a-zA-Z0-9_-]+$",
+  "runtime": {
+    "AMD_LOG_LEVEL": "4",
+    "AMD_LOG_LEVEL_FILE": null,
+    "AMD_LOG_MASK": "65672",
+    "HSA_OVERRIDE_GFX_VERSION": "9.0.6",
+    "LD_LIBRARY_PATH": "/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib"
+  },
+  "schema": "arm07-offline-preflight-v1",
+  "serving_probe_model": "swift-1.5-ud-iq3xxs-managed",
+  "source_config": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/combined_window_seven_arm_bindings_20261217/07_wave64.qualification.config.json",
+  "source_config_sha256": "53d48944315639f2b2cc11fbf4f03c7819d1a217a811ff9b2b5f078522bbbd23"
+}

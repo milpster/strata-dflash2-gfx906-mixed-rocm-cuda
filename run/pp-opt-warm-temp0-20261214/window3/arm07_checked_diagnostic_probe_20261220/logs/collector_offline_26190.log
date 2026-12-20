@@ -1,0 +1,118 @@
+E..../mnt/srcds/Strata/run/port0218-server/serve/frontend.py:1142: DeprecationWarning: 'maxsplit' is passed as positional argument
+  name = re.split(r"[\s<>]", opener.lstrip(), 1)[0]
+.......F.............
+======================================================================
+ERROR: test_fail_closed_coverage_unobservable_and_config (test_collector_offline.Arm06OfflineTests.test_fail_closed_coverage_unobservable_and_config)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/test_collector_offline.py", line 463, in test_fail_closed_coverage_unobservable_and_config
+    report, cov = A6.prepare_offline_report(out)
+                  ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/collector_arm06.py", line 417, in prepare_offline_report
+    P.verify_runtime_and_controls()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/collector_pins.py", line 331, in verify_runtime_and_controls
+    rows['restore launcher'] = verify_file(RESTORE_LAUNCH, RESTORE_LAUNCH_SHA, 'restore launcher')
+                               ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/collector_pins.py", line 184, in verify_file
+    need(actual == digest, code, f'{label} digest differs: {path}')
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/collector_pins.py", line 120, in need
+    raise Refusal(f'{code}: {detail}')
+collector_pins.Refusal: REFUSE_PACKAGE_DRIFT: restore launcher digest differs: /mnt/srcds/Strata/launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh
+
+======================================================================
+FAIL: test_offline_cli_plan_and_no_bytecode (test_collector_offline.Arm07ParserAndBundleTests.test_offline_cli_plan_and_no_bytecode)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/test_collector_offline.py", line 1057, in test_offline_cli_plan_and_no_bytecode
+    self.assertEqual(plan_code, M.EXIT_PASS)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 0
+
+----------------------------------------------------------------------
+Ran 26 tests in 2.717s
+
+FAILED (failures=1, errors=1)
+{
+  "argv": [
+    "plan",
+    "--out",
+    "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmpme7yprjq/plan"
+  ],
+  "command": "plan",
+  "detail": "REFUSE_PACKAGE_DRIFT: restore launcher digest differs: /mnt/srcds/Strata/launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh",
+  "exit": 2,
+  "finished_unix": 1797771527.1263094,
+  "result": "refused",
+  "schema": "held-arm-collector-run-status-v1",
+  "started_unix": 1797771526.8871794,
+  "status_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmpme7yprjq/plan/records/collector_run_status.json"
+}
+{
+  "argv": [
+    "restore-verify",
+    "--out",
+    "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmp776gcwux/restore_out",
+    "--stop-started-unix",
+    "900",
+    "--window-started-unix",
+    "950"
+  ],
+  "command": "restore-verify",
+  "exit": 0,
+  "finished_unix": 1797771527.2353377,
+  "live_status": "ran",
+  "response_sha256": "f720ef20a17699c0ecb85119f9e3d4fe42f8cd6fbbaa76b5f0583ac57c8e9270",
+  "restore_timing": {
+    "ok": true,
+    "restore_verification_finished_unix": 1797771527.2322137,
+    "restore_verification_seconds": 3.5e-05,
+    "restore_verification_started_unix": 1797771527.2321792,
+    "schema": "wave64-restore-timing-v1",
+    "stop_started_unix": 900.0,
+    "stop_to_verified_restore_seconds": 1797770627.232214,
+    "verification_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmp776gcwux/restore_out/records/restore-serving-verification.json",
+    "verification_sha256": "fc79c3420f3f2bc6f329e13c40c29980fd33d3ad9da0b9e33adb18a1f0086b7f",
+    "whole_window_seconds": 1797770577.232214,
+    "window_started_unix": 950.0
+  },
+  "result": "ok",
+  "schema": "held-arm-collector-run-status-v1",
+  "started_unix": 1797771527.2321568,
+  "status_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmp776gcwux/restore_out/records/collector_run_status.json",
+  "verification_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmp776gcwux/restore_out/records/restore-serving-verification.json",
+  "verification_sha256": "fc79c3420f3f2bc6f329e13c40c29980fd33d3ad9da0b9e33adb18a1f0086b7f"
+}
+{
+  "argv": [
+    "restore-verify",
+    "--out",
+    "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmp776gcwux/restore_bad"
+  ],
+  "command": "restore-verify",
+  "detail": "REFUSE_RESTORE_UNVERIFIED: Swift completion did not verify: /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmp776gcwux/restore_bad/records/restore-serving-verification.json",
+  "exit": 2,
+  "finished_unix": 1797771527.2391233,
+  "result": "refused",
+  "schema": "held-arm-collector-run-status-v1",
+  "started_unix": 1797771527.238139,
+  "status_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmp776gcwux/restore_bad/records/collector_run_status.json"
+}
+{
+  "argv": [
+    "arm06-diagnostic",
+    "--out",
+    "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmpvp4vmubg/cli_out",
+    "--stop-file",
+    "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmpvp4vmubg/STOP"
+  ],
+  "command": "arm06-diagnostic",
+  "detail": "REFUSE_CANCELLED: stop file /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmpvp4vmubg/STOP",
+  "exit": 3,
+  "finished_unix": 1797771527.757523,
+  "result": "stopped",
+  "schema": "held-arm-collector-run-status-v1",
+  "started_unix": 1797771527.7574892,
+  "status_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/tmpvp4vmubg/cli_out/records/collector_run_status.json"
+}

@@ -47,10 +47,14 @@ Run from the harness directory with bytecode disabled. All tests are mocked/offl
 
     PYTHONDONTWRITEBYTECODE=1 python3 -B test_harness_offline.py -v
 
-Last offline run: 15 tests passed, exit 0. Tests cover frozen manifest/package verification and missing
+Last offline run: 16 tests passed, exit 0. Tests cover frozen manifest/package verification and missing
 binary refusal, 65-token probe count, all six qualification configs and arm 06 verbose derivation, frozen tuning
 table, arm 06 witness/parity/log replay and refusal paths, arm 07 OFF/ON dispatch matrix/capture/runtime
-validation and refusals, external input preflight refusals, authorization/pin recomputation, arm 03 observation
+validation and refusals, exact-mode and emitted-symbol proof validation and tamper refusals (OFF 78/ON 81 plus
+hip_q2_zero symbol coverage, missing/unproved/wrong-count proofs, copied collector integrity sampling/executable),
+the 81-symbol emitted mangled-kernel inventory and symbol-to-route mapping, raw
+ShaderName slice/symbol-to-object/dispatch-id linkage refusals (including demangled symbol and id mismatch),
+external input preflight refusals, authorization/pin recomputation, arm 03 observation
 and probe-result refusals, response_ok checks, mint plan/execute atomic cleanup/commitment/review/key refusals,
 graded restore early-signing refusal, README runbook updates, and engagement witness refusals.
 
@@ -124,7 +128,9 @@ placeholders with operator values. Never echo the key.
        <APPROVED_GATE_BUNDLE_DIR>/parity.json
        <APPROVED_GATE_BUNDLE_DIR>/serving_evidence.json
        plus iq_parity.raw.log, hip_q2_zero.raw.log and their collector/integrity records (same directory or
-       one subdirectory level, referenced by path/sha/byte-range from the dispatch files).
+       one subdirectory level, referenced by path/sha/byte-range from the dispatch files). Each dispatch must
+       carry proved exact-mode and emitted-symbol proof records (OFF 78/ON 81 plus hip_q2_zero coverage);
+       verdict proof statuses and copied collector integrity sampling/executable fields are also validated.
 
    The runner validates these inputs and their owner/schema/digests before reserve_output or any stop.
 

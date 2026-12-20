@@ -49,9 +49,144 @@ FLAT32_RE = re.compile(r'^3f flat-f32 count (\d+) (ok|FAIL)$')
 GU_RE = re.compile(r'^3f gate-up-f16-(unscaled|scaled) rows (\d+) per-row (\d+) (ok|FAIL)$')
 Q2SYN_RE = re.compile(r'^q2_0-synth\s+flat f32\s+n_blocks (\d+) \(odd\)\s+(ok|FAIL)$')
 Q2ZERO_RE = re.compile(r'^hip_q2_zero: (\d+) values, (\d+) failures$')
+MARKER_RE = re.compile(r'^case (begin|end) (\S(?:.*\S)?)$')
+ATTRIBUTION_METHOD = 'rocclr_native_serial_case_markers_v1'
+CORRELATION_BASIS = (
+    'ROCm 6.1.0 AMD native logger (AMD_LOG_LEVEL=4, AMD_LOG_MASK=65672) emits '
+    '"ShaderName : %s" in rocvirtual.cpp:3016 (pinned libamdhip64 format 0x3ae26f, '
+    'sole xref 0x357ace, logger call 0x357af3) and the corresponding type=2 '
+    'Dispatch Header packet (format 0x3ae520; rocvirtual.cpp:898,932,934) from the '
+    'same synchronous submit call path and PID/TID in deterministic serial order; '
+    'the %s argument is the mangled kernel symbol from the COMGR mangled-name map '
+    '(demangle slot 0x170 is never called in pinned libamdhip64). Each probe case is '
+    'one checked serial submission bracketed by flushed stdout case begin/end markers; '
+    'the raw observed symbol is preserved and mapped to the decoded route only through '
+    'the explicit pinned emitted-symbol table verified against the embedded ELF symtab '
+    'of the pinned binary; all runtime launches inside each marker interval are covered. '
+    'No shared dispatch id is emitted by pinned libamdhip64; when a dispatch id is '
+    'present on both lines equality is required and any mismatch fails closed. '
+    'references: WAVE64_DEVICE_GATE_RUNBOOK.txt:20,39 and ROCm/clr '
+    'rocclr/device/rocm/rocvirtual.cpp:889-924,898,3016')
+CORRELATION_PROOF = {
+    'schema': 'arm07-correlation-proof-v1',
+    'basis': 'static analysis of pinned ELF bytes and disassembly; no live trace executed',
+    'pinned_libamdhip64': {
+        'path': '/opt/rocm-6.1.0/lib/libamdhip64.so.6.1.60100',
+        'sha256': 'b1b098b501c38760b9b10255ab70ee1c86464e04a2efd85742996f1f649bfcd1',
+        'bytes': 28039680,
+    },
+    'shader_name': {
+        'format': 'ShaderName : %s',
+        'format_addr': '0x3ae26f',
+        'sole_xref_call': '0x357ace',
+        'logger_call': '0x357af3',
+        'function': '0x357630..0x3589c1',
+        'source': 'rocclr/device/rocm/rocvirtual.cpp:3016',
+        'argument': 'mangled kernel symbol from COMGR mangled-name map; no demangle call',
+    },
+    'dispatch_packet': {
+        'format': 'HWq=.., Dispatch Header = .. (type=.., ...)',
+        'format_addr': '0x3ae520',
+        'source_lines': ['rocclr/device/rocm/rocvirtual.cpp:898',
+                         'rocclr/device/rocm/rocvirtual.cpp:932',
+                         'rocclr/device/rocm/rocvirtual.cpp:934'],
+        'called_from_submit_path': ['0x3589e0 -> 0x357630 (ShaderName)',
+                                    '0x3555f0 -> 0x35b1a0 (Dispatch Header)',
+                                    '0x35c050 -> 0x35c0db -> 0x35b1a0 (Dispatch Header)'],
+    },
+    'demangle_evidence': {
+        'comgr_table': '0x1ac5180',
+        'demangle_slot': '0x170',
+        'indirect_calls_through_slot': 0,
+        'mangled_imports_called': ['0x178 populate_mangled_names at 0x32fee1/0x32ffa6',
+                                   '0x180 get_mangled_name at 0x2a8200'],
+    },
+    'linkage': {
+        'shared_dispatch_id_emitted': False,
+        'scope': ('same synchronous submit call path and PID/TID, FIFO logger order; '
+                  'one checked serial submission per probe case; all runtime launches '
+                  'inside case marker intervals are covered'),
+        'mismatch_policy': 'fail closed when shader and packet dispatch ids differ or only one is present',
+    },
+    'live_only': [
+        'actual AMD_LOG_LEVEL=4 trace bytes from both pinned diagnostics on gfx906',
+        'proof that live emitted symbol bytes match the pinned emitted-symbol table',
+        'mapping of exactly one attributable dequant packet per case in the live capture',
+    ],
+}
+_DEQUANT_SYMBOL_TO_ROUTE = {
+    '_ZN6strata7kernels12_GLOBAL__N_117dequant_gu_kernelEiPKvS3_lP6__halfPKf':
+        'dequant_gu_kernel',
+    '_ZN6strata7kernels12_GLOBAL__N_119dequant_flat_kernelI6__halfEEviPKvPT_PKf':
+        'dequant_flat_kernel<__half>',
+    '_ZN6strata7kernels12_GLOBAL__N_119dequant_flat_kernelIfEEviPKvPT_PKf':
+        'dequant_flat_kernel<float>',
+    '_ZN6strata7kernels12_GLOBAL__N_123dequant_gu_pairs_kernelEiPKvS3_lP6__halfPKf':
+        'dequant_gu_pairs_kernel',
+    '_ZN6strata7kernels12_GLOBAL__N_125dequant_flat_pairs_kernelI6__halfEEviPKvPT_PKf':
+        'dequant_flat_pairs_kernel<__half>',
+    '_ZN6strata7kernels12_GLOBAL__N_125dequant_flat_pairs_kernelIfEEviPKvPT_PKf':
+        'dequant_flat_pairs_kernel<float>',
+}
+_SUPPORT_SYMBOL_TO_ROUTE = {
+    '_ZN6strata7kernels12_GLOBAL__N_120quantize_q8_1_kernelEPKfP10block_q8_1x':
+        'quantize_q8_1_kernel',
+}
+for _t in (16, 17, 18, 21, 22, 29):
+    for _n in (1, 2, 3, 4, 5, 6):
+        _SUPPORT_SYMBOL_TO_ROUTE[
+            f'_ZN6strata7kernels12_GLOBAL__N_117mmvq_multi_kernelILi{_t}ELi{_n}ELb0ELb1EEEvPKhmPK10block_q8_1Pfiii'
+        ] = f'mmvq_multi_kernel<{_t},{_n},false,true>'
+    _SUPPORT_SYMBOL_TO_ROUTE[
+        f'_ZN6strata7kernels12_GLOBAL__N_117mmvq_multi_kernelILi{_t}ELi8ELb0ELb0EEEvPKhmPK10block_q8_1Pfiii'
+    ] = f'mmvq_multi_kernel<{_t},8,false,false>'
+_WAVE_TRAITS = (
+    ('11SmallTraitsINS1_10IQ4NLBlockELi4EE', 'SmallTraits<IQ4NLBlock,4>'),
+    ('11IQ4XSTraits', 'IQ4XSTraits'),
+    ('9Q20Traits', 'Q20Traits'),
+    ('9Q3KTraits', 'Q3KTraits'),
+)
+for _traits_mangled, _traits_route in _WAVE_TRAITS:
+    for _n in (1, 2, 3, 4, 5, 6, 7, 8):
+        _SUPPORT_SYMBOL_TO_ROUTE[
+            f'_ZN6strata7kernels12_GLOBAL__N_123native_mmvq_wave_kernelINS1_{_traits_mangled}ELi{_n}ELi1ELb0EEEvPKNT_5BlockEPKNS1_8Q81BlockEPfiiPKi'
+        ] = f'native_mmvq_wave_kernel<{_traits_route},{_n},1,false>'
+SYMBOL_TO_ROUTE = {**_DEQUANT_SYMBOL_TO_ROUTE, **_SUPPORT_SYMBOL_TO_ROUTE}
+ROUTE_TO_EMITTED_SYMBOLS = {}
+for _sym, _route in SYMBOL_TO_ROUTE.items():
+    ROUTE_TO_EMITTED_SYMBOLS.setdefault(_route, set()).add(_sym)
+ARM07_EMITTED_SYMBOLS = {
+    'OFF': frozenset(_sym for _sym in SYMBOL_TO_ROUTE if 'pairs_kernel' not in _sym),
+    'ON': frozenset(SYMBOL_TO_ROUTE),
+}
+HIP_Q2_EMITTED_SYMBOLS = {
+    'OFF': frozenset({
+        '_ZN6strata7kernels12_GLOBAL__N_119dequant_flat_kernelI6__halfEEviPKvPT_PKf'}),
+    'ON': frozenset({
+        '_ZN6strata7kernels12_GLOBAL__N_125dequant_flat_pairs_kernelI6__halfEEviPKvPT_PKf'}),
+}
 NON_DEQUANT_TOKENS = ('mmvq', 'quantize', 'copy', 'fill', 'clear', 'memset', 'blit',
                       'barrier', 'wait', 'signal', 'scratch', 'reduce', 'norm', 'rope',
                       'attention', 'attn', 'gemm', 'rocblas')
+
+
+def decode_route(observed_symbol):
+    if not isinstance(observed_symbol, str):
+        return None
+    return SYMBOL_TO_ROUTE.get(observed_symbol)
+
+
+def classify_symbol(observed_symbol, decoded_route=None):
+    route = decoded_route if decoded_route is not None else observed_symbol
+    tokens = set(re.findall(r'[a-z]+', (route or '').lower()))
+    if 'dequant' in tokens:
+        basis = ('exact_symbol_to_route_table' if decoded_route is not None
+                 else 'dequant_token_without_accepted_symbol_mapping')
+        return 'dequant', basis
+    for token in NON_DEQUANT_TOKENS:
+        if token in tokens:
+            return 'other_known', f'non_dequant_route_token:{token}'
+    return 'unexplained', None
 
 
 def need(ok, code, detail):
@@ -120,9 +255,84 @@ def _dispatch_id(message):
     return match.group(1) if match else None
 
 
+def parse_case_markers(rows, expected_ids):
+    markers = []
+    errors = []
+    for row in rows:
+        match = MARKER_RE.fullmatch(row['text'])
+        if match:
+            markers.append((match.group(1), match.group(2), row))
+        elif row['text'].startswith('case '):
+            errors.append(f'malformed_marker_line:{row["start"]}:{row["text"]}')
+    expected_set = set(expected_ids)
+    counts = {}
+    for phase, cid, _row in markers:
+        counts[(phase, cid)] = counts.get((phase, cid), 0) + 1
+    for (phase, cid), count in sorted(counts.items()):
+        if count > 1:
+            errors.append(f'duplicate_marker:{phase}:{cid}')
+    if not markers:
+        errors.append('missing_all_case_markers')
+    pairs = {}
+    active = None
+    expected_index = 0
+    for phase, cid, row in markers:
+        if cid not in expected_set:
+            errors.append(f'unknown_marker:{phase}:{cid}')
+            continue
+        if phase == 'begin':
+            if active is not None:
+                errors.append(f'nested_marker:{cid}:inside:{active["id"]}')
+                continue
+            expected_id = (expected_ids[expected_index]
+                           if expected_index < len(expected_ids) else None)
+            if cid != expected_id:
+                errors.append(f'reordered_or_mismatched_marker:begin:{cid}')
+                continue
+            active = {'id': cid, 'begin_row': row}
+            continue
+        if active is None:
+            errors.append(f'unmatched_marker:end:{cid}')
+            continue
+        if cid != active['id']:
+            errors.append(f'nested_or_mismatched_marker:end:{cid}:open:{active["id"]}')
+            active = None
+            continue
+        expected_id = (expected_ids[expected_index]
+                       if expected_index < len(expected_ids) else None)
+        if cid != expected_id:
+            errors.append(f'reordered_marker:end:{cid}')
+            active = None
+            continue
+        pairs[cid] = {'id': cid, 'begin_row': active['begin_row'], 'end_row': row}
+        active = None
+        expected_index += 1
+    if active is not None:
+        errors.append(f'unclosed_marker:{active["id"]}')
+    for cid in expected_ids[expected_index:]:
+        errors.append(f'missing_marker:{cid}')
+    if errors:
+        return {}, sorted(set(errors)), markers
+    return pairs, [], markers
+
+
+def marker_interval(pair):
+    begin = pair['begin_row']
+    end = pair['end_row']
+    return {
+        'id': pair['id'],
+        'marker_range': [begin['start'], end['end']],
+        'marker_begin_range': [begin['start'], begin['end']],
+        'marker_end_range': [end['start'], end['end']],
+        'work_start': begin['end'],
+        'work_end': end['start'],
+    }
+
+
 def parse_packets(rows):
     packets = []
     unattributed = []
+    pairing_errors = []
     pending = {}
     for row in rows:
         prefix = _prefix(row['text'])
@@ -130,24 +340,53 @@ def parse_packets(rows):
         shader = SHADER_RE.search(message)
         if shader:
             key = (prefix['pid'], prefix['tid'])
-            pending.setdefault(key, []).append({
+            detected = {
                 'name': shader.group(1), 'row': row, 'pid': prefix['pid'],
                 'tid': prefix['tid'], 'log_time_us': prefix['log_time_us'],
                 'dispatch_id': _dispatch_id(message), 'shader_line': message,
-            })
+                'ambiguous': False,
+            }
+            if prefix['pid'] is None or prefix['tid'] is None:
+                detected['ambiguous'] = True
+                pairing_errors.append({
+                    'error': 'shader_name_without_log_prefix',
+                    'byte_range': [row['start'], row['end']],
+                    'observed_symbol': detected['name']})
+            queue = pending.setdefault(key, [])
+            queue.append(detected)
+            if len(queue) > 1:
+                for item in queue:
+                    item['ambiguous'] = True
+                pairing_errors.append({
+                    'error': 'multiple_pending_shader_names',
+                    'pid': prefix['pid'], 'tid': prefix['tid'],
+                    'byte_ranges': [[item['row']['start'], item['row']['end']]
+                                    for item in queue],
+                    'observed_symbols': [item['name'] for item in queue]})
             continue
         if 'Dispatch Header =' not in message:
             continue
         packet = PACKET_RE.search(message)
         if not packet:
-            entry = {'shader_name': None, 'start': row['start'], 'end': row['end'],
-                     'packet_line': row['text'], 'packet_start': row['start'],
-                     'packet_end': row['end'], 'type': None, 'grid': None,
-                     'workgroup': None, 'pid': prefix['pid'], 'tid': prefix['tid'],
-                     'log_time_us': prefix['log_time_us'],
-                     'dispatch_id': _dispatch_id(message), 'attributable': False,
-                     'link': 'malformed_packet', 'link_reason': 'packet_fields_missing',
-                     'kernel_symbol': None, 'kernel_obj': None}
+            entry = {
+                'shader_name': None, 'observed_symbol': None, 'decoded_route': None,
+                'start': row['start'], 'end': row['end'],
+                'shader_start': None, 'shader_end': None, 'shader_line': None,
+                'packet_line': row['text'], 'packet_start': row['start'],
+                'packet_end': row['end'], 'type': None, 'grid': None,
+                'workgroup': None, 'pid': prefix['pid'], 'tid': prefix['tid'],
+                'log_time_us': prefix['log_time_us'],
+                'dispatch_id': _dispatch_id(message), 'attributable': False,
+                'link': 'unproven', 'link_reason': 'malformed_packet',
+                'kernel_symbol': None, 'kernel_obj': None,
+                'packet_kind': 'unexplained', 'identification_basis': None,
+                'correlation_method': None, 'correlation_basis': None,
+                'symbol_to_object_mapping': None,
+            }
+            pairing_errors.append({
+                'error': 'malformed_dispatch_packet',
+                'byte_range': [row['start'], row['end']],
+                'pid': prefix['pid'], 'tid': prefix['tid']})
             unattributed.append(entry)
             packets.append(entry)
             continue
@@ -177,44 +416,132 @@ def parse_packets(rows):
         queue = pending.get(key) or []
         shader_info = queue.pop(0) if queue else None
         if shader_info is None:
-            entry.update({'shader_name': None, 'start': row['start'], 'end': row['end'],
-                          'attributable': False, 'link': 'unattributed',
-                          'link_reason': 'no_matching_shader_record',
-                          'kernel_symbol': None, 'symbol_to_object_mapping': None})
+            entry.update({
+                'observed_symbol': None, 'decoded_route': None,
+                'shader_name': None, 'shader_line': None,
+                'shader_start': None, 'shader_end': None,
+                'start': row['start'], 'end': row['end'],
+                'attributable': False, 'link': 'unproven',
+                'link_reason': 'no_preceding_shader_name',
+                'kernel_symbol': None, 'packet_kind': 'unexplained',
+                'identification_basis': None,
+                'correlation_method': None, 'correlation_basis': None,
+                'symbol_to_object_mapping': None,
+            })
+            pairing_errors.append({
+                'error': 'packet_without_preceding_shader_name',
+                'byte_range': [row['start'], row['end']],
+                'pid': prefix['pid'], 'tid': prefix['tid']})
             unattributed.append(entry)
             packets.append(entry)
             continue
-        shared = (shader_info['dispatch_id'] is not None
-                  and entry['dispatch_id'] is not None
-                  and shader_info['dispatch_id'] == entry['dispatch_id'])
+        observed = shader_info['name']
+        decoded = decode_route(observed)
+        kind, ident_basis = classify_symbol(observed, decoded)
+        shader_did = shader_info.get('dispatch_id')
+        packet_did = entry.get('dispatch_id')
+        if shader_did is None and packet_did is None:
+            did_status = 'both_absent_serial_submit_context'
+            did_match = True
+        elif shader_did is not None and packet_did is not None and shader_did == packet_did:
+            did_status = 'equal'
+            did_match = True
+        else:
+            did_status = 'mismatch'
+            did_match = False
+            pairing_errors.append({
+                'error': 'dispatch_id_mismatch',
+                'byte_range': [shader_info['row']['start'], row['end']],
+                'pid': prefix['pid'], 'tid': prefix['tid'],
+                'shader_dispatch_id': shader_did,
+                'packet_dispatch_id': packet_did})
+        ambiguous = bool(shader_info.get('ambiguous'))
+        if prefix['pid'] is None or prefix['tid'] is None:
+            ambiguous = True
+            pairing_errors.append({
+                'error': 'packet_without_log_prefix',
+                'byte_range': [row['start'], row['end']]})
+        if ambiguous:
+            attributable = False
+            link = 'unproven'
+            link_reason = 'ambiguous_or_unpaired_shader_name'
+            correlation_method = None
+        elif not did_match:
+            attributable = False
+            link = 'unproven'
+            link_reason = 'dispatch_id_mismatch'
+            correlation_method = None
+        elif kind == 'dequant' and decoded is None:
+            attributable = False
+            link = 'unproven'
+            link_reason = 'route_symbol_unaccepted'
+            correlation_method = None
+        elif decoded is None or kind == 'unexplained':
+            attributable = False
+            link = 'unproven'
+            link_reason = 'route_symbol_unmapped'
+            correlation_method = None
+        else:
+            attributable = True
+            link = ATTRIBUTION_METHOD
+            link_reason = None
+            correlation_method = ATTRIBUTION_METHOD
+        mapping = None
+        if attributable:
+            mapping = {
+                'kernel_symbol': observed,
+                'decoded_route': decoded,
+                'kernel_obj': entry['kernel_obj'],
+                'basis': ATTRIBUTION_METHOD,
+                'symbol_basis': 'exact_pinned_binary_emitted_symbol_to_route',
+                'reference': 'WAVE64_DEVICE_GATE_RUNBOOK.txt:20,39',
+                'logger_emission_order': ('ShaderName : %s precedes the type=2 Dispatch '
+                                          'Header packet in the same synchronous submit path '
+                                          'and PID/TID in deterministic serial order'),
+                'dispatch_id_linkage': {
+                    'status': did_status,
+                    'shader_dispatch_id': shader_did,
+                    'packet_dispatch_id': packet_did,
+                },
+            }
         entry.update({
-            'shader_name': shader_info['name'],
+            'observed_symbol': observed,
+            'decoded_route': decoded,
+            'shader_name': observed,
             'shader_line': shader_info['shader_line'],
             'shader_pid': shader_info['pid'], 'shader_tid': shader_info['tid'],
-            'shader_dispatch_id': shader_info['dispatch_id'],
+            'shader_dispatch_id': shader_did,
+            'shader_start': shader_info['row']['start'],
+            'shader_end': shader_info['row']['end'],
             'start': shader_info['row']['start'], 'end': row['end'],
-            'kernel_symbol': shader_info['name'],
-            'attributable': bool(shared),
-            'link': 'shared_dispatch_id' if shared else 'unproven',
-            'link_reason': None if shared else 'no_shared_dispatch_id_or_reviewed_correlation',
-            'symbol_to_object_mapping': ({'kernel_symbol': shader_info['name'],
-                                          'kernel_obj': entry['kernel_obj'],
-                                          'basis': 'shared_dispatch_id'}
-                                         if shared else None),
+            'kernel_symbol': observed,
+            'packet_kind': kind, 'identification_basis': ident_basis,
+            'attributable': attributable, 'link': link, 'link_reason': link_reason,
+            'correlation_method': correlation_method,
+            'correlation_basis': CORRELATION_BASIS if attributable else None,
+            'symbol_to_object_mapping': mapping,
         })
-        if not shared:
+        if not attributable:
             unattributed.append(entry)
         packets.append(entry)
-    return packets, unattributed
+    for queue in pending.values():
+        for shader_info in queue:
+            pairing_errors.append({
+                'error': 'unconsumed_shader_name',
+                'pid': shader_info['pid'], 'tid': shader_info['tid'],
+                'byte_range': [shader_info['row']['start'], shader_info['row']['end']],
+                'observed_symbol': shader_info['name']})
+    return packets, unattributed, pairing_errors
 
 
 def packet_kind(packet):
-    name = (packet.get('shader_name') or '').lower()
-    if 'dequant' in name:
-        return 'dequant'
-    if any(token in name for token in NON_DEQUANT_TOKENS):
-        return 'other_known'
-    return 'unexplained'
+    kind = packet.get('packet_kind')
+    if kind in ('dequant', 'other_known', 'unexplained'):
+        return kind
+    decoded = packet.get('decoded_route')
+    name = decoded or packet.get('observed_symbol') or packet.get('shader_name') or ''
+    kind, _basis = classify_symbol(name, decoded)
+    return kind
 
 
 def result_entries(rows):
@@ -279,28 +606,52 @@ def geometry_matches(packet, expected):
     normalized = tuple(g // w for g, w in zip(grid_raw, workgroup))
     return (tuple(workgroup) == tuple(expected['block'])
             and normalized == tuple(expected['grid'])
-            and packet.get('shader_name') == expected['route'])
+            and packet.get('decoded_route') == expected['route'])
+
+
+def _pair_span(packet):
+    starts = [packet['start']]
+    ends = [packet['end']]
+    if packet.get('shader_start') is not None:
+        starts.append(packet['shader_start'])
+        ends.append(packet['shader_end'])
+    return min(starts), max(ends)
 
 
 def interval_packets(packets, start, end):
     inside = []
     crossing = []
     for packet in packets:
-        if packet['start'] >= start and packet['end'] <= end:
+        span_start, span_end = _pair_span(packet)
+        if span_start >= start and span_end <= end:
             inside.append(packet)
-        elif packet['start'] < end and packet['end'] > start:
+        elif span_start < end and span_end > start:
             crossing.append(packet)
     return inside, crossing
 
 
-def raw_packet_ref(capture_name, packet):
+def raw_packet_ref(capture_name, packet, marker=None):
+    shader_start = packet.get('shader_start')
+    packet_start = packet.get('packet_start', packet.get('start'))
+    packet_end = packet.get('packet_end', packet.get('end'))
+    byte_start = shader_start if shader_start is not None else packet_start
+    normalized = None
+    grid_raw = packet.get('grid')
+    workgroup = packet.get('workgroup')
+    if (isinstance(grid_raw, list) and isinstance(workgroup, list)
+            and len(grid_raw) == 3 and len(workgroup) == 3
+            and all(type(v) is int and v > 0 for v in grid_raw + workgroup)
+            and all(g % w == 0 for g, w in zip(grid_raw, workgroup))):
+        normalized = [g // w for g, w in zip(grid_raw, workgroup)]
     return {
         'capture': capture_name,
-        'byte_range': [packet['start'], packet['end']],
-        'shader_name': packet['shader_name'],
+        'byte_range': [byte_start, packet_end],
+        'shader_name': packet.get('shader_name'),
+        'observed_symbol': packet.get('observed_symbol'),
+        'decoded_route': packet.get('decoded_route'),
         'dispatch_packet': {
-            'type': packet['type'], 'grid': packet['grid'],
-            'workgroup': packet['workgroup'], 'hwq': packet.get('hwq'),
+            'type': packet.get('type'), 'grid': grid_raw,
+            'workgroup': workgroup, 'hwq': packet.get('hwq'),
             'dispatch_header': packet.get('dispatch_header'),
             'kernel_obj': packet.get('kernel_obj'),
             'kernarg_address': packet.get('kernarg_address'),
@@ -308,12 +659,32 @@ def raw_packet_ref(capture_name, packet):
             'private_seg_size': packet.get('private_seg_size'),
             'group_seg_size': packet.get('group_seg_size'),
         },
-        'packet_line': packet['packet_line'],
+        'packet_line': packet.get('packet_line'),
         'shader_line': packet.get('shader_line'),
         'pid': packet.get('pid'), 'tid': packet.get('tid'),
+        'hwq': packet.get('hwq'),
+        'kernel_obj': packet.get('kernel_obj'),
+        'kernarg_address': packet.get('kernarg_address'),
+        'completion_signal': packet.get('completion_signal'),
         'dispatch_id': packet.get('dispatch_id'),
+        'shader_dispatch_id': packet.get('shader_dispatch_id'),
         'link': packet.get('link'), 'link_reason': packet.get('link_reason'),
+        'packet_kind': packet.get('packet_kind'),
+        'identification_basis': packet.get('identification_basis'),
+        'correlation_method': packet.get('correlation_method'),
+        'correlation_basis': packet.get('correlation_basis'),
         'symbol_to_object_mapping': packet.get('symbol_to_object_mapping'),
+        'shader_line_range': ([shader_start, packet.get('shader_end')]
+                              if shader_start is not None else None),
+        'packet_line_range': ([packet_start, packet_end]
+                              if packet_start is not None and packet_end is not None else None),
+        'normalized_grid': normalized,
+        'raw_grid': grid_raw,
+        'raw_workgroup': workgroup,
+        'marker_id': marker.get('id') if marker else None,
+        'marker_range': marker.get('marker_range') if marker else None,
+        'marker_begin_range': marker.get('marker_begin_range') if marker else None,
+        'marker_end_range': marker.get('marker_end_range') if marker else None,
     }
 
 
@@ -323,7 +694,8 @@ def _tool(name):
 
 
 def _exact_proof_arm(arm, path, expected_sha):
-    rec = {'arm': arm, 'binary_path': str(path), 'binary_sha256': expected_sha,
+    rec = {'schema': 'arm07-exact-mode-proof-arm-v1', 'arm': arm,
+           'binary_path': str(path), 'binary_sha256': expected_sha,
            'status': 'unproven', 'reason': None}
     try:
         P.verify_file(path, expected_sha, f'{arm} iq_parity')
@@ -415,6 +787,149 @@ def exact_mode_proof():
     return {'schema': 'arm07-exact-mode-proof-v1', 'status': status, 'arms': arms}
 
 
+def _embedded_elf_symbols(path):
+    data = Path(path).read_bytes()
+    symbols = set()
+    elf_count = 0
+    pos = 0
+    while True:
+        pos = data.find(b'\x7fELF', pos)
+        if pos < 0:
+            break
+        found = pos
+        pos += 4
+        if found + 64 > len(data):
+            continue
+        if data[found + 4] != 2 or data[found + 5] != 1:
+            continue
+        e_type = int.from_bytes(data[found + 16:found + 18], 'little')
+        e_machine = int.from_bytes(data[found + 18:found + 20], 'little')
+        if e_type != 3 or e_machine != 224:
+            continue
+        shoff = int.from_bytes(data[found + 0x28:found + 0x30], 'little')
+        shentsize = int.from_bytes(data[found + 0x3a:found + 0x3c], 'little')
+        shnum = int.from_bytes(data[found + 0x3c:found + 0x3e], 'little')
+        shstrndx = int.from_bytes(data[found + 0x3e:found + 0x40], 'little')
+        if (shentsize != 64 or shnum == 0 or shstrndx >= shnum
+                or shoff + shnum * shentsize > len(data) - found):
+            continue
+        secs = []
+        for index in range(shnum):
+            base = found + shoff + index * shentsize
+            secs.append({
+                'type': int.from_bytes(data[base + 4:base + 8], 'little'),
+                'offset': int.from_bytes(data[base + 24:base + 32], 'little'),
+                'size': int.from_bytes(data[base + 32:base + 40], 'little'),
+                'link': int.from_bytes(data[base + 40:base + 44], 'little'),
+                'entsize': int.from_bytes(data[base + 56:base + 64], 'little'),
+            })
+        parsed = False
+        for section in secs:
+            if section['type'] not in (2, 11):
+                continue
+            link = section['link']
+            if link >= len(secs):
+                continue
+            str_off = secs[link]['offset']
+            str_size = secs[link]['size']
+            if found + str_off + str_size > len(data):
+                continue
+            str_base = found + str_off
+            str_end = str_base + str_size
+            ent = section['entsize'] or 24
+            start = found + section['offset']
+            end = start + section['size']
+            if start + ent > end or end > len(data):
+                continue
+            parsed = True
+            pos_entry = start
+            while pos_entry + ent <= end:
+                name_idx = int.from_bytes(data[pos_entry:pos_entry + 4], 'little')
+                if name_idx:
+                    s0 = str_base + name_idx
+                    if s0 < str_end:
+                        s1 = data.find(b'\x00', s0, str_end)
+                        if s1 > s0:
+                            symbols.add(data[s0:s1].decode('ascii', errors='replace'))
+                pos_entry += ent
+        if parsed:
+            elf_count += 1
+    return symbols, elf_count
+
+
+def _symbol_coverage_proof(path, expected_sha, required, label):
+    rec = {'binary_path': str(path), 'binary_sha256': expected_sha,
+           'status': 'unproven', 'reason': None}
+    try:
+        P.verify_file(path, expected_sha, label)
+    except P.Refusal as exc:
+        rec['reason'] = f'pin_check_failed:{exc}'
+        return rec
+    try:
+        symbols, elf_count = _embedded_elf_symbols(path)
+    except OSError as exc:
+        rec['reason'] = f'symbol_table_read_failed:{exc}'
+        return rec
+    required = sorted(required)
+    missing = [sym for sym in required if sym not in symbols]
+    missing_kd = [sym for sym in required if f'{sym}.kd' not in symbols]
+    rec.update({
+        'embedded_et_dyn_elf_count': elf_count,
+        'symbol_count_in_binary': len(symbols),
+        'required_symbol_count': len(required),
+        'required_symbols_sha256': C.sha_bytes('\n'.join(required).encode('ascii')),
+        'missing_symbols': missing[:20],
+        'missing_kd_descriptors': missing_kd[:20],
+        'missing_symbol_count': len(missing),
+        'missing_kd_count': len(missing_kd),
+    })
+    if elf_count < 1:
+        rec['reason'] = 'no_embedded_et_dyn_elf_parsed'
+    elif missing:
+        rec['reason'] = 'accepted_emitted_symbol_missing_from_embedded_symtab'
+    elif missing_kd:
+        rec['reason'] = 'emitted_symbol_kernel_descriptor_missing_from_embedded_symtab'
+    else:
+        rec['status'] = 'proved'
+        rec['basis'] = ('embedded ET_DYN ELF symtab of the pinned binary contains every '
+                        'required emitted mangled kernel symbol and its matching .kd descriptor')
+    return rec
+
+
+def _emitted_symbol_proof_arm(arm, path, expected_sha):
+    iq = _symbol_coverage_proof(path, expected_sha, ARM07_EMITTED_SYMBOLS[arm],
+                                f'{arm} iq_parity')
+    hip_path = P.OFF_HIP_Q2 if arm == 'OFF' else P.ON_HIP_Q2
+    hip_sha = P.OFF_HIP_Q2_SHA if arm == 'OFF' else P.ON_HIP_Q2_SHA
+    hip = _symbol_coverage_proof(hip_path, hip_sha, HIP_Q2_EMITTED_SYMBOLS[arm],
+                                 f'{arm} hip_q2_zero')
+    rec = {'schema': 'arm07-emitted-symbol-proof-arm-v1', 'arm': arm}
+    rec.update(iq)
+    rec['scope'] = ('all reachable probe launches: dequant, quantize_q8_1_kernel, '
+                    'mmvq_multi_kernel (types 16/17/18/21/22/29, ncols 1..6 and 8), '
+                    'native_mmvq_wave_kernel (traits IQ4NL/IQ4XS/Q20/Q3K, ncols 1..8)')
+    rec['hip_q2_zero'] = dict(
+        hip, schema='arm07-emitted-symbol-proof-binary-v1',
+        scope='hip_q2_zero dequant_flat kernel and .kd descriptor')
+    if iq['status'] == 'proved' and hip['status'] == 'proved':
+        rec['status'] = 'proved'
+        rec['reason'] = None
+    else:
+        rec['status'] = 'unproven'
+        rec['reason'] = iq['reason'] or hip['reason']
+    return rec
+
+
+def emitted_symbol_proof():
+    arms = {}
+    for arm, path, expected in (('OFF', P.OFF_IQ, P.OFF_IQ_SHA),
+                                ('ON', P.ON_IQ, P.ON_IQ_SHA)):
+        arms[arm] = _emitted_symbol_proof_arm(arm, path, expected)
+    status = 'proved' if all(item['status'] == 'proved' for item in arms.values()) else 'unproven'
+    return {'schema': 'arm07-emitted-symbol-proof-v1', 'status': status, 'arms': arms,
+            'correlation_proof': CORRELATION_PROOF}
+
+
 def _identity_fields(packet, device_id):
     if packet is None:
         return {'pid': None, 'tid': None, 'device': device_id, 'queue': None,
@@ -432,38 +947,46 @@ def _identity_fields(packet, device_id):
     }
 
 
-def _fixture_completion_status(entry, evidence):
-    if not isinstance(evidence, dict):
-        return 'unknown', None
-    rec = evidence.get(entry['key'])
-    if (isinstance(rec, dict) and rec.get('launch_status') == 'ok'
-            and rec.get('sync_status') == 'ok' and rec.get('readback_status') == 'ok'
-            and isinstance(rec.get('reviewed_ref'), str) and rec['reviewed_ref'].strip()):
-        return 'ok', rec
-    return 'unknown', None
+def _fixture_completion_status(entry, marker):
+    marker_ok = bool(marker is not None and entry['ok']
+                     and entry['row']['start'] >= marker['work_start']
+                     and entry['row']['end'] <= marker['work_end'])
+    ref = {
+        'source': 'checked_probe_result_and_case_markers',
+        'checked_path': 'checked_cuda_api_launch_sync_readback',
+        'probe_result_ok': bool(entry['ok']),
+        'marker_id': marker['id'] if marker else None,
+        'marker_range': marker['marker_range'] if marker else None,
+        'result_range': [entry['row']['start'], entry['row']['end']],
+        'marker_result_interval_matches': marker_ok,
+    }
+    return ('ok' if marker_ok else 'unknown'), ref
 
 
-def evaluate_case(entry, packets, arm, expected, capture_name, kind, device_id=None,
-                  exact_proof=None, fixture_completion_evidence=None):
-    start = entry.get('interval_start', 0)
-    end = entry['row']['end']
+def evaluate_case(entry, packets, arm, expected, capture_name, kind, marker=None,
+                  device_id=None, exact_proof=None, fixture_completion_evidence=None):
+    start = marker['work_start'] if marker else 0
+    end = marker['work_end'] if marker else entry['row']['start']
     inside, crossing = interval_packets(packets, start, end)
     dequant_all = [p for p in inside if packet_kind(p) == 'dequant']
     dequant = [p for p in dequant_all if p.get('attributable') is True]
     unproven = [p for p in dequant_all if p.get('attributable') is not True]
+    unproven_inside = [p for p in inside if p.get('attributable') is not True]
     unexplained = [p for p in inside if packet_kind(p) == 'unexplained']
     other = [p for p in inside if packet_kind(p) == 'other_known']
     failures = []
     inconclusive = []
+    if marker is None:
+        inconclusive.append('marker_interval_missing_for_case')
     if crossing:
         inconclusive.append('dispatch_crosses_case_boundary')
     if unexplained:
         inconclusive.append('unexplained_packets')
-    if unproven:
+    if unproven or unproven_inside:
         inconclusive.append('dispatch_identity_unproven')
     chosen = dequant[0] if len(dequant) == 1 else None
     if len(dequant) == 0:
-        if other and not dequant_all:
+        if other and not dequant_all and not crossing and not unproven_inside and not unexplained:
             failures.append('proven_zero_dequant_dispatch')
         else:
             inconclusive.append('no_attributable_dequant_dispatch')
@@ -480,14 +1003,8 @@ def evaluate_case(entry, packets, arm, expected, capture_name, kind, device_id=N
             failures.append('mmvq_rel_error_out_of_tolerance')
         if entry['ncols'] != 8:
             failures.append('ncols_differs')
-    if failures:
-        status = 'fail'
-    elif inconclusive:
-        status = 'inconclusive'
-    else:
-        status = 'pass'
     if kind == 'fixture':
-        comp_status, comp_ref = _fixture_completion_status(entry, fixture_completion_evidence)
+        comp_status, comp_ref = _fixture_completion_status(entry, marker)
         launch_status = sync_status = readback_status = comp_status
         if comp_status != 'ok':
             inconclusive.append('fixture_checked_status_unproven')
@@ -511,17 +1028,56 @@ def evaluate_case(entry, packets, arm, expected, capture_name, kind, device_id=N
         status = 'inconclusive'
     else:
         status = 'pass'
+    normalized = None
+    if chosen is not None:
+        raw_grid = chosen.get('grid')
+        workgroup = chosen.get('workgroup')
+        if (isinstance(raw_grid, list) and isinstance(workgroup, list)
+                and len(raw_grid) == 3 and len(workgroup) == 3
+                and all(type(v) is int and v > 0 for v in raw_grid + workgroup)
+                and all(g % w == 0 for g, w in zip(raw_grid, workgroup))):
+            normalized = [g // w for g, w in zip(raw_grid, workgroup)]
     row = {
-        'case_id': entry['key'], 'route': chosen['shader_name'] if chosen else None,
+        'case_id': entry['key'],
+        'route': chosen.get('decoded_route') or chosen.get('shader_name') if chosen else None,
         'block': chosen['workgroup'] if chosen else None,
-        'grid': ([g // w for g, w in zip(chosen['grid'], chosen['workgroup'])]
-                 if chosen else None),
+        'grid': normalized,
         'status': status, 'completion': 'ok' if entry['ok'] else 'fail',
         'dequant_dispatches': len(dequant),
         'launch_status': launch_status, 'sync_status': sync_status,
         'readback_status': readback_status,
+        'marker_id': marker['id'] if marker else None,
+        'marker_range': marker['marker_range'] if marker else None,
+        'marker_begin_range': marker['marker_begin_range'] if marker else None,
+        'marker_end_range': marker['marker_end_range'] if marker else None,
+        'result_range': [entry['row']['start'], entry['row']['end']],
     }
     row.update(_identity_fields(chosen, device_id))
+    if chosen is not None:
+        row.update({
+            'shader_name': chosen.get('shader_name'),
+            'observed_symbol': chosen.get('observed_symbol'),
+            'decoded_route': chosen.get('decoded_route'),
+            'correlation_method': chosen.get('correlation_method'),
+            'correlation_basis': chosen.get('correlation_basis'),
+            'identification_basis': chosen.get('identification_basis'),
+            'packet_kind': chosen.get('packet_kind'),
+            'shader_line_range': ([chosen.get('shader_start'), chosen.get('shader_end')]
+                                  if chosen.get('shader_start') is not None else None),
+            'packet_line_range': [chosen.get('packet_start'), chosen.get('packet_end')],
+            'raw_grid': chosen.get('grid'), 'raw_workgroup': chosen.get('workgroup'),
+            'normalized_grid': normalized,
+            'hwq': chosen.get('hwq'),
+            'kernarg_address': chosen.get('kernarg_address'),
+            'completion_signal': chosen.get('completion_signal'),
+        })
+    else:
+        row.update({'shader_name': None, 'observed_symbol': None, 'decoded_route': None,
+                    'correlation_method': None, 'correlation_basis': None,
+                    'identification_basis': None, 'packet_kind': None,
+                    'shader_line_range': None, 'packet_line_range': None,
+                    'raw_grid': None, 'raw_workgroup': None, 'normalized_grid': None,
+                    'hwq': None, 'kernarg_address': None, 'completion_signal': None})
     if kind == 'fixture':
         arm_proof = (exact_proof or {}).get('arms', {}).get(arm, {})
         row.update({'output_comparison': 'tolerance',
@@ -538,14 +1094,22 @@ def evaluate_case(entry, packets, arm, expected, capture_name, kind, device_id=N
                     'canary_intact': bool(entry['ok']), 'canary_words': 512,
                     'canary_pattern': expected['canary']})
     if chosen is not None:
-        row['raw'] = raw_packet_ref(capture_name, chosen)
+        row['raw'] = raw_packet_ref(capture_name, chosen, marker)
     else:
         row['raw'] = None
     return row, {'case_id': entry['key'], 'status': status, 'problems': problems,
                  'dequant_packets': len(dequant), 'unproven_dequant_packets':
-                 [p.get('shader_name') for p in unproven],
+                 [p.get('observed_symbol') or p.get('shader_name') for p in unproven],
                  'other_packets': len(other),
-                 'unexplained_packets': [p.get('shader_name') for p in unexplained],
+                 'unexplained_packets':
+                 [p.get('observed_symbol') or p.get('shader_name') for p in unexplained],
+                 'marker_id': marker['id'] if marker else None,
+                 'marker_range': marker['marker_range'] if marker else None,
+                 'result_range': [entry['row']['start'], entry['row']['end']],
+                 'observed_symbol': chosen.get('observed_symbol') if chosen else None,
+                 'decoded_route': chosen.get('decoded_route') if chosen else None,
+                 'correlation_method': chosen.get('correlation_method') if chosen else None,
+                 'correlation_basis': chosen.get('correlation_basis') if chosen else None,
                  'interval': [start, end]}
 
 
@@ -557,16 +1121,95 @@ def _combine_status(failures, inconclusive):
     return 'pass'
 
 
+def _case_key(marker_id, expected_synth):
+    return marker_id if marker_id in expected_synth else f'fixture:{marker_id}'
+
+
+def _packet_placement(packets, intervals):
+    crossing = []
+    outside = []
+    for packet in packets:
+        span_start, span_end = _pair_span(packet)
+        if any(span_start >= iv['work_start'] and span_end <= iv['work_end']
+               for iv in intervals):
+            continue
+        if any(span_start < iv['marker_range'][1] and span_end > iv['marker_range'][0]
+               for iv in intervals):
+            crossing.append(packet)
+        else:
+            outside.append(packet)
+    return crossing, outside
+
+
+def _outside_record(packet, basis):
+    return {
+        'observed_symbol': packet.get('observed_symbol'),
+        'decoded_route': packet.get('decoded_route'),
+        'shader_name': packet.get('shader_name'),
+        'packet_kind': packet_kind(packet),
+        'attributable': packet.get('attributable'),
+        'link': packet.get('link'), 'link_reason': packet.get('link_reason'),
+        'pid': packet.get('pid'), 'tid': packet.get('tid'),
+        'hwq': packet.get('hwq'), 'kernel_obj': packet.get('kernel_obj'),
+        'kernarg_address': packet.get('kernarg_address'),
+        'completion_signal': packet.get('completion_signal'),
+        'byte_range': [packet.get('start'), packet.get('end')],
+        'basis': basis,
+    }
+
+
+def _classify_outside(outside):
+    excluded = []
+    bad = []
+    for packet in outside:
+        kind = packet_kind(packet)
+        if (packet.get('attributable') is True
+                and packet.get('decoded_route') is not None
+                and kind == 'other_known'):
+            excluded.append(_outside_record(
+                packet,
+                'outside_all_case_marker_intervals; exact_symbol_to_route_mapping '
+                'positively identifies non-dequant kernel; excluded from case attribution'))
+        else:
+            bad.append(_outside_record(
+                packet, f'outside_all_case_marker_intervals; not positively identified '
+                        f'non-dequant ({kind})'))
+    return excluded, bad
+
+
+def _markers_aligned(entries_by_key, pairs, marker_ids, expected_synth):
+    errors = []
+    for marker_id in marker_ids:
+        key = _case_key(marker_id, expected_synth)
+        matches = entries_by_key.get(key, [])
+        if len(matches) != 1:
+            errors.append(f'missing_or_duplicate_result_for_marker:{key}')
+            continue
+        entry = matches[0]
+        pair = pairs.get(marker_id)
+        if pair is None:
+            errors.append(f'missing_marker_for_result:{key}')
+            continue
+        work_start = pair['begin_row']['end']
+        work_end = pair['end_row']['start']
+        if not (entry['row']['start'] >= work_start and entry['row']['end'] <= work_end):
+            errors.append(f'result_outside_marker_interval:{key}')
+    return errors
+
+
 def evaluate_iq_capture(raw, arm, probe_exit=None, timeout=None, signal=None,
                         device_id=None, exact_proof=None,
                         fixture_completion_evidence=None, capture_integrity=None):
     C_H, E = P.load_harness()
     rows = line_rows(raw)
-    packets, unattributed = parse_packets(rows)
+    packets, unattributed, pairing_errors = parse_packets(rows)
     entries = result_entries(rows)
+    expected_synth, _, expected_fixture = expected_cases(arm)
     expected_order = [f'fixture:{name}' for name in E.FIXTURE_NAMES] + list(E.CASE_IDS)
     found_order = [entry['key'] for entry in entries]
     ordering_ok = found_order == expected_order
+    marker_ids = list(E.FIXTURE_NAMES) + list(E.CASE_IDS)
+    pairs, marker_errors, markers = parse_case_markers(rows, marker_ids)
     summary_lines = [row['text'] for row in rows if row['text'].startswith('iq_parity:')]
     no_device = any('no CUDA device' in line for line in summary_lines)
     missing = any('missing fixture' in row['text'] for row in rows)
@@ -578,31 +1221,6 @@ def evaluate_iq_capture(raw, arm, probe_exit=None, timeout=None, signal=None,
     hard_errors = [row['text'] for row in rows
                    if '3f synthetic GPU API failure' in row['text']
                    or 'mmvq ncols' in row['text']]
-    expected_synth, _, expected_fixture = expected_cases(arm)
-    cases = []
-    fixtures = []
-    reports = []
-    previous_end = 0
-    for entry in entries:
-        entry['interval_start'] = previous_end
-        previous_end = entry['row']['end']
-    if ordering_ok:
-        for entry in entries:
-            if entry['kind'] == 'fixture':
-                row, report = evaluate_case(
-                    entry, packets, arm, expected_fixture, 'iq_parity', 'fixture',
-                    device_id=device_id, exact_proof=exact_proof,
-                    fixture_completion_evidence=fixture_completion_evidence)
-                fixtures.append(row)
-            elif entry['kind'] == 'synthetic':
-                expected = expected_synth[entry['key']]
-                row, report = evaluate_case(
-                    entry, packets, arm, expected, 'iq_parity', 'synthetic',
-                    device_id=device_id, exact_proof=exact_proof)
-                cases.append(row)
-            else:
-                continue
-            reports.append(report)
     failures = []
     inconclusive = []
     if not ordering_ok:
@@ -615,8 +1233,6 @@ def evaluate_iq_capture(raw, arm, probe_exit=None, timeout=None, signal=None,
         inconclusive.append('missing_fixture')
     if hard_errors:
         failures.extend(f'probe_error:{line}' for line in hard_errors)
-    if unattributed:
-        inconclusive.append('unattributed_or_unproven_packets')
     if timeout:
         failures.append('probe_timed_out')
     if signal is not None:
@@ -629,6 +1245,77 @@ def evaluate_iq_capture(raw, arm, probe_exit=None, timeout=None, signal=None,
             inconclusive.append('capture_eof_incomplete')
         if not integrity.get('ordering_verified'):
             inconclusive.append('capture_ordering_unverified')
+    for err in marker_errors:
+        inconclusive.append(f'marker_error:{err}')
+    entries_by_key = {}
+    for entry in entries:
+        entries_by_key.setdefault(entry['key'], []).append(entry)
+    alignment_errors = []
+    if not marker_errors:
+        alignment_errors = _markers_aligned(entries_by_key, pairs, marker_ids,
+                                            expected_synth)
+        for err in alignment_errors:
+            inconclusive.append(f'marker_error:{err}')
+    if marker_errors or alignment_errors:
+        inconclusive.append('case_marker_contract_invalid')
+        status = _combine_status(failures, inconclusive)
+        return {
+            'capture': 'iq_parity', 'arm': arm, 'ordering_ok': ordering_ok,
+            'eof_complete': bool(integrity.get('eof_complete')),
+            'ordering_verified': bool(integrity.get('ordering_verified')),
+            'status': status, 'problems': failures + inconclusive,
+            'cases': [], 'fixtures': [], 'reports': [],
+            'summary_lines': summary_lines, 'errors': errors,
+            'unattributed_packets':
+            [p.get('observed_symbol') or p.get('shader_name') for p in unattributed],
+            'entry_order': found_order,
+            'marker_errors': marker_errors,
+            'alignment_errors': alignment_errors,
+            'pairing_errors': pairing_errors,
+            'excluded_outside_packets': [],
+            'crossing_packets': [],
+        }
+    intervals = []
+    for marker_id in marker_ids:
+        interval = marker_interval(pairs[marker_id])
+        interval['result_key'] = _case_key(marker_id, expected_synth)
+        intervals.append(interval)
+    crossing, outside = _packet_placement(packets, intervals)
+    excluded_outside, outside_bad = _classify_outside(outside)
+    if crossing:
+        inconclusive.append('dispatch_crosses_case_boundary')
+    if outside_bad:
+        inconclusive.append('dequant_or_unexplained_packet_outside_case_intervals')
+        for item in outside_bad:
+            inconclusive.append(
+                f'outside_interval_packet:{item["packet_kind"]}:'
+                f'{item["observed_symbol"] or item["shader_name"]}')
+    if pairing_errors:
+        inconclusive.append('unattributed_or_unproven_packets')
+        for err in pairing_errors:
+            inconclusive.append(f'correlation_pairing_error:{err["error"]}')
+    elif unattributed:
+        inconclusive.append('unattributed_or_unproven_packets')
+    cases = []
+    fixtures = []
+    reports = []
+    for interval in intervals:
+        key = interval['result_key']
+        entry = entries_by_key[key][0]
+        entry['interval_start'] = interval['work_start']
+        entry['interval_end'] = interval['work_end']
+        if entry['kind'] == 'fixture':
+            row, report = evaluate_case(
+                entry, packets, arm, expected_fixture, 'iq_parity', 'fixture',
+                marker=interval, device_id=device_id, exact_proof=exact_proof)
+            fixtures.append(row)
+        else:
+            expected = expected_synth[entry['key']]
+            row, report = evaluate_case(
+                entry, packets, arm, expected, 'iq_parity', 'synthetic',
+                marker=interval, device_id=device_id, exact_proof=exact_proof)
+            cases.append(row)
+        reports.append(report)
     for row in cases + fixtures:
         if row['status'] == 'fail':
             failures.append(f'case_fail:{row["case_id"]}')
@@ -639,37 +1326,29 @@ def evaluate_iq_capture(raw, arm, probe_exit=None, timeout=None, signal=None,
         'capture': 'iq_parity', 'arm': arm, 'ordering_ok': ordering_ok,
         'eof_complete': bool(integrity.get('eof_complete')),
         'ordering_verified': bool(integrity.get('ordering_verified')),
-        'status': status,
-        'problems': failures + inconclusive,
+        'status': status, 'problems': failures + inconclusive,
         'cases': cases, 'fixtures': fixtures, 'reports': reports,
         'summary_lines': summary_lines, 'errors': errors,
-        'unattributed_packets': [p.get('shader_name') for p in unattributed],
+        'unattributed_packets':
+        [p.get('observed_symbol') or p.get('shader_name') for p in unattributed],
         'entry_order': found_order,
+        'marker_errors': marker_errors,
+        'alignment_errors': alignment_errors,
+        'pairing_errors': pairing_errors,
+        'excluded_outside_packets': excluded_outside,
+        'crossing_packets': [_outside_record(p, 'crosses_case_marker_boundary')
+                             for p in crossing],
     }
 
 
 def evaluate_q2zero_capture(raw, arm, probe_exit=None, timeout=None, signal=None,
                             device_id=None, capture_integrity=None):
     rows = line_rows(raw)
-    packets, unattributed = parse_packets(rows)
+    packets, unattributed, pairing_errors = parse_packets(rows)
     entries = [entry for entry in result_entries(rows) if entry['kind'] == 'q2_zero']
     expected = expected_cases(arm)[1]
     integrity = capture_integrity or {}
-    if len(entries) != 1:
-        return {'capture': 'hip_q2_zero', 'arm': arm, 'status': 'inconclusive',
-                'ordering_ok': False, 'eof_complete': bool(integrity.get('eof_complete')),
-                'ordering_verified': bool(integrity.get('ordering_verified')),
-                'row': None,
-                'report': {'problems': ['missing_or_duplicate_result']}}
-    entry = entries[0]
-    entry['interval_start'] = 0
-    row, report = evaluate_case(entry, packets, arm, expected, 'hip_q2_zero', 'hip_q2_zero',
-                                device_id=device_id)
-    if entry['values'] != 1024 or entry['failures'] != 0:
-        row['status'] = 'fail'
-        report['problems'].append('values_or_failures_differ')
-    if unattributed:
-        report['problems'].append('unattributed_or_unproven_packets')
+    pairs, marker_errors, _markers = parse_case_markers(rows, ['hip_q2_zero'])
     process_failures = []
     if timeout:
         process_failures.append('probe_timed_out')
@@ -677,6 +1356,64 @@ def evaluate_q2zero_capture(raw, arm, probe_exit=None, timeout=None, signal=None
         process_failures.append(f'probe_signal:{signal}')
     if probe_exit not in (None, 0):
         process_failures.append(f'probe_exit:{probe_exit}')
+    problems = list(process_failures)
+    for err in marker_errors:
+        problems.append(f'marker_error:{err}')
+    if len(entries) != 1 or marker_errors:
+        if len(entries) != 1:
+            problems.append('missing_or_duplicate_result')
+        if not marker_errors and entries:
+            pair = pairs.get('hip_q2_zero')
+            entry = entries[0]
+            if (pair is None or not (entry['row']['start'] >= pair['begin_row']['end']
+                                     and entry['row']['end'] <= pair['end_row']['start'])):
+                problems.append('result_outside_marker_interval:hip_q2_zero')
+        if marker_errors:
+            problems.append('case_marker_contract_invalid')
+        return {'capture': 'hip_q2_zero', 'arm': arm,
+                'status': 'fail' if process_failures else 'inconclusive',
+                'ordering_ok': False, 'eof_complete': bool(integrity.get('eof_complete')),
+                'ordering_verified': bool(integrity.get('ordering_verified')),
+                'row': None, 'report': {'problems': problems},
+                'marker_errors': marker_errors, 'pairing_errors': pairing_errors,
+                'excluded_outside_packets': [], 'crossing_packets': []}
+    entry = entries[0]
+    pair = pairs['hip_q2_zero']
+    if (entry['row']['start'] < pair['begin_row']['end']
+            or entry['row']['end'] > pair['end_row']['start']):
+        return {'capture': 'hip_q2_zero', 'arm': arm,
+                'status': 'fail' if process_failures else 'inconclusive',
+                'ordering_ok': False, 'eof_complete': bool(integrity.get('eof_complete')),
+                'ordering_verified': bool(integrity.get('ordering_verified')),
+                'row': None,
+                'report': {'problems': problems + ['result_outside_marker_interval:hip_q2_zero',
+                                                   'case_marker_contract_invalid']},
+                'marker_errors': [], 'pairing_errors': pairing_errors,
+                'excluded_outside_packets': [], 'crossing_packets': []}
+    interval = marker_interval(pair)
+    entry['interval_start'] = interval['work_start']
+    entry['interval_end'] = interval['work_end']
+    crossing, outside = _packet_placement(packets, [interval])
+    excluded_outside, outside_bad = _classify_outside(outside)
+    row, report = evaluate_case(entry, packets, arm, expected, 'hip_q2_zero', 'hip_q2_zero',
+                                marker=interval, device_id=device_id)
+    if entry['values'] != 1024 or entry['failures'] != 0:
+        row['status'] = 'fail'
+        report['problems'].append('values_or_failures_differ')
+    if crossing:
+        report['problems'].append('dispatch_crosses_case_boundary')
+    if outside_bad:
+        report['problems'].append('dequant_or_unexplained_packet_outside_case_intervals')
+        for item in outside_bad:
+            report['problems'].append(
+                f'outside_interval_packet:{item["packet_kind"]}:'
+                f'{item["observed_symbol"] or item["shader_name"]}')
+    if pairing_errors:
+        report['problems'].append('unattributed_or_unproven_packets')
+        for err in pairing_errors:
+            report['problems'].append(f'correlation_pairing_error:{err["error"]}')
+    elif unattributed:
+        report['problems'].append('unattributed_or_unproven_packets')
     if process_failures:
         report['problems'].extend(process_failures)
         row['status'] = 'fail'
@@ -685,18 +1422,25 @@ def evaluate_q2zero_capture(raw, arm, probe_exit=None, timeout=None, signal=None
             report['problems'].append('capture_eof_incomplete')
         if not integrity.get('ordering_verified'):
             report['problems'].append('capture_ordering_unverified')
-    if (unattributed or (capture_integrity is not None
-                         and not (integrity.get('eof_complete')
-                                  and integrity.get('ordering_verified')))) \
-            and row['status'] == 'pass':
+    blocking = (crossing or outside_bad or pairing_errors or unattributed
+                or (capture_integrity is not None
+                    and not (integrity.get('eof_complete')
+                             and integrity.get('ordering_verified'))))
+    if blocking and row['status'] == 'pass':
         row['status'] = 'inconclusive'
+    if row['status'] != 'fail' and (crossing or outside_bad or pairing_errors):
+        row['status'] = 'inconclusive' if row['status'] == 'pass' else row['status']
     status = row['status']
     return {'capture': 'hip_q2_zero', 'arm': arm,
             'ordering_ok': row['raw'] is not None,
             'eof_complete': bool(integrity.get('eof_complete')),
             'ordering_verified': bool(integrity.get('ordering_verified')),
             'status': status, 'problems': report['problems'],
-            'row': row, 'report': report}
+            'row': row, 'report': report,
+            'marker_errors': marker_errors, 'pairing_errors': pairing_errors,
+            'excluded_outside_packets': excluded_outside,
+            'crossing_packets': [_outside_record(p, 'crosses_case_marker_boundary')
+                                 for p in crossing]}
 
 
 def _timeout_binary():
@@ -987,7 +1731,8 @@ def _mirror_raw(bundle_dir, arm, capture_name, raw):
     return path
 
 
-def _arm_dispatch(arm, caps, device, bundle_dir, run_id, exact_proof=None):
+def _arm_dispatch(arm, caps, device, bundle_dir, run_id, exact_proof=None,
+                  emitted_proof=None):
     C_H, E = P.load_harness()
     binary = C_H.OFF_SHA if arm == 'OFF' else C_H.ON_SHA
     raw_refs = {}
@@ -1000,6 +1745,7 @@ def _arm_dispatch(arm, caps, device, bundle_dir, run_id, exact_proof=None):
     iq = caps['iq_parity']['parsed']
     q2 = caps['hip_q2_zero']['parsed']
     exact_arm = (exact_proof or {}).get('arms', {}).get(arm, {})
+    emitted_arm = (emitted_proof or {}).get('arms', {}).get(arm, {})
     all_rows = (iq.get('cases') or []) + (iq.get('fixtures') or []) + ([q2.get('row')] if q2.get('row') else [])
     cases_complete = bool(iq.get('ordering_ok')
                           and len(iq.get('cases') or []) == len(E.CASE_IDS)
@@ -1013,11 +1759,15 @@ def _arm_dispatch(arm, caps, device, bundle_dir, run_id, exact_proof=None):
         and caps[name].get('signal') is None and caps[name].get('timeout') is False
         and caps[name].get('status') == 'pass'
         for name in ('iq_parity', 'hip_q2_zero'))
+    exact_ok = ((exact_proof or {}).get('status') == 'proved'
+                and exact_arm.get('status') == 'proved')
+    emitted_ok = ((emitted_proof or {}).get('status') == 'proved'
+                  and emitted_arm.get('status') == 'proved')
     dispatch = {
         'schema': 'wave64-device-gate-dispatch-v1', 'arm': arm,
         'binary_sha256': binary,
         'status': 'pass' if (capture_clean and iq['status'] == 'pass' and q2['status'] == 'pass'
-                             and exact_arm.get('status') == 'proved') else 'fail',
+                             and exact_ok and emitted_ok) else 'fail',
         'cases_complete': cases_complete,
         'runtime': runtime_record(),
         'device': {k: device[k] for k in ('gfx', 'pinned', 'id', 'ordinals', 'visibility_env')},
@@ -1026,6 +1776,7 @@ def _arm_dispatch(arm, caps, device, bundle_dir, run_id, exact_proof=None):
         'hip_q2_zero': q2['row'],
         'fixtures': iq['fixtures'],
         'exact_mode_proof': exact_arm,
+        'emitted_symbol_proof': emitted_arm,
         'run_id': run_id,
     }
     return dispatch
@@ -1419,10 +2170,12 @@ def run_serving_probe(output_dir, stop_control, launcher_timeout_s=900, probe_ti
 
 
 def write_gate_bundle(bundle_dir, run_id, caps_by_arm, device, parity, serving_evidence,
-                      serving_path, exact_proof=None):
+                      serving_path, exact_proof=None, emitted_proof=None):
     C_H, E = P.load_harness()
     if exact_proof is None:
         exact_proof = exact_mode_proof()
+    if emitted_proof is None:
+        emitted_proof = emitted_symbol_proof()
     bundle_dir = C.ensure_output_root(bundle_dir)
     paths = {}
     dispatch_infos = {}
@@ -1438,7 +2191,7 @@ def write_gate_bundle(bundle_dir, run_id, caps_by_arm, device, parity, serving_e
             C.validate_measurement_record(integrity.get('sampling'))
         name = 'off_dispatch.json' if arm == 'OFF' else 'on_dispatch.json'
         dispatch = _arm_dispatch(arm, caps_by_arm[arm], device, bundle_dir, run_id,
-                                 exact_proof=exact_proof)
+                                 exact_proof=exact_proof, emitted_proof=emitted_proof)
         path = bundle_dir / name
         C.write_json_new(path, dispatch)
         paths[arm] = path
@@ -1456,6 +2209,8 @@ def write_gate_bundle(bundle_dir, run_id, caps_by_arm, device, parity, serving_e
         'schema': 'wave64-device-gate-verdict-v1',
         'status': 'pass' if (dispatch_infos['OFF']['status'] == 'pass'
                              and dispatch_infos['ON']['status'] == 'pass'
+                             and exact_proof.get('status') == 'proved'
+                             and emitted_proof.get('status') == 'proved'
                              and parity.get('status') == 'pass'
                              and serving_evidence.get('status') == 'pass') else 'fail',
         'off_on_cases_complete': bool(dispatch_infos['OFF']['cases_complete']
@@ -1468,6 +2223,7 @@ def write_gate_bundle(bundle_dir, run_id, caps_by_arm, device, parity, serving_e
         'runtime': runtime_record(),
         'device': {k: device[k] for k in ('gfx', 'pinned', 'id', 'ordinals', 'visibility_env')},
         'exact_mode_proof': exact_proof.get('status'),
+        'emitted_symbol_proof': emitted_proof.get('status'),
         'case_verdicts_sha256': {arm: case_refs[arm]['sha256'] for arm in ('OFF', 'ON')},
         'run_id': run_id,
         'serving_evidence_source_path': str(serving_path),
@@ -1504,6 +2260,9 @@ def run_live_gate(output_dir, run_id, stop_control, launcher_timeout_s=900,
         exact_proof = exact_mode_proof()
         need(exact_proof.get('status') == 'proved', 'REFUSE_ARM07_GATE',
              f'fixture exact-mode proof is unproven: {exact_proof}')
+        emitted_proof = emitted_symbol_proof()
+        need(emitted_proof.get('status') == 'proved', 'REFUSE_ARM07_GATE',
+             f'emitted symbol proof is unproven: {emitted_proof}')
         caps_by_arm = {}
         for arm in ('OFF', 'ON'):
             stop_control.check()
@@ -1570,7 +2329,8 @@ def run_live_gate(output_dir, run_id, stop_control, launcher_timeout_s=900,
             sub = 'control' if arm == 'OFF' else 'candidate'
             C.validate_case_verdicts(output_dir / sub / 'case-verdicts.tsv', arm=arm)
         return write_gate_bundle(output_dir, run_id, caps_by_arm, device, parity,
-                                 serving_evidence, serving_path, exact_proof=exact_proof)
+                                 serving_evidence, serving_path, exact_proof=exact_proof,
+                                 emitted_proof=emitted_proof)
     finally:
         if window_sampling is None:
             window_sampling = window_sampler.stop()
@@ -1613,6 +2373,7 @@ def prepare_offline_report(output_dir):
         'comparator': str(P.COMPARATOR),
         'comparator_sha256': P.COMPARATOR_SHA,
         'serving_probe_model': MODEL,
+        'emitted_symbol_proof': emitted_symbol_proof(),
         'live_status': 'not_run',
     }
     records = C.child_dir(output_dir, 'records')

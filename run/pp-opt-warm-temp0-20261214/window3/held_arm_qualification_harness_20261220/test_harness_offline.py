@@ -365,18 +365,33 @@ def build_arm07_dispatch(tmp, arm):
 
     def add_raw(capture, route, block, grid):
         grid_raw = [g * w for g, w in zip(grid, block)]
+        symbol = sorted(E.ARM07_ROUTE_TO_EMITTED_SYMBOLS[route])[0]
+        kernel_obj = '0x7f001000'
         packet_line = (
+            f'dispatch_id=0x1 HWq=0x1, '
             'Dispatch Header = 0x1 (type=2, barrier=0, acquire=0, release=0), setup=1, '
             f"grid=[{grid_raw[0]}, {grid_raw[1]}, {grid_raw[2]}], "
             f"workgroup=[{block[0]}, {block[1]}, {block[2]}], "
-            'private_seg_size=0, group_seg_size=0')
-        text = f"ShaderName : {route}\n{packet_line}\n"
+            f'private_seg_size=0, group_seg_size=0, kernel_obj={kernel_obj}')
+        shader_line = f"dispatch_id=0x1 ShaderName : {symbol}"
+        text = f"{shader_line}\n{packet_line}\n"
         raw = text.encode('ascii')
         start = sum(len(chunk) for chunk in captures[capture])
         captures[capture].append(raw)
         return {'capture': capture, 'byte_range': [start, start + len(raw)],
-                'shader_name': route,
-                'dispatch_packet': {'type': 2, 'grid': grid_raw, 'workgroup': list(block)},
+                'shader_name': symbol, 'observed_symbol': symbol,
+                'decoded_route': route, 'shader_line': shader_line,
+                'shader_dispatch_id': '0x1', 'dispatch_id': '0x1',
+                'dispatch_packet': {'type': 2, 'grid': grid_raw, 'workgroup': list(block),
+                                    'kernel_obj': kernel_obj},
+                'symbol_to_object_mapping': {
+                    'basis': E.ARM07_ATTRIBUTION_METHOD, 'kernel_symbol': symbol,
+                    'decoded_route': route,
+                    'symbol_basis': 'exact_pinned_binary_emitted_symbol_to_route',
+                    'kernel_obj': kernel_obj,
+                    'dispatch_id_linkage': {'status': 'equal',
+                                            'shader_dispatch_id': '0x1',
+                                            'packet_dispatch_id': '0x1'}},
                 'packet_line': packet_line}
 
     cases = []
@@ -407,6 +422,16 @@ def build_arm07_dispatch(tmp, arm):
                          'launch_status': 'ok', 'sync_status': 'ok', 'readback_status': 'ok',
                          'output_comparison': 'tolerance', 'dequant_rel_error': 0.0,
                          'mmvq_rel_error': 0.0, 'exact_mode_bit_ok': True, 'raw': raw})
+    device = {'gfx': 'gfx906', 'pinned': True, 'id': 'pci:0000:0a:00.0',
+              'ordinals': {'HIP_VISIBLE_DEVICES': '0'}}
+    sampling = {
+        'schema': 'held-arm-resource-sampler-v1',
+        'sampler': {'interval_seconds': 0.25,
+                    'units': {'memory': 'KiB', 'vram': 'bytes', 'elapsed': 'seconds'}},
+        'device_identity': device, 'started_unix': 1000.0, 'finished_unix': 1001.0,
+        'elapsed_seconds': 1.0, 'sample_count': 1, 'sample_unix_times': [1000.0],
+        'gaps': [], 'faults': [], 'peak_note': 'sampled peak only; test fixture',
+    }
     raw_refs = {}
     for capture_name, chunks in captures.items():
         raw_bytes = b''.join(chunks)
@@ -416,15 +441,67 @@ def build_arm07_dispatch(tmp, arm):
             'bytes': len(raw_bytes), 'collector_status': 'ok', 'integrity': 'ok',
             'eof_complete': True, 'ordering_verified': True, 'collector_exit': 0,
             'probe_exit': 0, 'signal': None, 'timeout': False, 'arm': arm}
+        if capture_name == 'hip_q2_zero':
+            exe = C.OFF_HIP_Q2 if arm == 'OFF' else C.ON_HIP_Q2
+            exe_sha = C.OFF_HIP_Q2_SHA if arm == 'OFF' else C.ON_HIP_Q2_SHA
+        else:
+            exe = C.OFF_BIN if arm == 'OFF' else C.ON_BIN
+            exe_sha = C.OFF_SHA if arm == 'OFF' else C.ON_SHA
+        C.write_json(case_dir / f'{capture_name}_collector_integrity.json', {
+            'schema': 'wave64-gate-collector-integrity-v1', 'arm': arm,
+            'capture': capture_name, 'executable': str(exe), 'executable_sha256': exe_sha,
+            'raw_sha256': C.sha_bytes(raw_bytes), 'raw_bytes': len(raw_bytes),
+            'collector_status': 'ok', 'integrity': 'ok', 'eof_complete': True,
+            'ordering_verified': True, 'collector_exit': 0, 'probe_exit': 0,
+            'signal': None, 'timeout': False, 'sampling': sampling,
+        })
+    required = E.arm07_required_emitted_symbols(arm)
+    required_sha = C.sha_bytes('\n'.join(required).encode('ascii'))
+    hip_required = sorted(E.ARM07_HIP_Q2_EMITTED_SYMBOLS[arm])
+    hip_required_sha = C.sha_bytes('\n'.join(hip_required).encode('ascii'))
+    hip_bin = C.OFF_HIP_Q2 if arm == 'OFF' else C.ON_HIP_Q2
+    hip_sha = C.OFF_HIP_Q2_SHA if arm == 'OFF' else C.ON_HIP_Q2_SHA
+    exact_proof = {
+        'schema': 'arm07-exact-mode-proof-arm-v1', 'arm': arm,
+        'binary_path': str(C.OFF_BIN if arm == 'OFF' else C.ON_BIN),
+        'binary_sha256': binary, 'status': 'proved', 'reason': None,
+        'section': '.data', 'g_multi_exact_value_addr': '0x1000',
+        'default_byte': '01', 'getter_call_sites': 1, 'setter_call_sites': 0,
+        'getter_references_g_multi_exact': True,
+        'basis': 'test fixture exact-mode proof',
+    }
+    emitted_proof = {
+        'schema': 'arm07-emitted-symbol-proof-arm-v1', 'arm': arm,
+        'binary_path': str(C.OFF_BIN if arm == 'OFF' else C.ON_BIN),
+        'binary_sha256': binary, 'status': 'proved', 'reason': None,
+        'embedded_et_dyn_elf_count': 1, 'symbol_count_in_binary': 1000,
+        'required_symbol_count': len(required), 'required_symbols_sha256': required_sha,
+        'missing_symbols': [], 'missing_kd_descriptors': [],
+        'missing_symbol_count': 0, 'missing_kd_count': 0,
+        'scope': 'test fixture emitted symbol scope',
+        'basis': 'test fixture emitted-symbol proof',
+        'hip_q2_zero': {
+            'schema': 'arm07-emitted-symbol-proof-binary-v1',
+            'binary_path': str(hip_bin), 'binary_sha256': hip_sha,
+            'status': 'proved', 'reason': None, 'embedded_et_dyn_elf_count': 1,
+            'symbol_count_in_binary': 1000,
+            'required_symbol_count': len(hip_required),
+            'required_symbols_sha256': hip_required_sha,
+            'missing_symbols': [], 'missing_kd_descriptors': [],
+            'missing_symbol_count': 0, 'missing_kd_count': 0,
+            'scope': 'hip_q2_zero dequant_flat kernel and .kd descriptor',
+            'basis': 'test fixture hip_q2_zero emitted-symbol proof',
+        },
+    }
     data = {
         'schema': 'wave64-device-gate-dispatch-v1', 'arm': arm, 'binary_sha256': binary,
         'status': 'pass', 'cases_complete': True,
         'runtime': {'LD_LIBRARY_PATH': '/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib',
                     'HSA_OVERRIDE_GFX_VERSION': '9.0.6', 'AMD_LOG_LEVEL': '4',
                     'AMD_LOG_MASK': '65672', 'AMD_LOG_LEVEL_FILE': None},
-        'device': {'gfx': 'gfx906', 'pinned': True, 'id': 'pci:0000:0a:00.0',
-                   'ordinals': {'HIP_VISIBLE_DEVICES': '0'}},
+        'device': device,
         'raw_captures': raw_refs, 'cases': cases, 'hip_q2_zero': hip_row, 'fixtures': fixtures,
+        'exact_mode_proof': exact_proof, 'emitted_symbol_proof': emitted_proof,
     }
     path = case_dir / 'dispatch.json'
     C.write_json(path, data)
@@ -523,6 +600,27 @@ class ExpandedHarnessTests(unittest.TestCase):
             with self.assertRaisesRegex(C.HarnessRefusal, 'REFUSE_ARM06_EVIDENCE'):
                 E.validate_arm06_parity(bad_parity, tmp)
 
+    def test_arm07_emitted_symbol_inventory(self):
+        routes = E.ARM07_ROUTE_TO_EMITTED_SYMBOLS
+        self.assertEqual(len(E.ARM07_EMITTED_SYMBOL_TO_ROUTE), 81)
+        self.assertEqual(len(E.ARM07_DEQUANT_EMITTED_SYMBOL_TO_ROUTE), 6)
+        self.assertEqual(len(E.ARM07_SUPPORT_EMITTED_SYMBOL_TO_ROUTE), 75)
+        self.assertEqual(len(routes['quantize_q8_1_kernel']), 1)
+        self.assertEqual(sum(1 for r in routes if r.startswith('mmvq_multi_kernel<')), 42)
+        self.assertEqual(sum(1 for r in routes if r.startswith('native_mmvq_wave_kernel<')), 32)
+        for route, symbols in routes.items():
+            for symbol in symbols:
+                self.assertTrue(symbol.startswith('_ZN6strata7kernels'))
+                self.assertEqual(E.ARM07_EMITTED_SYMBOL_TO_ROUTE[symbol], route)
+        self.assertEqual(len(E.arm07_required_emitted_symbols('OFF')), 78)
+        self.assertEqual(len(E.arm07_required_emitted_symbols('ON')), 81)
+        self.assertFalse(any('pairs_kernel' in s
+                             for s in E.arm07_required_emitted_symbols('OFF')))
+        self.assertEqual(E.ARM07_HIP_Q2_EMITTED_SYMBOLS['OFF'],
+                         frozenset({'_ZN6strata7kernels12_GLOBAL__N_119dequant_flat_kernelI6__halfEEviPKvPT_PKf'}))
+        self.assertEqual(E.ARM07_HIP_Q2_EMITTED_SYMBOLS['ON'], frozenset({
+            '_ZN6strata7kernels12_GLOBAL__N_125dequant_flat_pairs_kernelI6__halfEEviPKvPT_PKf'}))
+
     def test_arm07_dispatch_validation_and_refusals(self):
         for arm, binary in (('OFF', C.OFF_SHA), ('ON', C.ON_SHA)):
             with tempfile.TemporaryDirectory(dir=C.HARNESS) as tmp:
@@ -545,6 +643,36 @@ class ExpandedHarnessTests(unittest.TestCase):
                     lambda d: d['runtime'].update({'AMD_LOG_MASK': '0'}),
                     lambda d: d['raw_captures']['iq_parity'].update({'integrity': 'bad'}),
                     lambda d: d['cases'][0]['raw'].update({'shader_name': 'dequant_wrong_kernel'}),
+                    lambda d: d['cases'][0]['raw'].update(
+                        {'observed_symbol': 'dequant_flat_kernel<__half>',
+                         'shader_name': 'dequant_flat_kernel<__half>'}),
+                    lambda d: d['cases'][0]['raw'].update(
+                        {'shader_line': 'ShaderName : dequant_flat_kernel<__half>'}),
+                    lambda d: d['cases'][0]['raw']['symbol_to_object_mapping'].update(
+                        {'dispatch_id_linkage': {'status': 'equal',
+                                                 'shader_dispatch_id': '0x1',
+                                                 'packet_dispatch_id': '0x2'}}),
+                    lambda d: d['cases'][0]['raw'].update({'dispatch_id': '0x2'}),
+                    lambda d: d['cases'][0]['raw']['symbol_to_object_mapping'].update(
+                        {'kernel_obj': '0x7f009999'}),
+                    lambda d: d.pop('exact_mode_proof', None),
+                    lambda d: d.pop('emitted_symbol_proof', None),
+                    lambda d: d['exact_mode_proof'].update({'status': 'unproven'}),
+                    lambda d: d['exact_mode_proof'].pop('schema', None),
+                    lambda d: d['exact_mode_proof'].update({'arm': 'ON' if arm == 'OFF' else 'OFF'}),
+                    lambda d: d['emitted_symbol_proof'].update({'status': 'unproven'}),
+                    lambda d: d['emitted_symbol_proof'].pop('schema', None),
+                    lambda d: d['emitted_symbol_proof'].update({'required_symbol_count': 46}),
+                    lambda d: d['emitted_symbol_proof'].update(
+                        {'missing_symbol_count': 1, 'missing_symbols': ['missing']}),
+                    lambda d: d['emitted_symbol_proof'].update(
+                        {'missing_kd_count': 1, 'missing_kd_descriptors': ['missing.kd']}),
+                    lambda d: d['emitted_symbol_proof']['hip_q2_zero'].update(
+                        {'status': 'unproven'}),
+                    lambda d: d['emitted_symbol_proof']['hip_q2_zero'].update(
+                        {'required_symbol_count': 2}),
+                    lambda d: d['emitted_symbol_proof']['hip_q2_zero'].update(
+                        {'missing_kd_count': 1, 'missing_kd_descriptors': ['missing.kd']}),
                 ]
                 for mutate in tamper_cases:
                     bad = json.loads(json.dumps(data))
@@ -554,6 +682,21 @@ class ExpandedHarnessTests(unittest.TestCase):
                     with self.assertRaisesRegex(C.HarnessRefusal, 'REFUSE_ARM07_GATE'):
                         E.validate_dispatch_file(bad_path, bad_path.read_bytes(), arm, binary,
                                                  'REFUSE_ARM07_GATE')
+                integrity_path = case_dir / 'iq_parity_collector_integrity.json'
+                integrity_original = integrity_path.read_bytes()
+                for mutate_integrity in (
+                        lambda rec: rec['sampling'].update({'schema': 'bogus'}),
+                        lambda rec: rec.update({'executable_sha256': '0' * 64}),
+                        lambda rec: rec.update({'raw_sha256': '0' * 64}),
+                        lambda rec: rec['sampling'].update({'sample_count': 0})):
+                    rec = json.loads(integrity_original)
+                    mutate_integrity(rec)
+                    C.write_json(integrity_path, rec)
+                    with self.assertRaisesRegex(C.HarnessRefusal, 'REFUSE_ARM07_GATE'):
+                        E.validate_dispatch_file(path, path.read_bytes(), arm, binary,
+                                                 'REFUSE_ARM07_GATE')
+                integrity_path.write_bytes(integrity_original)
+                os.chmod(integrity_path, 0o600)
 
     def test_preflight_external_inputs_and_builder_refusals(self):
         host = type('Host', (), {})()

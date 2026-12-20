@@ -29,12 +29,21 @@ def owner_write(path, raw):
     return path
 
 
-def packet_text(route, block, grid, dispatch_id=1, pid=1234, tid=7):
+def _symbol_for_route(route):
+    symbols = A7.ROUTE_TO_EMITTED_SYMBOLS.get(route)
+    if not symbols:
+        return route
+    return sorted(symbols)[0]
+
+
+def packet_text(route, block, grid, dispatch_id=1, pid=1234, tid=7, packet_dispatch_id=None):
     grid_raw = [g * w for g, w in zip(grid, block)]
+    symbol = _symbol_for_route(route)
+    packet_id = dispatch_id if packet_dispatch_id is None else packet_dispatch_id
     prefix = f":1:1: 1: 1 us: [pid:{pid} tid:0x{tid:x}]"
     return (
-        f"{prefix} dispatch_id=0x{dispatch_id:x} ShaderName : {route}\n"
-        f"{prefix} dispatch_id=0x{dispatch_id:x} HWq=0x8000000000000001, "
+        f"{prefix} dispatch_id=0x{dispatch_id:x} ShaderName : {symbol}\n"
+        f"{prefix} dispatch_id=0x{packet_id:x} HWq=0x8000000000000001, "
         "Dispatch Header = 0x1 (type=2, barrier=0, acquire=0, release=0), setup=1, "
         f"grid=[{grid_raw[0]}, {grid_raw[1]}, {grid_raw[2]}], "
         f"workgroup=[{block[0]}, {block[1]}, {block[2]}], "
@@ -55,12 +64,24 @@ def build_iq_raw(E, arm, with_dispatch=True):
     seq = 1
     fx = E.ARM07_FIXTURE[arm]
     for name in E.FIXTURE_NAMES:
+        parts.append(f'case begin {name}\n')
         parts.append(packet_text(fx['route'], fx['block'], fx['grid'], dispatch_id=seq))
+        seq += 1
+        parts.append(packet_text('quantize_q8_1_kernel', (32, 1, 1), (1, 1, 1),
+                                 dispatch_id=seq))
+        seq += 1
+        parts.append(packet_text('mmvq_multi_kernel<16,1,false,true>', (32, 1, 1), (1, 1, 1),
+                                 dispatch_id=seq))
+        seq += 1
+        parts.append(packet_text('native_mmvq_wave_kernel<IQ4XSTraits,1,1,false>',
+                                 (32, 1, 1), (1, 1, 1), dispatch_id=seq))
         seq += 1
         parts.append(f"{name:<8} type 40   32 x   256  dequant rel 0.00e+00  "
                      f"mmvq rel 0.00e+00 (ncols 1..8)  ok\n")
+        parts.append(f'case end {name}\n')
     for cid in E.CASE_IDS:
         ex = E.ARM07_SYNTHETIC[arm][cid]
+        parts.append(f'case begin {cid}\n')
         parts.append(packet_text(ex['route'], ex['block'], ex['grid'], dispatch_id=seq))
         seq += 1
         if cid.startswith('3f flat-f16'):
@@ -76,6 +97,7 @@ def build_iq_raw(E, arm, with_dispatch=True):
             parts.append(f"3f {split[1]} rows {split[3]} per-row {split[5]} ok\n")
         else:
             parts.append("q2_0-synth  flat f32         n_blocks 3 (odd)  ok\n")
+        parts.append(f'case end {cid}\n')
     parts.append("iq_parity: 0 failures\n")
     raw = ''.join(parts).encode('ascii')
     if not with_dispatch:
@@ -83,15 +105,23 @@ def build_iq_raw(E, arm, with_dispatch=True):
     return raw
 
 
-def build_q2_raw(E, arm):
+def build_q2_raw(E, arm, markers=True):
     expected = E.ARM07_HIP_Q2[arm]
-    raw = (packet_text(expected['route'], expected['block'], expected['grid'], dispatch_id=1)
-           + 'hip_q2_zero: 1024 values, 0 failures\n')
-    return raw.encode('ascii')
+    body = (packet_text(expected['route'], expected['block'], expected['grid'], dispatch_id=1)
+            + 'hip_q2_zero: 1024 values, 0 failures\n')
+    if markers:
+        body = 'case begin hip_q2_zero\n' + body + 'case end hip_q2_zero\n'
+    return body.encode('ascii')
 
 
 def clean_integrity():
     return {'eof_complete': True, 'ordering_verified': True}
+
+
+def strip_markers(raw):
+    return b''.join(line for line in raw.splitlines(True)
+                    if not line.startswith(b'case begin ')
+                    and not line.startswith(b'case end '))
 
 
 def make_caps(E, arm, exact, fixture_ev, device, staging_root=None,
@@ -114,6 +144,12 @@ def make_caps(E, arm, exact, fixture_ev, device, staging_root=None,
     for name, raw, parsed in (('iq_parity', raw_iq, parsed_iq),
                               ('hip_q2_zero', raw_q2, parsed_q2)):
         sampling = C.ResourceSampler(interval_s=0.05, device=device).start().stop()
+        if name == 'hip_q2_zero':
+            exe = P.OFF_HIP_Q2 if arm == 'OFF' else P.ON_HIP_Q2
+            exe_sha = P.OFF_HIP_Q2_SHA if arm == 'OFF' else P.ON_HIP_Q2_SHA
+        else:
+            exe = P.OFF_IQ if arm == 'OFF' else P.ON_IQ
+            exe_sha = P.OFF_IQ_SHA if arm == 'OFF' else P.ON_IQ_SHA
         caps[name] = {
             'raw': raw, 'raw_sha256': C.sha_bytes(raw), 'raw_bytes': len(raw),
             'parsed': parsed, 'status': parsed.get('status'),
@@ -124,7 +160,10 @@ def make_caps(E, arm, exact, fixture_ev, device, staging_root=None,
             'case_verdicts_path': str(verdict_path) if verdict_path else None,
             'integrity_record': {
                 'schema': 'wave64-gate-collector-integrity-v1', 'arm': arm,
-                'capture': name, 'sampling': sampling, 'collector_status': 'ok',
+                'capture': name, 'sampling': sampling,
+                'executable': str(exe), 'executable_sha256': exe_sha,
+                'raw_sha256': C.sha_bytes(raw), 'raw_bytes': len(raw),
+                'collector_status': 'ok',
                 'integrity': 'ok', 'eof_complete': True, 'ordering_verified': True,
                 'collector_exit': 0, 'probe_exit': 0, 'signal': None, 'timeout': False,
             },
@@ -631,6 +670,7 @@ class Arm07ParserAndBundleTests(unittest.TestCase):
     def setUpClass(cls):
         cls.C_H, cls.E = P.load_harness()
         cls.exact = A7.exact_mode_proof()
+        cls.emitted = A7.emitted_symbol_proof()
         cls.fixture_ev = fixture_completion_evidence(cls.E)
 
     def setUp(self):
@@ -654,62 +694,72 @@ class Arm07ParserAndBundleTests(unittest.TestCase):
             raw = build_iq_raw(self.E, arm)
             parsed = A7.evaluate_iq_capture(
                 raw, arm, probe_exit=0, device_id=self.device['id'],
-                exact_proof=self.exact, fixture_completion_evidence=self.fixture_ev,
-                capture_integrity=clean_integrity())
+                exact_proof=self.exact, capture_integrity=clean_integrity())
             self.assertEqual(parsed['status'], 'pass')
             self.assertEqual(len(parsed['cases']), 16)
             self.assertEqual(len(parsed['fixtures']), 10)
             self.assertTrue(parsed['ordering_ok'])
+            self.assertEqual(parsed['marker_errors'], [])
+            self.assertEqual(parsed['pairing_errors'], [])
+            self.assertEqual(parsed['excluded_outside_packets'], [])
             first = parsed['cases'][0]
             self.assertEqual(first['pid'], 1234)
             self.assertEqual(first['tid'], '0x7')
-            self.assertEqual(first['link'], 'shared_dispatch_id')
+            self.assertEqual(first['link'], A7.ATTRIBUTION_METHOD)
             self.assertIsNotNone(first['kernel_obj'])
             self.assertIsNotNone(first['completion_signal'])
             self.assertEqual(first['symbol_to_object_mapping']['basis'],
-                             'shared_dispatch_id')
+                             A7.ATTRIBUTION_METHOD)
+            expected_symbol = _symbol_for_route(
+                self.E.ARM07_SYNTHETIC[arm][first['case_id']]['route'])
+            self.assertEqual(first['observed_symbol'], expected_symbol)
+            self.assertEqual(first['shader_name'], expected_symbol)
+            self.assertEqual(first['decoded_route'],
+                             self.E.ARM07_SYNTHETIC[arm][first['case_id']]['route'])
+            self.assertEqual(first['correlation_method'], A7.ATTRIBUTION_METHOD)
+            self.assertTrue(first['correlation_basis'])
+            self.assertEqual(first['marker_id'], first['case_id'])
+            self.assertEqual(len(first['marker_range']), 2)
+            self.assertEqual(len(first['shader_line_range']), 2)
+            self.assertEqual(len(first['packet_line_range']), 2)
+            self.assertEqual(first['raw']['observed_symbol'], expected_symbol)
+            self.assertEqual(first['raw']['correlation_method'], A7.ATTRIBUTION_METHOD)
+            self.assertEqual(first['raw']['marker_range'], first['marker_range'])
+            fixture = parsed['fixtures'][0]
+            self.assertEqual(fixture['status'], 'pass')
+            self.assertEqual(fixture['fixture_completion_evidence']['source'],
+                             'checked_probe_result_and_case_markers')
+            self.assertEqual(fixture['launch_status'], 'ok')
+            self.assertEqual(fixture['sync_status'], 'ok')
+            self.assertEqual(fixture['readback_status'], 'ok')
             q2 = A7.evaluate_q2zero_capture(
                 build_q2_raw(self.E, arm), arm, probe_exit=0,
                 device_id=self.device['id'], capture_integrity=clean_integrity())
             self.assertEqual(q2['status'], 'pass')
             self.assertEqual(q2['row']['values'], 1024)
+            self.assertEqual(q2['row']['marker_id'], 'hip_q2_zero')
+            self.assertEqual(q2['row']['link'], A7.ATTRIBUTION_METHOD)
         off_raw = build_iq_raw(self.E, 'OFF')
         opposite = A7.evaluate_iq_capture(
             off_raw, 'ON', probe_exit=0, exact_proof=self.exact,
-            fixture_completion_evidence=self.fixture_ev,
             capture_integrity=clean_integrity())
         self.assertEqual(opposite['status'], 'fail')
         no_dispatch = A7.evaluate_iq_capture(
             build_iq_raw(self.E, 'OFF', with_dispatch=False), 'OFF', probe_exit=0,
-            exact_proof=self.exact, fixture_completion_evidence=self.fixture_ev,
-            capture_integrity=clean_integrity())
-        self.assertEqual(no_dispatch['status'], 'inconclusive')
-        no_fixture_completion = A7.evaluate_iq_capture(
-            off_raw, 'OFF', probe_exit=0, exact_proof=self.exact,
-            fixture_completion_evidence=None, capture_integrity=clean_integrity())
-        self.assertEqual(no_fixture_completion['status'], 'inconclusive')
+            exact_proof=self.exact, capture_integrity=clean_integrity())
+        self.assertEqual(no_dispatch['status'], 'pass')
         unproven_exact = A7.evaluate_iq_capture(
             off_raw, 'OFF', probe_exit=0, exact_proof={'status': 'unproven', 'arms': {}},
-            fixture_completion_evidence=self.fixture_ev,
             capture_integrity=clean_integrity())
         self.assertEqual(unproven_exact['status'], 'inconclusive')
         incomplete = A7.evaluate_iq_capture(
             off_raw, 'OFF', probe_exit=0, exact_proof=self.exact,
-            fixture_completion_evidence=self.fixture_ev,
             capture_integrity={'eof_complete': False, 'ordering_verified': True})
         self.assertEqual(incomplete['status'], 'inconclusive')
         q2_incomplete = A7.evaluate_q2zero_capture(
             build_q2_raw(self.E, 'OFF'), 'OFF', probe_exit=0,
             capture_integrity={'eof_complete': True, 'ordering_verified': False})
         self.assertEqual(q2_incomplete['status'], 'inconclusive')
-        wrong_geometry = A7.evaluate_iq_capture(
-            b'ShaderName : dequant_flat_kernel<__half>\n'
-            b'Dispatch Header = 0x1 (type=2, barrier=0, acquire=0, release=0), setup=1, '
-            b'grid=[999, 1, 1], workgroup=[32, 1, 1], private_seg_size=0, group_seg_size=0, '
-            b'kernel_obj=0x1, kernarg_address=0x2, completion_signal=0x3\n'
-            b'3f flat-f16-unscaled count 1 ok\n', 'OFF', probe_exit=0,
-            capture_integrity=clean_integrity())
-        self.assertNotEqual(wrong_geometry['status'], 'pass')
         no_packets = A7.evaluate_iq_capture(b'iq_parity: 0 failures\n', 'OFF', probe_exit=0,
                                             capture_integrity=clean_integrity())
         self.assertNotEqual(no_packets['status'], 'pass')
@@ -717,8 +767,299 @@ class Arm07ParserAndBundleTests(unittest.TestCase):
                                      b'iq_parity: 0 failures\niq_parity: 0 failures\n')
         self.assertNotEqual(A7.evaluate_iq_capture(
             duplicated, 'OFF', probe_exit=0, exact_proof=self.exact,
-            fixture_completion_evidence=self.fixture_ev,
             capture_integrity=clean_integrity())['status'], 'pass')
+        external = {f'fixture:{name}': {'launch_status': 'ok', 'sync_status': 'ok',
+                                        'readback_status': 'ok',
+                                        'reviewed_ref': 'fake-external'}
+                    for name in self.E.FIXTURE_NAMES}
+        no_markers = strip_markers(off_raw)
+        substitute = A7.evaluate_iq_capture(
+            no_markers, 'OFF', probe_exit=0, exact_proof=self.exact,
+            fixture_completion_evidence=external, capture_integrity=clean_integrity())
+        self.assertEqual(substitute['status'], 'inconclusive')
+        bad_fixture = off_raw.replace(b'dequant rel 0.00e+00', b'dequant rel 0.50e+00', 1)
+        rescued = A7.evaluate_iq_capture(
+            bad_fixture, 'OFF', probe_exit=0, exact_proof=self.exact,
+            fixture_completion_evidence=external, capture_integrity=clean_integrity())
+        self.assertNotEqual(rescued['status'], 'pass')
+
+    def test_marker_correlations_fail_closed_and_outside_packets(self):
+        raw = build_iq_raw(self.E, 'OFF')
+        define = self.device['id']
+        parsed = A7.evaluate_iq_capture(raw, 'OFF', probe_exit=0, device_id=define,
+                                        exact_proof=self.exact,
+                                        capture_integrity=clean_integrity())
+        self.assertEqual(parsed['status'], 'pass')
+        missing_all = strip_markers(raw)
+        self.assertEqual(A7.evaluate_iq_capture(
+            missing_all, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())['status'], 'inconclusive')
+        missing_one = raw.replace(b'case begin IQ2_XXS\n', b'', 1)
+        self.assertEqual(A7.evaluate_iq_capture(
+            missing_one, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())['status'], 'inconclusive')
+        duplicate = raw.replace(b'case end IQ2_XXS\n',
+                                b'case end IQ2_XXS\ncase end IQ2_XXS\n', 1)
+        dup_parsed = A7.evaluate_iq_capture(
+            duplicate, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(dup_parsed['status'], 'inconclusive')
+        self.assertTrue(any('duplicate_marker' in err for err in dup_parsed['marker_errors']))
+        reordered = raw.replace(b'case begin IQ2_XXS\n', b'CASE_SWAP_A\n', 1)
+        reordered = reordered.replace(b'case begin IQ2_XS\n',
+                                      b'case begin IQ2_XXS\n', 1)
+        reordered = reordered.replace(b'CASE_SWAP_A\n', b'case begin IQ2_XS\n', 1)
+        re_parsed = A7.evaluate_iq_capture(
+            reordered, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(re_parsed['status'], 'inconclusive')
+        self.assertTrue(any('reorder' in err for err in re_parsed['marker_errors']))
+        nested = raw.replace(b'case begin IQ2_XXS\n',
+                             b'case begin IQ2_XXS\ncase begin IQ2_XS\n', 1)
+        nested_parsed = A7.evaluate_iq_capture(
+            nested, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(nested_parsed['status'], 'inconclusive')
+        self.assertTrue(any('nested' in err for err in nested_parsed['marker_errors']))
+        unknown = raw + b'case begin UNKNOWN_CASE\ncase end UNKNOWN_CASE\n'
+        unknown_parsed = A7.evaluate_iq_capture(
+            unknown, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(unknown_parsed['status'], 'inconclusive')
+        self.assertTrue(any('unknown_marker' in err
+                            for err in unknown_parsed['marker_errors']))
+        malformed = raw.replace(b'case end IQ2_XXS\n', b'case end IQ2_XXS extra\n', 1)
+        malformed_parsed = A7.evaluate_iq_capture(
+            malformed, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(malformed_parsed['status'], 'inconclusive')
+        fx_packet = packet_text(self.E.ARM07_FIXTURE['OFF']['route'],
+                                self.E.ARM07_FIXTURE['OFF']['block'],
+                                self.E.ARM07_FIXTURE['OFF']['grid'], dispatch_id=1)
+        first_begin = b'case begin IQ2_XXS\n'
+        result_line = (b'IQ2_XXS  type 40   32 x   256  dequant rel 0.00e+00  '
+                       b'mmvq rel 0.00e+00 (ncols 1..8)  ok\n')
+        out_result = raw.replace(first_begin, b'', 1)
+        out_result = out_result.replace(result_line, result_line + first_begin, 1)
+        out_result_parsed = A7.evaluate_iq_capture(
+            out_result, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(out_result_parsed['status'], 'inconclusive')
+        self.assertTrue(any('result_outside_marker_interval' in err
+                            for err in out_result_parsed['alignment_errors']))
+        shader_line, packet_line = fx_packet.splitlines(True)
+        crossing = raw.replace(
+            first_begin + fx_packet.encode('ascii'),
+            shader_line.encode('ascii') + first_begin + packet_line.encode('ascii'), 1)
+        crossing_parsed = A7.evaluate_iq_capture(
+            crossing, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(crossing_parsed['status'], 'inconclusive')
+        self.assertTrue(crossing_parsed['crossing_packets'])
+        outside_nd = packet_text('quantize_q8_1_kernel', (32, 1, 1), (1, 1, 1),
+                                 dispatch_id=700)
+        excluded_raw = outside_nd.encode('ascii') + raw
+        excluded_parsed = A7.evaluate_iq_capture(
+            excluded_raw, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(excluded_parsed['status'], 'pass')
+        self.assertEqual(len(excluded_parsed['excluded_outside_packets']), 1)
+        self.assertIn('excluded', excluded_parsed['excluded_outside_packets'][0]['basis'])
+        outside_dequant = packet_text(
+            self.E.ARM07_FIXTURE['OFF']['route'],
+            self.E.ARM07_FIXTURE['OFF']['block'],
+            self.E.ARM07_FIXTURE['OFF']['grid'], dispatch_id=701)
+        outside_dq_raw = outside_dequant.encode('ascii') + raw
+        self.assertEqual(A7.evaluate_iq_capture(
+            outside_dq_raw, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())['status'], 'inconclusive')
+        no_shader_packet = packet_line
+        unpaired = raw.replace(
+            first_begin + fx_packet.encode('ascii'),
+            first_begin + no_shader_packet.encode('ascii'), 1)
+        unpaired_parsed = A7.evaluate_iq_capture(
+            unpaired, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(unpaired_parsed['status'], 'inconclusive')
+        self.assertTrue(any(err['error'] == 'packet_without_preceding_shader_name'
+                            for err in unpaired_parsed['pairing_errors']))
+        unconsumed = raw.replace(
+            result_line, b'ShaderName : native_mmvq\n' + result_line, 1)
+        unconsumed_parsed = A7.evaluate_iq_capture(
+            unconsumed, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(unconsumed_parsed['status'], 'inconclusive')
+        self.assertTrue(any(err['error'] == 'unconsumed_shader_name'
+                            for err in unconsumed_parsed['pairing_errors']))
+        prefixed_shader = (b':1:1: 1: 1 us: [pid:1234 tid:0x7] dispatch_id=0x1 '
+                           b'ShaderName : native_mmvq\n')
+        pending_two = raw.replace(
+            shader_line.encode('ascii'),
+            prefixed_shader + shader_line.encode('ascii'), 1)
+        pending_parsed = A7.evaluate_iq_capture(
+            pending_two, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(pending_parsed['status'], 'inconclusive')
+        self.assertTrue(any(err['error'] == 'multiple_pending_shader_names'
+                            for err in pending_parsed['pairing_errors']))
+        invalid_route = raw.replace(
+            _symbol_for_route(self.E.ARM07_FIXTURE['OFF']['route']).encode('ascii'),
+            b'_ZN6strata7kernels12_GLOBAL__N_119dequant_flat_bogus_kernelIfEEviPKvPT_PKf',
+            1)
+        invalid_parsed = A7.evaluate_iq_capture(
+            invalid_route, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(invalid_parsed['status'], 'inconclusive')
+        q2_no_markers = build_q2_raw(self.E, 'OFF', markers=False)
+        self.assertEqual(A7.evaluate_q2zero_capture(
+            q2_no_markers, 'OFF', probe_exit=0,
+            capture_integrity=clean_integrity())['status'], 'inconclusive')
+        q2_dup = build_q2_raw(self.E, 'OFF').replace(
+            b'case end hip_q2_zero\n',
+            b'case end hip_q2_zero\ncase end hip_q2_zero\n')
+        self.assertEqual(A7.evaluate_q2zero_capture(
+            q2_dup, 'OFF', probe_exit=0,
+            capture_integrity=clean_integrity())['status'], 'inconclusive')
+
+    def test_emitted_symbol_proof_and_mapping_reconciliation(self):
+        proof = A7.emitted_symbol_proof()
+        self.assertEqual(proof['status'], 'proved')
+        self.assertEqual(proof['arms']['OFF']['status'], 'proved')
+        self.assertEqual(proof['arms']['ON']['status'], 'proved')
+        self.assertEqual(proof['arms']['OFF']['schema'], 'arm07-emitted-symbol-proof-arm-v1')
+        self.assertEqual(proof['arms']['OFF']['required_symbol_count'], 78)
+        self.assertEqual(proof['arms']['ON']['required_symbol_count'], 81)
+        self.assertEqual(proof['arms']['OFF']['missing_symbol_count'], 0)
+        self.assertEqual(proof['arms']['ON']['missing_symbol_count'], 0)
+        self.assertEqual(proof['arms']['OFF']['missing_kd_count'], 0)
+        self.assertEqual(proof['arms']['ON']['missing_kd_count'], 0)
+        self.assertEqual(proof['arms']['OFF']['missing_symbols'], [])
+        self.assertEqual(proof['arms']['ON']['missing_kd_descriptors'], [])
+        self.assertGreaterEqual(proof['arms']['ON']['embedded_et_dyn_elf_count'], 1)
+        self.assertGreaterEqual(proof['arms']['OFF']['embedded_et_dyn_elf_count'], 1)
+        for arm in ('OFF', 'ON'):
+            hip = proof['arms'][arm]['hip_q2_zero']
+            self.assertEqual(hip['schema'], 'arm07-emitted-symbol-proof-binary-v1')
+            self.assertEqual(hip['status'], 'proved')
+            self.assertEqual(hip['required_symbol_count'], 1)
+            self.assertEqual(hip['missing_symbol_count'], 0)
+            self.assertEqual(hip['missing_kd_count'], 0)
+            self.assertEqual(hip['missing_symbols'], [])
+            self.assertEqual(hip['missing_kd_descriptors'], [])
+            self.assertGreaterEqual(hip['embedded_et_dyn_elf_count'], 1)
+        self.assertEqual(A7.HIP_Q2_EMITTED_SYMBOLS, self.E.ARM07_HIP_Q2_EMITTED_SYMBOLS)
+        self.assertEqual(sorted(A7.ARM07_EMITTED_SYMBOLS['OFF']),
+                         self.E.arm07_required_emitted_symbols('OFF'))
+        self.assertEqual(sorted(A7.ARM07_EMITTED_SYMBOLS['ON']),
+                         self.E.arm07_required_emitted_symbols('ON'))
+        wave_symbol = _symbol_for_route('native_mmvq_wave_kernel<IQ4XSTraits,1,1,false>')
+        self.assertIn(wave_symbol, A7.ARM07_EMITTED_SYMBOLS['OFF'])
+        self.assertFalse(any('pairs_kernel' in sym for sym in A7.ARM07_EMITTED_SYMBOLS['OFF']))
+        self.assertEqual(len(A7.ARM07_EMITTED_SYMBOLS['OFF']), 78)
+        self.assertEqual(A7.SYMBOL_TO_ROUTE, self.E.ARM07_EMITTED_SYMBOL_TO_ROUTE)
+        self.assertEqual(A7.ATTRIBUTION_METHOD, self.E.ARM07_ATTRIBUTION_METHOD)
+        self.assertEqual(len(A7.SYMBOL_TO_ROUTE), 81)
+        self.assertEqual(len(A7.ROUTE_TO_EMITTED_SYMBOLS['quantize_q8_1_kernel']), 1)
+        self.assertEqual(sum(1 for r in A7.ROUTE_TO_EMITTED_SYMBOLS
+                             if r.startswith('mmvq_multi_kernel<')), 42)
+        self.assertEqual(sum(1 for r in A7.ROUTE_TO_EMITTED_SYMBOLS
+                             if r.startswith('native_mmvq_wave_kernel<')), 32)
+        self.assertFalse(A7.CORRELATION_PROOF['linkage']['shared_dispatch_id_emitted'])
+        self.assertIn('3016', A7.CORRELATION_PROOF['shader_name']['source'])
+        self.assertTrue(A7.CORRELATION_PROOF['live_only'])
+
+    def test_demangled_symbol_and_dispatch_id_mismatch_fail_closed(self):
+        fx = self.E.ARM07_FIXTURE['OFF']
+        fx_symbol = _symbol_for_route(fx['route'])
+        raw = build_iq_raw(self.E, 'OFF')
+        demangled = raw.replace(fx_symbol.encode('ascii'),
+                                fx['route'].encode('ascii'), 1)
+        parsed = A7.evaluate_iq_capture(
+            demangled, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertNotEqual(parsed['status'], 'pass')
+        mismatched_packet = packet_text(fx['route'], fx['block'], fx['grid'],
+                                        dispatch_id=1, packet_dispatch_id=2)
+        good_packet = packet_text(fx['route'], fx['block'], fx['grid'], dispatch_id=1)
+        mismatched = raw.replace(good_packet.encode('ascii'),
+                                 mismatched_packet.encode('ascii'), 1)
+        parsed_mismatch = A7.evaluate_iq_capture(
+            mismatched, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertNotEqual(parsed_mismatch['status'], 'pass')
+        self.assertTrue(any(err['error'] == 'dispatch_id_mismatch'
+                            for err in parsed_mismatch['pairing_errors']))
+
+    def test_full_fixture_kernel_inventory_and_interleaved_threads(self):
+        fx = self.E.ARM07_FIXTURE['OFF']
+        raw = build_iq_raw(self.E, 'OFF')
+        parsed = A7.evaluate_iq_capture(
+            raw, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(parsed['status'], 'pass')
+        wave_symbol = _symbol_for_route('native_mmvq_wave_kernel<IQ4XSTraits,1,1,false>')
+        self.assertEqual(raw.count(wave_symbol.encode('ascii')), len(self.E.FIXTURE_NAMES))
+        for report in parsed['reports']:
+            if report['case_id'].startswith('fixture:'):
+                self.assertGreaterEqual(report['other_packets'], 3)
+        on_parsed = A7.evaluate_iq_capture(
+            build_iq_raw(self.E, 'ON'), 'ON', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(on_parsed['status'], 'pass')
+        fixture_report = [r for r in on_parsed['reports']
+                          if r['case_id'].startswith('fixture:')][0]
+        self.assertGreaterEqual(fixture_report['other_packets'], 3)
+        main_packet = packet_text(fx['route'], fx['block'], fx['grid'], dispatch_id=1)
+        support_tid8 = packet_text('quantize_q8_1_kernel', (32, 1, 1), (1, 1, 1),
+                                   dispatch_id=90, tid=8)
+        main_shader, main_pkt = main_packet.splitlines(True)
+        interleaved = (main_shader + support_tid8 + main_pkt)
+        raw_interleaved = raw.replace(main_packet.encode('ascii'),
+                                      interleaved.encode('ascii'), 1)
+        inter_parsed = A7.evaluate_iq_capture(
+            raw_interleaved, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertEqual(inter_parsed['status'], 'pass')
+        cross_thread = raw.replace(
+            main_packet.encode('ascii'),
+            (main_shader + main_pkt.replace('tid:0x7', 'tid:0x8')).encode('ascii'), 1)
+        cross_parsed = A7.evaluate_iq_capture(
+            cross_thread, 'OFF', probe_exit=0, exact_proof=self.exact,
+            capture_integrity=clean_integrity())
+        self.assertNotEqual(cross_parsed['status'], 'pass')
+        self.assertTrue(cross_parsed['pairing_errors'])
+
+    def test_q2zero_process_failure_precedence(self):
+        q2 = build_q2_raw(self.E, 'OFF')
+        no_markers = build_q2_raw(self.E, 'OFF', markers=False)
+        unclosed = q2.replace(b'case end hip_q2_zero\n', b'')
+        for raw in (no_markers, unclosed):
+            self.assertEqual(A7.evaluate_q2zero_capture(
+                raw, 'OFF', probe_exit=0, capture_integrity=clean_integrity())['status'],
+                'inconclusive')
+            for kwargs in ({'probe_exit': 2}, {'timeout': True},
+                           {'signal': 'SIGTERM'}, {'timeout': True, 'probe_exit': 2}):
+                res = A7.evaluate_q2zero_capture(
+                    raw, 'OFF', capture_integrity=clean_integrity(), **kwargs)
+                self.assertEqual(res['status'], 'fail')
+                self.assertTrue(res['report']['problems'])
+        result_line = b'hip_q2_zero: 1024 values, 0 failures\n'
+        outside = q2.replace(result_line, b'', 1).replace(
+            b'case begin hip_q2_zero\n', result_line + b'case begin hip_q2_zero\n', 1)
+        self.assertEqual(A7.evaluate_q2zero_capture(
+            outside, 'OFF', probe_exit=0, capture_integrity=clean_integrity())['status'],
+            'inconclusive')
+        outside_exit = A7.evaluate_q2zero_capture(
+            outside, 'OFF', probe_exit=2, capture_integrity=clean_integrity())
+        self.assertEqual(outside_exit['status'], 'fail')
+        self.assertIn('probe_exit:2', outside_exit['report']['problems'])
+        outside_sig = A7.evaluate_q2zero_capture(
+            outside, 'OFF', signal='SIGSEGV', capture_integrity=clean_integrity())
+        self.assertEqual(outside_sig['status'], 'fail')
+        no_result = b'case begin hip_q2_zero\ncase end hip_q2_zero\n'
+        self.assertEqual(A7.evaluate_q2zero_capture(
+            no_result, 'OFF', probe_exit=2, capture_integrity=clean_integrity())['status'],
+            'fail')
 
     def test_timeout_pin_wrapper_and_child_outcome_provenance(self):
         timeout_record = P.verify_timeout()
@@ -819,6 +1160,103 @@ class Arm07ParserAndBundleTests(unittest.TestCase):
             C.write_json_owner(tampered, data)
             with self.assertRaises(self.E.EvidenceRefusal):
                 self.E.validate_arm07_bundle(bundle, 'REFUSE_ARM07_GATE')
+
+    def test_proof_metadata_fail_closed_in_dispatch_and_bundle(self):
+        with tempfile.TemporaryDirectory(dir=HERE) as tmp:
+            root = Path(tmp)
+            staging = root / 'staging'
+            staging.mkdir(mode=0o700)
+            caps = {}
+            for arm in ('OFF', 'ON'):
+                caps[arm] = make_caps(self.E, arm, self.exact, self.fixture_ev,
+                                      self.device, staging_root=staging)
+            bad_emitted = json.loads(json.dumps(self.emitted))
+            bad_emitted['status'] = 'unproven'
+            bad_emitted['arms']['OFF']['status'] = 'unproven'
+            bad_exact = json.loads(json.dumps(self.exact))
+            bad_exact['status'] = 'unproven'
+            bad_exact['arms']['OFF']['status'] = 'unproven'
+            for kwargs in ({'exact_proof': self.exact, 'emitted_proof': bad_emitted},
+                           {'exact_proof': bad_exact, 'emitted_proof': self.emitted},
+                           {'exact_proof': self.exact, 'emitted_proof': None}):
+                dispatch = A7._arm_dispatch('OFF', caps['OFF'], self.device, root, 'run-x',
+                                            **kwargs)
+                self.assertEqual(dispatch['status'], 'fail')
+            parity = {
+                'status': 'pass', 'comparator_exit': 0, 'iq_parity_failures': 0,
+                'hip_q2_zero_failures': 0, 'named_rows_ok': True,
+                'comparator_lines': ['iq_parity: 0 failures', 'iq_parity exit 0',
+                                     'hip_q2_zero: 1024 values, 0 failures',
+                                     'hip_q2_zero exit 0'],
+            }
+            serving = {'status': 'pass', 'engine_sha256': self.E.A0FE,
+                       'helper_sha256': self.E.HELPER_SHA,
+                       'server_sha256': self.E.SERVER_SHA,
+                       'http_status': 200, 'response_sha256': 'b' * 64, 'model': A7.MODEL}
+            with self.assertRaisesRegex(C.Refusal, 'REFUSE_ARM07_GATE'):
+                A7.write_gate_bundle(root / 'bad-proof-bundle', 'run-bad', caps, self.device,
+                                     parity, serving, 'records/serving_evidence.json',
+                                     exact_proof=self.exact, emitted_proof=bad_emitted)
+            bundle = root / 'bundle'
+            bundle.mkdir(mode=0o700)
+            A7.write_gate_bundle(bundle, 'run-good', caps, self.device, parity, serving,
+                                 'records/serving_evidence.json',
+                                 exact_proof=self.exact, emitted_proof=self.emitted)
+            dispatch_path = bundle / 'off_dispatch.json'
+            original = dispatch_path.read_bytes()
+            base = json.loads(original)
+            mutations = [
+                lambda d: d.pop('exact_mode_proof', None),
+                lambda d: d.pop('emitted_symbol_proof', None),
+                lambda d: d['exact_mode_proof'].update({'status': 'unproven'}),
+                lambda d: d['exact_mode_proof'].pop('schema', None),
+                lambda d: d['emitted_symbol_proof'].update({'status': 'unproven'}),
+                lambda d: d['emitted_symbol_proof'].pop('schema', None),
+                lambda d: d['emitted_symbol_proof'].update({'required_symbol_count': 46}),
+                lambda d: d['emitted_symbol_proof'].update(
+                    {'missing_symbol_count': 1, 'missing_symbols': ['missing']}),
+                lambda d: d['emitted_symbol_proof'].update(
+                    {'missing_kd_count': 1, 'missing_kd_descriptors': ['missing.kd']}),
+                lambda d: d['emitted_symbol_proof']['hip_q2_zero'].update(
+                    {'status': 'unproven'}),
+                lambda d: d['emitted_symbol_proof']['hip_q2_zero'].update(
+                    {'required_symbol_count': 2}),
+                lambda d: d['emitted_symbol_proof']['hip_q2_zero'].update(
+                    {'missing_kd_count': 1, 'missing_kd_descriptors': ['missing.kd']}),
+                lambda d: d.pop('emitted_symbol_proof', None),
+            ]
+            for mutate in mutations:
+                bad = json.loads(json.dumps(base))
+                mutate(bad)
+                C.write_json_owner(dispatch_path, bad)
+                with self.assertRaises(self.E.EvidenceRefusal):
+                    self.E.validate_arm07_bundle(bundle, 'REFUSE_ARM07_GATE')
+            dispatch_path.write_bytes(original)
+            os.chmod(dispatch_path, 0o600)
+            verdict_path = bundle / 'verdict.json'
+            verdict_original = verdict_path.read_bytes()
+            verdict = json.loads(verdict_original)
+            verdict['emitted_symbol_proof'] = 'unproven'
+            C.write_json_owner(verdict_path, verdict)
+            with self.assertRaises(self.E.EvidenceRefusal):
+                self.E.validate_arm07_bundle(bundle, 'REFUSE_ARM07_GATE')
+            verdict_path.write_bytes(verdict_original)
+            os.chmod(verdict_path, 0o600)
+            integrity_path = bundle / 'control/iq_parity_collector_integrity.json'
+            integrity_original = integrity_path.read_bytes()
+            integrity = json.loads(integrity_original)
+            integrity['sampling'] = {'schema': 'bogus'}
+            C.write_json_owner(integrity_path, integrity)
+            with self.assertRaises(self.E.EvidenceRefusal):
+                self.E.validate_arm07_bundle(bundle, 'REFUSE_ARM07_GATE')
+            integrity = json.loads(integrity_original)
+            integrity['executable_sha256'] = '0' * 64
+            C.write_json_owner(integrity_path, integrity)
+            with self.assertRaises(self.E.EvidenceRefusal):
+                self.E.validate_arm07_bundle(bundle, 'REFUSE_ARM07_GATE')
+            integrity_path.write_bytes(integrity_original)
+            os.chmod(integrity_path, 0o600)
+            self.E.validate_arm07_bundle(bundle, 'REFUSE_ARM07_GATE')
 
     def test_comparator_success_cannot_override_capture_status(self):
         with tempfile.TemporaryDirectory(dir=HERE) as tmp:

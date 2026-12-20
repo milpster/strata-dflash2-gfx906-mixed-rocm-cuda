@@ -1,0 +1,14 @@
+{
+  "argv": [
+    "plan",
+    "--out",
+    "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/offline_checks/plan"
+  ],
+  "command": "plan",
+  "detail": "REFUSE_PACKAGE_DRIFT: restore launcher digest differs: /mnt/srcds/Strata/launch-prod-fastest-on-record-6e2b48f4-9d16742d.sh",
+  "exit": 2,
+  "finished_unix": 1797771556.712475,
+  "result": "refused",
+  "schema": "held-arm-collector-run-status-v1",
+  "started_unix": 1797771556.4481416
+}

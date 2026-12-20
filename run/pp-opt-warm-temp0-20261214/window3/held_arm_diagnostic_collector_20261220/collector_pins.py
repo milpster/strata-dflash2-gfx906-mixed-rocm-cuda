@@ -23,11 +23,11 @@ V = R / 'revision_even_pairs_gfx906'
 BUILD3F = ROOT / 'build-3f-wave64-diagnostic'
 RUN = ROOT / 'run'
 
-HARNESS_MANIFEST_SHA = '098babb92b1ebbec6d1c7b1df6bc10a5ff8bfa9b8d4b2087962ed41afb8700d1'
+HARNESS_MANIFEST_SHA = '60617edc851cbdd1dca5ebe6daa2021e64f59e0e967b7bcca20e31f97cbfbb51'
 HARNESS_ENTRY_COUNT = 7
 HARNESS_FILE_PINS = {
-    'hq_common.py': '4bdfba08316e4ee28b617e5933e83369e1991ce389ff97971ad7d73c58e7de30',
-    'hq_evidence.py': '5fa5fcab0d1cab09e11da9228b75b20b3a2c26b6d50c1a93afe57b5fae13846c',
+    'hq_common.py': '7410ef3d97f478cbe5581526eb833a739820fa7fbed9c70cfcea82756bf70673',
+    'hq_evidence.py': 'a54a7bc6d48b1e236bc3188c675abb8dce18e2dc734897818fab11c5819bbcf9',
     'hq_qualify.py': '2a0397da000cd63c2f7b3cef66eeefbfd2a7bdf1b5e933b87fa9d19cdee9c974',
     'hq_prepare.py': 'ff358366f939cb1736ecde8537377333fe15949d068a609ef5732e0e1d20aac2',
     'hq_mint.py': '9ab62a637984414111c7f667cf66baee9c34b5155e0ef2fea5532c3c11def2b9',
@@ -44,16 +44,19 @@ REVISION_MANIFEST_SHA = '3c9bfafc7808905b77f01c9eab2fd1046f9d1cf7969cf93ca5e3943
 REPAIR_SHA = '73d9dcb4ff2119be5a6e735a91cedb8b0febf6a3205f619608e7c90d1f91db98'
 OVERLAY_SHA = 'e81b62ddb2059ae3952a810358ee08aef5df54708f3242d2b79069ef4ad4e088'
 
-OFF_IQ = PARTS / 'control/iq_parity'
-ON_IQ = PARTS / 'candidate/iq_parity'
-OFF_IQ_SHA = 'd29cb6db41caa6dffe70e385761ee8cba70a35402f70a19c5a5d4a3eec4a8c21'
-ON_IQ_SHA = '5218ae8511008040c275a3f9b4306a59b8d71e5ab020a57af806f33778835ef6'
-OFF_HIP_Q2 = BUILD3F / 'control/hip_q2_zero'
-ON_HIP_Q2 = BUILD3F / 'candidate/hip_q2_zero'
-OFF_HIP_Q2_SHA = 'cd6e3a2b91a13b29e4b243d249842e2e67a5e6ed0de9c3d5b8cb4acac30b881f'
-OFF_HIP_Q2_BYTES = 5951712
-ON_HIP_Q2_SHA = '55083ed3006be6f72cc06da63b43cba0128522486717a0363a946d9050b89d56'
-ON_HIP_Q2_BYTES = 6016128
+ARM07_PROBE = WINDOW / 'arm07_checked_diagnostic_probe_20261220'
+OFF_IQ = ARM07_PROBE / 'control/iq_parity'
+ON_IQ = ARM07_PROBE / 'candidate/iq_parity'
+OFF_IQ_SHA = '29278a3ac1fa106a49dcf2e327963a9cd6856ccaef77d5633578943d93bd3d93'
+OFF_IQ_BYTES = 11447728
+ON_IQ_SHA = 'c732c60f3469104d246ba9428c061fb234305ce59687d1e1b117ba146ffc43e8'
+ON_IQ_BYTES = 11512160
+OFF_HIP_Q2 = ARM07_PROBE / 'control/hip_q2_zero'
+ON_HIP_Q2 = ARM07_PROBE / 'candidate/hip_q2_zero'
+OFF_HIP_Q2_SHA = '7e29ea2c4f13f0b3e430f0e533396c752d8573ba48dca8fba76c315c9555a9ef'
+OFF_HIP_Q2_BYTES = 5951880
+ON_HIP_Q2_SHA = '563263c4a72d48ff616c79fdfc0d0fdeccfac7b46c3fc4da11e68dee35556f0b'
+ON_HIP_Q2_BYTES = 6020392
 
 ARM06_ENGINE = WINDOW / 'candidate-pin-part3d-23c03e0ea4/rpcw-hip/strata'
 ARM06_ENGINE_SHA = 'ac44ee86435001f72658d5876a2aabde11112737b62bfe9fec2154baa1308891'
@@ -266,8 +269,8 @@ def verify_arm_pins():
         (ARM07_HELPER, HELPER_SHA, 'arm07 helper', HELPER_BYTES),
         (SERVER_SCRIPT, SERVER_SHA, 'server script', None),
         (TRIAL_LAUNCHER, TRIAL_LAUNCHER_SHA, 'trial launcher', None),
-        (OFF_IQ, OFF_IQ_SHA, 'control iq_parity', None),
-        (ON_IQ, ON_IQ_SHA, 'candidate iq_parity', None),
+        (OFF_IQ, OFF_IQ_SHA, 'control iq_parity', OFF_IQ_BYTES),
+        (ON_IQ, ON_IQ_SHA, 'candidate iq_parity', ON_IQ_BYTES),
         (OFF_HIP_Q2, OFF_HIP_Q2_SHA, 'control hip_q2_zero', OFF_HIP_Q2_BYTES),
         (ON_HIP_Q2, ON_HIP_Q2_SHA, 'candidate hip_q2_zero', ON_HIP_Q2_BYTES),
         (COMPARATOR, COMPARATOR_SHA, 'comparator script', None),
