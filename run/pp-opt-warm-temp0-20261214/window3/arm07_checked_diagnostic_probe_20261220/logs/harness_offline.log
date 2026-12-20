@@ -1,0 +1,11 @@
+............/mnt/srcds/Strata/run/port0218-server/serve/frontend.py:1142: DeprecationWarning: 'maxsplit' is passed as positional argument
+  name = re.split(r"[\s<>]", opener.lstrip(), 1)[0]
+...
+----------------------------------------------------------------------
+Ran 15 tests in 1.107s
+
+OK
+03_down_projection_default_control receipt_sha256=34130cb5f5be78a92b89d3848ff37972fbd9bdf11a314092ca73e26ab2b9260b bytes=2689 target=/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_qualification_harness_20261220/tmpdpo244_4/graded/qualification/03_down_projection_default_control.identity.json
+MINT PLAN ONLY — no files written
+03_down_projection_default_control receipt_sha256=34130cb5f5be78a92b89d3848ff37972fbd9bdf11a314092ca73e26ab2b9260b bytes=2689 target=/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/held_arm_qualification_harness_20261220/tmpdpo244_4/graded/qualification/03_down_projection_default_control.identity.json
+MINT EXECUTED

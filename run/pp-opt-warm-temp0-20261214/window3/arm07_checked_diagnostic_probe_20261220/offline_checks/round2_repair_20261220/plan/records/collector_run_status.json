@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "plan",
+    "--out",
+    "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/offline_checks/round2_repair_20261220/plan"
+  ],
+  "command": "plan",
+  "exit": 0,
+  "finished_unix": 1797779164.2003546,
+  "live_status": "not_run",
+  "plan_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/offline_checks/round2_repair_20261220/plan/records/collector_plan.json",
+  "result": "ok",
+  "schema": "held-arm-collector-run-status-v1",
+  "started_unix": 1797779163.2761905
+}

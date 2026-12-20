@@ -1203,6 +1203,67 @@ def check_gate_runtime(runtime, device, code):
     return device['id']
 
 
+ARM07_ATTRIBUTION_METHOD = 'rocclr_native_serial_case_markers_v1'
+ARM07_DEQUANT_EMITTED_SYMBOL_TO_ROUTE = {
+    '_ZN6strata7kernels12_GLOBAL__N_117dequant_gu_kernelEiPKvS3_lP6__halfPKf':
+        'dequant_gu_kernel',
+    '_ZN6strata7kernels12_GLOBAL__N_119dequant_flat_kernelI6__halfEEviPKvPT_PKf':
+        'dequant_flat_kernel<__half>',
+    '_ZN6strata7kernels12_GLOBAL__N_119dequant_flat_kernelIfEEviPKvPT_PKf':
+        'dequant_flat_kernel<float>',
+    '_ZN6strata7kernels12_GLOBAL__N_123dequant_gu_pairs_kernelEiPKvS3_lP6__halfPKf':
+        'dequant_gu_pairs_kernel',
+    '_ZN6strata7kernels12_GLOBAL__N_125dequant_flat_pairs_kernelI6__halfEEviPKvPT_PKf':
+        'dequant_flat_pairs_kernel<__half>',
+    '_ZN6strata7kernels12_GLOBAL__N_125dequant_flat_pairs_kernelIfEEviPKvPT_PKf':
+        'dequant_flat_pairs_kernel<float>',
+}
+ARM07_SUPPORT_EMITTED_SYMBOL_TO_ROUTE = {
+    '_ZN6strata7kernels12_GLOBAL__N_120quantize_q8_1_kernelEPKfP10block_q8_1x':
+        'quantize_q8_1_kernel',
+}
+for _t in (16, 17, 18, 21, 22, 29):
+    for _n in (1, 2, 3, 4, 5, 6):
+        ARM07_SUPPORT_EMITTED_SYMBOL_TO_ROUTE[
+            f'_ZN6strata7kernels12_GLOBAL__N_117mmvq_multi_kernelILi{_t}ELi{_n}ELb0ELb1EEEvPKhmPK10block_q8_1Pfiii'
+        ] = f'mmvq_multi_kernel<{_t},{_n},false,true>'
+    ARM07_SUPPORT_EMITTED_SYMBOL_TO_ROUTE[
+        f'_ZN6strata7kernels12_GLOBAL__N_117mmvq_multi_kernelILi{_t}ELi8ELb0ELb0EEEvPKhmPK10block_q8_1Pfiii'
+    ] = f'mmvq_multi_kernel<{_t},8,false,false>'
+for _traits_mangled, _traits_route in (
+        ('11SmallTraitsINS1_10IQ4NLBlockELi4EE', 'SmallTraits<IQ4NLBlock,4>'),
+        ('11IQ4XSTraits', 'IQ4XSTraits'),
+        ('9Q20Traits', 'Q20Traits'),
+        ('9Q3KTraits', 'Q3KTraits')):
+    for _n in (1, 2, 3, 4, 5, 6, 7, 8):
+        ARM07_SUPPORT_EMITTED_SYMBOL_TO_ROUTE[
+            f'_ZN6strata7kernels12_GLOBAL__N_123native_mmvq_wave_kernelINS1_{_traits_mangled}ELi{_n}ELi1ELb0EEEvPKNT_5BlockEPKNS1_8Q81BlockEPfiiPKi'
+        ] = f'native_mmvq_wave_kernel<{_traits_route},{_n},1,false>'
+ARM07_EMITTED_SYMBOL_TO_ROUTE = {
+    **ARM07_DEQUANT_EMITTED_SYMBOL_TO_ROUTE, **ARM07_SUPPORT_EMITTED_SYMBOL_TO_ROUTE}
+ARM07_ROUTE_TO_EMITTED_SYMBOLS = {}
+for _sym, _route in ARM07_EMITTED_SYMBOL_TO_ROUTE.items():
+    ARM07_ROUTE_TO_EMITTED_SYMBOLS.setdefault(_route, set()).add(_sym)
+ARM07_HIP_Q2_EMITTED_SYMBOLS = {
+    'OFF': frozenset({
+        '_ZN6strata7kernels12_GLOBAL__N_119dequant_flat_kernelI6__halfEEviPKvPT_PKf'}),
+    'ON': frozenset({
+        '_ZN6strata7kernels12_GLOBAL__N_125dequant_flat_pairs_kernelI6__halfEEviPKvPT_PKf'}),
+}
+ARM07_EMITTED_REQUIRED_COUNTS = {'OFF': 78, 'ON': 81}
+ARM07_CAPTURE_BINARIES = {
+    ('iq_parity', 'OFF'): (C.OFF_BIN, C.OFF_SHA),
+    ('iq_parity', 'ON'): (C.ON_BIN, C.ON_SHA),
+    ('hip_q2_zero', 'OFF'): (C.OFF_HIP_Q2, C.OFF_HIP_Q2_SHA),
+    ('hip_q2_zero', 'ON'): (C.ON_HIP_Q2, C.ON_HIP_Q2_SHA),
+}
+
+
+def arm07_required_emitted_symbols(arm):
+    return sorted(sym for sym in ARM07_EMITTED_SYMBOL_TO_ROUTE
+                  if arm == 'ON' or 'pairs_kernel' not in sym)
+
+
 def _validate_case_raw(row, capture_name, expected_route, expected_block, expected_grid,
                        raw_bytes, code):
     raw = row.get('raw')
@@ -1214,9 +1275,45 @@ def _validate_case_raw(row, capture_name, expected_route, expected_block, expect
                   and 0 <= byte_range[0] < byte_range[1] <= len(raw_bytes), code,
                   'case raw byte range is invalid')
     slice_text = decoded_slice(raw_bytes[byte_range[0]:byte_range[1]])
-    need_evidence(raw.get('shader_name') == expected_route and expected_route in slice_text,
-                  code, 'case raw shader name differs from expected route')
+    observed = raw.get('observed_symbol')
+    need_evidence(isinstance(observed, str)
+                  and observed in ARM07_EMITTED_SYMBOL_TO_ROUTE
+                  and ARM07_EMITTED_SYMBOL_TO_ROUTE[observed] == expected_route, code,
+                  'case raw emitted symbol is not proven for the expected route')
+    need_evidence(raw.get('shader_name') == observed
+                  and raw.get('decoded_route') == expected_route, code,
+                  'case raw observed symbol or decoded route differs')
+    shader_line = raw.get('shader_line')
+    need_evidence(isinstance(shader_line, str)
+                  and f'ShaderName : {observed}' in shader_line
+                  and shader_line in slice_text
+                  and f'ShaderName : {observed}' in slice_text, code,
+                  'case raw slice lacks the emitted ShaderName line')
+    mapping = raw.get('symbol_to_object_mapping')
     packet = raw.get('dispatch_packet')
+    need_evidence(isinstance(mapping, dict)
+                  and mapping.get('basis') == ARM07_ATTRIBUTION_METHOD
+                  and mapping.get('kernel_symbol') == observed
+                  and mapping.get('decoded_route') == expected_route
+                  and mapping.get('symbol_basis') == 'exact_pinned_binary_emitted_symbol_to_route',
+                  code, 'case raw symbol-to-object mapping is not proven')
+    if isinstance(packet, dict):
+        need_evidence(mapping.get('kernel_obj') == packet.get('kernel_obj'), code,
+                      'case raw symbol-to-object mapping kernel_obj differs')
+    linkage = mapping.get('dispatch_id_linkage')
+    shader_did, packet_did = raw.get('shader_dispatch_id'), raw.get('dispatch_id')
+    need_evidence(isinstance(linkage, dict)
+                  and linkage.get('shader_dispatch_id') == shader_did
+                  and linkage.get('packet_dispatch_id') == packet_did, code,
+                  'case raw dispatch-id linkage differs')
+    if shader_did is None and packet_did is None:
+        need_evidence(linkage.get('status') == 'both_absent_serial_submit_context', code,
+                      'case raw absent dispatch-id linkage status differs')
+    else:
+        need_evidence(shader_did is not None and packet_did is not None
+                      and shader_did == packet_did
+                      and linkage.get('status') == 'equal', code,
+                      'case raw dispatch-id linkage is mismatched or one-sided')
     need_evidence(isinstance(packet, dict) and packet.get('type') == 2, code,
                   'case dispatch packet is not type=2')
     grid_raw, workgroup = packet.get('grid'), packet.get('workgroup')
@@ -1279,10 +1376,133 @@ def _validate_dispatch_case(row, arm, expected, capture_name, raw_bytes, code, k
                        expected['grid'], raw_bytes, code)
 
 
+def _validate_exact_mode_proof(record, arm, binary_sha, code):
+    need_evidence(isinstance(record, dict)
+                  and record.get('schema') == 'arm07-exact-mode-proof-arm-v1'
+                  and record.get('arm') == arm
+                  and record.get('status') == 'proved'
+                  and record.get('binary_sha256') == binary_sha, code,
+                  f'{arm} dispatch exact-mode proof is missing, unproved or drift')
+    need_evidence(record.get('default_byte') == '01'
+                  and type(record.get('getter_call_sites')) is int
+                  and record['getter_call_sites'] >= 1
+                  and record.get('setter_call_sites') == 0
+                  and record.get('getter_references_g_multi_exact') is True, code,
+                  f'{arm} dispatch exact-mode proof details differ')
+
+
+def _validate_emitted_symbol_proof(record, arm, binary_sha, code):
+    need_evidence(isinstance(record, dict)
+                  and record.get('schema') == 'arm07-emitted-symbol-proof-arm-v1'
+                  and record.get('arm') == arm
+                  and record.get('status') == 'proved'
+                  and record.get('binary_sha256') == binary_sha, code,
+                  f'{arm} dispatch emitted-symbol proof is missing, unproved or drift')
+    required = arm07_required_emitted_symbols(arm)
+    required_sha = C.sha_bytes('\n'.join(required).encode('ascii'))
+    need_evidence(record.get('required_symbol_count') == ARM07_EMITTED_REQUIRED_COUNTS[arm]
+                  and record.get('required_symbol_count') == len(required)
+                  and record.get('required_symbols_sha256') == required_sha
+                  and record.get('missing_symbol_count') == 0
+                  and record.get('missing_kd_count') == 0
+                  and record.get('missing_symbols') == []
+                  and record.get('missing_kd_descriptors') == []
+                  and type(record.get('embedded_et_dyn_elf_count')) is int
+                  and record['embedded_et_dyn_elf_count'] >= 1, code,
+                  f'{arm} dispatch emitted-symbol proof counts, missing symbols or descriptors differ')
+    hip = record.get('hip_q2_zero')
+    hip_bin, hip_sha = ARM07_CAPTURE_BINARIES[('hip_q2_zero', arm)]
+    hip_required = sorted(ARM07_HIP_Q2_EMITTED_SYMBOLS[arm])
+    hip_sha_required = C.sha_bytes('\n'.join(hip_required).encode('ascii'))
+    need_evidence(isinstance(hip, dict)
+                  and hip.get('schema') == 'arm07-emitted-symbol-proof-binary-v1'
+                  and hip.get('status') == 'proved'
+                  and hip.get('binary_path') == str(hip_bin)
+                  and hip.get('binary_sha256') == hip_sha
+                  and hip.get('required_symbol_count') == len(hip_required)
+                  and hip.get('required_symbols_sha256') == hip_sha_required
+                  and hip.get('missing_symbol_count') == 0
+                  and hip.get('missing_kd_count') == 0
+                  and hip.get('missing_symbols') == []
+                  and hip.get('missing_kd_descriptors') == []
+                  and type(hip.get('embedded_et_dyn_elf_count')) is int
+                  and hip['embedded_et_dyn_elf_count'] >= 1, code,
+                  f'{arm} dispatch hip_q2_zero emitted-symbol proof is missing, unproved or differs')
+
+
+def _validate_collector_sampling(record, code):
+    need_evidence(isinstance(record, dict)
+                  and record.get('schema') == 'held-arm-resource-sampler-v1', code,
+                  'collector sampling record schema differs')
+    sampler = record.get('sampler')
+    need_evidence(isinstance(sampler, dict), code, 'collector sampling block missing')
+    interval = sampler.get('interval_seconds')
+    need_evidence(isinstance(interval, (int, float)) and interval > 0, code,
+                  'collector sampling cadence missing or non-positive')
+    units = sampler.get('units')
+    need_evidence(isinstance(units, dict) and units.get('memory') == 'KiB'
+                  and units.get('vram') == 'bytes' and units.get('elapsed') == 'seconds', code,
+                  'collector sampling units differ')
+    for key in ('started_unix', 'finished_unix', 'elapsed_seconds'):
+        need_evidence(isinstance(record.get(key), (int, float)), code,
+                      f'collector sampling timestamp/elapsed missing: {key}')
+    need_evidence(record['finished_unix'] >= record['started_unix'], code,
+                  'collector sampling finish precedes start')
+    need_evidence(type(record.get('sample_count')) is int and record['sample_count'] >= 1, code,
+                  'collector sampling has no samples')
+    times = record.get('sample_unix_times')
+    need_evidence(isinstance(times, list) and len(times) == record['sample_count']
+                  and all(isinstance(v, (int, float)) for v in times), code,
+                  'collector sampling sample timestamps differ from sample count')
+    need_evidence(isinstance(record.get('gaps'), list)
+                  and isinstance(record.get('faults'), list), code,
+                  'collector sampling gaps/faults list missing')
+    need_evidence(isinstance(record.get('peak_note'), str)
+                  and record['peak_note'].strip(), code,
+                  'collector sampling peak note missing')
+    device = record.get('device_identity')
+    need_evidence(isinstance(device, dict) and device.get('gfx') == 'gfx906'
+                  and device.get('pinned') is True and isinstance(device.get('id'), str)
+                  and device['id'].strip(), code,
+                  'collector sampling GPU identity missing or unpinned')
+
+
+def _validate_collector_integrity(path, ref, arm, capture, expected_bin, expected_sha,
+                                  device_id, code):
+    integrity_path = Path(path).parent / f'{capture}_collector_integrity.json'
+    raw = owner_file_bytes(integrity_path, code)
+    try:
+        rec = json.loads(raw)
+    except ValueError as exc:
+        raise EvidenceRefusal(f'{code}: invalid collector integrity JSON: {exc}') from exc
+    need_evidence(isinstance(rec, dict)
+                  and rec.get('schema') == 'wave64-gate-collector-integrity-v1'
+                  and rec.get('arm') == arm and rec.get('capture') == capture, code,
+                  f'{capture} collector integrity identity differs')
+    exe = rec.get('executable')
+    need_evidence(isinstance(exe, str) and exe
+                  and Path(exe).resolve() == Path(expected_bin).resolve()
+                  and rec.get('executable_sha256') == expected_sha, code,
+                  f'{capture} collector integrity executable differs from pinned binary')
+    need_evidence(rec.get('raw_sha256') == ref.get('sha256')
+                  and rec.get('raw_bytes') == ref.get('bytes')
+                  and rec.get('collector_status') == ref.get('collector_status')
+                  and rec.get('integrity') == ref.get('integrity')
+                  and rec.get('eof_complete') is True and rec.get('ordering_verified') is True
+                  and rec.get('collector_exit') == 0 and rec.get('probe_exit') == 0
+                  and rec.get('signal') is None and rec.get('timeout') is False, code,
+                  f'{capture} collector integrity record differs from raw capture reference')
+    _validate_collector_sampling(rec.get('sampling'), code)
+    need_evidence(isinstance(device_id, str) and device_id.strip()
+                  and rec['sampling'].get('device_identity', {}).get('id') == device_id, code,
+                  f'{capture} collector sampling device identity differs')
+
+
 def _validate_raw_capture_refs(data, arm, base, code):
     captures = data.get('raw_captures')
     need_evidence(isinstance(captures, dict) and set(captures) == {'iq_parity', 'hip_q2_zero'},
                   code, 'raw capture references are incomplete')
+    device_id = (data.get('device') or {}).get('id')
     result = {}
     for name in ('iq_parity', 'hip_q2_zero'):
         ref = captures[name]
@@ -1295,6 +1515,9 @@ def _validate_raw_capture_refs(data, arm, base, code):
                       and ref.get('signal') is None and ref.get('timeout') is False
                       and ref.get('arm') == arm, code,
                       f'raw capture {name} collector/integrity/exit evidence is not clean')
+        expected_bin, expected_sha = ARM07_CAPTURE_BINARIES[(name, arm)]
+        _validate_collector_integrity(path, ref, arm, name, expected_bin, expected_sha,
+                                      device_id, code)
         result[name] = (path, raw)
     return result
 
@@ -1311,6 +1534,8 @@ def validate_dispatch_file(path, raw, arm, binary_sha, code):
                   f'{arm} dispatch witness identity differs')
     need_evidence(data.get('status') == 'pass' and data.get('cases_complete') is True, code,
                   f'{arm} dispatch witness is not complete/pass')
+    _validate_exact_mode_proof(data.get('exact_mode_proof'), arm, binary_sha, code)
+    _validate_emitted_symbol_proof(data.get('emitted_symbol_proof'), arm, binary_sha, code)
     check_gate_runtime(data.get('runtime'), data.get('device'), code)
     base = Path(path).parent
     captures = _validate_raw_capture_refs(data, arm, base, code)
@@ -1371,8 +1596,10 @@ def validate_arm07_bundle(directory, code='REFUSE_ARM07_GATE'):
     need_evidence(verdict.get('schema') == 'wave64-device-gate-verdict-v1'
                   and verdict.get('status') == 'pass' and verdict.get('off_on_cases_complete') is True
                   and verdict.get('off_binary_sha256') == C.OFF_SHA
-                  and verdict.get('on_binary_sha256') == C.ON_SHA, code,
-                  'device gate verdict is not a complete pass for both pinned diagnostics')
+                  and verdict.get('on_binary_sha256') == C.ON_SHA
+                  and verdict.get('exact_mode_proof') == 'proved'
+                  and verdict.get('emitted_symbol_proof') == 'proved', code,
+                  'device gate verdict is not a complete pass with proved diagnostic proofs')
     need_evidence(verdict.get('off_dispatch_sha256') == C.sha_bytes(raws['off_dispatch'])
                   and verdict.get('on_dispatch_sha256') == C.sha_bytes(raws['on_dispatch'])
                   and verdict.get('parity_sha256') == C.sha_bytes(raws['parity'])

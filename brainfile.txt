@@ -4307,4 +4307,22 @@ PROJECT STATUS AND BRAINFILE HANDOFF 2026-12-17
     Sources: part3f RUNBOOK_COMMANDS.txt:26 says command inputs to a separately reviewed collector, not a ready-to-run pipeline; NAMED_GAPS.txt lists observer/capture qualification, runtime/device pinning, full OFF/ON evidence not done; wave64 runbook provides no serving launch/restore/promotion command; SERVING_BUILD_COMMANDS.txt is a CPU-only build recipe.
     A separately reviewed diagnostic collector and serving/restore procedure plus one real Swift completion are still required before the qualification window.
     Next: offline build of held_arm_diagnostic_collector, Oracle review, diagnostic stage with prod down then restore verified, qualification stage via hq_qualify, evidence review/mint, graded window via frozen window_runner.py.
+    UPDATE 2026-12-20 CLOSED: held_arm_diagnostic_collector built and Oracle-approved 2026-12-20. New pending steps: build arm 06 observer/trace, build arm 07 diagnostic probe, integrate both into collector, then live stages (diagnostic stage with prod down, qualification stage, evidence review/mint, graded window).
     Proposed IDs/paths unchanged: qualification 20261220a1b2c3d4e5f60718293a4b5c -> .../held_arm_qualification_20261220; graded 20261220f1e2d3c4b5a69788796a5b4d -> .../graded_ten_arm_window_20261220. Nothing live run yet.
+
+2026-12-20 held-arm diagnostic collector built, Oracle reviews and remaining gaps
+  Collector package
+    Located at run/pp-opt-warm-temp0-20261214/window3/held_arm_diagnostic_collector_20261220/ (8 files: README.md, collector_arm06.py, collector_arm07.py, collector_common.py, collector_main.py, collector_pins.py, test_collector_offline.py, SHA256SUMS). SHA256SUMS digest 2ab2c5dc567ebec6f77c1e37cff453e6d088a1d6faea923c9c5b198944f3bf71.
+    Digests and sizes: README.md 1e4405802ca95bc0aeaa4f177090e478d9fdf57b1e54331059b5d011f4b3ad37 (21779 B); collector_arm06.py 8f45e222d2cc225c78ab0b2c06b2594c195a0ea407e54e453f32c8adb56bcf98 (35772 B); collector_arm07.py cebbe8ed3bda033b1a0b9676d9ec00baaad6e1b4243f9c85f4a5bba48a427a19 (77209 B); collector_common.py 7445befc5b0302ddda6d3042733cbaf969b237571fdb595a9edd8d818dfcd09a (40326 B); collector_main.py f626d35d1c54695c45e07a6264a5565ca13d8e40230512ec532db7b5183f15a6 (8168 B); collector_pins.py 0843fd0652685d6e931f24a368c423c31dc50cecc9cf5b9a6f32a2a88d297e11 (20076 B); test_collector_offline.py cb541dd4435b0cfbbf3f73e7a845bd400cbfb651dc7556ad8e71528f941f9946 (50098 B).
+  Oracle reviews
+    First review REJECTED with 10 defects; repaired, 23/23 tests passed.
+    Second review REJECTED with 2 arm 06 live ordering defects: ResourceSampler built without device and stopped before identity, and device provenance /proc environ read after stop_trial_lane.
+    Repaired v3: env-based provenance captured while engine live before stop; device assigned to sampler before stop; table digest lookup fix; watch_exe JSON serialization.
+    Final Oracle APPROVED: 25/25 offline tests OK, sha256sum -c SHA256SUMS exit 0, frozen packages/harness untouched, no pycache/tmp, untracked/uncommitted at review time.
+  Remaining fail-closed gaps (unchanged, not fabricated)
+    Arm 06 complete per-dispatch/cached-hit observer absent; collector refuses coverage_unobservable.
+    Arm 07 fixture same-case completion evidence absent because pinned iq_parity ignores API return values.
+    Arm 07 dispatch identity absent because native ROCm 6.1.0 log has no shared dispatch id and ROCm 7 tools forbidden.
+    Collector does not stop/start prod; restore-verify only verifies and times post-restore Swift completion.
+  Operator decisions 2026-12-20 on the two gap questions
+    Arm 06: "Build reviewed observer/trace". Arm 07: "Build reviewed diagnostic probe (Recommended)". Both are offline design/build, Oracle review, and operator sign-off on changed observation methodology (rules 45-46) before any live use. No live stage authorized/run yet; prod not stopped; graded window not run.

@@ -1,0 +1,2 @@
+11512160 bytes /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/candidate/iq_parity
+6020392 bytes /mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/candidate/hip_q2_zero

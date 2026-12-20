@@ -1,0 +1,21 @@
+{
+  "argv": [
+    "arm06-offline-report",
+    "--out",
+    "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/offline_checks/arm06_repair_20261220"
+  ],
+  "command": "arm06-offline-report",
+  "coverage_status": {
+    "code": "coverage_unobservable",
+    "preflight_path": "/mnt/srcds/Strata/run/pp-opt-warm-temp0-20261214/window3/arm07_checked_diagnostic_probe_20261220/offline_checks/arm06_repair_20261220/records/arm06_preflight.json",
+    "reason": "strict verbose per-dispatch coverage is unobservable from stock log alone",
+    "reviewed_observer_present": false,
+    "status": "fail"
+  },
+  "exit": 4,
+  "finished_unix": 1797777261.6657443,
+  "live_status": "not_run",
+  "result": "coverage_unobservable",
+  "schema": "held-arm-collector-run-status-v1",
+  "started_unix": 1797777260.6520176
+}

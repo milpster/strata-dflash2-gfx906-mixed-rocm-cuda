@@ -41,10 +41,18 @@ ADDENDUM_SHA = '283b6962a777ff7a5d5c7bad82654c04037cc411203459980efe1904211ef039
 TABLE = Path('/mnt/srcds/Strata/tuning/gfx906-down-dense-v1.txt')
 GATE_RUNBOOK = WINDOW / 'wave64_device_gate_plan_revision2_20261217/WAVE64_DEVICE_GATE_RUNBOOK.txt'
 GATE_RUNBOOK_SHA = '70d52bb392d977addfa7f93283b2d6a596ea6a5ee6710c1b037ba043911a978c'
-OFF_BIN = WINDOW / 'part3f_diagnostic_executables_20261217/control/iq_parity'
-ON_BIN = WINDOW / 'part3f_diagnostic_executables_20261217/candidate/iq_parity'
-OFF_SHA = 'd29cb6db41caa6dffe70e385761ee8cba70a35402f70a19c5a5d4a3eec4a8c21'
-ON_SHA = '5218ae8511008040c275a3f9b4306a59b8d71e5ab020a57af806f33778835ef6'
+OFF_BIN = WINDOW / 'arm07_checked_diagnostic_probe_20261220/control/iq_parity'
+ON_BIN = WINDOW / 'arm07_checked_diagnostic_probe_20261220/candidate/iq_parity'
+OFF_SHA = '29278a3ac1fa106a49dcf2e327963a9cd6856ccaef77d5633578943d93bd3d93'
+OFF_BYTES = 11447728
+ON_SHA = 'c732c60f3469104d246ba9428c061fb234305ce59687d1e1b117ba146ffc43e8'
+ON_BYTES = 11512160
+OFF_HIP_Q2 = WINDOW / 'arm07_checked_diagnostic_probe_20261220/control/hip_q2_zero'
+ON_HIP_Q2 = WINDOW / 'arm07_checked_diagnostic_probe_20261220/candidate/hip_q2_zero'
+OFF_HIP_Q2_SHA = '7e29ea2c4f13f0b3e430f0e533396c752d8573ba48dca8fba76c315c9555a9ef'
+OFF_HIP_Q2_BYTES = 5951880
+ON_HIP_Q2_SHA = '563263c4a72d48ff616c79fdfc0d0fdeccfac7b46c3fc4da11e68dee35556f0b'
+ON_HIP_Q2_BYTES = 6020392
 PAYLOAD_SHA = '1f07079669e01da3b66e160d5bcceeadfda78073639e17a64033728109a47581'
 FROZEN_MANIFEST_SHA = '3aa6215b06a4b6a01136370e12bf5ba49dade2507fcb5fc48040aa4e5f8bcc79'
 FROZEN_ENTRY_COUNT = 37
@@ -239,18 +247,24 @@ def verify_frozen_packages():
         raise HarnessRefusal(f'REFUSE_PACKAGE_DRIFT: cannot read tuning table: {exc}') from exc
     need(sha_file(window_runner.TRIAL_LAUNCH) == admission.LAUNCHER_SHA, 'REFUSE_PACKAGE_DRIFT',
          'frozen trial launcher pin differs')
-    for label, path, digest in (('probe spec', PROBE_SPEC, PROBE_SPEC_SHA),
-                                ('verbose addendum', ADDENDUM, ADDENDUM_SHA),
-                                ('gate runbook', GATE_RUNBOOK, GATE_RUNBOOK_SHA),
-                                ('off iq_parity', OFF_BIN, OFF_SHA),
-                                ('on iq_parity', ON_BIN, ON_SHA)):
+    for label, path, digest, size in (('probe spec', PROBE_SPEC, PROBE_SPEC_SHA, None),
+                                       ('verbose addendum', ADDENDUM, ADDENDUM_SHA, None),
+                                       ('gate runbook', GATE_RUNBOOK, GATE_RUNBOOK_SHA, None),
+                                       ('off iq_parity', OFF_BIN, OFF_SHA, OFF_BYTES),
+                                       ('on iq_parity', ON_BIN, ON_SHA, ON_BYTES),
+                                       ('off hip_q2_zero', OFF_HIP_Q2, OFF_HIP_Q2_SHA, OFF_HIP_Q2_BYTES),
+                                       ('on hip_q2_zero', ON_HIP_Q2, ON_HIP_Q2_SHA, ON_HIP_Q2_BYTES)):
         try:
             need(path.is_file() and not path.is_symlink(), 'REFUSE_PACKAGE_DRIFT',
                  f'missing pinned {label}: {path}')
             actual = sha_file(path)
+            actual_size = path.stat().st_size
         except OSError as exc:
             raise HarnessRefusal(f'REFUSE_PACKAGE_DRIFT: cannot read pinned {label}: {exc}') from exc
         need(actual == digest, 'REFUSE_PACKAGE_DRIFT', f'{label} digest differs: {path}')
+        if size is not None:
+            need(actual_size == size, 'REFUSE_PACKAGE_DRIFT',
+                 f'{label} byte size differs: {path}')
     need(admission.WORKLOAD.get('messages_sha256') == PAYLOAD_SHA, 'REFUSE_PACKAGE_DRIFT',
          'frozen workload payload pin differs')
     return True
@@ -325,7 +339,8 @@ def pin_assets(numbers):
         data['frozen'][name] = dict(manifest_rows[name])
     data['frozen']['manifest_files'] = manifest_rows
     data['frozen']['table'] = {'sha256': sha_file(TABLE), 'bytes': TABLE.stat().st_size}
-    for label, path in (('off_iq_parity', OFF_BIN), ('on_iq_parity', ON_BIN)):
+    for label, path in (('off_iq_parity', OFF_BIN), ('on_iq_parity', ON_BIN),
+                        ('off_hip_q2_zero', OFF_HIP_Q2), ('on_hip_q2_zero', ON_HIP_Q2)):
         need(path.is_file() and not path.is_symlink(), 'REFUSE_PACKAGE_DRIFT',
              f'missing pinned diagnostic binary: {path}')
         data['frozen'][label] = {'sha256': sha_file(path), 'bytes': path.stat().st_size}
