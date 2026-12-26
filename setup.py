@@ -4964,8 +4964,14 @@ def engine_from_feed(eng: Path, updating: bool = False) -> Path | None:
     if meta.get("source") != "prebuilt":                # the setup's own books: a ready-made engine, not one compiled here
         meta["source"] = "prebuilt"
         (tmp / "BUILD.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
-    (eng / "BUILD.json").replace(eng / "BUILD.json.prev") if (eng / "BUILD.json").exists() else None
-    install_unpacked(tmp, eng)
+    try:
+        install_unpacked(tmp, eng)
+    except EnginePackageRefused as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        engine_package_refused(e, updating, f"The unpacked copy was removed; the package itself stays in {store}. "
+                                            f"Delete {store} before running setup again so a corrected package is the "
+                                            f"one that is used.")
+        return None
     shutil.rmtree(tmp, ignore_errors=True)
     if not (eng / EXE).exists():
         fail("the engine package from the update feed has no " + EXE)
@@ -5046,7 +5052,13 @@ def get_prebuilt_hip(url_base, gpu, updating=False) -> Path | None:
         shutil.rmtree(tmp, ignore_errors=True)
         drop_archive(z)
         return None
-    install_unpacked(tmp, eng)
+    try:
+        install_unpacked(tmp, eng)
+    except EnginePackageRefused as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        drop_archive(z)               # setup's copy in eng; a package the person points --prebuilt at is never touched
+        engine_package_refused(e, updating, "The refused download was deleted, so the next run fetches it again.")
+        return None
     shutil.rmtree(tmp, ignore_errors=True)
     drop_archive(z)
     hip_runtime_beside_exe(eng)                        # #468 #461
@@ -5658,6 +5670,24 @@ def engine_refused(asset: str, e: Exception, updating: bool) -> None:
     say("       Nothing was replaced. The bad download was deleted; run setup again to fetch it afresh.")
 
 
+class EnginePackageRefused(RuntimeError):
+    """A package install_unpacked() will not install: an entry would overwrite the engine's tracked source or one of
+    setup's own files in engine/.  A class of its own, so callers catch a refusal and not every RuntimeError an
+    install or its surroundings can raise."""
+
+
+def engine_package_refused(e: EnginePackageRefused, updating: bool, after: str) -> None:
+    """Report a package setup will not install, and either stop setup or keep the engine that is installed.
+
+    A first install has nothing to fall back to, so it stops with the reason `e` gives; an update keeps the
+    engine it has, which a refusal never touched.  `after` says what this caller did with the package, so the
+    person knows whether the next run fetches it again or still finds it."""
+    if updating:
+        warn(f"keeping the engine that is installed: {e} {after}")
+        return
+    fail(f"{e} {after}")
+
+
 def prebuilt_bases(url_base) -> list[str]:
     """Where to look for the ready-made engine, in order (each ending in a slash).  The default: the release of this
     checkout's version first, then the latest (#214); an explicit --prebuilt / STRATA_PREBUILT_URL: only that."""
@@ -5672,6 +5702,18 @@ def prebuilt_bases(url_base) -> list[str]:
 
 PREVIOUS_ENGINE = ".previous"
 
+#: Names install_unpacked() must never move into engine/: the engine's tracked source tree (the same list as
+#: terminal/setup.py's ENGINE_SOURCE_ENTRIES) and setup's own scratch and bookkeeping entries.
+ENGINE_SOURCE_ENTRIES = frozenset({"CMakeLists.txt", "CMakePresets.json", "src", "include", "cmake", "third_party",
+                                   "metal", "sycl", "spark", "bench", "tests"})
+ENGINE_INSTALL_PROTECTED = ENGINE_SOURCE_ENTRIES | frozenset({PREVIOUS_ENGINE, "_unpack", ".swap", "BUILD.json.prev"})
+
+
+def protected_engine_entry(name: str, names: frozenset[str]) -> bool:
+    """Is `name` one of `names`?  Compared case-insensitively: Windows and default macOS filesystems resolve SRC to
+    src, and a case-insensitive Linux mount does too, so a case variant must not slip past the guard."""
+    return name.casefold() in {n.casefold() for n in names}
+
 
 def engine_version_of(folder: Path) -> str:
     try:
@@ -5680,12 +5722,47 @@ def engine_version_of(folder: Path) -> str:
         return "?"
 
 
+def _refuse_protected_archive_entries(new: list[Path], eng: Path) -> None:
+    """The package entry install_unpacked() must not move, said accurately enough to act on.  It does not say what
+    became of the package: the caller that unpacked it says that, because only it knows whether the package is a
+    download setup can delete or a folder the person keeps."""
+    for p in new:
+        if protected_engine_entry(p.name, ENGINE_INSTALL_PROTECTED):
+            why = ((f"a macOS engine package carries its Metal kernel sources as 'metal', and this checkout keeps the "
+                    f"engine's own Metal source in {eng / 'metal'}: the app (or `strata launch`) installs such a "
+                    f"package as a component on a Mac, not in that folder, and metal/setup_mac.py builds from source. "
+                    f"setup will not install it over the source.") if p.name.casefold() == "metal" else
+                   f"an official package does not carry {p.name!r}. Remove {p.name!r} from the package and run "
+                   f"setup again.")
+            raise EnginePackageRefused(
+                f"the engine package carries {p.name!r}, a name setup keeps for the engine's tracked "
+                f"source or its own files in {eng}: installing it would overwrite what setup keeps there, so "
+                f"nothing was installed. {why}")
+
+
+def _refuse_displaced_source(prev: Path, eng: Path) -> None:
+    if not prev.is_dir():
+        return
+    for p in prev.iterdir():
+        if protected_engine_entry(p.name, ENGINE_SOURCE_ENTRIES):
+            raise EnginePackageRefused(
+                f"{prev} holds {p.name!r}, which looks like engine source moved aside by an earlier archive; setup "
+                f"will not delete it; nothing was installed. Move {prev / p.name} back to {eng / p.name} (or run "
+                f"`setup.py --rollback-engine`, which swaps it back but also moves the archive's {p.name!r} into "
+                f"{prev}: delete that copy afterwards), then run setup again.")
+
+
 def install_unpacked(tmp: Path, eng: Path) -> None:
     """#670: the unpacked engine (tmp) replaces the installed one in `eng`, which is kept, one generation, in
     eng/.previous (about 210 MiB): a new engine that turns out bad has a way back (`setup.py --rollback-engine`).  The
-    swap is all or nothing: a failure part-way puts the old files back instead of leaving a mix of old and new."""
+    swap is all or nothing: a failure part-way puts the old files back instead of leaving a mix of old and new.  An
+    archive entry named like the tracked source, or like setup's own scratch files, is refused before any engine entry
+    moves.  `tmp` is the caller's: nothing here removes it, before or after a refusal, so the caller disposes of it
+    the same way it created it."""
     prev = eng / PREVIOUS_ENGINE
     new = list(tmp.iterdir())
+    _refuse_protected_archive_entries(new, eng)
+    _refuse_displaced_source(prev, eng)
     old = [eng / p.name for p in new if p.name != PREVIOUS_ENGINE and (eng / p.name).exists()]
     if (eng / KQ_LIB).exists() and all(p.name != KQ_LIB for p in new):   # a zip without strata_kq: an older one of
         old.append(eng / KQ_LIB)                       # another build would only be refused (kept in .previous too)
@@ -5707,8 +5784,9 @@ def install_unpacked(tmp: Path, eng: Path) -> None:
             shutil.move(str(prev / dst.name), str(dst))
         shutil.rmtree(prev, ignore_errors=True)
         raise
-    # #1403 debt: get_prebuilt moved the old BUILD.json aside (BUILD.json.prev) instead of deleting it; it goes with the
-    # engine it describes, so engine_version_of(.previous) says the version instead of "?"
+    # #1403 debt: older setups moved the old BUILD.json aside (BUILD.json.prev) instead of letting install_unpacked
+    # move it with the rest; a leftover goes with the engine it describes, so engine_version_of(.previous) says the
+    # version instead of "?"
     kept = eng / "BUILD.json.prev"
     if kept.exists():
         try:
@@ -5771,7 +5849,6 @@ def get_prebuilt(url_base, gpu, vision, updating=False, toolkit=13) -> Path | No
             ok("ready-made engine already installed")
             return eng
         say(f"  Updating the ready-made engine ({meta.get('version')} -> {'.'.join(map(str, MIN_ENGINE))} or newer) ...")
-        info.replace(eng / "BUILD.json.prev")   # kept for the .previous copy
     if is_arm64() and sys.platform.startswith("linux"):
         # a DGX Spark: the release has no flat engine zip for it (and the CUDA 12 engine is x86). The signed feed has the linux-aarch64
         # package when the release carries one; without it the caller compiles (spark/build_engine.sh does the same by hand)
@@ -5837,7 +5914,13 @@ def get_prebuilt(url_base, gpu, vision, updating=False, toolkit=13) -> Path | No
         shutil.rmtree(tmp, ignore_errors=True)
         drop_archive(z)
         return None
-    install_unpacked(tmp, eng)
+    try:
+        install_unpacked(tmp, eng)
+    except EnginePackageRefused as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        drop_archive(z)               # setup's copy in eng; a package the person points --prebuilt at is never touched
+        engine_package_refused(e, updating, "The refused download was deleted, so the next run fetches it again.")
+        return None
     shutil.rmtree(tmp, ignore_errors=True)
     drop_archive(z)
     if not (eng / EXE).exists():
@@ -5987,7 +6070,7 @@ def update_installed_engine(url_base, toolkit=None) -> None:
             warn(f"updating the engine failed ({e})")
     if new is None:
         if not info.exists():
-            info.write_text(meta_text)                 # get_prebuilt drops it before downloading: put it back
+            info.write_text(meta_text)                 # a failed swap can leave the record in .previous: put it back
         warn(f"could not update the engine: starting the installed {meta.get('version')}")
         return
     pip_cuda_libs(toolkit)
@@ -6914,7 +6997,7 @@ def write_config(path: Path, cfg: dict):
 # then applies the person's options over the generated ones
 SETUP_KEYS = frozenset({"exe", "args", "cwd", "tokenizer", "model_name", "log", "lib_dirs", "port", "backend", "env",
                         "gpu", "gpus_asked", "gpus_by", "layer_split", "host", "api_key", "draft_vocab", "vision", "args_written",
-                        "drafter", "dflash2", "dflash2_quant", "dflash2_source", "dflash", "dflash_quant", "dflash_source"})
+                        "drafter", "dflash2", "dflash2_quant", "dflash2_source", "dflash", "dflash_quant", "dflash_source", "dflash_head"})
 SETUP_ENV = frozenset({"STRATA_HIPBLASLT_TUNING", "STRATA_ROCBLAS_TUNING", "STRATA_RESIDENT_PIN", "STRATA_NO_ARENA_THP", "STRATA_MMQ_KQ", "STRATA_HC_Q8",
                        "STRATA_ROUTE_TAIL_SKIP"}) | frozenset(GFX1103_SWITCHES) | frozenset(GFX1150_SWITCHES)   # the "env" entries setup writes (the gfx1103 switches are setup's too: a re-run refreshes them, they do not linger)
 # 0.1.44 added these three, written for Unsloth's files only (unsloth_default_env).  In any other model's config they are the
@@ -10242,10 +10325,6 @@ def main() -> int:
                     help="the draft layer (MTP): off starts the model without it, which frees about 1 GB of graphics memory "
                          "for the expert cache and takes less RAM, at the price of speed; it is kept in the run config "
                          "(\"mtp\": false) and a later setup run does not undo it. on: back to the default")
-    ap.add_argument("--drafter", choices=["mtp", "dflash2"],
-                    help="which drafter this model will use. dflash2: the MTP draft layer's ~5 GB are not downloaded (the DFlash2 drafter is fetched by `strata drafting fetch`); "
-                         "the arguments keep the --mtp folder so a later switch to the MTP works. mtp (the default): the draft layer is fetched as before. Nothing is written about it "
-                         "in the run config: the choice is its \"drafting\" key")
     ap.add_argument("--parallel", type=int, metavar="N",
                     help="up to N requests decode together (batch slots, opt-in; default: one at a time, the others "
                          "wait). Each slot takes VRAM from the expert cache; setup says what it recommends")
@@ -11163,6 +11242,7 @@ def main() -> int:
         run([sys.executable, str(ROOT / "tools" / "iq_pack.py"), "--gguf", str(shards[0]), "--out", str(pack),
              "--experts-bin", *fam.get("pack_args", [])], env=env)       # #3193: Gyro needs --compat-bf16 here too
     ok(f"model prepared: {pack}")
+    dflash2 = prepare_dflash2(data, roots, a.dflash2, a.dflash2_quant, env) if a.dflash2 else None
     mtp = ready_paths(model, models_dir)["mtp"] if prepared else \
         (find_in(roots, "mtp/rt/experts.bin") or data / "mtp/rt/experts.bin").parent.parent
     rt = mtp / "rt"

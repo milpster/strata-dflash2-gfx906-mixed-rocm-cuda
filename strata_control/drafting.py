@@ -183,8 +183,9 @@ def hardware_support(backend: str | None, archs: Any = None) -> Support:
 
 # --------------------------------------------------------------------------------------------------- the drafter file
 #
-# incoai/Qwen3.8-Flash-Next-DFlash2 (Apache-2.0), pinned to one revision. The safetensors file is 1.2 GB; tools/dflash2_pack.py --q4_0 turns it, on the
-# person's own computer, into the engine's runtime file (a Q4_0 pack, 522,458,112 bytes; the repository publishes only the bf16 file and we host nothing).
+# incoai/Qwen3.8-Flash-Next-DFlash2 (Apache-2.0), pinned to one revision. The safetensors file is 1.2 GB; tools/dflash2_pack.py --q4_0
+# --source "incoai/Qwen3.8-Flash-Next-DFlash2 a22a1744" turns it, on the person's own computer, into the engine's runtime file (a Q4_0 pack,
+# 522,458,112 bytes; the checkpoint's config names no source, so the command states it; the repository publishes only the bf16 file and we host nothing).
 # The sizes and hashes are the repository's own for that revision: a download is refused if either differs. The pack itself is checked too: the same
 # bytes come out on x86 Windows, x86 Linux and aarch64 Linux (numpy 2.3.3 and 2.5.3), so its size and SHA-256 are pinned and a pack that differs is deleted.
 # A Q8 pack (760,353,792 bytes) made by an earlier Strata keeps working and is never fetched again; Q4_0 and Q8 ran the same speed (-0.3%, RESULTS-DRAFT.md).
@@ -200,12 +201,13 @@ FILES = (
 DOWNLOAD_GB = 1.2            # what is fetched (the safetensors file)
 PACK_GB = 0.52               # what stays on disk (the source file is removed after packing)
 PACK_NAME = "qwen3.8-flash-next-dflash2.q4_0.pack"
-PACK_BYTES = 522458112       # the Q4_0 pack tools/dflash2_pack.py --q4_0 makes from the pinned safetensors file, and its SHA-256
+PACK_BYTES = 522458112       # the Q4_0 pack tools/dflash2_pack.py --q4_0 --source "incoai/Qwen3.8-Flash-Next-DFlash2 a22a1744" makes from the pinned file, and its SHA-256
 PACK_SHA256 = "cda40d62d0eb8f37ed6e272142641a1d2f0de4a32f9e14d0416e7a71534849f1"
 # The same pack with the selector's two codebooks as Q4_0 rows (174 MiB less in graphics memory, ~88 expert slots; draft ms, acceptance and the committed text equal: RESULTS-DF2MEM.md
 # section 15). The idea and the bytes are nazeshinjite's: the community GGUF https://huggingface.co/nazeshinjite/Qwen3.8-Flash-Next-DFlash2-GGUF (Apache-2.0) stores the codebooks
-# as Q4_0, and tools/dflash2_pack.py --q4_0-selector / --convert-selector writes exactly those bytes (selector_predecessor sha256 55f70049...ffd28, selector_successor
-# 3b596669...a72d2 over the tensor bytes; checked equal to the GGUF's). We host nothing: setup / Load converts the verified Q4_0 pack above on this computer
+# as Q4_0, and tools/dflash2_pack.py --q4_0-selector --source "incoai/Qwen3.8-Flash-Next-DFlash2 a22a1744" (or --convert-selector on the Q4_0 pack
+# above) writes exactly those bytes (selector_predecessor sha256 55f70049...ffd28, selector_successor 3b596669...a72d2 over the tensor bytes; checked equal to
+# the GGUF's). We host nothing: setup / Load converts the verified Q4_0 pack above on this computer
 # (drafting_fetch.convert_selector, no network, a second or two); the engine reads either pack and says "selector codebooks: Q4_0 rows" when it loads the converted one.
 CONVERTED_NAME = "qwen3.8-flash-next-dflash2.q4_0-selq4.pack"
 CONVERTED_BYTES = 339694592

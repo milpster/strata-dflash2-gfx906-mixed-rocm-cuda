@@ -1,6 +1,8 @@
 # Strata app source
 
-Start with [the complete developer handoff](../handoff.md) and [the runbook](../docs/RUNBOOK.md).
+Start with [the app source guide](../../app/host/README.md), the [complete developer handoff](../../docs/DEVELOPER_INTEGRATION_HANDOFF.md)
+and [the app docs folder](../../app/host/docs/README.md). The old `handoff.md` page and the runbook page this file used to
+point at are not in this tree; the handoff and the app guide above replace them.
 
 ```sh
 npm ci

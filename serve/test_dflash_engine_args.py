@@ -46,7 +46,6 @@ def shaped(cfg: dict) -> list[str]:
     """engine_args() as a server start calls it: no GPU, no sysfs probe (the card class is pinned to 'other', the
     class that suggests the MTP, so the chooser's own path is the one the config takes), nothing printed."""
     with mock.patch.object(server, "drafting_card_class", lambda: "other"), \
-            mock.patch.object(server.drafting, "suggest", lambda klass: "mtp"), \
             mock.patch.object(server.drafting, "remember_note", lambda note: None), \
             mock.patch.object(server.drafting, "take_note", lambda: ""), \
             contextlib.redirect_stdout(io.StringIO()):

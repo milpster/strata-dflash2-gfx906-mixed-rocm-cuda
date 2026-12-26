@@ -3,9 +3,11 @@ fallback words. strata_control/drafting.py is the one place; the Terminal and th
 
 from __future__ import annotations
 
+import hashlib
 import http.server
 import importlib.util
 import json
+import struct
 import sys
 import tempfile
 import threading
@@ -20,6 +22,15 @@ from tests.terminal.launch_support import run_cli
 
 ROOT = Path(__file__).resolve().parents[2]
 GYRO = "qwen3.8-flash-next-gyro-gyro-s"
+
+
+def pack_index(path):
+    """The index lines of a DF2P pack (u32 version and u32 index length after the magic)."""
+    data = Path(path).read_bytes()
+    n = struct.unpack("<I", data[8:12])[0]
+    return data[12:12 + n].decode().splitlines()
+
+
 _HARDWARE = mock.patch.object(drafting, "detect_hardware", return_value=("cuda", ["sm_120"]))
 
 
@@ -397,7 +408,8 @@ class EngineArguments(unittest.TestCase):
             self.assertIn(args[args.index("--draft-conf") + 1], ("0.7", "0.35"))
             args = engine_args(self.cfg(drafting="dflash2", args=[*self.args, "--expert-cache", "1000"]))
             self.assertEqual(args[args.index("--draft-conf") + 1], "0.8", "the cache the person asked for decides, not the card")
-        with mock.patch.object(drafting, "ENGINE_SERVES_DFLASH2", False):
+        # no card memory known (as in the first block): an 8 GB card on the box that runs the test would add --kv-resident here (vram_fit.fit_start)
+        with mock.patch.object(drafting, "ENGINE_SERVES_DFLASH2", False), mock.patch("serve.server.drafting_vram_mib", return_value=None):
             self.assertEqual(engine_args(self.cfg()), self.args, "the engine cannot serve it: nothing changes")
             off = engine_args(self.cfg(drafting="off"))
             self.assertNotIn("--mtp", off)
@@ -798,7 +810,6 @@ class FetchAndPack(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         self.synth.write_safetensors(self.dir / "m.safetensors", self.synth.tensors())
         (self.dir / "c.json").write_text(json.dumps(self.synth.CFG))
-        import hashlib
         self.blobs = {"config.json": (self.dir / "c.json").read_bytes(), "model.safetensors": (self.dir / "m.safetensors").read_bytes()}
         self.files = tuple((n, len(b), hashlib.sha256(b).hexdigest()) for n, b in self.blobs.items())
         _Handler.files, _Handler.hits = dict(self.blobs), []
@@ -814,8 +825,9 @@ class FetchAndPack(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def fetch(self, **kw):
+        kw.setdefault("files", self.files)
         with mock.patch.dict("os.environ", {"STRATA_UPDATE_ALLOW_HTTP": "1"}):
-            return drafting_fetch.ensure(self.data, progress=lambda *a: self.steps.append(a), base_url=self.base, files=self.files, **kw)
+            return drafting_fetch.ensure(self.data, progress=lambda *a: self.steps.append(a), base_url=self.base, **kw)
 
     def test_the_pinned_files_are_the_repositorys_own(self):
         self.assertEqual(drafting.REVISION, "a22a1744e85c17364dcc54a6a420af7135d4c7f6")
@@ -835,6 +847,32 @@ class FetchAndPack(unittest.TestCase):
         self.assertIn("Packing the DFlash2 drafter for the engine…", words)
         self.assertEqual(words[-1], "The DFlash2 drafter is ready.")
         self.assertEqual(max(s[1] for s in self.steps if s[0].startswith("Downloading")), sum(f[1] for f in self.files))
+
+    def test_an_unnamed_config_is_not_packed_with_a_source_it_does_not_have(self):
+        """The pinned config.json names no source. A pack from an unnamed config must say so instead of claiming the checkpoint this tool was written for."""
+        out = self.fetch()
+        index = pack_index(out)
+        self.assertIn("cfg source unspecified", index)
+        self.assertNotIn("cfg source incoai/Qwen3.8-Flash-Next-DFlash2_a22a1744", index)
+
+    def test_the_pinned_fetch_states_the_repository_and_revision_it_verified(self):
+        """Only the hash-verified official path states the checkpoint (its config names none), and it states exactly the line the pinned pack holds."""
+        official = f"{drafting.REPO} {drafting.REVISION[:8]}"
+        self.assertEqual(official, "incoai/Qwen3.8-Flash-Next-DFlash2 a22a1744")
+        packer = drafting_fetch._packer()
+        expected = self.dir / "expected.pack"
+        packer.pack(str(self.dir / "m.safetensors"), str(self.dir / "c.json"), str(expected), say=lambda *_: None, q4=True, source=official)
+        self.assertIn("cfg source incoai/Qwen3.8-Flash-Next-DFlash2_a22a1744", pack_index(expected), "the pinned pack's own line")
+        src = drafting.pack_path(self.data).parent / "src"
+        src.mkdir(parents=True)
+        for name, blob in self.blobs.items():
+            (src / name).write_bytes(blob)
+        with mock.patch.object(drafting, "FILES", self.files), \
+                mock.patch.object(drafting, "PACK_BYTES", expected.stat().st_size), \
+                mock.patch.object(drafting, "PACK_SHA256", hashlib.sha256(expected.read_bytes()).hexdigest()), \
+                mock.patch.object(drafting, "engine_has_selector_q4", return_value=False):
+            out = self.fetch(files=None)
+        self.assertEqual(out.read_bytes(), expected.read_bytes(), "the official path's pack, from the same packer and the same stated source")
 
     def test_a_drafter_that_is_here_is_not_fetched_again(self):
         self.fetch()

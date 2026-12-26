@@ -230,7 +230,7 @@ cmake --build build-dsv41 --target strata-dsv41 -j 8
 ```
 
 Use your card's number in `CMAKE_CUDA_ARCHITECTURES`: 86 for RTX 30, 89 for RTX 40, 120 for RTX 50, or `native` for the cards in this computer. Without the
-option a DeepSeek build is made for 86, 89 and 120. On Windows, `packaginguild_dsv41_windows.bat BUILD_DIR` does the same (`DSV41_ARCH` names the cards);
+option a DeepSeek build is made for 86, 89 and 120. On Windows, `packaging/build_dsv41_windows.bat BUILD_DIR` does the same (`DSV41_ARCH` names the cards);
 on Linux, `packaging/build_dsv41_cuda.sh` (`ARCH=...`). Then copy the file into the `engine` folder of your Strata install (next to `strata`); setup finds it there and does not download an engine:
 
 ```

@@ -1,6 +1,6 @@
 # Strata reference for AI tools and automated readers
 
-Last reviewed: 25 October 2026 against the 0.2.5 release tree (app and Terminal 0.2.5; Control and engines 0.1.50).
+Last reviewed: 7 November 2026 against the 0.2.37 release tree (app and Terminal 0.2.37; Control 0.1.89, engines 0.1.89).
 App, Control and engine versions differ; use the release notes and the installed component information. This page
 holds the technical context behind the short [README](../README.md). Use [AI_SETUP.md](AI_SETUP.md) to install Strata for a user,
 [AGENTS.md](../AGENTS.md) for repository work, and [MEDIA_KIT.md](MEDIA_KIT.md) for articles or videos.
@@ -10,8 +10,8 @@ holds the technical context behind the short [README](../README.md). Use [AI_SET
 - Strata runs supported language models locally, with a desktop app, a terminal app, and an inference engine.
 - The engine uses the GPU, system RAM and, for applicable models and memory modes, SSD storage.
   See [how it works](HOW_IT_WORKS.md) and [engine details](DETAILS.md).
-- There is one app installer per system (`Strata-0.2.9-windows-x64-setup.exe`, `Strata-0.2.9-linux-x86_64.AppImage`,
-  `Strata-0.2.9-macos-arm64.dmg`). The Windows and Linux installers carry no engine: the app downloads the engine for the
+- There is one app installer per system (`Strata-0.2.37-windows-x64-setup.exe`, `Strata-0.2.37-linux-x86_64.AppImage`,
+  `Strata-0.2.37-macos-arm64.dmg`). The Windows and Linux installers carry no engine: the app downloads the engine for the
   graphics card on first start, or installs a file the user already has. The Mac dmg keeps its Metal engine inside.
   The Terminal's `strata launch` downloads the appropriate engine and model.
   See [installation](INSTALL.md) and [Terminal launch](TERMINAL_LAUNCH.md).
@@ -24,14 +24,14 @@ holds the technical context behind the short [README](../README.md). Use [AI_SET
 
 ## Model families
 
-Treat these as the three top-level families. Coder, Swift, Gyro, NVFP4 and OrcaRouter are Flash-Next variants,
+Treat these as the two top-level families. Coder, Swift, Gyro, NVFP4 and OrcaRouter are Flash-Next variants,
 not additional top-level families.
 
 | Family | Availability evidence | Catalog and limits |
 | --- | --- | --- |
-| DeepSeekV4.1-Flash-1017 | `deepseek41` in `MULTI_FILE_FAMILIES` in [setup.py](../setup.py); Terminal since 0.2.4, desktop app since 0.2.5 | [MODELS.md](MODELS.md#deepseek-v41-flash): ISTA-DAS 1.75 bpw (239 GB), 2.00 bpw (257 GB) and 2.25 bpw (274 GB), 8K context, a Speed choice (Faster or Full quality). NVIDIA RTX 30, 40 and 50 (Windows, Linux), AMD Radeon AI PRO R9700 (Linux) and Ryzen AI Max / Strix Halo (Windows, gfx1151). Not on Mac, Intel Arc or Strix Halo on Linux yet. |
-| Qwen3.8-Flash-Next | Catalog entries in [setup.py](../setup.py), model guides and backend documentation | [MODELS.md](MODELS.md), [QUANTS.md](QUANTS.md), [GYRO.md](GYRO.md), [NVFP4.md](NVFP4.md), [ORCA.md](ORCA.md) |
-| Qwen3.6-35B-A3B | `qwen36` in `OWN_PATH_FAMILIES` in [setup.py](../setup.py) | [QWEN36.md](QWEN36.md): NVIDIA and AMD; not the Intel or Mac engine |
+| DeepSeekV4.1-Flash-1017 | `deepseek41` in `MULTI_FILE_FAMILIES` in [setup.py](../setup.py); Terminal since 0.2.4, desktop app since 0.2.5 | [MODELS.md](MODELS.md#deepseek-v41-flash): ISTA-DAS 1.75 bpw (239 GB), 2.00 bpw (257 GB) and 2.25 bpw (274 GB), 8K context, a Speed choice (Faster or Full quality). NVIDIA RTX 30, 40 and 50 (Windows, Linux), AMD Radeon AI PRO R9700 (Linux) and Ryzen AI Max / Strix Halo (Windows, gfx1151), and Apple silicon as text only ([DEEPSEEK_MAC.md](DEEPSEEK_MAC.md)). Not on Intel Arc or Strix Halo on Linux yet. |
+| Qwen3.8-Flash-Next | Catalog entries in [setup.py](../setup.py), model guides and backend documentation | [MODELS.md](MODELS.md), [QUANTS.md](QUANTS.md), [GYRO.md](GYRO.md), [NVFP4.md](NVFP4.md), [ORCA.md](ORCA.md). <!-- cap:summary:qwen38 -->Qwen3.8-Flash-Next runs in the desktop app and in the Terminal. Hardware: NVIDIA on Windows; NVIDIA on Linux; NVIDIA DGX Spark (GB10); AMD on Windows (RX 6000, 7000 and 9000, Ryzen AI Max); AMD on Linux (RX 6000, 7000 and 9000, Radeon AI PRO R9700, Ryzen AI Max); Intel Arc on Linux (Arc A-series and B-series); Apple silicon (M1 or newer, macOS 15 or newer). Package present but not tested: Intel Arc on Windows. Per-hardware limits and measurements: [CAPABILITIES.md](CAPABILITIES.md#qwen38).<!-- /cap --> |
+| Qwen3.6-35B-A3B | `qwen36` in `OWN_PATH_FAMILIES` in [setup.py](../setup.py) | [QWEN36.md](QWEN36.md): NVIDIA and AMD; not the Intel or Mac engine. <!-- cap:summary:qwen36 -->Qwen3.6-35B-A3B runs in the desktop app and in the Terminal. Hardware: NVIDIA on Windows; NVIDIA on Linux; AMD on Windows; AMD on Linux. Package present but not tested: NVIDIA DGX Spark. Does not run on: Intel Arc on Linux, Intel Arc on Windows, Apple silicon. Per-hardware limits and measurements: [CAPABILITIES.md](CAPABILITIES.md#qwen36).<!-- /cap --> |
 
 Do not reuse Qwen quant names, model sizes or performance figures for DeepSeek. A field this page does not state is
 **unknown**, not zero and not unsupported. DeepSeek Harness is a coding tool; its presence does not establish support
@@ -70,6 +70,7 @@ with the installed release's `strata launch --help` and a plan before a download
 | Qwen3.8-Flash-Next | NVFP4 | `nvfp4` | NVFP4, NVFP4-NVIDIA, NVFP4-QAD; NVIDIA only |
 | Qwen3.8-Flash-Next | OrcaRouter Uncensored | Manual conversion | IQ3_XXS; not an installer menu choice |
 | Qwen3.6-35B-A3B | Unsloth | `qwen36` | UD-Q4_K_XL, UD-Q6_K_XL, Q8_0 |
+| NemoChonk-Nano-95B-A7B | Mistral, Unsloth, AtomicChat | `nemochonk` | Q4_K_M, UD-Q4_K_XL, BF16 + MXFP4; sizes and the 19 GGUF formats in [NEMOCHONK.md](NEMOCHONK.md) |
 
 ## Hardware and sizing
 
@@ -81,7 +82,7 @@ does not imply that every model or feature works on it.
 | NVIDIA RTX / CUDA | [INSTALL.md](INSTALL.md#what-you-need) |
 | AMD Radeon / HIP | [AMD_HIP.md](AMD_HIP.md); RX 6000 validation differs from newer cards |
 | Intel Arc / SYCL | [INTEL_ARC.md](INTEL_ARC.md); released Linux SYCL engine (Ubuntu 24.04 or newer), with model preparation and per-card limits. [INTEL.md](INTEL.md) records source-port details |
-| Apple Silicon / Metal | [MAC.md](MAC.md); no DeepSeek yet |
+| Apple Silicon / Metal | [MAC.md](MAC.md); DeepSeek V4.1-Flash runs as text only ([DEEPSEEK_MAC.md](DEEPSEEK_MAC.md)) |
 | AMD Ryzen AI Max / Strix Halo | [STRIX_HALO.md](STRIX_HALO.md) |
 | Multiple GPUs and older hardware | [MULTI_GPU.md](MULTI_GPU.md), [OLDER_GPUS.md](OLDER_GPUS.md) |
 
@@ -100,7 +101,7 @@ Default local server address: `http://127.0.0.1:8080`. The configured port and a
 | Anthropic Messages | `http://127.0.0.1:8080` | `POST /v1/messages` |
 
 Use the actual configured API key when authentication is enabled. See [API details](DETAILS.md#using-it).
-The [connection registry](../strata_cli/launch/harness.py) supplies these adapters:
+The [connection registry](../terminal/strata_cli/launch/harness.py) supplies these adapters:
 
 | Tool | `strata connect` identifier |
 | --- | --- |
@@ -127,5 +128,5 @@ See [connection instructions and limits](TERMINAL_LAUNCH.md#connect-your-apps-st
   The [standard benchmark protocol](BENCHMARK_PROTOCOL.md) remains subject to its documented activation status;
   do not label legacy commands or results as implementing it.
 - Mark missing or unverified information explicitly. Never invent measurements, test results or download links.
-- For contribution evidence, follow [CONTRIBUTING.md](../CONTRIBUTING.md). For video assets and narration,
+- For contribution evidence, follow [CONTRIBUTING.md](../.github/CONTRIBUTING.md). For video assets and narration,
   follow [MEDIA_KIT.md](MEDIA_KIT.md).

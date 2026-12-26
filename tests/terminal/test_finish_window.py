@@ -1,5 +1,4 @@
 """CPU-only safety tests for finish_window: no hardware, no production action.
-import os
 
 The --execute paths stop real production; these tests pin the PURE helpers the
 window relies on (dump validation, checkpoint resume, OFF-arm derivation with
@@ -7,6 +6,7 @@ no helper sockets, request shape, helper/reference argv, exclusive evidence,
 fixture single-sourcing) so a hardware window cannot start from a broken seam.
 """
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess

@@ -180,8 +180,11 @@ def ensure(data_dir: str | Path, *, progress: Progress | None = None, cancel: th
         done_before += size
     report("Packing the DFlash2 drafter for the engine…", total, total)
     tmp = out.with_suffix(".tmp")
+    # The pinned download's config.json names no source. Only this hash-verified path states the checkpoint, and only for those pinned files: tests
+    # pass their own files, and a pack that names a checkpoint it did not read would be a false claim.
+    source = None if files is not None else f"{drafting.REPO} {drafting.REVISION[:8]}"
     try:
-        _packer().pack(str(have["model.safetensors"]), str(have["config.json"]), str(tmp), say=lambda *_: None, q4=True)
+        _packer().pack(str(have["model.safetensors"]), str(have["config.json"]), str(tmp), say=lambda *_: None, q4=True, source=source)
         if files is None:                                # the real pinned files: the pack must be the exact bytes we measured (tests pack a small synthetic file)
             if tmp.stat().st_size != drafting.PACK_BYTES or transfer.sha256_file(tmp) != drafting.PACK_SHA256:
                 tmp.unlink(missing_ok=True)

@@ -14,6 +14,13 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".cu", ".cuh", ".hip", ".mm", ".metal", ".py", ".cmake",
                    ".txt", ".sh", ".bat", ".ps1", ".js", ".html", ".css", ".json", ".jinja", ".md", ".in"}
 SOURCE_DIRS = ("src", "include", "sycl", "metal", "serve", "tools", "tests", "cmake", "bench", "docs")
+# run folders and recorded bench output hold logs of real runs (a few carry a raw NUL from a killed process or a garbled route):
+# they are artefacts, not source, and are not shipped, so they are left out of the scan in a checkout and in a release zip alike.
+EXCLUDE_PREFIXES = ("run/", "bench/results/", "bench/fault-va/out/")
+
+
+def _kept(paths: list[Path]) -> list[Path]:
+    return [p for p in paths if not p.relative_to(ROOT).as_posix().startswith(EXCLUDE_PREFIXES)]
 
 
 def source_files() -> list[Path]:
@@ -21,10 +28,11 @@ def source_files() -> list[Path]:
         out = subprocess.run(["git", "ls-files", "-z", "--", *SOURCE_DIRS, "*.py", "*.txt", "*.sh", "*.bat"],
                              cwd=ROOT, capture_output=True, check=True).stdout
         names = [n.decode("utf-8", "surrogateescape") for n in out.split(b"\0") if n]
-        paths = [ROOT / n for n in names]
+        paths = _kept([ROOT / n for n in names])
     except (OSError, subprocess.CalledProcessError):   # not a git checkout (a release zip): walk the tree instead
         paths = [p for d in SOURCE_DIRS if (ROOT / d).is_dir() for p in (ROOT / d).rglob("*")]
         paths += [p for p in ROOT.iterdir() if p.is_file()]
+        paths = _kept(paths)
     return sorted({p for p in paths if p.is_file() and p.suffix.lower() in SOURCE_SUFFIXES})
 
 

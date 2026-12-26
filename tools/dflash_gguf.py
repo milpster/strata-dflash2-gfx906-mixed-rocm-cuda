@@ -79,6 +79,20 @@ def normalize_config(cfg: dict) -> dict:
         raise ValueError("unsupported architectures; the converter knows DFlash2DraftModel and DFlashDraftModel, or no architectures key")
     if is_dflash2(cfg):
         cfg.update(cfg.get("dflash_config") or {})
+        # This pack has no tap_mode and no per-layer rotary placement field, so any declared value is
+        # refused instead of being written as if it were "token" and all-rotated.  Only an absent,
+        # None or empty-list no-rope setting declares nothing; a falsy scalar or object is malformed.
+        unsupported = []
+        mode = cfg.get("tap_mode")
+        if mode is not None and mode != "token":
+            unsupported.append("tap_mode %s (this pack has no tap_mode field; the runtime reads one "
+                               "tap per target layer at a token)" % (mode,))
+        for key in ("no_rope_layers", "no_rope_layer_ids", "nope_layer_ids"):
+            if key in cfg and cfg.get(key) not in (None, []):
+                unsupported.append("%s %s (this pack has no unrotated-layer field; the runtime rotates "
+                                   "every layer)" % (key, cfg.get(key)))
+        if unsupported:
+            raise ValueError("unsupported DFlash2 config facts: " + "; ".join(unsupported))
     for key, default in (("hidden_act", "silu"), ("rms_norm_eps", 1e-6),
                          ("attention_bias", False), ("is_causal", False), ("attention_dropout", 0.0),
                          ("input_embedding_scale", 1.0), ("output_multiplier", 1.0),

@@ -62,5 +62,55 @@ class Policy(unittest.TestCase):
         self.assertIsNone(G.judge("?bench@@YAHXZ", "iq_avx2_parity.cpp.obj", "", True, False, False))
 
 
+class ObjectMatching(unittest.TestCase):
+    """The object files of the wide-ISA / init-free lists are matched by translation-unit name: ELF members and MSVC
+    map objects of one TU are the same name, and a name that merely ends in a listed one is not that TU."""
+
+    def test_elf_member_forms(self):
+        for name in ("expert.cpp.o",
+                     "src/kernels/cpu/expert.cpp.o",
+                     "libstrata_kernels_cpu.a(expert.cpp.o)",
+                     "expert.cpp.o (symbol from plugin)"):
+            self.assertEqual(G.object_stem(name), "expert", name)
+
+    def test_windows_map_and_path_forms(self):
+        self.assertEqual(G.object_stem("strata_kernels_cpu:expert.obj"), "expert")
+        self.assertEqual(G.object_stem("strata_kernels_cpu.lib:q4_moe_cpu_rdna23_avx512.obj"), "q4_moe_cpu_rdna23_avx512")
+        self.assertEqual(G.object_stem(r"C:\build\Release\expert.obj"), "expert")
+        self.assertEqual(G.object_stem("Release\\Q4S_AVX2.obj"), "q4s_avx2")          # Windows paths and case
+
+    def test_the_real_collision_native_expert_is_not_a_wide_object(self):
+        # #795: native_expert.cpp is a baseline TU; a name-suffix match made it look like a wide one
+        anon = "strata::kernels::cpu::(anonymous namespace)::q4k_tile_n(int, void const* const*, long long, float*)"
+        self.assertIsNone(G.judge(anon, "expert.cpp.o", "", False, False, True))
+        self.assertIsNone(G.judge(anon, "strata_kernels_cpu:expert.obj", "", False, False, False))
+        for obj in ("native_expert.cpp.o", "native_expert.obj",
+                    "src/kernels/cpu/native_expert.cpp.o", "strata_kernels_cpu:native_expert.obj",
+                    "ling32_cpu_expert.cpp.o", "ncx_cpu_expert.obj"):
+            why = G.judge(anon, obj, "", False, False, True)
+            self.assertIsNotNone(why, obj)
+            self.assertIn("outside the wide-ISA translation units", why, obj)
+
+    def test_a_listed_object_is_not_matched_by_a_longer_name(self):
+        anon = "?gu_rows@?A0xa1d599f5@cpu@kernels@strata@@YAXXZ"
+        self.assertIsNone(G.judge(anon, "strata_kernels_cpu:iq_avx512.obj", "", False, False, False))
+        self.assertIsNotNone(G.judge(anon, "strata_kernels_cpu:iq_avx512_parity.obj", "", False, False, False))
+        self.assertIsNotNone(G.judge(anon, "iq_avx512_parity.cpp.o", "", False, False, True))
+
+    def test_init_free_objects_are_matched_by_name(self):
+        self.assertTrue(G.init_free_object("q4s_avx2.cpp.o"))
+        self.assertTrue(G.init_free_object(r"C:\build\q4s_avx2.obj"))
+        self.assertTrue(G.init_free_object("libstrata_kernels_cpu.a(expert.cpp.o)"))
+        self.assertTrue(G.init_free_object("q4_moe_cpu_rdna23_avx512.cpp.o"))
+        self.assertFalse(G.init_free_object("native_expert.cpp.o"))     # the baseline TU: not an init-free one
+        self.assertFalse(G.init_free_object("other_avx2.cpp.o"))
+        self.assertFalse(G.init_free_object(None))
+
+    def test_every_listed_object_has_a_stem(self):
+        self.assertEqual(len(G.WIDE_OBJECT_STEMS), len(G.WIDE_OBJECTS))       # no two entries normalize together
+        self.assertEqual(len(G.INIT_FREE_STEMS), len(G.INIT_FREE_OBJECTS))
+        self.assertEqual(G.INIT_FREE_STEMS - G.WIDE_OBJECT_STEMS, {"nvfp4_avx2", "kq_avx1", "q2_avx1", "iq_avx1", "q4s_avx2"})
+
+
 if __name__ == "__main__":
     unittest.main()

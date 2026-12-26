@@ -23,17 +23,17 @@ strata launch --stop
 Linux and Mac:
 
 ```sh
-curl -fsSL https://github.com/Niko1221/Strata/releases/latest/download/install.sh -o install.sh && sh install.sh
+curl -fsSL --connect-timeout 15 --max-time 120 https://github.com/Niko1221/Strata/releases/latest/download/install.sh -o install.sh && sh install.sh
 ```
 
 Windows PowerShell (then open a new terminal):
 
 ```powershell
-irm https://github.com/Niko1221/Strata/releases/latest/download/install.ps1 | iex
+irm -TimeoutSec 120 https://github.com/Niko1221/Strata/releases/latest/download/install.ps1 | iex
 ```
 
 More in [INSTALL.md](INSTALL.md#the-terminal). The installer needs no administrator rights and puts `strata` on your PATH.
-How far to trust a piped installer is in [SECURITY.md](../SECURITY.md). The engine (the part that talks to your graphics
+How far to trust a piped installer is in [SECURITY.md](../.github/SECURITY.md). The engine (the part that talks to your graphics
 card) comes with the first model: `strata launch` fetches the one for your card from the same release, checks its signature
 and test-starts it before using it.
 
@@ -50,9 +50,9 @@ and test-starts it before using it.
 4. **Context** (8K to 512K, with the extra memory each costs) and the memory format (`m`: 8-bit or 4-bit).
 5. **Pictures:** only for models that can read them. They are on by default (`--vision off` or "No" turns them off). The
    reader adds about 0.9 GB. It runs on the CPU for a card under 24 GB and on the graphics card from 24 GB (about 1 to 1.4 GB kept
-   free). The rule is in `strata_control/vision_reader.py`. `--vision gpu` or `--vision cpu` overrides it per model. If the
+   free). The rule is in `terminal/strata_control/vision_reader.py`. `--vision gpu` or `--vision cpu` overrides it per model. If the
    engine package has no picture reader, pictures default to off and the screen says so.
-6. **Parallel requests:** "fit to your card" (12 GB: 1, 20: 2, 24: 3, 32 and more: 4) or a number from 1 to 8, with a warning
+6. **Parallel requests:** "fit to your card" (12 GB: 1, 20: 2, 24: 3, 32 and more: 4; one when the DFlash2 drafter is used) or a number from 1 to 8, with a warning
    if it will not fit. Check the effective slots after startup.
 7. **Tuning:** quick (about 20 minutes), thorough (up to 2 hours) or skip. The screens suggest quick the first time; the
    command line skips tuning unless you add `--tune`.
@@ -88,17 +88,19 @@ strata launch --show-key
 | --- | --- |
 | `--preset NAME` | Start a saved preset. Other flags change that start only; add `--save-preset` to keep them. |
 | `--family`, `--model` | The model family and size, for example `qwen`, `q2_0`. Any case. |
-| `--model-path PATH` | Use model files you already have: a folder of shards or one `.gguf`. |
+| `--model-path PATH` | Use model files you already have: a folder of shards, or one `.gguf` or `.strata` file. Your own fine-tunes, merges and other quantizations of a model Strata runs work too: they are used where they are, listed as a custom build next to the official one, and never copied. |
+| `--custom-label NAME` | The name of your custom build in the lists (default: the file name). It gets its own settings file; the official install of that model is not changed. `strata models remove ID` takes it out of the list and leaves your files. |
 | `--data-dir DIR`, `--move-data` | Where new downloads go. `--move-data` also moves the models you already have. |
 | `--context SIZE` | `32k`, `64k`, `128k`, `256k` or a number of tokens. |
-| `--kv FORMAT` | Conversation memory format: `int8` (default), `q4_0` (half the memory), `k8v4`, `fp16`. |
+| `--kv FORMAT` | Conversation memory format. On Flash-Next, use `int8` (default), `q4_0`, `k8v4` or `fp16`. On Qwen3.6 and Ornith, the engine defaults to `fp32`. Use `int8` or `fp8` for `fp8`, `q4_0` for `fp4`, or `fp16`. |
 | `--vision off\|on\|gpu\|cpu` | Picture reading. Default: on when the model and the engine can. |
-| `--parallel N` | Requests answered at the same time, 1 to 8. Default: fit to your card; DeepSeek: one at a time. |
+| `--parallel N` | Requests answered at the same time, 1 to 64. Inkling-2-Mini runs up to 64; the Qwen engine keeps 16 on NVIDIA and AMD cards and 8 elsewhere (a layer split over several cards can run more); Hy4-Flash answers one. Launch says in plain words when a family or a card cannot hold N (Inkling: when the slots do not fit the card at the chosen context, or leave less of the model in graphics memory). Default: fit to your card; one at a time with DFlash2 (the Auto drafter where the engine has it). DeepSeek answers one at a time. |
 | `--mtp on\|off` | The draft layer. `off` saves about 1 GB of graphics memory and is slower. Default: on. |
-| `--drafting auto\|mtp\|dflash2\|off` | Which drafter guesses ahead. `dflash2` is for Qwen3.8-Flash-Next only and downloads a 1.2 GB drafter once. If it cannot run, MTP is used and the start says why. |
+| `--drafting auto\|mtp\|dflash2\|off` | Which drafter guesses ahead. `dflash2` is for Qwen3.8-Flash-Next only and downloads its drafter once (0.34 GB for the models that have a tuned drafter, 0.52 GB on Intel Arc, else 1.2 GB). If it cannot run, MTP is used and the start says why. |
 | `--gpu LIST`, `--gpu-roles LIST` | Which cards to use, and a role per card. |
 | `--tune quick\|thorough\|skip`, `--tune-allow-small`, `--retune` | Tuning. `--retune` measures again; a model tuned before for the same choices on this computer reuses the stored result. |
 | `--set KEY=VALUE` | An advanced engine setting or `STRATA_*` variable (repeatable). Unknown names get a warning. |
+| `--vram-reserve-mib N` | Ask the engine to leave `N` MiB of graphics memory free. For example, `--vram-reserve-mib 8192` asks for 8 GiB. This is the same as `--set vram-reserve-mib=N`. |
 | `--pool-cores LIST` | Experimental: pin CPU workers to these logical processors, for example `2-14:2` ([DETAILS.md](DETAILS.md)). |
 | `--access local\|lan\|cloudflare\|tailscale`, `--port N` | Who can reach the server. |
 | `--api-key KEY`, `--api-key-env NAME`, `--new-key`, `--no-api-key` | The key clients must send. |
@@ -156,6 +158,18 @@ strata launch --family deepseek41 --model ist-das-2.00bpw
 - `--model-path DIR` starts from the shards you already have.
 - `--plan` shows where the model goes on your cards and how much is held in RAM.
 
+## Defaults for every launch
+
+Settings you want for every model and preset can go in one file, `run-defaults.json`, next to the `launch-presets` folder: `~/.config/strata/run-defaults.json` on Linux and macOS, `%APPDATA%\Strata\run-defaults.json` on Windows. Without the file nothing changes.
+
+It holds one JSON object with server settings only: the keys of the web page's Settings view (`sampling` with `temperature`, `top_p`, `top_k`, `min_p`; `reasoning_budget_tokens`, `fit_max_tokens`, `anthropic_thinking`, `effort_position`, `aliases`, `idle_unload_s`, `lazy_load`, `engine_silence_s`, `api_monitor`) and `undeclared_tool_calls` (`"text"` or `"call"`). Each value is checked with the Settings view's rules; a key that is not allowed or has a wrong value is skipped and named at the start, the others still apply. Engine options and `mtp` do not go here.
+
+```json
+{ "undeclared_tool_calls": "call", "sampling": { "temperature": 0.6 } }
+```
+
+These are the lowest layer. A setting in the model's own config wins over them, as does a value you change in the Settings view or this launch's own choice (`--set idle-unload=60`). If you edit the file, the next launch uses the new values. `strata launch` says which defaults it used. The app does not read this file.
+
 ## After the start: the monitor
 
 The monitor has seven views. Press `1` to `7` or use the arrow keys.
@@ -172,8 +186,13 @@ app sends them. The list keeps two columns apart. **Vendor tested** is the app v
 
 `q` asks whether to keep serving in the background or stop. Stopping unloads the model and frees graphics memory.
 
-With two or more cards the Overview shows the busiest card's load, all cards' memory, the hottest card and the total power, and a
-"Cards" strip lists up to 4 cards (`5` opens Hardware). The CPU tile shows sockets and cores.
+With two or more cards the Overview shows the busiest card's load, all cards' memory, the hottest card, the total power and the
+slowest card's PCIe link, and a "Cards" strip lists up to 4 cards with the link each one trained (`5` opens Hardware). Each card
+trains its own link, so a card in an x4 slot reads `Gen5 x4` beside a card at `Gen5 x8`. A card that runs narrower than its own
+card could go shows both numbers (`Gen5 x8 of x16`): that is what a card capped to x8 in a x16 slot, or trained down by the board,
+looks like. The Power tile says whose power the number is (`2 cards · limit 360 W`); the Hardware page gives each card its own
+ceiling (`Power 180 W of 300 W`).
+The CPU tile shows sockets and cores.
 
 **Windows console.** In the classic Windows 10 console the monitor switches that window's font to Cascadia Mono when it is installed
 and draws the full look. Otherwise it draws a solid-block look and shows one line suggesting Windows Terminal. Nothing is saved and
@@ -202,13 +221,15 @@ With `--output json` the object has the file and environment fields, `checks` (o
 `seconds`) and `checked_server`. `ok` is true only when both checks passed. The exit code is 0 when both worked and 1 otherwise;
 then `error` says which check failed or that the server could not be reached.
 
+The OpenCode setup includes image input when the running Strata server reports it for the selected model.
+
 Each configuration was tested against a Strata server at 32K context. Known limits are printed in plain words, for example:
 Claude Code needs `CLAUDE_CODE_MAX_CONTEXT_TOKENS`; OpenCode needs `limit.input`; Hermes refuses windows under 64K unless set up
 as the config does; OpenClaw needs Node 24.16 or newer.
 
 ## Models you already have
 
-`strata models list` looks in these places (one function, `strata_control/discovery.py`):
+`strata models list` looks in these places (one function, `terminal/strata_control/discovery.py`):
 
 - the folder you name with `--install-dir` or `STRATA_INSTALL_DIR` (then only that one)
 - the Terminal's own folder
@@ -222,6 +243,11 @@ models), else Strata's default.
 `strata models import PATH --plan` recognises the Gyro-S and Gyro-M files (TQK6/TQK7 and TQ2_T experts) and every file set setup
 installs, also under another name when the header matches. It says which run config, prepared pack, draft layer and picture reader
 already exist. Nothing is copied or moved.
+
+`strata models explain NAME` (`IQ3_S`, `iq3_s` or `qwen/IQ3_S`) shows where `strata launch` looks for that model's files: the data folder it
+uses, each folder name it tries under `models/` (setup's spelling, the lower-case tag, the same name in other letter case) and whether it is there,
+the folder it will use and the `.gguf` files in it. When none is there it names the folders that are. `--data-dir FOLDER` looks in another data
+folder, `--output json` prints the same as JSON. It only reads folder names and file sizes.
 
 ## When there is no engine for this computer
 

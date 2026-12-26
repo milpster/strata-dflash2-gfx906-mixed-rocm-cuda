@@ -14,6 +14,7 @@ The check disassembles a linked binary, finds every function that holds an AVX-5
 GFNI / SHA instruction, and fails unless the function is one of the kernels meant to be reached only behind a CPU
 check: internal linkage (anonymous namespace) or a named public kernel entry point below, defined in a wide-ISA
 object file, and not a weak / COMDAT symbol.  MSVC's own auto-vectorizer guard (`cmp [__isa_available], 6`) is accepted.
+Object files are matched by translation-unit name (object_stem), so expert.cpp does not admit native_expert.cpp.
 
   Linux : check_isa_guard.py libstrata_kernels_cpu.a  (needs objdump and nm from binutils)
   Windows: check_isa_guard.py EXE --map EXE.map      (link with /MAP; needs `pip install capstone pefile`)
@@ -27,26 +28,67 @@ import shutil
 import subprocess
 import sys
 
+OBJECT_NAME_SUFFIX = re.compile(r"\.(o|obj)$", re.IGNORECASE)
+SOURCE_NAME_SUFFIX = re.compile(r"\.(cpp|cxx|cc|c|cu|m|mm)$", re.IGNORECASE)
+
+
+def object_stem(obj):
+    """The translation-unit name an object came from: expert.cpp, iq_avx512.cpp.
+
+    Archive members and linker maps spell the same TU differently: nm/objdump print the ELF member (expert.cpp.o,
+    sometimes behind the archive name), the MSVC map prints the module and the object (strata_kernels_cpu:expert.obj)
+    or a full Windows path, and a thin / LTO archive appends its own decoration.  The guard compares these names
+    against WIDE_OBJECTS / INIT_FREE_OBJECTS, and a suffix must not decide that: expert.cpp is not native_expert.cpp,
+    or a baseline TU would be admitted as a wide one and its anonymous-namespace code would pass.
+    """
+    name = obj.strip()
+    name = re.sub(r"\s+\([^()]*\)$", "", name)       # thin / LTO decoration: "expert.cpp.o (expert.cpp.o)"
+    if name.endswith(")"):                          # an archive member printed with its archive
+        name = name[name.rfind("(") + 1:-1]
+    name = re.split(r"[\\/]", name)[-1]
+    name = name.rsplit(":", 1)[-1]
+    name = OBJECT_NAME_SUFFIX.sub("", name)
+    name = SOURCE_NAME_SUFFIX.sub("", name)
+    return name.lower()
+
+
 # Public functions of the wide-ISA files that are wide on purpose: every caller tests the CPU first
 # (cpu_avx512_ok / cpu_avxvnni_ok), or reaches them only after cpu_require_expert_support().
 WIDE_PUBLIC = {
-    "nvfp4_512_gu_rows", "nvfp4_512_rows",   # NVFP4 (native_expert.cpp: both behind cpu_avx512_ok())
+    "nvfp4_512_gu_rows", "nvfp4_512_rows",   # NVFP4 (native_expert.cpp: both behind cpu_avx512_ok())
     "act_quant_q8_1", "q2_0_gguf_rows_multi", "s2_expert_vnni", "s2_expert_vnni_q", "s2_expert_gu_rows",
     "s2_expert_down_rows", "s2_expert_gu_rows_multi", "s2_expert_down_rows_multi", "s2_expert_vnni_multi",
     "s2_expert_scalar", "iq512_gu_rows", "iq512_rows", "iq256_gu_rows", "iq256_rows", "iq256_gu_rows_v",
     "iq256_rows_v", "iq4nl256_down_rows", "iq4nl256_down_rows_v", "q2_0_gguf_rows_multi_avx2",
     "q2_0_gguf_rows_multi_avx2_v", "q2_0_gguf_rows_multi_avx2_legacy", "q2_0_gguf_rows_multi_avx2_bitplane",
     "act_quant_q8_1_avx2", "q8k_quant_avx2", "kq256_gu_rows", "kq256_rows", "bf16_rows_dot_multi",
-    "tq_rows_avx512",                        # trellis rows (tq_cpu.cpp: behind cpu_avx512_ok())
-    "iq512_reference_gu_rows", "iq512x_rows",  # v0.2.10 upmerge (iq_avx512.cpp): same runtime-gated family, reached via portable.cpp's iq512x_supported()/cpu checks
+    "kq512_gu_rows", "kq512_rows",   # UD-Q4_K_XL's AVX-512 VNNI rows (native_expert.cpp: behind cpu_avx512_ok() and kq512_ok)
+    # trellis rows (tq_cpu.cpp: behind cpu_avx512_ok()); the v0.2.10 upmerge adds the iq_avx512.cpp family
+    # (iq512_reference_gu_rows, iq512x_rows), called from native_expert.cpp only behind cpu_vnni_ok() and
+    # iq512x_supported() / iq512_reference_ok()
+    "tq_rows_avx512", "q50_512_down_rows", "iq512_fused_gu_rows", "iq512_reference_gu_rows", "iq512x_rows",
+    "i8_cpu_avx512_quantize", "i8_cpu_avx512_expert", "i8_cpu_avx512_expert_wide",   # STRATA_RDNA23's int8 CPU expert (prefill.cpp: behind i8_cpu_avx512_supported, native_expert.cpp)
+    "r23_avx512_transpose_vec", "r23_avx512_dot_rows", "r23_avx512_fwht128_transpose",   # q4lite's STRATA_RDNA23 CPU pool (q4_moe_cpu_rdna23.cpp: behind rdna23_avx512_supported)
 }
-WIDE_OBJECTS = ("expert.cpp", "iq_avx512.cpp", "iq_avx2.cpp", "q2_avx2.cpp", "kq_avx2.cpp", "nvfp4_avx512.cpp", "tq_avx512.cpp")
+WIDE_OBJECTS = ("expert.cpp", "iq_avx512.cpp", "iq_avx2.cpp", "q2_avx2.cpp", "kq_avx2.cpp", "kq_avx512.cpp", "nvfp4_avx512.cpp", "tq_avx512.cpp",
+                "q4_moe_cpu_rdna23_avx512.cpp")
 # Also compiled above the baseline (AVX2/FMA for nvfp4_avx2, AVX for the older CPUs' rows) and reached only behind a CPU
 # check.  STATIC INITIALISERS in any of these run on EVERY CPU at program start (#2324: nvfp4_avx2.cpp / nvfp4_avx512.cpp
 # built a table in a constructor, the compiler used AVX/FMA for it, and a Westmere / Sandy Bridge Xeon died with an
 # illegal instruction before main, with nothing in the log).  The initialisers must not exist: constexpr tables, or
 # function-local statics read behind the CPU check.
-INIT_FREE_OBJECTS = WIDE_OBJECTS + ("nvfp4_avx2.cpp", "kq_avx1.cpp", "q2_avx1.cpp", "iq_avx1.cpp")
+INIT_FREE_OBJECTS = WIDE_OBJECTS + ("nvfp4_avx2.cpp", "kq_avx1.cpp", "q2_avx1.cpp", "iq_avx1.cpp", "q4s_avx2.cpp")
+# The same lists as TU names, so an ELF member (expert.cpp.o) and an MSVC map object (expert.obj) compare equal and a
+# name that merely ends in one of these (native_expert.cpp) does not.
+WIDE_OBJECT_STEMS = frozenset(object_stem(o) for o in WIDE_OBJECTS)
+INIT_FREE_STEMS = frozenset(object_stem(o) for o in INIT_FREE_OBJECTS)
+
+
+def init_free_object(obj):
+    """True when obj is a TU whose static initialisers are policed (#2324): those are compiled above the baseline
+    ISA and their constructors run on every CPU at program start."""
+    return obj is not None and object_stem(obj) in INIT_FREE_STEMS
+
 
 # An instruction is "wide" if it is EVEX encoded (first byte 0x62 in 64-bit mode), or one of these VEX / legacy
 # extensions that an AVX2 CPU may lack.  AVX-VNNI is VEX encoded (vpdpbusd, vpdpwssd ...).
@@ -70,7 +112,7 @@ def judge(name, obj, wide_text, guarded, weak, is_elf):
     anon = ("(anonymous namespace)" in name) or ("?A0x" in name)
     if weak:
         return "weak / COMDAT symbol: the linker may pick this wide copy for every caller (ODR)"
-    if obj is not None and not any(obj.endswith(o + ".obj") or obj.endswith(o + ".o") or o in obj for o in WIDE_OBJECTS):
+    if obj is not None and object_stem(obj) not in WIDE_OBJECT_STEMS:
         return "wide-ISA code outside the wide-ISA translation units (object %s)" % obj
     if anon or base in WIDE_PUBLIC:
         return None
@@ -123,7 +165,8 @@ def run_elf(path):
             e[0] += 1
         # a static initialiser of a wide-ISA / older-CPU object: any VEX / EVEX encoding is an illegal instruction on a
         # CPU without AVX (or FMA, AVX2), and the initialiser runs before main
-        if cur.startswith("_GLOBAL__sub_I_") and obj and any(obj.endswith(o + ".o") for o in INIT_FREE_OBJECTS) and                 (int(raw[0], 16) in (0xC4, 0xC5, 0x62) or (text[0].startswith("v") and text[0] not in ("verr", "verw"))):
+        if (cur.startswith("_GLOBAL__sub_I_") and init_free_object(obj) and
+                (int(raw[0], 16) in (0xC4, 0xC5, 0x62) or (text[0].startswith("v") and text[0] not in ("verr", "verw")))):
             e = inits.setdefault((obj, cur), [0, text[0]])
             e[0] += 1
     bad = []
@@ -186,9 +229,9 @@ def run_pe(path, mapf):
             wide[(b, sym, obj)] = (n, first, guarded)
     bad = []
     for (b, sym, obj), (n, first, guarded) in sorted(wide.items()):
-        why = judge(sym, obj.split(":")[-1], "", guarded, False, False)
+        why = judge(sym, obj, "", guarded, False, False)
         # an inline function defined in a header comes out of the map as `f i`; the wide-ISA files must have none
-        in_wide_obj = any(o in obj for o in WIDE_OBJECTS)
+        in_wide_obj = object_stem(obj) in WIDE_OBJECT_STEMS
         if why is None and in_wide_obj and not guarded and re.search(r"std@@|\?\$", sym) and not ("?A0x" in sym):
             why = "template / std:: instantiation inside a wide-ISA object (COMDAT: the linker may share it)"
         if why:

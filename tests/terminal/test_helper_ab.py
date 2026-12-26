@@ -1,5 +1,4 @@
 """AB1 harness regressions (tools/mixed_gpu/helper_ab.py) - OFFLINE ONLY.
-import os
 
 Run:  python -m unittest tests.terminal.test_helper_ab
       python -m pytest tests/terminal/test_helper_ab.py
@@ -31,6 +30,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys

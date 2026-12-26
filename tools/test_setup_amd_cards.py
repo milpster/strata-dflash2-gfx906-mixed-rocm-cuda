@@ -193,7 +193,14 @@ class Install(unittest.TestCase):
         self.assertTrue(self.cfg["gpus_asked"])                       # as setup always wrote it for a card list; gpus_by says who chose
         self.assertEqual(self.cfg["gpus_by"], "setup")
         self.assertIn("4 cards", out)
-        self.assertEqual(server.child_env({**self.cfg})["HIP_VISIBLE_DEVICES"], "0,1,2,3")
+        # four equal fake cards of their own: ordered_gpus otherwise reads the KFD topology of the box the test runs on, and a built-in
+        # Radeon among its nodes (gfx90c and the other HIP_IGPU_ARCHS) would move the fake GPU 2 to the front.  The iGPU ordering itself is
+        # exercised with its own cards in serve/test_server.py::test_igpu_is_never_the_last_stage.
+        archs = {c["index"]: c["arch"] for c in FOUR}
+        speeds = {c["index"]: 1.0 for c in FOUR}
+        with mock.patch.object(server, "hip_gpu_archs", lambda *a, **k: archs), \
+                mock.patch.object(server, "hip_speed_scores", lambda *a, **k: speeds):
+            self.assertEqual(server.child_env({**self.cfg})["HIP_VISIBLE_DEVICES"], "0,1,2,3")
 
     def test_gpu_0_is_one_card_and_remembered_as_the_persons(self):
         self.go(None, [FOUR[0]], gpu=0, named=True)

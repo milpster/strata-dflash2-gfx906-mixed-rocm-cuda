@@ -6,6 +6,7 @@ Pascal/Volta build (#295), the CPU image encoder with the AMD backend (#304).
 """
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
@@ -760,6 +761,40 @@ class HostCompilers(unittest.TestCase):
         for target, defs in built:
             self.assertIn("-DCMAKE_CXX_COMPILER=g++-14", defs, target)
             self.assertIn("-DCMAKE_CUDA_HOST_COMPILER=g++-14", defs, target)
+
+
+class DrafterArgument(unittest.TestCase):
+    """setup.main()'s parser registers --drafter once and accepts every supported choice. A duplicate add_argument
+    raised argparse.ArgumentError while main() built the parser, before any argument was parsed, so every setup run
+    failed."""
+
+    def captured_parser(self):
+        seen = {}
+        real_parse_args = argparse.ArgumentParser.parse_args
+
+        def capture(parser, argv=None, namespace=None):
+            seen["parser"] = parser
+            raise SystemExit("the parser was captured")
+
+        # pin the non-Mac branch: on a Mac, main() hands sys.argv to mac_setup() before it builds the parser. The
+        # parser is platform-independent. adopt_user_defaults changes the process token on Windows.
+        with mock.patch.object(sys, "platform", "linux"), \
+                mock.patch("strata_control.private_files.adopt_user_defaults", lambda: False), \
+                mock.patch.object(argparse.ArgumentParser, "parse_args", capture):
+            try:
+                setup.main()
+            except SystemExit:
+                pass
+        self.assertIn("parser", seen)
+        return seen["parser"], real_parse_args
+
+    def test_one_drafter_action_with_every_choice(self):
+        parser, parse_args = self.captured_parser()
+        actions = [action for action in parser._actions if "--drafter" in action.option_strings]
+        self.assertEqual(len(actions), 1)
+        self.assertEqual(list(actions[0].choices), ["mtp", "dflash2", "none"])
+        for choice in ("mtp", "dflash2", "none"):
+            self.assertEqual(parse_args(parser, ["--drafter", choice]).drafter, choice)
 
 
 if __name__ == "__main__":

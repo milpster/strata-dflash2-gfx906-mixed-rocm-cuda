@@ -1,6 +1,8 @@
 # Generated, not source: deterministic build products of tools/ (see docs/).
 # tiny-qwen4exp.gguf is ~113 MB, over GitHub's 100 MB file limit -- regenerate with
 #   python tools/make_tiny_model.py
+# Both checked-in layouts are covered: bench/ at the repository root, tools/bench/ and
+# engine/bench/ in the terminal/ + engine/ layout.
 bench/tiny-*.gguf
 bench/wide-*.gguf
 bench/micro/*.exe
@@ -8,9 +10,18 @@ bench/micro/*.obj
 bench/micro/*.bin
 bench/micro/*.dll
 bench/micro/*.txt
+tools/bench/tiny-*.gguf
+tools/bench/wide-*.gguf
+engine/bench/micro/*.exe
+engine/bench/micro/*.obj
+engine/bench/micro/*.bin
+engine/bench/micro/*.dll
+engine/bench/micro/*.txt
 *.log
 build*/
-pack/
+# pack/ is a setup.py output directory; engine/src/nemochonk/pack/ is tracked source
+/pack/
+/terminal/pack/
 logs/
 __pycache__/
 .pytest_cache/
@@ -25,35 +36,101 @@ __pycache__/
 *.occ1
 td.log
 
-# created by setup.py on the user's machine
+# created by setup.py on the user's machine (root and terminal/ layouts)
 /.venv/
+/terminal/.venv/
 /build/
+/terminal/build/
 /third_party/llama.cpp
+/terminal/third_party/llama.cpp
 /models/
+/terminal/models/
 /packs/
+/terminal/packs/
 /mtp/
+/terminal/mtp/
 /run-*.bat
+/terminal/run-*.bat
 /run-*.sh
+/terminal/run-*.sh
 /strata-*.json
+/terminal/strata-*.json
 /strata-*.log
+/terminal/strata-*.log
 /build-strata.bat
+/terminal/build-strata.bat
 /build-strata-cuda12.bat
+/terminal/build-strata-cuda12.bat
 /build-cuda12/
+/terminal/build-cuda12/
 /.strata-mcp/
+/terminal/.strata-mcp/
 
 # image encoder (setup.py --vision): build output and the generated build script
 build-vision*/
 build-vision.bat
 build-vision-cuda12.bat
 
-# setup.py outputs (engine, downloads) and release builds
-/engine/
+# setup.py outputs (engine, downloads) and release builds.
+# engine/ itself is the tracked upstream source tree; only the build copies setup.py writes are
+# ignored, plus the untracked llama.cpp checkout and fetched archives inside the engine tree.
+/terminal/engine/
 /engine-sycl/
+/terminal/engine-sycl/
+/engine-feed/
+/terminal/engine-feed/
 /engine-cuda12/
+/terminal/engine-cuda12/
 /build-release*/
+/terminal/build-release*/
 /dist/
+/terminal/dist/
 *.done
 /third_party/*.zip
+/terminal/third_party/*.zip
+/engine/third_party/llama.cpp
+/engine/third_party/*.zip
+
+# Legacy root-layout engine runtime: setup.py and manual builds put the engine binaries, their build
+# record, the rollback copy and the runtime libraries into the engine/ checkout (engine_dir() in setup.py).
+# Only these build outputs are ignored; the engine source tree stays tracked.
+/engine/build/
+/engine/.previous/
+/engine/BUILD.json
+/engine/BUILD.json.prev
+/engine/engine-component.json
+/engine/strata
+/engine/strata.exe
+/engine/strata-device
+/engine/strata-device.exe
+/engine/strata-dsv41
+/engine/strata-dsv41.exe
+/engine/strata-vision
+/engine/strata-vision.exe
+/engine/strata-vision-hip
+/engine/strata-vision-hip.exe
+/engine/libstrata_kq.so
+/engine/strata_kq.dll
+# CUDA / ROCm runtime libraries copied next to the engine binaries (setup.py hip_runtime_beside_exe,
+# cuda_lib_dirs). Single level only, so vendored engine/third_party sources are never hidden.
+/engine/*.so
+/engine/*.so.*
+/engine/*.dll
+/engine/*.dylib
+# Other runtime outputs of the legacy layout: the ROCm tree the AMD engine carries, hipBLASLt tuning
+# tables, download/unpack scratch, the rollback swap dir, the fetched engine archives with their
+# .part sidecars, and the split-engine binaries (docs/SPLIT_ENGINE.md). The repository's own
+# tuning/ directory is tracked source, so only engine/tuning/ is ignored.
+/engine/rocm/
+/engine/tuning/
+/engine/_unpack/
+/third_party/_unpack/
+/engine/.swap/
+/engine/strata-*.zip
+/engine/strata-*.zip.part*
+/strata-*.zip
+/strata-*.zip.part*
+/engine/strata-split-[0-9]*
 
 # IDEs
 .vscode/
@@ -61,11 +138,14 @@ build-vision-cuda12.bat
 .cursor/
 
 /.ccache/
+/terminal/.ccache/
 /.rocm-win/
+/terminal/.rocm-win/
 
 # Optional MCP raster cache
 *.tool-media/
 /.tool-media/
+/terminal/.tool-media/
 
 # local Windows HIP packaging output
 dist-hip/
@@ -74,6 +154,9 @@ dist-hip/
 .slim/
 # END worktrees
 .slim/deepwork/
+
+# fork runtime install tree (created by the local installer; never committed)
+/installed/
 
 # deployed engine/helper binaries + pre-promotion backups (reproduced from the validated bench build)
 v0210/
@@ -87,18 +170,29 @@ strata-server.out
 node_modules/
 *.dmg
 /release/artifacts/
+/terminal/release/artifacts/
+/app/host/dist/
 /apps/host/dist/
+/app/desktop/src-tauri/target/
 /apps/desktop/src-tauri/target/
+/app/desktop/src-tauri/resources/node/*
+!/app/desktop/src-tauri/resources/node/.gitignore
 /apps/desktop/src-tauri/resources/node/*
 !/apps/desktop/src-tauri/resources/node/.gitignore
-# the Control component (bundled CPython + wheels + strata_control) is built by apps/desktop/scripts/stage-control.py
+# the Control component (bundled CPython + wheels + strata_control) is built by app(s)/desktop/scripts/stage-control.py
+/app/desktop/src-tauri/resources/control/*
+!/app/desktop/src-tauri/resources/control/.gitignore
 /apps/desktop/src-tauri/resources/control/*
 !/apps/desktop/src-tauri/resources/control/.gitignore
-# the pruned DeepSeek Harness (MIT) is built by apps/desktop/scripts/stage-harness.mjs
+# the pruned DeepSeek Harness (MIT) is built by app(s)/desktop/scripts/stage-harness.mjs
+/app/desktop/src-tauri/resources/harness/*
+!/app/desktop/src-tauri/resources/harness/.gitignore
 /apps/desktop/src-tauri/resources/harness/*
 !/apps/desktop/src-tauri/resources/harness/.gitignore
 # screenshots and checkpoints from the Mac rebuild live outside git (StrataSplit\evidence-archive)
+/app/host/docs/evidence/
 /apps/host/docs/evidence/
+/app/host/docs/checkpoints/
 /apps/host/docs/checkpoints/
 
 # Local agent caches and standalone compiler scratch objects, not project source.
@@ -108,9 +202,13 @@ node_modules/
 /*.o
 # DGX Spark build outputs and local venv (docs/DGX_SPARK_LINUX.md)
 /out-spark/
+/terminal/out-spark/
 /build-spark/
+/terminal/build-spark/
 /build-vision-spark/
+/terminal/build-vision-spark/
 /.venv-build/
+/terminal/.venv-build/
 
 # frozen A/B arm copies (provenance: armA/SHA256SUMS)
 bench/ab-v0210/armA/bin/
@@ -127,7 +225,6 @@ bench/ab-v0210/armA/strata_control/
 bench/ab-v0210/rpcprof/out/faultdiff-r1/records/*-????????-??????*/
 # supervisor per-generation work dirs (state shards; peers.json only)
 run/mixed-pair-*/
-strata-server.out
 results.db
 results.json
 results.sysinfo.txt
@@ -155,3 +252,6 @@ run/castagna-ab-pin-20261204-atomics1/strata-engine
 run/castagna-ab-pin-20261204-atomics1/strata-expert-helper-patient
 run/castagna-ab-pin-20261204-atomics1/rpcw-hip/strata
 run/castagna-ab-pin-20261204-atomics1/rpcw-cuda/strata-expert-helper
+
+# scratch folder of local audit scripts (never committed)
+_tmp_audit/

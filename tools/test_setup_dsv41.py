@@ -183,6 +183,7 @@ class Install(unittest.TestCase):
                    mock.patch.object(setup, "github_reachable", lambda timeout=10.0: self.github_up),
                    mock.patch.object(setup, "pip_install", lambda *a, **k: None),
                    mock.patch.object(setup, "engine_step", engine_step),
+                   mock.patch.object(setup, "get_dsv41_engine", lambda *a, **k: self.calls.append(("dsv41-engine",)) or None),
                    mock.patch.object(setup, "run", lambda cmd, **k: self.calls.append(("run", cmd))),
                    mock.patch.object(setup, "data_folder", lambda d, *a, **k: (self.root / "data", [])),
                    mock.patch.object(setup, "write_setup_config", write_cfg),

@@ -4,8 +4,8 @@
 Parent runs this SERIALLY with the other window fixtures (the ops-listing assertions are sensitive to a
 fixture that writes).  Nothing here touches production, the GPU, any port, any service, any snapshot, the
 engine, or the network.  The ONLY files written are the fixture's own scratch (derived configs and fake
-engine-log copies) under /tmp/agent, removed at the end - never into the repository, never into the
-ops results dir.  The only subprocess runs are CLI refusals, which the controller must take BEFORE its
+engine-log copies) in a temporary directory under tools/, removed at the end - never into the ops
+results dir.  The only subprocess runs are CLI refusals, which the controller must take BEFORE its
 first window action (verified by the ops listing being unchanged afterwards).
 
 WHAT IS PROVEN:
@@ -30,6 +30,7 @@ Run: python3 tools/test_inco_pin_expert_cache.py     (exit 0 = all fixtures pass
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import pathlib
@@ -47,7 +48,8 @@ import greedy_gate as G                                       # noqa: E402  resi
 import divergence_window as D                                 # noqa: E402  the controller under test
 
 FAILS: list[str] = []
-SCRATCH = pathlib.Path(tempfile.mkdtemp(prefix="dw-pin-fixture-", dir="/tmp/agent"))
+SCRATCH = pathlib.Path(tempfile.mkdtemp(prefix="dw-pin-fixture-", dir=str(HERE)))
+atexit.register(shutil.rmtree, SCRATCH, ignore_errors=True)
 
 
 def check(ok: bool, what: str) -> None:
@@ -175,13 +177,17 @@ CLI = [["--pin-expert-cache", "0"], ["--pin-expert-cache", "auto"],
        ["--prompt-set", "--pin-expert-cache", "2000"],
        ["--prompt-set", "--pin-expert-cache", "0", "--reenable", "adaptation"],
        ["--prompt-set", "--requests", "8", "--pin-expert-cache", "1.5"]]
-before = {p.name for p in W.OPS.iterdir()}
+
+def ops_listing():
+    return sorted(p.name for p in W.OPS.iterdir()) if W.OPS.is_dir() else None
+
+before = ops_listing()
 for extra in CLI:
     args = [sys.executable, str(HARNESS / "divergence_window.py")] + extra
     p = subprocess.run(args, cwd=str(HERE.parent), capture_output=True, text=True, timeout=180)
     check(p.returncode == 2 and p.stdout.startswith("REFUSE:"),
           f"CLI exits 2 before any action: {' '.join(extra)}")
-check({p.name for p in W.OPS.iterdir()} == before,
+check(ops_listing() == before,
       "the refusals created NO window, no results file, no snapshot artefact (ops listing unchanged)")
 
 # ------------------------------------------------------------------ the residency gates
@@ -271,5 +277,5 @@ if FAILS:
     for f in FAILS:
         print(f"  - {f}")
     sys.exit(1)
-print("ALL PIN-EXPERT-CACHE FIXTURES PASS (CPU only, fixture scratch under /tmp/agent removed, "
-      "no GPU/HTTP/snapshot, nothing written into the repo or the ops dir)")
+print("ALL PIN-EXPERT-CACHE FIXTURES PASS (CPU only, fixture scratch under tools/ removed, "
+      "no GPU/HTTP/snapshot, nothing left in the repo or the ops dir)")

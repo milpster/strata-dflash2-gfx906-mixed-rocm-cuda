@@ -1,5 +1,4 @@
 """Toolchain tripwire: mixed-GPU HIP binaries must link the ROCm the runtime serves.
-import os
 
 Lesson (2026-11-01, family l3w1): a bare cmake configure resolves ROCm against a
 newer /opt/rocm and links libhipblas.so.3 / libamdhip64.so.7. The canonical
@@ -12,6 +11,7 @@ the artifacts, so the suite stays green elsewhere.
 """
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path

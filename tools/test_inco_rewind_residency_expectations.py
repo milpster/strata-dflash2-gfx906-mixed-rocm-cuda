@@ -30,6 +30,7 @@ import tempfile
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "window_harness"))
 import model_window as mw                                        # reviewed currency/start/evidence/stop
 import regression_window as R                                    # the L22/L23 window controller
@@ -46,8 +47,11 @@ class DriverSandbox(unittest.TestCase):
     """Saves and restores every driver attribute a test patches, so no fixture leaks state."""
 
     def setUp(self):
-        self.tmp = pathlib.Path(tempfile.mkdtemp(dir=str(R.W.OPS), prefix="tmp-slotexpect-"))
+        self.tmp = pathlib.Path(tempfile.mkdtemp(dir=str(HERE), prefix="tmp-slotexpect-"))
         self.saved: dict = {}
+        self.patch(R.W, "OPS", self.tmp / "ops")
+        self.patch(R.W, "LOGS", self.tmp / "logs")
+        self.patch(R.mw, "CONFIG_DIR", self.tmp / "config")
 
     def tearDown(self):
         for target, name, value in self.saved.values():
@@ -147,7 +151,7 @@ class PlanRecording(DriverSandbox):
         want = " ".join([mw.VENV_PY, f"{mw.CLONE}/tools/dflash_cache.py", "--config",
                          str(mw.CONFIG_DIR / "proto-server-swift15-dflash_w3-reg-W-slotexpect.json"),
                          "--engine", mw.PROTO_BINARY,
-                         "--output", str(R.W.OPS / "reg-window-W-slotexpect-rewind")])
+                         "--output", str(R.W.OPS / "W-slotexpect-rewind")])
         self.assertEqual(out["phase_command"], want)
         rec = out["phase_expected_slots"]
         self.assertEqual((rec["expected_primary_slots"], rec["expected_total_slots"],
@@ -245,6 +249,10 @@ class DriverRefusal(DriverSandbox):
         self.assertEqual(code, 0, "a valid pair in a DRY RUN completes the plan")
         self.assertEqual(self.calls, ["plan", "snapshot"],
                          f"a dry run plans and snapshots only: {self.calls}")
+        self.assertTrue((self.tmp / "logs").is_dir() and (self.tmp / "config").is_dir(),
+                        "the driver's logs and config dirs are the fixture's patched paths")
+        self.assertFalse((self.tmp / "ops").exists(),
+                         "a dry run creates no ops dir or results file")
 
     def test_default_run_is_unchanged(self):
         code = self.drive(["--phase", "rewind"])

@@ -1,6 +1,6 @@
 # Strata media and video guide
 
-For people and AI tools creating an article, overview or video. Last reviewed: 25 October 2026, for Strata 0.2.5.
+For people and AI tools creating an article, overview or video. Last reviewed: 7 November 2026, for Strata 0.2.37.
 Use [AI_REFERENCE.md](AI_REFERENCE.md) for product facts and [README.md](../README.md) for the public introduction.
 
 ## Short description
@@ -14,7 +14,8 @@ Suggested opening: **“Run powerful AI on your own computer. Chat, code and wor
 
 1. **Show the desktop app.** A chat and a visible result explain the product quickly.
 2. **Show the choice of interfaces.** The desktop app for a visual workspace; the terminal app for keyboard-driven use.
-3. **Show the three model families.** DeepSeekV4.1-Flash-1017, Qwen3.8-Flash-Next and Qwen3.6-35B-A3B.
+3. **Show the model families.** DeepSeekV4.1-Flash-1017, Qwen3.8-Flash-Next, Qwen3.6-35B-A3B and
+   NemoChonk-Nano-95B-A7B ([NEMOCHONK.md](NEMOCHONK.md)).
    Explain the [availability limits](AI_REFERENCE.md#model-families): DeepSeek V4.1-Flash is in the app and the Terminal since 0.2.5, on NVIDIA RTX 30, 40 and 50 and the Radeon AI PRO R9700 (Linux).
 4. **Choose a model for the machine.** Prefer ISTA-DASLab, then Unsloth, Gyro and other providers where compatible.
    Gyro is a memory-saving option, currently slower. State the model, quantization and hardware used in any live demo.
@@ -32,8 +33,8 @@ establish a current default model or universal performance.
 
 | Asset | File | Suggested caption / context |
 | --- | --- | --- |
-| Logo, light background | [strata-lockup-light.svg](../apps/host/public/brand/strata-lockup-light.svg) | Strata |
-| Logo, dark background | [strata-lockup-dark.svg](../apps/host/public/brand/strata-lockup-dark.svg) | Strata |
+| Logo, light background | [strata-lockup-light.svg](../app/host/public/brand/strata-lockup-light.svg) | Strata |
+| Logo, dark background | [strata-lockup-dark.svg](../app/host/public/brand/strata-lockup-dark.svg) | Strata |
 | Desktop app | [app-chat.png](media/app-chat.png) | Chat, files and a live preview in one window. The capture shows a Gyro model; do not relabel it as an ISTA or DeepSeek run. |
 | Terminal app | [terminal-monitor.png](media/terminal-monitor.png) | Model activity and hardware use. The capture shows a Gyro-S session; its live counters are not a standardized benchmark. |
 | Coding demo thumbnail | [pagoda-preview.webp](media/pagoda-preview.webp) | A voxel garden generated locally. |

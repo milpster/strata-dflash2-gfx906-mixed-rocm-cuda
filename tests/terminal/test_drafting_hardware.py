@@ -343,10 +343,14 @@ class TheQ4Pack(unittest.TestCase):
         self.assertIn("did not pass the safety check", str(ctx.exception))
         self.assertFalse(drafting.target_path(d / "data2").exists())
         self.assertFalse(drafting.target_path(d / "data2").with_suffix(".tmp").exists())
-        # and with the pins set to what this pack really is, it is kept
-        pins = {"PACK_BYTES": len(blob), "PACK_SHA256": hashlib.sha256(blob).hexdigest()}
+        # and with the pins set to what this pack really is, it is kept. The official path states the checkpoint (its config names none), so the
+        # pack it makes carries that line; the synthetic fetch above is unnamed and is not the same bytes.
+        expected = d / "expected.pack"
+        drafting_fetch._packer().pack(str(d / "m.safetensors"), str(d / "c.json"), str(expected), say=lambda *_: None, q4=True,
+                                       source=f"{drafting.REPO} {drafting.REVISION[:8]}")
+        pins = {"PACK_BYTES": expected.stat().st_size, "PACK_SHA256": hashlib.sha256(expected.read_bytes()).hexdigest()}
         with mock.patch.object(drafting_fetch, "_present", lambda folders, spec: {"config.json": d / "c.json", "model.safetensors": d / "m.safetensors"}),                 mock.patch.object(drafting, "pack_ready", lambda x: False), mock.patch.multiple(drafting, **pins):
-            self.assertEqual(drafting_fetch.ensure(d / "data2").read_bytes(), blob)
+            self.assertEqual(drafting_fetch.ensure(d / "data2").read_bytes(), expected.read_bytes())
 
 
 class TheTerminalStep(unittest.TestCase):

@@ -67,8 +67,8 @@ class SlotExpectations(unittest.TestCase):
                     kv='int8', kv_resident='0', spec='2', pcie_frac='0.00', pool_workers='23')
 
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(dir=str(Path(__file__).resolve().parents[1] / "ops"),
-                                    prefix="tmp-slotfixtures-")     # project ops dir, never /tmp
+        self.tmp = tempfile.mkdtemp(dir=str(Path(__file__).resolve().parent),
+                                    prefix="tmp-slotfixtures-")     # fixture scratch under tools/, never /tmp
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

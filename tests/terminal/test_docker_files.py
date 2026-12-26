@@ -25,6 +25,11 @@ def sh_path(p) -> str:
     return subprocess.run([CYGPATH, "-u", str(p)], capture_output=True, text=True, check=True).stdout.strip()
 
 
+def image_flavors() -> list[str]:
+    """The image flavors (the suffix after X.Y.Z-) that docker/fetch-engines.py publishes a package for."""
+    return re.findall(r'^    "([a-z0-9-]+)": \("', (DOCKER / "fetch-engines.py").read_text(encoding="utf-8"), re.M)
+
+
 class Scripts(unittest.TestCase):
     @unittest.skipIf(SH is None, "needs sh")
     def test_shell_scripts_parse(self):
@@ -211,13 +216,19 @@ class Document(unittest.TestCase):
         for name in sorted(names):
             self.assertIn(name, entry, f"docs/DOCKER.md lists {name} but docker/entrypoint.sh does not read it")
 
-    def test_tags_in_the_document_match_the_compose_defaults(self):
-        doc = (ROOT / "docs" / "DOCKER.md").read_text(encoding="utf-8")
-        for tag in ("0.2.7-cuda13", "0.2.7-cuda12", "0.2.7-rocm-gfx120x", "0.2.7-rocm-gfx110x", "0.2.7-rocm-gfx1151", "0.2.7-sycl"):
-            self.assertIn(tag, doc)
-        for name, tag in (("docker-compose.nvidia.yml", "ghcr.io/niko1221/strata:0.2.7-cuda13"), ("docker-compose.amd.yml", "ghcr.io/niko1221/strata:0.2.7-rocm-gfx120x"),
-                          ("docker-compose.intel.yml", "ghcr.io/niko1221/strata:0.2.7-sycl")):
-            self.assertIn(tag, (DOCKER / "compose" / name).read_text(encoding="utf-8"))
+    def test_every_compose_default_names_the_same_version_and_its_own_flavor(self):
+        """The three compose files are copied by hand, so a bump can move one and leave another behind. They must agree on one
+        X.Y.Z, and each must default to the flavor it is for. The document is checked against its own tags elsewhere: the
+        compose pins are not the document's source for a version."""
+        found = {}
+        for name, flavor in (("docker-compose.nvidia.yml", "cuda13"), ("docker-compose.amd.yml", "rocm-gfx120x"),
+                             ("docker-compose.intel.yml", "sycl")):
+            text = (DOCKER / "compose" / name).read_text(encoding="utf-8")
+            default = re.search(r'image:\s*\$\{STRATA_IMAGE:-ghcr\.io/niko1221/strata:([0-9]+\.[0-9]+\.[0-9]+)-([a-z0-9-]+)\}', text)
+            self.assertIsNotNone(default, f"{name} has no ghcr.io/niko1221/strata:<X.Y.Z>-<flavor> default")
+            self.assertEqual(default.group(2), flavor, name)
+            found[name] = default.group(1)
+        self.assertEqual(len(set(found.values())), 1, f"the compose files pin different versions: {found}")
 
     def test_the_user_doc_says_images_are_published_from_0_2_1(self):
         doc = (ROOT / "docs" / "DOCKER.md").read_text(encoding="utf-8")
@@ -242,12 +253,12 @@ class Publishing(unittest.TestCase):
         self.assertEqual(len(pushes), 2, pushes)             # the version tag and latest-<flavor>, both inside `if [ -n "$push" ]`
 
     def test_every_flavor_of_the_document_is_one_the_fetch_script_knows(self):
-        src = (DOCKER / "fetch-engines.py").read_text(encoding="utf-8")
-        flavors = re.findall(r'^    "([a-z0-9-]+)": \("', src, re.M)
+        flavors = image_flavors()
         doc = (ROOT / "docs" / "DOCKER.md").read_text(encoding="utf-8")
         self.assertTrue({"cuda13", "cuda12", "rocm-gfx120x", "rocm-gfx110x", "rocm-gfx1151", "sycl"} <= set(flavors), flavors)
-        for flavor in flavors:
-            self.assertIn(f"0.2.7-{flavor}", doc)
+        tagged = set(re.findall(r'\b[0-9]+\.[0-9]+\.[0-9]+-([a-z0-9-]+)\b', doc))
+        untagged = sorted(set(flavors) - tagged)
+        self.assertEqual(untagged, [], f"docs/DOCKER.md has no X.Y.Z-<flavor> tag for {untagged}")
 
     def test_build_script_copies_everything_the_terminal_package_needs(self):
         """docker/build.sh lists the Terminal's files by hand; the list must cover package_terminal.py's payload (it once missed docs/TERMINAL_LAUNCH.md)."""
