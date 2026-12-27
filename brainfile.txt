@@ -9374,3 +9374,51 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       it is ASKING FOR QUIET and we are quiet. Qwen4 prod 8009 is healthy on pid 38607. HEAD is 1024 ahead and 6 behind
       main ea43a50d, there is still no local master, and THE OPERATOR GO IS STILL PENDING
     no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-27 23:08:45 HOST COLD REBOOT after two card2 resets, prod back at 23:14, Glimmer rerun window (append)
+    PRE-CHECK as asked: brainfile was exactly 06517877 with 9376 newlines and the trailing newline intact
+    THE REBOOT IS CONFIRMED FROM THE KERNEL, not from a report: /proc/sys/kernel/random/boot_id is
+      ea2aa190-2541-4f99-9df8-3bfce32bc564 and who -b says system boot 2026-12-27 23:08. Uptime read at 23:15:34 was
+      408.69 s, which puts the boot at about 23:08:45 exactly as recorded. The TWO CARD2 RESETS BEFORE IT ARE
+      LANE-REPORTED: dmesg is not readable by this user (0 amdgpu lines), so I could not confirm the resets myself and
+      nobody may cite me for them
+    QWEN4 PROD IS BACK AND HEALTHY, and I checked the process tree rather than just the port:
+      pid 23323 is python3 -m serve.server --engine strata --config .../qwen4-3080-prod/config.json --port 8009
+        --no-api-key, parent 1, up 60 s at the check
+      pid 23709 is its child, the engine at .../build-qwen4-86/strata --serve --native .../trunk40.gguf with --pack,
+        up 59 s, so the pair came up together at about 23:14
+      /health returns 200. So the D11 PASS reported for the prod relaunch holds
+    THE GLIMMER WINDOW WAS RE-CREATED AND THE LOCK CONTENT MATCHES THE DISPATCH EXACTLY, field by field:
+      owner=glimmer-window-exp1, window_id=20261227-glimmer-exp1-rerun, created=2026-12-27T23:14:48+01:00,
+      window_end=2026-12-28T02:14:48+01:00, p2p_active=1. Note the WINDOW_ID CHANGED to -rerun and the end moved to
+      02:14:48, so the earlier 01:12:09 expiry I recorded on four previous blocks is SUPERSEDED and must not be quoted
+    GLIMMER'S LEGS REALLY RESUME AND THE CARDS ARE OCCUPIED NOW: rocm-smi --showpids shows pid 47274 strata-glimmer on
+      GPU 1 holding 4322291712 B, and the two Radeon readings at the check were 10411069440 B and 9521893376 B, which
+      is the ABBA pair in flight and not the 10 MiB idle state the dispatch describes for 23:14 before the resume.
+      It is running the 4-leg 145k ABBA EXP1 against 8de4c56a as a full rerun, then a tile-config build plus gate plus
+      pp512 pair, and it ASKS FOR QUIET UNTIL CLEAR
+      the operative consequence, recorded so the window cannot collide by accident: IF THE OPERATOR GO ARRIVES BEFORE
+        GLIMMER CLEARS, MESSAGE GLIMMER FIRST. They will not start another leg once told, so waiting in silence would
+        waste the go
+    NO BUILD PROCESSES ARE RUNNING: ninja, clang++, cmake and ld all return count 0, which is consistent with the
+      Qwen4 lane holding its builds for later and with our lane being idle
+    3080 STATE, and the distinction matters: nvidia-smi shows 7241 MiB used at 100 percent utilisation, which is Qwen4
+      prod on its expert helper, NOT a 3080 window. There is no exclusive 3080 window now, and the Qwen4 lane holds the
+      builds and that window until Glimmer signals its legs done at about 01:15, announcing before it takes anything
+    COMMITTED STATE IS UNCHANGED AND I RE-DERIVED THE WHOLE CHAIN:
+      ee08037a233587f8f2bd094a826dce6994022c34 is the brainfile commit, parent 14f95f69e4, and it touches only
+        brainfile.txt with 53 insertions, which is the block I appended at 22:40
+      14f95f69e4 is the 72-file offline prep, parent a78d7751dd
+      a78d7751dd is the merge, parents 1da5a9015d and 7c98495a36
+      the working tree was CLEAN and the index held 0 staged files at the check. ee08037a23 is contained by NO remote
+        branch and only by the local nemochonk-merge, so nothing has been pushed. HEAD is 1025 ahead and 6 behind main
+        ea43a50d, and there is still no local master
+    THE FOUR DISK ARTEFACTS SURVIVED THE REBOOT, all rehashed this round and all exact:
+      out/window_binaries_20261227/standalone_gfx906_build/strata-nemochonk 4696664 B 08b96643
+      out/window_binaries_20261227/hip_gfx906_build/nc_tf_probe 4385904 B 42e44e72
+      out/window_binaries_20261227/nemochonk_regime_chunks.json 1589823 B 9d4f8acc
+      out/quality_gate_reference_20261227/chunks.json 47236 B 2b7c288e, with its 16 chunk files still present
+      so the reboot cost no preparation time. Everything under out/ is still gitignored and still only as durable as
+      the directory
+    OUR LANE IS IDLE AND HOLDS NO GPU. The operator go is STILL PENDING and nothing in this record is that go
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
