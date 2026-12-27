@@ -9321,3 +9321,56 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       8009 is healthy on pid 38607, and THE GPU WINDOW IS STILL GATED ON THE OPERATOR GO. Nothing in this record is
       that go
     no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-27 22:40 STAGING INVENTORY, and the single follow-up commit has LANDED while I checked (append; ses_d469630d2ffeNnsuzG2cIFAehT)
+    PRE-CHECK as asked: brainfile was exactly 92898684 with 9323 newlines and the trailing newline intact
+    THE INVENTORY AS DISPATCHED, verified and then CORRECTED IN ONE PLACE: at 22:40 the index was empty and the
+      worktree held 22 tracked modifications plus 50 untracked files (git status -uall; a plain porcelain run collapses
+      directories to 43, so -uall is the count that matches). All 50 are this campaign's, none foreign, no secret-shaped
+      names, and git diff --check is clean
+    CORRECTION, AND IT IS A GOOD ONE: THAT COMMIT IS NO LONGER PENDING. While I verified the inventory another lane
+      landed it as 14f95f69e4bb59ff4535458d145c13a039b03ea5 on nemochonk-merge, an ancestor of no remote branch and of
+      no main, exactly as dispatched. So the follow-up lane ses_d468c18abffejMuetBaRIhsclt no longer has that work to do,
+      and the staged-set description below is now a description of WHAT WENT IN
+      the commit carries 72 paths, 22 M and 50 A, and the two numbers I re-derived myself agree with the dispatch:
+        brainfile.txt 5008 added and 13 deleted at inventory time, and .gitignore 4 added and 0 deleted
+      HEAD moved between my own two checks from a78d7751dd to 14f95f69e4, so anyone re-reading this must treat the
+        earlier 22 modified + 50 untracked state as a snapshot and not as the current state
+    THE 13 DELETED BRAINFILE LINES ARE INTENTIONAL and I proved where they are, because that is the one number that
+      would otherwise look like history was destroyed. The diff hunks are: +1 line at 4, -1 at 12, +1 at 68, then a
+      cluster at 4284, 4293, 4298, 4305, 4311, 4316, 4322, 4328 and a final large hunk at 4330 adding 4994 lines.
+      That is the 67-rule header refresh (sha 6033c987, rule 4 added and rule 14 removed) plus the pre-WO-07 and
+      preamble rewrite, and it is documented in journal/brainfile-reconciliation-2026-12-24.md, which exists
+    APPROVED ENGINE BYTES STILL MATCH what Oracle approved: nc_engine.cu 6518 lines c5ff3dcd, nc_main.cpp 1376
+      fcf68e6c, nc_tf_probe.cu 277 a2810117, nc_dflash2_taps.hpp 220 9a126844. So the commit did not carry stale sources
+    THE NAME LIST, item by item against the tree:
+      root: .gitignore and brainfile.txt
+      6 engine headers under engine/include/strata/nemochonk: nc_dflash2_buffer_owner, nc_dflash2_taps,
+        nc_dflash2_weights, nc_target_verify_host, nc_tensorfold_cli, nc_verify_commit_plan
+      7 under engine src and CMake including the NEW hip/nc_tf_probe.cu, which git confirms was untracked before and is
+        added by this commit
+      5 engine tests under engine/tests/nemochonk
+      3 terminal tokenizer files: serve/test_nemochonk_tokenizer.py, tools/strata_tokenizer.py,
+        tools/test_strata_tokenizer.py
+      4 NEW tools with their exact bytes: nemochonk_benchmark_regime.py 1059 512cc04e, test 748 dc49eae8,
+        nemochonk_quality_gate.py 978 6a9b29b2, test 1074 b0d9d399
+      45 journal entries, which is MORE than the 15 the dispatch counted for today. The split is 12 dated 20261227,
+        25 from 2026-12-22 to 24, and 8 s3-unblocking-helpers evidence files. The 12 today are the runbook R11 703
+        e186c296, start 237 74cc9d2b, stop 131 a3050d53, the tokenizer doc 126 b244ba9c, and eight tokenizer and
+        comparison scripts
+      the 8 s3-unblocking-helpers files are BASELINE SNAPSHOTS of historic bytes and are NOT shipped bytes, so no
+        reader may treat baseline_nc_dflash2_compose_device.cu or its siblings as current source
+    NOTHING UNDER out/ OR verify_plan_review/ IS IN THE COMMIT: I grepped the commit's own name list and the count is
+      0. Both are gitignored at .gitignore:260 and :261, added in the same commit as the 4 new lines
+    stage_merge_index_20261226.sh IS STALE FOR TODAY AND WAS CORRECTLY LEFT UNRUN, and I read the code to say why
+      precisely rather than repeat the claim: at :139 it skips out/, verify_plan_review/ and journal/ wholesale; at
+      :161-173 it stages journal markdown ONLY and says in its own message that journal odd files are never staged,
+      including journal/*.sh; its NON_ENGINE allowlist at :41-49 does not contain the four new tools files, and it names
+      none of them anywhere. So running it would have skipped all 45 journal files and refused the four tools files,
+      which is exactly the dispatch's point. It must not be run for this window
+    ONE ITEM LEFT IN THE TREE AND NOT IN THE COMMIT: journal/.commit_msg_nemochonk_merge_followup.txt is untracked. It
+      is a commit message scratch file, not campaign content, and it should be deleted rather than staged
+    STATE: Glimmer holds glimmer-window-exp1 until 2026-12-28T01:12:09+01:00 and its timed legs run 22:40 to 01:00, so
+      it is ASKING FOR QUIET and we are quiet. Qwen4 prod 8009 is healthy on pid 38607. HEAD is 1024 ahead and 6 behind
+      main ea43a50d, there is still no local master, and THE OPERATOR GO IS STILL PENDING
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
