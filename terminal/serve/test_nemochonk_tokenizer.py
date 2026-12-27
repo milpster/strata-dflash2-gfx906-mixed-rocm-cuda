@@ -185,9 +185,28 @@ class PatternTest(unittest.TestCase):
 
     def test_pre_tokenizer_names(self):
         self.assertEqual(ST.pre_tokenizer_kind("nemochonk"), "nemochonk")
-        self.assertIsNone(ST.pre_tokenizer_kind("tekken-num3"))      # a GGUF's own name is not claimed: its digit rule has not been checked
-        with self.assertRaises(ST.UnknownPreTokenizer):
-            ST.Tokenizer(["a"], [], None, "tekken-num3")
+        # The GGUF's own name for the same rule.  What made it claimable is the digit arm: the file's is
+        # \p{N}{1,3}(?=(?:\p{N}{3})*(?!\p{N}))|\p{N}{1,2}, llama.cpp's plain "tekken" pre type uses \p{N}.
+        self.assertEqual(ST.pre_tokenizer_kind("tekken-num3"), "nemochonk")
+        self.assertEqual(ST.NEMOCHONK_PRES, ("nemochonk", "tekken-num3"))
+        for name in ("tekken", "tekken-num2", "tekken_num3", "Tekken-num3"):
+            with self.subTest(name):
+                self.assertIsNone(ST.pre_tokenizer_kind(name))
+                with self.assertRaises(ST.UnknownPreTokenizer):
+                    ST.Tokenizer(["a"], [], None, name)
+
+    def test_tekken_num3_splits_exactly_like_nemochonk(self):
+        # the byte alphabet of a real byte-level BPE, plus one merge: every piece can encode
+        alphabet = list(dict.fromkeys(ST.BYTE_TO_UNICODE.values()))
+        toks, merges = alphabet + ["ab"], ["a b"]
+        a = ST.Tokenizer(toks, merges, None, "nemochonk")
+        b = ST.Tokenizer(toks, merges, None, "tekken-num3")
+        for text in ("1234567", "12 345", "a 12345", ' "x', "b\r\n\r\n", "ab 1234567890"):
+            self.assertEqual(a._split(text), b._split(text), text)
+            self.assertEqual(a.encode(text), b.encode(text), text)
+        self.assertFalse(b.ignore_merges)          # byte-level BPE, not ignore_merges
+        self.assertEqual(a.encode("ab"), b.encode("ab"))
+        self.assertNotEqual(a.encode("ab"), [0])
 
 
 class ConvertTest(unittest.TestCase):

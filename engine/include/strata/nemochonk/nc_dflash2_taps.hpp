@@ -15,8 +15,10 @@
 //
 // Capture contract (fail-closed):
 //   - Capture is off by default. When off nothing is allocated or copied.
-//   - Enabling it requires a single-GPU load with peer_device < 0 and the
-//     40-block, hidden=3072 target stack; load fails closed otherwise.
+//   - Enabling it requires peer_device < 0, the 40-block, hidden=3072 target
+//     stack, and either one GPU or (opt-in, --dflash2-multi-gpu) two: with two the
+//     ring is allocated once on the head GPU (gpu_ids.back()) and the non-head card's
+//     captures are copied into it. Load fails closed otherwise.
 //   - Only direct forward calls (forward_tokens, forward_and_sample,
 //     forward_embeddings_bf16) with 1 <= T <= max_chunk() are supported.
 //     Calls with T <= 0 or T > max_chunk() fail closed before state mutation
@@ -26,7 +28,8 @@
 //     callback and no prompt-level tap retention.
 //   - On success of such a direct forward, rows 0..T-1 hold the taps for the
 //     absolute token positions cur_pos()-T .. cur_pos()-1 (cur_pos() read after
-//     the call returns) and gpu_ids[0]'s compute stream has been synchronized.
+//     the call returns) and the head GPU's (gpu_ids.back()) compute stream has been
+//     synchronized. On one card the two are the same.
 //   - Contents are stale after reset_state(), reuse_prefix(), any failure, or
 //     another forward. Consume the rows immediately after the successful forward
 //     and before the next forward call; rows beyond the last T may be stale.
@@ -150,17 +153,21 @@ inline bool nc_dflash2_tap_geometry_ok(int num_blocks, int hidden, std::string& 
     return true;
 }
 
-// Load-time device fail-closed gate: single GPU only, no peer expert device.
+// Load-time device fail-closed gate: one GPU, or two with allow_multi_gpu, never a peer expert
+// device. Default false keeps the flag-off answers unchanged. The ring lives on gpu_ids.back(),
+// which is what makes a second compute card acceptable.
 inline bool nc_dflash2_tap_load_device_ok(bool capture_enabled, int n_gpus, int peer_device,
-                                          std::string& err) {
+                                          std::string& err, bool allow_multi_gpu = false) {
     if (!capture_enabled) return true;
-    if (n_gpus != 1) {
-        err = "DFlash2 tap capture supports a single GPU (got " + std::to_string(n_gpus) + ")";
+    if (n_gpus < 1 || (!allow_multi_gpu && n_gpus != 1) || (allow_multi_gpu && n_gpus > 2)) {
+        err = allow_multi_gpu
+                  ? "DFlash2 tap capture supports at most 2 GPUs (got " + std::to_string(n_gpus) + ")"
+                  : "DFlash2 tap capture supports a single GPU (got " + std::to_string(n_gpus) + ")";
         return false;
     }
     if (peer_device >= 0) {
         err = "DFlash2 tap capture conflicts with peer_device=" + std::to_string(peer_device) +
-              " (single-GPU only)";
+              (allow_multi_gpu ? " (no peer expert device)" : " (single-GPU only)");
         return false;
     }
     return true;
@@ -170,9 +177,11 @@ inline bool nc_dflash2_tap_load_device_ok(bool capture_enabled, int n_gpus, int 
 // Engine evaluates it after parsed config, host setup, cudaGetDeviceCount and validated gpu_ids;
 // before GPU device setup (cudaSetDevice/props/streams/cublas) and device allocations.
 inline bool nc_dflash2_tap_load_opts_ok(bool capture_enabled, int n_gpus, int peer_device,
-                                        int num_blocks, int hidden, std::string& err) {
+                                        int num_blocks, int hidden, std::string& err,
+                                        bool allow_multi_gpu = false) {
     if (!capture_enabled) return true;
-    if (!nc_dflash2_tap_load_device_ok(capture_enabled, n_gpus, peer_device, err)) return false;
+    if (!nc_dflash2_tap_load_device_ok(capture_enabled, n_gpus, peer_device, err, allow_multi_gpu))
+        return false;
     return nc_dflash2_tap_geometry_ok(num_blocks, hidden, err);
 }
 

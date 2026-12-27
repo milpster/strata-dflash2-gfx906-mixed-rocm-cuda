@@ -194,7 +194,7 @@ void test_row_helper_and_live_cap() {
     // The default cap of nc_max_verify_drafts() is still the live 5, not the tensorfold 15.
     CHECK(nc_max_verify_drafts(15, 16) == nc_max_verify_drafts_live);
     CHECK(nc_max_verify_drafts(15, 16, nc_max_verify_drafts_tensorfold) == 15);
-    std::puts("[PASS 0/18] rows_for maps the one opt-in to 6 or 16 and the live cap is still 5.");
+    std::puts("[PASS 0/19] rows_for maps the one opt-in to 6 or 16 and the live cap is still 5.");
 }
 
 // Stage 1: the result is plain data with pinned counters, extents and order.
@@ -259,7 +259,7 @@ void test_result_layout() {
     CHECK(!f.capture_enabled && !f.target_verify_opt_in);
     CHECK(f.peer_device == -1 && f.gdp_history == nullptr);
     CHECK(f.requested_drafts == 0 && f.window_pos == 0);
-    std::puts("[PASS 1/18] the result and facts are plain aggregates with pinned layout and extents.");
+    std::puts("[PASS 1/19] the result and facts are plain aggregates with pinned layout and extents.");
 }
 
 // Stage 2: the builder translates every fact, and takes the cap from the opt-in.
@@ -289,7 +289,7 @@ void test_builder_maps_every_fact() {
     // draft-source flags have no field in the facts and stay "not active".
     CHECK(request.greedy_target_compare);
     CHECK(!request.mtp_active && !request.lookup_active && !request.suffix_drafter_active);
-    std::puts("[PASS 2/18] the builder maps every engine fact and caps at 5 without the opt-in.");
+    std::puts("[PASS 2/19] the builder maps every engine fact and caps at 5 without the opt-in.");
 }
 
 // Stage 3: intent does NOT raise the cap. This is the B1 regression: an opt-in alone,
@@ -338,7 +338,7 @@ void test_builder_opt_in_alone_does_not_raise_cap() {
     CHECK(nc_target_verify_build_admission(f, request, err));
     CHECK(request.draft_cap_for_allocated_rows == nc_target_verify_max_drafts);
     CHECK(request.draft_cap_for_allocated_rows == nc_max_verify_drafts_live);
-    std::puts("[PASS 3/18] an opt-in alone cannot raise the cap: fifteen drafts are refused, five is the ceiling.");
+    std::puts("[PASS 3/19] an opt-in alone cannot raise the cap: fifteen drafts are refused, five is the ceiling.");
 }
 
 // Stage 4: capture off, and a draft count below one.
@@ -354,7 +354,7 @@ void test_builder_capture_and_draft_count() {
     f = valid_facts();
     f.requested_drafts = -3;
     expect_build_reject("negative drafts", f, "needs at least one draft");
-    std::puts("[PASS 4/18] capture off and a draft count below one are refused.");
+    std::puts("[PASS 4/19] capture off and a draft count below one are refused.");
 }
 
 // Stage 5: the buffer table must exist and every needed layer must fill it.
@@ -384,7 +384,7 @@ void test_builder_gdp_buffers() {
     NcVerifyWindow w;
     CHECK(!nc_target_verify_admit(f, w, err));
     CHECK(err.find("no valid GDP conv/ssm history for layer slot 2") != std::string::npos);
-    std::puts("[PASS 5/18] a missing buffer is refused, an unused hole is not, and validity stays the planner's.");
+    std::puts("[PASS 5/19] a missing buffer is refused, an unused hole is not, and validity stays the planner's.");
 }
 
 // Stage 6: the layer mask and the slot count are bounded the planner's way.
@@ -424,7 +424,7 @@ void test_builder_layer_masks() {
     f.gdp_layers_needed = 0x8000000000000000ull;  // bit 63 is inside 64 slots
     f.gdp_history_valid = f.gdp_layers_needed;
     CHECK(nc_target_verify_build_admission(f, request, err));
-    std::puts("[PASS 6/18] the layer masks are bounded to the declared slots at both ends of 1..64.");
+    std::puts("[PASS 6/19] the layer masks are bounded to the declared slots at both ends of 1..64.");
 }
 
 // Stage 7: the window base is one fact stated twice, and it cannot be negative.
@@ -444,7 +444,7 @@ void test_builder_window_base() {
     NcVerifyAdmission request;
     std::string err;
     CHECK(nc_target_verify_build_admission(f, request, err));
-    std::puts("[PASS 7/18] a mismatched or negative window base is refused before any request is written.");
+    std::puts("[PASS 7/19] a mismatched or negative window base is refused before any request is written.");
 }
 
 // Stage 8: end to end through the builder, the answer follows the capacity facts.
@@ -482,7 +482,7 @@ void test_admit_end_to_end() {
         CHECK(err.find("the buffers carry 6") != std::string::npos);
         CHECK(same_window(w6, untouched));
     }
-    std::puts("[PASS 8/18] end to end the builder admits 1..5 drafts and refuses 6 with or without the opt-in.");
+    std::puts("[PASS 8/19] end to end the builder admits 1..5 drafts and refuses 6 with or without the opt-in.");
 }
 
 // Stage 9: the builder translates and does not judge - the planner still refuses.
@@ -527,7 +527,7 @@ void test_builder_does_not_judge() {
     NcVerifyWindow w3;
     CHECK(!nc_target_verify_admit(f, w3, err));
     CHECK(err.find("hidden=3072") != std::string::npos);
-    std::puts("[PASS 9/18] the builder translates only; the planner still owns geometry, chunk and target rules.");
+    std::puts("[PASS 9/19] the builder translates only; the planner still owns geometry, chunk and target rules.");
 }
 
 // Stage 10: the exact greedy compare accepts the matching prefix and the bonus row.
@@ -554,7 +554,7 @@ void test_greedy_compare_full_match() {
     // plus one row per accepted draft.
     CHECK(r.committed_rows == r.accepted + 1);
     CHECK(r.accepted == r.vlen - 1);  // a full match accepts every draft it compared
-    std::puts("[PASS 10/18] a full match accepts every draft; all vlen ids are copied, the bonus entry included.");
+    std::puts("[PASS 10/19] a full match accepts every draft; all vlen ids are copied, the bonus entry included.");
 }
 
 // Stage 11: a mismatch stops the walk and fixes committed_rows at accepted + 1.
@@ -654,7 +654,7 @@ void test_greedy_compare_partial() {
         CHECK(r.accepted == 5 && r.committed_rows == 6);
         CHECK(r.target_ids[r.accepted] == 777);  // full match: next id is the bonus token
     }
-    std::puts("[PASS 11/18] the compare stops at the first mismatch; every id is copied, and the next id is the bonus only on a full match.");
+    std::puts("[PASS 11/19] the compare stops at the first mismatch; every id is copied, and the next id is the bonus only on a full match.");
 }
 
 // Stage 12: the compare fails closed and never writes a partial result.
@@ -682,7 +682,7 @@ void test_greedy_compare_failures() {
     // Every one of those refusals must leave the result as it was, so a caller that
     // ignores the error cannot publish a partially compared window.
     CHECK(same_result(r, untouched));
-    std::puts("[PASS 12/18] the compare refuses null arrays, an out-of-range draft count and a bad vlen.");
+    std::puts("[PASS 12/19] the compare refuses null arrays, an out-of-range draft count and a bad vlen.");
 }
 
 // Stage 13: a compare result is what the planner's commit takes, unchanged.
@@ -716,7 +716,7 @@ void test_commit_translation() {
     // translation does not bypass the planner's per-object guard.
     NcVerifyCommit c2;
     CHECK(!nc_target_verify_commit(r, w2, true, c2, err));
-    std::puts("[PASS 13/18] a compare result commits through the planner and the guard still holds.");
+    std::puts("[PASS 13/19] a compare result commits through the planner and the guard still holds.");
 }
 
 // Stage 15 (B1, re-cut for the adjudicated width split): the multi-row facts gate ONLY a
@@ -925,7 +925,7 @@ void test_capacity_facts_gate_independently() {
     CHECK(nc_target_verify_actual_rows(cap) == 12);
     cap.act_rows = 0;
     CHECK(nc_target_verify_actual_rows(cap) == 0);
-    std::puts("[PASS 15/18] a window of 6 rows or fewer needs no multi-row facts; wider ones do, and still lose to the 5-draft wall.");
+    std::puts("[PASS 15/19] a window of 6 rows or fewer needs no multi-row facts; wider ones do, and still lose to the 5-draft wall.");
 }
 
 // Stage 16 (new, B1): the 16-row path stays covered as a PLANNER capability, with an
@@ -1023,7 +1023,7 @@ void test_sixteen_row_capability_stays_covered() {
     NcVerifyWindow wb;
     CHECK(!nc_target_verify_admit(f, wb, err));
     CHECK(err.find("5 draft slots this seam supplies") != std::string::npos);
-    std::puts("[PASS 16/18] a hand-built 16-row planner fixture still verifies and commits; the seam refuses it.");
+    std::puts("[PASS 16/19] a hand-built 16-row planner fixture still verifies and commits; the seam refuses it.");
 }
 
 // Stage 17 (new, B2): every extreme draft count is refused BY VALUE, before any arithmetic
@@ -1098,7 +1098,7 @@ void test_extreme_draft_counts_refused_before_arithmetic() {
     f.requested_drafts = 5;
     CHECK(nc_target_verify_build_admission(f, request, err));
     CHECK(request.draft_cap_for_allocated_rows == nc_max_verify_drafts_live);
-    std::puts("[PASS 17/18] INT_MAX and every other extreme draft count are refused by value, before any arithmetic.");
+    std::puts("[PASS 17/19] INT_MAX and every other extreme draft count are refused by value, before any arithmetic.");
 }
 
 // Stage 14: the facts structure is filled by member name, and nothing in it is defaulted
@@ -1143,7 +1143,69 @@ void test_facts_defaults_fail_closed() {
     NcVerifyWindow w;
     CHECK(!nc_target_verify_admit(f, w, err));
     CHECK(!w.committed && !w.poisoned && w.drafts == 0);
-    std::puts("[PASS 14/18] the default facts fail closed at every step and admit nothing.");
+    std::puts("[PASS 14/19] the default facts fail closed at every step and admit nothing.");
+}
+
+// Stage 18: the multi_gpu fact reaches the planner. Before this stage existed the seam passed
+// the default "false" itself, so a two-card caller was silently judged by the one-GPU rule and
+// the mistake was invisible until a load failed somewhere else. These cases pin both halves: the
+// fact travels, and leaving it false on two cards is still refused.
+void test_multi_gpu_fact_reaches_the_planner() {
+    NcVerifyWindow w;
+    std::string err;
+
+    // One card, no opt-in: the rule every earlier caller lived under, unchanged.
+    NcTargetVerifyFacts one = valid_facts();
+    CHECK(!one.multi_gpu);
+    CHECK(nc_target_verify_admit(one, w, err));
+
+    // One card with the opt-in stated: the planner allows 1 card under the widened rule too, so
+    // this must admit. It is the case a caller hits when the flag is given but only one card loads.
+    NcTargetVerifyFacts one_opt = valid_facts();
+    one_opt.multi_gpu = true;
+    err.clear();
+    CHECK(nc_target_verify_admit(one_opt, w, err));
+
+    // Two cards WITHOUT the fact: refused by the one-GPU rule. This is the trap the fact closes.
+    NcTargetVerifyFacts two_stale = valid_facts();
+    two_stale.n_gpus = 2;
+    err.clear();
+    CHECK(!nc_target_verify_admit(two_stale, w, err));
+    CHECK(err.find("single GPU") != std::string::npos);
+
+    // The same two cards WITH the fact: admitted, which is the whole point of threading it.
+    NcTargetVerifyFacts two = valid_facts();
+    two.n_gpus = 2;
+    two.multi_gpu = true;
+    err.clear();
+    CHECK(nc_target_verify_admit(two, w, err));
+    CHECK(err.empty());
+
+    // The opt-in does not buy a peer expert device or a third card: those stay refusals, so
+    // widening the count never widened anything else.
+    NcTargetVerifyFacts two_peer = two;
+    two_peer.peer_device = 0;
+    err.clear();
+    CHECK(!nc_target_verify_admit(two_peer, w, err));
+    CHECK(err.find("peer_device=0") != std::string::npos);
+
+    NcTargetVerifyFacts three = two;
+    three.n_gpus = 3;
+    err.clear();
+    CHECK(!nc_target_verify_admit(three, w, err));
+    CHECK(err.find("at most 2 GPUs") != std::string::npos);
+
+    // Geometry still decides, with the fact on: the opt-in is not a bypass.
+    NcTargetVerifyFacts bad_geom = two;
+    bad_geom.num_blocks = 39;
+    err.clear();
+    CHECK(!nc_target_verify_admit(bad_geom, w, err));
+    CHECK(err.find("40 target blocks") != std::string::npos);
+
+    // And the fact is part of the plain-data aggregate, so a caller can fill it by name.
+    static_assert(std::is_aggregate<NcTargetVerifyFacts>::value,
+                  "multi_gpu was added as a member, so the type must stay an aggregate");
+    std::puts("[PASS 18/19] the multi_gpu fact reaches the planner: two cards need it, and it widens nothing else.");
 }
 
 }  // namespace
@@ -1167,6 +1229,7 @@ int main() {
     test_capacity_facts_gate_independently();
     test_sixteen_row_capability_stays_covered();
     test_extreme_draft_counts_refused_before_arithmetic();
+    test_multi_gpu_fact_reaches_the_planner();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "FAILED: test_target_verify_host (%d failed checks)\n", g_failures);

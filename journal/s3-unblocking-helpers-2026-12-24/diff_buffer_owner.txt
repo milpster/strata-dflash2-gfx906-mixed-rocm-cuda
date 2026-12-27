@@ -1,0 +1,54 @@
+--- journal/s3-unblocking-helpers-2026-12-24/baseline_nc_dflash2_buffer_owner.hpp	2026-12-24 16:34:20.905925515 +0100
++++ engine/include/strata/nemochonk/nc_dflash2_buffer_owner.hpp	2026-12-24 16:34:56.722499436 +0100
+@@ -329,6 +329,18 @@
+ 
+ inline bool is_pow2(uint64_t v) noexcept { return v != 0 && (v & (v - 1)) == 0; }
+ 
++// Compares a plan entry name against a C string without building a std::string, so a
++// lookup can stay noexcept: constructing one may allocate, and an allocation failure
++// inside a noexcept helper would terminate.
++inline bool name_equals(const std::string& a, const char* b) noexcept {
++    if (b == nullptr) return false;
++    size_t i = 0;
++    for (; i < a.size(); ++i) {
++        if (b[i] == '\0' || a[i] != b[i]) return false;
++    }
++    return b[i] == '\0';
++}
++
+ // A TargetTapRing entry is target-owned; every other ownership is draft-owned.
+ inline bool is_borrowed(const Dflash2BufferEntry& e) noexcept {
+     return e.ownership == Dflash2BufferOwnership::TargetTapRing;
+@@ -985,6 +997,32 @@
+     return o.slots[tap].ptr;
+ }
+ 
++// The bound pointer of one plan entry by name, or nullptr.
++//
++// Answers only for a slot whose state is Owned: a borrowed tap ring belongs to the
++// target and is not this owner's to hand out, a FreePending or FreeUnresolved slot may
++// already be gone, and an Unbound slot never held anything. An unknown name answers
++// nullptr. Never throws and never reads past either vector: the plan and the slot table
++// can disagree in a malformed owner, so the index is bounds-checked against slots.
++//
++// bytes receives the range actually bound to the slot, or 0 for every answer of
++// nullptr; pass nullptr when the size is not needed. For an Owned slot the range is the
++// whole planned allocation.
++inline void* dflash2_owner_slot_ptr(const Dflash2BufferOwner& o, const char* name,
++                                    uint64_t* bytes) noexcept {
++    if (bytes != nullptr) *bytes = 0;
++    if (name == nullptr) return nullptr;
++    for (size_t i = 0; i < o.plan.entries.size(); ++i) {
++        if (!dflash2_owner_detail::name_equals(o.plan.entries[i].name, name)) continue;
++        if (i >= o.slots.size()) return nullptr;
++        const Dflash2BufferSlot& s = o.slots[i];
++        if (s.state != Dflash2BufferState::Owned) return nullptr;
++        if (bytes != nullptr) *bytes = s.claimed_bytes;
++        return s.ptr;
++    }
++    return nullptr;
++}
++
+ inline size_t dflash2_owner_entry_index(const Dflash2BufferOwner& o,
+                                         const std::string& name) noexcept {
+     for (size_t i = 0; i < o.plan.entries.size(); ++i) {

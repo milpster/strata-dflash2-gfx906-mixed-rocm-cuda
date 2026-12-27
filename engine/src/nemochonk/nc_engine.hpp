@@ -67,15 +67,23 @@ struct NcEngineOpts {
     // the engine object exists; load() refuses to proceed until the pending slab is released.
     std::string dflash2_dir;
     // In-memory DFlash2 block_readout tap capture (default off, zero alloc/copy when off).
-    // Enabling requires a single-GPU load with peer_device < 0 and the 40-block hidden=3072 target;
-    // load fails closed otherwise. Only direct forward calls with 1 <= T <= max_chunk() are
-    // supported: T <= 0 or T > max_chunk() fails closed before state mutation while enabled
-    // (disabled T <= 0 keeps the existing no-op; caller chunks), and step_mtp_* is rejected before
-    // side effects. On success, rows 0..T-1 on gpu_ids[0] hold the synced taps
-    // for absolute positions cur_pos()-T .. cur_pos()-1; contents are stale on reset/reuse/failure
-    // or after another forward, so consume before the next forward. There is no prompt retention
-    // and no per-chunk callback (layout/slot map: strata/nemochonk/nc_dflash2_taps.hpp).
+    // Enabling requires peer_device < 0, the 40-block hidden=3072 target and either one GPU or
+    // two with dflash2_multi_gpu (below); load fails closed otherwise. Only direct forward calls
+    // with 1 <= T <= max_chunk() are supported: T <= 0 or T > max_chunk() fails closed before
+    // state mutation while enabled (disabled T <= 0 keeps the existing no-op; caller chunks), and
+    // step_mtp_* is rejected before side effects. On success, rows 0..T-1 on the head GPU
+    // (gpu_ids.back()) hold the synced taps for absolute positions cur_pos()-T .. cur_pos()-1;
+    // contents are stale on reset/reuse/failure or after another forward, so consume before the
+    // next forward. There is no prompt retention and no per-chunk callback (layout/slot map:
+    // strata/nemochonk/nc_dflash2_taps.hpp).
     bool capture_dflash2_taps = false;
+    // Opt-in --dflash2-multi-gpu (default false; absent must stay byte-identical to today). With
+    // capture on and two GPUs the ring is allocated once on the head GPU (gpu_ids.back()) and the
+    // non-head captures are copied into it (peer D2D when the pair has peer access, host-staged
+    // otherwise). peer_device stays refused; draft weights, session and ring sit on the head device.
+    // The early VRAM estimate then treats the experts as host-resident and sums both cards, while the
+    // loader still fills whatever expert slots fit (nc_dflash2_weights.hpp says what that costs).
+    bool dflash2_multi_gpu = false;
     // Opt-in --dflash2-draft-probe N (default off, and absent must stay byte-identical to today).
     // present is "the flag was given at all", so an absent probe is never confused with N=0: the CLI
     // refuses a stated 0 before this struct is filled. When present, load() runs the count/conflict
@@ -369,10 +377,11 @@ public:
 
     const NcConfig& config() const { return cfg_; }
     const NcPlacementSummary& placement() const { return placement_; }
-    // True only after load() fully succeeded with capture_dflash2_taps (single GPU, peer_device < 0,
-    // pinned geometry) and the ring is allocated and usable. False after unload() or a failed load.
+    // True only after load() fully succeeded with capture_dflash2_taps (one GPU, or two with
+    // dflash2_multi_gpu; peer_device < 0; pinned geometry) and the ring is allocated and usable.
+    // False after unload() or a failed load.
     bool dflash2_taps_enabled() const;
-    // Device pointer to the ring on gpu_ids[0]: [max_chunk][tap_count][hidden] bf16 bits,
+    // Device pointer to the ring on the head GPU (gpu_ids.back()): [max_chunk][tap_count][hidden] bf16 bits,
     // layout in strata/nemochonk/nc_dflash2_taps.hpp. nullptr unless dflash2_taps_enabled().
     // Valid rows exist only immediately after a successful direct forward with 1 <= T <= max_chunk():
     // rows 0..T-1 hold the synced taps for absolute positions cur_pos()-T .. cur_pos()-1 (cur_pos()

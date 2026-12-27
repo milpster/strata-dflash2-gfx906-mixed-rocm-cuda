@@ -109,6 +109,23 @@ inline bool nc_tensorfold_no_dump_taps_ok(const std::string& dump_taps_dir, std:
 // every auto run. The live 5-draft cap is a capability of the 6-row target path, not a mistake in the request, so
 // it clamps N to N_eff instead of refusing.
 
+// --dflash2-multi-gpu is the one opt-in that changes the tap placement: with capture on it allows two compute
+// GPUs instead of one. The flag switches nothing on by itself, so combining it with a run that captures nothing is a
+// request error rather than a silent no-op: a user who wrote it expects a change, and there is none without capture.
+// --peer-device stays refused by the tap gate itself, because a peer expert card is not a second compute card and the
+// ring is not copied from it.
+inline bool nc_dflash2_multi_gpu_flags_ok(bool multi_gpu, const std::string& dflash2_dir,
+                                          bool capture_dflash2_taps, std::string& err) {
+    if (!multi_gpu) return true;
+    if (dflash2_dir.empty() && !capture_dflash2_taps) {
+        err = "--dflash2-multi-gpu spreads the DFlash2 tap capture across two GPUs, so it needs a capture to "
+              "spread: pass --tensorfold-weights DIR (which turns capture on). Without capture the flag would "
+              "change nothing";
+        return false;
+    }
+    return true;
+}
+
 // The fifteen draft slots of the 16-row block, from the shared planning header rather than a new literal.
 inline constexpr int nc_tensorfold_draft_probe_max = nc_max_verify_drafts_tensorfold;
 

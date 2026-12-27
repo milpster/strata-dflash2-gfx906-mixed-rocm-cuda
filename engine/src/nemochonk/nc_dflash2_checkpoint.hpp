@@ -58,6 +58,9 @@ struct Dflash2DraftLayerWeights {
 struct Dflash2DraftTargetView {
     int gpu_count = 0;
     int peer_device = -1;
+    // Opt-in --dflash2-multi-gpu: two compute GPUs, ring/stream/head all on the selected (head) device,
+    // peer still refused. Default false keeps the single-GPU bind for every existing caller.
+    bool multi_gpu = false;
     int selected_device = -1;
     int stream_device = -1;
     int target_blocks = 0;

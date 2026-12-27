@@ -204,6 +204,11 @@ inline constexpr bool nc_target_verify_needs_multi_row_path(int rows) {
 struct NcTargetVerifyFacts {
     bool capture_enabled = false;
     bool target_verify_opt_in = false;
+    // The --dflash2-multi-gpu opt-in, as the engine holds it. Default false, which is the one-GPU rule
+    // nc_verify_admit applied to every caller before this fact existed. A caller with a two-card tap
+    // capture must state it here; a caller that leaves it false while loading two cards is refused
+    // rather than silently admitted on the old rule.
+    bool multi_gpu = false;
     int n_gpus = 0;
     int peer_device = -1;
     int num_blocks = 0;
@@ -473,7 +478,7 @@ inline bool nc_target_verify_admit(const NcTargetVerifyFacts& facts, NcVerifyWin
                                    std::string& err) {
     NcVerifyAdmission request;
     if (!nc_target_verify_build_admission(facts, request, err)) return false;
-    return nc_verify_admit(request, window, err);
+    return nc_verify_admit(request, window, err, facts.multi_gpu);
 }
 
 // The engine's exact greedy compare over one admitted window, as a pure function.

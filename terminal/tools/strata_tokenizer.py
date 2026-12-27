@@ -142,7 +142,20 @@ NEMOCHONK_PATTERN = (
     r"|\s+(?!\S)"
     r"|\s+"
 )
-NEMOCHONK_PRES = ("nemochonk",)       # only the name Strata's own tokenizer directory writes: a GGUF's `tekken-*` pre names are NOT claimed (their digit rule has not been checked against this one)
+# The GGUF names the same rule "tekken-num3" (the digit arm is what separates it from llama.cpp's plain
+# "tekken" pre type, whose arm is \p{N}).  Claimed because it was checked to be this rule, not a lookalike:
+# the C++ engine's matcher (engine/src/nemochonk/nc_tekken.hpp match_tekken_v15_piece, digit arm L398-403)
+# was transcribed and run against this pattern - identical pieces and identical ids over every corpus the
+# benchmark and quality runs use, including all of wiki.test.raw - and tiktoken, with this pattern and the
+# GGUF's own ranks, gives the same ids (journal/tokenizer-tekken-num3-resolution-20261227.md).
+#
+# KNOWN AND DELIBERATE: on rare text this pattern and the C++ engine disagree, and the engine is the one that
+# is wrong.  The engine replaces \p{L}/\p{N} with hand-generated range tables that lack CJK Ext-J
+# (U+323B0-U+33479) and ~400 codepoints in newer blocks, so it splits such runs differently.  This pattern is
+# the model's own tekken.json config.pattern, which mistral_common's encoder uses - the definition, not a
+# copy - so where they differ the engine drifts.  None of the benchmark or quality corpora contain a single
+# such codepoint (journal/compare_engine_unicode_tables_vs_regex_20261227.py counts them).
+NEMOCHONK_PRES = ("nemochonk", "tekken-num3")
 
 
 def _sequence_findall(patterns, text: str) -> list[str]:
@@ -652,7 +665,8 @@ def extract(gguf_path, out_dir) -> dict:
     out = pathlib.Path(out_dir) / "tokenizer"
     out.mkdir(parents=True, exist_ok=True)
     tk = Tokenizer.from_gguf(gguf_path)
-    is_o200k = pre_tokenizer_kind(tk.pre) == "o200k"
+    kind = pre_tokenizer_kind(tk.pre)
+    is_o200k = kind == "o200k"
     cfg = {
         "model": "gpt2",
         "pre": tk.pre,
@@ -663,8 +677,10 @@ def extract(gguf_path, out_dir) -> dict:
         "ignore_merges": bool(getattr(tk, "ignore_merges", False)),
         # The pattern is SHIPPED, not recomputed by the reader: it is transcribed from llama.cpp for the
         # declared `pre` type, and a C++ port that re-derived it would be free to get `\p{M}` wrong again.
-        "pre_pattern": O200K_PATTERN if is_o200k else QWEN35_PATTERN,
-        "pre_pattern_source": "o200k / Inkling-2-Mini pre_tokenizer" if is_o200k else ".ref/llama.cpp src/llama-vocab.cpp L396 (LLAMA_VOCAB_PRE_TYPE_QWEN35)",
+        "pre_pattern": NEMOCHONK_PATTERN if kind == "nemochonk" else O200K_PATTERN if is_o200k else QWEN35_PATTERN,
+        "pre_pattern_source": "the model's own tekken.json config.pattern" if kind == "nemochonk" else
+                              "o200k / Inkling-2-Mini pre_tokenizer" if is_o200k else
+                              ".ref/llama.cpp src/llama-vocab.cpp L396 (LLAMA_VOCAB_PRE_TYPE_QWEN35)",
     }
     (out / "vocab.json").write_text(json.dumps(tk.ids, ensure_ascii=False), encoding="utf-8")
     (out / "merges.txt").write_text("\n".join("%s %s" % k for k, _ in

@@ -255,3 +255,7 @@ run/castagna-ab-pin-20261204-atomics1/rpcw-cuda/strata-expert-helper
 
 # scratch folder of local audit scripts (never committed)
 _tmp_audit/
+
+# local scratch and build evidence
+/out/
+/verify_plan_review/

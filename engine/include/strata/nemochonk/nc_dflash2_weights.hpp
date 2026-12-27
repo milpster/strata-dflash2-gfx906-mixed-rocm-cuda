@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace strata::nemochonk {
@@ -172,6 +173,51 @@ inline bool dflash2_load_vram_estimate(uint64_t model_bytes, uint64_t kv_bytes,
     out.tap_ring_bytes = tap_bytes;
     out.total_bytes = total;
     return true;
+}
+
+// True for a checkpoint tensor that holds routed-expert weights: GGUF writes them as
+// "<blk>.ffn_up_exps.weight" / "<blk>.ffn_down_exps.weight" (nc_engine.cu, gguf_up_exps/gguf_down_exps) and
+// Safetensors as "<prefix>.experts.<e>.w1.weight" (nc_engine.cu, ckpt_prefix + ".experts."). The opt-in two-GPU
+// capture (--dflash2-multi-gpu) runs with those experts in host RAM, so the early VRAM estimate must not
+// reserve their bytes on either card.
+inline bool nc_dflash2_host_expert_tensor_name(const std::string& name) {
+    return name.find("ffn_up_exps") != std::string::npos ||
+           name.find("ffn_down_exps") != std::string::npos ||
+           name.find(".experts.") != std::string::npos;
+}
+
+// Model bytes the early estimate has to fit in VRAM, from the checkpoint's (name, bytes) pairs. With
+// host_experts every routed-expert tensor is left out (see nc_dflash2_host_expert_tensor_name above); without
+// it every tensor counts, which is the single-GPU flag-off behaviour. An empty list yields 0, so a caller that
+// never builds one gets the no-tensor estimate rather than a silent extra.
+//
+// Limit of the host_experts figure: the loader does not have a "no expert VRAM" mode. It sizes each layer's
+// VRAM expert slots from the free VRAM left after dense and KV, so experts do occupy VRAM whenever there is
+// room, and this figure is deliberately optimistic about them. What that costs is expert residency, not
+// correctness: a smaller model_bytes picks a larger auto chunk and passes the headroom check more easily, and
+// the pool is then cut down to what is actually free (nc_engine.cu, slots_per_layer), so the cold remainder
+// stays in host RAM and is LRU-promoted on use. Allocations past the estimate still fail closed on their own
+// dev_alloc, so an over-optimistic figure ends in a load error, never in a wrong result.
+inline uint64_t nc_dflash2_estimate_model_bytes(
+    const std::vector<std::pair<std::string, uint64_t>>& tensors, bool host_experts) {
+    uint64_t total = 0;
+    for (const auto& t : tensors) {
+        if (host_experts && nc_dflash2_host_expert_tensor_name(t.first)) continue;
+        total += t.second;
+    }
+    return total;
+}
+
+// Free VRAM the estimate may spend: the first card's figure after its reserve by default, or the sum over
+// every listed card after its own reserve when the opt-in spreads the model across both (multi_gpu). A card
+// whose free figure is below the reserve contributes 0 rather than a negative figure.
+inline uint64_t nc_dflash2_estimate_avail_bytes(const std::vector<uint64_t>& free_b, uint64_t reserve_b,
+                                                bool multi_gpu) {
+    if (free_b.empty()) return 0;
+    if (!multi_gpu) return free_b[0] > reserve_b ? free_b[0] - reserve_b : 0;
+    uint64_t total = 0;
+    for (uint64_t f : free_b) total += f > reserve_b ? f - reserve_b : 0;
+    return total;
 }
 
 // Preserves the engine's auto-Tmax threshold order (4096/2048/1024/256) and
@@ -339,6 +385,10 @@ struct Dflash2TargetBindFacts {
     bool tap_capture_enabled = false;
     bool taps_present = false;
     int taps_device = -1;
+    // Opt-in --dflash2-multi-gpu: allows two compute GPUs, keeps the ring/head/stream on the same
+    // selected device (the head GPU) and still refuses a peer expert device. Default false, so every
+    // existing caller keeps the single-GPU answer.
+    bool multi_gpu = false;
 };
 
 namespace dflash2_detail {
@@ -894,9 +944,10 @@ inline bool dflash2_head_projection_contract(const Dflash2Config& cfg,
 }
 
 // CUDA-free target-bind predicate shared by the loader and host tests. It reuses
-// the existing tap load gate for single-GPU, no peer device, 40-block/3072-wide
-// geometry, then checks vocabulary, head view, embedding source, tap state and
-// the chunked head projection contract.
+// the existing tap load gate for one GPU (two with the opt-in multi_gpu fact, in
+// which case the ring, stream, head and selected device must all still name the same
+// card), no peer device, 40-block/3072-wide geometry, then checks vocabulary, head
+// view, embedding source, tap state and the chunked head projection contract.
 inline bool dflash2_target_bind_ok(const Dflash2Config& cfg,
                                    const Dflash2TargetBindFacts& facts,
                                    std::string& err) {
@@ -905,7 +956,8 @@ inline bool dflash2_target_bind_ok(const Dflash2Config& cfg,
         return false;
     }
     if (!nc_dflash2_tap_load_opts_ok(true, facts.gpu_count, facts.peer_device,
-                                     facts.target_blocks, facts.hidden_size, err)) {
+                                     facts.target_blocks, facts.hidden_size, err,
+                                     facts.multi_gpu)) {
         return false;
     }
     if (facts.selected_device < 0) {

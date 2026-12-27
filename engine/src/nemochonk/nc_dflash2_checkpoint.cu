@@ -238,6 +238,7 @@ bool Dflash2DraftWeights::load(const std::string& dir, const Dflash2DraftTargetV
     facts.tap_capture_enabled = target.tap_capture_enabled;
     facts.taps_present = target.taps != nullptr;
     facts.taps_device = target.taps_device;
+    facts.multi_gpu = target.multi_gpu;
     // Gate once. The accepted facts are retained with the binding below, so the
     // head, hidden projection and embedding entry points do not re-derive them.
     if (!dflash2_target_bind_ok(config, facts, err)) return false;

@@ -1,0 +1,12 @@
+hip_mapped_alias gfx906 offline build (2026-12-26)
+
+script journal/build_hip_mapped_alias_gfx906_20261226.sh (untracked, standalone)
+why: hip_mapped_alias is registered only under STRATA_ENABLE_HIP, which gfx906 forces OFF; no CMake edit made
+sources: engine/tests/hip/mapped_alias.cpp + engine/src/kernels/cuda/elementwise.cu (copy_from_mapped)
+compiler: /opt/rocm-6.1.0/llvm/bin/clang++ -x hip --offload-arch=gfx906, gcc-install-dir gcc/15, -include hip_compat/cuda_runtime.h, -DSTRATA_USE_HIP=1
+link: -L/opt/rocm-6.1.0/lib -lamdhip64 -lpthread -ldl
+output: out/final_offline_verify_20261224/mapped_alias_build/hip_mapped_alias, 112.6K
+result: build exit 0, 0 errors, 14 warnings (all -Wunused-result nodiscard in HIP headers)
+ldd under LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib: libamdhip64.so.6 => /opt/rocm-6.1.0/lib/libamdhip64.so.6 (correct, no not-found)
+fatbin contains hipv4-amdgcn-amd-amdhsa--gfx906
+binary NOT executed (compile+link only)

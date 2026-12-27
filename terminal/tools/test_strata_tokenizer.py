@@ -428,6 +428,29 @@ class PreTokenizerType(unittest.TestCase):
                 self.assertIn(repr(p), str(cm.exception))
                 self.assertIsInstance(cm.exception, ValueError)       # callers that catch ValueError keep working
 
+    def test_tekken_num3_is_the_nemochonk_rule_and_its_pattern_is_shipped(self):
+        """A GGUF whose pre is "tekken-num3" (the NemoChonk pack's own name) loads, splits by the Tekken v15 rule,
+        and extract() ships that rule - not qwen35, which is what the "not o200k => qwen35" fallback used to write."""
+        import tempfile
+        from gguf_writer import GGUFWriter
+        toks = ["a", "b", "1", "2", "3", "12", "234", "567", "123", "ab"]
+        w = GGUFWriter()
+        w.add("tokenizer.ggml.model", "gpt2")
+        w.add("tokenizer.ggml.pre", "tekken-num3")
+        w.add("tokenizer.ggml.tokens", toks, "array:string")
+        w.add("tokenizer.ggml.merges", ["a b"], "array:string")
+        with tempfile.TemporaryDirectory() as d:
+            gp = w.write(Path(d) / "num3.gguf")
+            tk = ST.Tokenizer.from_gguf(gp)
+            self.assertEqual(tk.pre, "tekken-num3")
+            self.assertEqual(ST.pre_tokenizer_kind(tk.pre), "nemochonk")
+            self.assertFalse(tk.ignore_merges)
+            self.assertEqual(tk._split("1234567"), ["1", "234", "567"])
+            cfg = ST.extract(gp, Path(d) / "pack")
+            self.assertEqual(cfg["pre"], "tekken-num3")
+            self.assertEqual(cfg["pre_pattern"], ST.NEMOCHONK_PATTERN)
+            self.assertNotEqual(cfg["pre_pattern"], ST.QWEN35_PATTERN)
+
     def test_from_gguf_refuses_an_unknown_type(self):
         import tempfile
         import struct

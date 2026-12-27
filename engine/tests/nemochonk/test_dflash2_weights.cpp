@@ -19,6 +19,7 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef NEMOCHONK_TEST_FIXTURE_DIR
@@ -551,6 +552,42 @@ void test_target_bind() {
         }
     };
     { auto f = base; f.gpu_count = 2; expect_reject("multi gpu", f, "single GPU"); }
+    // Opt-in two-GPU bind: the gate widens to two cards, and every device fact (ring, stream, head)
+    // must still name the same card - the head GPU where the ring lives. One card with the flag set
+    // is still fine, a third is not, and a peer expert device is refused with the flag on too.
+    {
+        auto f = base;
+        f.multi_gpu = true;
+        CHECK(dflash2_target_bind_ok(cfg, f, err));          // gpu_count 1, flag on
+        f.gpu_count = 2;
+        CHECK(dflash2_target_bind_ok(cfg, f, err));          // two cards, all four devices on device 1
+        CHECK(err.empty());
+        auto mismatched = f;
+        mismatched.taps_device = 0;
+        expect_reject("multi gpu taps device", mismatched, "tap ring device");
+        mismatched = f;
+        mismatched.stream_device = 0;
+        expect_reject("multi gpu stream device", mismatched, "compute stream device");
+        mismatched = f;
+        mismatched.head_device = 0;
+        expect_reject("multi gpu head device", mismatched, "head device");
+        mismatched = f;
+        mismatched.selected_device = 3;
+        mismatched.taps_device = 1;
+        expect_reject("multi gpu selected device", mismatched, "tap ring device");
+        auto peer = f;
+        peer.peer_device = 0;
+        expect_reject("multi gpu peer device", peer, "peer_device=0");
+        auto three = f;
+        three.gpu_count = 3;
+        expect_reject("multi gpu three cards", three, "at most 2 GPUs");
+        auto zero = f;
+        zero.gpu_count = 0;
+        expect_reject("multi gpu zero cards", zero, "at most 2 GPUs");
+        auto geometry = f;
+        geometry.target_blocks = 39;
+        expect_reject("multi gpu geometry", geometry, "40 target blocks");
+    }
     { auto f = base; f.peer_device = 0; expect_reject("peer device", f, "peer_device=0"); }
     { auto f = base; f.target_blocks = 39; expect_reject("wrong blocks", f, "40 target blocks"); }
     { auto f = base; f.hidden_size = 2048; expect_reject("wrong hidden", f, "hidden=3072"); }
@@ -587,7 +624,7 @@ void test_target_bind() {
     }
     { auto f = base; f.head_kind = Dflash2HeadKind::Unknown; expect_reject("head kind", f, "head dtype"); }
 
-    std::puts("[PASS 4/8] target bind: accepts actual device id; rejects device, vocab, head, embedding and tap mismatches.");
+    std::puts("[PASS 4/8] target bind: accepts actual device id; rejects device, vocab, head, embedding and tap mismatches; the multi-GPU opt-in adds a second card but keeps one device for ring, stream and head.");
 }
 
 void test_f3_contract_and_embedding() {
@@ -974,7 +1011,53 @@ void test_load_vram_estimate() {
     CHECK(bad_need == 888);
     CHECK(err.find("overflow") != std::string::npos);
 
-    std::puts("[PASS 7/8] load VRAM estimate: draft slab and capture tap ring counted once per candidate/explicit Tmax, auto thresholds preserved, overflow rejected.");
+    // Host-placed experts (--dflash2-multi-gpu): the routed-expert tensors leave the VRAM figure.
+    // Names are the two real shapes this engine reads: GGUF ffn_up_exps/ffn_down_exps and the
+    // Safetensors .experts.<e>. form.
+    {
+        const std::vector<std::pair<std::string, uint64_t>> tensors = {
+            {"token_embd.weight", 1000},
+            {"blk.0.attn_q.weight", 200},
+            {"blk.0.ffn_up_exps.weight", 5000},
+            {"blk.0.ffn_down_exps.weight", 4000},
+            {"output.weight", 300},
+        };
+        CHECK(nc_dflash2_host_expert_tensor_name("blk.0.ffn_up_exps.weight"));
+        CHECK(nc_dflash2_host_expert_tensor_name("blk.0.ffn_down_exps.weight"));
+        CHECK(nc_dflash2_host_expert_tensor_name("model.layers.3.experts.7.w1.weight"));
+        CHECK(!nc_dflash2_host_expert_tensor_name("blk.0.attn_q.weight"));
+        CHECK(!nc_dflash2_host_expert_tensor_name("output.weight"));
+        CHECK(nc_dflash2_estimate_model_bytes(tensors, false) == 10500ULL);   // every tensor
+        CHECK(nc_dflash2_estimate_model_bytes(tensors, true) == 1500ULL);     // experts left out
+        CHECK(nc_dflash2_estimate_model_bytes({}, false) == 0ULL);
+        CHECK(nc_dflash2_estimate_model_bytes({}, true) == 0ULL);
+        // The estimate is what the load feeds the helper: total with the residents only must be small
+        // enough that the same free VRAM admits a capture it would refuse with the expert bytes in.
+        const uint64_t residents = nc_dflash2_estimate_model_bytes(tensors, true);
+        Dflash2LoadVramEstimate with_experts, without_experts;
+        CHECK(dflash2_load_vram_estimate(nc_dflash2_estimate_model_bytes(tensors, false), kv, draft, true,
+                                         256, with_experts, err));
+        CHECK(dflash2_load_vram_estimate(residents, kv, draft, true, 256, without_experts, err));
+        CHECK(without_experts.total_bytes + 9000ULL == with_experts.total_bytes);
+    }
+
+    // Free VRAM budget: the first card alone by default (unchanged), both cards summed with the opt-in.
+    {
+        const uint64_t reserve = 384ULL * MiB;
+        const std::vector<uint64_t> one = {4ULL * GiB};
+        const std::vector<uint64_t> two = {4ULL * GiB, 3ULL * GiB};
+        CHECK(nc_dflash2_estimate_avail_bytes(one, reserve, false) == 4ULL * GiB - reserve);
+        CHECK(nc_dflash2_estimate_avail_bytes(two, reserve, false) == 4ULL * GiB - reserve);
+        CHECK(nc_dflash2_estimate_avail_bytes(two, reserve, true) == 7ULL * GiB - 2ULL * reserve);
+        const std::vector<uint64_t> short_card = {4ULL * GiB, reserve / 2};
+        CHECK(nc_dflash2_estimate_avail_bytes(short_card, reserve, true) == 4ULL * GiB - reserve);
+        const std::vector<uint64_t> below = {reserve / 2};
+        CHECK(nc_dflash2_estimate_avail_bytes(below, reserve, false) == 0ULL);
+        CHECK(nc_dflash2_estimate_avail_bytes(below, reserve, true) == 0ULL);
+        CHECK(nc_dflash2_estimate_avail_bytes({}, reserve, true) == 0ULL);
+    }
+
+    std::puts("[PASS 7/8] load VRAM estimate: draft slab and capture tap ring counted once per candidate/explicit Tmax, auto thresholds preserved, host-placed experts excluded, free VRAM summed only with the opt-in, overflow rejected.");
 }
 
 // CPU-safe half of the retained target-bind facts: the head storage

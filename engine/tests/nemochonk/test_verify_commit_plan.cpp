@@ -47,6 +47,7 @@
 #include <string>
 #include <tuple>
 #include <type_traits>
+#include <vector>
 
 using namespace strata::nemochonk;
 
@@ -233,7 +234,7 @@ void test_admit_valid_and_derivations() {
     CHECK(nc_verify_admit(in, w, err));
     CHECK(w.base_pos + w.vlen == in.max_ctx);
 
-    std::puts("[PASS 1/13] admitted windows report drafts, Vlen = drafts + 1, position, ceiling and layer mask.");
+    std::puts("[PASS 1/14] admitted windows report drafts, Vlen = drafts + 1, position, ceiling and layer mask.");
 }
 
 void test_admission_rejections() {
@@ -365,7 +366,83 @@ void test_admission_rejections() {
     CHECK(nc_verify_admit(in, w, err));
     CHECK(w.gdp_layers == (1ull << 63));
 
-    std::puts("[PASS 2/13] every admission gate rejects fail closed and leaves the window untouched.");
+    std::puts("[PASS 2/14] every admission gate rejects fail closed and leaves the window untouched.");
+}
+
+// The multi-GPU opt-in (--dflash2-multi-gpu) is a parameter of nc_verify_admit, not an
+// admission field, so the pinned offsets above never move. Two cards are admitted with it
+// and refused without it; a peer expert card, a third card and the pinned geometry are
+// refused either way, and one card stays admitted with the flag on.
+void test_multi_gpu_opt_in() {
+    NcVerifyAdmission in = valid_admission();
+    in.n_gpus = 2;
+    NcVerifyWindow w;
+    std::string err;
+
+    err = "stale";
+    CHECK(!nc_verify_admit(in, w, err));
+    CHECK(err.find("single GPU") != std::string::npos);
+    err.clear();
+    CHECK(nc_verify_admit(in, w, err, true));
+    CHECK(err.empty());
+    CHECK(w.vlen == in.requested_drafts + 1);
+
+    // One card with the flag on is still admitted, and the derivations are unchanged.
+    NcVerifyAdmission one = valid_admission();
+    NcVerifyWindow w1;
+    CHECK(nc_verify_admit(one, w1, err, true));
+    CHECK(err.empty());
+    NcVerifyWindow w1off;
+    CHECK(nc_verify_admit(one, w1off, err));
+    CHECK(same_window(w1, w1off));
+
+    struct Case {
+        const char* what;
+        NcVerifyAdmission in;
+        const char* needle;
+    };
+    std::vector<Case> cases;
+    {
+        NcVerifyAdmission f = in;
+        f.peer_device = 1;
+        cases.push_back(Case{"opt-in with a peer expert card", f, "peer_device"});
+    }
+    {
+        NcVerifyAdmission f = in;
+        f.n_gpus = 3;
+        cases.push_back(Case{"opt-in with three cards", f, "at most 2 GPUs"});
+    }
+    {
+        NcVerifyAdmission f = in;
+        f.num_blocks = 39;
+        cases.push_back(Case{"opt-in with 39 blocks", f, "40 target blocks"});
+    }
+    {
+        NcVerifyAdmission f = in;
+        f.hidden = 2048;
+        cases.push_back(Case{"opt-in with hidden 2048", f, "hidden=3072"});
+    }
+    for (const Case& c : cases) {
+        NcVerifyWindow bad;
+        const NcVerifyWindow untouched = bad;
+        std::string berr;
+        const bool ok = nc_verify_admit(c.in, bad, berr, true);
+        if (ok) {
+            std::fprintf(stderr, "FAIL %s: admission accepted a rejected case\n", c.what);
+            ++g_failures;
+            continue;
+        }
+        if (berr.find(c.needle) == std::string::npos) {
+            std::fprintf(stderr, "FAIL %s: error '%s' lacks '%s'\n", c.what, berr.c_str(), c.needle);
+            ++g_failures;
+        }
+        if (!same_window(bad, untouched)) {
+            std::fprintf(stderr, "FAIL %s: rejected admission mutated the window\n", c.what);
+            ++g_failures;
+        }
+    }
+
+    std::puts("[PASS 14/14] the multi-GPU opt-in admits two cards and still refuses a peer, a third card and wrong geometry.");
 }
 
 void test_one_chunk_bound_matches_shared_plan() {
@@ -398,7 +475,7 @@ void test_one_chunk_bound_matches_shared_plan() {
             }
         }
     }
-    std::puts("[PASS 3/13] the admitted draft bound agrees with nc_max_verify_drafts and stays one chunk.");
+    std::puts("[PASS 3/14] the admitted draft bound agrees with nc_max_verify_drafts and stays one chunk.");
 }
 
 void test_commit_accepted_range() {
@@ -466,7 +543,7 @@ void test_commit_accepted_range() {
     CHECK(c0.committed_rows == 1);
     CHECK(c0.vlen == 2);
 
-    std::puts("[PASS 4/13] accepted 0..drafts commits accepted + 1 rows with the tap prefix [0, rows).");
+    std::puts("[PASS 4/14] accepted 0..drafts commits accepted + 1 rows with the tap prefix [0, rows).");
 }
 
 void test_commit_failures_poison() {
@@ -542,7 +619,7 @@ void test_commit_failures_poison() {
         CHECK(!w.poisoned);
     }
 
-    std::puts("[PASS 5/13] commit-time failures poison the window; only a reset admits again.");
+    std::puts("[PASS 5/14] commit-time failures poison the window; only a reset admits again.");
 }
 
 void test_no_substituted_draft_source() {
@@ -578,7 +655,7 @@ void test_no_substituted_draft_source() {
         }
     }
 
-    std::puts("[PASS 6/13] no plain-decode or other draft source is substituted for an empty window.");
+    std::puts("[PASS 6/14] no plain-decode or other draft source is substituted for an empty window.");
 }
 
 // The committed flag guards one window object: it refuses a second commit and a
@@ -689,7 +766,7 @@ void test_committed_window_is_not_reusable() {
     CHECK(third.committed_rows == c.committed_rows);
     CHECK(third.commit_pos == c.commit_pos);
 
-    std::puts("[PASS 7/13] a committed window object refuses re-commit and re-admission; a rebuilt window is not globally sequenced.");
+    std::puts("[PASS 7/14] a committed window object refuses re-commit and re-admission; a rebuilt window is not globally sequenced.");
 }
 
 // The committed tap prefix is layer state, not the predicted next token: row 0 is
@@ -742,7 +819,7 @@ void test_tap_prefix_is_base_and_accepted_drafts() {
     CHECK(nc_verify_tap_prefix_bytes(0) == 0);
     CHECK(nc_verify_tap_prefix_bytes(-1) == 0);
 
-    std::puts("[PASS 8/13] the committed tap prefix is the base row plus accepted drafts, never the predicted token.");
+    std::puts("[PASS 8/14] the committed tap prefix is the base row plus accepted drafts, never the predicted token.");
 }
 
 // The GDP mask bit is the dense gdp_idx layer index. Picking the reported slot by
@@ -793,7 +870,7 @@ void test_gdp_mask_is_dense_gdp_index() {
     CHECK(nc_verify_admit(in, w, err));
     CHECK(w.gdp_layers == ((1ull << 1) | (1ull << 30)));
 
-    std::puts("[PASS 9/13] the GDP mask bit is the dense gdp_idx layer index, not a logical layer id.");
+    std::puts("[PASS 9/14] the GDP mask bit is the dense gdp_idx layer index, not a logical layer id.");
 }
 
 // The draft source and the target selection are the first request facts looked at,
@@ -902,7 +979,7 @@ void test_other_draft_sources_refused_before_everything() {
     CHECK(nc_verify_admit(greedy, gw, err));
     CHECK(err.empty());
 
-    std::puts("[PASS 10/13] active MTP/lookup/suffix drafts and a non-greedy target selection are refused first.");
+    std::puts("[PASS 10/14] active MTP/lookup/suffix drafts and a non-greedy target selection are refused first.");
 }
 
 // The four history pointers are facts read from the actual buffers, one set per
@@ -1041,7 +1118,7 @@ void test_gdp_history_pointers() {
         CHECK(err.find("outside the declared 2 layer slots") != std::string::npos);
     }
 
-    std::puts("[PASS 11/13] every needed GDP layer supplies its four history buffers; presence is not validity.");
+    std::puts("[PASS 11/14] every needed GDP layer supplies its four history buffers; presence is not validity.");
 }
 
 // Both public structures here are aggregates, so a brace initializer fills them in
@@ -1145,7 +1222,7 @@ void test_aggregate_field_order_is_pinned() {
     CHECK(offsetof(NcVerifyWindow, gdp_history_layers) < offsetof(NcVerifyWindow, committed));
     CHECK(offsetof(NcVerifyWindow, committed) < offsetof(NcVerifyWindow, poisoned));
 
-    std::puts("[PASS 12/13] aggregate field order and the history field names are pinned.");
+    std::puts("[PASS 12/14] aggregate field order and the history field names are pinned.");
 }
 
 void test_live_cap_input() {
@@ -1231,7 +1308,7 @@ void test_live_cap_input() {
     in.active_pos = in.window_pos;
     expect_reject("full window past the context", in, "leaves the context");
 
-    std::puts("[PASS 13/13] the live-cap input narrows only, clamps above the 16-row ceiling and fails closed at zero.");
+    std::puts("[PASS 13/14] the live-cap input narrows only, clamps above the 16-row ceiling and fails closed at zero.");
 }
 
 }  // namespace
@@ -1250,6 +1327,7 @@ int main() {
     test_gdp_history_pointers();
     test_aggregate_field_order_is_pinned();
     test_live_cap_input();
+    test_multi_gpu_opt_in();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "FAILED: test_verify_commit_plan (%d failed checks)\n", g_failures);

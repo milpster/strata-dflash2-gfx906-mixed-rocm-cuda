@@ -849,7 +849,160 @@ struct NcEngine::Impl {
     bool p2p_ok = false;
     std::vector<bool> p2p_pair; // p2p_pair[gi] = true if GPU gi-1 <-> GPU gi supports peer access
     bool taps_dumped = false;
-    bool tap_capture = false;       // NcEngineOpts::capture_dflash2_taps, single-GPU
+    bool tap_capture = false;       // NcEngineOpts::capture_dflash2_taps, one GPU (two with dflash2_multi_gpu)
+    // Host staging for a tap row coming from a card that is not the ring's card, allocated lazily and
+    // only on a path that actually needs it (capture on two cards without peer access between them).
+    __nv_bfloat16* h_dflash2_tap_stage = nullptr;
+    size_t h_dflash2_tap_stage_bytes = 0;
+    // Stream on the head card carrying the cross-device ring writes. Exists only when
+    // taps_multi_gpu && n_gpus > 1 (capture on, opt-in given, two cards), and is null otherwise.
+    // Its own stream, so the per-chunk join does not serialise copy_stream's MoE LRU promotions.
+    cudaStream_t dflash2_tap_ring_stream = nullptr;
+
+    // True when the two devices can talk peer-to-peer in this load (either direction).
+    bool p2p_ok_between(int a, int b) const {
+        if (a == b) return true;
+        for (size_t i = 1; i < gpus.size(); ++i) {
+            const int lo = gpus[i - 1].dev_id, hi = gpus[i].dev_id;
+            if (((a == lo && b == hi) || (a == hi && b == lo)) && p2p_pair[i]) return true;
+        }
+        return false;
+    }
+
+    // Write one captured tap slot of `rows` rows into the one ring, which lives on the head GPU.
+    // src holds the captured read on src_device (its stream is src_stream) with rows packed at
+    // src_pitch bytes. Same card: the strided device copy the single-GPU path already used. Another
+    // card: peer D2D when that pair has peer access, otherwise pinned host staging. Every route
+    // writes the same [row][tap_count][hidden] bytes, so no reader changes with the placement.
+    // Restores src_device as the current device, because the caller keeps using its context.
+    bool copy_tap_slot_to_ring(int tap_slot, const void* src, int rows, size_t src_pitch,
+                               int src_device, cudaStream_t src_stream, std::string& err) {
+        const size_t hidden = (size_t)nc_dflash2_tap_hidden_size;
+        const size_t width = hidden * 2;
+        const size_t ring_pitch = nc_dflash2_tap_row_bytes();
+        const int ring_device = gpus.back().dev_id;
+        cudaStream_t ring_stream = dflash2_tap_ring_stream;
+        uint16_t* ring =
+            reinterpret_cast<uint16_t*>(gpus.back().d_dflash2_taps) + (size_t)tap_slot * hidden;
+        if (src_device == ring_device) {
+            // Same card, so the copy goes on the caller's own stream: it stays ordered behind the
+            // block that produced src, exactly as it was before the ring became one shared slot. On
+            // one card there is no tap ring stream, and no hand-off below uses it.
+            cudaError_t e = cudaMemcpy2DAsync(ring, ring_pitch, src, src_pitch, width, (size_t)rows,
+                                              cudaMemcpyDeviceToDevice, src_stream);
+            return e == cudaSuccess || tap_copy_error("copy failed", e, err);
+        }
+        if (ring_stream == nullptr) {
+            err = "tap capture: the cross-device ring stream was never created";
+            return false;
+        }
+        // Cross-device, and waited on the host, both ways round: the rows must be complete before the
+        // other card reads them, and this card must not rewrite its capture buffer before that copy
+        // has read it. One slot is 30 KB, so the cost is two stalls per copied block - the price of a
+        // path whose ordering is visible in the code and needs no cross-device event to be exercised.
+        cudaError_t e = cudaStreamSynchronize(src_stream);
+        if (e != cudaSuccess) return tap_copy_error("source stream sync failed", e, err);
+        if (p2p_ok_between(src_device, ring_device)) {
+            e = cudaSetDevice(ring_device);
+            if (e != cudaSuccess) return tap_copy_error("ring device switch failed", e, err);
+            // Row by row: HIP has no peer form of the pitched copy, and a ring slot's rows are
+            // ring_pitch apart while the source rows are packed.
+            for (int r = 0; r < rows; ++r) {
+                e = cudaMemcpyPeerAsync(ring + (size_t)r * (ring_pitch / 2), ring_device,
+                                        static_cast<const uint8_t*>(src) + (size_t)r * src_pitch,
+                                        src_device, width, ring_stream);
+                if (e != cudaSuccess) {
+                    (void)cudaSetDevice(src_device);
+                    return tap_copy_error("peer copy failed", e, err);
+                }
+            }
+            e = cudaStreamSynchronize(ring_stream);
+            (void)cudaSetDevice(src_device);
+            if (e != cudaSuccess) return tap_copy_error("peer copy wait failed", e, err);
+            return true;
+        }
+        // No peer access: stage the slot through pinned host memory, the same route the wide-stream
+        // bridge takes. The host has to wait for both cards here - the source rows to read them and
+        // the ring stream to reuse the one shared staging buffer - so this path is the slow one and
+        // exists only so a pair without peer access still works.
+        const size_t need = (size_t)rows * width;
+        if (h_dflash2_tap_stage_bytes < need) {
+            // The buffer being replaced may still be read by an H2D write queued for an earlier slot,
+            // and those run on the ring stream, so it is drained BEFORE the free: growing the buffer
+            // must not be able to free memory that is still in flight.
+            e = cudaSetDevice(ring_device);
+            if (e != cudaSuccess) return tap_copy_error("ring device switch failed", e, err);
+            e = cudaStreamSynchronize(ring_stream);
+            if (e != cudaSuccess) {
+                (void)cudaSetDevice(src_device);
+                return tap_copy_error("ring stream sync failed", e, err);
+            }
+            if (h_dflash2_tap_stage) (void)cudaFreeHost(h_dflash2_tap_stage);
+            h_dflash2_tap_stage = nullptr;
+            h_dflash2_tap_stage_bytes = 0;
+            e = cudaMallocHost(&h_dflash2_tap_stage, need);
+            if (e != cudaSuccess) {
+                (void)cudaSetDevice(src_device);
+                return tap_copy_error("staging allocation failed", e, err);
+            }
+            h_dflash2_tap_stage_bytes = need;
+        }
+        // This route reads through the host, so the source rows are already complete (waited on above).
+        // The one shared staging buffer may still be read by a write queued for an earlier slot, and
+        // that write runs on the ring stream, so the ring stream is waited on before the host refills it.
+        e = cudaSetDevice(ring_device);
+        if (e != cudaSuccess) return tap_copy_error("ring device switch failed", e, err);
+        e = cudaStreamSynchronize(ring_stream);
+        if (e != cudaSuccess) {
+            (void)cudaSetDevice(src_device);
+            return tap_copy_error("ring stream sync failed", e, err);
+        }
+        e = cudaSetDevice(src_device);
+        if (e != cudaSuccess) return tap_copy_error("source device switch failed", e, err);
+        for (int r = 0; r < rows; ++r) {
+            e = cudaMemcpy(h_dflash2_tap_stage + (size_t)r * hidden,
+                           static_cast<const uint8_t*>(src) + (size_t)r * src_pitch, width,
+                           cudaMemcpyDeviceToHost);
+            if (e != cudaSuccess) return tap_copy_error("staged read failed", e, err);
+        }
+        e = cudaSetDevice(ring_device);
+        if (e != cudaSuccess) return tap_copy_error("ring device switch failed", e, err);
+        for (int r = 0; r < rows; ++r) {
+            e = cudaMemcpyAsync(ring + (size_t)r * (ring_pitch / 2),
+                                h_dflash2_tap_stage + (size_t)r * hidden, width,
+                                cudaMemcpyHostToDevice, ring_stream);
+            if (e != cudaSuccess) {
+                (void)cudaSetDevice(src_device);
+                return tap_copy_error("staged write failed", e, err);
+            }
+        }
+        (void)cudaSetDevice(src_device);
+        return true;
+    }
+
+    // NC_CUDA_CHECK writes a file:line message into a local named err, which this member has no such
+    // local for, so the copy helper keeps its own message shape.
+    bool tap_copy_error(const char* what, cudaError_t e, std::string& err) {
+        err = std::string("tap capture: ") + what + ": " + cudaGetErrorString(e);
+        (void)cudaGetLastError();
+        return false;
+    }
+
+    // Frees the ring stream and the host staging the cross-device capture path uses. The stream goes
+    // first: the staged route queues async host-to-device writes that read the staging buffer, so freeing
+    // it while those are in flight is the one order this must not take. No-op on a one-card or no-capture
+    // load, where neither exists.
+    void release_tap_staging() {
+        if (dflash2_tap_ring_stream) {
+            if (!gpus.empty()) (void)cudaSetDevice(gpus.back().dev_id);
+            (void)cudaStreamSynchronize(dflash2_tap_ring_stream);
+            (void)cudaStreamDestroy(dflash2_tap_ring_stream);
+            dflash2_tap_ring_stream = nullptr;
+        }
+        if (h_dflash2_tap_stage) { (void)cudaFreeHost(h_dflash2_tap_stage); h_dflash2_tap_stage = nullptr; }
+        h_dflash2_tap_stage_bytes = 0;
+        (void)cudaGetLastError();
+    }
     std::unique_ptr<Dflash2DraftWeights> dflash2;  // optional native draft weights (non-empty dflash2_dir)
     // Optional draft buffer session: one plan, one owner, one acquisition, ring Empty. Held
     // behind unique_ptr because the alloc adapter's hooks carry its own address, so the
@@ -3272,8 +3425,11 @@ void NcEngine::unload() {
     if (impl_->dflash2_session) {
         Dflash2DraftSession& session = *impl_->dflash2_session;
         if (session.installed && !impl_->gpus.empty()) {
+            // The draft session is bound to the head GPU (gpu_ids.back()), and that is the only device
+            // the allocation can be on, so the fallback names the head card too: gpus[0] would be the
+            // wrong card on a two-card load.
             const int session_device = session.facts.allocation_device >= 0
-                ? session.facts.allocation_device : impl_->gpus[0].dev_id;
+                ? session.facts.allocation_device : impl_->gpus.back().dev_id;
             if (cudaSetDevice(session_device) != cudaSuccess) {
                 std::fprintf(stderr, "[nc] DFlash2 draft session: cudaSetDevice(%d) failed during unload: %s\n",
                              session_device, cudaGetErrorString(cudaGetLastError()));
@@ -3321,6 +3477,9 @@ void NcEngine::unload() {
     }
     impl_->eprof_path.clear();
     impl_->eprof_counts.clear();
+    // Host staging for the cross-device capture is freed while the engine still knows its cards,
+    // before the per-card records are torn down below.
+    impl_->release_tap_staging();
     for (auto& g : impl_->gpus) {
         if (g.copy_stream) { cudaSetDevice(g.dev_id); cudaStreamSynchronize(g.copy_stream); }
     }
@@ -3418,13 +3577,15 @@ NcHostLink nc_probe_host_link(int dev) {
 }
 
 bool NcEngine::dflash2_taps_enabled() const {
+    // The ring lives on the head GPU: gpu_ids.back(). Single GPU that is gpus[0]; with the multi-GPU
+    // opt-in it is the last card, whose stream also runs the final norm that fills the last slot.
     return impl_ && impl_->tap_capture && !impl_->gpus.empty() &&
-           impl_->gpus[0].d_dflash2_taps != nullptr;
+           impl_->gpus.back().d_dflash2_taps != nullptr;
 }
 
 const uint16_t* NcEngine::dflash2_taps_device() const {
     if (!dflash2_taps_enabled()) return nullptr;
-    return reinterpret_cast<const uint16_t*>(impl_->gpus[0].d_dflash2_taps);
+    return reinterpret_cast<const uint16_t*>(impl_->gpus.back().d_dflash2_taps);
 }
 
 const Dflash2DraftWeights* NcEngine::dflash2_weights() const {
@@ -3501,9 +3662,9 @@ bool NcEngine::dflash2_absorb_prefill_slice(int start, int rows, int prompt_end,
         (void)cudaGetLastError();
         return false;
     }
-    // The taps live on the target's ring on gpu_ids[0] and capture is single-GPU, so the absorb
-    // device is the session's compute device and the tap pointer is the engine's own ring. A
-    // missing ring while the session is active is a state inconsistency, not a slice to skip.
+    // The taps live on the target's one ring on the head GPU (gpu_ids.back()), and the session's
+    // compute device is that card, so the absorb device and the tap pointer agree. A missing ring
+    // while the session is active is a state inconsistency, not a slice to skip.
     const void* taps = dflash2_taps_device();
     if (taps == nullptr) {
         err = "prompt absorb: the target tap ring is missing while capture is enabled";
@@ -4138,6 +4299,9 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
     }
     opts_ = opts;
     const bool capture_taps = opts.capture_dflash2_taps || !opts.dflash2_dir.empty();
+    // Opt-in --dflash2-multi-gpu: capture on two compute GPUs, ring on the head GPU. It only changes
+    // anything while capture runs, so a load without capture behaves exactly as before.
+    const bool taps_multi_gpu = capture_taps && opts.dflash2_multi_gpu;
     {
         const char* eg = std::getenv("STRATA_NC_CUDA_GRAPH");   // used only when --cuda-graph is not given
         impl_->seg_graphs_on = opts.cuda_graph >= 0 ? opts.cuda_graph != 0 : (eg != nullptr && std::atoi(eg) != 0);
@@ -4271,12 +4435,30 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             return false;
     }
     // Tap capture gate: after parsed config, host setup, cudaGetDeviceCount and validated gpu_ids;
-    // before GPU device setup (cudaSetDevice/props/streams/cublas) and device allocations.
+    // before GPU device setup (cudaSetDevice/props/streams/cublas) and device allocations. The
+    // multi-GPU opt-in is the only thing that widens the one-GPU rule, and it never allows a peer.
     if (!nc_dflash2_tap_load_opts_ok(capture_taps, (int)opts.gpu_ids.size(), opts.peer_device,
-                                     cfg_.num_blocks(), cfg_.dim, err))
+                                     cfg_.num_blocks(), cfg_.dim, err, taps_multi_gpu))
         return false;
+    // The same combination the CLI refuses, refused again here for a caller that fills NcEngineOpts
+    // directly: the opt-in has nothing to spread without capture.
+    {
+        std::string multi_err;
+        if (!nc_dflash2_multi_gpu_flags_ok(opts.dflash2_multi_gpu, opts.dflash2_dir,
+                                           opts.capture_dflash2_taps, multi_err)) {
+            err = multi_err;
+            return false;
+        }
+    }
 
     const int n_gpus = (int)opts.gpu_ids.size();
+    // The opt-in names a second card. With one card loaded it is a no-op by construction: the ring is
+    // on gpu_ids.back(), which is that card, so every slot is the same-device route. It stays a notice
+    // rather than a refusal on purpose - the same command line then works whether or not the second card
+    // is present - but it is never silent, so a run that expected two cards is visible in the log.
+    if (taps_multi_gpu && n_gpus == 1 && !opts.quiet)
+        std::fprintf(stderr, "[nc] --dflash2-multi-gpu: only one GPU is loaded, so the capture runs on it "
+                             "unchanged and no tap is copied between cards\n");
     impl_->gpus.resize((size_t)n_gpus);
     std::vector<size_t> free_vram((size_t)n_gpus, 0);
     for (int i = 0; i < n_gpus; ++i) {
@@ -4402,7 +4584,21 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
     // are not allocated, and later cudaMalloc calls can still fail.
     const uint64_t draft_reserve = impl_->dflash2 ? impl_->dflash2->required_slab_bytes() : 0;
     uint64_t model_bytes = 0;
-    if (impl_->is_gguf) {
+    if (taps_multi_gpu) {
+        // The opt-in leaves the routed experts in host RAM, so they do not compete for the two cards'
+        // VRAM: the per-tensor list is collected and the expert tensors are left out of the figure
+        // (nc_dflash2_weights.hpp, nc_dflash2_host_expert_tensor_name).
+        std::vector<std::pair<std::string, uint64_t>> model_tensors;
+        model_tensors.reserve(impl_->is_gguf ? impl_->gguf.tensors().size() : impl_->st.tensors.size());
+        if (impl_->is_gguf) {
+            for (const auto& kv : impl_->gguf.tensors())
+                model_tensors.emplace_back(kv.first, (uint64_t)kv.second.nbytes);
+        } else {
+            for (const auto& kv : impl_->st.tensors)
+                model_tensors.emplace_back(kv.first, (uint64_t)kv.second.nbytes);
+        }
+        model_bytes = nc_dflash2_estimate_model_bytes(model_tensors, true);
+    } else if (impl_->is_gguf) {
         for (const auto& kv : impl_->gguf.tensors()) model_bytes += (uint64_t)kv.second.nbytes;
     } else {
         for (const auto& kv : impl_->st.tensors) model_bytes += (uint64_t)kv.second.nbytes;
@@ -4456,8 +4652,13 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         if (!dflash2_load_vram_estimate(model_bytes, kv_est, draft_reserve, capture_taps,
                                         (uint64_t)Tmax, est, err))
             return false;
+        // free_vram[] is this process's per-card figure before any of the model was placed, so the
+        // headroom is every listed card's free bytes after its own reserve: the first card only on the
+        // single-GPU path (unchanged), the sum of both under the multi-GPU opt-in, where dense, KV,
+        // taps and the draft slab are spread over the two cards.
         const uint64_t rb = (uint64_t)(opts.vram_reserve_gib * 1024.0 * 1024.0 * 1024.0);
-        const uint64_t avail_b = ((uint64_t)free_vram[0] > rb) ? ((uint64_t)free_vram[0] - rb) : 0;
+        const std::vector<uint64_t> free_vram64(free_vram.begin(), free_vram.end());
+        const uint64_t avail_b = nc_dflash2_estimate_avail_bytes(free_vram64, rb, taps_multi_gpu);
         if (avail_b <= est.total_bytes) {
             err = std::string("insufficient free VRAM for target plus DFlash2 ") + dflash_extra +
                   ": free=" + std::to_string(avail_b) + " need=" + std::to_string(est.total_bytes);
@@ -4509,7 +4710,10 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         if (!(g.d_streams       = g.dev_alloc<float>((size_t)Tmax * R * H, err))) return false;
         if (!(g.d_emb_in        = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * H, err))) return false;
         if (!(g.d_normed        = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * H, err))) return false;
-        if (capture_taps &&
+        // The capture ring exists once, on the head GPU (gpu_ids.back(), the card that runs the final
+        // norm and holds the output head). Single GPU: gi == 0 is that card. Multi-GPU opt-in: the
+        // non-head card's captures are copied into this one ring.
+        if (capture_taps && gi == n_gpus - 1 &&
             !(g.d_dflash2_taps = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * (size_t)nc_dflash2_tap_count * (size_t)H, err)))
             return false;
         if (!(g.d_shortcut      = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * H, err))) return false;
@@ -4613,6 +4817,16 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         size_t fb1 = 0;
         cudaMemGetInfo(&fb1, &tb);
         placement_.kv_state_gib[(size_t)gi] += (double)(fb0 - fb1) / (1024.0 * 1024.0 * 1024.0);
+    }
+    // Cross-device ring writes need a stream on the head card that only they use (copy_stream carries the
+    // non-blocking MoE LRU promotions). Created only when the capture really spans two cards, so a
+    // single-GPU load creates nothing and behaves exactly as before.
+    if (taps_multi_gpu && n_gpus > 1) {
+        int prev_device = 0;
+        NC_CUDA_CHECK(cudaGetDevice(&prev_device));
+        NC_CUDA_CHECK(cudaSetDevice(impl_->gpus.back().dev_id));
+        NC_CUDA_CHECK(cudaStreamCreateWithFlags(&impl_->dflash2_tap_ring_stream, cudaStreamNonBlocking));
+        NC_CUDA_CHECK(cudaSetDevice(prev_device));
     }
 
     impl_->blocks.resize((size_t)n_blocks);
@@ -4956,11 +5170,15 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
     };
     DraftLoadCleanup draft_load_cleanup;
     if (!opts.dflash2_dir.empty()) {
-        auto& target_g = impl_->gpus[0];
+        // The draft binds to the head GPU: that is where the tap ring is allocated (single GPU and
+        // multi-GPU opt-in alike), where the final norm runs, and where the output head and the
+        // activation scratch live. The bind gate then sees one device for ring, stream and head.
+        auto& target_g = impl_->gpus[(size_t)(n_gpus - 1)];
         auto& head_g = impl_->gpus[(size_t)(n_gpus - 1)];
         Dflash2DraftTargetView tv;
         tv.gpu_count = n_gpus;
         tv.peer_device = opts.peer_device;
+        tv.multi_gpu = taps_multi_gpu;
         tv.selected_device = target_g.dev_id;
         tv.stream_device = head_g.dev_id;
         tv.target_blocks = cfg_.num_blocks();
@@ -4996,6 +5214,7 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             session_facts.peer_device = opts.peer_device;
             session_facts.compute_device = target_g.dev_id;
             session_facts.allocation_device = target_g.dev_id;
+            session_facts.multi_gpu = taps_multi_gpu;
             session_facts.capture_enabled = capture_taps;
             session_facts.target_blocks = cfg_.num_blocks();
             session_facts.target_hidden = cfg_.dim;
@@ -5859,15 +6078,15 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
                 }
 
                 // In-memory DFlash2 taps (single-chunk direct forward only): pure read of this block's
-                // normalized read, enqueued after the segment so it stays outside graph capture.
+                // normalized read, enqueued after the segment so it stays outside graph capture. The
+                // slot lands in the one ring on the head GPU, so a block on a non-head card is copied
+                // there (peer D2D when the pair has it, host-staged otherwise).
                 if (impl_->tap_capture) {
                     const int tap_slot = nc_dflash2_tap_slot_for_block(b);
-                    if (tap_slot >= 0) {
-                        NC_CUDA_CHECK(cudaMemcpy2DAsync(
-                            g.d_dflash2_taps + (size_t)tap_slot * (size_t)H,
-                            nc_dflash2_tap_row_bytes(), g.d_normed, (size_t)H * 2,
-                            (size_t)H * 2, (size_t)chunk, cudaMemcpyDeviceToDevice, g.stream));
-                    }
+                    if (tap_slot >= 0 &&
+                        !impl_->copy_tap_slot_to_ring(tap_slot, g.d_normed, chunk, (size_t)H * 2,
+                                                      g.dev_id, g.stream, err))
+                        return false;
                 }
 
                 if (spec.ffn == FfnKind::MOE) {
@@ -5899,12 +6118,18 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
                              chunk, H, R, cfg_.norm_eps, gl.stream, cfg_.is_gguf, head_q8);
         if (impl_->tap_capture) {
             const int tap_slot = nc_dflash2_tap_slot_for_final_norm(cfg_.num_blocks() - 1);
-            if (tap_slot >= 0) {
-                NC_CUDA_CHECK(cudaMemcpy2DAsync(
-                    gl.d_dflash2_taps + (size_t)tap_slot * (size_t)H,
-                    nc_dflash2_tap_row_bytes(), gl.d_final_h, (size_t)H * 2,
-                    (size_t)H * 2, (size_t)chunk, cudaMemcpyDeviceToDevice, gl.stream));
-            }
+            // With two cards the non-head slots went onto the head card's tap ring stream, which gl.stream
+            // does not wait for on its own, so that stream is drained once here. Together with the head
+            // slot below (on gl.stream) that leaves every slot readable when the forward's own sync of
+            // gl.stream returns, exactly as on one card. One chunk per call, so one join per forward.
+            if (impl_->dflash2_tap_ring_stream != nullptr)
+                NC_CUDA_CHECK(cudaStreamSynchronize(impl_->dflash2_tap_ring_stream));
+            // The head norm runs on the ring's own card, so this is the same-device copy and it lands on
+            // this card's stream.
+            if (tap_slot >= 0 && !impl_->copy_tap_slot_to_ring(
+                                     tap_slot, gl.d_final_h, chunk, (size_t)H * 2, gl.dev_id,
+                                     gl.stream, err))
+                return false;
         }
 
         // If MTP is loaded, populate MTP KV cache for (token[done], prev_last_h) whenever continuing

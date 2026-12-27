@@ -12,6 +12,7 @@
 
 #include "strata/nemochonk/nc_dflash2_config.hpp"
 #include "strata/nemochonk/nc_dflash2_taps.hpp"
+#include "strata/nemochonk/nc_tensorfold_cli.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -186,7 +187,7 @@ int main() {
         }
     }
 
-    // 5. Fail-closed guards: load opts (single GPU, peer_device < 0, geometry),
+    // 5. Fail-closed guards: load opts (one GPU, or two with the opt-in; peer_device < 0; geometry),
     // per-call forward chunk limit, and step_mtp_* rejection.
     {
         std::string err;
@@ -213,6 +214,43 @@ int main() {
         err.clear();
         CHECK(!nc_dflash2_tap_load_device_ok(true, 1, 0, err));
         CHECK(err.find("peer_device=0") != std::string::npos);
+
+        // Opt-in two-GPU capture (--dflash2-multi-gpu). One and two cards are accepted, a third is
+        // not, zero cards is not, and a peer expert device stays refused even with the opt-in.
+        err.clear();
+        CHECK(nc_dflash2_tap_load_device_ok(true, 1, -1, err, true));
+        CHECK(err.empty());
+        CHECK(nc_dflash2_tap_load_opts_ok(true, 1, -1, 40, 3072, err, true));
+        CHECK(err.empty());
+        CHECK(nc_dflash2_tap_load_device_ok(true, 2, -1, err, true));
+        CHECK(err.empty());
+        CHECK(nc_dflash2_tap_load_opts_ok(true, 2, -1, 40, 3072, err, true));
+        CHECK(err.empty());
+        err.clear();
+        CHECK(!nc_dflash2_tap_load_device_ok(true, 0, -1, err, true));
+        CHECK(err.find("at most 2 GPUs") != std::string::npos);
+        err.clear();
+        CHECK(!nc_dflash2_tap_load_device_ok(true, 3, -1, err, true));
+        CHECK(err.find("at most 2 GPUs") != std::string::npos);
+        err.clear();
+        CHECK(!nc_dflash2_tap_load_device_ok(true, 2, 0, err, true));
+        CHECK(err.find("peer_device=0") != std::string::npos);
+        CHECK(err.find("no peer expert device") != std::string::npos);
+        err.clear();
+        CHECK(!nc_dflash2_tap_load_opts_ok(true, 2, -1, 39, 3072, err, true));
+        CHECK(err.find("40 target blocks") != std::string::npos);
+        err.clear();
+        CHECK(!nc_dflash2_tap_load_opts_ok(true, 2, -1, 40, 2048, err, true));
+        CHECK(err.find("hidden=3072") != std::string::npos);
+        // The flag-off answers are untouched: the same two-card case still names "single GPU".
+        err.clear();
+        CHECK(!nc_dflash2_tap_load_opts_ok(true, 2, -1, 40, 3072, err, false));
+        CHECK(err.find("single GPU") != std::string::npos);
+        err.clear();
+        CHECK(nc_dflash2_tap_load_device_ok(false, 5, 3, err, false));
+        CHECK(err.empty());
+        CHECK(nc_dflash2_tap_load_device_ok(false, 5, 3, err, true));
+        CHECK(err.empty());
 
         err.clear();
         CHECK(!nc_dflash2_tap_load_opts_ok(true, 2, -1, 40, 3072, err));
@@ -259,8 +297,34 @@ int main() {
         CHECK(err.find("step_mtp_*") != std::string::npos);
     }
 
+    // --dflash2-multi-gpu's own argument gate, the one main calls after the whole list is parsed.
+    // Flag off: every capture combination is allowed, so the default path cannot be changed by it.
+    {
+        std::string err;
+        CHECK(nc_dflash2_multi_gpu_flags_ok(false, "", false, err));
+        CHECK(err.empty());
+        CHECK(nc_dflash2_multi_gpu_flags_ok(false, "", true, err));
+        CHECK(err.empty());
+        CHECK(nc_dflash2_multi_gpu_flags_ok(false, "/checkpoint", false, err));
+        CHECK(err.empty());
+        // Flag on with nothing to spread is the exit-2 refusal, and the message names the fix.
+        err.clear();
+        CHECK(!nc_dflash2_multi_gpu_flags_ok(true, "", false, err));
+        CHECK(err.find("--tensorfold-weights") != std::string::npos);
+        CHECK(err.find("would change nothing") != std::string::npos);
+        // Flag on is satisfied by either way capture can already be on: the directory, which sets it,
+        // or the capture flag itself, which a direct NcEngineOpts filler can set without a directory.
+        err.clear();
+        CHECK(nc_dflash2_multi_gpu_flags_ok(true, "/checkpoint", false, err));
+        CHECK(err.empty());
+        CHECK(nc_dflash2_multi_gpu_flags_ok(true, "", true, err));
+        CHECK(err.empty());
+        CHECK(nc_dflash2_multi_gpu_flags_ok(true, "/checkpoint", true, err));
+        CHECK(err.empty());
+    }
+
     if (g_failures == 0) {
-        std::puts("PASS: test_dflash2_taps (mapping, geometry gate, layout, scatter, guards, T<=0)");
+        std::puts("PASS: test_dflash2_taps (mapping, geometry gate, layout, scatter, guards, multi-GPU opt-in, flag gate, T<=0)");
         return 0;
     }
     std::fprintf(stderr, "FAIL: test_dflash2_taps (%d failures)\n", g_failures);

@@ -1,0 +1,74 @@
+===== nc_dflash2_compose_device.cuh =====
+--- journal/s3-unblocking-helpers-2026-12-24/baseline_nc_dflash2_compose_device.cuh	2026-12-24 16:34:20.909927032 +0100
++++ engine/src/nemochonk/nc_dflash2_compose_device.cuh	2026-12-24 16:30:30.780642342 +0100
+@@ -114,6 +114,24 @@
+     int device = -1;
+ };
+ 
++// Converts the draft weights into the block wrapper's actuals form, exactly as the
++// per-layer block wrapper does for one layer. Every field is copied; hidden_norm is
++// intentionally absent because Dflash2BlockWeightsActuals has no such field.
++//
++// Exposed at namespace scope so a caller that needs the same actuals (for example to
++// run validation or a block on its own) reuses this conversion instead of repeating
++// it. Pure: no launch, no allocation, no state.
++Dflash2BlockWeightsActuals
++dflash2_draft_block_weight_actuals(const Dflash2DraftWeights& w);
++
++// Copies the shared scratch/resid set out of a composition context into the block
++// wrapper's actuals form. The K/V ring fields stay null: those are per layer and are
++// bound by the caller of the per-layer block forward.
++//
++// Pure and additive, same reasons as above.
++Dflash2BlockBufferActuals
++dflash2_draft_shared_buffer_actuals(const Dflash2ComposeContext& ctx);
++
+ // Runs the composed forward once. On a validation rejection nothing is
+ // launched, *plan (when supplied) is untouched and state is unchanged. On
+ // success every host check passed and all launches were requested; state is
+===== nc_dflash2_compose_device.cu =====
+--- journal/s3-unblocking-helpers-2026-12-24/baseline_nc_dflash2_compose_device.cu	2026-12-24 16:33:55.135366200 +0100
++++ engine/src/nemochonk/nc_dflash2_compose_device.cu	2026-12-24 16:30:41.860135675 +0100
+@@ -20,7 +20,10 @@
+     return dst;
+ }
+ 
+-Dflash2BlockWeightsActuals layer_weight_actuals(const Dflash2DraftWeights& w) {
++} // namespace
++
++Dflash2BlockWeightsActuals
++dflash2_draft_block_weight_actuals(const Dflash2DraftWeights& w) {
+     Dflash2BlockWeightsActuals weights;
+     weights.slab = w.slab;
+     weights.slab_bytes = w.slab_bytes;
+@@ -46,7 +49,8 @@
+     return weights;
+ }
+ 
+-Dflash2BlockBufferActuals shared_buffer_actuals(const Dflash2ComposeContext& ctx) {
++Dflash2BlockBufferActuals
++dflash2_draft_shared_buffer_actuals(const Dflash2ComposeContext& ctx) {
+     Dflash2BlockBufferActuals buffers;
+     buffers.resid = ctx.resid;
+     buffers.resid_bytes = ctx.resid_bytes;
+@@ -77,8 +81,6 @@
+     return buffers;
+ }
+ 
+-} // namespace
+-
+ bool dflash2_compose_forward(const Dflash2ComposeContext& ctx,
+                              const Dflash2ComposeOptions& opts,
+                              Dflash2ComposeState& state,
+@@ -105,8 +107,9 @@
+     if (!dflash2_compose_state_can_reuse(state))
+         return fail("composition state is not idle; rebuild rings and scratch first");
+ 
+-    const Dflash2BlockWeightsActuals weights = layer_weight_actuals(*ctx.weights);
+-    const Dflash2BlockBufferActuals shared = shared_buffer_actuals(ctx);
++    const Dflash2BlockWeightsActuals weights =
++        dflash2_draft_block_weight_actuals(*ctx.weights);
++    const Dflash2BlockBufferActuals shared = dflash2_draft_shared_buffer_actuals(ctx);
+ 
+     Dflash2ComposeEmbedActuals embed;
+     embed.emb_rows = ctx.emb_rows;

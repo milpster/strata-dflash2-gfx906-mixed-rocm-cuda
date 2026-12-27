@@ -157,7 +157,18 @@ void print_usage() {
         "                         before.  Exits 2 if combined with --mtp 1, --mtp-dir, --mtp-gguf, --lookup N > 0 or\n"
         "                         --dump-taps DIR (the dump covers one forward only, so a sliced prefill leaves only\n"
         "                         its first slice).\n"
-        "                         Needs the 40-block, hidden=3072 target on one GPU with no --peer-device.\n"
+        "                         Needs the 40-block, hidden=3072 target with no --peer-device, on one GPU or on\n"
+        "                         two with --dflash2-multi-gpu.\n"
+        "                         Default: off\n"
+        "  --dflash2-multi-gpu    Opt-in: with the tap capture above, use two GPUs instead of one.  The tap ring sits\n"
+        "                         on the last --gpu-ids card and the first card's taps are copied into it (peer D2D\n"
+        "                         when the pair allows it, host-staged otherwise).  The MoE experts are counted as\n"
+        "                         host-resident by the early VRAM estimate, which leaves the expert tensors out and\n"
+        "                         sums both cards; the loader still fills whatever expert slots fit.\n"
+        "                         Exits 2 without a capture to spread: --tensorfold-weights DIR is needed, since a\n"
+        "                         run that captures nothing has nothing to spread.  --peer-device and a third card\n"
+        "                         are load errors, so they exit 1, not 2.  With one GPU loaded the flag only picks\n"
+        "                         up a notice and the capture runs on that card, unchanged.\n"
         "                         Default: off\n"
         "  --dflash2-draft-probe N\n"
         "                         Opt-in draft probe: fill N draft slots of one TensorFold probe block from the\n"
@@ -911,6 +922,7 @@ int main(int argc, char** argv) {
             }
             opts.dflash2_dir = dir;
         }
+        else if (a == "--dflash2-multi-gpu") opts.dflash2_multi_gpu = true;
         else if (a == "--mmproj") opts.mmproj_path = nx();
         else if (a == "--image") image_path = nx();
         else if (a == "--lookup") opts.lookup_min_match = std::atoi(nx().c_str());
@@ -966,6 +978,13 @@ int main(int argc, char** argv) {
         // --bench has no probe seam: it prints its own table to stdout and would neither draft nor
         // report, so the run would measure nothing. Refused before the tokenizer and any device work.
         if (!nc_dflash2_probe_bench_flags_ok(opts.dflash2_draft_probe, do_bench, probe_err)) {
+            std::fprintf(stderr, "ERROR: %s\n", probe_err.c_str());
+            return 2;
+        }
+        // --dflash2-multi-gpu needs a capture to spread. Judged here, after the whole list is parsed,
+        // because --tensorfold-weights may appear on either side of it.
+        if (!nc_dflash2_multi_gpu_flags_ok(opts.dflash2_multi_gpu, opts.dflash2_dir,
+                                           opts.capture_dflash2_taps, probe_err)) {
             std::fprintf(stderr, "ERROR: %s\n", probe_err.c_str());
             return 2;
         }

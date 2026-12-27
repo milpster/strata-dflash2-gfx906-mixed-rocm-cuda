@@ -22,10 +22,12 @@
 //     assumed. Allocator slack inside one allocation is not modeled.
 //
 // Environment contract enforced before the first allocation:
-//   - Exactly one GPU and no peer expert device (peer_device < 0). The owner
-//     binds one compute device and one allocation device, and they must be the
-//     same device; a mismatch fails closed instead of silently allocating the
-//     draft buffers somewhere the target cannot see them.
+//   - One GPU, or two with the opt-in multi_gpu fact (--dflash2-multi-gpu), and no
+//     peer expert device (peer_device < 0). The owner binds one compute device and
+//     one allocation device, and they must be the same device; a mismatch fails
+//     closed instead of silently allocating the draft buffers somewhere the target
+//     cannot see them. With two GPUs that one device is the head card, where the tap
+//     ring sits, so nothing here depends on either card's index.
 //   - The target's actual max_chunk() row capacity must equal plan.max_tap_rows.
 //     A plan sized for another Tmax is rejected. A forward may capture fewer rows
 //     than Tmax (1..Tmax), which is the normal short forward; the owner borrows
@@ -209,6 +211,10 @@ struct Dflash2OwnerFacts {
     int target_blocks = 0;
     int target_hidden = 0;
     uint64_t observed_max_tap_rows = 0;
+    // Opt-in --dflash2-multi-gpu: allows two compute GPUs. The allocation device must still equal the
+    // compute device (the head GPU, where the tap ring sits) and a peer expert device is still refused.
+    // Default false keeps the single-GPU rule for every existing caller.
+    bool multi_gpu = false;
 };
 
 // The target's tap ring as it exists for one forward.
@@ -627,11 +633,16 @@ inline bool dflash2_owner_init(Dflash2BufferOwner& o, const Dflash2OwnerFacts& f
         return fail(err, "init: this owner still holds buffers; release it first");
     if (any_slot_bound(o))
         return fail(err, "init: this owner still holds a bound slot; release it first");
-    if (facts.gpu_count != 1)
-        return fail(err, "single GPU required (got " + std::to_string(facts.gpu_count) + ")");
+    if (facts.gpu_count < 1 || (!facts.multi_gpu && facts.gpu_count != 1) ||
+        (facts.multi_gpu && facts.gpu_count > 2))
+        return fail(err, facts.multi_gpu
+                             ? "at most 2 GPUs with the multi-GPU opt-in (got " +
+                                   std::to_string(facts.gpu_count) + ")"
+                             : "single GPU required (got " + std::to_string(facts.gpu_count) + ")");
     if (facts.peer_device >= 0)
         return fail(err, "peer device " + std::to_string(facts.peer_device) +
-                             " conflicts with single-GPU draft buffers");
+                             (facts.multi_gpu ? " conflicts with the draft buffers"
+                                              : " conflicts with single-GPU draft buffers"));
     if (facts.compute_device < 0) return fail(err, "no compute device");
     if (facts.allocation_device != facts.compute_device)
         return fail(err, "allocation device " + std::to_string(facts.allocation_device) +
@@ -640,7 +651,8 @@ inline bool dflash2_owner_init(Dflash2BufferOwner& o, const Dflash2OwnerFacts& f
     if (facts.capture_enabled) {
         std::string gate_err;
         if (!nc_dflash2_tap_load_opts_ok(true, facts.gpu_count, facts.peer_device,
-                                         facts.target_blocks, facts.target_hidden, gate_err))
+                                         facts.target_blocks, facts.target_hidden, gate_err,
+                                         facts.multi_gpu))
             return fail(err, gate_err);
     }
     std::string plan_err;

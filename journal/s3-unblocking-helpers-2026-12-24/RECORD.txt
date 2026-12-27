@@ -1,0 +1,77 @@
+S3 unblocking helpers - evidence record
+date 2026-12-24
+owner lane: nc_dflash2_compose_device.cuh/.cu, nc_dflash2_buffer_owner.hpp, this directory only
+
+1 FILES AND HASHES
+1.1 Pre-edit (reconstructed byte-identical where noted)
+engine/src/nemochonk/nc_dflash2_compose_device.cu   1ccc7f6440cf52efa25b1f84ad23ea89d40e0e6d01f401b9952a89d8b0d02323  recorded before editing; reconstruction in baseline_nc_dflash2_compose_device.cu reproduces this hash exactly
+engine/include/strata/nemochonk/nc_dflash2_buffer_owner.hpp  e79a62dd2163883230ec7d4b265fad79acd48d73bd95b690c577346ff4ab4e6b  recorded before editing; reconstruction in baseline_nc_dflash2_buffer_owner.hpp reproduces this hash exactly
+engine/src/nemochonk/nc_dflash2_compose_device.cuh  7be123d59ef026dc4cc45bd6d434d8db81e5a5720bef86f86bf8e0292ce0c181  not hashed before editing (first hash call used the wrong path engine/include/... which does not exist); this value is reconstruction-only and is not an independent pre-edit record
+
+1.2 Post-edit
+engine/src/nemochonk/nc_dflash2_compose_device.cu   e93c6859a2d36c4640ceb12433e8aa8db520a9e79672a27766075ad071ac6bfc
+engine/src/nemochonk/nc_dflash2_compose_device.cuh  81e47b88b3a5a5f9142f16d57c227e233f63d64d8abe9529ef1faf2dc373ec6c
+engine/include/strata/nemochonk/nc_dflash2_buffer_owner.hpp 555a85da012674df5515ca438317640c9407caabf62a1536d56a93e4ac91093a
+
+1.3 Path correction to the wiring map
+The map names engine/include/strata/nemochonk/nc_dflash2_compose_device.cuh. No such file exists in this tree.
+The real header is engine/src/nemochonk/nc_dflash2_compose_device.cuh (private to the nemochonk source dir), and it is what nc_dflash2_compose_device.cu includes. That is the file edited. engine/include/strata/nemochonk/nc_dflash2_compose.hpp is a different header (host validation).
+
+2 CHANGE 1 - compose device builders promoted to namespace scope
+2.1 Final signatures (both in namespace strata::nemochonk)
+Dflash2BlockWeightsActuals dflash2_draft_block_weight_actuals(const Dflash2DraftWeights& w);
+Dflash2BlockBufferActuals   dflash2_draft_shared_buffer_actuals(const Dflash2ComposeContext& ctx);
+Declarations in nc_dflash2_compose_device.cuh, definitions in nc_dflash2_compose_device.cu.
+2.2 Map names matched the true existing types
+The anonymous builders were Dflash2BlockWeightsActuals layer_weight_actuals(const Dflash2DraftWeights&) and Dflash2BlockBufferActuals shared_buffer_actuals(const Dflash2ComposeContext&). Return and parameter types are already the map's names; only the two function names changed. Dflash2DraftWeights is engine/src/nemochonk/nc_dflash2_checkpoint.hpp:79. Dflash2ComposeContext is this header. The actuals structs are engine/include/strata/nemochonk/nc_dflash2_block_wrapper.hpp:68,78,94,101.
+2.3 What moved
+The anonymous namespace now closes after block_linear() instead of after the buffer builder, so both builders are at namespace scope. Both former bodies are unchanged statement for statement; only the name and the line break after the return type differ. dflash2_compose_forward calls the new names at lines 111-112. No other call site existed.
+2.4 Behaviour
+Additive. Same conversion, same field-by-field copies, no launch, no allocation, no state. The only externally visible effect is two new exported symbols.
+
+3 CHANGE 2 - dflash2_owner_slot_ptr accessor
+3.1 Exact signature as added (namespace strata::nemochonk)
+inline void* dflash2_owner_slot_ptr(const Dflash2BufferOwner& o, const char* name, uint64_t* bytes) noexcept;
+No default argument: the request's declaration has none, and a default here would be a redeclaration hazard for a lane that repeats the declaration. All three arguments are always passed. Callers that do not need the size pass nullptr.
+3.2 Contract implemented
+Ordinary name lookup over plan.entries, then an index bounds check against slots, then returns slots[i].ptr only when slots[i].state == Dflash2BufferState::Owned. Every other answer is nullptr: unknown name, nullptr name, empty name, Unbound, Borrowed (the target's tap ring is not this owner's to hand out), FreePending, FreeUnresolved, and a plan/slot size disagreement. *bytes is set to 0 first through a nullptr check and to slots[i].claimed_bytes only on the Owned hit. noexcept, no throw, no allocation.
+3.3 Supporting helper
+dflash2_owner_detail::name_equals(const std::string&, const char* b) noexcept added beside is_pow2. It compares bytes without constructing a std::string, because constructing one can allocate and an allocation failure inside a noexcept function terminates. The request asked for entry_index(o, name) semantics, but dflash2_owner_entry_index takes a std::string and cannot be called from a noexcept helper without that allocation risk, so the accessor does the same lookup with the noexcept comparison. dflash2_owner_entry_index itself is untouched and still takes const std::string&.
+3.4 Nothing else in the header changed
+diff_buffer_owner.txt has exactly two hunks: the name_equals addition and the accessor block. No existing function, struct, enum, static_assert or comment was altered.
+
+4 VALIDATION - commands and exit statuses
+4.1 CUDA compile-only, no GPU, no run
+nvcc -c engine/src/nemochonk/nc_dflash2_compose_device.cu -o journal/s3-unblocking-helpers-2026-12-24/nc_dflash2_compose_device.cuda.o -std=c++17 -O3 --expt-relaxed-constexpr -Wno-deprecated-gpu-targets -Iengine/src/nemochonk -Iengine/include -Iengine -Iengine/src/quant -arch=sm_80
+exit 0. Warnings: none.
+4.2 ROCm 6.1 gfx906 HIP compile-only, per machine facts (ROCm 6.1.0 userspace, gcc-15 pin, -isystem /opt/rocm-6.1.0/include)
+PATH=/opt/rocm-6.1.0/bin:$PATH /opt/rocm-6.1.0/bin/hipcc -c engine/src/nemochonk/nc_dflash2_compose_device.cu -o journal/s3-unblocking-helpers-2026-12-24/nc_dflash2_compose_device.hip-gfx906.o -std=c++17 -O3 -x hip --offload-arch=gfx906 -DSTRATA_USE_HIP=1 -include engine/include/strata/hip_compat/cuda_runtime.h --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 -isystem /opt/rocm-6.1.0/include -Iengine/include/strata/hip_compat -Iengine/src/nemochonk -Iengine/include -Iengine -Iengine/src/quant -w
+exit 0. This is compile-only (-c). Nothing was linked, so no soname or ldd state applies to it.
+4.3 Symbol check on both objects
+nm -C on both objects shows T strata::nemochonk::dflash2_draft_block_weight_actuals(strata::nemochonk::Dflash2DraftWeights const&) and T strata::nemochonk::dflash2_draft_shared_buffer_actuals(strata::nemochonk::Dflash2ComposeContext const&). dflash2_compose_forward is still T. The former anonymous names no longer appear.
+4.4 Header standalone host compile
+c++ -std=c++17 and -std=c++20, -O2 -Wall -Wextra -Werror -Iengine/include, a TU that only includes the header and defines main. Both exit 0, no warnings. Header is self-sufficient in both standards.
+4.5 Focused host test written for this change
+journal/s3-unblocking-helpers-2026-12-24/dflash2_owner_slot_ptr_check.cpp, built with -std=c++20 -O2 -Wall -Wextra -Werror -Iengine/include, exit 0, run exit 0, PASS.
+Covers: default-constructed owner answers null and zeroes bytes; a slot before acquire is not Owned; an Owned slot answers its pointer, its claimed_bytes and its plan alignment; omitted size out; distinct names answer distinct slots; the borrowed tap ring answers null with zero bytes both before and during an open forward while dflash2_owner_borrowed_taps still reports it; unknown name, nullptr name, empty name, a name that is a prefix of a real entry, and a name longer than a real entry all answer null with zero bytes; after release the slot answers null with zero bytes. It uses the real published plan via dflash2_buffer_plan and a CPU allocation double, so the plan geometry is the engine's own.
+4.6 Existing focused host tests that cover the buffer owner
+engine/build/cpu-check was reused as-is (Release, gcc, STRATA_ENABLE_CUDA=OFF, STRATA_ENABLE_HIP=OFF); no new build directory was created.
+ninja -C engine/build/cpu-check test_dflash2_buffer_owner nc_dflash2_compose_test   exit 0
+./engine/build/cpu-check/test_dflash2_buffer_owner                             exit 0, PASS 32/32, PASS: test_dflash2_buffer_owner
+./engine/build/cpu-check/nc_dflash2_compose_test                              exit 0, nc_dflash2_compose_test: all checks passed
+Also rebuilt and run because they consume the same actuals structs and the per-layer block types:
+ninja -C engine/build/cpu-check nc_dflash2_block_test nc_dflash2_draft_test test_dflash2_draft_step   exit 0
+nc_dflash2_block_test exit 0, nc_dflash2_draft_test exit 0, test_dflash2_draft_step exit 0
+No existing test file was modified.
+
+5 NOT RUN, AND WHY
+5.1 No full engine link, no stratified binary, no runtime launch. Not requested, and this box's prod lane is out of scope for this task.
+5.2 No GPU execution of the composed forward. It is still not called by any engine runtime path, so there is nothing to run; both GPU checks are compile-only by instruction.
+5.3 No numerical parity claim. Unchanged from the file's own header comment.
+
+6 DEFERRED INTEGRATION NEEDS
+6.1 nc_dflash2_block_device.cu still builds its own weights and buffers inline in dflash2_block_forward with a separate anonymous fill_linear. It is not in this lane and was not touched. A lane that wants one conversion for both would call dflash2_draft_block_weight_actuals and dflash2_draft_shared_buffer_actuals from there, but that TU is a separate owner. Note the two differ by design: the block path fills K/V ring pointers into its buffer actuals; the shared builder deliberately leaves them null for the caller to bind.
+6.2 nc_dflash2_compose_device.cuh lives in engine/src/nemochonk, not engine/include. Any lane outside that directory that wants the two builders needs the include path engine/src/nemochonk (nemochonk_core already has it as a PUBLIC include dir, so targets linking nemochonk_core get it). Moving the header to engine/include would be a separate, larger change and is not done here.
+6.3 dflash2_owner_slot_ptr takes const char*. A caller holding a std::string must pass .c_str(). No std::string overload was added, to keep the noexcept contract and to avoid overloading a symbol other lanes may also be declaring.
+6.4 The accessor deliberately refuses Borrowed slots, so a lane that needs the borrowed tap ring keeps using dflash2_owner_borrowed_taps. Two accessors, one meaning each.
+6.5 Nothing was committed. The three edited files are untracked in this worktree; commit is the parent's call.

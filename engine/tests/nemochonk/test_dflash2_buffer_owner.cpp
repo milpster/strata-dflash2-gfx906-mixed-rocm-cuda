@@ -538,6 +538,79 @@ void test_rejections_allocate_nothing() {
     }
 }
 
+// The multi-GPU opt-in (--dflash2-multi-gpu) widens the placement gate to two compute
+// GPUs, but the owner still binds ONE device for both compute and allocation: the head
+// card, where the tap ring sits. A mismatch is refused with the flag on exactly as it is
+// with the flag off, and so is a peer expert card or a third card.
+void test_multi_gpu_opt_in_two_cards() {
+    Dflash2BufferPlan plan;
+    CHECK(make_plan(plan));
+    FakeAllocator alloc;
+    Dflash2OwnerFacts two = capturing_facts();
+    two.gpu_count = 2;
+    two.multi_gpu = true;
+    two.compute_device = 1;
+    two.allocation_device = 1;
+
+    Dflash2BufferOwner o;
+    std::string err;
+    CHECK(dflash2_owner_init(o, two, plan, alloc.hooks(), err));
+    CHECK(err.empty());
+    CHECK(o.facts.gpu_count == 2);
+    CHECK(o.facts.multi_gpu);
+    CHECK(o.facts.allocation_device == o.facts.compute_device);
+    CHECK(alloc.alloc_calls == 0);
+    CHECK(dflash2_owner_acquire(o, err));
+    CHECK(alloc.live_bytes == plan.draft_owned_device_bytes + plan.draft_owned_host_bytes);
+    CHECK(dflash2_owner_release(o, err));
+    CHECK(alloc.live_count() == 0);
+
+    struct Case {
+        const char* what;
+        Dflash2OwnerFacts facts;
+        const char* needle;
+    };
+    std::vector<Case> cases;
+    {
+        // Same two cards, flag off: the single-GPU rule still answers.
+        Dflash2OwnerFacts f = two;
+        f.multi_gpu = false;
+        cases.push_back(Case{"two GPUs without the opt-in", f, "single GPU required"});
+    }
+    {
+        // Flag on, but the ring would be allocated off the compute card.
+        Dflash2OwnerFacts f = two;
+        f.allocation_device = 0;
+        cases.push_back(Case{"opt-in allocation mismatch", f, "does not match compute device"});
+    }
+    {
+        Dflash2OwnerFacts f = two;
+        f.peer_device = 0;
+        cases.push_back(Case{"opt-in with a peer expert card", f, "peer device 0"});
+    }
+    {
+        Dflash2OwnerFacts f = two;
+        f.gpu_count = 3;
+        cases.push_back(Case{"opt-in with three cards", f, "at most 2 GPUs"});
+    }
+    {
+        Dflash2OwnerFacts f = two;
+        f.gpu_count = 0;
+        cases.push_back(Case{"opt-in with no cards", f, "at most 2 GPUs"});
+    }
+    for (const Case& c : cases) {
+        const int before = alloc.alloc_calls;
+        Dflash2BufferOwner bad;
+        std::string berr;
+        const bool ok = dflash2_owner_init(bad, c.facts, plan, alloc.hooks(), berr);
+        if (ok) std::fprintf(stderr, "FAIL: %s was accepted\n", c.what);
+        CHECK(!ok);
+        CHECK(berr.find(c.needle) != std::string::npos);
+        CHECK(alloc.alloc_calls == before);
+        CHECK(alloc.live_count() == 0);
+    }
+}
+
 // Stage 2: a good acquire allocates every draft-owned slot, aligned and disjoint,
 // and leaves the borrowed tap ring to the target.
 void test_acquire_binds_separate_aligned_allocations() {
@@ -2049,6 +2122,8 @@ int main() {
     };
     const Stage stages[] = {
         {"rejections allocate nothing", test_rejections_allocate_nothing},
+        {"multi-GPU opt-in binds one device",
+         test_multi_gpu_opt_in_two_cards},
         {"acquire binds separate aligned allocations",
          test_acquire_binds_separate_aligned_allocations},
         {"borrow rejections borrow nothing", test_begin_forward_rejections_borrow_nothing},

@@ -18,8 +18,9 @@
 // forward a half-admitted window. A window is admitted only when all of these
 // hold:
 //   - Tap capture is active: the verify readout is the capture ring, so there is
-//     nothing to verify against without it. Exactly one GPU, no peer expert
-//     device, pinned 40-block hidden=3072 target. Reused from nc_dflash2_taps.hpp
+//     nothing to verify against without it. One GPU, or two with the opt-in
+//     allow_multi_gpu argument of nc_verify_admit (--dflash2-multi-gpu), no peer
+//     expert device, pinned 40-block hidden=3072 target. Reused from nc_dflash2_taps.hpp
 //     (nc_dflash2_tap_load_opts_ok / nc_dflash2_tap_forward_request_ok), not
 //     restated here.
 //   - The window is ONE chunk: Vlen = drafts + 1 fits max_chunk() and the KV
@@ -490,7 +491,11 @@ inline uint64_t nc_verify_tap_prefix_bytes(int tap_row_count) {
     return static_cast<uint64_t>(tap_row_count) * nc_dflash2_tap_row_bytes();
 }
 
-inline bool nc_verify_admit(const NcVerifyAdmission& in, NcVerifyWindow& out, std::string& err) {
+// allow_multi_gpu is the opt-in --dflash2-multi-gpu fact, threaded as a parameter rather than as an
+// admission field so the pinned offsets of NcVerifyAdmission stay exactly where its static_asserts
+// put them. Default false, so every existing caller keeps the single-GPU answer.
+inline bool nc_verify_admit(const NcVerifyAdmission& in, NcVerifyWindow& out, std::string& err,
+                            bool allow_multi_gpu = false) {
     using namespace nc_verify_detail;
 
     err.clear();
@@ -533,7 +538,8 @@ inline bool nc_verify_admit(const NcVerifyAdmission& in, NcVerifyWindow& out, st
     if (!in.capture_enabled) {
         return fail(err, "verify admission: DFlash2 tap capture is not enabled, so the window has no readout");
     }
-    if (!nc_dflash2_tap_load_opts_ok(true, in.n_gpus, in.peer_device, in.num_blocks, in.hidden, err)) {
+    if (!nc_dflash2_tap_load_opts_ok(true, in.n_gpus, in.peer_device, in.num_blocks, in.hidden, err,
+                                     allow_multi_gpu)) {
         return false;
     }
     if (in.max_ctx < 1) return fail(err, "verify admission: max_ctx must be >= 1");
