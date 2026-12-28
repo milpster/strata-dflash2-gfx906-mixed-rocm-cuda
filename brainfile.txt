@@ -10086,3 +10086,57 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
     the commit chain is now 74d8132013 probe, then 4ff733e196 host RAM budget, then 9f5d031af7 brainfile, then
       a5739678a7 brainfile Glimmer record, then 93edf6809c runbook. The tree holds only the modified brainfile.txt
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 13:05 OPERATOR REBOOTED THE HOST AT 12:57, BOTH RADEON CARDS ARE CLEAN, AND THE LANES AGREED AN ORDER (append)
+    PRE-CHECK as asked: brainfile was exactly 9a3e5db4 with 10088 newlines, HEAD 87aa4fdf4d, tree clean
+    THE REBOOT THAT THE RUNBOOK GATED ON HAS HAPPENED. Verified by me at 13:03 and 13:04, not taken from the dispatch:
+      boot_id is now 73c20bef-1409-4652-a66c-9cbe369129ce, so the old ed52de5b is STALE and DEAD. btime is
+        1798459014, who -b says system boot 2026-12-28 12:57, and uptime read 375 s at 13:03:10 and 438 s at 13:04:13
+      so the runbook gate at its lines 26-31 passes on BOTH tests: different boot_id and uptime far under 600 s
+      card2 and card3 VRAM are BOTH 10891264 B, read two ways and agreeing: rocm-smi --showmeminfo says
+        10891264 B and /sys/class/drm/card2|card3/device/mem_info_vram_used says 10891264 for each. That is about
+        10.4 MiB, so the 12.7 GiB and 6.1 GiB trapped at 9983-9985 and 10017-10018 are GONE and the runbook 1.2 gate
+        passes, since it stops only above 1 GiB
+      rocm-smi --showpids answers "No KFD PIDs currently running" and /mnt/srcds/Strata/run/gfx906-window-owner.lock
+        DOES NOT EXIST, so nobody holds the cards and no window is open
+      RAS GFX reads 0 correctable and 0 uncorrectable on BOTH GPU0 and GPU1, and card2 edge is 26.0 C with junction
+        27.0 C while card3 is 25.0 C edge and 25.0 C junction
+      the integrated GPU2 reads 429748224 B used after the reboot, against 32350208 B before it, which is the
+        desktop and not a Radeon
+    THE CAUSE OF THE LONG OUTAGE IS THE QWEN4 LANE'S READING AND I COULD NOT RE-DERIVE IT: the box was down or
+      stalled from about 06:45:52 with amdgpu powerplay errors, and the 12:57 reboot cleared it. Their B-only bench
+      boot was in its expert-load phase when the reboot happened. dmesg is still unreadable from my session, so that
+      sentence is theirs and not mine
+    PROD 8009 IS NOT UP AS OF THIS WRITE, and the dispatch's 12:59 reading has already expired:
+      the dispatch reported 8009 healthy at about 12:59 on pids 38525 and 38716 with a 13:00 relaunch and D11 PASS.
+        BOTH pids are GONE now, so I could not confirm that state
+      at 13:03 and 13:04 there is NO listener on 8009 at all, and 8101 IS listening on pid 106553 started 13:01:53,
+        running serve.server --engine strata --config
+        /home/srcds/.opencode/plan/qwen4-35b-a3b/phase6/dflash2-20261227/batch-invariant-validation/config-bi.json
+        --host 127.0.0.1 --port 8101 --ready-file /mnt/srcds/Strata-wt-qwen4-v0226/run/qwen4-3080/ready.json
+        --no-api-key --shutdown-timeout 60, with engine pid 106937, and 8101 health returns ok with
+        qwen4-35b-a3b-gsq-rco-q4_k_s and max_context 262144
+      the 3080 reads 7235 MiB used, so the bench boot has the card. SO THE B-ONLY BENCH BOOT IS THE THING RUNNING and
+        prod 8009 is down for it, which matches the 06:50 block's expectation that the boot was still ahead
+    GLIMMER IS RESUMING AND ITS CARD2 READING AGREES WITH MINE, with these figures THEIR measurement and not mine:
+      card2 healthy at 26 C with 10.4 MiB VRAM and RAS GFX 0 of 0, 0 resets, card3 the same, and a NEW clock digest
+        3395dcdd in which card2 is 1801 MHz with the raised VDDC curve kept, while the operator's 1750 cap and the fan
+        mode are gone
+      I checked what I could: sclk sits at level 1 with 808 MHz idle and the fans run at 50 of 255 with card2 at
+        756 RPM and card3 at 1111 RPM, which is consistent with an idle, post-reboot card and not with a pinned one
+      GLIMMER PLAN: short 32k device gates on its three approved binaries, EXP2 36a2b034, S1 d968a91a and the
+        merged plus timer build 61906238, and then the 145k A/B block of 4 legs
+    THE ORDER BOTH LANES AGREED, recorded as a coordination decision and NOT as a run:
+      first Glimmer's 32k device gates, about 30 to 45 minutes, starting once Qwen4 clears the box
+      then the NemoChonk Radeon window, about 60 to 90 minutes and up to 2 hours if a reset happens. Its contents:
+        the measured two-card load of 103 s, Leg B as the primary 12 GiB boot on the operator regime of 3 runs of
+        120k to 2k whose timing is still UNMEASURED, Leg C as the probe at about 5 to 10 minutes, Leg A as an
+        OPTIONAL 24 GiB leg gated at 35 GiB MemAvailable which will most likely be REFUSED since the box reads about
+        29.2 GiB, and Leg D as optional
+      then Glimmer's long 145k block
+      I told both lanes, and the cards stay held until Glimmer releases them explicitly and hands off the lock
+      MemAvailable at 13:04 was 29192608 kB, which is about 27.2 GiB, so Leg A's 35 GiB gate would refuse today
+    HEAD AT THIS WRITE IS 87aa4fdf4d, "[Other] brainfile: record next GPU window runbook, fresh binaries and commit
+      chain", on top of 93edf6809c runbook, a5739678a7, 9f5d031af7, 4ff733e196 and 74d8132013
+    THE RUNBOOK IS STILL PREPARED AND NOT RUN: 38924 B, 485 lines, sha 26dc3c1d, clean in git, and no leg has run
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
