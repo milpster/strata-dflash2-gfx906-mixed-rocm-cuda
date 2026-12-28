@@ -9997,3 +9997,35 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       gfx906 card; no preflight gate is written; and the default-path byte-identical claim is defended only by host
       tests so far
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 06:05 THE UNCLAIMED RADEON VRAM IS EXPLAINED: A DEAD CARD AND ONE LEFTOVER, NOT A LIVE LEAK (append)
+    PRE-CHECK as asked: brainfile was exactly d87700f0 with 9999 newlines, HEAD 9f5d031af7, tree clean
+    THIS CLOSES THE OPEN QUESTION AT 9982-9994. That block reported the unowned VRAM and said the cause was
+      UNCONFIRMED and needed a measurement. The Glimmer lane answered at 06:01 and the answer is below
+    THE EXPLANATION, attributed to the Glimmer lane and not re-derived by me:
+      CARD2, about 12.1 GiB, IS DEAD. The 8th GPU reset at 03:42:09 raised ERREVENT_ATHUB_INTERRUPT and the reset
+        ended with ret=-19. Card2 then would not recover: it reports a temperature sentinel temp2=511000 and its VRAM
+        stays counted as used. The engine from that leg is defunct or stuck and cannot clean up, so it holds VRAM
+        until a host reboot
+      CARD3, about 5.8 GiB, IS A LEFTOVER. It is the retry6 leg 4 engine, killed at 03:48 after the card2 reset. There
+        is no process left, and DRM did not clean the allocation because card2 had wedged the same reset domain
+      NEITHER IS A LIVE LEAK AND NEITHER IS OUR TEARDOWN FAILING. No KFD PIDs exist, no window lock exists, and the
+        Glimmer lane booted nothing after 03:49
+      BOTH CARDS NEED A HOST REBOOT TO CLEAR, and the reboot is still an OPERATOR decision that nobody has taken
+    WHAT I CHECKED MYSELF at about 06:04, so the shape of the claim is confirmed even though the reset cause is not:
+      the lock /mnt/srcds/Strata/run/gfx906-window-owner.lock DOES NOT EXIST
+      rocm-smi --showmeminfo vram still reads GPU0 12727951360 B and GPU1 6105214976 B used of 17163091968 B each,
+        and the integrated GPU2 at 32350208 B, so the numbers are unchanged from the 05:58 reading at 9983-9985
+      rocm-smi --showpids still answers "No KFD PIDs currently running"
+      8009 is still pid 2917150, started 04:44:48, which is the Qwen4 prod server on the 3080
+    WHAT I COULD NOT VERIFY: the kernel side of the claim. dmesg is not readable from this session, so the
+      ERREVENT_ATHUB_INTERRUPT text, the ret=-19 and the temp2=511000 sentinel are the Glimmer lane's reading and are
+      recorded as theirs. A reader who needs them from source should ask that lane or read its window log
+    QWEN4 LANE CONFIRMS NO RADEON WORK: it did nothing on the Radeons and only runs the Qwen4 prod server on the 3080
+      at 8009, pid 2917150. Our own lane booted nothing on the Radeons at any point in this campaign
+    SO THE ACCOUNTING NOW CLOSES: 12727951360 B plus 6105214976 B of Radeon VRAM are explained as one dead card and
+      one leftover allocation, both awaiting the same host reboot, and no live process owns either
+    HEAD AT THIS WRITE IS 9f5d031af7, "[Other] brainfile: record Option A device-local probe and host expert RAM
+      budget commits and coordination state", on top of 4ff733e196 host RAM budget and 74d8132013 Option A
+      device-local probe
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
