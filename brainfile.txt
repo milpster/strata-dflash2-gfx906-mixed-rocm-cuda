@@ -10488,3 +10488,40 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       Leg D not run. The device-local probe is still UNMEASURED on this build
     HEAD AT THIS WRITE IS 4fc2dbfd71, on top of 0f2ab28ef1, 1390a329bb, e79ae76cbd and the earlier chain
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 16:54 ORACLE FOUND TEXT-ONLY DEFECTS IN THE FIXED-BUILD WINDOW RECORD; HERE ARE THE CORRECTED FIGURES (append)
+    PRE-CHECK as asked: brainfile was exactly b7747221 with 10490 newlines, HEAD 69872e2bb9. Oracle reviewed the
+      window evidence AND the investigation findings and found NO substantive defect, only text defects. Each one
+      below supersedes the line named, and I re-checked the point in the source myself
+    (a) iGPU IRQ COUNT AND THE "FLAT AFTER 15:37" PHRASE, at 10459-10460: irq 90 (0000:0a:00.0 Cezanne iGPU,
+      PCI-MSIX) reads 6,719,728 on CPU15, not the 6,713,779 the earlier text carried, and that line was never in my
+      block, so this is the first correct record of it. Source kernel_log_15_25_to_15_40.txt line 66, which I read
+      verbatim. THE "CARD IRQ COUNTS FLAT AFTER 15:37" PHRASE IS WRONG AS A BLANKET STATEMENT: only card2's irq82
+      and card3's irq89 went quiet, because the storm was tied to the hung queue. The iGPU kept counting and was at
+      7,020,810 live at review; I read 7,075,772 live at 16:51 myself. So the correct phrase is "card2 irq82 and
+      card3 irq89 flat after 15:37; the iGPU irq90 kept counting"
+    (b) BOOT -3 TIMING AND SIGNATURE, superseding 10467-10468: the card2 reset was 01:38:24 on 2026-12-28, which is
+      13 h 58 min before the 15:37:11 event, NOT "24 h earlier". I read that boot's log: Queue preemption failed at
+      01:38:16 doorbell 80004010, GPU reset begin Source 4 at 01:38:24, BACO reset, reset succeeded, VRAM lost,
+      device wedged. IT DOES NOT CONTAIN the qcm fence wait loop line (0 matches in boot -3), so it is the same
+      three-step shape but NOT the same full signature as Glimmer's 15:10:15, which did have the qcm fence wait
+      timeout. Do not call them identical
+    (c) THE ACTUAL DEFECTIVE LOOP IS nc_kernels.cu:4059-4061, superseding 10476, which cited :4053-4061. The
+      s_toks[8] array and the threadIdx.x < cnt gate at :4008-4009 are CORRECT as written and are not the defect.
+      The defect is the accumulation loop at :4059-4061, which is m < 8 bounded and so silently drops tokens 8 and
+      above. Same shape at :4146-4150 in the w2 kernel. The resident path at :3034-3035 remains correct
+    (d) LEG B MEMORY FIGURES, restated because they are the ones to quote: min MemAvailable 16,664 MiB at
+      15:34:23, swap peak 4,680 MiB which is +171 MiB from 4,509, and card total 16,368 MiB so headroom is 284 MiB
+      on card2 and 332 MiB on card3. These are what my 10446-10450 already carry and they are confirmed
+      ALSO: the 15:32:22 kernel prefix is snd_hda_intel, not amdgpu, which my 10457 already says correctly; the
+      regime run started 15:27:07 and the reset came at 15:37:11, so the interval is 10 min 04 s, not a rounded
+      10 min; queue-reset line counts depend on the grep pattern, 2 if you count "queue ... is reset" together with
+      "Queues reset", 1 if you count only "Queues reset", which I verified in the file; and the regime sampler bug
+      is UNCONDITIONAL, not death-only
+    STATUS: the window operator is applying the evidence fixes and the fix lane ses_d42b4c1d4ffe3GkFy4cQya9CtZ is
+      applying the code fix across nc_engine.cu, nc_kernels.cu, a new engine/include/strata/nemochonk/
+      nc_grouped_tokens.hpp, nc_unit_test.cpp, both test files and the regime tool with its test. I can see all of
+      those as modified or new in the tree and I touched none of them. Neither has reported, and no Oracle approval
+      of the fix exists yet
+    HEAD AT THIS WRITE IS 69872e2bb9, on top of 4fc2dbfd71, 0f2ab28ef1, 1390a329bb and the earlier chain
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
