@@ -10601,3 +10601,79 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       keeping the engine off the CPU3 IRQ core. NO GPU WORK IS RUNNING and no lock is held
     HEAD AT THIS WRITE IS 06278c7cf7, on top of 958a697b0e, 69872e2bb9, 4fc2dbfd71 and 0f2ab28ef1
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 18:14 OPERATOR CHOSE BOTH SAFETY SETTINGS, ORACLE CLEARED THE ABORT AS A WRITE-ONLY LEAK, AND THE RETRY LEG B PASSED LOAD AND REPLY THEN DIED ON SWAP (append)
+    PRE-CHECK as asked: brainfile was exactly 3849dc27 with 10603 newlines, HEAD 19f71dfd2e, tree clean except four
+      untracked run artefacts
+    1 OPERATOR ANSWERED THE RETRY QUESTION: BOTH safety settings, 1 GiB VRAM reserve per card and the engine kept
+      off the IRQ core. Free text: the two latest hangs were nothing like the earlier ones, and the operator
+      strongly suspects an application bug and not the card. That reasoning is what the code findings below support
+    2 INVESTIGATION ses_d428ad1b, Glimmer build check ses_d427d0fe6ffe7VxlMFkKVQu7dT and capacity check
+      ses_d433d86d delivered, and Oracle APPROVED both in ses_d431bb0a1ffeht4xc95LE8YeA2 with TWO WORDING NITS:
+      the inter_out write is nc_kernels.cu:4081 and not :4080, which I confirmed by reading it, and one must say
+      Glimmer has NO MoE code compiled into its gfx906 target, since the nc_kquant_kernels.cu source text exists in
+      that tree but is not in the HIP target
+      THE COLD-STAGE OOB IS A WRITE-ONLY SHARED-MEMORY OVERRUN INTO DEAD LDS, which is why no card fault appeared:
+        s_toks[8] is 32 B and cnt up to 64 writes 224 B past it, all inside the 256 B LDS granule; the reads are
+        m < 8; w2 has no shared array; the token ids are valid; there is no pointer corruption and no illegal
+        global access. THE ONLY EFFECT IS SILENT TOKEN DROP AND WRONG NUMBERS
+      CORROBORATING: ZERO VM, gfxhub, mmhub or page-fault lines exist for the whole boot for EITHER hang
+      GLIMMER'S 15:10:15 RUN WAS A DENSE RESIDENT BINARY, NOT A STREAMING ONE: Muse-Glimmer-1.5-30B resident binary
+        c960548b, worktree /mnt/srcds/Strata-wt-glimmer-opt-attn-packed at HEAD f5a5c73240 which I confirmed, with
+        no MoE or cold-stage code compiled, and a 145,797-token prefill in progress with no prompt line
+      GLIMMER HAD ALSO RESET CARD2 EARLIER on the unmodified reference 8de4c56a, at 22:45 and 01:53
+      THE TWO EVENTS DIFFER: 15:37 was a queue reset doorbell 80004000 pasid 3759012; 15:10 was a FULL reset Source 4
+        BACO with VRAM lost. CARD2 IS THE COMMON FACTOR, and that is the reason the operator's application-bug
+        suspicion matters, because a common card does not explain a leak that needs no card fault at all
+      CAPACITY CHECK FOUND NO CAPACITY OR OVERFLOW DEFECT once max_cg is 8: buffers are sized max_tk = Tmax*K
+        (nc_engine.cu:5385 and :5389-5395), c_toks <= max_tk at :3382-3396, c_grps <= c_toks, per-batch reset at
+        :3364, d_moe_inter Tmax*K*I at :4999, kquant 4/8 consistent at nc_kquant_kernels.cu:1228-1229 and
+        :1322-1323, numerics for <= 8 tokens bit-identical, the resident path 8 matches, and gridDim.y max 10240
+        against a 65535 limit
+    3 CARD2 HEALTH CHECK ses_d426c71d, and I verified every part in the files: 12 SMU message failures at 17:39:12
+      with response 0xffffffff, the same signature as boots -3, -2 and -1 but a NEW timing, spontaneous at idle on
+      this boot, self-cleared, card responsive after, no reset; boot -1 escalated. THE OD TABLE WAS REWRITTEN AT
+      17:43:07 by a CoreCtrl profile _manual_lowerdef, file mtime 36 ms earlier, corectrl pid 246970 with helper
+      248530, both of which I see running: card2 is now 1793MHz 1133mV and 200W with a new fan curve, against
+      1084mV 1798MHz 250W during the failed legs. Card3 is untouched. THIS IS A MATERIAL CONFOUND for any timing
+      claim and it masks changes, and the writer is CoreCtrl and not the driver. clock_digest moved 3756a0ef to
+      97ddd2de, which the lock now carries
+    4 RETRY WINDOW 20261228-nemochonk-coldfix-retry OPENED 17:45:23 by nemochonk-window-owner, window_end 20:45:23,
+      binary_sha256 2a52a769 in the lock. I VERIFIED THE LOCK IS STILL HELD at 18:11 and that no
+      window_summary.txt exists yet, so the window is NOT closed and its summary is pending
+      PREFLIGHT PASSED with W1 fresh-boot waived and W2 card2 reset gate waived, baseline 165 card2 lines, GPU reset
+        begin 1, Queues reset 1, soft lockup 2, ANY NEW reset aborts. NOT waived: Leg A 35840, MemAvailable 8192
+        floor, and the new 512 MiB headroom. Measured MemAvailable gave gate_legA 35840 against 53458, PASS
+      LEG B BOOTED 17:54:16, readiness 17:55:19, boot_exit 0, load 51.66 s, binary 2a52a769 matching the lock, flags
+        --gpus 2 --gpu-ids 0,1 --ctx 393216 --cpu-threads 7 --promote 3 --vram-reserve-gb 1.0 --host-experts-gb 12,
+        cpuset 0-2,4-7 with CPU3 excluded as designed
+      budget line: host-only 2238/8120 resident 6.97 GiB, vram copies 1617/6216 5.03 GiB, streamed 5882 experts
+        18.31 GiB, arena 12.00 GiB; VRAM headroom card2 960 MiB and card3 952 MiB, so the new 512 MiB gate PASSES
+        and --vram-reserve-gb 1.0 is confirmed applied in the live cmdline
+      THE 1 GiB RESERVE HAS A MEASURED COST: against the previous window at the same cap, experts fell from
+        6622/14336 to 6216/14336 and streamed rose by 296 experts. Both from the printed line
+      first reply HTTP 200 in 26 s, coherent, engine line "#1 JSON pp=30 (4.4 tok/s) tg=58 (3.01 tok/s) hit=74.6%
+        mtp=0.0% finish=stop". The dispatch's "pp=30 tg=58" matches; its MemAvailable 13585 does NOT, the file says
+        13576 MiB at load, so 13576 is the figure to quote
+      REGIME CYCLE 1 STARTED 17:56:09 AND DID NOT FINISH. The dispatch says it was still running; IT WAS NOT, and
+        this is the correction of the hour: the leg was ABORTED AT 18:05:44 ON THE SWAP FLOOR and the engine was
+        stopped cleanly by the pidfile script at 18:05:51, with stop_output.txt at 18:06. Swap grew 3460 to a peak
+        11898 MiB, a growth of 8438 MiB against a 2 GiB floor, and crossed it at 18:02:22. MemAvailable bottomed
+        at 8429 MiB at 18:03:36, never crossing its own 8 GiB clause but within 237 MiB. The ENGINE ITSELF was
+        pushed into swap, VmSwap 909540 kB at 18:03:36 and 2950964 kB at the abort, VmRSS falling 15073296 to
+        12026300 kB. No card reset happened: card2 lines stayed 165, ring 0, reset begin 1, Queues reset 1, no
+        lockup, no hang. So this leg failed a NOT-WAIVED gate and its swap failure is real data, not a card event
+      what prefill was doing: /proc/3280522/io showed 8972 MiB read in 20 s = 448 MiB/s with cards at 0-1% use, so
+        the streaming prefill is bound by host page-cache reads and not by GPU compute. NO tps, NO ttfb and NO
+        records.json is claimed, and the regime tool's own death path was never exercised because SIGTERM came from
+        the lane, so the sampler fix from 06278c7cf7 is NOT verified on hardware
+      close state I checked myself at 18:11: 8010 has no listener, pidfile gone, no KFD PIDs, both Radeons read
+        11034624 and 11014144 B, MemAvailable 21238152 kB, SwapFree 93043348 kB
+    5 BRANCH READINESS INVENTORY ses_d426c71c, and I re-derived it: HEAD 19f71dfd2e, UNPUSHED, no nemochonk-merge
+      ref on fork or origin; main ea43a50df6; main..HEAD 1046 commits; the THREE-DOT diff is 10239 files,
+      3155072 insertions and 1234 deletions, and I note the two-dot form reads 3154884 and 37749, so quote the
+      three-dot numbers as dispatched; HEAD..main is 6 commits and merge-base is 1da5a9015d, so there is NO
+      fast-forward and a merge shape decision is needed. Untracked run files are FOUR, not five. A brainfile commit
+      is pending by the git lane, and the final Oracle review plus merge shape are still pending
+    HEAD AT THIS WRITE IS 19f71dfd2e, on top of 4a5243435d, 06278c7cf7 and 958a697b0e
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
