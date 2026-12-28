@@ -10029,3 +10029,60 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       budget commits and coordination state", on top of 4ff733e196 host RAM budget and 74d8132013 Option A
       device-local probe
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 06:50 NEXT WINDOW RUNBOOK IS APPROVED AND FRESH BINARIES ARE ON DISK, NOTHING HAS RUN (append)
+    PRE-CHECK as asked: brainfile was exactly 2186bbd0 with 10031 newlines, trailing newline intact. HEAD is a5739678a7
+      and the runbook was UNTRACKED when this block was written, so the runbook commit had not landed yet
+    1 RUNBOOK journal/gpu_window_host_ram_budget_and_device_local_probe_20261228.md, 38924 B, 485 lines, sha
+      26dc3c1d2f3edc5f83ccfce20ad2947c25f3766c1eb165dd05bf51ddce61c253, Oracle APPROVED in session
+      ses_d44ead76fffeY1BcBJk7otlhkQ after NINE required fixes. Its own header says status PREPARED, NOT RUN: no
+      window is open and no leg has run
+      THE MEMORY ARITHMETIC WAS WRONG IN THE DESIGN AND IS NOW FIXED IN THE RUNBOOK, and it changed the leg order:
+        MemAvailable about 28.8 GiB, read on disk as 30154384 kB = 28.76 GiB at 06:07 and 30258740 kB = 28.86 GiB at
+          06:43. I re-read VmRSS at 06:45: pid 2917168 holds VmRSS 25629048 kB = 24.4 GiB with VmSwap 0 kB, so the
+          earlier 16.35 GiB assumption in the design is dead and the runbook carries the measured value
+        budget 24 GiB means 24 plus 2 is 26 GiB of engine RAM, leaving about 2.8 GiB, which is UNDER the 8 GiB floor
+        budget 12 GiB means 12 plus 2 is 14 GiB, leaving about 14.8 GiB, which clears the floor
+        so Leg A carries the 35 GiB gate and Leg B carries 24 GiB, the 12 GiB primary leg runs first, and a refused
+          Leg A is recorded as a legitimate result rather than a gap
+      OTHER PINNED DETAILS, read in the runbook rather than repeated from the dispatch: NC_MEMAVAIL_MIN_MIB is passed
+        on every boot, the proof build goes to a fresh out/sha_proof_20261228/standalone, the two flag names are
+        --host-experts-gb F and --dflash2-draft-probe-device-state with NO value, the DPROBE status token is the
+        lowercase drafted and its grammar is pinned at nc_dflash2_probe_report.hpp:494-500, Leg D runs --probe-bin
+        with the new probe sha 9394aa22, and the close-out directory is out/nemochonk_window_20261228
+      CARD2 IS STILL RESETTING AND STILL NEEDS THE OPERATOR REBOOT. The runbook records boot_id
+        ed52de5b-326b-4a0e-b28b-3186f57d1fef at uptime 14437 s. I re-read both at 06:45: the boot_id is UNCHANGED and
+        uptime is now 17046 s, so NO REBOOT HAS HAPPENED and the dead card2 explains why the runbook cannot start
+    2 FRESH BINARIES IN out/window_binaries_20261228, built from the committed engine tree at 4ff733e196, and I hashed
+      all three myself rather than carrying the figures:
+        standalone_gfx906_build/strata-nemochonk 4716824 B sha
+          fbb6f6b2c36a34cb54cf56a87b92a179a02f5ecabfa4e93cfcdd2135f96ab7a9, which EQUALS the earlier copy under
+          out/host_ram_budget_gfx906_20261228, so the build is reproducible across two build directories
+        hip_gfx906_build_probe/nc_tf_probe 4404544 B sha
+          9394aa22567ad9952a2bbadca74a60c396608e06ab40d3009f9fe0b57ae5869c, the new probe binary
+        BUILD_NOTES.txt 11616 B, 192 lines, sha
+          9846e0f47a80b1916f5ee75fafdfe6916520dde08166c1dc2d9ac3160535881c, Oracle fixed. It records that the probe
+          help shows 0 of either flag, that the 6 and 1 strings hits are attributed to the binary, that
+          git diff HEAD -- engine/ is EMPTY and the engine tree equals 4ff733e196, that ldd is correct, and that
+          --help exits 0 with 0 device opens
+        out/window_binaries_20261227 is UNTOUCHED, mtime still 2026-12-27 21:24
+      THE BINARIES EXIST AND HAVE NEVER EXECUTED A GPU LEG, so neither opt-in feature has a hardware result yet
+    3 QWEN4 LANE PLANNED A B-ONLY DETERMINISM BOOT AT 06:45 on the 3080, about 20 to 30 minutes, with prod 8009
+      down, on port 8101 and aux cpus 8-15. AS OF THIS WRITE AT 06:45 THAT BOOT HAD NOT STARTED: 8009 is still
+      LISTENING on pid 2917150 started 04:44:48, its engine pid 2917168 is alive with 24.4 GiB RSS, ready.json is
+      still the 04:45 file, port 8101 has NO LISTENER, and the 3080 reads 7241 MiB used. So prod was NOT down at
+      this moment and the boot is still ahead
+    HEAD AT THIS WRITE IS a5739678a7, "[Other] brainfile: record Glimmer card2 reset and VRAM residue explanation",
+      on top of 9f5d031af7 brainfile, 4ff733e196 host RAM budget and 74d8132013 Option A device-local probe
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 06:52 SHORT CORRECTION: THE RUNBOOK COMMIT LANDED WHILE THE PREVIOUS BLOCK WAS BEING WRITTEN (append)
+    THE ONE STALE LINE IN THE PREVIOUS BLOCK IS ITS SECOND LINE, which said HEAD was a5739678a7 and that the runbook was
+      still untracked. That was true when I read the tree and false a minute later. HEAD is now
+      93edf6809c6071db285c0c99203f5c45272a8b5b, "[Other] add GPU window runbook for host expert RAM budget and
+      device-local draft probe", committed 2026-12-28 06:44:57, ONE file changed and 485 lines added
+    EVERY OTHER FACT IN THAT BLOCK STANDS UNCHANGED, including the runbook size and sha 26dc3c1d, the three binary
+      figures, the boot_id ed52de5b with no reboot, and 8009 still up on pid 2917150 at the time of that write
+    the commit chain is now 74d8132013 probe, then 4ff733e196 host RAM budget, then 9f5d031af7 brainfile, then
+      a5739678a7 brainfile Glimmer record, then 93edf6809c runbook. The tree holds only the modified brainfile.txt
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
