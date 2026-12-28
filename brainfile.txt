@@ -10677,3 +10677,223 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       is pending by the git lane, and the final Oracle review plus merge shape are still pending
     HEAD AT THIS WRITE IS 19f71dfd2e, on top of 4a5243435d, 06278c7cf7 and 958a697b0e
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 19:38 RETRY2 WINDOW: LEG B PASSED LOAD AND REPLY THEN ABORTED ON THE W4 FLOOR, LEG C PROBE PASSED, AND THE OPERATOR CHALLENGED THE ARENA-ONLY CAP (append)
+    PRE-CHECK as asked: brainfile was exactly 35bc6010 with 10679 newlines, HEAD 977afc3eb7, tree clean except four
+      untracked run artefacts. The operator rebooted at 18:31:57, new boot_id 51a72db3-3416-474d-bbd1-18883c2076ca,
+      btime 1798479110, which I read from /proc
+    1 WINDOW 20261228-nemochonk-coldfix-retry2, lock created 18:35:47, window_end 20:45:23, binary 2a52a769. The
+      summary is 164 lines, sha 486fca739276bd6d, and THE LOCK IS NOW RELEASED: owner=none at 19:32:04 with reason
+      "closed for fixed-total-RAM fix", so the Radeons are free. The summary's own 19:05 text still said LOCK HELD,
+      which was true then and is superseded by the 19:32 release
+      WAIVERS: W3 swap-growth clause waived (the growth was the operator's game, closed 18:27, swap 0 at boot); W4
+        MemAvailable floor LOWERED from 8192 to 2048 MiB by the operator. W1 and W2 retired by the fresh boot.
+        NOT waived: 512 MiB headroom, any new card2 reset, Leg A 35840
+      LEG B r2 booted 18:36:17, ready 18:37:15, boot_exit 0, load 50.81 s, binary 2a52a769, flags --gpus 2
+        --gpu-ids 0,1 --ctx 393216 --cpu-threads 7 --promote 3 --vram-reserve-gb 1.0 --host-experts-gb 12, cpuset
+        0-2,4-7. Budget: host-only 2238/8120 resident 6.97 GiB, vram copies 1617/6216 5.03 GiB, streamed 5882
+        experts 18.31 GiB. Headroom card2 962 MiB, card3 952 MiB. Reply HTTP 200 in 28.57 s, coherent, engine line
+        "pp=30 (4.5 tok/s) tg=58 (2.61 tok/s) hit=74.5% mtp=0.0% finish=stop"
+      REGIME CYCLE 1/3 started 18:38:01 and never finished. MemAvailable fell from about 11.4 GiB to 95 MiB at
+        18:57:20, which is the caller lane's free -m reading, while my sampler's minimum was 1463 MiB at 18:57:43.
+        W4 floor 2048 was breached twice, 1776 MiB at 18:55:33 and 1463 MiB at 18:57:43, and the trend was falling
+        about 1 GiB per minute over the last four minutes. Regime TERMINATED 18:57:50, engine stopped by the
+        pidfile script between 18:57:53 and 18:57:58 (the dispatch says 18:57:56), cards released to 10 MiB, no
+        card2 reset (lines stayed 101, the fresh-boot baseline), no OOM kill, engine alive and serving until
+        stopped. NO cycle completed, so NO tps, NO ttfb, NO records.json
+    2 AFTER THE ABORT the owner ran Leg C r2: booted 19:02:52, ready 19:03:56, load 54.29 s, flags
+      --dflash2-multi-gpu --dflash2-draft-probe 1 --chunk 512 --ctx 4096 --cpu-threads 7 --promote 3
+      --vram-reserve-gb 1.0 --host-experts-gb 12, cpuset 0-2,4-7, headroom card2 956 / card3 920 MiB. DPROBE
+      status=drafted with 15 ids and 15 probs, HTTP 200 in 19.90 s, stopped 19:04:48. THIS IS THE FIRST HARDWARE
+      RESULT FOR THE DEVICE-LOCAL PROBE: the device-state flag works end to end on build 2a52a769
+      LEG A r2 REFUSED at the gate 27203 MiB against 35840, short 8637, no boot. Operator instruction recorded
+      19:06:25: NO FURTHER LEGS at the 12 GiB budget, lock held, stand by for a host-memory fix
+    3 WINDOW OWNER ROOT CAUSE, measured at 18:58:42: Qwen4 prod engine pid 65791 VmHWM 24.18 GiB (VmRSS 17.24,
+      VmSwap 1.18) + probe engine pid 119780 VmHWM 14.49 GiB + opencode agent host bun pid 31570 VmHWM 18.12 GiB
+      (RSS 6.12 GiB, a long-lived allocator peak and not sustained) + Shmem 6.10 GiB, on 62.15 GiB total. I read
+      bun pid 31570 myself: its VmHWM has since grown to 29085236 kB = 27.7 GiB at 19:35, so the agent host is
+      the largest single term now
+    4 THE OPERATOR CHALLENGED THE DESIGN: "how could you have dropped that whole thing? the whole point is to
+      reserve a fixed amount of ram independently of what the model actually needs", and earlier "they need to
+      coexist, the whole idea behind reserving a specified memory amount like we did with q38fn"
+    5 INVESTIGATION ses_d422bdac, ORACLE PENDING, PROVED the difference, and I verified the sites myself:
+      q38fn's fixed reservation was systemd-run --user --scope -p MemoryMin=53G -p MemoryMax=56G -p
+        MemorySwapMax=4G with STRATA_MEMORY_LIMIT_MIB=55296 at /mnt/srcds/Strata/launch-prod-arena54.sh:125 and
+        :128, a TOTAL RSS cap that is model-independent. I read both lines
+      --memory-limit-mib / STRATA_MEMORY_LIMIT_MIB (generate.cpp:5545-5575, conversation_memory.cpp:413-446,
+        combine :292-330) ONLY EXPORTS A SMALLER AVAILABLE FIGURE and never fails an allocation
+      OUR --host-experts-gb 12 CAPS ONLY THE SUMMED host_arena_bytes (nc_engine.cu:2273-2297, :2420-2430,
+        :4510-4513), and the design doc :31-33 says so plainly: it does NOT cap embedding, dense, KV, staging or
+        temporaries. That is why engine VmHWM was 14.49 GiB against a 12.00 GiB arena, the +2.49 GiB being
+        token_embd 816 MiB at :4800 and :4806, staging and transients
+      CORRECTION TO MY EARLIER ATTRIBUTION: Shmem 6.10 GiB is Qwen4's /dev/zero MAP_SHARED, 35 mappings totalling
+        6198 MiB which I summed from /proc/65791/maps, and NOT our arena. Our arena is anonymous new uint8_t[]
+        at nc_engine.cu:2424, and ram_pool.cpp:236 is an anonymous mmap. The earlier abort note that blamed our
+        arena for the shmem was wrong
+    6 FIX IN PROGRESS, not done: the engine lane adds --host-total-gb F, a fixed TOTAL host cap where the planner
+      derives the arena as total minus planned non-arena, with --host-experts-gb semantics unchanged and tests;
+      the runbook lane wraps the boot in systemd-run --user --scope MemoryMax=12G MemoryMin=12G MemorySwapMax=0G
+      (defaults NC_MEMORY_MAX_GB=12, NC_MEMORY_MIN_GB=12, NC_MEMORY_SWAP_MAX_GB=0) and adds runbook section 12,
+      which I read at line 724. The start script is already modified in the tree for the scope and NC_HOST_TOTAL_GB,
+      and the runbook is now 763 lines sha ca91cc61. The engine-side flag is NOT in the tree yet
+      PLAN ARITHMETIC for 62.15 GiB: 62.15 minus 24.18 for Qwen4 leaves 37.97 GiB of room; a 12 GiB total cap
+      leaves about 26 GiB for the agent host, browser and page cache. Oracle review and rebuild are pending
+    HEAD AT THIS WRITE IS 977afc3eb7, on top of 19f71dfd2e, 4a5243435d, 06278c7cf7 and 958a697b0e
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 22:05 FIXED TOTAL HOST RAM FIX COMPLETE AND ORACLE APPROVED, THE SCOPE LAUNCHER AND RUNBOOK 12 LAND, THE COEXIST WINDOW OPENED, AND ITS 12G BOOT WAS OOM-KILLED WHILE A 14G DIAGNOSTIC LOADED AND MEASURED 12.55 GiB RSS (append)
+    PRE-CHECK: brainfile 152447611f, 10742 newlines, HEAD 977afc3eb7, 15 tracked files modified (brainfile plus 14 from other lanes) and five
+      untracked run files. My previous attempt at this append died on a shell quoting error before it wrote anything, so
+      no partial block existed and the prefix is the same 152447611f
+    1 ENGINE FIX COMPLETE, ORACLE APPROVED. New opt-in flag --host-total-gb F caps the engine's TOTAL planned host memory
+      instead of only the expert arena, which is the property the operator demanded
+      sites I read myself: help nc_main.cpp:141-143; parse :924-933 via parse_f64_safe with exit 2 on a non-number; value
+        check :1069-1077 via nc_host_total_gb_value_ok, which accepts exactly -1 or a finite value above 0, plus a
+        safetensors message
+      derivation at nc_host_expert_budget.hpp:265-270: arena cap = min(explicit --host-experts-gb when set, max(0,
+        F*GiB - planned non-arena bytes)); F does not depend on model shape
+      NcHostBudget charges, in file order: fixed slack 256 MiB (hpp:201), token embedding (nc_engine.cu:4841 and :4848),
+        pinned embedding stage (:4975), streams bridge (:4976), per-GPU pinned routing (:5078, sd2h_cap hoisted once at
+        :5066), promotion ring (:5362), cold stage (:5458), peer pinned buffers, 16x max_eb_total load staging (:5733),
+        CPU pool work buffers nc_host_cpu_pool_bytes (:5737), SuffixDrafter::host_bytes only when lookup > 0 (:5740), and
+        up to 4 prefix checkpoint snapshots nc_host_prefix_checkpoint_bytes (:5749)
+      static asserts pinning that pool arithmetic: nc_cpu_mxfp4.cpp:607-608, NcCpuActQ8_1 40 B and BlockQ8_1_G64 128 B
+      EXCLUSIONS ARE NAMED at hpp:193-196: mmproj host tensors, dflash2 host-mapped buffers, multi-GPU tap staging. The
+        planned total is a LOWER BOUND and the scope MemoryMax is the hard bound
+      refusals: nc_host_total_zero_fit_error names cap, planned non-arena, derived arena and smallest expert; the exceeded
+        error names the allocation that would break the cap
+      report line appends ' | total X.XX / Y.XX GiB' only when a cap is set (:5990-5998 pass hb.total_cap_b and
+        hb.total_used_b), and the unset path is byte-identical
+      VALIDATION AS DISPATCHED AND NOT RE-RUN BY ME: test_host_expert_budget 23 cases OK, ctest 310/310 with 5 skipped,
+        pytest flag test 44 passed, regime test 64 passed
+      BINARIES I HASHED: out/host_total_cap2_gfx906_20261228/strata-nemochonk 4717568 B sha
+        558f2c9bbc3fb3c109b558c2e5e1ec909674a3c3bf4f674ad1c9a0262ad2e9f8; nc_unit_test 2995616 B sha
+        8c24bc55bb3c2d81b52c186b6c5007810b8345da40a467d42aff11917f7c852c. out/sha_proof_20261228_fixedtotalram/standalone
+        and out/window_binaries_20261228_fixedtotalram/standalone_gfx906_build carry the SAME two shas, so the independent
+        proof passes again. The prior build 4804b4b4 is superseded
+    2 START SCRIPT journal/start_dflash2_probe_window_20261227.sh is 11808 B, 292 lines, sha
+      ffd75534c1fd3d867f9bf94ddaaf34e6d3b9acb5348e2644b96388b12f960890, Oracle APPROVED. At :212-216 it wraps the boot in
+      setsid nohup + systemd-run --user --scope -p "MemoryMax=${NC_MEMORY_MAX_GB:-12}G" -p "MemoryMin=${NC_MEMORY_MIN_GB:-12}G"
+      -p "MemorySwapMax=${NC_MEMORY_SWAP_MAX_GB:-0}G" followed by taskset. NC_HOST_TOTAL_GB optionally passes --host-total-gb,
+      and the preflight records memory_max_gb, memory_min_gb, memory_swap_max_gb and host_total_gb
+    3 RUNBOOK journal/gpu_window_host_ram_budget_and_device_local_probe_20261228.md: THE DISPATCHED 771-LINE bc7eabd1 IS
+      STALE and is not a git object here. On disk it is 65184 B, 797 lines, sha
+      bcacec0f6f890a169afef50da492b14db4479605a84cacc1a27c361ad858f754, and the 21:08:47 preflight records that same sha,
+      so quote bcacec0f. Section 12 starts :724, 12.1 'Engine side: --host-total-gb' at :773. Oracle-approved wording is
+      present: host-total-gb pending and uncommitted at 977afc3eb7, the shmem decomposition attributed to this brainfile and
+      /proc maps, the 816 MiB marked computed, and live scope checks expecting memory.max 12884901888, memory.min
+      12884901888, memory.swap.max 0
+    4 THE OTHER ENGINE LANES MODIFIED AND NONE OF IT IS MINE: nc_host_expert_budget.hpp, nc_engine.cu, nc_engine.hpp,
+      nc_main.cpp, nc_unit_test.cpp, test_host_expert_budget.cpp, suffix_drafter.hpp, suffix_drafter.cpp, nc_cpu_mxfp4.cpp,
+      test_nemochonk_host_expert_budget_flag.py, both host_ram_budget journals, plus the start script and runbook named above
+    5 NEXT AND ORACLE APPROVED: the coexistence rerun on the pinned binary 558f2c9b with NC_HOST_TOTAL_GB=12, a 12G/12G/0
+      scope and the regime unchanged at 3 cycles of a 120k-token infill plus 2000-token generation
+    6 THE WINDOW IS OPEN: 20261228-nemochonk-fixedtotalram-coexist, lock created 21:08:20, window_end 2026-12-29T00:30:00,
+      p2p_active 1, boot_id 51a72db3, binary 558f2c9b. Preflight at 21:08:47: MemAvailable 29.54 GiB, both cards 10 MiB,
+      card2 baseline 101 lines, all three gates live (W4 floor 2048, 512 MiB headroom, any new card2 reset aborts). 8009 had
+      one listener throughout and prod was not touched
+      LEG B ATTEMPT 1, 21:58:23 to 21:58:58, boot_exit 1: THE MEMCG KILLED IT DURING LOAD. Journal: strata-nemochon invoked
+        oom-killer; 'Memory cgroup out of memory: Killed process 903632 (strata-nemochon) total-vm:45084340kB,
+        anon-rss:12534764kB'; 'Failed with result oom-kill'; '12G memory peak'. Last engine line was 'Loading Mistral 5
+        NemoChonk ... on 2 GPU(s)', so it died before readiness. NO CARD INVOLVEMENT: card2 lines 101, GPU reset begin 0,
+        Queues reset 0
+      LEG B DIAGNOSTIC, started 22:00:13 with MemoryMax 14G, MemoryMin 14G, MemorySwapMax 0 and host_total_gb still 12:
+        BOOTED. boot_exit 0, wall 64 s, load 51.83 s, headroom 960/952, health ok, 8010 serving at 22:01:34. Report line:
+        'Host expert budget: 10.30 GiB | host-only 1924/8120 resident (5.99 GiB) | vram copies 1386/6216 (4.31 GiB) |
+        arena 10.30 GiB total | streamed 6196 experts (19.29 GiB) | total 12.00 / 12.00 GiB'
+      MEASURED at 22:01:34 on pid 962145: VmHWM 13156700 kB = 12.55 GiB, VmRSS the same, VmSwap 0, VmPeak 60122804 kB.
+        Its cgroup run-p962145-i5158828.scope reads memory.max 15032385536 (14 GiB), memory.min the same, memory.swap.max 0,
+        memory.current 15031554048 (14.0 GiB, i.e. the scope is essentially full with page cache included)
+      THE ARITHMETIC THAT EXPLAINS THE OOM, and it contradicts my own earlier note that 12 GiB arena + 256 MiB slack fit
+        inside 12 GiB: at 14G the load already reaches RSS 12.55 GiB. A 12G MemoryMax is BELOW that, so the 12G boot could
+        not survive load, and the slack plus page cache are inside the total rather than extra room on top of it
+      GATES IN THE DIAGNOSTIC BOOT: no card2 reset (lines 101), no new reset or queue reset, 512 MiB headroom held at
+        960/952. Two oom-kill lines exist on this boot and both come from the 21:58 attempt
+    HEAD AT THIS WRITE IS 977afc3eb7, on top of 19f71dfd2e, 4a5243435d and 06278c7cf7
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 22:30 WINDOW coexist CLOSED AFTER BOTH CARDS WEDGED, THE 22 GiB RERUN OPENED AND ITS OWN LEG B ALREADY OOM-KILLED AT CHARGE 22.005 GiB AGAINST A 22.000 GiB CAP (append)
+    PRE-CHECK: brainfile c60c122d, 10813 newlines, HEAD 977afc3eb7, 20 status entries (15 modified including this
+      file, 5 untracked run files). Rules file re-read verbatim, 68 lines, rule 13 present and 14 absent
+    1 WINDOW 20261228-nemochonk-fixedtotalram-coexist IS CLOSED and the lock was released to owner=none at 22:17:37
+      with the reason naming the card failure. Summary 187 lines sha bef895b3, evidence 33 files in
+      out/nemochonk_window_20261228_fixedtotalram_coexist/. One solid result and no regime result
+      LEG B AS SPECIFIED (scope 12G, engine --host-total-gb 12): OOM-KILLED BY ITS OWN CGROUP DURING LOAD at
+        21:58:56. Kernel: 'Memory cgroup out of memory: Killed process 903632 (strata-nemochon)
+        total-vm:45084340kB, anon-rss:12534764kB, file-rss:73860kB, shmem-rss:0kB', constraint=CONSTRAINT_MEMCG,
+        systemd '12G memory peak'. It never reached readiness, so no budget line and no reply
+      DIAGNOSTIC BOOT (scope 14G, engine --host-total-gb 12 unchanged): LOADED in 51.83 s and answered. Scope
+        verified as run-p962145-i5158828.scope with memory.max 15032385536, memory.min the same, memory.swap.max 0,
+        memory.current and peak 14.00 GiB. Budget line verbatim: 'Host expert budget: 10.30 GiB | host-only
+        1924/8120 resident (5.99 GiB) | vram copies 1386/6216 (4.31 GiB) | arena 10.30 GiB total | streamed 6196
+        experts (19.29 GiB) | total 12.00 / 12.00 GiB'. Reply HTTP 200 in 29.80 s, pp=30 tg=58 hit=74.5%,
+        headroom 957/948 MiB
+      GAP ATTRIBUTION, from legB_gap_attribution.txt captured 22:06:32 during cycle 1 prefill of pid 962145:
+        engine VmHWM 13,416,812 kB = 12.80 GiB and RssAnon 13,192,296 kB = 12.58 GiB against a 12.00 GiB plan,
+        VmSwap 0, so 0.55 to 0.88 GiB of ANON sits outside the ledger and it is not file cache
+        per-VMA smaps: six VMAs of 1632.0 MiB plus one of 758.6 MiB = 10,550.6 MiB = 10.30 GiB, EXACTLY the plan's
+          'arena 10.30 GiB total'; one VMA of 816.0 MiB = the token embedding, EXACTLY the header's charged figure
+        the excess: [heap] 440.6 MiB, two 93.5 MiB VMAs and about 897 MiB of smaller anon, so measured non-arena
+          non-embedding anon was 1519 MiB against a ledger allowance of 922 MiB, i.e. ABOUT 597 MiB OVER. The fixed
+          slack term is 256 MiB while the heap ALONE measured 440.6 MiB, and VmPTE 27 MiB competes for the same term
+        why a 12 GiB scope died: the scope charges reclaimable file cache. memory.stat at capture was anon 12.88 GiB,
+          file 1.38 GiB (page cache the prefill itself creates by reading GGUF shards), kernel 0.07 GiB, shmem 0. A
+          12 GiB MemoryMax therefore leaves about 10.6 GiB of anon, less than the model needs
+    2 THE CARDS WEDGED AND THE WINDOW DIED ON THAT, NOT ON MEMORY: 22:08:09 both Radeons stopped answering SMU
+      (0x10/0x2d/0x3c, response 0xffffffff, 'Failed to export SMU metrics table'; whole-boot totals card2 3787,
+      card3 3777), forward progress went to zero, card2 gate fired 22:08:16 on kernel lines 101 to 279, abort
+      22:09:21. THE ENGINE BECAME UNKILLABLE: pid 962145 zombie leader, thread 983778 state D on msleep, survived
+      TERM and then KILL, both cards still holding 15.4 GiB each, MemAvailable 16096 MiB. gpu_reset_begin went
+      0 to 2, queues_reset 0, ring_page0 0, softlockup 0. At 22:13:36 the driver escalated on BOTH 0000:04:00.0
+      and 0000:09:00.0: 'device lost from bus', 'GPU reset end with ret = -19', 'GPU Recovery Failed: -19'. The
+      OPERATOR REBOOTED at 22:13:38. THE OPERATOR LATER SAID THE CAUSE WAS THAT HE FORGOT TO SET THE GPU POWER
+      PROFILE, so this is a power-profile confound corrected and NOT a memory finding. MemAvailable was 16 GiB and
+      engine VmHWM 12.8 GiB at the time, nowhere near the host limit
+      FRESH BOOT 46a22d97-a11e-4cd5-ae96-0560c36738d2, journal begins 22:14:46: both Vega 20 present, 10 MiB used
+        each, SMU responsive, GPU reset begin 0, queues reset 0, device lost 0, card2 lines 101 on a clean boot
+        (104 with three recorded boot-time SMU transient lines at 22:16:56 while the operator applied the profile,
+        which the window declared as the gate baseline rather than as a new fault)
+      PROD QWEN4 WAS DOWN WITH THE REBOOT AND ITS LANE RESTARTED IT, not this lane: engine pid 184895, 8009 up and
+        health ok by 22:22; I read VmHWM 24,894,544 kB and VmRSS 23,074,664 kB at 22:28:51
+    3 THE MEMORY FIX ITSELF WORKS AND STAYS ORACLE APPROVED: the scope is the hard bound, the flag is the plan, and
+      both did exactly what they claim. The 12 GiB pair failed only because the plan was set EQUAL to the scope
+    4 OPERATOR DIRECTED 22 GiB, so window 20261228-nemochonk-fixedtotalram-coexist22 opened 22:23:14, lock HELD by
+      nemochonk-window-owner, window_end 2026-12-29T02:30:00, binary 558f2c9b, boot_id 46a22d97. Env: NC_MEMORY_MAX_GB=22
+      NC_MEMORY_MIN_GB=22 NC_MEMORY_SWAP_MAX_GB=0 NC_HOST_TOTAL_GB=22 NC_EXTRA_ARGS='--host-experts-gb 22'
+      NC_VRAM_RESERVE_GB=1.0 NC_CPUSET=0-2,4-7 NC_CPU_THREADS=7, gates live and not waived (W4 2048, 512 MiB
+      headroom, card2 reset at baseline 104). MemAvailable with Qwen4 up: 27960380 kB = 26.67 GiB at preflight
+      22:25:05 and 27565 MiB at leg preboot, not the 27.5 GiB the dispatch quoted. Evidence dir
+      out/nemochonk_window_20261228_fixedtotalram_coexist22/. Gate arithmetic recorded: 22528 + 2048 = 24576 MiB
+    5 THE 22 GiB LEG B ALSO DIED, at 22:27:03, and by the same mechanism at the new scale: charged 22,983,636 anon
+      + 43,768 file + 46,768 pgtables = 23,074,172 kB = 22.005 GiB against memory.max 23,068,672 kB = 22.000 GiB,
+      22G memory peak, boot_exit 1, wall 42 s, anon alone 21.92 GiB, and again NO budget line, so the engine died
+      inside load. THE RULE IS NOW MEASURED TWICE: SETTING THE ENGINE PLAN EQUAL TO THE SCOPE CANNOT WORK, because
+      the scope charges file cache and page tables the plan does not, and the plan's own non-arena allowance is
+      about 597 MiB short. One of the two numbers must move
+    6 A DIAGNOSTIC IS IN FLIGHT THAT DEVIATES AND ITS DEVIATION IS DECLARED ON DISK: legB_diag20_DECLARATION.txt at
+      22:28 keeps the operator's 22G scope, --host-experts-gb 22 and every gate, and changes ONLY --host-total-gb
+      from 22 to 20 so that the documented smaller-wins rule derives an arena under the fixed scope. At 22:28:51 its
+      scope run-p368014-i369872.scope read memory.current 23,622,062,080 of memory.max 23,622,320,128, which is
+      99.99 percent, so it is AT THE CAP during load and I make no claim about its outcome. It is not recorded here
+      as a result because I did not see one
+    7 RUNBOOK journal/gpu_window_host_ram_budget_and_device_local_probe_20261228.md: THE DISPATCHED 797-LINE
+      bcacec0f IS ALSO NOW STALE. On disk it is 69248 B, 847 lines, sha
+      dee2591fd5e020d878f962443cf72de692f44fc62a1d4a79984531fe06fb4684. The coexist22 preflight at 22:25:05 did
+      read bcacec0f, so that hash was correct when the window opened and section 13 landed after it. Section 13
+      starts at :800, 'SCOPED RESERVATION MEASURED GAP AND 22 GiB OPERATOR SETTING', with 13.1 the gap, 13.2 the
+      recommendation and operator decision, 13.3 the 22:08:09 event as a power-profile confound not a memory
+      finding, and 13.4 what stays approved, which says the plan is a LOWER BOUND and a scope must keep 0.6 to
+      1.0 GiB of measured headroom above it
+    8 UNCOMMITTED AT THIS WRITE, static list: 15 modified (brainfile.txt plus engine/include/strata/nemochonk/
+      nc_host_expert_budget.hpp, engine/include/strata/spec/suffix_drafter.hpp, engine/src/nemochonk/nc_cpu_mxfp4.cpp,
+      nc_engine.cu, nc_engine.hpp, nc_main.cpp, nc_unit_test.cpp, engine/src/spec/suffix_drafter.cpp,
+      engine/tests/nemochonk/test_host_expert_budget.cpp, the gpu_window runbook, both host_ram_budget journals,
+      journal/start_dflash2_probe_window_20261227.sh, tests/terminal/test_nemochonk_host_expert_budget_flag.py)
+      and 5 untracked run files. The git lane is committing engine, start script, journals and tests BY NAME now;
+      brainfile and runbook are excluded from that commit
+    HEAD MOVED DURING THIS WRITE: it was 977afc3eb7 when I verified at 22:26:58 and appended, and the git lane
+      landed 6466aa7acd "[Engine] add opt-in fixed total host memory cap --host-total-gb" before I finished
+      verifying, 13 files +913/-27. That commit carries the engine side and the start script and both
+      host_ram_budget journals and the flag test, and it deliberately does NOT carry brainfile.txt or the
+      gpu_window runbook, so both stay modified in the tree. Nothing in this record is stale because of it
+    no build, no test, no GPU action, no prod model call, no staging and no commit was performed by this record

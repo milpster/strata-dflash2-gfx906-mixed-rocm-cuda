@@ -720,3 +720,128 @@ Not yet decided by the operator, and stated plainly so no leg starts on an assum
   no leg of this retry may boot. The window record must carry either the reboot proof of section 1.1 or a declared
   waiver with its reset line count.
 
+===============================================================
+12. FIXED TOTAL HOST RESERVATION, 2026-12-28
+===============================================================
+
+Why the arena cap was not enough. Leg B r2 ran with --host-experts-gb 12 and the budget line printed an arena of
+12.00 GiB, yet the engine reached VmHWM 14.49 GiB: 2.49 GiB above the arena, from the token embedding (816 MiB,
+computed from the GGUF tensor shape, not measured in retry2), staging buffers and transients. The arena flag bounds
+only the expert arena, not the process. On the same box Qwen4 sits at VmHWM 24.18 GiB, and the agent host bun spiked
+to VmHWM 18.12 GiB at RSS 6.12 GiB. The 6.1 GiB of shmem is Qwen4's /dev/zero MAP_SHARED, 35 mappings totalling
+6198 MiB summed from /proc/65791/maps (brainfile.txt:10729-10732), not our arena, which is anonymous. So an arena cap
+cannot promise a fixed host budget; the operator ordered a FIXED total host RAM reservation for the NemoChonk engine,
+as q38fn already has.
+
+Reference, q38fn: /mnt/srcds/Strata/launch-prod-arena54.sh:125,128 runs the server under
+  systemd-run --user --scope -p MemoryMin=53G -p MemoryMax=56G -p MemorySwapMax=4G
+with STRATA_MEMORY_LIMIT_MIB=55296 in the environment. Its --memory-limit-mib only exports a smaller available figure
+to the engine; the hard bound is the systemd scope. That is the pattern copied here.
+
+What the start script now does (journal/start_dflash2_probe_window_20261227.sh):
+  env defaults   NC_MEMORY_MAX_GB=12, NC_MEMORY_MIN_GB=12, NC_MEMORY_SWAP_MAX_GB=0
+  launch line    systemd-run --user --scope -p MemoryMax=12G -p MemoryMin=12G -p MemorySwapMax=0G \
+                   taskset -c 0-2,4-7 <bin> <flags>
+  recorded in    the preflight file as memory_max_gb=, memory_min_gb=, memory_swap_max_gb=, host_total_gb=,
+                 and echoed on start as "memory scope MemoryMax=..G MemoryMin=..G MemorySwapMax=..G"
+  MemoryMax      the hard fixed reservation: 12 GiB total for the whole engine process, independent of what the model
+                 needs. Exceeding it is an OOM kill inside the scope, not a slow drift into swap.
+  MemoryMin      the same 12 GiB, so the scope is protected from reclaim pressure while it runs.
+  MemorySwapMax  0G: the scope may not swap at all, so a memory overrun fails loudly instead of hiding in swap.
+  --host-total-gb  optional engine-side flag from the other lane, passed only when NC_HOST_TOTAL_GB is set; it plans
+                 the arena down to fit the same cap, so the engine and the scope agree on one number.
+                 NOT yet committed and NOT in any built binary at HEAD 977afc3eb7: do not set NC_HOST_TOTAL_GB until a
+                 binary carrying the flag is built and sha-pinned, or the engine rejects the unknown flag at startup.
+  Unchanged: all other flags, gates, VRAM reserve, headroom gate, CPU mask, and the measuring regime.
+
+Verified on this box before any boot (systemd 259, user uid 1000):
+  systemd-run --user --scope -p MemoryMax=12G -p MemoryMin=12G -p MemorySwapMax=0G true   -> exit 0
+  a probe inside the scope read memory.max=12884901888 (12 GiB), memory.min=12884901888, memory.swap.max=0, and its
+  /proc/<pid>/cgroup pointed at .../run-<pid>-i<id>.scope. systemd-run --scope execs the payload in place, so the
+  pid written to the pidfile is the engine pid and stays inside the scope.
+
+Must be verified live in the next window, before the first request. Exact commands and expected values:
+  cat /proc/<pid>/cgroup
+    -> ends in .scope (a run-<pid>-i<id>.scope path), not a plain session scope
+  CG=$(cut -d: -f3 /proc/<pid>/cgroup)
+  cat /sys/fs/cgroup$CG/memory.max        -> 12884901888
+  cat /sys/fs/cgroup$CG/memory.min        -> 12884901888
+  cat /sys/fs/cgroup$CG/memory.swap.max   -> 0
+  The leg record must include this output verbatim. A missing scope or a memory.max of "max" is a failed preflight,
+  not a note.
+
+12.1 Engine side: --host-total-gb (new opt-in flag, 2026-12-28)
+  The systemd scope in section 12 is the hard outer bound; --host-total-gb is the engine-side plan that makes
+  the engine's own host allocations fit the same number, so the scope does not have to OOM-kill the process.
+  It is a FIXED cap on the engine's total planned host memory, independent of model shape:
+    arena cap = min(--host-experts-gb if set, max(0, F*GiB - planned non-arena host bytes))
+  Planned non-arena = fixed slack 256 MiB (glibc arenas, thread stacks, page tables, small temporaries) +
+  token embedding (GGUF TensorInfo size, 816 MiB in leg B r2) + pinned embedding stage + streams bridge +
+  per-GPU pinned routing buffers + promotion ring + cold stage + peer pinned buffers + 16*max_eb_total
+  load-time expert staging. Host KV and dense weights are device-only on this engine and are excluded.
+  Each host allocation charges the total ledger before allocating and refuses with a named error if it would
+  exceed the cap; the arena is derived at the planning point before the GPU loop that allocates it.
+  --host-experts-gb is unchanged; if both are set the smaller arena cap wins; if only --host-total-gb is set
+  it alone derives the arena. Unset (-1) is byte-identical to today.
+  Report line: the existing "[nc] Host expert budget: ..." line gains " | total X.XX / Y.XX GiB" (planned
+  total / total cap) only when a total cap is set.
+  Code: nc_engine.hpp:44; nc_main.cpp help + parse :923-933 + check :1069-1077; nc_engine.cu total ledger
+  :2277-2320, init+slack :4546-4551, charges :4841/:4848/:4975-4976/:5078/:5365/:5461/:5658, planning point
+  :5732-5741, refusal :5821-5824, report :5980; header nc_host_expert_budget.hpp:196-295.
+  Validation (no GPU boot): host build out/host_total_cap_host_20261228/build_engine 720 targets 0 errors,
+  test_host_expert_budget 22 cases OK, ctest 310/310 pass 5 skipped; pytest 42 + 64 passed; gfx906 standalone
+  out/host_total_cap_gfx906_20261228 built with the runbook flags: 61/61 targets, 0 errors; strata-nemochonk
+  sha256 4804b4b489bd7cb011a7af126c5aa8dc52f0bddd890a6f543e8612aa7add8732, nc_unit_test
+  e55a4ef1b111ca1094a68e780b0dd611a3e49377b1f1e231853baf9234e2b88e; ldd under the production library path
+  resolves amdhip64.so.6 and hipblas.so.2 to rocm-6.1.0 and rocblas.so.4 to the xnack tree. Still owed: a live
+  leg with --host-total-gb and the scope together, reading VmHWM and the scope's memory.peak against the cap.
+
+===============================================================
+13. SCOPED RESERVATION MEASURED GAP AND 22 GiB OPERATOR SETTING, 2026-12-28
+===============================================================
+
+13.1 What the 12 GiB scope and the 12 GiB plan did in window 20261228-nemochonk-fixedtotalram-coexist
+  First leg, scope MemoryMax=12G MemoryMin=12G MemorySwapMax=0 with engine --host-total-gb 12: OOM-killed
+  DURING LOAD at 21:58:56, constraint=CONSTRAINT_MEMCG, anon-rss 12,534,764 kB, scope memory peak 12G
+  (out/nemochonk_window_20261228_fixedtotalram_coexist/legB_oom_journal.txt). No request was ever served.
+  Diagnostic boot, scope 14G and engine --host-total-gb 12: loaded in 51.83 s and printed
+  "... | total 12.00 / 12.00 GiB", i.e. the planner believed it sat exactly on its ceiling.
+  Measured against that plan: engine VmHWM 12.55 GiB at load end and anon 12.88 GiB under prefill, so
+  0.55-0.88 GiB of anon lives outside the 12.00 GiB plan.
+  Attribution, from out/nemochonk_window_20261228_fixedtotalram_coexist/legB_gap_attribution.txt:
+    arena 10.30 GiB and embedding 816 MiB match the plan exactly, so the ledger is honest about those two.
+    About 597 MiB of anon sits outside the ledger: [heap] alone measured 440.6 MiB against the fixed
+    256 MiB slack term, plus thread stacks, page tables (VmPTE 27 MiB) and the smaller VMAs.
+    Scope memory.current is NOT anon: at 14.00 GiB it was anon 12.88 + file 1.38 GiB (page cache the
+    prefill generates by reading GGUF shards) + kernel 0.07, shmem 0. A scope charged against MemoryMax
+    therefore includes reclaimable file cache, which is why a 12 GiB scope killed a process whose anon was
+    still about 12.0-12.5 GiB, and why a scope equal to the plan leaves about 10.6 GiB of anon.
+
+13.2 Recommendation, and the operator decision
+  Two defensible settings: scope = plan + 1 GiB (13G for a 12 GiB plan), or keep the scope at 12G and lower
+  the engine cap to 11. The first keeps the plan the operator asked for; the second keeps the scope.
+  Operator directed 22 GiB for the rerun. New window 20261228-nemochonk-fixedtotalram-coexist22 opened
+  22:23:14 with
+    NC_MEMORY_MAX_GB=22 NC_MEMORY_MIN_GB=22 NC_MEMORY_SWAP_MAX_GB=0
+    NC_HOST_TOTAL_GB=22 NC_EXTRA_ARGS='--host-experts-gb 22' NC_VRAM_RESERVE_GB=1.0 NC_CPUSET=0-2,4-7
+  on a fresh boot (boot_id 46a22d97-a11e-4cd5-ae96-0560c36738d2, operator reboot 22:13:38), prod Qwen4 up at
+  about 24.8 GiB RSS, MemAvailable 27,565 MiB at leg preboot and 27,305 MiB at preflight.
+  Scope verification for this window, expected values: memory.max=23622320128 (22 * 1024^3), memory.min the
+  same, memory.swap.max=0. Record the three reads and the cgroup path in the leg record.
+
+13.3 The 22:08:09 event, and why it is not a memory finding
+  During the 12 GiB window both cards stopped answering SMU at 22:08:09 ("Failed to send message 0x10/0x2d/
+  0x3c, response 0xffffffff", "Failed to export SMU metrics table") and forward progress went to zero; the
+  card2 gate fired at 22:08:16 on kernel lines 101 -> 279 and the leg was aborted. The operator attributed
+  this to a forgotten GPU power profile, not to memory: MemAvailable was 16 GiB at the time and engine VmHWM
+  12.8 GiB, nowhere near the host limit. The card2 profile now reads COMPUTE* (index 5) with
+  power_dpm_force_performance_level=manual. Record it as a power-profile confound corrected, not as evidence
+  about the reservation.
+
+13.4 What stays approved and what the numbers mean
+  The engine's --host-total-gb work stays approved as it is: its planned total is a LOWER BOUND (it charges
+  arena, embedding, staging, CPU pool, checkpoints and a 256 MiB slack), and the 256 MiB slack term is
+  documented as fixed even though the measured heap alone was 440.6 MiB. The systemd scope is the HARD bound.
+  Do not read the plan as a promise that the process fits; read the scope as what enforces the fit. Until the
+  excluded multi-GPU tap staging buffer is charged, or the slack is raised, a scope must keep the measured
+  headroom of 0.6-1.0 GiB above the plan.
