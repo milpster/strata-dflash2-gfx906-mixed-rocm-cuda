@@ -29,6 +29,12 @@ __device__ __forceinline__ int dp4a(int a, int b, int c) {
     // RDNA2 has no sudot4 (that is gfx11+), but it has the plain signed v_dot4_i32_i8 (dot1-insts): the same
     // signed x signed byte products accumulated modulo 2^32, no clamp.
     return __builtin_amdgcn_sdot4(a, b, c, false);
+#elif defined(__gfx906__) && __has_builtin(__builtin_amdgcn_sdot4)
+    // gfx906 (MI50, the wave64 serve runtime) does have the plain signed v_dot4_i32_i8, which the platform shim
+    // already uses for it (include/strata/platform/hip_compat/strata_hip.h: __builtin_amdgcn_sdot4(a, b, c, false)).
+    // Same contract as the branches above: signed x signed byte products, accumulated modulo 2^32, no clamp. Without
+    // this branch the portable loop below became a v_mad_u64_u32 chain per byte lane on that card.
+    return __builtin_amdgcn_sdot4(a, b, c, false);
 #elif (defined(__gfx1012__) || (defined(__gfx1010__) && !defined(STRATA_AMD_COMMUNITY_DOT_OFF))) && \
     !defined(STRATA_GFX1012_PORTABLE_DOT)
     // RDNA1 has no native signed dot4 (gfx1010 has no dot instructions at all). SDWA selects and sign-extends byte
