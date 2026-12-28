@@ -1,8 +1,21 @@
 GPU window runbook: host expert RAM budget and device-local draft probe, 2026-12-28
 repo /mnt/srcds/land-nemochonk/merge, branch nemochonk-merge
 two opt-in features to validate on 2x Radeon VII gfx906 beside Qwen4 prod on the 3080
-status: PREPARED, NOT RUN. No window is open. No leg has run. Operator go is required first.
+status: PREPARED AND RUN ONCE, ZERO MEASUREMENTS. Window 20261228-nemochonk-budget-probe opened 13:54:29,
+aborted 14:00, closed 14:08:49. See AFTER ACTION below before reading any expectation in this file.
 Leg order is set by the RAM arithmetic in 1.5: 12 GiB first, 24 GiB only if its 35 GiB gate clears on the day.
+
+AFTER ACTION, window 20261228-nemochonk-budget-probe (2026-12-28)
+  opened 13:54:29, aborted 14:00, closed 14:08:49. Output: ZERO measurements.
+  Leg B 12 GiB   refused at load, no budget line, no overflow. The budget is one global number spent per GPU in
+                 load order, so GPU0 takes all 12 GiB and GPU1 refuses (nc_engine.cu:2429, 5685-5697). BLOCKED on
+                 a code fix; the streaming arithmetic in section 3 was never reached.
+  Leg A 24 GiB   gate-refused on MemAvailable, which section 1.5 predicted. A recorded refusal is the result.
+  Leg C probe    aborted before readiness: the operator stopped it 17 s in, before any refusal line printed. The same
+                 zero-fit refusal is expected by the code path, but it was NOT measured. BLOCKED on the same fix.
+  Leg D quality  skipped because the window was aborted by the operator at 14:00, before any venue was left for it.
+The annotations marked "2026-12-28" below say which expectations the day proved wrong and which legs need the fix
+first. Nothing in this file was confirmed on hardware by that window.
 
 Scope of this window: only these two flags, on this box, beside a production Qwen4 that is never stopped.
 (a) 4ff733e196  --host-experts-gb F, host expert RAM budget, engine/include/strata/nemochonk/nc_host_expert_budget.hpp
@@ -29,6 +42,9 @@ Gate: boot_id and uptime must both be newer than the reboot.
 Pre-reboot values recorded here, so the change is checkable:
   boot_id ed52de5b-326b-4a0e-b28b-3186f57d1fef, btime 2026-12-28 02:00:46 CET, uptime 14437 s
 PASS = a DIFFERENT boot_id and an uptime under about 600 s. Anything else: stop and ask the operator.
+A waived uptime gate must be DECLARED, never quietly skipped: record in the window record the boot_id, the btime, the
+count from the line below and why the operator waived it. An undeclared waiver is indistinguishable from a gate that
+was never run, and no later reader can tell the difference.
 Then re-check the log for resets after the reboot, and refuse the window on any new line:
   journalctl -k --since '@<btime>' | grep -c '0000:04:00.0'
 
@@ -88,9 +104,12 @@ That default is the abort floor, not a leg gate, so the preferred route enforces
 Pass the value for the leg you are running and let the script refuse. A hand-computed check that is never passed to the
 script leaves the preflight record claiming an 8 GiB gate.
 
-Primary leg, decided by this arithmetic and recorded so nobody has to redo it: Leg B at 12 GiB runs today; Leg A at
-24 GiB runs only if Qwen4's footprint drops or the operator accepts a different venue. Run Leg B first and Leg A as the
-second leg if the gate clears at the time.
+Primary leg, decided by this arithmetic and recorded so nobody has to redo it: Leg B at 12 GiB is the leg the RAM
+arithmetic allows; Leg A at 24 GiB runs only if Qwen4's footprint drops or the operator accepts a different venue. Run
+Leg B first and Leg A as the second leg if the gate clears at the time.
+2026-12-28: neither leg measured, for different reasons. Leg A was gate-refused exactly as predicted here. Leg B passed
+its gate and then refused at load on the GPU1 zero-fit bug (section 3), so RAM arithmetic was never the binding
+constraint on the day the code was.
 
 1.6 Window lock, evidence directory, and the neighbours
   Create both filesystem facts at window open, before anything else, so no later command can fail on a missing path:
@@ -142,6 +161,9 @@ PASS = all three shas equal: out/sha_proof_20261228/standalone/strata-nemochonk,
 standalone_gfx906_build/strata-nemochonk and out/host_ram_budget_gfx906_20261228/strata-nemochonk, all fbb6f6b2.
 If the fresh tree differs, STOP: do not measure on bytes you cannot account for; record the difference as a finding
 and ask the operator before continuing.
+2026-12-28: this proof was SKIPPED by that window and no record was written either way. The item must be executed or
+explicitly declared skipped with the operator's reason in the window record. Silence is not a pass, and an unproven
+build directory stays unproven for every number taken from the binary.
 
 Device-free checks on the built binary, all before any boot:
   sha256sum <bin>
@@ -203,6 +225,10 @@ model dir and tensorfold dir present (:69-71) / the probe strings check (:72-80)
   NC_EXTRA_ARGS="--host-experts-gb 24" journal/start_dflash2_probe_window_20261227.sh
 NC_MEMAVAIL_MIN_MIB=35840 is the leg's gate and must be passed: the script default is 8192, which is the abort floor
 and would let a boot start with 2.8 GiB projected to be free after load.
+2026-12-28: this gate cannot clear at present. Qwen4 holds 23.6-24.4 GiB RSS and the box reads about 27-28 GiB
+MemAvailable, so the 35,840 MiB requirement is short by 6-8 GiB. Expect the refusal, record the MemAvailable reading
+and the Qwen4 VmRSS that caused it, and stop treating it as a failed leg. Only a stopped Qwen4 or a changed venue
+clears it, and neither is this window's decision.
 The start script exports the environment itself, writes run/nemochonk-probe-8010.pid and
 run/nemochonk-probe-8010.preflight.txt, and waits for
   [nc-http] OpenAI-compatible HTTP+SSE server listening on http://127.0.0.1:8010/v1
@@ -220,11 +246,15 @@ Field by field, so a mismatch is readable rather than mysterious:
   vram copies R/T       phase 2 residents and phase 2 total, with their GiB and the words "promotion source"
   arena X GiB total     the summed host_arena_bytes actually mapped, i.e. what the cap really limited
   streamed N experts    phase 1 misses and their GiB; this field IS the overflow count
-Two honest notes about the numbers:
+Three honest notes about the numbers:
   the design record's worked example prints "arena 24.00 GiB total", but the code formats the summed
   arena_bytes, so expect about 23.88 GiB here. Read the field, record what prints, and note the difference in the
   report instead of adjusting it.
-  7672/7672, 38/6664 and 23.88 depend on the real slots per card on the day. Take them from the line.
+  2026-12-28: the whole line above is the design's context-dependent example, not a prediction for this box at this
+  context. At ctx 393216 the host need measured in this window's preparation was 44.62 GiB, so "24 GiB holds all
+  host-only experts" is false at this context on 2 GPUs and the phase-2 count is far larger than 38/6664. Take every
+  figure from the placement line the engine actually prints; never carry 7672/7672, 38/6664 or 23.88 into a report.
+  The R/T counts also depend on the real slots per card on the day, which is a second reason to read the line.
 
 2.3 Checkpoint pass, before any benchmark
 Read these from the same log and write them into the leg record:
@@ -277,7 +307,7 @@ NEVER run /mnt/srcds/Strata/stop-prod.sh or stop-all.sh: stop-prod.sh:19 and sto
 "strata --serve", which is exactly Qwen4's engine, so either one kills prod.
 
 ===============================================================
-3. LEG B: 12 GiB budget, forced overflow (the primary leg today)
+3. LEG B: 12 GiB budget, forced overflow (BLOCKED, two-GPU zero-fit bug)
 ===============================================================
 
 Purpose, two things at once: prove the budget bounds the footprint to something this box can hold beside Qwen4, and
@@ -288,7 +318,16 @@ Boot the same way, with the gate that belongs to this cap:
   NC_PROBE=0 NC_CTX=393216 NC_MEMAVAIL_MIN_MIB=24576 \
   NC_BIN=out/window_binaries_20261228/standalone_gfx906_build/strata-nemochonk \
   NC_EXTRA_ARGS="--host-experts-gb 12" journal/start_dflash2_probe_window_20261227.sh
-Expected arithmetic, from design section 11.5, to be checked against the printed line:
+2026-12-28 BLOCKED ON THE CODE, not on the venue. This leg cannot run at all until the budget stops being one global
+number spent per GPU in load order. Measured on the day: GPU0 absorbs the full 12 GiB (nc_engine.cu:2429), then GPU1
+refuses at load with
+  "host expert arena budget is too small" ... "cap 12.00 GiB, 0.00 GiB left"   (nc_engine.cu:5685-5697)
+with no budget report line printed and no overflow. A two-GPU boot at any cap below the total host need fails this way;
+the single-GPU path would not, which is why the bug stayed invisible.
+Do not compute expectations against the numbers below until that is fixed and this leg is re-run. The ~3856 / ~3816
+counts are derived from the single global cap the code does not in fact honour per GPU, so they must be re-derived
+from the fixed placement, and from the 44.62 GiB host need at ctx 393216 rather than the design's 24 GiB example.
+  Original arithmetic, kept only as what the fix must make reachable:
   phase 1 fills 12 GiB with the hottest ~3856 of the 7672 host-only experts, phase 2 gets nothing, about 3816 stream
   the report line then reads a nonzero "streamed N experts (X.XX GiB)" and a smaller arena field
 Gates:
@@ -312,16 +351,24 @@ Keep this leg short: one request, one memory sample, stop with the same pidfile 
 4. LEG C: Option A device-local probe (the second feature)
 ===============================================================
 
+2026-12-28: this leg is BLOCKED on the same zero-fit accounting as Leg B, on the strength of the code path, not of
+this leg's own log. The window's Leg C boot was stopped by the operator 17 s after start (14:00:20 -> 14:00:37) and its
+stderr carries no ERROR line at all, so no refusal was ever printed for it. What is measured is Leg B's refusal at the
+same cap; what is inferred is that Leg C would refuse the same way. Fix the budget code first.
 One boot, one request, one result. The probe contract is unchanged: ctx 4096, N_eff = min(N, chunk-1, 5), one usable
 result per process start, and a prompt of at least 16 tokens, because a position below the block size is refused as
 cur_pos_below_block (still a DPROBE line with that why token, exit 0).
 
 4.1 Boot
 The cap here must be one the venue holds, chosen from the same subtraction as section 1.5 and written down beside it:
-  --host-experts-gb 12  ->  14 GiB engine RAM, about 14.8 GiB left: runs today, this is the default choice
+  --host-experts-gb 12  ->  14 GiB engine RAM, about 14.8 GiB left: NOT "runs today" as of 2026-12-28, see below
   --host-experts-gb 24  ->  26 GiB engine RAM, about 2.8 GiB left: only if the 35 GiB gate clears first
-Both caps hold every host-only expert once 24 is reached, but the probe needs no such thing: one 16-row block, one
-request, and the overflow path is exercised at 12. Use 12 unless Leg A's gate passed.
+Neither cap holds every host-only expert at ctx 393216 (44.62 GiB of host need was measured), so overflow is certain
+at both. The probe needs no such thing anyway: one 16-row block, one request. Use 12 unless Leg A's gate passed.
+2026-12-28 BLOCKED, by inference rather than by its own measurement: the zero-fit path gives GPU0 the whole global cap
+(nc_engine.cu:2429) and then GPU1 refuses at nc_engine.cu:5685-5697, which is what Leg B's log shows. This leg's boot
+was aborted 17 s in, before any such line printed, so the same refusal is EXPECTED here but was not observed. Section
+4.1 therefore runs only after the zero-fit fix, not before it.
   NC_PROBE=1 NC_NPROBE=1 NC_CHUNK=512 NC_CTX=4096 NC_MEMAVAIL_MIN_MIB=24576 \
   NC_BIN=out/window_binaries_20261228/standalone_gfx906_build/strata-nemochonk \
   NC_EXTRA_ARGS="--dflash2-draft-probe-device-state --host-experts-gb 12" \
@@ -421,7 +468,19 @@ BUILD_EXIT=0, WALL_S=39).
 0  The evidence directory must exist before the first leg, or curl -o fails and a leg records nothing:
      mkdir -p out/nemochonk_window_20261228
    Create it at window open, in the same step as the lock file (section 1.6), and list it in the record.
+   Then copy each leg's artefacts out of the shared paths as soon as the leg ends, before the next boot starts:
+     cp run/nemochonk-probe-8010.preflight.txt out/nemochonk_window_20261228/preflight_legB.txt
+     cp run/nemochonk-probe-8010.log          out/nemochonk_window_20261228/elog_legB.log
+   Both live paths are rewritten by the next boot, so a copy taken at close-out captures only the last leg. On
+   2026-12-28 the Leg B preflight was written and then overwritten by the next boot; the log was overwritten across
+   legs. The Leg C boot's preflight and log are all that survive, and Leg B's only in quoted excerpts.
+0b At close, copy the lock file into the evidence directory before clearing it:
+     cp /mnt/srcds/Strata/run/gfx906-window-owner.lock out/nemochonk_window_20261228/lock_closed.txt
+   The cleared file cannot prove what the window declared, and the p2p_active line is the one the next lane reads.
 1  Stop every engine with the pidfile script only. No pkill -f, no pgrep -f, no stop-prod.sh, no stop-all.sh.
+   The pgrep -f ban includes read-only checks, not just kills: the pattern sits in the checking command's own cmdline,
+   so "pgrep -f strata-nemochonk" matches itself and reports a live engine that is not there. Use the pid files, ss,
+   and /proc/<pid>/exe, all of which name a pid rather than a pattern.
 2  8010 free: ss -H -ltn 'sport = :8010' prints nothing. The pid file is gone.
 3  Cards released: card2 and card3 each about 10 MiB.
 4  8009 health ok AND one real completion HTTP 200 with non-empty text, body inspected (section 1.4 again).
