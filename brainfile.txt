@@ -9422,3 +9422,345 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       the directory
     OUR LANE IS IDLE AND HOLDS NO GPU. The operator go is STILL PENDING and nothing in this record is that go
     no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-27 23:18 OPERATOR GO RECEIVED for the NemoChonk Radeon window, then a SECOND reboot at 23:33 and Glimmer
+  released the cards at 23:50:26 (append)
+    PRE-CHECK as asked: brainfile was exactly 1166268e with 9424 newlines, HEAD was 8b1e71e04e and the tree was clean
+    THE GO IS REAL AND THIS IS ITS FIRST WRITTEN RECORD. It arrived about 23:18 through the question tool, for the
+      NemoChonk Radeon window, with these terms:
+        intended window_id 20261227-nemochonk-optiona-exp1, owner nemochonk-window-owner, port 8010, CPUs 0-7
+        both Radeons, experts in host RAM at about 22 to 24 GiB, ONE ENGINE AT A TIME
+        the four legs, in order: Step 0 hip_mapped_alias; the Option A draft probe at ctx 4096 with
+          --dflash2-multi-gpu and NC_NPROBE=1; the benchmark boot at ctx 393216 with three cycles of 120k to 2k and no
+          reset; then the quality determinism leg with nc_tf_probe over the 8 chunks under --same-config
+        NOTE THE NPROBE TRAP STILL STANDS: the start script defaults to NPROBE 5 and the probe contract needs
+          NC_NPROBE=1 passed explicitly, so the go does not remove that requirement
+    COORDINATION DONE BEFORE ANY BOOT, which is rule 4 satisfied by action rather than intent: Glimmer
+      ses_d580506bbffeFBaoX96E1u7JEp and Qwen4 ses_d52ddaec5ffeyPsu0SzOGtveuy were both messaged with the window_id
+      first. Their answers:
+        GLIMMER could not yield mid ABBA rerun, its leg 1 of 4 having started 23:15, with a clear expected about
+          01:25. It would message CLEAR. WE AGREED NOT TO BREAK THE ABBA and to wait for an explicit CLEAR before
+          overwriting the lock
+        QWEN4 said prod 8009 is up on 23323 and 23709 and stays untouched, no 3080 window and no host build during
+          Glimmer's legs, and that it may take a 5 to 8 minute 3080 window right after Glimmer's CLEAR at about 01:25
+          which would stop 8009 and use 20 to 34 GiB of host RAM. That window is allowed ONLY IF we have not started,
+          or after we message it to stop. WE TOLD IT TO AVOID OVERLAP WITH OUR WINDOW
+    A SECOND HOST REBOOT HAPPENED AT 23:33 AND I CONFIRMED IT FROM THE KERNEL: boot_id is now
+      41ccacab-e975-44b1-98ff-6e7a5b9d8687, who -b says system boot 2026-12-27 23:33, and uptime read at 23:50:20 was
+      1034.1 s, which is 17.2 minutes. So this is a NEWER boot than the 23:08:45 one I recorded last block, and that
+      earlier boot_id ea2aa190 is now stale
+      QWEN4 PROD CAME BACK AT 23:49 AND I CHECKED IT MYSELF: pid 44845 is the serve.server parent on port 8009 and pid
+        45550 is its engine child, /health returns 200, so the D11 PASS holds. The earlier pids 23323 and 23709 belong
+        to the pre-reboot pair and MUST NOT be quoted as current
+    THE STATE AT 23:49 THAT THE DISPATCH DESCRIBES, which I verified: no strata-glimmer process existed, /dev/kfd had
+      no holder (fuser returned nothing), and both Radeons read 10940416 B each, which is 10.4 MiB and therefore idle.
+      The lock file still carried glimmer-window-exp1 and window_id 20261227-glimmer-exp1-rerun to 02:14:48. Two
+      questions were put to the lanes at that point: whether the ABBA died in the reboot or would be rerun or yielded,
+      and whether Qwen4's 23:49 restart was a short 3080 window or a plain relaunch
+    THE LOCK CHANGED WHILE I WAS WRITING THIS, AND IT CHANGES THE ANSWER, SO IT IS RECORDED AS ITS OWN FACT: at
+      2026-12-27T23:50:26+01:00 the lock was rewritten to owner=none, window_id=none, released with the note that
+      glimmer-window-exp1 stopped after a THIRD card2 GPU reset and that THE CARDS WERE HANDED TO THE NEMOCHONK LANE ON
+      OPERATOR GO. So the ABBA legs did not survive the reboot, the CLEAR arrived as an explicit release instead of a
+      message, and the wait-for-CLEAR condition is now SATISFIED IN THE FILE
+      this is exactly the case my last block warned about, from the other side: the lock is evidence of what a lane
+        SAYS, not of what the cards are doing, so a boot still requires a live check that /dev/kfd has no holder and the
+        Radeons read idle. At 23:50 both Radeons read 10940416 B and no process held kfd
+    OUR LANE STILL HOLDS NO GPU AND HAS NOT BOOTED ANYTHING. The sequence remains: an explicit GLIMMER CLEAR, then
+      overwrite the lock with owner=nemochonk-window-owner and window_id 20261227-nemochonk-optiona-exp1, then Step 0.
+      The CLEAR is in the file now but the lock still says owner=none, so the overwrite has not happened yet
+    THE WINDOW PREPARATION SURVIVED BOTH REBOOTS AND I REHASHED ALL FOUR AGAIN after the second one:
+      standalone strata-nemochonk 4696664 B 08b96643, the engine to launch
+      nc_tf_probe 4385904 B 42e44e72
+      nemochonk_regime_chunks.json 1589823 B 9d4f8acc
+      quality reference chunks.json 47236 B 2b7c288e
+      both Radeons idle, ZERO build processes, port 8010 has zero listeners so it is free, and the 3080 shows 7241 MiB
+      at 100 percent which is Qwen4 prod's expert helper and NOT an exclusive window
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-28 00:04 GPU WINDOW 20261227-nemochonk-optiona-exp1 RAN AND CLOSED WITH NO NUMBERS TAKEN
+  (append; lane ses_d464c9302ffeXXxR27X8PA4y2b)
+    PRE-CHECK as asked: brainfile on disk was exactly 994cb8b6 with 9478 newlines and the trailing newline intact, so
+      the expected value held. HEAD is 8b1e71e04e and the 994cb8b6 block is still UNCOMMITTED as a worktree change
+    THE WINDOW ITSELF: opened 2026-12-27 23:50:41 and closed about 2026-12-28 00:04. The lock at precheck records
+      owner=nemochonk-window-owner window_id=20261227-nemochonk-optiona-exp1 created 23:50:41 with window_end
+      01:20:41, so the lock I recorded as owner=none last block was overwritten as planned. At 00:05:11 the lock was
+      cleared again to owner=none with the note nemochonk-window-optiona-exp1 closed; no measurement (mem floor);
+      cards free. I verified that released=2026-12-28T00:05:11+01:00 line and its file mtime myself
+    NO SPEED NUMBER AND NO QUALITY NUMBER EXISTS FROM THIS WINDOW. That is the headline and it must not be softened:
+      the benchmark runner was only DRY RUN and the quality leg was NEVER RUN, so any tps, PPL or KL figure claimed
+      for this window would be invented
+    PRECHECK WAS CLEAN, and I read each item in precheck.txt rather than trusting the summary:
+      8009 health ok plus a REAL completion of 200 with 69 chars, cards 10 MiB each, 8010 free, MemAvailable 30911
+        MiB against an 8192 MiB floor, cpuset 0-7 and cpu_threads 7 as the go specified
+      ALL FIVE ARTEFACT HASHES MATCHED and I rehashed every one on disk: engine 08b96643 at 4696664 B, probe
+        42e44e72 at 4385904 B, the alias binary bb8920ba at 115256 B, regime chunks 9d4f8acc at 1589823 B, quality
+        reference 2b7c288e at 47236 B. The alias binary is the one I had not rehashed before tonight
+      ldd under the production path resolved the same three libraries correctly, so the loader gate held
+    STEP 0 RESULT, AND THIS IS THE WINDOW'S ONE REAL TECHNICAL FINDING: the diagnostic printed host 0x7f8c3a6a4000
+      and alias 0x7f8c3a6a4000, the SAME address. So "the alias is a distinct device address" DOES NOT HOLD, "a
+      kernel reads the alias correctly" holds, exit code 0, 2 devices seen. The D2D copy into the alias was NOT
+      attempted because with alias equal to host it may fault rather than report
+      MEANING, and it is a negative answer to the mapping question: on gfx906 with the ROCm 6.1.0 userspace,
+        hipHostGetDevicePointer returns the HOST pointer, so the plan's DraftHostMapped seq and probs resolve to
+        host_mapped_alias
+      THE PROBE REFUSED BY DESIGN AT THE SOURCE LEVEL, which I read at the cited lines:
+        nc_dflash2_draft_probe_wiring.hpp:160-165 fails with the host_mapped_alias message and says that mode is not
+        wired on this stack because no flush or invalidate path exists, so the probe refuses instead of reading stale
+        mapped memory
+      SO THE PROBE BOOT WAS CORRECTLY NOT PAID FOR. It would have loaded the full model, about 53 GiB of reading,
+        before refusing. Step 0 exists precisely to avoid that cost and it did its job
+      what the finding requires is a DEVICE-LOCAL seq and probs plan or a flush path. Neither exists today, so
+        Option A draft probing is BLOCKED ON A CODE CHANGE, not on a flag or a venue
+    THE TWO-CARD BENCHMARK BOOT DID SUCCEED AND ITS SHAPE IS NOW MEASURED: pid 218878, Loaded in 103.01 s, CPU=7 thr,
+      P2P=1, overlap=1, promote=3, kv=bf16, chunk=1024, max_ctx=393216
+      per card as printed: GPU 0 dense 3.75 GiB plus kv and scratch 0.49 GiB plus experts 10.76 GiB with 247 of 512
+        slots, GPU 1 dense 4.56 plus 0.49 plus experts 9.98 with 229 of 512
+      Total VRAM experts 6664 of 14336, which is 46.5 percent, peer=0. Cards finished at 16057 and 16071 of 16384 MiB
+      HOST RAM EXPERTS 44.62 GiB, WHICH IS THE FINDING: the go budgeted about 22 to 24 GiB and the real figure is
+        44.62 GiB, roughly double
+    THE MEMORY FINDING IS WHAT STOPPED MEASUREMENT, and the numbers come from smaps_rollup taken while loaded:
+      engine pid 218878 Rss 34171164 kB with Swap 14714984 kB; VmHWM reported 35524208 kB and VmRSS 34213748 kB
+      Qwen4 engine pid 45550 Rss 17074080 kB with Swap 1513576 kB, VmHWM 25365892 kB
+      TOTAL DEMAND ABOUT 66.6 GiB ON 63.64 GiB OF PHYSICAL RAM, so it does not fit and the shortfall went to swap
+      MemAvailable fell to 768 to 987 MiB against the 8 GiB floor, swap used reached 18318 MiB and later 19039 MiB,
+      and free -m reported 768 to 963 MiB available
+      THIS IS A RUNBOOK 2.2 VIOLATION, named as such: stay below about 50 GiB used, keep at least 10 GiB available,
+        and never let swap carry experts. All three were breached
+      NO FLAG FIXES IT and the reasoning is worth keeping because a later reader will try: the cards are full at
+        16057 and 16071 of 16384, so a LOWER expert cap pushes MORE experts to host RAM and makes it worse, ctx 393216
+        is fixed by the operator's regime and cannot be shrunk to buy room, and Qwen4 prod is untouchable
+      the host-expert footprint of 44.62 GiB is INDEPENDENT OF CTX, which is why a small-context retry would not
+        rescue the budget
+    TEARDOWN WAS CLEAN AND I VERIFIED IT INDEPENDENTLY OF THE SCRIPT'S OWN CLAIM: the stop script exited 0, pid
+      218878 is gone now, the pid file is absent, port 8010 has zero listeners, card2 and card3 both read 10 MiB, and
+      8009 came back with health ok plus a real 200 completion. The first completion took about 140 s while memory was
+      being reclaimed and carried 49 chars, the postcheck completion carried 70 chars, and CURRENT MemAvailable is
+      33136 MiB with 2895 MiB swap used and no Nemochonk engine
+    NO GPU RESET, NO HW EXCEPTION, NO RING TIMEOUT AND NO OOM occurred. One observation that matters for the cluster:
+      CARD2 BEHAVED EXACTLY LIKE CARD3 through load and teardown, so the card2 reset that hit Glimmer three times
+      tonight DID NOT REPRODUCE in our window. That is evidence card2 is not simply faulty under the conditions we ran
+    EVIDENCE IS ON DISK at out/nemochonk_window_20261227, 18 files including window_summary.txt at 9402 B with its 12
+      sections, and I confirmed the set really contains precheck, step2_hashes, step2_ldd, step0_mapped_alias,
+      step0_result_note, bench_boot, bench_memory_state, bench_memory_probe, bench_memory_finding, memory_finding,
+      bench_stop, recovery_check, postcheck, benchmark_dryrun and quality_dryrun plus snapshot.sh. There is NO tf.bin
+      anywhere under out/, which is the mechanical proof the quality leg never ran
+    CLI STATUS AFTER THIS WINDOW: nc_tf_probe stays BUILT AND NOT GPU-RUN, because the quality leg carries the same
+      44.62 GiB host-expert footprint as the benchmark boot and would hit the same floor. The quality gate runner's
+      APPROVED status is unchanged; what is missing is a GPU venue, not a review
+    THE OPEN ITEM THAT NEEDS THE OPERATOR, stated plainly: a clean benchmark venue needs EITHER a prod-down window
+      for Qwen4 OR a smaller footprint decision. It cannot be engineered around with flags, because the binding
+      constraint is the 44.62 GiB of host experts and Qwen4 is holding 17.07 GiB plus swap of the same RAM
+    ANNOUNCED TO BOTH LANES: Glimmer and Qwen4 were told the window closed, no numbers taken and the cards are free
+    ORACLE REVIEW OF THE WINDOW RESULTS IS DISPATCHED and has not returned, so nothing here is Oracle-approved yet
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-28 CORRECTION TO THE WINDOW BLOCK ABOVE, Oracle review returned NOT APPROVED AS WRITTEN (append)
+    PRE-CHECK as asked: brainfile was exactly 5a2db204 with 9555 newlines, uncommitted M, trailing newline intact
+    READ THE WINDOW BLOCK AT 9479 THROUGH THIS ONE. ITS UNITS ARE WRONG IN SEVEN PLACES, and the wrong figures must
+      not be quoted again: engine 34.16 GiB, swap 15.38 GiB, Qwen4 17.07 GiB, Qwen4 swap 1.50 GiB, total demand about
+      66.6 GiB, total RAM 63.64 GiB, used 62.7 GiB, and cards of 16384 MiB. Every corrected value below I RE-DERIVED
+      MYSELF from the kB figures, not taken on trust
+    D1 UNIT ERRORS, all confirmed by my own conversion at 1024x1024:
+      engine VmRSS 33341844 kB is 31.80 GiB, NOT 34.16
+      engine VmSwap 15544304 kB is 14.82 GiB, NOT 15.38; the smaps_rollup Swap 14714984 kB is 14.03 GiB, which is a
+        different measurement and both are now named so they cannot be confused again
+      engine VmHWM 35524208 kB is 33.88 GiB
+      Qwen4 engine VmRSS 17139412 kB is 16.35 GiB, NOT 17.07; its swap 1513576 kB is 1.44 GiB, NOT 1.50; its VmHWM
+        25365892 kB is 24.19 GiB
+      COMBINED DEMAND IS 64.41 GiB, NOT about 66.6. I reproduced the oracle's exact figure from the two engines alone,
+        33341844 plus 17139412 kB of RSS and 15544304 plus 1513576 kB of swap, which is 64.41 GiB, and the smaps route
+        gives 64.35 GiB. The 0.18 GiB serve.server wrapper is excluded from that pair-by-pair sum
+      TOTAL RAM IS 62.15 GiB, NOT 63.64: MemTotal 65171804 kB and free's 63644 MiB are the same 62.15 GiB in two units
+      used was 62680 MiB, which is 61.21 GiB, NOT 62.7
+      MemAvailable at the deepest point was 987136 kB, which is 964 MiB, NOT 963
+    D2 THE LOCK AND THE COMMIT STATE, and my window block happens to be right on both, so nothing changes here: the lock
+      WAS overwritten at window open 23:50:41 and cleared at 00:05:11, and brainfile.txt IS modified and uncommitted.
+      Only the no-staging and no-commit claim holds. The window block is to be read as the RECORDER's uncommitted text
+      and not as anything the window owner staged
+    D3 THE CTX ARGUMENT WAS MISSTATED IN MY BLOCK AND THE CORRECT REASON IS STRONGER: host_arena_bytes comes ONLY from
+      expert slices and is INDEPENDENT OF CTX. I read the code: nc_engine.cu:1749-1771 sizes the host arena by walking
+      the experts and has no ctx term, and the second site :2303-2315 likewise. Ctx affects VRAM ONLY, through the KV
+      allocation. So a smaller ctx would not free one byte of host RAM, and the earlier line saying ctx cannot be
+      "shrunk to buy room" invited the wrong reading that it otherwise would
+    D4 THE LOWER-EXPERT-CAP LINE WAS BACKWARDS, and this is the most important correction because it changes what an
+      operator would try: under --promote 3 the host arena ALREADY HOLDS ALL 14336 SLOTS, not just the overflow. The
+      proof is arithmetic and it is decisive: 44.62 GiB of host arena divided by 20.75 GiB of VRAM experts is 2.150,
+      and 14336 divided by 6664 is 2.151, so the arena is sized for the full expert count. The mechanism I read:
+      skip_host_for_vram at :1727-1729 and :2280-2281 is true only when ALL slots fit in VRAM or when promote_thresh
+      is at most zero, and it is false here, and the arena loop at :2303-2315 then gives every expert that is not
+      skipped a host offset. A LOWER expert cap only cuts VRAM slots and leaves the host arena UNCHANGED, so it neither
+      helps nor makes it worse
+      the 14.82 GiB that went to swap is therefore engine pages and PREDOMINANTLY THAT ARENA, which is why the box
+      thrashed instead of simply running slow
+    D5 THE REFUSAL CITATION IS nc_dflash2_draft_probe_wiring.hpp:160-165 AND engine/src/nemochonk/nc_engine.hpp:432
+      (note the path is engine/src, not engine/include), and I read :432 to confirm it states there is no flush or
+      invalidate path, so the mapped-alias case cannot be used
+    D6 TWO LOG LINES HAD BEEN MERGED INTO ONE IN THE SUMMARY, and the card capacity is 17163091968 B, which is 16368
+      MiB, NOT 16384. So the cards ended at 16057 and 16071 of 16368, which is far tighter than the block implied
+    D7 THE KV-GROWTH NOTE WAS A MISREAD and must not be carried forward: the KV cache is FULLY PREALLOCATED at max_ctx,
+      which I read at nc_engine.cu:1193-1195 where k_cache and v_cache are allocated as max_ctx times the row bytes.
+      It is already counted inside the printed dense figure, and the 0.49 GiB per card is SCRATCH ONLY. No KV growth
+      happened during the run
+    HOST ARENA ARITHMETIC, the number that explains the budget miss:
+      one expert slot is 20.75 GiB divided by 6664, which is 3.19 MiB, and the same 3.19 MiB falls out of 44.62 GiB
+        divided by 14336
+      the full 14336 slots at 3.19 MiB is the 44.62 GiB host arena
+      a STATIC placement with --promote 0, where skip_host_for_vram is true, would host only 14336 minus 6664 equals
+        7672 slots, which is 7672 times 3.19 MiB equals 23.88 GiB, and that MATCHES the earlier 22 to 24 GiB estimate.
+        So the go's budget was not a fantasy, it described the --promote 0 shape
+      BUT --promote 0 WAS NEVER TRIED, and it would change the recorded --promote 3 regime, so it needs an operator
+        sign-off and not a quiet flip
+      and --vram-experts-gb DOES NOT TOUCH THE ARENA at all, so raising or lowering it cannot buy host RAM back
+    THE VENUE, and the verdict is that a prod-down window ALONE IS MARGINAL. Prod down leaves about 54.7 GiB used of
+      62.15, so roughly 7.4 GiB available, which is UNDER the 10 GiB target and hovers at the 8 GiB floor. I
+      cross-checked with the measured recovery baseline of 30204 MiB and got an even tighter 3.8 GiB, so the two
+      routes disagree on the exact margin but agree it is below the floor
+      what is actually required is PROD DOWN AND A QUIET HOST, or an operator sign-off on --promote 0 for a 23.88 GiB
+        arena which even then still leaves more than 50 GiB used while Qwen4 is up
+      and a PREFLIGHT GATE must be added that refuses the boot when MemAvailable is below the expected host arena plus
+        8 GiB plus a margin. The window preflight checked a flat 8 GiB floor and passed while the real need was 44.62,
+        which is exactly how the measurement got as far as it did
+    WHAT THE ORACLE DID SUPPORT, so the record is not all negative: the window OUTCOME, the STOP decision, the honesty
+      of not reporting numbers, and the TEARDOWN are all supported as written. The summary text is being fixed by the
+      window lane and will be re-reviewed. Nothing here is Oracle-approved yet
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-28 ADDENDUM TO THE CORRECTION BLOCK, Oracle re-review found it incomplete (append)
+    PRE-CHECK as asked: brainfile was exactly 1a55b1db with 9626 newlines, uncommitted M, trailing newline intact
+    THIS SUPERSEDES PARTS OF BOTH EARLIER BLOCKS. Read 9479 through here. Where this block and the correction block
+      disagree, THIS ONE WINS, and the two items below are withdrawn outright rather than reworded
+    C1 RECOVERY MEMAVAILABLE WAS WRONG AT :9538: it says 33136 MiB, which was a different and later reading. The file
+      recovery_check.txt itself gives MemAvailable 34242136 kB, and I converted it: 32.66 GiB, or 33439 MiB. So quote
+      recovery_check.txt as 32.66 GiB and not 33136 MiB
+    C2 THE EVIDENCE COUNT AT :9542-9546 IS STALE, and this is my own error rather than a unit slip: it says 18 files
+      and window_summary.txt at 9402 B with 12 sections. I listed the directory again: NINETEEN files, window_summary
+      now 17124 B, and 13 numbered sections plus a note. The extra file is accounted for, it is the two window output
+      files that moved into the evidence directory, nemochonk-probe-8010.preflight.txt and
+      nemochonk-stop-qwen4-check.json, which I had reported last round as sitting loose under run/. So the count rose
+      because they were collected, not because anything was lost
+      the section list now ends 11 WHAT THIS WINDOW SETTLES AND WHAT IT LEAVES OPEN, 11a ERRATA, 12 FILES, and a new
+      13 EVIDENCE CORRECTION PASS dated 2026-12-28 00:2x with no GPU action
+    C3 THE CORRECTION BLOCK SAID "SEVEN PLACES" AND THEN LISTED EIGHT VALUES, and it also omitted two stale figures
+      entirely. The count is corrected to NINE, and the two it dropped are named here so they cannot survive:
+      the old block at :9538 carried 33136 MiB, covered in C1
+      and the old block at :9526 carried free -m reporting up to 963 MiB, where the deepest MemAvailable is 964 MiB.
+      The correction block did mention 964 against 963 in passing but not as a counted place, which is why the tally
+      never added up
+      separately, an "about 49.5 GiB engine total" from an earlier draft is WITHDRAWN. It does not appear in the
+      brainfile, so nothing needs striking there, but it does appear in the window summary and must not be quoted: the
+      correct engine working set is 31.80 GiB RSS plus 14.82 GiB swap, which is 46.62 GiB
+    C4 THE VRAM EXPERT FIGURE IS 20.74 GiB AND NOT 20.75, because it is the sum of the two printed per-card values,
+      10.76 plus 9.98 equals 20.74. My 20.75 was a rounding drift. This matters for one reason only, that the arena
+      ratio should match: 44.62 divided by 20.74 is 2.1514, against 14336 divided by 6664 at 2.1513, so they agree to
+      four places, whereas 20.75 gave 2.1504 and left a visible gap. The per-slot size is 20.74 GiB over 6664, which
+      is 3.187 MiB, and 7672 slots of that is about 23.89 GiB, so the static-placement figure is 23.89 rather than
+      23.88 with no change to the conclusion
+    B VENUE ARITHMETIC RECORDS ARE CORRECTED AND THE WITHDRAWAL IS EXPLICIT: the figures "54.7 GiB used and 7.4 GiB
+      available" ARE WITHDRAWN. Here is the arithmetic that replaces them, rebuilt from the measured numbers:
+      non-engine, non-Qwen4 resident is 62680 minus 32560 minus 16738, which is 13382 MiB, or 13.07 GiB
+      the engine working set is 31.80 plus 14.82, which is 46.62 GiB
+      so a prod-down boot would use about 59.69 GiB of 62.15, leaving about 2.46 GiB available
+      the earlier "3.8 GiB" cross-check that I put in the correction block was itself wrong because it DOUBLE COUNTED
+        Qwen4's 1.44 GiB of swap. The clean RSS-only route is 32.65 plus 16.35 minus 46.62, which is 2.38 GiB, and it
+        agrees with the 2.46 GiB above within rounding
+      about 8.5 GiB would only appear if the 6199 MiB of shared and tmpfs memory were dropped, which is not available
+        to a model load, so 8.5 GiB is not the realistic figure
+      THE CONCLUSION IS UNCHANGED and is now better supported: a prod-down window alone is under the 8 GiB floor, so
+        it needs prod down AND a quiet host, or the operator's sign-off on the promote-0 arena of about 23.89 GiB
+    D CITATION RANGES REFINED, and I checked each boundary character by character rather than trusting the earlier
+      ranges: the host arena sizing is nc_engine.cu:1749-1772 and 2302-2316, where :1772 and :2316 are the
+      host_arena.reset lines that actually allocate, so the old ranges stopped one line short of the allocation
+      the scratch allocation that the 0.49 GiB per card refers to is nc_engine.cu:4716-4819, and fb0 is taken at
+      :4708 by cudaMemGetInfo, with fb1 at :4818, so the per-card KV-and-scratch accounting is measured between those
+      two probes
+    I THE SMAPS ROUTE IS 64.344 GiB, which rounds to 64.34 and NOT the 64.35 I wrote in the correction block. The RSS
+      plus swap route stays 64.41 GiB. Both are stated so the two routes cannot be silently interchanged
+    NOTHING ABOVE WEAKENS THE WINDOW'S SUBSTANCE: no speed or quality number was taken, the step-0 host_mapped_alias
+      finding stands, the arena is still sized for all 14336 slots under --promote 3, and no flag recovers host RAM.
+      What changes is only the precision of the memory ledger and the venue margin
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-28 ROUND-4 FIX: three defects the addendum itself introduced, plus one tally clarification (append)
+    PRE-CHECK as asked: brainfile was exactly c5826cce with 9681 newlines, uncommitted M, trailing newline intact
+    READ 9479 THROUGH HERE. THIS BLOCK WINS over both earlier ones. Two numerical corrections in the addendum were
+      themselves wrong and are reversed below, so a reader who took the addendum's word on either is now corrected
+    R1 THE SMAPS ROUTE IS 64.35 GiB AND MY ADDENDUM AT :9676 WAS WRONG TO CHANGE IT. I re-added the four smaps terms
+      myself: 34171164 plus 14714984 plus 17074080 plus 1513576 kB is 67473804 kB, which is 64.3480 GiB and rounds to
+      64.35. So the round-2 correction block at :9572 was RIGHT all along and the addendum's 64.34 was a bad
+      correction of a correct figure. The RSS plus swap route of 64.41 GiB is unaffected and still stands. The window
+      summary is being fixed to 64.35 to match
+    R2 THE STATIC PROMOTE-0 ARENA IS 23.88 GiB, NOT 23.89, and I showed the arithmetic both ways this time instead of
+      rounding a per-slot figure first: 7672 times 20.74 over 6664 is 23.8771 GiB, and 7672 times 44.62 over 14336 is
+      23.8787 GiB, so both routes land on 23.88. The addendum wrote 23.89 at :9656-9657 and :9669 because I rounded
+      the per-slot size to 3.19 MiB and then multiplied, which drifts upward. Quote 23.88 GiB
+    R3 THE WINDOW SUMMARY SIZE AND SECTION COUNT MOVE, SO TREAT THEM AS TIMESTAMPED AND NOT AS FACTS. The addendum's
+      17124 B at :9636-9637 is already stale. At the moment this block was written, 2026-12-28 00:56:26, window_summary.txt on disk
+      was 19909 B with sha 262a8da3f23c and mtime 00:56:20, and the window lane is still editing it, so any size or section count here is
+      a snapshot and the FILE ITSELF is the authority. The 19-file count in the evidence directory did hold
+    N1 THE C3 TALLY IS CLARIFIED BECAUSE "NINE" READ AS A CONTRADICTION. The enumeration is: the correction block names
+      EIGHT values (engine RSS, engine swap, Qwen4 RSS, Qwen4 swap, combined demand, total RAM, used, card capacity),
+      the addendum adds TWO more found in the old block (33136 MiB at :9538 and the 963 MiB at :9526), and the
+      withdrawn 49.5 GiB engine figure is NOT in the brainfile at all and so counts as a WITHDRAWAL and not as a fixed
+      value. That is TEN items in total, of which NINE are distinct numeric fixes and one is a withdrawal
+    TWO RECORD NOTES PASSED ALONG BY THE WINDOW LANE, so this file does not disagree with the summary while it is
+      being edited: the summary's edit-log precision is being fixed (M1), and the 32.66 GiB recovery figure is being
+      fixed inside the summary too (M2). Neither changes a number in this block; they are listed so a later reader is
+      not surprised by a summary that reads slightly differently from the brainfile for a few minutes
+    WHAT REMAINS TRUE AND UNSHAKEN: no speed and no quality number exists from the window; the step-0 host_mapped_alias
+      finding stands; under --promote 3 the host arena is sized for all 14336 slots at 44.62 GiB; host arena size is
+      independent of ctx; no flag recovers host RAM; prod down alone leaves about 2.4 to 2.5 GiB available on the
+      engine working set of 46.62 GiB, which is under the floor
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-28 FINAL STATE of the window evidence files, the summary is written and no longer moving (append)
+    PRE-CHECK as asked: brainfile was exactly 6afff500 with 9713 newlines, uncommitted M, trailing newline intact
+    THE WINDOW SUMMARY IS FINAL AND I HASHED IT MYSELF rather than carrying the reported figures:
+      window_summary.txt is 20321 B, 254 newlines, sha
+        9b9c1197851b1800c39b83b6d810351120ecbcb97d77bd8efc51c1a0d589af69, mtime 00:56:47
+      SO THE R3 SNAPSHOT AT :9697-9698 IS EXPLICITLY SUPERSEDED: that 19909 B with 262a8da3 was a mid-edit reading
+        taken while the window lane was still writing, and only this 20321 B figure with 9b9c1197 is final
+      structure: the true top-level headings are 1 RESULT IN ONE LINE through 13 EVIDENCE CORRECTION PASS, which is
+        THIRTEEN numbered sections, plus 11a ERRATA as a sub-note under 11. A naive count of digit-leading lines gives
+        fourteen because it also catches 11a, so 13 sections plus a note is the correct description
+      the summary's own correction pass settles the two disputed figures the way this brainfile now has them: 64.41
+        GiB from RSS+swap and 64.35 GiB from smaps_rollup where the four smaps terms are 67473804 kB = 64.3480 GiB
+        rounding to 64.35, and 23.88 appears four times with 23.89 appearing ZERO times
+    TWO OTHER EVIDENCE FILES ARE FINAL AND I HASHED BOTH: bench_memory_finding.txt is 3392 B sha
+      08dd7e9e6701 and step0_result_note.txt is 1589 B sha 8e54cc2a, so the corrected raw evidence is on disk and not
+      only described in prose
+    THE EVIDENCE DIRECTORY HOLDS 19 FILES, unchanged, so nothing was added or lost while the summary was rewritten
+    ORACLE ROUND-4 REVIEW OF THIS ROUND IS STILL PENDING, so treat the numbers above as measured and re-derived but
+      NOT yet Oracle-approved
+    WHAT DOES NOT CHANGE: no speed and no quality number exists from this window; the step-0 host_mapped_alias finding
+      stands and blocks Option A until a device-local seq/probs plan or a flush path exists; under --promote 3 the host
+      arena is sized for all 14336 slots at 44.62 GiB and is independent of ctx; prod down alone leaves about 2.4 to
+      2.5 GiB available against an engine working set of 46.62 GiB, which is under the floor
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-28 ROUND-5: the window summary was edited again, its final pin is 20375 B ba7e8690 (append)
+    PRE-CHECK as asked: brainfile was exactly 32369218 with 9738 newlines, uncommitted M, trailing newline intact
+    THE PIN AT :9717-9721 IS SUPERSEDED. That block pinned window_summary.txt at 20321 B sha 9b9c1197 as final. It
+      was not final: the window lane then applied the round-5 S1, S2 and T1 fixes. THE FILE ON DISK NOW, hashed by me
+      this minute, is 20375 B, 254 newlines, sha
+      ba7e86903b4e2c13e1843c64869eb809615b338b0e76be3320abd5ccb5499d4c, mtime 01:01:32. Quote ONLY this pin
+    WHAT ACTUALLY CHANGED, and I checked each of the three in the file rather than repeating the dispatch:
+      line 86 now labels the route explicitly: combined demand 64.41 GiB (RSS+swap route) or 64.35 GiB
+        (smaps_rollup route) on 62.15 GiB of RAM. The label was the S1 fix, so the two routes can no longer be
+        confused for each other
+      lines 105 and 232 now state the basis with the unrounded per-slot value: 7672 slots times 3.18694 MiB is
+        23.8771 GiB, which is 23.88 to two places, and line 232 gives the other route as 20.74 GiB over 6664 equals
+        3.18694 MiB times 14336 equals the reported 44.62 GiB arena. That is S2
+      T1 dropped a line-range citation from the summary, so the summary no longer cites a range it could not pin
+    THE THREE NUMBERS ARE UNCHANGED BY ALL OF THIS and remain: 64.41 GiB on the RSS+swap route, 64.35 GiB on the
+      smaps_rollup route, and 23.88 GiB for the static promote-0 arena. I counted them in the final file: 64.41 three
+      times, 64.35 three times, 23.8771 twice, 23.88 four times, AND 23.89 ZERO TIMES, which is the one that had to
+      stay dead
+      the single remaining 64.34 in the file is the arithmetic fragment 67473804 kB = 64.3480 GiB that rounds to
+        64.35, not a competing result
+    THE EVIDENCE DIRECTORY STILL HOLDS 19 FILES, so the round-5 edit neither added nor removed evidence
+    ORACLE ROUND-5 REVIEW IS STILL PENDING, so these are measured and re-derived figures and NOT yet approved
+    WHAT STILL DOES NOT CHANGE: no speed and no quality number exists from this window; the step-0 host_mapped_alias
+      finding blocks Option A until a device-local seq/probs plan or a flush path exists; under --promote 3 the host
+      arena is sized for all 14336 slots at 44.62 GiB and is independent of ctx; prod down alone leaves about 2.4 to
+      2.5 GiB available against an engine working set of 46.62 GiB, under the floor
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
